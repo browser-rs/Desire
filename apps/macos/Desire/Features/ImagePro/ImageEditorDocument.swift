@@ -1444,8 +1444,14 @@ final class ImageEditorDocument: ObservableObject {
 
     /// 活动层斜切（度；X 水平倾斜，Y 垂直倾斜）。非破坏。
     func setLayerSkew(x: Double? = nil, y: Double? = nil) {
-        guard let idx = layers.firstIndex(where: { $0.id == activeLayerID }) else { return }
-        pushHistory("Skew Layer")
+        setLayerSkew(activeLayerID, x: x, y: y)
+    }
+
+    /// 指定层斜切（v0.8.85 批 3：transform 命令一次历史，record=false）。
+    func setLayerSkew(_ id: UUID, x: Double? = nil, y: Double? = nil,
+                      record: Bool = true) {
+        guard let idx = layers.firstIndex(where: { $0.id == id }) else { return }
+        if record { pushHistory("Skew Layer") }
         if let x { layers[idx].skewX = x }
         if let y { layers[idx].skewY = y }
         compositeCache = nil

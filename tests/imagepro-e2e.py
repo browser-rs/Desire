@@ -817,6 +817,62 @@ def section_brush():
           f"brush={st.get('brush')}")
 
 
+# ── transform 节（批 3 件 5：命令面；画布 ⌘T 手柄待解锁实测）──
+
+def section_transform():
+    S = "transform"
+    fixture = make_fixture("tf_blocks.png", pattern="blocks")
+    open_editor(fixture)
+
+    # 缩放 0.5（绕层中心）：红块 (100..300,100..250) → (250..350,200..275)
+    edit(fixture, action="transform", scale=0.5)
+    st = state_of(fixture)
+    save(fixture)
+    inside = pixel(fixture, 300, 240)
+    outside = pixel(fixture, 120, 120)
+    # 单层文档缩放后画布外是透明（不是白色）。
+    check(S, "变换：缩放 0.5（层中心为基准）",
+          near(st["layerScale"], 0.5, 0.001)
+          and inside and inside[0] > 230 and inside[1] < 60
+          and outside and outside[3] < 10,
+          f"scale={st['layerScale']} in={inside} out={outside}")
+
+    # 旋转 90°（顺时针，y-down）：(200,175) → (525,100)
+    edit(fixture, action="transform", reset=True)
+    edit(fixture, action="transform", rotation=90)
+    st = state_of(fixture)
+    save(fixture)
+    rotated = pixel(fixture, 525, 100)
+    check(S, "变换：旋转 90°（红块到右上）",
+          near(st["layerRotation"], 90, 0.001)
+          and rotated and rotated[0] > 230 and rotated[1] < 60,
+          f"rotation={st['layerRotation']} at(525,100)={rotated}")
+
+    # 斜切：状态生效 + 像素变化（内容被水平剪切）
+    edit(fixture, action="transform", reset=True)
+    save(fixture)
+    base_box = ink_bbox(fixture)
+    res = edit(fixture, action="transform", skewX=30)
+    save(fixture)
+    skew_box = ink_bbox(fixture)
+    # 水平剪切使墨迹水平展开（tan30°×高 ≈ 0.58×600 ≈ 346px）。
+    widened = (skew_box.get("w", 0) - base_box.get("w", 0))
+    check(S, "变换：斜切 30° 生效（墨迹水平展开 > 100px）",
+          near(res.get("skewX", 0), 30, 0.001) and widened > 100,
+          f"skewX={res.get('skewX')} base_w={base_box.get('w')} "
+          f"skew_w={skew_box.get('w')}")
+
+    # 重置：回到原图
+    edit(fixture, action="transform", reset=True)
+    st = state_of(fixture)
+    save(fixture)
+    restored = pixel(fixture, 200, 175)
+    check(S, "变换：重置回原图",
+          near(st["layerScale"], 1, 0.001) and near(st["layerRotation"], 0, 0.001)
+          and restored and restored[0] > 230 and restored[1] < 60,
+          f"scale={st['layerScale']} rot={st['layerRotation']} px={restored}")
+
+
 # ── 未实现节（随批 2–3 / 下版）─────────────────────────────
 
 def section_skip(name, when):
@@ -831,7 +887,7 @@ SECTIONS = {
     "color": section_color,
     "adjustments": section_adjustments,
     "layers": section_layers,
-    "transform": lambda: section_skip("transform", "批 3（自由变换）"),
+    "transform": section_transform,
     "brush": section_brush,
     "select": lambda: section_skip("select", "v0.8.86（智能选区）"),
     "project": lambda: section_skip("project", "批 2（.desimage）"),

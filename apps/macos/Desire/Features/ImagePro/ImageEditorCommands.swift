@@ -362,6 +362,50 @@ enum ImageEditorCommands {
                 }
                 document.applyFilter(preset)
                 return ["ok": true, "filter": preset.rawValue]
+            case "transform":
+                // 自由变换（v0.8.85 批 3 件 5）：一次应用位移/缩放/旋转/斜切，
+                // **一步历史**（画布 ⌘T 手柄与命令共用）。
+                guard let id = (body["layer"] as? String)
+                        .flatMap({ raw in document.layers.first {
+                            $0.id.uuidString.lowercased() == raw.lowercased() }?.id })
+                        ?? document.activeLayer?.id else {
+                    return ["error": "No active layer"]
+                }
+                let reset = (body["reset"] as? Bool) == true
+                document.beginContinuousEdit("Transform")
+                if reset {
+                    document.setLayerOffset(id, .zero)
+                    document.setLayerScale(id, 1)
+                    document.setLayerRotation(id, 0)
+                    document.setLayerSkew(id, x: 0, y: 0, record: false)
+                } else {
+                    if let dx = Self.number(body["dx"]), let dy = Self.number(body["dy"]) {
+                        let current = document.layers.first { $0.id == id }?.offset ?? .zero
+                        document.setLayerOffset(id,
+                            CGSize(width: current.width + CGFloat(dx),
+                                   height: current.height + CGFloat(dy)))
+                    }
+                    if let scale = Self.number(body["scale"]) {
+                        document.setLayerScale(id, scale)
+                    }
+                    if let rotation = Self.number(body["rotation"]) {
+                        document.setLayerRotation(id, rotation)
+                    }
+                    if Self.number(body["skewX"]) != nil || Self.number(body["skewY"]) != nil {
+                        document.setLayerSkew(id,
+                            x: Self.number(body["skewX"]),
+                            y: Self.number(body["skewY"]),
+                            record: false)
+                    }
+                }
+                let layer = document.layers.first { $0.id == id }
+                return ["ok": true, "layer": id.uuidString,
+                        "scale": layer?.scale ?? 1,
+                        "rotation": layer?.rotation ?? 0,
+                        "skewX": layer?.skewX ?? 0,
+                        "skewY": layer?.skewY ?? 0,
+                        "offset": [Double(layer?.offset.width ?? 0),
+                                   Double(layer?.offset.height ?? 0)]]
             case "layer":
                 return layer(body: body, document: document)
             case "dumpcomposite":

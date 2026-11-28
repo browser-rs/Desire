@@ -267,6 +267,31 @@
 **验证状态**：harness 4117/0；增量构建零警告；分节 E2E 全绿（锁定前）。全量
 套件与 190 复跑因**屏幕锁定**（合成事件/激活不可用）顺延到解锁后。
 
+## 批 2 实施记录（2026-11-29，待 E2E 解锁验证）
+
+- **件 3 调整图层**：`ImageEditorLayer.isAdjustment`（无内容像素）；合成时把
+  当前累积物化 → 参数作用于其下全部可见层（`applyEffect`）→ 蒙版混回
+  （`maskedBlend`，反相用 `invertedGray`）→ 按 opacity 混回。**有选区的
+  adjust/filter 改为新建调整图层 + 选区转蒙版**（此前烙像素），`adjust asLayer=true`
+  可显式创建。
+- **件 4 形状层**：`ImageShapeSpec`（几何/描边/填充/线宽/圆角/虚线）存图层；
+  `addShapeLayer`/`updateShapeLayer` 用透明画布重渲染；落像素工具改写位图或带
+  缩放/旋转烘焙 → 规格清空（诚实降级，镜像文字层）；画布形状提交与命令
+  （默认 `asLayer=true`，`layer=<id>` 重编辑，`asLayer=false` 旧路径）。
+- **件 11a 工程文件**：`ImageEditorProjectManifest`（Foundation-only 进 harness）
+  + 目录包写出/读取；清单**宽松解码**（旧工程缺新字段取默认——同
+  ImageAdjustParams 教训）、未来版本拒绝、缺图层图报错不崩；打开工程 ⌘S 存工程；
+  有图层结构时普通 ⌘S 同时写侧车工程。Canvas 菜单与 `project save|open` 命令。
+- **填充不透明度（批 1 顺延）**：`fillOpacity` 在样式之前缩内容 alpha
+  （`scaleAlpha`），面板滑杆 + `layer op=fill`。
+- **套件**：新增 `layers` 节（调整层只作用蒙版内 / 形状层改圆角重渲染与降级 /
+  填充 0.5 / 工程往返图层与像素一致）。**尚未 live 跑**（锁屏）。
+- **踩点**：清单解码若用合成 Codable，旧工程缺键即抛——所有"将来会加字段"的
+  持久化类型都要宽松解码；`ImageEditorTool.swift` 的模型（文字/形状/样式规格）
+  进 harness 要连带 `ImageProFilter`/`ImageTransforms` 一起加 SOURCES。
+
+**验证状态**：harness 4121/0、构建零警告；`layers` 节与批 1 全量/190 待解锁。
+
 ## 批次
 
 **本版（v0.8.85）= 批 1–3；批 4–5 滑到 v0.8.86（拍板 2026-11-29）。**

@@ -292,6 +292,15 @@
 
 **验证状态**：harness 4126/0、构建零警告、**全量 imagepro-e2e 59/59、190 ALL PASS**。
 
+**件 20 已落地（核心）**：历史栈 = `.full(Snapshot) | .patch(PixelPatch)`；画笔/
+橡皮只存笔迹包围盒前后裁剪（`replaceBitmap(dirtyRect:)`；结构变化与规格降级仍走
+全量），两栈共用 384MB 字节预算；24MP 实测 12 步可撤销（旧上限 10），三笔
+撤销/重做逐像素还原。**踩点**：`CGImage.cropping(to:)` 原点是左上（与 base 一致），
+多加 y 翻转会把脏矩形镜像到对侧（正中笔画正常、上下错位——redo 只回一笔）。
+**件 20 剩余子项**：脏矩形**显示**合成（只重采样触及区域）与后台笔画渲染——需
+Release 口径的 96MP 笔速/RSS 基线（`perf-baseline` 的 `imagepro.strokeMs96MP`
+门槛），留到发版闸门前实测。全量 imagepro-e2e 现 **64/64**。
+
 ## 批 3 实施记录（2026-11-29，件 6 已落地；件 5/20 待续）
 
 - **件 6 画笔引擎（已落地）**：`ImageBrushSettings`（8 预设 + 全部钳制）+

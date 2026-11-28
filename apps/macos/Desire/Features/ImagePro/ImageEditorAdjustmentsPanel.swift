@@ -16,6 +16,8 @@ struct ImageEditorAdjustmentsPanel: View {
     @State private var gmEnabled = false
     /// 曲线编辑器的直方图背景（onAppear 从活动图层位图计算）。
     @State private var histogram: (r: [Int], g: [Int], b: [Int])?
+    /// HSL 分色当前编辑的色域（v0.8.85 批 1 件 2）。
+    @State private var selectedBand: ImageColorGrading.BandRange = .red
 
     init(session: ImageEditorSession) {
         _session = ObservedObject(wrappedValue: session)
@@ -62,6 +64,35 @@ struct ImageEditorAdjustmentsPanel: View {
                     slider(String(localized: "Black Point"), \.blackPoint, 0...0.4, format: "%.2f")
                     slider(String(localized: "Gamma"), \.gamma, 0.2...5, format: "%.2f")
                     slider(String(localized: "White Point"), \.whitePoint, 0.6...1, format: "%.2f")
+
+                    slider(String(localized: "Out Black"), \.levelsOutBlack, 0...0.5, format: "%.2f")
+                    slider(String(localized: "Out White"), \.levelsOutWhite, 0.5...1, format: "%.2f")
+
+                    Divider().padding(.vertical, 2)
+                    header(String(localized: "HSL"))
+                    Picker("", selection: $selectedBand) {
+                        ForEach(ImageColorGrading.BandRange.allCases, id: \.rawValue) { band in
+                            Text(band.displayName).tag(band)
+                        }
+                    }
+                    .labelsHidden()
+                    .controlSize(.small)
+                    bandSlider(String(localized: "Hue"), \.hue, -180...180, format: "%.0f")
+                    bandSlider(String(localized: "Saturation"), \.saturation, -100...100, format: "%.0f")
+                    bandSlider(String(localized: "Luminance"), \.luminance, -100...100, format: "%.0f")
+
+                    Divider().padding(.vertical, 2)
+                    header(String(localized: "Split Toning"))
+                    valueSlider(String(localized: "Shadow Hue"), $params.splitShadowHue,
+                                0...360, format: "%.0f")
+                    valueSlider(String(localized: "Shadow Saturation"), $params.splitShadowAmount,
+                                0...100, format: "%.0f")
+                    valueSlider(String(localized: "Highlight Hue"), $params.splitHighlightHue,
+                                0...360, format: "%.0f")
+                    valueSlider(String(localized: "Highlight Saturation"), $params.splitHighlightAmount,
+                                0...100, format: "%.0f")
+                    valueSlider(String(localized: "Balance"), $params.splitBalance,
+                                -100...100, format: "%.0f")
 
                     Divider().padding(.vertical, 2)
                     header(String(localized: "Gradient Map"))
@@ -207,6 +238,42 @@ struct ImageEditorAdjustmentsPanel: View {
     private func computeHistogram() {
         if let image = document.bitmap(for: document.activeLayerID) {
             histogram = ImageEditorRaster.histogram(image)
+        }
+    }
+
+    /// HSL 色域滑杆：绑定到 selectedBand 在 params.hslBands 里的条目。
+    private func bandSlider(_ title: String,
+                            _ keyPath: WritableKeyPath<ImageColorGrading.HSLBand, Double>,
+                            _ range: ClosedRange<Double>, format: String) -> some View {
+        let binding = Binding<Double>(
+            get: {
+                params.hslBands.first(where: { $0.range == selectedBand })?[keyPath: keyPath] ?? 0
+            },
+            set: { newValue in
+                if let index = params.hslBands.firstIndex(where: { $0.range == selectedBand }) {
+                    params.hslBands[index][keyPath: keyPath] = newValue
+                } else {
+                    var band = ImageColorGrading.HSLBand(range: selectedBand)
+                    band[keyPath: keyPath] = newValue
+                    params.hslBands.append(band)
+                }
+            })
+        return valueSlider(title, binding, range, format: format)
+    }
+
+    private func valueSlider(_ title: String, _ binding: Binding<Double>,
+                             _ range: ClosedRange<Double>, format: String) -> some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.system(size: 10.5))
+                .foregroundStyle(.secondary)
+                .frame(width: 78, alignment: .leading)
+            Slider(value: binding, in: range)
+                .controlSize(.mini)
+            Text(verbatim: String(format: format, binding.wrappedValue))
+                .font(.system(size: 9.5, design: .monospaced))
+                .foregroundStyle(.tertiary)
+                .frame(width: 32, alignment: .trailing)
         }
     }
 

@@ -14541,6 +14541,50 @@ do {
           && !ImageSaveOptions.supportsDeepColor("webp"))
 }
 
+// 调色数学（v0.8.85 批 1 件 2）：HSL 分色/色阶映射/分离色调掩码 + 旧数据缺键解码。
+do {
+    let red = (1.0, 0.0, 0.0)
+    let blue = (0.0, 0.0, 1.0)
+    let gray = (0.5, 0.5, 0.5)
+    let bands = [ImageColorGrading.HSLBand(range: .red, hue: 0, saturation: -100, luminance: 0)]
+    let desat = ImageColorGrading.adjustedRGB(red, bands: bands)
+    check("调色：红带饱和度 -100 → 红块变灰（r≈g≈b）",
+          abs(desat.0 - desat.1) < 0.06 && abs(desat.1 - desat.2) < 0.06)
+    let untouchedBlue = ImageColorGrading.adjustedRGB(blue, bands: bands)
+    check("调色：红带调色不动蓝色",
+          abs(untouchedBlue.2 - 1) < 0.01 && abs(untouchedBlue.0) < 0.01)
+    let untouchedGray = ImageColorGrading.adjustedRGB(gray, bands: bands)
+    check("调色：中性灰保持不变", abs(untouchedGray.0 - 0.5) < 0.001)
+    let hueShift = ImageColorGrading.adjustedRGB(red,
+        bands: [ImageColorGrading.HSLBand(range: .red, hue: 120, saturation: 0, luminance: 0)])
+    check("调色：红带色相 +120° → 偏绿（g > r 且 g > b）",
+          hueShift.1 > hueShift.0 && hueShift.1 > hueShift.2)
+    check("调色：色阶映射钳制 + gamma + 输出端点",
+          ImageColorGrading.levelsMap(0.1, black: 0.25, white: 1, gamma: 1,
+                                      outBlack: 0, outWhite: 1) == 0
+          && abs(ImageColorGrading.levelsMap(0.625, black: 0.25, white: 1, gamma: 1,
+                                             outBlack: 0.1, outWhite: 0.9)
+                 - (0.1 + 0.5 * 0.8)) < 0.001)
+    let gammas = ImageColorGrading.splitToneMaskGammas(balance: 50)
+    check("调色：分离色调 balance 调掩码 gamma", gammas.shadow > 1 && gammas.highlight < 1)
+    // 旧预设（v0.8.54 时代）缺 hsl/分离色调/锐化半径键 → 解码成功且取默认。
+    let legacy = #"{"exposure":0.5,"contrast":1.1,"curvePoints":[{"x":0,"y":0},{"x":1,"y":0.9}]}"#
+    let decoded = try? JSONDecoder().decode(ImageAdjustParams.self, from: Data(legacy.utf8))
+    check("调色：旧预设缺新字段可解码（默认值补齐）",
+          decoded?.exposure == 0.5 && decoded?.hslBands.isEmpty == true
+          && decoded?.splitShadowAmount == 0 && decoded?.sharpenRadius == 1.5)
+    var hslObj: [String: Any] = ["hsl": [["range": "red", "saturation": -100]],
+                                 "levelsBlack": 0.2]
+    if let parsed = try? JSONSerialization.jsonObject(with: JSONSerialization.data(withJSONObject: hslObj)) as? [String: Any] {
+        hslObj = parsed
+    }
+    let fromJSON = ImageAdjustParams.from(looseJSON: hslObj)
+    check("调色：命令宽松解码认 hsl 数组与 levelsBlack 别名",
+          fromJSON.hslBands.count == 1
+          && fromJSON.hslBands.first?.saturation == -100
+          && abs(fromJSON.blackPoint - 0.2) < 0.001)
+}
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")

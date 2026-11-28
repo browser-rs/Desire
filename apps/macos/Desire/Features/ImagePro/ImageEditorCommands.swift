@@ -312,23 +312,12 @@ enum ImageEditorCommands {
                 document.clearPreview()
                 return ["ok": true]
             case "adjust":
-                var params = ImageAdjustParams()
-                params.brightness = Self.number(body["brightness"]) ?? 0
-                params.contrast = Self.number(body["contrast"]) ?? 1
-                params.saturation = Self.number(body["saturation"]) ?? 1
-                params.exposure = Self.number(body["exposure"]) ?? 0
-                params.temperature = Self.number(body["temperature"]) ?? 0
-                params.tint = Self.number(body["tint"]) ?? 0
-                params.highlights = Self.number(body["highlights"]) ?? 0
-                params.shadows = Self.number(body["shadows"]) ?? 0
-                params.vibrance = Self.number(body["vibrance"]) ?? 0
-                params.clarity = Self.number(body["clarity"]) ?? 0
-                params.sharpen = Self.number(body["sharpen"]) ?? 0
-                params.vignette = Self.number(body["vignette"]) ?? 0
-                params = ImageAdjustParams.clamped(params)
+                // 统一走宽松解码（v0.8.85 批 1 件 2）：标量字段 + levels* 别名
+                // + hsl 分色数组；未知键忽略，最后 clamped。
+                let params = ImageAdjustParams.from(looseJSON: body)
                 guard params.isNeutral == false else { return ["error": "adjust params are neutral"] }
                 document.applyAdjust(params)
-                return ["ok": true]
+                return ["ok": true, "hslBands": params.hslBands.count]
             case "filter":
                 let name = (body["name"] as? String) ?? (body["preset"] as? String) ?? ""
                 guard let preset = ImageFilterPreset(rawValue: name.lowercased()),

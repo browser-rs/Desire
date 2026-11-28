@@ -83,25 +83,37 @@ nonisolated enum ImagePipelineRenderer {
             filter.setValue(-1 + params.shadows, forKey: "inputShadowAmount")
             ci = filter.outputImage ?? ci
         }
+        // HSL 分色（v0.8.85 批 1 件 2）：8 色域 × 色相/饱和/明度，33³ LUT。
+        if params.hslBands.contains(where: { !$0.isNeutral }),
+           let cube = hslCubeFilter(ci, bands: params.hslBands) {
+            ci = cube
+        }
         if params.hasChannelCurves, let cube = channelCurveFilter(ci, params: params) {
             ci = cube
         } else if let curve = toneCurveFilter(ci, params: params) {
             ci = curve
         }
-        if params.blackPoint > 0 || params.whitePoint < 1 || params.gamma != 1,
+        if params.blackPoint > 0 || params.whitePoint < 1 || params.gamma != 1
+            || params.levelsOutBlack > 0 || params.levelsOutWhite < 1,
            let filter = CIFilter(name: "CIToneCurve") {
             let black = params.blackPoint
             let white = params.whitePoint
             let span = max(0.000_001, white - black)
-            // 线性映射：黑点→0，中点→gamma 调整后，白点→1
+            // 输入映射（黑点/白点/gamma）+ 输出端点（levelsOut*，v0.8.85）。
             // gamma > 1 提亮中间调（0.5^(1/gamma) 上移），<1 压暗。
             let midY = pow(0.5, 1.0 / max(0.1, params.gamma))
+            let outBlack = params.levelsOutBlack
+            let outWhite = max(params.levelsOutWhite, outBlack + 0.05)
+            func out(_ v: Double) -> CGFloat { CGFloat(outBlack + v * (outWhite - outBlack)) }
             filter.setValue(ci, forKey: kCIInputImageKey)
-            filter.setValue(CIVector(x: 0, y: 0), forKey: "inputPoint0")
-            filter.setValue(CIVector(x: black + span * 0.5,
-                                     y: midY), forKey: "inputPoint1")
-            filter.setValue(CIVector(x: white, y: 1), forKey: "inputPoint2")
+            filter.setValue(CIVector(x: 0, y: out(0)), forKey: "inputPoint0")
+            filter.setValue(CIVector(x: black + span * 0.5, y: out(midY)), forKey: "inputPoint1")
+            filter.setValue(CIVector(x: white, y: out(1)), forKey: "inputPoint2")
             ci = filter.outputImage ?? ci
+        }
+        // 分离色调（v0.8.85 批 1 件 2）：阴影/高光按亮度掩码着色。
+        if params.splitShadowAmount > 0 || params.splitHighlightAmount > 0 {
+            ci = splitToned(ci, params: params)
         }
         if params.saturation != 1 || params.brightness != 0 || params.contrast != 1,
            let filter = CIFilter(name: "CIColorControls") {
@@ -143,6 +155,7 @@ nonisolated enum ImagePipelineRenderer {
         if params.sharpen > 0, let filter = CIFilter(name: "CISharpenLuminance") {
             filter.setValue(ci, forKey: kCIInputImageKey)
             filter.setValue(params.sharpen, forKey: "inputSharpness")
+            filter.setValue(params.sharpenRadius, forKey: kCIInputRadiusKey)
             ci = filter.outputImage ?? ci
         }
         if params.denoise > 0, let filter = CIFilter(name: "CINoiseReduction") {
@@ -216,6 +229,88 @@ nonisolated enum ImagePipelineRenderer {
         let g = CGFloat((value >> 8) & 0xFF) / 255
         let b = CGFloat(value & 0xFF) / 255
         return CGColor(srgbRed: r, green: g, blue: b, alpha: 1)
+    }
+
+    /// HSL 分色 LUT（33³）：每格点走 `ImageColorGrading.adjustedRGB`。
+    private static func hslCubeFilter(
+        _ input: CIImage, bands: [ImageColorGrading.HSLBand]
+    ) -> CIImage? {
+        let dimension = 33
+        var lattice: [Float] = []
+        lattice.reserveCapacity(dimension * dimension * dimension * 4)
+        for b in 0..<dimension {
+            let blue = Double(b) / Double(dimension - 1)
+            for g in 0..<dimension {
+                let green = Double(g) / Double(dimension - 1)
+                for r in 0..<dimension {
+                    let red = Double(r) / Double(dimension - 1)
+                    let out = ImageColorGrading.adjustedRGB((red, green, blue), bands: bands)
+                    lattice.append(Float(out.0))
+                    lattice.append(Float(out.1))
+                    lattice.append(Float(out.2))
+                    lattice.append(1)
+                }
+            }
+        }
+        guard let filter = CIFilter(name: "CIColorCube") else { return nil }
+        filter.setValue(input, forKey: kCIInputImageKey)
+        filter.setValue(dimension, forKey: "inputCubeDimension")
+        filter.setValue(Data(bytes: lattice, count: lattice.count * 4),
+                        forKey: "inputCubeData")
+        return filter.outputImage
+    }
+
+    /// 分离色调：luma → 阴影/高光掩码（balance 调 gamma）→ 分别叠加着色。
+    private static func splitToned(_ image: CIImage,
+                                   params: ImageAdjustParams) -> CIImage {
+        let extent = image.extent
+        let gammas = ImageColorGrading.splitToneMaskGammas(balance: params.splitBalance)
+        func luma(_ input: CIImage) -> CIImage? {
+            guard let matrix = CIFilter(name: "CIColorMatrix") else { return nil }
+            matrix.setValue(input, forKey: kCIInputImageKey)
+            let weights = CIVector(x: 0.299, y: 0.587, z: 0.114, w: 0)
+            matrix.setValue(weights, forKey: "inputRVector")
+            matrix.setValue(weights, forKey: "inputGVector")
+            matrix.setValue(weights, forKey: "inputBVector")
+            matrix.setValue(CIVector(x: 0, y: 0, z: 0, w: 1), forKey: "inputAVector")
+            return matrix.outputImage
+        }
+        func tinted(_ base: CIImage, hue: Double, amount: Double,
+                    gamma: Double, shadows: Bool) -> CIImage {
+            guard amount > 0, let lumaImage = luma(base) else { return base }
+            var mask = lumaImage
+            if shadows, let invert = CIFilter(name: "CIColorInvert") {
+                invert.setValue(mask, forKey: kCIInputImageKey)
+                mask = invert.outputImage ?? mask
+            }
+            if gamma != 1, let adjust = CIFilter(name: "CIGammaAdjust") {
+                adjust.setValue(mask, forKey: kCIInputImageKey)
+                adjust.setValue(gamma, forKey: "inputPower")
+                mask = adjust.outputImage ?? mask
+            }
+            guard let alpha = CIFilter(name: "CIMaskToAlpha") else { return base }
+            alpha.setValue(mask, forKey: kCIInputImageKey)
+            guard let maskAlpha = alpha.outputImage else { return base }
+            let tint = ImageColorGrading.tintColor(hue: hue, saturation: 60)
+            let solid = CIImage(color: CIColor(red: tint.0, green: tint.1, blue: tint.2,
+                                               alpha: amount / 100))
+                .cropped(to: extent)
+            guard let multiply = CIFilter(name: "CIMultiplyCompositing") else { return base }
+            multiply.setValue(solid, forKey: kCIInputImageKey)
+            multiply.setValue(maskAlpha, forKey: kCIInputBackgroundImageKey)
+            guard let masked = multiply.outputImage,
+                  let over = CIFilter(name: "CISourceOverCompositing") else { return base }
+            over.setValue(masked, forKey: kCIInputImageKey)
+            over.setValue(base, forKey: kCIInputBackgroundImageKey)
+            return over.outputImage ?? base
+        }
+        var result = tinted(image, hue: params.splitShadowHue,
+                            amount: params.splitShadowAmount,
+                            gamma: gammas.shadow, shadows: true)
+        result = tinted(result, hue: params.splitHighlightHue,
+                        amount: params.splitHighlightAmount,
+                        gamma: gammas.highlight, shadows: false)
+        return result
     }
 
     private static func channelCurveFilter(

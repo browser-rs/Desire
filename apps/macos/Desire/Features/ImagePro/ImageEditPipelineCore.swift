@@ -67,6 +67,22 @@ nonisolated struct ImageAdjustParams: Codable, Hashable {
     var curveGreen: [CurvePoint] = []
     var curveBlue: [CurvePoint] = []
 
+    // MARK: v0.8.85 批 1 件 2（专业调色）
+    /// HSL 分色（8 色域 × 色相/饱和/明度）。
+    var hslBands: [ImageColorGrading.HSLBand] = []
+    /// 色阶输出端点（输入黑/白/γ 复用 blackPoint/whitePoint/gamma）。
+    var levelsOutBlack: Double = 0
+    var levelsOutWhite: Double = 1
+    /// 分离色调：阴影/高光各自的色相与饱和度（0…100）+ 平衡（-100…100）。
+    var splitShadowHue: Double = 30
+    var splitShadowAmount: Double = 0
+    var splitHighlightHue: Double = 200
+    var splitHighlightAmount: Double = 0
+    var splitBalance: Double = 0
+    /// 锐化半径（CISharpenLuminance inputRadius）。
+    var sharpenRadius: Double = 1.5
+
+
     nonisolated struct CurvePoint: Codable, Hashable {
         var x: Double
         var y: Double
@@ -101,6 +117,21 @@ nonisolated struct ImageAdjustParams: Codable, Hashable {
         p.vignetteFeather = p.vignetteFeather.clamped(0.05, 1)
         p.blackPoint = p.blackPoint.clamped(0, 0.4)
         p.whitePoint = max(p.whitePoint.clamped(0.6, 1), p.blackPoint + 0.2)
+        p.levelsOutBlack = p.levelsOutBlack.clamped(0, 0.5)
+        p.levelsOutWhite = max(p.levelsOutWhite.clamped(0.5, 1), p.levelsOutBlack + 0.1)
+        p.splitShadowHue = p.splitShadowHue.clamped(0, 360)
+        p.splitShadowAmount = p.splitShadowAmount.clamped(0, 100)
+        p.splitHighlightHue = p.splitHighlightHue.clamped(0, 360)
+        p.splitHighlightAmount = p.splitHighlightAmount.clamped(0, 100)
+        p.splitBalance = p.splitBalance.clamped(-100, 100)
+        p.sharpenRadius = p.sharpenRadius.clamped(0, 20)
+        p.hslBands = p.hslBands.map { band in
+            var b = band
+            b.hue = b.hue.clamped(-180, 180)
+            b.saturation = b.saturation.clamped(-100, 100)
+            b.luminance = b.luminance.clamped(-100, 100)
+            return b
+        }
         p.curvePoints = Self.sanitizeCurve(p.curvePoints)
         p.curveRed = Self.sanitizeCurve(p.curveRed)
         p.curveGreen = Self.sanitizeCurve(p.curveGreen)
@@ -118,6 +149,19 @@ nonisolated struct ImageAdjustParams: Codable, Hashable {
         "blackPoint": \.blackPoint, "whitePoint": \.whitePoint, "gamma": \.gamma,
         "redBalance": \.redBalance, "greenBalance": \.greenBalance,
         "blueBalance": \.blueBalance,
+        "levelsOutBlack": \.levelsOutBlack, "levelsOutWhite": \.levelsOutWhite,
+        "splitShadowHue": \.splitShadowHue, "splitShadowAmount": \.splitShadowAmount,
+        "splitHighlightHue": \.splitHighlightHue,
+        "splitHighlightAmount": \.splitHighlightAmount,
+        "splitBalance": \.splitBalance, "sharpenRadius": \.sharpenRadius,
+    ]
+
+    /// 键别名：`levelsBlack/White/Gamma` = 既有 blackPoint/whitePoint/gamma
+    /// （色阶面板与命令 API 的直觉命名）。
+    private static let doubleAliases: [String: String] = [
+        "levelsBlack": "blackPoint",
+        "levelsWhite": "whitePoint",
+        "levelsGamma": "gamma",
     ]
 
     /// 宽松解码（v0.8.55 批 4）：模型/桥给的 JSON 常缺键、带多余键或带
@@ -125,8 +169,32 @@ nonisolated struct ImageAdjustParams: Codable, Hashable {
     /// （其余保持默认），最后过 `clamped` 钳制。未知键静默忽略。
     static func from(looseJSON object: [String: Any]) -> ImageAdjustParams {
         var params = ImageAdjustParams()
+        var normalized = object
+        for (alias, real) in doubleAliases where normalized[real] == nil {
+            if let value = normalized[alias] { normalized[real] = value }
+        }
+        // HSL 分色：`hsl: [{range, hue, saturation, luminance}]`
+        if let rawBands = normalized["hsl"] as? [[String: Any]] {
+            params.hslBands = rawBands.compactMap { entry in
+                guard let rangeName = (entry["range"] as? String)?.lowercased(),
+                      let range = ImageColorGrading.BandRange(rawValue: rangeName) else {
+                    return nil
+                }
+                func value(_ key: String) -> Double {
+                    if let d = entry[key] as? Double { return d }
+                    if let n = entry[key] as? NSNumber { return n.doubleValue }
+                    if let s = entry[key] as? String, let d = Double(s) { return d }
+                    return 0
+                }
+                return ImageColorGrading.HSLBand(
+                    range: range,
+                    hue: value("hue"),
+                    saturation: value("saturation"),
+                    luminance: value("luminance"))
+            }
+        }
         for (key, path) in looseDoubleFields {
-            guard let raw = object[key] else { continue }
+            guard let raw = normalized[key] else { continue }
             let value: Double?
             if let d = raw as? Double { value = d }
             else if let n = raw as? NSNumber { value = n.doubleValue }
@@ -414,5 +482,79 @@ nonisolated enum ImageGeometryMapper {
         case .flipH, .flipV:
             return current
         }
+    }
+}
+
+
+/// 自定义解码（放在 extension 里：不压制 memberwise init——库存代码
+/// 大量使用 `ImageAdjustParams(brightness:contrast:...)` 带标签构造）。
+nonisolated extension ImageAdjustParams {
+    /// 自定义解码：v0.8.85 新增字段必须对**旧预设/旧工程**缺键可用——
+    /// 合成 Codable 缺键即抛（2026-11-25 技能记录同类坑）。
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.container(keyedBy: AnyCodingKey.self)
+        func d(_ key: String, _ fallback: Double) -> Double {
+            ((try? raw.decodeIfPresent(Double.self, forKey: AnyCodingKey(key))) ?? nil) ?? fallback
+        }
+        func points(_ key: String) -> [CurvePoint] {
+            ((try? raw.decodeIfPresent([CurvePoint].self, forKey: AnyCodingKey(key))) ?? nil) ?? []
+        }
+        brightness = d("brightness", 0)
+        contrast = d("contrast", 1)
+        saturation = d("saturation", 1)
+        sharpen = d("sharpen", 0)
+        exposure = d("exposure", 0)
+        temperature = d("temperature", 0)
+        tint = d("tint", 0)
+        highlights = d("highlights", 0)
+        shadows = d("shadows", 0)
+        vibrance = d("vibrance", 0)
+        clarity = d("clarity", 0)
+        denoise = d("denoise", 0)
+        vignette = d("vignette", 0)
+        vignetteFeather = d("vignetteFeather", 0.5)
+        blackPoint = d("blackPoint", 0)
+        whitePoint = d("whitePoint", 1)
+        gamma = d("gamma", 1)
+        redBalance = d("redBalance", 0)
+        greenBalance = d("greenBalance", 0)
+        blueBalance = d("blueBalance", 0)
+        gradientMapStops = ((try? raw.decodeIfPresent(
+            [GradientMapStop].self, forKey: AnyCodingKey("gradientMapStops"))) ?? nil) ?? []
+        curvePoints = points("curvePoints")
+        curveRed = points("curveRed")
+        curveGreen = points("curveGreen")
+        curveBlue = points("curveBlue")
+        hslBands = ((try? raw.decodeIfPresent(
+            [ImageColorGrading.HSLBand].self, forKey: AnyCodingKey("hslBands"))) ?? nil) ?? []
+        levelsOutBlack = d("levelsOutBlack", 0)
+        levelsOutWhite = d("levelsOutWhite", 1)
+        splitShadowHue = d("splitShadowHue", 30)
+        splitShadowAmount = d("splitShadowAmount", 0)
+        splitHighlightHue = d("splitHighlightHue", 200)
+        splitHighlightAmount = d("splitHighlightAmount", 0)
+        splitBalance = d("splitBalance", 0)
+        sharpenRadius = d("sharpenRadius", 1.5)
+    }
+}
+
+/// 动态键（自定义解码用：新字段对旧数据缺键容错）。
+nonisolated struct AnyCodingKey: CodingKey {
+    var stringValue: String
+    var intValue: Int?
+
+    init(_ string: String) {
+        stringValue = string
+        intValue = nil
+    }
+
+    init?(stringValue: String) {
+        self.stringValue = stringValue
+        intValue = nil
+    }
+
+    init?(intValue: Int) {
+        stringValue = String(intValue)
+        self.intValue = intValue
     }
 }

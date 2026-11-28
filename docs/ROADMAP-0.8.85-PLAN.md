@@ -292,6 +292,25 @@
 
 **验证状态**：harness 4121/0、构建零警告；`layers` 节与批 1 全量/190 待解锁。
 
+## 批 3 实施记录（2026-11-29，件 6 已落地；件 5/20 待续）
+
+- **件 6 画笔引擎（已落地）**：`ImageBrushSettings`（8 预设 + 全部钳制）+
+  `BrushSmoothing`（EMA 平滑 + 抖动度量，纯函数进 harness）；`stroke()` 支持
+  间距（×直径，1 相切/2 点状）、流量（每章 alpha）、圆度/角度（椭圆笔尖）、
+  逐点压感半径；`EventCatcher` 把 `NSEvent.pressure` 透传到画布（鼠标恒 1），
+  画布套平滑并直传设置；命令 `brush` 认 spacing/flow/roundness/angle/smooth/
+  pressures，新增 `brushpreset`；`/image/state.brush` 暴露全部；工具选项栏
+  预设菜单 + 间距/流量/平滑滑杆。探针 `bbox` 加 ink 模式（背景差墨迹量）。
+  **涂抹工具未做**（需真机手感验收，留记）。
+- **件 5 自由变换 / 件 20 撤销脏矩形——未开工**：件 5 的交互手柄强依赖真机
+  目视/手感（解锁后做）；件 20 要动 48 个入栈入口与 Snapshot 语义，且验收是
+  96MP 内存/笔速（又需要 live sample）。
+- **套件扩节**：`brush` 节 6/6（压感笔径比 / 间距墨迹量 / 流量深浅 / 圆度扁率 /
+  预设套用）。
+- **验证方式突破（锁屏）**：给套件加 `--allow-inactive`——命令 + 落盘像素
+  断言不依赖激活，合成事件用例记 skip。**合并跑 47 过 / 0 失败 / 8 节跳过**
+  （tools 22+4skip、color 7、adjustments 3、layers 9、brush 6）。
+
 ## 批次
 
 **本版（v0.8.85）= 批 1–3；批 4–5 滑到 v0.8.86（拍板 2026-11-29）。**

@@ -862,6 +862,37 @@ def section_transform():
           f"skewX={res.get('skewX')} base_w={base_box.get('w')} "
           f"skew_w={skew_box.get('w')}")
 
+    # 画布 ⌘T 手柄（合成事件；无激活时跳过）
+    if not ACTIVE:
+        for name in ["⌘T：进入变换模式（框显示）",
+                     "⌘T：拖右下角缩放 ≈1.30",
+                     "⌘T：Esc 还原进入前状态",
+                     "⌘T：⏎ 提交保留"]:
+            RESULTS.append((S, name, "skip", "实例未激活"))
+            print(f"- {name}（跳过：实例未激活）")
+    else:
+        edit(fixture, action="transform", reset=True)
+        edit(fixture, action="transformmode", on=True)
+        check(S, "⌘T：进入变换模式（框显示）",
+              state_of(fixture).get("transformMode") is True)
+        # 全画布层四角在 (0,0)…(800,600)：拖 (795,595)→(900,700)
+        # 期望 scale = |(900,700)-中心| / |(795,595)-中心| ≈ 640/493 ≈ 1.30
+        synth_drag(fixture, (795, 595), (900, 700))
+        scale_drag = state_of(fixture)["layerScale"]
+        check(S, "⌘T：拖右下角缩放 ≈1.30",
+              near(scale_drag, 1.30, 0.06), f"scale={scale_drag}")
+        edit(fixture, action="transformmode", on=False, commit=False)
+        check(S, "⌘T：Esc 还原进入前状态",
+              near(state_of(fixture)["layerScale"], 1, 0.001),
+              f"scale={state_of(fixture)['layerScale']}")
+        edit(fixture, action="transformmode", on=True)
+        synth_drag(fixture, (795, 595), (900, 700))
+        edit(fixture, action="transformmode", on=False, commit=True)
+        check(S, "⌘T：⏎ 提交保留",
+              near(state_of(fixture)["layerScale"], 1.30, 0.06),
+              f"scale={state_of(fixture)['layerScale']}")
+        edit(fixture, action="transform", reset=True)
+
     # 重置：回到原图
     edit(fixture, action="transform", reset=True)
     st = state_of(fixture)

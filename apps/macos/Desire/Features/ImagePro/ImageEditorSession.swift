@@ -89,6 +89,12 @@ final class ImageEditorSession: ObservableObject {
     /// 液化变形模式（v0.8.54 批 7）：push / expand / pinch。
     @Published var liquifyMode: ImageLiquifyMode = .push
     /// 蒙版绘制模式（v0.8.54 批 2）：true = 画笔在图层蒙版上画黑/白（而非内容位图）。
+    /// 自由变换模式（v0.8.85 批 3 件 5 画布手柄）：进入后画布显示变换框，
+    /// 角柄缩放、框内移动；⏎ 提交一步历史、Esc 还原进入前状态。
+    @Published var isTransformMode = false
+    /// 变换进入时的四元组（Esc/命令取消时还原；画布手柄与命令共用）。
+    var transformEntry: (offset: CGSize, scale: Double, rotation: Double,
+                         skewX: Double, skewY: Double)?
     @Published var paintOnMask = false
     @Published var gradientRadial = false
     @Published var cornerRadius: CGFloat = 0

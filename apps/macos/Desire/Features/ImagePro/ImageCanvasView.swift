@@ -14,6 +14,10 @@ struct ImageCanvasView: View {
     @State private var strokePoints: [CGPoint] = []
     /// 本次笔画的逐点压力（v0.8.85 批 3；鼠标恒 1）。
     @State private var strokePressures: [CGFloat] = []
+    /// 变换拖拽的起始（base）。
+    @State private var transformDrag: (start: CGPoint, initialScale: Double,
+                                       center: CGPoint, baseDistance: CGFloat,
+                                       initialOffset: CGSize)?
     @State private var dragStart: CGPoint?
     @State private var dragCurrent: CGPoint?
     @State private var lassoPoints: [CGPoint] = []
@@ -73,6 +77,10 @@ struct ImageCanvasView: View {
                 imageLayer(t)
                 overlays(t)
                     .allowsHitTesting(false)
+                if session.isTransformMode {
+                    transformOverlay(t)
+                        .allowsHitTesting(false)
+                }
                 ImageEventCatcher(
                     onPoint: { kind, point, flags, pressure in
                         handlePoint(kind, point, flags, pressure)
@@ -345,6 +353,20 @@ struct ImageCanvasView: View {
 
     /// 画布单键：顶点链 ⏎/Esc 优先，其次裁剪应用，其余交会话（工具热键等）。
     private func handleCanvasKey(_ key: String) -> Bool {
+        if key == "⌘t" {
+            beginTransform()
+            return true
+        }
+        if session.isTransformMode {
+            if key == "\r" {
+                commitTransform()
+                return true
+            }
+            if key == "\u{1b}" {
+                cancelTransform()
+                return true
+            }
+        }
         if lassoVertexMode {
             if key == "\r" {
                 commitLassoChain()
@@ -614,10 +636,22 @@ struct ImageCanvasView: View {
             hoverCanvas = nil
             session.cursorBase = nil
         case .down:
+            if session.isTransformMode {
+                if transformDown(t.basePixel(fromCanvas: point)) { return }
+                return  // 变换模式：点空白不落到工具
+            }
             down(t, point, flags, pressure)
         case .dragged:
+            if session.isTransformMode {
+                transformDragged(t.basePixel(fromCanvas: point))
+                return
+            }
             dragged(t, point, pressure)
         case .up:
+            if session.isTransformMode {
+                transformUp()
+                return
+            }
             up(t, point)
         }
         syncProbe()
@@ -1053,6 +1087,141 @@ struct ImageCanvasView: View {
             radial: session.gradientRadial, clipMask: mask,
             contentOffset: document.activeLayerOffset) else { return }
         document.replaceActiveBitmap(output, title: String(localized: "Gradient"))
+    }
+
+    // MARK: - 自由变换模式（v0.8.85 批 3 件 5）
+
+    private func beginTransform() {
+        guard !session.isTransformMode,
+              let layer = document.activeLayer else { return }
+        session.transformEntry = (layer.offset, layer.scale, layer.rotation,
+                                  layer.skewX, layer.skewY)
+        session.isTransformMode = true
+        document.beginContinuousEdit("Transform")
+        session.flash(String(localized: "Transform: drag corners to scale, ⏎ apply, Esc cancel"))
+    }
+
+    private func commitTransform() {
+        session.isTransformMode = false
+        session.transformEntry = nil
+        transformDrag = nil
+        session.flash(String(localized: "Transform applied"))
+    }
+
+    private func cancelTransform() {
+        if let entry = session.transformEntry, let layer = document.activeLayer {
+            document.setLayerOffset(layer.id, entry.offset)
+            document.setLayerScale(layer.id, entry.scale)
+            document.setLayerRotation(layer.id, entry.rotation)
+            document.setLayerSkew(layer.id, x: entry.skewX, y: entry.skewY, record: false)
+        }
+        session.isTransformMode = false
+        session.transformEntry = nil
+        transformDrag = nil
+        session.flash(String(localized: "Transform cancelled"))
+    }
+
+    /// 当前活动层在 base 空间的中心与半尺寸（旋转后的包围盒用四角判定）。
+    private func transformGeometry() -> (center: CGPoint, halfW: CGFloat,
+                                         halfH: CGFloat, rotation: Double)? {
+        guard let layer = document.activeLayer,
+              let bitmap = document.activeBitmap else { return nil }
+        let halfW = CGFloat(bitmap.width) * CGFloat(layer.scale) / 2
+        let halfH = CGFloat(bitmap.height) * CGFloat(layer.scale) / 2
+        let center = CGPoint(x: layer.offset.width + CGFloat(bitmap.width) / 2,
+                             y: layer.offset.height + CGFloat(bitmap.height) / 2)
+        return (center, halfW, halfH, layer.rotation)
+    }
+
+    private func transformCorners() -> [CGPoint] {
+        guard let g = transformGeometry() else { return [] }
+        let rad = CGFloat(g.rotation * .pi / 180)
+        let cosA = cos(rad), sinA = sin(rad)
+        return [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].map { sx, sy in
+            let lx = CGFloat(sx) * g.halfW
+            let ly = CGFloat(sy) * g.halfH
+            return CGPoint(x: g.center.x + lx * cosA - ly * sinA,
+                           y: g.center.y + lx * sinA + ly * cosA)
+        }
+    }
+
+    /// 命中的角（0…3）；tol 为 base 像素。
+    private func transformCorner(at base: CGPoint, tol: CGFloat = 24) -> Int? {
+        for (index, corner) in transformCorners().enumerated()
+        where hypot(corner.x - base.x, corner.y - base.y) <= tol {
+            return index
+        }
+        return nil
+    }
+
+    private func transformDown(_ base: CGPoint) -> Bool {
+        guard session.isTransformMode, let layer = document.activeLayer,
+              let g = transformGeometry() else { return false }
+        if let _ = transformCorner(at: base),
+           let entry = session.transformEntry {
+            let distance = hypot(base.x - g.center.x, base.y - g.center.y)
+            transformDrag = (base, entry.scale, g.center, max(1, distance),
+                             layer.offset)
+            return true
+        }
+        // 框内拖动 = 移动
+        let corners = transformCorners()
+        if corners.count == 4 {
+            let path = CGMutablePath()
+            path.move(to: corners[0])
+            for corner in corners.dropFirst() { path.addLine(to: corner) }
+            path.closeSubpath()
+            if path.contains(base) {
+                transformDrag = (base, layer.scale, g.center, 0, layer.offset)
+                return true
+            }
+        }
+        return false
+    }
+
+    private func transformDragged(_ base: CGPoint) {
+        guard session.isTransformMode, let drag = transformDrag,
+              let layer = document.activeLayer else { return }
+        if drag.baseDistance > 0 {
+            let distance = hypot(base.x - drag.center.x, base.y - drag.center.y)
+            let scale = drag.initialScale * distance / drag.baseDistance
+            document.setLayerScale(layer.id, Double(min(8, max(0.05, scale))))
+        } else {
+            let target = CGSize(width: drag.initialOffset.width + base.x - drag.start.x,
+                                height: drag.initialOffset.height + base.y - drag.start.y)
+            document.setLayerOffset(layer.id, target)
+        }
+    }
+
+    private func transformUp() {
+        transformDrag = nil
+    }
+
+    private func transformOverlay(_ t: ImageCanvasTransform) -> some View {
+        let corners = transformCorners().map { t.canvasPoint(fromBasePixel: $0) }
+        let g = transformGeometry()
+        let centerCanvas = g.map { t.canvasPoint(fromBasePixel: $0.center) }
+        return ZStack {
+            if corners.count == 4 {
+                Path { path in
+                    path.addLines(corners)
+                    path.closeSubpath()
+                }
+                .stroke(AnyShapeStyle(.tint), lineWidth: 1)
+                ForEach(Array(corners.enumerated()), id: \.offset) { _, point in
+                    Rectangle()
+                        .fill(AnyShapeStyle(.tint))
+                        .frame(width: 9, height: 9)
+                        .position(point)
+                }
+                if let centerCanvas {
+                    Image(systemName: "arrow.up.and.down.and.arrow.left.and.right")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.tint)
+                        .position(centerCanvas)
+                }
+            }
+        }
     }
 
     private func commitShape(_ t: ImageCanvasTransform) {

@@ -126,6 +126,12 @@ struct ImageEventCatcher: NSViewRepresentable {
                event.charactersIgnoringModifiers == "\r" {
                 return onKey?("\r") ?? false
             }
+            // ⌘T = 自由变换（v0.8.85 批 3）：SwiftUI 快捷键在 NSView 首响者
+            // 状态下不可靠，这里直收。
+            if event.modifierFlags.contains(.command),
+               event.charactersIgnoringModifiers?.lowercased() == "t" {
+                return onKey?("⌘t") ?? false
+            }
             return super.performKeyEquivalent(with: event)
         }
 

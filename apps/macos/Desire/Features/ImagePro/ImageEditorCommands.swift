@@ -362,6 +362,35 @@ enum ImageEditorCommands {
                 }
                 document.applyFilter(preset)
                 return ["ok": true, "filter": preset.rawValue]
+            case "transformmode":
+                // 画布 ⌘T 的桥入口（v0.8.85 批 3）：on=true 进入（记一步历史），
+                // on=false 结束；commit=false 还原进入前状态（Esc 语义）。
+                let on = (body["on"] as? Bool) ?? true
+                let commit = (body["commit"] as? Bool) ?? true
+                if on {
+                    guard let layer = document.activeLayer else {
+                        return ["error": "No active layer"]
+                    }
+                    if !session.isTransformMode {
+                        session.transformEntry = (layer.offset, layer.scale,
+                                                  layer.rotation, layer.skewX,
+                                                  layer.skewY)
+                        document.beginContinuousEdit("Transform")
+                    }
+                    session.isTransformMode = true
+                } else {
+                    if !commit, let entry = session.transformEntry,
+                       let layer = document.activeLayer {
+                        document.setLayerOffset(layer.id, entry.offset)
+                        document.setLayerScale(layer.id, entry.scale)
+                        document.setLayerRotation(layer.id, entry.rotation)
+                        document.setLayerSkew(layer.id, x: entry.skewX,
+                                              y: entry.skewY, record: false)
+                    }
+                    session.isTransformMode = false
+                    session.transformEntry = nil
+                }
+                return ["ok": true, "transformMode": session.isTransformMode]
             case "transform":
                 // 自由变换（v0.8.85 批 3 件 5）：一次应用位移/缩放/旋转/斜切，
                 // **一步历史**（画布 ⌘T 手柄与命令共用）。
@@ -1100,6 +1129,7 @@ enum ImageEditorCommands {
             "secondaryColor": ImageEditorRaster.hexString(
                 from: ImageEditorRaster.color(from: NSColor(session.secondaryColor))),
             "brushSize": Double(session.brushSize),
+            "transformMode": session.isTransformMode,
             // 画笔引擎设置（v0.8.85 批 3）：间距/流量/圆度/角度/平滑/压感。
             "brush": [
                 "size": Double(session.brushSize),

@@ -233,6 +233,40 @@
   全量快照逐像素相等（同一脚本两条路径对跑）；Release 基线
   `perf-baseline.json: imagepro.strokeMs96MP ≤ 80`。
 
+## 批 1 实施记录（2026-11-29）
+
+**已落地（三个提交 + 套件提交）**：
+- **件 19 回归套件**：`tests/imagepro-e2e.py` + `tests/run-imagepro.sh` +
+  `tests/tools/imagepro-probe.swift`；`tools` 节 26/26（含混合模式像素断言）、
+  `color` 7/7、`adjustments` 3/3。合成的坐标换算踩点：base→canvas 要走
+  `origin + base×dispW/baseW`（直接拿 base 当容器坐标会差 1.47×）；选区断言
+  用 `dumpmask`+bbox 绕开 UI 探针的刷新时机（syncProbe 只在 zoom/pan/尺寸
+  变化与事件里跑）；合成笔画用例要先清选区（上一条选框用例的选区会裁画笔）。
+- **件 1 色彩管线**：`ImagePixelFormat`（sRGB/Display P3 × 8/16，按源推断）成为
+  文档像素上下文的唯一入口，**设备色域硬编码清零（59 处）**；加载改 ImageIO
+  （NSImage 解码即降位）、保存改 CGImageDestination（保位深与 ICC）；导出面板
+  与命令 API 加 profile/depth/dpi/metadata；`/image/state.pixelFormat`。
+  16 位 P3 过一笔保存仍 16 位 P3、笔触外 P3 空间逐像素不变。
+- **件 2 调色**：HSL 八色域、色阶输出端点（输入复用 blackPoint/whitePoint/
+  gamma，命令认 `levelsBlack/White/Gamma` 别名）、分离色调（亮度掩码 +
+  `CIMaskToAlpha` + 掩码 gamma 平衡）、锐化半径；`ImageColorGrading` 纯数学
+  进 harness；旧预设/旧工程缺键可解码（自定义解码放 **nonisolated extension**，
+  否则压制 memberwise init——库存代码大量带标签构造）。
+- **件 7 混合模式**：17→24（7 种 CI 合成滤镜模式）；**混合必须用"文档编码
+  色域"的专用 CIContext**——CI 默认线性光，0.75−0.25 得 182 而非 128。
+  `layer op=blend` 修成大小写无关（驼峰 rawValue 经命令此前永远设不上）。
+  枚举抽成 Foundation-only `ImageEditorBlend.swift` 进 harness。
+- **顺延**：填充不透明度（fill opacity）——需要与图层样式的语义一起做
+  （我们的样式已烘进位图，fill/opacity 分离要拆样式渲染），放批 2。
+- **实测踩点（新）**：`CGContext.setFillColor(red:green:blue:)` 填的是设备色，
+  造 P3 色域外 fixture 必须显式 `CGColor(colorSpace:)`；探针的 `read --space p3`
+  才看得见色域裁剪（sRGB 空间对比恒等）；`scoped guard` 替换脚本要逐条落盘，
+  首个匹配可能打错函数（contentFill-ctx 打到 translated）；harness 的汇总
+  `print` 在文件尾部——新用例块必须插在它之前，否则不计总数（历史结构问题）。
+
+**验证状态**：harness 4117/0；增量构建零警告；分节 E2E 全绿（锁定前）。全量
+套件与 190 复跑因**屏幕锁定**（合成事件/激活不可用）顺延到解锁后。
+
 ## 批次
 
 **本版（v0.8.85）= 批 1–3；批 4–5 滑到 v0.8.86（拍板 2026-11-29）。**

@@ -346,15 +346,22 @@ nonisolated enum ImageEditorRaster {
                        erase: Bool,
                        clipMask: CGImage? = nil,
                        clipRect: CGRect? = nil,
-                       contentOffset: CGSize = .zero) -> CGImage? {
+                       contentOffset: CGSize = .zero,
+                       spacing: CGFloat = 0.25,
+                       flow: CGFloat = 1,
+                       roundness: CGFloat = 1,
+                       angle: CGFloat = 0,
+                       pressures: [CGFloat]? = nil) -> CGImage? {
         guard let ctx = drawingContext(base) else { return nil }
         // 图层偏移：调用方传的是文档像素，落到位图上要减去偏移。
         if contentOffset != .zero {
             ctx.translateBy(x: -contentOffset.width, y: -contentOffset.height)
         }
-        let radius = max(0.5, size / 2)
-        let spacing = max(0.6, radius * 0.22)
-        let stampPoints = Self.stampPoints(points, spacing: spacing)
+        let baseRadius = max(0.5, size / 2)
+        // 落章：间距 × 直径（v0.8.85 批 3）；压感按点插值半径。
+        let stampPoints = Self.stampsAlongPath(points, baseRadius: baseRadius,
+                                               spacingFactor: spacing,
+                                               pressures: pressures)
         // 矩形选区直 clip（零蒙版成本）；其它选区形状走 maskedBlend 路径。
         // 调用方约定：clipRectNonZero != nil 时 clipMask 必为 nil。
         if let clipRect = clipRect {
@@ -368,10 +375,20 @@ nonisolated enum ImageEditorRaster {
         let clear = CGColor(srgbRed: rgb.redComponent, green: rgb.greenComponent,
                             blue: rgb.blueComponent, alpha: 0)
         let soft = min(1, max(0, hardness))
-        for p in stampPoints {
+        let stampAlpha = opacity * max(0.02, min(1, flow))
+        let elliptical = roundness < 0.999 || angle != 0
+        for (p, radius) in stampPoints {
+            if elliptical {
+                ctx.saveGState()
+                ctx.translateBy(x: p.x, y: p.y)
+                ctx.rotate(by: angle * .pi / 180)
+                ctx.scaleBy(x: 1, y: max(0.05, roundness))
+                ctx.translateBy(x: -p.x, y: -p.y)
+            }
             drawStamp(ctx, center: p, radius: radius,
                       inner: solid, outer: clear, hardness: soft,
-                      alpha: opacity)
+                      alpha: stampAlpha)
+            if elliptical { ctx.restoreGState() }
         }
         ctx.setBlendMode(.normal)
         guard let drawn = ctx.makeImage() else { return nil }
@@ -458,6 +475,45 @@ nonisolated enum ImageEditorRaster {
         }
         if points.count > 1, out.last != points.last { out.append(points[points.count - 1]) }
         return out
+    }
+
+    /// 沿折线按 "间距 × 直径" 落章，逐点插值半径（压感：大小随压力）。
+    /// 返回值 = (中心, 半径) 序列。
+    private static func stampsAlongPath(_ points: [CGPoint], baseRadius: CGFloat,
+                                        spacingFactor: CGFloat,
+                                        pressures: [CGFloat]?) -> [(CGPoint, CGFloat)] {
+        func pressure(_ index: Int) -> CGFloat {
+            guard let pressures, pressures.indices.contains(index) else { return 1 }
+            return min(1, max(0.05, pressures[index]))
+        }
+        func radius(_ index: Int) -> CGFloat {
+            max(0.5, baseRadius * pressure(index))
+        }
+        guard points.count > 1 else {
+            return [(points.first ?? .zero, radius(0))]
+        }
+        let factor = max(0.02, min(2, spacingFactor))
+        var stamps: [(CGPoint, CGFloat)] = []
+        for index in 1..<points.count {
+            let a = points[index - 1], b = points[index]
+            let ra = radius(index - 1), rb = radius(index)
+            let segLen = hypot(b.x - a.x, b.y - a.y)
+            let step = max(0.6, ((ra + rb) / 2) * 2 * factor)
+            if segLen <= 0.000_1 {
+                stamps.append((a, ra))
+                continue
+            }
+            var travelled: CGFloat = 0
+            while travelled <= segLen {
+                let frac = travelled / segLen
+                stamps.append((CGPoint(x: a.x + (b.x - a.x) * frac,
+                                       y: a.y + (b.y - a.y) * frac),
+                               ra + (rb - ra) * frac))
+                travelled += step
+            }
+        }
+        if stamps.isEmpty { stamps.append((points[0], radius(0))) }
+        return stamps
     }
 
     private static func drawStamp(_ ctx: CGContext, center: CGPoint, radius: CGFloat,

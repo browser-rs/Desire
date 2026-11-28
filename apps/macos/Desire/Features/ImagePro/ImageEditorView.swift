@@ -435,6 +435,20 @@ struct ImageEditorView: View {
             Group {
                 switch session.tool {
                 case .brush, .eraser:
+                    // 画笔预设（v0.8.85 批 3）：笔尖形态一键切换。
+                    Menu {
+                        ForEach(ImageBrushSettings.presets) { preset in
+                            Button(preset.localizedName) {
+                                session.applyBrushPreset(preset)
+                            }
+                        }
+                    } label: {
+                        Label(String(localized: "Brush Preset"), systemImage: "paintbrush.pointed")
+                            .font(.system(size: 10.5))
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .controlSize(.small)
                     optionSlider(String(localized: "Size"), value: $session.brushSize,
                                  range: 1...300, width: 110)
                     optionSlider(String(localized: "Opacity"),
@@ -445,6 +459,18 @@ struct ImageEditorView: View {
                                  value: Binding(get: { CGFloat(session.brushHardness) },
                                                 set: { session.brushHardness = Double($0) }),
                                  range: 0...1, width: 90)
+                    optionSlider(String(localized: "Spacing"),
+                                 value: Binding(get: { CGFloat(session.brushSpacing) },
+                                                set: { session.brushSpacing = Double($0) }),
+                                 range: 0.05...2, width: 80)
+                    optionSlider(String(localized: "Flow"),
+                                 value: Binding(get: { CGFloat(session.brushFlow) },
+                                                set: { session.brushFlow = Double($0) }),
+                                 range: 0.05...1, width: 80)
+                    optionSlider(String(localized: "Smoothing"),
+                                 value: Binding(get: { CGFloat(session.brushSmoothing) },
+                                                set: { session.brushSmoothing = Double($0) }),
+                                 range: 0...100, width: 80)
                 case .marquee:
                     Toggle(String(localized: "Ellipse"), isOn: $session.marqueeEllipse)
                         .toggleStyle(.checkbox)

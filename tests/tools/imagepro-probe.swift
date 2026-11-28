@@ -203,13 +203,28 @@ case "bbox":
         fail("cannot read image")
     }
     let threshold = Int(option("--threshold", "128")!) ?? 128
+    // ink 模式（v0.8.85 批 3）：与背景色（默认白）差超过 tol 的像素算墨迹。
+    let inkMode = (option("--mode", "light") ?? "light").lowercased() == "ink"
+    let bg = hexColor(option("--bg", "#FFFFFF") ?? "#FFFFFF") ?? (1, 1, 1)
+    let tol = Int(option("--tol", "12")!) ?? 12
     guard let data = rgba8(image) else { fail("decode failed") }
     let bytes = [UInt8](data.data)
     var minX = data.width, minY = data.height, maxX = -1, maxY = -1
+    var inkCount = 0
     for y in 0..<data.height {
         for x in 0..<data.width {
             let offset = (y * data.width + x) * 4
-            if Int(bytes[offset]) > threshold {
+            let isInk: Bool
+            if inkMode {
+                let dr = abs(Int(bytes[offset]) - Int(bg.r * 255))
+                let dg = abs(Int(bytes[offset + 1]) - Int(bg.g * 255))
+                let db = abs(Int(bytes[offset + 2]) - Int(bg.b * 255))
+                isInk = max(dr, max(dg, db)) > tol && bytes[offset + 3] > 8
+            } else {
+                isInk = Int(bytes[offset]) > threshold
+            }
+            if isInk {
+                inkCount += 1
                 if x < minX { minX = x }
                 if x > maxX { maxX = x }
                 if y < minY { minY = y }
@@ -218,10 +233,10 @@ case "bbox":
         }
     }
     if maxX < 0 {
-        emit(["ok": true, "empty": true, "w": 0, "h": 0])
+        emit(["ok": true, "empty": true, "w": 0, "h": 0, "count": 0])
     }
     emit(["ok": true, "empty": false, "x": minX, "y": minY,
-          "w": maxX - minX + 1, "h": maxY - minY + 1])
+          "w": maxX - minX + 1, "h": maxY - minY + 1, "count": inkCount])
 
 case "diff":
     let positional = positionals()

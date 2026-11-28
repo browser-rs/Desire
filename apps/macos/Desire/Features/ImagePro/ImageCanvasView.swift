@@ -12,6 +12,8 @@ struct ImageCanvasView: View {
 
     // 交互中的临时几何（一律 base 像素）
     @State private var strokePoints: [CGPoint] = []
+    /// 本次笔画的逐点压力（v0.8.85 批 3；鼠标恒 1）。
+    @State private var strokePressures: [CGFloat] = []
     @State private var dragStart: CGPoint?
     @State private var dragCurrent: CGPoint?
     @State private var lassoPoints: [CGPoint] = []
@@ -72,8 +74,8 @@ struct ImageCanvasView: View {
                 overlays(t)
                     .allowsHitTesting(false)
                 ImageEventCatcher(
-                    onPoint: { kind, point, flags in
-                        handlePoint(kind, point, flags)
+                    onPoint: { kind, point, flags, pressure in
+                        handlePoint(kind, point, flags, pressure)
                     },
                     onMagnify: { delta, anchor in
                         canvas.zoom(by: 1 + delta, anchor: anchor)
@@ -601,7 +603,8 @@ struct ImageCanvasView: View {
 
     private func handlePoint(_ kind: ImageEventCatcher.Kind,
                              _ point: CGPoint,
-                             _ flags: NSEvent.ModifierFlags) {
+                             _ flags: NSEvent.ModifierFlags,
+                             _ pressure: CGFloat = 1) {
         let t = transform
         switch kind {
         case .moved:
@@ -611,9 +614,9 @@ struct ImageCanvasView: View {
             hoverCanvas = nil
             session.cursorBase = nil
         case .down:
-            down(t, point, flags)
+            down(t, point, flags, pressure)
         case .dragged:
-            dragged(t, point)
+            dragged(t, point, pressure)
         case .up:
             up(t, point)
         }
@@ -621,7 +624,8 @@ struct ImageCanvasView: View {
     }
 
     private func down(_ t: ImageCanvasTransform, _ point: CGPoint,
-                      _ flags: NSEvent.ModifierFlags) {
+                      _ flags: NSEvent.ModifierFlags,
+                      _ pressure: CGFloat = 1) {
         let base = t.basePixel(fromCanvas: point)
         #if DEBUG
         // 事件时刻几何快照（大图错位排查：事后探针可能已被首帧 fit 覆盖）
@@ -674,6 +678,7 @@ struct ImageCanvasView: View {
             }
         case .brush, .eraser, .liquify:
             strokePoints = [base]
+            strokePressures = [pressure]
         case .marquee, .shape, .gradient:
             combineMode = selectionCombine(from: flags)
             dragStart = base
@@ -717,7 +722,8 @@ struct ImageCanvasView: View {
         }
     }
 
-    private func dragged(_ t: ImageCanvasTransform, _ point: CGPoint) {
+    private func dragged(_ t: ImageCanvasTransform, _ point: CGPoint,
+                         _ pressure: CGFloat = 1) {
         let base = t.basePixel(fromCanvas: point)
         session.cursorBase = base
         switch session.tool {
@@ -740,6 +746,7 @@ struct ImageCanvasView: View {
             }
         case .brush, .eraser, .liquify:
             strokePoints.append(base)
+            strokePressures.append(pressure)
         case .retouch:
             let start = retouchLast ?? base
             let dist = hypot(base.x - start.x, base.y - start.y)
@@ -1002,19 +1009,33 @@ struct ImageCanvasView: View {
 
     private func commitStroke(_ t: ImageCanvasTransform) {
         _ = t
-        defer { strokePoints = [] }
+        defer {
+            strokePoints = []
+            strokePressures = []
+        }
         guard let bitmap = document.activeBitmap, strokePoints.isEmpty == false else { return }
         let erase = session.tool == .eraser
+        let settings = session.brushSettings
         let mask = document.selectionMaskImage()
+        // 平滑（v0.8.85 批 3）：只改中间点，起止精确。
+        let points = BrushSmoothing.apply(strokePoints, strength: settings.smoothing)
+        let pressures: [CGFloat]? = settings.pressureSize || settings.pressureFlow
+            ? strokePressures.map { $0 > 0 ? $0 : 1 }
+            : nil
         guard let output = ImageEditorRaster.stroke(
-            bitmap, points: strokePoints,
+            bitmap, points: points,
             size: session.brushSize,
             color: session.primaryCGColor,
             opacity: session.brushOpacity,
             hardness: session.brushHardness,
             erase: erase,
             clipMask: mask,
-            contentOffset: document.activeLayerOffset) else { return }
+            contentOffset: document.activeLayerOffset,
+            spacing: CGFloat(settings.spacing),
+            flow: CGFloat(settings.flow) * (settings.pressureFlow ? 0.6 : 1),
+            roundness: CGFloat(settings.roundness),
+            angle: CGFloat(settings.angle),
+            pressures: settings.pressureSize ? pressures : nil) else { return }
         document.replaceActiveBitmap(output, title: erase ? "Erase" : "Brush")
     }
 

@@ -14633,6 +14633,34 @@ do {
     check("工程清单：空图层拒绝", manifest.validationError()?.isEmpty == false)
 }
 
+// 画笔引擎（v0.8.85 批 3 件 6）：预设唯一性/平滑降抖动/端点保留/钳制。
+do {
+    let ids = Set(ImageBrushSettings.presets.map(\.id))
+    check("画笔：8 个预设且 id 唯一", ImageBrushSettings.presets.count == 8
+          && ids.count == 8)
+    check("画笔：airbrush 低流量、calligraphy 扁笔尖",
+          ImageBrushSettings.preset(id: "airbrush")?.settings.flow == 0.25
+          && ImageBrushSettings.preset(id: "calligraphy")?.settings.roundness == 0.35)
+    // 锯齿轨迹：平滑后方向抖动应显著下降，起止点不变。
+    var zigzag: [CGPoint] = []
+    for i in 0..<24 {
+        zigzag.append(CGPoint(x: Double(i) * 10,
+                              y: i % 2 == 0 ? 0 : 40))
+    }
+    let smoothed = BrushSmoothing.apply(zigzag, strength: 80)
+    check("画笔：平滑降低方向抖动且端点保留",
+          smoothed.count == zigzag.count
+          && BrushSmoothing.jitter(smoothed) < BrushSmoothing.jitter(zigzag) * 0.7
+          && smoothed.first == zigzag.first && smoothed.last == zigzag.last)
+    check("画笔：平滑强度 0 = 原样", BrushSmoothing.apply(zigzag, strength: 0) == zigzag)
+    check("画笔：设置钳制（spacing/flow/roundness/size）",
+          ImageBrushSettings(size: 9999, spacing: 9, flow: -1, roundness: 0)
+            .clamped.size == 300
+          && ImageBrushSettings(spacing: 9).clamped.spacing == 2
+          && ImageBrushSettings(flow: -1).clamped.flow == 0.05
+          && ImageBrushSettings(roundness: 0).clamped.roundness == 0.2)
+}
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")

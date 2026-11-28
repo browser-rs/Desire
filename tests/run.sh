@@ -60,6 +60,7 @@ SOURCES=(
   apps/macos/Desire/Features/ImagePro/ImageTransforms.swift
   apps/macos/Desire/Features/ImagePro/ImageEditorTool.swift
   apps/macos/Desire/Features/ImagePro/ImageEditorProject.swift
+  apps/macos/Desire/Features/ImagePro/ImageBrushSettings.swift
   apps/macos/Desire/Features/Agent/PageProtocol/DesireProtocol.swift
   apps/macos/Desire/Features/Agent/PageProtocol/DPPAdapter.swift
   apps/macos/Desire/Features/Agent/PageProtocol/DPPAdapter+Download.swift

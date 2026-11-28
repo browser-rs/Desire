@@ -17,7 +17,7 @@ struct ImageEventCatcher: NSViewRepresentable {
         case down, dragged, up, moved, exited
     }
 
-    var onPoint: (Kind, CGPoint, NSEvent.ModifierFlags) -> Void
+    var onPoint: (Kind, CGPoint, NSEvent.ModifierFlags, CGFloat) -> Void
     var onMagnify: (CGFloat, CGPoint) -> Void
     var onScroll: (CGFloat, CGFloat, CGPoint, Bool) -> Void
     var onDoubleClick: (CGPoint) -> Void
@@ -64,7 +64,7 @@ struct ImageEventCatcher: NSViewRepresentable {
     final class EventView: NSView {
         /// 当前画布事件层（文字输入结束后把焦点还给它）。
         static weak var active: EventView?
-        var onPoint: ((Kind, CGPoint, NSEvent.ModifierFlags) -> Void)?
+        var onPoint: ((Kind, CGPoint, NSEvent.ModifierFlags, CGFloat) -> Void)?
         var onMagnify: ((CGFloat, CGPoint) -> Void)?
         var onScroll: ((CGFloat, CGFloat, CGPoint, Bool) -> Void)?
         var onDoubleClick: ((CGPoint) -> Void)?
@@ -173,7 +173,7 @@ struct ImageEventCatcher: NSViewRepresentable {
             ImageEditorDebug.lastStamp["evtDownCount"] = downCount
             noteEvent("Down", location(event))
             #endif
-            onPoint?(.down, location(event), event.modifierFlags)
+            onPoint?(.down, location(event), event.modifierFlags, event.pressure > 0 ? CGFloat(event.pressure) : 1)
         }
 
         override func mouseDragged(with event: NSEvent) {
@@ -182,7 +182,7 @@ struct ImageEventCatcher: NSViewRepresentable {
             ImageEditorDebug.lastStamp["evtDragCount"] = dragCount
             noteEvent("Drag", location(event))
             #endif
-            onPoint?(.dragged, location(event), event.modifierFlags)
+            onPoint?(.dragged, location(event), event.modifierFlags, event.pressure > 0 ? CGFloat(event.pressure) : 1)
         }
 
         override func mouseUp(with event: NSEvent) {
@@ -195,15 +195,15 @@ struct ImageEventCatcher: NSViewRepresentable {
             ImageEditorDebug.lastStamp["evtUpCount"] = upCount
             noteEvent("Up", location(event))
             #endif
-            onPoint?(.up, location(event), event.modifierFlags)
+            onPoint?(.up, location(event), event.modifierFlags, event.pressure > 0 ? CGFloat(event.pressure) : 1)
         }
 
         override func mouseMoved(with event: NSEvent) {
-            onPoint?(.moved, location(event), event.modifierFlags)
+            onPoint?(.moved, location(event), event.modifierFlags, event.pressure > 0 ? CGFloat(event.pressure) : 1)
         }
 
         override func mouseExited(with event: NSEvent) {
-            onPoint?(.exited, location(event), event.modifierFlags)
+            onPoint?(.exited, location(event), event.modifierFlags, event.pressure > 0 ? CGFloat(event.pressure) : 1)
         }
 
         override func magnify(with event: NSEvent) {

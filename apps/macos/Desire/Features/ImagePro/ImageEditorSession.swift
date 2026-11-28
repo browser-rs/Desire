@@ -63,6 +63,14 @@ final class ImageEditorSession: ObservableObject {
     @Published var brushSize: CGFloat = 30
     @Published var brushOpacity: Double = 1
     @Published var brushHardness: Double = 0.8
+    // 画笔引擎（v0.8.85 批 3 件 6）：间距/流量/圆度/角度/平滑/压感。
+    @Published var brushSpacing: Double = 0.25
+    @Published var brushFlow: Double = 1
+    @Published var brushRoundness: Double = 1
+    @Published var brushAngle: Double = 0
+    @Published var brushSmoothing: Double = 0
+    @Published var brushPressureSize = true
+    @Published var brushPressureFlow = false
     @Published var lineWidth: CGFloat = 4
     @Published var fontSize: CGFloat = 32
     @Published var textFontFamily: String?
@@ -442,6 +450,28 @@ final class ImageEditorSession: ObservableObject {
             flash(String(localized: "Project save failed: \(error.localizedDescription)"))
             return false
         }
+    }
+
+    /// 当前画笔设置（命令默认值 / state 读数 / 渲染参数）。
+    var brushSettings: ImageBrushSettings {
+        ImageBrushSettings(size: Double(brushSize), opacity: brushOpacity,
+                           hardness: brushHardness, spacing: brushSpacing,
+                           flow: brushFlow, roundness: brushRoundness,
+                           angle: brushAngle, smoothing: brushSmoothing,
+                           pressureSize: brushPressureSize,
+                           pressureFlow: brushPressureFlow).clamped
+    }
+
+    /// 套用预设（大小保留——预设描述笔尖形态，不描述尺寸）。
+    func applyBrushPreset(_ preset: ImageBrushSettings.Preset) {
+        let s = preset.settings
+        brushHardness = s.hardness
+        brushSpacing = s.spacing
+        brushFlow = s.flow
+        brushRoundness = s.roundness
+        brushAngle = s.angle
+        brushPressureSize = s.pressureSize
+        brushPressureFlow = s.pressureFlow
     }
 
     /// 开始一次修饰笔画：创建与图层同尺寸的常驻上下文（y-down）。

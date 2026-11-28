@@ -55,6 +55,17 @@ enum ImageEditorCommands {
                 }
                 session.tool = tool
                 return ["ok": true, "tool": tool.rawValue]
+            case "brushpreset":
+                guard let name = (body["name"] as? String)?.lowercased(),
+                      let preset = ImageBrushSettings.presets.first(where: {
+                          $0.id.lowercased() == name || $0.name.lowercased() == name
+                      }) else {
+                    return ["error": "Unknown brush preset. Options: "
+                        + ImageBrushSettings.presets.map(\.id).joined(separator: ", ")]
+                }
+                session.applyBrushPreset(preset)
+                return ["ok": true, "preset": preset.id,
+                        "settings": session.brushSettings.dictionary]
             case "brush", "stroke":
                 guard let raw = body["points"] as? [[Any]],
                       let points = Self.points(raw) else {
@@ -522,6 +533,15 @@ enum ImageEditorCommands {
         let size = Self.number(body["size"]).map { CGFloat($0) } ?? session.brushSize
         let opacity = Self.number(body["opacity"]) ?? session.brushOpacity
         let hardness = Self.number(body["hardness"]) ?? session.brushHardness
+        let brush = session.brushSettings
+        let spacing = Self.number(body["spacing"]) ?? brush.spacing
+        let flow = Self.number(body["flow"]) ?? brush.flow
+        let roundness = Self.number(body["roundness"]) ?? brush.roundness
+        let angle = Self.number(body["angle"]) ?? brush.angle
+        let smooth = Self.number(body["smooth"]) ?? brush.smoothing
+        let pressures: [CGFloat]? = (body["pressures"] as? [Any])?.compactMap {
+            Self.number($0).map { CGFloat($0) }
+        }
         let color = (body["color"] as? String).flatMap { ImageEditorRaster.color(from: $0) }
             ?? session.primaryCGColor
         let clamped = points.map { clamp($0, to: document.canvasSize) }
@@ -536,13 +556,14 @@ enum ImageEditorCommands {
         } else {
             clipMask = document.selectionMaskImage()
         }
-        guard let output = ImageEditorRaster.stroke(bitmap, points: clamped, size: size,
-                                                    color: color, opacity: CGFloat(opacity),
-                                                    hardness: CGFloat(hardness),
-                                                    erase: erase,
-                                                    clipMask: clipMask,
-                                                    clipRect: clipRect,
-                                                    contentOffset: offset) else {
+        guard let output = ImageEditorRaster.stroke(
+            bitmap, points: BrushSmoothing.apply(clamped, strength: smooth),
+            size: size, color: color, opacity: CGFloat(opacity),
+            hardness: CGFloat(hardness), erase: erase,
+            clipMask: clipMask, clipRect: clipRect, contentOffset: offset,
+            spacing: CGFloat(spacing), flow: CGFloat(flow),
+            roundness: CGFloat(roundness), angle: CGFloat(angle),
+            pressures: pressures) else {
             return ["error": "stroke failed"]
         }
         document.replaceActiveBitmap(output, title: erase ? "Erase" : "Brush")
@@ -1035,6 +1056,19 @@ enum ImageEditorCommands {
             "secondaryColor": ImageEditorRaster.hexString(
                 from: ImageEditorRaster.color(from: NSColor(session.secondaryColor))),
             "brushSize": Double(session.brushSize),
+            // 画笔引擎设置（v0.8.85 批 3）：间距/流量/圆度/角度/平滑/压感。
+            "brush": [
+                "size": Double(session.brushSize),
+                "opacity": session.brushOpacity,
+                "hardness": session.brushHardness,
+                "spacing": session.brushSpacing,
+                "flow": session.brushFlow,
+                "roundness": session.brushRoundness,
+                "angle": session.brushAngle,
+                "smoothing": session.brushSmoothing,
+                "pressureSize": session.brushPressureSize,
+                "pressureFlow": session.brushPressureFlow,
+            ] as [String: Any],
             "layerOffset": [Double(document.activeLayerOffset.width),
                             Double(document.activeLayerOffset.height)],
             "layerScale": document.activeLayer?.scale ?? 1,

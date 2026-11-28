@@ -34,6 +34,9 @@ BRIDGE = "http://127.0.0.1:8799"
 WORK = pathlib.Path(tempfile.mkdtemp(prefix="imagepro-e2e-"))
 PROBE = WORK / "imagepro-probe"
 RESULTS = []  # (section, name, status, detail) status: ok/fail/pending/skip
+# 实例是否已激活：合成事件（拖拽/点击/按键）需要；命令 + 保存读像素不需要。
+# 锁屏/后台实例下用 --allow-inactive 跑命令面，合成用例记 skip。
+ACTIVE = True
 
 
 # ── 基础设施 ───────────────────────────────────────────────
@@ -61,7 +64,7 @@ def wait_bridge(timeout=40):
     raise RuntimeError("bridge did not come up")
 
 
-def ensure_instance(data_dir=None):
+def ensure_instance(data_dir=None, allow_inactive=False):
     """桥不可达时自启封闭实例；可达时必须已是封闭实例且前台激活。"""
     try:
         st = bridge("GET", "/state", timeout=2)
@@ -74,13 +77,19 @@ def ensure_instance(data_dir=None):
     startup = st.get("startup") or {}
     if startup.get("prefs") != "isolated" or startup.get("secrets") != "file":
         raise RuntimeError(f"拒绝运行：实例不是封闭实例（startup={startup}）")
+    global ACTIVE
     if not st.get("isActive"):
         subprocess.run(["osascript", "-e", 'tell application "Desire" to activate'],
                        capture_output=True)
         time.sleep(2)
         st = bridge("GET", "/state")
-        if not st.get("isActive"):
+        ACTIVE = bool(st.get("isActive"))
+        if not ACTIVE and not allow_inactive:
             raise RuntimeError("实例未激活——浏览器/编辑器端点与合成事件不可用")
+        if not ACTIVE:
+            print("⚠ 实例未激活（锁屏/后台）：合成事件用例将跳过，命令+落盘像素照跑")
+    else:
+        ACTIVE = True
     if not (st.get("tabs") or []):
         raise RuntimeError("实例没有标签页（先 quit 再 open）")
     return st
@@ -249,6 +258,12 @@ def mask_bounds(path, name="mask.png"):
     if res.get("empty"):
         return None
     return [res["x"], res["y"], res["w"], res["h"]]
+
+
+def ink_bbox(path, bg="#FFFFFF", tol=12):
+    """墨迹包围盒与像素数（与背景差 > tol 的像素）。"""
+    res = probe("bbox", str(path), "--mode", "ink", "--bg", bg, "--tol", str(tol))
+    return res
 
 
 def parse_rect_describe(describe):
@@ -481,6 +496,14 @@ def section_tools():
           avail is True and restored and restored[0] > 230 and restored[1] < 60,
           f"avail={avail} rgba={restored}")
 
+    if not ACTIVE:
+        for name in ["合成事件：拖拽选框 → bounds≈150×100",
+                     "合成事件：画笔画线 → 中点非白",
+                     "合成事件：裁剪框拖拽 + ⏎ → ≈550×400",
+                     "键盘：b→brush / v→move"]:
+            RESULTS.append((S, name, "skip", "实例未激活"))
+            print(f"- {name}（跳过：实例未激活）")
+        return
     synth_fixture = make_fixture("t_synth.png", pattern="blocks")
     open_editor(synth_fixture)
     edit(synth_fixture, action="settool", tool="marquee")
@@ -723,6 +746,77 @@ def section_layers():
           f"before={before_px.get('samples')} after={after_px.get('samples')}")
 
 
+# ── brush 节（批 3：压感/间距/流量/圆度/预设）──────────────
+
+def section_brush():
+    S = "brush"
+
+    def stroke_case(name, pressures=None, **kwargs):
+        fixture = make_fixture(f"b_{name}.png", pattern="solid", color="#FFFFFF")
+        open_editor(fixture)
+        body = {"action": "brush", "points": [[400, 300]], "size": 60,
+                "color": "#000000", "hardness": 1}
+        body.update(kwargs)
+        if pressures is not None:
+            body["pressures"] = pressures
+        edit(fixture, **body)
+        save(fixture)
+        return fixture, ink_bbox(fixture)
+
+    # 1) 压感：单点直径随压力（0.3 vs 1.0）
+    light, light_box = stroke_case("pressure_light", pressures=[0.3])
+    full, full_box = stroke_case("pressure_full", pressures=[1.0])
+    ratio = (light_box.get("h", 0) / full_box.get("h", 1)
+             if full_box.get("h") else 0)
+    check(S, "压感：压力 0.3 的笔径 ≈ 0.3×满压（0.15–0.5）",
+          light_box.get("empty") is False and 0.15 <= ratio <= 0.5,
+          f"light={light_box.get('w')}x{light_box.get('h')} "
+          f"full={full_box.get('w')}x{full_box.get('h')} ratio={ratio:.2f}")
+
+    # 2) 间距：spacing 2.0（隔一直径一枚）明显比 0.1 稀
+    sparse, sparse_box = stroke_case("spacing_sparse", points=[[100, 300], [700, 300]],
+                                     size=20, spacing=2.0)
+    dense, dense_box = stroke_case("spacing_dense", points=[[100, 300], [700, 300]],
+                                   size=20, spacing=0.1)
+    check(S, "间距：spacing 2.0 墨迹量 < 0.7×spacing 0.1",
+          sparse_box.get("count", 0) > 0
+          and sparse_box["count"] < dense_box.get("count", 1) * 0.7,
+          f"sparse={sparse_box.get('count')} dense={dense_box.get('count')}")
+
+    # 3) 流量：单章 flow 0.2 明显更淡
+    faint, _ = stroke_case("flow_low", flow=0.2, size=80)
+    solid, _ = stroke_case("flow_high", flow=1.0, size=80)
+    faint_gray = gray_of(pixel(faint, 400, 300) or [255] * 4)
+    solid_gray = gray_of(pixel(solid, 400, 300) or [255] * 4)
+    check(S, "流量：flow 0.2 中心明显浅于 flow 1.0（差 > 50）",
+          solid_gray + 50 < faint_gray,
+          f"faint={faint_gray} solid={solid_gray}")
+
+    # 4) 圆度：roundness 0.3 的笔画明显扁（h/w ≈ 0.3）
+    flat, flat_box = stroke_case("round_flat", size=80, roundness=0.3)
+    r = (flat_box.get("h", 0) / flat_box.get("w", 1)
+         if flat_box.get("w") else 0)
+    check(S, "圆度：0.3 的笔迹 h/w ≈ 0.3（0.12–0.5）", 0.12 <= r <= 0.5,
+          f"w={flat_box.get('w')} h={flat_box.get('h')} ratio={r:.2f}")
+
+    # 5) 预设：命令可套用并反映到 state
+    preset_fixture = make_fixture("b_preset.png", pattern="blocks")
+    open_editor(preset_fixture)
+    res = edit(preset_fixture, action="brushpreset", name="airbrush")
+    st = state_of(preset_fixture)
+    check(S, "预设：airbrush 套用（flow 0.25 / hardness 0.05）",
+          res.get("preset") == "airbrush"
+          and near(st["brush"]["flow"], 0.25, 0.001)
+          and near(st["brush"]["hardness"], 0.05, 0.001),
+          f"brush={st.get('brush')}")
+    edit(preset_fixture, action="brushpreset", name="calligraphy")
+    st = state_of(preset_fixture)
+    check(S, "预设：calligraphy 扁笔尖（roundness 0.35 / angle 45）",
+          near(st["brush"]["roundness"], 0.35, 0.001)
+          and near(st["brush"]["angle"], 45, 0.001),
+          f"brush={st.get('brush')}")
+
+
 # ── 未实现节（随批 2–3 / 下版）─────────────────────────────
 
 def section_skip(name, when):
@@ -738,7 +832,7 @@ SECTIONS = {
     "adjustments": section_adjustments,
     "layers": section_layers,
     "transform": lambda: section_skip("transform", "批 3（自由变换）"),
-    "brush": lambda: section_skip("brush", "批 3（画笔引擎）"),
+    "brush": section_brush,
     "select": lambda: section_skip("select", "v0.8.86（智能选区）"),
     "project": lambda: section_skip("project", "批 2（.desimage）"),
     "agent": lambda: section_skip("agent", "v0.8.86（Agent 契约同步）"),
@@ -753,11 +847,13 @@ def main():
                         help="待实现（红）也判失败——批次收尾/发版闸门用")
     parser.add_argument("--data-dir", default=None)
     parser.add_argument("--keep", action="store_true", help="保留临时工作目录")
+    parser.add_argument("--allow-inactive", action="store_true",
+                        help="未激活也跑（合成事件用例记 skip；锁屏/后台实例用）")
     args = parser.parse_args()
 
     try:
         build_probe()
-        ensure_instance(args.data_dir)
+        ensure_instance(args.data_dir, allow_inactive=args.allow_inactive)
         names = list(SECTIONS) if args.section == "all" else [args.section]
         for name in names:
             if name not in SECTIONS:

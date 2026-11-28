@@ -17,16 +17,16 @@ struct WhatsNewSheet: View {
     /// 每次发版更新为当版亮点（v0.8.26 / v0.8.46 两次漏过的坑——发版 checklist 固定项）。
     private var highlights: [Highlight] {
         [
-            .init(icon: "bolt.badge.clock", title: String(localized: "Launch that skips the scaffolding"),
-                  detail: String(localized: "Restored tabs no longer build a WebView until you actually look at them — 40-tab sessions load about three times faster, and a wider self-heal net opens the first window in seconds even after a crash.")),
-            .init(icon: "gauge.with.dots.needle.bottom.50percent", title: String(localized: "Pages that cost less"),
-                  detail: String(localized: "Navigation now skips the before-unload probe for pages that never registered one, and passive page checks share a single round trip. Background timers, thumbnails and plugin hosts sleep when nothing needs them.")),
-            .init(icon: "memorychip", title: String(localized: "A memory keeper on duty"),
-                  detail: String(localized: "A whole-session node budget suspends the heaviest background tabs first, suspended snapshots compress to a fraction of their size, and a system memory nudge instantly clears everything that can be rebuilt.")),
-            .init(icon: "arrow.down.heart", title: String(localized: "Gentle on the hardware"),
-                  detail: String(localized: "Under thermal, power or memory strain, downloads, thumbnails and other background work step down or pause — scheduled agent tasks always run, because those are things you asked for.")),
-            .init(icon: "chart.bar.xaxis", title: String(localized: "Performance you can read"),
-                  detail: String(localized: "Open desire://performance for tabs, launch stages, guard counters and background hosts in one place — and ask the agent to free memory or report per-tab resources in plain language.")),
+            .init(icon: "paintpalette", title: String(localized: "Color that stays true"),
+                  detail: String(localized: "Open a 16-bit Display P3 photo, paint on it, save it — it is still 16-bit Display P3, and pixels you never touched match the original exactly. Exports let you pick the color profile, bit depth and DPI.")),
+            .init(icon: "slider.horizontal.3", title: String(localized: "Grading that goes deeper"),
+                  detail: String(localized: "Eight HSL color bands, levels with output endpoints and split toning join the curves and gradient map — all non-destructive, all repeated by the agent through the same command set.")),
+            .init(icon: "square.stack.3d.up", title: String(localized: "Layers that stay editable"),
+                  detail: String(localized: "Adjustments made inside a selection become their own adjustment layer with the selection as its mask. Shapes are now vector layers you can re-open and re-render. Projects save as .desimage packages with layers, masks and every setting.")),
+            .init(icon: "paintbrush.pointed", title: String(localized: "A brush you can feel"),
+                  detail: String(localized: "Pressure drives size and flow, eight presets cover hard round to calligraphy, and spacing, flow, roundness and a smoothing stabilizer are real controls — for mouse, trackpad and stylus alike.")),
+            .init(icon: "arrow.up.left.and.arrow.down.right", title: String(localized: "Transform and undo, grown up"),
+                  detail: String(localized: "⌘T gives every layer a transform box with corner handles — Enter applies as one history step, Esc puts everything back. Stroke history now stores only the rectangle each stroke touched, so big canvases keep far more steps.")),
         ]
     }
 

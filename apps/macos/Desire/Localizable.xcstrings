@@ -122069,6 +122069,226 @@
           }
         }
       }
+    },
+    "Color that stays true": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Color that stays true"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "色彩不再走样"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "色彩不再走樣"
+          }
+        }
+      }
+    },
+    "Open a 16-bit Display P3 photo, paint on it, save it — it is still 16-bit Display P3, and pixels you never touched match the original exactly. Exports let you pick the color profile, bit depth and DPI.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a 16-bit Display P3 photo, paint on it, save it — it is still 16-bit Display P3, and pixels you never touched match the original exactly. Exports let you pick the color profile, bit depth and DPI."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开 16 位 Display P3 照片、落笔、保存——仍是 16 位 Display P3，没碰过的像素与原图逐像素一致；导出可选色彩配置、位深与 DPI。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打開 16 位 Display P3 照片、落筆、儲存——仍是 16 位 Display P3，沒碰過的像素與原圖逐像素一致；匯出可選色彩設定、位元深度與 DPI。"
+          }
+        }
+      }
+    },
+    "Grading that goes deeper": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grading that goes deeper"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "调色更深一层"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "調色更深一層"
+          }
+        }
+      }
+    },
+    "Eight HSL color bands, levels with output endpoints and split toning join the curves and gradient map — all non-destructive, all repeated by the agent through the same command set.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eight HSL color bands, levels with output endpoints and split toning join the curves and gradient map — all non-destructive, all repeated by the agent through the same command set."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "八色域 HSL、带输出端点的色阶、分离色调与曲线/渐变映射并列——全部非破坏，智能体走同一套命令即可复现。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "八色域 HSL、帶輸出端點的色階、分離色調與曲線/漸層對應並列——全部非破壞，智慧體走同一套命令即可重現。"
+          }
+        }
+      }
+    },
+    "Layers that stay editable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Layers that stay editable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "图层随时可改"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "圖層隨時可改"
+          }
+        }
+      }
+    },
+    "Adjustments made inside a selection become their own adjustment layer with the selection as its mask. Shapes are now vector layers you can re-open and re-render. Projects save as .desimage packages with layers, masks and every setting.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjustments made inside a selection become their own adjustment layer with the selection as its mask. Shapes are now vector layers you can re-open and re-render. Projects save as .desimage packages with layers, masks and every setting."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选区内的调整自动成为调整图层（选区即蒙版）；形状是可再打开重渲染的矢量图层；工程存为 .desimage 包，图层、蒙版与全部设置都在。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選取範圍內的調整自動成為調整圖層（選取範圍即遮罩）；形狀是可再開啟重繪的向量圖層；工程存為 .desimage 包，圖層、遮罩與全部設定都在。"
+          }
+        }
+      }
+    },
+    "A brush you can feel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A brush you can feel"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手感真实的画笔"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手感真實的筆刷"
+          }
+        }
+      }
+    },
+    "Pressure drives size and flow, eight presets cover hard round to calligraphy, and spacing, flow, roundness and a smoothing stabilizer are real controls — for mouse, trackpad and stylus alike.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pressure drives size and flow, eight presets cover hard round to calligraphy, and spacing, flow, roundness and a smoothing stabilizer are real controls — for mouse, trackpad and stylus alike."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "压感驱动笔径与流量，八支预设从硬圆到书法，间距/流量/圆度/平滑稳定器都是真控件——鼠标、触控板、数位笔一致。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "壓感驅動筆徑與流量，八支預設從硬圓到書法，間距/流量/圓度/平滑穩定器都是真控制項——滑鼠、觸控板、數位筆一致。"
+          }
+        }
+      }
+    },
+    "Transform and undo, grown up": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transform and undo, grown up"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "变换与撤销都长大了"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "變換與復原都長大了"
+          }
+        }
+      }
+    },
+    "⌘T gives every layer a transform box with corner handles — Enter applies as one history step, Esc puts everything back. Stroke history now stores only the rectangle each stroke touched, so big canvases keep far more steps.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌘T gives every layer a transform box with corner handles — Enter applies as one history step, Esc puts everything back. Stroke history now stores only the rectangle each stroke touched, so big canvases keep far more steps."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌘T 给每层一个带角柄的变换框——回车一步落定、Esc 全部还原；笔迹历史只存每笔触到的矩形，大画布能留更多步数。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌘T 給每層一個帶角柄的變換框——Enter 一步落定、Esc 全部還原；筆跡歷史只存每筆觸到的矩形，大畫布能留更多步數。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

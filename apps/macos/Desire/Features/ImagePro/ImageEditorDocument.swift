@@ -347,6 +347,140 @@ final class ImageEditorDocument: ObservableObject {
         return layer.id
     }
 
+    // MARK: - 调整图层 / 形状层 / 填充（v0.8.85 批 2）
+
+    /// 新建调整图层：无内容像素，参数作用于**其下全部可见层**；蒙版限定范围
+    /// （选区转蒙版）。参数可随时改、不烙像素。
+    @discardableResult
+    func addAdjustmentLayer(adjust: ImageAdjustParams?, filter: ImageFilterPreset?,
+                            mask: CGImage?, name: String? = nil) -> UUID? {
+        pushHistory("Adjustment Layer")
+        var layer = ImageEditorLayer(id: UUID(), name: name ?? "Adjustment")
+        layer.isAdjustment = true
+        layer.adjust = adjust
+        layer.filter = filter
+        if mask != nil { layer.hasMask = true }
+        let index = layers.firstIndex { $0.id == activeLayerID }.map { $0 + 1 } ?? layers.count
+        layers.insert(layer, at: index)
+        if let mask { masks[layer.id] = mask }
+        activeLayerID = layer.id
+        compositeCache = nil
+        commit()
+        return layer.id
+    }
+
+    /// 形状层：透明画布 + 规格渲染；改规格即重渲染（可再编辑）。
+    @discardableResult
+    func addShapeLayer(spec: ImageShapeSpec, name: String? = nil) -> UUID? {
+        guard let rendered = Self.renderShape(spec: spec, canvasSize: canvasSize,
+                                              format: pixelFormat) else { return nil }
+        pushHistory("Shape Layer")
+        var layer = ImageEditorLayer(id: UUID(), name: name ?? "Shape")
+        layer.shapeSpec = spec
+        let index = layers.firstIndex { $0.id == activeLayerID }.map { $0 + 1 } ?? layers.count
+        layers.insert(layer, at: index)
+        bitmaps[layer.id] = rendered
+        activeLayerID = layer.id
+        compositeCache = nil
+        commit()
+        return layer.id
+    }
+
+    @discardableResult
+    func updateShapeLayer(_ id: UUID, spec: ImageShapeSpec, record: Bool = true) -> Bool {
+        guard let index = layers.firstIndex(where: { $0.id == id }),
+              layers[index].shapeSpec != nil else { return false }
+        if record { pushHistory("Edit Shape") }
+        guard let rendered = Self.renderShape(spec: spec, canvasSize: canvasSize,
+                                              format: pixelFormat) else { return false }
+        bitmaps[id] = rendered
+        layers[index].shapeSpec = spec
+        compositeCache = nil
+        commit()
+        return true
+    }
+
+    /// 形状规格 → 透明画布上的渲染位图（按画布坐标，内容偏移 0）。
+    static func renderShape(spec: ImageShapeSpec, canvasSize: CGSize,
+                            format: ImagePixelFormat) -> CGImage? {
+        guard let shape = ImageEditorShape(rawValue: spec.kind),
+              let blank = ImageEditorRaster.transparent(size: canvasSize, format: format)
+        else { return nil }
+        return ImageEditorRaster.drawShape(
+            blank, shape: shape,
+            from: CGPoint(x: spec.fromX, y: spec.fromY),
+            to: CGPoint(x: spec.toX, y: spec.toY),
+            stroke: ImageEditorRaster.color(from: spec.strokeHex) ?? CGColor(gray: 1, alpha: 1),
+            fill: spec.fillHex.flatMap { ImageEditorRaster.color(from: $0) },
+            lineWidth: CGFloat(spec.lineWidth),
+            cornerRadius: CGFloat(spec.cornerRadius),
+            dashed: spec.dashed,
+            contentOffset: .zero)
+    }
+
+    /// 填充不透明度（0…1）：只作用于内容（样式之前），与 opacity 分离。
+    func setLayerFill(_ id: UUID, fill: Double, record: Bool = true) {
+        guard let index = layers.firstIndex(where: { $0.id == id }) else { return }
+        if record { pushHistory("Fill Layer") }
+        layers[index].fillOpacity = min(1, max(0, fill))
+        compositeCache = nil
+        commit()
+    }
+
+    /// 从工程包恢复（文档整体替换，历史清空）。
+    func restoreProject(manifest: ImageEditorProjectManifest,
+                        bitmaps: [UUID: CGImage],
+                        masks: [UUID: CGImage],
+                        groups: [UUID: LayerGroup]) {
+        canvasSize = CGSize(width: manifest.canvasWidth, height: manifest.canvasHeight)
+        pixelFormat = ImagePixelFormat(
+            space: ImagePixelFormat.WorkingSpace(rawValue: manifest.workingSpace) ?? .sRGB,
+            bitDepth: manifest.bitDepth,
+            sourceProfileName: manifest.sourceProfileName)
+        self.layers = manifest.layers.map { record in
+            var layer = ImageEditorLayer(id: record.id, name: record.name)
+            layer.isVisible = record.visible
+            layer.opacity = record.opacity
+            layer.fillOpacity = record.fillOpacity
+            layer.blend = ImageEditorBlend.allCases.first {
+                $0.rawValue.lowercased() == record.blend.lowercased() } ?? .normal
+            layer.offset = CGSize(width: record.offsetX, height: record.offsetY)
+            layer.scale = record.scale
+            layer.rotation = record.rotation
+            layer.skewX = record.skewX
+            layer.skewY = record.skewY
+            layer.isLocked = record.locked
+            layer.isAdjustment = record.isAdjustment
+            layer.hasMask = record.hasMask
+            layer.maskInverted = record.maskInverted
+            layer.groupID = record.groupID
+            layer.textSpec = record.textSpec
+            layer.shapeSpec = record.shapeSpec
+            layer.adjust = record.adjust
+            layer.filter = record.filter.flatMap { raw in
+                ImageFilterPreset.allCases.first { $0.rawValue == raw } }
+            layer.proFilter = record.proFilter
+            layer.style = record.style
+            return layer
+        }
+        self.bitmaps = bitmaps
+        self.masks = masks
+        self.groups = groups
+        activeLayerID = manifest.activeLayerID
+        selection = ImageEditorSelection()
+        undoStack.removeAll()
+        redoStack.removeAll()
+        historyTitles = []
+        redoCount = 0
+        previewAdjust = nil
+        previewFilter = nil
+        compositeCache = nil
+        displayCache = nil
+        originalImage = nil
+        isDirty = false
+        revision += 1
+    }
+
     /// 重编辑文字层：位图按新规格重渲染；offset/scale/rotation 保留
     /// （几何不动 = 视觉位置不变）。空文本由调用方决定（UI 删层）。
     @discardableResult
@@ -702,6 +836,8 @@ final class ImageEditorDocument: ObservableObject {
         // 规格无法复现视觉，降级为普通像素层（文字工具点回不再可编辑）。
         if let index = layers.firstIndex(where: { $0.id == id }) {
             layers[index].textSpec = nil
+            // 形状层同理：位图被别的工具改写 → 规格无法复现视觉，降级。
+            layers[index].shapeSpec = nil
         }
         compositeCache = nil
         commit()
@@ -787,6 +923,18 @@ final class ImageEditorDocument: ObservableObject {
                     (layers[index].textSpec!.inkBoxY + layer.offset.height).rounded()
             } else {
                 layers[index].textSpec = nil
+            }
+        }
+        // 形状层烘焙（v0.8.85 批 2）：纯平移折进几何（仍可再编辑）；
+        // 带缩放/旋转的烘焙无法用规格复现 → 降级为像素层。
+        if layers[index].shapeSpec != nil {
+            if layer.rotation == 0 && layer.scale == 1 {
+                layers[index].shapeSpec?.fromX += layer.offset.width
+                layers[index].shapeSpec?.fromY += layer.offset.height
+                layers[index].shapeSpec?.toX += layer.offset.width
+                layers[index].shapeSpec?.toY += layer.offset.height
+            } else {
+                layers[index].shapeSpec = nil
             }
         }
         layers[index].offset = .zero
@@ -1019,17 +1167,14 @@ final class ImageEditorDocument: ObservableObject {
     }
 
     func applyAdjust(_ params: ImageAdjustParams, title: String = "Adjust") {
-        // 无选区：设参数（非破坏）；有选区：烙像素（选区感知的参数无法表达）。
+        // 无选区：设当前层参数（非破坏）；有选区（v0.8.85 批 2）：新建
+        // **调整图层**并把选区转成其蒙版——不再烙像素，参数可反悔。
         if bitmapMask() == nil {
             setLayerAdjust(activeLayerID, params: params)
             return
         }
-        guard let current = bitmaps[activeLayerID] else { return }
-        let mask = bitmapMask()
-        guard let output = ImageEditorRaster.applyEffect(current, adjust: params,
-                                                         filter: nil, mask: mask)
-        else { return }
-        replaceActiveBitmap(output, title: title)
+        _ = addAdjustmentLayer(adjust: params, filter: nil,
+                               mask: bitmapMask(), name: title)
     }
 
     func applyFilter(_ preset: ImageFilterPreset, title: String = "Filter") {
@@ -1037,12 +1182,8 @@ final class ImageEditorDocument: ObservableObject {
             setLayerFilter(activeLayerID, preset: preset)
             return
         }
-        guard let current = bitmaps[activeLayerID] else { return }
-        let mask = bitmapMask()
-        guard let output = ImageEditorRaster.applyEffect(current, adjust: nil,
-                                                         filter: preset, mask: mask)
-        else { return }
-        replaceActiveBitmap(output, title: title)
+        _ = addAdjustmentLayer(adjust: nil, filter: preset,
+                               mask: bitmapMask(), name: title)
     }
 
     // MARK: - 几何

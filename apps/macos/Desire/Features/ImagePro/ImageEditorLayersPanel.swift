@@ -112,6 +112,23 @@ struct ImageEditorLayersPanel: View {
                             .frame(width: 32, alignment: .trailing)
                     }
                     HStack(spacing: 8) {
+                        Text(String(localized: "Fill"))
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                        Slider(value: Binding(
+                            get: { CGFloat(active.fillOpacity) },
+                            set: { document.setLayerFill(active.id, fill: Double($0),
+                                                         record: false) }
+                        ), in: 0...1, onEditingChanged: { editing in
+                            if editing { document.beginContinuousEdit("Fill Layer") }
+                        })
+                        .controlSize(.mini)
+                        Text(verbatim: "\(Int(active.fillOpacity * 100))%")
+                            .font(.system(size: 9.5, design: .monospaced))
+                            .foregroundStyle(.tertiary)
+                            .frame(width: 32, alignment: .trailing)
+                    }
+                    HStack(spacing: 8) {
                         Text(String(localized: "Blend"))
                             .font(.system(size: 10.5))
                             .foregroundStyle(.secondary)

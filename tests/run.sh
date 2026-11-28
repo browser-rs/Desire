@@ -56,6 +56,10 @@ SOURCES=(
   apps/macos/Desire/Features/ImagePro/ImagePixelFormat.swift
   apps/macos/Desire/Features/ImagePro/ImageColorGrading.swift
   apps/macos/Desire/Features/ImagePro/ImageEditorBlend.swift
+  apps/macos/Desire/Features/ImagePro/ImageProFilter.swift
+  apps/macos/Desire/Features/ImagePro/ImageTransforms.swift
+  apps/macos/Desire/Features/ImagePro/ImageEditorTool.swift
+  apps/macos/Desire/Features/ImagePro/ImageEditorProject.swift
   apps/macos/Desire/Features/Agent/PageProtocol/DesireProtocol.swift
   apps/macos/Desire/Features/Agent/PageProtocol/DPPAdapter.swift
   apps/macos/Desire/Features/Agent/PageProtocol/DPPAdapter+Download.swift

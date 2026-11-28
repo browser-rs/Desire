@@ -14598,6 +14598,41 @@ do {
           ciModes.allSatisfy { $0.cgBlendMode == CGBlendMode.normal })
 }
 
+// 工程清单（v0.8.85 批 2 件 11a）：往返、旧缺省、版本闸门。
+do {
+    let layerID = UUID()
+    var record = ImageEditorProjectManifest.LayerRecord(id: layerID, name: "L")
+    record.shapeSpec = ImageShapeSpec(kind: "rectangle", fromX: 1, fromY: 2,
+                                      toX: 30, toY: 40, strokeHex: "#FF0000",
+                                      fillHex: nil, lineWidth: 3,
+                                      cornerRadius: 4, dashed: false)
+    record.adjust = ImageAdjustParams(exposure: 0.5)
+    record.fillOpacity = 0.6
+    var manifest = ImageEditorProjectManifest(
+        canvasWidth: 800, canvasHeight: 600,
+        activeLayerID: layerID, layers: [record], groups: [])
+    let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
+    let decoded = (try? JSONDecoder().decode(
+        ImageEditorProjectManifest.self,
+        from: try! encoder.encode(manifest)))
+    check("工程清单：编码往返（形状规格/调整参数/填充不透明度）",
+          decoded == manifest && decoded?.validationError() == nil)
+    // 旧清单缺新增字段（fillOpacity/bitDepth…）→ 默认值补齐
+    let legacy = #"{"version":1,"canvasWidth":10,"canvasHeight":10,"activeLayerID":"#
+        + "\"\(layerID.uuidString)\","
+        + #""layers":[{"id":"\#(layerID.uuidString)","name":"L"}],"groups":[]}"#
+    let old = try? JSONDecoder().decode(ImageEditorProjectManifest.self,
+                                        from: Data(legacy.utf8))
+    check("工程清单：旧清单缺字段可解码（默认补齐）",
+          old?.layers.first?.fillOpacity == 1 && old?.bitDepth == 8)
+    manifest.version = ImageEditorProjectManifest.currentVersion + 1
+    check("工程清单：未来版本明确拒绝",
+          manifest.validationError()?.isEmpty == false)
+    manifest.version = 1
+    manifest.layers = []
+    check("工程清单：空图层拒绝", manifest.validationError()?.isEmpty == false)
+}
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")

@@ -629,6 +629,100 @@ def section_adjustments():
     pending_case(S, "分离色调：暗部偏暖（r > b）", split_case)
 
 
+# ── layers 节（批 2：调整图层/形状层/填充/工程往返）────────
+
+def section_layers():
+    S = "layers"
+
+    # 1) 选区 → 调整图层（不再烙像素）
+    fixture = make_fixture("l_adj.png", pattern="blocks")
+    open_editor(fixture)
+    edit(fixture, action="select", kind="rect", rect=[500, 400, 200, 150])
+    edit(fixture, action="adjust", exposure=-1.5)
+    st = state_of(fixture)
+    check(S, "调整层：选区调曝光 → 新建调整图层（含蒙版）",
+          len(st["layers"]) == 2 and st["layers"][-1]["adjustment"] is True
+          and st["layers"][-1]["mask"] is True,
+          f"layers={[(l['name'], l['adjustment'], l['mask']) for l in st['layers']]}")
+    save(fixture)
+    inside = gray_of(pixel(fixture, 600, 475) or [255] * 4)
+    outside = pixel(fixture, 200, 175)
+    check(S, "调整层：只作用蒙版内（灰块变暗、红块不变）",
+          0 <= inside < 100 and outside and outside[0] > 230,
+          f"inside={inside} outside={outside}")
+    edit(fixture, action="select", kind="clear")
+
+    # 2) 形状层：创建 / 改圆角 / 落像素降级
+    shape_fixture = make_fixture("l_shape.png", pattern="blocks")
+    open_editor(shape_fixture)
+    res = edit(shape_fixture, action="shape", kind="rectangle",
+               **{"from": [600, 300], "to": [700, 380]},
+               stroke="#FF00FF", width=8)
+    shape_id = res.get("layer", "")
+    st = state_of(shape_fixture)
+    check(S, "形状层：创建（layers+1, shape=true）",
+          len(st["layers"]) == 2 and st["layers"][-1]["shape"] is True
+          and shape_id != "", f"layers={[(l['name'], l['shape']) for l in st['layers']]}")
+    edit(shape_fixture, action="shape", kind="rectangle",
+         **{"from": [600, 300], "to": [700, 380]},
+         stroke="#FF00FF", width=8, cornerRadius=40, layer=shape_id)
+    save(shape_fixture)
+    corner = pixel(shape_fixture, 603, 303)
+    mid = pixel(shape_fixture, 603, 340)
+    check(S, "形状层：改圆角重渲染（角上无描边、边中仍有）",
+          corner and corner[0] > 240 and corner[1] > 240
+          and mid and mid[0] > 200 and mid[2] > 200,
+          f"corner={corner} mid={mid}")
+    edit(shape_fixture, action="layer", op="select", id=shape_id)
+    edit(shape_fixture, action="brush", points=[[650, 340]], size=20, color="#00FF00")
+    st = state_of(shape_fixture)
+    check(S, "形状层：落像素后规格降级（shape=false）",
+          st["layers"][-1]["shape"] is False,
+          f"shape={st['layers'][-1]['shape']}")
+
+    # 3) 填充不透明度（内容 alpha，样式之前）
+    fill_fixture = make_fixture("l_fill.png", pattern="solid", color="#000000")
+    open_editor(fill_fixture)
+    edit(fill_fixture, action="layer", op="add")
+    edit(fill_fixture, action="fill", color="#FFFFFF")
+    edit(fill_fixture, action="layer", op="fill", fill=0.5)
+    save(fill_fixture)
+    fill_gray = gray_of(pixel(fill_fixture, 400, 300) or [0] * 4)
+    check(S, "填充不透明度：白层 fill=0.5 压黑底 ≈128",
+          near(fill_gray, 128, 12), f"gray={fill_gray}")
+
+    # 4) 工程往返（图层/规格/蒙版/画布 + 合成像素一致）
+    proj_fixture = make_fixture("l_proj.png", pattern="blocks")
+    open_editor(proj_fixture)
+    edit(proj_fixture, action="text", text="AB", at=[350, 300], size=48)
+    edit(proj_fixture, action="shape", kind="ellipse",
+         **{"from": [80, 60], "to": [240, 180]}, stroke="#00FFFF", width=6)
+    edit(proj_fixture, action="select", kind="rect", rect=[500, 100, 100, 80])
+    edit(proj_fixture, action="adjust", exposure=-0.8)
+    edit(proj_fixture, action="select", kind="clear")
+    before = state_of(proj_fixture)
+    save(proj_fixture)
+    before_px = read_pixels(proj_fixture, [(200, 175), (650, 475), (120, 175)])
+    project_path = WORK / "roundtrip.desimage"
+    edit(proj_fixture, action="project", op="save", path=str(project_path))
+    # 新画布清空后再打开工程（验证整体恢复）
+    edit(proj_fixture, action="newdoc", width=320, height=200)
+    check(S, "工程：新建空文档（前）", True, "informational")
+    edit(proj_fixture, action="project", op="open", path=str(project_path))
+    after = state_of(proj_fixture)
+    kinds_before = [(l["adjustment"], l["shape"], l["text"]) for l in before["layers"]]
+    kinds_after = [(l["adjustment"], l["shape"], l["text"]) for l in after["layers"]]
+    check(S, "工程往返：图层数/类型/画布恢复",
+          after["width"] == before["width"] and after["height"] == before["height"]
+          and kinds_after == kinds_before,
+          f"{before['width']}x{before['height']} vs {after['width']}x{after['height']} "
+          + f"kinds {kinds_before} vs {kinds_after}")
+    after_px = read_pixels(proj_fixture, [(200, 175), (650, 475), (120, 175)])
+    same = (before_px.get("samples") == after_px.get("samples"))
+    check(S, "工程往返：合成像素一致", same,
+          f"before={before_px.get('samples')} after={after_px.get('samples')}")
+
+
 # ── 未实现节（随批 2–3 / 下版）─────────────────────────────
 
 def section_skip(name, when):
@@ -642,7 +736,7 @@ SECTIONS = {
     "tools": section_tools,
     "color": section_color,
     "adjustments": section_adjustments,
-    "layers": lambda: section_skip("layers", "批 2（调整图层/矢量形状/工程文件）"),
+    "layers": section_layers,
     "transform": lambda: section_skip("transform", "批 3（自由变换）"),
     "brush": lambda: section_skip("brush", "批 3（画笔引擎）"),
     "select": lambda: section_skip("select", "v0.8.86（智能选区）"),
@@ -661,8 +755,8 @@ def main():
     parser.add_argument("--keep", action="store_true", help="保留临时工作目录")
     args = parser.parse_args()
 
-    build_probe()
     try:
+        build_probe()
         ensure_instance(args.data_dir)
         names = list(SECTIONS) if args.section == "all" else [args.section]
         for name in names:
@@ -673,6 +767,12 @@ def main():
                 SECTIONS[name]()
             except Exception as exc:  # 节内崩了记失败，继续下一节
                 check(name, f"{name} 节异常", False, str(exc)[:300])
+    except SystemExit:
+        raise
+    except Exception as exc:
+        # 基础设施异常（探针编译/实例准备）必须记失败——曾经被 finally 的
+        # sys.exit 吞掉：0 例运行、exit 0、静默放行。
+        check("setup", "基础设施就绪", False, str(exc)[:400])
     finally:
         ok = sum(1 for r in RESULTS if r[2] == "ok")
         fail = [r for r in RESULTS if r[2] == "fail"]

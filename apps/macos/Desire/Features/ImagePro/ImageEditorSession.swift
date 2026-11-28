@@ -47,6 +47,9 @@ final class ImageEditorSession: ObservableObject {
     let id = UUID()
 
     var fileURL: URL?
+    /// 工程包路径（v0.8.85 批 2）：非 nil = 该编辑器由 .desimage 打开/保存——
+    /// ⌘S 存工程而不是压平回图片。
+    private(set) var projectURL: URL?
     var displayName: String
     let document: ImageEditorDocument
     let canvas = ImageCanvasModel()
@@ -250,6 +253,7 @@ final class ImageEditorSession: ObservableObject {
 
     @discardableResult
     func saveInPlace() -> Bool {
+        if let projectURL { return saveProject(to: projectURL) }
         guard let fileURL else { return saveAs() }
         guard let output = document.flattened(over: nil) else {
             flash(String(localized: "Nothing to save"))
@@ -271,12 +275,171 @@ final class ImageEditorSession: ObservableObject {
             }
             try ImageTransforms.save(output, to: fileURL,
                                      options: .default, sourceProperties: sourceProps)
+            // 侧车工程（v0.8.85 批 2）：有图层结构（多图层/调整层/形状/文字）
+            // 时同时写 <name>.desimage——压平的图片丢了图层与参数，工程补回。
+            let structured = document.layers.count > 1 || document.layers.contains {
+                $0.isAdjustment || $0.shapeSpec != nil || $0.textSpec != nil
+                    || $0.adjust != nil || $0.filter != nil
+            }
+            if structured {
+                let sidecar = fileURL.deletingPathExtension()
+                    .appendingPathExtension(ImageEditorProjectManifest.packageExtension)
+                _ = writeProjectPackage(to: sidecar)
+            }
             ImageEditorDraft.remove(for: draftSourceKey)
             document.markSaved()
             flash(String(localized: "Saved"))
             return true
         } catch {
             flash(String(localized: "Save failed: \(error.localizedDescription)"))
+            return false
+        }
+    }
+
+    // MARK: - 工程文件（v0.8.85 批 2 件 11a）
+
+    /// 保存工程包并跟踪为当前工程（⌘S 之后存工程）。
+    @discardableResult
+    func saveProject(to url: URL) -> Bool {
+        guard writeProjectPackage(to: url) else { return false }
+        projectURL = url
+        document.markSaved()
+        ImageEditorDraft.remove(for: draftSourceKey)
+        flash(String(localized: "Project saved"))
+        return true
+    }
+
+    /// 打开工程包（整体替换文档，历史清空）。
+    @discardableResult
+    func openProject(from url: URL) -> Bool {
+        do {
+            let manifestURL = url.appendingPathComponent(
+                ImageEditorProjectManifest.FileLayout.manifest)
+            let data = try Data(contentsOf: manifestURL)
+            let manifest = try JSONDecoder().decode(ImageEditorProjectManifest.self,
+                                                    from: data)
+            if let error = manifest.validationError() {
+                flash(error)
+                return false
+            }
+            var bitmaps: [UUID: CGImage] = [:]
+            var masks: [UUID: CGImage] = [:]
+            for record in manifest.layers {
+                if record.hasBitmap && !record.isAdjustment {
+                    let layerURL = url.appendingPathComponent(
+                        ImageEditorProjectManifest.FileLayout.layer(record.id))
+                    guard let image = ImageTransforms.load(from: layerURL) else {
+                        flash(String(localized: "Project is missing a layer image"))
+                        return false
+                    }
+                    bitmaps[record.id] = image
+                }
+                if record.hasMask {
+                    let maskURL = url.appendingPathComponent(
+                        ImageEditorProjectManifest.FileLayout.mask(record.id))
+                    if let mask = ImageTransforms.load(from: maskURL) {
+                        masks[record.id] = mask
+                    }
+                }
+            }
+            var groups: [UUID: ImageEditorDocument.LayerGroup] = [:]
+            for group in manifest.groups {
+                groups[group.id] = ImageEditorDocument.LayerGroup(
+                    id: group.id, name: group.name,
+                    isCollapsed: group.collapsed, isVisible: group.visible)
+            }
+            document.restoreProject(manifest: manifest, bitmaps: bitmaps,
+                                    masks: masks, groups: groups)
+            projectURL = url
+            fileURL = nil
+            displayName = url.deletingPathExtension().lastPathComponent
+            canvas.updateContent(display: document.canvasSize,
+                                 base: document.canvasSize, ops: [])
+            canvas.recomputeFit()
+            flash(String(localized: "Project opened"))
+            return true
+        } catch {
+            flash(String(localized: "Project open failed: \(error.localizedDescription)"))
+            return false
+        }
+    }
+
+    /// 写工程包（不跟踪 projectURL、不 flash——侧车保存复用）。
+    @discardableResult
+    private func writeProjectPackage(to url: URL) -> Bool {
+        let fm = FileManager.default
+        do {
+            try fm.createDirectory(at: url.appendingPathComponent("layers"),
+                                   withIntermediateDirectories: true)
+            try fm.createDirectory(at: url.appendingPathComponent("masks"),
+                                   withIntermediateDirectories: true)
+            let records = document.layers.map { layer
+                -> ImageEditorProjectManifest.LayerRecord in
+                var record = ImageEditorProjectManifest.LayerRecord(
+                    id: layer.id, name: layer.name)
+                record.visible = layer.isVisible
+                record.opacity = layer.opacity
+                record.fillOpacity = layer.fillOpacity
+                record.blend = layer.blend.rawValue
+                record.offsetX = Double(layer.offset.width)
+                record.offsetY = Double(layer.offset.height)
+                record.scale = layer.scale
+                record.rotation = layer.rotation
+                record.skewX = layer.skewX
+                record.skewY = layer.skewY
+                record.locked = layer.isLocked
+                record.isAdjustment = layer.isAdjustment
+                record.hasMask = layer.hasMask
+                record.maskInverted = layer.maskInverted
+                record.groupID = layer.groupID
+                record.textSpec = layer.textSpec
+                record.shapeSpec = layer.shapeSpec
+                record.adjust = layer.adjust
+                record.filter = layer.filter?.rawValue
+                record.proFilter = layer.proFilter
+                record.style = layer.style
+                record.hasBitmap = !layer.isAdjustment
+                    && document.bitmap(for: layer.id) != nil
+                return record
+            }
+            let groups = document.groups.values.map {
+                ImageEditorProjectManifest.GroupRecord(
+                    id: $0.id, name: $0.name,
+                    collapsed: $0.isCollapsed, visible: $0.isVisible)
+            }
+            let manifest = ImageEditorProjectManifest(
+                canvasWidth: document.canvasSize.width,
+                canvasHeight: document.canvasSize.height,
+                workingSpace: document.pixelFormat.space.rawValue,
+                bitDepth: document.pixelFormat.bitDepth,
+                sourceProfileName: document.pixelFormat.sourceProfileName,
+                activeLayerID: document.activeLayerID,
+                layers: records,
+                groups: groups)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            try encoder.encode(manifest).write(
+                to: url.appendingPathComponent(
+                    ImageEditorProjectManifest.FileLayout.manifest))
+            for layer in document.layers where !layer.isAdjustment {
+                guard let bitmap = document.bitmap(for: layer.id) else { continue }
+                try ImageTransforms.save(
+                    bitmap,
+                    to: url.appendingPathComponent(
+                        ImageEditorProjectManifest.FileLayout.layer(layer.id)),
+                    options: .default, sourceProperties: nil)
+            }
+            for layer in document.layers where layer.hasMask {
+                guard let mask = document.mask(for: layer.id) else { continue }
+                try ImageTransforms.save(
+                    mask,
+                    to: url.appendingPathComponent(
+                        ImageEditorProjectManifest.FileLayout.mask(layer.id)),
+                    options: .default, sourceProperties: nil)
+            }
+            return true
+        } catch {
+            flash(String(localized: "Project save failed: \(error.localizedDescription)"))
             return false
         }
     }

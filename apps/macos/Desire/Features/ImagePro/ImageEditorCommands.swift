@@ -32,6 +32,22 @@ enum ImageEditorCommands {
             switch action {
             case "state":
                 return state(session)
+            case "project":
+                let op = (body["op"] as? String)?.lowercased() ?? "save"
+                guard let path = body["path"] as? String, !path.isEmpty else {
+                    return ["error": "project needs path"]
+                }
+                let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+                switch op {
+                case "save":
+                    let ok = session.saveProject(to: url)
+                    return ["ok": ok, "path": url.path]
+                case "open":
+                    let ok = session.openProject(from: url)
+                    return ["ok": ok, "path": url.path]
+                default:
+                    return ["error": "project op must be save|open"]
+                }
             case "settool", "tool":
                 guard let name = body["tool"] as? String,
                       let tool = ImageEditorTool(rawValue: name.lowercased()) else {
@@ -316,6 +332,14 @@ enum ImageEditorCommands {
                 // + hsl 分色数组；未知键忽略，最后 clamped。
                 let params = ImageAdjustParams.from(looseJSON: body)
                 guard params.isNeutral == false else { return ["error": "adjust params are neutral"] }
+                if (body["asLayer"] as? Bool) == true {
+                    // 显式调整图层：蒙版 = 选区（无选区则全图）。
+                    let mask = document.selectionMaskImage()
+                    let id = document.addAdjustmentLayer(
+                        adjust: params, filter: nil, mask: mask,
+                        name: body["name"] as? String)
+                    return ["ok": true, "adjustmentLayer": id?.uuidString ?? ""]
+                }
                 document.applyAdjust(params)
                 return ["ok": true, "hslBands": params.hslBands.count]
             case "filter":
@@ -656,9 +680,6 @@ enum ImageEditorCommands {
 
     private static func shape(body: [String: Any], session: ImageEditorSession,
                               document: ImageEditorDocument) throws -> [String: Any] {
-        document.bakeActiveLayerGeometry()
-                document.bakeActiveLayerEffects()
-        guard let bitmap = document.activeBitmap else { return ["error": "No active layer"] }
         guard let from = Self.point(body["from"]), let to = Self.point(body["to"]) else {
             return ["error": "shape needs from:[x,y] and to:[x,y]"]
         }
@@ -666,16 +687,43 @@ enum ImageEditorCommands {
         guard let kind = ImageEditorShape(rawValue: rawKind) else {
             return ["error": "Unknown shape '\(rawKind)'. Options: rectangle, ellipse, line, arrow"]
         }
-        let stroke = (body["stroke"] as? String).flatMap { ImageEditorRaster.color(from: $0) }
-            ?? session.primaryCGColor
-        let fill = (body["fill"] as? String).flatMap { ImageEditorRaster.color(from: $0) }
-        let width = Self.number(body["width"]).map { CGFloat($0) } ?? session.lineWidth
+        let strokeHex = (body["stroke"] as? String)
+            ?? ImageEditorRaster.hexString(from: session.primaryCGColor)
+        let fillHex = body["fill"] as? String
+        let width = Self.number(body["width"]) ?? Double(session.lineWidth)
+        let cornerRadius = Self.number(body["cornerRadius"]) ?? 0
+        let dashed = (body["dashed"] as? Bool) ?? false
+        let spec = ImageShapeSpec(kind: rawKind,
+                                  fromX: Double(from.x), fromY: Double(from.y),
+                                  toX: Double(to.x), toY: Double(to.y),
+                                  strokeHex: strokeHex, fillHex: fillHex,
+                                  lineWidth: width, cornerRadius: cornerRadius,
+                                  dashed: dashed)
+        // 重编辑既有形状层（v0.8.85 批 2）
+        if let rawID = body["layer"] as? String, let id = UUID(uuidString: rawID) {
+            guard document.updateShapeLayer(id, spec: spec) else {
+                return ["error": "layer is not a shape layer"]
+            }
+            return ["ok": true, "layer": rawID, "shape": rawKind]
+        }
+        // 默认建形状层（可再编辑）；asLayer=false 保留旧的烙像素语义。
+        if (body["asLayer"] as? Bool) != false {
+            guard let id = document.addShapeLayer(spec: spec) else {
+                return ["error": "shape layer creation failed"]
+            }
+            return ["ok": true, "layer": id.uuidString, "shape": rawKind]
+        }
+        document.bakeActiveLayerGeometry()
+        document.bakeActiveLayerEffects()
+        guard let bitmap = document.activeBitmap else { return ["error": "No active layer"] }
+        let stroke = ImageEditorRaster.color(from: strokeHex) ?? session.primaryCGColor
+        let fill = fillHex.flatMap { ImageEditorRaster.color(from: $0) }
         guard let output = ImageEditorRaster.drawShape(
             bitmap, shape: kind, from: clamp(from, to: document.canvasSize),
             to: clamp(to, to: document.canvasSize), stroke: stroke, fill: fill,
-            lineWidth: width,
-            cornerRadius: Self.number(body["cornerRadius"]).map { CGFloat($0) } ?? 0,
-            dashed: (body["dashed"] as? Bool) ?? false,
+            lineWidth: CGFloat(width),
+            cornerRadius: CGFloat(cornerRadius),
+            dashed: dashed,
             contentOffset: document.activeLayerOffset)
         else { return ["error": "shape failed"] }
         document.replaceActiveBitmap(output, title: kind.localizedTitle)
@@ -926,6 +974,10 @@ enum ImageEditorCommands {
             guard let id = document.activeLayer?.id else { return ["error": "No active layer"] }
             document.setLayerOpacity(id, opacity: Self.number(body["opacity"]) ?? 1)
             return ["ok": true]
+        case "fill":
+            guard let id = document.activeLayer?.id else { return ["error": "No active layer"] }
+            document.setLayerFill(id, fill: Self.number(body["fill"]) ?? 1)
+            return ["ok": true]
         case "blend":
             // 大小写无关匹配（rawValue 多为驼峰：colorBurn / linearBurn……
             // 旧实现先 lowercased 再比 rawValue，多词模式经命令永远设不上）。
@@ -967,6 +1019,10 @@ enum ImageEditorCommands {
                 "adjust": layer.adjust?.isNeutral == false,
                 "filter": (layer.filter != nil && layer.filter != ImageFilterPreset.none)
                     ? layer.filter!.rawValue : "",
+                "adjustment": layer.isAdjustment,
+                "shape": layer.shapeSpec != nil,
+                "fillOpacity": layer.fillOpacity,
+                "mask": layer.hasMask,
             ]
         }
         return [

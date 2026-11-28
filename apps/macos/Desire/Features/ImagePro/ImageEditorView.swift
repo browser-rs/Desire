@@ -237,6 +237,9 @@ struct ImageEditorView: View {
                     }
                 }
                 .disabled(session.document.selection.isEmpty)
+                Divider()
+                Button(String(localized: "Save Project…")) { saveProjectFromPanel() }
+                Button(String(localized: "Open Project…")) { openProjectFromPanel() }
                 Toggle(String(localized: "Show Grid"), isOn: $session.showGrid)
                 Toggle(String(localized: "Center Guides"), isOn: $session.showCenterGuides)
                 Toggle(String(localized: "Snapping"), isOn: $session.snapping)
@@ -922,6 +925,25 @@ struct ImageEditorView: View {
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)
         .help(help)
+    }
+
+    private func saveProjectFromPanel() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = (session.fileURL?.deletingPathExtension()
+            .lastPathComponent ?? session.displayName)
+            + "." + ImageEditorProjectManifest.packageExtension
+        panel.allowedContentTypes = []
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        _ = session.saveProject(to: url)
+    }
+
+    private func openProjectFromPanel() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        _ = session.openProject(from: url)
     }
 
     private func export(as format: String) {

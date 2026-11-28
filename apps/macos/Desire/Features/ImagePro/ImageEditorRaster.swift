@@ -131,10 +131,38 @@ nonisolated enum ImageEditorRaster {
         let canvasRect = CGRect(x: 0, y: 0, width: w, height: h)
         for layer in layers where layer.isVisible && layer.opacity > 0.001
             && (matching?(layer) ?? true) {
+            // 调整图层（v0.8.85 批 2）：无内容像素——参数作用于其下累积结果，
+            // 蒙版限定范围，opacity 混回。
+            if layer.isAdjustment {
+                guard let accumulated = currentContext.makeImage() else { continue }
+                var effectiveMask = layer.hasMask ? masks?[layer.id] : nil
+                if layer.hasMask, layer.maskInverted, let mask = effectiveMask {
+                    effectiveMask = invertedGray(mask) ?? mask
+                }
+                let rendered = applyEffect(accumulated, adjust: layer.adjust,
+                                           filter: layer.filter, mask: nil) ?? accumulated
+                let blended = effectiveMask.flatMap {
+                    maskedBlend(base: accumulated, effect: rendered, mask: $0)
+                } ?? rendered
+                guard let next = pixelFormat.makeContext(width: w, height: h) else { continue }
+                next.draw(accumulated, in: canvasRect)
+                if layer.opacity < 0.999 {
+                    next.setAlpha(CGFloat(layer.opacity))
+                }
+                next.draw(blended, in: canvasRect)
+                currentContext = next
+                continue
+            }
             guard let rawBitmap = bitmaps[layer.id] else { continue }
             var bitmap = rawBitmap
             if renderScale < 1 {
                 bitmap = prescaled(bitmap, id: layer.id, maxSide: maxRenderSide!)
+            }
+            // 填充不透明度（v0.8.85 批 2）：作用于内容 alpha、在样式之前——
+            // 与 opacity（整层）分离。
+            if layer.fillOpacity < 0.999,
+               let scaled = scaleAlpha(bitmap, fill: layer.fillOpacity) {
+                bitmap = scaled
             }
             // 非破坏参数（预缩后应用：显示路径小尺寸 CI 更便宜，视觉等价）。
             // 显示路径的 maxRenderSide 伴随更小的位图，effectCache 按位图身份
@@ -230,6 +258,31 @@ nonisolated enum ImageEditorRaster {
         ctx.draw(bitmap, in: CGRect(x: 0, y: 0, width: w, height: h))
         // 蒙版 → 灰度 alpha：destinationIn 用 mask 的亮度。
         ctx.setBlendMode(inverted ? .xor : .destinationIn)
+        ctx.draw(mask, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return ctx.makeImage()
+    }
+
+    /// 内容 alpha 缩放（填充不透明度）：样式之前调用。
+    static func scaleAlpha(_ image: CGImage, fill: Double) -> CGImage? {
+        let w = image.width, h = image.height
+        guard let ctx = ImagePixelFormat.of(image).makeContext(width: w, height: h)
+        else { return nil }
+        ctx.setAlpha(CGFloat(min(1, max(0, fill))))
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return ctx.makeImage()
+    }
+
+    /// 灰度蒙版反相（白↔黑）：白填充 + difference 混合。
+    static func invertedGray(_ mask: CGImage) -> CGImage? {
+        let w = mask.width, h = mask.height
+        guard let ctx = CGContext(data: nil, width: w, height: h,
+                                  bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceGray(),
+                                  bitmapInfo: CGImageAlphaInfo.none.rawValue)
+        else { return nil }
+        ctx.setFillColor(gray: 1, alpha: 1)
+        ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        ctx.setBlendMode(.difference)
         ctx.draw(mask, in: CGRect(x: 0, y: 0, width: w, height: h))
         return ctx.makeImage()
     }

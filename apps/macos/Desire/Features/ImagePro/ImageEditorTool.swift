@@ -98,7 +98,7 @@ nonisolated enum ImageEditorShape: String, CaseIterable, Sendable {
 /// CGBlendMode 没有 linearBurn/darkerColor/vividLight/pinLight/subtract/divide
 /// 等变体——那些需要 CIFilter 级实现，暂不纳入。
 /// 图层样式（迭代 9）：投影 / 描边 / 发光，非破坏，合成时应用。
-nonisolated struct ImageLayerStyle: Equatable, Sendable {
+nonisolated struct ImageLayerStyle: Codable, Equatable, Sendable {
     var shadowEnabled = false
     var shadowRadius: Double = 10
     var shadowOpacity: Double = 0.6
@@ -118,7 +118,22 @@ nonisolated struct ImageLayerStyle: Equatable, Sendable {
 /// 文字规格（可再编辑）：文字提交为自己的图层，规格存图层上，文字工具
 /// 点回该层即重新打开编辑卡。颜色存 hex 字符串（CGColor 非 Sendable，
 /// 模型层不能持有）；渲染时经 `textStyle()` 转换。
-nonisolated struct ImageTextSpec: Equatable, Sendable {
+/// 矢量形状规格（v0.8.85 批 2）：形状层存规格、位图是渲染结果——
+/// 改规格即重渲染，可反复编辑（与文字层同等待遇）。
+nonisolated struct ImageShapeSpec: Codable, Equatable, Sendable {
+    var kind: String = "rectangle"
+    var fromX: Double
+    var fromY: Double
+    var toX: Double
+    var toY: Double
+    var strokeHex: String = "#FFFFFF"
+    var fillHex: String?
+    var lineWidth: Double = 4
+    var cornerRadius: Double = 0
+    var dashed: Bool = false
+}
+
+nonisolated struct ImageTextSpec: Codable, Equatable, Sendable {
     var text: String
     var anchorX: Double
     var anchorY: Double
@@ -176,6 +191,16 @@ nonisolated struct ImageEditorLayer: Identifiable, Equatable, Sendable {
     /// 图层组（v0.8.54 批 3）：非 nil = 该层属于此组。组元数据（名称/折叠/
     /// 可见）存在 `ImageEditorDocument.groups[groupID]`。
     var groupID: UUID?
+    /// 调整图层（v0.8.85 批 2）：无内容像素——`adjust`/`filter` 作用于
+    /// **其下全部可见层**的合成结果，蒙版限定范围（选区转蒙版）。参数可
+    /// 随时改、不烙像素。
+    var isAdjustment: Bool = false
+    /// 形状层（v0.8.85 批 2）：非空 = 矢量形状可再编辑（改圆角/描边/颜色
+    /// 重渲染）；位图被落像素工具改写或几何烘焙后清空（降级为像素层）。
+    var shapeSpec: ImageShapeSpec?
+    /// 填充不透明度（v0.8.85 批 2）：只作用于**内容**（样式之前），与
+    /// opacity（整层）分离。
+    var fillOpacity: Double = 1
 }
 
 

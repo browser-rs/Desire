@@ -1039,22 +1039,22 @@ struct ImageCanvasView: View {
             dragStart = nil
             dragCurrent = nil
         }
-        guard let start = dragStart, let current = dragCurrent,
-              let bitmap = document.activeBitmap else { return }
-        let width = session.lineWidth
-        var fill: CGColor?
+        guard let start = dragStart, let current = dragCurrent else { return }
+        // 形状提交为**形状层**（v0.8.85 批 2）：规格存层上、位图是渲染结果，
+        // 随时可改圆角/描边/颜色重渲染（与文字层同等待遇）。
+        var spec = ImageShapeSpec(kind: session.shape.rawValue,
+                                  fromX: Double(start.x), fromY: Double(start.y),
+                                  toX: Double(current.x), toY: Double(current.y))
+        spec.lineWidth = Double(session.lineWidth)
+        spec.cornerRadius = Double(session.cornerRadius)
+        spec.dashed = session.dashedStroke
         if session.fillShapes, session.shape == .rectangle || session.shape == .ellipse {
-            fill = session.primaryCGColor
+            spec.fillHex = ImageEditorRaster.hexString(from: session.primaryCGColor)
+            spec.strokeHex = ImageEditorRaster.hexString(from: session.primaryCGColor)
+        } else {
+            spec.strokeHex = ImageEditorRaster.hexString(from: session.primaryCGColor)
         }
-        let stroke = session.shape == .rectangle || session.shape == .ellipse
-            ? (session.fillShapes ? nil : session.primaryCGColor)
-            : session.primaryCGColor
-        guard let output = ImageEditorRaster.drawShape(
-            bitmap, shape: session.shape, from: start, to: current,
-            stroke: stroke, fill: fill, lineWidth: width,
-            cornerRadius: session.cornerRadius, dashed: session.dashedStroke,
-            contentOffset: document.activeLayerOffset) else { return }
-        document.replaceActiveBitmap(output, title: session.shape.localizedTitle)
+        _ = document.addShapeLayer(spec: spec)
     }
 
     /// 把会话里的文字样式字段装进规格（hex 存色）。

@@ -1,4 +1,8 @@
 ## [Unreleased]
+### Changed
+
+- ImagePro 撤销内存模型（v0.8.85 批 3 件 20）：历史栈从"每步全量位图快照"升级为**脏矩形补丁**——画笔/橡皮只存笔迹包围盒的前后裁剪（`replaceBitmap(dirtyRect:)`，文字/形状规格降级等结构变化仍走全量快照）；两栈共用 384MB 字节预算 + 步数上限，超限从最旧丢。24MP 实测 **12 步全可撤销**（旧全量上限 10 步），小图三笔撤销/重做逐像素还原（矩形外不动）。**踩点**：`CGImage.cropping(to:)` 的原点是**左上**（与 base 坐标一致），多做 y 翻转会把脏矩形镜像到对侧——正中笔画正确、上下笔画错位、redo 只回一笔，肉眼险些放过。
+
 ### Added
 
 - ImagePro 回归套件入库（v0.8.85 批 1 第 19 件）：`tests/imagepro-e2e.py` + `tests/run-imagepro.sh` + `tests/tools/imagepro-probe.swift`（fixture 生成/读回位深与色域/采样/bbox/diff，坐标全走图片像素）——封闭实例上合成真实事件链（`/editor/synthetic` + catcherRect → 窗口坐标）与命令 API，保存后**读落盘像素**断言。首版 `tools` 节 25/25（选框/套索/魔棒/画笔/橡皮/撤销重做/填充/渐变/形状/文字/调整/滤镜/图层/移动/旋转/翻转/裁剪/还原/合成事件/键盘），`color`/`adjustments` 节按"先红后绿"落好（待件 1/2 转绿）。历时教训：`CGContext.setFillColor(red:green:blue:)` 填设备色，P3 fixture 必须显式 `CGColor(colorSpace:)` 造色域外样本。

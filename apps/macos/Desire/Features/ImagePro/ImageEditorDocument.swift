@@ -72,8 +72,10 @@ final class ImageEditorDocument: ObservableObject {
     private(set) var pixelFormat: ImagePixelFormat = .default
     /// 图层蒙版位图（v0.8.54 批 2）：key = layer.id，灰度图（白 = 显示、黑 = 隐藏）。
     private var masks: [UUID: CGImage] = [:]
-    private var undoStack: [Snapshot] = []
-    private var redoStack: [Snapshot] = []
+    private var undoStack: [HistoryEntry] = []
+    private var redoStack: [HistoryEntry] = []
+    /// 补丁历史占用的位图字节（undo+redo 合计，条目在两栈间移动不重复计）。
+    private var patchBytes = 0
     private var compositeCache: (revision: Int, image: CGImage?)?
     private var thumbnailCache: [UUID: (revision: Int, image: CGImage)] = [:]
 
@@ -87,6 +89,30 @@ final class ImageEditorDocument: ObservableObject {
         if pixels > 64_000_000 { return 2 }
         if pixels > 16_000_000 { return 10 }
         return 40
+    }
+
+    /// 一步历史：全量快照（结构/几何变化）或**脏矩形补丁**（纯像素变化）。
+    /// 补丁只存矩形的前后裁剪——96MP 一笔从"整层位图"降到"笔迹包围盒"。
+    private enum HistoryEntry {
+        case full(Snapshot)
+        case patch(PixelPatch)
+
+        var title: String {
+            switch self {
+            case .full(let snapshot): return snapshot.title
+            case .patch(let patch): return patch.title
+            }
+        }
+    }
+
+    private struct PixelPatch {
+        var title: String
+        var layerID: UUID
+        /// 脏矩形（位图坐标，左上原点，整数）。
+        var rect: CGRect
+        var before: CGImage?
+        var after: CGImage?
+        var byteCount: Int
     }
 
     private struct Snapshot {
@@ -252,14 +278,69 @@ final class ImageEditorDocument: ObservableObject {
     // MARK: - 历史
 
     private func pushHistory(_ title: String) {
-        undoStack.append(Snapshot(title: title, layers: layers, bitmaps: bitmaps,
-                                  masks: masks, groups: groups,
-                                  activeLayerID: activeLayerID,
-                                  selection: selection, canvasSize: canvasSize))
-        if undoStack.count > maxHistory { undoStack.removeFirst() }
-        redoStack.removeAll()
+        pushEntry(.full(Snapshot(title: title, layers: layers, bitmaps: bitmaps,
+                                 masks: masks, groups: groups,
+                                 activeLayerID: activeLayerID,
+                                 selection: selection, canvasSize: canvasSize)))
+    }
+
+    /// 入栈 + 预算：全量快照按 maxHistory、补丁按条数与字节总预算（384MB）
+    /// 共同约束；超限从**最旧**开始丢（丢整条，不损失栈自洽）。
+    private func pushEntry(_ entry: HistoryEntry) {
+        undoStack.append(entry)
+        if case .patch(let patch) = entry { patchBytes += patch.byteCount }
+        clearRedo()
+        let countCap = maxHistory + 80
+        while undoStack.count > countCap || patchBytes > 384_000_000 {
+            guard undoStack.count > 1 else { break }
+            let removed = undoStack.removeFirst()
+            if case .patch(let patch) = removed { patchBytes -= patch.byteCount }
+        }
         historyTitles = undoStack.map(\.title)
         redoCount = 0
+    }
+
+    private func clearRedo() {
+        for entry in redoStack {
+            if case .patch(let patch) = entry { patchBytes -= patch.byteCount }
+        }
+        redoStack.removeAll()
+    }
+
+    /// 纯像素一步历史：只存脏矩形的前后裁剪（调用方保证矩形覆盖全部变化）。
+    private func pushPatch(title: String, layerID: UUID, rect: CGRect,
+                           before: CGImage?, after: CGImage?, bytes: Int) {
+        pushEntry(.patch(PixelPatch(title: title, layerID: layerID,
+                                    rect: rect.integral, before: before,
+                                    after: after, byteCount: bytes)))
+    }
+
+    /// 位图矩形裁剪。**实测（2026-11-29）：`cropping(to:)` 的原点是左上**
+    /// （y 向下，与 base 坐标一致）——不要做 y 翻转（曾把脏矩形镜像到对侧：
+    /// 正中笔画正确、上下笔画错位，redo 只回来一笔）。
+    private static func croppedRegion(_ image: CGImage, rect: CGRect) -> CGImage? {
+        let w = CGFloat(image.width), h = CGFloat(image.height)
+        let region = rect.integral.intersection(CGRect(x: 0, y: 0, width: w, height: h))
+        guard region.width >= 1, region.height >= 1 else { return nil }
+        return image.cropping(to: region)
+    }
+
+    /// 把补丁的旧/新裁剪盖回当前位图（其余像素不动）。
+    private func applyingPatch(_ patch: PixelPatch, useBefore: Bool) -> CGImage? {
+        guard let current = bitmaps[patch.layerID] else { return nil }
+        let w = current.width, h = current.height
+        let format = ImagePixelFormat.of(current)
+        guard let ctx = format.makeContext(width: w, height: h) else { return nil }
+        ctx.draw(current, in: CGRect(x: 0, y: 0, width: w, height: h))
+        let region = patch.rect.intersection(CGRect(x: 0, y: 0, width: w, height: h))
+        guard region.width >= 1, region.height >= 1 else { return current }
+        let cgRect = CGRect(x: region.minX, y: CGFloat(h) - region.maxY,
+                            width: region.width, height: region.height)
+        ctx.clear(cgRect)
+        if let piece = useBefore ? patch.before : patch.after {
+            ctx.draw(piece, in: cgRect)
+        }
+        return ctx.makeImage()
     }
 
     private func commit() {
@@ -270,12 +351,21 @@ final class ImageEditorDocument: ObservableObject {
     }
 
     func undo() {
-        guard let snapshot = undoStack.popLast() else { return }
-        redoStack.append(Snapshot(title: snapshot.title, layers: layers, bitmaps: bitmaps,
-                                  masks: masks, groups: groups,
-                                  activeLayerID: activeLayerID,
-                                  selection: selection, canvasSize: canvasSize))
-        restore(snapshot)
+        guard let entry = undoStack.popLast() else { return }
+        switch entry {
+        case .full(let snapshot):
+            redoStack.append(.full(Snapshot(title: snapshot.title, layers: layers,
+                                            bitmaps: bitmaps, masks: masks,
+                                            groups: groups, activeLayerID: activeLayerID,
+                                            selection: selection, canvasSize: canvasSize)))
+            restore(snapshot)
+        case .patch(let patch):
+            if let restored = applyingPatch(patch, useBefore: true) {
+                bitmaps[patch.layerID] = restored
+                compositeCache = nil
+            }
+            redoStack.append(.patch(patch))
+        }
         revision += 1
         historyTitles = undoStack.map(\.title)
         redoCount = redoStack.count
@@ -283,12 +373,21 @@ final class ImageEditorDocument: ObservableObject {
     }
 
     func redo() {
-        guard let snapshot = redoStack.popLast() else { return }
-        undoStack.append(Snapshot(title: snapshot.title, layers: layers, bitmaps: bitmaps,
-                                  masks: masks, groups: groups,
-                                  activeLayerID: activeLayerID,
-                                  selection: selection, canvasSize: canvasSize))
-        restore(snapshot)
+        guard let entry = redoStack.popLast() else { return }
+        switch entry {
+        case .full(let snapshot):
+            undoStack.append(.full(Snapshot(title: snapshot.title, layers: layers,
+                                            bitmaps: bitmaps, masks: masks,
+                                            groups: groups, activeLayerID: activeLayerID,
+                                            selection: selection, canvasSize: canvasSize)))
+            restore(snapshot)
+        case .patch(let patch):
+            if let restored = applyingPatch(patch, useBefore: false) {
+                bitmaps[patch.layerID] = restored
+                compositeCache = nil
+            }
+            undoStack.append(.patch(patch))
+        }
         revision += 1
         historyTitles = undoStack.map(\.title)
         redoCount = redoStack.count
@@ -827,9 +926,26 @@ final class ImageEditorDocument: ObservableObject {
 
     // MARK: - 位图编辑
 
-    /// 用新位图替换指定图层（一次历史）。
-    func replaceBitmap(_ id: UUID, with image: CGImage, title: String) {
-        guard bitmaps[id] != nil else { return }
+    /// 用新位图替换指定图层（一次历史）。`dirtyRect` 非空且该层无文字/形状
+    /// 规格时走**脏矩形补丁**（v0.8.85 批 3 件 20）——只存矩形前后裁剪；
+    /// 否则走全量快照（规格降级等结构变化需要可回退的完整状态）。
+    func replaceBitmap(_ id: UUID, with image: CGImage, title: String,
+                       dirtyRect: CGRect? = nil) {
+        guard let old = bitmaps[id] else { return }
+        let layerHasSpec = layers.first {
+            $0.id == id
+        }.map { $0.textSpec != nil || $0.shapeSpec != nil } ?? false
+        if let dirtyRect, !layerHasSpec, let before = Self.croppedRegion(old, rect: dirtyRect),
+           let after = Self.croppedRegion(image, rect: dirtyRect) {
+            let bytes = before.width * before.height * 4
+                + after.width * after.height * 4
+            pushPatch(title: title, layerID: id, rect: dirtyRect,
+                      before: before, after: after, bytes: bytes)
+            bitmaps[id] = image
+            compositeCache = nil
+            commit()
+            return
+        }
         pushHistory(title)
         bitmaps[id] = image
         // 位图被任意工具改写（画笔/滤镜/调整…）→ 不再是纯文字层，
@@ -843,8 +959,9 @@ final class ImageEditorDocument: ObservableObject {
         commit()
     }
 
-    func replaceActiveBitmap(_ image: CGImage, title: String) {
-        replaceBitmap(activeLayerID, with: image, title: title)
+    func replaceActiveBitmap(_ image: CGImage, title: String,
+                             dirtyRect: CGRect? = nil) {
+        replaceBitmap(activeLayerID, with: image, title: title, dirtyRect: dirtyRect)
     }
 
     /// 直接改位图但不进历史（画笔拖动中的中间帧；调用方在起始处 push 一次）。

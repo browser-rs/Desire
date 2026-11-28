@@ -639,7 +639,17 @@ enum ImageEditorCommands {
             pressures: pressures) else {
             return ["error": "stroke failed"]
         }
-        document.replaceActiveBitmap(output, title: erase ? "Erase" : "Brush")
+        // 脏矩形补丁（v0.8.85 批 3 件 20）：点集包围盒 + 最大半径。
+        var bounds: CGRect?
+        for point in clamped {
+            bounds = bounds?.union(CGRect(origin: point, size: .zero))
+                ?? CGRect(origin: point, size: .zero)
+        }
+        let maxPressure = pressures?.max() ?? 1
+        let radius = size / 2 * max(0.05, maxPressure) + 2
+        let dirty = bounds?.insetBy(dx: -radius, dy: -radius)
+        document.replaceActiveBitmap(output, title: erase ? "Erase" : "Brush",
+                                     dirtyRect: dirty)
         return ["ok": true, "points": clamped.count]
     }
 

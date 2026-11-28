@@ -1070,7 +1070,23 @@ struct ImageCanvasView: View {
             roundness: CGFloat(settings.roundness),
             angle: CGFloat(settings.angle),
             pressures: settings.pressureSize ? pressures : nil) else { return }
-        document.replaceActiveBitmap(output, title: erase ? "Erase" : "Brush")
+        // 脏矩形补丁（v0.8.85 批 3 件 20）：笔迹包围盒 + 最大半径。
+        let dirty = strokeDirtyRect(points, size: session.brushSize, pressures: pressures)
+        document.replaceActiveBitmap(output, title: erase ? "Erase" : "Brush",
+                                     dirtyRect: dirty)
+    }
+
+    /// 笔画脏矩形（位图坐标）：点集包围盒外扩最大笔刷半径 + 2px。
+    private func strokeDirtyRect(_ points: [CGPoint], size: CGFloat,
+                                 pressures: [CGFloat]?) -> CGRect? {
+        guard let first = points.first else { return nil }
+        var rect = CGRect(origin: first, size: .zero)
+        for point in points.dropFirst() {
+            rect = rect.union(CGRect(origin: point, size: .zero))
+        }
+        let maxPressure = pressures?.max() ?? 1
+        let radius = size / 2 * max(0.05, maxPressure) + 2
+        return rect.insetBy(dx: -radius, dy: -radius)
     }
 
     private func commitGradient() {

@@ -904,6 +904,55 @@ def section_transform():
           f"scale={st['layerScale']} rot={st['layerRotation']} px={restored}")
 
 
+# ── history 节（批 3 件 20：脏矩形补丁）──────────────────
+
+def section_history():
+    S = "history"
+    fixture = make_fixture("h_small.png", pattern="solid", color="#FFFFFF")
+    open_editor(fixture)
+    points = [(200, 200), (400, 300), (600, 200)]
+    colors = ["#FF0000", "#00AA00", "#0000FF"]
+    for point, color in zip(points, colors):
+        edit(fixture, action="brush", points=[list(point)], size=40, color=color)
+    save(fixture)
+    painted = [pixel(fixture, x, y) for x, y in points]
+    check(S, "补丁历史：三笔画落盘",
+          all(px and not (px[0] > 240 and px[1] > 240 and px[2] > 240)
+              for px in painted), f"px={painted}")
+    for _ in range(3):
+        edit(fixture, action="undo")
+    save(fixture)
+    cleared = [pixel(fixture, x, y) for x, y in points]
+    check(S, "补丁历史：撤销三步全清（矩形外不动）",
+          all(px and px[0] > 240 and px[1] > 240 and px[2] > 240
+              for px in cleared), f"px={cleared}")
+    for _ in range(3):
+        edit(fixture, action="redo")
+    save(fixture)
+    redone = [pixel(fixture, x, y) for x, y in points]
+    check(S, "补丁历史：重做三步全回",
+          all(px and not (px[0] > 240 and px[1] > 240 and px[2] > 240)
+              for px in redone), f"px={redone}")
+
+    # 24MP（>16MP 旧上限 10 步）：12 笔仍可全部撤销 = 补丁生效
+    big = make_fixture("h_big.png", pattern="solid", color="#FFFFFF",
+                       w=6000, h=4000)
+    open_editor(big)
+    for index in range(12):
+        edit(big, action="brush",
+             points=[[300 + index * 100, 300]], size=50, color="#FF0000")
+    count = len(state_of(big)["history"])
+    check(S, "补丁历史：24MP 下 12 步都在（旧全量上限 10）",
+          count >= 12, f"history={count}")
+    for _ in range(12):
+        edit(big, action="undo")
+    save(big)
+    blank = pixel(big, 300, 300)
+    check(S, "补丁历史：24MP 撤销 12 步还原空白",
+          blank and blank[0] > 240 and blank[1] > 240,
+          f"px={blank} history={len(state_of(big)['history'])}")
+
+
 # ── 未实现节（随批 2–3 / 下版）─────────────────────────────
 
 def section_skip(name, when):
@@ -922,6 +971,7 @@ SECTIONS = {
     "brush": section_brush,
     "select": lambda: section_skip("select", "v0.8.86（智能选区）"),
     "project": lambda: section_skip("project", "批 2（.desimage）"),
+    "history": section_history,
     "agent": lambda: section_skip("agent", "v0.8.86（Agent 契约同步）"),
 }
 

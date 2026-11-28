@@ -414,6 +414,25 @@ def section_tools():
     check(S, "图层：增/复制/删/向下合并计数",
           n3 == 3 and n2 == 2 and n1 == 1, f"n3={n3} n2={n2} n1={n1}")
 
+    # 底 0.75 / 顶 0.25：subtract = 底−顶 = 0.5；linearBurn = 底+顶−1 = 0；
+    # normal = 顶 0.25（CI 的 subtract 与 PS 同为"底−顶"，不是 |差|）。
+    blend_fixture = make_fixture("t_blend.png", pattern="solid", color="#BFBFBF")
+    open_editor(blend_fixture)
+    edit(blend_fixture, action="layer", op="add")
+    edit(blend_fixture, action="fill", color="#404040")
+    edit(blend_fixture, action="layer", op="blend", blend="subtract")
+    save(blend_fixture)
+    subtract_gray = gray_of(pixel(blend_fixture, 400, 300) or [0] * 4)
+    edit(blend_fixture, action="layer", op="blend", blend="linearburn")
+    save(blend_fixture)
+    burn_gray = gray_of(pixel(blend_fixture, 400, 300) or [255] * 4)
+    edit(blend_fixture, action="layer", op="blend", blend="normal")
+    save(blend_fixture)
+    normal_gray = gray_of(pixel(blend_fixture, 400, 300) or [0] * 4)
+    check(S, "混合模式：subtract≈128 / linearBurn≈0 / normal≈64",
+          near(subtract_gray, 128, 10) and burn_gray < 12 and near(normal_gray, 64, 8),
+          f"subtract={subtract_gray} burn={burn_gray} normal={normal_gray}")
+
     move_fixture = make_fixture("t_move.png", pattern="blocks")
     open_editor(move_fixture)
     edit(move_fixture, action="move", dx=50, dy=30)

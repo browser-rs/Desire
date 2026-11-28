@@ -126,8 +126,9 @@ nonisolated enum ImageEditorRaster {
         // 缺省跟随第一张有像素的图层。
         let pixelFormat = format
             ?? ImagePixelFormat.of(layers.first.flatMap { bitmaps[$0.id] })
-        guard let ctx = pixelFormat.makeContext(width: w, height: h)
+        guard var currentContext = pixelFormat.makeContext(width: w, height: h)
         else { return nil }
+        let canvasRect = CGRect(x: 0, y: 0, width: w, height: h)
         for layer in layers where layer.isVisible && layer.opacity > 0.001
             && (matching?(layer) ?? true) {
             guard let rawBitmap = bitmaps[layer.id] else { continue }
@@ -158,32 +159,65 @@ nonisolated enum ImageEditorRaster {
             if layer.hasMask, let mask = masks?[layer.id] {
                 bitmap = maskApplied(bitmap, mask: mask, inverted: layer.maskInverted) ?? bitmap
             }
-            ctx.saveGState()
-            ctx.setAlpha(CGFloat(layer.opacity))
-            ctx.setBlendMode(layer.blend.cgBlendMode)
-            let bw = CGFloat(bitmap.width), bh = CGFloat(bitmap.height)
-            let offset = CGSize(width: (layer.offset.width * renderScale).rounded(),
-                                height: (layer.offset.height * renderScale).rounded())
-            let center = CGPoint(x: offset.width + bw / 2,
-                                 y: CGFloat(h) - offset.height - bh / 2)
-            ctx.translateBy(x: center.x, y: center.y)
-            if layer.rotation != 0 {
-                // 文档顺时针 → CG 的 y-up 逆时针
-                ctx.rotate(by: CGFloat(-layer.rotation * .pi / 180))
+            // CI-only 混合模式（v0.8.85 批 1 件 7）：把当前累积物化，图层
+            // 单独画进临时上下文，再用 CoreImage 合成滤镜混合，最后开新
+            // 上下文承接后续图层。失败回落到 CG 绘制（normal 语义）。
+            if layer.blend.usesCIBlend,
+               let accumulated = currentContext.makeImage(),
+               let layerContext = pixelFormat.makeContext(width: w, height: h) {
+                drawLayer(layerContext, bitmap: bitmap, layer: layer,
+                          renderScale: renderScale, canvasHeight: CGFloat(h))
+                if let layerImage = layerContext.makeImage(),
+                   let filterName = layer.blend.ciFilterName,
+                   let filter = CIFilter(name: filterName) {
+                    filter.setValue(CIImage(cgImage: layerImage), forKey: kCIInputImageKey)
+                    filter.setValue(CIImage(cgImage: accumulated),
+                                    forKey: kCIInputBackgroundImageKey)
+                    if let output = filter.outputImage,
+                       let blended = pixelFormat.render(
+                           output, from: canvasRect,
+                           using: blendContext(for: pixelFormat)),
+                       let next = pixelFormat.makeContext(width: w, height: h) {
+                        next.draw(blended, in: canvasRect)
+                        currentContext = next
+                        continue
+                    }
+                }
             }
-            if layer.scale != 1 {
-                ctx.scaleBy(x: CGFloat(layer.scale), y: CGFloat(layer.scale))
-            }
-            // 斜切（v0.8.54 批 2 变换增强）：X 斜切 = 水平倾斜，Y 斜切 = 垂直。
-            if layer.skewX != 0 || layer.skewY != 0 {
-                let skewX = CGFloat(tan(layer.skewX * .pi / 180))
-                let skewY = CGFloat(tan(layer.skewY * .pi / 180))
-                ctx.concatenate(CGAffineTransform(a: 1, b: skewY, c: skewX, d: 1, tx: 0, ty: 0))
-            }
-            ctx.draw(bitmap, in: CGRect(x: -bw / 2, y: -bh / 2, width: bw, height: bh))
-            ctx.restoreGState()
+            drawLayer(currentContext, bitmap: bitmap, layer: layer,
+                      renderScale: renderScale, canvasHeight: CGFloat(h))
         }
-        return ctx.makeImage()
+        return currentContext.makeImage()
+    }
+
+    /// 图层绘制（偏移/旋转/缩放/斜切 + 不透明度 + CG 混合）单点出口。
+    private static func drawLayer(_ ctx: CGContext, bitmap: CGImage,
+                                  layer: ImageEditorLayer,
+                                  renderScale: CGFloat, canvasHeight: CGFloat) {
+        ctx.saveGState()
+        ctx.setAlpha(CGFloat(layer.opacity))
+        ctx.setBlendMode(layer.blend.cgBlendMode)
+        let bw = CGFloat(bitmap.width), bh = CGFloat(bitmap.height)
+        let offset = CGSize(width: (layer.offset.width * renderScale).rounded(),
+                            height: (layer.offset.height * renderScale).rounded())
+        let center = CGPoint(x: offset.width + bw / 2,
+                             y: canvasHeight - offset.height - bh / 2)
+        ctx.translateBy(x: center.x, y: center.y)
+        if layer.rotation != 0 {
+            // 文档顺时针 → CG 的 y-up 逆时针
+            ctx.rotate(by: CGFloat(-layer.rotation * .pi / 180))
+        }
+        if layer.scale != 1 {
+            ctx.scaleBy(x: CGFloat(layer.scale), y: CGFloat(layer.scale))
+        }
+        // 斜切（v0.8.54 批 2 变换增强）：X 斜切 = 水平倾斜，Y 斜切 = 垂直。
+        if layer.skewX != 0 || layer.skewY != 0 {
+            let skewX = CGFloat(tan(layer.skewX * .pi / 180))
+            let skewY = CGFloat(tan(layer.skewY * .pi / 180))
+            ctx.concatenate(CGAffineTransform(a: 1, b: skewY, c: skewX, d: 1, tx: 0, ty: 0))
+        }
+        ctx.draw(bitmap, in: CGRect(x: -bw / 2, y: -bh / 2, width: bw, height: bh))
+        ctx.restoreGState()
     }
 
     /// 图层蒙版应用（v0.8.54 批 2）：把灰度蒙版乘入图层位图的 alpha 通道。
@@ -417,6 +451,25 @@ nonisolated enum ImageEditorRaster {
     /// 笔画序列里蒙版对象不变。key = 灰度蒙版 CGImage 身份 + preFlip。
     private static var alphaMaskCache: [(mask: CGImage, preFlip: Bool, alpha: CGImage)] = []
     private static let alphaMaskCacheLock = NSLock()
+    /// CI 混合专用上下文（v0.8.85 批 1 件 7）：工作/输出色域 = 文档编码色域。
+    /// CI 默认在线性光里做算术——subtract/linearBurn 等会得到与专业编辑器
+    /// （编码值语义）不同的结果（实测 0.75−0.25 得 182 而非 128）。
+    private static var blendContexts: [String: CIContext] = [:]
+    private static let blendContextLock = NSLock()
+
+    static func blendContext(for format: ImagePixelFormat) -> CIContext {
+        blendContextLock.lock()
+        defer { blendContextLock.unlock() }
+        let key = format.space.rawValue
+        if let hit = blendContexts[key] { return hit }
+        let context = CIContext(options: [
+            .workingColorSpace: format.cgColorSpace,
+            .outputColorSpace: format.cgColorSpace,
+            .cacheIntermediates: false,
+        ])
+        blendContexts[key] = context
+        return context
+    }
 
     /// `preFlip: false` = 供未翻转上下文的 `clip(to:mask:)` 使用（maskedBlend：
     /// 该 ctx 直接 draw top-down 位图、不翻转 CTM，蒙版必须与图像同向）；

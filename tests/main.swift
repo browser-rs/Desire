@@ -14585,6 +14585,19 @@ do {
           && abs(fromJSON.blackPoint - 0.2) < 0.001)
 }
 
+// 混合模式（v0.8.85 批 1 件 7）：17 → 24，CI-only 模式必须齐、分组覆盖全量。
+do {
+    let all = ImageEditorBlend.allCases
+    let ciModes = all.filter { $0.usesCIBlend }
+    check("混合模式：24 种且 CI-only 7 种",
+          all.count == 24 && ciModes.count == 7)
+    let grouped = ImageEditorBlend.groups.flatMap { $0.modes }
+    check("混合模式：分组覆盖全部（顺序稳定，add 不入组）",
+          Set(grouped) == Set(all.filter { $0 != ImageEditorBlend.add }))
+    check("混合模式：CI 模式在 CG 路径回落 normal",
+          ciModes.allSatisfy { $0.cgBlendMode == CGBlendMode.normal })
+}
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")

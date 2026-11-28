@@ -927,10 +927,14 @@ enum ImageEditorCommands {
             document.setLayerOpacity(id, opacity: Self.number(body["opacity"]) ?? 1)
             return ["ok": true]
         case "blend":
+            // 大小写无关匹配（rawValue 多为驼峰：colorBurn / linearBurn……
+            // 旧实现先 lowercased 再比 rawValue，多词模式经命令永远设不上）。
             guard let id = document.activeLayer?.id,
-                  let raw = body["blend"] as? String,
-                  let blend = ImageEditorBlend(rawValue: raw.lowercased()) else {
-                return ["error": "blend needs blend: normal|multiply|screen|overlay|darken|lighten|add"]
+                  let raw = (body["blend"] as? String)?.lowercased(),
+                  let blend = ImageEditorBlend.allCases.first(
+                      where: { $0.rawValue.lowercased() == raw }) else {
+                return ["error": "Unknown blend mode. Options: "
+                    + ImageEditorBlend.allCases.map(\.rawValue).joined(separator: ", ")]
             }
             document.setLayerBlend(id, blend: blend)
             return ["ok": true]

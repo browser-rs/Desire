@@ -244,6 +244,8 @@
 
 ## 阶段闸门（2026-11-29，批 1–3 完成后）
 
-- harness 4154/0；ImagePro 套件 100/100；**190 全量回归 exit 0**；clean Debug
-  零警告；E49–E51 合跑 36/36（DEBUG 假引擎）。
-- 仍待：Apple 真引擎验收（系统语言包未安装）、What's New v0.8.87、发版流程。
+- harness 4154/0；ImagePro 套件 100/100；**190 全量回归 exit 0**；clean Debug /
+  Release 均零警告；E49–E51 合跑 **38/38**（DEBUG 假引擎；E51 覆盖 txt/PDF/EPUB）。
+- What's New v0.8.87 与 i18n 审计已完成（733 键 / 0 问题）；设置 ▸ 翻译页真机
+  截图确认布局正常。
+- 仍待：Apple 真引擎验收（系统语言包未安装）与发版。

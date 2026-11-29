@@ -1074,6 +1074,30 @@ struct ImageCanvasView: View {
         let dirty = strokeDirtyRect(points, size: session.brushSize, pressures: pressures)
         document.replaceActiveBitmap(output, title: erase ? "Erase" : "Brush",
                                      dirtyRect: dirty)
+        // 动作流（v0.8.86 批 3）：画布笔画在提交点补录（点列 + 全部笔刷参数）。
+        var step: [String: Any] = [
+            "action": erase ? "eraser" : "brush",
+            "params": [
+                "points": points.map { [Double($0.x), Double($0.y)] },
+                "size": Double(session.brushSize),
+                "color": ImageEditorRaster.hexString(from: session.primaryCGColor),
+                "opacity": session.brushOpacity,
+                "hardness": session.brushHardness,
+                "spacing": settings.spacing,
+                "flow": settings.flow,
+                "roundness": settings.roundness,
+                "angle": settings.angle,
+            ] as [String: Any],
+        ]
+        if let pressures, settings.pressureSize {
+            step["params"] = (step["params"] as? [String: Any]).map {
+                var params = $0
+                params["pressures"] = pressures.map { Double($0) }
+                return params
+            }
+        }
+        document.recordReplay(action: (step["action"] as? String) ?? "brush",
+                              params: (step["params"] as? [String: Any]) ?? [:])
     }
 
     /// 笔画脏矩形（位图坐标）：点集包围盒外扩最大笔刷半径 + 2px。
@@ -1118,6 +1142,13 @@ struct ImageCanvasView: View {
     }
 
     private func commitTransform() {
+        if let layer = document.activeLayer {
+            document.recordReplay(action: "transform", params: [
+                "dx": Double(layer.offset.width), "dy": Double(layer.offset.height),
+                "scale": layer.scale, "rotation": layer.rotation,
+                "skewX": layer.skewX, "skewY": layer.skewY,
+            ])
+        }
         session.isTransformMode = false
         session.transformEntry = nil
         transformDrag = nil
@@ -1261,6 +1292,12 @@ struct ImageCanvasView: View {
             spec.strokeHex = ImageEditorRaster.hexString(from: session.primaryCGColor)
         }
         _ = document.addShapeLayer(spec: spec)
+        document.recordReplay(action: "shape", params: [
+            "kind": spec.kind, "from": [spec.fromX, spec.fromY],
+            "to": [spec.toX, spec.toY], "stroke": spec.strokeHex,
+            "width": spec.lineWidth, "cornerRadius": spec.cornerRadius,
+            "dashed": spec.dashed,
+        ].merging(spec.fillHex.map { ["fill": $0] } ?? [:], uniquingKeysWith: { a, _ in a }))
     }
 
     /// 把会话里的文字样式字段装进规格（hex 存色）。
@@ -1473,6 +1510,9 @@ struct ImageCanvasView: View {
     private func applyCrop() {
         guard let rect = cropRect else { return }
         document.crop(to: rect)
+        document.recordReplay(action: "crop",
+                              params: ["rect": [Double(rect.minX), Double(rect.minY),
+                                                Double(rect.width), Double(rect.height)]])
         cropRect = nil
         session.tool = .move
         session.flash(String(localized: "Cropped"))

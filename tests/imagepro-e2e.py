@@ -1146,6 +1146,72 @@ def section_agent():
               "No selection" in str(exc), str(exc)[:100])
 
 
+# ── actions 节（批 3 件 9：录制 → 导出 → 文件夹回放）────────
+
+def section_actions():
+    S = "actions"
+    fixture = make_fixture("ac_source.png", pattern="blocks")
+    open_editor(fixture)
+    edit(fixture, action="crop", rect=[100, 100, 400, 300])
+    edit(fixture, action="adjust", exposure=-0.5)
+    edit(fixture, action="filter", name="mono")
+    listed = edit(fixture, action="actions", op="list")
+    check(S, "动作流：命令路径自动录制（≥3 步）",
+          listed.get("count", 0) >= 3,
+          f"steps={[s.get('action') for s in listed.get('steps', [])]}")
+
+    steps_path = WORK / "ac_steps.json"
+    exported = edit(fixture, action="actions", op="export", path=str(steps_path))
+    payload = json.loads(steps_path.read_text()) if steps_path.exists() else {}
+    check(S, "动作流：导出 JSON（版本 + 步骤）",
+          exported.get("ok") is True and payload.get("version") == 1
+          and len(payload.get("steps") or []) >= 3,
+          f"export={exported} steps={len(payload.get('steps') or [])}")
+
+    # 文件夹回放：两张副本
+    folder = WORK / "ac_folder"
+    folder.mkdir(exist_ok=True)
+    for index in range(2):
+        target = folder / f"ac_img_{index}.png"
+        target.write_bytes(fixture.read_bytes())
+    output_dir = WORK / "ac_out"
+    summary = edit(fixture, action="actions", op="replayfolder",
+                   folder=str(folder), output=str(output_dir),
+                   stepsPath=str(steps_path))
+    outs = summary.get("outputs") or []
+    dims_ok = False
+    if outs:
+        info = probe("read", outs[0])
+        dims_ok = info.get("w") == 400 and info.get("h") == 300
+    check(S, "文件夹回放：两张处理成功且裁剪尺寸正确",
+          summary.get("processed") == 2 and len(outs) == 2 and dims_ok,
+          f"summary={ {k: summary.get(k) for k in ('processed','failed','skippedSteps')} }")
+
+    # 与手工单张执行逐像素一致
+    manual = WORK / "ac_manual.png"
+    manual.write_bytes((folder / "ac_img_0.png").read_bytes())
+    open_editor(manual)
+    edit(manual, action="crop", rect=[100, 100, 400, 300])
+    edit(manual, action="adjust", exposure=-0.5)
+    edit(manual, action="filter", name="mono")
+    save(manual)
+    d = diff_pixels(manual, pathlib.Path(outs[0]))
+    check(S, "回放结果与手工执行逐像素一致",
+          d.get("diff") == 0, f"diff={d.get('diff')} (manual vs replay)")
+
+    # 对比图（contact sheet）：2 张 → 2 列网格，尺寸 = 2*cell + 3*gap
+    sheet = WORK / "ac_sheet.png"
+    cs = edit(fixture, action="actions", op="contactsheet",
+              paths=outs, output=str(sheet), cell=320, cols=2)
+    info = probe("read", str(sheet)) if sheet.exists() else {}
+    check(S, "对比图：2 列网格尺寸正确（664×336）",
+          cs.get("ok") is True and info.get("w") == 664 and info.get("h") == 336,
+          f"cs={cs} dims={info.get('w')}x{info.get('h')}")
+
+    cleared = edit(fixture, action="actions", op="clear")
+    check(S, "动作流：清空", cleared.get("count") == 0)
+
+
 # ── 未实现节（随批 2–3 / 下版）─────────────────────────────
 
 def section_skip(name, when):
@@ -1168,6 +1234,7 @@ SECTIONS = {
     "portrait": section_portrait,
     "history": section_history,
     "agent": section_agent,
+    "actions": section_actions,
 }
 
 

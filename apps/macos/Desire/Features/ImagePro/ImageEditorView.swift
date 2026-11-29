@@ -248,6 +248,8 @@ struct ImageEditorView: View {
                 }
                 .disabled(session.document.selection.isEmpty)
                 Divider()
+                Button(String(localized: "Export Actions…")) { exportActionsFromPanel() }
+                Button(String(localized: "Replay Actions on Folder…")) { replayActionsFromPanel() }
                 Button(String(localized: "Save Project…")) { saveProjectFromPanel() }
                 Button(String(localized: "Open Project…")) { openProjectFromPanel() }
                 Toggle(String(localized: "Show Grid"), isOn: $session.showGrid)
@@ -998,6 +1000,43 @@ struct ImageEditorView: View {
         panel.allowedContentTypes = []
         guard panel.runModal() == .OK, let url = panel.url else { return }
         _ = session.saveProject(to: url)
+    }
+
+    private func exportActionsFromPanel() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "actions.json"
+        panel.allowedContentTypes = []
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task { @MainActor in
+            let result = await ImageEditorCommands.apply(
+                ["action": "actions", "op": "export", "path": url.path],
+                session: session)
+            if let error = result["error"] as? String { session.flash(error) }
+            else { session.flash(String(localized: "Actions exported")) }
+        }
+    }
+
+    private func replayActionsFromPanel() {
+        let source = NSOpenPanel()
+        source.canChooseDirectories = true
+        source.canChooseFiles = false
+        guard source.runModal() == .OK, let folder = source.url else { return }
+        let target = NSOpenPanel()
+        target.canChooseDirectories = true
+        target.canChooseFiles = false
+        guard target.runModal() == .OK, let output = target.url else { return }
+        Task { @MainActor in
+            let result = await ImageEditorCommands.apply(
+                ["action": "actions", "op": "replayfolder",
+                 "folder": folder.path, "output": output.path],
+                session: session)
+            if let error = result["error"] as? String {
+                session.flash(error)
+            } else {
+                let count = result["processed"] as? Int ?? 0
+                session.flash(String(localized: "Replayed on \(count) image(s)"))
+            }
+        }
     }
 
     private func openProjectFromPanel() {

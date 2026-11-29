@@ -11,8 +11,20 @@ enum ImageEditorCommands {
 
     // MARK: - 入口
 
+    /// 统一入口：先执行，成功后把可回放动作记进动作流（v0.8.86 批 3）。
     static func apply(_ body: [String: Any],
                       session: ImageEditorSession?) async -> [String: Any] {
+        let result = await applyDispatch(body, session: session)
+        if result["error"] == nil, let session,
+           let action = (body["action"] as? String)?.lowercased() {
+            ImageActionReplay.record(action: action, body: body,
+                                     document: session.document)
+        }
+        return result
+    }
+
+    private static func applyDispatch(_ body: [String: Any],
+                                      session: ImageEditorSession?) async -> [String: Any] {
         guard let session else {
             // 两种情况共用：① 根本没有打开的编辑器；② 显式给了 session/file
             // 但没匹配到（resolve 刻意不回落 active，防止静默改错文档）。
@@ -32,6 +44,69 @@ enum ImageEditorCommands {
             switch action {
             case "state":
                 return state(session)
+            case "actions":
+                // 动作流（v0.8.86 批 3）：list / export / clear / replayfolder。
+                let op = (body["op"] as? String)?.lowercased() ?? "list"
+                switch op {
+                case "list":
+                    return ["ok": true, "count": document.replaySteps.count,
+                            "steps": document.replaySteps.map {
+                                ["action": $0["action"] ?? ""] as [String: Any]
+                            }]
+                case "clear":
+                    document.clearReplay()
+                    return ["ok": true, "count": 0]
+                case "export":
+                    guard let path = body["path"] as? String, !path.isEmpty else {
+                        return ["error": "actions export needs path"]
+                    }
+                    let payload: [String: Any] = ["version": 1,
+                                                  "steps": document.replaySteps]
+                    guard let data = try? JSONSerialization.data(
+                        withJSONObject: payload, options: [.prettyPrinted, .sortedKeys])
+                    else { return ["error": "actions encode failed"] }
+                    do {
+                        try data.write(to: URL(fileURLWithPath: path))
+                    } catch {
+                        return ["error": "actions write failed: \(error.localizedDescription)"]
+                    }
+                    return ["ok": true, "path": path,
+                            "count": document.replaySteps.count]
+                case "replayfolder":
+                    guard let folder = body["folder"] as? String,
+                          let output = body["output"] as? String else {
+                        return ["error": "replayfolder needs folder and output"]
+                    }
+                    var steps = document.replaySteps
+                    if let stepsPath = body["stepsPath"] as? String,
+                       let data = try? Data(contentsOf: URL(fileURLWithPath: stepsPath)),
+                       let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                       let loaded = payload["steps"] as? [[String: Any]] {
+                        steps = loaded
+                    }
+                    guard !steps.isEmpty else {
+                        return ["error": "no recorded actions to replay"]
+                    }
+                    let summary = ImageActionReplay.replayFolder(
+                        folder: URL(fileURLWithPath: (folder as NSString).expandingTildeInPath),
+                        steps: steps,
+                        outputDir: URL(fileURLWithPath: (output as NSString).expandingTildeInPath),
+                        format: (body["format"] as? String) ?? "png")
+                    return summary
+                case "contactsheet":
+                    guard let output = body["output"] as? String,
+                          let paths = body["paths"] as? [String], !paths.isEmpty else {
+                        return ["error": "contactsheet needs paths and output"]
+                    }
+                    let ok = ImageActionReplay.contactSheet(
+                        paths: paths,
+                        output: URL(fileURLWithPath: (output as NSString).expandingTildeInPath),
+                        cell: Int(Self.number(body["cell"]) ?? 320),
+                        cols: Int(Self.number(body["cols"]) ?? 3))
+                    return ["ok": ok, "output": output]
+                default:
+                    return ["error": "actions op must be list|export|clear|replayfolder|contactsheet"]
+                }
             case "project":
                 let op = (body["op"] as? String)?.lowercased() ?? "save"
                 guard let path = body["path"] as? String, !path.isEmpty else {
@@ -1364,7 +1439,7 @@ enum ImageEditorCommands {
         "filter", "layer", "undo", "redo", "save", "draft", "revert",
         "restoreall", "histogram", "lookimage", "contentfill", "copy",
         "export", "zoom", "project", "transform", "transformmode",
-        "portrait", "enhance", "brushpreset",
+        "portrait", "enhance", "brushpreset", "actions",
     ]
 
     // MARK: - 解析

@@ -275,6 +275,20 @@ final class ImageEditorDocument: ObservableObject {
         return ImageEditorRaster.flattened(image, over: backdrop)
     }
 
+    // MARK: - 动作流（v0.8.86 批 3：可重放命令，独立于撤销历史）
+
+    /// 录制顺序 = 实际执行顺序；上限 200 步（超出丢最旧）。
+    private(set) var replaySteps: [[String: Any]] = []
+
+    func recordReplay(action: String, params: [String: Any]) {
+        replaySteps.append(["action": action, "params": params])
+        if replaySteps.count > 200 { replaySteps.removeFirst() }
+    }
+
+    func clearReplay() {
+        replaySteps.removeAll()
+    }
+
     // MARK: - 历史
 
     private func pushHistory(_ title: String) {

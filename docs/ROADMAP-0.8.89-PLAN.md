@@ -1,0 +1,173 @@
+# v0.8.89 规划稿（2026-11-30）—— 专业剪辑：调色 · 关键帧 · 声音 · 出片
+
+> **主题叙事**：VideoPro 在 v0.8.28–31 完成了多轨时间线、速度/音量包络、
+> 交叉溶解、文字烧录、字幕、草稿与后台导出，之后几版都在补浏览器与 ImagePro。
+> 本版回到剪辑台，补**专业剪辑的四块硬骨头**：画面（关键帧动画 + 调色/LUT）、
+> 声音（归一化/ducking/速度曲线）、出片（代理 + 导出编码预设 + 队列）、
+> 以及可发现性与 Agent 契约。目标是让"粗剪"进到"能交付"。
+>
+> **规模**：12 件（Track A 四主题 9 + Track B 性能与收口 3），四批实施。
+>
+> **规划前核实（HEAD `b2515b0d`，v0.8.88 已发版）**——以下**已存在，不重做**：
+> - 时间线：多轨（video/audio/text）、片段 start/duration/sourceStart、
+>   split/trim/move/delete/select、轨道静音/排序、重叠冲突、撤销/重做。
+> - 片段效果：速度（0.25–4×）、音量（0–2）、淡入/淡出、音量包络、90° 旋转；
+>   交叉溶解（相邻片段）；文字片段烧录（ProRes 4444 段，淡入淡出）。
+> - 字幕：SRT 导入成文字轨、导出 SRT。
+> - 预览：AVPlayer + 合成（AVMutableComposition/VideoComposition），编辑后重建。
+> - 导出：AVAssetExportSession HighestQuality + 目标高度 + 纯音频；后台 Job +
+>   产物历史 + 取消。
+> - 草稿 3s、批量（VideoBatchStore）、波形、缩略图、源监视器、检查器效果行。
+> - Agent：`analyzeMedia` / `listDetectedMedia` / `editTimeline`（含包络/转场）。
+>
+> **口径纪律**：关键帧/调色/LUT 的像素断言从**导出视频抽帧**读，不靠 UI 目测；
+> 预览与导出同一条合成代码（避免"预览好看、导出不对"）；性能数字 Release
+> 口径、先量后做；AVFoundation 做不到的（自定义编码器码率之外的插件）不假装。
+
+## 存量收口（审计实锤，随批 1–4 修）
+
+| # | 缺口 | 证据 | 影响 |
+|---|------|------|------|
+| V1 | **无关键帧**：片段只有静态 speed/volume/fade/rotation | `TimelineCore.Clip` 无 keyframe 字段 | 运镜/淡入淡出/缩放动画做不了 |
+| V2 | **无调色/滤镜/LUT** | Clip 无 color/filter；合成只做转场/旋转/文字 | 画面风格化必须外部 App |
+| V3 | **文字无样式**：只有 text 字符串 | `addTextClip` 只有内容；烧录用默认字体/位置 | 标题/字幕条不能按品牌排版 |
+| V4 | **无代理**：4K/HEVC 直接进时间线 | 预览每次重建合成，源码原分辨率 | 高码率素材预览卡顿、风扇狂转 |
+| V5 | **导出只有 HighestQuality + 高度** | `export()` 用 AVAssetExportSession 单预设 | 不能按平台/码率/编码交付 |
+| V6 | **无标记/章节、无 ripple/roll/slip** | 命令表只有 split/trim/move/delete | 精剪效率低；删片段留空档 |
+| V7 | **无速度曲线/音频归一化/ducking** | speed 恒定；audioMix 只有 volume/fade | 卡点/变调/人声压音乐做不了 |
+| V8 | **无 Agent 契约/capabilities** | `editTimeline` 不含 keyframes/color/title/markers/export preset | Agent 用不上新能力，闭环无回归 |
+| V9 | **播放性能无基线** | 无帧率/丢帧探针；合成每次编辑重建 | 4K 多轨是否可剪没有数字 |
+| V10 | **标题/字幕无安全区/预设** | 文字烧录无位置/描边/背景 | 社媒/竖屏交付要外部对位 |
+
+## Track A — 四主题（9 件）
+
+### ① 浏览器基础（剪辑台，3 件）
+
+**1. 关键帧动画系统**（V1，P0，旗舰）
+- 片段新增 `keyframes: [Keyframe]`，属性：`positionX/Y`、`scale`、`rotation`、
+  `opacity`（以及 `volume` 复用现有包络）；每属性独立轨道。
+- 时间线 UI：选中片段展开关键帧轨道（菱形标记、拖拽移动、右键添加/删除）；
+  检查器属性旁菱形按钮"在播放头打关键帧"；播放头吸附。
+- 插值：linear / easeIn / easeOut / easeInOut / hold（先四档）；值在两个关键帧
+  之间按归一化时间求值。
+- 合成：预览与导出用**同一求值器**；画面属性经 custom compositor 或
+  AVVideoComposition 的 layer instruction（transform/opacity）逐帧应用；
+  音量走 AVMutableAudioMix 自动化（已有包络可复用）。
+- 验收：导出 3 秒片段（位置 0→100、不透明度 1→0），抽帧 0/1.5/3s 断言
+  位移/透明度单调；ease 与 linear 中间帧位置不同；撤销/重做恢复关键帧。
+
+**2. 调色与滤镜（含 LUT）**（V2，P0）
+- 片段级 `colorAdjust`（曝光/对比/饱和/色温/色调/高光/阴影/锐化/暗角）+
+  `lutURL`（.cube 3D LUT 导入，含 identity 对照）+ 内置滤镜（黑白/暖/冷/
+  胶片/清晰）。
+- 预览/导出同源：custom compositor 里逐帧 CI（CIContext + CIColorControls/
+  CIColorCube），先 1080p 预览，导出全分辨率。
+- 验收：曝光 +1 后抽帧平均亮度 **+≥20%**；LUT 应用后像素与原图差异 ≥阈值、
+  identity LUT 差异 ≈0；预览抽帧与导出抽帧同参数差异 ≤ 小容差。
+
+**3. 标题设计器**（V3/V10，P1）
+- 文字片段增 `titleStyle`（字体/字号/颜色/描边/阴影/背景/对齐/位置/安全区）；
+  内置预设（下三分之一/字幕/标题/竖屏封面）；画布预览可拖位置。
+- 烧录沿用 ProRes 4444 段，但按样式渲染；字幕导入可选"套用字幕预设"。
+- 验收：导出抽帧在指定位置命中文字色块；描边/背景开启后包围盒扩大；
+  预设切换改变位置/字号（像素断言）。
+
+### ② Agent 基础（2 件）
+
+**4. 命令契约同步 + capabilities**（V8，P0）
+- `VideoProCommands` 新增 `keyframe`（add/move/remove/list）、`color`
+  （set/lut/clear）、`titlestyle`、`marker`、`speedramp`、`proxy`、
+  `exportpreset`；`state` 输出 capabilities 清单（与命令表同源）。
+- `editTimeline` 描述同步新参数；回执带求值后的关键帧值/导出预设字段。
+- 验收：capabilities 与命令表零差异（harness/桥断言）；每个新命令有
+  成功/失败回执样例；Agent 能"读回"自己写的关键帧。
+
+**5. E56–E59 评估**（P0）
+- E56 关键帧：写入→导出→抽帧断言位置/透明度/ease。
+- E57 调色/LUT：预览帧与导出帧亮度/色彩差。
+- E58 标题：位置/样式/预设像素断言。
+- E59 契约：capabilities/回执/Agent 走一遍 keyframe+color+exportpreset。
+
+### ③ 融合（2 件）
+
+**6. 关键帧/调色的 Agent 闭环**（V1/V2，P1）
+- 桥/工具提供"抽当前帧"（`frame` 命令 → dataURI），Agent 可看预览；
+  `look`-式流程：抽帧 → 设关键帧/调色 → 再抽帧对比 → 微调。
+- 验收：Agent 用 `frame` 前后抽帧，断言差异方向正确；无头环境不依赖 UI。
+
+**7. 声音与节奏**（V7，P1）
+- 音频归一化（峰值/RMS 目标）、ducking（人声轨自动压音乐，基于包络）、
+  速度曲线（speed ramp：两关键帧之间线性变速，音频变调保持开关）。
+- 预览/导出同源；导出用 piecewise scaleTimeRange + audioMix。
+- 验收：归一化后峰值落在目标 ±1dB；ducking 时人声段音乐音量下降 ≥6dB；
+  speed ramp 导出时长与斜率断言。
+
+### ④ 替人干活（2 件）
+
+**8. 代理媒体**（V4，P0）
+- 导入 >1080p 或 HEVC 素材时自动（可关）生成 960×540/ProRes 422 代理；
+  时间线保留 `sourceURL`，预览用 `proxyURL`；导出用原片；代理缺失自动回退。
+- 代理生成走后台 Job（进度/取消）；代理目录可清理。
+- 验收：4K HEVC fixture 导入 → 代理生成 → 预览 player item 指向代理 →
+  导出抽帧分辨率=原片；删代理后预览回退原片不崩。
+
+**9. 导出预设与队列**（V5，P0）
+- 导出面板预设：H.264/HEVC/ProRes 422/纯音频 + 分辨率/帧率/码率
+  （AVAssetWriter 自定义码率；AVAssetExportSession 预设作对照）+ 命名规则；
+  预设保存/导入导出；多任务排队（JobStore）。
+- 验收：H.264 1080p 8Mbps 导出码率 ±15%；ProRes 产物可读；队列两任务顺序
+  完成；取消不产生残件。
+
+## Track B — 性能与收口（3 件）
+
+**10. 播放性能与稳定性**（V9，P1，先量后做）
+- 基线探针：`/videopro/diag` 输出预览合成耗时、帧率/丢帧（AVPlayer
+  accessLog）、内存；4K HEVC 3 轨项目 10 分钟会话无崩溃。
+- 优化：合成结果缓存（只在时间线/关键帧变化时重建）、预览降采样、
+  代理默认开；目标 4K 多轨预览丢帧率 **<5%**（1080p 输出）。
+- 验收：基线写 `perf-baseline.json`（`videopro.previewDroppedRatio4K`）；
+  长会话内存回落。
+
+**11. 标记与精剪**（V6，P1）
+- 标记/章节（添加/命名/跳转/导出章节？）、ripple delete、roll/slip
+  （拖动改变入出点不移动时间线位置）、ripple trim。
+- 验收：ripple delete 后后续片段前移且无空档；slip 改变 sourceStart
+  不改 start；标记跳转准确。
+
+**12. 可发现性与闸门**（P1）
+- What's New v0.8.89；快捷键（关键帧/标记/代理/导出预设）；首启提示；
+  i18n 三语；套件扩节（keyframes/color/title/audio/proxy/export/markers）；
+  harness、190、Release clean 零警告。
+- 验收：新增节全绿；E56–E59 本地门控；发版闸门一次过。
+
+## 不做（已拍板/已核实）
+
+- 多机位、HDR/RAW、360°、运动跟踪/稳定器、GPU 自定义渲染管线（CI 之外）、
+  音频插件/ EQ 插件、协作/云工程、AI 生成式补帧。
+- 自定义编码器之外的平台（AVAssetWriter 支持 H.264/HEVC/ProRes/音频）。
+- 与 ImagePro 的图片序列互通（留后续）。
+
+## 批次
+
+1. **画面**：1 关键帧 → 2 调色/LUT → 3 标题设计器（每件独立可验收；
+   E56/E57/E58 随批 1 先红后绿）。
+2. **声音与节奏**：7 归一化/ducking/speed ramp → 11 标记/精剪。
+3. **出片**：8 代理 → 9 导出预设/队列 → 10 播放基线。
+4. **台面与收口**：4 契约/capabilities → 6 Agent 闭环 → 12 What's New/
+   套件/闸门。
+
+## 风险
+
+- **关键帧合成性能**：逐帧 transform/opacity 在 custom compositor 里做，
+  4K 下可能掉帧；先用 1080p 预览 + 代理，导出全分辨率；必要时按轨道
+  预渲染。
+- **调色 CI 成本**：CIColorCube/LUT 全分辨率逐帧昂贵；导出走异步
+  AVAssetWriter + progress，预览降采样；基线先行。
+- **AVFoundation 变速**：speed ramp 的 piecewise scaleTimeRange 需要音频
+  变调处理；先做画面+静音/原声两档，不承诺变调自然。
+- **代理一致性**：代理与原片时间映射（帧率/时长）必须严格对齐；用
+  AVAssetExportSession 同源导出，导出前校验 duration 差 <1 帧。
+- **导出码率**：AVAssetWriter 的 bitrate 是目标均值；断言放宽到 ±15%，
+  不把单帧大小当码率。
+- **工程文件兼容**：Clip 新增字段要宽松解码（旧工程缺键取默认），
+  harness 覆盖解码。

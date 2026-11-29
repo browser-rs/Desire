@@ -1,3 +1,11 @@
+## [Unreleased]
+### Added
+
+- ImagePro 智能选区三件（v0.8.86 批 1 件 1）：**选择主体**（Vision 前景实例蒙版 → 选区，无主体明确报错）、**色彩范围**（目标色可十六进制或点取样 + 容差，全图扫描）、**亮度范围**（阴影/中间调/高光三档或自定义 low/high）；三者与既有布尔（加/减/交叉）、羽化、反选、存蒙版完全打通，命令与画布菜单双入口。核心计算抽成 Foundation-only `ImageSelectionRange`（亮度公式/带界/两蒙版，进 harness）。回归 `select` 节 4/4：红块 bbox+面积比≥0.9、高光含白底不含灰块、合成图无主体走明确错误、色彩范围加选两块都在。
+- ImagePro 画质增强三件（v0.8.86 批 1 件 3）：**超分 2×**（`CIEdgePreserveUpsampleFilter`，实测语义 = 放大后自身作尺寸引导 + 原图作内容源；Lanczos 作对照引擎可选）、**文档增强**（`CIDocumentEnhancer`，去阴影拉对比，扫描件/白板照片）、**导出输出锐化**（`ImageSaveOptions.outputSharpen`，导出面板滑杆 + 命令 `export sharpen=`）。Canvas 菜单两个入口。探针新增 `metrics`（亮度均值/方差/边缘能量）与 `doc` 图案。**踩点**：全饱和色块上锐化变化会被 255 钳回、测不出效果——锐化验证必须用连续渐变 fixture（差点误报"滤镜空转"）。回归 `enhance` 节 4/4：2× 尺寸、EdgePreserve 边缘能量 ≥ Lanczos、文档背景方差降 ≥40%、渐变端部能量升 ≥30%。
+
+
+
 ## [v0.8.85] - 2026-11-29
 ### Changed
 

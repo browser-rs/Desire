@@ -145,6 +145,8 @@ nonisolated struct ImageSaveOptions: Equatable, Sendable {
     var bitDepth: Int?
     var dpi: Double?
     var metadata: Metadata = .preserve
+    /// 导出前输出锐化（CIUnsharpMask 强度 0…1；0 = 关，v0.8.86 批 1）。
+    var outputSharpen: Double = 0
     var quality: Double = 0.9
 
     static let `default` = ImageSaveOptions()

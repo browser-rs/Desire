@@ -235,6 +235,21 @@ nonisolated enum ImageTransforms {
             ctx.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
             if let converted = ctx.makeImage() { output = converted }
         }
+        // 2.5) 输出锐化（v0.8.86 批 1）：导出前按目标尺寸 USM。
+        if options.outputSharpen > 0,
+           let sharpen = CIFilter(name: "CIUnsharpMask") {
+            let ci = CIImage(cgImage: output)
+            sharpen.setValue(ci, forKey: kCIInputImageKey)
+            sharpen.setValue(2.0, forKey: kCIInputRadiusKey)
+            sharpen.setValue(options.outputSharpen, forKey: kCIInputIntensityKey)
+            if let sharpened = sharpen.outputImage {
+                let context = CIContext(options: target.ciContextOptions)
+                if let rendered = target.render(sharpened, from: sharpened.extent,
+                                                using: context) {
+                    output = rendered
+                }
+            }
+        }
         // 3) 元数据：保留（可去 GPS）/ 清除；DPI 覆盖
         var properties: [CFString: Any] = [:]
         if let sourceProperties, options.metadata != .stripAll {

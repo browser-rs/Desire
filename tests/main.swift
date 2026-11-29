@@ -14661,6 +14661,58 @@ do {
           && ImageBrushSettings(roundness: 0).clamped.roundness == 0.2)
 }
 
+// 选区范围核（v0.8.86 批 1）：亮度公式/带界/色彩范围/亮度蒙版。
+do {
+    check("选区：亮度公式与带界",
+          abs(ImageSelectionRange.luma(r: 1, g: 1, b: 1) - 1) < 0.001
+          && abs(ImageSelectionRange.luma(r: 1, g: 0, b: 0) - 0.299) < 0.001
+          && ImageSelectionRange.luminanceBounds(band: "highlights")?.low == 0.66
+          && ImageSelectionRange.luminanceBounds(band: "shadows")?.high == 0.33
+          && ImageSelectionRange.luminanceBounds(band: "nope") == nil)
+    // 合成图：左侧红、右侧蓝（各 50%）
+    let w = 60, h = 40
+    let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8,
+                        bytesPerRow: w * 4,
+                        space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    ctx.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1))
+    ctx.fill(CGRect(x: 0, y: 0, width: 30, height: 40))
+    ctx.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1))
+    ctx.fill(CGRect(x: 30, y: 0, width: 30, height: 40))
+    let image = ctx.makeImage()!
+    func grayBox(_ image: CGImage?) -> CGRect? {
+        guard let image else { return nil }
+        let gw = image.width, gh = image.height
+        guard let c = CGContext(data: nil, width: gw, height: gh, bitsPerComponent: 8,
+                                bytesPerRow: gw,
+                                space: CGColorSpaceCreateDeviceGray(),
+                                bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
+        c.draw(image, in: CGRect(x: 0, y: 0, width: gw, height: gh))
+        guard let p = c.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
+        var minX = gw, minY = gh, maxX = -1, maxY = -1
+        for y in 0..<gh {
+            for x in 0..<gw where p[y * gw + x] > 128 {
+                minX = min(minX, x); maxX = max(maxX, x)
+                minY = min(minY, y); maxY = max(maxY, y)
+            }
+        }
+        guard maxX >= 0 else { return nil }
+        return CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1)
+    }
+    let redMask = ImageSelectionRange.colorRangeMask(
+        image: image, target: (1, 0, 0), tolerance: 0.1)
+    let redBox = grayBox(redMask)
+    check("选区：色彩范围选中左半红块",
+          redBox.map { $0.minX < 2 && $0.width <= 32 && $0.width >= 28 } ?? false)
+    // 红 0.299 / 蓝 0.114：high=0.2 只含蓝（阴影带 0.33 会连红一起选中）。
+    let blueLuma = ImageSelectionRange.luma(r: 0, g: 0, b: 1)
+    let shadowMask = ImageSelectionRange.luminanceMask(image: image, low: 0, high: 0.2)
+    let shadowBox = grayBox(shadowMask)
+    check("选区：亮度范围（high=0.2）只含蓝块（luma 0.114）",
+          blueLuma < 0.2
+          && shadowBox.map { $0.minX >= 28 && $0.width <= 32 } ?? false)
+}
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")

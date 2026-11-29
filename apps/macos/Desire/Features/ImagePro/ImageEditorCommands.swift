@@ -316,7 +316,7 @@ enum ImageEditorCommands {
                 document.flip(horizontal: axis != "v")
                 return ["ok": true]
             case "select":
-                return select(body: body, session: session, document: document)
+                return await select(body: body, session: session, document: document)
             case "preview":
                 var params = ImageAdjustParams()
                 params.brightness = Self.number(body["brightness"]) ?? 0
@@ -391,6 +391,47 @@ enum ImageEditorCommands {
                     session.transformEntry = nil
                 }
                 return ["ok": true, "transformMode": session.isTransformMode]
+            case "enhance":
+                // 画质增强（v0.8.86 批 1）：超分 2× / 文档增强。
+                guard let composite = document.composite() else {
+                    return ["error": "Nothing to enhance"]
+                }
+                let op = (body["op"] as? String)?.lowercased() ?? "document"
+                let result: CGImage?
+                switch op {
+                case "upscale":
+                    let scale = min(4, max(1.5, Self.number(body["scale"]) ?? 2))
+                    let engine = (body["engine"] as? String)?.lowercased() ?? "edge"
+                    result = Self.upsampled(composite, scale: scale, engine: engine)
+                case "document":
+                    let amount = min(1, max(0.05, Self.number(body["amount"]) ?? 0.5))
+                    guard let filter = CIFilter(name: "CIDocumentEnhancer") else {
+                        return ["error": "CIDocumentEnhancer unavailable"]
+                    }
+                    filter.setValue(CIImage(cgImage: composite), forKey: kCIInputImageKey)
+                    filter.setValue(amount, forKey: "inputAmount")
+                    let format = ImagePixelFormat.of(composite)
+                    if let out = filter.outputImage {
+                        result = format.render(out, from: out.extent,
+                                               using: CIContext(options: format.ciContextOptions))
+                    } else {
+                        result = nil
+                    }
+                default:
+                    return ["error": "enhance op must be upscale|document"]
+                }
+                guard let enhanced = result else { return ["error": "enhance failed"] }
+                if (body["mode"] as? String)?.lowercased() == "layer" {
+                    _ = document.addLayer(name: "Enhanced", bitmap: enhanced)
+                } else {
+                    // 整图增强 = 新文档基线（历史清空，原文件仍可 Revert）
+                    document.reset(image: enhanced, name: session.displayName)
+                    session.canvas.updateContent(display: document.canvasSize,
+                                                 base: document.canvasSize, ops: [])
+                    session.canvas.recomputeFit()
+                }
+                return ["ok": true, "width": Int(document.canvasSize.width),
+                        "height": Int(document.canvasSize.height), "op": op]
             case "transform":
                 // 自由变换（v0.8.85 批 3 件 5）：一次应用位移/缩放/旋转/斜切，
                 // **一步历史**（画布 ⌘T 手柄与命令共用）。
@@ -543,6 +584,9 @@ enum ImageEditorCommands {
                 }
                 if let depth = Self.number(body["depth"]) { options.bitDepth = Int(depth) }
                 if let dpi = Self.number(body["dpi"]) { options.dpi = dpi }
+                if let sharpen = Self.number(body["sharpen"]) {
+                    options.outputSharpen = min(1, max(0, sharpen))
+                }
                 if let raw = (body["metadata"] as? String)?.lowercased() {
                     switch raw {
                     case "strip", "stripall": options.metadata = .stripAll
@@ -949,7 +993,7 @@ enum ImageEditorCommands {
     }
 
     private static func select(body: [String: Any], session: ImageEditorSession,
-                               document: ImageEditorDocument) -> [String: Any] {
+                               document: ImageEditorDocument) async -> [String: Any] {
         let kind = (body["kind"] as? String)?.lowercased() ?? "rect"
         let feather = Self.number(body["feather"]) ?? session.selectionFeather
         let combine = ImageEditorRaster.SelectionCombine(
@@ -990,6 +1034,57 @@ enum ImageEditorCommands {
                       tolerance: Self.number(body["tolerance"]) ?? session.wandTolerance,
                       contiguous: true) else {
                 return ["error": "wand failed"]
+            }
+            document.setSelectionMask(mask, feather: feather, combine: combine)
+            return ["ok": true, "selection": document.selection.describe]
+        case "color", "colorrange":
+            // 色彩范围（v0.8.86 批 1）：目标色 = color 十六进制或 at 取样。
+            guard let composite = document.composite() else {
+                return ["error": "No image to sample"]
+            }
+            var target: CGColor?
+            if let hex = body["color"] as? String {
+                target = ImageEditorRaster.color(from: hex)
+            } else if let at = Self.point(body["at"]) {
+                target = ImageEditorRaster.sampleColor(composite, at: at)
+            }
+            guard let targetColor = target else {
+                return ["error": "color range needs color hex or at:[x,y]"]
+            }
+            let ns = NSColor(cgColor: targetColor)?.usingColorSpace(.sRGB) ?? .black
+            let tolerance = (Self.number(body["tolerance"]) ?? 32) / 255
+            guard let mask = ImageSelectionRange.colorRangeMask(
+                image: composite,
+                target: (Double(ns.redComponent), Double(ns.greenComponent),
+                         Double(ns.blueComponent)),
+                tolerance: tolerance) else {
+                return ["error": "color range failed"]
+            }
+            document.setSelectionMask(mask, feather: feather, combine: combine)
+            return ["ok": true, "selection": document.selection.describe]
+        case "luminance", "luminosity":
+            guard let composite = document.composite() else {
+                return ["error": "No image to scan"]
+            }
+            let band = (body["band"] as? String) ?? "midtones"
+            guard let bounds = ImageSelectionRange.luminanceBounds(band: band) else {
+                return ["error": "luminance band must be shadows|midtones|highlights"]
+            }
+            let low = Self.number(body["low"]).map { $0 / 255 } ?? bounds.low
+            let high = Self.number(body["high"]).map { $0 / 255 } ?? bounds.high
+            guard let mask = ImageSelectionRange.luminanceMask(
+                image: composite, low: low, high: high) else {
+                return ["error": "luminance range failed"]
+            }
+            document.setSelectionMask(mask, feather: feather, combine: combine)
+            return ["ok": true, "selection": document.selection.describe]
+        case "subject":
+            // 选择主体（v0.8.86 批 1）：Vision 前景实例蒙版 → 选区。
+            guard let composite = document.composite() else {
+                return ["error": "No image to analyze"]
+            }
+            guard let mask = await ImageAICore.subjectMask(composite) else {
+                return ["error": "No subject found"]
             }
             document.setSelectionMask(mask, feather: feather, combine: combine)
             return ["ok": true, "selection": document.selection.describe]
@@ -1186,6 +1281,28 @@ enum ImageEditorCommands {
                 ] as [String: Any]
             },
         ]
+    }
+
+    /// 2× 超分（v0.8.86 批 1）：EdgePreserve 用放大后的自身作尺寸引导、
+    /// 原图作内容源（实测语义：输出 extent = inputImage）；lanczos 为对照。
+    private static func upsampled(_ image: CGImage, scale: Double,
+                                  engine: String) -> CGImage? {
+        let targetW = Int((Double(image.width) * scale).rounded())
+        let targetH = Int((Double(image.height) * scale).rounded())
+        if engine == "lanczos" {
+            return ImageTransforms.resized(image, width: targetW, height: targetH)
+        }
+        let ci = CIImage(cgImage: image)
+        guard let filter = CIFilter(name: "CIEdgePreserveUpsampleFilter") else {
+            return ImageTransforms.resized(image, width: targetW, height: targetH)
+        }
+        let guide = ci.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        filter.setValue(guide, forKey: "inputImage")
+        filter.setValue(ci, forKey: "inputSmallImage")
+        guard let output = filter.outputImage else { return nil }
+        let format = ImagePixelFormat.of(image)
+        return format.render(output, from: output.extent,
+                             using: CIContext(options: format.ciContextOptions))
     }
 
     // MARK: - 解析

@@ -85,6 +85,23 @@ func drawPattern(_ ctx: CGContext, w: CGFloat, h: CGFloat, space: CGColorSpace,
             y += cell
             row += 1
         }
+    case "doc":
+        // 扫描件模拟（v0.8.86 批 1）：白底 + 文本条 + 左侧阴影渐变。
+        let bars = 12
+        for row in 0..<bars {
+            let y = 40 + Double(row) * 40
+            ctx.setFillColor(CGColor(colorSpace: space,
+                                     components: [0.12, 0.12, 0.12, 1])!)
+            ctx.fill(flipRect(CGRect(x: 60, y: y, width: w - 120 - Double(row % 3) * 90,
+                                     height: 12), h))
+        }
+        // 阴影：左暗右亮（对背景亮度方差贡献大）
+        let shadowColors = [CGColor(colorSpace: space, components: [0.45, 0.45, 0.45, 1])!,
+                            CGColor(colorSpace: space, components: [1, 1, 1, 1])!] as CFArray
+        let shadow = CGGradient(colorsSpace: space, colors: shadowColors,
+                                locations: [0, 1])!
+        ctx.drawLinearGradient(shadow, start: CGPoint(x: 0, y: h / 2),
+                               end: CGPoint(x: w, y: h / 2), options: [])
     default: // blocks：四色块（左上红 / 右上绿 / 左下蓝 / 右下灰），各 200×150
         let blocks: [(CGRect, String)] = [
             (CGRect(x: 100, y: 100, width: 200, height: 150), "#FF0000"),
@@ -237,6 +254,40 @@ case "bbox":
     }
     emit(["ok": true, "empty": false, "x": minX, "y": minY,
           "w": maxX - minX + 1, "h": maxY - minY + 1, "count": inkCount])
+
+case "metrics":
+    // 亮度统计与边缘能量（画质增强验收用）：--rect x,y,w,h（默认全图）。
+    guard let path = positionals().first, let image = loadImage(path),
+          let data = rgba8(image) else { fail("cannot read image") }
+    var rect = CGRect(x: 0, y: 0, width: data.width, height: data.height)
+    if let raw = option("--rect") {
+        let parts = raw.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+        if parts.count == 4 {
+            rect = CGRect(x: parts[0], y: parts[1], width: parts[2], height: parts[3])
+        }
+    }
+    let bytes = [UInt8](data.data)
+    let x0 = max(0, Int(rect.minX)), y0 = max(0, Int(rect.minY))
+    let x1 = min(data.width - 1, Int(rect.maxX)), y1 = min(data.height - 1, Int(rect.maxY))
+    func lumaAt(_ x: Int, _ y: Int) -> Double {
+        let o = (y * data.width + x) * 4
+        return 0.299 * Double(bytes[o]) + 0.587 * Double(bytes[o + 1]) + 0.114 * Double(bytes[o + 2])
+    }
+    var sum = 0.0, sumSq = 0.0, edge = 0.0, count = 0
+    if x1 > x0, y1 > y0 {
+        for y in y0...y1 {
+            for x in x0...x1 {
+                let v = lumaAt(x, y)
+                sum += v; sumSq += v * v; count += 1
+                if x < x1 { edge += abs(lumaAt(x + 1, y) - v) }
+                if y < y1 { edge += abs(lumaAt(x, y + 1) - v) }
+            }
+        }
+    }
+    let mean = count > 0 ? sum / Double(count) : 0
+    let variance = count > 0 ? max(0, sumSq / Double(count) - mean * mean) : 0
+    emit(["ok": true, "count": count, "mean": mean, "variance": variance,
+          "edgeEnergy": edge])
 
 case "diff":
     let positional = positionals()

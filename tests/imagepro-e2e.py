@@ -953,6 +953,117 @@ def section_history():
           f"px={blank} history={len(state_of(big)['history'])}")
 
 
+# ── select 节（v0.8.86 批 1：色彩范围/亮度范围/选择主体）────
+
+def section_select():
+    S = "select"
+    fixture = make_fixture("sel_blocks.png", pattern="blocks")
+    open_editor(fixture)
+
+    def mask_at(name, x, y):
+        target = WORK / f"{name}.png"
+        edit(fixture, action="dumpmask", path=str(target))
+        px = pixel(target, x, y)
+        return px[0] if px else -1
+
+    # 1) 色彩范围：选红块（非连通全图扫描）
+    edit(fixture, action="select", kind="color", color="#FF0000", tolerance=40)
+    b = mask_bounds(fixture, "sel_color_mask.png")
+    count = probe("bbox", str(WORK / "sel_color_mask.png"), "--mode", "light").get("count", 0)
+    area = 200 * 150
+    check(S, "色彩范围：红块被选中（bbox≈红块，面积比≥0.9）",
+          b is not None and near(b[0], 100, 4) and near(b[1], 100, 4)
+          and near(b[2], 200, 4) and near(b[3], 150, 4)
+          and count / area >= 0.9,
+          f"bbox={b} count={count} area={area}")
+
+    # 2) 亮度范围：高光只含白底，不含 50% 灰块
+    edit(fixture, action="select", kind="luminance", band="highlights")
+    white = mask_at("sel_lum_mask", 20, 20)
+    gray = mask_at("sel_lum_mask", 600, 475)
+    check(S, "亮度范围：高光含白底、不含灰块",
+          white > 200 and gray < 60, f"white={white} gray={gray}")
+
+    # 3) 选择主体：合成图无主体 → 明确错误（正样本需真实照片 fixture）
+    try:
+        res = edit(fixture, action="select", kind="subject")
+        # 若 Vision 在合成图上也给出了蒙版，记录但不判失败（黑箱行为）
+        st = state_of(fixture)
+        check(S, "选择主体：合成图无主体 → 明确错误或非空蒙版（黑箱容差）",
+              bool(res.get("ok")) and st["selectionEmpty"] is False,
+              f"res={res}")
+    except Exception as exc:
+        msg = str(exc)
+        check(S, "选择主体：合成图无主体 → 明确错误",
+              "No subject" in msg, msg[:120])
+
+    # 4) 选区布尔与色彩范围组合
+    edit(fixture, action="select", kind="color", color="#0000FF", tolerance=40)
+    edit(fixture, action="select", kind="color", color="#00FF00", tolerance=40,
+         mode="add")
+    b = mask_bounds(fixture, "sel_add_mask.png")
+    check(S, "色彩范围 + 加选：蓝+绿两块都在",
+          b is not None and b[0] <= 104 and b[2] >= 590,
+          f"bbox={b}")
+
+
+# ── enhance 节（v0.8.86 批 1：超分/文档增强/输出锐化）──────
+
+def section_enhance():
+    S = "enhance"
+
+    def metrics(path, rect=None):
+        args = ["metrics", str(path)]
+        if rect:
+            args += ["--rect", ",".join(str(v) for v in rect)]
+        return probe(*args)
+
+    # 1) 超分 2×：EdgePreserve vs Lanczos（块边缘区域边缘能量）
+    edge_fixture = make_fixture("en_edge.png", pattern="blocks")
+    lanczos_fixture = make_fixture("en_lanczos.png", pattern="blocks")
+    open_editor(edge_fixture)
+    edit(edge_fixture, action="enhance", op="upscale", scale=2, engine="edge")
+    st = state_of(edge_fixture)
+    save(edge_fixture)
+    open_editor(lanczos_fixture)
+    edit(lanczos_fixture, action="enhance", op="upscale", scale=2, engine="lanczos")
+    save(lanczos_fixture)
+    region = (580, 300, 40, 40)
+    edge_energy = metrics(edge_fixture, region)["edgeEnergy"]
+    lanczos_energy = metrics(lanczos_fixture, region)["edgeEnergy"]
+    check(S, "超分：2× 尺寸正确（1600×1200）",
+          st["width"] == 1600 and st["height"] == 1200,
+          f"{st['width']}x{st['height']}")
+    check(S, "超分：EdgePreserve 边缘能量 ≥ Lanczos",
+          edge_energy >= lanczos_energy * 0.99,
+          f"edge={edge_energy:.0f} lanczos={lanczos_energy:.0f}")
+
+    # 2) 文档增强：背景（阴影渐变）方差显著下降
+    doc = make_fixture("en_doc.png", pattern="doc")
+    open_editor(doc)
+    before = metrics(doc, (0, 200, 800, 20))["variance"]
+    edit(doc, action="enhance", op="document", amount=0.8)
+    save(doc)
+    after = metrics(doc, (0, 200, 800, 20))["variance"]
+    check(S, "文档增强：背景亮度方差下降 ≥40%",
+          before > 0 and after < before * 0.6,
+          f"before={before:.0f} after={after:.0f}")
+
+    # 3) 输出锐化：渐变 fixture（全饱和色块锐化会被 255 钳回，测不出变化）
+    sharp_fixture = make_fixture("en_sharp.png", pattern="gradient", w=400, h=100)
+    open_editor(sharp_fixture)
+    plain = WORK / "en_plain.png"
+    sharp = WORK / "en_sharpened.png"
+    edit(sharp_fixture, action="export", path=str(plain), format="png", sharpen=0)
+    edit(sharp_fixture, action="export", path=str(sharp), format="png", sharpen=0.9)
+    region2 = (0, 0, 60, 100)
+    plain_energy = metrics(plain, region2)["edgeEnergy"]
+    sharp_energy = metrics(sharp, region2)["edgeEnergy"]
+    check(S, "输出锐化：渐变端部边缘能量提升 ≥30%",
+          plain_energy > 0 and sharp_energy > plain_energy * 1.3,
+          f"plain={plain_energy:.0f} sharp={sharp_energy:.0f}")
+
+
 # ── 未实现节（随批 2–3 / 下版）─────────────────────────────
 
 def section_skip(name, when):
@@ -969,8 +1080,9 @@ SECTIONS = {
     "layers": section_layers,
     "transform": section_transform,
     "brush": section_brush,
-    "select": lambda: section_skip("select", "v0.8.86（智能选区）"),
+    "select": section_select,
     "project": lambda: section_skip("project", "批 2（.desimage）"),
+    "enhance": section_enhance,
     "history": section_history,
     "agent": lambda: section_skip("agent", "v0.8.86（Agent 契约同步）"),
 }

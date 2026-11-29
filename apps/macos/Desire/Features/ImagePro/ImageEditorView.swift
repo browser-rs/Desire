@@ -18,6 +18,7 @@ struct ImageEditorView: View {
     @AppStorage("imagePro.exportProfile", store: AppPrefs.defaults) private var exportProfile = "preserve"
     @AppStorage("imagePro.exportDepth", store: AppPrefs.defaults) private var exportDepth = 0
     @AppStorage("imagePro.exportDPI", store: AppPrefs.defaults) private var exportDPI = 0.0
+    @AppStorage("imagePro.exportSharpen", store: AppPrefs.defaults) private var outputSharpen = 0.0
     @State private var showExportSheet = false
     @State private var showAI = false
     @State private var showTextStyle = false
@@ -224,6 +225,9 @@ struct ImageEditorView: View {
                         }
                     }
                 }
+                Divider()
+                Button(String(localized: "Upscale 2×")) { runEnhance(op: "upscale") }
+                Button(String(localized: "Enhance Document")) { runEnhance(op: "document") }
                 Button(String(localized: "Content Fill (Selection)")) {
                     Task { @MainActor in
                         let result = await ImageEditorCommands.apply(
@@ -292,7 +296,8 @@ struct ImageEditorView: View {
             .popover(isPresented: $showExportSheet, arrowEdge: .bottom) {
                 ImageExportOptionsSheet(format: $exportFormat, quality: $exportQuality,
                                         scale: $exportScale, profile: $exportProfile,
-                                        depth: $exportDepth, dpi: $exportDPI) { format in
+                                        depth: $exportDepth, dpi: $exportDPI,
+                                        sharpen: $outputSharpen) { format in
                     export(as: format)
                 }
             }
@@ -953,6 +958,19 @@ struct ImageEditorView: View {
         .help(help)
     }
 
+    private func runEnhance(op: String) {
+        Task { @MainActor in
+            let result = await ImageEditorCommands.apply(
+                ["action": "enhance", "op": op, "amount": 0.6],
+                session: session)
+            if let error = result["error"] as? String {
+                session.flash(error)
+            } else {
+                session.flash(String(localized: "Enhanced"))
+            }
+        }
+    }
+
     private func saveProjectFromPanel() {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = (session.fileURL?.deletingPathExtension()
@@ -989,6 +1007,7 @@ struct ImageEditorView: View {
         }
         if exportDepth > 0 { options.bitDepth = exportDepth }
         if exportDPI > 0 { options.dpi = exportDPI }
+        options.outputSharpen = outputSharpen
         _ = session.export(format: format, to: url,
                            quality: exportQuality, scale: exportScale,
                            options: options)
@@ -1003,6 +1022,7 @@ struct ImageExportOptionsSheet: View {
     @Binding var profile: String
     @Binding var depth: Int
     @Binding var dpi: Double
+    @Binding var sharpen: Double
     let onExport: (String) -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -1038,6 +1058,15 @@ struct ImageExportOptionsSheet: View {
                 Text(verbatim: String(format: "%.0f%%", scale * 100))
                     .font(.system(size: 9.5, design: .monospaced))
                     .frame(width: 44, alignment: .trailing)
+            }
+            HStack {
+                Text(String(localized: "Output Sharpen"))
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                Slider(value: $sharpen, in: 0...1)
+                Text(verbatim: String(format: "%.0f%%", sharpen * 100))
+                    .font(.system(size: 9.5, design: .monospaced))
+                    .frame(width: 34, alignment: .trailing)
             }
             HStack(spacing: 6) {
                 Text(String(localized: "Color Profile"))

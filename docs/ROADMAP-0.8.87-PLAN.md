@@ -237,7 +237,7 @@
   上限 400 段；状态/进度/产物可经 `GET /translate/jobs` 与工具查询。
 - **桥**：`POST /translate/ondevice|document`、`GET /translate/jobs`。
 - **验证**：E49（整页替换/零模型/无 Google/二次全缓存）、E50（translateText +
-  translatePage 两笔工具）、E51（文档 Job 产物）合跑 **36/36**（DEBUG 假引擎）；
+  translatePage 两笔工具）、E51（txt/PDF/EPUB 文档 Job 产物）合跑（DEBUG 假引擎）；
   harness 4154/0、clean 构建零警告。**顺带修了评估设施一个静默 bug**：审批预置
   调用了未定义的 `br()`，异常被吞 → 预设 allow 从未生效（translatePage 挂审批）；
   用例间补 `/translate/stop` 清理。Apple 真引擎仍待语言包。

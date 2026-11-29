@@ -2691,9 +2691,102 @@ def case_document_translation():
         check("E51 译稿含假译文与三段原文",
               text.count("【译】") >= 1 and "harbor" in text
               and "lighthouse" in text and "storm" in text)
+        # PDF（cupsfilter 生成文本层）与 EPUB（最小 zip）提取路径。
+        import shutil as _shutil
+        import subprocess as _subprocess
+        jobs = [("pdf", out), ("epub", out)]
+        pdf_src = "/tmp/eval-doctrans-src.txt"
+        with open(pdf_src, "w") as f:
+            f.write("The harbor is calm today.\n\nThe lighthouse stands on the cliff.\n")
+        pdf_path = "/tmp/eval-doctrans.pdf"
+        made_pdf = False
+        tool = _shutil.which("cupsfilter")
+        if tool:
+            with open(pdf_path, "wb") as fpdf:
+                _subprocess.run([tool, "-m", "application/pdf", pdf_src],
+                                stdout=fpdf, stderr=_subprocess.DEVNULL)
+            made_pdf = os.path.getsize(pdf_path) > 1000
+        if made_pdf:
+            pdf_out = "/tmp/eval-doctrans-pdf.md"
+            started = bridge("POST", "/translate/document",
+                             body={"path": pdf_path, "output": pdf_out})
+            job_id = started.get("id") or ""
+            deadline = time.time() + 30
+            job = {}
+            while time.time() < deadline:
+                jobs_list = bridge("GET", "/translate/jobs").get("jobs") or []
+                job = next((j for j in jobs_list if j.get("id") == job_id), {})
+                if job.get("status") in ("done", "failed"):
+                    break
+                time.sleep(0.5)
+            got = ""
+            if os.path.exists(pdf_out):
+                with open(pdf_out) as f:
+                    got = f.read()
+            check("E51 PDF 提取并翻译（含假译文）",
+                  job.get("status") == "done" and "【译】" in got)
+            try:
+                os.remove(pdf_out)
+            except OSError:
+                pass
+        else:
+            print("E51 跳过 PDF 检查：cupsfilter 不可用")
+
+        epub_dir = "/tmp/eval-doctrans-epub"
+        _shutil.rmtree(epub_dir, ignore_errors=True)
+        os.makedirs(os.path.join(epub_dir, "META-INF"), exist_ok=True)
+        with open(os.path.join(epub_dir, "mimetype"), "w") as f:
+            f.write("application/epub+zip")
+        with open(os.path.join(epub_dir, "META-INF", "container.xml"), "w") as f:
+            f.write('<?xml version="1.0"?><container version="1.0" '
+                    'xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
+                    '<rootfiles><rootfile full-path="content.opf" '
+                    'media-type="application/oebps-package+xml"/></rootfiles></container>')
+        with open(os.path.join(epub_dir, "content.opf"), "w") as f:
+            f.write('<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" '
+                    'version="2.0" unique-identifier="id"><metadata '
+                    'xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Harbor</dc:title>'
+                    '<dc:identifier id="id">t</dc:identifier></metadata><manifest>'
+                    '<item id="c1" href="chapter1.xhtml" media-type="application/xhtml+xml"/>'
+                    '</manifest><spine><itemref idref="c1"/></spine></package>')
+        with open(os.path.join(epub_dir, "chapter1.xhtml"), "w") as f:
+            f.write('<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml">'
+                    '<body><p>The harbor wakes before the sun.</p>'
+                    '<p>The keeper drinks her tea.</p></body></html>')
+        epub_path = "/tmp/eval-doctrans.epub"
+        _subprocess.run(["zip", "-q", "-X0", epub_path, "mimetype"],
+                        cwd=epub_dir, check=False)
+        _subprocess.run(["zip", "-q", "-X", "-r", epub_path,
+                         "META-INF", "content.opf", "chapter1.xhtml"],
+                        cwd=epub_dir, check=False)
+        if os.path.exists(epub_path):
+            epub_out = "/tmp/eval-doctrans-epub.md"
+            started = bridge("POST", "/translate/document",
+                             body={"path": epub_path, "output": epub_out})
+            job_id = started.get("id") or ""
+            deadline = time.time() + 30
+            job = {}
+            while time.time() < deadline:
+                jobs_list = bridge("GET", "/translate/jobs").get("jobs") or []
+                job = next((j for j in jobs_list if j.get("id") == job_id), {})
+                if job.get("status") in ("done", "failed"):
+                    break
+                time.sleep(0.5)
+            got = ""
+            if os.path.exists(epub_out):
+                with open(epub_out) as f:
+                    got = f.read()
+            check("E51 EPUB 解包提取并翻译（含假译文）",
+                  job.get("status") == "done" and "【译】" in got)
+            try:
+                os.remove(epub_out)
+            except OSError:
+                pass
+        _shutil.rmtree(epub_dir, ignore_errors=True)
     finally:
         bridge("POST", "/translate/mock", body={"enabled": False})
-        for stale in (path, out):
+        for stale in (path, out, "/tmp/eval-doctrans-src.txt",
+                      "/tmp/eval-doctrans.pdf", "/tmp/eval-doctrans.epub"):
             try:
                 os.remove(stale)
             except OSError:

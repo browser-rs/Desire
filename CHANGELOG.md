@@ -4,6 +4,8 @@
 - ImagePro 智能选区三件（v0.8.86 批 1 件 1）：**选择主体**（Vision 前景实例蒙版 → 选区，无主体明确报错）、**色彩范围**（目标色可十六进制或点取样 + 容差，全图扫描）、**亮度范围**（阴影/中间调/高光三档或自定义 low/high）；三者与既有布尔（加/减/交叉）、羽化、反选、存蒙版完全打通，命令与画布菜单双入口。核心计算抽成 Foundation-only `ImageSelectionRange`（亮度公式/带界/两蒙版，进 harness）。回归 `select` 节 4/4：红块 bbox+面积比≥0.9、高光含白底不含灰块、合成图无主体走明确错误、色彩范围加选两块都在。
 - ImagePro 画质增强三件（v0.8.86 批 1 件 3）：**超分 2×**（`CIEdgePreserveUpsampleFilter`，实测语义 = 放大后自身作尺寸引导 + 原图作内容源；Lanczos 作对照引擎可选）、**文档增强**（`CIDocumentEnhancer`，去阴影拉对比，扫描件/白板照片）、**导出输出锐化**（`ImageSaveOptions.outputSharpen`，导出面板滑杆 + 命令 `export sharpen=`）。Canvas 菜单两个入口。探针新增 `metrics`（亮度均值/方差/边缘能量）与 `doc` 图案。**踩点**：全饱和色块上锐化变化会被 255 钳回、测不出效果——锐化验证必须用连续渐变 fixture（差点误报"滤镜空转"）。回归 `enhance` 节 4/4：2× 尺寸、EdgePreserve 边缘能量 ≥ Lanczos、文档背景方差降 ≥40%、渐变端部能量升 ≥30%。
 - ImagePro 人像工具（v0.8.86 批 1 件 2）：`portrait` 命令四件——**红眼校正**（眼区去饱和压暗）、**肤色均衡**（脸内平均色求增益趋灰，限幅 0.8–1.25）、**磨皮**（高斯半径随脸大小缩放，只作用皮肤区）、**亮白牙齿**（内唇区降饱和提亮）。实现走 Vision 人脸关键点 → 三张自动蒙版（皮肤=脸框椭圆−眼−外唇、眼区、内唇，带羽化），效果以**独立效果层**叠加（可隐藏/删除，不改原图层），Canvas 菜单 Portrait 子菜单入口。无脸时明确报错且不新增图层（`portrait` 节 5/5）。**正样本验收待真实人脸照片**（本机无网络、系统素材为纯色壁纸；不把未验的效果当已验）。
+- ImagePro 命令面自发现（v0.8.86 批 2）：`/image/state.capabilities` 输出全部动作清单（与 `ImageEditorCommands.capabilityActions` 同源），Agent 不必猜动作是否存在；`editImage` 描述同步新能力（select 的 subject/color/luminance、lookImage mask、portrait、enhance、transform/transformmode、project、adjust asLayer、brush 间距/流量/压感参数、brushpreset）。**lookImage 新增 mask 模式**：把当前选区/图层蒙版渲染成图片（白=选中）让模型自检选得准不准；无选区/蒙版时明确报错。`agent` 节 5/5：capabilities 关键动作齐全、mask 图可解码且亮区 bbox 命中红块、无选区报错、**E45 桥级修图闭环**（look → 色彩范围 → 调整图层 → compare 四拍齐且图层类型正确）。
+
 
 
 

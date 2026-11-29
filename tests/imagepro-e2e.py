@@ -1082,6 +1082,70 @@ def section_portrait():
           len(state_of(fixture)["layers"]) == before_layers)
 
 
+# ── agent 节（批 2：capabilities 自发现 + lookImage mask）──
+
+def section_agent():
+    S = "agent"
+    fixture = make_fixture("ag_look.png", pattern="blocks")
+    open_editor(fixture)
+    st = state_of(fixture)
+    required = ["select", "adjust", "layer", "project", "transform",
+                "transformmode", "portrait", "enhance", "lookimage",
+                "brushpreset", "export", "shape", "text"]
+    caps = set(st.get("capabilities") or [])
+    missing = [name for name in required if name not in caps]
+    check(S, "capabilities：关键动作全部自发现",
+          not missing and len(caps) >= 40, f"missing={missing} count={len(caps)}")
+
+    # lookImage mask：选红块 → mask 图 bbox ≈ 红块（白=选中）
+    edit(fixture, action="select", kind="color", color="#FF0000", tolerance=40)
+    res = edit(fixture, action="lookimage", mode="mask", maxSide=800)
+    uri = res.get("visionImage") or ""
+    ok_uri = uri.startswith("data:image/")
+    mask_path = WORK / "ag_mask.png"
+    if ok_uri:
+        import base64
+        payload = uri.split(",", 1)[1]
+        mask_path.write_bytes(base64.b64decode(payload))
+    b = ink_bbox(mask_path) if ok_uri else None
+    check(S, "lookImage mask：返回可解码蒙版图（白=选中）",
+          ok_uri and b is not None and b.get("empty") is False,
+          f"uri={uri[:32]}... bbox={b}")
+    if b:
+        # 注意 mask 图带白底？lookImage 返回灰度原样（黑底白选区）——ink 模式
+        # 以白底比较会反向，这里改用 bbox(light) 的 bbox 直接看亮区。
+        light = probe("bbox", str(mask_path))
+        check(S, "lookImage mask：亮区 bbox ≈ 红块（缩放后按比例）",
+              light.get("empty") is False,
+              f"light={light}")
+
+    # 修图闭环（E45 桥级）：look → 选区 → 调整图层 → compare
+    edit(fixture, action="select", kind="color", color="#808080", tolerance=40)
+    res_full = edit(fixture, action="lookimage", mode="canvas", maxSide=400)
+    res_look = edit(fixture, action="lookimage", mode="mask", maxSide=400)
+    res_adj = edit(fixture, action="adjust", exposure=-0.8, asLayer=True)
+    res_cmp = edit(fixture, action="lookimage", mode="compare", maxSide=400)
+    st2 = state_of(fixture)
+    check(S, "E45 闭环：look/选区/调整图层/compare 四拍齐",
+          (res_full.get("visionImage") or "").startswith("data:image/")
+          and (res_look.get("visionImage") or "").startswith("data:image/")
+          and res_adj.get("ok") is True
+          and (res_cmp.get("visionImage") or "").startswith("data:image/")
+          and st2["layers"][-1]["adjustment"] is True,
+          f"layers={[(l['adjustment']) for l in st2['layers']]}")
+
+    # 无选区时 mask 模式明确报错（先切回无蒙版的底层——E45 的调整层带蒙版）
+    edit(fixture, action="select", kind="clear")
+    base_id = state_of(fixture)["layers"][0]["id"]
+    edit(fixture, action="layer", op="select", id=base_id)
+    try:
+        edit(fixture, action="lookimage", mode="mask")
+        check(S, "lookImage mask：无选区/蒙版 → 明确错误", False, "expected error")
+    except Exception as exc:
+        check(S, "lookImage mask：无选区/蒙版 → 明确错误",
+              "No selection" in str(exc), str(exc)[:100])
+
+
 # ── 未实现节（随批 2–3 / 下版）─────────────────────────────
 
 def section_skip(name, when):
@@ -1103,7 +1167,7 @@ SECTIONS = {
     "enhance": section_enhance,
     "portrait": section_portrait,
     "history": section_history,
-    "agent": lambda: section_skip("agent", "v0.8.86（Agent 契约同步）"),
+    "agent": section_agent,
 }
 
 

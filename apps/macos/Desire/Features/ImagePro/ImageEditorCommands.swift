@@ -746,6 +746,14 @@ enum ImageEditorCommands {
         let maxSide = min(1024, max(128, Self.number(body["maxSide"]).map { CGFloat($0) } ?? 1024))
         let rendered: CGImage?
         switch modeRaw {
+        case "mask":
+            // 选区/蒙版自检（v0.8.86 批 2）：白 = 选中，模型看得见自己选得准不准。
+            let maskImage = document.selectionMaskImage()
+                ?? document.mask(for: document.activeLayerID)
+            guard let maskImage else {
+                return ["error": "No selection or layer mask"]
+            }
+            rendered = ImageLookCompare.downscaled(maskImage, maxSide: maxSide)
         case "layer":
             rendered = document.activeBitmap.map { ImageLookCompare.downscaled($0, maxSide: maxSide) }
         case "before":
@@ -1272,6 +1280,8 @@ enum ImageEditorCommands {
                 from: ImageEditorRaster.color(from: NSColor(session.secondaryColor))),
             "brushSize": Double(session.brushSize),
             "transformMode": session.isTransformMode,
+            // 命令面自发现（v0.8.86 批 2）：动作清单与 capabilityActions 同源。
+            "capabilities": Self.capabilityActions,
             // 画笔引擎设置（v0.8.85 批 3）：间距/流量/圆度/角度/平滑/压感。
             "brush": [
                 "size": Double(session.brushSize),
@@ -1341,6 +1351,21 @@ enum ImageEditorCommands {
         return format.render(output, from: output.extent,
                              using: CIContext(options: format.ciContextOptions))
     }
+
+    /// 命令面动作清单（v0.8.86 批 2）：`/image/state.capabilities` 的单一
+    /// 真相——Agent 不必猜动作是否存在。**新增动作必须同步这里**，套件
+    /// agent 节会断言关键动作齐全（防漂移）。
+    static let capabilityActions: [String] = [
+        "state", "settool", "brush", "eraser", "liquify", "perspective",
+        "shape", "text", "fill", "mosaic", "setclonesample", "gradient",
+        "retouch", "dumpsubject", "cutout", "extractframe", "place",
+        "template", "newdoc", "canvassize", "crop", "resize", "rotate",
+        "move", "flip", "select", "preview", "cancelpreview", "adjust",
+        "filter", "layer", "undo", "redo", "save", "draft", "revert",
+        "restoreall", "histogram", "lookimage", "contentfill", "copy",
+        "export", "zoom", "project", "transform", "transformmode",
+        "portrait", "enhance", "brushpreset",
+    ]
 
     // MARK: - 解析
 

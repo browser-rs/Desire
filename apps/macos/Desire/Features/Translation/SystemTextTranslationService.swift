@@ -37,7 +37,45 @@ final class SystemTextTranslationService: ObservableObject {
         let masked: TranslationTermProtection.Masked
         let source: String
         let target: String
+        /// true = 只触发系统语言包下载确认（`prepareTranslation`），不翻译。
+        var installOnly = false
         let continuation: CheckedContinuation<String, Error>
+    }
+
+    enum PackAvailability: String {
+        case installed
+        case downloadable
+        case unsupported
+    }
+
+    /// 语言包状态（设置页展示/下载入口共用）。
+    func packAvailability(source: String, target: String) async -> PackAvailability {
+        let status = await LanguageAvailability().status(
+            from: Locale.Language(identifier: source),
+            to: Locale.Language(identifier: target))
+        switch status {
+        case .installed: return .installed
+        case .supported: return .downloadable
+        default: return .unsupported
+        }
+    }
+
+    /// 主动触发语言包下载确认（设置页按钮）。已安装直接返回；不支持报错。
+    func prepareLanguagePack(source: String, target: String) async throws {
+        switch await packAvailability(source: source, target: target) {
+        case .installed:
+            return
+        case .unsupported:
+            throw Failure.unsupportedPair
+        case .downloadable:
+            _ = try await withCheckedThrowingContinuation { continuation in
+                pending.append(Pending(
+                    masked: TranslationTermProtection.Masked(text: "", terms: []),
+                    source: source, target: target, installOnly: true,
+                    continuation: continuation))
+                startNextIfIdle()
+            }
+        }
     }
 
     /// `.translationTask` 驱动配置（ContentView 根挂载）。
@@ -99,6 +137,19 @@ final class SystemTextTranslationService: ObservableObject {
     func run(session: TranslationSession) async {
         guard let first = pending.first else { return }
         do {
+            if first.installOnly {
+                // 系统下载确认：完成（或已缓存）后返回一句话即可。
+                try await session.prepareTranslation()
+                pending.removeFirst()
+                first.continuation.resume(returning: "installed")
+                isRunningRequest = false
+                configuration = nil
+                if pending.isEmpty == false {
+                    try? await Task.sleep(nanoseconds: 50_000_000)
+                    startNextIfIdle()
+                }
+                return
+            }
             let responses = try await session.translations(from: [
                 TranslationSession.Request(sourceText: first.masked.text,
                                            clientIdentifier: "text"),

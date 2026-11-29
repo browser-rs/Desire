@@ -18993,6 +18993,7 @@
       }
     },
     "Checking…":{
+      "extractionState":"manual",
       "localizations":{
         "en":{
           "stringUnit":{
@@ -47736,7 +47737,7 @@
       }
     },
     "Installed":{
-      "comment":"技能画廊",
+      "extractionState":"manual",
       "localizations":{
         "en":{
           "stringUnit":{
@@ -62242,6 +62243,7 @@
       }
     },
     "Not supported":{
+      "extractionState":"manual",
       "localizations":{
         "en":{
           "stringUnit":{
@@ -123909,6 +123911,121 @@
           "stringUnit":{
             "state":"translated",
             "value":"網址列輸入 gh rust async 直達 GitHub 搜尋（另有 ddg/bd/g/yt/wiki/npm/so），可固定目標語言；ImagePro 首次開啟會介紹專業快捷鍵。"
+          }
+        }
+      }
+    },
+    "On-device languages":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"On-device languages"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"端上语言包"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"端上語言包"
+          }
+        }
+      }
+    },
+    "Download…":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Download…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"下载…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"下載…"
+          }
+        }
+      }
+    },
+    "On-device languages are installed — translation works offline.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"On-device languages are installed — translation works offline."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"端上语言包已安装——离线可用。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"端上語言包已安裝——離線可用。"
+          }
+        }
+      }
+    },
+    "A one-time system download is needed before on-device translation can run.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"A one-time system download is needed before on-device translation can run."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"端上翻译前需要一次性下载系统语言包。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"端上翻譯前需要一次性下載系統語言包。"
+          }
+        }
+      }
+    },
+    "This language pair is not supported on-device; AI translation still works.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"This language pair is not supported on-device; AI translation still works."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"该语言对不支持端上翻译；AI 翻译仍可用。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"該語言對不支援端上翻譯；AI 翻譯仍可用。"
           }
         }
       }

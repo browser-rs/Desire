@@ -10,6 +10,31 @@ struct TranslationSettingsSection: View {
     @State private var draftTerm = ""
     @State private var draftTranslation = ""
     @State private var draftHost = ""
+    @State private var packStatus: SystemTextTranslationService.PackAvailability?
+    @State private var targetLanguage = TranslationTargetPreference.current
+    /// 下载按钮用 en → 目标 这一对（系统弹窗会同时处理反向）。
+    private var enTarget: String {
+        let fixed = TranslationTargetPreference.fixedIdentifier
+        let preferred = Locale.preferredLanguages.first ?? "en"
+        let target = fixed ?? preferred
+        return target.lowercased().hasPrefix("en") ? "zh-Hans" : target
+    }
+    private var packStatusText: String {
+        switch packStatus {
+        case .installed:
+            return String(localized: "On-device languages are installed — translation works offline.")
+        case .downloadable:
+            return String(localized: "A one-time system download is needed before on-device translation can run.")
+        case .unsupported:
+            return String(localized: "This language pair is not supported on-device; AI translation still works.")
+        case nil:
+            return String(localized: "Checking…")
+        }
+    }
+    private func refreshPackStatus() async {
+        packStatus = await SystemTextTranslationService.shared
+            .packAvailability(source: "en", target: enTarget)
+    }
 
     var body: some View {
         SettingsContainer {
@@ -34,14 +59,32 @@ struct TranslationSettingsSection: View {
                 }
                 SettingsRowDivider()
                 SettingsRow(
+                    String(localized: "On-device languages"),
+                    subtitle: packStatusText,
+                    systemImage: "arrow.down.circle"
+                ) {
+                    if packStatus == .downloadable {
+                        SettingsCapsuleButton(String(localized: "Download…")) {
+                            Task {
+                                try? await SystemTextTranslationService.shared
+                                    .prepareLanguagePack(source: "en",
+                                                         target: enTarget)
+                                await refreshPackStatus()
+                            }
+                        }
+                    } else if packStatus == .installed {
+                        StatusPill(text: String(localized: "Installed"), kind: .success)
+                    } else if packStatus == .unsupported {
+                        StatusPill(text: String(localized: "Not supported"), kind: .warning)
+                    }
+                }
+                SettingsRowDivider()
+                SettingsRow(
                     String(localized: "Target language"),
                     subtitle: String(localized: "Follows the system language; pages already in that language are translated to English (same rule as Reader)."),
                     systemImage: "globe"
                 ) {
-                    Picker("", selection: Binding(
-                        get: { TranslationTargetPreference.current },
-                        set: { TranslationTargetPreference.set($0) }
-                    )) {
+                    Picker("", selection: $targetLanguage) {
                         Text(String(localized: "System")).tag("system")
                         Text(String(localized: "Simplified Chinese")).tag("zh-Hans")
                         Text(String(localized: "Traditional Chinese")).tag("zh-Hant")
@@ -89,6 +132,11 @@ struct TranslationSettingsSection: View {
                     EmptyView()
                 }
             }
+        }
+        .task { await refreshPackStatus() }
+        .onChange(of: targetLanguage) { _, value in
+            TranslationTargetPreference.set(value)
+            Task { await refreshPackStatus() }
         }
     }
 

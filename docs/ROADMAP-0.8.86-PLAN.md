@@ -167,6 +167,22 @@
   （脸框偏移 + y 翻转）。
 - **验证**：命令面 + 合成事件全量 **77/77**、harness 4129/0、构建零警告。
 
+## 批 2 实施记录（2026-11-29，部分）
+
+- **件 4 capabilities**：`/image/state.capabilities`（49 个动作，与
+  `capabilityActions` 同源）；`editImage` 描述同步新能力（select 三新 kind /
+  lookImage mask / portrait / enhance / transform / project / adjust asLayer /
+  brush 参数 / brushpreset）。`agent` 节断言关键动作齐全（防漂移）。
+- **件 8 lookImage mask**：选区/图层蒙版渲染成图片（白=选中），无蒙版明确报错；
+  套件解码 dataURI 写 PNG 后用 bbox 断言亮区命中红块。
+- **件 5 评估**：**E45 桥级闭环已验**（look → 色彩范围 → 调整图层 → compare，
+  图层类型正确）；E46（色彩不降级）已由 `color` 节 7/7 覆盖；E47（动作回放）
+  依赖批 3 的动作录制、E48（自然语言选区）需模型 fixture 分支——都随批 3 的
+  动作回放一起写（一次改 fixture 覆盖两案）。
+- **件 7 自然语言选区**：能力面已具备（select/调整图层/mask 模式 + 描述），
+  画布回显（Agent 动作后的蚂蚁线闪现）留批 3 与动作回放的通知路径一起做。
+- **验证**：全量套件 **82/82**（1 节占位），构建零警告。
+
 ## 批次
 
 1. **看得见（选区）**：1 智能选区 → 2 人像工具 → 3 画质增强（三个都能独立验收）。

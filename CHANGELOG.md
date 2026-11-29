@@ -12,6 +12,8 @@
 - ImagePro 实时修饰：翻转上下文里底图未再翻转 → 克隆/修复/涂抹一次存盘整层上下镜像；克隆落章还把整幅图缩进笔刷方块（现按整幅平移 + clip 裁落章区）。
 - agent-eval 假端点：工具结果是 content 数组（图片 part）时 preload 探针在 list 上调用 `startswith` 抛异常、连接被重置（E48 首次暴露，修后 E47/E48 30/30）。
 - ImagePro `document.reset` 未清动作流：新建文档/换图会带着上一份的动作回放步骤（现随撤销一起清空）。
+- agent-eval 审批预置失效：install/restore 里调用了未定义的 `br()`，异常被吞 → 预设 allow 从未写入（translatePage 在无人值守评估里挂审批）。改为 `bridge()` 后 E49–E51 合跑 36/36；用例间补 `/translate/stop` 清理，避免上一用例的"端上翻译已开"把下一用例 toggle 关掉。
+
 
 
 

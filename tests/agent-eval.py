@@ -967,9 +967,9 @@ c.addEventListener('click', function(ev) {
 
         # TRANSTEXT（v0.8.87 E50）：模型调用端上文本翻译，回执必须带假译文标记。
         if "TRANSTEXT" in mode_text:
-            def emit_tt(call_id, args):
+            def emit_tt(call_id, args, name="translateText"):
                 call = {"index": 0, "id": call_id, "type": "function",
-                        "function": {"name": "translateText",
+                        "function": {"name": name,
                                      "arguments": json.dumps(args)}}
                 chunk = {"id": "chatcmpl-tt", "object": "chat.completion.chunk",
                          "created": int(time.time()), "model": model,
@@ -984,11 +984,15 @@ c.addEventListener('click', function(ev) {
                 self.wfile.write(b"data: [DONE]\n\n")
                 self.wfile.flush(); self.close_connection = True
 
-            if has_tool:
-                tt_text = "\n".join(
-                    (m.get("content") if isinstance(m.get("content"), str) else "")
-                    for m in round_msgs if m.get("role") == "tool")
-                sse_reply("TRANSTEXT-DONE" if "【译】" in tt_text else "TRANSTEXT-MISS")
+            tt_text = "\n".join(
+                (m.get("content") if isinstance(m.get("content"), str) else "")
+                for m in round_msgs if m.get("role") == "tool")
+            tt_tools = sum(1 for m in round_msgs if m.get("role") == "tool")
+            if tt_tools >= 2:
+                done = "【译】" in tt_text and "block(s) on-device" in tt_text
+                sse_reply("TRANSTEXT-DONE" if done else "TRANSTEXT-MISS")
+            elif tt_tools == 1:
+                emit_tt("call_tt2", {}, name="translatePage")
             else:
                 emit_tt("call_tt1", {"text": "Hello harbor, the ships are safe.",
                                      "target": "zh-Hans"})
@@ -1718,9 +1722,10 @@ def install_profile():
     global eval_policies
     eval_policies = []
     for tool in ["mergeImages", "cropImage", "saveJobTemplate", "runJobTemplate",
+                 "translatePage",
                  "subscribeFeed", "batchEditImages", "runBackgroundCommand"]:
         try:
-            br("POST", "/approvals/policy/add", body={"tool": tool, "decision": "allow"})
+            bridge("POST", "/approvals/policy/add", body={"tool": tool, "decision": "allow"})
             eval_policies.append(tool)
         except Exception:
             pass
@@ -1746,7 +1751,7 @@ def restore_profile():
     try:
         for tool in globals().get("eval_policies") or []:
             try:
-                br("POST", "/approvals/policy/remove", body={"tool": tool})
+                bridge("POST", "/approvals/policy/remove", body={"tool": tool})
             except Exception:
                 pass
         if globals().get("original_budget_value"):
@@ -2553,6 +2558,8 @@ def case_system_translation():
         mock = bridge("POST", "/translate/mock", body={"enabled": True})
         check("E49 DEBUG 假翻译引擎已启用", mock.get("enabled") is True)
         before = len(json.loads(fixture_bridge("GET", "/requests"))["requests"])
+        # 清掉上一用例可能留在同一标签上的端上翻译（toggle 语义：已开再点=关）。
+        bridge("POST", "/translate/stop", body={})
         started = bridge("POST", "/translate/system", body={"mode": "replace"})
         check("E49 启动端上翻译", started.get("ok") is True)
         deadline = time.time() + 180
@@ -2607,24 +2614,43 @@ def case_system_translation():
 
 
 def case_translate_text_agent():
-    """E50 端上文本翻译工具（v0.8.87，本地专属 EVAL_E50=1）：假模型调用
-    translateText → 回执带假译文标记（零模型翻译）；轨迹无错误。"""
+    """E50 端上翻译工具（v0.8.87，本地专属 EVAL_E50=1）：假模型先 translateText
+    再 translatePage；两笔回执都成功（零模型翻译），轨迹无错误。"""
+    page = "/tmp/eval-transpage.html"
+    with open(page, "w") as f:
+        f.write("<!doctype html><html><head><meta charset=\"utf-8\"></head><body>"
+                "<p>The harbor is quiet in the morning.</p>"
+                "<p>Ships return with a full net of fish.</p>"
+                "<p>The lighthouse keeper waves from the shore.</p>"
+                "</body></html>")
+    bridge("POST", "/navigate", body={"url": "file://" + page})
+    time.sleep(1.2)
     bridge("POST", "/translate/mock", body={"enabled": True})
     try:
         msgs = run_case("EVAL-TRANSTEXT 把这句翻成中文：Hello harbor")
         _, assistant, _ = last_exchange(msgs)
-        check("E50 模型确认拿到译文",
+        check("E50 模型确认两次工具都成功",
               (assistant.get("content") or "") == "TRANSTEXT-DONE")
         turn = json.loads(bridge("GET", "/agent/trace")["jsonl"].split("\n")[-1])
         steps = turn.get("steps") or []
-        calls = [s for s in steps if s.get("action") == "translateText"]
-        check("E50 translateText 被调用一次", len(calls) == 1)
-        check("E50 回执含译文标记",
-              len(calls) == 1 and "【译】" in (calls[0].get("result") or ""))
+        texts = [s for s in steps if s.get("action") == "translateText"]
+        pages = [s for s in steps if s.get("action") == "translatePage"]
+        check("E50 translateText 被调用一次", len(texts) == 1)
+        check("E50 文本回执含译文标记",
+              len(texts) == 1 and "【译】" in (texts[0].get("result") or ""))
+        check("E50 translatePage 被调用一次", len(pages) == 1)
+        check("E50 整页回执含块数",
+              len(pages) == 1 and "block(s) on-device" in (pages[0].get("result") or ""))
         check("E50 端上翻译未报错",
-              len(calls) == 1 and not (calls[0].get("result") or "").startswith("Error:"))
+              all(not (s.get("result") or "").startswith("Error:") for s in texts + pages))
     finally:
+        # translatePage 会把当前标签留在"端上翻译已开"状态，停掉避免污染后续用例。
+        bridge("POST", "/translate/stop", body={})
         bridge("POST", "/translate/mock", body={"enabled": False})
+        try:
+            os.remove(page)
+        except OSError:
+            pass
 
 
 def case_document_translation():

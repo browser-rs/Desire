@@ -17,16 +17,16 @@ struct WhatsNewSheet: View {
     /// 每次发版更新为当版亮点（v0.8.26 / v0.8.46 两次漏过的坑——发版 checklist 固定项）。
     private var highlights: [Highlight] {
         [
-            .init(icon: "person.crop.circle.badge.checkmark", title: String(localized: "Selection that understands"),
-                  detail: String(localized: "Select the subject with one command, pick colors by range or luminance, then feather, add, subtract or turn the selection into a layer mask — the agent can see the mask before it edits.")),
-            .init(icon: "wand.and.stars", title: String(localized: "Portrait and cleanup, built in"),
-                  detail: String(localized: "Red-eye, even skin tone, smoothing and teeth whitening use face landmarks and auto masks, landing as separate layers you can hide. Upscale 2×, document enhancement and output sharpening cover the everyday rescue jobs.")),
-            .init(icon: "rectangle.and.pencil.and.ellipsis", title: String(localized: "Teach it once, apply to a folder"),
-                  detail: String(localized: "Your edits record as replayable actions. Export them once, run them on a whole folder, and get a contact sheet back — results are pixel-identical to doing it by hand. Four built-in retouch skills show the agent how.")),
-            .init(icon: "bolt.horizontal.circle", title: String(localized: "Big canvases, quick strokes"),
-                  detail: String(localized: "On a 96-megapixel canvas a stroke now takes about 40 ms instead of a third of a second: the display cache updates only the rectangle you touched instead of resampling the whole layer.")),
-            .init(icon: "checklist", title: String(localized: "A command set that introduces itself"),
-                  detail: String(localized: "The editor publishes its capabilities to the agent, so new tools are discovered instead of guessed — and lookImage now shows masks too, closing the see → select → edit → verify loop.")),
+            .init(icon: "character.bubble", title: String(localized: "Translate without spending tokens"),
+                  detail: String(localized: "Whole-page translation now runs on-device with Apple Translation: replace the text or keep a bilingual view, works offline, and the page never leaves this Mac. The old third-party widget is gone. AI translation stays one click away when you want it.")),
+            .init(icon: "text.cursor", title: String(localized: "Translate where you are reading"),
+                  detail: String(localized: "Select text and hit “On-device” in the in-place card — instant translation with your glossary respected, no model call. Unsupported pairs tell you and offer the AI route instead.")),
+            .init(icon: "externaldrive.badge.checkmark", title: String(localized: "Translation that remembers"),
+                  detail: String(localized: "Page blocks are cached per page, engine and target language: the second visit fills in instantly. The bar shows how much is cached for on-device vs AI, and the glossary pins names and product terms on both engines.")),
+            .init(icon: "doc.text.magnifyingglass", title: String(localized: "Your agent can translate too"),
+                  detail: String(localized: "New tools translate a passage, the current page, or a whole document (txt/md/html/pdf/epub → Markdown) with zero model tokens. Document jobs run in the background and report progress.")),
+            .init(icon: "bolt", title: String(localized: "Small things that add up"),
+                  detail: String(localized: "Type gh rust async in the address bar to search GitHub (plus ddg, bd, g, yt, wiki, npm, so), pin a target language, and ImagePro now introduces its pro shortcuts the first time you open it.")),
         ]
     }
 

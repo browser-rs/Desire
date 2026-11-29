@@ -4882,7 +4882,28 @@
         }
       }
     },
-    "1 retry":{},
+    "1 retry":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"1 retry"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"重试 1 次"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"重試 1 次"
+          }
+        }
+      }
+    },
     "1 site with saved permissions":{
       "localizations":{
         "en":{
@@ -13054,7 +13075,28 @@
       }
     },
     "Auto-Archive Rules":{},
-    "Auto-Archive Rules…":{},
+    "Auto-Archive Rules…":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Auto-Archive Rules…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"自动归档规则…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"自動歸檔規則…"
+          }
+        }
+      }
+    },
     "Auto-click the reject/accept button on known consent banners (OneTrust, CookieBot and common banner patterns). Applied to new page loads.":{
       "localizations":{
         "en":{
@@ -55628,7 +55670,28 @@
         }
       }
     },
-    "Move finished downloads into subfolders by extension or source site.":{},
+    "Move finished downloads into subfolders by extension or source site.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Move finished downloads into subfolders by extension or source site."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"下载完成后按扩展名或来源站点移入子文件夹。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"下載完成後按副檔名或來源網站移入子資料夾。"
+          }
+        }
+      }
+    },
     "Move Tab to Window":{
       "localizations":{
         "en":{
@@ -103312,7 +103375,28 @@
         }
       }
     },
-    "Window":{},
+    "Window":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Window"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"窗口"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"視窗"
+          }
+        }
+      }
+    },
     "Window closed (falls back to the newest session)":{
       "localizations":{
         "en":{
@@ -123595,6 +123679,236 @@
           "stringUnit":{
             "state":"translated",
             "value":"日文"
+          }
+        }
+      }
+    },
+    "Translate without spending tokens":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Translate without spending tokens"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"不花配额地翻译"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"不花配額地翻譯"
+          }
+        }
+      }
+    },
+    "Whole-page translation now runs on-device with Apple Translation: replace the text or keep a bilingual view, works offline, and the page never leaves this Mac. The old third-party widget is gone. AI translation stays one click away when you want it.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Whole-page translation now runs on-device with Apple Translation: replace the text or keep a bilingual view, works offline, and the page never leaves this Mac. The old third-party widget is gone. AI translation stays one click away when you want it."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"整页翻译现在走 Apple 端上翻译：可替换原文或保留双语对照，离线可用，页面内容不出这台 Mac；旧的第三方挂件已移除。需要更高质量时，AI 翻译仍一键可达。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"整頁翻譯現在走 Apple 端上翻譯：可替換原文或保留雙語對照，離線可用，頁面內容不出這台 Mac；舊的第三方掛件已移除。需要更高品質時，AI 翻譯仍一鍵可達。"
+          }
+        }
+      }
+    },
+    "Translate where you are reading":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Translate where you are reading"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"在哪读就在哪译"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"在哪讀就在哪譯"
+          }
+        }
+      }
+    },
+    "Select text and hit “On-device” in the in-place card — instant translation with your glossary respected, no model call. Unsupported pairs tell you and offer the AI route instead.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Select text and hit “On-device” in the in-place card — instant translation with your glossary respected, no model call. Unsupported pairs tell you and offer the AI route instead."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"选中文字，在就地卡点「本机翻译」——立即出译文，术语表生效、不调用模型；不支持的语言对会明确提示并给出 AI 入口。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"選取文字，在就地卡點「本機翻譯」——立即出譯文，術語表生效、不呼叫模型；不支援的語言對會明確提示並給出 AI 入口。"
+          }
+        }
+      }
+    },
+    "Translation that remembers":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Translation that remembers"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"会记住的翻译"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"會記住的翻譯"
+          }
+        }
+      }
+    },
+    "Page blocks are cached per page, engine and target language: the second visit fills in instantly. The bar shows how much is cached for on-device vs AI, and the glossary pins names and product terms on both engines.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Page blocks are cached per page, engine and target language: the second visit fills in instantly. The bar shows how much is cached for on-device vs AI, and the glossary pins names and product terms on both engines."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"译文按页面、引擎和目标语言分块缓存：再次打开同一页立即回填。翻译条分别显示本机/AI 缓存体量，术语表在两套引擎上都生效。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"譯文按頁面、引擎和目標語言分塊快取：再次開啟同一頁立即回填。翻譯條分別顯示本機/AI 快取體量，術語表在兩套引擎上都生效。"
+          }
+        }
+      }
+    },
+    "Your agent can translate too":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Your agent can translate too"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Agent 也会翻译"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Agent 也會翻譯"
+          }
+        }
+      }
+    },
+    "New tools translate a passage, the current page, or a whole document (txt/md/html/pdf/epub → Markdown) with zero model tokens. Document jobs run in the background and report progress.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"New tools translate a passage, the current page, or a whole document (txt/md/html/pdf/epub → Markdown) with zero model tokens. Document jobs run in the background and report progress."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"新工具可翻译一段文本、当前页面或整份文档（txt/md/html/pdf/epub → Markdown），不烧模型配额；文档任务后台运行、进度可查。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"新工具可翻譯一段文字、目前頁面或整份文件（txt/md/html/pdf/epub → Markdown），不燒模型配額；文件任務背景執行、進度可查。"
+          }
+        }
+      }
+    },
+    "Small things that add up":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Small things that add up"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"顺手的小事"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"順手的小事"
+          }
+        }
+      }
+    },
+    "Type gh rust async in the address bar to search GitHub (plus ddg, bd, g, yt, wiki, npm, so), pin a target language, and ImagePro now introduces its pro shortcuts the first time you open it.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Type gh rust async in the address bar to search GitHub (plus ddg, bd, g, yt, wiki, npm, so), pin a target language, and ImagePro now introduces its pro shortcuts the first time you open it."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"地址栏输入 gh rust async 直达 GitHub 搜索（另有 ddg/bd/g/yt/wiki/npm/so），可固定目标语言；ImagePro 首次打开会介绍专业快捷键。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"網址列輸入 gh rust async 直達 GitHub 搜尋（另有 ddg/bd/g/yt/wiki/npm/so），可固定目標語言；ImagePro 首次開啟會介紹專業快捷鍵。"
           }
         }
       }

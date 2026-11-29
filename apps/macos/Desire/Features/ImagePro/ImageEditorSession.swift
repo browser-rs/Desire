@@ -758,10 +758,17 @@ final class ImageEditorSession: ObservableObject {
     func scheduleDraftSave() {
         draftTask?.cancel()
         guard document.isDirty else { return }
+        // 大图草稿降频降分辨率（v0.8.88 批 4）：96MP 每 3 秒把显示图编码成
+        // PNG 会持续抢 CPU/IO，把笔画命令面往返压到 190ms+（Release 实测）；
+        // 草稿只用于崩溃恢复，1024 显示图 + 20s 间隔足够，又不干扰作画。
+        let pixels = document.canvasSize.width * document.canvasSize.height
+        let large = pixels > 50_000_000
+        let delay: Duration = large ? .seconds(20) : .seconds(3)
+        let draftSide: CGFloat = large ? 1024 : 4096
         draftTask = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(3))
+            try? await Task.sleep(for: delay)
             guard !Task.isCancelled, document.isDirty,
-                  let image = document.displayComposite() else { return }
+                  let image = document.displayComposite(maxSide: draftSide) else { return }
             // 草稿编码（PNG + 写盘）放后台：96MP 显示图编码在主线程实测
             // 100ms+，会把随后的笔画请求压在队列里（IMGPROF 实测）。
             let key = draftSourceKey

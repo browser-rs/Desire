@@ -33,6 +33,8 @@
 - Agent 端上翻译工具：`translateText`（文本）、`translatePage`（当前页就地）、`translateDocument`（txt/md/html/pdf/epub → Markdown 译稿后台 Job）、`listTranslationJobs`——零模型 token，术语表生效。
 - 文档翻译 Job 与桥端点：`POST /translate/ondevice|document`、`GET /translate/jobs`；长文档立刻返回任务 id、进度/产物可查，上限 400 段（超限明确报错）。
 - 翻译评估 E49–E51（本地专属）：整页替换/零模型/无 Google/全缓存命中、translateText 工具回执、文档翻译 Job 产物；新增 DEBUG 假翻译引擎（`POST /translate/mock`），系统语言包未装也能跑通全链。
+- 翻译目标语言固定档：设置 ▸ 翻译可选「跟随系统 / 简体中文 / 繁体中文 / 英文 / 日文」，网页、划词与 Agent 文本翻译共用；源文已是目标语言仍按英文兜底。
+
 
 
 

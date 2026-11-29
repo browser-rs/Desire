@@ -13,7 +13,16 @@ nonisolated enum TranslationLanguageCore {
     /// - Returns: 目标语言标识与缓存键（缓存键用完整标识，避免 zh-Hans/zh-Hant
     ///   在缓存里互相串）。
     static func target(sourceIdentifier: String?,
-                       systemPreferred: String) -> (identifier: String, cacheKey: String) {
+                       systemPreferred: String,
+                       fixed: String? = nil) -> (identifier: String, cacheKey: String) {
+        // 固定目标（v0.8.87）：源文已是目标语言 → 英文兜底（同"系统语言"规则）。
+        if let fixed, fixed.isEmpty == false, fixed != "system" {
+            let fixedID = Locale.Language(identifier: fixed).maximalIdentifier
+            if let sourceIdentifier, sameLanguage(sourceIdentifier, fixedID) {
+                return ("en", "en")
+            }
+            return (fixedID, fixedID)
+        }
         let system = Locale.Language(identifier: systemPreferred)
         let systemCode = system.languageCode?.identifier
         let sourceCode = sourceIdentifier

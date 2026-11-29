@@ -106,8 +106,9 @@ final class SelectionAssistCardModel: ObservableObject {
             phase = .failed(String(localized: "Could not detect the language"))
             return
         }
-        let target = TranslationLanguageCore.target(sourceIdentifier: sourceID,
-                                                    systemPreferred: preferred)
+        let target = TranslationLanguageCore.target(
+            sourceIdentifier: sourceID, systemPreferred: preferred,
+            fixed: TranslationTargetPreference.fixedIdentifier)
         pendingLocalText = trimmed
         pendingGlossary = TranslationGlossaryStore.shared.termEntries(for: nil)
         #if DEBUG

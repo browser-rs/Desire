@@ -170,8 +170,9 @@ final class SystemPageTranslationService: ObservableObject {
             return
         }
         let preferred = Locale.preferredLanguages.first ?? "en"
-        let target = TranslationLanguageCore.target(sourceIdentifier: sourceID,
-                                                    systemPreferred: preferred)
+        let target = TranslationLanguageCore.target(
+            sourceIdentifier: sourceID, systemPreferred: preferred,
+            fixed: TranslationTargetPreference.fixedIdentifier)
         lastSourceLanguage = sourceID
         lastTargetLanguage = target.identifier
         if TranslationLanguageCore.sameLanguage(sourceID, target.identifier) {

@@ -38,7 +38,18 @@ struct TranslationSettingsSection: View {
                     subtitle: String(localized: "Follows the system language; pages already in that language are translated to English (same rule as Reader)."),
                     systemImage: "globe"
                 ) {
-                    EmptyView()
+                    Picker("", selection: Binding(
+                        get: { TranslationTargetPreference.current },
+                        set: { TranslationTargetPreference.set($0) }
+                    )) {
+                        Text(String(localized: "System")).tag("system")
+                        Text(String(localized: "Simplified Chinese")).tag("zh-Hans")
+                        Text(String(localized: "Traditional Chinese")).tag("zh-Hant")
+                        Text(String(localized: "English")).tag("en")
+                        Text(String(localized: "Japanese")).tag("ja")
+                    }
+                    .labelsHidden()
+                    .frame(width: 180)
                 }
             }
 

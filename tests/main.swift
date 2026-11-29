@@ -14805,6 +14805,21 @@ do {
               SearchBang(id: "ok", name: "x", template: "https://example.com/?q=")) == nil)
 }
 
+// v0.8.87：固定目标语言
+
+do {
+    let fixedZH = TranslationLanguageCore.target(
+        sourceIdentifier: "en", systemPreferred: "en-US", fixed: "zh-Hans")
+    check("目标语言：固定 zh-Hans（源 en）",
+          fixedZH.identifier.hasPrefix("zh-Hans"))
+    let fixedSame = TranslationLanguageCore.target(
+        sourceIdentifier: "zh-Hans", systemPreferred: "zh-Hans-CN", fixed: "zh-Hans")
+    check("目标语言：源已是目标 → 英文", fixedSame.identifier == "en")
+    let followSystem = TranslationLanguageCore.target(
+        sourceIdentifier: "en", systemPreferred: "zh-Hans-CN", fixed: nil)
+    check("目标语言：跟随系统", followSystem.identifier == "zh-Hans-CN")
+}
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")

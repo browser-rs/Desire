@@ -62,8 +62,9 @@ final class SystemTextTranslationService: ObservableObject {
             targetID = TranslationLanguageCore.sameLanguage(sourceID, fixed) ? "en" : fixed
         } else {
             let preferred = Locale.preferredLanguages.first ?? "en"
-            targetID = TranslationLanguageCore.target(sourceIdentifier: sourceID,
-                                                      systemPreferred: preferred).identifier
+            targetID = TranslationLanguageCore.target(
+                sourceIdentifier: sourceID, systemPreferred: preferred,
+                fixed: TranslationTargetPreference.fixedIdentifier).identifier
         }
         let masked = TranslationTermProtection.mask(
             trimmed,

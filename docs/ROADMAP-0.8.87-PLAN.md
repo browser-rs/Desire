@@ -241,3 +241,9 @@
   harness 4154/0、clean 构建零警告。**顺带修了评估设施一个静默 bug**：审批预置
   调用了未定义的 `br()`，异常被吞 → 预设 allow 从未生效（translatePage 挂审批）；
   用例间补 `/translate/stop` 清理。Apple 真引擎仍待语言包。
+
+## 阶段闸门（2026-11-29，批 1–3 完成后）
+
+- harness 4154/0；ImagePro 套件 100/100；**190 全量回归 exit 0**；clean Debug
+  零警告；E49–E51 合跑 36/36（DEBUG 假引擎）。
+- 仍待：Apple 真引擎验收（系统语言包未安装）、What's New v0.8.87、发版流程。

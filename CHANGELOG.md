@@ -30,6 +30,12 @@
 - 划词「本机翻译」：选中文本后在就地卡点「本机翻译」走系统 Translation（零 token），术语表占位保护；语言对不支持时明确提示，AI 翻译入口保留。
 - 默认翻译引擎贯通日常入口：工具栏「双语阅读」与站点自动双语在本机引擎下走端上对照、AI 引擎下走既有管线；Reader / 电子书 / 网页共用同一目标语言规则（源文已是系统语言则译成英文）。
 - ImagePro 首启「专业提示」：一次性展示 ⇧J 涂抹、⌘T 自由变换、画布菜单（动作/工作区）与底部胶片条；点「知道了」记住，不再打扰。
+- Agent 端上翻译工具：`translateText`（文本）、`translatePage`（当前页就地）、`translateDocument`（txt/md/html/pdf/epub → Markdown 译稿后台 Job）、`listTranslationJobs`——零模型 token，术语表生效。
+- 文档翻译 Job 与桥端点：`POST /translate/ondevice|document`、`GET /translate/jobs`；长文档立刻返回任务 id、进度/产物可查，上限 400 段（超限明确报错）。
+- 翻译评估 E49–E51（本地专属）：整页替换/零模型/无 Google/全缓存命中、translateText 工具回执、文档翻译 Job 产物；新增 DEBUG 假翻译引擎（`POST /translate/mock`），系统语言包未装也能跑通全链。
+
+
+
 
 
 

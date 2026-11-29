@@ -965,6 +965,35 @@ c.addEventListener('click', function(ev) {
                         {"kind": "color", "color": "#FF0000", "tolerance": 40})})
             return
 
+        # TRANSTEXT（v0.8.87 E50）：模型调用端上文本翻译，回执必须带假译文标记。
+        if "TRANSTEXT" in mode_text:
+            def emit_tt(call_id, args):
+                call = {"index": 0, "id": call_id, "type": "function",
+                        "function": {"name": "translateText",
+                                     "arguments": json.dumps(args)}}
+                chunk = {"id": "chatcmpl-tt", "object": "chat.completion.chunk",
+                         "created": int(time.time()), "model": model,
+                         "choices": [{"index": 0,
+                                      "delta": {"role": "assistant", "tool_calls": [call]},
+                                      "finish_reason": None}]}
+                self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+                done = {"id": "chatcmpl-tt", "object": "chat.completion.chunk",
+                        "created": int(time.time()), "model": model,
+                        "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]}
+                self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+                self.wfile.write(b"data: [DONE]\n\n")
+                self.wfile.flush(); self.close_connection = True
+
+            if has_tool:
+                tt_text = "\n".join(
+                    (m.get("content") if isinstance(m.get("content"), str) else "")
+                    for m in round_msgs if m.get("role") == "tool")
+                sse_reply("TRANSTEXT-DONE" if "【译】" in tt_text else "TRANSTEXT-MISS")
+            else:
+                emit_tt("call_tt1", {"text": "Hello harbor, the ships are safe.",
+                                     "target": "zh-Hans"})
+            return
+
         # 白板契约（E8，0.6.7）：一条消息连发 10 个 whiteboard/screenshot 调用——
         # 顺序敏感的 whiteboard 串行执行后，按序断言成功文案与 Error: 契约分支。
         if "EVAL-WB" in mode_text and not has_tool:
@@ -2577,6 +2606,74 @@ def case_system_translation():
             pass
 
 
+def case_translate_text_agent():
+    """E50 端上文本翻译工具（v0.8.87，本地专属 EVAL_E50=1）：假模型调用
+    translateText → 回执带假译文标记（零模型翻译）；轨迹无错误。"""
+    bridge("POST", "/translate/mock", body={"enabled": True})
+    try:
+        msgs = run_case("EVAL-TRANSTEXT 把这句翻成中文：Hello harbor")
+        _, assistant, _ = last_exchange(msgs)
+        check("E50 模型确认拿到译文",
+              (assistant.get("content") or "") == "TRANSTEXT-DONE")
+        turn = json.loads(bridge("GET", "/agent/trace")["jsonl"].split("\n")[-1])
+        steps = turn.get("steps") or []
+        calls = [s for s in steps if s.get("action") == "translateText"]
+        check("E50 translateText 被调用一次", len(calls) == 1)
+        check("E50 回执含译文标记",
+              len(calls) == 1 and "【译】" in (calls[0].get("result") or ""))
+        check("E50 端上翻译未报错",
+              len(calls) == 1 and not (calls[0].get("result") or "").startswith("Error:"))
+    finally:
+        bridge("POST", "/translate/mock", body={"enabled": False})
+
+
+def case_document_translation():
+    """E51 文档翻译 Job（v0.8.87，本地专属 EVAL_E51=1）：txt → 逐段端上翻译 →
+    Markdown 译稿；job 状态/进度/产物内容断言（假引擎）。"""
+    path = "/tmp/eval-doctrans.txt"
+    out = "/tmp/eval-doctrans.translated.md"
+    with open(path, "w") as f:
+        f.write("First paragraph about the harbor.\n\n"
+                "Second paragraph about the lighthouse keeper.\n\n"
+                "Third paragraph about the storm.\n")
+    for stale in (out,):
+        try:
+            os.remove(stale)
+        except OSError:
+            pass
+    bridge("POST", "/translate/mock", body={"enabled": True})
+    try:
+        started = bridge("POST", "/translate/document",
+                         body={"path": path, "output": out})
+        check("E51 任务已启动", started.get("ok") is True and bool(started.get("id")))
+        job_id = started.get("id") or ""
+        deadline = time.time() + 30
+        job = {}
+        while time.time() < deadline:
+            jobs = bridge("GET", "/translate/jobs").get("jobs") or []
+            job = next((j for j in jobs if j.get("id") == job_id), {})
+            if job.get("status") in ("done", "failed"):
+                break
+            time.sleep(0.5)
+        check("E51 任务完成", job.get("status") == "done")
+        check("E51 进度闭环（done=total）",
+              job.get("done", 0) > 0 and job.get("done") == job.get("total"))
+        text = ""
+        if os.path.exists(out):
+            with open(out) as f:
+                text = f.read()
+        check("E51 译稿含假译文与三段原文",
+              text.count("【译】") >= 1 and "harbor" in text
+              and "lighthouse" in text and "storm" in text)
+    finally:
+        bridge("POST", "/translate/mock", body={"enabled": False})
+        for stale in (path, out):
+            try:
+                os.remove(stale)
+            except OSError:
+                pass
+
+
 def case_image_tool_contract():
     """E16 图片工具失败回执（v0.8.44）：不存在路径的 mergeImages/cropImage
     全部走统一 Error: 约定，轨迹标记 threwError。"""
@@ -3415,7 +3512,11 @@ CASES = [("E1 plain-echo", case_plain_echo),
          ("E48 nl-selection（本地专属，EVAL_E48=1 开启；浏览器依赖）",
           case_natural_language_selection),
          ("E49 on-device-translation（本地专属，EVAL_E49=1 开启；需系统语言包）",
-          case_system_translation)]
+          case_system_translation),
+         ("E50 translate-text-tool（本地专属，EVAL_E50=1 开启）",
+          case_translate_text_agent),
+         ("E51 document-translation（本地专属，EVAL_E51=1 开启）",
+          case_document_translation)]
 
 results = []
 ONLY = set()
@@ -3505,6 +3606,12 @@ def main():
                 continue
             if case is case_system_translation and os.environ.get("EVAL_E49") != "1":
                 results.append((name + " — CI 跳过（本地 EVAL_E49=1 运行）", True, ""))
+                continue
+            if case is case_translate_text_agent and os.environ.get("EVAL_E50") != "1":
+                results.append((name + " — CI 跳过（本地 EVAL_E50=1 运行）", True, ""))
+                continue
+            if case is case_document_translation and os.environ.get("EVAL_E51") != "1":
+                results.append((name + " — CI 跳过（本地 EVAL_E51=1 运行）", True, ""))
                 continue
             if case is case_look_click_canvas and os.environ.get("EVAL_E20") != "1":
                 # 同上：E20 要 /navigate 开 fixture 页 + 真实视觉点击回合（本地专属）。

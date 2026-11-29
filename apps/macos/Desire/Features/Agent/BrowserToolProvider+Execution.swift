@@ -272,6 +272,7 @@ extension BrowserToolProvider {
         // ARCH-2：按域拆分——先「页面/数据」域，再「DOM/系统」域，最后本文件
         // 的 Utilities 尾段（wait/waitForElement/executeJS/fillLogin 等）。
         // 域返回 nil = 不认识该工具，继续往下问。
+        if let handled = await executeTranslationTools(call, args: args, surface: surface, in: webView) { return handled }
         if let handled = await executePageTools(call, args: args, surface: surface, in: webView) { return handled }
         if let handled = await executeDOMAndSystemTools(call, args: args, surface: surface, in: webView) { return handled }
         switch call.function.name {

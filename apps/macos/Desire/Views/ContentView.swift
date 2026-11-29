@@ -31,6 +31,8 @@ struct ContentView: View {
     /// 端上整页翻译（v0.8.87）：会话宿主必须常驻——翻译条关掉/自动翻译时
     /// 也要能跑，所以 .translationTask 挂在 ContentView 根而不是条上。
     @ObservedObject var systemTranslation = SystemPageTranslationService.shared
+    /// 端上文本翻译（Agent/文档共用）：同样需要常驻会话宿主。
+    @ObservedObject var textTranslation = SystemTextTranslationService.shared
     @StateObject var responsiveDesignStore = ResponsiveDesignStore()
     @StateObject var thumbnailStore = TabThumbnailStore()
     /// 球的交互状态**全局共享**（回到单例）：设置页/桥/独立 Agent 窗口都写
@@ -776,6 +778,9 @@ struct ContentView: View {
         }
         .translationTask(systemTranslation.configuration) { session in
             await systemTranslation.run(session: session)
+        }
+        .translationTask(textTranslation.configuration) { session in
+            await textTranslation.run(session: session)
         }
     }
 

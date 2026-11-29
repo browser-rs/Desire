@@ -648,6 +648,9 @@ final class AutomationServer {
         ep("POST", "/translate/stop", "Stop on-device page translation and restore the original text", params: ["index?:int"], example: "-d '{}'")
         ep("GET", "/translate/state", "On-device translation status (running/done/total/error/source→target/cache hits)", example: "-d ''")
         ep("POST", "/translate/mock", "DEBUG-only fake on-device translator for E2E (does not call Apple Translation)", params: ["enabled?:bool"], example: "-d '{\"enabled\":true}'")
+        ep("POST", "/translate/ondevice", "Translate one text on-device (Apple Translation; zero tokens) with glossary protection", params: ["text:string", "target?:bcp47"], example: #"-d '{"text":"hello world"}'"#)
+        ep("POST", "/translate/document", "Start a background document translation job (txt/md/html/pdf/epub → Markdown) and return its id", params: ["path:string", "output?:string", "target?:bcp47"], example: #"-d '{"path":"/tmp/a.md"}'"#)
+        ep("GET", "/translate/jobs", "List document translation jobs (status/progress/output)", example: "-d ''")
         ep("POST", "/autofill/fill", "Fill the page form with a profile (defaults to the working copy; only empty fields)", params: ["index?:int", "profileID?:uuid"], example: "-d '{}'")
         ep("POST", "/autofill/update", "Update fields of the working address profile (any subset)", params: ["label?/givenName?/familyName?/email?/phone?/organization?/streetAddress?/city?/state?/zipCode?/country?"], example: "-d '{\"givenName\":\"Ada\",\"email\":\"a@example.com\"}'")
         ep("POST", "/passwords/breach-check", "HIBP k-anonymous breach check: only 5-char SHA-1 prefixes leave the Mac. endpoint is for tests", params: ["endpoint?:string"], example: "-d '{}'")
@@ -2367,6 +2370,43 @@ case ("GET", "/state"):
                 SystemPageTranslationService.shared.stop(webView: tab.browser.webView,
                                                          tabID: tab.id)
                 return try Self.json(["ok": true])
+            case ("POST", "/translate/ondevice"):
+                guard let text = Self.string(body, "text"), !text.isEmpty else {
+                    return try Self.json(["error": "text required"])
+                }
+                do {
+                    let translated = try await SystemTextTranslationService.shared
+                        .translate(text, target: Self.string(body, "target"))
+                    return try Self.json(["ok": true, "engine": "system",
+                                          "translation": translated])
+                } catch {
+                    return try Self.json(["error": error.localizedDescription])
+                }
+            case ("POST", "/translate/document"):
+                guard let path = Self.string(body, "path"), !path.isEmpty else {
+                    return try Self.json(["error": "path required"])
+                }
+                let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+                guard FileManager.default.fileExists(atPath: url.path) else {
+                    return try Self.json(["error": "file not found"])
+                }
+                let output = Self.string(body, "output").map {
+                    URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath)
+                }
+                let id = DocumentTranslationStore.shared.start(
+                    path: url, output: output, target: Self.string(body, "target"))
+                return try Self.json(["ok": true, "id": id])
+            case ("GET", "/translate/jobs"):
+                return try Self.json([
+                    "ok": true,
+                    "jobs": DocumentTranslationStore.shared.jobs.map { job in
+                        ["id": job.id.uuidString, "source": job.sourcePath,
+                         "output": job.outputPath, "status": job.status,
+                         "done": job.doneChunks, "total": job.totalChunks,
+                         "error": job.error,
+                         "startedAt": job.startedAt.timeIntervalSince1970] as [String: Any]
+                    },
+                ])
             case ("POST", "/translate/mock"):
                 // DEBUG-only 假引擎（E2E）：系统语言包未安装也能验证管线。
                 #if DEBUG

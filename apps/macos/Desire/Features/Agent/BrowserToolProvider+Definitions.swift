@@ -844,6 +844,33 @@ extension BrowserToolProvider {
                 parameters: AgentJSONSchema(type: "object", properties: [:])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "translateText",
+                description: "Translate a passage ON-DEVICE with Apple Translation — ZERO model tokens, offline, text never leaves this Mac. Use this instead of translating inside your own reply when the user asks for a translation. target is a BCP-47 id (zh-Hans, en, ja…); omit to follow the system language. Glossary terms stay pinned.",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "text": AgentJSONSchemaValue(type: "string", description: "Text to translate"),
+                    "target": AgentJSONSchemaValue(type: "string", description: "Optional BCP-47 target language, e.g. zh-Hans or en"),
+                ], required: ["text"])
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "translatePage",
+                description: "Translate the CURRENT page in place on-device (Apple Translation; zero tokens). Returns the translated block count. If the language pack is missing it returns Error: — ask the user to translate a page once and confirm the system download, or use the AI bilingual reader instead.",
+                parameters: AgentJSONSchema(type: "object", properties: [:])
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "translateDocument",
+                description: "Start a background translation job for a local document (txt/md/html/pdf/epub) into a Markdown file (default: <name>.translated.md next to it). Returns a job id immediately; poll with listTranslationJobs. Zero model tokens.",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "path": AgentJSONSchemaValue(type: "string", description: "Absolute path to the document"),
+                    "output": AgentJSONSchemaValue(type: "string", description: "Optional output path"),
+                    "target": AgentJSONSchemaValue(type: "string", description: "Optional BCP-47 target language"),
+                ], required: ["path"])
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "listTranslationJobs",
+                description: "List document translation jobs with status, progress and output paths.",
+                parameters: AgentJSONSchema(type: "object", properties: [:])
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "readTab", description: "Get a structured snapshot (text + interactive elements) of ANOTHER tab without switching to it — use with listTabs for cross-tab comparison and research tasks",
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "index": AgentJSONSchemaValue(type: "number", description: "Tab index (0-based, from listTabs)"),

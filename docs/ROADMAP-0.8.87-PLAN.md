@@ -222,3 +222,18 @@
 - **验证**：harness 4151/0、ImagePro 套件 100/100、构建零警告。
 - **待语言包**：划词本机翻译的端到端（语言包安装后补）；批 3 的 Agent/批量文档
   同样需要语言包做验收。
+
+## 批 3 实施记录（2026-11-29，假引擎验收）
+
+- **件 4 Agent 端上翻译（完成）**：`SystemTextTranslationService`（排队串行 +
+  术语占位 + 语言包/语言对明确错误）；工具 `translateText` / `translatePage`
+  （等页面服务完成，语言包缺失给可操作错误）/ `translateDocument` /
+  `listTranslationJobs`。`translateText`/文档/任务列表按只读分级，`translatePage`
+  为页面副作用走默认档。
+- **文档翻译 Job**：`DocumentTranslationStore`——txt/md/html/pdf/epub 提取 →
+  1200 字符分段（按句切超长段）→ 端上逐段翻译 → `<原名>.translated.md`；
+  上限 400 段；状态/进度/产物可经 `GET /translate/jobs` 与工具查询。
+- **桥**：`POST /translate/ondevice|document`、`GET /translate/jobs`。
+- **验证**：E49（整页替换/零模型/无 Google/二次全缓存）、E50（translateText
+  工具回执）、E51（文档 Job 产物）合跑 **34/34**（DEBUG 假引擎）；harness
+  4151/0、clean 构建零警告。Apple 真引擎仍待语言包。

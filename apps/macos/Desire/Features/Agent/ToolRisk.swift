@@ -92,6 +92,9 @@ nonisolated enum ToolRisk: Int, Comparable {
         "convertDocument",
         // 文档/表格取文（本地解析：textutil 富文本、xlsx/csv 表格；不写任何状态）
         "readDocument", "readSpreadsheet",
+        // 端上翻译（v0.8.87）：文本/文档只产生新内容或新产物，不改页面状态；
+        // translatePage 改页面，走默认 sideEffect。
+        "translateText", "translateDocument", "listTranslationJobs",
         // 运营工作台简报/周报（只读；promotionSave/Metrics/Lesson 写本地状态走默认 sideEffect）
         "promotionBrief", "promotionReport", "promotionPreflight",
         // Waiting / timing (pure observation)

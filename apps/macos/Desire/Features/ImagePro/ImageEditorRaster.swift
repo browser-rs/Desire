@@ -793,6 +793,9 @@ nonisolated enum ImageEditorRaster {
         var backgroundColor: CGColor?     // 非空 = 文字底板
         var padding: CGFloat = 14
         var cornerRadius: CGFloat = 8
+        var maxWidth: CGFloat = 0     // 0 = 跟随画布剩余宽度
+        var tracking: CGFloat = 0     // pt
+        var vertical: Bool = false
 
         func nsWeight() -> NSFont.Weight {
             switch weight {
@@ -830,6 +833,9 @@ nonisolated enum ImageEditorRaster {
             .foregroundColor: NSColor(cgColor: style.color) ?? .white,
             .paragraphStyle: paragraph,
         ]
+        if style.tracking != 0 {
+            attributes[.kern] = style.tracking
+        }
         if style.strokeWidth > 0 {
             // 负值 = 填充 + 描边；单位是字号百分比
             attributes[.strokeWidth] = -(style.strokeWidth / fontSize * 100)
@@ -842,8 +848,31 @@ nonisolated enum ImageEditorRaster {
             shadow.shadowOffset = NSSize(width: 0, height: -max(1, fontSize * 0.06))
             attributes[.shadow] = shadow
         }
-        let attributed = NSAttributedString(string: trimmed, attributes: attributes)
-        let maxWidth = max(32, CGFloat(base.width) - anchor.x - style.padding * 2)
+        // 竖排：逐字一行（CJK 直排；拉丁先不旋转，保持可读）。
+        let layoutText: String
+        if style.vertical {
+            layoutText = trimmed.map { String($0) }
+                .joined(separator: "\n")
+        } else {
+            layoutText = trimmed
+        }
+        let attributed = NSAttributedString(string: layoutText, attributes: attributes)
+        let available = max(32, CGFloat(base.width) - anchor.x - style.padding * 2)
+        let maxWidth: CGFloat
+        if style.vertical {
+            // 竖排宽度 = 最宽字 + 字距 + 内边距；至少容纳一个字。
+            let probe = "国" as NSString
+            let glyphWidth = probe.size(withAttributes: [
+                .font: font, .kern: style.tracking,
+            ]).width
+            maxWidth = max(glyphWidth + style.tracking + 4,
+                           CGFloat(style.fontSize) + style.tracking + 4)
+                + style.padding * 2
+        } else {
+            maxWidth = style.maxWidth > 0
+                ? min(CGFloat(style.maxWidth), available)
+                : available
+        }
         let bounds = attributed.boundingRect(
             with: CGSize(width: maxWidth, height: .greatestFiniteMagnitude),
             options: [.usesLineFragmentOrigin, .usesFontLeading])
@@ -1069,6 +1098,9 @@ nonisolated enum ImageEditorRaster {
         if let hex = spec.backgroundHex, let c = color(from: hex) {
             style.backgroundColor = c
         }
+        style.maxWidth = CGFloat(spec.maxWidth)
+        style.tracking = CGFloat(spec.tracking)
+        style.vertical = spec.vertical
         return style
     }
 

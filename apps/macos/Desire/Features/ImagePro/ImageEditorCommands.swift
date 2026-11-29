@@ -1098,6 +1098,9 @@ enum ImageEditorCommands {
             spec.lineSpacing = session.textLineSpacing
             spec.strokeWidth = Double(session.textStrokeWidth)
             spec.shadow = session.textShadow
+            spec.maxWidth = session.textMaxWidth
+            spec.tracking = session.textTracking
+            spec.vertical = session.textVertical
             if session.textBackground {
                 spec.backgroundHex = ImageEditorRaster.hexString(
                     from: ImageEditorRaster.color(from: NSColor(session.textBackgroundColor)))
@@ -1114,6 +1117,9 @@ enum ImageEditorCommands {
         if let v = body["color"] as? String { spec.colorHex = v }
         if let v = body["align"] as? String { spec.alignment = v }
         if let v = Self.number(body["lineSpacing"]) { spec.lineSpacing = v }
+        if let v = Self.number(body["maxWidth"]) { spec.maxWidth = v }
+        if let v = Self.number(body["tracking"]) { spec.tracking = v }
+        if let v = body["vertical"] as? Bool { spec.vertical = v }
         if let v = Self.number(body["strokeWidth"]) { spec.strokeWidth = v }
         if let v = body["strokeColor"] as? String { spec.strokeColorHex = v }
         if let v = body["shadow"] as? Bool { spec.shadow = v }

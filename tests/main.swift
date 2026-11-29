@@ -14948,6 +14948,30 @@ do {
     }
 }
 
+// v0.8.88 批 1：文字规格宽松解码（旧工程缺新字段）
+
+do {
+    let oldJSON = #"{"text":"Hi","anchorX":10,"anchorY":20}"#.data(using: .utf8)!
+    if let old = try? JSONDecoder().decode(ImageTextSpec.self, from: oldJSON) {
+        check("文字规格：旧数据缺 maxWidth/tracking/vertical 取默认",
+              old.maxWidth == 0 && old.tracking == 0 && old.vertical == false
+              && old.fontSize == 32)
+    } else {
+        check("文字规格：旧数据缺 maxWidth/tracking/vertical 取默认", false)
+    }
+    var spec = ImageTextSpec(text: "测试", anchorX: 1, anchorY: 2)
+    spec.maxWidth = 300
+    spec.tracking = 2.5
+    spec.vertical = true
+    if let data = try? JSONEncoder().encode(spec),
+       let back = try? JSONDecoder().decode(ImageTextSpec.self, from: data) {
+        check("文字规格：新字段编码往返",
+              back.maxWidth == 300 && back.tracking == 2.5 && back.vertical == true)
+    } else {
+        check("文字规格：新字段编码往返", false)
+    }
+}
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")

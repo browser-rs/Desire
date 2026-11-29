@@ -77,6 +77,10 @@ final class ImageEditorSession: ObservableObject {
     @Published var textWeight = "semibold"
     @Published var textAlignment = "left"
     @Published var textLineSpacing: Double = 1.2
+    /// 文本框宽度（0 = 跟随画布）/字距/竖排（v0.8.88）。
+    @Published var textMaxWidth: Double = 0
+    @Published var textTracking: Double = 0
+    @Published var textVertical: Bool = false
     @Published var textStrokeWidth: CGFloat = 0
     @Published var textStrokeColor: Color = .black
     @Published var textShadow = false

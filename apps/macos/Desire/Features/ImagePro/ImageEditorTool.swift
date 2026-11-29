@@ -147,6 +147,12 @@ nonisolated struct ImageTextSpec: Codable, Equatable, Sendable {
     var strokeColorHex: String = "#000000"
     var shadow: Bool = false
     var backgroundHex: String?
+    /// 文本框宽度（0 = 跟随画布剩余宽度；v0.8.88）。
+    var maxWidth: Double = 0
+    /// 字距（pt；v0.8.88）。
+    var tracking: Double = 0
+    /// 竖排（CJK 逐字一列；v0.8.88）。
+    var vertical: Bool = false
     /// 渲染后的文字包围盒（图层像素；提交/重渲染时扫描一次，命中测试用，
     /// 避免每次点击全图扫描）。
     var inkBoxX: Double = 0
@@ -155,6 +161,33 @@ nonisolated struct ImageTextSpec: Codable, Equatable, Sendable {
     var inkBoxH: Double = 0
 
     var anchor: CGPoint { CGPoint(x: anchorX, y: anchorY) }
+}
+
+nonisolated extension ImageTextSpec {
+    /// 宽松解码：旧工程/旧动作流没有新字段时取默认，不因缺键整份解码失败。
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        text = try container.decode(String.self, forKey: .text)
+        anchorX = try container.decode(Double.self, forKey: .anchorX)
+        anchorY = try container.decode(Double.self, forKey: .anchorY)
+        fontName = try container.decodeIfPresent(String.self, forKey: .fontName)
+        weight = try container.decodeIfPresent(String.self, forKey: .weight) ?? "semibold"
+        fontSize = try container.decodeIfPresent(Double.self, forKey: .fontSize) ?? 32
+        colorHex = try container.decodeIfPresent(String.self, forKey: .colorHex) ?? "#FFFFFF"
+        alignment = try container.decodeIfPresent(String.self, forKey: .alignment) ?? "left"
+        lineSpacing = try container.decodeIfPresent(Double.self, forKey: .lineSpacing) ?? 1.2
+        strokeWidth = try container.decodeIfPresent(Double.self, forKey: .strokeWidth) ?? 0
+        strokeColorHex = try container.decodeIfPresent(String.self, forKey: .strokeColorHex) ?? "#000000"
+        shadow = try container.decodeIfPresent(Bool.self, forKey: .shadow) ?? false
+        backgroundHex = try container.decodeIfPresent(String.self, forKey: .backgroundHex)
+        maxWidth = try container.decodeIfPresent(Double.self, forKey: .maxWidth) ?? 0
+        tracking = try container.decodeIfPresent(Double.self, forKey: .tracking) ?? 0
+        vertical = try container.decodeIfPresent(Bool.self, forKey: .vertical) ?? false
+        inkBoxX = try container.decodeIfPresent(Double.self, forKey: .inkBoxX) ?? 0
+        inkBoxY = try container.decodeIfPresent(Double.self, forKey: .inkBoxY) ?? 0
+        inkBoxW = try container.decodeIfPresent(Double.self, forKey: .inkBoxW) ?? 0
+        inkBoxH = try container.decodeIfPresent(Double.self, forKey: .inkBoxH) ?? 0
+    }
 }
 
 /// 图层（账本；像素在 ImageEditorDocument.bitmaps）。

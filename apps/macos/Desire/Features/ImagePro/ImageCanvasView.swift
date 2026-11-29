@@ -1389,6 +1389,9 @@ struct ImageCanvasView: View {
         spec.colorHex = ImageEditorRaster.hexString(from: session.primaryCGColor)
         spec.alignment = session.textAlignment
         spec.lineSpacing = session.textLineSpacing
+        spec.maxWidth = session.textMaxWidth
+        spec.tracking = session.textTracking
+        spec.vertical = session.textVertical
         spec.strokeWidth = Double(session.textStrokeWidth)
         spec.strokeColorHex = ImageEditorRaster.hexString(
             from: ImageEditorRaster.color(from: NSColor(session.textStrokeColor)))

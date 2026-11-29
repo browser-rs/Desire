@@ -802,6 +802,18 @@ struct ImageEditorView: View {
 
             optionSlider(String(localized: "Font Size"), value: $session.fontSize,
                          range: 8...240, width: 110)
+            optionSlider(String(localized: "Text Box Width"),
+                         value: Binding(get: { CGFloat(session.textMaxWidth) },
+                                        set: { session.textMaxWidth = Double($0) }),
+                         range: 0...800, width: 100)
+            optionSlider(String(localized: "Tracking"),
+                         value: Binding(get: { CGFloat(session.textTracking) },
+                                        set: { session.textTracking = Double($0) }),
+                         range: -5...40, width: 90)
+            Toggle(String(localized: "Vertical Text"), isOn: $session.textVertical)
+                .toggleStyle(.checkbox)
+                .font(.system(size: 10.5))
+                .fixedSize()
 
             HStack(spacing: 2) {
                 alignmentButton("text.alignleft", value: "left",

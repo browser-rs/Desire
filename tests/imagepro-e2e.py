@@ -1307,6 +1307,60 @@ def section_refine():
           baseline > 100 and cleaned < baseline * 0.7,
           f"baseline={baseline:.1f} cleaned={cleaned:.1f}")
 
+# ── text 节（v0.8.88 批 1：文本框/字距/竖排）───────────────
+
+def section_text():
+    S = "text"
+    fixture = make_fixture("tx_wrap.png", pattern="solid", color="#FFFFFF")
+    open_editor(fixture)
+    long_text = ("The quick brown fox jumps over the lazy dog and keeps "
+                 "running through the meadow until the sun goes down.")
+    res = edit(fixture, action="text", text=long_text, at=[40, 40], size=20,
+               color="#000000", maxWidth=300)
+    save(fixture)
+    box = ink_bbox(fixture)
+    check(S, "文字：文本框 300px 内自动换行（≥3 行）",
+          res.get("ok") is True and box.get("empty") is False
+          and box.get("h", 0) > 55 and box.get("w", 999) <= 320,
+          f"res={res} box={box}")
+
+    # 字距：同字同字号，tracking 越大墨迹越宽
+    def track_case(name, tracking):
+        path = make_fixture(f"tx_{name}.png", pattern="solid", color="#FFFFFF")
+        open_editor(path)
+        edit(path, action="text", text="TRACK", at=[40, 40], size=40,
+             color="#000000", tracking=tracking)
+        save(path)
+        return ink_bbox(path)
+
+    tight = track_case("tight", 0)
+    wide = track_case("wide", 12)
+    check(S, "文字：字距 12 比 0 更宽（≥10px）",
+          tight.get("empty") is False and wide.get("empty") is False
+          and wide.get("w", 0) >= tight.get("w", 0) + 10,
+          f"tight={tight} wide={wide}")
+
+    # 竖排：逐字一列（高远大于宽）
+    vertical = make_fixture("tx_vertical.png", pattern="solid", color="#FFFFFF")
+    open_editor(vertical)
+    res = edit(vertical, action="text", text="ABCDEF", at=[40, 40], size=24,
+               color="#000000", vertical=True)
+    save(vertical)
+    vbox = ink_bbox(vertical)
+    check(S, "文字：竖排渲染为单列（h > 2×w）",
+          res.get("ok") is True and vbox.get("empty") is False
+          and vbox.get("h", 0) > vbox.get("w", 1) * 2,
+          f"res={res} box={vbox}")
+
+    # 重编辑：新字段随规格保留
+    res = edit(vertical, action="text", text="ABCDEF", vertical=True,
+               maxWidth=200, tracking=3, layer=vertical.name)
+    st = state_of(vertical)
+    check(S, "文字：重编辑接受新字段",
+          res.get("ok") is True and bool(res.get("layer")),
+          f"res={res} layers={len(st.get('layers') or [])}")
+
+
 # ── enhance 节（v0.8.86 批 1：超分/文档增强/输出锐化）──────
 
 def section_enhance():
@@ -1542,6 +1596,7 @@ SECTIONS = {
     "retouch": section_retouch,
     "select": section_select,
     "refine": section_refine,
+    "text": section_text,
     "project": lambda: section_skip("project", "批 2（.desimage）"),
     "enhance": section_enhance,
     "portrait": section_portrait,

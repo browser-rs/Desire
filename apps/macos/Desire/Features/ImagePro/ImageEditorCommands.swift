@@ -408,6 +408,54 @@ enum ImageEditorCommands {
                 let axis = (body["axis"] as? String)?.lowercased() ?? "h"
                 document.flip(horizontal: axis != "v")
                 return ["ok": true]
+            case "batchjob":
+                // 图片批处理后台 Job（v0.8.88 批 3 件 5）：start/status/cancel/list。
+                let op = (body["op"] as? String)?.lowercased() ?? "status"
+                switch op {
+                case "start":
+                    guard let folder = body["folder"] as? String, !folder.isEmpty,
+                          let output = body["output"] as? String, !output.isEmpty else {
+                        return ["error": "batchjob start needs folder and output"]
+                    }
+                    var steps = document.replaySteps
+                    if let stepsPath = body["stepsPath"] as? String,
+                       let data = try? Data(contentsOf: URL(fileURLWithPath: (stepsPath as NSString).expandingTildeInPath)),
+                       let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                       let loaded = payload["steps"] as? [[String: Any]] {
+                        steps = loaded
+                    }
+                    guard let id = ImageBatchJobStore.shared.start(
+                        folder: URL(fileURLWithPath: (folder as NSString).expandingTildeInPath),
+                        output: URL(fileURLWithPath: (output as NSString).expandingTildeInPath),
+                        steps: steps,
+                        format: (body["format"] as? String) ?? "png",
+                        limit: Int(Self.number(body["limit"]) ?? 500)) else {
+                        return ["error": "no recorded actions to replay"]
+                    }
+                    return ["ok": true, "id": id]
+                case "status":
+                    guard let id = body["id"] as? String,
+                          let job = ImageBatchJobStore.shared.job(id: id) else {
+                        return ["error": "batch job not found"]
+                    }
+                    return ["ok": true, "status": job.status,
+                            "processed": job.processed, "total": job.total,
+                            "failures": job.failures, "skippedSteps": job.skippedSteps,
+                            "output": job.output, "manifest": job.manifestPath ?? ""]
+                case "cancel":
+                    guard let id = body["id"] as? String else {
+                        return ["error": "batchjob cancel needs id"]
+                    }
+                    ImageBatchJobStore.shared.cancel(id: id)
+                    return ["ok": true]
+                case "list":
+                    return ["ok": true, "jobs": ImageBatchJobStore.shared.jobs.map {
+                        ["id": $0.id.uuidString, "status": $0.status,
+                         "processed": $0.processed, "total": $0.total] as [String: Any]
+                    }]
+                default:
+                    return ["error": "batchjob op must be start|status|cancel|list"]
+                }
             case "exportpreset":
                 // 导出预设（v0.8.88 批 2 件 8）：save/apply/list/delete/export/import。
                 let op = (body["op"] as? String)?.lowercased() ?? "list"
@@ -1739,7 +1787,7 @@ enum ImageEditorCommands {
         "restoreall", "histogram", "lookimage", "contentfill", "copy",
         "export", "zoom", "project", "load", "transform", "transformmode",
         "portrait", "enhance", "brushpreset", "actions", "refineselect",
-        "preset", "snapshot", "exportpreset", "print",
+        "preset", "snapshot", "exportpreset", "print", "batchjob",
     ]
 
     // MARK: - 解析

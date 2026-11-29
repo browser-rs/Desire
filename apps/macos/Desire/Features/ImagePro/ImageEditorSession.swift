@@ -128,6 +128,8 @@ final class ImageEditorSession: ObservableObject {
     @Published var statusNote: String?
     @Published var cursorBase: CGPoint?
     @Published var loadError: String?
+    /// PSD 导入警告（跳过调整层/智能对象等）：激活时 toast 一次。
+    var pendingPSDNotice: String?
 
     private var noteToken = 0
     private var draftTask: Task<Void, Never>?
@@ -146,7 +148,19 @@ final class ImageEditorSession: ObservableObject {
         self.fileURL = fileURL
         let resolved = name.isEmpty ? fileURL.lastPathComponent : name
         self.displayName = resolved
-        if let image = ImageTransforms.load(from: fileURL) {
+        if fileURL.pathExtension.lowercased() == "psd",
+           let data = try? Data(contentsOf: fileURL),
+           let parsed = PSDLayerParser.parse(data: data),
+           parsed.layers.contains(where: { $0.bitmap != nil }),
+           let blank = ImageEditorRaster.transparent(
+                size: CGSize(width: parsed.width, height: parsed.height)) {
+            // PSD 图层导入（v0.8.88 spike）：解析失败/无像素层则回退合成图。
+            document = ImageEditorDocument(image: blank, name: resolved)
+            document.importPSDLayers(parsed)
+            if parsed.warnings.isEmpty == false {
+                pendingPSDNotice = String(localized: "\(parsed.warnings.count) PSD layer(s) skipped — unsupported layer type")
+            }
+        } else if let image = ImageTransforms.load(from: fileURL) {
             // 未保存草稿优先：编辑器视图随标签切换销毁（SelectedTabContent 只挂
             // 当前标签），切回来时若无草稿恢复，3 秒防抖之前的修改就静默丢了。
             // 保存与 Revert 都清草稿，草稿存在 = 有从未落盘的修改。
@@ -229,6 +243,10 @@ final class ImageEditorSession: ObservableObject {
     }
 
     func activate() {
+        if let note = pendingPSDNotice {
+            pendingPSDNotice = nil
+            flash(note)
+        }
         ImageEditorSession.active = self
         // 幂等补注册（init 已注册；set 语义，无副作用）。曾试过"只在 activate
         // 注册"来躲视图 body 的僵尸会话——根因其实是"会话在视图里创建"，

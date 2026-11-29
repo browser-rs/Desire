@@ -1137,14 +1137,13 @@ struct ImageEditorView: View {
         guard target.runModal() == .OK, let output = target.url else { return }
         Task { @MainActor in
             let result = await ImageEditorCommands.apply(
-                ["action": "actions", "op": "replayfolder",
+                ["action": "batchjob", "op": "start",
                  "folder": folder.path, "output": output.path],
                 session: session)
             if let error = result["error"] as? String {
                 session.flash(error)
             } else {
-                let count = result["processed"] as? Int ?? 0
-                session.flash(String(localized: "Replayed on \(count) image(s)"))
+                session.flash(String(localized: "Batch started — progress in Jobs"))
             }
         }
     }

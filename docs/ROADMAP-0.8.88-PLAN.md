@@ -227,3 +227,20 @@
   打印预检）；ImagePro 全量 **110/110**（未激活跳过 10 节合成用例）、harness
   **4174/0**、clean 构建零警告。
 - **待办**：批 3 批处理后台 Job + PSD 图层导入（spike）。
+
+## 批 3 实施记录（2026-11-30，件 5/9 完成）
+
+- **件 5 批处理后台 Job（完成）**：`ImageBatchJobStore`（逐张建文档/回放/导出，
+  进度/取消/失败清单/manifest.json，JobStore 双写 + 完成通知）；UI 改为启动
+  Job；`batchjob` 命令 + 状态。batch 节 **2/2**（3 张完成 + manifest；80 张取消收敛）。
+- **件 9 PSD 图层导入（spike 达成，子集）**：`PSDLayerParser`（Foundation+CG，
+  harness）解析 8 位 RGB raw/RLE/ZIP、透明度/混合/可见性、Pascal/Unicode 名、
+  图层蒙版、组分节；`ImageEditorDocument.importPSDLayers` 重建文档；会话 init
+  优先图层导入，失败/无像素层回退合成图并 toast 警告。psd 节 **4/4**
+  （图层/透明度/混合/蒙版/导出像素/损坏回退）。
+- **spike 局限（诚实记录）**：生成器 fixture 仅覆盖 8 位 raw+RLE+蒙版；
+  **组/luni/16 位/ZIP 的路径已实现但未由 fixture 覆盖**；真实 Photoshop 产物
+  本机无样张，真实兼容性留后续版本（不假装已验）。
+- **验证**：ImagePro 全量 **126/126**（1 节占位）、harness **4180/0**、clean 构建
+  零警告。
+- **待办**：批 4 契约/可靠性/96MP 冷启动与 200MP 内存实测/What's New/闸门。

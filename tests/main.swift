@@ -14972,6 +14972,121 @@ do {
     }
 }
 
+// v0.8.88 批 3：PSD 图层解析（生成器 fixture；raw/RLE/蒙版）
+
+func psdBe16(_ value: UInt16) -> [UInt8] { [UInt8(value >> 8), UInt8(value & 0xFF)] }
+func psdBe32(_ value: UInt32) -> [UInt8] {
+    [UInt8((value >> 24) & 0xFF), UInt8((value >> 16) & 0xFF),
+     UInt8((value >> 8) & 0xFF), UInt8(value & 0xFF)]
+}
+func psdPascal(_ text: String) -> [UInt8] {
+    let units = Array(text.utf8)
+    var out = [UInt8(units.count)] + units
+    let pad = (4 - out.count % 4) % 4
+    out += [UInt8](repeating: 0, count: pad)
+    return out
+}
+func psdPackBitsRow(_ row: [UInt8]) -> [UInt8] { [UInt8(row.count - 1)] + row }
+
+do {
+    let width = 8, height = 6
+    let baseR = [UInt8](repeating: 200, count: width * height)
+    let baseG = [UInt8](repeating: 10, count: width * height)
+    let baseB = [UInt8](repeating: 20, count: width * height)
+    let baseA = [UInt8](repeating: 255, count: width * height)
+    let topW = 4, topH = 3
+    let topR = [UInt8](repeating: 0, count: topW * topH)
+    let topG = [UInt8](repeating: 180, count: topW * topH)
+    let topB = [UInt8](repeating: 40, count: topW * topH)
+    let topA = [UInt8](repeating: 255, count: topW * topH)
+    let maskBytes = [UInt8](repeating: 255, count: topW * topH)
+    let baseChannels = [psdBe16(0) + baseR, psdBe16(0) + baseG,
+                        psdBe16(0) + baseB, psdBe16(0) + baseA]
+    var topRows: [[UInt8]] = []
+    for y in 0..<topH {
+        topRows.append(psdPackBitsRow(Array(topG[(y * topW)..<((y + 1) * topW)])))
+    }
+    let topGChannel = psdBe16(1) + topRows.flatMap { psdBe16(UInt16($0.count)) }
+        + topRows.flatMap { $0 }
+    let topChannels = [psdBe16(0) + topR, topGChannel,
+                       psdBe16(0) + topB, psdBe16(0) + topA]
+    let maskChannel = psdBe16(0) + maskBytes
+
+    func record(rect: (Int, Int, Int, Int), channels: [(Int, Int)],
+                blend: String, opacity: UInt8, visible: Bool,
+                name: String, maskRect: (Int, Int, Int, Int)? = nil) -> [UInt8] {
+        var out: [UInt8] = []
+        out += psdBe32(UInt32(rect.0)) + psdBe32(UInt32(rect.1))
+        out += psdBe32(UInt32(rect.2)) + psdBe32(UInt32(rect.3))
+        out += psdBe16(UInt16(channels.count))
+        for (id, length) in channels {
+            out += psdBe16(UInt16(bitPattern: Int16(id))) + psdBe32(UInt32(length))
+        }
+        var blendKey = Array(blend.utf8)
+        while blendKey.count < 4 { blendKey.append(0x20) }
+        out += Array("8BIM".utf8) + blendKey.prefix(4)
+        out += [opacity, 0, visible ? 0x02 : 0x00, 0]
+        var extra: [UInt8] = []
+        if let maskRect {
+            extra += psdBe32(20)
+            extra += psdBe32(UInt32(maskRect.0)) + psdBe32(UInt32(maskRect.1))
+            extra += psdBe32(UInt32(maskRect.2)) + psdBe32(UInt32(maskRect.3))
+            extra += [0, 0, 0, 0]
+        } else {
+            extra += psdBe32(0)
+        }
+        extra += psdBe32(0)          // blending ranges
+        extra += psdPascal(name)
+        out += psdBe32(UInt32(extra.count)) + extra
+        return out
+    }
+
+    var records: [UInt8] = []
+    records += record(rect: (0, 0, 6, 8),
+                      channels: [(0, baseChannels[0].count), (1, baseChannels[1].count),
+                                 (2, baseChannels[2].count), (-1, baseChannels[3].count)],
+                      blend: "norm", opacity: 128, visible: true, name: "Base")
+    records += record(rect: (1, 2, 4, 6),
+                      channels: [(0, topChannels[0].count), (1, topChannels[1].count),
+                                 (2, topChannels[2].count), (-1, topChannels[3].count),
+                                 (-2, maskChannel.count)],
+                      blend: "mul", opacity: 255, visible: true, name: "Top",
+                      maskRect: (1, 2, 4, 6))
+    var channelData: [UInt8] = []
+    for channel in baseChannels { channelData += channel }
+    for channel in topChannels { channelData += channel }
+    channelData += maskChannel
+    let layerInfo: [UInt8] = psdBe16(2) + records + channelData
+    let layerMask: [UInt8] = psdBe32(UInt32(layerInfo.count)) + layerInfo
+    var psd: [UInt8] = Array("8BPS".utf8)
+    psd += psdBe16(1) + [UInt8](repeating: 0, count: 6)
+    psd += psdBe16(4) + psdBe32(UInt32(height)) + psdBe32(UInt32(width))
+    psd += psdBe16(8) + psdBe16(3)
+    psd += psdBe32(0) + psdBe32(0)
+    psd += layerMask
+    psd += psdBe16(0) + [UInt8](repeating: 0, count: width * height * 4)
+
+    let parsed = PSDLayerParser.parse(data: Data(psd))
+    check("PSD：解析成功（宽高/深度）",
+          parsed?.width == 8 && parsed?.height == 6 && parsed?.depth == 8)
+    let layers = parsed?.layers ?? []
+    check("PSD：两条像素层（Base/Top）",
+          layers.count == 2 && layers[0].name == "Base" && layers[1].name == "Top")
+    if layers.count == 2 {
+        check("PSD：透明度/混合/可见性",
+              abs(layers[0].opacity - 128.0 / 255.0) < 0.001
+              && layers[0].blendKey == "norm" && layers[0].visible
+              && layers[1].blendKey == "mul")
+        let bitmap = layers[0].bitmap
+        check("PSD：Base 位图尺寸",
+              bitmap?.width == 8 && bitmap?.height == 6)
+        check("PSD：Top 蒙版已读出（层尺寸）",
+              layers[1].mask?.width == 4 && layers[1].mask?.height == 3)
+    }
+    check("PSD：损坏数据返回 nil",
+          PSDLayerParser.parse(data: Data([1, 2, 3])) == nil)
+}
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")

@@ -9,6 +9,10 @@
 - ImagePro 文字排版：文本框宽度（自动换行）、字距、竖排（逐字一列）；文字工具栏新增三项控制，`text` 命令与 editImage 契约同步；旧工程/动作流缺新字段时宽松解码取默认。
 - ImagePro 调整预设与文档快照：调整面板保存/应用/删除预设（落成调整图层，JSON 导入导出）；历史面板命名快照（缩略图、恢复/删除，最多 10 个，位图引用共享）；`preset`/`snapshot` 命令与 editImage 契约同步。
 - ImagePro 打印与导出预设：打印面板（纸张/方向/适应页面/页边距，走系统打印面板）+ `print` 预检命令；导出面板预设（格式/质量/缩放/配置/位深/DPI/锐化，保存/应用/导入导出）+ `exportpreset` 命令与状态读数。
+- ImagePro 批处理后台 Job：文件夹动作回放移入后台（>100 张、上限 500、进度/取消/失败清单/manifest.json/完成通知），写入统一 JobStore；「Replay Actions on Folder…」改为启动 Job；`batchjob` 命令（start/status/cancel/list）。
+- ImagePro PSD 图层导入（只读子集）：8 位 RGB raw/RLE/ZIP 通道、透明度/混合/可见性、Pascal/Unicode 名、图层蒙版、组分节；解析失败回退 ImageIO 合成图，跳过的层以 toast 明示。列表：`PSDLayerParser` 进 harness（生成器 fixture），E2E 验证图层/混合/蒙版/损坏回退。
+
+
 
 
 

@@ -1408,6 +1408,182 @@ def section_presets():
           f"listed={listed} gone={gone}")
 
 
+# ── psd 节（v0.8.88 批 3：PSD 图层导入）────────────────────
+
+def write_psd_fixture(path):
+    import struct as _struct
+
+    def be16(v): return _struct.pack(">H", v)
+    def be32(v): return _struct.pack(">I", v & 0xFFFFFFFF)
+    def pascal(name):
+        raw = name.encode()
+        out = bytes([len(raw)]) + raw
+        return out + b"\x00" * ((4 - len(out) % 4) % 4)
+    def packbits(row):
+        # literal run（行 ≤128）
+        return bytes([len(row) - 1]) + row
+
+    width, height = 8, 6
+    base = bytes([200, 10, 20, 255]) * (width * height)
+    base_channels = [base[i::4] for i in range(4)]   # R/G/B/A 平面
+    top_w, top_h = 4, 3
+    top_g = bytes([180]) * (top_w * top_h)
+    top_planes = [bytes(top_w * top_h), top_g,
+                  bytes([40]) * (top_w * top_h), bytes([255]) * (top_w * top_h)]
+    mask = bytes([255]) * (top_w * top_h)
+
+    def record(rect, channels, blend, opacity, name, mask_rect=None):
+        top, left, bottom, right = rect
+        out = be32(top) + be32(left) + be32(bottom) + be32(right)
+        out += be16(len(channels))
+        for cid, data in channels:
+            out += _struct.pack(">h", cid) + be32(len(data))
+        key = blend.encode()
+        key = key + b" " * (4 - len(key))
+        out += b"8BIM" + key + bytes([opacity, 0, 0x02, 0])
+        extra = b""
+        if mask_rect:
+            mt, ml, mb, mr = mask_rect
+            extra += be32(20) + be32(mt) + be32(ml) + be32(mb) + be32(mr) + b"\x00" * 4
+        else:
+            extra += be32(0)
+        extra += be32(0) + pascal(name)
+        out += be32(len(extra)) + extra
+        return out
+
+    base_ch = [(0, be16(0) + base_channels[0]), (1, be16(0) + base_channels[1]),
+               (2, be16(0) + base_channels[2]), (-1, be16(0) + base_channels[3])]
+    top_rows = [packbits(top_planes[1][y * top_w:(y + 1) * top_w]) for y in range(top_h)]
+    top_g_channel = be16(1) + b"".join(be16(len(r)) for r in top_rows) + b"".join(top_rows)
+    top_ch = [(0, be16(0) + top_planes[0]), (1, top_g_channel),
+              (2, be16(0) + top_planes[2]), (-1, be16(0) + top_planes[3]),
+              (-2, be16(0) + mask)]
+    records = record((0, 0, height, width), base_ch, "norm", 128, "Base")
+    records += record((1, 2, 4, 6), top_ch, "mul", 255, "Top",
+                      mask_rect=(1, 2, 4, 6))
+    channel_data = b"".join(d for _, d in base_ch) + b"".join(d for _, d in top_ch)
+    layer_info = be16(2) + records + channel_data
+    layer_mask = be32(len(layer_info)) + layer_info
+    header = (b"8BPS" + be16(1) + b"\x00" * 6 + be16(4)
+              + be32(height) + be32(width) + be16(8) + be16(3))
+    body = header + be32(0) + be32(0) + layer_mask
+    body += be16(0) + b"\x00" * (width * height * 4)
+    path.write_bytes(body)
+
+
+def section_psd():
+    S = "psd"
+    path = WORK / "psd_layers.psd"
+    write_psd_fixture(path)
+    open_editor(path)
+    st = state_of(path)
+    layers = st.get("layers") or []
+    base = next((l for l in layers if l.get("name") == "Base"), None)
+    top = next((l for l in layers if l.get("name") == "Top"), None)
+    check(S, "PSD：图层导入（Base/Top、画布 8×6）",
+          st.get("width") == 8 and st.get("height") == 6
+          and len(layers) == 2 and base is not None and top is not None,
+          f"state={st.get('width')}x{st.get('height')} layers={[l.get('name') for l in layers]}")
+    check(S, "PSD：透明度/混合/蒙版",
+          base is not None and top is not None
+          and near(base.get("opacity", 0), 128 / 255, 0.01)
+          and top.get("blend") == "multiply" and top.get("mask") is True,
+          f"base={base} top={top}")
+    out = WORK / "psd_layers.png"
+    edit(path, action="export", path=str(out), format="png")
+    time.sleep(0.2)
+    base_px = pixel(out, 1, 1)
+    top_px = pixel(out, 3, 2)
+    res = probe("read", str(out), "--points", "1,1;3,2")
+    w = (res.get("w"), res.get("h"))
+    check(S, "PSD：导出尺寸与像素分层正确",
+          w == (8, 6) and base_px is not None and top_px is not None
+          and base_px[3] < 255 and top_px[3] > 240 and top_px[1] > 20,
+          f"size={w} base={base_px} top={top_px}")
+
+    # 损坏 PSD：不崩、回退（编辑器仍打开）
+    bad = WORK / "psd_bad.psd"
+    bad.write_bytes(b"8BPS" + b"\x00" * 40)
+    open_editor(bad)
+    st = state_of(bad)
+    check(S, "PSD：损坏文件回退且不崩", st.get("ok") is True and st.get("width", 0) > 0,
+          f"state={st.get('width')}x{st.get('height')}")
+
+
+# ── batch 节（v0.8.88 批 3：图片批处理后台 Job）──────────────
+
+def section_batch():
+    S = "batch"
+    import json as _json
+    import shutil as _shutil
+    fixture = make_fixture("bt_seed.png", pattern="blocks")
+    open_editor(fixture)
+    # 录制一步调整（replaySteps）
+    edit(fixture, action="adjust", brightness=0.1)
+
+    folder = WORK / "bt_in"
+    output = WORK / "bt_out"
+    _shutil.rmtree(folder, ignore_errors=True)
+    _shutil.rmtree(output, ignore_errors=True)
+    folder.mkdir(parents=True)
+    for index in range(3):
+        src = make_fixture(f"bt_in_{index}.png", pattern="blocks")
+        _shutil.copyfile(src, folder / f"img{index}.png")
+    started = edit(fixture, action="batchjob", op="start",
+                   folder=str(folder), output=str(output))
+    job_id = started.get("id") or ""
+    deadline = time.time() + 60
+    status = {}
+    while time.time() < deadline:
+        res = edit(fixture, action="batchjob", op="status", id=job_id)
+        status = res
+        if res.get("status") in ("done", "failed", "cancelled"):
+            break
+        time.sleep(0.3)
+    outputs = sorted(p.name for p in output.glob("*.png")) if output.exists() else []
+    manifest = output / "manifest.json"
+    manifest_ok = manifest.exists()
+    if manifest_ok:
+        try:
+            data = _json.loads(manifest.read_text())
+            manifest_ok = data.get("processed") == 3
+        except Exception:
+            manifest_ok = False
+    check(S, "批处理 Job：完成 3 张 + manifest",
+          started.get("ok") is True and status.get("status") == "done"
+          and status.get("processed") == 3 and status.get("total") == 3
+          and len(outputs) == 3 and manifest_ok,
+          f"started={started} status={status} outputs={outputs}")
+
+    # 取消：80 张大图，立刻取消；允许已完成的竞态（done）但不得报错
+    folder2 = WORK / "bt_cancel_in"
+    output2 = WORK / "bt_cancel_out"
+    _shutil.rmtree(folder2, ignore_errors=True)
+    _shutil.rmtree(output2, ignore_errors=True)
+    folder2.mkdir(parents=True)
+    for index in range(80):
+        src = make_fixture(f"bt_c_{index}.png", pattern="solid",
+                           color="#336699", w=1200, h=900)
+        _shutil.copyfile(src, folder2 / f"c{index}.png")
+    started = edit(fixture, action="batchjob", op="start",
+                   folder=str(folder2), output=str(output2))
+    job_id = started.get("id") or ""
+    edit(fixture, action="batchjob", op="cancel", id=job_id)
+    deadline = time.time() + 60
+    status = {}
+    while time.time() < deadline:
+        res = edit(fixture, action="batchjob", op="status", id=job_id)
+        status = res
+        if res.get("status") in ("done", "failed", "cancelled"):
+            break
+        time.sleep(0.2)
+    check(S, "批处理 Job：取消后收敛（cancelled/done 且 processed ≤ total）",
+          started.get("ok") is True
+          and status.get("status") in ("cancelled", "done")
+          and status.get("processed", 0) <= status.get("total", 0),
+          f"status={status}")
+
+
 # ── text 节（v0.8.88 批 1：文本框/字距/竖排）───────────────
 
 def section_text():
@@ -1699,6 +1875,8 @@ SECTIONS = {
     "refine": section_refine,
     "text": section_text,
     "presets": section_presets,
+    "batch": section_batch,
+    "psd": section_psd,
     "project": lambda: section_skip("project", "批 2（.desimage）"),
     "enhance": section_enhance,
     "portrait": section_portrait,

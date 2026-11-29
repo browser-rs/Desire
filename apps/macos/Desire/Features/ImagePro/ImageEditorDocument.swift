@@ -697,6 +697,67 @@ final class ImageEditorDocument: ObservableObject {
         commit()
     }
 
+    // MARK: - PSD 图层导入（v0.8.88 批 3 件 9）
+
+    /// 用解析出的 PSD 图层重建文档（只读子集；组按 lsct 分节恢复）。
+    func importPSDLayers(_ parsed: PSDLayerParser.Result) {
+        layers = []
+        bitmaps = [:]
+        masks = [:]
+        groups = [:]
+        canvasSize = CGSize(width: parsed.width, height: parsed.height)
+        pixelFormat = ImagePixelFormat(space: .sRGB,
+                                       bitDepth: parsed.depth == 16 ? 16 : 8)
+        var stack: [UUID] = []
+        for item in parsed.layers {
+            if item.isGroupEnd {
+                if stack.isEmpty == false { stack.removeLast() }
+                continue
+            }
+            if item.isGroupStart {
+                let gid = UUID()
+                groups[gid] = LayerGroup(id: gid,
+                                         name: item.name.isEmpty ? "Group" : item.name)
+                stack.append(gid)
+                continue
+            }
+            guard let bitmap = item.bitmap else { continue }
+            var layer = ImageEditorLayer(id: UUID(),
+                                         name: item.name.isEmpty ? "Layer" : item.name)
+            layer.opacity = item.opacity
+            layer.blend = PSDLayerParser.blend(for: item.blendKey)
+            layer.isVisible = item.visible
+            layer.offset = CGSize(width: item.rect.minX, height: item.rect.minY)
+            layer.groupID = stack.last
+            layers.append(layer)
+            bitmaps[layer.id] = bitmap
+            if let mask = item.mask {
+                masks[layer.id] = mask
+                layers[layers.count - 1].hasMask = true
+            }
+        }
+        if layers.isEmpty {
+            let base = ImageEditorLayer(id: UUID(), name: "Layer 1")
+            layers = [base]
+            bitmaps[base.id] = ImageEditorRaster.transparent(size: canvasSize,
+                                                              format: pixelFormat)
+        }
+        activeLayerID = layers.last!.id
+        selection = ImageEditorSelection()
+        undoStack.removeAll()
+        redoStack.removeAll()
+        historyTitles = []
+        replaySteps.removeAll()
+        redoCount = 0
+        previewAdjust = nil
+        previewFilter = nil
+        compositeCache = nil
+        isDirty = false
+        originalImage = composite()
+        originalName = layers.last?.name ?? "Layer 1"
+        revision += 1
+    }
+
     // MARK: - 文档快照（v0.8.88 批 2 件 2）
 
     struct DocumentSnapshot: Identifiable {

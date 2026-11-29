@@ -28,6 +28,7 @@ struct ImageCanvasView: View {
     @State private var cropDrag: CropDrag?
     @State private var lastCropClick = Date.distantPast
     @State private var combineMode: ImageEditorRaster.SelectionCombine = .replace
+    @State private var selectionPulseAt: Date?
     @State private var retouchStart: CGPoint?
     @State private var retouchLast: CGPoint?
     @State private var hoverCanvas: CGPoint?
@@ -139,6 +140,9 @@ struct ImageCanvasView: View {
             .onChange(of: document.canvasSize) { _, _ in syncContainer(geo.size) }
             .onChange(of: document.revision) { _, _ in
                 syncProbe()
+            }
+            .onChange(of: session.selectionPulse) { _, _ in
+                selectionPulseAt = Date()
             }
             .onChange(of: canvas.zoom) { _, _ in syncProbe() }
             .onChange(of: canvas.pan) { _, _ in syncProbe() }
@@ -267,9 +271,25 @@ struct ImageCanvasView: View {
             TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
                 let phase = timeline.date.timeIntervalSinceReferenceDate
                     .truncatingRemainder(dividingBy: 100) * 9
-                marchingAnts(rect: t.canvasRect(fromBaseRect: bounds),
+                let canvasRect = t.canvasRect(fromBaseRect: bounds)
+                marchingAnts(rect: canvasRect,
                              ellipse: document.selection.isEllipse,
                              phase: phase)
+                // 命令/AI 选区回显（v0.8.87）：1.2s 强调环，之后自然消失。
+                let elapsed = selectionPulseAt.map {
+                    timeline.date.timeIntervalSince($0)
+                } ?? 99
+                if elapsed < 1.2 {
+                    let strength = 1 - elapsed / 1.2
+                    let shape = document.selection.isEllipse
+                        ? AnyShape(Ellipse()) : AnyShape(Rectangle())
+                    shape.stroke(AnyShapeStyle(.tint),
+                                 style: StrokeStyle(lineWidth: 3, dash: [10, 6]))
+                        .frame(width: canvasRect.width, height: canvasRect.height)
+                        .offset(x: canvasRect.minX, y: canvasRect.minY)
+                        .opacity(0.85 * strength)
+                        .allowsHitTesting(false)
+                }
             }
         }
     }
@@ -355,6 +375,11 @@ struct ImageCanvasView: View {
     private func handleCanvasKey(_ key: String) -> Bool {
         if key == "⌘t" {
             beginTransform()
+            return true
+        }
+        if key == "⇧j" {
+            session.tool = .retouch
+            session.retouchMode = .smudge
             return true
         }
         if session.isTransformMode {
@@ -786,11 +811,13 @@ struct ImageCanvasView: View {
             let dist = hypot(base.x - start.x, base.y - start.y)
             let step = max(1, session.brushSize * 0.25)
             var t: CGFloat = 0
+            var previous = start
             while t < dist {
                 t += step
                 let p = CGPoint(x: start.x + (base.x - start.x) * (t / dist),
                                 y: start.y + (base.y - start.y) * (t / dist))
-                applyRetouch(to: p)
+                applyRetouch(to: p, source: previous)
+                previous = p
             }
             retouchLast = base
         case .marquee, .shape, .gradient:
@@ -876,10 +903,10 @@ struct ImageCanvasView: View {
 
     // MARK: - 提交
 
-    /// 一次修饰戳：直接画进常驻上下文（克隆=平移取源，减淡/加深=渐变混合），
+    /// 一次修饰戳：直接画进常驻上下文（克隆/涂抹=平移取源，减淡/加深=渐变混合），
     /// 然后把上下文快照推给文档显示。模糊/锐化留到松手（模式不支持实时）。
-    private func applyRetouch(to point: CGPoint) {
-        guard [.clone, .heal, .dodge, .burn].contains(session.retouchMode),
+    private func applyRetouch(to point: CGPoint, source: CGPoint? = nil) {
+        guard [.clone, .heal, .dodge, .burn, .smudge].contains(session.retouchMode),
               let ctx = session.liveRetouchContext,
               let mask = session.liveRetouchMask,
               let base = session.liveRetouchBase else { return }
@@ -892,9 +919,33 @@ struct ImageCanvasView: View {
         case .clone, .heal:
             if let sample = session.cloneSample {
                 let base2 = session.liveRetouchBase ?? base
-                ctx.draw(base2, in: stampRect.offsetBy(
-                    dx: point.x - sample.x, dy: point.y - sample.y))
+                // 整幅平移后让 clip 裁出落章区。旧写法把整幅图缩进笔刷方块
+                // （draw(_:in:) 会缩放），实时克隆/修复的落章内容是错的。
+                // 翻转空间里画图要内层再翻一次（见 beginLiveRetouch）。
+                ctx.saveGState()
+                ctx.translateBy(x: point.x - sample.x,
+                                y: point.y - sample.y + CGFloat(base2.height))
+                ctx.scaleBy(x: 1, y: -1)
+                ctx.draw(base2, in: CGRect(x: 0, y: 0,
+                                           width: CGFloat(base2.width),
+                                           height: CGFloat(base2.height)))
+                ctx.restoreGState()
             }
+        case .smudge:
+            // 实时涂抹：把当前上下文快照平移 (point - source) 后画回，
+            // 只保留落章区——上一落章的颜色被拖到当前落章。
+            guard let source, source != point, let snapshot = ctx.makeImage() else { break }
+            ctx.saveGState()
+            // 强度 = 每章搬运比例：1.0 会把内容整块推走（硬边），0.7 才拖出
+            // 中间色带；笔刷蒙版本身峰值是 1，不能只靠它表达强度。
+            ctx.setAlpha(CGFloat(max(0.05, min(1, session.retouchStrength))))
+            ctx.translateBy(x: point.x - source.x,
+                            y: point.y - source.y + CGFloat(snapshot.height))
+            ctx.scaleBy(x: 1, y: -1)
+            ctx.draw(snapshot, in: CGRect(x: 0, y: 0,
+                                          width: CGFloat(snapshot.width),
+                                          height: CGFloat(snapshot.height)))
+            ctx.restoreGState()
         case .dodge, .burn:
             let colors = session.retouchMode == .dodge
                 ? [CGColor(gray: 1, alpha: CGFloat(session.retouchStrength) * 0.5),

@@ -186,6 +186,45 @@ case "make":
     emit(["ok": true, "path": path, "w": w, "h": h, "depth": depth,
           "space": option("--space", "sRGB")!, "pattern": pattern])
 
+case "makepsd":
+    // 最小 PSD（8 位 RGB、raw 压缩、无图层信息）：左半红右半蓝。
+    // 用途 = PSD 导入回归（ImageIO 解出合成图，不承诺图层）。
+    guard let path = positionals().first else { fail("makepsd needs <path>") }
+    let w = Int(option("--w", "200")!) ?? 200
+    let h = Int(option("--h", "120")!) ?? 120
+    func be16(_ v: UInt16) -> [UInt8] { [UInt8(v >> 8), UInt8(v & 0xFF)] }
+    func be32(_ v: UInt32) -> [UInt8] {
+        [UInt8((v >> 24) & 0xFF), UInt8((v >> 16) & 0xFF),
+         UInt8((v >> 8) & 0xFF), UInt8(v & 0xFF)]
+    }
+    var bytes: [UInt8] = Array("8BPS".utf8)
+    bytes += be16(1)
+    bytes += [UInt8](repeating: 0, count: 6)
+    bytes += be16(3)
+    bytes += be32(UInt32(h))
+    bytes += be32(UInt32(w))
+    bytes += be16(8)
+    bytes += be16(3)
+    bytes += be32(0)          // color mode data
+    bytes += be32(0)          // image resources
+    bytes += be32(0)          // layer/mask info
+    bytes += be16(0)          // raw compression
+    for channel in 0..<3 {
+        for _ in 0..<h {
+            for x in 0..<w {
+                let left = x < w / 2
+                switch channel {
+                case 0: bytes.append(left ? 255 : 0)
+                case 1: bytes.append(0)
+                default: bytes.append(left ? 0 : 255)
+                }
+            }
+        }
+    }
+    do { try Data(bytes).write(to: URL(fileURLWithPath: path)) }
+    catch { fail("psd write failed: \(error)") }
+    emit(["ok": true, "path": path, "w": w, "h": h, "format": "psd"])
+
 case "read":
     guard let path = positionals().first, let image = loadImage(path) else {
         fail("cannot read image")

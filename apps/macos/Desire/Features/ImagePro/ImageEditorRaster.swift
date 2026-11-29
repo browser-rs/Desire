@@ -1204,6 +1204,19 @@ nonisolated extension ImageEditorRaster {
             effect = blurred(base, radius: max(1, radius * 0.35))
         case .sharpen:
             effect = sharpened(base, amount: 0.8)
+        case .smudge:
+            // 涂抹：源 = 上一落章位置（调用方给），把那里的内容拖到当前落章。
+            // 与 clone 同机制，但源随笔画移动；蒙版峰值 = strength → 连续落章
+            // 逐段搬运颜色，交界处形成中间色带而不是硬拷贝。
+            guard let source, source != point else { return base }
+            let w = base.width, h = base.height
+            guard let ctx = ImagePixelFormat.of(base).makeContext(width: w, height: h)
+            else { return nil }
+            let dx = point.x - source.x
+            let dy = point.y - source.y
+            ctx.draw(base, in: CGRect(x: dx, y: -dy,
+                                      width: CGFloat(w), height: CGFloat(h)))
+            effect = ctx.makeImage()
         }
         guard let effect else { return base }
         return maskedBlend(base: base, effect: effect, mask: mask) ?? base

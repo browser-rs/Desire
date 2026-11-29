@@ -207,6 +207,8 @@ nonisolated struct ImageEditorLayer: Identifiable, Equatable, Sendable {
 /// 修饰模式（迭代 7）。
 nonisolated enum ImageRetouchMode: String, CaseIterable, Sendable {
     case clone, heal, dodge, burn, blur, sharpen
+    /// 涂抹（v0.8.87）：把上一落章位置的内容沿笔画拖到当前落章。
+    case smudge
 
     var localizedTitle: String {
         switch self {
@@ -216,6 +218,7 @@ nonisolated enum ImageRetouchMode: String, CaseIterable, Sendable {
         case .burn: return String(localized: "Burn Tool")
         case .blur: return String(localized: "Blur Tool")
         case .sharpen: return String(localized: "Sharpen Tool")
+        case .smudge: return String(localized: "Smudge")
         }
     }
 }

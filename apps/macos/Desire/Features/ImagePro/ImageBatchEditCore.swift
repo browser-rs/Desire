@@ -17,7 +17,7 @@ nonisolated struct ImageBatchEditJob: Codable, Identifiable, Equatable {
 /// 管线核心：纯数据校验（Foundation-only）。
 nonisolated enum ImageBatchEditCore {
     static let supportedInputExtensions: Set<String> = [
-        "jpg", "jpeg", "png", "heic", "tiff", "tif", "webp", "gif",
+        "jpg", "jpeg", "png", "heic", "tiff", "tif", "webp", "gif", "psd",
     ]
     static let supportedFormats: Set<String> = ["jpeg", "png", "heic"]
 

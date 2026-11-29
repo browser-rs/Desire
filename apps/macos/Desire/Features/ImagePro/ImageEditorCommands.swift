@@ -237,7 +237,7 @@ enum ImageEditorCommands {
             case "retouch":
                 guard let rawMode = (body["mode"] as? String)?.lowercased(),
                       let mode = ImageRetouchMode(rawValue: rawMode) else {
-                    return ["error": "retouch needs mode: clone|heal|dodge|burn|blur|sharpen"]
+                    return ["error": "retouch needs mode: clone|heal|dodge|burn|blur|sharpen|smudge"]
                 }
                 guard let raw = body["points"] as? [[Any]], let pts = Self.points(raw),
                       pts.isEmpty == false else {
@@ -253,17 +253,23 @@ enum ImageEditorCommands {
                 let sample = Self.point(body["sample"])
                 var current = bitmap
                 let first = pts[0]
+                var previousPoint: CGPoint?
                 for p in pts {
                     var source: CGPoint?
-                    if let sample {
+                    if mode == .smudge {
+                        // 涂抹的源 = 上一落章点（不传 sample 也能工作）。
+                        source = previousPoint
+                    } else if let sample {
                         source = CGPoint(x: sample.x + (p.x - first.x),
                                          y: sample.y + (p.y - first.y))
                     }
-                    guard let next = ImageEditorRaster.retouch(current, mode: mode, at: p,
-                                                               radius: max(1, size / 2),
-                                                               strength: strength,
-                                                               source: source) else { continue }
-                    current = next
+                    if let next = ImageEditorRaster.retouch(current, mode: mode, at: p,
+                                                            radius: max(1, size / 2),
+                                                            strength: strength,
+                                                            source: source) {
+                        current = next
+                    }
+                    previousPoint = p
                 }
                 document.replaceActiveBitmap(current, title: mode.localizedTitle)
                 return ["ok": true, "points": pts.count]
@@ -1115,6 +1121,17 @@ enum ImageEditorCommands {
 
     private static func select(body: [String: Any], session: ImageEditorSession,
                                document: ImageEditorDocument) async -> [String: Any] {
+        // 命令/Agent 改选区 → 画布提示脉冲（清除不算；UI 画布自绘不走这里）。
+        let result = await selectCore(body: body, session: session, document: document)
+        if result["error"] == nil,
+           let selection = result["selection"] as? String, selection != "none" {
+            session.pulseSelection()
+        }
+        return result
+    }
+
+    private static func selectCore(body: [String: Any], session: ImageEditorSession,
+                                   document: ImageEditorDocument) async -> [String: Any] {
         let kind = (body["kind"] as? String)?.lowercased() ?? "rect"
         let feather = Self.number(body["feather"]) ?? session.selectionFeather
         let combine = ImageEditorRaster.SelectionCombine(
@@ -1379,6 +1396,7 @@ enum ImageEditorCommands {
             "selection": document.selection.describe,
             "selectionEmpty": document.selection.isEmpty,
             "selectionEllipse": document.selection.isEllipse,
+            "selectionPulse": session.selectionPulse,
             "history": document.historyTitles,
             "redoCount": document.redoCount,
             "dirty": document.isDirty,

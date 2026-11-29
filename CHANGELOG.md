@@ -1,3 +1,25 @@
+## [Unreleased]
+### Changed
+
+- ImagePro 套件 `open_editor` 按完整路径匹配会话：同实例残留同名文件死会话时会选错（save 落到已删临时路径）。
+
+### Fixed
+
+- ImagePro 实时修饰：翻转上下文里底图未再翻转 → 克隆/修复/涂抹一次存盘整层上下镜像；克隆落章还把整幅图缩进笔刷方块（现按整幅平移 + clip 裁落章区）。
+- agent-eval 假端点：工具结果是 content 数组（图片 part）时 preload 探针在 list 上调用 `startswith` 抛异常、连接被重置（E48 首次暴露，修后 E47/E48 30/30）。
+
+
+### Added
+
+- ImagePro 涂抹工具：`retouch mode=smudge` 与画布实时笔画（源 = 上一落章位置，强度控制每章搬运比例）；复用画笔大小/间距/圆度/平滑，⇧J 直达。
+- PSD 导入：拖入/地址栏/打开面板把 `.psd` 交给图片编辑器（ImageIO 解合成图，图层不承诺）；批量编辑与动作回放文件夹也接受 PSD 输入。
+- 命令/Agent 选区回显：改选区后画布闪 1.2s 强调环（与蚂蚁线同形），`/image/state.selectionPulse` 供自动化断言。
+- 修图评估 E47/E48（本地专属 EVAL_E47/E48）：模型经 editImage 驱动动作录制→导出→文件夹回放（两份输出字节一致）；色彩范围选区→调整图层→lookImage mask 自检。
+
+
+
+
+
 ## [v0.8.86] - 2026-11-29
 ### Changed
 

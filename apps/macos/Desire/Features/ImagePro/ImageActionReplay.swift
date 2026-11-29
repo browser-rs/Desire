@@ -368,7 +368,8 @@ enum ImageActionReplay {
                              outputDir: URL, format: String = "png",
                              limit: Int = 100) -> [String: Any] {
         let fm = FileManager.default
-        let extensions: Set<String> = ["png", "jpg", "jpeg", "tif", "tiff", "heic"]
+        let extensions: Set<String> = ["png", "jpg", "jpeg", "tif", "tiff",
+                                       "heic", "psd"]
         guard let entries = try? fm.contentsOfDirectory(at: folder,
                                                         includingPropertiesForKeys: nil)
         else { return ["error": "folder not readable"] }

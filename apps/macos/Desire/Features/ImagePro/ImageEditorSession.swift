@@ -83,6 +83,12 @@ final class ImageEditorSession: ObservableObject {
     @Published var textBackground = false
     @Published var textBackgroundColor: Color = .black
     @Published var wandTolerance: Double = 32
+    /// 命令/AI 改选区后的画布提示脉冲（v0.8.87 件 7 回显）：
+    /// 画布 onChange 后闪一圈强调环；同时进 /image/state 供 E2E 断言。
+    @Published private(set) var selectionPulse = 0
+
+    func pulseSelection() { selectionPulse &+= 1 }
+
     @Published var retouchMode: ImageRetouchMode = .clone
     @Published var retouchStrength: Double = 0.7
     @Published var cloneSample: CGPoint?
@@ -488,7 +494,14 @@ final class ImageEditorSession: ObservableObject {
         else { return }
         ctx.translateBy(x: 0, y: CGFloat(h))
         ctx.scaleBy(x: 1, y: -1)
+        // 外层翻转让落章能用文档坐标（y-down）；CGContextDrawImage 在翻转
+        // 空间里会把图上下镜像，底图必须再做一次内层翻转才正（2026-11-29
+        // 实测：旧写法实时克隆/减淡存盘后整层上下翻转）。
+        ctx.saveGState()
+        ctx.translateBy(x: 0, y: CGFloat(h))
+        ctx.scaleBy(x: 1, y: -1)
         ctx.draw(base, in: CGRect(x: 0, y: 0, width: CGFloat(w), height: CGFloat(h)))
+        ctx.restoreGState()
         liveRetouchContext = ctx
         liveRetouchBase = base
         liveRetouchRadius = brushSize / 2

@@ -257,3 +257,24 @@
   复跑 harness 4129/0 + Release clean 零警告后才发版。
 - **本版未做（留下版）**：涂抹工具、PSD/RAW 导入 spike、多检查器同屏/胶片条、
   自然语言选区画布回显、E47/E48（agent-eval fixture）、人像真实样张正样本。
+
+## 发版后补（v0.8.86 发布后，Unreleased / v0.8.87 候选）
+
+- **件 13 涂抹（完成）**：`retouch mode=smudge` 命令 + 画布实时笔画（源=上一落章，
+  强度=每章搬运比例）；⇧J 直达。顺手修掉实时修饰两个真 bug：翻转上下文底图
+  未再翻转 → 克隆/修复/涂抹存盘整层上下镜像；克隆落章把整幅图缩进笔刷方块。
+  套件新增 retouch 节 5/5。
+- **件 14 PSD/RAW spike（PSD 通过，RAW 不加入）**：自造最小 PSD（8 位 RGB/raw/
+  无图层）+ `sips` 生成的 PSD 双样本，ImageIO 均解出正确合成图（200×120 左右
+  红蓝）；已加入拖入/打开路由、批量编辑输入与动作回放文件夹输入。RAW：ImageIO
+  声明 29 个 raw UTI、RawCamera bundle 1821.40.6 在位，但**本机无 RAW 样张、
+  无法验证解码观感**——按"通过才进"不加入，待有样张再评。
+- **件 7 回显（完成）**：命令/Agent 改选区后画布 1.2s 强调环（与蚂蚁线同形），
+  `/image/state.selectionPulse` 可断言；select 节 6/6（含矩形∩色彩范围、脉冲）。
+- **件 5 E47/E48（完成）**：agent-eval 本地专属（EVAL_E47/E48=1）。E47 模型驱动
+  adjust+filter 录制 → actions export → replayfolder，两份输出字节一致；E48
+  select color → adjust asLayer → lookImage mask。**假端点 preload 探针在图片
+  工具结果（content 数组）上 `startswith` 崩溃**（v0.8.76 遗留）被 E48 暴露并修。
+- **件 11 工作区（余）**：多检查器同屏与胶片条未做——要真机目视布局，留 v0.8.87。
+- **验证**：全量套件 **98/98**（1 节占位）、harness 4129/0、clean Debug 零警告、
+  agent-eval E47/E48 30/30。

@@ -147,6 +147,12 @@ struct ImageEventCatcher: NSViewRepresentable {
             ImageEditorDebug.lastStamp["evtKeyIsFR"] =
                 (window?.firstResponder === self)
             #endif
+            // ⇧J = 涂抹（v0.8.87）：handleKey 只拿字符，Shift 要在事件层区分。
+            if event.modifierFlags.contains(.shift),
+               chars?.lowercased() == "j",
+               onKey?("⇧j") == true {
+                return
+            }
             let commandReturn = event.modifierFlags.contains(.command) && chars == "\r"
             if (event.modifierFlags.intersection(blockers).isEmpty || commandReturn),
                let chars,

@@ -147,7 +147,9 @@ extension BrowsingActions {
     /// 表格类型（v0.8.12 旗舰 A）：拖入/本地打开进表格查看器。
     static let tableExtensions: Set<String> = ["csv", "tsv", "xlsx"]
     /// 图片类型（v0.8.12 旗舰 D）：拖入/本地打开进图片编辑器。
-    static let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "heic", "tiff", "gif"]
+    /// `psd` 走 ImageIO 的合成图（v0.8.87 spike 实测像素正确）；图层不进编辑器。
+    static let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "heic", "tiff",
+                                               "gif", "psd"]
     /// JSON 家族（v0.8.26）：JSON 查看器（格式化/树形着色/导出）。
     static let jsonExtensions: Set<String> = ["json", "jsonl", "ndjson", "jsonlines", "geojson"]
     /// 演示文稿（v0.8.26）：pptx 解析大纲；ppt 给"另存为 pptx"提示。

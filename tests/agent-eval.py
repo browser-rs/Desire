@@ -284,7 +284,11 @@ c.addEventListener('click', function(ev) {
         _tool_names = [(t.get("function") or {}).get("name") for t in _tools]
         # 只看**本轮**（last_user 之后）：同一会话里上一轮直通插入的消息留在历史里，
         # 扫整个会话会把"这轮没预加载"误判成预加载（E29 重复场景实测）。
-        _preload = any(m.get("role") == "tool" and (m.get("content") or "").startswith("[重复任务")
+        # 注意：图片工具结果的 content 是 part 数组（list）——只对字符串查前缀，
+        # 否则 AttributeError 会打死 handler 线程、连接被重置（E48 实测 -1005）。
+        _preload = any(m.get("role") == "tool"
+                       and isinstance(m.get("content"), str)
+                       and m["content"].startswith("[重复任务")
                        for m in round_msgs)
         REQUESTS.append({"model": model, "system": system_text[:160], "lastUser": mode_text[:64],
                          "imageParts": image_parts, "visionLabels": vision_labels,
@@ -895,6 +899,70 @@ c.addEventListener('click', function(ev) {
             else:
                 emit_tool("call_look1", "editImage",
                           {"action": "lookImage", "params": json.dumps({"mode": "canvas"})})
+            return
+
+        # REPLAYFIX / NLSELECT（v0.8.87 E47/E48，本地专属）：模型驱动
+        # 动作录制回放 与 色彩范围选区+调整图层+mask 自检。
+        replay_branch = "REPLAYFIX" in mode_text or "NLSELECT" in mode_text
+        if replay_branch:
+            def emit_replay(call_id, args):
+                call = {"index": 0, "id": call_id, "type": "function",
+                        "function": {"name": "editImage", "arguments": json.dumps(args)}}
+                chunk = {"id": "chatcmpl-replay", "object": "chat.completion.chunk",
+                         "created": int(time.time()), "model": model,
+                         "choices": [{"index": 0,
+                                      "delta": {"role": "assistant", "tool_calls": [call]},
+                                      "finish_reason": None}]}
+                self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+                done = {"id": "chatcmpl-replay", "object": "chat.completion.chunk",
+                        "created": int(time.time()), "model": model,
+                        "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]}
+                self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+                self.wfile.write(b"data: [DONE]\n\n")
+                self.wfile.flush(); self.close_connection = True
+
+            def reply_replay(text):
+                chunk = {"id": "chatcmpl-replay", "object": "chat.completion.chunk",
+                         "created": int(time.time()), "model": model,
+                         "choices": [{"index": 0,
+                                      "delta": {"role": "assistant", "content": text},
+                                      "finish_reason": None}]}
+                self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+                done = {"id": "chatcmpl-replay", "object": "chat.completion.chunk",
+                        "created": int(time.time()), "model": model,
+                        "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}
+                self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+                self.wfile.write(b"data: [DONE]\n\n")
+                self.wfile.flush(); self.close_connection = True
+
+            if "REPLAYFIX" in mode_text:
+                if edit_calls >= 4:
+                    reply_replay("REPLAYFIX-DONE")
+                elif edit_calls == 3:
+                    emit_replay("call_rf4", {"action": "actions", "params": json.dumps(
+                        {"op": "replayfolder", "folder": "/tmp/eval-replay/in",
+                         "output": "/tmp/eval-replay/out", "format": "png"})})
+                elif edit_calls == 2:
+                    emit_replay("call_rf3", {"action": "actions", "params": json.dumps(
+                        {"op": "export", "path": "/tmp/eval-replay/steps.json"})})
+                elif edit_calls == 1:
+                    emit_replay("call_rf2", {"action": "filter", "params": json.dumps(
+                        {"name": "mono"})})
+                else:
+                    emit_replay("call_rf1", {"action": "adjust", "params": json.dumps(
+                        {"brightness": 0.08})})
+            else:
+                if edit_calls >= 3:
+                    reply_replay("NLSELECT-DONE")
+                elif edit_calls == 2:
+                    emit_replay("call_ns3", {"action": "lookImage",
+                                             "params": json.dumps({"mode": "mask"})})
+                elif edit_calls == 1:
+                    emit_replay("call_ns2", {"action": "adjust", "params": json.dumps(
+                        {"brightness": 0.05, "asLayer": True})})
+                else:
+                    emit_replay("call_ns1", {"action": "select", "params": json.dumps(
+                        {"kind": "color", "color": "#FF0000", "tolerance": 40})})
             return
 
         # 白板契约（E8，0.6.7）：一条消息连发 10 个 whiteboard/screenshot 调用——
@@ -2322,6 +2390,112 @@ def case_look_image():
             pass
 
 
+def write_split_png(path, w, h, left_rgb, right_rgb):
+    """左半/右半双色 PNG（E47/E48 的确定性 fixture）。"""
+    import struct as _struct
+    import zlib as _zlib
+
+    def chunk(typ, data):
+        return (_struct.pack(">I", len(data)) + typ + data
+                + _struct.pack(">I", _zlib.crc32(typ + data) & 0xFFFFFFFF))
+    rows = []
+    for _ in range(h):
+        row = b"\x00"
+        for x in range(w):
+            row += bytes(left_rgb if x < w // 2 else right_rgb)
+        rows.append(row)
+    ihdr = _struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr)
+                + chunk(b"IDAT", _zlib.compress(b"".join(rows)))
+                + chunk(b"IEND", b""))
+
+
+def case_action_replay_agent():
+    """E47 动作回放（v0.8.87，本地专属 EVAL_E47=1）：模型经 editImage 录
+    adjust+filter → actions export → actions replayfolder；断言动作 JSON、
+    两份输出字节一致（确定性回放）、与输入不同。"""
+    import shutil
+    base = "/tmp/eval-replay"
+    shutil.rmtree(base, ignore_errors=True)
+    os.makedirs(base + "/in", exist_ok=True)
+    src = base + "/src.png"
+    write_split_png(src, 64, 64, (200, 30, 30), (30, 30, 200))
+    for name in ("a.png", "b.png"):
+        shutil.copyfile(src, os.path.join(base, "in", name))
+    bridge("POST", "/navigate", body={"url": "file://" + src})
+    time.sleep(1.5)
+    state = bridge("GET", "/image/state")
+    check("E47 编辑器已打开", state.get("ok") is True and state.get("width") == 64)
+    try:
+        msgs = run_case("EVAL-REPLAYFIX 录动作并回放到文件夹")
+        _, assistant, _ = last_exchange(msgs)
+        check("E47 模型走完回放", (assistant.get("content") or "") == "REPLAYFIX-DONE")
+        steps_path = base + "/steps.json"
+        check("E47 动作 JSON 已导出", os.path.exists(steps_path))
+        actions = []
+        if os.path.exists(steps_path):
+            with open(steps_path) as f:
+                payload = json.load(f)
+            actions = [s.get("action") for s in payload.get("steps") or []]
+        check("E47 录制含 adjust+filter",
+              "adjust" in actions and "filter" in actions)
+        out_dir = base + "/out"
+        outs = sorted(os.listdir(out_dir)) if os.path.isdir(out_dir) else []
+        check("E47 回放产出两张", len(outs) == 2)
+        if len(outs) == 2:
+            blobs = [open(os.path.join(out_dir, n), "rb").read() for n in outs]
+            check("E47 回放确定性（两输出字节一致）", blobs[0] == blobs[1])
+            with open(src, "rb") as f:
+                check("E47 回放确实改了像素（与输入不同）", blobs[0] != f.read())
+        turn = json.loads(bridge("GET", "/agent/trace")["jsonl"].split("\n")[-1])
+        steps = turn.get("steps") or []
+        acts = [s for s in steps if s.get("action") == "editImage"
+                and "actions" in json.dumps(s.get("args") or "")]
+        check("E47 轨迹含 actions 调用且无 Error",
+              len(acts) >= 2
+              and all(not (s.get("result") or "").startswith("Error:") for s in acts))
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+def case_natural_language_selection():
+    """E48 自然语言选区（v0.8.87，本地专属 EVAL_E48=1）：模型说"选中红色并
+    调亮"→ select color → adjust asLayer → lookImage mask 自检；断言选区非空、
+    调整图层落位、vision 拿到蒙版图、画布脉冲计数递增。"""
+    import shutil
+    base = "/tmp/eval-nlselect"
+    shutil.rmtree(base, ignore_errors=True)
+    os.makedirs(base, exist_ok=True)
+    src = base + "/nl.png"
+    write_split_png(src, 200, 120, (220, 20, 20), (20, 20, 220))
+    bridge("POST", "/navigate", body={"url": "file://" + src})
+    time.sleep(1.5)
+    state = bridge("GET", "/image/state")
+    check("E48 编辑器已打开", state.get("ok") is True and state.get("width") == 200)
+    try:
+        msgs = run_case("EVAL-NLSELECT 选中红色并调亮")
+        _, assistant, _ = last_exchange(msgs)
+        check("E48 模型走完闭环", (assistant.get("content") or "") == "NLSELECT-DONE")
+        state = bridge("GET", "/image/state")
+        layers = state.get("layers") or []
+        check("E48 调整图层已落位",
+              any(l.get("adjustment") is True for l in layers))
+        check("E48 选区存在", state.get("selectionEmpty") is False)
+        check("E48 画布回显脉冲已触发", (state.get("selectionPulse") or 0) > 0)
+        turn = json.loads(bridge("GET", "/agent/trace")["jsonl"].split("\n")[-1])
+        steps = turn.get("steps") or []
+        selects = [s for s in steps if s.get("action") == "editImage"
+                   and "select" in json.dumps(s.get("args") or "")]
+        looks = [s for s in steps if s.get("action") == "editImage"
+                 and "lookImage" in json.dumps(s.get("args") or "")]
+        check("E48 轨迹含色彩范围选区", len(selects) == 1)
+        check("E48 lookImage mask 返回图片",
+              len(looks) == 1 and (looks[0].get("result") or "").startswith("data:image/"))
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
 def case_image_tool_contract():
     """E16 图片工具失败回执（v0.8.44）：不存在路径的 mergeImages/cropImage
     全部走统一 Error: 约定，轨迹标记 threwError。"""
@@ -3154,7 +3328,11 @@ CASES = [("E1 plain-echo", case_plain_echo),
          ("E37 budget-stop", case_budget_stop),
          ("E38 schedule-catchup", case_schedule_catchup),
          ("E39 notification-actions", case_notification_actions),
-         ("E40 chain-failure-recovery", case_chain_failure)]
+         ("E40 chain-failure-recovery", case_chain_failure),
+         ("E47 action-replay（本地专属，EVAL_E47=1 开启；浏览器依赖）",
+          case_action_replay_agent),
+         ("E48 nl-selection（本地专属，EVAL_E48=1 开启；浏览器依赖）",
+          case_natural_language_selection)]
 
 results = []
 ONLY = set()
@@ -3234,6 +3412,13 @@ def main():
             if case is case_look_image and os.environ.get("EVAL_E19") != "1":
                 # 同上：E19 要 /navigate 开编辑器 + 真实修图回合（本地专属）。
                 results.append((name + " — CI 跳过（本地 EVAL_E19=1 运行）", True, ""))
+                continue
+            if case is case_action_replay_agent and os.environ.get("EVAL_E47") != "1":
+                # E47 要 /navigate 开编辑器 + 真实回合（本地专属，同 E19）。
+                results.append((name + " — CI 跳过（本地 EVAL_E47=1 运行）", True, ""))
+                continue
+            if case is case_natural_language_selection and os.environ.get("EVAL_E48") != "1":
+                results.append((name + " — CI 跳过（本地 EVAL_E48=1 运行）", True, ""))
                 continue
             if case is case_look_click_canvas and os.environ.get("EVAL_E20") != "1":
                 # 同上：E20 要 /navigate 开 fixture 页 + 真实视觉点击回合（本地专属）。

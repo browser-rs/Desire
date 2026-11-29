@@ -149,14 +149,17 @@ def open_editor(path):
     if res.get("error"):
         raise RuntimeError(f"open-file: {res['error']}")
     name = os.path.basename(str(path))
+    target = os.path.abspath(str(path))
     deadline = time.time() + 25
     while time.time() < deadline:
         st = bridge("GET", "/image/state")
         if st.get("ok"):
             f = st.get("file") or ""
-            if os.path.basename(f) == name and st.get("width"):
+            if os.path.abspath(f) == target and st.get("width"):
+                # 按完整路径匹配会话：同一实例里可能残留上一轮同名文件的
+                # 死会话（临时目录已删），按 basename 会选错 → save 落到旧路径。
                 for entry in st.get("sessions") or []:
-                    if os.path.basename(entry.get("file") or "") == name:
+                    if os.path.abspath(entry.get("file") or "") == target:
                         SESSIONS[name] = entry["id"]
                         return st
         time.sleep(0.35)
@@ -496,6 +499,24 @@ def section_tools():
           avail is True and restored and restored[0] > 230 and restored[1] < 60,
           f"avail={avail} rgba={restored}")
 
+    # PSD 导入（v0.8.87 spike）：ImageIO 解合成图；图层不承诺。
+    psd = WORK / "t_import.psd"
+    probe("makepsd", str(psd), "--w", "200", "--h", "120")
+    open_editor(psd)
+    st_psd = state_of(psd)
+    psd_png = WORK / "t_import_out.png"
+    edit(psd, action="export", path=str(psd_png), format="png")
+    time.sleep(0.2)
+    left = pixel(psd_png, 40, 60) or [0, 0, 0, 0]
+    right = pixel(psd_png, 160, 60) or [0, 0, 0, 0]
+    check(S, "PSD：ImageIO 解合成图打开（200×120，左红右蓝）",
+          near(st_psd.get("width", 0), 200, 1)
+          and near(st_psd.get("height", 0), 120, 1)
+          and left[0] > 230 and left[2] < 40
+          and right[2] > 230 and right[0] < 40,
+          f"size={st_psd.get('width')}x{st_psd.get('height')} "
+          f"left={left} right={right}")
+
     if not ACTIVE:
         for name in ["合成事件：拖拽选框 → bounds≈150×100",
                      "合成事件：画笔画线 → 中点非白",
@@ -817,6 +838,59 @@ def section_brush():
           f"brush={st.get('brush')}")
 
 
+# ── retouch 节（v0.8.87：涂抹）──────────────────────────────
+
+def section_retouch():
+    S = "retouch"
+    # blocks 的红色块右缘在 x=300（y 100…250），其右是白底。
+    # 从红块内部向右拖：涂抹应把红色沿笔画拖进白底，交界处出现中间色带。
+    fixture = make_fixture("r_smudge.png", pattern="blocks")
+    open_editor(fixture)
+    before = pixel(fixture, 315, 175)
+    pts = [[x, 175] for x in range(250, 381, 6)]
+    res = edit(fixture, action="retouch", mode="smudge", points=pts,
+               size=40, strength=0.8)
+    save(fixture)
+    far = pixel(fixture, 400, 50) or [0, 0, 0, 0]
+    xs = list(range(295, 401, 4))
+    samples = read_pixels(fixture, [(x, 175) for x in xs]).get("samples") or []
+    band = [s for s in samples
+            if (s.get("rgba") or [0])[0] > 180 and 25 < (s.get("rgba") or [0])[2] < 235]
+    check(S, "涂抹：命令接受 mode=smudge 并逐点落章",
+          res.get("ok") is True and res.get("points") == len(pts),
+          f"res={res}")
+    check(S, "涂抹：红/白交界出现中间色带（≥3 点 b 25…235）",
+          len(band) >= 3,
+          f"before={before} band={[(s['x'], s['rgba']) for s in band[:4]]} "
+          f"total={len(band)}")
+    check(S, "涂抹：笔画外不受影响（远处仍白）",
+          far[0] > 245 and far[1] > 245 and far[2] > 245, f"far={far}")
+
+    if not ACTIVE:
+        RESULTS.append((S, "涂抹：画布实时笔画（合成事件）", "skip", "实例未激活"))
+        print("- 涂抹：画布实时笔画（跳过：实例未激活）")
+        return
+    live = make_fixture("r_smudge_live.png", pattern="blocks")
+    open_editor(live)
+    # 单点 retouch 只设工具/模式（无源 → 不落章），再用合成拖拽走实时路径。
+    edit(live, action="retouch", mode="smudge", points=[[250, 175]])
+    time.sleep(0.3)
+    synth_drag(live, (250, 175), (380, 175))
+    save(live)
+    # 底图朝向回归：红块仍在 y=175（实时上下文修过上下镜像，存盘不得翻）。
+    top_red = pixel(live, 200, 175) or [0, 0, 0, 0]
+    bottom_blue = pixel(live, 200, 450) or [0, 0, 0, 0]
+    live_samples = read_pixels(live, [(x, 175) for x in xs]).get("samples") or []
+    live_band = [s for s in live_samples
+                 if (s.get("rgba") or [0])[0] > 180 and 25 < (s.get("rgba") or [0])[2] < 235]
+    check(S, "涂抹：画布实时笔画交织中间色带（≥3 点 b 25…235）",
+          len(live_band) >= 3, f"total={len(live_band)}")
+    check(S, "实时修饰：存盘不翻转（红块仍在顶部 y=175）",
+          top_red[0] > 230 and top_red[2] < 40
+          and bottom_blue[2] > 230 and bottom_blue[0] < 40,
+          f"top={top_red} bottom={bottom_blue}")
+
+
 # ── transform 节（批 3 件 5：命令面；画布 ⌘T 手柄待解锁实测）──
 
 def section_transform():
@@ -1021,6 +1095,22 @@ def section_select():
     check(S, "色彩范围 + 加选：蓝+绿两块都在",
           b is not None and b[0] <= 104 and b[2] >= 590,
           f"bbox={b}")
+
+    # 5) 交集：矩形 ∩ 色彩范围（"选中某块里的红色"的确定性形态）
+    edit(fixture, action="select", kind="rect", rect=[150, 120, 100, 80])
+    edit(fixture, action="select", kind="color", color="#FF0000",
+         tolerance=40, mode="intersect")
+    b = mask_bounds(fixture, "sel_intersect_mask.png")
+    check(S, "矩形 ∩ 色彩范围：只剩交集（≈100×80）",
+          b is not None and near(b[0], 150, 4) and near(b[1], 120, 4)
+          and near(b[2], 100, 4) and near(b[3], 80, 4), f"bbox={b}")
+
+    # 6) 回显脉冲：命令改选区 → state.selectionPulse 递增
+    p0 = state_of(fixture).get("selectionPulse", 0)
+    edit(fixture, action="select", kind="all")
+    p1 = state_of(fixture).get("selectionPulse", 0)
+    check(S, "选区回显：命令改选区触发画布脉冲（计数递增）",
+          isinstance(p1, int) and p1 > p0, f"before={p0} after={p1}")
 
 
 # ── enhance 节（v0.8.86 批 1：超分/文档增强/输出锐化）──────
@@ -1255,6 +1345,7 @@ SECTIONS = {
     "layers": section_layers,
     "transform": section_transform,
     "brush": section_brush,
+    "retouch": section_retouch,
     "select": section_select,
     "project": lambda: section_skip("project", "批 2（.desimage）"),
     "enhance": section_enhance,

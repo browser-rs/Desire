@@ -120,6 +120,10 @@ enum VideoProCommands {
                 return ["ok": true, "points": points.count]
             case "keyframe":
                 return try keyframeOp(body, store: store)
+            case "color":
+                return try colorOp(body, store: store)
+            case "frame":
+                return try await currentFrame(body, store: store)
             case "transition":
                 guard let left = Self.uuid(body["left"]),
                       let right = Self.uuid(body["right"]) else {
@@ -275,6 +279,7 @@ enum VideoProCommands {
                  "quarterTurns": clip.quarterTurns,
                  "envelope": clip.volumeEnvelope.count,
                  "keyframes": keyframeDicts(clip),
+                 "color": colorDict(clip.colorGrade),
                  "selected": store.multiSelection.contains(clip.id) || store.selectedClipID == clip.id]
             }
         }
@@ -317,10 +322,21 @@ enum VideoProCommands {
     /// 全部命令名（state.capabilities 的唯一来源；新增 case 必须同步这里）。
     static let actionNames: [String] = [
         "state", "new", "addmedia", "addclip", "addtext", "split", "trim", "move",
-        "delete", "select", "setclip", "envelope", "keyframe", "transition", "track",
-        "play", "zoom", "undo", "export", "addsubtitles", "exportsubtitles",
-        "draft", "save", "load",
+        "delete", "select", "setclip", "envelope", "keyframe", "color", "frame",
+        "transition", "track", "play", "zoom", "undo", "export", "addsubtitles",
+        "exportsubtitles", "draft", "save", "load",
     ]
+
+    /// 调色的 JSON 形态（state 用）：中性 = NSNull。
+    private static func colorDict(_ grade: TimelineCore.ColorGrade?) -> Any {
+        guard let grade else { return NSNull() }
+        return ["exposure": grade.exposure, "contrast": grade.contrast,
+                "saturation": grade.saturation, "warmth": grade.warmth,
+                "tint": grade.tint, "highlights": grade.highlights,
+                "shadows": grade.shadows, "sharpen": grade.sharpen,
+                "vignette": grade.vignette, "preset": grade.preset.rawValue,
+                "lut": grade.lutPath, "lutIntensity": grade.lutIntensity]
+    }
 
     /// 关键帧的 JSON 形态（state / keyframe list 共用）。
     private static func keyframeDicts(_ clip: TimelineCore.Clip) -> [[String: Any]] {
@@ -568,6 +584,109 @@ enum VideoProCommands {
         default:
             throw VideoProError(message: "keyframe op must be add|move|remove|clear|list")
         }
+    }
+
+    /// 调色（v0.8.89）：op set（默认，缺省字段保持现值）/ preset / clear / lut / lutoff。
+    /// - set：id + exposure/contrast/saturation/warmth/tint/highlights/shadows/
+    ///   sharpen/vignette/lutIntensity（只给要改的字段；全中性自动清除）。
+    /// - preset：id + name: none|mono|warm|cool|film|clarity
+    /// - lut：id + path（.cube 复制进受管目录）；lutoff：id（移除 LUT）
+    private static func colorOp(_ body: [String: Any],
+                                store: VideoEditorStore) throws -> [String: Any] {
+        let op = (body["op"] as? String)?.lowercased() ?? "set"
+        guard let id = Self.uuid(body["id"]) else {
+            throw VideoProError(message: "color needs id (clip)")
+        }
+        guard let (_, clip) = clipPair(in: store.project, id: id) else {
+            throw VideoProError(message: "clip not found")
+        }
+        var grade = clip.colorGrade ?? TimelineCore.ColorGrade()
+        switch op {
+        case "set", "update":
+            let fields: [(String, WritableKeyPath<TimelineCore.ColorGrade, Double>)] = [
+                ("exposure", \TimelineCore.ColorGrade.exposure),
+                ("contrast", \TimelineCore.ColorGrade.contrast),
+                ("saturation", \TimelineCore.ColorGrade.saturation),
+                ("warmth", \TimelineCore.ColorGrade.warmth),
+                ("tint", \TimelineCore.ColorGrade.tint),
+                ("highlights", \TimelineCore.ColorGrade.highlights),
+                ("shadows", \TimelineCore.ColorGrade.shadows),
+                ("sharpen", \TimelineCore.ColorGrade.sharpen),
+                ("vignette", \TimelineCore.ColorGrade.vignette),
+                ("lutIntensity", \TimelineCore.ColorGrade.lutIntensity),
+            ]
+            var changed = 0
+            for (name, keyPath) in fields {
+                if let value = Self.number(body[name]) {
+                    grade[keyPath: keyPath] = value
+                    changed += 1
+                }
+            }
+            guard changed > 0 else {
+                throw VideoProError(message: "color set needs at least one of: "
+                                    + fields.map(\.0).joined(separator: ", "))
+            }
+            grade.preset = .custom
+        case "preset":
+            guard let raw = (body["name"] as? String)?.lowercased(),
+                  let preset = TimelineCore.ColorPreset(rawValue: raw) else {
+                throw VideoProError(message: "color preset name must be none|mono|warm|cool|film|clarity")
+            }
+            grade = TimelineCore.ColorGrade.applying(preset: preset, to: grade)
+        case "clear":
+            grade = TimelineCore.ColorGrade()
+        case "lut":
+            guard let rawPath = body["path"] as? String, !rawPath.isEmpty else {
+                throw VideoProError(message: "color lut needs path (.cube)")
+            }
+            let source = URL(fileURLWithPath: (rawPath as NSString).expandingTildeInPath)
+            guard FileManager.default.fileExists(atPath: source.path) else {
+                throw VideoProError(message: "lut file not found: \(source.lastPathComponent)")
+            }
+            let managed: URL
+            do {
+                managed = try ColorGrading.importLUT(from: source)
+                _ = try ColorGrading.loadLUT(path: managed.path)
+            } catch {
+                throw VideoProError(message: "lut parse failed: \(error.localizedDescription)")
+            }
+            grade.lutPath = managed.path
+            grade.lutIntensity = 1
+            grade.preset = .custom
+        case "lutoff":
+            grade.lutPath = ""
+        default:
+            throw VideoProError(message: "color op must be set|preset|clear|lut|lutoff")
+        }
+        guard let next = TimelineCore.setColorGrade(store.project, clipID: id, grade: grade) else {
+            throw VideoProError(message: "color rejected")
+        }
+        store.commit(next)
+        let saved = TimelineCore.clip(next, withID: id)?.1.colorGrade
+        return ["ok": true, "color": colorDict(saved)]
+    }
+
+    /// 抽当前帧（v0.8.89）：预览同一条 compositor 渲染 PNG。`dataURI` 回给
+    /// Agent 看；`outPath` 可选落盘（E2E 用它做「预览 vs 导出」对照）。
+    private static func currentFrame(_ body: [String: Any],
+                                     store: VideoEditorStore) async throws -> [String: Any] {
+        let at = Self.number(body["at"]) ?? store.playhead
+        let rendered: (data: Data, size: CGSize)
+        do {
+            rendered = try await VideoEditorStore.frameImage(project: store.project, at: at)
+        } catch {
+            throw VideoProError(message: "frame render failed: \(error.localizedDescription)")
+        }
+        var result: [String: Any] = ["ok": true, "at": at,
+                                     "width": Int(rendered.size.width),
+                                     "height": Int(rendered.size.height),
+                                     "dataURI": "data:image/png;base64," + rendered.data.base64EncodedString()]
+        if let outPath = body["outPath"] as? String, !outPath.isEmpty {
+            let url = URL(fileURLWithPath: (outPath as NSString).expandingTildeInPath)
+            try rendered.data.write(to: url)
+            result["path"] = url.path
+        }
+        return result
     }
 
     private static func trackOp(_ body: [String: Any], store: VideoEditorStore) throws -> [String: Any] {

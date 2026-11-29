@@ -9,10 +9,12 @@
   4. 批量裁剪/拼接（/video/batch + Jobs 台账）；
   5. 关键帧（v0.8.89）：导出抽帧断言位置 X/Y 方向、缩放绕中心、旋转方向、
      不透明度、ease 与 linear 中点不同、hold 保持、裁边重定基、增删移/撤销、
-     capabilities 与命令表零差异。
+     capabilities 与命令表零差异；
+  6. 调色/LUT（v0.8.89）：曝光/色温/黑白/暗角、identity 与 R↔B LUT、预览抽帧
+     vs 导出抽帧、调色与关键帧共存、错误回执。
 
 它只创建并关闭**自己**的工具页标签，不碰用户已有标签；临时文件放 /tmp。
-用法：python3 tests/video-pro-e2e.py [main|keyframes]（缺省全跑）
+用法：python3 tests/video-pro-e2e.py [main|keyframes|color]（缺省全跑）
 """
 import json
 import os
@@ -63,10 +65,19 @@ def ffprobe_duration(path):
 
 def make_fixtures():
     os.makedirs(TMP, exist_ok=True)
-    # 旋转方向用：左红右蓝（无音轨即可，不进音频用例）
+    # 调色/方向 fixture 显式打 bt709 标签：内置合成器（passthrough 改标）与 CI
+    # 合成器（真转换）只有在源标签明确时才一致；未标签 SD 素材会被前者改标、被后者
+    # 按 601 转换（实测约 7/255，属存量色彩管理取舍，见批 1-2 记录）。
+    TAGS = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+            "-color_range", "tv"]
+    # 调色基线：均匀灰（曝光/色温/暗角的判据是平均亮度）
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=gray:s=320x180:d=3:r=24",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", *TAGS, "-y", os.path.join(TMP, "gray.mp4")],
+                   check=True)
+    # 旋转方向/调色：左红右蓝（无音轨即可，不进音频用例）
     subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=320x180:d=3:r=24",
                     "-vf", "drawbox=x=160:y=0:w=160:h=180:color=blue:t=fill",
-                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-y", os.path.join(TMP, "half.mp4")],
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", *TAGS, "-y", os.path.join(TMP, "half.mp4")],
                    check=True)
     for name, color in (("a.mp4", "red"), ("b.mp4", "blue")):
         path = os.path.join(TMP, name)
@@ -133,6 +144,10 @@ def main():
         return 1
     if SECTION == "keyframes":
         section_keyframes()
+        close_created_tabs()
+        return report()
+    if SECTION == "color":
+        section_color()
         close_created_tabs()
         return report()
 
@@ -265,6 +280,8 @@ def main():
 
     if SECTION in ("all", "keyframes"):
         section_keyframes()
+    if SECTION in ("all", "color"):
+        section_color()
 
     close_created_tabs()
     return report()
@@ -519,6 +536,201 @@ def section_keyframes():
 def frames_id(clip_id, prop, time):
     frames = next(c for c in state()["clips"] if c["id"] == clip_id)["keyframes"]
     return next(f["id"] for f in frames if f["property"] == prop and abs(f["time"] - time) < 1e-6)
+
+
+def frame_bytes(path, at, width=320, height=180):
+    """抽一帧指定尺寸的 RGB 字节（ffmpeg 解码）。"""
+    out = subprocess.run(
+        ["ffmpeg", "-v", "error", "-ss", str(at), "-i", path, "-frames:v", "1",
+         "-vf", f"scale={width}:{height}", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+        capture_output=True).stdout
+    if len(out) < width * height * 3:
+        # 回退：不缩放的原始帧（源就是 width×height 时可用）
+        out = subprocess.run(
+            ["ffmpeg", "-v", "error", "-ss", str(at), "-i", path, "-frames:v", "1",
+             "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True).stdout
+    return out
+
+
+def rgb_stats(buf):
+    px = [(buf[i], buf[i + 1], buf[i + 2]) for i in range(0, len(buf), 3)]
+    n = len(px)
+    return {c: round(sum(p[k] for p in px) / n, 1) for k, c in enumerate("rgb")}
+
+
+def mean_abs_diff(a, b):
+    n = min(len(a), len(b))
+    return round(sum(abs(a[i] - b[i]) for i in range(n)) / n, 2)
+
+
+def region_mean(buf, x0, x1, y0, y1, w=320):
+    total = count = 0
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            i = (y * w + x) * 3
+            total += buf[i] + buf[i + 1] + buf[i + 2]
+            count += 3
+    return total / max(1, count)
+
+
+def write_luts():
+    """identity（对照）与 R↔B 交换（非对称，能验证红最快的数据布局）。"""
+    ident = ["LUT_3D_SIZE 2", "0 0 0", "1 0 0", "0 1 0", "1 1 0",
+             "0 0 1", "1 0 1", "0 1 1", "1 1 1"]
+    swap = ["LUT_3D_SIZE 2", "0 0 0", "0 0 1", "0 1 0", "0 1 1",
+            "1 0 0", "1 0 1", "1 1 0", "1 1 1"]
+    for name, lines in (("identity.cube", ident), ("swap_rb.cube", swap)):
+        with open(os.path.join(TMP, name), "w", encoding="utf-8") as fh:
+            fh.write("TITLE \"%s\"\n" % name)
+            fh.write("\n".join(lines) + "\n")
+
+
+def single_clip_project(fixture):
+    edit(action="new")
+    edit(action="addclip", path=os.path.join(TMP, fixture))
+    return next(c for c in state()["clips"] if c["kind"] == "video")
+
+
+def export_grade(clip, name):
+    out = os.path.join(TMP, name)
+    if os.path.exists(out):
+        os.remove(out)
+    r = edit(action="export", path=out)
+    check("导出 " + name, r.get("ok") is True and os.path.exists(out), r)
+    return out
+
+
+def section_color():
+    """调色：导出抽帧是判据。灰片/左红右蓝片 + identity/R↔B 交换 LUT。"""
+    write_luts()
+    # 基线：不调色（内置合成器）
+    clip = single_clip_project("gray.mp4")
+    baseline = export_grade(clip, "color_base.mp4")
+    base_buf = frame_bytes(baseline, 1.0)
+    check("灰片基线亮度≈128", base_buf and abs(rgb_stats(base_buf)["r"] - 128) <= 18,
+          base_buf and rgb_stats(base_buf))
+    # 曝光 +1：平均亮度 ≥ +20%
+    edit(action="color", id=clip["id"], exposure=1)
+    s = state()
+    graded = next(c for c in s["clips"] if c["id"] == clip["id"])["color"]
+    check("color set 回执/state", graded and graded["exposure"] == 1 and graded["preset"] == "custom", graded)
+    exposed = export_grade(clip, "color_exposure.mp4")
+    exp_buf = frame_bytes(exposed, 1.0)
+    if base_buf and exp_buf:
+        b, e = rgb_stats(base_buf)["r"], rgb_stats(exp_buf)["r"]
+        check("曝光 +1 亮度 +≥20%", e >= b * 1.2, (b, e))
+    else:
+        check("曝光 +1 亮度 +≥20%", False, "no frames")
+    # 预览抽帧（frame 命令）与导出抽帧同参数差异小
+    preview_png = os.path.join(TMP, "color_preview.png")
+    r = edit(action="frame", at=1.0, outPath=preview_png)
+    check("frame 回执带 PNG", r.get("ok") and r.get("width") == 320 and os.path.exists(preview_png), r.get("width"))
+    if exp_buf:
+        prev_buf = frame_bytes(preview_png, 0)
+        check("预览抽帧 vs 导出抽帧差异 ≤6/255", prev_buf and mean_abs_diff(prev_buf, exp_buf) <= 6,
+              prev_buf and mean_abs_diff(prev_buf, exp_buf))
+    # 色温 +0.6：灰片变暖（R > B）
+    edit(action="color", op="clear", id=clip["id"])
+    edit(action="color", id=clip["id"], warmth=0.6)
+    warm = export_grade(clip, "color_warm.mp4")
+    warm_buf = frame_bytes(warm, 1.0)
+    if warm_buf:
+        st = rgb_stats(warm_buf)
+        check("暖色 R > B", st["r"] - st["b"] >= 8, st)
+    else:
+        check("暖色 R > B", False, "no frame")
+    # 黑白预设：左红右蓝两半都去色（|R−B| 很小、两半亮度接近）
+    clip = single_clip_project("half.mp4")
+    edit(action="color", op="preset", id=clip["id"], name="mono")
+    mono = export_grade(clip, "color_mono.mp4")
+    mono_buf = frame_bytes(mono, 1.0)
+    if mono_buf:
+        def spread(x):
+            i = (90 * 320 + x) * 3
+            return max(mono_buf[i], mono_buf[i + 1], mono_buf[i + 2]) - min(mono_buf[i], mono_buf[i + 1], mono_buf[i + 2])
+        check("黑白预设：两半都去色", spread(60) <= 8 and spread(260) <= 8, (spread(60), spread(260)))
+    else:
+        check("黑白预设：两半都去色", False, "no frame")
+    # LUT：identity ≈ 基线（自定义合成器不偏色）；R↔B 交换让左半变蓝
+    clip = single_clip_project("half.mp4")
+    neutral = export_grade(clip, "color_chroma_base.mp4")
+    base_half = frame_bytes(neutral, 1.0)
+    edit(action="color", op="lut", id=clip["id"], path=os.path.join(TMP, "identity.cube"))
+    s = state()
+    lut_state = next(c for c in s["clips"] if c["id"] == clip["id"])["color"]
+    check("LUT 导入进受管目录", lut_state and "VideoProLUTs" in lut_state["lut"], lut_state and lut_state["lut"])
+    ident_out = export_grade(clip, "color_lut_identity.mp4")
+    ident_buf = frame_bytes(ident_out, 1.0)
+    if base_half and ident_buf:
+        check("identity LUT 差异 ≈0（≤4/255）", mean_abs_diff(base_half, ident_buf) <= 4,
+              mean_abs_diff(base_half, ident_buf))
+    else:
+        check("identity LUT 差异 ≈0（≤4/255）", False, "no frames")
+    edit(action="color", op="lut", id=clip["id"], path=os.path.join(TMP, "swap_rb.cube"))
+    swap_out = export_grade(clip, "color_lut_swap.mp4")
+    swap_buf = frame_bytes(swap_out, 1.0)
+    if swap_buf:
+        li = (90 * 320 + 60) * 3     # 左半（原红）
+        ri = (90 * 320 + 260) * 3    # 右半（原蓝）
+        check("R↔B 交换 LUT：左半变蓝", swap_buf[li + 2] > swap_buf[li] + 40,
+              (swap_buf[li], swap_buf[li + 2]))
+        check("R↔B 交换 LUT：右半变红", swap_buf[ri] > swap_buf[ri + 2] + 40,
+              (swap_buf[ri], swap_buf[ri + 2]))
+    else:
+        check("R↔B 交换 LUT：左半变蓝", False, "no frame")
+    # LUT 强度 0.35：介于原色与交换色之间
+    edit(action="color", id=clip["id"], lutIntensity=0.35)
+    half_out = export_grade(clip, "color_lut_half.mp4")
+    half_buf = frame_bytes(half_out, 1.0)
+    if half_buf and swap_buf and base_half:
+        li = (90 * 320 + 60) * 3
+        r0 = abs(base_half[li] - half_buf[li])
+        r1 = abs(swap_buf[li] - half_buf[li])
+        check("LUT 强度 0.35 介于两端", 8 < r0 and 8 < r1, (r0, r1))
+    else:
+        check("LUT 强度 0.35 介于两端", False, "no frame")
+    check("lutoff 移除", edit(action="color", op="lutoff", id=clip["id"]).get("ok") is True, "")
+    after_lutoff = next(c for c in state()["clips"] if c["id"] == clip["id"])["color"]
+    check("lutoff 后归中性（清空 = 不调色）", not after_lutoff or not after_lutoff.get("lut"), after_lutoff)
+    # 暗角：灰片四角暗于中心
+    clip = single_clip_project("gray.mp4")
+    edit(action="color", id=clip["id"], vignette=0.8)
+    vig = export_grade(clip, "color_vignette.mp4")
+    vig_buf = frame_bytes(vig, 1.0)
+    if vig_buf:
+        center = region_mean(vig_buf, 140, 180, 70, 110)
+        corner = (region_mean(vig_buf, 0, 24, 0, 20) + region_mean(vig_buf, 296, 320, 0, 20)
+                  + region_mean(vig_buf, 0, 24, 160, 180) + region_mean(vig_buf, 296, 320, 160, 180)) / 4
+        check("暗角：四角暗于中心 ≥15", center - corner >= 15, (round(center), round(corner)))
+    else:
+        check("暗角：四角暗于中心 ≥15", False, "no frame")
+    # 错误回执
+    check("color 缺 id 报错", "error" in edit(action="color", exposure=1), "")
+    check("color 非法预设报错",
+          "error" in edit(action="color", op="preset", id=clip["id"], name="vivid"), "")
+    check("color 缺字段报错", "error" in edit(action="color", id=clip["id"]), "")
+    check("LUT 文件不存在报错",
+          "error" in edit(action="color", op="lut", id=clip["id"], path="/tmp/nope.cube"), "")
+    check("坏 LUT 报错", (lambda: (
+        open(os.path.join(TMP, "bad.cube"), "w").write("LUT_3D_SIZE 2\n0 0 0\n"),
+        "error" in edit(action="color", op="lut", id=clip["id"], path=os.path.join(TMP, "bad.cube")))[1])(), "")
+    # 调色 + 关键帧共存（自定义合成器要还原关键帧的几何/透明度）
+    clip = single_clip_project("half.mp4")
+    edit(action="keyframe", id=clip["id"], property="scale", time=0, value=1)
+    edit(action="keyframe", id=clip["id"], property="scale", time=3, value=0.5)
+    edit(action="color", id=clip["id"], exposure=0.5)
+    both = export_grade(clip, "color_with_keyframes.mp4")
+    end = frame_bytes(both, 2.95)
+    if end:
+        # 缩放 0.5 末帧：左侧 ≈80px 黑边（与内置合成器同一套采样）
+        row = end[(90 * 320) * 3:(90 * 320 + 320) * 3]
+        first = next((x for x in range(320) if row[x * 3] > 40 or row[x * 3 + 2] > 40), 320)
+        check("调色工程里关键帧几何保持", abs(first * 1 - 80) <= 10, first)
+    else:
+        check("调色工程里关键帧几何保持", False, "no frame")
+    # capabilities
+    caps = state().get("capabilities", [])
+    check("capabilities 含 color/frame", "color" in caps and "frame" in caps, caps)
 
 
 if __name__ == "__main__":

@@ -437,6 +437,76 @@ final class VideoEditorStore: ObservableObject {
         commit(TimelineCore.upsertClip(project, trackID: track.id, clip: updated))
     }
 
+    // MARK: - 调色（v0.8.89）
+
+    /// 整组写入调色（nil/中性 = 清除）。所有滑杆/预设/LUT 都收口到这里。
+    func setColorGrade(_ grade: TimelineCore.ColorGrade?, on clipID: UUID) {
+        commit(TimelineCore.setColorGrade(project, clipID: clipID, grade: grade))
+    }
+
+    /// 写单个分量（滑杆）；自动标成"自定义"预设。
+    func slideColorGrade(_ keyPath: WritableKeyPath<TimelineCore.ColorGrade, Double>,
+                         to value: Double, on clipID: UUID) {
+        guard let (_, clip) = TimelineCore.clip(project, withID: clipID) else { return }
+        var grade = clip.colorGrade ?? TimelineCore.ColorGrade()
+        grade.slide(keyPath, to: value)
+        setColorGrade(grade, on: clipID)
+    }
+
+    /// 套内置滤镜（预设值写进滑杆并记名；LUT 不动）。`.none` = 清回中性。
+    func applyColorPreset(_ preset: TimelineCore.ColorPreset, on clipID: UUID) {
+        guard let (_, clip) = TimelineCore.clip(project, withID: clipID) else { return }
+        if preset == .none {
+            var grade = clip.colorGrade ?? TimelineCore.ColorGrade()
+            let p = TimelineCore.ColorPreset.none.parameters()
+            grade.exposure = p.exposure; grade.contrast = p.contrast; grade.saturation = p.saturation
+            grade.warmth = p.warmth; grade.tint = p.tint; grade.highlights = p.highlights
+            grade.shadows = p.shadows; grade.sharpen = p.sharpen; grade.vignette = p.vignette
+            grade.preset = .none
+            setColorGrade(grade, on: clipID)
+            return
+        }
+        setColorGrade(TimelineCore.ColorGrade.applying(preset: preset, to: clip.colorGrade), on: clipID)
+    }
+
+    /// 调色滑杆拖动中的**实时预览**：不进撤销栈（松手由 finishColorDrag 落一步）。
+    func previewColorGrade(_ grade: TimelineCore.ColorGrade?, on clipID: UUID) {
+        guard let next = TimelineCore.setColorGrade(project, clipID: clipID, grade: grade) else { return }
+        project = next
+        selectedClipID = selectedClipID.flatMap { id in
+            TimelineCore.clip(project, withID: id) != nil ? id : nil
+        }
+        rebuildPreview()
+    }
+
+    /// 调色滑杆松手：把拖拽前的快照压栈（一次撤销回到拖拽前），并落草稿。
+    func finishColorDrag(baseline: TimelineCore.Project?) {
+        guard let baseline, baseline != project else { return }
+        undoStack.append(baseline)
+        if undoStack.count > 50 { undoStack.removeFirst() }
+        canUndo = true
+        scheduleDraftSave()
+    }
+
+    /// 导入 .cube（复制进受管目录后写入片段）。返回受管路径；失败抛错。
+    @discardableResult
+    func importColorLUT(from url: URL, on clipID: UUID) throws -> URL {
+        let managed = try ColorGrading.importLUT(from: url)
+        _ = try ColorGrading.loadLUT(path: managed.path)   // 先解析，坏的当场报错
+        var grade = TimelineCore.clip(project, withID: clipID)?.1.colorGrade ?? TimelineCore.ColorGrade()
+        grade.lutPath = managed.path
+        grade.lutIntensity = 1
+        grade.preset = .custom
+        setColorGrade(grade, on: clipID)
+        return managed
+    }
+
+    func removeColorLUT(on clipID: UUID) {
+        guard var grade = TimelineCore.clip(project, withID: clipID)?.1.colorGrade else { return }
+        grade.lutPath = ""
+        setColorGrade(grade, on: clipID)
+    }
+
     /// 播放头之后（forward）/之前（!forward）最近的关键帧 → 时间线位置。
     func adjacentKeyframeTime(on clipID: UUID,
                               property: TimelineCore.Keyframe.Property,
@@ -790,7 +860,10 @@ final class VideoEditorStore: ObservableObject {
             let item = AVPlayerItem(asset: composition)
             item.audioMix = audioMix
             if let videoConfig {
-                let renderSize = await Self.compositionNaturalSize(composition)
+                let natural = await Self.compositionNaturalSize(composition)
+                // 调色工程经 CI 逐帧合成：预览封顶 1080p（导出仍全分辨率）。
+                let renderSize = Self.previewRenderSize(
+                    natural, graded: TimelineCore.hasColorGrades(snapshot))
                 item.videoComposition = AVVideoComposition(configuration: videoConfig(renderSize))
             }
             self.player.replaceCurrentItem(with: item)
@@ -920,6 +993,12 @@ final class VideoEditorStore: ObservableObject {
         var config = AVVideoComposition.Configuration()
         config.renderSize = renderSize
         config.frameDuration = CMTime(value: 1, timescale: 30)
+        // **显式声明合成色彩空间（709）**：内置合成器与调色合成器（CI）必须用同
+        // 一个矩阵折算源帧，否则同一素材在两条路径下饱和色差 ~20/255（identity
+        // LUT 对照实测）；源是 601 时由引擎按此转换。
+        config.colorPrimaries = AVVideoColorPrimaries_ITU_R_709_2
+        config.colorTransferFunction = AVVideoTransferFunction_ITU_R_709_2
+        config.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_709_2
         let videoSorted = clips.sorted { $0.clip.start < $1.clip.start }
         // 每个片段的"入场转场"时长（前段尾部与它交叠的部分）：该片段
         // 在交叠区间里从透明淡入。
@@ -942,6 +1021,46 @@ final class VideoEditorStore: ObservableObject {
         for (_, clip) in textLayers { addBoundary(clip.start); addBoundary(clip.end) }
         let ticks = boundaries.sorted()
         guard ticks.count >= 2 else { return config }
+        // **z 顺序 = 数组顺序，索引 0 在最上层**（独立宿主实测：红在前
+        // 输出纯红）。所以文字层排最前（盖住视频）；视频层按时间倒序
+        // （转场时后段在上，淡入才看得见）。
+        func activeText(_ t0: Double, _ t1: Double) -> [(track: AVMutableCompositionTrack, clip: TimelineCore.Clip)] {
+            textLayers.filter { $0.clip.start <= t0 + 1e-6 && $0.clip.end >= t1 - 1e-6 }
+        }
+        func activeVideo(_ t0: Double, _ t1: Double) -> [(track: AVMutableCompositionTrack, clip: TimelineCore.Clip)] {
+            videoSorted.reversed().filter { $0.clip.start <= t0 + 1e-6 && $0.clip.end >= t1 - 1e-6 }
+        }
+        func range(_ t0: Double, _ t1: Double) -> CMTimeRange {
+            CMTimeRange(start: CMTime(seconds: t0, preferredTimescale: 600),
+                        end: CMTime(seconds: t1, preferredTimescale: 600))
+        }
+        // 有片段带调色 → 自定义合成器（CI 逐层调色后再合成）；否则内置路径不变。
+        let graded = videoSorted.contains { $0.clip.colorGrade != nil }
+            || textLayers.contains { $0.clip.colorGrade != nil }
+        if graded {
+            config.customVideoCompositorClass = GradedVideoCompositor.self
+            var instructions: [any AVVideoCompositionInstructionProtocol] = []
+            for index in 0..<(ticks.count - 1) {
+                let t0 = Double(ticks[index]) / 600
+                let t1 = Double(ticks[index + 1]) / 600
+                guard t1 > t0 else { continue }
+                var layers: [GradedCompositionInstruction.Layer] = []
+                for (track, clip) in activeText(t0, t1) {
+                    layers.append(gradedLayer(track: track, clip: clip, incomingOverlap: 0,
+                                              t0: t0, t1: t1, renderSize: renderSize))
+                }
+                for (track, clip) in activeVideo(t0, t1) {
+                    layers.append(gradedLayer(track: track, clip: clip,
+                                              incomingOverlap: incoming[clip.id] ?? 0,
+                                              t0: t0, t1: t1, renderSize: renderSize))
+                }
+                instructions.append(GradedCompositionInstruction(timeRange: range(t0, t1), layers: layers))
+            }
+            if !instructions.isEmpty {
+                config.instructions = instructions
+            }
+            return config
+        }
         var instructions: [AVVideoCompositionInstruction] = []
         for index in 0..<(ticks.count - 1) {
             let startTick = ticks[index], endTick = ticks[index + 1]
@@ -949,31 +1068,43 @@ final class VideoEditorStore: ObservableObject {
             let t0 = Double(startTick) / 600
             let t1 = Double(endTick) / 600
             var layers: [AVVideoCompositionLayerInstruction] = []
-            // **z 顺序 = 数组顺序，索引 0 在最上层**（独立宿主实测：红在前
-            // 输出纯红）。所以文字层排最前（盖住视频）；视频层按时间倒序
-            // （转场时后段在上，淡入才看得见）。
-            for (track, clip) in textLayers
-            where clip.start <= t0 + 1e-6 && clip.end >= t1 - 1e-6 {
+            for (track, clip) in activeText(t0, t1) {
                 layers.append(AVVideoCompositionLayerInstruction(configuration: layerConfiguration(
                     track: track, clip: clip, incomingOverlap: 0, t0: t0, t1: t1,
                     renderSize: renderSize)))
             }
-            for (track, clip) in videoSorted.reversed()
-            where clip.start <= t0 + 1e-6 && clip.end >= t1 - 1e-6 {
+            for (track, clip) in activeVideo(t0, t1) {
                 layers.append(AVVideoCompositionLayerInstruction(configuration: layerConfiguration(
                     track: track, clip: clip, incomingOverlap: incoming[clip.id] ?? 0,
                     t0: t0, t1: t1, renderSize: renderSize)))
             }
             instructions.append(AVVideoCompositionInstruction(configuration: .init(
-                layerInstructions: layers,
-                timeRange: CMTimeRange(
-                    start: CMTime(seconds: t0, preferredTimescale: 600),
-                    end: CMTime(seconds: t1, preferredTimescale: 600)))))
+                layerInstructions: layers, timeRange: range(t0, t1))))
         }
         if !instructions.isEmpty {
             config.instructions = instructions
         }
         return config
+    }
+
+    /// 调色合成器的图层：采样 + 调色 + LUT（读不出 LUT 时记日志、按无 LUT 处理）。
+    private nonisolated static func gradedLayer(track: AVMutableCompositionTrack, clip: TimelineCore.Clip,
+                                                incomingOverlap: Double, t0: Double, t1: Double,
+                                                renderSize: CGSize) -> GradedCompositionInstruction.Layer {
+        var lut: TimelineCore.ColorLUT?
+        if let grade = clip.colorGrade, !grade.lutPath.isEmpty {
+            do {
+                lut = try ColorGrading.loadLUT(path: grade.lutPath)
+            } catch {
+                Logger(subsystem: "me.siwi.Desire", category: "video").error(
+                    "videopro lut: load failed \(grade.lutPath, privacy: .public): \(String(describing: error), privacy: .public)")
+            }
+        }
+        return GradedCompositionInstruction.Layer(
+            trackID: track.trackID,
+            samples: layerSamples(natural: track.naturalSize, clip: clip,
+                                  incomingOverlap: incomingOverlap, t0: t0, t1: t1, renderSize: renderSize),
+            grade: clip.colorGrade, lut: lut)
     }
 
     // MARK: - 文字片段小视频（ProRes 4444 alpha，叠加层）
@@ -1164,27 +1295,48 @@ final class VideoEditorStore: ObservableObject {
         return url
     }
 
-    /// 图层指令配置（文字层/视频层共用）：无关键帧且无入场转场 = 静态一次
-    /// transform；否则按采样点设 transform/opacity——**AVF 的 `setTransform(_:at:)`
-    /// 是阶跃语义（到下一个设置点前保持；E2E 抽帧实证线性动画纹丝不动），
-    /// 相邻采样点之间必须用 `setTransformRamp`**；opacity 同理用坡。linear 段
-    /// 只在关键帧处设值，非 linear 缓动按 30fps 采样近似（分段线性），hold 在
-    /// 跳变帧前一 tick 补一个采样点保住"保持"。不透明度 = 关键帧值 × 入场
-    /// 转场因子（交叉溶解淡入与不透明度关键帧可叠加，坡段互不重叠）。
+    /// 内置合成器的图层指令：单个采样 = 静态 transform；多个采样 = 相邻采样点
+    /// 各一段 transform/opacity 坡。**AVF 的 `setTransform(_:at:)` 是阶跃语义
+    /// （到下一个设置点前保持；E2E 抽帧实证线性动画纹丝不动），相邻采样点之间
+    /// 必须用 `addTransformRamp`**。
     private nonisolated static func layerConfiguration(
         track: AVMutableCompositionTrack, clip: TimelineCore.Clip,
         incomingOverlap: Double, t0: Double, t1: Double,
         renderSize: CGSize) -> AVVideoCompositionLayerInstruction.Configuration {
         var layer = AVVideoCompositionLayerInstruction.Configuration(assetTrack: track)
-        let keyframes = clip.keyframes ?? []
-        guard !keyframes.isEmpty || incomingOverlap > 0 else {
-            layer.setTransform(layerTransform(natural: track.naturalSize,
-                                              quarterTurns: clip.quarterTurns,
-                                              renderSize: renderSize), at: .zero)
-            return layer
+        let samples = layerSamples(natural: track.naturalSize, clip: clip,
+                                   incomingOverlap: incomingOverlap, t0: t0, t1: t1,
+                                   renderSize: renderSize)
+        layer.setTransform(samples[0].transform, at: CMTime(value: Int64(samples[0].tick), timescale: 600))
+        var previous = samples[0]
+        for sample in samples.dropFirst() {
+            guard sample.tick > previous.tick else { continue }
+            let range = CMTimeRange(start: CMTime(value: Int64(previous.tick), timescale: 600),
+                                    end: CMTime(value: Int64(sample.tick), timescale: 600))
+            layer.addTransformRamp(.init(timeRange: range, start: previous.transform, end: sample.transform))
+            layer.addOpacityRamp(.init(timeRange: range, start: previous.opacity, end: sample.opacity))
+            previous = sample
         }
+        return layer
+    }
+
+    /// 图层采样（内置合成器与调色合成器共用）：时间线切段 [t0, t1] 内各时刻的
+    /// transform/opacity。无关键帧且无入场转场 = 只采 t0 一个点；linear 段只在
+    /// 关键帧处设值，非 linear 缓动按 30fps 采样近似（分段线性），hold 在跳变帧
+    /// 前一 tick 补一个采样点保住"保持"。不透明度 = 关键帧值 × 入场转场因子
+    /// （交叉溶解淡入与不透明度关键帧可叠加）。
+    private nonisolated static func layerSamples(natural: CGSize, clip: TimelineCore.Clip,
+                                                 incomingOverlap: Double, t0: Double, t1: Double,
+                                                 renderSize: CGSize) -> [GradedLayerSample] {
+        let keyframes = clip.keyframes ?? []
         let startTick = Int((t0 * 600).rounded())
         let endTick = Int((t1 * 600).rounded())
+        guard !keyframes.isEmpty || incomingOverlap > 0 else {
+            return [GradedLayerSample(tick: startTick,
+                                      transform: layerTransform(natural: natural, quarterTurns: clip.quarterTurns,
+                                                                renderSize: renderSize),
+                                      opacity: 1)]
+        }
         var samples: Set<Int> = [startTick, endTick]
         func add(_ seconds: Double) {
             let tick = Int((seconds * 600).rounded())
@@ -1205,34 +1357,18 @@ final class VideoEditorStore: ObservableObject {
                 cursor += 1.0 / 30.0
             }
         }
-        var previous: (tick: Int, transform: CGAffineTransform, opacity: Double)?
-        for tick in samples.sorted() {
+        return samples.sorted().map { tick in
             let time = Double(tick) / 600
             let offset = max(0, min(clip.duration, time - clip.start))
             let transform = keyframes.isEmpty
-                ? layerTransform(natural: track.naturalSize, quarterTurns: clip.quarterTurns,
-                                 renderSize: renderSize)
-                : keyframedTransform(clip: clip, at: offset, natural: track.naturalSize,
-                                     renderSize: renderSize)
+                ? layerTransform(natural: natural, quarterTurns: clip.quarterTurns, renderSize: renderSize)
+                : keyframedTransform(clip: clip, at: offset, natural: natural, renderSize: renderSize)
             var opacity = clip.keyedValue(.opacity, at: offset)
             if incomingOverlap > 0 {
                 opacity *= max(0, min(1, (time - clip.start) / incomingOverlap))
             }
-            let at = CMTime(value: Int64(tick), timescale: 600)
-            if let previous, tick > previous.tick {
-                // 相邻采样点：transform/opacity 各一段线性坡（坡段互不重叠）。
-                let range = CMTimeRange(start: CMTime(value: Int64(previous.tick), timescale: 600),
-                                        end: at)
-                layer.addTransformRamp(.init(timeRange: range,
-                                             start: previous.transform, end: transform))
-                layer.addOpacityRamp(.init(timeRange: range,
-                                           start: Float(previous.opacity), end: Float(opacity)))
-            } else {
-                layer.setTransform(transform, at: at)
-            }
-            previous = (tick, transform, opacity)
+            return GradedLayerSample(tick: tick, transform: transform, opacity: Float(opacity))
         }
-        return layer
     }
 
     /// 图层变换：源画面按比例适配到 renderSize（居中），再绕画面中心旋转。
@@ -1424,6 +1560,40 @@ final class VideoEditorStore: ObservableObject {
         // 烧录挪 v0.8.48 批 2（方案：文字片段预渲染 PNG→小视频段进
         // composition）。UI 预览中文字可见，导出暂不含；命令层返回 warning。
         return destination
+    }
+
+    /// 抽当前帧（预览口径，v0.8.89）：把**预览同一条** AVVideoComposition 交给
+    /// AVAssetImageGenerator 渲染一张 PNG——Agent/桥「看一眼」与 E2E 的
+    /// 「预览抽帧 vs 导出抽帧」对照都走它。
+    nonisolated static func frameImage(project: TimelineCore.Project, at seconds: Double)
+        async throws -> (data: Data, size: CGSize) {
+        let (composition, _, videoConfig) = await buildComposition(project: project)
+        let natural = await compositionNaturalSize(composition)
+        let renderSize = previewRenderSize(natural, graded: TimelineCore.hasColorGrades(project))
+        let generator = AVAssetImageGenerator(asset: composition)
+        generator.appliesPreferredTrackTransform = false
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        if let videoConfig {
+            generator.videoComposition = AVVideoComposition(configuration: videoConfig(renderSize))
+        }
+        let cgImage = try await generator.image(at: CMTime(seconds: max(0, seconds),
+                                                          preferredTimescale: 600)).image
+        let rep = NSBitmapImageRep(cgImage: cgImage)
+        guard let data = rep.representation(using: .png, properties: [:]) else {
+            throw MediaEditError.engineUnavailable
+        }
+        return (data, CGSize(width: cgImage.width, height: cgImage.height))
+    }
+
+    /// 预览渲染尺寸：调色工程封顶 `maxHeight`（宽取偶数）；非调色或已够小原样返回。
+    nonisolated static func previewRenderSize(_ natural: CGSize, graded: Bool,
+                                              maxHeight: CGFloat = 1080) -> CGSize {
+        guard graded, natural.height > maxHeight, natural.height > 0, natural.width > 0 else {
+            return natural
+        }
+        let scale = maxHeight / natural.height
+        return CGSize(width: (natural.width * scale / 2).rounded() * 2, height: maxHeight)
     }
 
     /// 合成画面的自然尺寸（第一条视频轨的时间映射，缺省 1280×720）。

@@ -1622,6 +1622,22 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
 - **像素断言的取样纪律**：一条素材只验一种动画（位置 + 淡出叠在一起，后半段红块淡到阈值以下
   会读成"没动"）；方向类断言要非对称素材（左红右蓝转 90° 看哪半在上）；细笔画文字别用 8×
   缩图（会被平均成黑，用 2×）；文字小视频自带 0.2s 烘焙淡入淡出，取样避开两端。
+- **调色走自定义合成器，只在"有调色"时启用**（v0.8.89 spike + 实现实证）：`AVVideoComposition.Configuration`
+  的 `customVideoCompositorClass` 在 AVAssetExportSession 与 AVPlayer 两条路径都能跑（最小宿主
+  先验）；指令协议 `AVVideoCompositionInstructionProtocol` 的要求只有 `timeRange /
+  enablePostProcessing / containsTweening / requiredSourceTrackIDs / passthroughTrackID`——
+  **图层数据要自己带在指令对象里**（协议不含 layerInstructions）。未调色工程继续走内置合成器
+  （零回归），有调色才切 CI，图层采样与内置路径共用 `layerSamples`。
+- **色彩矩阵两条路径必须显式对齐**：合成 `Configuration` 要声明 `colorPrimaries /
+  colorTransferFunction / colorYCbCrMatrix = ITU-R 709`。内置合成器对单层满帧有 **passthrough
+  优化**（YUV 字节不改、只改标签），CI 合成器则真做 YUV→RGB→YUV 转换——**未打标签的 SD 素材**
+  在两条路径下饱和色差约 7/255（E2E identity-LUT 对照逮到）；fixture 一律显式打
+  `-colorspace bt709 -color_primaries bt709 -color_trc bt709` 后两条路径差降到 1/255。
+  改色彩相关代码前先看 E2E 的 `identity LUT 差异` 与 `预览抽帧 vs 导出抽帧` 两个数。
+- **`.cube` 解析两个坑**：① 顶点顺序**红最快**（与 CIColorCube 的 `cubeData` 一致，E2E 用
+  非对称 R↔B 交换 LUT 验过）；② 拆行内注释不能丢掉空子序列——`split(separator: "#")` 默认
+  `omittingEmptySubsequences: true`，整行 `# comment` 会把注释正文当成数据行（harness 逮到过）。
+  LUT 数据按 sRGB（伽马）空间查表（`CIColorCube` 的 `inputColorSpace`），非 0…1 输入域先折算。
 - **封闭实例会经 AppKit 的窗口位置自动保存写进真实偏好**（2026-11-30 偏好指纹核对逮到）：
   SwiftUI Window 场景的 `frameAutosaveName` 走 `UserDefaults.standard`，绕过 `AppPrefs` 隔离域，
   实例把自己居中的 900×632 覆盖进用户的 `NSWindow Frame main-AppWindow-1`。已在

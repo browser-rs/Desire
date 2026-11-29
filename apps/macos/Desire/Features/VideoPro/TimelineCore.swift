@@ -45,6 +45,8 @@ nonisolated enum TimelineCore {
         var volumeEnvelope: [VolumePoint] = []
         /// 关键帧（v0.8.89）：可选，旧工程缺键解码为 nil；时间 = 片段内偏移（秒）。
         var keyframes: [Keyframe]?
+        /// 调色（v0.8.89）：可选；nil = 不调色（走内置合成器）。中性参数一律归一为 nil。
+        var colorGrade: ColorGrade?
         var end: Double { start + duration }
 
         /// 关键帧属性（在 time 处的值；无关键帧取默认）。
@@ -597,6 +599,236 @@ nonisolated enum TimelineCore {
         var updated = clip
         updated.quarterTurns = ((clip.quarterTurns + turns) % 4 + 4) % 4
         return upsertClip(project, trackID: track.id, clip: updated)
+    }
+
+    // MARK: - 调色（v0.8.89）
+
+    /// 内置滤镜：**只是参数预设**——选中时把预设值写进各滑杆并记名；之后动任何
+    /// 滑杆就变成 `.custom`。合成管线只看参数，不看名字。
+    enum ColorPreset: String, Codable, CaseIterable, Sendable {
+        case none, mono, warm, cool, film, clarity, custom
+
+        /// 预设参数（相对中性值的偏移）。
+        func parameters() -> (exposure: Double, contrast: Double, saturation: Double, warmth: Double,
+                              tint: Double, highlights: Double, shadows: Double, sharpen: Double,
+                              vignette: Double) {
+            switch self {
+            case .none, .custom: return (0, 0, 0, 0, 0, 0, 0, 0, 0)
+            case .mono: return (0, 0.15, -1, 0, 0, 0, 0.1, 0, 0)
+            case .warm: return (0.1, 0.05, 0.1, 0.45, 0.05, 0, 0.05, 0, 0)
+            case .cool: return (0, 0.05, 0.05, -0.45, -0.05, 0.05, 0, 0, 0)
+            case .film: return (-0.1, 0.25, -0.2, 0.2, 0.08, -0.2, 0.25, 0, 0.35)
+            case .clarity: return (0.1, 0.2, 0.1, 0, 0, 0.1, -0.1, 0.45, 0)
+            }
+        }
+    }
+
+    /// 片段级调色：全部是"相对中性值的偏移"（0 = 不变），范围统一 ±1（曝光为 EV ±3）。
+    struct ColorGrade: Codable, Equatable, Sendable {
+        /// 曝光（EV，−3…3）。
+        var exposure: Double = 0
+        /// 对比（−1…1 → CIColorControls 0…2）。
+        var contrast: Double = 0
+        /// 饱和（−1…1 → 0…2）。
+        var saturation: Double = 0
+        /// 色温（−1 冷 … +1 暖）。
+        var warmth: Double = 0
+        /// 色调（−1 绿 … +1 洋红）。
+        var tint: Double = 0
+        /// 高光（−1 压暗 … +1 提亮）。
+        var highlights: Double = 0
+        /// 阴影（−1 压暗 … +1 提亮）。
+        var shadows: Double = 0
+        /// 锐化（0…1）。
+        var sharpen: Double = 0
+        /// 暗角（0…1）。
+        var vignette: Double = 0
+        /// 记名的内置滤镜（只影响 UI 高亮）。
+        var preset: ColorPreset = .none
+        /// .cube LUT 文件路径（空 = 不用）。
+        var lutPath: String = ""
+        /// LUT 混合强度（0…1）。
+        var lutIntensity: Double = 1
+
+        /// 钳到合法范围；没有任何效果的分量归零。
+        func clamped() -> ColorGrade {
+            var g = self
+            g.exposure = min(3, max(-3, exposure))
+            let bounded: [WritableKeyPath<ColorGrade, Double>] = [
+                \ColorGrade.contrast, \ColorGrade.saturation, \ColorGrade.warmth,
+                \ColorGrade.tint, \ColorGrade.highlights, \ColorGrade.shadows,
+            ]
+            for keyPath in bounded {
+                g[keyPath: keyPath] = min(1, max(-1, g[keyPath: keyPath]))
+            }
+            g.sharpen = min(1, max(0, sharpen))
+            g.vignette = min(1, max(0, vignette))
+            g.lutIntensity = min(1, max(0, lutIntensity))
+            return g
+        }
+
+        /// 全部中性且没有 LUT = 不调色（合成走内置路径）。
+        var isNeutral: Bool {
+            exposure == 0 && contrast == 0 && saturation == 0 && warmth == 0 && tint == 0
+                && highlights == 0 && shadows == 0 && sharpen == 0 && vignette == 0
+                && (lutPath.isEmpty || lutIntensity == 0)
+        }
+
+        /// 规范化：钳制；中性则 nil（保证"没调色"的工程不进自定义合成器）。
+        static func normalize(_ grade: ColorGrade?) -> ColorGrade? {
+            guard let grade else { return nil }
+            let clamped = grade.clamped()
+            return clamped.isNeutral ? nil : clamped
+        }
+
+        /// 套内置滤镜：预设值写进各滑杆并记名（LUT 不动）。
+        static func applying(preset: ColorPreset, to grade: ColorGrade?) -> ColorGrade {
+            var g = grade ?? ColorGrade()
+            let p = preset.parameters()
+            g.exposure = p.exposure; g.contrast = p.contrast; g.saturation = p.saturation
+            g.warmth = p.warmth; g.tint = p.tint; g.highlights = p.highlights
+            g.shadows = p.shadows; g.sharpen = p.sharpen; g.vignette = p.vignette
+            g.preset = preset
+            return g
+        }
+
+        /// 改任一滑杆 = 自定义（去掉预设名）。
+        mutating func slide(_ keyPath: WritableKeyPath<ColorGrade, Double>, to value: Double) {
+            self[keyPath: keyPath] = value
+            preset = .custom
+        }
+    }
+
+    /// `.cube` 3D LUT（纯逻辑：解析 → 顶点数组；CI 数据在 ColorGrading 组装）。
+    /// 只认标准顺序（红最快、绿次之、蓝最慢）；1D LUT 展开成对角 3D 立方体。
+    struct ColorLUT: Equatable, Sendable {
+        var title: String
+        var dimension: Int
+        /// RGBA Float 顶点，按 CIColorCube 顺序：index = (b·n + g)·n + r。
+        var rgba: [Float]
+        var domainMin: Double
+        var domainMax: Double
+
+        enum ParseError: Error, Equatable {
+            case missingSize, unsupportedSize(Int), badLine(Int), wrongCount(expected: Int, got: Int)
+        }
+
+        static let maxDimension = 64
+
+        /// 解析 .cube 文本。
+        static func parse(_ text: String) -> Result<ColorLUT, ParseError> {
+            var size3D = 0, size1D = 0
+            var title = ""
+            var domainMin = 0.0, domainMax = 1.0
+            var values: [Double] = []
+            for (index, rawLine) in text.components(separatedBy: .newlines).enumerated() {
+                // omittingEmptySubsequences 必须 false：整行注释以 # 开头，默认会把空前缀丢掉、
+                // 把注释正文当成数据行。
+                let line = rawLine.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)
+                    .first.map(String.init)?
+                    .trimmingCharacters(in: .whitespaces) ?? ""
+                guard !line.isEmpty else { continue }
+                let parts = line.split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
+                guard let head = parts.first else { continue }
+                let upper = head.uppercased()
+                switch upper {
+                case "TITLE":
+                    title = parts.dropFirst().joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+                case "LUT_3D_SIZE":
+                    size3D = Int(parts.count > 1 ? parts[1] : "") ?? 0
+                case "LUT_1D_SIZE":
+                    size1D = Int(parts.count > 1 ? parts[1] : "") ?? 0
+                case "DOMAIN_MIN":
+                    let v = parts.dropFirst().compactMap { Double($0) }
+                    if v.count == 3 { domainMin = v[0] }
+                case "DOMAIN_MAX":
+                    let v = parts.dropFirst().compactMap { Double($0) }
+                    if v.count == 3 { domainMax = v[0] }
+                default:
+                    let numbers = parts.compactMap { Double($0) }
+                    guard numbers.count == 3 else { return .failure(.badLine(index + 1)) }
+                    values.append(contentsOf: numbers)
+                }
+            }
+            if size3D > 0 {
+                guard size3D <= maxDimension else { return .failure(.unsupportedSize(size3D)) }
+                let expected = size3D * size3D * size3D
+                guard values.count == expected * 3 else {
+                    return .failure(.wrongCount(expected: expected, got: values.count / 3))
+                }
+                return .success(build(values: values, dimension: size3D, title: title,
+                                      domainMin: domainMin, domainMax: domainMax))
+            }
+            if size1D > 0 {
+                guard size1D <= maxDimension else { return .failure(.unsupportedSize(size1D)) }
+                guard values.count == size1D * 3 else {
+                    return .failure(.wrongCount(expected: size1D, got: values.count / 3))
+                }
+                // 1D：输入强度 → RGB；展开成 n³ 对角立方体 cube[r,g,b] = (LUT[r].r, LUT[g].g, LUT[b].b)
+                var expanded: [Double] = []
+                expanded.reserveCapacity(size1D * size1D * size1D * 3)
+                for b in 0..<size1D {
+                    for g in 0..<size1D {
+                        for r in 0..<size1D {
+                            expanded.append(values[r * 3])
+                            expanded.append(values[g * 3 + 1])
+                            expanded.append(values[b * 3 + 2])
+                        }
+                    }
+                }
+                return .success(build(values: expanded, dimension: size1D, title: title,
+                                      domainMin: domainMin, domainMax: domainMax))
+            }
+            return .failure(.missingSize)
+        }
+
+        /// 浮点三元组 → RGBA 顶点（红最快）。
+        private static func build(values: [Double], dimension: Int, title: String,
+                                  domainMin: Double, domainMax: Double) -> ColorLUT {
+            var rgba = [Float]()
+            rgba.reserveCapacity(dimension * dimension * dimension * 4)
+            // 输出值原样存储；输入域（DOMAIN_MIN/MAX）由管线在查表前折算（见 ColorGrading）。
+            for index in 0..<(values.count / 3) {
+                for channel in 0..<3 {
+                    rgba.append(Float(min(1, max(0, values[index * 3 + channel]))))
+                }
+                rgba.append(1)
+            }
+            return ColorLUT(title: title, dimension: dimension, rgba: rgba,
+                            domainMin: domainMin, domainMax: domainMax)
+        }
+
+        /// 单位 LUT（输入 = 输出）：E2E 的"identity 差异 ≈ 0"对照用，也用于自检。
+        static func identity(dimension: Int = 2) -> ColorLUT {
+            let step = Double(dimension - 1)
+            var values: [Double] = []
+            for b in 0..<dimension {
+                for g in 0..<dimension {
+                    for r in 0..<dimension {
+                        values.append(Double(r) / step)
+                        values.append(Double(g) / step)
+                        values.append(Double(b) / step)
+                    }
+                }
+            }
+            return build(values: values, dimension: dimension, title: "identity", domainMin: 0, domainMax: 1)
+        }
+    }
+
+    /// 设置/清除片段调色（nil/中性 = 清除）。
+    static func setColorGrade(_ project: Project, clipID: UUID,
+                              grade: ColorGrade?) -> Project? {
+        guard let (track, clip) = clip(project, withID: clipID) else { return nil }
+        var updated = clip
+        updated.colorGrade = ColorGrade.normalize(grade)
+        return upsertClip(project, trackID: track.id, clip: updated)
+    }
+
+    /// 工程里是否有任何画面片段带调色（决定走自定义合成器）。
+    static func hasColorGrades(_ project: Project) -> Bool {
+        project.tracks.filter { $0.kind != .audio }
+            .flatMap(\.clips)
+            .contains { $0.colorGrade != nil }
     }
 
     // MARK: - 批量操作（多选）

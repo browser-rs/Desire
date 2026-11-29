@@ -3982,6 +3982,44 @@ extension BrowserToolProvider {
                     keyframes.append(.init(time: max(0, time), property: property,
                                            value: property.clamped(value), easing: easing))
                 }
+                // 调色（v0.8.89）：{exposure, contrast, saturation, warmth, tint,
+                // highlights, shadows, sharpen, vignette, lutIntensity, preset, lut}
+                var grade: TimelineCore.ColorGrade?
+                if let colorArg = arg["color"] as? [String: Any] {
+                    var g = TimelineCore.ColorGrade()
+                    let fields: [(String, WritableKeyPath<TimelineCore.ColorGrade, Double>)] = [
+                        ("exposure", \TimelineCore.ColorGrade.exposure),
+                        ("contrast", \TimelineCore.ColorGrade.contrast),
+                        ("saturation", \TimelineCore.ColorGrade.saturation),
+                        ("warmth", \TimelineCore.ColorGrade.warmth),
+                        ("tint", \TimelineCore.ColorGrade.tint),
+                        ("highlights", \TimelineCore.ColorGrade.highlights),
+                        ("shadows", \TimelineCore.ColorGrade.shadows),
+                        ("sharpen", \TimelineCore.ColorGrade.sharpen),
+                        ("vignette", \TimelineCore.ColorGrade.vignette),
+                        ("lutIntensity", \TimelineCore.ColorGrade.lutIntensity),
+                    ]
+                    for (name, keyPath) in fields {
+                        if let value = (colorArg[name] as? NSNumber)?.doubleValue {
+                            g[keyPath: keyPath] = value
+                        }
+                    }
+                    if let presetName = colorArg["preset"] as? String,
+                       let preset = TimelineCore.ColorPreset(rawValue: presetName) {
+                        g = TimelineCore.ColorGrade.applying(preset: preset, to: g)
+                    }
+                    if let lutPath = colorArg["lut"] as? String, !lutPath.isEmpty {
+                        let url = URL(fileURLWithPath: (lutPath as NSString).expandingTildeInPath)
+                        if let managed = try? ColorGrading.importLUT(from: url) {
+                            g.lutPath = managed.path
+                            g.lutIntensity = g.lutIntensity == 1 ? 1 : g.lutIntensity
+                        } else {
+                            return Self.fail("clips[\(index)] lut not readable: \(lutPath)")
+                        }
+                    }
+                    g.preset = g.preset == .none ? .custom : g.preset
+                    grade = TimelineCore.ColorGrade.normalize(g)
+                }
                 let duration: Double
                 if let requested = (arg["duration"] as? NSNumber)?.doubleValue, requested > 0 {
                     duration = requested
@@ -4000,17 +4038,19 @@ extension BrowserToolProvider {
                                              label: sourceURL.lastPathComponent,
                                              speed: speed, volume: volume,
                                              volumeEnvelope: envelope,
-                                             keyframes: keyframes.isEmpty ? nil : keyframes)
+                                             keyframes: keyframes.isEmpty ? nil : keyframes,
+                                             colorGrade: grade)
                 guard let next = TimelineCore.upsertClip(project, trackID: track.id, clip: clip) else {
                     return Self.fail("clips[\(index)] rejected (overlap or too short)")
                 }
                 project = next
                 cursors[kind.rawValue, default: 0] = start + duration
+                let colorNote = grade == nil ? "" : " graded"
                 let keyframeNote = keyframes.isEmpty ? ""
                     : " keyframes=" + keyframes.map {
                         "\($0.property.rawValue)@\(String(format: "%.2g", $0.time))s=\(String(format: "%.3g", $0.value))"
                     }.joined(separator: ",")
-                plan.append("\(kindName): \(sourceURL.lastPathComponent) in=\(String(format: "%.1f", inPoint))s dur=\(String(format: "%.1f", duration))s speed=\(String(format: "%.2g", speed)) vol=\(String(format: "%.2g", volume))\(keyframeNote) → at \(String(format: "%.1f", start))s")
+                plan.append("\(kindName): \(sourceURL.lastPathComponent) in=\(String(format: "%.1f", inPoint))s dur=\(String(format: "%.1f", duration))s speed=\(String(format: "%.2g", speed)) vol=\(String(format: "%.2g", volume))\(keyframeNote)\(colorNote) → at \(String(format: "%.1f", start))s")
             }
             // 相邻视频片段间加交叉溶解（一次设置即可，重叠由核心校验）。
             if let dissolve = (args["crossDissolve"] as? NSNumber)?.doubleValue, dissolve >= 0.1 {

@@ -201,3 +201,26 @@
   尺寸/位置记忆已被覆盖为 900×632 居中，旧值无快照不可还原**；已在封闭模式清空自动保存名
   （SwiftUI 探针对照验证），后续不会再写。
 - clean 构建零警告。待办：批 1 件 2 调色/LUT → 件 3 标题设计器。
+
+## 批 1 实施记录（2026-11-30，件 2 完成）
+
+- **件 2 调色与滤镜（含 LUT，完成）**：`TimelineCore.ColorGrade`（曝光/对比/饱和/色温/色调/
+  高光/阴影/锐化/暗角 + 预设名 + LUT 路径/强度；`normalize` 把中性归 nil——**没调色的工程
+  不进自定义合成器**）；内置滤镜 = 参数预设（选中写进滑杆并记名，动滑杆变自定义）；
+  `TimelineCore.ColorLUT`（`.cube` 3D/1D 解析、红最快、域折算、≤64³）。管线
+  `ColorGrading`（CI：曝光→色温/色调→高光/阴影色调曲线→对比/饱和→LUT 按强度混合→锐化→暗角，
+  sRGB 查表）。合成 `GradedVideoCompositor`（自定义 `AVVideoCompositing` + 自定义指令携带
+  图层采样与调色；坐标系翻转与矩阵语义见 AGENTS.md）——有调色工程才启用，图层采样与内置
+  路径共用 `layerSamples`；预览封顶 1080p、导出全分辨率。命令 `color`（set/preset/clear/
+  lut/lutoff）、`frame`（预览同一条 compositor → PNG dataURI/落盘）、state `color`、
+  capabilities/工具/桥描述同步。检查器「调色」区（预设菜单/LUT 导入与强度/9 滑杆自适应多列；
+  拖动实时预览不进撤销栈、松手落一步撤销）。
+- **验证（video-pro E2E color 节 32/32）**：灰片基线 128；曝光 +1 → 194（+51%）；暖色
+  R−B=+14；黑白两半 channel spread 0；identity LUT 差 **1.04/255**；R↔B 交换 LUT 左半变蓝/
+  右半变红；LUT 强度 0.35 介于两端；暗角四角比中心暗 67；预览抽帧 vs 导出抽帧差 **0.33/255**；
+  调色 + 关键帧共存（缩放末帧 79px 黑边 ≈80）；错误回执 5 类全有。keyframes 40/40、main
+  28/28、harness **4256/0**。
+- **实测修正的假设**：① `CITemperatureAndTint` 的 `neutral.x` 是**增大变暖**（原按减小写了，
+  E2E 暖色断言方向反了）；② 内置合成器对单层满帧有 passthrough 优化 → 未标签 SD 素材与 CI
+  路径差 7/255，显式声明 709 + fixture 打标签后 1/255；③ `.cube` 整行注释的 split 坑。
+- 待办：批 1 件 3 标题设计器。

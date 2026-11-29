@@ -1,0 +1,143 @@
+import AVFoundation
+import CoreImage
+import CoreVideo
+import Foundation
+
+/// 调色合成器（v0.8.89）：工程里**有片段带调色**时才启用（否则走 AVF 内置合成器，
+/// 零回归）。每条指令携带本时间段各图层的采样（transform/opacity，与内置路径
+/// 同一份 `layerSamples`）和调色参数；合成器逐层"取源帧 → 调色 → 变换/透明 →
+/// 叠加"，预览（AVPlayer）与导出（AVAssetExportSession）共用。
+///
+/// 坐标系：AVF 合成原点在**左上**（y 向下），CI 在左下（y 向上）；每层先翻进
+/// AVF 空间套变换、再翻回 CI 空间（`flip` 是对合）。**矩阵语义**（数值实证）：
+/// `a.concatenating(b)` 先 a 后 b；`t.translatedBy` 先平移后 t。
+/// 最小宿主验证过：导出与 AVPlayer 都能渲染，自定义指令原样到达（spike 2026-11-30）。
+
+/// 一个图层在一段时间内的采样（600/s 刻度）。
+struct GradedLayerSample: Sendable {
+    let tick: Int
+    let transform: CGAffineTransform
+    let opacity: Float
+}
+
+/// 自定义指令：协议要求之外，带着本段全部图层数据。
+final class GradedCompositionInstruction: NSObject, AVVideoCompositionInstructionProtocol, @unchecked Sendable {
+    struct Layer: Sendable {
+        let trackID: CMPersistentTrackID
+        let samples: [GradedLayerSample]
+        let grade: TimelineCore.ColorGrade?
+        let lut: TimelineCore.ColorLUT?
+    }
+
+    let timeRange: CMTimeRange
+    let enablePostProcessing = true
+    let containsTweening: Bool
+    nonisolated(unsafe) let requiredSourceTrackIDs: [NSValue]?
+    let passthroughTrackID = kCMPersistentTrackID_Invalid
+    /// 索引 0 在最上层（与 AVF layerInstructions 一致）。
+    let layers: [Layer]
+
+    init(timeRange: CMTimeRange, layers: [Layer]) {
+        self.timeRange = timeRange
+        self.layers = layers
+        self.containsTweening = layers.contains { $0.samples.count > 1 }
+        self.requiredSourceTrackIDs = nil
+    }
+
+    /// 在 time 处插值出某层的 transform/opacity（采样外钳到首尾）。
+    static func interpolate(_ samples: [GradedLayerSample], tick: Int)
+        -> (transform: CGAffineTransform, opacity: Float) {
+        guard let first = samples.first, let last = samples.last else {
+            return (.identity, 1)
+        }
+        if tick <= first.tick { return (first.transform, first.opacity) }
+        if tick >= last.tick { return (last.transform, last.opacity) }
+        for index in 1..<samples.count {
+            let a = samples[index - 1], b = samples[index]
+            if tick >= a.tick, tick <= b.tick {
+                let span = max(1, b.tick - a.tick)
+                let f = CGFloat(tick - a.tick) / CGFloat(span)
+                return (
+                    CGAffineTransform(
+                        a: a.transform.a + (b.transform.a - a.transform.a) * f,
+                        b: a.transform.b + (b.transform.b - a.transform.b) * f,
+                        c: a.transform.c + (b.transform.c - a.transform.c) * f,
+                        d: a.transform.d + (b.transform.d - a.transform.d) * f,
+                        tx: a.transform.tx + (b.transform.tx - a.transform.tx) * f,
+                        ty: a.transform.ty + (b.transform.ty - a.transform.ty) * f),
+                    a.opacity + (b.opacity - a.opacity) * Float(f)
+                )
+            }
+        }
+        return (last.transform, last.opacity)
+    }
+}
+
+final class GradedVideoCompositor: NSObject, AVVideoCompositing {
+    /// CIContext 线程安全，全局一个复用（Metal 后端）。
+    private static let context = CIContext()
+
+    // 像素格式用 Swift 值（UInt32/数组）而不是 NSNumber：后者的 Sendable 一致性
+    // 不可用（Swift 6 里是错误），过桥到 NSDictionary 时自动装箱。
+    var sourcePixelBufferAttributes: [String: any Sendable]? {
+        [kCVPixelBufferPixelFormatTypeKey as String: [kCVPixelFormatType_32BGRA]]
+    }
+    var requiredPixelBufferAttributesForRenderContext: [String: any Sendable] {
+        [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+    }
+
+    func renderContextChanged(_ newRenderContext: AVVideoCompositionRenderContext) {}
+
+    func startRequest(_ request: AVAsynchronousVideoCompositionRequest) {
+        autoreleasepool {
+            guard let instruction = request.videoCompositionInstruction as? GradedCompositionInstruction else {
+                request.finish(with: NSError(domain: "me.siwi.Desire.videopro", code: 1,
+                                             userInfo: [NSLocalizedDescriptionKey: "Unsupported composition instruction"]))
+                return
+            }
+            let renderSize = request.renderContext.size
+            guard renderSize.width > 0, renderSize.height > 0 else {
+                request.finish(with: NSError(domain: "me.siwi.Desire.videopro", code: 2,
+                                             userInfo: [NSLocalizedDescriptionKey: "Empty render size"]))
+                return
+            }
+            let tick = Int((request.compositionTime.seconds * 600).rounded())
+            let fromAVF = CGAffineTransform(scaleX: 1, y: -1).translatedBy(x: 0, y: -renderSize.height)
+            var composed: CIImage? = CIImage(color: CIColor(red: 0, green: 0, blue: 0))
+                .cropped(to: CGRect(origin: .zero, size: renderSize))
+            for layer in instruction.layers.reversed() {
+                guard let buffer = request.sourceFrame(byTrackID: layer.trackID) else { continue }
+                var image = CIImage(cvPixelBuffer: buffer)
+                if let grade = layer.grade {
+                    image = ColorGrading.apply(grade, lut: layer.lut, to: image)
+                }
+                let state = GradedCompositionInstruction.interpolate(layer.samples, tick: tick)
+                if state.opacity <= 0 { continue }
+                let height = image.extent.height
+                let toAVF = CGAffineTransform(scaleX: 1, y: -1).translatedBy(x: 0, y: -height)
+                image = image.transformed(by: toAVF)
+                    .transformed(by: state.transform)
+                    .transformed(by: fromAVF)
+                if state.opacity < 1 {
+                    let matrix = CIFilter.colorMatrix()
+                    matrix.inputImage = image
+                    matrix.aVector = CIVector(x: 0, y: 0, z: 0, w: CGFloat(state.opacity))
+                    image = matrix.outputImage ?? image
+                }
+                let over = CIFilter.sourceOverCompositing()
+                over.inputImage = image
+                over.backgroundImage = composed!
+                composed = over.outputImage ?? image
+            }
+            guard let composed, let output = request.renderContext.newPixelBuffer() else {
+                request.finish(with: NSError(domain: "me.siwi.Desire.videopro", code: 3,
+                                             userInfo: [NSLocalizedDescriptionKey: "No output pixel buffer"]))
+                return
+            }
+            Self.context.render(composed, to: output,
+                                bounds: CGRect(origin: .zero, size: renderSize),
+                                colorSpace: CGColorSpace(name: CGColorSpace.itur_709))
+            request.finish(withComposedVideoFrame: output)
+        }
+    }
+}

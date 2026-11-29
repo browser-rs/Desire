@@ -8646,6 +8646,101 @@ func testMediaEditCore() {
               $0.property == .positionX && $0.value == 0
           } == false)
 
+    // ---- 调色（v0.8.89）----
+    typealias CG = TimelineCore.ColorGrade
+    check("调色：默认中性", CG().isNeutral)
+    check("调色：LUT 强度 0 仍中性", CG().clamped().isNeutral)
+    var warm = CG()
+    warm.warmth = 0.5
+    check("调色：有色温非中性", !warm.isNeutral)
+    check("调色：normalize 中性归 nil", CG.normalize(CG()) == nil)
+    check("调色：normalize 钳制并保留", {
+        var g = CG(); g.exposure = 99; g.sharpen = -3
+        guard let n = CG.normalize(g) else { return false }
+        return n.exposure == 3 && n.sharpen == 0 && n != g
+    }())
+    let mono = CG.applying(preset: .mono, to: nil)
+    check("调色：黑白预设 = 饱和 −1 并记名", mono.saturation == -1 && mono.preset == .mono && !mono.isNeutral)
+    var slid = mono
+    slid.slide(\.contrast, to: 0.2)
+    check("调色：动滑杆变 custom", slid.preset == .custom && slid.saturation == -1)
+    check("调色：预设各不相同", Set(TimelineCore.ColorPreset.allCases.filter { $0 != .custom && $0 != .none }
+        .map { String(describing: $0.parameters()) }).count == 5)
+    check("调色：LUT 路径空强度 1 中性", {
+        var g = CG(); g.lutPath = ""
+        return g.isNeutral
+    }())
+    check("调色：LUT 路径非空非中性", {
+        var g = CG(); g.lutPath = "/tmp/x.cube"
+        return !g.isNeutral
+    }())
+    // setColorGrade / hasColorGrades
+    var gproj = TimelineCore.Project()
+    let gTrack = gproj.tracks.first { $0.kind == .video }!
+    let gClip = TimelineCore.Clip(start: 0, duration: 2, sourceURL: URL(fileURLWithPath: "/tmp/g.mp4"))
+    gproj = TimelineCore.upsertClip(gproj, trackID: gTrack.id, clip: gClip) ?? gproj
+    check("调色：无调色不触发自定义合成", !TimelineCore.hasColorGrades(gproj))
+    if let p = TimelineCore.setColorGrade(gproj, clipID: gClip.id, grade: warm) { gproj = p }
+    check("调色：写入后触发", TimelineCore.hasColorGrades(gproj)
+        && TimelineCore.clip(gproj, withID: gClip.id)?.1.colorGrade == warm)
+    if let p = TimelineCore.setColorGrade(gproj, clipID: gClip.id, grade: CG()) { gproj = p }
+    check("调色：写中性 = 清除", TimelineCore.clip(gproj, withID: gClip.id)?.1.colorGrade == nil
+        && !TimelineCore.hasColorGrades(gproj))
+    check("调色：片段不存在拒绝", TimelineCore.setColorGrade(gproj, clipID: UUID(), grade: warm) == nil)
+    // 旧工程（无 colorGrade 键）宽松解码；带调色工程往返
+    if let data = try? JSONSerialization.data(withJSONObject: [
+        "id": "22222222-2222-2222-2222-222222222222",
+        "start": 0, "duration": 1, "sourceStart": 0, "label": "", "speed": 1,
+        "volume": 1, "fadeIn": 0, "fadeOut": 0, "quarterTurns": 0, "volumeEnvelope": [],
+    ]), let legacy = try? JSONDecoder().decode(TimelineCore.Clip.self, from: data) {
+        check("调色：旧工程缺键解码为 nil", legacy.colorGrade == nil)
+    } else { check("调色：旧工程缺键解码为 nil", false) }
+    if let p = TimelineCore.setColorGrade(gproj, clipID: gClip.id, grade: mono) {
+        if let data = try? JSONEncoder().encode(p),
+           let back = try? JSONDecoder().decode(TimelineCore.Project.self, from: data) {
+            check("调色：工程往返", back == p && TimelineCore.hasColorGrades(back))
+        } else { check("调色：工程往返", false) }
+    } else { check("调色：工程往返", false) }
+    // .cube 解析：3D（红最快）/ 1D 展开 / 标题与注释 / 错误
+    let cube2 = """
+    TITLE "swap-test"
+    # comment line
+    LUT_3D_SIZE 2
+    DOMAIN_MIN 0 0 0
+    DOMAIN_MAX 1 1 1
+    0.000000 1.000000 0.000000
+    0.142857 0.857143 0.000000
+    0.285714 0.714286 0.000000
+    0.428571 0.571429 0.000000
+    0.571429 0.428571 0.000000
+    0.714286 0.285714 0.000000
+    0.857143 0.142857 0.000000
+    1.000000 0.000000 0.000000
+    """
+    // 第 k 行 → (k/7, (7−k)/7, 0)，非对称：顶点 (r=0,g=1,b=0) = 索引 2、(r=0,g=0,b=1) = 索引 4
+    if case .success(let lut) = TimelineCore.ColorLUT.parse(cube2) {
+        check("LUT：标题与维度", lut.title == "swap-test" && lut.dimension == 2 && lut.rgba.count == 2 * 2 * 2 * 4)
+        check("LUT：红最快顺序（索引 2 = 第 3 行）",
+              abs(lut.rgba[2 * 4] - 2.0 / 7) < 1e-5 && abs(lut.rgba[2 * 4 + 1] - 5.0 / 7) < 1e-5 && lut.rgba[2 * 4 + 2] == 0)
+        check("LUT：红最快顺序（索引 4 = 第 5 行）", abs(lut.rgba[4 * 4] - 4.0 / 7) < 1e-5)
+    } else { check("LUT：标题与维度", false) }
+    let cube1D = "LUT_1D_SIZE 2\n0 0 0\n1 1 1\n"
+    if case .success(let lut1) = TimelineCore.ColorLUT.parse(cube1D) {
+        eq("LUT：1D 展开维度", lut1.dimension, 2)
+        eq("LUT：1D 展开顶点数", lut1.rgba.count, 2 * 2 * 2 * 4)
+        check("LUT：1D 展开 = identity（顶点）", lut1.rgba == TimelineCore.ColorLUT.identity(dimension: 2).rgba)
+    } else { check("LUT：1D 展开维度", false) }
+    let identity3 = TimelineCore.ColorLUT.identity(dimension: 3)
+    check("LUT：identity 对角", {
+        // (r=0,g=1,b=0) → (0, 0.5, 0)
+        let i = ((0 * 3 + 1) * 3 + 0) * 4
+        return identity3.rgba[i] == 0 && abs(identity3.rgba[i + 1] - 0.5) < 1e-6 && identity3.rgba[i + 2] == 0
+    }())
+    check("LUT：缺尺寸报错", TimelineCore.ColorLUT.parse("0 0 0\n1 1 1\n") == .failure(.missingSize))
+    check("LUT：计数不符报错", TimelineCore.ColorLUT.parse("LUT_3D_SIZE 2\n0 0 0\n1 1 1\n") == .failure(.wrongCount(expected: 8, got: 2)))
+    check("LUT：坏行报错", TimelineCore.ColorLUT.parse("LUT_3D_SIZE 2\n0 0\n") == .failure(.badLine(2)))
+    check("LUT：过大报错", TimelineCore.ColorLUT.parse("LUT_3D_SIZE 65\n") == .failure(.unsupportedSize(65)))
+
     // ---- 音量包络 ----
     var ev = TimelineCore.Project()
     let evTrack = ev.tracks.first { $0.kind == .audio }!

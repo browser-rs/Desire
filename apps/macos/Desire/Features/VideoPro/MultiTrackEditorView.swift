@@ -438,6 +438,8 @@ struct MultiTrackEditorView: View {
                     if track.kind != .audio {
                         Divider()
                         KeyframeInspector(store: store, clip: clip, accent: appAccent)
+                        Divider()
+                        ColorInspector(store: store, clip: clip)
                     }
                 }
                 .padding(8)
@@ -1689,6 +1691,167 @@ private struct KeyframeLane: View {
                 .help(KeyframePropertyUI.title(frame.property) + " "
                       + String(format: "%.2fs", frame.time))
             }
+        }
+    }
+}
+
+
+/// 调色检查器（v0.8.89）：预设菜单 + LUT + 9 个滑杆（自适应多列）。拖动中
+/// 实时预览（不发撤销栈），松手落一步撤销（回到拖拽前）。
+private struct ColorInspector: View {
+    @ObservedObject var store: VideoEditorStore
+    let clip: TimelineCore.Clip
+    @State private var baseline: TimelineCore.Project?
+    @State private var lutError = ""
+
+    private var grade: TimelineCore.ColorGrade { clip.colorGrade ?? TimelineCore.ColorGrade() }
+
+    private struct SliderSpec {
+        let title: String
+        let keyPath: WritableKeyPath<TimelineCore.ColorGrade, Double>
+        let range: ClosedRange<Double>
+        let format: (Double) -> String
+    }
+
+    private var specs: [SliderSpec] {
+        [
+            .init(title: String(localized: "Exposure"), keyPath: \TimelineCore.ColorGrade.exposure,
+                  range: -3...3, format: { String(format: "%+.2g EV", $0) }),
+            .init(title: String(localized: "Contrast"), keyPath: \TimelineCore.ColorGrade.contrast,
+                  range: -1...1, format: { String(format: "%+.2f", $0) }),
+            .init(title: String(localized: "Saturation"), keyPath: \TimelineCore.ColorGrade.saturation,
+                  range: -1...1, format: { String(format: "%+.2f", $0) }),
+            .init(title: String(localized: "Color Temperature"), keyPath: \TimelineCore.ColorGrade.warmth,
+                  range: -1...1, format: { String(format: "%+.2f", $0) }),
+            .init(title: String(localized: "Tint"), keyPath: \TimelineCore.ColorGrade.tint,
+                  range: -1...1, format: { String(format: "%+.2f", $0) }),
+            .init(title: String(localized: "Highlight"), keyPath: \TimelineCore.ColorGrade.highlights,
+                  range: -1...1, format: { String(format: "%+.2f", $0) }),
+            .init(title: String(localized: "Shadow"), keyPath: \TimelineCore.ColorGrade.shadows,
+                  range: -1...1, format: { String(format: "%+.2f", $0) }),
+            .init(title: String(localized: "Sharpen"), keyPath: \TimelineCore.ColorGrade.sharpen,
+                  range: 0...1, format: { String(format: "%.2f", $0) }),
+            .init(title: String(localized: "Vignette"), keyPath: \TimelineCore.ColorGrade.vignette,
+                  range: 0...1, format: { String(format: "%.2f", $0) }),
+        ]
+    }
+
+    private func presetTitle(_ preset: TimelineCore.ColorPreset) -> String {
+        switch preset {
+        case .none: return String(localized: "No Filter")
+        case .mono: return String(localized: "Mono")
+        case .warm: return String(localized: "Warm")
+        case .cool: return String(localized: "Cool")
+        case .film: return String(localized: "Film")
+        case .clarity: return String(localized: "Clarity")
+        case .custom: return String(localized: "Custom")
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 8) {
+                Image(systemName: "camera.filters")
+                    .font(.system(size: 9))
+                    .foregroundStyle(.secondary)
+                Text(String(localized: "Color Grading"))
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+                Menu {
+                    ForEach([TimelineCore.ColorPreset.none, .mono, .warm, .cool, .film, .clarity],
+                            id: \.rawValue) { preset in
+                        Button(presetTitle(preset)) { store.applyColorPreset(preset, on: clip.id) }
+                    }
+                } label: {
+                    Text(presetTitle(grade.preset))
+                        .font(.system(size: 10, weight: .medium))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Color.secondary.opacity(0.14)))
+                }
+                .menuStyle(.button)
+                .buttonStyle(.borderless)
+                .fixedSize()
+                Button(String(localized: "Choose LUT…")) { chooseLUT() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                if !grade.lutPath.isEmpty {
+                    Text((grade.lutPath as NSString).lastPathComponent)
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .frame(maxWidth: 130)
+                    Slider(value: Binding(
+                        get: { grade.lutIntensity },
+                        set: { value in
+                            var g = grade
+                            g.lutIntensity = value
+                            store.previewColorGrade(g, on: clip.id)
+                        }), in: 0...1, onEditingChanged: { editing in
+                            if editing { baseline = store.project } else { store.finishColorDrag(baseline: baseline); baseline = nil }
+                        })
+                        .frame(width: 60)
+                    Button {
+                        store.removeColorLUT(on: clip.id)
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 8))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .help(String(localized: "Remove LUT"))
+                }
+                Spacer()
+                if clip.colorGrade != nil {
+                    Button(String(localized: "Reset")) { store.setColorGrade(nil, on: clip.id) }
+                        .buttonStyle(.borderless)
+                        .font(.system(size: 10))
+                }
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 12)],
+                      alignment: .leading, spacing: 4) {
+                ForEach(specs, id: \.title) { spec in
+                    HStack(spacing: 6) {
+                        Text(spec.title)
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 62, alignment: .leading)
+                        Slider(value: Binding(
+                            get: { grade[keyPath: spec.keyPath] },
+                            set: { value in
+                                var g = grade
+                                g.slide(spec.keyPath, to: value)
+                                store.previewColorGrade(g, on: clip.id)
+                            }), in: spec.range, onEditingChanged: { editing in
+                                if editing { baseline = store.project } else { store.finishColorDrag(baseline: baseline); baseline = nil }
+                            })
+                        .controlSize(.mini)
+                        Text(spec.format(grade[keyPath: spec.keyPath]))
+                            .font(.system(size: 9, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 52, alignment: .trailing)
+                    }
+                }
+            }
+            if !lutError.isEmpty {
+                Text(lutError)
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.red)
+            }
+        }
+    }
+
+    private func chooseLUT() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        if let type = UTType(filenameExtension: "cube") { panel.allowedContentTypes = [type] }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try store.importColorLUT(from: url, on: clip.id)
+            lutError = ""
+        } catch {
+            lutError = error.localizedDescription
         }
     }
 }

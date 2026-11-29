@@ -123390,6 +123390,29 @@
           }
         }
       }
+    },
+    "Built-in shortcuts: type a keyword and a query in the address bar — gh (GitHub), ddg (DuckDuckGo), bd (Baidu), g (Google), yt (YouTube), wiki, npm, so. Custom engines use their keyword the same way.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Built-in shortcuts: type a keyword and a query in the address bar — gh (GitHub), ddg (DuckDuckGo), bd (Baidu), g (Google), yt (YouTube), wiki, npm, so. Custom engines use their keyword the same way."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"内置快捷词：地址栏输入「关键字 + 查询」——gh（GitHub）、ddg（DuckDuckGo）、bd（百度）、g（Google）、yt（YouTube）、wiki、npm、so；自定义引擎的 keyword 同样生效。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"內建快捷詞：網址列輸入「關鍵字 + 查詢」——gh（GitHub）、ddg（DuckDuckGo）、bd（百度）、g（Google）、yt（YouTube）、wiki、npm、so；自訂引擎的 keyword 同樣生效。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

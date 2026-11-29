@@ -14777,6 +14777,34 @@ do {
           sysSummary.blocks == 1 && aiSummary.blocks == 1 && allSummary.blocks == 2)
 }
 
+// v0.8.87 批 2：地址栏 bangs（纯逻辑）
+
+do {
+    let hit = SearchBangCore.match("gh rust async")
+    check("bangs：gh 命中且余下查询正确",
+          hit?.bang.id == "gh" && hit?.query == "rust async")
+    check("bangs：大小写不敏感",
+          SearchBangCore.match("DDG swift").map { $0.bang.id == "ddg" } == true)
+    check("bangs：裸关键字不算命中（按普通搜索）",
+          SearchBangCore.match("gh") == nil)
+    check("bangs：未知关键字不命中",
+          SearchBangCore.match("zzz hello") == nil)
+    check("bangs：空查询不命中",
+          SearchBangCore.match("gh   ") == nil)
+    let custom = [SearchBang(id: "my", name: "Mine", template: "https://example.com/s?q=")]
+    check("bangs：自定义关键字生效",
+          SearchBangCore.match("my 关键词", custom: custom)?.bang.name == "Mine")
+    check("bangs：内置模板都是 http(s)",
+          SearchBangCore.builtins.allSatisfy {
+              $0.template.hasPrefix("https://") || $0.template.hasPrefix("http://")
+          })
+    check("bangs：校验拒绝坏模板",
+          SearchBangCore.validationError(
+              SearchBang(id: "ok", name: "x", template: "not a url")) != nil
+          && SearchBangCore.validationError(
+              SearchBang(id: "ok", name: "x", template: "https://example.com/?q=")) == nil)
+}
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")

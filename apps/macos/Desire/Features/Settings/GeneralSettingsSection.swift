@@ -1449,6 +1449,19 @@ private struct CustomEngineSection: View {
     var body: some View {
         VStack(spacing: 0) {
             SettingsRowDivider()
+            // 内置短关键字（v0.8.87）：与自定义引擎 keyword 共用"首词 + 查询"语法。
+            HStack(spacing: 8) {
+                Image(systemName: "bolt")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                Text(String(localized: "Built-in shortcuts: type a keyword and a query in the address bar — gh (GitHub), ddg (DuckDuckGo), bd (Baidu), g (Google), yt (YouTube), wiki, npm, so. Custom engines use their keyword the same way."))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            SettingsRowDivider()
             if settings.customEngines.isEmpty {
                 HStack(spacing: 8) {
                     Image(systemName: "plus.magnifyingglass")

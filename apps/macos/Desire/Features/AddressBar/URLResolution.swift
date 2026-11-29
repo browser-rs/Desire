@@ -43,13 +43,21 @@ enum URLResolution {
             return .search(query: text, engine: defaultTarget(settings))
         }
 
-        // 2. Engine keyword routing: "baidu 关键词", "bing 关键词", or the
+        // 2. Short bangs (v0.8.87): "gh rust", "ddg …", "yt …" — 短关键字
+        //    先于引擎全名（"baidu …" 仍走下面的既有路径）。
+        if let (bang, query) = SearchBangCore.match(text) {
+            return .search(query: query,
+                           engine: SearchTarget(displayName: bang.name,
+                                                searchTemplate: bang.template))
+        }
+
+        // 3. Engine keyword routing: "baidu 关键词", "bing 关键词", or the
         //    lowercased name of any custom engine.
         if let (target, remainder) = keywordTarget(in: text, settings: settings) {
             return .search(query: remainder, engine: target)
         }
 
-        // 3. Scheme-less URL heuristics (localhost, IP literals, host.TLD).
+        // 4. Scheme-less URL heuristics (localhost, IP literals, host.TLD).
         if looksLikeURL(text) {
             // localhost and IP literals have no certificates to serve —
             // upgrading them guarantees a TLS error page (router admin
@@ -61,7 +69,7 @@ enum URLResolution {
             }
         }
 
-        // 4. Everything else is a search on the active engine.
+        // 5. Everything else is a search on the active engine.
         return .search(query: text, engine: defaultTarget(settings))
     }
 

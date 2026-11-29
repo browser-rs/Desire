@@ -9,7 +9,8 @@ struct ImageEditorView: View {
 
     @StateObject private var session: ImageEditorSession
     @ObservedObject private var document: ImageEditorDocument
-    @State private var inspector: Inspector?
+    /// 可同屏堆叠的检查器（v0.8.87 件 11）：同一列竖向分屏，顺序=打开顺序。
+    @State private var inspectors: [Inspector] = []
     @State private var exportFormat = "png"
     /// 导出选项（v0.8.54 批 7）：质量与缩放，随导出面板调整。
     @AppStorage("imagePro.exportQuality", store: AppPrefs.defaults) private var exportQuality: Double = 0.92
@@ -71,7 +72,7 @@ struct ImageEditorView: View {
                 toolRail
                 Divider()
                 ImageCanvasView(session: session)
-                if let inspector {
+                if inspectors.isEmpty == false {
                     // 拖宽手柄（v0.8.86 批 3）：可见分隔条 + 6pt 命中区。
                     Rectangle()
                         .fill(Color(nsColor: .separatorColor))
@@ -97,11 +98,18 @@ struct ImageEditorView: View {
                                 )
                         )
                         .padding(.trailing, 2)
-                    inspectorView(inspector)
-                        .frame(width: CGFloat(inspectorWidth))
+                    VStack(spacing: 0) {
+                        ForEach(Array(inspectors.enumerated()), id: \.element) { index, kind in
+                            if index > 0 { Divider() }
+                            inspectorView(kind)
+                                .frame(maxHeight: .infinity)
+                        }
+                    }
+                    .frame(width: CGFloat(inspectorWidth))
                 }
             }
             Divider()
+            ImageEditorFilmstrip(session: session)
             statusBar
         }
         .background(Color(nsColor: .windowBackgroundColor))
@@ -127,7 +135,7 @@ struct ImageEditorView: View {
         .onAppear { session.activate() }
         .onDisappear { session.removeKeyMonitor() }
         .onAppear {
-            if inspector == nil { inspector = .layers }
+            if inspectors.isEmpty { inspectors = [.layers] }
         }
     }
 
@@ -183,19 +191,19 @@ struct ImageEditorView: View {
             iconButton("square.3.layers.3d", help: String(localized: "Layers")) {
                 toggleInspector(.layers)
             }
-            .foregroundStyle(inspector == .layers ? AnyShapeStyle(appAccent) : AnyShapeStyle(.secondary))
+            .foregroundStyle(inspectors.contains(.layers) ? AnyShapeStyle(appAccent) : AnyShapeStyle(.secondary))
             iconButton("clock.arrow.circlepath", help: String(localized: "History")) {
                 toggleInspector(.history)
             }
-            .foregroundStyle(inspector == .history ? AnyShapeStyle(appAccent) : AnyShapeStyle(.secondary))
+            .foregroundStyle(inspectors.contains(.history) ? AnyShapeStyle(appAccent) : AnyShapeStyle(.secondary))
             iconButton("slider.horizontal.3", help: String(localized: "Adjustments")) {
                 toggleInspector(.adjustments)
             }
-            .foregroundStyle(inspector == .adjustments ? AnyShapeStyle(appAccent) : AnyShapeStyle(.secondary))
+            .foregroundStyle(inspectors.contains(.adjustments) ? AnyShapeStyle(appAccent) : AnyShapeStyle(.secondary))
             iconButton("chart.bar", help: String(localized: "Histogram")) {
                 toggleInspector(.histogram)
             }
-            .foregroundStyle(inspector == .histogram ? AnyShapeStyle(appAccent) : AnyShapeStyle(.secondary))
+            .foregroundStyle(inspectors.contains(.histogram) ? AnyShapeStyle(appAccent) : AnyShapeStyle(.secondary))
 
             Divider().frame(height: 16)
 
@@ -253,9 +261,16 @@ struct ImageEditorView: View {
                     }
                 }
                 Menu(String(localized: "Workspace")) {
-                    Button(String(localized: "Retouch")) { inspector = .adjustments }
-                    Button(String(localized: "Design")) { inspector = .layers }
-                    Button(String(localized: "Inspect")) { inspector = .history }
+                    // 预设即"同屏组合"（v0.8.87）：一次开两栏，比单面板实用。
+                    Button(String(localized: "Retouch")) {
+                        inspectors = [.adjustments, .histogram]
+                    }
+                    Button(String(localized: "Design")) {
+                        inspectors = [.layers, .adjustments]
+                    }
+                    Button(String(localized: "Inspect")) {
+                        inspectors = [.history, .histogram]
+                    }
                 }
                 Menu(String(localized: "Portrait")) {
                     Button(String(localized: "Red Eye")) { runPortrait(op: "redeye") }
@@ -881,7 +896,7 @@ struct ImageEditorView: View {
                 Text(kind.title).font(.system(size: 11, weight: .semibold))
                 Spacer()
                 Button {
-                    inspector = nil
+                    inspectors.removeAll { $0 == kind }
                 } label: {
                     Image(systemName: "xmark").font(.system(size: 9))
                 }
@@ -906,7 +921,11 @@ struct ImageEditorView: View {
     }
 
     private func toggleInspector(_ kind: Inspector) {
-        inspector = inspector == kind ? nil : kind
+        if let index = inspectors.firstIndex(of: kind) {
+            inspectors.remove(at: index)
+        } else {
+            inspectors.append(kind)
+        }
     }
 
     // MARK: - 状态栏

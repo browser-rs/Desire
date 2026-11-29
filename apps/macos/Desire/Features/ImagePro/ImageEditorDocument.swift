@@ -591,6 +591,7 @@ final class ImageEditorDocument: ObservableObject {
         undoStack.removeAll()
         redoStack.removeAll()
         historyTitles = []
+        replaySteps.removeAll()
         redoCount = 0
         previewAdjust = nil
         previewFilter = nil

@@ -173,6 +173,35 @@ final class ImageEditorSession: ObservableObject {
 
     var isUntitled: Bool { fileURL == nil }
 
+    /// 胶片条/命令切换（v0.8.87）：**同一会话**载入同文件夹另一张图。
+    /// 切换前把未落盘修改写进草稿（3s 防抖窗口内的编辑不能丢）；撤销/动作流
+    /// 随 `document.reset` 清空。
+    @discardableResult
+    func loadFile(_ url: URL) -> Bool {
+        if fileURL?.standardizedFileURL == url.standardizedFileURL { return true }
+        // 目标若有未落盘草稿，优先载入草稿（与 init 的恢复语义一致）——
+        // 否则"切走再切回"会把上一轮未保存的编辑丢掉。
+        let draft = ImageEditorDraft.load(for: url.path)
+        guard let image = draft ?? ImageTransforms.load(from: url) else {
+            flash(String(localized: "Could not load this image."))
+            return false
+        }
+        if document.isDirty, let composite = document.displayComposite() {
+            _ = ImageEditorDraft.save(composite, for: draftSourceKey)
+        }
+        draftTask?.cancel()
+        pendingDraftNotice = draft != nil
+        let name = url.lastPathComponent
+        document.reset(image: image, name: name)
+        fileURL = url
+        displayName = name
+        canvas.updateContent(display: document.canvasSize,
+                             base: document.canvasSize, ops: [])
+        canvas.recomputeFit()
+        flash(String(localized: "Loaded \(name)"))
+        return true
+    }
+
     /// 新建文档（模板）：重置当前编辑器内容。
     func newDocument(size: CGSize, name: String) {
         guard let blank = ImageEditorRaster.transparent(size: size) else { return }

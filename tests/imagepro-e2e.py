@@ -499,6 +499,37 @@ def section_tools():
           avail is True and restored and restored[0] > 230 and restored[1] < 60,
           f"avail={avail} rgba={restored}")
 
+    # 胶片条换图（v0.8.87）：同会话载入另一张，尺寸/像素跟随、会话不变。
+    sib1 = make_fixture("t_sib1.png", pattern="solid", color="#FFFFFF",
+                        w=120, h=80)
+    sib2 = make_fixture("t_sib2.png", pattern="solid", color="#FF0000",
+                        w=140, h=90)
+    open_editor(sib1)
+    res = edit(sib1, action="load", path=str(sib2))
+    st_sib = state_of(sib1)
+    sib_out = WORK / "t_sib_out.png"
+    edit(sib1, action="export", path=str(sib_out), format="png")
+    time.sleep(0.2)
+    sib_px = pixel(sib_out, 70, 45) or [0, 0, 0, 0]
+    check(S, "胶片条换图：同会话载入 140×90 且像素跟随",
+          res.get("ok") is True and near(st_sib.get("width", 0), 140, 1)
+          and near(st_sib.get("height", 0), 90, 1)
+          and sib_px[0] > 230 and sib_px[1] < 40,
+          f"state={st_sib.get('width')}x{st_sib.get('height')} px={sib_px}")
+
+    # 切走再切回：未保存笔迹要留在草稿里（同一会话）。
+    open_editor(sib1)
+    edit(sib1, action="brush", points=[[40, 30]], size=24, color="#000000")
+    edit(sib1, action="load", path=str(sib2))
+    edit(sib1, action="load", path=str(sib1))
+    back_out = WORK / "t_sib_back.png"
+    edit(sib1, action="export", path=str(back_out), format="png")
+    time.sleep(0.2)
+    back_px = pixel(back_out, 40, 30) or [255, 255, 255, 255]
+    check(S, "胶片条换图：切走再切回保留未保存笔迹",
+          back_px[0] < 60 and back_px[1] < 60 and back_px[2] < 60,
+          f"px={back_px}")
+
     # PSD 导入（v0.8.87 spike）：ImageIO 解合成图；图层不承诺。
     psd = WORK / "t_import.psd"
     probe("makepsd", str(psd), "--w", "200", "--h", "120")

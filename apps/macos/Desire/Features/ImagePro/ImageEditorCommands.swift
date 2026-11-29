@@ -108,6 +108,17 @@ enum ImageEditorCommands {
                 default:
                     return ["error": "actions op must be list|export|clear|replayfolder|contactsheet"]
                 }
+            case "load", "openfile":
+                // 同会话换图（v0.8.87 胶片条/命令）：保留会话、清撤销与动作流。
+                guard let path = body["path"] as? String, !path.isEmpty else {
+                    return ["error": "load needs path"]
+                }
+                let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+                guard FileManager.default.fileExists(atPath: url.path) else {
+                    return ["error": "file not found"]
+                }
+                let ok = session.loadFile(url)
+                return ["ok": ok, "file": url.path, "name": url.lastPathComponent]
             case "project":
                 let op = (body["op"] as? String)?.lowercased() ?? "save"
                 guard let path = body["path"] as? String, !path.isEmpty else {
@@ -1457,7 +1468,7 @@ enum ImageEditorCommands {
         "move", "flip", "select", "preview", "cancelpreview", "adjust",
         "filter", "layer", "undo", "redo", "save", "draft", "revert",
         "restoreall", "histogram", "lookimage", "contentfill", "copy",
-        "export", "zoom", "project", "transform", "transformmode",
+        "export", "zoom", "project", "load", "transform", "transformmode",
         "portrait", "enhance", "brushpreset", "actions",
     ]
 

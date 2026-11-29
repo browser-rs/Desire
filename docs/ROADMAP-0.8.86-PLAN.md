@@ -275,6 +275,9 @@
   adjust+filter 录制 → actions export → replayfolder，两份输出字节一致；E48
   select color → adjust asLayer → lookImage mask。**假端点 preload 探针在图片
   工具结果（content 数组）上 `startswith` 崩溃**（v0.8.76 遗留）被 E48 暴露并修。
-- **件 11 工作区（余）**：多检查器同屏与胶片条未做——要真机目视布局，留 v0.8.87。
+- **件 11 工作区（完成）**：检查器多开（同列竖向分栏，4 面板可同屏、各自内部滚动）
+  + 三预设改为双面板组合；底部胶片条（同文件夹缩略图 + 上/下一张，同会话换图，
+  未保存修改走草稿、切回优先恢复；`load` 命令/Agent 同路）。真机截图验证过
+  胶片条与双面板布局。
 - **验证**：全量套件 **98/98**（1 节占位）、harness 4129/0、clean Debug 零警告、
   agent-eval E47/E48 30/30。

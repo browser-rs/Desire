@@ -118,6 +118,8 @@ enum VideoProCommands {
                 }
                 store.commit(next)
                 return ["ok": true, "points": points.count]
+            case "keyframe":
+                return try keyframeOp(body, store: store)
             case "transition":
                 guard let left = Self.uuid(body["left"]),
                       let right = Self.uuid(body["right"]) else {
@@ -272,6 +274,7 @@ enum VideoProCommands {
                  "fadeIn": clip.fadeIn, "fadeOut": clip.fadeOut,
                  "quarterTurns": clip.quarterTurns,
                  "envelope": clip.volumeEnvelope.count,
+                 "keyframes": keyframeDicts(clip),
                  "selected": store.multiSelection.contains(clip.id) || store.selectedClipID == clip.id]
             }
         }
@@ -304,7 +307,29 @@ enum VideoProCommands {
                 "selected": store.multiSelection.map(\.uuidString),
                 "canUndo": store.canUndo,
                 "pps": store.pixelsPerSecond,
-                "export": export]
+                "export": export,
+                // 命令表（Agent/桥自发现）：与 `apply` 的 case 一一对应，套件断言零差异。
+                "capabilities": actionNames,
+                "keyframeProperties": TimelineCore.Keyframe.Property.allCases.map(\.rawValue),
+                "easings": TimelineCore.Keyframe.Easing.allCases.map(\.rawValue)]
+    }
+
+    /// 全部命令名（state.capabilities 的唯一来源；新增 case 必须同步这里）。
+    static let actionNames: [String] = [
+        "state", "new", "addmedia", "addclip", "addtext", "split", "trim", "move",
+        "delete", "select", "setclip", "envelope", "keyframe", "transition", "track",
+        "play", "zoom", "undo", "export", "addsubtitles", "exportsubtitles",
+        "draft", "save", "load",
+    ]
+
+    /// 关键帧的 JSON 形态（state / keyframe list 共用）。
+    private static func keyframeDicts(_ clip: TimelineCore.Clip) -> [[String: Any]] {
+        (clip.keyframes ?? []).sorted {
+            ($0.property.rawValue, $0.time) < ($1.property.rawValue, $1.time)
+        }.map { frame in
+            ["id": frame.id.uuidString, "property": frame.property.rawValue,
+             "time": frame.time, "value": frame.value, "easing": frame.easing.rawValue]
+        }
     }
 
     /// 插片段：at 缺省 = 该轨道末尾（首尾相接）。
@@ -365,6 +390,7 @@ enum VideoProCommands {
         }
         var clip = original
         let minDuration = TimelineCore.minClipDuration
+        var headDelta: Double?
         if let newStart = Self.number(body["start"]), newStart != clip.start {
             let delta = newStart - clip.start
             guard let moved = TimelineCore.moveClip(store.project, clipID: id,
@@ -374,9 +400,15 @@ enum VideoProCommands {
             store.commit(moved)
             clip.sourceStart = max(0, clip.sourceStart + delta * max(clip.speed, 0.01))
             clip.duration = max(minDuration, clip.duration - delta)
+            headDelta = delta
         }
         if let newDuration = Self.number(body["duration"]) {
             clip.duration = max(minDuration, newDuration)
+        }
+        // 关键帧钉在源内容上：裁头后整体前移、裁掉的边缘补求值帧（同 UI 裁边）。
+        if headDelta != nil || body["duration"] != nil {
+            clip.keyframes = TimelineCore.rebased(clip.keyframes, by: headDelta ?? 0,
+                                                  duration: clip.duration)
         }
         if let newSourceStart = Self.number(body["sourceStart"]) {
             clip.sourceStart = max(0, newSourceStart)
@@ -410,6 +442,132 @@ enum VideoProCommands {
             store.rotateSelected(turns)
         }
         return ["ok": true]
+    }
+
+    /// 关键帧（v0.8.89）：op add（默认）/ move / remove / clear / list。
+    /// - add：id + property + value；time = 片段内偏移（秒），缺省取 at（时间线
+    ///   位置）再缺省取播放头；easing 缺省 linear。同属性同时间覆盖，返回关键帧 id。
+    /// - move：id + keyframe + time（新偏移）。
+    /// - remove：id + keyframe（单帧）或 property（整条属性轨）。
+    /// - clear：id（全部属性）。
+    /// - list：id 缺省 = 全部片段。
+    private static func keyframeOp(_ body: [String: Any],
+                                   store: VideoEditorStore) throws -> [String: Any] {
+        let op = (body["op"] as? String)?.lowercased() ?? "add"
+        let property = (body["property"] as? String).flatMap { name in
+            TimelineCore.Keyframe.Property.allCases.first {
+                $0.rawValue.lowercased() == name.lowercased()
+            }
+        }
+        if op == "list" {
+            if let id = Self.uuid(body["id"]) {
+                guard let (_, clip) = clipPair(in: store.project, id: id) else {
+                    throw VideoProError(message: "clip not found")
+                }
+                return ["ok": true, "id": id.uuidString, "keyframes": keyframeDicts(clip)]
+            }
+            let all: [[String: Any]] = store.project.tracks.flatMap { track in
+                track.clips.map { ["id": $0.id.uuidString, "keyframes": keyframeDicts($0)] }
+            }
+            return ["ok": true, "clips": all]
+        }
+        guard let id = Self.uuid(body["id"]) else {
+            throw VideoProError(message: "keyframe needs id (clip)")
+        }
+        guard let (trackID, clip) = clipPair(in: store.project, id: id) else {
+            throw VideoProError(message: "clip not found")
+        }
+        // 关键帧时间 = 片段内偏移：time 直接给偏移，at 给时间线位置，都没有 = 播放头。
+        func offset() -> Double {
+            if let time = Self.number(body["time"]) { return time }
+            if let at = Self.number(body["at"]) { return at - clip.start }
+            return store.playhead - clip.start
+        }
+        func commitFrame(_ frame: TimelineCore.Keyframe) throws -> [String: Any] {
+            guard let next = TimelineCore.setKeyframe(store.project, clipID: id,
+                                                      keyframe: frame) else {
+                throw VideoProError(message: "keyframe rejected")
+            }
+            store.commit(next)
+            return ["ok": true, "keyframe": frame.id.uuidString,
+                    "property": frame.property.rawValue, "time": frame.time,
+                    "value": frame.value, "easing": frame.easing.rawValue]
+        }
+        switch op {
+        case "add", "set":
+            guard let property else {
+                throw VideoProError(message: "keyframe property must be one of: "
+                                    + TimelineCore.Keyframe.Property.allCases.map(\.rawValue)
+                                        .joined(separator: ", "))
+            }
+            guard let rawValue = Self.number(body["value"]) else {
+                throw VideoProError(message: "keyframe add needs value")
+            }
+            let easing = (body["easing"] as? String)
+                .flatMap(TimelineCore.Keyframe.Easing.init(rawValue:)) ?? .linear
+            let time = min(max(0, offset()), clip.duration)
+            var frameID = Self.uuid(body["keyframe"])
+            if frameID == nil {
+                // 没给关键帧 id：落在既有帧上就是"改值"（保住 id），否则新建。
+                frameID = clip.keyframes?.first(where: {
+                    $0.property == property && abs($0.time - time) < 1e-4
+                })?.id
+            }
+            return try commitFrame(TimelineCore.Keyframe(
+                id: frameID ?? UUID(),
+                time: time,
+                property: property,
+                value: property.clamped(rawValue),
+                easing: easing))
+        case "move":
+            guard let frameID = Self.uuid(body["keyframe"]),
+                  let time = Self.number(body["time"]),
+                  let existing = clip.keyframes?.first(where: { $0.id == frameID }) else {
+                throw VideoProError(message: "keyframe move needs keyframe (id) and time")
+            }
+            var moved = existing
+            moved.time = min(max(0, time), clip.duration)
+            return try commitFrame(moved)
+        case "remove":
+            if let frameID = Self.uuid(body["keyframe"]) {
+                guard let next = TimelineCore.removeKeyframe(store.project, clipID: id,
+                                                             keyframeID: frameID) else {
+                    throw VideoProError(message: "keyframe not found")
+                }
+                store.commit(next)
+                return ["ok": true, "removed": frameID.uuidString]
+            }
+            guard let property else {
+                throw VideoProError(message: "keyframe remove needs keyframe (id) or property")
+            }
+            var updated = clip
+            let before = updated.keyframes?.count ?? 0
+            let kept = (updated.keyframes ?? []).filter { $0.property != property }
+            guard kept.count != before else {
+                throw VideoProError(message: "no keyframes for property \(property.rawValue)")
+            }
+            updated.keyframes = kept.isEmpty ? nil : kept
+            guard let next = TimelineCore.upsertClip(store.project, trackID: trackID,
+                                                     clip: updated) else {
+                throw VideoProError(message: "keyframe remove rejected")
+            }
+            store.commit(next)
+            return ["ok": true, "removed": before - kept.count]
+        case "clear":
+            guard let frames = clip.keyframes, frames.isEmpty == false else {
+                throw VideoProError(message: "clip has no keyframes")
+            }
+            var updated = clip
+            updated.keyframes = nil
+            guard let next = TimelineCore.upsertClip(store.project, trackID: trackID,
+                                                     clip: updated) else {
+                throw VideoProError(message: "keyframe clear rejected")
+            }
+            store.commit(next)
+            return ["ok": true, "removed": frames.count]
+        default:
+            throw VideoProError(message: "keyframe op must be add|move|remove|clear|list")
+        }
     }
 
     private static func trackOp(_ body: [String: Any], store: VideoEditorStore) throws -> [String: Any] {

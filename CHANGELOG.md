@@ -1,3 +1,17 @@
+## [Unreleased]
+### Fixed
+
+- VideoPro：纯文字工程导出恒失败（被当成纯音频走 m4a 预设）；文字片段现在也能带关键帧动画，带位置关键帧的片段不再丢失交叉溶解淡入。
+- VideoPro 预览恒黑屏：播放面视图没有显式 `wantsLayer = true`，`makeBackingLayer` 永不触发、AVPlayerLayer 挂不上（最小宿主复现 + 修复后截图实证）；媒体查看器的同款写法一直带着这一行所以未受影响。
+- 封闭测试实例不再写用户真实偏好里的窗口位置：SwiftUI 窗口场景的 frameAutosaveName 走 `UserDefaults.standard`、绕过隔离域，激活实例会把自己居中的 900×632 覆盖进 `NSWindow Frame main-AppWindow-1`（偏好指纹核对逮到）。封闭模式下清空自动保存名并 KVO 兜底，Agent 浮窗/白板面板同禁。
+
+
+
+### Added
+
+- VideoPro 关键帧动画：片段的位置 X/Y、缩放、旋转、不透明度可打关键帧（linear/easeIn/easeOut/easeInOut/hold），检查器按属性打帧/改值/调缓动、时间线菱形标记可拖动吸附播放头（⌃K 播放头处打帧）；命令 `keyframe`（add/move/remove/clear/list）、`state.capabilities` 自发现、`editTimeline` 每片段 `keyframes`。导出抽帧实证方向/曲线/裁边重定基（video-pro E2E keyframes 节 40/40）。
+
+
 ## [v0.8.88] - 2026-11-30
 ### Changed
 

@@ -70,7 +70,10 @@ class AgentFloatingPanel {
         )
         panel.contentViewController = hostingController
 
-        panel.setFrameAutosaveName("AgentFloatingPanel")
+        // 封闭实例不写真实偏好的窗口位置（AppKit 自动保存绕过隔离域）。
+        if !AppPrefs.isIsolated {
+            panel.setFrameAutosaveName("AgentFloatingPanel")
+        }
         panel.center()
         panel.makeKeyAndOrderFront(nil)
         self.window = panel

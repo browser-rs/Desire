@@ -342,6 +342,7 @@ struct MultiTrackEditorView: View {
             ("← / →", String(localized: "Step Playhead")),
             ("Home / End", String(localized: "Start / End")),
             ("Delete", String(localized: "Delete Selected")),
+            ("⌃K", String(localized: "Add or Remove Keyframe at Playhead")),
         ]
         return VStack(alignment: .leading, spacing: 5) {
             Text(String(localized: "Shortcuts"))
@@ -432,6 +433,11 @@ struct MultiTrackEditorView: View {
                     if clip.sourceURL != nil {
                         effectsRow(clip, track: track)
                         envelopeRow(clip)
+                    }
+                    // 关键帧检查器（v0.8.89）：视频/文字片段
+                    if track.kind != .audio {
+                        Divider()
+                        KeyframeInspector(store: store, clip: clip, accent: appAccent)
                     }
                 }
                 .padding(8)
@@ -805,6 +811,20 @@ private struct PlayerSurfaceOnly: NSViewRepresentable {
         /// 宿主窗口关闭 → 停播（视图卸载路径在关窗时不可靠）。
         var onWindowGone: (() -> Void)?
 
+        override init(frame frameRect: NSRect) {
+            super.init(frame: frameRect)
+            // **必须显式 layer-backed**：`makeBackingLayer` 只在视图真正变成
+            // layer-backed 时才被调用——SwiftUI 宿主里不主动置位，self.layer
+            // 一直是 nil，播放层永远挂不上，预览恒黑（最小宿主复现实证；
+            // 媒体查看器的同款写法一直带着这一行，所以它没事）。
+            wantsLayer = true
+        }
+
+        required init?(coder: NSCoder) {
+            super.init(coder: coder)
+            wantsLayer = true
+        }
+
         override var acceptsFirstResponder: Bool { true }
         override func makeBackingLayer() -> CALayer {
             let layer = AVPlayerLayer()
@@ -915,6 +935,14 @@ private struct EditorTimeline: View {
             return .handled
         }
         .onKeyPress("k") {
+            // ⌃K：播放头处打/删关键帧（检查器当前属性；修饰键读 NSEvent 类属性）。
+            // J/K/L 专业走带：J 连按倒退越快，L 连按前进越快，K 停。
+            if NSEvent.modifierFlags.contains(.control) {
+                if let id = store.selectedClipID {
+                    store.toggleKeyframeAtPlayhead(on: id, property: store.keyframeProperty)
+                }
+                return .handled
+            }
             store.stopJog()
             return .handled
         }
@@ -1126,6 +1154,10 @@ private struct TimelineClipView: View {
                     Image(systemName: "chart.line.downtrend.xyaxis")
                         .font(.system(size: 8))
                 }
+                if clip.keyframes?.isEmpty == false {
+                    Image(systemName: "diamond.fill")
+                        .font(.system(size: 7))
+                }
                 Spacer(minLength: 0)
             }
             .foregroundStyle(.primary.opacity(0.8))
@@ -1157,6 +1189,14 @@ private struct TimelineClipView: View {
                     .frame(height: laneHeight / 3)
                     .frame(maxHeight: .infinity, alignment: .bottom)
                     .allowsHitTesting(false)
+            }
+            // 关键帧轨（v0.8.89）：选中片段底部一行菱形标记（属性分色，检查器
+            // 当前属性放大实心）——点击跳播放头、拖动改时间、右键删除。
+            if isSelected, let frames = clip.keyframes, !frames.isEmpty {
+                KeyframeLane(store: store, clip: clip, frames: frames, accent: accent)
+                    .frame(height: 20)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .padding(.horizontal, 10)
             }
         }
         .frame(width: width, height: laneHeight)
@@ -1335,6 +1375,321 @@ private struct SourceMonitorSheet: View {
                                                 duration: source.duration) else { return }
         store.insertTrimmed(source: source, sourceStart: plan.start, duration: plan.duration)
         onClose()
+    }
+}
+
+
+// MARK: - 关键帧（v0.8.89）
+
+/// 关键帧属性/缓动的界面元数据：名称、滑杆量程、值格式、时间线分色。
+private enum KeyframePropertyUI {
+    static func title(_ property: TimelineCore.Keyframe.Property) -> String {
+        switch property {
+        case .positionX: return String(localized: "Position X")
+        case .positionY: return String(localized: "Position Y")
+        case .scale: return String(localized: "Scale")
+        case .rotation: return String(localized: "Rotation")
+        case .opacity: return String(localized: "Opacity")
+        }
+    }
+
+    static func title(_ easing: TimelineCore.Keyframe.Easing) -> String {
+        switch easing {
+        case .linear: return String(localized: "Linear")
+        case .easeIn: return String(localized: "Ease In")
+        case .easeOut: return String(localized: "Ease Out")
+        case .easeInOut: return String(localized: "Ease In-Out")
+        case .hold: return String(localized: "Hold")
+        }
+    }
+
+    /// 滑杆量程（位置按渲染像素；命令可写到 ±10000）。
+    static func range(_ property: TimelineCore.Keyframe.Property) -> ClosedRange<Double> {
+        switch property {
+        case .positionX, .positionY: return -960...960
+        case .scale: return 0.1...4
+        case .rotation: return -180...180
+        case .opacity: return 0...1
+        }
+    }
+
+    static func text(_ value: Double, _ property: TimelineCore.Keyframe.Property) -> String {
+        switch property {
+        case .positionX, .positionY: return String(format: "%.0f px", value)
+        case .scale: return String(format: "%.2g×", value)
+        case .rotation: return String(format: "%.0f°", value)
+        case .opacity: return String(format: "%.0f%%", value * 100)
+        }
+    }
+
+    static func color(_ property: TimelineCore.Keyframe.Property) -> Color {
+        switch property {
+        case .positionX: return .blue
+        case .positionY: return .purple
+        case .scale: return .green
+        case .rotation: return .orange
+        case .opacity: return .pink
+        }
+    }
+}
+
+/// 菱形标记（时间线关键帧轨/检查器共用）。
+private struct DiamondShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.midX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+        path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.midY))
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// 关键帧检查器：属性菜单 + 前后帧跳转 + 值滑杆（拖动即在播放头处落/改帧）
+/// + 菱形"播放头处打帧/删帧"+ 缓动 + 清除；第二行是该属性的帧位胶囊
+/// （点击跳转、✕ 删除）。
+private struct KeyframeInspector: View {
+    @ObservedObject var store: VideoEditorStore
+    let clip: TimelineCore.Clip
+    let accent: Color
+    /// 拖值期间的本地值（松手才落帧，避免每 tick 重建合成）。
+    @State private var dragValue: Double?
+
+    private var property: TimelineCore.Keyframe.Property { store.keyframeProperty }
+    private var playheadInside: Bool { store.playhead >= clip.start && store.playhead <= clip.end }
+    private var frames: [TimelineCore.Keyframe] {
+        (clip.keyframes ?? []).filter { $0.property == property }.sorted { $0.time < $1.time }
+    }
+
+    var body: some View {
+        let atPlayhead = store.keyframeAtPlayhead(on: clip.id, property: property)
+        let shown = dragValue ?? clip.keyedValue(property, at: store.playhead - clip.start)
+        let range = KeyframePropertyUI.range(property)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Image(systemName: "diamond.fill")
+                    .font(.system(size: 8))
+                    .foregroundStyle(.secondary)
+                Menu {
+                    ForEach(TimelineCore.Keyframe.Property.allCases, id: \.rawValue) { candidate in
+                        Button(KeyframePropertyUI.title(candidate)) {
+                            store.keyframeProperty = candidate
+                            dragValue = nil
+                        }
+                    }
+                } label: {
+                    Text(KeyframePropertyUI.title(property))
+                        .font(.system(size: 10, weight: .medium))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Color.secondary.opacity(0.14)))
+                }
+                .menuStyle(.button)
+                .buttonStyle(.borderless)
+                .fixedSize()
+                // 上一个 / 下一个关键帧
+                Button {
+                    if let time = store.adjacentKeyframeTime(on: clip.id, property: property, forward: false) {
+                        store.setPlayhead(time)
+                    }
+                } label: {
+                    Image(systemName: "chevron.backward")
+                        .font(.system(size: 9))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+                .disabled(store.adjacentKeyframeTime(on: clip.id, property: property, forward: false) == nil)
+                .help(String(localized: "Previous Keyframe"))
+                Button {
+                    if let time = store.adjacentKeyframeTime(on: clip.id, property: property, forward: true) {
+                        store.setPlayhead(time)
+                    }
+                } label: {
+                    Image(systemName: "chevron.forward")
+                        .font(.system(size: 9))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+                .disabled(store.adjacentKeyframeTime(on: clip.id, property: property, forward: true) == nil)
+                .help(String(localized: "Next Keyframe"))
+                Button {
+                    store.toggleKeyframeAtPlayhead(on: clip.id, property: property)
+                } label: {
+                    Image(systemName: atPlayhead == nil ? "diamond" : "diamond.fill")
+                        .font(.system(size: 10))
+                        .foregroundStyle(atPlayhead == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(accent))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+                .disabled(!playheadInside)
+                .help(String(localized: "Add or Remove Keyframe at Playhead"))
+                Slider(value: Binding(
+                    get: { min(max(shown, range.lowerBound), range.upperBound) },
+                    set: { dragValue = $0 }),
+                       in: range,
+                       onEditingChanged: { editing in
+                           guard !editing else { return }
+                           if let value = dragValue {
+                               dragValue = nil
+                               store.setKeyframe(on: clip.id, property: property, value: value)
+                           }
+                       })
+                    .frame(width: 110)
+                    .disabled(!playheadInside)
+                Text(KeyframePropertyUI.text(shown, property))
+                    .font(.system(size: 9.5, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 46, alignment: .trailing)
+                if let atPlayhead {
+                    Menu {
+                        ForEach(TimelineCore.Keyframe.Easing.allCases, id: \.rawValue) { easing in
+                            Button(KeyframePropertyUI.title(easing)) {
+                                store.setKeyframeEasing(on: clip.id, keyframeID: atPlayhead.id,
+                                                        easing: easing)
+                            }
+                        }
+                    } label: {
+                        Text(KeyframePropertyUI.title(atPlayhead.easing))
+                            .font(.system(size: 10))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Capsule().fill(Color.secondary.opacity(0.14)))
+                    }
+                    .menuStyle(.button)
+                    .buttonStyle(.borderless)
+                    .fixedSize()
+                    .help(String(localized: "Easing into the keyframe at the playhead"))
+                }
+                Spacer()
+                if !frames.isEmpty {
+                    Text("\(frames.count) \(String(localized: "Keyframes"))")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.secondary)
+                    Button(String(localized: "Clear")) {
+                        store.removeKeyframes(on: clip.id, property: property)
+                    }
+                    .buttonStyle(.borderless)
+                    .font(.system(size: 10))
+                }
+            }
+            if !frames.isEmpty {
+                // 帧位胶囊：横向可滚（固定高度——横向 ScrollView 在 VStack 里会贪高）
+                ScrollView(.horizontal) {
+                    HStack(spacing: 4) {
+                        ForEach(frames) { frame in
+                            HStack(spacing: 3) {
+                                Image(systemName: "diamond.fill")
+                                    .font(.system(size: 6))
+                                    .foregroundStyle(KeyframePropertyUI.color(property))
+                                Text(String(format: "%.2fs", frame.time))
+                                    .font(.system(size: 9, design: .monospaced))
+                                Button {
+                                    store.removeKeyframe(on: clip.id, keyframeID: frame.id)
+                                } label: {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 6.5))
+                                        .foregroundStyle(.secondary)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Capsule().fill(frame.id == atPlayhead?.id
+                                                       ? accent.opacity(0.3)
+                                                       : Color.secondary.opacity(0.12)))
+                            .contentShape(Capsule())
+                            .onTapGesture { store.setPlayhead(clip.start + frame.time) }
+                            .help(String(localized: "Jump to Keyframe"))
+                        }
+                    }
+                }
+                .frame(height: 20)
+                .scrollIndicators(.hidden)
+            }
+        }
+    }
+}
+
+/// 时间线关键帧轨：选中片段底部菱形（属性分色，检查器当前属性放大实心）
+/// ——点击跳播放头、拖动改时间（6px 内吸附播放头）、右键删除。同一时刻的
+/// 多属性帧错行 + 横向错开，不再互相盖住。
+private struct KeyframeLane: View {
+    @ObservedObject var store: VideoEditorStore
+    let clip: TimelineCore.Clip
+    let frames: [TimelineCore.Keyframe]
+    let accent: Color
+    /// 拖动中的帧 id 与累计位移（秒）。
+    @State private var draggingID: UUID?
+    @State private var dragDelta: Double = 0
+
+    /// 同一时刻（10px 内）的第 n 个帧 → (行 n%2, 列 n/2)。
+    private func slots(_ ordered: [TimelineCore.Keyframe],
+                       pps: CGFloat) -> [UUID: (row: Int, column: Int)] {
+        var result: [UUID: (row: Int, column: Int)] = [:]
+        var groupStart = 0
+        for (index, frame) in ordered.enumerated() {
+            if index > 0, (frame.time - ordered[index - 1].time) * pps >= 10 {
+                groupStart = index
+            }
+            let n = index - groupStart
+            result[frame.id] = (n % 2, n / 2)
+        }
+        return result
+    }
+
+    var body: some View {
+        let pps = store.pixelsPerSecond
+        let ordered = frames.sorted { $0.time < $1.time }
+        let slots = slots(ordered, pps: pps)
+        ZStack(alignment: .leading) {
+            Rectangle()
+                .fill(Color.black.opacity(0.18))
+            ForEach(ordered) { frame in
+                let isCurrent = frame.property == store.keyframeProperty
+                let size: CGFloat = isCurrent ? 11 : 9
+                let slot = slots[frame.id] ?? (0, 0)
+                let x = frame.time * pps
+                    + (draggingID == frame.id ? dragDelta * pps : 0)
+                    + CGFloat(slot.column) * 9
+                ZStack {
+                    DiamondShape()
+                        .fill(isCurrent
+                              ? KeyframePropertyUI.color(frame.property)
+                              : Color(nsColor: .controlBackgroundColor))
+                    DiamondShape()
+                        .stroke(KeyframePropertyUI.color(frame.property), lineWidth: 1.4)
+                }
+                .frame(width: size, height: size)
+                .frame(width: 14, height: 14)
+                .contentShape(Rectangle())
+                .offset(x: x - 7, y: slot.row == 1 ? 5 : -5)
+                .onTapGesture { store.setPlayhead(clip.start + frame.time) }
+                .contextMenu {
+                    Button(String(localized: "Delete"), role: .destructive) {
+                        store.removeKeyframe(on: clip.id, keyframeID: frame.id)
+                    }
+                }
+                .gesture(
+                    DragGesture(minimumDistance: 1)
+                        .onChanged { value in
+                            draggingID = frame.id
+                            dragDelta = value.translation.width / pps
+                        }
+                        .onEnded { _ in
+                            let delta = dragDelta
+                            draggingID = nil
+                            dragDelta = 0
+                            var target = max(0, min(clip.duration, frame.time + delta))
+                            if abs((clip.start + target) - store.playhead) * pps < 6 {
+                                target = store.playhead - clip.start
+                            }
+                            store.moveKeyframe(on: clip.id, keyframeID: frame.id, to: target)
+                        })
+                .help(KeyframePropertyUI.title(frame.property) + " "
+                      + String(format: "%.2fs", frame.time))
+            }
+        }
     }
 }
 

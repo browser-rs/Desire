@@ -3934,7 +3934,7 @@ extension BrowserToolProvider {
             // TimelineCore + VideoEditorStore.export。片段按序首尾相接排上
             // 对应轨道；exportPath 省略则只回显计划不导出。
             guard let clipArgs = args["clips"] as? [[String: Any]], !clipArgs.isEmpty else {
-                return Self.fail("Missing clips (array of {path, in?, duration?, track?, speed?, volume?})")
+                return Self.fail("Missing clips (array of {path, in?, duration?, track?, speed?, volume?, keyframes?})")
             }
             var project = TimelineCore.Project()
             var cursors: [String: Double] = [:]
@@ -3966,6 +3966,22 @@ extension BrowserToolProvider {
                               let pointVolume = (point["volume"] as? NSNumber)?.doubleValue else { return nil }
                         return TimelineCore.VolumePoint(offset: at, volume: pointVolume)
                     }
+                // 关键帧（v0.8.89）：{property, time（片段内秒）, value, easing?}
+                var keyframes: [TimelineCore.Keyframe] = []
+                for (frameIndex, frame) in ((arg["keyframes"] as? [[String: Any]]) ?? []).enumerated() {
+                    guard let rawProperty = frame["property"] as? String,
+                          let property = TimelineCore.Keyframe.Property.allCases.first(where: {
+                              $0.rawValue.lowercased() == rawProperty.lowercased()
+                          }),
+                          let value = (frame["value"] as? NSNumber)?.doubleValue,
+                          let time = (frame["time"] as? NSNumber)?.doubleValue else {
+                        return Self.fail("clips[\(index)] keyframes[\(frameIndex)] needs {property, time, value}")
+                    }
+                    let easing = (frame["easing"] as? String)
+                        .flatMap(TimelineCore.Keyframe.Easing.init(rawValue:)) ?? .linear
+                    keyframes.append(.init(time: max(0, time), property: property,
+                                           value: property.clamped(value), easing: easing))
+                }
                 let duration: Double
                 if let requested = (arg["duration"] as? NSNumber)?.doubleValue, requested > 0 {
                     duration = requested
@@ -3983,13 +3999,18 @@ extension BrowserToolProvider {
                                              sourceStart: inPoint, sourceURL: sourceURL,
                                              label: sourceURL.lastPathComponent,
                                              speed: speed, volume: volume,
-                                             volumeEnvelope: envelope)
+                                             volumeEnvelope: envelope,
+                                             keyframes: keyframes.isEmpty ? nil : keyframes)
                 guard let next = TimelineCore.upsertClip(project, trackID: track.id, clip: clip) else {
                     return Self.fail("clips[\(index)] rejected (overlap or too short)")
                 }
                 project = next
                 cursors[kind.rawValue, default: 0] = start + duration
-                plan.append("\(kindName): \(sourceURL.lastPathComponent) in=\(String(format: "%.1f", inPoint))s dur=\(String(format: "%.1f", duration))s speed=\(String(format: "%.2g", speed)) vol=\(String(format: "%.2g", volume)) → at \(String(format: "%.1f", start))s")
+                let keyframeNote = keyframes.isEmpty ? ""
+                    : " keyframes=" + keyframes.map {
+                        "\($0.property.rawValue)@\(String(format: "%.2g", $0.time))s=\(String(format: "%.3g", $0.value))"
+                    }.joined(separator: ",")
+                plan.append("\(kindName): \(sourceURL.lastPathComponent) in=\(String(format: "%.1f", inPoint))s dur=\(String(format: "%.1f", duration))s speed=\(String(format: "%.2g", speed)) vol=\(String(format: "%.2g", volume))\(keyframeNote) → at \(String(format: "%.1f", start))s")
             }
             // 相邻视频片段间加交叉溶解（一次设置即可，重叠由核心校验）。
             if let dissolve = (args["crossDissolve"] as? NSNumber)?.doubleValue, dissolve >= 0.1 {

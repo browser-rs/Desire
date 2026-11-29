@@ -8503,6 +8503,149 @@ func testMediaEditCore() {
     check("多选：跨轨退化为单选", TimelineCore.clipIDs(in: sn, between: snA.id,
                                                        and: snTrack.id) == [snTrack.id])
 
+    // ---- 关键帧（v0.8.89）----
+    typealias KF = TimelineCore.Keyframe
+    let linear = [KF(time: 0, property: .positionX, value: 0),
+                  KF(time: 3, property: .positionX, value: 100)]
+    eq("关键帧：线性中点", KF.value(in: linear, property: .positionX, at: 1.5, defaultValue: 0), 50)
+    eq("关键帧：首帧前钳首值", KF.value(in: linear, property: .positionX, at: -1, defaultValue: 0), 0)
+    eq("关键帧：末帧后钳末值", KF.value(in: linear, property: .positionX, at: 9, defaultValue: 0), 100)
+    // 缓动属于"进入本帧"的段：easeIn 二次方、easeOut、easeInOut 对称、hold 保持
+    var eased = linear
+    eased[1].easing = .easeIn
+    eq("关键帧：easeIn 1/4 处", KF.value(in: eased, property: .positionX, at: 1.5, defaultValue: 0), 25)
+    eased[1].easing = .easeOut
+    eq("关键帧：easeOut 3/4 处", KF.value(in: eased, property: .positionX, at: 1.5, defaultValue: 0), 75)
+    eased[1].easing = .easeInOut
+    eq("关键帧：easeInOut 中点对称", KF.value(in: eased, property: .positionX, at: 1.5, defaultValue: 0), 50)
+    eq("关键帧：easeInOut 1/4 处（二次曲线 2t²）", KF.value(in: eased, property: .positionX, at: 0.75, defaultValue: 0), 12.5)
+    eased[1].easing = .hold
+    eq("关键帧：hold 段内保持前值", KF.value(in: eased, property: .positionX, at: 2.9, defaultValue: 0), 0)
+    eq("关键帧：hold 到帧跳变", KF.value(in: eased, property: .positionX, at: 3, defaultValue: 0), 100)
+    for easing in KF.Easing.allCases {
+        let endpoints = easing == .hold
+            ? (easing.apply(0.5) == 0 && easing.apply(1) == 0)
+            : (easing.apply(0) == 0 && easing.apply(1) == 1)
+        check("关键帧：缓动端点 \(easing.rawValue)", endpoints)
+    }
+    eq("关键帧：缓动输入钳制", KF.Easing.easeOut.apply(7), 1)
+    // 属性隔离 + 默认值
+    let mixed = [KF(time: 0, property: .scale, value: 2),
+                 KF(time: 2, property: .opacity, value: 0)]
+    eq("关键帧：属性互不串扰", KF.value(in: mixed, property: .scale, at: 1, defaultValue: 1), 2)
+    eq("关键帧：无帧取默认", KF.value(in: mixed, property: .rotation, at: 1, defaultValue: 0), 0)
+    eq("关键帧：默认不透明度 1", KF.value(in: mixed, property: .opacity, at: -1, defaultValue: 1), 0)
+    // 写入值域（命令/编辑器/Agent 共用）
+    eq("关键帧：不透明度钳 0–1（上）", KF.Property.opacity.clamped(7), 1)
+    eq("关键帧：不透明度钳 0–1（下）", KF.Property.opacity.clamped(-0.2), 0)
+    eq("关键帧：缩放钳 0.05–8", KF.Property.scale.clamped(100), 8)
+    eq("关键帧：位置钳 ±10000", KF.Property.positionX.clamped(-99999), -10000)
+    eq("关键帧：旋转钳 ±3600", KF.Property.rotation.clamped(7200), 3600)
+    // 增删：同属性同时间覆盖、按 id 删、删不存在返回 nil
+    var kf = TimelineCore.Project()
+    let kfTrack = kf.tracks.first { $0.kind == .video }!
+    let kfClip = TimelineCore.Clip(start: 0, duration: 4, sourceURL: URL(fileURLWithPath: "/tmp/kf.mp4"))
+    if let p = TimelineCore.upsertClip(kf, trackID: kfTrack.id, clip: kfClip) { kf = p }
+    if let p = TimelineCore.setKeyframe(kf, clipID: kfClip.id,
+                                        keyframe: KF(time: 0, property: .opacity, value: 1)) { kf = p }
+    if let p = TimelineCore.setKeyframe(kf, clipID: kfClip.id,
+                                        keyframe: KF(time: 4, property: .opacity, value: 0, easing: .easeIn)) { kf = p }
+    if let p = TimelineCore.setKeyframe(kf, clipID: kfClip.id,
+                                        keyframe: KF(time: 4, property: .opacity, value: 0.2)) { kf = p }
+    var kfFrames = TimelineCore.clip(kf, withID: kfClip.id)?.1.keyframes ?? []
+    eq("关键帧：同时间覆盖不增条", kfFrames.count, 2)
+    eq("关键帧：覆盖后取新值", kfFrames.last?.value ?? -1, 0.2)
+    check("关键帧：覆盖重置未给缓动", kfFrames.last?.easing == .linear)
+    check("关键帧：片段不存在拒绝", TimelineCore.setKeyframe(kf, clipID: UUID(),
+                                                               keyframe: linear[0]) == nil)
+    check("关键帧：删不存在的帧返回 nil",
+          TimelineCore.removeKeyframe(kf, clipID: kfClip.id, keyframeID: UUID()) == nil)
+    if let first = kfFrames.first,
+       let p = TimelineCore.removeKeyframe(kf, clipID: kfClip.id, keyframeID: first.id) { kf = p }
+    kfFrames = TimelineCore.clip(kf, withID: kfClip.id)?.1.keyframes ?? []
+    eq("关键帧：按 id 删后剩 1", kfFrames.count, 1)
+    if let only = kfFrames.first,
+       let p = TimelineCore.removeKeyframe(kf, clipID: kfClip.id, keyframeID: only.id) { kf = p }
+    check("关键帧：删空回到 nil", TimelineCore.clip(kf, withID: kfClip.id)?.1.keyframes == nil)
+    // 打帧是可撤销的编辑（与前一状态不同）
+    if let stamped = TimelineCore.setKeyframe(kf, clipID: kfClip.id, keyframe: linear[0]) {
+        check("关键帧：打帧进撤销栈", TimelineCore.shouldPushUndo([kf], stamped))
+    } else { check("关键帧：打帧进撤销栈", false) }
+    // 重定基：裁头 1s → 帧整体前移、切点补求值帧
+    let rebasedHead = TimelineCore.rebased(linear, by: 1, duration: 2) ?? []
+    eq("关键帧：裁头后帧数", rebasedHead.count, 2)
+    eq("关键帧：裁头后首帧时间", rebasedHead.first?.time ?? -1, 0)
+    check("关键帧：裁头切点值 = 原曲线在 1s 的值",
+          abs((rebasedHead.first?.value ?? -1) - 100.0 / 3.0) < 1e-6)
+    eq("关键帧：裁头后末帧时间", rebasedHead.last?.time ?? -1, 2)
+    let rebasedTail = TimelineCore.rebased(rebasedHead, by: 0, duration: 1.5) ?? []
+    eq("关键帧：裁尾后帧数", rebasedTail.count, 2)
+    check("关键帧：裁尾切点值", abs((rebasedTail.last?.value ?? -1) - 250.0 / 3.0) < 1e-6)
+    eq("关键帧：裁尾切点沿用后继缓动", rebasedTail.last?.easing == .linear ? 0 : 1, 0)
+    // 被裁掉的后继帧带 easeOut → 补帧沿用 easeOut（曲线形状尽量保真）
+    var easedTail = linear
+    easedTail[1].easing = .easeOut
+    let rebasedEasedTail = TimelineCore.rebased(easedTail, by: 0, duration: 1.5) ?? []
+    check("关键帧：补帧继承被裁帧缓动", rebasedEasedTail.last?.easing == .easeOut)
+    var heldTail = linear
+    heldTail[1].easing = .hold
+    let rebasedHold = TimelineCore.rebased(heldTail, by: 0, duration: 1.5) ?? []
+    eq("关键帧：hold 段裁尾切点保持前值", rebasedHold.last?.value ?? -1, 0)
+    check("关键帧：无帧重定基仍 nil", TimelineCore.rebased(nil, by: 1, duration: 2) == nil)
+    // trimClip / splitClip 带着关键帧走
+    var kft = TimelineCore.Project()
+    let kftTrack = kft.tracks.first { $0.kind == .video }!
+    var animClip = TimelineCore.Clip(start: 0, duration: 4, sourceURL: URL(fileURLWithPath: "/tmp/kft.mp4"))
+    animClip.keyframes = linear
+    if let p = TimelineCore.upsertClip(kft, trackID: kftTrack.id, clip: animClip) { kft = p }
+    if let p = TimelineCore.trimClip(kft, clipID: animClip.id, newStart: 1) { kft = p }
+    let trimmedKF = TimelineCore.clip(kft, withID: animClip.id)?.1
+    check("关键帧：裁边联动（首帧落到 0、末帧 2s）",
+          trimmedKF?.keyframes?.count == 2 && trimmedKF?.keyframes?.last?.time == 2)
+    if let p = TimelineCore.splitClip(kft, clipID: animClip.id, at: 2) { kft = p }
+    let splitKF = kft.tracks.first { $0.id == kftTrack.id }!.clips.sorted { $0.start < $1.start }
+    check("关键帧：分割左右段各带帧",
+          splitKF.count == 2 && splitKF[0].keyframes?.last?.time == 1
+          && splitKF[1].keyframes?.first?.time == 0)
+    // 工程先裁头 1s（帧变为 [0:100/3, 2:100]）再在片段内 1s 处分割：切点 = 100/3 + 200/3×0.5
+    check("关键帧：分割右段首帧连续",
+          abs((splitKF[1].keyframes?.first?.value ?? -1) - 200.0 / 3.0) < 1e-6)
+    // 音频分离不带画面关键帧
+    var kfa = kft
+    if let (detached, _) = TimelineCore.detachAudio(kfa, clipID: splitKF[0].id) { kfa = detached }
+    check("关键帧：音频分离不带帧",
+          kfa.tracks.first { $0.kind == .audio }?.clips.allSatisfy { $0.keyframes == nil } == true)
+    // 旧工程（无 keyframes 键）宽松解码；带帧工程往返
+    if let data = try? JSONSerialization.data(withJSONObject: [
+        "id": "11111111-1111-1111-1111-111111111111",
+        "start": 0, "duration": 1, "sourceStart": 0, "label": "", "speed": 1,
+        "volume": 1, "fadeIn": 0, "fadeOut": 0, "quarterTurns": 0, "volumeEnvelope": [],
+    ]), let legacy = try? JSONDecoder().decode(TimelineCore.Clip.self, from: data) {
+        check("关键帧：旧工程缺键解码为 nil", legacy.keyframes == nil)
+    } else { check("关键帧：旧工程缺键解码为 nil", false) }
+    if let data = try? JSONEncoder().encode(kft),
+       let back = try? JSONDecoder().decode(TimelineCore.Project.self, from: data) {
+        check("关键帧：带帧工程往返", back == kft)
+    } else { check("关键帧：带帧工程往返", false) }
+    // 上限 500：超出丢最旧的
+    var capped = linear
+    for index in 0..<600 {
+        capped.append(KF(time: Double(index) / 1000, property: .rotation, value: Double(index)))
+    }
+    let capClip = TimelineCore.Clip(start: 0, duration: 4)
+    var capBase = TimelineCore.Project()
+    let capTrack = capBase.tracks.first { $0.kind == .video }!
+    capBase = TimelineCore.upsertClip(capBase, trackID: capTrack.id, clip: capClip) ?? capBase
+    var capProject = capBase
+    for frame in capped {
+        capProject = TimelineCore.setKeyframe(capProject, clipID: capClip.id, keyframe: frame) ?? capProject
+    }
+    eq("关键帧：上限 500", TimelineCore.clip(capProject, withID: capClip.id)?.1.keyframes?.count ?? -1, 500)
+    check("关键帧：超限丢最早插入的",
+          TimelineCore.clip(capProject, withID: capClip.id)?.1.keyframes?.contains {
+              $0.property == .positionX && $0.value == 0
+          } == false)
+
     // ---- 音量包络 ----
     var ev = TimelineCore.Project()
     let evTrack = ev.tracks.first { $0.kind == .audio }!

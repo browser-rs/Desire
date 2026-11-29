@@ -350,6 +350,105 @@ final class VideoEditorStore: ObservableObject {
         commit(TimelineCore.setVolumeEnvelope(project, clipID: clipID, points: []))
     }
 
+    // MARK: - 关键帧（v0.8.89）
+
+    /// 检查器当前编辑的属性（时间线关键帧轨高亮同一属性；跨片段保留）。
+    @Published var keyframeProperty: TimelineCore.Keyframe.Property = .opacity
+
+    /// 在 time（缺省 = 播放头）处新增/更新关键帧：同属性同时间覆盖，未显式
+    /// 给 easing 时沿用既有帧的缓动。
+    func setKeyframe(on clipID: UUID, property: TimelineCore.Keyframe.Property,
+                     value: Double, easing: TimelineCore.Keyframe.Easing? = nil,
+                     at time: Double? = nil) {
+        guard let (_, clip) = TimelineCore.clip(project, withID: clipID) else { return }
+        let offset = max(0, min(clip.duration, (time ?? playhead) - clip.start))
+        let existing = clip.keyframes?.first {
+            $0.property == property && abs($0.time - offset) < 1e-4
+        }
+        commit(TimelineCore.setKeyframe(project, clipID: clipID, keyframe: .init(
+            id: existing?.id ?? UUID(), time: offset, property: property,
+            value: property.clamped(value),
+            easing: easing ?? existing?.easing ?? .linear)))
+    }
+
+    /// 播放头处有该属性的关键帧 = 删除；没有 = 以当前求值新增。
+    func toggleKeyframeAtPlayhead(on clipID: UUID,
+                                  property: TimelineCore.Keyframe.Property) {
+        guard let (_, clip) = TimelineCore.clip(project, withID: clipID),
+              playhead >= clip.start, playhead <= clip.end else { return }
+        let offset = playhead - clip.start
+        if let existing = clip.keyframes?.first(where: {
+            $0.property == property && abs($0.time - offset) < 1e-4
+        }) {
+            removeKeyframe(on: clipID, keyframeID: existing.id)
+        } else {
+            setKeyframe(on: clipID, property: property,
+                        value: clip.keyedValue(property, at: offset))
+        }
+    }
+
+    /// 播放头处该属性的关键帧（检查器菱形亮/灭）。
+    func keyframeAtPlayhead(on clipID: UUID,
+                            property: TimelineCore.Keyframe.Property) -> TimelineCore.Keyframe? {
+        guard let (_, clip) = TimelineCore.clip(project, withID: clipID),
+              playhead >= clip.start, playhead <= clip.end else { return nil }
+        let offset = playhead - clip.start
+        return clip.keyframes?.first {
+            $0.property == property && abs($0.time - offset) < 1e-4
+        }
+    }
+
+    /// 改某帧的缓动（检查器菜单）。
+    func setKeyframeEasing(on clipID: UUID, keyframeID: UUID,
+                           easing: TimelineCore.Keyframe.Easing) {
+        guard let (_, clip) = TimelineCore.clip(project, withID: clipID),
+              var frame = clip.keyframes?.first(where: { $0.id == keyframeID }) else { return }
+        frame.easing = easing
+        commit(TimelineCore.setKeyframe(project, clipID: clipID, keyframe: frame))
+    }
+
+    /// 移动关键帧（拖拽）：钳到片段内；落到同属性另一帧上 = 合并覆盖。
+    func moveKeyframe(on clipID: UUID, keyframeID: UUID, to time: Double) {
+        guard let (_, clip) = TimelineCore.clip(project, withID: clipID),
+              var frame = clip.keyframes?.first(where: { $0.id == keyframeID }) else { return }
+        frame.time = max(0, min(clip.duration, time))
+        commit(TimelineCore.setKeyframe(project, clipID: clipID, keyframe: frame))
+    }
+
+    func removeKeyframe(on clipID: UUID, keyframeID: UUID) {
+        commit(TimelineCore.removeKeyframe(project, clipID: clipID, keyframeID: keyframeID))
+    }
+
+    /// 删该属性的全部关键帧。
+    func removeKeyframes(on clipID: UUID, property: TimelineCore.Keyframe.Property) {
+        guard let (track, clip) = TimelineCore.clip(project, withID: clipID),
+              clip.keyframes?.contains(where: { $0.property == property }) == true else { return }
+        var updated = clip
+        let kept = (clip.keyframes ?? []).filter { $0.property != property }
+        updated.keyframes = kept.isEmpty ? nil : kept
+        commit(TimelineCore.upsertClip(project, trackID: track.id, clip: updated))
+    }
+
+    func clearKeyframes(on clipID: UUID) {
+        guard let (track, clip) = TimelineCore.clip(project, withID: clipID),
+              let frames = clip.keyframes, !frames.isEmpty else { return }
+        var updated = clip
+        updated.keyframes = nil
+        commit(TimelineCore.upsertClip(project, trackID: track.id, clip: updated))
+    }
+
+    /// 播放头之后（forward）/之前（!forward）最近的关键帧 → 时间线位置。
+    func adjacentKeyframeTime(on clipID: UUID,
+                              property: TimelineCore.Keyframe.Property,
+                              forward: Bool) -> Double? {
+        guard let (_, clip) = TimelineCore.clip(project, withID: clipID) else { return nil }
+        let offset = playhead - clip.start
+        let times = (clip.keyframes ?? []).filter { $0.property == property }.map(\.time).sorted()
+        return (forward ? times.first { $0 > offset + 1e-4 }
+                       : times.last { $0 < offset - 1e-4 })
+            .map { clip.start + $0 }
+    }
+
     /// 轨道相邻交换。
     func moveTrack(_ trackID: UUID, up: Bool) {
         commit(TimelineCore.moveTrack(project, trackID: trackID, up: up))
@@ -855,27 +954,15 @@ final class VideoEditorStore: ObservableObject {
             // （转场时后段在上，淡入才看得见）。
             for (track, clip) in textLayers
             where clip.start <= t0 + 1e-6 && clip.end >= t1 - 1e-6 {
-                let textConfig = AVVideoCompositionLayerInstruction.Configuration(assetTrack: track)
-                layers.append(AVVideoCompositionLayerInstruction(configuration: textConfig))
+                layers.append(AVVideoCompositionLayerInstruction(configuration: layerConfiguration(
+                    track: track, clip: clip, incomingOverlap: 0, t0: t0, t1: t1,
+                    renderSize: renderSize)))
             }
             for (track, clip) in videoSorted.reversed()
             where clip.start <= t0 + 1e-6 && clip.end >= t1 - 1e-6 {
-                var layerConfig = AVVideoCompositionLayerInstruction.Configuration(assetTrack: track)
-                layerConfig.setTransform(layerTransform(natural: track.naturalSize,
-                                                        quarterTurns: clip.quarterTurns,
-                                                        renderSize: renderSize), at: .zero)
-                if let overlap = incoming[clip.id], t0 < clip.start + overlap - 1e-6 {
-                    let rampStart = max(t0, clip.start)
-                    let rampEnd = min(t1, clip.start + overlap)
-                    if rampEnd > rampStart + 1e-6 {
-                        layerConfig.addOpacityRamp(.init(
-                            timeRange: CMTimeRange(
-                                start: CMTime(seconds: rampStart, preferredTimescale: 600),
-                                end: CMTime(seconds: rampEnd, preferredTimescale: 600)),
-                            start: 0, end: 1))
-                    }
-                }
-                layers.append(AVVideoCompositionLayerInstruction(configuration: layerConfig))
+                layers.append(AVVideoCompositionLayerInstruction(configuration: layerConfiguration(
+                    track: track, clip: clip, incomingOverlap: incoming[clip.id] ?? 0,
+                    t0: t0, t1: t1, renderSize: renderSize)))
             }
             instructions.append(AVVideoCompositionInstruction(configuration: .init(
                 layerInstructions: layers,
@@ -1077,9 +1164,106 @@ final class VideoEditorStore: ObservableObject {
         return url
     }
 
+    /// 图层指令配置（文字层/视频层共用）：无关键帧且无入场转场 = 静态一次
+    /// transform；否则按采样点设 transform/opacity——**AVF 的 `setTransform(_:at:)`
+    /// 是阶跃语义（到下一个设置点前保持；E2E 抽帧实证线性动画纹丝不动），
+    /// 相邻采样点之间必须用 `setTransformRamp`**；opacity 同理用坡。linear 段
+    /// 只在关键帧处设值，非 linear 缓动按 30fps 采样近似（分段线性），hold 在
+    /// 跳变帧前一 tick 补一个采样点保住"保持"。不透明度 = 关键帧值 × 入场
+    /// 转场因子（交叉溶解淡入与不透明度关键帧可叠加，坡段互不重叠）。
+    private nonisolated static func layerConfiguration(
+        track: AVMutableCompositionTrack, clip: TimelineCore.Clip,
+        incomingOverlap: Double, t0: Double, t1: Double,
+        renderSize: CGSize) -> AVVideoCompositionLayerInstruction.Configuration {
+        var layer = AVVideoCompositionLayerInstruction.Configuration(assetTrack: track)
+        let keyframes = clip.keyframes ?? []
+        guard !keyframes.isEmpty || incomingOverlap > 0 else {
+            layer.setTransform(layerTransform(natural: track.naturalSize,
+                                              quarterTurns: clip.quarterTurns,
+                                              renderSize: renderSize), at: .zero)
+            return layer
+        }
+        let startTick = Int((t0 * 600).rounded())
+        let endTick = Int((t1 * 600).rounded())
+        var samples: Set<Int> = [startTick, endTick]
+        func add(_ seconds: Double) {
+            let tick = Int((seconds * 600).rounded())
+            if tick >= startTick, tick <= endTick { samples.insert(tick) }
+        }
+        if incomingOverlap > 0 {
+            add(clip.start)
+            add(clip.start + incomingOverlap)
+        }
+        for key in keyframes {
+            if key.easing == .hold { add(clip.start + key.time - 1.0 / 600) }
+            add(clip.start + key.time)
+        }
+        if keyframes.contains(where: { $0.easing != .linear }) {
+            var cursor = t0 + 1.0 / 30.0
+            while cursor < t1 - 1e-6 {
+                add(cursor)
+                cursor += 1.0 / 30.0
+            }
+        }
+        var previous: (tick: Int, transform: CGAffineTransform, opacity: Double)?
+        for tick in samples.sorted() {
+            let time = Double(tick) / 600
+            let offset = max(0, min(clip.duration, time - clip.start))
+            let transform = keyframes.isEmpty
+                ? layerTransform(natural: track.naturalSize, quarterTurns: clip.quarterTurns,
+                                 renderSize: renderSize)
+                : keyframedTransform(clip: clip, at: offset, natural: track.naturalSize,
+                                     renderSize: renderSize)
+            var opacity = clip.keyedValue(.opacity, at: offset)
+            if incomingOverlap > 0 {
+                opacity *= max(0, min(1, (time - clip.start) / incomingOverlap))
+            }
+            let at = CMTime(value: Int64(tick), timescale: 600)
+            if let previous, tick > previous.tick {
+                // 相邻采样点：transform/opacity 各一段线性坡（坡段互不重叠）。
+                let range = CMTimeRange(start: CMTime(value: Int64(previous.tick), timescale: 600),
+                                        end: at)
+                layer.addTransformRamp(.init(timeRange: range,
+                                             start: previous.transform, end: transform))
+                layer.addOpacityRamp(.init(timeRange: range,
+                                           start: Float(previous.opacity), end: Float(opacity)))
+            } else {
+                layer.setTransform(transform, at: at)
+            }
+            previous = (tick, transform, opacity)
+        }
+        return layer
+    }
+
     /// 图层变换：源画面按比例适配到 renderSize（居中），再绕画面中心旋转。
     /// **源尺寸 ≠ 画布尺寸时不缩放会把画面贴在左下角**（导出 height 与源
     /// 分辨率不同时，视频只剩一角、其余透明——2026-11-10 实测）。
+    /// 关键帧变换（渲染空间）：fit 后绕渲染中心旋转/缩放，再平移 position 像素。
+    /// **矩阵语义（本机探针实测，别靠推理）**：`t.translatedBy()` 等是"先做该
+    /// 操作、再做 t"；`a.concatenating(b)` 是"先 a 后 b"。所以按执行顺序串起来
+    /// 要写 `current.concatenating(op)`——写成 `op.concatenating(current)` 会让
+    /// 缩放绕左上角偏出半个画面（E2E 抽帧实证）。
+    private nonisolated static func keyframedTransform(clip: TimelineCore.Clip,
+                                                       at time: Double,
+                                                       natural: CGSize,
+                                                       renderSize: CGSize) -> CGAffineTransform {
+        var transform = layerTransform(natural: natural,
+                                      quarterTurns: clip.quarterTurns,
+                                      renderSize: renderSize)
+        let cx = renderSize.width / 2, cy = renderSize.height / 2
+        transform = transform.concatenating(
+            CGAffineTransform(translationX: -cx, y: -cy))
+        transform = transform.concatenating(
+            CGAffineTransform(rotationAngle: CGFloat(clip.keyedValue(.rotation, at: time)) * .pi / 180))
+        let scale = CGFloat(max(0.05, clip.keyedValue(.scale, at: time)))
+        transform = transform.concatenating(
+            CGAffineTransform(scaleX: scale, y: scale))
+        transform = transform.concatenating(
+            CGAffineTransform(translationX: cx + CGFloat(clip.keyedValue(.positionX, at: time)),
+                              y: cy + CGFloat(clip.keyedValue(.positionY, at: time))))
+        return transform
+    }
+
     private nonisolated static func layerTransform(natural: CGSize,
                                                    quarterTurns: Int,
                                                    renderSize: CGSize) -> CGAffineTransform {
@@ -1166,7 +1350,12 @@ final class VideoEditorStore: ObservableObject {
         let (composition, audioMix, videoConfig) = await buildComposition(project: project)
         Logger(subsystem: "me.siwi.Desire", category: "video").info(
             "videopro export: composition duration=\(composition.duration.seconds, format: .fixed(precision: 3), privacy: .public) tracks=\(composition.tracks.map { "\($0.mediaType.rawValue):\($0.timeRange.start.seconds)-\($0.timeRange.end.seconds)" }.joined(separator: ","), privacy: .public)")
-        let naturalHasVideo = project.tracks.contains { $0.kind == .video && !$0.clips.isEmpty }
+        // 有画面 = 视频轨或文字轨非空（文字片段在合成里就是视频轨）。此前只看
+        // 视频轨：纯文字工程被当成"纯音频"走 m4a 预设，导出恒失败（v0.8.89
+        // 关键帧 E2E 顺手逮到的存量缺陷）。
+        let naturalHasVideo = project.tracks.contains {
+            ($0.kind == .video || $0.kind == .text) && !$0.clips.isEmpty
+        }
         let hasVideo = naturalHasVideo && !forceAudioOnly
         let destination = resolveDestination(title: project.title,
                                              ext: hasVideo ? "mp4" : "m4a")

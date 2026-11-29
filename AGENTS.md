@@ -1602,3 +1602,29 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   跑完恢复——否则桥驱动的注册/同步会落到 app 当前指向的生产服务器（本次验证码 E2E 的
   sync_e2e 测试号即可能已泄漏到生产，待用户核对清理）；③ 同理 `/sync/now`、`/sync/register`
   等桥端点全部跟随 app 当前服务器地址，别当本地专用。
+
+## VideoPro 合成与测试（v0.8.89 立，全部抽帧/最小宿主实证）
+
+- **AVF 的 `setTransform(_:at:)` 是阶跃语义**（头文件原话："fixed transform … until the next
+  time at which a transform is set"），**不会**在相邻设置点之间插值——线性动画用它纹丝不动
+  （E2E 抽帧：位置 0→100 的片段在 0.75s/1.5s 读数都是 0）。相邻采样点之间必须
+  `addTransformRamp(.init(timeRange:start:end:))`；opacity 同理只有坡（`addOpacityRamp`），
+  坡段互不重叠。非线性缓动按 30fps 采样做分段线性；hold 在跳变帧前 1/600s 补一个采样点。
+- **CGAffineTransform 组合语义别靠推理，两次推理全错**：本机探针
+  `S(2).concat(T(10))` 把 (0,0) 映到 (10,0) ⇒ **`a.concatenating(b)` = 先 a 后 b**；
+  `t.translatedBy/scaledBy/rotated` = 先做该操作再做 t。按执行顺序串管线要写
+  `current.concatenating(op)`；写成 `op.concatenating(current)` 会让缩放绕左上角偏出半个画面。
+  方向约定（头文件 + 抽帧）：合成原点在左上，positionX 正=右、positionY 正=下、rotation 正=顺时针。
+- **SwiftUI 宿主里 `makeBackingLayer` 返回 AVPlayerLayer 必须配 `wantsLayer = true`**：
+  不显式置位则视图从不变成 layer-backed、`self.layer` 恒 nil、播放层挂不上——预览恒黑
+  （HEAD 即如此，最小宿主 3 复现、宿主 4 加一行即愈）。媒体查看器的同款写法一直带着这一行。
+  **预览黑别先怪截图**：最小宿主证明 `screencapture -R` 能拍到 AVPlayerLayer 画面。
+- **像素断言的取样纪律**：一条素材只验一种动画（位置 + 淡出叠在一起，后半段红块淡到阈值以下
+  会读成"没动"）；方向类断言要非对称素材（左红右蓝转 90° 看哪半在上）；细笔画文字别用 8×
+  缩图（会被平均成黑，用 2×）；文字小视频自带 0.2s 烘焙淡入淡出，取样避开两端。
+- **封闭实例会经 AppKit 的窗口位置自动保存写进真实偏好**（2026-11-30 偏好指纹核对逮到）：
+  SwiftUI Window 场景的 `frameAutosaveName` 走 `UserDefaults.standard`，绕过 `AppPrefs` 隔离域，
+  实例把自己居中的 900×632 覆盖进用户的 `NSWindow Frame main-AppWindow-1`。已在
+  `WindowChromeGuard` 封闭模式下清空自动保存名（KVO 兜底），Agent 浮窗/白板面板同禁。
+  独立 bundle id 的 SwiftUI 探针对照：不清名 → 启动即落盘；清名 → 域里没有这个键。
+  **指纹核对仍要每次做**——它是唯一能发现这类"绕过应用层隔离"写入的探针。

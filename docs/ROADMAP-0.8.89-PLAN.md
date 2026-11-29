@@ -171,3 +171,33 @@
   不把单帧大小当码率。
 - **工程文件兼容**：Clip 新增字段要宽松解码（旧工程缺键取默认），
   harness 覆盖解码。
+
+## 批 1 实施记录（2026-11-30，件 1 完成）
+
+- **件 1 关键帧动画（完成）**：`TimelineCore.Keyframe`（positionX/Y、scale、rotation、
+  opacity；linear/easeIn/easeOut/easeInOut/hold；`value(in:at:)` 求值、setKeyframe 同属性同
+  时间覆盖、removeKeyframe、`rebased` 裁切重定基——关键帧钉在源内容上，裁头/分割在切点补
+  求值帧、裁掉的 hold 段保持前值）；`Clip.keyframes` 可选（旧工程缺键解码 nil）；音频分离不带帧。
+  合成：`layerConfiguration`（文字层/视频层共用）按采样点设 transform ramp + opacity 坡，
+  入场转场因子与不透明度关键帧相乘（带位置关键帧的片段不再丢交叉溶解淡入）。检查器：
+  属性菜单/前后帧跳转/菱形打帧/值滑杆（拖动即落帧）/缓动/帧位胶囊；时间线菱形轨（分色、
+  同刻错行、拖动吸附播放头、右键删）；⌃K。命令：`keyframe` add/move/remove/clear/list、
+  `state.capabilities`（与命令表同源，套件逐个发空体断言零差异）、`editTimeline` 每片段
+  `keyframes`；工具/桥描述同步（`video-pro-actions.py` 对账）。
+- **抽帧实证（video-pro E2E keyframes 节 40/40，main 节 28/28）**：位置线性
+  [0,24,48,76,100]、easeIn [8,24,56]、easeOut 76、hold (0→100)、缩放绕中心（左右 80px
+  黑边）、位置 Y 正向向下（顶部 90px）、旋转正向顺时针（左红到顶）、不透明度线性
+  [255,202,136,65,1]、文字层淡出（全亮→半透→消失）、裁边重定基、undo、错误回执。
+  harness **4229/0**（新增 44 条：插值/缓动/重定基/宽松解码/值域钳制）。
+- **三个实证纠正的假设**（已沉淀 AGENTS.md「VideoPro 合成与测试」）：① AVF
+  `setTransform(_:at:)` 是阶跃语义，线性动画必须 `addTransformRamp`；② CGAffineTransform
+  `a.concatenating(b)` = 先 a 后 b（两次推理全反）；③ 文字小视频自带 0.2s 淡入淡出、
+  细笔画不能用 8× 缩图取样。
+- **顺手修的存量缺陷**：纯文字工程导出恒失败（被当纯音频走 m4a 预设）；**预览恒黑屏**
+  （播放面视图没显式 `wantsLayer = true`，`makeBackingLayer` 从不触发——HEAD 即如此，
+  最小宿主复现 + 一行修复后截图实证）。
+- **测试隔离缺口**：封闭实例经 AppKit 窗口位置自动保存写进了真实偏好
+  `NSWindow Frame main-AppWindow-1`（06:29:59 激活时，指纹核对逮到）——**用户的主窗口
+  尺寸/位置记忆已被覆盖为 900×632 居中，旧值无快照不可还原**；已在封闭模式清空自动保存名
+  （SwiftUI 探针对照验证），后续不会再写。
+- clean 构建零警告。待办：批 1 件 2 调色/LUT → 件 3 标题设计器。

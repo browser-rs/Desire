@@ -1,4 +1,5 @@
 import AppKit
+import os
 import SwiftUI
 
 struct WindowChromeGuard: NSViewRepresentable {
@@ -64,6 +65,24 @@ struct WindowChromeGuard: NSViewRepresentable {
             // 窗口在下次启动"复活"（App 自己有会话恢复，这份重复的窗口集
             // 只会制造幽灵窗口与 session-index 污染）。
             window.isRestorable = false
+            // **封闭实例不写真实偏好里的窗口位置**：SwiftUI 的 Window 场景自己给
+            // 窗口挂了 frameAutosaveName（"NSWindow Frame main-AppWindow-1"），它走
+            // UserDefaults.standard、绕过 AppPrefs 的隔离域——实例把自己居中的
+            // 900×632 写进了用户的主窗口记忆（2026-11-30 偏好指纹核对逮到）。
+            // 独立 bundle id 的 SwiftUI 探针对照：不清名 → 启动即落盘；清名 → 域里
+            // 没有这个键。SwiftUI 之后若重新挂名，KVO 再清一次。
+            if AppPrefs.isIsolated {
+                let previous = window.frameAutosaveName
+                _ = window.setFrameAutosaveName("")
+                Logger(subsystem: "me.siwi.Desire", category: "launch").info(
+                    "hermetic: window frame autosave cleared (was '\(previous, privacy: .public)')")
+                observations.append(window.observe(\.frameAutosaveName, options: [.new]) { wv, _ in
+                    guard !wv.frameAutosaveName.isEmpty else { return }
+                    _ = wv.setFrameAutosaveName("")
+                    Logger(subsystem: "me.siwi.Desire", category: "launch").info(
+                        "hermetic: window frame autosave re-cleared")
+                })
+            }
             let center = NotificationCenter.default
             fullscreenObservers.append(center.addObserver(
                 forName: NSWindow.willEnterFullScreenNotification, object: window, queue: .main

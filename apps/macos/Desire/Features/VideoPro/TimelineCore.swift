@@ -43,7 +43,15 @@ nonisolated enum TimelineCore {
         var quarterTurns: Int = 0
         /// 音量包络（空 = 走简单音量/淡变；进度小数点，裁边稳健）。
         var volumeEnvelope: [VolumePoint] = []
+        /// 关键帧（v0.8.89）：可选，旧工程缺键解码为 nil；时间 = 片段内偏移（秒）。
+        var keyframes: [Keyframe]?
         var end: Double { start + duration }
+
+        /// 关键帧属性（在 time 处的值；无关键帧取默认）。
+        func keyedValue(_ property: Keyframe.Property, at time: Double) -> Double {
+            Keyframe.value(in: keyframes ?? [], property: property, at: time,
+                           defaultValue: property.defaultValue)
+        }
 
         /// 源内出点（= 入点 + 时间线时长 × 速度）。
         var sourceEnd: Double { sourceStart + duration * max(speed, 0.01) }
@@ -93,6 +101,7 @@ nonisolated enum TimelineCore {
         var detached = clip
         detached.id = UUID()
         detached.volumeEnvelope = []
+        detached.keyframes = nil
         detached.volume = 1
         detached.fadeIn = 0
         detached.fadeOut = 0
@@ -121,6 +130,139 @@ nonisolated enum TimelineCore {
         updated.tracks[audioIndex].clips.append(inserted)
         updated.tracks[audioIndex].clips.sort { $0.start < $1.start }
         return updated
+    }
+
+    // MARK: - 关键帧（v0.8.89）
+
+    /// 关键帧：片段内偏移时间 + 属性值 + 缓动（缓动属于"进入本帧"的那一段）。
+    struct Keyframe: Codable, Equatable, Identifiable {
+        enum Property: String, Codable, CaseIterable, Sendable {
+            case positionX, positionY, scale, rotation, opacity
+
+            var defaultValue: Double {
+                switch self {
+                case .positionX, .positionY: return 0
+                case .scale: return 1
+                case .rotation: return 0
+                case .opacity: return 1
+                }
+            }
+
+            /// 写入值域：位置按渲染像素（±10000 够 8K 内安全）、缩放 0.05–8、
+            /// 旋转 ±3600°（多圈）、不透明度 0–1。命令/编辑器/Agent 共用。
+            func clamped(_ value: Double) -> Double {
+                switch self {
+                case .positionX, .positionY: return min(10000, max(-10000, value))
+                case .scale: return min(8, max(0.05, value))
+                case .rotation: return min(3600, max(-3600, value))
+                case .opacity: return min(1, max(0, value))
+                }
+            }
+        }
+
+        enum Easing: String, Codable, CaseIterable, Sendable {
+            case linear, easeIn, easeOut, easeInOut, hold
+
+            /// 归一化进度 → 缓动后的进度。
+            func apply(_ t: Double) -> Double {
+                let x = max(0, min(1, t))
+                switch self {
+                case .linear: return x
+                case .easeIn: return x * x
+                case .easeOut: return 1 - (1 - x) * (1 - x)
+                case .easeInOut: return x < 0.5 ? 2 * x * x : 1 - 2 * (1 - x) * (1 - x)
+                case .hold: return 0
+                }
+            }
+        }
+
+        var id: UUID = UUID()
+        var time: Double
+        var property: Property
+        var value: Double
+        var easing: Easing = .linear
+
+        /// 求值：按时间排序，找包围 time 的两帧；hold 取前一帧值。
+        static func value(in keyframes: [Keyframe], property: Property,
+                         at time: Double, defaultValue: Double) -> Double {
+            let frames = keyframes.filter { $0.property == property }
+                .sorted { $0.time < $1.time }
+            guard frames.isEmpty == false else { return defaultValue }
+            if time <= frames.first!.time { return frames.first!.value }
+            if time >= frames.last!.time { return frames.last!.value }
+            for index in 1..<frames.count {
+                let a = frames[index - 1], b = frames[index]
+                if time >= a.time, time <= b.time {
+                    if b.easing == .hold { return a.value }
+                    let span = max(1e-9, b.time - a.time)
+                    let t = b.easing.apply((time - a.time) / span)
+                    return a.value + (b.value - a.value) * t
+                }
+            }
+            return frames.last!.value
+        }
+    }
+
+    /// 关键帧增删（同一属性同一时间覆盖；最多 500 条）。
+    static func setKeyframe(_ project: Project, clipID: UUID,
+                            keyframe: Keyframe) -> Project? {
+        guard let (track, clip) = clip(project, withID: clipID) else { return nil }
+        var updated = clip
+        var frames = updated.keyframes ?? []
+        frames.removeAll {
+            $0.property == keyframe.property
+                && abs($0.time - keyframe.time) < 1e-4
+        }
+        frames.append(keyframe)
+        if frames.count > 500 { frames.removeFirst(frames.count - 500) }
+        updated.keyframes = frames
+        return upsertClip(project, trackID: track.id, clip: updated)
+    }
+
+    static func removeKeyframe(_ project: Project, clipID: UUID,
+                              keyframeID: UUID) -> Project? {
+        guard let (track, clip) = clip(project, withID: clipID),
+              var frames = clip.keyframes else { return nil }
+        let before = frames.count
+        frames.removeAll { $0.id == keyframeID }
+        guard frames.count != before else { return nil }
+        var updated = clip
+        updated.keyframes = frames.isEmpty ? nil : frames
+        return upsertClip(project, trackID: track.id, clip: updated)
+    }
+
+    /// 关键帧随裁切重定基（关键帧钉在**源内容**上，裁头后整体前移）：
+    /// 整体平移 delta，裁掉范围外的帧，并在新边缘补一帧求值结果——动画在
+    /// 切点处不跳变；补在尾缘的帧沿用被裁掉的后继帧的缓动。
+    static func rebased(_ frames: [Keyframe]?, by delta: Double,
+                        duration: Double) -> [Keyframe]? {
+        guard let frames, frames.isEmpty == false else { return nil }
+        let shifted = frames.map { frame -> Keyframe in
+            var moved = frame
+            moved.time -= delta
+            return moved
+        }
+        var kept = shifted.filter { $0.time >= -1e-6 && $0.time <= duration + 1e-6 }
+        for property in Keyframe.Property.allCases
+        where frames.contains(where: { $0.property == property }) {
+            let cutBefore = shifted.contains { $0.property == property && $0.time < -1e-6 }
+            let cutAfter = shifted.contains { $0.property == property && $0.time > duration + 1e-6 }
+            for (edge, needed) in [(0.0, cutBefore), (duration, cutAfter)] where needed {
+                guard kept.contains(where: {
+                    $0.property == property && abs($0.time - edge) < 1e-4
+                }) == false else { continue }
+                let successor = shifted.first {
+                    $0.property == property && $0.time > duration + 1e-6
+                }
+                kept.append(Keyframe(
+                    time: edge, property: property,
+                    value: Keyframe.value(in: shifted, property: property, at: edge,
+                                         defaultValue: property.defaultValue),
+                    easing: edge == 0 ? .linear : (successor?.easing ?? .linear)))
+            }
+        }
+        kept.sort { $0.time < $1.time }
+        return kept.isEmpty ? nil : kept
     }
 
     // MARK: - 音量包络（v0.8.29 批次一）
@@ -288,9 +430,12 @@ nonisolated enum TimelineCore {
             trimmed.sourceStart = max(0, clip.sourceStart + delta)
             trimmed.start = max(0, newStart)
             trimmed.duration = clip.duration - (trimmed.start - clip.start)
+            trimmed.keyframes = rebased(clip.keyframes, by: delta,
+                                        duration: trimmed.duration)
         }
         if let newDuration {
             trimmed.duration = newDuration
+            trimmed.keyframes = rebased(trimmed.keyframes, by: 0, duration: newDuration)
         }
         guard trimmed.duration >= minClipDuration else { return nil }
         return upsertClip(project, trackID: originTrack.id, clip: trimmed)
@@ -304,11 +449,13 @@ nonisolated enum TimelineCore {
         let leftDuration = time - clip.start
         var left = clip
         left.duration = leftDuration
+        left.keyframes = rebased(clip.keyframes, by: 0, duration: leftDuration)
         var right = clip
         right.id = UUID()
         right.start = time
         right.duration = clip.end - time
         right.sourceStart = clip.sourceStart + leftDuration
+        right.keyframes = rebased(clip.keyframes, by: leftDuration, duration: right.duration)
         var project = project
         guard let index = project.tracks.firstIndex(where: { $0.id == track.id }) else { return nil }
         project.tracks[index].clips.removeAll { $0.id == clipID }

@@ -58,7 +58,10 @@ final class WhiteboardPanel {
                 .appAccent(Color(nsColor: .controlAccentColor))
         )
         window.contentViewController = hostingController
-        window.setFrameAutosaveName("WhiteboardPanel")
+        // 封闭实例不写真实偏好的窗口位置（AppKit 自动保存绕过隔离域）。
+        if !AppPrefs.isIsolated {
+            window.setFrameAutosaveName("WhiteboardPanel")
+        }
         window.center()
         window.makeKeyAndOrderFront(nil)
         self.window = window

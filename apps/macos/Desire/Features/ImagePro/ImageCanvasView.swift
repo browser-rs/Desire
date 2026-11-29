@@ -250,7 +250,36 @@ struct ImageCanvasView: View {
 
     @ViewBuilder
     private func selectionOverlay(_ t: ImageCanvasTransform) -> some View {
-        if session.tool == .marquee, let start = dragStart, let current = dragCurrent {
+        if session.isRefineActive {
+            // 精修预览（v0.8.88）：合成预览盖住画布；否则红色蒙版叠加。
+            if let composite = session.refinePreviewComposite {
+                Image(decorative: composite, scale: 1)
+                    .resizable()
+                    .frame(width: t.contentSize.width, height: t.contentSize.height)
+                    .position(x: t.origin.x + t.contentSize.width / 2,
+                              y: t.origin.y + t.contentSize.height / 2)
+                    .allowsHitTesting(false)
+            } else if let mask = session.refinePreviewMask {
+                Image(decorative: mask, scale: 1)
+                    .resizable()
+                    .interpolation(.low)
+                    .frame(width: t.contentSize.width, height: t.contentSize.height)
+                    .scaleEffect(x: 1, y: -1)
+                    .position(x: t.origin.x + t.contentSize.width / 2,
+                              y: t.origin.y + t.contentSize.height / 2)
+                    .opacity(0.38)
+                    .colorMultiply(.red)
+                    .allowsHitTesting(false)
+            }
+            if let bounds = session.refineSourceBounds {
+                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+                    let phase = timeline.date.timeIntervalSinceReferenceDate
+                        .truncatingRemainder(dividingBy: 100) * 9
+                    marchingAnts(rect: t.canvasRect(fromBaseRect: bounds),
+                                 ellipse: false, phase: phase)
+                }
+            }
+        } else if session.tool == .marquee, let start = dragStart, let current = dragCurrent {
             let rect = t.canvasRect(fromBaseRect: normalized(start, current))
             marchingAnts(rect: rect, ellipse: session.marqueeEllipse, phase: 0)
                 .opacity(0.9)

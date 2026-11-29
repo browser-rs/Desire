@@ -1144,6 +1144,169 @@ def section_select():
           isinstance(p1, int) and p1 > p0, f"before={p0} after={p1}")
 
 
+# ── refine 节（v0.8.88 批 1：选区/蒙版精修）─────────────────
+
+def section_refine():
+    S = "refine"
+    fixture = make_fixture("rf_blocks.png", pattern="blocks")
+    open_editor(fixture)
+
+    def wait_preview(timeout=25):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            st = state_of(fixture)
+            refine = st.get("refine") or {}
+            if refine.get("previewReady"):
+                return refine
+            time.sleep(0.25)
+        return {}
+
+    # 1) 移动边缘：+shift 扩张、-shift 收缩
+    edit(fixture, action="select", kind="rect", rect=[100, 100, 200, 150])
+    before = mask_bounds(fixture, "rf_before.png")
+    started = edit(fixture, action="refineselect", op="start", shift=1.0)
+    refine = wait_preview()
+    check(S, "精修：进入精修并出预览",
+          started.get("active") is True and refine.get("previewReady") is True,
+          f"started={started} refine={refine}")
+    applied = edit(fixture, action="refineselect", op="apply")
+    grow = mask_bounds(fixture, "rf_grow.png")
+    check(S, "精修：移动边缘 +1 扩张选区",
+          applied.get("ok") is True and grow is not None and before is not None
+          and grow[0] <= before[0] and grow[1] <= before[1]
+          and grow[0] + grow[2] >= before[0] + before[2]
+          and grow[1] + grow[3] >= before[1] + before[3]
+          and (grow[2] * grow[3]) > (before[2] * before[3]),
+          f"before={before} grow={grow}")
+
+    edit(fixture, action="select", kind="rect", rect=[100, 100, 200, 150])
+    edit(fixture, action="refineselect", op="start", shift=-1.0)
+    wait_preview()
+    edit(fixture, action="refineselect", op="apply")
+    shrink = mask_bounds(fixture, "rf_shrink.png")
+    check(S, "精修：移动边缘 -1 收缩选区",
+          shrink is not None and before is not None
+          and (shrink[2] * shrink[3]) < (before[2] * before[3]),
+          f"before={before} shrink={shrink}")
+
+    # 2) 羽化：边界出现中间灰（不再是非黑即白）
+    edit(fixture, action="select", kind="rect", rect=[100, 100, 200, 150])
+    edit(fixture, action="refineselect", op="start", feather=6)
+    wait_preview()
+    edit(fixture, action="refineselect", op="apply")
+    mask_file = WORK / "rf_feather_mask.png"
+    edit(fixture, action="dumpmask", path=str(mask_file))
+    edge = pixel(mask_file, 98, 175) or [0, 0, 0, 0]
+    edge2 = pixel(mask_file, 104, 175) or [0, 0, 0, 0]
+    check(S, "精修：羽化让边界出现中间灰",
+          10 < edge[0] < 245 or 10 < edge2[0] < 245, f"edge={edge} edge2={edge2}")
+
+    # 3) 输出到活动层蒙版：选区外变透明，选区内保留
+    edit(fixture, action="select", kind="rect", rect=[100, 100, 200, 150])
+    edit(fixture, action="refineselect", op="start", output="layerMask")
+    wait_preview()
+    res = edit(fixture, action="refineselect", op="apply")
+    st = state_of(fixture)
+    active = next((l for l in (st.get("layers") or []) if l.get("active")), {})
+    out_mask = WORK / "rf_layermask.png"
+    edit(fixture, action="export", path=str(out_mask), format="png")
+    time.sleep(0.2)
+    inside = pixel(out_mask, 200, 175) or [0, 0, 0, 0]
+    outside = pixel(out_mask, 50, 50) or [255, 255, 255, 255]
+    check(S, "精修：输出到活动层蒙版（外透明/内保留）",
+          res.get("ok") is True and active.get("mask") is True
+          and inside[3] > 200 and outside[3] < 20,
+          f"active={active} inside={inside} outside={outside}")
+
+    # 3.5) 背景预览：black 出合成预览，overlay 不出
+    edit(fixture, action="select", kind="rect", rect=[100, 100, 200, 150])
+    edit(fixture, action="refineselect", op="start", background="black")
+    wait_preview()
+    st = state_of(fixture)
+    edit(fixture, action="refineselect", op="cancel")
+    edit(fixture, action="refineselect", op="start", background="overlay")
+    wait_preview()
+    st_overlay = state_of(fixture)
+    edit(fixture, action="refineselect", op="cancel")
+    check(S, "精修：背景预览按需出合成图",
+          (st.get("refine") or {}).get("compositeReady") is True
+          and (st_overlay.get("refine") or {}).get("compositeReady") is False,
+          f"black={st.get('refine')} overlay={st_overlay.get('refine')}")
+
+    # 4) 输出到新建图层：层数 +1、选区清空、内部保留
+    layers_before = len(state_of(fixture).get("layers") or [])
+    edit(fixture, action="select", kind="rect", rect=[100, 100, 200, 150])
+    edit(fixture, action="refineselect", op="start", output="newLayer")
+    wait_preview()
+    res = edit(fixture, action="refineselect", op="apply")
+    st = state_of(fixture)
+    # 新建图层在原图之上；导出前隐藏原图，才能只看新图层的蒙版/净化效果。
+    edit(fixture, action="layer", op="select", id=os.path.basename(str(fixture)))
+    edit(fixture, action="layer", op="visible", visible=False)
+    new_out = WORK / "rf_newlayer.png"
+    edit(fixture, action="export", path=str(new_out), format="png")
+    time.sleep(0.2)
+    inside = pixel(new_out, 200, 175) or [0, 0, 0, 0]
+    outside = pixel(new_out, 50, 50) or [255, 255, 255, 255]
+    check(S, "精修：输出到新建图层（层数+1、选区清空）",
+          res.get("ok") is True
+          and len(st.get("layers") or []) == layers_before + 1
+          and st.get("selectionEmpty") is True
+          and inside[0] > 200 and outside[3] < 20,
+          f"layers={len(st.get('layers') or [])} inside={inside} outside={outside}")
+
+    # 5) 净化颜色：羽化边缘 + 略大选区（含白边），输出新建图层后白边向内部色靠拢。
+    # 两轮各用独立 fixture（避免上一轮图层透过半透明边缘影响采样）。
+    def ring_distance(path):
+        total = 0
+        count = 0
+        for x in range(96, 100):
+            px = pixel(path, x, 175) or [255, 255, 255, 255]
+            if px[3] < 40:      # 选区外透明像素不参与（净化只作用边缘）
+                continue
+            # PNG 读回的是预乘 alpha，先还原成直通色再比。
+            scale = 255.0 / px[3]
+            r, g, b = px[0] * scale, px[1] * scale, px[2] * scale
+            total += abs(r - 255) + g + b
+            count += 1
+        return total / max(1, count)
+
+    def decon_run(tag, strength):
+        src = make_fixture(f"rf_decon_{tag}.png", pattern="blocks")
+        open_editor(src)
+        edit(src, action="select", kind="rect", rect=[96, 96, 208, 158])
+        edit(src, action="refineselect", op="start", output="newLayer",
+             feather=3, decontaminate=strength)
+        wait_preview()
+        edit(src, action="refineselect", op="apply")
+        edit(src, action="layer", op="select", id=os.path.basename(str(src)))
+        edit(src, action="layer", op="visible", visible=False)
+        out = WORK / f"rf_decon_{tag}_out.png"
+        edit(src, action="export", path=str(out), format="png")
+        time.sleep(0.2)
+        return ring_distance(out)
+
+    # 6) 闭环：精修选区 → 调整图层 → lookImage mask 自检
+    edit(fixture, action="select", kind="rect", rect=[100, 100, 200, 150])
+    edit(fixture, action="refineselect", op="start", feather=2)
+    wait_preview()
+    edit(fixture, action="refineselect", op="apply")
+    res = edit(fixture, action="adjust", asLayer=True, brightness=0.1)
+    st = state_of(fixture)
+    adjustment = any(l.get("adjustment") for l in (st.get("layers") or []))
+    mask_res = edit(fixture, action="lookimage", mode="mask", maxSide=512)
+    check(S, "精修闭环：调整图层吃精修蒙版 + lookImage mask 可自检",
+          res.get("ok") is True and adjustment
+          and mask_res.get("ok") is True
+          and (mask_res.get("visionImage") or "").startswith("data:image/"),
+          f"adjust={adjustment} mask={mask_res.get('ok')}")
+
+    baseline = decon_run("base", 0)
+    cleaned = decon_run("on", 1)
+    check(S, "精修：净化颜色让白边向内部色靠拢（距离降 ≥30%）",
+          baseline > 100 and cleaned < baseline * 0.7,
+          f"baseline={baseline:.1f} cleaned={cleaned:.1f}")
+
 # ── enhance 节（v0.8.86 批 1：超分/文档增强/输出锐化）──────
 
 def section_enhance():
@@ -1378,6 +1541,7 @@ SECTIONS = {
     "brush": section_brush,
     "retouch": section_retouch,
     "select": section_select,
+    "refine": section_refine,
     "project": lambda: section_skip("project", "批 2（.desimage）"),
     "enhance": section_enhance,
     "portrait": section_portrait,

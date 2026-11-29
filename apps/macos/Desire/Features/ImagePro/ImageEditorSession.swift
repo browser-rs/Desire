@@ -493,6 +493,163 @@ final class ImageEditorSession: ObservableObject {
         }
     }
 
+    // MARK: - 选区精修（v0.8.88 批 1）
+
+    enum RefineOutput: String, CaseIterable, Identifiable {
+        case selection
+        case layerMask
+        case newLayer
+        var id: String { rawValue }
+    }
+
+    struct RefineInputBox: @unchecked Sendable {
+        let mask: CGImage
+        let guide: CGImage?
+    }
+
+    struct RefinePreviewBox: @unchecked Sendable {
+        let mask: CGImage?
+        let weight: CGImage?
+        let composite: CGImage?
+    }
+
+    @Published var refineParameters = ImageMaskRefinement.Parameters()
+    @Published var refineOutput: RefineOutput = .selection
+    @Published var refineBackground: ImageMaskRefinement.Background = .overlay
+    @Published private(set) var isRefineActive = false
+    @Published private(set) var refinePreviewMask: CGImage?
+    @Published private(set) var refinePreviewWeight: CGImage?
+    @Published private(set) var refinePreviewComposite: CGImage?
+    @Published private(set) var refinePreviewReady = false
+    @Published private(set) var refineSourceBounds: CGRect?
+
+    private var refineSourceMask: CGImage?
+    private var refineGuide: CGImage?
+    private var refineTask: Task<Void, Never>?
+    /// 预览计算尺度（交互延迟与质量的折中；应用时再放大到文档尺寸）。
+    private let refinePreviewSide = 1024
+
+    /// 进入精修：抓当前选区与合成图；无选区返回 false。
+    @discardableResult
+    func beginRefine() -> Bool {
+        guard document.selection.isEmpty == false,
+              let mask = document.selectionMaskImage() else { return false }
+        refineTask?.cancel()
+        // 每次进入从默认参数开始（命令在 begin 之后再写入本次参数）。
+        refineParameters = ImageMaskRefinement.Parameters()
+        refineOutput = .selection
+        refineBackground = .overlay
+        refineSourceMask = mask
+        refineGuide = document.displayComposite(maxSide: CGFloat(refinePreviewSide))
+        refineSourceBounds = document.selectionBounds
+        refinePreviewMask = nil
+        refinePreviewWeight = nil
+        refinePreviewComposite = nil
+        refinePreviewReady = false
+        isRefineActive = true
+        scheduleRefinePreview(immediate: true)
+        return true
+    }
+
+    /// 参数/背景变化后重算（防抖；后台算，主线程只挂结果）。
+    func scheduleRefinePreview(immediate: Bool = false) {
+        refineTask?.cancel()
+        guard isRefineActive, let source = refineSourceMask else { return }
+        let parameters = refineParameters
+        let background = refineBackground
+        let side = refinePreviewSide
+        let scale = min(1, Double(side) / Double(max(source.width, source.height)))
+        let targetW = max(1, Int((Double(source.width) * scale).rounded()))
+        let targetH = max(1, Int((Double(source.height) * scale).rounded()))
+        let input = RefineInputBox(mask: source, guide: refineGuide)
+        refineTask = Task { [weak self] in
+            if immediate == false {
+                try? await Task.sleep(for: .milliseconds(120))
+            }
+            guard Task.isCancelled == false else { return }
+            let box = await Task.detached(priority: .userInitiated) {
+                () -> RefinePreviewBox in
+                let result = ImageMaskRefinement.refine(
+                    mask: input.mask, guide: input.guide, parameters: parameters,
+                    previewMaxSide: side,
+                    outputSize: CGSize(width: targetW, height: targetH))
+                var composite: CGImage?
+                if background != .overlay, background != .original,
+                   let mask = result.mask, let guide = input.guide {
+                    let image = parameters.decontaminate > 0
+                        ? (result.weight.flatMap {
+                            ImageMaskRefinement.decontaminated(image: guide, mask: mask,
+                                                                weight: $0)
+                        } ?? guide)
+                        : guide
+                    composite = ImageMaskRefinement.previewComposite(
+                        image: image, mask: mask, background: background)
+                }
+                return RefinePreviewBox(mask: result.mask, weight: result.weight,
+                                        composite: composite)
+            }.value
+            guard Task.isCancelled == false else { return }
+            self?.refinePreviewMask = box.mask
+            self?.refinePreviewWeight = box.weight
+            self?.refinePreviewComposite = box.composite
+            self?.refinePreviewReady = true
+        }
+    }
+
+    /// 应用：选区 / 活动层蒙版 / 新建图层（可带净化颜色）。
+    @discardableResult
+    func applyRefine() -> Bool {
+        guard isRefineActive, let previewMask = refinePreviewMask else { return false }
+        let width = Int(document.canvasSize.width.rounded())
+        let height = Int(document.canvasSize.height.rounded())
+        guard let mask = ImageMaskRefinement.upscaled(previewMask,
+                                                      width: width, height: height) else {
+            return false
+        }
+        switch refineOutput {
+        case .selection:
+            document.setSelectionMask(mask, feather: 0, combine: .replace)
+        case .layerMask:
+            guard document.applyRefinedLayerMask(mask) else {
+                flash(String(localized: "Active layer must match the canvas to take a refined mask — use New Layer instead"))
+                return false
+            }
+            document.clearSelection()
+        case .newLayer:
+            var image = document.composite()
+            if refineParameters.decontaminate > 0, let weight = refinePreviewWeight,
+               let fullWeight = ImageMaskRefinement.upscaled(weight,
+                                                             width: width, height: height),
+               let source = image {
+                image = ImageMaskRefinement.decontaminated(image: source, mask: mask,
+                                                            weight: fullWeight)
+            }
+            guard let image else {
+                flash(String(localized: "Could not render the layer"))
+                return false
+            }
+            document.addRefinedLayer(bitmap: image, mask: mask)
+            document.clearSelection()
+        }
+        endRefine()
+        flash(String(localized: "Refined selection applied"))
+        return true
+    }
+
+    /// 退出精修（取消/应用后）：清预览、停任务，不动文档。
+    func endRefine() {
+        refineTask?.cancel()
+        refineTask = nil
+        refineSourceMask = nil
+        refineGuide = nil
+        refinePreviewMask = nil
+        refinePreviewWeight = nil
+        refinePreviewComposite = nil
+        refinePreviewReady = false
+        refineSourceBounds = nil
+        isRefineActive = false
+    }
+
     /// 当前画笔设置（命令默认值 / state 读数 / 渲染参数）。
     var brushSettings: ImageBrushSettings {
         ImageBrushSettings(size: Double(brushSize), opacity: brushOpacity,

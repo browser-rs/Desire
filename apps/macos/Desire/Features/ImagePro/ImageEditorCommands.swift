@@ -408,6 +408,58 @@ enum ImageEditorCommands {
                 let axis = (body["axis"] as? String)?.lowercased() ?? "h"
                 document.flip(horizontal: axis != "v")
                 return ["ok": true]
+            case "refineselect":
+                // 选区精修（v0.8.88 批 1）：start 抓当前选区开预览，apply 落地。
+                // begin 会重置参数，所以先 begin 再写本次参数。
+                let op = (body["op"] as? String)?.lowercased() ?? "start"
+                if op == "start" {
+                    guard session.beginRefine() else {
+                        return ["error": "No selection to refine"]
+                    }
+                }
+                if let value = Self.number(body["radius"]) {
+                    session.refineParameters.radius = value
+                }
+                if let value = Self.number(body["smooth"]) {
+                    session.refineParameters.smooth = value
+                }
+                if let value = Self.number(body["feather"]) {
+                    session.refineParameters.feather = value
+                }
+                if let value = Self.number(body["contrast"]) {
+                    session.refineParameters.contrast = value
+                }
+                if let value = Self.number(body["shift"]) {
+                    session.refineParameters.shift = value
+                }
+                if let value = Self.number(body["decontaminate"]) {
+                    session.refineParameters.decontaminate = value
+                }
+                if let raw = (body["output"] as? String)?.lowercased(),
+                   let mode = ImageEditorSession.RefineOutput.allCases.first(where: {
+                       $0.rawValue.lowercased() == raw
+                   }) {
+                    session.refineOutput = mode
+                }
+                if let raw = (body["background"] as? String)?.lowercased(),
+                   let background = ImageMaskRefinement.Background(rawValue: raw) {
+                    session.refineBackground = background
+                }
+                switch op {
+                case "start":
+                    session.scheduleRefinePreview(immediate: true)
+                    return ["ok": true, "active": true]
+                case "apply":
+                    let applied = session.applyRefine()
+                    return applied
+                        ? ["ok": true]
+                        : ["error": "Could not apply refinement (layer size or preview)"]
+                case "cancel":
+                    session.endRefine()
+                    return ["ok": true]
+                default:
+                    return ["error": "refineselect op must be start|apply|cancel"]
+                }
             case "select":
                 return await select(body: body, session: session, document: document)
             case "preview":
@@ -1408,6 +1460,19 @@ enum ImageEditorCommands {
             "selectionEmpty": document.selection.isEmpty,
             "selectionEllipse": document.selection.isEllipse,
             "selectionPulse": session.selectionPulse,
+            "refine": [
+                "active": session.isRefineActive,
+                "previewReady": session.refinePreviewReady,
+                "compositeReady": session.refinePreviewComposite != nil,
+                "output": session.refineOutput.rawValue,
+                "background": session.refineBackground.rawValue,
+                "radius": session.refineParameters.radius,
+                "smooth": session.refineParameters.smooth,
+                "feather": session.refineParameters.feather,
+                "contrast": session.refineParameters.contrast,
+                "shift": session.refineParameters.shift,
+                "decontaminate": session.refineParameters.decontaminate,
+            ] as [String: Any],
             "history": document.historyTitles,
             "redoCount": document.redoCount,
             "dirty": document.isDirty,
@@ -1469,7 +1534,7 @@ enum ImageEditorCommands {
         "filter", "layer", "undo", "redo", "save", "draft", "revert",
         "restoreall", "histogram", "lookimage", "contentfill", "copy",
         "export", "zoom", "project", "load", "transform", "transformmode",
-        "portrait", "enhance", "brushpreset", "actions",
+        "portrait", "enhance", "brushpreset", "actions", "refineselect",
     ]
 
     // MARK: - 解析

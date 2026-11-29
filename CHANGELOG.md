@@ -1,3 +1,13 @@
+## [Unreleased]
+### Fixed
+
+- ImagePro 图层蒙版在合成时不生效：灰度蒙版直接走 `destinationIn` 用的是源 alpha（恒 1），蒙版等于没乘上——现先转 alpha 蒙版（`alphaMask`）再合成；精修输出到活动层蒙版的 E2E 抓到。
+
+### Added
+
+- ImagePro 选区/蒙版精修工作区（Select and Mask）：半径（导向滤波）/平滑/羽化/对比度/移动边缘/净化颜色，黑/白/棋盘/叠加/原图预览，输出到选区、活动层蒙版或新建图层；检查器「精修选区」面板 + 画布实时预览，`refineselect` 命令与 editImage 契约同步。
+
+
 ## [v0.8.87] - 2026-11-29
 ### Changed
 

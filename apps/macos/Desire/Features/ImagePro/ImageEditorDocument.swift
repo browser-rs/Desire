@@ -776,6 +776,44 @@ final class ImageEditorDocument: ObservableObject {
         revision += 1
     }
 
+    /// 精修结果写成活动层蒙版（v0.8.88）：要求层位图与画布同尺寸且无偏移——
+    /// 蒙版在 Raster 里直接乘到层位图上，带 offset 的层需要另一套坐标映射。
+    @discardableResult
+    func applyRefinedLayerMask(_ mask: CGImage) -> Bool {
+        let id = activeLayerID
+        guard let bitmap = bitmaps[id],
+              let layer = activeLayer,
+              Int(layer.offset.width) == 0, Int(layer.offset.height) == 0,
+              bitmap.width == Int(canvasSize.width.rounded()),
+              bitmap.height == Int(canvasSize.height.rounded()) else {
+            return false
+        }
+        pushHistory("Refine Mask")
+        masks[id] = mask
+        if let index = layers.firstIndex(where: { $0.id == id }) {
+            layers[index].hasMask = true
+            layers[index].maskInverted = false
+        }
+        compositeCache = nil
+        commit()
+        return true
+    }
+
+    /// 精修结果落成新图层（合成位图 + 蒙版），用于"输出到新建图层"。
+    @discardableResult
+    func addRefinedLayer(bitmap: CGImage, mask: CGImage,
+                         name: String = "Refined") -> UUID? {
+        guard let id = addLayer(name: name, bitmap: bitmap) else { return nil }
+        masks[id] = mask
+        if let index = layers.firstIndex(where: { $0.id == id }) {
+            layers[index].hasMask = true
+            layers[index].maskInverted = false
+        }
+        compositeCache = nil
+        revision += 1
+        return id
+    }
+
     /// 蒙版位图（图层面板缩略图 / 导出）。
     func mask(for layerID: UUID) -> CGImage? { masks[layerID] }
 

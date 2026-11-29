@@ -191,3 +191,18 @@
 - **打印无打印机**：只验参数/几何，不发起真实打印；CI 跳过打印类用例。
 - **性能基线**：Release 口径、冷/热分开报；200MP fixture 生成成本高，
   用纯色/渐变可压缩图。
+
+## 批 1 实施记录（2026-11-30，件 1 完成）
+
+- **件 1 选区/蒙版精修（完成）**：`ImageMaskRefinement`（Foundation+CoreGraphics，
+  进 harness）——导向滤波半径、盒式平滑/羽化、levels 对比度、形态学移动边缘、
+  边缘权重与净化颜色（内部色场 + 权重混合）；预览尺度 1024 计算、应用时放大到
+  文档尺寸。Session 精修状态机（begin/schedule/apply/end，后台算预览）、
+  `ImageEditorRefinePanel`（参数/背景/输出/Apply）、检查器 `.refine`、画布叠加
+  （合成预览或红色蒙版）、`refineselect` 命令 + `/image/state.refine` + editImage 契约。
+- **验收**：refine 节 **9/9**（移动边缘面积单调、羽化中间灰、层蒙版外透明/内保留、
+  新建图层、背景合成预览、净化颜色距离降 ≥30%、精修→调整图层→lookImage mask 闭环）；
+  ImagePro 全量 **109/109**；harness **4172/0**。
+- **存量 bug**：图层蒙版合成从未生效（灰度图直接 destinationIn，alpha 恒 1）——
+  已修（转 alpha 蒙版），否则精修"输出到活动层蒙版"看起来成功但导出不变。
+- **待办**：件 3 文字排版（文本框/字距/竖排）尚未开始。

@@ -38,13 +38,14 @@ struct ImageEditorView: View {
     @Environment(\.appAccent) private var appAccent
 
     enum Inspector: String, CaseIterable {
-        case layers, history, adjustments, histogram
+        case layers, history, adjustments, histogram, refine
         var symbol: String {
             switch self {
             case .layers: return "square.3.layers.3d"
             case .history: return "clock.arrow.circlepath"
             case .adjustments: return "slider.horizontal.3"
             case .histogram: return "chart.bar"
+            case .refine: return "wand.and.rays"
             }
         }
         var title: String {
@@ -53,6 +54,7 @@ struct ImageEditorView: View {
             case .history: return String(localized: "History")
             case .adjustments: return String(localized: "Adjustments")
             case .histogram: return String(localized: "Histogram")
+            case .refine: return String(localized: "Refine Selection")
             }
         }
     }
@@ -209,6 +211,11 @@ struct ImageEditorView: View {
                 toggleInspector(.histogram)
             }
             .foregroundStyle(inspectors.contains(.histogram) ? AnyShapeStyle(appAccent) : AnyShapeStyle(.secondary))
+            iconButton("wand.and.rays", help: String(localized: "Refine Selection")) {
+                if session.isRefineActive == false { session.beginRefine() }
+                toggleInspector(.refine)
+            }
+            .foregroundStyle(inspectors.contains(.refine) ? AnyShapeStyle(appAccent) : AnyShapeStyle(.secondary))
 
             Divider().frame(height: 16)
 
@@ -265,6 +272,11 @@ struct ImageEditorView: View {
                         }
                     }
                 }
+                Button(String(localized: "Select and Mask…")) {
+                    if session.isRefineActive == false { session.beginRefine() }
+                    if inspectors.contains(.refine) == false { inspectors.append(.refine) }
+                }
+                Divider()
                 Menu(String(localized: "Workspace")) {
                     // 预设即"同屏组合"（v0.8.87）：一次开两栏，比单面板实用。
                     Button(String(localized: "Retouch")) {
@@ -943,6 +955,8 @@ struct ImageEditorView: View {
                 ImageEditorAdjustmentsPanel(session: session)
             case .histogram:
                 ImageEditorHistogramPanel(session: session)
+            case .refine:
+                ImageEditorRefinePanel(session: session)
             }
         }
         .background(Color(nsColor: .controlBackgroundColor).opacity(0.35))

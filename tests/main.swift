@@ -14842,6 +14842,112 @@ do {
     check("文档分段：两超限段不强行拼块", bigParts.count == 2)
 }
 
+// v0.8.88 批 1：选区/蒙版精修核
+
+do {
+    // 盒式均值：脉冲摊开、总量守恒
+    var impulse = [Float](repeating: 0, count: 25)
+    impulse[12] = 1
+    let blurred = ImageMaskRefinement.boxMean(impulse, width: 5, height: 5, radius: 1)
+    let total = blurred.reduce(0, +)
+    check("精修核：盒式均值总量守恒", abs(total - 1) < 0.001)
+    check("精修核：盒式均值脉冲摊成 1/9", abs(blurred[12] - 1.0 / 9.0) < 0.001)
+
+    // 导向滤波：常量 guide → 等价普通均值；guide==src → 保边（输出接近原值）
+    let src: [Float] = (0..<16).map { Float($0 % 4) / 3 }
+    let guide = [Float](repeating: 0.5, count: 16)
+    let mean = ImageMaskRefinement.boxMean(src, width: 4, height: 4, radius: 1)
+    // 常量 guide → a≈0, b≈meanP，再做一次盒式均值 = 双重模糊。
+    let doubleMean = ImageMaskRefinement.boxMean(mean, width: 4, height: 4, radius: 1)
+    let guided = ImageMaskRefinement.guidedFilter(src, guide: guide, width: 4,
+                                                  height: 4, radius: 1, epsilon: 0.01)
+    check("精修核：常量 guide 等价双重盒式均值",
+          zip(guided, doubleMean).allSatisfy { abs($0 - $1) < 0.02 })
+    let selfGuided = ImageMaskRefinement.guidedFilter(src, guide: src, width: 4,
+                                                      height: 4, radius: 1,
+                                                      epsilon: 0.001)
+    check("精修核：guide==src 保边（输出接近原值）",
+          zip(selfGuided, src).allSatisfy { abs($0 - $1) < 0.15 })
+
+    // 对比度/移动边缘
+    var values: [Float] = [0.4, 0.5, 0.6]
+    ImageMaskRefinement.applyLevels(&values, contrast: 1, shift: 0)
+    check("精修核：对比度围绕 0.5 收紧",
+          abs(values[0] - 0.2) < 0.01 && abs(values[2] - 0.8) < 0.01)
+    var shifted: [Float] = [0.5]
+    ImageMaskRefinement.applyLevels(&shifted, contrast: 0, shift: 0.5)
+    check("精修核：移动边缘 +0.5 → +0.25", abs(shifted[0] - 0.75) < 0.001)
+    let binary: [Float] = [0, 0, 0, 0, 1, 0, 0, 0, 0]
+    let grown = ImageMaskRefinement.morphology(binary, width: 3, height: 3,
+                                               radius: 1, dilate: true)
+    check("精修核：膨胀扩大白色区域",
+          grown.filter { $0 > 0.5 }.count > binary.filter { $0 > 0.5 }.count)
+    let shrunk = ImageMaskRefinement.morphology([Float](repeating: 1, count: 9),
+                                                width: 3, height: 3,
+                                                radius: 1, dilate: false)
+    check("精修核：腐蚀全白图保持全白", shrunk.allSatisfy { $0 == 1 })
+    let weights = ImageMaskRefinement.edgeWeights([0, 0.25, 0.5, 0.75, 1])
+    check("精修核：边缘权重实心为 0、边缘为 1",
+          weights[0] == 0 && weights[4] == 0 && abs(weights[2] - 1) < 0.001
+          && abs(weights[1] - 0.5) < 0.001)
+
+    // CG 集成：圆形 mask → 移动边缘面积单调、羽化产生中间值
+    func makeMask() -> CGImage? {
+        guard let ctx = CGContext(data: nil, width: 64, height: 64,
+                                  bitsPerComponent: 8, bytesPerRow: 64,
+                                  space: CGColorSpaceCreateDeviceGray(),
+                                  bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
+        ctx.setFillColor(gray: 0, alpha: 1)
+        ctx.fill(CGRect(x: 0, y: 0, width: 64, height: 64))
+        ctx.setFillColor(gray: 1, alpha: 1)
+        ctx.fillEllipse(in: CGRect(x: 16, y: 16, width: 32, height: 32))
+        return ctx.makeImage()
+    }
+    func whiteArea(_ image: CGImage?) -> Double {
+        guard let image else { return -1 }
+        guard let ctx = CGContext(data: nil, width: image.width, height: image.height,
+                                  bitsPerComponent: 8, bytesPerRow: image.width,
+                                  space: CGColorSpaceCreateDeviceGray(),
+                                  bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return -1 }
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let p = ctx.data!.assumingMemoryBound(to: UInt8.self)
+        var sum = 0
+        for i in 0..<(image.width * image.height) { sum += Int(p[i]) }
+        return Double(sum) / 255
+    }
+    func midCount(_ image: CGImage?) -> Int {
+        guard let image else { return -1 }
+        guard let ctx = CGContext(data: nil, width: image.width, height: image.height,
+                                  bitsPerComponent: 8, bytesPerRow: image.width,
+                                  space: CGColorSpaceCreateDeviceGray(),
+                                  bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return -1 }
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let p = ctx.data!.assumingMemoryBound(to: UInt8.self)
+        var count = 0
+        for i in 0..<(image.width * image.height) where p[i] > 10 && p[i] < 245 { count += 1 }
+        return count
+    }
+    if let mask = makeMask() {
+        let grow = ImageMaskRefinement.refine(mask: mask, guide: nil,
+                                              parameters: .init(shift: 1))
+        let shrink = ImageMaskRefinement.refine(mask: mask, guide: nil,
+                                                parameters: .init(shift: -1))
+        let base = ImageMaskRefinement.refine(mask: mask, guide: nil,
+                                              parameters: .init())
+        check("精修核：移动边缘面积单调（缩 < 原 < 扩）",
+              whiteArea(shrink.mask) < whiteArea(base.mask)
+              && whiteArea(base.mask) < whiteArea(grow.mask))
+        let soft = ImageMaskRefinement.refine(mask: mask, guide: nil,
+                                              parameters: .init(feather: 2))
+        check("精修核：羽化产生中间值（边缘更柔）",
+              midCount(soft.mask) > midCount(base.mask) + 20)
+        check("精修核：无参数时输出尺寸不变",
+              base.mask?.width == 64 && base.mask?.height == 64)
+    } else {
+        check("精修核：CG fixture 创建", false)
+    }
+}
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")

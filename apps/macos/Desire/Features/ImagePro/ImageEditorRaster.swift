@@ -260,9 +260,14 @@ nonisolated enum ImageEditorRaster {
         else { return nil }
         ctx.interpolationQuality = .none
         ctx.draw(bitmap, in: CGRect(x: 0, y: 0, width: w, height: h))
-        // 蒙版 → 灰度 alpha：destinationIn 用 mask 的亮度。
-        ctx.setBlendMode(inverted ? .xor : .destinationIn)
-        ctx.draw(mask, in: CGRect(x: 0, y: 0, width: w, height: h))
+        // 灰度蒙版必须先转成 alpha 蒙版：直接把灰度图 destinationIn 用的是
+        // 源 alpha（恒 1），蒙版等于没生效（v0.8.88 精修 E2E 抓到的存量 bug）。
+        let effective = inverted ? (invertedGray(mask) ?? mask) : mask
+        guard let alpha = alphaMask(from: effective, preFlip: false) else {
+            return ctx.makeImage()
+        }
+        ctx.setBlendMode(.destinationIn)
+        ctx.draw(alpha, in: CGRect(x: 0, y: 0, width: w, height: h))
         return ctx.makeImage()
     }
 

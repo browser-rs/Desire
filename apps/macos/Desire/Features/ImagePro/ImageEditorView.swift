@@ -225,6 +225,12 @@ struct ImageEditorView: View {
                         }
                     }
                 }
+                Menu(String(localized: "Portrait")) {
+                    Button(String(localized: "Red Eye")) { runPortrait(op: "redeye") }
+                    Button(String(localized: "Even Skin Tone")) { runPortrait(op: "facebalance") }
+                    Button(String(localized: "Smooth Skin")) { runPortrait(op: "smooth") }
+                    Button(String(localized: "Whiten Teeth")) { runPortrait(op: "teeth") }
+                }
                 Divider()
                 Button(String(localized: "Upscale 2×")) { runEnhance(op: "upscale") }
                 Button(String(localized: "Enhance Document")) { runEnhance(op: "document") }
@@ -956,6 +962,19 @@ struct ImageEditorView: View {
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)
         .help(help)
+    }
+
+    private func runPortrait(op: String) {
+        Task { @MainActor in
+            let result = await ImageEditorCommands.apply(
+                ["action": "portrait", "op": op],
+                session: session)
+            if let error = result["error"] as? String {
+                session.flash(error)
+            } else {
+                session.flash(String(localized: "Portrait applied"))
+            }
+        }
     }
 
     private func runEnhance(op: String) {

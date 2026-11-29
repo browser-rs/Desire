@@ -391,6 +391,43 @@ enum ImageEditorCommands {
                     session.transformEntry = nil
                 }
                 return ["ok": true, "transformMode": session.isTransformMode]
+            case "portrait":
+                // 人像四件（v0.8.86 批 1 件 2）：Vision 关键点 → 自动蒙版 →
+                // 局部效果层（可隐藏/删除，不烙进原图层）。
+                let op = (body["op"] as? String)?.lowercased() ?? ""
+                guard ["redeye", "smooth", "teeth", "facebalance"].contains(op) else {
+                    return ["error": "portrait op must be redeye|smooth|teeth|facebalance"]
+                }
+                guard let composite = document.composite() else {
+                    return ["error": "No image to analyze"]
+                }
+                let geometries = await ImageAICore.faceGeometries(composite)
+                guard geometries.isEmpty == false,
+                      let masks = ImagePortraitTools.masks(geometries: geometries,
+                                                           canvas: document.canvasSize) else {
+                    return ["error": "No face detected"]
+                }
+                guard let effect = ImagePortraitTools.effect(op, composite: composite,
+                                                              masks: masks,
+                                                              geometries: geometries) else {
+                    return ["error": "portrait effect failed"]
+                }
+                let mask: CGImage = op == "redeye" ? masks.eyes
+                    : (op == "teeth" ? masks.mouth : masks.skin)
+                guard let blank = ImageEditorRaster.transparent(size: document.canvasSize,
+                                                                format: document.pixelFormat),
+                      let content = ImageEditorRaster.maskedBlend(base: blank, effect: effect,
+                                                                  mask: mask) else {
+                    return ["error": "portrait layer failed"]
+                }
+                let name = "Portrait · " + op
+                guard let layerID = document.addLayer(name: name, bitmap: content) else {
+                    return ["error": "portrait layer failed"]
+                }
+                let amount = min(1, max(0.1, Self.number(body["amount"]) ?? 0.8))
+                document.setLayerOpacity(layerID, opacity: amount)
+                return ["ok": true, "faces": geometries.count,
+                        "layer": layerID.uuidString, "op": op]
             case "enhance":
                 // 画质增强（v0.8.86 批 1）：超分 2× / 文档增强。
                 guard let composite = document.composite() else {

@@ -133,6 +133,34 @@ nonisolated enum ImageAICore {
         return ImageAdjustParams.clamped(params)
     }
 
+    // MARK: - 人脸关键点（v0.8.86 批 1 人像工具）
+
+    /// 人脸关键点 → 几何（归一化；交给 `ImagePortraitTools.masks` 栅格化）。
+    /// 没有脸时返回空数组（调用方给明确错误，不静默改图）。
+    static func faceGeometries(_ image: CGImage) async -> [ImagePortraitTools.FaceGeometry] {
+        let request = VNDetectFaceLandmarksRequest()
+        let handler = VNImageRequestHandler(cgImage: image, orientation: .up)
+        do {
+            try handler.perform([request])
+        } catch {
+            return []
+        }
+        guard let observations = request.results else { return [] }
+        return observations.compactMap { face in
+            guard let landmarks = face.landmarks else { return nil }
+            func points(_ region: VNFaceLandmarkRegion2D?) -> [CGPoint] {
+                (region?.normalizedPoints ?? []).map { CGPoint(x: $0.x, y: $0.y) }
+            }
+            return ImagePortraitTools.FaceGeometry(
+                box: face.boundingBox,
+                contour: points(landmarks.faceContour),
+                leftEye: points(landmarks.leftEye),
+                rightEye: points(landmarks.rightEye),
+                outerLips: points(landmarks.outerLips),
+                innerLips: points(landmarks.innerLips))
+        }
+    }
+
     // MARK: - 直方图
 
     static func histogramLuma(_ image: CGImage) -> [Int] {

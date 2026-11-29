@@ -1064,6 +1064,24 @@ def section_enhance():
           f"plain={plain_energy:.0f} sharp={sharp_energy:.0f}")
 
 
+# ── portrait 节（批 1 件 2：无脸错误路径；正样本待真实照片）──
+
+def section_portrait():
+    S = "portrait"
+    fixture = make_fixture("pt_noface.png", pattern="blocks")
+    open_editor(fixture)
+    before_layers = len(state_of(fixture)["layers"])
+    for op in ["redeye", "facebalance", "smooth", "teeth"]:
+        try:
+            edit(fixture, action="portrait", op=op)
+            check(S, f"人像 {op}：无脸 → 明确错误", False, "expected error, got success")
+        except Exception as exc:
+            check(S, f"人像 {op}：无脸 → 明确错误", "No face" in str(exc),
+                  str(exc)[:100])
+    check(S, "人像：失败不新增图层",
+          len(state_of(fixture)["layers"]) == before_layers)
+
+
 # ── 未实现节（随批 2–3 / 下版）─────────────────────────────
 
 def section_skip(name, when):
@@ -1083,6 +1101,7 @@ SECTIONS = {
     "select": section_select,
     "project": lambda: section_skip("project", "批 2（.desimage）"),
     "enhance": section_enhance,
+    "portrait": section_portrait,
     "history": section_history,
     "agent": lambda: section_skip("agent", "v0.8.86（Agent 契约同步）"),
 }

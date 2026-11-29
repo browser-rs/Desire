@@ -68,8 +68,12 @@ nonisolated enum ImageEditorRaster {
 
     /// 显示路径的图层位图预缩缓存：key = 位图身份 + 目标边长。位图被编辑
     /// 会产生新的 CGImage（CF身份不同），缓存天然失效，无需 revision。
+    /// 预缩缓存（v0.8.86 批 4）：除结果图外还持有**可复用的上下文与比例**——
+    /// 笔画的脏矩形可以增量重绘进缓存，避免每笔整层 96MP→4096 重采样
+    ///（实测 96MP 挂载编辑器单笔 438ms，其中 ~372ms 是这项）。
     private static var prescaleCache: [UUID: (source: CGImage, maxSide: CGFloat,
-                                              image: CGImage)] = [:]
+                                              image: CGImage, context: CGContext,
+                                              ratio: CGFloat)] = [:]
     private static let prescaleLock = NSLock()
 
     /// 非破坏参数（adjust/filter）的渲染缓存：key = 图层 id + 位图身份 + 参数。
@@ -300,7 +304,13 @@ nonisolated enum ImageEditorRaster {
         let newW = max(1, Int((CGFloat(image.width) * ratio).rounded()))
         let newH = max(1, Int((CGFloat(image.height) * ratio).rounded()))
         guard CGFloat(side) > maxSide else {
-            prescaleCache[id] = (image, maxSide, image)
+            // 未超限：不缓存上下文（增量更新自然 no-op，命中即原图）。
+            prescaleCache[id] = (source: image, maxSide: maxSide, image: image,
+                                 context: CGContext(data: nil, width: 1, height: 1,
+                                                    bitsPerComponent: 8, bytesPerRow: 0,
+                                                    space: displaySpace(image),
+                                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!,
+                                 ratio: 1)
             return image
         }
         // CG 高质量插值（96MP→4096 实测 ~90ms）而非 Lanczos/CI（~200ms+ 且
@@ -312,14 +322,63 @@ nonisolated enum ImageEditorRaster {
                                              bitDepth: 8)
         let sctx = displayFormat.makeContext(width: newW, height: newH)
         guard let sctx else {
-            prescaleCache[id] = (image, maxSide, image)
+            prescaleCache[id] = (source: image, maxSide: maxSide, image: image,
+                                 context: CGContext(data: nil, width: 1, height: 1,
+                                                    bitsPerComponent: 8, bytesPerRow: 0,
+                                                    space: displaySpace(image),
+                                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!,
+                                 ratio: 1)
             return image
         }
         sctx.interpolationQuality = .high
         sctx.draw(image, in: CGRect(x: 0, y: 0, width: CGFloat(newW), height: CGFloat(newH)))
         let small = sctx.makeImage() ?? image
-        prescaleCache[id] = (image, maxSide, small)
+        prescaleCache[id] = (source: image, maxSide: maxSide, image: small,
+                             context: sctx, ratio: CGFloat(newW) / CGFloat(image.width))
         return small
+    }
+
+    private static func displaySpace(_ image: CGImage) -> CGColorSpace {
+        ImagePixelFormat(space: ImagePixelFormat.of(image).space, bitDepth: 8).cgColorSpace
+    }
+
+    /// 增量更新预缩缓存（v0.8.86 批 4）：只把脏矩形重绘进缓存上下文并刷新
+    /// 缓存里的源引用——下一帧 `prescaled` 命中（source === 新位图），不再整层
+    /// 重采样。尺寸变化或缓存不存在时不做（交给完整路径重建）。
+    static func notePrescaleDirty(id: UUID, source: CGImage, dirtyRect: CGRect) {
+        prescaleLock.lock()
+        defer { prescaleLock.unlock() }
+        guard var hit = prescaleCache[id],
+              hit.source.width == source.width,
+              hit.source.height == source.height else { return }
+        let w = hit.context.width, h = hit.context.height
+        let scaled = CGRect(x: dirtyRect.minX * hit.ratio,
+                            y: dirtyRect.minY * hit.ratio,
+                            width: dirtyRect.width * hit.ratio,
+                            height: dirtyRect.height * hit.ratio)
+            .integral.insetBy(dx: -1, dy: -1)
+        let visible = scaled.intersection(CGRect(x: 0, y: 0, width: CGFloat(w),
+                                                 height: CGFloat(h)))
+        guard visible.width >= 1, visible.height >= 1 else { return }
+        // 源裁剪（左上原点）→ 目标矩形（CG 左下原点，按比例 + y 翻转）
+        let sourceRect = CGRect(x: visible.minX / hit.ratio,
+                                y: visible.minY / hit.ratio,
+                                width: visible.width / hit.ratio,
+                                height: visible.height / hit.ratio)
+            .integral.intersection(CGRect(x: 0, y: 0, width: CGFloat(source.width),
+                                          height: CGFloat(source.height)))
+        guard sourceRect.width >= 1, sourceRect.height >= 1,
+              let crop = source.cropping(to: sourceRect) else { return }
+        let target = CGRect(x: visible.minX,
+                            y: CGFloat(h) - visible.maxY,
+                            width: visible.width, height: visible.height)
+        hit.context.interpolationQuality = .high
+        hit.context.draw(crop, in: target)
+        if let small = hit.context.makeImage() {
+            hit.image = small
+        }
+        hit.source = source
+        prescaleCache[id] = hit
     }
 
     static func flattened(_ base: CGImage, over backdrop: CGColor?) -> CGImage? {

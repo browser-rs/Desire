@@ -376,6 +376,9 @@ final class ImageEditorDocument: ObservableObject {
         case .patch(let patch):
             if let restored = applyingPatch(patch, useBefore: true) {
                 bitmaps[patch.layerID] = restored
+                ImageEditorRaster.notePrescaleDirty(id: patch.layerID,
+                                                    source: restored,
+                                                    dirtyRect: patch.rect)
                 compositeCache = nil
             }
             redoStack.append(.patch(patch))
@@ -398,6 +401,9 @@ final class ImageEditorDocument: ObservableObject {
         case .patch(let patch):
             if let restored = applyingPatch(patch, useBefore: false) {
                 bitmaps[patch.layerID] = restored
+                ImageEditorRaster.notePrescaleDirty(id: patch.layerID,
+                                                    source: restored,
+                                                    dirtyRect: patch.rect)
                 compositeCache = nil
             }
             undoStack.append(.patch(patch))
@@ -956,6 +962,9 @@ final class ImageEditorDocument: ObservableObject {
             pushPatch(title: title, layerID: id, rect: dirtyRect,
                       before: before, after: after, bytes: bytes)
             bitmaps[id] = image
+            // 显示预缩增量（v0.8.86 批 4）：只重绘脏矩形，别整层重采样。
+            ImageEditorRaster.notePrescaleDirty(id: id, source: image,
+                                                dirtyRect: dirtyRect)
             compositeCache = nil
             commit()
             return

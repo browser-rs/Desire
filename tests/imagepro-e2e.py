@@ -941,6 +941,22 @@ def section_history():
     for index in range(12):
         edit(big, action="brush",
              points=[[300 + index * 100, 300]], size=50, color="#FF0000")
+    # 显示新鲜度（v0.8.86 批 4）：增量预缩后 lookImage canvas 必须立刻含新笔迹
+    import base64
+    res = edit(big, action="lookimage", mode="canvas", maxSide=512)
+    uri = res.get("visionImage") or ""
+    shown = WORK / "h_show.png"
+    if uri.startswith("data:image/"):
+        shown.write_bytes(base64.b64decode(uri.split(",", 1)[1]))
+    box = ink_bbox(shown) if shown.exists() else None
+    # 6000×4000 → 512：笔迹 (300,300) 映射到 ≈(26,26)，容差 ±8
+    contains_stroke = (box is not None and box.get("empty") is False
+                       and box.get("x", 99) <= 26 + 8 and box.get("y", 99) <= 26 + 8
+                       and box.get("x", 0) + box.get("w", 0) >= 26 - 8
+                       and box.get("y", 0) + box.get("h", 0) >= 26 - 8)
+    check(S, "显示新鲜度：24MP 增量预缩后画布含新笔迹",
+          contains_stroke, f"inkbbox={box}")
+
     count = len(state_of(big)["history"])
     check(S, "补丁历史：24MP 下 12 步都在（旧全量上限 10）",
           count >= 12, f"history={count}")

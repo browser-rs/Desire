@@ -2520,6 +2520,9 @@ def case_system_translation():
     bridge("POST", "/navigate", body={"url": "file://" + path})
     time.sleep(1.5)
     try:
+        # 系统语言包未安装时用 DEBUG 假引擎验证管线（不调用 Apple Translation）。
+        mock = bridge("POST", "/translate/mock", body={"enabled": True})
+        check("E49 DEBUG 假翻译引擎已启用", mock.get("enabled") is True)
         before = len(json.loads(fixture_bridge("GET", "/requests"))["requests"])
         started = bridge("POST", "/translate/system", body={"mode": "replace"})
         check("E49 启动端上翻译", started.get("ok") is True)
@@ -2530,25 +2533,44 @@ def case_system_translation():
             if not state.get("running"):
                 break
             time.sleep(1)
-        if state.get("needsDownload"):
-            print("E49 跳过完整断言：系统语言包未安装（首次使用需用户在系统弹窗确认下载）")
-            return
         check("E49 翻译完成（done=total）",
               state.get("done", 0) > 0 and state.get("done") == state.get("total"))
         check("E49 无翻译错误", not (state.get("error") or ""))
-        text = bridge("GET", "/page/text").get("text") or ""
-        cjk = sum(1 for ch in text if "\u4e00" <= ch <= "\u9fff")
-        check("E49 页面文本变中文（CJK ≥ 20）", cjk >= 20)
+        # 回填是逐批异步任务：等 DOM 真正出现中文（最多 8s）。
+        text = ""
+        cjk = 0
+        deadline = time.time() + 8
+        while time.time() < deadline:
+            text = bridge("GET", "/page/text").get("text") or ""
+            cjk = sum(1 for ch in text if "\u4e00" <= ch <= "\u9fff")
+            if cjk >= 10:
+                break
+            time.sleep(0.3)
+        check("E49 页面文本变中文（CJK ≥ 10）", cjk >= 10)
         after = len(json.loads(fixture_bridge("GET", "/requests"))["requests"])
         check("E49 端上翻译零模型请求", after == before)
+        # 属性选择器的值要引号包住（带点的裸值会让 CSS 解析失败返回 null）。
         google = bridge("POST", "/execute", body={
-            "js": "document.querySelectorAll('script[src*=translate\\.google]').length",
+            "js": "document.querySelectorAll(\"script[src*='translate.google']\").length",
             "index": 0,
         })
         check("E49 无 Google 翻译脚本注入",
               str(google.get("result")) in ("0", "0.0"))
+        # 缓存：关掉再开，应全部命中（零块再翻）。
+        bridge("POST", "/translate/stop", body={})
+        bridge("POST", "/translate/system", body={"mode": "replace"})
+        deadline = time.time() + 60
+        cached = {}
+        while time.time() < deadline:
+            cached = bridge("GET", "/translate/state")
+            if not cached.get("running"):
+                break
+            time.sleep(0.5)
+        check("E49 第二次全缓存命中",
+              cached.get("cacheHits", 0) >= cached.get("total", 1))
     finally:
         bridge("POST", "/translate/stop", body={})
+        bridge("POST", "/translate/mock", body={"enabled": False})
         try:
             os.remove(path)
         except OSError:

@@ -647,6 +647,7 @@ final class AutomationServer {
         ep("POST", "/translate/system", "Start on-device whole-page translation (Apple Translation; zero tokens) — no-op toggle when already on with the same mode", params: ["index?:int", "mode?:replace|interlinear"], example: #"-d '{"mode":"replace"}'"#)
         ep("POST", "/translate/stop", "Stop on-device page translation and restore the original text", params: ["index?:int"], example: "-d '{}'")
         ep("GET", "/translate/state", "On-device translation status (running/done/total/error/source→target/cache hits)", example: "-d ''")
+        ep("POST", "/translate/mock", "DEBUG-only fake on-device translator for E2E (does not call Apple Translation)", params: ["enabled?:bool"], example: "-d '{\"enabled\":true}'")
         ep("POST", "/autofill/fill", "Fill the page form with a profile (defaults to the working copy; only empty fields)", params: ["index?:int", "profileID?:uuid"], example: "-d '{}'")
         ep("POST", "/autofill/update", "Update fields of the working address profile (any subset)", params: ["label?/givenName?/familyName?/email?/phone?/organization?/streetAddress?/city?/state?/zipCode?/country?"], example: "-d '{\"givenName\":\"Ada\",\"email\":\"a@example.com\"}'")
         ep("POST", "/passwords/breach-check", "HIBP k-anonymous breach check: only 5-char SHA-1 prefixes leave the Mac. endpoint is for tests", params: ["endpoint?:string"], example: "-d '{}'")
@@ -2366,6 +2367,15 @@ case ("GET", "/state"):
                 SystemPageTranslationService.shared.stop(webView: tab.browser.webView,
                                                          tabID: tab.id)
                 return try Self.json(["ok": true])
+            case ("POST", "/translate/mock"):
+                // DEBUG-only 假引擎（E2E）：系统语言包未安装也能验证管线。
+                #if DEBUG
+                let enabled = (body["enabled"] as? Bool) ?? true
+                SystemTranslationMock.setEnabled(enabled)
+                return try Self.json(["ok": true, "enabled": enabled])
+                #else
+                return try Self.json(["error": "debug builds only"])
+                #endif
             case ("GET", "/translate/state"):
                 let service = SystemPageTranslationService.shared
                 return try Self.json([

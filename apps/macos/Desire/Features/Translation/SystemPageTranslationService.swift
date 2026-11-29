@@ -231,6 +231,13 @@ final class SystemPageTranslationService: ObservableObject {
             return
         }
 
+        #if DEBUG
+        if SystemTranslationMock.enabled {
+            await runMock(blocks: pending, webView: webView, mode: mode, token: token)
+            return
+        }
+        #endif
+
         // 语言对可用性（只在真有未命中块时检查）：installed 直接跑；
         // supported 未安装 → 系统会弹"下载语言以翻译"，下载完成后自动继续；
         // unsupported → 明确报错并给"改用 AI"。
@@ -346,6 +353,59 @@ final class SystemPageTranslationService: ObservableObject {
                 arguments: [:], in: nil, contentWorld: .page)
         }
     }
+
+    #if DEBUG
+    /// 假引擎路径（E2E）：同一套分块/回填/缓存/术语逻辑，不碰 TranslationSession。
+    private func runMock(blocks: [Block], webView: WKWebView,
+                         mode: Mode, token: Int) async {
+        let key = pendingCacheKey
+        let glossary = pendingGlossary
+        var model: TranslationCache.CacheModel = key.flatMap { _ in
+            DiskStore.load(TranslationCache.CacheModel.self, key: TranslationCache.storeKey)
+        } ?? [:]
+        var index = 0
+        while index < blocks.count {
+            guard runToken == token else { return }
+            let chunk = Array(blocks[index..<min(index + Self.chunkSize, blocks.count)])
+            let masked = chunk.map {
+                TranslationTermProtection.mask($0.text, entries: glossary)
+            }
+            let translated: [String]
+            do {
+                translated = try await SystemTranslationMock.translate(masked.map(\.text))
+            } catch {
+                finish(token: token, error: error.localizedDescription)
+                return
+            }
+            guard runToken == token else { return }
+            var doneBlocks: [Block] = []
+            var doneTranslations: [String] = []
+            for (block, item, raw) in zip(zip(chunk, masked), translated).map({
+                ($0.0.0, $0.0.1, $0.1)
+            }) {
+                doneBlocks.append(block)
+                doneTranslations.append(
+                    TranslationTermProtection.restore(raw, terms: item.terms))
+            }
+            apply(blocks: doneBlocks, translations: doneTranslations,
+                  webView: webView, mode: mode)
+            doneCount += doneBlocks.count
+            if let key {
+                let results = zip(doneBlocks, doneTranslations).compactMap {
+                    block, translation -> (index: Int, text: String, translation: String)? in
+                    guard let index = Int(block.id) else { return nil }
+                    return (index, block.text, translation)
+                }
+                model = TranslationCache.pruned(
+                    TranslationCache.merged(model: model, cacheKey: key,
+                                            results: results))
+                DiskStore.save(model, key: TranslationCache.storeKey)
+            }
+            index += Self.chunkSize
+        }
+        finish(token: token, error: nil)
+    }
+    #endif
 
     /// 缓存体量（翻译条/设置）：只统计 system 引擎条目。
     static func cacheSummary() -> (pages: Int, blocks: Int, chars: Int) {

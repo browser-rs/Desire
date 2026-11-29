@@ -199,9 +199,9 @@
   translate.google 注入。
 - **桥**：`POST /translate/system|stop`、`GET /translate/state`（供 E49/Agent 用）。
 - **E49**：agent-eval 本地专属（EVAL_E49=1）——英文 fixture → 端上翻译 → 页面
-  CJK 比例 + 假端点零请求 + 无 Google 脚本。**本机 en/zh 语言包均未安装**，
-  完整断言在待下载状态下跳过（打印说明）；用户首次使用时在系统弹窗确认下载后
-  可跑全量。
+  CJK 比例 + 假端点零请求 + 无 Google 脚本 + 二次全缓存命中。**本机 en/zh 语言包
+  均未安装**：新增 DEBUG 假翻译引擎（`POST /translate/mock`）跑通块管线/回填/
+  缓存/术语全链，**24/24 通过**；Apple 真引擎等语言包安装后再补一遍。
 - **待办（批 1 余）**：目标语言固定档 UI（当前跟随系统，与 Reader 同规则）；
   语言包下载完成后的 E49 全量回归；端上翻译质量抽检（留批 4）。
 

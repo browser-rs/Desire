@@ -110,6 +110,23 @@ final class SelectionAssistCardModel: ObservableObject {
                                                     systemPreferred: preferred)
         pendingLocalText = trimmed
         pendingGlossary = TranslationGlossaryStore.shared.termEntries(for: nil)
+        #if DEBUG
+        if SystemTranslationMock.enabled {
+            let masked = TranslationTermProtection.mask(trimmed,
+                                                        entries: pendingGlossary)
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let out = (try? await SystemTranslationMock.translate([masked.text]))?.first
+                guard let out else {
+                    self.phase = .failed(String(localized: "Translation failed"))
+                    return
+                }
+                self.text = TranslationTermProtection.restore(out, terms: masked.terms)
+                self.phase = .done
+            }
+            return
+        }
+        #endif
         let availability = LanguageAvailability()
         Task { @MainActor [weak self] in
             guard let self else { return }

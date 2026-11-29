@@ -995,5 +995,104 @@ final class SkillStore: ObservableObject {
         - 数据只从页面实读；比价结果标注采集时间（价格会变）。
         - 店铺后台多标签操作时注意账号切换（别把 A 店的操作做到 B 店）。
         """),
+        ("image-portrait",
+         "人像精修：磨皮/亮白牙齿/红眼/肤色均衡，先看后修、以独立效果层叠加（用户说「修一下这张人像/磨皮/去红眼」时使用）",
+         """
+        ## 何时用
+        用户说「精修这张人像」「磨皮」「亮白牙齿」「红眼」「肤色不匀」时；
+        编辑器里已打开一张含人脸的照片。
+
+        ## 流程
+        1. **先看**：editImage {action:"lookimage", mode:"canvas"} 看原图；
+           再用 {action:"state"} 确认目标编辑器（多开时带 file/session）。
+        2. **逐项修**（每项都是一步、可撤销）：
+           - 磨皮：{action:"portrait", op:"smooth", amount:0.6..0.8}（只作用皮肤区）
+           - 肤色均衡：{action:"portrait", op:"facebalance"}
+           - 亮白牙齿：{action:"portrait", op:"teeth"}（张嘴露齿才有效果）
+           - 红眼：{action:"portrait", op:"redeye"}
+           每项会新增一个独立效果层（可隐藏/删除）；不满意就撤销该步或调 amount。
+        3. **自检**：{action:"lookimage", mode:"compare"} 与原图并排看；皮肤区
+           有没有磨糊（五官边缘应保持清晰）、牙齿有没有过白失真。
+        4. 交付：让用户看 compare；全脸调色另用 adjust（HSL 橙/红明度微调肤色）。
+
+        ## 规则
+        - 检出不到人脸会明确报错——不要拿画笔硬涂代替。
+        - 一次只加一层效果、先轻后重；amount 超过 0.8 皮肤会像塑料。
+        - **磨皮避开眼/唇**（工具已用自动蒙版处理；若用户仍嫌糊，先撤销再降 amount）。
+        - 原图层永远不动；成品另存（export）或存工程（project save）。
+        """),
+        ("image-product-cutout",
+         "商品图白底：抠出主体换纯白/纯色背景，补边与投影克制（用户说「做个白底图/抠图换背景/商品主图」时使用）",
+         """
+        ## 何时用
+        用户说「白底图」「换背景」「抠出商品」「主图」时；图片是单个主体
+        （商品/人/宠物），背景相对干净。
+
+        ## 流程
+        1. lookImage {mode:"canvas"} 看原图。
+        2. **抠主体**：editImage {action:"select", kind:"subject"}；
+           不行就退而求其次 {kind:"color", at:[x,y], tolerance:30..50} 选背景色
+           （用 lookImage 看后给点）再 {kind:"invert"}。
+        3. **换背景**：新建图层（layer op=add）→ 填白 {action:"fill", color:"#FFFFFF"}
+           → 移到主体下方（layer op=down）——或对抠出的主体层用 cutout erase。
+        4. **边缘**：select expand/contract 1-2px 后羽化 0.5-1 再抠，去白边；
+           商品底部想加投影：新建层 + 柔和画笔轻扫即可。
+        5. **自检**：lookImage {mode:"compare"}；白底要纯白（不是浅灰）、边缘无杂色。
+        6. 导出 PNG（带透明）或 JPEG（白底）；裁成 1:1（crop 或 template square）。
+
+        ## 规则
+        - 背景复杂/发丝镂空时先说明局限（简化抠图），不硬吹完美。
+        - 白底必须是 #FFFFFF 纯白，别用近白。
+        - 主体边缘保留 2-4% 留白（主图规范）。
+        - 一律可撤销：抠图前不要先动原图。
+        """),
+        ("image-doc-scan",
+         "文档扫描增强：手机拍的白板/纸质文档去阴影、拉对比、输出锐化（用户说「扫描件增强/白板照片看不清/文档调亮」时使用）",
+         """
+        ## 何时用
+        用户说「把这张拍的文档弄清楚」「去阴影」「白板照片」「扫描件」时。
+
+        ## 流程
+        1. lookImage {mode:"canvas"} 看原图（阴影方向/畸变）。
+        2. **去阴影拉对比**：editImage {action:"enhance", op:"document", amount:0.5..0.8}。
+        3. **正畸**（四角不平行时）：{action:"perspective", corners:[[x,y]×4] TL/TR/BL/BR}
+           —— 用 lookImage 看后给四角坐标（图片像素）。
+        4. **旋转/裁边**：{action:"rotate", direction:"cw|ccw"}、{action:"crop", rect:[…]}
+           去掉桌面与手指。
+        5. **输出锐化**：{action:"export", path:"…", format:"png", sharpen:0.4..0.6}
+           （文档小字提升明显；屏幕阅读用 PNG，分享可 JPEG）。
+        6. 自检：lookImage compare；背景应接近均匀白、字迹边缘干净。
+
+        ## 规则
+        - 增强过度会糊字：amount 从 0.5 起，逐次看 compare 再决定。
+        - 扫描件要 OCR 文字时优先 readPdf / ocrImage，别只靠看图。
+        - 保留原始文件：增强结果另存，不覆盖原件（除非用户明确要求）。
+        """),
+        ("image-social-cover",
+         "社媒封面/海报：按平台尺寸新建、置图排版加标题，文字层与形状层可再编辑（用户说「做张封面/海报/视频封面」时使用）",
+         """
+        ## 何时用
+        用户说「做张封面」「海报」「视频封面」「公众号首图」时。
+
+        ## 流程
+        1. **定尺寸**：editImage {action:"template", name:"youtube|shorts|square|x|wechat|a4|a3|fullhd"}
+           不确定就问用户平台；常青尺寸：视频横版 1280×720、竖版 1080×1920、
+           方图 1080×1080。
+        2. **置图**：{action:"place", path:"…"} 放主图；移动/缩放用
+           {action:"transform", dx,dy,scale,rotation}（一步历史，Esc 可撤）。
+        3. **压暗/渐变**：为文字留可读区——新建层 + {action:"gradient", from,to,start,end,radial:false}，
+           层不透明度调低（layer op=opacity）。
+        4. **标题**：{action:"text", text:"…", at:[x,y], size, color, weight, background, backgroundColor}
+           —— 文字是独立图层，**可再编辑**（text with layer=<id> 改字）。
+        5. **装饰**：形状层（shape）画色块/线条，改圆角/颜色即重渲染。
+        6. **自检**：lookImage compare；再 {action:"export", path:"…", format:"png"}。
+           多尺寸一套：改画布 canvassize 后重新排版，或对同步骤用 actions 回放。
+
+        ## 规则
+        - 标题 ≤ 12 字（竖版 ≤ 8 字）；正文区留 10% 安全边距（平台会裁）。
+        - 文字对比度优先：深底白字/浅底深字，别用相近明度。
+        - 用模板而不是从空白起（尺寸/安全区现成）。
+        - 成品存工程（project save）方便用户改字再导出。
+        """),
     ]
 }

@@ -1119,6 +1119,17 @@ def section_agent():
               light.get("empty") is False,
               f"light={light}")
 
+    # 内置修图技能（v0.8.86 批 3 件 6）
+    skills = bridge("GET", "/skills")
+    rows = skills if isinstance(skills, list) else (skills.get("skills") or [])
+    names = [str(row.get("name") or row.get("id") or "") for row in rows]
+    needed = ["image-portrait", "image-product-cutout",
+              "image-doc-scan", "image-social-cover"]
+    check(S, "修图技能模板：四支内置技能在列",
+          all(any(name == needed_id or needed_id in name for name in names)
+              for needed_id in needed),
+          f"names={[n for n in names if 'image-' in n]}")
+
     # 修图闭环（E45 桥级）：look → 选区 → 调整图层 → compare
     edit(fixture, action="select", kind="color", color="#808080", tolerance=40)
     res_full = edit(fixture, action="lookimage", mode="canvas", maxSide=400)

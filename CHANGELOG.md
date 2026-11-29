@@ -6,6 +6,8 @@
 - ImagePro 人像工具（v0.8.86 批 1 件 2）：`portrait` 命令四件——**红眼校正**（眼区去饱和压暗）、**肤色均衡**（脸内平均色求增益趋灰，限幅 0.8–1.25）、**磨皮**（高斯半径随脸大小缩放，只作用皮肤区）、**亮白牙齿**（内唇区降饱和提亮）。实现走 Vision 人脸关键点 → 三张自动蒙版（皮肤=脸框椭圆−眼−外唇、眼区、内唇，带羽化），效果以**独立效果层**叠加（可隐藏/删除，不改原图层），Canvas 菜单 Portrait 子菜单入口。无脸时明确报错且不新增图层（`portrait` 节 5/5）。**正样本验收待真实人脸照片**（本机无网络、系统素材为纯色壁纸；不把未验的效果当已验）。
 - ImagePro 命令面自发现（v0.8.86 批 2）：`/image/state.capabilities` 输出全部动作清单（与 `ImageEditorCommands.capabilityActions` 同源），Agent 不必猜动作是否存在；`editImage` 描述同步新能力（select 的 subject/color/luminance、lookImage mask、portrait、enhance、transform/transformmode、project、adjust asLayer、brush 间距/流量/压感参数、brushpreset）。**lookImage 新增 mask 模式**：把当前选区/图层蒙版渲染成图片（白=选中）让模型自检选得准不准；无选区/蒙版时明确报错。`agent` 节 5/5：capabilities 关键动作齐全、mask 图可解码且亮区 bbox 命中红块、无选区报错、**E45 桥级修图闭环**（look → 色彩范围 → 调整图层 → compare 四拍齐且图层类型正确）。
 - ImagePro 动作录制与文件夹回放（v0.8.86 批 3 件 9/10）：历史之外新增**可重放命令流**——命令路径（桥/Agent/菜单）由统一入口自动录制，画布笔画/裁剪/形状/变换在提交点补录（点列 + 全部笔刷参数），`actions` 命令支持 list/export/clear/**replayfolder**/contactsheet；文件夹回放走**文档级白名单执行器**（坐标与缩放平移无关，确定可复现），液化/修饰/人像/增强等慢或黑箱步骤记录但标 skipped。**验收**：录 3 步（裁剪+曝光+滤镜）→ 导出 JSON → 对 2 张副本回放 → 与手工单张执行**逐像素一致**（diff=0）；对比图 contact sheet 网格尺寸断言。Canvas 菜单加"导出动作…/对文件夹回放动作…"入口。
+- ImagePro 修图技能模板与工作区（v0.8.86 批 3 件 6/11）：新增四支内置技能——**人像精修 / 商品图白底 / 文档扫描增强 / 社媒封面**（各自带"先看后修"流程、按能力的动作序列与红线：不拿画笔硬涂代替无脸、白底必须纯白、增强不糊字、标题 ≤12 字等），走既有技能加载机制；检查器**可拖宽记忆**（220–480pt，AppStorage）+ Canvas 菜单 Workspace 三预设（修图/设计/检查）。回归：`agent` 节断言四支技能在列；全量套件 83 项含此前 88 项中仍全绿。
+
 
 
 

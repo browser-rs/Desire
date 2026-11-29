@@ -19,6 +19,9 @@ struct ImageEditorView: View {
     @AppStorage("imagePro.exportDepth", store: AppPrefs.defaults) private var exportDepth = 0
     @AppStorage("imagePro.exportDPI", store: AppPrefs.defaults) private var exportDPI = 0.0
     @AppStorage("imagePro.exportSharpen", store: AppPrefs.defaults) private var outputSharpen = 0.0
+    /// 检查器宽度（v0.8.86 批 3 件 11）：可拖宽并记忆（220–480）。
+    @AppStorage("imagePro.inspectorWidth", store: AppPrefs.defaults) private var inspectorWidth = 272.0
+    @State private var inspectorDragStart: Double?
     @State private var showExportSheet = false
     @State private var showAI = false
     @State private var showTextStyle = false
@@ -69,9 +72,33 @@ struct ImageEditorView: View {
                 Divider()
                 ImageCanvasView(session: session)
                 if let inspector {
-                    Divider()
+                    // 拖宽手柄（v0.8.86 批 3）：可见分隔条 + 6pt 命中区。
+                    Rectangle()
+                        .fill(Color(nsColor: .separatorColor))
+                        .frame(width: 1)
+                        .overlay(
+                            Rectangle().fill(.clear).frame(width: 7)
+                                .contentShape(Rectangle())
+                                .onHover { inside in
+                                    if inside { NSCursor.resizeLeftRight.push() }
+                                    else { NSCursor.pop() }
+                                }
+                                .gesture(
+                                    DragGesture()
+                                        .onChanged { value in
+                                            if inspectorDragStart == nil {
+                                                inspectorDragStart = inspectorWidth
+                                            }
+                                            let start = inspectorDragStart ?? inspectorWidth
+                                            inspectorWidth = min(480, max(220,
+                                                start - value.translation.width))
+                                        }
+                                        .onEnded { _ in inspectorDragStart = nil }
+                                )
+                        )
+                        .padding(.trailing, 2)
                     inspectorView(inspector)
-                        .frame(width: 272)
+                        .frame(width: CGFloat(inspectorWidth))
                 }
             }
             Divider()
@@ -224,6 +251,11 @@ struct ImageEditorView: View {
                             session.flash(String(localized: "Background removed"))
                         }
                     }
+                }
+                Menu(String(localized: "Workspace")) {
+                    Button(String(localized: "Retouch")) { inspector = .adjustments }
+                    Button(String(localized: "Design")) { inspector = .layers }
+                    Button(String(localized: "Inspect")) { inspector = .history }
                 }
                 Menu(String(localized: "Portrait")) {
                     Button(String(localized: "Red Eye")) { runPortrait(op: "redeye") }

@@ -205,6 +205,8 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/ArchiveGC.swift
   apps/macos/Desire/Features/Translation/TranslationBatching.swift
   apps/macos/Desire/Features/Translation/TranslationCache.swift
+  apps/macos/Desire/Features/Translation/TranslationLanguageCore.swift
+  apps/macos/Desire/Features/Translation/TranslationTermProtection.swift
   apps/macos/Desire/Features/Translation/TranslationGlossary.swift
   apps/macos/Desire/Features/Translation/BilingualBookBuilder.swift
   apps/macos/Desire/Features/Agent/TokenCalibration.swift

@@ -176,3 +176,23 @@
   （菜单/桥/快捷键入口），确认没有依赖"Google 已翻译"文案的分支。
 - **质量预期**：端上是"够用/零成本"，AI 是"高质量"；UI 必须写清引擎差异，
   避免用户把端上质量当成产品退步。
+
+## 批 1 实施记录（2026-11-29）
+
+- **端上整页翻译内核**：`SystemPageTranslationService` 复用双语块管线
+  （`bilingual-translate.js` 的 collect/apply/replace/clear），
+  `TranslationSession` 8 段/批渐进回填；`.translationTask` 宿主挂在
+  **ContentView 根**（翻译条可关、自动翻译也能跑）。缓存键
+  `(urlKey, engine=system, 目标语言)`；术语表用占位保护（`TranslationTermProtection`）。
+  纯逻辑（语言目标/同语言判定/占位/缓存分键与分引擎统计）进 harness，**4143/0**。
+- **UI/设置**：翻译条三档入口（本机译/本机双语/AI 在 More 菜单）+ 本机进度/待下载
+  提示 + 缓存分账；设置 ▸ 翻译新增「默认引擎」（本机默认/AI）。
+- **Google 挂件退役**：`TranslationService` 只做语言检测；源码内已无
+  translate.google 注入。
+- **桥**：`POST /translate/system|stop`、`GET /translate/state`（供 E49/Agent 用）。
+- **E49**：agent-eval 本地专属（EVAL_E49=1）——英文 fixture → 端上翻译 → 页面
+  CJK 比例 + 假端点零请求 + 无 Google 脚本。**本机 en/zh 语言包均未安装**，
+  完整断言在待下载状态下跳过（打印说明）；用户首次使用时在系统弹窗确认下载后
+  可跑全量。
+- **待办（批 1 余）**：目标语言固定档 UI（当前跟随系统，与 Reader 同规则）；
+  语言包下载完成后的 E49 全量回归；端上翻译质量抽检（留批 4）。

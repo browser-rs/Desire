@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import SwiftUI
+import Translation
 import os
 import UniformTypeIdentifiers
 import WebKit
@@ -27,6 +28,9 @@ struct ContentView: View {
     /// the other's dropdown.
     @StateObject var newTabSuggestionModel = AddressSuggestionsModel()
     @StateObject var translationService = TranslationService()
+    /// 端上整页翻译（v0.8.87）：会话宿主必须常驻——翻译条关掉/自动翻译时
+    /// 也要能跑，所以 .translationTask 挂在 ContentView 根而不是条上。
+    @ObservedObject var systemTranslation = SystemPageTranslationService.shared
     @StateObject var responsiveDesignStore = ResponsiveDesignStore()
     @StateObject var thumbnailStore = TabThumbnailStore()
     /// 球的交互状态**全局共享**（回到单例）：设置页/桥/独立 Agent 窗口都写
@@ -769,6 +773,9 @@ struct ContentView: View {
             if let mode = usageMode.guideMode {
                 ModeGuideSheet(mode: mode) { usageMode.dismissGuide() }
             }
+        }
+        .translationTask(systemTranslation.configuration) { session in
+            await systemTranslation.run(session: session)
         }
     }
 

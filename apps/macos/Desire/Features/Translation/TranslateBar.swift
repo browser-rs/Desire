@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import Translation
 
 struct TranslateBar: View {
     @State private var exporting = false
@@ -14,26 +15,42 @@ struct TranslateBar: View {
     /// 自研翻译管道（v0.8.8 默认引擎：替换式/对照式，走用户自配模型，
     /// 页面内容不出第三方）。
     @ObservedObject private var bilingual = BilingualReadingService.shared
+    /// 端上整页翻译（v0.8.87 批 1）：Apple Translation，零 token/离线。
+    @ObservedObject private var system = SystemPageTranslationService.shared
     /// 翻译缓存体量（v0.8.80 批 5）：条上可见 + 可清。
     @State private var cachePages = 0
     @State private var cacheChars = 0
+    @State private var systemCachePages = 0
+    @State private var systemCacheChars = 0
 
     var body: some View {
         HStack(spacing: 8) {
-            if service.isTranslating {
+            if system.isRunning {
                 ProgressView()
                     .scaleEffect(0.5)
                     .frame(width: 16, height: 16)
-                Text("Loading translator…")
-                    .font(.caption)
-            } else if service.isTranslated {
+                if system.needsLanguageDownload {
+                    Text(String(localized: "Confirm the language download in the system prompt — translation continues automatically"))
+                        .font(.caption)
+                        .lineLimit(2)
+                } else {
+                    Text(String(localized: "On-device translation (\(system.doneCount)/\(system.totalCount))"))
+                        .font(.caption)
+                }
+                Text("\(system.lastSourceLanguage) → \(system.lastTargetLanguage)")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .labelsHidden()
+            } else if system.isOn(tabID: tabID) {
                 Image(systemName: "checkmark.circle.fill")
                     .foregroundStyle(.green)
                     .font(.caption)
-                Text("Page translated")
+                Text(system.isReplace(tabID: tabID)
+                     ? String(localized: "On-device translation on (replaced)")
+                     : String(localized: "On-device translation on (bilingual)"))
                     .font(.caption)
-                Button("Show Original") {
-                    service.showOriginal(webView: webView)
+                Button(String(localized: "Show Original")) {
+                    system.stop(webView: webView, tabID: tabID)
                 }
                 .buttonStyle(.plain)
                 .font(.caption)
@@ -130,9 +147,10 @@ struct TranslateBar: View {
                     .font(.caption)
                     .foregroundStyle(appAccent)
                 }
-                if cachePages > 0 {
+                if cachePages > 0 || systemCachePages > 0 {
                     Menu {
-                        Text(String(localized: "Translation cache: \(cachePages) page(s), \(cacheChars) chars"))
+                        Text(String(localized: "AI cache: \(cachePages) page(s) · \(cacheChars) chars"))
+                        Text(String(localized: "On-device cache: \(systemCachePages) page(s) · \(systemCacheChars) chars"))
                         Button(String(localized: "Clear Translation Cache"), role: .destructive) {
                             BilingualReadingService.clearCache()
                             refreshCacheStats()
@@ -143,7 +161,7 @@ struct TranslateBar: View {
                     }
                     .menuStyle(.borderlessButton)
                     .fixedSize()
-                    .help(String(localized: "Translation cache: \(cachePages) page(s), \(cacheChars) chars"))
+                    .help(String(localized: "Translation cache: \(cachePages + systemCachePages) page(s), \(cacheChars + systemCacheChars) chars"))
                 }
                 Button(String(localized: "Show Original")) {
                     bilingual.stop(webView: webView, tabID: tabID)
@@ -159,27 +177,48 @@ struct TranslateBar: View {
                         .font(.caption.weight(.medium))
                 }
                 // 自研双模式（默认）+ Google 挂件（第三方、默认收进 More）。
-                Button(String(localized: "Translate (AI)")) {
-                    bilingual.toggleReplace(webView: webView, tabID: tabID,
-                                           preference: nil)
-                }
-                .buttonStyle(.plain)
-                .font(.caption)
-                .foregroundStyle(appAccent)
-                Button(String(localized: "Bilingual")) {
-                    bilingual.toggleInterlinear(webView: webView, tabID: tabID,
+                if TranslationEnginePreference.current == TranslationEnginePreference.ai {
+                    Button(String(localized: "Translate (AI)")) {
+                        bilingual.toggleReplace(webView: webView, tabID: tabID,
                                                preference: nil)
+                    }
+                    .buttonStyle(.plain)
+                    .font(.caption)
+                    .foregroundStyle(appAccent)
+                } else {
+                    Button(String(localized: "Translate (On-device)")) {
+                        system.toggle(webView: webView, tabID: tabID, mode: .replace)
+                    }
+                    .buttonStyle(.plain)
+                    .font(.caption)
+                    .foregroundStyle(appAccent)
+                }
+                Button(String(localized: "Bilingual (On-device)")) {
+                    system.toggle(webView: webView, tabID: tabID, mode: .interlinear)
                 }
                 .buttonStyle(.plain)
                 .font(.caption)
                 .foregroundStyle(appAccent)
-                Button(String(localized: "More")) {
-                    service.translatePage(webView: webView)
+                Menu(String(localized: "More")) {
+                    Button(String(localized: "Translate (On-device)")) {
+                        system.toggle(webView: webView, tabID: tabID, mode: .replace)
+                    }
+                    Button(String(localized: "Bilingual (On-device)")) {
+                        system.toggle(webView: webView, tabID: tabID, mode: .interlinear)
+                    }
+                    Button(String(localized: "Translate (AI)")) {
+                        bilingual.toggleReplace(webView: webView, tabID: tabID,
+                                               preference: nil)
+                    }
+                    Button(String(localized: "Bilingual (AI)")) {
+                        bilingual.toggleInterlinear(webView: webView, tabID: tabID,
+                                                   preference: nil)
+                    }
                 }
-                .buttonStyle(.plain)
+                .menuStyle(.borderlessButton)
+                .fixedSize()
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .help(String(localized: "Third-party Google widget — page content goes to Google; kept as a fallback"))
             } else {
                 Text("Translate this page?")
                     .font(.caption)
@@ -189,6 +228,22 @@ struct TranslateBar: View {
                     .font(.system(size: 9.5))
                     .foregroundStyle(.orange)
                     .lineLimit(1)
+            }
+            if let error = system.lastError {
+                Text(error)
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.orange)
+                    .lineLimit(1)
+                if system.suggestsAI {
+                    Button(String(localized: "Translate with AI")) {
+                        system.stop(webView: webView, tabID: tabID)
+                        bilingual.toggleReplace(webView: webView, tabID: tabID,
+                                               preference: nil)
+                    }
+                    .buttonStyle(.plain)
+                    .font(.caption)
+                    .foregroundStyle(appAccent)
+                }
             }
 
             Spacer()
@@ -201,8 +256,8 @@ struct TranslateBar: View {
             }
 
             Button {
-                if service.isTranslated {
-                    service.showOriginal(webView: webView)
+                if system.isOn(tabID: tabID) {
+                    system.stop(webView: webView, tabID: tabID)
                 }
                 if bilingual.isOn(tabID: tabID) || bilingual.isReplaceOn(tabID: tabID) {
                     bilingual.stop(webView: webView, tabID: tabID)
@@ -220,12 +275,17 @@ struct TranslateBar: View {
         .background(.bar)
         .onAppear { refreshCacheStats() }
         .onChange(of: bilingual.doneCount) { _, _ in refreshCacheStats() }
+        .onChange(of: system.doneCount) { _, _ in refreshCacheStats() }
+        // 会话宿主在 ContentView 根（v0.8.87）：翻译条可关，翻译要能继续跑。
     }
 
     private func refreshCacheStats() {
         let summary = BilingualReadingService.cacheSummary()
         cachePages = summary.pages
         cacheChars = summary.chars
+        let system = SystemPageTranslationService.cacheSummary()
+        systemCachePages = system.pages
+        systemCacheChars = system.chars
     }
 
     /// 本轮翻译的可见账：缓存命中 / token / 按单价表折算的费用。

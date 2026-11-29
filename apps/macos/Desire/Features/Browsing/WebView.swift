@@ -2505,6 +2505,9 @@ try {
             }
             // 双语对照：该标签开着时导航后重施（翻译流水线在后台跑、逐批回填）。
             BilingualReadingService.shared.reapplyIfActive(webView: webView, tabID: parent.tabID)
+            // 端上翻译（v0.8.87）：导航后重施（缓存命中秒出）。
+            SystemPageTranslationService.shared.reapplyIfActive(webView: webView,
+                                                                tabID: parent.tabID)
             // 阅读进度：阅读列表里的页面导航完成后回到上次位置（每条一次）。
             ReadingProgressTracker.shared.restoreIfNeeded(
                 webView: webView, url: webView.url?.absoluteString)

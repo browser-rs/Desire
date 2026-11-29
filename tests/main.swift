@@ -14713,6 +14713,70 @@ do {
           && shadowBox.map { $0.minX >= 28 && $0.width <= 32 } ?? false)
 }
 
+// v0.8.87 批 1：端上翻译的纯逻辑（语言目标 / 术语占位 / 缓存分键）
+
+do {
+    // 目标语言：系统首选；源已是系统语言 → 英文（与 Reader 同规则）。
+    let a = TranslationLanguageCore.target(sourceIdentifier: "en",
+                                           systemPreferred: "zh-Hans-CN")
+    eq("端上翻译：en → 系统语言（zh-Hans-CN）", a.identifier, "zh-Hans-CN")
+    let b = TranslationLanguageCore.target(sourceIdentifier: "zh-Hans",
+                                           systemPreferred: "zh-Hans-CN")
+    eq("端上翻译：源已是中文 → 英文", b.identifier, "en")
+    check("端上翻译：en 与 en-US 同语言",
+          TranslationLanguageCore.sameLanguage("en", "en-US"))
+    check("端上翻译：zh-Hans 与 zh-Hant 不同语言",
+          TranslationLanguageCore.sameLanguage("zh-Hans", "zh-Hant") == false)
+
+    // 术语占位：长术语优先、ASCII 边界、CJK 不判边界、回填容错。
+    let masked = TranslationTermProtection.mask(
+        "Widget Pro and Widget, but Category stays.",
+        entries: [("Widget", "小部件"), ("Widget Pro", "专业版组件"),
+                  ("Cat", "猫")])
+    check("术语保护：长术语先替换（Widget Pro 不被 Widget 吃掉）",
+          masked.text.contains("⟦T0⟧") && masked.text.contains("⟦T1⟧")
+          && masked.text.contains("Widget Pro") == false
+          && masked.text.contains("Widget,") == false)
+    check("术语保护：Category 不被 Cat 命中",
+          masked.text.contains("Category"))
+    let restored = TranslationTermProtection.restore(
+        "⟦T0⟧ 和 ⟦ T1 ⟧ 与 ⟦t1⟧",
+        terms: masked.terms)
+    check("术语保护：回填固定译法（容错空格/小写 t）",
+          restored.contains("专业版组件") && restored.contains("小部件")
+          && restored.contains("⟦") == false)
+    let cjk = TranslationTermProtection.mask("苹果手机很好用",
+                                             entries: [("苹果", "Apple")])
+    check("术语保护：CJK 术语在长词里也命中",
+          cjk.text.contains("⟦T0⟧手机"))
+
+    // 缓存分键：引擎/语言/URL 三元 → 可解析；旧键算 AI。
+    let systemKey = TranslationCache.cacheKey(
+        urlKey: "https://example.com/a", engine: "system", language: "zh-Hans-CN")
+    eq("翻译缓存：system 键引擎", TranslationCache.engine(ofKey: systemKey), "system")
+    eq("翻译缓存：system 键语言", TranslationCache.language(ofKey: systemKey),
+       "zh-Hans-CN")
+    eq("翻译缓存：旧键视为 ai", TranslationCache.engine(ofKey: "https://example.com/a"),
+       "ai")
+    let aiKey = TranslationCache.cacheKey(urlKey: "https://example.com/a",
+                                          engine: "ai", language: "zh-Hans-CN")
+    check("翻译缓存：同 URL 不同引擎键不同", systemKey != aiKey)
+    var model: TranslationCache.CacheModel = [:]
+    model = TranslationCache.merged(
+        model: model, cacheKey: systemKey,
+        results: [(0, "hello", "你好")])
+    model = TranslationCache.merged(
+        model: model, urlKey: "https://example.com/a",
+        results: [(0, "hello", "你好（AI）")])
+    let sysSummary = TranslationCache.summary(of: model, engine: "system")
+    let aiSummary = TranslationCache.summary(of: model, engine: "ai")
+    let allSummary = TranslationCache.summary(of: model)
+    check("翻译缓存：按引擎统计（system=1 / ai=1 / 总=2）",
+          sysSummary.pages == 1 && aiSummary.pages == 1 && allSummary.pages == 2)
+    check("翻译缓存：按引擎统计块数",
+          sysSummary.blocks == 1 && aiSummary.blocks == 1 && allSummary.blocks == 2)
+}
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")

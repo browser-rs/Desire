@@ -122953,6 +122953,443 @@
           }
         }
       }
+    },
+    "Translate (On-device)":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Translate (On-device)"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"翻译（本机）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"翻譯（本機）"
+          }
+        }
+      }
+    },
+    "Bilingual (On-device)":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Bilingual (On-device)"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"双语对照（本机）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"雙語對照（本機）"
+          }
+        }
+      }
+    },
+    "Bilingual (AI)":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Bilingual (AI)"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"双语对照（AI）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"雙語對照（AI）"
+          }
+        }
+      }
+    },
+    "Translate with AI":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Translate with AI"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"改用 AI 翻译"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"改用 AI 翻譯"
+          }
+        }
+      }
+    },
+    "On-device translation on (replaced)":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"On-device translation on (replaced)"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本机翻译已开启（替换原文）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本機翻譯已開啟（替換原文）"
+          }
+        }
+      }
+    },
+    "On-device translation on (bilingual)":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"On-device translation on (bilingual)"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本机翻译已开启（双语对照）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本機翻譯已開啟（雙語對照）"
+          }
+        }
+      }
+    },
+    "On-device translation (%lld/%lld)":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"On-device translation (%lld/%lld)"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本机翻译（%lld/%lld）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本機翻譯（%lld/%lld）"
+          }
+        }
+      }
+    },
+    "Could not detect the page language":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Could not detect the page language"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"无法识别页面语言"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"無法辨識頁面語言"
+          }
+        }
+      }
+    },
+    "This page is already in the target language":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"This page is already in the target language"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"页面已是目标语言"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"頁面已是目標語言"
+          }
+        }
+      }
+    },
+    "On-device translation does not support this language pair — try AI translation instead":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"On-device translation does not support this language pair — try AI translation instead"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本机翻译不支持该语言对——请改用 AI 翻译"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本機翻譯不支援該語言對——請改用 AI 翻譯"
+          }
+        }
+      }
+    },
+    "Translation Engine":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Translation Engine"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"翻译引擎"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"翻譯引擎"
+          }
+        }
+      }
+    },
+    "Default engine":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Default engine"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"默认引擎"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"預設引擎"
+          }
+        }
+      }
+    },
+    "On-device":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"On-device"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本机"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本機"
+          }
+        }
+      }
+    },
+    "Target language":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Target language"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"目标语言"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"目標語言"
+          }
+        }
+      }
+    },
+    "On-device uses Apple Translation: free, offline, page text never leaves this Mac. AI translation uses your model profile and can read the glossary/context; use it when the language pair is unsupported or quality matters.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"On-device uses Apple Translation: free, offline, page text never leaves this Mac. AI translation uses your model profile and can read the glossary/context; use it when the language pair is unsupported or quality matters."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本机翻译使用 Apple 翻译框架：免费、离线、页面内容不出这台 Mac。AI 翻译走模型档案，能读术语表和上下文；语言对不支持或更看重质量时用它。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本機翻譯使用 Apple 翻譯框架：免費、離線、頁面內容不出這台 Mac。AI 翻譯走模型檔案，能讀術語表和上下文；語言對不支援或更看重品質時用它。"
+          }
+        }
+      }
+    },
+    "Follows the system language; pages already in that language are translated to English (same rule as Reader).":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Follows the system language; pages already in that language are translated to English (same rule as Reader)."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"跟随系统语言；页面已是该语言则翻成英文（与阅读器同规则）。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"跟隨系統語言；頁面已是該語言則翻成英文（與閱讀器同規則）。"
+          }
+        }
+      }
+    },
+    "Confirm the language download in the system prompt — translation continues automatically":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Confirm the language download in the system prompt — translation continues automatically"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"请在系统弹窗中确认下载语言包——下载完成后会自动继续翻译"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"請在系統彈窗中確認下載語言包——下載完成後會自動繼續翻譯"
+          }
+        }
+      }
+    },
+    "AI cache: %lld page(s) · %lld chars":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"AI cache: %lld page(s) · %lld chars"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"AI 缓存：%lld 页 · %lld 字符"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"AI 快取：%lld 頁 · %lld 字元"
+          }
+        }
+      }
+    },
+    "On-device cache: %lld page(s) · %lld chars":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"On-device cache: %lld page(s) · %lld chars"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本机缓存：%lld 页 · %lld 字符"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本機快取：%lld 頁 · %lld 字元"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

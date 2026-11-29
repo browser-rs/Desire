@@ -38,4 +38,10 @@ final class TranslationGlossaryStore: ObservableObject {
     func lines(for host: String?) -> [String] {
         TranslationGlossary.lines(entries, host: host)
     }
+
+    /// 端上翻译用：结构化术语对（长术语优先），供占位保护回填。
+    func termEntries(for host: String?) -> [(term: String, translation: String)] {
+        TranslationGlossary.effectiveEntries(entries, host: host)
+            .map { ($0.term, $0.translation) }
+    }
 }

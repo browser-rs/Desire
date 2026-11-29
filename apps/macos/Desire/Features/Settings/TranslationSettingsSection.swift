@@ -14,6 +14,35 @@ struct TranslationSettingsSection: View {
     var body: some View {
         SettingsContainer {
             SettingsSection(
+                title: String(localized: "Translation Engine"),
+                subtitle: String(localized: "On-device uses Apple Translation: free, offline, page text never leaves this Mac. AI translation uses your model profile and can read the glossary/context; use it when the language pair is unsupported or quality matters."),
+                icon: "cpu"
+            ) {
+                SettingsRow(String(localized: "Default engine"), systemImage: "gearshape") {
+                    Picker("", selection: Binding(
+                        get: { TranslationEnginePreference.current },
+                        set: { TranslationEnginePreference.set($0) }
+                    )) {
+                        Text(String(localized: "On-device"))
+                            .tag(TranslationEnginePreference.system)
+                        Text(String(localized: "AI"))
+                            .tag(TranslationEnginePreference.ai)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(width: 220)
+                }
+                SettingsRowDivider()
+                SettingsRow(
+                    String(localized: "Target language"),
+                    subtitle: String(localized: "Follows the system language; pages already in that language are translated to English (same rule as Reader)."),
+                    systemImage: "globe"
+                ) {
+                    EmptyView()
+                }
+            }
+
+            SettingsSection(
                 title: String(localized: "Translation Glossary"),
                 subtitle: String(localized: "Pin fixed renderings for names, product and domain terms so machine translation keeps them intact."),
                 icon: "character.book.closed"

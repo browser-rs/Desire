@@ -2496,6 +2496,65 @@ def case_natural_language_selection():
         shutil.rmtree(base, ignore_errors=True)
 
 
+def case_system_translation():
+    """E49 端上整页翻译（v0.8.87，本地专属 EVAL_E49=1）：系统 Translation 翻
+    英文 fixture → 页面文本变中文 + 假端点零新增请求 + 无 Google 脚本。
+    系统语言包未安装时打印跳过（首次使用需用户确认下载），不判失败。"""
+    path = "/tmp/eval-system-translate.html"
+    paragraphs = [
+        "The lighthouse keeper cleaned the glass lamp before sunset.",
+        "Ships far away followed the steady beam through the storm.",
+        "In the morning the island children brought bread and stories.",
+        "Nobody remembered the keeper's name, but everyone remembered the light.",
+        "The little boat returned to the harbor with a full net of fish.",
+        "Rain tapped on the roof while the kettle sang in the kitchen.",
+        "A map of the coast hung beside the door, faded and soft.",
+        "The keeper wrote the weather in a small blue book every night.",
+        "Desire Widget Pro keeps the lens aligned and the lamp polished.",
+        "Good night, said the keeper, and the lighthouse answered with a glow.",
+    ]
+    html = ("<!doctype html><html><head><meta charset=\"utf-8\"></head><body>"
+            + "".join(f"<p>{p}</p>" for p in paragraphs) + "</body></html>")
+    with open(path, "w") as f:
+        f.write(html)
+    bridge("POST", "/navigate", body={"url": "file://" + path})
+    time.sleep(1.5)
+    try:
+        before = len(json.loads(fixture_bridge("GET", "/requests"))["requests"])
+        started = bridge("POST", "/translate/system", body={"mode": "replace"})
+        check("E49 启动端上翻译", started.get("ok") is True)
+        deadline = time.time() + 180
+        state = {}
+        while time.time() < deadline:
+            state = bridge("GET", "/translate/state")
+            if not state.get("running"):
+                break
+            time.sleep(1)
+        if state.get("needsDownload"):
+            print("E49 跳过完整断言：系统语言包未安装（首次使用需用户在系统弹窗确认下载）")
+            return
+        check("E49 翻译完成（done=total）",
+              state.get("done", 0) > 0 and state.get("done") == state.get("total"))
+        check("E49 无翻译错误", not (state.get("error") or ""))
+        text = bridge("GET", "/page/text").get("text") or ""
+        cjk = sum(1 for ch in text if "\u4e00" <= ch <= "\u9fff")
+        check("E49 页面文本变中文（CJK ≥ 20）", cjk >= 20)
+        after = len(json.loads(fixture_bridge("GET", "/requests"))["requests"])
+        check("E49 端上翻译零模型请求", after == before)
+        google = bridge("POST", "/execute", body={
+            "js": "document.querySelectorAll('script[src*=translate\\.google]').length",
+            "index": 0,
+        })
+        check("E49 无 Google 翻译脚本注入",
+              str(google.get("result")) in ("0", "0.0"))
+    finally:
+        bridge("POST", "/translate/stop", body={})
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
 def case_image_tool_contract():
     """E16 图片工具失败回执（v0.8.44）：不存在路径的 mergeImages/cropImage
     全部走统一 Error: 约定，轨迹标记 threwError。"""
@@ -3332,7 +3391,9 @@ CASES = [("E1 plain-echo", case_plain_echo),
          ("E47 action-replay（本地专属，EVAL_E47=1 开启；浏览器依赖）",
           case_action_replay_agent),
          ("E48 nl-selection（本地专属，EVAL_E48=1 开启；浏览器依赖）",
-          case_natural_language_selection)]
+          case_natural_language_selection),
+         ("E49 on-device-translation（本地专属，EVAL_E49=1 开启；需系统语言包）",
+          case_system_translation)]
 
 results = []
 ONLY = set()
@@ -3419,6 +3480,9 @@ def main():
                 continue
             if case is case_natural_language_selection and os.environ.get("EVAL_E48") != "1":
                 results.append((name + " — CI 跳过（本地 EVAL_E48=1 运行）", True, ""))
+                continue
+            if case is case_system_translation and os.environ.get("EVAL_E49") != "1":
+                results.append((name + " — CI 跳过（本地 EVAL_E49=1 运行）", True, ""))
                 continue
             if case is case_look_click_canvas and os.environ.get("EVAL_E20") != "1":
                 # 同上：E20 要 /navigate 开 fixture 页 + 真实视觉点击回合（本地专属）。

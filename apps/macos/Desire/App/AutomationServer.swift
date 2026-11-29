@@ -644,6 +644,9 @@ final class AutomationServer {
         ep("POST", "/autofill/load", "Load a saved profile into the working copy", params: ["id:uuid"], example: "-d '{\"id\":\"…\"}'")
         ep("POST", "/autofill/delete", "Delete a saved profile", params: ["id:uuid"], example: "-d '{\"id\":\"…\"}'")
         ep("POST", "/translate/text", "One-shot text translation through the bypass profile (streams internally; nothing is written to the chat)", params: ["text:string"], example: #"-d '{"text":"hello world"}'"#)
+        ep("POST", "/translate/system", "Start on-device whole-page translation (Apple Translation; zero tokens) — no-op toggle when already on with the same mode", params: ["index?:int", "mode?:replace|interlinear"], example: #"-d '{"mode":"replace"}'"#)
+        ep("POST", "/translate/stop", "Stop on-device page translation and restore the original text", params: ["index?:int"], example: "-d '{}'")
+        ep("GET", "/translate/state", "On-device translation status (running/done/total/error/source→target/cache hits)", example: "-d ''")
         ep("POST", "/autofill/fill", "Fill the page form with a profile (defaults to the working copy; only empty fields)", params: ["index?:int", "profileID?:uuid"], example: "-d '{}'")
         ep("POST", "/autofill/update", "Update fields of the working address profile (any subset)", params: ["label?/givenName?/familyName?/email?/phone?/organization?/streetAddress?/city?/state?/zipCode?/country?"], example: "-d '{\"givenName\":\"Ada\",\"email\":\"a@example.com\"}'")
         ep("POST", "/passwords/breach-check", "HIBP k-anonymous breach check: only 5-char SHA-1 prefixes leave the Mac. endpoint is for tests", params: ["endpoint?:string"], example: "-d '{}'")
@@ -2345,6 +2348,39 @@ case ("GET", "/state"):
                 }
                 app.formAutofillStore.delete(id)
                 return try Self.json(Self.autofillProfiles())
+            case ("POST", "/translate/system"):
+                // 端上整页翻译（v0.8.87 批 1）：系统 Translation，零 token。
+                guard let tab = Self.shared.resolveIndex(Self.index(body)) else {
+                    return try Self.json(["error": "no such tab"])
+                }
+                let raw = Self.string(body, "mode")?.lowercased() ?? "replace"
+                let mode: SystemPageTranslationService.Mode =
+                    (raw == "interlinear" || raw == "bilingual") ? .interlinear : .replace
+                SystemPageTranslationService.shared.toggle(webView: tab.browser.webView,
+                                                           tabID: tab.id, mode: mode)
+                return try Self.json(["ok": true, "mode": mode.rawValue])
+            case ("POST", "/translate/stop"):
+                guard let tab = Self.shared.resolveIndex(Self.index(body)) else {
+                    return try Self.json(["error": "no such tab"])
+                }
+                SystemPageTranslationService.shared.stop(webView: tab.browser.webView,
+                                                         tabID: tab.id)
+                return try Self.json(["ok": true])
+            case ("GET", "/translate/state"):
+                let service = SystemPageTranslationService.shared
+                return try Self.json([
+                    "ok": true,
+                    "active": service.activeTabIDs.map(\.uuidString),
+                    "running": service.isRunning,
+                    "done": service.doneCount,
+                    "total": service.totalCount,
+                    "error": service.lastError ?? "",
+                    "suggestsAI": service.suggestsAI,
+                    "needsDownload": service.needsLanguageDownload,
+                    "source": service.lastSourceLanguage,
+                    "target": service.lastTargetLanguage,
+                    "cacheHits": service.lastCacheHits,
+                ])
             case ("POST", "/translate/text"):
                 guard let text = Self.string(body, "text"),
                       !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {

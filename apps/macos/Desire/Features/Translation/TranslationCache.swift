@@ -42,6 +42,30 @@ nonisolated enum TranslationCache {
         return comps?.string ?? url.absoluteString
     }
 
+    // MARK: - 引擎/语言分键（v0.8.87 批 1）
+
+    /// 缓存键分隔符（unit separator；URL 里不会出现）。
+    static let keySeparator = "\u{1f}"
+
+    /// 复合缓存键：engine + 目标语言 + 页面 urlKey。
+    static func cacheKey(urlKey: String, engine: String, language: String) -> String {
+        engine.lowercased() + keySeparator + language + keySeparator + urlKey
+    }
+
+    /// 键所属引擎；旧条目（v0.8.62 起只有 AI 管线）不带前缀 → 视为 ai。
+    static func engine(ofKey key: String) -> String {
+        guard key.contains(keySeparator),
+              let first = key.components(separatedBy: keySeparator).first,
+              !first.isEmpty else { return "ai" }
+        return first.lowercased()
+    }
+
+    static func language(ofKey key: String) -> String? {
+        let parts = key.components(separatedBy: keySeparator)
+        guard parts.count >= 3 else { return nil }
+        return parts[1]
+    }
+
     /// 原文稳定指纹（SHA256 前 16 hex）。
     static func blockHash(_ text: String) -> String {
         let digest = SHA256.hash(data: Data(text.utf8))
@@ -72,11 +96,24 @@ nonisolated enum TranslationCache {
     }
 
     /// 把本轮翻译结果并进缓存模型（存在页面则更新块/时间，不存在新建）。
+    /// `urlKey` = 旧版（AI）键；v0.8.87 起系统引擎用 `cacheKey` 版本。
     static func merged(model: CacheModel, urlKey: String,
                        results: [(index: Int, text: String, translation: String)],
                        now: Date = Date()) -> CacheModel {
+        merged(model: model, pageKey: urlKey, results: results, now: now)
+    }
+
+    static func merged(model: CacheModel, cacheKey: String,
+                       results: [(index: Int, text: String, translation: String)],
+                       now: Date = Date()) -> CacheModel {
+        merged(model: model, pageKey: cacheKey, results: results, now: now)
+    }
+
+    private static func merged(model: CacheModel, pageKey: String,
+                               results: [(index: Int, text: String, translation: String)],
+                               now: Date) -> CacheModel {
         var model = model
-        var page = model[urlKey] ?? CachedPage(urlKey: urlKey, lastUsed: now, blocks: [])
+        var page = model[pageKey] ?? CachedPage(urlKey: pageKey, lastUsed: now, blocks: [])
         page.lastUsed = now
         for r in results {
             let block = CachedBlock(index: r.index, hash: blockHash(r.text),
@@ -88,7 +125,7 @@ nonisolated enum TranslationCache {
             }
         }
         page.blocks.sort { $0.index < $1.index }
-        model[urlKey] = page
+        model[pageKey] = page
         return model
     }
 
@@ -104,10 +141,19 @@ nonisolated enum TranslationCache {
     }
 
     /// 缓存体量（设置页/翻译条展示）：页数、块数、译文字符数。
-    static func summary(of model: CacheModel) -> (pages: Int, blocks: Int, chars: Int) {
-        (model.count,
-         model.values.reduce(0) { $0 + $1.blocks.count },
-         model.values.reduce(0) { $0 + $1.blocks.reduce(0) { $0 + $1.translation.count } })
+    /// `engine` 非 nil 时只统计该引擎（旧条目算 ai）。
+    static func summary(of model: CacheModel,
+                        engine: String? = nil) -> (pages: Int, blocks: Int, chars: Int) {
+        let pages: [CachedPage]
+        if let engine {
+            let wanted = engine.lowercased()
+            pages = model.filter { Self.engine(ofKey: $0.key) == wanted }.map(\.value)
+        } else {
+            pages = Array(model.values)
+        }
+        return (pages.count,
+                pages.reduce(0) { $0 + $1.blocks.count },
+                pages.reduce(0) { $0 + $1.blocks.reduce(0) { $0 + $1.translation.count } })
     }
 
     /// LRU 淘汰目标：按 lastUsed 从旧到新删页面，直到总字符数（译文长度

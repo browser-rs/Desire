@@ -1,6 +1,7 @@
 import Combine
 import CoreGraphics
 import Foundation
+import os
 
 /// 图片文档（v0.8.46 画布重写）：图层账本 + 位图 + 选区 + 历史。
 /// 所有像素坐标 = **base 像素（左上原点、y 向下）**。

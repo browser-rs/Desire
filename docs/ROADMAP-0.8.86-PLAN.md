@@ -245,3 +245,15 @@
 - **工作区改造碰布局**：检查器多开会动 `ImageEditorView` body（单面板假设）——
   先做可调宽 + 双开，胶片条独立一列，避免全面重排。
 - **评估依赖假端点**：E45–E48 全固定 fixture，不依赖真模型质量。
+
+## 发版记录（2026-11-29）
+
+- **已触发**：`scripts/release.sh 0.8.86` → 提交 `c2c53405`（构建号 626），
+  run 46246450674；tag 由云端全绿后创建。
+- **发版闸门逮到的问题**：批 1 把 `faceGeometries` 写进 `ImageAICore`，而后者在
+  `tests/run.sh` 的 SOURCES 里（供自动色阶单测）；新增的 Vision 依赖
+  （`ImagePortraitTools` 不在 SOURCES）让 harness 编不过——本地 40 秒闸门生效，
+  未触发云端。修法=检测归位到 `ImagePortraitTools`（栅格化同文件），命令调用点同步；
+  复跑 harness 4129/0 + Release clean 零警告后才发版。
+- **本版未做（留下版）**：涂抹工具、PSD/RAW 导入 spike、多检查器同屏/胶片条、
+  自然语言选区画布回显、E47/E48（agent-eval fixture）、人像真实样张正样本。

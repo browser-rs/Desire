@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.8.87] - 2026-11-29
 ### Changed
 
 - ImagePro 套件 `open_editor` 按完整路径匹配会话：同实例残留同名文件死会话时会选错（save 落到已删临时路径）。

@@ -122641,6 +122641,226 @@
           }
         }
       }
+    },
+    "Selection that understands": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selection that understands"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "看得懂的选区"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "看得懂的選取範圍"
+          }
+        }
+      }
+    },
+    "Select the subject with one command, pick colors by range or luminance, then feather, add, subtract or turn the selection into a layer mask — the agent can see the mask before it edits.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select the subject with one command, pick colors by range or luminance, then feather, add, subtract or turn the selection into a layer mask — the agent can see the mask before it edits."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一句话选中主体，按色彩范围或亮度范围取选区，再羽化/加选/减选/存成蒙版——智能体动手前能先看蒙版自检。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一句話選中主體，按色彩範圍或亮度範圍取選取範圍，再羽化/加選/減選/存成遮罩——智慧體動手前能先看遮罩自檢。"
+          }
+        }
+      }
+    },
+    "Portrait and cleanup, built in": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Portrait and cleanup, built in"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "人像与救片，内置齐了"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "人像與救片，內建齊了"
+          }
+        }
+      }
+    },
+    "Red-eye, even skin tone, smoothing and teeth whitening use face landmarks and auto masks, landing as separate layers you can hide. Upscale 2×, document enhancement and output sharpening cover the everyday rescue jobs.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Red-eye, even skin tone, smoothing and teeth whitening use face landmarks and auto masks, landing as separate layers you can hide. Upscale 2×, document enhancement and output sharpening cover the everyday rescue jobs."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "红眼、肤色均衡、磨皮、亮白牙齿都是人脸关键点+自动蒙版，落成可隐藏的独立层；超分 2×、文档增强与输出锐化覆盖日常救片。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "紅眼、膚色均衡、磨皮、亮白牙齒都是人臉關鍵點+自動遮罩，落成可隱藏的獨立層；超分 2×、文件增強與輸出銳化覆蓋日常救片。"
+          }
+        }
+      }
+    },
+    "Teach it once, apply to a folder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teach it once, apply to a folder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "教一次，批量套"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "教一次，批次套"
+          }
+        }
+      }
+    },
+    "Your edits record as replayable actions. Export them once, run them on a whole folder, and get a contact sheet back — results are pixel-identical to doing it by hand. Four built-in retouch skills show the agent how.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your edits record as replayable actions. Export them once, run them on a whole folder, and get a contact sheet back — results are pixel-identical to doing it by hand. Four built-in retouch skills show the agent how."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑动作会自动录成可回放序列：导出一次、对整文件夹回放、拿回对比图——结果与手工逐像素一致；四支内置修图技能教智能体怎么用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "編輯動作會自動錄成可重播序列：匯出一次、對整個資料夾重播、拿回對比圖——結果與手工逐像素一致；四支內建修圖技能教智慧體怎麼用。"
+          }
+        }
+      }
+    },
+    "Big canvases, quick strokes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Big canvases, quick strokes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大画布，快落笔"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大畫布，快落筆"
+          }
+        }
+      }
+    },
+    "On a 96-megapixel canvas a stroke now takes about 40 ms instead of a third of a second: the display cache updates only the rectangle you touched instead of resampling the whole layer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On a 96-megapixel canvas a stroke now takes about 40 ms instead of a third of a second: the display cache updates only the rectangle you touched instead of resampling the whole layer."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "9600 万像素画布上落一笔约 40 毫秒（原来要三分之一秒）：显示缓存只更新你触及的矩形，不再整层重采样。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "9600 萬像素畫布上落一筆約 40 毫秒（原來要三分之一秒）：顯示快取只更新你觸及的矩形，不再整層重採樣。"
+          }
+        }
+      }
+    },
+    "A command set that introduces itself": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A command set that introduces itself"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会自我介绍的指令集"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "會自我介紹的指令集"
+          }
+        }
+      }
+    },
+    "The editor publishes its capabilities to the agent, so new tools are discovered instead of guessed — and lookImage now shows masks too, closing the see → select → edit → verify loop.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The editor publishes its capabilities to the agent, so new tools are discovered instead of guessed — and lookImage now shows masks too, closing the see → select → edit → verify loop."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑器把能力清单公布给智能体，新工具靠发现而不是猜；lookImage 还能看蒙版，闭上看→选→修→验的环。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "編輯器把能力清單公布給智慧體，新工具靠發現而不是猜；lookImage 還能看遮罩，閉上看→選→修→驗的環。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

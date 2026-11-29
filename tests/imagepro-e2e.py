@@ -1307,6 +1307,107 @@ def section_refine():
           baseline > 100 and cleaned < baseline * 0.7,
           f"baseline={baseline:.1f} cleaned={cleaned:.1f}")
 
+# ── presets 节（v0.8.88 批 2：调整预设/文档快照）──────────────
+
+def section_presets():
+    S = "presets"
+    fixture = make_fixture("pr_gray.png", pattern="solid", color="#808080")
+    open_editor(fixture)
+
+    # 1) 保存 → 列表 → 应用（落成调整图层，像素变亮）
+    saved = edit(fixture, action="preset", op="save", name="Brighter", brightness=0.2)
+    listed = edit(fixture, action="preset", op="list")
+    names = [p.get("name") for p in (listed.get("presets") or [])]
+    check(S, "预设：保存并列出", saved.get("ok") is True and "Brighter" in names,
+          f"saved={saved} names={names}")
+    res = edit(fixture, action="preset", op="apply", name="Brighter")
+    st = state_of(fixture)
+    adjustment = any(l.get("adjustment") for l in (st.get("layers") or []))
+    out = WORK / "pr_apply.png"
+    edit(fixture, action="export", path=str(out), format="png")
+    time.sleep(0.2)
+    px = pixel(out, 400, 300) or [0, 0, 0, 0]
+    check(S, "预设：应用为调整图层且提亮",
+          res.get("ok") is True and adjustment and px[0] > 150,
+          f"res={res} adjustment={adjustment} px={px}")
+
+    # 2) 导出 → 删除 → 导入（往返）
+    export_path = WORK / "pr_presets.json"
+    exported = edit(fixture, action="preset", op="export", path=str(export_path))
+    edit(fixture, action="preset", op="delete",
+         id=(saved.get("id") or ""))
+    gone = [p.get("name") for p in
+            (edit(fixture, action="preset", op="list").get("presets") or [])]
+    imported = edit(fixture, action="preset", op="import", path=str(export_path))
+    back = [p.get("name") for p in
+            (edit(fixture, action="preset", op="list").get("presets") or [])]
+    check(S, "预设：导出/删除/导入往返",
+          exported.get("ok") is True and "Brighter" not in gone
+          and imported.get("ok") is True and "Brighter" in back,
+          f"exported={exported} gone={gone} back={back}")
+
+    # 2.5) 导出预设：保存 → 应用（写入导出默认值）→ 删除
+    saved_export = edit(fixture, action="exportpreset", op="save", name="Web",
+                        format="jpg", quality=0.7, scale=0.5)
+    listed_export = [p.get("name") for p in
+                     (edit(fixture, action="exportpreset", op="list").get("presets") or [])]
+    applied_export = edit(fixture, action="exportpreset", op="apply", name="Web")
+    export_state = state_of(fixture).get("export") or {}
+    edit(fixture, action="exportpreset", op="delete",
+         id=(saved_export.get("id") or ""))
+    gone_export = [p.get("name") for p in
+                   (edit(fixture, action="exportpreset", op="list").get("presets") or [])]
+    check(S, "导出预设：保存/应用/删除",
+          saved_export.get("ok") is True and "Web" in listed_export
+          and applied_export.get("ok") is True
+          and near(export_state.get("quality", 0), 0.7, 0.001)
+          and near(export_state.get("scale", 0), 0.5, 0.001)
+          and "Web" not in gone_export,
+          f"saved={saved_export} state={export_state}")
+
+    # 2.6) 打印预检：A4 横向适应页面
+    print_info = edit(fixture, action="print", paper="A4",
+                      landscape=True, fit=True, margins=12)
+    check(S, "打印预检：A4 横向 + 适应页面",
+          print_info.get("ok") is True
+          and 0.5 < print_info.get("scale", 0) < 1.1
+          and print_info.get("pageWidth", 0) > print_info.get("pageHeight", 0)
+          and print_info.get("imageWidth", 0) == 800,
+          f"info={print_info}")
+
+    # 3) 文档快照：红点 → 快照 → 蓝点 → 恢复 → 只剩红点
+    snap = make_fixture("pr_snap.png", pattern="solid", color="#FFFFFF")
+    open_editor(snap)
+    edit(snap, action="brush", points=[[200, 200]], size=40, color="#FF0000")
+    taken = edit(snap, action="snapshot", op="take", name="Red")
+    edit(snap, action="brush", points=[[600, 400]], size=40, color="#0000FF")
+    both = WORK / "pr_snap_both.png"
+    edit(snap, action="export", path=str(both), format="png")
+    time.sleep(0.2)
+    red_before = pixel(both, 200, 200) or [0, 0, 0, 0]
+    blue_before = pixel(both, 600, 400) or [0, 0, 0, 0]
+    restored = edit(snap, action="snapshot", op="restore", id=taken.get("id"))
+    after = WORK / "pr_snap_after.png"
+    edit(snap, action="export", path=str(after), format="png")
+    time.sleep(0.2)
+    red_after = pixel(after, 200, 200) or [0, 0, 0, 0]
+    blue_after = pixel(after, 600, 400) or [0, 0, 0, 0]
+    check(S, "快照：恢复到拍快照时的状态（红在/蓝无）",
+          taken.get("ok") is True and restored.get("ok") is True
+          and red_before[0] > 200
+          and blue_before[0] < 40 and blue_before[2] > 200
+          and red_after[0] > 200
+          and blue_after[0] > 200 and blue_after[2] > 200,
+          f"red={red_before}->{red_after} blue={blue_before}->{blue_after}")
+    listed = edit(snap, action="snapshot", op="list")
+    edit(snap, action="snapshot", op="delete", id=taken.get("id"))
+    gone = edit(snap, action="snapshot", op="list")
+    check(S, "快照：列表与删除",
+          any(s.get("name") == "Red" for s in (listed.get("snapshots") or []))
+          and not any(s.get("name") == "Red" for s in (gone.get("snapshots") or [])),
+          f"listed={listed} gone={gone}")
+
+
 # ── text 节（v0.8.88 批 1：文本框/字距/竖排）───────────────
 
 def section_text():
@@ -1597,6 +1698,7 @@ SECTIONS = {
     "select": section_select,
     "refine": section_refine,
     "text": section_text,
+    "presets": section_presets,
     "project": lambda: section_skip("project", "批 2（.desimage）"),
     "enhance": section_enhance,
     "portrait": section_portrait,

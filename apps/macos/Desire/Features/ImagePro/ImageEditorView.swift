@@ -26,6 +26,7 @@ struct ImageEditorView: View {
     @AppStorage("imagePro.didShowProTipV1", store: AppPrefs.defaults) private var didShowProTip = false
     @State private var inspectorDragStart: Double?
     @State private var showExportSheet = false
+    @State private var showPrintSheet = false
     @State private var showAI = false
     @State private var showTextStyle = false
     @State private var showCanvasSize = false
@@ -120,6 +121,9 @@ struct ImageEditorView: View {
             statusBar
         }
         .background(Color(nsColor: .windowBackgroundColor))
+        .sheet(isPresented: $showPrintSheet) {
+            ImagePrintSheet(session: session)
+        }
         .sheet(isPresented: $showCanvasSize) {
             sizeSheet(title: String(localized: "Canvas Size")) {
                 session.document.resizeCanvas(to: CGSize(width: CGFloat(Int(sizeWidth) ?? 0),
@@ -277,6 +281,7 @@ struct ImageEditorView: View {
                     if inspectors.contains(.refine) == false { inspectors.append(.refine) }
                 }
                 Divider()
+                Button(String(localized: "Print…")) { showPrintSheet = true }
                 Menu(String(localized: "Workspace")) {
                     // 预设即"同屏组合"（v0.8.87）：一次开两栏，比单面板实用。
                     Button(String(localized: "Retouch")) {
@@ -1179,6 +1184,9 @@ struct ImageEditorView: View {
 
 /// 导出选项弹层（v0.8.54 批 7）：质量滑块 + 缩放步进（进 AppStorage 记忆）。
 struct ImageExportOptionsSheet: View {
+    @ObservedObject private var presetStore = ImageExportPresetStore.shared
+    @State private var showSavePreset = false
+    @State private var presetName = ""
     @Binding var format: String
     @Binding var quality: Double
     @Binding var scale: Double
@@ -1189,10 +1197,38 @@ struct ImageExportOptionsSheet: View {
     let onExport: (String) -> Void
     @Environment(\.dismiss) private var dismiss
 
+    private func apply(_ preset: ImageExportPreset) {
+        format = preset.format
+        quality = preset.quality
+        scale = preset.scale
+        profile = preset.profile
+        depth = preset.bitDepth
+        dpi = preset.dpi
+        sharpen = preset.outputSharpen
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(String(localized: "Export Image"))
-                .font(.system(size: 12, weight: .semibold))
+            HStack {
+                Text(String(localized: "Export Image"))
+                    .font(.system(size: 12, weight: .semibold))
+                Spacer()
+                Menu {
+                    ForEach(presetStore.presets) { preset in
+                        Button(preset.name) { apply(preset) }
+                    }
+                    Divider()
+                    Button(String(localized: "Save Current as Preset…")) {
+                        presetName = ""
+                        showSavePreset = true
+                    }
+                } label: {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.system(size: 10.5))
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+            }
             Picker("", selection: $format) {
                 Text("PNG").tag("png")
                 Text("JPEG").tag("jpg")
@@ -1284,5 +1320,26 @@ struct ImageExportOptionsSheet: View {
         }
         .padding(14)
         .frame(width: 340)
+        .sheet(isPresented: $showSavePreset) {
+            VStack(spacing: 10) {
+                Text(String(localized: "Save Preset"))
+                    .font(.system(size: 12, weight: .semibold))
+                TextField(String(localized: "Preset name"), text: $presetName)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 220)
+                HStack {
+                    Button(String(localized: "Cancel")) { showSavePreset = false }
+                    Button(String(localized: "Save")) {
+                        _ = presetStore.save(ImageExportPreset(
+                            name: presetName, format: format, quality: quality,
+                            scale: scale, profile: profile, bitDepth: depth,
+                            dpi: dpi, outputSharpen: sharpen))
+                        showSavePreset = false
+                    }
+                    .disabled(presetName.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+            .padding(16)
+        }
     }
 }

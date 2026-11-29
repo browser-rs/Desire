@@ -212,3 +212,18 @@
   harness **4174/0**。
 - **批 1 验证**：ImagePro 全量 **113/113**（refine 9 + text 4 + 原有）、harness 4174/0、
   构建零警告。
+
+## 批 2 实施记录（2026-11-30，件 2/8 完成）
+
+- **件 2 调整预设 + 文档快照（完成）**：`ImageAdjustPresetStore`（DiskStore + JSON
+  导入导出）；调整面板预设菜单（应用=新调整图层，保存=当前参数）；
+  `ImageEditorDocument.DocumentSnapshot`（位图/蒙版引用共享、缩略图、最多 10 个、
+  恢复写一步历史）；历史面板快照区；`preset`/`snapshot` 命令 + state + 契约。
+- **件 8 打印 + 导出预设（完成）**：`ImagePrintSheet`（纸张/方向/适应页面/边距，
+  `NSPrintOperation` 走系统面板；Agent/桥只拿 `print` 预检几何，不物理打印）；
+  `ImageExportPresetStore` + 导出面板预设菜单 + `exportpreset` 命令（应用写入
+  导出默认值）+ `/image/state.export`。
+- **验证**：presets 节 **7/7**（预设保存/应用/导入导出、快照恢复、导出预设、
+  打印预检）；ImagePro 全量 **110/110**（未激活跳过 10 节合成用例）、harness
+  **4174/0**、clean 构建零警告。
+- **待办**：批 3 批处理后台 Job + PSD 图层导入（spike）。

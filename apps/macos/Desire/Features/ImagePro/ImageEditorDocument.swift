@@ -697,6 +697,65 @@ final class ImageEditorDocument: ObservableObject {
         commit()
     }
 
+    // MARK: - 文档快照（v0.8.88 批 2 件 2）
+
+    struct DocumentSnapshot: Identifiable {
+        let id: UUID
+        var name: String
+        var layers: [ImageEditorLayer]
+        var bitmaps: [UUID: CGImage]
+        var masks: [UUID: CGImage]
+        var selection: ImageEditorSelection
+        var canvasSize: CGSize
+        var pixelFormat: ImagePixelFormat
+        var activeLayerID: UUID
+        var groups: [UUID: LayerGroup]
+        var thumbnail: CGImage?
+    }
+
+    /// 命名快照（会话内，最多 10 个，超出丢最旧）。位图/蒙版是不可变 CGImage，
+    /// 快照只持引用——后续编辑替换新图，不会改写快照。
+    @Published private(set) var snapshots: [DocumentSnapshot] = []
+    static let maxSnapshots = 10
+
+    @discardableResult
+    func takeSnapshot(name: String? = nil) -> UUID {
+        let snapshot = DocumentSnapshot(
+            id: UUID(),
+            name: name?.isEmpty == false ? name! : "Snapshot \(snapshots.count + 1)",
+            layers: layers, bitmaps: bitmaps, masks: masks,
+            selection: selection, canvasSize: canvasSize,
+            pixelFormat: pixelFormat, activeLayerID: activeLayerID,
+            groups: groups,
+            thumbnail: displayComposite(maxSide: 160))
+        snapshots.insert(snapshot, at: 0)
+        if snapshots.count > Self.maxSnapshots {
+            snapshots.removeLast(snapshots.count - Self.maxSnapshots)
+        }
+        return snapshot.id
+    }
+
+    @discardableResult
+    func restoreSnapshot(id: UUID) -> Bool {
+        guard let snapshot = snapshots.first(where: { $0.id == id }) else { return false }
+        pushHistory("Restore Snapshot")
+        layers = snapshot.layers
+        bitmaps = snapshot.bitmaps
+        masks = snapshot.masks
+        selection = snapshot.selection
+        canvasSize = snapshot.canvasSize
+        pixelFormat = snapshot.pixelFormat
+        activeLayerID = snapshot.activeLayerID
+        groups = snapshot.groups
+        compositeCache = nil
+        commit()
+        return true
+    }
+
+    func deleteSnapshot(id: UUID) {
+        snapshots.removeAll { $0.id == id }
+    }
+
     // MARK: - 图层蒙版（v0.8.54 批 2）
 
     /// 给活动层添加白色蒙版（全显示，画黑隐藏）。

@@ -408,6 +408,190 @@ enum ImageEditorCommands {
                 let axis = (body["axis"] as? String)?.lowercased() ?? "h"
                 document.flip(horizontal: axis != "v")
                 return ["ok": true]
+            case "exportpreset":
+                // 导出预设（v0.8.88 批 2 件 8）：save/apply/list/delete/export/import。
+                let op = (body["op"] as? String)?.lowercased() ?? "list"
+                let store = ImageExportPresetStore.shared
+                switch op {
+                case "save":
+                    guard let name = body["name"] as? String, !name.isEmpty else {
+                        return ["error": "export preset save needs name"]
+                    }
+                    var preset = ImageExportPreset(name: name)
+                    if let value = body["format"] as? String { preset.format = value }
+                    preset.quality = Self.number(body["quality"])
+                        ?? AppPrefs.defaults.double(forKey: "imagePro.exportQuality")
+                    preset.scale = Self.number(body["scale"])
+                        ?? AppPrefs.defaults.double(forKey: "imagePro.exportScale")
+                    if let value = body["profile"] as? String { preset.profile = value }
+                    preset.bitDepth = Int(Self.number(body["depth"])
+                        ?? Double(AppPrefs.defaults.integer(forKey: "imagePro.exportDepth")))
+                    preset.dpi = Self.number(body["dpi"])
+                        ?? AppPrefs.defaults.double(forKey: "imagePro.exportDPI")
+                    preset.outputSharpen = Self.number(body["sharpen"])
+                        ?? AppPrefs.defaults.double(forKey: "imagePro.exportSharpen")
+                    let saved = store.save(preset)
+                    return ["ok": true, "id": saved.id.uuidString, "name": name]
+                case "apply":
+                    let preset = (body["id"] as? String).flatMap(UUID.init(uuidString:))
+                        .flatMap { id in store.presets.first { $0.id == id } }
+                        ?? (body["name"] as? String).flatMap { name in
+                            store.presets.first { $0.name.lowercased() == name.lowercased() }
+                        }
+                    guard let preset else { return ["error": "export preset not found"] }
+                    AppPrefs.defaults.set(preset.quality, forKey: "imagePro.exportQuality")
+                    AppPrefs.defaults.set(preset.scale, forKey: "imagePro.exportScale")
+                    AppPrefs.defaults.set(preset.profile, forKey: "imagePro.exportProfile")
+                    AppPrefs.defaults.set(preset.bitDepth, forKey: "imagePro.exportDepth")
+                    AppPrefs.defaults.set(preset.dpi, forKey: "imagePro.exportDPI")
+                    AppPrefs.defaults.set(preset.outputSharpen, forKey: "imagePro.exportSharpen")
+                    return ["ok": true, "preset": preset.name]
+                case "list":
+                    return ["ok": true, "presets": store.presets.map {
+                        ["id": $0.id.uuidString, "name": $0.name] as [String: Any]
+                    }]
+                case "delete":
+                    guard let id = (body["id"] as? String).flatMap(UUID.init(uuidString:)),
+                          store.presets.contains(where: { $0.id == id }) else {
+                        return ["error": "export preset not found"]
+                    }
+                    store.delete(id: id)
+                    return ["ok": true]
+                case "export":
+                    guard let path = body["path"] as? String, !path.isEmpty,
+                          let data = try? JSONEncoder().encode(store.presets) else {
+                        return ["error": "export preset export needs path"]
+                    }
+                    do {
+                        try data.write(to: URL(fileURLWithPath: (path as NSString).expandingTildeInPath))
+                        return ["ok": true, "count": store.presets.count]
+                    } catch {
+                        return ["error": "export preset write failed"]
+                    }
+                case "import":
+                    guard let path = body["path"] as? String, !path.isEmpty,
+                          let data = try? Data(contentsOf: URL(fileURLWithPath: (path as NSString).expandingTildeInPath)),
+                          let imported = try? JSONDecoder().decode([ImageExportPreset].self, from: data) else {
+                        return ["error": "export preset import failed"]
+                    }
+                    for preset in imported { _ = store.save(preset) }
+                    return ["ok": true, "count": imported.count]
+                default:
+                    return ["error": "exportpreset op must be save|apply|list|delete|export|import"]
+                }
+            case "print":
+                // 打印预检（v0.8.88 批 2 件 8）：物理打印只从 UI 发起。
+                let paper = (body["paper"] as? String) ?? "A4"
+                let landscape = (body["landscape"] as? Bool) ?? false
+                let fit = (body["fit"] as? Bool) ?? true
+                let margins = Self.number(body["margins"]) ?? 12
+                guard let composite = document.composite() else {
+                    return ["error": "No image to print"]
+                }
+                let info = ImagePrintCore.preflight(
+                    imageWidth: composite.width, imageHeight: composite.height,
+                    paper: paper, landscape: landscape, fit: fit, margins: margins)
+                return ["ok": true, "paper": paper, "landscape": landscape,
+                        "pageWidth": info.pageWidth, "pageHeight": info.pageHeight,
+                        "scale": info.scale,
+                        "imageWidth": composite.width, "imageHeight": composite.height]
+            case "preset":
+                // 调整预设（v0.8.88 批 2 件 2）：save/apply/list/delete/export/import。
+                let op = (body["op"] as? String)?.lowercased() ?? "list"
+                let store = ImageAdjustPresetStore.shared
+                switch op {
+                case "save":
+                    guard let name = body["name"] as? String, !name.isEmpty else {
+                        return ["error": "preset save needs name"]
+                    }
+                    let params = ImageAdjustParams.from(looseJSON: body)
+                    let filter = (body["filter"] as? String)
+                        .flatMap { ImageFilterPreset(rawValue: $0.lowercased()) }
+                    let saved = store.save(name: name, params: params, filter: filter)
+                    return ["ok": true, "id": saved.id.uuidString, "name": name]
+                case "apply":
+                    let preset = (body["id"] as? String).flatMap(UUID.init(uuidString:))
+                        .flatMap { id in store.presets.first { $0.id == id } }
+                        ?? (body["name"] as? String).flatMap { store.preset(named: $0) }
+                    guard let preset else { return ["error": "preset not found"] }
+                    guard let layer = document.addAdjustmentLayer(
+                        adjust: preset.params,
+                        filter: preset.filterRaw.flatMap { ImageFilterPreset(rawValue: $0) },
+                        mask: nil, name: preset.name) else {
+                        return ["error": "could not add adjustment layer"]
+                    }
+                    return ["ok": true, "adjustmentLayer": layer.uuidString,
+                            "preset": preset.name]
+                case "list":
+                    return ["ok": true, "presets": store.presets.map {
+                        ["id": $0.id.uuidString, "name": $0.name] as [String: Any]
+                    }]
+                case "delete":
+                    guard let id = (body["id"] as? String).flatMap(UUID.init(uuidString:)),
+                          store.presets.contains(where: { $0.id == id }) else {
+                        return ["error": "preset not found"]
+                    }
+                    store.delete(id: id)
+                    return ["ok": true]
+                case "export":
+                    guard let path = body["path"] as? String, !path.isEmpty else {
+                        return ["error": "preset export needs path"]
+                    }
+                    guard let data = try? JSONEncoder().encode(store.presets) else {
+                        return ["error": "preset encode failed"]
+                    }
+                    do {
+                        try data.write(to: URL(fileURLWithPath: (path as NSString).expandingTildeInPath))
+                        return ["ok": true, "count": store.presets.count]
+                    } catch {
+                        return ["error": "preset write failed: \(error.localizedDescription)"]
+                    }
+                case "import":
+                    guard let path = body["path"] as? String, !path.isEmpty else {
+                        return ["error": "preset import needs path"]
+                    }
+                    guard let data = try? Data(contentsOf: URL(fileURLWithPath: (path as NSString).expandingTildeInPath)),
+                          let imported = try? JSONDecoder().decode([ImageAdjustPreset].self, from: data) else {
+                        return ["error": "preset import failed"]
+                    }
+                    for preset in imported {
+                        _ = store.save(name: preset.name, params: preset.params,
+                                       filter: preset.filterRaw.flatMap { ImageFilterPreset(rawValue: $0) })
+                    }
+                    return ["ok": true, "count": imported.count]
+                default:
+                    return ["error": "preset op must be save|apply|list|delete|export|import"]
+                }
+            case "snapshot":
+                // 文档快照（v0.8.88 批 2 件 2）：take/restore/delete/list。
+                let op = (body["op"] as? String)?.lowercased() ?? "list"
+                switch op {
+                case "take":
+                    let id = document.takeSnapshot(name: body["name"] as? String)
+                    return ["ok": true, "id": id.uuidString,
+                            "count": document.snapshots.count]
+                case "restore":
+                    guard let raw = body["id"] as? String,
+                          let id = UUID(uuidString: raw) else {
+                        return ["error": "snapshot restore needs id"]
+                    }
+                    return document.restoreSnapshot(id: id)
+                        ? ["ok": true]
+                        : ["error": "snapshot not found"]
+                case "delete":
+                    guard let raw = body["id"] as? String,
+                          let id = UUID(uuidString: raw) else {
+                        return ["error": "snapshot delete needs id"]
+                    }
+                    document.deleteSnapshot(id: id)
+                    return ["ok": true]
+                case "list":
+                    return ["ok": true, "snapshots": document.snapshots.map {
+                        ["id": $0.id.uuidString, "name": $0.name] as [String: Any]
+                    }]
+                default:
+                    return ["error": "snapshot op must be take|restore|delete|list"]
+                }
             case "refineselect":
                 // 选区精修（v0.8.88 批 1）：start 抓当前选区开预览，apply 落地。
                 // begin 会重置参数，所以先 begin 再写本次参数。
@@ -1480,6 +1664,20 @@ enum ImageEditorCommands {
                 "decontaminate": session.refineParameters.decontaminate,
             ] as [String: Any],
             "history": document.historyTitles,
+            "snapshots": document.snapshots.map {
+                ["id": $0.id.uuidString, "name": $0.name] as [String: Any]
+            },
+            "presets": ImageAdjustPresetStore.shared.presets.map {
+                ["id": $0.id.uuidString, "name": $0.name] as [String: Any]
+            },
+            "export": [
+                "quality": AppPrefs.defaults.double(forKey: "imagePro.exportQuality"),
+                "scale": AppPrefs.defaults.double(forKey: "imagePro.exportScale"),
+                "profile": AppPrefs.defaults.string(forKey: "imagePro.exportProfile") ?? "preserve",
+                "depth": AppPrefs.defaults.integer(forKey: "imagePro.exportDepth"),
+                "dpi": AppPrefs.defaults.double(forKey: "imagePro.exportDPI"),
+                "sharpen": AppPrefs.defaults.double(forKey: "imagePro.exportSharpen"),
+            ] as [String: Any],
             "redoCount": document.redoCount,
             "dirty": document.isDirty,
             // 文档像素格式（v0.8.85 批 1）：工作色域/位深/源配置——Agent 与
@@ -1541,6 +1739,7 @@ enum ImageEditorCommands {
         "restoreall", "histogram", "lookimage", "contentfill", "copy",
         "export", "zoom", "project", "load", "transform", "transformmode",
         "portrait", "enhance", "brushpreset", "actions", "refineselect",
+        "preset", "snapshot", "exportpreset", "print",
     ]
 
     // MARK: - 解析

@@ -24,8 +24,13 @@ struct ImageEditorAdjustmentsPanel: View {
         _document = ObservedObject(wrappedValue: session.document)
     }
 
+    @ObservedObject private var presetStore = ImageAdjustPresetStore.shared
+    @State private var showSavePreset = false
+    @State private var presetName = ""
+
     var body: some View {
         VStack(spacing: 0) {
+            presetBar
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     header(String(localized: "Lighting"))
@@ -313,6 +318,60 @@ struct ImageEditorAdjustmentsPanel: View {
     /// 应用专业滤镜到活动图层。
     private func applyProFilter() {
         document.setLayerProFilter(id: session.document.activeLayerID, filter: proFilter)
+    }
+
+    private var presetBar: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Text(String(localized: "Presets"))
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Menu {
+                    ForEach(presetStore.presets) { preset in
+                        Button(preset.name) {
+                            _ = document.addAdjustmentLayer(
+                                adjust: preset.params,
+                                filter: preset.filterRaw.flatMap { ImageFilterPreset(rawValue: $0) },
+                                mask: nil, name: preset.name)
+                        }
+                    }
+                    Divider()
+                    Button(String(localized: "Save Current as Preset…")) {
+                        presetName = ""
+                        showSavePreset = true
+                    }
+                    .disabled(params.isNeutral)
+                } label: {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.system(size: 10.5))
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            Divider()
+        }
+        .sheet(isPresented: $showSavePreset) {
+            VStack(spacing: 10) {
+                Text(String(localized: "Save Preset"))
+                    .font(.system(size: 12, weight: .semibold))
+                TextField(String(localized: "Preset name"), text: $presetName)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 220)
+                HStack {
+                    Button(String(localized: "Cancel")) { showSavePreset = false }
+                    Button(String(localized: "Save")) {
+                        _ = presetStore.save(name: presetName, params: params,
+                                             filter: filter)
+                        showSavePreset = false
+                    }
+                    .disabled(presetName.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+            .padding(16)
+        }
     }
 
     private func header(_ text: String) -> some View {

@@ -124696,6 +124696,236 @@
           }
         }
       }
+    },
+    "Select and Mask, for real":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Select and Mask, for real"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"真正的选区精修"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"真正的選區精修"
+          }
+        }
+      }
+    },
+    "Refine any selection with edge-aware radius, smoothing, feather, contrast, shifted edges and color decontamination — preview it on black, white, a checkerboard or the original, then output to a selection, a layer mask, or a new layer.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Refine any selection with edge-aware radius, smoothing, feather, contrast, shifted edges and color decontamination — preview it on black, white, a checkerboard or the original, then output to a selection, a layer mask, or a new layer."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"用边缘感知半径、平滑、羽化、对比度、移动边缘与净化颜色精修选区——可在黑/白/棋盘/原图背景下预览，再输出为选区、图层蒙版或新图层。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"用邊緣感知半徑、平滑、羽化、對比度、移動邊緣與淨化顏色精修選區——可在黑/白/棋盤/原圖背景下預覽，再輸出為選區、圖層蒙版或新圖層。"
+          }
+        }
+      }
+    },
+    "Typography that fits":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Typography that fits"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"排得下的文字"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"排得下的文字"
+          }
+        }
+      }
+    },
+    "Text now has a box that wraps, letter tracking and vertical CJK layout. Re-edit any text layer and the new fields survive; older projects open with sensible defaults.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Text now has a box that wraps, letter tracking and vertical CJK layout. Re-edit any text layer and the new fields survive; older projects open with sensible defaults."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"文字有了可自动换行的文本框、字距与竖排（CJK）；重编辑保留新字段，旧工程按默认值正常打开。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"文字有了可自動換行的文字框、字距與直排（CJK）；重編輯保留新欄位，舊專案按預設值正常開啟。"
+          }
+        }
+      }
+    },
+    "Presets and snapshots":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Presets and snapshots"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"预设与快照"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"預設與快照"
+          }
+        }
+      }
+    },
+    "Save adjustment recipes as presets that land as adjustment layers, and take named snapshots with thumbnails you can jump back to at any time (bitmaps are shared, so they're cheap).":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Save adjustment recipes as presets that land as adjustment layers, and take named snapshots with thumbnails you can jump back to at any time (bitmaps are shared, so they're cheap)."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"把调色配方存成预设（应用即调整图层），并给文档拍命名快照（带缩略图、随时跳回；位图引用共享，开销小）。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"把調色配方存成預設（套用即調整圖層），並給文件拍命名快照（帶縮圖、隨時跳回；位圖引用共享，開銷小）。"
+          }
+        }
+      }
+    },
+    "Print and export presets":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Print and export presets"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"打印与导出预设"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"列印與匯出預設"
+          }
+        }
+      }
+    },
+    "Print with paper, orientation, fit and margins through the system panel; save export combinations (format, size, profile, depth, DPI, sharpening) and apply them with one click. The agent can read the print geometry before anything is sent.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Print with paper, orientation, fit and margins through the system panel; save export combinations (format, size, profile, depth, DPI, sharpening) and apply them with one click. The agent can read the print geometry before anything is sent."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"通过系统面板按纸张/方向/适应页面/边距打印；导出组合（格式/尺寸/配置/位深/DPI/锐化）可存成预设一键套用；Agent 可先读打印几何再交给你确认。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"透過系統面板按紙張/方向/適應頁面/邊界列印；匯出組合（格式/尺寸/配置/位深/DPI/銳化）可存成預設一鍵套用；Agent 可先讀列印幾何再交給你確認。"
+          }
+        }
+      }
+    },
+    "Batch jobs, and PSD layers":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Batch jobs, and PSD layers"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"批处理与 PSD 图层"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"批處理與 PSD 圖層"
+          }
+        }
+      }
+    },
+    "Run recorded actions on a whole folder in the background with progress, cancel and a manifest. PSD files now open with their pixel layers, opacity, blend modes, visibility and layer masks — unsupported layer types are reported instead of silently dropped.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Run recorded actions on a whole folder in the background with progress, cancel and a manifest. PSD files now open with their pixel layers, opacity, blend modes, visibility and layer masks — unsupported layer types are reported instead of silently dropped."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"录好的动作可在后台跑整个文件夹（进度/取消/manifest）。PSD 现在按图层打开：像素层/透明度/混合/可见性/图层蒙版；不支持的层会明确报告而不是静默丢弃。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"錄好的動作可在背景跑整個資料夾（進度/取消/manifest）。PSD 現在按圖層開啟：像素層/透明度/混合/可見性/圖層蒙版；不支援的層會明確報告而不是靜默丟棄。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

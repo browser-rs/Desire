@@ -1,4 +1,8 @@
 ## [Unreleased]
+### Changed
+
+- ImagePro 大图预热：打开 >4096 画布时后台预缩当前层，首笔走脏矩形增量（Debug 实测首笔 ~124ms vs 旧整层重采样 273ms）；Release 口径在发版闸门复测。
+
 ### Fixed
 
 - ImagePro 图层蒙版在合成时不生效：灰度蒙版直接走 `destinationIn` 用的是源 alpha（恒 1），蒙版等于没乘上——现先转 alpha 蒙版（`alphaMask`）再合成；精修输出到活动层蒙版的 E2E 抓到。
@@ -11,6 +15,8 @@
 - ImagePro 打印与导出预设：打印面板（纸张/方向/适应页面/页边距，走系统打印面板）+ `print` 预检命令；导出面板预设（格式/质量/缩放/配置/位深/DPI/锐化，保存/应用/导入导出）+ `exportpreset` 命令与状态读数。
 - ImagePro 批处理后台 Job：文件夹动作回放移入后台（>100 张、上限 500、进度/取消/失败清单/manifest.json/完成通知），写入统一 JobStore；「Replay Actions on Folder…」改为启动 Job；`batchjob` 命令（start/status/cancel/list）。
 - ImagePro PSD 图层导入（只读子集）：8 位 RGB raw/RLE/ZIP 通道、透明度/混合/可见性、Pascal/Unicode 名、图层蒙版、组分节；解析失败回退 ImageIO 合成图，跳过的层以 toast 明示。列表：`PSDLayerParser` 进 harness（生成器 fixture），E2E 验证图层/混合/蒙版/损坏回退。
+- ImagePro v0.8.88 亮点 What's New（三语）：选区精修、文字排版、预设/快照、打印/导出预设、批处理与 PSD 图层导入。
+
 
 
 

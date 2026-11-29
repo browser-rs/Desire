@@ -252,11 +252,22 @@ final class ImageEditorSession: ObservableObject {
         // 注册"来躲视图 body 的僵尸会话——根因其实是"会话在视图里创建"，
         // 创建点挪到路由层后，init 注册即可覆盖后台标签的未激活会话。
         ImageEditorSession.registry.add(self)
+        prewarmDisplayPrescaleIfNeeded()
         if pendingDraftNotice {
             pendingDraftNotice = false
             flash(String(localized: "Recovered unsaved changes from draft"))
         }
         installKeyMonitor()
+    }
+
+    /// 大图预缩预热（后台）：首笔只做脏矩形增量，不再整层重采样。
+    private func prewarmDisplayPrescaleIfNeeded() {
+        guard max(canvasSize.width, canvasSize.height) > 4096,
+              let bitmap = document.activeBitmap else { return }
+        let id = document.activeLayerID
+        Task.detached(priority: .utility) {
+            ImageEditorRaster.prewarmPrescale(bitmap, id: id, maxSide: 4096)
+        }
     }
 
     /// 窗口级单键快捷键（工具/删除/Esc）：NSView 失去焦点（点过面板、刚提交文字）

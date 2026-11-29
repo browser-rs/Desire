@@ -17,16 +17,16 @@ struct WhatsNewSheet: View {
     /// 每次发版更新为当版亮点（v0.8.26 / v0.8.46 两次漏过的坑——发版 checklist 固定项）。
     private var highlights: [Highlight] {
         [
-            .init(icon: "character.bubble", title: String(localized: "Translate without spending tokens"),
-                  detail: String(localized: "Whole-page translation now runs on-device with Apple Translation: replace the text or keep a bilingual view, works offline, and the page never leaves this Mac. The old third-party widget is gone. AI translation stays one click away when you want it.")),
-            .init(icon: "text.cursor", title: String(localized: "Translate where you are reading"),
-                  detail: String(localized: "Select text and hit “On-device” in the in-place card — instant translation with your glossary respected, no model call. Unsupported pairs tell you and offer the AI route instead.")),
-            .init(icon: "externaldrive.badge.checkmark", title: String(localized: "Translation that remembers"),
-                  detail: String(localized: "Page blocks are cached per page, engine and target language: the second visit fills in instantly. The bar shows how much is cached for on-device vs AI, and the glossary pins names and product terms on both engines.")),
-            .init(icon: "doc.text.magnifyingglass", title: String(localized: "Your agent can translate too"),
-                  detail: String(localized: "New tools translate a passage, the current page, or a whole document (txt/md/html/pdf/epub → Markdown) with zero model tokens. Document jobs run in the background and report progress.")),
-            .init(icon: "bolt", title: String(localized: "Small things that add up"),
-                  detail: String(localized: "Type gh rust async in the address bar to search GitHub (plus ddg, bd, g, yt, wiki, npm, so), pin a target language, and ImagePro now introduces its pro shortcuts the first time you open it.")),
+            .init(icon: "wand.and.rays", title: String(localized: "Select and Mask, for real"),
+                  detail: String(localized: "Refine any selection with edge-aware radius, smoothing, feather, contrast, shifted edges and color decontamination — preview it on black, white, a checkerboard or the original, then output to a selection, a layer mask, or a new layer.")),
+            .init(icon: "textformat", title: String(localized: "Typography that fits"),
+                  detail: String(localized: "Text now has a box that wraps, letter tracking and vertical CJK layout. Re-edit any text layer and the new fields survive; older projects open with sensible defaults.")),
+            .init(icon: "bookmark", title: String(localized: "Presets and snapshots"),
+                  detail: String(localized: "Save adjustment recipes as presets that land as adjustment layers, and take named snapshots with thumbnails you can jump back to at any time (bitmaps are shared, so they're cheap).")),
+            .init(icon: "printer", title: String(localized: "Print and export presets"),
+                  detail: String(localized: "Print with paper, orientation, fit and margins through the system panel; save export combinations (format, size, profile, depth, DPI, sharpening) and apply them with one click. The agent can read the print geometry before anything is sent.")),
+            .init(icon: "square.stack.3d.down.right", title: String(localized: "Batch jobs, and PSD layers"),
+                  detail: String(localized: "Run recorded actions on a whole folder in the background with progress, cancel and a manifest. PSD files now open with their pixel layers, opacity, blend modes, visibility and layer masks — unsupported layer types are reported instead of silently dropped.")),
         ]
     }
 

@@ -350,6 +350,12 @@ nonisolated enum ImageEditorRaster {
     /// 增量更新预缩缓存（v0.8.86 批 4）：只把脏矩形重绘进缓存上下文并刷新
     /// 缓存里的源引用——下一帧 `prescaled` 命中（source === 新位图），不再整层
     /// 重采样。尺寸变化或缓存不存在时不做（交给完整路径重建）。
+    /// 后台预缩（v0.8.88 批 4 件 3）：大图打开后先把当前层缩到显示尺寸，
+    /// 第一笔只需按脏矩形增量更新（否则首笔要整层重采样 ~273ms）。
+    static func prewarmPrescale(_ image: CGImage, id: UUID, maxSide: CGFloat) {
+        _ = prescaled(image, id: id, maxSide: maxSide)
+    }
+
     static func notePrescaleDirty(id: UUID, source: CGImage, dirtyRect: CGRect) {
         prescaleLock.lock()
         defer { prescaleLock.unlock() }

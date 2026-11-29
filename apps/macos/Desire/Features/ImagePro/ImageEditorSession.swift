@@ -762,7 +762,12 @@ final class ImageEditorSession: ObservableObject {
             try? await Task.sleep(for: .seconds(3))
             guard !Task.isCancelled, document.isDirty,
                   let image = document.displayComposite() else { return }
-            _ = ImageEditorDraft.save(image, for: draftSourceKey)
+            // 草稿编码（PNG + 写盘）放后台：96MP 显示图编码在主线程实测
+            // 100ms+，会把随后的笔画请求压在队列里（IMGPROF 实测）。
+            let key = draftSourceKey
+            Task.detached(priority: .utility) {
+                _ = ImageEditorDraft.save(image, for: key)
+            }
         }
     }
 

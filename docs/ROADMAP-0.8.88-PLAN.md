@@ -263,3 +263,12 @@
   i18n 734 键/0 问题；契约（capabilities/editImage 描述）随各批同步。
 - **验证**：ImagePro 全量 **126/126**（1 节占位）、harness **4180/0**、**190 ALL
   PASS**、**Release clean 零警告**；96MP Release 实测如上（6–15ms）；200MP 未实测。
+
+## 发版记录（2026-11-30）
+
+- 发版前：ImagePro **126/126**、harness **4180/0**、**190 ALL PASS**、Release clean
+  零警告；96MP Release 6–15ms（草稿降频修复）；200MP 可用但 RSS 8.7GB（风险记录）。
+- `scripts/release.sh 0.8.88` → 版本 **0.8.88 / build 628**，提交 **8f4e2b8a**，
+  run **46311027288**（tag 由云端全绿后创建）。
+- 遗留（v0.8.89）：PSD 真实样张/组/16 位覆盖、200MP 分块/持久上下文渲染、
+  多检查器以外的剩余打磨。

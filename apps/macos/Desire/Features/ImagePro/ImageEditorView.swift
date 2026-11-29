@@ -22,6 +22,8 @@ struct ImageEditorView: View {
     @AppStorage("imagePro.exportSharpen", store: AppPrefs.defaults) private var outputSharpen = 0.0
     /// 检查器宽度（v0.8.86 批 3 件 11）：可拖宽并记忆（220–480）。
     @AppStorage("imagePro.inspectorWidth", store: AppPrefs.defaults) private var inspectorWidth = 272.0
+    /// 专业功能首启提示（v0.8.87 可发现性）：只弹一次，用户点掉即记住。
+    @AppStorage("imagePro.didShowProTipV1", store: AppPrefs.defaults) private var didShowProTip = false
     @State private var inspectorDragStart: Double?
     @State private var showExportSheet = false
     @State private var showAI = false
@@ -67,6 +69,9 @@ struct ImageEditorView: View {
             topBar
             Divider()
             toolOptionsBar
+            if !didShowProTip {
+                proTipBar
+            }
             Divider()
             HStack(spacing: 0) {
                 toolRail
@@ -885,6 +890,29 @@ struct ImageEditorView: View {
                 .foregroundStyle(.tertiary)
                 .frame(width: 30, alignment: .leading)
         }
+    }
+
+    /// 首启专业功能提示（v0.8.87）：一次性的"功能在哪"速览。
+    private var proTipBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(appAccent)
+            Text(String(localized: "Pro tip: ⇧J smudges, ⌘T free-transforms, the Canvas menu has actions & workspaces, and the filmstrip below switches images in this session."))
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            Button(String(localized: "Got it")) {
+                didShowProTip = true
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(appAccent)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(Color(nsColor: .controlBackgroundColor).opacity(0.5))
     }
 
     // MARK: - 检查器

@@ -1,5 +1,7 @@
 import Combine
 import Foundation
+import NaturalLanguage
+import Translation
 
 /// 划词就地卡的**流式旁路调用**（v0.7.25 旗舰）：不产生会话消息、不占 Agent
 /// 回合——旁路档案（bypassPreferences）优先，流式 delta 直接进卡片。
@@ -80,7 +82,75 @@ final class SelectionAssistCardModel: ObservableObject {
 
     private var task: Task<Void, Never>?
 
+    /// 本机翻译（v0.8.87）：由卡片的 .translationTask 驱动；零 token。
+    @Published var localConfiguration: TranslationSession.Configuration?
+    private var pendingLocalText = ""
+    private var pendingGlossary: [(term: String, translation: String)] = []
+
     var isActive: Bool { phase == .streaming }
+
+    /// 划词本机翻译：语言对可用 → 开会话；不支持 → 明确错误（AI 入口仍在）。
+    func runLocal(_ source: String) {
+        let trimmed = source.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        task?.cancel()
+        localConfiguration = nil
+        sourceText = trimmed
+        mode = .translate
+        text = ""
+        phase = .streaming
+        let preferred = Locale.preferredLanguages.first ?? "en"
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(trimmed)
+        guard let sourceID = recognizer.dominantLanguage?.rawValue else {
+            phase = .failed(String(localized: "Could not detect the language"))
+            return
+        }
+        let target = TranslationLanguageCore.target(sourceIdentifier: sourceID,
+                                                    systemPreferred: preferred)
+        pendingLocalText = trimmed
+        pendingGlossary = TranslationGlossaryStore.shared.termEntries(for: nil)
+        let availability = LanguageAvailability()
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let status = await availability.status(
+                from: Locale.Language(identifier: sourceID),
+                to: Locale.Language(identifier: target.identifier))
+            switch status {
+            case .installed, .supported:
+                if status == .supported {
+                    text = String(localized: "Confirm the language download in the system prompt — translation continues automatically")
+                }
+                var config = TranslationSession.Configuration(
+                    source: Locale.Language(identifier: sourceID),
+                    target: Locale.Language(identifier: target.identifier))
+                config.invalidate()
+                localConfiguration = config
+            default:
+                phase = .failed(String(localized: "On-device translation does not support this language pair — try AI translation instead"))
+            }
+        }
+    }
+
+    func runLocalTranslation(session: TranslationSession) async {
+        let masked = TranslationTermProtection.mask(pendingLocalText,
+                                                    entries: pendingGlossary)
+        do {
+            let responses = try await session.translations(from: [
+                TranslationSession.Request(sourceText: masked.text,
+                                           clientIdentifier: "selection"),
+            ])
+            guard let raw = responses.first?.targetText, !raw.isEmpty else {
+                phase = .failed(String(localized: "Translation failed"))
+                return
+            }
+            text = TranslationTermProtection.restore(raw, terms: masked.terms)
+            phase = .done
+        } catch {
+            if (error as? CancellationError) != nil { return }
+            phase = .failed(error.localizedDescription)
+        }
+    }
 
     /// `mode == nil` = 自动判定（解释入口）。空文本忽略。
     func run(_ source: String, mode requested: SelectionAssistMode? = nil) {

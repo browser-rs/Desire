@@ -529,10 +529,21 @@ extension BrowsingActions {
     /// BilingualReadingService，翻译流水线也在那边跑。
     func toggleBilingual(for tab: Tab) {
         guard !tab.isOnNewTabPage else { return }
-        BilingualReadingService.shared.toggle(
-            webView: tab.browser.webView,
-            tabID: tab.id,
-            preference: AppState.live?.aiPreference)
+        // v0.8.87：默认引擎 = 端上 → 本机双语；AI → 既有管线。
+        if SystemPageTranslationService.shared.isOn(tabID: tab.id) {
+            SystemPageTranslationService.shared.stop(webView: tab.browser.webView,
+                                                     tabID: tab.id)
+            return
+        }
+        if TranslationEnginePreference.current == TranslationEnginePreference.ai {
+            BilingualReadingService.shared.toggle(
+                webView: tab.browser.webView,
+                tabID: tab.id,
+                preference: AppState.live?.aiPreference)
+        } else {
+            SystemPageTranslationService.shared.toggle(
+                webView: tab.browser.webView, tabID: tab.id, mode: .interlinear)
+        }
     }
 }
 

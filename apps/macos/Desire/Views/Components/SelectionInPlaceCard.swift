@@ -1,4 +1,5 @@
 import SwiftUI
+import Translation
 
 /// 划词就地结果卡（v0.7.25 旗舰）：贴在划词处的流式小卡——解释/翻译/词典
 /// 不再绕道 Agent 面板烧回合。状态全在 `SelectionAssistCardModel`，本视图零逻辑。
@@ -79,6 +80,7 @@ struct SelectionInPlaceCard: View {
                         .controlSize(.small)
                 }
                 Spacer()
+                cardButton("本机翻译", "bolt") { model.runLocal(model.sourceText) }
                 if !model.text.isEmpty {
                     cardButton("相关内容", "text.magnifyingglass") { onFindRelated(model.sourceText) }
                     cardButton("复制", "doc.on.doc") { onCopy(model.text) }
@@ -90,6 +92,9 @@ struct SelectionInPlaceCard: View {
         }
         .padding(10)
         .frame(width: 340)
+        .translationTask(model.localConfiguration) { session in
+            await model.runLocalTranslation(session: session)
+        }
         .background(
             RoundedRectangle(cornerRadius: 8)
                 .fill(Color(nsColor: .windowBackgroundColor))

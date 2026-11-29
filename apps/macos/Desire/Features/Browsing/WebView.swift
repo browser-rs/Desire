@@ -2497,11 +2497,17 @@ try {
             // （translate 内部走旁路档案 + 缓存，重开页面秒出）。
             if let host = webView.url?.host,
                parent.siteSettingsStore.autoBilingual(for: host),
-               !BilingualReadingService.shared.isOn(tabID: parent.tabID) {
+               !BilingualReadingService.shared.isOn(tabID: parent.tabID),
+               !SystemPageTranslationService.shared.isOn(tabID: parent.tabID) {
                 parent.state.jsRoundTrips += 1
-                BilingualReadingService.shared.toggleInterlinear(
-                    webView: webView, tabID: parent.tabID,
-                    preference: AppState.live?.aiPreference)
+                if TranslationEnginePreference.current == TranslationEnginePreference.ai {
+                    BilingualReadingService.shared.toggleInterlinear(
+                        webView: webView, tabID: parent.tabID,
+                        preference: AppState.live?.aiPreference)
+                } else {
+                    SystemPageTranslationService.shared.toggle(
+                        webView: webView, tabID: parent.tabID, mode: .interlinear)
+                }
             }
             // 双语对照：该标签开着时导航后重施（翻译流水线在后台跑、逐批回填）。
             BilingualReadingService.shared.reapplyIfActive(webView: webView, tabID: parent.tabID)

@@ -792,13 +792,7 @@ struct EbookReaderView: View {
         isTranslating = true
         translationJob = .selection(text)
         let source = detectLanguage(text)
-        let system = Locale.Language(identifier: Locale.preferredLanguages.first ?? "en")
-        let target: Locale.Language
-        if let source, source.languageCode == system.languageCode {
-            target = Locale.Language(identifier: "en")
-        } else {
-            target = system
-        }
+        let target = targetSpec(code: "system", source: source).language
         var config = TranslationSession.Configuration(source: source, target: target)
         config.invalidate()
         translationConfig = config
@@ -842,12 +836,10 @@ struct EbookReaderView: View {
                                                           cacheKey: String) {
         if code == "system" {
             let raw = Locale.preferredLanguages.first ?? "en"
-            var language = Locale.Language(identifier: raw)
-            if let source, source.languageCode == language.languageCode {
-                language = Locale.Language(identifier: "en")
-                return (language, "en")
-            }
-            return (language, raw)
+            let spec = TranslationLanguageCore.target(
+                sourceIdentifier: source?.maximalIdentifier,
+                systemPreferred: raw)
+            return (Locale.Language(identifier: spec.identifier), spec.cacheKey)
         }
         return (Locale.Language(identifier: code), code)
     }

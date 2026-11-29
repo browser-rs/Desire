@@ -135,14 +135,14 @@ final class ReaderTranslationModel: ObservableObject {
         return Locale.Language(identifier: identifier)
     }
 
-    /// 目标语言 = 系统偏好语言；正文已是该语言则翻成英文（电子书同规则）。
+    /// 目标语言 = 系统偏好语言；正文已是该语言则翻成英文（v0.8.87 起与
+    /// 网页/电子书共用 `TranslationLanguageCore`，规则只有一份）。
     static func targetSpec(source: Locale.Language?) -> (language: Locale.Language,
                                                          cacheKey: String) {
         let raw = Locale.preferredLanguages.first ?? "en"
-        let system = Locale.Language(identifier: raw)
-        if let source, source.languageCode == system.languageCode {
-            return (Locale.Language(identifier: "en"), "en")
-        }
-        return (system, raw)
+        let spec = TranslationLanguageCore.target(
+            sourceIdentifier: source?.maximalIdentifier,
+            systemPreferred: raw)
+        return (Locale.Language(identifier: spec.identifier), spec.cacheKey)
     }
 }

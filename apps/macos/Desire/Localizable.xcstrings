@@ -42477,6 +42477,7 @@
       }
     },
     "Got it":{
+      "extractionState":"manual",
       "localizations":{
         "en":{
           "stringUnit":{
@@ -123410,6 +123411,98 @@
           "stringUnit":{
             "state":"translated",
             "value":"內建快捷詞：網址列輸入「關鍵字 + 查詢」——gh（GitHub）、ddg（DuckDuckGo）、bd（百度）、g（Google）、yt（YouTube）、wiki、npm、so；自訂引擎的 keyword 同樣生效。"
+          }
+        }
+      }
+    },
+    "本机翻译":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本机翻译"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本机翻译"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本機翻譯"
+          }
+        }
+      }
+    },
+    "Could not detect the language":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Could not detect the language"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"无法识别语言"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"無法辨識語言"
+          }
+        }
+      }
+    },
+    "Translation failed":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Translation failed"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"翻译失败"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"翻譯失敗"
+          }
+        }
+      }
+    },
+    "Pro tip: ⇧J smudges, ⌘T free-transforms, the Canvas menu has actions & workspaces, and the filmstrip below switches images in this session.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Pro tip: ⇧J smudges, ⌘T free-transforms, the Canvas menu has actions & workspaces, and the filmstrip below switches images in this session."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"专业提示：⇧J 涂抹，⌘T 自由变换；「画布」菜单里有动作与工作区，底部胶片条可在同一会话内换图。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"專業提示：⇧J 塗抹，⌘T 自由變換；「畫布」選單裡有動作與工作區，底部膠片條可在同一工作階段內換圖。"
           }
         }
       }

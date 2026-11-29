@@ -1,6 +1,7 @@
 import CoreGraphics
 import CoreImage
 import Foundation
+import Vision
 
 /// 人像工具几何（v0.8.86 批 1 件 2）：Vision 关键点 → 三张自动蒙版。
 /// Vision 侧只负责给归一化多边形（`ImageAICore.faceGeometries`），本文件负责
@@ -26,6 +27,33 @@ nonisolated enum ImagePortraitTools {
         /// 内唇区域（亮白牙齿）。
         var mouth: CGImage
         var faceCount: Int
+    }
+
+    /// 人脸关键点（Vision）：归一化；交给 `masks` 栅格化。没有脸时返回空数组
+    /// （调用方给明确错误，不静默改图）。放在本文件而非 ImageAICore——后者进
+    /// harness，不应被 Vision 依赖拖累（v0.8.86 发版闸门当场逮到 harness 编不过）。
+    static func faceGeometries(_ image: CGImage) async -> [FaceGeometry] {
+        let request = VNDetectFaceLandmarksRequest()
+        let handler = VNImageRequestHandler(cgImage: image, orientation: .up)
+        do {
+            try handler.perform([request])
+        } catch {
+            return []
+        }
+        guard let observations = request.results else { return [] }
+        return observations.compactMap { face in
+            guard let landmarks = face.landmarks else { return nil }
+            func points(_ region: VNFaceLandmarkRegion2D?) -> [CGPoint] {
+                (region?.normalizedPoints ?? []).map { CGPoint(x: $0.x, y: $0.y) }
+            }
+            return FaceGeometry(
+                box: face.boundingBox,
+                contour: points(landmarks.faceContour),
+                leftEye: points(landmarks.leftEye),
+                rightEye: points(landmarks.rightEye),
+                outerLips: points(landmarks.outerLips),
+                innerLips: points(landmarks.innerLips))
+        }
     }
 
     static func masks(geometries: [FaceGeometry], canvas: CGSize) -> Masks? {

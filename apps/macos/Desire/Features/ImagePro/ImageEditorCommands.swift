@@ -477,7 +477,7 @@ enum ImageEditorCommands {
                 guard let composite = document.composite() else {
                     return ["error": "No image to analyze"]
                 }
-                let geometries = await ImageAICore.faceGeometries(composite)
+                let geometries = await ImagePortraitTools.faceGeometries(composite)
                 guard geometries.isEmpty == false,
                       let masks = ImagePortraitTools.masks(geometries: geometries,
                                                            canvas: document.canvasSize) else {

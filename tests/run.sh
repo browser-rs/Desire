@@ -208,6 +208,7 @@ SOURCES=(
   apps/macos/Desire/Features/AddressBar/SearchBangCore.swift
   apps/macos/Desire/Features/Translation/TranslationLanguageCore.swift
   apps/macos/Desire/Features/Translation/TranslationTermProtection.swift
+  apps/macos/Desire/Features/Translation/DocumentTranslationChunking.swift
   apps/macos/Desire/Features/Translation/TranslationGlossary.swift
   apps/macos/Desire/Features/Translation/BilingualBookBuilder.swift
   apps/macos/Desire/Features/Agent/TokenCalibration.swift

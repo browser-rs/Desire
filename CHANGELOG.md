@@ -4,6 +4,8 @@
 - ImagePro 套件 `open_editor` 按完整路径匹配会话：同实例残留同名文件死会话时会选错（save 落到已删临时路径）。
 - 网页翻译的 Google 远程挂件退役（`translate.google.com` 脚本不再注入，页面内容不再出第三方）；`TranslationService` 只保留页面语言检测，整页翻译走端上或 AI 双语。
 - 端上翻译首次使用需要一次性下载系统语言包：语言包未安装时翻译条显示「请在系统弹窗确认下载」，不再显示成"翻译中 0/N"；不支持的语言对明确提示并给「改用 AI 翻译」。
+- 文档翻译分段逻辑抽成 `DocumentTranslationChunking`（Foundation-only）：空文本/无标点超长段/句末切分/短段打包四类边界进 harness（4160/0）。
+
 
 
 

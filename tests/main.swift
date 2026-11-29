@@ -14820,6 +14820,28 @@ do {
     check("目标语言：跟随系统", followSystem.identifier == "zh-Hans-CN")
 }
 
+// v0.8.87：文档翻译分段
+
+do {
+    check("文档分段：空文本无块", DocumentTranslationChunking.chunks("").isEmpty)
+    check("文档分段：纯空白无块",
+          DocumentTranslationChunking.chunks("  \n\n  ").isEmpty)
+    let packed = DocumentTranslationChunking.chunks("one\n\ntwo")
+    check("文档分段：短段打包成一块", packed == ["one\n\ntwo"])
+    let longNoPunct = String(repeating: "a", count: 3000)
+    let parts = DocumentTranslationChunking.chunks(longNoPunct, maxChars: 1000)
+    check("文档分段：无标点超长段按长度切（3 块）",
+          parts.count == 3 && parts.allSatisfy { $0.count <= 1000 })
+    let sentence = String(repeating: "a", count: 500) + "。" + String(repeating: "b", count: 500)
+    let cut = DocumentTranslationChunking.chunks(sentence, maxChars: 600)
+    check("文档分段：超长段在句末切",
+          cut.first?.hasSuffix("。") == true)
+    let twoBig = String(repeating: "x", count: 700) + "\n\n"
+        + String(repeating: "y", count: 700)
+    let bigParts = DocumentTranslationChunking.chunks(twoBig, maxChars: 1200)
+    check("文档分段：两超限段不强行拼块", bigParts.count == 2)
+}
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")

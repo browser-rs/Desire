@@ -185,44 +185,9 @@ final class DocumentTranslationStore: ObservableObject {
                          text: joined)
     }
 
-    /// 按空行分段，打包到 ≤ chunkChars；超长段按句末标点再切。
+    /// 分段逻辑在 `DocumentTranslationChunking`（纯逻辑，进 harness）。
     nonisolated static func chunks(_ text: String) -> [String] {
-        var paragraphs: [String] = []
-        for block in text.components(separatedBy: "\n\n") {
-            let trimmed = block.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard trimmed.isEmpty == false else { continue }
-            if trimmed.count <= chunkChars {
-                paragraphs.append(trimmed)
-                continue
-            }
-            var remaining = trimmed[...]
-            while remaining.isEmpty == false {
-                let take = remaining.prefix(chunkChars)
-                let cut: Int
-                if take.count < chunkChars {
-                    cut = take.count
-                } else if let last = take.lastIndex(where: { "。！？.!?".contains($0) }) {
-                    cut = take.distance(from: take.startIndex, to: last) + 1
-                } else {
-                    cut = chunkChars
-                }
-                paragraphs.append(String(remaining.prefix(cut)))
-                remaining = remaining.dropFirst(cut)
-            }
-        }
-        var out: [String] = []
-        var current = ""
-        for paragraph in paragraphs {
-            if current.isEmpty {
-                current = paragraph
-            } else if current.count + paragraph.count + 2 <= chunkChars {
-                current += "\n\n" + paragraph
-            } else {
-                out.append(current)
-                current = paragraph
-            }
-        }
-        if current.isEmpty == false { out.append(current) }
-        return out
+        DocumentTranslationChunking.chunks(text)
     }
+
 }

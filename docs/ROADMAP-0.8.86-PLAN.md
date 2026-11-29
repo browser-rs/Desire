@@ -145,6 +145,28 @@
   加 ImagePro 笔速项（Release 口径，CI 不跑）；发版闸门（harness + 套件 + 190 +
   Release clean 零警告）。
 
+## 批 1 实施记录（2026-11-29）
+
+- **件 1 智能选区**：`select` 扩 subject（Vision 前景蒙版，无主体明确报错）/
+  color（hex 或点取样 + 容差，全图扫描）/ luminance（三档或自定义 low/high）；
+  与布尔/羽化/反选/蒙版全打通。计算抽成 `ImageSelectionRange`（进 harness）。
+  `select` 节 4/4。
+- **件 2 人像工具**：Vision 关键点 → 三张羽化蒙版（皮肤=脸框椭圆−眼−外唇 /
+  眼区 / 内唇），四件效果（红眼去饱和、肤色均衡灰世界增益限幅、磨皮半径随脸
+  缩放、牙齿降饱和提亮）以**独立效果层**叠加（可隐藏/删除）。无脸明确报错且
+  不新增图层（`portrait` 节 5/5）。**正样本待真实人脸照片**——本机无网络、系统
+  素材是纯色壁纸，合成图 Vision 检测不到脸（与主体同因），不把未验效果当已验。
+- **件 3 画质增强**：超分 2×（EdgePreserve 实测语义 = 放大自身作尺寸引导 +
+  原图作内容源；Lanczos 对照）、文档增强（CIDocumentEnhancer）、导出输出锐化
+  （`outputSharpen` + 面板滑杆）。探针加 `metrics`（均值/方差/边缘能量）与
+  `doc` 图案。`enhance` 节 4/4。
+- **踩点**：① `CIEdgePreserveUpsampleFilter` 的 `inputImage` 决定输出尺寸、
+  `inputSmallImage` 是低清内容源（实测 extent）；② 全饱和色块上锐化变化被
+  255 钳回——锐化验证必须用连续渐变 fixture（差点误报"滤镜空转"）；
+  ③ Vision `normalizedPoints` 在脸框内、原点左下，栅格化要两次换算
+  （脸框偏移 + y 翻转）。
+- **验证**：命令面 + 合成事件全量 **77/77**、harness 4129/0、构建零警告。
+
 ## 批次
 
 1. **看得见（选区）**：1 智能选区 → 2 人像工具 → 3 画质增强（三个都能独立验收）。

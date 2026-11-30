@@ -434,6 +434,11 @@ struct MultiTrackEditorView: View {
                         effectsRow(clip, track: track)
                         envelopeRow(clip)
                     }
+                    // 标题设计器（v0.8.89）：文字片段
+                    if clip.text != nil {
+                        Divider()
+                        TitleInspector(store: store, clip: clip)
+                    }
                     // 关键帧检查器（v0.8.89）：视频/文字片段
                     if track.kind != .audio {
                         Divider()
@@ -1695,6 +1700,259 @@ private struct KeyframeLane: View {
     }
 }
 
+
+/// 标题设计器（v0.8.89）：预设/字体/字重/字号/颜色/描边/阴影/背景/对齐/文本框宽/
+/// 位置拖拽盘/安全区。位置盘拖动实时预览（不发撤销栈），松手落一步撤销。
+private struct TitleInspector: View {
+    @ObservedObject var store: VideoEditorStore
+    let clip: TimelineCore.Clip
+    @State private var baseline: TimelineCore.Project?
+
+    private var style: TimelineCore.TitleStyle { (clip.titleStyle ?? .legacy).clamped() }
+
+    private static let fonts = ["PingFang SC", "Helvetica Neue", "Avenir Next", "Georgia",
+                                "Futura", "Impact", "Menlo", "Songti SC", "STKaiti"]
+    private static let weights = ["Regular", "Medium", "Semibold", "Bold"]
+
+    private func presetTitle(_ preset: TimelineCore.TitlePreset) -> String {
+        switch preset {
+        case .none: return String(localized: "Default")
+        case .lowerThird: return String(localized: "Lower Third")
+        case .subtitle: return String(localized: "Subtitle")
+        case .title: return String(localized: "Title")
+        case .verticalCover: return String(localized: "Vertical Cover")
+        case .custom: return String(localized: "Custom")
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 8) {
+                Image(systemName: "textformat.size")
+                    .font(.system(size: 9))
+                    .foregroundStyle(.secondary)
+                Text(String(localized: "Title Style"))
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+                Menu {
+                    ForEach([TimelineCore.TitlePreset.none, .lowerThird, .subtitle, .title, .verticalCover],
+                            id: \.rawValue) { preset in
+                        Button(presetTitle(preset)) {
+                            if preset == .none { store.setTitleStyle(nil, on: clip.id) }
+                            else { store.applyTitlePreset(preset, on: clip.id) }
+                        }
+                    }
+                } label: {
+                    Text(presetTitle(style.preset))
+                        .font(.system(size: 10, weight: .medium))
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Capsule().fill(Color.secondary.opacity(0.14)))
+                }
+                .menuStyle(.button)
+                .buttonStyle(.borderless)
+                .fixedSize()
+                Menu {
+                    ForEach(Self.fonts, id: \.self) { font in
+                        Button(font) { set(\.font, font) }
+                    }
+                } label: {
+                    Text(style.font.isEmpty ? "PingFang SC" : style.font)
+                        .font(.system(size: 10))
+                }
+                .menuStyle(.button)
+                .buttonStyle(.borderless)
+                .fixedSize()
+                Menu {
+                    ForEach(0..<4, id: \.self) { index in
+                        Button(Self.weights[index]) { set(\.weight, index) }
+                    }
+                } label: {
+                    Text(Self.weights[min(3, max(0, style.weight))]).font(.system(size: 10))
+                }
+                .menuStyle(.button)
+                .buttonStyle(.borderless)
+                .fixedSize()
+                HStack(spacing: 5) {
+                    Text(String(localized: "Size")).font(.system(size: 9.5)).foregroundStyle(.secondary)
+                    Slider(value: Binding(
+                        get: { style.size },
+                        set: { preview(\.size, $0) }), in: 0.02...0.25, onEditingChanged: { editing in
+                            if editing { baseline = store.project } else { store.finishContinuousEdit(baseline: baseline); baseline = nil }
+                        })
+                        .controlSize(.mini)
+                        .frame(width: 90)
+                    Text(String(format: "%.3f", style.size))
+                        .font(.system(size: 9, design: .monospaced)).foregroundStyle(.secondary)
+                }
+                ColorPicker(String(localized: "Text Color"),
+                            selection: Binding(
+                                get: { Color(nsColor: TitleRenderer.color(style.color)) },
+                                set: { set(\.color, TitleRenderer.hex(NSColor($0))) }),
+                            supportsOpacity: false)
+                    .labelsHidden()
+                    .frame(width: 34)
+                Spacer()
+                Button(String(localized: "Reset")) { store.setTitleStyle(nil, on: clip.id) }
+                    .buttonStyle(.borderless)
+                    .font(.system(size: 10))
+            }
+            HStack(alignment: .top, spacing: 14) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 12)],
+                          alignment: .leading, spacing: 4) {
+                    // 描边：宽度 + 颜色
+                    HStack(spacing: 6) {
+                        Text(String(localized: "Stroke")).font(.system(size: 9.5))
+                            .foregroundStyle(.secondary).frame(width: 62, alignment: .leading)
+                        Slider(value: Binding(
+                            get: { style.strokeWidth },
+                            set: { preview(\.strokeWidth, $0) }), in: -12...12, onEditingChanged: { editing in
+                                if editing { baseline = store.project } else { store.finishContinuousEdit(baseline: baseline); baseline = nil }
+                            })
+                            .controlSize(.mini)
+                        ColorPicker(String(localized: "Stroke Color"),
+                                    selection: Binding(
+                                        get: { Color(nsColor: TitleRenderer.color(style.strokeColor)) },
+                                        set: { set(\.strokeColor, TitleRenderer.hex(NSColor($0))) }),
+                                    supportsOpacity: false)
+                            .labelsHidden()
+                            .frame(width: 28)
+                        Text(String(format: "%.1f", style.strokeWidth))
+                            .font(.system(size: 9, design: .monospaced)).foregroundStyle(.secondary)
+                            .frame(width: 30, alignment: .trailing)
+                    }
+                    // 阴影 / 背景 / 内边距
+                    sliderRow(String(localized: "Shadow"), \.shadow, 0...1, "%.2f")
+                    sliderRow(String(localized: "Background"), \.background, 0...1, "%.2f",
+                              trailing: AnyView(ColorPicker(String(localized: "Background Color"),
+                                                            selection: Binding(
+                                                                get: { Color(nsColor: TitleRenderer.color(style.backgroundColor)) },
+                                                                set: { set(\.backgroundColor, TitleRenderer.hex(NSColor($0))) }),
+                                                            supportsOpacity: false)
+                                .labelsHidden().frame(width: 28)))
+                    sliderRow(String(localized: "Padding"), \.backgroundPadding, 0...1.2, "%.2f")
+                    // 对齐 / 文本框宽 / 安全区
+                    HStack(spacing: 6) {
+                        Text(String(localized: "Alignment")).font(.system(size: 9.5))
+                            .foregroundStyle(.secondary).frame(width: 62, alignment: .leading)
+                        Picker("", selection: Binding(
+                            get: { style.alignment },
+                            set: { set(\.alignment, $0) })) {
+                            Image(systemName: "text.alignleft").tag(TimelineCore.TitleStyle.Alignment.leading)
+                            Image(systemName: "text.aligncenter").tag(TimelineCore.TitleStyle.Alignment.center)
+                            Image(systemName: "text.alignright").tag(TimelineCore.TitleStyle.Alignment.trailing)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .frame(width: 110)
+                    }
+                    sliderRow(String(localized: "Max Width"), \.maxWidth, 0.2...1, "%.2f")
+                    HStack(spacing: 6) {
+                        Toggle(String(localized: "Safe Area"), isOn: Binding(
+                            get: { style.safeArea },
+                            set: { set(\.safeArea, $0) }))
+                            .toggleStyle(.checkbox)
+                            .font(.system(size: 9.5))
+                    }
+                    sliderRow(String(localized: "Position X"), \.positionX, 0...1, "%.2f")
+                    sliderRow(String(localized: "Position Y"), \.positionY, 0...1, "%.2f")
+                }
+                TitlePositionPad(style: style,
+                                 onPreview: { x, y in
+                                     if baseline == nil { baseline = store.project }
+                                     var t = style
+                                     t.positionX = x
+                                     t.positionY = y
+                                     t.preset = .custom
+                                     store.previewTitleStyle(t, on: clip.id)
+                                 },
+                                 onCommit: {
+                                     store.finishContinuousEdit(baseline: baseline)
+                                     baseline = nil
+                                 })
+                    .frame(width: 120)
+            }
+        }
+    }
+
+    private func sliderRow(_ title: String, _ keyPath: WritableKeyPath<TimelineCore.TitleStyle, Double>,
+                           _ range: ClosedRange<Double>, _ format: String,
+                           trailing: AnyView? = nil) -> some View {
+        HStack(spacing: 6) {
+            Text(title).font(.system(size: 9.5))
+                .foregroundStyle(.secondary).frame(width: 62, alignment: .leading)
+            Slider(value: Binding(
+                get: { style[keyPath: keyPath] },
+                set: { preview(keyPath, $0) }), in: range, onEditingChanged: { editing in
+                    if editing { baseline = store.project } else { store.finishContinuousEdit(baseline: baseline); baseline = nil }
+                })
+                .controlSize(.mini)
+            if let trailing { trailing }
+            Text(String(format: format, style[keyPath: keyPath]))
+                .font(.system(size: 9, design: .monospaced)).foregroundStyle(.secondary)
+                .frame(width: 30, alignment: .trailing)
+        }
+    }
+
+    private func preview(_ keyPath: WritableKeyPath<TimelineCore.TitleStyle, Double>, _ value: Double) {
+        var t = style
+        t[keyPath: keyPath] = value
+        t.preset = .custom
+        store.previewTitleStyle(t, on: clip.id)
+    }
+
+    private func set(_ keyPath: WritableKeyPath<TimelineCore.TitleStyle, String>, _ value: String) {
+        var t = style
+        t[keyPath: keyPath] = value
+        t.preset = .custom
+        store.setTitleStyle(t, on: clip.id)
+    }
+
+    /// 数字/字重/枚举字段（走一次 commit）。
+    private func set<T>(_ keyPath: WritableKeyPath<TimelineCore.TitleStyle, T>, _ value: T) {
+        var t = style
+        t[keyPath: keyPath] = value
+        t.preset = .custom
+        store.setTitleStyle(t, on: clip.id)
+    }
+}
+
+/// 位置拖拽盘：16:9 小画布上拖动圆点设置 (positionX, positionY)（原点左下）。
+private struct TitlePositionPad: View {
+    let style: TimelineCore.TitleStyle
+    let onPreview: (Double, Double) -> Void
+    let onCommit: () -> Void
+
+    var body: some View {
+        GeometryReader { geo in
+            let size = geo.size
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 5)
+                    .fill(Color.black.opacity(0.35))
+                    .overlay(RoundedRectangle(cornerRadius: 5)
+                        .strokeBorder(Color.secondary.opacity(0.4), lineWidth: 0.5))
+                // 安全区参考线（90%）
+                RoundedRectangle(cornerRadius: 3)
+                    .strokeBorder(Color.white.opacity(0.18), style: StrokeStyle(lineWidth: 0.5, dash: [3, 2]))
+                    .padding(min(size.width, size.height) * 0.05)
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: 8, height: 8)
+                    .position(x: CGFloat(style.positionX) * size.width,
+                              y: (1 - CGFloat(style.positionY)) * size.height)
+            }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        let x = min(1, max(0, value.location.x / size.width))
+                        let y = 1 - min(1, max(0, value.location.y / size.height))
+                        onPreview(Double(x), Double(y))
+                    }
+                    .onEnded { _ in onCommit() })
+        }
+        .aspectRatio(16.0 / 9.0, contentMode: .fit)
+    }
+}
 
 /// 调色检查器（v0.8.89）：预设菜单 + LUT + 9 个滑杆（自适应多列）。拖动中
 /// 实时预览（不发撤销栈），松手落一步撤销（回到拖拽前）。

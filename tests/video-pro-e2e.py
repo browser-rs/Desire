@@ -11,10 +11,11 @@
      不透明度、ease 与 linear 中点不同、hold 保持、裁边重定基、增删移/撤销、
      capabilities 与命令表零差异；
   6. 调色/LUT（v0.8.89）：曝光/色温/黑白/暗角、identity 与 R↔B LUT、预览抽帧
-     vs 导出抽帧、调色与关键帧共存、错误回执。
+     vs 导出抽帧、调色与关键帧共存、错误回执；
+  7. 标题设计器（v0.8.89）：默认/预设/颜色/背景/描边/对齐/安全区，抽帧断言。
 
 它只创建并关闭**自己**的工具页标签，不碰用户已有标签；临时文件放 /tmp。
-用法：python3 tests/video-pro-e2e.py [main|keyframes|color]（缺省全跑）
+用法：python3 tests/video-pro-e2e.py [main|keyframes|color|title]（缺省全跑）
 """
 import json
 import os
@@ -150,6 +151,10 @@ def main():
         section_color()
         close_created_tabs()
         return report()
+    if SECTION == "title":
+        section_title()
+        close_created_tabs()
+        return report()
 
     # 1) 命令全链路
     edit(action="new")
@@ -282,6 +287,8 @@ def main():
         section_keyframes()
     if SECTION in ("all", "color"):
         section_color()
+    if SECTION in ("all", "title"):
+        section_title()
 
     close_created_tabs()
     return report()
@@ -518,8 +525,9 @@ def section_keyframes():
     if head and mid and tail:
         whites = (white_count(head), white_count(mid, 90), white_count(mid), white_count(tail))
         # 纯文字工程此前被当纯音频导出（恒失败）：能导出 2s 画面即修复
+        # 纯白像素数随排版器实现而变（framesetter 下两字 ≈13px），判据是"有→半→无"
         check("文字层关键帧淡出（全亮→半透→消失）",
-              whites[0] > 20 and whites[1] > 20 and whites[2] <= whites[0] // 5
+              whites[0] > 8 and whites[1] > 20 and whites[2] <= max(2, whites[0] // 5)
               and whites[3] <= 2, whites)
     else:
         check("文字层关键帧淡出（全亮→半透→消失）", False, "no frames")
@@ -731,6 +739,176 @@ def section_color():
     # capabilities
     caps = state().get("capabilities", [])
     check("capabilities 含 color/frame", "color" in caps and "frame" in caps, caps)
+
+
+def light_mask(buf, width, height, threshold=170):
+    """各通道都 > threshold 的像素（白字）→ 计数 + bbox（top-down 坐标）。"""
+    count = 0
+    x0, x1, y0, y1 = width, -1, height, -1
+    for i in range(0, len(buf), 3):
+        if buf[i] > threshold and buf[i + 1] > threshold and buf[i + 2] > threshold:
+            p = i // 3
+            x, y = p % width, p // width
+            count += 1
+            x0, x1 = min(x0, x), max(x1, x)
+            y0, y1 = min(y0, y), max(y1, y)
+    return count, (x0, x1, y0, y1) if count else None
+
+
+def channel_count(buf, width, height, pick):
+    """pick(r,g,b) 为真的像素数 + bbox。"""
+    count = 0
+    x0, x1, y0, y1 = width, -1, height, -1
+    for i in range(0, len(buf), 3):
+        if pick(buf[i], buf[i + 1], buf[i + 2]):
+            p = i // 3
+            x, y = p % width, p // width
+            count += 1
+            x0, x1 = min(x0, x), max(x1, x)
+            y0, y1 = min(y0, y), max(y1, y)
+    return count, (x0, x1, y0, y1) if count else None
+
+
+def text_project(body="TITLE", preset=None):
+    edit(action="new")
+    kwargs = {"text": body, "at": 0, "duration": 2}
+    if preset:
+        kwargs["preset"] = preset
+    edit(action="addtext", **kwargs)
+    return next(c for c in state()["clips"] if c["kind"] == "text")
+
+
+def export_title(clip, name):
+    out = os.path.join(TMP, name)
+    if os.path.exists(out):
+        os.remove(out)
+    r = edit(action="export", path=out)
+    check("导出 " + name, r.get("ok") is True and os.path.exists(out), r)
+    return out
+
+
+TITLE_W, TITLE_H = 640, 360    # 文字小视频 1280×720 → 抽帧缩一半
+
+
+def title_frame(path, at=1.0):
+    return frame_bytes(path, at, TITLE_W, TITLE_H)
+
+
+def section_title():
+    """标题设计器：文字工程导出抽帧（1280×720 → 640×360 取样）。"""
+    # 1) 默认（legacy）样式：白字在底部
+    clip = text_project()
+    out = export_title(clip, "title_default.mp4")
+    buf = title_frame(out)
+    if buf:
+        count, box = light_mask(buf, TITLE_W, TITLE_H)
+        check("默认样式：有白字且贴底部", count > 30 and box and box[2] > 0.8 * TITLE_H, (count, box))
+    else:
+        check("默认样式：有白字且贴底部", False, "no frame")
+    # 2) 位置：positionY 0.85 → 白字挪到顶部
+    edit(action="titlestyle", id=clip["id"], positionY=0.85)
+    out = export_title(clip, "title_top.mp4")
+    buf = title_frame(out)
+    if buf:
+        count, box = light_mask(buf, TITLE_W, TITLE_H)
+        check("位置：白字到顶部", count > 30 and box and box[3] < 0.25 * TITLE_H, (count, box))
+    else:
+        check("位置：白字到顶部", False, "no frame")
+    # 3) 预设 title：字号翻倍（白像素数显著增加）
+    clip = text_project()
+    edit(action="titlestyle", op="preset", id=clip["id"], name="title")
+    s = state()
+    style = next(c for c in s["clips"] if c["id"] == clip["id"])["title"]
+    check("预设回执/state", style and style["preset"] == "title" and style["size"] == 0.12, style and style["size"])
+    out = export_title(clip, "title_preset.mp4")
+    buf = title_frame(out)
+    if buf:
+        count, box = light_mask(buf, TITLE_W, TITLE_H)
+        default_buf = title_frame(os.path.join(TMP, "title_default.mp4"))
+        base_count = light_mask(default_buf, TITLE_W, TITLE_H)[0] if default_buf else 0
+        check("预设 title：字号更大（白像素 ≥1.6×）", count > base_count * 1.6, (base_count, count))
+        check("预设 title：居中偏上（y ∈ 0.35–0.75）", box and 0.3 * TITLE_H < box[2] and box[3] < 0.8 * TITLE_H, box)
+    else:
+        check("预设 title：字号更大（白像素 ≥1.6×）", False, "no frame")
+    # 4) 颜色：红字
+    clip = text_project()
+    edit(action="titlestyle", id=clip["id"], color="#FF0000", strokeWidth=0)
+    out = export_title(clip, "title_red.mp4")
+    buf = title_frame(out)
+    if buf:
+        count, box = channel_count(buf, TITLE_W, TITLE_H,
+                                   lambda r, g, b: r > 150 and g < 100 and b < 100)
+        check("颜色：红字", count > 30, count)
+    else:
+        check("颜色：红字", False, "no frame")
+    # 5) 背景：蓝底块（白字在蓝块里）
+    edit(action="titlestyle", id=clip["id"], color="#FFFFFF", background=0.9,
+         backgroundColor="#0000FF", backgroundPadding=0.5)
+    out = export_title(clip, "title_bg.mp4")
+    buf = title_frame(out)
+    if buf:
+        bg_count, bg_box = channel_count(buf, TITLE_W, TITLE_H,
+                                         lambda r, g, b: b > 150 and r < 100)
+        check("背景：蓝底块出现（覆盖面积大）", bg_count > 400 and bg_box, bg_count)
+        no_bg = channel_count(title_frame(os.path.join(TMP, "title_red.mp4")), TITLE_W, TITLE_H,
+                              lambda r, g, b: b > 150 and r < 100)[0]
+        check("背景：无背景时没有蓝块", no_bg < 20, no_bg)
+    else:
+        check("背景：蓝底块出现（覆盖面积大）", False, "no frame")
+    # 6) 描边：绿字 + 洋红描边（-10 = 填充+描边）
+    edit(action="titlestyle", id=clip["id"], color="#00FF00", strokeWidth=-4,
+         strokeColor="#FF00FF", background=0)
+    out = export_title(clip, "title_stroke.mp4")
+    buf = title_frame(out)
+    if buf:
+        green = channel_count(buf, TITLE_W, TITLE_H, lambda r, g, b: g > 150 and r < 120 and b < 120)[0]
+        magenta = channel_count(buf, TITLE_W, TITLE_H, lambda r, g, b: r > 120 and b > 120 and g < 100)[0]
+        check("描边：绿字 + 洋红描边都在", green > 8 and magenta > 8, (green, magenta))
+    else:
+        check("描边：绿字 + 洋红描边都在", False, "no frame")
+    # 7) 对齐：左对齐 + positionX 0.15 → 最左像素靠左
+    clip = text_project()
+    edit(action="titlestyle", id=clip["id"], alignment="leading", positionX=0.15, color="#FFFFFF")
+    out = export_title(clip, "title_left.mp4")
+    buf = title_frame(out)
+    if buf:
+        count, box = light_mask(buf, TITLE_W, TITLE_H)
+        check("对齐：左对齐贴 15%", count > 30 and box and box[0] <= 0.2 * TITLE_W, box)
+    else:
+        check("对齐：左对齐贴 15%", False, "no frame")
+    # 8) 安全区：positionY 0 时贴不到底；关掉安全区可贴底
+    clip = text_project()
+    edit(action="titlestyle", id=clip["id"], positionY=0, color="#FFFFFF", strokeWidth=0)
+    out = export_title(clip, "title_safe.mp4")
+    buf = title_frame(out)
+    if buf:
+        count, box = light_mask(buf, TITLE_W, TITLE_H)
+        check("安全区：positionY 0 仍留 5% 边", count > 20 and box and box[3] < 0.96 * TITLE_H, box)
+        edit(action="titlestyle", id=clip["id"], safeArea=False)
+        out = export_title(clip, "title_nosafe.mp4")
+        buf2 = title_frame(out)
+        count2, box2 = light_mask(buf2, TITLE_W, TITLE_H) if buf2 else (0, None)
+        check("安全区：关闭后可贴底", count2 > 20 and box2 and box2[3] > 0.97 * TITLE_H, box2)
+    else:
+        check("安全区：positionY 0 仍留 5% 边", False, "no frame")
+    # 9) addtext 预设参数 + 错误回执
+    clip = text_project(body="SUB", preset="subtitle")
+    style = next(c for c in state()["clips"] if c["id"] == clip["id"])["title"]
+    check("addtext 套字幕预设", style and style["preset"] == "subtitle" and style["strokeWidth"] == -4, style and style["strokeWidth"])
+    edit(action="new")
+    edit(action="addclip", path=os.path.join(TMP, "a.mp4"))
+    video_clip = next(c for c in state()["clips"] if c["kind"] == "video")
+    check("非文字片段拒绝 titlestyle", "error" in edit(action="titlestyle", id=video_clip["id"], size=0.1), "")
+    clip = text_project()
+    check("非法对齐报错", "error" in edit(action="titlestyle", id=clip["id"], alignment="justify"), "")
+    check("非法预设报错", "error" in edit(action="titlestyle", op="preset", id=clip["id"], name="cover"), "")
+    check("缺字段报错", "error" in edit(action="titlestyle", id=clip["id"]), "")
+    cleared = edit(action="titlestyle", op="clear", id=clip["id"])
+    cleared_state = next(c for c in state()["clips"] if c["id"] == clip["id"])["title"]
+    check("titlestyle 清回默认（state 为 null）", cleared.get("ok") is True and not cleared_state, cleared_state)
+    # capabilities
+    caps = state().get("capabilities", [])
+    check("capabilities 含 titlestyle", "titlestyle" in caps, caps)
 
 
 if __name__ == "__main__":

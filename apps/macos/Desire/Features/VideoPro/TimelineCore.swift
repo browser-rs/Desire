@@ -47,6 +47,8 @@ nonisolated enum TimelineCore {
         var keyframes: [Keyframe]?
         /// 调色（v0.8.89）：可选；nil = 不调色（走内置合成器）。中性参数一律归一为 nil。
         var colorGrade: ColorGrade?
+        /// 标题样式（v0.8.89）：文字片段专用；nil = 默认样式（旧工程不变）。
+        var titleStyle: TitleStyle?
         var end: Double { start + duration }
 
         /// 关键帧属性（在 time 处的值；无关键帧取默认）。
@@ -829,6 +831,151 @@ nonisolated enum TimelineCore {
         project.tracks.filter { $0.kind != .audio }
             .flatMap(\.clips)
             .contains { $0.colorGrade != nil }
+    }
+
+    // MARK: - 标题设计器（v0.8.89）
+
+    /// 标题预设：像调色预设一样，选中时把参数写进各字段并记名（之后再改就变 `.custom`）。
+    enum TitlePreset: String, Codable, CaseIterable, Sendable {
+        case none, lowerThird, subtitle, title, verticalCover, custom
+    }
+
+    /// 文字片段的排版样式：字号/文本框宽度/位置都是**渲染尺寸的比例**（1080p 与 4K
+    /// 同一份工程出片比例一致）。坐标原点左下（与 CG 绘制一致）。
+    struct TitleStyle: Codable, Equatable, Sendable {
+        /// 字体名（空 = 默认 PingFang SC）。
+        var font: String = ""
+        /// 字重：0 regular / 1 medium / 2 semibold / 3 bold。
+        var weight: Int = 2
+        /// 字号 = size × 渲染高度。
+        var size: Double = 0.055
+        /// 文字颜色（#RRGGBB）。
+        var color: String = "#FFFFFF"
+        /// 描边宽度（CTStrokeWidth，占字号百分比）：0 = 无描边，正 = 只描边，
+        /// 负 = 填充+描边（标题一般用负值）。
+        var strokeWidth: Double = 0
+        var strokeColor: String = "#000000"
+        /// 阴影不透明度（0…1；0 = 无阴影）。
+        var shadow: Double = 0
+        /// 背景不透明度（0…1；0 = 无背景）。
+        var background: Double = 0
+        var backgroundColor: String = "#000000"
+        /// 背景内边距（相对字号）。
+        var backgroundPadding: Double = 0.35
+        enum Alignment: String, Codable, CaseIterable, Sendable {
+            case leading, center, trailing
+        }
+        var alignment: Alignment = .center
+        /// 锚点：x 按对齐方式取块中心/左/右，y 取文本块**底边**；都是画面比例。
+        var positionX: Double = 0.5
+        var positionY: Double = 0.08
+        /// 文本框宽度上限（画面比例；超宽自动换行）。
+        var maxWidth: Double = 0.84
+        /// 位置与尺寸限制在 90% 安全区内。
+        var safeArea: Bool = true
+        /// 记名的预设（只影响 UI 高亮）。
+        var preset: TitlePreset = .none
+
+        /// 钳到合法范围。
+        func clamped() -> TitleStyle {
+            var t = self
+            t.weight = min(3, max(0, weight))
+            t.size = min(0.4, max(0.01, size))
+            t.strokeWidth = min(20, max(-20, strokeWidth))
+            t.shadow = min(1, max(0, shadow))
+            t.background = min(1, max(0, background))
+            t.backgroundPadding = min(2, max(0, backgroundPadding))
+            t.positionX = min(1, max(0, positionX))
+            t.positionY = min(1, max(0, positionY))
+            t.maxWidth = min(1, max(0.1, maxWidth))
+            return t
+        }
+
+        /// 选中预设时写入的参数（不动字体/颜色等外观项中的未定义部分——预设给出整套）。
+        static func applying(preset: TitlePreset, to style: TitleStyle?) -> TitleStyle {
+            var t = style ?? TitleStyle()
+            switch preset {
+            case .none, .custom:
+                return t
+            case .lowerThird:
+                t.size = 0.05; t.weight = 2; t.color = "#FFFFFF"
+                t.strokeWidth = 0; t.shadow = 0.5
+                t.background = 0.55; t.backgroundColor = "#000000"; t.backgroundPadding = 0.4
+                t.alignment = .leading; t.positionX = 0.1; t.positionY = 0.12
+                t.maxWidth = 0.6; t.safeArea = true
+            case .subtitle:
+                t.size = 0.045; t.weight = 2; t.color = "#FFFFFF"
+                t.strokeWidth = -4; t.strokeColor = "#000000"
+                t.shadow = 0; t.background = 0
+                t.alignment = .center; t.positionX = 0.5; t.positionY = 0.06
+                t.maxWidth = 0.8; t.safeArea = true
+            case .title:
+                t.size = 0.12; t.weight = 3; t.color = "#FFFFFF"
+                t.strokeWidth = 0; t.shadow = 0.6
+                t.background = 0; t.alignment = .center
+                t.positionX = 0.5; t.positionY = 0.42; t.maxWidth = 0.8; t.safeArea = true
+            case .verticalCover:
+                t.size = 0.09; t.weight = 3; t.color = "#FFFFFF"
+                t.strokeWidth = 0; t.shadow = 0.4
+                t.background = 0; t.alignment = .center
+                t.positionX = 0.5; t.positionY = 0.52; t.maxWidth = 0.78; t.safeArea = true
+            }
+            t.preset = preset
+            return t
+        }
+
+        /// 渲染缓存键的一部分：任一字段变了就要重烧小视频。
+        var cacheKey: String {
+            [font, String(weight), String(format: "%.4f", size), color,
+             String(format: "%.2f", strokeWidth), strokeColor,
+             String(format: "%.3f", shadow), String(format: "%.3f", background), backgroundColor,
+             String(format: "%.3f", backgroundPadding), alignment.rawValue,
+             String(format: "%.4f", positionX), String(format: "%.4f", positionY),
+             String(format: "%.4f", maxWidth), safeArea ? "1" : "0"]
+                .joined(separator: "|")
+        }
+
+        /// 文档默认样式（旧工程没有 titleStyle 时即此样式——与历史渲染一致：
+        /// PingFang Semibold、白字黑描边 −3、底边 8%、宽 84%）。
+        static let legacy = TitleStyle(strokeWidth: -3, strokeColor: "#000000",
+                                       positionY: 0.08, maxWidth: 0.84)
+    }
+
+    /// 标题排版（纯逻辑，进 harness；**只用 Double，不引 CoreGraphics**——本文件
+    /// 是 Foundation-only 的受测文件）：文本块尺寸 → 左下角绘制原点（画面比例锚点 +
+    /// 90% 安全区钳制）。
+    enum TitleLayoutCore {
+        static let safeInset: Double = 0.05
+
+        /// 返回文本块左下角（CG 绘制坐标，原点左下）。
+        static func origin(blockWidth: Double, blockHeight: Double,
+                           renderWidth: Double, renderHeight: Double,
+                           style: TitleStyle) -> (x: Double, y: Double) {
+            guard renderWidth > 0, renderHeight > 0 else { return (0, 0) }
+            let w = blockWidth, h = blockHeight
+            var x: Double
+            switch style.alignment {
+            case .leading: x = style.positionX * renderWidth
+            case .center: x = style.positionX * renderWidth - w / 2
+            case .trailing: x = style.positionX * renderWidth - w
+            }
+            var y = style.positionY * renderHeight
+            if style.safeArea {
+                let insetX = renderWidth * safeInset
+                let insetY = renderHeight * safeInset
+                x = min(max(x, insetX), max(insetX, renderWidth - w - insetX))
+                y = min(max(y, insetY), max(insetY, renderHeight - h - insetY))
+            } else {
+                x = min(max(x, 0), max(0, renderWidth - w))
+                y = min(max(y, 0), max(0, renderHeight - h))
+            }
+            return (x, y)
+        }
+
+        /// 文本框宽度（像素）：maxWidth × 渲染宽（不小于一个字宽以外的下限）。
+        static func textBoxWidth(renderWidth: Double, style: TitleStyle) -> Double {
+            max(16, renderWidth * style.maxWidth)
+        }
     }
 
     // MARK: - 批量操作（多选）

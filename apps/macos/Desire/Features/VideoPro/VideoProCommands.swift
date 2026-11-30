@@ -51,9 +51,15 @@ enum VideoProCommands {
                 let duration = Self.number(body["duration"]) ?? 3
                 let trackID = store.project.tracks.first(where: { $0.kind == .text })?.id
                     ?? store.project.tracks.first!.id
+                var style: TimelineCore.TitleStyle?
+                if let presetName = (body["preset"] as? String)?.lowercased(),
+                   let preset = TimelineCore.TitlePreset(rawValue: presetName) {
+                    style = TimelineCore.TitleStyle.applying(preset: preset, to: nil)
+                }
                 let clip = TimelineCore.Clip(start: max(0, at), duration: max(0.5, duration),
                                              sourceURL: nil,
-                                             label: String(text.prefix(12)), text: text)
+                                             label: String(text.prefix(12)), text: text,
+                                             titleStyle: style)
                 guard let next = TimelineCore.upsertClip(store.project, trackID: trackID, clip: clip) else {
                     return ["error": "addtext rejected (overlap or too short)"]
                 }
@@ -124,6 +130,8 @@ enum VideoProCommands {
                 return try colorOp(body, store: store)
             case "frame":
                 return try await currentFrame(body, store: store)
+            case "titlestyle":
+                return try titleStyleOp(body, store: store)
             case "transition":
                 guard let left = Self.uuid(body["left"]),
                       let right = Self.uuid(body["right"]) else {
@@ -280,6 +288,7 @@ enum VideoProCommands {
                  "envelope": clip.volumeEnvelope.count,
                  "keyframes": keyframeDicts(clip),
                  "color": colorDict(clip.colorGrade),
+                 "title": titleStyleDict(clip.titleStyle),
                  "selected": store.multiSelection.contains(clip.id) || store.selectedClipID == clip.id]
             }
         }
@@ -323,8 +332,8 @@ enum VideoProCommands {
     static let actionNames: [String] = [
         "state", "new", "addmedia", "addclip", "addtext", "split", "trim", "move",
         "delete", "select", "setclip", "envelope", "keyframe", "color", "frame",
-        "transition", "track", "play", "zoom", "undo", "export", "addsubtitles",
-        "exportsubtitles", "draft", "save", "load",
+        "titlestyle", "transition", "track", "play", "zoom", "undo", "export",
+        "addsubtitles", "exportsubtitles", "draft", "save", "load",
     ]
 
     /// 调色的 JSON 形态（state 用）：中性 = NSNull。
@@ -336,6 +345,20 @@ enum VideoProCommands {
                 "shadows": grade.shadows, "sharpen": grade.sharpen,
                 "vignette": grade.vignette, "preset": grade.preset.rawValue,
                 "lut": grade.lutPath, "lutIntensity": grade.lutIntensity]
+    }
+
+    /// 标题样式的 JSON 形态（state 用）。
+    private static func titleStyleDict(_ style: TimelineCore.TitleStyle?) -> Any {
+        guard let style else { return NSNull() }
+        return ["font": style.font, "weight": style.weight, "size": style.size,
+                "color": style.color, "strokeWidth": style.strokeWidth,
+                "strokeColor": style.strokeColor, "shadow": style.shadow,
+                "background": style.background, "backgroundColor": style.backgroundColor,
+                "backgroundPadding": style.backgroundPadding,
+                "alignment": style.alignment.rawValue,
+                "positionX": style.positionX, "positionY": style.positionY,
+                "maxWidth": style.maxWidth, "safeArea": style.safeArea,
+                "preset": style.preset.rawValue]
     }
 
     /// 关键帧的 JSON 形态（state / keyframe list 共用）。
@@ -664,6 +687,90 @@ enum VideoProCommands {
         store.commit(next)
         let saved = TimelineCore.clip(next, withID: id)?.1.colorGrade
         return ["ok": true, "color": colorDict(saved)]
+    }
+
+    /// 标题样式（v0.8.89）：op set（默认，缺省字段保持现值）/ preset / clear。
+    /// - set：id + font/weight/size/color/strokeWidth/strokeColor/shadow/background/
+    ///   backgroundColor/backgroundPadding/alignment/positionX/positionY/maxWidth/safeArea
+    /// - preset：id + name: none|lowerThird|subtitle|title|verticalCover
+    private static func titleStyleOp(_ body: [String: Any],
+                                     store: VideoEditorStore) throws -> [String: Any] {
+        let op = (body["op"] as? String)?.lowercased() ?? "set"
+        guard let id = Self.uuid(body["id"]) else {
+            throw VideoProError(message: "titlestyle needs id (clip)")
+        }
+        guard let (_, clip) = clipPair(in: store.project, id: id) else {
+            throw VideoProError(message: "clip not found")
+        }
+        guard clip.text != nil else {
+            throw VideoProError(message: "titlestyle only applies to text clips")
+        }
+        switch op {
+        case "set", "update":
+            var style = clip.titleStyle ?? .legacy
+            let numbers: [(String, WritableKeyPath<TimelineCore.TitleStyle, Double>)] = [
+                ("size", \TimelineCore.TitleStyle.size),
+                ("strokeWidth", \TimelineCore.TitleStyle.strokeWidth),
+                ("shadow", \TimelineCore.TitleStyle.shadow),
+                ("background", \TimelineCore.TitleStyle.background),
+                ("backgroundPadding", \TimelineCore.TitleStyle.backgroundPadding),
+                ("positionX", \TimelineCore.TitleStyle.positionX),
+                ("positionY", \TimelineCore.TitleStyle.positionY),
+                ("maxWidth", \TimelineCore.TitleStyle.maxWidth),
+            ]
+            var changed = 0
+            for (name, keyPath) in numbers {
+                if let value = Self.number(body[name]) {
+                    style[keyPath: keyPath] = value
+                    changed += 1
+                }
+            }
+            if let weight = (body["weight"] as? NSNumber)?.intValue {
+                style.weight = weight
+                changed += 1
+            }
+            if let font = body["font"] as? String {
+                style.font = font
+                changed += 1
+            }
+            for (name, keyPath) in [("color", \TimelineCore.TitleStyle.color),
+                                    ("strokeColor", \TimelineCore.TitleStyle.strokeColor),
+                                    ("backgroundColor", \TimelineCore.TitleStyle.backgroundColor)] {
+                if let value = body[name] as? String {
+                    style[keyPath: keyPath] = value
+                    changed += 1
+                }
+            }
+            if let raw = (body["alignment"] as? String)?.lowercased() {
+                guard let alignment = TimelineCore.TitleStyle.Alignment(rawValue: raw) else {
+                    throw VideoProError(message: "alignment must be leading|center|trailing")
+                }
+                style.alignment = alignment
+                changed += 1
+            }
+            if let safeArea = body["safeArea"] as? Bool {
+                style.safeArea = safeArea
+                changed += 1
+            }
+            guard changed > 0 else {
+                throw VideoProError(message: "titlestyle set needs at least one style field")
+            }
+            style.preset = .custom
+            store.setTitleStyle(style, on: id)
+        case "preset":
+            guard let raw = (body["name"] as? String)?.lowercased(),
+                  let preset = TimelineCore.TitlePreset(rawValue: raw) else {
+                throw VideoProError(message: "preset name must be none|lowerThird|subtitle|title|verticalCover")
+            }
+            store.setTitleStyle(TimelineCore.TitleStyle.applying(preset: preset, to: clip.titleStyle),
+                                on: id)
+        case "clear":
+            store.setTitleStyle(nil, on: id)
+        default:
+            throw VideoProError(message: "titlestyle op must be set|preset|clear")
+        }
+        let saved = TimelineCore.clip(store.project, withID: id)?.1.titleStyle
+        return ["ok": true, "title": titleStyleDict(saved ?? .legacy)]
     }
 
     /// 抽当前帧（v0.8.89）：预览同一条 compositor 渲染 PNG。`dataURI` 回给

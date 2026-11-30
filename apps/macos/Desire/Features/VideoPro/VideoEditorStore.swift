@@ -481,11 +481,43 @@ final class VideoEditorStore: ObservableObject {
 
     /// 调色滑杆松手：把拖拽前的快照压栈（一次撤销回到拖拽前），并落草稿。
     func finishColorDrag(baseline: TimelineCore.Project?) {
+        finishContinuousEdit(baseline: baseline)
+    }
+
+    /// 连续拖动（调色滑杆/标题位置）松手：一步撤销回到拖拽前。
+    func finishContinuousEdit(baseline: TimelineCore.Project?) {
         guard let baseline, baseline != project else { return }
         undoStack.append(baseline)
         if undoStack.count > 50 { undoStack.removeFirst() }
         canUndo = true
         scheduleDraftSave()
+    }
+
+    // MARK: - 标题样式（v0.8.89）
+
+    /// 写入标题样式（nil = 恢复默认 legacy 观感）。
+    func setTitleStyle(_ style: TimelineCore.TitleStyle?, on clipID: UUID) {
+        guard let (track, clip) = TimelineCore.clip(project, withID: clipID) else { return }
+        var updated = clip
+        updated.titleStyle = style?.clamped()
+        commit(TimelineCore.upsertClip(project, trackID: track.id, clip: updated))
+    }
+
+    /// 拖动位置时的实时预览（不进撤销栈；松手用 finishContinuousEdit 落一步）。
+    func previewTitleStyle(_ style: TimelineCore.TitleStyle?, on clipID: UUID) {
+        guard let (track, clip) = TimelineCore.clip(project, withID: clipID) else { return }
+        var updated = clip
+        updated.titleStyle = style?.clamped()
+        guard let next = TimelineCore.upsertClip(project, trackID: track.id, clip: updated) else { return }
+        project = next
+        rebuildPreview()
+    }
+
+    /// 套标题预设（下三分之一/字幕/标题/竖屏封面）。
+    func applyTitlePreset(_ preset: TimelineCore.TitlePreset, on clipID: UUID) {
+        guard let (_, clip) = TimelineCore.clip(project, withID: clipID) else { return }
+        setTitleStyle(TimelineCore.TitleStyle.applying(preset: preset, to: clip.titleStyle),
+                      on: clipID)
     }
 
     /// 导入 .cube（复制进受管目录后写入片段）。返回受管路径；失败抛错。
@@ -1118,6 +1150,7 @@ final class VideoEditorStore: ObservableObject {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let key = "\(clip.id.uuidString)|\(Int(renderSize.width))x\(Int(renderSize.height))|"
             + String(format: "%.3f", clip.duration) + "|" + (clip.text ?? "")
+            + "|" + (clip.titleStyle ?? .legacy).clamped().cacheKey
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325
         for byte in key.utf8 {
             hash ^= UInt64(byte)
@@ -1134,6 +1167,10 @@ final class VideoEditorStore: ObservableObject {
               let size = attrs[.size] as? Int64 else { return false }
         return size > 1024
     }
+
+    /// 重媒体写入的串行门（文字小视频 ProRes 编码）：并发开多个编码会话会偶发
+    /// 失败（见 AsyncGate 注释与导出诊断日志 `tracks=[]` 实证）。
+    nonisolated private static let mediaWriteGate = AsyncGate()
 
     /// 同内容生成的单飞账本：预览重建与导出会**并发**走到同一个文字片段
     /// （addtext 提交触发 rebuildPreview，紧接 export 又跑一遍 buildComposition）。
@@ -1164,8 +1201,18 @@ final class VideoEditorStore: ObservableObject {
             textClipTasks[key] = created
             return created
         }
-        let result = await task.value
+        var result = await task.value
         withTextClipGate { textClipTasks[key] = nil }
+        if result == nil {
+            // 单次重试：编码会话偶发失败（mediaWriteGate 已串行化，这里兜底历史竞态）
+            result = await Task.detached(priority: .userInitiated) {
+                await generateTextClipVideo(for: clip, renderSize: renderSize, url: url)
+            }.value
+        }
+        if result == nil {
+            Logger(subsystem: "me.siwi.Desire", category: "video").fault(
+                "text clip render failed after retry: \(clip.id.uuidString, privacy: .public)")
+        }
         return result
     }
 
@@ -1177,6 +1224,9 @@ final class VideoEditorStore: ObservableObject {
                                                           renderSize: CGSize,
                                                           url: URL) async -> URL? {
         // 先写 .partial，完成后原子改名：中途崩溃/取消只留残件，不会污染成品名。
+        // 编码会话串行化（并发 ProRes 写入偶发失败——见 AsyncGate 注释）。
+        await mediaWriteGate.acquire()
+        defer { mediaWriteGate.release() }
         let partial = url.deletingPathExtension().appendingPathExtension("partial.mov")
         try? FileManager.default.removeItem(at: partial)
         let duration = max(0.2, clip.duration)
@@ -1211,7 +1261,11 @@ final class VideoEditorStore: ObservableObject {
             return nil
         }
         writer.startSession(atSourceTime: .zero)
-        guard writer.status == .writing else { return nil }
+        guard writer.status == .writing else {
+            Logger(subsystem: "me.siwi.Desire", category: "video").fault(
+                "text clip startSession failed: status=\(writer.status.rawValue) err=\(writer.error?.localizedDescription ?? "nil", privacy: .public)")
+            return nil
+        }
         let fps = 24
         let frames = Int(duration * Double(fps))
         let fadeIn = min(0.2, duration / 4)
@@ -1219,8 +1273,6 @@ final class VideoEditorStore: ObservableObject {
         let clipRef = clip
         nonisolated(unsafe) let inputRef = input
         nonisolated(unsafe) let adaptorRef = adaptor
-        nonisolated(unsafe) let fontRef = CTFontCreateWithName("PingFang SC Semibold" as CFString,
-                                                               renderSize.height * 0.055, nil)
         // **必须等数据源跑完再 finishWriting**：requestMediaDataWhenReady 是
         // 异步调度，紧接着 finishWriting 会在闭包首次执行前结束 session——
         // 随后闭包里的 appendPixelBuffer 抛 "Must start a session"
@@ -1230,47 +1282,58 @@ final class VideoEditorStore: ObservableObject {
         await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
             input.requestMediaDataWhenReady(on: DispatchQueue(label: "videopro.textclip")) {
                 var frame = 0
+                var allocationFailures = 0
                 while inputRef.isReadyForMoreMediaData && frame < frames {
-                    guard let pool = adaptorRef.pixelBufferPool else { break }
                     let seconds = Double(frame) / Double(fps)
                     var opacity = 1.0
                     if seconds < fadeIn { opacity = seconds / fadeIn }
                     if seconds > duration - fadeOut { opacity = max(0, (duration - seconds) / fadeOut) }
+                    // 像素缓冲：优先用适配器的池；**池偶发为 nil**（并发写入/编码器
+                    // 会话压力下实测），手动按同样的格式创建——此前把 pool==nil 当
+                    // "结束"，写 0 帧 → finishWriting 失败 → 生成返回 nil → 空合成
+                    // → 导出 -11838（诊断 tracks=[] 实证）。
                     var pixelBuffer: CVPixelBuffer?
-                    CVPixelBufferPoolCreatePixelBuffer(nil, pool, &pixelBuffer)
-                    guard let buffer = pixelBuffer else { frame += 1; continue }
+                    if let pool = adaptorRef.pixelBufferPool {
+                        CVPixelBufferPoolCreatePixelBuffer(nil, pool, &pixelBuffer)
+                    }
+                    if pixelBuffer == nil {
+                        CVPixelBufferCreate(nil, Int(renderSize.width), Int(renderSize.height),
+                                            kCVPixelFormatType_32BGRA,
+                                            [kCVPixelBufferCGBitmapContextCompatibilityKey: true]
+                                                as CFDictionary, &pixelBuffer)
+                    }
+                    guard let buffer = pixelBuffer else {
+                        allocationFailures += 1
+                        if allocationFailures > 30 { break }
+                        frame += 1
+                        continue
+                    }
+                    allocationFailures = 0
                     CVPixelBufferLockBaseAddress(buffer, [])
                     if let context = CGContext(
                         data: CVPixelBufferGetBaseAddress(buffer),
                         width: Int(renderSize.width), height: Int(renderSize.height),
                         bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer),
                         space: CGColorSpaceCreateDeviceRGB(),
-                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+                        // **位图信息必须匹配 32BGRA**：premultipliedLast 是 RGBA 布局，
+                        // 画进 BGRA 缓冲会红蓝互换（白字看不出来，彩色标题立刻暴雷——
+                        // E2E 抽帧逮到：红字导出成蓝字）。premultipliedFirst +
+                        // byteOrder32Little = 内存里的 BGRA。
+                        bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
+                            | CGBitmapInfo.byteOrder32Little.rawValue) {
                         context.clear(CGRect(origin: .zero, size: renderSize))
-                        let text = clipRef.text ?? ""
-                        if !text.isEmpty, opacity > 0 {
-                            let attributes: [NSAttributedString.Key: Any] = [
-                                .font: fontRef, .foregroundColor: NSColor.white,
-                                kCTStrokeWidthAttributeName as NSAttributedString.Key: -3.0,
-                                kCTStrokeColorAttributeName as NSAttributedString.Key: NSColor.black,
-                            ]
-                            let line = CTLineCreateWithAttributedString(
-                                NSAttributedString(string: text, attributes: attributes))
-                            let bounds = CTLineGetBoundsWithOptions(line, .useOpticalBounds)
-                            context.setAlpha(opacity)
-                            context.textPosition = CGPoint(
-                                x: (renderSize.width - min(bounds.width, renderSize.width * 0.84)) / 2,
-                                y: renderSize.height * 0.08)
-                            CTLineDraw(line, context)
-                        }
+                        // 标题样式（v0.8.89）：按 titleStyle 排版/描边/阴影/背景；
+                        // 旧工程（nil）走 legacy 样式 = 历史观感。
+                        TitleRenderer.draw(clipRef, in: context, renderSize: renderSize,
+                                           opacity: opacity)
                     }
                     CVPixelBufferUnlockBaseAddress(buffer, [])
                     adaptorRef.append(buffer, withPresentationTime: CMTime(
                         value: CMTimeValue(frame), timescale: CMTimeScale(fps)))
                     frame += 1
                 }
-                // 一帧都不剩（含 pool 缺失）才收尾；否则等下一次 ready 回调。
-                if frame >= frames || adaptorRef.pixelBufferPool == nil {
+                // 帧写完（或连续分配失败）才收尾；否则等下一次 ready 回调。
+                if frame >= frames || allocationFailures > 30 {
                     inputRef.markAsFinished()
                     resumeOnce.fire { cont.resume() }
                 }
@@ -1279,6 +1342,8 @@ final class VideoEditorStore: ObservableObject {
         // 数据源已 markAsFinished，finishWriting 才只是等编码收尾与落盘。
         await writer.finishWriting()
         guard writer.status == .completed else {
+            Logger(subsystem: "me.siwi.Desire", category: "video").fault(
+                "text clip finish failed: status=\(writer.status.rawValue) err=\(writer.error?.localizedDescription ?? "nil", privacy: .public) url=\(url.lastPathComponent, privacy: .public)")
             try? FileManager.default.removeItem(at: partial)
             return nil
         }
@@ -1486,6 +1551,12 @@ final class VideoEditorStore: ObservableObject {
         let (composition, audioMix, videoConfig) = await buildComposition(project: project)
         Logger(subsystem: "me.siwi.Desire", category: "video").info(
             "videopro export: composition duration=\(composition.duration.seconds, format: .fixed(precision: 3), privacy: .public) tracks=\(composition.tracks.map { "\($0.mediaType.rawValue):\($0.timeRange.start.seconds)-\($0.timeRange.end.seconds)" }.joined(separator: ","), privacy: .public)")
+        // 空合成 = 素材层没进合成（文字小视频生成失败等）：直接报"渲染失败"，
+        // 别把 -11838 这种"不支持对此媒体执行该操作"的复合错误丢给用户，更不许
+        // 静默出一段黑片。
+        guard !composition.tracks.isEmpty else {
+            throw MediaEditError.compositionEmpty
+        }
         // 有画面 = 视频轨或文字轨非空（文字片段在合成里就是视频轨）。此前只看
         // 视频轨：纯文字工程被当成"纯音频"走 m4a 预设，导出恒失败（v0.8.89
         // 关键帧 E2E 顺手逮到的存量缺陷）。
@@ -1552,7 +1623,23 @@ final class VideoEditorStore: ObservableObject {
             }
         }
         defer { watcher.cancel() }
-        try await session.export(to: destination, as: hasVideo ? .mp4 : .m4a)
+        do {
+            try await session.export(to: destination, as: hasVideo ? .mp4 : .m4a)
+        } catch {
+            // 诊断（永久）：-11838「不支持对此媒体执行该操作」是"复合成的"错误——
+            // 记录导出时合成/每个轨道/每段落的真实形态，才定位得了是空轨、超范围
+            // 段落还是素材没落盘。
+            let trackDump = composition.tracks.map { track in
+                let segments = track.segments.map {
+                    "\($0.timeMapping.target.start.seconds)-\($0.timeMapping.target.end.seconds)"
+                }.joined(separator: ",")
+                return "\(track.mediaType.rawValue):\(track.timeRange.start.seconds)-\(track.timeRange.end.seconds) segs=[\(segments)]"
+            }.joined(separator: " | ")
+            let ns = error as NSError
+            Logger(subsystem: "me.siwi.Desire", category: "video").fault(
+                "videopro export rejected: \(ns.domain, privacy: .public)/\(ns.code) tracks=[\(trackDump, privacy: .public)] compDuration=\(composition.duration.seconds)")
+            throw error
+        }
         // 文字片段暂不进导出（2026-11-10 诚实降级）：AVFCore 的
         // Configuration+animationTool 组合在 macOS 27.2 渲染期失败（-11841
         // 未能创作视频，独立宿主对照实证），deprecated 老路径进不了零警告

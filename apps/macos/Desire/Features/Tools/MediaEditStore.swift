@@ -186,6 +186,7 @@ nonisolated enum MediaConvertFormat: String, CaseIterable, Identifiable {
 enum MediaEditError: LocalizedError {
     case noInputs
     case engineUnavailable
+    case compositionEmpty
     case ffmpegMissing
     case ffmpegFailed(String)
 
@@ -193,6 +194,8 @@ enum MediaEditError: LocalizedError {
         switch self {
         case .noInputs:
             return String(localized: "Choose at least two clips to merge.")
+        case .compositionEmpty:
+            return "The timeline produced an empty composition — a text or media layer failed to render. Try again."
         case .engineUnavailable:
             return String(localized: "This file can't be processed by the built-in engine.")
         case .ffmpegMissing:

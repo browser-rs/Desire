@@ -1638,6 +1638,19 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   非对称 R↔B 交换 LUT 验过）；② 拆行内注释不能丢掉空子序列——`split(separator: "#")` 默认
   `omittingEmptySubsequences: true`，整行 `# comment` 会把注释正文当成数据行（harness 逮到过）。
   LUT 数据按 sRGB（伽马）空间查表（`CIColorCube` 的 `inputColorSpace`），非 0…1 输入域先折算。
+- **文字烧录的两个"看起来好了"的坑（v0.8.89 标题设计器）**：
+  ① **CGContext 位图信息必须匹配像素格式**：往 `kCVPixelFormatType_32BGRA` 缓冲里画
+  文字，`bitmapInfo` 必须是 `premultipliedFirst | byteOrder32Little`（内存里才是 BGRA）；
+  写成 `premultipliedLast`（RGBA 布局）会**红蓝互换**——白字完全看不出来，彩色标题
+  一上就暴雷（E2E 抽帧：红字导出成蓝字、蓝底变红底）。旧文字渲染一直白字，这 bug
+  藏了多版。
+  ② **ProRes 小视频生成偶发失败会静默毁掉导出**：`AVAssetWriterInputPixelBufferAdaptor.pixelBufferPool`
+  在并发编码压力下偶发为 nil，旧代码把它当"结束"→ 写 0 帧 → `finishWriting` 失败
+  （status=3）→ 文字层不进合成 → **空合成** → 导出被 -11838「不支持对此媒体执行该操作」
+  拒绝（诊断：`videopro export rejected: … tracks=[] compDuration=0`）。现在的三道防线：
+  池为 nil 时手动 `CVPixelBufferCreate`、连续分配失败才放弃、生成器串行化（`AsyncGate`）
+  + 单次重试 + 导出前空合成明确报错（`MediaEditError.compositionEmpty`，绝不静默出黑片）。
+  导出失败的 fault 日志会打每个轨道/段落的形态——`tracks=[]` 就是素材层没进合成。
 - **封闭实例会经 AppKit 的窗口位置自动保存写进真实偏好**（2026-11-30 偏好指纹核对逮到）：
   SwiftUI Window 场景的 `frameAutosaveName` 走 `UserDefaults.standard`，绕过 `AppPrefs` 隔离域，
   实例把自己居中的 900×632 覆盖进用户的 `NSWindow Frame main-AppWindow-1`。已在

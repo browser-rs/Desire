@@ -8741,6 +8741,60 @@ func testMediaEditCore() {
     check("LUT：坏行报错", TimelineCore.ColorLUT.parse("LUT_3D_SIZE 2\n0 0\n") == .failure(.badLine(2)))
     check("LUT：过大报错", TimelineCore.ColorLUT.parse("LUT_3D_SIZE 65\n") == .failure(.unsupportedSize(65)))
 
+    // ---- 标题样式（v0.8.89）----
+    typealias TS = TimelineCore.TitleStyle
+    let legacy = TS.legacy
+    check("标题：legacy = 白字黑描边 −3、底边 8%",
+          legacy.strokeWidth == -3 && legacy.strokeColor == "#000000"
+          && legacy.positionY == 0.08 && legacy.maxWidth == 0.84 && legacy.color == "#FFFFFF")
+    check("标题：钳制（字号/位置/描边）", {
+        var t = TS(); t.size = 9; t.positionX = -3; t.positionY = 7; t.strokeWidth = -99
+        let c = t.clamped()
+        return c.size == 0.4 && c.positionX == 0 && c.positionY == 1 && c.strokeWidth == -20
+    }())
+    check("标题：预设下三分之一（左对齐+背景）", {
+        let t = TS.applying(preset: .lowerThird, to: nil)
+        return t.alignment == .leading && t.background > 0.4 && t.positionX == 0.1 && t.preset == .lowerThird
+    }())
+    check("标题：预设字幕（描边+底部居中）", {
+        let t = TS.applying(preset: .subtitle, to: nil)
+        return t.strokeWidth == -4 && t.alignment == .center && t.positionY == 0.06 && t.background == 0
+    }())
+    check("标题：预设不动 LUT 类字段、记名", TS.applying(preset: .title, to: TS.legacy).preset == .title)
+    check("标题：缓存键随字段变化", {
+        var a = TS(); var b = a; b.color = "#FF0000"
+        return a.cacheKey != b.cacheKey
+    }())
+    check("标题：缓存键稳定", TS().cacheKey == TS().cacheKey)
+    // 布局：对齐/锚点/安全区
+    // 画面 1200×800，块 300×100
+    let centered = TimelineCore.TitleLayoutCore.origin(
+        blockWidth: 300, blockHeight: 100, renderWidth: 1200, renderHeight: 800,
+        style: TS(positionX: 0.5, positionY: 0.2))
+    check("标题布局：居中（x 对称、y 按底边）", abs(centered.x - 450) < 1e-6 && abs(centered.y - 160) < 1e-6)
+    let leading = TimelineCore.TitleLayoutCore.origin(
+        blockWidth: 300, blockHeight: 100, renderWidth: 1200, renderHeight: 800,
+        style: TS(alignment: .leading, positionX: 0.2, positionY: 0.2))
+    check("标题布局：左对齐锚左边", abs(leading.x - 240) < 1e-6)
+    let trailing = TimelineCore.TitleLayoutCore.origin(
+        blockWidth: 300, blockHeight: 100, renderWidth: 1200, renderHeight: 800,
+        style: TS(alignment: .trailing, positionX: 0.5, positionY: 0.2))
+    check("标题布局：右对齐锚右边", abs(trailing.x - 300) < 1e-6)
+    let clampedLow = TimelineCore.TitleLayoutCore.origin(
+        blockWidth: 300, blockHeight: 100, renderWidth: 1200, renderHeight: 800,
+        style: TS(positionX: 0, positionY: 0))
+    check("标题布局：安全区下限 = 5%", abs(clampedLow.x - 60) < 1e-6 && abs(clampedLow.y - 40) < 1e-6)
+    let clampedHigh = TimelineCore.TitleLayoutCore.origin(
+        blockWidth: 300, blockHeight: 100, renderWidth: 1200, renderHeight: 800,
+        style: TS(alignment: .leading, positionX: 1, positionY: 1))
+    check("标题布局：安全区上限（右/上）", abs(clampedHigh.x - 840) < 1e-6 && abs(clampedHigh.y - 660) < 1e-6)
+    let free = TimelineCore.TitleLayoutCore.origin(
+        blockWidth: 300, blockHeight: 100, renderWidth: 1200, renderHeight: 800,
+        style: TS(positionX: 0, positionY: 0, safeArea: false))
+    check("标题布局：关安全区可贴边", abs(free.x) < 1e-6 && abs(free.y) < 1e-6)
+    check("标题布局：文本框宽 = maxWidth×画宽",
+          abs(TimelineCore.TitleLayoutCore.textBoxWidth(renderWidth: 1200, style: TS(maxWidth: 0.5)) - 600) < 1e-6)
+
     // ---- 音量包络 ----
     var ev = TimelineCore.Project()
     let evTrack = ev.tracks.first { $0.kind == .audio }!

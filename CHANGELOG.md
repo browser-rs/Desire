@@ -6,6 +6,8 @@
 - 封闭测试实例不再写用户真实偏好里的窗口位置：SwiftUI 窗口场景的 frameAutosaveName 走 `UserDefaults.standard`、绕过隔离域，激活实例会把自己居中的 900×632 覆盖进 `NSWindow Frame main-AppWindow-1`（偏好指纹核对逮到）。封闭模式下清空自动保存名并 KVO 兜底，Agent 浮窗/白板面板同禁。
 - VideoPro 合成显式声明 bt709 色彩属性：内置合成器（YUV passthrough 改标）与 CI 合成器（真转换）现在按同一矩阵工作；未打标签的 SD 素材仍存在两路径 ±7/255 的既有权衡（调色 fixture 已改为显式 709，E2E 实测 identity LUT 差 1.04/255、预览抽帧 vs 导出抽帧差 0.33/255）。
 - VideoPro 文字烧录：文字画布位图信息改为匹配 32BGRA（`premultipliedFirst | byteOrder32Little`），修掉彩色标题红蓝互换；文字小视频生成不再把"像素缓冲池为 nil"当结束（并发编码压力下写 0 帧 → 空合成 → 导出 -11838 的根因），并加生成串行化/重试/空合成明确报错与导出失败轨道诊断日志。
+- VideoPro 音频混音三修：多音频轨时每条轨道误把**全工程**音频片段都插一遍（叠轨 + 音量坡重叠 → AVFoundation 抛 NSInvalidArgumentException，穿 async 帧把主 actor 打成僵尸——lldb 实证 "timeRange of a ramp must not overlap"）；闪避的 sidechain 区间其实只看本轨（现改为全工程其他音频片段）；音量坡按合成轨的实际时域钳制并对端点音量插值（素材比片段略短时的越界）。
+
 
 
 
@@ -16,6 +18,8 @@
 - VideoPro 关键帧动画：片段的位置 X/Y、缩放、旋转、不透明度可打关键帧（linear/easeIn/easeOut/easeInOut/hold），检查器按属性打帧/改值/调缓动、时间线菱形标记可拖动吸附播放头（⌃K 播放头处打帧）；命令 `keyframe`（add/move/remove/clear/list）、`state.capabilities` 自发现、`editTimeline` 每片段 `keyframes`。导出抽帧实证方向/曲线/裁边重定基（video-pro E2E keyframes 节 40/40）。
 - VideoPro 调色与 LUT：片段级曝光/对比/饱和/色温/色调/高光/阴影/锐化/暗角 + 内置滤镜（黑白/暖/冷/胶片/清晰）+ `.cube` 3D/1D LUT（导入复制进受管目录、强度混合）；命令 `color`（set/preset/clear/lut/lutoff）与 `frame`（预览同一条 compositor 抽帧成 PNG，Agent 可看）。有调色的工程切到 Core Image 自定义合成器（逐层调色后再合成，关键帧/转场/文字层照常），预览封顶 1080p、导出全分辨率。
 - VideoPro 标题设计器：文字片段可设字体/字重/字号/颜色/描边/阴影/背景/对齐/文本框宽度/位置/安全区，内置预设（下三分之一/字幕/标题/竖屏封面），检查器带位置拖拽盘（16:9 小画布拖动即改位置，安全区参考线），`titlestyle` 命令 + `addtext preset` + state `title`；预览与导出共用同一份烧录（ProRes 4444 小视频按样式绘制，缓存键含样式）。旧工程（无 titleStyle）保持历史观感。
+- VideoPro 声音与节奏：音频归一化（按源实测峰值把片段拉到目标 dBFS，−30…0，非破坏）、闪避/ducking（本片段在其他音频片段出声时自动压低，默认 −12 dB、进入/退出过渡）、速度曲线（视频片段从当前速度线性过渡到片尾目标速度，0.25–4×）；命令 `audionorm`/`duck`/`speedramp`、检查器按钮与速度曲线菜单、`addclip trackID` 可指定轨道；预览与导出共用同一条音量自动化（包络 × 归一化增益 × 闪避）。
+
 
 
 

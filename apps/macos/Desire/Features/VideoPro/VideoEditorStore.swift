@@ -493,6 +493,20 @@ final class VideoEditorStore: ObservableObject {
         scheduleDraftSave()
     }
 
+    // MARK: - 音频归一化 / 闪避 / 速度曲线（v0.8.89）
+
+    func setNormalize(_ targetDBFS: Double?, on clipID: UUID) {
+        commit(TimelineCore.setNormalize(project, clipID: clipID, targetDBFS: targetDBFS))
+    }
+
+    func setDucking(_ ducking: TimelineCore.Clip.Ducking?, on clipID: UUID) {
+        commit(TimelineCore.setDucking(project, clipID: clipID, ducking: ducking))
+    }
+
+    func setSpeedRamp(_ to: Double?, on clipID: UUID) {
+        commit(TimelineCore.setSpeedRamp(project, clipID: clipID, to: to))
+    }
+
     // MARK: - 标题样式（v0.8.89）
 
     /// 写入标题样式（nil = 恢复默认 legacy 观感）。
@@ -920,6 +934,37 @@ final class VideoEditorStore: ObservableObject {
         }
         func insert(_ source: AVAssetTrack, into track: AVMutableCompositionTrack,
                     clip: TimelineCore.Clip) {
+            // **速度曲线**（v0.8.89）：一段线性变速用分段常速近似——每段按当前
+            // 速度取源区间再缩放到同样的时间线长度（piecewise scaleTimeRange）。
+            if let rampTo = clip.speedRampTo, clip.duration > 0.05 {
+                let startSpeed = max(0.01, clip.speed)
+                let endSpeed = max(0.01, rampTo)
+                let steps = max(6, Int(clip.duration / 0.08))
+                let dt = clip.duration / Double(steps)
+                var sourceCursor = clip.sourceStart
+                for step in 0..<steps {
+                    let progress = (Double(step) + 0.5) / Double(steps)
+                    let speed = startSpeed + (endSpeed - startSpeed) * progress
+                    let sourceRange = CMTimeRange(
+                        start: CMTime(seconds: sourceCursor, preferredTimescale: 600),
+                        duration: CMTime(seconds: dt * speed, preferredTimescale: 600))
+                    let at = CMTime(seconds: clip.start + Double(step) * dt,
+                                    preferredTimescale: 600)
+                    do {
+                        try track.insertTimeRange(sourceRange, of: source, at: at)
+                        // 插入后该段在轨道上是 dt×speed 长，缩到 dt（轨道时间）。
+                        track.scaleTimeRange(
+                            CMTimeRange(start: at, duration: sourceRange.duration),
+                            toDuration: CMTime(seconds: dt, preferredTimescale: 600))
+                    } catch {
+                        Logger(subsystem: "me.siwi.Desire", category: "video").error(
+                            "videopro build: ramp insert failed clip=\(clip.label, privacy: .public) step=\(step) \(error.localizedDescription, privacy: .public)")
+                        return
+                    }
+                    sourceCursor += dt * speed
+                }
+                return
+            }
             let range = CMTimeRange(
                 start: CMTime(seconds: clip.sourceStart, preferredTimescale: 600),
                 duration: CMTime(seconds: clip.duration * clip.speed, preferredTimescale: 600))
@@ -961,21 +1006,40 @@ final class VideoEditorStore: ObservableObject {
                 guard let track = newTrack(.audio) else { continue }
                 let clipMix = projectTrack.muted
                     ? nil : AVMutableAudioMixInputParameters(track: track)
+                // 闪避的 sidechain 区间用**全工程其他音频片段**（volume > 0，含其他音频轨）；
+                // 但插入/音量坡只遍历**本轨片段**——曾把循环变量误换成全工程片段，
+                // 结果每条轨都插了一遍别人的片段 → 同一 mix 收到重叠坡 →
+                // NSInvalidArgumentException（穿 async 帧 = 主 actor 僵尸，lldb 实证
+                // "timeRange of a ramp must not overlap …"）。
+                let allAudioClips = project.tracks.filter { $0.kind == .audio }
+                    .flatMap(\.clips).sorted { $0.start < $1.start }
                 for clip in projectTrack.clips.sorted(by: { $0.start < $1.start }) {
                     guard let url = clip.sourceURL else { continue }
                     let asset = AVURLAsset(url: url)
                     if let source = try? await asset.loadTracks(withMediaType: .audio).first {
                         insert(source, into: track, clip: clip)
                     }
-                    // 音量自动化：包络（非空）与简单模式（基线+淡变）统一出自
-                    // TimelineCore.volumeRamps——预览与导出听到同一条包络。
+                    // 音量自动化：包络/淡变 × 归一化增益 × 闪避，统一出自
+                    // TimelineCore.audioRamps——预览与导出听到同一条曲线。
+                    let gain: Double
+                    if let target = clip.normalizeDBFS {
+                        if let analysis = await AudioAnalysis.analyze(url: url) {
+                            gain = AudioAnalysis.gain(peakDBFS: analysis.peakDBFS, targetDBFS: target)
+                        } else {
+                            gain = 1
+                        }
+                    } else {
+                        gain = 1
+                    }
+                    let duckIntervals = allAudioClips
+                        .filter { $0.id != clip.id && $0.volume > 0 }
+                        .map { (start: $0.start, end: $0.end) }
                     if let clipMix {
-                        for ramp in TimelineCore.volumeRamps(for: clip) {
-                            clipMix.setVolumeRamp(
-                                fromStartVolume: Float(ramp.from), toEndVolume: Float(ramp.to),
-                                timeRange: CMTimeRange(
-                                    start: CMTime(seconds: ramp.start, preferredTimescale: 600),
-                                    end: CMTime(seconds: ramp.end, preferredTimescale: 600)))
+                        // 坡钳到**该合成轨的实际时域**（素材比片段略短时，坡越界会抛
+                        // "timeRange of a ramp must not overlap"），端点音量按比例插值。
+                        for ramp in TimelineCore.audioRamps(for: clip, gain: gain,
+                                                            duckIntervals: duckIntervals) {
+                            Self.addVolumeRamp(ramp, to: clipMix, clampTo: track.timeRange)
                         }
                     }
                 }
@@ -1383,6 +1447,27 @@ final class VideoEditorStore: ObservableObject {
             previous = sample
         }
         return layer
+    }
+
+    /// 音量坡写入（钳到轨道时域、端点插值、跳过非有限值）。
+    private nonisolated static func addVolumeRamp(
+        _ ramp: (start: Double, end: Double, from: Double, to: Double),
+        to mix: AVMutableAudioMixInputParameters, clampTo range: CMTimeRange) {
+        guard ramp.from.isFinite, ramp.to.isFinite, range.duration.seconds > 0 else { return }
+        let trackStart = range.start.seconds
+        let trackEnd = range.end.seconds
+        let start = max(ramp.start, trackStart)
+        let end = min(ramp.end, trackEnd)
+        guard end > start + 1e-4 else { return }
+        let span = max(1e-9, ramp.end - ramp.start)
+        func value(at time: Double) -> Float {
+            let f = min(1, max(0, (time - ramp.start) / span))
+            return Float(ramp.from + (ramp.to - ramp.from) * f)
+        }
+        mix.setVolumeRamp(fromStartVolume: value(at: start), toEndVolume: value(at: end),
+                          timeRange: CMTimeRange(
+                            start: CMTime(seconds: start, preferredTimescale: 600),
+                            end: CMTime(seconds: end, preferredTimescale: 600)))
     }
 
     /// 图层采样（内置合成器与调色合成器共用）：时间线切段 [t0, t1] 内各时刻的

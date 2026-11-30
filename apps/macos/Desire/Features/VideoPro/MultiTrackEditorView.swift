@@ -528,6 +528,47 @@ struct MultiTrackEditorView: View {
                     }
                 }
             }
+            // 速度曲线（v0.8.89，视频片段）：片头 speed → 片尾目标速度线性过渡
+            if track.kind == .video, clip.sourceURL != nil {
+                Menu {
+                    Button(String(localized: "No Ramp")) { store.setSpeedRamp(nil, on: clip.id) }
+                    ForEach([0.5, 1, 2, 4], id: \.self) { end in
+                        Button(String(format: "→ %.2g×", end)) { store.setSpeedRamp(end, on: clip.id) }
+                    }
+                } label: {
+                    Text(clip.speedRampTo.map { String(format: "%.2g→%.2g×", clip.speed, $0) }
+                         ?? String(localized: "Speed Ramp"))
+                        .font(.system(size: 10))
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Capsule().fill(Color.secondary.opacity(0.14)))
+                }
+                .menuStyle(.button)
+                .buttonStyle(.borderless)
+                .fixedSize()
+                .help(String(localized: "Speed ramp: linearly change the playback speed to the end of the clip"))
+            }
+            // 音频：归一化 / 闪避（v0.8.89）
+            if track.kind == .audio, clip.sourceURL != nil {
+                Button {
+                    store.setNormalize(clip.normalizeDBFS == nil ? -1 : nil, on: clip.id)
+                } label: {
+                    Label(String(localized: "Normalize"), systemImage: "waveform.badge.plus")
+                        .font(.system(size: 10))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+                .tint(clip.normalizeDBFS == nil ? nil : .accentColor)
+                .help(String(localized: "Normalize the clip to −1 dBFS using its measured peak"))
+                Button {
+                    store.setDucking(clip.ducking == nil ? .init() : nil, on: clip.id)
+                } label: {
+                    Label(String(localized: "Duck"), systemImage: "waveform.path.ecg")
+                        .font(.system(size: 10))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+                .help(String(localized: "Duck this clip by −12 dB while other audio clips play"))
+            }
             // 转场（与后邻片段之间的交叉溶解）
             if track.kind == .video, store.hasSuccessor(of: clip.id) {
                 Button {

@@ -248,3 +248,24 @@
 - **测试口径调整**：文字默认观感从 CTLine 换成 framesetter（几何/描边一致），两字标题的
   纯白像素数 ~13（原 49）——关键帧淡出用例的计数阈值相应下调（判据仍是"有→半→无"）。
 - 待办：批 1 完成；下一批 2（声音与节奏：归一化/ducking/speed ramp → 标记/精剪）。
+
+## 批 2 实施记录（2026-11-30，件 7 完成）
+
+- **件 7 声音与节奏（完成）**：`Clip.normalizeDBFS`（归一化目标）/ `ducking`（闪避：幅度 dB +
+  进入/退出过渡）/ `speedRampTo`（速度曲线，平均速度参与源出点/裁切折算）。`AudioAnalysis`
+  用 AVAssetReader 读 PCM 浮点取峰值（按 URL+mtime 缓存，`gain()` 换算目标增益）。混音统一走
+  `TimelineCore.audioRamps(for:gain:duckIntervals:)`（包络/淡变 × 归一化增益 × 闪避，闪避边界
+  按毫秒断点分段线性，sidechain = **全工程其他音频片段**）。速度曲线在合成里分段常速近似
+  （piecewise scaleTimeRange，每段 80ms）。命令 `audionorm`/`duck`/`speedramp`、`addclip trackID`
+  指名轨道、state 三项、检查器按钮/菜单、工具与桥描述同步。
+- **验证（video-pro E2E audio 节 18/18）**：quiet（−11.8dB）归一化到 −1 → 导出峰值 **−0.7dB**；
+  闪避 −12dB → 人声段 440Hz 频段下降 **10.8dB**；速度曲线 1→2× → 时长 **2.998s**、中点亮度
+  **0.652**（常速对照 0.501）；错误回执 4 类。main 28/28、keyframes 40/40、color 32/32、
+  title 28/28、harness **4287/0**。
+- **踩坑（lldb 实证，已进 AGENTS.md）**：改音频循环时把"闪避 sidechain"的全工程片段列表误当
+  成插入循环的遍历源——每条音频轨都把别人的片段再插一遍，同一 mix 收到**重叠音量坡**，
+  AVFoundation 抛 NSInvalidArgumentException，沿 async 帧上行把主 actor 变成僵尸（桥无响应、
+  主线程空闲在 runloop、无崩溃报告）。规矩：插入/坡只遍历本轨片段，sidechain 才用全工程；
+  坡端按合成轨实际时域钳制并插值（素材比片段短 25ms 也会越界）。诊断路径：lldb 断
+  `objc_exception_throw` + `po $x0`（异常 reason 直接给出"ramp 重叠"）。
+- 待办：件 11 标记/章节 + ripple delete/roll/slip。

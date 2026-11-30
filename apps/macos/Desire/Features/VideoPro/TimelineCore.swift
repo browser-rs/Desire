@@ -49,6 +49,19 @@ nonisolated enum TimelineCore {
         var colorGrade: ColorGrade?
         /// 标题样式（v0.8.89）：文字片段专用；nil = 默认样式（旧工程不变）。
         var titleStyle: TitleStyle?
+        /// 音频归一化目标（dBFS；nil = 不归一化）。构建混音时按源峰值算增益。
+        var normalizeDBFS: Double?
+        /// 闪避（ducking）：本片段（音乐）在其他音频片段出声时自动压低。
+        var ducking: Ducking?
+        /// 速度曲线（v0.8.89）：片段从 speed 线性过渡到该值（nil = 恒定速度）。
+        var speedRampTo: Double?
+
+        /// 闪避参数：压低幅度（dB，负值）、进入/退出过渡时长（秒）。
+        struct Ducking: Codable, Equatable, Sendable {
+            var amountDB: Double = -12
+            var attack: Double = 0.25
+            var release: Double = 0.4
+        }
         var end: Double { start + duration }
 
         /// 关键帧属性（在 time 处的值；无关键帧取默认）。
@@ -57,8 +70,14 @@ nonisolated enum TimelineCore {
                            defaultValue: property.defaultValue)
         }
 
-        /// 源内出点（= 入点 + 时间线时长 × 速度）。
-        var sourceEnd: Double { sourceStart + duration * max(speed, 0.01) }
+        /// 源内出点（= 入点 + 时间线时长 × 速度；速度曲线按平均速度折算）。
+        var sourceEnd: Double { sourceStart + duration * effectiveAverageSpeed }
+
+        /// 平均速度：恒定 = speed；1→x 的线性曲线 = (speed + x)/2。
+        var effectiveAverageSpeed: Double {
+            guard let ramp = speedRampTo, ramp > 0 else { return max(speed, 0.01) }
+            return max(0.01, (max(speed, 0.01) + ramp) / 2)
+        }
 
         /// 钳制后的淡入淡出（各不超过时长一半）。
         var clampedFadeIn: Double { min(max(0, fadeIn), duration / 2) }
@@ -318,6 +337,76 @@ nonisolated enum TimelineCore {
     /// 片段的音量自动化 ramp 序列（绝对时间线秒）：有包络 = 相邻点连坡；
     /// 无包络 = 简单基线 + 淡入淡出坡。合成（预览/导出共用）按它调
     /// setVolumeRamp。
+    /// 片段的有效音量自动化（预览/导出共用一条）：包络/淡变 × 归一化增益 ×
+    /// 闪避（sidechain 区间，带进入/退出过渡）。断点采样后分段线性——乘积曲线在
+    /// 过渡段用线性近似，听感无差。
+    static func audioRamps(for clip: Clip, gain: Double = 1,
+                           duckIntervals: [(start: Double, end: Double)] = [])
+        -> [(start: Double, end: Double, from: Double, to: Double)] {
+        let base = volumeRamps(for: clip)
+        guard !base.isEmpty else { return [] }
+        let gain = min(16, max(0.05, gain))
+        guard let duck = clip.ducking else {
+            return base.map { (start: $0.start, end: $0.end, from: $0.from * gain, to: $0.to * gain) }
+        }
+        let clipped = duckIntervals.compactMap { interval -> (start: Double, end: Double)? in
+            let a = max(clip.start, interval.start)
+            let b = min(clip.end, interval.end)
+            return b > a + 1e-6 ? (a, b) : nil
+        }
+        guard !clipped.isEmpty else {
+            return base.map { (start: $0.start, end: $0.end, from: $0.from * gain, to: $0.to * gain) }
+        }
+        func baseVolume(at t: Double) -> Double {
+            for ramp in base where t >= ramp.start - 1e-6 && t <= ramp.end + 1e-6 {
+                let span = max(1e-9, ramp.end - ramp.start)
+                let f = min(1, max(0, (t - ramp.start) / span))
+                return ramp.from + (ramp.to - ramp.from) * f
+            }
+            return base.first?.from ?? 1
+        }
+        let factor = pow(10, min(0, duck.amountDB) / 20)
+        func duckFactor(at t: Double) -> Double {
+            var f = 1.0
+            for interval in clipped {
+                if t <= interval.start - duck.attack || t >= interval.end + duck.release { continue }
+                if t < interval.start {
+                    let progress = (t - (interval.start - duck.attack)) / max(1e-9, duck.attack)
+                    f *= 1 + (factor - 1) * progress
+                } else if t <= interval.end {
+                    f *= factor
+                } else {
+                    let progress = (t - interval.end) / max(1e-9, duck.release)
+                    f *= factor + (1 - factor) * progress
+                }
+            }
+            return f
+        }
+        var times: Set<Int> = []
+        func add(_ t: Double) {
+            times.insert(Int((min(max(t, clip.start), clip.end) * 1000).rounded()))
+        }
+        for ramp in base { add(ramp.start); add(ramp.end) }
+        for interval in clipped {
+            add(interval.start - duck.attack)
+            add(interval.start)
+            add(interval.end)
+            add(interval.end + duck.release)
+        }
+        let ticks = times.sorted()
+        guard ticks.count >= 2 else { return [] }
+        var ramps: [(start: Double, end: Double, from: Double, to: Double)] = []
+        for index in 0..<(ticks.count - 1) {
+            let start = Double(ticks[index]) / 1000
+            let end = Double(ticks[index + 1]) / 1000
+            guard end > start + 1e-6 else { continue }
+            let from = baseVolume(at: start) * gain * duckFactor(at: start)
+            let to = baseVolume(at: end) * gain * duckFactor(at: end)
+            ramps.append((start, end, from, to))
+        }
+        return ramps
+    }
+
     static func volumeRamps(for clip: Clip) -> [(start: Double, end: Double, from: Double, to: Double)] {
         let start = clip.start
         let end = clip.end
@@ -815,6 +904,38 @@ nonisolated enum TimelineCore {
             }
             return build(values: values, dimension: dimension, title: "identity", domainMin: 0, domainMax: 1)
         }
+    }
+
+    /// 归一化目标（dBFS）：钳到 −30…0；nil = 关闭。
+    static func setNormalize(_ project: Project, clipID: UUID, targetDBFS: Double?) -> Project? {
+        guard let (track, clip) = clip(project, withID: clipID), clip.sourceURL != nil else { return nil }
+        var updated = clip
+        updated.normalizeDBFS = targetDBFS.map { min(0, max(-30, $0)) }
+        return upsertClip(project, trackID: track.id, clip: updated)
+    }
+
+    /// 闪避：amountDB 钳到 −30…0；nil = 关闭。
+    static func setDucking(_ project: Project, clipID: UUID, ducking: Clip.Ducking?) -> Project? {
+        guard let (track, clip) = clip(project, withID: clipID), clip.sourceURL != nil else { return nil }
+        var updated = clip
+        if var value = ducking {
+            value.amountDB = min(0, max(-30, value.amountDB))
+            value.attack = min(2, max(0, value.attack))
+            value.release = min(3, max(0, value.release))
+            updated.ducking = value
+        } else {
+            updated.ducking = nil
+        }
+        return upsertClip(project, trackID: track.id, clip: updated)
+    }
+
+    /// 速度曲线：从当前 speed 线性过渡到 `to`（0.25…4；nil = 恒定）。
+    static func setSpeedRamp(_ project: Project, clipID: UUID, to: Double?) -> Project? {
+        guard let (track, clip) = clip(project, withID: clipID),
+              track.kind == .video, clip.sourceURL != nil else { return nil }
+        var updated = clip
+        updated.speedRampTo = to.map { min(4, max(0.25, $0)) }
+        return upsertClip(project, trackID: track.id, clip: updated)
     }
 
     /// 设置/清除片段调色（nil/中性 = 清除）。

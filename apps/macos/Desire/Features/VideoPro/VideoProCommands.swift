@@ -132,6 +132,12 @@ enum VideoProCommands {
                 return try await currentFrame(body, store: store)
             case "titlestyle":
                 return try titleStyleOp(body, store: store)
+            case "audionorm":
+                return try await audioNormOp(body, store: store)
+            case "duck":
+                return try duckOp(body, store: store)
+            case "speedramp":
+                return try speedRampOp(body, store: store)
             case "transition":
                 guard let left = Self.uuid(body["left"]),
                       let right = Self.uuid(body["right"]) else {
@@ -289,6 +295,9 @@ enum VideoProCommands {
                  "keyframes": keyframeDicts(clip),
                  "color": colorDict(clip.colorGrade),
                  "title": titleStyleDict(clip.titleStyle),
+                 "normalizeDBFS": clip.normalizeDBFS ?? NSNull(),
+                 "ducking": duckingDict(clip.ducking),
+                 "speedRampTo": clip.speedRampTo ?? NSNull(),
                  "selected": store.multiSelection.contains(clip.id) || store.selectedClipID == clip.id]
             }
         }
@@ -332,8 +341,9 @@ enum VideoProCommands {
     static let actionNames: [String] = [
         "state", "new", "addmedia", "addclip", "addtext", "split", "trim", "move",
         "delete", "select", "setclip", "envelope", "keyframe", "color", "frame",
-        "titlestyle", "transition", "track", "play", "zoom", "undo", "export",
-        "addsubtitles", "exportsubtitles", "draft", "save", "load",
+        "titlestyle", "audionorm", "duck", "speedramp", "transition", "track",
+        "play", "zoom", "undo", "export", "addsubtitles", "exportsubtitles",
+        "draft", "save", "load",
     ]
 
     /// 调色的 JSON 形态（state 用）：中性 = NSNull。
@@ -345,6 +355,12 @@ enum VideoProCommands {
                 "shadows": grade.shadows, "sharpen": grade.sharpen,
                 "vignette": grade.vignette, "preset": grade.preset.rawValue,
                 "lut": grade.lutPath, "lutIntensity": grade.lutIntensity]
+    }
+
+    /// 闪避参数的 JSON 形态（state 用）。
+    private static func duckingDict(_ ducking: TimelineCore.Clip.Ducking?) -> Any {
+        guard let ducking else { return NSNull() }
+        return ["amountDB": ducking.amountDB, "attack": ducking.attack, "release": ducking.release]
     }
 
     /// 标题样式的 JSON 形态（state 用）。
@@ -392,7 +408,20 @@ enum VideoProCommands {
         guard let kind: TimelineCore.TrackKind = kindName == "audio" ? .audio : (kindName == "video" ? .video : nil) else {
             throw VideoProError(message: "track must be video or audio")
         }
-        guard let track = store.project.tracks.first(where: { $0.kind == kind }) else {
+        // 可指名轨道（多条音频轨时按 id 落位）；不给就用该类别第一条。
+        let track: TimelineCore.Track
+        if let rawTrack = body["trackID"] as? String {
+            guard let trackID = UUID(uuidString: rawTrack),
+                  let named = store.project.tracks.first(where: { $0.id == trackID }) else {
+                throw VideoProError(message: "trackID not found")
+            }
+            guard named.kind == kind else {
+                throw VideoProError(message: "trackID kind mismatch (expected \(kindName))")
+            }
+            track = named
+        } else if let first = store.project.tracks.first(where: { $0.kind == kind }) {
+            track = first
+        } else {
             throw VideoProError(message: "no \(kindName) track")
         }
         let inPoint = max(0, Self.number(body["in"]) ?? 0)
@@ -771,6 +800,82 @@ enum VideoProCommands {
         }
         let saved = TimelineCore.clip(store.project, withID: id)?.1.titleStyle
         return ["ok": true, "title": titleStyleDict(saved ?? .legacy)]
+    }
+
+    /// 音频归一化（v0.8.89）：`targetDBFS`（−30…0，缺省 −1）或 `off:true` 关闭。
+    /// 只写目标值；增益在构建混音时按源峰值现算（预览/导出同源，不破坏原素材）。
+    private static func audioNormOp(_ body: [String: Any],
+                                    store: VideoEditorStore) async throws -> [String: Any] {
+        guard let id = Self.uuid(body["id"]) else {
+            throw VideoProError(message: "audionorm needs id (clip)")
+        }
+        guard let (_, clip) = clipPair(in: store.project, id: id),
+              let url = clip.sourceURL else {
+            throw VideoProError(message: "clip has no audio source")
+        }
+        if (body["off"] as? Bool) == true {
+            store.setNormalize(nil, on: id)
+            return ["ok": true, "normalizeDBFS": NSNull()]
+        }
+        let target = Self.number(body["targetDBFS"]) ?? -1
+        // 先分析一遍：没音轨时明确报错，别让用户以为归一化了。
+        guard let analysis = await AudioAnalysis.analyze(url: url) else {
+            throw VideoProError(message: "no audio track found in \(url.lastPathComponent)")
+        }
+        store.setNormalize(target, on: id)
+        let gain = AudioAnalysis.gain(peakDBFS: analysis.peakDBFS, targetDBFS: min(0, max(-30, target)))
+        return ["ok": true, "normalizeDBFS": min(0, max(-30, target)),
+                "sourcePeakDBFS": analysis.peakDBFS, "gainDB": 20 * log10(gain)]
+    }
+
+    /// 闪避（v0.8.89）：`amountDB`（−30…0，缺省 −12）、`attack`/`release`（秒）；
+    /// `off:true` 关闭。区间 = **其他音频片段**（音量 > 0）的时间范围。
+    private static func duckOp(_ body: [String: Any],
+                               store: VideoEditorStore) throws -> [String: Any] {
+        guard let id = Self.uuid(body["id"]) else {
+            throw VideoProError(message: "duck needs id (clip)")
+        }
+        guard let (_, clip) = clipPair(in: store.project, id: id), clip.sourceURL != nil else {
+            throw VideoProError(message: "clip has no audio source")
+        }
+        if (body["off"] as? Bool) == true {
+            store.setDucking(nil, on: id)
+            return ["ok": true, "ducking": NSNull()]
+        }
+        var ducking = clip.ducking ?? TimelineCore.Clip.Ducking()
+        if let amount = Self.number(body["amountDB"]) { ducking.amountDB = amount }
+        if let attack = Self.number(body["attack"]) { ducking.attack = attack }
+        if let release = Self.number(body["release"]) { ducking.release = release }
+        store.setDucking(ducking, on: id)
+        let saved = TimelineCore.clip(store.project, withID: id)?.1.ducking ?? ducking
+        return ["ok": true, "ducking": duckingDict(saved)]
+    }
+
+    /// 速度曲线（v0.8.89）：视频片段从当前 speed 线性过渡到 `to`（0.25–4）；
+    /// `off:true` 关闭。
+    private static func speedRampOp(_ body: [String: Any],
+                                    store: VideoEditorStore) throws -> [String: Any] {
+        guard let id = Self.uuid(body["id"]) else {
+            throw VideoProError(message: "speedramp needs id (clip)")
+        }
+        guard let (trackID, clip) = clipPair(in: store.project, id: id) else {
+            throw VideoProError(message: "clip not found")
+        }
+        guard TimelineCore.track(store.project, withID: trackID)?.kind == .video,
+              clip.sourceURL != nil else {
+            throw VideoProError(message: "speed ramp applies to video clips only")
+        }
+        if (body["off"] as? Bool) == true {
+            store.setSpeedRamp(nil, on: id)
+            return ["ok": true, "speedRampTo": NSNull()]
+        }
+        guard let to = Self.number(body["to"]) else {
+            throw VideoProError(message: "speedramp needs to (0.25...4)")
+        }
+        store.setSpeedRamp(to, on: id)
+        let saved = TimelineCore.clip(store.project, withID: id)?.1
+        return ["ok": true, "speed": saved?.speed ?? clip.speed,
+                "speedRampTo": saved?.speedRampTo ?? NSNull()]
     }
 
     /// 抽当前帧（v0.8.89）：预览同一条 compositor 渲染 PNG。`dataURI` 回给

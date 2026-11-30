@@ -1651,6 +1651,14 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   池为 nil 时手动 `CVPixelBufferCreate`、连续分配失败才放弃、生成器串行化（`AsyncGate`）
   + 单次重试 + 导出前空合成明确报错（`MediaEditError.compositionEmpty`，绝不静默出黑片）。
   导出失败的 fault 日志会打每个轨道/段落的形态——`tracks=[]` 就是素材层没进合成。
+- **音频混音：插入/音量坡只遍历"本轨片段"，sidechain 才用全工程**（v0.8.89，lldb 实证）：
+  多音频轨时把"全工程音频片段"误当插入循环的遍历源，会让每条轨都把别人的片段再插一遍——
+  同一 `AVMutableAudioMixInputParameters` 收到**重叠音量坡**，AVFoundation 抛
+  `NSInvalidArgumentException`（"The timeRange of a ramp must not overlap the timeRange of an
+  existing ramp"），沿 async 帧上行把**主 actor 变僵尸**（桥无响应、主线程空闲在 runloop、
+  无崩溃报告）。诊断：lldb 断 `objc_exception_throw` → `po $x0` 直接给出 reason；
+  breakpoint 要在触发前设好、用后台脚本注入复现命令。另外**音量坡要钳到合成轨的实际时域**
+  并插值端点（素材比片段短 25ms 也会越界）。插入/坡只遍历本轨；闪避 sidechain 用全工程。
 - **封闭实例会经 AppKit 的窗口位置自动保存写进真实偏好**（2026-11-30 偏好指纹核对逮到）：
   SwiftUI Window 场景的 `frameAutosaveName` 走 `UserDefaults.standard`，绕过 `AppPrefs` 隔离域，
   实例把自己居中的 900×632 覆盖进用户的 `NSWindow Frame main-AppWindow-1`。已在

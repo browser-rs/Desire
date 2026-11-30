@@ -12,10 +12,11 @@
      capabilities 与命令表零差异；
   6. 调色/LUT（v0.8.89）：曝光/色温/黑白/暗角、identity 与 R↔B LUT、预览抽帧
      vs 导出抽帧、调色与关键帧共存、错误回执；
-  7. 标题设计器（v0.8.89）：默认/预设/颜色/背景/描边/对齐/安全区，抽帧断言。
+  7. 标题设计器（v0.8.89）：默认/预设/颜色/背景/描边/对齐/安全区，抽帧断言；
+  8. 声音与节奏（v0.8.89）：归一化峰值 / 闪避频段 / 速度曲线斜率。
 
 它只创建并关闭**自己**的工具页标签，不碰用户已有标签；临时文件放 /tmp。
-用法：python3 tests/video-pro-e2e.py [main|keyframes|color|title]（缺省全跑）
+用法：python3 tests/video-pro-e2e.py [main|keyframes|color|title|audio]（缺省全跑）
 """
 import json
 import os
@@ -155,6 +156,10 @@ def main():
         section_title()
         close_created_tabs()
         return report()
+    if SECTION == "audio":
+        section_audio()
+        close_created_tabs()
+        return report()
 
     # 1) 命令全链路
     edit(action="new")
@@ -289,6 +294,8 @@ def main():
         section_color()
     if SECTION in ("all", "title"):
         section_title()
+    if SECTION in ("all", "audio"):
+        section_audio()
 
     close_created_tabs()
     return report()
@@ -909,6 +916,158 @@ def section_title():
     # capabilities
     caps = state().get("capabilities", [])
     check("capabilities 含 titlestyle", "titlestyle" in caps, caps)
+
+
+def make_audio_fixtures():
+    """归一化/闪避用的正弦素材：music 440Hz@-6dB、voice 880Hz@-6dB、quiet 440Hz@-20dB。"""
+    # lavfi 的 sine 振幅固定 1/8（−18dB）：volume=2.0 → −12dB（quiet）、4.0 → −6dB
+    specs = {
+        "quiet.m4a": ("sine=frequency=440:duration=3", "2.0"),
+        "music.m4a": ("sine=frequency=440:duration=3", "4.0"),
+        "voice.m4a": ("sine=frequency=880:duration=1", "4.0"),
+    }
+    for name, (src, volume) in specs.items():
+        path = os.path.join(TMP, name)
+        if os.path.exists(path):
+            os.remove(path)
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", src,
+                        "-af", f"volume={volume}", "-c:a", "aac", "-y", path], check=True)
+    # 亮度随时间线性升高的视频（速度曲线的斜率判据）
+    bright = os.path.join(TMP, "bright.mp4")
+    if os.path.exists(bright):
+        os.remove(bright)
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=black:s=320x180:d=3:r=24",
+                    "-vf", "geq=lum='255*T/3':cb=128:cr=128",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                    "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+                    "-y", bright], check=True)
+
+
+def audio_project(clips):
+    """clips: [(path, track, at)] 依次插入；第二条起的音频自动落到新音频轨。"""
+    edit(action="new")
+    audio_tracks = [t["id"] for t in state()["tracks"] if t["kind"] == "audio"]
+    for index, (path, track, at) in enumerate(clips):
+        payload = {"action": "addclip", "path": os.path.join(TMP, path), "track": track, "at": at}
+        if track == "audio":
+            while len(audio_tracks) <= index:
+                added = edit(action="track", op="add", kind="audio")
+                audio_tracks.append(added.get("id", ""))
+            payload["trackID"] = audio_tracks[index]
+        edit(**payload)
+    return state()["clips"]
+
+
+def volumedetect(path, start=None, duration=None, filters=None):
+    """ffmpeg volumedetect → (mean_volume, max_volume) dB。"""
+    cmd = ["ffmpeg", "-v", "info", "-nostats"]
+    if start is not None:
+        cmd += ["-ss", str(start)]
+    cmd += ["-i", path]
+    if duration is not None:
+        cmd += ["-t", str(duration)]
+    chain = filters or "anull"
+    cmd += ["-af", chain + ",volumedetect", "-f", "null", "-"]
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    text = result.stderr
+    def pick(label):
+        for line in text.splitlines():
+            if label in line:
+                try:
+                    return float(line.split(label)[-1].split()[0])
+                except ValueError:
+                    continue
+        return None
+    return pick("mean_volume:"), pick("max_volume:")
+
+
+def section_audio():
+    """声音与节奏：归一化峰值 / 闪避频段 / 速度曲线斜率（全是导出后测量）。"""
+    make_audio_fixtures()
+    # 1) 归一化：quiet（-20dB）→ 目标 -1dB，导出后峰值 ±1.5dB
+    clips = audio_project([("quiet.m4a", "audio", 0)])
+    clip = next(c for c in clips if c["kind"] == "audio")
+    r = edit(action="audionorm", id=clip["id"], targetDBFS=-1)
+    check("audionorm 回执带源峰值/增益", r.get("ok") and abs(r.get("sourcePeakDBFS", 0) + 12) < 2.5
+          and abs(r.get("gainDB", 0) - 11) < 2.5, r)
+    out = os.path.join(TMP, "audio_normalized.m4a")
+    if os.path.exists(out):
+        os.remove(out)
+    ex = edit(action="export", path=out)
+    check("归一化导出成功", ex.get("ok") is True and os.path.exists(out), ex)
+    if os.path.exists(out):
+        _, peak = volumedetect(out)
+        check("归一化后峰值 ≈ -1dBFS", peak is not None and abs(peak + 1) <= 1.5, peak)
+        _, raw_peak = volumedetect(os.path.join(TMP, "quiet.m4a"))
+        check("原始素材峰值 ≈ -12dBFS", raw_peak is not None and abs(raw_peak + 12) <= 3, raw_peak)
+    check("audionorm off 回执", edit(action="audionorm", id=clip["id"], off=True).get("ok") is True
+          and next(c for c in state()["clips"] if c["id"] == clip["id"])["normalizeDBFS"] in (None, ), "")
+    # 2) 闪避：music 全程 + voice 1–2s；music 闪避 −12dB → 440 频段在 1.2–1.8s 降 ≥8dB
+    clips = audio_project([("music.m4a", "audio", 0), ("voice.m4a", "audio", 1)])
+    music = next(c for c in clips if c["kind"] == "audio" and abs(c["start"]) < 0.05)
+    r = edit(action="duck", id=music["id"], amountDB=-12)
+    check("duck 回执", r.get("ok") and r.get("ducking", {}).get("amountDB") == -12, r)
+    out = os.path.join(TMP, "audio_ducked.m4a")
+    if os.path.exists(out):
+        os.remove(out)
+    ex = edit(action="export", path=out)
+    check("闪避导出成功", ex.get("ok") is True and os.path.exists(out), ex)
+    if os.path.exists(out):
+        band = "bandpass=f=440:width_type=h:w=50"
+        before, _ = volumedetect(out, start=0.4, duration=0.5, filters=band)
+        during, _ = volumedetect(out, start=1.2, duration=0.6, filters=band)
+        drop = (before - during) if (before is not None and during is not None) else None
+        check("闪避：人声段 440Hz 下降 ≥8dB", drop is not None and drop >= 8,
+              (before, during, drop))
+    # 3) 速度曲线：bright.mp4 1→2× → 时长 3s、中点亮度 ≈0.625（常速是 0.5）
+    edit(action="new")
+    edit(action="addclip", path=os.path.join(TMP, "bright.mp4"))
+    clip = next(c for c in state()["clips"] if c["kind"] == "video")
+    r = edit(action="speedramp", id=clip["id"], to=2)
+    check("speedramp 回执", r.get("ok") and r.get("speedRampTo") == 2, r)
+    out = os.path.join(TMP, "audio_ramp.mp4")
+    if os.path.exists(out):
+        os.remove(out)
+    ex = edit(action="export", path=out)
+    check("速度曲线导出成功", ex.get("ok") is True and os.path.exists(out), ex)
+    if os.path.exists(out):
+        duration = ffprobe_duration(out)
+        check("速度曲线：时长==时间线 3s", abs(duration - 3.0) < 0.15, duration)
+        mid = frame_bytes(out, 1.5)
+        if mid:
+            value = sum(mid) / len(mid)
+            check("速度曲线：中点亮度 ≈0.625（>0.56）", value / 255 > 0.56, round(value / 255, 3))
+        else:
+            check("速度曲线：中点亮度 ≈0.625（>0.56）", False, "no frame")
+    # 对照：无曲线时中点 = 0.5
+    edit(action="new")
+    edit(action="addclip", path=os.path.join(TMP, "bright.mp4"))
+    out2 = os.path.join(TMP, "audio_flat.mp4")
+    if os.path.exists(out2):
+        os.remove(out2)
+    ex = edit(action="export", path=out2)
+    if ex.get("ok") and os.path.exists(out2):
+        mid = frame_bytes(out2, 1.5)
+        value = sum(mid) / len(mid) if mid else -1
+        check("对照：常速中点亮度 ≈0.5", abs(value / 255 - 0.5) <= 0.08, round(value / 255, 3))
+    else:
+        check("对照：常速中点亮度 ≈0.5", False, ex)
+    # 错误回执
+    edit(action="new")
+    edit(action="addclip", path=os.path.join(TMP, "half.mp4"))   # 无音轨
+    silent = next(c for c in state()["clips"] if c["kind"] == "video")
+    check("audionorm：无音轨报错", "error" in edit(action="audionorm", id=silent["id"]), "")
+    edit(action="new")
+    edit(action="addtext", text="T", at=0, duration=1)
+    text_clip = next(c for c in state()["clips"] if c["kind"] == "text")
+    check("duck：文本片段报错", "error" in edit(action="duck", id=text_clip["id"]), "")
+    check("speedramp：文本片段报错", "error" in edit(action="speedramp", id=text_clip["id"], to=2), "")
+    clips = audio_project([("quiet.m4a", "audio", 0)])
+    audio_clip = next(c for c in clips if c["kind"] == "audio")
+    check("speedramp：音频片段报错", "error" in edit(action="speedramp", id=audio_clip["id"], to=2), "")
+    caps = state().get("capabilities", [])
+    check("capabilities 含 audionorm/duck/speedramp",
+          {"audionorm", "duck", "speedramp"}.issubset(set(caps)), caps)
 
 
 if __name__ == "__main__":

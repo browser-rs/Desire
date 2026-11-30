@@ -8741,6 +8741,67 @@ func testMediaEditCore() {
     check("LUT：坏行报错", TimelineCore.ColorLUT.parse("LUT_3D_SIZE 2\n0 0\n") == .failure(.badLine(2)))
     check("LUT：过大报错", TimelineCore.ColorLUT.parse("LUT_3D_SIZE 65\n") == .failure(.unsupportedSize(65)))
 
+    // ---- 音频自动化（v0.8.89）：增益 / 闪避 / 速度曲线 ----
+    var aclip = TimelineCore.Clip(start: 1, duration: 4, sourceURL: URL(fileURLWithPath: "/tmp/a.m4a"),
+                                  volume: 1)
+    let plainRamps = TimelineCore.audioRamps(for: aclip)
+    check("音频：恒定音量一条坡", plainRamps.count == 1 && plainRamps[0].from == 1 && plainRamps[0].to == 1)
+    let boosted = TimelineCore.audioRamps(for: aclip, gain: 2)
+    check("音频：增益乘进坡两端", boosted.count == 1 && boosted[0].from == 2 && boosted[0].to == 2)
+    check("音频：增益钳制", TimelineCore.audioRamps(for: aclip, gain: 999)[0].from == 16)
+    var ducked = aclip
+    ducked.ducking = .init(amountDB: -12, attack: 0.25, release: 0.4)
+    let duckRamps = TimelineCore.audioRamps(for: ducked, duckIntervals: [(start: 2, end: 3)])
+    check("音频：闪避产生多段坡（\(duckRamps.count) 段）", duckRamps.count >= 4)
+    func volumeAt(_ t: Double) -> Double {
+        for ramp in duckRamps where t >= ramp.start - 1e-6 && t <= ramp.end + 1e-6 {
+            let span = max(1e-9, ramp.end - ramp.start)
+            let f = min(1, max(0, (t - ramp.start) / span))
+            return ramp.from + (ramp.to - ramp.from) * f
+        }
+        return -1
+    }
+    let duckLevel = pow(10.0, -12.0 / 20.0)
+    check("音频：区间外全量（\(volumeAt(1.4)) / \(volumeAt(3.6))）",
+          abs(volumeAt(1.4) - 1) < 0.02 && abs(volumeAt(3.6) - 1) < 0.02)
+    check("音频：区间内压到 −12dB（\(volumeAt(2.5))）", abs(volumeAt(2.5) - duckLevel) < 0.02)
+    check("音频：进入过渡中点（\(volumeAt(1.875))）", abs(volumeAt(1.875) - (1 + duckLevel) / 2) < 0.03)
+    check("音频：区间不重叠时不闪避", {
+        TimelineCore.audioRamps(for: ducked, duckIntervals: [(start: 10, end: 12)])
+            .allSatisfy { abs($0.from - 1) < 0.02 && abs($0.to - 1) < 0.02 }
+    }())
+    // 速度曲线：平均速度/源出点
+    var ramped = TimelineCore.Clip(start: 0, duration: 4, sourceURL: URL(fileURLWithPath: "/tmp/v.mp4"),
+                                   speed: 1)
+    check("速度：无曲线平均速度 = speed", ramped.effectiveAverageSpeed == 1)
+    ramped.speedRampTo = 2
+    check("速度：1→2 平均 1.5", abs(ramped.effectiveAverageSpeed - 1.5) < 1e-9)
+    check("速度：源出点按平均速度", abs(ramped.sourceEnd - 4 * 1.5) < 1e-9)
+    var rampProject = TimelineCore.Project()
+    let rampTrack = rampProject.tracks.first { $0.kind == .video }!
+    let rampClip = TimelineCore.Clip(start: 0, duration: 2, sourceURL: URL(fileURLWithPath: "/tmp/r.mp4"))
+    rampProject = TimelineCore.upsertClip(rampProject, trackID: rampTrack.id, clip: rampClip) ?? rampProject
+    if let p = TimelineCore.setSpeedRamp(rampProject, clipID: rampClip.id, to: 9) { rampProject = p }
+    eq("速度：曲线钳到 4", TimelineCore.clip(rampProject, withID: rampClip.id)?.1.speedRampTo ?? 0, 4)
+    check("速度：曲线关闭", TimelineCore.setSpeedRamp(rampProject, clipID: rampClip.id, to: nil)
+        .flatMap { TimelineCore.clip($0, withID: rampClip.id)?.1.speedRampTo } == nil)
+    // 归一化/闪避写入口
+    var audioProject = TimelineCore.Project()
+    let audioTrack2 = audioProject.tracks.first { $0.kind == .audio }!
+    let music = TimelineCore.Clip(start: 0, duration: 3, sourceURL: URL(fileURLWithPath: "/tmp/m.m4a"))
+    audioProject = TimelineCore.upsertClip(audioProject, trackID: audioTrack2.id, clip: music) ?? audioProject
+    if let p = TimelineCore.setNormalize(audioProject, clipID: music.id, targetDBFS: 5) { audioProject = p }
+    eq("音频：归一化目标钳到 0", TimelineCore.clip(audioProject, withID: music.id)?.1.normalizeDBFS ?? -99, 0)
+    if let p = TimelineCore.setDucking(audioProject, clipID: music.id, ducking: .init(amountDB: -40, attack: 9, release: -1)) { audioProject = p }
+    let duck = TimelineCore.clip(audioProject, withID: music.id)?.1.ducking
+    check("音频：闪避参数钳制", duck?.amountDB == -30 && duck?.attack == 2 && duck?.release == 0)
+    check("音频：闪避关闭", TimelineCore.setDucking(audioProject, clipID: music.id, ducking: nil)
+        .flatMap { TimelineCore.clip($0, withID: music.id)?.1.ducking } == nil)
+    if let data = try? JSONEncoder().encode(audioProject),
+       let back = try? JSONDecoder().decode(TimelineCore.Project.self, from: data) {
+        check("音频：工程往返（归一化/闪避）", back == audioProject)
+    } else { check("音频：工程往返（归一化/闪避）", false) }
+
     // ---- 标题样式（v0.8.89）----
     typealias TS = TimelineCore.TitleStyle
     let legacy = TS.legacy

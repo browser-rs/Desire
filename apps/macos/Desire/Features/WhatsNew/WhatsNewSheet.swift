@@ -17,16 +17,16 @@ struct WhatsNewSheet: View {
     /// 每次发版更新为当版亮点（v0.8.26 / v0.8.46 两次漏过的坑——发版 checklist 固定项）。
     private var highlights: [Highlight] {
         [
-            .init(icon: "diamond", title: String(localized: "Keyframes on the timeline"),
-                  detail: String(localized: "Animate a clip's position, scale, rotation and opacity with five easings (linear, ease in/out, ease in-out, hold). Diamonds sit right on the timeline — drag them, snap to the playhead, and hit ⌃K to stamp a keyframe while you scrub. Trimming and splitting carry the animation with the content.")),
-            .init(icon: "camera.filters", title: String(localized: "Color grading and LUTs"),
-                  detail: String(localized: "Nine clip-level controls — exposure, contrast, saturation, temperature, tint, highlights, shadows, sharpening and vignette — plus built-in looks and .cube LUTs. Previews and exports go through the same Core Image compositor, and a frame tool lets the agent look at the result before and after.")),
-            .init(icon: "textformat.size", title: String(localized: "A real title designer"),
-                  detail: String(localized: "Titles get fonts, weights, stroke, shadow, background, alignment, wrapping and a safe area, with presets for lower thirds, subtitles, titles and vertical covers. Drag the position pad to place text exactly, then fine-tune it in the inspector.")),
-            .init(icon: "waveform", title: String(localized: "Sound that behaves"),
-                  detail: String(localized: "Normalize a clip to a target peak, auto-duck music under voice with adjustable attack and release, and ramp playback speed across a clip. Chapter markers, ripple delete/trim, roll and slip make the cut itself faster too.")),
-            .init(icon: "square.stack.3d.down.right", title: String(localized: "Deliverables, and speed"),
-                  detail: String(localized: "Large media gets a 960×540 proxy for smooth previews while exports always use the originals. Encoding presets give H.264, HEVC or ProRes with a real average bitrate, exports queue up serially, and a playback probe reports build time, dropped frames and memory so edits stay honest.")),
+            .init(icon: "rectangle.dashed", title: String(localized: "A project canvas"),
+                  detail: String(localized: "Pick the frame first: 1080p, 4K, vertical 9:16 or square, with its own frame rate and letterbox color. New projects adopt the first clip's frame; existing projects stay exactly as they were.")),
+            .init(icon: "rectangle.inset.filled", title: String(localized: "Framing, blend modes and image clips"),
+                  detail: String(localized: "Fit, fill or stretch each clip, mirror it, crop its edges, and blend it with multiply, screen, overlay and more. Drop in PNG, JPEG or HEIC stills (logos keep their transparency) and animate them with keyframes.")),
+            .init(icon: "rectangle.leftthird.inset.filled", title: String(localized: "Eight transitions, title animations, freeze and reverse"),
+                  detail: String(localized: "Dissolve, dip to black or white, wipes, pushes and zoom between adjacent clips; titles can type on, slide up or pop. Freeze any frame, reverse clips up to 30 seconds, and use back, bounce and elastic easings.")),
+            .init(icon: "waveform", title: String(localized: "Loudness, not just peaks"),
+                  detail: String(localized: "Normalize clips or the whole mix to -14, -16 or -23 LUFS with true-peak protection. And video clips now bring their own audio into the preview and the export.")),
+            .init(icon: "square.stack.3d.down.right", title: String(localized: "Recipes, ranges and segments"),
+                  detail: String(localized: "One step applies canvas, framing, transition, title, loudness and export preset (vertical social, podcast, product demo, YouTube). Export a time range or split at the markers into numbered files; the agent's offline renderer understands all of it.")),
         ]
     }
 

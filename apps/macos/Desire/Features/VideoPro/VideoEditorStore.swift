@@ -1251,6 +1251,17 @@ final class VideoEditorStore: ObservableObject {
         return await buildComposition(project: project, masterGain: pow(10, decibels / 20))
     }
 
+    /// 出片配方（v0.8.90）：只改设置、不重排时间线；一个撤销步； preset 存在才选中。
+    @discardableResult
+    func applyRecipe(_ recipe: TimelineCore.Recipe) -> String? {
+        let (updated, preset) = TimelineCore.applying(recipe, to: project) {
+            VideoExportPresetStore.shared.preset(named: $0) != nil
+        }
+        if updated != project { commit(updated) }
+        if let preset { selectedExportPresetName = preset }
+        return preset
+    }
+
     /// Store 侧：设/清整条混音的响度目标。
     func setProjectLoudness(_ target: Double?) {
         var updated = project
@@ -1272,7 +1283,9 @@ final class VideoEditorStore: ObservableObject {
                                                      masterGain: Double = 1) async -> (AVMutableComposition, AVMutableAudioMix?, ((CGSize) -> AVVideoComposition.Configuration)?) {
         let composition = AVMutableComposition()
         var mixParameters: [AVAudioMixInputParameters] = []
-        var videoClips: [(track: AVMutableCompositionTrack, clip: TimelineCore.Clip)] = []
+        // trackID = **工程轨 id**：转场只在同轨相邻片段之间成立；不同视频轨交叠 = 叠层
+        //（logo 盖在视频上），不淡入。
+        var videoClips: [(track: AVMutableCompositionTrack, clip: TimelineCore.Clip, trackID: UUID)] = []
         // 文字层（小视频段，ProRes 4444 带 alpha）——叠印进 videoComposition
         // 的 layerInstructions（z 顺序：追加在主视频层之后 = 在上）。
         var textLayers: [(track: AVMutableCompositionTrack, clip: TimelineCore.Clip)] = []
@@ -1332,6 +1345,12 @@ final class VideoEditorStore: ObservableObject {
                                                         preferredTimescale: 600))
             }
         }
+        // 闪避的 sidechain 区间用**全工程所有有声片段**（音频轨 + 视频轨的伴音，静帧除外）。
+        let allAudioClips = project.tracks
+            .filter { $0.kind == .audio || $0.kind == .video }
+            .flatMap(\.clips)
+            .filter { !$0.still }
+            .sorted { $0.start < $1.start }
         for projectTrack in project.tracks where !projectTrack.clips.isEmpty {
             switch projectTrack.kind {
             case .text:
@@ -1359,8 +1378,6 @@ final class VideoEditorStore: ObservableObject {
                 // 结果每条轨都插了一遍别人的片段 → 同一 mix 收到重叠坡 →
                 // NSInvalidArgumentException（穿 async 帧 = 主 actor 僵尸，lldb 实证
                 // "timeRange of a ramp must not overlap …"）。
-                let allAudioClips = project.tracks.filter { $0.kind == .audio }
-                    .flatMap(\.clips).sorted { $0.start < $1.start }
                 for clip in projectTrack.clips.sorted(by: { $0.start < $1.start }) {
                     guard let url = clip.sourceURL else { continue }
                     let asset = AVURLAsset(url: url)
@@ -1369,28 +1386,7 @@ final class VideoEditorStore: ObservableObject {
                     }
                     // 音量自动化：包络/淡变 × 归一化增益 × 闪避，统一出自
                     // TimelineCore.audioRamps——预览与导出听到同一条曲线。
-                    var gain: Double
-                    if let target = TimelineCore.clampLoudnessTarget(clip.loudnessTarget) {
-                        // LUFS（v0.8.90）：按片段实际用到的源区间测综合响度；增益受
-                        // 真峰值 ≤ −1 dBTP 约束（宁可响度不到，不做限幅）。
-                        let consumed = clip.duration * clip.effectiveAverageSpeed
-                        if let loud = await AudioLoudness.measure(url: url, start: clip.sourceStart,
-                                                                  length: consumed) {
-                            let decibels = LoudnessCore.normalizationGain(
-                                integrated: loud.integrated, truePeak: loud.truePeak, target: target)
-                            gain = pow(10, decibels / 20)
-                        } else {
-                            gain = 1
-                        }
-                    } else if let target = clip.normalizeDBFS {
-                        if let analysis = await AudioAnalysis.analyze(url: url) {
-                            gain = AudioAnalysis.gain(peakDBFS: analysis.peakDBFS, targetDBFS: target)
-                        } else {
-                            gain = 1
-                        }
-                    } else {
-                        gain = 1
-                    }
+                    var gain = await Self.audioGain(for: clip, url: url)
                     // 整条混音的响度（两遍法的第二遍）：所有片段同乘一个增益。
                     gain *= masterGain
                     let duckIntervals = allAudioClips
@@ -1426,14 +1422,35 @@ final class VideoEditorStore: ObservableObject {
                         stillClip.sourceStart = 0
                         stillClip.speed = 1
                         insert(source, into: track, clip: stillClip)
-                        videoClips.append((track, clip))
+                        videoClips.append((track, clip, projectTrack.id))
                         continue
                     }
                     // 预览用代理（若就绪）；导出传空映射 = 原片。
                     let asset = AVURLAsset(url: proxyMap[url.path] ?? url)
                     guard let source = try? await asset.loadTracks(withMediaType: .video).first else { continue }
                     insert(source, into: track, clip: clip)
-                    videoClips.append((track, clip))
+                    videoClips.append((track, clip, projectTrack.id))
+                    // 伴音（v0.8.90 修复存量缺陷）：视频片段自带的音轨此前**从未**进过
+                    // 合成——预览与导出里的视频片段都是静音的（只有音频轨片段有声）。
+                    // 音轨从**原片**取（代理不保证时长/音轨一致），一片段一条混音轨。
+                    // **同一文件必须复用同一个 AVAsset 实例**：同一 URL 开两个实例、各取
+                    // 一条轨插进同一个合成会报 -12780（最小宿主实证）——无代理时视频也
+                    // 用的这个实例，有代理时视频走代理文件、音频走原片（不同 URL 不冲突）。
+                    let audioAsset = proxyMap[url.path] == nil ? asset : AVURLAsset(url: url)
+                    if let audioSource = try? await audioAsset.loadTracks(withMediaType: .audio).first,
+                       let mixTrack = newTrack(.audio) {
+                        insert(audioSource, into: mixTrack, clip: clip)
+                        let mix = AVMutableAudioMixInputParameters(track: mixTrack)
+                        let gain = await Self.audioGain(for: clip, url: url) * masterGain
+                        let duckIntervals = allAudioClips
+                            .filter { $0.id != clip.id && $0.volume > 0 }
+                            .map { (start: $0.start, end: $0.end) }
+                        for ramp in TimelineCore.audioRamps(for: clip, gain: gain,
+                                                            duckIntervals: duckIntervals) {
+                            Self.addVolumeRamp(ramp, to: mix, clampTo: mixTrack.timeRange)
+                        }
+                        mixParameters.append(mix)
+                    }
                 }
             }
         }
@@ -1461,6 +1478,26 @@ final class VideoEditorStore: ObservableObject {
         return (composition, audioMix, configBuilder)
     }
 
+    /// 片段的音频增益：LUFS 目标优先（按实际用到的源区间测、真峰值 ≤ −1 dBTP 约束），
+    /// 其次峰值归一化，都没有 = 1。
+    private nonisolated static func audioGain(for clip: TimelineCore.Clip, url: URL) async -> Double {
+        if let target = TimelineCore.clampLoudnessTarget(clip.loudnessTarget) {
+            let consumed = clip.duration * clip.effectiveAverageSpeed
+            if let loud = await AudioLoudness.measure(url: url, start: clip.sourceStart, length: consumed) {
+                let decibels = LoudnessCore.normalizationGain(
+                    integrated: loud.integrated, truePeak: loud.truePeak, target: target)
+                return pow(10, decibels / 20)
+            }
+            return 1
+        }
+        if let target = clip.normalizeDBFS {
+            if let analysis = await AudioAnalysis.analyze(url: url) {
+                return AudioAnalysis.gain(peakDBFS: analysis.peakDBFS, targetDBFS: target)
+            }
+        }
+        return 1
+    }
+
     /// 渲染基准尺寸：画布优先；自动画布（nil）= 合成自然尺寸（旧行为）。
     nonisolated static func baseRenderSize(project: TimelineCore.Project, natural: CGSize) -> CGSize {
         if let canvas = project.canvas {
@@ -1475,7 +1512,7 @@ final class VideoEditorStore: ObservableObject {
     /// 不变，转场段给后段图层挂 opacity 0→1 坡。图层顺序 = 数组顺序，
     /// 后加的在上面（文字层追加在视频层之后）。
     private nonisolated static func buildVideoConfiguration(
-        clips: [(track: AVMutableCompositionTrack, clip: TimelineCore.Clip)],
+        clips: [(track: AVMutableCompositionTrack, clip: TimelineCore.Clip, trackID: UUID)],
         textLayers: [(track: AVMutableCompositionTrack, clip: TimelineCore.Clip)] = [],
         renderSize: CGSize, base: CGSize, canvas: TimelineCore.Canvas?) -> AVVideoComposition.Configuration {
         var config = AVVideoComposition.Configuration()
@@ -1501,8 +1538,12 @@ final class VideoEditorStore: ObservableObject {
         var outgoing: [UUID: (start: Double, duration: Double, type: TimelineCore.TransitionType)] = [:]
         if videoSorted.count > 1 {
             for index in 1..<videoSorted.count {
-                let prev = videoSorted[index - 1].clip
+                let prevEntry = videoSorted[index - 1]
                 let cur = videoSorted[index].clip
+                let prev = prevEntry.clip
+                // 同一工程轨才算转场：另一条视频轨上交叠的片段是叠层（logo/贴纸），
+                // 不该按交叠时长淡入（E61：logo 在 1s 处只有 60% 不透明度）。
+                guard prevEntry.trackID == videoSorted[index].trackID else { continue }
                 let overlap = max(0, prev.end - cur.start)
                 if overlap > 0.05 {
                     incoming[cur.id] = overlap
@@ -1518,12 +1559,12 @@ final class VideoEditorStore: ObservableObject {
         }
         // 指令必须从 0 起连续覆盖（工程开头有空格时也要有黑场指令）。
         addBoundary(0)
-        for (_, clip) in videoSorted { addBoundary(clip.start); addBoundary(clip.end) }
+        for entry in videoSorted { addBoundary(entry.clip.start); addBoundary(entry.clip.end) }
         for (_, clip) in textLayers { addBoundary(clip.start); addBoundary(clip.end) }
         // 转场终点也要是指令边界：闪黑/闪白只在该区间换底色。
         for (id, overlap) in incoming {
-            if let (_, clip) = videoSorted.first(where: { $0.clip.id == id }) {
-                addBoundary(clip.start + overlap)
+            if let entry = videoSorted.first(where: { $0.clip.id == id }) {
+                addBoundary(entry.clip.start + overlap)
             }
         }
         let ticks = boundaries.sorted()
@@ -1535,7 +1576,9 @@ final class VideoEditorStore: ObservableObject {
             textLayers.filter { $0.clip.start <= t0 + 1e-6 && $0.clip.end >= t1 - 1e-6 }
         }
         func activeVideo(_ t0: Double, _ t1: Double) -> [(track: AVMutableCompositionTrack, clip: TimelineCore.Clip)] {
-            videoSorted.reversed().filter { $0.clip.start <= t0 + 1e-6 && $0.clip.end >= t1 - 1e-6 }
+            videoSorted.reversed()
+                .filter { $0.clip.start <= t0 + 1e-6 && $0.clip.end >= t1 - 1e-6 }
+                .map { (track: $0.track, clip: $0.clip) }
         }
         func range(_ t0: Double, _ t1: Double) -> CMTimeRange {
             CMTimeRange(start: CMTime(seconds: t0, preferredTimescale: 600),
@@ -2349,7 +2392,8 @@ final class VideoEditorStore: ObservableObject {
     nonisolated static func export(project: TimelineCore.Project,
                                            progress: @escaping @Sendable (Double) -> Void,
                                            targetHeight: Double? = nil,
-                                           forceAudioOnly: Bool = false) async throws -> URL {
+                                           forceAudioOnly: Bool = false,
+                                           range: (start: Double, end: Double)? = nil) async throws -> URL {
         let (composition, audioMix, videoConfig) = await buildComposition(project: project)
         Logger(subsystem: "me.siwi.Desire", category: "video").info(
             "videopro export: composition duration=\(composition.duration.seconds, format: .fixed(precision: 3), privacy: .public) tracks=\(composition.tracks.map { "\($0.mediaType.rawValue):\($0.timeRange.start.seconds)-\($0.timeRange.end.seconds)" }.joined(separator: ","), privacy: .public)")
@@ -2426,6 +2470,11 @@ final class VideoEditorStore: ObservableObject {
         // 变速不变调（频谱算法，质量最高档）；音量/淡变自动化。
         session.audioTimePitchAlgorithm = .spectral
         session.audioMix = audioMix
+        if let range {
+            session.timeRange = CMTimeRange(
+                start: CMTime(seconds: max(0, range.start), preferredTimescale: 600),
+                end: CMTime(seconds: max(0.01, range.end), preferredTimescale: 600))
+        }
         try? FileManager.default.removeItem(at: destination)
         let stream = session.states(updateInterval: 0.25)
         let watcher = Task {

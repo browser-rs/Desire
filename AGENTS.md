@@ -1752,3 +1752,30 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   ` 顺序读压缩采样 → 倒序、`CMSampleBufferCreateCopyWithNewTiming` 重排时间戳 → 直通
   （`outputSettings: nil`）写 .mov。H.264 的 P/B 帧依赖前帧，倒着写必花屏，所以中间文件
   必须是帧内编码；≤30s 的上限来自中间文件与内存里的采样量。
+- **视频片段的伴音曾经从未进过合成**（2026-12-01 做分段导出时发现：所有视频导出都没有
+  音轨）。合成只插音频轨片段；视频片段的 `volume`/淡变一直是对空轨调坡。修法：视频分支
+  里从**原片**取音轨、一片段一条混音轨、复用同一个 `audioGain`。两个配套坑：
+  ① **同一文件的音视频必须来自同一个 AVAsset 实例**——同一 URL 开两个实例各取一条轨插进
+  同一个合成报 -12780（最小宿主实证），无代理时复用视频那个实例，有代理时音频走原片；
+  ② **泵里 append 之后别 `CMSampleBufferInvalidate`**：有音频输入时编码器仍在用的像素
+  缓冲被回收，写入器两个输入一起不再就绪、导出挂死（最小宿主 61/72 帧卡死，去掉即过）。
+  这条路径（预设导出 + 真实音轨）此前从未被跑过——视频工程都没音轨、音频工程走
+  AVAssetExportSession。泵现在有 30s 无进展保险（日志 `pump stalled`）。
+- **配方/转场类"改设置"的操作别走 `upsertClip`**：交叠形成后右片段与左片段重叠会被当冲突
+  拒绝，`TimelineCore.applying(recipe)` 与 `setIncomingTransition` 都直写数组；配方幂等靠
+  "只给尚无样式的文字片段套标题 + 只给相邻（不交叠）片段加转场"。
+- **响度的口径必须和导出一致：48 kHz 立体声**（2026-12-01 E63/E65 连偏两次才对上）：
+  BS.1770 下两个全幅通道比单声道多 3.01 LU——导出引擎把单声道混成立体声、测量却按源的
+  单声道读，归一化就偏 3 dB；音频预设原来走 AVAssetExportSession（保留单声道）又与视频
+  导出差 3 dB。现在：音频预设也走写入引擎（纯音频泵），`AudioLoudness.read` 强制 2ch。
+  三个配套坑：① 纯音频泵**以"读到末尾"退出**——写入器背压时 `isReadyForMoreMediaData`
+  暂为 false，据此收尾会把 6s 混音截成 2s；② `reader.status` 在读到末尾的瞬间可能仍是
+  `.reading`，别拿它当判据；③ `audioRamps` 的增益上限 16× 会把 −45 LUFS 归一到 −18
+  （要 27 dB）硬截在 −20.7，现 64×，回执 `gainCapped` 说明。
+- **转场只在同轨相邻片段之间成立**：另一条视频轨上交叠的片段是叠层（logo/贴纸），按交叠
+  时长淡入会让 logo 前 3 秒都是半透明（E61 抓到）。`buildVideoConfiguration` 的 incoming/
+  outgoing 表按**工程轨 id** 判定（`videoClips` 元组带 trackID）。
+- `/videopro/diag` 只认 **GET**（POST 回 unknown route）；压测脚本 `tests/videopro-soak.py`
+  （4K HEVC ×3 + 关键帧 + 调色 + 转场，循环播放、每 15s 采样；Debug 3 分钟：footprint
+  257→125MB 无增长、构建 ≤4.9ms、代理预览 1920×1080；丢帧字段 AVF 常常不落，别拿 null
+  当 0）。

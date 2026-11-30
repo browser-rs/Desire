@@ -25,6 +25,7 @@
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -203,6 +204,10 @@ def main():
         return report()
     if SECTION == "loudness":
         section_loudness()
+        close_created_tabs()
+        return report()
+    if SECTION == "delivery":
+        section_delivery()
         close_created_tabs()
         return report()
     if SECTION == "diag":
@@ -1458,6 +1463,12 @@ def section_export():
     check("capabilities 含 exportpreset", "exportpreset" in caps, caps)
 
 
+def ffprobe_stream_types(path):
+    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type",
+                          "-of", "csv=p=0", path], capture_output=True, text=True).stdout.strip()
+    return [line for line in out.splitlines() if line]
+
+
 def ffprobe_dims_fps(path):
     out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0",
                           "-show_entries", "stream=width,height,r_frame_rate",
@@ -2151,9 +2162,6 @@ def ebur128(path):
 def section_loudness():
     """LUFS 响度归一化（v0.8.90）：片段级（audionorm targetLUFS）与整条混音（loudness）。
     判据 = 导出产物用 ffmpeg ebur128 量的综合响度与真峰值。"""
-    import re as _re
-    global re
-    re = _re
     make_audio_fixtures()
     quiet = os.path.join(TMP, "quiet.m4a")      # 440Hz 单声道，实测 ≈ −15.7 LUFS / −11.8 dBTP
     music = os.path.join(TMP, "music.m4a")      # 更轻（volume 0.5）≈ −27.7 LUFS
@@ -2167,11 +2175,16 @@ def section_loudness():
     clip = next(c for c in state()["clips"] if c["kind"] == "audio")
     r = edit(action="audionorm", id=clip["id"], targetLUFS=-14)
     quiet_i, quiet_tp = ebur128(quiet)
-    check("audionorm targetLUFS 回执：实测与 ffmpeg 一致（±0.5）、增益 = 目标−响度、未受峰值限制",
+    # 应用按**导出口径（48k 立体声）**测：quiet.m4a 是单声道，立体声化后 BS.1770 多 3.01 LU
+    quiet_stereo = subprocess.run(["ffmpeg", "-v", "info", "-nostats", "-i", quiet, "-af",
+                                   "pan=stereo|c0=c0|c1=c0,ebur128=peak=true", "-f", "null", "-"],
+                                  capture_output=True, text=True).stderr
+    quiet_i_stereo = float(re.findall(r"I:\s+(-?[\d.]+) LUFS", quiet_stereo)[-1])
+    check("audionorm targetLUFS 回执：实测 = ffmpeg 立体声口径（±0.5）、增益 = 目标−响度、未受峰值限制",
           r.get("ok") is True and quiet_i is not None
-          and abs(r.get("integratedLUFS", 99) - quiet_i) <= 0.5
-          and abs(r.get("gainDB", 99) - (-14 - quiet_i)) <= 0.5 and r.get("peakLimited") is False,
-          (r, quiet_i, quiet_tp))
+          and abs(r.get("integratedLUFS", 99) - quiet_i_stereo) <= 0.5
+          and abs(r.get("gainDB", 99) - (-14 - quiet_i_stereo)) <= 0.5 and r.get("peakLimited") is False,
+          (r, quiet_i, quiet_i_stereo, quiet_tp))
     after = next(c for c in state()["clips"] if c["id"] == clip["id"])
     check("state：loudnessTarget=-14 且峰值归一化清空", after["loudnessTarget"] == -14
           and after["normalizeDBFS"] is None, after)
@@ -2231,6 +2244,99 @@ def section_loudness():
     check("无音轨报错", "error" in edit(action="audionorm", id=silent["id"], targetLUFS=-14), "")
     check("loudness 缺目标报错", "error" in edit(action="loudness", op="set"), "")
     check("capabilities 含 loudness", "loudness" in state().get("capabilities", []), "")
+
+
+def section_delivery():
+    """区间/分段导出 + 出片配方（v0.8.90）。判据 = 产物 ffprobe 时长/尺寸 + ebur128 + 抽帧。"""
+    a = os.path.join(TMP, "a.mp4")
+    b = os.path.join(TMP, "b.mp4")
+    # 1) 区间导出：3s 红片只导 1–2s
+    edit(action="new")
+    edit(action="addclip", path=a, at=0)
+    out = canvas_export("range_1_2.mp4", preset={"codec": "h264", "height": 180, "videoBitrateKbps": 1000})
+    # 上面这次是整条（对照）；下面带 in/out
+    r = edit(action="export", path=os.path.join(TMP, "range_out.mp4"),
+             preset={"codec": "h264", "height": 180, "videoBitrateKbps": 1000}, **{"in": 1, "out": 2})
+    check("区间导出回执", r.get("ok") is True and os.path.exists(os.path.join(TMP, "range_out.mp4")), r)
+    if os.path.exists(os.path.join(TMP, "range_out.mp4")):
+        d = ffprobe_duration(os.path.join(TMP, "range_out.mp4"))
+        check("区间导出时长 ≈1s", abs(d - 1.0) < 0.15, d)
+        # 1–2s 之间红片仍是纯红（a.mp4 全程红）；对照整条 3s
+        check("整条对照 3s", abs(ffprobe_duration(out) - 3.0) < 0.15, ffprobe_duration(out))
+        # 视频片段的伴音进导出（v0.8.90 修的存量缺陷：此前视频导出全都没有音轨）
+        types = ffprobe_stream_types(os.path.join(TMP, "range_out.mp4"))
+        check("视频片段伴音进入导出（a.mp4 的 440Hz）", types == ["video", "audio"], types)
+    r = edit(action="export", path=os.path.join(TMP, "range_bad.mp4"), preset={"codec": "h264"}, **{"in": 2, "out": 1})
+    check("in ≥ out 时按整条导出（不报错）", r.get("ok") is True and abs(ffprobe_duration(os.path.join(TMP, "range_bad.mp4")) - 3.0) < 0.2, r)
+    # 2) 分段导出：两个标记 1s / 2.5s → 三段 1 / 1.5 / 0.5
+    edit(action="marker", op="add", at=1, name="Intro")
+    edit(action="marker", op="add", at=2.5, name="Outro")
+    r = edit(action="exportsegments", name="seg", directory=TMP,
+             preset={"codec": "h264", "height": 180, "videoBitrateKbps": 1000})
+    check("分段导出回执 3 段", r.get("ok") is True and len(r.get("segments") or []) == 3, r)
+    segs = r.get("segments") or []
+    if len(segs) == 3:
+        durations = [ffprobe_duration(s["path"]) for s in segs]
+        check("分段时长 1 / 1.5 / 0.5（±0.15）", abs(durations[0] - 1.0) < 0.15 and abs(durations[1] - 1.5) < 0.15
+              and abs(durations[2] - 0.5) < 0.2, durations)
+        check("分段命名 -01/-02/-03", all(s["path"].endswith("seg-%02d.mp4" % (i + 1)) for i, s in enumerate(segs)),
+              [s["path"] for s in segs])
+        check("分段总时长守恒（≈3s）", abs(sum(durations) - 3.0) < 0.35, sum(durations))
+    check("分段入队回执（queued）", (edit(action="exportsegments", name="segq", directory=TMP, queue=True,
+                                          preset={"codec": "h264", "height": 180, "videoBitrateKbps": 1000}).get("segments") or [{}])[0].get("queued") is True)
+    deadline = time.time() + 60
+    while time.time() < deadline:
+        states = [e["state"] for e in state().get("exportQueue", [])]
+        if states and all(s in ("done", "failed", "cancelled") for s in states):
+            break
+        time.sleep(2)
+    segq = [e for e in state().get("exportQueue", []) if e["name"].startswith("segq-")]
+    # 队列台账跨运行累积：只要求本次的 3 段（最后三条）都 done
+    check("入队分段全部完成", len(segq) >= 3 and all(e["state"] == "done" for e in segq[-3:]), segq[-3:])
+    check("无标记时分段报错", "error" in (lambda: (edit(action="new"), edit(action="addclip", path=a),
+                                                edit(action="exportsegments", name="x", directory=TMP,
+                                                     preset={"codec": "h264", "height": 180}))[2])(), "")
+    # 3) 配方：横屏两段 + 标题 → 竖屏社媒（1080×1920、fill、闪黑、标题 pop、−14 LUFS、预设选中）
+    edit(action="new")
+    edit(action="addclip", path=a, at=0)
+    edit(action="addclip", path=b, at=3)
+    edit(action="addtext", text="HELLO", at=0, duration=2)
+    r = edit(action="recipe", op="apply", name="vertical-social")
+    check("recipe apply 回执", r.get("ok") is True and r.get("exportPreset") == "H.264 1080p", r)
+    s = state()
+    check("配方：画布竖屏 + 全部 fill + 闪黑 + 标题样式 + 响度 + 预设选中",
+          (s.get("canvas") or {}).get("height") == 1920 and s.get("loudnessTarget") == -14
+          and all(c["fit"] == "fill" for c in s["clips"] if c["kind"] == "video")
+          and any(c["incomingTransition"] == "dipToBlack" for c in s["clips"])
+          and (next(c for c in s["clips"] if c["kind"] == "text")["title"] or {}).get("animation") == "pop"
+          and s.get("selectedExportPreset") == "H.264 1080p",
+          {k: s.get(k) for k in ("canvas", "loudnessTarget", "selectedExportPreset")})
+    check("配方：时间线未重排（两段总长 6 − 0.6 交叠）", abs(s["duration"] - 5.4) < 0.1, s["duration"])
+    # 整条混音响度只走预设导出（两遍法在 composed(for:) 里；旧路径不应用）——配方已选中
+    # "H.264 1080p"，这里显式用同参数的预设导出。
+    out = os.path.join(TMP, "recipe_social.mp4")
+    if os.path.exists(out):
+        os.remove(out)
+    r = edit(action="export", path=out, preset={"codec": "h264", "height": 1080, "videoBitrateKbps": 4000})
+    check("配方导出成功", r.get("ok") is True and os.path.exists(out), r)
+    w, h, _ = ffprobe_dims_fps(out)
+    check("配方导出 1080×1920", (w, h) == (1080, 1920), (w, h))
+    integrated, peak = ebur128(out)
+    check("配方导出 ≈ −14 LUFS（整条混音响度随预设导出生效）", integrated is not None and abs(integrated + 14) <= 0.8,
+          (integrated, peak))
+    # 4) 配方 list / export / 自定义 JSON apply
+    r = edit(action="recipe", op="list")
+    check("recipe list 四款", len(r.get("recipes") or []) == 4, r)
+    path = os.path.join(TMP, "recipe.json")
+    r = edit(action="recipe", op="export", name="podcast-video", path=path)
+    check("recipe export 写 JSON", r.get("ok") is True and os.path.exists(path), r)
+    r = edit(action="recipe", op="apply", path=path)
+    check("recipe apply(JSON)：画布 1080p、溶解", r.get("ok") is True
+          and (state().get("canvas") or {}).get("width") == 1920
+          and any(c["incomingTransition"] == "dissolve" for c in state()["clips"]), r)
+    check("recipe apply 未知名字报错", "error" in edit(action="recipe", op="apply", name="nope"), "")
+    check("capabilities 含 recipe/exportsegments",
+          {"recipe", "exportsegments"} <= set(state().get("capabilities", [])), "")
 
 
 def section_diag():

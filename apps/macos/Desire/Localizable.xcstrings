@@ -126835,6 +126835,236 @@
           }
         }
       }
+    },
+    "A project canvas":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"A project canvas"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"工程画布"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"工程畫布"
+          }
+        }
+      }
+    },
+    "Pick the frame first: 1080p, 4K, vertical 9:16 or square, with its own frame rate and letterbox color. New projects adopt the first clip's frame; existing projects stay exactly as they were.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Pick the frame first: 1080p, 4K, vertical 9:16 or square, with its own frame rate and letterbox color. New projects adopt the first clip's frame; existing projects stay exactly as they were."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"先定画幅：1080p、4K、竖屏 9:16 或方形，各带自己的帧率与留边颜色。新工程自动采纳第一段素材的画幅；旧工程保持原样。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"先定畫幅：1080p、4K、豎屏 9:16 或方形，各帶自己的幀率與留邊顏色。新工程自動採納第一段素材的畫幅；舊工程保持原樣。"
+          }
+        }
+      }
+    },
+    "Framing, blend modes and image clips":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Framing, blend modes and image clips"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"构图、混合模式与图片片段"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"構圖、混合模式與圖片段"
+          }
+        }
+      }
+    },
+    "Fit, fill or stretch each clip, mirror it, crop its edges, and blend it with multiply, screen, overlay and more. Drop in PNG, JPEG or HEIC stills (logos keep their transparency) and animate them with keyframes.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Fit, fill or stretch each clip, mirror it, crop its edges, and blend it with multiply, screen, overlay and more. Drop in PNG, JPEG or HEIC stills (logos keep their transparency) and animate them with keyframes."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"每个片段可留边、铺满或拉伸，可镜像、裁边，还能用正片叠底、滤色、叠加等混合模式。PNG/JPEG/HEIC 图片直接拖进时间线（logo 保留透明），并用关键帧做运镜。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"每個片段可留邊、鋪滿或拉伸，可鏡像、裁邊，還能用正片疊底、濾色、疊加等混合模式。PNG/JPEG/HEIC 圖片直接拖進時間線（logo 保留透明），並用關鍵幀做運鏡。"
+          }
+        }
+      }
+    },
+    "Eight transitions, title animations, freeze and reverse":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Eight transitions, title animations, freeze and reverse"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"八种转场、标题动画、定格与倒放"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"八種轉場、標題動畫、定格與倒放"
+          }
+        }
+      }
+    },
+    "Dissolve, dip to black or white, wipes, pushes and zoom between adjacent clips; titles can type on, slide up or pop. Freeze any frame, reverse clips up to 30 seconds, and use back, bounce and elastic easings.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Dissolve, dip to black or white, wipes, pushes and zoom between adjacent clips; titles can type on, slide up or pop. Freeze any frame, reverse clips up to 30 seconds, and use back, bounce and elastic easings."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"相邻片段之间可选溶解、闪黑/闪白、擦除、推拉与缩放；标题能打字机、上滑或弹出。任意一帧可定格，30 秒内的片段可倒放，缓动新增回冲、弹跳与弹性。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"相鄰片段之間可選溶解、閃黑/閃白、擦除、推拉與縮放；標題能打字機、上滑或彈出。任意一幀可定格，30 秒內的片段可倒放，緩動新增回沖、彈跳與彈性。"
+          }
+        }
+      }
+    },
+    "Loudness, not just peaks":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Loudness, not just peaks"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"响度，不只是峰值"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"響度，不只是峰值"
+          }
+        }
+      }
+    },
+    "Normalize clips or the whole mix to -14, -16 or -23 LUFS with true-peak protection. And video clips now bring their own audio into the preview and the export.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Normalize clips or the whole mix to -14, -16 or -23 LUFS with true-peak protection. And video clips now bring their own audio into the preview and the export."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"片段或整条混音可归一到 −14、−16 或 −23 LUFS，带真峰值保护。视频片段的伴音现在会进入预览与导出。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"片段或整條混音可歸一到 −14、−16 或 −23 LUFS，帶真峰值保護。視頻片段的伴音現在會進入預覽與導出。"
+          }
+        }
+      }
+    },
+    "Recipes, ranges and segments":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Recipes, ranges and segments"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"配方、区间与分段"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"配方、區間與分段"
+          }
+        }
+      }
+    },
+    "One step applies canvas, framing, transition, title, loudness and export preset (vertical social, podcast, product demo, YouTube). Export a time range or split at the markers into numbered files; the agent's offline renderer understands all of it.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"One step applies canvas, framing, transition, title, loudness and export preset (vertical social, podcast, product demo, YouTube). Export a time range or split at the markers into numbered files; the agent's offline renderer understands all of it."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"一步套用画幅、构图、转场、标题、响度与导出预设（竖屏社媒、播客、产品演示、YouTube）。可只导出一段，或按标记切成编号文件；Agent 的离线渲染全部支持。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"一步套用畫幅、構圖、轉場、標題、響度與導出預設（豎屏社媒、播客、產品演示、YouTube）。可只導出一段，或按標記切成編號文件；Agent 的離線渲染全部支持。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

@@ -7,5 +7,5 @@
   "bigPageDomNodesMax": 40000,
   "videoproPreviewBuildMs4K": 60,
   "videoproFootprintMB4K": 420,
-  "_videoproComment": "Release 口径实测（v0.8.89，2026-11-30）：4K HEVC 单轨 + 代理预览，合成构建 1.2ms、footprint 154MB、渲染 960x540；阈值为 50x/2.7x 余量。10 分钟 4K 多轨 soak 未跑（记录在规划稿）。"
+  "_videoproComment": "Release 口径实测：4K HEVC 单轨 + 代理预览（v0.8.89，2026-11-30）合成构建 1.2ms、footprint 154MB、渲染 960x540；阈值为 50x/2.7x 余量。v0.8.90（2026-12-01）画布工程预览改按短边封顶 1080 → 4K 渲染 1920x1080。3 分钟 4K 三段 soak（tests/videopro-soak.py：HEVC×3 + 关键帧 + 调色 + 转场，代理预览）Release 实测：footprint 254→209MB 无增长、合成构建 ≤5.4ms、无停顿；丢帧字段 AVF 常不落（null）。"
 }

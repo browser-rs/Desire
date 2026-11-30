@@ -1044,6 +1044,15 @@ c.addEventListener('click', function(ev) {
                 elif n == 4: emit_vf("vl5", "export", {"path": os.path.join(fixture_dir, "e63.m4a"),
                                                         "preset": {"codec": "audio"}})
                 else: reply_vf("VLOUD-DONE")
+            elif "VRECIPE" in mode_text:
+                if n == 0: emit_vf("vr1", "new")
+                elif n == 1: emit_vf("vr2", "addclip", {"path": clip})
+                elif n == 2: emit_vf("vr3", "addclip", {"path": os.path.join(fixture_dir, "clipb.mp4"), "at": 3})
+                elif n == 3: emit_vf("vr4", "addtext", {"text": "RECIPE", "at": 0, "duration": 2})
+                elif n == 4: emit_vf("vr5", "recipe", {"op": "apply", "name": "vertical-social"})
+                elif n == 5: emit_vf("vr6", "export", {"path": os.path.join(fixture_dir, "e65.mp4"),
+                                                        "preset": {"codec": "h264", "height": 1080, "videoBitrateKbps": 4000}})
+                else: reply_vf("VRECIPE-DONE")
             elif "VFREEZE" in mode_text:
                 if n == 0: emit_vf("vf10", "new")
                 elif n == 1: emit_vf("vf11", "addclip", {"path": os.path.join(fixture_dir, "ramp.mp4")})
@@ -4120,6 +4129,31 @@ def case_video_freeze_reverse():
         check("E64 倒放：起亮终暗", False, "no export b")
 
 
+def case_video_recipe():
+    """E65 出片配方（本地专属 EVAL_E65=1）：横屏灰片 + 红片 + 标题 → 一句话竖屏社媒：
+    1080×1920、fill、闪黑、标题 pop、−14 LUFS（a/b 片段无音轨 → 响度断言跳过）。"""
+    ensure_video_editor()
+    msgs = run_case("EVAL-VIDEOFIX VRECIPE 做成竖屏社媒版")
+    assistant = last_assistant(msgs)
+    check("E65 模型收尾", (assistant.get("content") or "") == "VRECIPE-DONE")
+    state = bridge("POST", "/video/edit", body={"action": "state"})
+    check("E65 state：竖屏画布/fill/闪黑/标题 pop/预设选中",
+          (state.get("canvas") or {}).get("height") == 1920
+          and all(c["fit"] == "fill" for c in state["clips"] if c["kind"] == "video")
+          and any(c.get("incomingTransition") == "dipToBlack" for c in state["clips"])
+          and (next((c["title"] for c in state["clips"] if c["kind"] == "text"), {}) or {}).get("animation") == "pop"
+          and state.get("selectedExportPreset") == "H.264 1080p",
+          {k: state.get(k) for k in ("canvas", "selectedExportPreset")})
+    out = os.path.join(workdir, "e65.mp4")
+    w, h, _ = vv_ffprobe_dims_fps(out) if os.path.exists(out) else (0, 0, "")
+    check("E65 导出 1080×1920", (w, h) == (1080, 1920), (w, h))
+    if os.path.exists(out):
+        # 216×384 取样（108 宽的缩图里 5% 字号只剩 3px 高，白像素数会被采样吃掉）
+        buf = vv_frame(out, 1.0, 216, 384)
+        light = sum(1 for i in range(0, len(buf), 3) if buf[i] > 200 and buf[i + 1] > 200 and buf[i + 2] > 200)
+        check("E65 标题已烧进画面", light > 20, light)
+
+
 CASES = [("E1 plain-echo", case_plain_echo),
          ("E2 fail-convention", case_fail_convention),
          ("E3 redaction", case_redaction),
@@ -4171,6 +4205,7 @@ CASES = [("E1 plain-echo", case_plain_echo),
          ("E62 video-transition（本地专属，EVAL_E62=1 开启）", case_video_transition),
          ("E63 video-loudness（本地专属，EVAL_E63=1 开启）", case_video_loudness),
          ("E64 video-freeze-reverse（本地专属，EVAL_E64=1 开启）", case_video_freeze_reverse),
+         ("E65 video-recipe（本地专属，EVAL_E65=1 开启）", case_video_recipe),
          ("E49 on-device-translation（本地专属，EVAL_E49=1 开启；需系统语言包）",
           case_system_translation),
          ("E50 translate-text-tool（本地专属，EVAL_E50=1 开启）",
@@ -4269,12 +4304,13 @@ def main():
                 continue
             if case in (case_video_keyframes, case_video_color, case_video_title,
                         case_video_contract, case_video_canvas, case_video_blend_image,
-                        case_video_transition, case_video_loudness, case_video_freeze_reverse):
+                        case_video_transition, case_video_loudness, case_video_freeze_reverse,
+                        case_video_recipe):
                 gate = {case_video_keyframes: "EVAL_E56", case_video_color: "EVAL_E57",
                         case_video_title: "EVAL_E58", case_video_contract: "EVAL_E59",
                         case_video_canvas: "EVAL_E60", case_video_blend_image: "EVAL_E61",
                         case_video_transition: "EVAL_E62", case_video_loudness: "EVAL_E63",
-                        case_video_freeze_reverse: "EVAL_E64"}[case]
+                        case_video_freeze_reverse: "EVAL_E64", case_video_recipe: "EVAL_E65"}[case]
                 if os.environ.get(gate) != "1":
                     results.append((name + f" — CI 跳过（本地 {gate}=1 运行）", True, ""))
                     continue

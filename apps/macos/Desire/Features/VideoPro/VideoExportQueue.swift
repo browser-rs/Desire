@@ -23,7 +23,7 @@ final class VideoExportQueue: ObservableObject {
     /// 入队，立刻返回 job id（JobStore 台账同步建立）。
     @discardableResult
     func enqueue(project: TimelineCore.Project, preset: VideoExportPreset,
-                 destination: URL) -> UUID {
+                 destination: URL, range: (start: Double, end: Double)? = nil) -> UUID {
         let job = JobStore.shared.start(
             title: String(localized: "Export: \(destination.lastPathComponent)"),
             kind: .media, detail: preset.name, source: "videopro")
@@ -45,6 +45,7 @@ final class VideoExportQueue: ObservableObject {
                 let throttle = ProgressThrottle()
                 try await VideoExportEngine.export(
                     project: project, preset: preset, destination: destination,
+                    range: range,
                     progress: { fraction in
                         guard throttle.shouldEmit(fraction) else { return }
                         Task { @MainActor in

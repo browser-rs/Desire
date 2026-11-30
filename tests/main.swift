@@ -8748,7 +8748,8 @@ func testMediaEditCore() {
     check("音频：恒定音量一条坡", plainRamps.count == 1 && plainRamps[0].from == 1 && plainRamps[0].to == 1)
     let boosted = TimelineCore.audioRamps(for: aclip, gain: 2)
     check("音频：增益乘进坡两端", boosted.count == 1 && boosted[0].from == 2 && boosted[0].to == 2)
-    check("音频：增益钳制", TimelineCore.audioRamps(for: aclip, gain: 999)[0].from == 16)
+    // 上限 64×（36 dB，v0.8.90：很轻的素材归一到目标响度要 27 dB）
+    check("音频：增益钳制", TimelineCore.audioRamps(for: aclip, gain: 999)[0].from == 64)
     var ducked = aclip
     ducked.ducking = .init(amountDB: -12, attack: 0.25, release: 0.4)
     let duckRamps = TimelineCore.audioRamps(for: ducked, duckIntervals: [(start: 2, end: 3)])
@@ -9167,6 +9168,50 @@ func testMediaEditCore() {
           LoudnessCore.normalizationGain(integrated: -70, truePeak: -40, target: -14) == 0)
     check("LUFS：44.1k 系数有限",
           LoudnessCore.kFilterCoefficients(sampleRate: 44100).flatMap { $0.b + $0.a }.allSatisfy(\.isFinite))
+    // ---- 出片配方（v0.8.90）----
+    check("配方：内置四款、名称唯一、可按名查", TimelineCore.Recipe.builtins.count == 4
+        && Set(TimelineCore.Recipe.builtins.map(\.name)).count == 4
+        && TimelineCore.Recipe.builtIn(named: "vertical-social") != nil
+        && TimelineCore.Recipe.builtIn(named: "nope") == nil)
+    var recipeProject = TimelineCore.Project()
+    let recipeLeft = TimelineCore.Clip(start: 0, duration: 3, sourceURL: URL(fileURLWithPath: "/tmp/a.mp4"))
+    let recipeRight = TimelineCore.Clip(start: 3, duration: 3, sourceURL: URL(fileURLWithPath: "/tmp/b.mp4"))
+    let plainTitle = TimelineCore.Clip(start: 0, duration: 2, label: "t1", text: "plain")
+    var styledTitle = TimelineCore.Clip(start: 0, duration: 2, label: "t2", text: "styled")
+    styledTitle.titleStyle = .legacy
+    recipeProject.tracks[1].clips = [recipeLeft, recipeRight]
+    recipeProject.tracks[0].clips = [plainTitle, styledTitle]
+    let vertical = TimelineCore.Recipe.builtins[0]
+    let appliedRecipe = TimelineCore.applying(vertical, to: recipeProject) { $0 == "H.264 1080p" }
+    let appliedClips = appliedRecipe.project.tracks[1].clips.sorted { $0.start < $1.start }
+    let appliedTitles = appliedRecipe.project.tracks[0].clips
+    check("配方：画布/响度/适配/预设",
+          appliedRecipe.project.canvas == .vertical && appliedRecipe.project.loudnessTarget == -14
+          && appliedClips.allSatisfy { $0.fit == .fill } && appliedRecipe.exportPreset == "H.264 1080p")
+    check("配方：相邻视频片段加了 dipToBlack 0.6s（直写，交叠后不被 upsert 拒绝）",
+          appliedClips.count == 2 && appliedClips[1].incomingTransition == .dipToBlack
+          && abs(TimelineCore.crossDissolve(after: appliedClips[0].id, in: appliedRecipe.project) - 0.6) < 1e-6)
+    check("配方：只给未设样式的文字片段套标题",
+          appliedTitles.first { $0.label == "t1" }?.titleStyle?.preset == .verticalCover
+          && appliedTitles.first { $0.label == "t1" }?.titleStyle?.animation == .pop
+          // `.none` 在 Optional 上下文里会被解析成 Optional.none（nil）——必须写全名
+          && appliedTitles.first { $0.label == "t2" }?.titleStyle?.preset == TimelineCore.TitlePreset.none
+          && appliedTitles.first { $0.label == "t2" }?.titleStyle?.animation == nil)
+    check("配方：时间线不被重排", appliedClips.map(\.start) == [0, 2.4]
+          && appliedTitles.map(\.start) == recipeProject.tracks[0].clips.map(\.start))
+    let twice = TimelineCore.applying(vertical, to: appliedRecipe.project) { $0 == "H.264 1080p" }
+    check("配方：幂等（再应用一次不变）", twice.project == appliedRecipe.project)
+    check("配方：预设不存在则不选中",
+          TimelineCore.applying(vertical, to: recipeProject) { _ in false }.exportPreset == nil)
+    var gapProject = recipeProject
+    gapProject.tracks[1].clips[1].start = 5
+    let gapApplied = TimelineCore.applying(vertical, to: gapProject) { _ in true }
+    check("配方：有间隔的片段不加转场", gapApplied.project.tracks[1].clips.allSatisfy { $0.incomingTransition == nil })
+    if let data = try? JSONEncoder().encode(vertical),
+       let back = try? JSONDecoder().decode(TimelineCore.Recipe.self, from: data) {
+        check("配方：JSON 往返", back == vertical)
+    } else { check("配方：JSON 往返", false) }
+
     // 样本间的峰：16 kHz 正弦在 48 kHz 下只有 3 样本/周期，采样峰值 0.866、真峰值 1.0
     let sixteen = (0..<4800).map { Float(sin(2 * Double.pi * Double($0) / 3)) }
     let interpolatedPeak = LoudnessCore.truePeakRaw([sixteen], oversample: 4)

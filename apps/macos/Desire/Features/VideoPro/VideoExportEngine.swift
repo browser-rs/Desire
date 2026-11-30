@@ -21,25 +21,39 @@ nonisolated enum VideoExportEngine {
         }
     }
 
+    /// 已合成的元组（分段导出复用：合成只构建一次）。
+    typealias Composed = (composition: AVMutableComposition, audioMix: AVMutableAudioMix?,
+                          videoConfig: ((CGSize) -> AVVideoComposition.Configuration)?)
+
     /// 导出。`progress` 按视频采样时间戳折算（音频-only 走会话进度）。
+    /// `range`（v0.8.90）：只导出时间线的 [start, end] 区间；`precomposed`：复用调用方
+    /// 已构建的合成（分段导出）。
     nonisolated static func export(project: TimelineCore.Project,
                                    preset rawPreset: VideoExportPreset,
                                    destination: URL,
+                                   range: (start: Double, end: Double)? = nil,
+                                   precomposed: Composed? = nil,
                                    progress: @escaping @Sendable (Double) -> Void) async throws {
         let preset = rawPreset.clamped()
-        let composed = await VideoEditorStore.composed(for: project)
+        let composed: Composed
+        if let precomposed {
+            composed = precomposed
+        } else {
+            composed = await VideoEditorStore.composed(for: project)
+        }
         let composition = composed.composition
         try? FileManager.default.removeItem(at: destination)
+        let timeRange = range.map {
+            CMTimeRange(start: CMTime(seconds: max(0, $0.start), preferredTimescale: 600),
+                        end: CMTime(seconds: max(0.01, $0.end), preferredTimescale: 600))
+        }
 
-        if preset.codec == .audio {
-            // 纯音频：AppleM4A 会话（audioMix 生效）。
-            guard let session = AVAssetExportSession(asset: composition,
-                                                     presetName: AVAssetExportPresetAppleM4A) else {
-                throw Failure.unsupported("M4A export is unavailable")
-            }
-            session.audioMix = composed.audioMix
-            session.audioTimePitchAlgorithm = .spectral
-            try await session.export(to: destination, as: .m4a)
+        // 纯音频（v0.8.90 起走写入引擎，与视频导出同一口径：48 kHz 立体声 AAC——
+        // AVAssetExportSession 会保留源的单声道，响度归一化在两条路径上差 3 dB）。
+        if preset.codec == .audio || composition.tracks(withMediaType: .video).isEmpty {
+            try await exportAudioOnly(composition: composition, audioMix: composed.audioMix,
+                                      destination: destination, range: timeRange,
+                                      bitrate: max(64, preset.audioBitrateKbps) * 1000)
             progress(1)
             return
         }
@@ -68,6 +82,7 @@ nonisolated enum VideoExportEngine {
         let audioOutput: AVAssetReaderAudioMixOutput?
         do {
             reader = try AVAssetReader(asset: composition)
+            if let timeRange { reader.timeRange = timeRange }
             let videoSettings: [String: Any] = [
                 kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
             ]
@@ -93,6 +108,10 @@ nonisolated enum VideoExportEngine {
             if audioTracks.isEmpty {
                 audioOutput = nil
             } else {
+                // **读取格式必须与写入格式一致**（48 kHz 立体声）：此前视频片段的伴音
+                // 从没进过合成，这条音频泵第一次真正跑到 44.1k 单声道的缓冲时，
+                // AAC 48k/2ch 的写入输入永远不就绪——泵在"无进展"分支里空转到天亮
+                // （2026-12-01 sample 实证）。Reader 的 settings 能重采样/混声道。
                 let output = AVAssetReaderAudioMixOutput(
                     audioTracks: audioTracks,
                     audioSettings: [
@@ -101,6 +120,8 @@ nonisolated enum VideoExportEngine {
                         AVLinearPCMIsFloatKey: true,
                         AVLinearPCMIsNonInterleaved: false,
                         AVLinearPCMIsBigEndianKey: false,
+                        AVSampleRateKey: 48_000,
+                        AVNumberOfChannelsKey: 2,
                     ])
                 output.audioMix = composed.audioMix
                 guard reader.canAdd(output) else { throw Failure.setup("cannot add audio output") }
@@ -233,6 +254,8 @@ nonisolated enum VideoExportEngine {
             var copied = 0
             var appended = 0
             var failed = 0
+            // 停滞保险：连续 30s 无进展就收尾（别让导出挂死；日志里能看到 stalled）。
+            var stalledSince = Date()
             while !videoDone || !audioDone {
                 if Task.isCancelled { break }
                 var progressed = false
@@ -257,7 +280,10 @@ nonisolated enum VideoExportEngine {
                             videoDone = true
                             vIn.markAsFinished()
                         }
-                        CMSampleBufferInvalidate(sample)
+                        // **不要 Invalidate**：append 之后立刻作废采样缓冲，会让仍被编码器
+                        // 使用的像素缓冲内存被回收——写入器从此不再就绪、两个输入一起停摆
+                        // （有音频输入时才复现：最小宿主 61/72 帧卡死，去掉即 72/73 全部
+                        // 完成，2026-12-01 实证）。交给 ARC 释放即可。
                     } else {
                         videoDone = true
                         vIn.markAsFinished()
@@ -271,13 +297,21 @@ nonisolated enum VideoExportEngine {
                             audioDone = true
                             aIn.markAsFinished()
                         }
-                        CMSampleBufferInvalidate(sample)
                     } else {
                         audioDone = true
                         aIn.markAsFinished()
                     }
                 }
-                if !progressed {
+                if progressed {
+                    stalledSince = Date()
+                } else {
+                    if Date().timeIntervalSince(stalledSince) > 30 {
+                        Logger(subsystem: "me.siwi.Desire", category: "video").fault(
+                            "videopro export pump stalled: videoDone=\(videoDone) audioDone=\(audioDone) copied=\(copied) appended=\(appended) failed=\(failed)")
+                        if !videoDone { vIn.markAsFinished() }
+                        if !audioDone, let aIn { aIn.markAsFinished() }
+                        break
+                    }
                     try? await Task.sleep(nanoseconds: 2_000_000)
                 }
             }
@@ -295,6 +329,75 @@ nonisolated enum VideoExportEngine {
     }
 
     /// 目标尺寸：height=0 用源；否则按高缩放、宽取偶数。
+    /// 纯音频导出：Reader（mix 输出，48k/2ch）→ Writer（AAC .m4a），轮询泵。
+    private nonisolated static func exportAudioOnly(composition: AVComposition, audioMix: AVAudioMix?,
+                                                    destination: URL, range: CMTimeRange?,
+                                                    bitrate: Int) async throws {
+        let audioTracks = composition.tracks(withMediaType: .audio)
+        guard !audioTracks.isEmpty else { throw Failure.setup("timeline has no audio track") }
+        let reader = try AVAssetReader(asset: composition)
+        if let range { reader.timeRange = range }
+        let output = AVAssetReaderAudioMixOutput(audioTracks: audioTracks, audioSettings: [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVLinearPCMBitDepthKey: 32,
+            AVLinearPCMIsFloatKey: true,
+            AVLinearPCMIsNonInterleaved: false,
+            AVLinearPCMIsBigEndianKey: false,
+            AVSampleRateKey: 48_000,
+            AVNumberOfChannelsKey: 2,
+        ])
+        output.audioMix = audioMix
+        guard reader.canAdd(output) else { throw Failure.setup("cannot add audio output") }
+        reader.add(output)
+        let writer = try AVAssetWriter(outputURL: destination, fileType: .m4a)
+        let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+            AVFormatIDKey: kAudioFormatMPEG4AAC,
+            AVSampleRateKey: 48_000,
+            AVNumberOfChannelsKey: 2,
+            AVEncoderBitRateKey: bitrate,
+        ])
+        input.expectsMediaDataInRealTime = false
+        guard writer.canAdd(input) else { throw Failure.setup("cannot add audio input") }
+        writer.add(input)
+        guard writer.startWriting(), reader.startReading() else {
+            try? FileManager.default.removeItem(at: destination)
+            throw Failure.setup(writer.error?.localizedDescription
+                                ?? reader.error?.localizedDescription ?? "start failed")
+        }
+        writer.startSession(atSourceTime: range?.start ?? .zero)
+        nonisolated(unsafe) let inputRef = input
+        nonisolated(unsafe) let outputRef = output
+        // **循环必须以"读到末尾"为退出条件**：写入器背压时 isReadyForMoreMediaData 会
+        // 暂时为 false，若据此收尾就把音频截断了（E2E 实测 6s 混音只导出 2s）。
+        let appended = await Task.detached(priority: .userInitiated) { () -> Bool in
+            var stalledSince = Date()
+            while true {
+                if !inputRef.isReadyForMoreMediaData {
+                    if Date().timeIntervalSince(stalledSince) > 30 { return false }
+                    usleep(1_000)
+                    continue
+                }
+                stalledSince = Date()
+                guard let sample = outputRef.copyNextSampleBuffer() else { break }
+                if !inputRef.append(sample) { return false }
+            }
+            return true
+        }.value
+        input.markAsFinished()
+        // 读到末尾时 reader 的 status 可能还停在 .reading（收尾是异步的）——只以追加是否
+        // 成功与 writer 能否完成为准，别拿 reader.status 当判据。
+        guard appended, reader.status != .failed else {
+            writer.cancelWriting()
+            try? FileManager.default.removeItem(at: destination)
+            throw Failure.write(reader.error?.localizedDescription ?? "audio pump failed")
+        }
+        await writer.finishWriting()
+        guard writer.status == .completed else {
+            try? FileManager.default.removeItem(at: destination)
+            throw Failure.write(writer.error?.localizedDescription ?? "audio writer did not finish")
+        }
+    }
+
     nonisolated static func targetSize(natural: CGSize, height: Int) -> CGSize {
         guard height > 0, natural.height > 0 else {
             let w = (natural.width / 2).rounded() * 2

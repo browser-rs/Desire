@@ -3934,14 +3934,85 @@ extension BrowserToolProvider {
             // TimelineCore + VideoEditorStore.export。片段按序首尾相接排上
             // 对应轨道；exportPath 省略则只回显计划不导出。
             guard let clipArgs = args["clips"] as? [[String: Any]], !clipArgs.isEmpty else {
-                return Self.fail("Missing clips (array of {path, in?, duration?, track?, speed?, volume?, keyframes?})")
+                return Self.fail("Missing clips (array of {path, in?, duration?, track?, speed?, volume?, keyframes?, color?, fit?, flipH?, flipV?, crop?, blend?, loudnessTarget?} or {text, title?})")
             }
             var project = TimelineCore.Project()
+            // 工程画布（v0.8.90）：{preset | width+height, frameRate, background}
+            if let canvasArg = args["canvas"] as? [String: Any] {
+                if let name = canvasArg["preset"] as? String, let preset = TimelineCore.Canvas.preset(named: name) {
+                    var canvas = preset
+                    if let rate = (canvasArg["frameRate"] as? NSNumber)?.intValue { canvas.frameRate = rate }
+                    if let background = canvasArg["background"] as? String {
+                        canvas.background = TimelineCore.Canvas.normalizedBackground(background)
+                    }
+                    project.canvas = canvas.clamped()
+                } else if let width = (canvasArg["width"] as? NSNumber)?.intValue,
+                          let height = (canvasArg["height"] as? NSNumber)?.intValue, width > 0, height > 0 {
+                    project.canvas = TimelineCore.Canvas(
+                        width: width, height: height,
+                        frameRate: (canvasArg["frameRate"] as? NSNumber)?.intValue ?? 30,
+                        background: (canvasArg["background"] as? String).flatMap(TimelineCore.Canvas.normalizedBackground)).clamped()
+                } else {
+                    return Self.fail("canvas needs preset (1080p|4k|vertical|square) or width+height")
+                }
+            }
+            // 整条混音响度（v0.8.90）：导出两遍生效（需走 preset 导出）。
+            if let target = (args["loudness"] as? NSNumber)?.doubleValue {
+                project.loudnessTarget = TimelineCore.clampLoudnessTarget(target)
+            }
             var cursors: [String: Double] = [:]
             var plan: [String] = []
             for (index, arg) in clipArgs.enumerated() {
+                // 文字片段（v0.8.90）：{text, title?: {preset, animation, ...样式}}，落文字轨。
+                if let text = arg["text"] as? String, !text.isEmpty {
+                    guard let track = project.tracks.first(where: { $0.kind == .text }) else {
+                        return Self.fail("no text track")
+                    }
+                    var style: TimelineCore.TitleStyle?
+                    if let titleArg = arg["title"] as? [String: Any] {
+                        var candidate = TimelineCore.TitleStyle()
+                        if let presetName = titleArg["preset"] as? String,
+                           let preset = TimelineCore.TitlePreset(rawValue: presetName) {
+                            candidate = TimelineCore.TitleStyle.applying(preset: preset, to: nil)
+                        }
+                        if let animation = (titleArg["animation"] as? String)
+                            .flatMap({ raw in TimelineCore.TitleAnimation.allCases.first { $0.rawValue.lowercased() == raw.lowercased() } }),
+                            animation != .none {
+                            candidate.animation = animation
+                        }
+                        for name in ["size", "strokeWidth", "shadow", "background", "backgroundPadding",
+                                     "positionX", "positionY", "maxWidth"] {
+                            if let value = (titleArg[name] as? NSNumber)?.doubleValue {
+                                switch name {
+                                case "size": candidate.size = value
+                                case "strokeWidth": candidate.strokeWidth = value
+                                case "shadow": candidate.shadow = value
+                                case "background": candidate.background = value
+                                case "backgroundPadding": candidate.backgroundPadding = value
+                                case "positionX": candidate.positionX = value
+                                case "positionY": candidate.positionY = value
+                                default: candidate.maxWidth = value
+                                }
+                            }
+                        }
+                        if let color = titleArg["color"] as? String { candidate.color = color }
+                        style = candidate.clamped()
+                    }
+                    let duration = (arg["duration"] as? NSNumber)?.doubleValue ?? 3
+                    let at = (arg["at"] as? NSNumber)?.doubleValue ?? cursors["text", default: 0]
+                    let clip = TimelineCore.Clip(start: max(0, at), duration: max(0.5, duration),
+                                                 label: String(text.prefix(12)), text: text,
+                                                 titleStyle: style)
+                    guard let next = TimelineCore.upsertClip(project, trackID: track.id, clip: clip) else {
+                        return Self.fail("clips[\(index)] text clip rejected (overlap or too short)")
+                    }
+                    project = next
+                    cursors["text", default: 0] = max(0, at) + max(0.5, duration)
+                    plan.append("text: \(String(text.prefix(20))) dur=\(String(format: "%.1f", max(0.5, duration)))s → at \(String(format: "%.1f", max(0, at)))s")
+                    continue
+                }
                 guard let rawPath = arg["path"] as? String, !rawPath.isEmpty else {
-                    return Self.fail("clips[\(index)] missing path")
+                    return Self.fail("clips[\(index)] missing path (or text)")
                 }
                 let sourceURL: URL
                 switch AgentWorkspace.shared.resolve(rawPath, write: false) {
@@ -3950,9 +4021,14 @@ extension BrowserToolProvider {
                 case .granted(let url):
                     sourceURL = url
                 }
-                let kindName = (arg["track"] as? String)?.lowercased() ?? "video"
+                // 静态图（v0.8.90）：按 UTType 识别，固定视频轨，默认 3s。
+                let isStill = VideoEditorStore.isImageURL(sourceURL)
+                let kindName = (arg["track"] as? String)?.lowercased() ?? (isStill ? "video" : "video")
                 guard let kind: TimelineCore.TrackKind = kindName == "audio" ? .audio : (kindName == "video" ? .video : nil) else {
                     return Self.fail("clips[\(index)] track must be video or audio")
+                }
+                if isStill, VideoEditorStore.imageSize(at: sourceURL) == nil {
+                    return Self.fail("clips[\(index)] cannot decode image")
                 }
                 let inPoint = (arg["in"] as? NSNumber)?.doubleValue ?? 0
                 guard inPoint >= 0 else {
@@ -4020,9 +4096,42 @@ extension BrowserToolProvider {
                     g.preset = g.preset == .none ? .custom : g.preset
                     grade = TimelineCore.ColorGrade.normalize(g)
                 }
+                // 构图（v0.8.90）
+                var fit: TimelineCore.FitMode?
+                if let fitName = arg["fit"] as? String {
+                    guard let parsed = TimelineCore.FitMode(rawValue: fitName.lowercased()) else {
+                        return Self.fail("clips[\(index)] fit must be fit|fill|stretch")
+                    }
+                    fit = parsed
+                }
+                var crop: TimelineCore.CropEdges?
+                if let cropArg = arg["crop"] as? [String: Any] {
+                    let edges = TimelineCore.CropEdges(
+                        left: (cropArg["left"] as? NSNumber)?.doubleValue ?? 0,
+                        top: (cropArg["top"] as? NSNumber)?.doubleValue ?? 0,
+                        right: (cropArg["right"] as? NSNumber)?.doubleValue ?? 0,
+                        bottom: (cropArg["bottom"] as? NSNumber)?.doubleValue ?? 0)
+                    guard edges.isValid else {
+                        return Self.fail("clips[\(index)] crop invalid (each edge 0..0.45, opposite edges sum < 0.5)")
+                    }
+                    crop = edges.isEmpty ? nil : edges
+                }
+                var blend: TimelineCore.BlendMode?
+                if let blendName = arg["blend"] as? String {
+                    guard let parsed = TimelineCore.BlendMode.allCases.first(where: {
+                        $0.rawValue.lowercased() == blendName.lowercased()
+                    }) else {
+                        return Self.fail("clips[\(index)] blend must be normal|multiply|screen|overlay|darken|lighten|add|softLight|hardLight")
+                    }
+                    blend = parsed == .normal ? nil : parsed
+                }
+                let loudnessTarget = ((arg["loudnessTarget"] as? NSNumber)?.doubleValue)
+                    .flatMap(TimelineCore.clampLoudnessTarget)
                 let duration: Double
                 if let requested = (arg["duration"] as? NSNumber)?.doubleValue, requested > 0 {
                     duration = requested
+                } else if isStill {
+                    duration = VideoEditorStore.defaultStillDuration
                 } else {
                     guard let probed = await MediaEditProbe.duration(sourceURL), probed > inPoint else {
                         return Self.fail("clips[\(index)] cannot probe duration of \(sourceURL.lastPathComponent) (or in-point beyond the end); pass duration explicitly")
@@ -4033,26 +4142,41 @@ extension BrowserToolProvider {
                     return Self.fail("no \(kindName) track")
                 }
                 let start = cursors[kind.rawValue, default: 0]
-                let clip = TimelineCore.Clip(start: start, duration: duration,
+                var clip = TimelineCore.Clip(start: start, duration: duration,
                                              sourceStart: inPoint, sourceURL: sourceURL,
                                              label: sourceURL.lastPathComponent,
-                                             speed: speed, volume: volume,
+                                             speed: isStill ? 1 : speed, volume: volume,
                                              volumeEnvelope: envelope,
                                              keyframes: keyframes.isEmpty ? nil : keyframes,
                                              colorGrade: grade)
+                clip.isStill = isStill ? true : nil
+                clip.fit = fit
+                clip.flipH = (arg["flipH"] as? Bool) == true ? true : nil
+                clip.flipV = (arg["flipV"] as? Bool) == true ? true : nil
+                clip.crop = crop
+                clip.blend = blend
+                clip.loudnessTarget = loudnessTarget
                 guard let next = TimelineCore.upsertClip(project, trackID: track.id, clip: clip) else {
                     return Self.fail("clips[\(index)] rejected (overlap or too short)")
                 }
                 project = next
                 cursors[kind.rawValue, default: 0] = start + duration
                 let colorNote = grade == nil ? "" : " graded"
+                var framingNote = ""
+                if let fit { framingNote += " fit=\(fit.rawValue)" }
+                if let blend { framingNote += " blend=\(blend.rawValue)" }
+                if crop != nil { framingNote += " cropped" }
+                if let loudnessTarget { framingNote += " loudness=\(Int(loudnessTarget))LUFS" }
+                if isStill { framingNote += " still" }
                 let keyframeNote = keyframes.isEmpty ? ""
                     : " keyframes=" + keyframes.map {
                         "\($0.property.rawValue)@\(String(format: "%.2g", $0.time))s=\(String(format: "%.3g", $0.value))"
                     }.joined(separator: ",")
-                plan.append("\(kindName): \(sourceURL.lastPathComponent) in=\(String(format: "%.1f", inPoint))s dur=\(String(format: "%.1f", duration))s speed=\(String(format: "%.2g", speed)) vol=\(String(format: "%.2g", volume))\(keyframeNote)\(colorNote) → at \(String(format: "%.1f", start))s")
+                plan.append("\(kindName): \(sourceURL.lastPathComponent) in=\(String(format: "%.1f", inPoint))s dur=\(String(format: "%.1f", duration))s speed=\(String(format: "%.2g", speed)) vol=\(String(format: "%.2g", volume))\(keyframeNote)\(colorNote)\(framingNote) → at \(String(format: "%.1f", start))s")
             }
-            // 相邻视频片段间加交叉溶解（一次设置即可，重叠由核心校验）。
+            // 相邻视频片段间的转场：crossDissolve（秒）保持旧语义；transition {type, overlap}
+            // 指定类型（v0.8.90）。类型直写（交叠形成后 upsertClip 会拒绝右片段）。
+            let transitionArg = args["transition"] as? [String: Any]
             if let dissolve = (args["crossDissolve"] as? NSNumber)?.doubleValue, dissolve >= 0.1 {
                 let videoClips = project.tracks
                     .filter { $0.kind == .video }
@@ -4064,6 +4188,30 @@ extension BrowserToolProvider {
                                                                 overlap: dissolve) {
                         project = next
                     }
+                }
+            } else if let transitionArg {
+                let overlap = (transitionArg["overlap"] as? NSNumber)?.doubleValue ?? 0.8
+                let type = (transitionArg["type"] as? String)
+                    .flatMap { raw in TimelineCore.TransitionType.allCases.first { $0.rawValue.lowercased() == raw.lowercased() } }
+                guard let type, overlap >= 0.1 else {
+                    return Self.fail("transition needs type (dissolve|dipToBlack|dipToWhite|wipeLeft|wipeRight|pushUp|pushDown|zoom) and overlap >= 0.1")
+                }
+                let videoClips = project.tracks
+                    .filter { $0.kind == .video }
+                    .flatMap { $0.clips }
+                    .sorted { $0.start < $1.start }
+                for pair in zip(videoClips, videoClips.dropFirst()) {
+                    if let overlapped = TimelineCore.setCrossDissolve(project, leftID: pair.0.id,
+                                                                       rightID: pair.1.id, overlap: overlap),
+                       let next = TimelineCore.setIncomingTransition(overlapped, clipID: pair.1.id, type: type) {
+                        project = next
+                    }
+                }
+            }
+            // 标记（v0.8.90）：[{time, name}]
+            for marker in (args["markers"] as? [[String: Any]]) ?? [] {
+                if let time = (marker["time"] as? NSNumber)?.doubleValue {
+                    project = TimelineCore.addMarker(project, at: max(0, time), name: marker["name"] as? String)
                 }
             }
             let total = TimelineCore.projectDuration(project)
@@ -4082,9 +4230,32 @@ extension BrowserToolProvider {
             let destination = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
                 .appendingPathComponent((exportName as NSString).lastPathComponent)
             do {
-                let rendered = try await VideoEditorStore.export(project: project) { _ in }
-                if rendered.path != destination.path {
-                    try? FileManager.default.moveItem(at: rendered, to: destination)
+                // 预设导出（v0.8.90）：preset = 名称或 {codec, height, frameRate, videoBitrateKbps,
+                // audioBitrateKbps}；走 AVAssetWriter 引擎（整条混音响度的两遍法只在这条路径）。
+                if let rawPreset = args["preset"] {
+                    let preset: VideoExportPreset?
+                    if let name = rawPreset as? String {
+                        preset = VideoExportPresetStore.shared.preset(named: name)
+                    } else if let dict = rawPreset as? [String: Any] {
+                        preset = VideoExportPreset(
+                            name: "editTimeline",
+                            codec: VideoExportPreset.Codec(rawValue: (dict["codec"] as? String) ?? "h264") ?? .h264,
+                            height: (dict["height"] as? NSNumber)?.intValue ?? 1080,
+                            frameRate: (dict["frameRate"] as? NSNumber)?.intValue ?? 0,
+                            videoBitrateKbps: (dict["videoBitrateKbps"] as? NSNumber)?.intValue ?? 8000,
+                            audioBitrateKbps: (dict["audioBitrateKbps"] as? NSNumber)?.intValue ?? 128)
+                    } else {
+                        preset = nil
+                    }
+                    guard let preset else { return Self.fail("preset not found or malformed") }
+                    try await VideoExportEngine.export(
+                        project: project, preset: preset, destination: destination) { _ in }
+                    plan.append("preset=\(preset.name) codec=\(preset.codec.rawValue) height=\(preset.height)")
+                } else {
+                    let rendered = try await VideoEditorStore.export(project: project) { _ in }
+                    if rendered.path != destination.path {
+                        try? FileManager.default.moveItem(at: rendered, to: destination)
+                    }
                 }
             } catch is CancellationError {
                 return Self.fail("Export cancelled")

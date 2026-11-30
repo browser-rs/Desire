@@ -281,3 +281,35 @@ markers 17 / proxy 13 / export 20 / diag 6 全绿；Release clean 零警告；�
 
 **闸门**：harness 4384/0；16 个 VideoPro 节全绿；Release clean 零警告；契约漂移 43/43/43。
 **待办**：批 3（契约扩面 → E60–E65 → 出片配方）。
+
+## 批 3 + 批 4（部分）实施记录（2026-12-01）
+
+**件 8 契约扩面**：`editTimeline`（离线渲染）补齐图片/文字片段、画布、构图、混合、转场
+类型、标记、片段与整条混音响度、导出预设（名称或内联）；schema 与描述同步。
+
+**件 10 出片配方**：`TimelineCore.Recipe`（画幅/适配/转场/标题/响度/预设）+ 纯函数
+`applying(_:to:presetExists:)`——只改设置不重排时间线，幂等靠"只给尚无样式的文字片段套
+标题 + 只给相邻（不交叠）片段加转场"；内置四款。`recipe list|apply|export`。
+
+**件 11 区间/分段导出**：引擎与旧路径加 `range`（`AVAssetReader.timeRange` /
+`AVAssetExportSession.timeRange`）；`exportsegments` 按标记切 N 段，不入队时合成只构建
+一次（`precomposed`）、入队则逐段进串行队列。E2E `delivery` 节 24/24。
+
+**顺手抓到的三个存量缺陷（都是"这条路第一次被真正跑过"）**：
+1. **视频片段的伴音从未进过合成**（84007647 文字烧录重写起）——视频片段在预览/导出里一直
+   静音。修法：视频分支从原片取音轨、一片段一条混音轨、复用 `audioGain`。配套坑：同一
+   文件的音视频必须来自同一个 AVAsset 实例（两个实例报 -12780）。
+2. **预设导出在带音轨工程上挂死**：泵在 `append` 后立刻 `CMSampleBufferInvalidate`，编码器
+   仍在用的像素缓冲被回收 → 写入器两个输入一起不再就绪（最小宿主 61/72 帧卡死，去掉即过）。
+   泵加 30s 无进展保险。
+3. **响度口径**：导出引擎把单声道混成立体声（BS.1770 多 3.01 LU），测量却按单声道读 →
+   归一化偏 3 dB；音频预设走的 AVAssetExportSession 保留单声道，两条路径口径不一致。
+   统一为"所有导出与测量都是 48 kHz 立体声"：音频预设也走写入引擎（纯音频泵）、测量端
+   强制 2ch。另：音频泵以"读到末尾"为退出条件（写入器背压时 isReady 暂为 false 曾把 6s
+   混音截成 2s）；`audioRamps` 增益上限 16× → 64×（−45 LUFS 归一到 −18 要 27 dB）。
+4. **转场只在同轨相邻片段之间成立**：另一条视频轨上交叠的片段是叠层（logo/贴纸），不该按
+   交叠时长淡入（E61：logo 在 1s 处只有 60% 不透明度）。
+
+**评估**：E60–E65 写入（VCANVAS/VBLEND/VTRANS/VLOUD/VFREEZE/VRECIPE 分支 + 四个素材 +
+zlib 手写的透明 logo PNG）；fixture 独立进程里的 `last_clip/overlay_track` 助手。
+**What's New v0.8.90**：五条亮点（画布/构图混合图片/转场动画定格倒放/响度/配方区间分段）。

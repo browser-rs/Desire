@@ -49,12 +49,17 @@ nonisolated enum AudioLoudness {
         let audioTracks = (try? await asset.loadTracks(withMediaType: .audio)) ?? []
         guard !audioTracks.isEmpty, let reader = try? AVAssetReader(asset: asset) else { return nil }
         reader.timeRange = range
+        // **与导出同一口径：48 kHz 立体声**。导出引擎把单声道混成立体声（BS.1770 下
+        // 两个全幅通道比单声道多 3.01 LU）；测量若按源的单声道读，归一化就会偏 3 dB
+        // （E2E 实测 −14 目标导出 −10.9）。
         let settings: [String: Any] = [
             AVFormatIDKey: kAudioFormatLinearPCM,
             AVLinearPCMBitDepthKey: 32,
             AVLinearPCMIsFloatKey: true,
             AVLinearPCMIsNonInterleaved: false,
             AVLinearPCMIsBigEndianKey: false,
+            AVSampleRateKey: 48_000,
+            AVNumberOfChannelsKey: 2,
         ]
         let output: AVAssetReaderOutput
         if let mix {

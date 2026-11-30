@@ -144,6 +144,10 @@ enum VideoProCommands {
                 return try speedRampOp(body, store: store)
             case "canvas":
                 return canvasOp(body, store: store)
+            case "recipe":
+                return recipeOp(body, store: store)
+            case "exportsegments":
+                return try await exportSegmentsOp(body, store: store)
             case "loudness":
                 let op = (body["op"] as? String)?.lowercased() ?? "set"
                 switch op {
@@ -419,6 +423,7 @@ enum VideoProCommands {
                             "proxy": proxy?.path ?? "", "proxyState": stateName]
                 },
                 "previewSources": store.lastPreviewSources,
+                "recipes": TimelineCore.Recipe.builtins.map { ["id": $0.id.uuidString, "name": $0.name] },
                 "exportPresets": VideoExportPresetStore.shared.presets.map {
                     ["id": $0.id.uuidString, "name": $0.name, "codec": $0.codec.rawValue,
                      "height": $0.height, "frameRate": $0.frameRate,
@@ -455,6 +460,7 @@ enum VideoProCommands {
         "roll", "slip", "proxy", "exportpreset", "exportqueue", "transition",
         "track", "play", "zoom", "undo", "export", "addsubtitles", "exportsubtitles",
         "draft", "save", "load", "canvas", "addimage", "freeze", "reverse", "loudness",
+        "recipe", "exportsegments",
     ]
 
     /// 调色的 JSON 形态（state 用）：中性 = NSNull。
@@ -1031,7 +1037,8 @@ enum VideoProCommands {
                     "integratedLUFS": (loud.integrated * 10).rounded() / 10,
                     "truePeakDBTP": (loud.truePeak * 10).rounded() / 10,
                     "gainDB": (decibels * 10).rounded() / 10,
-                    "peakLimited": decibels < target - loud.integrated - 0.05]
+                    "peakLimited": decibels < target - loud.integrated - 0.05,
+                    "gainCapped": decibels > 20 * log10(64)]
         }
         let target = Self.number(body["targetDBFS"]) ?? -1
         // 先分析一遍：没音轨时明确报错，别让用户以为归一化了。
@@ -1366,6 +1373,132 @@ enum VideoProCommands {
         }
     }
 
+    /// 区间导出参数（v0.8.90）：in/out（秒）；缺省 nil = 整条。
+    private static func exportRange(_ body: [String: Any], duration: Double) -> (start: Double, end: Double)? {
+        let start = max(0, Self.number(body["in"]) ?? 0)
+        let end = Self.number(body["out"]) ?? duration
+        guard start < end - 0.01, end > 0.01 else { return nil }
+        return (start, min(end, max(start + 0.01, duration)))
+    }
+
+    /// 出片配方（v0.8.90）：op list（默认）| apply {name 或 path} | export {name, path}。
+    /// apply 只改设置（画幅/适配/转场/标题/响度/导出预设），不重排时间线。
+    private static func recipeOp(_ body: [String: Any], store: VideoEditorStore) -> [String: Any] {
+        let op = (body["op"] as? String)?.lowercased() ?? "list"
+        func recipeDict(_ recipe: TimelineCore.Recipe) -> [String: Any] {
+            var dict: [String: Any] = ["id": recipe.id.uuidString, "name": recipe.name,
+                                       "fit": (recipe.fit ?? .fit).rawValue,
+                                       "transition": (recipe.transition ?? .dissolve).rawValue,
+                                       "transitionOverlap": recipe.transitionOverlap]
+            dict["canvas"] = canvasDict(recipe.canvas)
+            dict["titlePreset"] = (recipe.title?.preset ?? .none).rawValue
+            dict["titleAnimation"] = (recipe.title?.animation ?? .none).rawValue
+            dict["loudnessTarget"] = recipe.loudnessTarget ?? NSNull()
+            dict["exportPreset"] = recipe.exportPreset ?? ""
+            return dict
+        }
+        switch op {
+        case "list":
+            return ["ok": true, "recipes": TimelineCore.Recipe.builtins.map(recipeDict)]
+        case "apply":
+            let recipe: TimelineCore.Recipe?
+            if let name = body["name"] as? String {
+                recipe = TimelineCore.Recipe.builtIn(named: name)
+            } else if let path = body["path"] as? String {
+                recipe = (try? Data(contentsOf: URL(fileURLWithPath: (path as NSString).expandingTildeInPath)))
+                    .flatMap { try? SyncJSON.makeDecoder().decode(TimelineCore.Recipe.self, from: $0) }
+            } else {
+                recipe = nil
+            }
+            guard let recipe else { return ["error": "recipe apply needs a built-in name or a JSON path"] }
+            let preset = store.applyRecipe(recipe)
+            return ["ok": true, "recipe": recipe.name, "exportPreset": preset ?? "",
+                    "selectedExportPreset": store.selectedExportPresetName]
+        case "export":
+            guard let name = body["name"] as? String, let recipe = TimelineCore.Recipe.builtIn(named: name),
+                  let path = body["path"] as? String else {
+                return ["error": "recipe export needs name and path"]
+            }
+            do {
+                let encoder = SyncJSON.makeEncoder()
+                encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+                try encoder.encode(recipe).write(to: URL(fileURLWithPath: (path as NSString).expandingTildeInPath),
+                                                 options: .atomic)
+                return ["ok": true, "path": path]
+            } catch {
+                return ["error": "recipe export failed: \(error.localizedDescription)"]
+            }
+        default:
+            return ["error": "recipe op must be list|apply|export"]
+        }
+    }
+
+    /// 分段导出（v0.8.90）：按标记把时间线切成 N 段（首段从 0、末段到结尾）。
+    /// 不入队时**合成只构建一次**、逐段复用；queue=true 逐段入队（每段各建合成）。
+    private static func exportSegmentsOp(_ body: [String: Any], store: VideoEditorStore) async throws -> [String: Any] {
+        let duration = TimelineCore.projectDuration(store.project)
+        guard duration > 0.05 else { throw VideoProError(message: "Timeline is empty") }
+        let markers = store.project.markers.map { max(0.05, min(duration - 0.05, $0.time)) }.sorted()
+        let bounds = [0] + markers + [duration]
+        guard bounds.count >= 3 else {
+            throw VideoProError(message: "exportsegments needs at least one marker")
+        }
+        let baseName = (body["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? store.project.title
+        // 预设：同 export（名或内联；缺省用当前选中的预设）
+        var preset: VideoExportPreset
+        if let presetSpec = body["preset"] {
+            if let name = presetSpec as? String,
+               let found = VideoExportPresetStore.shared.preset(named: name) {
+                preset = found
+            } else if let spec = presetSpec as? [String: Any],
+                      let rawCodec = (spec["codec"] as? String)?.lowercased(),
+                      let codec = VideoExportPreset.Codec(rawValue: rawCodec) {
+                preset = VideoExportPreset(name: spec["name"] as? String ?? "Custom", codec: codec)
+                if let height = (spec["height"] as? NSNumber)?.intValue { preset.height = height }
+                if let fps = (spec["frameRate"] as? NSNumber)?.intValue { preset.frameRate = fps }
+                if let bitrate = (spec["videoBitrateKbps"] as? NSNumber)?.intValue { preset.videoBitrateKbps = bitrate }
+                if let audio = (spec["audioBitrateKbps"] as? NSNumber)?.intValue { preset.audioBitrateKbps = audio }
+            } else {
+                throw VideoProError(message: "export preset must be a name or {codec, height?, ...}")
+            }
+        } else if let selected = VideoExportPresetStore.shared.preset(named: store.selectedExportPresetName) {
+            preset = selected
+        } else {
+            preset = .builtins[0]
+        }
+        let directory = (body["directory"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            .map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath) }
+            ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        var segments: [[String: Any]] = []
+        if (body["queue"] as? Bool) == true {
+            for (index, window) in zip(bounds, bounds.dropFirst()).enumerated() {
+                let destination = directory.appendingPathComponent(
+                    "\(baseName)-\(String(format: "%02d", index + 1)).\(preset.fileExtension)")
+                let job = VideoExportQueue.shared.enqueue(
+                    project: store.project, preset: preset, destination: destination,
+                    range: (window.0, window.1))
+                segments.append(["index": index + 1, "start": window.0, "end": window.1,
+                                 "path": destination.path, "job": job.uuidString, "queued": true])
+            }
+            return ["ok": true, "queued": true, "segments": segments]
+        }
+        let composed = await VideoEditorStore.composed(for: store.project)
+        let job = JobStore.shared.start(title: String(localized: "Segment export"), kind: .media,
+                                        detail: "\(baseName) · \(bounds.count - 1) segments", source: "videopro")
+        for (index, window) in zip(bounds, bounds.dropFirst()).enumerated() {
+            let destination = directory.appendingPathComponent(
+                "\(baseName)-\(String(format: "%02d", index + 1)).\(preset.fileExtension)")
+            try await VideoExportEngine.export(
+                project: store.project, preset: preset, destination: destination,
+                range: (window.0, window.1), precomposed: composed, progress: { _ in })
+            segments.append(["index": index + 1, "start": window.0, "end": window.1, "path": destination.path])
+        }
+        JobStore.shared.finish(job, state: .done, detail: "\(segments.count) segments",
+                               artifactURL: segments.first?["path"] as? String)
+        return ["ok": true, "segments": segments]
+    }
+
     /// 导出队列（v0.8.89）：op list（默认）| cancel。cancel 需 job（入队返回的 id）。
     private static func exportQueueOp(_ body: [String: Any]) throws -> [String: Any] {
         let op = (body["op"] as? String)?.lowercased() ?? "list"
@@ -1547,9 +1680,10 @@ enum VideoProCommands {
             let requested = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
             let destination = requested.deletingPathExtension()
                 .appendingPathExtension(preset.fileExtension)
+            let range = Self.exportRange(body, duration: TimelineCore.projectDuration(store.project))
             if (body["queue"] as? Bool) == true {
                 let job = VideoExportQueue.shared.enqueue(project: store.project, preset: preset,
-                                                          destination: destination)
+                                                          destination: destination, range: range)
                 return ["ok": true, "queued": true, "job": job.uuidString,
                         "path": destination.path, "preset": preset.name]
             }
@@ -1559,6 +1693,7 @@ enum VideoProCommands {
             do {
                 try await VideoExportEngine.export(
                     project: store.project, preset: preset, destination: destination,
+                    range: range,
                     progress: { fraction in
                         log.info("videopro export: progress \(fraction, format: .fixed(precision: 2))")
                     })
@@ -1597,9 +1732,11 @@ enum VideoProCommands {
         do {
             rendered = try await withTaskCancellationHandler {
                 try await VideoEditorStore.export(
-                    project: store.project, progress: { fraction in
+                    project: store.project,
+                    progress: { fraction in
                         log.info("videopro export: progress \(fraction, format: .fixed(precision: 2))")
-                    })
+                    },
+                    range: Self.exportRange(body, duration: TimelineCore.projectDuration(store.project)))
             } onCancel: {
                 log.fault("videopro export: CANCELLED while running")
             }

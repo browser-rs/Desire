@@ -395,7 +395,9 @@ nonisolated enum TimelineCore {
         -> [(start: Double, end: Double, from: Double, to: Double)] {
         let base = volumeRamps(for: clip)
         guard !base.isEmpty else { return [] }
-        let gain = min(16, max(0.05, gain))
+        // 增益上限 64×（36 dB）：很轻的素材（−45 LUFS）归一到 −18 要 27 dB，旧的 16×
+        // 上限会把它硬截在 −20.7（E63 实测）；仍保留上限防失控。
+        let gain = min(64, max(0.05, gain))
         guard let duck = clip.ducking else {
             return base.map { (start: $0.start, end: $0.end, from: $0.from * gain, to: $0.to * gain) }
         }
@@ -646,6 +648,93 @@ nonisolated enum TimelineCore {
         guard let fraction, type.needsWipe, fraction < 1 else { return nil }
         let w = max(1, width * max(0, fraction))
         return type == .wipeLeft ? (0, 0, w, height) : (width - w, 0, w, height)
+    }
+
+    // MARK: - 出片配方（v0.8.90）
+
+    /// 出片配方：画幅 + 构图 + 转场 + 标题样式 + 响度 + 导出预设的一组设置。
+    /// `applying(_:to:)` **只改设置、不重排时间线**（幂等、可撤销）。
+    struct Recipe: Codable, Equatable, Identifiable, Sendable {
+        var id: UUID = UUID()
+        var name: String
+        var canvas: Canvas?
+        /// 应用到所有视频片段的适配模式（nil = 不动）。
+        var fit: FitMode?
+        /// 相邻视频片段之间的转场（nil = 不动；overlap 秒）。
+        var transition: TransitionType?
+        var transitionOverlap: Double = 0.8
+        /// 应用到**尚未设样式**的文字片段（nil = 不动）。
+        var title: TitleStyle?
+        /// 整条混音响度（LUFS；nil = 不动）。
+        var loudnessTarget: Double?
+        /// 导出预设名（存在才选中；nil = 不动）。
+        var exportPreset: String?
+
+        static func builtIn(named name: String) -> Recipe? {
+            builtins.first { $0.name == name || $0.id.uuidString == name }
+        }
+
+        /// 内置四款：竖屏社媒 / 播客视频 / 产品演示 / YouTube 1080p。
+        static let builtins: [Recipe] = [
+            Recipe(id: UUID(uuidString: "A0B0C0D0-0000-4000-8000-000000000001")!,
+                   name: "vertical-social", canvas: .vertical, fit: .fill,
+                   transition: .dipToBlack, transitionOverlap: 0.6,
+                   title: TitleStyle.applying(preset: .verticalCover, to: nil).withAnimation(.pop),
+                   loudnessTarget: -14, exportPreset: "H.264 1080p"),
+            Recipe(id: UUID(uuidString: "A0B0C0D0-0000-4000-8000-000000000002")!,
+                   name: "podcast-video", canvas: .hd1080, fit: .fit,
+                   transition: .dissolve, transitionOverlap: 0.8,
+                   title: TitleStyle.applying(preset: .lowerThird, to: nil),
+                   loudnessTarget: -16, exportPreset: "H.264 1080p"),
+            Recipe(id: UUID(uuidString: "A0B0C0D0-0000-4000-8000-000000000003")!,
+                   name: "product-demo", canvas: .hd1080, fit: .fill,
+                   transition: .wipeLeft, transitionOverlap: 0.5,
+                   title: TitleStyle.applying(preset: .title, to: nil).withAnimation(.slideUp),
+                   loudnessTarget: -14, exportPreset: "HEVC 1080p"),
+            Recipe(id: UUID(uuidString: "A0B0C0D0-0000-4000-8000-000000000004")!,
+                   name: "youtube-1080p", canvas: .hd1080, fit: .fit,
+                   transition: .dissolve, transitionOverlap: 0.8,
+                   title: TitleStyle.applying(preset: .title, to: nil),
+                   loudnessTarget: -14, exportPreset: "H.264 1080p"),
+        ]
+    }
+
+    /// 把配方应用到工程（纯函数）：返回新工程与导出预设名（配方给了但找不到的预设 → nil）。
+    static func applying(_ recipe: Recipe, to project: Project,
+                         presetExists: (String) -> Bool) -> (project: Project, exportPreset: String?) {
+        var updated = project
+        if let canvas = recipe.canvas { updated.canvas = canvas.clamped() }
+        if let target = recipe.loudnessTarget {
+            updated.loudnessTarget = clampLoudnessTarget(target)
+        }
+        // 转场先做（交叠形成后再改 fit 会被 upsertClip 拒绝 → 直写数组）
+        if let type = recipe.transition, recipe.transitionOverlap >= 0.1 {
+            for track in updated.tracks where track.kind == .video {
+                let sorted = track.clips.sorted { $0.start < $1.start }
+                for pair in zip(sorted, sorted.dropFirst()) {
+                    guard abs(pair.0.end - pair.1.start) < 0.05 else { continue }   // 只给相邻片段加
+                    if let overlapped = setCrossDissolve(updated, leftID: pair.0.id,
+                                                          rightID: pair.1.id, overlap: recipe.transitionOverlap),
+                       let typed = setIncomingTransition(overlapped, clipID: pair.1.id, type: type) {
+                        updated = typed
+                    }
+                }
+            }
+        }
+        // 构图 / 标题：直写数组（片段此时可能已交叠）
+        for trackIndex in updated.tracks.indices {
+            for clipIndex in updated.tracks[trackIndex].clips.indices {
+                if updated.tracks[trackIndex].kind == .video, let fit = recipe.fit {
+                    updated.tracks[trackIndex].clips[clipIndex].fit = fit
+                }
+                if updated.tracks[trackIndex].kind == .text, let title = recipe.title,
+                   updated.tracks[trackIndex].clips[clipIndex].titleStyle == nil {
+                    updated.tracks[trackIndex].clips[clipIndex].titleStyle = title.clamped()
+                }
+            }
+        }
+        let preset = recipe.exportPreset.flatMap { presetExists($0) ? $0 : nil }
+        return (updated, preset)
     }
 
     // MARK: - 响度（v0.8.90）
@@ -1552,6 +1641,12 @@ nonisolated enum TimelineCore {
         }
 
         /// 渲染缓存键的一部分：任一字段变了就要重烧小视频。
+        func withAnimation(_ animation: TitleAnimation?) -> TitleStyle {
+            var updated = self
+            updated.animation = animation
+            return updated
+        }
+
         var cacheKey: String {
             [font, String(weight), String(format: "%.4f", size), color,
              String(format: "%.2f", strokeWidth), strokeColor,

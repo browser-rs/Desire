@@ -126007,6 +126007,236 @@
           }
         }
       }
+    },
+    "Keyframes on the timeline":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Keyframes on the timeline"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"时间线上的关键帧"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"時間線上的關鍵幀"
+          }
+        }
+      }
+    },
+    "Animate a clip's position, scale, rotation and opacity with five easings (linear, ease in/out, ease in-out, hold). Diamonds sit right on the timeline — drag them, snap to the playhead, and hit ⌃K to stamp a keyframe while you scrub. Trimming and splitting carry the animation with the content.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Animate a clip's position, scale, rotation and opacity with five easings (linear, ease in/out, ease in-out, hold). Diamonds sit right on the timeline — drag them, snap to the playhead, and hit ⌃K to stamp a keyframe while you scrub. Trimming and splitting carry the animation with the content."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"片段的位移、缩放、旋转与不透明度都能做动画，五种缓动（线性/缓入/缓出/缓入缓出/保持）。菱形标记就在时间线上——可拖动、吸附播放头，滚动时按 ⌃K 打帧；裁切与分割会把动画带着走。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"片段的位移、縮放、旋轉與不透明度都能做動畫，五種緩動（線性/緩入/緩出/緩入緩出/保持）。菱形標記就在時間線上——可拖動、吸附播放頭，滾動時按 ⌃K 打幀；裁切與分割會把動畫帶著走。"
+          }
+        }
+      }
+    },
+    "Color grading and LUTs":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Color grading and LUTs"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"调色与 LUT"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"調色與 LUT"
+          }
+        }
+      }
+    },
+    "Nine clip-level controls — exposure, contrast, saturation, temperature, tint, highlights, shadows, sharpening and vignette — plus built-in looks and .cube LUTs. Previews and exports go through the same Core Image compositor, and a frame tool lets the agent look at the result before and after.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Nine clip-level controls — exposure, contrast, saturation, temperature, tint, highlights, shadows, sharpening and vignette — plus built-in looks and .cube LUTs. Previews and exports go through the same Core Image compositor, and a frame tool lets the agent look at the result before and after."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"片段级九项调色——曝光/对比/饱和/色温/色调/高光/阴影/锐化/暗角，外加内置滤镜与 .cube LUT。预览与导出走同一条 Core Image 合成器；抽帧工具让 Agent 在调色前后都能看到结果。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"片段級九項調色——曝光/對比/飽和/色溫/色調/高光/陰影/銳化/暗角，外加內建濾鏡與 .cube LUT。預覽與匯出走同一條 Core Image 合成器；抽幀工具讓 Agent 在調色前後都能看到結果。"
+          }
+        }
+      }
+    },
+    "A real title designer":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"A real title designer"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"真正的标题设计器"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"真正的標題設計器"
+          }
+        }
+      }
+    },
+    "Titles get fonts, weights, stroke, shadow, background, alignment, wrapping and a safe area, with presets for lower thirds, subtitles, titles and vertical covers. Drag the position pad to place text exactly, then fine-tune it in the inspector.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Titles get fonts, weights, stroke, shadow, background, alignment, wrapping and a safe area, with presets for lower thirds, subtitles, titles and vertical covers. Drag the position pad to place text exactly, then fine-tune it in the inspector."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"标题支持字体/字重/描边/阴影/背景/对齐/自动换行与安全区，内置下三分之一、字幕、标题、竖屏封面四套预设。拖动位置盘即可精确摆放，再在检查器里微调。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"標題支援字體/字重/描邊/陰影/背景/對齊/自動換行與安全區，內建下三分之一、字幕、標題、豎屏封面四套預設。拖動位置盤即可精確擺放，再在檢查器裡微調。"
+          }
+        }
+      }
+    },
+    "Sound that behaves":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Sound that behaves"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"听话的声音"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"聽話的聲音"
+          }
+        }
+      }
+    },
+    "Normalize a clip to a target peak, auto-duck music under voice with adjustable attack and release, and ramp playback speed across a clip. Chapter markers, ripple delete/trim, roll and slip make the cut itself faster too.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Normalize a clip to a target peak, auto-duck music under voice with adjustable attack and release, and ramp playback speed across a clip. Chapter markers, ripple delete/trim, roll and slip make the cut itself faster too."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"片段可归一化到目标峰值，音乐能在人声出现时自动闪避（进入/退出可调），播放速度还能在片段内渐变。章节标记、波纹删除/裁切、滚动与滑移让剪辑本身也更快。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"片段可歸一化到目標峰值，音樂能在人聲出現時自動閃避（進入/退出可調），播放速度還能在片段內漸變。章節標記、波紋刪除/裁切、滾動與滑移讓剪輯本身也更快。"
+          }
+        }
+      }
+    },
+    "Deliverables, and speed":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Deliverables, and speed"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"交付与速度"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"交付與速度"
+          }
+        }
+      }
+    },
+    "Large media gets a 960×540 proxy for smooth previews while exports always use the originals. Encoding presets give H.264, HEVC or ProRes with a real average bitrate, exports queue up serially, and a playback probe reports build time, dropped frames and memory so edits stay honest.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Large media gets a 960×540 proxy for smooth previews while exports always use the originals. Encoding presets give H.264, HEVC or ProRes with a real average bitrate, exports queue up serially, and a playback probe reports build time, dropped frames and memory so edits stay honest."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"大素材自动生成 960×540 代理保证预览流畅，导出始终用原片。编码预设提供 H.264/HEVC/ProRes 并支持真实平均码率，导出串行排队；播放探针报告构建耗时、丢帧与内存，剪辑状态心里有数。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"大素材自動生成 960×540 代理保證預覽流暢，匯出始終用原片。編碼預設提供 H.264/HEVC/ProRes 並支援真實平均碼率，匯出串行排隊；播放探針報告構建耗時、丟幀與記憶體，剪輯狀態心裡有數。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

@@ -329,3 +329,16 @@
   videoproFootprintMB4K=420）。**10 分钟 4K 多轨 soak 未跑**（记录为待办）；短片段
   AVF 常来不及落 accessLog 事件，diag 对字段存在与否都测了结构。
 - 批 3 完成（8/9/10）。
+
+## 批 4 实施记录（2026-11-30，进行中）
+
+- **件 4/5/6（命令契约 + 评估）**：命令表/capabilities 与工具描述每批同步（`video-pro-actions.py`
+  零差异），桥状态自带 `capabilities`/`exportPresets`/`exportQueue`/`previewSources`；
+  `tests/agent-eval.py` 新增 **E56–E59**（本地门控）：E56 关键帧闭环（读 state 取 id → 写
+  位置/不透明度 → 导出抽帧单调）、E57 调色（预览抽帧 vs 导出、亮度 ≥1.2×基线）、E58 标题
+  （addtext 预设 + titlestyle 改色/位置 → 红字纵向带）、E59 契约（capabilities 可发现、
+  非法关键帧/坏 LUT 回执 `Error:`、exportpreset list/apply）。评估审批白名单补
+  `editVideoPro`/`editTimeline`（**漏加时回执是 `[User denied this action]`，回合会卡住**）
+  ——E56–E59 **尚未实跑**：执行时桌面锁屏（CGSSessionScreenIsLocked=1），GUI 激活不可用。
+- **件 12（部分）**：What's New v0.8.89 五亮点三语；新增文案目录 735 键 0 问题；构建零警告。
+- **待办**：解锁后实跑 E56–E59、190 全量、Release clean 复验（发版闸门）。

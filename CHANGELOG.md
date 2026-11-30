@@ -1,4 +1,8 @@
 ## [Unreleased]
+### Changed
+
+- v0.8.89 What's New：关键帧、调色与 LUT、标题设计器、声音与节奏、交付与速度五条亮点（三语）。
+
 ### Fixed
 
 - VideoPro：纯文字工程导出恒失败（被当成纯音频走 m4a 预设）；文字片段现在也能带关键帧动画，带位置关键帧的片段不再丢失交叉溶解淡入。
@@ -27,6 +31,8 @@
 - VideoPro 代理媒体：>1080p 素材在后台自动生成 960×540 H.264 代理（可关），**预览用代理、导出用原片**；代理就绪/移除都会自动重建预览（回退原片不崩）；manifest 记源 mtime+大小（源变更自动失效重生成）、生成进 JobStore 台账、代理占用可查可一键清理；`proxy` 命令（status/on/off/generate/remove/clear）、素材池徽标与右键菜单。
 - VideoPro 导出编码预设与队列：`exportpreset`（内置 H.264 1080p/HEVC 1080p/ProRes 422/纯音频 + 自定义码率/帧率/尺寸 + JSON 导入导出 + apply 设为默认）；`export` 支持 `preset`（AVAssetWriter 自定义平均码率，容器随预设）与 `queue`（串行队列 + JobStore 台账 + `exportqueue` 取消）；导出面板编码预设菜单。
 - VideoPro 播放基线探针 `GET /videopro/diag`：预览合成构建耗时与渲染尺寸（代理/调色降采样后的实际值）、AVPlayer 丢帧与停顿（accessLog）、导出队列、进程内存足迹；Release 实测 4K HEVC + 代理：构建 **1.2ms**、渲染 960×540、足迹 **154MB**，基线写入 `tests/perf-baseline.json`（videoproPreviewBuildMs4K / videoproFootprintMB4K）。
+- VideoPro 智能体闭环评估 E56–E59（`tests/agent-eval.py`，本地门控 EVAL_E56–E59）：模型经 `editVideoPro` 读 state 取片段 id → 写关键帧、调色、标题样式、导出预设 → 导出抽帧断言位置/透明度/亮度/标题像素，并校验 capabilities 可发现与错误回执走 `Error:` 约定；`frame` 工具让 Agent 在调色前后各看一眼。
+
 
 
 

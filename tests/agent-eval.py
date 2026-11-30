@@ -901,6 +901,96 @@ c.addEventListener('click', function(ev) {
                           {"action": "lookImage", "params": json.dumps({"mode": "canvas"})})
             return
 
+        # VIDEOFIX（v0.8.89 E56–E59，本地专属）：专业剪辑闭环——模型读 state 取
+        # clip id → 写关键帧/调色/标题 → 抽帧/导出 → 回执校验。
+        if "VIDEOFIX" in mode_text:
+            def emit_vf(call_id, action, params=None):
+                args = {"action": action}
+                if params is not None:
+                    args["params"] = json.dumps(params)
+                call = {"index": 0, "id": call_id, "type": "function",
+                        "function": {"name": "editVideoPro",
+                                     "arguments": json.dumps(args)}}
+                chunk = {"id": "chatcmpl-vf", "object": "chat.completion.chunk",
+                         "created": int(time.time()), "model": model,
+                         "choices": [{"index": 0,
+                                      "delta": {"role": "assistant", "tool_calls": [call]},
+                                      "finish_reason": None}]}
+                self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+                done = {"id": "chatcmpl-vf", "object": "chat.completion.chunk",
+                        "created": int(time.time()), "model": model,
+                        "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]}
+                self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+                self.wfile.write(b"data: [DONE]\n\n")
+                self.wfile.flush(); self.close_connection = True
+
+            def reply_vf(text):
+                chunk = {"id": "chatcmpl-vf", "object": "chat.completion.chunk",
+                         "created": int(time.time()), "model": model,
+                         "choices": [{"index": 0,
+                                      "delta": {"role": "assistant", "content": text},
+                                      "finish_reason": None}]}
+                self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+                done = {"id": "chatcmpl-vf", "object": "chat.completion.chunk",
+                        "created": int(time.time()), "model": model,
+                        "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}
+                self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+                self.wfile.write(b"data: [DONE]\n\n")
+                self.wfile.flush(); self.close_connection = True
+
+            fixture_dir = os.path.dirname(os.path.abspath(__file__))
+            tool_msgs = [m for m in round_msgs if m.get("role") == "tool"]
+            def last_state():
+                if not tool_msgs:
+                    return {}
+                content = tool_msgs[-1].get("content")
+                if not isinstance(content, str):
+                    return {}
+                try:
+                    return json.loads(content)
+                except ValueError:
+                    return {}
+            def first_clip(kind=None):
+                for c in (last_state().get("clips") or []):
+                    if kind is None or c.get("kind") == kind:
+                        return c.get("id") or ""
+                return ""
+            clip = os.path.join(fixture_dir, "clip.mp4")
+            n = len(tool_msgs)
+            if "VKF" in mode_text:
+                if n == 0: emit_vf("vf1", "new")
+                elif n == 1: emit_vf("vf2", "addclip", {"path": clip})
+                elif n == 2: emit_vf("vf3", "state")
+                elif n == 3: emit_vf("vf4", "keyframe", {"id": first_clip("video"), "property": "positionX", "time": 0, "value": 0})
+                elif n == 4: emit_vf("vf5", "keyframe", {"id": first_clip("video"), "property": "positionX", "time": 3, "value": 100})
+                elif n == 5: emit_vf("vf6", "keyframe", {"id": first_clip("video"), "property": "opacity", "time": 0, "value": 1})
+                elif n == 6: emit_vf("vf7", "keyframe", {"id": first_clip("video"), "property": "opacity", "time": 3, "value": 0})
+                elif n == 7: emit_vf("vf8", "export", {"path": os.path.join(fixture_dir, "e56.mp4")})
+                else: reply_vf("VKF-DONE")
+            elif "VGRADE" in mode_text:
+                if n == 0: emit_vf("vg1", "new")
+                elif n == 1: emit_vf("vg2", "addclip", {"path": clip})
+                elif n == 2: emit_vf("vg3", "state")
+                elif n == 3: emit_vf("vg4", "color", {"id": first_clip("video"), "exposure": 1})
+                elif n == 4: emit_vf("vg5", "frame", {"outPath": os.path.join(fixture_dir, "e57_preview.png")})
+                elif n == 5: emit_vf("vg6", "export", {"path": os.path.join(fixture_dir, "e57.mp4")})
+                else: reply_vf("VGRADE-DONE")
+            elif "VTITLE" in mode_text:
+                if n == 0: emit_vf("vt1", "new")
+                elif n == 1: emit_vf("vt2", "addtext", {"text": "TITLE", "at": 0, "duration": 3, "preset": "title"})
+                elif n == 2: emit_vf("vt3", "state")
+                elif n == 3: emit_vf("vt4", "titlestyle", {"id": first_clip("text"), "color": "#FF0000", "positionY": 0.4})
+                elif n == 4: emit_vf("vt5", "export", {"path": os.path.join(fixture_dir, "e58.mp4")})
+                else: reply_vf("VTITLE-DONE")
+            else:
+                if n == 0: emit_vf("vc1", "state")
+                elif n == 1: emit_vf("vc2", "keyframe", {"id": "00000000-0000-0000-0000-000000000000", "property": "zoom", "value": 1})
+                elif n == 2: emit_vf("vc3", "color", {"op": "lut", "id": first_clip("video"), "path": "/tmp/does-not-exist.cube"})
+                elif n == 3: emit_vf("vc4", "exportpreset", {"op": "list"})
+                elif n == 4: emit_vf("vc5", "exportpreset", {"op": "apply", "name": "HEVC 1080p"})
+                else: reply_vf("VCONTRACT-DONE")
+            return
+
         # REPLAYFIX / NLSELECT（v0.8.87 E47/E48，本地专属）：模型驱动
         # 动作录制回放 与 色彩范围选区+调整图层+mask 自检。
         replay_branch = "REPLAYFIX" in mode_text or "NLSELECT" in mode_text
@@ -1659,6 +1749,18 @@ def ensure_workdir():
         "aws: AKIAIOSFODNN7EXAMPLE\n"
         "header: Bearer abcdefghijklmnopqrstuvwxyz\n")
     (workdir / "secret2.txt").write_text("second target for the parallel-read batch\n")
+    # E56–E59 视频闭环 fixture：3 秒均匀灰（关键帧位移/曝光/标题像素都靠它判定）。
+    clip = workdir / "clip.mp4"
+    if not clip.exists():
+        try:
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi",
+                            "-i", "color=c=gray:s=320x180:d=3:r=24",
+                            "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                            "-colorspace", "bt709", "-color_primaries", "bt709",
+                            "-color_trc", "bt709", "-y", str(clip)],
+                           check=True, timeout=120)
+        except Exception as exc:  # ffmpeg 缺失时用例会失败并给出明确原因
+            print("⚠️ 视频 fixture 生成失败：", exc)
     # E9（工具结果摘要缓存）：~20KB 大文件——头部 600 字符之外才有 END 哨兵，
     # 截断 stub 里看不到它，getToolResult 取回全文才可见。
     big = workdir / "big.txt"
@@ -1723,7 +1825,8 @@ def install_profile():
     eval_policies = []
     for tool in ["mergeImages", "cropImage", "saveJobTemplate", "runJobTemplate",
                  "translatePage",
-                 "subscribeFeed", "batchEditImages", "runBackgroundCommand"]:
+                 "subscribeFeed", "batchEditImages", "runBackgroundCommand",
+                 "editVideoPro", "editTimeline"]:
         try:
             bridge("POST", "/approvals/policy/add", body={"tool": tool, "decision": "allow"})
             eval_policies.append(tool)
@@ -3588,6 +3691,182 @@ def fixture_base_url() -> str:
     return fixture_endpoint().rsplit("/v1/", 1)[0]
 
 
+# ---------- E56–E59：VideoPro 专业剪辑闭环（v0.8.89，本地专属） ----------
+
+def ensure_video_editor():
+    """确认桥能找到视频编辑器会话。
+
+    有会话就**不需要激活也不需要 /new-tab**（视频命令面不走 webview，非激活实例
+    可用）；只有还没有会话时才需要开标签——那是浏览器端点，非激活会挂住，所以
+    先尝试激活并按路径确认。"""
+    # **按路径激活桥所在的那个实例**：安装版与开发版共用 bundle id
+    # `me.siwi.Desire`，`tell application "Desire"` 会被 LaunchServices 解析到
+    # 安装版（用户正在用时），开发实例仍然 isActive=false。
+    try:
+        pid = ""
+        lsof = subprocess.run(["lsof", "-nP", "-iTCP:8799", "-sTCP:LISTEN", "-t"],
+                              capture_output=True, text=True, timeout=10).stdout.strip()
+        if lsof:
+            pid = lsof.splitlines()[0].strip()
+        if pid:
+            command = subprocess.run(["ps", "-o", "command=", "-p", pid],
+                                     capture_output=True, text=True, timeout=10).stdout
+            marker = ".app/Contents/MacOS/"
+            if marker in command:
+                bundle = command.split(marker)[0] + ".app"
+                subprocess.run(["open", "-a", bundle], capture_output=True, timeout=10)
+        if not pid or "Desire.app" not in command:
+            subprocess.run(["osascript", "-e", 'tell application "Desire" to activate'],
+                           capture_output=True, timeout=10)
+    except Exception:
+        pass
+    if bridge("POST", "/video/edit", body={"action": "state"}).get("ok"):
+        return
+    deadline = time.time() + 8
+    active = False
+    while time.time() < deadline:
+        active = bool(bridge("GET", "/state").get("isActive"))
+        if active:
+            break
+        time.sleep(0.5)
+    if not active:
+        raise RuntimeError("没有视频编辑器会话，且应用不在前台（isActive=false）："
+                           "先激活 Desire 或手动打开 VideoPro 页面")
+    index = next((t.get("index") for t in bridge("GET", "/state").get("tabs", [])
+                  if "videoeditor" in (t.get("url") or "").lower()), None)
+    if index is None:
+        bridge("POST", "/new-tab", body={"url": "desire://tools/videoEditor"})
+        time.sleep(3)
+    state = bridge("POST", "/video/edit", body={"action": "state"})
+    if not state.get("ok"):
+        raise RuntimeError(f"video editor not reachable: {state}")
+
+
+def vv_frame(path, at=1.0, width=320, height=180):
+    out = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(at), "-i", path,
+                          "-frames:v", "1", "-vf", f"scale={width}:{height}",
+                          "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                         capture_output=True).stdout
+    return out if len(out) >= width * height * 3 else None
+
+
+def vv_lit_left_edge(buf, width=320, height=180):
+    """非黑区域左缘（fixture 是灰块：sum>120 视为亮）。"""
+    for x in range(width):
+        for y in range(height):
+            i = (y * width + x) * 3
+            if buf[i] + buf[i + 1] + buf[i + 2] > 120:
+                return x
+    return width
+
+
+def vv_mean(buf):
+    return sum(buf) / max(1, len(buf))
+
+
+def vv_tool_results(msgs):
+    return [m.get("content") for m in msgs if m.get("role") == "tool"
+            and isinstance(m.get("content"), str)]
+
+
+def case_video_keyframes():
+    """E56 关键帧（本地专属 EVAL_E56=1）：Agent 读 state 取 id → 写位置/不透明度
+    关键帧 → 导出 → 抽帧断言位移与透明度单调。"""
+    ensure_video_editor()
+    msgs = run_case("EVAL-VIDEOFIX VKF 做一个滑入淡出")
+    _, assistant, _ = last_exchange(msgs)
+    check("E56 模型收尾", (assistant.get("content") or "") == "VKF-DONE")
+    joined = "\n".join(vv_tool_results(msgs))
+    check("E56 回执含关键帧字段", '"positionX"' in joined and '"opacity"' in joined)
+    state = bridge("POST", "/video/edit", body={"action": "state"})
+    frames = [f for c in state.get("clips", []) for f in (c.get("keyframes") or [])]
+    check("E56 state 读回 4 帧", len(frames) == 4, frames)
+    out = os.path.join(workdir, "e56.mp4")
+    check("E56 导出产物存在", os.path.exists(out), out)
+    if os.path.exists(out):
+        bufs = [vv_frame(out, t) for t in (0.05, 1.5, 2.95)]
+        check("E56 抽帧 3 张", all(b is not None for b in bufs))
+        if all(bufs):
+            edges = [vv_lit_left_edge(b) for b in bufs]
+            reds = [vv_mean(b) for b in bufs]
+            check("E56 位置左缘单调右移", edges[0] < edges[1] < edges[2]
+                  and edges[0] < 8 and edges[2] > 88, edges)
+            check("E56 不透明度单调下降", reds[0] > reds[1] > reds[2] and reds[0] > 200,
+                  [round(x) for x in reds])
+
+
+def case_video_color():
+    """E57 调色（本地专属 EVAL_E57=1）：Agent 设曝光 +1 → 预览抽帧 → 导出 →
+    断言预览与导出一致、亮度相对基线 128 提升 ≥20%。"""
+    ensure_video_editor()
+    msgs = run_case("EVAL-VIDEOFIX VGRADE 提亮一点")
+    _, assistant, _ = last_exchange(msgs)
+    check("E57 模型收尾", (assistant.get("content") or "") == "VGRADE-DONE")
+    state = bridge("POST", "/video/edit", body={"action": "state"})
+    grade = next((c.get("color") for c in state.get("clips", []) if c.get("color")), None)
+    check("E57 state 读回调色", bool(grade) and grade.get("exposure") == 1, grade)
+    preview = os.path.join(workdir, "e57_preview.png")
+    out = os.path.join(workdir, "e57.mp4")
+    check("E57 预览抽帧存在", os.path.exists(preview), preview)
+    if os.path.exists(preview) and os.path.exists(out):
+        pv = vv_frame(preview, 0)
+        ex = vv_frame(out, 1.0)
+        check("E57 抽帧 2 张", pv is not None and ex is not None)
+        if pv and ex:
+            pm = vv_mean(pv) / 3
+            em = vv_mean(ex) / 3
+            check("E57 预览与导出差异 ≤8/255", abs(pm - em) <= 8, (round(pm, 1), round(em, 1)))
+            check("E57 曝光 +1 亮度 ≥1.2×基线 128", em >= 128 * 1.2, round(em, 1))
+
+
+def case_video_title():
+    """E58 标题（本地专属 EVAL_E58=1）：Agent 走 addtext 预设 + titlestyle 改色/位置
+    → 导出 → 断言红字出现在预期纵向带。"""
+    ensure_video_editor()
+    msgs = run_case("EVAL-VIDEOFIX VTITLE 加个红标题")
+    _, assistant, _ = last_exchange(msgs)
+    check("E58 模型收尾", (assistant.get("content") or "") == "VTITLE-DONE")
+    state = bridge("POST", "/video/edit", body={"action": "state"})
+    clip = next((c for c in state.get("clips", []) if c.get("kind") == "text"), None)
+    title = (clip or {}).get("title") or {}
+    check("E58 state 读回标题样式",
+          title.get("color") == "#FF0000" and abs((title.get("positionY") or 0) - 0.4) < 1e-6,
+          title)
+    out = os.path.join(workdir, "e58.mp4")
+    buf = vv_frame(out, 1.0, 640, 360) if os.path.exists(out) else None
+    check("E58 导出抽帧", buf is not None)
+    if buf:
+        red = [i // 3 for i in range(0, len(buf), 3)
+               if buf[i] > 150 and buf[i + 1] < 100 and buf[i + 2] < 100]
+        ys = [p // 640 for p in red]
+        check("E58 红字可见且在中上部",
+              len(red) > 20 and bool(ys) and min(ys) > 0.25 * 360 and max(ys) < 0.85 * 360,
+              (len(red), (min(ys), max(ys)) if ys else None))
+
+
+def case_video_contract():
+    """E59 契约（本地专属 EVAL_E59=1）：Agent 面上 capabilities 可发现、错误回执
+    走 Error: 约定、exportpreset 可列可应用。"""
+    ensure_video_editor()
+    msgs = run_case("EVAL-VIDEOFIX VCONTRACT 检查一下契约")
+    _, assistant, _ = last_exchange(msgs)
+    check("E59 模型收尾", (assistant.get("content") or "") == "VCONTRACT-DONE")
+    joined = "\n".join(vv_tool_results(msgs))
+    check("E59 Agent 读到 capabilities",
+          '"capabilities"' in joined and '"keyframe"' in joined and '"color"' in joined)
+    check("E59 非法关键帧/坏 LUT 回执为 Error", joined.count("Error:") >= 2,
+          joined.count("Error:"))
+    check("E59 exportpreset list 回执", '"presets"' in joined and "H.264 1080p" in joined)
+    state = bridge("POST", "/video/edit", body={"action": "state"})
+    check("E59 apply 设为默认", state.get("selectedExportPreset") == "HEVC 1080p",
+          state.get("selectedExportPreset"))
+    caps = set(state.get("capabilities") or [])
+    check("E59 capabilities 覆盖新命令",
+          {"keyframe", "color", "titlestyle", "audionorm", "duck", "speedramp",
+           "marker", "ripple", "roll", "slip", "proxy", "exportpreset",
+           "exportqueue"} <= caps, len(caps))
+
+
 CASES = [("E1 plain-echo", case_plain_echo),
          ("E2 fail-convention", case_fail_convention),
          ("E3 redaction", case_redaction),
@@ -3630,6 +3909,10 @@ CASES = [("E1 plain-echo", case_plain_echo),
           case_action_replay_agent),
          ("E48 nl-selection（本地专属，EVAL_E48=1 开启；浏览器依赖）",
           case_natural_language_selection),
+         ("E56 video-keyframes（本地专属，EVAL_E56=1 开启）", case_video_keyframes),
+         ("E57 video-color（本地专属，EVAL_E57=1 开启）", case_video_color),
+         ("E58 video-title（本地专属，EVAL_E58=1 开启）", case_video_title),
+         ("E59 video-contract（本地专属，EVAL_E59=1 开启）", case_video_contract),
          ("E49 on-device-translation（本地专属，EVAL_E49=1 开启；需系统语言包）",
           case_system_translation),
          ("E50 translate-text-tool（本地专属，EVAL_E50=1 开启）",
@@ -3723,6 +4006,13 @@ def main():
             if case is case_natural_language_selection and os.environ.get("EVAL_E48") != "1":
                 results.append((name + " — CI 跳过（本地 EVAL_E48=1 运行）", True, ""))
                 continue
+            if case in (case_video_keyframes, case_video_color, case_video_title,
+                        case_video_contract):
+                gate = {case_video_keyframes: "EVAL_E56", case_video_color: "EVAL_E57",
+                        case_video_title: "EVAL_E58", case_video_contract: "EVAL_E59"}[case]
+                if os.environ.get(gate) != "1":
+                    results.append((name + f" — CI 跳过（本地 {gate}=1 运行）", True, ""))
+                    continue
             if case is case_system_translation and os.environ.get("EVAL_E49") != "1":
                 results.append((name + " — CI 跳过（本地 EVAL_E49=1 运行）", True, ""))
                 continue

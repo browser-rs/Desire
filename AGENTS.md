@@ -1682,6 +1682,13 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   `AVVideoAverageBitRateKey` 直接抛 NSInvalidArgumentException（主 actor 僵尸），
   `clamped()` 要原样透传 0、引擎里 ProRes 不设码率。码率验收要用够长的素材（2 秒测试图案
   VT 只给 3.6Mbps，6 秒才收敛到 7.8Mbps）。
+- **评估新增"会改状态"的工具必须同步审批白名单**（v0.8.89 E56 实测）：`install_profile`
+  的 allow 列表漏了 `editVideoPro`，工具回执变成 `[User denied this action (editVideoPro).]`、
+  回合随即卡在等待——新增工具用例前先把它加进列表。另：**视频/编辑器端点也需要实例被激活**
+  （`/new-tab` 非激活会挂住）；已有编辑器会话时命令面（/video/edit）可离线用，所以评估的
+  `ensure_video_editor` 先查会话、没有才激活开标签。激活要按**桥所在实例的 bundle 路径**
+  （`open -a <path>`）——安装版与开发版共用 bundle id，`tell application "Desire"` 会点到
+  安装版。锁屏时（`CGSSessionScreenIsLocked=1`）任何激活都不会成功：先解锁再跑 GUI 类评估。
 - **封闭实例会经 AppKit 的窗口位置自动保存写进真实偏好**（2026-11-30 偏好指纹核对逮到）：
   SwiftUI Window 场景的 `frameAutosaveName` 走 `UserDefaults.standard`，绕过 `AppPrefs` 隔离域，
   实例把自己居中的 900×632 覆盖进用户的 `NSWindow Frame main-AppWindow-1`。已在

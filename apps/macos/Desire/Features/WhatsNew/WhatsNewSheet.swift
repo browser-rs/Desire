@@ -17,16 +17,16 @@ struct WhatsNewSheet: View {
     /// 每次发版更新为当版亮点（v0.8.26 / v0.8.46 两次漏过的坑——发版 checklist 固定项）。
     private var highlights: [Highlight] {
         [
-            .init(icon: "wand.and.rays", title: String(localized: "Select and Mask, for real"),
-                  detail: String(localized: "Refine any selection with edge-aware radius, smoothing, feather, contrast, shifted edges and color decontamination — preview it on black, white, a checkerboard or the original, then output to a selection, a layer mask, or a new layer.")),
-            .init(icon: "textformat", title: String(localized: "Typography that fits"),
-                  detail: String(localized: "Text now has a box that wraps, letter tracking and vertical CJK layout. Re-edit any text layer and the new fields survive; older projects open with sensible defaults.")),
-            .init(icon: "bookmark", title: String(localized: "Presets and snapshots"),
-                  detail: String(localized: "Save adjustment recipes as presets that land as adjustment layers, and take named snapshots with thumbnails you can jump back to at any time (bitmaps are shared, so they're cheap).")),
-            .init(icon: "printer", title: String(localized: "Print and export presets"),
-                  detail: String(localized: "Print with paper, orientation, fit and margins through the system panel; save export combinations (format, size, profile, depth, DPI, sharpening) and apply them with one click. The agent can read the print geometry before anything is sent.")),
-            .init(icon: "square.stack.3d.down.right", title: String(localized: "Batch jobs, and PSD layers"),
-                  detail: String(localized: "Run recorded actions on a whole folder in the background with progress, cancel and a manifest. PSD files now open with their pixel layers, opacity, blend modes, visibility and layer masks — unsupported layer types are reported instead of silently dropped.")),
+            .init(icon: "diamond", title: String(localized: "Keyframes on the timeline"),
+                  detail: String(localized: "Animate a clip's position, scale, rotation and opacity with five easings (linear, ease in/out, ease in-out, hold). Diamonds sit right on the timeline — drag them, snap to the playhead, and hit ⌃K to stamp a keyframe while you scrub. Trimming and splitting carry the animation with the content.")),
+            .init(icon: "camera.filters", title: String(localized: "Color grading and LUTs"),
+                  detail: String(localized: "Nine clip-level controls — exposure, contrast, saturation, temperature, tint, highlights, shadows, sharpening and vignette — plus built-in looks and .cube LUTs. Previews and exports go through the same Core Image compositor, and a frame tool lets the agent look at the result before and after.")),
+            .init(icon: "textformat.size", title: String(localized: "A real title designer"),
+                  detail: String(localized: "Titles get fonts, weights, stroke, shadow, background, alignment, wrapping and a safe area, with presets for lower thirds, subtitles, titles and vertical covers. Drag the position pad to place text exactly, then fine-tune it in the inspector.")),
+            .init(icon: "waveform", title: String(localized: "Sound that behaves"),
+                  detail: String(localized: "Normalize a clip to a target peak, auto-duck music under voice with adjustable attack and release, and ramp playback speed across a clip. Chapter markers, ripple delete/trim, roll and slip make the cut itself faster too.")),
+            .init(icon: "square.stack.3d.down.right", title: String(localized: "Deliverables, and speed"),
+                  detail: String(localized: "Large media gets a 960×540 proxy for smooth previews while exports always use the originals. Encoding presets give H.264, HEVC or ProRes with a real average bitrate, exports queue up serially, and a playback probe reports build time, dropped frames and memory so edits stay honest.")),
         ]
     }
 

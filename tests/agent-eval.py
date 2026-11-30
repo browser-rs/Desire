@@ -55,6 +55,13 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = int(os.environ.get("EVAL_PORT") or 8880)
+# 所有 fixture 产物路径都落在**本脚本所在目录**（= agent 工作区内）：
+# /tmp 之外的路径会被工作区闸门拦成 denied，工具回执不是 Error:（E16/E21/E40 教训）。
+EVAL_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def eval_path(name):
+    return os.path.join(EVAL_DIR, name)
 # 三个文件路径由 agent-eval.py 通过环境变量注入（临时目录，跑完即删）。
 SECRET_PATH = os.environ.get("EVAL_SECRET_PATH")
 SECRET2_PATH = os.environ.get("EVAL_SECRET2_PATH")
@@ -431,11 +438,16 @@ c.addEventListener('click', function(ev) {
 
         # E36（v0.8.83）：自评/修订是**旁路调用**，system 带固定开头；必须在
         # mode 分支之前判——它们的 user 内容也带着 E36REV。
+        # 门控必须按目标（user 里的"目标："段）判：自评对**任何** ≥3 次工具调用
+        # 的回合都会跑，E8 故意含 3 条 Error: 结果 → 若这里无条件回"未验证"，
+        # AnswerRevision 会把 E8 的 WBDONE 替换成 E36-REVISED（2026-11-30 回归）。
         if "你是这次任务的自评者" in system_text:
-            sse_reply("未验证：第三个文件读取失败，但回答仍宣称完成。")
+            sse_reply("未验证：第三个文件读取失败，但回答仍宣称完成。"
+                      if "E36REV" in mode_text else "未发现问题。")
             return
         if "你在自评之后修订自己的最终答案" in system_text:
-            sse_reply("E36-REVISED 修订后的答案：第三个文件读取失败，因此无法确认全部内容。")
+            sse_reply("E36-REVISED 修订后的答案：第三个文件读取失败，因此无法确认全部内容。"
+                      if "E36REV" in mode_text else "（无需修订）")
             return
 
         # 纠正回写技能的旁路补丁请求：tools 为空、system 带标记（顺序在一切 mode 分支前——
@@ -835,6 +847,9 @@ c.addEventListener('click', function(ev) {
             elif saved_chain:
                 emit_tool("call_chain_run", "runJobTemplate", {"name": "eval-chain"})
             else:
+                # eval_path = **fixture 脚本所在目录**（= agent 工作区里的 .eval-fixture），
+                # 与 case_job_chain 的 workdir 是同一个目录。别在这里引用宿主的
+                # workdir 全局——fixture 是独立进程，看不到它（2026-11-30 回归）。
                 emit_tool("call_chain_save", "saveJobTemplate", {
                     "name": "eval-chain",
                     "steps": [
@@ -842,16 +857,16 @@ c.addEventListener('click', function(ev) {
                             "tool": "python3",
                             "args": json.dumps([
                                 "-c",
-                                "import os; os.makedirs('/tmp/eval-chain', exist_ok=True); "
-                                "open('/tmp/eval-chain/data.json', 'w').write('{}'); "
-                                "print('@@desire:artifact {\"path\": \"/tmp/eval-chain\"}')",
+                                f"import os; os.makedirs({eval_path('chain')!r}, exist_ok=True); "
+                                f"open({eval_path('chain/data.json')!r}, 'w').write('{{}}'); "
+                                f"print('@@desire:artifact {{\"path\": \"{eval_path('chain')}\"}}')",
                             ])}},
                         {"kind": "command", "params": {
                             "tool": "python3",
                             "args": json.dumps([
                                 "-c",
-                                "import os; "
-                                "open('/tmp/eval-chain/listing.txt', 'w').write("
+                                f"import os; "
+                                f"open({eval_path('chain/listing.txt')!r}, 'w').write("
                                 "repr(sorted(os.listdir('{prev.artifact}'))))",
                             ])}},
                     ]})
@@ -1030,11 +1045,11 @@ c.addEventListener('click', function(ev) {
                     reply_replay("REPLAYFIX-DONE")
                 elif edit_calls == 3:
                     emit_replay("call_rf4", {"action": "actions", "params": json.dumps(
-                        {"op": "replayfolder", "folder": "/tmp/eval-replay/in",
-                         "output": "/tmp/eval-replay/out", "format": "png"})})
+                        {"op": "replayfolder", "folder": eval_path("replay/in"),
+                         "output": eval_path("replay/out"), "format": "png"})})
                 elif edit_calls == 2:
                     emit_replay("call_rf3", {"action": "actions", "params": json.dumps(
-                        {"op": "export", "path": "/tmp/eval-replay/steps.json"})})
+                        {"op": "export", "path": eval_path("replay/steps.json")})})
                 elif edit_calls == 1:
                     emit_replay("call_rf2", {"action": "filter", "params": json.dumps(
                         {"name": "mono"})})
@@ -1138,16 +1153,22 @@ c.addEventListener('click', function(ev) {
             # 单工具二分（v0.8.58 批 1 挂死排查）：ZOMBIE_SINGLE=1 只发
             # mergeImages——挂死归属判定（自身 vs 并行批）。
             single = os.environ.get("ZOMBIE_SINGLE") == "1"
+            # 路径必须落在 **fixture 工作目录**（= agent 工作区内）：「不存在」
+            # 才是工具自己的错误（Error: 约定）；/tmp 之外会被工作区闸门拦成
+            # "outside the workspace"（不是 Error:，E16 在封闭实例上因此假失败）。
+            fixture_dir = os.path.dirname(os.path.abspath(__file__))
+            missing = os.path.join(fixture_dir, "missing-a.png")
+            missing2 = os.path.join(fixture_dir, "missing-b.png")
             calls = [
                 {"index": 0, "id": "call_img1", "type": "function",
                  "function": {"name": "mergeImages",
-                              "arguments": json.dumps({"paths": ["/tmp/desire-eval/missing-a.png", "/tmp/desire-eval/missing-b.png"]})}},
+                              "arguments": json.dumps({"paths": [missing, missing2]})}},
             ]
             if not single:
                 calls.append(
                     {"index": 1, "id": "call_img2", "type": "function",
                      "function": {"name": "cropImage",
-                                  "arguments": json.dumps({"path": "/tmp/desire-eval/missing-a.png", "x": 0, "y": 0, "width": 10, "height": 10})}})
+                                  "arguments": json.dumps({"path": missing, "x": 0, "y": 0, "width": 10, "height": 10})}})
             chunk = {"id": "chatcmpl-img", "object": "chat.completion.chunk", "created": int(time.time()),
                      "model": model,
                      "choices": [{"index": 0, "delta": {"role": "assistant", "tool_calls": calls},
@@ -1825,8 +1846,8 @@ def install_profile():
     eval_policies = []
     for tool in ["mergeImages", "cropImage", "saveJobTemplate", "runJobTemplate",
                  "translatePage",
-                 "subscribeFeed", "batchEditImages", "runBackgroundCommand",
-                 "editVideoPro", "editTimeline"]:
+                 "subscribeFeed", "unsubscribeFeed", "batchEditImages",
+                 "runBackgroundCommand", "editVideoPro", "editTimeline"]:
         try:
             bridge("POST", "/approvals/policy/add", body={"tool": tool, "decision": "allow"})
             eval_policies.append(tool)
@@ -2432,7 +2453,8 @@ def case_job_chain():
     command，产物经 @@desire:artifact 自报) → runJobTemplate → 链自动推进。
     断言：两步 Job 都出现且 done、占位符解析（step2 列出 step1 产物目录）。"""
     import shutil as _shutil
-    _shutil.rmtree("/tmp/eval-chain", ignore_errors=True)
+    chain_dir = os.path.join(str(workdir), "chain")
+    _shutil.rmtree(chain_dir, ignore_errors=True)
     try:
         msgs = run_case("EVAL-CHAINTEST 保存并运行一条两步作业链")
         _, assistant, _ = last_exchange(msgs)
@@ -2467,13 +2489,13 @@ def case_job_chain():
         # step2 把 {prev.artifact} 的 listing 写进 listing.txt，替换失败 =
         # listdir 一个字面 '{prev.artifact}' 路径直接抛错。
         try:
-            listing = open("/tmp/eval-chain/listing.txt").read()
+            listing = open(os.path.join(chain_dir, "listing.txt")).read()
         except OSError:
             listing = ""
         check("E21 占位符解析（step2 列出产物目录）",
               "data.json" in listing and "prev.artifact" not in listing)
     finally:
-        _shutil.rmtree("/tmp/eval-chain", ignore_errors=True)
+        _shutil.rmtree(chain_dir, ignore_errors=True)
         bridge("POST", "/jobs/templates", body={"action": "delete", "name": "eval-chain"})
 
 
@@ -2553,7 +2575,7 @@ def case_action_replay_agent():
     adjust+filter → actions export → actions replayfolder；断言动作 JSON、
     两份输出字节一致（确定性回放）、与输入不同。"""
     import shutil
-    base = "/tmp/eval-replay"
+    base = os.path.join(str(workdir), "replay")
     shutil.rmtree(base, ignore_errors=True)
     os.makedirs(base + "/in", exist_ok=True)
     src = base + "/src.png"

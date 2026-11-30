@@ -956,15 +956,20 @@ c.addEventListener('click', function(ev) {
             fixture_dir = os.path.dirname(os.path.abspath(__file__))
             tool_msgs = [m for m in round_msgs if m.get("role") == "tool"]
             def last_state():
-                if not tool_msgs:
-                    return {}
-                content = tool_msgs[-1].get("content")
-                if not isinstance(content, str):
-                    return {}
-                try:
-                    return json.loads(content)
-                except ValueError:
-                    return {}
+                # 往前找**最近一条 state 回执**（带 clips 的 JSON）——最后一条工具
+                # 消息可能是 keyframe 回执，拿它当 state 会让 first_clip 返回空 id，
+                # 后续关键帧全部 Error（2026-11-30 首次实跑抓到）。
+                for m in reversed(tool_msgs):
+                    content = m.get("content")
+                    if not isinstance(content, str):
+                        continue
+                    try:
+                        parsed = json.loads(content)
+                    except ValueError:
+                        continue
+                    if isinstance(parsed, dict) and "clips" in parsed:
+                        return parsed
+                return {}
             def first_clip(kind=None):
                 for c in (last_state().get("clips") or []):
                     if kind is None or c.get("kind") == kind:
@@ -3764,6 +3769,13 @@ def ensure_video_editor():
         raise RuntimeError(f"video editor not reachable: {state}")
 
 
+def last_assistant(msgs):
+    """最后一条助手消息。**视频用例别用 last_exchange**：/agent/messages 只回
+    suffix(12)，E56 一回合 10+ 条工具消息就把 user 挤出窗口（StopIteration，
+    2026-11-30 首次实跑抓到）。"""
+    return next(m for m in reversed(msgs) if m.get("role") == "assistant")
+
+
 def vv_frame(path, at=1.0, width=320, height=180):
     out = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(at), "-i", path,
                           "-frames:v", "1", "-vf", f"scale={width}:{height}",
@@ -3796,7 +3808,7 @@ def case_video_keyframes():
     关键帧 → 导出 → 抽帧断言位移与透明度单调。"""
     ensure_video_editor()
     msgs = run_case("EVAL-VIDEOFIX VKF 做一个滑入淡出")
-    _, assistant, _ = last_exchange(msgs)
+    assistant = last_assistant(msgs)
     check("E56 模型收尾", (assistant.get("content") or "") == "VKF-DONE")
     joined = "\n".join(vv_tool_results(msgs))
     check("E56 回执含关键帧字段", '"positionX"' in joined and '"opacity"' in joined)
@@ -3813,7 +3825,8 @@ def case_video_keyframes():
             reds = [vv_mean(b) for b in bufs]
             check("E56 位置左缘单调右移", edges[0] < edges[1] < edges[2]
                   and edges[0] < 8 and edges[2] > 88, edges)
-            check("E56 不透明度单调下降", reds[0] > reds[1] > reds[2] and reds[0] > 200,
+            # E56 不调色：灰片基线 ≈126（不是 E57 曝光后的 192），首帧只需接近基线。
+            check("E56 不透明度单调下降", reds[0] > reds[1] > reds[2] and reds[0] > 100,
                   [round(x) for x in reds])
 
 
@@ -3822,7 +3835,7 @@ def case_video_color():
     断言预览与导出一致、亮度相对基线 128 提升 ≥20%。"""
     ensure_video_editor()
     msgs = run_case("EVAL-VIDEOFIX VGRADE 提亮一点")
-    _, assistant, _ = last_exchange(msgs)
+    assistant = last_assistant(msgs)
     check("E57 模型收尾", (assistant.get("content") or "") == "VGRADE-DONE")
     state = bridge("POST", "/video/edit", body={"action": "state"})
     grade = next((c.get("color") for c in state.get("clips", []) if c.get("color")), None)
@@ -3835,8 +3848,9 @@ def case_video_color():
         ex = vv_frame(out, 1.0)
         check("E57 抽帧 2 张", pv is not None and ex is not None)
         if pv and ex:
-            pm = vv_mean(pv) / 3
-            em = vv_mean(ex) / 3
+            # vv_mean 已是逐字节（逐通道）均值，别再 /3（2026-11-30 首跑 192/3=64 假失败）
+            pm = vv_mean(pv)
+            em = vv_mean(ex)
             check("E57 预览与导出差异 ≤8/255", abs(pm - em) <= 8, (round(pm, 1), round(em, 1)))
             check("E57 曝光 +1 亮度 ≥1.2×基线 128", em >= 128 * 1.2, round(em, 1))
 
@@ -3846,7 +3860,7 @@ def case_video_title():
     → 导出 → 断言红字出现在预期纵向带。"""
     ensure_video_editor()
     msgs = run_case("EVAL-VIDEOFIX VTITLE 加个红标题")
-    _, assistant, _ = last_exchange(msgs)
+    assistant = last_assistant(msgs)
     check("E58 模型收尾", (assistant.get("content") or "") == "VTITLE-DONE")
     state = bridge("POST", "/video/edit", body={"action": "state"})
     clip = next((c for c in state.get("clips", []) if c.get("kind") == "text"), None)
@@ -3871,7 +3885,7 @@ def case_video_contract():
     走 Error: 约定、exportpreset 可列可应用。"""
     ensure_video_editor()
     msgs = run_case("EVAL-VIDEOFIX VCONTRACT 检查一下契约")
-    _, assistant, _ = last_exchange(msgs)
+    assistant = last_assistant(msgs)
     check("E59 模型收尾", (assistant.get("content") or "") == "VCONTRACT-DONE")
     joined = "\n".join(vv_tool_results(msgs))
     check("E59 Agent 读到 capabilities",
@@ -3946,8 +3960,11 @@ results = []
 ONLY = set()
 
 
-def check(name, condition):
-    results.append((name, bool(condition), "" if condition else "断言不成立"))
+def check(name, condition, detail=""):
+    # 第三参 = 失败时的现场值（与 video-pro-e2e 同形；E56–E59 2026-11-30 首次
+    # 实跑就是被"只收两参"挡住的——四例全 TypeError、从未真正跑过）。
+    results.append((name, bool(condition),
+                    "" if condition else (str(detail) if detail != "" else "断言不成立")))
 
 
 def main():
@@ -4079,13 +4096,19 @@ def main():
             except Exception as exc:
                 results.append((name, False, str(exc)))
                 print(f"✗ {name}: {exc}")
+                if os.environ.get("EVAL_TRACE") == "1":
+                    # 空消息异常（assert/TimeoutError）只有栈能定位。
+                    import traceback
+                    traceback.print_exc()
     finally:
         restore_profile()
         stop_fixture()
         if fixture_proc:
             fixture_proc.wait(timeout=10)
-        if workdir:
+        if workdir and os.environ.get("EVAL_KEEP") != "1":
             shutil.rmtree(workdir, ignore_errors=True)
+        elif workdir:
+            print(f"fixture 保留在 {workdir}（EVAL_KEEP=1）")
         if args.cleanup and eval_conversations:
             ids = sorted(set(eval_conversations))
             for conv_id in ids:

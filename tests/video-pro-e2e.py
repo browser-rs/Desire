@@ -185,6 +185,14 @@ def main():
         section_framing()
         close_created_tabs()
         return report()
+    if SECTION == "blend":
+        section_blend()
+        close_created_tabs()
+        return report()
+    if SECTION == "images":
+        section_images()
+        close_created_tabs()
+        return report()
     if SECTION == "diag":
         section_diag()
         close_created_tabs()
@@ -1714,6 +1722,189 @@ def section_framing():
           and next(c for c in state()["clips"] if c["id"] == clip["id"])["crop"] is None, "")
     check("setclip 不存在的片段报错", "error" in edit(action="setclip",
                                                    id="00000000-0000-0000-0000-000000000000", fit="fill"), "")
+
+
+def blend_project(mode):
+    """竖屏蓝底画布 + 灰片（fit → 上下蓝边、中间灰）。返回 (bar, center) 像素。"""
+    edit(action="new")
+    edit(action="canvas", op="set", preset="vertical", frameRate=30, background="#0000FF")
+    edit(action="addclip", path=os.path.join(TMP, "gray.mp4"))
+    clip = next(c for c in state()["clips"] if c["kind"] == "video")
+    if mode:
+        r = edit(action="setclip", id=clip["id"], blend=mode)
+        assert r.get("ok") is True, r
+    out = canvas_export("blend_%s.mp4" % (mode or "none"))
+    return (canvas_px(out, 1.0, 108, 192, 54, 6), canvas_px(out, 1.0, 108, 192, 54, 96),
+            next(c for c in state()["clips"] if c["id"] == clip["id"])["blend"])
+
+
+def close_to(px, rgb, tol=25):
+    return px is not None and all(abs(px[i] - rgb[i]) <= tol for i in range(3))
+
+
+def section_blend():
+    """混合模式（v0.8.90）：灰片（≈128）叠在蓝底（0,0,255）上，九种模式的中心像素
+    有解析期望；normal 与不设一致；与关键帧/调色共存。"""
+    bar, center, readback = blend_project(None)
+    check("不设混合：留边纯蓝、中心灰", close_to(bar, (0, 0, 255)) and close_to(center, (128, 128, 128)),
+          (bar, center))
+    check("state 混合缺省 normal", readback == "normal", readback)
+    # CI 的混合滤镜在**线性工作空间**里算（探针实测：add(128, 蓝) = (192,192,255)、
+    # hardLight 不是"不变"、709 标记视频乘法后蓝通道 144 vs normal 128）——所以断言
+    # **关系**而不是手推的伽马公式：乘法族把蓝底的零通道乘没、滤色/加法族提亮并保住
+    # 纯蓝、叠加族保持底色色相（R=G=0）；留边始终纯蓝（混合只作用于图层区域）。
+    relations = {
+        "normal": lambda c: close_to(c, (128, 128, 128), 20),
+        "multiply": lambda c: c[0] < 20 and c[1] < 20 and 100 <= c[2] <= 170,
+        "screen": lambda c: c[0] >= 110 and c[1] >= 110 and c[2] >= 245,
+        "overlay": lambda c: c[0] < 20 and c[1] < 20 and c[2] >= 128,
+        "darken": lambda c: c[0] < 20 and c[1] < 20 and 100 <= c[2] <= 170,
+        "lighten": lambda c: c[0] >= 110 and c[1] >= 110 and c[2] >= 245,
+        "add": lambda c: c[0] >= 170 and c[1] >= 170 and c[2] >= 245,
+        "softLight": lambda c: c[0] < 20 and c[1] < 20 and c[2] >= 128,
+        "hardLight": lambda c: c[0] < 20 and c[1] < 20 and c[2] >= 128,
+    }
+    measured = {}
+    for mode in relations:
+        bar, center, readback = blend_project(mode)
+        measured[mode] = center
+        check("混合 %s：中心 %s 满足关系" % (mode, center), relations[mode](center)
+              and close_to(bar, (0, 0, 255)), (bar, center))
+    check("state 混合读回", readback == "hardLight", readback)
+    check("混合 multiply 比 normal 暗（R 通道）", measured["multiply"][0] < measured["normal"][0] - 100,
+          (measured["multiply"], measured["normal"]))
+    check("混合 add 比 normal 亮（R 通道）", measured["add"][0] > measured["normal"][0] + 40,
+          (measured["add"], measured["normal"]))
+    check("混合九种模式至少产生 6 种不同结果", len({tuple(v) for v in measured.values()}) >= 6, measured)
+    # 混合 + 调色 + 关键帧共存：multiply × 曝光 +1（192）→ (0,192,192)；末帧缩 0.5 出蓝边
+    edit(action="new")
+    edit(action="canvas", op="set", preset="vertical", frameRate=30, background="#0000FF")
+    edit(action="addclip", path=os.path.join(TMP, "gray.mp4"))
+    clip = next(c for c in state()["clips"] if c["kind"] == "video")
+    edit(action="setclip", id=clip["id"], blend="multiply")
+    edit(action="color", id=clip["id"], exposure=1)
+    edit(action="keyframe", id=clip["id"], property="scale", time=0, value=1)
+    edit(action="keyframe", id=clip["id"], property="scale", time=3, value=0.5)
+    out = canvas_export("blend_coexist.mp4")
+    center = canvas_px(out, 0.1, 108, 192, 54, 96)
+    edge = canvas_px(out, 2.95, 108, 192, 54, 70)
+    check("混合 + 调色：multiply(提亮的灰, 蓝) 零通道为 0、蓝 ≥ 150", center[0] < 20 and center[1] < 20
+          and center[2] >= 150, center)
+    check("混合 + 关键帧缩放：末帧出蓝边", close_to(edge, (0, 0, 255)), edge)
+    # 回到 normal = 普通叠加
+    edit(action="setclip", id=clip["id"], blend="normal")
+    check("blend normal 清除", next(c for c in state()["clips"] if c["id"] == clip["id"])["blend"] == "normal")
+    check("非法混合报错", "error" in edit(action="setclip", id=clip["id"], blend="xor"), "")
+
+
+def make_image_fixtures():
+    """red.png（不透明）/ half.png（左红右蓝）/ logo.png（透明底 + 白方块）/ big.png（4000×2250）。"""
+    def png(name, args):
+        path = os.path.join(TMP, name)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", *args, "-frames:v", "1", path], check=True)
+        return path
+    png("red.png", ["-f", "lavfi", "-i", "color=c=red:s=320x180"])
+    png("half.png", ["-f", "lavfi", "-i", "color=c=red:s=320x180",
+                     "-vf", "drawbox=x=160:y=0:w=160:h=180:color=blue:t=fill"])
+    # drawbox 不写 alpha（实测方块处 alpha=0）——真透明底 + 不透明白块要用 overlay 合成。
+    subprocess.run(["ffmpeg", "-v", "error", "-y",
+                    "-f", "lavfi", "-i", "color=black@0.0:s=320x180,format=rgba",
+                    "-f", "lavfi", "-i", "color=white:s=40x40,format=rgba",
+                    "-filter_complex", "[0][1]overlay=140:70", "-frames:v", "1",
+                    os.path.join(TMP, "logo.png")], check=True)
+    png("big.png", ["-f", "lavfi", "-i", "color=c=red:s=4000x2250"])
+    with open(os.path.join(TMP, "broken.png"), "wb") as fh:
+        fh.write(b"\x89PNG\r\n\x1a\nnot really a png")
+
+
+def section_images():
+    """图片片段（v0.8.90）：静态图进视频轨（烘焙成静帧小视频段），默认 3s；画布采纳
+    图片尺寸；fit/fill/关键帧/裁切/预设缩放全可用；带 alpha 的 logo 叠在视频上。"""
+    make_image_fixtures()
+    red = os.path.join(TMP, "red.png")
+    half = os.path.join(TMP, "half.png")
+    # 1) addimage：默认 3s、still 标记、画布采纳图片尺寸、导出 = 图片像素
+    edit(action="new")
+    r = edit(action="addimage", path=red)
+    check("addimage 回执", r.get("ok") is True and r.get("duration") == 3, r)
+    s = state()
+    clip = next(c for c in s["clips"] if c["kind"] == "video")
+    check("state：still=true、在视频轨、时长 3s", clip["still"] is True and clip["duration"] == 3
+          and (s.get("canvas") or {}).get("width") == 320, (clip, s.get("canvas")))
+    check("素材池登记图片", any(x.get("path") == red and x.get("hasVideo", True) for x in s.get("sources", [])),
+          [x.get("path") for x in s.get("sources", [])])
+    out = canvas_export("image_red.mp4")
+    w, h, rate = ffprobe_dims_fps(out)
+    check("图片片段导出 320×180@30", (w, h) == (320, 180) and rate == "30/1", (w, h, rate))
+    check("导出帧 = 图片像素（红）", close_to(canvas_px(out, 1.0, 160, 90, 80, 45), (255, 0, 0), 30),
+          canvas_px(out, 1.0, 160, 90, 80, 45))
+    check("ffprobe 时长 ≈3s", abs(ffprobe_duration(out) - 3.0) < 0.15, ffprobe_duration(out))
+    # 2) addclip 自动识别图片；duration 参数生效
+    edit(action="new")
+    r = edit(action="addclip", path=half, duration=1.5)
+    clip = next(c for c in state()["clips"] if c["kind"] == "video")
+    check("addclip 识别图片 + 时长 1.5", r.get("ok") is True and clip["still"] is True and clip["duration"] == 1.5, (r, clip))
+    out = canvas_export("image_half.mp4")
+    check("1.5s 图片导出时长", abs(ffprobe_duration(out) - 1.5) < 0.15, ffprobe_duration(out))
+    l, rr = canvas_px(out, 0.5, 160, 90, 20, 45), canvas_px(out, 0.5, 160, 90, 140, 45)
+    check("左红右蓝图片像素", l[0] > 200 and rr[2] > 200, (l, rr))
+    # 3) 竖屏画布 fit/fill 对图片同样生效
+    edit(action="canvas", op="set", preset="vertical", frameRate=30)
+    out = canvas_export("image_half_fit.mp4")
+    check("图片 fit：上下留边", sum(canvas_px(out, 1.0, 108, 192, 54, 6)) < 30, canvas_px(out, 1.0, 108, 192, 54, 6))
+    edit(action="setclip", id=clip["id"], fit="fill")
+    out = canvas_export("image_half_fill.mp4")
+    tl = canvas_px(out, 1.0, 108, 192, 4, 4)
+    check("图片 fill：角落无黑边", tl[0] > 150, tl)
+    # 4) 关键帧 Ken Burns：末帧缩 0.5 → 出蓝边（竖屏画布、fill）
+    edit(action="new")
+    edit(action="addimage", path=half)
+    clip = next(c for c in state()["clips"] if c["kind"] == "video")
+    edit(action="keyframe", id=clip["id"], property="scale", time=0, value=1)
+    edit(action="keyframe", id=clip["id"], property="scale", time=3, value=0.5)
+    out = canvas_export("image_kenburns.mp4")
+    check("图片关键帧缩放：末帧出黑边", sum(canvas_px(out, 2.95, 160, 90, 4, 4)) < 30,
+          canvas_px(out, 2.95, 160, 90, 4, 4))
+    check("图片关键帧缩放：首帧满幅", canvas_px(out, 0.05, 160, 90, 4, 4)[0] > 150,
+          canvas_px(out, 0.05, 160, 90, 4, 4))
+    # 5) 裁切图片（两条合成器路径）：裁掉左侧 45% → 只剩蓝
+    edit(action="setclip", id=clip["id"], crop={"left": 0.45}, fit="fit")
+    out = canvas_export("image_crop.mp4")
+    check("图片裁切（内置）：中间蓝", canvas_px(out, 0.1, 160, 90, 80, 45)[2] > 200,
+          canvas_px(out, 0.1, 160, 90, 80, 45))
+    edit(action="color", id=clip["id"], exposure=0.5)
+    out = canvas_export("image_crop_graded.mp4")
+    check("图片裁切（调色路径）：中间蓝", canvas_px(out, 0.1, 160, 90, 80, 45)[2] > 200,
+          canvas_px(out, 0.1, 160, 90, 80, 45))
+    # 6) 大图：画布采纳 4000×2250，1080p 预设 → 1920×1080（降采样 ≤ 画布长边）
+    edit(action="new")
+    edit(action="addimage", path=os.path.join(TMP, "big.png"))
+    check("大图画布 4000×2250", (state().get("canvas") or {}).get("width") == 4000, state().get("canvas"))
+    out = canvas_export("image_big.mp4", preset={"codec": "h264", "height": 1080, "videoBitrateKbps": 4000})
+    w, h, _ = ffprobe_dims_fps(out)
+    check("大图 + 1080p 预设 → 1920×1080", (w, h) == (1920, 1080), (w, h))
+    check("大图导出像素（红）", close_to(canvas_px(out, 1.0, 160, 90, 80, 45), (255, 0, 0), 30),
+          canvas_px(out, 1.0, 160, 90, 80, 45))
+    # 7) 带 alpha 的 logo 叠在视频上：第二条视频轨
+    edit(action="new")
+    edit(action="addclip", path=os.path.join(TMP, "a.mp4"))
+    tracks = state()["tracks"]
+    video_track = next(t for t in tracks if t["kind"] == "video")
+    r = edit(action="track", op="add", kind="video", name="Overlay")
+    check("加第二条视频轨", r.get("ok") is True, r)
+    overlay = [t for t in state()["tracks"] if t["kind"] == "video" and t["id"] != video_track["id"]]
+    check("第二条视频轨存在", len(overlay) == 1, [t["name"] for t in state()["tracks"]])
+    r = edit(action="addimage", path=os.path.join(TMP, "logo.png"), at=0, trackID=overlay[0]["id"])
+    check("logo 落在叠层轨", r.get("ok") is True, r)
+    out = canvas_export("image_logo.mp4")
+    center = canvas_px(out, 2.9, 160, 90, 80, 45)
+    corner = canvas_px(out, 2.9, 160, 90, 10, 10)
+    check("logo 白方块可见（alpha 路径）", center[0] > 200 and center[1] > 200 and center[2] > 200, center)
+    check("logo 周围透出下层视频（红）", corner[0] > 150 and corner[1] < 100, corner)
+    # 8) 错误回执
+    check("addimage 不存在的文件报错", "error" in edit(action="addimage", path=os.path.join(TMP, "nope.png")), "")
+    check("addimage 坏图片报错", "error" in edit(action="addimage", path=os.path.join(TMP, "broken.png")), "")
+    check("capabilities 含 addimage", "addimage" in state().get("capabilities", []), "")
 
 
 def section_diag():

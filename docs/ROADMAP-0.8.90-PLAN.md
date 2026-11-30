@@ -218,3 +218,30 @@ markers 17 / proxy 13 / export 20 / diag 6 全绿；Release clean 零警告；�
 基建）、190 ALL PASS。
 **待办**：件 3 混合模式 → 件 4 图片片段（E60/E61）；画布工程的预览从 960×540（代理自然
 尺寸）变为短边 1080，4K 预览成本要在件 13 压测里量。
+
+## 批 1 实施记录（2026-11-30，件 3 + 件 4 完成，批 1 收口）
+
+**件 3 混合模式**
+- `Clip.blend`（九种，nil/normal = source-over）；`needsCustomCompositor = 调色 || 混合`；
+  合成器按层选 CI 混合滤镜（基类 CIFilter 无类型化输入 → KVC，背景键字面
+  `"inputBackgroundImage"`）。`setclip blend` + 检查器下拉。
+- **CI 混合滤镜在线性工作空间里算**：最小宿主探针 `add(128, 蓝) = (192,192,255)`、
+  `hardLight(128, 蓝) = (0,0,170)`、709 标记视频 multiply 后蓝通道 144 vs normal 128。
+  E2E `blend` 节 30/30 断言**关系**而非伽马公式。
+- 诚实标注：混合结果的精确数值由 Core Image 决定，与 ImagePro 的混合（也走 CI）一致，
+  但与"按伽马手算"的预期不同；交付说明里写明。
+
+**件 4 图片片段**
+- `Clip.isStill`；素材池/画布采纳/`probeGeometry` 认识图片（UTType，EXIF 方向换向）；
+  `addimage`（或 `addclip` 自动识别），默认 3s。
+- 文字与图片共用 `writeClipVideo`（轮询泵 + 原子改名 + mediaWriteGate）；图片按画布
+  长边降采样（`CGImageSourceCreateThumbnailAtIndex`），不透明 → H.264、带 alpha →
+  ProRes 4444，**一律 .mov 扩展名**（自定义后缀 AVURLAsset 读不出轨）。
+- E2E `images` 节 35/35（默认时长/采纳/像素、addclip 识别、fit/fill、Ken Burns、
+  两条合成器路径的裁切、4000×2250 大图 + 1080p 预设、透明 logo 叠第二视频轨、错误回执）。
+- fixture 坑：ffmpeg `drawbox` 不写 alpha（方块 alpha=0），透明 logo 用 `overlay` 合成。
+
+**闸门**：harness 4346/0；全部 12 个 VideoPro 节绿（framing 在实例失焦时超时一次，
+激活后单独复跑 37/37——非激活实例的导出会停，属环境）；Release clean 零警告；
+契约漂移 39/39/39。
+**待办**：批 2（转场库+文字动画 → 定格/倒放/缓动 → LUFS）。

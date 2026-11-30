@@ -45,6 +45,8 @@ final class GradedCompositionInstruction: NSObject, AVVideoCompositionInstructio
         let lut: TimelineCore.ColorLUT?
         /// 裁切（nil = 不裁）；采样按裁切后的有效尺寸计算。
         var cropRect: GradedCropRect? = nil
+        /// 混合模式（normal = source-over）。
+        var blend: TimelineCore.BlendMode = .normal
     }
 
     let timeRange: CMTimeRange
@@ -157,10 +159,7 @@ final class GradedVideoCompositor: NSObject, AVVideoCompositing {
                     matrix.aVector = CIVector(x: 0, y: 0, z: 0, w: CGFloat(state.opacity))
                     image = matrix.outputImage ?? image
                 }
-                let over = CIFilter.sourceOverCompositing()
-                over.inputImage = image
-                over.backgroundImage = composed!
-                composed = over.outputImage ?? image
+                composed = Self.blend(image: image, over: composed!, mode: layer.blend)
             }
             guard let composed, let output = request.renderContext.newPixelBuffer() else {
                 request.finish(with: NSError(domain: "me.siwi.Desire.videopro", code: 3,
@@ -171,6 +170,39 @@ final class GradedVideoCompositor: NSObject, AVVideoCompositing {
                                 bounds: CGRect(origin: .zero, size: renderSize),
                                 colorSpace: CGColorSpace(name: CGColorSpace.itur_709))
             request.finish(withComposedVideoFrame: output)
+        }
+    }
+
+    /// 把 `image`（上层）按 `mode` 混到 `background`（已合成内容）上。
+    nonisolated private static func blend(image: CIImage, over background: CIImage,
+                                          mode: TimelineCore.BlendMode) -> CIImage {
+        // 两个输入的滤镜：inputImage = 上层，backgroundImage = 下层。
+        // 基类 CIFilter 没有类型化的 inputImage/backgroundImage（只在各具体滤镜协议上），
+        // 走 KVC 键（所有混合滤镜都认这两个键；背景键没有公开常量，字面是
+        // "inputBackgroundImage"）。
+        func twoInput(_ filter: CIFilter) -> CIImage {
+            filter.setValue(image, forKey: kCIInputImageKey)
+            filter.setValue(background, forKey: "inputBackgroundImage")
+            return filter.outputImage ?? image
+        }
+        switch mode {
+        case .normal:
+            let over = CIFilter.sourceOverCompositing()
+            over.inputImage = image
+            over.backgroundImage = background
+            return over.outputImage ?? image
+        case .multiply: return twoInput(CIFilter.multiplyBlendMode())
+        case .screen: return twoInput(CIFilter.screenBlendMode())
+        case .overlay: return twoInput(CIFilter.overlayBlendMode())
+        case .darken: return twoInput(CIFilter.darkenBlendMode())
+        case .lighten: return twoInput(CIFilter.lightenBlendMode())
+        case .add:
+            let add = CIFilter.additionCompositing()
+            add.inputImage = image
+            add.backgroundImage = background
+            return add.outputImage ?? image
+        case .softLight: return twoInput(CIFilter.softLightBlendMode())
+        case .hardLight: return twoInput(CIFilter.hardLightBlendMode())
         }
     }
 }

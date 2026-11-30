@@ -8987,6 +8987,46 @@ func testMediaEditCore() {
               back.tracks[1].clips.first?.fit == nil && back.tracks[1].clips.first?.isFlippedH == false
               && back.tracks[1].clips.first?.crop == nil)
     } else { check("构图：缺键解码为默认（fit nil/flip false/crop nil）", false) }
+    // ---- 混合模式（v0.8.90）----
+    var blendedProject = TimelineCore.Project()
+    blendedProject.tracks[1].clips.append(
+        TimelineCore.Clip(start: 0, duration: 1, sourceURL: URL(fileURLWithPath: "/tmp/b.mp4"), blend: .multiply))
+    check("混合：hasBlendModes 触发自定义合成器", TimelineCore.hasBlendModes(blendedProject)
+        && TimelineCore.needsCustomCompositor(blendedProject) && !TimelineCore.hasColorGrades(blendedProject))
+    var normalProject = blendedProject
+    normalProject.tracks[1].clips[0].blend = .normal
+    check("混合：normal 视为无混合", !TimelineCore.hasBlendModes(normalProject)
+        && !TimelineCore.needsCustomCompositor(normalProject))
+    var audioBlend = TimelineCore.Project()
+    audioBlend.tracks[2].clips.append(
+        TimelineCore.Clip(start: 0, duration: 1, sourceURL: URL(fileURLWithPath: "/tmp/a.m4a"), blend: .screen))
+    check("混合：音频轨不计入", !TimelineCore.hasBlendModes(audioBlend) && !TimelineCore.needsCustomCompositor(audioBlend))
+    var gradedOnly = TimelineCore.Project()
+    gradedOnly.tracks[1].clips.append(
+        TimelineCore.Clip(start: 0, duration: 1, sourceURL: URL(fileURLWithPath: "/tmp/b.mp4"),
+                          colorGrade: TimelineCore.ColorGrade()))
+    check("混合：仅调色也触发自定义合成器", TimelineCore.needsCustomCompositor(gradedOnly)
+        && !TimelineCore.hasBlendModes(gradedOnly))
+    if let data = try? JSONEncoder().encode(TimelineCore.BlendMode.allCases),
+       let back = try? JSONDecoder().decode([TimelineCore.BlendMode].self, from: data) {
+        check("混合：九种模式编解码往返", back == TimelineCore.BlendMode.allCases
+            && TimelineCore.BlendMode.allCases.count == 9)
+    } else { check("混合：九种模式编解码往返", false) }
+    // ---- 图片片段（v0.8.90）----
+    var stillProject = TimelineCore.Project()
+    stillProject.tracks[1].clips.append(
+        TimelineCore.Clip(start: 0, duration: 3, sourceURL: URL(fileURLWithPath: "/tmp/logo.png"), isStill: true))
+    check("图片：still 标记", stillProject.tracks[1].clips[0].still && stillProject.tracks[1].clips[0].blend == nil)
+    if let data = try? JSONEncoder().encode(stillProject),
+       let back = try? JSONDecoder().decode(TimelineCore.Project.self, from: data) {
+        check("图片：工程往返", back == stillProject && back.tracks[1].clips[0].still)
+    } else { check("图片：工程往返", false) }
+    let legacyClipJSON = #"{"id":"00000000-0000-0000-0000-000000000001","start":0,"duration":3,"sourceStart":0,"label":"","speed":1,"volume":1,"fadeIn":0,"fadeOut":0,"quarterTurns":0,"volumeEnvelope":[]}"#
+    if let legacyClip = try? JSONDecoder().decode(TimelineCore.Clip.self, from: Data(legacyClipJSON.utf8)) {
+        check("图片：旧片段缺键 isStill=nil → false", !legacyClip.still)
+    } else { check("图片：旧片段缺键 isStill=nil → false", false) }
+          && TimelineCore.TransitionType.dipToWhite.backgroundColor == (1, 1, 1)
+          && TimelineCore.TransitionType.wipeLeft.backgroundColor == nil)
 
     // ---- 标记与精剪（v0.8.89）----
     var marked = TimelineCore.Project()

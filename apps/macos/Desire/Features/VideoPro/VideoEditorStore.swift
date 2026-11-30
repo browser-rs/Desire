@@ -1,4 +1,6 @@
 import AVFoundation
+import ImageIO
+import UniformTypeIdentifiers
 import os
 import AppKit
 import Combine
@@ -85,7 +87,29 @@ final class VideoEditorStore: ObservableObject {
         /// （v0.8.90 画布采纳用）。
         var displayResolution: CGSize? = nil
         var frameRate: Double = 0
+        /// 静态图素材（v0.8.90）：duration 是默认片段时长，不参与代理。
+        var isStill: Bool = false
         var name: String { url.lastPathComponent }
+    }
+
+    /// 静态图文件判定（PNG/JPEG/HEIC/TIFF/GIF…；按 UTType）。
+    nonisolated static func isImageURL(_ url: URL) -> Bool {
+        guard let type = UTType(filenameExtension: url.pathExtension) else { return false }
+        return type.conforms(to: .image)
+    }
+
+    /// 图片的像素尺寸（宽高，已按 EXIF 方向；读不出 → nil）。
+    nonisolated static func imageSize(at url: URL) -> CGSize? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int, width > 0, height > 0 else {
+            return nil
+        }
+        // EXIF 方向 5–8 = 旋转 90°/270°：显示尺寸宽高互换。
+        let orientation = (properties[kCGImagePropertyOrientation] as? UInt32) ?? 1
+        let rotated = (5...8).contains(orientation)
+        return CGSize(width: rotated ? height : width, height: rotated ? width : height)
     }
 
     enum ExportState: Equatable {
@@ -343,6 +367,13 @@ final class VideoEditorStore: ObservableObject {
         guard let next = TimelineCore.updateClip(in: project, clipID: clipID, { clip in
             if let horizontal { clip.flipH = horizontal }
             if let vertical { clip.flipV = vertical }
+        }) else { return }
+        commit(next)
+    }
+
+    func setBlend(of clipID: UUID, blend: TimelineCore.BlendMode) {
+        guard let next = TimelineCore.updateClip(in: project, clipID: clipID, {
+            $0.blend = blend == .normal ? nil : blend
         }) else { return }
         commit(next)
     }
@@ -869,8 +900,19 @@ final class VideoEditorStore: ObservableObject {
 
     // MARK: - 素材池
 
+    /// 静态图的默认片段时长（秒）。
+    static let defaultStillDuration: Double = 3
+
     func addSourceFiles(_ urls: [URL]) {
         for url in urls where !sources.contains(where: { $0.url == url }) {
+            if Self.isImageURL(url) {
+                // 静态图（v0.8.90）：没有时长/帧率，duration = 默认片段时长；不走代理。
+                guard let size = Self.imageSize(at: url) else { continue }
+                sources.append(SourceMedia(url: url, duration: Self.defaultStillDuration,
+                                           hasVideo: true, resolution: size,
+                                           displayResolution: size, frameRate: 0, isStill: true))
+                continue
+            }
             Task { [weak self] in
                 let duration = await MediaEditProbe.duration(url) ?? 0
                 let asset = AVURLAsset(url: url)
@@ -902,6 +944,9 @@ final class VideoEditorStore: ObservableObject {
     /// 素材的显示几何（v0.8.90 画布采纳）：应用 preferredTransform 后的宽高 +
     /// 名义帧率（0 = 未知）。非视频 → nil。
     nonisolated static func probeGeometry(_ url: URL) async -> (size: CGSize, frameRate: Double)? {
+        if isImageURL(url) {
+            return imageSize(at: url).map { ($0, 0) }
+        }
         let asset = AVURLAsset(url: url)
         guard let track = try? await asset.loadTracks(withMediaType: .video).first,
               let natural = try? await track.load(.naturalSize),
@@ -982,8 +1027,9 @@ final class VideoEditorStore: ObservableObject {
         guard let track = project.tracks.first(where: { $0.kind == kind }) else { return }
         let start = TimelineCore.makeInsertStart(project: project, trackID: track.id,
                                                  at: playhead, duration: source.duration)
-        let clip = TimelineCore.Clip(start: start, duration: source.duration,
+        var clip = TimelineCore.Clip(start: start, duration: source.duration,
                                      sourceURL: source.url, label: source.name)
+        clip.isStill = source.isStill ? true : nil
         guard let next = TimelineCore.upsertClip(project, trackID: track.id, clip: clip) else { return }
         let adopted = kind == .video
             ? withAdoptedCanvas(next, size: source.displayResolution ?? source.resolution ?? .zero,
@@ -1117,7 +1163,7 @@ final class VideoEditorStore: ObservableObject {
                 let base = Self.baseRenderSize(project: snapshot, natural: natural)
                 let renderSize = Self.previewRenderSize(
                     base, canvas: snapshot.canvas,
-                    graded: TimelineCore.hasColorGrades(snapshot))
+                    graded: TimelineCore.needsCustomCompositor(snapshot))
                 item.videoComposition = AVVideoComposition(configuration: videoConfig(renderSize))
                 self.lastPreviewRenderSize = renderSize
             } else {
@@ -1273,6 +1319,22 @@ final class VideoEditorStore: ObservableObject {
                 // 且交叉溶解不成立）。
                 for clip in projectTrack.clips.sorted(by: { $0.start < $1.start }) {
                     guard let url = clip.sourceURL, let track = newTrack(.video) else { continue }
+                    if clip.still {
+                        // 图片片段（v0.8.90）：烘焙成静帧小视频段（尺寸 = 降采样后的图片），
+                        // 与视频段同一个 layer 模型；画布长边就是降采样上限。
+                        let stillSize = project.canvas.map { CGSize(width: $0.width, height: $0.height) }
+                            ?? CGSize(width: 1920, height: 1080)
+                        guard let still = await ensureStillClipVideo(for: clip, imageURL: url,
+                                                                     renderSize: stillSize) else { continue }
+                        let asset = AVURLAsset(url: still)
+                        guard let source = try? await asset.loadTracks(withMediaType: .video).first else { continue }
+                        var stillClip = clip
+                        stillClip.sourceStart = 0
+                        stillClip.speed = 1
+                        insert(source, into: track, clip: stillClip)
+                        videoClips.append((track, clip))
+                        continue
+                    }
                     // 预览用代理（若就绪）；导出传空映射 = 原片。
                     let asset = AVURLAsset(url: proxyMap[url.path] ?? url)
                     guard let source = try? await asset.loadTracks(withMediaType: .video).first else { continue }
@@ -1373,8 +1435,9 @@ final class VideoEditorStore: ObservableObject {
                         end: CMTime(seconds: t1, preferredTimescale: 600))
         }
         // 有片段带调色 → 自定义合成器（CI 逐层调色后再合成）；否则内置路径不变。
-        let graded = videoSorted.contains { $0.clip.colorGrade != nil }
-            || textLayers.contains { $0.clip.colorGrade != nil }
+        // 调色或混合模式任一存在 → 自定义合成器（内置合成器只有 source-over）。
+        let graded = videoSorted.contains { $0.clip.colorGrade != nil || ($0.clip.blend ?? .normal) != .normal }
+            || textLayers.contains { $0.clip.colorGrade != nil || ($0.clip.blend ?? .normal) != .normal }
         if graded {
             config.customVideoCompositorClass = GradedVideoCompositor.self
             // 自定义合成器自己铺底色（不读 config.backgroundColor）。
@@ -1455,7 +1518,8 @@ final class VideoEditorStore: ObservableObject {
                                   renderSize: renderSize, base: base),
             grade: clip.colorGrade, lut: lut,
             cropRect: cropRect.map { GradedCropRect(x: $0.minX, y: $0.minY,
-                                                     width: $0.width, height: $0.height) })
+                                                     width: $0.width, height: $0.height) },
+            blend: clip.blend ?? .normal)
     }
 
     /// 裁切矩形（源像素、AVF 坐标：左上原点）；不裁 → nil。
@@ -1549,32 +1613,162 @@ final class VideoEditorStore: ObservableObject {
     }
 
     /// 生成文字小视频（ProRes 4444 带 alpha；淡入淡出画进帧）。
-    /// 生成管线 = AVAssetWriter + PixelBufferAdaptor + CTLineDraw 逐帧
-    ///（独立宿主验证安全；AVFCore 的 Configuration+animationTool 组合在本
-    /// OS 渲染期失败，见 export 内注释）。
     private nonisolated static func generateTextClipVideo(for clip: TimelineCore.Clip,
                                                           renderSize: CGSize,
                                                           url: URL) async -> URL? {
-        // 先写 .partial，完成后原子改名：中途崩溃/取消只留残件，不会污染成品名。
-        // 编码会话串行化（并发 ProRes 写入偶发失败——见 AsyncGate 注释）。
-        await mediaWriteGate.acquire()
-        defer { mediaWriteGate.release() }
-        let partial = url.deletingPathExtension().appendingPathExtension("partial.mov")
-        try? FileManager.default.removeItem(at: partial)
         let duration = max(0.2, clip.duration)
-        let writer: AVAssetWriter
-        do {
-            writer = try AVAssetWriter(outputURL: partial, fileType: .mov)
-        } catch {
-            Logger(subsystem: "me.siwi.Desire", category: "video")
-                .error("text clip writer init failed: \(error.localizedDescription, privacy: .public)")
+        let fadeIn = min(0.2, duration / 4)
+        let fadeOut = min(0.2, duration / 4)
+        return await writeClipVideo(url: url, renderSize: renderSize,
+                                    codec: .appleProRes4444XQ, fileType: .mov, fps: 24,
+                                    duration: duration, label: "text") { context, size, seconds in
+            var opacity = 1.0
+            if seconds < fadeIn { opacity = seconds / fadeIn }
+            if seconds > duration - fadeOut { opacity = max(0, (duration - seconds) / fadeOut) }
+            // 标题样式（v0.8.89）：按 titleStyle 排版/描边/阴影/背景；
+            // 旧工程（nil）走 legacy 样式 = 历史观感。
+            TitleRenderer.draw(clip, in: context, renderSize: size, opacity: opacity)
+        }
+    }
+
+    /// 图片片段的小视频（v0.8.90）：静态图逐帧写进编码器——无 alpha 用 H.264
+    /// （小、快），带 alpha（logo/贴纸）用 ProRes 4444 保透明。尺寸 = 降采样后的
+    /// 图片尺寸（≤ 2× 画布），图层再按 fit/fill 适配进画布。
+    private nonisolated static func generateStillClipVideo(for clip: TimelineCore.Clip,
+                                                            imageURL: URL,
+                                                            renderSize: CGSize,
+                                                            url: URL) async -> URL? {
+        // 长边上限 = 画布长边（图层最多按 fill 铺满画布，再大没有收益）。
+        guard let image = downsampledImage(at: imageURL,
+                                           maxPixel: max(renderSize.width, renderSize.height)) else {
+            Logger(subsystem: "me.siwi.Desire", category: "video").error(
+                "still clip: cannot decode \(imageURL.lastPathComponent, privacy: .public)")
             return nil
         }
-        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.appleProRes4444XQ,
+        // 编码器要求偶数尺寸：把图居中画在偶数画布上（差 1px 时拉伸半像素，肉眼不可见）。
+        let width = max(2, image.width + image.width % 2)
+        let height = max(2, image.height + image.height % 2)
+        guard let context = CGContext(data: nil, width: width, height: height,
+                                      bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            return nil
+        }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        guard let frames = context.makeImage() else { return nil }
+        let alpha = frames.alphaInfo
+        let hasAlpha = alpha != .none && alpha != .noneSkipLast && alpha != .noneSkipFirst
+        let imageRef = frames
+        let size = CGSize(width: width, height: height)
+        return await writeClipVideo(url: url, renderSize: size,
+                                    codec: hasAlpha ? .appleProRes4444XQ : .h264,
+                                    fileType: .mov, fps: 24,
+                                    duration: max(0.2, clip.duration), label: "still") { ctx, sz, _ in
+            ctx.draw(imageRef, in: CGRect(origin: .zero, size: sz))
+        }
+    }
+
+    /// 读图并降采样（`maxPixel` = 长边上限；解码时就缩小，不把 96MP 原图读进内存）。
+    nonisolated static func downsampledImage(at url: URL, maxPixel: CGFloat) -> CGImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: Int(max(16, maxPixel)),
+            kCGImageSourceShouldCacheImmediately: true,
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
+
+    /// 图片小视频的缓存键：clip id + 图片修改时间/大小 + 时长 + 尺寸上限。
+    private nonisolated static func stillClipVideoURL(for clip: TimelineCore.Clip, imageURL: URL,
+                                                       renderSize: CGSize) -> URL {
+        let dir = StorageRoot.directory
+            .appendingPathComponent("VideoProStillClips", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let attrs = try? FileManager.default.attributesOfItem(atPath: imageURL.path)
+        let modified = (attrs?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        let bytes = (attrs?[.size] as? Int64) ?? 0
+        let key = "\(clip.id.uuidString)|\(Int(modified))|\(bytes)|"
+            + String(format: "%.3f", clip.duration) + "|\(Int(max(renderSize.width, renderSize.height)))"
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in key.utf8 {
+            hash ^= UInt64(byte)
+            hash = hash &* 0x100_0000_01b3
+        }
+        // 扩展名必须是 AVURLAsset 认识的容器（.mov）：写成自定义后缀时 AVF 读不出轨
+        // （E2E 实测：泵 72 帧写完、合成却 tracks=[]）。H.264 与 ProRes 都能进 .mov。
+        return dir.appendingPathComponent(
+            String(clip.id.uuidString.prefix(8)) + "-" + String(hash, radix: 16) + ".mov")
+    }
+
+    /// 图片小视频的落盘位置（编码器按类型定扩展名：成品名只是键，内部再换后缀）。
+    private nonisolated static func stillClipVideoReady(_ url: URL) -> Bool {
+        textClipVideoReady(url)
+    }
+
+    private nonisolated static func ensureStillClipVideo(for clip: TimelineCore.Clip,
+                                                         imageURL: URL,
+                                                         renderSize: CGSize) async -> URL? {
+        let url = stillClipVideoURL(for: clip, imageURL: imageURL, renderSize: renderSize)
+        if stillClipVideoReady(url) { return url }
+        let key = url.lastPathComponent
+        let task: Task<URL?, Never> = withTextClipGate {
+            if let running = textClipTasks[key] { return running }
+            let created = Task.detached(priority: .userInitiated) { () -> URL? in
+                if let first = await generateStillClipVideo(for: clip, imageURL: imageURL,
+                                                            renderSize: renderSize, url: url) {
+                    return first
+                }
+                return await generateStillClipVideo(for: clip, imageURL: imageURL,
+                                                    renderSize: renderSize, url: url)
+            }
+            textClipTasks[key] = created
+            return created
+        }
+        let result = await task.value
+        withTextClipGate { textClipTasks[key] = nil }
+        if result == nil {
+            Logger(subsystem: "me.siwi.Desire", category: "video").fault(
+                "still clip render failed after retry: \(clip.id.uuidString, privacy: .public)")
+        }
+        return result
+    }
+
+    /// 小视频写入管线（文字/图片共用）：AVAssetWriter + PixelBufferAdaptor + 逐帧
+    /// 绘制。先写 .partial，完成后原子改名；编码会话经 `mediaWriteGate` 串行。
+    /// **轮询泵，不用 requestMediaDataWhenReady**：回调模式下 ProRes 4444 XQ 到第
+    /// 4 帧左右 append 就返回 false（AVFoundation -11800 / OSStatus -16364，最小
+    /// 探针对照：同一写入参数下轮询循环 48 帧完好）。回调的调用时序由 AVF 掌控，
+    /// 会在 encoder 尚未就绪时把"不可用"当成永久失败。
+    private nonisolated static func writeClipVideo(url: URL, renderSize: CGSize,
+                                                   codec: AVVideoCodecType, fileType: AVFileType,
+                                                   fps: Int, duration: Double, label: String,
+                                                   draw: @escaping @Sendable (CGContext, CGSize, Double) -> Void) async -> URL? {
+        await mediaWriteGate.acquire()
+        defer { mediaWriteGate.release() }
+        let partial = url.deletingPathExtension().appendingPathExtension("partial")
+        try? FileManager.default.removeItem(at: partial)
+        let writer: AVAssetWriter
+        do {
+            writer = try AVAssetWriter(outputURL: partial, fileType: fileType)
+        } catch {
+            Logger(subsystem: "me.siwi.Desire", category: "video")
+                .error("\(label, privacy: .public) clip writer init failed: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+        var settings: [String: Any] = [
+            AVVideoCodecKey: codec,
             AVVideoWidthKey: renderSize.width,
             AVVideoHeightKey: renderSize.height,
-        ])
+        ]
+        if codec == .h264 {
+            settings[AVVideoCompressionPropertiesKey] = [
+                AVVideoAverageBitRateKey: 12_000_000,
+                AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
+            ]
+        }
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
         input.expectsMediaDataInRealTime = false
         writer.add(input)
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(
@@ -1589,26 +1783,18 @@ final class VideoEditorStore: ObservableObject {
         // NSInternalInconsistencyException（穿 async 帧 = 进程 abort）。
         guard writer.startWriting(), writer.status == .writing else {
             Logger(subsystem: "me.siwi.Desire", category: "video")
-                .error("text clip writer start failed: \(writer.error?.localizedDescription ?? "status", privacy: .public)")
+                .error("\(label, privacy: .public) clip writer start failed: \(writer.error?.localizedDescription ?? "status", privacy: .public)")
             return nil
         }
         writer.startSession(atSourceTime: .zero)
         guard writer.status == .writing else {
             Logger(subsystem: "me.siwi.Desire", category: "video").fault(
-                "text clip startSession failed: status=\(writer.status.rawValue) err=\(writer.error?.localizedDescription ?? "nil", privacy: .public)")
+                "\(label, privacy: .public) clip startSession failed: status=\(writer.status.rawValue) err=\(writer.error?.localizedDescription ?? "nil", privacy: .public)")
             return nil
         }
-        let fps = 24
         let frames = Int(duration * Double(fps))
-        let fadeIn = min(0.2, duration / 4)
-        let fadeOut = min(0.2, duration / 4)
-        let clipRef = clip
         nonisolated(unsafe) let inputRef = input
         nonisolated(unsafe) let adaptorRef = adaptor
-        // **轮询泵，不用 requestMediaDataWhenReady**：回调模式下 ProRes 4444 XQ 到第
-        // 4 帧左右 append 就返回 false（AVFoundation -11800 / OSStatus -16364，最小
-        // 探针对照：同一写入参数下轮询循环 48 帧完好）。回调的调用时序由 AVF 掌控，
-        // 会在 encoder 尚未就绪时把"不可用"当成永久失败。
         let renderSizeRef = renderSize
         await Task.detached(priority: .userInitiated) {
             var frame = 0
@@ -1621,9 +1807,6 @@ final class VideoEditorStore: ObservableObject {
                     continue
                 }
                 let seconds = Double(frame) / Double(fps)
-                var opacity = 1.0
-                if seconds < fadeIn { opacity = seconds / fadeIn }
-                if seconds > duration - fadeOut { opacity = max(0, (duration - seconds) / fadeOut) }
                 var pixelBuffer: CVPixelBuffer?
                 if let pool = adaptorRef.pixelBufferPool {
                     CVPixelBufferPoolCreatePixelBuffer(nil, pool, &pixelBuffer)
@@ -1654,10 +1837,7 @@ final class VideoEditorStore: ObservableObject {
                     bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
                         | CGBitmapInfo.byteOrder32Little.rawValue) {
                     context.clear(CGRect(origin: .zero, size: renderSizeRef))
-                    // 标题样式（v0.8.89）：按 titleStyle 排版/描边/阴影/背景；
-                    // 旧工程（nil）走 legacy 样式 = 历史观感。
-                    TitleRenderer.draw(clipRef, in: context, renderSize: renderSizeRef,
-                                       opacity: opacity)
+                    draw(context, renderSizeRef, seconds)
                 }
                 CVPixelBufferUnlockBaseAddress(buffer, [])
                 if !adaptorRef.append(buffer, withPresentationTime: CMTime(
@@ -1672,14 +1852,14 @@ final class VideoEditorStore: ObservableObject {
                 inputRef.markAsFinished()
             }
             Logger(subsystem: "me.siwi.Desire", category: "video").info(
-                "text clip pump: frames=\(frames) frame=\(frame) failed=\(failed) allocFails=\(allocationFailures)")
+                "\(label, privacy: .public) clip pump: frames=\(frames) frame=\(frame) failed=\(failed) allocFails=\(allocationFailures)")
         }.value
         // 数据源已 markAsFinished，finishWriting 才只是等编码收尾与落盘。
         await writer.finishWriting()
         guard writer.status == .completed else {
             let ns = writer.error as NSError?
             Logger(subsystem: "me.siwi.Desire", category: "video").fault(
-                "text clip finish failed: status=\(writer.status.rawValue) err=\(ns.map { "\($0.domain)/\($0.code) \($0.localizedDescription) userInfo=\(String(describing: $0.userInfo).prefix(300))" } ?? "nil", privacy: .public) url=\(url.lastPathComponent, privacy: .public)")
+                "\(label, privacy: .public) clip finish failed: status=\(writer.status.rawValue) err=\(ns.map { "\($0.domain)/\($0.code) \($0.localizedDescription) userInfo=\(String(describing: $0.userInfo).prefix(300))" } ?? "nil", privacy: .public) url=\(url.lastPathComponent, privacy: .public)")
             try? FileManager.default.removeItem(at: partial)
             return nil
         }
@@ -1689,7 +1869,7 @@ final class VideoEditorStore: ObservableObject {
             try FileManager.default.moveItem(at: partial, to: url)
         } catch {
             Logger(subsystem: "me.siwi.Desire", category: "video")
-                .error("text clip publish failed: \(error.localizedDescription, privacy: .public)")
+                .error("\(label, privacy: .public) clip publish failed: \(error.localizedDescription, privacy: .public)")
             try? FileManager.default.removeItem(at: partial)
             return nil
         }
@@ -2075,7 +2255,7 @@ final class VideoEditorStore: ObservableObject {
         let natural = await compositionNaturalSize(composition)
         let base = baseRenderSize(project: project, natural: natural)
         let renderSize = previewRenderSize(base, canvas: project.canvas,
-                                           graded: TimelineCore.hasColorGrades(project))
+                                           graded: TimelineCore.needsCustomCompositor(project))
         let generator = AVAssetImageGenerator(asset: composition)
         generator.appliesPreferredTrackTransform = false
         generator.requestedTimeToleranceBefore = .zero
@@ -2136,7 +2316,8 @@ final class VideoEditorStore: ObservableObject {
                 "preview": ["buildMs": (lastPreviewBuildMs * 10).rounded() / 10,
                             "renderWidth": Int(lastPreviewRenderSize.width),
                             "renderHeight": Int(lastPreviewRenderSize.height),
-                            "graded": TimelineCore.hasColorGrades(project),
+                            "graded": TimelineCore.needsCustomCompositor(project),
+                            "blends": TimelineCore.hasBlendModes(project),
                             "sources": lastPreviewSources],
                 "playback": playback,
                 "export": exportStateDescription,

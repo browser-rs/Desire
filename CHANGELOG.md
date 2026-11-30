@@ -3,6 +3,10 @@
 
 - VideoPro 工程画布：分辨率预设（1080p / 4K / 竖屏 9:16 / 方形 1:1）、帧率 24–60、留边背景色。新工程首次添加视频时自动采纳素材的显示画幅与帧率，旧工程保持"按首段素材"不变（导出字节不变）；导出预设的分辨率按**短边**折算、只缩不放（竖屏 1080×1920 的 1080p 就是它自己）；预览按短边封顶 1080，关键帧位移在预览与导出间等比换算。Agent/桥新增 `canvas` 命令（get/set/clear），工具栏新增画布菜单。
 - VideoPro 构图：片段级适配模式（留边 fit / 铺满裁边 fill / 拉伸 stretch）、水平/垂直镜像、四边裁切（源画面比例，单边 ≤45%、对边之和 <50%）。横屏素材进竖屏画布不再只能黑边——fill 一键铺满；裁切与关键帧、调色共存，预览与导出同一条几何。Agent/桥 `setclip` 新增 `fit/flipH/flipV/crop`，检查器新增构图行（适配 / 镜像 / 裁切滑块）。
+- VideoPro 混合模式：片段级 normal / multiply / screen / overlay / darken / lighten / add / softLight / hardLight，叠在下方图层与画布底色上（logo、贴纸、纹理叠加）。`setclip blend` 可设；非 normal 时与调色同走自定义合成器。注意 Core Image 的混合滤镜在线性工作空间里计算，叠加结果与伽马空间的手推公式不同（属预期）。
+- VideoPro 图片片段：PNG/JPEG/HEIC 静态图进视频轨（`addimage`，或 `addclip` 自动识别），默认 3 秒、可改时长；导入即按画布长边降采样（≤2× 画布），烘焙成静帧小视频段——fit/fill/裁切/混合/关键帧（Ken Burns 运镜）/调色/导出预设全部可用；带 alpha 的 logo 走 ProRes 4444 保透明，可叠在第二条视频轨上。素材池与画布采纳同样认识图片。
+
+
 
 
 

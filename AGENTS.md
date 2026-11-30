@@ -1722,3 +1722,15 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   的左上原点矩形要翻到 CI 空间（`y = extent.height - y - h`）。E2E 用左红右蓝 + 白方块素材
   分别验左右/上下裁切。另：**镜像字段必须是 Optional**——非可选 Bool 即使有默认值，合成的
   Codable 也会让缺键的旧工程解码失败（harness 的"旧工程缺键解码"用例当场拦下）。
+- **Core Image 混合滤镜在线性工作空间里算，E2E 别断言伽马公式**（v0.8.90 批 1 混合）：最小
+  宿主探针实测 `add(128, 蓝) = (192,192,255)`、`hardLight` 不是"不变"、709 标记视频乘法后蓝通道
+  144 vs normal 128——同一算式在 `CIColor` 固体图与像素缓冲上还差 7/255。断言写**关系**（乘法把
+  零通道乘没、滤色/加法提亮并保住纯色、叠加族保持底色色相、留边始终是底色）。另：基类
+  `CIFilter` 没有类型化的 `inputImage/backgroundImage`（只在各具体滤镜协议上），KVC 的背景键
+  没有公开常量，字面是 `"inputBackgroundImage"`。
+- **图片片段的三条**（v0.8.90 批 1）：① 静帧小视频的缓存文件**扩展名必须是 AVURLAsset 认识的
+  容器**（.mov）——自定义后缀（.clip）写完 72 帧、合成却 `tracks=[]`、导出 -11841；② 文字与图片
+  共用 `writeClipVideo`（轮询泵 + 原子改名），不透明图用 H.264、带 alpha 的用 ProRes 4444；
+  ③ ffmpeg `drawbox` **不写 alpha**（方块处 alpha=0），真透明底 + 不透明白块要用
+  `[0][1]overlay=` 合成。新字段一律 Optional（`isStill`/`blend`/`flip*`）：Clip 没有
+  自定义解码器，非可选新键会让旧工程解码失败。

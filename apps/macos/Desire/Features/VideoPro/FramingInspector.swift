@@ -39,6 +39,25 @@ struct FramingInspector: View {
                     store.setFlip(of: clip.id, horizontal: nil, vertical: !clip.isFlippedV)
                 }
             }
+            // 混合模式（v0.8.90）：叠在下方内容/画布底色上的方式
+            HStack(spacing: 8) {
+                Image(systemName: "square.2.layers.3d")
+                    .font(.system(size: 8))
+                    .foregroundStyle(.secondary)
+                Text(String(localized: "Blend"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 4)
+                Picker(String(localized: "Blend"), selection: Binding(
+                    get: { clip.blend ?? .normal },
+                    set: { store.setBlend(of: clip.id, blend: $0) })) {
+                    ForEach(TimelineCore.BlendMode.allCases, id: \.rawValue) { mode in
+                        Text(Self.title(mode)).tag(mode)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 150)
+            }
             if clip.crop != nil {
                 HStack(spacing: 6) {
                     cropSlider("L", value: crop.left) { store.setCrop(of: clip.id, crop: replacing(left: $0)) }
@@ -65,6 +84,20 @@ struct FramingInspector: View {
                 .disabled(clip.text != nil)
                 Spacer()
             }
+        }
+    }
+
+    private static func title(_ mode: TimelineCore.BlendMode) -> String {
+        switch mode {
+        case .normal: return String(localized: "Normal")
+        case .multiply: return String(localized: "Multiply")
+        case .screen: return String(localized: "Screen")
+        case .overlay: return String(localized: "Overlay")
+        case .darken: return String(localized: "Darken")
+        case .lighten: return String(localized: "Lighten")
+        case .add: return String(localized: "Add")
+        case .softLight: return String(localized: "Soft Light")
+        case .hardLight: return String(localized: "Hard Light")
         }
     }
 

@@ -43,6 +43,10 @@ enum VideoProCommands {
                 return ["ok": true, "count": store.sources.count]
             case "addclip":
                 return try await addClip(body, store: store)
+            case "addimage":
+                var imageBody = body
+                imageBody["track"] = "video"
+                return try await addClip(imageBody, store: store)
             case "addtext":
                 guard let text = body["text"] as? String, !text.isEmpty else {
                     return ["error": "addtext needs text"]
@@ -317,6 +321,8 @@ enum VideoProCommands {
                  "fit": (clip.fit ?? .fit).rawValue,
                  "flipH": clip.isFlippedH, "flipV": clip.isFlippedV,
                  "crop": cropDict(clip.crop),
+                 "blend": (clip.blend ?? .normal).rawValue,
+                 "still": clip.still,
                  "selected": store.multiSelection.contains(clip.id) || store.selectedClipID == clip.id]
             }
         }
@@ -396,7 +402,7 @@ enum VideoProCommands {
         "titlestyle", "audionorm", "duck", "speedramp", "marker", "ripple",
         "roll", "slip", "proxy", "exportpreset", "exportqueue", "transition",
         "track", "play", "zoom", "undo", "export", "addsubtitles", "exportsubtitles",
-        "draft", "save", "load", "canvas",
+        "draft", "save", "load", "canvas", "addimage",
     ]
 
     /// 调色的 JSON 形态（state 用）：中性 = NSNull。
@@ -451,15 +457,33 @@ enum VideoProCommands {
         }
         // 素材池登记（异步探测，UI 可见）；命令层不等它——自己同步探测。
         store.addSourceFiles([url])
+        // 静态图（v0.8.90）：没有时长，duration = 参数或默认 3s，固定落视频轨。
+        let isStill = VideoEditorStore.isImageURL(url)
         let asset = AVURLAsset(url: url)
-        let probed = await MediaEditProbe.duration(url)
-        let hasVideo = ((try? await asset.loadTracks(withMediaType: .video).count) ?? 0) > 0
+        let probed: Double?
+        if isStill {
+            probed = VideoEditorStore.defaultStillDuration
+        } else {
+            probed = await MediaEditProbe.duration(url)
+        }
+        let hasVideo: Bool
+        if isStill {
+            hasVideo = true
+        } else {
+            hasVideo = ((try? await asset.loadTracks(withMediaType: .video).count) ?? 0) > 0
+        }
         guard let probed, probed > 0 else {
             throw VideoProError(message: "cannot probe duration (unsupported container?)")
         }
         let kindName = (body["track"] as? String)?.lowercased() ?? (hasVideo ? "video" : "audio")
         guard let kind: TimelineCore.TrackKind = kindName == "audio" ? .audio : (kindName == "video" ? .video : nil) else {
             throw VideoProError(message: "track must be video or audio")
+        }
+        if isStill, kind == .audio {
+            throw VideoProError(message: "images go to the video track")
+        }
+        if isStill, VideoEditorStore.imageSize(at: url) == nil {
+            throw VideoProError(message: "cannot decode image (unsupported or corrupt)")
         }
         // 可指名轨道（多条音频轨时按 id 落位）；不给就用该类别第一条。
         let track: TimelineCore.Track
@@ -491,10 +515,11 @@ enum VideoProCommands {
         }
         let trackEnd = track.clips.map { $0.end }.max() ?? 0
         let at = Self.number(body["at"]) ?? trackEnd
-        let clip = TimelineCore.Clip(start: max(0, at), duration: duration,
+        var clip = TimelineCore.Clip(start: max(0, at), duration: duration,
                                      sourceStart: inPoint, sourceURL: url,
                                      label: url.lastPathComponent,
-                                     speed: speed, volume: volume)
+                                     speed: isStill ? 1 : speed, volume: volume)
+        clip.isStill = isStill ? true : nil
         guard var next = TimelineCore.upsertClip(store.project, trackID: track.id, clip: clip) else {
             throw VideoProError(message: "addclip rejected (overlap or too short)")
         }
@@ -574,7 +599,8 @@ enum VideoProCommands {
             store.rotateSelected(turns)
         }
         // 构图（v0.8.90）：fit / flipH / flipV / crop 任意组合，一次提交。
-        if body["fit"] != nil || body["flipH"] != nil || body["flipV"] != nil || body["crop"] != nil {
+        if body["fit"] != nil || body["flipH"] != nil || body["flipV"] != nil || body["crop"] != nil
+            || body["blend"] != nil {
             guard let (trackID, original) = clipPair(in: store.project, id: id) else {
                 throw VideoProError(message: "clip not found")
             }
@@ -587,6 +613,15 @@ enum VideoProCommands {
             }
             if let flip = body["flipH"] as? Bool { clip.flipH = flip }
             if let flip = body["flipV"] as? Bool { clip.flipV = flip }
+            if let name = body["blend"] as? String {
+                // 大小写不敏感（softLight/hardLight 驼峰别被 lowercased 吃掉）
+                guard let blend = TimelineCore.BlendMode.allCases.first(where: {
+                    $0.rawValue.lowercased() == name.lowercased()
+                }) else {
+                    throw VideoProError(message: "blend must be normal|multiply|screen|overlay|darken|lighten|add|softLight|hardLight")
+                }
+                clip.blend = blend == .normal ? nil : blend
+            }
             if let raw = body["crop"] {
                 if raw is NSNull {
                     clip.crop = nil

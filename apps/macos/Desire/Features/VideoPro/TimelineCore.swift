@@ -66,6 +66,12 @@ nonisolated enum TimelineCore {
         var isFlippedV: Bool { flipV ?? false }
         /// 裁切（源画面比例）；nil/全零 = 不裁。
         var crop: CropEdges? = nil
+        /// 混合模式（叠在下方内容/画布底色上）；nil/normal = 普通叠加（source-over）。
+        var blend: BlendMode? = nil
+        /// 图片片段（v0.8.90）：sourceURL 指向静态图（PNG/JPEG/HEIC），按 duration
+        /// 烘焙成静帧小视频段；sourceStart 无意义。nil = 否（旧工程缺键）。
+        var isStill: Bool? = nil
+        var still: Bool { isStill ?? false }
 
         /// 闪避参数：压低幅度（dB，负值）、进入/退出过渡时长（秒）。
         struct Ducking: Codable, Equatable, Sendable {
@@ -516,6 +522,13 @@ nonisolated enum TimelineCore {
         case .fill: let scale = max(sx, sy); return (scale, scale)
         case .stretch: return (sx, sy)
         }
+    }
+
+    // MARK: - 混合模式（v0.8.90）
+
+    /// 图层与下方内容的混合方式（与 ImagePro 同名同义；normal = source-over）。
+    enum BlendMode: String, Codable, CaseIterable, Sendable {
+        case normal, multiply, screen, overlay, darken, lighten, add, softLight, hardLight
     }
 
     // MARK: - 工程画布（v0.8.90）
@@ -1269,6 +1282,18 @@ nonisolated enum TimelineCore {
         project.tracks.filter { $0.kind != .audio }
             .flatMap(\.clips)
             .contains { $0.colorGrade != nil }
+    }
+
+    /// 有片段用非普通混合模式（v0.8.90）。
+    static func hasBlendModes(_ project: Project) -> Bool {
+        project.tracks.filter { $0.kind != .audio }
+            .flatMap(\.clips)
+            .contains { ($0.blend ?? .normal) != .normal }
+    }
+
+    /// 是否必须走自定义合成器：调色或混合模式任一存在。
+    static func needsCustomCompositor(_ project: Project) -> Bool {
+        hasColorGrades(project) || hasBlendModes(project)
     }
 
     // MARK: - 标题设计器（v0.8.89）

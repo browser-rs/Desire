@@ -177,6 +177,14 @@ def main():
         section_export()
         close_created_tabs()
         return report()
+    if SECTION == "canvas":
+        section_canvas()
+        close_created_tabs()
+        return report()
+    if SECTION == "framing":
+        section_framing()
+        close_created_tabs()
+        return report()
     if SECTION == "diag":
         section_diag()
         close_created_tabs()
@@ -1427,6 +1435,285 @@ def section_export():
     check("预设：非法 codec 报错", "error" in edit(action="exportpreset", op="save", name="X", codec="av1"), "")
     caps = state().get("capabilities", [])
     check("capabilities 含 exportpreset", "exportpreset" in caps, caps)
+
+
+def ffprobe_dims_fps(path):
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0",
+                          "-show_entries", "stream=width,height,r_frame_rate",
+                          "-of", "csv=p=0", path], capture_output=True, text=True).stdout.strip()
+    try:
+        w, h, rate = out.split(",")[:3]
+        return int(w), int(h), rate
+    except ValueError:
+        return 0, 0, ""
+
+
+def canvas_export(name, preset=None):
+    out = os.path.join(TMP, name)
+    if os.path.exists(out):
+        os.remove(out)
+    kwargs = {"path": out}
+    if preset:
+        kwargs["preset"] = preset
+    r = edit(action="export", **kwargs)
+    check("画布导出 " + name, r.get("ok") is True and os.path.exists(out), r)
+    return out
+
+
+def canvas_px(path, at, w, h, x, y):
+    buf = frame_bytes(path, at, w, h)
+    i = (y * w + x) * 3
+    return (buf[i], buf[i + 1], buf[i + 2]) if buf and len(buf) >= i + 3 else None
+
+
+def section_canvas():
+    """工程画布（v0.8.90）：画幅/帧率/背景色由画布决定；片段 fit 进画布（留边铺
+    背景色）；预设 height 是**短边**目标、只缩不放；自动画布采纳首段素材的显示
+    画幅与帧率；clear 回到自动。判据 = 导出 ffprobe + 抽帧。"""
+    src = os.path.join(TMP, "half.mp4")     # 左红右蓝 320×180@24
+    # 1) 采纳：新工程 + 首段视频 → 画布 = 素材画幅、帧率归档
+    edit(action="new")
+    r = edit(action="addclip", path=src)
+    canvas = state().get("canvas") or {}
+    check("采纳：画布 = 素材画幅 320×180", canvas.get("width") == 320
+          and canvas.get("height") == 180, canvas)
+    check("采纳：帧率 24", canvas.get("frameRate") == 24, canvas)
+    check("addclip 回执带 canvas", (r.get("canvas") or {}).get("width") == 320, r)
+    # 已有视频片段的工程再插片段不改画幅（旧工程语义）
+    r = edit(action="addclip", path=os.path.join(TMP, "a.mp4"), at=3)
+    check("已有片段再插入不改画幅", (state().get("canvas") or {}).get("width") == 320, r)
+    # 2) 竖屏画布：横屏素材居中、上下留黑边；导出 1080×1920@30
+    r = edit(action="canvas", op="set", preset="vertical")
+    check("canvas set 竖屏回执", r.get("ok") is True
+          and (r.get("canvas") or {}).get("width") == 1080
+          and (r.get("canvas") or {}).get("height") == 1920, r)
+    check("state 读回画布", (state().get("canvas") or {}).get("height") == 1920)
+    out = canvas_export("canvas_vertical.mp4")
+    w, h, rate = ffprobe_dims_fps(out)
+    # 预设只换尺寸、沿用当前帧率（素材 24fps）
+    check("竖屏导出 1080×1920（沿用 24fps）", (w, h) == (1080, 1920) and rate == "24/1", (w, h, rate))
+    # 缩到 108×192 取样：上下黑边、中间左红右蓝（fit：min(1080/320, 1920/180)）
+    top = canvas_px(out, 1.0, 108, 192, 54, 6)
+    bottom = canvas_px(out, 1.0, 108, 192, 54, 186)
+    left = canvas_px(out, 1.0, 108, 192, 20, 96)
+    right = canvas_px(out, 1.0, 108, 192, 88, 96)
+    check("竖屏 fit：上下留黑边", top is not None and bottom is not None
+          and sum(top) < 30 and sum(bottom) < 30, (top, bottom))
+    check("竖屏 fit：中间左红右蓝", left is not None and right is not None
+          and left[0] > 120 and left[2] < 90 and right[2] > 120 and right[0] < 90, (left, right))
+    # 3) 只改帧率 + 背景色（预设换尺寸时也沿用）
+    r = edit(action="canvas", op="set", frameRate=24, background="#0000FF")
+    check("canvas 改帧率/背景回执", (r.get("canvas") or {}).get("frameRate") == 24
+          and (r.get("canvas") or {}).get("background") == "#0000FF", r)
+    out = canvas_export("canvas_fps_bg.mp4")
+    w, h, rate = ffprobe_dims_fps(out)
+    check("画布帧率 24 → 导出 24fps", rate == "24/1" and (w, h) == (1080, 1920), (w, h, rate))
+    top = canvas_px(out, 1.0, 108, 192, 54, 6)
+    check("背景色铺留边（蓝）", top is not None and top[2] > 120 and top[0] < 90, top)
+    # 4) 调色工程（自定义合成器）同样铺画布底色
+    clip = next(c for c in state()["clips"] if c["kind"] == "video")
+    edit(action="color", id=clip["id"], exposure=0.5)
+    out = canvas_export("canvas_graded_bg.mp4")
+    top = canvas_px(out, 1.0, 108, 192, 54, 6)
+    check("调色合成器铺画布底色", top is not None and top[2] > 120 and top[0] < 90, top)
+    edit(action="color", op="clear", id=clip["id"])
+    # 5) 预设 height = 短边目标、只缩不放
+    edit(action="canvas", op="set", preset="4k", frameRate=30, background="")
+    check("4K 画布回执", (state().get("canvas") or {}).get("width") == 3840)
+    out = canvas_export("canvas_4k_1080.mp4",
+                        preset={"codec": "h264", "height": 1080, "videoBitrateKbps": 4000})
+    w, h, _ = ffprobe_dims_fps(out)
+    check("4K 画布 + 1080p 预设 → 1920×1080", (w, h) == (1920, 1080), (w, h))
+    edit(action="canvas", op="set", preset="vertical", frameRate=30)
+    out = canvas_export("canvas_vertical_1080p.mp4",
+                        preset={"codec": "h264", "height": 1080, "videoBitrateKbps": 4000})
+    w, h, _ = ffprobe_dims_fps(out)
+    check("竖屏 1080×1920 + 1080p 预设 → 仍 1080×1920", (w, h) == (1080, 1920), (w, h))
+    edit(action="canvas", op="set", preset="1080p")
+    out = canvas_export("canvas_hd_4k_preset.mp4",
+                        preset={"codec": "h264", "height": 2160, "videoBitrateKbps": 8000})
+    w, h, _ = ffprobe_dims_fps(out)
+    check("预设比画布大 → 不放大（1920×1080）", (w, h) == (1920, 1080), (w, h))
+    # 6) 方形预设 + 奇数尺寸钳偶 + 预设换尺寸沿用帧率/背景
+    r = edit(action="canvas", op="set", preset="square")
+    check("方形预设 1080×1080", (r.get("canvas") or {}).get("width") == 1080
+          and (r.get("canvas") or {}).get("height") == 1080, r)
+    r = edit(action="canvas", op="set", width=1081, height=1083, frameRate=27)
+    check("奇数钳偶 + 帧率归档", (r.get("canvas") or {}).get("width") == 1082
+          and (r.get("canvas") or {}).get("height") == 1084
+          and (r.get("canvas") or {}).get("frameRate") == 25, r)
+    # 7) clear：回到自动；导出尺寸 = 素材 320×180
+    r = edit(action="canvas", op="clear")
+    check("clear 回执 canvas=null", r.get("ok") is True and r.get("canvas") is None, r)
+    check("state 画布为 null", state().get("canvas") is None)
+    out = canvas_export("canvas_auto.mp4")
+    w, h, rate = ffprobe_dims_fps(out)
+    check("自动画布：导出 = 素材 320×180@30", (w, h) == (320, 180) and rate == "30/1", (w, h, rate))
+    # 8) get / 错误回执
+    r = edit(action="canvas", op="get")
+    check("canvas get", r.get("ok") is True and r.get("canvas") is None, r)
+    check("未知预设报错", "error" in edit(action="canvas", op="set", preset="8k"), "")
+    check("负尺寸报错", "error" in edit(action="canvas", op="set", width=-1, height=100), "")
+    check("非法背景色报错", "error" in edit(action="canvas", op="set", preset="1080p",
+                                            background="red"), "")
+    check("非法 op 报错", "error" in edit(action="canvas", op="resize"), "")
+    check("非法帧率归档不报错", (edit(action="canvas", op="set", preset="1080p",
+                                     frameRate=48).get("canvas") or {}).get("frameRate") == 50, "")
+    edit(action="canvas", op="clear")
+    # 9) 空工程的预设默认 30fps（没有素材可沿用）
+    edit(action="new")
+    r = edit(action="canvas", op="set", preset="vertical")
+    check("空工程预设默认 30fps", (r.get("canvas") or {}).get("frameRate") == 30, r)
+    edit(action="canvas", op="clear")
+    # 10) 自发现 + 诊断
+    caps = state().get("capabilities", [])
+    check("capabilities 含 canvas", "canvas" in caps, caps)
+    edit(action="canvas", op="set", preset="vertical")
+    diag_canvas = call("/videopro/diag", timeout=30).get("canvas")
+    check("diag 带画布", isinstance(diag_canvas, dict) and diag_canvas.get("height") == 1920,
+          diag_canvas)
+    edit(action="canvas", op="clear")
+    diag_canvas = call("/videopro/diag", timeout=30).get("canvas")
+    check("diag 自动画布为 null", diag_canvas is None, diag_canvas)
+
+
+def make_box_fixtures():
+    """黑底 + 白色方块：居中（stretch 的宽高比判据）/ 左上（竖直镜像判据）。"""
+    tags = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+            "-color_range", "tv"]
+    for name, x, y in (("box.mp4", 140, 70), ("boxtl.mp4", 10, 10)):
+        path = os.path.join(TMP, name)
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=black:s=320x180:d=3:r=24",
+                        "-vf", f"drawbox=x={x}:y={y}:w=40:h=40:color=white:t=fill",
+                        "-c:v", "libx264", "-pix_fmt", "yuv420p", *tags, "-y", path], check=True)
+
+
+def white_bbox(buf, w):
+    """白像素的 (x0,x1,y0,y1)；没有 → None。"""
+    xs, ys = [], []
+    for i in range(0, len(buf), 3):
+        if buf[i] > 200 and buf[i + 1] > 200 and buf[i + 2] > 200:
+            p = i // 3
+            xs.append(p % w)
+            ys.append(p // w)
+    return (min(xs), max(xs), min(ys), max(ys)) if xs else None
+
+
+def section_framing():
+    """构图（v0.8.90）：fit 留边 / fill 铺满裁边 / stretch 非等比；镜像；裁切。
+    判据 = 导出抽帧（左红右蓝素材、白方块素材）。"""
+    make_box_fixtures()
+    half = os.path.join(TMP, "half.mp4")
+    edit(action="new")
+    edit(action="canvas", op="set", preset="vertical", frameRate=30)
+    edit(action="addclip", path=half)
+    clip = next(c for c in state()["clips"] if c["kind"] == "video")
+    # 1) fit：上下黑边、中间左红右蓝
+    check("fit 缺省读回", clip["fit"] == "fit" and clip["flipH"] is False and clip["crop"] is None, clip)
+    out = canvas_export("framing_fit.mp4")
+    top = canvas_px(out, 1.0, 108, 192, 54, 6)
+    left = canvas_px(out, 1.0, 108, 192, 20, 96)
+    right = canvas_px(out, 1.0, 108, 192, 88, 96)
+    check("fit：上下留边", top is not None and sum(top) < 30, top)
+    check("fit：中间左红右蓝", left[0] > 120 and right[2] > 120, (left, right))
+    # 2) fill：铺满无黑边（横屏素材进竖屏 = 裁掉左右两侧）
+    r = edit(action="setclip", id=clip["id"], fit="fill")
+    check("setclip fit=fill 回执", r.get("ok") is True
+          and next(c for c in state()["clips"] if c["id"] == clip["id"])["fit"] == "fill", r)
+    out = canvas_export("framing_fill.mp4")
+    tl = canvas_px(out, 1.0, 108, 192, 4, 4)
+    br = canvas_px(out, 1.0, 108, 192, 104, 188)
+    left = canvas_px(out, 1.0, 108, 192, 20, 96)
+    right = canvas_px(out, 1.0, 108, 192, 88, 96)
+    check("fill：四角无黑边（左上红、右下蓝）", tl[0] > 120 and tl[2] < 90
+          and br[2] > 120 and br[0] < 90, (tl, br))
+    check("fill：中间仍是左红右蓝", left[0] > 120 and right[2] > 120, (left, right))
+    # 3) stretch：方形画布里白方块被非等比拉高（fit 13.5×13.5 → stretch 13.5×24）
+    edit(action="new")
+    edit(action="canvas", op="set", preset="square", frameRate=30)
+    edit(action="addclip", path=os.path.join(TMP, "box.mp4"))
+    clip = next(c for c in state()["clips"] if c["kind"] == "video")
+    out = canvas_export("framing_box_fit.mp4")
+    box = white_bbox(frame_bytes(out, 1.0, 108, 108), 108)
+    check("方块 fit：1080 方画布里 ~13.5×13.5", box is not None and 11 <= box[1] - box[0] <= 16
+          and 11 <= box[3] - box[2] <= 16, box)
+    edit(action="setclip", id=clip["id"], fit="stretch")
+    out = canvas_export("framing_box_stretch.mp4")
+    box = white_bbox(frame_bytes(out, 1.0, 108, 108), 108)
+    check("方块 stretch：宽度不变、高度 ×1.78（~24）", box is not None and 11 <= box[1] - box[0] <= 16
+          and 21 <= box[3] - box[2] <= 27, box)
+    # 4) 镜像：水平 → 红蓝互换；垂直 → 左上方块到右下
+    edit(action="new")
+    edit(action="addclip", path=half)
+    clip = next(c for c in state()["clips"] if c["kind"] == "video")
+    edit(action="setclip", id=clip["id"], flipH=True)
+    out = canvas_export("framing_fliph.mp4")
+    left = canvas_px(out, 1.0, 160, 90, 20, 45)
+    right = canvas_px(out, 1.0, 160, 90, 140, 45)
+    check("flipH：左蓝右红", left[2] > 120 and right[0] > 120, (left, right))
+    edit(action="new")
+    edit(action="addclip", path=os.path.join(TMP, "boxtl.mp4"))
+    clip = next(c for c in state()["clips"] if c["kind"] == "video")
+    box = white_bbox(frame_bytes(canvas_export("framing_noflip.mp4"), 1.0, 160, 90), 160)
+    check("竖直镜像前：方块在左上", box is not None and box[2] < 30 and box[0] < 30, box)
+    edit(action="setclip", id=clip["id"], flipV=True)
+    check("flipV 读回", next(c for c in state()["clips"] if c["id"] == clip["id"])["flipV"] is True)
+    box = white_bbox(frame_bytes(canvas_export("framing_flipv.mp4"), 1.0, 160, 90), 160)
+    check("flipV：方块到左下", box is not None and box[2] > 55 and box[0] < 30, box)
+    # 5) 裁切：左红右蓝裁掉左侧 45% → fit 后蓝块居中、两侧黑边；fill 后铺满
+    #    （单边上限 0.45：留 55% 画面）
+    edit(action="new")
+    edit(action="addclip", path=half)
+    clip = next(c for c in state()["clips"] if c["kind"] == "video")
+    r = edit(action="setclip", id=clip["id"], crop={"left": 0.45})
+    check("crop 回执/state", r.get("ok") is True
+          and next(c for c in state()["clips"] if c["id"] == clip["id"])["crop"]["left"] == 0.45, r)
+    out = canvas_export("framing_crop_fit.mp4")
+    l, m, rr = (canvas_px(out, 1.0, 160, 90, 20, 45), canvas_px(out, 1.0, 160, 90, 80, 45),
+                canvas_px(out, 1.0, 160, 90, 140, 45))
+    check("crop + fit：两侧黑边、中间蓝", sum(l) < 30 and m[2] > 120 and sum(rr) < 30, (l, m, rr))
+    edit(action="setclip", id=clip["id"], fit="fill")
+    out = canvas_export("framing_crop_fill.mp4")
+    l = canvas_px(out, 1.0, 160, 90, 20, 45)
+    check("crop + fill：蓝铺满", l[2] > 120 and l[0] < 90, l)
+    # 6) 构图与关键帧共存：fill 片段末帧缩到 0.5 → 出现黑边
+    edit(action="setclip", id=clip["id"], crop=None)
+    edit(action="keyframe", id=clip["id"], property="scale", time=0, value=1)
+    edit(action="keyframe", id=clip["id"], property="scale", time=3, value=0.5)
+    out = canvas_export("framing_fill_keyframe.mp4")
+    corner = canvas_px(out, 2.95, 160, 90, 4, 4)
+    check("fill + 关键帧缩放 0.5：末帧出黑边", sum(corner) < 30, corner)
+    # 6b) 调色合成器（CI 路径）的裁切与内置一致：左侧 45% 裁掉 + 曝光 → 只剩居中的蓝
+    edit(action="new")
+    edit(action="addclip", path=half)
+    clip = next(c for c in state()["clips"] if c["kind"] == "video")
+    edit(action="setclip", id=clip["id"], crop={"left": 0.45})
+    edit(action="color", id=clip["id"], exposure=0.5)
+    out = canvas_export("framing_crop_graded.mp4")
+    l, m, rr = (canvas_px(out, 1.0, 160, 90, 20, 45), canvas_px(out, 1.0, 160, 90, 80, 45),
+                canvas_px(out, 1.0, 160, 90, 140, 45))
+    check("调色路径裁切：两侧黑边、中间蓝（提亮）", sum(l) < 30 and m[2] > 150 and sum(rr) < 30, (l, m, rr))
+    # 顶部 45% 裁掉左上方块 → 调色路径全黑（CI 的 y 轴翻转换算判据）
+    edit(action="new")
+    edit(action="addclip", path=os.path.join(TMP, "boxtl.mp4"))
+    clip = next(c for c in state()["clips"] if c["kind"] == "video")
+    edit(action="setclip", id=clip["id"], crop={"top": 0.45})
+    edit(action="color", id=clip["id"], exposure=0.5)
+    box = white_bbox(frame_bytes(canvas_export("framing_crop_top_graded.mp4"), 1.0, 160, 90), 160)
+    check("调色路径裁顶：左上方块被裁掉", box is None, box)
+    edit(action="setclip", id=clip["id"], crop={"bottom": 0.45})
+    box = white_bbox(frame_bytes(canvas_export("framing_crop_bottom_graded.mp4"), 1.0, 160, 90), 160)
+    check("调色路径裁底：左上方块保留（在上半）", box is not None and box[3] < 60, box)
+    # 7) 错误回执
+    check("非法 fit 报错", "error" in edit(action="setclip", id=clip["id"], fit="cover"), "")
+    check("非法裁切（对边之和 ≥0.5）报错", "error" in edit(
+        action="setclip", id=clip["id"], crop={"left": 0.3, "right": 0.3}), "")
+    check("非法裁切（单边 >0.45）报错", "error" in edit(
+        action="setclip", id=clip["id"], crop={"left": 0.5}), "")
+    check("crop null 清除", edit(action="setclip", id=clip["id"], crop=None).get("ok") is True
+          and next(c for c in state()["clips"] if c["id"] == clip["id"])["crop"] is None, "")
+    check("setclip 不存在的片段报错", "error" in edit(action="setclip",
+                                                   id="00000000-0000-0000-0000-000000000000", fit="fill"), "")
 
 
 def section_diag():

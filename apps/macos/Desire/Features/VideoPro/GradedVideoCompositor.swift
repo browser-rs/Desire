@@ -13,6 +13,22 @@ import Foundation
 /// `a.concatenating(b)` 先 a 后 b；`t.translatedBy` 先平移后 t。
 /// 最小宿主验证过：导出与 AVPlayer 都能渲染，自定义指令原样到达（spike 2026-11-30）。
 
+/// 图层裁切矩形（源像素、AVF 坐标：左上原点）。
+struct GradedCropRect: Sendable {
+    let x: Double
+    let y: Double
+    let width: Double
+    let height: Double
+}
+
+/// 画布底色（v0.8.90；自定义合成器不读 `AVVideoComposition.backgroundColor`，
+/// 留边区域由这里铺）。nil = 黑。
+struct GradedBackground: Sendable {
+    let red: Double
+    let green: Double
+    let blue: Double
+}
+
 /// 一个图层在一段时间内的采样（600/s 刻度）。
 struct GradedLayerSample: Sendable {
     let tick: Int
@@ -27,6 +43,8 @@ final class GradedCompositionInstruction: NSObject, AVVideoCompositionInstructio
         let samples: [GradedLayerSample]
         let grade: TimelineCore.ColorGrade?
         let lut: TimelineCore.ColorLUT?
+        /// 裁切（nil = 不裁）；采样按裁切后的有效尺寸计算。
+        var cropRect: GradedCropRect? = nil
     }
 
     let timeRange: CMTimeRange
@@ -36,10 +54,13 @@ final class GradedCompositionInstruction: NSObject, AVVideoCompositionInstructio
     let passthroughTrackID = kCMPersistentTrackID_Invalid
     /// 索引 0 在最上层（与 AVF layerInstructions 一致）。
     let layers: [Layer]
+    /// 画布底色（nil = 黑）。
+    let background: GradedBackground?
 
-    init(timeRange: CMTimeRange, layers: [Layer]) {
+    init(timeRange: CMTimeRange, layers: [Layer], background: GradedBackground? = nil) {
         self.timeRange = timeRange
         self.layers = layers
+        self.background = background
         self.containsTweening = layers.contains { $0.samples.count > 1 }
         self.requiredSourceTrackIDs = nil
     }
@@ -103,11 +124,23 @@ final class GradedVideoCompositor: NSObject, AVVideoCompositing {
             }
             let tick = Int((request.compositionTime.seconds * 600).rounded())
             let fromAVF = CGAffineTransform(scaleX: 1, y: -1).translatedBy(x: 0, y: -renderSize.height)
-            var composed: CIImage? = CIImage(color: CIColor(red: 0, green: 0, blue: 0))
+            let base = instruction.background
+            var composed: CIImage? = CIImage(color: CIColor(red: base?.red ?? 0,
+                                                            green: base?.green ?? 0,
+                                                            blue: base?.blue ?? 0))
                 .cropped(to: CGRect(origin: .zero, size: renderSize))
             for layer in instruction.layers.reversed() {
                 guard let buffer = request.sourceFrame(byTrackID: layer.trackID) else { continue }
                 var image = CIImage(cvPixelBuffer: buffer)
+                // 裁切（v0.8.90）：CI 的 y 轴向上，AVF 矩形（左上原点）要翻到 CI 空间；
+                // 裁完把原点归零，后面的翻转/变换按"有效尺寸"的独立画面处理。
+                if let crop = layer.cropRect, image.extent.width > 0, image.extent.height > 0 {
+                    let ciRect = CGRect(x: crop.x,
+                                        y: image.extent.height - crop.y - crop.height,
+                                        width: crop.width, height: crop.height)
+                    image = image.cropped(to: ciRect)
+                        .transformed(by: CGAffineTransform(translationX: -ciRect.minX, y: -ciRect.minY))
+                }
                 if let grade = layer.grade {
                     image = ColorGrading.apply(grade, lut: layer.lut, to: image)
                 }

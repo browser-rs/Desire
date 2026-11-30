@@ -55,6 +55,17 @@ nonisolated enum TimelineCore {
         var ducking: Ducking?
         /// 速度曲线（v0.8.89）：片段从 speed 线性过渡到该值（nil = 恒定速度）。
         var speedRampTo: Double?
+        // ---- 构图（v0.8.90）----
+        /// 适配模式：fit = 等比留边（nil 同）、fill = 等比铺满裁边、stretch = 拉伸。
+        var fit: FitMode? = nil
+        /// 镜像（显示空间：旋转之后再翻）。可选 + nil = 否——**非可选 Bool 即使有默认值
+        /// 也会让缺键的旧工程解码失败**（合成的 Codable 对非可选属性要求键存在）。
+        var flipH: Bool? = nil
+        var flipV: Bool? = nil
+        var isFlippedH: Bool { flipH ?? false }
+        var isFlippedV: Bool { flipV ?? false }
+        /// 裁切（源画面比例）；nil/全零 = 不裁。
+        var crop: CropEdges? = nil
 
         /// 闪避参数：压低幅度（dB，负值）、进入/退出过渡时长（秒）。
         struct Ducking: Codable, Equatable, Sendable {
@@ -451,11 +462,188 @@ nonisolated enum TimelineCore {
         var title: String = "未命名工程"
         /// 标记/章节（v0.8.89）：时间线位置（秒）+ 名字。
         var markers: [Marker] = []
+        /// 工程画布（v0.8.90）：nil = **自动**（按首段视频素材，旧行为；旧工程
+        /// 缺键解码为 nil，导出字节不变）。
+        var canvas: Canvas? = nil
         var tracks: [TimelineCore.Track] = [
             Track(kind: .text, name: "文字"),
             Track(kind: .video, name: "主视频"),
             Track(kind: .audio, name: "音频 1"),
         ]
+    }
+
+    // MARK: - 构图（v0.8.90）
+
+    enum FitMode: String, Codable, CaseIterable, Sendable {
+        case fit, fill, stretch
+    }
+
+    /// 裁切边（源画面比例）。各边 0…`maxEdge`，**对边之和必须 < 0.5**（裁完还有画面）。
+    struct CropEdges: Codable, Equatable, Sendable {
+        var left: Double = 0
+        var top: Double = 0
+        var right: Double = 0
+        var bottom: Double = 0
+
+        static let maxEdge = 0.45
+
+        var isValid: Bool {
+            [left, top, right, bottom].allSatisfy { $0 >= 0 && $0 <= Self.maxEdge }
+                && left + right < 0.5 && top + bottom < 0.5
+        }
+
+        var isEmpty: Bool { left == 0 && top == 0 && right == 0 && bottom == 0 }
+
+        /// 裁切后的源区域（像素）。
+        func rect(width: Double, height: Double) -> (x: Double, y: Double, width: Double, height: Double) {
+            (left * width, top * height,
+             max(1, width * (1 - left - right)), max(1, height * (1 - top - bottom)))
+        }
+    }
+
+    /// 构图缩放（纯函数，harness 可测）：裁切后区域（已按旋转换向）→ 渲染尺寸。
+    /// fit 取两边比例的 min（留边）、fill 取 max（铺满裁边）、stretch 各自缩放。
+    static func framingScales(region: (width: Double, height: Double),
+                              render: (width: Double, height: Double),
+                              fit: FitMode) -> (x: Double, y: Double) {
+        guard region.width > 0, region.height > 0, render.width > 0, render.height > 0 else {
+            return (1, 1)
+        }
+        let sx = render.width / region.width
+        let sy = render.height / region.height
+        switch fit {
+        case .fit: let scale = min(sx, sy); return (scale, scale)
+        case .fill: let scale = max(sx, sy); return (scale, scale)
+        case .stretch: return (sx, sy)
+        }
+    }
+
+    // MARK: - 工程画布（v0.8.90）
+
+    /// 工程画布：渲染尺寸、帧率、背景色。片段一律**适配**进画布（fit：等比、
+    /// 居中、留边），所以横屏素材进竖屏画布只会留边，不会被拉伸。
+    struct Canvas: Codable, Equatable, Sendable {
+        var width: Int
+        var height: Int
+        /// 24/25/30/50/60；其余值在 `clamped()` 里归到最近档。
+        var frameRate: Int
+        /// 背景色 `#RRGGBB`（留边区域）；nil = 黑。
+        var background: String?
+
+        static let frameRates: [Int] = [24, 25, 30, 50, 60]
+        static let minEdge = 256
+        static let maxEdge = 8192
+
+        static let hd1080 = Canvas(width: 1920, height: 1080, frameRate: 30, background: nil)
+        static let uhd4K = Canvas(width: 3840, height: 2160, frameRate: 30, background: nil)
+        static let vertical = Canvas(width: 1080, height: 1920, frameRate: 30, background: nil)
+        static let square = Canvas(width: 1080, height: 1080, frameRate: 30, background: nil)
+
+        /// 预设名（别名大小写不敏感）：1080p / 4k / vertical（9:16）/ square（1:1）。
+        static func preset(named name: String) -> Canvas? {
+            switch name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+            case "1080p", "hd", "hd1080", "1920x1080": return .hd1080
+            case "4k", "uhd", "uhd4k", "2160p": return .uhd4K
+            case "vertical", "9:16", "portrait", "1080x1920": return .vertical
+            case "square", "1:1", "1080x1080": return .square
+            default: return nil
+            }
+        }
+
+        /// 钳到合法值：边长偶数且 256…8192、帧率归到最近档、背景色规范化
+        /// （非法色 → nil = 黑）。
+        func clamped() -> Canvas {
+            var updated = self
+            updated.width = Self.clampEdge(width)
+            updated.height = Self.clampEdge(height)
+            updated.frameRate = Self.nearestFrameRate(frameRate)
+            updated.background = Self.normalizedBackground(background)
+            return updated
+        }
+
+        /// 边长取偶：**向上**取（1081→1082，不丢像素），再钳到 256…8192。
+        static func clampEdge(_ value: Int) -> Int {
+            max(minEdge, min(maxEdge, (value + 1) / 2 * 2))
+        }
+
+        static func nearestFrameRate(_ value: Int) -> Int {
+            guard value > 0 else { return 30 }
+            return frameRates.min { abs($0 - value) < abs($1 - value) } ?? 30
+        }
+
+        /// `#RRGGBB` 规范化；空/非法 → nil。
+        static func normalizedBackground(_ hex: String?) -> String? {
+            guard var text = hex?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !text.isEmpty else { return nil }
+            if text.hasPrefix("#") { text.removeFirst() }
+            guard text.count == 6, text.allSatisfy(\.isHexDigit) else { return nil }
+            return "#" + text.uppercased()
+        }
+
+        /// 背景色的 0…1 分量（黑 = nil）。
+        var backgroundComponents: (red: Double, green: Double, blue: Double)? {
+            guard let hex = background else { return nil }
+            var value: UInt64 = 0
+            guard Scanner(string: String(hex.dropFirst())).scanHexInt64(&value) else { return nil }
+            return (Double((value >> 16) & 0xFF) / 255, Double((value >> 8) & 0xFF) / 255,
+                    Double(value & 0xFF) / 255)
+        }
+
+        /// 新工程首次添加视频时**采纳素材画幅**：边长取偶数（封顶 maxEdge）、帧率
+        /// 归档（23.976→24、29.97→30；0/未知 → 30）。非法尺寸 → nil。
+        static func adopted(width: Int, height: Int, frameRate: Double) -> Canvas? {
+            guard width > 0, height > 0 else { return nil }
+            let rate = frameRate > 0 ? Int(frameRate.rounded()) : 30
+            return Canvas(width: evenCapped(width), height: evenCapped(height),
+                          frameRate: nearestFrameRate(rate), background: nil)
+        }
+
+        static func evenCapped(_ value: Int) -> Int {
+            max(2, min(maxEdge, (value + 1) / 2 * 2))
+        }
+
+        /// 导出尺寸：`presetHeight` 是**短边**目标（横竖屏一致；0 = 画布原尺寸），
+        /// **只缩不放**——预设比画布大时按画布原尺寸导出。
+        func exportSize(presetHeight: Int) -> (width: Int, height: Int) {
+            let short = min(width, height)
+            guard presetHeight > 0, presetHeight < short else { return (width, height) }
+            let scale = Double(presetHeight) / Double(short)
+            return (Self.even(Double(width) * scale), Self.even(Double(height) * scale))
+        }
+
+        static func even(_ value: Double) -> Int {
+            max(2, Int((value / 2).rounded()) * 2)
+        }
+
+        var isPortrait: Bool { height > width }
+    }
+
+    /// 按 id 原位改片段（任意字段），返回新工程；找不到 → nil。构图层等
+    /// "改一两个字段"的入口都走它，避免每个字段写一个 set 函数。
+    static func updateClip(in project: Project, clipID: UUID,
+                           _ mutate: (inout Clip) -> Void) -> Project? {
+        for track in project.tracks {
+            if let index = track.clips.firstIndex(where: { $0.id == clipID }) {
+                var updated = project
+                var clip = track.clips[index]
+                mutate(&clip)
+                guard let next = upsertClip(updated, trackID: track.id, clip: clip) else { return nil }
+                updated = next
+                return updated
+            }
+        }
+        return nil
+    }
+
+    /// 新工程首次插入视频**之前**的画布采纳判定（纯函数，harness 可测）：画布自动
+    /// 且时间线还没有视频片段时才采纳——已含片段的旧工程永远不会被改画幅。
+    static func canvasToAdopt(in project: Project, width: Int, height: Int,
+                              frameRate: Double) -> Canvas? {
+        guard project.canvas == nil,
+              !project.tracks.contains(where: { $0.kind == .video && !$0.clips.isEmpty }) else {
+            return nil
+        }
+        return Canvas.adopted(width: width, height: height, frameRate: frameRate)
     }
 
     // MARK: - 标记/章节（v0.8.89）

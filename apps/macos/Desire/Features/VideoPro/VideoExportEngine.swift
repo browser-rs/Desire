@@ -49,10 +49,19 @@ nonisolated enum VideoExportEngine {
         }
         let natural = videoTrack.naturalSize.width > 0 && videoTrack.naturalSize.height > 0
             ? videoTrack.naturalSize : CGSize(width: 1280, height: 720)
-        let renderSize = targetSize(natural: natural, height: preset.height)
+        // 渲染尺寸（v0.8.90）：画布工程以画布为准——预设 height 是**短边**目标、
+        // 只缩不放；自动画布沿用"按预设高度缩放"的旧行为。
+        let renderSize: CGSize
+        if let canvas = project.canvas {
+            let size = canvas.exportSize(presetHeight: preset.height)
+            renderSize = CGSize(width: size.width, height: size.height)
+        } else {
+            renderSize = targetSize(natural: natural, height: preset.height)
+        }
+        // 帧率：预设显式帧率优先；否则画布帧率；自动画布 30（旧行为）。
         let frameDuration: CMTime = preset.frameRate > 0
             ? CMTime(value: 1, timescale: CMTimeScale(preset.frameRate))
-            : CMTime(value: 1, timescale: 30)
+            : CMTime(value: 1, timescale: CMTimeScale(project.canvas?.frameRate ?? 30))
 
         let reader: AVAssetReader
         let videoOutput: AVAssetReaderVideoCompositionOutput

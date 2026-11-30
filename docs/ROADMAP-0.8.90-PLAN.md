@@ -185,3 +185,36 @@ loudness/reverse/segments/recipes）；harness、190、Release clean 零警告�
   190 全量、4K 十分钟压测**本版一并补齐**。
 - harness 零失败；Release clean 零警告；CHANGELOG 经 `scripts/changelog.py`。
 - 发版只在用户说"发"时触发；触发后不盯 CI。
+
+## 批 1 实施记录（2026-11-30，件 1 + 件 2 完成）
+
+**件 1 工程画布**
+- `TimelineCore.Canvas`（宽/高/帧率/背景色，纯函数：预设、钳偶、帧率归档、`exportSize`
+  短边只缩不放、`canvasToAdopt` 采纳判定）；`Project.canvas: Canvas?`，nil = 自动（旧工程
+  缺键解码为 nil，导出字节不变）。
+- 渲染基准两层：`baseRenderSize`（画布/自然尺寸）定关键帧 position 像素语义，实际
+  `renderSize`（预览短边封顶 1080、导出按预设缩放）不同时位移等比换算
+  （`positionScale`）。画布工程导出总是 set videoComposition。
+- 背景色**不在** `AVVideoComposition.Configuration` 上——它挂在每条指令的 Configuration
+  （`AVVideoCompositionInstruction.Configuration.backgroundColor`）；自定义合成器不读它，
+  走 `GradedCompositionInstruction.background`。
+- 采纳点三处（素材池插入 / 修剪插入 / 桥 addclip）都经 `canvasToAdopt(in: 插入前工程)`，
+  与插入落在同一个撤销步。桥 `canvas {op:get|set|clear}`，set 可只给 preset / width+height /
+  只改 frameRate+background；工具栏 `CanvasMenu`。
+- E2E `canvas` 节 39/39（采纳、竖屏 fit 留边、帧率、背景色两条合成器路径、短边导出语义、
+  只缩不放、钳偶、clear、错误回执、diag）。
+
+**件 2 构图**
+- `Clip.fit/flipH/flipV/crop`（镜像必须 Optional，否则旧工程解码失败）；纯函数
+  `framingScales`、`CropEdges.rect/isValid`；`TimelineCore.updateClip` 通用原位改。
+- 裁切由合成器真裁：内置 `setCropRectangle(_:at:)`（**不搬原点**，变换按裁切中心平移）、
+  CI `cropped(to:)` + 归零原点（AVF 左上原点矩形要翻到 CI 空间）。
+- E2E `framing` 节 37/37（fit/fill/stretch 像素、水平/垂直镜像、左右/上下裁切两条路径、
+  与关键帧/调色共存、错误回执）。
+
+**闸门**：harness 4338/0；回归节 main 28 / keyframes 40 / color 32 / title 28 / audio 18 /
+markers 17 / proxy 13 / export 20 / diag 6 全绿；Release clean 零警告；契约漂移 38/38/38。
+**v0.8.89 欠账已清**：发版后解锁实跑全量评估 185/185（E56–E59 首次真跑，修了四处评估
+基建）、190 ALL PASS。
+**待办**：件 3 混合模式 → 件 4 图片片段（E60/E61）；画布工程的预览从 960×540（代理自然
+尺寸）变为短边 1080，4K 预览成本要在件 13 压测里量。

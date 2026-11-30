@@ -1695,3 +1695,30 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   `WindowChromeGuard` 封闭模式下清空自动保存名（KVO 兜底），Agent 浮窗/白板面板同禁。
   独立 bundle id 的 SwiftUI 探针对照：不清名 → 启动即落盘；清名 → 域里没有这个键。
   **指纹核对仍要每次做**——它是唯一能发现这类"绕过应用层隔离"写入的探针。
+- **工程画布的三条语义（v0.8.90 批 1，E2E canvas 节守着）**：① `Project.canvas == nil`
+  = 自动 = 按首段视频素材（旧工程缺键解码为 nil，**导出字节不变**）；新工程首次插入
+  视频时采纳素材的**显示画幅**（`preferredTransform` 90°/270° 换向）与归档帧率
+  （23.976→24、29.97→30），判定在纯函数 `canvasToAdopt`（已含视频片段的旧工程永不改
+  画幅）。② 导出预设 `height` 是**短边**目标、只缩不放——竖屏 1080×1920 配 1080p 预设
+  就是它自己，4K 画布配 1080p 才缩成 1920×1080；自动画布沿用"按高度缩放"旧行为。
+  ③ 渲染尺寸分两层：`baseRenderSize`（画布/自然尺寸）决定关键帧 position 的像素语义，
+  实际 `renderSize`（预览短边封顶 1080、导出按预设缩放）不同时位移**等比换算**
+  （`positionScale = renderSize.width / base.width`）——否则 4K 画布预览里位移只有导出
+  的一半。画布工程导出**总是** set videoComposition（尺寸/帧率/背景色由它承载）；
+  自定义合成器不读 `config.backgroundColor`，底色走 `GradedCompositionInstruction.background`。
+- **评估里的视频用例有三条独立于产品的坑（2026-11-30 E56–E59 首次实跑才暴露）**：
+  ① agent-eval 的 `check(name, cond, detail)` 现已收第三参（失败现场值）——此前四例
+  全在 TypeError 上"假失败"，**从未真跑过**；② `/agent/messages` 只回 `suffix(12)`，
+  一回合 10+ 条工具消息就把 user 挤出窗口，`last_exchange` 会 StopIteration——视频用例
+  用 `last_assistant()`；③ fixture 里按"最后一条工具消息"找 state 会拿到关键帧回执
+  → `first_clip` 空 id → 后续关键帧全 Error：`last_state()` 要往前找带 `clips` 的 JSON。
+  排障开关：`EVAL_TRACE=1` 打印空消息异常的栈，`EVAL_KEEP=1` 保留 fixture 目录看产物
+  （E57 的 64 就是 `vv_mean` 已是逐字节均值又 `/3` 的评估口径错，产物本身 192）。
+- **裁切必须由合成器真裁，光靠位移藏不住**（v0.8.90 批 1 构图，E2E 两次红才对）：内置
+  合成器用 `AVVideoCompositionLayerInstruction.Configuration.setCropRectangle(_:at:)`（Configuration
+  API 里存在、`cropRectangle` 属性不存在），CI 合成器用 `cropped(to:)`。两条路径的坐标语义
+  **不同**：内置的裁切矩形**不搬原点**（裁完仍在源坐标系里），变换要按"裁切矩形中心"平移
+  （`layerSamples(sourceCenter:)`）；CI 路径裁完自己把原点归零，按有效尺寸居中即可，且 AVF
+  的左上原点矩形要翻到 CI 空间（`y = extent.height - y - h`）。E2E 用左红右蓝 + 白方块素材
+  分别验左右/上下裁切。另：**镜像字段必须是 Optional**——非可选 Bool 即使有默认值，合成的
+  Codable 也会让缺键的旧工程解码失败（harness 的"旧工程缺键解码"用例当场拦下）。

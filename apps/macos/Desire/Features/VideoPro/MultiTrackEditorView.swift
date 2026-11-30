@@ -124,6 +124,7 @@ struct MultiTrackEditorView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .help(String(localized: "Write the text track as an SRT file"))
+            CanvasMenu(store: store)
             Button {
                 store.addMarkerAtPlayhead()
             } label: {
@@ -506,6 +507,11 @@ struct MultiTrackEditorView: View {
                     if clip.sourceURL != nil {
                         effectsRow(clip, track: track)
                         envelopeRow(clip)
+                    }
+                    // 构图检查器（v0.8.90）：视频片段的适配/镜像/裁切
+                    if clip.sourceURL != nil && track.kind == .video {
+                        Divider()
+                        FramingInspector(store: store, clip: clip)
                     }
                     // 标题设计器（v0.8.89）：文字片段
                     if clip.text != nil {

@@ -81,6 +81,10 @@ final class VideoEditorStore: ObservableObject {
         let hasVideo: Bool
         /// 视频素材分辨率（素材池徽标；音频为 nil）。
         var resolution: CGSize?
+        /// 显示尺寸（应用 preferredTransform 后；竖拍素材宽高互换）与名义帧率
+        /// （v0.8.90 画布采纳用）。
+        var displayResolution: CGSize? = nil
+        var frameRate: Double = 0
         var name: String { url.lastPathComponent }
     }
 
@@ -325,6 +329,74 @@ final class VideoEditorStore: ObservableObject {
 
     func setSpeed(of clipID: UUID, _ speed: Double) {
         commit(TimelineCore.setSpeed(project, clipID: clipID, speed: speed))
+    }
+
+    // MARK: - 构图（v0.8.90）
+
+    func setFit(of clipID: UUID, fit: TimelineCore.FitMode) {
+        guard let next = TimelineCore.updateClip(in: project, clipID: clipID, { $0.fit = fit }) else { return }
+        commit(next)
+    }
+
+    func setFlip(of clipID: UUID, horizontal: Bool?, vertical: Bool?) {
+        guard horizontal != nil || vertical != nil else { return }
+        guard let next = TimelineCore.updateClip(in: project, clipID: clipID, { clip in
+            if let horizontal { clip.flipH = horizontal }
+            if let vertical { clip.flipV = vertical }
+        }) else { return }
+        commit(next)
+    }
+
+    func setCrop(of clipID: UUID, crop: TimelineCore.CropEdges?) {
+        // 对边之和 ≥ 0.5 会把画面裁没：拒绝而不是算出一个负宽度的区域。
+        guard crop == nil || crop!.isValid else { return }
+        guard let next = TimelineCore.updateClip(in: project, clipID: clipID, { $0.crop = crop }) else { return }
+        commit(next)
+    }
+
+    /// 工程画布（v0.8.90）：nil = 自动（按首段素材）。改画布**不缩放片段**——
+    /// 片段按 fit 等比适配进新画幅（留边区域铺画布背景色）。
+    func setCanvas(_ canvas: TimelineCore.Canvas?) {
+        var updated = project
+        updated.canvas = canvas
+        commit(updated)
+    }
+
+    /// 自动画布的"当前生效值"（UI 用）：首个视频片段素材的显示画幅；取不到 →
+    /// 1080p30。改帧率/背景色时先以它为底，再把画布钉住。
+    var effectiveCanvas: TimelineCore.Canvas {
+        if let canvas = project.canvas { return canvas }
+        let firstVideo = project.tracks.first(where: { $0.kind == .video })?
+            .clips.min { $0.start < $1.start }
+        let source = firstVideo.flatMap { clip in sources.first { $0.url == clip.sourceURL } }
+        if let size = source?.displayResolution ?? source?.resolution,
+           size.width > 0, size.height > 0,
+           let canvas = TimelineCore.Canvas.adopted(width: Int(size.width.rounded()),
+                                                    height: Int(size.height.rounded()),
+                                                    frameRate: source?.frameRate ?? 0) {
+            return canvas
+        }
+        return .hd1080
+    }
+
+    func setFrameRate(_ rate: Int) {
+        var canvas = effectiveCanvas
+        canvas.frameRate = rate
+        setCanvas(canvas.clamped())
+    }
+
+    func setCanvasBackground(_ hex: String?) {
+        var canvas = effectiveCanvas
+        canvas.background = hex
+        setCanvas(canvas.clamped())
+    }
+
+    /// 换画幅预设：保留当前帧率与背景色（只改尺寸）。
+    func setCanvasPreset(_ preset: TimelineCore.Canvas) {
+        var canvas = preset
+        canvas.frameRate = effectiveCanvas.frameRate
+        canvas.background = effectiveCanvas.background
+        setCanvas(canvas.clamped())
     }
 
     func setAudioEffects(of clipID: UUID, volume: Double? = nil,
@@ -808,12 +880,15 @@ final class VideoEditorStore: ObservableObject {
                    size.width > 0, size.height > 0 {
                     resolution = size
                 }
+                let geometry = await Self.probeGeometry(url)
                 await MainActor.run { [weak self] in
                     guard let self, duration > 0 else { return }
                     self.sources.append(SourceMedia(url: url,
                                                     duration: duration,
                                                     hasVideo: videoTrack != nil,
-                                                    resolution: resolution))
+                                                    resolution: resolution,
+                                                    displayResolution: geometry?.size,
+                                                    frameRate: geometry?.frameRate ?? 0))
                     // 代理（v0.8.89）：>1080p 视频自动后台生成（可关；导出仍用原片）。
                     if videoTrack != nil, ProxyMediaStore.autoEnabled,
                        ProxyMediaStore.needsProxy(resolution: resolution) {
@@ -822,6 +897,36 @@ final class VideoEditorStore: ObservableObject {
                 }
             }
         }
+    }
+
+    /// 素材的显示几何（v0.8.90 画布采纳）：应用 preferredTransform 后的宽高 +
+    /// 名义帧率（0 = 未知）。非视频 → nil。
+    nonisolated static func probeGeometry(_ url: URL) async -> (size: CGSize, frameRate: Double)? {
+        let asset = AVURLAsset(url: url)
+        guard let track = try? await asset.loadTracks(withMediaType: .video).first,
+              let natural = try? await track.load(.naturalSize),
+              natural.width > 0, natural.height > 0 else { return nil }
+        let transform = (try? await track.load(.preferredTransform)) ?? .identity
+        // 90°/270° 时对角分量为 0（a≈0 且 d≈0）→ 宽高互换。
+        let rotated = abs(transform.a) < 0.01 && abs(transform.d) < 0.01
+        let size = rotated ? CGSize(width: natural.height, height: natural.width) : natural
+        let rate = Double((try? await track.load(.nominalFrameRate)) ?? 0)
+        return (size, rate)
+    }
+
+    /// 把画布采纳并入待提交的工程（调用方随后 `commit`）：画布自动且插入前时间线
+    /// 还没有视频片段 → 钉成素材画幅。采纳与插入落在**同一个撤销步**里。
+    private func withAdoptedCanvas(_ next: TimelineCore.Project,
+                                   size: CGSize, frameRate: Double) -> TimelineCore.Project {
+        var updated = next
+        if updated.canvas == nil,
+           let canvas = TimelineCore.canvasToAdopt(in: project,
+                                                   width: Int(size.width.rounded()),
+                                                   height: Int(size.height.rounded()),
+                                                   frameRate: frameRate) {
+            updated.canvas = canvas
+        }
+        return updated
     }
 
     // MARK: - 字幕（SRT/VTT ↔ 文字片段）
@@ -879,7 +984,12 @@ final class VideoEditorStore: ObservableObject {
                                                  at: playhead, duration: source.duration)
         let clip = TimelineCore.Clip(start: start, duration: source.duration,
                                      sourceURL: source.url, label: source.name)
-        commit(TimelineCore.upsertClip(project, trackID: track.id, clip: clip))
+        guard let next = TimelineCore.upsertClip(project, trackID: track.id, clip: clip) else { return }
+        let adopted = kind == .video
+            ? withAdoptedCanvas(next, size: source.displayResolution ?? source.resolution ?? .zero,
+                                frameRate: source.frameRate)
+            : next
+        commit(adopted)
     }
 
     /// 源监视器的修剪插入：片段带源内入点，落在播放头（被占顺延）。
@@ -891,7 +1001,12 @@ final class VideoEditorStore: ObservableObject {
         let clip = TimelineCore.Clip(start: start, duration: duration,
                                      sourceStart: sourceStart, sourceURL: source.url,
                                      label: source.name)
-        commit(TimelineCore.upsertClip(project, trackID: track.id, clip: clip))
+        guard let next = TimelineCore.upsertClip(project, trackID: track.id, clip: clip) else { return }
+        let adopted = kind == .video
+            ? withAdoptedCanvas(next, size: source.displayResolution ?? source.resolution ?? .zero,
+                                frameRate: source.frameRate)
+            : next
+        commit(adopted)
     }
 
     func addTextClip() {
@@ -997,13 +1112,17 @@ final class VideoEditorStore: ObservableObject {
             item.audioMix = audioMix
             if let videoConfig {
                 let natural = await Self.compositionNaturalSize(composition)
-                // 调色工程经 CI 逐帧合成：预览封顶 1080p（导出仍全分辨率）。
+                // 渲染基准 = 画布（自动画布 = 合成自然尺寸）；预览按短边封顶
+                // 1080（调色工程经 CI 逐帧合成、代理预览都受控；导出仍全分辨率）。
+                let base = Self.baseRenderSize(project: snapshot, natural: natural)
                 let renderSize = Self.previewRenderSize(
-                    natural, graded: TimelineCore.hasColorGrades(snapshot))
+                    base, canvas: snapshot.canvas,
+                    graded: TimelineCore.hasColorGrades(snapshot))
                 item.videoComposition = AVVideoComposition(configuration: videoConfig(renderSize))
                 self.lastPreviewRenderSize = renderSize
             } else {
-                self.lastPreviewRenderSize = await Self.compositionNaturalSize(composition)
+                let natural = await Self.compositionNaturalSize(composition)
+                self.lastPreviewRenderSize = Self.baseRenderSize(project: snapshot, natural: natural)
             }
             self.lastPreviewBuildMs = buildMs
             self.player.replaceCurrentItem(with: item)
@@ -1170,15 +1289,28 @@ final class VideoEditorStore: ObservableObject {
         }
         let clipsForVideo = videoClips
         let layersForText = textLayers
+        // 渲染基准（v0.8.90）：画布优先；自动画布 = 合成自然尺寸。关键帧的位移
+        // 像素按"基准 → 实际渲染尺寸"等比换算，预览缩小后位移与导出一致。
+        let naturalSize = await compositionNaturalSize(composition)
+        let base = baseRenderSize(project: project, natural: naturalSize)
+        let canvas = project.canvas
         // **有一条视频或文字层就要 videoComposition**：多轨叠印（转场交叠/
         // 文字层）全靠它；此前这个构造器被 `audioMix == nil` 连带置空，
         // 纯视频工程（无音轨）的转场/旋转/文字根本进不了导出。
         let configBuilder: ((CGSize) -> AVVideoComposition.Configuration)? =
             (clipsForVideo.isEmpty && layersForText.isEmpty) ? nil : { renderSize in
                 Self.buildVideoConfiguration(clips: clipsForVideo, textLayers: layersForText,
-                                             renderSize: renderSize)
+                                             renderSize: renderSize, base: base, canvas: canvas)
             }
         return (composition, audioMix, configBuilder)
+    }
+
+    /// 渲染基准尺寸：画布优先；自动画布（nil）= 合成自然尺寸（旧行为）。
+    nonisolated static func baseRenderSize(project: TimelineCore.Project, natural: CGSize) -> CGSize {
+        if let canvas = project.canvas {
+            return CGSize(width: canvas.width, height: canvas.height)
+        }
+        return natural
     }
 
     /// 视频配置：旋转（transform）+ 相邻交叠段的交叉溶解（转场）。
@@ -1189,10 +1321,16 @@ final class VideoEditorStore: ObservableObject {
     private nonisolated static func buildVideoConfiguration(
         clips: [(track: AVMutableCompositionTrack, clip: TimelineCore.Clip)],
         textLayers: [(track: AVMutableCompositionTrack, clip: TimelineCore.Clip)] = [],
-        renderSize: CGSize) -> AVVideoComposition.Configuration {
+        renderSize: CGSize, base: CGSize, canvas: TimelineCore.Canvas?) -> AVVideoComposition.Configuration {
         var config = AVVideoComposition.Configuration()
         config.renderSize = renderSize
-        config.frameDuration = CMTime(value: 1, timescale: 30)
+        // 帧率：画布优先（24/25/30/50/60）；自动画布沿用 30（旧行为）。
+        config.frameDuration = CMTime(value: 1, timescale: CMTimeScale(canvas?.frameRate ?? 30))
+        // 画布背景色（留边区域）：nil = 引擎默认黑。**`AVVideoComposition.Configuration`
+        // 没有背景色**——它挂在每条指令的 Configuration 上（下方两条路径分别设置）。
+        let backgroundCGColor = canvas?.backgroundComponents.map {
+            CGColor(red: $0.red, green: $0.green, blue: $0.blue, alpha: 1)
+        }
         // **显式声明合成色彩空间（709）**：内置合成器与调色合成器（CI）必须用同
         // 一个矩阵折算源帧，否则同一素材在两条路径下饱和色差 ~20/255（identity
         // LUT 对照实测）；源是 601 时由引擎按此转换。
@@ -1239,6 +1377,10 @@ final class VideoEditorStore: ObservableObject {
             || textLayers.contains { $0.clip.colorGrade != nil }
         if graded {
             config.customVideoCompositorClass = GradedVideoCompositor.self
+            // 自定义合成器自己铺底色（不读 config.backgroundColor）。
+            let background = canvas?.backgroundComponents.map {
+                GradedBackground(red: $0.red, green: $0.green, blue: $0.blue)
+            }
             var instructions: [any AVVideoCompositionInstructionProtocol] = []
             for index in 0..<(ticks.count - 1) {
                 let t0 = Double(ticks[index]) / 600
@@ -1247,14 +1389,16 @@ final class VideoEditorStore: ObservableObject {
                 var layers: [GradedCompositionInstruction.Layer] = []
                 for (track, clip) in activeText(t0, t1) {
                     layers.append(gradedLayer(track: track, clip: clip, incomingOverlap: 0,
-                                              t0: t0, t1: t1, renderSize: renderSize))
+                                              t0: t0, t1: t1, renderSize: renderSize, base: base))
                 }
                 for (track, clip) in activeVideo(t0, t1) {
                     layers.append(gradedLayer(track: track, clip: clip,
                                               incomingOverlap: incoming[clip.id] ?? 0,
-                                              t0: t0, t1: t1, renderSize: renderSize))
+                                              t0: t0, t1: t1, renderSize: renderSize, base: base))
                 }
-                instructions.append(GradedCompositionInstruction(timeRange: range(t0, t1), layers: layers))
+                instructions.append(GradedCompositionInstruction(timeRange: range(t0, t1),
+                                                                  layers: layers,
+                                                                  background: background))
             }
             if !instructions.isEmpty {
                 config.instructions = instructions
@@ -1271,15 +1415,17 @@ final class VideoEditorStore: ObservableObject {
             for (track, clip) in activeText(t0, t1) {
                 layers.append(AVVideoCompositionLayerInstruction(configuration: layerConfiguration(
                     track: track, clip: clip, incomingOverlap: 0, t0: t0, t1: t1,
-                    renderSize: renderSize)))
+                    renderSize: renderSize, base: base)))
             }
             for (track, clip) in activeVideo(t0, t1) {
                 layers.append(AVVideoCompositionLayerInstruction(configuration: layerConfiguration(
                     track: track, clip: clip, incomingOverlap: incoming[clip.id] ?? 0,
-                    t0: t0, t1: t1, renderSize: renderSize)))
+                    t0: t0, t1: t1, renderSize: renderSize, base: base)))
             }
-            instructions.append(AVVideoCompositionInstruction(configuration: .init(
-                layerInstructions: layers, timeRange: range(t0, t1))))
+            var instructionConfig = AVVideoCompositionInstruction.Configuration(
+                layerInstructions: layers, timeRange: range(t0, t1))
+            instructionConfig.backgroundColor = backgroundCGColor
+            instructions.append(AVVideoCompositionInstruction(configuration: instructionConfig))
         }
         if !instructions.isEmpty {
             config.instructions = instructions
@@ -1290,7 +1436,7 @@ final class VideoEditorStore: ObservableObject {
     /// 调色合成器的图层：采样 + 调色 + LUT（读不出 LUT 时记日志、按无 LUT 处理）。
     private nonisolated static func gradedLayer(track: AVMutableCompositionTrack, clip: TimelineCore.Clip,
                                                 incomingOverlap: Double, t0: Double, t1: Double,
-                                                renderSize: CGSize) -> GradedCompositionInstruction.Layer {
+                                                renderSize: CGSize, base: CGSize) -> GradedCompositionInstruction.Layer {
         var lut: TimelineCore.ColorLUT?
         if let grade = clip.colorGrade, !grade.lutPath.isEmpty {
             do {
@@ -1300,11 +1446,29 @@ final class VideoEditorStore: ObservableObject {
                     "videopro lut: load failed \(grade.lutPath, privacy: .public): \(String(describing: error), privacy: .public)")
             }
         }
+        let natural = track.naturalSize
+        let cropRect = Self.cropRect(for: clip, natural: natural)
         return GradedCompositionInstruction.Layer(
             trackID: track.trackID,
-            samples: layerSamples(natural: track.naturalSize, clip: clip,
-                                  incomingOverlap: incomingOverlap, t0: t0, t1: t1, renderSize: renderSize),
-            grade: clip.colorGrade, lut: lut)
+            samples: layerSamples(natural: Self.effectiveSize(natural, cropRect: cropRect), clip: clip,
+                                  incomingOverlap: incomingOverlap, t0: t0, t1: t1,
+                                  renderSize: renderSize, base: base),
+            grade: clip.colorGrade, lut: lut,
+            cropRect: cropRect.map { GradedCropRect(x: $0.minX, y: $0.minY,
+                                                     width: $0.width, height: $0.height) })
+    }
+
+    /// 裁切矩形（源像素、AVF 坐标：左上原点）；不裁 → nil。
+    private nonisolated static func cropRect(for clip: TimelineCore.Clip, natural: CGSize) -> CGRect? {
+        guard let crop = clip.crop, !crop.isEmpty, natural.width > 0, natural.height > 0 else { return nil }
+        let rect = crop.rect(width: Double(natural.width), height: Double(natural.height))
+        return CGRect(x: rect.x, y: rect.y, width: rect.width, height: rect.height)
+    }
+
+    /// 裁切后的有效源尺寸。
+    private nonisolated static func effectiveSize(_ natural: CGSize, cropRect: CGRect?) -> CGSize {
+        guard let cropRect else { return natural }
+        return CGSize(width: cropRect.width, height: cropRect.height)
     }
 
     // MARK: - 文字片段小视频（ProRes 4444 alpha，叠加层）
@@ -1539,11 +1703,18 @@ final class VideoEditorStore: ObservableObject {
     private nonisolated static func layerConfiguration(
         track: AVMutableCompositionTrack, clip: TimelineCore.Clip,
         incomingOverlap: Double, t0: Double, t1: Double,
-        renderSize: CGSize) -> AVVideoCompositionLayerInstruction.Configuration {
+        renderSize: CGSize, base: CGSize) -> AVVideoCompositionLayerInstruction.Configuration {
         var layer = AVVideoCompositionLayerInstruction.Configuration(assetTrack: track)
-        let samples = layerSamples(natural: track.naturalSize, clip: clip,
+        let natural = track.naturalSize
+        let cropRect = Self.cropRect(for: clip, natural: natural)
+        // 裁切（v0.8.90）：裁掉的区域不能靠位移藏——内置合成器用图层裁切矩形。
+        if let cropRect {
+            layer.setCropRectangle(cropRect, at: .zero)
+        }
+        let samples = layerSamples(natural: Self.effectiveSize(natural, cropRect: cropRect), clip: clip,
                                    incomingOverlap: incomingOverlap, t0: t0, t1: t1,
-                                   renderSize: renderSize)
+                                   renderSize: renderSize, base: base,
+                                   sourceCenter: cropRect.map { CGPoint(x: $0.midX, y: $0.midY) })
         layer.setTransform(samples[0].transform, at: CMTime(value: Int64(samples[0].tick), timescale: 600))
         var previous = samples[0]
         for sample in samples.dropFirst() {
@@ -1583,16 +1754,20 @@ final class VideoEditorStore: ObservableObject {
     /// 关键帧处设值，非 linear 缓动按 30fps 采样近似（分段线性），hold 在跳变帧
     /// 前一 tick 补一个采样点保住"保持"。不透明度 = 关键帧值 × 入场转场因子
     /// （交叉溶解淡入与不透明度关键帧可叠加）。
+    /// `sourceCenter`：有效画面中心在**源坐标系**里的位置——内置合成器的裁切矩形
+    /// 不搬原点（裁完仍在源坐标里），要传裁切矩形中心；CI 路径裁完已归零，传 nil。
     private nonisolated static func layerSamples(natural: CGSize, clip: TimelineCore.Clip,
                                                  incomingOverlap: Double, t0: Double, t1: Double,
-                                                 renderSize: CGSize) -> [GradedLayerSample] {
+                                                 renderSize: CGSize, base: CGSize,
+                                                 sourceCenter: CGPoint? = nil) -> [GradedLayerSample] {
         let keyframes = clip.keyframes ?? []
         let startTick = Int((t0 * 600).rounded())
         let endTick = Int((t1 * 600).rounded())
         guard !keyframes.isEmpty || incomingOverlap > 0 else {
             return [GradedLayerSample(tick: startTick,
-                                      transform: layerTransform(natural: natural, quarterTurns: clip.quarterTurns,
-                                                                renderSize: renderSize),
+                                      transform: layerTransform(natural: natural, clip: clip,
+                                                                renderSize: renderSize,
+                                                                sourceCenter: sourceCenter),
                                       opacity: 1)]
         }
         var samples: Set<Int> = [startTick, endTick]
@@ -1619,8 +1794,11 @@ final class VideoEditorStore: ObservableObject {
             let time = Double(tick) / 600
             let offset = max(0, min(clip.duration, time - clip.start))
             let transform = keyframes.isEmpty
-                ? layerTransform(natural: natural, quarterTurns: clip.quarterTurns, renderSize: renderSize)
-                : keyframedTransform(clip: clip, at: offset, natural: natural, renderSize: renderSize)
+                ? layerTransform(natural: natural, clip: clip, renderSize: renderSize,
+                                 sourceCenter: sourceCenter)
+                : keyframedTransform(clip: clip, at: offset, natural: natural,
+                                     renderSize: renderSize, base: base,
+                                     sourceCenter: sourceCenter)
             var opacity = clip.keyedValue(.opacity, at: offset)
             if incomingOverlap > 0 {
                 opacity *= max(0, min(1, (time - clip.start) / incomingOverlap))
@@ -1637,13 +1815,18 @@ final class VideoEditorStore: ObservableObject {
     /// 操作、再做 t"；`a.concatenating(b)` 是"先 a 后 b"。所以按执行顺序串起来
     /// 要写 `current.concatenating(op)`——写成 `op.concatenating(current)` 会让
     /// 缩放绕左上角偏出半个画面（E2E 抽帧实证）。
+    /// `base` = 渲染基准（画布或自然尺寸）：关键帧 position 的像素值按基准定义，
+    /// 实际渲染尺寸（预览缩小/导出缩放）不同时**等比换算**——否则 4K 画布的
+    /// 预览（短边 1080）里位移只有导出的一半（v0.8.90）。
     private nonisolated static func keyframedTransform(clip: TimelineCore.Clip,
                                                        at time: Double,
                                                        natural: CGSize,
-                                                       renderSize: CGSize) -> CGAffineTransform {
-        var transform = layerTransform(natural: natural,
-                                      quarterTurns: clip.quarterTurns,
-                                      renderSize: renderSize)
+                                                       renderSize: CGSize,
+                                                       base: CGSize,
+                                                       sourceCenter: CGPoint? = nil) -> CGAffineTransform {
+        let positionScale = base.width > 0 ? renderSize.width / base.width : 1
+        var transform = layerTransform(natural: natural, clip: clip, renderSize: renderSize,
+                                       sourceCenter: sourceCenter)
         let cx = renderSize.width / 2, cy = renderSize.height / 2
         transform = transform.concatenating(
             CGAffineTransform(translationX: -cx, y: -cy))
@@ -1653,28 +1836,44 @@ final class VideoEditorStore: ObservableObject {
         transform = transform.concatenating(
             CGAffineTransform(scaleX: scale, y: scale))
         transform = transform.concatenating(
-            CGAffineTransform(translationX: cx + CGFloat(clip.keyedValue(.positionX, at: time)),
-                              y: cy + CGFloat(clip.keyedValue(.positionY, at: time))))
+            CGAffineTransform(translationX: cx + CGFloat(clip.keyedValue(.positionX, at: time)) * positionScale,
+                              y: cy + CGFloat(clip.keyedValue(.positionY, at: time)) * positionScale))
         return transform
     }
 
-    private nonisolated static func layerTransform(natural: CGSize,
-                                                   quarterTurns: Int,
-                                                   renderSize: CGSize) -> CGAffineTransform {
+    /// 图层变换（v0.8.90 含构图）：先把源画面的**裁切区域中心**挪到原点，按
+    /// fit/fill/stretch 缩放，再绕中心旋转 quarterTurns，再在**显示空间**镜像，最后
+    /// 落到渲染中心。fill/stretch 超出画布的部分由合成器裁掉。
+    /// **矩阵语义（本机探针实测，别靠推理）**：代码里后写的操作先作用于源点——
+    /// 所以下面按"显示 → 源"的顺序书写。
+    private nonisolated static func layerTransform(natural: CGSize, clip: TimelineCore.Clip,
+                                                   renderSize: CGSize,
+                                                   sourceCenter: CGPoint? = nil) -> CGAffineTransform {
         var transform = CGAffineTransform.identity
         transform = transform.translatedBy(x: renderSize.width / 2, y: renderSize.height / 2)
-        let quarter = quarterTurns % 4
+        if clip.isFlippedH || clip.isFlippedV {
+            transform = transform.scaledBy(x: clip.isFlippedH ? -1 : 1, y: clip.isFlippedV ? -1 : 1)
+        }
+        let quarter = ((clip.quarterTurns % 4) + 4) % 4
         if quarter != 0 {
             transform = transform.rotated(by: -CGFloat(quarter) * .pi / 2)
         }
         if natural.width > 0, natural.height > 0 {
-            // 旋转 90° 时用交换后的尺寸算 fit，避免转完再裁掉两边。
-            let sourceW = quarter % 2 == 0 ? natural.width : natural.height
-            let sourceH = quarter % 2 == 0 ? natural.height : natural.width
-            let scale = min(renderSize.width / sourceW, renderSize.height / sourceH)
-            if scale.isFinite, scale > 0 {
-                transform = transform.scaledBy(x: scale, y: scale)
+            // `natural` 是**裁切后的有效尺寸**（裁切本身由各合成器执行：内置 =
+            // setCropRectangle，CI = cropped(to:)），这里只做缩放。
+            // 旋转 90° 时用交换后的尺寸算构图，避免转完再裁掉两边。
+            let rotated = quarter % 2 != 0
+            let scales = TimelineCore.framingScales(
+                region: (width: rotated ? Double(natural.height) : Double(natural.width),
+                         height: rotated ? Double(natural.width) : Double(natural.height)),
+                render: (width: Double(renderSize.width), height: Double(renderSize.height)),
+                fit: clip.fit ?? .fit)
+            if scales.x.isFinite, scales.y.isFinite, scales.x > 0, scales.y > 0 {
+                transform = transform.scaledBy(x: CGFloat(scales.x), y: CGFloat(scales.y))
             }
+            let center = sourceCenter ?? CGPoint(x: natural.width / 2, y: natural.height / 2)
+            transform = transform.translatedBy(x: -center.x, y: -center.y)
+            return transform
         }
         transform = transform.translatedBy(x: -natural.width / 2, y: -natural.height / 2)
         return transform
@@ -1792,25 +1991,34 @@ final class VideoEditorStore: ObservableObject {
             // 抛错 → 穿 async 帧就是主 actor 僵尸/进程终止——2026-11-10
             // 崩溃报告 AVFCore __cxa_throw 实证；editTimeline 默认加转场，
             // 所以该路径从没被测过）。
-            if videoConfig != nil || targetHeight != nil {
+            // 画布工程总是走 videoComposition（尺寸/帧率/背景色由它承载）。
+            if videoConfig != nil || targetHeight != nil || project.canvas != nil {
                 // 无文字：新 API（Configuration → 不可变 composition）。
                 // 无 videoConfig（无旋转/转场）时 Configuration 是空壳——
                 // renderSize=.zero / frameDuration=.zero（zero 的 isValid 为
                 // true，必须判 positive）——不填全 setVideoComposition: 会抛
                 // ObjC 异常。只在真需要（转场/缩放）时构造。
-                var config = videoConfig?(await compositionNaturalSize(composition))
-                    ?? AVVideoComposition.Configuration()
+                let natural = await compositionNaturalSize(composition)
+                let base = Self.baseRenderSize(project: project, natural: natural)
+                var config = videoConfig?(base) ?? AVVideoComposition.Configuration()
                 if config.renderSize.width <= 0 || config.renderSize.height <= 0 {
-                    config.renderSize = await compositionNaturalSize(composition)
+                    config.renderSize = base
                 }
                 if config.frameDuration.seconds <= 0 {
-                    config.frameDuration = CMTime(value: 1, timescale: 30)
+                    config.frameDuration = CMTime(value: 1,
+                                                  timescale: CMTimeScale(project.canvas?.frameRate ?? 30))
                 }
                 if let targetHeight {
-                    let source = await compositionNaturalSize(composition)
-                    let ratio = source.height > 0 ? targetHeight / source.height : 1
-                    config.renderSize = CGSize(width: (source.width * ratio).rounded(),
-                                               height: targetHeight)
+                    if let canvas = project.canvas {
+                        // 画布：目标高度按**短边**折算（竖屏 1080×1920 的 1080p
+                        // 就是它自己），只缩不放。
+                        let size = canvas.exportSize(presetHeight: Int(targetHeight))
+                        config.renderSize = CGSize(width: size.width, height: size.height)
+                    } else {
+                        let ratio = natural.height > 0 ? targetHeight / natural.height : 1
+                        config.renderSize = CGSize(width: (natural.width * ratio).rounded(),
+                                                   height: targetHeight)
+                    }
                 }
                 session.videoComposition = AVVideoComposition(configuration: config)
             }
@@ -1865,7 +2073,9 @@ final class VideoEditorStore: ObservableObject {
         async throws -> (data: Data, size: CGSize) {
         let (composition, _, videoConfig) = await buildComposition(project: project)
         let natural = await compositionNaturalSize(composition)
-        let renderSize = previewRenderSize(natural, graded: TimelineCore.hasColorGrades(project))
+        let base = baseRenderSize(project: project, natural: natural)
+        let renderSize = previewRenderSize(base, canvas: project.canvas,
+                                           graded: TimelineCore.hasColorGrades(project))
         let generator = AVAssetImageGenerator(asset: composition)
         generator.appliesPreferredTrackTransform = false
         generator.requestedTimeToleranceBefore = .zero
@@ -1882,14 +2092,23 @@ final class VideoEditorStore: ObservableObject {
         return (data, CGSize(width: cgImage.width, height: cgImage.height))
     }
 
-    /// 预览渲染尺寸：调色工程封顶 `maxHeight`（宽取偶数）；非调色或已够小原样返回。
-    nonisolated static func previewRenderSize(_ natural: CGSize, graded: Bool,
-                                              maxHeight: CGFloat = 1080) -> CGSize {
-        guard graded, natural.height > maxHeight, natural.height > 0, natural.width > 0 else {
-            return natural
+    /// 预览渲染尺寸（`base` = 渲染基准：画布或自然尺寸）。
+    /// - 画布工程：**短边**封顶 `maxHeight`（横竖屏一致），只缩不放；
+    /// - 自动画布（旧行为不变）：调色工程按高度封顶，非调色原样返回。
+    nonisolated static func previewRenderSize(_ base: CGSize, canvas: TimelineCore.Canvas?,
+                                              graded: Bool, maxHeight: CGFloat = 1080) -> CGSize {
+        if canvas != nil {
+            let short = min(base.width, base.height)
+            guard short > maxHeight, short > 0 else { return base }
+            let scale = maxHeight / short
+            return CGSize(width: (base.width * scale / 2).rounded() * 2,
+                          height: (base.height * scale / 2).rounded() * 2)
         }
-        let scale = maxHeight / natural.height
-        return CGSize(width: (natural.width * scale / 2).rounded() * 2, height: maxHeight)
+        guard graded, base.height > maxHeight, base.height > 0, base.width > 0 else {
+            return base
+        }
+        let scale = maxHeight / base.height
+        return CGSize(width: (base.width * scale / 2).rounded() * 2, height: maxHeight)
     }
 
     /// 播放基线快照（/videopro/diag；v0.8.89）：预览构建耗时/渲染尺寸、丢帧与停顿
@@ -1909,6 +2128,10 @@ final class VideoEditorStore: ObservableObject {
                 "session": sessionID.uuidString,
                 "duration": TimelineCore.projectDuration(project),
                 "tracks": project.tracks.count,
+                "canvas": project.canvas.map { ["width": $0.width, "height": $0.height,
+                                                "frameRate": $0.frameRate,
+                                                "background": $0.background ?? ""] as [String: Any] }
+                    ?? NSNull(),
                 "clips": project.tracks.reduce(0) { $0 + $1.clips.count },
                 "preview": ["buildMs": (lastPreviewBuildMs * 10).rounded() / 10,
                             "renderWidth": Int(lastPreviewRenderSize.width),

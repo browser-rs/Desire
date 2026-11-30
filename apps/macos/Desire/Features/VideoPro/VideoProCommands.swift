@@ -138,6 +138,8 @@ enum VideoProCommands {
                 return try duckOp(body, store: store)
             case "speedramp":
                 return try speedRampOp(body, store: store)
+            case "canvas":
+                return canvasOp(body, store: store)
             case "marker":
                 return try markerOp(body, store: store)
             case "ripple":
@@ -312,6 +314,9 @@ enum VideoProCommands {
                  "normalizeDBFS": clip.normalizeDBFS ?? NSNull(),
                  "ducking": duckingDict(clip.ducking),
                  "speedRampTo": clip.speedRampTo ?? NSNull(),
+                 "fit": (clip.fit ?? .fit).rawValue,
+                 "flipH": clip.isFlippedH, "flipV": clip.isFlippedV,
+                 "crop": cropDict(clip.crop),
                  "selected": store.multiSelection.contains(clip.id) || store.selectedClipID == clip.id]
             }
         }
@@ -375,6 +380,7 @@ enum VideoProCommands {
                     ["id": $0.id.uuidString, "time": $0.time, "name": $0.name]
                 },
                 "canUndo": store.canUndo,
+                "canvas": canvasDict(project.canvas),
                 "pps": store.pixelsPerSecond,
                 "export": export,
                 // 命令表（Agent/桥自发现）：与 `apply` 的 case 一一对应，套件断言零差异。
@@ -390,7 +396,7 @@ enum VideoProCommands {
         "titlestyle", "audionorm", "duck", "speedramp", "marker", "ripple",
         "roll", "slip", "proxy", "exportpreset", "exportqueue", "transition",
         "track", "play", "zoom", "undo", "export", "addsubtitles", "exportsubtitles",
-        "draft", "save", "load",
+        "draft", "save", "load", "canvas",
     ]
 
     /// 调色的 JSON 形态（state 用）：中性 = NSNull。
@@ -489,11 +495,22 @@ enum VideoProCommands {
                                      sourceStart: inPoint, sourceURL: url,
                                      label: url.lastPathComponent,
                                      speed: speed, volume: volume)
-        guard let next = TimelineCore.upsertClip(store.project, trackID: track.id, clip: clip) else {
+        guard var next = TimelineCore.upsertClip(store.project, trackID: track.id, clip: clip) else {
             throw VideoProError(message: "addclip rejected (overlap or too short)")
         }
+        // 画布采纳（v0.8.90）：自动画布 + 插入前无视频片段 → 钉成素材显示画幅。
+        if kind == .video, next.canvas == nil,
+           let geometry = await VideoEditorStore.probeGeometry(url),
+           let canvas = TimelineCore.canvasToAdopt(
+                in: store.project,
+                width: Int(geometry.size.width.rounded()),
+                height: Int(geometry.size.height.rounded()),
+                frameRate: geometry.frameRate) {
+            next.canvas = canvas
+        }
         store.commit(next)
-        return ["ok": true, "start": clip.start, "duration": duration]
+        return ["ok": true, "start": clip.start, "duration": duration,
+                "canvas": canvasDict(next.canvas)]
     }
 
     /// 裁边（等效 trim handle）：start（裁头，入点随速度折算平移）/ duration /
@@ -555,6 +572,41 @@ enum VideoProCommands {
         }
         if let turns = (body["rotate"] as? NSNumber)?.intValue, turns != 0 {
             store.rotateSelected(turns)
+        }
+        // 构图（v0.8.90）：fit / flipH / flipV / crop 任意组合，一次提交。
+        if body["fit"] != nil || body["flipH"] != nil || body["flipV"] != nil || body["crop"] != nil {
+            guard let (trackID, original) = clipPair(in: store.project, id: id) else {
+                throw VideoProError(message: "clip not found")
+            }
+            var clip = original
+            if let name = body["fit"] as? String {
+                guard let fit = TimelineCore.FitMode(rawValue: name.lowercased()) else {
+                    throw VideoProError(message: "fit must be fit|fill|stretch")
+                }
+                clip.fit = fit
+            }
+            if let flip = body["flipH"] as? Bool { clip.flipH = flip }
+            if let flip = body["flipV"] as? Bool { clip.flipV = flip }
+            if let raw = body["crop"] {
+                if raw is NSNull {
+                    clip.crop = nil
+                } else if let dict = raw as? [String: Any] {
+                    // 只给部分边时其余沿用它？不——裁切是整体语义：缺省边 = 0。
+                    let edges = TimelineCore.CropEdges(
+                        left: Self.number(dict["left"]) ?? 0, top: Self.number(dict["top"]) ?? 0,
+                        right: Self.number(dict["right"]) ?? 0, bottom: Self.number(dict["bottom"]) ?? 0)
+                    guard edges.isValid else {
+                        throw VideoProError(message: "crop invalid: each edge 0...0.45 and opposite edges must sum to < 0.5")
+                    }
+                    clip.crop = edges.isEmpty ? nil : edges
+                } else {
+                    throw VideoProError(message: "crop must be an object {left,top,right,bottom} or null")
+                }
+            }
+            guard let next = TimelineCore.upsertClip(store.project, trackID: trackID, clip: clip) else {
+                throw VideoProError(message: "setclip framing rejected")
+            }
+            store.commit(next)
         }
         return ["ok": true]
     }
@@ -929,6 +981,75 @@ enum VideoProCommands {
     /// - add：at（缺省 = 播放头）+ name?
     /// - remove/rename：id（rename 还要 name）
     /// - export：path（写 "MM:SS 名称" 文本）
+    /// 画布（v0.8.90）：get / set（preset 或 width+height，或只给 frameRate/
+    /// background 改当前画布）/ clear（回到自动 = 按首段素材）。
+    private static func canvasOp(_ body: [String: Any],
+                                 store: VideoEditorStore) -> [String: Any] {
+        let op = (body["op"] as? String)?.lowercased() ?? "set"
+        switch op {
+        case "get":
+            return ["ok": true, "canvas": canvasDict(store.project.canvas)]
+        case "clear":
+            store.setCanvas(nil)
+            return ["ok": true, "canvas": NSNull()]
+        case "set":
+            var canvas: TimelineCore.Canvas
+            if let name = body["preset"] as? String {
+                guard let preset = TimelineCore.Canvas.preset(named: name) else {
+                    return ["error": "unknown canvas preset: \(name) (1080p|4k|vertical|square)"]
+                }
+                // 预设只换尺寸：帧率/背景色沿用当前（可被下面的参数覆盖）。
+                canvas = preset
+                canvas.frameRate = store.effectiveCanvas.frameRate
+                canvas.background = store.effectiveCanvas.background
+            } else if body["width"] != nil || body["height"] != nil {
+                guard let width = Self.number(body["width"]), let height = Self.number(body["height"]),
+                      width > 0, height > 0 else {
+                    return ["error": "canvas set needs preset or width+height"]
+                }
+                canvas = TimelineCore.Canvas(width: Int(width), height: Int(height),
+                                             frameRate: store.effectiveCanvas.frameRate,
+                                             background: store.effectiveCanvas.background)
+            } else {
+                // 只改帧率/背景色：以当前生效画布为底（自动画布则按首段素材钉住）。
+                canvas = store.effectiveCanvas
+            }
+            if let rate = Self.number(body["frameRate"]), rate > 0 {
+                canvas.frameRate = Int(rate)
+            }
+            if let background = body["background"] as? String {
+                // 空串/"clear" = 回到黑；非法色值报错而不是静默忽略。
+                if background.isEmpty || background.lowercased() == "clear" {
+                    canvas.background = nil
+                } else if let normalized = TimelineCore.Canvas.normalizedBackground(background) {
+                    canvas.background = normalized
+                } else {
+                    return ["error": "background must be #RRGGBB"]
+                }
+            }
+            let clamped = canvas.clamped()
+            store.setCanvas(clamped)
+            return ["ok": true, "canvas": canvasDict(clamped)]
+        default:
+            return ["error": "canvas op must be get|set|clear"]
+        }
+    }
+
+    /// 裁切的 JSON 形态：不裁 = NSNull。
+    private static func cropDict(_ crop: TimelineCore.CropEdges?) -> Any {
+        guard let crop else { return NSNull() }
+        return ["left": crop.left, "top": crop.top, "right": crop.right, "bottom": crop.bottom]
+    }
+
+    /// 画布的 JSON 形态（state/回执用）：自动画布 = NSNull。
+    private static func canvasDict(_ canvas: TimelineCore.Canvas?) -> Any {
+        guard let canvas else { return NSNull() }
+        return ["width": canvas.width, "height": canvas.height,
+                "frameRate": canvas.frameRate,
+                "background": canvas.background ?? "",
+                "portrait": canvas.isPortrait]
+    }
+
     private static func markerOp(_ body: [String: Any],
                                  store: VideoEditorStore) throws -> [String: Any] {
         let op = (body["op"] as? String)?.lowercased() ?? "add"

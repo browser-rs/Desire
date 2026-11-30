@@ -8876,6 +8876,118 @@ func testMediaEditCore() {
         check("预设：编解码往返", back == VideoExportPreset.builtins)
     } else { check("预设：编解码往返", false) }
 
+    // ---- 工程画布（v0.8.90）----
+    let verticalCanvas = TimelineCore.Canvas.preset(named: "vertical")!
+    eq("画布：竖屏预设宽", verticalCanvas.width, 1080)
+    eq("画布：竖屏预设高", verticalCanvas.height, 1920)
+    check("画布：预设别名与大小写",  TimelineCore.Canvas.preset(named: "9:16") == verticalCanvas
+        && TimelineCore.Canvas.preset(named: "UHD")?.width == 3840
+        && TimelineCore.Canvas.preset(named: "nope") == nil)
+    let clampedCanvas = TimelineCore.Canvas(width: 1081, height: 1921, frameRate: 27,
+                                            background: "#ff0000").clamped()
+    check("画布：钳偶数/帧率归档/背景规范化", 
+          clampedCanvas.width == 1082 && clampedCanvas.height == 1922
+          && clampedCanvas.frameRate == 25 && clampedCanvas.background == "#FF0000")
+    let tinyCanvas = TimelineCore.Canvas(width: 10, height: 10, frameRate: 0, background: "red").clamped()
+    check("画布：下限 256 + 帧率 0→30 + 非法色→nil", 
+          tinyCanvas.width == 256 && tinyCanvas.height == 256 && tinyCanvas.frameRate == 30
+          && tinyCanvas.background == nil)
+    let hugeCanvas = TimelineCore.Canvas(width: 9000, height: 4321, frameRate: 61).clamped()
+    check("画布：上限 8192 + 帧率归 60",  hugeCanvas.width == 8192 && hugeCanvas.frameRate == 60)
+    check("画布：导出预设 0 = 画布原尺寸",  verticalCanvas.exportSize(presetHeight: 0).height == 1920)
+    let downscaledCanvas = TimelineCore.Canvas.preset(named: "4k")!.exportSize(presetHeight: 1080)
+    check("画布：4K 画布 1080p 预设 → 1920×1080", 
+          downscaledCanvas.width == 1920 && downscaledCanvas.height == 1080)
+    check("画布：竖屏 1080p 预设 = 原尺寸（短边语义）", 
+          verticalCanvas.exportSize(presetHeight: 1080).width == 1080
+          && verticalCanvas.exportSize(presetHeight: 1080).height == 1920)
+    let upscaleCanvas = TimelineCore.Canvas.preset(named: "1080p")!.exportSize(presetHeight: 2160)
+    check("画布：只缩不放",  upscaleCanvas.width == 1920 && upscaleCanvas.height == 1080)
+    let oddCanvas = TimelineCore.Canvas(width: 1080, height: 1920, frameRate: 30,
+                                        background: nil).exportSize(presetHeight: 540)
+    check("画布：导出尺寸取偶",  oddCanvas.width == 540 && oddCanvas.height == 960)
+    let adoptedCanvas = TimelineCore.Canvas.adopted(width: 1919, height: 1080, frameRate: 23.976)
+    check("画布：采纳素材画幅（偶数 + 23.976→24）", 
+          adoptedCanvas?.width == 1920 && adoptedCanvas?.height == 1080 && adoptedCanvas?.frameRate == 24)
+    check("画布：采纳 29.97→30 / 0→30", 
+          TimelineCore.Canvas.adopted(width: 100, height: 100, frameRate: 29.97)?.frameRate == 30
+          && TimelineCore.Canvas.adopted(width: 100, height: 100, frameRate: 0)?.frameRate == 30)
+    check("画布：采纳非法尺寸 nil", 
+          TimelineCore.Canvas.adopted(width: 0, height: 100, frameRate: 30) == nil)
+    let adoptIntoEmpty = TimelineCore.canvasToAdopt(in: TimelineCore.Project(), width: 1920,
+                                                     height: 1080, frameRate: 30)
+    check("画布：空工程采纳",  adoptIntoEmpty?.width == 1920)
+    let pinnedProject = TimelineCore.Project(canvas: .vertical, tracks: [])
+    check("画布：已有画布不采纳", 
+          TimelineCore.canvasToAdopt(in: pinnedProject, width: 100, height: 100, frameRate: 30) == nil)
+    var projectWithClip = TimelineCore.Project()
+    projectWithClip.tracks[1].clips.append(
+        TimelineCore.Clip(start: 0, duration: 1, sourceURL: URL(fileURLWithPath: "/tmp/x.mp4")))
+    check("画布：已有视频片段（旧工程）不采纳", 
+          TimelineCore.canvasToAdopt(in: projectWithClip, width: 100, height: 100, frameRate: 30) == nil)
+    var textOnly = TimelineCore.Project()
+    textOnly.tracks[0].clips.append(TimelineCore.Clip(start: 0, duration: 1, text: "t"))
+    check("画布：只有文字/音频片段时仍采纳", 
+          TimelineCore.canvasToAdopt(in: textOnly, width: 640, height: 480, frameRate: 30)?.width == 640)
+    let legacyProjectJSON = #"{"title":"old","markers":[],"tracks":[]}"#
+    if let oldProject = try? JSONDecoder().decode(TimelineCore.Project.self,
+                                                  from: Data(legacyProjectJSON.utf8)) {
+        check("画布：旧工程解码 canvas=nil",  oldProject.canvas == nil && oldProject.title == "old")
+    } else { check("画布：旧工程解码 canvas=nil",  false) }
+    var canvasProject = TimelineCore.Project()
+    canvasProject.canvas = clampedCanvas
+    if let data = try? JSONEncoder().encode(canvasProject),
+       let back = try? JSONDecoder().decode(TimelineCore.Project.self, from: data) {
+        check("画布：工程往返",  back == canvasProject && back.canvas?.background == "#FF0000")
+    } else { check("画布：工程往返",  false) }
+    if let data = try? JSONEncoder().encode(TimelineCore.Project()),
+       let text = String(data: data, encoding: .utf8) {
+        check("画布：nil 不编码键",  !text.contains("\"canvas\""))
+    } else { check("画布：nil 不编码键",  false) }
+    check("画布：背景色分量", 
+          clampedCanvas.backgroundComponents?.red == 1 && clampedCanvas.backgroundComponents?.green == 0
+          && verticalCanvas.backgroundComponents == nil)
+    // ---- 构图（v0.8.90）----
+    let fitScales = TimelineCore.framingScales(region: (width: 320, height: 180),
+                                               render: (width: 1080, height: 1920), fit: .fit)
+    check("构图：fit 取 min（3.375）", abs(fitScales.x - 3.375) < 1e-9 && fitScales.x == fitScales.y)
+    let fillScales = TimelineCore.framingScales(region: (width: 320, height: 180),
+                                                render: (width: 1080, height: 1920), fit: .fill)
+    check("构图：fill 取 max（10.667）", abs(fillScales.x - 1920.0 / 180.0) < 1e-9 && fillScales.x == fillScales.y)
+    let stretchScales = TimelineCore.framingScales(region: (width: 320, height: 180),
+                                                   render: (width: 1080, height: 1080), fit: .stretch)
+    check("构图：stretch 各自缩放", abs(stretchScales.x - 3.375) < 1e-9 && abs(stretchScales.y - 6) < 1e-9)
+    let degenerateScales = TimelineCore.framingScales(region: (width: 0, height: 180),
+                                                      render: (width: 1080, height: 1080), fit: .fill)
+    check("构图：非法尺寸退回 1", degenerateScales.x == 1 && degenerateScales.y == 1)
+    let edges = TimelineCore.CropEdges(left: 0.1, top: 0.2, right: 0.1, bottom: 0.2)
+    let rect = edges.rect(width: 320, height: 180)
+    check("构图：裁切区域（像素）", abs(rect.x - 32) < 1e-9 && abs(rect.y - 36) < 1e-9
+        && abs(rect.width - 256) < 1e-9 && abs(rect.height - 108) < 1e-9)
+    check("构图：裁切合法性", edges.isValid && !TimelineCore.CropEdges(left: 0.3, right: 0.3).isValid
+        && !TimelineCore.CropEdges(left: -0.1).isValid && !TimelineCore.CropEdges(left: 0.5).isValid
+        && TimelineCore.CropEdges().isValid && TimelineCore.CropEdges().isEmpty)
+    var framedProject = TimelineCore.Project()
+    let framingClip = TimelineCore.Clip(start: 0, duration: 2, sourceURL: URL(fileURLWithPath: "/tmp/f.mp4"))
+    framedProject.tracks[1].clips.append(framingClip)
+    if let next = TimelineCore.updateClip(in: framedProject, clipID: framingClip.id, { clip in
+        clip.fit = .fill
+        clip.flipH = true
+        clip.crop = edges
+    }), let (_, updatedClip) = TimelineCore.clip(next, withID: framingClip.id) {
+        check("构图：updateClip 原位改", updatedClip.fit == .fill && updatedClip.isFlippedH
+            && updatedClip.crop == edges && next.tracks[1].clips.count == 1
+            && updatedClip.start == framingClip.start)
+    } else { check("构图：updateClip 原位改", false) }
+    check("构图：updateClip 找不到 → nil",
+          TimelineCore.updateClip(in: framedProject, clipID: UUID(), { _ in }) == nil)
+    if let data = try? JSONEncoder().encode(framedProject),
+       let back = try? JSONDecoder().decode(TimelineCore.Project.self, from: data) {
+        check("构图：缺键解码为默认（fit nil/flip false/crop nil）",
+              back.tracks[1].clips.first?.fit == nil && back.tracks[1].clips.first?.isFlippedH == false
+              && back.tracks[1].clips.first?.crop == nil)
+    } else { check("构图：缺键解码为默认（fit nil/flip false/crop nil）", false) }
+
     // ---- 标记与精剪（v0.8.89）----
     var marked = TimelineCore.Project()
     marked = TimelineCore.addMarker(marked, at: 2, name: "Intro")

@@ -1,0 +1,187 @@
+# v0.8.90 规划稿（2026-11-30）—— 声画成片：画幅 · 动效 · 响度 · 配方
+
+> **主题叙事**：v0.8.89「专业剪辑」把粗剪推到了"能交付"——关键帧、调色/LUT、
+> 标题样式、归一化/ducking/速度曲线、标记精剪、代理与导出预设队列。但交付面
+> 仍有四道硬坎：**画幅被首个素材绑架**（预览固定 30fps、渲染尺寸取第一段视频，
+> 横屏素材做竖版只能黑边）、**转场只有一种**（交叉溶解）、**响度只有峰值**
+> （社媒/播客按 LUFS 交付做不到）、**出片只能整条导**（标记不能变分段产物）。
+> 本版补齐这四坎，并把它们收进 **Agent 配方**：一句话"做成竖屏社媒版"→
+> 画幅 + 构图 + 标题 + 转场 + 响度 + 导出预设一条龙。
+>
+> **规模**：13 件（Track A 四主题 12 + Track B 性能与收口 1），四批实施。
+>
+> **规划前核实（HEAD `9db24dee`，v0.8.89 已触发发版）**——以下**已存在，不重做**：
+> - 关键帧（5 属性 × 5 缓动，预览/导出同一套 `layerSamples`）、调色/LUT
+>   （`GradedVideoCompositor`，仅有调色时启用）、标题样式（预设/位置/描边/背景）。
+> - 归一化（峰值 dBFS）/ducking/速度曲线、标记 + ripple/roll/slip、代理
+>   （960×540 H.264）、导出预设（H.264/HEVC/ProRes/音频 + 码率 + 帧率）与串行队列。
+> - 交叉溶解（重叠区间，内置与自定义合成器都有淡入）、字幕 SRT 进出、草稿 3s、
+>   批量、波形、缩略图、`/videopro/diag` 基线（4K HEVC + 代理预览构建 1.2ms、
+>   足迹 154MB，Release 口径）。
+> - Agent：`editVideoPro`/`editTimeline`（关键帧/调色/标题/标记/预设）+
+>   `capabilities`；E56–E59 已写入（**尚未实跑**——v0.8.89 发版时桌面锁屏）。
+>
+> **口径纪律**：画幅/构图/混合/转场/定格/倒放的像素断言一律从**导出视频抽帧**
+> 读（非对称素材：左红右蓝、亮度斜坡）；响度断言用 ffmpeg `ebur128` 量导出产物；
+> 预览与导出同一条合成代码；AVFoundation 做不到的不承诺（章节轨/软字幕先 spike）。
+
+## 存量收口（审计实锤，随批 1–4 修）
+
+| # | 缺口 | 证据 | 影响 |
+|---|------|------|------|
+| V1 | **无工程画布**：渲染尺寸取首个视频片段，预览 `frameDuration` 硬编码 1/30 | `VideoEditorStore.swift:1195`、`1806–1812`；`Project` 只有 title/markers/tracks | 竖屏/方形/24fps 交付做不了；换首段素材会改画幅 |
+| V2 | **无填充/镜像/裁切/混合**：只有 fit（letterbox）+ 90° 旋转 | `Clip` 无 fit/mirror/crop/blend 字段 | 横屏进竖屏只能黑边；logo/贴纸/纹理叠加无混合模式 |
+| V3 | **无图片片段**：`TrackKind` 只有 text/video/audio | `TimelineCore.swift:16–18` | 静态图/品牌 logo/ImagePro 导出 PNG 进不了时间线（上版明确"留后续"） |
+| V4 | **转场只有交叉溶解** | `TimelineCore.crossDissolve(after:)` 是唯一转场 API | 闪黑/擦除/推拉/缩放都没有 |
+| V5 | **缓动只有 5 种多项式** | `Keyframe.Easing`：linear/easeIn/easeOut/easeInOut/hold | 无回弹/过冲/弹性，动效"生硬" |
+| V6 | **无 LUFS 响度**：只有峰值归一化 | `normalizeDBFS` 按源峰值算增益 | 社媒 −14 / 播客 −16 / 广播 −23 LUFS 交付靠外部 |
+| V7 | **无定格/倒放** | 只有 speed/speedRampTo | 卡点定格、B-roll 倒放做不了 |
+| V8 | **导出只有整条** | `export` 无 in/out；标记只用于跳转/章节文本 | 按章节分段出片、只出某一段都要外部切 |
+| V9 | **文字无动画预设** | 标题烘焙为片段视频，只有淡入淡出 | 打字机/上滑/弹出标题做不了 |
+| V10 | **4K 十分钟压测未跑**；预览合成每次编辑重建 | v0.8.89 待办；`perf-baseline.json` 无 `previewDroppedRatio4K` | 长会话稳定性没有数字 |
+
+## Track A — 四主题（12 件）
+
+### ① 浏览器基础（剪辑台，5 件）
+
+**1. 工程画布（V1，P0，旗舰）**
+- `Project.canvas: Canvas?`（宽/高/帧率/背景色；旧工程缺键 → nil = 沿用"按首段
+  素材"旧行为，导出字节不变）。新工程首次添加视频时**采纳素材画幅**（宽高按
+  偶数、帧率取 `nominalFrameRate` 归到 24/25/30/50/60，否则 30），之后固定。
+- 设置面板：预设（1080p / 4K / 竖屏 1080×1920 / 方形 1080×1080 / 自定义）+
+  帧率 + 背景色；改画幅不缩放片段（片段按 fit 模式自动适配，见件 2）。
+- 预览 `frameDuration` 与画布同源（去掉硬编码 1/30）；导出尺寸以画布为准，
+  预设 `height` 只在画布为 nil 时生效（**哨兵语义写进 `clamped()` 的注释与 harness**）。
+- 验收：ffprobe 宽高/帧率 = 设置（±0）；旧工程解码 → 导出与 v0.8.89 同字节
+  画幅；竖屏画布 + 横屏素材 fit → 左右黑边、fill → 无黑边（件 2）。
+
+**2. 构图模式（V2，P0）**
+- `Clip.fit: FitMode?`（fit/fill/stretch，nil = fit）、`flipH/flipV: Bool`、
+  `crop: CropEdges?`（左右上下 %，先裁后适配）。
+- `layerSamples` 的 transform 计算：fill = 按画布短边缩放 + 居中（裁切溢出），
+  镜像 = 负缩放，裁切 = 缩放平移补偿；关键帧（position/scale）叠加在构图之上。
+- 验收：左红右蓝 fixture 在竖屏画布 fill → 导出中线两侧仍红蓝、角落非黑；
+  flipH → 红蓝互换；crop 左 25% → 左缘变红；与关键帧缩放共存（末帧黑边位置）。
+
+**3. 混合模式（V2，P1）**
+- `Clip.blend: BlendMode?`（normal/multiply/screen/overlay/darken/lighten/add/
+  softLight/hardLight）；非 normal 才启用自定义合成器（与调色同一道门：
+  `needsCustomCompositor = hasColorGrades || hasBlend || hasTransitionEffects`）。
+- 合成器：`CIFilter.multiplyBlendMode()` 等逐层叠在已合成背景上（替代 sourceOver）。
+- 验收：灰片 A×B multiply → 亮度 ≈ a·b/255（±6/255）；screen → 1−(1−a)(1−b)；
+  blend + 调色 + 关键帧三者共存；`blend=normal` 时与 v0.8.89 像素一致（≤4/255）。
+
+**4. 图片片段（V3，P1）**
+- `Clip.kind = image`：PNG/JPEG/HEIC（含 ImagePro 导出）；素材池可拖入；
+  导入即降采样到 ≤2× 画布（沿用 ImagePro 96MP 草稿降频教训），烘焙为静帧
+  视频段（复用文字片段的轮询泵），关键帧直接可用（Ken Burns）。
+- 验收：图片片段导出抽帧 = 原图对应像素（缩放后 ±8/255）；关键帧缩放/位移生效；
+  工程文件往返；大图（8000×6000）导入内存峰值 ≤ 画布 2× 的 RGBA。
+
+**5. 转场库 + 文字动画（V4/V9，P1）**
+- `Transition { type, duration }` 挂在**左片段**上（重叠模型不变）：
+  dissolve / dipToBlack / dipToWhite / wipeLeft / wipeRight / pushUp / pushDown /
+  zoom；非 dissolve 时该区间走自定义合成器（指令带过渡几何：两层透明度/
+  位移/裁切）。
+- 文字动画预设：`TitleStyle.animation`（none/typewriter/slideUp/pop），`TitleRenderer`
+  按帧时间渲染（打字机按字符进度、上滑带位移、弹出带缩放过冲）。
+- 验收：闪黑中点亮度 ≈0；擦除中点左半来自 B、右半来自 A（非对称素材）；
+  推拉中点两层各占一半位移；标题 0.2/0.6/1.0s 三帧断言；过渡与调色/关键帧共存。
+
+### ② 声音与时间（2 件）
+
+**6. LUFS 响度归一化（V6，P0）**
+- `LoudnessCore`（Foundation + Accelerate，harness 可测）：ITU-R BS.1770 K 加权
+  （两级二阶）+ 400ms 块 + 绝对/相对门限 → integrated LUFS；true-peak 4× 过采样。
+- `Clip.loudnessTarget: Double?`（LUFS）与 `normalizeDBFS` 互斥（后者生效则忽略
+  前者，回执说明）；预设 −14（社媒）/−16（播客）/−23（广播）；整轨模式：
+  `Project.loudnessTarget` 按混音后的总和测一次、统一增益。
+- **不做限幅器**：true-peak 超 −1 dBTP 就继续降增益（诚实标注"增益归一，无压限"）。
+- 验收：quiet/noisy fixture 导出后 ffmpeg `ebur128` 的 I 值 = 目标 ±0.5 LU、
+  true peak ≤ −1 dBTP；harness 对正弦/噪声样本与 `ebur128` 参照 ±0.5 LU。
+
+**7. 定格 · 倒放 · 缓动扩展（V7/V5，P1）**
+- `freezeFrame(at:)`：在播放头切分并把当前帧烘焙为静帧段（复用件 4 的图片段）。
+- `reverse`：AVAssetReader → 像素缓冲 adaptor 反序写；**限 ≤30 秒片段**、经代理
+  分辨率；音频倒放后静音（不做变调倒放，回执说明）。
+- `Keyframe.Easing` 增 bounce/elastic/back（纯函数，harness 表驱动：端点、单调性
+  例外、过冲幅度）。
+- 验收：亮度斜坡 fixture 倒放 → 起止亮度互换、中点不变；定格 1s → 1s 内帧字节
+  相同；超限倒放报 `Error:`；缓动 harness 全表。
+
+### ③ Agent（3 件）
+
+**8. 契约扩面（P0）**
+- `editVideoPro` 新增：canvas（get/set/预设）、fit/flip/crop/blend、addimage、
+  transition（type）、easing、loudness、freeze、reverse、range export、segments；
+  `editTimeline` 的 per-clip 片段同步；`capabilities` 列全。
+- 验收：`video-pro-actions.py` 漂移检查 37 → 48+ 全同步；E59 契约用例重跑。
+
+**9. 评估 E60–E65（本地门控 EVAL_E60..E65=1）**
+- E60 画幅：横屏素材 → 9:16 fill 导出 1080×1920、无黑边；E61 混合+图片 logo；
+  E62 转场四类中点帧；E63 LUFS（−14 导出）；E64 定格+倒放；E65 配方一条龙（件 10）。
+- 验收：`--only E60,E61,E62,E63,E64,E65` 全绿；写入 AGENTS.md 评估章节。
+
+### ④ 融合与替人干活（2 件）
+
+**10. 出片配方（P0，旗舰）**
+- JSON 配方 = 画幅 + 构图 + 标题预设 + 转场类型/时长 + 响度 + 导出预设 + 可选
+  配乐 ducking；内置：竖屏社媒 / 播客视频 / 产品演示 / YouTube 1080p。
+- `recipe list|apply|export|import`；`apply` 只改设置不重排时间线（幂等、可撤销）。
+- Agent：一句话"把这条做成 TikTok 竖版"→ `applyRecipe` → `export`（预设自动选中）。
+- 验收：E65 一条龙（横屏 3s 素材 + 标题 → 1080×1920 / −14 LUFS / 闪黑 / 导出成功，
+  ffprobe + ebur128 + 抽帧三证）。
+
+**11. 区间与分段导出（V8，P1）**
+- `export` 增 `in/out`；`exportsegments`：按标记把时间线切成 N 段批量进串行队列
+  （命名 `<name>-01.mp4`…，首段从 0、末段到结尾）；合成**只构建一次**、多段复用。
+- 验收：3 个标记 → 3 个文件，各段时长 = 相邻标记差 ±1 帧，总时长守恒；
+  区间导出 1–2s → 时长 1s；与代理/调色共存。
+
+## Track B — 性能与收口（1 件）
+
+**12. 可发现性与闸门（P1）**：What's New v0.8.90；快捷键（画幅/转场/定格/
+分段导出）；首启提示；i18n 三语；套件扩节（canvas/blend/image/transitions/
+loudness/reverse/segments/recipes）；harness、190、Release clean 零警告。
+
+**13. 稳定性压测（V10，P1）**：4K HEVC 3 轨 + 关键帧/调色 10 分钟会话，
+`/videopro/diag` 的丢帧率/足迹落 `perf-baseline.json`（`previewDroppedRatio4K`）；
+预览合成按**时间线修订号**缓存（关键帧/调色改动才重建，播放头移动不重建）；
+长会话内存回落。验收：丢帧率 <5%（代理预览）、无崩溃、足迹峰值写基线。
+
+## 不做（已拍板/已核实）
+
+- 多机位、HDR/RAW、360°、运动跟踪/稳定器、GPU 自定义渲染管线（CI 之外）、
+  音频 EQ/插件/母带限幅器、协作/云工程、AI 生成式补帧（延续 v0.8.89）。
+- **MP4 章节轨与软字幕轨**：AVAssetWriter 对章节/tx3g 的支持不稳定——
+  先做 30 分钟 spike；不成立就交付 SRT/VTT sidecar + 分段命名（件 11），不假装。
+- 音频倒放变调、视频轨 3D 变换、HALD LUT。
+
+## 批次
+
+1. **画幅与构图**：1 画布 → 2 构图 → 3 混合 → 4 图片片段（E60/E61 随批先红后绿）。
+2. **动效与声音**：5 转场库+文字动画 → 7 定格/倒放/缓动 → 6 LUFS（E62/E63/E64）。
+3. **Agent 与配方**：8 契约 → 9 评估 E60–E65 → 10 配方（E65）。
+4. **出片与收口**：11 区间/分段导出 → 12 可发现性/套件 → 13 压测与基线。
+
+## 风险
+
+- **画幅语义变化**：旧工程 canvas=nil 必须保持"按首段素材"的旧导出字节；
+  预设 height 与画布的优先级只允许一处生效（哨兵 0 不改义）。harness 覆盖
+  解码往返 + 导出尺寸决策。
+- **自定义合成器门变宽**：转场类型/混合/图片都走它，性能开销从"仅调色"扩到
+  常见工程；先量 Release 口径（1080p 预览构建 ≤3ms、丢帧率基线），必要时
+  混合层预渲染成静帧段。
+- **倒放内存**：收全帧再反序写会撑爆内存——限 ≤30s + 代理分辨率，超限报错。
+- **LUFS 实现正确性**：K 加权系数/块长/门限错一点结果就偏；harness 对照
+  ffmpeg `ebur128`，±0.5 LU 才算过。
+- **图片烘焙成本**：大图解码 + 降采样 + 生成视频段要秒级；放后台 Job +
+  进度，导入不阻塞时间线。
+- **分段导出与队列**：N 段共享一次合成构建；取消一段不影响其余；队列串行不变。
+
+## 闸门（发版前）
+
+- 各批 E2E 新节全绿；E60–E65 本地门控全绿；v0.8.89 遗留的 E56–E59 实跑、
+  190 全量、4K 十分钟压测**本版一并补齐**。
+- harness 零失败；Release clean 零警告；CHANGELOG 经 `scripts/changelog.py`。
+- 发版只在用户说"发"时触发；触发后不盯 CI。

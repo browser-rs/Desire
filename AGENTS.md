@@ -1734,3 +1734,21 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   ③ ffmpeg `drawbox` **不写 alpha**（方块处 alpha=0），真透明底 + 不透明白块要用
   `[0][1]overlay=` 合成。新字段一律 Optional（`isStill`/`blend`/`flip*`）：Clip 没有
   自定义解码器，非可选新键会让旧工程解码失败。
+- **转场类型不能经 `upsertClip` 写到右片段**（v0.8.90 批 2，E2E 八种转场全渲染成溶解才
+  发现）：交叠一旦形成，右片段与左片段重叠，`upsertClip`/`updateClip` 的冲突检查会把它
+  拒掉——用 `TimelineCore.setIncomingTransition` 直写数组。另：擦除转场在内置合成器是
+  `addCropRectangleRamp`（采样要 30fps 加密，只在起/中/终点采样会变成两跳），CI 路径按采样
+  插值；闪黑/闪白的底色是**指令级**的（`instructionConfig.backgroundColor` /
+  `GradedCompositionInstruction.background`），转场终点必须是指令边界。E2E 的取样别把
+  "导出一次多时刻取样"写成每个时刻都重新导出再取名（dip 三值错位就是这么来的）。
+- **LUFS 的四条**（v0.8.90 批 2）：① 48 kHz 的 K 加权系数**直接用 BS.1770 表**——RBJ 设计
+  公式在 997 Hz 处差 0.26 dB（探针实测），只给其他采样率兜底；标准校准信号（立体声
+  997 Hz@−23 dBFS 峰）必须回到 −23 LUFS ±0.1。② 相对门限是 `L + (−10)`，写成 `L − (−10)`
+  就一个块都过不了（gatedBlocks=0 但响度看着还对——静默的错）。③ 真峰值要 **4× 过采样
+  滤波**（windowed-sinc），Catmull-Rom 对 3 样本/周期的正弦只能回到采样峰值；④ E2E 的
+  ffmpeg `ebur128` 解析取**最后一个** `I:`/`Peak:`——逐帧行里门限前是 −70。别对 fixture
+  电平想当然：quiet.m4a 是 volume=2.0（≈−15.7 LUFS），不是 0.1。
+- **倒放的两遍**：`AVAssetExportSession(AppleProRes422LPCM)` 转全帧内中间文件 → `AVAssetReader
+  ` 顺序读压缩采样 → 倒序、`CMSampleBufferCreateCopyWithNewTiming` 重排时间戳 → 直通
+  （`outputSettings: nil`）写 .mov。H.264 的 P/B 帧依赖前帧，倒着写必花屏，所以中间文件
+  必须是帧内编码；≤30s 的上限来自中间文件与内存里的采样量。

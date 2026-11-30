@@ -144,6 +144,37 @@ enum VideoProCommands {
                 return try speedRampOp(body, store: store)
             case "canvas":
                 return canvasOp(body, store: store)
+            case "loudness":
+                let op = (body["op"] as? String)?.lowercased() ?? "set"
+                switch op {
+                case "get":
+                    return ["ok": true, "loudnessTarget": store.project.loudnessTarget ?? NSNull()]
+                case "clear":
+                    store.setProjectLoudness(nil)
+                    return ["ok": true, "loudnessTarget": NSNull()]
+                default:
+                    guard let raw = Self.number(body["target"]),
+                          let target = TimelineCore.clampLoudnessTarget(raw) else {
+                        return ["error": "loudness set needs target (LUFS, -40…-5)"]
+                    }
+                    store.setProjectLoudness(target)
+                    return ["ok": true, "loudnessTarget": target]
+                }
+            case "freeze":
+                guard let id = await store.freezeFrame(at: Self.number(body["at"]),
+                                                       duration: Self.number(body["duration"]) ?? 1) else {
+                    return ["error": "freeze needs a time inside a video clip (and duration >= 0.1)"]
+                }
+                return ["ok": true, "id": id.uuidString]
+            case "reverse":
+                guard let id = Self.uuid(body["id"]) else { return ["error": "reverse needs id"] }
+                do {
+                    try await store.reverseClip(id)
+                    return ["ok": true,
+                            "warning": "audio is not reversed (the clip is silent)"]
+                } catch {
+                    return ["error": error.localizedDescription]
+                }
             case "marker":
                 return try markerOp(body, store: store)
             case "ripple":
@@ -164,12 +195,29 @@ enum VideoProCommands {
                     return ["error": "transition needs left/right clip ids"]
                 }
                 let overlap = Self.number(body["overlap"]) ?? 0.5
-                guard let next = TimelineCore.setCrossDissolve(store.project, leftID: left,
-                                                                rightID: right, overlap: overlap) else {
+                // 转场类型（v0.8.90）：挂在**后片段**上（进入它的效果）；非法类型报错。
+                var type: TimelineCore.TransitionType?
+                if let raw = body["type"] as? String {
+                    guard let parsed = TimelineCore.TransitionType.allCases.first(where: {
+                        $0.rawValue.lowercased() == raw.lowercased()
+                    }) else {
+                        return ["error": "type must be dissolve|dipToBlack|dipToWhite|wipeLeft|wipeRight|pushUp|pushDown|zoom"]
+                    }
+                    type = parsed
+                }
+                guard var next = TimelineCore.setCrossDissolve(store.project, leftID: left,
+                                                                 rightID: right, overlap: overlap) else {
                     return ["error": "transition rejected (adjacent clips required)"]
                 }
+                // 类型直写（不走 upsertClip：交叠形成后右片段与左片段重叠，upsertClip
+                // 会把它当冲突拒绝——E2E 实测后写类型全部丢失、八种转场全渲染成溶解）。
+                if let type, overlap >= 0.1,
+                   let typed = TimelineCore.setIncomingTransition(next, clipID: right, type: type) {
+                    next = typed
+                }
                 store.commit(next)
-                return ["ok": true]
+                return ["ok": true, "overlap": TimelineCore.crossDissolve(after: left, in: store.project),
+                        "type": (store.project.tracks.flatMap(\.clips).first { $0.id == right }?.incomingTransition ?? .dissolve).rawValue]
             case "track":
                 return try trackOp(body, store: store)
             case "play":
@@ -316,6 +364,7 @@ enum VideoProCommands {
                  "color": colorDict(clip.colorGrade),
                  "title": titleStyleDict(clip.titleStyle),
                  "normalizeDBFS": clip.normalizeDBFS ?? NSNull(),
+                 "loudnessTarget": clip.loudnessTarget ?? NSNull(),
                  "ducking": duckingDict(clip.ducking),
                  "speedRampTo": clip.speedRampTo ?? NSNull(),
                  "fit": (clip.fit ?? .fit).rawValue,
@@ -323,6 +372,8 @@ enum VideoProCommands {
                  "crop": cropDict(clip.crop),
                  "blend": (clip.blend ?? .normal).rawValue,
                  "still": clip.still,
+                 "incomingTransition": (clip.incomingTransition ?? .dissolve).rawValue,
+                 "reversed": clip.reversed ?? false,
                  "selected": store.multiSelection.contains(clip.id) || store.selectedClipID == clip.id]
             }
         }
@@ -387,6 +438,7 @@ enum VideoProCommands {
                 },
                 "canUndo": store.canUndo,
                 "canvas": canvasDict(project.canvas),
+                "loudnessTarget": project.loudnessTarget ?? NSNull(),
                 "pps": store.pixelsPerSecond,
                 "export": export,
                 // 命令表（Agent/桥自发现）：与 `apply` 的 case 一一对应，套件断言零差异。
@@ -402,7 +454,7 @@ enum VideoProCommands {
         "titlestyle", "audionorm", "duck", "speedramp", "marker", "ripple",
         "roll", "slip", "proxy", "exportpreset", "exportqueue", "transition",
         "track", "play", "zoom", "undo", "export", "addsubtitles", "exportsubtitles",
-        "draft", "save", "load", "canvas", "addimage",
+        "draft", "save", "load", "canvas", "addimage", "freeze", "reverse", "loudness",
     ]
 
     /// 调色的 JSON 形态（state 用）：中性 = NSNull。
@@ -433,7 +485,8 @@ enum VideoProCommands {
                 "alignment": style.alignment.rawValue,
                 "positionX": style.positionX, "positionY": style.positionY,
                 "maxWidth": style.maxWidth, "safeArea": style.safeArea,
-                "preset": style.preset.rawValue]
+                "preset": style.preset.rawValue,
+                "animation": (style.animation ?? .none).rawValue]
     }
 
     /// 关键帧的 JSON 形态（state / keyframe list 共用）。
@@ -915,6 +968,15 @@ enum VideoProCommands {
                 style.safeArea = safeArea
                 changed += 1
             }
+            if let raw = body["animation"] as? String {
+                guard let animation = TimelineCore.TitleAnimation.allCases.first(where: {
+                    $0.rawValue.lowercased() == raw.lowercased()
+                }) else {
+                    throw VideoProError(message: "animation must be none|typewriter|slideUp|pop")
+                }
+                style.animation = animation == .none ? nil : animation
+                changed += 1
+            }
             guard changed > 0 else {
                 throw VideoProError(message: "titlestyle set needs at least one style field")
             }
@@ -949,7 +1011,27 @@ enum VideoProCommands {
         }
         if (body["off"] as? Bool) == true {
             store.setNormalize(nil, on: id)
-            return ["ok": true, "normalizeDBFS": NSNull()]
+            store.setLoudnessTarget(of: id, target: nil)
+            return ["ok": true, "normalizeDBFS": NSNull(), "loudnessTarget": NSNull()]
+        }
+        // LUFS（v0.8.90）：`targetLUFS` 走综合响度（优先于峰值目标）；回执带实测值。
+        if let rawTarget = Self.number(body["targetLUFS"]) {
+            let target = TimelineCore.clampLoudnessTarget(rawTarget)
+            guard let target else {
+                throw VideoProError(message: "targetLUFS must be a number (-40…-5)")
+            }
+            let consumed = clip.duration * clip.effectiveAverageSpeed
+            guard let loud = await AudioLoudness.measure(url: url, start: clip.sourceStart, length: consumed) else {
+                throw VideoProError(message: "no audio track found in \(url.lastPathComponent)")
+            }
+            store.setLoudnessTarget(of: id, target: target)
+            let decibels = LoudnessCore.normalizationGain(integrated: loud.integrated,
+                                                          truePeak: loud.truePeak, target: target)
+            return ["ok": true, "loudnessTarget": target,
+                    "integratedLUFS": (loud.integrated * 10).rounded() / 10,
+                    "truePeakDBTP": (loud.truePeak * 10).rounded() / 10,
+                    "gainDB": (decibels * 10).rounded() / 10,
+                    "peakLimited": decibels < target - loud.integrated - 0.05]
         }
         let target = Self.number(body["targetDBFS"]) ?? -1
         // 先分析一遍：没音轨时明确报错，别让用户以为归一化了。

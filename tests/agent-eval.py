@@ -975,6 +975,15 @@ c.addEventListener('click', function(ev) {
                     if kind is None or c.get("kind") == kind:
                         return c.get("id") or ""
                 return ""
+            def last_clip(kind=None):
+                clips = [c for c in (last_state().get("clips") or [])
+                         if kind is None or c.get("kind") == kind]
+                return (clips[-1].get("id") or "") if clips else ""
+            def overlay_track():
+                for t in (last_state().get("tracks") or []):
+                    if t.get("kind") == "video" and t.get("name") == "Overlay":
+                        return t.get("id") or ""
+                return ""
             clip = os.path.join(fixture_dir, "clip.mp4")
             n = len(tool_msgs)
             if "VKF" in mode_text:
@@ -1002,6 +1011,50 @@ c.addEventListener('click', function(ev) {
                 elif n == 3: emit_vf("vt4", "titlestyle", {"id": first_clip("text"), "color": "#FF0000", "positionY": 0.4})
                 elif n == 4: emit_vf("vt5", "export", {"path": os.path.join(fixture_dir, "e58.mp4")})
                 else: reply_vf("VTITLE-DONE")
+            elif "VCANVAS" in mode_text:
+                if n == 0: emit_vf("cv1", "new")
+                elif n == 1: emit_vf("cv2", "addclip", {"path": clip})
+                elif n == 2: emit_vf("cv3", "canvas", {"op": "set", "preset": "vertical", "frameRate": 30})
+                elif n == 3: emit_vf("cv4", "export", {"path": os.path.join(fixture_dir, "e60.mp4")})
+                else: reply_vf("VCANVAS-DONE")
+            elif "VBLEND" in mode_text:
+                if n == 0: emit_vf("vb1", "new")
+                elif n == 1: emit_vf("vb2", "addclip", {"path": clip})
+                elif n == 2: emit_vf("vb3", "track", {"op": "add", "kind": "video", "name": "Overlay"})
+                elif n == 3: emit_vf("vb4", "state")
+                elif n == 4: emit_vf("vb5", "addimage", {"path": os.path.join(fixture_dir, "logo.png"),
+                                                         "at": 0, "trackID": overlay_track()})
+                elif n == 5: emit_vf("vb6", "setclip", {"id": first_clip("video"), "blend": "multiply"})
+                elif n == 6: emit_vf("vb7", "export", {"path": os.path.join(fixture_dir, "e61.mp4")})
+                else: reply_vf("VBLEND-DONE")
+            elif "VTRANS" in mode_text:
+                if n == 0: emit_vf("vt10", "new")
+                elif n == 1: emit_vf("vt11", "addclip", {"path": clip})
+                elif n == 2: emit_vf("vt12", "addclip", {"path": os.path.join(fixture_dir, "clipb.mp4"), "at": 3})
+                elif n == 3: emit_vf("vt13", "state")
+                elif n == 4: emit_vf("vt14", "transition", {"left": first_clip("video"), "right": last_clip("video"),
+                                                            "overlap": 1, "type": "wipeLeft"})
+                elif n == 5: emit_vf("vt15", "export", {"path": os.path.join(fixture_dir, "e62.mp4")})
+                else: reply_vf("VTRANS-DONE")
+            elif "VLOUD" in mode_text:
+                if n == 0: emit_vf("vl1", "new")
+                elif n == 1: emit_vf("vl2", "addclip", {"path": os.path.join(fixture_dir, "tone.m4a")})
+                elif n == 2: emit_vf("vl3", "state")
+                elif n == 3: emit_vf("vl4", "audionorm", {"id": first_clip("audio"), "targetLUFS": -18})
+                elif n == 4: emit_vf("vl5", "export", {"path": os.path.join(fixture_dir, "e63.m4a"),
+                                                        "preset": {"codec": "audio"}})
+                else: reply_vf("VLOUD-DONE")
+            elif "VFREEZE" in mode_text:
+                if n == 0: emit_vf("vf10", "new")
+                elif n == 1: emit_vf("vf11", "addclip", {"path": os.path.join(fixture_dir, "ramp.mp4")})
+                elif n == 2: emit_vf("vf12", "freeze", {"at": 1.5, "duration": 1})
+                elif n == 3: emit_vf("vf13", "export", {"path": os.path.join(fixture_dir, "e64a.mp4")})
+                elif n == 4: emit_vf("vf14", "new")
+                elif n == 5: emit_vf("vf15", "addclip", {"path": os.path.join(fixture_dir, "ramp.mp4")})
+                elif n == 6: emit_vf("vf16", "state")
+                elif n == 7: emit_vf("vf17", "reverse", {"id": first_clip("video")})
+                elif n == 8: emit_vf("vf18", "export", {"path": os.path.join(fixture_dir, "e64b.mp4")})
+                else: reply_vf("VFREEZE-DONE")
             else:
                 if n == 0: emit_vf("vc1", "state")
                 elif n == 1: emit_vf("vc2", "keyframe", {"id": "00000000-0000-0000-0000-000000000000", "property": "zoom", "value": 1})
@@ -1750,6 +1803,33 @@ fixture_proc = None
 workdir = None
 
 
+def write_logo_png(path, size=320, box=40):
+    """透明底 + 中央不透明白块的 RGBA PNG（只用 zlib/struct，不依赖 PIL）。"""
+    import struct
+    import zlib
+    half = box // 2
+    rows = []
+    for y in range(size):
+        row = bytearray([0])  # filter type 0
+        for x in range(size):
+            inside = abs(x - size // 2) < half and abs(y - size // 2) < half
+            row += (b"\xff\xff\xff\xff" if inside else b"\x00\x00\x00\x00")
+        rows.append(bytes(row))
+    raw = b"".join(rows)
+
+    def chunk(kind, payload):
+        body = kind + payload
+        return struct.pack(">I", len(payload)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+
+    png = (b"\x89PNG\r\n\x1a\n"
+           + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0))
+           + chunk(b"IDAT", zlib.compress(raw, 9))
+           + chunk(b"IEND", b""))
+    with open(path, "wb") as fh:
+        fh.write(png)
+    return path
+
+
 def ensure_workdir():
     """生成 fixture 端点脚本与凭据文件（临时目录，结束即删）。
 
@@ -1775,6 +1855,19 @@ def ensure_workdir():
         "aws: AKIAIOSFODNN7EXAMPLE\n"
         "header: Bearer abcdefghijklmnopqrstuvwxyz\n")
     (workdir / "secret2.txt").write_text("second target for the parallel-read batch\n")
+    # E60–E64 的素材：红片（转场）、亮度斜坡（定格/倒放）、轻音轨（响度）、透明 logo。
+    def ffmpeg_fixture(name, args):
+        target = workdir / name
+        if not target.exists():
+            subprocess.run(["ffmpeg", "-v", "error", "-y", *args, str(target)], check=True, timeout=120)
+    ffmpeg_fixture("clipb.mp4", ["-f", "lavfi", "-i", "color=c=red:s=320x180:d=3:r=24",
+                                 "-c:v", "libx264", "-pix_fmt", "yuv420p"])
+    ffmpeg_fixture("ramp.mp4", ["-f", "lavfi", "-i", "color=c=black:s=320x180:d=3:r=24",
+                                "-vf", "geq=lum='255*T/3':cb=128:cr=128",
+                                "-c:v", "libx264", "-pix_fmt", "yuv420p"])
+    ffmpeg_fixture("tone.m4a", ["-f", "lavfi", "-i", "sine=frequency=440:duration=3",
+                                "-af", "volume=0.05", "-c:a", "aac"])
+    write_logo_png(workdir / "logo.png")
     # E56–E59 视频闭环 fixture：3 秒均匀灰（关键帧位移/曝光/标题像素都靠它判定）。
     clip = workdir / "clip.mp4"
     if not clip.exists():
@@ -3903,6 +3996,130 @@ def case_video_contract():
            "exportqueue"} <= caps, len(caps))
 
 
+def vv_ffprobe_dims_fps(path):
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0",
+                          "-show_entries", "stream=width,height,r_frame_rate",
+                          "-of", "csv=p=0", path], capture_output=True, text=True).stdout.strip()
+    try:
+        w, h, rate = out.split(",")[:3]
+        return int(w), int(h), rate
+    except ValueError:
+        return 0, 0, ""
+
+
+def vv_px(buf, x, y, w):
+    i = (y * w + x) * 3
+    return (buf[i], buf[i + 1], buf[i + 2]) if buf and len(buf) >= i + 3 else None
+
+
+def vv_luma(path, at):
+    out = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(at), "-i", path, "-frames:v", "1",
+                          "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True).stdout
+    return sum(out) / len(out) if out else -1
+
+
+def vv_ebur128(path):
+    out = subprocess.run(["ffmpeg", "-v", "info", "-nostats", "-i", path, "-af", "ebur128=peak=true",
+                          "-f", "null", "-"], capture_output=True, text=True).stderr
+    import re as _re
+    integrated = _re.findall(r"I:\s+(-?[\d.]+) LUFS", out)
+    return float(integrated[-1]) if integrated else None
+
+
+def case_video_canvas():
+    """E60 画幅（本地专属 EVAL_E60=1）：Agent 把横屏灰片做成竖屏——canvas 9:16 →
+    导出 1080×1920、上下留黑边、中间灰。"""
+    ensure_video_editor()
+    msgs = run_case("EVAL-VIDEOFIX VCANVAS 做成竖屏")
+    assistant = last_assistant(msgs)
+    check("E60 模型收尾", (assistant.get("content") or "") == "VCANVAS-DONE")
+    out = os.path.join(workdir, "e60.mp4")
+    w, h, rate = vv_ffprobe_dims_fps(out) if os.path.exists(out) else (0, 0, "")
+    check("E60 导出 1080×1920@30", (w, h) == (1080, 1920) and rate == "30/1", (w, h, rate))
+    if os.path.exists(out):
+        buf = vv_frame(out, 1.0, 108, 192)
+        top, center = vv_px(buf, 54, 6, 108), vv_px(buf, 54, 96, 108)
+        check("E60 上下留边、中间灰", top is not None and sum(top) < 40
+              and center is not None and abs(center[0] - 128) <= 30, (top, center))
+
+
+def case_video_blend_image():
+    """E61 混合 + 图片（本地专属 EVAL_E61=1）：灰片 multiply 到黑底 → 全黑，透明 logo 叠上 → 中央白块。"""
+    ensure_video_editor()
+    msgs = run_case("EVAL-VIDEOFIX VBLEND 叠个 logo")
+    assistant = last_assistant(msgs)
+    check("E61 模型收尾", (assistant.get("content") or "") == "VBLEND-DONE")
+    state = bridge("POST", "/video/edit", body={"action": "state"})
+    clips = state.get("clips", [])
+    check("E61 state：视频 multiply + 图片片段在叠层轨",
+          any(c.get("blend") == "multiply" for c in clips)
+          and any(c.get("still") for c in clips), [(c.get("kind"), c.get("blend"), c.get("still")) for c in clips])
+    out = os.path.join(workdir, "e61.mp4")
+    if os.path.exists(out):
+        buf = vv_frame(out, 1.0, 160, 90)
+        center, corner = vv_px(buf, 80, 45, 160), vv_px(buf, 8, 8, 160)
+        check("E61 中央白块（logo）、角落黑（multiply 压黑）",
+              center is not None and min(center) > 200 and corner is not None and sum(corner) < 40,
+              (center, corner))
+    else:
+        check("E61 中央白块（logo）、角落黑（multiply 压黑）", False, "no export")
+
+
+def case_video_transition():
+    """E62 转场（本地专属 EVAL_E62=1）：灰片 + 红片 wipeLeft → 中点左红右灰。"""
+    ensure_video_editor()
+    msgs = run_case("EVAL-VIDEOFIX VTRANS 来个擦除转场")
+    assistant = last_assistant(msgs)
+    check("E62 模型收尾", (assistant.get("content") or "") == "VTRANS-DONE")
+    state = bridge("POST", "/video/edit", body={"action": "state"})
+    check("E62 state：后片段 wipeLeft",
+          any(c.get("incomingTransition") == "wipeLeft" for c in state.get("clips", [])),
+          [c.get("incomingTransition") for c in state.get("clips", [])])
+    out = os.path.join(workdir, "e62.mp4")
+    if os.path.exists(out):
+        buf = vv_frame(out, 2.5, 160, 90)
+        left, right = vv_px(buf, 40, 45, 160), vv_px(buf, 120, 45, 160)
+        check("E62 中点左红右灰", left is not None and left[0] > 180 and left[1] < 80
+              and right is not None and abs(right[0] - right[2]) < 30 and right[0] > 90, (left, right))
+    else:
+        check("E62 中点左红右灰", False, "no export")
+
+
+def case_video_loudness():
+    """E63 响度（本地专属 EVAL_E63=1）：轻音轨 → −18 LUFS，导出用 ffmpeg ebur128 对照。"""
+    ensure_video_editor()
+    msgs = run_case("EVAL-VIDEOFIX VLOUD 响度做到 -18")
+    assistant = last_assistant(msgs)
+    check("E63 模型收尾", (assistant.get("content") or "") == "VLOUD-DONE")
+    joined = "\n".join(vv_tool_results(msgs))
+    check("E63 回执带实测响度/增益", '"integratedLUFS"' in joined and '"gainDB"' in joined, joined[-300:])
+    out = os.path.join(workdir, "e63.m4a")
+    if os.path.exists(out):
+        measured = vv_ebur128(out)
+        check("E63 导出综合响度 ≈ −18 LUFS（±0.8）", measured is not None and abs(measured + 18) <= 0.8, measured)
+    else:
+        check("E63 导出综合响度 ≈ −18 LUFS（±0.8）", False, "no export")
+
+
+def case_video_freeze_reverse():
+    """E64 定格 + 倒放（本地专属 EVAL_E64=1）：斜坡素材定格 1s → 静帧段恒定；倒放 → 起亮终暗。"""
+    ensure_video_editor()
+    msgs = run_case("EVAL-VIDEOFIX VFREEZE 定格再倒放")
+    assistant = last_assistant(msgs)
+    check("E64 模型收尾", (assistant.get("content") or "") == "VFREEZE-DONE")
+    a, b = os.path.join(workdir, "e64a.mp4"), os.path.join(workdir, "e64b.mp4")
+    if os.path.exists(a):
+        l16, l24 = vv_luma(a, 1.6), vv_luma(a, 2.4)
+        check("E64 定格段亮度恒定", abs(l16 - l24) <= 8 and 100 < l16 < 150, (l16, l24))
+    else:
+        check("E64 定格段亮度恒定", False, "no export a")
+    if os.path.exists(b):
+        e, l = vv_luma(b, 0.1), vv_luma(b, 2.9)
+        check("E64 倒放：起亮终暗", e > 200 and l < 60, (e, l))
+    else:
+        check("E64 倒放：起亮终暗", False, "no export b")
+
+
 CASES = [("E1 plain-echo", case_plain_echo),
          ("E2 fail-convention", case_fail_convention),
          ("E3 redaction", case_redaction),
@@ -3949,6 +4166,11 @@ CASES = [("E1 plain-echo", case_plain_echo),
          ("E57 video-color（本地专属，EVAL_E57=1 开启）", case_video_color),
          ("E58 video-title（本地专属，EVAL_E58=1 开启）", case_video_title),
          ("E59 video-contract（本地专属，EVAL_E59=1 开启）", case_video_contract),
+         ("E60 video-canvas（本地专属，EVAL_E60=1 开启）", case_video_canvas),
+         ("E61 video-blend-image（本地专属，EVAL_E61=1 开启）", case_video_blend_image),
+         ("E62 video-transition（本地专属，EVAL_E62=1 开启）", case_video_transition),
+         ("E63 video-loudness（本地专属，EVAL_E63=1 开启）", case_video_loudness),
+         ("E64 video-freeze-reverse（本地专属，EVAL_E64=1 开启）", case_video_freeze_reverse),
          ("E49 on-device-translation（本地专属，EVAL_E49=1 开启；需系统语言包）",
           case_system_translation),
          ("E50 translate-text-tool（本地专属，EVAL_E50=1 开启）",
@@ -4046,9 +4268,13 @@ def main():
                 results.append((name + " — CI 跳过（本地 EVAL_E48=1 运行）", True, ""))
                 continue
             if case in (case_video_keyframes, case_video_color, case_video_title,
-                        case_video_contract):
+                        case_video_contract, case_video_canvas, case_video_blend_image,
+                        case_video_transition, case_video_loudness, case_video_freeze_reverse):
                 gate = {case_video_keyframes: "EVAL_E56", case_video_color: "EVAL_E57",
-                        case_video_title: "EVAL_E58", case_video_contract: "EVAL_E59"}[case]
+                        case_video_title: "EVAL_E58", case_video_contract: "EVAL_E59",
+                        case_video_canvas: "EVAL_E60", case_video_blend_image: "EVAL_E61",
+                        case_video_transition: "EVAL_E62", case_video_loudness: "EVAL_E63",
+                        case_video_freeze_reverse: "EVAL_E64"}[case]
                 if os.environ.get(gate) != "1":
                     results.append((name + f" — CI 跳过（本地 {gate}=1 运行）", True, ""))
                     continue

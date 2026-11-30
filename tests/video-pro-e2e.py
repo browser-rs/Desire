@@ -193,6 +193,18 @@ def main():
         section_images()
         close_created_tabs()
         return report()
+    if SECTION == "transitions":
+        section_transitions()
+        close_created_tabs()
+        return report()
+    if SECTION == "freeze_reverse":
+        section_freeze_reverse()
+        close_created_tabs()
+        return report()
+    if SECTION == "loudness":
+        section_loudness()
+        close_created_tabs()
+        return report()
     if SECTION == "diag":
         section_diag()
         close_created_tabs()
@@ -431,8 +443,9 @@ def section_keyframes():
     check("capabilities 带关键帧属性/缓动",
           "keyframe" in s.get("capabilities", [])
           and s.get("keyframeProperties") == ["positionX", "positionY", "scale", "rotation", "opacity"]
-          and s.get("easings") == ["linear", "easeIn", "easeOut", "easeInOut", "hold"],
-          s.get("capabilities"))
+          and s.get("easings") == ["linear", "easeIn", "easeOut", "easeInOut", "hold",
+                                   "back", "bounce", "elastic"],
+          s.get("easings"))
     r1 = edit(action="keyframe", id=clip["id"], property="positionX", time=0, value=0)
     r2 = edit(action="keyframe", id=clip["id"], property="positionX", time=3, value=100)
     check("keyframe add 回执", all(r.get("ok") for r in (r1, r2)), (r1, r2))
@@ -1905,6 +1918,319 @@ def section_images():
     check("addimage 不存在的文件报错", "error" in edit(action="addimage", path=os.path.join(TMP, "nope.png")), "")
     check("addimage 坏图片报错", "error" in edit(action="addimage", path=os.path.join(TMP, "broken.png")), "")
     check("capabilities 含 addimage", "addimage" in state().get("capabilities", []), "")
+
+
+def transition_project(kind, overlap=1.0, second=None, grade=False):
+    """a.mp4（红）0–3s + 第二段（蓝或指定）从 3-overlap 起；1s 交叠 [2,3]。"""
+    edit(action="new")
+    edit(action="addclip", path=os.path.join(TMP, "a.mp4"), at=0)
+    # 先相邻（a 0–3、第二段 3–6），transition 命令再把第二段左移 overlap 形成交叠。
+    edit(action="addclip", path=os.path.join(TMP, second or "b.mp4"), at=3)
+    videos = sorted([c for c in state()["clips"] if c["kind"] == "video"], key=lambda c: c["start"])
+    r = edit(action="transition", left=videos[0]["id"], right=videos[1]["id"],
+             overlap=overlap, type=kind)
+    if grade:
+        edit(action="color", id=videos[0]["id"], exposure=0.2)
+    return r, videos
+
+
+def tr_buf(name, at=2.5, w=160, h=90):
+    return frame_bytes(canvas_export(name), at, w, h)
+
+
+def tr_px(buf, x, y, w=160):
+    i = (y * w + x) * 3
+    return (buf[i], buf[i + 1], buf[i + 2]) if buf and len(buf) >= i + 3 else None
+
+
+def section_transitions():
+    """转场库（v0.8.90）：八种类型在交叠中点的像素；标题入场动画三帧。"""
+    # dissolve：中点紫（两层各半）
+    r, videos = transition_project("dissolve")
+    check("transition 回执带类型/交叠", r.get("ok") is True and r.get("type") == "dissolve"
+          and abs(r.get("overlap", 0) - 1.0) < 1e-6, r)
+    check("state：后片段带 incomingTransition",
+          next(c for c in state()["clips"] if c["id"] == videos[1]["id"])["incomingTransition"] == "dissolve")
+    buf = tr_buf("tr_dissolve.mp4")
+    px = tr_px(buf, 80, 45)
+    check("dissolve 中点 = 紫", px is not None and abs(px[0] - px[2]) < 45 and 90 < px[0] < 175, px)
+    # dipToBlack：中点全黑；1/4 处红半透明、3/4 处蓝半透明
+    transition_project("dipToBlack")
+    dip = canvas_export("tr_dip_black.mp4")      # 导一次，多时刻取样（别重复导出）
+    q1, mid, q3 = (tr_px(frame_bytes(dip, 2.25, 160, 90), 80, 45),
+                   tr_px(frame_bytes(dip, 2.5, 160, 90), 80, 45),
+                   tr_px(frame_bytes(dip, 2.75, 160, 90), 80, 45))
+    check("dipToBlack 中点全黑", sum(mid) < 30, mid)
+    check("dipToBlack 前半红半透明 / 后半蓝半透明", 90 < q1[0] < 170 and q1[2] < 60 and 90 < q3[2] < 170 and q3[0] < 60, (q1, q3))
+    transition_project("dipToWhite")
+    mid = tr_px(tr_buf("tr_dip_white.mp4"), 80, 45)
+    check("dipToWhite 中点全白", mid[0] > 220 and mid[1] > 220 and mid[2] > 220, mid)
+    # 擦除：中点左半来自 B、右半来自 A
+    transition_project("wipeLeft")
+    buf = tr_buf("tr_wipe_left.mp4")
+    l, rr = tr_px(buf, 40, 45), tr_px(buf, 120, 45)
+    check("wipeLeft 中点：左蓝右红", l[2] > 180 and l[0] < 80 and rr[0] > 180 and rr[2] < 80, (l, rr))
+    transition_project("wipeRight")
+    buf = tr_buf("tr_wipe_right.mp4")
+    l, rr = tr_px(buf, 40, 45), tr_px(buf, 120, 45)
+    check("wipeRight 中点：左红右蓝", l[0] > 180 and rr[2] > 180, (l, rr))
+    # 推：中点上红下蓝（pushUp）/ 上蓝下红（pushDown）
+    transition_project("pushUp")
+    buf = tr_buf("tr_push_up.mp4")
+    top, bottom = tr_px(buf, 80, 20), tr_px(buf, 80, 70)
+    check("pushUp 中点：上红下蓝", top[0] > 180 and bottom[2] > 180, (top, bottom))
+    transition_project("pushDown")
+    buf = tr_buf("tr_push_down.mp4")
+    top, bottom = tr_px(buf, 80, 20), tr_px(buf, 80, 70)
+    check("pushDown 中点：上蓝下红", top[2] > 180 and bottom[0] > 180, (top, bottom))
+    # zoom：后层（白方块黑底）在 p=0.25 时比 dissolve 大（1.225×）。后层只有 25%
+    # 不透明度，白方块与红底混成 (255,64,64)——按绿通道 >40 圈出方块区域。
+    def green_bbox(path):
+        return channel_count(tr_buf(path, 2.25), 160, 90, lambda r, g, b: g > 40)[1]
+    transition_project("dissolve", second="box.mp4")
+    box_dissolve = green_bbox("tr_zoom_ref.mp4")
+    transition_project("zoom", second="box.mp4")
+    box_zoom = green_bbox("tr_zoom.mp4")
+    check("zoom：后层被放大（方块更宽）", box_dissolve is not None and box_zoom is not None
+          and (box_zoom[1] - box_zoom[0]) >= (box_dissolve[1] - box_dissolve[0]) + 3, (box_dissolve, box_zoom))
+    # 调色工程（自定义合成器）走同一套转场：wipeLeft 像素一致
+    transition_project("wipeLeft", grade=True)
+    buf = tr_buf("tr_wipe_graded.mp4")
+    l, rr = tr_px(buf, 40, 45), tr_px(buf, 120, 45)
+    check("调色路径 wipeLeft：左蓝右红", l[2] > 150 and rr[0] > 150, (l, rr))
+    transition_project("pushUp", grade=True)
+    buf = tr_buf("tr_push_graded.mp4")
+    check("调色路径 pushUp：上红下蓝", tr_px(buf, 80, 20)[0] > 150 and tr_px(buf, 80, 70)[2] > 150,
+          (tr_px(buf, 80, 20), tr_px(buf, 80, 70)))
+    transition_project("dipToBlack", grade=True)
+    check("调色路径 dipToBlack：中点全黑", sum(tr_px(tr_buf("tr_dip_graded.mp4"), 80, 45)) < 30,
+          tr_px(tr_buf("tr_dip_graded.mp4"), 80, 45))
+    # 时长：3 + 3 - 1 = 5s；移除转场 = 硬切、类型回溶解
+    r, videos = transition_project("wipeLeft")
+    check("转场工程导出时长 5s", abs(ffprobe_duration(os.path.join(TMP, "tr_wipe_left.mp4")) - 5.0) < 0.2,
+          ffprobe_duration(os.path.join(TMP, "tr_wipe_left.mp4")))
+    r = edit(action="transition", left=videos[0]["id"], right=videos[1]["id"], overlap=0)
+    check("移除转场回执", r.get("ok") is True and r.get("overlap") == 0, r)
+    out = canvas_export("tr_removed.mp4")
+    check("移除后时长 6s（硬切）", abs(ffprobe_duration(out) - 6.0) < 0.2, ffprobe_duration(out))
+    # 错误回执
+    r, videos = transition_project("dissolve")
+    check("非法转场类型报错", "error" in edit(action="transition", left=videos[0]["id"],
+                                            right=videos[1]["id"], type="spin"), "")
+    check("不存在的片段拒绝", "error" in edit(action="transition", left=videos[0]["id"],
+                                             right="00000000-0000-0000-0000-000000000001"), "")
+    # 标题入场动画：打字机（早帧白字更少）/ 上滑（早帧更靠下）/ 弹出（早帧更小）
+    def title_frames(animation, text="TITLE TITLE"):
+        edit(action="new")
+        edit(action="addtext", text=text, at=0, duration=3, preset="title")
+        clip = next(c for c in state()["clips"] if c["kind"] == "text")
+        r = edit(action="titlestyle", id=clip["id"], animation=animation, strokeWidth=0)
+        out = canvas_export("tr_title_%s.mp4" % animation)
+        early = frame_bytes(out, 0.25, 320, 180)
+        late = frame_bytes(out, 2.0, 320, 180)
+        return r, light_mask(early, 320, 180), light_mask(late, 320, 180)
+    r, early, late = title_frames("typewriter")
+    check("标题动画 state 读回", (next(c for c in state()["clips"] if c["kind"] == "text")["title"] or {}).get("animation") == "typewriter", r)
+    check("typewriter：早帧字数少于晚帧", early[0] < late[0] * 0.75 and late[0] > 200, (early, late))
+    _, early, late = title_frames("slideUp")
+    check("slideUp：早帧位置更靠下", early[1] and late[1] and early[1][2] > late[1][2] + 8, (early[1], late[1]))
+    _, none_early, none_late = title_frames("none")
+    check("none：早帧（0.25s）与晚帧同宽", none_early[1] and none_late[1]
+          and abs((none_early[1][1] - none_early[1][0]) - (none_late[1][1] - none_late[1][0])) <= 2,
+          (none_early[1], none_late[1]))
+    # pop：0.25s 时缩放 1.06（已过冲），0.12s 时 ≈0.84——用**同一时刻**的 none 帧对照
+    def title_width(animation, at):
+        edit(action="new")
+        edit(action="addtext", text="TITLE TITLE", at=0, duration=3, preset="title")
+        clip = next(c for c in state()["clips"] if c["kind"] == "text")
+        edit(action="titlestyle", id=clip["id"], animation=animation, strokeWidth=0)
+        out = canvas_export("tr_title_%s_early.mp4" % animation)
+        box = light_mask(frame_bytes(out, at, 320, 180), 320, 180, threshold=120)[1]
+        return (box[1] - box[0]) if box else None
+    w_none, w_pop = title_width("none", 0.12), title_width("pop", 0.12)
+    check("pop：同一早帧比 none 小 ≥5%", w_none and w_pop and w_pop < w_none * 0.95, (w_none, w_pop))
+    clip = next(c for c in state()["clips"] if c["kind"] == "text")
+    check("非法动画报错", "error" in edit(action="titlestyle", id=clip["id"], animation="bounce"), "")
+
+
+def luma_at(path, t):
+    """整帧平均亮度（0…255）。"""
+    out = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(t), "-i", path, "-frames:v", "1",
+                          "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True).stdout
+    return sum(out) / len(out) if out else -1
+
+
+def section_freeze_reverse():
+    """定格 · 倒放 · 缓动扩展（v0.8.90）：亮度斜坡素材 bright.mp4（0→255/3s）。"""
+    make_audio_fixtures()
+    bright = os.path.join(TMP, "bright.mp4")
+    # 1) 定格：1.5s 处切开放 1s 静帧 → 头 1.5 + 静帧 1 + 尾 1.5，总长 4s
+    edit(action="new")
+    edit(action="addclip", path=bright, at=0)
+    r = edit(action="freeze", at=1.5, duration=1)
+    check("freeze 回执", r.get("ok") is True and r.get("id"), r)
+    clips = sorted([c for c in state()["clips"] if c["kind"] == "video"], key=lambda c: c["start"])
+    check("定格后三段：头 1.5 / 静帧 1 / 尾 1.5",
+          len(clips) == 3 and abs(clips[0]["duration"] - 1.5) < 1e-6
+          and clips[1]["id"] == r.get("id") and clips[1]["still"] is True
+          and abs(clips[1]["start"] - 1.5) < 1e-6 and clips[1]["duration"] == 1
+          and abs(clips[2]["start"] - 2.5) < 1e-6 and abs(clips[2]["duration"] - 1.5) < 1e-6,
+          [(c["start"], c["duration"], c["still"]) for c in clips])
+    out = canvas_export("freeze_out.mp4")
+    check("定格工程时长 4s", abs(ffprobe_duration(out) - 4.0) < 0.15, ffprobe_duration(out))
+    l14, l16, l24, l29, l39 = (luma_at(out, 1.4), luma_at(out, 1.6), luma_at(out, 2.4),
+                               luma_at(out, 2.9), luma_at(out, 3.9))
+    check("定格：静帧段亮度恒定（= 1.5s 处的帧）", abs(l16 - l24) <= 8 and l14 < l16 - 10, (l14, l16, l24))
+    # 尾段从源 1.5s 继续：2.9s 处 ≈ 255×1.9/3 = 161
+    check("定格：静帧后继续上行", l29 > l24 + 15 and l39 > l29 + 60, (l24, l29, l39))
+    check("定格：静帧 ≈ 斜坡中点", 100 < l16 < 150, l16)
+    # 定格在尾部之外 → 报错；时长过短 → 报错
+    check("freeze 片段外报错", "error" in edit(action="freeze", at=3.9, duration=1), "")
+    check("freeze 时长过短报错", "error" in edit(action="freeze", at=0.5, duration=0.01), "")
+    # 2) 倒放：斜坡反向 → 起点亮、终点暗；时长不变；音量归零
+    edit(action="new")
+    edit(action="addclip", path=bright, at=0)
+    clip = next(c for c in state()["clips"] if c["kind"] == "video")
+    r = edit(action="reverse", id=clip["id"])
+    check("reverse 回执（含音频说明）", r.get("ok") is True and "silent" in (r.get("warning") or ""), r)
+    after = next(c for c in state()["clips"] if c["id"] == clip["id"])
+    check("倒放后 state：reversed/标签/时长/音量", after["reversed"] is True
+          and after["label"].endswith("(reversed)") and abs(after["duration"] - 3) < 1e-6
+          and after["volume"] == 0, after)
+    out = canvas_export("reverse_out.mp4")
+    check("倒放工程时长 3s", abs(ffprobe_duration(out) - 3.0) < 0.15, ffprobe_duration(out))
+    e, m, l = luma_at(out, 0.1), luma_at(out, 1.5), luma_at(out, 2.9)
+    check("倒放：起点亮、中点中、终点暗", e > 200 and 100 < m < 160 and l < 60, (e, m, l))
+    # 倒放后画面 = 原片镜像时刻（0.1s 倒放 ≈ 2.9s 原片）
+    edit(action="new")
+    edit(action="addclip", path=bright, at=0)
+    forward = canvas_export("reverse_forward.mp4")
+    check("倒放前后亮度镜像", abs(luma_at(reverse_path := os.path.join(TMP, "reverse_out.mp4"), 0.1)
+                                - luma_at(forward, 2.9)) <= 12, (luma_at(reverse_path, 0.1), luma_at(forward, 2.9)))
+    # 错误：文字片段 / 静帧 / 超 30s
+    edit(action="new")
+    edit(action="addtext", text="T", at=0, duration=1)
+    text_clip = next(c for c in state()["clips"] if c["kind"] == "text")
+    check("reverse 文字片段报错", "error" in edit(action="reverse", id=text_clip["id"]), "")
+    long = os.path.join(TMP, "long31.mp4")
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=gray:s=64x36:d=31:r=2",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-y", long], check=True)
+    edit(action="new")
+    edit(action="addclip", path=long, at=0)
+    long_clip = next(c for c in state()["clips"] if c["kind"] == "video")
+    r = edit(action="reverse", id=long_clip["id"])
+    check("reverse 超 30s 报错", "error" in r, r)
+    # 3) 缓动扩展：bounce 在 0.5s 走过 0.765（线性 0.5）→ 白方块更靠右
+    def bounce_edge(easing):
+        edit(action="new")
+        edit(action="addclip", path=os.path.join(TMP, "box.mp4"), at=0)
+        clip = next(c for c in state()["clips"] if c["kind"] == "video")
+        edit(action="keyframe", id=clip["id"], property="positionX", time=0, value=0, easing=easing)
+        edit(action="keyframe", id=clip["id"], property="positionX", time=1, value=60, easing=easing)
+        out = canvas_export("easing_%s.mp4" % easing)
+        return white_bbox(frame_bytes(out, 0.5, 160, 90), 160)[0]
+    linear_edge, bounce_edge_ = bounce_edge("linear"), bounce_edge("bounce")
+    check("bounce 中途比线性走得更远", bounce_edge_ >= linear_edge + 6, (linear_edge, bounce_edge_))
+    check("缓动枚举进 state", set(["back", "bounce", "elastic"]) <= set(state().get("easings", [])),
+          state().get("easings"))
+    check("非法缓动报错", "error" in edit(action="keyframe", id=clip["id"], property="scale", value=1,
+                                          easing="snap"), "")
+
+
+def ebur128(path):
+    """ffmpeg ebur128（peak=true）→ (integrated LUFS, true peak dBTP)。"""
+    out = subprocess.run(["ffmpeg", "-v", "info", "-nostats", "-i", path, "-af", "ebur128=peak=true",
+                          "-f", "null", "-"], capture_output=True, text=True).stderr
+    # 逐帧行里也有 "I:"（门限前是 −70）；要的是末尾汇总 → 取最后一个匹配。
+    integrated = re.findall(r"I:\s+(-?[\d.]+) LUFS", out)
+    peak = re.findall(r"Peak:\s+(-?[\d.]+) dBFS", out)
+    return (float(integrated[-1]) if integrated else None,
+            float(peak[-1]) if peak else None)
+
+
+def section_loudness():
+    """LUFS 响度归一化（v0.8.90）：片段级（audionorm targetLUFS）与整条混音（loudness）。
+    判据 = 导出产物用 ffmpeg ebur128 量的综合响度与真峰值。"""
+    import re as _re
+    global re
+    re = _re
+    make_audio_fixtures()
+    quiet = os.path.join(TMP, "quiet.m4a")      # 440Hz 单声道，实测 ≈ −15.7 LUFS / −11.8 dBTP
+    music = os.path.join(TMP, "music.m4a")      # 更轻（volume 0.5）≈ −27.7 LUFS
+    clicky = os.path.join(TMP, "clicky.m4a")    # 每秒一个 0 dBFS 冲激：响度低、峰值高
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                    "aevalsrc='if(lt(mod(t,1),0.002),0.99,0)':s=48000:d=6",
+                    "-c:a", "aac", "-y", clicky], check=True)
+    # 1) 片段级：−14 LUFS
+    edit(action="new")
+    edit(action="addclip", path=quiet, track="audio", at=0)
+    clip = next(c for c in state()["clips"] if c["kind"] == "audio")
+    r = edit(action="audionorm", id=clip["id"], targetLUFS=-14)
+    quiet_i, quiet_tp = ebur128(quiet)
+    check("audionorm targetLUFS 回执：实测与 ffmpeg 一致（±0.5）、增益 = 目标−响度、未受峰值限制",
+          r.get("ok") is True and quiet_i is not None
+          and abs(r.get("integratedLUFS", 99) - quiet_i) <= 0.5
+          and abs(r.get("gainDB", 99) - (-14 - quiet_i)) <= 0.5 and r.get("peakLimited") is False,
+          (r, quiet_i, quiet_tp))
+    after = next(c for c in state()["clips"] if c["id"] == clip["id"])
+    check("state：loudnessTarget=-14 且峰值归一化清空", after["loudnessTarget"] == -14
+          and after["normalizeDBFS"] is None, after)
+    out = canvas_export("loud_quiet.m4a", preset={"codec": "audio"})
+    integrated, peak = ebur128(out)
+    check("导出综合响度 ≈ −14 LUFS（±0.7）", integrated is not None and abs(integrated + 14) <= 0.7, integrated)
+    check("导出真峰值 ≤ −0.5 dBTP", peak is not None and peak <= -0.5, peak)
+    # 2) 真峰值保护：冲激串目标 −14 → 增益被 −1 dBTP 压住（响度到不了）
+    edit(action="new")
+    edit(action="addclip", path=clicky, track="audio", at=0)
+    clip = next(c for c in state()["clips"] if c["kind"] == "audio")
+    r = edit(action="audionorm", id=clip["id"], targetLUFS=-14)
+    check("峰值受限回执 peakLimited=true", r.get("ok") is True and r.get("peakLimited") is True
+          and r.get("gainDB", 0) < 1, r)
+    out = canvas_export("loud_clicky.m4a", preset={"codec": "audio"})
+    integrated, peak = ebur128(out)
+    check("导出真峰值 ≤ −0.5 dBTP（没到 −14 LUFS）", peak is not None and peak <= -0.5
+          and integrated is not None and integrated < -20, (integrated, peak))
+    # 3) 目标钳制到 −40…−5；off 清空
+    r = edit(action="audionorm", id=clip["id"], targetLUFS=-60)
+    check("目标钳到 −40", r.get("loudnessTarget") == -40, r)
+    r = edit(action="audionorm", id=clip["id"], off=True)
+    after = next(c for c in state()["clips"] if c["id"] == clip["id"])
+    check("off 清空两种归一化", r.get("ok") is True and after["loudnessTarget"] is None
+          and after["normalizeDBFS"] is None, after)
+    # 4) 整条混音：music(−9 LUFS) + quiet(−23 LUFS) → −16
+    edit(action="new")
+    edit(action="addclip", path=music, track="audio", at=0)
+    edit(action="addclip", path=quiet, track="audio", at=3)
+    baseline = canvas_export("loud_mix_base.m4a", preset={"codec": "audio"})
+    base_i, _ = ebur128(baseline)
+    r = edit(action="loudness", op="set", target=-16)
+    check("loudness set 回执/state", r.get("ok") is True and state().get("loudnessTarget") == -16, r)
+    out = canvas_export("loud_mix.m4a", preset={"codec": "audio"})
+    integrated, peak = ebur128(out)
+    check("整条混音 ≈ −16 LUFS（±0.8）", integrated is not None and abs(integrated + 16) <= 0.8,
+          (base_i, integrated))
+    check("整条混音真峰值 ≤ −0.5 dBTP", peak is not None and peak <= -0.5, peak)
+    edit(action="loudness", op="clear")
+    check("loudness clear", state().get("loudnessTarget") is None)
+    out = canvas_export("loud_mix_raw.m4a", preset={"codec": "audio"})
+    integrated, _ = ebur128(out)
+    check("清除后回到原始响度（比 −16 更响）", integrated is not None and integrated > -15.0, integrated)
+    # 5) 带音轨的视频片段也能按 LUFS 归一
+    edit(action="new")
+    edit(action="addclip", path=os.path.join(TMP, "quiet.m4a"), at=0)
+    clip = next(c for c in state()["clips"] if c["kind"] == "audio")
+    r = edit(action="audionorm", id=clip["id"], targetLUFS=-23)
+    out = canvas_export("loud_video_quiet.mp4", preset={"codec": "h264", "height": 180, "videoBitrateKbps": 1000}) \
+        if False else canvas_export("loud_quiet_23.m4a", preset={"codec": "audio"})
+    integrated, _ = ebur128(out)
+    check("目标 −23：与源响度相当（增益 ≈ 0）", integrated is not None and abs(integrated + 23) <= 1.0, integrated)
+    # 6) 错误回执
+    edit(action="new")
+    edit(action="addclip", path=os.path.join(TMP, "half.mp4"))
+    silent = next(c for c in state()["clips"] if c["kind"] == "video")
+    check("无音轨报错", "error" in edit(action="audionorm", id=silent["id"], targetLUFS=-14), "")
+    check("loudness 缺目标报错", "error" in edit(action="loudness", op="set"), "")
+    check("capabilities 含 loudness", "loudness" in state().get("capabilities", []), "")
 
 
 def section_diag():

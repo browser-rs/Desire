@@ -245,3 +245,39 @@ markers 17 / proxy 13 / export 20 / diag 6 全绿；Release clean 零警告；�
 激活后单独复跑 37/37——非激活实例的导出会停，属环境）；Release clean 零警告；
 契约漂移 39/39/39。
 **待办**：批 2（转场库+文字动画 → 定格/倒放/缓动 → LUFS）。
+
+## 批 2 实施记录（2026-11-30，件 5 + 件 7 + 件 6 完成）
+
+**件 5 转场库 + 标题动画**
+- `Clip.incomingTransition`（挂在后片段）：dissolve / dipToBlack / dipToWhite / wipeLeft /
+  wipeRight / pushUp / pushDown / zoom；纯函数 `transitionFrame(type, progress)` 给出两层
+  的透明度/位移/缩放/擦除比例，`layerSamples` 在渲染空间叠加——内置与调色两条路径同一套
+  几何。擦除 = 采样带可见区（内置 `addCropRectangleRamp` 30fps 采样、CI 按采样插值）；
+  闪黑/闪白 = 指令级底色（转场终点必须是指令边界）。
+- **类型必须直写数组**（`setIncomingTransition`）：交叠形成后 `upsertClip` 把右片段当冲突
+  拒掉——E2E 八种转场全渲染成溶解才发现。
+- 标题入场动画 `TitleStyle.animation`（typewriter / slideUp / pop，前 0.8s；排版按全文算、
+  只画前缀；进缓存键）。UI：片段行转场类型胶囊、标题检查器动画选择。
+- E2E `transitions` 节 44/44（八种中点像素、调色路径三种、时长/移除、标题动画四帧）。
+
+**件 7 定格 · 倒放 · 缓动**
+- 定格：`freezeFrame` 纯函数 = split + 插静帧 + 同轨后移；静帧来自 `frameImage(fullResolution)`
+  的画布原分辨率 PNG，走图片片段烘焙管线。
+- 倒放 `VideoReverse`：AppleProRes422LPCM 全帧内中间文件 → 读压缩采样 → 倒序重排
+  时间戳直通写 .mov；≤30s；音频不倒放（音量归零、回执 warning）。
+- 缓动新增 back / bounce / elastic（端点显式钉死：多项式在 0/1 有 ~1e-16 残差）。
+- E2E `freeze_reverse` 节 23/23。
+
+**件 6 LUFS 响度**
+- `LoudnessCore`（Foundation）：K 加权（48k 用 BS.1770 系数表，其他采样率 RBJ 设计——
+  在 997Hz 差 0.26 dB，探针实证）、400ms/75% 块、绝对/相对门限、4× windowed-sinc 过采样
+  真峰值（Catmull-Rom 对 3 样本/周期正弦只能回到采样峰值，探针实证）。
+- harness：标准校准信号（立体声 997Hz@−23 dBFS）→ −23 LUFS ±0.1、单声道低 3.01、门限、
+  真峰值、增益约束。
+- 应用：`AudioLoudness` 读 PCM 拆通道（按路径+区间缓存）；片段级 `audionorm targetLUFS`
+  （按实际源区间测）；整条混音 `loudness {target}` 导出两遍（`composed(for:)` 先测后
+  `masterGain` 重合成；预览不应用）。**不做限幅**：真峰值 ≤ −1 dBTP 约束，`peakLimited`
+  回执说明。E2E `loudness` 节 23/23（导出产物 ffmpeg ebur128 对照 ±0.7 LU、真峰值）。
+
+**闸门**：harness 4384/0；16 个 VideoPro 节全绿；Release clean 零警告；契约漂移 43/43/43。
+**待办**：批 3（契约扩面 → E60–E65 → 出片配方）。

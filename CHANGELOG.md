@@ -5,6 +5,12 @@
 - VideoPro 构图：片段级适配模式（留边 fit / 铺满裁边 fill / 拉伸 stretch）、水平/垂直镜像、四边裁切（源画面比例，单边 ≤45%、对边之和 <50%）。横屏素材进竖屏画布不再只能黑边——fill 一键铺满；裁切与关键帧、调色共存，预览与导出同一条几何。Agent/桥 `setclip` 新增 `fit/flipH/flipV/crop`，检查器新增构图行（适配 / 镜像 / 裁切滑块）。
 - VideoPro 混合模式：片段级 normal / multiply / screen / overlay / darken / lighten / add / softLight / hardLight，叠在下方图层与画布底色上（logo、贴纸、纹理叠加）。`setclip blend` 可设；非 normal 时与调色同走自定义合成器。注意 Core Image 的混合滤镜在线性工作空间里计算，叠加结果与伽马空间的手推公式不同（属预期）。
 - VideoPro 图片片段：PNG/JPEG/HEIC 静态图进视频轨（`addimage`，或 `addclip` 自动识别），默认 3 秒、可改时长；导入即按画布长边降采样（≤2× 画布），烘焙成静帧小视频段——fit/fill/裁切/混合/关键帧（Ken Burns 运镜）/调色/导出预设全部可用；带 alpha 的 logo 走 ProRes 4444 保透明，可叠在第二条视频轨上。素材池与画布采纳同样认识图片。
+- VideoPro 转场库：交叉溶解之外新增闪黑、闪白、左/右擦除、上推/下推、缩放七种转场（`transition {left, right, type}`；片段行的转场胶囊可切换类型）。转场按交叠区间生效，内置与调色两条合成路径同一套几何；闪黑/闪白的中点露转场底色，擦除用裁切矩形坡逐帧推进。标题设计器新增入场动画：打字机 / 上滑 / 弹出（前 0.8 秒，淡入淡出照旧）。
+- VideoPro 定格 · 倒放 · 缓动：`freeze` 在任意时刻切开片段插入画布原分辨率的静帧（后续片段自动后移）；`reverse` 把 ≤30 秒的视频片段倒放（先转全帧内 ProRes 再倒序直通，终稿不重编码；音频不倒放，片段静音）；关键帧缓动新增 back / bounce / elastic 三种带过冲的曲线。
+- VideoPro LUFS 响度归一化（ITU-R BS.1770-4）：片段级 `audionorm targetLUFS`（按片段实际用到的源区间测综合响度，与 ffmpeg ebur128 对照一致）与整条混音 `loudness {target}`（导出两遍：先测混音再整体加增益；预览不应用）。增益受真峰值 ≤ −1 dBTP 约束，**不做限幅**——冲激类素材会以"响度到不了目标"换取不削波，回执里 `peakLimited` 说明。内置 4× 过采样真峰值估计与 K 加权（48 kHz 用标准系数表）。
+
+
+
 
 
 

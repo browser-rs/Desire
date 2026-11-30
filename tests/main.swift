@@ -9025,8 +9025,152 @@ func testMediaEditCore() {
     if let legacyClip = try? JSONDecoder().decode(TimelineCore.Clip.self, from: Data(legacyClipJSON.utf8)) {
         check("图片：旧片段缺键 isStill=nil → false", !legacyClip.still)
     } else { check("图片：旧片段缺键 isStill=nil → false", false) }
-          && TimelineCore.TransitionType.dipToWhite.backgroundColor == (1, 1, 1)
+    // ---- 转场库（v0.8.90）----
+    check("转场：八种类型编解码", {
+        let types = TimelineCore.TransitionType.allCases
+        guard types.count == 8, let data = try? JSONEncoder().encode(types),
+              let back = try? JSONDecoder().decode([TimelineCore.TransitionType].self, from: data) else { return false }
+        return back == types
+    }())
+    let dissolveMid = TimelineCore.transitionFrame(.dissolve, progress: 0.5)
+    check("转场：dissolve 中点 = 后层半透明、前层不动",
+          dissolveMid.outgoingOpacity == 1 && abs(dissolveMid.incomingOpacity - 0.5) < 1e-9
+          && dissolveMid.incomingOffset == (0, 0) && dissolveMid.incomingScale == 1 && dissolveMid.incomingWipe == nil)
+    let dipStart = TimelineCore.transitionFrame(.dipToBlack, progress: 0.25)
+    let dipMid = TimelineCore.transitionFrame(.dipToBlack, progress: 0.5)
+    let dipEnd = TimelineCore.transitionFrame(.dipToBlack, progress: 0.75)
+    check("转场：dipToBlack 前半压前层、后半起后层、中点全黑",
+          abs(dipStart.outgoingOpacity - 0.5) < 1e-9 && dipStart.incomingOpacity == 0
+          && dipMid.outgoingOpacity == 0 && dipMid.incomingOpacity == 0
+          && dipEnd.outgoingOpacity == 0 && abs(dipEnd.incomingOpacity - 0.5) < 1e-9)
+    check("转场：dipToWhite 中点也全透明（底色由指令提供）",
+          TimelineCore.transitionFrame(.dipToWhite, progress: 0.5).incomingOpacity == 0
+          && TimelineCore.transitionFrame(.dipToWhite, progress: 0.5).outgoingOpacity == 0)
+    let wipeMid = TimelineCore.transitionFrame(.wipeLeft, progress: 0.5)
+    check("转场：wipeLeft 中点露出左半、两层不透明",
+          abs((wipeMid.incomingWipe ?? -1) - 0.5) < 1e-9 && wipeMid.incomingOpacity == 1
+          && wipeMid.outgoingOpacity == 1)
+    check("转场：wipeRight 从右侧露", TimelineCore.transitionFrame(.wipeRight, progress: 0.5).incomingWipe.map { abs($0 - 0.5) < 1e-9 } == true)
+    let pushStart = TimelineCore.transitionFrame(.pushUp, progress: 0)
+    let pushMid = TimelineCore.transitionFrame(.pushUp, progress: 0.5)
+    let pushEnd = TimelineCore.transitionFrame(.pushUp, progress: 1)
+    check("转场：pushUp 后层从下方推入、前层向上推出",
+          abs(pushStart.incomingOffset.y - 1) < 1e-9 && pushStart.outgoingOffset == (0, 0)
+          && abs(pushMid.incomingOffset.y - 0.5) < 1e-9 && abs(pushMid.outgoingOffset.y + 0.5) < 1e-9
+          && pushEnd.incomingOffset == (0, 0) && abs(pushEnd.outgoingOffset.y + 1) < 1e-9)
+    check("转场：pushDown 方向相反", abs(TimelineCore.transitionFrame(.pushDown, progress: 0.5).incomingOffset.y + 0.5) < 1e-9)
+    let zoomStart = TimelineCore.transitionFrame(.zoom, progress: 0)
+    check("转场：zoom 后层从 1.3× 缩回、同时淡入", abs(zoomStart.incomingScale - 1.3) < 1e-9 && zoomStart.incomingOpacity == 0
+          && TimelineCore.transitionFrame(.zoom, progress: 1).incomingScale == 1)
+    let clampedProgress = TimelineCore.transitionFrame(.dissolve, progress: 2)
+    check("转场：进度钳到 0…1", clampedProgress.incomingOpacity == 1)
+    check("转场：需要底色的类型", TimelineCore.TransitionType.dipToBlack.backgroundColor?.red == 0
+          && TimelineCore.TransitionType.dipToBlack.backgroundColor?.blue == 0
+          && TimelineCore.TransitionType.dipToWhite.backgroundColor?.red == 1
+          && TimelineCore.TransitionType.dipToWhite.backgroundColor?.blue == 1
           && TimelineCore.TransitionType.wipeLeft.backgroundColor == nil)
+    check("转场：擦除矩形", {
+        guard let left = TimelineCore.wipeRect(fraction: 0.5, type: .wipeLeft, width: 320, height: 180),
+              let right = TimelineCore.wipeRect(fraction: 0.25, type: .wipeRight, width: 320, height: 180) else { return false }
+        return left.x == 0 && left.width == 160 && right.x == 240 && right.width == 80
+            && TimelineCore.wipeRect(fraction: 1, type: .wipeLeft, width: 320, height: 180) == nil
+            && TimelineCore.wipeRect(fraction: 0.5, type: .dissolve, width: 320, height: 180) == nil
+    }())
+    check("转场：类型挂在后片段 + 缺键解码为溶解", {
+        var project = TimelineCore.Project()
+        project.tracks[1].clips.append(TimelineCore.Clip(start: 0, duration: 3, sourceURL: URL(fileURLWithPath: "/tmp/a.mp4")))
+        guard let next = TimelineCore.updateClip(in: project, clipID: project.tracks[1].clips[0].id, {
+            $0.incomingTransition = .wipeLeft
+        }), let data = try? JSONEncoder().encode(next),
+              let back = try? JSONDecoder().decode(TimelineCore.Project.self, from: data) else { return false }
+        return back.tracks[1].clips[0].incomingTransition == .wipeLeft
+            && project.tracks[1].clips[0].incomingTransition == nil
+    }())
+    check("转场：标题动画进缓存键", {
+        var base = TimelineCore.TitleStyle.legacy
+        let key = base.cacheKey
+        base.animation = .typewriter
+        return base.cacheKey != key && TimelineCore.TitleAnimation.allCases.count == 4
+    }())
+    // ---- 缓动扩展 · 定格（v0.8.90）----
+    let backEasing = TimelineCore.Keyframe.Easing.back
+    check("缓动 back：端点 0/1、中途过冲 >1", backEasing.apply(0) == 0
+        && abs(backEasing.apply(1) - 1) < 1e-9 && backEasing.apply(0.6) > 1.05)
+    let bounceEasing = TimelineCore.Keyframe.Easing.bounce
+    check("缓动 bounce：端点 0/1、全程在 0…1", bounceEasing.apply(0) == 0
+        && abs(bounceEasing.apply(1) - 1) < 1e-9
+        && (1...40).allSatisfy { (0.0...1.0).contains(bounceEasing.apply(Double($0) / 40)) })
+    let elasticEasing = TimelineCore.Keyframe.Easing.elastic
+    check("缓动 elastic：端点 0/1、中途振荡超过 1", elasticEasing.apply(0) == 0
+        && abs(elasticEasing.apply(1) - 1) < 1e-9
+        && (1...40).contains { elasticEasing.apply(Double($0) / 40) > 1.0 })
+    check("缓动：进度钳制", backEasing.apply(-1) == 0 && abs(backEasing.apply(2) - 1) < 1e-9)
+    var freezeProject = TimelineCore.Project()
+    freezeProject.tracks[1].clips = [
+        TimelineCore.Clip(start: 0, duration: 3, sourceStart: 0.5, sourceURL: URL(fileURLWithPath: "/tmp/a.mp4")),
+        TimelineCore.Clip(start: 3, duration: 2, sourceURL: URL(fileURLWithPath: "/tmp/b.mp4")),
+    ]
+    let freezeURL = URL(fileURLWithPath: "/tmp/freeze.png")
+    if let (frozen, stillID) = TimelineCore.freezeFrame(in: freezeProject, at: 1.5, duration: 1,
+                                                         imageURL: freezeURL) {
+        let clips = frozen.tracks[1].clips.sorted { $0.start < $1.start }
+        check("定格：头 1.5 + 静帧 1 + 尾 1.5 + 后邻后移到 4",
+              clips.count == 4 && abs(clips[0].duration - 1.5) < 1e-9
+              && clips[1].id == stillID && clips[1].still && clips[1].duration == 1
+              && clips[1].start == 1.5 && clips[1].sourceURL == freezeURL
+              && clips[2].start == 2.5 && abs(clips[2].duration - 1.5) < 1e-9
+              && clips[3].start == 4 && clips[3].duration == 2)
+        check("定格：尾段源入点按偏移推进", abs(clips[2].sourceStart - 2.0) < 1e-9
+              && abs(clips[0].sourceStart - 0.5) < 1e-9)
+    } else { check("定格：头 1.5 + 静帧 1 + 尾 1.5 + 后邻后移到 4", false) }
+    check("定格：时刻不在片段内 → nil",
+          TimelineCore.freezeFrame(in: freezeProject, at: 10, duration: 1, imageURL: freezeURL) == nil)
+    check("定格：时长过短 → nil",
+          TimelineCore.freezeFrame(in: freezeProject, at: 1.5, duration: 0.01, imageURL: freezeURL) == nil)
+    check("定格：原工程不变", freezeProject.tracks[1].clips.count == 2)
+    // ---- LUFS 响度（v0.8.90，ITU-R BS.1770-4）----
+    let kCoeffs = LoudnessCore.kFilterCoefficients(sampleRate: 48000)
+    let specB1 = [1.53512485958697, -2.69169618940638, 1.19839281085285]
+    let specA1 = [1.0, -1.69065929318241, 0.73248077421585]
+    check("LUFS：K 滤波级 1 系数 = BS.1770 表（48k）",
+          zip(kCoeffs[0].b, specB1).allSatisfy { abs($0 - $1) < 2e-4 }
+          && zip(kCoeffs[0].a, specA1).allSatisfy { abs($0 - $1) < 2e-4 })
+    let specB2 = [1.0, -2.0, 1.0], specA2 = [1.0, -1.99004745483398, 0.99007225036621]
+    check("LUFS：K 滤波级 2 系数 = BS.1770 表（48k）",
+          zip(kCoeffs[1].b, specB2).allSatisfy { abs($0 - $1) < 2e-4 }
+          && zip(kCoeffs[1].a, specA2).allSatisfy { abs($0 - $1) < 2e-4 })
+    let sampleRate = 48000.0
+    let sampleCount = Int(sampleRate * 3)
+    let sineAmplitude = pow(10, -23.0 / 20)
+    let sine = (0..<sampleCount).map { Float(sineAmplitude * sin(2 * Double.pi * 997 * Double($0) / sampleRate)) }
+    let stereoLoud = LoudnessCore.measure(channels: [sine, sine], sampleRate: sampleRate)
+    check("LUFS：立体声 997Hz@-23dBFS → -23 LUFS ±0.1", abs(stereoLoud.integrated + 23.0) <= 0.1)
+    check("LUFS：块数 = 3s/0.1s − 3 = 27 且全部过门限", stereoLoud.gatedBlocks == 27)
+    let monoLoud = LoudnessCore.measure(channels: [sine], sampleRate: sampleRate)
+    check("LUFS：单声道同信号低 3.01 LU", abs((monoLoud.integrated - stereoLoud.integrated) + 3.01) < 0.05)
+    check("LUFS：真峰值 ≈ -23 dBTP 且不低于采样峰值",
+          abs(stereoLoud.truePeak + 23.0) < 0.3 && stereoLoud.truePeak >= stereoLoud.samplePeak - 1e-9)
+    let silentLoud = LoudnessCore.measure(
+        channels: [[Float]](repeating: [Float](repeating: 0, count: sampleCount), count: 1),
+        sampleRate: sampleRate)
+    check("LUFS：静音 = 绝对门限 -70", silentLoud.integrated == -70 && silentLoud.gatedBlocks == 0)
+    var withSilence = sine
+    withSilence.append(contentsOf: [Float](repeating: 0, count: Int(sampleRate * 7)))
+    let gatedLoud = LoudnessCore.measure(channels: [withSilence, withSilence], sampleRate: sampleRate)
+    // 跨越静音边界的 3 个块仍在相对门限之上（BS.1770 的固有行为，ffmpeg 同样如此）
+    check("LUFS：静音段被门限排除（仍 ≈ -23 ±0.5）", abs(gatedLoud.integrated + 23.0) <= 0.5
+          && gatedLoud.gatedBlocks < 97)
+    check("LUFS：增益 = 目标 − 响度，受真峰值 ≤ −1 dBTP 约束",
+          abs(LoudnessCore.normalizationGain(integrated: -23, truePeak: -23, target: -14) - 9) < 1e-9
+          && abs(LoudnessCore.normalizationGain(integrated: -23, truePeak: -23, target: 0) - 22) < 1e-9)
+    check("LUFS：门限以下不给增益",
+          LoudnessCore.normalizationGain(integrated: -70, truePeak: -40, target: -14) == 0)
+    check("LUFS：44.1k 系数有限",
+          LoudnessCore.kFilterCoefficients(sampleRate: 44100).flatMap { $0.b + $0.a }.allSatisfy(\.isFinite))
+    // 样本间的峰：16 kHz 正弦在 48 kHz 下只有 3 样本/周期，采样峰值 0.866、真峰值 1.0
+    let sixteen = (0..<4800).map { Float(sin(2 * Double.pi * Double($0) / 3)) }
+    let interpolatedPeak = LoudnessCore.truePeakRaw([sixteen], oversample: 4)
+    check("LUFS：4× 过采样真峰值回到 ~1.0（采样峰值只有 0.866）", interpolatedPeak > 0.98 && interpolatedPeak < 1.12)
 
     // ---- 标记与精剪（v0.8.89）----
     var marked = TimelineCore.Project()

@@ -34,6 +34,8 @@ struct GradedLayerSample: Sendable {
     let tick: Int
     let transform: CGAffineTransform
     let opacity: Float
+    /// 擦除转场的可见区（有效源坐标；nil = 全露）。与静态裁切矩形叠加（先裁后擦）。
+    var wipe: GradedCropRect? = nil
 }
 
 /// 自定义指令：协议要求之外，带着本段全部图层数据。
@@ -67,14 +69,25 @@ final class GradedCompositionInstruction: NSObject, AVVideoCompositionInstructio
         self.requiredSourceTrackIDs = nil
     }
 
-    /// 在 time 处插值出某层的 transform/opacity（采样外钳到首尾）。
+    /// 在 time 处插值出某层的 transform/opacity/擦除区（采样外钳到首尾）。
     static func interpolate(_ samples: [GradedLayerSample], tick: Int)
-        -> (transform: CGAffineTransform, opacity: Float) {
+        -> (transform: CGAffineTransform, opacity: Float, wipe: GradedCropRect?) {
         guard let first = samples.first, let last = samples.last else {
-            return (.identity, 1)
+            return (.identity, 1, nil)
         }
-        if tick <= first.tick { return (first.transform, first.opacity) }
-        if tick >= last.tick { return (last.transform, last.opacity) }
+        if tick <= first.tick { return (first.transform, first.opacity, first.wipe) }
+        if tick >= last.tick { return (last.transform, last.opacity, last.wipe) }
+        func lerpRect(_ a: GradedCropRect?, _ b: GradedCropRect?, _ f: Double) -> GradedCropRect? {
+            switch (a, b) {
+            case let (x?, y?):
+                return GradedCropRect(x: x.x + (y.x - x.x) * f, y: x.y + (y.y - x.y) * f,
+                                      width: x.width + (y.width - x.width) * f,
+                                      height: x.height + (y.height - x.height) * f)
+            case (nil, let b?): return f < 0.5 ? nil : b
+            case (let a?, nil): return f < 0.5 ? a : nil
+            default: return nil
+            }
+        }
         for index in 1..<samples.count {
             let a = samples[index - 1], b = samples[index]
             if tick >= a.tick, tick <= b.tick {
@@ -88,11 +101,12 @@ final class GradedCompositionInstruction: NSObject, AVVideoCompositionInstructio
                         d: a.transform.d + (b.transform.d - a.transform.d) * f,
                         tx: a.transform.tx + (b.transform.tx - a.transform.tx) * f,
                         ty: a.transform.ty + (b.transform.ty - a.transform.ty) * f),
-                    a.opacity + (b.opacity - a.opacity) * Float(f)
+                    a.opacity + (b.opacity - a.opacity) * Float(f),
+                    lerpRect(a.wipe, b.wipe, Double(f))
                 )
             }
         }
-        return (last.transform, last.opacity)
+        return (last.transform, last.opacity, last.wipe)
     }
 }
 
@@ -148,6 +162,12 @@ final class GradedVideoCompositor: NSObject, AVVideoCompositing {
                 }
                 let state = GradedCompositionInstruction.interpolate(layer.samples, tick: tick)
                 if state.opacity <= 0 { continue }
+                // 擦除转场（v0.8.90）：只裁不移（遮罩语义，坐标保持在有效画面里）。
+                if let wipe = state.wipe, image.extent.width > 0, image.extent.height > 0 {
+                    let h = image.extent.height
+                    image = image.cropped(to: CGRect(x: wipe.x, y: h - wipe.y - wipe.height,
+                                                     width: wipe.width, height: wipe.height))
+                }
                 let height = image.extent.height
                 let toAVF = CGAffineTransform(scaleX: 1, y: -1).translatedBy(x: 0, y: -height)
                 image = image.transformed(by: toAVF)

@@ -95,6 +95,20 @@ struct MultiTrackEditorView: View {
         }
     }
 
+    /// 转场类型名（v0.8.90）。
+    static func transitionTitle(_ type: TimelineCore.TransitionType) -> String {
+        switch type {
+        case .dissolve: return String(localized: "Dissolve")
+        case .dipToBlack: return String(localized: "Dip to Black")
+        case .dipToWhite: return String(localized: "Dip to White")
+        case .wipeLeft: return String(localized: "Wipe Left")
+        case .wipeRight: return String(localized: "Wipe Right")
+        case .pushUp: return String(localized: "Push Up")
+        case .pushDown: return String(localized: "Push Down")
+        case .zoom: return String(localized: "Zoom")
+        }
+    }
+
     private var presetSummary: String {
         let height = store.exportTargetHeight.map { "\(Int($0))p" }
             ?? String(localized: "Source Resolution")
@@ -661,6 +675,33 @@ struct MultiTrackEditorView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.mini)
+                // 转场类型（v0.8.90）：有交叠时可选八种之一
+                if let incoming = store.successor(of: clip.id),
+                   TimelineCore.crossDissolve(after: clip.id, in: store.project) > 0 {
+                    Menu {
+                        ForEach(TimelineCore.TransitionType.allCases, id: \.rawValue) { type in
+                            Button {
+                                store.setTransitionType(of: incoming.id, type: type)
+                            } label: {
+                                if type == (incoming.incomingTransition ?? .dissolve) {
+                                    Label(Self.transitionTitle(type), systemImage: "checkmark")
+                                } else {
+                                    Text(Self.transitionTitle(type))
+                                }
+                            }
+                        }
+                    } label: {
+                        Text(Self.transitionTitle(incoming.incomingTransition ?? .dissolve))
+                            .font(.system(size: 10, weight: .medium))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Capsule().fill(Color.secondary.opacity(0.14)))
+                    }
+                    .menuStyle(.button)
+                    .buttonStyle(.borderless)
+                    .fixedSize()
+                    .help(String(localized: "Transition type into the next clip"))
+                }
             }
             // 速度（0.25×–4×；改完提交重定时）
             HStack(spacing: 5) {
@@ -1594,6 +1635,9 @@ private enum KeyframePropertyUI {
         case .easeOut: return String(localized: "Ease Out")
         case .easeInOut: return String(localized: "Ease In-Out")
         case .hold: return String(localized: "Hold")
+        case .back: return String(localized: "Back")
+        case .bounce: return String(localized: "Bounce")
+        case .elastic: return String(localized: "Elastic")
         }
     }
 
@@ -1901,6 +1945,15 @@ private struct TitleInspector: View {
                                 "Futura", "Impact", "Menlo", "Songti SC", "STKaiti"]
     private static let weights = ["Regular", "Medium", "Semibold", "Bold"]
 
+    static func animationTitle(_ animation: TimelineCore.TitleAnimation) -> String {
+        switch animation {
+        case .none: return String(localized: "None")
+        case .typewriter: return String(localized: "Typewriter")
+        case .slideUp: return String(localized: "Slide Up")
+        case .pop: return String(localized: "Pop")
+        }
+    }
+
     private func presetTitle(_ preset: TimelineCore.TitlePreset) -> String {
         switch preset {
         case .none: return String(localized: "Default")
@@ -2029,6 +2082,20 @@ private struct TitleInspector: View {
                             Image(systemName: "text.alignright").tag(TimelineCore.TitleStyle.Alignment.trailing)
                         }
                         .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .frame(width: 110)
+                    }
+                    // 入场动画（v0.8.90）
+                    HStack(spacing: 6) {
+                        Text(String(localized: "Animation")).font(.system(size: 9.5))
+                            .foregroundStyle(.secondary).frame(width: 62, alignment: .leading)
+                        Picker("", selection: Binding(
+                            get: { style.animation ?? TimelineCore.TitleAnimation.none },
+                            set: { set(\.animation, $0 == TimelineCore.TitleAnimation.none ? nil : $0) })) {
+                            ForEach(TimelineCore.TitleAnimation.allCases, id: \.rawValue) { animation in
+                                Text(TitleInspector.animationTitle(animation)).tag(animation)
+                            }
+                        }
                         .labelsHidden()
                         .frame(width: 110)
                     }

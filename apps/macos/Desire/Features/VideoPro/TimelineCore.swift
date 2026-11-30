@@ -51,6 +51,9 @@ nonisolated enum TimelineCore {
         var titleStyle: TitleStyle?
         /// 音频归一化目标（dBFS；nil = 不归一化）。构建混音时按源峰值算增益。
         var normalizeDBFS: Double?
+        /// 响度归一化目标（LUFS，v0.8.90；nil = 不启用）。与 normalizeDBFS 互斥：
+        /// 两者都设时 LUFS 优先。增益受真峰值 ≤ −1 dBTP 约束，不做限幅。
+        var loudnessTarget: Double?
         /// 闪避（ducking）：本片段（音乐）在其他音频片段出声时自动压低。
         var ducking: Ducking?
         /// 速度曲线（v0.8.89）：片段从 speed 线性过渡到该值（nil = 恒定速度）。
@@ -72,6 +75,11 @@ nonisolated enum TimelineCore {
         /// 烘焙成静帧小视频段；sourceStart 无意义。nil = 否（旧工程缺键）。
         var isStill: Bool? = nil
         var still: Bool { isStill ?? false }
+        /// 进入本片段的转场类型（v0.8.90；交叠区间由 `crossDissolve(after:)` 决定）；
+        /// nil = 交叉溶解。
+        var incomingTransition: TransitionType? = nil
+        /// 已倒放（v0.8.90）：sourceURL 指向倒放产物（ProRes，无音轨）。
+        var reversed: Bool? = nil
 
         /// 闪避参数：压低幅度（dB，负值）、进入/退出过渡时长（秒）。
         struct Ducking: Codable, Equatable, Sendable {
@@ -202,6 +210,9 @@ nonisolated enum TimelineCore {
 
         enum Easing: String, Codable, CaseIterable, Sendable {
             case linear, easeIn, easeOut, easeInOut, hold
+            /// 过冲/回弹（v0.8.90）：back 先越过终点再回来，bounce 落地弹几下，
+            /// elastic 弹簧振荡收敛。三者都可能短暂超出 0…1——不透明度在采样时钳制。
+            case back, bounce, elastic
 
             /// 归一化进度 → 缓动后的进度。
             func apply(_ t: Double) -> Double {
@@ -212,6 +223,28 @@ nonisolated enum TimelineCore {
                 case .easeOut: return 1 - (1 - x) * (1 - x)
                 case .easeInOut: return x < 0.5 ? 2 * x * x : 1 - 2 * (1 - x) * (1 - x)
                 case .hold: return 0
+                case .back:
+                    // easeOutBack（c1 = 1.70158，c3 = c1 + 1）；端点显式钉死——多项式
+                    // 在 0/1 处有 ~1e-16 的浮点残差，端点契约（harness）要求精确 0/1。
+                    if x <= 0 { return 0 }
+                    if x >= 1 { return 1 }
+                    let c1 = 1.70158, c3 = c1 + 1
+                    return 1 + c3 * pow(x - 1, 3) + c1 * pow(x - 1, 2)
+                case .bounce:
+                    // easeOutBounce：四段抛物线（端点同样显式钉死）
+                    if x <= 0 { return 0 }
+                    if x >= 1 { return 1 }
+                    let n1 = 7.5625, d1 = 2.75
+                    if x < 1 / d1 { return n1 * x * x }
+                    if x < 2 / d1 { let u = x - 1.5 / d1; return n1 * u * u + 0.75 }
+                    if x < 2.5 / d1 { let u = x - 2.25 / d1; return n1 * u * u + 0.9375 }
+                    let u = x - 2.625 / d1
+                    return n1 * u * u + 0.984375
+                case .elastic:
+                    if x <= 0 { return 0 }
+                    if x >= 1 { return 1 }
+                    // easeOutElastic
+                    return pow(2, -10 * x) * sin((x * 10 - 0.75) * (2 * Double.pi / 3)) + 1
                 }
             }
         }
@@ -471,6 +504,9 @@ nonisolated enum TimelineCore {
         /// 工程画布（v0.8.90）：nil = **自动**（按首段视频素材，旧行为；旧工程
         /// 缺键解码为 nil，导出字节不变）。
         var canvas: Canvas? = nil
+        /// 整条混音的响度目标（LUFS，v0.8.90；nil = 不启用）。导出时两遍：先测混音
+        /// 再整体加增益（预览不应用）。
+        var loudnessTarget: Double? = nil
         var tracks: [TimelineCore.Track] = [
             Track(kind: .text, name: "文字"),
             Track(kind: .video, name: "主视频"),
@@ -522,6 +558,102 @@ nonisolated enum TimelineCore {
         case .fill: let scale = max(sx, sy); return (scale, scale)
         case .stretch: return (sx, sy)
         }
+    }
+
+    // MARK: - 标题动画（v0.8.90）
+
+    /// 标题入场动画（作用在前 0.8s；淡入淡出仍由烘焙管线负责）。
+    enum TitleAnimation: String, Codable, CaseIterable, Sendable {
+        case none, typewriter, slideUp, pop
+    }
+
+    // MARK: - 转场库（v0.8.90）
+
+    /// 转场类型：前片段尾部与后片段交叠期间的效果。dissolve = 后层淡入（旧行为）。
+    enum TransitionType: String, Codable, CaseIterable, Sendable {
+        case dissolve, dipToBlack, dipToWhite, wipeLeft, wipeRight, pushUp, pushDown, zoom
+
+        /// 转场期间指令底色（闪黑/闪白的中点全透明时露出来）；nil = 画布底色。
+        var backgroundColor: (red: Double, green: Double, blue: Double)? {
+            switch self {
+            case .dipToBlack: return (0, 0, 0)
+            case .dipToWhite: return (1, 1, 1)
+            default: return nil
+            }
+        }
+
+        var needsWipe: Bool { self == .wipeLeft || self == .wipeRight }
+    }
+
+    /// 转场在进度 `progress`（0…1）时两层的状态。偏移以画布宽/高为单位（push），
+    /// 擦除比例 = 后层露出的宽度占比（从左/右起），缩放只作用于后层（zoom）。
+    struct TransitionFrame: Equatable, Sendable {
+        var outgoingOpacity: Double = 1
+        var incomingOpacity: Double = 1
+        var incomingOffsetX: Double = 0
+        var incomingOffsetY: Double = 0
+        var outgoingOffsetX: Double = 0
+        var outgoingOffsetY: Double = 0
+        var incomingScale: Double = 1
+        var incomingWipe: Double?
+        var incomingOffset: (x: Double, y: Double) { (incomingOffsetX, incomingOffsetY) }
+        var outgoingOffset: (x: Double, y: Double) { (outgoingOffsetX, outgoingOffsetY) }
+    }
+
+    /// 纯函数（harness 可测）。
+    static func transitionFrame(_ type: TransitionType, progress raw: Double) -> TransitionFrame {
+        let p = max(0, min(1, raw.isFinite ? raw : 0))
+        var frame = TransitionFrame()
+        switch type {
+        case .dissolve:
+            frame.incomingOpacity = p
+        case .dipToBlack, .dipToWhite:
+            // 前半把前层压没、后半把后层起来；中点两层全透明 → 露底色。
+            frame.outgoingOpacity = p < 0.5 ? 1 - 2 * p : 0
+            frame.incomingOpacity = p < 0.5 ? 0 : 2 * p - 1
+        case .wipeLeft, .wipeRight:
+            frame.incomingWipe = p
+        case .pushUp:
+            frame.incomingOffsetY = 1 - p
+            frame.outgoingOffsetY = -p
+        case .pushDown:
+            frame.incomingOffsetY = -(1 - p)
+            frame.outgoingOffsetY = p
+        case .zoom:
+            frame.incomingScale = 1 + 0.3 * (1 - p)
+            frame.incomingOpacity = p
+        }
+        return frame
+    }
+
+    /// 直接改片段的入场转场类型（**不走 upsertClip**：转场交叠形成后，右片段与左片段
+    /// 重叠，upsertClip 会把它当冲突拒绝——E2E 实测后写类型全部丢失）。找不到 → nil。
+    static func setIncomingTransition(_ project: Project, clipID: UUID,
+                                      type: TransitionType?) -> Project? {
+        var updated = project
+        for index in updated.tracks.indices {
+            if let clipIndex = updated.tracks[index].clips.firstIndex(where: { $0.id == clipID }) {
+                updated.tracks[index].clips[clipIndex].incomingTransition = type
+                return updated
+            }
+        }
+        return nil
+    }
+
+    /// 擦除矩形（有效源坐标）：从左/右起露出 `fraction` 的宽度；≥1 = 全露（nil）。
+    static func wipeRect(fraction: Double?, type: TransitionType,
+                         width: Double, height: Double) -> (x: Double, y: Double, width: Double, height: Double)? {
+        guard let fraction, type.needsWipe, fraction < 1 else { return nil }
+        let w = max(1, width * max(0, fraction))
+        return type == .wipeLeft ? (0, 0, w, height) : (width - w, 0, w, height)
+    }
+
+    // MARK: - 响度（v0.8.90）
+
+    /// 响度目标钳制（LUFS）：−40…−5；非有限值 → nil。
+    static func clampLoudnessTarget(_ value: Double?) -> Double? {
+        guard let value, value.isFinite else { return nil }
+        return min(-5, max(-40, value))
     }
 
     // MARK: - 混合模式（v0.8.90）
@@ -629,6 +761,36 @@ nonisolated enum TimelineCore {
         }
 
         var isPortrait: Bool { height > width }
+    }
+
+    /// 定格（v0.8.90）：在 `time` 处切开所在片段，插入一段静帧片段（`imageURL`，时长
+    /// `duration`），同轨上从该时刻起的片段整体后移（ripple）。返回新工程与定格片段
+    /// id；`time` 不在任何视频片段的可切位置 → nil。
+    static func freezeFrame(in project: Project, at time: Double, duration: Double,
+                            imageURL: URL) -> (project: Project, clipID: UUID)? {
+        guard duration >= minClipDuration else { return nil }
+        var target: (track: Track, clip: Clip)?
+        for track in project.tracks where track.kind == .video {
+            if let hit = track.clips.first(where: {
+                $0.start + minClipDuration < time && $0.end - minClipDuration > time
+            }) {
+                target = (track, hit)
+                break
+            }
+        }
+        guard let (track, clip) = target,
+              let split = splitClip(project, clipID: clip.id, at: time) else { return nil }
+        var updated = split
+        let still = Clip(start: time, duration: duration, sourceURL: imageURL,
+                         label: clip.label, speed: 1, volume: 0, isStill: true)
+        guard let index = updated.tracks.firstIndex(where: { $0.id == track.id }) else { return nil }
+        for clipIndex in updated.tracks[index].clips.indices
+        where updated.tracks[index].clips[clipIndex].start >= time - 1e-6 {
+            updated.tracks[index].clips[clipIndex].start += duration
+        }
+        updated.tracks[index].clips.append(still)
+        updated.tracks[index].clips.sort { $0.start < $1.start }
+        return (updated, still.id)
     }
 
     /// 按 id 原位改片段（任意字段），返回新工程；找不到 → nil。构图层等
@@ -1338,6 +1500,8 @@ nonisolated enum TimelineCore {
         var safeArea: Bool = true
         /// 记名的预设（只影响 UI 高亮）。
         var preset: TitlePreset = .none
+        /// 入场动画（v0.8.90）：nil = 无（淡入淡出照旧）。
+        var animation: TitleAnimation? = nil
 
         /// 钳到合法范围。
         func clamped() -> TitleStyle {
@@ -1394,7 +1558,8 @@ nonisolated enum TimelineCore {
              String(format: "%.3f", shadow), String(format: "%.3f", background), backgroundColor,
              String(format: "%.3f", backgroundPadding), alignment.rawValue,
              String(format: "%.4f", positionX), String(format: "%.4f", positionY),
-             String(format: "%.4f", maxWidth), safeArea ? "1" : "0"]
+             String(format: "%.4f", maxWidth), safeArea ? "1" : "0",
+             (animation ?? .none).rawValue]
                 .joined(separator: "|")
         }
 

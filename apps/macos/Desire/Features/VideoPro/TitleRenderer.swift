@@ -7,14 +7,19 @@ import Foundation
 /// 预览与导出共用（同一份小视频进合成）。
 nonisolated enum TitleRenderer {
 
-    /// 用样式画出文字（`opacity` = 烘焙淡入淡出系数）。
+    /// 用样式画出文字（`opacity` = 烘焙淡入淡出系数；`time` = 片段内秒数，入场动画
+    /// 作用在前 0.8s——打字机按字符进度、上滑带位移、弹出带过冲缩放）。
     static func draw(_ clip: TimelineCore.Clip, in context: CGContext,
-                     renderSize: CGSize, opacity: Double) {
+                     renderSize: CGSize, opacity: Double, time: Double = 0, duration: Double = 0) {
         let text = clip.text ?? ""
         guard !text.isEmpty, opacity > 0, renderSize.width > 0, renderSize.height > 0 else {
             return
         }
         let style = (clip.titleStyle ?? .legacy).clamped()
+        let animation = style.animation ?? .none
+        let animSeconds = max(0.2, min(0.8, duration > 0 ? duration / 2 : 0.8))
+        let progress = animation == .none ? 1 : max(0, min(1, time / animSeconds))
+        let eased = 1 - pow(1 - progress, 3)
         let fontSize = CGFloat(style.size) * renderSize.height
         let font = makeFont(style: style, size: fontSize)
         let paragraph = NSMutableParagraphStyle()
@@ -33,6 +38,9 @@ nonisolated enum TitleRenderer {
             attributes[kCTStrokeWidthAttributeName as NSAttributedString.Key] = style.strokeWidth
             attributes[kCTStrokeColorAttributeName as NSAttributedString.Key] = color(style.strokeColor)
         }
+        // 打字机：排版按全文算（文本块位置稳定），只画前缀。
+        let visible = animation == .typewriter
+            ? String(text.prefix(Int((Double(text.count) * eased).rounded(.up)))) : text
         let attributed = NSAttributedString(string: text, attributes: attributes)
         let boxWidth = CGFloat(TimelineCore.TitleLayoutCore.textBoxWidth(
             renderWidth: Double(renderSize.width), style: style))
@@ -51,6 +59,17 @@ nonisolated enum TitleRenderer {
 
         context.saveGState()
         defer { context.restoreGState() }
+        // 入场动画（v0.8.90）：上滑 = 从下方 1.5 个字高滑到位；弹出 = 0.6× 放大到
+        // 1.08× 再回到 1×（绕文本块中心）。两者都与背景块一起动。
+        if animation == .slideUp, eased < 1 {
+            context.translateBy(x: 0, y: -fontSize * 1.5 * (1 - eased))
+        } else if animation == .pop, eased < 1 {
+            let scale: CGFloat = eased < 0.7 ? 0.6 + 0.48 * (eased / 0.7) : 1.08 - 0.08 * ((eased - 0.7) / 0.3)
+            let center = CGPoint(x: block.midX, y: block.midY)
+            context.translateBy(x: center.x, y: center.y)
+            context.scaleBy(x: scale, y: scale)
+            context.translateBy(x: -center.x, y: -center.y)
+        }
         // 背景（无阴影）：内边距按字号比例；圆角取内边距的 60%。
         if style.background > 0 {
             let pad = CGFloat(style.backgroundPadding) * fontSize
@@ -72,7 +91,9 @@ nonisolated enum TitleRenderer {
         }
         context.setAlpha(CGFloat(opacity))
         let path = CGPath(rect: block, transform: nil)
-        let frame = CTFramesetterCreateFrame(framesetter, CFRange(location: 0, length: 0),
+        let drawFramesetter = visible == text ? framesetter
+            : CTFramesetterCreateWithAttributedString(NSAttributedString(string: visible, attributes: attributes))
+        let frame = CTFramesetterCreateFrame(drawFramesetter, CFRange(location: 0, length: 0),
                                              path, nil)
         CTFrameDraw(frame, context)
     }

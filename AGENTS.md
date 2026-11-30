@@ -1664,6 +1664,11 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   "缺失"（写 `'MM:SS name'` 用单引号）；② 新文案键**不能只差省略号**——"Rename Marker" 与
   "Rename Marker…" 生成同一个符号，String Catalog 编译直接失败（复用既有 "Rename…"）。
   同类：键与既有键仅大小写不同也会撞符号（"None"/"none"）。
+- **代理只走预览，导出永远用原片**（v0.8.89）：`buildComposition(proxyMap:)` 的映射
+  只由 `rebuildPreview` 传入，导出/抽帧/editTimeline 一律空映射。代理集合任何变化
+  （就绪/移除/清空）都要发 `videoProProxyChanged` 通知——它驱动预览重建，否则会一直
+  用旧素材（删了代理还在用代理文件）。代理 manifest 用源 mtime+大小判失效（源被替换
+  必须重生成）；生成进 JobStore，别让 >1080p 素材静默拖慢预览。
 - **封闭实例会经 AppKit 的窗口位置自动保存写进真实偏好**（2026-11-30 偏好指纹核对逮到）：
   SwiftUI Window 场景的 `frameAutosaveName` 走 `UserDefaults.standard`，绕过 `AppPrefs` 隔离域，
   实例把自己居中的 900×632 覆盖进用户的 `NSWindow Frame main-AppWindow-1`。已在

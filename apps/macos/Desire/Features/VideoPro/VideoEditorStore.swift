@@ -116,6 +116,8 @@ final class VideoEditorStore: ObservableObject {
     @Published var pixelsPerSecond: Double = 60
     @Published private(set) var isPlaying = false
     @Published private(set) var sources: [SourceMedia] = []
+    /// 最近一次预览合成实际使用的素材路径（代理生效时是代理路径；诊断/E2E 用）。
+    @Published private(set) var lastPreviewSources: [String] = []
     @Published private(set) var exportState: ExportState = .idle
     @Published private(set) var canUndo = false
     /// 会话内导出历史（新→旧，cap 8）——对齐下载中心的产物直达体感。
@@ -160,11 +162,24 @@ final class VideoEditorStore: ObservableObject {
         if VideoEditorDraft.exists(for: "untitled") {
             pendingDraftNotice = true
         }
+        // 代理集合变化（就绪/移除/清空）→ 重建预览（切代理或回退原片；导出始终用原片）。
+        proxyObserver = NotificationCenter.default.addObserver(
+            forName: .videoProProxyChanged, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.rebuildPreview()
+            }
+        }
     }
+
+    private var proxyObserver: NSObjectProtocol?
 
     deinit {
         if let timeObserver {
             player.removeTimeObserver(timeObserver)
+        }
+        if let proxyObserver {
+            NotificationCenter.default.removeObserver(proxyObserver)
         }
     }
 
@@ -789,6 +804,11 @@ final class VideoEditorStore: ObservableObject {
                                                     duration: duration,
                                                     hasVideo: videoTrack != nil,
                                                     resolution: resolution))
+                    // 代理（v0.8.89）：>1080p 视频自动后台生成（可关；导出仍用原片）。
+                    if videoTrack != nil, ProxyMediaStore.autoEnabled,
+                       ProxyMediaStore.needsProxy(resolution: resolution) {
+                        ProxyMediaStore.shared.ensureProxy(for: url)
+                    }
                 }
             }
         }
@@ -948,8 +968,18 @@ final class VideoEditorStore: ObservableObject {
         rebuildTask?.cancel()
         let snapshot = project
         let atPlayhead = playhead
+        // 代理映射（预览用；导出不用）：只有就绪且有效的代理才进映射。
+        var proxyMap: [String: URL] = [:]
+        for clip in snapshot.tracks.filter({ $0.kind == .video }).flatMap(\.clips) {
+            guard let url = clip.sourceURL,
+                  let proxy = ProxyMediaStore.shared.proxyURL(for: url) else { continue }
+            proxyMap[url.path] = proxy
+        }
+        lastPreviewSources = snapshot.tracks.filter { $0.kind == .video }.flatMap(\.clips)
+            .compactMap { $0.sourceURL }.map { proxyMap[$0.path]?.path ?? $0.path }
         rebuildTask = Task { [weak self] in
-            let (composition, audioMix, videoConfig) = await Self.buildComposition(project: snapshot)
+            let (composition, audioMix, videoConfig) = await Self.buildComposition(project: snapshot,
+                                                                                   proxyMap: proxyMap)
             guard let self, !Task.isCancelled else { return }
             let item = AVPlayerItem(asset: composition)
             item.audioMix = audioMix
@@ -969,7 +999,9 @@ final class VideoEditorStore: ObservableObject {
     /// （空隙天然留白）；速度 ≠1 的片段经 scaleTimeRange 重定时（源消耗 =
     /// 时长 × 速度）；音量/淡变经 AVMutableAudioMix 自动化（淡入淡出线性坡）。
     /// 返回 (合成, 音频混合, 视频配置构造器)，预览与导出共用同一份。
-    private nonisolated static func buildComposition(project: TimelineCore.Project) async -> (AVMutableComposition, AVMutableAudioMix?, ((CGSize) -> AVVideoComposition.Configuration)?) {
+    /// `proxyMap`：源路径 → 代理文件（**只给预览**；导出/抽帧传空 = 原片）。
+    private nonisolated static func buildComposition(project: TimelineCore.Project,
+                                                     proxyMap: [String: URL] = [:]) async -> (AVMutableComposition, AVMutableAudioMix?, ((CGSize) -> AVVideoComposition.Configuration)?) {
         let composition = AVMutableComposition()
         var mixParameters: [AVAudioMixInputParameters] = []
         var videoClips: [(track: AVMutableCompositionTrack, clip: TimelineCore.Clip)] = []
@@ -1099,7 +1131,8 @@ final class VideoEditorStore: ObservableObject {
                 // 且交叉溶解不成立）。
                 for clip in projectTrack.clips.sorted(by: { $0.start < $1.start }) {
                     guard let url = clip.sourceURL, let track = newTrack(.video) else { continue }
-                    let asset = AVURLAsset(url: url)
+                    // 预览用代理（若就绪）；导出传空映射 = 原片。
+                    let asset = AVURLAsset(url: proxyMap[url.path] ?? url)
                     guard let source = try? await asset.loadTracks(withMediaType: .video).first else { continue }
                     insert(source, into: track, clip: clip)
                     videoClips.append((track, clip))

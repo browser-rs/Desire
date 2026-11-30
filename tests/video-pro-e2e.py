@@ -15,10 +15,11 @@
   7. 标题设计器（v0.8.89）：默认/预设/颜色/背景/描边/对齐/安全区，抽帧断言；
   8. 声音与节奏（v0.8.89）：归一化峰值 / 闪避频段 / 速度曲线斜率；
   9. 标记/章节与精剪（v0.8.89）：marker 增删改/章节文本、ripple delete/trim、
-     roll、slip。
+     roll、slip；
+  10. 代理媒体（v0.8.89）：4K HEVC 自动代理、预览用代理、导出用原片、删代理回退。
 
 它只创建并关闭**自己**的工具页标签，不碰用户已有标签；临时文件放 /tmp。
-用法：python3 tests/video-pro-e2e.py [main|keyframes|color|title|audio|markers]（缺省全跑）
+用法：python3 tests/video-pro-e2e.py [main|keyframes|color|title|audio|markers|proxy]（缺省全跑）
 """
 import json
 import os
@@ -166,6 +167,10 @@ def main():
         section_markers()
         close_created_tabs()
         return report()
+    if SECTION == "proxy":
+        section_proxy()
+        close_created_tabs()
+        return report()
 
     # 1) 命令全链路
     edit(action="new")
@@ -304,6 +309,8 @@ def main():
         section_audio()
     if SECTION in ("all", "markers"):
         section_markers()
+    if SECTION in ("all", "proxy"):
+        section_proxy()
 
     close_created_tabs()
     return report()
@@ -1172,6 +1179,92 @@ def section_markers():
     caps = state().get("capabilities", [])
     check("capabilities 含 marker/ripple/roll/slip",
           {"marker", "ripple", "roll", "slip"}.issubset(set(caps)), caps)
+
+
+def make_uhd_fixture():
+    """>1920 长边的 HEVC 素材（代理判据）。优先 videotoolbox，缺了退 libx265。"""
+    path = os.path.join(TMP, "uhd.mp4")
+    if os.path.exists(path):
+        return path
+    encoders = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"],
+                              capture_output=True, text=True).stdout
+    codec = "hevc_videotoolbox" if "hevc_videotoolbox" in encoders else "libx265"
+    extra = ["-b:v", "20M"] if codec == "hevc_videotoolbox" else ["-preset", "ultrafast", "-crf", "28"]
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi",
+                    "-i", "testsrc2=size=3840x2160:duration=2:rate=24",
+                    "-c:v", codec, *extra, "-pix_fmt", "yuv420p",
+                    "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+                    "-tag:v", "hvc1", "-y", path], check=True)
+    return path
+
+
+def ffprobe_size(path):
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0",
+                          "-show_entries", "stream=width,height", "-of", "csv=p=0", path],
+                         capture_output=True, text=True).stdout.strip()
+    try:
+        w, h = out.split(",")[:2]
+        return int(w), int(h)
+    except ValueError:
+        return 0, 0
+
+
+def section_proxy():
+    """代理媒体：>1080p 自动生成 960×540 代理；预览用代理、导出用原片；删代理回退。"""
+    src = make_uhd_fixture()
+    edit(action="new")
+    edit(action="addclip", path=src)
+    src_info = None
+    deadline = time.time() + 240
+    while time.time() < deadline:
+        src_info = next((s for s in state().get("sources", []) if s["path"] == src), None)
+        if src_info and (src_info.get("proxyState") == "ready"
+                         or str(src_info.get("proxyState", "")).startswith("failed")):
+            break
+        time.sleep(1)
+    check("代理：自动生成完成", src_info and src_info.get("proxyState") == "ready",
+          src_info and src_info.get("proxyState"))
+    proxy_path = (src_info or {}).get("proxy", "")
+    check("代理：文件存在", bool(proxy_path) and os.path.exists(proxy_path), proxy_path)
+    if proxy_path and os.path.exists(proxy_path):
+        pw, ph = ffprobe_size(proxy_path)
+        check("代理：960×540", max(pw, ph) == 960 and min(pw, ph) == 540, (pw, ph))
+    # 预览切到代理（代理就绪后自动重建）
+    deadline = time.time() + 60
+    preview = state().get("previewSources", [])
+    while time.time() < deadline and proxy_path not in preview:
+        time.sleep(1)
+        preview = state().get("previewSources", [])
+    check("代理：预览使用代理", proxy_path in preview, preview)
+    # 导出仍用原片（4K）
+    out = os.path.join(TMP, "proxy_export.mp4")
+    if os.path.exists(out):
+        os.remove(out)
+    r = edit(action="export", path=out)
+    check("代理：导出成功", r.get("ok") is True and os.path.exists(out), r)
+    if os.path.exists(out):
+        ew, eh = ffprobe_size(out)
+        check("代理：导出分辨率=原片 4K", (ew, eh) == (3840, 2160), (ew, eh))
+    # 删代理 → 预览回退原片、不崩
+    r = edit(action="proxy", op="remove", path=src)
+    check("代理：移除回执", r.get("ok") is True, r)
+    deadline = time.time() + 30
+    preview = state().get("previewSources", [])
+    while time.time() < deadline and src in preview:
+        time.sleep(0.5)
+        preview = state().get("previewSources", [])
+    check("代理：删除后预览回退原片", src in preview, preview)
+    # 状态端点 + 开关
+    st = edit(action="proxy", op="status")
+    check("proxy status", st.get("ok") is True and isinstance(st.get("sources"), list), st.get("sources"))
+    edit(action="proxy", op="off")
+    check("proxy off 生效", state().get("autoProxy") is False, state().get("autoProxy"))
+    edit(action="proxy", op="on")
+    check("proxy on 恢复", state().get("autoProxy") is True, "")
+    edit(action="proxy", op="clear")
+    check("proxy clear", edit(action="proxy", op="status").get("usageBytes") == 0, "")
+    caps = state().get("capabilities", [])
+    check("capabilities 含 proxy", "proxy" in caps, caps)
 
 
 if __name__ == "__main__":

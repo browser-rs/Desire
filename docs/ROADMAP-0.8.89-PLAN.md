@@ -287,3 +287,16 @@
   ② 新文案键**不能只差省略号**（"Rename Marker" 与 "Rename Marker…" 生成同一符号 → 构建
   失败；复用既有 "Rename…"）。
 - 批 2 完成。
+
+## 批 3 实施记录（2026-11-30，件 8 完成）
+
+- **件 8 代理媒体（完成）**：`ProxyMediaStore`（960×540 H.264 代理、manifest 记源
+  mtime+大小、JobStore 台账、占用统计、清理）；>1920 长边素材在素材池探测后自动生成
+  （`videopro.autoProxy` 可关）；合成 `buildComposition(proxyMap:)` **只给预览**映射，
+  导出/抽帧传空 = 原片；代理就绪/移除/清空发 `videoProProxyChanged` → 编辑器重建预览
+  （切代理或回退原片）；素材池徽标（生成中/就绪/失败）与右键菜单；`proxy` 命令 +
+  state（sources 带代理状态、previewSources、proxyUsageBytes、autoProxy）。
+- **验证（video-pro E2E proxy 节 13/13）**：4K HEVC 导入 → 自动生成 960×540 代理
+  （ffprobe 核对）→ `previewSources` 指向代理 → 导出 3840×2160（用原片）→ 删代理后
+  预览回退原片、桥仍响应；status/off/on/clear 全通。
+- 待办：件 9 导出编码预设/队列、件 10 播放基线。

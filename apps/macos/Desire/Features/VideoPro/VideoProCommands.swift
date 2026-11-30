@@ -146,6 +146,8 @@ enum VideoProCommands {
                 return try rollOp(body, store: store)
             case "slip":
                 return try await slipOp(body, store: store)
+            case "proxy":
+                return try proxyOp(body, store: store)
             case "transition":
                 guard let left = Self.uuid(body["left"]),
                       let right = Self.uuid(body["right"]) else {
@@ -334,7 +336,25 @@ enum VideoProCommands {
                 "playing": store.isPlaying,
                 "tracks": tracks,
                 "clips": clips,
-                "sources": store.sources.map { $0.url.path },
+                "sources": store.sources.map { source -> [String: Any] in
+                    let proxy = ProxyMediaStore.shared.proxyURL(for: source.url)
+                    let state = ProxyMediaStore.shared.state(for: source.url)
+                    let stateName: String
+                    switch state {
+                    case .none: stateName = "none"
+                    case .generating: stateName = "generating"
+                    case .ready: stateName = "ready"
+                    case .failed(let message): stateName = "failed: \(message)"
+                    }
+                    return ["path": source.url.path, "name": source.name,
+                            "duration": source.duration,
+                            "width": Int(source.resolution?.width ?? 0),
+                            "height": Int(source.resolution?.height ?? 0),
+                            "proxy": proxy?.path ?? "", "proxyState": stateName]
+                },
+                "previewSources": store.lastPreviewSources,
+                "proxyUsageBytes": ProxyMediaStore.shared.diskUsage,
+                "autoProxy": ProxyMediaStore.autoEnabled,
                 "selected": store.multiSelection.map(\.uuidString),
                 "markers": store.project.markers.map {
                     ["id": $0.id.uuidString, "time": $0.time, "name": $0.name]
@@ -353,8 +373,8 @@ enum VideoProCommands {
         "state", "new", "addmedia", "addclip", "addtext", "split", "trim", "move",
         "delete", "select", "setclip", "envelope", "keyframe", "color", "frame",
         "titlestyle", "audionorm", "duck", "speedramp", "marker", "ripple",
-        "roll", "slip", "transition", "track", "play", "zoom", "undo", "export",
-        "addsubtitles", "exportsubtitles", "draft", "save", "load",
+        "roll", "slip", "proxy", "transition", "track", "play", "zoom", "undo",
+        "export", "addsubtitles", "exportsubtitles", "draft", "save", "load",
     ]
 
     /// 调色的 JSON 形态（state 用）：中性 = NSNull。
@@ -1007,6 +1027,69 @@ enum VideoProCommands {
         store.slip(id, delta: delta, maxSourceStart: maxSourceStart)
         return ["ok": true,
                 "sourceStart": TimelineCore.clip(store.project, withID: id)?.1.sourceStart ?? 0]
+    }
+
+    /// 代理媒体（v0.8.89）：op status（默认）/ on / off / generate / remove / clear。
+    /// - generate/remove：path（素材路径）
+    /// - clear：删除全部代理文件与登记
+    private static func proxyOp(_ body: [String: Any],
+                                store: VideoEditorStore) throws -> [String: Any] {
+        let op = (body["op"] as? String)?.lowercased() ?? "status"
+        let paths = store.sources.map { source -> [String: Any] in
+            let state = ProxyMediaStore.shared.state(for: source.url)
+            let proxy = ProxyMediaStore.shared.proxyURL(for: source.url)
+            let stateName: String
+            switch state {
+            case .none: stateName = "none"
+            case .generating: stateName = "generating"
+            case .ready: stateName = "ready"
+            case .failed(let message): stateName = "failed: \(message)"
+            }
+            return ["path": source.url.path, "proxy": proxy?.path ?? "", "state": stateName]
+        }
+        switch op {
+        case "status":
+            return ["ok": true, "auto": ProxyMediaStore.autoEnabled,
+                    "usageBytes": ProxyMediaStore.shared.diskUsage, "sources": paths]
+        case "on", "off":
+            let enabled = ProxyMediaStore.setAutoEnabled(op == "on")
+            return ["ok": true, "auto": enabled]
+        case "generate":
+            let target = try resolveProxyTarget(body, store: store)
+            guard ProxyMediaStore.needsProxy(resolution: proxyResolution(target, store: store)) else {
+                return ["ok": true, "skipped": "source is not above 1080p"]
+            }
+            ProxyMediaStore.shared.ensureProxy(for: target)
+            return ["ok": true, "state": "generating"]
+        case "remove":
+            let target = try resolveProxyTarget(body, store: store)
+            ProxyMediaStore.shared.removeProxy(for: target)
+            return ["ok": true]
+        case "clear":
+            ProxyMediaStore.shared.clearAll()
+            return ["ok": true]
+        default:
+            throw VideoProError(message: "proxy op must be status|on|off|generate|remove|clear")
+        }
+    }
+
+    private static func resolveProxyTarget(_ body: [String: Any],
+                                           store: VideoEditorStore) throws -> URL {
+        guard let path = body["path"] as? String, !path.isEmpty else {
+            throw VideoProError(message: "proxy needs path (source file)")
+        }
+        let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            throw VideoProError(message: "source not found: \(url.lastPathComponent)")
+        }
+        return url
+    }
+
+    private static func proxyResolution(_ url: URL, store: VideoEditorStore) -> CGSize? {
+        if let known = store.sources.first(where: { $0.url == url })?.resolution {
+            return known
+        }
+        return nil
     }
 
     /// 抽当前帧（v0.8.89）：预览同一条 compositor 渲染 PNG。`dataURI` 回给

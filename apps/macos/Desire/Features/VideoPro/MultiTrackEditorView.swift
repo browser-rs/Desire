@@ -9,6 +9,8 @@ import UniformTypeIdentifiers
 struct MultiTrackEditorView: View {
     @Environment(\.appAccent) private var appAccent: Color
     @ObservedObject var store: VideoEditorStore
+    /// 代理状态徽标（v0.8.89）：观察 store 才会随生成状态刷新。
+    @ObservedObject private var proxies = ProxyMediaStore.shared
     /// 命令入口接线（VideoProCommands / 桥 / Agent 共用）。
     @State private var isActiveWired = false
     /// 源监视器正在查看的素材（nil = 关闭）。
@@ -263,6 +265,28 @@ struct MultiTrackEditorView: View {
         .padding(10)
     }
 
+    /// 素材池的代理徽标（>1080p 素材自动生成；生成中橙色、就绪绿色、失败红三角）。
+    @ViewBuilder
+    private func proxyBadge(_ source: VideoEditorStore.SourceMedia) -> some View {
+        switch ProxyMediaStore.shared.state(for: source.url) {
+        case .generating:
+            // 生成中：同一个 "代理" 文案 + 省略号（避免只差省略号的新键撞符号）
+            Text(String(localized: "Proxy") + "…")
+                .font(.system(size: 8, weight: .medium))
+                .foregroundStyle(.orange)
+        case .ready:
+            Text(String(localized: "Proxy"))
+                .font(.system(size: 8, weight: .medium))
+                .foregroundStyle(.green)
+        case .failed:
+            Image(systemName: "exclamationmark.triangle")
+                .font(.system(size: 8))
+                .foregroundStyle(.red)
+        case .none:
+            EmptyView()
+        }
+    }
+
     /// 素材池（v0.8.48 增强）：名称筛选、时长/分辨率徽标、双击插入。
     /// 点名字开源监视器，点 + 插入到对应轨道。
     @ViewBuilder
@@ -294,6 +318,7 @@ struct MultiTrackEditorView: View {
                                             .font(.system(size: 8.5, design: .monospaced))
                                             .foregroundStyle(.tertiary)
                                     }
+                                    proxyBadge(source)
                                 }
                                 .font(.system(size: 10))
                                 .foregroundStyle(.primary)
@@ -310,6 +335,18 @@ struct MultiTrackEditorView: View {
                                 .buttonStyle(.plain)
                                 .foregroundStyle(appAccent)
                                 .help(String(localized: "Insert at Playhead"))
+                            }
+                            .contextMenu {
+                                Button(String(localized: "Generate Proxy")) {
+                                    ProxyMediaStore.shared.ensureProxy(for: source.url)
+                                }
+                                Button(String(localized: "Remove Proxy"), role: .destructive) {
+                                    ProxyMediaStore.shared.removeProxy(for: source.url)
+                                }
+                                Divider()
+                                Button(String(localized: "Clear All Proxies"), role: .destructive) {
+                                    ProxyMediaStore.shared.clearAll()
+                                }
                             }
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)

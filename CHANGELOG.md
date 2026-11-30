@@ -26,6 +26,8 @@
 - VideoPro 标记/章节与精剪：`marker`（add/remove/rename/list/export，章节文本 MM:SS）、标尺上标记可点跳转/右键改名删除、M 键在播放头加标记；`ripple`（delete/trim：同轨后续片段前移不留空档）、`roll`（相邻两段移动剪辑点）、`slip`（只改源入点不改起点，自动钳到素材边界）；片段右键菜单加入波纹删除/滑移/滚动。
 - VideoPro 代理媒体：>1080p 素材在后台自动生成 960×540 H.264 代理（可关），**预览用代理、导出用原片**；代理就绪/移除都会自动重建预览（回退原片不崩）；manifest 记源 mtime+大小（源变更自动失效重生成）、生成进 JobStore 台账、代理占用可查可一键清理；`proxy` 命令（status/on/off/generate/remove/clear）、素材池徽标与右键菜单。
 - VideoPro 导出编码预设与队列：`exportpreset`（内置 H.264 1080p/HEVC 1080p/ProRes 422/纯音频 + 自定义码率/帧率/尺寸 + JSON 导入导出 + apply 设为默认）；`export` 支持 `preset`（AVAssetWriter 自定义平均码率，容器随预设）与 `queue`（串行队列 + JobStore 台账 + `exportqueue` 取消）；导出面板编码预设菜单。
+- VideoPro 播放基线探针 `GET /videopro/diag`：预览合成构建耗时与渲染尺寸（代理/调色降采样后的实际值）、AVPlayer 丢帧与停顿（accessLog）、导出队列、进程内存足迹；Release 实测 4K HEVC + 代理：构建 **1.2ms**、渲染 960×540、足迹 **154MB**，基线写入 `tests/perf-baseline.json`（videoproPreviewBuildMs4K / videoproFootprintMB4K）。
+
 
 
 

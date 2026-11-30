@@ -125,6 +125,9 @@ final class VideoEditorStore: ObservableObject {
     }
     /// 最近一次预览合成实际使用的素材路径（代理生效时是代理路径；诊断/E2E 用）。
     @Published private(set) var lastPreviewSources: [String] = []
+    /// 最近一次预览合成构建耗时（毫秒）与渲染尺寸（播放基线探针用；v0.8.89）。
+    @Published private(set) var lastPreviewBuildMs: Double = 0
+    @Published private(set) var lastPreviewRenderSize: CGSize = .zero
     @Published private(set) var exportState: ExportState = .idle
     @Published private(set) var canUndo = false
     /// 会话内导出历史（新→旧，cap 8）——对齐下载中心的产物直达体感。
@@ -985,8 +988,10 @@ final class VideoEditorStore: ObservableObject {
         lastPreviewSources = snapshot.tracks.filter { $0.kind == .video }.flatMap(\.clips)
             .compactMap { $0.sourceURL }.map { proxyMap[$0.path]?.path ?? $0.path }
         rebuildTask = Task { [weak self] in
+            let buildStarted = Date()
             let (composition, audioMix, videoConfig) = await Self.buildComposition(project: snapshot,
                                                                                    proxyMap: proxyMap)
+            let buildMs = Date().timeIntervalSince(buildStarted) * 1000
             guard let self, !Task.isCancelled else { return }
             let item = AVPlayerItem(asset: composition)
             item.audioMix = audioMix
@@ -996,7 +1001,11 @@ final class VideoEditorStore: ObservableObject {
                 let renderSize = Self.previewRenderSize(
                     natural, graded: TimelineCore.hasColorGrades(snapshot))
                 item.videoComposition = AVVideoComposition(configuration: videoConfig(renderSize))
+                self.lastPreviewRenderSize = renderSize
+            } else {
+                self.lastPreviewRenderSize = await Self.compositionNaturalSize(composition)
             }
+            self.lastPreviewBuildMs = buildMs
             self.player.replaceCurrentItem(with: item)
             await self.player.seek(to: CMTime(seconds: atPlayhead, preferredTimescale: 600))
         }
@@ -1881,6 +1890,45 @@ final class VideoEditorStore: ObservableObject {
         }
         let scale = maxHeight / natural.height
         return CGSize(width: (natural.width * scale / 2).rounded() * 2, height: maxHeight)
+    }
+
+    /// 播放基线快照（/videopro/diag；v0.8.89）：预览构建耗时/渲染尺寸、丢帧与停顿
+    /// （AVPlayerItemAccessLog）、合成耗时、内存足迹与可用内存。口径：**Release 测**；
+    /// Debug 产物只作回归对照。
+    func diagnostics() -> [String: Any] {
+        var playback: [String: Any] = ["rate": player.rate,
+                                       "isPlaying": isPlaying,
+                                       "playhead": playhead]
+        if let event = player.currentItem?.accessLog()?.events.last {
+            playback["droppedFrames"] = event.numberOfDroppedVideoFrames
+            playback["stalls"] = event.numberOfStalls
+            playback["observedBitrate"] = event.observedBitrate
+        }
+        let footprint = ProcessMemory.physFootprintBytes()
+        return ["ok": true,
+                "session": sessionID.uuidString,
+                "duration": TimelineCore.projectDuration(project),
+                "tracks": project.tracks.count,
+                "clips": project.tracks.reduce(0) { $0 + $1.clips.count },
+                "preview": ["buildMs": (lastPreviewBuildMs * 10).rounded() / 10,
+                            "renderWidth": Int(lastPreviewRenderSize.width),
+                            "renderHeight": Int(lastPreviewRenderSize.height),
+                            "graded": TimelineCore.hasColorGrades(project),
+                            "sources": lastPreviewSources],
+                "playback": playback,
+                "export": exportStateDescription,
+                "queue": VideoExportQueue.shared.entries.map { $0.state },
+                "memory": ["footprintMB": footprint.map { Double($0) / 1_048_576 } ?? -1,
+                           "totalMB": Double(ProcessInfo.processInfo.physicalMemory) / 1_048_576]]
+    }
+
+    private var exportStateDescription: String {
+        switch exportState {
+        case .idle: return "idle"
+        case .running(let progress): return "running \(Int(progress * 100))%"
+        case .done(let url): return "done \(url.lastPathComponent)"
+        case .failed(let message): return "failed \(message)"
+        }
     }
 
     /// 合成画面的自然尺寸（第一条视频轨的时间映射，缺省 1280×720）。

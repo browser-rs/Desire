@@ -445,6 +445,7 @@ final class AutomationServer {
         ep("POST", "/diag/storage/clean", "Clear one storage domain (conversations/archives require olderThanDays > 0; the open conversation is never deleted)", params: ["domain:string", "olderThanDays?:int"], example: #"-d '{"domain":"translations"}'"#)
         ep("POST", "/diag/storage/retention", "Set conversation/archive retention in days (0 = keep forever)", params: ["conversationDays?:int", "archiveDays?:int"], example: #"-d '{"conversationDays":90}'"#)
         ep("GET", "/diag/health", "Runtime health: main-thread stall history + cooperative-pool scheduling latency (p50/p95 over a 12-min sliding window)", example: "…/diag/health")
+        ep("GET", "/videopro/diag", "VideoPro playback baseline: preview build ms + render size, AVPlayer dropped frames/stalls, export queue, process footprint", example: "…/videopro/diag")
         ep("GET", "/diag/performance", "Aggregated performance snapshot (tabs/launch/guards/plugin hosts/resources) — same source as desire://performance", example: "…/diag/performance")
         ep("GET", "/diag/resource-governor", "Current resource-backoff state (memory pressure / thermal / low power -> background load)", example: "…/diag/resource-governor")
         ep("GET", "/activity", "Activity center: downloads/batch media/exports/scheduled runs/agent sessions/crew", example: "…/activity")
@@ -1141,6 +1142,11 @@ case ("GET", "/state"):
                                       "downloadConcurrencyAt4": ResourceGovernor.concurrency(currentMax: 4, load: ResourceGovernor.load(c))])
             case ("GET", "/diag/health"):
                 return try Self.json(RuntimeHealthMonitor.shared.healthSummary(preference: AppState.live?.aiPreference))
+            case ("GET", "/videopro/diag"):
+                guard let store = VideoEditorStore.active else {
+                    return try Self.json(["ok": false, "error": "No video editor is open"])
+                }
+                return try Self.json(store.diagnostics())
             case ("POST", "/diag/memory-pressure"):
                 let critical = (Self.string(body, "level") ?? "warning").lowercased() == "critical"
                 let managers = TabSessionCoordinator.shared.liveManagers()

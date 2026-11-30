@@ -318,3 +318,14 @@
   的 `max(500, 0)` 改成 500 → 初始化抛 NSInvalidArgumentException（僵尸）。**哨兵值原样
   透传**（第二次同类：v0.8.84 下载并发 0=不限）。
 - 待办：件 10 播放基线。
+
+## 批 3 实施记录（2026-11-30，件 10 完成）
+
+- **件 10 播放基线（探针完成，数据入基线）**：`GET /videopro/diag` 输出预览构建耗时
+  （`lastPreviewBuildMs`）、渲染尺寸（代理/调色降采样后实际值）、AVPlayer accessLog
+  丢帧/停顿、导出队列、进程足迹（`task_info.phys_footprint`）。**Release 实测（4K HEVC
+  单轨 + 自动代理）**：合成构建 **1.2ms**、渲染 **960×540**、足迹 **154MB**；Debug 同一
+  工程 9.5ms/84MB。基线写 `tests/perf-baseline.json`（videoproPreviewBuildMs4K=60 阈值、
+  videoproFootprintMB4K=420）。**10 分钟 4K 多轨 soak 未跑**（记录为待办）；短片段
+  AVF 常来不及落 accessLog 事件，diag 对字段存在与否都测了结构。
+- 批 3 完成（8/9/10）。

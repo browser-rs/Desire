@@ -148,6 +148,10 @@ enum VideoProCommands {
                 return try await slipOp(body, store: store)
             case "proxy":
                 return try proxyOp(body, store: store)
+            case "exportpreset":
+                return try exportPresetOp(body, store: store)
+            case "exportqueue":
+                return try exportQueueOp(body)
             case "transition":
                 guard let left = Self.uuid(body["left"]),
                       let right = Self.uuid(body["right"]) else {
@@ -353,6 +357,17 @@ enum VideoProCommands {
                             "proxy": proxy?.path ?? "", "proxyState": stateName]
                 },
                 "previewSources": store.lastPreviewSources,
+                "exportPresets": VideoExportPresetStore.shared.presets.map {
+                    ["id": $0.id.uuidString, "name": $0.name, "codec": $0.codec.rawValue,
+                     "height": $0.height, "frameRate": $0.frameRate,
+                     "videoBitrateKbps": $0.videoBitrateKbps,
+                     "audioBitrateKbps": $0.audioBitrateKbps]
+                },
+                "selectedExportPreset": store.selectedExportPresetName,
+                "exportQueue": VideoExportQueue.shared.entries.map {
+                    ["job": $0.id.uuidString, "name": $0.title, "state": $0.state,
+                     "path": $0.destination.path]
+                },
                 "proxyUsageBytes": ProxyMediaStore.shared.diskUsage,
                 "autoProxy": ProxyMediaStore.autoEnabled,
                 "selected": store.multiSelection.map(\.uuidString),
@@ -373,8 +388,9 @@ enum VideoProCommands {
         "state", "new", "addmedia", "addclip", "addtext", "split", "trim", "move",
         "delete", "select", "setclip", "envelope", "keyframe", "color", "frame",
         "titlestyle", "audionorm", "duck", "speedramp", "marker", "ripple",
-        "roll", "slip", "proxy", "transition", "track", "play", "zoom", "undo",
-        "export", "addsubtitles", "exportsubtitles", "draft", "save", "load",
+        "roll", "slip", "proxy", "exportpreset", "exportqueue", "transition",
+        "track", "play", "zoom", "undo", "export", "addsubtitles", "exportsubtitles",
+        "draft", "save", "load",
     ]
 
     /// 调色的 JSON 形态（state 用）：中性 = NSNull。
@@ -1029,6 +1045,109 @@ enum VideoProCommands {
                 "sourceStart": TimelineCore.clip(store.project, withID: id)?.1.sourceStart ?? 0]
     }
 
+    /// 导出预设（v0.8.89）：op list | save | delete | import | export | apply。
+    /// - save：name + codec（h264|hevc|prores422|audio）+ height?/frameRate?/
+    ///   videoBitrateKbps?/audioBitrateKbps?/id?（有 id = 更新）
+    /// - delete：id 或 name；import/export：path；apply：name（设为 UI 默认导出预设）
+    private static func exportPresetOp(_ body: [String: Any],
+                                       store: VideoEditorStore) throws -> [String: Any] {
+        let op = (body["op"] as? String)?.lowercased() ?? "list"
+        switch op {
+        case "list":
+            return ["ok": true, "presets": VideoExportPresetStore.shared.presets.map {
+                ["id": $0.id.uuidString, "name": $0.name, "codec": $0.codec.rawValue,
+                 "height": $0.height, "frameRate": $0.frameRate,
+                 "videoBitrateKbps": $0.videoBitrateKbps,
+                 "audioBitrateKbps": $0.audioBitrateKbps]
+            }]
+        case "save":
+            guard let name = body["name"] as? String, !name.isEmpty,
+                  let rawCodec = (body["codec"] as? String)?.lowercased(),
+                  let codec = VideoExportPreset.Codec(rawValue: rawCodec) else {
+                throw VideoProError(message: "exportpreset save needs name and codec (h264|hevc|prores422|audio)")
+            }
+            var preset = Self.uuid(body["id"]).flatMap { id in
+                VideoExportPresetStore.shared.presets.first { $0.id == id }
+            } ?? VideoExportPreset(name: name, codec: codec)
+            preset.name = name
+            preset.codec = codec
+            if let height = (body["height"] as? NSNumber)?.intValue { preset.height = height }
+            if let frameRate = (body["frameRate"] as? NSNumber)?.intValue { preset.frameRate = frameRate }
+            if let bitrate = (body["videoBitrateKbps"] as? NSNumber)?.intValue {
+                preset.videoBitrateKbps = bitrate
+            }
+            if let audio = (body["audioBitrateKbps"] as? NSNumber)?.intValue {
+                preset.audioBitrateKbps = audio
+            }
+            let saved = VideoExportPresetStore.shared.upsert(preset)
+            return ["ok": true, "id": saved.id.uuidString, "name": saved.name]
+        case "delete":
+            if let id = Self.uuid(body["id"]) {
+                VideoExportPresetStore.shared.remove(id)
+                return ["ok": true]
+            }
+            guard let name = body["name"] as? String,
+                  let preset = VideoExportPresetStore.shared.preset(named: name) else {
+                throw VideoProError(message: "exportpreset delete needs id or name")
+            }
+            VideoExportPresetStore.shared.remove(preset.id)
+            return ["ok": true]
+        case "import":
+            guard let path = body["path"] as? String, !path.isEmpty else {
+                throw VideoProError(message: "exportpreset import needs path")
+            }
+            let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+            do {
+                let added = try VideoExportPresetStore.shared.importPresets(from: url)
+                return ["ok": true, "added": added]
+            } catch {
+                throw VideoProError(message: "import failed: \(error.localizedDescription)")
+            }
+        case "export":
+            guard let path = body["path"] as? String, !path.isEmpty else {
+                throw VideoProError(message: "exportpreset export needs path")
+            }
+            let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+            do {
+                try VideoExportPresetStore.shared.exportPresets(to: url)
+                return ["ok": true, "path": url.path]
+            } catch {
+                throw VideoProError(message: "export failed: \(error.localizedDescription)")
+            }
+        case "apply":
+            guard let name = body["name"] as? String else {
+                throw VideoProError(message: "exportpreset apply needs name")
+            }
+            guard VideoExportPresetStore.shared.preset(named: name) != nil else {
+                throw VideoProError(message: "preset not found: \(name)")
+            }
+            store.selectedExportPresetName = name
+            return ["ok": true, "selected": name]
+        default:
+            throw VideoProError(message: "exportpreset op must be list|save|delete|import|export|apply")
+        }
+    }
+
+    /// 导出队列（v0.8.89）：op list（默认）| cancel。cancel 需 job（入队返回的 id）。
+    private static func exportQueueOp(_ body: [String: Any]) throws -> [String: Any] {
+        let op = (body["op"] as? String)?.lowercased() ?? "list"
+        switch op {
+        case "list":
+            return ["ok": true, "queue": VideoExportQueue.shared.entries.map {
+                ["job": $0.id.uuidString, "name": $0.title, "state": $0.state,
+                 "path": $0.destination.path]
+            }]
+        case "cancel":
+            guard let job = Self.uuid(body["job"]) else {
+                throw VideoProError(message: "exportqueue cancel needs job")
+            }
+            VideoExportQueue.shared.cancel(job)
+            return ["ok": true]
+        default:
+            throw VideoProError(message: "exportqueue op must be list|cancel")
+        }
+    }
+
     /// 代理媒体（v0.8.89）：op status（默认）/ on / off / generate / remove / clear。
     /// - generate/remove：path（素材路径）
     /// - clear：删除全部代理文件与登记
@@ -1162,6 +1281,60 @@ enum VideoProCommands {
         log.info("videopro export: enter cancelled=\(Task.isCancelled)")
         guard let path = body["path"] as? String, !path.isEmpty else {
             throw VideoProError(message: "export needs path (.mp4 or .m4a)")
+        }
+        // 预设导出（v0.8.89）：preset = 预设名或内联 {codec,height,...}；
+        // queue=true 入队（串行执行，立刻返回 job id）。容器扩展名按预设强制。
+        if let presetSpec = body["preset"] {
+            var preset: VideoExportPreset
+            if let name = presetSpec as? String {
+                guard let found = VideoExportPresetStore.shared.preset(named: name) else {
+                    throw VideoProError(message: "export preset not found: \(name)")
+                }
+                preset = found
+            } else if let spec = presetSpec as? [String: Any],
+                      let rawCodec = (spec["codec"] as? String)?.lowercased(),
+                      let codec = VideoExportPreset.Codec(rawValue: rawCodec) {
+                preset = VideoExportPreset(name: spec["name"] as? String ?? "Custom", codec: codec)
+                if let height = (spec["height"] as? NSNumber)?.intValue { preset.height = height }
+                if let fps = (spec["frameRate"] as? NSNumber)?.intValue { preset.frameRate = fps }
+                if let bitrate = (spec["videoBitrateKbps"] as? NSNumber)?.intValue {
+                    preset.videoBitrateKbps = bitrate
+                }
+                if let audio = (spec["audioBitrateKbps"] as? NSNumber)?.intValue {
+                    preset.audioBitrateKbps = audio
+                }
+            } else {
+                throw VideoProError(message: "export preset must be a name or {codec, height?, ...}")
+            }
+            let requested = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+            let destination = requested.deletingPathExtension()
+                .appendingPathExtension(preset.fileExtension)
+            if (body["queue"] as? Bool) == true {
+                let job = VideoExportQueue.shared.enqueue(project: store.project, preset: preset,
+                                                          destination: destination)
+                return ["ok": true, "queued": true, "job": job.uuidString,
+                        "path": destination.path, "preset": preset.name]
+            }
+            let exportJob = JobStore.shared.start(
+                title: String(localized: "Timeline export"), kind: .media,
+                detail: "\(store.project.title) · \(preset.name)", source: "videopro")
+            do {
+                try await VideoExportEngine.export(
+                    project: store.project, preset: preset, destination: destination,
+                    progress: { fraction in
+                        log.info("videopro export: progress \(fraction, format: .fixed(precision: 2))")
+                    })
+            } catch {
+                let cancelled = error is CancellationError
+                JobStore.shared.finish(exportJob, state: cancelled ? .cancelled : .failed,
+                                       error: cancelled ? nil : error.localizedDescription)
+                throw error
+            }
+            JobStore.shared.finish(exportJob, state: .done,
+                                   detail: destination.lastPathComponent,
+                                   artifactURL: destination.path)
+            return ["ok": true, "path": destination.path, "preset": preset.name,
+                    "duration": TimelineCore.projectDuration(store.project)]
         }
         let ext = (path as NSString).pathExtension.lowercased()
         guard ["mp4", "m4a"].contains(ext) else {

@@ -116,6 +116,13 @@ final class VideoEditorStore: ObservableObject {
     @Published var pixelsPerSecond: Double = 60
     @Published private(set) var isPlaying = false
     @Published private(set) var sources: [SourceMedia] = []
+    /// 选中的导出预设名（空 = AVFoundation 默认质量；v0.8.89）。
+    @Published var selectedExportPresetName: String = AppPrefs.defaults.string(
+        forKey: "videopro.exportPresetName") ?? "" {
+        didSet {
+            AppPrefs.defaults.set(selectedExportPresetName, forKey: "videopro.exportPresetName")
+        }
+    }
     /// 最近一次预览合成实际使用的素材路径（代理生效时是代理路径；诊断/E2E 用）。
     @Published private(set) var lastPreviewSources: [String] = []
     @Published private(set) var exportState: ExportState = .idle
@@ -999,6 +1006,13 @@ final class VideoEditorStore: ObservableObject {
     /// （空隙天然留白）；速度 ≠1 的片段经 scaleTimeRange 重定时（源消耗 =
     /// 时长 × 速度）；音量/淡变经 AVMutableAudioMix 自动化（淡入淡出线性坡）。
     /// 返回 (合成, 音频混合, 视频配置构造器)，预览与导出共用同一份。
+    /// 供自定义编码导出（VideoExportEngine）复用同一条合成。
+    nonisolated static func composed(for project: TimelineCore.Project)
+        async -> (composition: AVMutableComposition, audioMix: AVMutableAudioMix?,
+                  videoConfig: ((CGSize) -> AVVideoComposition.Configuration)?) {
+        await buildComposition(project: project)
+    }
+
     /// `proxyMap`：源路径 → 代理文件（**只给预览**；导出/抽帧传空 = 原片）。
     private nonisolated static func buildComposition(project: TimelineCore.Project,
                                                      proxyMap: [String: URL] = [:]) async -> (AVMutableComposition, AVMutableAudioMix?, ((CGSize) -> AVVideoComposition.Configuration)?) {
@@ -1340,20 +1354,20 @@ final class VideoEditorStore: ObservableObject {
         let key = url.lastPathComponent
         let task: Task<URL?, Never> = withTextClipGate {
             if let running = textClipTasks[key] { return running }
-            let created = Task.detached(priority: .userInitiated) {
-                await generateTextClipVideo(for: clip, renderSize: renderSize, url: url)
+            let created = Task.detached(priority: .userInitiated) { () -> URL? in
+                // **重试必须在单飞任务内部**：放在外面的话，预览与导出两个调用者
+                // 会各自重试，两个 AVAssetWriter 同时写同一个 .partial 文件——
+                // 第二个开始 append 就失败（实测 frame=44 挂住、frame=9 连续失败）。
+                if let first = await generateTextClipVideo(for: clip, renderSize: renderSize, url: url) {
+                    return first
+                }
+                return await generateTextClipVideo(for: clip, renderSize: renderSize, url: url)
             }
             textClipTasks[key] = created
             return created
         }
-        var result = await task.value
+        let result = await task.value
         withTextClipGate { textClipTasks[key] = nil }
-        if result == nil {
-            // 单次重试：编码会话偶发失败（mediaWriteGate 已串行化，这里兜底历史竞态）
-            result = await Task.detached(priority: .userInitiated) {
-                await generateTextClipVideo(for: clip, renderSize: renderSize, url: url)
-            }.value
-        }
         if result == nil {
             Logger(subsystem: "me.siwi.Desire", category: "video").fault(
                 "text clip render failed after retry: \(clip.id.uuidString, privacy: .public)")
@@ -1418,77 +1432,81 @@ final class VideoEditorStore: ObservableObject {
         let clipRef = clip
         nonisolated(unsafe) let inputRef = input
         nonisolated(unsafe) let adaptorRef = adaptor
-        // **必须等数据源跑完再 finishWriting**：requestMediaDataWhenReady 是
-        // 异步调度，紧接着 finishWriting 会在闭包首次执行前结束 session——
-        // 随后闭包里的 appendPixelBuffer 抛 "Must start a session"
-        //（NSInternalInconsistencyException 穿 async 帧 = 进程 abort，
-        // 2026-11-10 两次崩溃报告实证）。
-        let resumeOnce = TextClipResumeGate()
-        await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
-            input.requestMediaDataWhenReady(on: DispatchQueue(label: "videopro.textclip")) {
-                var frame = 0
-                var allocationFailures = 0
-                while inputRef.isReadyForMoreMediaData && frame < frames {
-                    let seconds = Double(frame) / Double(fps)
-                    var opacity = 1.0
-                    if seconds < fadeIn { opacity = seconds / fadeIn }
-                    if seconds > duration - fadeOut { opacity = max(0, (duration - seconds) / fadeOut) }
-                    // 像素缓冲：优先用适配器的池；**池偶发为 nil**（并发写入/编码器
-                    // 会话压力下实测），手动按同样的格式创建——此前把 pool==nil 当
-                    // "结束"，写 0 帧 → finishWriting 失败 → 生成返回 nil → 空合成
-                    // → 导出 -11838（诊断 tracks=[] 实证）。
-                    var pixelBuffer: CVPixelBuffer?
-                    if let pool = adaptorRef.pixelBufferPool {
-                        CVPixelBufferPoolCreatePixelBuffer(nil, pool, &pixelBuffer)
-                    }
-                    if pixelBuffer == nil {
-                        CVPixelBufferCreate(nil, Int(renderSize.width), Int(renderSize.height),
-                                            kCVPixelFormatType_32BGRA,
-                                            [kCVPixelBufferCGBitmapContextCompatibilityKey: true]
-                                                as CFDictionary, &pixelBuffer)
-                    }
-                    guard let buffer = pixelBuffer else {
-                        allocationFailures += 1
-                        if allocationFailures > 30 { break }
-                        frame += 1
-                        continue
-                    }
-                    allocationFailures = 0
-                    CVPixelBufferLockBaseAddress(buffer, [])
-                    if let context = CGContext(
-                        data: CVPixelBufferGetBaseAddress(buffer),
-                        width: Int(renderSize.width), height: Int(renderSize.height),
-                        bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer),
-                        space: CGColorSpaceCreateDeviceRGB(),
-                        // **位图信息必须匹配 32BGRA**：premultipliedLast 是 RGBA 布局，
-                        // 画进 BGRA 缓冲会红蓝互换（白字看不出来，彩色标题立刻暴雷——
-                        // E2E 抽帧逮到：红字导出成蓝字）。premultipliedFirst +
-                        // byteOrder32Little = 内存里的 BGRA。
-                        bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
-                            | CGBitmapInfo.byteOrder32Little.rawValue) {
-                        context.clear(CGRect(origin: .zero, size: renderSize))
-                        // 标题样式（v0.8.89）：按 titleStyle 排版/描边/阴影/背景；
-                        // 旧工程（nil）走 legacy 样式 = 历史观感。
-                        TitleRenderer.draw(clipRef, in: context, renderSize: renderSize,
-                                           opacity: opacity)
-                    }
-                    CVPixelBufferUnlockBaseAddress(buffer, [])
-                    adaptorRef.append(buffer, withPresentationTime: CMTime(
-                        value: CMTimeValue(frame), timescale: CMTimeScale(fps)))
-                    frame += 1
+        // **轮询泵，不用 requestMediaDataWhenReady**：回调模式下 ProRes 4444 XQ 到第
+        // 4 帧左右 append 就返回 false（AVFoundation -11800 / OSStatus -16364，最小
+        // 探针对照：同一写入参数下轮询循环 48 帧完好）。回调的调用时序由 AVF 掌控，
+        // 会在 encoder 尚未就绪时把"不可用"当成永久失败。
+        let renderSizeRef = renderSize
+        await Task.detached(priority: .userInitiated) {
+            var frame = 0
+            var allocationFailures = 0
+            var failed = false
+            while frame < frames {
+                if Task.isCancelled { break }
+                guard inputRef.isReadyForMoreMediaData else {
+                    usleep(1_000)
+                    continue
                 }
-                // 帧写完（或连续分配失败）才收尾；否则等下一次 ready 回调。
-                if frame >= frames || allocationFailures > 30 {
-                    inputRef.markAsFinished()
-                    resumeOnce.fire { cont.resume() }
+                let seconds = Double(frame) / Double(fps)
+                var opacity = 1.0
+                if seconds < fadeIn { opacity = seconds / fadeIn }
+                if seconds > duration - fadeOut { opacity = max(0, (duration - seconds) / fadeOut) }
+                var pixelBuffer: CVPixelBuffer?
+                if let pool = adaptorRef.pixelBufferPool {
+                    CVPixelBufferPoolCreatePixelBuffer(nil, pool, &pixelBuffer)
                 }
+                if pixelBuffer == nil {
+                    CVPixelBufferCreate(nil, Int(renderSizeRef.width), Int(renderSizeRef.height),
+                                        kCVPixelFormatType_32BGRA,
+                                        [kCVPixelBufferCGBitmapContextCompatibilityKey: true]
+                                            as CFDictionary, &pixelBuffer)
+                }
+                guard let buffer = pixelBuffer else {
+                    allocationFailures += 1
+                    if allocationFailures > 30 { break }
+                    usleep(1_000)
+                    continue
+                }
+                allocationFailures = 0
+                CVPixelBufferLockBaseAddress(buffer, [])
+                if let context = CGContext(
+                    data: CVPixelBufferGetBaseAddress(buffer),
+                    width: Int(renderSizeRef.width), height: Int(renderSizeRef.height),
+                    bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer),
+                    space: CGColorSpaceCreateDeviceRGB(),
+                    // **位图信息必须匹配 32BGRA**：premultipliedLast 是 RGBA 布局，
+                    // 画进 BGRA 缓冲会红蓝互换（白字看不出来，彩色标题立刻暴雷——
+                    // E2E 抽帧逮到：红字导出成蓝字）。premultipliedFirst +
+                    // byteOrder32Little = 内存里的 BGRA。
+                    bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
+                        | CGBitmapInfo.byteOrder32Little.rawValue) {
+                    context.clear(CGRect(origin: .zero, size: renderSizeRef))
+                    // 标题样式（v0.8.89）：按 titleStyle 排版/描边/阴影/背景；
+                    // 旧工程（nil）走 legacy 样式 = 历史观感。
+                    TitleRenderer.draw(clipRef, in: context, renderSize: renderSizeRef,
+                                       opacity: opacity)
+                }
+                CVPixelBufferUnlockBaseAddress(buffer, [])
+                if !adaptorRef.append(buffer, withPresentationTime: CMTime(
+                    value: CMTimeValue(frame), timescale: CMTimeScale(fps))) {
+                    // append 失败 = 写入器已不可用：立刻收尾走失败路径。
+                    failed = true
+                    break
+                }
+                frame += 1
             }
-        }
+            if frame >= frames || failed || allocationFailures > 30 || Task.isCancelled {
+                inputRef.markAsFinished()
+            }
+            Logger(subsystem: "me.siwi.Desire", category: "video").info(
+                "text clip pump: frames=\(frames) frame=\(frame) failed=\(failed) allocFails=\(allocationFailures)")
+        }.value
         // 数据源已 markAsFinished，finishWriting 才只是等编码收尾与落盘。
         await writer.finishWriting()
         guard writer.status == .completed else {
+            let ns = writer.error as NSError?
             Logger(subsystem: "me.siwi.Desire", category: "video").fault(
-                "text clip finish failed: status=\(writer.status.rawValue) err=\(writer.error?.localizedDescription ?? "nil", privacy: .public) url=\(url.lastPathComponent, privacy: .public)")
+                "text clip finish failed: status=\(writer.status.rawValue) err=\(ns.map { "\($0.domain)/\($0.code) \($0.localizedDescription) userInfo=\(String(describing: $0.userInfo).prefix(300))" } ?? "nil", privacy: .public) url=\(url.lastPathComponent, privacy: .public)")
             try? FileManager.default.removeItem(at: partial)
             return nil
         }
@@ -1667,13 +1685,29 @@ final class VideoEditorStore: ObservableObject {
             kind: .media, detail: snapshot.title, source: "videopro")
         // 捕获强引用局部量（不是 var）——Sendable 闭包里捕获 var self 是 Swift 6 错误。
         let store = self
+        let preset = VideoExportPresetStore.shared.preset(named: selectedExportPresetName)
         exportTask = Task { [weak self] in
             do {
-                let url = try await Self.export(project: snapshot, progress: { fraction in
-                    Task { @MainActor in
-                        store.exportState = .running(min(0.99, fraction))
-                    }
-                }, targetHeight: height, forceAudioOnly: audioOnly)
+                let url: URL
+                if let preset {
+                    // 预设导出（v0.8.89）：自定义编码器/码率，直出目标容器。
+                    let destination = FileManager.default.temporaryDirectory
+                        .appendingPathComponent("Desire-\(preset.name)-\(UUID().uuidString.prefix(6)).\(preset.fileExtension)")
+                    try await VideoExportEngine.export(
+                        project: snapshot, preset: preset, destination: destination,
+                        progress: { fraction in
+                            Task { @MainActor in
+                                store.exportState = .running(min(0.99, fraction))
+                            }
+                        })
+                    url = destination
+                } else {
+                    url = try await Self.export(project: snapshot, progress: { fraction in
+                        Task { @MainActor in
+                            store.exportState = .running(min(0.99, fraction))
+                        }
+                    }, targetHeight: height, forceAudioOnly: audioOnly)
+                }
                 await MainActor.run {
                     JobStore.shared.finish(exportJob, state: .done,
                                            detail: url.lastPathComponent,

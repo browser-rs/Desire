@@ -7,6 +7,10 @@
 - VideoPro 合成显式声明 bt709 色彩属性：内置合成器（YUV passthrough 改标）与 CI 合成器（真转换）现在按同一矩阵工作；未打标签的 SD 素材仍存在两路径 ±7/255 的既有权衡（调色 fixture 已改为显式 709，E2E 实测 identity LUT 差 1.04/255、预览抽帧 vs 导出抽帧差 0.33/255）。
 - VideoPro 文字烧录：文字画布位图信息改为匹配 32BGRA（`premultipliedFirst | byteOrder32Little`），修掉彩色标题红蓝互换；文字小视频生成不再把"像素缓冲池为 nil"当结束（并发编码压力下写 0 帧 → 空合成 → 导出 -11838 的根因），并加生成串行化/重试/空合成明确报错与导出失败轨道诊断日志。
 - VideoPro 音频混音三修：多音频轨时每条轨道误把**全工程**音频片段都插一遍（叠轨 + 音量坡重叠 → AVFoundation 抛 NSInvalidArgumentException，穿 async 帧把主 actor 打成僵尸——lldb 实证 "timeRange of a ramp must not overlap"）；闪避的 sidechain 区间其实只看本轨（现改为全工程其他音频片段）；音量坡按合成轨的实际时域钳制并对端点音量插值（素材比片段略短时的越界）。
+- VideoPro 预设导出两修：Reader 采样直接 append 到压缩输出输入会让 AVAssetWriter finalize 永久挂起（改为官方 AVReaderWriter 的像素缓冲 adaptor 路径）；ProRes 预设的"不定码率"哨兵 0 被钳成 500 → ProRes 收到 AverageBitRate 抛 NSInvalidArgumentException（主 actor 僵尸，lldb 实证），哨兵原样透传且 ProRes 不再设码率。
+- VideoPro 文字小视频生成再修：`requestMediaDataWhenReady` 回调模式写 ProRes 4444 XQ 到第 4 帧左右 append 即失败（AVFoundation −11800 / OSStatus −16364，最小探针对照证明同一写入参数下轮询循环 48 帧完好）——生成泵改为轮询（含取消/分配失败收敛），并把单飞重试收进任务内部（此前预览与导出各自重试会让两个 writer 写同一个 .partial）。
+
+
 
 
 
@@ -21,6 +25,8 @@
 - VideoPro 声音与节奏：音频归一化（按源实测峰值把片段拉到目标 dBFS，−30…0，非破坏）、闪避/ducking（本片段在其他音频片段出声时自动压低，默认 −12 dB、进入/退出过渡）、速度曲线（视频片段从当前速度线性过渡到片尾目标速度，0.25–4×）；命令 `audionorm`/`duck`/`speedramp`、检查器按钮与速度曲线菜单、`addclip trackID` 可指定轨道；预览与导出共用同一条音量自动化（包络 × 归一化增益 × 闪避）。
 - VideoPro 标记/章节与精剪：`marker`（add/remove/rename/list/export，章节文本 MM:SS）、标尺上标记可点跳转/右键改名删除、M 键在播放头加标记；`ripple`（delete/trim：同轨后续片段前移不留空档）、`roll`（相邻两段移动剪辑点）、`slip`（只改源入点不改起点，自动钳到素材边界）；片段右键菜单加入波纹删除/滑移/滚动。
 - VideoPro 代理媒体：>1080p 素材在后台自动生成 960×540 H.264 代理（可关），**预览用代理、导出用原片**；代理就绪/移除都会自动重建预览（回退原片不崩）；manifest 记源 mtime+大小（源变更自动失效重生成）、生成进 JobStore 台账、代理占用可查可一键清理；`proxy` 命令（status/on/off/generate/remove/clear）、素材池徽标与右键菜单。
+- VideoPro 导出编码预设与队列：`exportpreset`（内置 H.264 1080p/HEVC 1080p/ProRes 422/纯音频 + 自定义码率/帧率/尺寸 + JSON 导入导出 + apply 设为默认）；`export` 支持 `preset`（AVAssetWriter 自定义平均码率，容器随预设）与 `queue`（串行队列 + JobStore 台账 + `exportqueue` 取消）；导出面板编码预设菜单。
+
 
 
 

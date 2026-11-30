@@ -11,6 +11,8 @@ struct MultiTrackEditorView: View {
     @ObservedObject var store: VideoEditorStore
     /// 代理状态徽标（v0.8.89）：观察 store 才会随生成状态刷新。
     @ObservedObject private var proxies = ProxyMediaStore.shared
+    /// 导出编码预设库（菜单随增删刷新）。
+    @ObservedObject private var exportPresets = VideoExportPresetStore.shared
     /// 命令入口接线（VideoProCommands / 桥 / Agent 共用）。
     @State private var isActiveWired = false
     /// 源监视器正在查看的素材（nil = 关闭）。
@@ -736,7 +738,28 @@ struct MultiTrackEditorView: View {
                 .menuStyle(.button)
                 .buttonStyle(.borderless)
                 .fixedSize()
-                .help(String(localized: "Export Preset"))
+                .help(String(localized: "Resolution & Audio"))
+                // 编码预设（v0.8.89）：默认 = AVFoundation 最高质量；选预设走自定义码率。
+                Menu {
+                    Button(String(localized: "Default Quality")) {
+                        store.selectedExportPresetName = ""
+                    }
+                    Divider()
+                    ForEach(exportPresets.presets) { preset in
+                        Button(preset.name) {
+                            store.selectedExportPresetName = preset.name
+                        }
+                    }
+                } label: {
+                    Label(store.selectedExportPresetName.isEmpty
+                          ? String(localized: "Default Quality")
+                          : store.selectedExportPresetName,
+                          systemImage: "film.stack")
+                }
+                .menuStyle(.button)
+                .buttonStyle(.borderless)
+                .fixedSize()
+                .help(String(localized: "Encoding Preset (bitrate / codec / size)"))
                 Button {
                     store.export()
                 } label: {

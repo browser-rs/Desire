@@ -1638,6 +1638,11 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   非对称 R↔B 交换 LUT 验过）；② 拆行内注释不能丢掉空子序列——`split(separator: "#")` 默认
   `omittingEmptySubsequences: true`，整行 `# comment` 会把注释正文当成数据行（harness 逮到过）。
   LUT 数据按 sRGB（伽马）空间查表（`CIColorCube` 的 `inputColorSpace`），非 0…1 输入域先折算。
+- **ProRes 小视频别用 requestMediaDataWhenReady 回调泵**（v0.8.89，最小探针实证）：回调模式下
+  ProRes 4444 XQ 写到第 4 帧左右 append 返回 false（AVFoundation −11800 / OSStatus −16364），
+  同一写入参数换成 `while input.isReadyForMoreMediaData { append }` 的轮询泵 48 帧完好——
+  回调时机由 AVF 掌控，会把 encoder 的短暂"未就绪"当永久失败。且**重试要收进单飞任务内部**
+  （两个调用者各自重试 = 两个 writer 写同一个 .partial，第二个从第 9 帧起连续失败）。
 - **文字烧录的两个"看起来好了"的坑（v0.8.89 标题设计器）**：
   ① **CGContext 位图信息必须匹配像素格式**：往 `kCVPixelFormatType_32BGRA` 缓冲里画
   文字，`bitmapInfo` 必须是 `premultipliedFirst | byteOrder32Little`（内存里才是 BGRA）；
@@ -1669,6 +1674,14 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   （就绪/移除/清空）都要发 `videoProProxyChanged` 通知——它驱动预览重建，否则会一直
   用旧素材（删了代理还在用代理文件）。代理 manifest 用源 mtime+大小判失效（源被替换
   必须重生成）；生成进 JobStore，别让 >1080p 素材静默拖慢预览。
+- **AVAssetWriter 自定义编码的两条硬约束**（v0.8.89，lldb/实测）：① Reader 的采样缓冲
+  **不能直接 append** 到带压缩输出的 Writer 输入——48 帧全部 append 成功、writer 停在
+  `.writing`、`finishWriting` 永不返回（0 字节产物）。必须走 `AVAssetWriterInputPixelBufferAdaptor`
+  取 `CMSampleBufferGetImageBuffer` 追加（官方 AVReaderWriter 路径），收尾把 finishWriting
+  派到主队列。② **哨兵值 0（不定码率）不能被折算函数钳成下限**——ProRes 收到
+  `AVVideoAverageBitRateKey` 直接抛 NSInvalidArgumentException（主 actor 僵尸），
+  `clamped()` 要原样透传 0、引擎里 ProRes 不设码率。码率验收要用够长的素材（2 秒测试图案
+  VT 只给 3.6Mbps，6 秒才收敛到 7.8Mbps）。
 - **封闭实例会经 AppKit 的窗口位置自动保存写进真实偏好**（2026-11-30 偏好指纹核对逮到）：
   SwiftUI Window 场景的 `frameAutosaveName` 走 `UserDefaults.standard`，绕过 `AppPrefs` 隔离域，
   实例把自己居中的 900×632 覆盖进用户的 `NSWindow Frame main-AppWindow-1`。已在

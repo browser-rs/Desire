@@ -8856,6 +8856,26 @@ func testMediaEditCore() {
     check("标题布局：文本框宽 = maxWidth×画宽",
           abs(TimelineCore.TitleLayoutCore.textBoxWidth(renderWidth: 1200, style: TS(maxWidth: 0.5)) - 600) < 1e-6)
 
+    // ---- 导出预设（v0.8.89）----
+    check("预设：内置 4 个", VideoExportPreset.builtins.count == 4)
+    check("预设：ProRes 码率 0 哨兵不被钳", {
+        var p = VideoExportPreset(name: "p", codec: .prores422)
+        p.videoBitrateKbps = 0
+        return p.clamped().videoBitrateKbps == 0
+    }())
+    check("预设：H.264 码率钳下限", {
+        var p = VideoExportPreset(name: "h", codec: .h264)
+        p.videoBitrateKbps = 10
+        return p.clamped().videoBitrateKbps == 500
+    }())
+    check("预设：容器扩展名", VideoExportPreset.builtins.map(\.fileExtension)
+        == ["mp4", "mp4", "mov", "m4a"])
+    check("预设：height=0 表示源分辨率", VideoExportPreset.builtins[2].height == 0)
+    if let data = try? JSONEncoder().encode(VideoExportPreset.builtins),
+       let back = try? JSONDecoder().decode([VideoExportPreset].self, from: data) {
+        check("预设：编解码往返", back == VideoExportPreset.builtins)
+    } else { check("预设：编解码往返", false) }
+
     // ---- 标记与精剪（v0.8.89）----
     var marked = TimelineCore.Project()
     marked = TimelineCore.addMarker(marked, at: 2, name: "Intro")

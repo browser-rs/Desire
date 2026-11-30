@@ -300,3 +300,21 @@
   （ffprobe 核对）→ `previewSources` 指向代理 → 导出 3840×2160（用原片）→ 删代理后
   预览回退原片、桥仍响应；status/off/on/clear 全通。
 - 待办：件 9 导出编码预设/队列、件 10 播放基线。
+
+## 批 3 实施记录（2026-11-30，件 9 完成）
+
+- **件 9 导出编码预设与队列（完成）**：`VideoExportPreset`（编码 h264/hevc/prores422/audio、
+  高度/帧率/视频码率/音频码率；0 = 源分辨率/不定码率哨兵）+ `VideoExportPresetStore`
+  （内置 4 + 自定义 + JSON 导入导出）；`VideoExportEngine`（AVAssetReader 合成 +
+  videoComposition/audioMix → AVAssetWriter，帧率/码率/缩放可控；纯音频走 AppleM4A）；
+  `VideoExportQueue`（串行 + JobStore 台账 + 取消）+ `exportqueue` 命令；`export` 支持
+  `preset`（名称/内联）与 `queue`；导出面板编码预设菜单。
+- **验证（video-pro E2E export 节 20/20）**：H.264 1080p 8Mbps → 实测 **7.81 Mbps**
+  （−2.4%，±15% 内）；4K 源 → 1920×1080；ProRes 产物 codec=prores；两个队列任务串行完成；
+  取消收敛且不留残件；预设保存/删除/导入/apply/错误回执。其余节全绿；harness **4306/0**。
+- **踩坑（lldb 实证）**：① Reader 采样**直接 append** 到压缩输出输入 → writer 停在 .writing、
+  finishWriting 永不返回（48 帧全 append 成功仍挂）——必须走像素缓冲 adaptor（官方
+  AVReaderWriter 路径）；② ProRes 不支持 AverageBitRate，而"不定码率"哨兵 0 被 clamped()
+  的 `max(500, 0)` 改成 500 → 初始化抛 NSInvalidArgumentException（僵尸）。**哨兵值原样
+  透传**（第二次同类：v0.8.84 下载并发 0=不限）。
+- 待办：件 10 播放基线。

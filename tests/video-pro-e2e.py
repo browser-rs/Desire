@@ -16,10 +16,11 @@
   8. 声音与节奏（v0.8.89）：归一化峰值 / 闪避频段 / 速度曲线斜率；
   9. 标记/章节与精剪（v0.8.89）：marker 增删改/章节文本、ripple delete/trim、
      roll、slip；
-  10. 代理媒体（v0.8.89）：4K HEVC 自动代理、预览用代理、导出用原片、删代理回退。
+  10. 代理媒体（v0.8.89）：4K HEVC 自动代理、预览用代理、导出用原片、删代理回退；
+  11. 导出编码预设（v0.8.89）：H.264 码率/ProRes 可读/队列串行/取消/预设 CRUD。
 
 它只创建并关闭**自己**的工具页标签，不碰用户已有标签；临时文件放 /tmp。
-用法：python3 tests/video-pro-e2e.py [main|keyframes|color|title|audio|markers|proxy]（缺省全跑）
+用法：python3 tests/video-pro-e2e.py [main|keyframes|color|title|audio|markers|proxy|export]（缺省全跑）
 """
 import json
 import os
@@ -171,6 +172,10 @@ def main():
         section_proxy()
         close_created_tabs()
         return report()
+    if SECTION == "export":
+        section_export()
+        close_created_tabs()
+        return report()
 
     # 1) 命令全链路
     edit(action="new")
@@ -311,6 +316,8 @@ def main():
         section_markers()
     if SECTION in ("all", "proxy"):
         section_proxy()
+    if SECTION in ("all", "export"):
+        section_export()
 
     close_created_tabs()
     return report()
@@ -1265,6 +1272,154 @@ def section_proxy():
     check("proxy clear", edit(action="proxy", op="status").get("usageBytes") == 0, "")
     caps = state().get("capabilities", [])
     check("capabilities 含 proxy", "proxy" in caps, caps)
+
+
+def ffprobe_video(path):
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0",
+                          "-show_entries", "stream=codec_name,width,height,bit_rate",
+                          "-show_entries", "format=bit_rate,duration,format_name",
+                          "-of", "json", path], capture_output=True, text=True).stdout
+    try:
+        return json.loads(out)
+    except ValueError:
+        return {}
+
+
+def stream_bitrate(path):
+    info = ffprobe_video(path)
+    try:
+        rate = int(info["streams"][0].get("bit_rate") or 0)
+        if rate:
+            return rate
+    except (KeyError, IndexError, ValueError):
+        pass
+    try:
+        return int(float(info["format"].get("bit_rate") or 0))
+    except (KeyError, ValueError):
+        return 0
+
+
+def make_noise1080_fixture():
+    """6 秒 1080p 测试图案：码率长片段才收敛到目标（2 秒素材编码器按复杂度给 3Mbps）。"""
+    path = os.path.join(TMP, "noise1080.mp4")
+    if os.path.exists(path):
+        return path
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi",
+                    "-i", "testsrc2=size=1920x1080:duration=6:rate=30",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18", "-pix_fmt", "yuv420p",
+                    "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+                    "-y", path], check=True)
+    return path
+
+
+def section_export():
+    """导出编码预设：H.264 码率 / ProRes 可读 / 队列串行 / 取消无残件 / 预设 CRUD。"""
+    src = make_noise1080_fixture()
+    edit(action="new")
+    edit(action="addclip", path=src)
+    # 1) H.264 1080p 8 Mbps（6s 素材收敛到目标）
+    out = os.path.join(TMP, "export_h264.mp4")
+    if os.path.exists(out):
+        os.remove(out)
+    r = edit(action="export", path=out, preset={"codec": "h264", "height": 1080,
+                                                "videoBitrateKbps": 8000})
+    check("预设导出 H.264 成功", r.get("ok") is True and os.path.exists(out), r)
+    if os.path.exists(out):
+        info = ffprobe_video(out)
+        stream = (info.get("streams") or [{}])[0]
+        check("H.264 分辨率 1080p", stream.get("height") == 1080
+              and stream.get("codec_name") == "h264", (stream.get("codec_name"), stream.get("height")))
+        rate = stream_bitrate(out)
+        check("H.264 码率 ≈8Mbps ±15%", rate and abs(rate - 8_000_000) <= 8_000_000 * 0.15,
+              rate)
+    # 4K 素材 → 1080p 缩放（预设分辨率生效）
+    uhd = make_uhd_fixture()
+    edit(action="new")
+    edit(action="addclip", path=uhd)
+    scaled = os.path.join(TMP, "export_scaled.mp4")
+    if os.path.exists(scaled):
+        os.remove(scaled)
+    edit(action="export", path=scaled, preset={"codec": "h264", "height": 1080,
+                                               "videoBitrateKbps": 6000})
+    if os.path.exists(scaled):
+        sw, sh = ffprobe_size(scaled)
+        check("预设缩放：4K 源出 1080p", sh == 1080 and sw == 1920, (sw, sh))
+    else:
+        check("预设缩放：4K 源出 1080p", False, "no file")
+    edit(action="new")
+    edit(action="addclip", path=src)
+    # 2) ProRes 422 可读
+    prores = os.path.join(TMP, "export_prores.mov")
+    if os.path.exists(prores):
+        os.remove(prores)
+    r = edit(action="export", path=prores, preset="ProRes 422")
+    check("预设导出 ProRes 成功", r.get("ok") is True and os.path.exists(prores), r)
+    if os.path.exists(prores):
+        info = ffprobe_video(prores)
+        codec = ((info.get("streams") or [{}])[0]).get("codec_name")
+        check("ProRes 产物可读", codec == "prores", codec)
+    # 3) 队列：两个任务串行完成
+    q1 = os.path.join(TMP, "queue_1.mp4")
+    q2 = os.path.join(TMP, "queue_2.mov")
+    for path in (q1, q2):
+        if os.path.exists(path):
+            os.remove(path)
+    a = edit(action="export", path=q1, preset="H.264 1080p", queue=True)
+    b = edit(action="export", path=q2, preset="ProRes 422", queue=True)
+    check("队列：入队返回 job id", a.get("queued") is True and b.get("queued") is True
+          and a.get("job") and b.get("job"), (a.get("job"), b.get("job")))
+    deadline = time.time() + 300
+    final = {}
+    while time.time() < deadline:
+        entries = state().get("exportQueue", [])
+        states = {entry["job"]: entry["state"] for entry in entries}
+        if states.get(a.get("job")) in ("done", "failed", "cancelled") \
+                and states.get(b.get("job")) in ("done", "failed", "cancelled"):
+            final = states
+            break
+        time.sleep(2)
+    check("队列：两个任务都完成", final.get(a.get("job")) == "done"
+          and final.get(b.get("job")) == "done", final)
+    check("队列：产物都在", os.path.exists(q1) and os.path.exists(q2), "")
+    # 4) 取消（入队后立刻取消）→ 无残件
+    q3 = os.path.join(TMP, "queue_cancel.mp4")
+    if os.path.exists(q3):
+        os.remove(q3)
+    c = edit(action="export", path=q3, preset="H.264 1080p", queue=True)
+    time.sleep(0.5)
+    r = edit(action="exportqueue", op="cancel", job=c.get("job"))
+    deadline = time.time() + 30
+    state_name = ""
+    while time.time() < deadline:
+        entry = next((e for e in edit(action="exportqueue", op="list").get("queue", [])
+                      if e["job"] == c.get("job")), None)
+        if entry and entry["state"] in ("cancelled", "done", "failed"):
+            state_name = entry["state"]
+            break
+        time.sleep(1)
+    check("队列：取消任务收敛", r.get("ok") is True and state_name == "cancelled", state_name)
+    check("队列：取消不留残件", not os.path.exists(q3) or state_name == "done", q3)
+    # 5) 预设 CRUD
+    lst = edit(action="exportpreset", op="list")
+    check("预设：内置 4 个", len(lst.get("presets", [])) >= 4, [p["name"] for p in lst.get("presets", [])])
+    saved = edit(action="exportpreset", op="save", name="Test 720p", codec="h264",
+                 height=720, videoBitrateKbps=2500)
+    check("预设：保存", saved.get("ok") and saved.get("id"), saved)
+    export_file = os.path.join(TMP, "presets.json")
+    if os.path.exists(export_file):
+        os.remove(export_file)
+    check("预设：导出 JSON", edit(action="exportpreset", op="export", path=export_file).get("ok") is True
+          and os.path.exists(export_file), "")
+    check("预设：删除", edit(action="exportpreset", op="delete", id=saved.get("id")).get("ok") is True
+          and all(p["name"] != "Test 720p" for p in edit(action="exportpreset", op="list").get("presets", [])), "")
+    check("预设：导入 JSON", edit(action="exportpreset", op="import", path=export_file).get("ok") is True
+          and any(p["name"] == "Test 720p" for p in edit(action="exportpreset", op="list").get("presets", [])), "")
+    check("预设：apply 设为默认", edit(action="exportpreset", op="apply", name="HEVC 1080p").get("ok") is True
+          and state().get("selectedExportPreset") == "HEVC 1080p", state().get("selectedExportPreset"))
+    check("预设：apply 不存在报错", "error" in edit(action="exportpreset", op="apply", name="Nope"), "")
+    check("预设：非法 codec 报错", "error" in edit(action="exportpreset", op="save", name="X", codec="av1"), "")
+    caps = state().get("capabilities", [])
+    check("capabilities 含 exportpreset", "exportpreset" in caps, caps)
 
 
 if __name__ == "__main__":

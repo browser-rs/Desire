@@ -358,6 +358,7 @@ SOURCES=(
   apps/macos/Desire/Features/Tools/ToolboxPipeline.swift
   apps/macos/Desire/Features/Tools/ToolboxPipelineCore.swift
   apps/macos/Desire/Features/VideoPro/TimelineCore.swift
+  apps/macos/Desire/Features/VideoPro/VideoExportPreset.swift
   apps/macos/Desire/Features/ResearchBrief/ResearchBriefModels.swift
   apps/macos/Desire/Features/ResearchBrief/ResearchBriefCore.swift
   apps/macos/Desire/Features/ResearchBrief/ResearchBriefComposer.swift

@@ -321,7 +321,8 @@ zlib 手写的透明 logo PNG）；fixture 独立进程里的 `last_clip/overlay
   规划里的"按修订号缓存"本就是现状，无需新增机制。
 - 4K 压测 `tests/videopro-soak.py`：4K HEVC ×3 + 关键帧 + 调色 + 转场，循环播放、每 15s
   采样。**Release 口径 3 分钟**：footprint 254→209MB（无增长）、合成构建 ≤5.4ms、代理预览
-  1920×1080、无停顿；丢帧字段 AVF 常不落（null）。10 分钟版仍未跑（诚实记录）。
+  1920×1080、无停顿；丢帧字段 AVF 常不落（null）。**10 分钟版（Debug 口径，40 次采样）**：
+  footprint 252→124MB（峰值 252，无增长）、构建 ≤5.9ms、无停顿。
 - 闸门：harness 4393/0；VideoPro E2E 17 节全绿；agent-eval 全量 204/204（首轮 E1/E2 在
   冷启动+用户在用机器时超时，复跑 44/44）；Release clean 零警告；契约 45/45/45。
   **190 全量 ALL PASS（190 项）**——第一次在用户用机器时被套件自带的"新窗口投递目标"守卫

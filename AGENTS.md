@@ -1779,3 +1779,8 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   （4K HEVC ×3 + 关键帧 + 调色 + 转场，循环播放、每 15s 采样；Debug 3 分钟：footprint
   257→125MB 无增长、构建 ≤4.9ms、代理预览 1920×1080；丢帧字段 AVF 常常不落，别拿 null
   当 0）。
+- **MP4/MOV 章节轨做不出来，别再 spike**（2026-12-01）：`AVAssetWriter` 没有章节 API，
+  `chapterMetadataGroups` 在 `AVMovie` 上只读、`AVMutableMovie` 也没有 setter；QuickTime 章节
+  本质是 `tref chap` 文本轨，公开 API 构造不出来。交付用 SRT/VTT sidecar（`exportsubtitles`）
+  + 按标记编号分段（`exportsegments`）。`editTimeline` 的产物按工具设计落 `~/Downloads`
+  （评估 E66 用完即删——别让它留在用户目录里）。

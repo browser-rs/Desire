@@ -324,8 +324,11 @@ zlib 手写的透明 logo PNG）；fixture 独立进程里的 `last_clip/overlay
   1920×1080、无停顿；丢帧字段 AVF 常不落（null）。10 分钟版仍未跑（诚实记录）。
 - 闸门：harness 4393/0；VideoPro E2E 17 节全绿；agent-eval 全量 204/204（首轮 E1/E2 在
   冷启动+用户在用机器时超时，复跑 44/44）；Release clean 零警告；契约 45/45/45。
-  **190 全量未在本树跑完**：套件自带的"新窗口投递目标"守卫在用户正在用机器时主动中止
-  （设计如此，避免跑进用户窗口）——发版前在空闲机器上跑一次。
+  **190 全量 ALL PASS（190 项）**——第一次在用户用机器时被套件自带的"新窗口投递目标"守卫
+  中止（设计如此），空闲时重跑通过。agent-eval 加 **E66**（`editTimeline` 离线渲染：竖屏
+  画布 + 擦除转场 + 标记 + 文字 + 预设，一次调用出片，产物在 ~/Downloads、用完即删）35/35。
 - 诚实备注：画布菜单 / 构图检查器 / 转场胶囊 / 标题动画选择器 / 配方均未经用户目测；
-  `editTimeline` 扩面只有构建 + 契约漂移验证，没有离线渲染 E2E；MP4 章节轨/软字幕轨
-  未做（规划里就是"先 spike"，本版没做 spike）。
+  MP4 章节轨/软字幕轨：**spike 结论为否**（2026-12-01）——`AVAssetWriter` 没有章节 API，
+  `chapterMetadataGroups` 在 AVMovie 上只读、AVMutableMovie 也无 setter，QuickTime 章节
+  需要 `tref chap` 文本轨，公开 API 构造不出来 → 交付 SRT/VTT sidecar（`exportsubtitles`）
+  + 按标记编号分段（`exportsegments`）。

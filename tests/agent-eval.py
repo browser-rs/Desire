@@ -953,6 +953,22 @@ c.addEventListener('click', function(ev) {
                 self.wfile.write(b"data: [DONE]\n\n")
                 self.wfile.flush(); self.close_connection = True
 
+            def emit_tool(call_id, name, args):
+                call = {"index": 0, "id": call_id, "type": "function",
+                        "function": {"name": name, "arguments": json.dumps(args)}}
+                chunk = {"id": "chatcmpl-vf", "object": "chat.completion.chunk",
+                         "created": int(time.time()), "model": model,
+                         "choices": [{"index": 0,
+                                      "delta": {"role": "assistant", "tool_calls": [call]},
+                                      "finish_reason": None}]}
+                self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+                done = {"id": "chatcmpl-vf", "object": "chat.completion.chunk",
+                        "created": int(time.time()), "model": model,
+                        "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]}
+                self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+                self.wfile.write(b"data: [DONE]\n\n")
+                self.wfile.flush(); self.close_connection = True
+
             fixture_dir = os.path.dirname(os.path.abspath(__file__))
             tool_msgs = [m for m in round_msgs if m.get("role") == "tool"]
             def last_state():
@@ -1044,6 +1060,21 @@ c.addEventListener('click', function(ev) {
                 elif n == 4: emit_vf("vl5", "export", {"path": os.path.join(fixture_dir, "e63.m4a"),
                                                         "preset": {"codec": "audio"}})
                 else: reply_vf("VLOUD-DONE")
+            elif "VOFFLINE" in mode_text:
+                # editTimeline（离线渲染）：一次调用把画布/适配/转场/标记/文字/预设全用上
+                if n == 0:
+                    emit_tool("vo1", "editTimeline", {
+                        "canvas": {"preset": "vertical", "frameRate": 30},
+                        "transition": {"type": "wipeLeft", "overlap": 1},
+                        "markers": [{"time": 1, "name": "Intro"}],
+                        "preset": {"codec": "h264", "height": 1080, "videoBitrateKbps": 4000},
+                        "exportPath": "e66-offline.mp4",
+                        "clips": [
+                            {"path": clip, "at": 0, "color": {"exposure": 0.3}},
+                            {"path": os.path.join(fixture_dir, "clipb.mp4"), "at": 3, "fit": "fill"},
+                            {"text": "OFFLINE", "at": 0, "duration": 2, "title": {"preset": "title", "animation": "pop"}},
+                        ]})
+                else: reply_vf("VOFFLINE-DONE")
             elif "VRECIPE" in mode_text:
                 if n == 0: emit_vf("vr1", "new")
                 elif n == 1: emit_vf("vr2", "addclip", {"path": clip})
@@ -4027,6 +4058,15 @@ def vv_luma(path, at):
     return sum(out) / len(out) if out else -1
 
 
+def vv_ffprobe_duration(path):
+    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                          "-of", "csv=p=0", path], capture_output=True, text=True).stdout.strip()
+    try:
+        return float(out)
+    except ValueError:
+        return -1
+
+
 def vv_ebur128(path):
     out = subprocess.run(["ffmpeg", "-v", "info", "-nostats", "-i", path, "-af", "ebur128=peak=true",
                           "-f", "null", "-"], capture_output=True, text=True).stderr
@@ -4154,6 +4194,35 @@ def case_video_recipe():
         check("E65 标题已烧进画面", light > 20, light)
 
 
+def case_video_offline():
+    """E66 editTimeline 离线渲染（本地专属 EVAL_E66=1）：不经编辑器会话，一次调用出片——
+    竖屏画布、擦除转场、标记、文字、预设；产物在 ~/Downloads（工具的设计），用完即删。"""
+    msgs = run_case("EVAL-VIDEOFIX VOFFLINE 离线渲染一条竖屏")
+    assistant = last_assistant(msgs)
+    check("E66 模型收尾", (assistant.get("content") or "") == "VOFFLINE-DONE")
+    joined = "\n".join(vv_tool_results(msgs))
+    check("E66 回执是导出成功（含 preset 行）", joined.startswith("Exported") and "preset=" in joined, joined[:300])
+    out = os.path.expanduser("~/Downloads/e66-offline.mp4")
+    try:
+        exists = os.path.exists(out)
+        check("E66 产物存在（~/Downloads）", exists, joined[:200])
+        if exists:
+            w, h, rate = vv_ffprobe_dims_fps(out)
+            check("E66 导出 1080×1920@30", (w, h) == (1080, 1920) and rate == "30/1", (w, h, rate))
+            # 3 + 3 − 1（擦除交叠）= 5s；文字 0–2s 不影响时长
+            check("E66 时长 ≈5s（转场交叠 1s）", abs(vv_ffprobe_duration(out) - 5.0) <= 0.3, vv_ffprobe_duration(out))
+            buf = vv_frame(out, 2.5, 160, 90)
+            left, right = vv_px(buf, 40, 45, 160), vv_px(buf, 120, 45, 160)
+            check("E66 中点左红右灰（wipeLeft + 画布适配）", left is not None and left[0] > 150 and left[2] < 100
+                  and right is not None and abs(right[0] - right[2]) < 40, (left, right))
+    finally:
+        try:
+            if os.path.exists(out):
+                os.remove(out)
+        except OSError:
+            pass
+
+
 CASES = [("E1 plain-echo", case_plain_echo),
          ("E2 fail-convention", case_fail_convention),
          ("E3 redaction", case_redaction),
@@ -4206,6 +4275,7 @@ CASES = [("E1 plain-echo", case_plain_echo),
          ("E63 video-loudness（本地专属，EVAL_E63=1 开启）", case_video_loudness),
          ("E64 video-freeze-reverse（本地专属，EVAL_E64=1 开启）", case_video_freeze_reverse),
          ("E65 video-recipe（本地专属，EVAL_E65=1 开启）", case_video_recipe),
+         ("E66 video-offline-render（本地专属，EVAL_E66=1 开启）", case_video_offline),
          ("E49 on-device-translation（本地专属，EVAL_E49=1 开启；需系统语言包）",
           case_system_translation),
          ("E50 translate-text-tool（本地专属，EVAL_E50=1 开启）",
@@ -4305,12 +4375,13 @@ def main():
             if case in (case_video_keyframes, case_video_color, case_video_title,
                         case_video_contract, case_video_canvas, case_video_blend_image,
                         case_video_transition, case_video_loudness, case_video_freeze_reverse,
-                        case_video_recipe):
+                        case_video_recipe, case_video_offline):
                 gate = {case_video_keyframes: "EVAL_E56", case_video_color: "EVAL_E57",
                         case_video_title: "EVAL_E58", case_video_contract: "EVAL_E59",
                         case_video_canvas: "EVAL_E60", case_video_blend_image: "EVAL_E61",
                         case_video_transition: "EVAL_E62", case_video_loudness: "EVAL_E63",
-                        case_video_freeze_reverse: "EVAL_E64", case_video_recipe: "EVAL_E65"}[case]
+                        case_video_freeze_reverse: "EVAL_E64", case_video_recipe: "EVAL_E65",
+                        case_video_offline: "EVAL_E66"}[case]
                 if os.environ.get(gate) != "1":
                     results.append((name + f" — CI 跳过（本地 {gate}=1 运行）", True, ""))
                     continue

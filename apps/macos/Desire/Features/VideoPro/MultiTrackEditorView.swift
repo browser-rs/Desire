@@ -16,6 +16,9 @@ struct MultiTrackEditorView: View {
     @State private var showHistory = false
     @State private var poolQuery = ""
     @State private var showShortcuts = false
+    /// 正在改名的标记（v0.8.89）。
+    @State private var renamingMarker: TimelineCore.Marker?
+    @State private var markerNameDraft = ""
 
     static let laneHeights: [TimelineCore.TrackKind: CGFloat] = [.text: 30, .video: 56, .audio: 40]
     static let laneGap: CGFloat = 6
@@ -53,7 +56,11 @@ struct MultiTrackEditorView: View {
                 }
             zoomRow
             sourcePool
-            EditorTimeline(store: store, accent: appAccent)
+            EditorTimeline(store: store, accent: appAccent,
+                           onRenameMarker: { marker in
+                               renamingMarker = marker
+                               markerNameDraft = marker.name
+                           })
                 .frame(height: timelineHeight)
             if store.selectedClip != nil {
                 inspectorRow
@@ -62,6 +69,25 @@ struct MultiTrackEditorView: View {
         }
         .sheet(item: $monitoring) { _ in
             sourceMonitor
+        }
+        .sheet(item: $renamingMarker) { marker in
+            VStack(alignment: .leading, spacing: 12) {
+                Text(String(localized: "Rename Marker"))
+                    .font(.system(size: 13, weight: .semibold))
+                TextField(String(localized: "Marker Name"), text: $markerNameDraft)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 260)
+                HStack {
+                    Spacer()
+                    Button(String(localized: "Cancel")) { renamingMarker = nil }
+                    Button(String(localized: "Save")) {
+                        store.renameMarker(marker.id, name: markerNameDraft)
+                        renamingMarker = nil
+                    }
+                    .keyboardShortcut(.defaultAction)
+                }
+            }
+            .padding(16)
         }
     }
 
@@ -94,6 +120,14 @@ struct MultiTrackEditorView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .help(String(localized: "Write the text track as an SRT file"))
+            Button {
+                store.addMarkerAtPlayhead()
+            } label: {
+                Label(String(localized: "Marker"), systemImage: "bookmark")
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .help(String(localized: "Add a chapter marker at the playhead (M)"))
             Divider().frame(height: 14)
             Button {
                 store.splitAtPlayhead()
@@ -904,6 +938,7 @@ private struct PlayerSurfaceOnly: NSViewRepresentable {
 private struct EditorTimeline: View {
     @ObservedObject var store: VideoEditorStore
     let accent: Color
+    var onRenameMarker: ((TimelineCore.Marker) -> Void)? = nil
 
     var body: some View {
         ScrollView([.horizontal]) {
@@ -915,6 +950,33 @@ private struct EditorTimeline: View {
                     }
                 }
                 .padding(.top, MultiTrackEditorView.rulerHeight)
+                // 标记/章节（v0.8.89）：标尺上三角 + 名字，点击跳转、右键改名/删除
+                ForEach(store.project.markers) { marker in
+                    Button {
+                        store.setPlayhead(marker.time)
+                    } label: {
+                        VStack(spacing: 0) {
+                            Image(systemName: "bookmark.fill")
+                                .font(.system(size: 8))
+                                .foregroundStyle(.orange)
+                            if !marker.name.isEmpty {
+                                Text(marker.name)
+                                    .font(.system(size: 8))
+                                    .lineLimit(1)
+                                    .foregroundStyle(.orange)
+                                    .fixedSize()
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .offset(x: marker.time * store.pixelsPerSecond + 2, y: 1)
+                    .contextMenu {
+                        Button(String(localized: "Rename…")) { onRenameMarker?(marker) }
+                        Button(String(localized: "Delete"), role: .destructive) {
+                            store.removeMarker(marker.id)
+                        }
+                    }
+                }
                 playhead
             }
             .frame(width: totalWidth, height: totalHeight, alignment: .topLeading)
@@ -997,6 +1059,14 @@ private struct EditorTimeline: View {
         .onKeyPress("l") {
             store.jogForward()
             return .handled
+        }
+        .onKeyPress("m") {
+            // M：播放头加章节标记（⌘M 留给系统最小化，不接）
+            if !NSEvent.modifierFlags.contains(.command) {
+                store.addMarkerAtPlayhead()
+                return .handled
+            }
+            return .ignored
         }
     }
 
@@ -1276,6 +1346,16 @@ private struct TimelineClipView: View {
                     store.setAudioEffects(of: clip.id, volume: clip.volume == 0 ? 1 : 0)
                 }
             }
+            Divider()
+            Button(String(localized: "Ripple Delete")) { store.rippleDelete(clip.id) }
+            Button(String(localized: "Slip Left 0.2s")) {
+                store.slip(clip.id, delta: -0.2)
+            }
+            Button(String(localized: "Slip Right 0.2s")) {
+                store.slip(clip.id, delta: 0.2)
+            }
+            Button(String(localized: "Roll Left 0.2s")) { store.rollEditPoint(leftID: clip.id, delta: -0.2) }
+            Button(String(localized: "Roll Right 0.2s")) { store.rollEditPoint(leftID: clip.id, delta: 0.2) }
             Divider()
             Button(String(localized: "Delete"), role: .destructive) {
                 store.deleteClips([clip.id])

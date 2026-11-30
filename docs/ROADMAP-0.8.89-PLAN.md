@@ -269,3 +269,21 @@
   坡端按合成轨实际时域钳制并插值（素材比片段短 25ms 也会越界）。诊断路径：lldb 断
   `objc_exception_throw` + `po $x0`（异常 reason 直接给出"ramp 重叠"）。
 - 待办：件 11 标记/章节 + ripple delete/roll/slip。
+
+## 批 2 实施记录（2026-11-30，件 11 完成）
+
+- **件 11 标记与精剪（完成）**：`Project.markers`（时间+名字，去重/排序/改名/章节文本
+  "MM:SS 名称"）；标尺上标记书签可点击跳转、右键改名（sheet）/删除，M 键播放头加标记；
+  精剪四件：`rippleDelete`（同轨后续前移无空档）、`rippleTrim`（尾裁 + 后续跟随）、
+  `rollEditPoint`（相邻两段移动剪辑点，左段时长/右段起点与入点联动，越界拒绝）、
+  `slip`（只改源入点，钳到素材边界）。命令 `marker`/`ripple`/`roll`/`slip` + state
+  `markers` + capabilities/工具/桥描述同步；片段右键菜单加入波纹删除/滑移±0.2s/滚动±0.2s。
+- **验证（video-pro E2E markers 节 17/17）**：标记去重/排序/改名/删除/播放头缺省/章节文本；
+  ripple delete 后时长 3s 无空档；ripple trim 后续跟到 1.5s；roll +0.5 → 左 3.5/右 2.5/
+  入点 0.5；slip −0.4 入点联动、+99 钳到 0.5（=素材上界）；标记工程导出成功。main/keyframes/
+  color/title/audio 全绿；harness **4301/0**。
+- **踩坑（两条对账器/目录的硬约束）**：① 工具描述的 Actions 列表里**不能出现双引号**
+  （drift 检查的正则截到第一个 `"`，后续动作全被判"缺失"——用单引号写 `'MM:SS name'`）；
+  ② 新文案键**不能只差省略号**（"Rename Marker" 与 "Rename Marker…" 生成同一符号 → 构建
+  失败；复用既有 "Rename…"）。
+- 批 2 完成。

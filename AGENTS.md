@@ -1659,6 +1659,11 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   无崩溃报告）。诊断：lldb 断 `objc_exception_throw` → `po $x0` 直接给出 reason；
   breakpoint 要在触发前设好、用后台脚本注入复现命令。另外**音量坡要钳到合成轨的实际时域**
   并插值端点（素材比片段短 25ms 也会越界）。插入/坡只遍历本轨；闪避 sidechain 用全工程。
+- **两个"新动作/新文案"会踩的检查器约束**（v0.8.89）：① 工具描述里的 `Actions:` 列表
+  **不能出现双引号**——`video-pro-actions.py` 的正则截到第一个 `"` 为止，后面的动作全被判
+  "缺失"（写 `'MM:SS name'` 用单引号）；② 新文案键**不能只差省略号**——"Rename Marker" 与
+  "Rename Marker…" 生成同一个符号，String Catalog 编译直接失败（复用既有 "Rename…"）。
+  同类：键与既有键仅大小写不同也会撞符号（"None"/"none"）。
 - **封闭实例会经 AppKit 的窗口位置自动保存写进真实偏好**（2026-11-30 偏好指纹核对逮到）：
   SwiftUI Window 场景的 `frameAutosaveName` 走 `UserDefaults.standard`，绕过 `AppPrefs` 隔离域，
   实例把自己居中的 900×632 覆盖进用户的 `NSWindow Frame main-AppWindow-1`。已在

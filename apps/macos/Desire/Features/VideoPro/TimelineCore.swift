@@ -449,11 +449,140 @@ nonisolated enum TimelineCore {
 
     struct Project: Codable, Equatable {
         var title: String = "未命名工程"
+        /// 标记/章节（v0.8.89）：时间线位置（秒）+ 名字。
+        var markers: [Marker] = []
         var tracks: [TimelineCore.Track] = [
             Track(kind: .text, name: "文字"),
             Track(kind: .video, name: "主视频"),
             Track(kind: .audio, name: "音频 1"),
         ]
+    }
+
+    // MARK: - 标记/章节（v0.8.89）
+
+    struct Marker: Codable, Equatable, Identifiable, Sendable {
+        var id: UUID = UUID()
+        var time: Double
+        var name: String = ""
+    }
+
+    /// 加标记（名字缺省 = "标记 N"；同位置去重）。
+    static func addMarker(_ project: Project, at time: Double, name: String? = nil) -> Project {
+        var updated = project
+        let clamped = max(0, time)
+        if updated.markers.contains(where: { abs($0.time - clamped) < 1e-3 }) { return updated }
+        let fallback = "标记 \(updated.markers.count + 1)"
+        updated.markers.append(Marker(time: clamped,
+                                      name: (name?.isEmpty == false ? name! : fallback)))
+        updated.markers.sort { $0.time < $1.time }
+        return updated
+    }
+
+    @discardableResult
+    static func removeMarker(_ project: Project, id: UUID) -> Project {
+        var updated = project
+        updated.markers.removeAll { $0.id == id }
+        return updated
+    }
+
+    static func renameMarker(_ project: Project, id: UUID, name: String) -> Project? {
+        guard let index = project.markers.firstIndex(where: { $0.id == id }) else { return nil }
+        var updated = project
+        updated.markers[index].name = name
+        return updated
+    }
+
+    /// 章节文本（YouTube 风格 "MM:SS 名称"，按时间排序）。
+    static func chaptersText(_ project: Project) -> String {
+        project.markers.sorted { $0.time < $1.time }.map { marker in
+            let total = Int(marker.time.rounded())
+            return String(format: "%d:%02d %@", total / 60, total % 60, marker.name)
+        }.joined(separator: "\n") + (project.markers.isEmpty ? "" : "\n")
+    }
+
+    // MARK: - 精剪：ripple delete / ripple trim / roll / slip（v0.8.89）
+
+    /// 删除片段并把**同轨后续片段整体前移**（不留空档）。
+    static func rippleDelete(_ project: Project, clipID: UUID) -> Project? {
+        guard let (track, clip) = clip(project, withID: clipID) else { return nil }
+        var updated = project
+        guard let trackIndex = updated.tracks.firstIndex(where: { $0.id == track.id }) else { return nil }
+        updated.tracks[trackIndex].clips.removeAll { $0.id == clipID }
+        for index in updated.tracks[trackIndex].clips.indices
+        where updated.tracks[trackIndex].clips[index].start >= clip.start - 1e-6 {
+            updated.tracks[trackIndex].clips[index].start =
+                max(0, updated.tracks[trackIndex].clips[index].start - clip.duration)
+        }
+        updated.tracks[trackIndex].clips.sort { $0.start < $1.start }
+        return updated
+    }
+
+    /// 尾部裁切 + 后续同轨片段跟着位移（ripple trim）。
+    static func rippleTrim(_ project: Project, clipID: UUID, newDuration: Double) -> Project? {
+        guard let (track, clip) = clip(project, withID: clipID),
+              newDuration >= minClipDuration else { return nil }
+        let delta = newDuration - clip.duration
+        var updated = project
+        guard let trackIndex = updated.tracks.firstIndex(where: { $0.id == track.id }),
+              let clipIndex = updated.tracks[trackIndex].clips.firstIndex(where: { $0.id == clipID }) else {
+            return nil
+        }
+        var trimmed = updated.tracks[trackIndex].clips[clipIndex]
+        trimmed.duration = newDuration
+        trimmed.keyframes = rebased(trimmed.keyframes, by: 0, duration: newDuration)
+        updated.tracks[trackIndex].clips[clipIndex] = trimmed
+        for index in updated.tracks[trackIndex].clips.indices
+        where updated.tracks[trackIndex].clips[index].id != clipID
+            && updated.tracks[trackIndex].clips[index].start >= clip.end - 1e-6 {
+            updated.tracks[trackIndex].clips[index].start =
+                max(0, updated.tracks[trackIndex].clips[index].start + delta)
+        }
+        updated.tracks[trackIndex].clips.sort { $0.start < $1.start }
+        return updated
+    }
+
+    /// Roll：移动两段之间的剪辑点。left 时长 +delta，right 起点/入点 +delta。
+    static func rollEditPoint(_ project: Project, leftID: UUID, delta: Double) -> Project? {
+        guard let (track, left) = clip(project, withID: leftID),
+              let right = track.clips.filter({ $0.start > left.start + 1e-6 })
+                .min(by: { $0.start < $1.start }) else { return nil }
+        guard abs(right.start - left.end) < 1e-3 else { return nil }   // 必须相邻
+        let newLeftDuration = left.duration + delta
+        let newRightDuration = right.duration - delta
+        let newRightSource = right.sourceStart + delta * max(right.speed, 0.01)
+        guard newLeftDuration >= minClipDuration, newRightDuration >= minClipDuration,
+              newRightSource >= 0 else { return nil }
+        var updated = project
+        guard let trackIndex = updated.tracks.firstIndex(where: { $0.id == track.id }),
+              let leftIndex = updated.tracks[trackIndex].clips.firstIndex(where: { $0.id == left.id }),
+              let rightIndex = updated.tracks[trackIndex].clips.firstIndex(where: { $0.id == right.id }) else {
+            return nil
+        }
+        updated.tracks[trackIndex].clips[leftIndex].duration = newLeftDuration
+        updated.tracks[trackIndex].clips[leftIndex].keyframes =
+            rebased(left.keyframes, by: 0, duration: newLeftDuration)
+        updated.tracks[trackIndex].clips[rightIndex].start = right.start + delta
+        updated.tracks[trackIndex].clips[rightIndex].duration = newRightDuration
+        updated.tracks[trackIndex].clips[rightIndex].sourceStart = newRightSource
+        updated.tracks[trackIndex].clips[rightIndex].keyframes =
+            rebased(right.keyframes, by: delta, duration: newRightDuration)
+        return updated
+    }
+
+    /// Slip：只改源内入点（起点/时长不动）。`maxSourceStart` 由调用方按素材时长给出。
+    static func slip(_ project: Project, clipID: UUID, delta: Double,
+                     maxSourceStart: Double? = nil) -> Project? {
+        guard let (track, clip) = clip(project, withID: clipID), clip.sourceURL != nil else { return nil }
+        var updated = project
+        guard let trackIndex = updated.tracks.firstIndex(where: { $0.id == track.id }),
+              let clipIndex = updated.tracks[trackIndex].clips.firstIndex(where: { $0.id == clipID }) else {
+            return nil
+        }
+        let upper = max(0, maxSourceStart ?? (clip.sourceStart + max(0, delta)))
+        let next = min(max(0, clip.sourceStart + delta), upper)
+        guard abs(next - clip.sourceStart) > 1e-6 else { return nil }
+        updated.tracks[trackIndex].clips[clipIndex].sourceStart = next
+        return updated
     }
 
     // MARK: - 查询

@@ -138,6 +138,14 @@ enum VideoProCommands {
                 return try duckOp(body, store: store)
             case "speedramp":
                 return try speedRampOp(body, store: store)
+            case "marker":
+                return try markerOp(body, store: store)
+            case "ripple":
+                return try rippleOp(body, store: store)
+            case "roll":
+                return try rollOp(body, store: store)
+            case "slip":
+                return try await slipOp(body, store: store)
             case "transition":
                 guard let left = Self.uuid(body["left"]),
                       let right = Self.uuid(body["right"]) else {
@@ -328,6 +336,9 @@ enum VideoProCommands {
                 "clips": clips,
                 "sources": store.sources.map { $0.url.path },
                 "selected": store.multiSelection.map(\.uuidString),
+                "markers": store.project.markers.map {
+                    ["id": $0.id.uuidString, "time": $0.time, "name": $0.name]
+                },
                 "canUndo": store.canUndo,
                 "pps": store.pixelsPerSecond,
                 "export": export,
@@ -341,9 +352,9 @@ enum VideoProCommands {
     static let actionNames: [String] = [
         "state", "new", "addmedia", "addclip", "addtext", "split", "trim", "move",
         "delete", "select", "setclip", "envelope", "keyframe", "color", "frame",
-        "titlestyle", "audionorm", "duck", "speedramp", "transition", "track",
-        "play", "zoom", "undo", "export", "addsubtitles", "exportsubtitles",
-        "draft", "save", "load",
+        "titlestyle", "audionorm", "duck", "speedramp", "marker", "ripple",
+        "roll", "slip", "transition", "track", "play", "zoom", "undo", "export",
+        "addsubtitles", "exportsubtitles", "draft", "save", "load",
     ]
 
     /// 调色的 JSON 形态（state 用）：中性 = NSNull。
@@ -876,6 +887,126 @@ enum VideoProCommands {
         let saved = TimelineCore.clip(store.project, withID: id)?.1
         return ["ok": true, "speed": saved?.speed ?? clip.speed,
                 "speedRampTo": saved?.speedRampTo ?? NSNull()]
+    }
+
+    /// 标记/章节（v0.8.89）：op add（默认）/ remove / rename / list / export。
+    /// - add：at（缺省 = 播放头）+ name?
+    /// - remove/rename：id（rename 还要 name）
+    /// - export：path（写 "MM:SS 名称" 文本）
+    private static func markerOp(_ body: [String: Any],
+                                 store: VideoEditorStore) throws -> [String: Any] {
+        let op = (body["op"] as? String)?.lowercased() ?? "add"
+        switch op {
+        case "add":
+            // at 缺省 = 播放头；同位置去重（把既有标记当结果返回）
+            let at = Self.number(body["at"]) ?? store.playhead
+            let name = body["name"] as? String
+            let before = Set(store.project.markers.map(\.id))
+            store.commit(TimelineCore.addMarker(store.project, at: at, name: name))
+            guard let marker = store.project.markers.first(where: { !before.contains($0.id) })
+                ?? store.project.markers.first(where: { abs($0.time - max(0, at)) < 1e-3 }) else {
+                throw VideoProError(message: "marker not added")
+            }
+            return ["ok": true, "marker": ["id": marker.id.uuidString,
+                                           "time": marker.time, "name": marker.name]]
+        case "remove":
+            guard let id = Self.uuid(body["id"]) else {
+                throw VideoProError(message: "marker remove needs id")
+            }
+            store.removeMarker(id)
+            return ["ok": true]
+        case "rename":
+            guard let id = Self.uuid(body["id"]), let name = body["name"] as? String else {
+                throw VideoProError(message: "marker rename needs id and name")
+            }
+            guard TimelineCore.renameMarker(store.project, id: id, name: name) != nil else {
+                throw VideoProError(message: "marker not found")
+            }
+            store.renameMarker(id, name: name)
+            return ["ok": true]
+        case "list":
+            return ["ok": true, "markers": store.project.markers.map {
+                ["id": $0.id.uuidString, "time": $0.time, "name": $0.name]
+            }]
+        case "export":
+            guard let path = body["path"] as? String, !path.isEmpty else {
+                throw VideoProError(message: "marker export needs path (.txt)")
+            }
+            let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+            guard store.exportChapters(to: url) > 0 else {
+                throw VideoProError(message: "no markers to export")
+            }
+            return ["ok": true, "path": url.path]
+        default:
+            throw VideoProError(message: "marker op must be add|remove|rename|list|export")
+        }
+    }
+
+    /// 精剪（v0.8.89）：ripple {op: delete|trim, id, duration?}。
+    private static func rippleOp(_ body: [String: Any],
+                                 store: VideoEditorStore) throws -> [String: Any] {
+        guard let id = Self.uuid(body["id"]) else {
+            throw VideoProError(message: "ripple needs id (clip)")
+        }
+        let op = (body["op"] as? String)?.lowercased() ?? "delete"
+        switch op {
+        case "delete":
+            guard TimelineCore.rippleDelete(store.project, clipID: id) != nil else {
+                throw VideoProError(message: "clip not found")
+            }
+            store.rippleDelete(id)
+        case "trim":
+            guard let duration = Self.number(body["duration"]), duration > 0 else {
+                throw VideoProError(message: "ripple trim needs duration")
+            }
+            guard TimelineCore.rippleTrim(store.project, clipID: id, newDuration: duration) != nil else {
+                throw VideoProError(message: "ripple trim rejected (too short or clip not found)")
+            }
+            store.rippleTrim(id, newDuration: duration)
+        default:
+            throw VideoProError(message: "ripple op must be delete|trim")
+        }
+        return ["ok": true, "duration": TimelineCore.projectDuration(store.project)]
+    }
+
+    /// roll {left, delta}：两段之间移动剪辑点。
+    private static func rollOp(_ body: [String: Any],
+                               store: VideoEditorStore) throws -> [String: Any] {
+        guard let left = Self.uuid(body["left"]) else {
+            throw VideoProError(message: "roll needs left (clip id)")
+        }
+        guard let delta = Self.number(body["delta"]) else {
+            throw VideoProError(message: "roll needs delta")
+        }
+        guard TimelineCore.rollEditPoint(store.project, leftID: left, delta: delta) != nil else {
+            throw VideoProError(message: "roll rejected (clips must be adjacent, durations/source bounds)")
+        }
+        store.rollEditPoint(leftID: left, delta: delta)
+        return ["ok": true]
+    }
+
+    /// slip {id, delta}：只改源内入点（不改起点/时长）。
+    private static func slipOp(_ body: [String: Any],
+                               store: VideoEditorStore) async throws -> [String: Any] {
+        guard let id = Self.uuid(body["id"]) else {
+            throw VideoProError(message: "slip needs id (clip)")
+        }
+        guard let delta = Self.number(body["delta"]) else {
+            throw VideoProError(message: "slip needs delta")
+        }
+        guard let (_, clip) = clipPair(in: store.project, id: id),
+              let url = clip.sourceURL else {
+            throw VideoProError(message: "clip has no source")
+        }
+        let sourceDuration = await MediaEditProbe.duration(url) ?? 0
+        let maxSourceStart = max(0, sourceDuration - clip.duration * clip.effectiveAverageSpeed)
+        guard TimelineCore.slip(store.project, clipID: id, delta: delta,
+                                maxSourceStart: maxSourceStart) != nil else {
+            throw VideoProError(message: "slip rejected (source bounds)")
+        }
+        store.slip(id, delta: delta, maxSourceStart: maxSourceStart)
+        return ["ok": true,
+                "sourceStart": TimelineCore.clip(store.project, withID: id)?.1.sourceStart ?? 0]
     }
 
     /// 抽当前帧（v0.8.89）：预览同一条 compositor 渲染 PNG。`dataURI` 回给

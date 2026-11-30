@@ -8856,6 +8856,66 @@ func testMediaEditCore() {
     check("标题布局：文本框宽 = maxWidth×画宽",
           abs(TimelineCore.TitleLayoutCore.textBoxWidth(renderWidth: 1200, style: TS(maxWidth: 0.5)) - 600) < 1e-6)
 
+    // ---- 标记与精剪（v0.8.89）----
+    var marked = TimelineCore.Project()
+    marked = TimelineCore.addMarker(marked, at: 2, name: "Intro")
+    marked = TimelineCore.addMarker(marked, at: 1)
+    marked = TimelineCore.addMarker(marked, at: 2.0001)   // 同位置去重
+    eq("标记：去重后 2 个", marked.markers.count, 2)
+    check("标记：按时间排序 + 缺省名", marked.markers.first?.time == 1
+        && marked.markers.first?.name == "标记 2" && marked.markers.last?.name == "Intro")
+    if let first = marked.markers.first,
+       let renamed = TimelineCore.renameMarker(marked, id: first.id, name: "开场") {
+        marked = renamed
+    }
+    check("标记：重命名", marked.markers.first?.name == "开场")
+    eq("标记：章节文本", TimelineCore.chaptersText(marked), "0:01 开场\n0:02 Intro\n")
+    if let first = marked.markers.first {
+        marked = TimelineCore.removeMarker(marked, id: first.id)
+    }
+    eq("标记：删除后 1 个", marked.markers.count, 1)
+    if let data = try? JSONEncoder().encode(marked),
+       let back = try? JSONDecoder().decode(TimelineCore.Project.self, from: data) {
+        check("标记：工程往返", back == marked)
+    } else { check("标记：工程往返", false) }
+    // ripple delete：删第一段，第二段前移到 0（无空档）
+    var rip = TimelineCore.Project()
+    let ripTrack = rip.tracks.first { $0.kind == .video }!
+    let ripA = TimelineCore.Clip(start: 0, duration: 3, sourceURL: URL(fileURLWithPath: "/tmp/ra.mp4"))
+    let ripB = TimelineCore.Clip(start: 3, duration: 2, sourceURL: URL(fileURLWithPath: "/tmp/rb.mp4"))
+    rip = TimelineCore.upsertClip(rip, trackID: ripTrack.id, clip: ripA) ?? rip
+    rip = TimelineCore.upsertClip(rip, trackID: ripTrack.id, clip: ripB) ?? rip
+    let ripped = TimelineCore.rippleDelete(rip, clipID: ripA.id) ?? rip
+    let ripRemaining = ripped.tracks.first { $0.id == ripTrack.id }!.clips
+    check("精剪：ripple delete 后续前移无空档", ripRemaining.count == 1
+        && abs(ripRemaining[0].start) < 1e-9 && abs(ripRemaining[0].duration - 2) < 1e-9)
+    eq("精剪：ripple delete 工程时长", TimelineCore.projectDuration(ripped), 2)
+    check("精剪：ripple delete 不存在片段返回 nil", TimelineCore.rippleDelete(rip, clipID: UUID()) == nil)
+    // ripple trim：第一段缩短 1s，第二段前移 1s
+    let rippleTrimmed = TimelineCore.rippleTrim(rip, clipID: ripA.id, newDuration: 2) ?? rip
+    let rippleTrimmedClips = rippleTrimmed.tracks.first { $0.id == ripTrack.id }!.clips
+    check("精剪：ripple trim 后续跟随", rippleTrimmedClips.count == 2
+        && rippleTrimmedClips[0].duration == 2 && abs(rippleTrimmedClips[1].start - 2) < 1e-9)
+    // roll：剪辑点右移 0.5s
+    let rolled = TimelineCore.rollEditPoint(rip, leftID: ripA.id, delta: 0.5)
+    let rolledClips = rolled?.tracks.first { $0.id == ripTrack.id }?.clips.sorted { $0.start < $1.start } ?? []
+    check("精剪：roll 左段变长/右段起点后移/右段内容顺延", rolledClips.count == 2
+        && abs(rolledClips[0].duration - 3.5) < 1e-9
+        && abs(rolledClips[1].start - 3.5) < 1e-9
+        && abs(rolledClips[1].duration - 1.5) < 1e-9
+        && abs(rolledClips[1].sourceStart - 0.5) < 1e-9)
+    check("精剪：roll 越过最小时长拒绝",
+          TimelineCore.rollEditPoint(rip, leftID: ripA.id, delta: 2.95) == nil)
+    // slip：只改入点，不动起点
+    let slipped = TimelineCore.slip(rip, clipID: ripB.id, delta: 0.7,
+                                    maxSourceStart: 10) ?? rip
+    let slippedClip = TimelineCore.clip(slipped, withID: ripB.id)?.1
+    check("精剪：slip 改入点不动起点", slippedClip.map {
+        abs($0.sourceStart - 0.7) < 1e-9 && abs($0.start - 3) < 1e-9 && abs($0.duration - 2) < 1e-9
+    } ?? false)
+    let slippedBack = TimelineCore.slip(rip, clipID: ripB.id, delta: -0.5, maxSourceStart: 10)
+    check("精剪：slip 入点不为负", slippedBack == nil)
+
     // ---- 音量包络 ----
     var ev = TimelineCore.Project()
     let evTrack = ev.tracks.first { $0.kind == .audio }!

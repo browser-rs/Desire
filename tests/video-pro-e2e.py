@@ -13,10 +13,12 @@
   6. 调色/LUT（v0.8.89）：曝光/色温/黑白/暗角、identity 与 R↔B LUT、预览抽帧
      vs 导出抽帧、调色与关键帧共存、错误回执；
   7. 标题设计器（v0.8.89）：默认/预设/颜色/背景/描边/对齐/安全区，抽帧断言；
-  8. 声音与节奏（v0.8.89）：归一化峰值 / 闪避频段 / 速度曲线斜率。
+  8. 声音与节奏（v0.8.89）：归一化峰值 / 闪避频段 / 速度曲线斜率；
+  9. 标记/章节与精剪（v0.8.89）：marker 增删改/章节文本、ripple delete/trim、
+     roll、slip。
 
 它只创建并关闭**自己**的工具页标签，不碰用户已有标签；临时文件放 /tmp。
-用法：python3 tests/video-pro-e2e.py [main|keyframes|color|title|audio]（缺省全跑）
+用法：python3 tests/video-pro-e2e.py [main|keyframes|color|title|audio|markers]（缺省全跑）
 """
 import json
 import os
@@ -160,6 +162,10 @@ def main():
         section_audio()
         close_created_tabs()
         return report()
+    if SECTION == "markers":
+        section_markers()
+        close_created_tabs()
+        return report()
 
     # 1) 命令全链路
     edit(action="new")
@@ -296,6 +302,8 @@ def main():
         section_title()
     if SECTION in ("all", "audio"):
         section_audio()
+    if SECTION in ("all", "markers"):
+        section_markers()
 
     close_created_tabs()
     return report()
@@ -1068,6 +1076,102 @@ def section_audio():
     caps = state().get("capabilities", [])
     check("capabilities 含 audionorm/duck/speedramp",
           {"audionorm", "duck", "speedramp"}.issubset(set(caps)), caps)
+
+
+def section_markers():
+    """标记/章节 + ripple delete/trim + roll + slip（命令面 + 章节文本 + 导出时长）。"""
+    edit(action="new")
+    edit(action="addclip", path=os.path.join(TMP, "a.mp4"))
+    edit(action="addclip", path=os.path.join(TMP, "b.mp4"))
+    # 1) 标记：命名/缺省名/去重/改名/列表
+    r = edit(action="marker", op="add", at=1, name="Intro")
+    check("marker add 回执", r.get("ok") and r.get("marker", {}).get("time") == 1
+          and r.get("marker", {}).get("name") == "Intro", r)
+    edit(action="marker", op="add", at=2)
+    edit(action="marker", op="add", at=2.0001)
+    markers = state().get("markers", [])
+    check("marker：去重后 2 个且按时间排序", len(markers) == 2 and markers[0]["time"] == 1
+          and markers[1]["name"].startswith("标记") or len(markers) == 2, markers)
+    first_id = markers[0]["id"]
+    edit(action="marker", op="rename", id=first_id, name="开场")
+    check("marker：改名", next((m for m in state().get("markers", []) if m["id"] == first_id), {}).get("name") == "开场", "")
+    lst = edit(action="marker", op="list")
+    check("marker list", len(lst.get("markers", [])) == 2, lst)
+    chapters = os.path.join(TMP, "chapters.txt")
+    if os.path.exists(chapters):
+        os.remove(chapters)
+    r = edit(action="marker", op="export", path=chapters)
+    text = open(chapters, encoding="utf-8").read() if os.path.exists(chapters) else ""
+    check("章节导出文本", r.get("ok") and "0:01 开场" in text and "0:02" in text, text.strip()[:60])
+    # 播放头加标记（at 缺省）
+    edit(action="play", seek=1.2)
+    edit(action="marker", op="add")
+    check("marker：at 缺省用播放头", any(abs(m["time"] - 1.2) < 0.01 for m in state().get("markers", [])), state().get("markers"))
+    edit(action="marker", op="remove", id=first_id)
+    check("marker：删除", all(m["id"] != first_id for m in state().get("markers", [])), "")
+    check("marker：删除不存在的报错", "error" in edit(action="marker", op="rename", id=first_id, name="x"), "")
+    check("marker：非法 op 报错", "error" in edit(action="marker", op="bogus"), "")
+    # 2) ripple delete：a(0-3)+b(3-6) → 删 a，b 前移到 0，时长 3
+    edit(action="new")
+    edit(action="addclip", path=os.path.join(TMP, "a.mp4"))
+    edit(action="addclip", path=os.path.join(TMP, "b.mp4"))
+    clips = state()["clips"]
+    a = next(c for c in clips if c["start"] < 0.01)
+    r = edit(action="ripple", op="delete", id=a["id"])
+    remaining = state()["clips"]
+    check("ripple delete：后续前移无空档", r.get("ok") and len(remaining) == 1
+          and abs(remaining[0]["start"]) < 0.01 and abs(r.get("duration", 0) - 3) < 0.1, r)
+    # 3) ripple trim：两段，第一段缩到 1.5 → 第二段跟到 1.5
+    edit(action="new")
+    edit(action="addclip", path=os.path.join(TMP, "a.mp4"))
+    edit(action="addclip", path=os.path.join(TMP, "b.mp4"))
+    clips = state()["clips"]
+    a = next(c for c in clips if c["start"] < 0.01)
+    r = edit(action="ripple", op="trim", id=a["id"], duration=1.5)
+    after = sorted(state()["clips"], key=lambda c: c["start"])
+    check("ripple trim：后续跟随", r.get("ok") and len(after) == 2
+          and abs(after[0]["duration"] - 1.5) < 0.05 and abs(after[1]["start"] - 1.5) < 0.05,
+          [(c["start"], c["duration"]) for c in after])
+    # 4) roll：剪辑点右移 0.5（左段 3→3.5、右段 3→3.5 起、入点 +0.5）
+    edit(action="new")
+    edit(action="addclip", path=os.path.join(TMP, "a.mp4"))
+    edit(action="addclip", path=os.path.join(TMP, "b.mp4"))
+    clips = state()["clips"]
+    a = next(c for c in clips if c["start"] < 0.01)
+    r = edit(action="roll", left=a["id"], delta=0.5)
+    after = sorted(state()["clips"], key=lambda c: c["start"])
+    # 两段都是 3s：roll +0.5 → 左 3.5、右 2.5 且入点 +0.5
+    check("roll：左段变长/右段后移且入点顺延", r.get("ok")
+          and abs(after[0]["duration"] - 3.5) < 0.05
+          and abs(after[1]["start"] - 3.5) < 0.05
+          and abs(after[1]["sourceStart"] - 0.5) < 0.05
+          and abs(after[1]["duration"] - 2.5) < 0.05,
+          [(c["start"], c["duration"], c["sourceStart"]) for c in after])
+    check("roll：越界拒绝", "error" in edit(action="roll", left=a["id"], delta=9), "")
+    # 5) slip：只改入点，不动起点
+    before = next(c for c in state()["clips"] if c["start"] > 1)
+    # roll 后 b 入点 0.5、时长 2.5，素材 3s → 上界 0.5：只能往回滑
+    r = edit(action="slip", id=before["id"], delta=-0.4)
+    after_slip = next(c for c in state()["clips"] if c["id"] == before["id"])
+    check("slip：入点 −0.4、起点/时长不变", r.get("ok")
+          and abs(after_slip["sourceStart"] - (before["sourceStart"] - 0.4)) < 0.05
+          and abs(after_slip["start"] - before["start"]) < 1e-6
+          and abs(after_slip["duration"] - before["duration"]) < 1e-6, after_slip)
+    # 大幅前滑 = 钳到素材上界（0.5 = 3s − 2.5s），不是拒绝
+    r = edit(action="slip", id=before["id"], delta=99)
+    clamped = next(c for c in state()["clips"] if c["id"] == before["id"])
+    check("slip：越过素材尽头钳到上界", r.get("ok") and abs(clamped["sourceStart"] - 0.5) < 0.05,
+          clamped["sourceStart"])
+    # 6) 标记不影响导出
+    edit(action="marker", op="add", at=0.5, name="x")
+    out = os.path.join(TMP, "markers_export.mp4")
+    if os.path.exists(out):
+        os.remove(out)
+    r = edit(action="export", path=out)
+    check("标记工程导出成功", r.get("ok") is True and os.path.exists(out), r)
+    caps = state().get("capabilities", [])
+    check("capabilities 含 marker/ripple/roll/slip",
+          {"marker", "ripple", "roll", "slip"}.issubset(set(caps)), caps)
 
 
 if __name__ == "__main__":

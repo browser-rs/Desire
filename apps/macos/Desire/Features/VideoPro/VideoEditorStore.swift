@@ -493,6 +493,54 @@ final class VideoEditorStore: ObservableObject {
         scheduleDraftSave()
     }
 
+    // MARK: - 标记/章节与精剪（v0.8.89）
+
+    /// 在播放头加标记（名字缺省自动编号）。
+    @discardableResult
+    func addMarkerAtPlayhead(name: String? = nil) -> TimelineCore.Marker? {
+        let before = Set(project.markers.map(\.id))
+        commit(TimelineCore.addMarker(project, at: playhead, name: name))
+        return project.markers.first { !before.contains($0.id) }
+    }
+
+    func removeMarker(_ id: UUID) {
+        commit(TimelineCore.removeMarker(project, id: id))
+    }
+
+    func renameMarker(_ id: UUID, name: String) {
+        commit(TimelineCore.renameMarker(project, id: id, name: name))
+    }
+
+    /// 导出章节（YouTube 风格 "MM:SS 名称"）。返回条数（0 = 没有标记）。
+    @discardableResult
+    func exportChapters(to url: URL) -> Int {
+        guard !project.markers.isEmpty else { return 0 }
+        let text = TimelineCore.chaptersText(project)
+        try? text.write(to: url, atomically: true, encoding: .utf8)
+        return project.markers.count
+    }
+
+    /// 删除片段并让同轨后续片段前移（不留空档）。
+    func rippleDelete(_ clipID: UUID) {
+        commit(TimelineCore.rippleDelete(project, clipID: clipID))
+    }
+
+    /// 尾部裁切 + 后续同轨片段跟随。
+    func rippleTrim(_ clipID: UUID, newDuration: Double) {
+        commit(TimelineCore.rippleTrim(project, clipID: clipID, newDuration: newDuration))
+    }
+
+    /// 两段之间移动剪辑点（roll）。
+    func rollEditPoint(leftID: UUID, delta: Double) {
+        commit(TimelineCore.rollEditPoint(project, leftID: leftID, delta: delta))
+    }
+
+    /// 只改源内入点（slip）；上界按素材时长现算。
+    func slip(_ clipID: UUID, delta: Double, maxSourceStart: Double? = nil) {
+        commit(TimelineCore.slip(project, clipID: clipID, delta: delta,
+                                 maxSourceStart: maxSourceStart))
+    }
+
     // MARK: - 音频归一化 / 闪避 / 速度曲线（v0.8.89）
 
     func setNormalize(_ targetDBFS: Double?, on clipID: UUID) {

@@ -127065,6 +127065,29 @@
           }
         }
       }
+    },
+    "Freeze the current frame for 1 second":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Freeze the current frame for 1 second"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"把当前帧定格 1 秒"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"把當前幀定格 1 秒"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

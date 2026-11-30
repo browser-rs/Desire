@@ -431,6 +431,8 @@ struct MultiTrackEditorView: View {
             ("Home / End", String(localized: "Start / End")),
             ("Delete", String(localized: "Delete Selected")),
             ("⌃K", String(localized: "Add or Remove Keyframe at Playhead")),
+            ("M", String(localized: "Add a chapter marker at the playhead (M)")),
+            ("F", String(localized: "Freeze the current frame for 1 second")),
         ]
         return VStack(alignment: .leading, spacing: 5) {
             Text(String(localized: "Shortcuts"))
@@ -1171,6 +1173,14 @@ private struct EditorTimeline: View {
             // M：播放头加章节标记（⌘M 留给系统最小化，不接）
             if !NSEvent.modifierFlags.contains(.command) {
                 store.addMarkerAtPlayhead()
+                return .handled
+            }
+            return .ignored
+        }
+        .onKeyPress("f") {
+            // F：播放头定格 1 秒（v0.8.90；⌘F 留给系统查找，不接）
+            if !NSEvent.modifierFlags.contains(.command) {
+                Task { @MainActor in _ = await store.freezeFrame(duration: 1) }
                 return .handled
             }
             return .ignored

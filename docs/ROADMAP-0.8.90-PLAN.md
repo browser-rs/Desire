@@ -313,3 +313,19 @@ markers 17 / proxy 13 / export 20 / diag 6 全绿；Release clean 零警告；�
 **评估**：E60–E65 写入（VCANVAS/VBLEND/VTRANS/VLOUD/VFREEZE/VRECIPE 分支 + 四个素材 +
 zlib 手写的透明 logo PNG）；fixture 独立进程里的 `last_clip/overlay_track` 助手。
 **What's New v0.8.90**：五条亮点（画布/构图混合图片/转场动画定格倒放/响度/配方区间分段）。
+
+## 批 4 收口（2026-12-01）
+
+- 快捷键：`F` = 播放头定格 1 秒（速查表补 M/F 两行）。
+- 预览合成缓存：`rebuildPreview` 只在 `commit`（时间线编辑）时触发，播放头移动不重建——
+  规划里的"按修订号缓存"本就是现状，无需新增机制。
+- 4K 压测 `tests/videopro-soak.py`：4K HEVC ×3 + 关键帧 + 调色 + 转场，循环播放、每 15s
+  采样。**Release 口径 3 分钟**：footprint 254→209MB（无增长）、合成构建 ≤5.4ms、代理预览
+  1920×1080、无停顿；丢帧字段 AVF 常不落（null）。10 分钟版仍未跑（诚实记录）。
+- 闸门：harness 4393/0；VideoPro E2E 17 节全绿；agent-eval 全量 204/204（首轮 E1/E2 在
+  冷启动+用户在用机器时超时，复跑 44/44）；Release clean 零警告；契约 45/45/45。
+  **190 全量未在本树跑完**：套件自带的"新窗口投递目标"守卫在用户正在用机器时主动中止
+  （设计如此，避免跑进用户窗口）——发版前在空闲机器上跑一次。
+- 诚实备注：画布菜单 / 构图检查器 / 转场胶囊 / 标题动画选择器 / 配方均未经用户目测；
+  `editTimeline` 扩面只有构建 + 契约漂移验证，没有离线渲染 E2E；MP4 章节轨/软字幕轨
+  未做（规划里就是"先 spike"，本版没做 spike）。

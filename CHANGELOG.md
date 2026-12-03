@@ -2,6 +2,7 @@
 ### Removed
 
 - 快捷键设置里的「Toggle Full Screen ⌃⌘F」：全屏菜单项有意沿用系统自带的那一条（标题随全屏状态自动切换），这条映射没有任何菜单项消费——设置页里摆着一个改了不生效的开关。
+- 死配置清理：响应式模式里从未接线的「网络节流」（`ResponsiveConfig.networkThrottle` / `ThrottlePreset`）删除——旧会话档带着这个键也能读（多余键忽略，harness 有回归用例）；VideoEditorStore 里"文字片段暂不进导出"的陈旧注释按现状改写（文字经 `textClipVideo` 小视频进合成，预览与导出走同一个 buildComposition）。网络节流不做（WebKit 无 API）。
 
 ### Fixed
 

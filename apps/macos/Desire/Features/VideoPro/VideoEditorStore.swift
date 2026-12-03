@@ -2505,12 +2505,12 @@ final class VideoEditorStore: ObservableObject {
                 "videopro export rejected: \(ns.domain, privacy: .public)/\(ns.code) tracks=[\(trackDump, privacy: .public)] compDuration=\(composition.duration.seconds)")
             throw error
         }
-        // 文字片段暂不进导出（2026-11-10 诚实降级）：AVFCore 的
-        // Configuration+animationTool 组合在 macOS 27.2 渲染期失败（-11841
-        // 未能创作视频，独立宿主对照实证），deprecated 老路径进不了零警告
-        // 构建，进程内手动画帧管线触发主 actor 僵尸（原因未定位）——文字
-        // 烧录挪 v0.8.48 批 2（方案：文字片段预渲染 PNG→小视频段进
-        // composition）。UI 预览中文字可见，导出暂不含；命令层返回 warning。
+        // 文字片段进导出的方式（v0.8.48 起）：每条文字先渲成带 alpha 的 ProRes 4444
+        // 小视频（ensureTextClipVideo，文件名 = 内容键，改文案自动换片），再由
+        // buildComposition 叠成视频层——预览重建、直接导出、导出队列、抽帧走的是
+        // 同一个 buildComposition，所以导出与预览一致。
+        // （2026-11-10 曾写"文字暂不进导出、挪 v0.8.48 批 2"，那是当时的降级；这段注释
+        // 留到了 2026-12-04 才改——陈旧注释比没有注释更误导。）
         return destination
     }
 

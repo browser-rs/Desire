@@ -366,6 +366,8 @@ SOURCES=(
   apps/macos/Desire/Features/VideoPro/TimelineCore.swift
   apps/macos/Desire/Features/VideoPro/ExplainerStoryboard.swift
   apps/macos/Desire/Features/VideoPro/ExplainerBatch.swift
+  apps/macos/Desire/Features/ResponsiveDesign/DevicePreset.swift
+  apps/macos/Desire/Features/ResponsiveDesign/ResponsiveConfig.swift
   apps/macos/Desire/Features/VideoPro/VideoExportPreset.swift
   apps/macos/Desire/Features/VideoPro/LoudnessCore.swift
   apps/macos/Desire/Features/ResearchBrief/ResearchBriefModels.swift

@@ -13,7 +13,6 @@ struct ResponsiveConfig: Codable {
     var orientation: ResponsiveOrientation = .portrait
     var showRulers = false
     var showMediaQueryInspector = false
-    var networkThrottle: ThrottlePreset = .none
     var pixelRatio: Double = 2.0
     var touchSimulationEnabled = false
 

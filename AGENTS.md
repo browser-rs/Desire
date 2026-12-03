@@ -440,8 +440,9 @@ Features/Bookmarks/
 修功能前先查此清单，避免重复踩坑或误判"这是新 bug"：
 
 - **响应式模式**：核心可用（UA 切换+重载、拖把手、触摸模拟）。
-  遗留：pixelRatio 模拟、真网络节流（WebKit 无 API，需
-  Network Interception，勿再做假 UI）。
+  遗留：pixelRatio 模拟。**网络节流不做**（WebKit 无 API，需 Network Interception；
+  v0.8.91 件 15 删掉了从未接线的 `ResponsiveConfig.networkThrottle` / `ThrottlePreset`，
+  勿再做假 UI）。
 - **快捷键设置页**已接线（2026-09）：单一共享实例挂在
   SystemState.keyboardShortcutStore；菜单命令（App/AppCommands.swift）
   与 ContentView 隐藏快捷键按钮全部从 Store 构造 .keyboardShortcut，

@@ -16548,6 +16548,32 @@ func testExplainerBatch() {
 }
 testExplainerBatch()
 
+func testResponsiveConfigLegacyDecode() {
+    // v0.8.91 件 15：`networkThrottle` 键删掉了（从未接线的死配置）——旧会话档里
+    // 的响应式配置带着它也必须能读（多余键忽略），其余字段一个不丢。
+    let legacy = """
+    {"isEnabled":true,"customWidth":390,"customHeight":844,"orientation":"portrait",    "showRulers":true,"showMediaQueryInspector":false,"networkThrottle":"slow3G",    "pixelRatio":3,"touchSimulationEnabled":true}
+    """
+    let config = legacy.data(using: .utf8).flatMap { try? JSONDecoder().decode(ResponsiveConfig.self, from: $0) }
+    check("响应式配置：旧档带已删除的 networkThrottle 键也能解码，其余字段不丢",
+          config?.isEnabled == true && config?.customWidth == 390 && config?.pixelRatio == 3
+              && config?.showRulers == true && config?.touchSimulationEnabled == true)
+    let encoded = (try? JSONEncoder().encode(config ?? ResponsiveConfig()))
+        .flatMap { String(data: $0, encoding: .utf8) } ?? ""
+    check("响应式配置：新档不再写出 networkThrottle", !encoded.contains("networkThrottle"))
+    var presetConfig = ResponsiveConfig()
+    let preset = devicePresets[0]
+    presetConfig.selectedPresetID = preset.id
+    let portrait = presetConfig.effectiveSize
+    presetConfig.orientation = .landscape
+    check("响应式配置：有效尺寸跟着预设与方向走",
+          ResponsiveConfig().effectiveSize == CGSize(width: 375, height: 667)
+              && portrait == CGSize(width: preset.width, height: preset.height)
+              && presetConfig.effectiveSize == CGSize(width: preset.height, height: preset.width))
+}
+
+testResponsiveConfigLegacyDecode()
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")

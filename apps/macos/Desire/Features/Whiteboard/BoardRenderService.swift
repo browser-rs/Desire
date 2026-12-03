@@ -9,7 +9,7 @@ import os
 /// 不驱动 webview，此前只能拍"块清单卡"，E2E 拿不到像素级成图证据。
 /// 结果按 (spec 内容 + 宽度) 哈希缓存（同板重复拍不重渲）。
 @MainActor
-final class BoardRenderService {
+final class BoardRenderService: NSObject, WKNavigationDelegate {
     static let shared = BoardRenderService()
 
     struct Result {
@@ -19,11 +19,14 @@ final class BoardRenderService {
     }
 
     private var webview: WKWebView?
+    /// WebContent 进程挂过（webViewWebContentProcessDidTerminate）：在等的那次渲染
+    /// 立刻失败，下一次渲染重建引擎——否则 evaluateJavaScript 一直静默失败，只能等满超时。
+    private var engineTerminated = false
     private var cache: [String: Result] = [:]
     private var queue: [(spec: WhiteboardSpec, width: CGFloat, cont: CheckedContinuation<Result, Error>)] = []
     private var drainScheduled = false
 
-    private init() {}
+    private override init() { super.init() }
 
     func cachedResult(for spec: WhiteboardSpec, width: CGFloat) -> Result? {
         cache[key(spec, width: width)]
@@ -99,6 +102,8 @@ final class BoardRenderService {
     private func ensureWebView() async throws -> WKWebView {
         if let webview { return webview }
         let webview = WKWebView(frame: NSRect(x: 0, y: 0, width: 520, height: 800))
+        webview.navigationDelegate = self
+        engineTerminated = false
         // **不能 isHidden / 屏幕外偏移**：ReactFlow 的 viewport 是 3D transform
         // 合成层——隐藏或窗口外的视图，合成层 takeSnapshot 不渲染（实测节点
         // DOM 在、截图全空；markmap 无 3D 层所以能出图，差异即铁证）。
@@ -194,6 +199,10 @@ final class BoardRenderService {
         var stats: (rendered: Int, errors: [String])?
         for _ in 0..<150 {
             try? await Task.sleep(for: .milliseconds(100))
+            if engineTerminated {
+                throw NSError(domain: "BoardRender", code: 5,
+                              userInfo: [NSLocalizedDescriptionKey: "board render page terminated"])
+            }
             if let value = try? await webview.evaluateJavaScript(
                 "window.__lastRenderStats && window.__lastRenderStats.at > \(gen) ? JSON.stringify(window.__lastRenderStats) : null") as? String,
                let data = value.data(using: .utf8),
@@ -203,14 +212,17 @@ final class BoardRenderService {
             }
         }
         guard let stats else {
+            // 超时现场进日志：页面停在哪一步（引擎没起 / 推进去没渲染 / 渲染完没上报）。
+            // 2026-12-04 那次就是靠"首张卡片成、之后全超时"的形状追到前端完成信号的缺陷。
+            let state = (try? await webview.evaluateJavaScript(
+                "JSON.stringify({stats: window.__lastRenderStats || null, pushed: !!window.__pendingSpec, "
+                + "renderBoard: typeof window.renderBoard, cards: document.querySelectorAll('.wb-card').length, "
+                + "errors: Array.from(document.querySelectorAll('.wb-err')).map(function(e){return e.textContent}).slice(0,3), "
+                + "visibility: document.visibilityState})"
+            )) as? String ?? "?"
+            Log.agent.error("board render timed out — page state: \(state, privacy: .public)")
             throw NSError(domain: "BoardRender", code: 3,
                           userInfo: [NSLocalizedDescriptionKey: "board render timed out"])
-        }
-        // v8 调试探针：ReactFlow/markmap 的 DOM 状态（节点数/容器尺寸）
-        if let probe = try? await webview.evaluateJavaScript(
-            "JSON.stringify({rfNodes: document.querySelectorAll('.react-flow__node').length, n1: (function(){var n=document.querySelector('.react-flow__node'); if(!n) return null; var r=n.getBoundingClientRect(); var cs=getComputedStyle(n); return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height), cs.display, cs.visibility, cs.opacity, n.style.transform];})(), vp: (function(){var v=document.querySelector('.react-flow__viewport'); return v ? v.style.transform : null})()})"
-        ) as? String {
-            Log.agent.info("board DOM probe: \(probe, privacy: .public)")
         }
         // 全内容高快照（超出视口的部分 WebKit 照常渲染）
         let height = (try? await webview.evaluateJavaScript("document.body.scrollHeight")) as? Double ?? 0
@@ -224,5 +236,13 @@ final class BoardRenderService {
                           userInfo: [NSLocalizedDescriptionKey: "snapshot failed"])
         }
         return Result(image: image, rendered: stats.rendered, errors: stats.errors)
+    }
+
+    // MARK: - WKNavigationDelegate
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        guard webView === webview else { return }
+        Log.agent.error("board render web content process terminated — the engine is rebuilt on the next render")
+        engineTerminated = true
     }
 }

@@ -1163,6 +1163,18 @@ Features/Bookmarks/
   `SettingsSection`），首启说明横幅放卡片外面（与隐私/远程页同位）。
 
 - **本地化格式串的参数顺序必须与英文一致**（v0.8.79 冒烟当场逮到的崩溃）：`String(format: String(localized: "%@…%@…%lld…"))` 的译文把格式符顺序换了（实测摘要的中文把第二个 `%@` 写成 `%lld`）→ 运行时把 Int 当对象发给 objc_msgSend，主线程 SIGSEGV。翻译可以改措辞，不能改格式符的顺序/类型；`tests/check-localized-formats.py` 已接入 `tests/run.sh`（700 个键，顺序不一致即失败）。
+- **白板前端的"渲染完成"信号只增不减，别存集合大小**（2026-12-04 E71 逮到）：
+  `WhiteboardWebApp/src/main.tsx` 的 App 曾用 `setDoneCount(doneRef.current.size)`
+  触发统计副作用——块数没变（连续两块单块板）时 setState 同值、React 直接跳过更新，
+  `postRender` 不再发；`BoardRenderService` 等 `__lastRenderStats.at > gen` 等到 15 s
+  超时。形状极具误导性：**每个 webview 进程第一张卡片必成，之后同块数的板全部超时**，
+  与前后台/可见性无关（前台同样复现，白板快照测试没撞上是因为同板命中缓存、
+  追加式的板块数只增不减）；讲解视频每张文字卡片都是单块板，批量成片整批失败。
+  现在是 `generation`（每板 +1，块卡片据此重新上报，同内容的块也重报）+ `doneTick`
+  （每次上报 +1）。超时时日志有 `board render timed out — page state: {…}`（统计 /
+  卡片数 / 错误块），先看它再怀疑可见性。改前端后要重建产物：
+  `cd apps/macos/WhiteboardWebApp && npm ci && bash build.sh`（`bundle.js` 进仓库，
+  app 构建不依赖 node）。
 
 ## 性能与页面生命周期（v0.8.84 立，先量后做）
 

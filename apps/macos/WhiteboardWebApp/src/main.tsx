@@ -404,7 +404,7 @@ function MermaidView({ content, index }: { content: string; index: number }) {
 
 function BlockCard({
   block, index, count, editing,
-  onStartEdit, onSaveEdit, onCancelEdit, onMove, onDelete, onRendered,
+  onStartEdit, onSaveEdit, onCancelEdit, onMove, onDelete, onRendered, generation,
 }: {
   block: Block; index: number; count: number; editing: boolean;
   onStartEdit: (i: number) => void;
@@ -413,6 +413,8 @@ function BlockCard({
   onMove: (i: number, delta: number) => void;
   onDelete: (i: number) => void;
   onRendered: (index: number, ok: boolean) => void;
+  /** 每来一块新板 +1：同内容的块也要重新上报完成（见 App 的 generation）。 */
+  generation: number;
 }) {
   const [editText, setEditText] = useState(block.content);
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -426,7 +428,7 @@ function BlockCard({
       onRendered(index, !hasErr);
     }, 60);
     return () => { cancelled = true; clearTimeout(t); };
-  }, [block.content, editing]);
+  }, [block.content, editing, generation]);
 
   useEffect(() => { setEditText(block.content); }, [editing, block.content]);
 
@@ -524,8 +526,15 @@ window.renderBoard = (spec: Spec) => {
 function App() {
   const [spec, setSpec] = useState<Spec>(() => window.__pendingSpec || { title: "白板", blocks: [] });
   const [editing, setEditing] = useState(-1);
+  // 每来一块新板 +1，传给每个块卡片：内容没变的块（连续两板同一段文字）也要重新上报完成。
+  const [generation, setGeneration] = useState(0);
   const doneRef = useRef<Map<number, boolean>>(new Map());
   const rootRef = useRef<HTMLDivElement | null>(null);
+  // **完成计数只增不减**。曾存 doneRef.current.size：块数没变时 setState 同值，
+  // React 直接跳过渲染，下面的统计副作用不再跑、postRender 不再发——离屏渲染服务
+  // （讲解视频的文字卡片、白板快照）等不到新的统计，第二个同块数的板起全部超时
+  // （2026-12-04 E71 批量成片逮到：第一张卡片成，之后每张 15 s 超时）。
+  const [doneTick, setDoneTick] = useState(0);
 
   useEffect(() => {
     const onRender = () => {
@@ -533,6 +542,7 @@ function App() {
         setSpec(pendingSpec);
         setEditing(-1);
         doneRef.current = new Map();
+        setGeneration((g) => g + 1);
       }
     };
     window.addEventListener("wb-render", onRender);
@@ -553,7 +563,7 @@ function App() {
       else errors.push(`block ${i + 1}`);
     });
     postRender(rendered, errors);
-  }, [spec, doneRef.current.size]);
+  }, [spec, generation, doneTick]);
 
   useEffect(() => {
     const el = rootRef.current;
@@ -566,9 +576,8 @@ function App() {
 
   const onRendered = useCallback((index: number, ok: boolean) => {
     doneRef.current.set(index, ok);
-    setDoneCount(doneRef.current.size);
+    setDoneTick((t) => t + 1);
   }, []);
-  const [, setDoneCount] = useState(0);
 
   return (
     <div className="wb-root" ref={rootRef}>
@@ -589,6 +598,7 @@ function App() {
             onMove={(i2, delta) => postEdit({ kind: "move", index: i2, delta })}
             onDelete={(i2) => postEdit({ kind: "delete", index: i2 })}
             onRendered={onRendered}
+            generation={generation}
           />
         ))
       )}

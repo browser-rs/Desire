@@ -23,8 +23,9 @@
 # 机器时不要激活。
 #
 # 隔离后偏好是全新的一份：依赖既有设置的套件（访问等级、通知策略等）要经桥在
-# 实例内设置。启动后用 /state 的 startup 三项断言封闭性：dataDir、
-# prefs == "isolated"、secrets == "file"。
+# 实例内设置。启动后用 /state 的 startup 四项断言封闭性：dataDir、
+# prefs == "isolated"、secrets == "file"、windowFrames == "blocked"（窗口位置自动
+# 保存走 UserDefaults.standard，由 HermeticWindowAutosave 掐断）。
 # 清理隔离域：defaults delete me.siwi.Desire.automation
 set -euo pipefail
 

@@ -5084,13 +5084,16 @@ def main():
 
     state = bridge("GET", "/state")   # 桥健康检查；不可达会直接抛错
     # **封闭实例闸门**（v0.8.76 批 6）：评估会装一个带 Key 的假档案、写技能文件、
-    # 触发旁路模型调用——必须三项都隔离（存储/偏好/钥匙串），否则会写进用户的
-    # 真实偏好与钥匙串保险库（2026-11-25 事故）。CI 不跑这个脚本，本机一律用
-    # tools/launch-hermetic.sh 起实例。
+    # 触发旁路模型调用——必须四项都隔离（存储/偏好/钥匙串/窗口位置），否则会写进
+    # 用户的真实偏好与钥匙串保险库（2026-11-25 事故）。CI 不跑这个脚本，本机一律用
+    # tools/launch-hermetic.sh 起实例。第四项 windowFrames（2026-12-04）：AppKit 的
+    # 窗口位置自动保存绕过偏好域直写真实偏好，E71 那次运行把用户的主窗口位置盖掉了。
     startup = state.get("startup") or {}
     if not (startup.get("dataDir") and startup.get("prefs") == "isolated"
-            and startup.get("secrets") == "file"):
-        print("✗ agent-eval 要求封闭实例：startup.dataDir / prefs=isolated / secrets=file 三项都要成立。\n"
+            and startup.get("secrets") == "file"
+            and startup.get("windowFrames") == "blocked"):
+        print("✗ agent-eval 要求封闭实例：startup.dataDir / prefs=isolated / secrets=file / "
+              "windowFrames=blocked 四项都要成立。\n"
               "  用 tools/launch-hermetic.sh <dataDir> 启动后再跑（评估会写假档案与技能文件）。")
         sys.exit(2)
     global STORAGE_DIR

@@ -58,6 +58,9 @@ struct DesireApp: App {
         // `applicationWillFinishLaunching`（+296ms）。守卫此前放在那个委托回调里，
         // 偏好早已被写——带 --data-dir 却没隔离偏好的实例反而照样污染了用户设置。
         HermeticLaunchGuard.enforce(keychainIsolated: KeychainService.isIsolated)
+        // 封闭实例的第二道：窗口位置自动保存绕过 AppPrefs 直写真实偏好，在任何窗口
+        // 出现之前掐断入口（HermeticWindowAutosave）。
+        HermeticWindowAutosave.installIfNeeded()
         Log.app.info("launch phase: app init +\(Int(Date().timeIntervalSince(DesireApp.launchStart) * 1000), privacy: .public)ms")
         LaunchAudit.mark("app init")
         StartupMetric.anchorLaunch()

@@ -5316,6 +5316,10 @@ case ("GET", "/agent/messages"):
                 // "这个实例碰不到用户的偏好与钥匙串"（dataDir 只是其一）。
                 "prefs": AppPrefs.isIsolated ? "isolated" : "standard",
                 "secrets": KeychainService.isIsolated ? "file" : "keychain",
+                // 第四项（2026-12-04）：窗口位置保存是否已掐断——SwiftUI 不给窗口挂
+                // autosave 名、直接 saveFrame(usingName:)，走 UserDefaults.standard，
+                // 绕过隔离域（HermeticWindowAutosave）。
+                "windowFrames": AppPrefs.isIsolated ? HermeticWindowAutosave.status() : "standard",
                 "budgetMs": StartupMetric.budgetMs,
             ] as [String: Any],
             // Agent 的文件工具以这个目录为工作区——自动化/评估要把 fixture

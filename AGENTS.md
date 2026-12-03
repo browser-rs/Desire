@@ -284,8 +284,9 @@ Features/Bookmarks/
   并等后台任务（25→8 秒的回填等）跑完后再核对一次。**
   隔离后测试实例的偏好是全新的一份：依赖既有设置的套件（访问等级、通知策略等）
   要经桥在实例内设置（`/agent/send "/access full"`）。封闭性断言看 `/state` 的
-  `startup` 三项：`dataDir`（存储）、`prefs == "isolated"`（偏好）、
-  `secrets == "file"`（密钥）。清理隔离域：`defaults delete me.siwi.Desire.automation`
+  `startup` 四项：`dataDir`（存储）、`prefs == "isolated"`（偏好）、
+  `secrets == "file"`（密钥）、`windowFrames == "blocked"`（窗口位置，见下）。
+  清理隔离域：`defaults delete me.siwi.Desire.automation`
   （cfprefsd 可能在实例退出后再落一个空壳，重删即可）。
   **钥匙串是第四类污染（2026-11-25 批 4 实测，当晚的事故）**：这里上一版写着
   "仍然共享 Keychain——假档案的 key 会写进登录钥匙串，删档案即清"，事实严重得多。
@@ -305,6 +306,23 @@ Features/Bookmarks/
   `dump-keychain -a`（导访问名单）会挂住，别用。`"acct"<blob>="ai-key-profile-`
   的 10 条是 v0.8.0 之前的旧版独立条目，不代表现在的存放位置——按它数会得出
   "测试没写钥匙串"的假结论。
+  **窗口位置自动保存是另一条旁路（2026-12-04 E71 那次运行逮到，上一版守卫从未生效）**：
+  SwiftUI 的 Window 场景存窗口位置（`NSWindow Frame main-AppWindow-1`、
+  `settings-AppWindow-1`）走 `UserDefaults.standard` = 用户的真实偏好，而且**实测它
+  不给窗口挂 autosave 名、直接 `saveFrame(usingName:)`**。2026-11-30 写的守卫靠 KVO 听
+  `frameAutosaveName`、变了再清——**是死的**，两头都不成立：`setFrameAutosaveName:`
+  返回 Bool，Foundation 明写 "KVO autonotifying only supports -set<Key>: methods that
+  return void"（这行就在实例的启动日志里，当时没看）；写入走的也不是挂名那条路。
+  泄漏形状：`WindowChromeGuard` 照常打 "autosave cleared (was '')"、从未出现
+  "re-cleared"，而偏好文件里的主窗口位置换成了封闭实例居中的 900×632（启动后 17 秒，
+  激活 + 批量任务期间）。现状：
+  `HermeticWindowAutosave` 在 `DesireApp.init`（任何窗口出现之前）于 `NSWindow` 上替换
+  `setFrameAutosaveName:`（非空名字一律拒绝）与 `saveFrame(usingName:)`（丢弃），清名
+  （空串）放行；`WindowChromeGuard.protect` 对窗口自己的类再补一份，并摘掉进窗口时
+  已挂着的名字。`/state` 的 `startup.windowFrames` 报 `blocked` / `leaking:<名字>`，
+  agent-eval 把它列为第四项闸门；其余套件只查前三项，**跑完仍要核对偏好文件指纹**
+  （`stat` 的修改时间 + `shasum`）。**KVO 挂在非 void 的 setter 上不报错、也没有任何
+  通知**——依赖某个观察者兜底之前，先在统一日志里搜 `KVO autonotifying`。
 - **CI runner 上应用无法激活**（0.7.0 发版实测：`isActive` 恒 false，
   osascript activate 无效）——**浏览器端点（/navigate /new-tab /execute 等）
   在 CI 上全部挂起**（未激活进程里 WKWebView 创建阻塞）。浏览器依赖的

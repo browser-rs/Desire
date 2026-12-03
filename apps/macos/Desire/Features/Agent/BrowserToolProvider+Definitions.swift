@@ -772,6 +772,32 @@ extension BrowserToolProvider {
                 name: "screenshot", description: "Capture the viewport as an image and return it for visual analysis. Use before clickAt(x,y) to see what's on screen, or whenever you need to verify layout/appearance. The image carries a dark caption strip at the bottom stating viewport size, image size and scale — convert coordinates with it (viewport px = image px / scale; 1:1 when stated) so clickAt lands exactly.",
                 parameters: AgentJSONSchema(type: "object", properties: [:])
             )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "screenshotFullPage", description: "Save the WHOLE scrollable page as PNG long image(s) in the Downloads folder and return the file paths with pixel sizes (top to bottom when split). Very tall pages are split into several images or rendered at 1x — the result says which. Lazy-loaded or infinite-scroll pages only include what has loaded. View a saved file with lookImageFile(path).",
+                parameters: AgentJSONSchema(type: "object", properties: [:])
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "pinImage", description: "Pin an image on screen as a floating always-on-top reference (it never takes focus; the user drags it to move, scrolls to zoom, right-clicks for copy/save/OCR/rotate/opacity). action pin (default) pins an image file (path) or, with no path, the clipboard image; list returns every pin with its id; close closes one pin (id); closeAll closes every pin. Optional on pin: scale (0.1–8, default 1) and opacity (0.15–1, default 1). Returns the pin id — keep it to close that pin later. Pins are temporary: they are gone after the app quits.",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "action": AgentJSONSchemaValue(type: "string", description: "pin (default) | list | close | closeAll"),
+                    "path": AgentJSONSchemaValue(type: "string", description: "Image file to pin (workspace-relative or absolute); omit to pin the clipboard image"),
+                    "id": AgentJSONSchemaValue(type: "string", description: "Pin id — for close"),
+                    "scale": AgentJSONSchemaValue(type: "number", description: "Initial scale 0.1–8 (pin only)"),
+                    "opacity": AgentJSONSchemaValue(type: "number", description: "Initial opacity 0.15–1 (pin only)"),
+                ], required: [])
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "recordGIF", description: "Record a short GIF of ONE window or a screen area (for bug reports and step demos; up to 30 s, long side capped at 1280 px). Target, in priority order: region {x,y,w,h} in global screen points (origin at the bottom-left of the main screen); or the window containing the point x,y; or a window whose title/bundle contains the given substring. fps 10|15|20 (default 10); seconds 0.5–30 (default 3). Needs Screen Recording permission. The GIF is saved in Downloads; the result gives the path, frame count and size. Nothing on screen is clicked or changed.",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "region": AgentJSONSchemaValue(type: "object", description: "{x, y, w, h} global screen points — records this area of the display"),
+                    "x": AgentJSONSchemaValue(type: "number", description: "Global X of a point inside the window to record"),
+                    "y": AgentJSONSchemaValue(type: "number", description: "Global Y of a point inside the window to record"),
+                    "title": AgentJSONSchemaValue(type: "string", description: "Window title substring"),
+                    "bundle": AgentJSONSchemaValue(type: "string", description: "App bundle id substring (e.g. com.apple.Safari)"),
+                    "fps": AgentJSONSchemaValue(type: "number", description: "10 | 15 | 20 (default 10)"),
+                    "seconds": AgentJSONSchemaValue(type: "number", description: "How long to record, 0.5–30 (default 3)"),
+                ], required: [])
+            )),
 
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "screenshotElement", description: "Capture a close-up screenshot of ONE element (chart, icon, widget) for visual analysis — sharper than the full-viewport screenshot. Same targeting as click: ref, text, or selector. NOTE: coordinates inside this crop are element-relative, NOT viewport coordinates — never feed them to clickAt; use the full-viewport screenshot (with its caption) for coordinate clicks.",

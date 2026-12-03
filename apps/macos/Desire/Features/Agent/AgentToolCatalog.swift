@@ -2,9 +2,11 @@ import Foundation
 
 /// 工具目录分组与索引压缩（v0.8.51 批 1）。Foundation-only、进 tests/run.sh。
 ///
-/// 背景：Agent 工具已 283 个。系统提示词里"一个工具一行摘要"≈ 20KB，每回合都付，
+/// 背景：v0.8.51 时 Agent 工具已 283 个。系统提示词里"一个工具一行摘要"≈ 20KB，每回合都付，
 /// 弱模型还容易被淹没。这里把索引压成**按域分组的一行摘要**（组名 + 数量 + 代表），
 /// 详情由 `listTools` 元工具按需展开（progressive disclosure）。
+/// 当前条数**别写进注释**（这里曾停在 283 而实际 305）：要数就看
+/// `GET /agent/tool-catalog` 的 `defs`，`tests/tool-catalog-e2e.py` 负责对账。
 ///
 /// 分类是**名字启发式**（见 `classify`）：不追求语义完美，只要求新增工具大概率
 /// 落进合适的组、且"other"占比可控（tests/run.sh 用真实工具名清单守着这条）。
@@ -67,6 +69,10 @@ nonisolated enum AgentToolCatalog {
 
         if n.hasPrefix("research") { return .research }
         if n == "runtoolboxtool" { return .toolbox }
+        // 截图族整族归媒体（v0.8.91 件 9）：按下面的通则，screenshot/screenshotElement 落
+        // "system & clipboard"、screenshotFullPage 因为名字里带 page 落 "page interaction"——
+        // 同一族被拆散。能力页改用这套分类自发现分组之后，拆散会直接显示在页面上。
+        if n.hasPrefix("screenshot") { return .media }
         // 批量文件作业（v0.8.51）：runBatchTool 名字里没有 file/folder 词根。
         if n.hasPrefix("runbatch") { return .files }
         // 工具链是编排元工具，归 Agent 自身。

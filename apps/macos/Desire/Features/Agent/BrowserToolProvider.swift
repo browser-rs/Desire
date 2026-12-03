@@ -170,6 +170,33 @@ class BrowserToolProvider {
         }
     }
 
+    /// 整页截图落盘（v0.8.91 件 1）：PNG 长图存下载目录，返回路径与尺寸。
+    /// 视口截图走 dataURI 给模型看；整页长图太大，回路径让模型按需 `lookImageFile`。
+    /// 降档/分段/截断都在回执里说清（`FullPageCapture.Output`）。
+    func captureFullPagePNG(_ wv: WKWebView) async -> String {
+        let directory = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        let stamp = FullPageCapture.stampFormatter.string(from: Date())
+        do {
+            let output = try await FullPageCapture.captureToFile(
+                webView: wv, directory: directory, baseName: "FullPage_\(stamp)")
+            var lines = ["Full-page PNG saved:"]
+            lines += output.files.map { "  \($0.url.path) (\($0.width)x\($0.height))" }
+            if output.split {
+                lines.append("Note: the page is longer than one image allows — split into \(output.files.count) images, top to bottom.")
+            }
+            if output.downgraded {
+                lines.append("Note: rendered at \(Int(output.scale))x because the page is very tall.")
+            }
+            if output.truncated {
+                lines.append("Note: truncated — the page kept loading while capturing (lazy-load or infinite scroll); only loaded content is included.")
+            }
+            return lines.joined(separator: "\n")
+        } catch {
+            return Self.fail("Full-page capture failed: \(error.localizedDescription)")
+        }
+    }
+
     /// Captures the viewport and returns a data-URI (`data:image/jpeg;base64,…`)
     /// sized for vision-model consumption (max 1024px wide, JPEG q80 — a full
     /// PNG would be 1–2 MB and blow the token budget; JPEG at this size is

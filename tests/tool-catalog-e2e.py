@@ -44,6 +44,28 @@ def main():
     check("other 占比 < 15%",
           next((g["count"] for g in groups if g["group"] == "other"), 0) / max(1, count) < 0.15)
 
+    # 对账（v0.8.91 件 9）：同一个数只能有一个来源。`AgentToolCatalog` 的注释曾停在
+    # "283 个"而实际 305——条数现算，文档与对账都引用这里的字段。
+    defs = stats.get("defs", -1)
+    group_total = sum(g.get("count", 0) for g in groups)
+    check("分组计数之和 == count", group_total == count, "%d vs %d" % (group_total, count))
+    check("count == toolDefs 实际条数（defs）", count == defs, "%d vs %d" % (count, defs))
+    check("defs == 内置 + MCP",
+          defs == stats.get("builtInDefs", -2) + stats.get("mcpDefs", -2),
+          "%d = %d + %d" % (defs, stats.get("builtInDefs", -1), stats.get("mcpDefs", -1)))
+    check("工具名唯一（内置与 MCP 之间也不重名）",
+          stats.get("duplicateNames", ["?"]) == [] and stats.get("uniqueNames") == defs,
+          stats.get("duplicateNames"))
+
+    # 新能力进工具面（名字以 toolDefs 为准；能力页的分组与提示词索引同一套分类）。
+    for tool in ("screenshotFullPage", "pinImage", "recordGIF"):
+        text = call(f"/diag/list-tools?query={urllib.parse.quote(tool)}").get("text", "")
+        first = text.splitlines()[0] if text else ""
+        check(f"工具面含 {tool}", first.startswith(tool + " —"), first[:60])
+    for tool in ("pinImage", "recordGIF", "screenshotFullPage"):
+        media = call(f"/diag/list-tools?group=media&limit=80").get("text", "")
+        check(f"{tool} 落在 media 组（能力页同源分类）", (tool + " —") in media)
+
     section = call("/diag/tools-section")
     text = section.get("text", "")
     check("提示词 <tools> 用分组索引", "GROUPED index" in text and "listTools" in text)

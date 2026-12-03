@@ -3,6 +3,7 @@ import Foundation
 import SwiftUI
 import Network
 import os
+import ScreenCaptureKit
 import WebKit
 
 /// Localhost-only automation bridge for external test drivers (curl).
@@ -400,6 +401,26 @@ final class AutomationServer {
         ep("GET", "/agent/stats", "Token usage statistics derived from saved conversations (same code as the panel's Usage page)", params: ["days?:int (include the daily series)"], example: "…/agent/stats?days=30")
         ep("POST", "/execute", "Run JS in the page, return result", params: ["js:string", "index?:int", "world?:string(main|extension)"], example: #"-d '{"js":"document.title"}'"#)
         ep("GET", "/screenshot", "PNG of a tab (default selected). inline=1 → base64 in response; otherwise writes ~/desire_automation.png", params: ["index?:int", "inline?:bool"], example: "…/screenshot?index=0&inline=1")
+        ep("POST", "/screenshot/fullpage", "Whole scrollable page. Default = PDF (~/desire_fullpage.pdf); format=png → PNG long image(s), split/1x when too tall (v0.8.91)", params: ["index?:int", "format?:pdf|png", "dir?:string", "base?:string", "scale?:number"], example: #"-d '{"format":"png","dir":"/tmp"}'"#)
+        ep("GET", "/capture/status", "Screen Recording permission + active screenshot overlay windows (v0.8.91)", example: "")
+        ep("GET", "/capture/windows", "Windows available to the window picker (front to back; overlay panels excluded)", example: "")
+        ep("POST", "/capture/pick", "Which window the picker would select at a global screen point", params: ["x:number", "y:number"], example: #"-d '{"x":400,"y":400}'"#)
+        ep("POST", "/screenshot/window", "Capture one window without shadows (v0.8.91). Pick by title substring / bundle, or by point", params: ["title?:string", "bundle?:string", "x?:number", "y?:number", "dir?:string", "base?:string"], example: #"-d '{"title":"Safari","dir":"/tmp"}'"#)
+        ep("GET", "/media/audio", "Tabs that are playing audio (most recently used first) + the media-key target (v0.8.91)", example: "…/media/audio")
+        ep("POST", "/media/pause", "Pause playing media in one tab (index; default = media-key target) or in every audible tab (all:true)", params: ["index?:int", "all?:bool"], example: #"-d '{"all":true}'"#)
+        ep("POST", "/media/key", "Feed a play/pause media key through the same router the real key uses → handled", example: "-d '{}'")
+        ep("POST", "/contextmenu/dryrun", "E2E: record right-click targets without popping the (modal) menu; on:true/false — v0.8.91", params: ["on:bool"], example: #"-d '{"on":true}'"#)
+        ep("GET", "/contextmenu/last", "Right-click targets recorded by dry-run (newest last), each with the entries it would get", example: "…/contextmenu/last")
+        ep("GET", "/contextmenu/entries", "Right-click menu entries for a target (same model as the real menu; v0.8.91)", params: ["imageUrl?:string", "linkUrl?:string", "selection?:string"], example: "…/contextmenu/entries?linkUrl=https%3A%2F%2Fexample.com")
+        ep("GET", "/pins", "Images pinned on screen: count + per pin scale/opacity/rotation/frame/windowNumber/onscreen (v0.8.91)", example: "…/pins")
+        ep("POST", "/pins", "Pinned images: create (path, else clipboard) / update / close / closeAll", params: ["action:create|update|close|closeAll", "id?:uuid", "path?:string", "cx?/cy?:number (create center)", "scale?:number", "ax?/ay?:number (zoom anchor)", "opacity?:number", "rotation?:number (relative degrees)", "frame?:{x,y,w,h}", "collapsed?:bool"], example: #"-d '{"action":"create","path":"/tmp/a.png"}'"#)
+        ep("POST", "/pins/ocr", "Recognize the text in a pinned image (Vision, on-device)", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
+        ep("POST", "/pins/color", "Color under a global screen point inside a pin (RRGGBB)", params: ["id:uuid", "x:number", "y:number"], example: #"-d '{"id":"<uuid>","x":400,"y":300}'"#)
+        ep("GET", "/gif/status", "GIF recording state (recording/frames/elapsed/maxDuration) — v0.8.91", example: "…/gif/status")
+        ep("POST", "/gif/start", "Start a GIF recording of a window (title/bundle or x,y) or an area (region {x,y,w,h}); needs Screen Recording permission", params: ["title?:string", "bundle?:string", "x?/y?:number", "region?:{x,y,w,h}", "fps?:10|15|20", "dir?:string"], example: #"-d '{"title":"Safari","fps":10}'"#)
+        ep("POST", "/gif/stop", "Stop and encode → path/frames/width/height/bytes", example: "-d '{}'")
+        ep("POST", "/gif/cancel", "Discard the recording (frames and partial file removed)", example: "-d '{}'")
+        ep("POST", "/gif/record", "Start + wait `duration` seconds (0.5…30, default 3) + stop, in one call", params: ["duration?:number", "(same target params as /gif/start)"], example: #"-d '{"region":{"x":0,"y":0,"w":400,"h":300},"duration":3}'"#)
         // Panels & chrome
         ep("POST", "/panel", "Open/close an app panel (downloads, devtools+tab)", params: ["name:string", "show?:bool", "tab?:string"], example: #"-d '{"name":"devtools","tab":"network"}'"#)
         ep("GET", "/windows", "On-screen Desire windows (number for `screencapture -l<number>`, title, frame, isKey)", example: "…/windows")
@@ -1093,12 +1114,64 @@ case ("GET", "/state"):
             case ("GET", "/page/url"):
                 return try await Self.json(Self.pageMeta(index: Self.index(query)))
             case ("POST", "/screenshot/fullpage"):
+                if (Self.string(body, "format") ?? "").lowercased() == "png" {
+                    return try Self.json(try await Self.fullPageScreenshotPNG(index: Self.index(body), body: body))
+                }
                 return try await Self.json(Self.fullPageScreenshot(index: Self.index(body)))
             case ("GET", "/screenshot"):
                 return try await Self.json(Self.screenshot(
                     index: Self.index(query),
                     inline: query["inline"] == "1"
                 ))
+            case ("GET", "/capture/status"):
+                return try Self.json(Self.captureStatus())
+            case ("GET", "/capture/windows"):
+                return try Self.json(await Self.captureWindows())
+            case ("POST", "/capture/pick"):
+                return try Self.json(await Self.capturePick(body: body))
+            case ("POST", "/screenshot/window"):
+                return try Self.json(await Self.screenshotWindow(body: body))
+            case ("GET", "/contextmenu/entries"):
+                return try Self.json(Self.contextMenuEntries(query))
+            case ("GET", "/media/audio"):
+                return try Self.json(Self.mediaAudio())
+            case ("POST", "/media/pause"):
+                return try Self.json(Self.mediaPause(body: body))
+            case ("POST", "/media/key"):
+                let handled = MediaKeyRouter.synthesizedPlayPause().map { MediaKeyRouter.handle($0) } ?? false
+                return try Self.json(["handled": handled])
+            case ("POST", "/contextmenu/dryrun"):
+                PageContextMenu.dryRun = (body["on"] as? Bool) ?? true
+                PageContextMenu.clearRecorded()
+                return try Self.json(["ok": true, "dryRun": PageContextMenu.dryRun])
+            case ("GET", "/contextmenu/last"):
+                let rows: [[String: Any]] = PageContextMenu.recorded.map { info in
+                    let entries = PageContextMenuModel.entries(for: PageContextMenuModel.Info(
+                        imageUrl: info.imageUrl, linkUrl: info.linkUrl, linkText: info.linkText,
+                        selection: info.selection, pageUrl: info.pageUrl))
+                    return ["imageUrl": info.imageUrl, "linkUrl": info.linkUrl, "linkText": info.linkText,
+                            "selection": info.selection, "pageUrl": info.pageUrl,
+                            "ids": PageContextMenuModel.ids(for: entries)]
+                }
+                return try Self.json(["dryRun": PageContextMenu.dryRun, "targets": rows])
+            case ("GET", "/pins"):
+                return try Self.json(PinStore.shared.windowJSON())
+            case ("POST", "/pins"):
+                return try Self.json(Self.pinsCommand(body: body))
+            case ("POST", "/pins/ocr"):
+                return try Self.json(await Self.pinOCR(body: body))
+            case ("POST", "/pins/color"):
+                return try Self.json(Self.pinColor(body: body))
+            case ("GET", "/gif/status"):
+                return try Self.json(Self.gifStatus())
+            case ("POST", "/gif/start"):
+                return try Self.json(await Self.gifStart(body))
+            case ("POST", "/gif/stop"):
+                return try Self.json(await Self.gifStop())
+            case ("POST", "/gif/cancel"):
+                return try Self.json(await Self.gifCancel())
+            case ("POST", "/gif/record"):
+                return try Self.json(await Self.gifRecord(body: body))
             case ("GET", "/history"):
                 if query["grouped"] == "1" {
                     return try Self.json(Self.historyGrouped())
@@ -2447,7 +2520,11 @@ case ("GET", "/state"):
                         text: text,
                         systemPrompt: "You are a precise translator. Translate the user's text into the language they are most likely reading (Chinese if the text is not Chinese, English otherwise). Keep names, numbers, code and formatting. Output only the translation.",
                         userPrompt: text,
-                        onDelta: { _ in })
+                        onDelta: { _ in },
+                        onUsage: { prompt, completion, model in
+                            AgentSessionStore.recordBypassUsage(kind: "selectionAssist", prompt: prompt,
+                                                                completion: completion, model: model)
+                        })
                     return try Self.json(["ok": true, "translation": translated])
                 } catch {
                     return try Self.json(["error": error.localizedDescription])
@@ -4748,7 +4825,18 @@ case ("GET", "/agent/messages"):
              "count": summary.count,
              "samples": summary.samples]
         }
+        // 对账字段（v0.8.91 件 9）：`tests/tool-catalog-e2e.py` 断言
+        // count == defs == 分组计数之和、工具名唯一——新增工具后哪一环漏了都会在这里现形，
+        // 文档里的"工具已 N 个"不必再手写。
+        let names = defs.map { $0.function.name }
+        var seen = Set<String>()
+        let duplicates = names.filter { !seen.insert($0).inserted }.sorted()
         return ["count": inventory.count,
+                "defs": defs.count,
+                "builtInDefs": BrowserToolProvider.toolDefs.count,
+                "mcpDefs": MCPStore.shared.toolDefs.count,
+                "uniqueNames": seen.count,
+                "duplicateNames": duplicates,
                 "groups": groups,
                 "flatChars": flat,
                 "digestChars": digestText.count,
@@ -5649,6 +5737,351 @@ case ("GET", "/agent/messages"):
         return ["path": path, "bytes": pdf.count]
     }
 
+    /// Full-page PNG long image(s) of a tab (v0.8.91). Body:
+    /// `{index?, format:"png", dir?, base?, scale?}`; default output is
+    /// ~/desire_fullpage.png (multi-segment: -01, -02…, top to bottom).
+    private static func fullPageScreenshotPNG(index: Int?, body: [String: Any]) async throws -> [String: Any] {
+        guard let tab = shared.resolveIndex(index), !tab.isOnNewTabPage else {
+            return ["error": "no such tab"]
+        }
+        let customDir = Self.string(body, "dir") ?? ""
+        let directory = customDir.isEmpty
+            ? URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+            : URL(fileURLWithPath: (customDir as NSString).expandingTildeInPath, isDirectory: true)
+        let baseName = Self.string(body, "base").flatMap { $0.isEmpty ? nil : $0 } ?? "desire_fullpage"
+        let scale = (body["scale"] as? NSNumber)?.doubleValue ?? 2
+        // 默认落点才清上一轮的同名产物（用户给了目录就不动里面的文件）。
+        if customDir.isEmpty {
+            let stem = (baseName as NSString).deletingPathExtension
+            if let stale = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
+                for url in stale where url.lastPathComponent.hasPrefix(stem) && url.pathExtension == "png" {
+                    try? FileManager.default.removeItem(at: url)
+                }
+            }
+        }
+        do {
+            let output = try await FullPageCapture.captureToFile(
+                webView: tab.browser.webView, directory: directory,
+                baseName: baseName, preferredScale: scale)
+            let files: [[String: Any]] = output.files.map { file in
+                let attributes = try? FileManager.default.attributesOfItem(atPath: file.url.path)
+                let bytes = (attributes?[.size] as? NSNumber)?.int64Value ?? 0
+                return ["path": file.url.path, "width": file.width, "height": file.height, "bytes": bytes]
+            }
+            return ["format": "png", "scale": output.scale, "downgraded": output.downgraded,
+                    "split": output.split, "truncated": output.truncated,
+                    "count": output.files.count, "files": files]
+        } catch {
+            return ["error": "png capture failed: \(error.localizedDescription)"]
+        }
+    }
+
+    // MARK: - 窗口捕获（v0.8.91 件 3）
+
+    /// 截图/捕获能力状态：屏幕录制权限 + 当前截图会话占用的窗口。
+    private static func captureStatus() -> [String: Any] {
+        [
+            "screenRecording": WindowCapture.hasPermission,
+            "overlayWindowIDs": Array(ScreenshotSession.activeOverlayWindowIDs),
+        ]
+    }
+
+    private static func captureWindowJSON(_ window: SCWindow) -> [String: Any] {
+        [
+            "id": window.windowID,
+            "title": window.title ?? "",
+            "app": window.owningApplication?.applicationName ?? "",
+            "bundle": window.owningApplication?.bundleIdentifier ?? "",
+            "layer": window.windowLayer,
+            "frame": ["x": window.frame.minX, "y": window.frame.minY,
+                      "w": window.frame.width, "h": window.frame.height],
+        ]
+    }
+
+    /// 可截窗口列表（前→后；已排除截图面板自身）。无权限时 windows 为空。
+    private static func captureWindows() async -> [String: Any] {
+        let windows = await WindowCapture.shareableWindows(excluding: ScreenshotSession.activeOverlayWindowIDs)
+        return ["screenRecording": WindowCapture.hasPermission,
+                "windows": windows.map(Self.captureWindowJSON)]
+    }
+
+    /// 某个全局屏幕坐标（左下原点）下会拾取到哪个窗口。
+    private static func capturePick(body: [String: Any]) async -> [String: Any] {
+        guard let x = body["x"] as? NSNumber, let y = body["y"] as? NSNumber else {
+            return ["error": "x and y are required (global screen coordinates, origin bottom-left)"]
+        }
+        let windows = await WindowCapture.shareableWindows(excluding: ScreenshotSession.activeOverlayWindowIDs)
+        guard let picked = WindowCapture.pick(windows, at: CGPoint(x: x.doubleValue, y: y.doubleValue)) else {
+            return ["error": "no window at that point"]
+        }
+        return ["window": captureWindowJSON(picked)]
+    }
+
+    /// 截一个窗口：按标题子串（可再按 bundle 限定）或按屏幕坐标点选。
+    /// 默认落 ~/desire_window.png。
+    private static func screenshotWindow(body: [String: Any]) async -> [String: Any] {
+        guard WindowCapture.hasPermission else {
+            return ["error": "screen recording permission is required"]
+        }
+        let windows = await WindowCapture.shareableWindows(excluding: ScreenshotSession.activeOverlayWindowIDs)
+        let target: SCWindow?
+        if let x = body["x"] as? NSNumber, let y = body["y"] as? NSNumber {
+            target = WindowCapture.pick(windows, at: CGPoint(x: x.doubleValue, y: y.doubleValue))
+        } else {
+            target = WindowCapture.match(windows, title: Self.string(body, "title") ?? "",
+                                         bundle: Self.string(body, "bundle"))
+        }
+        guard let target else { return ["error": "no matching window"] }
+        let frame = target.frame
+        let center = CGPoint(x: frame.midX, y: frame.midY)
+        let scale = (NSScreen.screens.first { $0.frame.contains(center) } ?? NSScreen.main)?.backingScaleFactor ?? 2
+        do {
+            let cgImage = try await WindowCapture.capture(window: target, scale: scale)
+            guard let png = NSBitmapImageRep(cgImage: cgImage).representation(using: .png, properties: [:]) else {
+                return ["error": "png encode failed"]
+            }
+            let customDir = Self.string(body, "dir") ?? ""
+            let directory = customDir.isEmpty
+                ? URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+                : URL(fileURLWithPath: (customDir as NSString).expandingTildeInPath, isDirectory: true)
+            let baseName = Self.string(body, "base").flatMap { $0.isEmpty ? nil : $0 } ?? "desire_window"
+            let url = directory.appendingPathComponent("\(baseName).png")
+            try png.write(to: url, options: .atomic)
+            var result: [String: Any] = [
+                "path": url.path, "width": cgImage.width, "height": cgImage.height, "scale": scale,
+            ]
+            for (key, value) in captureWindowJSON(target) { result[key] = value }
+            return result
+        } catch {
+            return ["error": "window capture failed: \(error.localizedDescription)"]
+        }
+    }
+
+    // MARK: - 出声标签中心（v0.8.91 件 6）
+
+    private static func audioTabs() -> (tabs: [Tab], audible: [Int], target: Int?) {
+        guard let manager = TabSessionCoordinator.shared.activeTabManager else { return ([], [], nil) }
+        let tabs = manager.tabs
+        let rows = tabs.map {
+            AudioTabCenterCore.Row(id: $0.id.uuidString, title: $0.displayTitle, lastAccessed: $0.lastAccessed,
+                                   isPlaying: $0.isPlayingAudio, isMuted: $0.audioMuted)
+        }
+        func indexOf(_ id: String) -> Int? {
+            tabs.firstIndex { $0.id.uuidString == id }
+        }
+        return (tabs, AudioTabCenterCore.audible(rows).compactMap { indexOf($0.id) },
+                AudioTabCenterCore.mediaTarget(rows).flatMap { indexOf($0.id) })
+    }
+
+    private static func mediaAudio() -> [String: Any] {
+        let (tabs, audible, target) = audioTabs()
+        var result: [String: Any] = [
+            "count": audible.count,
+            "audible": audible.map { ["index": $0, "title": tabs[$0].displayTitle, "muted": tabs[$0].audioMuted] as [String: Any] },
+        ]
+        if let target { result["target"] = target }
+        return result
+    }
+
+    private static func mediaPause(body: [String: Any]) -> [String: Any] {
+        let (tabs, audible, target) = audioTabs()
+        let targets: [Int]
+        if body["all"] as? Bool == true {
+            targets = audible
+        } else if let index = body["index"] as? Int, tabs.indices.contains(index) {
+            targets = [index]
+        } else {
+            targets = target.map { [$0] } ?? []
+        }
+        for index in targets {
+            tabs[index].pausePlayingMedia()
+        }
+        return ["ok": true, "targeted": targets]
+    }
+
+    // MARK: - 右键菜单条目（v0.8.91 件 5）
+
+    /// 右键菜单会给某个目标出哪些条目——与真实菜单同一个模型（条目 id + 当前语言文案）。
+    private static func contextMenuEntries(_ query: [String: String]) -> [String: Any] {
+        let info = PageContextMenuModel.Info(imageUrl: Self.string(query, "imageUrl") ?? "",
+                                             linkUrl: Self.string(query, "linkUrl") ?? "",
+                                             selection: Self.string(query, "selection") ?? "")
+        let entries = PageContextMenuModel.entries(for: info)
+        let ids = PageContextMenuModel.ids(for: entries)
+        return ["ids": ids,
+                "titles": Dictionary(uniqueKeysWithValues: ids.map { ($0, PageContextMenuModel.title(for: $0)) })]
+    }
+
+    // MARK: - 贴图（v0.8.91 件 2）
+
+    private static func pinID(_ body: [String: Any]) -> UUID? {
+        UUID(uuidString: Self.string(body, "id") ?? "")
+    }
+
+    private static func point(_ body: [String: Any], x keyX: String, y keyY: String) -> CGPoint? {
+        guard let x = body[keyX] as? NSNumber, let y = body[keyY] as? NSNumber else { return nil }
+        return CGPoint(x: x.doubleValue, y: y.doubleValue)
+    }
+
+    private static func pinFound(_ id: UUID) -> Bool {
+        PinStore.shared.pins.contains { $0.id == id }
+    }
+
+    /// 贴图的创建 / 修改 / 关闭。create：给了 path 就贴文件，否则贴剪贴板里的图片。
+    /// update 的 rotation 是相对角度（+90 = 顺时针转一格）。
+    private static func pinsCommand(body: [String: Any]) -> [String: Any] {
+        let store = PinStore.shared
+        switch Self.string(body, "action") ?? "" {
+        case "create":
+            let center = point(body, x: "cx", y: "cy")
+            if let path = Self.string(body, "path"), !path.isEmpty {
+                do {
+                    let id = try store.pinFile(path: (path as NSString).expandingTildeInPath, at: center)
+                    return ["ok": true, "id": id.uuidString]
+                } catch {
+                    return ["error": error.localizedDescription]
+                }
+            }
+            guard let id = store.pinClipboardImage(at: center) else {
+                return ["error": "no image in the clipboard"]
+            }
+            return ["ok": true, "id": id.uuidString]
+        case "update":
+            guard let id = pinID(body), pinFound(id) else { return ["error": "id of an existing pin is required"] }
+            if let scale = body["scale"] as? NSNumber {
+                store.setScale(CGFloat(scale.doubleValue), for: id, anchorScreenPoint: point(body, x: "ax", y: "ay"))
+            }
+            if let opacity = body["opacity"] as? NSNumber { store.setOpacity(opacity.doubleValue, for: id) }
+            if let rotation = body["rotation"] as? NSNumber { store.rotate(by: rotation.doubleValue, for: id) }
+            if let frame = body["frame"] as? [String: Any],
+               let x = frame["x"] as? NSNumber, let y = frame["y"] as? NSNumber,
+               let w = frame["w"] as? NSNumber, let h = frame["h"] as? NSNumber {
+                store.moveTo(CGRect(x: x.doubleValue, y: y.doubleValue, width: w.doubleValue, height: h.doubleValue), for: id)
+            }
+            if let collapsed = body["collapsed"] as? Bool, store.isCollapsed(id) != collapsed {
+                store.toggleCollapsed(for: id)
+            }
+            return ["ok": true]
+        case "close":
+            guard let id = pinID(body) else { return ["error": "id is required"] }
+            store.close(id)
+            return ["ok": true, "count": store.pins.count]
+        case "closeAll":
+            store.closeAll()
+            return ["ok": true, "count": 0]
+        default:
+            return ["error": "unknown action (create | update | close | closeAll)"]
+        }
+    }
+
+    private static func pinOCR(body: [String: Any]) async -> [String: Any] {
+        guard let id = pinID(body), pinFound(id) else { return ["error": "id of an existing pin is required"] }
+        do {
+            return ["ok": true, "text": try await PinStore.shared.ocr(id)]
+        } catch {
+            return ["error": error.localizedDescription]
+        }
+    }
+
+    /// 某个全局屏幕坐标处的像素颜色（"RRGGBB"）；点不在图上 → color 为空。
+    private static func pinColor(body: [String: Any]) -> [String: Any] {
+        guard let id = pinID(body), pinFound(id) else { return ["error": "id of an existing pin is required"] }
+        guard let at = point(body, x: "x", y: "y") else { return ["error": "x and y are required (global screen coordinates, origin bottom-left)"] }
+        var result: [String: Any] = ["ok": true]
+        if let hex = PinStore.shared.colorHex(at: at, for: id) { result["color"] = hex }
+        return result
+    }
+
+    // MARK: - GIF 录制（v0.8.91 件 4）
+
+    private static func gifDirectory(_ body: [String: Any]) -> URL {
+        let custom = Self.string(body, "dir") ?? ""
+        return custom.isEmpty
+            ? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+            : URL(fileURLWithPath: (custom as NSString).expandingTildeInPath, isDirectory: true)
+    }
+
+    /// 录制目标：解析收口在 `GIFRecorder.resolveTarget`（Agent 工具 `recordGIF` 同一份）；
+    /// 这里只把请求体拆成参数、把错误转成 `error` 文案。
+    private static func gifTarget(_ body: [String: Any]) async -> (target: GIFRecorder.Target?, error: String?) {
+        var region: CGRect?
+        if let rect = body["region"] as? [String: Any],
+           let x = rect["x"] as? NSNumber, let y = rect["y"] as? NSNumber,
+           let w = rect["w"] as? NSNumber, let h = rect["h"] as? NSNumber {
+            region = CGRect(x: x.doubleValue, y: y.doubleValue, width: w.doubleValue, height: h.doubleValue)
+        }
+        var point: CGPoint?
+        if let x = body["x"] as? NSNumber, let y = body["y"] as? NSNumber {
+            point = CGPoint(x: x.doubleValue, y: y.doubleValue)
+        }
+        do {
+            let target = try await GIFRecorder.resolveTarget(
+                region: region, point: point,
+                title: Self.string(body, "title") ?? "", bundle: Self.string(body, "bundle"))
+            return (target, nil)
+        } catch {
+            return (nil, error.localizedDescription)
+        }
+    }
+
+    private static func gifJSON(_ output: GIFRecorder.Output) -> [String: Any] {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: output.url.path)
+        let bytes = (attributes?[.size] as? NSNumber)?.int64Value ?? 0
+        return ["path": output.url.path, "frames": output.frames, "width": output.width,
+                "height": output.height, "bytes": bytes, "ffmpeg": output.usedFFmpeg]
+    }
+
+    private static func gifStart(_ body: [String: Any]) async -> [String: Any] {
+        guard WindowCapture.hasPermission else { return ["error": "screen recording permission is required"] }
+        guard !GIFRecorder.shared.isRecording, !GIFRecordingSession.isActive else {
+            return ["error": "a recording is already in progress"]
+        }
+        let (target, targetError) = await gifTarget(body)
+        if let targetError { return ["error": targetError] }
+        guard let target else { return ["error": "no target"] }
+        let fps = GIFPolicy.normalizedFrameRate(Int((body["fps"] as? NSNumber)?.intValue ?? 0))
+        do {
+            try await GIFRecorder.shared.start(target: target, fps: fps, outputDirectory: gifDirectory(body))
+            return ["ok": true, "fps": fps, "maxDuration": GIFPolicy.maxDuration]
+        } catch {
+            return ["error": error.localizedDescription]
+        }
+    }
+
+    private static func gifStop() async -> [String: Any] {
+        do {
+            var result = gifJSON(try await GIFRecorder.shared.stop())
+            result["ok"] = true
+            return result
+        } catch {
+            return ["error": error.localizedDescription]
+        }
+    }
+
+    private static func gifCancel() async -> [String: Any] {
+        await GIFRecorder.shared.cancel()
+        return ["ok": true]
+    }
+
+    private static func gifStatus() -> [String: Any] {
+        let startedAt = GIFRecorder.shared.startedAt
+        return ["recording": GIFRecorder.shared.isRecording,
+                "frames": GIFRecorder.shared.frameCount,
+                "elapsed": startedAt.map { Date().timeIntervalSince($0) } ?? 0,
+                "maxDuration": GIFPolicy.maxDuration,
+                "screenRecording": WindowCapture.hasPermission]
+    }
+
+    /// 一步到位：开始 → 等 `duration` 秒 → 停止并编码。
+    private static func gifRecord(body: [String: Any]) async -> [String: Any] {
+        let started = await gifStart(body)
+        guard started["ok"] as? Bool == true else { return started }
+        let requested = (body["duration"] as? NSNumber)?.doubleValue ?? 3
+        let duration = min(GIFPolicy.maxDuration, max(0.5, requested))
+        try? await Task.sleep(for: .seconds(duration))
+        return await gifStop()
+    }
+
     /// PNG snapshot of the selected tab's webview, written next to the
     /// project so external drivers can read it.
     /// Viewport snapshot of any tab (default selected). `inline` returns the
@@ -6360,6 +6793,7 @@ case ("GET", "/agent/messages"):
         case "previousTab": command = .previousTab
         case "nextTab": command = .nextTab
         case "muteAllTabs": command = .muteAllTabs
+        case "pauseAllTabs": command = .pauseAllTabs
         case "unmuteAllTabs": command = .unmuteAllTabs
         case "goToPlayingTab": command = .goToPlayingTab
         case "showHistory": command = .showHistory
@@ -9181,6 +9615,15 @@ case ("GET", "/agent/messages"):
             if let prompt = message.promptTokens { item["promptTokens"] = prompt }
             if let completion = message.completionTokens { item["completionTokens"] = completion }
             if let cached = message.cachedPromptTokens { item["cachedPromptTokens"] = cached }
+            // 旁路逐笔（v0.8.91 件 8）：kind/模型/token——旁路记账的 E2E（E68）按此只读断言。
+            if let bypass = message.bypassUsage, !bypass.isEmpty {
+                item["bypassUsage"] = bypass.map { record -> [String: Any] in
+                    var row: [String: Any] = ["kind": record.kind, "promptTokens": record.promptTokens,
+                                              "completionTokens": record.completionTokens]
+                    if let model = record.model { row["model"] = model }
+                    return row
+                }
+            }
             if let prefix = message.promptPrefixHash { item["promptPrefixHash"] = prefix }
             if let reason = message.promptPrefixChanged { item["promptPrefixChanged"] = reason }
             if let revised = message.wasRevised { item["wasRevised"] = revised }

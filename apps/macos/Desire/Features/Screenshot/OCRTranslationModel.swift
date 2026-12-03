@@ -26,6 +26,11 @@ final class OCRTranslationModel: ObservableObject {
                     userPrompt: trimmed,
                     onDelta: { [weak self] partial in
                         self?.translation = partial
+                    },
+                    onUsage: { prompt, completion, model in
+                        // 旁路归账（v0.8.91 件 8）：截图 OCR 翻译此前不记账。
+                        AgentSessionStore.recordBypassUsage(kind: "ocrTranslation", prompt: prompt,
+                                                            completion: completion, model: model)
                     })
                 self?.translation = result
                 self?.isTranslating = false

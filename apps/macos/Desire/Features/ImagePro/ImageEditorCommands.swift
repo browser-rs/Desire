@@ -575,11 +575,13 @@ enum ImageEditorCommands {
                         ["id": $0.id.uuidString, "name": $0.name] as [String: Any]
                     }]
                 case "delete":
-                    guard let id = (body["id"] as? String).flatMap(UUID.init(uuidString:)),
-                          store.presets.contains(where: { $0.id == id }) else {
-                        return ["error": "preset not found"]
-                    }
-                    store.delete(id: id)
+                    // id 或 name 都行（与 apply 一致）：工具说明只写了 `name`，模型按
+                    // 名字删却得到 "preset not found"（v0.8.91 E53 首跑抓到）。
+                    let preset = (body["id"] as? String).flatMap(UUID.init(uuidString:))
+                        .flatMap { id in store.presets.first { $0.id == id } }
+                        ?? (body["name"] as? String).flatMap { store.preset(named: $0) }
+                    guard let preset else { return ["error": "preset not found"] }
+                    store.delete(id: preset.id)
                     return ["ok": true]
                 case "export":
                     guard let path = body["path"] as? String, !path.isEmpty else {

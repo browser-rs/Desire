@@ -3,6 +3,17 @@
 
 - 快捷键设置里的「Toggle Full Screen ⌃⌘F」：全屏菜单项有意沿用系统自带的那一条（标题随全屏状态自动切换），这条映射没有任何菜单项消费——设置页里摆着一个改了不生效的开关。
 
+### Fixed
+
+- Agent 工具定级：`getTabResources`（只读各标签缓存的 DOM/长任务计数）此前落进默认的"Changes state"——只读查询也要用户点一次审批；现归入只读集自动执行（E41 资源工具契约首跑抓到）。
+- ImagePro `preset` 的 `delete` 现在接受 `name` 或 `id`（与 `apply` 一致）：此前工具说明只写了 `name`，模型按名字删却得到 "preset not found"（E53 首跑抓到）。
+- 旁路记账补全：截图 OCR 翻译、桥的划词端点与研究简报的模型调用此前不记 token；现在逐笔记到会话内最近的助手消息（kind：`ocrTranslation` / `selectionAssist` / `research`），进成本与用量统计。桥 `/agent/messages` 的消息新增 `bypassUsage`（kind/模型/token）供只读核对。
+- 评估门控：0.8.91 件 7 首版把 E41/E44/E52–E55/E68 加进了门控字典却没加进入口元组，等于不门控（本地专属用例在不设环境变量时也会跑）；现已补齐，并抽出 `activate_bridge_app`（按路径激活桥所在实例）供浏览器用例复用。
+
+
+
+
+
 ### Added
 
 - 整页截图（PNG 长图）：菜单「整页截图（PNG）」（默认 ⌃⇧⌘5，可改键）把整页存成 PNG，存进截图目录、首张自动在当前标签打开；短页 2×、超过 20000px 降 1×、再长则均分成多张（`-01/-02`）。此前菜单里的 "Full-Page Screenshot" 存的其实是 PDF——该项改名「整页 PDF…」。**分片截取**：PDF 单页规格上限是 14400pt（200in），`createPDF` 超出部分会被静默截掉，更长的页面现在临时上移文档逐片出 PDF 再拼回；fixed/sticky 元素只在页首保留一次，截完还原页面状态；截前先等页面高度稳定（≤1.5s），截完仍在长的页面回执标 `truncated`（懒加载/无限滚动只含已加载内容）。桥 `POST /screenshot/fullpage {format:"png"}` 返回文件与尺寸；Agent 新增 `screenshotFullPage`（产物进下载目录、回路径与降档/分段/截断说明）。整页 PDF 路径仍受 14400pt 规格限制。
@@ -11,6 +22,20 @@
 - GIF 录制（菜单 File › Record GIF，10/15/20 帧/秒，⌃⇧⌘7）：点窗口或拖框选区域 → 悬浮条显示计时/帧数，停止或满 30 秒自动收尾 → 产物存下载目录，悬浮条上可复制/在访达中显示。长边封顶 1280；装了 ffmpeg 先做两遍调色（palettegen/paletteuse），没装走 ImageIO；帧延时取真实时间戳之差，停住不动的画面只占一帧；先写 `.partial.gif` 成功才改名。桥 `GET /gif/status`、`POST /gif/start|stop|cancel|record`。需要「屏幕录制」权限。
 - 右键菜单补全：图片加「复制图片 / 存储为… / 共享… / 加入 VideoPro」；链接加「在新窗口打开 / 共享链接…」；选区加「用默认搜索引擎搜索 / 翻译（译文进剪贴板）/ 共享选区…」；**页面空白处**现在也接管（返回 / 前进 / 重新加载 / 共享页面… / 整页截图 PNG / 整页 PDF / 打印 / 检查元素）。输入框、可编辑区与 canvas 这类应用型画布保持原生菜单（剪切/粘贴不丢、不与站点自己的右键菜单叠两份）。条目表是纯模型 `PageContextMenuModel`（进 harness）；桥 `GET /contextmenu/entries`，自动化实例另有干跑开关 `POST /contextmenu/dryrun` + `GET /contextmenu/last`（菜单是模态的，无人值守不能真弹）。
 - 出声标签中心 + 媒体键：任一标签出声时工具栏右侧才出现扬声器菜单（不占固定槽位、不改默认布局）——列出声标签，逐个暂停/静音或跳过去，底部「全部暂停」；Media 菜单新增「暂停全部标签」（静音只是听不见，暂停才真停）。Desire 在前台时，播放/暂停键转发给最近一个出声标签：再按一次在同一个标签上恢复；没有可暂停/可恢复的不拦，交给系统。修：后台标签被暂停后"出声"标记不再停在旧值（后台标签的页面上报本来就不送达，宿主发起的暂停/恢复现在同步改写）。桥 `GET /media/audio`、`POST /media/pause`、`POST /media/key`。
+- Agent 工具 `pinImage`：把图片文件（工作区/下载/文稿/桌面内）或剪贴板图片贴到屏幕上——置顶、跨 Space、不夺焦点；`list` 列出贴图、`close` 按 id 关闭、`closeAll` 全关，`pin` 可带初始 `scale`/`opacity`。失败一律 `Error:` 前缀；定级 sideEffect（会在用户屏幕上弹窗），子代理不可用。
+- Agent 工具 `recordGIF`：按窗口（`title`/`bundle` 子串或点 `x,y`）或屏幕区域（`region {x,y,w,h}`）录制 GIF 到下载目录，`fps` 10|15|20、`seconds` 0.5–30；到时长/帧数上限提前出片，系统停流报错不出片。需要「屏幕录制」权限；定级 sideEffect，研究/写作模式与子代理不提供，自带等待参数不套工具超时。
+- 能力页分组自发现：类目改用 `AgentToolCatalog.classify`（与系统提示词的工具索引同一套分类），新增工具自动落组——此前是一张手写的分类表，没登记的 200+ 个工具全掉进「其他」。截图族（screenshot / screenshotElement / screenshotFullPage / pinImage / recordGIF）整族归「媒体」。
+- 工具目录对账（防漂移）：`GET /agent/tool-catalog` 新增 `defs` / `builtInDefs` / `mcpDefs` / `uniqueNames` / `duplicateNames`；`tests/tool-catalog-e2e.py` 断言 `count == defs == 分组计数之和`、工具名唯一、新工具在工具面可查。注释里手写的「工具已 283 个」改为历史口径（实际条数以这里为准）。
+- 命令面漂移对账 `tests/check-capture-actions.py`（接入 `tests/run.sh`；`--fix` 刷新工具名 fixture）：右键菜单条目 ↔ 文案 ↔ 执行分支、快捷键登记 ↔ 菜单使用、`toolDefs` ↔ 分发分支、`tests/fixtures/tool-names.txt` ↔ `toolDefs`。首跑即抓到三处存量漂移：工具名清单停在 286 个（实际 308，分类覆盖率是在过期名单上算的）、`toggleFullScreen` 死映射、useTools 分发形态未被识别。`tests/video-pro-actions.py` 一并接入 run.sh。
+- GIF 目标解析收口到 `GIFRecorder.resolveTarget`（桥 `POST /gif/*` 与 Agent 工具 `recordGIF` 共用一份），并新增无人值守的定时录制 `GIFRecorder.record(target:fps:seconds:)`。
+
+
+
+
+
+
+
+
 
 ## [v0.8.90] - 2026-12-01
 ### Fixed

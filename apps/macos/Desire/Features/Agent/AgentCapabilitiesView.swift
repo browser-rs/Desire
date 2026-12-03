@@ -4,7 +4,9 @@ import SwiftUI
 /// abilities (voice, vision, page context, routing) plus EVERY registered
 /// tool — built-ins and MCP-bridged alike — grouped by category with risk
 /// badges. Data comes from the live tool registry, so the page always
-/// matches what the agent can actually do.
+/// matches what the agent can actually do. 分组也是自发现的（v0.8.91 件 9）：
+/// 类目取 `AgentToolCatalog.classify`——与系统提示词的工具索引同一套分类，
+/// 新增工具自动落组；此前是一张手写的 categoryMap，没登记的全掉进「其他」。
 struct AgentCapabilitiesView: View {
     /// 应用强调色（见 AppAccent.swift：Color.accentColor 不可用）。
     @Environment(\.appAccent) private var appAccent: Color
@@ -171,13 +173,13 @@ struct AgentCapabilitiesView: View {
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.vertical, 24)
             }
-            ForEach(filtered, id: \.category) { group in
+            ForEach(filtered, id: \.group) { group in
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 5) {
-                        Image(systemName: group.icon)
+                        Image(systemName: group.group.symbol)
                             .font(.system(size: 10))
                             .foregroundStyle(.secondary)
-                        Text("\(group.category) · \(group.tools.count)")
+                        Text("\(group.group.localizedName) · \(group.tools.count)")
                             .font(.system(size: 10.5, weight: .medium))
                             .foregroundStyle(.secondary)
                     }
@@ -238,100 +240,29 @@ struct AgentCapabilitiesView: View {
     // MARK: - Grouping / filtering
 
     private struct ToolGroup {
-        let category: String
-        let icon: String
+        let group: AgentToolGroup
         let tools: [AgentToolDef]
     }
 
     private var filteredGroups: [ToolGroup] {
         let query = searchText.trimmingCharacters(in: .whitespaces).lowercased()
-        var byCategory: [String: [AgentToolDef]] = [:]
+        let mcpNames = Set(MCPStore.shared.toolDefs.map { $0.function.name })
+        var byGroup: [AgentToolGroup: [AgentToolDef]] = [:]
         for tool in allTools {
             if !query.isEmpty {
                 let haystack = (tool.function.name + " " + tool.function.description).lowercased()
                 guard haystack.contains(query) else { continue }
             }
-            let category = Self.category(for: tool.function.name)
-            byCategory[category, default: []].append(tool)
+            let name = tool.function.name
+            let group = AgentToolCatalog.classify(name: name, isMCP: mcpNames.contains(name))
+            byGroup[group, default: []].append(tool)
         }
-        return Self.categoryOrder.compactMap { category in
-            guard let tools = byCategory[category], !tools.isEmpty else { return nil }
-            return ToolGroup(category: category, icon: Self.categoryIcons[category] ?? "wrench.and.screwdriver", tools: tools)
+        // 空组不出现；组序固定，搜索时组不会跳来跳去。
+        return AgentToolGroup.allCases.compactMap { group in
+            guard let tools = byGroup[group], !tools.isEmpty else { return nil }
+            return ToolGroup(group: group, tools: tools)
         }
     }
-
-    private static let categoryOrder = [
-        "页面读取", "页面操作", "导航与标签", "媒体提取", "收藏与剪贴板", "系统与技能", "浏览器设置", "其他",
-    ]
-
-    private static let categoryIcons = [
-        "页面读取": "doc.text.magnifyingglass",
-        "页面操作": "cursorarrow.click.2",
-        "导航与标签": "square.on.square",
-        "媒体提取": "play.rectangle",
-        "收藏与剪贴板": "doc.on.clipboard",
-        "浏览器设置": "gearshape",
-        "系统与技能": "terminal",
-        "其他": "wrench.and.screwdriver",
-    ]
-
-    private static func category(for toolName: String) -> String {
-        for (category, names) in categoryMap where names.contains(toolName) {
-            return category
-        }
-        return "其他"   // MCP-bridged tools land here
-    }
-
-    private static let categoryMap: [String: Set<String>] = [
-        "页面读取": [
-            "getPageSnapshot", "getPageText", "getPageHTML", "getPageTitle",
-            "getSelectedText", "readTab", "getComments", "getConversation",
-            "getFormFields", "getPageLinks", "extract", "findElements",
-            "getTables", "getImages", "getPageMeta", "getElementHTML",
-            "getNetworkLog",
-        ],
-        "页面操作": [
-            "renderDiagram",
-            "askUser",
-            "click", "clickAt", "hover", "focus", "fill", "select", "scroll",
-            "pressKey", "type", "highlight", "waitForElement", "waitForText",
-            "wait", "executeJS", "toggleReaderMode", "toggleDarkMode",
-            "zoomIn", "zoomOut", "resetZoom", "togglePictureInPicture",
-            "toggleResponsiveMode", "listBlockedElements", "unblockElement",
-        ],
-        "导航与标签": [
-            "navigate", "newTab", "listTabs", "switchTab", "closeTab",
-            "closeOtherTabs", "reopenLastClosedTab", "duplicateTab",
-            "goBack", "goForward", "listTabGroups", "addTabToGroup", "autoGroupTabs",
-            "removeTabFromGroup", "listContainers",
-        ],
-        "媒体提取": [
-            "listPageVideos", "downloadMedia", "screenshot", "screenshotElement",
-            "setUploadFile",
-            "startRecording", "stopRecording",
-            "readAloud", "stopSpeaking",
-        ],
-        "收藏与剪贴板": [
-            "addBookmark", "listBookmarks", "removeBookmark", "checkBookmarkLinks",
-            "addToReadingList", "copyToClipboard", "readClipboard",
-            "saveAsPDF", "printPage", "addQuickDial", "listQuickDials",
-            "removeQuickDial", "getHistory", "clearHistory", "listDownloads",
-        ],
-        "浏览器设置": [
-            "setSearchEngine", "toggleAdBlocking", "toggleTrackingProtection",
-            "toggleSidebar", "listPlugins", "togglePlugin",
-        ],
-        "系统与技能": [
-            "runCommand", "runBackgroundCommand", "listBackgroundTasks",
-            "backgroundTaskStatus", "watchBackgroundTasks", "cancelBackgroundTask",
-            "retryBackgroundTask", "saveJobTemplate", "listJobTemplates",
-            "runJobTemplate", "useSkill", "listSkills", "writeFile",
-            "readFile", "listDirectory", "setTokenBudget",
-            "addReminder", "listReminders", "completeReminder", "updateReminder",
-            "addCalendarEvent", "listCalendarEvents", "updateCalendarEvent", "deleteCalendarEvent",
-            "addNote", "listNotes", "searchNotes",
-        ],
-    ]
 
     private static let abilities: [(icon: String, title: String, subtitle: String)] = [
         ("mic.fill", "语音输入", "实时语音转文字，说完自动发送指令"),
@@ -424,6 +355,54 @@ private extension ToolRisk {
         case .readonly: .success
         case .sideEffect: .warning
         case .dangerous: .error
+        }
+    }
+}
+
+/// 能力页的分组名与图标（v0.8.91 件 9）：分组来自 `AgentToolCatalog.classify`，
+/// 这里只补展示用的本地化名字——提示词里的英文组名是小写短句，不适合当标题。
+private extension AgentToolGroup {
+    var localizedName: String {
+        switch self {
+        case .browse: String(localized: "Tabs & Windows")
+        case .page: String(localized: "Page Interaction")
+        case .read: String(localized: "Reading & Extraction")
+        case .media: String(localized: "Media")
+        case .documents: String(localized: "Documents")
+        case .files: String(localized: "Files")
+        case .data: String(localized: "Library & Data")
+        case .agent: String(localized: "Agent memory")
+        case .jobs: String(localized: "Background Jobs")
+        case .research: String(localized: "Research")
+        case .site: String(localized: "Site Settings & Privacy")
+        case .system: String(localized: "System & Clipboard")
+        case .sync: String(localized: "Sync")
+        case .toolbox: String(localized: "Toolbox")
+        case .growth: String(localized: "Operations & Growth")
+        case .mcp: String(localized: "MCP Servers")
+        case .other: String(localized: "Other")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .browse: "square.on.square"
+        case .page: "cursorarrow.click.2"
+        case .read: "doc.text.magnifyingglass"
+        case .media: "play.rectangle"
+        case .documents: "doc.richtext"
+        case .files: "folder"
+        case .data: "books.vertical"
+        case .agent: "brain.head.profile"
+        case .jobs: "clock.arrow.circlepath"
+        case .research: "magnifyingglass"
+        case .site: "gearshape"
+        case .system: "terminal"
+        case .sync: "arrow.triangle.2.circlepath"
+        case .toolbox: "toolbox"
+        case .growth: "chart.line.uptrend.xyaxis"
+        case .mcp: "puzzlepiece.extension"
+        case .other: "wrench.and.screwdriver"
         }
     }
 }

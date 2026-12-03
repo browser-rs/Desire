@@ -872,6 +872,78 @@ c.addEventListener('click', function(ev) {
                     ]})
             return
 
+        # IMGSCRIPT（v0.8.91 件 7，本地专属）：**通用脚本化工具序列**——提示词形如
+        # "EVAL-IMGSCRIPT <脚本.json>"，脚本是一张表 [{tool, args, sleep?, carry?}…]。
+        # 模型按"已有结果的步骤数"发下一条工具调用，发完回 IMGSCRIPT-DONE。
+        # 步骤判定按 tool_call_id（s1/s2/…）不按结果措辞（CHAINTEST 的教训）。
+        # `carry: [{key, from, as}]` 把第 from 步结果 JSON 里的 `key` 填进本步 args
+        # （批处理 job id / 快照 id 这类运行期才知道的值）；`sleep` 让模型等一会再发
+        # 下一步（精修预览要时间）。fixture 是独立进程：脚本路径相对本脚本所在目录。
+        if "IMGSCRIPT" in mode_text:
+            def emit_step(call_id, name, args):
+                call = {"index": 0, "id": call_id, "type": "function",
+                        "function": {"name": name, "arguments": json.dumps(args)}}
+                chunk = {"id": "chatcmpl-imgscript", "object": "chat.completion.chunk",
+                         "created": int(time.time()), "model": model,
+                         "choices": [{"index": 0,
+                                      "delta": {"role": "assistant", "tool_calls": [call]},
+                                      "finish_reason": None}]}
+                self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+                done = {"id": "chatcmpl-imgscript", "object": "chat.completion.chunk",
+                        "created": int(time.time()), "model": model,
+                        "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]}
+                self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+                self.wfile.write(b"data: [DONE]\n\n")
+                self.wfile.flush(); self.close_connection = True
+
+            tail = mode_text.split("IMGSCRIPT", 1)[1].split()
+            script_path = tail[0] if tail else ""
+            if script_path and not os.path.isabs(script_path):
+                script_path = eval_path(script_path)
+            try:
+                with open(script_path) as handle:
+                    script = json.load(handle)
+            except Exception:
+                script = []
+            results = {}
+            done_steps = 0
+            for m in round_msgs:
+                if m.get("role") != "tool":
+                    continue
+                cid = m.get("toolCallId") or m.get("tool_call_id") or ""
+                if not re.match(r"^s\d+$", cid):
+                    continue
+                done_steps = max(done_steps, int(cid[1:]))
+                results[int(cid[1:])] = m.get("content") or ""
+            if done_steps >= len(script):
+                chunk = {"id": "chatcmpl-imgscript", "object": "chat.completion.chunk",
+                         "created": int(time.time()), "model": model,
+                         "choices": [{"index": 0,
+                                      "delta": {"role": "assistant", "content": "IMGSCRIPT-DONE"},
+                                      "finish_reason": None}]}
+                self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+                done = {"id": "chatcmpl-imgscript", "object": "chat.completion.chunk",
+                        "created": int(time.time()), "model": model,
+                        "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}
+                self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+                self.wfile.write(b"data: [DONE]\n\n")
+                self.wfile.flush(); self.close_connection = True
+                return
+            step = script[done_steps]
+            args = json.loads(json.dumps(step.get("args") or {}))
+            for carry in step.get("carry") or []:
+                try:
+                    value = json.loads(results.get(int(carry.get("from", 0)), "")).get(carry["key"])
+                except Exception:
+                    value = None
+                if value is not None:
+                    target = args["params"] if isinstance(args.get("params"), dict) else args
+                    target[carry.get("as") or carry["key"]] = value
+            if step.get("sleep"):
+                time.sleep(float(step["sleep"]))
+            emit_step(f"s{done_steps + 1}", step.get("tool") or "editImage", args)
+            return
+
         # LOOKFIX（v0.8.55 批 2）：修图闭环四拍——lookImage canvas → adjust →
         # lookImage compare → DONE。按（vision part 数, editImage 调用数）推进，
         # 同时把"请求体里有没有 image_url part"作为断言素材（vision 通道 E2E）。
@@ -1985,7 +2057,11 @@ def install_profile():
     for tool in ["mergeImages", "cropImage", "saveJobTemplate", "runJobTemplate",
                  "translatePage",
                  "subscribeFeed", "unsubscribeFeed", "batchEditImages",
-                 "runBackgroundCommand", "editVideoPro", "editTimeline"]:
+                 "runBackgroundCommand", "editVideoPro", "editTimeline",
+                 # 修图（E52–E55，v0.8.91）：editImage 是 sideEffect，无人值守会挂审批卡
+                 "editImage",
+                 # 截图族（E69，v0.8.91 件 9）：pinImage/recordGIF 有意走默认 sideEffect
+                 "pinImage", "recordGIF"]:
         try:
             bridge("POST", "/approvals/policy/add", body={"tool": tool, "decision": "allow"})
             eval_policies.append(tool)
@@ -3853,21 +3929,18 @@ def fixture_base_url() -> str:
 
 # ---------- E56–E59：VideoPro 专业剪辑闭环（v0.8.89，本地专属） ----------
 
-def ensure_video_editor():
-    """确认桥能找到视频编辑器会话。
-
-    有会话就**不需要激活也不需要 /new-tab**（视频命令面不走 webview，非激活实例
-    可用）；只有还没有会话时才需要开标签——那是浏览器端点，非激活会挂住，所以
-    先尝试激活并按路径确认。"""
-    # **按路径激活桥所在的那个实例**：安装版与开发版共用 bundle id
-    # `me.siwi.Desire`，`tell application "Desire"` 会被 LaunchServices 解析到
-    # 安装版（用户正在用时），开发实例仍然 isActive=false。
+def activate_bridge_app(timeout=8):
+    """把桥所在的那个开发实例切到前台，等 /state.isActive 为真（v0.8.91 件 9 抽出；
+    浏览器端点在非激活实例上会挂住）。**按路径激活**：安装版与开发版共用 bundle id
+    `me.siwi.Desire`，`tell application "Desire"` 会被 LaunchServices 解析到
+    安装版（用户正在用时），开发实例仍然 isActive=false。返回是否已在前台。"""
     try:
         pid = ""
         lsof = subprocess.run(["lsof", "-nP", "-iTCP:8799", "-sTCP:LISTEN", "-t"],
                               capture_output=True, text=True, timeout=10).stdout.strip()
         if lsof:
             pid = lsof.splitlines()[0].strip()
+        command = ""
         if pid:
             command = subprocess.run(["ps", "-o", "command=", "-p", pid],
                                      capture_output=True, text=True, timeout=10).stdout
@@ -3880,15 +3953,23 @@ def ensure_video_editor():
                            capture_output=True, timeout=10)
     except Exception:
         pass
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if bridge("GET", "/state").get("isActive"):
+            return True
+        time.sleep(0.5)
+    return bool(bridge("GET", "/state").get("isActive"))
+
+
+def ensure_video_editor():
+    """确认桥能找到视频编辑器会话。
+
+    有会话就**不需要激活也不需要 /new-tab**（视频命令面不走 webview，非激活实例
+    可用）；只有还没有会话时才需要开标签——那是浏览器端点，非激活会挂住，所以
+    先尝试激活并按路径确认。"""
     if bridge("POST", "/video/edit", body={"action": "state"}).get("ok"):
         return
-    deadline = time.time() + 8
-    active = False
-    while time.time() < deadline:
-        active = bool(bridge("GET", "/state").get("isActive"))
-        if active:
-            break
-        time.sleep(0.5)
+    active = activate_bridge_app()
     if not active:
         raise RuntimeError("没有视频编辑器会话，且应用不在前台（isActive=false）："
                            "先激活 Desire 或手动打开 VideoPro 页面")
@@ -4223,6 +4304,680 @@ def case_video_offline():
             pass
 
 
+# ── IMGSCRIPT 用例（v0.8.91 件 7：补 0.8.84 的 E41/E44、0.8.88 的 E52–E55）──
+
+def imgscript_run(script_name, steps, prompt_prefix=""):
+    """写脚本 → 发一句 "EVAL-IMGSCRIPT <脚本>" → 回 (助手正文, 本回合轨迹步骤)。"""
+    path = os.path.join(str(workdir), script_name)
+    with open(path, "w") as handle:
+        json.dump(steps, handle)
+    msgs = run_case(prompt_prefix + "EVAL-IMGSCRIPT " + script_name)
+    assistant = last_assistant(msgs)
+    turn = json.loads(bridge("GET", "/agent/trace")["jsonl"].split("\n")[-1])
+    return (assistant.get("content") or ""), (turn.get("steps") or [])
+
+
+def img_step(action, params=None, tool="editImage", **extra):
+    """脚本步骤。`action` 进 args 顶层（与工具定义一致），params 是对象。"""
+    args = {"action": action}
+    if params is not None:
+        args["params"] = params
+    step = {"tool": tool, "args": args}
+    step.update(extra)
+    return step
+
+
+def img_open(path, width):
+    """经桥 `/open-file` 在图片编辑器里打开一张图，等会话就绪（按完整路径匹配）。"""
+    res = bridge("POST", "/open-file", {"path": path})
+    if res.get("error"):
+        return False
+    target = os.path.abspath(path)
+    deadline = time.time() + 25
+    while time.time() < deadline:
+        st = bridge("GET", "/image/state")
+        if (st.get("ok") and os.path.abspath(st.get("file") or "") == target
+                and st.get("width") and (width is None or st.get("width") == width)):
+            return True
+        time.sleep(0.25)
+    return False
+
+
+IMG_FFMPEG = next((p for p in ("/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg",
+                              "/opt/local/bin/ffmpeg", "/usr/bin/ffmpeg") if os.path.exists(p)), "")
+
+
+def img_raw(path, pixfmt):
+    """整幅解码成裸像素（ffmpeg）；没装 ffmpeg 或读不出返回 None。"""
+    if not IMG_FFMPEG or not os.path.exists(path):
+        return None
+    out = subprocess.run([IMG_FFMPEG, "-v", "error", "-i", path, "-f", "rawvideo",
+                          "-pix_fmt", pixfmt, "-"], capture_output=True).stdout
+    return out or None
+
+
+def img_mask_area(path, expected):
+    """蒙版图里"选中"的像素数。极性未知（白=选中或反过来）时取更接近 `expected` 的那一边。"""
+    raw = img_raw(path, "gray")
+    if raw is None:
+        return None
+    white = sum(1 for v in raw if v > 127)
+    black = len(raw) - white
+    return white if abs(white - expected) <= abs(black - expected) else black
+
+
+def img_pixel(path, x, y, width):
+    """rgba 元组（导出 PNG）。"""
+    raw = img_raw(path, "rgba")
+    if raw is None or len(raw) < (y * width + x + 1) * 4:
+        return None
+    base = (y * width + x) * 4
+    return tuple(raw[base:base + 4])
+
+
+def img_json(step):
+    try:
+        return json.loads(step.get("result") or "")
+    except Exception:
+        return {}
+
+
+def img_action(step):
+    """轨迹步骤的 args 在线上是 JSON 字符串——取其中的 action。"""
+    args = step.get("args")
+    if isinstance(args, str):
+        try:
+            args = json.loads(args)
+        except Exception:
+            args = {}
+    return (args or {}).get("action") if isinstance(args, dict) else None
+
+
+def img_edit_steps(steps, count):
+    """本回合里按顺序的 editImage 步骤（恰好 count 条、且都不以 Error: 开头）。"""
+    edits = [s for s in steps if s.get("action") == "editImage"]
+    return edits if len(edits) == count else None
+
+
+def case_resource_tools():
+    """E41 资源工具契约（v0.8.84 规划、v0.8.91 补写，本地专属 EVAL_E41=1）：
+    getTabResources 读标签 DOM 重量——成功回执不是 Error、每标签一行；
+    没开标签时走统一 Error: 约定（关光标签后调用）。"""
+    index = bridge("POST", "/new-tab", {"url": "about:blank"}).get("index")
+    try:
+        _, steps = imgscript_run("e41.json", [{"tool": "getTabResources", "args": {}}])
+        rows = steps[0]["result"] if steps else ""
+        check("E41 getTabResources 被调用一次", len(steps) == 1 and steps[0].get("action") == "getTabResources")
+        check("E41 成功回执不是 Error:", bool(rows) and not rows.startswith("Error:"), rows[:200])
+        tabs_now = bridge("GET", "/state").get("tabs") or []
+        check("E41 每个标签一行（行数 = 标签数）",
+              bool(rows) and not rows.startswith("Error:")
+              and len([line for line in rows.split("\n") if line.strip()]) - 1 == len(tabs_now),
+              (rows[:300], len(tabs_now)))
+        # 定级契约：只读工具不得挂审批卡（0.8.84 漏定级时这里就是回合卡死的现场）。
+        check("E41 只读工具不挂审批卡", not (bridge("GET", "/approvals").get("pending") or []))
+    finally:
+        if index is not None:
+            bridge("POST", "/close-tab", {"index": index})
+
+
+def case_memory_pressure_sweep():
+    """E44 内存压力即时清道（v0.8.84 规划、v0.8.91 补写，本地专属 EVAL_E44=1；
+    **必须最后一个跑**——压力标志在桥模拟下是单向的，governor 档位会一直停在
+    paused，影响后续下载类用例）。perf-probe.py 覆盖的是 governor 档位，这里补
+    标签侧：模拟 warning → 后台候选全部挂起、选中标签不动 → 点回一个即恢复。"""
+    folder = os.path.join(str(workdir), "e44")
+    shutil.rmtree(folder, ignore_errors=True)
+    os.makedirs(folder, exist_ok=True)
+    opened = []
+    for i in range(3):
+        page = os.path.join(folder, f"p{i}.html")
+        with open(page, "w") as handle:
+            handle.write(f"<!doctype html><title>e44-{i}</title><p>{i}</p>")
+        opened.append(bridge("POST", "/new-tab", {"url": "file://" + page}).get("index"))
+    try:
+        opened_ok = [i for i in opened if i is not None]
+        before = bridge("GET", "/state").get("tabs") or []
+        check("E44 压力前：本次开的后台标签未挂起",
+              len(before) >= 3 and all(not before[i].get("suspended") for i in opened_ok if i < len(before)),
+              [(i, before[i].get("suspended")) for i in opened_ok if i < len(before)])
+        res = bridge("POST", "/diag/memory-pressure", {"level": "warning"})
+        time.sleep(1)
+        after = bridge("GET", "/state")
+        tabs = after.get("tabs") or []
+        selected = after.get("selected", 0)
+        # 只断言本次开的标签：别的标签有豁免（新标签页/固定/出声……），不在此例范围。
+        states = {i: (tabs[i].get("suspended") if i < len(tabs) else None) for i in opened_ok}
+        check("E44 warning 即时清道：本次开的两个后台标签被挂起",
+              res.get("ok") is True and all(states[i] is True for i in opened_ok if i != selected), states)
+        check("E44 选中的标签不被挂起", states.get(selected) is False, (selected, states))
+        gov = bridge("GET", "/diag/resource-governor")
+        check("E44 governor 读到压力标志", gov.get("memoryPressure") is True, gov)
+        # 恢复：切到本次开的、已挂起的一个标签即唤醒
+        woken = next((i for i in opened_ok if i != selected and states.get(i) is True), None)
+        if woken is not None:
+            bridge("POST", "/command", {"name": "selectTab", "index": woken})
+            deadline = time.time() + 12
+            while time.time() < deadline:
+                tabs_now = (bridge("GET", "/state").get("tabs") or [])
+                if woken < len(tabs_now) and not tabs_now[woken].get("suspended"):
+                    break
+                time.sleep(0.5)
+            check("E44 点回挂起的标签即恢复（suspended=false）",
+                  woken < len(tabs_now) and not tabs_now[woken].get("suspended"))
+    finally:
+        for index in sorted([i for i in opened if i is not None], reverse=True):
+            try:
+                bridge("POST", "/close-tab", {"index": index})
+            except Exception:
+                pass
+
+
+def case_refine_select_agent():
+    """E52 选区精修（v0.8.88 规划、v0.8.91 补写，本地专属 EVAL_E52=1）：模型经
+    editImage 走 select → refineselect start/apply → dumpmask；蒙版面积随
+    移动边缘单调（+shift 扩张、−shift 收缩）。像素断言从 dumpmask 落盘的
+    蒙版 PNG 读（ffmpeg 解码），不看回执措辞。"""
+    fixture = "/tmp/eval-e52-fixture.png"
+    write_split_png(fixture, 200, 150, (220, 40, 40), (40, 80, 220))
+    folder = os.path.join(str(workdir), "e52")
+    shutil.rmtree(folder, ignore_errors=True)
+    os.makedirs(folder, exist_ok=True)
+    rect = [40, 30, 120, 90]
+    steps = [
+        img_step("select", {"kind": "rect", "rect": rect}),
+        img_step("dumpmask", {"path": os.path.join(folder, "base.png")}),
+        img_step("refineselect", {"op": "start", "shift": 1.0}),
+        img_step("refineselect", {"op": "apply"}, sleep=3),
+        img_step("dumpmask", {"path": os.path.join(folder, "grow.png")}),
+        img_step("select", {"kind": "rect", "rect": rect}),
+        img_step("refineselect", {"op": "start", "shift": -1.0}),
+        img_step("refineselect", {"op": "apply"}, sleep=3),
+        img_step("dumpmask", {"path": os.path.join(folder, "shrink.png")}),
+    ]
+    try:
+        check("E52 编辑器打开 fixture", img_open(fixture, 200))
+        reply, trace = imgscript_run("e52.json", steps)
+        check("E52 模型走完脚本", reply == "IMGSCRIPT-DONE", reply)
+        edits = img_edit_steps(trace, len(steps))
+        check("E52 轨迹 9 步 editImage 且全部成功",
+              edits is not None and not any((s.get("result") or "").startswith("Error:") for s in edits),
+              [img_action(s) for s in trace]
+              + [s.get("result") for s in trace if (s.get("result") or "").startswith("Error:")][:1])
+        expected = rect[2] * rect[3]
+        base = img_mask_area(os.path.join(folder, "base.png"), expected)
+        grow = img_mask_area(os.path.join(folder, "grow.png"), expected)
+        shrink = img_mask_area(os.path.join(folder, "shrink.png"), expected)
+        check("E52 基线蒙版面积 = 选区面积（±2%）",
+              base is not None and abs(base - expected) <= expected * 0.02, (base, expected))
+        check("E52 移动边缘 +1 扩张、−1 收缩（面积单调 grow > base > shrink）",
+              base is not None and grow is not None and shrink is not None
+              and grow > base and shrink < base, (grow, base, shrink))
+    finally:
+        try:
+            os.remove(fixture)
+        except OSError:
+            pass
+
+
+def case_preset_snapshot_agent():
+    """E53 调整预设 + 文档快照（v0.8.88 规划、v0.8.91 补写，本地专属 EVAL_E53=1）：
+    保存预设 → 应用落成调整图层（桥读 state 核对图层类型）→ 拍快照 → 画一笔红 →
+    恢复（快照 id 从上一步回执里取）→ 导出；恢复后的导出与拍快照时的导出逐像素
+    一致。预设列表只回 id/name（参数相等由 imagepro-e2e.py 的 presets 节在桥级
+    断言，这里不重复）。长回执（state）在轨迹里是截断的——图层断言走桥。"""
+    import struct as _struct
+    import zlib as _zlib
+    fixture = "/tmp/eval-e53-fixture.png"
+    gray = (128, 128, 128)
+
+    def write_png(path, w, h):
+        def chunk(typ, data):
+            return (_struct.pack(">I", len(data)) + typ + data
+                    + _struct.pack(">I", _zlib.crc32(typ + data) & 0xFFFFFFFF))
+        ihdr = _struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
+        raw = b"".join(b"\x00" + bytes(gray) * w for _ in range(h))
+        with open(path, "wb") as f:
+            f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr)
+                    + chunk(b"IDAT", _zlib.compress(raw)) + chunk(b"IEND", b""))
+
+    write_png(fixture, 64, 64)
+    folder = os.path.join(str(workdir), "e53")
+    shutil.rmtree(folder, ignore_errors=True)
+    os.makedirs(folder, exist_ok=True)
+    before_png, after_png = os.path.join(folder, "before.png"), os.path.join(folder, "after.png")
+    first = [
+        img_step("preset", {"op": "save", "name": "EvalBrighter", "brightness": 0.2}),
+        img_step("preset", {"op": "list"}),
+        img_step("preset", {"op": "apply", "name": "EvalBrighter"}),
+    ]
+    # 画笔要落在像素层上：先选回底层（图层 id = 文件名），否则活动层是调整层。
+    second = [
+        img_step("snapshot", {"op": "take", "name": "EvalSnap"}),
+        img_step("export", {"path": before_png, "format": "png"}),
+        img_step("layer", {"op": "select", "id": "eval-e53-fixture.png"}),
+        img_step("brush", {"points": [[10, 10], [40, 40]], "size": 24, "color": "#FF0000"}),
+        img_step("snapshot", {"op": "restore"}, carry=[{"key": "id", "from": 1}]),
+        img_step("export", {"path": after_png, "format": "png"}),
+        img_step("preset", {"op": "delete", "name": "EvalBrighter"}),
+        img_step("preset", {"op": "list"}),
+    ]
+    try:
+        check("E53 编辑器打开 fixture", img_open(fixture, 64))
+        reply, trace = imgscript_run("e53a.json", first)
+        check("E53 模型走完第一段脚本", reply == "IMGSCRIPT-DONE", reply)
+        edits = img_edit_steps(trace, len(first))
+        check("E53 第一段 3 步 editImage 且全部成功",
+              edits is not None and not any((x.get("result") or "").startswith("Error:") for x in edits),
+              [img_action(x) for x in trace]
+              + [x.get("result") for x in trace if (x.get("result") or "").startswith("Error:")][:1])
+        if edits:
+            listed = [p.get("name") for p in (img_json(edits[1]).get("presets") or [])]
+            check("E53 保存后列表里有该预设", "EvalBrighter" in listed, listed)
+        layers = (bridge("GET", "/image/state").get("layers") or [])
+        check("E53 应用预设落成调整图层（层数 ≥2、顶层是调整层）",
+              len(layers) >= 2 and layers[-1].get("adjustment") is True,
+              [(l.get("name"), l.get("adjustment")) for l in layers])
+        reply, trace = imgscript_run("e53b.json", second)
+        check("E53 模型走完第二段脚本", reply == "IMGSCRIPT-DONE", reply)
+        edits = img_edit_steps(trace, len(second))
+        check("E53 第二段 8 步 editImage 且全部成功",
+              edits is not None and not any((x.get("result") or "").startswith("Error:") for x in edits),
+              [img_action(x) for x in trace]
+              + [x.get("result") for x in trace if (x.get("result") or "").startswith("Error:")][:1])
+        if edits:
+            taken = img_json(edits[0])
+            check("E53 拍快照成功并带回 id", taken.get("ok") is True and bool(taken.get("id")),
+                  edits[0].get("result"))
+            check("E53 恢复快照成功（id 来自上一步回执）",
+                  img_json(edits[4]).get("ok") is True, edits[4].get("result"))
+            after_list = [p.get("name") for p in (img_json(edits[7]).get("presets") or [])]
+            check("E53 删除后列表里没有该预设", "EvalBrighter" not in after_list, after_list)
+        a, b = img_raw(before_png, "rgb24"), img_raw(after_png, "rgb24")
+        check("E53 恢复快照后与拍快照时逐像素一致（红笔被撤销）",
+              a is not None and a == b, (len(a or b""), len(b or b"")))
+        if b:
+            # 恢复后红笔不在：再画一笔前先确认"画笔确实画上过"——before/after 相等
+            # 只有在红笔画成功的前提下才有意义，这里读 after 的像素。
+            px = img_pixel(after_png, 25, 25, 64)
+            check("E53 导出的像素是提亮后的灰（无红笔残留）",
+                  px is not None and abs(px[0] - px[1]) <= 2 and abs(px[1] - px[2]) <= 2
+                  and px[0] > gray[0] + 8, px)
+    finally:
+        try:
+            os.remove(fixture)
+        except OSError:
+            pass
+
+
+def case_batch_job_agent():
+    """E54 批处理后台 Job（v0.8.88 规划、v0.8.91 补写，本地专属 EVAL_E54=1）：
+    模型经 editImage 录一步调整 → batchjob start（150 张）→ 再起一个 → cancel
+    （job id 从上一步回执里取）。完成路径断言 manifest 与产物数；取消路径收敛。
+    未知 job id 的 status 走统一 Error: 约定。"""
+    import struct as _struct
+    import zlib as _zlib
+    fixture = "/tmp/eval-e54-fixture.png"
+
+    def write_png(path, w, h, rgb=(30, 144, 255)):
+        def chunk(typ, data):
+            return (_struct.pack(">I", len(data)) + typ + data
+                    + _struct.pack(">I", _zlib.crc32(typ + data) & 0xFFFFFFFF))
+        ihdr = _struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
+        raw = b"".join(b"\x00" + bytes(rgb) * w for _ in range(h))
+        with open(path, "wb") as f:
+            f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr)
+                    + chunk(b"IDAT", _zlib.compress(raw)) + chunk(b"IEND", b""))
+
+    write_png(fixture, 64, 64)
+    folder = os.path.join(str(workdir), "e54")
+    shutil.rmtree(folder, ignore_errors=True)
+    in_a, out_a = os.path.join(folder, "in_a"), os.path.join(folder, "out_a")
+    in_b, out_b = os.path.join(folder, "in_b"), os.path.join(folder, "out_b")
+    os.makedirs(in_a, exist_ok=True)
+    os.makedirs(in_b, exist_ok=True)
+    for index in range(150):
+        write_png(os.path.join(in_a, f"img{index:03d}.png"), 16, 16)
+    for index in range(60):
+        write_png(os.path.join(in_b, f"big{index:03d}.png"), 800, 600)
+    steps = [
+        img_step("adjust", {"brightness": 0.1}),
+        img_step("batchjob", {"op": "start", "folder": in_a, "output": out_a}),
+        img_step("batchjob", {"op": "start", "folder": in_b, "output": out_b}),
+        img_step("batchjob", {"op": "cancel"}, carry=[{"key": "id", "from": 3}]),
+        img_step("batchjob", {"op": "status", "id": "00000000-0000-0000-0000-000000000000"}),
+    ]
+    try:
+        check("E54 编辑器打开 fixture", img_open(fixture, 64))
+        reply, trace = imgscript_run("e54.json", steps)
+        check("E54 模型走完脚本", reply == "IMGSCRIPT-DONE", reply)
+        edits = img_edit_steps(trace, len(steps))
+        check("E54 轨迹 5 步 editImage", edits is not None, [img_action(s) for s in trace])
+        if edits:
+            check("E54 两步 start 成功且带 job id",
+                  all(img_json(edits[i]).get("ok") is True and img_json(edits[i]).get("id")
+                      for i in (1, 2)), (edits[1].get("result"), edits[2].get("result")))
+            check("E54 cancel 带的是上一步回执里的 job id（成功）",
+                  img_json(edits[3]).get("ok") is True, edits[3].get("result"))
+            check("E54 未知 job id 的 status 回执 Error:",
+                  (edits[4].get("result") or "").startswith("Error:"), edits[4].get("result"))
+            job_a = img_json(edits[1]).get("id") or ""
+            job_b = img_json(edits[2]).get("id") or ""
+
+            def status(job_id):
+                return bridge("POST", "/image/edit", {"action": "batchjob", "op": "status", "id": job_id})
+
+            def wait(job_id, limit):
+                deadline = time.time() + limit
+                res = {}
+                while time.time() < deadline:
+                    res = status(job_id)
+                    if res.get("status") in ("done", "failed", "cancelled"):
+                        break
+                    time.sleep(0.5)
+                return res
+
+            done = wait(job_a, 180)
+            outputs = sorted(name for name in os.listdir(out_a) if name.endswith(".png")) if os.path.isdir(out_a) else []
+            manifest = os.path.join(out_a, "manifest.json")
+            data = {}
+            if os.path.exists(manifest):
+                try:
+                    with open(manifest) as handle:
+                        data = json.load(handle)
+                except Exception:
+                    data = {}
+            check("E54 150 张全部处理完（status=done、processed=total=150）",
+                  done.get("status") == "done" and done.get("processed") == 150 and done.get("total") == 150, done)
+            check("E54 manifest 条数 = 150、产物 150 个",
+                  data.get("processed") == 150 and len(outputs) == 150,
+                  {"manifest": data.get("processed"), "outputs": len(outputs)})
+            cancelled = wait(job_b, 120)
+            check("E54 取消后收敛（cancelled/done 且 processed ≤ total）",
+                  cancelled.get("status") in ("cancelled", "done")
+                  and cancelled.get("processed", 0) <= cancelled.get("total", 0), cancelled)
+    finally:
+        try:
+            os.remove(fixture)
+        except OSError:
+            pass
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def case_psd_import_agent():
+    """E55 PSD 图层导入（v0.8.88 规划、v0.8.91 补写，本地专属 EVAL_E55=1）：
+    分层 PSD 由用户侧打开（`/open-file`，= 拖进编辑器；Agent 的 `load` 只在同一
+    文件夹的位图间切换、打不开 PSD），模型经 editImage state/export 核对与导出
+    ——图层/透明度/混合/蒙版走桥读 state（轨迹里的长回执是截断的），导出像素从
+    文件读；再打开损坏的 PSD——编辑器不崩、模型仍读得到 state。"""
+    import importlib
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    fixture_mod = importlib.import_module("imagepro-e2e")
+    folder = os.path.join(str(workdir), "e55")
+    shutil.rmtree(folder, ignore_errors=True)
+    os.makedirs(folder, exist_ok=True)
+    psd, bad = os.path.join(folder, "psd_layers.psd"), os.path.join(folder, "psd_bad.psd")
+    out_png = os.path.join(folder, "psd_layers.png")
+    fixture_mod.write_psd_fixture(pathlib.Path(psd))
+    with open(bad, "wb") as handle:
+        handle.write(b"8BPS" + b"\x00" * 40)
+    try:
+        check("E55 分层 PSD 在编辑器里打开（8×6）", img_open(psd, 8))
+        state = bridge("GET", "/image/state")
+        layers = state.get("layers") or []
+        base = next((l for l in layers if l.get("name") == "Base"), None)
+        top = next((l for l in layers if l.get("name") == "Top"), None)
+        check("E55 图层导入（Base/Top、画布 8×6）",
+              len(layers) == 2 and base is not None and top is not None,
+              (state.get("width"), state.get("height"), [l.get("name") for l in layers]))
+        check("E55 透明度/混合/蒙版",
+              base is not None and top is not None
+              and abs(float(base.get("opacity") or 0) - 128 / 255) <= 0.01
+              and top.get("blend") == "multiply" and top.get("mask") is True,
+              (base, top))
+        reply, trace = imgscript_run("e55a.json", [img_step("export", {"path": out_png, "format": "png"})])
+        check("E55 模型导出成功", reply == "IMGSCRIPT-DONE" and len(trace) == 1
+              and img_json(trace[0]).get("ok") is True, [x.get("result") for x in trace])
+        p_base, p_top = img_pixel(out_png, 1, 1, 8), img_pixel(out_png, 3, 2, 8)
+        check("E55 导出像素分层正确（Base 半透明、Top 不透明）",
+              p_base is not None and p_top is not None and p_base[3] < 255 and p_top[3] > 240
+              and p_top[1] > 20, (p_base, p_top))
+        # 损坏的 PSD：不崩、回退（编辑器仍开、模型读得到 state）
+        check("E55 损坏的 PSD 也能打开（回退）", img_open(bad, None))
+        reply, trace = imgscript_run("e55b.json", [img_step("state")])
+        late = bridge("GET", "/image/state")
+        check("E55 损坏的 PSD 不崩：模型仍读得到 state、编辑器可用",
+              reply == "IMGSCRIPT-DONE" and len(trace) == 1
+              and not (trace[0].get("result") or "").startswith("Error:")
+              and late.get("ok") is True and (late.get("width") or 0) > 0,
+              (trace[0].get("result") if trace else None, late.get("width")))
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def case_capture_contract():
+    """E69 截图契约（v0.8.91 件 9，本地专属 EVAL_E69=1；**浏览器用例**）：新能力进
+    工具面后走真实工具路径——pinImage 的成功与四种失败、recordGIF 的失败路径、
+    screenshotFullPage 落盘；失败一律 `Error:` 前缀、成功但为空不是失败；请求体的
+    tools 条数 == 桥 `/agent/tool-catalog` 的 defs（工具面与提示词索引同一份清单）。"""
+    if not activate_bridge_app():
+        check("E69 实例在前台（浏览器端点可用）", False, "isActive=false")
+        return
+    catalog = bridge("GET", "/agent/tool-catalog")
+    defs = catalog.get("defs")
+    requests_before = len(result_requests())
+    baseline = bridge("GET", "/pins").get("count") or 0
+    fixture = workdir / "e69-pin.png"
+    write_split_png(str(fixture), 120, 80, (220, 40, 40), (40, 80, 220))
+    not_image = workdir / "e69-not-image.txt"
+    not_image.write_text("not an image\n")
+    zero = "00000000-0000-0000-0000-000000000000"
+    produced = []          # screenshotFullPage 落在真实下载目录的产物，收尾按路径删
+    index = None
+
+    def pin_for_source(path):
+        target = os.path.realpath(str(path))
+        return next((p for p in bridge("GET", "/pins").get("pins") or []
+                     if os.path.realpath(p.get("sourcePath") or "") == target), None)
+
+    def close_own_pins():
+        while True:
+            pin = pin_for_source(fixture)
+            if not pin:
+                return
+            bridge("POST", "/pins", body={"action": "close", "id": pin["id"]})
+
+    try:
+        steps = [
+            {"tool": "pinImage", "args": {"action": "pin", "path": str(fixture), "scale": 0.5}},
+            {"tool": "pinImage", "args": {"action": "list"}},
+            {"tool": "pinImage", "args": {"action": "close"}},
+            {"tool": "pinImage", "args": {"action": "close", "id": zero}},
+            {"tool": "pinImage", "args": {"action": "pin", "path": "/tmp/e69-outside.png"}},
+            {"tool": "pinImage", "args": {"action": "pin", "path": str(not_image)}},
+            {"tool": "recordGIF", "args": {"title": "no-such-window-e69"}},
+        ]
+        reply, trace = imgscript_run("e69a.json", steps)
+        check("E69 模型走完第一段脚本", reply == "IMGSCRIPT-DONE", reply)
+        results = [(s.get("result") or "") for s in trace]
+        check("E69 轨迹 7 步、工具名与脚本一致",
+              [s.get("action") for s in trace] == [s["tool"] for s in steps],
+              [s.get("action") for s in trace])
+        if len(results) != len(steps):
+            return
+        pinned = pin_for_source(fixture)
+        check("E69 pinImage pin 成功：回执带 id、尺寸与文件名",
+              results[0].startswith("Pinned e69-pin.png (120×80 px) as pin ")
+              and re.search(r"[0-9a-fA-F-]{36}\.$", results[0]) is not None, results[0][:160])
+        check("E69 贴图在屏上：scale 0.5、120×80、不夺 key window",
+              bool(pinned) and abs(float(pinned.get("scale", 0)) - 0.5) < 0.01
+              and pinned.get("pixelWidth") == 120
+              and bridge("GET", "/pins").get("keyWindowIsPin") is False,
+              pinned)
+        pin_id = (pinned or {}).get("id") or ""
+        check("E69 pinImage list 列出该贴图", "pinned:" in results[1] and pin_id in results[1],
+              results[1][:200])
+        check("E69 close 缺 id → Error:", results[2].startswith("Error: Missing id"), results[2][:120])
+        check("E69 close 未知 id → Error:", results[3].startswith("Error: No pin with id"), results[3][:120])
+        check("E69 pin 工作区外路径 → Error:（工作区闸门）",
+              results[4].startswith("Error: Path '") and "outside the workspace" in results[4],
+              results[4][:160])
+        # 这一条的文案来自 PinStore.PinError（String(localized:)，跟随界面语言）——只认前缀和文件名。
+        check("E69 pin 非图片文件 → Error:",
+              results[5].startswith("Error: ") and "e69-not-image.txt" in results[5], results[5][:160])
+        check("E69 recordGIF 找不到窗口 → Error: 且不开始录制",
+              results[6].startswith("Error: ")
+              and ("No matching window" in results[6] or "Screen Recording permission" in results[6])
+              and bridge("GET", "/gif/status").get("recording") is False, results[6][:200])
+        check("E69 没有留下审批卡", not (bridge("GET", "/approvals").get("pending") or []))
+
+        reply2, trace2 = imgscript_run("e69b.json", [
+            {"tool": "pinImage", "args": {"action": "close", "id": pin_id}},
+            {"tool": "pinImage", "args": {"action": "list"}},
+        ])
+        results2 = [(s.get("result") or "") for s in trace2]
+        check("E69 模型走完第二段脚本", reply2 == "IMGSCRIPT-DONE", reply2)
+        check("E69 close 按 id 成功", len(results2) == 2
+              and results2[0] == "Pin closed: " + pin_id, results2[:1])
+        expected_list = "No images are pinned." if baseline == 0 else f"{baseline} pinned:"
+        check("E69 关掉后清单回落（空清单不是 Error）",
+              len(results2) == 2 and results2[1].startswith(expected_list)
+              and bridge("GET", "/pins").get("count") == baseline, results2[1:2])
+
+        html = ("<!doctype html><title>E69 tall</title><style>body{margin:0}"
+                "section{height:1800px;background:linear-gradient(#d33,#36c)}</style>"
+                + "<section></section>" * 3)
+        index = bridge("POST", "/new-tab", body={"url": "data:text/html;charset=utf-8,"
+                                                   + urllib.parse.quote(html)}).get("index")
+        deadline = time.time() + 15
+        tab = {}
+        while time.time() < deadline:
+            tab = next((t for t in bridge("GET", "/state").get("tabs", []) if t.get("index") == index), {})
+            if tab and not tab.get("loading") and tab.get("title") == "E69 tall":
+                break
+            time.sleep(0.25)
+        check("E69 高页面标签就绪", bool(tab) and not tab.get("loading"), tab)
+        reply3, trace3 = imgscript_run("e69c.json", [{"tool": "screenshotFullPage", "args": {}}])
+        result3 = (trace3[0].get("result") or "") if trace3 else ""
+        check("E69 模型走完第三段脚本", reply3 == "IMGSCRIPT-DONE", reply3)
+        produced = re.findall(r"^\s+(/.+?\.png) \(\d+x(\d+)\)", result3, re.MULTILINE)
+        produced = [path for path, _ in produced]
+        check("E69 screenshotFullPage 回执带落盘路径",
+              result3.startswith("Full-page PNG saved:") and bool(produced), result3[:240])
+        heights = [int(h) for _, h in re.findall(r"^\s+(/.+?\.png) \(\d+x(\d+)\)", result3, re.MULTILINE)]
+        check("E69 长图高度覆盖页面（5400 CSS px 的页面 > 2000 px）",
+              bool(heights) and sum(heights) > 2000, heights)
+        check("E69 产物是真实 PNG 文件", bool(produced) and all(
+            os.path.exists(path) and open(path, "rb").read(8) == b"\x89PNG\r\n\x1a\n"
+            for path in produced), produced)
+
+        recent = result_requests()[requests_before:]
+        with_tools = [r for r in recent if r.get("tools", 0) > 0]
+        full = [r for r in with_tools if not r.get("scoped")]
+        check("E69 请求体 tools 条数 == 目录 defs（工具面与提示词索引同源）",
+              bool(defs) and bool(full) and max(r["tools"] for r in full) == defs
+              and not any(r["tools"] > defs for r in with_tools),
+              {"full": sorted({r["tools"] for r in full}), "scoped": sorted({r["tools"] for r in with_tools if r.get("scoped")}),
+               "defs": defs})
+    finally:
+        close_own_pins()
+        for path in produced:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+        if index is not None:
+            bridge("POST", "/close-tab", body={"index": index})
+
+
+
+def case_bypass_accounting():
+    """E68 旁路记账补全（v0.8.91 件 8，本地专属 EVAL_E68=1）：假端点每次响应都带
+    usage（12000/800）→ 经桥触发一次划词卡、一次研究简报 → 最近助手消息的
+    bypassUsage 逐笔可读（桥 v0.8.91 新增字段），kind 分别是 selectionAssist /
+    research，token 与响应 usage 一致，/agent/stats 的 bypassTokens 同步增加。
+    研究简报要抓网页（本例自带一个临时 HTTP 服务），CI 上不可跑。"""
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    def tail_bypass():
+        msgs = bridge("GET", "/agent/messages").get("messages") or []
+        last = next((m for m in reversed(msgs) if m.get("role") == "assistant"), {})
+        return last.get("bypassUsage") or []
+
+    # 旁路记到会话内**最近的助手消息**上——先有一轮对话才有落点。
+    run_case("EVAL-PLAIN 请用一句话回应")
+    time.sleep(0.5)
+    before = tail_bypass()
+    stats_before = bridge("GET", "/agent/stats").get("bypassTokens") or 0
+
+    res = bridge("POST", "/selection/assist", body={"text": "serendipity", "mode": "explain"})
+    time.sleep(0.8)
+    after_selection = tail_bypass()
+    check("E68 划词卡跑通", res.get("ok") is True, res)
+    added = after_selection[len(before):]
+    check("E68 划词卡旁路 +1 且 kind=selectionAssist",
+          len(after_selection) == len(before) + 1 and added[0].get("kind") == "selectionAssist",
+          added)
+    check("E68 旁路 token = 响应 usage（12000/800）",
+          bool(added) and added[0].get("promptTokens") == 12000 and added[0].get("completionTokens") == 800,
+          added)
+
+    class Page(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            body = ("<!doctype html><html><head><meta charset='utf-8'>"
+                    f"<title>Desire E68 {self.path}</title></head><body><article><h1>"
+                    f"Research page {self.path}</h1>"
+                    + "<p>Desire is a native macOS browser with a built-in agent. </p>" * 40
+                    + "</article></body></html>").encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Page)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    origin = f"http://127.0.0.1:{server.server_address[1]}"
+    brief_id = None
+    try:
+        started = bridge("POST", "/research/briefs",
+                         body={"topic": "desire e68", "depth": 3,
+                               "urls": [origin + "/a", origin + "/b"]})
+        brief_id = started.get("id")
+        check("E68 研究简报启动", started.get("ok") is True and bool(brief_id), started)
+        state = {}
+        deadline = time.time() + 150
+        while time.time() < deadline and brief_id:
+            state = bridge("GET", "/research/briefs/state?id=" + str(brief_id))
+            if str(state.get("state") or state.get("status") or "") in ("done", "failed", "cancelled"):
+                break
+            time.sleep(1.5)
+        final = str(state.get("state") or state.get("status") or "")
+        after_research = tail_bypass()
+        research = [r for r in after_research if r.get("kind") == "research"]
+        check("E68 研究简报跑完（done）且产出正文", final == "done"
+              and bool(state.get("markdown") or state.get("document") or state.get("text")),
+              {"state": final, "keys": sorted(state.keys())[:12]})
+        check("E68 研究简报旁路入账（kind=research，≥1 笔）", len(research) >= 1, after_research[-3:])
+        check("E68 研究简报每笔 token = 响应 usage",
+              all(r.get("promptTokens") == 12000 and r.get("completionTokens") == 800 for r in research),
+              research)
+    finally:
+        if brief_id:
+            bridge("POST", "/research/briefs/delete", body={"id": brief_id})
+        server.shutdown()
+    time.sleep(0.8)
+    stats_after = bridge("GET", "/agent/stats").get("bypassTokens") or 0
+    total = tail_bypass()
+    check("E68 /agent/stats 的 bypassTokens = 旁路逐笔之和的增量",
+          stats_after - stats_before == 12800 * (len(total) - len(before)),
+          (stats_before, stats_after, len(total) - len(before)))
+
+
 CASES = [("E1 plain-echo", case_plain_echo),
          ("E2 fail-convention", case_fail_convention),
          ("E3 redaction", case_redaction),
@@ -4281,7 +5036,17 @@ CASES = [("E1 plain-echo", case_plain_echo),
          ("E50 translate-text-tool（本地专属，EVAL_E50=1 开启）",
           case_translate_text_agent),
          ("E51 document-translation（本地专属，EVAL_E51=1 开启）",
-          case_document_translation)]
+          case_document_translation),
+         ("E41 resource-tools（本地专属，EVAL_E41=1 开启）", case_resource_tools),
+         ("E52 refine-select（本地专属，EVAL_E52=1 开启）", case_refine_select_agent),
+         ("E53 preset-snapshot（本地专属，EVAL_E53=1 开启）", case_preset_snapshot_agent),
+         ("E54 batch-job（本地专属，EVAL_E54=1 开启）", case_batch_job_agent),
+         ("E55 psd-import（本地专属，EVAL_E55=1 开启）", case_psd_import_agent),
+         ("E68 bypass-accounting（本地专属，EVAL_E68=1 开启）", case_bypass_accounting),
+         ("E69 capture-contract（本地专属，EVAL_E69=1 开启；浏览器用例）", case_capture_contract),
+         # E44 必须排在最后：桥模拟的压力标志是单向的（governor 停在 paused）。
+         ("E44 memory-pressure-sweep（本地专属，EVAL_E44=1 开启；必须最后跑）",
+          case_memory_pressure_sweep)]
 
 results = []
 ONLY = set()
@@ -4375,13 +5140,24 @@ def main():
             if case in (case_video_keyframes, case_video_color, case_video_title,
                         case_video_contract, case_video_canvas, case_video_blend_image,
                         case_video_transition, case_video_loudness, case_video_freeze_reverse,
-                        case_video_recipe, case_video_offline):
+                        case_video_recipe, case_video_offline,
+                        # 0.8.91 补写的本地专属用例同样进门控字典——v0.8.91 件 7 首版只把它们
+                        # 加进了下面的字典、没加进这个元组：字典查不到入口，等于不门控，
+                        # CI 会原样去跑这些要浏览器/编辑器/内存压力的用例（E69 写作时发现）。
+                        case_resource_tools, case_memory_pressure_sweep, case_refine_select_agent,
+                        case_preset_snapshot_agent, case_batch_job_agent, case_psd_import_agent,
+                        case_bypass_accounting, case_capture_contract):
                 gate = {case_video_keyframes: "EVAL_E56", case_video_color: "EVAL_E57",
                         case_video_title: "EVAL_E58", case_video_contract: "EVAL_E59",
                         case_video_canvas: "EVAL_E60", case_video_blend_image: "EVAL_E61",
                         case_video_transition: "EVAL_E62", case_video_loudness: "EVAL_E63",
                         case_video_freeze_reverse: "EVAL_E64", case_video_recipe: "EVAL_E65",
-                        case_video_offline: "EVAL_E66"}[case]
+                        case_video_offline: "EVAL_E66",
+                        case_resource_tools: "EVAL_E41", case_refine_select_agent: "EVAL_E52",
+                        case_preset_snapshot_agent: "EVAL_E53", case_batch_job_agent: "EVAL_E54",
+                        case_psd_import_agent: "EVAL_E55", case_memory_pressure_sweep: "EVAL_E44",
+                        case_bypass_accounting: "EVAL_E68",
+                        case_capture_contract: "EVAL_E69"}[case]
                 if os.environ.get(gate) != "1":
                     results.append((name + f" — CI 跳过（本地 {gate}=1 运行）", True, ""))
                     continue

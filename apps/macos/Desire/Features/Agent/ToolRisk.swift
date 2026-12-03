@@ -62,10 +62,18 @@ nonisolated enum ToolRisk: Int, Comparable {
         "getPageSnapshot", "getPageText", "getPageHTML", "getPageTitle", "getSelectedText",
         "readTab",
         "screenshot", "screenshotElement",
+        // 整页长图落盘（v0.8.91）：只写产物文件、不碰页面状态——与 exportPageAsPDF 同族
+        "screenshotFullPage",
+        // pinImage / recordGIF（v0.8.91）有意**不**进只读集、走默认 sideEffect：贴图会在
+        // 用户屏幕上弹窗，GIF 读屏幕内容（与 startRecording 同族），都该让用户看见一次。
         // Listing / inspection
         "listContainers", "listTabs", "listBookmarks", "getHistory", "searchHistory", "listPlugins",
         "listBlockedElements", "listTabGroups", "listQuickDials", "listDownloads",
         "listWorkflows",
+        // 资源快照（v0.8.84 批 4）：只读各标签缓存的 DOM/长任务计数。此前漏定级、
+        // 落进默认的 sideEffect——只读查询也要用户点一次审批（v0.8.91 E41 首跑抓到）。
+        // releaseMemory 会真的挂起标签，仍走默认 sideEffect。
+        "getTabResources",
         // Navigation that doesn't lose state (history traversal)
         "goBack", "goForward",
         // View toggles (reversible, local to current view)

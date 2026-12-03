@@ -232,7 +232,7 @@ enum AgentPromptBuilder {
         let grouped = tools.count > 40
         let lines: String
         if grouped {
-            // 工具目录 3.0（v0.8.51）：283 个工具逐行索引 ≈28KB/回合，
+            // 工具目录 3.0（v0.8.51）：当时 283 个工具逐行索引 ≈28KB/回合，
             // 改为按域分组的摘要；完整定义由 listTools 按需展开。
             lines = AgentToolCatalog.digest(tools, mcpNames: mcpNames)
         } else {

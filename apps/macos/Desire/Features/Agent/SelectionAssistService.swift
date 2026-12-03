@@ -5,7 +5,8 @@ import Translation
 
 /// 划词就地卡的**流式旁路调用**（v0.7.25 旗舰）：不产生会话消息、不占 Agent
 /// 回合——旁路档案（bypassPreferences）优先，流式 delta 直接进卡片。
-/// 与标题/记忆整理同类（旁路调用，暂不计入对话成本——已知缺口沿用）。
+/// 用量经 `onUsage` 上报（v0.8.91 件 8 起全部调用方都记账：划词卡/桥端点记
+/// `selectionAssist`、阅读摘要记 `readerSummary`、截图 OCR 翻译记 `ocrTranslation`）。
 @MainActor
 enum SelectionAssistService {
     /// 流式跑一次；`onDelta` 逐段回调（主 actor）；返回最终全文。

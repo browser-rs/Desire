@@ -17,6 +17,8 @@ extension BrowserToolProvider {
     /// 不套超时的工具前缀/名字：长任务（立刻返回 job id）与自带等待参数的工具。
     static let noTimeoutTools: Set<String> = [
         "runCommand", "runBackgroundCommand", "startRecording",
+        // 自带 seconds 参数（最长 30 秒）再加编码；按 120 秒兜底会把长录制误判成失败（v0.8.91）。
+        "recordGIF",
         "researchBrief", "editTimeline", "editVideoPro", "downloadMedia",
         "downloadFile", "downloadVideoList", "downloadAllPageVideos",
         "wait", "waitFor", "waitForElement", "waitForSelector", "waitForText",

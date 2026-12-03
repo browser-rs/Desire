@@ -71,6 +71,7 @@ findElements
 findInPage
 flipImage
 focus
+focusWindow
 formatJSON
 getBookOutline
 getComments
@@ -88,6 +89,7 @@ getPageSnapshot
 getPageText
 getPageTitle
 getSelectedText
+getTabResources
 getTables
 getToolResult
 goBack
@@ -95,10 +97,12 @@ goForward
 groupTabs
 highlight
 hover
+hoverAt
 httpRequest
 imageInfo
 listArchive
 listArchivedSessions
+listArtifacts
 listBackgroundTasks
 listBatchDownloads
 listBlockedElements
@@ -126,9 +130,11 @@ listSkills
 listTabGroups
 listTabs
 listTools
+listTranslationJobs
 listWindows
 listWorkflows
 listWorkspaces
+lookImageFile
 manageBatchDownloads
 markArticleRead
 mcpGetPrompt
@@ -138,6 +144,7 @@ mcpResources
 mergeImages
 mergePDFs
 moveTab
+moveTabToWindow
 muteTab
 navigate
 networkRules
@@ -148,16 +155,19 @@ ocrImage
 openBook
 openIncognitoTab
 organizeFiles
+organizeWindows
 pageAction
 pageExtract
 pageProtocol
 passwordHealth
 pdfPageScreenshot
 pickElement
+pinImage
 pinTab
 postComment
 pressKey
 printPage
+probeDownload
 promotionAccountMetrics
 promotionAccountSave
 promotionBrief
@@ -186,7 +196,11 @@ readTab
 readURL
 readingDigest
 recallConversation
+recallMemory
+recordGIF
 reflect
+releaseMemory
+remember
 removeBookmark
 removePageWatch
 removeQuickDial
@@ -201,6 +215,7 @@ researchDocuments
 researchSources
 resetZoom
 resizeImage
+resolveVideos
 restoreArchivedSession
 restoreWorkspace
 retryBackgroundTask
@@ -223,7 +238,9 @@ scheduleTask
 scheduleWorkflow
 screenshot
 screenshotElement
+screenshotFullPage
 scroll
+scrollAt
 searchBook
 searchConversations
 searchHistory
@@ -234,6 +251,7 @@ select
 setChecked
 setImageWatermark
 setSearchEngine
+setSiteAutoBilingual
 setSiteFont
 setTokenBudget
 setUploadFile
@@ -263,6 +281,9 @@ toggleReaderMode
 toggleResponsiveMode
 toggleSidebar
 toggleTrackingProtection
+translateDocument
+translatePage
+translateText
 type
 unblockElement
 unsplitView
@@ -272,6 +293,7 @@ updateCalendarEvent
 updatePlan
 updateReminder
 useSkill
+useTools
 wait
 waitFor
 waitForDownload

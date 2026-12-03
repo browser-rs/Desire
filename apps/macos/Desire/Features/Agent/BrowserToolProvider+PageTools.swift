@@ -175,6 +175,15 @@ extension BrowserToolProvider {
             return await eval(webView, "document.title")
         case "screenshot":
             return await captureScreenshot(webView)
+        case "screenshotFullPage":
+            // 整页长图落盘（v0.8.91 件 1）：回路径不回 dataURI——长图太大，
+            // 模型按需 lookImageFile 看。
+            return await captureFullPagePNG(webView)
+        case "pinImage":
+            // 贴图（v0.8.91 件 9）：与页面无关，归在截图族旁边；实现在 +CaptureTools。
+            return Self.pinImageTool(args)
+        case "recordGIF":
+            return await Self.recordGIFTool(args)
         case "screenshotElement":
             // Close-up vision capture of ONE element (charts, icon grids,
             // embedded widgets) — sharper than a full-viewport screenshot.

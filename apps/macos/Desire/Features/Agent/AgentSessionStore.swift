@@ -3572,12 +3572,13 @@ class AgentSessionStore: ObservableObject {
 
     /// Window-global tools a subagent must not touch: they would steal the
     /// shared window's tab selection or flip app-wide toggles while other
-    /// agents (or the user) are working.
+    /// agents (or the user) are working. GIF 录制/贴图同理（v0.8.91）：录制器与
+    /// 贴图清单是应用级单例，子代理各录各的会互相打断。
     private static let subagentDisabledTools: Set<String> = [
         "newTab", "switchTab", "closeTab", "closeOtherTabs", "reopenLastClosedTab",
         "duplicateTab", "toggleSidebar", "setSearchEngine", "toggleAdBlocking",
         "toggleTrackingProtection", "clearHistory", "startRecording",
-        "stopRecording", "printPage", "toggleResponsiveMode",
+        "stopRecording", "printPage", "toggleResponsiveMode", "recordGIF", "pinImage",
     ]
 
     private static var subagentAllowedToolDefs: [AgentToolDef] {

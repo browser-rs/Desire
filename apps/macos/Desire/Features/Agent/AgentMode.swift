@@ -25,12 +25,12 @@ nonisolated enum AgentMode: String, CaseIterable {
             return []
         case .research:
             return ["executeJS", "runCommand", "runBackgroundCommand", "runJobTemplate", "fillLogin", "downloadMedia",
-                    "startRecording", "stopRecording", "scheduleTask",
+                    "startRecording", "stopRecording", "recordGIF", "scheduleTask",
                     "scheduleWorkflow",
                     "cancelScheduledTask", "crewDispatch", "spawnSubagent"]
         case .writing:
             return ["runCommand", "runBackgroundCommand", "runJobTemplate", "fillLogin", "downloadMedia",
-                    "startRecording", "stopRecording", "crewDispatch"]
+                    "startRecording", "stopRecording", "recordGIF", "crewDispatch"]
         }
     }
 

@@ -127202,6 +127202,29 @@
         }
       }
     },
+    "Background Jobs":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Background Jobs"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"后台任务"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"背景任務"
+          }
+        }
+      }
+    },
     "Capture Window":{
       "extractionState":"manual",
       "localizations":{
@@ -127501,6 +127524,29 @@
         }
       }
     },
+    "Files":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Files"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"文件"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"檔案"
+          }
+        }
+      }
+    },
     "Frame %@ could not be read.":{
       "extractionState":"manual",
       "localizations":{
@@ -127685,6 +127731,29 @@
         }
       }
     },
+    "Library & Data":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Library & Data"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"资料库与数据"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"資料庫與資料"
+          }
+        }
+      }
+    },
     "Mute / Unmute":{
       "extractionState":"manual",
       "localizations":{
@@ -127846,6 +127915,52 @@
         }
       }
     },
+    "Operations & Growth":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Operations & Growth"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"运营与增长"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"營運與成長"
+          }
+        }
+      }
+    },
+    "Page Interaction":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Page Interaction"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"页面交互"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"頁面互動"
+          }
+        }
+      }
+    },
     "Pause All Tabs":{
       "extractionState":"manual",
       "localizations":{
@@ -127934,6 +128049,29 @@
           "stringUnit":{
             "state":"translated",
             "value":"已貼到螢幕"
+          }
+        }
+      }
+    },
+    "Reading & Extraction":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Reading & Extraction"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"读取与抽取"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"讀取與擷取"
           }
         }
       }
@@ -128164,6 +128302,75 @@
           "stringUnit":{
             "state":"translated",
             "value":"分享選取範圍…"
+          }
+        }
+      }
+    },
+    "Site Settings & Privacy":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Site Settings & Privacy"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"站点设置与隐私"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"網站設定與隱私"
+          }
+        }
+      }
+    },
+    "System & Clipboard":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"System & Clipboard"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"系统与剪贴板"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"系統與剪貼簿"
+          }
+        }
+      }
+    },
+    "Tabs & Windows":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Tabs & Windows"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"标签与窗口"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"標籤與視窗"
           }
         }
       }

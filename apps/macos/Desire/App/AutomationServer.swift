@@ -421,6 +421,10 @@ final class AutomationServer {
         ep("POST", "/gif/stop", "Stop and encode → path/frames/width/height/bytes", example: "-d '{}'")
         ep("POST", "/gif/cancel", "Discard the recording (frames and partial file removed)", example: "-d '{}'")
         ep("POST", "/gif/record", "Start + wait `duration` seconds (0.5…30, default 3) + stop, in one call", params: ["duration?:number", "(same target params as /gif/start)"], example: #"-d '{"region":{"x":0,"y":0,"w":400,"h":300},"duration":3}'"#)
+        ep("POST", "/explainer/start", "Explainer video (v0.8.91): storyboard → system-voice narration + still visuals → a folder in Downloads (mp4, .srt, project.dtl, narration.m4a, visuals). Returns a job id at once; wait:true blocks until done. Batch: sources / bookmarkFolder / openTabs → one video per source + manifest.json (a source without a storyboard gets one generated from the page text)", params: ["storyboard:{length,canvas,segments:[{title,narration,visual}]}", "sources?:[{url,title?,storyboard?}] (≤10)", "bookmarkFolder?:string", "openTabs?:bool", "title?:string", "preset?:string", "language?:string", "length?:30|60|90", "canvas?:16:9|9:16", "wait?:bool"], example: #"-d '{"title":"Demo","storyboard":{"segments":[{"title":"Intro","narration":"第一步。","visual":{"type":"card","bullets":["a"]}}]}}'"#)
+        ep("GET", "/explainer/status", "Explainer jobs (newest first) or one job by id: state, progress, output paths, per-segment timings; batch jobs add sources[] (state / video / error each), counts and manifest", params: ["id?:uuid"], example: "…/explainer/status")
+        ep("POST", "/explainer/cancel", "Cancel an explainer job (partial files are removed; a batch keeps the videos already finished)", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
+        ep("POST", "/explainer/open", "Open the job's project.dtl in VideoPro for further editing", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
         // Panels & chrome
         ep("POST", "/panel", "Open/close an app panel (downloads, devtools+tab)", params: ["name:string", "show?:bool", "tab?:string"], example: #"-d '{"name":"devtools","tab":"network"}'"#)
         ep("GET", "/windows", "On-screen Desire windows (number for `screencapture -l<number>`, title, frame, isKey)", example: "…/windows")
@@ -1172,6 +1176,14 @@ case ("GET", "/state"):
                 return try Self.json(await Self.gifCancel())
             case ("POST", "/gif/record"):
                 return try Self.json(await Self.gifRecord(body: body))
+            case ("POST", "/explainer/start"):
+                return try Self.json(await Self.explainerStart(body: body))
+            case ("GET", "/explainer/status"):
+                return try Self.json(Self.explainerStatus(id: Self.string(query, "id")))
+            case ("POST", "/explainer/cancel"):
+                return try Self.json(Self.explainerCancel(id: Self.string(body, "id") ?? ""))
+            case ("POST", "/explainer/open"):
+                return try Self.json(Self.explainerOpen(id: Self.string(body, "id") ?? ""))
             case ("GET", "/history"):
                 if query["grouped"] == "1" {
                     return try Self.json(Self.historyGrouped())
@@ -6084,6 +6096,66 @@ case ("GET", "/agent/messages"):
         let duration = min(GIFPolicy.maxDuration, max(0.5, requested))
         try? await Task.sleep(for: .seconds(duration))
         return await gifStop()
+    }
+
+    // MARK: - 讲解视频（v0.8.91 件 12）
+
+    /// 启动讲解视频：请求体 = Agent 工具 `makeExplainer` 的参数（storyboard / title /
+    /// preset / language / length / canvas），画面取 `index` 指定（默认选中）标签页。
+    /// `wait: true` 等到终态再回（E2E 用）；默认立刻回 id。
+    private static func explainerStart(body: [String: Any]) async -> [String: Any] {
+        let tab = shared.resolveIndex(Self.index(body))
+        switch ExplainerComposer.request(from: body, webView: tab?.browser.webView, conversationID: nil) {
+        case .failure(let message):
+            return ["error": message.errorDescription ?? "invalid explainer request"]
+        case .success(let request):
+            switch ExplainerComposer.shared.start(request) {
+            case .failure(let error):
+                return ["error": error.localizedDescription]
+            case .success(let id):
+                if (body["wait"] as? NSNumber)?.boolValue == true {
+                    // 批量每源一条片：等待上限按来源数放宽。
+                    return await explainerWait(id: id, timeout: request.isBatch ? 90 + 150 * Double(request.sources.count) : 240)
+                }
+                var out: [String: Any] = ["ok": true, "id": id.uuidString]
+                out.merge(ExplainerComposer.shared.status(id: id) ?? [:]) { _, new in new }
+                return out
+            }
+        }
+    }
+
+    private static func explainerWait(id: UUID, timeout: TimeInterval = 240) async -> [String: Any] {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if let status = ExplainerComposer.shared.status(id: id),
+               ["done", "failed", "cancelled"].contains(status["state"] as? String ?? "") {
+                return status
+            }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        return ["error": "timeout waiting for explainer \(id.uuidString)", "id": id.uuidString]
+    }
+
+    private static func explainerStatus(id: String?) -> [String: Any] {
+        guard let id, !id.isEmpty else { return ["jobs": ExplainerComposer.shared.list(limit: 20)] }
+        guard let uuid = UUID(uuidString: id), let status = ExplainerComposer.shared.status(id: uuid) else {
+            return ["error": "no explainer job with id \(id)"]
+        }
+        return status
+    }
+
+    private static func explainerCancel(id: String) -> [String: Any] {
+        guard let uuid = UUID(uuidString: id) else { return ["error": "bad id"] }
+        ExplainerComposer.shared.cancel(uuid)
+        return ["ok": true]
+    }
+
+    private static func explainerOpen(id: String) -> [String: Any] {
+        guard let uuid = UUID(uuidString: id) else { return ["error": "bad id"] }
+        guard ExplainerComposer.shared.openInVideoPro(id: uuid) else {
+            return ["error": "no finished explainer job with id \(id)"]
+        }
+        return ["ok": true]
     }
 
     /// PNG snapshot of the selected tab's webview, written next to the

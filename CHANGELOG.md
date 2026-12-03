@@ -9,8 +9,13 @@
 - ImagePro `preset` 的 `delete` 现在接受 `name` 或 `id`（与 `apply` 一致）：此前工具说明只写了 `name`，模型按名字删却得到 "preset not found"（E53 首跑抓到）。
 - 旁路记账补全：截图 OCR 翻译、桥的划词端点与研究简报的模型调用此前不记 token；现在逐笔记到会话内最近的助手消息（kind：`ocrTranslation` / `selectionAssist` / `research`），进成本与用量统计。桥 `/agent/messages` 的消息新增 `bypassUsage`（kind/模型/token）供只读核对。
 - 评估门控：0.8.91 件 7 首版把 E41/E44/E52–E55/E68 加进了门控字典却没加进入口元组，等于不门控（本地专属用例在不设环境变量时也会跑）；现已补齐，并抽出 `activate_bridge_app`（按路径激活桥所在实例）供浏览器用例复用。
+- VideoPro 合成：片段起止时间不在 1/600s 刻度上时（例如按实测旁白时长排的静帧），合成指令把片段判成"该区间不活跃"，导出/取帧只剩画布底色——活跃判定的容差从 1e-6 秒放宽到一个刻度。界面编辑的时间都在刻度上，此前没暴露；讲解视频 E67 首跑抓到（四段只活一段）。
 - 封闭实例不再改写用户的窗口位置：AppKit/SwiftUI 的窗口位置自动保存（`NSWindow Frame main-AppWindow-1` 等）绕过偏好隔离域直写真实偏好，2026-11-30 加的 KVO 守卫从未生效（`setFrameAutosaveName:` 返回 Bool，不触发自动通知）。现在封闭模式直接在 `NSWindow` 上拦掉挂名与存帧，`/state` 的 `startup.windowFrames` 报告结果，agent-eval 把它列为第四项封闭性闸门。
 - 白板离屏渲染：同一 webview 里第二次及之后的同块数渲染不再超时。前端完成信号存的是"已完成的块数"，块数不变时 React 跳过更新、不再上报渲染结果——讲解视频从第二张文字卡片起每张等满 15 秒后失败（批量成片整批受影响）。改为每次渲染带代数、完成计数只增不减。
+- 讲解视频的分镜解析不再把纯数字/纯标点片段当成一段旁白：模型没按格式回答时，`[0]` 这类碎片曾被解析成"旁白为 0"的分镜并照常成片；现在直接判为无有效分镜并要求重写。
+
+
+
 
 
 
@@ -30,6 +35,10 @@
 - 工具目录对账（防漂移）：`GET /agent/tool-catalog` 新增 `defs` / `builtInDefs` / `mcpDefs` / `uniqueNames` / `duplicateNames`；`tests/tool-catalog-e2e.py` 断言 `count == defs == 分组计数之和`、工具名唯一、新工具在工具面可查。注释里手写的「工具已 283 个」改为历史口径（实际条数以这里为准）。
 - 命令面漂移对账 `tests/check-capture-actions.py`（接入 `tests/run.sh`；`--fix` 刷新工具名 fixture）：右键菜单条目 ↔ 文案 ↔ 执行分支、快捷键登记 ↔ 菜单使用、`toolDefs` ↔ 分发分支、`tests/fixtures/tool-names.txt` ↔ `toolDefs`。首跑即抓到三处存量漂移：工具名清单停在 286 个（实际 308，分类覆盖率是在过期名单上算的）、`toggleFullScreen` 死映射、useTools 分发形态未被识别。`tests/video-pro-actions.py` 一并接入 run.sh。
 - GIF 目标解析收口到 `GIFRecorder.resolveTarget`（桥 `POST /gif/*` 与 Agent 工具 `recordGIF` 共用一份），并新增无人值守的定时录制 `GIFRecorder.record(target:fps:seconds:)`。
+- 讲解视频（`makeExplainer`）：给 Agent 一份分镜（`storyboard`，模型的唯一产出物），后台用系统语音逐句合成旁白、按分镜取画面（页面分区裁剪 / 整屏快照 / 文字卡片），在进程内拼成 VideoPro 工程并按预设导出——产物是一个文件夹（mp4、`.srt` 字幕、`project.dtl`、`narration.m4a`、`visuals/`），可在 VideoPro 里打开继续精剪。工具立刻回任务 id（不阻塞回合），`explainerStatus` 查进度与逐段时间；入口还有工具菜单、命令面板与页面右键「把这个页面做成讲解视频…」（交给 Agent 读懂页面后调用）。桥：`POST /explainer/start|cancel|open`、`GET /explainer/status`。诚实边界：旁白是系统语音、画面是截图/卡片，不是神经网络配音或生成镜头。
+- 分镜的宽松解析与规整（`ExplainerStoryboard`，纯逻辑进 tests/run.sh）：认围栏/夹杂文字/字段别名；超长旁白按句切成续段而不是截断；少于 3 段只提示、多于 12 段截尾；时间轴逐段显式起点（旁白时长 + 0.4s 留白），字幕一句一条。
+- 讲解视频批量成片：`makeExplainer` 接受多来源——`sources`（地址数组或对象，可各带标题与分镜）/ `bookmarkFolder`（书签文件夹）/ `openTabs`（当前窗口的全部标签页），最多 10 个，按来源串行成片到 `下载/Explainer_<标题>_<时间>/`；每个来源一个子目录（mp4 / `.srt` / `project.dtl` / 旁白 / 画面），根目录带 `manifest.json`（逐源状态与失败原因、分镜是自带的还是按正文生成的、分镜生成的模型用量）。一源失败不中断批次；中途取消时已成的保留、在做的拆干净、全败不留目录；完成通知带「打开文件夹 / 在访达中显示」。没带分镜的来源按页面正文让旁路档案生成（正文过短直接判失败，不编内容）。`explainerStatus` 逐源列出状态、原因与产物路径。
+
 
 
 

@@ -798,6 +798,26 @@ extension BrowserToolProvider {
                     "seconds": AgentJSONSchemaValue(type: "number", description: "How long to record, 0.5–30 (default 3)"),
                 ], required: [])
             )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "makeExplainer", description: "Turn a storyboard into a narrated explainer video (system voice + still images, NOT a neural voice) and save a folder to Downloads: the mp4, srt subtitles, project.dtl, narration.m4a and visuals. Single video: the `storyboard` argument is YOUR ONLY output for this call — write it yourself from what you already know about the page: {length: 30|60|90, canvas: \"16:9\"|\"9:16\", segments: [{title, narration, visual}]} with 3–12 segments and at most ~120 Chinese characters (or ~60 English words) of narration per segment. visual is one of {type:\"section\", selector:\"<css>\"} (crop that element of the current page), {type:\"screenshot\"} (current viewport) or {type:\"card\", bullets:[\"…\"]} (text card). Batch (one video per source, rendered one by one, manifest.json lists every result): pass `sources` [{url, title?, storyboard?}], `bookmarkFolder` (name) or `openTabs: true` instead — a source without its own storyboard gets one generated from the page text (uses the side model profile; cost is recorded), pages without body text fail and do not stop the batch. Returns a job id immediately — rendering happens in the background; check with explainerStatus {id}. When it finishes, a note with the output paths is added to the conversation; open project.dtl in VideoPro (editVideoPro {action:\"load\"}) to refine.",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "storyboard": AgentJSONSchemaValue(type: "object", description: "Single video: {length, canvas, segments:[{title, narration, visual}]} — a JSON string is also accepted. Batch: used for sources that carry no storyboard of their own"),
+                    "sources": AgentJSONSchemaValue(type: "array", description: "Batch: up to 10 sources [{url, title?, storyboard?}] (a bare URL string is also accepted)"),
+                    "bookmarkFolder": AgentJSONSchemaValue(type: "string", description: "Batch: make a video for every bookmark in this folder (name)"),
+                    "openTabs": AgentJSONSchemaValue(type: "boolean", description: "Batch: make a video for every open tab of the current window"),
+                    "title": AgentJSONSchemaValue(type: "string", description: "Video title (file name); batch name in batch mode"),
+                    "length": AgentJSONSchemaValue(type: "number", description: "Target length in seconds: 30 | 60 | 90 (overrides storyboard.length)"),
+                    "canvas": AgentJSONSchemaValue(type: "string", description: "\"16:9\" (default) or \"9:16\" (overrides storyboard.canvas)"),
+                    "preset": AgentJSONSchemaValue(type: "string", description: "Export preset name (default \"H.264 1080p\")"),
+                    "language": AgentJSONSchemaValue(type: "string", description: "Narration language for the system voice, e.g. zh-CN / en-US (default: detected from the narration; batch: detected from each page)"),
+                ], required: [])
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "explainerStatus", description: "Check explainer video jobs (makeExplainer): one job by id — state, progress, output paths and per-segment timings (batch jobs: every source with its own state, video path or failure reason) — or the most recent jobs when id is omitted.",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "id": AgentJSONSchemaValue(type: "string", description: "Job id returned by makeExplainer"),
+                ], required: [])
+            )),
 
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "screenshotElement", description: "Capture a close-up screenshot of ONE element (chart, icon, widget) for visual analysis — sharper than the full-viewport screenshot. Same targeting as click: ref, text, or selector. NOTE: coordinates inside this crop are element-relative, NOT viewport coordinates — never feed them to clickAt; use the full-viewport screenshot (with its caption) for coordinate clicks.",

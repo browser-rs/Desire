@@ -56,18 +56,23 @@ final class ProactiveNotificationStore: ObservableObject {
     // MARK: - 入口
 
     func deliver(title: String, body: String, tier: NotificationTier) {
-        // 锁屏（v0.8.80 批 6）：不推系统通知，转进摘要；解锁后摘要在下次
-        // tick（或手动 flush）时补推。
+        admit(title: title, body: body, tier: tier) {
+            deliverNow(title: title, body: body)
+        }
+    }
+
+    /// 通知闸：锁屏 → 进摘要（解锁后摘要在下次 tick 或手动 flush 时补推，v0.8.80 批 6）；
+    /// routine → 专注模式不弹、当日预算满了也进摘要（v0.8.24——用户在工作台里不该被
+    /// "后台任务完成"打断）；urgent 直发。通过才执行 `send`。
+    private func admit(title: String, body: String, tier: NotificationTier, send: () -> Void) {
         if SessionGuard.isScreenLocked() {
             hold(title: title, body: body)
             return
         }
         switch tier {
         case .urgent:
-            deliverNow(title: title, body: body)
+            send()
         case .routine:
-            // 专注模式（v0.8.24）：例行通知不弹，全部进摘要——用户在工作台里
-            // 不该被"后台任务完成"打断；紧急通知仍直推。
             if AppModeStore.shared.mode == .agentFocus {
                 hold(title: title, body: body)
                 return
@@ -79,7 +84,7 @@ final class ProactiveNotificationStore: ObservableObject {
             } else {
                 routineDeliveredToday += 1
                 AppPrefs.defaults.set(routineDeliveredToday, forKey: "notificationCountValue")
-                deliverNow(title: title, body: body)
+                send()
             }
         }
     }
@@ -183,31 +188,22 @@ final class ProactiveNotificationStore: ObservableObject {
         let taskCategory = UNNotificationCategory(
             identifier: "SCHEDULED_TASK_FAILED", actions: [retry, ignore],
             intentIdentifiers: [], options: [])
+        // 批量成片完成（v0.8.91 件 13）：打开批次文件夹 / 在 Finder 里显示。
+        let openFolder = UNNotificationAction(identifier: "OPEN_FOLDER", title: "Open Folder",
+                                              options: [.foreground])
+        let explainerCategory = UNNotificationCategory(
+            identifier: "EXPLAINER_BATCH_COMPLETE", actions: [openFolder, finder],
+            intentIdentifiers: [], options: [])
         UNUserNotificationCenter.current().setNotificationCategories(
-            [downloadCategory, jobCategory, taskCategory])
+            [downloadCategory, jobCategory, taskCategory, explainerCategory])
     }
 
     /// 后台任务完成通知（v0.8.39）：沿用 routine 的免打扰/预算闸，失败 urgent。
     /// 同一 job 用固定 identifier 覆盖，不堆叠。
     func deliverJob(title: String, body: String, tier: NotificationTier,
                     jobID: UUID, artifact: String?) {
-        switch tier {
-        case .urgent:
+        admit(title: title, body: body, tier: tier) {
             deliverJobNow(title: title, body: body, jobID: jobID, artifact: artifact)
-        case .routine:
-            if AppModeStore.shared.mode == .agentFocus {
-                hold(title: title, body: body)
-                return
-            }
-            rollDayIfNeeded()
-            if policy.shouldHoldRoutine(sentToday: routineDeliveredToday,
-                                        minutesSinceMidnight: Self.minutesNow()) {
-                hold(title: title, body: body)
-            } else {
-                routineDeliveredToday += 1
-                AppPrefs.defaults.set(routineDeliveredToday, forKey: "notificationCountValue")
-                deliverJobNow(title: title, body: body, jobID: jobID, artifact: artifact)
-            }
         }
     }
 
@@ -297,6 +293,49 @@ final class ProactiveNotificationStore: ObservableObject {
     nonisolated static func taskNotificationPayload(taskName: String)
         -> (category: String, userInfo: [String: Any]) {
         ("SCHEDULED_TASK_FAILED", ["deepLink": "agent", "taskName": taskName])
+    }
+
+    /// 批量成片完成（v0.8.91 件 13）：带"打开文件夹 / Show in Finder"动作的通知，
+    /// 走与 deliver 相同的闸（锁屏进摘要；routine 受专注模式与当日预算约束）。
+    func deliverFolder(title: String, body: String, tier: NotificationTier, folder: String) {
+        admit(title: title, body: body, tier: tier) {
+            postWhenAuthorized { Self.postFolder(title: title, body: body, folder: folder) }
+        }
+    }
+
+    nonisolated static func folderNotificationPayload(folder: String)
+        -> (category: String, userInfo: [String: Any]) {
+        ("EXPLAINER_BATCH_COMPLETE", ["deepLink": "jobs", "folder": folder])
+    }
+
+    private nonisolated static func postFolder(title: String, body: String, folder: String) {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        let payload = Self.folderNotificationPayload(folder: folder)
+        content.categoryIdentifier = payload.category
+        content.userInfo = payload.userInfo
+        UNUserNotificationCenter.current().add(UNNotificationRequest(
+            identifier: "desire.explainer.\(UUID().uuidString)", content: content, trigger: nil))
+    }
+
+    /// 授权检查后投递：已授权直接发；没问过就就地请求（通知授权只在真要发时懒请求）。
+    private func postWhenAuthorized(_ post: @escaping @Sendable () -> Void) {
+        Self.registerCategoriesIfNeeded()
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            switch settings.authorizationStatus {
+            case .authorized, .provisional:
+                post()
+            case .notDetermined:
+                UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { granted, _ in
+                    guard granted else { return }
+                    post()
+                }
+            default:
+                break
+            }
+        }
     }
 
     private nonisolated static func postTask(title: String, body: String, taskName: String) {

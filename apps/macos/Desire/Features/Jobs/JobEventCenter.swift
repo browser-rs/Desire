@@ -81,15 +81,25 @@ final class JobEventCenter {
     /// 适配器任务（批量下载/媒体导出）终态：外部系统已经生成好人类可读的
     /// 汇总（成功/失败/跳过），这里只负责“有没有 watcher”与去重后的交付。
     /// 没找到对应 JobRecord 时退回旧行为（当前会话备注 + 通知）。
+    /// `notify`：需要带动作按钮的通知时由调用方给（如批量成片的"打开文件夹"），
+    /// 替代默认的普通通知；备注与 watcher 汇总的路径不变。
     func recordExternalTerminal(externalID: String, title: String, body: String,
                                 tier: NotificationTier,
-                                artifact: String? = nil) {
+                                artifact: String? = nil,
+                                notify: ((String, String, NotificationTier) -> Void)? = nil) {
+        func post() {
+            if let notify {
+                notify(title, body, tier)
+            } else {
+                ProactiveNotificationStore.shared.deliver(title: title, body: body, tier: tier)
+            }
+        }
         let jobs = JobStore.shared.allJobs
         guard let job = jobs.first(where: {
             $0.externalID == externalID || $0.id.uuidString == externalID
         }) else {
             AgentScheduler.shared.deliveryTarget?.appendExternalNote("\(title): \(body)")
-            ProactiveNotificationStore.shared.deliver(title: title, body: body, tier: tier)
+            post()
             return
         }
         let watched = JobWatchStore.shared.active.contains {
@@ -109,7 +119,7 @@ final class JobEventCenter {
         } else {
             AgentScheduler.shared.deliveryTarget?.appendExternalNote("\(title): \(body)")
         }
-        ProactiveNotificationStore.shared.deliver(title: title, body: body, tier: tier)
+        post()
     }
 
     /// 非终态条件触发（失败/进度/日志/心跳）：发一次提醒，watcher 继续等终态。

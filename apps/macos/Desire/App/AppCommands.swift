@@ -292,6 +292,7 @@ struct AppCommands: Commands {
                 Button("Window or Area · 15 fps") { postCommand(.recordGIF(15)) }
                 Button("Window or Area · 20 fps") { postCommand(.recordGIF(20)) }
             }
+            Button("Make Explainer Video…") { postCommand(.makeExplainerVideo) }
             Button("Full-Page Screenshot (PNG)") { postCommand(.fullPageScreenshotPNG) }
                 .keyboardShortcut(binding("fullPageScreenshot", "5", [.control, .command, .shift]))
             Button("Full Page PDF…") { postCommand(.fullPageScreenshot) }

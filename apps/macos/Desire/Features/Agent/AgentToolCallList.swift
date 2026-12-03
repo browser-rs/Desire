@@ -139,6 +139,8 @@ private struct ToolCallChip: View {
         case "screenshotElement": "camera.metering.spot"
         case "pinImage": "pin"
         case "recordGIF": "record.circle"
+        case "makeExplainer": "clapperboard"
+        case "explainerStatus": "film.stack"
         case "getSelectedText": "text.cursor"
         case "spawnSubagent": "person.2"
         case "navigate": "arrow.right.circle"

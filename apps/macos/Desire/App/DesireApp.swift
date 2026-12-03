@@ -208,6 +208,8 @@ enum BrowserCommand {
     case pinClipboardImage
     /// 录制 GIF（v0.8.91 件 4）：参数是帧率档。
     case recordGIF(Int)
+    /// 把当前页面做成讲解视频（v0.8.91 件 12 入口：交给 Agent）。
+    case makeExplainerVideo
     case restoreArchivedSession
     // 菜单补全（0.2.13）：新功能的统一入口。
     case toggleBookmarksBar, toggleCommandPalette, toggleAgentPanel

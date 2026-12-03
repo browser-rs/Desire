@@ -1572,12 +1572,17 @@ final class VideoEditorStore: ObservableObject {
         // **z 顺序 = 数组顺序，索引 0 在最上层**（独立宿主实测：红在前
         // 输出纯红）。所以文字层排最前（盖住视频）；视频层按时间倒序
         // （转场时后段在上，淡入才看得见）。
+        // 活跃判定的容差 = 一个刻度再加余量（v0.8.91 修）：区间边界是 1/600s 取整后的值，
+        // 可能比片段的精确终点晚 ~0.8ms——容差 1e-6 时片段在自己的最后一个区间里被判成
+        // "不活跃"，整段黑屏（讲解视频 E67 首跑：四个静帧只活了一个，恰好是两端都向内
+        // 取整的那一个）。界面编辑的时间都在刻度上，所以此前没暴露。
+        let activeTolerance = 1.0 / 600.0 + 1e-6
         func activeText(_ t0: Double, _ t1: Double) -> [(track: AVMutableCompositionTrack, clip: TimelineCore.Clip)] {
-            textLayers.filter { $0.clip.start <= t0 + 1e-6 && $0.clip.end >= t1 - 1e-6 }
+            textLayers.filter { $0.clip.start <= t0 + activeTolerance && $0.clip.end >= t1 - activeTolerance }
         }
         func activeVideo(_ t0: Double, _ t1: Double) -> [(track: AVMutableCompositionTrack, clip: TimelineCore.Clip)] {
             videoSorted.reversed()
-                .filter { $0.clip.start <= t0 + 1e-6 && $0.clip.end >= t1 - 1e-6 }
+                .filter { $0.clip.start <= t0 + activeTolerance && $0.clip.end >= t1 - activeTolerance }
                 .map { (track: $0.track, clip: $0.clip) }
         }
         func range(_ t0: Double, _ t1: Double) -> CMTimeRange {

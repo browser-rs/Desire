@@ -71,6 +71,7 @@ struct CommandDispatcher {
         var startScreenshotWindow: () -> Void
         var pinClipboardImage: () -> Void
         var recordGIF: (Int) -> Void
+        var makeExplainerVideo: () -> Void
         var toggleDevTools: () -> Void
         var captureFullPage: () -> Void
         var captureFullPagePNG: () -> Void
@@ -362,6 +363,8 @@ struct CommandDispatcher {
             actions.pinClipboardImage()
         case .recordGIF(let fps):
             actions.recordGIF(fps)
+        case .makeExplainerVideo:
+            actions.makeExplainerVideo()
         case .restoreArchivedSession:
             restoreArchivedSession()
 

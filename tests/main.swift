@@ -16249,9 +16249,9 @@ func testPageContextMenuModel() {
     check("右键：选区 7 条——复制 Markdown/搜索/翻译/共享/发到手机/工具箱",
           selectionIDs == ["selection.copyMarkdown", "selection.search", "selection.translate",
                            "selection.share", "selection.sendToPhone", "selection.toolbox"])
-    check("右键：页面空白处 8 条——返回/前进/重新加载/共享/整页 PNG/整页 PDF/打印/检查元素",
+    check("右键：页面空白处 9 条——返回/前进/重新加载/共享/整页 PNG/整页 PDF/讲解视频/打印/检查元素",
           ids(page) == ["page.back", "page.forward", "page.reload", "page.share", "page.fullPagePNG",
-                        "page.fullPagePDF", "page.print", "page.inspect"])
+                        "page.fullPagePDF", "page.makeExplainer", "page.print", "page.inspect"])
     check("右键：图片+链接+选区同时命中 → 图片优先（与注入脚本一致）",
           ids(Model.Info(imageUrl: image.imageUrl, linkUrl: link.linkUrl, linkText: "t",
                          selection: "s")) == imageIDs)
@@ -16316,6 +16316,237 @@ func testAudioTabCenterCore() {
           Core.toggleScript.contains("window.__desirePausedMedia") && Core.toggleScript.contains("t.play()"))
 }
 testAudioTabCenterCore()
+
+// ---------- 讲解视频分镜（v0.8.91 件 12b） ----------
+
+func testExplainerStoryboard() {
+    typealias Storyboard = ExplainerStoryboard
+
+    // 宽松解析：围栏 + 前后夹文字 + 字段别名（scenes/heading/voiceover/kind/points）
+    let fenced = "好的，这是分镜：\n```json\n" + #"{"lengthSeconds":"60s","canvas":"16:9","scenes":[{"heading":"标题","voiceover":"第一句。第二句。","visual":{"type":"section","selector":"h1"}},{"title":"卡片","narration":"要点说明。","visual":{"kind":"card","points":["a","b"]}}]}"# + "\n```"
+    var board: Storyboard.Board?
+    if case .success(let parsed) = Storyboard.parse(fenced) { board = parsed }
+    check("分镜：围栏文本可解析", board != nil)
+    check("分镜：段数与字段别名（scenes/heading/voiceover）",
+          board?.segments.count == 2 && board?.segments.first?.title == "标题"
+              && board?.segments.first?.narration == "第一句。第二句。")
+    check("分镜：画面别名（type:section+selector / kind:card+points）",
+          board?.segments.first?.visual == .section(selector: "h1")
+              && board?.segments.last?.visual == .card(bullets: ["a", "b"]))
+    check("分镜：片长 '60s' → 60、canvas 16:9 → 横屏", board?.lengthSeconds == 60 && board?.vertical == false)
+
+    if case .success(let list) = Storyboard.parse([["narration": "只有旁白。", "visual": "screenshot"]]) {
+        check("分镜：根是数组时直接当段列表", list.segments.count == 1 && list.segments.first?.visual == .screenshot
+                  && list.segments.first?.title == "只有旁白。")
+    } else {
+        check("分镜：根是数组时直接当段列表", false)
+    }
+    var failures: [Storyboard.ParseError] = []
+    if case .failure(let e) = Storyboard.parse("完全不是 JSON") { failures.append(e) }
+    if case .failure(let e) = Storyboard.parse("{}") { failures.append(e) }
+    if case .failure(let e) = Storyboard.parse(#"{"segments":[{"title":"没旁白"}]}"#) { failures.append(e) }
+    check("分镜：非 JSON → noObject；空/无有效段 → noSegments", failures == [.noObject, .noSegments, .noSegments])
+
+    // 旁白得有能念的东西：`[0]`、纯数字段不是分镜（E71 首跑：fixture 没命中时通用回复
+    // 被解析成了"旁白为 0"的分镜，TTS 念了个零照样成片）。
+    var junk: [Storyboard.ParseError] = []
+    if case .failure(let e) = Storyboard.parse("[0]") { junk.append(e) }
+    if case .failure(let e) = Storyboard.parse(#"[{"title":"小结","narration":"42"}]"#) { junk.append(e) }
+    if case .failure(let e) = Storyboard.parse(#"["…","---"]"#) { junk.append(e) }
+    check("分镜：纯数字 / 纯标点旁白不算段（→ noSegments）", junk == [.noSegments, .noSegments, .noSegments])
+    check("分镜：isSpeakable 认汉字与字母、不认数字与标点",
+          Storyboard.isSpeakable("第一段。") && Storyboard.isSpeakable("Step 2")
+              && !Storyboard.isSpeakable("2026。") && !Storyboard.isSpeakable("---"))
+
+    let lengths = [30, 45, 100, 0].map { number -> Int in
+        if case .success(let b) = Storyboard.parse(["segments": [["narration": "x"]], "length": number]) { return b.lengthSeconds }
+        return -1
+    }
+    check("分镜：片长取最近的 30/60/90", lengths == [30, 30, 90, 30])
+    var words: [Int] = []
+    for word in ["short", "medium", "long"] {
+        if case .success(let b) = Storyboard.parse(["segments": [["narration": "x"]], "length": word]) { words.append(b.lengthSeconds) }
+    }
+    check("分镜：片长也认 short/medium/long", words == [30, 60, 90])
+    var orientations: [Bool] = []
+    for canvas in ["9:16", "vertical", "landscape", "16:9"] {
+        if case .success(let b) = Storyboard.parse(["segments": [["narration": "x"]], "canvas": canvas]) { orientations.append(b.vertical) }
+    }
+    check("分镜：画布 9:16/vertical 为竖屏，landscape/16:9 为横屏", orientations == [true, true, false, false])
+
+    // 度量与断句
+    check("分镜：字数（CJK 记 1、拉丁单词记 2、标点空白不计）",
+          Storyboard.speechUnits("你好，world! OK") == 6 && Storyboard.speechUnits("……") == 0)
+    let split = Storyboard.sentences(in: "第一句。第二句！Third one. Fourth 3.5 done…ok")
+    check("分镜：断句中英文标点都认、小数点不断",
+          split == ["第一句。", "第二句！", "Third one.", "Fourth 3.5 done…ok"])
+    check("分镜：语言判定（中/英/日/韩）",
+          Storyboard.detectLanguage("先打开设置 open") == "zh-CN"
+              && Storyboard.detectLanguage("Open Settings first 打开") == "en-US"
+              && Storyboard.detectLanguage("設定を開く") == "ja-JP"
+              && Storyboard.detectLanguage("설정을 열기") == "ko-KR")
+
+    // 规整：超长按句切开（内容不丢）、超上限截尾、空段丢弃
+    let long = String(repeating: "一二三四五六七八九十。", count: 15)
+    var normalized = Storyboard.normalize(Storyboard.Board(
+        segments: [Storyboard.Segment(title: "长", narration: long, visual: .card(bullets: []))],
+        lengthSeconds: 60, vertical: false))
+    check("分镜：超长旁白按句切成多段且内容不丢",
+          normalized.board.segments.count == 2
+              && normalized.board.segments.map(\.narration).joined() == long
+              && normalized.board.segments.allSatisfy { Storyboard.speechUnits($0.narration) <= Storyboard.Board.maxNarrationUnits })
+    let many = (1...13).map { Storyboard.Segment(title: "第\($0)段", narration: "第\($0)段说明。", visual: .screenshot) }
+    normalized = Storyboard.normalize(Storyboard.Board(segments: many + [Storyboard.Segment(title: "空", narration: "  ", visual: .screenshot)],
+                                                       lengthSeconds: 60, vertical: false))
+    check("分镜：13 段只留前 12、空段丢弃，并留下说明",
+          normalized.board.segments.count == 12 && normalized.board.segments.last?.title == "第12段"
+              && normalized.notes.contains { $0.contains("kept the first 12") }
+              && normalized.notes.contains { $0.contains("empty segment") })
+    normalized = Storyboard.normalize(Storyboard.Board(
+        segments: [Storyboard.Segment(title: "", narration: "只有一段。", visual: .screenshot)],
+        lengthSeconds: 60, vertical: false))
+    check("分镜：标题缺省取旁白开头；少于 3 段只提示不拦",
+          normalized.board.segments.first?.title == "只有一段。" && normalized.notes.contains { $0.contains("only 1 segment") })
+
+    // 时间轴：逐段显式起点（旁白 + 留白）
+    let placements = Storyboard.placements(narrationDurations: [2, 3])
+    check("分镜：段起点 = 前面各段（旁白 + 0.4s 留白）之和",
+          placements == [Storyboard.Placement(start: 0, duration: 2.4), Storyboard.Placement(start: 2.4, duration: 3.4)])
+    let cueBoard = Storyboard.Board(segments: [
+        Storyboard.Segment(title: "a", narration: "第一句。第二句。", visual: .screenshot),
+        Storyboard.Segment(title: "b", narration: "Third one. Fourth.", visual: .screenshot)], lengthSeconds: 30, vertical: false)
+    let cues = Storyboard.cues(board: cueBoard, sentenceDurations: [[1.0, 1.2], [0.8, 0.9]])
+    let total = placements.map(\.duration).reduce(0, +)
+    check("分镜：字幕一句一条、落在各自段内",
+          cues.count == 4 && cues[0].start == 0 && cues[1].start == 1.0
+              && abs(cues[2].start - 2.6) < 0.0001
+              && cues[1].end <= cues[2].start)
+    let lastEnd = cues.last?.end ?? 0
+    let cueTotal = Storyboard.placements(narrationDurations: [2.2, 1.7]).map(\.duration).reduce(0, +)
+    check("分镜：末条字幕 end ≤ 片长", lastEnd <= cueTotal && total > 0)
+    let srt = Storyboard.srt(Array(cues.prefix(1)))
+    check("分镜：SRT 格式（序号 / 时间行 / 文本）",
+          srt == "1\n00:00:00,000 --> 00:00:01,000\n第一句。\n" && Storyboard.formatTime(3661.5) == "01:01:01,500")
+}
+testExplainerStoryboard()
+
+// 批量成片的纯逻辑（v0.8.91 件 13）：来源表解析与 manifest。
+func testExplainerBatch() {
+    typealias Batch = ExplainerBatch
+    func ok(_ result: Result<Batch.Plan, Batch.BatchError>) -> Batch.Plan? {
+        if case .success(let plan) = result { return plan }
+        return nil
+    }
+    func err(_ result: Result<Batch.Plan, Batch.BatchError>) -> Batch.BatchError? {
+        if case .failure(let error) = result { return error }
+        return nil
+    }
+    check("批量成片：没有来源 → missingSources", err(Batch.resolve(args: [:])) == .missingSources)
+
+    let explicit = Batch.resolve(args: ["sources": [
+        ["url": "https://example.com/a", "title": " A "],
+        "https://example.com/b",
+        ["url": "https://example.com/a"],
+        ["url": "file:///etc/hosts"],
+        "not an object",
+        ["title": "no url"],
+    ] as [Any]])
+    let plan = ok(explicit)
+    let urlA = URL(string: "https://example.com/a")!
+    let urlB = URL(string: "https://example.com/b")!
+    check("批量成片：显式 sources → 有效来源去重保序、标题去空白",
+          plan?.sources == [Batch.Source(url: urlA, title: "A", storyboard: nil),
+                           Batch.Source(url: urlB, title: "", storyboard: nil)])
+    check("批量成片：非 http(s) / 非对象条目进 dropped（不静默吞掉）",
+          plan?.dropped.count == 3
+              && plan?.dropped.contains("file:///etc/hosts (not an http(s) address)") == true)
+
+    let story: [String: Any] = ["segments": [["title": "a", "narration": "第一段。", "visual": "card"]]]
+    let withStory = ok(Batch.resolve(args: ["sources": [
+        ["url": "https://example.com/s", "storyboard": story],
+        ["url": "https://example.com/t", "storyboard": "  {\"segments\":[]}  "],
+        ["url": "https://example.com/u", "storyboard": "   "],
+        ["url": "https://example.com/v", "storyboard": 7],
+    ] as [Any]]))
+    let storyboards = withStory?.sources.map(\.storyboard) ?? []
+    var parsedFirst: ExplainerStoryboard.Board?
+    if case .success(let board)? = storyboards.first.flatMap({ ExplainerStoryboard.parse($0) }) {
+        parsedFirst = board
+    }
+    check("批量成片：分镜参数归一成字符串（对象 → 可解析的 JSON 文本；字符串去空白）",
+          storyboards.count == 4 && parsedFirst?.segments.count == 1
+              && storyboards[1] == "{\"segments\":[]}")
+    check("批量成片：空白字符串 / 非对象分镜视为没给（走按正文生成）",
+          storyboards.count == 4 && storyboards[2] == nil && storyboards[3] == nil)
+
+    func leaves(_ name: String) -> [Batch.Candidate]? {
+        name.lowercased() == "news"
+            ? [Batch.Candidate(title: "N1", url: "https://n.example/1"),
+               Batch.Candidate(title: "N2", url: "https://n.example/2")]
+            : nil
+    }
+    check("批量成片：书签文件夹不存在 / 为空 / 命中",
+          err(Batch.resolve(args: ["bookmarkFolder": "Nope"], folderLeaves: leaves)) == .folderNotFound("Nope")
+              && err(Batch.resolve(args: ["bookmarkFolder": "x"], folderLeaves: { _ in [] })) == .emptyFolder("x")
+              && ok(Batch.resolve(args: ["bookmarkFolder": "News"], folderLeaves: leaves))?
+                  .sources.map(\.url.absoluteString) == ["https://n.example/1", "https://n.example/2"])
+
+    let tabs: [Batch.Candidate] = [Batch.Candidate(title: "T1", url: "https://t.example/1"),
+                                   Batch.Candidate(title: "Desire", url: "desire://tools/videoEditor")]
+    let mixed = ok(Batch.resolve(args: ["sources": ["https://n.example/1"], "bookmarkFolder": "NEWS", "openTabs": true],
+                                 folderLeaves: leaves, openTabs: { tabs }))
+    check("批量成片：显式 sources → 书签文件夹 → 标签页 顺序合并，跨类去重，内部页丢弃",
+          mixed?.sources.map(\.url.absoluteString) == ["https://n.example/1", "https://n.example/2", "https://t.example/1"]
+              && mixed?.dropped == ["desire://tools/videoEditor (not an http(s) address)"])
+    check("批量成片：openTabs 为假不取标签页；字符串 \"true\" 也认",
+          ok(Batch.resolve(args: ["sources": ["https://a.example/"], "openTabs": false], openTabs: { tabs }))?.sources.count == 1
+              && ok(Batch.resolve(args: ["openTabs": "true"], openTabs: { tabs }))?.sources.count == 1)
+
+    let many = (1...11).map { "https://e.example/\($0)" }
+    check("批量成片：超过 10 个来源 → tooMany(11)；恰好 10 个通过",
+          err(Batch.resolve(args: ["sources": many])) == .tooMany(11)
+              && ok(Batch.resolve(args: ["sources": Array(many.prefix(10))]))?.sources.count == 10)
+    check("批量成片：错误文案是英文且带指引（进工具回执）",
+          (Batch.BatchError.missingSources.errorDescription ?? "").hasPrefix("No sources")
+              && Batch.BatchError.tooMany(11).errorDescription == "Too many sources (11); pass at most 10."
+              && Batch.BatchError.folderNotFound("Nope").errorDescription == "No bookmark folder named \"Nope\".")
+
+    func outcome(_ number: Int, _ state: String) -> Batch.Outcome {
+        Batch.Outcome(url: "https://e.example/\(number)", title: "S\(number)", state: state)
+    }
+    check("批量成片：批次状态（取消优先；全败 / 全成 / 部分）",
+          Batch.state(sources: [outcome(1, "done"), outcome(2, "failed")], cancelled: true) == "cancelled"
+              && Batch.state(sources: [outcome(1, "failed"), outcome(2, "notStarted")], cancelled: false) == "failed"
+              && Batch.state(sources: [outcome(1, "done"), outcome(2, "done")], cancelled: false) == "done"
+              && Batch.state(sources: [outcome(1, "done"), outcome(2, "failed"), outcome(3, "notStarted")],
+                             cancelled: false) == "partial")
+    var done = outcome(1, "done")
+    done.video = "/tmp/v.mp4"
+    done.duration = 31.4
+    done.segments = 4
+    done.storyboard = "generated"
+    done.usagePrompt = 900
+    done.usageCompletion = 200
+    done.model = "m"
+    var failed = outcome(2, "failed")
+    failed.error = "no body text on the page"
+    let manifest = Batch.Manifest(title: "Batch", createdAt: "2026-12-04T05:00:00Z", state: "partial",
+                                  sources: [done, failed, outcome(3, "notStarted")])
+    check("批量成片：汇总一行（成 / 总时长 / 败 / 未开始）与计数",
+          Batch.summary(manifest) == "1/3 videos done (31 s total), 1 failed, 1 not started"
+              && manifest.doneCount == 1 && manifest.failedCount == 1
+              && manifest.notStartedCount == 1 && manifest.cancelledCount == 0)
+    let decoded = (try? Batch.encode(manifest)).flatMap { try? Batch.decode($0) }
+    check("批量成片：manifest.json 编解码往返（字段齐全）", decoded == manifest)
+    check("批量成片：子目录名 = 两位序号-标题，空标题回 source",
+          Batch.sourceFolderName(index: 0, title: "Intro") == "01-Intro"
+              && Batch.sourceFolderName(index: 11, title: "  ") == "12-source")
+    let minimal = #"{"title":"B","createdAt":"x","state":"done","sources":[{"url":"https://a.example/","title":"","state":"done"}]}"#
+    let minimalDecoded = minimal.data(using: .utf8).flatMap { try? Batch.decode($0) }
+    check("批量成片：只带必需字段的 manifest 也能解码",
+          minimalDecoded?.sources.first?.state == "done" && minimalDecoded?.version == 1)
+}
+testExplainerBatch()
 
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。

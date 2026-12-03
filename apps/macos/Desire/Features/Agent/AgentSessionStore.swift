@@ -3579,6 +3579,8 @@ class AgentSessionStore: ObservableObject {
         "duplicateTab", "toggleSidebar", "setSearchEngine", "toggleAdBlocking",
         "toggleTrackingProtection", "clearHistory", "startRecording",
         "stopRecording", "printPage", "toggleResponsiveMode", "recordGIF", "pinImage",
+        // 讲解视频取共享窗口当前页面的画面，也是窗口级动作。
+        "makeExplainer",
     ]
 
     private static var subagentAllowedToolDefs: [AgentToolDef] {

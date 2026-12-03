@@ -95,7 +95,7 @@ nonisolated enum AgentToolCatalog {
 
         // 媒体
         if has(["media", "video", "image", "record", "audio", "timeline",
-                 "watermark", "waveform", "livephoto"]) { return .media }
+                 "watermark", "waveform", "livephoto", "explainer"]) { return .media }
 
         // 文档（PDF/Word/表格/演示/OCR）
         if has(["pdf", "document", "spreadsheet", "presentation", "ocr"]) { return .documents }

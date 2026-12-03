@@ -706,9 +706,9 @@ def test_contextmenu(origin):
               prevented is True and len(rows) == before + 1 and page.get("selection", "x") == ""
               and page.get("linkUrl", "x") == "" and page.get("imageUrl", "x") == "",
               (prevented, page))
-        check("右键：空白处 = 返回/前进/重新加载/共享/整页 PNG/整页 PDF/打印/检查元素",
+        check("右键：空白处 = 返回/前进/重新加载/共享/整页 PNG/整页 PDF/讲解视频/打印/检查元素",
               page.get("ids") == ["page.back", "page.forward", "page.reload", "page.share", "page.fullPagePNG",
-                                  "page.fullPagePDF", "page.print", "page.inspect"], page.get("ids"))
+                                  "page.fullPagePDF", "page.makeExplainer", "page.print", "page.inspect"], page.get("ids"))
 
         prevented = right_click("#lnk")
         rows = targets()

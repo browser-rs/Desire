@@ -5,6 +5,7 @@ import UserNotifications
 /// 系统通知的统一路由（每个 app 只能有一个 UNUserNotificationCenterDelegate）：
 /// - `desire.update.*`：转发 UpdateChecker（点击打开 release 页）。
 /// - `desire.agent.*`：点击激活应用并确保 Agent 面板打开（已打开则只激活）。
+/// - `desire.download.*` / `desire.explainer.*`：打开文件或文件夹 / 在 Finder 里显示。
 /// - 前台横幅：所有通知统一 banner + sound。
 /// 在应用 init 时 install() 一次；此后任何代码不得再直接设置 center.delegate。
 @MainActor
@@ -61,6 +62,14 @@ final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate {
                 NSWorkspace.shared.open(URL(fileURLWithPath: filePath))
             } else if actionID == "SHOW_IN_FINDER", FileManager.default.fileExists(atPath: filePath) {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: filePath)])
+            }
+        } else if identifier.hasPrefix("desire.explainer.") || category == "EXPLAINER_BATCH_COMPLETE" {
+            // 批量成片（v0.8.91 件 13）：打开批次目录 / 在 Finder 里显示。
+            let folder = userInfo["folder"] as? String ?? ""
+            if actionID == "OPEN_FOLDER", FileManager.default.fileExists(atPath: folder) {
+                NSWorkspace.shared.open(URL(fileURLWithPath: folder))
+            } else if actionID == "SHOW_IN_FINDER", FileManager.default.fileExists(atPath: folder) {
+                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: folder)])
             }
         } else if identifier.hasPrefix("desire.task.") || category == "SCHEDULED_TASK_FAILED" {
             let taskName = userInfo["taskName"] as? String

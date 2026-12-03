@@ -225,6 +225,7 @@ struct ContentView: View {
                 startScreenshotWindow: { startScreenshotWindow() },
                 pinClipboardImage: { pinClipboardImage() },
                 recordGIF: { fps in startGIFRecording(fps: fps) },
+                makeExplainerVideo: { makeExplainerVideo() },
                 toggleDevTools: { toggleDevTools() },
                 captureFullPage: { captureFullPage() },
                 captureFullPagePNG: { captureFullPagePNG() },
@@ -1265,6 +1266,9 @@ struct ContentView: View {
     func pinClipboardImage() { b.pinClipboardImage() }
 
     func startGIFRecording(fps: Int) { b.startGIFRecording(fps: fps) }
+
+    /// 讲解视频入口（右键/命令面板/工具菜单共用）：把任务交给 Agent。
+    func makeExplainerVideo() { ExplainerComposer.shared.handOffToAgent() }
 
     func refreshMediaQueries(for tab: Tab) { b.refreshMediaQueries(for: tab) { mediaQueries = $0 } }
 

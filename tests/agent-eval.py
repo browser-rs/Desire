@@ -612,6 +612,39 @@ c.addEventListener('click', function(ev) {
             sse_reply(reply)
             return
 
+        # E71：批量成片——来源没带 storyboard 时，宿主按页面正文让旁路档案写分镜
+        # （标记 EXPLAINER-STORYBOARD 在 user 提示词开头——首跑时这里只看 system，
+        # 整支没命中、落到通用回复，被宽松解析成一段旁白为 "0" 的分镜）。回一份
+        # 4 段固定分镜并带 usage：断言"页面正文进了提示词"（请求体落盘，标记由
+        # 用例按 RUN_TAG 生成）与 manifest 里的旁路用量。通用 sse_reply 不带 usage，
+        # 这里自己拼三段流。
+        if "EXPLAINER-STORYBOARD" in mode_text or "EXPLAINER-STORYBOARD" in system_text:
+            with open("/tmp/eval-explainer-storyboard-requests.log", "a") as _story:
+                _story.write(mode_text[:1200] + "\n---\n")
+            board = {"length": 30, "canvas": "16:9", "segments": [
+                {"title": "开场", "narration": "这是第一段旁白，先介绍这个页面的主题。", "visual": "screenshot"},
+                {"title": "色块", "narration": "第二段看页面顶部的色块。", "visual": {"section": "#top"}},
+                {"title": "正文", "narration": "第三段概括正文的三条要点。", "visual": "screenshot"},
+                {"title": "小结", "narration": "最后给出结论和建议。", "visual": {"card": ["要点一", "要点二"]}},
+            ]}
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            base = {"id": "chatcmpl-probe", "object": "chat.completion.chunk",
+                    "created": int(time.time()), "model": model}
+            first = dict(base, choices=[{"index": 0, "delta": {"role": "assistant",
+                                                              "content": json.dumps(board, ensure_ascii=False)},
+                                         "finish_reason": None}])
+            last = dict(base, choices=[{"index": 0, "delta": {}, "finish_reason": "stop"}])
+            usage = dict(base, choices=[], usage={"prompt_tokens": 321, "completion_tokens": 45})
+            for part in (first, last, usage):
+                self.wfile.write(f"data: {json.dumps(part, ensure_ascii=False)}\n\n".encode())
+            self.wfile.write(b"data: [DONE]\n\n")
+            self.wfile.flush()
+            self.close_connection = True
+            return
+
         # E28：A3 六条工具夹具——按最后 user 消息关键词回对应 tool_call；
         # 带 tool 结果的后续回合把结果拼进回复（断言即断言工具输出）。
         if mode_text.startswith("E28-"):
@@ -2061,7 +2094,9 @@ def install_profile():
                  # 修图（E52–E55，v0.8.91）：editImage 是 sideEffect，无人值守会挂审批卡
                  "editImage",
                  # 截图族（E69，v0.8.91 件 9）：pinImage/recordGIF 有意走默认 sideEffect
-                 "pinImage", "recordGIF"]:
+                 "pinImage", "recordGIF",
+                 # 讲解视频（E67，v0.8.91 件 12）：写文件 + 起后台任务
+                 "makeExplainer"]:
         try:
             bridge("POST", "/approvals/policy/add", body={"tool": tool, "decision": "allow"})
             eval_policies.append(tool)
@@ -4890,6 +4925,510 @@ def case_capture_contract():
             bridge("POST", "/close-tab", body={"index": index})
 
 
+def explainer_frame(path, at=None, expected_from=None):
+    """抽一帧缩到 192×108 的 rgb24（ffmpeg）。
+    - path 是视频：`at` 秒处抽帧；
+    - expected_from 是分镜画面 PNG：按成片规则合成（等比缩到 1920×1080 内 + #141418 补边）。"""
+    if not IMG_FFMPEG:
+        return None
+    if expected_from:
+        vf = ("scale=1920:1080:force_original_aspect_ratio=decrease,"
+              "pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=0x141418,scale=192:108")
+        cmd = [IMG_FFMPEG, "-v", "error", "-i", expected_from, "-vf", vf, "-frames:v", "1",
+               "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
+    else:
+        cmd = [IMG_FFMPEG, "-v", "error", "-ss", "%.3f" % at, "-i", path, "-frames:v", "1",
+               "-vf", "scale=192:108", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
+    return subprocess.run(cmd, capture_output=True).stdout or None
+
+
+def explainer_mad(a, b):
+    """两帧的平均绝对差（0–255）。任一缺失返回 None。"""
+    if not a or not b or len(a) != len(b):
+        return None
+    return sum(abs(x - y) for x, y in zip(a, b)) / float(len(a))
+
+
+def explainer_probe(path):
+    """ffprobe → 宽/高/帧率/时长/有无音轨；没装 ffprobe 返回 None。"""
+    ffprobe = IMG_FFMPEG[:-len("ffmpeg")] + "ffprobe" if IMG_FFMPEG else ""
+    if not ffprobe or not os.path.exists(ffprobe):
+        return None
+    out = subprocess.run([ffprobe, "-v", "error", "-show_streams", "-show_format", "-of", "json", path],
+                         capture_output=True, text=True).stdout
+    try:
+        data = json.loads(out)
+    except Exception:
+        return None
+    video = next((st for st in data.get("streams", []) if st.get("codec_type") == "video"), {})
+    audio = next((st for st in data.get("streams", []) if st.get("codec_type") == "audio"), {})
+    def rate(key):
+        num, _, den = (video.get(key) or "0/1").partition("/")
+        try:
+            return float(num) / float(den or 1)
+        except ZeroDivisionError:
+            return 0.0
+    # 标称帧率（轨道声明的）与有效帧率（实际写出的）：静帧小视频是 24fps 烘焙的，
+    # 读取端按源节奏出帧，所以有效帧率 ≈24 而标称是画布的 30。
+    fps = rate("avg_frame_rate")
+    return {"width": video.get("width"), "height": video.get("height"), "fps": fps,
+            "nominalFps": rate("r_frame_rate"),
+            "hasAudio": bool(audio), "audioRate": audio.get("sample_rate"),
+            "duration": float(data.get("format", {}).get("duration") or 0)}
+
+
+def explainer_loudness(path):
+    """成片音频：ebur128 积分响度（LUFS）与 volumedetect 的平均音量（dB）。没装 ffmpeg 返回 (None, None)。"""
+    if not IMG_FFMPEG:
+        return (None, None)
+    ebur = subprocess.run([IMG_FFMPEG, "-nostats", "-i", path, "-filter_complex", "ebur128", "-f", "null", "-"],
+                          capture_output=True, text=True).stderr
+    integrated = None
+    for line in ebur.splitlines():
+        match = re.match(r"\s*I:\s*(-?[\d.]+|\s*-inf)\s*LUFS", line)
+        if match:
+            integrated = match.group(1)
+    volume = subprocess.run([IMG_FFMPEG, "-nostats", "-i", path, "-vn", "-af", "volumedetect", "-f", "null", "-"],
+                            capture_output=True, text=True).stderr
+    mean = re.search(r"mean_volume:\s*(-?[\d.]+|\s*-inf) dB", volume)
+    to_float = lambda value: None if value in (None, "-inf") else float(value)
+    return (to_float(integrated), to_float(mean.group(1) if mean else None))
+
+
+def case_explainer_contract():
+    """E67 讲解视频契约（v0.8.91 件 12，本地专属 EVAL_E67=1；浏览器用例 + 真实 TTS/导出）：
+    假模型只回一次 makeExplainer（分镜是它的唯一产出物）→ 产物 mp4 的画布/帧率/含音轨、
+    段数与画面逐段对得上、每段时长 = 旁白时长 + 0.4s、响度 −16 ±1 LU、SRT 条目 = 句数；
+    取消无残留；没有该语言的系统语音 → Error:（回合不静默结束）。"""
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    if not activate_bridge_app():
+        check("E67 实例在前台（浏览器端点可用）", False, "isActive=false")
+        return
+    if not IMG_FFMPEG:
+        check("E67 需要 ffmpeg/ffprobe（画面与响度断言）", False, "未安装 ffmpeg")
+        return
+
+    class Page(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            body = ("<!doctype html><html><head><meta charset='utf-8'><title>E67 page</title>"
+                    "<style>body{margin:0;background:#fff}div{width:100%;height:220px}"
+                    "#red{background:#d33}#green{background:#3a3}#blue{background:#36c}</style></head>"
+                    "<body><div id='red'></div><div id='green'></div><div id='blue'></div></body></html>").encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    storyboard = {
+        "length": 30, "canvas": "16:9",
+        "segments": [
+            {"title": "开场", "narration": "这是第一步。先看整体。",
+             "visual": {"type": "card", "bullets": ["讲解演示", "四个画面"]}},
+            {"title": "红区", "narration": "红色区域在最上面。", "visual": {"type": "section", "selector": "#red"}},
+            {"title": "整屏", "narration": "现在看整页。三种颜色。", "visual": {"type": "screenshot"}},
+            {"title": "蓝区", "narration": "最后是蓝色区域。演示结束。", "visual": {"type": "section", "selector": "#blue"}},
+        ],
+    }
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Page)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    origin = f"http://127.0.0.1:{server.server_address[1]}"
+    index = None
+    folder = None
+    produced = []
+
+    def wait_terminal(job_id, timeout=240):
+        state = {}
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            state = bridge("GET", "/explainer/status?id=" + job_id)
+            if str(state.get("state") or "") in ("done", "failed", "cancelled"):
+                return state
+            time.sleep(0.5)
+        return state
+
+    try:
+        index = bridge("POST", "/new-tab", body={"url": origin + "/e67"}).get("index")
+        deadline = time.time() + 15
+        tab = {}
+        while time.time() < deadline:
+            tab = next((t for t in bridge("GET", "/state").get("tabs", []) if t.get("index") == index), {})
+            if tab and not tab.get("loading") and tab.get("title") == "E67 page":
+                break
+            time.sleep(0.25)
+        check("E67 画面来源页就绪", bool(tab) and not tab.get("loading"), tab)
+
+        # ① 一次模型调用 → 任务 id → 后台成片
+        requests_before_first = len(result_requests())
+        reply, trace = imgscript_run("e67.json", [
+            {"tool": "makeExplainer", "args": {"title": "EVAL-E67", "storyboard": storyboard}}])
+        check("E67 模型走完脚本（分镜是模型的唯一产出物）", reply == "IMGSCRIPT-DONE", reply)
+        first_turn_requests = [r for r in result_requests()[requests_before_first:] if r.get("tools", 0) > 0]
+        result = (trace[0].get("result") or "") if trace else ""
+        match = re.search(r"explainerStatus \{id: \"([0-9a-fA-F-]{36})\"\}", result)
+        check("E67 makeExplainer 立刻回任务 id（不阻塞回合）",
+              result.startswith("Explainer job started:") and match is not None, result[:240])
+        if not match:
+            return
+        state = wait_terminal(match.group(1))
+        check("E67 任务终态 done", state.get("state") == "done",
+              {k: state.get(k) for k in ("state", "detail", "error")})
+        if state.get("state") != "done":
+            return
+        folder = state.get("folder")
+        video = state.get("video")
+        if folder and os.path.basename(folder).startswith("Explainer_EVAL-E67"):
+            produced.append(folder)
+        segments = state.get("segments") or []
+        check("E67 段数 = 分镜段数（4）且画面类型对得上",
+              len(segments) == 4 and segments[0]["visual"].startswith("card")
+              and segments[1]["visual"] == "section #red" and segments[2]["visual"] == "screenshot"
+              and segments[3]["visual"] == "section #blue",
+              [(seg.get("visual"), seg.get("image")) for seg in segments])
+        check("E67 每段时长 = 旁白时长 + 0.4s、起点逐段累加",
+              all(abs(seg["duration"] - seg["narrationDuration"] - 0.4) <= 0.001 for seg in segments)
+              and all(abs(segments[i]["start"] - sum(x["duration"] for x in segments[:i])) <= 0.001
+                      for i in range(len(segments))),
+              [(seg["start"], seg["narrationDuration"], seg["duration"]) for seg in segments])
+
+        probe = explainer_probe(video) if video else None
+        check("E67 成片 mp4：1920×1080 / 标称 30fps（静帧有效帧率 ≥20）/ 含 AAC 48k 音轨",
+              bool(probe) and probe["width"] == 1920 and probe["height"] == 1080
+              and abs(probe["nominalFps"] - 30) < 0.1 and probe["fps"] >= 20
+              and probe["hasAudio"] and str(probe["audioRate"]) == "48000", probe)
+        check("E67 片长 ≈ 各段之和（±0.25s）",
+              bool(probe) and abs(probe["duration"] - sum(seg["duration"] for seg in segments)) <= 0.25,
+              (probe or {}).get("duration"))
+
+        # 逐段中点抽帧对画面源（成片规则：等比缩进画布 + #141418 补边）
+        mads, frames = [], []
+        for position, seg in enumerate(segments):
+            source = os.path.join(folder, "visuals", seg.get("image") or "")
+            mid = seg["start"] + seg["duration"] / 2
+            actual = explainer_frame(video, at=mid)
+            expected = explainer_frame(None, expected_from=source)
+            mads.append(explainer_mad(actual, expected))
+            frames.append(actual)
+        check("E67 逐段中点抽帧与画面源一致（平均差 ≤ 10/255）",
+              all(m is not None and m <= 10 for m in mads), [None if m is None else round(m, 2) for m in mads])
+        pairs = [explainer_mad(frames[i], frames[j]) for i in range(len(frames)) for j in range(i + 1, len(frames))]
+        check("E67 四段画面两两不同（段界真实存在）", all(p is not None and p > 20 for p in pairs),
+              [None if p is None else round(p, 1) for p in pairs])
+
+        integrated, mean = explainer_loudness(video)
+        check("E67 成片音频 RMS > −40 dBFS 且 ebur128 I = −16 ±1 LU",
+              mean is not None and mean > -40 and integrated is not None and abs(integrated + 16) <= 1.0,
+              (mean, integrated))
+
+        srt_path = state.get("srt")
+        srt_text = ""
+        if srt_path and os.path.exists(srt_path):
+            srt_text = open(srt_path, encoding="utf-8").read()
+        cue_count = len(re.findall(r"(?m)^\d+\n\d\d:\d\d:\d\d,\d{3} --> ", srt_text))
+        ends = [int(h) * 3600 + int(m) * 60 + float(sec) for h, m, sec in
+                re.findall(r"--> (\d\d):(\d\d):(\d\d,\d{3})", srt_text)
+                for sec in [sec.replace(",", ".")]]
+        check("E67 SRT 条目 = 句数、末条 end ≤ 片长",
+              cue_count == sum(len(seg.get("sentences") or []) for seg in segments) and cue_count > 0
+              and bool(ends) and max(ends) <= (probe or {}).get("duration", 0) + 0.05,
+              (cue_count, [len(seg.get("sentences") or []) for seg in segments], max(ends) if ends else None))
+        for name in ("project.dtl", "narration.m4a"):
+            check(f"E67 产物文件夹含 {name}", bool(folder) and os.path.exists(os.path.join(folder, name)))
+
+        # ② 取消：刚起就取消 → cancelled、不留 .partial、不在下载目录落文件夹
+        cancelled = bridge("POST", "/explainer/start", body={"title": "EVAL-E67-cancel", "storyboard": storyboard})
+        cancel_id = cancelled.get("id")
+        bridge("POST", "/explainer/cancel", body={"id": cancel_id})
+        state2 = wait_terminal(cancel_id, timeout=90) if cancel_id else {}
+        downloads = os.path.expanduser("~/Downloads")
+        leftovers = [name for name in os.listdir(downloads) if name.startswith("Explainer_EVAL-E67-cancel")]
+        work_left = [name for name in os.listdir(tempfile.gettempdir())
+                     if cancel_id and name == "desire-explainer-" + cancel_id]
+        check("E67 取消 → cancelled、无 .partial、下载目录无残留",
+              state2.get("state") == "cancelled" and not leftovers and not work_left,
+              {k: state2.get(k) for k in ("state", "detail", "error")} | {"leftovers": leftovers})
+
+        # ③ 失败约定：没有该语言的系统语音 / storyboard 不是 JSON / 未知 id 都是 Error:；列清单不是 Error
+        reply3, trace3 = imgscript_run("e67b.json", [
+            {"tool": "makeExplainer", "args": {"storyboard": storyboard, "language": "zz-ZZ"}},
+            {"tool": "makeExplainer", "args": {"storyboard": "not json at all"}},
+            {"tool": "explainerStatus", "args": {"id": "00000000-0000-0000-0000-000000000000"}},
+            {"tool": "explainerStatus", "args": {}},
+        ])
+        results3 = [(s.get("result") or "") for s in trace3]
+        check("E67 失败回合不静默结束", reply3 == "IMGSCRIPT-DONE" and len(results3) == 4, (reply3, len(results3)))
+        check("E67 没有该语言的系统语音 → Error:",
+              len(results3) == 4 and results3[0].startswith("Error: No system voice for \"zz-ZZ\""), results3[:1])
+        check("E67 storyboard 不是 JSON → Error:",
+              len(results3) == 4 and results3[1].startswith("Error: storyboard is not valid JSON"), results3[1:2])
+        check("E67 未知任务 id → Error: No explainer job",
+              len(results3) == 4 and results3[2].startswith("Error: No explainer job"), results3[2:3])
+        check("E67 不带 id 的 explainerStatus 列清单（成功，不是 Error）",
+              len(results3) == 4 and not results3[3].startswith("Error:") and "EVAL-E67" in results3[3],
+              results3[3:4])
+
+        # ④ 模型调用次数 = 1：成片那一轮里带工具定义的请求只有"发工具调用"和"收尾"两次
+        #    （任务自己跑完，中途不再追问模型）。工程里的素材引用必须是最终路径。
+        check("E67 模型调用次数 = 1（任务自行完成，不再追问模型）", len(first_turn_requests) == 2, len(first_turn_requests))
+        # project.dtl 是 JSONEncoder 写的（正斜杠转义成 \/）——按 JSON 解析后比路径，别做子串匹配。
+        source_urls = []
+        if folder and os.path.exists(os.path.join(folder, "project.dtl")):
+            try:
+                project = json.load(open(os.path.join(folder, "project.dtl"), encoding="utf-8"))
+                source_urls = [clip.get("sourceURL") or ""
+                               for track in project.get("tracks", []) for clip in track.get("clips", [])]
+            except Exception:
+                source_urls = []
+        check("E67 project.dtl 引用产物目录里的素材（不是任务结束即清的临时目录）",
+              len(source_urls) == len(segments) + 1
+              and all(url.startswith("file://" + folder + "/") for url in source_urls),
+              (folder, source_urls[:2]))
+    finally:
+        if index is not None:
+            bridge("POST", "/close-tab", body={"index": index})
+        server.shutdown()
+        for path in produced:
+            shutil.rmtree(path, ignore_errors=True)
+
+
+def case_explainer_batch():
+    """E71 批量成片（v0.8.91 件 13，本地专属 EVAL_E71=1；离屏页面加载 + TTS + 导出）：
+    三源一批（第 2 个是无正文的空壳页）→ 两条成片 + manifest.json 标明失败原因、第 3 个
+    照常完成；没带分镜的来源按页面正文让旁路档案生成（用量进 manifest）；中途取消 →
+    已成保留、在做的拆掉、没开始的不留文件；全败不留目录；参数错误与工具面文本。"""
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    if not activate_bridge_app():
+        check("E71 实例在前台（浏览器端点可用）", False, "isActive=false")
+        return
+    if not IMG_FFMPEG:
+        check("E71 需要 ffmpeg/ffprobe（成片断言）", False, "未安装 ffmpeg")
+        return
+
+    marker = "E71MARK-" + RUN_TAG
+    story_log = "/tmp/eval-explainer-storyboard-requests.log"
+    open(story_log, "w").close()
+    page_text = ("这个页面用来验证批量成片。" + "讲解视频会把页面正文整理成几段旁白，每段配一张页面画面。" * 6
+                 + "要点甲：批量按来源串行成片。要点乙：一源失败不中断批次。要点丙：manifest 记录每个来源的结果。"
+                 + marker)
+
+    def page(title, body):
+        return ("<!doctype html><html><head><meta charset='utf-8'><title>" + title + "</title>"
+                "<style>body{margin:0;background:#c33;color:#fff;font:20px/1.6 sans-serif}"
+                "#top{background:#fff;color:#111;height:160px;padding:16px}article{padding:24px;width:900px}"
+                "</style></head><body>" + body + "</body></html>").encode()
+
+    class Page(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            route = self.path.split("?", 1)[0]
+            if route == "/two":
+                body = page("E71 two", "")            # 空壳页：标题在、正文没有
+            elif route == "/one":
+                body = page("E71 one", "<div id='top'>E71 TOP BLOCK</div><article>" + page_text + "</article>")
+            else:
+                body = page("E71 three", "<div id='top'>E71 TOP BLOCK</div><article>" + page_text + "</article>")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    supplied = {"length": 30, "canvas": "16:9", "segments": [
+        {"title": "开场", "narration": "这是第一条旁白，介绍页面主题。", "visual": {"type": "card", "bullets": ["三段", "自带分镜"]}},
+        {"title": "整屏", "narration": "第二条旁白看整页画面。", "visual": {"type": "screenshot"}},
+        {"title": "小结", "narration": "第三条旁白给出结论。演示结束。", "visual": {"type": "card"}},
+    ]}
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Page)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    origin = f"http://127.0.0.1:{server.server_address[1]}"
+    downloads = os.path.expanduser("~/Downloads")
+    produced = []
+
+    def wait_terminal(job_id, timeout=420, until=None):
+        state = {}
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            state = bridge("GET", "/explainer/status?id=" + job_id)
+            if until is not None:
+                if until(state):
+                    return state
+            elif str(state.get("state") or "") in ("done", "failed", "cancelled"):
+                return state
+            time.sleep(0.5)
+        return state
+
+    def brief(state):
+        return {k: state.get(k) for k in ("state", "detail", "error", "folder")}
+
+    try:
+        # ① 三源一批：生成 / 空壳 / 自带分镜
+        started = bridge("POST", "/explainer/start", body={
+            "title": "EVAL-E71", "sources": [
+                {"url": origin + "/one"},
+                {"url": origin + "/two"},
+                {"url": origin + "/three", "title": "E71 third", "storyboard": supplied}]})
+        counts = started.get("counts") or {}
+        check("E71 批量立刻回任务 id（不阻塞）",
+              started.get("ok") is True and bool(started.get("id")) and started.get("batch") is True
+              and counts.get("total") == 3 and counts.get("notStarted") == 3, started)
+        job = started.get("id")
+        if not job:
+            return
+        state = wait_terminal(job)
+        sources = state.get("sources") or [{}, {}, {}]
+        counts = state.get("counts") or {}
+        check("E71 批次终态 done（一源失败不中断批次）", state.get("state") == "done", brief(state))
+        check("E71 counts：3 源 / 2 成 / 1 败 / 0 未开始",
+              counts == {"total": 3, "done": 2, "failed": 1, "notStarted": 0}, counts)
+        first, second, third = sources[0], sources[1], sources[2]
+        check("E71 第 1 源：没带分镜 → 按正文生成 → done（mp4 落盘）",
+              first.get("state") == "done" and first.get("storyboard") == "generated"
+              and bool(first.get("video")) and os.path.exists(first.get("video") or ""),
+              brief(first) | {"storyboard": first.get("storyboard"), "video": first.get("video")})
+        check("E71 分镜生成的旁路用量进 manifest（321 / 45）",
+              first.get("usagePrompt") == 321 and first.get("usageCompletion") == 45,
+              (first.get("usagePrompt"), first.get("usageCompletion")))
+        check("E71 第 2 源：空壳页 → failed，原因写明没有正文、没有产物",
+              second.get("state") == "failed" and "no body text" in (second.get("error") or "")
+              and not second.get("video") and not second.get("folder"), brief(second))
+        check("E71 第 3 源：自带分镜 → supplied → done，标题用来源给的",
+              third.get("state") == "done" and third.get("storyboard") == "supplied"
+              and third.get("title") == "E71 third" and os.path.exists(third.get("video") or ""), brief(third))
+        folder = state.get("folder") or ""
+        manifest_path = state.get("manifest") or ""
+        if folder and os.path.basename(folder).startswith("Explainer_EVAL-E71_"):
+            produced.append(folder)
+        entries = sorted(os.listdir(folder)) if folder and os.path.isdir(folder) else []
+        check("E71 批次目录：manifest.json + 两个源子目录（失败源不留目录）",
+              "manifest.json" in entries and len(entries) == 3
+              and any(name.startswith("01-") for name in entries)
+              and any(name.startswith("03-") for name in entries)
+              and not any(name.startswith("02-") for name in entries), entries)
+        manifest = {}
+        if manifest_path and os.path.exists(manifest_path):
+            manifest = json.load(open(manifest_path, encoding="utf-8"))
+        rows = manifest.get("sources") or []
+        check("E71 manifest.json：state partial、逐源结果与状态接口一致",
+              manifest.get("state") == "partial" and [row.get("state") for row in rows] == ["done", "failed", "done"]
+              and "no body text" in (rows[1].get("error") if len(rows) > 1 else "")
+              and bool(rows) and os.path.exists(rows[0].get("video") or ""), manifest.get("state"))
+        probe = explainer_probe(first.get("video")) if first.get("video") else None
+        check("E71 第 1 源成片：1920×1080、含 48k 音轨",
+              bool(probe) and probe["width"] == 1920 and probe["height"] == 1080
+              and probe["hasAudio"] and str(probe["audioRate"]) == "48000", probe)
+        frame = explainer_frame(first.get("video"), at=0.5) if first.get("video") else None
+        average = [sum(frame[channel::3]) / len(frame[channel::3]) for channel in range(3)] if frame else None
+        check("E71 离屏页面真的渲染了：整屏段是页面底色（红底白块），不是空白",
+              average is not None and average[0] > 140 and average[0] - average[1] > 50,
+              [None if value is None else round(value, 1) for value in (average or [None] * 3)])
+        sub = first.get("folder") or ""
+        check("E71 源子目录是完整一套（mp4 / srt / project.dtl / narration.m4a / visuals）",
+              all(os.path.exists(os.path.join(sub, name)) for name in
+                  ("project.dtl", "narration.m4a", "visuals"))
+              and any(name.endswith(".srt") for name in (os.listdir(sub) if sub and os.path.isdir(sub) else [])),
+              sub)
+        story_requests = open(story_log, encoding="utf-8", errors="replace").read() if os.path.exists(story_log) else ""
+        # 片长：批次没显式给 → 提示词里是默认的 60（首跑这里写成 30，断言自己错了）。
+        check("E71 分镜提示词带页面正文、片长与语言",
+              marker in story_requests and "Length: 60 seconds" in story_requests
+              and "Language: zh-CN" in story_requests and story_requests.count("---") == 1,
+              story_requests[:300])
+
+        # ② 中途取消：第 1 源已成、第 2 源在做、第 3 源没开始
+        # 三个地址必须互不相同：同一地址会被去重（首跑这里 /three 写了两遍，批次只剩
+        # 2 源，rows[2] 越界把整支用例带崩）；页面服务忽略查询串。
+        cancel_started = bridge("POST", "/explainer/start", body={
+            "title": "EVAL-E71-cancel", "sources": [
+                {"url": origin + "/three", "storyboard": supplied},
+                {"url": origin + "/one", "storyboard": supplied},
+                {"url": origin + "/three?third=1", "storyboard": supplied}]})
+        cancel_job = cancel_started.get("id")
+        check("E71 取消批次起得来", bool(cancel_job), cancel_started)
+        if not cancel_job:
+            return
+
+        def second_running(current):
+            rows = current.get("sources") or []
+            return (len(rows) == 3 and rows[0].get("state") == "done" and rows[1].get("state") == "running")
+
+        wait_terminal(cancel_job, timeout=300, until=second_running)
+        bridge("POST", "/explainer/cancel", body={"id": cancel_job})
+        cancelled = wait_terminal(cancel_job, timeout=120)
+        rows = cancelled.get("sources") or [{}, {}, {}]
+        check("E71 取消 → 批次 cancelled", cancelled.get("state") == "cancelled", brief(cancelled))
+        check("E71 取消 → 已成的那条保留（目录与 mp4 都在）",
+              rows[0].get("state") == "done" and os.path.exists(rows[0].get("video") or "")
+              and os.path.isdir(rows[0].get("folder") or ""), rows[0])
+        check("E71 取消 → 在做的那条拆干净（cancelled、无产物目录）",
+              rows[1].get("state") == "cancelled" and not rows[1].get("video")
+              and not (rows[1].get("folder") and os.path.exists(rows[1].get("folder") or "")), rows[1])
+        check("E71 取消 → 没开始的那条标 notStarted", rows[2].get("state") == "notStarted", rows[2])
+        cancel_folder = cancelled.get("folder") or ""
+        if cancel_folder and os.path.basename(cancel_folder).startswith("Explainer_EVAL-E71-cancel"):
+            produced.append(cancel_folder)
+        entries = sorted(os.listdir(cancel_folder)) if cancel_folder and os.path.isdir(cancel_folder) else []
+        check("E71 取消 → 批次目录只剩已成的子目录 + manifest",
+              "manifest.json" in entries and len(entries) == 2
+              and any(name.startswith("01-") for name in entries), entries)
+        cancel_manifest_path = cancelled.get("manifest") or ""
+        cancel_manifest = json.load(open(cancel_manifest_path, encoding="utf-8")) if cancel_manifest_path and os.path.exists(cancel_manifest_path) else {}
+        check("E71 manifest 记下取消：cancelled / done, cancelled, notStarted",
+              cancel_manifest.get("state") == "cancelled"
+              and [row.get("state") for row in cancel_manifest.get("sources") or []] == ["done", "cancelled", "notStarted"],
+              cancel_manifest.get("state"))
+        work_left = [name for name in os.listdir(tempfile.gettempdir())
+                     if name == "desire-explainer-batch-" + cancel_job]
+        check("E71 取消 → 临时工作目录已清", not work_left, work_left)
+
+        # ③ 全败批次：终态 failed、不留批次目录；参数错误都在启动前回绝
+        failed = bridge("POST", "/explainer/start", body={
+            "title": "EVAL-E71-allfail", "sources": [{"url": origin + "/two"}, {"url": origin + "/two?again=1"}]})
+        state4 = wait_terminal(failed.get("id"), timeout=120) if failed.get("id") else {}
+        check("E71 全败批次：终态 failed、每源都有原因、没有批次目录",
+              state4.get("state") == "failed" and not state4.get("folder") and not state4.get("manifest")
+              and all("no body text" in (row.get("error") or "") for row in state4.get("sources") or [{"error": ""}]),
+              brief(state4))
+        check("E71 全败批次：下载目录无残留",
+              not [name for name in os.listdir(downloads) if name.startswith("Explainer_EVAL-E71-allfail")])
+        bad = [
+            ({"sources": []}, "No sources"),
+            ({"sources": [{"url": origin + "/n" + str(i)} for i in range(11)]}, "Too many sources (11)"),
+            ({"bookmarkFolder": "No such folder"}, "No bookmark folder named"),
+            ({"sources": ["file:///etc/hosts"]}, "No sources"),
+        ]
+        for body, expected in bad:
+            reply = bridge("POST", "/explainer/start", body=body)
+            check(f"E71 参数错误 → {expected}", str(reply.get("error") or "").startswith(expected), reply)
+
+        # ④ 工具面文本：批量回 "batch started"；explainerStatus 逐源列出状态与原因
+        reply, trace = imgscript_run("e71.json", [
+            {"tool": "makeExplainer", "args": {"title": "EVAL-E71-tool", "sources": [{"url": origin + "/two"}]}}])
+        result = (trace[0].get("result") or "") if trace else ""
+        id_match = re.search(r'explainerStatus \{id: "([0-9a-fA-F-]{36})"\}', result)
+        check("E71 工具面：makeExplainer 批量回 'batch started' + 来源数",
+              reply == "IMGSCRIPT-DONE" and re.search(r"Explainer batch started: [0-9a-fA-F]{8} — 1 sources", result) is not None,
+              result[:220])
+        state5 = wait_terminal(id_match.group(1), timeout=120) if id_match else {}
+        reply6, trace6 = imgscript_run("e71b.json", [
+            {"tool": "explainerStatus", "args": {"id": id_match.group(1) if id_match else ""}}])
+        listing = (trace6[0].get("result") or "") if trace6 else ""
+        check("E71 工具面：explainerStatus 逐源列出失败原因",
+              state5.get("state") == "failed" and "sources (1)" in listing and "FAILED" in listing
+              and "no body text" in listing, listing[:300])
+    finally:
+        server.shutdown()
+        for path in produced:
+            shutil.rmtree(path, ignore_errors=True)
+
 
 def case_bypass_accounting():
     """E68 旁路记账补全（v0.8.91 件 8，本地专属 EVAL_E68=1）：假端点每次响应都带
@@ -5044,6 +5583,8 @@ CASES = [("E1 plain-echo", case_plain_echo),
          ("E55 psd-import（本地专属，EVAL_E55=1 开启）", case_psd_import_agent),
          ("E68 bypass-accounting（本地专属，EVAL_E68=1 开启）", case_bypass_accounting),
          ("E69 capture-contract（本地专属，EVAL_E69=1 开启；浏览器用例）", case_capture_contract),
+         ("E67 explainer-contract（本地专属，EVAL_E67=1 开启；浏览器 + TTS + 导出）", case_explainer_contract),
+         ("E71 explainer-batch（本地专属，EVAL_E71=1 开启；离屏页面 + TTS + 导出）", case_explainer_batch),
          # E44 必须排在最后：桥模拟的压力标志是单向的（governor 停在 paused）。
          ("E44 memory-pressure-sweep（本地专属，EVAL_E44=1 开启；必须最后跑）",
           case_memory_pressure_sweep)]
@@ -5149,7 +5690,8 @@ def main():
                         # CI 会原样去跑这些要浏览器/编辑器/内存压力的用例（E69 写作时发现）。
                         case_resource_tools, case_memory_pressure_sweep, case_refine_select_agent,
                         case_preset_snapshot_agent, case_batch_job_agent, case_psd_import_agent,
-                        case_bypass_accounting, case_capture_contract):
+                        case_bypass_accounting, case_capture_contract, case_explainer_contract,
+                        case_explainer_batch):
                 gate = {case_video_keyframes: "EVAL_E56", case_video_color: "EVAL_E57",
                         case_video_title: "EVAL_E58", case_video_contract: "EVAL_E59",
                         case_video_canvas: "EVAL_E60", case_video_blend_image: "EVAL_E61",
@@ -5160,7 +5702,9 @@ def main():
                         case_preset_snapshot_agent: "EVAL_E53", case_batch_job_agent: "EVAL_E54",
                         case_psd_import_agent: "EVAL_E55", case_memory_pressure_sweep: "EVAL_E44",
                         case_bypass_accounting: "EVAL_E68",
-                        case_capture_contract: "EVAL_E69"}[case]
+                        case_capture_contract: "EVAL_E69",
+                        case_explainer_contract: "EVAL_E67",
+                        case_explainer_batch: "EVAL_E71"}[case]
                 if os.environ.get(gate) != "1":
                     results.append((name + f" — CI 跳过（本地 {gate}=1 运行）", True, ""))
                     continue

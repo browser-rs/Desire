@@ -97,6 +97,7 @@ nonisolated enum PageContextMenuModel {
             .item(id: "page.share"),
             .item(id: "page.fullPagePNG"),
             .item(id: "page.fullPagePDF"),
+            .item(id: "page.makeExplainer"),
             .item(id: "page.print"),
             .separator,
             .item(id: "page.inspect"),
@@ -146,6 +147,7 @@ nonisolated enum PageContextMenuModel {
         case "page.share": String(localized: "Share Page…")
         case "page.fullPagePNG": String(localized: "Full-Page Screenshot (PNG)")
         case "page.fullPagePDF": String(localized: "Full Page PDF…")
+        case "page.makeExplainer": String(localized: "Explain This Page as Video…")
         case "page.print": String(localized: "Print…")
         case "page.inspect": String(localized: "Inspect Element")
         default: id

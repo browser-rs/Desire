@@ -152,6 +152,9 @@ nonisolated enum ToolRisk: Int, Comparable {
         "researchDocuments",
         // Reads back an already-stored tool result (session memory, read-only)
         "getToolResult",
+        // 讲解视频任务查询（v0.8.91 件 12）：只读本进程的任务台账；makeExplainer 写文件 +
+        // 起后台任务，走默认 sideEffect。
+        "explainerStatus",
         // Self-critique (one extra model call; changes nothing)
         "reflect",
     ]

@@ -59,6 +59,7 @@ editImage
 editTimeline
 editVideoPro
 executeJS
+explainerStatus
 exportDocument
 exportPageAsPDF
 exportPageAsWebArchive
@@ -135,6 +136,7 @@ listWindows
 listWorkflows
 listWorkspaces
 lookImageFile
+makeExplainer
 manageBatchDownloads
 markArticleRead
 mcpGetPrompt

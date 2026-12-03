@@ -128650,6 +128650,75 @@
           }
         }
       }
+    },
+    "Explain This Page as Video…":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Explain This Page as Video…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"把这个页面做成讲解视频…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"把這個頁面做成講解影片…"
+          }
+        }
+      }
+    },
+    "Make Explainer Video…":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Make Explainer Video…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"制作讲解视频…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"製作講解影片…"
+          }
+        }
+      }
+    },
+    "Make a 60-second explainer video of this page (%@). Read the page first, then call makeExplainer once with a storyboard of 4–8 segments (narration in my language, visuals from the page). Tell me where the files are when it finishes.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Make a 60-second explainer video of this page (%@). Read the page first, then call makeExplainer once with a storyboard of 4–8 segments (narration in my language, visuals from the page). Tell me where the files are when it finishes."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"给这个页面（%@）做一条 60 秒的讲解视频。先读懂页面，然后只调用一次 makeExplainer 提交 4–8 段的分镜（旁白用我的语言，画面取自页面）。完成后告诉我文件在哪里。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"給這個頁面（%@）做一條 60 秒的講解影片。先讀懂頁面，然後只呼叫一次 makeExplainer 提交 4–8 段的分鏡（旁白用我的語言，畫面取自頁面）。完成後告訴我檔案在哪裡。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

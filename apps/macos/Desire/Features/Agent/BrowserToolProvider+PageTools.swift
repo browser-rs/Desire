@@ -184,6 +184,11 @@ extension BrowserToolProvider {
             return Self.pinImageTool(args)
         case "recordGIF":
             return await Self.recordGIFTool(args)
+        case "makeExplainer":
+            // 讲解视频（v0.8.91 件 12）：立刻回任务 id；实现在 +ExplainerTools。
+            return Self.makeExplainerTool(args, webView: webView, conversationID: ownerSession?.conversationId)
+        case "explainerStatus":
+            return Self.explainerStatusTool(args)
         case "screenshotElement":
             // Close-up vision capture of ONE element (charts, icon grids,
             // embedded widgets) — sharper than a full-viewport screenshot.

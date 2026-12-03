@@ -183,6 +183,9 @@ enum PageContextMenu {
             CommandBus.shared.send(.fullPageScreenshotPNG)
         case "page.fullPagePDF":
             CommandBus.shared.send(.fullPageScreenshot)
+        case "page.makeExplainer":
+            // 交给 Agent：它读完页面后调一次 makeExplainer（后台任务，完成有备注与通知）。
+            ExplainerComposer.shared.handOffToAgent()
         case "page.print":
             CommandBus.shared.send(.printPage)
         case "page.inspect":

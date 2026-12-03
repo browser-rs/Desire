@@ -102,4 +102,6 @@ enum ScreenshotResult: Sendable {
     case copied
     /// 保存失败（磁盘满/权限）——不再 runModal 冻结全 app，走 toast。
     case failed(String)
+    /// 选区已贴到屏幕（v0.8.91 件 2，PinStore）。
+    case pinned
 }

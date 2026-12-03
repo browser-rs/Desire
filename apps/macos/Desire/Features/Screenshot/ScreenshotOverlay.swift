@@ -26,6 +26,8 @@ struct ScreenshotToolbar: View {
     let onRedraw: () -> Void
     let onSave: () -> Void
     let onCopy: () -> Void
+    /// 选区贴到屏幕（v0.8.91 件 2）：不落盘、不进剪贴板，直接钉成置顶浮窗。
+    let onPin: () -> Void
     let onCancel: () -> Void
     let onOCR: () -> Void
     /// 选区 → 分享卡（v0.7.25）：首屏裁剪图 + 页标题/域名合成白卡存下载目录。
@@ -86,6 +88,7 @@ struct ScreenshotToolbar: View {
                 actionButton(icon: "rectangle.on.rectangle.angled", help: "分享卡（选区 + 页标题）", action: onShareCard, enabled: true)
                 actionButton(icon: "square.and.arrow.down", help: "Save", action: onSave, enabled: true)
                 actionButton(icon: "doc.on.doc", help: "Copy", action: onCopy, enabled: true)
+                actionButton(icon: "pin", help: "Pin to Screen", action: onPin, enabled: true)
             }
             HStack(spacing: 4) {
                 ForEach(ScreenshotColor.palette, id: \.self) { color in

@@ -392,6 +392,13 @@ SOURCES=(
   apps/macos/Desire/Features/ImagePro/ImageCanvasGeometry.swift
   apps/macos/Desire/Features/Browsing/CubeLUTCore.swift
   apps/macos/Desire/Features/ImagePro/ImageAICore.swift
+  apps/macos/Desire/Features/Screenshot/LongImagePolicy.swift
+  apps/macos/Desire/Features/Screenshot/WindowPickCore.swift
+  apps/macos/Desire/Features/Screenshot/PinGeometry.swift
+  apps/macos/Desire/Features/Screenshot/GIFPolicy.swift
+  apps/macos/Desire/Features/Screenshot/GIFEncoder.swift
+  apps/macos/Desire/Features/Browsing/PageContextMenuModel.swift
+  apps/macos/Desire/Features/Browsing/AudioTabCenterCore.swift
   tests/main.swift
 )
 swiftc -o "$OUT" "${SOURCES[@]}"

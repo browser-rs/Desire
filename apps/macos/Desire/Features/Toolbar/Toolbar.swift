@@ -22,10 +22,17 @@ struct Toolbar: View {
         let resetZoom: () -> Void
         let toggleReader: () -> Void
         let captureFullPage: () -> Void
+        let captureFullPagePNG: () -> Void
         let captureFullPageToBooks: () -> Void
         let showFeeds: () -> Void
         let subscribeFeed: (String) -> Void
         let captureScreenshot: () -> Void
+        let captureScreenshotWindow: () -> Void
+        /// 出声标签中心（v0.8.91 件 6）：扬声器菜单的四个动作。
+        let jumpToAudioTab: (Tab) -> Void
+        let pauseAudioTab: (Tab) -> Void
+        let toggleAudioTabMute: (Tab) -> Void
+        let pauseAllAudio: () -> Void
         let addToReadingList: (_ title: String, _ url: String) -> Void
         let togglePictureInPicture: () -> Void
         let toggleResponsiveMode: () -> Void
@@ -88,6 +95,8 @@ struct Toolbar: View {
     let passwordStore: PasswordStore
     /// 同步状态点（v0.7.25 可发现性）：只读 store 的发布状态。
     @ObservedObject var syncStore: SyncStore
+    /// 出声标签中心（v0.8.91 件 6）：非空时工具栏右侧出现扬声器菜单。
+    @ObservedObject var audioCenter: AudioTabCenter
     /// Dev-tools toggle tint. Passed as a plain Bool (refreshed by the parent
     /// when `toggleDevTools()` flips the panel flag) instead of observing the
     /// whole DevToolsStore — otherwise every console message / network event
@@ -1008,6 +1017,14 @@ struct Toolbar: View {
 
     private var trailingButtons: some View {
         HStack(spacing: 6) {
+            // 有标签在出声才出现（不占固定槽位、不改默认布局）。
+            if !audioCenter.audible.isEmpty {
+                SpeakerMenu(center: audioCenter, actions: SpeakerMenu.Actions(
+                    jump: actions.jumpToAudioTab,
+                    pause: actions.pauseAudioTab,
+                    toggleMute: actions.toggleAudioTabMute,
+                    pauseAll: actions.pauseAllAudio))
+            }
             DPPBadge(state: browserState, accent: appAccent)
             ForEach(toolbarLayout.visibleOrder()) { item in
                 optionalButton(item)
@@ -1169,6 +1186,7 @@ struct Toolbar: View {
                 moreMenuItem("Zoom Out", "minus.magnifyingglass", shortcut: "⌘-") { actions.zoomOut() }
                 moreMenuItem("Reset Zoom", "1.magnifyingglass", shortcut: "⌘0") { actions.resetZoom() }
                 moreMenuItem("Print…", "printer", shortcut: "⌘P") { actions.printPage() }
+                moreMenuItem("Full Page PNG…", "photo.on.rectangle", shortcut: "⌃⇧⌘5") { actions.captureFullPagePNG() }
                 moreMenuItem("Full Page PDF…", "photo.on.rectangle.angled") { actions.captureFullPage() }
                 moreMenuItem("Save PDF to Books", "books.vertical") { actions.captureFullPageToBooks() }
                 moreMenuItem("Feeds…", "antenna.radiowaves.left.and.right") { actions.showFeeds() }
@@ -1178,6 +1196,7 @@ struct Toolbar: View {
                     }
                 }
                 moreMenuItem("Screenshot Region…", "crop", shortcut: "⇧⌘5") { actions.captureScreenshot() }
+                moreMenuItem("Screenshot Window…", "macwindow", shortcut: "⌃⇧⌘6") { actions.captureScreenshotWindow() }
             }
             moreMenuSection("Tools") {
                 moreMenuItem("Translate…", "translate") { actions.toggleTranslate() }

@@ -68,8 +68,12 @@ struct CommandDispatcher {
         var printPage: () -> Void
         var savePage: () -> Void
         var startScreenshot: () -> Void
+        var startScreenshotWindow: () -> Void
+        var pinClipboardImage: () -> Void
+        var recordGIF: (Int) -> Void
         var toggleDevTools: () -> Void
         var captureFullPage: () -> Void
+        var captureFullPagePNG: () -> Void
         var focusUrlBar: () -> Void
         var openFile: () -> Void
         var closeWindow: () -> Void
@@ -196,6 +200,9 @@ struct CommandDispatcher {
                 actions.clearUrlFocus()
                 tabManager.selectTab(at: index)
             }
+
+        case .pauseAllTabs:
+            for tab in tabManager.tabs where tab.browser.isPlayingAudio { tab.pausePlayingMedia() }
 
         case .toggleResponsiveMode:
             if let tab = tabManager.selectedTab {
@@ -349,6 +356,12 @@ struct CommandDispatcher {
 
         case .screenshot:
             actions.startScreenshot()
+        case .screenshotWindow:
+            actions.startScreenshotWindow()
+        case .pinClipboardImage:
+            actions.pinClipboardImage()
+        case .recordGIF(let fps):
+            actions.recordGIF(fps)
         case .restoreArchivedSession:
             restoreArchivedSession()
 
@@ -389,6 +402,9 @@ struct CommandDispatcher {
 
         case .fullPageScreenshot:
             actions.captureFullPage()
+
+        case .fullPageScreenshotPNG:
+            actions.captureFullPagePNG()
 
         case .openLocation:
             actions.focusUrlBar()

@@ -1,11 +1,17 @@
 import AppKit
 import Foundation
+import UniformTypeIdentifiers
+import WebKit
 
-/// 右键增强宿主菜单（v0.8.31 批次一）：注入脚本拦下图片/链接/选区的原生
-/// 菜单并上报目标，这里组 NSMenu 在鼠标处弹出。
-/// - 图片：用 Desire 编辑（下载进图片编辑器）/ 反向搜索四引擎 / 新标签打开 / 复制地址
-/// - 链接：复制为 Markdown / 新标签打开 / 复制链接地址
-/// - 选区：复制为 Markdown（[选区](页面地址)）
+/// 右键增强宿主菜单（v0.8.31 批次一；v0.8.91 件 5 补全）：注入脚本拦下图片/链接/
+/// 选区/页面空白处的原生菜单并上报目标，这里按 `PageContextMenuModel.entries(for:)`
+/// 组 NSMenu 在鼠标处弹出并执行动作。
+/// - 图片：用 Desire 编辑 / Agent 修图 / 反向搜索 / 新标签 / 复制地址 / 复制图片 /
+///   存储为… / 共享… / 加入 VideoPro / 发到手机
+/// - 链接：复制为 Markdown / 新标签 / 新窗口 / 复制地址 / 共享… / 发到手机
+/// - 选区：复制为 Markdown / 用默认引擎搜索 / 翻译 / 共享… / 发到手机 / 工具箱
+/// - 页面空白处：返回 / 前进 / 重新加载 / 共享… / 整页截图 / 整页 PDF / 打印 / 检查元素
+/// 条目表与文案在 `PageContextMenuModel`（纯逻辑，进 harness）；这里只有"弹出 + 执行"。
 @MainActor
 enum PageContextMenu {
 
@@ -23,96 +29,244 @@ enum PageContextMenu {
         var hasSelection: Bool { !selection.isEmpty }
     }
 
-    /// 反向搜索引擎（名称 + 上传 URL 模板，%@ = 转义后的图片地址）。
-    static let reverseEngines: [(String, String)] = [
-        ("Google Lens", "https://lens.google.com/uploadbyurl?url=%@"),
-        ("Bing Visual", "https://www.bing.com/images/search?q=imgurl:%@&view=detailv2&iss=sbi"),
-        ("Yandex", "https://yandex.com/images/search?rpt=imageview&url=%@"),
-        ("SauceNAO", "https://saucenao.com/search.php?url=%@"),
-    ]
-
     // MARK: - 弹出
 
-    static func show(_ info: Info) {
-        let menu = NSMenu()
-        menu.autoenablesItems = false
+    /// 自动化干跑（仅桥 `POST /contextmenu/dryrun` 置位）：菜单是模态跟踪，无人值守
+    /// 下弹出就会挂住主线程——干跑时只把上报的目标记进 `recorded`，不弹菜单。
+    static var dryRun = false
+    static private(set) var recorded: [Info] = []
 
-        if info.hasImage {
-            menu.addItem(item(String(localized: "Edit with Desire"), action: {
-                editImage(urlString: info.imageUrl, pageURLString: info.pageUrl)
-            }))
-            menu.addItem(item(String(localized: "Ask Agent to Fix This Image"), action: {
-                askAgentFixImage(urlString: info.imageUrl, pageURLString: info.pageUrl)
-            }))
-            let search = NSMenu(title: String(localized: "Reverse Search"))
-            for (name, template) in reverseEngines {
-                search.addItem(item(name) {
-                    openInNewTab(template.replacingOccurrences(
-                        of: "%@",
-                        with: URL(string: info.imageUrl)?.absoluteString
-                            .addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""))
-                })
-            }
-            let searchItem = NSMenuItem(title: String(localized: "Reverse Search"), action: nil, keyEquivalent: "")
-            searchItem.submenu = search
-            menu.addItem(searchItem)
-            menu.addItem(.separator())
-            menu.addItem(item(String(localized: "Open Image in New Tab")) {
-                openInNewTab(info.imageUrl)
-            })
-            menu.addItem(item(String(localized: "Copy Image Address")) {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(info.imageUrl, forType: .string)
-            })
-            menu.addItem(item(String(localized: "Send Image to Phone")) {
-                sendToPhone(title: info.pageUrl, url: info.imageUrl, text: nil, kind: "image")
-            })
-        } else if info.hasLink {
-            menu.addItem(item(String(localized: "Copy Link as Markdown")) {
-                let text = info.linkText.isEmpty
-                    ? (URL(string: info.linkUrl)?.host ?? info.linkUrl)
-                    : info.linkText
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString("[\(text)](\(info.linkUrl))", forType: .string)
-            })
-            menu.addItem(item(String(localized: "Open Link in New Tab")) {
-                openInNewTab(info.linkUrl)
-            })
-            menu.addItem(item(String(localized: "Copy Link Address")) {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(info.linkUrl, forType: .string)
-            })
-            menu.addItem(item(String(localized: "Send Link to Phone")) {
-                sendToPhone(title: info.linkText.isEmpty ? info.linkUrl : info.linkText,
-                            url: info.linkUrl, text: nil, kind: "link")
-            })
-        } else if info.hasSelection {
-            menu.addItem(item(String(localized: "Copy Selection as Markdown")) {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(
-                    "[\(info.selection)](\(info.pageUrl))", forType: .string)
-            })
-            let toolbox = NSMenu(title: String(localized: "Use in Toolbox"))
-            for tool in ToolboxLauncher.textTools {
-                toolbox.addItem(item(tool.title) {
-                    ToolboxLauncher.open(tool, text: info.selection)
-                })
-            }
-            let toolboxItem = NSMenuItem(title: String(localized: "Use in Toolbox"),
-                                         action: nil, keyEquivalent: "")
-            toolboxItem.submenu = toolbox
-            menu.addItem(.separator())
-            menu.addItem(item(String(localized: "Send Selection to Phone")) {
-                sendToPhone(title: info.pageUrl, url: info.pageUrl,
-                            text: info.selection, kind: "selection")
-            })
-            menu.addItem(.separator())
-            menu.addItem(toolboxItem)
-        } else {
+    static func clearRecorded() {
+        recorded = []
+    }
+
+    static func show(_ info: Info) {
+        guard !dryRun else {
+            recorded.append(info)
+            if recorded.count > 32 { recorded.removeFirst() }
             return
         }
-
+        let model = PageContextMenuModel.Info(imageUrl: info.imageUrl, linkUrl: info.linkUrl,
+                                              linkText: info.linkText, selection: info.selection,
+                                              pageUrl: info.pageUrl)
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        for entry in PageContextMenuModel.entries(for: model) {
+            menu.addItem(menuItem(for: entry, info: info))
+        }
         menu.popUp(positioning: nil, at: NSPoint(x: info.screenX, y: info.screenY), in: nil)
+    }
+
+    private static func menuItem(for entry: PageContextMenuModel.Entry, info: Info) -> NSMenuItem {
+        switch entry {
+        case .separator:
+            return NSMenuItem.separator()
+        case .item(let id, let submenu):
+            // 局部变量别叫 menuItem——会遮住本函数自己的名字（递归建子菜单时就调不到了）。
+            let entryItem = NSMenuItem(title: PageContextMenuModel.title(for: id), action: nil, keyEquivalent: "")
+            if let submenu, !submenu.isEmpty {
+                let child = NSMenu(title: entryItem.title)
+                child.autoenablesItems = false
+                for sub in submenu {
+                    child.addItem(menuItem(for: sub, info: info))
+                }
+                entryItem.submenu = child
+                return entryItem
+            }
+            if id == "selection.toolbox" {
+                // 工具箱条目是动态的（ToolboxLauncher.textTools），模型里只占位。
+                let toolbox = NSMenu(title: entryItem.title)
+                for tool in ToolboxLauncher.textTools {
+                    toolbox.addItem(item(tool.title) {
+                        ToolboxLauncher.open(tool, text: info.selection)
+                    })
+                }
+                entryItem.submenu = toolbox
+                return entryItem
+            }
+            entryItem.target = MenuTarget.shared
+            entryItem.action = #selector(MenuTarget.run(_:))
+            entryItem.representedObject = { perform(id: id, info: info) }
+            entryItem.isEnabled = true
+            return entryItem
+        }
+    }
+
+    // MARK: - 动作（id → 既有函数；不另起实现）
+
+    private static func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    private static func perform(id: String, info: Info) {
+        switch id {
+        case "image.edit":
+            editImage(urlString: info.imageUrl, pageURLString: info.pageUrl)
+        case "image.agentFix":
+            askAgentFixImage(urlString: info.imageUrl, pageURLString: info.pageUrl)
+        case "image.openNewTab":
+            openInNewTab(info.imageUrl)
+        case "image.copyAddress":
+            copy(info.imageUrl)
+        case "image.copy":
+            downloadForEdit(urlString: info.imageUrl, pageURLString: info.pageUrl) { destination, _ in
+                guard let image = NSImage(contentsOf: destination) else {
+                    toast(String(localized: "Could not read this image"))
+                    return
+                }
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.writeObjects([image])
+            }
+        case "image.saveAs":
+            downloadForEdit(urlString: info.imageUrl, pageURLString: info.pageUrl) { destination, displayName in
+                let panel = NSSavePanel()
+                panel.allowedContentTypes = [UTType(filenameExtension: destination.pathExtension) ?? .image]
+                panel.nameFieldStringValue = displayName
+                panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+                guard panel.runModal() == .OK, let target = panel.url else { return }
+                try? FileManager.default.removeItem(at: target)
+                do {
+                    try FileManager.default.copyItem(at: destination, to: target)
+                } catch {
+                    toast(error.localizedDescription)
+                }
+            }
+        case "image.share":
+            downloadForEdit(urlString: info.imageUrl, pageURLString: info.pageUrl) { destination, _ in
+                showSharePicker(items: [destination])
+            }
+        case "image.addToVideoPro":
+            downloadForEdit(urlString: info.imageUrl, pageURLString: info.pageUrl) { destination, _ in
+                addToVideoPro(destination)
+            }
+        case "image.sendToPhone":
+            sendToPhone(title: info.pageUrl, url: info.imageUrl, text: nil, kind: "image")
+
+        case "link.copyMarkdown":
+            let text = info.linkText.isEmpty ? (URL(string: info.linkUrl)?.host ?? info.linkUrl) : info.linkText
+            copy("[\(text)](\(info.linkUrl))")
+        case "link.openNewTab":
+            openInNewTab(info.linkUrl)
+        case "link.openNewWindow":
+            openInNewWindow(info.linkUrl)
+        case "link.copyAddress":
+            copy(info.linkUrl)
+        case "link.share":
+            guard let url = URL(string: info.linkUrl) else { return }
+            showSharePicker(items: [url])
+        case "link.sendToPhone":
+            sendToPhone(title: info.linkText.isEmpty ? info.linkUrl : info.linkText,
+                        url: info.linkUrl, text: nil, kind: "link")
+
+        case "selection.copyMarkdown":
+            copy("[\(info.selection)](\(info.pageUrl))")
+        case "selection.search":
+            search(info.selection)
+        case "selection.translate":
+            translate(info.selection)
+        case "selection.share":
+            showSharePicker(items: [info.selection])
+        case "selection.sendToPhone":
+            sendToPhone(title: info.pageUrl, url: info.pageUrl, text: info.selection, kind: "selection")
+
+        case "page.back":
+            CommandBus.shared.send(.goBack)
+        case "page.forward":
+            CommandBus.shared.send(.goForward)
+        case "page.reload":
+            CommandBus.shared.send(.reload)
+        case "page.share":
+            guard let url = URL(string: info.pageUrl) else { return }
+            showSharePicker(items: [url])
+        case "page.fullPagePNG":
+            CommandBus.shared.send(.fullPageScreenshotPNG)
+        case "page.fullPagePDF":
+            CommandBus.shared.send(.fullPageScreenshot)
+        case "page.print":
+            CommandBus.shared.send(.printPage)
+        case "page.inspect":
+            CommandBus.shared.send(.inspectElement)
+
+        default:
+            // 反向搜索的四个引擎：id 形如 image.reverse.<engine>。
+            let engine = PageContextMenuModel.reverseEngines.first { id == "image.reverse.\($0.id)" }
+            guard let engine else { return }
+            let encoded = URL(string: info.imageUrl)?.absoluteString
+                .addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+            openInNewTab(engine.template.replacingOccurrences(of: "%@", with: encoded))
+        }
+    }
+
+    /// 系统分享面板（与工具栏分享按钮同款），锚在当前网页视图中部。
+    private static func showSharePicker(items: [Any]) {
+        guard let view = TabSessionCoordinator.shared.activeTabManager?.selectedTab?.browser.webView else { return }
+        let picker = NSSharingServicePicker(items: items)
+        let rect = NSRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+        picker.show(relativeTo: rect, of: view, preferredEdge: .minY)
+    }
+
+    /// 用默认搜索引擎搜选区（地址栏同一套解析与模板）。
+    private static func search(_ text: String) {
+        guard let settings = AppState.live?.settings,
+              let url = URLResolution.searchURL(query: text, target: URLResolution.defaultTarget(settings)) else { return }
+        openInNewTab(url.absoluteString)
+    }
+
+    /// 翻译选区：走划词卡的同一旁路管道（旁路档案优先），译文复制到剪贴板并提示。
+    private static func translate(_ text: String) {
+        Task { @MainActor in
+            do {
+                let result = try await SelectionAssistService.stream(
+                    text: text, mode: .translate, onDelta: { _ in },
+                    onUsage: { prompt, completion, model in
+                        AgentSessionStore.recordBypassUsage(kind: "selectionAssist", prompt: prompt,
+                                                            completion: completion, model: model)
+                    })
+                copy(result)
+                toast(String(format: String(localized: "Translation copied: %@"), String(result.prefix(120))))
+            } catch {
+                toast(error.localizedDescription)
+            }
+        }
+    }
+
+    /// 新窗口打开链接：先开窗，新窗的首标签要到下一拍才登记——晚一帧再导航
+    /// （导航失败只是留在新标签页，不丢数据）。
+    private static func openInNewWindow(_ urlString: String) {
+        guard let url = URL(string: urlString) else { return }
+        CommandBus.shared.send(.newWindow)
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(350))
+            TabSessionCoordinator.shared.activeTabManager?.selectedTab?.browser.webView
+                .load(URLRequest(url: url))
+        }
+    }
+
+    /// 加入 VideoPro（图片片段，默认 3 秒）：编辑器已开就直接加；没开就在新标签
+    /// 打开 VideoPro，等会话登记后再加。
+    private static func addToVideoPro(_ file: URL) {
+        let add: @MainActor (VideoEditorStore) -> Void = { store in
+            Task { @MainActor in
+                let result = await VideoProCommands.apply(["action": "addimage", "path": file.path], store: store)
+                if let error = result["error"] as? String { toast(error) }
+            }
+        }
+        if let store = VideoEditorStore.active {
+            add(store)
+            return
+        }
+        TabSessionCoordinator.shared.activeTabManager?.addTab(url: "desire://tools/videoEditor")
+        Task { @MainActor in
+            for _ in 0..<24 {
+                try? await Task.sleep(for: .milliseconds(250))
+                if let store = VideoEditorStore.active {
+                    add(store)
+                    return
+                }
+            }
+            toast(String(localized: "Could not open VideoPro"))
+        }
     }
 
     private static func item(_ title: String, action: @escaping () -> Void) -> NSMenuItem {

@@ -1,3 +1,17 @@
+## [Unreleased]
+### Removed
+
+- 快捷键设置里的「Toggle Full Screen ⌃⌘F」：全屏菜单项有意沿用系统自带的那一条（标题随全屏状态自动切换），这条映射没有任何菜单项消费——设置页里摆着一个改了不生效的开关。
+
+### Added
+
+- 整页截图（PNG 长图）：菜单「整页截图（PNG）」（默认 ⌃⇧⌘5，可改键）把整页存成 PNG，存进截图目录、首张自动在当前标签打开；短页 2×、超过 20000px 降 1×、再长则均分成多张（`-01/-02`）。此前菜单里的 "Full-Page Screenshot" 存的其实是 PDF——该项改名「整页 PDF…」。**分片截取**：PDF 单页规格上限是 14400pt（200in），`createPDF` 超出部分会被静默截掉，更长的页面现在临时上移文档逐片出 PDF 再拼回；fixed/sticky 元素只在页首保留一次，截完还原页面状态；截前先等页面高度稳定（≤1.5s），截完仍在长的页面回执标 `truncated`（懒加载/无限滚动只含已加载内容）。桥 `POST /screenshot/fullpage {format:"png"}` 返回文件与尺寸；Agent 新增 `screenshotFullPage`（产物进下载目录、回路径与降档/分段/截断说明）。整页 PDF 路径仍受 14400pt 规格限制。
+- 贴图：把图片钉在屏幕上（截图工具条「贴到屏幕」、菜单「把剪贴板图片贴到屏幕」⌃⌥⌘V）。非激活浮窗——置顶、跨 Space、全屏之上可见，点/拖/滚轮都不抢正在用的应用的焦点；拖动移动、滚轮缩放（光标为锚）、⌘滚轮调不透明度、双击收成边缘小方块、右键菜单（复制/另存/识别文字/取色/旋转/不透明度/收起/关闭）。桥 `GET /pins`、`POST /pins`（create/update/close/closeAll）、`POST /pins/ocr`、`POST /pins/color`。贴图是临时物，跨重启不恢复。
+- 窗口截图（⌃⇧⌘6 / 菜单「Screenshot Window…」）：悬停高亮选窗口、点击截取单窗口（不含阴影），进同一个标注工具条；区域截图里按 Space 可切到窗口模式。桥 `GET /capture/status`、`GET /capture/windows`、`POST /capture/pick`、`POST /screenshot/window`。需要「屏幕录制」权限。
+- GIF 录制（菜单 File › Record GIF，10/15/20 帧/秒，⌃⇧⌘7）：点窗口或拖框选区域 → 悬浮条显示计时/帧数，停止或满 30 秒自动收尾 → 产物存下载目录，悬浮条上可复制/在访达中显示。长边封顶 1280；装了 ffmpeg 先做两遍调色（palettegen/paletteuse），没装走 ImageIO；帧延时取真实时间戳之差，停住不动的画面只占一帧；先写 `.partial.gif` 成功才改名。桥 `GET /gif/status`、`POST /gif/start|stop|cancel|record`。需要「屏幕录制」权限。
+- 右键菜单补全：图片加「复制图片 / 存储为… / 共享… / 加入 VideoPro」；链接加「在新窗口打开 / 共享链接…」；选区加「用默认搜索引擎搜索 / 翻译（译文进剪贴板）/ 共享选区…」；**页面空白处**现在也接管（返回 / 前进 / 重新加载 / 共享页面… / 整页截图 PNG / 整页 PDF / 打印 / 检查元素）。输入框、可编辑区与 canvas 这类应用型画布保持原生菜单（剪切/粘贴不丢、不与站点自己的右键菜单叠两份）。条目表是纯模型 `PageContextMenuModel`（进 harness）；桥 `GET /contextmenu/entries`，自动化实例另有干跑开关 `POST /contextmenu/dryrun` + `GET /contextmenu/last`（菜单是模态的，无人值守不能真弹）。
+- 出声标签中心 + 媒体键：任一标签出声时工具栏右侧才出现扬声器菜单（不占固定槽位、不改默认布局）——列出声标签，逐个暂停/静音或跳过去，底部「全部暂停」；Media 菜单新增「暂停全部标签」（静音只是听不见，暂停才真停）。Desire 在前台时，播放/暂停键转发给最近一个出声标签：再按一次在同一个标签上恢复；没有可暂停/可恢复的不拦，交给系统。修：后台标签被暂停后"出声"标记不再停在旧值（后台标签的页面上报本来就不送达，宿主发起的暂停/恢复现在同步改写）。桥 `GET /media/audio`、`POST /media/pause`、`POST /media/key`。
+
 ## [v0.8.90] - 2026-12-01
 ### Fixed
 

@@ -251,6 +251,7 @@ struct AppCommands: Commands {
         CommandMenu("Media") {
             Button("Mute All Tabs") { postCommand(.muteAllTabs) }
             Button("Unmute All Tabs") { postCommand(.unmuteAllTabs) }
+            Button("Pause All Tabs") { postCommand(.pauseAllTabs) }
             Divider()
             Button("Go to Playing Tab") { postCommand(.goToPlayingTab) }
         }
@@ -281,7 +282,19 @@ struct AppCommands: Commands {
                 .keyboardShortcut(binding("print", "p", .command))
             Button("Screenshot Region…") { postCommand(.screenshot) }
                 .keyboardShortcut(binding("screenshot", "5", [.command, .shift]))
-            Button("Full-Page Screenshot") { postCommand(.fullPageScreenshot) }
+            Button("Screenshot Window…") { postCommand(.screenshotWindow) }
+                .keyboardShortcut(binding("screenshotWindow", "6", [.control, .command, .shift]))
+            Button("Pin Clipboard Image") { postCommand(.pinClipboardImage) }
+                .keyboardShortcut(binding("pinClipboardImage", "v", [.control, .option, .command]))
+            Menu("Record GIF") {
+                Button("Window or Area · 10 fps") { postCommand(.recordGIF(10)) }
+                    .keyboardShortcut(binding("recordGIF", "7", [.control, .command, .shift]))
+                Button("Window or Area · 15 fps") { postCommand(.recordGIF(15)) }
+                Button("Window or Area · 20 fps") { postCommand(.recordGIF(20)) }
+            }
+            Button("Full-Page Screenshot (PNG)") { postCommand(.fullPageScreenshotPNG) }
+                .keyboardShortcut(binding("fullPageScreenshot", "5", [.control, .command, .shift]))
+            Button("Full Page PDF…") { postCommand(.fullPageScreenshot) }
             Divider()
             Button("Restore Archived Session…") { postCommand(.restoreArchivedSession) }
         }

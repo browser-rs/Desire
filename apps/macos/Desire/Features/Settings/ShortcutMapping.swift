@@ -73,7 +73,10 @@ struct ShortcutMapping: Codable, Identifiable, Equatable {
             // ⇧⌘\ 是 Safari 标签概览的肌肉记忆键——给概览，分屏让位 ⌥⌘\。
             ShortcutMapping(id: "tabOverview", commandName: "Tab Overview", keyEquivalent: "\\", modifierFlags: cmd | shift, isCustomized: false, category: .view),
             ShortcutMapping(id: "toggleSplitView", commandName: "Split View", keyEquivalent: "\\", modifierFlags: opt | cmd, isCustomized: false, category: .view),
-            ShortcutMapping(id: "toggleFullScreen", commandName: "Toggle Full Screen", keyEquivalent: "f", modifierFlags: ctrl | cmd, isCustomized: false, category: .view),
+            // 这里曾有一条 toggleFullScreen（⌃⌘F）：全屏菜单项有意用系统自带的那一条
+            //（见 AppCommands 的 .sidebar 组注释），没有任何菜单项消费这条映射——
+            // 设置页里摆着一个"改了不生效"的假开关。v0.8.91 删除；
+            // tests/check-capture-actions.py 守着"登记的 id 必须有菜单在用"。
             ShortcutMapping(id: "responsiveMode", commandName: "Responsive Design Mode", keyEquivalent: "m", modifierFlags: cmd | shift, isCustomized: false, category: .view),
             ShortcutMapping(id: "toggleDevTools", commandName: "Developer Tools", keyEquivalent: "i", modifierFlags: opt | cmd, isCustomized: false, category: .view),
             ShortcutMapping(id: "stopLoading", commandName: "Stop Loading", keyEquivalent: ".", modifierFlags: cmd, isCustomized: false, category: .view),
@@ -85,6 +88,10 @@ struct ShortcutMapping: Codable, Identifiable, Equatable {
             ShortcutMapping(id: "findPrevious", commandName: "Find Previous", keyEquivalent: "g", modifierFlags: cmd | shift, isCustomized: false, category: .tools),
             ShortcutMapping(id: "inspectElement", commandName: "Inspect Element", keyEquivalent: "i", modifierFlags: cmd | shift, isCustomized: false, category: .tools),
             ShortcutMapping(id: "screenshot", commandName: "Screenshot Region", keyEquivalent: "5", modifierFlags: cmd | shift, isCustomized: false, category: .tools),
+            ShortcutMapping(id: "screenshotWindow", commandName: "Capture Window", keyEquivalent: "6", modifierFlags: ctrl | cmd | shift, isCustomized: false, category: .tools),
+            ShortcutMapping(id: "pinClipboardImage", commandName: "Pin Clipboard Image", keyEquivalent: "v", modifierFlags: ctrl | opt | cmd, isCustomized: false, category: .tools),
+            ShortcutMapping(id: "recordGIF", commandName: "Record GIF", keyEquivalent: "7", modifierFlags: ctrl | cmd | shift, isCustomized: false, category: .tools),
+            ShortcutMapping(id: "fullPageScreenshot", commandName: "Full-Page Screenshot (PNG)", keyEquivalent: "5", modifierFlags: ctrl | cmd | shift, isCustomized: false, category: .tools),
             ShortcutMapping(id: "print", commandName: "Print", keyEquivalent: "p", modifierFlags: cmd, isCustomized: false, category: .tools),
             ShortcutMapping(id: "savePage", commandName: "Save Page", keyEquivalent: "s", modifierFlags: cmd, isCustomized: false, category: .tools),
 

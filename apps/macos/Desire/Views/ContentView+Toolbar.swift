@@ -47,6 +47,7 @@ extension ContentView {
             downloadStore: downloadStore,
             passwordStore: passwordStore,
             syncStore: appState.syncStore,
+            audioCenter: tabManager.audioCenter,
             isDevModeEnabled: devToolsStore.isDevModeEnabled,
             isUrlFocused: $isUrlFocused,
             urlFieldFrame: $urlFieldFrame,
@@ -107,6 +108,7 @@ extension ContentView {
                     }
                 },
                 captureFullPage: { captureFullPage() },
+                captureFullPagePNG: { captureFullPagePNG() },
                 captureFullPageToBooks: { captureFullPageToBooks() },
                 showFeeds: { showFeedsPanel = true },
                 subscribeFeed: { url in
@@ -114,6 +116,15 @@ extension ContentView {
                     showFeedsPanel = true
                 },
                 captureScreenshot: { startScreenshot() },
+                captureScreenshotWindow: { startScreenshotWindow() },
+                jumpToAudioTab: { audioTab in
+                    if let index = tabManager.tabs.firstIndex(where: { $0.id == audioTab.id }) {
+                        tabManager.selectTab(at: index)
+                    }
+                },
+                pauseAudioTab: { audioTab in b.pauseAudio(in: audioTab) },
+                toggleAudioTabMute: { audioTab in audioTab.audioMuted.toggle() },
+                pauseAllAudio: { b.pauseAllAudio() },
                 addToReadingList: { title, url in
                     readingListStore.add(title: title, url: url)
                 },

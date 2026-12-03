@@ -297,28 +297,87 @@ extension BrowsingActions {
     func startScreenshot(saveFolder: URL) {
         ScreenshotSession.start(saveFolder: saveFolder) { [weak self] result in
             Task { @MainActor [weak self] in
-                guard let self else { return }
-                switch result {
-                case .cancelled: break
-                case .saved(let url):
-                    self.screenshotToast = String(format: String(localized: "Saved to %@"), url.lastPathComponent)
-                    // 截图直通编辑器（v0.8.13 基础件 3）：保存的 PNG 自动在
-                    // 当前标签打开（查看器路由），可立刻标注/裁剪。
-                    if let tab = self.tabManager.selectedTab {
-                        self.openLocalFileInTab(url, for: tab)
-                    }
-                case .copied:
-                    self.screenshotToast = String(localized: "Copied to clipboard")
-                case .failed(let message):
-                    self.screenshotToast = "⚠️ " + message
-                }
-                if self.screenshotToast != nil {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
-                        self?.screenshotToast = nil
-                    }
-                }
+                self?.handleScreenshotResult(result)
             }
         }
+    }
+
+    /// 截取窗口（v0.8.91 件 3）：拾取器悬停高亮 → 单窗口截图 → 进同一个标注 overlay。
+    func startWindowScreenshot(saveFolder: URL) {
+        ScreenshotSession.startWindow(saveFolder: saveFolder) { [weak self] result in
+            Task { @MainActor [weak self] in
+                self?.handleScreenshotResult(result)
+            }
+        }
+    }
+
+    private func handleScreenshotResult(_ result: ScreenshotResult) {
+        switch result {
+        case .cancelled: break
+        case .saved(let url):
+            screenshotToast = String(format: String(localized: "Saved to %@"), url.lastPathComponent)
+            // 截图直通编辑器（v0.8.13 基础件 3）：保存的 PNG 自动在
+            // 当前标签打开（查看器路由），可立刻标注/裁剪。
+            if let tab = tabManager.selectedTab {
+                openLocalFileInTab(url, for: tab)
+            }
+        case .copied:
+            screenshotToast = String(localized: "Copied to clipboard")
+        case .pinned:
+            screenshotToast = String(localized: "Pinned to screen")
+        case .failed(let message):
+            screenshotToast = "⚠️ " + message
+        }
+        dismissScreenshotToastAfterDelay()
+    }
+
+    private func dismissScreenshotToastAfterDelay() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            self?.screenshotToast = nil
+        }
+    }
+
+    /// 录制 GIF（v0.8.91 件 4）：选窗口或框选区域 → 录制悬浮条 → 产物存下载目录。
+    func startGIFRecording(fps: Int) {
+        let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        GIFRecordingSession.start(fps: fps, outputDirectory: downloads) { [weak self] result in
+            Task { @MainActor [weak self] in self?.handleGIFResult(result) }
+        }
+    }
+
+    private func handleGIFResult(_ result: Result<GIFRecorder.Output, any Error>) {
+        switch result {
+        case .success(let output):
+            screenshotToast = String(format: String(localized: "GIF saved: %@"), output.url.lastPathComponent)
+        case .failure(let error):
+            // 用户自己取消的不提示。
+            if error is GIFRecordingSession.Cancelled { return }
+            screenshotToast = "⚠️ " + error.localizedDescription
+        }
+        dismissScreenshotToastAfterDelay()
+    }
+
+    /// 暂停某标签里正在播放的媒体（v0.8.91 件 6 出声标签中心）。
+    func pauseAudio(in tab: Tab) {
+        tab.pausePlayingMedia()
+    }
+
+    /// 暂停所有出声标签（扬声器菜单「全部暂停」= Media 菜单「暂停全部标签」）。
+    func pauseAllAudio() {
+        for tab in tabManager.tabs where tab.isPlayingAudio { pauseAudio(in: tab) }
+    }
+
+    /// 把剪贴板里的图片贴到屏幕（v0.8.91 件 2）：落在鼠标所在屏幕的中央；
+    /// 剪贴板没有图片走 toast 报告。
+    func pinClipboardImage() {
+        let mouse = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
+        if PinStore.shared.pinClipboardImage(at: screen.map { CGPoint(x: $0.frame.midX, y: $0.frame.midY) }) != nil {
+            screenshotToast = String(localized: "Pinned to screen")
+        } else {
+            screenshotToast = "⚠️ " + String(localized: "No image in the clipboard.")
+        }
+        dismissScreenshotToastAfterDelay()
     }
 
     func refreshMediaQueries(for tab: Tab, completion: @escaping ([MediaQueryItem]) -> Void) {
@@ -369,6 +428,44 @@ extension BrowsingActions {
             case .failure: break
             }
         }
+    }
+
+    /// 整页截图 PNG 长图（v0.8.91 件 1）：整页 PDF → 按 `LongImagePolicy` 渲染落盘。
+    /// 与区域截图同口径：存进截图目录、首张自动在当前标签打开（可继续标注/裁剪）。
+    func captureFullPagePNG(saveFolder: URL) {
+        guard let tab = tabManager.selectedTab, !tab.isOnNewTabPage else { return }
+        screenshotToast = String(localized: "Capturing full page…")
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let stamp = FullPageCapture.stampFormatter.string(from: Date())
+                let output = try await FullPageCapture.captureToFile(
+                    webView: tab.browser.webView, directory: saveFolder,
+                    baseName: "FullPage_\(stamp)")
+                self.screenshotToast = Self.fullPageToast(output)
+                if let first = output.files.first {
+                    self.openLocalFileInTab(first.url, for: tab)
+                }
+            } catch {
+                self.screenshotToast = "⚠️ " + error.localizedDescription
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                self?.screenshotToast = nil
+            }
+        }
+    }
+
+    /// 整页截图的结果提示：分段数 / 降到 1× 的原因都要说清，不让用户以为截糊了。
+    static func fullPageToast(_ output: FullPageCapture.Output) -> String {
+        if output.split {
+            return String(format: String(localized: "Saved %lld full-page images (1× — the page is too long for one)"),
+                          output.files.count)
+        }
+        let name = output.files.first?.url.lastPathComponent ?? ""
+        if output.downgraded {
+            return String(format: String(localized: "Saved %@ (1× — the page is too tall for 2×)"), name)
+        }
+        return String(format: String(localized: "Saved to %@"), name)
     }
 
     // MARK: Feeds（v0.8.45）

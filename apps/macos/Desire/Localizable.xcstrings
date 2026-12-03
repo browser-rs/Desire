@@ -78635,7 +78635,28 @@
         }
       }
     },
-    "Rotate 90°":{},
+    "Rotate 90°":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Rotate 90°"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"旋转 90°"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"旋轉 90°"
+          }
+        }
+      }
+    },
     "Rotate Left":{
       "localizations":{
         "en":{
@@ -112392,6 +112413,12 @@
             "value":"Last request"
           }
         },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"前回のリクエスト"
+          }
+        },
         "zh-Hans":{
           "stringUnit":{
             "state":"translated",
@@ -112403,12 +112430,6 @@
             "state":"translated",
             "value":"上次請求"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"前回のリクエスト"
-          }
         }
       }
     },
@@ -112418,6 +112439,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Compaction that keeps what matters"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"圧縮は段階的に、要点は残す"
           }
         },
         "zh-Hans":{
@@ -112431,12 +112458,6 @@
             "state":"translated",
             "value":"壓縮分了層，要點不丟"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"圧縮は段階的に、要点は残す"
-          }
         }
       }
     },
@@ -112446,6 +112467,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Long conversations now shrink in tiers: oversized tool outputs collapse first, older turns are summarized semantically (your /compact instructions are respected), and everything archived stays searchable — nothing is silently dropped anymore."
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"長い会話は段階的に縮小されます：長大なツール出力を先に折りたたみ、古いターンは意味要約（/compact の保持指定を尊重）、原文はすべてアーカイブして検索可能——黙って捨てられる項目はもうありません。"
           }
         },
         "zh-Hans":{
@@ -112459,12 +112486,6 @@
             "state":"translated",
             "value":"長對話現在分層收縮：超長工具輸出先收起，更早輪次做語義摘要（尊重你的 /compact 保留指令），全部原文歸檔可檢索——不再有任何內容被無聲丟棄。"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"長い会話は段階的に縮小されます：長大なツール出力を先に折りたたみ、古いターンは意味要約（/compact の保持指定を尊重）、原文はすべてアーカイブして検索可能——黙って捨てられる項目はもうありません。"
-          }
         }
       }
     },
@@ -112474,6 +112495,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Context usage that tells the truth"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"コンテキスト使用量は真実を語る"
           }
         },
         "zh-Hans":{
@@ -112487,12 +112514,6 @@
             "state":"translated",
             "value":"上下文佔用說真話"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"コンテキスト使用量は真実を語る"
-          }
         }
       }
     },
@@ -112502,6 +112523,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"The usage chip now reads the model's own reported token counts against the real context window — guessed windows are gone. Compaction starts before you hit the wall, and /context breaks the numbers down."
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"使用量チップはモデル自身が報告したトークン数と実際のコンテキスト窓で計算——窓を推測する時代は終わり。圧縮は壁にぶつかる前に始まり、/context で内訳を確認できます。"
           }
         },
         "zh-Hans":{
@@ -112515,12 +112542,6 @@
             "state":"translated",
             "value":"佔用晶片現在按模型自報的 token 數與真實上下文視窗計算——猜視窗的時代結束。壓縮在你撞牆之前就開始，/context 可看明細。"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"使用量チップはモデル自身が報告したトークン数と実際のコンテキスト窓で計算——窓を推測する時代は終わり。圧縮は壁にぶつかる前に始まり、/context で内訳を確認できます。"
-          }
         }
       }
     },
@@ -112530,6 +112551,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Pipeline fixes for long sessions"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"長時間セッションのパイプライン修正"
           }
         },
         "zh-Hans":{
@@ -112543,12 +112570,6 @@
             "state":"translated",
             "value":"長會話管線修復"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"長時間セッションのパイプライン修正"
-          }
         }
       }
     },
@@ -112558,6 +112579,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Repeated compaction no longer piles duplicates into the archive or regenerates the same summary on every request, earlier summaries carry forward, and the busy indicator stops the moment an answer finishes rendering."
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"繰り返しの圧縮でアーカイブに重複が溜まったり、同じ要約がリクエスト毎に再生成されたりしなくなり、古い要約は引き継がれ、回答の描画が終わった瞬間にビジー表示が止まります。"
           }
         },
         "zh-Hans":{
@@ -112571,12 +112598,6 @@
             "state":"translated",
             "value":"反覆壓縮不再往歸檔堆重複內容、同一摘要不再每請求重算，更早的摘要會向前承接，回答渲染完成的那一刻忙碌指示就停止。"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"繰り返しの圧縮でアーカイブに重複が溜まったり、同じ要約がリクエスト毎に再生成されたりしなくなり、古い要約は引き継がれ、回答の描画が終わった瞬間にビジー表示が止まります。"
-          }
         }
       }
     },
@@ -112586,6 +112607,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Skill suggestions — distilled from recent runs"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"スキルの提案——最近の実行から抽出"
           }
         },
         "zh-Hans":{
@@ -112599,12 +112626,6 @@
             "state":"translated",
             "value":"技能建議——從最近的執行中提煉"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"スキルの提案——最近の実行から抽出"
-          }
         }
       }
     },
@@ -112614,6 +112635,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Save as Skill"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"スキルとして保存"
           }
         },
         "zh-Hans":{
@@ -112627,12 +112654,6 @@
             "state":"translated",
             "value":"存為技能"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"スキルとして保存"
-          }
         }
       }
     },
@@ -112642,6 +112663,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Used %lld times — insufficient samples"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%lld 回使用——サンプル不足"
           }
         },
         "zh-Hans":{
@@ -112655,12 +112682,6 @@
             "state":"translated",
             "value":"使用 %lld 次——樣本不足"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"%lld 回使用——サンプル不足"
-          }
         }
       }
     },
@@ -112670,6 +112691,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Used %lld times — success rate: %@"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%lld 回使用——成功率：%@"
           }
         },
         "zh-Hans":{
@@ -112683,12 +112710,6 @@
             "state":"translated",
             "value":"使用 %lld 次——成功率：%@"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"%lld 回使用——成功率：%@"
-          }
         }
       }
     },
@@ -112698,6 +112719,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Failed %lld recent runs in a row — consider re-distilling or retiring this skill"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"直近 %lld 回連続で失敗——再抽出するかこのスキルを引退させてください"
           }
         },
         "zh-Hans":{
@@ -112711,12 +112738,6 @@
             "state":"translated",
             "value":"最近連續失敗 %lld 次——考慮重新蒸餾或退役該技能"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"直近 %lld 回連続で失敗——再抽出するかこのスキルを引退させてください"
-          }
         }
       }
     },
@@ -112726,6 +112747,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"The agent can remember things itself"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"エージェントが自分で記憶できるように"
           }
         },
         "zh-Hans":{
@@ -112739,12 +112766,6 @@
             "state":"translated",
             "value":"智能體會自己記東西了"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"エージェントが自分で記憶できるように"
-          }
         }
       }
     },
@@ -112754,6 +112775,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"New remember and recallMemory tools let the agent save durable preferences you state out loud and search everything it has ever learned on demand — no longer limited to what gets auto-extracted after a turn."
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"remember と recallMemory ツールで、あなたが口にした永続的な設定をエージェントが長期記憶に保存し、学んだことをすべて必要に応じて検索——ターン後の自動抽出だけに頼らなくなります。"
           }
         },
         "zh-Hans":{
@@ -112767,12 +112794,6 @@
             "state":"translated",
             "value":"新增 remember 與 recallMemory 工具：智能體把你明確說出的偏好存進長期記憶，並按需檢索它學過的一切——不再局限於回合結束後自動提取的那部分。"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"remember と recallMemory ツールで、あなたが口にした永続的な設定をエージェントが長期記憶に保存し、学んだことをすべて必要に応じて検索——ターン後の自動抽出だけに頼らなくなります。"
-          }
         }
       }
     },
@@ -112782,6 +112803,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Skills now come to you"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"スキルがこちらから届く"
           }
         },
         "zh-Hans":{
@@ -112795,12 +112822,6 @@
             "state":"translated",
             "value":"技能主動送上門"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"スキルがこちらから届く"
-          }
         }
       }
     },
@@ -112810,6 +112831,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"After a successful multi-step run, the agent distills what it did into a skill suggestion waiting in the skills page — adopt it with one tap. Usage counts and success rates are tracked per skill, with honest warnings when a skill keeps failing."
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"成功したマルチステップ実行の後、エージェントが行った内容をスキル候補として技能ページに届け、ワンタップで採用。スキルごとに使用回数と成功率を追跡し、失敗が続けば正直に警告します。"
           }
         },
         "zh-Hans":{
@@ -112823,12 +112850,6 @@
             "state":"translated",
             "value":"成功的多步任務跑完後，智能體會把做過的事蒸餾成技能建議放在技能頁——一鍵採納。每個技能的使用次數與成功率都有追蹤，連敗時如實預警。"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"成功したマルチステップ実行の後、エージェントが行った内容をスキル候補として技能ページに届け、ワンタップで採用。スキルごとに使用回数と成功率を追跡し、失敗が続けば正直に警告します。"
-          }
         }
       }
     },
@@ -112838,6 +112859,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Memory and context polish"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"メモリとコンテキストの仕上げ"
           }
         },
         "zh-Hans":{
@@ -112851,12 +112878,6 @@
             "state":"translated",
             "value":"記憶與上下文打磨"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"メモリとコンテキストの仕上げ"
-          }
         }
       }
     },
@@ -112866,6 +112887,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Compaction close-out: carried summaries no longer vanish on re-compaction, archives stop piling duplicates, semantic summaries are computed once per dropped set — and the digest no longer burns your main model when no fallback service is configured."
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"圧縮の仕上げ：再圧縮で古い要約が消えなくなりました。アーカイブに重複が積み上がらず、同じ圧縮セットの意味要約は一度だけ計算——フォールバック未設定ではメインモデルを焼かず機械要約に切り替えます。"
           }
         },
         "zh-Hans":{
@@ -112879,12 +112906,6 @@
             "state":"translated",
             "value":"壓縮收口：再壓縮時舊摘要不再丟失、歸檔不再堆重複內容、同一批被裁輪次的語義摘要只算一次——未配置備用服務時摘要改走機械路徑，不再燒主模型。"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"圧縮の仕上げ：再圧縮で古い要約が消えなくなりました。アーカイブに重複が積み上がらず、同じ圧縮セットの意味要約は一度だけ計算——フォールバック未設定ではメインモデルを焼かず機械要約に切り替えます。"
-          }
         }
       }
     },
@@ -112894,6 +112915,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"memory checkup: merge near-duplicates, retire stale facts"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"メモリチェックアップ：近似重複を統合し、古い事実を退役"
           }
         },
         "zh-Hans":{
@@ -112907,12 +112934,6 @@
             "state":"translated",
             "value":"記憶體檢：合併近重複、退役陳舊事實"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"メモリチェックアップ：近似重複を統合し、古い事実を退役"
-          }
         }
       }
     },
@@ -112922,6 +112943,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Memory checkup: %lld → %lld facts — %lld merged in %lld clusters, %lld retired, %lld conflicts pending. Removed originals are archived."
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"メモリチェックアップ：%lld → %lld 件——%lld 件を %lld クラスタで統合、%lld 件を退役、未処理の競合 %lld 件。削除された原文はアーカイブ済み。"
           }
         },
         "zh-Hans":{
@@ -112935,12 +112962,6 @@
             "state":"translated",
             "value":"記憶體檢：%lld → %lld 條——%lld 條在 %lld 個簇中合併、退役 %lld 條、待審衝突 %lld 條。被移除原文已歸檔。"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"メモリチェックアップ：%lld → %lld 件——%lld 件を %lld クラスタで統合、%lld 件を退役、未処理の競合 %lld 件。削除された原文はアーカイブ済み。"
-          }
         }
       }
     },
@@ -112950,6 +112971,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Re-distill from its last run"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"最後の実行から再抽出"
           }
         },
         "zh-Hans":{
@@ -112963,12 +112990,6 @@
             "state":"translated",
             "value":"從最近一次執行重新蒸餾"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"最後の実行から再抽出"
-          }
         }
       }
     },
@@ -112978,6 +112999,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"The source conversation is no longer available"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"ソースの会話はもう利用できません"
           }
         },
         "zh-Hans":{
@@ -112991,12 +113018,6 @@
             "state":"translated",
             "value":"來源會話已不存在"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"ソースの会話はもう利用できません"
-          }
         }
       }
     },
@@ -113006,6 +113027,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Distill a fresh draft from the conversation that last used this skill"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"このスキルを最後に使った会話から新しい草稿を抽出します"
           }
         },
         "zh-Hans":{
@@ -113019,12 +113046,6 @@
             "state":"translated",
             "value":"從最近使用該技能的會話中蒸餾新草稿"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"このスキルを最後に使った会話から新しい草稿を抽出します"
-          }
         }
       }
     },
@@ -113034,6 +113055,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Could not distill a draft from that run"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"その実行から草稿を抽出できませんでした"
           }
         },
         "zh-Hans":{
@@ -113047,12 +113074,6 @@
             "state":"translated",
             "value":"無法從那次執行中蒸餾出草稿"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"その実行から草稿を抽出できませんでした"
-          }
         }
       }
     },
@@ -113062,6 +113083,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"It learns from what goes wrong"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"失敗から学びます"
           }
         },
         "zh-Hans":{
@@ -113075,12 +113102,6 @@
             "state":"translated",
             "value":"它會從失敗裡學習"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"失敗から学びます"
-          }
         }
       }
     },
@@ -113090,6 +113111,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"When a run fails on objective evidence, the agent distills a short lesson into long-term memory (correction category) — and corrections surface first in retrieval, so the same mistake is far less likely to repeat. Thumb-down reasons flow through the same pipeline."
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"客観的な証拠で実行が失敗すると、エージェントは短い教訓を長期記憶（correction）に抽出——教訓は検索で優先表示され、同じミスの再発が減ります。低評価の理由も同じ経路で記録。"
           }
         },
         "zh-Hans":{
@@ -113103,12 +113130,6 @@
             "state":"translated",
             "value":"回合在客觀證據上失敗時，智能體會提煉一條簡短教訓存入長期記憶（correction 類）——教訓在檢索中優先浮出，同樣的錯誤很難再犯。點踩原因也走同一管道。"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"客観的な証拠で実行が失敗すると、エージェントは短い教訓を長期記憶（correction）に抽出——教訓は検索で優先表示され、同じミスの再発が減ります。低評価の理由も同じ経路で記録。"
-          }
         }
       }
     },
@@ -113118,6 +113139,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Memory checkup"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"メモリチェックアップ"
           }
         },
         "zh-Hans":{
@@ -113131,12 +113158,6 @@
             "state":"translated",
             "value":"記憶體檢"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"メモリチェックアップ"
-          }
         }
       }
     },
@@ -113146,6 +113167,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"One tap consolidates your agent's memory: near-duplicate facts merge at a strict threshold (originals archived, nothing lost), stale unused facts retire from the injection pool, and pending conflicts are counted for review."
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"ワンタップでエージェントの記憶を整理：近似重複は厳格なしきい値で統合（原文はアーカイブ、損失なし）、使われていない古い事実は注入プールから退役、未処理の競合もカウント。"
           }
         },
         "zh-Hans":{
@@ -113159,12 +113186,6 @@
             "state":"translated",
             "value":"一鍵整理智能體的記憶：近重複事實按嚴格閾值合併（原文歸檔、無一丟失），陳舊未用的事實退役出注入池，待審衝突一併計數。"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"ワンタップでエージェントの記憶を整理：近似重複は厳格なしきい値で統合（原文はアーカイブ、損失なし）、使われていない古い事実は注入プールから退役、未処理の競合もカウント。"
-          }
         }
       }
     },
@@ -113174,6 +113195,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Failing skills can be re-distilled"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"失敗続きのスキルは再抽出できます"
           }
         },
         "zh-Hans":{
@@ -113187,12 +113214,6 @@
             "state":"translated",
             "value":"失靈的技能可以重蒸餾"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"失敗続きのスキルは再抽出できます"
-          }
         }
       }
     },
@@ -113202,6 +113223,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Skills track which conversation last used them — a skill that keeps failing grows a one-tap re-distill button that drafts a fresh version from that run, waiting for your adoption. Crew workers now see your memory and skills too."
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"スキルは最後に使用した会話を記録——失敗続きのスキルにはワンタップ再抽出ボタンが現れ、その実行から新版を起草して採用を待ちます。crew ワーカーもあなたの記憶とスキルを参照します。"
           }
         },
         "zh-Hans":{
@@ -113215,12 +113242,6 @@
             "state":"translated",
             "value":"技能會記錄最近使用它的會話——連敗的技能長出一鍵重蒸餾按鈕，從那次執行起草新版本等你採納。crew worker 現在也能看到你的記憶與技能。"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"スキルは最後に使用した会話を記録——失敗続きのスキルにはワンタップ再抽出ボタンが現れ、その実行から新版を起草して採用を待ちます。crew ワーカーもあなたの記憶とスキルを参照します。"
-          }
         }
       }
     },
@@ -113230,6 +113251,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Your agent's costs and speed are now visible"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"エージェントのコストと速度が見える化"
           }
         },
         "zh-Hans":{
@@ -113243,12 +113270,6 @@
             "state":"translated",
             "value":"智能體的成本與速度可見了"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"エージェントのコストと速度が見える化"
-          }
         }
       }
     },
@@ -113258,6 +113279,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Every model call is metered layer by layer (identity, memory, skills, tool schemas, history) — /context shows the breakdown, and the slimmed tool schema already trims what every request re-sends. First-token latency and total duration are tracked per model too."
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"モデル呼び出しを層ごとに計量（identity/メモリ/スキル/ツール schema/履歴）——/context で内訳を確認、スリム化した schema は毎リクエストの固定コストを既に削減。初トークン遅延と総時間もモデル別に記録。"
           }
         },
         "zh-Hans":{
@@ -113271,12 +113298,6 @@
             "state":"translated",
             "value":"每次模型調用按層計量（身份/記憶/技能/工具 schema/歷史）——/context 看構成，瘦身的工具 schema 已經在裁每次請求的固定開銷。首 token 延遲與總時長也按模型記錄。"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"モデル呼び出しを層ごとに計量（identity/メモリ/スキル/ツール schema/履歴）——/context で内訳を確認、スリム化した schema は毎リクエストの固定コストを既に削減。初トークン遅延と総時間もモデル別に記録。"
-          }
         }
       }
     },
@@ -113286,6 +113307,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Faster tool failures"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"ツール失敗の高速検出"
           }
         },
         "zh-Hans":{
@@ -113299,12 +113326,6 @@
             "state":"translated",
             "value":"工具失敗更快暴露"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"ツール失敗の高速検出"
-          }
         }
       }
     },
@@ -113314,6 +113335,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Pure-local list and query tools now fail fast at 5-10 seconds instead of waiting out a 120-second timeout — a hung call is an anomaly signal, not something the model should sit through."
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"ローカルのリスト/クエリツールは 5-10 秒で高速失敗——120 秒のタイムアウトを待つのは異常シグナルの無視です。"
           }
         },
         "zh-Hans":{
@@ -113327,12 +113354,6 @@
             "state":"translated",
             "value":"純本地清單/查詢類工具現在 5-10 秒快速失敗，不再陪等 120 秒超時——掛死就是異常訊號，模型不該乾等。"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"ローカルのリスト/クエリツールは 5-10 秒で高速失敗——120 秒のタイムアウトを待つのは異常シグナルの無視です。"
-          }
         }
       }
     },
@@ -113342,6 +113363,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Learning loop keeps compounding"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"学習ループは複利で効く"
           }
         },
         "zh-Hans":{
@@ -113355,12 +113382,6 @@
             "state":"translated",
             "value":"學習循環持續複利"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"学習ループは複利で効く"
-          }
         }
       }
     },
@@ -113370,6 +113391,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Failed turns still distill into lessons that surface first in retrieval, the memory checkup merges and retires with originals archived, and crew workers now see your memory and skills — the whole loop got cheaper to run."
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"失敗ターンは検索優先の教訓として蒸留、メモリ整理は原文アーカイブ付きで統合・退役、crew ワーカーも記憶とスキルを参照——ループ全体が安く速く。"
           }
         },
         "zh-Hans":{
@@ -113383,12 +113410,6 @@
             "state":"translated",
             "value":"失敗回合照常蒸餾成檢索優先的教訓，記憶體檢合併退役且原文歸檔，crew worker 也能看到你的記憶與技能——整個循環跑起來更便宜。"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"失敗ターンは検索優先の教訓として蒸留、メモリ整理は原文アーカイブ付きで統合・退役、crew ワーカーも記憶とスキルを参照——ループ全体が安く速く。"
-          }
         }
       }
     },
@@ -113398,6 +113419,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"failure lesson"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"失敗から学んだ教訓"
           }
         },
         "zh-Hans":{
@@ -113411,12 +113438,6 @@
             "state":"translated",
             "value":"失敗教訓"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"失敗から学んだ教訓"
-          }
         }
       }
     },
@@ -113426,6 +113447,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"saved by the agent itself"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"エージェントが自分で保存"
           }
         },
         "zh-Hans":{
@@ -113439,12 +113466,6 @@
             "state":"translated",
             "value":"智能體自己保存的"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"エージェントが自分で保存"
-          }
         }
       }
     },
@@ -113454,6 +113475,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"The cockpit is live"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"コックピットが稼働開始"
           }
         },
         "zh-Hans":{
@@ -113467,12 +113494,6 @@
             "state":"translated",
             "value":"駕駛艙上線"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"コックピットが稼働開始"
-          }
         }
       }
     },
@@ -113482,6 +113503,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Stats page shows per-model first-token latency and total duration, the trace grew TTFT chips, the context chip is now clickable for a full breakdown, and /prompt reveals the composed system prompt layer by layer — the 0.8.71-74 machinery is finally on instrument panels."
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"統計ページにモデル別の初トークン遅延と総時間を表示、トレースに TTFT チップ、コンテキストチップをクリックで全内訳、/prompt でシステムプロンプトを層ごとに展開——0.8.71-74 の仕組みにやっと計器が付きました。"
           }
         },
         "zh-Hans":{
@@ -113495,12 +113522,6 @@
             "state":"translated",
             "value":"統計頁顯示分模型首 token 延遲與總時長，軌跡頁新增 TTFT chips，佔用 chip 點擊看完整構成，/prompt 逐層展開系統提示詞——0.8.71-74 的機器終於裝上了儀表。"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"統計ページにモデル別の初トークン遅延と総時間を表示、トレースに TTFT チップ、コンテキストチップをクリックで全内訳、/prompt でシステムプロンプトを層ごとに展開——0.8.71-74 の仕組みにやっと計器が付きました。"
-          }
         }
       }
     },
@@ -113510,6 +113531,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Lessons now have a scorecard"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"教訓にスコアカードが付く"
           }
         },
         "zh-Hans":{
@@ -113523,12 +113550,6 @@
             "state":"translated",
             "value":"教訓有了記分牌"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"教訓にスコアカードが付く"
-          }
         }
       }
     },
@@ -113538,6 +113559,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Correction-injected turns are counted by outcome (applied vs repeated failure) in the checkup report, and the doctor grew four sentinels: tool-schema size drift, checkup freshness, lesson ledger, and slow-gateway TTFT alerts."
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"correction 注入ターンは結果別にカウント（体检レポートへ）。ドクターに4つの監視項目：schema サイズ漂移・体检鮮度・教訓台帳・遅いゲートウェイの TTFT 警告。"
           }
         },
         "zh-Hans":{
@@ -113551,12 +113578,6 @@
             "state":"translated",
             "value":"correction 注入的回合按結果計數（生效 vs 重複失敗）進體檢報告，體檢醫生新增四哨兵：工具 schema 體積漂移、體檢新鮮度、教訓帳本、慢網關 TTFT 告警。"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"correction 注入ターンは結果別にカウント（体检レポートへ）。ドクターに4つの監視項目：schema サイズ漂移・体检鮮度・教訓台帳・遅いゲートウェイの TTFT 警告。"
-          }
         }
       }
     },
@@ -113566,6 +113587,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Sealed testing foundation"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"密封されたテスト基盤"
           }
         },
         "zh-Hans":{
@@ -113579,12 +113606,6 @@
             "state":"translated",
             "value":"封閉的測試地基"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"密封されたテスト基盤"
-          }
         }
       }
     },
@@ -113594,6 +113615,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"A new --data-dir launch flag redirects the entire storage root, so automated test runs never touch user data — no restored browsing sessions, no shared state, and the full regression suite now passes sealed under any environment."
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"新しい --data-dir 起動フラグがストレージルート全体をリダイレクト——自動テストはユーザーデータに触れず、ブラウジングセッションも復元せず、190 項の回帰がどんな環境でも密封状態で全グリーン。"
           }
         },
         "zh-Hans":{
@@ -113607,12 +113634,6 @@
             "state":"translated",
             "value":"新增 --data-dir 啟動參數重定向整個存儲根——自動化測試永不觸碰用戶數據：不恢復瀏覽會話、無共享狀態，190 項回歸在任何環境下封閉全綠。"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"新しい --data-dir 起動フラグがストレージルート全体をリダイレクト——自動テストはユーザーデータに触れず、ブラウジングセッションも復元せず、190 項の回帰がどんな環境でも密封状態で全グリーン。"
-          }
         }
       }
     },
@@ -113622,6 +113643,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Auto-Load Skills for Repeated Requests"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"繰り返しの依頼でスキルを自動読み込み"
           }
         },
         "zh-Hans":{
@@ -113635,12 +113662,6 @@
             "state":"translated",
             "value":"重複指令自動載入技能"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"繰り返しの依頼でスキルを自動読み込み"
-          }
         }
       }
     },
@@ -113650,6 +113671,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"When a request matches what you said in earlier runs that used a skill, that skill's instructions are loaded up front instead of rediscovering the workflow. Needs at least two earlier runs of the same request; an ambiguous match loads nothing."
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"依頼が、以前スキルを使った際の言い回しと一致するとき、最初からそのスキルの説明を読み込み、手順を探し直しません。同じ依頼が過去 2 回以上必要です。曖昧な一致では何も読み込みません。"
           }
         },
         "zh-Hans":{
@@ -113663,12 +113690,6 @@
             "state":"translated",
             "value":"當請求與你之前使用過某個技能的說法相符時，開局直接載入該技能的說明，不再重新摸索流程。需要同一請求至少出現過兩次；有歧義的匹配不載入任何內容。"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"依頼が、以前スキルを使った際の言い回しと一致するとき、最初からそのスキルの説明を読み込み、手順を探し直しません。同じ依頼が過去 2 回以上必要です。曖昧な一致では何も読み込みません。"
-          }
         }
       }
     },
@@ -113678,6 +113699,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Skill correction"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"スキル修正"
           }
         },
         "zh-Hans":{
@@ -113691,12 +113718,6 @@
             "state":"translated",
             "value":"技能修正"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"スキル修正"
-          }
         }
       }
     },
@@ -113706,6 +113727,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Apply to Skill"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"スキルに適用"
           }
         },
         "zh-Hans":{
@@ -113719,12 +113746,6 @@
             "state":"translated",
             "value":"套用到技能"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"スキルに適用"
-          }
         }
       }
     },
@@ -113734,6 +113755,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Before"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"変更前"
           }
         },
         "zh-Hans":{
@@ -113747,12 +113774,6 @@
             "state":"translated",
             "value":"改前"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"変更前"
-          }
         }
       }
     },
@@ -113762,6 +113783,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"After"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"変更後"
           }
         },
         "zh-Hans":{
@@ -113775,12 +113802,6 @@
             "state":"translated",
             "value":"改後"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"変更後"
-          }
         }
       }
     },
@@ -113790,6 +113811,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"(removed)"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"（削除）"
           }
         },
         "zh-Hans":{
@@ -113803,12 +113830,6 @@
             "state":"translated",
             "value":"（刪除此段）"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"（削除）"
-          }
         }
       }
     },
@@ -113818,6 +113839,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Skill correction proposed for %@"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"スキル「%@」の修正案を作成しました"
           }
         },
         "zh-Hans":{
@@ -113831,12 +113858,6 @@
             "state":"translated",
             "value":"已為技能「%@」起草修正"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"スキル「%@」の修正案を作成しました"
-          }
         }
       }
     },
@@ -113846,6 +113867,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Slim Tool Definitions to the Loaded Skill (Experimental)"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"タスクごとにツール定義を絞り込む（実験）"
           }
         },
         "zh-Hans":{
@@ -113859,12 +113886,6 @@
             "state":"translated",
             "value":"按任務精簡工具定義（實驗）"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"タスクごとにツール定義を絞り込む（実験）"
-          }
         }
       }
     },
@@ -113874,6 +113895,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"When a repeated request loads a skill up front, each model request carries only the tool definitions that skill needs instead of all ~295. Other tools can be loaded on demand with useTools, and calling a tool that is not loaded restores the full set for the rest of the turn."
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"繰り返しの依頼でスキルを先に読み込んだとき、モデルへの各リクエストにはそのスキルに必要なツール定義だけを送ります（約 295 個すべてではなく）。ほかのツールは useTools で必要なときに読み込めます。未読み込みのツールを呼ぶと、そのターンの残りは完全なツールセットに戻ります。"
           }
         },
         "zh-Hans":{
@@ -113887,12 +113914,6 @@
             "state":"translated",
             "value":"重複指令直通載入技能時，每次模型請求只帶該技能用得上的工具定義，而不是全部約 295 個。其餘工具可用 useTools 按需載入；呼叫未載入的工具會立刻恢復完整工具集。"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"繰り返しの依頼でスキルを先に読み込んだとき、モデルへの各リクエストにはそのスキルに必要なツール定義だけを送ります（約 295 個すべてではなく）。ほかのツールは useTools で必要なときに読み込めます。未読み込みのツールを呼ぶと、そのターンの残りは完全なツールセットに戻ります。"
-          }
         }
       }
     },
@@ -113902,6 +113923,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Only the real videos get downloaded"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本当に必要な動画だけをダウンロード"
           }
         },
         "zh-Hans":{
@@ -113915,12 +113942,6 @@
             "state":"translated",
             "value":"只下真正的正片"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"本当に必要な動画だけをダウンロード"
-          }
         }
       }
     },
@@ -113930,6 +113951,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Batch download now works out which media on a page is actual content. HLS segments fold into the playlist they belong to; ads, previews and thumbnails are set aside, with a reason for each. A page with one video gives one task and a page with three gives three — no fragments, no duplicates."
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"一括ダウンロードは、ページ上のどのメディアが本体なのかを先に見極めます。HLS セグメントは所属するプレイリストにまとめ、広告・プレビュー・サムネイルは理由付きで除外します。動画が 1 本のページなら 1 件、3 本なら 3 件——断片も重複もありません。"
           }
         },
         "zh-Hans":{
@@ -113943,12 +113970,6 @@
             "state":"translated",
             "value":"批量下載現在會先弄清楚頁面上哪些媒體才是正片：HLS 分段併入所屬的播放清單，廣告、預覽和縮圖被放到一邊，每一項都寫明理由。一頁一部就是一個任務，一頁三部就是三個——不再有碎片，也不會重複。"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"一括ダウンロードは、ページ上のどのメディアが本体なのかを先に見極めます。HLS セグメントは所属するプレイリストにまとめ、広告・プレビュー・サムネイルは理由付きで除外します。動画が 1 本のページなら 1 件、3 本なら 3 件——断片も重複もありません。"
-          }
         }
       }
     },
@@ -113958,6 +113979,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Every video on the page, even the lazy ones"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"遅延読み込みの動画も含めて、ページ上のすべて"
           }
         },
         "zh-Hans":{
@@ -113971,12 +113998,6 @@
             "state":"translated",
             "value":"頁面上的每一部，懶載入的也不例外"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"遅延読み込みの動画も含めて、ページ上のすべて"
-          }
         }
       }
     },
@@ -113986,6 +114007,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"The page resolver no longer stops at the first player it sees. It scrolls, starts each player and waits for the list to settle, so videos that only load as they come into view are collected too. The tool that lists a page's videos shows the content and the excluded items side by side."
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"ページの解析は最初のプレーヤーで止まりません。スクロールして各プレーヤーを再生し、一覧が落ち着くのを待つため、表示されるまで読み込まれない動画も拾います。ページの動画を一覧するツールは、本体と除外した項目を並べて示します。"
           }
         },
         "zh-Hans":{
@@ -113999,12 +114026,6 @@
             "state":"translated",
             "value":"頁面解析器不再看到第一個播放器就收工：它會捲動、逐個起播、等清單穩定下來，捲動到可視區才載入的影片也會被收集。列出頁面影片的工具同時給出正片與被排除的項目。"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"ページの解析は最初のプレーヤーで止まりません。スクロールして各プレーヤーを再生し、一覧が落ち着くのを待つため、表示されるまで読み込まれない動画も拾います。ページの動画を一覧するツールは、本体と除外した項目を並べて示します。"
-          }
         }
       }
     },
@@ -114014,6 +114035,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Site rules that stay on their own site and keep improving"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"サイトのルールはそのサイトだけに効き、使うほど正確に"
           }
         },
         "zh-Hans":{
@@ -114027,12 +114054,6 @@
             "state":"translated",
             "value":"網站規則只管自己的網站，並且越用越準"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"サイトのルールはそのサイトだけに効き、使うほど正確に"
-          }
         }
       }
     },
@@ -114042,6 +114063,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"How to find the videos on a detail page, how many there are and how fast to pull them is stored in that site's own DPP adapter and applies nowhere else. Every task sharpens it: an address that expires mid-download shortens the validity window, rate limiting lowers the connection count, and a rule that stops matching is flagged for relearning. Each change is recorded and the previous version is kept."
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"詳細ページから動画をどう見つけるか、何本あるか、何接続で取得するかは、そのサイト専用の DPP アダプタに保存され、他のサイトには適用されません。タスクのたびに磨かれます。ダウンロード中にアドレスが期限切れになれば有効期間を短縮し、レート制限がかかれば接続数を下げ、ルールが一致しなくなれば再学習待ちとして印を付けます。変更はすべて記録され、前のバージョンは残ります。"
           }
         },
         "zh-Hans":{
@@ -114055,12 +114082,6 @@
             "state":"translated",
             "value":"詳情頁上怎麼找正片、有幾部、開多少連線，都存在該網站自己的 DPP 轉接器裡，對別的網站不生效。每次任務都會打磨它：位址中途過期就縮短有效期，被限流就降低連線數，規則擷取不到會被標記為待重學。每次改動都有記錄，舊版本保留。"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"詳細ページから動画をどう見つけるか、何本あるか、何接続で取得するかは、そのサイト専用の DPP アダプタに保存され、他のサイトには適用されません。タスクのたびに磨かれます。ダウンロード中にアドレスが期限切れになれば有効期間を短縮し、レート制限がかかれば接続数を下げ、ルールが一致しなくなれば再学習待ちとして印を付けます。変更はすべて記録され、前のバージョンは残ります。"
-          }
         }
       }
     },
@@ -114070,6 +114091,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Long videos download in parallel and recover from an expired address"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"長い動画は並列で、期限切れのアドレスからも再開"
           }
         },
         "zh-Hans":{
@@ -114083,12 +114110,6 @@
             "state":"translated",
             "value":"長片並行下載，位址過期能接上"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"長い動画は並列で、期限切れのアドレスからも再開"
-          }
         }
       }
     },
@@ -114098,6 +114119,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"HLS segments are fetched concurrently instead of one after another — more than five times faster on a rate-limited source. A signed address that expires part-way is noticed at once: the page is resolved again and the download resumes from the segments already fetched."
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"HLS セグメントを順番ではなく並行して取得します（速度制限のあるソースで 5 倍以上）。途中で署名付きアドレスが期限切れになるとすぐに検知し、ページを再解析して取得済みのセグメントから再開します。"
           }
         },
         "zh-Hans":{
@@ -114111,12 +114138,6 @@
             "state":"translated",
             "value":"HLS 分段改為並行擷取，不再一個接一個——在限速來源上快五倍以上。簽名位址中途過期會被立刻發現：重新解析頁面，從已擷取到的分段接著下。"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"HLS セグメントを順番ではなく並行して取得します（速度制限のあるソースで 5 倍以上）。途中で署名付きアドレスが期限切れになるとすぐに検知し、ページを再解析して取得済みのセグメントから再開します。"
-          }
         }
       }
     },
@@ -114126,6 +114147,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Downloads choose their method with evidence"
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"ダウンロード方式は根拠をもって選ぶ"
           }
         },
         "zh-Hans":{
@@ -114139,12 +114166,6 @@
             "state":"translated",
             "value":"下載方式憑依據來選"
           }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"ダウンロード方式は根拠をもって選ぶ"
-          }
         }
       }
     },
@@ -114154,6 +114175,12 @@
           "stringUnit":{
             "state":"translated",
             "value":"Before a download starts, the engine reads the stream — on-demand or live, quality variants, encryption, separate audio tracks — and decides how to fetch it, logging the reasons. The first segments are timed to set the connection count, and the agent can ask for the same assessment, with measured speed and an ETA, instead of guessing or writing its own downloader."
+          }
+        },
+        "ja":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"ダウンロードが始まる前に、エンジンはストリームを読み取ります——オンデマンドかライブか、画質のバリエーション、暗号化、独立した音声トラックの有無——そして取得方法を決め、その理由をログに残します。冒頭のセグメントは速度測定を兼ね、接続数の決定に使います。エージェントも同じ判定（実測速度と所要時間の見積もり付き）を確認できるので、推測にも自作のダウンローダーにも頼りません。"
           }
         },
         "zh-Hans":{
@@ -114166,12 +114193,6 @@
           "stringUnit":{
             "state":"translated",
             "value":"開始下載前，引擎先讀一遍這個串流——隨選還是直播、有幾檔畫質、怎麼加密、有沒有獨立音軌——再決定怎麼抓，並把理由寫進日誌。開頭幾個分段會順帶測速，用來定連線數；智能體也可以先要同一份研判（含實測速度和預計耗時），不用靠猜，也不用自己寫下載腳本。"
-          }
-        },
-        "ja":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"ダウンロードが始まる前に、エンジンはストリームを読み取ります——オンデマンドかライブか、画質のバリエーション、暗号化、独立した音声トラックの有無——そして取得方法を決め、その理由をログに残します。冒頭のセグメントは速度測定を兼ね、接続数の決定に使います。エージェントも同じ判定（実測速度と所要時間の見積もり付き）を確認できるので、推測にも自作のダウンローダーにも頼りません。"
           }
         }
       }
@@ -127085,6 +127106,1340 @@
           "stringUnit":{
             "state":"translated",
             "value":"把當前幀定格 1 秒"
+          }
+        }
+      }
+    },
+    "%ld frames · %ld s left":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%ld frames · %ld s left"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%ld 帧 · 还剩 %ld 秒"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%ld 幀 · 還剩 %ld 秒"
+          }
+        }
+      }
+    },
+    "A GIF recording is already in progress.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"A GIF recording is already in progress."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已经有一段 GIF 正在录制。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已經有一段 GIF 正在錄製。"
+          }
+        }
+      }
+    },
+    "Add to VideoPro":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Add to VideoPro"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"加入 VideoPro"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"加入 VideoPro"
+          }
+        }
+      }
+    },
+    "Audio is playing":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Audio is playing"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"有标签在出声"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"有標籤在出聲"
+          }
+        }
+      }
+    },
+    "Capture Window":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Capture Window"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"截取窗口"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"擷取視窗"
+          }
+        }
+      }
+    },
+    "Capturing full page…":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Capturing full page…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"正在截取整页…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"正在擷取整頁…"
+          }
+        }
+      }
+    },
+    "Click a window or drag to select an area · Esc: cancel":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Click a window or drag to select an area · Esc: cancel"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"点击录窗口，或拖拽框选区域 · Esc 取消"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"點擊錄視窗，或拖曳框選區域 · Esc 取消"
+          }
+        }
+      }
+    },
+    "Click to capture this window · Space: region mode · Esc: cancel":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Click to capture this window · Space: region mode · Esc: cancel"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"点击截取该窗口 · 空格：切回区域截图 · Esc：取消"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"點擊擷取該視窗 · 空格：切回區域截圖 · Esc：取消"
+          }
+        }
+      }
+    },
+    "Close All Pins":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Close All Pins"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"关闭全部贴图"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"關閉全部貼圖"
+          }
+        }
+      }
+    },
+    "Collapse Pin":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Collapse Pin"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"收起"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"收起"
+          }
+        }
+      }
+    },
+    "Copy Color Here":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Copy Color Here"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"复制此处颜色"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"複製此處顏色"
+          }
+        }
+      }
+    },
+    "Could not create the full-page image (the page is too large)":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Could not create the full-page image (the page is too large)"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"无法生成整页图片（页面太大）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"無法產生整頁圖片（頁面太大）"
+          }
+        }
+      }
+    },
+    "Could not open VideoPro":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Could not open VideoPro"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"打不开 VideoPro"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"打不開 VideoPro"
+          }
+        }
+      }
+    },
+    "Could not pin this image.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Could not pin this image."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"无法贴这张图片。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"無法貼這張圖片。"
+          }
+        }
+      }
+    },
+    "Could not read this image":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Could not read this image"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"读不出这张图片"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"讀不出這張圖片"
+          }
+        }
+      }
+    },
+    "Encoding GIF…":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Encoding GIF…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"正在编码 GIF…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"正在編碼 GIF…"
+          }
+        }
+      }
+    },
+    "Failed to encode PNG":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Failed to encode PNG"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"PNG 编码失败"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"PNG 編碼失敗"
+          }
+        }
+      }
+    },
+    "Frame %@ could not be read.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Frame %@ could not be read."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"帧 %@ 读取失败。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"影格 %@ 讀取失敗。"
+          }
+        }
+      }
+    },
+    "Full Page PNG…":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Full Page PNG…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"整页图片…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"整頁圖片…"
+          }
+        }
+      }
+    },
+    "Full-Page Screenshot (PNG)":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Full-Page Screenshot (PNG)"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"整页截图（PNG）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"整頁截圖（PNG）"
+          }
+        }
+      }
+    },
+    "Full-page capture failed (the page may be blank)":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Full-page capture failed (the page may be blank)"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"整页截图失败（页面可能为空）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"整頁截圖失敗（頁面可能為空）"
+          }
+        }
+      }
+    },
+    "GIF encoding failed: %@":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"GIF encoding failed: %@"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"GIF 编码失败：%@"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"GIF 編碼失敗：%@"
+          }
+        }
+      }
+    },
+    "GIF saved · %ld frames · %@":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"GIF saved · %ld frames · %@"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"GIF 已保存 · %ld 帧 · %@"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"GIF 已儲存 · %ld 幀 · %@"
+          }
+        }
+      }
+    },
+    "GIF saved: %@":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"GIF saved: %@"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"GIF 已保存：%@"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"GIF 已儲存：%@"
+          }
+        }
+      }
+    },
+    "Go to this tab":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Go to this tab"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"跳到这个标签"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"跳到這個標籤"
+          }
+        }
+      }
+    },
+    "Mute / Unmute":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Mute / Unmute"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"静音 / 取消静音"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"靜音 / 取消靜音"
+          }
+        }
+      }
+    },
+    "No GIF recording is in progress.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"No GIF recording is in progress."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"当前没有正在进行的 GIF 录制。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"目前沒有正在進行的 GIF 錄製。"
+          }
+        }
+      }
+    },
+    "No text found":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"No text found"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"未识别到文字"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"未辨識到文字"
+          }
+        }
+      }
+    },
+    "No window can be captured here":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"No window can be captured here"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"这里没有可截取的窗口"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"這裡沒有可擷取的視窗"
+          }
+        }
+      }
+    },
+    "Not an image file: %@":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Not an image file: %@"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"不是图片文件：%@"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"不是圖片檔案：%@"
+          }
+        }
+      }
+    },
+    "Nothing was captured.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Nothing was captured."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"没有录到任何画面。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"沒有錄到任何畫面。"
+          }
+        }
+      }
+    },
+    "Open Link in New Window":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Open Link in New Window"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"在新窗口打开链接"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"在新視窗打開連結"
+          }
+        }
+      }
+    },
+    "Pause All Tabs":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Pause All Tabs"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"暂停全部标签"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"暫停全部標籤"
+          }
+        }
+      }
+    },
+    "Pin Clipboard Image":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Pin Clipboard Image"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"把剪贴板图片贴到屏幕"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"把剪貼板圖片貼到螢幕"
+          }
+        }
+      }
+    },
+    "Pin to Screen":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Pin to Screen"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"贴到屏幕"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"貼到螢幕"
+          }
+        }
+      }
+    },
+    "Pinned to screen":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Pinned to screen"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已贴到屏幕"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已貼到螢幕"
+          }
+        }
+      }
+    },
+    "Record GIF":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Record GIF"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"录制 GIF"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"錄製 GIF"
+          }
+        }
+      }
+    },
+    "Save Image As…":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Save Image As…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"存储图片为…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"儲存圖片為…"
+          }
+        }
+      }
+    },
+    "Saved %@ (1× — the page is too tall for 2×)":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Saved %@ (1× — the page is too tall for 2×)"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已保存 %@（1×——页面太高，无法按 2× 输出）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已儲存 %@（1×——頁面太高，無法按 2× 輸出）"
+          }
+        }
+      }
+    },
+    "Saved %lld full-page images (1× — the page is too long for one)":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Saved %lld full-page images (1× — the page is too long for one)"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已保存 %lld 张整页截图（1×——页面太长，一张放不下）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已儲存 %lld 張整頁截圖（1×——頁面太長，一張放不下）"
+          }
+        }
+      }
+    },
+    "Screenshot Window…":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Screenshot Window…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"截取窗口…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"擷取視窗…"
+          }
+        }
+      }
+    },
+    "Search with Default Engine":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Search with Default Engine"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"用默认搜索引擎搜索"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"用預設搜尋引擎搜尋"
+          }
+        }
+      }
+    },
+    "Share Image…":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Share Image…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"分享图片…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"分享圖片…"
+          }
+        }
+      }
+    },
+    "Share Link…":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Share Link…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"分享链接…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"分享連結…"
+          }
+        }
+      }
+    },
+    "Share Page…":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Share Page…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"分享页面…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"分享頁面…"
+          }
+        }
+      }
+    },
+    "Share Selection…":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Share Selection…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"分享选区…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"分享選取範圍…"
+          }
+        }
+      }
+    },
+    "Text copied":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Text copied"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"文字已复制"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"文字已複製"
+          }
+        }
+      }
+    },
+    "That area is not on any screen.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"That area is not on any screen."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"这块区域不在任何屏幕上。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"這塊區域不在任何螢幕上。"
+          }
+        }
+      }
+    },
+    "The GIF file could not be created.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"The GIF file could not be created."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"无法创建 GIF 文件。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"無法建立 GIF 檔案。"
+          }
+        }
+      }
+    },
+    "The GIF file could not be finalized.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"The GIF file could not be finalized."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"GIF 文件无法收尾写入。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"GIF 檔案無法完成寫入。"
+          }
+        }
+      }
+    },
+    "This pin no longer exists.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"This pin no longer exists."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"这张贴图已不存在。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"這張貼圖已不存在。"
+          }
+        }
+      }
+    },
+    "Translate Selection":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Translate Selection"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"翻译选区"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"翻譯選取範圍"
+          }
+        }
+      }
+    },
+    "Translation copied: %@":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Translation copied: %@"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"译文已复制：%@"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"譯文已複製：%@"
+          }
+        }
+      }
+    },
+    "Window capture failed: %@":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Window capture failed: %@"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"窗口截图失败：%@"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"視窗截圖失敗：%@"
+          }
+        }
+      }
+    },
+    "Window or Area · 10 fps":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Window or Area · 10 fps"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"窗口或区域 · 10 帧/秒"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"視窗或區域 · 10 幀/秒"
+          }
+        }
+      }
+    },
+    "Window or Area · 15 fps":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Window or Area · 15 fps"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"窗口或区域 · 15 帧/秒"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"視窗或區域 · 15 幀/秒"
+          }
+        }
+      }
+    },
+    "Window or Area · 20 fps":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Window or Area · 20 fps"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"窗口或区域 · 20 帧/秒"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"視窗或區域 · 20 幀/秒"
+          }
+        }
+      }
+    },
+    "ffmpeg exited with status %ld: %@":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"ffmpeg exited with status %ld: %@"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"ffmpeg 以状态 %ld 退出：%@"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"ffmpeg 以狀態 %ld 結束：%@"
           }
         }
       }

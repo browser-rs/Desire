@@ -4,6 +4,7 @@
 
 import CoreGraphics
 import Foundation
+import ImageIO
 
 var failures: [String] = []
 var count = 0
@@ -11411,7 +11412,8 @@ func testAgentToolCatalog() {
     check("工具目录：批量文件作业归 files", AgentToolCatalog.classify(name: "runBatchTool") == .files)
     check("工具目录：工具链不落 other", AgentToolCatalog.classify(name: "runToolChain") != .other)
 
-    // 压缩比：283 个工具、每个 60 字摘要 → 分组摘要必须显著更小。
+    // 压缩比：全量工具（清单与 toolDefs 的同步由 tests/check-capture-actions.py 对账）、
+    // 每个 60 字摘要 → 分组摘要必须显著更小。
     let tools = names.map { (name: $0, summary: String(repeating: "x", count: 60)) }
     let flat = AgentToolCatalog.flatChars(tools)
     let digest = AgentToolCatalog.digest(tools, mcpNames: ["mcpDemo"]).count
@@ -15860,6 +15862,460 @@ do {
     check("PSD：损坏数据返回 nil",
           PSDLayerParser.parse(data: Data([1, 2, 3])) == nil)
 }
+
+// 长图输出策略（v0.8.91 件 1）：整页截图按几倍、切几段落盘。
+// 规划口径：高度 >20000px 先降 1×、仍超限则均分多段；另有一道像素总量闸。
+func testLongImagePolicy() {
+    let short = LongImagePolicy.plan(pageWidth: 1280, pageHeight: 3000)
+    check("长图：短页 2× 单张",
+          short.scale == 2 && short.segments.count == 1
+          && !short.downgraded && !short.split)
+    check("长图：短页像素尺寸 = 页面 × 2",
+          short.pixelWidth == 2560 && short.pixelHeight == 6000)
+
+    let edge = LongImagePolicy.plan(pageWidth: 800, pageHeight: 10000)
+    check("长图：恰好 20000px 仍 2× 一张",
+          edge.scale == 2 && edge.pixelHeight == 20000 && !edge.downgraded)
+
+    let tall = LongImagePolicy.plan(pageWidth: 1280, pageHeight: 15000)
+    check("长图：超 2× 上限 → 降 1× 仍一张",
+          tall.scale == 1 && tall.segments.count == 1 && tall.downgraded && !tall.split)
+    check("长图：降档后像素尺寸 = 页面 × 1",
+          tall.pixelWidth == 1280 && tall.pixelHeight == 15000)
+    let edge1 = LongImagePolicy.plan(pageWidth: 1280, pageHeight: 20000)
+    check("长图：20000pt 在 1× 恰好一张",
+          edge1.scale == 1 && edge1.segments.count == 1 && edge1.downgraded && !edge1.split)
+
+    let split = LongImagePolicy.plan(pageWidth: 1280, pageHeight: 30000)
+    check("长图：30000pt 均分两段（各 15000pt）",
+          split.split && split.scale == 1 && split.segments.count == 2 && split.pixelHeight == 15000)
+    check("长图：段位置自上而下、序号从 1 起",
+          split.segments[0].index == 1 && split.segments[0].top == 0
+          && split.segments[0].height == 15000
+          && split.segments[1].index == 2 && split.segments[1].top == 15000)
+    let split3 = LongImagePolicy.plan(pageWidth: 1000, pageHeight: 45000)
+    check("长图：45000pt → 三段", split3.segments.count == 3 && split3.pixelHeight == 15000)
+    check("长图：分段总高守恒",
+          abs(split3.segments.reduce(0) { $0 + $1.height } - 45000) < 0.001)
+
+    let custom = LongImagePolicy.plan(pageWidth: 10, pageHeight: 250, maxPixelHeight: 100)
+    check("长图：自定义上限 100px → 三段",
+          custom.split && custom.segments.count == 3 && custom.pixelHeight == 83)
+
+    // 像素总量闸：8000×15000 = 120MP 超过 100MP → 倍率减半到 0.5
+    let wide = LongImagePolicy.plan(pageWidth: 8000, pageHeight: 15000,
+                                    preferredScale: 2, maxSegmentPixels: 100_000_000)
+    check("长图：超宽页触发像素总量闸（0.5×）",
+          wide.scale == 0.5 && wide.downgraded && !wide.split)
+    check("长图：总量闸后的像素尺寸", wide.pixelWidth == 4000 && wide.pixelHeight == 7500)
+
+    let bad = LongImagePolicy.plan(pageWidth: .nan, pageHeight: .infinity)
+    check("长图：非法尺寸不崩（钳到 1pt）",
+          bad.pixelWidth == 2 && bad.pixelHeight == 2 && bad.segments.count == 1)
+    let huge = LongImagePolicy.plan(pageWidth: 1000, pageHeight: 1e12)
+    check("长图：病态超高页段数封顶 200",
+          huge.segments.count == LongImagePolicy.maxSegments && huge.split)
+
+    check("长图：单张文件名不带序号",
+          LongImagePolicy.filename(base: "FullPage_x", index: 1, count: 1) == "FullPage_x.png")
+    check("长图：多段两位序号",
+          LongImagePolicy.filename(base: "F", index: 2, count: 12) == "F-02.png")
+    check("长图：三位序号",
+          LongImagePolicy.filename(base: "F", index: 7, count: 120) == "F-007.png")
+}
+testLongImagePolicy()
+
+// 窗口拾取规则（v0.8.91 件 3）：命中取最小窗口、标题/bundle 匹配、屏幕坐标换算。
+func testWindowPickCore() {
+    let parent = CGRect(x: 0, y: 0, width: 1200, height: 800)
+    let panel = CGRect(x: 300, y: 300, width: 300, height: 200)
+    let other = CGRect(x: 1400, y: 0, width: 400, height: 400)
+    let frames = [parent, other, panel]   // 列表顺序 = 前后顺序
+    check("拾取：点在子面板内 → 取最小窗口（面板）",
+          WindowPickCore.pickIndex(frames, containing: CGPoint(x: 400, y: 350)) == 2)
+    check("拾取：点只在父窗内 → 父窗",
+          WindowPickCore.pickIndex(frames, containing: CGPoint(x: 100, y: 100)) == 0)
+    check("拾取：点在另一个窗口内",
+          WindowPickCore.pickIndex(frames, containing: CGPoint(x: 1500, y: 100)) == 1)
+    check("拾取：点不在任何窗口 → nil",
+          WindowPickCore.pickIndex(frames, containing: CGPoint(x: 2000, y: 900)) == nil)
+    check("拾取：面积相同取靠前",
+          WindowPickCore.pickIndex([parent, parent], containing: CGPoint(x: 10, y: 10)) == 0)
+    check("拾取：空列表 → nil",
+          WindowPickCore.pickIndex([], containing: CGPoint(x: 10, y: 10)) == nil)
+
+    let titles = ["capture-band-3 — Desire", "Safari", "Desire Settings"]
+    let bundles = ["me.siwi.Desire", "com.apple.Safari", "me.siwi.Desire"]
+    check("匹配：标题子串不区分大小写，取最前",
+          WindowPickCore.matchIndex(titles: titles, bundles: bundles, title: "CAPTURE-band", bundle: nil) == 0)
+    check("匹配：bundle 限定",
+          WindowPickCore.matchIndex(titles: titles, bundles: bundles, title: "", bundle: "com.apple.Safari") == 1)
+    check("匹配：空条件取最前",
+          WindowPickCore.matchIndex(titles: titles, bundles: bundles, title: "", bundle: "") == 0)
+    check("匹配：标题与 bundle 不能同时满足 → nil",
+          WindowPickCore.matchIndex(titles: titles, bundles: bundles, title: "Settings", bundle: "com.apple.Safari") == nil)
+    check("匹配：无命中 → nil",
+          WindowPickCore.matchIndex(titles: titles, bundles: bundles, title: "nope", bundle: nil) == nil)
+
+    // 副屏在主屏左侧（x 为负）：全局 y=500..800 → 视图顶部起 100
+    let screen = CGRect(x: -1440, y: 0, width: 1440, height: 900)
+    let local = WindowPickCore.localRect(for: CGRect(x: -1440, y: 500, width: 400, height: 300), on: screen)
+    check("换算：全局（左下原点）→ 视图（左上原点）",
+          local == CGRect(x: 0, y: 100, width: 400, height: 300))
+}
+testWindowPickCore()
+
+func testPinGeometry() {
+    let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
+    check("贴图：缩放钳制下限 0.1", PinGeometry.clampedScale(0.001) == PinGeometry.minScale)
+    check("贴图：缩放钳制上限 8", PinGeometry.clampedScale(100) == PinGeometry.maxScale)
+    check("贴图：NaN 缩放回 1", PinGeometry.clampedScale(.nan) == 1)
+    check("贴图：不透明度钳制 0.15…1",
+          PinGeometry.clampedOpacity(-1) == PinGeometry.minOpacity && PinGeometry.clampedOpacity(2) == 1)
+    check("贴图：NaN 不透明度回 1", PinGeometry.clampedOpacity(.nan) == 1)
+
+    check("贴图：初始 frame = 图片点尺寸 1:1、屏幕居中",
+          PinGeometry.initialFrame(imageSize: CGSize(width: 400, height: 300), screen: screen, center: nil)
+            == CGRect(x: 520, y: 300, width: 400, height: 300))
+    check("贴图：给了中心就以它为中心",
+          PinGeometry.initialFrame(imageSize: CGSize(width: 400, height: 300), screen: screen,
+                                   center: CGPoint(x: 100, y: 100))
+            == CGRect(x: -100, y: -50, width: 400, height: 300))
+    check("贴图：长边超过屏幕短边 80% 时等比缩小",
+          PinGeometry.initialFrame(imageSize: CGSize(width: 3000, height: 1500), screen: screen, center: nil)
+            == CGRect(x: 360, y: 270, width: 720, height: 360))
+    let bad = PinGeometry.initialFrame(imageSize: CGSize(width: CGFloat.nan, height: 0), screen: screen, center: nil)
+    check("贴图：非法尺寸回 1×1", bad.width == 1 && bad.height == 1)
+    let zeroScreen = PinGeometry.initialFrame(imageSize: CGSize(width: 400, height: 300), screen: .zero, center: nil)
+    check("贴图：屏幕尺寸为 0 时不除零、宽高为正", zeroScreen.width > 0 && zeroScreen.height > 0)
+
+    let frame = CGRect(x: 0, y: 0, width: 400, height: 300)
+    let zoomed = PinGeometry.zoomed(frame: frame, anchorInFrame: CGPoint(x: 100, y: 75), newScale: 2, oldScale: 1)
+    check("贴图：放大 2× 后尺寸翻倍", zoomed.size == CGSize(width: 800, height: 600))
+    check("贴图：光标下的内容点不动（锚点屏幕位置不变）",
+          zoomed.minX + 100 * 2 == 100 && zoomed.minY + 75 * 2 == 75)
+    check("贴图：锚点越界时钳到 frame 内",
+          PinGeometry.zoomed(frame: frame, anchorInFrame: CGPoint(x: 999, y: -5), newScale: 2, oldScale: 1)
+            == PinGeometry.zoomed(frame: frame, anchorInFrame: CGPoint(x: 400, y: 0), newScale: 2, oldScale: 1))
+    check("贴图：旧缩放为 0（非法）时不动",
+          PinGeometry.zoomed(frame: frame, anchorInFrame: .zero, newScale: 2, oldScale: 0) == frame)
+
+    check("贴图：收起成 64pt 方块、左下角不动",
+          PinGeometry.collapsedFrame(of: CGRect(x: 10, y: 20, width: 400, height: 300))
+            == CGRect(x: 10, y: 20, width: 64, height: 64))
+
+    let size = CGSize(width: 400, height: 300)
+    check("贴图：90°/270° 宽高对调",
+          PinGeometry.rotatedSize(size, degrees: 90) == CGSize(width: 300, height: 400)
+            && PinGeometry.rotatedSize(size, degrees: 270) == CGSize(width: 300, height: 400))
+    check("贴图：0°/180° 不变",
+          PinGeometry.rotatedSize(size, degrees: 0) == size
+            && PinGeometry.rotatedSize(size, degrees: 180) == size)
+    check("贴图：89.9° 按 90° 计", PinGeometry.rotatedSize(size, degrees: 89.9) == CGSize(width: 300, height: 400))
+    check("贴图：NaN / 超大角度不崩", PinGeometry.rotatedSize(size, degrees: Double.nan) == size
+            && PinGeometry.rotatedSize(size, degrees: 1e12) == size)
+
+    check("贴图：frame 在屏内不动",
+          PinGeometry.keptVisible(CGRect(x: 100, y: 100, width: 200, height: 200), screen: screen)
+            == CGRect(x: 100, y: 100, width: 200, height: 200))
+    let right = PinGeometry.keptVisible(CGRect(x: 2000, y: 100, width: 200, height: 200), screen: screen)
+    check("贴图：完全跑到屏幕右侧 → 至少露出 40pt", right.minX == 1400 && screen.maxX - right.minX == 40)
+    let left = PinGeometry.keptVisible(CGRect(x: -500, y: 100, width: 200, height: 200), screen: screen)
+    check("贴图：完全跑到屏幕左侧 → 至少露出 40pt", left.maxX == 40)
+    let tall = PinGeometry.keptVisible(CGRect(x: 100, y: 100, width: 200, height: 2000), screen: screen)
+    check("贴图：比屏幕还高时不被推出屏幕", tall.minY == 100)
+}
+testPinGeometry()
+
+func testGIFPolicy() {
+    let ratesKept = GIFPolicy.frameRates.allSatisfy { GIFPolicy.normalizedFrameRate($0) == $0 }
+    check("GIF：帧率档 10/15/20 原样通过", ratesKept)
+    check("GIF：非法帧率回 10", GIFPolicy.normalizedFrameRate(0) == 10 && GIFPolicy.normalizedFrameRate(30) == 10)
+
+    check("GIF：2560×1440 封顶到 1280×720",
+          GIFPolicy.outputSize(source: CGSize(width: 2560, height: 1440)) == CGSize(width: 1280, height: 720))
+    check("GIF：不超限的尺寸原样",
+          GIFPolicy.outputSize(source: CGSize(width: 800, height: 600)) == CGSize(width: 800, height: 600))
+    check("GIF：竖屏也按长边封顶",
+          GIFPolicy.outputSize(source: CGSize(width: 1440, height: 2560)) == CGSize(width: 720, height: 1280))
+    let odd = GIFPolicy.outputSize(source: CGSize(width: 3000, height: 1000))
+    check("GIF：缩放后宽高都是偶数", odd.width == 1280 && odd.height == 426)
+    let tiny = GIFPolicy.outputSize(source: CGSize(width: 1000, height: 1))
+    check("GIF：极窄的边不小于 2", tiny == CGSize(width: 1000, height: 2))
+    check("GIF：非法尺寸回 2×2",
+          GIFPolicy.outputSize(source: CGSize(width: CGFloat.nan, height: CGFloat.infinity)) == CGSize(width: 2, height: 2))
+
+    let ten = GIFPolicy.frameDelays(fps: 10, count: 30)
+    check("GIF：10 fps × 30 帧全是 10 厘秒（总 3.00 秒）", ten.allSatisfy({ $0 == 10 }) && ten.count == 30 && ten.reduce(0, +) == 300)
+    let fifteen = GIFPolicy.frameDelays(fps: 15, count: 30)
+    check("GIF：15 fps 首帧 7，之后按累计取整 7/6/7/7/6…（逐帧各自取整会全是 7）",
+          Array(fifteen.prefix(6)) == [7, 7, 6, 7, 7, 6])
+    check("GIF：15 fps × 30 帧总时长 2.00 秒（不是逐帧取整的 2.10）",
+          fifteen.count == 30 && fifteen.reduce(0, +) == 200)
+    check("GIF：20 fps 每帧 5 厘秒", GIFPolicy.frameDelays(fps: 20, count: 25).allSatisfy({ $0 == 5 }))
+    check("GIF：0 帧 → 空", GIFPolicy.frameDelays(fps: 10, count: 0).isEmpty)
+    check("GIF：非法帧率按 10 fps 算", GIFPolicy.frameDelays(fps: 99, count: 3) == [10, 10, 10])
+
+    check("GIF：时间戳延时 = 相邻差（厘秒）",
+          GIFPolicy.frameDelays(timestamps: [0, 0.5, 0.6, 1.45], firstDelay: 10) == [10, 50, 10, 85])
+    check("GIF：间隔下限 2 厘秒",
+          GIFPolicy.frameDelays(timestamps: [0, 0.001], firstDelay: 7) == [7, 2])
+    check("GIF：间隔上限 100 厘秒（停住不动的画面不在一帧上卡太久）",
+          GIFPolicy.frameDelays(timestamps: [0, 5], firstDelay: 7) == [7, 100])
+    check("GIF：非法时间戳沿用上一帧的延时",
+          GIFPolicy.frameDelays(timestamps: [0, 0.1, Double.nan, 0.35], firstDelay: 7) == [7, 10, 10, 25])
+    check("GIF：首帧时间戳非法 → 全部用名义延时",
+          GIFPolicy.frameDelays(timestamps: [Double.nan, 1, 2], firstDelay: 6) == [6, 6, 6])
+    check("GIF：时间戳倒退 → 钳到下限", GIFPolicy.frameDelays(timestamps: [1, 0.5], firstDelay: 7) == [7, 2])
+    check("GIF：空时间戳 → 空", GIFPolicy.frameDelays(timestamps: [], firstDelay: 7).isEmpty)
+    let uniform15 = stride(from: 0.0, through: 2.0, by: 1.0 / 15).map { $0 }
+    let uneven = GIFPolicy.frameDelays(timestamps: uniform15, firstDelay: 7)
+    check("GIF：均匀 15 fps 的时间戳与档位分配一致", uneven == GIFPolicy.frameDelays(fps: 15, count: uneven.count))
+
+    check("GIF：帧数上限 = fps × 30 秒",
+          GIFPolicy.maxFrames(fps: 10) == 300 && GIFPolicy.maxFrames(fps: 15) == 450 && GIFPolicy.maxFrames(fps: 20) == 600)
+    check("GIF：文件名", GIFPolicy.filename(stamp: "2026-12-04_120000") == "Desire_GIF_2026-12-04_120000.gif")
+}
+testGIFPolicy()
+
+/// 最小 GIF 解析（测试用）：逻辑屏幕尺寸 / 帧数 / 逐帧延时（厘秒）/ NETSCAPE 循环次数。
+func gifProbe(_ url: URL) -> (width: Int, height: Int, frames: Int, delays: [Int], loop: Int?)? {
+    guard let data = try? Data(contentsOf: url), data.count > 13,
+          Array(data.prefix(6)) == Array("GIF89a".utf8) || Array(data.prefix(6)) == Array("GIF87a".utf8) else { return nil }
+    let bytes = [UInt8](data)
+    let width = Int(bytes[6]) | Int(bytes[7]) << 8
+    let height = Int(bytes[8]) | Int(bytes[9]) << 8
+    var pos = 13
+    if bytes[10] & 0x80 != 0 { pos += 3 * (2 << Int(bytes[10] & 7)) }
+    var frames = 0
+    var delays: [Int] = []
+    var loop: Int?
+    var pendingDelay = 0
+    func skipSubBlocks() {
+        while pos < bytes.count, bytes[pos] != 0 { pos += 1 + Int(bytes[pos]) }
+        pos += 1
+    }
+    while pos < bytes.count {
+        switch bytes[pos] {
+        case 0x3B:
+            pos = bytes.count
+        case 0x21:
+            let label = bytes[pos + 1]
+            pos += 2
+            if label == 0xF9, bytes[pos] >= 4 {
+                pendingDelay = Int(bytes[pos + 2]) | Int(bytes[pos + 3]) << 8
+                skipSubBlocks()
+            } else if label == 0xFF {
+                let size = Int(bytes[pos])
+                let app = Array(bytes[(pos + 1)..<(pos + 1 + size)])
+                pos += 1 + size
+                var sub: [UInt8] = []
+                while pos < bytes.count, bytes[pos] != 0 {
+                    sub += bytes[(pos + 1)..<(pos + 1 + Int(bytes[pos]))]
+                    pos += 1 + Int(bytes[pos])
+                }
+                pos += 1
+                if app == Array("NETSCAPE2.0".utf8), sub.count >= 3 {
+                    loop = Int(sub[1]) | Int(sub[2]) << 8
+                }
+            } else {
+                skipSubBlocks()
+            }
+        case 0x2C:
+            let localFlags = bytes[pos + 9]
+            pos += 10
+            if localFlags & 0x80 != 0 { pos += 3 * (2 << Int(localFlags & 7)) }
+            pos += 1
+            skipSubBlocks()
+            frames += 1
+            delays.append(pendingDelay)
+            pendingDelay = 0
+        default:
+            pos = bytes.count
+        }
+    }
+    return (width, height, frames, delays, loop)
+}
+
+func testGIFEncoder() {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("gif-encoder-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+
+    // 三张纯色 PNG（20×12）：红 / 绿 / 蓝
+    var frames: [URL] = []
+    let colors: [(CGFloat, CGFloat, CGFloat)] = [(1, 0, 0), (0, 1, 0), (0, 0, 1)]
+    for (index, rgb) in colors.enumerated() {
+        let url = directory.appendingPathComponent(String(format: "frame_%05d.png", index))
+        var written = false
+        if let context = CGContext(data: nil, width: 20, height: 12, bitsPerComponent: 8, bytesPerRow: 0,
+                                   space: CGColorSpaceCreateDeviceRGB(),
+                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+            context.setFillColor(red: rgb.0, green: rgb.1, blue: rgb.2, alpha: 1)
+            context.fill(CGRect(x: 0, y: 0, width: 20, height: 12))
+            if let image = context.makeImage(),
+               let destination = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) {
+                CGImageDestinationAddImage(destination, image, nil)
+                written = CGImageDestinationFinalize(destination)
+            }
+        }
+        check("GIF 编码：测试帧 \(index) 写出 PNG", written)
+        frames.append(url)
+    }
+    guard frames.count == 3, FileManager.default.fileExists(atPath: frames[0].path) else { return }
+
+    // ImageIO 路径（不依赖 ffmpeg）——从产物字节里读回帧数/延时/循环次数
+    let out = directory.appendingPathComponent("imageio.gif")
+    let result = try? GIFEncoder.encode(frames: frames, delays: [10, 7, 5], to: out, ffmpeg: nil)
+    check("GIF 编码：ImageIO 路径成功、标记未用 ffmpeg", result?.usedFFmpeg == false && result?.frames == 3)
+    let probe = gifProbe(out)
+    check("GIF 编码：产物帧数 = 输入帧数（3）", probe?.frames == 3)
+    check("GIF 编码：逐帧延时原样落盘（10/7/5 厘秒）", probe?.delays == [10, 7, 5])
+    check("GIF 编码：无限循环（NETSCAPE loop = 0）", probe?.loop == 0)
+    check("GIF 编码：逻辑屏幕尺寸 = 帧尺寸（20×12）", probe?.width == 20 && probe?.height == 12)
+    check("GIF 编码：回执尺寸 = 帧尺寸", result?.width == 20 && result?.height == 12)
+    check("GIF 编码：成品不是 .partial",
+          !FileManager.default.fileExists(atPath: directory.appendingPathComponent("imageio.partial.gif").path))
+
+    // 延时个数不足 → 用名义延时补齐
+    let padded = directory.appendingPathComponent("padded.gif")
+    _ = try? GIFEncoder.encode(frames: frames, delays: [4], to: padded, ffmpeg: nil)
+    check("GIF 编码：延时不足按名义 10 厘秒补齐", gifProbe(padded)?.delays == [4, 10, 10])
+
+    // 0 帧 → 抛错且不出文件
+    let empty = directory.appendingPathComponent("empty.gif")
+    var emptyThrew = false
+    do {
+        _ = try GIFEncoder.encode(frames: [], delays: [], to: empty, ffmpeg: nil)
+    } catch {
+        emptyThrew = true
+    }
+    check("GIF 编码：0 帧抛错、不出文件", emptyThrew && !FileManager.default.fileExists(atPath: empty.path))
+
+    // 帧文件读不到 → 抛错、不留 .partial
+    let missing = directory.appendingPathComponent("missing.gif")
+    var missingThrew = false
+    do {
+        _ = try GIFEncoder.encode(frames: [directory.appendingPathComponent("nope.png")], delays: [10],
+                                  to: missing, ffmpeg: nil)
+    } catch {
+        missingThrew = true
+    }
+    check("GIF 编码：帧读不到抛错、不留 .partial",
+          missingThrew && !FileManager.default.fileExists(atPath: missing.path)
+              && !FileManager.default.fileExists(atPath: directory.appendingPathComponent("missing.partial.gif").path))
+
+    // ffmpeg 路径：装了才验（CI runner 没装 ffmpeg，这条路径在那里不跑）
+    let candidates = ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/opt/local/bin/ffmpeg", "/usr/bin/ffmpeg"]
+    guard let ffmpeg = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
+        print("  （未装 ffmpeg：两遍调色路径本次未验，按设计回落 ImageIO）")
+        return
+    }
+    let tuned = directory.appendingPathComponent("ffmpeg.gif")
+    let tunedResult = try? GIFEncoder.encode(frames: frames, delays: [10, 7, 5], to: tuned,
+                                             ffmpeg: URL(fileURLWithPath: ffmpeg))
+    let tunedProbe = tunedResult == nil ? nil : gifProbe(tuned)
+    check("GIF 编码：ffmpeg 路径成功且标记已用", tunedResult?.usedFFmpeg == true && tunedResult?.frames == 3)
+    check("GIF 编码：调色不改变帧数/延时/循环（3 帧、10/7/5、无限循环）",
+          tunedProbe?.frames == 3 && tunedProbe?.loop == 0 && tunedProbe?.delays == [10, 7, 5])
+    check("GIF 编码：调色产物逻辑屏幕尺寸仍是 20×12", tunedProbe?.width == 20 && tunedProbe?.height == 12)
+    let leftoverPalettes = (try? FileManager.default.contentsOfDirectory(atPath: FileManager.default.temporaryDirectory.path))?
+        .filter { $0.hasPrefix("desire-gif-palette-") } ?? []
+    check("GIF 编码：调色临时目录已清理", leftoverPalettes.isEmpty)
+}
+
+testGIFEncoder()
+
+func testPageContextMenuModel() {
+    typealias Model = PageContextMenuModel
+    func ids(_ info: Model.Info) -> [String] { Model.ids(for: Model.entries(for: info)) }
+    func seps(_ info: Model.Info) -> Int {
+        Model.entries(for: info).filter { $0 == .separator }.count
+    }
+    let image = Model.Info(imageUrl: "https://a.com/x.png", pageUrl: "https://a.com/")
+    let link = Model.Info(linkUrl: "https://a.com/post", linkText: "post", pageUrl: "https://a.com/")
+    let selection = Model.Info(selection: "hello world", pageUrl: "https://a.com/")
+    let page = Model.Info(pageUrl: "https://a.com/")
+
+    let imageIDs = ids(image)
+    check("右键：图片 10 条——编辑/Agent 修图/反搜/新标签/复制地址/复制图片/存储/共享/加入 VideoPro/发到手机",
+          imageIDs == ["image.edit", "image.agentFix", "image.reverseSearch", "image.openNewTab",
+                       "image.copyAddress", "image.copy", "image.saveAs", "image.share",
+                       "image.addToVideoPro", "image.sendToPhone"])
+    check("右键：链接 6 条——复制 Markdown/新标签/新窗口/复制地址/共享/发到手机",
+          ids(link) == ["link.copyMarkdown", "link.openNewTab", "link.openNewWindow",
+                        "link.copyAddress", "link.share", "link.sendToPhone"])
+    let selectionIDs = ids(selection)
+    check("右键：选区 7 条——复制 Markdown/搜索/翻译/共享/发到手机/工具箱",
+          selectionIDs == ["selection.copyMarkdown", "selection.search", "selection.translate",
+                           "selection.share", "selection.sendToPhone", "selection.toolbox"])
+    check("右键：页面空白处 8 条——返回/前进/重新加载/共享/整页 PNG/整页 PDF/打印/检查元素",
+          ids(page) == ["page.back", "page.forward", "page.reload", "page.share", "page.fullPagePNG",
+                        "page.fullPagePDF", "page.print", "page.inspect"])
+    check("右键：图片+链接+选区同时命中 → 图片优先（与注入脚本一致）",
+          ids(Model.Info(imageUrl: image.imageUrl, linkUrl: link.linkUrl, linkText: "t",
+                         selection: "s")) == imageIDs)
+    check("右键：链接+选区 → 链接优先",
+          ids(Model.Info(linkUrl: link.linkUrl, linkText: "t", selection: "s")) == ids(link))
+    check("右键：isPage 只在三者皆空时成立",
+          page.isPage && !image.isPage && !link.isPage && !selection.isPage)
+    check("右键：分隔线 图片 1 / 链接 0 / 选区 2 / 页面 2",
+          seps(image) == 1 && seps(link) == 0 && seps(selection) == 2 && seps(page) == 2)
+    var engines: [Model.Entry] = []
+    for entry in Model.entries(for: image) {
+        if case .item(let id, let submenu) = entry, id == "image.reverseSearch" { engines = submenu ?? [] }
+    }
+    check("右键：反搜子菜单 = 四个引擎",
+          Model.ids(for: engines) == ["image.reverse.googleLens", "image.reverse.bingVisual",
+                                      "image.reverse.yandex", "image.reverse.saucenao"])
+    var toolbox: [Model.Entry]? = nil
+    for entry in Model.entries(for: selection) {
+        if case .item(let id, let submenu) = entry, id == "selection.toolbox" { toolbox = submenu }
+    }
+    check("右键：工具箱子菜单由宿主动态填（模型里占位为 nil）", toolbox == nil)
+    let all = ids(image) + ids(link) + selectionIDs + ids(page) + Model.ids(for: engines)
+    check("右键：每个条目 id 都有文案（不回落成 id 本身）",
+          all.allSatisfy { !Model.title(for: $0).isEmpty && Model.title(for: $0) != $0 })
+    check("右键：未知 id 的文案回落成 id", Model.title(for: "nope.xyz") == "nope.xyz")
+    check("右键：所有条目 id 互不重复", Set(all).count == all.count)
+}
+testPageContextMenuModel()
+
+func testAudioTabCenterCore() {
+    typealias Core = AudioTabCenterCore
+    func row(_ id: String, playing: Bool, accessed: TimeInterval) -> Core.Row {
+        Core.Row(id: id, title: id, lastAccessed: Date(timeIntervalSince1970: accessed),
+                 isPlaying: playing, isMuted: false)
+    }
+    let rows = [row("a", playing: false, accessed: 90), row("b", playing: true, accessed: 10),
+                row("c", playing: true, accessed: 30), row("d", playing: true, accessed: 30)]
+    check("出声：只留在出声的标签", Core.audible(rows).map(\.id) == ["c", "d", "b"])
+    check("出声：最近访问的在前、同时刻按 id 稳定排序",
+          Core.audible(rows).map(\.id) == ["c", "d", "b"])
+    check("出声：媒体键目标 = 最近一个出声标签", Core.mediaTarget(rows)?.id == "c")
+    check("出声：没有出声标签 → 目标为空（交给系统）",
+          Core.mediaTarget([row("a", playing: false, accessed: 90)]) == nil
+              && Core.mediaTarget([]) == nil)
+
+    func data1(_ keyCode: Int, pressed: Bool) -> Int {
+        (keyCode << 16) | ((pressed ? 0xA : 0xB) << 8)
+    }
+    check("媒体键：播放/暂停 按下", Core.mediaKey(data1: data1(16, pressed: true), subtype: 8) == .playPause)
+    check("媒体键：抬起不触发（否则一次按键翻转两次）",
+          Core.mediaKey(data1: data1(16, pressed: false), subtype: 8) == nil)
+    check("媒体键：上一首/下一首可识别", Core.mediaKey(data1: data1(17, pressed: true), subtype: 8) == .next
+              && Core.mediaKey(data1: data1(18, pressed: true), subtype: 8) == .previous)
+    check("媒体键：别的键码与别的子类型不认", Core.mediaKey(data1: data1(32, pressed: true), subtype: 8) == nil
+              && Core.mediaKey(data1: data1(16, pressed: true), subtype: 0) == nil)
+
+    check("脚本：暂停脚本记下最后暂停的媒体供恢复", Core.pauseScript.contains("window.__desirePausedMedia=last")
+              && Core.pauseScript.contains("e.pause()") && Core.pauseScript.contains("'video,audio'"))
+    check("脚本：切换脚本三种结果（paused/played/none）", Core.toggleScript.contains("return 'paused'")
+              && Core.toggleScript.contains("return 'played'") && Core.toggleScript.contains("return 'none'"))
+    check("脚本：恢复只认由这里暂停过的媒体（window.__desirePausedMedia）",
+          Core.toggleScript.contains("window.__desirePausedMedia") && Core.toggleScript.contains("t.play()"))
+}
+testAudioTabCenterCore()
 
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。

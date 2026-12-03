@@ -199,14 +199,24 @@ enum BrowserCommand {
     /// v0.7.28 可发现性：备份与诊断包的一键导出（菜单/命令面板同源）。
     case exportBackup, exportDiagnostics
     case screenshot
+    /// 截取窗口（v0.8.91 件 3）。
+    case screenshotWindow
+    /// 把剪贴板图片贴到屏幕（v0.8.91 件 2）。
+    case pinClipboardImage
+    /// 录制 GIF（v0.8.91 件 4）：参数是帧率档。
+    case recordGIF(Int)
     case restoreArchivedSession
     // 菜单补全（0.2.13）：新功能的统一入口。
     case toggleBookmarksBar, toggleCommandPalette, toggleAgentPanel
     case toggleDevTools, toggleSplitView, showReadingList, fullPageScreenshot
+    /// 整页截图 PNG 长图（v0.8.91）；`fullPageScreenshot` 保留为整页 PDF。
+    case fullPageScreenshotPNG
     case toggleWhiteboard
     case toggleAgentBall
     /// 媒体控制（v0.8.80）：全部静音 / 取消全部静音 / 跳到正在播放的标签。
     case muteAllTabs, unmuteAllTabs, goToPlayingTab
+    /// 暂停全部标签里正在播放的媒体（v0.8.91 件 6）——静音只是听不见，暂停才真停。
+    case pauseAllTabs
     case addSelectionToWhiteboard
     // 菜单补全二批（0.2.14）：文件/查找/导航/阅读列表/Agent。
     case openLocation, openFile, closeWindow
@@ -434,6 +444,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         LaunchAudit.mark("didFinishLaunching")
         registerDesireURLScheme()
         installSignalHandlers()
+        // 媒体键（v0.8.91 件 6）：Desire 在前台时，播放/暂停转发给最近一个出声标签。
+        MediaKeyRouter.install()
         // 菜单栏快速入口（v19）：NSStatusItem 宿主。放这里而不是 Scene——
         // SwiftUI MenuBarExtra 的 isInserted 动态绑定会在本应用触发启动
         // 无限循环（见 MenuBarQuickEntryController 头注释）。

@@ -222,8 +222,12 @@ struct ContentView: View {
                 printPage: { printPage() },
                 savePage: { savePage() },
                 startScreenshot: { startScreenshot() },
+                startScreenshotWindow: { startScreenshotWindow() },
+                pinClipboardImage: { pinClipboardImage() },
+                recordGIF: { fps in startGIFRecording(fps: fps) },
                 toggleDevTools: { toggleDevTools() },
                 captureFullPage: { captureFullPage() },
+                captureFullPagePNG: { captureFullPagePNG() },
                 focusUrlBar: { focusUrlBar() },
                 openFile: { openFileInNewTab() },
                 closeWindow: { hostingWindow?.close() },
@@ -1256,11 +1260,19 @@ struct ContentView: View {
 
     func startScreenshot() { b.startScreenshot(saveFolder: settings.screenshotFolder) }
 
+    func startScreenshotWindow() { b.startWindowScreenshot(saveFolder: settings.screenshotFolder) }
+
+    func pinClipboardImage() { b.pinClipboardImage() }
+
+    func startGIFRecording(fps: Int) { b.startGIFRecording(fps: fps) }
+
     func refreshMediaQueries(for tab: Tab) { b.refreshMediaQueries(for: tab) { mediaQueries = $0 } }
 
     func captureResponsiveScreenshot(for tab: Tab) { b.captureResponsiveScreenshot(for: tab) }
 
     func captureFullPage() { b.captureFullPage() }
+
+    func captureFullPagePNG() { b.captureFullPagePNG(saveFolder: settings.screenshotFolder) }
 
     func captureFullPageToBooks() { b.captureFullPageToBooks() }
 

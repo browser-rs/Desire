@@ -15,6 +15,8 @@ final class ScreenshotOverlayView: NSView {
     /// The Settings store resolves security-scope access; we just write here.
     let saveFolder: URL
     var onResult: ((ScreenshotResult) -> Void)?
+    /// Space：切到窗口模式（v0.8.91 件 3）。只有还没画标注时才会触发。
+    var onSwitchToWindow: (() -> Void)?
 
     // MARK: - State
 
@@ -69,6 +71,7 @@ final class ScreenshotOverlayView: NSView {
             onRedraw: { [weak self] in self?.redraw() },
             onSave: { [weak self] in self?.saveImage() },
             onCopy: { [weak self] in self?.copyImage() },
+            onPin: { [weak self] in self?.pinImage() },
             onCancel: { [weak self] in self?.cancel() },
             onOCR: { [weak self] in self?.recognizeSelectionText() },
             onShareCard: { [weak self] in self?.shareSelectionAsCard() }
@@ -887,7 +890,45 @@ final class ScreenshotOverlayView: NSView {
         onResult?(.copied)
     }
 
+    /// 选区（含标注）贴到屏幕：落点 = 选区在屏幕上的位置，1:1 不缩放。
+    private func pinImage() {
+        if textField != nil { commitTextField() }
+        guard !selectionRect.isEmpty, selectionRect.width > 1, selectionRect.height > 1,
+              let composed = ScreenshotCapture.composite(
+            annotations: annotations,
+            onto: capturedImage,
+            in: selectionRect,
+            canvasSize: bounds.size,
+            scale: window?.screen?.backingScaleFactor ?? 2.0,
+            mosaicSource: mosaicCache
+        ) else { return }
+        let screenRect = window?.convertToScreen(selectionRect) ?? selectionRect
+        guard PinStore.shared.pin(image: composed, at: CGPoint(x: screenRect.midX, y: screenRect.midY)) != nil else {
+            onResult?(.failed(String(localized: "Could not pin this image.")))
+            return
+        }
+        onResult?(.pinned)
+    }
+
     // MARK: - Keyboard
+
+    override func keyDown(with event: NSEvent) {
+        // Space → 窗口模式。正在输入文字（field editor 是第一响应者，到不了这里）
+        // 或已经画了标注时不切——切了标注就白画了。
+        if event.keyCode == 49, textField == nil, currentAnnotation == nil, annotations.isEmpty {
+            onSwitchToWindow?()
+            return
+        }
+        super.keyDown(with: event)
+    }
+
+    /// 窗口模式截完直接进编辑态：选区 = 整张图，工具条就位。
+    func selectAllForEditing() {
+        selectionRect = CGRect(origin: .zero, size: bounds.size)
+        mode = .editing
+        positionToolbar()
+        needsDisplay = true
+    }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         // Cmd+Z for undo

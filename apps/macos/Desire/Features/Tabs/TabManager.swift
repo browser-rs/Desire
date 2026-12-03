@@ -367,6 +367,8 @@ class TabManager: ObservableObject {
 
     @Published var tabs: [Tab] = []
     @Published var selectedIndex = 0
+    /// 出声标签中心（v0.8.91 件 6）：扬声器菜单与媒体键的数据面（随管理器创建）。
+    private(set) lazy var audioCenter: AudioTabCenter = AudioTabCenter(tabManager: self)
     /// 分屏浏览（0.2.15）：与选中标签并排显示的第二个标签，nil = 单栏。
     /// 选中标签即主栏；选中分屏对象本身 = 解除分屏（该标签转正为主栏）。
     @Published var splitPartnerID: UUID?

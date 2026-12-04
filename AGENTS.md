@@ -1853,3 +1853,47 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
 - **CoreGraphics 的两个测量陷阱**（spike 实测）：位图上下文会推迟光栅化，不 `flush()` 量到
   的只是命令记录；`makeImage()` 出来的图不急着拷——两次快照后 RSS 没动，要独立副本得自己
   画进一块新位图。
+- **右键菜单的决定放在派发路径末尾，页面处理过的不接管**（件 5 回归，190 套件抓到）：
+  件 5 让"页面空白处"也弹宿主菜单，但监听挂在 document 的**捕获阶段**——排在页面自己的
+  `contextmenu` 处理器前面，页面调了 `preventDefault` 也被压过。Agent 的 `rightClick` 走
+  真实事件链（`isTrusted`），190 的 fixture 明明自己处理了，宿主菜单照样弹出：
+  `NSMenu.popUp` 是模态跟踪，主队列停摆，桥失联 7 分钟直到进程被杀。现状
+  （`UserScripts/context-menu.js`）：window 捕获阶段只"上膛"——派发途中新增的冒泡监听在
+  同一目标的同一阶段不触发、下一阶段才触发，所以它排在页面所有监听之后（含 window 上
+  晚注册的）；`defaultPrevented` / `stopPropagation` = 页面自己管菜单。脚本合成的事件
+  （`isTrusted=false`）只上报不拦，宿主也只拿它做干跑记录、不弹菜单。
+  **排查手法**：主线程无响应时先找应用自己的停滞采样
+  `<dataDir>/health/stall-*.txt`（看门狗 13 秒就落一份，栈底直接写着卡在哪）。
+- **"发送到白板"的目标规则只有一条**：`AgentScheduler.shared.deliveryTarget?.conversationId`。
+  `WhiteboardStore` 的 `conversationID: nil` 不是"当前会话"，是兜底的 `__default` 板——有
+  活跃会话时白板面板显示的是会话板，追加进去的东西用户看不见。素材互通（件 10）第一版
+  就踩在这里，E70 单跑还测不出（新实例没有活跃会话，两边都落 `__default`）——**凡是
+  "当前会话的 X"，用例要先造出一个活跃会话再断言**（`/agent/new` 之后 `conversationId`
+  仍是 nil，跑完一个回合才有）。
+- **UI 读挂起标签的 URL 先看 `hasLiveWebView`**：鼠标悬到刚恢复的懒建标签上，悬停预览
+  直接读 `tab.browser.webView` 会把 webview 建出来（perf-probe 的"懒建意外建 1"——光标
+  正好停在恢复后的标签栏上）。写法统一成
+  `hasLiveWebView ? (webView.url?.absoluteString ?? urlString) : urlString`。
+- **封闭实例的下载目录跟随 `--data-dir`（`StorageRoot.downloadsDirectory`）**：此前"保存到
+  下载"是封闭模式唯一漏掉的旁路——下载、整页截图、GIF、讲解视频、白板导出、研究简报全
+  都写进用户真实的 `~/Downloads`（两天里测试在那里留了 7 个文件夹、4 个文件），而且
+  **无人值守时首次访问会卡在系统的"访问下载文件夹"授权窗上**：adhoc 开发构建每次重签
+  都是新的 TCC 身份，窗口没人点，WebKit 下载回调里的 sandbox extension 签发就停在内核
+  （栈底 `__mac_syscall` ← `_sandbox_extension_issue` ← `download(_:decideDestinationUsing:)`），
+  桥失联。190 套件两次"崩溃"都是它，不是代码。诊断链：`sample` 看主线程栈 →
+  `/usr/bin/log show --predicate 'subsystem == "com.apple.TCC"'` 里找 `AUTHREQ_RESULT`（用户
+  点允许的那一刻才出现）→ 用户回来后 `muscle-dl.txt` 当场落盘。独立探针：对
+  `/private/tmp/x` 与 `~/Downloads/x` 各签一次 `sandbox_extension_issue_file`，前者 0.04ms、
+  后者挂住。现状：39 处调用点（29 个文件）统一走 `StorageRoot.downloadsDirectory`（可选）/
+  `requiredDownloadsDirectory`（非可选），桥 `/state.downloads` 报同一个目录——**套件里别再
+  写死 `~/Downloads`**。同类漏网一起收掉：批量下载的根目录曾在 7 处用字符串拼 `"~/Downloads"`
+  （现在 `BatchMediaPreferences.resolvedBaseDirectory`）；评估集导出写死了
+  `~/Documents/DesireAgent`——"文稿"同样是受保护目录，190 的 MUSCLE33 步不带 path 调
+  `/agent/eval-export`，下一个卡住的就是它（现在 `EvalExporter.defaultDirectory` = Agent 工作目录）。
+  **新增"保存到某处"的功能时先问：封闭模式下它落哪。**
+- **评估用例里写死的用户路径一律跟着实例走**（agent-eval E23/E26/E27 是存量，封闭闸门
+  强制之后从没跑过）：转存文件查 `/state.agentWorkspace`/tool-results，会话与缓存查
+  `STORAGE_DIR`（main() 已按 dataDir 重定向）。E27 开头的 `os.remove(cache_path)` 在老写法
+  下删的是**用户真实的翻译缓存**。另：**访问等级是共享状态**——190 开头的
+  `/access full` 不恢复会留在隔离偏好域里，E69 的工作区闸门就变成"不是图片文件"；
+  190 收尾恢复原值，E69 自己也钉前提（完全访问就临时降档、结束恢复）。

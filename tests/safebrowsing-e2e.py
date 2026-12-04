@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""钓鱼防护（Safe Browsing，v0.8.92 件 5）E2E：决策稿 §6 的验收口径，全部走桥、不依赖网络。
+
+覆盖：
+  1) 默认关闭：`/diag/health` 的 `safeBrowsing == "off"`；关闭时名单在也不拦；
+  2) 注入 fixture 名单 → ready；名单内的注册域及其子域被判警告，未列出的、
+     后缀伪装的、非 http(s)、IP 字面量、本地主机一律放行；
+  3) 真实导航到名单内主机：在决策点被取消（页面地址不变、不进入加载态）并挂上警告；
+  4) "继续访问" = 7 天白名单 → 同一地址放行；"移除"后恢复拦截；
+  5) 名单 8 天未更新 → stale 且不拦；清掉名单 → notReady 且不拦；
+  6) 再关闭 → off。
+
+前置：**封闭实例**（开关与白名单写的是隔离偏好域）；名单源全部关掉，全程不发网络请求。
+第 3 段需要浏览器端点（实例在前台）；实例激活不了时该段跳过并以退出码 2 结束——
+显示器休眠 / 会话锁定时的跳过不是产品失败。
+用法：python3 tests/safebrowsing-e2e.py    （或 bash tests/run-targeted.sh safebrowsing）
+"""
+
+import json
+import pathlib
+import sys
+import time
+import urllib.request
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from e2e_guard import activate_dev_instance, guard_single_dev_instance, instance_data_dir, state  # noqa: E402
+
+BASE = "http://127.0.0.1:8799"
+checks = []
+BAD = "desire-sb-fixture.co.uk"
+
+
+def ok(label, cond, detail=""):
+    checks.append((label, bool(cond)))
+    print(("✓ " if cond else "✗ ") + label + ("" if cond or not detail else f" — {detail}"))
+
+
+def call(method, path, body=None):
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(BASE + path, data=data, method=method,
+                                 headers={"Content-Type": "application/json"} if data else {})
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        raw = resp.read().decode()
+    return json.loads(raw) if raw else {}
+
+
+def sb(action=None, **fields):
+    return call("POST", "/safebrowsing", {"action": action, **fields})
+
+
+def verdict(url):
+    return sb("check", url=url).get("verdict")
+
+
+def main() -> int:
+    guard_single_dev_instance()
+    if not instance_data_dir():
+        print("✗ 需要封闭实例（--data-dir）：本脚本会改钓鱼防护的偏好")
+        return 2
+
+    # ── 1. 默认关闭 ──
+    health = call("GET", "/diag/health")
+    ok("默认关闭：/diag/health safeBrowsing == off", health.get("safeBrowsing") == "off", health.get("safeBrowsing"))
+    ok("默认关闭：enabled == false", call("GET", "/safebrowsing").get("enabled") is False)
+    # 关掉默认源（全程不联网），名单在但开关关着 → 仍然不拦
+    sb("sources", openPhish=False)
+    sb("fixture", domains=[BAD])
+    ok("关闭时名单在也不拦", verdict(f"https://{BAD}/") == "allow")
+    ok("关闭时 /diag/health 仍是 off", call("GET", "/diag/health").get("safeBrowsing") == "off")
+
+    # ── 2. 打开 → 注入名单 → 判定 ──
+    sb("clearFixture")
+    s = sb("enable")
+    ok("打开后没有名单源 → notReady", s.get("enabled") is True and s.get("health") == "notReady", s.get("health"))
+    ok("/diag/health → notReady", call("GET", "/diag/health").get("safeBrowsing") == "notReady")
+    ok("名单缺失 → 不拦", verdict(f"https://{BAD}/") == "allow")
+
+    sb("fixture", domains=[BAD])
+    deadline = time.time() + 20
+    while time.time() < deadline:
+        s = call("GET", "/safebrowsing")
+        if s.get("resolverReady"):
+            break
+        time.sleep(0.25)
+    ok("随包 Public Suffix List 解析完成", s.get("resolverReady") is True)
+    ok("注入名单后 ready", s.get("health") == "ready", s.get("health"))
+    ok("/diag/health → ready", call("GET", "/diag/health").get("safeBrowsing") == "ready")
+
+    seen = sb("check", url=f"https://{BAD}/login?a=1")
+    ok("名单内的注册域 → 警告", seen.get("verdict") == "warn", seen.get("verdict"))
+    ok("警告记下注册域与来源", seen.get("matchedDomain") == BAD and seen.get("matchedSource") == "fixture",
+       (seen.get("matchedDomain"), seen.get("matchedSource")))
+    for url, want, label in [
+        (f"https://login.{BAD}/signin", "warn", "名单内注册域的子域 → 警告"),
+        (f"http://{BAD}/", "warn", "http 同样警告"),
+        ("https://other-sb-fixture.co.uk/", "allow", "未列出的域名 → 放行"),
+        (f"https://{BAD}.evil-example.com/", "allow", "后缀伪装（名单域作为前缀）→ 放行"),
+        ("desire://settings/privacy", "allow", "desire:// 内部页 → 放行"),
+        ("file:///tmp/safebrowsing-e2e.html", "allow", "file:// → 放行"),
+        ("http://127.0.0.1:8877/", "allow", "IP 字面量 → 放行"),
+        ("http://localhost:8080/", "allow", "本地主机 → 放行"),
+    ]:
+        ok(label, verdict(url) == want)
+
+    # ── 3. 真实导航（需要浏览器端点）──
+    if not state().get("isActive"):
+        activate_dev_instance()
+    if state().get("isActive"):
+        fixture = pathlib.Path(instance_data_dir()) / "safebrowsing-ok.html"
+        fixture.write_text("<!doctype html><title>SB-OK</title><body>local fixture</body>", encoding="utf-8")
+        local = fixture.as_uri()
+        call("POST", "/navigate", {"url": local})
+        time.sleep(1.5)
+        before = call("POST", "/execute", {"js": "location.href"}).get("result")
+        ok("前置：本地 fixture 页已加载", before == local, before)
+
+        sb("clearWarnings")
+        blocked = f"https://{BAD}/signin"
+        call("POST", "/navigate", {"url": blocked})
+        time.sleep(1.5)
+        s = call("GET", "/safebrowsing")
+        warning = s.get("lastWarning") or {}
+        ok("导航到名单内主机 → 挂上警告", warning.get("url") == blocked and warning.get("domain") == BAD, warning)
+        after = call("POST", "/execute", {"js": "location.href"}).get("result")
+        ok("导航在决策点被取消：页面地址不变", after == local, after)
+        tab = (state().get("tabs") or [{}])[state().get("selected", 0)]
+        ok("不进入加载态", tab.get("loading") is False, tab.get("loading"))
+
+        # ── 4. 继续访问（7 天白名单）与移除 ──
+        sb("proceed", domain=BAD)
+        s = call("GET", "/safebrowsing")
+        expiry = (s.get("whitelist") or {}).get(BAD)
+        days = (expiry - time.time()) / 86400 if expiry else 0
+        ok("继续访问 → 白名单记下注册域，有效期约 7 天", 6.9 <= days <= 7.1, days)
+        ok("白名单内 → 同一地址放行", verdict(blocked) == "allow")
+        ok("白名单按注册域：子域也放行", verdict(f"https://login.{BAD}/") == "allow")
+        sb("revoke", domain=BAD)
+        ok("移除后恢复拦截", verdict(blocked) == "warn")
+    else:
+        print("△ 跳过：实例激活不了（显示器休眠 / 会话锁定）——真实导航一段未跑")
+
+    # ── 5. 过期与缺失 ──
+    s = sb("fixture", domains=[BAD], ageDays=8)
+    ok("名单 8 天未更新 → stale", s.get("health") == "stale", s.get("health"))
+    ok("/diag/health → stale", call("GET", "/diag/health").get("safeBrowsing") == "stale")
+    ok("名单过期 → 不拦", verdict(f"https://{BAD}/") == "allow")
+    s = sb("clearFixture")
+    ok("清掉名单 → notReady", s.get("health") == "notReady", s.get("health"))
+
+    # ── 6. 再关闭 ──
+    sb("fixture", domains=[BAD])
+    s = sb("disable")
+    ok("关闭 → off", s.get("health") == "off", s.get("health"))
+    ok("关闭后名单在也不拦", verdict(f"https://{BAD}/") == "allow")
+    ok("关闭后 /diag/health → off", call("GET", "/diag/health").get("safeBrowsing") == "off")
+    sb("clearFixture")
+    sb("clearWarnings")
+
+    failed = [label for label, passed in checks if not passed]
+    print(f"\nsafebrowsing E2E：{len(checks) - len(failed)}/{len(checks)} 通过")
+    for label in failed:
+        print("  ✗", label)
+    return 0 if not failed else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

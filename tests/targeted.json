@@ -59,6 +59,11 @@
       "checks": [{"run": ["python3", "tests/agent-eval.py", "--only", "E11"], "env": {"EVAL_E11": "1"}, "timeout": 600}]
     },
 
+    "safebrowsing": {
+      "what": "钓鱼防护（SafeBrowsingStore / 导航决策点 / 警告页 / 白名单 / 过期；纯逻辑在 tests/run.sh）",
+      "checks": [{"run": ["python3", "tests/safebrowsing-e2e.py"], "timeout": 300}]
+    },
+
     "reminders": {
       "what": "系统提醒 / 日程工具（EventKitBridge）；准备段含下载落盘",
       "checks": [{"run": ["python3", "tests/execution-e2e.py", "--muscle", "3,4"], "timeout": 600}]

@@ -78,3 +78,31 @@
 - StevenBlack/hosts（项目 MIT；聚合的各数据源各有许可，含 CC BY-NC-SA）：
   <https://github.com/StevenBlack/hosts> —— 它是广告/恶意**域名 hosts 表**，不是钓鱼名单，
   不适合本需求，仅作"聚合源的许可要逐个核"的例证。
+
+## 9. 实施复核（2026-12-05，v0.8.92 件 5）
+
+立项时向官方页面再确认一次（§2 / §3 留的作业），结论与三处偏离：
+
+- **OpenPhish 社区源的地址变了**：`https://openphish.com/feed.txt` 现在 302 到 GitHub 上的
+  `openphish/public_feed`（`refs/heads/main/feed.txt`，纯文本每行一个 URL，实测 15KB）。
+  实现直接用 GitHub raw 地址，少一次跳转。
+- **OpenPhish 的条款比 §2 记的更严**（<https://openphish.com/terms.html>，12-05 抓取原文）：
+  "The Services are provided solely for your personal use"、"for academic, independent, or personal
+  research"、"You agree not to use any part of the Services for any commercial purposes"（列举里
+  含 product development、customer protection、detection），并禁止向第三方再分发数据。
+  §3 只写了"非商业即可用"——把一个分发出去的产品功能建在它上面是否算"个人使用"是**需要
+  项目所有者判断**的事。实现上的对冲：这个源是独立开关、设置页写明条款、Desire 不内置也
+  不转发名单（只在你打开后由你的设备直接下载）。**是否保留这个预设源由项目所有者定**。
+- **"报告误判"不打开 PhishTank 的误报页**：§4 写的是"打开 PhishTank 的误报页"，但
+  PhishTank 整站对脚本抓取返回 403，核实不到这样的页面；OpenPhish 没有"联系我们"页
+  （404），官网列出的反馈渠道是 `report@openphish.com`。实现只放核实得掉的渠道：
+  OpenPhish → 预填"误报 + 域名"的邮件；PhishTank → 打开它的官网让用户自己核实。
+  **不编造链接。**
+- PhishTank（<https://phishtank.net/developer_info.php>）：数据文件要 app key
+  （`data.phishtank.com/data/<key>/online-valid.json`，每小时更新）与描述性 User-Agent；
+  商用 / 非商用都可用的 FAQ 原文这次没抓到（403），沿用 §8 在 12-04 的核对。
+
+实现落点与 §3 / §5 一致，粒度上的一个后果写明：名单按**注册域**归并，PSL 取含私有域段的
+全表（`foo.github.io` 各自独立），所以不在 PSL 里的建站 / 托管服务（如 `*.craftum.io`）
+一个钓鱼页会让整个注册域被标——警告页有"继续访问"，不是硬拦。
+

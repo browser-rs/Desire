@@ -63,6 +63,8 @@ class PrivacyState: ObservableObject {
     lazy var elementBlockStore = ElementBlockStore()
     lazy var videoAdBlocker = VideoAdBlocker()
     lazy var privacyModeStore = PrivacyModeStore.shared
+    /// 钓鱼防护（v0.8.92 件 5）：单例，导航决策点与设置页共用。
+    var safeBrowsingStore: SafeBrowsingStore { SafeBrowsingStore.shared }
 
     init() {
         contentBlocker = ContentBlockerStore()

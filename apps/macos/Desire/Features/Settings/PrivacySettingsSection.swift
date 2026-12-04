@@ -64,6 +64,8 @@ struct PrivacySettingsStoreSection: View {
 
             FilterListsSection()
 
+            SafeBrowsingSettingsSection()
+
             SettingsSection(
                 title: "Web Content",
                 subtitle: "Control how scripts, ads, and tracking behave on every site.",

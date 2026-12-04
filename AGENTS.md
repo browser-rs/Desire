@@ -624,6 +624,18 @@ Features/Bookmarks/
   因卡顿或宽度失控被否；webview resize 的过场闪是 WebKit 引擎行为，
   与分隔条组件无关，`drawsBackground` 保持默认**不透明**（KVC 关闭
   会破坏旧帧拉伸、加剧闪烁）。
+- **钓鱼防护（Safe Browsing，v0.8.92 件 5）的几条硬规矩**（决策稿 `docs/SAFEBROWSING-DECISION.md`，
+  实施复核在其 §9）：名单是**注册域集合**，只在导航决策点查（`WebView` 的 decidePolicy，
+  主框架 http(s)），**不进 WebKit content blocker**（它给不出警告页）；名单缺失 / 超过 7 天
+  未更新一律放行——"绝不因为名单缺失而拦站"；关闭时 `verdict` 第一步就返回，启动路径
+  零动作（348KB 的 PSL 只在启用后才在后台解析，perf-probe 的启动数字因此不变）。注册域用
+  随包的 Public Suffix List 全表（含私有域段：`foo.github.io` 各自独立）；不在 PSL 里的
+  建站服务会被整域标记，这是决策稿选的粒度（警告页有"继续访问"）。名单源的条款要逐个核
+  （12-05：OpenPhish 写的是"仅供个人使用"并禁止再分发，社区源现在跳转到 GitHub
+  `openphish/public_feed`；PhishTank 要 app key + 描述性 UA）。**不要编造报告 / 反馈链接**
+  ——PhishTank 整站对脚本 403，核实不了的渠道就不放。纯逻辑在 `SafeBrowsingCore.swift`
+  （harness 52 项）；e2e `bash tests/run-targeted.sh safebrowsing`（35 项、4 秒、不联网：
+  名单源关掉，桥 `/safebrowsing` 注入 fixture 名单，`check {url}` 做只读判定）。
 - **插件系统归一（2026-09-28，档位 B）**：历史上三次平行尝试（Plugin 7/5 →
   SafariExtension 7/9 → 0.3.3 给 Plugin 加 msex 装载器），现只保留 **Plugin
   系统**（`Features/UserScripts/`）——`Features/Extensions/`（SafariExtension

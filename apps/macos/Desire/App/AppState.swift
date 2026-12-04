@@ -153,6 +153,7 @@ class AppState: ObservableObject {
     var elementBlockStore: ElementBlockStore { privacy.elementBlockStore }
     var videoAdBlocker: VideoAdBlocker { privacy.videoAdBlocker }
     var privacyModeStore: PrivacyModeStore { privacy.privacyModeStore }
+    var safeBrowsingStore: SafeBrowsingStore { privacy.safeBrowsingStore }
 
     // System
     var settings: Settings { system.settings }

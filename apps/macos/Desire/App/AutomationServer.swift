@@ -755,6 +755,7 @@ final class AutomationServer {
         ep("POST", "/agent/rerun-step", "Re-run ONE failed/denied tool call of the live conversation with its original arguments; result is appended as a fresh assistant+tool pair, optional continue=true resumes the model", params: ["callId:string", "continue?:bool"], example: #"-d '{"callId":"call_abc","continue":false}'"#)
         ep("POST", "/agent/feedback", "Rate an assistant message (thumbs up/down); persisted with the conversation", params: ["messageId:string", "vote:up|down|none"], example: #"-d '{"messageId":"…","vote":"up"}'"#)
         ep("GET", "/filters", "Community filter lists state (enabled, lastUpdated, ruleCount, error)", example: "…/filters")
+        ep("GET", "/safebrowsing", "Phishing protection (Safe Browsing): enabled, health (off|notReady|ready|stale), per-source snapshots, whitelist, lastWarning. POST actions: refresh | enable | disable | fixture {domains:[registered domains], ageDays?} | clearFixture | proceed {domain} | clearWarnings | sources {openPhish:bool} | check {url} → verdict | revoke {domain}", example: #"-d '{"action":"fixture","domains":["bad.co.uk"]}'"#)
         ep("POST", "/filters/probe", "Convert ABP lines to content-blocker JSON and compile them, reporting per-line errors", params: ["abp:string (one rule per line)", "includeHiding?:bool"], example: #"-d '{"abp":"/web_ads/*$image"}'"#)
         ep("POST", "/filters/refresh", "Re-download + compile filter lists", params: ["id?:string", "force?:bool"], example: "-d '{}'")
         ep("GET", "/ads/rules", "Saved element-block rules (optional host filter)", params: ["host?:string"], example: "…/ads/rules")
@@ -1255,7 +1256,10 @@ case ("GET", "/state"):
                                       "load": ResourceGovernor.load(c).rawValue,
                                       "downloadConcurrencyAt4": ResourceGovernor.concurrency(currentMax: 4, load: ResourceGovernor.load(c))])
             case ("GET", "/diag/health"):
-                return try Self.json(RuntimeHealthMonitor.shared.healthSummary(preference: AppState.live?.aiPreference))
+                var health = RuntimeHealthMonitor.shared.healthSummary(preference: AppState.live?.aiPreference)
+                // 钓鱼防护状态（v0.8.92 件 5）：关闭时可见 "off"——"关闭后零代码路径"的可观测口径。
+                health["safeBrowsing"] = SafeBrowsingStore.shared.healthState
+                return try Self.json(health)
             case ("GET", "/videopro/diag"):
                 guard let store = VideoEditorStore.active else {
                     return try Self.json(["ok": false, "error": "No video editor is open"])
@@ -4289,6 +4293,11 @@ case ("GET", "/agent/messages"):
                     requests: (body["requests"] as? [String]) ?? [],
                     index: Self.index(body)
                 ))
+            case ("GET", "/safebrowsing"):
+                return try Self.json(SafeBrowsingStore.shared.bridgeStatus())
+            case ("POST", "/safebrowsing"):
+                let status = await Self.safeBrowsingAction(body)
+                return try Self.json(status)
             case ("GET", "/filters"):
                 return try Self.json(Self.filterLists())
             case ("POST", "/filters/probe"):

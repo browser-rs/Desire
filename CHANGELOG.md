@@ -1,3 +1,9 @@
+## [Unreleased]
+### Added
+
+- **钓鱼防护（Safe Browsing，默认关闭）**：设置 → 隐私新增「Phishing Protection」。打开后每 24 小时从你启用的名单源下载已知钓鱼站点的名单，只在本机匹配——浏览时不向任何一方发送你访问的网址；打开名单内的站点前显示警告页（返回 / 继续访问·本站 7 天内不再提醒 / 报告误判）。名单源：OpenPhish 社区源（无需 key，条款仅限非商业使用，独立开关）与 PhishTank（自己免费注册 app key 后填入）。名单缺失或超过 7 天未更新时停止拦截；关闭后不执行任何检查。随包带 Public Suffix List（publicsuffix.org，MPL 2.0）用于注册域解析。
+
+
 ## [v0.8.91] - 2026-12-05
 ### Changed
 

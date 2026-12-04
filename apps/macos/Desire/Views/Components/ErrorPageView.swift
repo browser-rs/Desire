@@ -104,7 +104,17 @@ struct ErrorPageView: View {
     let error: Error
     let tab: Tab
 
+    @ViewBuilder
     var body: some View {
+        if let warning = error as? PhishingWarning {
+            // 钓鱼警告页（v0.8.92 件 5）：三动作与错误页不同，也不给"重新载入 / 在 Safari 打开"。
+            SafeBrowsingWarningView(warning: warning, tab: tab)
+        } else {
+            genericBody
+        }
+    }
+
+    private var genericBody: some View {
         VStack(spacing: 16) {
             Image(systemName: BrowserErrorTranslator.symbol(for: error))
                 .font(.system(size: 48))

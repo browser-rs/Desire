@@ -2769,6 +2769,18 @@ try {
                 return
             }
 
+            // Safe Browsing（v0.8.92 件 5）：只看主框架 http(s) 导航。关闭时这一步只剩
+            // 一次 Bool 判断；命中就取消导航、挂警告页（与 HTTPS-only 的错误页同一条路）。
+            if navigationAction.targetFrame?.isMainFrame == true,
+               let app = AppState.live, app.safeBrowsingStore.enabled,
+               case .warn(let warning) = app.safeBrowsingStore.verdict(for: url) {
+                decisionHandler(.cancel)
+                app.safeBrowsingStore.noteWarning(warning)
+                parent.isLoading = false
+                parent.state.lastError = warning
+                return
+            }
+
             // If this navigation was initiated by a back/forward gesture or
             // reload (WebKit's UI commands, our goBack()/goForward(), or a
             // user-triggered reload from the toolbar), don't intercept it.

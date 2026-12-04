@@ -16710,6 +16710,126 @@ do {
     check("大图护栏：坏尺寸不崩", LargeImagePolicy.downsampledSize(width: 0, height: 100) == (0, 0))
 }
 
+// ---------- Safe Browsing（v0.8.92 件 5）：注册域 / 名单解析 / 白名单 / 判定 ----------
+do {
+    // harness 没有 App 包：PSL 从仓库路径读（tests/run.sh 在仓库根执行）。
+    let pslPath = "apps/macos/Desire/Features/ContentBlocking/public_suffix_list.dat"
+    let psl = try? String(contentsOf: URL(fileURLWithPath: pslPath), encoding: .utf8)
+    check("Safe Browsing：随包 Public Suffix List 可读", (psl ?? "").count > 100_000)
+    guard let psl else { throw NSError(domain: "psl", code: 1) }
+    let resolver = RegisteredDomainResolver(publicSuffixList: psl)
+
+    // 注册域：大小写、尾点、子域、PSL 边界、通配 / 例外、私有域段、IDN、IP、单标签
+    eq("注册域：普通二级", resolver.registeredDomain(of: "example.com"), "example.com")
+    eq("注册域：多级子域归并到注册域", resolver.registeredDomain(of: "a.b.example.com"), "example.com")
+    eq("注册域：大小写与尾点", resolver.registeredDomain(of: "WWW.Example.COM."), "example.com")
+    eq("注册域：多段公共后缀 co.uk", resolver.registeredDomain(of: "foo.bar.co.uk"), "bar.co.uk")
+    eq("注册域：公共后缀本身不是注册域", resolver.registeredDomain(of: "co.uk"), nil)
+    eq("注册域：通配规则 *.ck", resolver.registeredDomain(of: "a.b.ck"), "a.b.ck")
+    eq("注册域：例外规则 !www.ck", resolver.registeredDomain(of: "www.ck"), "www.ck")
+    eq("注册域：私有域段 pages.dev 各自独立", resolver.registeredDomain(of: "a.b.shared.pages.dev"), "shared.pages.dev")
+    eq("注册域：IDN punycode 规则（例え.テスト）",
+       resolver.registeredDomain(of: "xn--r8jz45g.xn--zckzah"), "xn--r8jz45g.xn--zckzah")
+    eq("注册域：IPv4 字面量", resolver.registeredDomain(of: "192.168.1.1"), nil)
+    eq("注册域：IPv6 字面量", resolver.registeredDomain(of: "::1"), nil)
+    eq("注册域：单标签主机", resolver.registeredDomain(of: "localhost"), nil)
+    eq("注册域：空串", resolver.registeredDomain(of: ""), nil)
+
+    // 名单解析：每行一个 URL
+    let feed = """
+    https://bad-one.example.com/path?x=1
+    HTTP://SUB.BADTWO.CO.UK/
+    # 注释行
+    not a url
+    ftp://scheme.example/
+    https://a.b.shared-host.pages.dev/login
+    """
+    let parsed = PhishingListParser.parse(text: feed, format: .urlPerLine, resolver: resolver)
+    eq("解析：条目数（去空行与注释）", parsed.total, 5)
+    eq("解析：成功条数", parsed.parsed, 3)
+    eq("解析：注册域集合",
+       parsed.domains, ["example.com", "badtwo.co.uk", "shared-host.pages.dev"])
+
+    // 格式识别
+    eq("格式：JSON 数组", PhishingListParser.detectFormat(text: " [{\"url\":\"x\"}]"), .phishTankJSON)
+    eq("格式：CSV 表头", PhishingListParser.detectFormat(text: "phish_id,url,target\n"), .phishTankCSV)
+    eq("格式：每行一个 URL", PhishingListParser.detectFormat(text: "https://a.example/\n"), .urlPerLine)
+
+    // PhishTank JSON
+    let json = #"[{"url":"https://one.example.com/","phish_id":1},{"url":"https://two.example.org/x"}]"#
+    let fromJSON = PhishingListParser.parse(text: json, format: .phishTankJSON, resolver: resolver)
+    eq("解析：JSON 注册域（归并到注册域）", fromJSON.domains, ["example.com", "example.org"])
+    eq("解析：JSON 条目数", fromJSON.total, 2)
+    eq("解析：JSON 成功条数", fromJSON.parsed, 2)
+
+    // PhishTank CSV
+    let csv = "phish_id,url,phish_detail_url\n1,https://a.example.com/,http://x\n2,https://b.example.org/,http://y"
+    let fromCSV = PhishingListParser.parse(text: csv, format: .phishTankCSV, resolver: resolver)
+    eq("解析：CSV 注册域（归并到注册域）", fromCSV.domains, ["example.com", "example.org"])
+    eq("解析：CSV 条目数（不含表头）", fromCSV.total, 2)
+
+    // 坏内容不冒充名单
+    let broken = PhishingListParser.parse(text: "<html>error page</html>", format: .urlPerLine, resolver: resolver)
+    check("校验：源站返回错误页 → 条目过少", (broken.rejectionReason(minimumEntries: 100) ?? "").contains("条目过少"))
+    let sloppy = PhishingListParseResult(domains: [], total: 200, parsed: 190)
+    check("校验：可解析率 95% → 拒绝", (sloppy.rejectionReason(minimumEntries: 100) ?? "").contains("可解析率"))
+    eq("校验：99% 可解析 → 通过",
+       PhishingListParseResult(domains: [], total: 200, parsed: 198).rejectionReason(minimumEntries: 100), nil)
+    eq("校验：恰好下限 → 通过",
+       PhishingListParseResult(domains: [], total: 100, parsed: 100).rejectionReason(minimumEntries: 100), nil)
+
+    // 白名单
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    var whitelist = SafeBrowsingWhitelist()
+    whitelist.allow("Example.com", now: now)
+    check("白名单：大小写归一后放行", whitelist.allows("example.com", now: now))
+    check("白名单：第 6 天仍放行", whitelist.allows("example.com", now: now.addingTimeInterval(6 * 86400)))
+    check("白名单：第 8 天失效", !whitelist.allows("example.com", now: now.addingTimeInterval(8 * 86400)))
+    check("白名单：别的域不放行", !whitelist.allows("other.com", now: now))
+    whitelist.revoke("example.com")
+    check("白名单：撤销后不放行", !whitelist.allows("example.com", now: now))
+    whitelist.allow("a.com", now: now)
+    whitelist.allow("b.com", now: now.addingTimeInterval(-9 * 86400))
+    eq("白名单：prune 只清过期项", Set(whitelist.prune(now: now)), ["b.com"])
+    eq("白名单：仍在有效期内的条目", whitelist.active(now: now).map(\.domain), ["a.com"])
+
+    // 判定
+    let lists: [(name: String, domains: Set<String>)] = [("OpenPhish", ["badtwo.co.uk", "shared.pages.dev"])]
+    func verdict(_ string: String, enabled: Bool = true, last: Date? = now,
+                 whitelisted: SafeBrowsingWhitelist = SafeBrowsingWhitelist()) -> SafeBrowsingVerdict {
+        SafeBrowsingPolicy.verdict(url: URL(string: string)!, enabled: enabled, lists: lists,
+                                   lastUpdated: last, whitelist: whitelisted, resolver: resolver, now: now)
+    }
+    check("判定：关闭 → 放行", verdict("https://badtwo.co.uk/login", enabled: false) == .allow)
+    check("判定：名单缺失 → 放行", verdict("https://badtwo.co.uk/", last: nil) == .allow)
+    check("判定：名单 8 天未更新 → 放行",
+          verdict("https://badtwo.co.uk/", last: now.addingTimeInterval(-8 * 86400)) == .allow)
+    check("判定：名单 6 天前更新 → 仍拦",
+          verdict("https://sub.badtwo.co.uk/", last: now.addingTimeInterval(-6 * 86400)) != .allow)
+    guard case .warn(let hit) = verdict("https://login.badtwo.co.uk/signin?a=1") else {
+        check("判定：名单内域名的子域 → 警告", false); throw NSError(domain: "verdict", code: 1)
+    }
+    eq("判定：警告记下注册域", hit.domain, "badtwo.co.uk")
+    eq("判定：警告记下原始 URL", hit.url.absoluteString, "https://login.badtwo.co.uk/signin?a=1")
+    eq("判定：警告写明来源", hit.source, "OpenPhish")
+    eq("判定：警告带名单更新时间", hit.listUpdated, now)
+    check("判定：未列出的域名 → 放行", verdict("https://good.example.com/") == .allow)
+    check("判定：非 http(s) → 放行", verdict("desire://performance") == .allow)
+    check("判定：IP 字面量 → 放行", verdict("http://192.168.1.1/") == .allow)
+    check("判定：本地主机 → 放行", verdict("http://localhost:8080/") == .allow)
+    var allowed = SafeBrowsingWhitelist()
+    allowed.allow("badtwo.co.uk", now: now)
+    check("判定：白名单内 → 放行", verdict("https://badtwo.co.uk/", whitelisted: allowed) == .allow)
+    let both = SafeBrowsingPolicy.verdict(
+        url: URL(string: "https://badtwo.co.uk/")!, enabled: true,
+        lists: [("PhishTank", ["badtwo.co.uk"]), ("OpenPhish", ["badtwo.co.uk"])],
+        lastUpdated: now, whitelist: SafeBrowsingWhitelist(), resolver: resolver, now: now)
+    guard case .warn(let multi) = both else { check("判定：多源同时命中", false); throw NSError(domain: "verdict", code: 2) }
+    eq("判定：多源命中时来源都写上", multi.source, "OpenPhish + PhishTank")
+    eq("判定：7 天过期常量", SafeBrowsingPolicy.staleAfter, 7 * 86400)
+    eq("判定：24 小时更新间隔常量", SafeBrowsingPolicy.updateInterval, 24 * 3600)
+}
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")

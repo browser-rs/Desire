@@ -11,7 +11,13 @@ use utoipa::ToSchema;
 ///   (见 table_for;高频日志型数据,服务端 90 天 TTL,客户端 opt-in 默认关闭);
 /// - whiteboard:client_id = HMAC(会话 UUID),payload = 整板文档(块数组,服务端
 ///   不解读)——每会话一文档的 KV 域,客户端 opt-in 默认关闭;image 块的 data URI
-///   在客户端 collect 时已剥成占位符,payload 通常为小体量 JSON。
+///   在客户端 collect 时已剥成占位符,payload 通常为小体量 JSON;
+/// - passwords / payment_cards(v0.8.92):凭据域,客户端 opt-in 默认关闭。一条记录
+///   = 一条密码 / 一张卡:client_id = HMAC(真实身份),payload = 记录本体——密码、
+///   卡号**只在密文内**,服务端只见 `{v, ct}`;CVV 客户端从不采集。记录级 LWW +
+///   墓碑,与其它平铺域同一套引擎;
+/// - agent_skills(v0.8.92):client_id = HMAC(技能文件相对路径),payload = 一个技能
+///   文件(相对路径 + 内容),客户端 opt-in 默认关闭。
 ///
 /// E2E 开启后以上 client_id 与 payload 在库里均为不透明形态(HMAC/密文)。
 pub const DOMAINS: &[&str] = &[
@@ -31,6 +37,9 @@ pub const DOMAINS: &[&str] = &[
   "clipboard",
   "ebooks",
   "feeds",
+  "passwords",
+  "payment_cards",
+  "agent_skills",
 ];
 
 /// 域 → 存储表。history 独立成表(0007):写入频繁、体量大、有独立 TTL,
@@ -187,14 +196,30 @@ pub struct KeyCheckBody {
 
 #[cfg(test)]
 mod tests {
-  use super::{is_valid_domain, table_for};
+  use super::{DOMAINS, is_valid_domain, table_for};
 
   #[test]
   fn base_domains_valid() {
     assert!(is_valid_domain("bookmarks"));
     assert!(is_valid_domain("excerpts"));
     assert!(is_valid_domain("ebooks"));
+    assert!(is_valid_domain("passwords"));
+    assert!(is_valid_domain("payment_cards"));
+    assert!(is_valid_domain("agent_skills"));
     assert!(!is_valid_domain("nonsense"));
+  }
+
+  /// 客户端 `SyncDomain` 的 rawValue 与这里的白名单必须逐项一致(v0.8.92 件 1/2)。
+  #[test]
+  fn domain_count_matches_the_client_enum() {
+    assert_eq!(DOMAINS.len(), 19);
+    assert_eq!(
+      DOMAINS.len(),
+      DOMAINS
+        .iter()
+        .collect::<std::collections::HashSet<_>>()
+        .len()
+    );
   }
 
   #[test]

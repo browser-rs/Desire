@@ -1,7 +1,8 @@
 import Foundation
 
 /// DPP 一键上板（0.6.9）：`pageExtract` 工具结果 → 白板块的纯转换。
-/// 结果文本形态 = `"Extracted <view> (N page(s), <scope>):\n<JSON 数组>"`；
+/// 结果文本形态 = `"Extracted <view> (N page(s), <scope>):\n<JSON>"`（JSON 是裸数组或
+/// `{"items":[…],"truncated":…}` 对象）；
 /// 转成 说明 note（视图名 + 条数）+ Markdown 表格（列 = 各条目的键并集，
 /// 排序稳定；单元格截短防炸帧）。Foundation-only，进 tests/run.sh。
 enum WhiteboardExtract {
@@ -20,12 +21,33 @@ enum WhiteboardExtract {
             .trimmingCharacters(in: .whitespaces)
         viewNameOut = view.isEmpty ? nil : String(view)
 
-        // JSON 数组体：头行之后的第一个 "[" 起到最后。
+        // JSON 体：头行之后。按第一个开括号到最后一个闭括号截出来（后面可能跟着一行
+        // "(truncated at …)" 说明）。信封有两种：旧的裸数组，以及 cbf0ad35 起的
+        // {"items":[…],"truncated":…}——只认数组的那段时间里 `from:"extract"` 一直报
+        // "先调用 pageExtract"（2026-12-05 复测 E11 才暴露）。
         let rest = String(text[text.index(after: lineEnd)...])
-        guard let jsonStart = rest.firstIndex(of: "["),
-              let data = rest[jsonStart...].data(using: .utf8),
-              let items = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]]
-        else { return nil }
+        let items: [[String: Any]]
+        var moreAvailable: Int?
+        // 按体的第一个非空白字符判信封——对象信封里缺 items 就是 nil，不能掉进数组分支去
+        // 误认它内部的某个 "[]"。
+        if rest.drop(while: { $0.isWhitespace || $0.isNewline }).hasPrefix("{") {
+            guard let open = rest.firstIndex(of: "{"), let close = rest.lastIndex(of: "}"), open < close,
+                  let data = rest[open...close].data(using: .utf8),
+                  let envelope = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                  let list = envelope["items"] as? [[String: Any]]
+            else { return nil }
+            items = list
+            if (envelope["truncated"] as? Bool) == true {
+                moreAvailable = (envelope["moreAvailable"] as? Int)
+                    ?? (envelope["totalBeforeCap"] as? Int).map { $0 - list.count }
+            }
+        } else if let open = rest.firstIndex(of: "["), let close = rest.lastIndex(of: "]"), open < close,
+                  let data = rest[open...close].data(using: .utf8),
+                  let list = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] {
+            items = list
+        } else {
+            return nil
+        }
         if items.isEmpty { return [] }   // 合法空抽取：空块数组，调用方自行措辞
 
         var keys: [String] = []
@@ -65,6 +87,7 @@ enum WhiteboardExtract {
 
         var note = "## \(view.isEmpty ? "Extract" : view)\n\(items.count) item(s)"
         if items.count > maxRows { note += "（表格只展示前 \(maxRows) 行）" }
+        if let moreAvailable { note += "（抽取在 \(items.count) 条处被截断，还有 \(moreAvailable) 条未取回；用 all=true 或缩小视图）" }
         let noteBlock = WhiteboardBlock(type: WhiteboardBlock.Kind.note, title: nil, content: note)
         let tableBlock = WhiteboardBlock(type: WhiteboardBlock.Kind.table, title: nil, content: table)
         return [noteBlock, tableBlock]

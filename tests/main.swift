@@ -715,6 +715,29 @@ do {
     check("一键上板：行数=条目数", table.components(separatedBy: "\n").count >= 2 + 3)
     check("一键上板：数字保真", table.contains("1999") && table.contains("1299.9"))
 
+    // 现行信封（cbf0ad35 起）：{"items":[…]} 对象，后面跟一行截断说明
+    let enveloped = """
+    Extracted products (1 page(s), current):
+    {"items":[{"title":"机械键盘","price":329,"sku":"kb-01"},{"title":"4K 显示器","price":1999,"sku":"mon-4k"}],"truncated":true,"moreAvailable":7,"totalBeforeCap":9}
+    (truncated at 2 — 7 more available; use pageExtract all=true or narrow the view)
+    """
+    let envelopedBlocks = WhiteboardExtract.blocks(fromToolResult: enveloped, viewNameOut: &viewName)
+    check("一键上板：对象信封解析出 note+table 两块（回归：此前报先调用 pageExtract）", envelopedBlocks?.count == 2)
+    eq("一键上板：对象信封的视图名", viewName, "products")
+    check("一键上板：对象信封的表格行数 = items 条数",
+          (envelopedBlocks?.last?.content ?? "").components(separatedBy: "\n").filter { $0.hasPrefix("|") }.count == 2 + 2)
+    check("一键上板：截断信息写进说明块",
+          (envelopedBlocks?.first?.content ?? "").contains("还有 7 条"))
+    // 未截断的对象信封、空 items、缺 items
+    let plain = "Extracted items (1 page(s), current):\n{\"items\":[{\"a\":1}]}"
+    check("一键上板：未截断的对象信封", WhiteboardExtract.blocks(fromToolResult: plain, viewNameOut: &viewName)?.count == 2)
+    check("一键上板：空 items 的对象信封给空块数组",
+          WhiteboardExtract.blocks(fromToolResult: "Extracted items (1 page(s), current):\n{\"items\":[]}",
+                                   viewNameOut: &viewName)?.isEmpty == true)
+    check("一键上板：对象信封缺 items → nil",
+          WhiteboardExtract.blocks(fromToolResult: "Extracted items (1 page(s), current):\n{\"rows\":[]}",
+                                   viewNameOut: &viewName) == nil)
+
     // 非抽取形态 → nil（调用方让模型先 pageExtract）
     check("一键上板：非抽取文本返回 nil",
           WhiteboardExtract.blocks(fromToolResult: "Error: Missing view", viewNameOut: &viewName) == nil)

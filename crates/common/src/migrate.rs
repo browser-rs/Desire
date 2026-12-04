@@ -44,10 +44,10 @@ pub async fn migrate(pool: &MySqlPool) -> anyhow::Result<()> {
 }
 
 fn resolve_migrations_dir() -> std::path::PathBuf {
-  if let Ok(dir) = std::env::var("MIGRATIONS_DIR") {
-    if !dir.is_empty() {
-      return dir.into();
-    }
+  if let Ok(dir) = std::env::var("MIGRATIONS_DIR")
+    && !dir.is_empty()
+  {
+    return dir.into();
   }
   let candidates = [
     "migrations",

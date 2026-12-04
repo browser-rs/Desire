@@ -12,6 +12,7 @@ use utoipa::ToSchema;
 /// - whiteboard:client_id = HMAC(会话 UUID),payload = 整板文档(块数组,服务端
 ///   不解读)——每会话一文档的 KV 域,客户端 opt-in 默认关闭;image 块的 data URI
 ///   在客户端 collect 时已剥成占位符,payload 通常为小体量 JSON。
+///
 /// E2E 开启后以上 client_id 与 payload 在库里均为不透明形态(HMAC/密文)。
 pub const DOMAINS: &[&str] = &[
   "bookmarks",

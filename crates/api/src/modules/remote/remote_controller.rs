@@ -119,6 +119,8 @@ pub async fn pairing_revoke(
   }
 }
 
+// Err 是现成的 axum Response(调用点直接 `?` 返回);装盒只是多一层解包,冷路径不值得。
+#[allow(clippy::result_large_err)]
 fn sender_mailbox(params: &HashMap<String, String>) -> Result<(Mailbox, String), Response> {
   let role = params.get("role").cloned().unwrap_or_default();
   let lane = params.get("lane").cloned().unwrap_or_default();
@@ -132,6 +134,7 @@ fn sender_mailbox(params: &HashMap<String, String>) -> Result<(Mailbox, String),
   Ok((mailbox, device_id))
 }
 
+#[allow(clippy::result_large_err)] // 同上
 fn receiver_lanes(params: &HashMap<String, String>) -> Result<(Vec<Mailbox>, String), Response> {
   let role = params.get("role").cloned().unwrap_or_default();
   let device_id = params.get("device").cloned().unwrap_or_default();
@@ -160,7 +163,7 @@ pub async fn pull_inbox(
   // 限流按 **user+device 分桶**：Mac 链路 1s 一拍就吃 60/min，多台控制器
   // 共用一个 user 桶时第三台设备必然触顶（P2：150/min 只容 2 设备）。
   if !state.rate_limiter.allow(
-    &format!("remote-pull-{}-{}", claims.sub, &device_id),
+    &format!("remote-pull-{}-{}", claims.sub, device_id),
     150,
     std::time::Duration::from_secs(60),
   ) {
@@ -277,7 +280,7 @@ pub async fn push_frame(
     return api_err(AppError::PayloadTooLarge("payload 超过 32KB".into()));
   }
   if !state.rate_limiter.allow(
-    &format!("remote-push-{}-{}", claims.sub, &device_id),
+    &format!("remote-push-{}-{}", claims.sub, device_id),
     240,
     std::time::Duration::from_secs(60),
   ) {
@@ -314,7 +317,7 @@ pub async fn ws(
 ) -> Response {
   let role = params.get("role").cloned().unwrap_or_default();
   let device_id = params.get("device").cloned().unwrap_or_default();
-  let Some(mailbox) = Mailbox::from_str(&role) else {
+  let Some(mailbox) = Mailbox::parse(&role) else {
     return (StatusCode::BAD_REQUEST, "invalid role").into_response();
   };
   if device_id.is_empty() || device_id.len() > 64 {
@@ -366,6 +369,8 @@ impl Drop for WsSlot {
 static WS_SLOTS: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<i64, usize>>> =
   std::sync::OnceLock::new();
 
+// 一个 WebSocket 连接的逐连接上下文:拆结构体只是把这 8 个字段换个地方写。
+#[allow(clippy::too_many_arguments)]
 async fn handle_socket(
   mut socket: WebSocket,
   state: AppState,

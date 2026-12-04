@@ -16,17 +16,112 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # 后端质量门（v0.8.92 件 10）：fmt → clippy → 单测 → 构建 → 空库跑全部迁移并核对
+  # 数量 → 起 API 跑 DB 级 E2E（tests/api-db-e2e.py 跳过即退出码 2，在 CI 里算失败）。
   rust:
-    name: Rust (fmt, test, build)
+    name: Rust (fmt, clippy, test, migrations, DB E2E, build)
     runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: desire
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=30
+    env:
+      DESIRE_ENV: dev
+      DATABASE_URL: mysql://root:root@127.0.0.1:3306/desire
     steps:
       - uses: actions/checkout@v4
       - name: Rust formatting
         run: cargo fmt --check
+      - name: Rust clippy (warnings fail)
+        run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Rust tests
         run: cargo test --workspace
       - name: Rust build
         run: cargo build --workspace
+      - name: Migrations on an empty database (count must match)
+        run: |
+          set -euo pipefail
+          cargo run -q -p desire-common --bin desire-migrate
+          EXPECTED=$(ls crates/common/migrations/*.sql | wc -l | tr -d ' ')
+          APPLIED=$(mysql -h127.0.0.1 -uroot -proot desire -Nse "SELECT COUNT(*) FROM _sqlx_migrations" | tr -d '[:space:]')
+          echo "migrations applied: ${APPLIED}/${EXPECTED}"
+          [ "${APPLIED}" = "${EXPECTED}" ]
+      - name: API up
+        run: |
+          set -euo pipefail
+          cargo run -q -p desire-api > api.log 2>&1 &
+          for _ in $(seq 1 90); do
+            curl -sf --max-time 2 http://127.0.0.1:18090/health && break
+            sleep 1
+          done
+          curl -sf --max-time 2 http://127.0.0.1:18090/health
+      - name: API DB-level E2E
+        run: python3 tests/api-db-e2e.py
+      - name: Upload API log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-rust-api-log
+          path: api.log
+          if-no-files-found: ignore
+
+  # 镜像能构建、能跑（不推送）。api 镜像先在空库上起：dev 启动自迁移靠的是打进
+  # 镜像的 /app/migrations——数量对得上就证明迁移目录真的在镜像里；migrate 镜像
+  # 随后跑一遍是幂等复核（与部署顺序"先 migrate 再 api"是同一组镜像）。
+  image:
+    name: API images build and run (no push)
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: desire
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build images
+        run: |
+          set -euo pipefail
+          # Dockerfile 的默认 REGISTRY 是阿里云私有镜像仓；CI 没有它的凭据，基础镜像走 Docker Hub。
+          docker build -f docker/Dockerfile.api --build-arg REGISTRY=docker.io/library -t desire-api:ci .
+          docker build -f docker/Dockerfile.migrate --build-arg REGISTRY=docker.io/library -t desire-migrate:ci .
+      - name: API image runs and self-migrates on an empty database
+        run: |
+          set -euo pipefail
+          docker run -d --name desire-api-ci --network host \
+            -e DESIRE_ENV=dev -e DATABASE_URL=mysql://root:root@127.0.0.1:3306/desire \
+            desire-api:ci
+          for _ in $(seq 1 60); do
+            curl -sf --max-time 2 http://127.0.0.1:18090/health && break
+            sleep 1
+          done
+          curl -sf --max-time 2 http://127.0.0.1:18090/health
+          echo
+          EXPECTED=$(ls crates/common/migrations/*.sql | wc -l | tr -d ' ')
+          APPLIED=$(mysql -h127.0.0.1 -uroot -proot desire -Nse "SELECT COUNT(*) FROM _sqlx_migrations" | tr -d '[:space:]')
+          echo "migrations applied by the api image: ${APPLIED}/${EXPECTED}"
+          [ "${APPLIED}" = "${EXPECTED}" ]
+      - name: Migrate image is idempotent afterwards
+        run: docker run --rm --network host -e DATABASE_URL=mysql://root:root@127.0.0.1:3306/desire desire-migrate:ci
+      - name: Container log on failure
+        if: failure()
+        run: docker logs desire-api-ci 2>&1 | tail -60 || true
 
   build-arm64:
     name: Build arm64 (zero warnings)

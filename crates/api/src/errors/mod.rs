@@ -29,17 +29,17 @@ impl From<sqlx::Error> for AppError {
   /// 并发注册/并发绑设备等竞态由这里兜底;其余数据库错误保持 Sql → 500,
   /// Display 可能带 SQL/表结构细节,只进日志不给客户端。
   fn from(e: sqlx::Error) -> Self {
-    if let sqlx::Error::Database(db) = &e {
-      if db.is_unique_violation() {
-        // MySQL 消息形如: Duplicate entry 'x' for key 'uk_xxx'
-        let constraint = db
-          .message()
-          .split("for key '")
-          .nth(1)
-          .and_then(|rest| rest.split('\'').next())
-          .unwrap_or("unique key");
-        return AppError::Conflict(format!("唯一键冲突({constraint})"));
-      }
+    if let sqlx::Error::Database(db) = &e
+      && db.is_unique_violation()
+    {
+      // MySQL 消息形如: Duplicate entry 'x' for key 'uk_xxx'
+      let constraint = db
+        .message()
+        .split("for key '")
+        .nth(1)
+        .and_then(|rest| rest.split('\'').next())
+        .unwrap_or("unique key");
+      return AppError::Conflict(format!("唯一键冲突({constraint})"));
     }
     AppError::Sql(e)
   }

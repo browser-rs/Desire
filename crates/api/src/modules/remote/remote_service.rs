@@ -60,7 +60,7 @@ impl Mailbox {
     }
   }
 
-  pub fn from_str(s: &str) -> Option<Mailbox> {
+  pub fn parse(s: &str) -> Option<Mailbox> {
     match s {
       "desktop" => Some(Mailbox::Desktop),
       "controller" => Some(Mailbox::Controller),

@@ -1,0 +1,69 @@
+# 后端本地开发栈（v0.8.92 件 10）。默认只起 MySQL + Redis；API 与迁移跑宿主机
+# （`scripts/dev-stack.sh up`：cargo run，增量构建快、能直接调试）。
+#
+# 验证"镜像本身能不能跑"用 image 档（迁移一次性容器 → API 容器，与部署顺序一致）：
+#   docker compose -f docker/compose.yml --profile image up --build
+# 容器里的连接串指向服务名（mysql / redis），与 .env 里给宿主机用的 127.0.0.1 不同，
+# 所以 image 档在 compose 里写死、不读 .env。
+#
+# 账号密码是本地开发用的固定值，与 .env.api.example 对齐；端口 3306 / 6379 / 18090。
+name: desire
+
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: desire
+    ports:
+      - "3306:3306"
+    # 镜像初始化时会先起一个临时服务再重启，start_period 把这段排除在外。
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+      start_period: 20s
+    volumes:
+      - mysql-data:/var/lib/mysql
+
+  redis:
+    image: redis:7
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  migrate:
+    profiles: ["image"]
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.migrate
+    environment:
+      DATABASE_URL: mysql://root:root@mysql:3306/desire
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  api:
+    profiles: ["image"]
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.api
+    environment:
+      DESIRE_ENV: dev
+      DATABASE_URL: mysql://root:root@mysql:3306/desire
+      DESIRE_REDIS_URL: redis://redis:6379/0
+    ports:
+      - "18090:18090"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+volumes:
+  mysql-data:

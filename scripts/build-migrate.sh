@@ -1,8 +1,15 @@
 #!/usr/bin/env bash
 # 构建 desire-migrate 镜像(迁移执行器,one-shot)。
 # 用法: ./scripts/build-migrate.sh [tag] [arch...]
+# 构建前先过 Rust 质量门（fmt + clippy + test，scripts/check-rust.sh；DESIRE_SKIP_CHECKS=1 跳过）。
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+if [ "${DESIRE_SKIP_CHECKS:-0}" = "1" ]; then
+  echo ">>> DESIRE_SKIP_CHECKS=1，跳过 Rust 质量门"
+else
+  scripts/check-rust.sh
+fi
 
 TAG="${1:-latest}"
 REGISTRY="${DESIRE_IMAGE_REGISTRY:-registry.cn-shenzhen.aliyuncs.com/pura}"

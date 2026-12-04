@@ -1280,7 +1280,9 @@ Features/Bookmarks/
 - **迁移 0021 / 0022**：部署前必须跑 `desire-migrate`（0021：token_version/recovery_hash/
   审计表/配额表/历史表加宽与搬迁；0022：`sync_user_storage` 回填 + 每用户存储上限）。
   本机没有 MySQL 时只能 `cargo test`，不要宣称 DB E2E 已过；DB 级脚本是
-  `tests/api-db-e2e.py`（需要 dev 明验证码与已迁移的库，无库时退出码 2）。
+  `tests/api-db-e2e.py`（需要 dev 明验证码与已迁移的库，无库时退出码 2）。本地起库 =
+  `scripts/dev-stack.sh up`（v0.8.92 件 10：MySQL 8 + Redis 走 docker compose，迁移与 API
+  跑宿主机；本机没有 docker compose 就起不了）；CI 的 rust job 在 MySQL 服务上跑同一套。
 - **可信来源**：`ip()` 只读 `x-desire-client-ip`（`middleware::client_ip` 写）；只有
   `DESIRE_API_TRUST_PROXY=true` 才解析 XFF。不要在业务里直接读 `x-forwarded-for`。
 - **每用户存储上限**在 push 事务内锁 `sync_user_storage` 行后按 delta 判定；0 = 不限。
@@ -1294,7 +1296,8 @@ Features/Bookmarks/
 完全一致（镜像另有 27.0/27.2 beta，工作流显式选 27.1）。因此本地"零警告"与 CI
 结论一致，云端构建可以作为发布闸门。公开仓库 Actions 免费不计分钟。
 
-**CI（ci.yml，push main 自动跑）**：Rust 质量门 + arm64/x86_64 并行 clean Release
+**CI（ci.yml，push main 自动跑）**：Rust 质量门（fmt / clippy / 单测 / 空库迁移计数 /
+DB 级 E2E）+ 镜像构建并试跑（不推送）+ arm64/x86_64 并行 clean Release
 构建，**零警告闸门** + 版本核对 + x86 架构校验。作用 = 每次 push 就发现编译/警告
 问题，而不是等到发版；失败会在 Actions 里附构建日志 artifact。
 
@@ -1305,7 +1308,9 @@ Features/Bookmarks/
 - 全量 190 要用**全新 `--data-dir`**：同一实例连续跑会被上一次的站点缩放/标签/
   阅读进度/审批等级污染基线（本版实测：重复跑出现 4 条假失败，换干净目录一次 ALL PASS）。
 - 本机没有 Docker/container daemon 时，`docker/Dockerfile.api` 的改动只能算"未构建验证"，
-  不能拿本地 Debug/Release 构建冒充镜像验证。
+  不能拿本地 Debug/Release 构建冒充镜像验证。CI 的 image job（v0.8.92）在 Docker Hub
+  基础镜像上构建 api / migrate 两个镜像并试跑（api 镜像在空库上自迁移、migrate 镜像
+  幂等复核）——镜像改动以它为准。
 
 **本地验证矩阵（2026-12-05 用户再定调：按改动定向，不每次全量）**：迭代走
 `bash tests/run-targeted.sh <area…>`——`tests/targeted.json` 是「改动面 → 检查」登记表
@@ -1423,11 +1428,13 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   挂载；响应统一 `{code, message, data}`（`ApiResponse`/`api_ok!`），错误收口
   `errors::AppError`（sqlx 唯一键冲突自动映射 409）；线上字段一律 snake_case；
   OpenAPI 注解增量加（`docs.rs` + `#[utoipa::path]`，dev 才暴露 `/openapi.json`）。
-- **运行**（本地 dev）：`DATABASE_URL=mysql://…/desire DESIRE_API_JWT_SECRET=…
-  DESIRE_REDIS_URL=redis://… cargo run -p desire-api`；env 全集见 `.env.api.example`
-  （前缀 `DESIRE_API_*` / `DESIRE_ENV` / `DESIRE_REDIS_URL`）。dev 启动自动跑迁移；
-  prod 由 `cargo run -p desire-common --bin desire-migrate` 单独执行。本机
-  MySQL 8.4.10 / Redis 已就位（连接串问用户），库名 `desire`。
+- **运行**（本地 dev）：`scripts/dev-stack.sh up`（v0.8.92 件 10）——MySQL 8 + Redis
+  （docker compose）+ 迁移 + API（cargo run）一句拉起，`.env` 不存在时按
+  `.env.api.example` 生成（API 与 desire-migrate 启动读的就是仓库根的 `.env`；env 全集
+  见样例，前缀 `DESIRE_API_*` / `DESIRE_ENV` / `DESIRE_REDIS_URL`）。dev 启动自动跑迁移；
+  prod 由 `cargo run -p desire-common --bin desire-migrate` 单独执行。另有 MySQL 8.4.10 /
+  Redis 实例（连接串问用户），库名 `desire`。镜像构建前过 `scripts/check-rust.sh`
+  （fmt + clippy + test，与 CI 同一套；`DESIRE_SKIP_CHECKS=1` 跳过）。
 - **迁移纪律**（trove post-mortem 的教训）：只写增量
   `crates/common/migrations/NNNN_name.sql`，**已应用的文件永不改**（sqlx 校验
   SHA-384，改动拒绝启动）；改 schema = 新增 NNNN。

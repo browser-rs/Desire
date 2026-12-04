@@ -283,8 +283,8 @@ async fn device_list(pool: &MySqlPool, username: &str) -> anyhow::Result<()> {
     return Ok(());
   }
   println!(
-    "{:<36} {:<18} {:<10} {:<16} {:<20} {}",
-    "device_id", "name", "platform", "ip", "last_seen", "status"
+    "{:<36} {:<18} {:<10} {:<16} {:<20} status",
+    "device_id", "name", "platform", "ip", "last_seen"
   );
   for (device_id, name, platform, ip, last_seen, revoked) in rows {
     println!(
@@ -344,18 +344,19 @@ async fn device_revoke(pool: &MySqlPool, username: &str, device_id: &str) -> any
   Ok(())
 }
 
-/// 远端信箱：最近 20 条（recipient/投递状态/时间摘要）；--purge 清未投递行。
+// 远端信箱（remote inbox）：最近 20 条（recipient/投递状态/时间摘要）；--purge 清未投递行。
 
 /// remote stats（v0.8.65 批 3，C7 剩余）：配对设备/在线状态/信箱计数。
 async fn remote_stats(pool: &MySqlPool, username: &str) -> anyhow::Result<()> {
   let user_id = require_user(pool, username).await?;
-  let devices: Vec<(
+  type DeviceRow = (
     String,
     String,
     Option<chrono::NaiveDateTime>,
     Option<chrono::NaiveDateTime>,
     Option<chrono::NaiveDateTime>,
-  )> = sqlx::query_as(
+  );
+  let devices: Vec<DeviceRow> = sqlx::query_as(
     "SELECT desktop_device_id, desktop_name, claimed_at, revoked_at, desktop_last_seen_at \
      FROM remote_pairings WHERE user_id = ? AND claimed_at IS NOT NULL \
      ORDER BY created_at DESC",
@@ -564,8 +565,8 @@ async fn user_list(pool: &MySqlPool) -> anyhow::Result<()> {
     return Ok(());
   }
   println!(
-    "{:>4}  {:<20} {:<24} {:<6} {}",
-    "id", "username", "email", "状态", "最后登录"
+    "{:>4}  {:<20} {:<24} {:<6} 最后登录",
+    "id", "username", "email", "状态"
   );
   for (id, username, email, status, last_login) in rows {
     println!(

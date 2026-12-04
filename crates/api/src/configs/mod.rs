@@ -8,7 +8,7 @@ pub enum Env {
 }
 
 impl Env {
-  pub fn from_str(s: &str) -> anyhow::Result<Self> {
+  pub fn parse(s: &str) -> anyhow::Result<Self> {
     match s {
       "dev" => Ok(Env::Dev),
       "prod" => Ok(Env::Prod),
@@ -48,7 +48,7 @@ fn env_or(key: &str, default: &str) -> String {
 
 impl Config {
   pub fn from_env() -> anyhow::Result<Self> {
-    let env = Env::from_str(&env_or("DESIRE_ENV", "dev"))?;
+    let env = Env::parse(&env_or("DESIRE_ENV", "dev"))?;
     let database_url = std::env::var("DATABASE_URL")
       .context("DATABASE_URL env var is required (e.g. mysql://user:pass@host:3306/desire)")?;
     let jwt_secret = env_or("DESIRE_API_JWT_SECRET", "api-dev-secret");

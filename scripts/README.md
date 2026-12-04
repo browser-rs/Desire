@@ -86,7 +86,7 @@ DATABASE_URL=mysql://... ./scripts/migrate.sh
 
 ## 环境变量
 
-全集见 `.env.api.example`。容器部署用 `--env-file` 注入：
+全集见 `.env.api.example`（它是样例；API 启动实际读的是仓库根的 `.env`）。容器部署用 `--env-file` 注入：
 
 | 变量                    | 必填 | 说明                                              |
 | ----------------------- | ---- | ------------------------------------------------- |
@@ -108,13 +108,21 @@ DATABASE_URL=mysql://... ./scripts/migrate.sh
 macOS ATS 不吃明文 HTTP）。桥验证：`POST /sync/server {"baseURL":"..."}` 后
 `POST /sync/now` 看返回里 `lastError`。
 
+## 本地开发栈
+
+`scripts/dev-stack.sh up|down|reset|status|logs`（v0.8.92 件 10）：MySQL 8 + Redis
+跑容器（`docker/compose.yml`），迁移与 API 跑宿主机（`cargo run`）；`up` 等到
+`/health` 200 才返回，`.env` 不存在时按 `.env.api.example` 生成。验证镜像本身：
+`docker compose -f docker/compose.yml --profile image up --build`。镜像构建前过
+`scripts/check-rust.sh`（fmt + clippy + test）。
+
 ## Dockerfile
 
 `docker/Dockerfile.api` / `Dockerfile.migrate` 多阶段构建：
 
-- **builder**：`rust:1.98-trixie`，`--mount=type=cache` 持久化 cargo target（按架构分 id
+- **builder**：`rust:1.99-trixie`，`--mount=type=cache` 持久化 cargo target（按架构分 id
   + sharing=locked，防多架构并行构建互踩），`docker/config.toml` 配 rsproxy 镜像源。
 - **runner**：`debian:trixie`，api 以非 root 用户 `desire` 运行，仅含 `ca-certificates`。
-- migrate 镜像把迁移 SQL 冷拷 `/app/migrations`。
+- migrate 镜像把迁移 SQL 冷拷 `/app/migrations`；api 镜像也带一份（dev 启动自迁移用，v0.8.92）。
 
 base 镜像源默认 `registry.cn-shenzhen.aliyuncs.com/pura`，build 脚本 `--build-arg REGISTRY` 可改。

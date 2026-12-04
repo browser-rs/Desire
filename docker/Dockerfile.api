@@ -34,6 +34,9 @@ WORKDIR /app
 COPY --from=builder /out/app /app/app
 # 运维 CLI（v0.8.80）：镜像内可直接 docker exec 调用，不必在宿主机装 Rust。
 COPY --from=builder /out/desire-admin /app/desire-admin
+# 迁移 SQL 也打进 api 镜像（v0.8.92 件 10）：dev 启动自动跑迁移时按 ./migrations 命中
+# ——此前镜像里没有迁移目录，容器内的 api 无法自迁移。prod 仍由 desire-migrate 单点执行。
+COPY --from=builder /build/crates/common/migrations /app/migrations
 
 USER desire
 EXPOSE 18090

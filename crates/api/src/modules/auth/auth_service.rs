@@ -532,10 +532,11 @@ pub async fn qr_confirm(
       .bind(row.id)
       .fetch_one(&state.pool)
       .await?;
-  if let Some(d) = device {
-    if !d.device_id.trim().is_empty() && d.device_id.trim() != desktop_device_id {
-      return Err(AppError::Validation("device mismatch".into()));
-    }
+  if let Some(d) = device
+    && !d.device_id.trim().is_empty()
+    && d.device_id.trim() != desktop_device_id
+  {
+    return Err(AppError::Validation("device mismatch".into()));
   }
   let token_pair = issue_tokens(
     state,

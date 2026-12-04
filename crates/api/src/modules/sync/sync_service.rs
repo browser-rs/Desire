@@ -16,6 +16,7 @@ use super::sync_model::{
 /// - 仅 `since`(naive ts):updated_at > since —— 旧版客户端兼容;
 /// - `since` + `since_id`:**(updated_at, id) 字典序 >** (since, since_id) ——
 ///   复合游标,消除同 updated_at 行恰跨分页边界时 `> ts` 永久跳过的静默丢失。
+///
 /// since 缺省 = 全量(新设备首拉)。
 pub async fn pull(
   state: &AppState,
@@ -282,7 +283,8 @@ pub async fn push(
 /// 设备面板（v0.7.23）：该用户的设备清单 + 各自最近一次拉取游标
 /// （sync_pull_cursors 台账；没拉过 = 均 NULL——"从未增量拉取"如实呈现）。
 pub async fn devices(pool: &MySqlPool, user_id: i64) -> Result<Vec<SyncDeviceDto>, AppError> {
-  let rows: Vec<(
+  // (device_id, name, platform, last_seen_at, revoked_at, cursor_ts, seen_ts)
+  type DeviceRow = (
     String,
     String,
     String,
@@ -290,7 +292,8 @@ pub async fn devices(pool: &MySqlPool, user_id: i64) -> Result<Vec<SyncDeviceDto
     Option<NaiveDateTime>,
     Option<NaiveDateTime>,
     Option<NaiveDateTime>,
-  )> = sqlx::query_as(
+  );
+  let rows: Vec<DeviceRow> = sqlx::query_as(
     "SELECT d.device_id, d.name, d.platform, d.last_seen_at, d.revoked_at, \
      c.cursor_ts, c.seen_ts FROM devices d \
      LEFT JOIN (SELECT device_id, MAX(cursor_updated_at) AS cursor_ts, \

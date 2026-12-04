@@ -4,9 +4,16 @@
 # 例:   ./scripts/build-api.sh                  -> desire-api:latest (arm64+amd64)
 #        ./scripts/build-api.sh v1.0            -> desire-api:v1.0
 #        ./scripts/build-api.sh latest arm64    -> 仅 arm64
+# 构建前先过 Rust 质量门（fmt + clippy + test，scripts/check-rust.sh；DESIRE_SKIP_CHECKS=1 跳过）。
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+
+if [ "${DESIRE_SKIP_CHECKS:-0}" = "1" ]; then
+  echo ">>> DESIRE_SKIP_CHECKS=1，跳过 Rust 质量门"
+else
+  scripts/check-rust.sh
+fi
 
 TAG="${1:-latest}"
 REGISTRY="${DESIRE_IMAGE_REGISTRY:-registry.cn-shenzhen.aliyuncs.com/pura}"

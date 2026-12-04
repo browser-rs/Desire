@@ -4,6 +4,7 @@
 - 快捷键设置里的「Toggle Full Screen ⌃⌘F」：全屏菜单项有意沿用系统自带的那一条（标题随全屏状态自动切换），这条映射没有任何菜单项消费——设置页里摆着一个改了不生效的开关。
 - 死配置清理：响应式模式里从未接线的「网络节流」（`ResponsiveConfig.networkThrottle` / `ThrottlePreset`）删除——旧会话档带着这个键也能读（多余键忽略，harness 有回归用例）；VideoEditorStore 里"文字片段暂不进导出"的陈旧注释按现状改写（文字经 `textClipVideo` 小视频进合成，预览与导出走同一个 buildComposition）。网络节流不做（WebKit 无 API）。
 
+
 ### Fixed
 
 - Agent 工具定级：`getTabResources`（只读各标签缓存的 DOM/长任务计数）此前落进默认的"Changes state"——只读查询也要用户点一次审批；现归入只读集自动执行（E41 资源工具契约首跑抓到）。
@@ -14,6 +15,8 @@
 - 封闭实例不再改写用户的窗口位置：AppKit/SwiftUI 的窗口位置自动保存（`NSWindow Frame main-AppWindow-1` 等）绕过偏好隔离域直写真实偏好，2026-11-30 加的 KVO 守卫从未生效（`setFrameAutosaveName:` 返回 Bool，不触发自动通知）。现在封闭模式直接在 `NSWindow` 上拦掉挂名与存帧，`/state` 的 `startup.windowFrames` 报告结果，agent-eval 把它列为第四项封闭性闸门。
 - 白板离屏渲染：同一 webview 里第二次及之后的同块数渲染不再超时。前端完成信号存的是"已完成的块数"，块数不变时 React 跳过更新、不再上报渲染结果——讲解视频从第二张文字卡片起每张等满 15 秒后失败（批量成片整批受影响）。改为每次渲染带代数、完成计数只增不减。
 - 讲解视频的分镜解析不再把纯数字/纯标点片段当成一段旁白：模型没按格式回答时，`[0]` 这类碎片曾被解析成"旁白为 0"的分镜并照常成片；现在直接判为无有效分镜并要求重写。
+- 没开编辑器时的「在 VideoPro 里打开」（讲解视频产物卡、素材互通「加入 VideoPro」）真正能打开了：此前只是新建一个标签并把 `desire://tools/videoEditor` 当网址塞进去，内页从不路由，编辑器永远不登记——静默等满 6 秒什么都不发生。现在经内页路由打开（与菜单同一条路），三处入口共用一个助手。
+
 
 
 
@@ -39,6 +42,9 @@
 - 讲解视频（`makeExplainer`）：给 Agent 一份分镜（`storyboard`，模型的唯一产出物），后台用系统语音逐句合成旁白、按分镜取画面（页面分区裁剪 / 整屏快照 / 文字卡片），在进程内拼成 VideoPro 工程并按预设导出——产物是一个文件夹（mp4、`.srt` 字幕、`project.dtl`、`narration.m4a`、`visuals/`），可在 VideoPro 里打开继续精剪。工具立刻回任务 id（不阻塞回合），`explainerStatus` 查进度与逐段时间；入口还有工具菜单、命令面板与页面右键「把这个页面做成讲解视频…」（交给 Agent 读懂页面后调用）。桥：`POST /explainer/start|cancel|open`、`GET /explainer/status`。诚实边界：旁白是系统语音、画面是截图/卡片，不是神经网络配音或生成镜头。
 - 分镜的宽松解析与规整（`ExplainerStoryboard`，纯逻辑进 tests/run.sh）：认围栏/夹杂文字/字段别名；超长旁白按句切成续段而不是截断；少于 3 段只提示、多于 12 段截尾；时间轴逐段显式起点（旁白时长 + 0.4s 留白），字幕一句一条。
 - 讲解视频批量成片：`makeExplainer` 接受多来源——`sources`（地址数组或对象，可各带标题与分镜）/ `bookmarkFolder`（书签文件夹）/ `openTabs`（当前窗口的全部标签页），最多 10 个，按来源串行成片到 `下载/Explainer_<标题>_<时间>/`；每个来源一个子目录（mp4 / `.srt` / `project.dtl` / 旁白 / 画面），根目录带 `manifest.json`（逐源状态与失败原因、分镜是自带的还是按正文生成的、分镜生成的模型用量）。一源失败不中断批次；中途取消时已成的保留、在做的拆干净、全败不留目录；完成通知带「打开文件夹 / 在访达中显示」。没带分镜的来源按页面正文让旁路档案生成（正文过短直接判失败，不编内容）。`explainerStatus` 逐源列出状态、原因与产物路径。
+- 素材互通「去向」（v0.8.91 件 10）：截图工具条、白板面板、贴图右键、图片右键、ImagePro 导出菜单共用一张去向表（`CreativeHandoff`，纯逻辑进 tests/run.sh）——用 Desire 编辑 / 加入白板（image 块）/ 加入 VideoPro / 贴到屏幕 / 发到手机（仅网图：手机通道只传文本与链接）/ 另存。白板进 VideoPro 两种成片：整板一张，或逐块一张排成幻灯片（每块 3 秒 + 推近/平移/拉远交替的运动镜头 + 擦除转场）。ImagePro 导出菜单新增「导出并加入 VideoPro」。桥 `POST /whiteboard/export {format:"png", perBlock}`、`POST /creative/handoff`、`POST /pins {action:"handoff"}` 与菜单走同一条路；`addimage` 的回执新增片段 `id`（转场与关键帧要用）。
+
+
 
 
 

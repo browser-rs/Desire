@@ -174,6 +174,11 @@ final class PinnedImageView: NSView {
         menu.addItem(item("Copy Image", #selector(copyImage(_:))))
         menu.addItem(item("Save As…", #selector(saveAs(_:))))
         if !collapsed {
+            // 素材互通（v0.8.91 件 10）：贴图 → 编辑器 / 白板 / VideoPro。
+            menu.addItem(.separator())
+            menu.addItem(item("Edit with Desire", #selector(editInImagePro(_:))))
+            menu.addItem(item("Add to Whiteboard", #selector(addToWhiteboard(_:))))
+            menu.addItem(item("Add to VideoPro", #selector(addToVideoPro(_:))))
             menu.addItem(.separator())
             menu.addItem(item("Recognize Text", #selector(recognizeText(_:))))
             menu.addItem(item("Copy Color Here", #selector(copyColor(_:))))
@@ -213,6 +218,18 @@ final class PinnedImageView: NSView {
 
     @objc private func copyImage(_ sender: NSMenuItem) { store.copyToClipboard(id) }
     @objc private func saveAs(_ sender: NSMenuItem) { store.saveAs(id) }
+    // 去向：与桥 `POST /pins {action:"handoff"}`、右键菜单同一条路（CreativeHandoffActions）。
+    @objc private func editInImagePro(_ sender: NSMenuItem) { handOff(.imagePro) }
+    @objc private func addToWhiteboard(_ sender: NSMenuItem) { handOff(.whiteboard) }
+    @objc private func addToVideoPro(_ sender: NSMenuItem) { handOff(.videoPro) }
+
+    private func handOff(_ destination: CreativeHandoff.Destination) {
+        Task { @MainActor in
+            guard let asset = CreativeHandoffActions.pinAsset(id) else { return }
+            await CreativeHandoffActions.perform(destination, asset: asset)
+        }
+    }
+
     @objc private func rotate(_ sender: NSMenuItem) { store.rotate(by: 90, for: id) }
     @objc private func toggleCollapsed(_ sender: NSMenuItem) { store.toggleCollapsed(for: id) }
     @objc private func close(_ sender: NSMenuItem) { store.close(id) }

@@ -325,6 +325,9 @@ extension BrowsingActions {
             screenshotToast = String(localized: "Copied to clipboard")
         case .pinned:
             screenshotToast = String(localized: "Pinned to screen")
+        case .handedOff:
+            // 去向菜单自己做完了并提示过（素材互通），这里只收尾。
+            break
         case .failed(let message):
             screenshotToast = "⚠️ " + message
         }

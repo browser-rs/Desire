@@ -297,24 +297,9 @@ final class ExplainerComposer: ObservableObject {
         guard let project = records[id]?.project, FileManager.default.fileExists(atPath: project.path) else {
             return false
         }
-        let load: @MainActor (VideoEditorStore) -> Void = { store in
-            Task { @MainActor in
-                _ = await VideoProCommands.apply(["action": "load", "path": project.path], store: store)
-            }
-        }
-        if let store = VideoEditorStore.active {
-            load(store)
-            return true
-        }
-        TabSessionCoordinator.shared.activeTabManager?.addTab(url: "desire://tools/videoEditor")
         Task { @MainActor in
-            for _ in 0..<24 {
-                try? await Task.sleep(for: .milliseconds(250))
-                if let store = VideoEditorStore.active {
-                    load(store)
-                    return
-                }
-            }
+            guard let store = await VideoProCommands.openEditorIfNeeded() else { return }
+            _ = await VideoProCommands.apply(["action": "load", "path": project.path], store: store)
         }
         return true
     }

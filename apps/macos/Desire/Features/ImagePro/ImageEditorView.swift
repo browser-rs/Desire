@@ -361,6 +361,8 @@ struct ImageEditorView: View {
                 Button(String(localized: "Export as HEIF…")) { export(as: "heic") }
                 Button(String(localized: "Export as TIFF…")) { export(as: "tiff") }
                 Divider()
+                Button(String(localized: "Export and Add to VideoPro")) { exportToVideoPro() }
+                Divider()
                 Button(String(localized: "Export Options…")) { showExportSheet = true }
             } label: {
                 Image(systemName: "square.and.arrow.up")
@@ -1155,6 +1157,20 @@ struct ImageEditorView: View {
         panel.allowsMultipleSelection = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
         _ = session.openProject(from: url)
+    }
+
+    /// 导出成 PNG 并加入 VideoPro（素材互通，v0.8.91 件 10）：落下载目录——工程引用这个
+    /// 文件，不放临时目录；然后走与右键"加入 VideoPro"同一条路。
+    private func exportToVideoPro() {
+        let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        let name = session.fileURL.map {
+            $0.deletingPathExtension().lastPathComponent
+        } ?? session.displayName
+        let url = FilePathing.uniqueURL(in: downloads, for: FilePathing.sanitizeFileName(name) + ".png")
+        guard session.export(format: "png", to: url, quality: exportQuality, scale: exportScale) else { return }
+        Task { @MainActor in
+            await CreativeHandoffActions.perform(.videoPro, asset: .init(title: name, fileURL: url))
+        }
     }
 
     private func export(as format: String) {

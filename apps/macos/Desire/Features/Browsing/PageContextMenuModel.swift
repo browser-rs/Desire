@@ -64,6 +64,9 @@ nonisolated enum PageContextMenuModel {
                 .item(id: "image.saveAs"),
                 .item(id: "image.share"),
                 .item(id: "image.addToVideoPro"),
+                // 素材互通（v0.8.91 件 10）：白板与贴屏；"发到手机"留在最后。
+                .item(id: "image.addToWhiteboard"),
+                .item(id: "image.pin"),
                 .item(id: "image.sendToPhone"),
             ]
         }
@@ -128,6 +131,8 @@ nonisolated enum PageContextMenuModel {
         case "image.saveAs": String(localized: "Save Image As…")
         case "image.share": String(localized: "Share Image…")
         case "image.addToVideoPro": String(localized: "Add to VideoPro")
+        case "image.addToWhiteboard": String(localized: "Add to Whiteboard")
+        case "image.pin": String(localized: "Pin to Screen")
         case "image.sendToPhone": String(localized: "Send Image to Phone")
         case "link.copyMarkdown": String(localized: "Copy Link as Markdown")
         case "link.openNewTab": String(localized: "Open Link in New Tab")

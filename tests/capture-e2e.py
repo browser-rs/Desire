@@ -737,10 +737,11 @@ def test_contextmenu(origin):
         image = rows[-1] if len(rows) == before + 4 else {}
         check("右键：图片被拦并上报图片地址", prevented is True and str(image.get("imageUrl", "")).endswith("/pic.png"),
               (prevented, image))
-        check("右键：图片 = 编辑/Agent 修图/反搜/新标签/复制地址/复制图片/存储/共享/加入 VideoPro/发到手机",
+        check("右键：图片 = 编辑/Agent 修图/反搜/新标签/复制地址/复制图片/存储/共享/加入 VideoPro/加入白板/贴到屏幕/发到手机",
               image.get("ids") == ["image.edit", "image.agentFix", "image.reverseSearch", "image.openNewTab",
                                    "image.copyAddress", "image.copy", "image.saveAs", "image.share",
-                                   "image.addToVideoPro", "image.sendToPhone"], image.get("ids"))
+                                   "image.addToVideoPro", "image.addToWhiteboard", "image.pin",
+                                   "image.sendToPhone"], image.get("ids"))
 
         entries = call("/contextmenu/entries?" + urllib.parse.urlencode({"imageUrl": "https://a.com/x.png"}))
         titles = entries.get("titles") or {}

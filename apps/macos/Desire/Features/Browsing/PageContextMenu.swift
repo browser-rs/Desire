@@ -140,6 +140,11 @@ enum PageContextMenu {
             downloadForEdit(urlString: info.imageUrl, pageURLString: info.pageUrl) { destination, _ in
                 addToVideoPro(destination)
             }
+        case "image.addToWhiteboard":
+            // 素材互通（v0.8.91 件 10）：与贴图右键、截图工具条同一条路。
+            handOffImage(.whiteboard, info: info)
+        case "image.pin":
+            handOffImage(.pin, info: info)
         case "image.sendToPhone":
             sendToPhone(title: info.pageUrl, url: info.imageUrl, text: nil, kind: "image")
 
@@ -246,29 +251,26 @@ enum PageContextMenu {
         }
     }
 
-    /// 加入 VideoPro（图片片段，默认 3 秒）：编辑器已开就直接加；没开就在新标签
-    /// 打开 VideoPro，等会话登记后再加。
-    private static func addToVideoPro(_ file: URL) {
-        let add: @MainActor (VideoEditorStore) -> Void = { store in
+    /// 网图的去向（白板 / 贴屏）：先下载到临时目录，再交给素材互通。
+    private static func handOffImage(_ handoff: CreativeHandoff.Destination, info: Info) {
+        downloadForEdit(urlString: info.imageUrl, pageURLString: info.pageUrl) { file, displayName in
+            let title = (displayName as NSString).deletingPathExtension
             Task { @MainActor in
-                let result = await VideoProCommands.apply(["action": "addimage", "path": file.path], store: store)
-                if let error = result["error"] as? String { toast(error) }
+                await CreativeHandoffActions.perform(handoff, asset: .init(title: title, fileURL: file))
             }
         }
-        if let store = VideoEditorStore.active {
-            add(store)
-            return
-        }
-        TabSessionCoordinator.shared.activeTabManager?.addTab(url: "desire://tools/videoEditor")
+    }
+
+    /// 加入 VideoPro（图片片段，默认 3 秒）：编辑器已开就直接加；没开就在新标签
+    /// 打开 VideoPro，等会话登记后再加（`openEditorIfNeeded`）。
+    private static func addToVideoPro(_ file: URL) {
         Task { @MainActor in
-            for _ in 0..<24 {
-                try? await Task.sleep(for: .milliseconds(250))
-                if let store = VideoEditorStore.active {
-                    add(store)
-                    return
-                }
+            guard let store = await VideoProCommands.openEditorIfNeeded() else {
+                toast(String(localized: "Could not open VideoPro"))
+                return
             }
-            toast(String(localized: "Could not open VideoPro"))
+            let result = await VideoProCommands.apply(["action": "addimage", "path": file.path], store: store)
+            if let error = result["error"] as? String { toast(error) }
         }
     }
 

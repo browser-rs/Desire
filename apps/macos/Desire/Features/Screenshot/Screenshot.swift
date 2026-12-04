@@ -104,4 +104,7 @@ enum ScreenshotResult: Sendable {
     case failed(String)
     /// 选区已贴到屏幕（v0.8.91 件 2，PinStore）。
     case pinned
+    /// 选区已交给"去向"菜单（编辑器 / 白板 / VideoPro / 另存，v0.8.91 件 10）；
+    /// 结果提示由素材互通自己给，宿主不必再 toast。
+    case handedOff
 }

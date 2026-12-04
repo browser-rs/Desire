@@ -413,7 +413,7 @@ final class AutomationServer {
         ep("GET", "/contextmenu/last", "Right-click targets recorded by dry-run (newest last), each with the entries it would get", example: "…/contextmenu/last")
         ep("GET", "/contextmenu/entries", "Right-click menu entries for a target (same model as the real menu; v0.8.91)", params: ["imageUrl?:string", "linkUrl?:string", "selection?:string"], example: "…/contextmenu/entries?linkUrl=https%3A%2F%2Fexample.com")
         ep("GET", "/pins", "Images pinned on screen: count + per pin scale/opacity/rotation/frame/windowNumber/onscreen (v0.8.91)", example: "…/pins")
-        ep("POST", "/pins", "Pinned images: create (path, else clipboard) / update / close / closeAll", params: ["action:create|update|close|closeAll", "id?:uuid", "path?:string", "cx?/cy?:number (create center)", "scale?:number", "ax?/ay?:number (zoom anchor)", "opacity?:number", "rotation?:number (relative degrees)", "frame?:{x,y,w,h}", "collapsed?:bool"], example: #"-d '{"action":"create","path":"/tmp/a.png"}'"#)
+        ep("POST", "/pins", "Pinned images: create (path, else clipboard) / update / close / closeAll", params: ["action:create|update|close|closeAll|handoff (destination, same path as the pin menu)", "id?:uuid", "path?:string", "cx?/cy?:number (create center)", "scale?:number", "ax?/ay?:number (zoom anchor)", "opacity?:number", "rotation?:number (relative degrees)", "frame?:{x,y,w,h}", "collapsed?:bool"], example: #"-d '{"action":"create","path":"/tmp/a.png"}'"#)
         ep("POST", "/pins/ocr", "Recognize the text in a pinned image (Vision, on-device)", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("POST", "/pins/color", "Color under a global screen point inside a pin (RRGGBB)", params: ["id:uuid", "x:number", "y:number"], example: #"-d '{"id":"<uuid>","x":400,"y":300}'"#)
         ep("GET", "/gif/status", "GIF recording state (recording/frames/elapsed/maxDuration) — v0.8.91", example: "…/gif/status")
@@ -914,6 +914,8 @@ final class AutomationServer {
         ep("POST", "/dpp/mode", "Set the DPP event automation mode for a host", params: ["host:string", "mode:string(off|draft|auto)"], example: #"-d '{"host":"example.com","mode":"draft"}'"#)
         ep("GET", "/whiteboard", "Current conversation's whiteboard blocks (type/title/contentLength/200-char preview; ?conversationId= override; ?format=readout|markdown|png — png returns the share-card image as base64)", example: "…/whiteboard")
         ep("POST", "/whiteboard", "Drive the whiteboard: action=render (replace) | append | insert (with index) | clear | get (read back) | undo/redo | edit/delete/move (single block by 1-based index) | comment/comment-resolve/comment-delete (v0.7.24); blocks = [{type: mermaid|chart|note|table|image, title?, content}]", params: ["action?:string", "title?:string", "blocks?:array", "index?:int", "delta?:int", "content?:any", "text?:string (comment)", "blockIndex?:int (comment target, 1-based; omit = whole board)", "commentId?:string", "conversationId?:string"], example: #"-d '{"action":"append","blocks":[{"type":"note","title":"备注","content":"hi"}]}'"#)
+        ep("POST", "/whiteboard/export", "Export the current conversation's whiteboard as PNG files (v0.8.91 item 10): whole board (share card) or one file per block — the same files the Send To menu uses", params: ["format:png", "perBlock?:bool", "width?:int (default 1280)", "dir?:string (default Downloads)", "conversationId?:string"], example: #"-d '{"format":"png","perBlock":true,"dir":"/tmp"}'"#)
+        ep("POST", "/creative/handoff", "Creative handoff (v0.8.91 item 10) — the same code path as the Send To menus: send an image file / the clipboard image / the current whiteboard to the image editor, the whiteboard, VideoPro or a pin", params: ["source:file|clipboard|whiteboard", "destination:imagePro|whiteboard|videoPro|pin|phone", "path?:string (source=file)", "url?:string (http(s) address — enables phone)", "title?:string", "mode?:whole|perBlock (whiteboard → VideoPro)", "motion?:bool (default true)", "dir?:string"], example: #"-d '{"source":"file","path":"/tmp/a.png","destination":"pin"}'"#)
         ep("GET", "/dpp/config", "Agent-side DPP config (enabled / promptHints / defaultEventMode / siteModes)", example: "…/dpp/config")
         ep("POST", "/dpp/config", "Set agent-side DPP config (omit fields to keep)", params: ["enabled?:bool", "promptHints?:bool", "defaultEventMode?:string(off|draft|auto)"], example: #"-d '{"enabled":true,"defaultEventMode":"auto"}'"#)
         ep("POST", "/dpp/context-toggle", "Disable/enable site-authored context injection for a host (design review #6)", params: ["host:string", "disabled?:bool"], example: #"-d '{"host":"example.com","disabled":true}'"#)
@@ -1161,6 +1163,9 @@ case ("GET", "/state"):
             case ("GET", "/pins"):
                 return try Self.json(PinStore.shared.windowJSON())
             case ("POST", "/pins"):
+                if Self.string(body, "action") == "handoff" {
+                    return try Self.json(await Self.pinHandoff(body: body))
+                }
                 return try Self.json(Self.pinsCommand(body: body))
             case ("POST", "/pins/ocr"):
                 return try Self.json(await Self.pinOCR(body: body))
@@ -1184,6 +1189,10 @@ case ("GET", "/state"):
                 return try Self.json(Self.explainerCancel(id: Self.string(body, "id") ?? ""))
             case ("POST", "/explainer/open"):
                 return try Self.json(Self.explainerOpen(id: Self.string(body, "id") ?? ""))
+            case ("POST", "/whiteboard/export"):
+                return try Self.json(await Self.whiteboardExport(body: body))
+            case ("POST", "/creative/handoff"):
+                return try Self.json(await Self.creativeHandoff(body: body))
             case ("GET", "/history"):
                 if query["grouped"] == "1" {
                     return try Self.json(Self.historyGrouped())
@@ -5986,7 +5995,7 @@ case ("GET", "/agent/messages"):
             store.closeAll()
             return ["ok": true, "count": 0]
         default:
-            return ["error": "unknown action (create | update | close | closeAll)"]
+            return ["error": "unknown action (create | update | close | closeAll | handoff)"]
         }
     }
 
@@ -6096,6 +6105,119 @@ case ("GET", "/agent/messages"):
         let duration = min(GIFPolicy.maxDuration, max(0.5, requested))
         try? await Task.sleep(for: .seconds(duration))
         return await gifStop()
+    }
+
+    // MARK: - 素材互通（v0.8.91 件 10）
+
+    /// 当前会话的白板——与 `POST /whiteboard` 同一解析（显式 conversationId，否则投递目标）。
+    private static func handoffBoard(_ body: [String: Any]) -> WhiteboardSpec {
+        WhiteboardStore.shared.board(
+            for: Self.string(body, "conversationId")
+                ?? AgentScheduler.shared.deliveryTarget?.conversationId?.uuidString)
+    }
+
+    private static func handoffDirectory(_ body: [String: Any]) -> URL? {
+        Self.string(body, "dir").flatMap {
+            $0.isEmpty ? nil : URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath, isDirectory: true)
+        }
+    }
+
+    /// 白板导出：面板"去向"菜单与 VideoPro 用的就是这一批文件。
+    /// 素材互通的错误回执：失败类型给稳定英文码（`message` 另带本地化文案）。
+    private static func handoffError(_ error: any Error) -> [String: Any] {
+        guard let failure = error as? CreativeHandoffActions.Failure else {
+            return ["error": error.localizedDescription]
+        }
+        return ["error": failure.code, "message": failure.errorDescription ?? failure.code]
+    }
+
+    private static func whiteboardExport(body: [String: Any]) async -> [String: Any] {
+        guard (Self.string(body, "format") ?? "png").lowercased() == "png" else {
+            return ["error": "format must be png"]
+        }
+        let perBlock = (body["perBlock"] as? NSNumber)?.boolValue ?? false
+        let width = CGFloat((body["width"] as? NSNumber)?.doubleValue ?? 1280)
+        let board = handoffBoard(body)
+        do {
+            let files = try await CreativeHandoffActions.exportBoardPNGs(
+                board: board, width: width, perBlock: perBlock, directory: handoffDirectory(body))
+            return ["ok": true, "format": "png", "perBlock": perBlock, "width": Int(width),
+                    "folder": files.first?.deletingLastPathComponent().path ?? "",
+                    "count": files.count,
+                    "files": files.enumerated().map { index, url in
+                        ["index": index + 1, "path": url.path, "name": url.lastPathComponent,
+                         "block": perBlock && board.blocks.indices.contains(index)
+                             ? board.blocks[index].type : "board"] as [String: Any]
+                    }]
+        } catch {
+            return handoffError(error)
+        }
+    }
+
+    private static func creativeHandoff(body: [String: Any]) async -> [String: Any] {
+        guard let destination = CreativeHandoff.Destination(rawValue: Self.string(body, "destination") ?? "") else {
+            return ["error": "destination must be imagePro | whiteboard | videoPro | pin | phone"]
+        }
+        // 另存是交互式的存储面板——桥不提供。
+        guard destination != .saveAs else { return ["error": "saveAs is interactive (menu only)"] }
+        let source = Self.string(body, "source") ?? (Self.string(body, "path") == nil ? "clipboard" : "file")
+        do {
+            let receipt: CreativeHandoffActions.Receipt
+            if source == "whiteboard" {
+                let mode = CreativeHandoff.BoardMode(rawValue: Self.string(body, "mode") ?? "") ?? .whole
+                let motion = (body["motion"] as? NSNumber)?.boolValue ?? true
+                receipt = try await CreativeHandoffActions.sendBoard(
+                    destination, board: handoffBoard(body), mode: mode, motion: motion,
+                    directory: handoffDirectory(body))
+            } else {
+                receipt = try await CreativeHandoffActions.send(destination, asset: try handoffAsset(body))
+            }
+            return handoffJSON(receipt)
+        } catch {
+            return handoffError(error)
+        }
+    }
+
+    private static func handoffAsset(_ body: [String: Any]) throws -> CreativeHandoffActions.Asset {
+        if let raw = Self.string(body, "path"), !raw.isEmpty {
+            let url = URL(fileURLWithPath: (raw as NSString).expandingTildeInPath)
+            return CreativeHandoffActions.Asset(title: Self.string(body, "title") ?? url.lastPathComponent,
+                                                fileURL: url, remoteURL: Self.string(body, "url"))
+        }
+        guard let image = NSPasteboard.general.readObjects(forClasses: [NSImage.self], options: nil)?
+            .compactMap({ $0 as? NSImage }).first else {
+            throw CreativeHandoffActions.Failure.noImage
+        }
+        return CreativeHandoffActions.Asset(title: Self.string(body, "title") ?? "Clipboard image", image: image)
+    }
+
+    /// 贴图的去向——与贴图右键菜单同一条路（CreativeHandoffActions.send）。
+    private static func pinHandoff(body: [String: Any]) async -> [String: Any] {
+        guard let id = pinID(body), pinFound(id) else { return ["error": "id of an existing pin is required"] }
+        guard let destination = CreativeHandoff.Destination(rawValue: Self.string(body, "destination") ?? ""),
+              destination != .saveAs else {
+            return ["error": "destination must be imagePro | whiteboard | videoPro | pin | phone"]
+        }
+        guard let asset = CreativeHandoffActions.pinAsset(id) else {
+            return ["error": "could not read the pinned image"]
+        }
+        do {
+            return handoffJSON(try await CreativeHandoffActions.send(destination, asset: asset))
+        } catch {
+            return handoffError(error)
+        }
+    }
+
+    private static func handoffJSON(_ receipt: CreativeHandoffActions.Receipt) -> [String: Any] {
+        var out: [String: Any] = ["ok": true]
+        if !receipt.message.isEmpty { out["message"] = receipt.message }
+        if let session = receipt.imageSessionID { out["imageSession"] = session }
+        if let session = receipt.videoSessionID { out["videoSession"] = session }
+        if !receipt.clipIDs.isEmpty { out["clips"] = receipt.clipIDs }
+        if !receipt.files.isEmpty { out["files"] = receipt.files }
+        if let pin = receipt.pinID { out["pinId"] = pin }
+        if receipt.blocksAdded > 0 { out["blocksAdded"] = receipt.blocksAdded }
+        return out
     }
 
     // MARK: - 讲解视频（v0.8.91 件 12）

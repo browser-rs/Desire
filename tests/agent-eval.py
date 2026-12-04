@@ -21,6 +21,7 @@
 """
 
 import argparse
+import base64
 import json
 import os
 import pathlib
@@ -5430,6 +5431,240 @@ def case_explainer_batch():
             shutil.rmtree(path, ignore_errors=True)
 
 
+def case_creative_handoff():
+    """E70 素材互通（v0.8.91 件 10，本地专属 EVAL_E70=1；浏览器用例 + VideoPro 导出）：
+    白板逐块导出（N 个 PNG）→ VideoPro 幻灯片（逐块一个图片片段）→ 导出成片，逐段
+    抽帧对块 PNG；默认排法带运动镜头与擦除转场（结构断言——运动镜头的中间帧已经缩放，
+    像素比对用不带动效的排法）；截图 → 贴图 → "用 Desire 编辑" → 文档尺寸 = 像素尺寸；
+    文件 → 白板；参数错误。走的都是与菜单同一条路（CreativeHandoffActions）。"""
+    if not activate_bridge_app():
+        check("E70 实例在前台（浏览器端点可用）", False, "isActive=false")
+        return
+    if not IMG_FFMPEG:
+        check("E70 需要 ffmpeg/ffprobe（成片断言）", False, "未安装 ffmpeg")
+        return
+
+    work = tempfile.mkdtemp(prefix="eval-e70-")
+    pins = []
+    page_index = None
+
+    def png_size(path):
+        with open(path, "rb") as handle:
+            header = handle.read(24)
+        if header[:8] != b"\x89PNG\r\n\x1a\n":
+            return None
+        return int.from_bytes(header[16:20], "big"), int.from_bytes(header[20:24], "big")
+
+    def timeline():
+        # /video/state：片段数组在顶层 `clips`；`tracks[i].clips` 只是条数。
+        state = bridge("GET", "/video/state")
+        clips = sorted((state.get("clips") or []), key=lambda c: c.get("start") or 0)
+        return state, clips
+
+    def frames(clip, prop):
+        return [k.get("value") for k in (clip.get("keyframes") or []) if k.get("property") == prop]
+
+    def near(values, expected, tolerance=1e-6):
+        # 1920 × 0.03 回读是 57.599999999999994——浮点值别用精确相等。
+        return len(values) == len(expected) and all(
+            isinstance(a, (int, float)) and abs(a - b) <= tolerance for a, b in zip(values, expected))
+
+    def fresh_project():
+        # 没有会话时先让素材互通开一个（与菜单同一条路），再清空。
+        bridge("POST", "/video/edit", body={"action": "new"})
+
+    blocks = [
+        {"type": "note", "title": "E70 甲",
+         "content": "## 第一块便签\n\n- 红色的标题与三条要点\n- 第二条要点写在这里\n- 第三条要点再长一点点"},
+        {"type": "table", "title": "E70 乙",
+         "content": "| 列一 | 列二 | 列三 |\n| --- | --- | --- |\n| 甲 | 乙 | 丙 |\n| 丁 | 戊 | 己 |\n| 庚 | 辛 | 壬 |"},
+        {"type": "flow", "title": "E70 丙",
+         "content": json.dumps({"nodes": [{"id": "a", "label": "开始"}, {"id": "b", "label": "处理"},
+                                          {"id": "c", "label": "结束"}],
+                                "edges": [{"from": "a", "to": "b"}, {"from": "b", "to": "c"}]},
+                               ensure_ascii=False)},
+    ]
+    try:
+        # ① 白板三块（画面互不相同）→ 逐块导出
+        rendered = bridge("POST", "/whiteboard", body={"action": "render", "title": "EVAL-E70", "blocks": blocks})
+        check("E70 白板三块就位", rendered.get("ok") is True and rendered.get("blockCount") == 3, rendered)
+        exported = bridge("POST", "/whiteboard/export",
+                          body={"format": "png", "perBlock": True, "dir": work})
+        files = exported.get("files") or []
+        sizes = [png_size(f.get("path") or "") for f in files]
+        check("E70 逐块导出：3 个 PNG，文件名带序号、块类型对得上",
+              exported.get("ok") is True and exported.get("count") == 3 and len(files) == 3
+              and [f.get("block") for f in files] == ["note", "table", "flow"]
+              and all((f.get("name") or "").startswith(prefix) for f, prefix in zip(files, ["01-", "02-", "03-"]))
+              and all(os.path.exists(f.get("path") or "") for f in files), exported.get("error") or files)
+        check("E70 逐块导出：每张都有像素、同宽、不是空图",
+              all(size and size[0] >= 1280 and size[1] >= 60 for size in sizes)
+              and len({size[0] for size in sizes if size}) == 1, sizes)
+        whole = bridge("POST", "/whiteboard/export", body={"format": "png", "dir": work})
+        whole_size = png_size((whole.get("files") or [{}])[0].get("path") or "")
+        check("E70 整板导出：1 个 PNG（带标题头，比分块高）",
+              whole.get("ok") is True and whole.get("count") == 1 and bool(whole_size)
+              and sizes[0][1] < whole_size[1] < sum(size[1] for size in sizes) * 2, (whole_size, sizes))
+        check("E70 导出目录名带板名", "EVAL-E70" in (exported.get("folder") or "")
+              and os.path.realpath(os.path.dirname(exported.get("folder") or "")) == os.path.realpath(work),
+              exported.get("folder"))
+
+        # ② 逐块进 VideoPro（不带动效）→ 片段数 = 块数、3 秒一段、擦除转场
+        fresh_project()
+        handed = bridge("POST", "/creative/handoff", body={
+            "source": "whiteboard", "destination": "videoPro", "mode": "perBlock",
+            "motion": False, "dir": work})
+        check("E70 逐块进 VideoPro：回 3 个片段 + 会话",
+              handed.get("ok") is True and len(handed.get("clips") or []) == 3
+              and bool(handed.get("videoSession")) and len(handed.get("files") or []) == 3,
+              {k: handed.get(k) for k in ("ok", "error", "videoSession")})
+        state, clips = timeline()
+        check("E70 片段数 = 块数、每段 3 秒、首尾相接并各交叠 0.5 秒",
+              len(clips) == 3 and all(abs(c.get("duration", 0) - 3) <= 0.001 for c in clips)
+              and [round(c.get("start", -9), 3) for c in clips] == [0, 2.5, 5.0],
+              [(c.get("start"), c.get("duration")) for c in clips])
+        check("E70 不带动效：没有关键帧；后两段入点转场是擦除",
+              all(not c.get("keyframes") for c in clips)
+              and [c.get("incomingTransition") for c in clips] == ["dissolve", "wipeLeft", "wipeLeft"],
+              [(c.get("incomingTransition"), len(c.get("keyframes") or [])) for c in clips])
+        check("E70 新工程底色与讲解视频一致（#141418）",
+              ((state.get("canvas") or {}).get("background") or "").lower() == "#141418",
+              state.get("canvas"))
+
+        # ③ 导出成片，逐段（避开转场）抽帧对块 PNG
+        # 导出走队列（同步导出可能超过桥的 15s 超时），轮询队列状态到终态。
+        video = os.path.join(work, "e70-slideshow.mp4")
+        queued = bridge("POST", "/video/edit", body={
+            "action": "export", "queue": True, "path": video,
+            "preset": {"codec": "h264", "height": 1080, "videoBitrateKbps": 12000}})
+        job = queued.get("job") or ""
+        final_state = ""
+        deadline = time.time() + 150
+        while time.time() < deadline:
+            entry = next((e for e in bridge("POST", "/video/edit", body={"action": "exportqueue"}).get("queue") or []
+                          if e.get("job") == job), None)
+            final_state = str(entry.get("state") or "") if entry else "missing"
+            if final_state in ("done", "failed", "cancelled", "missing"):
+                break
+            time.sleep(0.5)
+        probe = explainer_probe(video) if os.path.exists(video) else None
+        check("E70 成片导出：1920×1080，片长 = 3×3 − 2×0.5（±0.3s）",
+              queued.get("queued") is True and final_state == "done" and bool(probe)
+              and probe["width"] == 1920 and probe["height"] == 1080
+              and abs(probe["duration"] - 8.0) <= 0.3,
+              (queued.get("error"), final_state, (probe or {}).get("duration")))
+        mads, frames_seen, expected_frames = [], [], []
+        for clip, source in zip(clips, [f.get("path") for f in files]):
+            at = clip["start"] + 1.5          # 入点转场 0.5s 之后、出点转场之前
+            actual = explainer_frame(video, at=at)
+            expected = explainer_frame(None, expected_from=source)
+            expected_frames.append(expected)
+            mads.append(explainer_mad(actual, expected))
+            frames_seen.append(actual)
+        check("E70 逐段抽帧与对应块 PNG 一致（平均差 ≤ 8/255）",
+              all(m is not None and m <= 8 for m in mads), [None if m is None else round(m, 2) for m in mads])
+        # 段界真实存在：每段画面离**自己的**块 PNG 比离别的块近。曾按"三段两两差 > 20"
+        # 卡——便签与表格都是白底深色字，缩略图上只差 8.9/255，真实存在的段界被判没。
+        gaps = []
+        for i in range(len(frames_seen)):
+            others = [explainer_mad(frames_seen[i], expected_frames[j])
+                      for j in range(len(expected_frames)) if j != i]
+            gaps.append(None if mads[i] is None or not others or None in others
+                        else min(others) - mads[i])
+        check("E70 每段画面离自己的块 PNG 最近（段界真实存在，最近的他块至少远 2/255）",
+              all(gap is not None and gap > 2 for gap in gaps), [None if g is None else round(g, 2) for g in gaps])
+
+        # ④ 默认排法：运动镜头 + 擦除转场（结构断言——缩放中的中间帧不做像素比对）
+        fresh_project()
+        bridge("POST", "/creative/handoff", body={
+            "source": "whiteboard", "destination": "videoPro", "mode": "perBlock", "dir": work})
+        _, clips = timeline()
+        check("E70 默认排法：推近 / 左移 / 拉远（缩放 1↔1.08，平移 3% 画布宽回 0）+ 两处擦除",
+              len(clips) == 3
+              and frames(clips[0], "scale") == [1, 1.08] and not frames(clips[0], "positionX")
+              and frames(clips[1], "scale") == [1.08] and near(frames(clips[1], "positionX"), [57.6, 0])
+              and frames(clips[2], "scale") == [1.08, 1]
+              and [c.get("incomingTransition") for c in clips] == ["dissolve", "wipeLeft", "wipeLeft"],
+              [(c.get("incomingTransition"), c.get("keyframes")) for c in clips])
+        fresh_project()
+        one = bridge("POST", "/creative/handoff", body={
+            "source": "whiteboard", "destination": "videoPro", "mode": "whole", "dir": work})
+        _, clips = timeline()
+        check("E70 整板一张：1 个片段、推近镜头、没有转场",
+              len(one.get("clips") or []) == 1 and len(clips) == 1
+              and frames(clips[0], "scale") == [1, 1.08]
+              and clips[0].get("incomingTransition") == "dissolve", one.get("error") or clips)
+
+        # ⑤ 截图 → 贴图 → "用 Desire 编辑" → 文档尺寸 = 截图像素尺寸。
+        # 先开一个普通网页：此刻选中的是 VideoPro 内页，截不了图。
+        page_index = bridge("POST", "/new-tab", body={"url": "data:text/html;charset=utf-8,"
+                           "<title>E70</title><body style='margin:0;background:%23e8714a'>E70</body>"}).get("index")
+        shot = bridge("GET", "/screenshot?inline=1")
+        shot_path = os.path.join(work, "shot.png")
+        shot_size = None
+        if shot.get("base64"):
+            with open(shot_path, "wb") as handle:
+                handle.write(base64.b64decode(shot["base64"]))
+            shot_size = png_size(shot_path)
+        check("E70 截图取到（PNG 像素尺寸与桥报的一致）",
+              bool(shot_size) and shot_size == (shot.get("width"), shot.get("height")), shot_size)
+        pinned = bridge("POST", "/creative/handoff", body={
+            "source": "file", "path": shot_path, "destination": "pin"})
+        if pinned.get("pinId"):
+            pins.append(pinned["pinId"])
+        check("E70 截图 → 贴图（来源文件记在贴图上）",
+              pinned.get("ok") is True and bool(pinned.get("pinId"))
+              and any(p.get("id") == pinned.get("pinId") and p.get("sourcePath") == shot_path
+                      for p in bridge("GET", "/pins").get("pins") or []), pinned)
+        edited = bridge("POST", "/pins", body={
+            "action": "handoff", "id": pinned.get("pinId") or "", "destination": "imagePro"})
+        doc = bridge("GET", "/image/state?session=" + (edited.get("imageSession") or "")) \
+            if edited.get("imageSession") else {}
+        check("E70 贴图 → 用 Desire 编辑：文档尺寸 = 截图像素尺寸、打开的就是那个文件",
+              bool(shot_size) and doc.get("width") == shot_size[0] and doc.get("height") == shot_size[1]
+              and doc.get("file") == shot_path, (edited.get("error"), doc.get("width"), doc.get("height"), shot_size))
+
+        # ⑥ 文件 → 白板（image 块）
+        before_blocks = bridge("POST", "/whiteboard", body={"action": "get"}).get("blocks") or []
+        added = bridge("POST", "/creative/handoff", body={
+            "source": "file", "path": shot_path, "destination": "whiteboard", "title": "E70 截图"})
+        after_blocks = bridge("POST", "/whiteboard", body={"action": "get"}).get("blocks") or []
+        check("E70 文件 → 白板：追加一个 image 块",
+              added.get("ok") is True and added.get("blocksAdded") == 1
+              and len(after_blocks) == len(before_blocks) + 1 and (after_blocks[-1].get("type") == "image"),
+              (added.get("error"), after_blocks[-1:] ))
+
+        # ⑦ 参数错误：启动前回绝
+        bad = [
+            ({"source": "file", "path": shot_path, "destination": "teleport"}, "destination must be"),
+            ({"source": "file", "path": shot_path, "destination": "saveAs"}, "saveAs is interactive"),
+            ({"source": "file", "path": "/nonexistent/e70.png", "destination": "pin"}, ""),
+            ({"source": "whiteboard", "destination": "whiteboard"}, ""),
+            ({"source": "whiteboard", "destination": "phone"}, "no web address"),
+        ]
+        for body, expected in bad:
+            reply = bridge("POST", "/creative/handoff", body=body)
+            check(f"E70 参数错误 → {expected or '报错不静默'}",
+                  bool(reply.get("error")) and str(reply.get("error")).startswith(expected), reply)
+        bridge("POST", "/whiteboard", body={"action": "clear"})
+
+        def board_folders():
+            return len([name for name in os.listdir(work) if name.startswith("白板-")])
+
+        folders_before = board_folders()
+        empty = bridge("POST", "/whiteboard/export", body={"format": "png", "dir": work})
+        check("E70 空白板导出 → 报错、不落目录",
+              str(empty.get("error") or "").startswith("The whiteboard is empty")
+              and board_folders() == folders_before, empty.get("error"))
+    finally:
+        fresh_project()
+        for pin in pins:
+            bridge("POST", "/pins", body={"action": "close", "id": pin})
+        if page_index is not None:
+            bridge("POST", "/close-tab", body={"index": page_index})
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def case_bypass_accounting():
     """E68 旁路记账补全（v0.8.91 件 8，本地专属 EVAL_E68=1）：假端点每次响应都带
     usage（12000/800）→ 经桥触发一次划词卡、一次研究简报 → 最近助手消息的
@@ -5585,6 +5820,7 @@ CASES = [("E1 plain-echo", case_plain_echo),
          ("E69 capture-contract（本地专属，EVAL_E69=1 开启；浏览器用例）", case_capture_contract),
          ("E67 explainer-contract（本地专属，EVAL_E67=1 开启；浏览器 + TTS + 导出）", case_explainer_contract),
          ("E71 explainer-batch（本地专属，EVAL_E71=1 开启；离屏页面 + TTS + 导出）", case_explainer_batch),
+         ("E70 creative-handoff（本地专属，EVAL_E70=1 开启；浏览器 + VideoPro 导出）", case_creative_handoff),
          # E44 必须排在最后：桥模拟的压力标志是单向的（governor 停在 paused）。
          ("E44 memory-pressure-sweep（本地专属，EVAL_E44=1 开启；必须最后跑）",
           case_memory_pressure_sweep)]
@@ -5691,7 +5927,7 @@ def main():
                         case_resource_tools, case_memory_pressure_sweep, case_refine_select_agent,
                         case_preset_snapshot_agent, case_batch_job_agent, case_psd_import_agent,
                         case_bypass_accounting, case_capture_contract, case_explainer_contract,
-                        case_explainer_batch):
+                        case_explainer_batch, case_creative_handoff):
                 gate = {case_video_keyframes: "EVAL_E56", case_video_color: "EVAL_E57",
                         case_video_title: "EVAL_E58", case_video_contract: "EVAL_E59",
                         case_video_canvas: "EVAL_E60", case_video_blend_image: "EVAL_E61",
@@ -5704,7 +5940,8 @@ def main():
                         case_bypass_accounting: "EVAL_E68",
                         case_capture_contract: "EVAL_E69",
                         case_explainer_contract: "EVAL_E67",
-                        case_explainer_batch: "EVAL_E71"}[case]
+                        case_explainer_batch: "EVAL_E71",
+                        case_creative_handoff: "EVAL_E70"}[case]
                 if os.environ.get(gate) != "1":
                     results.append((name + f" — CI 跳过（本地 {gate}=1 运行）", True, ""))
                     continue

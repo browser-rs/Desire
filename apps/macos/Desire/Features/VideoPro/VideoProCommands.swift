@@ -10,6 +10,23 @@ import os
 @MainActor
 enum VideoProCommands {
 
+    /// 没有编辑器会话就在新标签打开 VideoPro，等它登记（≤6 秒）。右键"加入 VideoPro"、
+    /// 讲解视频"在 VideoPro 里打开"、素材互通（v0.8.91 件 10）共用——此前三处各抄
+    /// 一份轮询。
+    static func openEditorIfNeeded() async -> VideoEditorStore? {
+        if let store = VideoEditorStore.active { return store }
+        // `addTab(url: "desire://…")` 只建标签、不开内页——内页要经 InternalPages 路由
+        //（桥 /new-tab 也是加完标签再 open）。此前直接 addTab，编辑器永远不登记：
+        // 没开编辑器时"在 VideoPro 里打开"静默等满 6 秒什么都不发生（E70 首跑抓到）。
+        guard let destination = InternalPages.parse("desire://tools/videoEditor") else { return nil }
+        InternalPages.openAnywhere(destination)
+        for _ in 0..<24 {
+            try? await Task.sleep(for: .milliseconds(250))
+            if let store = VideoEditorStore.active { return store }
+        }
+        return nil
+    }
+
     /// 命令入口。`store` 仅在 UI 内部直调时显式给；桥/Agent 省略它，由
     /// `session`/`file` 参数路由到对应编辑器会话（缺省 = 当前活动编辑器）。
     static func apply(_ body: [String: Any],
@@ -593,7 +610,7 @@ enum VideoProCommands {
             next.canvas = canvas
         }
         store.commit(next)
-        return ["ok": true, "start": clip.start, "duration": duration,
+        return ["ok": true, "id": clip.id.uuidString, "start": clip.start, "duration": duration,
                 "canvas": canvasDict(next.canvas)]
     }
 

@@ -765,6 +765,7 @@ do {
     // 顺序保序（触盘 2×2 位置语义）
     let reordered = BallCapability.decodeSlots(["plan", "translate", "voice", "summarize"])
     check("球槽位：顺序保序", reordered[0] == .plan && reordered[2] == .voice)
+
 }
 
 // ---------- 拉取侧跨设备删除（0.6.8：平铺域墓碑补齐）----------
@@ -16238,10 +16239,10 @@ func testPageContextMenuModel() {
     let page = Model.Info(pageUrl: "https://a.com/")
 
     let imageIDs = ids(image)
-    check("右键：图片 10 条——编辑/Agent 修图/反搜/新标签/复制地址/复制图片/存储/共享/加入 VideoPro/发到手机",
+    check("右键：图片 12 条——编辑/Agent 修图/反搜/新标签/复制地址/复制图片/存储/共享/加入 VideoPro/加入白板/贴到屏幕/发到手机",
           imageIDs == ["image.edit", "image.agentFix", "image.reverseSearch", "image.openNewTab",
                        "image.copyAddress", "image.copy", "image.saveAs", "image.share",
-                       "image.addToVideoPro", "image.sendToPhone"])
+                       "image.addToVideoPro", "image.addToWhiteboard", "image.pin", "image.sendToPhone"])
     check("右键：链接 6 条——复制 Markdown/新标签/新窗口/复制地址/共享/发到手机",
           ids(link) == ["link.copyMarkdown", "link.openNewTab", "link.openNewWindow",
                         "link.copyAddress", "link.share", "link.sendToPhone"])
@@ -16547,6 +16548,72 @@ func testExplainerBatch() {
           minimalDecoded?.sources.first?.state == "done" && minimalDecoded?.version == 1)
 }
 testExplainerBatch()
+
+func testCreativeHandoff() {
+    typealias Handoff = CreativeHandoff
+
+    // 去向表（素材互通，v0.8.91 件 10）：顺序即菜单顺序。
+    check("去向：截图 = 编辑器 / 白板 / VideoPro / 贴屏 / 另存（没有网页地址不给手机）",
+          Handoff.destinations(for: .screenshot) == [.imagePro, .whiteboard, .videoPro, .pin, .saveAs])
+    check("去向：有 http(s) 地址才给「发到手机」",
+          Handoff.destinations(for: .clipboardImage, hasRemoteURL: true)
+              == [.imagePro, .whiteboard, .videoPro, .pin, .phone, .saveAs])
+    check("去向：磁盘文件不给另存（已经是文件）",
+          Handoff.destinations(for: .imageFile) == [.imagePro, .whiteboard, .videoPro, .pin])
+    check("去向：白板素材不再给白板、ImagePro 文档不再给编辑器",
+          Handoff.destinations(for: .whiteboardBoard) == [.imagePro, .videoPro, .pin, .saveAs]
+              && Handoff.destinations(for: .whiteboardBlock) == [.imagePro, .videoPro, .pin, .saveAs]
+              && Handoff.destinations(for: .imageProDocument) == [.whiteboard, .videoPro, .pin, .saveAs])
+    check("去向：每个来源都至少 3 个去向、互不重复、文案不是 rawValue",
+          Handoff.Source.allCases.allSatisfy { source in
+              let list = Handoff.destinations(for: source, hasRemoteURL: true)
+              return list.count >= 3 && Set(list).count == list.count
+                  && list.allSatisfy { !Handoff.title(for: $0).isEmpty }
+          })
+    check("去向：菜单排掉宿主已做成按钮的项",
+          Handoff.menu(for: .screenshot, excluding: [.pin]) == [.imagePro, .whiteboard, .videoPro, .saveAs]
+              && Handoff.menu(for: .imageFile, excluding: Set(Handoff.Destination.allCases)).isEmpty)
+    check("去向：桥的 destination 串 ↔ 枚举",
+          Handoff.Destination(rawValue: "videoPro") == .videoPro && Handoff.Destination(rawValue: "teleport") == nil)
+
+    // 幻灯片排法
+    check("幻灯片：N 张图 → N 段 3 秒、首段无转场、其余擦除、镜头四选一循环",
+          Handoff.slideshowPlan(count: 5) == [
+              .init(duration: 3, motion: .zoomIn, transitionIn: nil),
+              .init(duration: 3, motion: .panLeft, transitionIn: "wipeLeft"),
+              .init(duration: 3, motion: .zoomOut, transitionIn: "wipeLeft"),
+              .init(duration: 3, motion: .panRight, transitionIn: "wipeLeft"),
+              .init(duration: 3, motion: .zoomIn, transitionIn: "wipeLeft"),
+          ] && Handoff.slideshowPlan(count: 0).isEmpty)
+    let still = Handoff.slideshowPlan(count: 3, motion: false)
+    check("幻灯片：关掉运动镜头只留时长与转场（像素比对的验收口径）",
+          still.map(\.motion) == [.none, .none, .none]
+              && still.map(\.transitionIn) == [nil, "wipeLeft", "wipeLeft"]
+              && still.allSatisfy { $0.duration == Handoff.slideshowClipSeconds })
+    check("幻灯片：转场类型是 VideoPro 认的名字",
+          TimelineCore.TransitionType(rawValue: Handoff.slideshowTransition) == .wipeLeft)
+
+    // 运动镜头的关键帧
+    check("关键帧：推近 1 → 1.08、拉远 1.08 → 1、不带动效为空",
+          Handoff.keyframes(for: .zoomIn, duration: 3)
+              == [.init(time: 0, property: "scale", value: 1), .init(time: 3, property: "scale", value: 1.08)]
+              && Handoff.keyframes(for: .zoomOut, duration: 3).map(\.value) == [1.08, 1]
+              && Handoff.keyframes(for: .none, duration: 3).isEmpty)
+    check("关键帧：平移从 ±偏移回 0，缩放钉在 1.08",
+          Handoff.keyframes(for: .panLeft, duration: 3, panOffset: 57.6).map(\.value) == [1.08, 57.6, 0]
+              && Handoff.keyframes(for: .panRight, duration: 3, panOffset: 57.6).map(\.value) == [1.08, -57.6, 0])
+    check("关键帧：平移量 = 画布宽 3%，不超过缩放后每侧多出的宽度",
+          Handoff.panOffset(canvasWidth: 1920) == 1920 * 0.03
+              && Handoff.panOffset(canvasWidth: 1920) <= 1920 * (Handoff.kenBurnsScale - 1) / 2
+              && Handoff.panOffset(canvasWidth: -5) == 0)
+    check("关键帧：全部落在片段时长内、属性名都是 VideoPro 认的",
+          Handoff.Motion.allCases.flatMap { Handoff.keyframes(for: $0, duration: 2.5, panOffset: 10) }
+              .allSatisfy { $0.time >= 0 && $0.time <= 2.5 && ["scale", "positionX"].contains($0.property) })
+    check("白板进 VideoPro：整板 / 逐块两种模式",
+          Handoff.BoardMode.allCases == [.whole, .perBlock] && Handoff.BoardMode(rawValue: "perBlock") == .perBlock)
+}
+
+testCreativeHandoff()
 
 func testResponsiveConfigLegacyDecode() {
     // v0.8.91 件 15：`networkThrottle` 键删掉了（从未接线的死配置）——旧会话档里

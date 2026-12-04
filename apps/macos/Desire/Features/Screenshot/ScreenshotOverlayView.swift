@@ -72,6 +72,7 @@ final class ScreenshotOverlayView: NSView {
             onSave: { [weak self] in self?.saveImage() },
             onCopy: { [weak self] in self?.copyImage() },
             onPin: { [weak self] in self?.pinImage() },
+            onHandoff: { [weak self] destination in self?.handoff(destination) },
             onCancel: { [weak self] in self?.cancel() },
             onOCR: { [weak self] in self?.recognizeSelectionText() },
             onShareCard: { [weak self] in self?.shareSelectionAsCard() }
@@ -835,19 +836,22 @@ final class ScreenshotOverlayView: NSView {
 
     // MARK: - Save / Copy
 
-    private func saveImage() {
+    /// 选区 + 标注合成后的图（存储 / 复制 / 贴图 / 去向共用）；没有有效选区或合成失败为 nil。
+    private func annotatedImage() -> NSImage? {
         if textField != nil { commitTextField() }
-        guard !selectionRect.isEmpty, selectionRect.width > 1, selectionRect.height > 1 else { return }
-
-        let scale = window?.screen?.backingScaleFactor ?? 2.0
-        guard let composed = ScreenshotCapture.composite(
+        guard !selectionRect.isEmpty, selectionRect.width > 1, selectionRect.height > 1 else { return nil }
+        return ScreenshotCapture.composite(
             annotations: annotations,
             onto: capturedImage,
             in: selectionRect,
             canvasSize: bounds.size,
-            scale: scale,
+            scale: window?.screen?.backingScaleFactor ?? 2.0,
             mosaicSource: mosaicCache
-        ) else { return }
+        )
+    }
+
+    private func saveImage() {
+        guard let composed = annotatedImage() else { return }
 
         // Write directly to the configured save folder (WeChat-style one-click save).
         // Settings already started security-scope access on the folder, so we just
@@ -873,41 +877,31 @@ final class ScreenshotOverlayView: NSView {
     }
 
     private func copyImage() {
-        if textField != nil { commitTextField() }
-        guard !selectionRect.isEmpty, selectionRect.width > 1, selectionRect.height > 1 else { return }
-
-        let scale = window?.screen?.backingScaleFactor ?? 2.0
-        guard let composed = ScreenshotCapture.composite(
-            annotations: annotations,
-            onto: capturedImage,
-            in: selectionRect,
-            canvasSize: bounds.size,
-            scale: scale,
-            mosaicSource: mosaicCache
-        ) else { return }
-
+        guard let composed = annotatedImage() else { return }
         ScreenshotCapture.copyToPasteboard(composed)
         onResult?(.copied)
     }
 
     /// 选区（含标注）贴到屏幕：落点 = 选区在屏幕上的位置，1:1 不缩放。
     private func pinImage() {
-        if textField != nil { commitTextField() }
-        guard !selectionRect.isEmpty, selectionRect.width > 1, selectionRect.height > 1,
-              let composed = ScreenshotCapture.composite(
-            annotations: annotations,
-            onto: capturedImage,
-            in: selectionRect,
-            canvasSize: bounds.size,
-            scale: window?.screen?.backingScaleFactor ?? 2.0,
-            mosaicSource: mosaicCache
-        ) else { return }
+        guard let composed = annotatedImage() else { return }
         let screenRect = window?.convertToScreen(selectionRect) ?? selectionRect
         guard PinStore.shared.pin(image: composed, at: CGPoint(x: screenRect.midX, y: screenRect.midY)) != nil else {
             onResult?(.failed(String(localized: "Could not pin this image.")))
             return
         }
         onResult?(.pinned)
+    }
+
+    /// 去向菜单（v0.8.91 件 10）：选区（含标注）交给素材互通——编辑器 / 白板 / VideoPro /
+    /// 另存；做完本次截图就结束（结果提示由素材互通给）。
+    private func handoff(_ destination: CreativeHandoff.Destination) {
+        guard let composed = annotatedImage() else { return }
+        let title = ScreenshotCapture.defaultFilename().replacingOccurrences(of: ".png", with: "")
+        Task { @MainActor in
+            await CreativeHandoffActions.perform(destination, asset: .init(title: title, image: composed))
+            onResult?(.handedOff)
+        }
     }
 
     // MARK: - Keyboard

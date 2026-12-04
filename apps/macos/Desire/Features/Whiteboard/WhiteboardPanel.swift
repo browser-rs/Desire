@@ -421,6 +421,25 @@ struct WhiteboardPanelView: View {
             .help("重做（⇧⌘Z）")
             CapsuleButton(systemName: "square.and.arrow.down", action: { exportPNG() })
                 .help("导出 PNG 到下载目录")
+            // 去向（v0.8.91 件 10）：编辑器 / VideoPro（整板一张，或逐块一张排成幻灯片）/
+            // 贴到屏幕 / 另存。条目来自 CreativeHandoff 的去向表。
+            Menu {
+                ForEach(CreativeHandoff.menu(for: .whiteboardBoard)) { destination in
+                    Button(CreativeHandoff.title(for: destination)) { handOff(destination, mode: .whole) }
+                    if destination == .videoPro {
+                        Button(String(localized: "Add to VideoPro (One Clip per Block)")) {
+                            handOff(.videoPro, mode: .perBlock)
+                        }
+                    }
+                }
+            } label: {
+                Image(systemName: "arrow.turn.down.right")
+                    .font(.system(size: 13))
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("去向：图片编辑器 / VideoPro / 贴到屏幕 / 另存…")
             CapsuleButton(systemName: "doc.richtext", action: { exportPDF() })
                 .help("导出 PDF（A4 分页，适合打印/归档）")
             Menu {
@@ -611,6 +630,21 @@ struct WhiteboardPanelView: View {
                     .appendingPathComponent("白板-\(stamp).png")
                 try png.write(to: url)
                 exportStatus = "已存到下载目录 ✓"
+            } catch {
+                exportStatus = "导出失败：\(error.localizedDescription)"
+            }
+        }
+    }
+
+    /// 去向菜单（v0.8.91 件 10）：整板交给素材互通；VideoPro 可选"整板一张"或
+    /// "逐块一张"（每块一个图片片段，排成幻灯片）。
+    private func handOff(_ destination: CreativeHandoff.Destination, mode: CreativeHandoff.BoardMode) {
+        let board = store.board(for: session.conversationId?.uuidString)
+        exportStatus = destination == .videoPro ? "正在加入 VideoPro…" : "正在导出…"
+        Task { @MainActor in
+            do {
+                let receipt = try await CreativeHandoffActions.sendBoard(destination, board: board, mode: mode)
+                exportStatus = receipt.message.isEmpty ? nil : "\(receipt.message) ✓"
             } catch {
                 exportStatus = "导出失败：\(error.localizedDescription)"
             }

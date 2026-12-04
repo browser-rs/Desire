@@ -28,6 +28,8 @@ struct ScreenshotToolbar: View {
     let onCopy: () -> Void
     /// 选区贴到屏幕（v0.8.91 件 2）：不落盘、不进剪贴板，直接钉成置顶浮窗。
     let onPin: () -> Void
+    /// 选区的其余去向（v0.8.91 件 10）：编辑器 / 白板 / VideoPro / 另存。
+    let onHandoff: (CreativeHandoff.Destination) -> Void
     let onCancel: () -> Void
     let onOCR: () -> Void
     /// 选区 → 分享卡（v0.7.25）：首屏裁剪图 + 页标题/域名合成白卡存下载目录。
@@ -89,6 +91,8 @@ struct ScreenshotToolbar: View {
                 actionButton(icon: "square.and.arrow.down", help: "Save", action: onSave, enabled: true)
                 actionButton(icon: "doc.on.doc", help: "Copy", action: onCopy, enabled: true)
                 actionButton(icon: "pin", help: "Pin to Screen", action: onPin, enabled: true)
+                // 去向菜单：贴到屏幕已是按钮，菜单里不重复。
+                CreativeHandoffMenu(source: .screenshot, excluding: [.pin]) { onHandoff($0) }
             }
             HStack(spacing: 4) {
                 ForEach(ScreenshotColor.palette, id: \.self) { color in

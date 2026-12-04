@@ -1,0 +1,82 @@
+{
+  "_doc": "「改动面 → 检查」登记表（v0.8.92 件 8）。bash tests/run-targeted.sh <area…> 只跑点名的检查；每个修复/新功能落地时把它的定向检查登记在这里。check 写法：[cmd, …] 或 {\"run\": [cmd, …], \"env\": {…}, \"instance\": \"hermetic\"|\"self\", \"timeout\": 秒}（默认 hermetic = 需要一个在跑的封闭实例，运行器负责起；self = 该检查自己起实例）。tests/check-targeted.py 校验引用。",
+  "areas": {
+
+    "release": {
+      "what": "发版冒烟：阅读模式、备份导出、诊断包、收件箱、预算（每次发版必跑）",
+      "checks": [["python3", "tests/release-smoke.py"]]
+    },
+
+    "startup": {
+      "what": "启动与恢复耗时、懒建守卫（perf-probe；自起实例）",
+      "checks": [{"run": ["python3", "tests/perf-probe.py"], "instance": "self", "timeout": 600}]
+    },
+
+    "tools": {
+      "what": "工具目录对账：toolDefs ↔ 桥 ↔ 提示词索引、审批白名单、工具链",
+      "checks": [
+        ["python3", "tests/tool-catalog-e2e.py"],
+        ["python3", "tests/tool-policy-e2e.py"],
+        ["python3", "tests/tool-chain-e2e.py"]
+      ]
+    },
+
+    "contextmenu": {
+      "what": "页面右键菜单（PageContextMenu / context-menu.js）",
+      "checks": [["python3", "tests/capture-e2e.py", "contextmenu"]]
+    },
+
+    "capture": {
+      "what": "整页截图与贴图（BrowsingActions / PinStore）",
+      "checks": [
+        ["python3", "tests/capture-e2e.py", "fullpage"],
+        ["python3", "tests/capture-e2e.py", "pins"]
+      ]
+    },
+
+    "capture-contract": {
+      "what": "截图类工具契约（pinImage / recordGIF / screenshotFullPage）",
+      "checks": [{"run": ["python3", "tests/agent-eval.py", "--only", "E69"], "env": {"EVAL_E69": "1"}, "timeout": 600}]
+    },
+
+    "explainer": {
+      "what": "讲解视频（makeExplainer / ExplainerStoryboard / 合成）",
+      "checks": [{"run": ["python3", "tests/agent-eval.py", "--only", "E67"], "env": {"EVAL_E67": "1"}, "timeout": 900}]
+    },
+
+    "explainer-batch": {
+      "what": "批量成片（多来源 makeExplainer）",
+      "checks": [{"run": ["python3", "tests/agent-eval.py", "--only", "E71"], "env": {"EVAL_E71": "1"}, "timeout": 900}]
+    },
+
+    "handoff": {
+      "what": "素材互通（CreativeHandoff：截图 / 白板 / 贴图 → ImagePro / VideoPro）",
+      "checks": [{"run": ["python3", "tests/agent-eval.py", "--only", "E70"], "env": {"EVAL_E70": "1"}, "timeout": 900}]
+    },
+
+    "reminders": {
+      "what": "系统提醒 / 日程工具（EventKitBridge）；准备段含下载落盘",
+      "checks": [{"run": ["python3", "tests/execution-e2e.py", "--muscle", "3,4"], "timeout": 600}]
+    },
+
+    "windows": {
+      "what": "新窗口 / 工作区 / 归档恢复（需要前台焦点：新窗口要成为 key 窗口）",
+      "checks": [{"run": ["python3", "tests/execution-e2e.py", "--muscle", "8,12"], "timeout": 600}]
+    },
+
+    "videopro": {
+      "what": "VideoPro 命令面与导出",
+      "checks": [{"run": ["python3", "tests/video-pro-e2e.py"], "timeout": 900}]
+    },
+
+    "imagepro": {
+      "what": "ImagePro 编辑器命令面（合成事件需要前台，--allow-inactive 下跳过；自起实例）",
+      "checks": [{"run": ["python3", "tests/imagepro-e2e.py", "--section", "tools", "--allow-inactive"], "instance": "self", "timeout": 900}]
+    },
+
+    "full": {
+      "what": "190 全量（约 15 分钟）——只在用户点名时跑",
+      "checks": [{"run": ["bash", "tests/run-190.sh"], "instance": "self", "timeout": 1800}]
+    }
+  }
+}

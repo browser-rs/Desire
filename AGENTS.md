@@ -1295,12 +1295,17 @@ Features/Bookmarks/
 - 本机没有 Docker/container daemon 时，`docker/Dockerfile.api` 的改动只能算"未构建验证"，
   不能拿本地 Debug/Release 构建冒充镜像验证。
 
-**本地验证矩阵（2026-10-21 用户定调）**：每次发版 = `bash tests/run.sh`
-（40 秒）+ `python3 tests/release-smoke.py`（约 2 分钟，覆盖本版关键链路）
-+ 按 CHANGELOG 验收项做桥/快照探针。**全量 `tests/execution-e2e.py` 只在改核心
-浏览/Agent 回合循环/会话恢复时、或每 3 个版本/里程碑跑一次**——190 项约 15 分钟，
-多数与单次迭代无关；套件的预算 5 项存在测试时序不稳，已用最小假端点探针
-（460→warning；续跑→920/stopLevel=2/无 B-DONE）单独证明预算逻辑正确。
+**本地验证矩阵（2026-12-05 用户再定调：按改动定向，不每次全量）**：迭代走
+`bash tests/run-targeted.sh <area…>`——`tests/targeted.json` 是「改动面 → 检查」登记表
+（`--list` 看全部），运行器起一个全新封闭实例（默认拉到前台：浏览器类检查在后台实例上
+跑不了；跑完经桥退出并清理），只跑点名的检查，汇总里带每项耗时。每个修复 / 新功能落地时
+把它的定向检查登记进去（`tests/check-targeted.py` 在 `tests/run.sh` 里校验引用）。
+**每次发版** = `bash tests/run.sh` + `bash tests/run-targeted.sh release` + 按 CHANGELOG
+验收项做桥/快照探针。**190 全量（`bash tests/run-targeted.sh full`，约 15 分钟）只在
+用户点名、或改核心浏览/Agent 回合循环/会话恢复时跑**；只要某几块时用
+`tests/execution-e2e.py --muscle 3,4`（`--section` 仍可按节跑）。套件的预算 5 项存在
+测试时序不稳，已用最小假端点探针（460→warning；续跑→920/stopLevel=2/无 B-DONE）单独
+证明预算逻辑正确。
 
 **发版（release.yml，仅 workflow_dispatch）**：
 1. `scripts/release.sh <版本号>`（约 30 秒返回）：冻结 CHANGELOG、同步

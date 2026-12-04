@@ -408,6 +408,7 @@ class Fake(BaseHTTPRequestHandler):
     move_to = 0     # MUSCLE7：moveTab 的目标位次
     split_partner = 0  # MUSCLE10：分屏右栏标签位次
     archive_file = ""  # MUSCLE12：手造归档文件名
+    tag4 = ""  # MUSCLE4：提醒标题的每轮唯一后缀（见 MUSCLE4 块注释）
 
     def log_message(self, *a):
         pass
@@ -783,20 +784,27 @@ class Fake(BaseHTTPRequestHandler):
             ev_day = (_dt.datetime.now() + _dt.timedelta(days=1)).strftime("%Y-%m-%d")
             if n == 0:
                 sse(self.wfile, model, {"role": "assistant", "tool_calls": [
+                    call(0, "completeReminder", {"title": f"E2E 自清理提醒 {Fake.tag4}"})]}, "tool_calls")
+            elif n == 1:
+                sse(self.wfile, model, {"role": "assistant", "tool_calls": [
                     call(0, "deleteCalendarEvent", {"title": "E2E 自清理日程", "date": ev_day})]}, "tool_calls")
             else:
                 sse(self.wfile, model, {"role": "assistant", "content": "MUSCLE4CLEAN-DONE"}, "stop")
             return
         if "MUSCLE4" in mode:
             import datetime as _dt
+            # 提醒标题带每轮唯一后缀：completeReminder 命中多条就一条都不完成——
+            # 标题固定的话，任何一轮中途失败留下的那条会让之后每一轮都级联失败
+            # （2026-12-05 实测：4 条同名残留）。
             due = (_dt.datetime.now() + _dt.timedelta(days=1)).replace(hour=9, minute=0, second=0)
             ev_start = (_dt.datetime.now() + _dt.timedelta(days=1)).replace(hour=10, minute=0, second=0)
             if n == 0:
                 sse(self.wfile, model, {"role": "assistant", "tool_calls": [
-                    call(0, "addReminder", {"title": "E2E 自清理提醒", "dueDate": due.strftime("%Y-%m-%d %H:%M")})]}, "tool_calls")
+                    call(0, "addReminder", {"title": f"E2E 自清理提醒 {Fake.tag4}",
+                                            "dueDate": due.strftime("%Y-%m-%d %H:%M")})]}, "tool_calls")
             elif n == 1:
                 sse(self.wfile, model, {"role": "assistant", "tool_calls": [
-                    call(0, "completeReminder", {"title": "E2E 自清理提醒"})]}, "tool_calls")
+                    call(0, "completeReminder", {"title": f"E2E 自清理提醒 {Fake.tag4}"})]}, "tool_calls")
             elif n == 2:
                 sse(self.wfile, model, {"role": "assistant", "tool_calls": [
                     call(0, "listReminders", {"maxItems": 20})]}, "tool_calls")
@@ -1156,6 +1164,7 @@ def main():
         ok("校验失败不改变授权状态", integrations == status_before_m3)
 
         # ── MUSCLE4：OS 协作读写闭环（本机已授权；提醒+日程全自清理）──
+        Fake.tag4 = time.strftime("%m%d%H%M")   # 提醒标题唯一后缀（防上一轮残留级联，见 fixture）
         bridge("POST", "/agent/new", {})
         bridge("POST", "/agent/send", {"text": "MUSCLE4 OS 读写闭环"})
         deadline4 = time.time() + 150
@@ -1182,10 +1191,12 @@ def main():
         events_list = next((t for t in tools4 if "Calendar events" in t or "No calendar events" in t), "")
         event_added = next((t for t in tools4 if t.startswith("Event added: E2E 自清理日程")), "")
         event_deleted = next((t for t in tools4 if t.startswith("Event deleted: E2E 自清理日程")), "")
-        ok("提醒创建（真机 · 已授权路径）", made.startswith("Reminder added"))
-        # 失败时带上工具原文：没命中 / 多条命中 / 保存失败，一眼可辨。
-        ok("提醒完成闭环", done.startswith("Reminder completed"), done[:200])
-        ok("读回已不含完成的提醒", "E2E 自清理提醒" not in open_list, open_list[:200])
+        ok("提醒创建（真机 · 已授权路径）", made.startswith("Reminder added"), made[:200])
+        # 失败时带上工具原文（没命中 / 多条命中 / 保存失败 / 授权被拒，一眼可辨）。
+        done_hint = done or next((t for t in tools4 if t.startswith(("Error:", "No open reminder"))), "")
+        ok("提醒完成闭环", done.startswith("Reminder completed"), done_hint[:300])
+        # 只看本轮那条：别的轮次留下的同名提醒不该让这一轮背锅。
+        ok("读回已不含完成的提醒", Fake.tag4 not in open_list, open_list[:300])
         ok("日历写入 + 读取可用（自建事件读回）",
            event_added != "" and "E2E 自清理日程" in events_list)
         ok("日历删除走 dangerous 审批并落地（测试侧放行）", event_deleted != "")
@@ -2586,7 +2597,33 @@ SECTION_MUSCLES = {
 }
 
 
-def section_filtered_source(source, section):
+def selected_muscles(argv):
+    """`--section <名>` 或 `--muscle M4,M12` → 保留的 MUSCLE 块号；都没有返回 None。
+
+    `--muscle` 是按改动定向的入口（v0.8.92 件 8）：只跑登记表点名的块。块之前的准备段
+    （fixture / 档案 / 下载落盘 / 阅读列表离线缓存）不受选择影响，照常执行。"""
+    if "--muscle" in argv:
+        raw = argv[argv.index("--muscle") + 1] if len(argv) > argv.index("--muscle") + 1 else ""
+        keep = set()
+        for token in raw.split(","):
+            token = token.strip().upper().lstrip("M")
+            if not token.isdigit():
+                print(f"execution-e2e: bad --muscle value {raw!r} — e.g. --muscle M4,M12")
+                raise SystemExit(2)
+            keep.add(int(token))
+        if not keep:
+            raise SystemExit(2)
+        return keep
+    if "--section" in argv:
+        section = argv[argv.index("--section") + 1]
+        if section not in SECTION_MUSCLES:
+            print("unknown section %r — choose %s" % (section, "|".join(SECTION_MUSCLES)))
+            raise SystemExit(2)
+        return SECTION_MUSCLES[section]
+    return None
+
+
+def section_filtered_source(source, keep):
     lines = source.splitlines(keepends=True)
     blocks = []
     for index, line in enumerate(lines):
@@ -2599,7 +2636,6 @@ def section_filtered_source(source, section):
                     if line.startswith("        failed = [(n, d)")), None)
     if summary is None:
         raise SystemExit("execution-e2e: block summary anchor not found")
-    keep = SECTION_MUSCLES[section]
     for index, (start, muscle) in enumerate(blocks):
         end = blocks[index + 1][0] if index + 1 < len(blocks) else summary
         if muscle in keep:
@@ -2611,13 +2647,10 @@ def section_filtered_source(source, section):
 
 
 if __name__ == "__main__":
-    if "--section" in sys.argv:
-        section = sys.argv[sys.argv.index("--section") + 1]
-        if section not in SECTION_MUSCLES:
-            print("unknown section %r — choose %s" % (section, "|".join(SECTION_MUSCLES)))
-            raise SystemExit(2)
+    keep = selected_muscles(sys.argv)
+    if keep is not None:
         namespace = {"__name__": "__execution_e2e_section__", "__file__": __file__}
-        exec(compile(section_filtered_source(Path(__file__).read_text(), section),
+        exec(compile(section_filtered_source(Path(__file__).read_text(), keep),
                      __file__, "exec"), namespace)
         raise SystemExit(namespace["main"]())
     else:

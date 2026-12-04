@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""按改动定向（v0.8.92 件 8）：只跑「改动面 → 检查」登记表（tests/targeted.json）里点名的检查。
+
+    bash tests/run-targeted.sh <area…> [--reuse] [--keep] [--no-activate]
+    bash tests/run-targeted.sh --list          看全部改动面
+
+- 默认先起一个**全新的封闭实例**（干净基线，默认拉到前台——浏览器类检查在后台实例上
+  跑不了；`--no-activate` 后台起），跑完经桥退出并清理临时目录与隔离偏好域。
+- `--reuse`：桥上已经是一个封闭实例就复用，不重启；`--keep`：跑完留着实例与数据。
+- 标 `instance: self` 的检查自己起实例（perf-probe、run-190、imagepro），运行器不代起。
+- 任一检查非零退出（或超时）→ 总退出码 1。每项检查的耗时在汇总里。
+
+为什么：190 全量约 15 分钟，多数用例与单次迭代无关，失败也定位不到改动上
+（用户 2026-12-05 定调：按改动做定向检查，全量只在点名时跑）。
+"""
+
+import argparse
+import json
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import time
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tests"))
+
+from e2e_guard import bridge_pid, instance_data_dir, is_installed, quit_dev_instance, wait_bridge  # noqa: E402
+
+REGISTRY = ROOT / "tests" / "targeted.json"
+DEFAULT_TIMEOUT = 900
+
+
+def load_areas() -> dict:
+    return json.loads(REGISTRY.read_text(encoding="utf-8"))["areas"]
+
+
+def normalize(check) -> dict:
+    return check if isinstance(check, dict) else {"run": list(check)}
+
+
+def hermetic_instance_up() -> bool:
+    pid = bridge_pid()
+    return pid is not None and not is_installed(pid) and bool(instance_data_dir())
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="run-targeted", description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("areas", nargs="*")
+    parser.add_argument("--list", action="store_true", help="列出全部改动面")
+    parser.add_argument("--reuse", action="store_true", help="复用已在跑的封闭实例")
+    parser.add_argument("--keep", action="store_true", help="跑完留着实例与数据")
+    parser.add_argument("--no-activate", action="store_true",
+                        help="新实例后台起（默认拉到前台：浏览器类检查需要实例在前台）")
+    args = parser.parse_args()
+
+    areas = load_areas()
+    if args.list:
+        for name, entry in areas.items():
+            print(f"{name:18s} {entry['what']}")
+            for check in entry["checks"]:
+                print(f"{'':18s}   $ {' '.join(normalize(check)['run'])}")
+        return 0
+    unknown = [name for name in args.areas if name not in areas]
+    if not args.areas or unknown:
+        print("用法：bash tests/run-targeted.sh <area…> [--reuse] [--keep]；--list 看全部")
+        for name in unknown:
+            print(f"  未知改动面：{name}")
+        return 2
+
+    checks = [(name, normalize(check)) for name in args.areas for check in areas[name]["checks"]]
+    launched_dir = None
+    try:
+        if any(check.get("instance", "hermetic") == "hermetic" for _, check in checks):
+            if args.reuse and hermetic_instance_up():
+                print(f"复用在跑的封闭实例（{instance_data_dir()}）")
+            else:
+                if bridge_pid() is not None:
+                    quit_dev_instance()
+                # 默认拉到前台：浏览器类检查在后台实例上跑不了（navigate 不加载、新窗口成不了
+                # key 窗口）；用完即退出，焦点还给用户——占用一下是可接受的，不要求用户离席。
+                launch = subprocess.run(
+                    ["bash", "tools/launch-hermetic.sh", "--fresh"]
+                    + ([] if args.no_activate else ["--activate"]),
+                    capture_output=True, text=True)
+                launched_dir = next((line.split(":", 1)[1].strip()
+                                     for line in launch.stdout.splitlines()
+                                     if line.startswith("dataDir:")), None)
+                if wait_bridge(40) is None:
+                    print("✗ 封闭实例没起来（tools/launch-hermetic.sh --fresh）")
+                    print(launch.stdout[-600:], launch.stderr[-600:])
+                    return 1
+
+        results = []
+        for area, check in checks:
+            command = check["run"]
+            print(f"\n━━ [{area}] $ {' '.join(command)}", flush=True)
+            started = time.time()
+            try:
+                code = subprocess.run(command, cwd=ROOT,
+                                      env=dict(os.environ, **check.get("env", {})),
+                                      timeout=check.get("timeout", DEFAULT_TIMEOUT)).returncode
+            except subprocess.TimeoutExpired:
+                code = "超时"
+            results.append((area, " ".join(command), code, time.time() - started))
+
+        print("\n━━ 定向检查汇总")
+        for area, command, code, seconds in results:
+            print(f"  {'✓' if code == 0 else '✗'} [{area}] {command}  ({code}，{seconds:.0f}s)")
+        return 0 if all(code == 0 for _, _, code, _ in results) else 1
+    finally:
+        if launched_dir and not args.keep:
+            quit_dev_instance()
+            shutil.rmtree(launched_dir, ignore_errors=True)
+            # cfprefsd 可能在实例退出后再落一个空壳域：稍等后重删一次。
+            for attempt in range(2):
+                subprocess.run(["defaults", "delete", "me.siwi.Desire.automation"],
+                               capture_output=True)
+                time.sleep(1)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

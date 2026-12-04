@@ -13,6 +13,8 @@ python3 tests/check-eval-registry.py
 python3 tests/video-pro-actions.py
 python3 tests/check-capture-actions.py
 python3 tests/check-instance-targeting.py
+# 定向检查登记表（v0.8.92 件 8）：改动面 → 检查的引用（脚本/节/块/用例号）有效。
+python3 tests/check-targeted.py
 OUT="$(mktemp -d)/puretests"
 SOURCES=(
   apps/macos/Desire/Features/Agent/SkillCandidateCore.swift

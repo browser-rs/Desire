@@ -18,6 +18,7 @@ import argparse
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -38,6 +39,25 @@ def load_areas() -> dict:
 
 def normalize(check) -> dict:
     return check if isinstance(check, dict) else {"run": list(check)}
+
+
+# 本仓库测试脚本的假端点 / 夹具服务。测试脚本被硬杀（超时）时它们会被托孤给 launchd，
+# 脚本自己的 atexit 清理不跑——2026-12-05 实测两个遗留进程（一个活了一天多）。
+# 单靠 "fake_" 扫不到 agent-eval 的夹具（文件名是 eval-fixture.py / fixture.py）。
+FIXTURE_PATTERN = re.compile(r"(\.eval-fixture/|fake_[A-Za-z0-9_]*\.py|/tmp/desire-[^ ]*/[^ ]*fixture\.py)")
+
+
+def sweep_orphan_fixtures() -> int:
+    listing = subprocess.run(["pgrep", "-fl", "ython"], capture_output=True, text=True).stdout
+    killed = 0
+    for line in listing.splitlines():
+        pid, _, command = line.partition(" ")
+        if "run-targeted" in command or not FIXTURE_PATTERN.search(command):
+            continue
+        if subprocess.run(["kill", pid], capture_output=True).returncode == 0:
+            killed += 1
+            print(f"  清掉遗留的夹具进程 {pid}: {command[-90:]}")
+    return killed
 
 
 def hermetic_instance_up() -> bool:
@@ -98,11 +118,18 @@ def main() -> int:
             command = check["run"]
             print(f"\n━━ [{area}] $ {' '.join(command)}", flush=True)
             started = time.time()
+            # 超时先 SIGTERM（让脚本的 atexit 收掉自己起的假端点），等不到再硬杀。
+            proc = subprocess.Popen(command, cwd=ROOT,
+                                    env=dict(os.environ, **check.get("env", {})))
             try:
-                code = subprocess.run(command, cwd=ROOT,
-                                      env=dict(os.environ, **check.get("env", {})),
-                                      timeout=check.get("timeout", DEFAULT_TIMEOUT)).returncode
+                code = proc.wait(timeout=check.get("timeout", DEFAULT_TIMEOUT))
             except subprocess.TimeoutExpired:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
                 code = "超时"
             results.append((area, " ".join(command), code, time.time() - started))
 
@@ -111,6 +138,7 @@ def main() -> int:
             print(f"  {'✓' if code == 0 else '✗'} [{area}] {command}  ({code}，{seconds:.0f}s)")
         return 0 if all(code == 0 for _, _, code, _ in results) else 1
     finally:
+        sweep_orphan_fixtures()
         if launched_dir and not args.keep:
             quit_dev_instance()
             shutil.rmtree(launched_dir, ignore_errors=True)

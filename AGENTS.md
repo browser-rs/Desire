@@ -407,7 +407,11 @@ Features/Bookmarks/
   端点**；收尾时我只按文件名清了 `fake_openai.py`（`pgrep -f fake_openai.py`），这个假端点
   活了下来，几小时后用户发任何消息都得到同一句回复（假端点对任何输入都固定回一个
   `readFile leak.txt`），看起来就是"聊天坏了"。规矩：
-  ① 收尾用 **`pgrep -fl "fake_"` 这种模式扫**，别只按你记得的那个文件名；
+  ① 收尾用 **`pgrep -fl "fake_"` 这种模式扫**，别只按你记得的那个文件名；模式里要带
+  **`.eval-fixture`**——agent-eval 的夹具叫 `eval-fixture.py` / `fixture.py`，按 `fake_`
+  扫不到（2026-12-05 又踩：两个遗留假端点，其中一个活了一天多；起因是测试脚本被
+  超时硬杀、它的 atexit 清理没跑）。`tests/run-targeted.py` 现在超时先 SIGTERM、收尾按
+  模式清一遍，手跑套件时仍要自己扫；
   ② **占的端口要确认释放**（`lsof -nP -iTCP:<port>`），尤其别占用**用户真实服务**的端口——
   假端点优先另开端口（我用 8880 的 fixture 就没这个问题）+ 用**临时档案**指向它；
   ③ 配套的假凭据文件（如 `~/Documents/DesireAgent/leak.txt`）放在 agent 工作目录里，

@@ -886,6 +886,13 @@ def main():
         return 2
     # 访问等级：套件按"完全访问"设计（历史用户设置）；封闭实例默认是"变更前确认"，
     # 不显式设置时 MUSCLE1 的 notify/executeJS 会停在审批卡上直到超时。
+    # 记下原值、收尾恢复——隔离偏好域跨实例共享，档位留在"完全访问"会改掉后面
+    # 套件的前提（agent-eval E69 的工作区闸门因此失效过）。
+    original_access = None
+    try:
+        original_access = bridge_retry("GET", "/agent/messages").get("accessLevel")
+    except Exception:
+        pass
     bridge("POST", "/agent/send", {"text": "/access full"})
     time.sleep(0.5)
     state = bridge_retry("GET", "/state")
@@ -2514,6 +2521,12 @@ def main():
         except Exception:
             pass
         print("原档案已恢复:", original_active[:8])
+        if original_access is not None and original_access != 2:
+            try:
+                bridge("POST", "/agent/send", {"text": "/access " + {0: "confirm", 1: "auto"}.get(original_access, "confirm")})
+                print("访问等级已恢复:", original_access)
+            except Exception:
+                pass
         try:
             (Path.home() / "Downloads" / "muscle-dl.txt").unlink(missing_ok=True)
         except Exception:

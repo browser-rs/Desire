@@ -3244,6 +3244,8 @@ def case_feed_lifecycle():
 # ---------- v0.8.59/60 探针用例（E22-E25） ----------
 
 STORAGE_DIR = os.path.expanduser("~/Library/Application Support/Desire/storage")
+# 下载目录（v0.8.91 起封闭实例跟随 dataDir）：main() 读桥的 /state.downloads。
+DOWNLOADS_DIR = os.path.expanduser("~/Downloads")
 SPILL_MARKER = "SPILLMARKER-7f3a"
 
 
@@ -3280,8 +3282,10 @@ def case_spill_search():
     text = assistant.get("content") or ""
     if "SEARCH-OK" not in text:
         raise AssertionError(f"未确认全文检索命中：{text[:160]}")
-    # 转存文件侧证：工作区 tool-results/ 里应有含标记的文件。
-    spill_dir = os.path.expanduser("~/Documents/DesireAgent/tool-results")
+    # 转存文件侧证：工作区 tool-results/ 里应有含标记的文件。工作区跟随实例
+    # （封闭实例 = dataDir/agent-workspace）——写死 ~/Documents/DesireAgent 在封闭
+    # 实例下永远找不到，还会去删用户真实工作区里的文件。
+    spill_dir = os.path.join(bridge("GET", "/state").get("agentWorkspace") or "", "tool-results")
     found = False
     for name in os.listdir(spill_dir) if os.path.isdir(spill_dir) else []:
         path = os.path.join(spill_dir, name)
@@ -3352,10 +3356,12 @@ def case_watch_handle():
     time.sleep(1)
     # fixture 回一轮，把会话变成"活会话"（scheduler 登记的投递目标）
     run_case("EVAL-ACTIVATE 请回一个字")
-    # 当前活会话 id（storage 最新）
-    storage = os.path.expanduser("~/Library/Application Support/Desire/storage")
-    convs = sorted(_glob.glob(os.path.join(storage, "conversation-*.json")),
+    # 当前活会话 id（实例自己 storage 里最新的一份；main() 已把 STORAGE_DIR 指到
+    # 封闭实例的 dataDir/storage——此前写死用户真实目录，封闭实例下直接越界）
+    convs = sorted(_glob.glob(os.path.join(STORAGE_DIR, "conversation-*.json")),
                    key=os.path.getmtime)
+    if not convs:
+        raise AssertionError(f"storage 里没有会话文件：{STORAGE_DIR}")
     conv = os.path.basename(convs[-1])[len("conversation-"):-len(".json")]
     # 后台 sleep 任务（保持活跃）+ handle 订阅
     job = bridge("POST", "/jobs/run", body={
@@ -3389,8 +3395,9 @@ def case_watch_handle():
 def case_translation_cache():
     """E27 翻译缓存全链（本地专属，EVAL_E27=1；浏览器依赖）：fixture 页面 →
     双语翻译（第一遍 N 批模型调用）→ 缓存落盘 → 第二遍零模型调用秒完。"""
-    storage = os.path.expanduser("~/Library/Application Support/Desire/storage")
-    cache_path = os.path.join(storage, "translation-cache.json")
+    # 缓存跟着实例的 storage（main() 已按 dataDir 重定向 STORAGE_DIR）。此前写死
+    # 用户真实目录：封闭实例下缓存落在别处必败，而且开头的 remove 会删用户真实缓存。
+    cache_path = os.path.join(STORAGE_DIR, "translation-cache.json")
     if os.path.exists(cache_path):
         os.remove(cache_path)
     bridge("POST", "/navigate", body={"url": fixture_base_url() + "/bipage"})  # eval fixture 自带 /bipage
@@ -4319,10 +4326,10 @@ def case_video_offline():
     check("E66 模型收尾", (assistant.get("content") or "") == "VOFFLINE-DONE")
     joined = "\n".join(vv_tool_results(msgs))
     check("E66 回执是导出成功（含 preset 行）", joined.startswith("Exported") and "preset=" in joined, joined[:300])
-    out = os.path.expanduser("~/Downloads/e66-offline.mp4")
+    out = os.path.join(DOWNLOADS_DIR, "e66-offline.mp4")
     try:
         exists = os.path.exists(out)
-        check("E66 产物存在（~/Downloads）", exists, joined[:200])
+        check("E66 产物存在（下载目录）", exists, joined[:200])
         if exists:
             w, h, rate = vv_ffprobe_dims_fps(out)
             check("E66 导出 1080×1920@30", (w, h) == (1080, 1920) and rate == "30/1", (w, h, rate))
@@ -4823,7 +4830,27 @@ def case_capture_contract():
                 return
             bridge("POST", "/pins", body={"action": "close", "id": pin["id"]})
 
+    # 工作区闸门只在**非完全访问**时生效。评估实例共享隔离偏好域：前面跑过的套件
+    # 把档位留成完全访问（190 开头 /access full、不恢复）时，闸门那一步就成了
+    # "不是图片文件"。记下原值——是完全访问就临时降到"变更前确认"，结束按原值恢复。
+    access_names = {0: "confirm", 1: "auto", 2: "full"}
+    previous_access = bridge("GET", "/agent/messages").get("accessLevel", 0)
+
+    def set_access(level):
+        if level not in access_names:
+            return
+        bridge("POST", "/agent/send", body={"text": "/access " + access_names[level]})
+        deadline = time.time() + 3
+        while time.time() < deadline:
+            if bridge("GET", "/agent/messages").get("accessLevel") == level:
+                return
+            time.sleep(0.1)
+
     try:
+        if previous_access == 2:
+            set_access(0)
+        check("E69 前置：非完全访问（工作区闸门生效）",
+              bridge("GET", "/agent/messages").get("accessLevel", 2) != 2, previous_access)
         steps = [
             {"tool": "pinImage", "args": {"action": "pin", "path": str(fixture), "scale": 0.5}},
             {"tool": "pinImage", "args": {"action": "list"}},
@@ -4916,6 +4943,8 @@ def case_capture_contract():
               {"full": sorted({r["tools"] for r in full}), "scoped": sorted({r["tools"] for r in with_tools if r.get("scoped")}),
                "defs": defs})
     finally:
+        if previous_access == 2:
+            set_access(2)
         close_own_pins()
         for path in produced:
             try:
@@ -5146,7 +5175,7 @@ def case_explainer_contract():
         cancel_id = cancelled.get("id")
         bridge("POST", "/explainer/cancel", body={"id": cancel_id})
         state2 = wait_terminal(cancel_id, timeout=90) if cancel_id else {}
-        downloads = os.path.expanduser("~/Downloads")
+        downloads = DOWNLOADS_DIR
         leftovers = [name for name in os.listdir(downloads) if name.startswith("Explainer_EVAL-E67-cancel")]
         work_left = [name for name in os.listdir(tempfile.gettempdir())
                      if cancel_id and name == "desire-explainer-" + cancel_id]
@@ -5251,7 +5280,7 @@ def case_explainer_batch():
     server = ThreadingHTTPServer(("127.0.0.1", 0), Page)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     origin = f"http://127.0.0.1:{server.server_address[1]}"
-    downloads = os.path.expanduser("~/Downloads")
+    downloads = DOWNLOADS_DIR
     produced = []
 
     def wait_terminal(job_id, timeout=420, until=None):
@@ -5884,8 +5913,9 @@ def main():
               "windowFrames=blocked 四项都要成立。\n"
               "  用 tools/launch-hermetic.sh <dataDir> 启动后再跑（评估会写假档案与技能文件）。")
         sys.exit(2)
-    global STORAGE_DIR
+    global STORAGE_DIR, DOWNLOADS_DIR
     STORAGE_DIR = os.path.join(startup["dataDir"], "storage")
+    DOWNLOADS_DIR = state.get("downloads") or os.path.join(startup["dataDir"], "Downloads")
     try:
         _ensure_active(BRIDGE)
         print("激活自检 ✓（应用前台，浏览器端点可用）")

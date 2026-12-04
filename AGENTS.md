@@ -378,16 +378,22 @@ Features/Bookmarks/
   `GET /diag/geometry?index=N`（webview frame/bounds/父视图链/子视图树 +
   每个窗口的 frame/contentLayout/styleMask/全屏状态/所在屏幕）定位几何归属。
 
-- **后台实例的浏览器端点失效（2026-11-19 终版定性，两次误诊后）**：
-  `--automation` 实例未被切到前台（用户在用别的 app / 冷启动没人激活）时
-  **NSApp.isActive=false 是正常态**——但浏览器端点（navigate 后 WKWebView
-  页面不加载、交互工具静默失效）在该状态下**不可跑**（CI 教训的本地同源）；
-  **桥/模型流/后台任务/存储全部照常**。探针 = 桥 `/state` 的 `isActive`
-  （最准——System Events frontmost 查询在该场景会报"无效的索引"误导排查、
-  NSWorkspace.frontmostApplication 依然显示用户的前台应用）；跑浏览器类
-  E2E 前先 `osascript -e 'tell application "Desire" to activate'` 并确认
-  /state isActive=true；套件已内置 fail-fast（execution-e2e 硬退、agent-eval
-  警告+浏览器用例入口硬检）。smoke 类探针不依赖激活可照跑。
+- **后台实例的浏览器端点分两种状态**（2026-12-05 修订；11-19 的"未激活即不可跑"在
+  当前构建不复现）：
+  ① **实例不在前台，但显示器亮着、会话没锁**：`/state.isActive=false`，而导航 /
+  executeJS / 新标签 / 整页 PDF / `/screenshot` / 面板快照 / 合成输入**都能跑**（12-05
+  实测两次）；真正的依赖只有"新窗口要成为 key 窗口"（MUSCLE12A 的判据）和"页面被
+  遮挡后 rAF 停摆"。
+  ② **显示器休眠 / 会话锁定**（用户离开约 15 分钟后）：浏览器类回合一律超时（12-05
+  实测：E11 / E67 在 05:44:05 显示器休眠那一刻截止），桥 / 模型流 / 后台任务 / 存储
+  照常。判据：`ioreg -c IOHIDSystem` 的 HIDIdleTime、`CGSessionCopyCurrentDictionary`
+  的 `CGSSessionScreenIsLocked`。这种状态下的失败**不是产品失败**，等用户回来复测，
+  不要要求用户防锁屏。
+  探针仍是桥 `/state` 的 `isActive`（System Events frontmost 查询在该场景会报"无效的
+  索引"、NSWorkspace.frontmostApplication 显示的是用户的前台应用）。跑浏览器类 E2E 走
+  `bash tests/run-targeted.sh …`（默认拉到前台）或 `tools/launch-hermetic.sh --activate`；
+  套件已内置 fail-fast（execution-e2e 硬退、agent-eval 警告 + 浏览器用例入口硬检）。
+  能不占前台的检查就在后台实例上做（跑前先看安装版是否在跑，见上面"测试实例一退出"）。
 
 - **v0.8.60 探针评估（tests/agent-eval.py E22-E25）**：E22 自动压缩 / E25 Doctor
   走桥可直接跑（`--only E22,E25`）；E23 转存检索需浏览器（`EVAL_E23=1`）；E24

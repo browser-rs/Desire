@@ -55,7 +55,7 @@ fn ensure_domain(domain: &str) -> Result<(), AppError> {
 #[utoipa::path(
   get, path = "/sync/{domain}", tag = "sync",
   params(
-    ("domain" = String, Path, description = "bookmarks/quickdials/reading_list/keyboard_shortcuts/settings"),
+    ("domain" = String, Path, description = "同步域，全集见 sync_model.rs 的 DOMAINS：bookmarks / quickdials / reading_list / keyboard_shortcuts / settings / agent_memory / agent_prefs / history / whiteboard / workspace / promotion / jobs / excerpts / clipboard / ebooks / feeds"),
     ("since" = Option<String>, Query, description = "上次拉取游标的时间部分(末条 updated_at);缺省 = 全量"),
     ("since_id" = Option<i64>, Query, description = "复合游标的行 id 部分;与 since 同传,消除同刻行跨页丢失"),
   ),

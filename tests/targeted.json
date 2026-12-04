@@ -54,6 +54,11 @@
       "checks": [{"run": ["python3", "tests/agent-eval.py", "--only", "E70"], "env": {"EVAL_E70": "1"}, "timeout": 900}]
     },
 
+    "dpp-board": {
+      "what": "页面协议出板（DPPAdapter：一条指令从页面内容出 note + table 板）",
+      "checks": [{"run": ["python3", "tests/agent-eval.py", "--only", "E11"], "env": {"EVAL_E11": "1"}, "timeout": 600}]
+    },
+
     "reminders": {
       "what": "系统提醒 / 日程工具（EventKitBridge）；准备段含下载落盘",
       "checks": [{"run": ["python3", "tests/execution-e2e.py", "--muscle", "3,4"], "timeout": 600}]

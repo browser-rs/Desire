@@ -10,6 +10,10 @@
             旧 PDF 行为不变；
   window    窗口捕获：选窗命中与产物尺寸；
   pins      贴图：建/列/缩放/OCR/关闭、窗口数、不夺 key window；
+  ball      悬浮球能力盘（件 11）：目录条数 = allCases、排序表补齐新能力、全量盘可开；
+            「贴图」读剪贴板（系统剪贴板先备份、测完还原）、「整页截图」落截图目录并在
+            当前标签打开、「讲解视频」投递给 Agent。「录 GIF」不在内（选目标层没有桥侧
+            取消入口，未授权时还会弹系统授权窗）——归目测；
   gif       GIF 录制：帧数/循环/取消无残件；
   audio      出声标签中心：两个标签同时出声 → 菜单 2 条；逐个/全部暂停；播放/暂停键
             暂停最近出声标签、再按恢复；全部静音；没有可暂停/恢复的不拦按键。
@@ -17,8 +21,9 @@
             图片/链接/选区/空白处各出哪些条目（经干跑开关，不弹模态菜单）。
 
 fixture 页面由脚本自带的 HTTP 服务提供（临时端口，退出即释放）。
-用法：python3 tests/capture-e2e.py [all|fullpage|window|pins|gif|contextmenu|audio]
+用法：python3 tests/capture-e2e.py [all|fullpage|window|pins|gif|contextmenu|audio|ball]
 """
+import glob
 import json
 import os
 import struct
@@ -41,11 +46,15 @@ BASE = os.environ.get("DESIRE_BASE", "http://127.0.0.1:8799")
 TMP = "/tmp/desire-capture-e2e"
 FFMPEG = next((p for p in ("/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg")
                if os.path.exists(p)), "ffmpeg")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PBKIT = os.path.join(TMP, "pbkit")
 # 色带顺序与 fixture 一致：红、绿、蓝、黄循环，每带 1000 CSS px。
 BAND_COLORS = [(255, 0, 0), (0, 128, 0), (0, 0, 255), (255, 255, 0)]
 BAND_HEIGHT = 1000
 res = []
 created_tabs = []
+# 本次运行自己产出的文件（按记录的路径删，别按通配扫）。
+produced_files = []
 server = None
 
 
@@ -594,6 +603,153 @@ def test_pins(origin):
     check("贴图：closeAll → 0", out.get("ok") is True and call("/pins").get("count") == 0, out)
 
 
+# ---------- 节：悬浮球能力盘（v0.8.91 件 11） ----------
+
+def pbkit(*args, timeout=20):
+    """tools/pbkit.swift（现编译的独立小工具）：返回 (退出码, stdout JSON, stderr)。
+    它是单独的进程——剪贴板的惰性数据万一读挂了，超时杀掉就是，不拖住套件。"""
+    try:
+        run = subprocess.run([PBKIT, *args], capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return -1, {}, "timeout"
+    try:
+        return run.returncode, json.loads(run.stdout or "{}"), (run.stderr or "").strip()
+    except ValueError:
+        return run.returncode, {}, (run.stderr or "").strip()
+
+
+def wait_for(predicate, timeout=10.0, step=0.25):
+    """轮询到 predicate 返回真值为止；超时回 None。"""
+    deadline = time.time() + timeout
+    while True:
+        value = predicate()
+        if value:
+            return value
+        if time.time() >= deadline:
+            return None
+        time.sleep(step)
+
+
+def test_ball(origin):
+    print("\n== 悬浮球能力盘 ==")
+    catalog = call("/agentball/capabilities")
+    items = catalog.get("capabilities") or []
+    new = ["fullPageScreenshot", "pinClipboard", "recordGIF", "makeExplainer"]
+    check("球：能力目录条数 = BallCapability.allCases（20）",
+          catalog.get("count") == 20 and len(items) == 20, catalog.get("count"))
+    check("球：本版四项新能力入盘且都有名字",
+          all(any(c.get("id") == name and c.get("name") for c in items) for name in new),
+          [c.get("id") for c in items])
+    check("球：每项落在五个簇之一并带簇名",
+          {c.get("cluster") for c in items} == {"capture", "create", "read", "download", "tools"}
+          and all(c.get("clusterName") for c in items), sorted({str(c.get("cluster")) for c in items}))
+    state = call("/agentball")
+    slots = state.get("slots") or []
+    check("球：排序表 = 全表（旧档只存过 16 项，新能力自动补齐）",
+          sorted(slots) == sorted(str(c["id"]) for c in items), slots)
+    was_enabled = bool(state.get("enabled"))
+    try:
+        # 全量盘（分簇布局）：能开；长什么样交给目测——/screenshot 只拍 webview、
+        # 球盘是窗口上的覆盖层，这里整窗截一张留档（截不出来也照常往下走）。
+        call("/agentball", {"enabled": True, "showsAll": True})
+        call("/agentball", {"expanded": True})
+        shown = call("/agentball")
+        check("球：全量盘可开（expanded + showsAll）",
+              shown.get("showsAll") is True and shown.get("expanded") is True, shown)
+        time.sleep(1.5)
+        key = next((w for w in call("/windows").get("windows") or [] if w.get("isKey")), None)
+        if key and key.get("number"):
+            shot = os.path.join(TMP, "ball-hub.png")
+            subprocess.run(["screencapture", "-x", "-o", "-l", str(key["number"]), shot],
+                           capture_output=True, timeout=20)
+            if os.path.exists(shot) and os.path.getsize(shot) > 2000:
+                print(f"  （全量盘整窗截图留档：{shot}）")
+        call("/agentball", {"showsAll": False, "expanded": False})
+
+        # 「贴图」：系统剪贴板先备份 → 放一张已知尺寸的图 → 球上触发 → /pins 多一张且
+        # 尺寸一致 → 还原并核对指纹。备份不完整就不往下走（不动用户的剪贴板）。
+        if not os.path.exists(PBKIT):
+            built = subprocess.run(["swiftc", "-O", os.path.join(ROOT, "tools", "pbkit.swift"), "-o", PBKIT],
+                                   capture_output=True, text=True)
+            if built.returncode != 0:
+                print(f"（剪贴板小工具编译失败，跳过「贴图」用例：{built.stderr[-200:]}）")
+        code, saved, err = pbkit("save", os.path.join(TMP, "clipboard"))
+        if code != 0:
+            print(f"（剪贴板备份不完整，跳过「贴图」用例——没有改动剪贴板：{err}）")
+        else:
+            written = {}
+            try:
+                before_ids = {p.get("id") for p in call("/pins").get("pins") or []}
+                clip = os.path.join(TMP, "ball-clip.png")
+                make_png(clip, 96, 64, (0, 0, 255))
+                code, written, err = pbkit("set-image", clip)
+                check("球：剪贴板放入 96×64 测试图", code == 0, err)
+                call("/agentball", {"perform": "pinClipboard"})
+                fresh = wait_for(lambda: [p for p in call("/pins").get("pins") or []
+                                          if p.get("id") not in before_ids])
+                check("球：「贴图」读剪贴板 → /pins 多一张、像素尺寸 = 剪贴板里的图",
+                      fresh is not None and len(fresh) == 1
+                      and (fresh[0].get("pixelWidth"), fresh[0].get("pixelHeight")) == (96, 64), fresh)
+                for pin in fresh or []:
+                    # 立刻缩小挪开——别拿测试图挡在屏幕中央
+                    call("/pins", {"action": "update", "id": pin["id"],
+                                   "frame": {"x": 160, "y": 160, "w": 96, "h": 64}})
+                    call("/pins", {"action": "close", "id": pin["id"]})
+            finally:
+                # 只在剪贴板还是我们写的那份时才还原：用户中途复制了别的，就以用户的为准。
+                code, _, err = pbkit("restore", os.path.join(TMP, "clipboard"),
+                                     "--expect-change", str(written.get("changeCount")))
+                _, after, _ = pbkit("fingerprint")
+                check("球：系统剪贴板已还原（类型与大小一致）",
+                      code == 0 and after.get("types") == saved.get("types"), (code, err, after.get("types")))
+
+        # 「整页截图」= 菜单同一条命令：存进设置里的截图目录、首张在当前标签打开。
+        # 目录不在 /tmp 下就不触发——默认是 ~/Pictures（用户的真实目录）。
+        folder = str(call("/settings").get("screenshotFolder") or "")
+        # /tmp 的真实路径是 /private/tmp——两侧都取 realpath 再比。
+        if not os.path.realpath(folder).startswith(os.path.realpath("/tmp") + os.sep):
+            print(f"（截图目录是 {folder or '未知'}，不在 /tmp 下——不触发「整页截图」。隔离实例启动前先 "
+                  f"defaults write me.siwi.Desire.automation desire.screenshotFolder.path -string {TMP}，"
+                  "再带同一个 dataDir 启动；--fresh 会清隔离偏好域）")
+        else:
+            started = time.time()
+            index = open_tab(f"{origin}/title?name=ball-fullpage")
+            call("/agentball", {"perform": "fullPageScreenshot"})
+            made = wait_for(lambda: [p for p in glob.glob(os.path.join(folder, "FullPage_*.png"))
+                                      if os.path.getmtime(p) >= started - 1], timeout=30)
+            check("球：「整页截图」→ 截图目录出现 FullPage_*.png", bool(made), folder)
+            if made:
+                produced_files.extend(made)
+                tab = wait_for(lambda: next((t for t in call("/state").get("tabs") or []
+                                             if t.get("index") == index and "FullPage_" in json.dumps(t)), None), timeout=8)
+                check("球：首张在触发的那个标签里打开", tab is not None, [os.path.basename(p) for p in made])
+
+        # 「讲解视频」= 交给 Agent（读完页面后调一次 makeExplainer）：先点一次「Agent 对话」
+        # 注册会话，再触发 → 会话里多一条投递消息。隔离实例没有模型 Key，这一轮会失败，
+        # 但投递本身看得见。
+        # 投递文案是本地化的（中文系统上不是英文原文）——按本页标题认这条消息。
+        marker = f"ball-explainer-{int(time.time())}"
+        marker_index = open_tab(f"{origin}/title?name={marker}")
+        titled = wait_for(lambda: marker in str(call("/page/url?" + urllib.parse.urlencode({"index": marker_index})).get("title", "")), timeout=8)
+        call("/agentball", {"perform": "conversation"})
+        if wait_for(lambda: "messages" in call("/agent/messages"), timeout=8) is None:
+            print("（Agent 会话没注册上，跳过「讲解视频」投递用例）")
+        elif titled is None:
+            print("（带标记标题的页面没加载出来，跳过「讲解视频」投递用例）")
+        else:
+            before = {m.get("id") for m in call("/agent/messages").get("messages") or []}
+            call("/agentball", {"perform": "makeExplainer"})
+            handed = wait_for(lambda: next(
+                (m for m in call("/agent/messages").get("messages") or []
+                 if m.get("id") not in before and m.get("role") == "user"
+                 and marker in str(m.get("content", ""))), None), timeout=6)
+            check("球：「讲解视频」→ 向 Agent 投递一条本页讲解请求", handed is not None,
+                  [m.get("role") for m in call("/agent/messages").get("messages") or []])
+        print("（「录 GIF」未覆盖：选目标层没有桥侧取消入口，未授权时入口还会弹系统授权窗——归目测）")
+    finally:
+        call("/agentball", {"enabled": was_enabled, "showsAll": False, "expanded": False})
+
+
 # ---------- 节：GIF 录制 ----------
 
 def test_gif(origin):
@@ -850,6 +1006,8 @@ def main():
             test_window(origin)
         if SECTION in ("all", "pins"):
             test_pins(origin)
+        if SECTION in ("all", "ball"):
+            test_ball(origin)
         if SECTION in ("all", "gif"):
             test_gif(origin)
         if SECTION in ("all", "contextmenu"):
@@ -858,6 +1016,9 @@ def main():
             test_audio(origin)
     finally:
         close_tabs()
+        for path in produced_files:
+            if os.path.exists(path):
+                os.remove(path)
         if server:
             server.shutdown()
     failed = [name for name, ok in res if not ok]

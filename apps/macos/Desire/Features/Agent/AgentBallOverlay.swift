@@ -378,27 +378,49 @@ struct AgentBallOverlay: View {
 
     // MARK: - 触盘（2×2 径向圆按钮，球上方或下方）
 
-    /// 全 8 能力模式的格子尺寸（4×2，比主格小一号）。
+    /// 全量盘的格子尺寸（比主格小一号）。
     private var hubCellSmall: CGFloat { 52 * hubScale }
+    /// 全量盘每行格数（v0.8.91 件 11：20 项分 5 簇；5 列比 4 列少一行）。
+    static let hubColumns = 5
+    /// 全量盘左侧簇名栏的宽度（"Downloads" 9pt 放得下）。
+    static let hubGutter: CGFloat = 52
+    /// 全量盘按簇分组（簇序固定、簇内 = 个人排序表）。
+    private var hubGroups: [BallCapability.ClusterGroup] { BallCapability.grouped(state.slots) }
     private var hubWidth: CGFloat {
-        state.hubShowsAll ? hubPad * 2 + hubCellSmall * 4 + hubGap * 3 : hubPad * 2 + hubCell * 2 + hubGap
+        state.hubShowsAll
+            ? hubPad * 2 + Self.hubGutter + 6 + hubCellSmall * CGFloat(Self.hubColumns)
+                + 8 * CGFloat(Self.hubColumns - 1)
+            : hubPad * 2 + hubCell * 2 + hubGap
     }
+    /// 盘的自然高度（内容撑出来的那个）。v7 把全量盘改成动态行数后这里仍按 4×2 算，
+    /// 位置判断一直是错的；v0.8.91 按真实行数算。
     private var hubHeight: CGFloat {
-        let grid: CGFloat = state.hubShowsAll ? hubCellSmall * 2 + hubGap : hubCell * 2 + hubGap
+        if state.hubShowsAll {
+            let rows = hubGroups.reduce(0) { $0 + ($1.items.count + Self.hubColumns - 1) / Self.hubColumns }
+            // 菜单头 26 + 与网格的间距 10 + 行间距 10 + 底部「回到主盘」chip 22
+            return hubPad * 2 + 26 + 10 + CGFloat(rows) * (hubCellSmall + 10) - 10 + 22
+        }
         // +26 = 菜单头（favicon + 页面标题 + 问本页）；+16 = ⌄ chip 行（仅 2×2）
-        let chip: CGFloat = state.hubShowsAll ? 0 : 16
-        var height = hubPad * 2 + grid + 26 + chip
+        var height = hubPad * 2 + hubCell * 2 + hubGap + 26 + 16
         if state.voice.isRecording { height += 44 }
         return height
     }
 
     private func hub(in size: CGSize) -> some View {
         let c = restingCenter(in: size)
-        let above = c.y - ballSize / 2 - 10 - hubHeight < 8
-        let hubY = above
-            ? c.y + ballSize / 2 + 10 + hubHeight / 2
-            : c.y - ballSize / 2 - 10 - hubHeight / 2
-        let halfW = hubWidth / 2
+        // 全量盘比 2×2 高得多：窗口里放不下就整体等比缩小（下限 0.6），再放不下就贴着
+        // 窗口内侧收——宁可不挨着球，也不被窗口裁掉一截。
+        let fit = min(1, max(0.6, (size.height - 16) / max(hubHeight, 1)))
+        let shown = hubHeight * fit
+        let roomAbove = c.y - ballSize / 2 - 10 - shown >= 8
+        let roomBelow = c.y + ballSize / 2 + 10 + shown <= size.height - 8
+        // 与 v3 起的口径一致：上方放得下就放上方，否则放下方（`above` = 实际放在了下方）。
+        let above = !roomAbove && roomBelow
+        var hubY = above
+            ? c.y + ballSize / 2 + 10 + shown / 2
+            : c.y - ballSize / 2 - 10 - shown / 2
+        hubY = min(max(hubY, shown / 2 + 8), max(shown / 2 + 8, size.height - shown / 2 - 8))
+        let halfW = hubWidth * fit / 2
         let hubX = min(max(c.x, halfW + 6), max(halfW + 6, size.width - halfW - 6))
         return AgentBallHub(state: state, cellSize: state.hubShowsAll ? hubCellSmall : hubCell,
                             appear: hubAppeared, animate: hubAnimation,
@@ -411,6 +433,8 @@ struct AgentBallOverlay: View {
             // v5 · 方向 A「绽放」：盘从球的位置弹性放大（锚点朝球一侧）。
             // v6：弹入动画可在设置子页整体关闭（绽放/弹入/掠光全跳过，盘直接出现）。
             .scaleEffect(hubAppeared || !hubAnimation ? 1 : 0.55, anchor: above ? .bottom : .top)
+            // 适配缩放以盘中心为锚：上面按缩放后的尺寸定过位，绕别的锚点会偏。
+            .scaleEffect(fit, anchor: .center)
             .animation(hubAnimation ? .spring(response: 0.42, dampingFraction: 0.78) : nil,
                        value: hubAppeared)
             // 开盘一次性掠光（0.8s，延迟到格子弹出中段）。
@@ -587,18 +611,31 @@ private struct AgentBallHub: View {
             VStack(spacing: 10) {
                 hubHead
                 if state.hubShowsAll {
-                    // 全能力网格（v7：14 项 → 4 列动态行数；**顺序 = 设置子页
-                    // 的个人排序表**，不是固定的 allCases）。stagger 序号 = 表
-                    // 内下标（别改 hashValue：每次启动随机，乘进 delay 是
+                    // 全能力盘（v0.8.91 件 11：按簇分组——左侧簇名、右侧每行 5 格；簇序
+                    // 固定，**簇内顺序 = 设置子页的个人排序表**，不是固定的 allCases）。
+                    // stagger 序号 = 表内下标（别改 hashValue：每次启动随机，乘进 delay 是
                     // 天文数字，格子会永远停在 opacity 0——实测）。
-                    let ordered = state.slots
-                    let rows = stride(from: 0, to: ordered.count, by: 4).map {
-                        Array(ordered[$0..<min($0 + 4, ordered.count)])
-                    }
-                    ForEach(rows.indices, id: \.self) { row in
-                        HStack(spacing: 8) {
-                            ForEach(rows[row]) { capability in
-                                hubCell(ordered.firstIndex(of: capability) ?? 0, capability)
+                    let groups = BallCapability.grouped(state.slots)
+                    ForEach(groups) { group in
+                        let rows = stride(from: 0, to: group.items.count, by: AgentBallOverlay.hubColumns).map {
+                            Array(group.items[$0..<min($0 + AgentBallOverlay.hubColumns, group.items.count)])
+                        }
+                        HStack(alignment: .top, spacing: 6) {
+                            Text(group.cluster.name)
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(.tertiary)
+                                .lineLimit(1)
+                                .frame(width: AgentBallOverlay.hubGutter, alignment: .leading)
+                                // 与首行格子的圆心齐平。
+                                .padding(.top, cellSize / 2 - 5)
+                            VStack(spacing: 10) {
+                                ForEach(rows.indices, id: \.self) { row in
+                                    HStack(spacing: 8) {
+                                        ForEach(rows[row]) { capability in
+                                            hubCell(state.slots.firstIndex(of: capability) ?? 0, capability)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -692,7 +729,7 @@ private struct AgentBallHub: View {
     @ViewBuilder
     private func hubCell(_ index: Int, _ capability: BallCapability) -> some View {
         let recording = capability == .voice && state.voice.isRecording
-        let title = recording ? "停止并发送" : capability.displayName
+        let title = recording ? String(localized: "Stop and Send") : capability.displayName
         let icon = recording ? "stop.circle.fill" : capability.icon
         cell(index, icon: icon, title: title, recording: recording) {
             state.perform(capability)
@@ -737,6 +774,10 @@ private struct AgentBallHub: View {
             .contentShape(Circle())
         }
         .buttonStyle(.plain)
+        // 无障碍名字就是能力名（v0.8.91 件 11）：SF 符号自带描述，不显式给的话
+        // VoiceOver 读到的是"图标描述, 标题"。
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(title))
         .onHover { hovering in
             withAnimation(.spring(response: 0.24, dampingFraction: 0.8)) {
                 hovered = hovering ? index : (hovered == index ? nil : hovered)

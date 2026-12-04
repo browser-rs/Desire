@@ -1,8 +1,9 @@
 import Foundation
 
-// MARK: - 触盘能力目录（v7：十四项，特色快捷操作入盘）
+// MARK: - 触盘能力目录（v7：十四项，特色快捷操作入盘；v0.8.91 件 11：二十项 + 分簇）
 
 /// 触盘 2×2 槽位可放的能力（可定制；长按球展开全部）。默认四枚 = V3 定稿布局。
+/// 名称走字符串目录（en / zh-Hans / zh-Hant）——v0.8.91 之前是写死的中文。
 enum BallCapability: String, CaseIterable, Identifiable {
     case conversation   // Agent 对话（V3）
     case voice          // 语音输入（V3）
@@ -24,27 +25,36 @@ enum BallCapability: String, CaseIterable, Identifiable {
     case toolbox
     // v0.8.30：下载页面视频并进时间线剪辑
     case downloadAndEditVideo
+    // v0.8.91 件 11：本版新能力入盘（整页截图 / 贴图 / 录 GIF / 讲解视频）。
+    case fullPageScreenshot
+    case pinClipboard
+    case recordGIF
+    case makeExplainer
 
     var id: String { rawValue }
 
     var displayName: String {
         switch self {
-        case .conversation: "Agent 对话"
-        case .voice: "语音输入"
-        case .summarize: "总结本页"
-        case .whiteboard: "白板"
-        case .screenshot: "截图"
-        case .translate: "翻译本页"
-        case .plan: "任务计划"
-        case .customPrompt: "自定义提示词"
-        case .adClean: "AI 去广告"
-        case .downloadPageVideo: "下载页面视频"
-        case .downloadAllVideos: "下载全部视频"
-        case .readerMode: "阅读模式"
-        case .findInPage: "页内查找"
-        case .bookmarkPage: "收藏本页"
-        case .toolbox: "工具箱"
-        case .downloadAndEditVideo: "下载并剪辑"
+        case .conversation: String(localized: "Agent Chat")
+        case .voice: String(localized: "Voice Input")
+        case .summarize: String(localized: "Summarize")
+        case .whiteboard: String(localized: "Whiteboard")
+        case .screenshot: String(localized: "Screenshot")
+        case .translate: String(localized: "Translate")
+        case .plan: String(localized: "Task Plan")
+        case .customPrompt: String(localized: "Custom Prompt")
+        case .adClean: String(localized: "Remove Ads")
+        case .downloadPageVideo: String(localized: "Page Video")
+        case .downloadAllVideos: String(localized: "All Videos")
+        case .readerMode: String(localized: "Reader Mode")
+        case .findInPage: String(localized: "Find in Page")
+        case .bookmarkPage: String(localized: "Bookmark Page")
+        case .toolbox: String(localized: "Toolbox")
+        case .downloadAndEditVideo: String(localized: "Save & Edit")
+        case .fullPageScreenshot: String(localized: "Full-Page Shot")
+        case .pinClipboard: String(localized: "Pin Image")
+        case .recordGIF: String(localized: "Record GIF")
+        case .makeExplainer: String(localized: "Explainer")
         }
     }
 
@@ -66,6 +76,58 @@ enum BallCapability: String, CaseIterable, Identifiable {
         case .bookmarkPage: "bookmark"
         case .toolbox: "wrench.and.screwdriver"
         case .downloadAndEditVideo: "scissors.circle"
+        case .fullPageScreenshot: "doc.viewfinder"
+        case .pinClipboard: "pin"
+        case .recordGIF: "record.circle"
+        case .makeExplainer: "film"
+        }
+    }
+
+    // MARK: - 分簇（v0.8.91 件 11：长按全量盘按簇排）
+
+    /// 全量盘的分组。簇的顺序固定；簇内顺序跟随个人排序表。
+    enum Cluster: String, CaseIterable, Identifiable {
+        case capture, create, read, download, tools
+        var id: String { rawValue }
+
+        var name: String {
+            switch self {
+            case .capture: String(localized: "Capture")
+            case .create: String(localized: "Create")
+            case .read: String(localized: "Read")
+            case .download: String(localized: "Downloads")
+            case .tools: String(localized: "Tools")
+            }
+        }
+    }
+
+    var cluster: Cluster {
+        switch self {
+        case .screenshot, .fullPageScreenshot, .pinClipboard, .recordGIF:
+            .capture
+        case .whiteboard, .makeExplainer, .downloadAndEditVideo:
+            .create
+        case .summarize, .translate, .readerMode, .findInPage, .adClean, .bookmarkPage:
+            .read
+        case .downloadPageVideo, .downloadAllVideos:
+            .download
+        case .conversation, .voice, .plan, .customPrompt, .toolbox:
+            .tools
+        }
+    }
+
+    struct ClusterGroup: Equatable, Identifiable {
+        var cluster: Cluster
+        var items: [BallCapability]
+        var id: String { cluster.rawValue }
+    }
+
+    /// 个人排序表 → 按簇分组：簇按 `Cluster.allCases` 顺序，空簇不出现，簇内保持个人顺序；
+    /// 表里没有的能力（不该发生）不补——全量盘画的就是用户自己的表。
+    static func grouped(_ order: [BallCapability]) -> [ClusterGroup] {
+        Cluster.allCases.compactMap { cluster in
+            let items = order.filter { $0.cluster == cluster }
+            return items.isEmpty ? nil : ClusterGroup(cluster: cluster, items: items)
         }
     }
 

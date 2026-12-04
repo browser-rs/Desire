@@ -412,6 +412,9 @@ final class AutomationServer {
         ep("POST", "/contextmenu/dryrun", "E2E: record right-click targets without popping the (modal) menu; on:true/false — v0.8.91", params: ["on:bool"], example: #"-d '{"on":true}'"#)
         ep("GET", "/contextmenu/last", "Right-click targets recorded by dry-run (newest last), each with the entries it would get", example: "…/contextmenu/last")
         ep("GET", "/contextmenu/entries", "Right-click menu entries for a target (same model as the real menu; v0.8.91)", params: ["imageUrl?:string", "linkUrl?:string", "selection?:string"], example: "…/contextmenu/entries?linkUrl=https%3A%2F%2Fexample.com")
+        ep("GET", "/agentball/capabilities", "Floating ball capability catalog (v0.8.91 item 11): count = BallCapability.allCases.count; per item id / name / icon / cluster", example: "…/agentball/capabilities")
+        ep("GET", "/agentball", "Floating ball state: visible / enabled / expanded / showsAll / slots (the user's order) / actionToast", example: "…/agentball")
+        ep("POST", "/agentball", "Drive the floating ball (its gestures are not AX actions): expand, toggle, open the full hub or trigger one capability by id", params: ["expanded?:bool", "enabled?:bool", "showsAll?:bool", "perform?:string (capability id — same path as tapping it in the hub)", "pendingDrop?:string", "cancelDrop?:bool"], example: #"-d '{"perform":"pinClipboard"}'"#)
         ep("GET", "/pins", "Images pinned on screen: count + per pin scale/opacity/rotation/frame/windowNumber/onscreen (v0.8.91)", example: "…/pins")
         ep("POST", "/pins", "Pinned images: create (path, else clipboard) / update / close / closeAll", params: ["action:create|update|close|closeAll|handoff (destination, same path as the pin menu)", "id?:uuid", "path?:string", "cx?/cy?:number (create center)", "scale?:number", "ax?/ay?:number (zoom anchor)", "opacity?:number", "rotation?:number (relative degrees)", "frame?:{x,y,w,h}", "collapsed?:bool"], example: #"-d '{"action":"create","path":"/tmp/a.png"}'"#)
         ep("POST", "/pins/ocr", "Recognize the text in a pinned image (Vision, on-device)", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
@@ -1817,6 +1820,16 @@ case ("GET", "/state"):
                 ])
             case ("GET", "/dpp/modes"):
                 return try Self.json(["modes": PageEventHub.shared.siteModes])
+            case ("GET", "/agentball/capabilities"):
+                // 能力目录（v0.8.91 件 11 验收入口）：条数 = BallCapability.allCases.count，
+                // 每项带名称、图标与所属簇。
+                return try Self.json([
+                    "count": BallCapability.allCases.count,
+                    "capabilities": BallCapability.allCases.map {
+                        ["id": $0.rawValue, "name": $0.displayName, "icon": $0.icon,
+                         "cluster": $0.cluster.rawValue, "clusterName": $0.cluster.name]
+                    },
+                ])
             case ("GET", "/agentball"):
                 return try Self.json([
                     "visible": AgentBallPanel.shared.isVisible,
@@ -3605,6 +3618,9 @@ case ("GET", "/state"):
                     "videoAdBlockerEnabled": VideoAdBlocker.resolvedEnabled,
                     // Vim 模式（v0.8.6）：地址栏键盘增强的开关现值。
                     "vimModeEnabled": VimMode.isEnabled,
+                    // 截图目录现值（菜单/悬浮球的整页截图存在这里；E2E 据此判断会不会
+                    // 写进用户的 ~/Pictures——默认值就是它）。
+                    "screenshotFolder": st.screenshotFolder.path,
                 ])
             case ("POST", "/mcp/add"):
                 // command 非空 = stdio 服务器（本地子进程）；否则 HTTP。

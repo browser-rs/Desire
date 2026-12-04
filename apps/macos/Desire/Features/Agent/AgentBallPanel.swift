@@ -282,6 +282,16 @@ extension AgentBallPanel {
             CommandBus.shared.send(.bookmarkPage)
         case .toolbox:
             openToolbox()
+        // v0.8.91 件 11：与菜单同一条命令（整页截图 PNG / 剪贴板图片贴屏 / 录 GIF /
+        // 做成讲解视频——最后一条交给 Agent，读完页面后调 makeExplainer）。
+        case .fullPageScreenshot:
+            CommandBus.shared.send(.fullPageScreenshotPNG)
+        case .pinClipboard:
+            CommandBus.shared.send(.pinClipboardImage)
+        case .recordGIF:
+            CommandBus.shared.send(.recordGIF(15))
+        case .makeExplainer:
+            CommandBus.shared.send(.makeExplainerVideo)
         }
     }
 

@@ -210,7 +210,7 @@ struct AgentBallSettingsView: View {
         let capability = ball.slots[index]
         let isMain = index < 4
         return HStack(spacing: 10) {
-            Text(index < 4 ? "主盘 \(index + 1)" : "\(index + 1)")
+            Text(index < 4 ? String(format: String(localized: "Main %lld"), index + 1) : "\(index + 1)")
                 .font(.system(size: 10, weight: isMain ? .semibold : .regular).monospacedDigit())
                 .foregroundStyle(isMain ? AnyShapeStyle(appAccent) : AnyShapeStyle(.secondary))
                 .frame(width: 52, alignment: .leading)
@@ -220,6 +220,13 @@ struct AgentBallSettingsView: View {
                 .frame(width: 18)
             Text(capability.displayName)
                 .font(.system(size: 12.5))
+            // 「⌄ 全部」按簇分组（v0.8.91 件 11）：标出这一行落在哪个簇；簇内顺序 = 本表顺序。
+            Text(capability.cluster.name)
+                .font(.system(size: 9.5, weight: .medium))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(Capsule().fill(.quaternary))
             Spacer(minLength: 8)
             HStack(spacing: 2) {
                 Button {

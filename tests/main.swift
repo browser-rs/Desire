@@ -766,6 +766,27 @@ do {
     let reordered = BallCapability.decodeSlots(["plan", "translate", "voice", "summarize"])
     check("球槽位：顺序保序", reordered[0] == .plan && reordered[2] == .voice)
 
+    // v0.8.91 件 11：本版四项新能力入盘——旧档（只存过 16 项）解码后补齐到全表。
+    check("球槽位：旧档补齐本版新能力",
+          BallCapability.decodeSlots(["conversation", "voice", "summarize", "whiteboard"]).count
+              == BallCapability.allCases.count
+              && [.fullPageScreenshot, .pinClipboard, .recordGIF, .makeExplainer].allSatisfy {
+                  BallCapability.decodeSlots(["conversation"]).contains($0)
+              })
+    // 分簇：目录 20 项；不丢不重；簇序固定；簇内跟随个人排序；空簇不出现。
+    let catalog = BallCapability.allCases
+    check("球分簇：目录 20 项", catalog.count == 20)
+    let groups = BallCapability.grouped(catalog)
+    check("球分簇：不丢不重", groups.flatMap(\.items).count == catalog.count
+          && Set(groups.flatMap(\.items)).count == catalog.count)
+    check("球分簇：簇序固定（截取/创作/阅读/下载/工具）",
+          groups.map(\.cluster) == [.capture, .create, .read, .download, .tools])
+    let personal: [BallCapability] = [.recordGIF, .conversation, .makeExplainer, .screenshot]
+    check("球分簇：簇内 = 个人顺序、空簇不出现",
+          BallCapability.grouped(personal).map(\.items) == [[.recordGIF, .screenshot], [.makeExplainer], [.conversation]])
+    check("球分簇：空表不出簇", BallCapability.grouped([]).isEmpty)
+    // 每项都落在五个簇之一。
+    check("球分簇：每项都有簇", catalog.allSatisfy { BallCapability.Cluster(rawValue: $0.cluster.rawValue) != nil })
 }
 
 // ---------- 拉取侧跨设备删除（0.6.8：平铺域墓碑补齐）----------

@@ -1183,8 +1183,9 @@ def main():
         event_added = next((t for t in tools4 if t.startswith("Event added: E2E 自清理日程")), "")
         event_deleted = next((t for t in tools4 if t.startswith("Event deleted: E2E 自清理日程")), "")
         ok("提醒创建（真机 · 已授权路径）", made.startswith("Reminder added"))
-        ok("提醒完成闭环", done.startswith("Reminder completed"))
-        ok("读回已不含完成的提醒", "E2E 自清理提醒" not in open_list)
+        # 失败时带上工具原文：没命中 / 多条命中 / 保存失败，一眼可辨。
+        ok("提醒完成闭环", done.startswith("Reminder completed"), done[:200])
+        ok("读回已不含完成的提醒", "E2E 自清理提醒" not in open_list, open_list[:200])
         ok("日历写入 + 读取可用（自建事件读回）",
            event_added != "" and "E2E 自清理日程" in events_list)
         ok("日历删除走 dangerous 审批并落地（测试侧放行）", event_deleted != "")
@@ -1600,7 +1601,12 @@ def main():
             if new12:
                 break
             time.sleep(0.5)
-        assert new12 and new12 != prior_newest12, "MUSCLE12A 没有开出新窗口（中止避免误伤）"
+        # isNewest = 投递目标 === 会话：新窗口要先成为 key 窗口才会接过去——实例不在
+        # 前台（用户中途点了别的应用）时永远等不到。失败时把窗口清单打出来。
+        assert new12 and new12 != prior_newest12, (
+            "MUSCLE12A 没有开出新窗口（中止避免误伤）：prior_newest="
+            f"{str(prior_newest12)[:8]} isActive={bridge('GET', '/state').get('isActive')} "
+            f"windows={[(str(w.get('id'))[:8], w.get('isNewest'), w.get('label')) for w in all12]}")
         bridge("POST", "/agent/new", {})
         bridge("POST", "/agent/send", {"text": "MUSCLE12 归档恢复"})
         deadline12 = time.time() + 120

@@ -189,19 +189,22 @@ pub async fn gc_tombstones(
     report.history_ttl = purged.rows_affected();
   }
   // 每用户游标行上限（v0.8.81 批 1）：设备×域可能无限增长；只留最近
-  // `MAX_PULL_CURSORS_PER_USER` 行（按 seen_at 新→旧）。
+  // `MAX_PULL_CURSORS_PER_USER` 行（按 seen_at 新→旧）。主键是
+  // (user_id, domain, device_id)——没有自增 id；带 id 的旧写法在真库上每轮都
+  // 报 1054，后面的审计修剪/过期游标清理因此从未执行（2026-12-05 真库跑
+  // tools/api-sync-gc-smoke.py 才暴露）。
   if !dry_run {
     let capped = sqlx::query(
-      "DELETE FROM sync_pull_cursors WHERE user_id = ? AND id NOT IN (\
-         SELECT id FROM (\
-           SELECT id FROM sync_pull_cursors WHERE user_id = ? \
-           ORDER BY seen_at DESC, id DESC LIMIT ?\
-         ) keep\
-       )",
+      "DELETE c FROM sync_pull_cursors AS c LEFT JOIN (\
+         SELECT domain, device_id FROM sync_pull_cursors WHERE user_id = ? \
+         ORDER BY seen_at DESC, domain, device_id LIMIT ?\
+       ) AS keep ON keep.domain = c.domain AND keep.device_id = c.device_id \
+       WHERE c.user_id = ? AND keep.device_id IS NULL",
     )
-    .bind(user_id)
+    // 占位符顺序：保留集的 user_id → LIMIT → 外层的 user_id（与旧写法不同，别照抄）。
     .bind(user_id)
     .bind(MAX_PULL_CURSORS_PER_USER)
+    .bind(user_id)
     .execute(pool)
     .await?;
     report.capped_cursors = capped.rows_affected();

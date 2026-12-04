@@ -8,8 +8,10 @@
   3. 兜底支：无任何游标 → 只删超过 180 天的墓碑
   4. 过期设备游标清理（seen_at > 180 天）
   5. dry-run 只数不删
-  6. 用户级联清理（测试账号自清）
+  6. 每用户游标行上限（200）与审计保留期修剪
+  7. 用户级联清理（测试账号自清）
 
+SQL 走本机的 `mysql` 命令行客户端（没有就装一个，或放一个等价垫片进 PATH）。
 前置：本地 MySQL（DATABASE_URL）与 desire-api 已跑（BASE，默认 127.0.0.1:18090）。
 用法：DATABASE_URL=mysql://root:..@127.0.0.1:3306/desire python3 tools/api-sync-gc-smoke.py
 """
@@ -200,6 +202,44 @@ def main():
     stale_left = mysql_query(
         f"SELECT COUNT(*) FROM sync_pull_cursors WHERE user_id={user_id} AND device_id='stale-dev'")
     check("过期游标行已删", stale_left == "0", stale_left)
+
+    # 9b) 每用户游标行上限（200）。表的主键是 (user_id, domain, device_id)、没有自增 id——
+    # 保留集按 id 取的旧写法在真库上每轮报 1054，排在它后面的修剪步骤因此从未执行
+    # （2026-12-05 真库复测才暴露；本机没库时这套冒烟跑不了）。
+    cap_rows = ", ".join(
+        f"({user_id}, '{domain}', 'cap-{n:03d}', NOW(), 1, NOW() - INTERVAL {300 - n} SECOND)"
+        for n in range(205))
+    mysql_query(
+        f"INSERT INTO sync_pull_cursors (user_id, domain, device_id, cursor_updated_at, cursor_id, seen_at) "
+        f"VALUES {cap_rows}")
+    cap = http("POST", "/sync/gc", {}, token=token)
+    cap_data = cap.get("data") or {}
+    check("游标上限：裁掉 205-200=5 行", (cap_data.get("capped_cursors") or 0) == 5, cap_data)
+    cap_left = mysql_query(
+        f"SELECT COUNT(*) FROM sync_pull_cursors WHERE user_id={user_id} AND device_id LIKE 'cap-%'")
+    check("游标上限：剩 200 行", cap_left == "200", cap_left)
+    cap_oldest = mysql_query(
+        f"SELECT COUNT(*) FROM sync_pull_cursors WHERE user_id={user_id} "
+        f"AND device_id IN ('cap-000', 'cap-004')")
+    cap_newest = mysql_query(
+        f"SELECT COUNT(*) FROM sync_pull_cursors WHERE user_id={user_id} "
+        f"AND device_id IN ('cap-005', 'cap-204')")
+    check("游标上限：留的是 seen_at 最新的 200 行",
+          cap_oldest == "0" and cap_newest == "2", (cap_oldest, cap_newest))
+
+    # 9c) 审计保留期（180 天）：同一轮 GC 顺带修剪，保留期内的不动。
+    mysql_query(
+        f"INSERT INTO audit_events (user_id, event, detail) VALUES "
+        f"({user_id}, 'e2e-old', 'gc smoke'), ({user_id}, 'e2e-new', 'gc smoke')")
+    mysql_query(
+        f"UPDATE audit_events SET created_at = NOW() - INTERVAL 200 DAY "
+        f"WHERE user_id={user_id} AND event='e2e-old'")
+    audit = http("POST", "/sync/gc", {}, token=token)
+    audit_data = audit.get("data") or {}
+    check("审计修剪：清掉超 180 天的事件", (audit_data.get("audit_pruned") or 0) == 1, audit_data)
+    audit_left = mysql_query(
+        f"SELECT event FROM audit_events WHERE user_id={user_id} AND event LIKE 'e2e-%'")
+    check("审计修剪：保留期内的事件不动", audit_left == "e2e-new", audit_left)
 
     # 10) 级联清理测试账号
     mysql_query(f"DELETE FROM users WHERE id={user_id}")

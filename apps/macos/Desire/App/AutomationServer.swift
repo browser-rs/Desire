@@ -518,6 +518,8 @@ final class AutomationServer {
         ep("POST", "/bookmarks/health/check", "Start a background bookmark link check (nothing deleted automatically)", params: ["urls?:[string]", "limit?:int"], example: #"-d '{"limit":100}'"#)
         ep("POST", "/open-url", "Open an internal deep link (desire://tools[/<tool>]) in a new tab — same path external URL opens use", params: ["url:string"], example: #"-d '{"url":"desire://tools/mortgage"}'"#)
         ep("POST", "/open-file", "Open a local file through the viewer routing (PDF/tables/images/zip/JSON/PPTX/documents/media) in a new tab — same mapping as drag-and-drop and \"Open With\"", params: ["path:string"], example: #"-d '{"path":"/tmp/probe.json"}'"#)
+        ep("GET", "/image/large/pending", "Large image guard (v0.8.91 item 14): what the confirmation sheet is asking (tier confirm|reject, context image|canvas, megapixels, estimated GB); pending=false when nothing is waiting", example: "…/image/large/pending")
+        ep("POST", "/image/large/answer", "Answer that sheet without clicking", params: ["choice:openOriginal|downsample|cancel"], example: #"-d '{"choice":"downsample"}'"#)
         ep("POST", "/video/edit", "VideoPro command API (drive the open multi-track editor). Time values are SECONDS on the timeline. Target a specific editor with session=<uuid> or file=<project path> (omitted = active one; no match = error). Actions: state; new; addmedia {paths}; addclip {path,track:video|audio,trackID?,in?,duration?,at?,speed?,volume?}; addimage {path,at?,duration?}; addtext {text,at?,duration?}; split {at?}; trim {id,start?,duration?,sourceStart?}; move {id,track?,at}; delete {ids?}; select {id?}; setclip {id,speed?,volume?,fadeIn?,fadeOut?,rotate?,fit?:fit|fill|stretch,flipH?,flipV?,crop?:{left,top,right,bottom},blend?:normal|multiply|screen|overlay|darken|lighten|add|softLight|hardLight}; envelope {id,points:[{at,volume}]}; keyframe {op:add|move|remove|clear|list,id,property:positionX|positionY|scale|rotation|opacity,value?,time?,easing?,keyframe?}; color {op:set|preset|clear|lut|lutoff,id,exposure?,contrast?,saturation?,warmth?,tint?,highlights?,shadows?,sharpen?,vignette?,lutIntensity?,name?,path?}; frame {at?,outPath?}; titlestyle {op:set|preset|clear,id,font?,weight?,size?,color?,strokeWidth?,strokeColor?,shadow?,background?,backgroundColor?,backgroundPadding?,alignment?,positionX?,positionY?,maxWidth?,safeArea?,name?,animation?:none|typewriter|slideUp|pop}; audionorm {id,targetDBFS?,targetLUFS?,off?}; loudness {op:set|get|clear,target?}; duck {id,amountDB?,attack?,release?,off?}; speedramp {id,to?,off?}; marker {op:add|remove|rename|list|export,at?,name?,id?,path?}; ripple {op:delete|trim,id,duration?}; roll {left,delta}; slip {id,delta}; proxy {op:status|on|off|generate|remove|clear,path?}; exportpreset {op:list|save|delete|import|export|apply,name?,codec?,height?,frameRate?,videoBitrateKbps?,audioBitrateKbps?,id?,path?}; exportqueue {op:list|cancel,job?}; export {path,preset?,queue?,in?,out?}; exportsegments {name?,preset?,directory?,queue?}; recipe {op:list|apply|export,name?,path?}; transition {left,right,overlap?,type?:dissolve|dipToBlack|dipToWhite|wipeLeft|wipeRight|pushUp|pushDown|zoom}; track {op:add|mute|move|remove,...}; play {toggle?,seek?}; zoom {pps}; freeze {at?,duration?}; reverse {id}; canvas {op:get|set|clear,preset?:1080p|4k|vertical|square,width?,height?,frameRate?,background?}; undo; export {path,height?}; save {path}; load {path}; draft {op:status|save|restore|discard}; addsubtitles {path}; exportsubtitles {path}", params: ["action:string"], example: #"-d '{"action":"state"}'"#)
         ep("GET", "/video/state", "VideoPro editor state (tracks/clips/playhead/export)", example: "…/video/state")
         ep("GET", "/reading-list", "Reading list", example: "…/reading-list")
@@ -1031,6 +1033,21 @@ case ("GET", "/state"):
                 // 多窗口：body 带 session=<id> / file=<路径> 定向，缺省 active。
                 return try Self.json(await ImageEditorCommands.apply(
                     body, session: ImageEditorSession.resolve(body)))
+            case ("GET", "/image/large/pending"):
+                // 大图护栏（v0.8.91 件 14）：确认框正在问什么；没在问回 pending=false。
+                let prompt: [String: Any] = LargeImageGuard.prompt.map {
+                    ["pending": true, "tier": $0.tier, "context": $0.context,
+                     "megapixels": $0.megapixels, "gigabytes": $0.gigabytes]
+                } ?? ["pending": false]
+                return try Self.json(prompt)
+            case ("POST", "/image/large/answer"):
+                // 程序化回答确认框（自动化不必去点按钮）。
+                guard let raw = Self.string(body, "choice"),
+                      let choice = LargeImageGuard.Choice(rawValue: raw) else {
+                    return try Self.json(["error": "choice must be openOriginal | downsample | cancel"])
+                }
+                return try Self.json(["ok": LargeImageGuard.answer(choice),
+                                     "pending": LargeImageGuard.prompt != nil])
             case ("GET", "/image/state"):
                 var stateBody: [String: Any] = ["action": "state"]
                 let wantedFile = Self.string(query, "file") ?? ""
@@ -6144,7 +6161,9 @@ case ("GET", "/agent/messages"):
         guard let failure = error as? CreativeHandoffActions.Failure else {
             return ["error": error.localizedDescription]
         }
-        return ["error": failure.code, "message": failure.errorDescription ?? failure.code]
+        var reply: [String: Any] = ["error": failure.code]
+        if let message = failure.errorDescription, !message.isEmpty { reply["message"] = message }
+        return reply
     }
 
     private static func whiteboardExport(body: [String: Any]) async -> [String: Any] {

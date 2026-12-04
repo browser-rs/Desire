@@ -252,12 +252,47 @@ class BrowserState: ObservableObject {
     /// 打开图片编辑器的唯一入口（路由层调用，勿在视图 body 里创建会话——
     /// StateObject 自动闭包每次重算都会执行，会灌僵尸会话并反复读盘）。
     func openImageEditor(url: URL, fileName: String) {
+        // 大图先问（v0.8.91 件 14）：确认档/拒绝档走异步的"问 → 解码"，普通尺寸仍是
+        // 同步路径。同一张图正在问时不重复弹。
+        if LargeImageGuard.needsPrompt(for: url), imageEditorSession?.fileURL != url {
+            guard largeImagePromptURL != url else { return }
+            largeImagePromptURL = url
+            Task { @MainActor [weak self] in
+                _ = await self?.openImageEditorAwaiting(url: url, fileName: fileName)
+                self?.largeImagePromptURL = nil
+            }
+            return
+        }
         imageEditorFileName = fileName
         imageEditorURL = url
         if imageEditorSession?.fileURL != url {
             imageEditorSession = ImageEditorSession(fileURL: url, name: fileName)
         }
     }
+
+    /// 等得出结果的打开：大图要等用户在确认框里选，建好会话才回；取消回 nil。
+    /// 普通尺寸等价于同步的 `openImageEditor`。
+    func openImageEditorAwaiting(url: URL, fileName: String) async -> ImageEditorSession? {
+        if LargeImageGuard.needsPrompt(for: url), imageEditorSession?.fileURL != url {
+            switch await LargeImageGuard.load(from: url) {
+            case .cancelled:
+                return nil
+            case .image(let image, let downsampledFrom):
+                guard let image else { return nil }
+                imageEditorFileName = fileName
+                imageEditorURL = url
+                let session = ImageEditorSession(fileURL: url, name: fileName,
+                                                 preloaded: image, downsampledFrom: downsampledFrom)
+                imageEditorSession = session
+                return session
+            }
+        }
+        openImageEditor(url: url, fileName: fileName)
+        return imageEditorSession
+    }
+
+    /// 正在等确认框的那张大图（防重复弹）。
+    private var largeImagePromptURL: URL?
 
     /// 压缩包查看器（v0.8.12 旗舰 C）：非 nil = 该标签渲染 ArchiveViewer。
     @Published var archiveViewerURL: URL?

@@ -16662,6 +16662,54 @@ func testResponsiveConfigLegacyDecode() {
 
 testResponsiveConfigLegacyDecode()
 
+// ---------- ImagePro 大图护栏（v0.8.91 件 14）----------
+
+do {
+    let confirm = LargeImagePolicy.confirmPixels
+    let reject = LargeImagePolicy.rejectPixels
+    // 四档与边界：阈值按"超过"算——正好 100MP 普通，正好 250MP 只确认。
+    check("大图护栏：100MP 及以下普通", LargeImagePolicy.decide(pixels: confirm) == .normal
+          && LargeImagePolicy.decide(pixels: confirm - 1) == .normal
+          && LargeImagePolicy.decide(pixels: 0) == .normal)
+    check("大图护栏：刚过 100MP 进确认",
+          LargeImagePolicy.decide(pixels: confirm + 1)
+              == .confirm(LargeImagePolicy.estimate(pixels: confirm + 1, layers: 1)))
+    check("大图护栏：250MP 仍只确认",
+          LargeImagePolicy.decide(pixels: reject)
+              == .confirm(LargeImagePolicy.estimate(pixels: reject, layers: 1)))
+    check("大图护栏：刚过 250MP 拒绝",
+          LargeImagePolicy.decide(pixels: reject + 1)
+              == .reject(LargeImagePolicy.estimate(pixels: reject + 1, layers: 1)))
+    // 预计常驻内存 = 像素 × 4B × 图层数 × 常驻份数：200MP 单层 8.8GB
+    //（v0.8.88 实测 RSS 峰值 8.7GB）。
+    let estimate = LargeImagePolicy.estimate(pixels: 200_000_000, layers: 1)
+    check("大图护栏：200MP 预计常驻 8.8GB",
+          estimate.residentBytes == 200_000_000 * 4 * LargeImagePolicy.residentCopies
+          && estimate.residentGigabytesText == "8.8")
+    let layered = LargeImagePolicy.estimate(pixels: 50_000_000, layers: 5)
+    check("大图护栏：内存随图层数翻倍",
+          layered.residentBytes == 50_000_000 * 4 * 5 * LargeImagePolicy.residentCopies
+          && layered.megapixelsText == "50.0" && layered.residentGigabytesText == "11.0")
+    check("大图护栏：图层数 0 按 1 算",
+          LargeImagePolicy.estimate(pixels: 1000, layers: 0).residentBytes
+              == 1000 * 4 * LargeImagePolicy.residentCopies)
+    check("大图护栏：不到 0.1GB 写 < 0.1",
+          LargeImagePolicy.estimate(pixels: 1000, layers: 1).residentGigabytesText == "< 0.1")
+    // 降采样：长边缩到不超过确认线、宽高比不变
+    let size = LargeImagePolicy.downsampledSize(width: 15000, height: 10000)
+    check("大图护栏：150MP 降到 ≤100MP 且保持 3:2",
+          size.width * size.height <= confirm
+          && abs(Double(size.width) / Double(size.height) - 1.5) < 0.001)
+    let huge = LargeImagePolicy.downsampledSize(width: 20000, height: 15000)
+    check("大图护栏：300MP 降到 ≤100MP、长边 11547",
+          huge.width * huge.height <= confirm && huge.width == 11547)
+    check("大图护栏：不超线的尺寸原样返回",
+          LargeImagePolicy.downsampledSize(width: 4000, height: 3000) == (4000, 3000))
+    check("大图护栏：极长条保底 1px 不出 0",
+          LargeImagePolicy.downsampledSize(width: 400_000_000, height: 1).height == 1)
+    check("大图护栏：坏尺寸不崩", LargeImagePolicy.downsampledSize(width: 0, height: 100) == (0, 0))
+}
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")

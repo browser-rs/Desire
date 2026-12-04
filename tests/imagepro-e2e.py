@@ -1856,6 +1856,193 @@ def section_actions():
 
 # ── 未实现节（随批 2–3 / 下版）─────────────────────────────
 
+# ── largeimage 节（v0.8.91 件 14：大图护栏）─────────────────
+
+def write_solid_png(path, width, height, rgb):
+    """流式写一张纯色 PNG（一行压一行）——150MP / 300MP 的合成图不占内存。"""
+    import struct
+    import zlib
+    row = b"\x00" + bytes(rgb) * width
+    compressor = zlib.compressobj(level=1)
+    parts = [compressor.compress(row) for _ in range(height)]
+    parts.append(compressor.flush())
+
+    def chunk(tag, data):
+        return (struct.pack(">I", len(data)) + tag + data
+                + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF))
+
+    with open(path, "wb") as handle:
+        handle.write(b"\x89PNG\r\n\x1a\n")
+        handle.write(chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)))
+        handle.write(chunk(b"IDAT", b"".join(parts)))
+        handle.write(chunk(b"IEND", b""))
+    return path
+
+
+def section_largeimage():
+    """打开 / 置入 / 新建画布三条路都过大图护栏：>100MP 先确认、>250MP 只给缩小副本。
+    确认框是真实的 sheet，这里经桥 /image/large/pending 看它在问什么、
+    /image/large/answer 回答。不测"确认后打开 150MP 原图"——本机 16GB，
+    那一步本身就是护栏要拦的东西。"""
+    import threading
+    MP = 1_000_000
+    name = "largeimage"
+    big = write_solid_png(WORK / "large-150mp.png", 15000, 10000, (232, 113, 74))
+    huge = write_solid_png(WORK / "large-300mp.png", 20000, 15000, (74, 113, 232))
+    tiny = write_solid_png(WORK / "large-tiny.png", 64, 48, (20, 160, 90))
+    check(name, "合成图：150MP / 300MP / 64×48", os.path.getsize(big) > 1000
+          and os.path.getsize(huge) > 1000 and os.path.getsize(tiny) > 50)
+
+    pid = subprocess.run(["lsof", "-nP", "-iTCP:8799", "-sTCP:LISTEN", "-t"],
+                         capture_output=True, text=True).stdout.split()
+    peak = {"rss": 0}
+    stop = threading.Event()
+
+    def sampler():
+        while not stop.is_set() and pid:
+            out = subprocess.run(["ps", "-o", "rss=", "-p", pid[0]], capture_output=True, text=True).stdout.strip()
+            peak["rss"] = max(peak["rss"], int(out) if out.isdigit() else 0)
+            stop.wait(0.25)
+
+    def wait_pending(timeout=20):
+        deadline = time.time() + timeout
+        res = {"pending": False}
+        while time.time() < deadline:
+            res = bridge("GET", "/image/large/pending")
+            if res.get("pending"):
+                return res
+            time.sleep(0.1)
+        return res
+
+    def sessions_of(path):
+        target = os.path.abspath(str(path))
+        return [e for e in (bridge("GET", "/image/state").get("sessions") or [])
+                if os.path.abspath(e.get("file") or "") == target]
+
+    def state_of_entry(entry, timeout=30):
+        deadline = time.time() + timeout
+        res = {}
+        while time.time() < deadline:
+            res = bridge("GET", "/image/state?" + urllib.parse.urlencode({"session": entry["id"]}))
+            if res.get("width"):
+                return res
+            time.sleep(0.2)
+        return res
+
+    def open_awaiting(path, choice):
+        """经路由打开 → 等确认框 → 回答 → 回 (确认框, 新建的会话, 编辑器状态)。
+        回答之后缩小副本还要解码一两秒——等到会话真的建出来（或超时）再读状态。"""
+        before = len(sessions_of(path))
+        bridge("POST", "/open-file", {"path": str(path)})
+        prompt = wait_pending()
+        bridge("POST", "/image/large/answer", {"choice": choice})
+        deadline = time.time() + 90
+        fresh = []
+        while time.time() < deadline:
+            current = sessions_of(path)
+            fresh = current[before:]
+            if fresh and state_of_entry(fresh[-1], timeout=1).get("width"):
+                break
+            time.sleep(0.3)
+        return prompt, fresh, state_of_entry(fresh[-1]) if fresh else {}
+
+    def blocking(payload, choice, timeout=60):
+        """发一个会卡在确认框上的编辑命令：另起线程发，这里等问出来再回答。"""
+        box = {}
+
+        def send():
+            try:
+                box["res"] = bridge("POST", "/image/edit", payload, timeout=timeout)
+            except Exception as exc:  # 超时等：照实报
+                box["res"] = {"error": f"{exc}"}
+
+        worker = threading.Thread(target=send, daemon=True)
+        worker.start()
+        box["prompt"] = wait_pending()
+        bridge("POST", "/image/large/answer", {"choice": choice})
+        worker.join(timeout)
+        return box
+
+    before_tabs = len(bridge("GET", "/state").get("tabs") or [])
+    thread = threading.Thread(target=sampler, daemon=True)
+    thread.start()
+    try:
+        # ① 150MP：确认档 → 选缩小副本
+        prompt, entries, st = open_awaiting(big, "downsample")
+        check(name, "150MP 打开先弹确认框（tier=confirm、150.0 百万像素、预计 6.6GB）",
+              prompt.get("tier") == "confirm" and prompt.get("context") == "image"
+              and prompt.get("megapixels") == "150.0" and prompt.get("gigabytes") == "6.6", prompt)
+        check(name, "选缩小副本 → 文档 12247×8165（≤100MP）、记着原图 15000×10000",
+              (st.get("width"), st.get("height")) == (12247, 8165)
+              and st.get("downsampledFrom") == "15000×10000"
+              and int(st.get("width") or 0) * int(st.get("height") or 0) <= 100 * MP
+              and os.path.abspath(st.get("file") or "") == os.path.abspath(str(big)),
+              {k: st.get(k) for k in ("width", "height", "downsampledFrom", "file")})
+
+        # ② 300MP：拒绝档 → 只给缩小副本
+        prompt, entries, st = open_awaiting(huge, "downsample")
+        check(name, "300MP 是拒绝档（tier=reject、300.0 百万像素、预计 13.2GB）",
+              prompt.get("tier") == "reject" and prompt.get("megapixels") == "300.0"
+              and prompt.get("gigabytes") == "13.2", prompt)
+        check(name, "拒绝档选缩小副本 → 文档 11547×8660（≤100MP）、原图 20000×15000",
+              (st.get("width"), st.get("height")) == (11547, 8660)
+              and st.get("downsampledFrom") == "20000×15000"
+              and int(st.get("width") or 0) * int(st.get("height") or 0) <= 100 * MP,
+              {k: st.get(k) for k in ("width", "height", "downsampledFrom")})
+
+        # ③ 取消：不建编辑器
+        had = len(sessions_of(big))
+        prompt, entries, st = open_awaiting(big, "cancel")
+        time.sleep(0.6)
+        check(name, "取消 → 确认框收起、不再新建这个文件的编辑器",
+              prompt.get("tier") == "confirm" and bridge("GET", "/image/large/pending").get("pending") is False
+              and len(sessions_of(big)) == had, (prompt, len(entries), had))
+
+        # ④ 置入：小画布里置入 300MP → 拒绝档 → 缩小副本 → 存盘像素是源图的颜色
+        open_editor(tiny)
+        layers_before = len(state_of(tiny).get("layers") or [])
+        box = blocking({"action": "place", "path": str(huge), "session": sid(tiny)}, "downsample")
+        res = box["res"]
+        check(name, "置入 300MP：命令等到回答才回，拒绝档选缩小副本 → 多一个图层",
+              box["prompt"].get("tier") == "reject" and box["prompt"].get("context") == "image"
+              and res.get("ok") is True and res.get("layers") == layers_before + 1, (box["prompt"], res))
+        save(tiny)
+        # 重采样会让通道差 1（实测 74,113,233）——留 ±2。
+        sampled = pixel(tiny, 32, 24) or []
+        check(name, "缩小副本置入后存盘：像素 ≈ 源图颜色（蓝 4A71E8，±2）",
+              len(sampled) == 4 and all(abs(a - b) <= 2 for a, b in zip(sampled, (74, 113, 232, 255))),
+              sampled)
+
+        # ⑤ 新建画布 300MP：拒绝档（只有取消）→ 命令如实回、画布不变
+        box = blocking({"action": "newdoc", "width": 30000, "height": 10000, "session": sid(tiny)}, "cancel")
+        res = box["res"]
+        st = state_of(tiny)
+        check(name, "新建 300MP 画布：拒绝档、取消后画布不变、命令回 cancelled",
+              box["prompt"].get("tier") == "reject" and box["prompt"].get("context") == "canvas"
+              and res.get("ok") is False and res.get("cancelled") is True
+              and (st.get("width"), st.get("height")) == (64, 48), (box["prompt"], res))
+
+        # ⑥ 新建画布 102MP：确认档 → 选创建 → 真建出来；随后换回小画布
+        box = blocking({"action": "newdoc", "width": 10200, "height": 10000, "session": sid(tiny)}, "openOriginal")
+        res = box["res"]
+        check(name, "新建 102MP 画布：确认档、选创建后 10200×10000",
+              box["prompt"].get("tier") == "confirm" and box["prompt"].get("context") == "canvas"
+              and res.get("ok") is True and (res.get("width"), res.get("height")) == (10200, 10000),
+              (box["prompt"], res))
+
+        # ⑦ 普通尺寸从不弹框（直接发命令，不等确认框）
+        res = bridge("POST", "/image/edit", {"action": "newdoc", "width": 64, "height": 48,
+                                             "session": sid(tiny)})
+        check(name, "普通尺寸（64×48）不弹框、直接建",
+              bridge("GET", "/image/large/pending").get("pending") is False and res.get("ok") is True
+              and (res.get("width"), res.get("height")) == (64, 48), res)
+    finally:
+        stop.set()
+        for index in range(len(bridge("GET", "/state").get("tabs") or []) - 1, before_tabs - 1, -1):
+            bridge("POST", "/close-tab", {"index": index})
+    print(f"  （应用 RSS 峰值 {peak['rss'] / 1024:.0f} MB，含 300MP 缩小副本解码）")
+
+
 def section_skip(name, when):
     RESULTS.append((name, f"（{when} 实现）", "skip", ""))
     print(f"- {name} 节：{when} 实现，本次跳过")
@@ -1883,6 +2070,7 @@ SECTIONS = {
     "history": section_history,
     "agent": section_agent,
     "actions": section_actions,
+    "largeimage": section_largeimage,
 }
 
 

@@ -181,14 +181,19 @@ extension BrowsingActions {
         tab.browser.webView.load(URLRequest(url: url))
     }
 
-    /// 查看器路由（v0.8.26 抽出）：只负责把文件类型映射到标签的查看器状态位。
-    /// 返回 false = 不是查看器类型（调用方按普通文件加载）。拖入/地址栏/
-    /// "用 Desire 打开"（系统 open URLs）与桥 `/open-file` 共用同一份映射。
-    static func routeLocalFile(_ url: URL, to tab: Tab) -> Bool {
+    /// 进查看器前先把标签上的查看器/内页状态清干净（路由与"等结果的大图打开"共用）。
+    static func clearViewers(for tab: Tab) {
         tab.browser.closeAllViewers()
         tab.isOnToolsPage = false
         tab.toolsPageSelection = nil
         tab.browser.internalPage = nil
+    }
+
+    /// 查看器路由（v0.8.26 抽出）：只负责把文件类型映射到标签的查看器状态位。
+    /// 返回 false = 不是查看器类型（调用方按普通文件加载）。拖入/地址栏/
+    /// "用 Desire 打开"（系统 open URLs）与桥 `/open-file` 共用同一份映射。
+    static func routeLocalFile(_ url: URL, to tab: Tab) -> Bool {
+        clearViewers(for: tab)
         let ext = url.pathExtension.lowercased()
         if ["epub", "txt", "cbz", "mobi", "azw3", "md", "markdown", "fb2"].contains(ext) {
             tab.browser.ebookViewerFileName = url.lastPathComponent

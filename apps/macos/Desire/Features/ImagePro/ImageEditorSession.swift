@@ -128,6 +128,8 @@ final class ImageEditorSession: ObservableObject {
     @Published var statusNote: String?
     @Published var cursorBase: CGPoint?
     @Published var loadError: String?
+    /// 大图是按缩小后的副本打开的（v0.8.91 件 14）：缩小前的"宽×高"；nil = 原图。
+    @Published private(set) var downsampledFrom: String?
     /// PSD 导入警告（跳过调整层/智能对象等）：激活时 toast 一次。
     var pendingPSDNotice: String?
 
@@ -144,11 +146,16 @@ final class ImageEditorSession: ObservableObject {
 
     // MARK: - 初始化
 
-    init(fileURL: URL, name: String) {
+    /// `preloaded`：大图护栏已经问过并解码（缩小副本，或用户确认后的原图）——
+    /// 不再走 PSD / 草稿分支，直接以这张图建文档。
+    init(fileURL: URL, name: String, preloaded: CGImage? = nil, downsampledFrom: String? = nil) {
         self.fileURL = fileURL
         let resolved = name.isEmpty ? fileURL.lastPathComponent : name
         self.displayName = resolved
-        if fileURL.pathExtension.lowercased() == "psd",
+        self.downsampledFrom = downsampledFrom
+        if let preloaded {
+            document = ImageEditorDocument(image: preloaded, name: resolved)
+        } else if fileURL.pathExtension.lowercased() == "psd",
            let data = try? Data(contentsOf: fileURL),
            let parsed = PSDLayerParser.parse(data: data),
            parsed.layers.contains(where: { $0.bitmap != nil }),
@@ -199,36 +206,83 @@ final class ImageEditorSession: ObservableObject {
         if fileURL?.standardizedFileURL == url.standardizedFileURL { return true }
         // 目标若有未落盘草稿，优先载入草稿（与 init 的恢复语义一致）——
         // 否则"切走再切回"会把上一轮未保存的编辑丢掉。
+        // 大图先问（v0.8.91 件 14）：确认档/拒绝档走异步的"问 → 解码"，普通尺寸仍是同步路径。
+        if LargeImageGuard.needsPrompt(for: url) {
+            Task { @MainActor in
+                switch await LargeImageGuard.load(from: url) {
+                case .cancelled:
+                    break
+                case .image(let image, nil):
+                    // 用户选了原图：目标若有未落盘草稿仍优先（与同步路径同一语义）。
+                    if let draft = ImageEditorDraft.load(for: url.path) {
+                        adopt(draft, from: url, hadDraft: true, downsampledFrom: nil)
+                    } else if let image {
+                        adopt(image, from: url, hadDraft: false, downsampledFrom: nil)
+                    }
+                case .image(let image, let downsampledFrom):
+                    if let image { adopt(image, from: url, hadDraft: false, downsampledFrom: downsampledFrom) }
+                }
+            }
+            return true
+        }
         let draft = ImageEditorDraft.load(for: url.path)
         guard let image = draft ?? ImageTransforms.load(from: url) else {
             flash(String(localized: "Could not load this image."))
             return false
         }
+        adopt(image, from: url, hadDraft: draft != nil, downsampledFrom: nil)
+        return true
+    }
+
+    /// 换文档的公共段：存当前草稿、换内容、复位画布。
+    private func adopt(_ image: CGImage, from url: URL, hadDraft: Bool, downsampledFrom: String?) {
         if document.isDirty, let composite = document.displayComposite() {
             _ = ImageEditorDraft.save(composite, for: draftSourceKey)
         }
         draftTask?.cancel()
-        pendingDraftNotice = draft != nil
+        pendingDraftNotice = hadDraft
         let name = url.lastPathComponent
         document.reset(image: image, name: name)
         fileURL = url
         displayName = name
+        self.downsampledFrom = downsampledFrom
         canvas.updateContent(display: document.canvasSize,
                              base: document.canvasSize, ops: [])
         canvas.recomputeFit()
-        flash(String(localized: "Loaded \(name)"))
-        return true
+        flash(downsampledFrom.map {
+            String(format: String(localized: "Loaded %@ — a smaller copy (the original is %@)"), name, $0)
+        } ?? String(localized: "Loaded \(name)"))
     }
 
-    /// 新建文档（模板）：重置当前编辑器内容。
+    /// 新建文档（模板）：重置当前编辑器内容。普通尺寸当场生效；大图先过护栏
+    /// （确认框是异步的），结果不回传——命令入口用 `makeNewDocument`。
     func newDocument(size: CGSize, name: String) {
-        guard let blank = ImageEditorRaster.transparent(size: size) else { return }
+        if LargeImagePolicy.decide(pixels: Int(size.width) * Int(size.height)) == .normal {
+            installBlankDocument(size: size, name: name)
+            return
+        }
+        Task { @MainActor in _ = await makeNewDocument(size: size, name: name) }
+    }
+
+    /// 新建文档并等护栏放行：回 false = 超过 250MP 被拒或用户取消。
+    @discardableResult
+    func makeNewDocument(size: CGSize, name: String) async -> Bool {
+        // 大图护栏（v0.8.91 件 14）：超过 100MP 先确认，超过 250MP 不建。
+        guard await LargeImageGuard.allowsCanvas(pixels: Int(size.width) * Int(size.height)) else { return false }
+        return installBlankDocument(size: size, name: name)
+    }
+
+    @discardableResult
+    private func installBlankDocument(size: CGSize, name: String) -> Bool {
+        guard let blank = ImageEditorRaster.transparent(size: size) else { return false }
         document.reset(image: blank, name: name)
         fileURL = nil
         displayName = name
+        downsampledFrom = nil
         canvas.updateContent(display: size, base: size, ops: [])
         canvas.recomputeFit()
         flash(String(localized: "New document created"))
+        return true
     }
 
     /// init 里发现草稿时置位，activate（真正显示）时提示一次。

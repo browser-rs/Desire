@@ -201,6 +201,21 @@ nonisolated enum ImageTransforms {
             forProposedRect: nil, context: nil, hints: nil)
     }
 
+    /// 降采样解码（v0.8.91 件 14）：走 ImageIO 的缩略图路径，长边先限定——解码时就
+    /// 缩小，不先生成原尺寸位图；结果再对齐到目标尺寸。
+    static func loadDownsampled(from url: URL, width: Int, height: Int) -> CGImage? {
+        guard width > 0, height > 0,
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let small = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: max(width, height),
+                kCGImageSourceShouldCacheImmediately: true,
+              ] as CFDictionary) else { return nil }
+        return small.width == width && small.height == height
+            ? small : resized(small, width: width, height: height)
+    }
+
     /// 写回（旧签名包装）：默认配置 = 跟随源图、保留元数据。
     static func save(_ image: CGImage, to url: URL, quality: Double = 0.9) throws {
         var options = ImageSaveOptions.default

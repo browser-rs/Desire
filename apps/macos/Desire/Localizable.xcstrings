@@ -129340,6 +129340,259 @@
           }
         }
       }
+    },
+    "This is a large canvas":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"This is a large canvas"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"这是一张大画布"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"這是一張大畫布"
+          }
+        }
+      }
+    },
+    "%@ megapixels — about %@ GB of memory while editing. Create it anyway?":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%@ megapixels — about %@ GB of memory while editing. Create it anyway?"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%@ 百万像素——编辑时约占 %@ GB 内存。仍然创建？"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%@ 百萬像素——編輯時約佔 %@ GB 記憶體。仍然建立？"
+          }
+        }
+      }
+    },
+    "This canvas is too large":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"This canvas is too large"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"这张画布太大了"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"這張畫布太大了"
+          }
+        }
+      }
+    },
+    "%@ megapixels — about %@ GB of memory while editing. The limit is 250 megapixels.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%@ megapixels — about %@ GB of memory while editing. The limit is 250 megapixels."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%@ 百万像素——编辑时约占 %@ GB 内存。上限是 2.5 亿像素。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%@ 百萬像素——編輯時約佔 %@ GB 記憶體。上限是 2.5 億像素。"
+          }
+        }
+      }
+    },
+    "This is a large image":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"This is a large image"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"这是一张大图"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"這是一張大圖"
+          }
+        }
+      }
+    },
+    "%@ megapixels — about %@ GB of memory while editing. Open the original, or open a smaller copy?":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%@ megapixels — about %@ GB of memory while editing. Open the original, or open a smaller copy?"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%@ 百万像素——编辑时约占 %@ GB 内存。打开原图，还是打开缩小后的副本？"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%@ 百萬像素——編輯時約佔 %@ GB 記憶體。開啟原圖，還是開啟縮小後的副本？"
+          }
+        }
+      }
+    },
+    "This image is too large to edit at full size":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"This image is too large to edit at full size"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"这张图太大，不能按原尺寸编辑"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"這張圖太大，不能按原尺寸編輯"
+          }
+        }
+      }
+    },
+    "%@ megapixels — about %@ GB of memory while editing, which can make the app unresponsive. Open a smaller copy (%ld × %ld) instead, or cancel and resize the image in another tool.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%@ megapixels — about %@ GB of memory while editing, which can make the app unresponsive. Open a smaller copy (%ld × %ld) instead, or cancel and resize the image in another tool."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%@ 百万像素——编辑时约占 %@ GB 内存，可能让应用卡住无响应。可以改为打开缩小后的副本（%ld × %ld），或取消后先用其他工具缩小图片。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%@ 百萬像素——編輯時約佔 %@ GB 記憶體，可能讓應用程式卡住沒有回應。可以改為開啟縮小後的副本（%ld × %ld），或取消後先用其他工具縮小圖片。"
+          }
+        }
+      }
+    },
+    "Open Original":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Open Original"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"打开原图"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"開啟原圖"
+          }
+        }
+      }
+    },
+    "Open a Smaller Copy":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Open a Smaller Copy"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"打开缩小后的副本"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"開啟縮小後的副本"
+          }
+        }
+      }
+    },
+    "Loaded %@ — a smaller copy (the original is %@)":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Loaded %@ — a smaller copy (the original is %@)"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已载入 %@——缩小后的副本（原图 %@）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已載入 %@——縮小後的副本（原圖 %@）"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

@@ -345,12 +345,15 @@ enum ImageEditorCommands {
                 }
                 return ["ok": true, "width": image.width, "height": image.height]
             case "place":
-                guard let path = body["path"] as? String,
-                      let image = ImageTransforms.load(
-                        from: URL(fileURLWithPath: (path as NSString).expandingTildeInPath)) else {
+                // 大图先问（v0.8.91 件 14）：确认框挂着时这个请求会等到用户/桥回答。
+                guard let path = body["path"] as? String else {
                     return ["error": "place needs a readable image path"]
                 }
-                document.placeImage(image, name: (path as NSString).lastPathComponent)
+                let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+                guard FileManager.default.fileExists(atPath: url.path) else { return ["error": "file not found"] }
+                guard await LargeImageGuard.place(from: url, into: document) != nil else {
+                    return ["error": "place needs a readable image path", "cancelled": true]
+                }
                 return ["ok": true, "layers": document.layers.count]
             case "template":
                 let name = (body["name"] as? String)?.lowercased() ?? ""
@@ -360,13 +363,20 @@ enum ImageEditorCommands {
                     return ["error": "unknown template '\(name)'. Options: "
                         + ImageEditorTemplate.all.map(\.id).joined(separator: ", ")]
                 }
-                session.newDocument(size: template.size, name: template.name)
+                // 大图护栏（v0.8.91 件 14）：大画布先过确认框，被拒/取消如实回。
+                guard await session.makeNewDocument(size: template.size, name: template.name) else {
+                    return ["ok": false, "cancelled": true]
+                }
                 return ["ok": true, "width": template.width, "height": template.height]
             case "newdoc":
                 let w = Self.number(body["width"]) ?? 1280
                 let h = Self.number(body["height"]) ?? 720
                 let name = (body["name"] as? String) ?? "Untitled"
-                session.newDocument(size: CGSize(width: w, height: h), name: name)
+                // 大图护栏（v0.8.91 件 14）：超过 100MP 先确认，超过 250MP 不建。
+                guard await session.makeNewDocument(size: CGSize(width: w, height: h), name: name) else {
+                    return ["ok": false, "cancelled": true,
+                            "error": "canvas is too large (the limit is 250 megapixels) or the prompt was cancelled"]
+                }
                 return ["ok": true, "width": Int(session.canvasSize.width),
                         "height": Int(session.canvasSize.height)]
             case "canvassize":
@@ -1668,6 +1678,8 @@ enum ImageEditorCommands {
         return [
             "ok": true,
             "file": session.fileURL?.path ?? "",
+            // 大图护栏（v0.8.91 件 14）：按缩小副本打开时是缩小前的"宽×高"。
+            "downsampledFrom": session.downsampledFrom ?? NSNull(),
             "width": Int(document.canvasSize.width),
             "height": Int(document.canvasSize.height),
             "tool": session.tool.rawValue,

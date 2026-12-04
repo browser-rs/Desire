@@ -194,9 +194,15 @@ enum ImageActionReplay {
             }
             return false
         case "place":
-            guard let path = params["path"] as? String,
-                  let image = ImageTransforms.load(from: URL(fileURLWithPath: path)),
-                  let layerID = document.placeImage(image, name: (path as NSString).lastPathComponent)
+            guard let path = params["path"] as? String else { return false }
+            let url = URL(fileURLWithPath: path)
+            if LargeImageGuard.needsPrompt(for: url) {
+                // 大图回放也要过护栏（v0.8.91 件 14）：这里只能异步问，不阻塞回放。
+                Task { @MainActor in await LargeImageGuard.place(from: url, into: document) }
+                return true
+            }
+            guard let image = ImageTransforms.load(from: url),
+                  let layerID = document.placeImage(image, name: url.lastPathComponent)
             else { return false }
             _ = layerID
             return true

@@ -126,9 +126,10 @@ struct ImageCanvasView: View {
             .onDrop(of: [.fileURL], isTargeted: nil) { providers in
                 for provider in providers {
                     _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                        guard let url, let image = ImageTransforms.load(from: url) else { return }
+                        guard let url else { return }
                         Task { @MainActor in
-                            session.document.placeImage(image, name: url.lastPathComponent)
+                            // 大图先问（v0.8.91 件 14）：与"打开"同一道关。
+                            guard await LargeImageGuard.place(from: url, into: session.document) != nil else { return }
                             session.flash(String(localized: "Image placed"))
                         }
                     }

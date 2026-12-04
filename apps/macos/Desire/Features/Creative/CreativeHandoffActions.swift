@@ -57,6 +57,8 @@ enum CreativeHandoffActions {
 
     enum Failure: Error, LocalizedError {
         case noImage, noRemoteURL, phoneOffline, noVideoEditor, noImageEditor, addRejected, emptyBoard
+        /// 大图确认框被取消——不是错误，不提示。
+        case cancelled
 
         /// 桥回执用的稳定英文错误码（不随系统语言变——`errorDescription` 是给 toast 的
         /// 本地化文案，自动化按它匹配会在中文系统上失效）。
@@ -69,6 +71,7 @@ enum CreativeHandoffActions {
             case .noImageEditor: "Could not open the image editor"
             case .addRejected: "Could not add to VideoPro"
             case .emptyBoard: "The whiteboard is empty"
+            case .cancelled: "cancelled"
             }
         }
 
@@ -81,6 +84,7 @@ enum CreativeHandoffActions {
             case .noImageEditor: String(localized: "Could not open the image editor")
             case .addRejected: String(localized: "Could not add to VideoPro")
             case .emptyBoard: String(localized: "The whiteboard is empty")
+            case .cancelled: ""
             }
         }
     }
@@ -99,7 +103,10 @@ enum CreativeHandoffActions {
     /// 菜单入口：做成/做不成都提示一句（悬浮球 toast）。
     static func perform(_ destination: CreativeHandoff.Destination, asset: Asset) async {
         do {
-            AgentBallPanel.shared.flashToast(try await send(destination, asset: asset).message)
+            let message = try await send(destination, asset: asset).message
+            if !message.isEmpty { AgentBallPanel.shared.flashToast(message) }
+        } catch Failure.cancelled {
+            // 用户在大图确认框里点了取消（v0.8.91 件 14）：什么都不做，也不提示。
         } catch {
             AgentBallPanel.shared.flashToast(error.localizedDescription)
         }
@@ -111,7 +118,7 @@ enum CreativeHandoffActions {
     static func send(_ destination: CreativeHandoff.Destination, asset: Asset) async throws -> Receipt {
         switch destination {
         case .imagePro:
-            let session = try openInImagePro(asset)
+            let session = try await openInImagePro(asset)
             return Receipt(message: String(localized: "Opened in the image editor"), imageSessionID: session)
         case .whiteboard:
             try addToWhiteboard(asset)
@@ -139,9 +146,22 @@ enum CreativeHandoffActions {
 
     /// 在新标签的图片编辑器里打开（编辑器只认文件）。返回会话 id。
     @discardableResult
-    static func openInImagePro(_ asset: Asset) throws -> String {
+    static func openInImagePro(_ asset: Asset) async throws -> String {
         let file = try asset.file()
         guard let manager = TabSessionCoordinator.shared.activeTabManager else { throw Failure.noImageEditor }
+        // 大图先弹确认框（v0.8.91 件 14）：开好标签、等用户选完再建会话；取消 = 什么都不做。
+        if LargeImageGuard.needsPrompt(for: file) {
+            let existing = Set(manager.tabs.map(\.id))
+            manager.addTab(makeActive: true)
+            guard let tab = manager.tabs.first(where: { !existing.contains($0.id) }) else {
+                throw Failure.noImageEditor
+            }
+            BrowsingActions.clearViewers(for: tab)
+            guard let session = await tab.browser.openImageEditorAwaiting(
+                url: file, fileName: file.lastPathComponent) else { throw Failure.cancelled }
+            RecentLocalFiles.record(url: file)
+            return session.id.uuidString
+        }
         let existing = Set(manager.tabs.map(\.id))
         manager.addTab(makeActive: true)
         guard let tab = manager.tabs.first(where: { !existing.contains($0.id) }),
@@ -305,7 +325,7 @@ enum CreativeHandoffActions {
                            videoSessionID: store.sessionID.uuidString,
                            clipIDs: clips.map(\.uuidString), files: files.map(\.path))
         case .imagePro:
-            let session = try openInImagePro(assets[0])
+            let session = try await openInImagePro(assets[0])
             return Receipt(message: String(localized: "Opened in the image editor"),
                            imageSessionID: session, files: files.map(\.path))
         case .pin:

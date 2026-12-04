@@ -769,9 +769,9 @@ struct ImageEditorView: View {
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         panel.allowedContentTypes = [.image]
-        guard panel.runModal() == .OK, let url = panel.url,
-              let image = ImageTransforms.load(from: url) else { return }
-        document.placeImage(image, name: url.lastPathComponent)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        // 大图先问（v0.8.91 件 14）：与"打开"同一道关。
+        Task { @MainActor in await LargeImageGuard.place(from: url, into: document) }
     }
 
     private var textOptions: some View {

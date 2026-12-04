@@ -342,6 +342,16 @@ Datasets / Office / Excerpts / Activity 等久未改动的目录（不因"久未
   自定义搜索引擎与模型档案（现仅 `agent_prefs` 提示词）；Remote 通用文件上传到
   Agent 工作目录（现仅照片，`RemoteControlStore.swift:2449-2453`）+ 后端 blob
   端点；iOS 产物预览（`ArtifactsView.swift:218` "暂不支持预览"）。
+- **回归实例后台化 / 无头模式**（2026-12-05 实测后排入，v0.8.91 未做）：浏览器类套件
+  现在要求实例全程占着前台（`--activate` + 约 18 个文件 40 处 `isActive` 闸），用户在用
+  机器时跑不了。方向（用户定）：默认后台，哪一步需要前台就借用、用完立刻还给用户原来的
+  应用——不要求完全不影响用户；无头作为可选档，两者不冲突。已量清的事实：未激活实例上
+  导航 / JS / 新标签 / 截图 / 合成输入都即时可用（AGENTS.md「后台实例浏览器端点失效」在
+  当前构建上不复现）；真正依赖前台的只有套件自己的闸、应用内 27 处 `NSApp.activate`、
+  CommandBus 的 key 窗口守卫，以及**窗口被遮挡或离开屏幕后页面被 WebKit 判成 hidden**
+  （rAF 0 帧/秒、定时器降到约 1/10）。无头档的坑：AppKit 会把屏外窗口拉回屏内；
+  `--automation` 是用户自己开桥的方式，后台/无头必须是独立启动参数。未做：借用/归还的
+  桥端点、套件闸改"主窗就绪"、哪些用例依赖 rAF 的清单（先在后台跑一轮拿）。
 - **后端本地开发栈**：无 `docker-compose.yml` / Makefile，一键起 MySQL+Redis+API
   缺失；`build-api.sh` 无迁移校验步。
 - **DevTools 2.0**：现有 Console/Network/Element/Application/Performance/DPP 六面板，

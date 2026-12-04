@@ -130,7 +130,7 @@ struct AgentMemoryView: View {
         let markdown = memory.markdownKB()
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyyMMdd-HHmm"
-        let url = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        let url = StorageRoot.requiredDownloadsDirectory
             .appendingPathComponent("Desire-记忆知识库-\(formatter.string(from: Date())).md")
         do {
             try markdown.write(to: url, atomically: true, encoding: .utf8)

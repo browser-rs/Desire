@@ -601,7 +601,7 @@ struct WhiteboardPanelView: View {
                 let result = try await WhiteboardPDFExport.pdfData(
                     board: store.board(for: session.conversationId?.uuidString))
                 let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
-                let url = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+                let url = StorageRoot.requiredDownloadsDirectory
                     .appendingPathComponent("白板-\(stamp).pdf")
                 try result.data.write(to: url)
                 exportStatus = "已存到下载目录 ✓（\(result.pages) 页）"
@@ -626,7 +626,7 @@ struct WhiteboardPanelView: View {
                     return
                 }
                 let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
-                let url = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+                let url = StorageRoot.requiredDownloadsDirectory
                     .appendingPathComponent("白板-\(stamp).png")
                 try png.write(to: url)
                 exportStatus = "已存到下载目录 ✓"

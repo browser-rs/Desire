@@ -218,8 +218,10 @@ def main():
                     call("/excerpts/delete", {"id": excerpt["id"]}, timeout=10)
         except Exception as exc:
             print("WARN excerpt cleanup failed:", exc)
+        # 交付物跟随实例的下载目录（封闭实例 = dataDir/Downloads）
+        _downloads = call("/state", timeout=10).get("downloads") or os.path.expanduser("~/Downloads")
         for name in ("", "-2", "-3"):
-            path = os.path.expanduser(f"~/Downloads/Research/fixture research topic{name}.md")
+            path = os.path.join(_downloads, "Research", f"fixture research topic{name}.md")
             if os.path.exists(path):
                 os.remove(path)
         # 还原旁路设置（原来有就设回去，没有就清空）

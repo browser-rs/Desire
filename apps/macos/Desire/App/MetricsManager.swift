@@ -63,8 +63,7 @@ final class MetricsManager: NSObject, MXMetricManagerSubscriber {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyyMMdd-HHmmss"
         formatter.timeZone = .current
-        let destination = (fm.urls(for: .downloadsDirectory, in: .userDomainMask).first
-            ?? fm.temporaryDirectory)
+        let destination = (StorageRoot.downloadsDirectory ?? fm.temporaryDirectory)
             .appendingPathComponent("desire-diagnostics-\(formatter.string(from: Date())).zip")
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")

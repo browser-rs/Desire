@@ -2682,7 +2682,7 @@ final class VideoEditorStore: ObservableObject {
             .replacingOccurrences(of: ":", with: "-")
             .trimmingCharacters(in: .whitespaces)
         let base = sanitized.isEmpty ? "timeline" : sanitized
-        let directory = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        let directory = StorageRoot.requiredDownloadsDirectory
         var destination = directory.appendingPathComponent("\(base).\(ext)")
         var counter = 2
         while FileManager.default.fileExists(atPath: destination.path) {

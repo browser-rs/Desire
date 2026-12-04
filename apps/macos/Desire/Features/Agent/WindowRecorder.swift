@@ -107,7 +107,7 @@ final class WindowRecorder: ObservableObject {
     }
 
     static func newRecordingURL() -> URL {
-        let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        let downloads = StorageRoot.requiredDownloadsDirectory
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyyMMdd-HHmmss"
         return downloads.appendingPathComponent("Desire-Recording-\(formatter.string(from: Date())).mp4")

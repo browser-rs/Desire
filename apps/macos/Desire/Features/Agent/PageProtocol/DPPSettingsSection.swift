@@ -277,7 +277,7 @@ struct DPPSettingsSection: View {
         panel.nameFieldStringValue = FilePathing.sanitizeFileName(adapter.name) + ".json"
         panel.allowedContentTypes = [.json]
         panel.canCreateDirectories = true
-        panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        panel.directoryURL = StorageRoot.downloadsDirectory
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
             do {

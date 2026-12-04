@@ -65,7 +65,7 @@ final class GIFRecorder: ObservableObject {
     private var stream: SCStream?
     private var sink: GIFFrameSink?
     private(set) var fps = GIFPolicy.defaultFrameRate
-    private var outputDirectory = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+    private var outputDirectory = StorageRoot.requiredDownloadsDirectory
     private var limitWork: DispatchWorkItem?
 
     /// 到达时长/帧数上限时由录制器自己收尾（没人点停止也不会无限录下去）。

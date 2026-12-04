@@ -293,7 +293,7 @@ extension BrowserToolProvider {
             )
             let downloading = batch.items.filter { $0.state == .pending }.count
             let skipped = batch.items.filter { $0.state == .skipped }
-            let dest = batch.saveRoot ?? (BatchMediaPreferences.baseDirectory ?? NSHomeDirectory() + "/Downloads")
+            let dest = batch.saveRoot ?? BatchMediaPreferences.resolvedBaseDirectory
             let leaf = batch.folderName.isEmpty ? "" : "/" + batch.folderName
             var reply = """
             Batch \(batch.id.uuidString.prefix(8)) started: \(downloading) video(s) into \(dest)\(leaf) (concurrency per the configured slots). \
@@ -419,7 +419,7 @@ extension BrowserToolProvider {
             )
             let queued = batch.items.filter { $0.state == .pending }.count
             let skipped = batch.items.filter { $0.state == .skipped }
-            let dest = batch.saveRoot ?? (BatchMediaPreferences.baseDirectory ?? NSHomeDirectory() + "/Downloads")
+            let dest = batch.saveRoot ?? BatchMediaPreferences.resolvedBaseDirectory
             let leaf = batch.folderName.isEmpty ? "" : "/" + batch.folderName
             var reply = """
             Batch \(batch.id.uuidString.prefix(8)) started: \(queued) page(s) queued → \(dest)\(leaf). Each page is loaded in a hidden browser \
@@ -475,7 +475,7 @@ extension BrowserToolProvider {
             for batch in batches.prefix(10) {
                 // 落点按批次**实际**的 saveRoot/folder 拼接（此前写死默认目录，
                 // 用户指定 directory 时列表显示的是错误位置）。
-                let dest = batch.saveRoot ?? (BatchMediaPreferences.baseDirectory ?? NSHomeDirectory() + "/Downloads")
+                let dest = batch.saveRoot ?? BatchMediaPreferences.resolvedBaseDirectory
                 let leaf = batch.folderName.isEmpty ? "" : "/" + batch.folderName
                 var line = "[#\(batch.id.uuidString.prefix(8).lowercased())] [\(batch.state.rawValue)] \(batch.folderName.isEmpty ? "(directory itself)" : batch.folderName) (\(batch.mode.rawValue)) — \(batch.finishedCount)/\(batch.items.count) done → \(dest)\(leaf)"
                 if let split = batch.splitEvery, split > 0 { line += " — rolling archive: every \(split) files → archivedNNN subfolder" }
@@ -2869,7 +2869,7 @@ extension BrowserToolProvider {
             }
             // 图片剪贴板（"我复制的这张图"）：存成 PNG 给 ocrImage/白板/发布用。
             if let clipboardImage = NSImage(pasteboard: clipboardBoard) {
-                let clipDir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+                let clipDir = StorageRoot.downloadsDirectory
                     ?? URL(fileURLWithPath: NSHomeDirectory())
                 let clipStamp = DateFormatter()
                 clipStamp.dateFormat = "yyyyMMdd-HHmmss"
@@ -4227,7 +4227,7 @@ extension BrowserToolProvider {
             if !hasVideo && ext == "mp4" {
                 return Self.fail("No video clips — use .m4a for audio-only timelines")
             }
-            let destination = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+            let destination = StorageRoot.requiredDownloadsDirectory
                 .appendingPathComponent((exportName as NSString).lastPathComponent)
             do {
                 // 预设导出（v0.8.90）：preset = 名称或 {codec, height, frameRate, videoBitrateKbps,
@@ -4461,7 +4461,7 @@ extension BrowserToolProvider {
             } else {
                 let title = (webView.title?.isEmpty == false ? webView.title! : "page")
                 let name = FilePathing.sanitizeFileName(title)
-                let dir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+                let dir = StorageRoot.downloadsDirectory
                     ?? URL(fileURLWithPath: NSHomeDirectory())
                 pdfDest = dir.appendingPathComponent("\(name).pdf")
             }
@@ -4493,7 +4493,7 @@ extension BrowserToolProvider {
                 }
             } else {
                 let title = (webView.title?.isEmpty == false ? webView.title! : "page")
-                let dir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+                let dir = StorageRoot.downloadsDirectory
                     ?? URL(fileURLWithPath: NSHomeDirectory())
                 archiveDest = dir.appendingPathComponent("\(FilePathing.sanitizeFileName(title)).webarchive")
             }
@@ -4558,7 +4558,7 @@ extension BrowserToolProvider {
                 case .granted(let url): mergeOutput = url
                 }
             } else {
-                let dir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+                let dir = StorageRoot.downloadsDirectory
                     ?? URL(fileURLWithPath: NSHomeDirectory())
                 mergeOutput = PDFComposer.uniqueURL(dir.appendingPathComponent("merged.pdf"))
             }
@@ -4592,7 +4592,7 @@ extension BrowserToolProvider {
                 case .granted(let url): splitOutput = url
                 }
             } else {
-                let dir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+                let dir = StorageRoot.downloadsDirectory
                     ?? URL(fileURLWithPath: NSHomeDirectory())
                 let base = splitURL.deletingPathExtension().lastPathComponent
                 splitOutput = PDFComposer.uniqueURL(dir.appendingPathComponent("\(base)-pages.pdf"))

@@ -105,8 +105,7 @@ enum DatasetCollector {
                           jobID: jobID)
         }
         let csv = DatasetSpec.csv(rows: capped, fields: spec.fields)
-        let folder = FileManager.default.urls(for: .downloadsDirectory,
-                                              in: .userDomainMask)[0]
+        let folder = StorageRoot.requiredDownloadsDirectory
         let base = (fileName?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap {
             $0.isEmpty ? nil : $0
         } ?? "dataset-\(stamp())"

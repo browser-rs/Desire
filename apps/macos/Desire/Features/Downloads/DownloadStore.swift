@@ -162,7 +162,7 @@ class DownloadStore: ObservableObject {
     }
 
     private static func defaultDownloadsURL() -> URL {
-        FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        StorageRoot.downloadsDirectory
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Downloads")
     }
 

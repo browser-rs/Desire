@@ -2,7 +2,9 @@ import Foundation
 
 /// 「评估集管理」（v0.7.22）：把用户 👍 过的回合导出成**一行一回合的 JSONL**
 /// ——评估/回归集的素材。派生口径**复用 AgentTrace**（轨迹页/桥/评估同源，
-/// 不另养一份"回合是什么"的定义）；输出目录默认 `~/Documents/DesireAgent`。
+/// 不另养一份"回合是什么"的定义）；输出目录 = Agent 工作目录（默认
+/// `~/Documents/DesireAgent`，用户改过工作目录就跟着走；封闭实例跟随 dataDir——
+/// v0.8.91 之前这里写死真实目录，190 套件的导出步骤因此写进用户的"文稿"）。
 ///
 /// 只导出、不注入：文件在用户自己的工作目录里，谁消费（agent-eval fixtures
 /// / 人工复盘）由用户决定。
@@ -10,9 +12,7 @@ import Foundation
 enum EvalExporter {
 
     static var defaultDirectory: URL {
-        let base = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
-            ?? URL(fileURLWithPath: NSHomeDirectory())
-        return base.appendingPathComponent("DesireAgent", isDirectory: true)
+        AgentWorkspace.shared.directory
     }
 
     static func thumbsUpRecords(conversationStore: ConversationStore,

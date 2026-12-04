@@ -53,7 +53,7 @@ enum AgentPromptBuilder {
 
     /// Downloads 目录（`downloadMedia` / `stopRecording` 的落点）。
     static var downloadsPath: String? {
-        FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first?.path
+        StorageRoot.downloadsDirectory?.path
     }
 
     static func compose(_ input: Input) -> String {

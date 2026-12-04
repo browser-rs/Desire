@@ -347,7 +347,7 @@ extension BrowsingActions {
 
     /// 录制 GIF（v0.8.91 件 4）：选窗口或框选区域 → 录制悬浮条 → 产物存下载目录。
     func startGIFRecording(fps: Int) {
-        let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        let downloads = StorageRoot.requiredDownloadsDirectory
         GIFRecordingSession.start(fps: fps, outputDirectory: downloads) { [weak self] result in
             Task { @MainActor [weak self] in self?.handleGIFResult(result) }
         }

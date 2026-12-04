@@ -274,7 +274,7 @@ final class BatchMediaExportStore: ObservableObject {
         if force { forceDownloadBatches.insert(batch.id) }
         blog(batch.id, String(
             format: "批次开始：%@ 模式，%d 项 → %@%@，并发 %d，分卷 %@，命名 %@%@",
-            batch.mode.rawValue, batchItems.count, batch.saveRoot ?? BatchMediaPreferences.baseDirectory ?? "~/Downloads",
+            batch.mode.rawValue, batchItems.count, batch.saveRoot ?? BatchMediaPreferences.resolvedBaseDirectory,
             batch.folderName.isEmpty ? "" : "/" + batch.folderName,
             BatchMediaPreferences.maxConcurrent,
             batch.splitEvery.map { "每 \($0) 个文件一卷" } ?? "关",
@@ -833,7 +833,7 @@ final class BatchMediaExportStore: ObservableObject {
     }
 
     private var saveRootDescription: String {
-        BatchMediaPreferences.baseDirectory ?? "~/Downloads"
+        BatchMediaPreferences.resolvedBaseDirectory
     }
 
     // MARK: - 引擎

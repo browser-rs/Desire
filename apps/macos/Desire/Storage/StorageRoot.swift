@@ -52,4 +52,28 @@ nonisolated enum StorageRoot {
         return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("me.siwi.Desire/conversations", isDirectory: true)
     }
+
+    /// 下载目录（v0.8.91）：所有"保存到下载"类功能的默认去向（下载、整页截图、
+    /// GIF、讲解视频、白板导出、研究简报……）都从这里取，不再各文件自己问
+    /// FileManager。封闭模式下重定向到 dataDir/Downloads——此前"保存到下载"是
+    /// 封闭模式唯一漏掉的旁路：E2E 的下载与导出照旧落进用户真实的 ~/Downloads，
+    /// 而且无人值守时首次访问会卡在系统的"访问下载文件夹"授权窗上（adhoc 开发
+    /// 构建每次重签都是新身份；窗口没人点，主线程停在内核的 sandbox extension
+    /// 签发里，桥失联——190 套件因此两次假崩溃）。默认启动逐字节不变。
+    /// 可选形态：调用点原本写 `.first` 的用这个。
+    static var downloadsDirectory: URL? {
+        if isOverridden {
+            let url = directory.appendingPathComponent("Downloads", isDirectory: true)
+            try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            return url
+        }
+        return FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+    }
+
+    /// 非可选形态：系统查不到下载目录时退回 ~/Downloads——调用点原本写 `[0]`
+    /// 的用这个（同一种"查不到就不成立"的假设，但不必强解包）。
+    static var requiredDownloadsDirectory: URL {
+        downloadsDirectory
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Downloads", isDirectory: true)
+    }
 }

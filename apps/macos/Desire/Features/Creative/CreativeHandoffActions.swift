@@ -211,7 +211,7 @@ enum CreativeHandoffActions {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.png]
         panel.nameFieldStringValue = FilePathing.sanitizeFileName(asset.title) + ".png"
-        panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        panel.directoryURL = StorageRoot.requiredDownloadsDirectory
         NSApp.activate(ignoringOtherApps: true)
         guard panel.runModal() == .OK, let target = panel.url else { return nil }
         try? FileManager.default.removeItem(at: target)
@@ -280,7 +280,7 @@ enum CreativeHandoffActions {
     static func exportBoardPNGs(board: WhiteboardSpec, width: CGFloat = 1280, perBlock: Bool,
                                 directory: URL? = nil) async throws -> [URL] {
         guard !board.blocks.isEmpty else { throw Failure.emptyBoard }
-        let parent = directory ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        let parent = directory ?? StorageRoot.requiredDownloadsDirectory
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyyMMdd-HHmmss"
         let boardName = FilePathing.sanitizeFileName(board.title)
@@ -340,7 +340,7 @@ enum CreativeHandoffActions {
             let panel = NSSavePanel()
             panel.allowedContentTypes = [.png]
             panel.nameFieldStringValue = files[0].lastPathComponent
-            panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+            panel.directoryURL = StorageRoot.requiredDownloadsDirectory
             NSApp.activate(ignoringOtherApps: true)
             guard panel.runModal() == .OK, let target = panel.url else { return Receipt(message: "", files: files.map(\.path)) }
             try? FileManager.default.removeItem(at: target)

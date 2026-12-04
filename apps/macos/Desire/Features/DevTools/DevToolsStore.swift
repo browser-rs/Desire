@@ -856,7 +856,7 @@ class DevToolsStore: ObservableObject {
         guard let body = request.responseBody, !body.isEmpty else { return nil }
         let name = URL(string: request.url)?.lastPathComponent
         let base = (name?.isEmpty == false ? name! : "response")
-        guard let url = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first?
+        guard let url = StorageRoot.downloadsDirectory?
             .appendingPathComponent("desire-\(base).txt") else { return nil }
         try? body.write(to: url, atomically: true, encoding: .utf8)
         NSWorkspace.shared.activateFileViewerSelecting([url])
@@ -879,7 +879,7 @@ class DevToolsStore: ObservableObject {
             return row
         }
         let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
-        guard let url = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first?
+        guard let url = StorageRoot.downloadsDirectory?
             .appendingPathComponent("desire-network-\(stamp).json"),
               let data = try? JSONSerialization.data(withJSONObject: rows, options: [.prettyPrinted, .sortedKeys]) else {
             return nil

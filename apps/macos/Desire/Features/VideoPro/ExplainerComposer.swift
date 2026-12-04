@@ -375,7 +375,7 @@ final class ExplainerComposer: ObservableObject {
             JobStore.shared.update(id, detail: text, progress: progress)
         }
         do {
-            let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+            let downloads = StorageRoot.downloadsDirectory
                 ?? FileManager.default.temporaryDirectory
             let folder = FilePathing.uniqueURL(in: downloads, for: "Explainer_\(record.title)_\(Self.stamp())")
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -463,7 +463,7 @@ final class ExplainerComposer: ObservableObject {
         /// 批次目录：第一源走到"落素材"那一步才建（之前失败不留空目录）。
         func ensureFolder() throws -> URL {
             if let createdFolder { return createdFolder }
-            let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+            let downloads = StorageRoot.downloadsDirectory
                 ?? FileManager.default.temporaryDirectory
             let root = FilePathing.uniqueURL(in: downloads, for: "Explainer_\(record.title)_\(Self.stamp())")
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

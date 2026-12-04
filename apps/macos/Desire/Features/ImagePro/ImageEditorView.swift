@@ -1162,7 +1162,7 @@ struct ImageEditorView: View {
     /// 导出成 PNG 并加入 VideoPro（素材互通，v0.8.91 件 10）：落下载目录——工程引用这个
     /// 文件，不放临时目录；然后走与右键"加入 VideoPro"同一条路。
     private func exportToVideoPro() {
-        let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        let downloads = StorageRoot.requiredDownloadsDirectory
         let name = session.fileURL.map {
             $0.deletingPathExtension().lastPathComponent
         } ?? session.displayName

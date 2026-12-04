@@ -379,7 +379,7 @@ final class AutomationServer {
         // Browsing
         ep("GET", "/diag/startup", "Launch diagnostics: window/managers, abnormal-exit flag, first-window ms, self-heal attempts", example: "…/diag/startup")
         ep("POST", "/diag/simulate-stall", "DEBUG-only: block the main thread for N seconds to exercise the health watchdog", params: ["seconds?:number"], example: "-d '{}'")
-        ep("GET", "/state", "All tabs (index/title/url/incognito/selected/suspended/domNodes) + selected + window flags", example: #"{"tabs":[…],"selected":0}"#)
+        ep("GET", "/state", "All tabs (index/title/url/incognito/selected/suspended/domNodes) + selected + window flags + startup (isolation gates) + agentWorkspace + downloads", example: #"{"tabs":[…],"selected":0}"#)
         ep("POST", "/navigate", "Navigate a tab", params: ["url:string (required)", "index?:int"], example: #"-d '{"url":"https://example.com"}'"#)
         ep("POST", "/video-speed", "Set video playback rate for the selected tab (persisted per page via video-speed.js)", params: ["rate:number (0.25-3)", "window?:uuid"], example: #"-d '{"rate":1.5}'"#)
         ep("POST", "/back", "Go back", params: ["index?:int"], example: "-d '{}'")
@@ -5379,6 +5379,9 @@ case ("GET", "/agent/messages"):
             // Agent 的文件工具以这个目录为工作区——自动化/评估要把 fixture
             // 放进它才能免审批被 readFile 读到。
             "agentWorkspace": SystemCommandStore.shared.workingDirectoryText,
+            // "保存到下载"类功能的落点（v0.8.91）：封闭实例跟随 dataDir——套件从这里
+            // 取目录，别再写死 ~/Downloads。
+            "downloads": StorageRoot.requiredDownloadsDirectory.path,
             // 阅读模式状态（v0.7.28）：提取后的 baseURL/内容长度是探针能断言
             // "阅读模式真的拿到了这一页"的最小证据。
             "reader": readerState(tm?.selectedTab),
@@ -6055,7 +6058,7 @@ case ("GET", "/agent/messages"):
     private static func gifDirectory(_ body: [String: Any]) -> URL {
         let custom = Self.string(body, "dir") ?? ""
         return custom.isEmpty
-            ? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+            ? StorageRoot.requiredDownloadsDirectory
             : URL(fileURLWithPath: (custom as NSString).expandingTildeInPath, isDirectory: true)
     }
 
@@ -11550,7 +11553,7 @@ case ("GET", "/agent/messages"):
             var counts: [String: Int] = [:]
             for item in batch.items { counts[item.state.rawValue, default: 0] += 1 }
             // 落点按批次真实 saveRoot 拼接（folder 空 = 目录直存）。
-            let dest = batch.saveRoot ?? (BatchMediaPreferences.baseDirectory ?? NSHomeDirectory() + "/Downloads")
+            let dest = batch.saveRoot ?? BatchMediaPreferences.resolvedBaseDirectory
             let leaf = batch.folderName.isEmpty ? "" : "/" + batch.folderName
             var row: [String: Any] = [
                 "id": batch.id.uuidString,
@@ -11696,7 +11699,7 @@ case ("GET", "/agent/messages"):
             "reserveGB": BatchMediaPreferences.reserveGB,
             "naming": BatchMediaPreferences.namingStyle.rawValue,
             "baseDirectory": BatchMediaPreferences.baseDirectory ?? NSNull(),
-            "saveRoot": BatchMediaPreferences.baseDirectory ?? "~/Downloads",
+            "saveRoot": BatchMediaPreferences.resolvedBaseDirectory,
             "skipDownloaded": BatchMediaPreferences.skipDownloaded,
             "maxConcurrent": BatchMediaPreferences.maxConcurrent,
             "splitEvery": BatchMediaPreferences.splitEvery ?? 0,

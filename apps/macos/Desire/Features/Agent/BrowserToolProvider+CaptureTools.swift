@@ -125,7 +125,7 @@ extension BrowserToolProvider {
         }
         let fps = GIFPolicy.normalizedFrameRate(Int((args["fps"] as? Double) ?? Double(GIFPolicy.defaultFrameRate)))
         let seconds = min(GIFPolicy.maxDuration, max(0.5, (args["seconds"] as? Double) ?? 3))
-        let directory = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        let directory = StorageRoot.downloadsDirectory
             ?? FileManager.default.temporaryDirectory
         do {
             let output = try await GIFRecorder.shared.record(target: target, fps: fps, seconds: seconds,

@@ -608,7 +608,7 @@ private struct ConsolePanel: View {
             return "[\(stamp)] [\(message.level.rawValue)] \(message.message)\(source)"
         }.joined(separator: "\n")
         let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
-        let url = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first?
+        let url = StorageRoot.downloadsDirectory?
             .appendingPathComponent("desire-console-\(stamp).log")
         guard let url else { return }
         try? body.write(to: url, atomically: true, encoding: .utf8)

@@ -360,6 +360,12 @@ def storage_root() -> Path:
     return Path.home() / "Library/Application Support/Desire"
 
 
+def downloads_root() -> Path:
+    """下载目录（v0.8.91）：封闭实例跟随 dataDir（StorageRoot.downloadsDirectory，
+    桥 `/state.downloads` 报的是同一个）；非封闭 = 用户真实的 ~/Downloads。"""
+    return Path(bridge("GET", "/state").get("downloads") or (Path.home() / "Downloads"))
+
+
 def read_conversation(conv_id, marker=None, timeout=10):
     """读会话 JSON（DiskStore 500ms 防抖：回合刚结束文件可能还是旧的——
     带 marker 轮询到落盘为止，超时返回最后一次能读到的内容）。"""
@@ -898,6 +904,7 @@ def main():
     state = bridge_retry("GET", "/state")
     workspace = state.get("agentWorkspace")
     assert workspace, "拿不到 agentWorkspace"
+    downloads = downloads_root()
     fix_dir = Path(workspace) / "muscle-e2e"
     fix_dir.mkdir(parents=True, exist_ok=True)
     (fix_dir / "drag.html").write_text(DRAG_HTML)
@@ -1057,11 +1064,11 @@ def main():
         ok("notify 走通知策略", ("Notification delivered" in joined or "held by policy" in joined))
         ok("copyImageToClipboard", "Image copied to clipboard" in joined)
         ok("waitForDownload 确认完成", "Download completed: muscle-dl" in joined)
-        dl_file = Path.home() / "Downloads" / "muscle-dl.txt"
+        dl_file = downloads / "muscle-dl.txt"
         ok("下载文件真实落盘", dl_file.exists() and "muscle-download-ok" in dl_file.read_text(errors="ignore"))
         ok("readClipboard 存图", "Clipboard image saved" in joined)
         import glob as _glob
-        clip_files = _glob.glob(str(Path.home() / "Downloads" / "clipboard-*.png"))
+        clip_files = _glob.glob(str(downloads / "clipboard-*.png"))
         ok("剪贴板图真的落盘", len(clip_files) > 0)
         arch_file = fix_dir / "page.webarchive"
         arch_ok = False
@@ -2528,12 +2535,14 @@ def main():
             except Exception:
                 pass
         try:
-            (Path.home() / "Downloads" / "muscle-dl.txt").unlink(missing_ok=True)
+            downloads = downloads_root()
+            (downloads / "muscle-dl.txt").unlink(missing_ok=True)
         except Exception:
-            pass
+            downloads = None
         try:
-            for f in _glob.glob(str(Path.home() / "Downloads" / "clipboard-*.png")):
-                Path(f).unlink(missing_ok=True)
+            if downloads is not None:
+                for f in _glob.glob(str(downloads / "clipboard-*.png")):
+                    Path(f).unlink(missing_ok=True)
         except Exception:
             pass
         # 下载**条目**也要清（此前只删了 ~/Downloads 里的文件，下载面板里会

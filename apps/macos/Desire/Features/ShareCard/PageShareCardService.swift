@@ -95,7 +95,7 @@ enum PageShareCardService {
             throw ShareCardError.encodeFailed
         }
         let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
-        let url = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        let url = StorageRoot.requiredDownloadsDirectory
             .appendingPathComponent("网页分享卡-\(stamp).png")
         try png.write(to: url)
         return Outcome(url: url, title: pageTitle, domain: domain,

@@ -1485,7 +1485,7 @@ enum VideoProCommands {
         }
         let directory = (body["directory"] as? String).flatMap { $0.isEmpty ? nil : $0 }
             .map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath) }
-            ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+            ?? StorageRoot.requiredDownloadsDirectory
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         var segments: [[String: Any]] = []
         if (body["queue"] as? Bool) == true {

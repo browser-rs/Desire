@@ -129,7 +129,7 @@ enum PageContextMenu {
                 let panel = NSSavePanel()
                 panel.allowedContentTypes = [UTType(filenameExtension: destination.pathExtension) ?? .image]
                 panel.nameFieldStringValue = displayName
-                panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+                panel.directoryURL = StorageRoot.requiredDownloadsDirectory
                 guard panel.runModal() == .OK, let target = panel.url else { return }
                 try? FileManager.default.removeItem(at: target)
                 do {

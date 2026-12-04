@@ -83,7 +83,7 @@ final class ResearchBriefStore: ObservableObject {
     /// 交付：复制渲染结果到 `~/Downloads/Research/<slug>.md`（冲突顺延）。
     @discardableResult
     func exportToDownloads(_ document: ResearchBriefDocument) -> URL? {
-        let folder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        let folder = StorageRoot.requiredDownloadsDirectory
             .appendingPathComponent("Research", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let markdown = ResearchBriefCore.render(document)

@@ -174,7 +174,7 @@ class BrowserToolProvider {
     /// 视口截图走 dataURI 给模型看；整页长图太大，回路径让模型按需 `lookImageFile`。
     /// 降档/分段/截断都在回执里说清（`FullPageCapture.Output`）。
     func captureFullPagePNG(_ wv: WKWebView) async -> String {
-        let directory = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        let directory = StorageRoot.downloadsDirectory
             ?? FileManager.default.temporaryDirectory
         let stamp = FullPageCapture.stampFormatter.string(from: Date())
         do {

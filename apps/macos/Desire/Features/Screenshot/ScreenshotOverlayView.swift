@@ -714,7 +714,7 @@ final class ScreenshotOverlayView: NSView {
                                                 image: crop, summaryLines: [])
         guard let png = PageShareCardRenderer.pngData(of: card) else { return }
         let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
-        let url = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        let url = StorageRoot.requiredDownloadsDirectory
             .appendingPathComponent("网页分享卡-\(stamp).png")
         do {
             try png.write(to: url)

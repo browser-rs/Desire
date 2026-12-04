@@ -128,7 +128,7 @@ final class BilingualReadingService: ObservableObject {
         let stamp = DateFormatter.localizedString(from: Date(), dateStyle: .short, timeStyle: .short)
             .replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
             .replacingOccurrences(of: " ", with: "_")
-        let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        let downloads = StorageRoot.downloadsDirectory
             ?? FileManager.default.temporaryDirectory
         let url = downloads.appendingPathComponent("bilingual-\(host)-\(stamp).md")
         var md = "# Bilingual — \(host)\n\n"

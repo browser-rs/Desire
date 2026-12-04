@@ -353,7 +353,7 @@ final class DPPAdapterStore: ObservableObject {
     }
 
     static func defaultExportURL(for adapter: DPPAdapter) -> URL {
-        let base = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        let base = StorageRoot.downloadsDirectory
             ?? FileManager.default.homeDirectoryForCurrentUser
         return base.appendingPathComponent(FilePathing.sanitizeFileName(adapter.name) + ".json")
     }

@@ -47,7 +47,13 @@ enum BatchMediaPreferences {
         }
     }
 
-    /// 自定义保存根目录（nil = ~/Downloads）。用户在低空间询问里选过
+    /// 生效的保存根目录：自定义的优先，否则 = 下载目录（封闭实例跟随 dataDir；
+    /// 此前各调用点用字符串拼 `~/Downloads`，绕过了 `StorageRoot.downloadsDirectory`）。
+    static var resolvedBaseDirectory: String {
+        baseDirectory ?? StorageRoot.requiredDownloadsDirectory.path
+    }
+
+    /// 自定义保存根目录（nil = 下载目录）。用户在低空间询问里选过
     /// "换位置"后持久化，后续批次默认落这里。
     static var baseDirectory: String? {
         get { defaults.string(forKey: baseDirectoryKey) }

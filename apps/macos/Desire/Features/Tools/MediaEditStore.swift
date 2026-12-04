@@ -614,7 +614,7 @@ private nonisolated enum MediaEditEngine {
         let sourceDir = source.deletingLastPathComponent()
         let directory = FileManager.default.isWritableFile(atPath: sourceDir.path)
             ? sourceDir
-            : FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+            : StorageRoot.requiredDownloadsDirectory
         let name = MediaEditCore.derivedFileName(sourceName: source.lastPathComponent,
                                                  suffix: suffix, ext: ext)
         var destination = directory.appendingPathComponent(name)

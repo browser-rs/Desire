@@ -1052,7 +1052,7 @@ enum MediaExporter {
             parent = URL(fileURLWithPath: baseDirectory, isDirectory: true)
             try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
         } else {
-            parent = try FileManager.default.url(for: .downloadsDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
+            parent = StorageRoot.requiredDownloadsDirectory
         }
         var directory = parent
         if let folderName, !folderName.isEmpty {

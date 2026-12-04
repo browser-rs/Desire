@@ -171,11 +171,15 @@ enum CreativeHandoffActions {
         return session.id.uuidString
     }
 
-    /// 作为 image 块追加到当前会话的白板（无板则建），并把白板面板亮出来。
+    /// 作为 image 块追加到**活跃会话**的白板（无板则建），并把白板面板亮出来。
+    /// 目标与其余"发送到白板"入口同一条规则（投递目标会话）；传 nil 会落到兜底的
+    /// `__default` 板——有活跃会话时白板面板显示的是会话板，追加的图就看不见了
+    /// （E70 全量跑时暴露：评估集前面的用例留下了活跃会话）。
     static func addToWhiteboard(_ asset: Asset) throws {
         let block = WhiteboardBlock(type: WhiteboardBlock.Kind.image, title: asset.title,
                                     content: try asset.dataURI())
-        WhiteboardStore.shared.append([block], title: nil, conversationID: nil)
+        WhiteboardStore.shared.append([block], title: nil,
+                                      conversationID: AgentScheduler.shared.deliveryTarget?.conversationId?.uuidString)
         WhiteboardPanel.shared.show()
     }
 

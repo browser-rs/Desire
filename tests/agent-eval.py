@@ -5624,15 +5624,26 @@ def case_creative_handoff():
               bool(shot_size) and doc.get("width") == shot_size[0] and doc.get("height") == shot_size[1]
               and doc.get("file") == shot_path, (edited.get("error"), doc.get("width"), doc.get("height"), shot_size))
 
-        # ⑥ 文件 → 白板（image 块）
+        # ⑥ 文件 → 白板（image 块）。先开一个会话：有活跃会话时白板面板显示的是
+        # **会话板**，素材互通必须落在同一块板上——落到兜底的 __default 板用户看不见
+        # （全量跑时暴露：前面的用例留下活跃会话，单跑没有，单跑测不出）。
+        bridge("POST", "/agent/new", body={})
+        run_case("EVAL-ACTIVATE 请回一个字")   # 回合一跑会话才有 conversationId（clear() 之后是 nil）
+        eval_conversations.append((bridge("GET", "/agent/trace") or {}).get("conversation") or "")
+        board_id = bridge("GET", "/whiteboard").get("conversationId") or ""
+        check("E70 前置：有活跃会话（白板目标 = 会话板，不是 __default）",
+              bool(board_id) and board_id != "__default", board_id)
         before_blocks = bridge("POST", "/whiteboard", body={"action": "get"}).get("blocks") or []
+        fallback_before = len(bridge("POST", "/whiteboard", body={"action": "get", "conversationId": "__default"}).get("blocks") or [])
         added = bridge("POST", "/creative/handoff", body={
             "source": "file", "path": shot_path, "destination": "whiteboard", "title": "E70 截图"})
         after_blocks = bridge("POST", "/whiteboard", body={"action": "get"}).get("blocks") or []
-        check("E70 文件 → 白板：追加一个 image 块",
+        fallback_after = len(bridge("POST", "/whiteboard", body={"action": "get", "conversationId": "__default"}).get("blocks") or [])
+        check("E70 文件 → 白板：追加一个 image 块（落在会话板）",
               added.get("ok") is True and added.get("blocksAdded") == 1
-              and len(after_blocks) == len(before_blocks) + 1 and (after_blocks[-1].get("type") == "image"),
-              (added.get("error"), after_blocks[-1:] ))
+              and len(after_blocks) == len(before_blocks) + 1 and (after_blocks[-1].get("type") == "image")
+              and fallback_after == fallback_before,
+              (added.get("error"), after_blocks[-1:], fallback_before, fallback_after))
 
         # ⑦ 参数错误：启动前回绝
         bad = [

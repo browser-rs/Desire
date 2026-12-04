@@ -12,6 +12,7 @@ python3 tests/check-eval-registry.py
 # 快捷键登记↔菜单使用、toolDefs↔分发分支。都是静态检查，漏一处 = 用的时候才哑。
 python3 tests/video-pro-actions.py
 python3 tests/check-capture-actions.py
+python3 tests/check-instance-targeting.py
 OUT="$(mktemp -d)/puretests"
 SOURCES=(
   apps/macos/Desire/Features/Agent/SkillCandidateCore.swift

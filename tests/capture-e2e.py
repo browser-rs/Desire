@@ -1048,7 +1048,7 @@ def main():
         return 2
     if not activate():
         print("激活自检失败：Desire 不在前台（isActive=false）——整页截图依赖 WKWebView。"
-              "恢复：osascript -e 'tell application \"Desire\" to activate' 后重跑。")
+              "恢复：tools/launch-hermetic.sh --activate 重启实例后重跑。")
         return 2
     origin = start_fixture()
     try:

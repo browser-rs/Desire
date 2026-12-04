@@ -208,6 +208,12 @@
 - 发版矩阵 = `run.sh` + `release-smoke.py` + 当版定向检查；全量只在用户点名时跑。
 - CHANGELOG 只走 `scripts/changelog.py`；发版只在用户说"发"时触发；目测清单随发版说明交付。
 
-## 实施记录
+## 实施记录（2026-12-05 起，分支 `feat/v0.8.92`，只提交未推送）
 
-待用户审定后开分支 `feat/v0.8.92`。
+用户 2026-12-05 审定："本版做"（含件 3、4 的服务器文件存储面）。每件独立验证、独立提交；
+验证只跑与改动相关的检查（件 8 落地后登记进 `tests/targeted.json`），不跑全量。
+
+| 件 | 提交 | 验证 |
+|---|---|---|
+| 规划稿 | `6f092a59` | 三块只读审计（跨设备 / 后端栈 / 测试基建） |
+| 6 只认开发实例 | `test-infra: address only the dev instance` | 静态：`tests/check-instance-targeting.py` 零命中、17 个脚本语法通过；实例上：寻址与守卫 10/10（含"桥开在正式版上 → 拒绝""两个开发实例 → 拒绝"的分支）、按路径激活后 `isActive=true`、`release-smoke.py --quit` 39/39 且经桥退出后进程消失。**未实测**：正式版同时开着时跑套件（当时正式版没开，只验证了分类逻辑）。`zombie-repro.py`、`tools/regression.py`、`tools/crash-restore-probe.sh`、`tools/soak.py` 四个旧脚本只做了语法检查，没有实跑 |

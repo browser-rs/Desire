@@ -12,7 +12,7 @@
   4. 收尾：退出 → 只删除测试窗口的会话文件与索引条目 → 重启，
      断言测试窗口不再出现（用户窗口保留）。
 
-前置：应用以 --automation 运行；终端已获辅助功能权限（AX 菜单用）。
+前置：`tools/launch-hermetic.sh` 起的封闭实例；终端已获辅助功能权限（AX 菜单用）。
 """
 import argparse
 import json
@@ -23,7 +23,8 @@ import time
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from e2e_guard import guard_single_dev_instance
+from e2e_guard import (activate_dev_instance, dev_bundle, dev_pid, guard_single_dev_instance,
+                        instance_data_dir, launch_dev_instance, quit_dev_instance)
 
 BASE = os.environ.get("DESIRE_BASE", "http://127.0.0.1:8799")
 TEST_URL = "https://example.com/?desire-multiwindow-restore=1"
@@ -58,19 +59,11 @@ def wait_bridge(seconds=25):
 
 
 def pid():
-    out = subprocess.run(["pgrep", "-x", "Desire"], capture_output=True, text=True).stdout
-    return int(out.strip().split("\n")[0]) if out.strip() else None
+    return dev_pid(BASE)
 
 
 def app_bundle_path():
-    p = pid()
-    if not p:
-        return None
-    command = subprocess.run(["ps", "-o", "command=", "-p", str(p)],
-                             capture_output=True, text=True).stdout
-    marker = ".app/Contents/MacOS/"
-    index = command.find(marker)
-    return command[:index + len(".app")] if index > -1 else None
+    return dev_bundle(BASE)
 
 
 def keyed_windows():
@@ -79,8 +72,7 @@ def keyed_windows():
 
 
 def quit_app():
-    subprocess.run(["osascript", "-e", 'tell application "Desire" to quit'],
-                   capture_output=True)
+    quit_dev_instance(BASE)
     deadline = time.time() + 15
     while time.time() < deadline:
         if pid() is None:
@@ -89,9 +81,10 @@ def quit_app():
     return pid() is None
 
 
-def launch(bundle):
-    subprocess.run(["open", bundle, "--args", "--automation"], capture_output=True)
-    return wait_bridge(30) is not None
+def launch(bundle, data_dir):
+    # 重启沿用同一个 data-dir 并带上它：不带 = 用用户的真实存储与偏好。
+    return launch_dev_instance(bundle, data_dir, base_url=BASE, wait=30,
+                               background=False) is not None
 
 
 def ensure_ax_tool(repo):
@@ -104,8 +97,7 @@ def ensure_ax_tool(repo):
 
 
 def press_new_window():
-    subprocess.run(["osascript", "-e", 'tell application "Desire" to activate'],
-                   capture_output=True)
+    activate_dev_instance(BASE)
     time.sleep(0.6)
     p = pid()
     for label in ("新建窗口", "New Window"):
@@ -154,6 +146,11 @@ def main():
     if not ensure_ax_tool(repo):
         print("AX 工具编译失败（需要 swiftc 与辅助功能权限）")
         return 2
+    data_dir = instance_data_dir(BASE)
+    if not data_dir:
+        print("实例不是封闭启动（/state.startup.dataDir 为空）：请用 tools/launch-hermetic.sh 启动——"
+              "本脚本会退出并重启应用两次")
+        return 2
     bundle = app_bundle_path()
     if not bundle:
         print("找不到应用 bundle 路径")
@@ -196,7 +193,7 @@ def main():
            windows.get(test_key, {}).get("url"))
 
         ok("优雅退出", quit_app())
-        ok("重启后桥可达", launch(bundle))
+        ok("重启后桥可达", launch(bundle, data_dir))
 
         deadline = time.time() + 30
         restored = {}
@@ -242,7 +239,7 @@ def main():
         if test_key:
             if quit_app():
                 strip_test_session(test_key)
-            launch(bundle)
+            launch(bundle, data_dir)
             deadline = time.time() + 20
             gone = False
             while time.time() < deadline:

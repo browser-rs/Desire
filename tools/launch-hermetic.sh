@@ -83,7 +83,8 @@ open -g "$APP" --args --automation "--data-dir=$DATA"
 
 if [ "$ACTIVATE" = "1" ]; then
   for _ in $(seq 1 20); do
-    osascript -e 'tell application "Desire" to activate' >/dev/null 2>&1 || true
+    # 按路径激活：正式版与开发构建同名，按应用名字激活会点到用户开着的正式版。
+    open -a "$APP" >/dev/null 2>&1 || true
     if curl -s --max-time 1 http://127.0.0.1:8799/state 2>/dev/null | grep -q '"isActive":true'; then
       break
     fi

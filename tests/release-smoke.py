@@ -29,7 +29,7 @@ import urllib.request
 import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from e2e_guard import guard_single_dev_instance
+from e2e_guard import activate_dev_instance, guard_single_dev_instance, quit_dev_instance
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 BRIDGE = "http://127.0.0.1:8799"
@@ -202,7 +202,7 @@ def main():
             if probe.get("result") == "function":
                 break
             time.sleep(0.3)
-        os.system('osascript -e \'tell application "Desire" to activate\' >/dev/null 2>&1')
+        activate_dev_instance()
         # /command 需 key window；activate 是异步的（且锁屏/登录窗下永远拉不起——
         # 实测 2026-10-25：锁屏时 isActive 恒 false，阅读检查全部假阳性）。
         # 等激活真正生效，最多 8s；仍失败 = 环境不可测，显式 SKIP 而非 FAIL。
@@ -525,7 +525,7 @@ def main():
             except Exception:
                 pass
         if args.quit:
-            os.system('osascript -e \'quit app "Desire"\' >/dev/null 2>&1')
+            quit_dev_instance()
 
     # 可选档：agent-eval 桥端探针（v0.8.60 批 4）。--only 过滤到桥端可跑的
     # 两项；非零退出并入失败。

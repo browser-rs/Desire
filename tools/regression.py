@@ -6,7 +6,8 @@ Drives the running browser through its localhost automation bridge
 
 Self-contained: writes the MCP test config, starts local helper servers
 (MCP echo/add + static file server for downloads/pages), relaunches the
-app with --automation, then runs the checks and prints a PASS/FAIL summary.
+app with --automation and a throwaway --data-dir (the installed app is
+never touched), then runs the checks and prints a PASS/FAIL summary.
 
 Usage: python3 tools/regression.py [--keep-app]
 """
@@ -21,11 +22,22 @@ import time
 import urllib.request
 import uuid
 
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(_ROOT, "tests"))
+from e2e_guard import kill_dev_instances, launch_dev_instance  # noqa: E402
+
 BASE = "http://127.0.0.1:8799"
-APP = os.path.expanduser(
-    "~/Library/Developer/Xcode/DerivedData/Desire-cypvzjloyvrfvbcnlbdebkkbubhe"
-    "/Build/Products/Debug/Desire.app"
-)
+def _default_app() -> str:
+    # DerivedData 目录名随工程变，别写死（旧写死的那个目录早已不存在）。
+    import glob
+    found = sorted(glob.glob(os.path.expanduser(
+        "~/Library/Developer/Xcode/DerivedData/Desire-*/Build/Products/Debug/Desire.app")))
+    return found[0] if found else ""
+
+
+APP = os.environ.get("DESIRE_APP") or _default_app()
+# 封闭实例：存储、偏好、MCP 测试配置都落临时目录，不碰用户的真实数据。
+DATA_DIR = tempfile.mkdtemp(prefix="desire-regression-")
 MCP_PORT, FILE_PORT = 8901, 8877  # 8000 is commonly squatted by dev servers
 results = []
 
@@ -130,7 +142,7 @@ def start_file_server(tmpdir):
 def main():
     keep = "--keep-app" in sys.argv
     # 0. Environment: MCP config + local test servers + app relaunch
-    cfg_dir = os.path.expanduser("~/Library/Application Support/Desire/storage")
+    cfg_dir = os.path.join(DATA_DIR, "storage")   # MCP 测试配置写进实例自己的存储
     os.makedirs(cfg_dir, exist_ok=True)
     mcp_cfg = [{"id": str(uuid.uuid4()), "name": "desire-test",
                 "url": f"http://127.0.0.1:{MCP_PORT}/mcp", "isEnabled": True}]
@@ -153,9 +165,9 @@ def main():
     file_srv = start_file_server(tmpdir)
     time.sleep(0.5)
 
-    subprocess.run(["pkill", "-9", "-x", "Desire"], check=False)
+    kill_dev_instances()
     time.sleep(2)
-    subprocess.run(["open", APP, "--args", "--automation"], check=False)
+    launch_dev_instance(APP, DATA_DIR, wait=20)
     deadline = time.time() + 20
     while time.time() < deadline:
         try:
@@ -261,7 +273,7 @@ def main():
         check("back navigation", "step=1" in (meta.get("url") or ""), meta.get("url") or "")
     finally:
         if not keep:
-            subprocess.run(["pkill", "-9", "-x", "Desire"], check=False)
+            kill_dev_instances()
         mcp_proc.terminate()
         print(f"\n{sum(1 for _, ok, _ in results if ok)}/{len(results)} passed")
         sys.exit(0 if all(ok for _, ok, _ in results) else 1)

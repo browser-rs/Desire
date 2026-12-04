@@ -32,7 +32,7 @@
    两次）：`defaults write me.siwi.Desire aiAccessLevel -int 1` +
    `aiFullAccess -bool false`，测完恢复原值（app 退出时 didSet 会用当前值
    覆盖 aiFullAccess，两个键都要还原）。
-5. 收尾：`osascript -e 'quit app "Desire"'` → 还原两个 defaults 键 →
+5. 收尾：经桥退出实例（`curl -s -X POST http://127.0.0.1:8799/app/quit`）→ 还原两个 defaults 键 →
    `pkill -f serve_daemon` → `lsof -nP -iTCP:8877 -iTCP:8880` 确认端口释放。
 
 脚本自身负责：模型档案重定向与还原（并核对）、事件模式复位、测试会话按 id

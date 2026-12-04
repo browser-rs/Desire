@@ -1,13 +1,24 @@
-"""会话激活自检（共享 helper，2026-11-19 终版）。
+"""会话激活自检（共享 helper，2026-11-19 立；v0.8.92 件 6 改为只认开发实例）。
 
-浏览器端点依赖 NSApp.isActive——后台自动化实例（用户在用别的 app）时
-navigate 等静默失效、页面不加载（CI 教训的本地同源）。探针直接读桥
-/state 的 isActive（最准；System Events frontmost 查询在该场景会误报）。
+浏览器端点在未激活的实例上大多可用（2026-12-05 实测：导航 / JS / 新标签 / 截图 /
+合成输入都即时）。`ensure_active` 仍是"这一步需要前台焦点"的入口闸——要 key 窗口的
+步骤（新窗口成为投递目标、真实按键）在后台必然失败，与其静默失败不如明确报错。
+探针读桥 /state 的 isActive（最准；System Events 的 frontmost 查询会误报）。
+
+激活一律走 e2e_guard：按桥所在进程的 bundle 路径 `open -a`，不按应用名字——正式版与
+开发构建同名，按名字会点到用户开着的正式版。
 """
 
 import json
-import subprocess
+import os
+import sys
 import urllib.request
+
+_TESTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _TESTS not in sys.path:
+    sys.path.insert(0, _TESTS)
+
+from e2e_guard import activate_dev_instance as _activate_by_path  # noqa: E402
 
 # 显式禁代理：桥是 127.0.0.1，代理会拦本地回环。
 opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -21,34 +32,16 @@ def is_app_active(base_url: str, timeout: int = 10) -> bool:
 
 
 def ensure_active(base_url: str, timeout: int = 10) -> None:
-    """浏览器依赖用例的入口闸：非前台即抛 RuntimeError 并给恢复指引。"""
+    """依赖前台焦点的步骤的入口闸：非前台即抛 RuntimeError 并给恢复指引。"""
     if not is_app_active(base_url, timeout=timeout):
         raise RuntimeError(
-            "激活自检失败：Desire 不在前台（isActive=false）——浏览器端点将静默失效。"
-            "恢复：osascript -e 'tell application \"Desire\" to activate' 或点击 Desire 窗口后重试")
+            "激活自检失败：Desire 不在前台（isActive=false）——需要 key 窗口的步骤将失败。"
+            "恢复：tools/launch-hermetic.sh --activate 重启实例后重试")
 
 
-def activate_dev_instance():
-    """把**桥所在的那个开发实例**切到前台（按路径激活）。
+def activate_dev_instance(base_url: str = "http://127.0.0.1:8799") -> bool:
+    """把**桥所在的那个开发实例**切到前台（按 bundle 路径激活）。
 
-    安装版与开发版共用 bundle id `me.siwi.Desire`：用户开着安装版时
-    `tell application "Desire" to activate` 会被 LaunchServices 解析到安装版，
-    开发实例仍然 isActive=false（agent-eval 的教训）。这里先用 lsof 找到监听桥端口的
-    进程，按它的 bundle 路径 `open -a`；找不到才退回按名字激活。
-    """
-    try:
-        pid = subprocess.run(["lsof", "-nP", "-iTCP:8799", "-sTCP:LISTEN", "-t"],
-                             capture_output=True, text=True, timeout=10).stdout.strip()
-        command = ""
-        if pid:
-            command = subprocess.run(["ps", "-o", "command=", "-p", pid.splitlines()[0].strip()],
-                                     capture_output=True, text=True, timeout=10).stdout
-            marker = ".app/Contents/MacOS/"
-            if marker in command:
-                subprocess.run(["open", "-a", command.split(marker)[0] + ".app"],
-                               capture_output=True, timeout=10)
-                return
-        subprocess.run(["osascript", "-e", 'tell application "Desire" to activate'],
-                       capture_output=True, timeout=10)
-    except Exception:
-        pass
+    正式版与开发构建同名，按应用名字激活会落到用户开着的正式版上。桥不在开发实例上
+    时返回 False，不退回按名字激活。"""
+    return _activate_by_path(base_url)

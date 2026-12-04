@@ -9,6 +9,10 @@ Requires the app running with --automation (bridge on 8799) and the test
 server on 8877.
 """
 import argparse, json, subprocess, time, urllib.request
+import os, sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tests"))
+from e2e_guard import dev_pid
 
 BRIDGE = "http://127.0.0.1:8799"
 
@@ -20,7 +24,10 @@ def get(path):
     return json.load(urllib.request.urlopen(BRIDGE + path, timeout=30))
 
 def rss_kb():
-    out = subprocess.check_output(["ps", "-o", "rss=", "-p", subprocess.check_output(["pgrep", "-x", "Desire"]).split()[0].decode()])
+    pid = dev_pid(BRIDGE)   # 桥所在的开发实例；正式版与开发构建同名，不能按名字取第一个
+    if pid is None:
+        raise RuntimeError("no dev instance is serving the bridge")
+    out = subprocess.check_output(["ps", "-o", "rss=", "-p", str(pid)])
     return int(out.split()[0])
 
 def main():

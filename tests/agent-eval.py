@@ -1924,6 +1924,7 @@ if _sys_path_dir not in __import__("sys").path:
     __import__("sys").path.insert(0, _sys_path_dir)
 
 from e2e_lib.activation import ensure_active as _ensure_active
+from e2e_guard import activate_dev_instance as _activate_dev_instance
 
 
 def bridge(method, path, body=None):
@@ -3973,29 +3974,12 @@ def fixture_base_url() -> str:
 # ---------- E56–E59：VideoPro 专业剪辑闭环（v0.8.89，本地专属） ----------
 
 def activate_bridge_app(timeout=8):
-    """把桥所在的那个开发实例切到前台，等 /state.isActive 为真（v0.8.91 件 9 抽出；
-    浏览器端点在非激活实例上会挂住）。**按路径激活**：安装版与开发版共用 bundle id
-    `me.siwi.Desire`，`tell application "Desire"` 会被 LaunchServices 解析到
-    安装版（用户正在用时），开发实例仍然 isActive=false。返回是否已在前台。"""
-    try:
-        pid = ""
-        lsof = subprocess.run(["lsof", "-nP", "-iTCP:8799", "-sTCP:LISTEN", "-t"],
-                              capture_output=True, text=True, timeout=10).stdout.strip()
-        if lsof:
-            pid = lsof.splitlines()[0].strip()
-        command = ""
-        if pid:
-            command = subprocess.run(["ps", "-o", "command=", "-p", pid],
-                                     capture_output=True, text=True, timeout=10).stdout
-            marker = ".app/Contents/MacOS/"
-            if marker in command:
-                bundle = command.split(marker)[0] + ".app"
-                subprocess.run(["open", "-a", bundle], capture_output=True, timeout=10)
-        if not pid or "Desire.app" not in command:
-            subprocess.run(["osascript", "-e", 'tell application "Desire" to activate'],
-                           capture_output=True, timeout=10)
-    except Exception:
-        pass
+    """把桥所在的那个开发实例切到前台，等 /state.isActive 为真（v0.8.91 件 9 抽出）。
+
+    按 bundle 路径激活、只认开发实例（v0.8.92 件 6）：正式版与开发构建同名，按应用名字
+    激活会落到用户开着的正式版上；桥不在开发实例上就返回 False，不退回按名字激活。"""
+    if not _activate_dev_instance(BRIDGE):
+        return False
     deadline = time.time() + timeout
     while time.time() < deadline:
         if bridge("GET", "/state").get("isActive"):

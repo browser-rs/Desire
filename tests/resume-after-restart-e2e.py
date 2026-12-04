@@ -50,13 +50,13 @@ def wait_bridge(base, timeout=45):
     return None
 
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from e2e_guard import pids_with_data_dir
+
+
 def instance_pids(data_dir):
-    pids = []
-    for pid in subprocess.run(["pgrep", "-x", "Desire"], capture_output=True, text=True).stdout.split():
-        args = subprocess.run(["ps", "-o", "args=", "-p", pid], capture_output=True, text=True).stdout
-        if f"--data-dir={data_dir}" in args:
-            pids.append(pid)
-    return pids
+    """命令行里带 `--data-dir=<data_dir>` 的进程：只认回自己起的那个实例。"""
+    return pids_with_data_dir(data_dir)
 
 
 def app_bundle(explicit):

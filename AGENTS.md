@@ -323,6 +323,15 @@ Features/Bookmarks/
   agent-eval 把它列为第四项闸门；其余套件只查前三项，**跑完仍要核对偏好文件指纹**
   （`stat` 的修改时间 + `shasum`）。**KVO 挂在非 void 的 setter 上不报错、也没有任何
   通知**——依赖某个观察者兜底之前，先在统一日志里搜 `KVO autonotifying`。
+- **正式版开着是常态，脚本只认开发实例**（2026-12-05，v0.8.92 件 6）：用户日常开着
+  `/Applications` 的正式版、测试起 Debug 构建，两者同名、bundle id 不同（`me.siwi.Desire` /
+  `me.siwi.Desire.debug`）。一切寻址走 `tests/e2e_guard.py`：`activate_dev_instance()` 按桥
+  所在进程的 bundle 路径 `open -a`、`quit_dev_instance()` 走桥、`kill_dev_instances()` 只杀
+  非 `/Applications` 的实例、`launch_dev_instance()` 重启必带 `--data-dir`、
+  `pids_with_data_dir()` 认回自己起的实例。`guard_single_dev_instance()` 不再把正式版算作
+  多实例（只拒绝桥开在正式版上、或多个开发实例）。**不许**写按应用名字发的 AppleScript、
+  `pkill -x Desire`、取「第一个 Desire 进程」——会落到正式版上；
+  `tests/check-instance-targeting.py` 在 `tests/run.sh` 里拦。
 - **CI runner 上应用无法激活**（0.7.0 发版实测：`isActive` 恒 false，
   osascript activate 无效）——**浏览器端点（/navigate /new-tab /execute 等）
   在 CI 上全部挂起**（未激活进程里 WKWebView 创建阻塞）。浏览器依赖的
@@ -1717,9 +1726,10 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   的 allow 列表漏了 `editVideoPro`，工具回执变成 `[User denied this action (editVideoPro).]`、
   回合随即卡在等待——新增工具用例前先把它加进列表。另：**视频/编辑器端点也需要实例被激活**
   （`/new-tab` 非激活会挂住）；已有编辑器会话时命令面（/video/edit）可离线用，所以评估的
-  `ensure_video_editor` 先查会话、没有才激活开标签。激活要按**桥所在实例的 bundle 路径**
-  （`open -a <path>`）——安装版与开发版共用 bundle id，`tell application "Desire"` 会点到
-  安装版。锁屏时（`CGSSessionScreenIsLocked=1`）任何激活都不会成功：先解锁再跑 GUI 类评估。
+  `ensure_video_editor` 先查会话、没有才激活开标签。激活 / 退出 / 强杀一律走
+  `tests/e2e_guard.py`（v0.8.92 件 6：只认开发实例、按 bundle 路径激活、桥退出、重启必带
+  `--data-dir`；`tests/check-instance-targeting.py` 盯着不许按应用名字寻址）——安装版与
+  开发版同名，按名字会点到安装版。锁屏时（`CGSSessionScreenIsLocked=1`）任何激活都不会成功：先解锁再跑 GUI 类评估。
 - **封闭实例会经 AppKit 的窗口位置自动保存写进真实偏好**（2026-11-30 偏好指纹核对逮到）：
   SwiftUI Window 场景的 `frameAutosaveName` 走 `UserDefaults.standard`，绕过 `AppPrefs` 隔离域，
   实例把自己居中的 900×632 覆盖进用户的 `NSWindow Frame main-AppWindow-1`。已在

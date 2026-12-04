@@ -1,43 +1,186 @@
 #!/usr/bin/env python3
-"""破坏性 E2E 的公共守卫（v0.8.53 回归迭代）。
+"""开发实例的唯一寻址入口 + 破坏性 E2E 的公共守卫。
 
-2026-11-12 事故：回归套件运行期间，用户同时打开了 /Applications 的正式版——
-机器上出现两个同名 Desire 实例。后果：① AppleScript/AX 的目标有歧义
-（菜单/activate 可能按到用户的正式版）；② 两个实例共用同一份
-~/Library/Application Support/Desire 用户数据，互相覆盖会话文件。
+2026-11-12 事故：回归套件运行期间，用户同时打开了 /Applications 的正式版——机器上
+出现两个同名 Desire 实例，AppleScript/AX 的目标有歧义，两个实例还共用同一份用户数据。
 
-规矩：所有会退出/重启/驱动应用的 E2E，跑之前必须调用
-`guard_single_dev_instance()`——多实例或"跑的是已安装版"一律拒绝执行。
+2026-12-05 起**并存是常态**：用户日常开着正式版，测试起 Debug 构建（两者的 bundle id
+自 v0.8.91 起不同：`me.siwi.Desire` / `me.siwi.Desire.debug`，偏好与数据天然分开）。
+规矩只有三条：
+
+- **只认开发实例**：按 bundle 路径区分——`/Applications/Desire.app/` 下的是正式版，其余
+  （DerivedData 产物、/tmp 的发版冒烟包）是开发实例。正式版开着不拒绝。
+- **按应用名字一律禁止**：`tell application "Desire"`、`pkill -x Desire`、取"第一个 Desire
+  进程"都会同时命中两个实例，激活/退出/强杀可能落到正式版上。激活走 `open -a <bundle
+  路径>`，退出走桥 `POST /app/quit`，强杀只对开发实例的 pid；重启一律带 `--data-dir`。
+  `tests/check-instance-targeting.py`（在 `tests/run.sh` 里）盯着不许回潮。
+- 测试绝不允许驱动/退出正式版：会退出/重启/强杀应用的 E2E 跑之前必须调用
+  `guard_single_dev_instance()`；它还拒绝"桥开在正式版上"的运行。
 """
 
+import json
+import os
+import signal
 import subprocess
+import time
+import urllib.parse
+import urllib.request
 
 INSTALLED_APP_MARKER = "/Applications/Desire.app/"
+BASE = os.environ.get("DESIRE_BASE", "http://127.0.0.1:8799")
+
+# 桥是 127.0.0.1，显式禁代理（系统代理会拦本地回环）。
+_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def _out(cmd) -> str:
+    return subprocess.run(cmd, capture_output=True, text=True).stdout
 
 
 def desire_pids() -> list[int]:
-    out = subprocess.run(["pgrep", "-x", "Desire"], capture_output=True, text=True).stdout
+    """所有名为 Desire 的进程（正式版 + 开发构建都在内）。"""
+    out = _out(["pgrep", "-x", "Desire"])
     return [int(x) for x in out.split()] if out.strip() else []
 
 
 def process_bundle(pid: int) -> str:
-    command = subprocess.run(["ps", "-o", "command=", "-p", str(pid)],
-                             capture_output=True, text=True).stdout
+    command = _out(["ps", "-o", "command=", "-p", str(pid)])
     marker = ".app/Contents/MacOS/"
     index = command.find(marker)
     return command[:index + len(".app")] if index > -1 else command
 
 
+def process_command(pid: int) -> str:
+    return _out(["ps", "-o", "command=", "-p", str(pid)])
+
+
+def pids_with_data_dir(data_dir: str) -> list[int]:
+    """命令行里带 `--data-dir=<data_dir>` 的进程——重启类套件靠它认回自己起的实例。"""
+    return [p for p in desire_pids() if f"--data-dir={data_dir}" in process_command(p)]
+
+
+def is_installed(pid: int) -> bool:
+    return INSTALLED_APP_MARKER in process_bundle(pid)
+
+
+def dev_instance_pids() -> list[int]:
+    return [p for p in desire_pids() if not is_installed(p)]
+
+
+def bridge_pid(base_url: str = BASE):
+    """监听桥端口的进程；桥没起返回 None。"""
+    port = urllib.parse.urlparse(base_url).port or 80
+    out = _out(["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t"])
+    pids = [int(x) for x in out.split()]
+    return pids[0] if pids else None
+
+
+def dev_pid(base_url: str = BASE):
+    """套件要驱动的那个开发实例：桥所在进程优先；桥在正式版上或没起时退到第一个
+    开发实例，都没有返回 None。"""
+    pid = bridge_pid(base_url)
+    if pid is not None and not is_installed(pid):
+        return pid
+    pids = dev_instance_pids()
+    return pids[0] if pids else None
+
+
+def dev_bundle(base_url: str = BASE):
+    pid = dev_pid(base_url)
+    return process_bundle(pid) if pid else None
+
+
+def state(base_url: str = BASE, timeout: int = 3):
+    with _opener.open(base_url.rstrip("/") + "/state", timeout=timeout) as response:
+        return json.load(response)
+
+
+def wait_bridge(seconds: int = 30, base_url: str = BASE):
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        try:
+            current = state(base_url)
+            if current.get("tabs") is not None:
+                return current
+        except Exception:
+            pass
+        time.sleep(0.5)
+    return None
+
+
+def instance_data_dir(base_url: str = BASE):
+    """封闭实例的 data-dir（`/state.startup.dataDir`）；非封闭启动返回 None。"""
+    try:
+        return (state(base_url).get("startup") or {}).get("dataDir") or None
+    except Exception:
+        return None
+
+
 def guard_single_dev_instance() -> bool:
-    """返回 True = 可以继续；False = 打印原因并拒绝。"""
-    pids = desire_pids()
-    if len(pids) > 1:
-        print(f"拒绝执行：检测到 {len(pids)} 个 Desire 实例（{pids}）。"
-              "多实例会让 AppleScript/AX 目标产生歧义，且共用同一份用户数据——"
-              "请先只保留一个实例（建议保留开发构建）再跑。")
+    """返回 True = 可以继续；False = 打印原因并拒绝。
+
+    正式版开着不算多实例（它不参与测试）；拒绝的只有两种：桥开在正式版上，
+    或者同时有多个开发实例（桥的目标有歧义）。"""
+    bridge = bridge_pid()
+    if bridge is not None and is_installed(bridge):
+        print("拒绝执行：桥开在用户已安装的正式版上（/Applications）——测试绝不允许驱动/退出它。"
+              "请改用开发构建（tools/launch-hermetic.sh 起的实例）。")
         return False
-    if pids and INSTALLED_APP_MARKER in process_bundle(pids[0]):
-        print("拒绝执行：当前运行的是用户已安装的正式版（/Applications）——"
-              "测试绝不允许驱动/退出它。请改用开发构建（xcodebuild 产物）跑套件。")
+    pids = dev_instance_pids()
+    if len(pids) > 1:
+        print(f"拒绝执行：检测到 {len(pids)} 个开发实例（{pids}），桥的目标有歧义——"
+              "请只保留一个开发实例再跑。")
         return False
     return True
+
+
+def activate_dev_instance(base_url: str = BASE) -> bool:
+    """把桥所在的开发实例切到前台（按 bundle 路径 `open -a`）。
+
+    找不到开发实例返回 False——**不退回按应用名字激活**（会点到用户开着的正式版）。"""
+    bundle = dev_bundle(base_url)
+    if not bundle:
+        return False
+    subprocess.run(["open", "-a", bundle], capture_output=True)
+    return True
+
+
+def quit_dev_instance(base_url: str = BASE, timeout: int = 20) -> bool:
+    """经桥优雅退出开发实例（与 ⌘Q 同路径：先 flush 再退出），等到进程消失。"""
+    pid = dev_pid(base_url)
+    if pid is None:
+        return True
+    try:
+        request = urllib.request.Request(base_url.rstrip("/") + "/app/quit", data=b"{}",
+                                         headers={"Content-Type": "application/json"})
+        with _opener.open(request, timeout=8):
+            pass
+    except Exception:
+        pass
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if pid not in desire_pids():
+            return True
+        time.sleep(0.5)
+    return pid not in desire_pids()
+
+
+def kill_dev_instances(sig=signal.SIGKILL) -> list[int]:
+    """只强杀开发实例，返回被杀的 pid。正式版不受影响。"""
+    killed = []
+    for pid in dev_instance_pids():
+        try:
+            os.kill(pid, sig)
+            killed.append(pid)
+        except ProcessLookupError:
+            pass
+    return killed
+
+
+def launch_dev_instance(bundle: str, data_dir: str, base_url: str = BASE,
+                        wait: int = 30, background: bool = True):
+    """重启开发实例：必带 `--data-dir`（封闭存储与偏好），等桥就绪；失败返回 None。"""
+    cmd = ["open"] + (["-g"] if background else []) + \
+        [bundle, "--args", "--automation", f"--data-dir={data_dir}"]
+    subprocess.run(cmd, capture_output=True)
+    return wait_bridge(wait, base_url)

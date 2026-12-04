@@ -29,6 +29,9 @@ import time
 import urllib.parse
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from e2e_guard import activate_dev_instance
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 BRIDGE = "http://127.0.0.1:8799"
 WORK = pathlib.Path(tempfile.mkdtemp(prefix="imagepro-e2e-"))
@@ -79,8 +82,7 @@ def ensure_instance(data_dir=None, allow_inactive=False):
         raise RuntimeError(f"拒绝运行：实例不是封闭实例（startup={startup}）")
     global ACTIVE
     if not st.get("isActive"):
-        subprocess.run(["osascript", "-e", 'tell application "Desire" to activate'],
-                       capture_output=True)
+        activate_dev_instance()
         time.sleep(2)
         st = bridge("GET", "/state")
         ACTIVE = bool(st.get("isActive"))

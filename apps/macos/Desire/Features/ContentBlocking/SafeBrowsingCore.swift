@@ -5,7 +5,7 @@ nonisolated struct PhishingWarning: Error, Sendable, Equatable {
     let url: URL
     /// 命中的注册域（白名单按它记）。
     let domain: String
-    /// 命中的名单源名字（"OpenPhish"…），警告页如实写明来源。
+    /// 命中的名单源名字（"PhishTank"、"fixture"…），警告页如实写明来源。
     let source: String
     let listUpdated: Date
 }
@@ -92,7 +92,7 @@ nonisolated struct RegisteredDomainResolver: Sendable {
 // MARK: - 名单解析
 
 nonisolated enum PhishingListFormat: Sendable, Equatable {
-    /// 每行一个 URL（OpenPhish 社区源）。
+    /// 每行一个 URL（通用文本名单形态；桥的 fixture 用这种）。
     case urlPerLine
     /// 对象数组，每项一个 `url`（PhishTank online-valid.json）。
     case phishTankJSON

@@ -3,7 +3,7 @@ import Foundation
 
 /// 钓鱼防护（Safe Browsing，v0.8.92 件 5；决策稿 `docs/SAFEBROWSING-DECISION.md` 方案 B）。
 ///
-/// 名单是**注册域集合**：启用后每 24 小时从用户打开的名单源下载一次，解析校验后存本地，
+/// 名单是**注册域集合**：启用后每 24 小时用用户填的 PhishTank app key 下载一次，解析校验后存本地，
 /// 导航决策点只做一次内存查表——浏览期间**不发起任何网络请求**。关闭时 `verdict`
 /// 第一步就返回；默认关闭，且启动路径上不做任何事（PSL 只在启用后才在后台解析）。
 /// 名单缺失或超过 7 天未更新 → 不拦任何站（"绝不因为名单缺失而拦站"）。
@@ -12,32 +12,23 @@ final class SafeBrowsingStore: ObservableObject {
     /// 应用级单例（导航决策点、设置页、警告页、桥共用一份）；`AppState` 转发到它。
     static let shared = SafeBrowsingStore()
 
-    /// 名单源。OpenPhish 社区源条款仅限非商业 / 个人研究使用——Desire 保持免费分发，
-    /// 一旦引入营收必须关掉这个源（独立开关就是为这件事留的）；PhishTank 要用户自己
-    /// 免费注册拿 app key，Desire 不内置、也不代用户下载。
+    /// 名单源。只有 PhishTank：它的 FAQ 明写 *"Is it OK to use the API for both commercial
+    /// and non-commercial uses? — Yes, it is OK."*（2026-12-05 复核原文）。代价是用户要自己
+    /// 免费注册 app key（没有 key 每天只能下载几次）——Desire 不内置、也不代用户下载。
+    /// 曾有的 OpenPhish 社区源条款仅限个人 / 非商业使用，Desire 是商业项目，已移除
+    /// （决策稿 §10）。
     nonisolated enum Source: String, CaseIterable, Identifiable, Sendable {
-        case openPhish
         case phishTank
 
         var id: String { rawValue }
-        var name: String { self == .openPhish ? "OpenPhish" : "PhishTank" }
+        var name: String { "PhishTank" }
 
-        static let openPhishURL = URL(string:
-            "https://raw.githubusercontent.com/openphish/public_feed/refs/heads/main/feed.txt")!
+        /// 官网。站点对脚本抓取返回 403，核实不到更深的页面（误报申诉要先进某条记录的
+        /// 详情页，而名单里只有注册域、没有记录 id）——警告页只打开首页让用户自己查。
+        var homepage: URL { URL(string: "https://phishtank.org/")! }
 
         static func phishTankURL(key: String) -> URL? {
             URL(string: "https://data.phishtank.com/data/\(key)/online-valid.json")
-        }
-
-        /// 误报反馈渠道。只放**核实过**的：OpenPhish 官网列出的反馈邮箱是
-        /// report@openphish.com；PhishTank 整站对脚本抓取返回 403，找不到可核实的
-        /// 误报页——不编造链接，警告页改成打开它的官网让用户自己核实。
-        var reportEmail: String? {
-            self == .openPhish ? "report@openphish.com" : nil
-        }
-
-        var homepage: URL {
-            self == .openPhish ? URL(string: "https://openphish.com/")! : URL(string: "https://phishtank.org/")!
         }
 
         static func named(_ name: String) -> Source? {
@@ -92,19 +83,11 @@ final class SafeBrowsingStore: ObservableObject {
             }
         }
     }
-    /// OpenPhish 社区源（无需 key；非商业使用）。
-    @Published var openPhishEnabled: Bool {
-        didSet {
-            guard openPhishEnabled != AppPrefs.defaults.bool(forKey: Self.openPhishKey) else { return }
-            AppPrefs.defaults.set(openPhishEnabled, forKey: Self.openPhishKey)
-            Task { await updateIfNeeded(force: openPhishEnabled) }
-        }
-    }
-    /// PhishTank 的 app key（空 = 该源关闭）。输入是逐字符来的：防抖 1.5 秒再刷新，
-    /// 否则每敲一个字母就带着半截 key 去请求一次。
+    /// PhishTank 的 app key（留空 = 没有名单源，防护处于"未就绪"）。输入是逐字符来的：
+    /// 防抖 1.5 秒再刷新，否则每敲一个字母就带着半截 key 去请求一次。
     @Published var phishTankKey: String {
         didSet {
-            let key = phishTankKey.trimmingCharacters(in: .whitespacesAndNewlines)
+            let key = trimmedKey
             guard key != AppPrefs.defaults.string(forKey: Self.phishTankKeyKey) else { return }
             AppPrefs.defaults.set(key, forKey: Self.phishTankKeyKey)
             keyRefreshTask?.cancel()
@@ -125,7 +108,6 @@ final class SafeBrowsingStore: ObservableObject {
     @Published private(set) var lastWarning: PhishingWarning?
 
     private static let enabledKey = "safeBrowsing.enabled"
-    private static let openPhishKey = "safeBrowsing.openPhish"
     private static let phishTankKeyKey = "safeBrowsing.phishTankKey"
     private static let whitelistKey = "safeBrowsing.whitelist"
     /// 桥注入的 fixture 名单（不落盘、重启即清）。
@@ -144,7 +126,6 @@ final class SafeBrowsingStore: ObservableObject {
     init() {
         let defaults = AppPrefs.defaults
         enabled = defaults.object(forKey: Self.enabledKey) as? Bool ?? false
-        openPhishEnabled = defaults.object(forKey: Self.openPhishKey) as? Bool ?? true
         phishTankKey = defaults.string(forKey: Self.phishTankKeyKey) ?? ""
         whitelist = SafeBrowsingWhitelist()
         if let data = defaults.data(forKey: Self.whitelistKey),
@@ -162,11 +143,13 @@ final class SafeBrowsingStore: ObservableObject {
 
     // MARK: - 查询
 
+    /// 填了 key（去掉首尾空白后非空）才有名单源。
+    private var trimmedKey: String {
+        phishTankKey.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     var enabledSources: [Source] {
-        var sources: [Source] = []
-        if openPhishEnabled { sources.append(.openPhish) }
-        if !phishTankKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { sources.append(.phishTank) }
-        return sources
+        trimmedKey.isEmpty ? [] : [.phishTank]
     }
 
     /// 参与判定的快照键：启用中的源 + fixture。
@@ -194,7 +177,7 @@ final class SafeBrowsingStore: ObservableObject {
             let known = candidateKeys.compactMap { snapshots[$0] }
                 .filter { !$0.domains.isEmpty && $0.updatedAt != .distantPast }
             if let newest = known.map(\.updatedAt).max() { return .stale(newest) }
-            if enabledSources.isEmpty { return .notReady("没有启用任何名单源") }
+            if enabledSources.isEmpty { return .notReady("尚未填写 PhishTank app key") }
             let errors = enabledSources.compactMap { snapshots[$0.rawValue]?.error }
             if !errors.isEmpty { return .notReady(errors.joined(separator: "；")) }
             return .notReady("尚未下载名单")
@@ -250,50 +233,37 @@ final class SafeBrowsingStore: ObservableObject {
         await refresh()
     }
 
-    /// 立即更新：并发的源各下载各的；成功的替换快照，失败的保留上一份并记下原因。
+    /// 立即更新：成功的替换快照，失败的保留上一份并记下原因。
     func refresh() async {
         guard !isUpdating else { return }
         // PSL 还在后台解析：解析完会补一次 updateIfNeeded（见 prepareResolver）。
         guard let resolver else { return }
-        let sources = enabledSources
-        guard !sources.isEmpty else { return }
+        let key = trimmedKey
+        guard !key.isEmpty else { return }
         isUpdating = true
         defer { isUpdating = false }
-        let key = phishTankKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        let userAgent = Self.userAgent
-        await withTaskGroup(of: (Source, Result<Snapshot, FetchFailure>).self) { group in
-            for source in sources {
-                group.addTask {
-                    (source, await Self.fetch(source, phishTankKey: key, userAgent: userAgent,
-                                               resolver: resolver))
-                }
-            }
-            for await (source, result) in group {
-                switch result {
-                case .success(let snapshot):
-                    snapshots[source.rawValue] = snapshot
-                case .failure(let failure):
-                    let reason = failure.reason
-                    if snapshots[source.rawValue] != nil {
-                        snapshots[source.rawValue]?.error = reason
-                    } else {
-                        snapshots[source.rawValue] = Snapshot(domains: [], updatedAt: .distantPast, error: reason)
-                    }
-                }
+        let result = await Self.fetch(phishTankKey: key, userAgent: Self.userAgent, resolver: resolver)
+        let source = Source.phishTank
+        switch result {
+        case .success(let snapshot):
+            snapshots[source.rawValue] = snapshot
+        case .failure(let failure):
+            let reason = failure.reason
+            if snapshots[source.rawValue] != nil {
+                snapshots[source.rawValue]?.error = reason
+            } else {
+                snapshots[source.rawValue] = Snapshot(domains: [], updatedAt: .distantPast, error: reason)
             }
         }
         persistSnapshots()
     }
 
     /// 下载 + 解析 + 校验都在后台线程；校验不过按失败处理，不安装半份名单。
-    private nonisolated static func fetch(_ source: Source, phishTankKey: String, userAgent: String,
+    private nonisolated static func fetch(phishTankKey: String, userAgent: String,
                                           resolver: RegisteredDomainResolver) async -> Result<Snapshot, FetchFailure> {
-        let url: URL?
-        switch source {
-        case .openPhish: url = Source.openPhishURL
-        case .phishTank: url = Source.phishTankURL(key: phishTankKey)
+        guard let url = Source.phishTankURL(key: phishTankKey) else {
+            return .failure(FetchFailure(reason: "PhishTank app key 不是合法的路径片段"))
         }
-        guard let url else { return .failure(FetchFailure(reason: "PhishTank app key 不是合法的路径片段")) }
         var request = URLRequest(url: url)
         request.timeoutInterval = 60
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
@@ -350,8 +320,7 @@ final class SafeBrowsingStore: ObservableObject {
             "health": healthState,
             "isUpdating": isUpdating,
             "resolverReady": resolver != nil,
-            "openPhishEnabled": openPhishEnabled,
-            "phishTankEnabled": !phishTankKey.isEmpty,
+            "phishTankEnabled": !trimmedKey.isEmpty,
             "sources": sources,
             "whitelist": Dictionary(uniqueKeysWithValues:
                 whitelist.active(now: Date()).map { ($0.domain, $0.until.timeIntervalSince1970) }),

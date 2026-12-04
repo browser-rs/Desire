@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// 钓鱼防护（Safe Browsing）设置分区（v0.8.92 件 5）：默认关，打开前就写明"会下载
-/// 什么、不会发什么"；状态、立即更新、名单源、白名单都在这里。
+/// 什么、不会发什么"；状态、立即更新、PhishTank app key、白名单都在这里。
 struct SafeBrowsingSettingsSection: View {
     @ObservedObject var store = SafeBrowsingStore.shared
 
@@ -19,7 +19,7 @@ struct SafeBrowsingSettingsSection: View {
                         systemImage: "exclamationmark.shield",
                         isOn: $store.enabled
                     )
-                    Text("打开后，Desire 会定期（每 24 小时）从下面启用的名单源下载已知的钓鱼站点名单，并在你打开这些站点之前显示警告页。名单只在本机匹配——浏览时不向任何一方发送你访问的网址。名单超过 7 天没更新时自动停止拦截。")
+                    Text("打开后，Desire 会定期（每 24 小时）用下面的 app key 从 PhishTank 下载已知的钓鱼站点名单，并在你打开这些站点之前显示警告页。名单只在本机匹配——浏览时不向任何一方发送你访问的网址。名单超过 7 天没更新时自动停止拦截。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -29,28 +29,24 @@ struct SafeBrowsingSettingsSection: View {
                 statusRow
                 SettingsRowDivider()
 
-                SettingsToggleRow(
-                    "OpenPhish 社区源",
-                    subtitle: "无需 key。条款仅限非商业 / 个人研究使用；Desire 保持免费，一旦引入营收必须关掉它。",
-                    systemImage: "list.bullet",
-                    isOn: $store.openPhishEnabled
-                )
-                SettingsRowDivider()
-
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
                         Image(systemName: "key")
                             .foregroundStyle(.secondary)
                         Text("PhishTank app key")
                         Spacer()
-                        TextField("留空 = 不用这个源", text: $store.phishTankKey)
+                        TextField("留空 = 未就绪，不拦任何站", text: $store.phishTankKey)
                             .textFieldStyle(.roundedBorder)
                             .frame(width: 220)
                             .font(.callout)
                     }
-                    Text("在 phishtank.org 免费注册一个应用后把 key 填进来。名单每小时更新，Desire 每天取一次。")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text("名单来自 PhishTank（Cisco Talos 维护的社区钓鱼名单，免费，允许商业使用）。在 phishtank.org 免费注册并确认邮箱后，「API Information」页会显示你的 app key——填进来才有名单。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Link("phishtank.org", destination: SafeBrowsingStore.Source.phishTank.homepage)
+                            .font(.caption)
+                    }
                 }
                 .padding(.vertical, 2)
                 SettingsRowDivider()

@@ -5,7 +5,8 @@ import Foundation
 extension AutomationServer {
 
     /// 刷新 / 开关 / 注入 fixture 名单 / 模拟"继续访问"。fixture 不落盘、重启即清；
-    /// `ageDays` 用来制造"名单过期"。
+    /// `ageDays` 用来制造"名单过期"。名单源只有 PhishTank、要用户自己的 app key，
+    /// 所以 e2e 不联网：只靠 fixture 名单（没有 key 时没有任何源会去下载）。
     static func safeBrowsingAction(_ body: [String: Any]) async -> [String: Any] {
         let store = SafeBrowsingStore.shared
         switch body["action"] as? String ?? "" {
@@ -29,9 +30,6 @@ extension AutomationServer {
         case "revoke":
             // 设置页"移除"的桥等价：把一个域从白名单里删掉。
             if let domain = body["domain"] as? String { store.revokeWhitelist(domain) }
-        case "sources":
-            // 让 e2e 不依赖网络：先把默认打开的 OpenPhish 源关掉，只用 fixture 名单。
-            if let on = body["openPhish"] as? Bool { store.openPhishEnabled = on }
         case "check":
             // 只读判定（不导航）：断言"拦 / 不拦"不必真的发请求。
             if let raw = body["url"] as? String, let url = URL(string: raw) {

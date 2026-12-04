@@ -33,6 +33,7 @@
    既有错误页组件的视觉。不需要新权限、不需要 Key、不需要后端。
 3. 许可干净：PhishTank 明确允许商用与非商用；OpenPhish 社区源只在"Desire 保持非商业"的
    前提下启用，并在代码里用独立开关注明——一旦引入营收，关掉这一个源即可。
+   （**2026-12-05 §10 修订：Desire 是商业项目，OpenPhish 已移除，PhishTank 是唯一名单源。**）
 
 ## 4. 误拦处置（硬性设计）
 
@@ -105,4 +106,24 @@
 实现落点与 §3 / §5 一致，粒度上的一个后果写明：名单按**注册域**归并，PSL 取含私有域段的
 全表（`foo.github.io` 各自独立），所以不在 PSL 里的建站 / 托管服务（如 `*.craftum.io`）
 一个钓鱼页会让整个注册域被标——警告页有"继续访问"，不是硬拦。
+
+## 10. 商业项目定论（2026-12-05）
+
+§9 把"是否保留 OpenPhish 预设源"留给项目所有者；同日明确：**Desire 是商业项目**。结论：
+
+- **OpenPhish 社区源移除**。条款（§9 第二条）只允许个人 / 非商业用途并禁止再分发，商业
+  产品不能用；付费的 OpenPhish Premium 不在考虑范围（本功能不引入按量成本）。代码、设置页、
+  桥、E2E 一并删掉，不再保留"独立开关"这种对冲。
+- **PhishTank 是唯一的名单源**，许可这次核到了原文（`https://phishtank.net/faq.php`）：
+  "Is it OK to use the API for both commercial and non-commercial uses? — Yes, it is OK." 与
+  "PhishTank is free to everyone, both the website and the data (via the API)."。代价是每个
+  用户要自己免费注册 app key（developer_info.php：没有 key「每天只能下载几次」，所以它做不了
+  内置源）；没填 key 时功能显示"未就绪"、不拦任何站，设置页写明怎么拿 key。
+- 其他候选不采用：Google Safe Browsing API 仅限非商业（§2），商业用途对应的是 Web Risk
+  （按量付费 + 用户自带 Google Cloud Key），体量与成本模型都不属于本功能，留作以后的
+  可选项；聚合型仓库（GitHub 上的钓鱼域名合集）多标注 MIT，但上游数据来自 OpenPhish /
+  PhishTank 等各有条款的源，聚合者的许可覆盖不了上游，不采用。
+- 误报处置随之简化：警告页只剩「在 PhishTank 核实」（打开官网，见 §9 第三条）。
+
+复测：`bash tests/run-targeted.sh --no-activate safebrowsing` 37/37；harness 4644/0。
 

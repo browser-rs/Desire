@@ -645,12 +645,18 @@ Features/Bookmarks/
   未更新一律放行——"绝不因为名单缺失而拦站"；关闭时 `verdict` 第一步就返回，启动路径
   零动作（348KB 的 PSL 只在启用后才在后台解析，perf-probe 的启动数字因此不变）。注册域用
   随包的 Public Suffix List 全表（含私有域段：`foo.github.io` 各自独立）；不在 PSL 里的
-  建站服务会被整域标记，这是决策稿选的粒度（警告页有"继续访问"）。名单源的条款要逐个核
-  （12-05：OpenPhish 写的是"仅供个人使用"并禁止再分发，社区源现在跳转到 GitHub
-  `openphish/public_feed`；PhishTank 要 app key + 描述性 UA）。**不要编造报告 / 反馈链接**
-  ——PhishTank 整站对脚本 403，核实不了的渠道就不放。纯逻辑在 `SafeBrowsingCore.swift`
-  （harness 52 项）；e2e `bash tests/run-targeted.sh safebrowsing`（35 项、4 秒、不联网：
-  名单源关掉，桥 `/safebrowsing` 注入 fixture 名单，`check {url}` 做只读判定）。
+  建站服务会被整域标记，这是决策稿选的粒度（警告页有"继续访问"）。**Desire 是商业项目，
+  名单源的许可必须允许商用**（用户 2026-12-05 明示）：OpenPhish 社区源条款仅限个人 /
+  非商业并禁止再分发，**已移除，不要再加回来**；PhishTank 的 FAQ 明写「Is it OK to use
+  the API for both commercial and non-commercial uses? — Yes, it is OK.」（12-05 复核原文，
+  `https://phishtank.net/faq.php`），代价是要用户自己的 app key——没有 key「每天只能下载
+  几次」，所以它做不了内置源；请求还必须带描述性 UA（developer_info.php 原文）。Google
+  Safe Browsing API 同样仅限非商业（商业要 Web Risk，按量付费），不进本功能。**不要编造
+  报告 / 反馈链接**——PhishTank 整站对脚本 403（curl 一律 403，要核实内容用远程抓取），
+  核实不了的渠道就不放。纯逻辑在 `SafeBrowsingCore.swift`
+  （harness 52 项）；e2e `bash tests/run-targeted.sh --no-activate safebrowsing`（37 项、
+  几秒、不联网：没填 key 就没有任何源，桥 `/safebrowsing` 注入 fixture 名单，`check {url}`
+  做只读判定；**真实导航一段在后台实例上就能跑，整个检查不抢前台**，安装版开着也可以跑）。
 - **插件系统归一（2026-09-28，档位 B）**：历史上三次平行尝试（Plugin 7/5 →
   SafariExtension 7/9 → 0.3.3 给 Plugin 加 msex 装载器），现只保留 **Plugin
   系统**（`Features/UserScripts/`）——`Features/Extensions/`（SafariExtension

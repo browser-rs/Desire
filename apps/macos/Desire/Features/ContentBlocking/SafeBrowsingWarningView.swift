@@ -46,14 +46,16 @@ struct SafeBrowsingWarningView: View {
                     .buttonStyle(.bordered)
 
                 ForEach(sources, id: \.rawValue) { source in
-                    Button(source.reportEmail == nil ? "在 \(source.name) 核实" : "报告误判") {
-                        report(to: source)
+                    Button("在 \(source.name) 核实") {
+                        // 只打开名单源的官网：它的误报申诉要先进入某条记录的详情页，而名单里
+                        // 只有注册域、没有记录 id——不编造更深的链接。
+                        NSWorkspace.shared.open(source.homepage)
                     }
                     .buttonStyle(.bordered)
                 }
             }
 
-            Text("名单由社区维护，可能有误判或滞后。可以在设置 → 隐私里关闭钓鱼防护。")
+            Text("名单由 PhishTank 社区维护，免费使用、允许商业项目接入，可能有误判或滞后。可以在设置 → 隐私里关闭钓鱼防护。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -76,17 +78,5 @@ struct SafeBrowsingWarningView: View {
         tab.browser.lastError = nil
         tab.urlString = warning.url.absoluteString
         tab.browser.webView.load(URLRequest(url: warning.url))
-    }
-
-    /// 有反馈邮箱的源：预填"误报 + 域名"的邮件；没有的打开该源官网让用户自己核实。
-    private func report(to source: SafeBrowsingStore.Source) {
-        if let email = source.reportEmail,
-           let subject = "False positive report: \(warning.domain)"
-               .addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-           let url = URL(string: "mailto:\(email)?subject=\(subject)") {
-            NSWorkspace.shared.open(url)
-        } else {
-            NSWorkspace.shared.open(source.homepage)
-        }
     }
 }

@@ -2,7 +2,8 @@
 """钓鱼防护（Safe Browsing，v0.8.92 件 5）E2E：决策稿 §6 的验收口径，全部走桥、不依赖网络。
 
 覆盖：
-  1) 默认关闭：`/diag/health` 的 `safeBrowsing == "off"`；关闭时名单在也不拦；
+  1) 默认关闭：`/diag/health` 的 `safeBrowsing == "off"`；没填 app key 就没有名单源；
+     关闭时名单在也不拦；打开但没名单时未就绪原因写明缺 key；
   2) 注入 fixture 名单 → ready；名单内的注册域及其子域被判警告，未列出的、
      后缀伪装的、非 http(s)、IP 字面量、本地主机一律放行；
   3) 真实导航到名单内主机：在决策点被取消（页面地址不变、不进入加载态）并挂上警告；
@@ -10,10 +11,11 @@
   5) 名单 8 天未更新 → stale 且不拦；清掉名单 → notReady 且不拦；
   6) 再关闭 → off。
 
-前置：**封闭实例**（开关与白名单写的是隔离偏好域）；名单源全部关掉，全程不发网络请求。
-第 3 段需要浏览器端点（实例在前台）；实例激活不了时该段跳过并以退出码 2 结束——
-显示器休眠 / 会话锁定时的跳过不是产品失败。
-用法：python3 tests/safebrowsing-e2e.py    （或 bash tests/run-targeted.sh safebrowsing）
+前置：**封闭实例**（开关与白名单写的是隔离偏好域）；名单源只有 PhishTank、要用户自己的
+app key——没填 key 就没有任何源，全程不发网络请求。
+第 3 段需要浏览器端点：不抢前台，按后台实例直接试（`--no-activate` 即可）；显示器休眠 /
+会话锁定时该段跳过——这不是产品失败，解锁后复测。
+用法：python3 tests/safebrowsing-e2e.py    （或 bash tests/run-targeted.sh --no-activate safebrowsing）
 """
 
 import json
@@ -23,7 +25,7 @@ import time
 import urllib.request
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from e2e_guard import activate_dev_instance, guard_single_dev_instance, instance_data_dir, state  # noqa: E402
+from e2e_guard import guard_single_dev_instance, instance_data_dir, state  # noqa: E402
 
 BASE = "http://127.0.0.1:8799"
 checks = []
@@ -62,8 +64,10 @@ def main() -> int:
     health = call("GET", "/diag/health")
     ok("默认关闭：/diag/health safeBrowsing == off", health.get("safeBrowsing") == "off", health.get("safeBrowsing"))
     ok("默认关闭：enabled == false", call("GET", "/safebrowsing").get("enabled") is False)
-    # 关掉默认源（全程不联网），名单在但开关关着 → 仍然不拦
-    sb("sources", openPhish=False)
+    # 名单源只有 PhishTank 且要用户自己的 app key：没填 key 就没有源、不会联网。
+    base = call("GET", "/safebrowsing")
+    ok("没填 app key → 没有名单源", base.get("phishTankEnabled") is False and not base.get("sources"),
+       base.get("sources"))
     sb("fixture", domains=[BAD])
     ok("关闭时名单在也不拦", verdict(f"https://{BAD}/") == "allow")
     ok("关闭时 /diag/health 仍是 off", call("GET", "/diag/health").get("safeBrowsing") == "off")
@@ -72,6 +76,7 @@ def main() -> int:
     sb("clearFixture")
     s = sb("enable")
     ok("打开后没有名单源 → notReady", s.get("enabled") is True and s.get("health") == "notReady", s.get("health"))
+    ok("未就绪原因写明还缺 app key", "app key" in (s.get("stateDetail") or ""), s.get("stateDetail"))
     ok("/diag/health → notReady", call("GET", "/diag/health").get("safeBrowsing") == "notReady")
     ok("名单缺失 → 不拦", verdict(f"https://{BAD}/") == "allow")
 
@@ -103,9 +108,11 @@ def main() -> int:
         ok(label, verdict(url) == want)
 
     # ── 3. 真实导航（需要浏览器端点）──
-    if not state().get("isActive"):
-        activate_dev_instance()
-    if state().get("isActive"):
+    # 实例不在前台也先试：显示器亮着、会话没锁时，后台实例的导航 / executeJS 都能跑
+    # （2026-12-05 实测），不必抢前台。真正跑不动（显示器休眠 / 会话锁定）时浏览器端点
+    # 会挂到超时——跳过这一段，其余断言照常出结论。
+    blocked = f"https://{BAD}/signin"
+    try:
         fixture = pathlib.Path(instance_data_dir()) / "safebrowsing-ok.html"
         fixture.write_text("<!doctype html><title>SB-OK</title><body>local fixture</body>", encoding="utf-8")
         local = fixture.as_uri()
@@ -115,7 +122,6 @@ def main() -> int:
         ok("前置：本地 fixture 页已加载", before == local, before)
 
         sb("clearWarnings")
-        blocked = f"https://{BAD}/signin"
         call("POST", "/navigate", {"url": blocked})
         time.sleep(1.5)
         s = call("GET", "/safebrowsing")
@@ -125,19 +131,21 @@ def main() -> int:
         ok("导航在决策点被取消：页面地址不变", after == local, after)
         tab = (state().get("tabs") or [{}])[state().get("selected", 0)]
         ok("不进入加载态", tab.get("loading") is False, tab.get("loading"))
+    except OSError as exc:
+        # URLError / 超时 / 连接重置都是 OSError 的子类。
+        print(f"△ 跳过：浏览器端点无响应（{exc.__class__.__name__}）——真实导航一段未跑"
+              "（显示器休眠 / 会话锁定时不是产品失败）")
 
-        # ── 4. 继续访问（7 天白名单）与移除 ──
-        sb("proceed", domain=BAD)
-        s = call("GET", "/safebrowsing")
-        expiry = (s.get("whitelist") or {}).get(BAD)
-        days = (expiry - time.time()) / 86400 if expiry else 0
-        ok("继续访问 → 白名单记下注册域，有效期约 7 天", 6.9 <= days <= 7.1, days)
-        ok("白名单内 → 同一地址放行", verdict(blocked) == "allow")
-        ok("白名单按注册域：子域也放行", verdict(f"https://login.{BAD}/") == "allow")
-        sb("revoke", domain=BAD)
-        ok("移除后恢复拦截", verdict(blocked) == "warn")
-    else:
-        print("△ 跳过：实例激活不了（显示器休眠 / 会话锁定）——真实导航一段未跑")
+    # ── 4. 继续访问（7 天白名单）与移除（只需要桥）──
+    sb("proceed", domain=BAD)
+    s = call("GET", "/safebrowsing")
+    expiry = (s.get("whitelist") or {}).get(BAD)
+    days = (expiry - time.time()) / 86400 if expiry else 0
+    ok("继续访问 → 白名单记下注册域，有效期约 7 天", 6.9 <= days <= 7.1, days)
+    ok("白名单内 → 同一地址放行", verdict(blocked) == "allow")
+    ok("白名单按注册域：子域也放行", verdict(f"https://login.{BAD}/") == "allow")
+    sb("revoke", domain=BAD)
+    ok("移除后恢复拦截", verdict(blocked) == "warn")
 
     # ── 5. 过期与缺失 ──
     s = sb("fixture", domains=[BAD], ageDays=8)

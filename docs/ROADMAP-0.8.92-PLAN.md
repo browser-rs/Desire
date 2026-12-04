@@ -104,8 +104,9 @@
   `RegisteredDomain`（随包带 Public Suffix 列表）；导航决策点查表（与 beforeunload 探针
   同处，只拦主框架）；警告页三动作（返回 / 继续访问本站 7 天 / 报告误判）；设置开关默认关 +
   开启时说明；`/diag/health` 报 `safeBrowsing` 状态；桥 `/safebrowsing`（状态 / 刷新 /
-  注入 fixture 名单）。名单源：PhishTank（需免费注册的 key，设置页填写；数据许可在立项时
-  向官方页面再确认一次）+ OpenPhish 社区源（非商业，独立开关）。
+  注入 fixture 名单）。名单源：只有 PhishTank（需免费注册的 key，设置页填写；FAQ 明确允许
+  商用与非商用）。原计划的 OpenPhish 社区源因条款仅限个人 / 非商业、而 Desire 是商业项目，
+  已移除（决策稿 §10）。
 - **验收**：决策稿 §6 五条；harness——域名规范化（大小写、尾点、端口、IDN、子域、PSL
   边界）、白名单合并、过期判定；`tests/safebrowsing-e2e.py`；perf-probe 的导航守卫不回退。
 
@@ -198,7 +199,8 @@
 
 - **blob 是新的服务器存储面**（磁盘、备份、清理）：限额 / 过期 / 按账号隔离是硬要求。
 - **凭据同步的安全责任**：同步密钥由账号密码托管，开启时必须把这一点说明白。
-- **名单源许可**：PhishTank 数据许可待向官方确认；OpenPhish 社区源仅限非商业。
+- **名单源许可**：PhishTank FAQ 明确允许商用与非商用（12-05 核到原文）；OpenPhish 仅限
+  非商业，已移除（决策稿 §10）。
 - **借用焦点时的输入体验**：用户正在输入时被借走；无头档依赖私有接口，不成立就不做。
 - **iOS 没有测试 target**：只能靠 CI 构建检查 + 人工目测。
 
@@ -221,4 +223,5 @@
 | 9 桥输出 + perf-probe 口径 | `fix: hermetic bridge outputs and Release perf probe` | Debug 与 Release 各构建一次零警告（均为增量构建：Debug 只对改动文件下结论，Release 是整模块重编）。桥输出：后台封闭实例上整页 PDF / `/screenshot` / 面板快照 / 记忆导出都落 `<dataDir>/Automation/`，跑完主目录 `~/desire_*` 为 0；主目录里 01:29 那个来源不明的 `desire_fullpage.pdf` 由源码确认是桥写的 fixture 页（内容 `band 0 | band 1`），已删。perf-probe：默认 Release 口径 **7/7**（首窗 231ms / 审计 429ms，预算 700ms；41 标签恢复 42ms；懒建意外建 0）。**首次在安装版开着时跑同 bundle id 的 Release 测试实例**：封闭四项成立、真实偏好里活动档案与钥匙串未变；但测试实例退出后前台自动切回安装版，1.8 秒后安装版经"退出"菜单动作退出（用户输入，见 AGENTS.md 条目）。**偏离计划**：`perf-probe --release --strict` 写成了默认即 Release 口径（`--config debug` 只 WARN），`--strict` 参数取消。**未实测**：`release` 与 `capture` 两个改动面在封闭实例上的整轮（改用上面的单端点验证 + 后台实例，避免再占前台） |
 | 10 后端本地开发栈 | `build(backend): local dev stack, clippy gate, CI with MySQL and images` | 静态：compose 与 ci.yml 的 YAML 解析通过、脚本 `bash -n`、没有 docker 的机器上 `dev-stack.sh` 的提示路径实跑。Rust：`fmt` 干净、`clippy -D warnings` 0——存量 17 条 lint（clippy 此前从未跑过），14 条机械修掉（嵌套 if / 多余引用 / 文档缩进 / 复杂类型别名 / 撞名方法改 `parse` / 打印字面量），3 条带理由豁免（axum `Response` 作 Err ×2、8 参数的连接处理函数）；`cargo test` 29/29、`cargo build` 通过。**未实测**：本机没有 docker compose（Apple `container` CLI 装了但系统服务未启动、没有 compose 子命令）——`up` / `reset`、迁移计数、`api-db-e2e.py` 与 `sync-conflict-e2e.py` 在本地栈上通过、`Dockerfile.api` 的改动都只做了静态核对；CI 的 rust job（MySQL 服务 / 迁移计数 / DB 级 E2E）与 image job（构建并试跑两个镜像）要推送后才见分晓。**偏离计划**：默认 compose 只起 MySQL + Redis，迁移与 API 跑宿主机 `cargo run`（增量构建快、能直接调试；"迁移一次性容器 → API 容器"放 `--profile image`）；`sync-conflict-e2e.py` 需要两个 Desire 应用实例，进不了 ubuntu CI，留在本地栈 |
 | 11 欠账复测与文档更正 | `docs: …` + `fix(dpp): …` + `test(agent-eval): …`（三笔） | **三条欠账全部定性**。MUSCLE4 提醒完成两条 = 测试级联（见件 8）。**E11 / E67**：解锁后复测照样超时，现场是一张待批的 `pageExtract`——五个本地浏览器用例（E11 / E67 / E69 / E70 / E71）都不自己设访问档，以前接着 190 跑继承了完全访问，`--fresh` 清空偏好域后回到确认档；补 `ensure_full_access()` 后 E67 62/62、E69 61/61、E70 65/65、E71 69/69。E11 随后暴露**产品回归**：`pageExtract` 的结果信封自 `cbf0ad35` 起是 `{items, truncated, …}` 对象，出板解析器只认裸数组，`whiteboard from:"extract"` 一直报"先调用 pageExtract"——`WhiteboardExtract` 改为两种信封都认（harness 新增 7 条），E11 43/43。我一度把超时归因于显示器休眠（05:44 那次确实与锁屏重合），是错的，已在 AGENTS.md 更正。文档五处：后台端点结论改写（未激活但屏幕亮着 → 可跑；显示器休眠 / 锁定 → 不可跑）、同步 OpenAPI 的域清单补全为 16 个；Rust 镜像版本（件 10）、"共用 bundle id"（件 6）已改；"默认服务器地址写错"一条在 AGENTS.md 里已不存在，无需处理 |
-| 5 Safe Browsing（B 案） | `feat(safebrowsing): phishing list protection, off by default` | harness 4637/0（新增 52 项：注册域——大小写 / 尾点 / 子域 / `co.uk` / 通配 `*.ck` / 例外 `!www.ck` / 私有域段 / IDN punycode / IP / 单标签；三种名单格式解析与 99% 可解析率、条目下限校验；白名单；判定）。`bash tests/run-targeted.sh safebrowsing` **35/35**（4 秒，不联网）：默认关闭、四态切换、名单内注册域与子域警告、后缀伪装 / 非 http(s) / IP / 本地主机放行、**真实导航在决策点被取消并挂上警告**、继续访问 7 天白名单与移除、过期与缺失不拦。Debug 与 Release 各构建一次零警告；perf-probe Debug 档 7/7，启动与导航守卫数字与改动前一致（首窗 210ms / 审计 402ms / 恢复 45ms）。第一轮 e2e 26/35 抓到一个真 bug："最近更新时间 / 是否有过名单"只在启用的源里取，fixture 名单被判成过期而放行——改为从有效期内的快照取。**偏离决策稿**：见 `SAFEBROWSING-DECISION.md` §9（OpenPhish 社区源地址变更与更严的条款、"报告误判"只放核实得掉的渠道）。**未做**：真实源的一次下载（OpenPhish / PhishTank 都没在实例里真跑过——e2e 刻意不联网）、设置分区与警告页的目测、Release 口径的 perf-probe。**待项目所有者定**：是否保留 OpenPhish 作为预设源（条款写的是"仅供个人使用"） |
+| 5 Safe Browsing（B 案） | `feat(safebrowsing): phishing list protection, off by default` | harness 4637/0（新增 52 项：注册域——大小写 / 尾点 / 子域 / `co.uk` / 通配 `*.ck` / 例外 `!www.ck` / 私有域段 / IDN punycode / IP / 单标签；三种名单格式解析与 99% 可解析率、条目下限校验；白名单；判定）。`bash tests/run-targeted.sh safebrowsing` **35/35**（4 秒，不联网）：默认关闭、四态切换、名单内注册域与子域警告、后缀伪装 / 非 http(s) / IP / 本地主机放行、**真实导航在决策点被取消并挂上警告**、继续访问 7 天白名单与移除、过期与缺失不拦。Debug 与 Release 各构建一次零警告；perf-probe Debug 档 7/7，启动与导航守卫数字与改动前一致（首窗 210ms / 审计 402ms / 恢复 45ms）。第一轮 e2e 26/35 抓到一个真 bug："最近更新时间 / 是否有过名单"只在启用的源里取，fixture 名单被判成过期而放行——改为从有效期内的快照取。**偏离决策稿**：见 `SAFEBROWSING-DECISION.md` §9（OpenPhish 社区源地址变更与更严的条款、"报告误判"只放核实得掉的渠道）。**未做**：真实源的一次下载（PhishTank 没在实例里真跑过——e2e 刻意不联网）、设置分区与警告页的目测、Release 口径的 perf-probe。**2026-12-05 定论**：Desire 是商业项目，OpenPhish 预设源移除，PhishTank 是唯一名单源（FAQ 明确允许商用，决策稿 §10）；复测 `bash tests/run-targeted.sh --no-activate safebrowsing` **37/37**、harness 4644/0、Debug 零警告。e2e 的"真实导航"一段改为不抢前台（按后台实例直接试），安装版开着也能跑 |
+| 件 10 验收补齐（真库） | `fix(sync): make the garbage collection finish its pruning steps` + `fix(build): name the binary when running desire-api` + `docs(backend): …`（三笔） | 用用户 homelab k8s 集群的 MySQL 8.4.10 / Redis 8.8（专用库 `desire_e2e_092`，用完删）：空库迁移 **22/22**（26 张表）、`tests/api-db-e2e.py` **15/15**、迁移幂等。`tools/api-sync-gc-smoke.py` 第一轮抓到**线上 bug**：真跑 `/sync/gc` 500（`sync_pull_cursors` 没有 `id` 列），v0.8.81 起每轮 GC 在删完各域墓碑后中断，审计修剪 / 游标上限 / 过期游标清理从未执行；修后冒烟 25/25（新增上限与审计修剪 5 条断言——其中一条又抓到我改写语句时的绑定顺序错误）。另一处：`cargo run -q -p desire-api` 缺 `--bin`，`dev-stack.sh up` 与 CI rust job 都会直接失败。**仍未实测**：两个 Docker 镜像的构建与试跑、CI 的 rust / image job（要推送） |

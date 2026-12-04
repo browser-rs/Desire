@@ -16817,7 +16817,7 @@ do {
     eq("白名单：仍在有效期内的条目", whitelist.active(now: now).map(\.domain), ["a.com"])
 
     // 判定
-    let lists: [(name: String, domains: Set<String>)] = [("OpenPhish", ["badtwo.co.uk", "shared.pages.dev"])]
+    let lists: [(name: String, domains: Set<String>)] = [("PhishTank", ["badtwo.co.uk", "shared.pages.dev"])]
     func verdict(_ string: String, enabled: Bool = true, last: Date? = now,
                  whitelisted: SafeBrowsingWhitelist = SafeBrowsingWhitelist()) -> SafeBrowsingVerdict {
         SafeBrowsingPolicy.verdict(url: URL(string: string)!, enabled: enabled, lists: lists,
@@ -16834,7 +16834,7 @@ do {
     }
     eq("判定：警告记下注册域", hit.domain, "badtwo.co.uk")
     eq("判定：警告记下原始 URL", hit.url.absoluteString, "https://login.badtwo.co.uk/signin?a=1")
-    eq("判定：警告写明来源", hit.source, "OpenPhish")
+    eq("判定：警告写明来源", hit.source, "PhishTank")
     eq("判定：警告带名单更新时间", hit.listUpdated, now)
     check("判定：未列出的域名 → 放行", verdict("https://good.example.com/") == .allow)
     check("判定：非 http(s) → 放行", verdict("desire://performance") == .allow)
@@ -16845,10 +16845,11 @@ do {
     check("判定：白名单内 → 放行", verdict("https://badtwo.co.uk/", whitelisted: allowed) == .allow)
     let both = SafeBrowsingPolicy.verdict(
         url: URL(string: "https://badtwo.co.uk/")!, enabled: true,
-        lists: [("PhishTank", ["badtwo.co.uk"]), ("OpenPhish", ["badtwo.co.uk"])],
+        lists: [("fixture", ["badtwo.co.uk"]), ("PhishTank", ["badtwo.co.uk"])],
         lastUpdated: now, whitelist: SafeBrowsingWhitelist(), resolver: resolver, now: now)
     guard case .warn(let multi) = both else { check("判定：多源同时命中", false); throw NSError(domain: "verdict", code: 2) }
-    eq("判定：多源命中时来源都写上", multi.source, "OpenPhish + PhishTank")
+    // 来源名按字典序列出（大写在小写前），与名单传入顺序无关。
+    eq("判定：多源命中时来源都写上", multi.source, "PhishTank + fixture")
     eq("判定：7 天过期常量", SafeBrowsingPolicy.staleAfter, 7 * 86400)
     eq("判定：24 小时更新间隔常量", SafeBrowsingPolicy.updateInterval, 24 * 3600)
 }

@@ -129,7 +129,7 @@ nonisolated enum SettingsSearch {
         .init(id: "privacy.filters", section: "privacy", title: "Filter Lists",
               keywords: ["过滤列表", "EasyList", "filter", "ads"]),
         .init(id: "privacy.safeBrowsing", section: "privacy", title: "Phishing Protection",
-              keywords: ["钓鱼", "安全浏览", "恶意网站", "phishing", "safe browsing", "openphish", "phishtank"]),
+              keywords: ["钓鱼", "安全浏览", "恶意网站", "phishing", "safe browsing", "phishtank"]),
         .init(id: "privacy.cookies", section: "privacy", title: "Cookies",
               keywords: ["Cookie", "网站数据", "cookies"]),
         .init(id: "privacy.permissions", section: "privacy", title: "Site Permissions",

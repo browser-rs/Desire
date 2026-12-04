@@ -1783,7 +1783,9 @@ try {
                     detail: (dict["detail"] as? String ?? "").prefix(240).description)
                 return
             } else if message.name == "pageContextMenu", let dict = message.body as? [String: Any] {
-                // 右键增强（v0.8.31 批次一）：图片/链接/选区定制菜单。
+                // 右键增强（v0.8.31 批次一）：图片/链接/选区/页面空白处定制菜单。
+                // 脚本在派发末尾才上报——页面自己处理过（preventDefault /
+                // stopPropagation）的到不了这里。
                 let info = PageContextMenu.Info(
                     imageUrl: dict["imageUrl"] as? String ?? "",
                     linkUrl: dict["linkUrl"] as? String ?? "",
@@ -1791,7 +1793,8 @@ try {
                     selection: dict["selection"] as? String ?? "",
                     screenX: (dict["screenX"] as? NSNumber)?.doubleValue ?? 0,
                     screenY: (dict["screenY"] as? NSNumber)?.doubleValue ?? 0,
-                    pageUrl: dict["pageUrl"] as? String ?? "")
+                    pageUrl: dict["pageUrl"] as? String ?? "",
+                    trusted: (dict["trusted"] as? NSNumber)?.boolValue ?? true)
                 PageContextMenu.show(info)
                 return
             } else if message.name == "superDragLink", let dict = message.body as? [String: Any] {

@@ -1176,7 +1176,7 @@ case ("GET", "/state"):
                         imageUrl: info.imageUrl, linkUrl: info.linkUrl, linkText: info.linkText,
                         selection: info.selection, pageUrl: info.pageUrl))
                     return ["imageUrl": info.imageUrl, "linkUrl": info.linkUrl, "linkText": info.linkText,
-                            "selection": info.selection, "pageUrl": info.pageUrl,
+                            "selection": info.selection, "pageUrl": info.pageUrl, "trusted": info.trusted,
                             "ids": PageContextMenuModel.ids(for: entries)]
                 }
                 return try Self.json(["dryRun": PageContextMenu.dryRun, "targets": rows])

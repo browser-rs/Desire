@@ -23,6 +23,10 @@ enum PageContextMenu {
         var screenX: Double
         var screenY: Double
         var pageUrl: String
+        /// 真用户的事件（isTrusted）。脚本合成的事件只进干跑记录、不弹菜单——
+        /// 菜单是模态跟踪，Agent 的 executeJS / 页面脚本合成的 contextmenu 把它
+        /// 弹出来，主队列就停摆。
+        var trusted: Bool = true
 
         var hasImage: Bool { !imageUrl.isEmpty }
         var hasLink: Bool { !linkUrl.isEmpty }
@@ -33,6 +37,7 @@ enum PageContextMenu {
 
     /// 自动化干跑（仅桥 `POST /contextmenu/dryrun` 置位）：菜单是模态跟踪，无人值守
     /// 下弹出就会挂住主线程——干跑时只把上报的目标记进 `recorded`，不弹菜单。
+    /// 页面自己处理过的右键到不了这里（注入脚本在派发末尾才上报）。
     static var dryRun = false
     static private(set) var recorded: [Info] = []
 
@@ -46,6 +51,7 @@ enum PageContextMenu {
             if recorded.count > 32 { recorded.removeFirst() }
             return
         }
+        guard info.trusted else { return }
         let model = PageContextMenuModel.Info(imageUrl: info.imageUrl, linkUrl: info.linkUrl,
                                               linkText: info.linkText, selection: info.selection,
                                               pageUrl: info.pageUrl)

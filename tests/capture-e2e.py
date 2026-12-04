@@ -831,9 +831,11 @@ def test_contextmenu(origin):
     index = open_tab(f"{origin}/menu")
     check("右键：fixture 页加载", "capture-menu" in str(call("/page/url?" + urllib.parse.urlencode({"index": index})).get("title", "")))
 
-    def right_click(selector):
-        """在目标上合成 contextmenu 事件；返回 defaultPrevented（true = 被宿主拦下）。"""
-        return js(index, """
+    def right_click(selector, timeout=180):
+        """在目标上合成 contextmenu 事件；返回 defaultPrevented。
+        合成事件宿主只上报不拦（WebKit 本就不为它弹原生菜单）——True 只可能是
+        页面自己的处理器拦的；宿主接没接看干跑记录。"""
+        script = """
             (function () {
               var el = document.querySelector(%r);
               if (!el) { return 'missing'; }
@@ -841,7 +843,8 @@ def test_contextmenu(origin):
                                                        clientX: 20, clientY: 20, button: 2});
               el.dispatchEvent(ev);
               return ev.defaultPrevented;
-            })()""" % selector)
+            })()""" % selector
+        return call("/execute", {"index": index, "js": script}, timeout=timeout).get("result")
 
     def targets():
         return (call("/contextmenu/last").get("targets") or [])
@@ -858,9 +861,10 @@ def test_contextmenu(origin):
         prevented = right_click("#plain")
         rows = targets()
         page = rows[-1] if len(rows) == before + 1 else {}
-        check("右键：页面空白处被拦并上报（全空目标）",
-              prevented is True and len(rows) == before + 1 and page.get("selection", "x") == ""
-              and page.get("linkUrl", "x") == "" and page.get("imageUrl", "x") == "",
+        check("右键：页面空白处接管并上报（全空目标；合成事件不拦、trusted=false）",
+              prevented is False and len(rows) == before + 1 and page.get("trusted") is False
+              and page.get("selection", "x") == "" and page.get("linkUrl", "x") == ""
+              and page.get("imageUrl", "x") == "",
               (prevented, page))
         check("右键：空白处 = 返回/前进/重新加载/共享/整页 PNG/整页 PDF/讲解视频/打印/检查元素",
               page.get("ids") == ["page.back", "page.forward", "page.reload", "page.share", "page.fullPagePNG",
@@ -869,7 +873,7 @@ def test_contextmenu(origin):
         prevented = right_click("#lnk")
         rows = targets()
         link = rows[-1] if len(rows) == before + 2 else {}
-        check("右键：链接被拦并上报链接地址", prevented is True and str(link.get("linkUrl", "")).endswith("/menu-target"),
+        check("右键：链接被拦并上报链接地址", len(rows) == before + 2 and str(link.get("linkUrl", "")).endswith("/menu-target"),
               (prevented, link))
         check("右键：链接 = 复制 Markdown/新标签/新窗口/复制地址/共享/发到手机",
               link.get("ids") == ["link.copyMarkdown", "link.openNewTab", "link.openNewWindow",
@@ -879,7 +883,7 @@ def test_contextmenu(origin):
         prevented = right_click("#plain")
         rows = targets()
         selection = rows[-1] if len(rows) == before + 3 else {}
-        check("右键：有选区时上报选区", prevented is True and "plain paragraph" in str(selection.get("selection", "")),
+        check("右键：有选区时上报选区", len(rows) == before + 3 and "plain paragraph" in str(selection.get("selection", "")),
               (prevented, selection.get("selection")))
         check("右键：选区 = 复制 Markdown/搜索/翻译/共享/发到手机/工具箱",
               selection.get("ids") == ["selection.copyMarkdown", "selection.search", "selection.translate",
@@ -891,7 +895,7 @@ def test_contextmenu(origin):
         prevented = right_click("#pic")
         rows = targets()
         image = rows[-1] if len(rows) == before + 4 else {}
-        check("右键：图片被拦并上报图片地址", prevented is True and str(image.get("imageUrl", "")).endswith("/pic.png"),
+        check("右键：图片被拦并上报图片地址", len(rows) == before + 4 and str(image.get("imageUrl", "")).endswith("/pic.png"),
               (prevented, image))
         check("右键：图片 = 编辑/Agent 修图/反搜/新标签/复制地址/复制图片/存储/共享/加入 VideoPro/加入白板/贴到屏幕/发到手机",
               image.get("ids") == ["image.edit", "image.agentFix", "image.reverseSearch", "image.openNewTab",
@@ -904,6 +908,54 @@ def test_contextmenu(origin):
         check("右键：条目桥端点回当前语言文案（每个 id 都有非空文案）",
               entries.get("ids") == image.get("ids") and all(str(v).strip() for v in titles.values()),
               titles)
+
+        # 页面自己处理过的右键，宿主不接管。190 套件的现场（v0.8.91 实测回退）：
+        # Agent 的 rightClick 走真实事件链，fixture 自己 preventDefault 了，宿主仍在
+        # 捕获阶段抢先弹菜单——模态跟踪，主队列停摆，桥失联 7 分钟。
+        def page_handles(register, remove):
+            js(index, register)
+            try:
+                mark = len(targets())
+                cancelled = right_click("#plain")
+            finally:
+                js(index, remove)
+            return cancelled, len(targets()) - mark
+
+        cancelled, added = page_handles(
+            "document.getElementById('plain').addEventListener('contextmenu', window.__cmA = function (e) { e.preventDefault(); }); 'ok'",
+            "document.getElementById('plain').removeEventListener('contextmenu', window.__cmA); 'ok'")
+        check("右键：页面在元素上自己处理（preventDefault）→ 宿主不接管",
+              cancelled is True and added == 0, (cancelled, added))
+
+        # window 上的处理器晚于注入脚本注册：宿主的决定必须排在整条派发路径的末尾。
+        cancelled, added = page_handles(
+            "window.addEventListener('contextmenu', window.__cmB = function (e) { e.preventDefault(); }); 'ok'",
+            "window.removeEventListener('contextmenu', window.__cmB); 'ok'")
+        check("右键：页面在 window 上自己处理（晚注册的冒泡监听）→ 宿主不接管",
+              cancelled is True and added == 0, (cancelled, added))
+
+        cancelled, added = page_handles(
+            "document.getElementById('plain').addEventListener('contextmenu', window.__cmC = function (e) { e.stopPropagation(); }); 'ok'",
+            "document.getElementById('plain').removeEventListener('contextmenu', window.__cmC); 'ok'")
+        check("右键：页面 stopPropagation → 宿主不接管", cancelled is False and added == 0, (cancelled, added))
+
+        cancelled, added = page_handles(
+            "window.__cmRan = 0; document.getElementById('plain').addEventListener('contextmenu', window.__cmD = function () { window.__cmRan++; }); 'ok'",
+            "document.getElementById('plain').removeEventListener('contextmenu', window.__cmD); 'ok'")
+        ran = js(index, "window.__cmRan")
+        check("右键：页面处理器不拦 → 宿主照常接管", cancelled is False and added == 1 and ran == 1, (cancelled, added, ran))
+
+        # 非干跑：合成事件不弹菜单。弹了就是模态跟踪——紧跟的桥调用会挂到超时。
+        call("/contextmenu/dryrun", {"on": False})
+        right_click("#plain", timeout=8)
+        right_click("#pic", timeout=8)
+        try:
+            state = call("/state", timeout=5)
+            alive = isinstance(state, dict) and "tabs" in state
+            detail = ""
+        except Exception as exc:  # noqa: BLE001 — 失败形态就是超时
+            alive, detail = False, repr(exc)
+        check("右键：非干跑下合成右键不弹菜单（桥 5 秒内应答）", alive, detail)
     finally:
         call("/contextmenu/dryrun", {"on": False})
 

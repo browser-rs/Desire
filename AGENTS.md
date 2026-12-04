@@ -258,11 +258,15 @@ Features/Bookmarks/
   错误页/手柄/标尺不在其中）；要拍整窗用
   `screencapture -o -x -l <winid>`（winid 用 CGWindowList 取）。
 - 启动流程（顺序敏感，2026-11-25 修订——**一律用脚本**）：
-  `tools/launch-hermetic.sh [dataDir|--fresh] [--activate]`（默认 `/tmp/desire-e2e/data`；
+  `tools/launch-hermetic.sh [dataDir|--fresh] [--activate] [--release]`（默认 `/tmp/desire-e2e/data`；
   `--fresh` 每次 mktemp 唯一目录并打印路径，**并清空隔离偏好域**，套件连续跑用它
   避免脏基线——固定偏好域会跨实例继承，2026-11-28 实测上一个测试设的下载时段窗口
-  把 190 的下载用例卡在窗口外；`--activate` 启动后立即激活，启动指标/190 用它），
-  然后 `curl /state` 验证桥活着再继续。脚本做三件事：按 DerivedData 路径结束旧的
+  把 190 的下载用例卡在窗口外；`--activate` 启动后立即激活，启动指标/190 用它；
+  `--release` 跑 Release 产物——perf-probe 的阈值口径，Release 产物与安装版同
+  bundle id，寻址仍按 bundle 路径），然后 `curl /state` 验证桥活着再继续。桥端点的
+  落盘输出（整页 PDF / 截图 / 面板快照 / 记忆导出）在封闭实例里统一进
+  `<dataDir>/Automation/`（`AutomationOutput`），不再写用户主目录。
+  脚本做三件事：按 DerivedData 路径结束旧的
   开发实例（先 SIGTERM 再兜底 -9）、`open -g` 后台启动（不抢前台）、带 `--data-dir`。
   三条都是踩出来的：
   ① **不要 `pkill -x Desire`**——按进程名会连 `/Applications` 的安装版一起杀
@@ -332,6 +336,13 @@ Features/Bookmarks/
   多实例（只拒绝桥开在正式版上、或多个开发实例）。**不许**写按应用名字发的 AppleScript、
   `pkill -x Desire`、取「第一个 Desire 进程」——会落到正式版上；
   `tests/check-instance-targeting.py` 在 `tests/run.sh` 里拦。
+- **测试实例一退出，前台会自动切回安装版**（2026-12-05 实测，Release 口径的 perf-probe）：
+  测试实例经桥退出后系统把安装版设为前台，**1.8 秒后安装版经"退出"菜单动作退出了**
+  （安装版日志 `perform action for menu item → terminate:`——是用户输入，不是脚本发的，
+  应用里也没有按 bundle id 结束别的实例的代码）：用户多半在按 ⌘Q 关抢焦点的测试窗口，
+  落到了刚回到前台的安装版上；当时它有 1 个活动下载。这不是脚本能挡的——**跑会占
+  前台的套件前先看安装版是否在跑**（`pgrep -x Desire` 后按 bundle 路径区分），在跑就
+  先说明一声；能不占前台的检查就别占（件 9 起桥输出与快照类验证在后台实例上就能做）。
 - **CI runner 上应用无法激活**（0.7.0 发版实测：`isActive` 恒 false，
   osascript activate 无效）——**浏览器端点（/navigate /new-tab /execute 等）
   在 CI 上全部挂起**（未激活进程里 WKWebView 创建阻塞）。浏览器依赖的
@@ -1223,8 +1234,9 @@ Features/Bookmarks/
   `firstWindowMs / launchAudit / restoreTabs / lazyWebViews / navGuard`；
   聚合视图 = `/diag/performance`（与 desire://performance 同一份
   PerformanceSnapshot，禁止另算）。回归探针 = `tests/perf-probe.py`
-  （阈值 `tests/perf-baseline.json` 是 **Release 口径**——Debug 产物超阈只
-  WARN，`--strict` 才判；发版 checklist 在 Release clean 后跑 --strict）。
+  （阈值 `tests/perf-baseline.json` 是 **Release 口径**——v0.8.92 起默认就跑 Release
+  产物、超阈即失败（启动器 `tools/launch-hermetic.sh --release`）；`--config debug`
+  只 WARN。发版 checklist 在 Release clean 后直接跑它）。
   改 didFinish/启动/挂起路径之前先读一遍这几个数，改完再看一遍。
 - **didFinish 的 JS 往返是计费资源**：新增 didFinish 期的页面探测必须
   ① 有前置门（站点设置/opt-in/host 匹配），② 能并进既有合并探针就并

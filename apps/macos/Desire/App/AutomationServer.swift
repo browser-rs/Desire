@@ -400,8 +400,8 @@ final class AutomationServer {
         ep("POST", "/agent/undo/revert", "Revert one write-undo group (restores snapshots, removes adds)", params: ["id:uuid"], example: #"-d '{"id":"…"}'"#)
         ep("GET", "/agent/stats", "Token usage statistics derived from saved conversations (same code as the panel's Usage page)", params: ["days?:int (include the daily series)"], example: "…/agent/stats?days=30")
         ep("POST", "/execute", "Run JS in the page, return result", params: ["js:string", "index?:int", "world?:string(main|extension)"], example: #"-d '{"js":"document.title"}'"#)
-        ep("GET", "/screenshot", "PNG of a tab (default selected). inline=1 → base64 in response; otherwise writes ~/desire_automation.png", params: ["index?:int", "inline?:bool"], example: "…/screenshot?index=0&inline=1")
-        ep("POST", "/screenshot/fullpage", "Whole scrollable page. Default = PDF (~/desire_fullpage.pdf); format=png → PNG long image(s), split/1x when too tall (v0.8.91)", params: ["index?:int", "format?:pdf|png", "dir?:string", "base?:string", "scale?:number"], example: #"-d '{"format":"png","dir":"/tmp"}'"#)
+        ep("GET", "/screenshot", "PNG of a tab (default selected). inline=1 → base64 in response; otherwise writes a PNG file and returns its path (hermetic instances keep it under <dataDir>/Automation/)", params: ["index?:int", "inline?:bool"], example: "…/screenshot?index=0&inline=1")
+        ep("POST", "/screenshot/fullpage", "Whole scrollable page. Default = PDF (path returned; home directory, or <dataDir>/Automation/ for hermetic instances); format=png → PNG long image(s), split/1x when too tall (v0.8.91)", params: ["index?:int", "format?:pdf|png", "dir?:string", "base?:string", "scale?:number"], example: #"-d '{"format":"png","dir":"/tmp"}'"#)
         ep("GET", "/capture/status", "Screen Recording permission + active screenshot overlay windows (v0.8.91)", example: "")
         ep("GET", "/capture/windows", "Windows available to the window picker (front to back; overlay panels excluded)", example: "")
         ep("POST", "/capture/pick", "Which window the picker would select at a global screen point", params: ["x:number", "y:number"], example: #"-d '{"x":400,"y":400}'"#)
@@ -5778,7 +5778,7 @@ case ("GET", "/agent/messages"):
         ]
     }
 
-    /// Full-page PDF of a tab → ~/desire_fullpage.pdf (no save panel; the
+    /// Full-page PDF of a tab → home directory, <dataDir>/Automation/ for hermetic instances (no save panel; the
     /// MCP/drive path). createPDF captures the whole scrollable content.
     private static func fullPageScreenshot(index: Int?) async throws -> [String: Any] {
         guard let tab = shared.resolveIndex(index), !tab.isOnNewTabPage else {
@@ -5793,21 +5793,21 @@ case ("GET", "/agent/messages"):
             }
         }
         guard !pdf.isEmpty else { return ["error": "pdf capture failed"] }
-        let path = NSHomeDirectory() + "/desire_fullpage.pdf"
+        let path = AutomationOutput.path("desire_fullpage.pdf")
         try pdf.write(to: URL(fileURLWithPath: path))
         return ["path": path, "bytes": pdf.count]
     }
 
     /// Full-page PNG long image(s) of a tab (v0.8.91). Body:
     /// `{index?, format:"png", dir?, base?, scale?}`; default output is
-    /// ~/desire_fullpage.png (multi-segment: -01, -02…, top to bottom).
+    /// same directory as the PDF (multi-segment: -01, -02…, top to bottom).
     private static func fullPageScreenshotPNG(index: Int?, body: [String: Any]) async throws -> [String: Any] {
         guard let tab = shared.resolveIndex(index), !tab.isOnNewTabPage else {
             return ["error": "no such tab"]
         }
         let customDir = Self.string(body, "dir") ?? ""
         let directory = customDir.isEmpty
-            ? URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+            ? AutomationOutput.directory
             : URL(fileURLWithPath: (customDir as NSString).expandingTildeInPath, isDirectory: true)
         let baseName = Self.string(body, "base").flatMap { $0.isEmpty ? nil : $0 } ?? "desire_fullpage"
         let scale = (body["scale"] as? NSNumber)?.doubleValue ?? 2
@@ -5879,7 +5879,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 截一个窗口：按标题子串（可再按 bundle 限定）或按屏幕坐标点选。
-    /// 默认落 ~/desire_window.png。
+    /// 默认落主目录（封闭实例落 <dataDir>/Automation/）。
     private static func screenshotWindow(body: [String: Any]) async -> [String: Any] {
         guard WindowCapture.hasPermission else {
             return ["error": "screen recording permission is required"]
@@ -5903,7 +5903,7 @@ case ("GET", "/agent/messages"):
             }
             let customDir = Self.string(body, "dir") ?? ""
             let directory = customDir.isEmpty
-                ? URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+                ? AutomationOutput.directory
                 : URL(fileURLWithPath: (customDir as NSString).expandingTildeInPath, isDirectory: true)
             let baseName = Self.string(body, "base").flatMap { $0.isEmpty ? nil : $0 } ?? "desire_window"
             let url = directory.appendingPathComponent("\(baseName).png")
@@ -6322,7 +6322,7 @@ case ("GET", "/agent/messages"):
     /// project so external drivers can read it.
     /// Viewport snapshot of any tab (default selected). `inline` returns the
     /// PNG base64-encoded in the response (MCP resources read it directly);
-    /// otherwise the PNG lands in ~/desire_automation.png.
+    /// otherwise the PNG lands in AutomationOutput.directory (home; hermetic instances keep it under the data dir).
     private static func screenshot(index: Int?, inline: Bool) async throws -> [String: Any] {
         guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
         let image: NSImage? = await withCheckedContinuation { continuation in
@@ -6342,7 +6342,7 @@ case ("GET", "/agent/messages"):
             result.merge(dims) { _, new in new }
             return result
         }
-        let path = NSHomeDirectory() + "/desire_automation.png"
+        let path = AutomationOutput.path("desire_automation.png")
         try png.write(to: URL(fileURLWithPath: path))
         var result: [String: Any] = ["path": path]
         result.merge(dims) { _, new in new }
@@ -6734,7 +6734,7 @@ case ("GET", "/agent/messages"):
         guard let data = Data(base64Encoded: String(dataURL[dataURL.index(after: comma)...]), options: .ignoreUnknownCharacters) else {
             return ["error": "bad base64 payload"]
         }
-        let path = NSHomeDirectory() + "/desire_devtools_preview.png"
+        let path = AutomationOutput.path("desire_devtools_preview.png")
         try? data.write(to: URL(fileURLWithPath: path))
         return ["ok": true, "path": path, "bytes": data.count, "mime": mime]
     }
@@ -7360,7 +7360,7 @@ case ("GET", "/agent/messages"):
             guard let png = rep.representation(using: .png, properties: [:]) else {
                 return ["error": "encode failed"]
             }
-            let path = NSHomeDirectory() + "/desire_\(name)_panel.png"
+            let path = AutomationOutput.path("desire_\(name)_panel.png")
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }
@@ -7562,7 +7562,7 @@ case ("GET", "/agent/messages"):
             guard let png = rep.representation(using: .png, properties: [:]) else {
                 return ["error": "encode failed"]
             }
-            let path = NSHomeDirectory() + "/desire_syncchecklist_panel.png"
+            let path = AutomationOutput.path("desire_syncchecklist_panel.png")
             try png.write(to: URL(fileURLWithPath: path))
             return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
         }
@@ -7589,7 +7589,7 @@ case ("GET", "/agent/messages"):
         guard let png = rep.representation(using: .png, properties: [:]) else {
             return ["error": "encode failed"]
         }
-        let path = NSHomeDirectory() + "/desire_panel.png"
+        let path = AutomationOutput.path("desire_panel.png")
         try png.write(to: URL(fileURLWithPath: path))
         return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
     }
@@ -7627,7 +7627,7 @@ case ("GET", "/agent/messages"):
         guard let png = rep.representation(using: .png, properties: [:]) else {
             return ["error": "encode failed"]
         }
-        let path = NSHomeDirectory() + "/desire_agentstats.png"
+        let path = AutomationOutput.path("desire_agentstats.png")
         try png.write(to: URL(fileURLWithPath: path))
         return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
     }
@@ -7663,7 +7663,7 @@ case ("GET", "/agent/messages"):
         guard let png = rep.representation(using: .png, properties: [:]) else {
             return ["error": "encode failed"]
         }
-        let path = NSHomeDirectory() + "/desire_workspaces.png"
+        let path = AutomationOutput.path("desire_workspaces.png")
         try png.write(to: URL(fileURLWithPath: path))
         return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
     }
@@ -7718,7 +7718,7 @@ case ("GET", "/agent/messages"):
         guard let png = rep.representation(using: .png, properties: [:]) else {
             return ["error": "encode failed"]
         }
-        let path = NSHomeDirectory() + "/desire_inbox.png"
+        let path = AutomationOutput.path("desire_inbox.png")
         try png.write(to: URL(fileURLWithPath: path))
         return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh]
     }
@@ -7766,7 +7766,7 @@ case ("GET", "/agent/messages"):
         guard let png = rep.representation(using: .png, properties: [:]) else {
             return ["error": "encode failed"]
         }
-        let path = NSHomeDirectory() + "/desire_devtools.png"
+        let path = AutomationOutput.path("desire_devtools.png")
         try png.write(to: URL(fileURLWithPath: path))
         return ["path": path, "width": rep.pixelsWide, "height": rep.pixelsHigh, "panel": store.activePanel.rawValue]
     }
@@ -12212,7 +12212,7 @@ case ("GET", "/agent/messages"):
 
     private static func exportMemory() throws -> [String: Any] {
         let json = AgentMemoryStore.shared.exportJSON()
-        let path = NSHomeDirectory() + "/desire-memory-export.json"
+        let path = AutomationOutput.path("desire-memory-export.json")
         try json.write(to: URL(fileURLWithPath: path), atomically: true, encoding: .utf8)
         return ["path": path, "bytes": json.count]
     }

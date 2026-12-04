@@ -1,12 +1,14 @@
 #!/bin/bash
 # 封闭启动开发实例（v0.8.76）：文件存储与系统偏好一起隔离，不碰用户的任何数据。
 #
-# 用法：tools/launch-hermetic.sh [dataDir|--fresh] [--activate]
+# 用法：tools/launch-hermetic.sh [dataDir|--fresh] [--activate] [--release]
 #       默认 /tmp/desire-e2e/data
 #
 #   --fresh      每次新建唯一 data-dir（/tmp/desire-e2e-XXXXXX）并把路径打出来；
 #                连续跑套件时用它能避免上一次的缩放/标签/阅读进度污染基线。
 #                同时清空隔离偏好域（固定域会跨实例继承，例如下载时段窗口）。
+#   --release    跑 Release 产物（perf-probe 的阈值是 Release 口径）；默认 Debug。
+#                Release 产物与安装版同 bundle id——寻址一律按这份 bundle 路径。
 #   --activate   启动后立即激活并等 /state.isActive=true（启动指标/190 用）。
 #                后台 open -g 会让 firstWindowMs 记成 ~20s（等有人点窗口），
 #                这是**测试口径**问题，不是启动回归。
@@ -32,6 +34,7 @@ set -euo pipefail
 DATA=""
 ACTIVATE=0
 FRESH=0
+CONFIG=Debug
 EXPECT_DATA=0
 for arg in "$@"; do
   if [ "$EXPECT_DATA" = "1" ]; then
@@ -41,6 +44,7 @@ for arg in "$@"; do
   fi
   case "$arg" in
     --activate) ACTIVATE=1 ;;
+    --release) CONFIG=Release ;;
     --fresh) DATA="$(mktemp -d /tmp/desire-e2e-XXXXXX)"; FRESH=1 ;;
     --data-dir) EXPECT_DATA=1 ;;
     -h|--help)
@@ -54,23 +58,24 @@ done
 DATA="${DATA:-/tmp/desire-e2e/data}"
 case "$DATA" in /*) ;; *) DATA="$PWD/$DATA" ;; esac
 
-APP="$(ls -d "$HOME"/Library/Developer/Xcode/DerivedData/Desire-*/Build/Products/Debug/Desire.app 2>/dev/null | head -1 || true)"
+APP="$(ls -d "$HOME"/Library/Developer/Xcode/DerivedData/Desire-*/Build/Products/$CONFIG/Desire.app 2>/dev/null | head -1 || true)"
 if [ -z "$APP" ] || [ ! -d "$APP" ]; then
-  echo "找不到 Debug 构建产物；先执行 xcodebuild -project apps/macos/Desire.xcodeproj -scheme Desire build" >&2
+  echo "找不到 $CONFIG 构建产物；先执行 xcodebuild -project apps/macos/Desire.xcodeproj -scheme Desire -configuration $CONFIG build" >&2
   exit 1
 fi
 
 mkdir -p "$DATA"
 
-# 只结束开发实例（按 DerivedData 路径匹配）；/Applications 的安装版不受影响。
+# 只结束开发实例（按 DerivedData 路径匹配，Debug 与 Release 产物都算——桥端口只有一个）；
+# /Applications 的安装版不受影响。
 # 先 SIGTERM（应用会走 NSApp.terminate → 会话 flush）；强杀会跳过退出路径，
 # 下一次启动可能没有主窗（2026-10-20 实测）。等不到再 -9 兜底。
-pkill -TERM -f "DerivedData/Desire-.*/Build/Products/Debug" 2>/dev/null || true
+pkill -TERM -f "DerivedData/Desire-.*/Build/Products/" 2>/dev/null || true
 for _ in $(seq 1 20); do
-  pgrep -f "DerivedData/Desire-.*/Build/Products/Debug" >/dev/null 2>&1 || break
+  pgrep -f "DerivedData/Desire-.*/Build/Products/" >/dev/null 2>&1 || break
   sleep 0.25
 done
-pkill -9 -f "DerivedData/Desire-.*/Build/Products/Debug" 2>/dev/null || true
+pkill -9 -f "DerivedData/Desire-.*/Build/Products/" 2>/dev/null || true
 sleep 0.5
 
 # --fresh 也清掉隔离偏好域：固定域会跨实例继承（观察到的真实事故：上一个
@@ -79,7 +84,8 @@ if [ "$FRESH" = "1" ]; then
   defaults delete me.siwi.Desire.automation 2>/dev/null || true
 fi
 
-open -g "$APP" --args --automation "--data-dir=$DATA"
+# -n：Release 产物与安装版同 bundle id，安装版开着时也要起新实例而不是激活它。
+open -g -n "$APP" --args --automation "--data-dir=$DATA"
 
 if [ "$ACTIVATE" = "1" ]; then
   for _ in $(seq 1 20); do
@@ -95,4 +101,5 @@ fi
 echo "dataDir:       $DATA"
 echo "prefs domain:  me.siwi.Desire.automation"
 echo "app:           $APP"
+echo "config:       $CONFIG"
 echo "activated:     $ACTIVATE"

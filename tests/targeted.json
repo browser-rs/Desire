@@ -8,7 +8,7 @@
     },
 
     "startup": {
-      "what": "启动与恢复耗时、懒建守卫（perf-probe；自起实例）",
+      "what": "启动与恢复耗时、懒建守卫（perf-probe，默认 Release 口径判阈值；自起实例，需要先有 Release 构建产物）",
       "checks": [{"run": ["python3", "tests/perf-probe.py"], "instance": "self", "timeout": 600}]
     },
 

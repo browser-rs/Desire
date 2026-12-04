@@ -15,11 +15,12 @@
     5. 40 个 about:blank 标签 + 优雅退出 + 同 dataDir 重启：restoreTabs
        计时 + 懒建意外建必须为 0（意外建 >0 = 启动/遍历路径违规触碰挂起标签）
 
-阈值存 tests/perf-baseline.json（**Release 口径**——launch-hermetic 固定跑
-Debug 产物，Debug 数字超阈只打 WARN 不判失败；`--strict` 才按阈值判）。
+阈值存 tests/perf-baseline.json（**Release 口径**）：默认跑 Release 产物并按阈值判
+失败；`--config debug` 跑 Debug 产物，数字超阈只打 WARN 不判（Debug 本来就慢于
+Release，拿 Release 的阈值判 Debug 没有意义）。
 发版 checklist 在 Release clean 构建后跑本脚本；CI 不跑（应用无法激活）。
 
-用法：python3 tests/perf-probe.py [--strict]
+用法：python3 tests/perf-probe.py [--config release|debug]
 前置：tools/launch-hermetic.sh（脚本自管旧实例收尾与清理）。
 """
 
@@ -62,10 +63,11 @@ def wait_bridge(timeout=40):
     raise RuntimeError("bridge did not come up")
 
 
-def launch(data_dir):
+def launch(data_dir, config):
     # --activate：浏览器端点只在激活实例可用；firstWindowMs 的口径也以
     # 前台启动为准（后台启动会把首窗时间污染成 heal 路径）。
-    subprocess.run([str(ROOT / "tools/launch-hermetic.sh"), data_dir, "--activate"],
+    extra = ["--release"] if config == "release" else []
+    subprocess.run([str(ROOT / "tools/launch-hermetic.sh"), data_dir, "--activate", *extra],
                    check=True, stdout=subprocess.DEVNULL)
     return wait_bridge()
 
@@ -103,8 +105,8 @@ def beforeunload_fixture(workdir):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--strict", action="store_true",
-                        help="Debug 产物也按阈值判失败（默认只 WARN）")
+    parser.add_argument("--config", choices=("release", "debug"), default="release",
+                        help="跑哪个构建产物（默认 release：阈值是 Release 口径；debug 只 WARN）")
     args = parser.parse_args()
 
     checks = []          # (name, ok)
@@ -121,7 +123,7 @@ def main():
     data_dir = tempfile.mkdtemp(prefix="perf-probe-data-")
     try:
         # ── 阶段 A：冷启动 ──
-        launch(data_dir)
+        launch(data_dir, args.config)
         time.sleep(4)
         d = bridge("GET", "/diag/startup")
         audit = d.get("launchAudit") or {}
@@ -131,8 +133,8 @@ def main():
               f"(预算 {audit.get('budgetMs')}ms)")
         threshold("冷启动首窗 ms", first_ms, "coldFirstWindowMs")
         threshold("冷启动审计 ms", audit_ms, "coldAuditMs")
-        # 审计预算是 Release 口径（LaunchAudit.budgetMs=700）——Debug 产物
-        # 慢于 Release，超预算在这里只随 threshold() 走 WARN，--strict 才判。
+        # 审计预算是 Release 口径（LaunchAudit.budgetMs=700）——Debug 产物慢于
+        # Release，--config debug 下超预算只随 threshold() 走 WARN。
 
         # 大页面管道（iframe 不覆盖主框架计数）
         probe_before = (d.get("navGuard") or {}).get("probes") or 0
@@ -177,7 +179,7 @@ def main():
         quit_app()
 
         # ── 阶段 B：41 标签恢复 ──
-        launch(data_dir)
+        launch(data_dir, args.config)
         time.sleep(6)
         d = bridge("GET", "/diag/startup")
         rt = d.get("restoreTabs") or {}
@@ -190,7 +192,8 @@ def main():
         checks.append(("懒建意外建必须为 0", (lw.get("unexpected") or 0) == 0))
         quit_app()
 
-        # Debug-WARN 判定（Release 口径基线，Debug 超阈只提示）
+        # 阈值判定：Release 产物超阈即失败；Debug 产物只提示。
+        strict = args.config == "release"
         hard_fail = False
         for name, ok in checks:
             if not ok:
@@ -199,19 +202,19 @@ def main():
             for name, value, t, lower in thresholds:
                 over = value > t if lower else value < t
                 if over:
-                    if args.strict:
+                    if strict:
                         checks.append((f"{name}: {value} > {t}", False))
                         hard_fail = True
                     else:
                         print(f"⚠ WARN {name}: {value} 超基线 {t}"
-                              f"（Debug 口径，Release 闸门以 --strict 复核）")
+                              "（Debug 口径，不判失败）")
     finally:
         quit_app()
         shutil.rmtree(workdir, ignore_errors=True)
         shutil.rmtree(data_dir, ignore_errors=True)
 
     failed = [name for name, ok in checks if not ok]
-    mode = "strict" if args.strict else "Debug-WARN"
+    mode = f"{args.config}（超阈即失败）" if strict else f"{args.config}（只 WARN）"
     print(f"\nperf-probe：{len(checks) - len(failed)}/{len(checks)} 通过（{mode}）")
     for name in failed:
         print("  ✗", name)

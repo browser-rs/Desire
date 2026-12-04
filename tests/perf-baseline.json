@@ -1,5 +1,5 @@
 {
-  "_comment": "perf-probe 阈值（Release 口径；launch-hermetic 跑 Debug 产物时超阈只 WARN，--strict 才判失败）。发版 checklist：Release clean 构建 + python3 tests/perf-probe.py --strict。",
+  "_comment": "perf-probe 阈值（Release 口径）。perf-probe 默认跑 Release 产物并按阈值判失败；--config debug 只 WARN。发版 checklist：Release clean 构建 + python3 tests/perf-probe.py。",
   "coldFirstWindowMs": 1500,
   "coldAuditMs": 700,
   "restoreApplyMs": 250,

@@ -2151,6 +2151,25 @@ def restore_profile():
 eval_conversations = []
 
 
+def ensure_full_access():
+    """工具链用例的前置：把访问档位设成"完全访问"。
+
+    pageExtract / makeExplainer / pinImage 这类"改变状态"的工具在确认档（0）下会弹
+    审批卡，而 run_case 只等回复标记、不处理审批——回合必然超时。E11 / E67 / E69 /
+    E70 / E71 此前能过，是因为接着 190 套件跑、继承了它开头设的完全访问；v0.8.76 起
+    评估必须跑在封闭实例上，--fresh 又会清空隔离偏好域，档位回到默认 0（2026-12-05
+    实测：E11 / E67 各 92 秒超时，现场是一张待批的 pageExtract）。
+    评估实例的偏好是隔离的，档位留在 2 不进用户偏好。"""
+    if bridge("GET", "/agent/messages").get("accessLevel") == 2:
+        return
+    bridge("POST", "/agent/send", body={"text": "/access full"})
+    deadline = time.time() + 3
+    while time.time() < deadline:
+        if bridge("GET", "/agent/messages").get("accessLevel") == 2:
+            return
+        time.sleep(0.1)
+
+
 def run_case(prompt):
     """发一条消息并等回合结束。返回 (messages, last_turn)。"""
     before_ids = {m.get("id") for m in bridge("GET", "/agent/messages").get("messages", [])}
@@ -2429,6 +2448,7 @@ def case_dpp_board():
     """E11 DPP 一键上板（0.6.9，本地专属）：demo 商店页 pageExtract →
     whiteboard from:"extract" 一条指令出板（note + table 两块）。生产网络
     依赖，默认 CI 跳过；EVAL_E11=1 本地显式运行（需先 POST /navigate 到 demo 商店）。"""
+    ensure_full_access()
     bridge("POST", "/navigate", body={"url": "https://desire.mankong.icu/demo/"})
     time.sleep(3)   # DPP L3 SDK 声明注入
     bridge("POST", "/agent/new", body={})
@@ -4790,6 +4810,7 @@ def case_capture_contract():
     if not activate_bridge_app():
         check("E69 实例在前台（浏览器端点可用）", False, "isActive=false")
         return
+    ensure_full_access()
     catalog = bridge("GET", "/agent/tool-catalog")
     defs = catalog.get("defs")
     requests_before = len(result_requests())
@@ -5023,6 +5044,7 @@ def case_explainer_contract():
     if not IMG_FFMPEG:
         check("E67 需要 ffmpeg/ffprobe（画面与响度断言）", False, "未安装 ffmpeg")
         return
+    ensure_full_access()
 
     class Page(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -5224,6 +5246,7 @@ def case_explainer_batch():
     if not IMG_FFMPEG:
         check("E71 需要 ffmpeg/ffprobe（成片断言）", False, "未安装 ffmpeg")
         return
+    ensure_full_access()
 
     marker = "E71MARK-" + RUN_TAG
     story_log = "/tmp/eval-explainer-storyboard-requests.log"
@@ -5457,6 +5480,7 @@ def case_creative_handoff():
         check("E70 需要 ffmpeg/ffprobe（成片断言）", False, "未安装 ffmpeg")
         return
 
+    ensure_full_access()
     work = tempfile.mkdtemp(prefix="eval-e70-")
     pins = []
     page_index = None

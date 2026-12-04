@@ -384,9 +384,10 @@ Features/Bookmarks/
   executeJS / 新标签 / 整页 PDF / `/screenshot` / 面板快照 / 合成输入**都能跑**（12-05
   实测两次）；真正的依赖只有"新窗口要成为 key 窗口"（MUSCLE12A 的判据）和"页面被
   遮挡后 rAF 停摆"。
-  ② **显示器休眠 / 会话锁定**（用户离开约 15 分钟后）：浏览器类回合一律超时（12-05
-  实测：E11 / E67 在 05:44:05 显示器休眠那一刻截止），桥 / 模型流 / 后台任务 / 存储
-  照常。判据：`ioreg -c IOHIDSystem` 的 HIDIdleTime、`CGSessionCopyCurrentDictionary`
+  ② **显示器休眠 / 会话锁定**（用户离开约 15 分钟后）：需要前台的用例跑不了，桥 /
+  模型流 / 后台任务 / 存储照常。**但别急着把失败归给它**：12-05 E11 / E67 的超时
+  恰好与锁屏重合，我据此写了归因，解锁后复测照样超时——真因是审批卡（见下面
+  「本地专属用例自己设访问档」那条）。判据：`ioreg -c IOHIDSystem` 的 HIDIdleTime、`CGSessionCopyCurrentDictionary`
   的 `CGSSessionScreenIsLocked`。这种状态下的失败**不是产品失败**，等用户回来复测，
   不要要求用户防锁屏。
   探针仍是桥 `/state` 的 `isActive`（System Events frontmost 查询在该场景会报"无效的
@@ -628,6 +629,16 @@ Features/Bookmarks/
   因卡顿或宽度失控被否；webview resize 的过场闪是 WebKit 引擎行为，
   与分隔条组件无关，`drawsBackground` 保持默认**不透明**（KVC 关闭
   会破坏旧帧拉伸、加剧闪烁）。
+- **本地专属评估用例要自己设访问档，并定期在干净实例上跑**（2026-12-05，E11 / E67 欠账的定性）：
+  `pageExtract` / `makeExplainer` / `pinImage` 这类"改变状态"的工具在确认档（0）下会弹
+  审批卡，而 `run_case` 只等回复标记——回合必然超时。E11 / E67 / E69 / E70 / E71 此前能过，
+  是因为接着 190 套件跑、继承了它开头设的完全访问；封闭实例 + `--fresh` 清空偏好域后档位
+  回到 0。现在五个用例开头都调 `ensure_full_access()`。**两条规矩**：① 新写的工具链用例
+  别依赖别的套件留下的档位 / 设置；② "本地专属"不等于"不用跑"——补上前置之后 E11 立刻
+  暴露出一个从 `cbf0ad35` 就存在的产品回归（出板解析器只认旧的裸数组信封，
+  `whiteboard from:"extract"` 一直报"先调用 pageExtract"）。复测入口：
+  `bash tests/run-targeted.sh dpp-board capture-contract explainer explainer-batch handoff`
+  （约 80 秒）。
 - **钓鱼防护（Safe Browsing，v0.8.92 件 5）的几条硬规矩**（决策稿 `docs/SAFEBROWSING-DECISION.md`，
   实施复核在其 §9）：名单是**注册域集合**，只在导航决策点查（`WebView` 的 decidePolicy，
   主框架 http(s)），**不进 WebKit content blocker**（它给不出警告页）；名单缺失 / 超过 7 天

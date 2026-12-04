@@ -15,18 +15,19 @@ struct WhatsNewSheet: View {
     }
 
     /// 每次发版更新为当版亮点（v0.8.26 / v0.8.46 两次漏过的坑——发版 checklist 固定项）。
+    /// v0.8.91：整页截图 / 贴图 / GIF、右键菜单、讲解视频、素材互通、大图护栏。
     private var highlights: [Highlight] {
         [
-            .init(icon: "rectangle.dashed", title: String(localized: "A project canvas"),
-                  detail: String(localized: "Pick the frame first: 1080p, 4K, vertical 9:16 or square, with its own frame rate and letterbox color. New projects adopt the first clip's frame; existing projects stay exactly as they were.")),
-            .init(icon: "rectangle.inset.filled", title: String(localized: "Framing, blend modes and image clips"),
-                  detail: String(localized: "Fit, fill or stretch each clip, mirror it, crop its edges, and blend it with multiply, screen, overlay and more. Drop in PNG, JPEG or HEIC stills (logos keep their transparency) and animate them with keyframes.")),
-            .init(icon: "rectangle.leftthird.inset.filled", title: String(localized: "Eight transitions, title animations, freeze and reverse"),
-                  detail: String(localized: "Dissolve, dip to black or white, wipes, pushes and zoom between adjacent clips; titles can type on, slide up or pop. Freeze any frame, reverse clips up to 30 seconds, and use back, bounce and elastic easings.")),
-            .init(icon: "waveform", title: String(localized: "Loudness, not just peaks"),
-                  detail: String(localized: "Normalize clips or the whole mix to -14, -16 or -23 LUFS with true-peak protection. And video clips now bring their own audio into the preview and the export.")),
-            .init(icon: "square.stack.3d.down.right", title: String(localized: "Recipes, ranges and segments"),
-                  detail: String(localized: "One step applies canvas, framing, transition, title, loudness and export preset (vertical social, podcast, product demo, YouTube). Export a time range or split at the markers into numbered files; the agent's offline renderer understands all of it.")),
+            .init(icon: "camera.viewfinder", title: String(localized: "Full-page shots, pins and GIFs"),
+                  detail: String(localized: "Capture a whole page as one long PNG, pin any image to the screen as a floating always-on-top window, and record a window or an area as a GIF. All of them are on the menu, in the floating ball hub and under shortcuts you can rebind.")),
+            .init(icon: "menucard", title: String(localized: "Right-click menus that finish the job"),
+                  detail: String(localized: "Images, links, selected text and blank page areas get their own menus: edit or reverse-search a picture, open a link in a new window, translate a selection, take a full-page shot or print — without hunting through toolbars.")),
+            .init(icon: "film", title: String(localized: "Explainer videos from a page"),
+                  detail: String(localized: "Ask the agent for a 60-second explainer and it writes a storyboard, narrates it with the system voice, cuts in page sections and on-screen cards, and exports an MP4 with subtitles — one page or a whole folder of bookmarks at a time.")),
+            .init(icon: "arrow.turn.down.right", title: String(localized: "Send To: one menu between the tools"),
+                  detail: String(localized: "Anything you capture can go anywhere: a screenshot, a whiteboard block or a pinned image can open in the image editor, join the whiteboard, become a clip in VideoPro, get pinned or be sent to your phone.")),
+            .init(icon: "checkmark.shield", title: String(localized: "A guardrail for huge images"),
+                  detail: String(localized: "Opening, placing or creating anything above 100 megapixels now asks first and tells you how much memory it will take; above 250 it opens a smaller copy instead of freezing the app.")),
         ]
     }
 

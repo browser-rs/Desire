@@ -1815,3 +1815,41 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   本质是 `tref chap` 文本轨，公开 API 构造不出来。交付用 SRT/VTT sidecar（`exportsubtitles`）
   + 按标记编号分段（`exportsegments`）。`editTimeline` 的产物按工具设计落 `~/Downloads`
   （评估 E66 用完即删——别让它留在用户目录里）。
+
+## v0.8.91 实施沉淀（2026-12-04）
+
+- **`addTab(url: "desire://…")` 只建标签、不开内页**：内页必须经 `InternalPages.open` /
+  `openAnywhere` 路由（桥 `/new-tab` 也是加完标签再 open）。讲解视频「在 VideoPro 里
+  打开」自件 12 起就是这么坏的——没开编辑器时静默等满 6 秒什么都不发生（E70 首跑抓到）。
+  开内页一律 `InternalPages.openAnywhere(destination)`。
+- **提交前对"暂存树"单独跑一遍**（件 15 的教训）：按内容拆分暂存时，件 10 的一处测试期望
+  混进了件 15 的提交——工作区里 harness 是绿的，HEAD 单独跑是红的。流程：
+  `git write-tree` → `git commit-tree` → worktree 里 checkout → 干净构建 + harness，
+  绿了再 `git commit`（提交前再核一次 `write-tree` 没变）。
+- **锁屏 = 什么都激活不了**：`open -a`、`NSRunningApplication.activate`、`tell app … to
+  activate` 全部无效，`/state.isActive` 恒 false。排查先查
+  `ioreg -n Root -d1 -a | grep -A1 IOConsoleLocked`（`<true/>` 即锁屏），再看用户输入空闲
+  `ioreg -c IOHIDSystem | awk '/HIDIdleTime/'`（纳秒）——别把它误诊成"用户在用别的应用"。
+  可行的激活姿势 = ZCode 先到前台（它是发起方）→ `open -a <开发实例路径>`。
+- **能不依赖前台的验证就别依赖前台**：确认框这类 UI 留"桥能看、桥能答"的口子
+  （`GET /image/large/pending` / `POST /image/large/answer`）；sheet 用 `beginSheetModal`
+  （主线程不进模态循环，桥照常可用），不要 `runModal`。
+- **测试断言别绑死环境**（本版四连踩）：① 路径两侧都取 realpath（`/tmp`→`/private/tmp`、
+  `/var`→`/private/var`）；② 文案随系统语言变——按注入的标记（页面标题）认，别按英文原文；
+  ③ 浮点回读别用精确相等（1920×0.03 回读是 57.599999999999994）；④ `/video/state` 的片段
+  数组在顶层 `clips`，`tracks[i].clips` 只是条数。
+- **系统剪贴板是用户的**：自动化要往里放图，用 `tools/pbkit.swift`（备份 → 写入 → 测完只在
+  "剪贴板还是我们写的那份"时才还原 → 比指纹；任一类型读不出就不动剪贴板）。
+  `tests/capture-e2e.py` 的 ball 节是范例。
+- **截图目录默认是 `~/Pictures`**，隔离实例也往里写。菜单/悬浮球路径的整页截图用例前，
+  先把隔离域的 `desire.screenshotFolder.path` 指到 /tmp——`--fresh` 会清掉它，所以顺序是：
+  `--fresh` 起 → `POST /app/quit` → `defaults write me.siwi.Desire.automation
+  desire.screenshotFolder.path -string /tmp/…` → 带同一个 dataDir 再起。
+- **ImagePro 大图护栏**：判定在 `LargeImagePolicy`（纯逻辑进 harness；>100MP 先确认、
+  >250MP 只给缩小副本；预计常驻 = 像素×4B×图层数×11 份），`LargeImageGuard` 读文件头、
+  弹 sheet、走 ImageIO 缩略图路径做降采样解码。打开 / 置入 / 新建画布都过它；
+  `ImageEditorSession.makeNewDocument` 是等得出结果的版本，命令入口用它。分块渲染 spike
+  的结论是**不集成**（数字见 `docs/ROADMAP-0.8.91-PLAN.md` 实施记录）。
+- **CoreGraphics 的两个测量陷阱**（spike 实测）：位图上下文会推迟光栅化，不 `flush()` 量到
+  的只是命令记录；`makeImage()` 出来的图不急着拷——两次快照后 RSS 没动，要独立副本得自己
+  画进一块新位图。

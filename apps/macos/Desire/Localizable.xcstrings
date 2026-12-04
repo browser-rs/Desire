@@ -129593,6 +129593,236 @@
           }
         }
       }
+    },
+    "Full-page shots, pins and GIFs":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Full-page shots, pins and GIFs"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"整页截图、贴图与 GIF"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"整頁截圖、貼圖與 GIF"
+          }
+        }
+      }
+    },
+    "Capture a whole page as one long PNG, pin any image to the screen as a floating always-on-top window, and record a window or an area as a GIF. All of them are on the menu, in the floating ball hub and under shortcuts you can rebind.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Capture a whole page as one long PNG, pin any image to the screen as a floating always-on-top window, and record a window or an area as a GIF. All of them are on the menu, in the floating ball hub and under shortcuts you can rebind."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"把整个网页存成一张长图，把任意图片钉在屏幕上（置顶悬浮窗），把窗口或区域录成 GIF。入口都在菜单、悬浮球和可改的快捷键里。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"把整個網頁存成一張長圖，把任意圖片釘在螢幕上（置頂懸浮視窗），把視窗或區域錄成 GIF。入口都在選單、懸浮球和可改的快速鍵裡。"
+          }
+        }
+      }
+    },
+    "Right-click menus that finish the job":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Right-click menus that finish the job"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"右键菜单把活干完"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"右鍵選單把活幹完"
+          }
+        }
+      }
+    },
+    "Images, links, selected text and blank page areas get their own menus: edit or reverse-search a picture, open a link in a new window, translate a selection, take a full-page shot or print — without hunting through toolbars.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Images, links, selected text and blank page areas get their own menus: edit or reverse-search a picture, open a link in a new window, translate a selection, take a full-page shot or print — without hunting through toolbars."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"图片、链接、选区和页面空白处各有各的菜单：编辑或反搜图片、在新窗口打开链接、翻译选区、整页截图或打印——不用在工具栏里找。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"圖片、連結、選取範圍和頁面空白處各有各的選單：編輯或反搜圖片、在新視窗開啟連結、翻譯選取範圍、整頁截圖或列印——不用在工具列裡找。"
+          }
+        }
+      }
+    },
+    "Explainer videos from a page":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Explainer videos from a page"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"把网页做成讲解视频"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"把網頁做成講解影片"
+          }
+        }
+      }
+    },
+    "Ask the agent for a 60-second explainer and it writes a storyboard, narrates it with the system voice, cuts in page sections and on-screen cards, and exports an MP4 with subtitles — one page or a whole folder of bookmarks at a time.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Ask the agent for a 60-second explainer and it writes a storyboard, narrates it with the system voice, cuts in page sections and on-screen cards, and exports an MP4 with subtitles — one page or a whole folder of bookmarks at a time."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"让 Agent 做一条 60 秒的讲解视频：它写分镜、用系统语音配音、切进页面分区和文字卡片，导出带字幕的 MP4——一次一页，或一次整个书签文件夹。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"讓 Agent 做一條 60 秒的講解影片：它寫分鏡、用系統語音配音、切進頁面區塊和文字卡片，匯出帶字幕的 MP4——一次一頁，或一次整個書籤資料夾。"
+          }
+        }
+      }
+    },
+    "Send To: one menu between the tools":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Send To: one menu between the tools"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"去向：工具之间只隔一个菜单"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"去處：工具之間只隔一個選單"
+          }
+        }
+      }
+    },
+    "Anything you capture can go anywhere: a screenshot, a whiteboard block or a pinned image can open in the image editor, join the whiteboard, become a clip in VideoPro, get pinned or be sent to your phone.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Anything you capture can go anywhere: a screenshot, a whiteboard block or a pinned image can open in the image editor, join the whiteboard, become a clip in VideoPro, get pinned or be sent to your phone."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"截到的东西哪儿都能去：截图、白板块、贴图都可以送进图片编辑器、加入白板、变成 VideoPro 的片段、贴到屏幕或发到手机。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"截到的東西哪裡都能去：截圖、白板區塊、貼圖都可以送進圖片編輯器、加入白板、變成 VideoPro 的片段、貼到螢幕或傳到手機。"
+          }
+        }
+      }
+    },
+    "A guardrail for huge images":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"A guardrail for huge images"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"给超大图加了护栏"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"給超大圖加了護欄"
+          }
+        }
+      }
+    },
+    "Opening, placing or creating anything above 100 megapixels now asks first and tells you how much memory it will take; above 250 it opens a smaller copy instead of freezing the app.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Opening, placing or creating anything above 100 megapixels now asks first and tells you how much memory it will take; above 250 it opens a smaller copy instead of freezing the app."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"打开、置入或新建超过 1 亿像素的图会先问你一句，并说明大约占多少内存；超过 2.5 亿像素就改为打开缩小后的副本，不再把应用卡死。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"開啟、置入或新建超過 1 億像素的圖會先問你一句，並說明大約佔多少記憶體；超過 2.5 億像素就改為開啟縮小後的副本，不再把應用程式卡死。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

@@ -1312,10 +1312,22 @@ Features/Bookmarks/
   domain 加宽到 64 并搬迁旧行）；通用 GC 还会扫 `sync_items` 里出现的档案后缀域。
 - **迁移 0021 / 0022**：部署前必须跑 `desire-migrate`（0021：token_version/recovery_hash/
   审计表/配额表/历史表加宽与搬迁；0022：`sync_user_storage` 回填 + 每用户存储上限）。
-  本机没有 MySQL 时只能 `cargo test`，不要宣称 DB E2E 已过；DB 级脚本是
-  `tests/api-db-e2e.py`（需要 dev 明验证码与已迁移的库，无库时退出码 2）。本地起库 =
-  `scripts/dev-stack.sh up`（v0.8.92 件 10：MySQL 8 + Redis 走 docker compose，迁移与 API
-  跑宿主机；本机没有 docker compose 就起不了）；CI 的 rust job 在 MySQL 服务上跑同一套。
+  **DB 级脚本必须在真库上跑过才算过**——脚本是 `tests/api-db-e2e.py`（需要 dev 明验证码与
+  已迁移的库，无库时退出码 2）和 `tools/api-sync-gc-smoke.py`（走 `mysql` 命令行客户端）。
+  真库有三条路：① **用户 homelab 的 k8s 集群（2026-12-05 起的常规路径）**——MySQL 8.4.10 /
+  Redis 8.8 各有 NodePort（30306 / 30379），任一节点 IP 都能连；连接信息在
+  `~/volumes/code/pve-rs/h225/apps/db/` 的清单里（**只现读、不落盘、不进日志**：那些文件含
+  明文密码，别整份 cat，用 sed 取单个键）。**只用自己的专用库**（如 `desire_e2e_<tag>`，
+  用完 DROP）和 Redis 里空闲的 db 号——实例上还有别的项目的库。本机没有 mysql / redis-cli
+  客户端：查询用 `uv run --with pymysql python …`，GC 冒烟要的 `mysql` 命令行放一个等价垫片
+  进 PATH；② `scripts/dev-stack.sh up`（docker compose，本机没有 compose 就起不了）；
+  ③ CI 的 rust job（MySQL 服务上跑同一套，推送后才有）。反面教材：v0.8.81 批 1 的「每用户
+  游标行上限」按 `sync_pull_cursors.id` 取保留集，而那张表没有 id 列（主键是
+  user_id+domain+device_id）——真跑 GC 每轮 1054，排在后面的审计修剪 / 过期游标清理从没执行
+  过、`POST /sync/gc` 一直 500，直到 2026-12-05 在真库上跑冒烟才暴露（4c3127be）。**新增或
+  改写 SQL 的提交，落地前在真库上跑一遍受影响的脚本**；`cargo test` 覆盖不到列名是否存在。
+  另：`crates/api` 包有两个 bin（`desire-admin` / `desire-api`），`cargo run -p desire-api`
+  必须带 `--bin desire-api`（8729df58）。
 - **可信来源**：`ip()` 只读 `x-desire-client-ip`（`middleware::client_ip` 写）；只有
   `DESIRE_API_TRUST_PROXY=true` 才解析 XFF。不要在业务里直接读 `x-forwarded-for`。
 - **每用户存储上限**在 push 事务内锁 `sync_user_storage` 行后按 delta 判定；0 = 不限。
@@ -1465,8 +1477,9 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   （docker compose）+ 迁移 + API（cargo run）一句拉起，`.env` 不存在时按
   `.env.api.example` 生成（API 与 desire-migrate 启动读的就是仓库根的 `.env`；env 全集
   见样例，前缀 `DESIRE_API_*` / `DESIRE_ENV` / `DESIRE_REDIS_URL`）。dev 启动自动跑迁移；
-  prod 由 `cargo run -p desire-common --bin desire-migrate` 单独执行。另有 MySQL 8.4.10 /
-  Redis 实例（连接串问用户），库名 `desire`。镜像构建前过 `scripts/check-rust.sh`
+  prod 由 `cargo run -p desire-common --bin desire-migrate` 单独执行。另有 homelab k8s 集群上的
+  MySQL 8.4.10 / Redis 实例（连接方式见「后端同步」一节的「DB 级脚本必须在真库上跑过」，
+  验证一律用专用库）。镜像构建前过 `scripts/check-rust.sh`
   （fmt + clippy + test，与 CI 同一套；`DESIRE_SKIP_CHECKS=1` 跳过）。
 - **迁移纪律**（trove post-mortem 的教训）：只写增量
   `crates/common/migrations/NNNN_name.sql`，**已应用的文件永不改**（sqlx 校验

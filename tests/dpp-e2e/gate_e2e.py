@@ -210,15 +210,15 @@ def require_autoedit():
     B/C 轮会假绿为"无审批直接执行"（三次踩坑后固化为脚本自检）。"""
     def read(key):
         try:
-            return subprocess.run(["defaults", "read", "me.siwi.Desire", key],
+            return subprocess.run(["defaults", "read", "me.siwi.Desire.debug", key],
                                   capture_output=True, text=True).stdout.strip()
         except Exception:
             return ""
     level, full = read("aiAccessLevel"), read("aiFullAccess")
     if level != "1" or full == "1":
         print(f"✗ 访问等级不是 autoEdit（aiAccessLevel={level or '未设'}, aiFullAccess={full or '未设'}）")
-        print("  先执行：defaults write me.siwi.Desire aiAccessLevel -int 1 && "
-              "defaults write me.siwi.Desire aiFullAccess -bool false")
+        print("  先执行：defaults write me.siwi.Desire.debug aiAccessLevel -int 1 && "
+              "defaults write me.siwi.Desire.debug aiFullAccess -bool false")
         print("  然后**重启 app**（init 只在启动时读取），测完恢复原值。")
         sys.exit(1)
     print("✓ 访问等级 = autoEdit")

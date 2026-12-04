@@ -23,7 +23,7 @@ CLI build: `xcodebuild -project apps/macos/Desire.xcodeproj -scheme Desire build
 - **App Sandbox is OFF** (`ENABLE_APP_SANDBOX = NO`, entitlements file is empty) — **deliberate**: the built-in AI Agent executes arbitrary shell commands / system operations, which a sandboxed app cannot. Do NOT "fix" this by re-enabling the sandbox. Consequence, not bug: the app process has full user-file access, so any file-scoping (e.g. downloads) is enforced in app logic, not by the platform.
 - Hardened Runtime is enabled.
 - `COMBINE_HIDPI_IMAGES = YES` — use `@2x` asset variants for Retina.
-- Bundle ID: `me.siwi.Desire`, team: `F8JZTX6J52`.
+- Bundle ID: `me.siwi.Desire`（**Debug 构建是 `me.siwi.Desire.debug`**，2026-12-05 起：开发构建的偏好、窗口位置、分栏记忆落在自己的域里，与安装版彻底分开。此前靠守卫逐类去堵系统框架直写 `UserDefaults.standard` 的旁路，堵不完——窗口位置之后又漏了设置页分栏），team: `F8JZTX6J52`。
 - **本机 Xcode 比 CI 新时，"本地全量构建绿"不等于"CI 绿"**（2026-10-06 v0.6.7 发版）：
   本机已升 Xcode 27（Swift 6.4），CI runner 还是 Xcode 26——OnboardingFlowView 的
   `@ObservedObject private var memory` 把 memberwise init 降成 private，Xcode 27 已
@@ -371,7 +371,7 @@ Features/Bookmarks/
 
 - **v0.8.60 探针评估（tests/agent-eval.py E22-E25）**：E22 自动压缩 / E25 Doctor
   走桥可直接跑（`--only E22,E25`）；E23 转存检索需浏览器（`EVAL_E23=1`）；E24
-  看门狗前置 = **先 quit 再 `defaults write me.siwi.Desire agentStreamStallSeconds
+  看门狗前置 = **先 quit 再 `defaults write me.siwi.Desire.debug agentStreamStallSeconds
   -int 30` 再启动**——顺序反了会被退出时的偏好缓存 flush 覆盖（CLI 写入运行中
   进程也不可见），测完 `defaults delete`。fixture 的 SPILLMARKER 放页面**中部**
   （转存 stub 只带头 4000+尾 1000，放头尾会被预览覆盖、探测前提失效）。

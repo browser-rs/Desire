@@ -3305,13 +3305,13 @@ def case_watchdog():
     raw = ""
     try:
         raw = subprocess.check_output(
-            ["defaults", "read", "me.siwi.Desire", "agentStreamStallSeconds"],
+            ["defaults", "read", "me.siwi.Desire.debug", "agentStreamStallSeconds"],
             text=True).strip()
     except Exception:
         pass
     if raw != "30":
         raise AssertionError(
-            "前置不满足：defaults write me.siwi.Desire agentStreamStallSeconds -int 30 "
+            "前置不满足：defaults write me.siwi.Desire.debug agentStreamStallSeconds -int 30 "
             "并重启应用后再跑（当前值=" + (raw or "未设") + "）")
     bridge("POST", "/agent/new", body={})
     time.sleep(1)

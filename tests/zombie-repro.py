@@ -62,7 +62,7 @@ def actor_alive_lldb_unreliable(pid: int) -> bool:
 def relaunch_app() -> int:
     subprocess.run(["pkill", "-9", "-x", "Desire"], capture_output=True)
     time.sleep(2)
-    subprocess.run(["defaults", "write", "me.siwi.Desire",
+    subprocess.run(["defaults", "write", "me.siwi.Desire.debug",
                     "app.launchWindowHealAttempts", "0"], capture_output=True)
     subprocess.run(["open", APP, "--args", "--automation"], capture_output=True)
     for _ in range(35):

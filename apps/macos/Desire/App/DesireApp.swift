@@ -487,7 +487,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var defaultStatus: OSStatus = 0
         if currentApp == nil {
             defaultStatus = LSSetDefaultHandlerForURLScheme(
-                "desire" as CFString, "me.siwi.Desire" as CFString)
+                "desire" as CFString, (Bundle.main.bundleIdentifier ?? "me.siwi.Desire") as CFString)
         }
         Log.app.info("desire:// registration: register=\(registerStatus, privacy: .public) current=\(current ?? "nil", privacy: .public) defaultSet=\(defaultStatus, privacy: .public)")
         #endif

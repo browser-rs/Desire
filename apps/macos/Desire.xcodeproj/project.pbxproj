@@ -297,7 +297,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 0.8.90;
-				PRODUCT_BUNDLE_IDENTIFIER = me.siwi.Desire;
+				PRODUCT_BUNDLE_IDENTIFIER = "me.siwi.Desire.debug";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;

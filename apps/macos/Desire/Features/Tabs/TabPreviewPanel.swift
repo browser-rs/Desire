@@ -169,7 +169,7 @@ struct TabPreviewContent: View {
                         .lineLimit(1)
 
                     if !tab.isOnNewTabPage {
-                        Text(tab.browser.webView.url?.absoluteString ?? tab.urlString)
+                        Text(previewURL)
                             .font(.system(size: 10))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -193,6 +193,13 @@ struct TabPreviewContent: View {
         .clipShape(RoundedRectangle(cornerRadius: 10))
     }
 
+    /// 预览里的地址。**读之前先看 webview 在不在**：鼠标悬到刚恢复的懒建标签上时
+    /// 直接读 `webView` 会把 webview 建出来——perf-probe 的"懒建意外建"就是这么
+    /// 抓到的（光标正好停在恢复后的标签栏上）。没建出来的用标签自己记的地址。
+    private var previewURL: String {
+        tab.browser.hasLiveWebView ? (tab.browser.webView.url?.absoluteString ?? tab.urlString) : tab.urlString
+    }
+
     @ViewBuilder
     private var faviconOrGlobe: some View {
         if tab.isOnNewTabPage {
@@ -200,7 +207,7 @@ struct TabPreviewContent: View {
                 .font(.system(size: 12))
                 .foregroundStyle(.tertiary)
         } else {
-            FaviconView(urlString: tab.browser.webView.url?.absoluteString ?? tab.urlString, size: 16)
+            FaviconView(urlString: previewURL, size: 16)
         }
     }
 }

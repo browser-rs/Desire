@@ -1,0 +1,213 @@
+# v0.8.92 规划稿（2026-12-05）—— 接得上 · 防得住 · 测得动
+
+> **主题叙事**：0.8.91 把"页面 → 素材 → 成片"接上了；这版把"设备之间"接上。同步引擎
+> 已经有 16 个域、三端白名单一致、全部端到端加密，但最该跨设备的几样东西**都不在里面**
+> ——密码、支付卡、技能、自定义搜索引擎、模型档案。手机端只能传图片、必须 Mac 在线、
+> 24KB 分片挤在帧通道里；做出来的视频在手机上只能看到一句"请在 Mac 上打开"。
+> 另一头是两笔欠账：Safe Browsing 自 0.8.82 起连续评估、0.8.91 已出决策（B 案），
+> 本版落地；回归基建在 2026-12-05 暴露了一串问题——套件必须占着前台、全量一轮十几分钟、
+> 三个脚本会连正式版一起杀、六处重启不带 data-dir、桥的十几处输出写进用户主目录。
+> 用户当天定调：**默认后台，需要前台就借用、用完归还；按改动做定向检查**。
+>
+> **规模**：11 件（Track A 四主题 5 + Track B 收口与贯穿 6），五批实施，**基建先行**。
+>
+> **规划前核实（HEAD `dd5ebca4`，v0.8.91 发版提交）**——以下**已存在，不重做**
+> （路径相对 `apps/macos/Desire/`，后端相对 `crates/api/src/`）：
+> - **同步引擎**：客户端、`domainAdapters`、服务端各 16 域且集合一致
+>   （`Features/Sync/SyncModels.swift:7-37`、`SyncStore.swift:901-923`、
+>   `modules/sync/sync_model.rs:16-33`）；全部端到端加密、无明文模式
+>   （`SyncStore.swift:877-881,1198-1200`、`SyncCrypto.swift:5-10`）；逐域冲突卡与审计
+>   （`SyncStore.swift:1005-1049`）；服务端能力门控（`SyncStore.swift:1231-1242`）。
+> - **远程通道**：配对码 / 二维码登录 / 设备列表与吊销 / WS + 拉取兜底 / ack 与收件箱
+>   清理；手机可遥控 Mac 的 Agent 并切换活动模型档案；手机传图片、文本 / 图片 / PDF
+>   产物预览；本地通知（带批准 / 拒绝动作）与 App Intents。
+> - **后端**：axum + sqlx 的 API、`desire-migrate`、`/health`、运行时环境变量覆盖
+>   （服务器地址可在设置页或经桥 `POST /sync/server` 改，不必重新构建）。
+> - **测试**：`tests/run.sh` 覆盖 SyncModels / SyncCrypto / SyncMerge 等；`sync-conflict-e2e.py`
+>   （双设备冲突，仅书签域）、`remote-batch4-e2e.py`、`api-db-e2e.py` 均为手工跑。
+>
+> **口径纪律**：同步类断言一律**直接查库 + 两端对照**（不只看桥的回显），并断言库里
+> 只有密文；blob 类断言从**产物文件**读（SHA-256 一致）；iOS 侧没有测试 target，
+> 只能靠 CI 构建检查 + 人工目测，如实写；每件自带定向检查并登记进
+> `tests/targeted.json`（件 8），不靠全量。
+
+## 存量收口（审计实锤，2026-12-05）
+
+| # | 缺口 | 证据 | 影响 |
+|---|------|------|------|
+| S1 | **密码、支付卡不跨设备** | 密码只在本地钥匙串 + 手动导出导入（`Features/Password/PasswordStore.swift:417-445`、`:280-328`）；支付卡号在钥匙串、元数据在 DiskStore（`Features/FormAutofill/PaymentCardStore.swift:6,43`），无同步、无导出 | 换机 / 双机要手工搬 |
+| S2 | **技能、自定义搜索引擎、模型档案不跨设备** | 技能是本地目录（`Features/Agent/SkillStore.swift:294-297`）；`agent_prefs` 域只有一条 `system-prompt` 记录（`SyncModels.swift:274-280`、`SyncStore.swift:2116-2145`）；自定义引擎被同步白名单显式排除（`SettingsSync.swift:6-7,20`）；模型档案在本地 `aiProfiles`（`AIProviderProfile.swift:11-42`） | 每台机器重配一遍 |
+| S3 | **手机只能传图片** | `PhotosPicker(matching: .images)`、最多 3 张（`apps/ios/DesireRemote/Views/ChatView.swift:415-416`）；24,000 字节 base64 分片（`RemoteClient.swift:1415-1429`），服务端帧上限 32KB、每分钟 240 帧（`modules/remote/remote_controller.rs:276-285`）；Mac 必须在线（`RemoteClient.swift:1411`）；`crates/` 无任何对象存储 | 文档 / 压缩包 / 大图传不了 |
+| S4 | **iOS 产物预览只到文本 / 图片 / PDF** | 视频 / 音频 / 压缩包 / docx 一律"请在 Mac 上查看"（`Views/ArtifactsView.swift:195-196`），其它二进制"暂不支持预览"（`:218`）；文件夹产物没有预览（`:124,176`） | 讲解视频在手机上打不开 |
+| S5 | **后端没有本地开发栈** | 无 compose / Makefile；本地 MySQL / Redis 的建法不在仓库（`docs/OPS-SYNC-DEPLOY.md:69-70`）；`scripts/build-api.sh` 只构建；CI 只跑 fmt / test / build，clippy 从未跑过，镜像从未在 CI 构建；迁移目录没打进 `Dockerfile.api`（`:33-36`） | 跨设备的双设备测试没法稳定跑 |
+| S6 | **三个脚本会连正式版一起杀** | `session-recovery-e2e.py:91`、`zombie-repro.py:63,229`、`tools/regression.py:156,264` 的 `pkill -9 -x Desire`；六处重启不带 `--data-dir`（`closed-window-restore-e2e.py:104`、`multi-window-restore-e2e.py:93`、`session-recovery-e2e.py:93`、`zombie-repro.py:67`、`regression.py:158`、`tools/crash-restore-probe.sh:13`） | 用户开着正式版时跑测试 = 数据事故 |
+| S7 | **守卫与脚本按应用名字寻址** | `guard_single_dev_instance` 用 `pgrep -x Desire` 把正式版也算进去（`tests/e2e_guard.py:19,31`）；10 处 `tell application "Desire"`（`release-smoke.py:205,528`、`closed-window-restore-e2e.py:82,94`、`multi-window-restore-e2e.py:82,107`、`imagepro-e2e.py:82`、`agent-eval.py:3995`、`e2e_lib/activation.py:51`、`tools/launch-hermetic.sh:86`） | 正式版与 Debug 并存时目标有歧义 |
+| S8 | **套件必须占着前台** | 约 40 处 `isActive` 闸 + 5 个调用方的 `--activate`；应用内 27 处 `NSApp.activate`；CommandBus 消费守卫要求 key 窗口。12-05 实测：未激活实例上导航 / JS / 新标签 / 截图 / 合成输入都即时可用（AGENTS.md「后台实例浏览器端点失效」在当前构建不复现），真正的依赖只有"新窗口成为 key 窗口"和"页面被遮挡后 rAF 停摆" | 用户在用机器时跑不了 |
+| S9 | **全量耗时、几乎没有子集** | `execution-e2e.py` 约 15 分钟、33 个 MUSCLE 块只有 5 个粗粒度 `--section`；其余批套件不支持子集 | 改一行也要等全量 |
+| S10 | **桥的输出写进用户主目录** | `AutomationServer.swift:6345`（`~/desire_automation.png`）、`:5796`（整页 PDF 默认路径，路由把 `dir` 丢了）、`:5906`、`:6737`、`:7363`、`:7565-7769`（六个面板快照）、`:12215`（记忆导出） | `--data-dir` 管不到 |
+| S11 | **perf-probe 只有 Debug 口径** | 基线 `tests/perf-baseline.json` 按 Release 标定，脚本写死启动 Debug 产物（`tests/perf-probe.py:68`、`tools/launch-hermetic.sh:57`） | `--strict` 从来没法按文档用 |
+| S12 | **三条欠账未定性** | E11、E67（`ROADMAP-0.8.91-PLAN.md` 未能验证）；MUSCLE4 提醒完成两项（同上，12-05） | 悬而未决 |
+| S13 | **文档过期** | `AGENTS.md:1446-1447`（默认服务器地址写错）、`AGENTS.md:362`（后台端点结论）、`AGENTS.md:1721`（"共用 bundle id"）、`scripts/README.md:115`（Rust 镜像版本）、`modules/sync/sync_controller.rs:58`（OpenAPI 只写 5 个域） | 误导排查与审计 |
+
+## Track A — 四主题（5 件）
+
+**1. 密码与支付卡同步**（S1，P0，旗舰 1/4 · ③ 融合）
+- **增量**：
+  - 新增两个域 `passwords`、`payment_cards`：客户端枚举 + 适配器 + 服务端白名单与建表
+    （迁移 `0023`，沿既有域的做法）。一条记录 = 一条密码 / 卡片，卡号随记录走、仍在
+    密文内；合并 = 记录级 LWW + 墓碑（同 history 域），不做冲突卡。
+  - **默认关**，逐设备打开；打开时一次性说明"凭据将用账号密码派生的密钥加密后经服务器
+    中转"（同步密钥是密码托管的，`SyncStore.swift:614-637`）。
+  - iOS 不读（维持 iOS 账号只读的设计，`AGENTS.md:1250-1252`）；本件只做 Mac ↔ Mac。
+    自动填充、泄露检查读同一份本地库，同步落库后无需额外动作。
+- **验收**：harness 覆盖记录合并 / 墓碑 / 编解码往返；`sync-conflict-e2e.py` 参数化成三域
+  （bookmarks / passwords / payment_cards）：A 新增 → B 出现 → A 删除 → B 消失 → 两端各改
+  同一条 → 收敛且审计可见；直接查库断言两域只有密文；`password-autofill-e2e.py` 加一条
+  "同步落库后表单填充仍可用"。
+
+**2. 技能与模型档案同步**（S2，P1，旗舰 2/4 · ② Agent 基础）
+- **增量**：
+  - 新域 `agent_skills`：一个技能文件一条记录（相对路径 + 内容 + 时间），默认关。
+  - `agent_prefs` 域加两类记录：`search-engines`（自定义搜索引擎）与 `model-profiles`
+    （`AIProviderProfile` 的端点 / 模型 / 模型清单 / 上下文窗口 / 显示名）。**Key 永不出
+    本机**；档案里的"额外请求头"可能夹带密钥，**整个字段不同步**。
+- **验收**：harness——记录编解码往返 + **无密钥断言**（把本机钥匙串里全部 AI Key 的值
+  当禁用串，扫描编码后的记录）；`sync-conflict-e2e.py` 加 `agent_skills` 域；桥验证：
+  A 端建技能 → B 端 `/agent/skills` 出现且技能加载命中；A 端改档案 → B 端 `/ai/profiles`
+  出现且 `hasAPIKey == false`。
+
+**3. 手机传任意文件给 Agent**（S3，P0，旗舰 3/4 · ④ 替人干活 · 依赖件 10）
+- **增量**：
+  - 后端 blob 端点（上传得 id、Mac 拉取），落服务器本地卷：限额 100MB、7 天过期、按账号
+    隔离，迁移 `0024`。内容沿远程会话密钥端到端加密（`RemoteCrypto.swift:4-5`），服务器
+    只见密文与大小。
+  - iOS 加文档选择器（任意类型）；≤1MB 仍走现有帧通道，更大的走 blob。
+  - Mac 收到通知后拉取、解密、落 `workspace/RemoteUploads/`（现有目录，
+    `RemoteControlStore.swift:2449-2451`）；**Mac 离线时文件留在服务器，上线后补投**。
+- **验收**：`tests/remote-blob-e2e.py`（本地后端栈上跑）：模拟手机端上传 5MB → Mac 工作区
+  出现、SHA-256 一致；离线再上线补投成功；库与磁盘抽样为密文；超限 413；过期清理；
+  harness 覆盖分片与加密纯逻辑。
+
+**4. iOS 产物预览**（S4，P1，旗舰 4/4 · 依赖件 3 的 blob 通道）
+- **增量**：视频 / 音频由 Mac 按需生成 ≤60 秒、≤720p 的预览片段 + 一张缩略图（有 ffmpeg
+  才转码，没有就只给缩略图帧），经 blob 通道送到手机；文件夹产物（如讲解视频文件夹）
+  可展开、逐个文件预览；docx / xlsx 抽取文本预览（复用 Mac 端已有的 Office 取文）。
+  iOS 工程进 CI 做一次模拟器构建（现在只构建 macOS scheme，iOS 编译错误无人发现）。
+- **验收**：harness——产物分类 → 预览类型的纯逻辑；`remote-batch4-e2e.py` 加节：
+  mp4 / 文件夹 / docx 三类产物的帧里带预览类型与大小；iOS 界面人工目测。
+
+**5. Safe Browsing（B 案）**（P0 · ① 浏览器基础）
+- **现状依据**：`docs/SAFEBROWSING-DECISION.md`（结论、验收口径 §6、不做 §7）；全仓零实现；
+  没有 Public Suffix 列表、没有"注册域"工具函数（决策稿 §5）。
+- **增量**：`PhishingListStore`（下载 / 校验 / 24 小时更新 / 7 天过期；调度照 `FilterListStore`
+  的 `sourceURL` / `lastUpdated` / `updateIfNeeded()`，**不进 WebKit 编译管线**）；
+  `RegisteredDomain`（随包带 Public Suffix 列表）；导航决策点查表（与 beforeunload 探针
+  同处，只拦主框架）；警告页三动作（返回 / 继续访问本站 7 天 / 报告误判）；设置开关默认关 +
+  开启时说明；`/diag/health` 报 `safeBrowsing` 状态；桥 `/safebrowsing`（状态 / 刷新 /
+  注入 fixture 名单）。名单源：PhishTank（需免费注册的 key，设置页填写；数据许可在立项时
+  向官方页面再确认一次）+ OpenPhish 社区源（非商业，独立开关）。
+- **验收**：决策稿 §6 五条；harness——域名规范化（大小写、尾点、端口、IDN、子域、PSL
+  边界）、白名单合并、过期判定；`tests/safebrowsing-e2e.py`；perf-probe 的导航守卫不回退。
+
+## Track B — 收口与贯穿（6 件）
+
+**6. 回归基建 · 实例身份与安全边界**（S6/S7，P0）
+- **增量**：
+  - `tests/e2e_lib/activation.py` 收口成唯一入口：按桥端口找开发实例 → 路径激活 / 桥退出；
+    10 处按名字的 AppleScript 与启动器的 `--activate` 全部改走它。
+  - `guard_single_dev_instance` 只数开发实例（bundle 路径在 DerivedData 下，或 bundle id 为
+    `me.siwi.Desire.debug`）；正式版在跑不再拒绝。
+  - 清掉三处 `pkill -9 -x Desire`，改按 data-dir 或 DerivedData 路径；六处重启补 `--data-dir`；
+    更正三处"共用 bundle id"的过期注释。
+- **验收**：正式版开着时跑 `release-smoke.py` 全绿，且正式版进程 PID 前后不变；
+  `application "Desire"` 与 `pkill -9 -x Desire` 全仓零命中（check 脚本进 `tests/run.sh`）。
+
+**7. 回归基建 · 借用-归还焦点（默认后台）+ 无头档**（S8，P0）
+- **增量**：
+  - 桥 `POST /app/focus`：`borrow`（记下当前前台应用并激活自己）/ `release`（把前台还给
+    记下的应用）；`/state.focus` 报告是否正持有。
+  - 套件不再全程激活：启动器默认不 `--activate`，"已激活"的闸改成"主窗就绪"（tabs ≥ 1）；
+    按审计分类，只有真需要前台的步骤（新窗口成为 key、屏上像素）用 `with_foreground()`
+    包住，退出时归还（`atexit`）。应用自身的 27 处 activate：在用例边界归还，不做方法替换。
+  - **无头档（可选）**：独立启动参数（**不跟 `--automation` 走**——用户自己就是用它开桥的）：
+    窗口挪到屏幕外、页面不因离屏被判 hidden。已知坑：AppKit 会把屏外窗口拉回屏内；
+    需要 WebKit 的私有开关 `_setWindowOcclusionDetectionEnabled:`（先问 `responds`，不认就
+    不装）。不成立则只交借用-归还。
+- **验收**：用户正常使用机器时，190 的非前台节、capture-e2e、agent-eval 的非浏览器用例
+  通过；每次借用的时长落日志；无头档下白板 / 讲解视频等依赖 rAF 的用例通过。
+  原则（用户 12-05 定）：需要占用就占用、用完释放，不要求完全不影响用户。
+
+**8. 回归基建 · 按改动定向**（S9，P1）
+- **增量**：`tests/targeted.json`——"改动面 → 检查"登记表（例：`contextmenu →
+  capture-e2e.py contextmenu`、`downloads → execution-e2e --muscle M17`、`hover →
+  perf-probe.py`、`whiteboard → agent-eval --only E70`）+ `tests/run-targeted.sh <area…>`；
+  `execution-e2e.py` 支持按 MUSCLE 块选择；批套件补 `--only`。发版矩阵改为：
+  `run.sh` + `release-smoke.py` + 当版登记的定向检查，全量只在用户点名时跑。
+- **验收**：改一处只跑对应检查、单次 ≤2 分钟；登记表引用的套件与节都存在（check 脚本进
+  `tests/run.sh`）；AGENTS.md 的发版矩阵一节同步。
+
+**9. 桥输出不落主目录 + perf-probe 的 Release 口径**（S10/S11，P2）
+- **增量**：封闭实例下 `AutomationServer.swift` 的 13 处写死主目录的输出统一落
+  `StorageRoot.directory`（沿 `1fe54155` 的做法），非封闭不变；`perf-probe.py` 可选 Release
+  产物，`--strict` 只在 Release 口径生效。
+- **验收**：封闭实例跑完 capture-e2e / release-smoke / 密码面板快照后 `~/desire_*` 无新文件；
+  `perf-probe --release --strict` 通过。
+
+**10. 后端本地开发栈**（S5，P1 · 件 3 的前置）
+- **增量**：`docker/compose.yml`（MySQL 8 + Redis + 迁移一次性容器 + API）与
+  `scripts/dev-stack.sh up|down|reset`；提交的环境样例与 API 实际加载的 `.env` 规则对齐；
+  `Dockerfile.api` 把迁移目录打进镜像；`build-api.sh` 前置 fmt + clippy + test；CI 的 Rust job
+  加 MySQL 服务——空库跑全部迁移 → `tests/api-db-e2e.py`，并加 clippy 与镜像构建（不推送）。
+- **验收**：清空状态下一句 `up` 后 `/health` 200；`api-db-e2e.py`、`sync-conflict-e2e.py` 在
+  本地栈上通过并进 CI；CI 日志可见 22 个迁移全部应用。
+
+**11. 欠账复测、文档更正与可发现性**（S12/S13，贯穿）
+- **欠账**：E11、E67、MUSCLE4 提醒完成——各定向复测两次定性（件 8 之后按登记表跑）。
+- **文档**：S13 五处。
+- **可发现性**：What's New v0.8.92；两个新同步域的开关进设置页同步清单。
+- **目测清单顺延**：0.8.90 欠的五个面 + 0.8.91 的面（见 `ROADMAP-0.8.91-PLAN.md` 未能验证）
+  + 本版新面（警告页、同步开关、iOS 预览）。
+
+## 不做（本版）
+
+- **iOS 读同步数据**（维持账号只读的设计）；**APNs / Widget**（触发：后台推送有真实场景
+  且后端就绪）。
+- **Google Safe Browsing**（A 案）：v0.8.93 之后可做"可选增强"，须走 Update API；恶意软件
+  名单不做。
+- 对话跨设备同步（既定）、DevTools 2.0（候选池，先 spike WKWebView 调试接口）、语音转文字
+  spike、跨应用滚动拼接、分块渲染（触发条件未到）。
+
+## v0.8.93 候选池
+
+- DevTools 2.0（Sources 调试器 / Timeline / Storage Audit）。
+- APNs 与 Widget：Mac 上的定时任务、长任务完成推到手机通知中心。
+- 应用内更新差量化（当前全量 zip）。
+- 分块渲染：拿到 200MP 的应用内内存剖析、且确认快照 / 合成是大头时再 spike。
+
+## 批次
+
+1. **基建先行**（件 6、8、9、10）：解锁"正式版开着也能测""按改动跑""本地后端"。
+2. 件 7（借用-归还；无头档放批尾，不成立则只交归还）+ 件 11 的欠账复测。
+3. 件 5 Safe Browsing（Public Suffix 与注册域先行）。
+4. 件 1、2 同步域（迁移 `0023`）。
+5. 件 3、4（blob 与 iOS 预览，迁移 `0024`）+ iOS 构建进 CI。
+
+件 11 贯穿。每批结束做一次独立干净构建 + harness，按件提交。
+
+## 风险
+
+- **blob 是新的服务器存储面**（磁盘、备份、清理）：限额 / 过期 / 按账号隔离是硬要求。
+- **凭据同步的安全责任**：同步密钥由账号密码托管，开启时必须把这一点说明白。
+- **名单源许可**：PhishTank 数据许可待向官方确认；OpenPhish 社区源仅限非商业。
+- **借用焦点时的输入体验**：用户正在输入时被借走；无头档依赖私有接口，不成立就不做。
+- **iOS 没有测试 target**：只能靠 CI 构建检查 + 人工目测。
+
+## 闸门（发版前）
+
+- 每件的定向检查全绿并已登记进 `tests/targeted.json`；harness；Release clean 零警告。
+- 发版矩阵 = `run.sh` + `release-smoke.py` + 当版定向检查；全量只在用户点名时跑。
+- CHANGELOG 只走 `scripts/changelog.py`；发版只在用户说"发"时触发；目测清单随发版说明交付。
+
+## 实施记录
+
+待用户审定后开分支 `feat/v0.8.92`。

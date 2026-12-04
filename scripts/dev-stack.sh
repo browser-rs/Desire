@@ -79,7 +79,7 @@ case "${1:-}" in
       "SELECT COUNT(*) FROM _sqlx_migrations" 2>/dev/null | tr -d '[:space:]')"
     echo "迁移已应用：${APPLIED:-?} / $(ls crates/common/migrations/*.sql | wc -l | tr -d ' ')"
     # cargo run 在 Unix 上 exec 成目标进程，$! 就是 API 自己的 pid。
-    nohup cargo run -q -p desire-api > "$API_LOG" 2>&1 &
+    nohup cargo run -q -p desire-api --bin desire-api > "$API_LOG" 2>&1 &
     echo $! > "$API_PID_FILE"
     wait_health
     echo "API 就绪：$API_URL（日志 $API_LOG）"

@@ -58,7 +58,7 @@ jobs:
       - name: API up
         run: |
           set -euo pipefail
-          cargo run -q -p desire-api > api.log 2>&1 &
+          cargo run -q -p desire-api --bin desire-api > api.log 2>&1 &
           for _ in $(seq 1 90); do
             curl -sf --max-time 2 http://127.0.0.1:18090/health && break
             sleep 1

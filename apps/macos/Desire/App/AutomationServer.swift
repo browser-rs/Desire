@@ -1277,6 +1277,8 @@ case ("GET", "/state"):
                 var health = RuntimeHealthMonitor.shared.healthSummary(preference: AppState.live?.aiPreference)
                 // 钓鱼防护状态（v0.8.92 件 5）：关闭时可见 "off"——"关闭后零代码路径"的可观测口径。
                 health["safeBrowsing"] = SafeBrowsingStore.shared.healthState
+                // Web Inspector 可检查性（v0.8.94 件 6）：Release 默认关，设置可开。
+                health["webInspector"] = InspectorAccess.healthState
                 return try Self.json(health)
             case ("GET", "/videopro/diag"):
                 guard let store = VideoEditorStore.active else {

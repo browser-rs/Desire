@@ -1069,6 +1069,26 @@ private struct DeveloperSection: View {
                     active: launchedWithAutomation
                 )
                 SettingsRowDivider()
+                // Web Inspector（v0.8.94 件 6）：Release 默认关，这里可手动打开；
+                // 新标签 / 下次启动生效（已开标签由"检查元素"即时打开）。
+                Toggle(isOn: Binding(
+                    get: { AppPrefs.defaults.bool(forKey: InspectorAccess.prefKey) },
+                    set: { AppPrefs.defaults.set($0, forKey: InspectorAccess.prefKey) }
+                )) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Enable Web Inspector")
+                            .font(.system(size: 12, weight: .medium))
+                        Text(InspectorAccess.isDebugBuild
+                             ? "On by default in development builds. Safari's Develop menu lists inspectable pages."
+                             : "Off by default. Lets Safari's Develop menu inspect pages in Desire (new tabs or next launch).")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .toggleStyle(.switch)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                SettingsRowDivider()
                 bridgeRow(
                     title: "MCP Server",
                     detail: launchedWithMCP

@@ -13,6 +13,8 @@
 
 - **更新链路自动化**（v0.8.94）：桥新增 `GET /update`（已装版本 / 最新标签 / 是否可更新 / 安装状态与错误 / 架构）与 `POST /update/check`；`tests/update-e2e.py` 用假 Release feed + 隔离副本覆盖同版不重装、旧版不降级、坏哈希拒绝、坏签名拒绝、正常更新与带参数重启（22 项，绝不动 `/Applications`）。
 - **应用内差量更新**（v0.8.94 件 2）：发布流水线自动产出 `Desire-v<旧>-to-v<新>-<arch>.delta.zip`（逐文件比对 + bsdiff 补丁，CI 内用 bspatch 回放自检、逐文件核对）；客户端按已装版本选差量，未变文件从已装包克隆（APFS 写时复制，不走网络），补丁回放后逐文件核对 SHA-256、验签通过才替换，任何一步失败自动回退全量。实测 v0.8.92 → v0.8.93 只有主二进制与 5 个小文件变了，差量 9–14MB（全量 57MB）。bsdiff/bspatch 4.3 源码随 `tools/third_party/bsdiff` 进入仓库（BSD 2-clause，仅开发/发布用，不进应用包）。
+- **Web Inspector 入口**（v0.8.94 件 6）：公开 API `WKWebView.isInspectable` 在 Debug 与 `--automation` 实例默认打开、Release 默认关（设置 → Developer 可开），Safari 的「开发」菜单因此能列出并检查 Desire 的页面；「检查元素」显示前会先把当前页的可检查性打开（即时生效）；`/diag/health` 新增 `webInspector`（enabled / debugBuild / automation / preference）。`docs/DEVTOOLS2-DECISION.md` §5 的"无私有用法"说法按存量代码订正——菜单自 0.3.x 起用受守卫的 KVC 调 `_inspector.show`，本版没有新增私有用法；自绘 Sources/Timeline/Audit 仍不做。
+
 
 
 ### Fixed

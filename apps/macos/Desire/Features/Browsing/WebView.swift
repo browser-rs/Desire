@@ -603,6 +603,10 @@ class BrowserState: ObservableObject {
         let view = BrowserWKWebView(frame: .zero, configuration: configuration)
         view.allowsBackForwardNavigationGestures = true
         view.allowsLinkPreview = true
+        // Web Inspector（v0.8.94 件 6）：公开的 isInspectable 让 Safari 的「开发」
+        // 菜单能检查本应用的页面。Debug / --automation 默认开，Release 默认关
+        //（设置 → Developer 可手动打开）；菜单"检查元素"显示前也会打开它。
+        view.isInspectable = InspectorAccess.current
         // Set the full Safari 26.5 UA on the WKWebView instance itself.
         // (See `applyDesktopSafariUA(to:)` for why this is on the view, not
         // the configuration.)

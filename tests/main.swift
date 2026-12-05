@@ -17570,6 +17570,13 @@ eq("更新版本：解析 v 前缀", UpdateVersion.components("v0.8.94"), [0, 8,
 eq("更新版本：解析构建后缀", UpdateVersion.components("0.8.94+12"), [0, 8, 94])
 check("更新版本：解析非数字", UpdateVersion.components("v1.x") == nil)
 
+// ---------- Web Inspector 可检查性（v0.8.94）----------
+
+check("检查器：Debug 构建默认开", InspectorAccess.isEnabled(prefOn: false, debugBuild: true, automation: false))
+check("检查器：--automation 默认开", InspectorAccess.isEnabled(prefOn: false, debugBuild: false, automation: true))
+check("检查器：Release 默认关", !InspectorAccess.isEnabled(prefOn: false, debugBuild: false, automation: false))
+check("检查器：设置打开后 Release 可用", InspectorAccess.isEnabled(prefOn: true, debugBuild: false, automation: false))
+
 // ---------- 墓碑裁剪的累计记录（v0.8.94）----------
 
 var pruneRecords: [(String, Int)] = []

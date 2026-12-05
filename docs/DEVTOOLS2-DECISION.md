@@ -49,4 +49,12 @@ Storage Audit 的自绘实现。
 
 - 自绘 Sources / Timeline / Storage Audit；CDP over WebDriver 的集成（未验证其稳定性，
   且与"浏览器本体"路线无关）。
-- 私有 `_WKInspector` 的任何使用。
+- **新增**私有 `_WKInspector` 用法。
+
+> **现状澄清（2026-12-05，v0.8.94 件 6 落地时复核）**：存量代码里已有一处受守卫的
+> 私有调用——`BrowserWKWebView.requestInspector()` 用 KVC 取 `_inspector` 再
+> `show`（0.3.x 起支撑「检查元素」菜单，`responds(to:)` 先探、键没了就静默返回）。
+> 本版没有新增私有用法；新增的是公开 `isInspectable`（§4 的 A 路线）：Debug 与
+> `--automation` 默认开、Release 默认关、设置 → Developer 可开，`/diag/health`
+> 的 `webInspector` 报当前口径。"检查元素"在显示前会把当前页的 `isInspectable`
+> 打开（即时生效），Safari「开发」菜单则按上面的开关列出页面。

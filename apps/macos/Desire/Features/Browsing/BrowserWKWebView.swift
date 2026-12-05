@@ -482,6 +482,8 @@ class BrowserWKWebView: WKWebView {
     }
 
     func requestInspector() {
+        // 显式"检查元素"：无论设置是否默认开，当前页都允许检查（立即生效）。
+        isInspectable = true
         // KVC 防护（CONC-4）：`value(forKey: "_inspector")` 是私有键，某版 macOS
         // 一旦移除即抛 NSUnknownKeyException 直接 abort（2026-09-20 崩溃同型；
         // ObjC 异常穿 async 帧还会把主 actor 变僵尸）。responds(to:) 先探——

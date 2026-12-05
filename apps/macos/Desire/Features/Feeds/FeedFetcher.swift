@@ -20,6 +20,7 @@ final class FeedFetcher {
 
     private init() {
         let config = URLSessionConfiguration.default
+        ProxyEnvironment.apply(to: config)
         config.timeoutIntervalForRequest = 30
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         self.session = URLSession(configuration: config)

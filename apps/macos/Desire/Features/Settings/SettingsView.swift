@@ -32,6 +32,7 @@ struct SettingsView: View {
         case sync
         case remote
         case privacy
+        case network
         case autofill
         case toolbar
         case keyboardShortcuts
@@ -55,6 +56,7 @@ struct SettingsView: View {
             // 图形，在固定宽度的侧栏图标列里会被挤变形、也压不住旁边的文字。
             case .remote: "iphone"
             case .privacy: "hand.raised"
+            case .network: "network"
             case .autofill: "doc.text.fill"
             case .toolbar: "slider.horizontal.3"
             case .keyboardShortcuts: "keyboard"
@@ -76,6 +78,7 @@ struct SettingsView: View {
             case .sync: "Sync"
             case .remote: "Remote"
             case .privacy: "Privacy"
+            case .network: "Network"
             case .autofill: "Autofill"
             case .toolbar: "Toolbar"
             case .keyboardShortcuts: "Keyboard Shortcuts"
@@ -257,6 +260,8 @@ struct SettingsView: View {
                 privacyModeStore: privacyModeStore,
                 videoAdBlocker: videoAdBlocker
             )
+        case .network:
+            ProxySettingsSection()
         case .autofill:
             FormAutofillSettingsView(store: formAutofillStore)
         case .toolbar:

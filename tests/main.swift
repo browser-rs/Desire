@@ -3907,6 +3907,32 @@ func testSiteJavaScriptPolicy() {
 }
 testSiteJavaScriptPolicy()
 
+// ---------- 应用内代理（v0.8.95 件 9） ----------
+
+func testProxySettings() {
+    var s = ProxySettings()
+    check("代理：默认关闭", !s.enabled && !s.isValid)
+    s.enabled = true
+    s.host = " 127.0.0.1 "
+    s.port = 10809
+    check("代理：HTTP 有效（host 去空白）", s.isValid && s.trimmedHost == "127.0.0.1")
+    let http = s.sessionProxyDictionary
+    eq("代理：HTTP 字典代理地址", http["HTTPProxy"] as? String, "127.0.0.1")
+    eq("代理：HTTP 字典端口", http["HTTPPort"] as? Int, 10809)
+    eq("代理：HTTP 同时设 HTTPS", http["HTTPSPort"] as? Int, 10809)
+    eq("代理：ffmpeg http_proxy", s.ffmpegEnvironment["http_proxy"], "http://127.0.0.1:10809")
+    s.kind = .socks5
+    let socks = s.sessionProxyDictionary
+    eq("代理：SOCKS 字典", socks["SOCKSProxy"] as? String, "127.0.0.1")
+    eq("代理：ffmpeg socks5", s.ffmpegEnvironment["https_proxy"], "socks5://127.0.0.1:10809")
+    s.port = 0
+    check("代理：端口非法无效", !s.isValid && s.ffmpegEnvironment.isEmpty)
+    s.port = 7890
+    let round = try! JSONDecoder().decode(ProxySettings.self, from: JSONEncoder().encode(s))
+    eq("代理：编解码往返", round, s)
+}
+testProxySettings()
+
 
 // ---------- 内联计算器（v0.8.6） ----------
 

@@ -135,6 +135,7 @@ struct MCPConnection {
 
     private static let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
+        ProxyEnvironment.apply(to: config)
         config.timeoutIntervalForRequest = 20
         return URLSession(configuration: config)
     }()

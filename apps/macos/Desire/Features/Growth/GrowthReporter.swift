@@ -31,7 +31,7 @@ nonisolated enum GrowthEventClient {
                             path: path, app_version: appVersion)
         request.httpBody = try? JSONEncoder().encode(payload)
         do {
-            let (_, response) = try await URLSession.shared.data(for: request)
+            let (_, response) = try await ProxyEnvironment.session.data(for: request)
             guard let http = response as? HTTPURLResponse else { return false }
             return (200..<300).contains(http.statusCode)
         } catch {

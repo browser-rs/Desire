@@ -135,7 +135,7 @@ class FaviconStore {
 
         for source in sources {
             guard let url = URL(string: source) else { continue }
-            guard let (data, response) = try? await URLSession.shared.data(from: url) else { continue }
+            guard let (data, response) = try? await ProxyEnvironment.session.data(from: url) else { continue }
             if let http = response as? HTTPURLResponse, http.statusCode >= 400 { continue }
             if let img = await Self.decode(data) {
                 memoryCache.setObject(img, forKey: key)

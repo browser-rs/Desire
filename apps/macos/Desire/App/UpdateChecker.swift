@@ -157,7 +157,7 @@ final class UpdateChecker: NSObject, ObservableObject {
         var request = URLRequest(url: Self.apiURL)
         request.timeoutInterval = 15
         request.setValue("Desire-update", forHTTPHeaderField: "User-Agent")
-        let (metaData, _) = try await URLSession.shared.data(for: request)
+        let (metaData, _) = try await ProxyEnvironment.session.data(for: request)
         guard let meta = (try? JSONSerialization.jsonObject(with: metaData)) as? [String: Any],
               meta["assets"] is [[String: Any]] else {
             throw UpdateError.noAssets
@@ -182,7 +182,7 @@ final class UpdateChecker: NSObject, ObservableObject {
     /// 从 SHASUMS256.txt 里取某个资产的哈希。按"哈希 资产名"两列精确匹配——
     /// `contains` 会让 `Desire-v0.8.9-macos-arm64.zip` 命中 `...v0.8.93...zip`。
     private func expectedHash(for assetName: String, shasumURL: String) async throws -> String {
-        let (sumData, _) = try await URLSession.shared.data(for: URLRequest(url: URL(string: shasumURL)!))
+        let (sumData, _) = try await ProxyEnvironment.session.data(for: URLRequest(url: URL(string: shasumURL)!))
         let sums = String(data: sumData, encoding: .utf8) ?? ""
         for line in sums.split(separator: "\n") {
             let parts = line.split(whereSeparator: { $0 == " " || $0 == "\t" })
@@ -574,7 +574,7 @@ final class UpdateChecker: NSObject, ObservableObject {
         request.timeoutInterval = 10
         request.setValue("Desire-update-check", forHTTPHeaderField: "User-Agent")
         do {
-            let (data, _) = try await URLSession.shared.data(for: request)
+            let (data, _) = try await ProxyEnvironment.session.data(for: request)
             guard let payload = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
                   let tag = payload["tag_name"] as? String, !tag.isEmpty,
                   let htmlURL = payload["html_url"] as? String else {
@@ -671,6 +671,7 @@ private final class ProgressDownloader: NSObject, URLSessionDownloadDelegate, @u
             lock.lock()
             self.continuation = continuation
             let config = URLSessionConfiguration.ephemeral
+            ProxyEnvironment.apply(to: config)
             config.timeoutIntervalForRequest = 30
             let session = URLSession(configuration: config, delegate: self, delegateQueue: nil)
             self.session = session

@@ -77,6 +77,7 @@ enum EbookWebBookImporter {
 
         let cookies = await WKWebsiteDataStore.default().httpCookieStore.allCookies()
         let configuration = URLSessionConfiguration.ephemeral
+        ProxyEnvironment.apply(to: configuration)
         configuration.timeoutIntervalForRequest = 12
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         configuration.httpCookieAcceptPolicy = .never

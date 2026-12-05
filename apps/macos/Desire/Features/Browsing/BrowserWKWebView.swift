@@ -444,7 +444,7 @@ class BrowserWKWebView: WKWebView {
 
     @objc private func saveImage(_ sender: NSMenuItem) {
         guard let url = sender.representedObject as? URL else { return }
-        let task = URLSession.shared.dataTask(with: url) { data, _, error in
+        let task = ProxyEnvironment.session.dataTask(with: url) { data, _, error in
             guard let data, error == nil else { return }
             DispatchQueue.main.async {
                 let panel = NSSavePanel()
@@ -465,7 +465,7 @@ class BrowserWKWebView: WKWebView {
 
     @objc private func copyImage(_ sender: NSMenuItem) {
         guard let url = sender.representedObject as? URL else { return }
-        let task = URLSession.shared.dataTask(with: url) { data, _, _ in
+        let task = ProxyEnvironment.session.dataTask(with: url) { data, _, _ in
             guard let data, let image = NSImage(data: data) else { return }
             DispatchQueue.main.async {
                 NSPasteboard.general.clearContents()

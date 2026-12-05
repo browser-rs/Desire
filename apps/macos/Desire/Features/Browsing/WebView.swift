@@ -433,6 +433,7 @@ class BrowserState: ObservableObject {
         }
         if isIncognito {
             config.websiteDataStore = WKWebsiteDataStore.nonPersistent()
+            ProxyWebStores.register(config.websiteDataStore)
         } else if let containerDataStore {
             // Container tab: dedicated persistent data store — cookies,
             // sessions, and site storage are isolated per container.
@@ -630,7 +631,7 @@ class BrowserState: ObservableObject {
             do {
                 var req = URLRequest(url: url)
                 req.timeoutInterval = 60
-                let (data, response) = try await URLSession.shared.data(for: req)
+                let (data, response) = try await ProxyEnvironment.session.data(for: req)
                 Log.pdf.info("PDF fetch done: \(data.count)B status=\((response as? HTTPURLResponse)?.statusCode ?? -1) url=\(response.url?.absoluteString ?? "-", privacy: .public)")
                 guard (response as? HTTPURLResponse)?.statusCode == 200 || response.url == url else {
                     throw URLError(.badServerResponse)

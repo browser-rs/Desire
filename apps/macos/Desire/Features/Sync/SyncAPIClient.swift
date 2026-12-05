@@ -407,7 +407,7 @@ nonisolated enum SyncAPIClient {
         let data: Data
         let urlResponse: URLResponse
         do {
-            (data, urlResponse) = try await URLSession.shared.data(for: request)
+            (data, urlResponse) = try await ProxyEnvironment.session.data(for: request)
         } catch {
             throw SyncAPIError.network(error.localizedDescription)
         }

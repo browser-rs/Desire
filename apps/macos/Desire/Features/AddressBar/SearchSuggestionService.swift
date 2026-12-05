@@ -9,6 +9,7 @@ class SearchSuggestionService {
     /// suggestions from being replaced for 60s (URLSession's default).
     private static let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
+        ProxyEnvironment.apply(to: config)
         config.timeoutIntervalForRequest = 3
         return URLSession(configuration: config)
     }()

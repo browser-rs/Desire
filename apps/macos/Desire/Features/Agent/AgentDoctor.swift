@@ -349,7 +349,7 @@ enum AgentDoctor {
         guard let url = comps.url else { return false }
         var request = URLRequest(url: url, timeoutInterval: 3)
         request.httpMethod = "GET"
-        guard let (_, response) = try? await URLSession.shared.data(for: request) else { return false }
+        guard let (_, response) = try? await ProxyEnvironment.session.data(for: request) else { return false }
         return response is HTTPURLResponse
     }
 

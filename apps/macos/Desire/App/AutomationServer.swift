@@ -606,6 +606,8 @@ final class AutomationServer {
         ep("POST", "/site-settings/auto-bilingual", "Toggle automatic AI bilingual translation for a site", params: ["host:string", "enabled:bool"], example: #"-d '{"host":"example.com","enabled":true}'"#)
         ep("POST", "/site-settings/darkmode", "Set per-host dark mode", params: ["host:string", "enabled:bool"], example: #"-d '{"host":"example.com","enabled":true}'"#)
         ep("POST", "/site-settings/javascript", "Per-site JavaScript: {enabled:bool} or {follow:true} (v0.8.95)", params: ["host:string", "enabled?:bool", "follow?:bool"], example: #"-d '{"host":"example.com","enabled":false}'"#)
+        ep("GET", "/settings/proxy", "In-app proxy state (v0.8.95): enabled/kind/host/port/valid", example: "…/settings/proxy")
+        ep("POST", "/settings/proxy", "Set the in-app proxy (web stores + URLSession + ffmpeg); LAN remote control stays direct", params: ["enabled:bool", "kind?:http|socks5", "host?:string", "port?:int"], example: #"-d '{"enabled":true,"kind":"http","host":"127.0.0.1","port":10809}'"#)
         ep("GET", "/settings/gpc", "Global Privacy Control signal state (v0.8.95)", example: "…/settings/gpc")
         ep("POST", "/settings/gpc", "Turn the Global Privacy Control signal on/off (applies to new tabs)", params: ["enabled:bool"], example: #"-d '{"enabled":true}'"#)
         ep("POST", "/site-settings/zoom", "Set per-host zoom", params: ["host:string", "zoom:double"], example: #"-d '{"host":"example.com","zoom":1.5}'"#)
@@ -2789,6 +2791,10 @@ case ("GET", "/state"):
                 ))
             case ("POST", "/site-settings/javascript"):
                 return try Self.json(Self.setSiteJavaScript(body))
+            case ("GET", "/settings/proxy"):
+                return try Self.json(Self.proxyState())
+            case ("POST", "/settings/proxy"):
+                return try Self.json(Self.setProxy(body))
             case ("GET", "/settings/gpc"):
                 return try Self.json(["enabled": AppState.live?.settings.sendGlobalPrivacyControl ?? false])
             case ("POST", "/settings/gpc"):
@@ -8627,6 +8633,31 @@ case ("GET", "/agent/messages"):
         return ["ok": true, "darkMode": app.siteSettingsStore.darkModeEnabled(for: host)]
     }
 
+    /// 应用内代理（v0.8.95 件 9）。
+    private static func proxyState() -> [String: Any] {
+        let settings = ProxyEnvironment.current
+        return ["enabled": settings.enabled,
+                "kind": settings.kind.rawValue,
+                "host": settings.host,
+                "port": settings.port,
+                "valid": settings.isValid,
+                "webStores": ProxyWebStores.debugSummary]
+    }
+
+    private static func setProxy(_ body: [String: Any]) throws -> [String: Any] {
+        var settings = ProxyEnvironment.current
+        if let enabled = body["enabled"] as? Bool { settings.enabled = enabled }
+        if let kind = (Self.string(body, "kind")).flatMap(ProxySettings.Kind.init(rawValue:)) {
+            settings.kind = kind
+        }
+        if let host = Self.string(body, "host") { settings.host = host }
+        if let port = body["port"] as? Int ?? (body["port"] as? Double).map(Int.init) {
+            settings.port = port
+        }
+        ProxyEnvironment.save(settings)
+        return proxyState()
+    }
+
     /// 站点 JavaScript（v0.8.95 件 6）：`{host, enabled: bool}` 显式开关，
     /// `{host, follow: true}` 回到跟随全局。
     private static func setSiteJavaScript(_ body: [String: Any]) throws -> [String: Any] {
@@ -13420,7 +13451,7 @@ case ("GET", "/agent/messages"):
         guard let url = URL(string: url), url.scheme == "http" || url.scheme == "https" else {
             return ["error": "missing or invalid url"]
         }
-        let (data, response) = try await URLSession.shared.data(from: url)
+        let (data, response) = try await ProxyEnvironment.session.data(from: url)
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
               let text = String(data: data, encoding: .utf8), !text.isEmpty else {
             return ["error": "fetch failed"]

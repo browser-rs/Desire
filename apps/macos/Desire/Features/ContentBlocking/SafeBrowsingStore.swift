@@ -268,7 +268,7 @@ final class SafeBrowsingStore: ObservableObject {
         request.timeoutInterval = 60
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await ProxyEnvironment.session.data(for: request)
             if let http = response as? HTTPURLResponse, http.statusCode != 200 {
                 return .failure(FetchFailure(reason: "HTTP \(http.statusCode)"))
             }

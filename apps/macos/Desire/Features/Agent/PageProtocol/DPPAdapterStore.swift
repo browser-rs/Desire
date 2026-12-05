@@ -283,7 +283,7 @@ final class DPPAdapterStore: ObservableObject {
         guard let url = URL(string: urlString), url.scheme == "https" else {
             throw ImportError.invalid("URL must be https (http is rejected — adapter packages control selectors and actions for a host)")
         }
-        let (data, response) = try await URLSession.shared.data(from: url)
+        let (data, response) = try await ProxyEnvironment.session.data(from: url)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw ImportError.invalid("server returned \((response as? HTTPURLResponse)?.statusCode ?? -1)")
         }

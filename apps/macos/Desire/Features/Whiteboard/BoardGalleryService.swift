@@ -51,7 +51,7 @@ enum BoardGalleryService {
     private static func get(_ url: URL) async throws -> Data {
         var request = URLRequest(url: url)
         request.timeoutInterval = 10
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await ProxyEnvironment.session.data(for: request)
         guard let http = response as? HTTPURLResponse else {
             throw GalleryError.unreachable("no HTTP response")
         }

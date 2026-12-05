@@ -50,6 +50,7 @@ final class WebAppStore: ObservableObject {
         if app.shareSession { return .default() }
         if let cached = dataStores[app.id] { return cached }
         let store = WKWebsiteDataStore(forIdentifier: app.id)
+        ProxyWebStores.register(store)
         dataStores[app.id] = store
         return store
     }

@@ -38,6 +38,7 @@ enum URLReader {
                 ? WKWebsiteDataStore.nonPersistent()
                 : ProfileStore.shared.dataStore(
                     for: TabSessionCoordinator.shared.activeTabManager?.profileID)
+            ProxyWebStores.register(configuration.websiteDataStore)
             configuration.defaultWebpagePreferences.preferredContentMode = .desktop
             let offscreen = WKWebView(frame: .zero, configuration: configuration)
             BrowserState.applyDesktopSafariUA(to: offscreen)

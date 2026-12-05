@@ -124,6 +124,7 @@ enum MediaExporter {
 
     private static let session: URLSession = {
         let config = URLSessionConfiguration.default
+        ProxyEnvironment.apply(to: config)
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         config.timeoutIntervalForRequest = 60
         config.timeoutIntervalForResource = 900

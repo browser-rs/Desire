@@ -75,6 +75,7 @@ class FilterListStore: ObservableObject {
     private let metaKey = "filterLists.meta"
     private nonisolated static let fetchSession: URLSession = {
         let config = URLSessionConfiguration.ephemeral
+        ProxyEnvironment.apply(to: config)
         config.timeoutIntervalForRequest = 30
         return URLSession(configuration: config)
     }()

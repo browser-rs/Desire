@@ -111,6 +111,7 @@ final class BookmarkLinkChecker: ObservableObject {
             return req
         }
         let config = URLSessionConfiguration.ephemeral
+        ProxyEnvironment.apply(to: config)
         config.timeoutIntervalForRequest = 8
         config.timeoutIntervalForResource = 12
         let session = URLSession(configuration: config)

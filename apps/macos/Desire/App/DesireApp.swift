@@ -82,6 +82,8 @@ struct DesireApp: App {
         UpdateChecker.shared.checkIfNeeded()
         // 启动台启动器（v0.8.95 件 2）：重写已存在的启动器（应用搬家 / 构建路径变化）。
         Task { @MainActor in await WebAppStore.shared.refreshLaunchers() }
+        // 应用内代理（v0.8.95 件 9）：默认 store 在启动时就套上设置。
+        ProxyWebStores.register(.default())
     }
 
     var body: some Scene {

@@ -589,7 +589,7 @@ final class SkillStore: ObservableObject {
     /// importArchive，校验与落位语义完全一致。
     @discardableResult
     func installFromURL(_ remote: URL) async throws -> Skill {
-        let (data, response) = try await URLSession.shared.data(from: remote)
+        let (data, response) = try await ProxyEnvironment.session.data(from: remote)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw ImportError.unpack("HTTP \((response as? HTTPURLResponse)?.statusCode ?? -1)")
         }

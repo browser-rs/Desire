@@ -40,7 +40,7 @@ nonisolated enum AIConnectivity {
         req.httpBody = try? JSONSerialization.data(withJSONObject: body)
 
         do {
-            let (data, response) = try await URLSession.shared.data(for: req)
+            let (data, response) = try await ProxyEnvironment.session.data(for: req)
             if let http = response as? HTTPURLResponse, http.statusCode == 200 {
                 return "Connected ✓"
             }
@@ -119,7 +119,7 @@ nonisolated enum AIConnectivity {
         req.httpBody = try? JSONSerialization.data(withJSONObject: body)
 
         do {
-            let (bytes, response) = try await URLSession.shared.bytes(for: req)
+            let (bytes, response) = try await ProxyEnvironment.session.bytes(for: req)
             guard let http = response as? HTTPURLResponse else { return "Failed: invalid response" }
             if http.statusCode != 200 {
                 // 错误原文回显；body 读不到（空/断流）也要把状态码报出去。

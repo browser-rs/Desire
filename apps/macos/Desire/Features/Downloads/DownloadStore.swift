@@ -47,7 +47,7 @@ class DownloadStore: ObservableObject {
     /// reports at the END of a transfer (restarted downloads sat frozen at
     /// 0 bytes), so progress flows through the delegate instead.
     private lazy var storeSession: URLSession = {
-        URLSession(configuration: .default, delegate: StoreDownloadDelegate(store: self), delegateQueue: nil)
+        URLSession(configuration: { let c = URLSessionConfiguration.default; ProxyEnvironment.apply(to: c); return c }(), delegate: StoreDownloadDelegate(store: self), delegateQueue: nil)
     }()
     /// Resume requests parked because the webview's checkpoint data had not
     /// arrived yet: pausing a webview download cancels it and the resume

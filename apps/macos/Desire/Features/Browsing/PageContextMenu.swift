@@ -355,7 +355,7 @@ enum PageContextMenu {
             request.setValue(page.absoluteString, forHTTPHeaderField: "Referer")
             request.setValue(page.host ?? "", forHTTPHeaderField: "Origin")
         }
-        URLSession.shared.dataTask(with: request) { data, response, _ in
+        ProxyEnvironment.session.dataTask(with: request) { data, response, _ in
             guard let data, let http = response as? HTTPURLResponse,
                   (200..<300).contains(http.statusCode), !data.isEmpty else {
                 DispatchQueue.main.async { toast(String(localized: "Could not download this image")) }

@@ -214,7 +214,7 @@ enum AnthropicSSE {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    let (bytes, response) = try await URLSession.shared.bytes(for: request)
+                    let (bytes, response) = try await ProxyEnvironment.session.bytes(for: request)
                     guard let http = response as? HTTPURLResponse else {
                         continuation.finish(throwing: AgentServiceError.network(NSError(domain: "AI", code: -1)))
                         return

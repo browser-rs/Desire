@@ -97,6 +97,7 @@ final class ProfileStore: ObservableObject {
         }
         if let cached = dataStores[pid] { return cached }
         let store = WKWebsiteDataStore(forIdentifier: pid)
+        ProxyWebStores.register(store)
         dataStores[pid] = store
         return store
     }

@@ -115,7 +115,7 @@ struct SkillGallerySheet: View {
         Task {
             do {
                 let indexURL = URL(string: "index.json", relativeTo: URL(string: SkillGallery.defaultBaseURL))!.absoluteURL
-                let (data, response) = try await URLSession.shared.data(from: indexURL)
+                let (data, response) = try await ProxyEnvironment.session.data(from: indexURL)
                 guard (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? false,
                       let index = SkillGallery.parseIndex(data) else {
                     throw URLError(.badServerResponse)

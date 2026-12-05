@@ -96,6 +96,11 @@ enum FFmpegExporter {
             return MediaProbe(summary: nil, resolution: nil, hasAudio: false)
         }
         let process = Process()
+        // 应用内代理（v0.8.95 件 9）：ffmpeg 只认小写 http_proxy/https_proxy。
+        let proxyEnv = ProxyEnvironment.ffmpegEnvironment()
+        if !proxyEnv.isEmpty {
+            process.environment = ProcessInfo.processInfo.environment.merging(proxyEnv) { _, new in new }
+        }
         process.executableURL = probe
         process.arguments = [
             "-v", "error",
@@ -303,6 +308,10 @@ enum FFmpegExporter {
         progress: @MainActor @escaping (Int, Int) -> Void
     ) async throws -> String {
         let process = Process()
+        let proxyEnv = ProxyEnvironment.ffmpegEnvironment()
+        if !proxyEnv.isEmpty {
+            process.environment = ProcessInfo.processInfo.environment.merging(proxyEnv) { _, new in new }
+        }
         process.executableURL = executable
         process.arguments = arguments
         process.standardInput = FileHandle.nullDevice

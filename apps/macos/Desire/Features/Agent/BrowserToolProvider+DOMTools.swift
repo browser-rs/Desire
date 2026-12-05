@@ -4523,7 +4523,7 @@ extension BrowserToolProvider {
             }
             if let bodyText = args["body"] as? String { request.httpBody = Data(bodyText.utf8) }
             do {
-                let (data, response) = try await URLSession.shared.data(for: request)
+                let (data, response) = try await ProxyEnvironment.session.data(for: request)
                 let http = response as? HTTPURLResponse
                 let status = http?.statusCode ?? -1
                 let ctype = http?.value(forHTTPHeaderField: "Content-Type") ?? "?"

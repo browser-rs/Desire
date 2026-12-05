@@ -1829,6 +1829,15 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
     两个踩过的：配对码是**异步签发**的，`/remote/pair` 后要轮询 `/remote/status` 等它出现；
     查库助手把密码放进 `MYSQL_PWD` 而不是命令行——subprocess 的超时异常会把整条命令
     （含密码）带进报错输出（三个脚本的助手都已改）。
+  - **大负载与帧预算（v0.8.93 件 1）**：中转单帧硬顶 32KB（payload 是 E2E 密文的
+    base64，`RemoteBlobTransfer.encryptedPayloadLength` 换算），此前 `artifactRead` 把
+    ≤10MB PDF / ≤5MB 图片整份塞一帧、超限被拒只有一行 debug 日志，手机上表现为
+    "转圈到超时"。现状：`sendArtifactContent` 的图片 / PDF 与 >8KB 文本都经 blob
+    （回帧带 `blob` / `sha256` / `mime`，iOS 取回解密校验后当成内联内容交给视图）；
+    `sendInnerRaw` 有**护栏**——超限的帧 fault 日志点名类型（同类每小时一条）并回一条
+    `error` 帧，不再静默。桥 `POST /remote/send-inner`（真发一帧）用来验护栏。
+    E2E `tests/remote-preview-e2e.py` 40 步含 236KB PDF / 1.3MB PNG / 62KB 文本经
+    dispatch + blob 取回 SHA 一致、40KB 帧被拦下并回错。
   - **产物预览（v0.8.92 件 4）**：帧 `artifactPreview`（`{t, text: path}`）→ 回帧带预览类型；
     **有体积的东西都走 blob**（帧上限 32KB）：音视频用 ffmpeg 切 ≤60 秒、高度 ≤720 的
     H.264/AAC 片段（`scale=-2:'min(ih,720)'`；音频只留音轨），**没有 ffmpeg 时视频退回首帧**

@@ -13078,6 +13078,30 @@ do {
           !RemoteBlobTransfer.landingName(.init(name: "a/b\\c.pdf", mime: "", size: 1, sha256: ""), stamp: "s").contains("/"))
 }
 
+// ---------- 帧预算（远程单帧 ≤32KB 的加密后长度） ----------
+
+do {
+    typealias R = RemoteBlobTransfer
+    eq("帧预算：空明文 → 一个 base64 组", R.encryptedPayloadLength(plaintextBytes: 0), 40)   // (0+28)=28 → ⌈28/3⌉=10 ×4
+    eq("帧预算：3 字节 → 与空明文同组", R.encryptedPayloadLength(plaintextBytes: 3), 4 * 11)
+    // 边界：23831 字节明文 = (23831+28)=23859 → ⌈/3⌉=7953 → 31812 ≤ 32768；再多一组就超
+    eq("帧预算：刚装得进的明文", R.encryptedPayloadLength(plaintextBytes: 23_831), 31_812)
+    check("帧预算：23.8KB 明文放行", R.fitsFrameBudget(plaintextBytes: 23_831))
+    check("帧预算：30KB 明文拒绝", !R.fitsFrameBudget(plaintextBytes: 30 * 1024))
+    // 单调性：多一个字节的预算只增不减
+    var previous = 0
+    var monotonic = true
+    for bytes in stride(from: 0, through: 40_000, by: 997) {
+        let current = R.encryptedPayloadLength(plaintextBytes: bytes)
+        if current < previous { monotonic = false }
+        previous = current
+    }
+    check("帧预算：随明文单调不减", monotonic)
+    eq("帧预算：负数给 0（没有载荷）", R.encryptedPayloadLength(plaintextBytes: -5), 0)
+    check("帧预算：与快照预算自洽（22k 字符的快照帧发得出去）", R.fitsFrameBudget(plaintextBytes: 22_000))
+    check("帧预算：内联文本 8KB 留有余量", R.fitsFrameBudget(plaintextBytes: 8 * 1024))
+}
+
 // ---------- RemoteArtifactPreview（产物预览的分类与参数） ----------
 
 do {

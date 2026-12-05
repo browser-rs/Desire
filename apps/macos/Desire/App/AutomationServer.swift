@@ -594,6 +594,7 @@ final class AutomationServer {
         ep("GET", "/remote/blobs", "File relay state: queued / busy / received ids / last error / recently landed files", example: "…/remote/blobs")
         ep("POST", "/artifacts/register", "Register a finished file or folder as a job artifact (same path as Agent writeFile; shows up in the artifact index and the remote artifacts frame)", params: ["path:string", "title?:string", "kind?:string (JobRecord.Kind, default other)"], example: #"-d '{"path":"/tmp/report.pdf","title":"Report"}'"#)
         ep("POST", "/remote/blobs/poll", "Run one catch-up poll of pending blobs now (same path as the 30s timer)", example: "-d '{}'")
+        ep("POST", "/remote/send-inner", "E2E: push one inner frame for real (encrypted, through the relay) — used to exercise the frame budget guard", params: ["json:string"], example: #"-d '{"json":"{\"t\":\"ping\"}"}'"#)
         ep("POST", "/sync/domain", "Enable/disable a sync category (any SyncDomain raw value; passwords / payment_cards are off by default and bypass the settings confirmation here)", params: ["domain:string (bookmarks|quickdials|reading_list|keyboard_shortcuts|settings|…|passwords|payment_cards)", "enabled:bool"], example: #"-d '{"domain":"quickdials","enabled":false}'"#)
         ep("GET", "/search-history", "Recent search queries", params: ["count?:int"], example: "…/search-history?count=5")
         ep("POST", "/search-history/add", "Record a search", params: ["query:string", "engine?:string"], example: #"-d '{"query":"weather"}'"#)
@@ -3218,6 +3219,12 @@ case ("GET", "/state"):
                 return try Self.json(store.blobStatusForBridge)
             case ("POST", "/remote/blobs/poll"):
                 AppState.live?.remoteControlStore.pollPendingBlobsNow()
+                return try Self.json(["ok": true])
+            case ("POST", "/remote/send-inner"):
+                guard let json = Self.string(body, "json"), !json.isEmpty else {
+                    return try Self.json(["error": "missing json"])
+                }
+                AppState.live?.remoteControlStore.sendInnerRaw(json)
                 return try Self.json(["ok": true])
             case ("POST", "/artifacts/register"):
                 guard let path = Self.string(body, "path"), !path.isEmpty else {

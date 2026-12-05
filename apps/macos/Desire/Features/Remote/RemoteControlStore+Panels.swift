@@ -38,18 +38,6 @@ extension RemoteControlStore {
         ])
     }
 
-    func sendArtifactContent(path: String) {
-        guard !path.isEmpty else {
-            sendInner(["t": "artifactContent", "path": "", "ok": false,
-                       "error": "missing path"])
-            return
-        }
-        var payload = AutomationServer.readArtifact(path: path)
-        payload["t"] = "artifactContent"
-        payload["path"] = path
-        sendInner(payload)
-    }
-
     // MARK: - 实时标签页
 
     func sendTabsFrame() {

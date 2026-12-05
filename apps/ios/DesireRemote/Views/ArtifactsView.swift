@@ -208,6 +208,11 @@ struct ArtifactDetailView: View {
                     Text(text)
                         .font(.system(size: 12))
                         .textSelection(.enabled)
+                    if preview.truncated == true {
+                        Text("只显示开头部分——完整内容在 Mac 上。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 } else if let uri = preview.dataURI,
                           preview.mime == "application/pdf",
                           let doc = pdfDocument(fromDataURI: uri) {

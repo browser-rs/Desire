@@ -60,6 +60,22 @@ nonisolated enum RemoteBlobTransfer {
 
     private static let maxNameLength = 120
 
+    /// 中转单帧硬顶（服务端 `MAX_PAYLOAD_BYTES`）：payload 是 E2E 密文的 base64 字符串。
+    static let maxFramePayloadBytes = 32 * 1024
+
+    /// 明文 JSON 加密后作为单帧 payload 的字符数（combined = 明文 + 28 字节，
+    /// 再 base64：4 × ⌈n/3⌉）。发帧前用它判预算——超了就别发，静默丢帧最难查。
+    static func encryptedPayloadLength(plaintextBytes: Int) -> Int {
+        guard plaintextBytes >= 0 else { return 0 }
+        let combined = plaintextBytes + 28
+        return 4 * ((combined + 2) / 3)
+    }
+
+    /// 这帧发不发得出去。
+    static func fitsFrameBudget(plaintextBytes: Int) -> Bool {
+        encryptedPayloadLength(plaintextBytes: plaintextBytes) <= maxFramePayloadBytes
+    }
+
     /// blob id 的形状（uuid simple）：路径参数只认它，别的形状不发请求。
     static func isBlobID(_ id: String) -> Bool {
         id.utf8.count == 32 && id.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }

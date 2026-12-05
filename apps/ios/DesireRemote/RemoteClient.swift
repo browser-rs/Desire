@@ -1149,7 +1149,8 @@ final class RemoteClient: ObservableObject {
                    frame.path == artifactRequestPath {
                     artifactContent = RemoteArtifactContent(
                         ok: frame.ok, mime: frame.mime, sizeBytes: frame.sizeBytes,
-                        content: frame.content, dataURI: frame.dataURI, error: frame.error)
+                        content: frame.content, dataURI: frame.dataURI, error: frame.error,
+                        blob: frame.blob, sha256: frame.sha256, truncated: frame.truncated)
                     artifactContentGeneration += 1
                 }
             case "ok":
@@ -1456,13 +1457,37 @@ final class RemoteClient: ObservableObject {
         artifactContent = nil
         let before = artifactContentGeneration
         pushFrame(["t": "artifactRead", "text": path], replace: false)
-        for _ in 0..<60 {
+        for _ in 0..<120 {
             if let content = artifactContent, artifactContentGeneration != before {
-                return content
+                return try await materializeArtifactContent(content)
             }
-            try await Task.sleep(for: .milliseconds(150))
+            try? await Task.sleep(for: .milliseconds(150))
         }
         throw RemoteRequestTimeout()
+    }
+
+    /// 大负载走 blob（v0.8.93 件 1）：下载、解密、校验 SHA-256，取走后即删；
+    /// 文本回 content、图片 / PDF 回本地 dataURI（视图层不用改）。
+    private func materializeArtifactContent(_ content: RemoteArtifactContent) async throws -> RemoteArtifactContent {
+        guard let blob = content.blob, let sha256 = content.sha256 else { return content }
+        let token = try await currentToken()
+        let ciphertext = try await API.download(baseURL, "/remote/blobs/\(blob)", token: token)
+        guard let sessionKeyB64, let plain = RemoteCrypto.open(data: ciphertext, sessionKeyB64: sessionKeyB64) else {
+            throw APIError.server("解密失败——请重新配对")
+        }
+        guard RemoteCrypto.sha256Hex(plain) == sha256 else {
+            throw APIError.server("内容校验失败")
+        }
+        let _: API.Empty? = try? await API.send("DELETE", baseURL, "/remote/blobs/\(blob)", token: token)
+        let mime = content.mime ?? ""
+        if mime.hasPrefix("text/") {
+            return RemoteArtifactContent(ok: true, mime: mime, sizeBytes: plain.count,
+                                         content: String(data: plain, encoding: .utf8),
+                                         dataURI: nil, error: nil, blob: nil, sha256: nil, truncated: false)
+        }
+        return RemoteArtifactContent(ok: true, mime: mime, sizeBytes: plain.count, content: nil,
+                                     dataURI: "data:\(mime);base64,\(plain.base64EncodedString())",
+                                     error: nil, blob: nil, sha256: nil, truncated: false)
     }
 
     // MARK: - 手机发图（v0.8.69 批 2）

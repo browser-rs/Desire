@@ -871,6 +871,11 @@ struct RemoteArtifactContent: Codable {
     let content: String?
     let dataURI: String?
     let error: String?
+    /// blob 引用（取回前）：content / dataURI 为空，materialize 后填回。
+    var blob: String? = nil
+    var sha256: String? = nil
+    /// 文本被截断（帧预算内退回的开头）。
+    var truncated: Bool? = nil
 }
 
 struct ArtifactsResponse: Codable {
@@ -1088,4 +1093,9 @@ struct ArtifactContentFrame: Codable {
     let content: String?
     let dataURI: String?
     let error: String?
+    /// 大负载经 blob（v0.8.93 件 1）：有引用的内容在手机端取回、解密、校验后再展示。
+    let blob: String?
+    let sha256: String?
+    let name: String?
+    let truncated: Bool?
 }

@@ -95,7 +95,7 @@
     },
 
     "remote-preview": {
-      "what": "产物预览（Mac 端生成：mp4 / m4a → ≤60 秒 ≤720p 片段、没有 ffmpeg 时视频退回首帧、文件夹展开、docx / xlsx 抽文；纯逻辑 RemoteArtifactPreview 在 tests/run.sh）。脚本自起封闭实例（后台，不占前台），经桥 /remote/dispatch 请求预览、用手机令牌把 blob 取回核对（ffprobe 量时长与分辨率）；第二阶段用 --no-ffmpeg 重启验首帧兜底。需要本地 API 127.0.0.1:18090 + ffmpeg/ffprobe + textutil + swiftc，没有时明确 SKIP",
+      "what": "产物预览与大负载（Mac 端生成：mp4 / m4a → ≤60 秒 ≤720p 片段、没有 ffmpeg 时视频退回首帧、文件夹展开、docx / xlsx 抽文；artifactRead 的图片 / PDF / 大文本经 blob 送达、超 32KB 的帧被预算护栏拦下并回错；纯逻辑 RemoteArtifactPreview 与帧预算在 tests/run.sh）。脚本自起封闭实例（后台，不占前台），经桥 /remote/dispatch 请求预览、用手机令牌把 blob 取回核对（ffprobe 量时长与分辨率）；第二阶段用 --no-ffmpeg 重启验首帧兜底。需要本地 API 127.0.0.1:18090 + ffmpeg/ffprobe + textutil + swiftc，没有时明确 SKIP",
       "checks": [{"run": ["python3", "tests/remote-preview-e2e.py"], "instance": "self", "timeout": 600}]
     },
 

@@ -709,8 +709,9 @@ final class RemoteControlStore: ObservableObject {
         case "artifacts":
             sendArtifactsFrame()
         case "artifactRead":
-            sendArtifactContent(path: (inner.text ?? inner.id ?? "")
-                .trimmingCharacters(in: .whitespacesAndNewlines))
+            Task { @MainActor [weak self] in
+                await self?.sendArtifactContent(path: inner.text ?? inner.id ?? "")
+            }
         case "artifactPreview":
             Task { @MainActor [weak self] in
                 await self?.sendArtifactPreview(path: inner.text ?? "")
@@ -1567,8 +1568,38 @@ final class RemoteControlStore: ObservableObject {
             debugFrameSink(object)
             return
         }
+        // 帧预算护栏（v0.8.93 件 1）：中转单帧硬顶 32KB、超了服务器直接拒收，此前
+        // 只有一行 debug 日志——手机上表现为"转圈到超时"，两端都查不出原因。
+        // 现在：fault 日志点名帧类型（同类每小时一条），并明确回一条 error 帧。
+        let bytes = json.utf8.count
+        let type = Self.frameType(of: json)
+        if !RemoteBlobTransfer.fitsFrameBudget(plaintextBytes: bytes) {
+            noteOversizedFrame(type: type, bytes: bytes)
+            if type != "error" {
+                sendInner(["t": "error",
+                           "message": String(localized: "A reply was too large for the relay (\(type), \(bytes) bytes) — see the Mac for details")])
+            }
+            return
+        }
         guard let payload = Self.encrypt(data: Data(json.utf8), sessionKeyB64: sessionKeyB64) else { return }
         pushPayload(payload, lane: "", replace: false)
+    }
+
+    /// 帧类型（只读解析 `t`；解析不出来给 "?"）。
+    nonisolated static func frameType(of json: String) -> String {
+        guard let data = json.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let type = object["t"] as? String else { return "?" }
+        return type
+    }
+
+    /// 超限帧的 fault 日志（同类每小时一条，避免刷屏）。
+    private static var lastOversizedLogAt: [String: Date] = [:]
+    private func noteOversizedFrame(type: String, bytes: Int) {
+        let now = Date()
+        if let last = Self.lastOversizedLogAt[type], now.timeIntervalSince(last) < 3600 { return }
+        Self.lastOversizedLogAt[type] = now
+        Log.app.fault("remote: oversized frame dropped — type=\(type, privacy: .public) plaintext=\(bytes) bytes payload=\(RemoteBlobTransfer.encryptedPayloadLength(plaintextBytes: bytes)) limit=\(RemoteBlobTransfer.maxFramePayloadBytes)")
     }
 
     func sendInner(_ dict: [String: Any]) {
@@ -1595,6 +1626,10 @@ final class RemoteControlStore: ObservableObject {
             }
             if object["t"] as? String == "artifactPreview" {
                 await sendArtifactPreview(path: object["text"] as? String ?? "")
+                return frames
+            }
+            if object["t"] as? String == "artifactRead" {
+                await sendArtifactContent(path: object["text"] as? String ?? "")
                 return frames
             }
         }
@@ -2726,6 +2761,75 @@ final class RemoteControlStore: ObservableObject {
         }
     }
 
+    // MARK: - 产物内联预览（v0.8.93 件 1）
+
+    /// 内联文本的帧预算：超过就走 blob——帧里还有信封与名字，8KB 直发留足余量。
+    static let inlineTextBytes = 8 * 1024
+
+    /// `artifactRead` 的回帧：小文本内联；图片 / PDF、大文本经 blob 送达。
+    /// 此前一律内联——超过约 16KB 的图片 / PDF 撞上中转 32KB 单帧上限被静默拒收。
+    func sendArtifactContent(path raw: String) async {
+        let path = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !path.isEmpty else {
+            sendInner(["t": "artifactContent", "path": "", "ok": false, "error": "missing path"])
+            return
+        }
+        var payload = AutomationServer.readArtifact(path: path)
+        payload["t"] = "artifactContent"
+        payload["path"] = path
+        if payload["ok"] as? Bool == true, let mime = payload["mime"] as? String {
+            let name = (path as NSString).lastPathComponent
+            if let dataURI = payload["dataURI"] as? String,
+               let data = Self.dataFromURI(dataURI) {
+                payload.removeValue(forKey: "dataURI")
+                if let uploaded = await uploadPreviewBlob(data: data, mime: mime, name: name) {
+                    payload.merge(uploaded) { _, new in new }
+                } else {
+                    payload["ok"] = false
+                    payload["error"] = "preview upload failed"
+                }
+            } else if let text = payload["content"] as? String,
+                      text.utf8.count > Self.inlineTextBytes {
+                payload.removeValue(forKey: "content")
+                if let uploaded = await uploadPreviewBlob(
+                    data: Data(text.utf8), mime: "text/plain", name: name) {
+                    payload.merge(uploaded) { _, new in new }
+                } else {
+                    // 传不上去也别丢：退回上下文预算内的开头，手机上明确提示截断
+                    payload["content"] = String(text.prefix(Self.inlineTextBytes / 4))
+                    payload["truncated"] = true
+                }
+            }
+        }
+        sendInner(payload)
+    }
+
+    /// `data:<mime>;base64,<…>` → 原始字节。
+    nonisolated static func dataFromURI(_ uri: String) -> Data? {
+        guard let comma = uri.firstIndex(of: ",") else { return nil }
+        return Data(base64Encoded: String(uri[uri.index(after: comma)...]))
+    }
+
+    /// 预览负载 → 端到端加密 → blob（给手机的）。返回要并进回帧的字段；
+    /// 没配对 / 上传失败返回 nil（调用方按自己的语义回错）。
+    private func uploadPreviewBlob(data: Data, mime: String, name: String) async -> [String: Any]? {
+        guard let key = sessionKeyB64 else { return nil }
+        let manifest = RemoteBlobTransfer.Manifest(name: name, mime: mime, size: data.count,
+                                                   sha256: RemoteBlobTransfer.sha256Hex(data))
+        guard let meta = RemoteBlobTransfer.encryptedManifest(manifest, sessionKeyB64: key),
+              let ciphertext = try? RemoteBlobTransfer.seal(data, sessionKeyB64: key) else { return nil }
+        do {
+            let token = try await syncStore.remoteAuthToken()
+            let uploaded = try await SyncAPIClient.remoteBlobUpload(
+                baseURL: baseURL, accessToken: token, deviceID: syncStore.deviceID,
+                recipient: "controller", meta: meta, ciphertext: ciphertext)
+            return ["blob": uploaded.id, "mime": mime, "sizeBytes": data.count,
+                    "sha256": manifest.sha256, "name": name]
+        } catch {
+            return nil
+        }
+    }
+
     // MARK: - 产物预览（v0.8.92 件 4）
 
     /// 音视频片段 / 视频首帧经 blob 送达；文件夹清单与 Office 文本短，内联在回帧里。
@@ -2784,7 +2888,7 @@ final class RemoteControlStore: ObservableObject {
     /// 手机的 blob → 回帧带引用。blob 由手机取走后删除，没取走的 7 天过期。
     private func sendMediaPreview(path: String, preview: RemoteArtifactPreview.Kind,
                                   frame: [String: Any]) async {
-        guard let key = sessionKeyB64 else {
+        guard sessionKeyB64 != nil else {
             sendInner(["t": "artifactPreview", "ok": false, "path": path,
                        "error": "remote session key missing"])
             return
@@ -2818,28 +2922,13 @@ final class RemoteControlStore: ObservableObject {
                        "error": "could not generate a preview"])
             return
         }
-        let manifest = RemoteBlobTransfer.Manifest(
-            name: name, mime: mime, size: data.count, sha256: RemoteBlobTransfer.sha256Hex(data))
-        guard let meta = RemoteBlobTransfer.encryptedManifest(manifest, sessionKeyB64: key),
-              let ciphertext = try? RemoteBlobTransfer.seal(data, sessionKeyB64: key) else {
-            sendInner(["t": "artifactPreview", "ok": false, "path": path, "error": "encryption failed"])
-            return
-        }
-        do {
-            let token = try await syncStore.remoteAuthToken()
-            let uploaded = try await SyncAPIClient.remoteBlobUpload(
-                baseURL: baseURL, accessToken: token, deviceID: syncStore.deviceID,
-                recipient: "controller", meta: meta, ciphertext: ciphertext)
-            payload["blob"] = uploaded.id
-            payload["mime"] = mime
-            payload["sizeBytes"] = data.count
-            payload["sha256"] = manifest.sha256
-            payload["name"] = name
-            sendInner(payload)
-        } catch {
+        guard let uploaded = await uploadPreviewBlob(data: data, mime: mime, name: name) else {
             sendInner(["t": "artifactPreview", "ok": false, "path": path,
                        "error": "preview upload failed"])
+            return
         }
+        payload.merge(uploaded) { _, new in new }
+        sendInner(payload)
     }
 
     /// 桥用：立刻补投一轮（不等 30 秒）。

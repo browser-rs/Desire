@@ -74,6 +74,54 @@ def make_fixtures(work):
     shutil.copy(video, folder / "clip.mp4")
     (folder / "notes.txt").write_text("first frame is a test pattern\n")
     (folder / "sub" / "deep.txt").write_text("grandchild\n")
+    # 大 PDF：自己写一份不压缩的，保证超过中转 32KB 单帧上限（cupsfilter 会压缩）
+    def make_pdf(path, lines):
+        content = b"BT /F1 9 Tf 40 780 Td 12 TL\n"
+        for i in range(lines):
+            content += f"(Desire preview fixture line {i:05d} 0123456789abcdef) Tj T*\n".encode()
+        content += b"ET\n"
+        objects = [
+            b"<< /Type /Catalog /Pages 2 0 R >>",
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R "
+            b"/Resources << /Font << /F1 5 0 R >> >> >>",
+            b"<< /Length " + str(len(content)).encode() + b" >>\nstream\n" + content + b"endstream",
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        ]
+        out = b"%PDF-1.4\n"
+        offsets = []
+        for index, body in enumerate(objects, start=1):
+            offsets.append(len(out))
+            out += f"{index} 0 obj\n".encode() + body + b"\nendobj\n"
+        xref = len(out)
+        out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
+        for offset in offsets:
+            out += f"{offset:010d} 00000 n \n".encode()
+        out += (f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n").encode()
+        path.write_bytes(out)
+
+    big_pdf = work / "big.pdf"
+    make_pdf(big_pdf, 4000)          # 约 300KB，远超单帧
+    # 大 PNG：纯 Python 写随机像素（ffmpeg 的 testsrc 压缩后太小，撑不到一帧上限）
+    def make_png(path, width, height):
+        import struct, zlib, random
+        random.seed(7)
+        raw = b"".join(b"\x00" + bytes(random.getrandbits(8) for _ in range(width * 3))
+                       for _ in range(height))
+        def chunk(kind, data):
+            body = kind + data
+            return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+        path.write_bytes(b"\x89PNG\r\n\x1a\n"
+                         + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+                         + chunk(b"IDAT", zlib.compress(raw, 9))
+                         + chunk(b"IEND", b""))
+
+    big_png = work / "big.png"
+    make_png(big_png, 900, 500)      # 随机像素 → 约 1.3MB
+    big_txt = work / "big.txt"
+    big_txt.write_text("Desire inline preview fixture. " * 2000)      # 约 64KB
+    small_txt = work / "small.txt"
+    small_txt.write_text("small preview text\n")                       # 内联
     sentence = "Quarterly revenue grew 12 percent while costs stayed flat."
     (work / "report.txt").write_text(sentence + "\n")
     run(["textutil", "-convert", "docx", "-output", str(work / "report.docx"), str(work / "report.txt")])
@@ -87,7 +135,9 @@ def make_fixtures(work):
         archive.writestr("xl/sharedStrings.xml", '<?xml version="1.0" encoding="UTF-8"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="2"><si><t>Widget</t></si><si><t>Gadget</t></si></sst>')
         archive.writestr("xl/worksheets/sheet1.xml", '<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1"><v>42</v></c></row><row r="2"><c r="A2" t="s"><v>1</v></c></row></sheetData></worksheet>')
     return {"video": str(video), "audio": str(audio), "folder": str(folder),
-            "docx": str(work / "report.docx"), "xlsx": str(sheet), "sentence": sentence}
+            "docx": str(work / "report.docx"), "xlsx": str(sheet), "sentence": sentence,
+            "bigPDF": str(big_pdf), "bigPNG": str(big_png), "bigTXT": str(big_txt),
+            "smallTXT": str(small_txt)}
 
 
 def probe(path):
@@ -176,17 +226,19 @@ def main():
         ok("手机：认领配对", claim[0] == 200, str(claim)[:200])
         phone = Phone(str(fixture), key, mac_device, token, api)
 
-        for label, path in (("video", paths["video"]), ("audio", paths["audio"]), ("folder", paths["folder"]),
-                            ("docx", paths["docx"]), ("xlsx", paths["xlsx"])):
+        for label in ("video", "audio", "folder", "docx", "xlsx", "bigPDF", "bigPNG", "bigTXT", "smallTXT"):
+            path = paths[label]
             registered = bridge("POST", "/artifacts/register", {"path": path, "title": f"preview-{label}"})
             ok(f"登记夹具产物：{label}", not registered.get("error"), str(registered))
 
         # ---------- 1. 产物帧带预览类型 ----------
         art = frame_of(dispatch({"t": "artifacts"}), "artifacts") or {}
         previews = {row.get("jobTitle"): row.get("preview") for row in art.get("artifacts") or []}
-        ok("产物帧：mp4 / m4a → clip，文件夹 → folder，docx / xlsx → office",
+        ok("产物帧：mp4 / m4a → clip，文件夹 → folder，docx / xlsx → office，图 / PDF → inline，文本 → none",
            previews == {"preview-video": "clip", "preview-audio": "clip", "preview-folder": "folder",
-                        "preview-docx": "office", "preview-xlsx": "office"}, str(previews))
+                        "preview-docx": "office", "preview-xlsx": "office",
+                        "preview-bigPDF": "inline", "preview-bigPNG": "inline",
+                        "preview-bigTXT": "none", "preview-smallTXT": "none"}, str(previews))
 
         def preview(path):
             return frame_of(dispatch({"t": "artifactPreview", "text": path}), "artifactPreview") or {}
@@ -249,6 +301,63 @@ def main():
         frame = preview(paths["xlsx"])
         ok("xlsx：抽出的文本含单元格", frame.get("preview") == "office" and "Widget" in (frame.get("content") or "")
            and "Gadget" in (frame.get("content") or ""), str(frame)[:300])
+
+        # ---------- 5. 产物内联预览的大负载（v0.8.93 件 1） ----------
+        def read_artifact(path):
+            return frame_of(dispatch({"t": "artifactRead", "text": path}), "artifactContent") or {}
+
+        def take_blob(frame, name):
+            blob = frame.get("blob")
+            if not blob:
+                raise AssertionError(f"frame carries no blob reference: {str(frame)[:300]}")
+            conn = http.client.HTTPConnection(api.host, api.port, timeout=60)
+            conn.request("GET", f"/remote/blobs/{blob}", headers={"Authorization": "Bearer " + token})
+            response = conn.getresponse()
+            cipher, status = response.read(), response.status
+            conn.close()
+            plain = phone._run("open", key, "-", stdin=cipher)
+            (work / name).write_bytes(plain)
+            api.call("DELETE", f"/remote/blobs/{blob}", token=token)
+            return plain, status
+
+        sizes = {key: os.path.getsize(paths[key]) for key in ("bigPDF", "bigPNG", "bigTXT")}
+        ok("大负载：夹具都超过一帧（PDF / PNG / 文本）",
+           sizes["bigPDF"] > 60_000 and sizes["bigPNG"] > 100_000 and sizes["bigTXT"] > 32_000, str(sizes))
+        frame = read_artifact(paths["bigPDF"])
+        ok("大负载：PDF 回帧改为 blob 引用（不再内联 dataURI）",
+           frame.get("ok") is True and frame.get("mime") == "application/pdf"
+           and bool(frame.get("blob")) and frame.get("dataURI") is None, str(frame)[:260])
+        plain, status = take_blob(frame, "big.pdf")
+        ok("大负载：PDF 取回后 SHA-256 一致、是 PDF",
+           status == 200 and hashlib.sha256(plain).hexdigest() == frame.get("sha256")
+           and plain[:5] == b"%PDF-" and len(plain) == frame.get("sizeBytes"), f"{status} {len(plain)}")
+        frame = read_artifact(paths["bigPNG"])
+        plain, _ = take_blob(frame, "big.png")
+        ok("大负载：PNG 取回后 SHA-256 一致、是 PNG",
+           frame.get("mime") == "image/png" and hashlib.sha256(plain).hexdigest() == frame.get("sha256")
+           and plain[:8] == b"\x89PNG\r\n\x1a\n")
+        frame = read_artifact(paths["bigTXT"])
+        plain, _ = take_blob(frame, "big.txt")
+        ok("大负载：大文本走 blob、正文与文件一致",
+           frame.get("mime") == "text/plain" and frame.get("content") is None
+           and plain == (work / "big.txt").read_bytes()
+           and hashlib.sha256(plain).hexdigest() == frame.get("sha256"), str(frame)[:200])
+        frame = read_artifact(paths["smallTXT"])
+        ok("大负载：小文本仍内联（不发 blob）",
+           frame.get("content") == "small preview text\n" and frame.get("blob") is None, str(frame)[:200])
+
+        # 帧预算护栏：真发一帧超限的（经中转），手机应当收到一条 error 而不是干等
+        oversized = json.dumps({"t": "ping", "text": "x" * 40_000})
+        bridge("POST", "/remote/send-inner", {"json": oversized})
+        deadline = time.time() + 15
+        guard_frame = None
+        while time.time() < deadline and guard_frame is None:
+            for receipt in phone.receipts():
+                if receipt.get("t") == "error" and "too large" in (receipt.get("message") or ""):
+                    guard_frame = receipt
+            time.sleep(0.4)
+        ok("帧预算：超限帧被拦下并明确回错（不再静默超时）",
+           guard_frame is not None and "ping" in (guard_frame.get("message") or ""), str(guard_frame))
 
         # ---------- 5. 没有 ffmpeg：退回首帧 ----------
         quit_app()

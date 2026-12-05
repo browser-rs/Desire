@@ -35,7 +35,7 @@
   改完戳没动，**已有这条的设备永远不采纳**。全仓只有这三个模型这么写
   （`PromotionGoal.swift:20`、`PromotionAccount.swift:23`、`PromotionCompetitor.swift:18`
   只有 `createdAt`；帖子 / 实验 / 活动 / 互动都有 `updatedAt`）。
-- 没接 `SyncRetention.prune`（19 个域里唯一既不落盘也不裁剪的）；harness 只有
+- 没接 `SyncRetention.prune`（有待删语义的域里，唯一既不落盘也不裁剪的）；harness 只有
   纯合并逻辑的用例（`tests/main.swift` 的 `testSyncPromotionMerge`），没有一条
   碰到墓碑的记录与清账。
 - 影响：两台设备都登录时，A 删一个目标 / 账号，B 上还在；A 改目标状态，B 不变。
@@ -104,9 +104,10 @@
   的横幅再弹一次。
 - 设置页在"可自更新"分支只有"安装"（`Views/Components/UpdateViews.swift:141-150`），
   没有发布说明入口；不可自更新时才有"查看发行版"。
-- v0.8.94 的 `update-e2e` 全程用**本机 adhoc 签名的假包**；"同证书装得上 / 异证书
-  被拒"是临时钥匙串里现做的两张自签证书验的。**真实发布包上的差量 + 证书身份
-  路径从未跑过**——CI 只回放了 python 侧的自检。
+- v0.8.94 的 `update-e2e` 用的是**本机现做的包**：差量路径跑在 adhoc 签名的假包上；
+  "同证书装得上 / 异证书被拒"用的是临时钥匙串里现做的两张自签测试证书。
+  **真实的发布证书 + CI 产的差量包从没在客户端上跑过**——CI 里只回放了 python
+  侧的自检（`scripts/build-update-delta.py`）。
 
 **增量**
 

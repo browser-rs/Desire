@@ -229,6 +229,60 @@ def main():
                == [round(r["start"], 3) for r in src_rows], str(rows_tr))
         bridge("POST", "/translate/mock", {"enabled": False})
 
+        # 转写进度 / 取消（v0.8.96 件 5）：假任务走同一套状态机（不起 Speech）。
+        mock_job = bridge("POST", "/videopro/transcribe/mock-job",
+                          {"steps": 20, "delayMs": 100}).get("id")
+        ok("假转写任务已受理", bool(mock_job), str(mock_job))
+        if mock_job:
+            progressed = wait_condition(
+                "进度增长",
+                lambda: (lambda s: s if (s.get("progress") or 0) > 0 else None)(
+                    bridge("GET", f"/videopro/transcribe/status?id={mock_job}")), timeout=10)
+            ok("转写有进度", (progressed.get("progress") or 0) > 0, str(progressed))
+            bridge("POST", "/videopro/transcribe/cancel", {"id": mock_job})
+            final_mock = wait_condition(
+                "取消终态",
+                lambda: (lambda s: s if s.get("state") in ("cancelled", "done", "failed")
+                         else None)(
+                    bridge("GET", f"/videopro/transcribe/status?id={mock_job}")), timeout=10)
+            ok("取消后终态 cancelled", final_mock.get("state") == "cancelled", str(final_mock))
+
+        # 讲解视频字幕进工程（v0.8.96 件 5）：短分镜（1 段、文字卡片）→ 工程文字轨有
+        # 字幕；captions=false 时工程里没有字幕片段（.srt 仍另存）。
+        def explainer_project(captions):
+            resp = bridge("POST", "/explainer/start", {
+                "storyboard": {"segments": [
+                    {"title": "One", "narration": "Hello there. This is a caption test.",
+                     "visual": "card"},
+                ], "length": 30},
+                "title": f"Caption E2E {'on' if captions else 'off'}",
+                "captions": captions,
+                "wait": True,
+            }, timeout=300)
+            return resp, resp.get("project") or ""
+
+        def text_clips(path):
+            if not path or not pathlib.Path(path).is_file():
+                return []
+            data = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
+            out = []
+            for track in data.get("tracks", []):
+                if track.get("kind") == "text":
+                    out.extend(track.get("clips", []))
+            return out
+
+        resp_on, project_on = explainer_project(True)
+        ok("讲解视频出片（captions 开）", resp_on.get("state") == "done" and bool(project_on),
+           str(resp_on)[:300])
+        clips_on = text_clips(project_on)
+        ok("讲解视频工程含字幕", len(clips_on) >= 2, str(len(clips_on)))
+        ok("字幕文字来自旁白",
+           any("Hello" in (c.get("text") or "") for c in clips_on), str(clips_on[:2]))
+        resp_off, project_off = explainer_project(False)
+        clips_off = text_clips(project_off)
+        ok("captions=false 不进工程", resp_off.get("state") == "done" and not clips_off,
+           str(len(clips_off)))
+
         # 真转写：用一个**未装语言包**的语言 → 明确失败（不弹 TCC、不自动下载）。
         # 系统语言（zh-CN）的包可能已被用户装上（真转写验证），不能假设它没装。
         probe_lang = "ja-JP"

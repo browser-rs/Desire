@@ -346,16 +346,19 @@ nonisolated enum MediaEditEngine {
 
     // MARK: 提音轨
 
-    static func extractAudio(source: URL,
+    static func extractAudio(source: URL, range: CMTimeRange? = nil,
                              progress: @escaping @Sendable (Double) -> Void) async throws -> URL {
         let dest = resolveDestination(source: source, suffix: "audio", ext: "m4a")
         do {
             let session = try makeSession(asset: AVURLAsset(url: source),
                                           preset: AVAssetExportPresetAppleM4A)
-            try await export(session: session, to: dest, fileType: .m4a, progress: progress)
+            try await export(session: session, to: dest, fileType: .m4a,
+                             timeRange: range, progress: progress)
             return dest
         } catch {
             guard FFmpegExporter.locate() != nil else { throw error }
+            // ffmpeg 回退不带时间范围（整条音轨）——调用方的偏移换算仍按源内入点
+            // 计算，超出片段的条目会被丢弃，只是慢一点。
             return try await runFFmpeg(arguments: MediaEditCore.appendingProgressArgs(
                 MediaEditCore.ffmpegExtractAudioArgs(input: source.path, output: dest.path)),
                 durationHint: nil, progress: progress)

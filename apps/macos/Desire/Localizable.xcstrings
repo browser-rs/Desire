@@ -126912,6 +126912,22 @@
           }
         }
       }
+    },
+    "Cancel subtitle transcription":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"取消字幕转写"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"取消字幕轉寫"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

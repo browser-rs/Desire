@@ -3935,6 +3935,26 @@ func testSubtitleTranslationCore() {
 }
 testSubtitleTranslationCore()
 
+// ---------- 时间线转写的时间换算（v0.8.96 件 5） ----------
+
+func testSubtitleTiming() {
+    let cues = [SubtitleCore.Cue(start: 1, end: 2, text: "a"),
+                SubtitleCore.Cue(start: 2.5, end: 4, text: "b")]
+    let out = SubtitleTiming.offset(cues, clipStart: 5, sourceStart: 1, duration: 3, speed: 1)
+    check("字幕时间：片段起点偏移", out.first?.start == 5)
+    check("字幕时间：超出片段的裁掉", out.allSatisfy { $0.start >= 5 && $0.end <= 8 })
+    let scaled = SubtitleTiming.offset([SubtitleCore.Cue(start: 0, end: 2, text: "x")],
+                                       clipStart: 10, sourceStart: 0, duration: 1, speed: 2)
+    check("字幕时间：速度缩放",
+          scaled.first.map { abs($0.start - 10) < 0.001 && abs($0.end - 11) < 0.001 } ?? false)
+    check("字幕时间：零时长片段丢弃",
+          SubtitleTiming.offset(cues, clipStart: 0, sourceStart: 0, duration: 0, speed: 1).isEmpty)
+    check("字幕时间：整条在片段前丢弃",
+          SubtitleTiming.offset([SubtitleCore.Cue(start: 0, end: 1, text: "x")],
+                                clipStart: 5, sourceStart: 2, duration: 2, speed: 1).isEmpty)
+}
+testSubtitleTiming()
+
 func testPromotionTombstones() {
     var pending: [String: Date] = [:]
     let id = UUID()

@@ -427,7 +427,7 @@ final class AutomationServer {
         ep("POST", "/gif/stop", "Stop and encode → path/frames/width/height/bytes", example: "-d '{}'")
         ep("POST", "/gif/cancel", "Discard the recording (frames and partial file removed)", example: "-d '{}'")
         ep("POST", "/gif/record", "Start + wait `duration` seconds (0.5…30, default 3) + stop, in one call", params: ["duration?:number", "(same target params as /gif/start)"], example: #"-d '{"region":{"x":0,"y":0,"w":400,"h":300},"duration":3}'"#)
-        ep("POST", "/explainer/start", "Explainer video (v0.8.91): storyboard → system-voice narration + still visuals → a folder in Downloads (mp4, .srt, project.dtl, narration.m4a, visuals). Returns a job id at once; wait:true blocks until done. Batch: sources / bookmarkFolder / openTabs → one video per source + manifest.json (a source without a storyboard gets one generated from the page text)", params: ["storyboard:{length,canvas,segments:[{title,narration,visual}]}", "sources?:[{url,title?,storyboard?}] (≤10)", "bookmarkFolder?:string", "openTabs?:bool", "title?:string", "preset?:string", "language?:string", "length?:30|60|90", "canvas?:16:9|9:16", "wait?:bool"], example: #"-d '{"title":"Demo","storyboard":{"segments":[{"title":"Intro","narration":"第一步。","visual":{"type":"card","bullets":["a"]}}]}}'"#)
+        ep("POST", "/explainer/start", "Explainer video (v0.8.91): storyboard → system-voice narration + still visuals → a folder in Downloads (mp4, .srt, project.dtl, narration.m4a, visuals). Returns a job id at once; wait:true blocks until done. Batch: sources / bookmarkFolder / openTabs → one video per source + manifest.json (a source without a storyboard gets one generated from the page text)", params: ["storyboard:{length,canvas,segments:[{title,narration,visual}]}", "sources?:[{url,title?,storyboard?}] (≤10)", "bookmarkFolder?:string", "openTabs?:bool", "title?:string", "preset?:string", "language?:string", "captions?:bool", "length?:30|60|90", "canvas?:16:9|9:16", "wait?:bool"], example: #"-d '{"title":"Demo","storyboard":{"segments":[{"title":"Intro","narration":"第一步。","visual":{"type":"card","bullets":["a"]}}]}}'"#)
         ep("GET", "/explainer/status", "Explainer jobs (newest first) or one job by id: state, progress, output paths, per-segment timings; batch jobs add sources[] (state / video / error each), counts and manifest", params: ["id?:uuid"], example: "…/explainer/status")
         ep("POST", "/explainer/cancel", "Cancel an explainer job (partial files are removed; a batch keeps the videos already finished)", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("POST", "/explainer/open", "Open the job's project.dtl in VideoPro for further editing", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
@@ -527,7 +527,9 @@ final class AutomationServer {
         ep("POST", "/videopro/transcribe", "Transcribe a video on-device (Speech framework) into subtitle cues; returns a job id immediately and writes an SRT next to the video when done (v0.8.95)", params: ["path:string", "language?:string (zh-CN/en-US…)"], example: #"-d '{"path":"/tmp/a.mp4"}'"#)
         ep("GET", "/videopro/transcribe/pack", "Speech language pack status (installed/supported/unsupported) for a language (v0.8.95)", params: ["language?:string"], example: "…/videopro/transcribe/pack?language=zh-CN")
         ep("POST", "/videopro/transcribe/prepare", "Trigger the system speech language-pack download (the user must confirm the system dialog; the request waits for completion) (v0.8.95)", params: ["language?:string"], example: #"-d '{"language":"zh-CN"}'"#)
-        ep("GET", "/videopro/transcribe/status", "Transcription job state (running/done/failed + cue count + SRT path)", params: ["id:uuid"], example: "…/videopro/transcribe/status?id=<uuid>")
+        ep("GET", "/videopro/transcribe/status", "Transcription job state (running/done/failed/cancelled + progress + cue count + SRT path)", params: ["id:uuid"], example: "…/videopro/transcribe/status?id=<uuid>")
+        ep("POST", "/videopro/transcribe/cancel", "Cancel a running transcription job (v0.8.96; stops the speech analyzer)", params: ["id:uuid"], example: "-d '{\"id\":\"<uuid>\"}'")
+        ep("POST", "/videopro/transcribe/mock-job", "DEBUG-only fake transcription job (progress + cancel state machine, no Speech)", params: ["steps?:int", "delayMs?:int"], example: "-d '{\"steps\":10,\"delayMs\":120}'")
         ep("POST", "/videopro/transcribe/mock", "Test hook: build cues from fixed segments (no Speech); import=true adds them to the open editor (v0.8.95)", params: ["segments:[{start,end,text}]", "import?:bool"], example: #"-d '{"segments":[{"start":0,"end":2,"text":"hello"}],"import":true}'"#)
         ep("POST", "/videopro/subtitles/translate", "Translate the open editor's subtitle track on-device into a new text track; returns a job id (v0.8.96)", params: ["track?:string", "target?:string"], example: #"-d '{"target":"en"}'"#)
         ep("GET", "/videopro/subtitles/translate/status", "Subtitle translation job state (running/done/failed/cancelled + progress + new track id)", params: ["id:uuid"], example: "…/videopro/subtitles/translate/status?id=<uuid>")
@@ -1102,6 +1104,17 @@ case ("GET", "/state"):
                 return try Self.json(Self.startVideoTranscription(body))
             case ("GET", "/videopro/transcribe/status"):
                 return try Self.json(Self.videoTranscriptionStatus(query))
+            case ("POST", "/videopro/transcribe/cancel"):
+                return try Self.json(Self.cancelVideoTranscription(body))
+            case ("POST", "/videopro/transcribe/mock-job"):
+                #if DEBUG
+                let steps = (body["steps"] as? Int) ?? 10
+                let delay = (body["delayMs"] as? Int) ?? 120
+                let id = VideoTranscribeJobs.shared.startMock(steps: steps, delayMs: delay)
+                return try Self.json(["ok": true, "id": id.uuidString])
+                #else
+                return try Self.json(["error": "mock-job is debug-only"])
+                #endif
             case ("GET", "/videopro/transcribe/pack"):
                 return try Self.json(await Self.videoSpeechPackStatus(query))
             case ("POST", "/videopro/transcribe/prepare"):
@@ -8857,10 +8870,23 @@ case ("GET", "/agent/messages"):
             return ["error": "no such job"]
         }
         var out: [String: Any] = ["id": job.id.uuidString, "path": job.path,
-                                  "state": job.state, "cueCount": job.cueCount]
+                                  "state": job.state, "cueCount": job.cueCount,
+                                  "progress": job.progress]
         if let srt = job.srtPath { out["srtPath"] = srt }
         if let error = job.error { out["error"] = error }
         return out
+    }
+
+    /// 取消转写任务（v0.8.96 件 5）：取消落到 SpeechAnalyzer，任务终态 cancelled。
+    private static func cancelVideoTranscription(_ body: [String: Any]) -> [String: Any] {
+        guard let raw = Self.string(body, "id"), let id = UUID(uuidString: raw) else {
+            return ["error": "missing or invalid id"]
+        }
+        guard VideoTranscribeJobs.shared.status(id: id) != nil else {
+            return ["error": "no such job"]
+        }
+        VideoTranscribeJobs.shared.cancel(id: id)
+        return ["ok": true, "id": id.uuidString]
     }
 
     /// 测试钩子：不跑 Speech，把给定 segments 合成字幕条（可导入活动编辑器）。

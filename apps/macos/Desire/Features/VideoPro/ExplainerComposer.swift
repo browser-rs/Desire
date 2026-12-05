@@ -34,6 +34,8 @@ final class ExplainerComposer: ObservableObject {
         var preset = "H.264 1080p"
         /// 旁白语言（zh-CN / en-US …）；nil = 按旁白文字判定。
         var language: String?
+        /// 字幕烧进成片（v0.8.96 件 5）：字幕同时进工程文字轨，`.srt` 照旧另存。
+        var captions = true
         var conversationID: UUID?
         /// 批量：每个来源一条成片（此时 board 只承载全局设定——片长与画布）。
         var sources: [ExplainerBatch.Source] = []
@@ -201,6 +203,7 @@ final class ExplainerComposer: ObservableObject {
         }
         if let preset = args["preset"] as? String, !preset.isEmpty { request.preset = preset }
         if let language = args["language"] as? String, !language.isEmpty { request.language = language }
+        if let captions = args["captions"] as? Bool { request.captions = captions }
         request.title = request.title.trimmingCharacters(in: .whitespacesAndNewlines)
         if request.title.isEmpty { request.title = "\(board.segments.count)-step explainer" }
         return .success(request)
@@ -235,6 +238,7 @@ final class ExplainerComposer: ObservableObject {
         }
         if let preset = args["preset"] as? String, !preset.isEmpty { request.preset = preset }
         if let language = args["language"] as? String, !language.isEmpty { request.language = language }
+        if let captions = args["captions"] as? Bool { request.captions = captions }
         request.title = request.title.trimmingCharacters(in: .whitespacesAndNewlines)
         return .success(request)
     }
@@ -381,7 +385,8 @@ final class ExplainerComposer: ObservableObject {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             createdFolder = folder
             let rendered = try await render(board: request.board, title: record.title, webView: request.webView,
-                                            preset: request.preset, language: language, work: work,
+                                            preset: request.preset, language: language,
+                                            captions: request.captions, work: work,
                                             makeFolder: { _ in folder }, jobID: id,
                                             progressBase: 0.55, progressSpan: 0.4, flag: flag, stage: stage,
                                             storyboard: "supplied", usage: nil)
@@ -684,6 +689,7 @@ final class ExplainerComposer: ObservableObject {
         return try await render(board: board, title: title, webView: page.webView, preset: request.preset,
                                 language: request.language ?? ExplainerStoryboard.detectLanguage(
                                     board.segments.map(\.narration).joined(separator: " ")),
+                                captions: request.captions,
                                 work: work, makeFolder: makeFolder, jobID: jobID,
                                 progressBase: progressBase, progressSpan: progressSpan, flag: flag, stage: stage,
                                 storyboard: storyboardOrigin, usage: usage)
@@ -752,7 +758,7 @@ final class ExplainerComposer: ObservableObject {
     /// 单条任务与批量的每一源都走它；`stage` 的进度是一条片内的 0…1，`makeFolder` 在
     /// 素材齐了之后才建产物目录（之前失败不留空目录），入参是清洗过的文件名。
     private func render(board: ExplainerStoryboard.Board, title: String, webView: WKWebView?, preset name: String,
-                        language: String, work: URL, makeFolder: (String) throws -> URL,
+                        language: String, captions: Bool, work: URL, makeFolder: (String) throws -> URL,
                         jobID: UUID, progressBase: Double, progressSpan: Double, flag: ExplainerCancelFlag,
                         stage: (String, Double) -> Void, storyboard: String, usage: StoryboardUsage?) async throws -> Rendered {
         var canvas = board.vertical ? TimelineCore.Canvas.vertical : .hd1080
@@ -795,11 +801,13 @@ final class ExplainerComposer: ObservableObject {
         let placements = ExplainerStoryboard.placements(
             narrationDurations: narration.lineDurations.map { $0.reduce(0, +) },
             gap: ExplainerStoryboard.Board.gapSeconds)
-        let project = buildProject(board: board, images: images, placements: placements,
-                                   narrationURL: narrationURL, narrationDuration: narration.totalDuration,
-                                   canvas: canvas, title: title)
+        // 字幕先算出来：进工程文字轨（导出时烧进成片），.srt 仍另存一份。
         let cues = ExplainerStoryboard.cues(board: board, sentenceDurations: narration.lineDurations,
                                             gap: ExplainerStoryboard.Board.gapSeconds)
+        let project = buildProject(board: board, images: images, placements: placements,
+                                   narrationURL: narrationURL, narrationDuration: narration.totalDuration,
+                                   canvas: canvas, title: title,
+                                   cues: cues, captions: captions)
         let baseName = FilePathing.sanitizeFileName(title)
         let srt = folder.appendingPathComponent(baseName + ".srt")
         try ExplainerStoryboard.srt(cues).write(to: srt, atomically: true, encoding: .utf8)
@@ -910,7 +918,8 @@ final class ExplainerComposer: ObservableObject {
 
     private func buildProject(board: ExplainerStoryboard.Board, images: [URL], placements: [ExplainerStoryboard.Placement],
                               narrationURL: URL, narrationDuration: Double,
-                              canvas: TimelineCore.Canvas, title: String) -> TimelineCore.Project {
+                              canvas: TimelineCore.Canvas, title: String,
+                              cues: [ExplainerStoryboard.Cue], captions: Bool) -> TimelineCore.Project {
         var project = TimelineCore.Project()
         project.title = title
         project.canvas = canvas
@@ -928,6 +937,21 @@ final class ExplainerComposer: ObservableObject {
         let audio = TimelineCore.Clip(start: 0, duration: narrationDuration,
                                       sourceURL: narrationURL, label: "Narration")
         project = TimelineCore.upsertClip(project, trackID: audioTrack, clip: audio) ?? project
+        // 字幕（v0.8.96 件 5）：进文字轨 → 导出时烧进成片；`.srt` 仍另存。
+        if captions, !cues.isEmpty,
+           let textTrack = project.tracks.first(where: { $0.kind == .text })?.id {
+            let style = TimelineCore.TitleStyle.applying(preset: .subtitle, to: nil)
+            for cue in cues {
+                var clip = TimelineCore.Clip(start: cue.start,
+                                             duration: max(0.2, cue.end - cue.start),
+                                             sourceURL: nil,
+                                             label: String(cue.text.prefix(12))
+                                                 .replacingOccurrences(of: "\n", with: " "),
+                                             text: cue.text)
+                clip.titleStyle = style
+                project = TimelineCore.upsertClip(project, trackID: textTrack, clip: clip) ?? project
+            }
+        }
         return project
     }
 }

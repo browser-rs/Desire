@@ -15,6 +15,9 @@ struct MultiTrackEditorView: View {
     @ObservedObject private var exportPresets = VideoExportPresetStore.shared
     /// 字幕翻译任务（v0.8.96 件 4）：进度条与取消按钮跟着任务状态刷新。
     @ObservedObject private var subtitleJobs = SubtitleTranslationJobs.shared
+    /// 端上转写状态（v0.8.96 件 5）：进度条与取消。
+    @ObservedObject private var transcriber = VideoTranscriber.shared
+    @State private var transcribeTask: Task<Void, Never>?
     /// 命令入口接线（VideoProCommands / 桥 / Agent 共用）。
     @State private var isActiveWired = false
     /// 源监视器正在查看的素材（nil = 关闭）。
@@ -157,6 +160,18 @@ struct MultiTrackEditorView: View {
                 }
                 .buttonStyle(.borderless)
                 .help(String(localized: "Cancel subtitle translation"))
+            }
+            if transcribeTask != nil {
+                ProgressView(value: transcriber.progress)
+                    .frame(width: 70)
+                Button {
+                    transcribeTask?.cancel()
+                    transcribeTask = nil
+                } label: {
+                    Image(systemName: "xmark.circle")
+                }
+                .buttonStyle(.borderless)
+                .help(String(localized: "Cancel subtitle transcription"))
             }
             Menu("Export Subtitles…") {
                 Button("Current Track…") { exportSubtitles(scope: .currentTrack) }
@@ -939,29 +954,36 @@ struct MultiTrackEditorView: View {
         _ = SubtitleTranslationJobs.shared.start(store: store, trackID: trackID, target: nil)
     }
 
-    /// 端上自动字幕（v0.8.95 件 4）：取第一个视频片段 → 转写 → 导入时间线。
-    /// 语言包缺失时先请求系统下载（用户点了这个按钮 = 用户动作），下载完再试一次。
+    /// 端上自动字幕（v0.8.95 件 4；v0.8.96 件 5 逐片段 + 时间线偏移）：按时间线
+    /// 顺序转写每条带源的视频 / 音频片段，字幕按片段起点与源内入点换算后导入。
+    /// 语言包缺失时先请求系统下载（点了按钮 = 用户动作），下载完再试一次。
     private func generateSubtitles() {
-        let videoClip = store.project.tracks
-            .filter { $0.kind == .video }
+        let clips = store.project.tracks
+            .filter { $0.kind == .video || $0.kind == .audio }
             .flatMap(\.clips)
-            .first { $0.sourceURL != nil }
-        guard let url = videoClip?.sourceURL else { return }
-        let srt = FileManager.default.temporaryDirectory
-            .appendingPathComponent("desire-subtitles-\(UUID().uuidString).srt")
+            .filter { $0.sourceURL != nil }
+            .sorted { $0.start < $1.start }
+        guard !clips.isEmpty else { return }
         let locale = VideoTranscriber.preferredLocale(nil)
-        Task {
+        transcribeTask = Task {
+            defer { transcribeTask = nil }
             do {
+                var cues: [SubtitleCore.Cue]
                 do {
-                    _ = try await VideoTranscriber.shared.transcribe(
-                        videoURL: url, locale: locale, srtURL: srt)
+                    cues = try await transcribeTimeline(clips, locale: locale)
                 } catch VideoTranscriber.TranscribeError.languagePackMissing {
                     try await VideoTranscriber.requestLanguagePack(for: locale)
-                    _ = try await VideoTranscriber.shared.transcribe(
-                        videoURL: url, locale: locale, srtURL: srt)
+                    cues = try await transcribeTimeline(clips, locale: locale)
                 }
+                guard !cues.isEmpty else { return }
+                let srt = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("desire-subtitles-\(UUID().uuidString).srt")
+                try SubtitleCore.encode(cues, as: .srt)
+                    .write(to: srt, atomically: true, encoding: .utf8)
                 _ = store.importSubtitles(from: srt)
                 try? FileManager.default.removeItem(at: srt)
+            } catch is CancellationError {
+                // 用户取消：静默（任务终态由按钮控制）。
             } catch {
                 ProactiveNotificationStore.shared.deliver(
                     title: String(localized: "Subtitles failed"),
@@ -969,6 +991,35 @@ struct MultiTrackEditorView: View {
                     tier: .routine)
             }
         }
+    }
+
+    /// 逐片段：取该片段的音频（带源内时间范围）→ 转写 → 按起点 / 入点 / 速度换算。
+    private func transcribeTimeline(_ clips: [TimelineCore.Clip],
+                                    locale: Locale) async throws -> [SubtitleCore.Cue] {
+        var out: [SubtitleCore.Cue] = []
+        for clip in clips {
+            guard let url = clip.sourceURL else { continue }
+            if Task.isCancelled { throw CancellationError() }
+            let speed = clip.speed.isFinite && clip.speed > 0 ? clip.speed : 1
+            let sourceStart = max(0, clip.sourceStart)
+            let sourceDuration = clip.duration * speed
+            let audio = try await MediaEditEngine.extractAudio(
+                source: url,
+                range: CMTimeRange(start: CMTime(seconds: sourceStart, preferredTimescale: 600),
+                                   duration: CMTime(seconds: sourceDuration, preferredTimescale: 600)),
+                progress: { _ in })
+            defer { try? FileManager.default.removeItem(at: audio) }
+            do {
+                let cues = try await VideoTranscriber.shared.transcribe(
+                    audioURL: audio, locale: locale, srtURL: nil)
+                out.append(contentsOf: SubtitleTiming.offset(
+                    cues, clipStart: clip.start, sourceStart: sourceStart,
+                    duration: clip.duration, speed: speed))
+            } catch VideoTranscriber.TranscribeError.noSpeech {
+                continue
+            }
+        }
+        return out.sorted { $0.start < $1.start }
     }
 
     /// 当前文字轨：选中片段所在轨（文字轨）优先，否则第一条文字轨。

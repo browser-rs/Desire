@@ -810,6 +810,7 @@ extension BrowserToolProvider {
                     "canvas": AgentJSONSchemaValue(type: "string", description: "\"16:9\" (default) or \"9:16\" (overrides storyboard.canvas)"),
                     "preset": AgentJSONSchemaValue(type: "string", description: "Export preset name (default \"H.264 1080p\")"),
                     "language": AgentJSONSchemaValue(type: "string", description: "Narration language for the system voice, e.g. zh-CN / en-US (default: detected from the narration; batch: detected from each page)"),
+                    "captions": AgentJSONSchemaValue(type: "boolean", description: "Burn the narration subtitles into the video (default true; the .srt is always written)"),
                 ], required: [])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(

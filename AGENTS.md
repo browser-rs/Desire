@@ -713,8 +713,9 @@ Features/Bookmarks/
 - **扩展/插件存储的两个坑（2026-09-21 实测）**：
   - **插件列表 = `PluginStore`（UserDefaults `desire.plugins`），存储后端 =
     `WebExtensionStore`（UserDefaults 的 `desire.webext.storage.<uuid>` 桶）**。
-    `WebExtensionRegistry`（`storage.json` 文件那套）**是没接线的旧子系统**——
-    全仓只有它自己引用自己，别照它写新功能。
+    `WebExtensionRegistry`（`storage.json` 文件那套）是没接线的旧子系统，
+    **2026-12-06 已删除**（v0.8.95 复核：全仓零引用）——历史文档里还会看到这个名字，
+    别照它写新功能。
   - 插件世界的 `browser.storage` 走 `webext-api.js` 的 RPC，**必须带 `ext`
     （`window.__desireExtID`）**；不带的话宿主 `WebExtensionView ...handleExtensionMessage`
     取到 nil，所有插件的存储会混进共享桶 `desire.webext.storage`（已修，
@@ -1367,11 +1368,15 @@ Features/Bookmarks/
   已迁移的库，无库时退出码 2）和 `tools/api-sync-gc-smoke.py`（走 `mysql` 命令行客户端）。
   真库有三条路：① **用户 homelab 的 k8s 集群（2026-12-05 起的常规路径）**——MySQL 8.4.10 /
   Redis 8.8 各有 NodePort（30306 / 30379），任一节点 IP 都能连；连接信息在
-  `~/volumes/code/pve-rs/h225/apps/db/` 的清单里（**只现读、不落盘、不进日志**：那些文件含
-  明文密码，别整份 cat，用 sed 取单个键）。**只用自己的专用库**（如 `desire_e2e_<tag>`，
-  用完 DROP）和 Redis 里空闲的 db 号——实例上还有别的项目的库。本机没有 mysql / redis-cli
-  客户端：查询用 `uv run --with pymysql python …`，GC 冒烟要的 `mysql` 命令行放一个等价垫片
-  进 PATH；② `scripts/dev-stack.sh up`（docker compose，本机没有 compose 就起不了）；
+  `~/volumes/code/pve-rs/h225/apps/db/` 的清单里。**那两份清单含明文密码，处理规则
+  是硬性的（2026-12-05 泄漏事故后修订）**：不许 `cat` / `grep` / `sed` 它们（当时的
+  "用 sed 掩码"在 BSD sed 下没生效，密码直接进了会话输出）；脚本必须**在进程内解析**
+  清单并连接，连接串只经**环境变量**传给子进程、不落任何文件；用完删掉临时目录，
+  并核对服务端状态（无 `desire_e2e_*` 库、Redis 测试 db `DBSIZE` 为 0）。**只用自己的专用库**
+  （如 `desire_e2e_<tag>`，用完 DROP）和 Redis 里空闲的 db 号——实例上还有别的项目的库。
+  本机没有 mysql / redis-cli 客户端：查询用 `uv run --with pymysql python …`，
+  GC 冒烟要的 `mysql` 命令行放一个等价垫片进 PATH；② `scripts/dev-stack.sh up`
+  （docker compose，本机没有 compose 就起不了）；
   ③ CI 的 rust job（MySQL 服务上跑同一套，推送后才有）。反面教材：v0.8.81 批 1 的「每用户
   游标行上限」按 `sync_pull_cursors.id` 取保留集，而那张表没有 id 列（主键是
   user_id+domain+device_id）——真跑 GC 每轮 1054，排在后面的审计修剪 / 过期游标清理从没执行

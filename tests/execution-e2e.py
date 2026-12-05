@@ -48,7 +48,7 @@ try:
     sys.stdout.reconfigure(line_buffering=True)
 except Exception:
     pass
-from e2e_guard import guard_single_dev_instance
+from e2e_guard import guard_single_dev_instance, with_foreground
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -1562,89 +1562,92 @@ def main():
                 "dailyRoutineLimit": policy_before.get("dailyRoutineLimit", 12),
             })
         # ── MUSCLE12：归档会话（手造归档 → 列表 → 在新窗口恢复 → 复核 → 关窗）──
-        arch_dir = storage_root() / "session-archives"
-        arch_dir.mkdir(parents=True, exist_ok=True)
-        arch_name = f"archived-session-E2E12-{int(time.time())}.json"
-        (arch_dir / arch_name).write_text(json.dumps({
-            "tabs": [
-                {"url": f"http://127.0.0.1:{API_PORT}/archive-marker",
-                 "isOnNewTabPage": False, "isPinned": False},
-                {"url": None, "isOnNewTabPage": True, "isPinned": False},
-            ],
-            "selectedIndex": 0,
-        }, ensure_ascii=False))
-        Fake.archive_file = arch_name
-        listed = bridge("GET", "/session-archives").get("archives", [])
-        arch_row = next((a for a in listed if a.get("file") == arch_name), {})
-        ok("桥：归档列表含手造条目（2 标签）",
-           arch_row.get("tabs") == 2
-           and any("/archive-marker" in u for u in arch_row.get("urls", [])))
-        # 回合 A：开测试窗口（用户窗口里跑）；回合 B：在测试窗口里恢复归档。
-        # 当前 newest 在**本块内**取（--section agent 不执行 MUSCLE8，不能依赖
-        # 那边的 old_session_id）。
-        def wins12():
-            data = bridge("GET", "/agent/windows")
-            rows = data.get("windows", []) if isinstance(data, dict) else data
-            return [w for w in rows if w.get("windowVisible")]
+        # 新窗口成为 key 才有的行为（v0.8.93 件 4）：按需借用前台，用完归还。
+        with with_foreground() as borrowed:
+            ok("MUSCLE12 借到前台（新窗口成为 key 的前提）", borrowed)
+            arch_dir = storage_root() / "session-archives"
+            arch_dir.mkdir(parents=True, exist_ok=True)
+            arch_name = f"archived-session-E2E12-{int(time.time())}.json"
+            (arch_dir / arch_name).write_text(json.dumps({
+                "tabs": [
+                    {"url": f"http://127.0.0.1:{API_PORT}/archive-marker",
+                     "isOnNewTabPage": False, "isPinned": False},
+                    {"url": None, "isOnNewTabPage": True, "isPinned": False},
+                ],
+                "selectedIndex": 0,
+            }, ensure_ascii=False))
+            Fake.archive_file = arch_name
+            listed = bridge("GET", "/session-archives").get("archives", [])
+            arch_row = next((a for a in listed if a.get("file") == arch_name), {})
+            ok("桥：归档列表含手造条目（2 标签）",
+               arch_row.get("tabs") == 2
+               and any("/archive-marker" in u for u in arch_row.get("urls", [])))
+            # 回合 A：开测试窗口（用户窗口里跑）；回合 B：在测试窗口里恢复归档。
+            # 当前 newest 在**本块内**取（--section agent 不执行 MUSCLE8，不能依赖
+            # 那边的 old_session_id）。
+            def wins12():
+                data = bridge("GET", "/agent/windows")
+                rows = data.get("windows", []) if isinstance(data, dict) else data
+                return [w for w in rows if w.get("windowVisible")]
 
-        prior_newest12 = next((w["id"] for w in bridge("GET", "/agent/windows").get("windows", [])
-                               if w.get("isNewest")), None)
-        wins_before12 = len(wins12())
-        bridge("POST", "/agent/new", {})
-        bridge("POST", "/agent/send", {"text": "MUSCLE12A 开窗"})
-        deadlineA12 = time.time() + 60
-        while time.time() < deadlineA12:
-            stA12 = bridge_retry("GET", "/agent/messages")
-            if not stA12.get("busy") and any("MUSCLE12A-DONE" in (m.get("content") or "")
-                                             for m in stA12.get("messages", [])):
-                break
-            time.sleep(1)
-        # 新窗口由 SwiftUI openWindow 异步创建（机器负载高时可 >2s），轮询等到
-        # 出现且不是旧窗口——固定 sleep 会偶发假失败（2026-11-27 全量实测）。
-        # 不按 windowVisible 筛：不带 URL 的新窗口展示原生新标签页（无 webview），
-        # 活性信号对它天然为 false——用 isNewest（工具会 makeKey）判定新窗。
-        new12 = None
-        deadlineNew12 = time.time() + 12
-        while time.time() < deadlineNew12:
-            all12 = bridge("GET", "/agent/windows").get("windows", [])
-            new12 = next((w["id"] for w in all12
-                          if w.get("isNewest") and w.get("id") != prior_newest12), None)
-            if new12:
-                break
-            time.sleep(0.5)
-        # isNewest = 投递目标 === 会话：新窗口要先成为 key 窗口才会接过去——实例不在
-        # 前台（用户中途点了别的应用）时永远等不到。失败时把窗口清单打出来。
-        assert new12 and new12 != prior_newest12, (
-            "MUSCLE12A 没有开出新窗口（中止避免误伤）：prior_newest="
-            f"{str(prior_newest12)[:8]} isActive={bridge('GET', '/state').get('isActive')} "
-            f"windows={[(str(w.get('id'))[:8], w.get('isNewest'), w.get('label')) for w in all12]}")
-        bridge("POST", "/agent/new", {})
-        bridge("POST", "/agent/send", {"text": "MUSCLE12 归档恢复"})
-        deadline12 = time.time() + 120
-        while time.time() < deadline12:
-            st12 = bridge_retry("GET", "/agent/messages")
-            if not st12.get("busy") and any("MUSCLE12-DONE" in (m.get("content") or "")
-                                            for m in st12.get("messages", [])):
-                break
-            time.sleep(1)
-        time.sleep(2)
-        conv12_id = next((w.get("conversationId") or ""
-                          for w in bridge("GET", "/agent/windows").get("windows", [])
-                          if w["id"] == new12), "")
-        conv12 = read_conversation(conv12_id)
-        tools12 = [m.get("content") or "" for m in conv12.get("messages", []) if m.get("role") == "tool"]
-        list12 = next((t for t in tools12 if arch_name in t), "")
-        restore12 = next((t for t in tools12 if t.startswith("Restored archived session")), "")
-        tabs12 = next((t for t in tools12 if "/archive-marker" in t and t.startswith("[0]")), "")
-        ok("listArchivedSessions 列出条目（2 标签）", "2 tab(s)" in list12 and arch_name in list12)
-        ok("restoreArchivedSession 恢复（替换窗口标签）",
-           restore12.startswith("Restored archived session") and "2 tab(s) now open" in restore12)
-        ok("恢复后的标签含归档标记 URL", "/archive-marker" in tabs12)
-        # 窗口收尾（closeWindow 留住 finally 的兜底）
-        win_deadline12 = time.time() + 8
-        while time.time() < win_deadline12 and len(wins12()) > wins_before12:
-            time.sleep(0.5)
-        ok("MUSCLE12 测试窗口已关闭", len(wins12()) <= wins_before12)
+            prior_newest12 = next((w["id"] for w in bridge("GET", "/agent/windows").get("windows", [])
+                                   if w.get("isNewest")), None)
+            wins_before12 = len(wins12())
+            bridge("POST", "/agent/new", {})
+            bridge("POST", "/agent/send", {"text": "MUSCLE12A 开窗"})
+            deadlineA12 = time.time() + 60
+            while time.time() < deadlineA12:
+                stA12 = bridge_retry("GET", "/agent/messages")
+                if not stA12.get("busy") and any("MUSCLE12A-DONE" in (m.get("content") or "")
+                                                 for m in stA12.get("messages", [])):
+                    break
+                time.sleep(1)
+            # 新窗口由 SwiftUI openWindow 异步创建（机器负载高时可 >2s），轮询等到
+            # 出现且不是旧窗口——固定 sleep 会偶发假失败（2026-11-27 全量实测）。
+            # 不按 windowVisible 筛：不带 URL 的新窗口展示原生新标签页（无 webview），
+            # 活性信号对它天然为 false——用 isNewest（工具会 makeKey）判定新窗。
+            new12 = None
+            deadlineNew12 = time.time() + 12
+            while time.time() < deadlineNew12:
+                all12 = bridge("GET", "/agent/windows").get("windows", [])
+                new12 = next((w["id"] for w in all12
+                              if w.get("isNewest") and w.get("id") != prior_newest12), None)
+                if new12:
+                    break
+                time.sleep(0.5)
+            # isNewest = 投递目标 === 会话：新窗口要先成为 key 窗口才会接过去——实例不在
+            # 前台（用户中途点了别的应用）时永远等不到。失败时把窗口清单打出来。
+            assert new12 and new12 != prior_newest12, (
+                "MUSCLE12A 没有开出新窗口（中止避免误伤）：prior_newest="
+                f"{str(prior_newest12)[:8]} isActive={bridge('GET', '/state').get('isActive')} "
+                f"windows={[(str(w.get('id'))[:8], w.get('isNewest'), w.get('label')) for w in all12]}")
+            bridge("POST", "/agent/new", {})
+            bridge("POST", "/agent/send", {"text": "MUSCLE12 归档恢复"})
+            deadline12 = time.time() + 120
+            while time.time() < deadline12:
+                st12 = bridge_retry("GET", "/agent/messages")
+                if not st12.get("busy") and any("MUSCLE12-DONE" in (m.get("content") or "")
+                                                for m in st12.get("messages", [])):
+                    break
+                time.sleep(1)
+            time.sleep(2)
+            conv12_id = next((w.get("conversationId") or ""
+                              for w in bridge("GET", "/agent/windows").get("windows", [])
+                              if w["id"] == new12), "")
+            conv12 = read_conversation(conv12_id)
+            tools12 = [m.get("content") or "" for m in conv12.get("messages", []) if m.get("role") == "tool"]
+            list12 = next((t for t in tools12 if arch_name in t), "")
+            restore12 = next((t for t in tools12 if t.startswith("Restored archived session")), "")
+            tabs12 = next((t for t in tools12 if "/archive-marker" in t and t.startswith("[0]")), "")
+            ok("listArchivedSessions 列出条目（2 标签）", "2 tab(s)" in list12 and arch_name in list12)
+            ok("restoreArchivedSession 恢复（替换窗口标签）",
+               restore12.startswith("Restored archived session") and "2 tab(s) now open" in restore12)
+            ok("恢复后的标签含归档标记 URL", "/archive-marker" in tabs12)
+            # 窗口收尾（closeWindow 留住 finally 的兜底）
+            win_deadline12 = time.time() + 8
+            while time.time() < win_deadline12 and len(wins12()) > wins_before12:
+                time.sleep(0.5)
+            ok("MUSCLE12 测试窗口已关闭", len(wins12()) <= wins_before12)
         # ── MUSCLE13：readURL 离屏取正文（不开标签）──
         st13 = bridge_retry("GET", "/state")
         tabs13_before = len(st13.get("tabs", []))

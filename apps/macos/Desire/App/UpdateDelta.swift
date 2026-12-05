@@ -53,6 +53,19 @@ nonisolated enum UpdateDelta {
         return assets.first { $0.name == wanted }
     }
 
+    /// 全量资产选择（v0.8.95 件 3 修复）：**必须排除 `.delta.zip`**——差量包名
+    /// 也以 .zip 结尾且带架构标记，旧实现 `first(where: hasSuffix(".zip") &&
+    /// contains(arch))` 会在"差量失败回退全量"时把差量包当全量解包
+    /// （真实 v0.8.94 包实测：Couldn't unpack the update）。
+    static func fullAsset(assets: [(name: String, url: String)],
+                          arch: String) -> (name: String, url: String)? {
+        assets.first {
+            $0.name.hasSuffix(".zip")
+                && !$0.name.contains(".delta.")
+                && $0.name.contains(arch)
+        }
+    }
+
     /// 清单与"已装版本 / 目标标签 / 架构"是否匹配。标签（`v0.8.94`）与清单里的
     /// 裸版本（`0.8.94`）在这里对齐。
     static func matches(_ manifest: UpdateDeltaManifest,

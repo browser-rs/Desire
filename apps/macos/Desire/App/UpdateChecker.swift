@@ -139,12 +139,14 @@ final class UpdateChecker: NSObject, ObservableObject {
                     downloadProgress = 0
                 }
             }
-            guard let zip = assets.first(where: {
-                $0.name.hasSuffix(".zip") && $0.name.contains(Self.assetArchToken)
-            }) else {
+            guard let zip = UpdateDelta.fullAsset(
+                assets: assets.map { (name: $0.name, url: $0.url) },
+                arch: Self.assetArchToken) else {
                 throw UpdateError.noAssets
             }
-            try await installFull(asset: zip, shasumURL: shasumURL)
+            try await installFull(asset: UpdateAsset(name: zip.name, url: zip.url,
+                                                     size: assets.first { $0.name == zip.name }?.size ?? 0),
+                                  shasumURL: shasumURL)
         } catch {
             Self.log.error("update install failed: \(error.localizedDescription, privacy: .public)")
             installState = .failed(error.localizedDescription)
@@ -604,10 +606,10 @@ final class UpdateChecker: NSObject, ObservableObject {
                                                installed: installedVersion,
                                                latestTag: tag, arch: Self.assetArchToken) {
                 estimatedBytes = assets.first(where: { $0.name == delta.name })?.size
-            } else if let full = assets.first(where: {
-                $0.name.hasSuffix(".zip") && $0.name.contains(Self.assetArchToken)
-            }) {
-                estimatedBytes = full.size
+            } else if let full = UpdateDelta.fullAsset(
+                assets: assets.map { (name: $0.name, url: $0.url) },
+                arch: Self.assetArchToken) {
+                estimatedBytes = assets.first { $0.name == full.name }?.size
             } else {
                 estimatedBytes = nil
             }

@@ -3805,6 +3805,26 @@ func testPromotionSyncStamps() {
 }
 testPromotionSyncStamps()
 
+func testUpdateFullAssetSelection() {
+    let assets = [
+        (name: "Desire-v0.8.93-to-v0.8.94-macos-arm64.delta.zip", url: "d"),
+        (name: "Desire-v0.8.94-macos-arm64.zip", url: "f"),
+        (name: "Desire-v0.8.94-macos-x86_64.zip", url: "x"),
+        (name: "SHASUMS256.txt", url: "s"),
+    ]
+    eq("更新资产：全量选择排除差量",
+       UpdateDelta.fullAsset(assets: assets, arch: "macos-arm64")?.name,
+       "Desire-v0.8.94-macos-arm64.zip")
+    eq("更新资产：按架构选",
+       UpdateDelta.fullAsset(assets: assets, arch: "macos-x86_64")?.name,
+       "Desire-v0.8.94-macos-x86_64.zip")
+    check("更新资产：只有差量时没有全量",
+          UpdateDelta.fullAsset(assets: [assets[0]], arch: "macos-arm64") == nil)
+    check("更新资产：没有匹配架构返回 nil",
+          UpdateDelta.fullAsset(assets: assets, arch: "macos-ppc") == nil)
+}
+testUpdateFullAssetSelection()
+
 func testPromotionTombstones() {
     var pending: [String: Date] = [:]
     let id = UUID()

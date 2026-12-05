@@ -139,6 +139,11 @@
       "checks": [{"run": ["python3", "tests/imagepro-e2e.py", "--section", "tools", "--allow-inactive"], "instance": "self", "timeout": 900}]
     },
 
+    "update-real": {
+      "what": "真实发布包演练（v0.8.95 件 3，选择加入）：下载真实 v0.8.93/v0.8.94 资产并核对 SHASUMS；用客户端回放器（UpdateDeltaApplier）在真实 CI 差量包上回放并对齐逐文件指纹；真实签名 v0.8.94 隔离副本识别真实差量资产、异证书包被拒。需要联网（GitHub）与本地签名身份；默认不跑",
+      "checks": [{"run": ["python3", "tests/update-real-e2e.py"], "instance": "self", "timeout": 1800}]
+    },
+
     "update": {
       "what": "应用内更新链路：版本判定（同版不重装、旧版不降级）、架构资产匹配、坏哈希/坏签名拒绝、替换后重签名校验与带 --data-dir/--automation 重启（假 Release feed + 隔离副本，自起后台实例，绝不动 /Applications）",
       "checks": [{"run": ["python3", "tests/update-e2e.py"], "instance": "self", "timeout": 600}]

@@ -110,6 +110,12 @@ def zip_app(app: pathlib.Path, out: pathlib.Path) -> str:
     return sha256(out)
 
 
+def adhoc_sign(app: pathlib.Path):
+    """夹具统一 adhoc 签名：本机 Debug 产物带 Apple Development 证书，
+    直接克隆会让"运行中 app 的身份"变成证书口径，与 adhoc 新包对不上。"""
+    run(["codesign", "--force", "--deep", "-s", "-", str(app)])
+
+
 def make_app(src: pathlib.Path, parent: pathlib.Path, version: str, marker: str,
              sign: bool, identity: dict | None = None,
              tamper_after_sign: bool = False) -> pathlib.Path:
@@ -291,6 +297,8 @@ def write_prefs(api_url: str):
     # 预先把目标标签记成"已通知"，避免测试触发系统通知授权弹窗（通知本身不属于
     # 这条链路的断言面；seenTag 只防重复通知，不影响"有没有更新"）。
     run(["defaults", "write", "me.siwi.Desire.automation", "update.seenTag", "-string", NEW_TAG])
+    # v0.8.95 件 3：常开定时复查——测试把间隔调到 2 秒，验证"不点检查也能发现新版本"。
+    run(["defaults", "write", "me.siwi.Desire.automation", "update.recheckSeconds", "-int", "2"])
 
 
 def clear_prefs():
@@ -399,6 +407,7 @@ def main():
         old_root = work / "installed"
         old_app = old_root / "Desire.app"
         clone_tree(app_src, old_app)
+        adhoc_sign(old_app)
         new_root = work / "new"
         new_app = make_app(old_app, new_root, NEW_VERSION, "update-e2e new build", sign=True)
         good_zip = work / "good.zip"
@@ -452,6 +461,27 @@ def main():
         ok("新版：预估下载大小 = 全量包大小",
            avail and avail.get("estimatedBytes") == good_zip.stat().st_size,
            f"{avail and avail.get('estimatedBytes')} vs {good_zip.stat().st_size}")
+
+        # 3.5) 关闭横幅跨重启（v0.8.95 件 3）：dismiss 落偏好，重启后仍记住；
+        #      更新本身仍然可用（只是横幅不再弹）。
+        post("/update/dismiss", {})
+        dismissed = update_state()
+        ok("关闭横幅：记下当前标签", dismissed.get("dismissedTag") == NEW_TAG, str(dismissed))
+        guard.quit_dev_instance()
+        # 刚退出的实例在 LaunchServices 里可能还没"消失"，open 会把它当成仍在
+        # 运行而不重启——退避重试几次（并核对 dataDir，避免认错实例）。
+        state = None
+        for _ in range(4):
+            time.sleep(1.0)
+            candidate = guard.launch_dev_instance(str(old_app), data_dir)
+            if candidate and (candidate.get("startup") or {}).get("dataDir") == data_dir:
+                state = candidate
+                break
+        ok("关闭横幅：重启实例就绪", bool(state))
+        again = recheck(NEW_TAG)
+        ok("关闭横幅：重启后仍记住", bool(again) and again.get("dismissedTag") == NEW_TAG, str(again))
+        ok("关闭横幅：更新仍可用（只是横幅不弹）",
+           bool(again) and again.get("updateAvailable") is True, str(again))
 
         # 4) 哈希对不上：拒绝安装、不改动原 app、不留临时目录。
         before_tmp = temp_update_dirs()
@@ -512,6 +542,7 @@ def main():
         bsdiff, bspatch = build_bsdiff_tools(work)
         delta_old = work / "delta-old" / "Desire.app"
         clone_tree(app_src, delta_old)
+        adhoc_sign(delta_old)
         old_zip = work / f"Desire-v{installed_version}-{ARCH_TOKEN}.zip"
         zip_app(delta_old, old_zip)
         delta_name = f"Desire-v{installed_version}-to-{NEW_TAG}-{ARCH_TOKEN}.delta.zip"
@@ -547,6 +578,7 @@ def main():
         corrupt_delta_manifest(delta_zip, broken_zip)
         fallback_old = work / "fallback-old" / "Desire.app"
         clone_tree(app_src, fallback_old)
+        adhoc_sign(fallback_old)
         feed.reset_assets()
         feed.add_asset(broken_zip, delta_name)
         feed.add_asset(good_zip, f"Desire-v{installed_version}-{ARCH_TOKEN}.zip")
@@ -607,6 +639,16 @@ def main():
            and "different identity" in (bad.get("installError") or "").lower(), str(bad))
         ok("身份绑定：拒绝后原 app 未动",
            plist_value(other_old, "CFBundleShortVersionString") == installed_version)
+
+        # 11) 常开定时复查（v0.8.95 件 3）：不调 /update/check，feed 换新标签后
+        #     应用自己发现（prefs 里 update.recheckSeconds = 2）。
+        feed.serve_zip(good_zip)
+        feed.publish("v9.9.10")
+        periodic = wait_until(lambda: (lambda s: s if s and s.get("latestTag") == "v9.9.10" else None)(
+            update_state()), 30)
+        ok("定时复查：不手动检查也能发现新版本", bool(periodic), str(update_state()))
+        ok("定时复查：发现后提示可用",
+           bool(periodic) and periodic.get("updateAvailable") is True, str(periodic))
 
         outcome = 1 if any(result is False for _, result in checks) else 0
     finally:

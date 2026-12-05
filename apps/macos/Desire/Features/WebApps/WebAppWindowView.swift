@@ -1,4 +1,5 @@
 import AppKit
+import os
 import SwiftUI
 import WebKit
 
@@ -104,6 +105,9 @@ extension Notification.Name {
 }
 
 /// 最小 WKWebView 封装：App Mode 复用主浏览器的 UA / 内容过滤 / 内置脚本。
+///
+/// 委托能力（v0.8.96 件 1）：下载、选文件、摄像头 / 麦克风 / 定位——与主窗口共用
+/// `DownloadStore` / `PermissionStore` / `WebFilePicker` / `WebPermissionPrompts`。
 private struct WebAppWebView: NSViewRepresentable {
     let app: WebApp
     let dataStore: WKWebsiteDataStore
@@ -134,12 +138,17 @@ private struct WebAppWebView: NSViewRepresentable {
         webView.navigationDelegate = context.coordinator
         webView.uiDelegate = context.coordinator
         webView.allowsBackForwardNavigationGestures = true
+        WebAppWindowRegistry.shared.noteWebView(webView, for: app.id)
         if let url = URL(string: app.resumeURL ?? app.startURL) {
             webView.load(URLRequest(url: url))
         }
         context.coordinator.webView = webView
         context.coordinator.observeNavigation(webView)
         return webView
+    }
+
+    func dismantleNSView(_ webView: WKWebView, coordinator: Coordinator) {
+        WebAppWindowRegistry.shared.noteWebView(nil, for: app.id)
     }
 
     func updateNSView(_ webView: WKWebView, context: Context) {
@@ -150,12 +159,25 @@ private struct WebAppWebView: NSViewRepresentable {
         }
     }
 
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
         var parent: WebAppWebView
         weak var webView: WKWebView?
         var lastReloadToken = 0
         private var observations: [NSKeyValueObservation] = []
         private var navObserver: NSObjectProtocol?
+
+        private struct DownloadInfo {
+            let id: UUID
+            let progressObservation: NSKeyValueObservation
+        }
+
+        private var activeDownloads: [ObjectIdentifier: DownloadInfo] = [:]
+        private var resumeDestinations: [ObjectIdentifier: URL] = [:]
+
+        /// 应用窗与主浏览器共用一份下载台账（下载面板、排队、暂停恢复都照旧）。
+        private var downloadStore: DownloadStore? { AppState.live?.downloadStore }
+        /// 站点权限决定与隐私矩阵同源。
+        private var permissionStore: PermissionStore? { AppState.live?.privacy.permissionStore }
 
         init(_ parent: WebAppWebView) {
             self.parent = parent
@@ -219,6 +241,182 @@ private struct WebAppWebView: NSViewRepresentable {
                 webView.load(navigationAction.request)
             }
             return nil
+        }
+
+        // MARK: - 下载（v0.8.96 件 1）
+
+        // 两个回调都要接：属性型下载（<a download> / shouldPerformDownload）走
+        // action 侧；附件头 / 不可展示类型走 response 侧。WebKit 找不到 delegate
+        // 就没人给 destination，下载几毫秒内失败（主窗口 2026-10-14 实测）。
+        func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+            adoptWebDownload(download)
+        }
+
+        func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+            adoptWebDownload(download)
+        }
+
+        private func adoptWebDownload(_ download: WKDownload) {
+            guard let store = downloadStore else {
+                download.cancel { _ in }
+                return
+            }
+            download.delegate = self
+            let filename = download.originalRequest?.url?.lastPathComponent ?? String(localized: "Download")
+            let sourceURL = download.originalRequest?.url
+            let id = UUID()
+            var item = DownloadItem(
+                id: id,
+                filename: filename,
+                fileURL: nil,
+                totalBytes: 0,
+                downloadedBytes: 0,
+                state: .inProgress,
+                error: nil,
+                cancel: { [weak download, weak store] in
+                    download?.cancel { resumeData in
+                        Task { @MainActor [weak store] in
+                            store?.storeResumeData(resumeData, for: id)
+                        }
+                    }
+                },
+                sourceURL: sourceURL
+            )
+            // 应用窗没有无痕模式；暂停 = 取消并留 resumeData（WKDownload 不能挂起）。
+            item.pauseAction = { [weak download, weak store] in
+                download?.cancel { resumeData in
+                    Task { @MainActor [weak store] in
+                        store?.storeResumeData(resumeData, for: id)
+                    }
+                }
+            }
+            item.resumeAction = { [weak self] data in
+                Task { await self?.resumeDownload(data, itemID: id) }
+            }
+            store.add(item: item)
+            // 超并发 / 资源退避 / 下载时段窗：按既有暂停机制排队；名额空出由
+            // DownloadStore 自己的 .downloadSlotFreed 观察者回泵。
+            if !store.beginTransferIfAllowed(excluding: id) {
+                store.pauseForQueue(id: id)
+            }
+            let observation = download.progress.observe(\.fractionCompleted) { [weak self] progress, _ in
+                Task { @MainActor [weak self] in
+                    self?.downloadStore?.updateProgress(
+                        id: id,
+                        totalBytes: progress.totalUnitCount,
+                        downloadedBytes: progress.completedUnitCount
+                    )
+                }
+            }
+            activeDownloads[ObjectIdentifier(download)] = DownloadInfo(id: id, progressObservation: observation)
+        }
+
+        func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
+            guard let store = downloadStore else {
+                completionHandler(nil)
+                return
+            }
+            let destination: URL
+            if let partial = resumeDestinations[ObjectIdentifier(download)] {
+                destination = partial
+            } else {
+                destination = store.uniqueURL(for: suggestedFilename)
+            }
+            resumeDestinations.removeValue(forKey: ObjectIdentifier(download))
+            if let info = activeDownloads[ObjectIdentifier(download)] {
+                store.setDestination(
+                    id: info.id,
+                    filename: suggestedFilename,
+                    fileURL: destination,
+                    totalBytes: response.expectedContentLength
+                )
+            }
+            completionHandler(destination)
+        }
+
+        func downloadDidFinish(_ download: WKDownload) {
+            guard let info = activeDownloads.removeValue(forKey: ObjectIdentifier(download)) else { return }
+            downloadStore?.complete(id: info.id)
+        }
+
+        func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+            guard let info = activeDownloads.removeValue(forKey: ObjectIdentifier(download)) else { return }
+            guard let store = downloadStore else { return }
+            // 暂停会以 cancel 的形态走到这里——保留暂停态与 resumeData。
+            // 标志要在 storeResumeData 之前读（它可能触发回泵并清掉 isPaused）。
+            let wasPaused = store.downloads.first(where: { $0.id == info.id })?.isPaused == true
+            store.storeResumeData(resumeData, for: info.id)
+            if wasPaused { return }
+            store.fail(id: info.id, message: DownloadStore.DownloadFailure.describe(error))
+        }
+
+        /// 从 resumeData 恢复：同一个 item id、同一个半截文件。
+        private func resumeDownload(_ resumeData: Data?, itemID: UUID) async {
+            guard let resumeData, !resumeData.isEmpty, let webView else { return }
+            let download = await webView.resumeDownload(fromResumeData: resumeData)
+            download.delegate = self
+            let destination = downloadStore?.downloads.first(where: { $0.id == itemID })?.fileURL
+            resumeDestinations[ObjectIdentifier(download)] = destination
+            let observation = download.progress.observe(\.fractionCompleted) { [weak self] progress, _ in
+                Task { @MainActor [weak self] in
+                    self?.downloadStore?.updateProgress(
+                        id: itemID,
+                        totalBytes: progress.totalUnitCount,
+                        downloadedBytes: progress.completedUnitCount
+                    )
+                }
+            }
+            activeDownloads[ObjectIdentifier(download)] = DownloadInfo(id: itemID, progressObservation: observation)
+        }
+
+        // MARK: - 权限（v0.8.96 件 1）
+
+        func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+            guard let store = permissionStore else {
+                decisionHandler(.deny)
+                return
+            }
+            let appID = parent.app.id
+            let typeName: String = switch type {
+            case .camera: "camera"
+            case .microphone: "microphone"
+            case .cameraAndMicrophone: "cameraAndMicrophone"
+            @unknown default: "unknown"
+            }
+            Log.privacy.info("webapp media capture request host=\(origin.host, privacy: .public) type=\(typeName, privacy: .public)")
+            WebPermissionPrompts.mediaCapture(origin: origin, type: type,
+                                              window: webView.window,
+                                              store: store) { decision in
+                Log.privacy.info("webapp media capture decision host=\(origin.host, privacy: .public) type=\(typeName, privacy: .public) grant=\(decision == .grant, privacy: .public)")
+                WebAppWindowRegistry.shared.notePermission(
+                    for: appID, host: origin.host, type: typeName,
+                    decision: decision == .grant ? "grant" : "deny")
+                decisionHandler(decision)
+            }
+        }
+
+        func webView(_ webView: WKWebView, requestGeolocationPermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+            guard let store = permissionStore else {
+                decisionHandler(.deny)
+                return
+            }
+            let appID = parent.app.id
+            Log.privacy.info("webapp geolocation request host=\(origin.host, privacy: .public)")
+            WebPermissionPrompts.geolocation(origin: origin, window: webView.window,
+                                             store: store) { decision in
+                Log.privacy.info("webapp geolocation decision host=\(origin.host, privacy: .public) grant=\(decision == .grant, privacy: .public)")
+                WebAppWindowRegistry.shared.notePermission(
+                    for: appID, host: origin.host, type: "geolocation",
+                    decision: decision == .grant ? "grant" : "deny")
+                decisionHandler(decision)
+            }
+        }
+
+        // MARK: - 选文件（v0.8.96 件 1）
+
+        func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+            WebFilePicker.present(parameters: parameters, window: webView.window,
+                                  completionHandler: completionHandler)
         }
 
         deinit {

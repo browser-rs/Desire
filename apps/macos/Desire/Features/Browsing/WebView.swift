@@ -3305,92 +3305,21 @@ try {
         // MARK: - WKUIDelegate - 权限请求
 
         func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
-            let pType: PermissionType = switch type {
-            case .camera: .camera
-            case .microphone: .microphone
-            case .cameraAndMicrophone: .cameraAndMicrophone
-            @unknown default: .camera
-            }
-            let host = origin.host
-            if let saved = parent.permissionStore.decision(for: host, type: pType) {
-                decisionHandler(saved == .allow ? .grant : .deny)
-                return
-            }
-            let deviceName: String = switch type {
-            case .camera: String(localized: "Camera")
-            case .microphone: String(localized: "Microphone")
-            case .cameraAndMicrophone: String(localized: "Camera and Microphone")
-            @unknown default: String(localized: "Media Device")
-            }
-            let alert = NSAlert()
-            alert.messageText = String(localized: "\(host) wants to access your \(deviceName)")
-            alert.informativeText = String(localized: "Allow this website to access your \(deviceName)?")
-            alert.addButton(withTitle: String(localized: "Allow"))
-            alert.addButton(withTitle: String(localized: "Deny"))
-            let checkbox = NSButton(checkboxWithTitle: String(localized: "Remember this decision"), target: nil, action: nil)
-            alert.accessoryView = checkbox
-            // PERF-6：sheet 异步 + 无窗口兜底拒绝（后台页面不弹 app 模态）。
-            guard let window = webView.window else {
-                decisionHandler(.deny)
-                return
-            }
-            alert.beginSheetModal(for: window) { response in
-                let granted = response == .alertFirstButtonReturn
-                if checkbox.state == .on {
-                    self.parent.permissionStore.set(host: host, type: pType, decision: granted ? .allow : .deny)
-                }
-                decisionHandler(granted ? .grant : .deny)
-            }
+            WebPermissionPrompts.mediaCapture(origin: origin, type: type,
+                                              window: webView.window,
+                                              store: parent.permissionStore,
+                                              decisionHandler: decisionHandler)
         }
 
         func webView(_ webView: WKWebView, requestGeolocationPermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
-            let host = origin.host
-            if let saved = parent.permissionStore.decision(for: host, type: .geolocation) {
-                decisionHandler(saved == .allow ? .grant : .deny)
-                return
-            }
-            let alert = NSAlert()
-            alert.messageText = String(localized: "\(host) wants to access your location")
-            alert.informativeText = String(localized: "Allow this website to access your location?")
-            alert.addButton(withTitle: String(localized: "Allow"))
-            alert.addButton(withTitle: String(localized: "Deny"))
-            let checkbox = NSButton(checkboxWithTitle: String(localized: "Remember this decision"), target: nil, action: nil)
-            alert.accessoryView = checkbox
-            // PERF-6：sheet 异步 + 无窗口兜底拒绝（后台页面不弹 app 模态）。
-            guard let window = webView.window else {
-                decisionHandler(.deny)
-                return
-            }
-            alert.beginSheetModal(for: window) { response in
-                let granted = response == .alertFirstButtonReturn
-                if checkbox.state == .on {
-                    self.parent.permissionStore.set(host: host, type: .geolocation, decision: granted ? .allow : .deny)
-                }
-                decisionHandler(granted ? .grant : .deny)
-            }
+            WebPermissionPrompts.geolocation(origin: origin, window: webView.window,
+                                             store: parent.permissionStore,
+                                             decisionHandler: decisionHandler)
         }
 
         func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
-            // Agent upload intent (setUploadFile): auto-submit the armed
-            // file instead of showing the panel — this is what lets the
-            // agent publish videos to upload pages.
-            if let urls = UploadIntent.shared.consume(allowMultiple: parameters.allowsMultipleSelection) {
-                completionHandler(urls)
-                return
-            }
-            let panel = NSOpenPanel()
-            panel.canChooseFiles = true
-            panel.canChooseDirectories = parameters.allowsDirectories
-            panel.allowsMultipleSelection = parameters.allowsMultipleSelection
-            panel.canCreateDirectories = false
-            // PERF-6：sheet 异步；无窗口兜底取消。
-            guard let window = webView.window else {
-                completionHandler(nil)
-                return
-            }
-            panel.beginSheetModal(for: window) { response in
-                completionHandler(response == .OK ? panel.urls : nil)
-            }
+            WebFilePicker.present(parameters: parameters, window: webView.window,
+                                  completionHandler: completionHandler)
         }
 
         func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async {

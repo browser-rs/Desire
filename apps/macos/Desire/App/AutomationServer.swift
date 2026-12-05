@@ -719,6 +719,9 @@ final class AutomationServer {
         ep("POST", "/webapps/add", "Install a URL as a Web App (no window opened via bridge)", params: ["url:string", "name?:string", "shareSession?:bool"], example: "-d '{\"url\":\"https://example.com\",\"name\":\"Example\"}'")
         ep("POST", "/webapps/delete", "Uninstall a Web App by id (clears its isolated data store)", params: ["id:uuid"], example: "-d '{\"id\":\"<uuid>\"}'")
         ep("POST", "/webapps/launcher", "Install or remove the Launchpad launcher .app for a web app (v0.8.95; hermetic instances write under <dataDir>/Launchers)", params: ["id:uuid", "action?:install|remove"], example: "-d '{\"id\":\"<uuid>\",\"action\":\"install\"}'")
+        ep("GET", "/webapps/window", "Web app window state: open/url/title/frame (v0.8.96; the app window's webview is registered weakly)", params: ["id:uuid"], example: "…/webapps/window?id=<uuid>")
+        ep("POST", "/webapps/eval", "Run JavaScript in a web app window (async function body: use `return`). E2E/debug only", params: ["id:uuid", "code:string"], example: "-d '{\"id\":\"<uuid>\",\"code\":\"return document.title\"}'")
+        ep("POST", "/upload-intent", "Arm a local file for the next page file-picker (setUploadFile's bridge form; consumed once). E2E/debug only", params: ["path:string", "clear?:bool"], example: "-d '{\"path\":\"/tmp/payload.txt\"}'")
         ep("GET", "/split", "Split-view state (selected + partner tab index)", example: "…/split")
         ep("POST", "/split", "Set the split-view right pane to a tab index", params: ["index:int"], example: "-d '{\"index\":1}'")
         ep("POST", "/split/close", "Leave split view", example: "-d '{}'")
@@ -2796,6 +2799,14 @@ case ("GET", "/state"):
                 return try Self.json(Self.openWebApp(id: Self.string(body, "id") ?? ""))
             case ("POST", "/webapps/delete"):
                 return try Self.json(Self.deleteWebApp(id: Self.string(body, "id") ?? ""))
+            case ("GET", "/webapps/window"):
+                return try Self.json(Self.webAppWindowInfo(id: Self.string(query, "id") ?? ""))
+            case ("POST", "/webapps/eval"):
+                return try Self.json(await Self.webAppEval(
+                    id: Self.string(body, "id") ?? "",
+                    code: Self.string(body, "code") ?? ""))
+            case ("POST", "/upload-intent"):
+                return try Self.json(Self.uploadIntent(body: body))
             case ("POST", "/containers/remove"):
                 return try Self.json(Self.removeContainer(Self.string(body, "name") ?? ""))
             case ("GET", "/site-settings"):
@@ -8137,6 +8148,70 @@ case ("GET", "/agent/messages"):
         row["launcherInstalled"] = WebAppStore.shared.launcherURL(for: app) != nil
         row["open"] = WebAppWindowRegistry.shared.open.contains(app.id)
         return row
+    }
+
+    /// 网页应用窗口状态（v0.8.96 件 1）：开着时给 url/title/frame，关着只有 open=false。
+    private static func webAppWindowInfo(id: String) -> [String: Any] {
+        guard let uuid = UUID(uuidString: id) else { return ["error": "bad id"] }
+        guard let webView = WebAppWindowRegistry.shared.webView(for: uuid) else {
+            return ["open": false]
+        }
+        var info: [String: Any] = [
+            "open": true,
+            "url": webView.url?.absoluteString ?? "",
+            "title": webView.title ?? "",
+            "loading": webView.isLoading,
+            // 委托是弱引用：这两项为 false 说明协调器已被回收（权限/下载回调会静默丢失）。
+            "hasNavigationDelegate": webView.navigationDelegate != nil,
+            "hasUIDelegate": webView.uiDelegate != nil,
+        ]
+        if let window = webView.window {
+            let frame = window.frame
+            info["frame"] = ["x": frame.origin.x, "y": frame.origin.y,
+                             "w": frame.size.width, "h": frame.size.height]
+        }
+        if let event = WebAppWindowRegistry.shared.lastPermission(for: uuid) {
+            info["lastPermission"] = ["host": event.host, "type": event.type,
+                                      "decision": event.decision,
+                                      "at": ISO.string(from: event.at)]
+        }
+        return info
+    }
+
+    /// 在网页应用窗口里跑脚本（v0.8.96 件 1，E2E / 排障用）。脚本是
+    /// async function 的**函数体**（要返回值就写 `return`）。
+    private static func webAppEval(id: String, code: String) async -> [String: Any] {
+        guard let uuid = UUID(uuidString: id) else { return ["error": "bad id"] }
+        guard let webView = WebAppWindowRegistry.shared.webView(for: uuid) else {
+            return ["error": "web app window is not open"]
+        }
+        guard !code.isEmpty else { return ["error": "code required"] }
+        do {
+            let value = try await webView.callAsyncJavaScript(
+                code, arguments: [:], in: nil, contentWorld: .page)
+            return ["ok": true, "result": value ?? NSNull()]
+        } catch {
+            let message = (error as NSError).userInfo["WKJavaScriptExceptionMessage"] as? String
+                ?? error.localizedDescription
+            return ["ok": false, "error": message]
+        }
+    }
+
+    /// Arm / clear the upload intent (v0.8.96 件 1，setUploadFile 的桥形式；E2E 用）。
+    private static func uploadIntent(body: [String: Any]) -> [String: Any] {
+        if body["clear"] as? Bool == true {
+            UploadIntent.shared.arm([])
+            return ["ok": true, "armed": false]
+        }
+        guard let raw = Self.string(body, "path"), !raw.isEmpty else {
+            return ["error": "path required (or clear=true)"]
+        }
+        let url = URL(fileURLWithPath: (raw as NSString).expandingTildeInPath)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return ["error": "file not found: \(url.path)"]
+        }
+        UploadIntent.shared.arm([url])
+        return ["ok": true, "armed": true, "path": url.path]
     }
 
     /// Detected browser profiles for the import sheet / E2E.

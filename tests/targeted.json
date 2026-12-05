@@ -129,6 +129,11 @@
       "checks": [{"run": ["python3", "tests/webapp-launcher-e2e.py"], "instance": "self", "timeout": 300}]
     },
 
+    "webapp-window": {
+      "what": "网页应用窗口（v0.8.96 件 1）：应用窗里的下载进同一个 DownloadStore 并落 <dataDir>/downloads、站点麦克风拒绝规则生效（拒绝路径不碰 TCC）、选文件走 UploadIntent。自起一个封闭实例（后台）与本地 fixture 服务（随机端口）；窗口状态/脚本经桥 /webapps/window 与 /webapps/eval",
+      "checks": [{"run": ["python3", "tests/webapp-window-e2e.py"], "instance": "self", "timeout": 300}]
+    },
+
     "videopro-subtitles": {
       "what": "自动字幕（v0.8.95 件 4）：mock 转写片段 → 字幕条 → 时间线 → 导出 SRT 内容/时间戳；真转写在语言包未安装时明确失败并说明原因（不弹 TCC、不自动下载）。自起一个封闭实例（后台，不占前台）；纯逻辑（SubtitleCueBuilder）在 tests/run.sh",
       "checks": [{"run": ["python3", "tests/videopro-subtitles-e2e.py"], "instance": "self", "timeout": 300}]

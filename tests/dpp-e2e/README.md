@@ -1,14 +1,16 @@
 # DPP 真机 E2E（审批闸门 + 事件驱动回合）
 
-⚠️ **跑之前先确认用户没在用浏览器**：`pkill -x Desire` 会杀掉**所有** Desire
-实例（包括用户日常在用的那个）；`--automation` 启动的实例还会读同一份会话
-恢复用户标签。确认方式：`pgrep -x Desire` 为空或明确获得许可。
+⚠️ **启动与收尾一律走现行规矩，别按老办法来**（2026-12-05 订正）：不要
+`pkill -x Desire`（按进程名会连安装版一起杀），也不要裸 `open --args --automation`
+（会从用户真实存储恢复会话）。用 `tools/launch-hermetic.sh --fresh`（后台启动、
+必带 `--data-dir`、偏好隔离），收尾经桥 `POST /app/quit` 或 `tests/e2e_guard.py`
+的 `quit_dev_instance()`。安装版开着不影响这套（寻址只认开发实例）。
 
 前置手工步骤（顺序敏感）：
 
-1. 构建并以自动化模式启动（独立构建产物，勿动 /Applications）：
-   `xcodebuild -project Desire.xcodeproj -scheme Desire -derivedDataPath build/DerivedData build`
-   `open build/DerivedData/Build/Products/Debug/Desire.app --args --automation`
+1. 构建并以封闭实例启动：
+   `xcodebuild -project apps/macos/Desire.xcodeproj -scheme Desire -configuration Debug build`
+   `bash tools/launch-hermetic.sh --fresh`
 2. **快照并改写访问等级**（闸门 E2E 需要 autoEdit；app 退出时 didSet 会用当前值
    覆盖 aiFullAccess，两个键都要还原）：
    `defaults read me.siwi.Desire aiAccessLevel` / `aiFullAccess` 记录原值 →

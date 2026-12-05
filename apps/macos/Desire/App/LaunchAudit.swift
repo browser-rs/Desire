@@ -27,17 +27,33 @@ enum LaunchAudit {
     static func snapshot() -> [String: Any] {
         guard !marks.isEmpty else { return [:] }
         var steps: [[String: Any]] = []
+        // 首窗之后还会有 mark（第二次 ContentView.init、窗口自愈的 heal.*）：总时长
+        // 只算到"first window"，首窗之后另列。v0.8.94 件 9——此前算到最后一个 mark，
+        // perf-probe 在启动 4 秒后读数会把自愈/二次建窗算进"启动耗时"（冷样本
+        // 457 / 816ms 的 816 就是它，真正的首窗审计没超预算）。
+        let windowIndex = marks.firstIndex { $0.name == "first window" }
+        let head = windowIndex.map { Array(marks[...$0]) } ?? marks
         var previous = DesireApp.launchStart
-        for m in marks {
+        for m in head {
             steps.append(["name": m.name,
                           "ms": Int(m.at.timeIntervalSince(previous) * 1000)])
             previous = m.at
         }
         let total = previous.timeIntervalSince(DesireApp.launchStart) * 1000
+        var postWindow: [[String: Any]] = []
+        if let windowIndex {
+            var last = marks[windowIndex].at
+            for m in marks[(windowIndex + 1)...] {
+                postWindow.append(["name": m.name,
+                                   "ms": Int(m.at.timeIntervalSince(last) * 1000)])
+                last = m.at
+            }
+        }
         return ["totalMs": Int(total),
                 "budgetMs": Int(budgetMs),
                 "overBudget": total > budgetMs,
-                "steps": steps]
+                "steps": steps,
+                "postWindow": postWindow]
     }
 
     /// 首窗出现时调用一次：打印总耗时、top 5 步骤（相邻 mark 的差分）、

@@ -3,6 +3,10 @@
 
 - **更新横幅接回、进度按字节**（v0.8.94 件 3）：`UpdateBannerView` 从定义起一直没接线；现在窗口顶部横幅显示新版本、预计下载大小（差量优先）与下载百分比，可按标签关闭（换新版会重新出现）；下载进度改为 delegate 逐块回报（此前只有 0.95 / 1.0 两个刻度）。桥 `/update` 同时给出 `estimatedBytes` / `installMethod` / `identityBinding`。
 - **发布资产回验不再假定 3 个文件**（v0.8.94）：差量包是可选的第四个资产；回验改为逐个检查本地待上传文件，并要求每个 zip 都出现在 `SHASUMS256.txt` 里。
+- **启动审计口径修正**（v0.8.94 件 9）：`LaunchAudit` 的总时长只算到"首窗出现"，首窗之后的 mark（第二次 ContentView、窗口自愈的 `heal.*`）另列 `postWindow`——此前算到最后一个 mark，perf-probe 在启动 4 秒后读数会把自愈/二次建窗算进启动耗时（冷样本 457 / 816ms 的 816 就是它，同一进程的首窗审计并未超预算）。`/diag/startup` 同口径；AGENTS 里"崩溃后首启无窗仍是待修项"的过时说法一并订正（现有多层兜底与 `tools/crash-restore-probe.sh`）。
+- **测试脚本清剿**（v0.8.94 件 9）：删除 `scripts/perf-launch.sh`（按进程名 `pkill -9 -x Desire`，会连安装版一起杀；且不带 `--data-dir`，是 `tools/launch-hermetic.sh` 之前的老启动器）；`tests/check-instance-targeting.py` 的扫描范围加到 `scripts/`（此前的"全仓零命中"验收并不成立）；`tests/dpp-e2e/README.md` 的过时启动说明一并订正。
+
+
 
 
 ### Added

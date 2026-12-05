@@ -242,7 +242,10 @@ Features/Bookmarks/
   可响应但 tabs=0、无 Agent 会话——强杀跳过了退出路径的会话/窗口状态落盘。
   **优雅退出（`osascript quit`）后重启即恢复**。所以自动化探针/套件/发版验证一律
   **以 tabs≥1 为主窗就绪判据、失败时先 quit 再 open**（不是再 pkill）。产品侧
-  "崩溃后首启无窗"仍是待修项（见 ROADMAP v0.7.26 可靠性条目）。
+  "崩溃后首启无窗"已有多层兜底：主窗场景 `.defaultLaunchBehavior(.presented)` +
+  `LaunchWindowHealer`（2.5s 早救 + 4/8/12/20s 阶梯 + 最终重启一次）+ 空窗重试恢复；
+  探针 `tools/crash-restore-probe.sh`（连续强杀/重启，判 tabs≥1）。2026-12-05 复核
+  后**不再列为待修项**，继续按用户实测观察。
 - **桥开不了第二窗口**（2026-10-20 会话接力实测）：`POST /command {"name":"newWindow"}`
   返回 ok 但**没有新窗**——它走 SwiftUI `openWindow`，桥上下文里拿不到场景环境。
   双窗自动化：`osascript -e 'tell application "Desire" to activate'` + CGEvent

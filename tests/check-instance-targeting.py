@@ -31,7 +31,7 @@ PATTERNS = [
 
 def main() -> int:
     problems = []
-    for folder in ("tests", "tools"):
+    for folder in ("tests", "tools", "scripts"):
         for path in sorted((ROOT / folder).rglob("*")):
             if not path.is_file() or path.suffix not in (".py", ".sh", ".swift"):
                 continue
@@ -49,7 +49,7 @@ def main() -> int:
         for item in problems:
             print("  " + item)
         return 1
-    print("实例寻址：tests/ 与 tools/ 无按应用名字的激活/退出/强杀（只认开发实例）")
+    print("实例寻址：tests/ / tools/ / scripts/ 无按应用名字的激活/退出/强杀（只认开发实例）")
     return 0
 
 

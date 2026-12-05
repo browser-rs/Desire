@@ -37,7 +37,8 @@ final class WorkspaceStore: ObservableObject {
         workspaces = DiskStore.load([Workspace].self, key: Self.storageKey)
             ?? []
         workspaces.sort { $0.savedAt > $1.savedAt }
-        pendingDeletions = DiskStore.load([UUID: Date].self, key: Self.tombstonesKey) ?? [:]
+        pendingDeletions = SyncRetention.prune(
+            DiskStore.load([UUID: Date].self, key: Self.tombstonesKey) ?? [:]).kept
     }
 
     /// 保存当前窗口（TabManager）为命名工作区。同名覆盖（=更新）。

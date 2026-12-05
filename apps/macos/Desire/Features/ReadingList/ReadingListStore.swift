@@ -186,7 +186,8 @@ class ReadingListStore: ObservableObject {
     private func load() {
         if let decoded = DiskStore.load([ReadingListItem].self, key: storageKey) {
             items = normalizeTimestamps(decoded)
-            pendingDeletions = DiskStore.load([UUID: Date].self, key: deletionsKey) ?? [:]
+            pendingDeletions = SyncRetention.prune(
+                DiskStore.load([UUID: Date].self, key: deletionsKey) ?? [:]).kept
             return
         }
         // One-time migration from the legacy UserDefaults blob.

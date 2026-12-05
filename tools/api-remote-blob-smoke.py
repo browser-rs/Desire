@@ -86,6 +86,11 @@ def call(method, path, payload=None, token=None):
     return status, parsed
 
 
+def phone_list(token, device, recipient):
+    status, payload = call("GET", f"/remote/blobs?device={device}&to={recipient}", None, token)
+    return [row.get("id") for row in data_of(payload).get("blobs") or []]
+
+
 def data_of(payload):
     return (payload or {}).get("data") or {}
 
@@ -174,6 +179,13 @@ def main():
 
         status, _, _, why = upload(token_a, "not-paired-device", 1024)
         ok("未配对的设备上传 → 403", status == 403, f"status={status} {why}")
+        status, sync_meta, _, why = upload(token_a, "not-paired-device", 512, to="sync")
+        sync_blob = sync_meta.get("id", "")
+        ok("to=sync 不需要配对（账号级）", status == 200 and len(sync_blob) == 32, f"status={status} {why}")
+        ok("to=sync 不进任何设备的补投列表",
+           sync_blob not in phone_list(token_a, device, "desktop")
+           and sync_blob not in phone_list(token_a, device, "controller"))
+        call("DELETE", f"/remote/blobs/{sync_blob}", None, token_a)
 
         # 5MB 上传：库里一行、磁盘上一个文件、字节原样
         status, meta, payload, why = upload(token_a, device, 5 * MB)

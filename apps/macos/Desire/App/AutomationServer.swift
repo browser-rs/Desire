@@ -935,7 +935,7 @@ final class AutomationServer {
         ep("GET", "/dpp/modes", "Per-site DPP event automation modes (off/draft/auto)", example: "…/dpp/modes")
         ep("POST", "/dpp/mode", "Set the DPP event automation mode for a host", params: ["host:string", "mode:string(off|draft|auto)"], example: #"-d '{"host":"example.com","mode":"draft"}'"#)
         ep("GET", "/whiteboard", "Current conversation's whiteboard blocks (type/title/contentLength/200-char preview; ?conversationId= override; ?format=readout|markdown|png — png returns the share-card image as base64)", example: "…/whiteboard")
-        ep("POST", "/whiteboard", "Drive the whiteboard: action=render (replace) | append | insert (with index) | clear | get (read back) | undo/redo | edit/delete/move (single block by 1-based index) | comment/comment-resolve/comment-delete (v0.7.24); blocks = [{type: mermaid|chart|note|table|image, title?, content}]", params: ["action?:string", "title?:string", "blocks?:array", "index?:int", "delta?:int", "content?:any", "text?:string (comment)", "blockIndex?:int (comment target, 1-based; omit = whole board)", "commentId?:string", "conversationId?:string"], example: #"-d '{"action":"append","blocks":[{"type":"note","title":"备注","content":"hi"}]}'"#)
+        ep("POST", "/whiteboard", "Drive the whiteboard: action=render (replace) | append | insert (with index) | clear | get (read back) | undo/redo | edit/delete/move (single block by 1-based index) | comment/comment-resolve/comment-delete (v0.7.24); blocks = [{type: mermaid|chart|note|table|image, title?, content}]", params: ["action?:string", "title?:string", "blocks?:array", "index?:int", "includeContent?:bool (get 时带完整内容与 sha256)", "delta?:int", "content?:any", "text?:string (comment)", "blockIndex?:int (comment target, 1-based; omit = whole board)", "commentId?:string", "conversationId?:string"], example: #"-d '{"action":"append","blocks":[{"type":"note","title":"备注","content":"hi"}]}'"#)
         ep("POST", "/whiteboard/export", "Export the current conversation's whiteboard as PNG files (v0.8.91 item 10): whole board (share card) or one file per block — the same files the Send To menu uses", params: ["format:png", "perBlock?:bool", "width?:int (default 1280)", "dir?:string (default Downloads)", "conversationId?:string"], example: #"-d '{"format":"png","perBlock":true,"dir":"/tmp"}'"#)
         ep("POST", "/creative/handoff", "Creative handoff (v0.8.91 item 10) — the same code path as the Send To menus: send an image file / the clipboard image / the current whiteboard to the image editor, the whiteboard, VideoPro or a pin", params: ["source:file|clipboard|whiteboard", "destination:imagePro|whiteboard|videoPro|pin|phone", "path?:string (source=file)", "url?:string (http(s) address — enables phone)", "title?:string", "mode?:whole|perBlock (whiteboard → VideoPro)", "motion?:bool (default true)", "dir?:string"], example: #"-d '{"source":"file","path":"/tmp/a.png","destination":"pin"}'"#)
         ep("GET", "/dpp/config", "Agent-side DPP config (enabled / promptHints / defaultEventMode / siteModes)", example: "…/dpp/config")
@@ -1991,10 +1991,22 @@ case ("GET", "/state"):
                     ?? AgentScheduler.shared.deliveryTarget?.conversationId?.uuidString
                 if action == "get" {
                     let board = store.board(for: conversationID)
+                    // includeContent（v0.8.93 件 2 的 E2E）：带完整块内容与 SHA-256——
+                    // 默认只回长度，image 块的 data URI 不回传。
+                    let includeContent = body["includeContent"] as? Bool ?? false
                     return try Self.json([
                         "ok": true,
                         "title": board.title,
-                        "blocks": board.blocks.map { ["type": $0.type, "title": $0.title ?? "", "contentLength": $0.content.count] },
+                        "blocks": board.blocks.map { block -> [String: Any] in
+                            var row: [String: Any] = ["type": block.type,
+                                                      "title": block.title ?? "",
+                                                      "contentLength": block.content.count]
+                            if includeContent {
+                                row["content"] = block.content
+                                row["sha256"] = SyncCrypto.sha256Hex(Data(block.content.utf8))
+                            }
+                            return row
+                        },
                     ])
                 }
                 if action == "clear" {

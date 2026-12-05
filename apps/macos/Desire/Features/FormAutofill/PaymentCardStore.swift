@@ -27,7 +27,8 @@ final class PaymentCardStore: ObservableObject {
             cards[index].updatedAt = Date()
             stamped = true
         }
-        pendingDeletions = DiskStore.load([String: Date].self, key: Self.deletionsKey) ?? [:]
+        pendingDeletions = SyncRetention.prune(
+            DiskStore.load([String: Date].self, key: Self.deletionsKey) ?? [:]).kept
         if stamped { save() }
     }
 

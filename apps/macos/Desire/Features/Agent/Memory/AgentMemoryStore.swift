@@ -32,7 +32,8 @@ final class AgentMemoryStore: ObservableObject {
             loaded.facts[i].updatedAt = Date()
         }
         archive = loaded
-        pendingDeletions = DiskStore.load([String: Date].self, key: Self.deletionsKey) ?? [:]
+        pendingDeletions = SyncRetention.prune(
+            DiskStore.load([String: Date].self, key: Self.deletionsKey) ?? [:]).kept
         if let data = AppPrefs.defaults.data(forKey: Self.pendingConflictsKey),
            let decoded = try? JSONDecoder().decode([PendingConflict].self, from: data) {
             pendingConflicts = decoded

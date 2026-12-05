@@ -38,7 +38,7 @@ final class ClipboardHistoryStore: ObservableObject {
         lastChangeCount = NSPasteboard.general.changeCount
         entries = ClipboardHistoryStore.prune(DiskStore.load([Entry].self, key: Self.storeKey) ?? [])
         if let dict = DiskStore.load([String: Date].self, key: Self.storeKey + ".pendingDeletions") {
-            pendingDeletions = dict
+            pendingDeletions = SyncRetention.prune(dict).kept
         }
     }
 
@@ -146,7 +146,7 @@ final class ClipboardHistoryStore: ObservableObject {
     func replaceAllForBackup(_ items: [Entry], pendingDeletions: [String: Date] = [:]) {
         entries = items.sorted { $0.capturedAt > $1.capturedAt }
         if entries.count > Self.cap { entries = Array(entries.prefix(Self.cap)) }
-        self.pendingDeletions = pendingDeletions
+        self.pendingDeletions = SyncRetention.prune(pendingDeletions).kept
         persist()
     }
 

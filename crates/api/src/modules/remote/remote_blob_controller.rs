@@ -61,7 +61,9 @@ pub async fn upload(
   ) {
     return api_err(AppError::RateLimited("uploads too frequent".into()));
   }
-  if !remote_service::pairing_exists(&state, claims.sub, &device).await {
+  // 远程链路的两端必须是配对过的设备；`to=sync` 是账号级的同步负载（白板图片等），
+  // 不经过任何配对，鉴权只有"同一账号"这一层。
+  if recipient != "sync" && !remote_service::pairing_exists(&state, claims.sub, &device).await {
     return api_err(AppError::Forbidden("not paired".into()));
   }
   // 惰性回收：过期 blob 在每次上传前清一遍本账号的，不依赖常驻任务。

@@ -16,7 +16,9 @@ pub fn is_valid_id(id: &str) -> bool {
 /// 收件方只有两种：Mac 自己拉取补投时只认 `desktop`，自己上传给手机的产物
 /// （`controller`）不会被当成"手机发来的文件"再落地一遍。
 pub fn is_valid_recipient(value: &str) -> bool {
-  matches!(value, "desktop" | "controller")
+  // desktop/controller = 远程链路的方向；sync = 账号级（跨设备同步的白板图片等），
+  // 不进任何设备的补投列表，只按 id 取（同账号鉴权）。
+  matches!(value, "desktop" | "controller" | "sync")
 }
 
 /// 落盘路径：<root>/<user_id>/<id 前两位>/<id>。按账号分目录；前两位再分一层，
@@ -203,9 +205,10 @@ mod tests {
   }
 
   #[test]
-  fn recipient_only_accepts_the_two_directions() {
+  fn recipient_only_accepts_the_known_directions() {
     assert!(is_valid_recipient("desktop"));
     assert!(is_valid_recipient("controller"));
+    assert!(is_valid_recipient("sync"));
     assert!(!is_valid_recipient("phone"));
     assert!(!is_valid_recipient(""));
   }

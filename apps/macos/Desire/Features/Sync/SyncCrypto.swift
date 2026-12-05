@@ -250,6 +250,34 @@ nonisolated enum SyncCrypto {
         }
     }
 
+    /// 原始字节的同步负载（v0.8.93 件 2：白板图片经 blob 中转）。与载荷同一把
+    /// 域密钥派生方式、**purpose 不同**（"blob"），AES-GCM combined。
+    public static func sealData(
+        _ data: Data, domain: SyncDomain, masterKeyBase64: String
+    ) throws -> Data {
+        let key = try domainKey(masterKeyBase64, domain: domain, purpose: "blob")
+        guard let combined = try? AES.GCM.seal(data, using: key).combined else {
+            throw CryptoError.cryptoFailure("AES-GCM seal returned no combined representation")
+        }
+        return combined
+    }
+
+    public static func openData(
+        _ combined: Data, domain: SyncDomain, masterKeyBase64: String
+    ) throws -> Data {
+        let key = try domainKey(masterKeyBase64, domain: domain, purpose: "blob")
+        do {
+            return try AES.GCM.open(try AES.GCM.SealedBox(combined: combined), using: key)
+        } catch {
+            throw CryptoError.authenticationFailed
+        }
+    }
+
+    /// 内容寻址（图片去重与校验用）。
+    public static func sha256Hex(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
     // MARK: - client_id(确定性 HMAC;服务器保唯一性,读不出真实 id)
 
     public static func hmacClientID(

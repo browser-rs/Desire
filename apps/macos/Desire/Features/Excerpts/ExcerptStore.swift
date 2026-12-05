@@ -20,7 +20,7 @@ final class ExcerptStore: ObservableObject {
     private init() {
         excerpts = DiskStore.load([Excerpt].self, key: storeKey) ?? []
         if let dict = DiskStore.load([String: Date].self, key: storeKey + ".pendingDeletions") {
-            pendingDeletions = dict
+            pendingDeletions = SyncRetention.prune(dict).kept
         }
         excerpts.sort { $0.createdAt > $1.createdAt }
     }
@@ -145,7 +145,7 @@ final class ExcerptStore: ObservableObject {
         }
         excerpts = items.sorted { $0.createdAt > $1.createdAt }
         if excerpts.count > Self.cap { excerpts = Array(excerpts.prefix(Self.cap)) }
-        self.pendingDeletions = tombstones
+        self.pendingDeletions = SyncRetention.prune(tombstones).kept
         persist()
     }
 

@@ -84,7 +84,8 @@ class QuickDialStore: ObservableObject {
         // 尊重之（此前 `!decoded.isEmpty` 让删光后重启全量复活默认八枚）。
         if let decoded = DiskStore.load([QuickDial].self, key: storageKey) {
             dials = normalizeTimestamps(decoded)
-            pendingDeletions = DiskStore.load([UUID: Date].self, key: deletionsKey) ?? [:]
+            pendingDeletions = SyncRetention.prune(
+                DiskStore.load([UUID: Date].self, key: deletionsKey) ?? [:]).kept
             dedupeByURL()
             return
         }
@@ -131,7 +132,8 @@ class QuickDialStore: ObservableObject {
         } else {
             dials = normalizeTimestamps(defaultDials)
         }
-        pendingDeletions = DiskStore.load([UUID: Date].self, key: scopedDeletionsKey) ?? [:]
+        pendingDeletions = SyncRetention.prune(
+            DiskStore.load([UUID: Date].self, key: scopedDeletionsKey) ?? [:]).kept
         dedupeByURL()
     }
 

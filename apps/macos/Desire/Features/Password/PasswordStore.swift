@@ -135,7 +135,7 @@ class PasswordStore: ObservableObject {
         loadMetadata()
         if let state = DiskStore.load(SyncState.self, key: Self.syncStateKey) {
             syncStamps = state.stamps
-            pendingDeletions = state.deletions
+            pendingDeletions = SyncRetention.prune(state.deletions).kept
         }
         healthMutes = PasswordHealth.prune(
             DiskStore.load([PasswordHealth.Mute].self, key: Self.healthMutesKey) ?? [])

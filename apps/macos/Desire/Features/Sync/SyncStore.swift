@@ -986,7 +986,11 @@ final class SyncStore: ObservableObject {
 
     private func loadSkillState() -> SkillSyncState {
         if !skillStateLoaded {
-            skillState = DiskStore.load(SkillSyncState.self, key: skillStateKey)
+            var loaded = DiskStore.load(SkillSyncState.self, key: skillStateKey) ?? SkillSyncState()
+            // 删除墓碑按时长/条数裁剪（v0.8.93 件 3）：与其余同步域同一口径
+            let pruned = SyncRetention.prune(loaded.deletions.mapValues { Date(timeIntervalSince1970: $0) })
+            loaded.deletions = pruned.kept.mapValues { $0.timeIntervalSince1970 }
+            skillState = loaded
             skillStateLoaded = true
         }
         return skillState ?? SkillSyncState()
@@ -1459,6 +1463,9 @@ final class SyncStore: ObservableObject {
         // 每轮取一次能力声明（公开端点、极轻）；失败保留上次结果，不阻断同步。
         await refreshServerCapabilities(token: token)
         noteSkillTreeChanges()
+        if isEnabled(.whiteboard), !unsupportedDomains.contains(.whiteboard) {
+            await prepareWhiteboardImages(token: token, master: master)
+        }
         for adapter in domainAdapters where isEnabled(adapter.domain) {
             if unsupportedDomains.contains(adapter.domain) {
                 let message = String(localized: "Server update required")
@@ -1479,6 +1486,9 @@ final class SyncStore: ObservableObject {
                 outcome.failed[adapter.domain] = message
                 domainStatus[adapter.domain] = .failed(message)
             }
+        }
+        if isEnabled(.whiteboard), !unsupportedDomains.contains(.whiteboard) {
+            await fillWhiteboardImages(token: token, master: master)
         }
         return outcome
     }
@@ -2659,14 +2669,86 @@ final class SyncStore: ObservableObject {
 
     // MARK: - 白板域（0.6.8 第九类，每会话一文档的 KV 域）
 
+    /// 白板图片的 blob 缓存（sha256 → blob id；内存态，重启后按需重传）。
+    private var whiteboardBlobCache: [String: (blob: String, sizeBytes: Int)] = [:]
+
+    /// 白板图片上传（v0.8.93 件 2）：collect 前把待同步的图片块传成 blob
+    /// （`to=sync`，账号级；单图 ≤2MB、每板 ≤4 张）。加密用**同步主密钥**的
+    /// 白板域 blob 密钥——与远程会话密钥是两套。
+    private func prepareWhiteboardImages(token: String, master: String) async {
+        for (_, spec) in WhiteboardStore.shared.boardsByConversation {
+            var uploaded = 0
+            for block in spec.blocks where block.type == WhiteboardBlock.Kind.image {
+                guard let data = WhiteboardSync.dataURIBytes(block.content) else { continue }
+                let sha = SyncCrypto.sha256Hex(data)
+                if whiteboardBlobCache[sha] != nil { continue }
+                guard data.count <= WhiteboardSync.maxImageBytes else {
+                    Log.app.info("whiteboard sync: image over 2MB — placeholder only")
+                    continue
+                }
+                guard uploaded < WhiteboardSync.maxImagesPerBoard else { continue }
+                do {
+                    let cipher = try SyncCrypto.sealData(data, domain: .whiteboard,
+                                                         masterKeyBase64: master)
+                    let stored = try await SyncAPIClient.remoteBlobUpload(
+                        baseURL: serverBaseURL, accessToken: token, deviceID: deviceID,
+                        recipient: "sync", meta: "", ciphertext: cipher)
+                    whiteboardBlobCache[sha] = (stored.id, data.count)
+                    uploaded += 1
+                } catch {
+                    Log.app.warning("whiteboard sync: image upload failed — \(error.localizedDescription, privacy: .public)")
+                }
+            }
+        }
+    }
+
+    /// 白板补图（v0.8.93 件 2）：apply 之后把远端占位符换成真实图片。
+    /// 下载 → 解密 → 校验 SHA-256 → attachImage（不盖 updatedTimes）。
+    private func fillWhiteboardImages(token: String, master: String) async {
+        for (conversationId, spec) in WhiteboardStore.shared.boardsByConversation {
+            for block in spec.blocks where block.type == WhiteboardBlock.Kind.image {
+                guard let ref = WhiteboardSync.parseBlobPlaceholder(block.content) else { continue }
+                do {
+                    let cipher = try await SyncAPIClient.remoteBlobDownload(
+                        baseURL: serverBaseURL, accessToken: token, id: ref.blob)
+                    let data = try SyncCrypto.openData(cipher, domain: .whiteboard,
+                                                       masterKeyBase64: master)
+                    guard SyncCrypto.sha256Hex(data) == ref.sha256 else {
+                        Log.app.warning("whiteboard sync: image hash mismatch — kept placeholder")
+                        continue
+                    }
+                    // 补回来的图记进缓存：下一轮 collect 用同一个引用，不会重复上传
+                    whiteboardBlobCache[ref.sha256] = (ref.blob, data.count)
+                    WhiteboardStore.shared.attachImage(
+                        dataURI: "data:\(ref.mime);base64,\(data.base64EncodedString())",
+                        conversationID: conversationId, blockID: block.id)
+                } catch {
+                    // 过期（7 天）/ 网络问题：保持占位符，下轮再试
+                    Log.app.info("whiteboard sync: image fill deferred — \(error.localizedDescription, privacy: .public)")
+                }
+            }
+        }
+    }
+
     private func collectWhiteboards(master: String) -> [SyncWireItem<SyncEncryptedPayload>] {
         var items: [SyncWireItem<SyncEncryptedPayload>] = []
         for (conversationId, spec) in WhiteboardStore.shared.boardsByConversation {
             // 无戳的旧板（v2 存储迁移前创建且未变更过）：盖当前时间参与 LWW，
             // 下轮起以真实变更时间滚动。
             let updatedAt = WhiteboardStore.shared.updatedTimes[conversationId] ?? Date()
-            guard let payload = WhiteboardSync.payload(for: spec, conversationId: conversationId,
-                                                       updatedAt: updatedAt) else {
+            var blobs: [String: WhiteboardSync.BlobImage] = [:]
+            for block in spec.blocks where block.type == WhiteboardBlock.Kind.image {
+                guard let data = WhiteboardSync.dataURIBytes(block.content) else { continue }
+                let sha = SyncCrypto.sha256Hex(data)
+                if let cached = whiteboardBlobCache[sha] {
+                    blobs[block.id.uuidString] = WhiteboardSync.BlobImage(
+                        uuid: block.id.uuidString, sha256: sha,
+                        sizeBytes: cached.sizeBytes, blob: cached.blob)
+                }
+            }
+            guard let payload = WhiteboardSync.payload(
+                for: spec, conversationId: conversationId,
+                updatedAt: updatedAt, blobs: blobs) else {
                 Log.app.warning("whiteboard sync: board \(conversationId, privacy: .public) over payload budget — skipped")
                 continue
             }

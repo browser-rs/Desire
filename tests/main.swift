@@ -13078,6 +13078,113 @@ do {
           !RemoteBlobTransfer.landingName(.init(name: "a/b\\c.pdf", mime: "", size: 1, sha256: ""), stamp: "s").contains("/"))
 }
 
+// ---------- WhiteboardSync 图片 blob（v0.8.93 件 2） ----------
+
+do {
+    // 占位符格式与解析（blob id : sha256 : mime；mime 自带斜杠）
+    let placeholder = WhiteboardSync.blobPlaceholder(
+        blob: "0123456789abcdef0123456789abcdef",
+        sha256: String(repeating: "ab", count: 32), mime: "image/png")
+    check("白板图：占位符带前缀", placeholder.hasPrefix("__blob:"))
+    let parsed = WhiteboardSync.parseBlobPlaceholder(placeholder)
+    eq("白板图：解析出 blob id", parsed?.blob, "0123456789abcdef0123456789abcdef")
+    eq("白板图：解析出 SHA-256", parsed?.sha256, String(repeating: "ab", count: 32))
+    eq("白板图：解析出 mime", parsed?.mime, "image/png")
+    check("白板图：旧占位符不是 blob 占位符", WhiteboardSync.parseBlobPlaceholder("__unsynced-image__") == nil)
+    for bad in ["__blob:", "__blob:abc", "__blob::sha:mime", "__blob:id::mime", "__blob:id:sha:", "data:image/png;base64,AAA"] {
+        check("白板图：坏占位符解析为 nil（\(bad)）", WhiteboardSync.parseBlobPlaceholder(bad) == nil)
+    }
+    // data URI
+    let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3])
+    let uri = "data:image/png;base64," + png.base64EncodedString()
+    eq("白板图：data URI 取出字节", WhiteboardSync.dataURIBytes(uri), png)
+    eq("白板图：data URI 取出 mime", WhiteboardSync.dataURIMime(uri), "image/png")
+    check("白板图：普通文本不是 data URI", WhiteboardSync.dataURIBytes("hello") == nil)
+    check("白板图：没有 mime 的 data URI 不认", WhiteboardSync.dataURIMime("data:;base64,AAA") == nil)
+
+    // collect：有 ref 的图片块 → blob 占位符 + 清单；没有 ref 的 → 旧占位符
+    let blockA = WhiteboardBlock(id: UUID(), type: WhiteboardBlock.Kind.image, content: uri)
+    let blockB = WhiteboardBlock(id: UUID(), type: WhiteboardBlock.Kind.image, content: uri)
+    let note = WhiteboardBlock(id: UUID(), type: WhiteboardBlock.Kind.note, content: "# hi")
+    let spec = WhiteboardSpec(title: "板", blocks: [blockA, note, blockB])
+    let refA = WhiteboardSync.BlobImage(uuid: blockA.id.uuidString,
+                                        sha256: SyncCrypto.sha256Hex(png),
+                                        sizeBytes: png.count, blob: "aaaa")
+    guard let payload = WhiteboardSync.payload(for: spec, conversationId: "c1",
+                                               updatedAt: Date(timeIntervalSince1970: 1000),
+                                               blobs: [blockA.id.uuidString: refA]) else {
+        fatalError("payload nil")
+    }
+    eq("白板图：有 ref 的块变成 blob 占位符",
+       WhiteboardSync.parseBlobPlaceholder(payload.blocks[0].content)?.blob, "aaaa")
+    eq("白板图：没有 ref 的块退回旧占位符", payload.blocks[2].content, WhiteboardSync.imagePlaceholder)
+    eq("白板图：非图片块原样", payload.blocks[1].content, "# hi")
+    eq("白板图：载荷带图片清单（只有有 ref 的）", payload.images?.count, 1)
+    eq("白板图：清单与块配对", payload.images?.first?.uuid, blockA.id.uuidString)
+    check("白板图：载荷里找不到 base64 原文",
+          !String(data: (try? JSONEncoder().encode(payload)) ?? Data(), encoding: .utf8)!
+            .contains(png.base64EncodedString().prefix(16)))
+
+    // apply：远端 blob 占位符——本地有原图就回填，本地没有就保持占位符
+    // 本地板：blockA 有原图、blockB 没有（例如本机从未有过那张图）
+    let localSpec = WhiteboardSpec(title: "旧板", blocks: [
+        WhiteboardBlock(id: blockA.id, type: WhiteboardBlock.Kind.image, content: uri),
+        WhiteboardBlock(id: blockB.id, type: WhiteboardBlock.Kind.image, content: ""),
+    ])
+    let wire = SyncWireItem(clientId: "c1", clientUpdatedAt: Date(timeIntervalSince1970: 2000),
+                            deleted: false, payload: payload, updatedAt: nil)
+    let outcome = WhiteboardSync.apply(base: ["c1": localSpec],
+                                       base: ["c1": Date(timeIntervalSince1970: 100)],
+                                       remote: [wire], tombstones: [:])
+    eq("白板图：本地有原图的块回填成 data URI", outcome.boards["c1"]?.blocks[0].content, uri)
+    eq("白板图：本地没有的块保持占位符（等 fill）",
+       outcome.boards["c1"]?.blocks[2].content, WhiteboardSync.imagePlaceholder)
+    // 本端更新过 → 远端旧载荷不落地
+    let stale = WhiteboardSync.apply(base: ["c1": localSpec],
+                                     base: ["c1": Date(timeIntervalSince1970: 3000)],
+                                     remote: [wire], tombstones: [:])
+    eq("白板图：本端更新过时旧载荷不覆盖", stale.boards["c1"]?.title, "旧板")
+}
+// ---------- SyncRetention（客户端墓碑清理口径） ----------
+
+do {
+    let now = Date(timeIntervalSince1970: 2_000_000_000)
+    let day: TimeInterval = 86_400
+    // 按时间：早于 90 天的丢、新鲜的留
+    let ages = ["old": now.addingTimeInterval(-91 * day), "fresh": now.addingTimeInterval(-1 * day)]
+    let pruned = SyncRetention.prune(ages, now: now)
+    eq("保留：只留新鲜的那条", pruned.kept.keys.sorted(), ["fresh"])
+    eq("保留：计丢弃数", pruned.droppedCount, 1)
+    // 边界：正好 90 天整保留（裁剪条件是"早于"）
+    eq("边界：正好 90 天保留", SyncRetention.prune(["edge": now.addingTimeInterval(-90 * day)], now: now).kept.count, 1)
+    // 按条数：超上限保留最新的
+    var many: [String: Date] = [:]
+    for i in 0..<2100 { many[String(format: "id%04d", i)] = now.addingTimeInterval(-Double(i)) }
+    let capped = SyncRetention.prune(many, now: now)
+    eq("条数：裁到上限 2000", capped.kept.count, 2000)
+    eq("条数：丢弃 100", capped.droppedCount, 100)
+    check("条数：留下的是最新的", capped.kept["id0000"] != nil && capped.kept["id2099"] == nil)
+    check("条数：结果确定（同一输入两次相同）",
+          Set(SyncRetention.prune(many, now: now).kept.keys) == Set(capped.kept.keys))
+    // 时间与条数同时超：两笔都计
+    var mixed: [String: Date] = ["ancient": now.addingTimeInterval(-200 * day)]
+    for i in 0..<2001 { mixed[String(format: "n%04d", i)] = now.addingTimeInterval(-Double(i)) }
+    let both = SyncRetention.prune(mixed, now: now)
+    eq("同时超：最终 2000 条", both.kept.count, 2000)
+    eq("同时超：过期 1 + 超量 1", both.droppedCount, 2)
+    check("同时超：过期的不在结果里", both.kept["ancient"] == nil)
+    // 空集与极端参数
+    eq("空集：不崩", SyncRetention.prune([:] as [String: Date], now: now).kept.count, 0)
+    eq("上限 0：全丢", SyncRetention.prune(["a": now], now: now, maxEntries: 0).droppedCount, 1)
+    eq("时限 0：「现在之前」的都算过期", SyncRetention.prune(["a": now.addingTimeInterval(-1)], now: now, maxAgeDays: 0).droppedCount, 1)
+    // 泛型：UUID 键
+    let uuid = UUID()
+    eq("UUID 键同样适用", SyncRetention.prune([uuid: now.addingTimeInterval(-100 * day)], now: now).kept.count, 0)
+    // 口径常量（设置页说明与文档引用同一处）
+    eq("口径：90 天", SyncRetention.maxAgeDays, 90)
+    eq("口径：每域 2000 条", SyncRetention.maxEntries, 2000)
+}
+
 // ---------- 帧预算（远程单帧 ≤32KB 的加密后长度） ----------
 
 do {

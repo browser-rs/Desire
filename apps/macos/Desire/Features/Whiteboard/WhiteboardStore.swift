@@ -50,7 +50,7 @@ final class WhiteboardStore: ObservableObject {
         if let saved = DiskStore.load(StorageV2.self, key: Self.storageKeyV2) {
             boardsByConversation = saved.boards
             updatedTimes = saved.times
-            pendingDeletions = saved.pendingDeletions
+            pendingDeletions = SyncRetention.prune(saved.pendingDeletions).kept
             insertionOrder = Array(saved.boards.keys)
         } else if let legacy = DiskStore.load([String: WhiteboardSpec].self, key: Self.storageKey) {
             boardsByConversation = legacy
@@ -163,6 +163,17 @@ final class WhiteboardStore: ObservableObject {
             insertionOrder.removeAll { $0 == conversationID }
         }
         lastUpdated = Date()
+        persist()
+    }
+
+    /// 同步补图（v0.8.93 件 2）：把远端占位符换成真实图片。**不盖 updatedTimes**——
+    /// 这是"补图"不是本端编辑，盖戳会让它盖过远端、两设备每轮互推。
+    func attachImage(dataURI: String, conversationID: String, blockID: UUID) {
+        guard var spec = boardsByConversation[conversationID],
+              let index = spec.blocks.firstIndex(where: { $0.id == blockID && $0.type == WhiteboardBlock.Kind.image }),
+              spec.blocks[index].content != dataURI else { return }
+        spec.blocks[index].content = dataURI
+        boardsByConversation[conversationID] = spec
         persist()
     }
 

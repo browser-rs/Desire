@@ -99,6 +99,11 @@
       "checks": [{"run": ["python3", "tests/remote-preview-e2e.py"], "instance": "self", "timeout": 600}]
     },
 
+    "whiteboard-image": {
+      "what": "白板图片跨设备（v0.8.93 件 2）：图片块经账号级 blob（to=sync）同步——载荷里是 `__blob:<id>:<sha>:<mime>` 占位符，另一台设备自己下载 / 解密 / 校验 SHA-256 后回填成同一张图；单图 ≤2MB、每板 ≤4 张，超出仍是旧占位符。脚本自起两台顺序实例（后台，不占前台），需要本地 API 127.0.0.1:18090；查库断言需要 DATABASE_URL。纯逻辑（占位符 / 载荷 / apply 回填）在 tests/run.sh",
+      "checks": [{"run": ["python3", "tests/whiteboard-image-e2e.py"], "instance": "self", "timeout": 600}]
+    },
+
     "reminders": {
       "what": "系统提醒 / 日程工具（EventKitBridge）；准备段含下载落盘",
       "checks": [{"run": ["python3", "tests/execution-e2e.py", "--muscle", "3,4"], "timeout": 600}]

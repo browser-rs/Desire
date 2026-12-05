@@ -1876,6 +1876,25 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   是 trove 踩过的）。镜像仓默认 `registry.cn-shenzhen.aliyuncs.com/pura`，tag 推
   latest + commit 短 hash。清单与 env 表见 `scripts/README.md`。客户端对接：
   生产必须 HTTPS（ATS），地址在设置 → Sync 可改。
+- **白板图片跨设备（2026-12-05，v0.8.93 件 2）**：白板域（第九域）此前把 image 块剥成
+  占位符 `__unsynced-image__`——图片只在创建它的那台设备上有。现状：图片块经**账号级
+  blob**（`to=sync`；服务端放行 `sync` 收件方**不需要配对**，鉴权只有"同账号"）同步，
+  载荷里是 `__blob:<id>:<sha256>:<mime>` + `images` 清单；另一台设备 apply 后由
+  `fillWhiteboardImages` 下载 → 解密（**同步主密钥**派生的白板域 blob 密钥，purpose
+  "blob"——与远程会话密钥是两套）→ 校验 → `WhiteboardStore.attachImage` 回填
+  （**不盖 updatedTimes**，否则补图会盖过远端、两设备每轮互推）。单图 ≤2MB、每板
+  ≤4 张（超出仍用旧占位符，日志点名）；blob 7 天过期 → 过期后保持占位符、不破坏板。
+  缓存按 **sha256** 记 blob 引用（内存态，重启后按需重传）；补回来的图也要进缓存，
+  否则下一轮会重复上传。E2E `tests/whiteboard-image-e2e.py`（12 步，两台顺序实例；
+  **共享隔离偏好域 ⇒ 第二台要先 `/sync/cursors/reset`**，否则继承第一台的游标拉不到东西）。
+- **客户端墓碑清理（2026-12-05，v0.8.93 件 3）**：`SyncRetention.prune` 统一
+  **90 天 + 每域 2000 条**双上限（纯逻辑，harness 16 项）。各 Store（密码 / 支付卡 /
+  书签 / 快速拨号 / 阅读列表 / 工作区 / 白板 / 摘录 / 记忆 / 剪贴板 / 任务 / 技能删除
+  清单）在**加载时**裁剪——服务端墓碑由 `sync_gc` 按游标 + 30 天宽限清理，客户端此前
+  只增不减。History 在 0.6.8 自带上限（不动）；档案 / 引擎墓碑本就有 180 天时限。
+  **已知窗口**：某设备 90 天没上线且删除尚未上推——裁剪后那条删除不会重推，别的设备
+  可能把条目带回来；30 天服务端宽限 + 90 天客户端口径把这个窗口压到极小（类注释与
+  设置页说明写了这一点）。新增同步域照这个口径接 `prune`，别再各自造上限。
 - **同步类目开关（2026-09-25）**：用户可在设置 → Sync 按域开关（`enabledDomains`，
   UserDefaults `sync.enabled.<域>`，缺省全开）。语义：关 = 跳过该域 push/pull，
   **游标保留**（重开后自动补齐关闭期间增量），服务端数据不删；各 Store 的盖戳/

@@ -15,19 +15,20 @@ struct WhatsNewSheet: View {
     }
 
     /// 每次发版更新为当版亮点（v0.8.26 / v0.8.46 两次漏过的坑——发版 checklist 固定项）。
-    /// v0.8.91：整页截图 / 贴图 / GIF、右键菜单、讲解视频、素材互通、大图护栏。
+    /// v0.8.92：密码与支付卡同步、技能/档案/搜索引擎同步、手机↔Mac 任意文件互传、
+    /// 手机端产物预览、钓鱼防护。
     private var highlights: [Highlight] {
         [
-            .init(icon: "camera.viewfinder", title: String(localized: "Full-page shots, pins and GIFs"),
-                  detail: String(localized: "Capture a whole page as one long PNG, pin any image to the screen as a floating always-on-top window, and record a window or an area as a GIF. All of them are on the menu, in the floating ball hub and under shortcuts you can rebind.")),
-            .init(icon: "menucard", title: String(localized: "Right-click menus that finish the job"),
-                  detail: String(localized: "Images, links, selected text and blank page areas get their own menus: edit or reverse-search a picture, open a link in a new window, translate a selection, take a full-page shot or print — without hunting through toolbars.")),
-            .init(icon: "film", title: String(localized: "Explainer videos from a page"),
-                  detail: String(localized: "Ask the agent for a 60-second explainer and it writes a storyboard, narrates it with the system voice, cuts in page sections and on-screen cards, and exports an MP4 with subtitles — one page or a whole folder of bookmarks at a time.")),
-            .init(icon: "arrow.turn.down.right", title: String(localized: "Send To: one menu between the tools"),
-                  detail: String(localized: "Anything you capture can go anywhere: a screenshot, a whiteboard block or a pinned image can open in the image editor, join the whiteboard, become a clip in VideoPro, get pinned or be sent to your phone.")),
-            .init(icon: "checkmark.shield", title: String(localized: "A guardrail for huge images"),
-                  detail: String(localized: "Opening, placing or creating anything above 100 megapixels now asks first and tells you how much memory it will take; above 250 it opens a smaller copy instead of freezing the app.")),
+            .init(icon: "key.horizontal", title: String(localized: "Passwords and cards that follow you"),
+                  detail: String(localized: "Saved logins and payment cards sync between your Macs as end-to-end encrypted records — the secrets never sit readable on the server — and the browser fills them in on every machine.")),
+            .init(icon: "puzzlepiece.extension", title: String(localized: "Skills, models and search engines sync"),
+                  detail: String(localized: "Agent skills, service profiles (API keys stay on the machine that has them) and custom search engines travel with you, so a new Mac feels like home right after signing in.")),
+            .init(icon: "arrow.up.arrow.down.circle", title: String(localized: "Any file, both directions"),
+                  detail: String(localized: "Send a document, a video or a whole folder from the phone to the Mac and back — encrypted before it leaves the device, up to 50MB from the phone, with catch-up when the other side was offline.")),
+            .init(icon: "play.rectangle.on.rectangle", title: String(localized: "Artifacts preview on the phone"),
+                  detail: String(localized: "Videos and audio play as a 60-second clip, folders unfold file by file, and Word / Excel documents open as text — without downloading the originals. Videos fall back to a still frame when ffmpeg is not installed.")),
+            .init(icon: "checkmark.shield", title: String(localized: "A warning before a phishing site"),
+                  detail: String(localized: "Desire can check every navigation against a phishing list and stop on a clear warning page with a way back or a one-week pass for the site. Off by default; turn it on in Settings.")),
         ]
     }
 

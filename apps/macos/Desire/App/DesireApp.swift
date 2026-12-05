@@ -504,7 +504,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let source = DispatchSource.makeSignalSource(signal: sig, queue: .main)
             source.setEventHandler {
                 Log.app.info("signal \(sig, privacy: .public) → graceful terminate")
-                NSApp.terminate(nil)
+                Self.requestTerminate()
             }
             source.resume()
             signalSources.append(source)
@@ -533,6 +533,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 提示交给 SessionRestore 的非阻塞 toast（带恢复的标签数）；这里只记日志。
         // 旧实现是启动时弹 NSAlert（阻塞且硬编码中文），v0.8.49 批 4 移除。
         Log.app.info("previous run did not exit cleanly — sessions restored, interrupted turns offer resume")
+    }
+
+    /// 从主队列的块里发起退出（桥的 /app/quit、信号源、更新后重启）必须走这里：
+    /// 先把待补推的同步域推完，再 terminate。
+    ///
+    /// 直接 `terminate:` 时若有脏域，`applicationShouldTerminate` 返回 `.terminateLater`
+    /// 等主线程上的补推任务——而嵌套在主队列块里的 `terminate:` 事件循环不调度主线程
+    /// 任务，回复永远不来，进程挂着不死（2026-12-05 实测：登录后经桥退出必现）。
+    /// 从事件循环顶层发起的 ⌘Q / Apple 事件没有这个问题，那条路保持原样。
+    static func requestTerminate() {
+        guard let syncStore = AppState.live?.syncStore, syncStore.needsQuitFlush else {
+            NSApp.terminate(nil)
+            return
+        }
+        syncStore.flushOnQuit { NSApp.terminate(nil) }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

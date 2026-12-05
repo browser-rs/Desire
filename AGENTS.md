@@ -504,6 +504,18 @@ Features/Bookmarks/
   由 AppDelegate 安装的 DispatchSource 接管并转 NSApp.terminate(nil)——
   走 applicationShouldTerminate → 会话 flush → 干净退出，与 Cmd+Q 同
   路径（旧默认处置是硬终止，WebKit 分线程拆除时竞态卡 exit）。
+  **2026-12-05 第二种挂起（已修）**：有脏同步域时，从**主队列的块里**调
+  `NSApp.terminate`（桥 `/app/quit`、信号源、更新后重启）必挂——`applicationShouldTerminate`
+  返回 `.terminateLater`，等的是主线程上的补推任务和 5 秒兜底，而嵌套在主队列块里的
+  `terminate:` 事件循环不调度主线程任务，日志停在 `applicationShouldTerminate:
+  NSTerminateLater` 之后再无下文（栈：`terminate: → _shouldTerminate →
+  nextEventMatchingMask`）。从事件循环顶层发起的 ⌘Q / Apple 事件没有这个问题。
+  现状：这三处统一走 `AppDelegate.requestTerminate()`——先 `flushOnQuit` 再
+  terminate；`SyncStore.quitFlushAttempted` 让一次退出只补推一轮，所以之后的
+  `applicationShouldTerminate` 直接 `.terminateNow`。**刚登录的实例默认就是脏的**，
+  经桥退出前不用先同步；探针四变体（不动远程 / 远程开着 / 先关再退 / SIGTERM）均
+  0.5 秒内退出。判据：`/usr/bin/log show --predicate 'processID == <pid>'` 里有没有
+  `NSTerminateLater` 之后的下文。
   applicationShouldTerminate 里加了 ShutdownDiagnostics（存活 URLSession
   任务/下载/Agent 循环状态的 fault 日志）；SIGTERM 压测 100 轮通过
   （结果见 0.1.1 提交）。若复发，对照 fault 日志排查。

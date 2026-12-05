@@ -3970,7 +3970,7 @@ case ("GET", "/state"):
                 // 先归还前台（v0.8.92 件 7）：套件被硬杀、没来得及 release 时，至少在
                 // 退出这一刻把用户的应用还回去，而不是任由系统把前台切给别的 Desire。
                 _ = FocusLoan.handle("release")
-                NSApp.terminate(nil)
+                AppDelegate.requestTerminate()
                 return try Self.json(["ok": true, "quitting": true])
             case ("POST", "/ads/stats/clear"):
                 AdBlockStatsStore.shared.clear()

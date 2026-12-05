@@ -342,7 +342,11 @@ final class SyncStore: ObservableObject {
     // MARK: - 退出前补推（applicationShouldTerminate）
 
     /// 是否值得在退出前补推：已登录、有密钥、不在同步中、有脏域。
+    /// 本次进程里退出前补推已经尝试过：再终止时不再等补推（成败都放行）。
+    private(set) var quitFlushAttempted = false
+
     var needsQuitFlush: Bool {
+        guard !quitFlushAttempted else { return false }
         guard case .signedIn = authState, hasSyncKey, !isSyncing else { return false }
         return !dirtyDomains.isEmpty
     }
@@ -352,6 +356,7 @@ final class SyncStore: ObservableObject {
     /// 启动首轮全量对账兜底）。无论成败 **5 秒内必回调 onDone**（应用必须退出）。
     func flushOnQuit(onDone: @escaping @MainActor () -> Void) {
         guard needsQuitFlush else { onDone(); return }
+        quitFlushAttempted = true
         guard let master = masterKeyBase64 else { onDone(); return }
         let pending = domainAdapters.filter { isEnabled($0.domain) && dirtyDomains.contains($0.domain) }
         var finished = false

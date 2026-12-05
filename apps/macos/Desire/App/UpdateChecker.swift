@@ -168,7 +168,7 @@ final class UpdateChecker: NSObject, ObservableObject {
             relaunch.executableURL = URL(fileURLWithPath: "/usr/bin/open")
             relaunch.arguments = [destination.path]
             try? relaunch.run()
-            NSApp.terminate(nil)
+            AppDelegate.requestTerminate()
         } catch {
             Self.log.error("update install failed: \(error.localizedDescription, privacy: .public)")
             installState = .failed(error.localizedDescription)

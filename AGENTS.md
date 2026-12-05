@@ -1777,6 +1777,26 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
     save：快照的 session 指向新 id 但列表里永远没有它（"新建会话没反应"的
     第二个根因）。远程关闭后不广播：`setEnabled(false)` 拆 WS + 停链路循环，
     push/pull 均有 isEnabled 守卫（最多一帧在途）。
+- **远程大文件中转 blob（2026-12-05，v0.8.92 件 3 后端）**：帧通道单帧 ≤32KB，任意
+  文件走 `POST /remote/blobs?device=&meta=`（请求体 = E2E 密文原样；`meta` = 同一把
+  会话密钥加密的文件名 / MIME / SHA-256，**服务器两者都不解读**）→ `{id, size}`，id 放进
+  业务帧告诉对端去取；`GET /remote/blobs?device=` 列表（补投：帧留 24 小时、blob 留
+  7 天）、`GET|DELETE /remote/blobs/{id}`、`POST /remote/blobs/cleanup`。迁移 `0023`
+  （`remote_blobs`：只有 id / 账号 / 桌面设备 / meta 密文 / size / 过期时间），文件落
+  `DESIRE_REMOTE_BLOB_DIR/<user_id>/<id 前两位>/<id>`；限额与保留期见
+  `docs/OPS-SYNC-DEPLOY.md`。设计上定下的几条：
+  - **流式落盘、超限即断**：handler 直接取 `Body` 流式写 `.part`（axum 的
+    `DefaultBodyLimit` 不约束 `Body` 提取器，上限自己判），超过单文件上限或账号剩余
+    存量立刻回 413 并删残件。代价是**请求体没读完就回包、连接随即关闭**——客户端会
+    看到发送中断：urllib 只抛 Broken pipe、读不到那个 413，冒烟脚本因此用
+    `http.client`（发送失败后再 `getresponse()` 取早到的响应）。URLSession 正常收到 413。
+  - **`SUM(size)` 在 MySQL 回 DECIMAL，sqlx 按 i64 解不出来**（真库首跑每次上传都 500，
+    症状却是客户端的 Broken pipe）：必须 `CAST(COALESCE(SUM(size), 0) AS SIGNED)`，
+    `sync_service` / `demo_service` 一直这么写，新代码照抄。
+  - 路径参数只认 32 位小写十六进制（uuid simple），**绝不拿用户输入拼路径**；未配对的
+    设备 403、空体 / 非法 id / 超长 meta 422；按账号隔离（别人的 id 一律 404）。
+  - 冒烟 `tools/api-remote-blob-smoke.py`（26 步，集群测试库 + 临时目录：落盘字节原样、
+    库里无文件名 / 内容列、下载一致、隔离、单文件与存量 413、删除、过期与清扫）。
 - **部署体系（2026-09-25，照 trove 搬）**：`docker/Dockerfile.api|Dockerfile.migrate`
   + `.dockerignore`（上下文最小化：Swift 应用目录/构建产物/秘密文件一律不进构建层）+
   `scripts/build-api.sh|build-migrate.sh|push.sh|run.sh|migrate.sh`。**部署顺序铁律**：

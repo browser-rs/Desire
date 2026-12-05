@@ -17,17 +17,21 @@ use crate::utils::jwt::Claims;
 use super::remote_model::{PairingClaimReq, PairingRevokeReq, PairingStartReq, PushFrameReq};
 use super::remote_service::{self, Mailbox};
 
-fn api_ok<T: serde::Serialize>(data: T) -> Response {
+pub(super) fn api_ok<T: serde::Serialize>(data: T) -> Response {
   Json(json!({"code": 0, "message": "ok", "data": data})).into_response()
 }
 
-fn api_err(err: AppError) -> Response {
+/// 与 `errors::AppError::into_response` 同一张状态表（v0.8.92 件 3 补上 404 / 409：
+/// blob 端点要回"没有这个文件"，此前这里会把 NotFound 落成 500）。
+pub(super) fn api_err(err: AppError) -> Response {
   let (status, code, message) = match err {
     AppError::Validation(m) => (StatusCode::UNPROCESSABLE_ENTITY, 422, m),
     AppError::PayloadTooLarge(m) => (StatusCode::PAYLOAD_TOO_LARGE, 413, m),
     AppError::RateLimited(m) => (StatusCode::TOO_MANY_REQUESTS, 429, m),
     AppError::Unauthorized(m) => (StatusCode::UNAUTHORIZED, 401, m),
     AppError::Forbidden(m) => (StatusCode::FORBIDDEN, 403, m),
+    AppError::NotFound(m) => (StatusCode::NOT_FOUND, 404, m),
+    AppError::Conflict(m) => (StatusCode::CONFLICT, 409, m),
     other => (StatusCode::INTERNAL_SERVER_ERROR, 500, other.to_string()),
   };
   (

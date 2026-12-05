@@ -40,6 +40,15 @@ pub struct Config {
   /// 是否信任反向代理传来的 `x-forwarded-for`（v0.8.81 批 1）。
   /// 默认 false：只用 TCP 对端地址；只有确认前面是自己的反代才打开。
   pub trust_proxy: bool,
+  /// 远程大文件中转（v0.8.92 件 3）：blob 落服务器本地卷的根目录。
+  /// 多实例部署时必须是共享卷；默认相对工作目录。
+  pub remote_blob_dir: String,
+  /// 单个 blob 上限（密文字节；超出 413）。
+  pub remote_blob_max_bytes: i64,
+  /// 每用户 blob 存量上限（密文字节总和；0 = 不限）。
+  pub remote_blob_quota_bytes: i64,
+  /// blob 保留小时数（过期清理；Mac 落盘成功会提前删）。
+  pub remote_blob_ttl_hours: i64,
 }
 
 fn env_or(key: &str, default: &str) -> String {
@@ -83,6 +92,16 @@ impl Config {
         .unwrap_or(256 * 1024 * 1024),
       metrics_token: env_or("DESIRE_API_METRICS_TOKEN", ""),
       trust_proxy: env_or("DESIRE_API_TRUST_PROXY", "false") == "true",
+      remote_blob_dir: env_or("DESIRE_REMOTE_BLOB_DIR", "data/remote-blobs"),
+      remote_blob_max_bytes: env_or("DESIRE_REMOTE_BLOB_MAX_BYTES", "104857600")
+        .parse()
+        .unwrap_or(100 * 1024 * 1024),
+      remote_blob_quota_bytes: env_or("DESIRE_REMOTE_BLOB_QUOTA_BYTES", "1073741824")
+        .parse()
+        .unwrap_or(1024 * 1024 * 1024),
+      remote_blob_ttl_hours: env_or("DESIRE_REMOTE_BLOB_TTL_HOURS", "168")
+        .parse()
+        .unwrap_or(168),
     })
   }
 }

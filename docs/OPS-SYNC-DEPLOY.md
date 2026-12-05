@@ -15,13 +15,14 @@
 | 查询索引审计（v0.8.38） | **0020** query_indexes | 同步拉取复合游标索引、remote inbox device/id 与 created_at 索引 |
 | API 账号安全与运营面（v0.8.80） | **0021** session_versions_audit_quota | users/devices token_version、恢复码列、audit_events、sync_quota_daily；`sync_history_items.domain` 加宽到 64 并把误落 `sync_items` 的 `history@<uuid>` 搬进历史表 |
 | API 存储上限与可信来源（v0.8.81 批 1） | **0022** sync_user_storage | 按用户同步存储字节计数（含历史表回填），push 事务内锁行/超限拒绝；配合 `DESIRE_API_TRUST_PROXY` / `DESIRE_API_USER_STORAGE_BYTES` |
+| 远程大文件中转（v0.8.92 件 3） | **0023** remote_blobs | 手机 ↔ Mac 的 blob 中转表：只有 id / 账号 / 桌面设备 / 元信息密文 / 大小 / 过期时间，**没有内容列也没有文件名**；文件落 `DESIRE_REMOTE_BLOB_DIR`（**新增一块服务器存储面：磁盘、备份、清理都要跟上**，多实例必须共享卷）。配合 `DESIRE_REMOTE_BLOB_*` |
 
 ## 部署机步骤
 
 ```bash
 cd <repo> && git pull
 ./scripts/build-migrate.sh          # 迁移执行器镜像
-./scripts/migrate.sh                # 跑迁移（0019→0022，幂等可重放）
+./scripts/migrate.sh                # 跑迁移（0019→0023，幂等可重放）
 ./scripts/build-api.sh              # API 镜像（双架构；内含 /app/desire-admin）
 ./scripts/run.sh api                # 滚动重启 API
 ```
@@ -32,6 +33,17 @@ cd <repo> && git pull
 |---|---|---|
 | `DESIRE_API_TRUST_PROXY` | `false` | 前面是自己可信反代时才设 `true`，才读 `x-forwarded-for`；否则只用 TCP 对端（防伪造/限流共享）。 |
 | `DESIRE_API_USER_STORAGE_BYTES` | `268435456` | 每用户同步 payload 总字节上限；`0` = 不限。超限 push 返回 413，提示清理旧数据。 |
+
+## 远程大文件中转的环境变量（v0.8.92 件 3，迁移 0023）
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `DESIRE_REMOTE_BLOB_DIR` | `data/remote-blobs` | blob 落盘根目录（`<user_id>/<id 前两位>/<id>`）。**多实例部署必须指向共享卷**；目录要纳入磁盘告警。 |
+| `DESIRE_REMOTE_BLOB_MAX_BYTES` | `104857600` | 单个 blob 上限（密文字节），超出 413。 |
+| `DESIRE_REMOTE_BLOB_QUOTA_BYTES` | `1073741824` | 每账号 blob 存量上限；`0` = 不限。 |
+| `DESIRE_REMOTE_BLOB_TTL_HOURS` | `168` | 保留小时数。过期回收是惰性的（每次上传前清本账号的），没有常驻任务；需要手工清就调 `POST /remote/blobs/cleanup`。 |
+
+验证：`python3 tools/api-remote-blob-smoke.py`（26 步；磁盘与查库断言需要 `DESIRE_REMOTE_BLOB_DIR` / `DATABASE_URL`）。
 
 ## 部署后验证（真端点）
 

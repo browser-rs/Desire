@@ -711,6 +711,10 @@ final class RemoteControlStore: ObservableObject {
         case "artifactRead":
             sendArtifactContent(path: (inner.text ?? inner.id ?? "")
                 .trimmingCharacters(in: .whitespacesAndNewlines))
+        case "artifactPreview":
+            Task { @MainActor [weak self] in
+                await self?.sendArtifactPreview(path: inner.text ?? "")
+            }
         case "tabs":
             sendTabsFrame()
         case "tabAction":
@@ -1581,14 +1585,20 @@ final class RemoteControlStore: ObservableObject {
         let previous = debugFrameSink
         debugFrameSink = { frames.append($0) }
         defer { debugFrameSink = previous }
-        // doctor 是异步自检：直接 await，测试才能在同一调用里拿到回帧。
+        // doctor（异步自检）与 artifactPreview（跑 ffmpeg）是异步回帧：直接 await，
+        // 测试才能在同一调用里拿到回帧。
         if let data = innerJSON.data(using: .utf8),
-           let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           object["t"] as? String == "doctor" {
-            await sendDoctorFrame()
-        } else {
-            handleInnerFrame(innerJSON)
+           let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            if object["t"] as? String == "doctor" {
+                await sendDoctorFrame()
+                return frames
+            }
+            if object["t"] as? String == "artifactPreview" {
+                await sendArtifactPreview(path: object["text"] as? String ?? "")
+                return frames
+            }
         }
+        handleInnerFrame(innerJSON)
         return frames
     }
 
@@ -2713,6 +2723,122 @@ final class RemoteControlStore: ObservableObject {
             } catch {
                 self.lastBlobError = error.localizedDescription
             }
+        }
+    }
+
+    // MARK: - 产物预览（v0.8.92 件 4）
+
+    /// 音视频片段 / 视频首帧经 blob 送达；文件夹清单与 Office 文本短，内联在回帧里。
+    /// 目标必须是产物索引里的条目，或某个文件夹产物的直接子项（展开后逐个预览）。
+    /// 分类与参数在 `RemoteArtifactPreview`（纯逻辑），IO 在 `RemoteArtifactPreviewBuilder`。
+    func sendArtifactPreview(path raw: String) async {
+        let path = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !path.isEmpty else {
+            sendInner(["t": "artifactPreview", "ok": false, "path": raw, "error": "missing path"])
+            return
+        }
+        let indexed = ArtifactIndex.derive(from: JobStore.shared.allJobs).map(\.path)
+        guard let kind = RemoteArtifactPreview.resolve(path: path, indexed: indexed) else {
+            sendInner(["t": "artifactPreview", "ok": false, "path": path,
+                       "error": "path is not in the artifact index"])
+            return
+        }
+        var frame: [String: Any] = ["t": "artifactPreview", "ok": true, "path": path,
+                                    "kind": kind.rawValue]
+        let preview = RemoteArtifactPreview.previewKind(
+            path: path, isDirectory: kind == .folder, ffmpegAvailable: FFmpegExporter.isAvailable)
+        frame["preview"] = preview.rawValue
+        switch preview {
+        case .folder:
+            guard let listed = RemoteArtifactPreviewBuilder.folderEntries(path: path) else {
+                sendInner(["t": "artifactPreview", "ok": false, "path": path,
+                           "error": "folder is missing on disk"])
+                return
+            }
+            frame["entries"] = listed.entries.map { entry -> [String: Any] in
+                var row: [String: Any] = ["path": entry.path, "name": entry.name, "kind": entry.kind]
+                row["sizeBytes"] = entry.sizeBytes ?? NSNull()
+                return row
+            }
+            frame["truncated"] = listed.truncated
+            sendInner(frame)
+        case .office:
+            guard let text = await RemoteArtifactPreviewBuilder.officeText(path: path) else {
+                sendInner(["t": "artifactPreview", "ok": false, "path": path,
+                           "error": "could not extract text"])
+                return
+            }
+            let clipped = RemoteArtifactPreview.clippedText(text)
+            frame["content"] = clipped.text
+            frame["truncated"] = clipped.truncated
+            sendInner(frame)
+        case .clip, .thumbnail:
+            await sendMediaPreview(path: path, preview: preview, frame: frame)
+        case .inline, .none:
+            // 图片 / PDF / 文本沿用 artifactRead；没有预览时手机端自己提示
+            sendInner(frame)
+        }
+    }
+
+    /// 片段（转码不出来、或本机没有 ffmpeg 时退回视频首帧）→ 端到端加密 → 上传给
+    /// 手机的 blob → 回帧带引用。blob 由手机取走后删除，没取走的 7 天过期。
+    private func sendMediaPreview(path: String, preview: RemoteArtifactPreview.Kind,
+                                  frame: [String: Any]) async {
+        guard let key = sessionKeyB64 else {
+            sendInner(["t": "artifactPreview", "ok": false, "path": path,
+                       "error": "remote session key missing"])
+            return
+        }
+        var payload = frame
+        var data: Data?
+        var mime = ""
+        var name = ""
+        if preview == .clip, let clip = await RemoteArtifactPreviewBuilder.makeClip(source: path) {
+            data = clip.data
+            mime = clip.mime
+            name = clip.name
+        } else {
+            // 音频截不了帧；视频转码失败时退回首帧
+            guard RemoteArtifactPreview.isVideo(path: path),
+                  let jpeg = await RemoteArtifactPreviewBuilder.makeThumbnail(source: path) else {
+                sendInner(["t": "artifactPreview", "ok": false, "path": path,
+                           "error": "could not generate a preview"])
+                return
+            }
+            data = jpeg
+            mime = RemoteArtifactPreview.thumbnailMIME
+            let stem = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+            name = "\(stem)-thumbnail.jpg"
+            payload["preview"] = RemoteArtifactPreview.Kind.thumbnail.rawValue
+        }
+        // 清单里的名字只用于显示：不带路径
+        name = (name as NSString).lastPathComponent
+        guard let data else {
+            sendInner(["t": "artifactPreview", "ok": false, "path": path,
+                       "error": "could not generate a preview"])
+            return
+        }
+        let manifest = RemoteBlobTransfer.Manifest(
+            name: name, mime: mime, size: data.count, sha256: RemoteBlobTransfer.sha256Hex(data))
+        guard let meta = RemoteBlobTransfer.encryptedManifest(manifest, sessionKeyB64: key),
+              let ciphertext = try? RemoteBlobTransfer.seal(data, sessionKeyB64: key) else {
+            sendInner(["t": "artifactPreview", "ok": false, "path": path, "error": "encryption failed"])
+            return
+        }
+        do {
+            let token = try await syncStore.remoteAuthToken()
+            let uploaded = try await SyncAPIClient.remoteBlobUpload(
+                baseURL: baseURL, accessToken: token, deviceID: syncStore.deviceID,
+                recipient: "controller", meta: meta, ciphertext: ciphertext)
+            payload["blob"] = uploaded.id
+            payload["mime"] = mime
+            payload["sizeBytes"] = data.count
+            payload["sha256"] = manifest.sha256
+            payload["name"] = name
+            sendInner(payload)
+        } catch {
+            sendInner(["t": "artifactPreview", "ok": false, "path": path,
+                       "error": "preview upload failed"])
         }
     }
 

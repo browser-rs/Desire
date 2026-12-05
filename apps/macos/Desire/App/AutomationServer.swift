@@ -592,6 +592,7 @@ final class AutomationServer {
         ep("POST", "/board/gallery/import", "Import a community template into the whiteboard", params: ["id:string", "mode?:auto|append|replace (auto = set when empty else append)", "baseURL?:string", "conversationId?:uuid"], example: #"-d '{"id":"swot"}'"#)
         ep("GET", "/remote/status", "E2E/automation: remote state incl. active pairing code + session key + this Mac's device id (LOCAL DEV BRIDGE ONLY — never expose beyond localhost)", example: "…/remote/status")
         ep("GET", "/remote/blobs", "File relay state: queued / busy / received ids / last error / recently landed files", example: "…/remote/blobs")
+        ep("POST", "/artifacts/register", "Register a finished file or folder as a job artifact (same path as Agent writeFile; shows up in the artifact index and the remote artifacts frame)", params: ["path:string", "title?:string", "kind?:string (JobRecord.Kind, default other)"], example: #"-d '{"path":"/tmp/report.pdf","title":"Report"}'"#)
         ep("POST", "/remote/blobs/poll", "Run one catch-up poll of pending blobs now (same path as the 30s timer)", example: "-d '{}'")
         ep("POST", "/sync/domain", "Enable/disable a sync category (any SyncDomain raw value; passwords / payment_cards are off by default and bypass the settings confirmation here)", params: ["domain:string (bookmarks|quickdials|reading_list|keyboard_shortcuts|settings|…|passwords|payment_cards)", "enabled:bool"], example: #"-d '{"domain":"quickdials","enabled":false}'"#)
         ep("GET", "/search-history", "Recent search queries", params: ["count?:int"], example: "…/search-history?count=5")
@@ -3217,6 +3218,15 @@ case ("GET", "/state"):
                 return try Self.json(store.blobStatusForBridge)
             case ("POST", "/remote/blobs/poll"):
                 AppState.live?.remoteControlStore.pollPendingBlobsNow()
+                return try Self.json(["ok": true])
+            case ("POST", "/artifacts/register"):
+                guard let path = Self.string(body, "path"), !path.isEmpty else {
+                    return try Self.json(["error": "missing path"])
+                }
+                JobStore.shared.registerArtifactJob(
+                    title: Self.string(body, "title") ?? (path as NSString).lastPathComponent,
+                    kind: JobRecord.Kind(rawValue: Self.string(body, "kind") ?? "") ?? .other,
+                    artifactURL: path, conversationID: nil)
                 return try Self.json(["ok": true])
             case ("POST", "/sync/setting"):
                 return try Self.json(Self.syncSetSetting(body))

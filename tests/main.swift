@@ -13016,6 +13016,9 @@ do {
         sessionKeyB64: key) ?? ""
     eq("中转：Mac 从 iOS 的清单密文解出同一份清单",
        RemoteBlobTransfer.manifest(fromEncryptedMeta: iosMeta, sessionKeyB64: key), manifest)
+    eq("中转：iOS 解得开 Mac 加密的 blob 体",
+       RemoteCrypto.open(data: sealed, sessionKeyB64: key), plain as Data?)
+    check("中转：iOS 也拒绝被篡改的密文", RemoteCrypto.open(data: tampered, sessionKeyB64: key) == nil)
 
     // 校验：一致 / 大小不符 / SHA 不符 / 空 / 没声称的只比另一个
     func m(_ size: Int, _ sha: String) -> RemoteBlobTransfer.Manifest {
@@ -13073,6 +13076,83 @@ do {
        RemoteBlobTransfer.landingName(m(1, ""), stamp: "2026-12-05_10_00"), "2026-12-05_10_00-a")
     check("中转：落盘名里没有路径分隔符",
           !RemoteBlobTransfer.landingName(.init(name: "a/b\\c.pdf", mime: "", size: 1, sha256: ""), stamp: "s").contains("/"))
+}
+
+// ---------- RemoteArtifactPreview（产物预览的分类与参数） ----------
+
+do {
+    typealias P = RemoteArtifactPreview
+    func kind(_ path: String, _ directory: Bool = false, _ ffmpeg: Bool = true) -> P.Kind {
+        P.previewKind(path: path, isDirectory: directory, ffmpegAvailable: ffmpeg)
+    }
+    // 分类
+    eq("预览：文件夹", kind("/tmp/out", true), .folder)
+    eq("预览：视频有 ffmpeg → 片段", kind("/tmp/a.mp4"), .clip)
+    eq("预览：视频没有 ffmpeg → 首帧", kind("/tmp/a.MOV", false, false), .thumbnail)
+    eq("预览：音频有 ffmpeg → 片段", kind("/tmp/a.m4a"), .clip)
+    eq("预览：音频没有 ffmpeg → 没有（截不了帧）", kind("/tmp/a.mp3", false, false), .none)
+    for ext in ["docx", "doc", "rtf", "odt", "xlsx"] {
+        eq("预览：Office .\(ext) → 抽文", kind("/tmp/a.\(ext)"), .office)
+    }
+    for ext in ["png", "jpg", "heic", "pdf"] {
+        eq("预览：.\(ext) 沿用内联", kind("/tmp/a.\(ext)"), .inline)
+    }
+    for ext in ["zip", "txt", "md", "json", ""] {
+        eq("预览：.\(ext) 没有", kind("/tmp/a\(ext.isEmpty ? "" : "." + ext)"), .none)
+    }
+    check("预览：maxOutgoingBytes 给帧留了余量", RemoteBlobTransfer.maxOutgoingBytes + 28 <= 100 * 1024 * 1024)
+    check("预览：抽文上限经两层 base64 后装得进一帧",
+          Int(Double(P.officeTextByteLimit) * 1.9) < 32 * 1024)
+    check("预览：文件夹清单最坏情况装得进一帧",
+          Int(Double(P.maxFolderEntries) * 300 * 1.9) < 32 * 1024)
+
+    // ffmpeg 片段参数
+    let video = P.clipArguments(source: "/in/a.mp4", output: "/out/a.mp4", isVideo: true)
+    func after(_ args: [String], _ flag: String) -> String? {
+        guard let index = args.firstIndex(of: flag) else { return nil }
+        return index + 1 < args.count ? args[index + 1] : nil
+    }
+    eq("片段：60 秒上限", after(video, "-t"), "60")
+    check("片段：高度封顶 720、宽度按比例取偶数", video.contains("scale=-2:'min(ih,720)'"))
+    check("片段：H.264 + AAC + faststart",
+          video.contains("libx264") && after(video, "-c:a") == "aac" && video.contains("+faststart"))
+    eq("片段：输入", after(video, "-i"), "/in/a.mp4")
+    eq("片段：输出在最后", video.last ?? "", "/out/a.mp4")
+    check("片段：覆盖输出", video.contains("-y"))
+    let audio = P.clipArguments(source: "/in/a.mp3", output: "/out/a.m4a", isVideo: false)
+    check("片段：音频丢掉视频轨、不设缩放与视频编码器",
+          audio.contains("-vn") && !audio.contains("scale=-2:'min(ih,720)'") && !audio.contains("libx264"))
+    eq("片段：音频同样 60 秒", after(audio, "-t"), "60")
+    eq("片段：MIME（视频）", P.clipMIME(isVideo: true), "video/mp4")
+    eq("片段：MIME（音频）", P.clipMIME(isVideo: false), "audio/mp4")
+    eq("片段：文件名（视频，多段扩展名只去最后一段）", P.clipFileName(for: "/tmp/out/demo.final.mp4"), "demo.final-clip.mp4")
+    eq("片段：文件名（音频）", P.clipFileName(for: "/tmp/out/pod.m4a"), "pod-clip.m4a")
+    check("片段：参数里没有 shell 引用之外的转义（直接交给 Process）", !video.contains("\\'"))
+
+    // 目标合法性：索引里的条目，或文件夹产物的直接子项
+    let indexed = ["/w/out", "/w/report.docx"]
+    eq("预览：索引里的条目", P.resolve(path: "/w/report.docx", indexed: indexed), ArtifactIndex.Kind.document)
+    eq("预览：文件夹产物的直接子项（视频）", P.resolve(path: "/w/out/clip.mp4", indexed: indexed), ArtifactIndex.Kind.video)
+    eq("预览：子目录按文件夹", P.resolve(path: "/w/out/sub", indexed: indexed), ArtifactIndex.Kind.folder)
+    check("预览：孙辈不算", P.resolve(path: "/w/out/sub/clip.mp4", indexed: indexed) == nil)
+    check("预览：索引外不算", P.resolve(path: "/etc/passwd", indexed: indexed) == nil)
+    check("预览：带斜杠的文件夹路径也认子项", P.resolve(path: "/w/out/a.mp4", indexed: ["/w/out/"]) == .video)
+    check("预览：文件产物的「子项」不算", P.resolve(path: "/w/report.docx/x", indexed: indexed) == nil)
+    check("子项：不认 ..", !P.isDirectChild(path: "/w/out/..", of: "/w/out"))
+    check("子项：不认前缀相似的目录", !P.isDirectChild(path: "/w/output/x", of: "/w/out"))
+    check("子项：不认空名", !P.isDirectChild(path: "/w/out/", of: "/w/out"))
+    check("子项：不认自己", !P.isDirectChild(path: "/w/out", of: "/w/out"))
+    check("子项：不认带空字节的路径", !P.isDirectChild(path: "/w/out/\0", of: "/w/out"))
+
+    // 抽文截断：按 UTF-8 字节、不劈开多字节字符
+    let clipped = P.clippedText(String(repeating: "中", count: 10_000), limit: 10_000)
+    eq("抽文：按字节截断", clipped.text.utf8.count, 9_999)
+    check("抽文：不劈开多字节字符", clipped.text.allSatisfy { $0 == "中" } && clipped.truncated)
+    let short = P.clippedText("hello", limit: 10_000)
+    eq("抽文：短文本原样", short.text, "hello")
+    check("抽文：短文本不标记截断", !short.truncated)
+    let none = P.clippedText("hello", limit: 0)
+    check("抽文：上限 0 → 全截并标记", none.text.isEmpty && none.truncated)
 }
 
 // ---------- SyncDomainHealth（同步完整性派生） ----------

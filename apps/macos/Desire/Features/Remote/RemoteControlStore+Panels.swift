@@ -29,6 +29,10 @@ extension RemoteControlStore {
                     "at": item.at.ISO8601Format(),
                 ]
                 row["sizeBytes"] = item.sizeBytes ?? NSNull()
+                // 预览类型（v0.8.92 件 4）：手机据此决定点开后的动作
+                row["preview"] = RemoteArtifactPreview.previewKind(
+                    path: item.path, isDirectory: item.kind == .folder,
+                    ffmpegAvailable: FFmpegExporter.isAvailable).rawValue
                 return row
             },
         ])

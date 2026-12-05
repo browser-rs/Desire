@@ -1829,6 +1829,21 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
     两个踩过的：配对码是**异步签发**的，`/remote/pair` 后要轮询 `/remote/status` 等它出现；
     查库助手把密码放进 `MYSQL_PWD` 而不是命令行——subprocess 的超时异常会把整条命令
     （含密码）带进报错输出（三个脚本的助手都已改）。
+  - **产物预览（v0.8.92 件 4）**：帧 `artifactPreview`（`{t, text: path}`）→ 回帧带预览类型；
+    **有体积的东西都走 blob**（帧上限 32KB）：音视频用 ffmpeg 切 ≤60 秒、高度 ≤720 的
+    H.264/AAC 片段（`scale=-2:'min(ih,720)'`；音频只留音轨），**没有 ffmpeg 时视频退回首帧**
+    （AVAssetImageGenerator）、音频没有预览；文件夹回**直接子项**清单（40 条上限，按词法
+    校验不许 `..`、不跨层），Office 用 textutil（xlsx 走 SpreadsheetReader）抽文并按 UTF-8
+    字节截到 10KB（帧里两层 base64 ≈ ×1.88）。目标必须是产物索引里的条目或文件夹产物的
+    **直接子项**（`RemoteArtifactPreview.resolve`）。纯逻辑在 `RemoteArtifactPreview`
+    （harness 52 项），IO 在 `RemoteArtifactPreviewBuilder`（分离任务里跑 Process）。
+    桥 `POST /artifacts/register`（E2E 夹具）、`/remote/dispatch` 对 `artifactPreview`
+    **等待**异步回帧（与 doctor 同类）；`tools/launch-hermetic.sh --arg --no-ffmpeg` 可模拟
+    没装 ffmpeg。E2E `tests/remote-preview-e2e.py`（29 步，`bash tests/run-targeted.sh remote-preview`：
+    1080p/75 秒视频 → 片段 ≤60 秒、高度 720，手机取回 SHA-256 一致，docx/xlsx 抽文命中，
+    文件夹子项可预览、孙辈与索引外被拒，`--no-ffmpeg` 阶段视频回首帧）。**踩过的**：
+    Mac 上传 blob 时清单的 base64 也要 percent-encode（iOS 端做了、Mac 端漏了，查询参数里的
+    `+ / =` 会让上传失败）。**未实测**：真机上的播放与保存、100MB 级产物。
   - **iOS 端**（`RemoteClient.sendFile` / `RemoteCrypto.seal` / `API.sendRaw` / `ChatView`
     的文档选择器）：**偏离计划**——文档不分大小一律走 blob。经帧通道的话 Mac 会按
     `photo-*` 落盘并写"Phone sent a photo… Use lookImage"的备注，措辞不对；帧通道继续

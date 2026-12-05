@@ -235,6 +235,7 @@ SOURCES=(
   apps/macos/Desire/Features/Remote/RemotePhotoTransfer.swift
   apps/macos/Desire/Features/Remote/RemoteBlobTransfer.swift
   apps/ios/DesireRemote/RemoteCrypto.swift
+  apps/macos/Desire/Features/Remote/RemoteArtifactPreview.swift
   apps/macos/Desire/Features/Sync/SyncDomainHealth.swift
   apps/macos/Desire/Features/UserScripts/PluginResources.swift
   apps/macos/Desire/Features/UserScripts/DNRRule.swift

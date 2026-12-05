@@ -9,6 +9,7 @@
 #                同时清空隔离偏好域（固定域会跨实例继承，例如下载时段窗口）。
 #   --release    跑 Release 产物（perf-probe 的阈值是 Release 口径）；默认 Debug。
 #                Release 产物与安装版同 bundle id——寻址一律按这份 bundle 路径。
+#   --arg X      追加一个应用启动参数（可重复），例如 --arg --no-ffmpeg 模拟没装 ffmpeg。
 #   --activate   启动后立即激活并等 /state.isActive=true（启动指标/190 用）。
 #                后台 open -g 会让 firstWindowMs 记成 ~20s（等有人点窗口），
 #                这是**测试口径**问题，不是启动回归。
@@ -36,10 +37,17 @@ ACTIVATE=0
 FRESH=0
 CONFIG=Debug
 EXPECT_DATA=0
+EXPECT_ARG=0
+EXTRA_ARGS=()
 for arg in "$@"; do
   if [ "$EXPECT_DATA" = "1" ]; then
     DATA="$arg"
     EXPECT_DATA=0
+    continue
+  fi
+  if [ "$EXPECT_ARG" = "1" ]; then
+    EXTRA_ARGS+=("$arg")
+    EXPECT_ARG=0
     continue
   fi
   case "$arg" in
@@ -47,6 +55,7 @@ for arg in "$@"; do
     --release) CONFIG=Release ;;
     --fresh) DATA="$(mktemp -d /tmp/desire-e2e-XXXXXX)"; FRESH=1 ;;
     --data-dir) EXPECT_DATA=1 ;;
+    --arg) EXPECT_ARG=1 ;;
     -h|--help)
       sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
@@ -85,7 +94,8 @@ if [ "$FRESH" = "1" ]; then
 fi
 
 # -n：Release 产物与安装版同 bundle id，安装版开着时也要起新实例而不是激活它。
-open -g -n "$APP" --args --automation "--data-dir=$DATA"
+# bash 3.2 + set -u：空数组不能直接展开
+open -g -n "$APP" --args --automation "--data-dir=$DATA" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
 
 if [ "$ACTIVATE" = "1" ]; then
   for _ in $(seq 1 20); do

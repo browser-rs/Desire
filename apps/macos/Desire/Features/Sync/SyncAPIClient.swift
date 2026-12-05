@@ -480,9 +480,11 @@ nonisolated enum SyncAPIClient {
         baseURL: String, accessToken: String, deviceID: String, recipient: String,
         meta: String, ciphertext: Data
     ) async throws -> RemoteBlobUploaded {
-        try await send(
+        // 清单是 base64：+ / = 不转义进不了查询参数
+        let encodedMeta = meta.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? meta
+        return try await send(
             "POST", baseURL,
-            "/remote/blobs?device=\(deviceID)&to=\(recipient)&meta=\(meta)",
+            "/remote/blobs?device=\(deviceID)&to=\(recipient)&meta=\(encodedMeta)",
             body: ciphertext, token: accessToken,
             timeout: 60, contentType: "application/octet-stream")
     }

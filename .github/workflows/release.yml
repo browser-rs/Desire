@@ -178,9 +178,10 @@ jobs:
           # 差量是**可选资产**：任何一步失败只告警，发布照常（客户端自然回退全量）。
           set -uo pipefail
           TAG="v${{ inputs.version }}"
-          PREV=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 1 \
-            --json tagName --jq '.[0].tagName' 2>/dev/null || true)
-          if [ -z "$PREV" ] || [ "$PREV" = "$TAG" ]; then
+          # 取最近的、**不是本次 TAG** 的 release（重跑发布时上一个 job 可能已建好 tag）。
+          PREV=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 5 \
+            --json tagName --jq '.[].tagName' 2>/dev/null | grep -vx "$TAG" | head -1 || true)
+          if [ -z "$PREV" ]; then
             echo "no previous release — skipping delta"; exit 0
           fi
           echo "previous release: $PREV"

@@ -36,15 +36,13 @@ def main() -> int:
     # 每个 zip 都必须出现在 SHASUMS256.txt 里（客户端只认这份哈希）。
     sums_path = os.path.join(directory, "SHASUMS256.txt")
     sums = {line.split("  ")[-1].strip() for line in open(sums_path, encoding="utf-8") if line.strip()}
+
+    ok = True
     for path in files:
         name = os.path.basename(path)
         if name != "SHASUMS256.txt" and name not in sums:
             print(f"✗ {name} 不在 SHASUMS256.txt 里", file=sys.stderr)
             ok = False
-
-    ok = True
-    for path in files:
-        name = os.path.basename(path)
         if name not in assets:
             print(f"✗ 远端缺资产 {name}", file=sys.stderr)
             ok = False

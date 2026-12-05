@@ -1975,13 +1975,13 @@ final class SyncStore: ObservableObject {
         }
 
         for goal in promo.goals {
-            wire(goal.id, goal.createdAt, .goal(goal))
+            wire(goal.id, goal.effectiveUpdatedAt, .goal(goal))
         }
         for post in promo.posts {
             wire(post.id, post.updatedAt, .post(post))
         }
         for account in promo.accounts {
-            wire(account.id, account.createdAt, .account(account))
+            wire(account.id, account.effectiveUpdatedAt, .account(account))
         }
         for exp in promo.experiments {
             wire(exp.id, exp.updatedAt, .experiment(exp))
@@ -1993,10 +1993,18 @@ final class SyncStore: ObservableObject {
             wire(campaign.id, campaign.updatedAt, .campaign(campaign))
         }
         for source in promo.competitorSources {
-            wire(source.id, source.createdAt, .competitor(source))
+            wire(source.id, source.effectiveUpdatedAt, .competitor(source))
         }
-        // Tombstone
-        for (id, deletedAt) in promo.pendingDeletions {
+        // Tombstone（v0.8.95 件 1）：同一 id 既在实体列表又有墓碑时只发实体
+        // （复活路径已清墓碑；这里再兜一层，避免同一 client_id 一推两条）。
+        let liveIDs = Set(promo.goals.map(\.id.uuidString)
+            + promo.posts.map(\.id.uuidString)
+            + promo.accounts.map(\.id.uuidString)
+            + promo.experiments.map(\.id.uuidString)
+            + promo.interactions.map(\.id.uuidString)
+            + promo.campaigns.map(\.id.uuidString)
+            + promo.competitorSources.map(\.id.uuidString))
+        for (id, deletedAt) in promo.pendingDeletions where !liveIDs.contains(id) {
             items.append(encryptedTombstone(
                 domain: .promotion, realID: id, clientUpdatedAt: deletedAt, master: master))
         }
@@ -2025,35 +2033,52 @@ final class SyncStore: ObservableObject {
         func register(_ id: UUID, _ updatedAt: Date) {
             hmacToEntity[SyncPromotion.clientID(for: id.uuidString, masterKeyBase64: master)] = updatedAt
         }
-        promo.goals.forEach { register($0.id, $0.createdAt) }
+        promo.goals.forEach { register($0.id, $0.effectiveUpdatedAt) }
         promo.posts.forEach { register($0.id, $0.updatedAt) }
-        promo.accounts.forEach { register($0.id, $0.createdAt) }
+        promo.accounts.forEach { register($0.id, $0.effectiveUpdatedAt) }
         promo.experiments.forEach { register($0.id, $0.updatedAt) }
         promo.interactions.forEach { register($0.id, $0.updatedAt) }
         promo.campaigns.forEach { register($0.id, $0.updatedAt) }
-        promo.competitorSources.forEach { register($0.id, $0.createdAt) }
+        promo.competitorSources.forEach { register($0.id, $0.effectiveUpdatedAt) }
+
+        // 本机墓碑的 LWW（v0.8.95 件 1）：远端条目比删除时刻新 = "改在删之后"，
+        // 复活并清墓碑；否则保持删除（不把别人的旧条目带回来）。
+        func blockedByLocalDeletion(_ id: UUID, remoteUpdatedAt: Date) -> Bool {
+            guard let deletedAt = promo.pendingDeletions[id.uuidString] else { return false }
+            if PromotionTombstones.shouldResurrect(localDeletedAt: deletedAt,
+                                                   remoteUpdatedAt: remoteUpdatedAt) {
+                promo.forgetDeletion(id)
+                return false
+            }
+            return true
+        }
 
         applyRemotely {
             for (_, payload, updatedAt, deleted) in remotePayloads {
                 switch payload {
                 case .goal(let v):
-                    if deleted { promo.removeGoal(v.id); continue }
+                    if deleted { promo.removeGoal(v.id, recordTombstone: false); continue }
+                    if blockedByLocalDeletion(v.id, remoteUpdatedAt: updatedAt) { continue }
                     if let l = hmacToEntity[SyncPromotion.clientID(for: v.id.uuidString, masterKeyBase64: master)], updatedAt <= l { continue }
                     _ = promo.saveGoal(v)
                 case .post(let v):
-                    if deleted { promo.removePost(v.id); continue }
+                    if deleted { promo.removePost(v.id, recordTombstone: false); continue }
+                    if blockedByLocalDeletion(v.id, remoteUpdatedAt: updatedAt) { continue }
                     if let l = hmacToEntity[SyncPromotion.clientID(for: v.id.uuidString, masterKeyBase64: master)], updatedAt <= l { continue }
                     _ = promo.savePost(v)
                 case .account(let v):
-                    if deleted { promo.removeAccount(v.id); continue }
+                    if deleted { promo.removeAccount(v.id, recordTombstone: false); continue }
+                    if blockedByLocalDeletion(v.id, remoteUpdatedAt: updatedAt) { continue }
                     if let l = hmacToEntity[SyncPromotion.clientID(for: v.id.uuidString, masterKeyBase64: master)], updatedAt <= l { continue }
                     _ = promo.saveAccount(v)
                 case .experiment(let v):
-                    if deleted { promo.removeExperiment(v.id); continue }
+                    if deleted { promo.removeExperiment(v.id, recordTombstone: false); continue }
+                    if blockedByLocalDeletion(v.id, remoteUpdatedAt: updatedAt) { continue }
                     if let l = hmacToEntity[SyncPromotion.clientID(for: v.id.uuidString, masterKeyBase64: master)], updatedAt <= l { continue }
                     _ = promo.saveExperiment(v)
                 case .interaction(let v):
-                    if deleted { promo.removeInteraction(v.id); continue }
+                    if deleted { promo.removeInteraction(v.id, recordTombstone: false); continue }
+                    if blockedByLocalDeletion(v.id, remoteUpdatedAt: updatedAt) { continue }
                     if let l = hmacToEntity[SyncPromotion.clientID(for: v.id.uuidString, masterKeyBase64: master)], updatedAt <= l { continue }
                     if promo.interactions.contains(where: { $0.id == v.id }) {
                         _ = promo.replyInteraction(id: v.id, reply: v.reply, status: v.status)
@@ -2061,11 +2086,13 @@ final class SyncStore: ObservableObject {
                         promo.logInteractions([v])
                     }
                 case .campaign(let v):
-                    if deleted { promo.removeCampaign(v.id); continue }
+                    if deleted { promo.removeCampaign(v.id, recordTombstone: false); continue }
+                    if blockedByLocalDeletion(v.id, remoteUpdatedAt: updatedAt) { continue }
                     if let l = hmacToEntity[SyncPromotion.clientID(for: v.id.uuidString, masterKeyBase64: master)], updatedAt <= l { continue }
                     _ = promo.updateCampaignFull(v)
                 case .competitor(let v):
-                    if deleted { promo.removeCompetitorSource(v.id); continue }
+                    if deleted { promo.removeCompetitorSource(v.id, recordTombstone: false); continue }
+                    if blockedByLocalDeletion(v.id, remoteUpdatedAt: updatedAt) { continue }
                     if let l = hmacToEntity[SyncPromotion.clientID(for: v.id.uuidString, masterKeyBase64: master)], updatedAt <= l { continue }
                     _ = promo.saveCompetitorSource(v)
                 }

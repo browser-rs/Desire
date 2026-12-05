@@ -918,6 +918,7 @@ final class AutomationServer {
         ep("POST", "/playbooks/schedule", "Schedule a playbook with its default parameter values (dailyAt or everyMinutes) / remove it", params: ["id:uuid", "action?:schedule|remove", "dailyAt?:HH:MM", "everyMinutes?:int"], example: #"-d '{"id":"<uuid>","dailyAt":"09:00"}'"#)
         ep("POST", "/dataset/collect", "Deterministic list→CSV collection (row selector + field selectors + pagination); writes to Downloads, creates a Job", params: ["url:string", "rowSelector:string", "fields:[{key,selector}]|fieldsText:string", "pagination?:none|next|url|scroll", "nextSelector?:string", "urlTemplate?:string", "maxPages?:int", "maxRows?:int", "dedupeKey?:string", "fileName?:string"], example: #"-d '{"url":"https://…","rowSelector":".item","fieldsText":"title=.title\nprice=.price"}'"#)
         ep("POST", "/promotion/goal", "Add a promotion goal", params: ["title:string", "objective?:string", "platforms?:array", "targetPosts?:int", "dueDate?:string(yyyy-MM-dd|ISO8601)"], example: #"-d '{"title":"v0.7.15 发布宣传","platforms":["掘金"],"targetPosts":2}'"#)
+        ep("POST", "/promotion/goal/active", "Activate or deactivate a promotion goal (v0.8.95: the change now syncs via updatedAt)", params: ["id:string", "active:bool"], example: #"-d '{"id":"<uuid>","active":false}'"#)
         ep("POST", "/promotion/goal/remove", "Remove a promotion goal by id (posts keep their history, link cleared)", params: ["id:string"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("POST", "/promotion/post", "Save or update a workbench post (idea/draft/published; pass id to update, plannedFor=yyyy-MM-dd) — same semantics as the agent's promotionSave tool", params: ["id?:string", "platform?:string", "title?:string", "body?:string", "status?:idea|draft|published", "url?:string", "goal?:string", "plannedFor?:string", "variant?:string (A/B label)"], example: #"-d '{"platform":"掘金","title":"…","body":"…","status":"draft","plannedFor":"2026-10-20"}'"#)
         ep("POST", "/promotion/metrics", "Record engagement metrics for a post by id or published URL", params: ["idOrURL:string", "views?:int", "likes?:int", "comments?:int"], example: #"-d '{"idOrURL":"https://…","views":320,"likes":12}'"#)
@@ -1794,6 +1795,8 @@ case ("GET", "/state"):
                 return try Self.json(await Self.datasetCollect(body))
             case ("POST", "/promotion/goal"):
                 return try Self.json(Self.promotionGoalAdd(body))
+            case ("POST", "/promotion/goal/active"):
+                return try Self.json(Self.promotionGoalSetActive(body))
             case ("POST", "/promotion/goal/remove"):
                 return try Self.json(Self.promotionGoalRemove(body))
             case ("POST", "/promotion/post"):
@@ -10942,6 +10945,18 @@ case ("GET", "/agent/messages"):
             return ["error": "title is empty"]
         }
         return ["ok": true, "goal": goalJSON(goal)]
+    }
+
+    private static func promotionGoalSetActive(_ body: [String: Any]) -> [String: Any] {
+        guard let id = string(body, "id"), let uuid = UUID(uuidString: id) else {
+            return ["error": "missing or invalid id"]
+        }
+        let active = (body["active"] as? Bool) ?? ((body["active"] as? Int).map { $0 != 0 }) ?? true
+        guard PromotionStore.shared.goals.contains(where: { $0.id == uuid }) else {
+            return ["error": "no such goal"]
+        }
+        PromotionStore.shared.setGoalActive(uuid, active: active)
+        return ["ok": true, "active": active]
     }
 
     private static func promotionGoalRemove(_ body: [String: Any]) -> [String: Any] {

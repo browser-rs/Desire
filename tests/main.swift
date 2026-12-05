@@ -3763,6 +3763,91 @@ func testSyncPromotionMerge() {
 testSyncPromotionMerge()
 
 
+// ---------- 推广位同步：修改戳与墓碑簿记（v0.8.95 件 1） ----------
+
+func testPromotionSyncStamps() {
+    let created = Date(timeIntervalSinceReferenceDate: 700_000_000)
+    let edited = Date(timeIntervalSinceReferenceDate: 700_003_600)
+
+    // 旧数据（没有 updatedAt 键）→ 生效戳回落到 createdAt，不会在 LWW 里变旧。
+    let goalJSON: [String: Any] = [
+        "id": UUID().uuidString, "title": "g", "isActive": true,
+        "createdAt": created.timeIntervalSinceReferenceDate,
+    ]
+    let goal = try! JSONDecoder().decode(
+        PromotionGoal.self, from: try! JSONSerialization.data(withJSONObject: goalJSON))
+    eq("sync promotion：旧目标缺 updatedAt 回落到 createdAt", goal.effectiveUpdatedAt, created)
+
+    var editedGoal = goal
+    editedGoal.updatedAt = edited
+    eq("sync promotion：目标修改戳生效", editedGoal.effectiveUpdatedAt, edited)
+    let round = try! JSONDecoder().decode(
+        PromotionGoal.self, from: try! JSONEncoder().encode(editedGoal))
+    eq("sync promotion：目标 updatedAt 往返", round.updatedAt, edited)
+
+    let accountJSON: [String: Any] = [
+        "id": UUID().uuidString, "platform": "x", "handle": "h",
+        "createdAt": created.timeIntervalSinceReferenceDate,
+    ]
+    let account = try! JSONDecoder().decode(
+        PromotionAccount.self, from: try! JSONSerialization.data(withJSONObject: accountJSON))
+    eq("sync promotion：旧账号缺 updatedAt 回落到 createdAt", account.effectiveUpdatedAt, created)
+
+    let competitorJSON: [String: Any] = [
+        "id": UUID().uuidString, "name": "c", "url": "https://example.com",
+        "createdAt": created.timeIntervalSinceReferenceDate,
+    ]
+    let competitor = try! JSONDecoder().decode(
+        PromotionCompetitorSource.self,
+        from: try! JSONSerialization.data(withJSONObject: competitorJSON))
+    eq("sync promotion：旧竞品源缺 updatedAt 回落到 createdAt",
+       competitor.effectiveUpdatedAt, created)
+}
+testPromotionSyncStamps()
+
+func testPromotionTombstones() {
+    var pending: [String: Date] = [:]
+    let id = UUID()
+    let keep = UUID()
+    let t1 = Date(timeIntervalSinceReferenceDate: 700_000_000)
+    PromotionTombstones.record(&pending, id: id, at: t1)
+    eq("promotion 墓碑：记录", pending[id.uuidString], t1)
+    PromotionTombstones.record(&pending, id: id, at: t1.addingTimeInterval(10))
+    eq("promotion 墓碑：重记更新时刻", pending[id.uuidString], t1.addingTimeInterval(10))
+
+    // 清账：只有 HMAC 对得上的被移除（旧实现的空密钥 / 双重 HMAC 永远清不掉）。
+    PromotionTombstones.record(&pending, id: keep, at: t1)
+    let hmac: (String) -> String = { "h:" + $0 }
+    let removed = PromotionTombstones.clear(
+        &pending, serverIDs: ["h:" + id.uuidString], hmacOf: hmac)
+    eq("promotion 墓碑：清账只移除确认的", removed, 1)
+    check("promotion 墓碑：确认的移除、其余保留",
+          pending[id.uuidString] == nil && pending[keep.uuidString] != nil)
+    eq("promotion 墓碑：不匹配时清零条",
+       PromotionTombstones.clear(&pending, serverIDs: ["h:other"], hmacOf: hmac), 0)
+
+    // 复活判定：远端修改晚于删除 → 复活；等于或更早 → 保持删除。
+    check("promotion 墓碑：晚于删除的修改复活",
+          PromotionTombstones.shouldResurrect(
+            localDeletedAt: t1, remoteUpdatedAt: t1.addingTimeInterval(1)))
+    check("promotion 墓碑：同时刻不复活",
+          !PromotionTombstones.shouldResurrect(localDeletedAt: t1, remoteUpdatedAt: t1))
+    check("promotion 墓碑：更早的修改不复活",
+          !PromotionTombstones.shouldResurrect(
+            localDeletedAt: t1, remoteUpdatedAt: t1.addingTimeInterval(-1)))
+    check("promotion 墓碑：无墓碑直接应用",
+          PromotionTombstones.shouldResurrect(localDeletedAt: nil, remoteUpdatedAt: t1))
+
+    // 与统一裁剪口径衔接：100 天前的墓碑在加载时被裁掉，10 天前的留着。
+    let now = t1.addingTimeInterval(86_400 * 10)
+    let old = now.addingTimeInterval(-86_400 * 100)
+    let pruned = SyncRetention.prune([id.uuidString: old, keep.uuidString: t1], now: now)
+    check("promotion 墓碑：加载裁剪只留新鲜条目",
+          pruned.kept[keep.uuidString] != nil && pruned.kept[id.uuidString] == nil)
+}
+testPromotionTombstones()
+
+
 // ---------- 内联计算器（v0.8.6） ----------
 
 func testInlineCalculator() {

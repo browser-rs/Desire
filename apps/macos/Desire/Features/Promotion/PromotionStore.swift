@@ -27,6 +27,7 @@ final class PromotionStore: ObservableObject {
     /// 竞品/市场监测来源（v0.8.3）。
     @Published private(set) var competitorSources: [PromotionCompetitorSource] = []
     /// 同步 tombstone：实体 UUID → 删除时刻（v0.9.0 同步域）。
+    /// v0.8.95 件 1：落盘（`promotion.deletions`）并在加载时按统一口径裁剪。
     @Published private(set) var pendingDeletions: [String: Date] = [:]
 
     private static let goalsKey = "promotion.goals"
@@ -38,6 +39,7 @@ final class PromotionStore: ObservableObject {
     private static let mentionSourcesKey = "promotion.mentionSources"
     private static let experimentsKey = "promotion.experiments"
     private static let competitorSourcesKey = "promotion.competitorSources"
+    private static let deletionsKey = "promotion.deletions"
 
     private init() {
         goals = DiskStore.load([PromotionGoal].self, key: Self.goalsKey) ?? []
@@ -50,6 +52,8 @@ final class PromotionStore: ObservableObject {
         experiments = DiskStore.load([PromotionExperiment].self, key: Self.experimentsKey) ?? []
         competitorSources = DiskStore.load([PromotionCompetitorSource].self,
                                            key: Self.competitorSourcesKey) ?? []
+        let tombstones = DiskStore.load([String: Date].self, key: Self.deletionsKey) ?? [:]
+        pendingDeletions = SyncRetention.prune(tombstones, domain: SyncDomain.promotion.rawValue).kept
     }
 
     // MARK: - 目标
@@ -75,11 +79,14 @@ final class PromotionStore: ObservableObject {
     func setGoalActive(_ id: UUID, active: Bool) {
         guard let idx = goals.firstIndex(where: { $0.id == id }) else { return }
         goals[idx].isActive = active
+        goals[idx].updatedAt = Date()
         persistGoals()
     }
 
     /// 删目标不删帖子：历史数据保留，只解除关联。
-    func removeGoal(_ id: UUID) {
+    /// `recordTombstone`：同步 apply 的远端删除要传 false（否则会把别人的删除再推回去）。
+    func removeGoal(_ id: UUID, recordTombstone: Bool = true) {
+        if recordTombstone { trackDeletion(id) }
         goals.removeAll { $0.id == id }
         var touched = false
         for i in posts.indices where posts[i].goalID == id {
@@ -228,7 +235,8 @@ final class PromotionStore: ObservableObject {
         return posts[idx]
     }
 
-    func removePost(_ id: UUID) {
+    func removePost(_ id: UUID, recordTombstone: Bool = true) {
+        if recordTombstone { trackDeletion(id) }
         posts.removeAll { $0.id == id }
         persistPosts()
     }
@@ -251,6 +259,7 @@ final class PromotionStore: ObservableObject {
         }) {
             accounts[idx].url = (cleanURL?.isEmpty ?? true) ? accounts[idx].url : cleanURL
             if !note.isEmpty { accounts[idx].note = note }
+            accounts[idx].updatedAt = Date()
             persistAccounts()
             return accounts[idx]
         }
@@ -278,11 +287,13 @@ final class PromotionStore: ObservableObject {
         guard let idx else { return nil }
         accounts[idx].snapshots.append(PromotionAccount.Snapshot(
             at: Date(), followers: followers, views: views, likes: likes))
+        accounts[idx].updatedAt = Date()
         persistAccounts()
         return accounts[idx]
     }
 
-    func removeAccount(_ id: UUID) {
+    func removeAccount(_ id: UUID, recordTombstone: Bool = true) {
+        if recordTombstone { trackDeletion(id) }
         accounts.removeAll { $0.id == id }
         persistAccounts()
     }
@@ -381,7 +392,8 @@ final class PromotionStore: ObservableObject {
         return interactions[idx]
     }
 
-    func removeInteraction(_ id: UUID) {
+    func removeInteraction(_ id: UUID, recordTombstone: Bool = true) {
+        if recordTombstone { trackDeletion(id) }
         interactions.removeAll { $0.id == id }
         persistInteractions()
     }
@@ -519,7 +531,8 @@ final class PromotionStore: ObservableObject {
     }
 
     /// 删除战役不删帖子：历史内容保留，只解除关联（与删目标同口径）。
-    func removeCampaign(_ id: UUID) {
+    func removeCampaign(_ id: UUID, recordTombstone: Bool = true) {
+        if recordTombstone { trackDeletion(id) }
         campaigns.removeAll { $0.id == id }
         var touched = false
         for i in posts.indices where posts[i].campaignID == id {
@@ -578,7 +591,8 @@ final class PromotionStore: ObservableObject {
         return value
     }
 
-    func removeExperiment(_ id: UUID) {
+    func removeExperiment(_ id: UUID, recordTombstone: Bool = true) {
+        if recordTombstone { trackDeletion(id) }
         experiments.removeAll { $0.id == id }
         persistExperiments()
     }
@@ -628,11 +642,13 @@ final class PromotionStore: ObservableObject {
         }
         if let note { competitorSources[idx].note = note }
         if let enabled { competitorSources[idx].isEnabled = enabled }
+        competitorSources[idx].updatedAt = Date()
         persistCompetitorSources()
         return competitorSources[idx]
     }
 
-    func removeCompetitorSource(_ id: UUID) {
+    func removeCompetitorSource(_ id: UUID, recordTombstone: Bool = true) {
+        if recordTombstone { trackDeletion(id) }
         competitorSources.removeAll { $0.id == id }
         persistCompetitorSources()
     }
@@ -650,6 +666,7 @@ final class PromotionStore: ObservableObject {
             competitorSources[idx].lastChangeAt = date
             competitorSources[idx].lastChangeSummary = summary
         }
+        competitorSources[idx].updatedAt = date
         persistCompetitorSources()
     }
 
@@ -737,17 +754,26 @@ final class PromotionStore: ObservableObject {
         return campaign
     }
 
-    /// 清 tombstone（push applied 后由 SyncStore 调）。
-    func clearPendingDeletions(_ serverIDs: Set<String>, resolver: (String) -> String) {
-        let serverSet = Set(serverIDs.map(resolver))
-        pendingDeletions = pendingDeletions.filter { key, _ in
-            !serverSet.contains(SyncPromotion.clientID(for: key, masterKeyBase64: ""))
-        }
+    /// 清 tombstone（push applied 后由 SyncStore 调）：服务端确认过的 client_id
+    /// （HMAC）与本机待删 id 的 HMAC 对齐后移除。v0.8.95 件 1 修正了旧实现：
+    /// 旧版把服务端 id 再套一层 HMAC、又用空密钥比对，两边永远不相等。
+    func clearPendingDeletions(_ serverIDs: Set<String>, hmacOf realID: (String) -> String) {
+        let removed = PromotionTombstones.clear(&pendingDeletions, serverIDs: serverIDs,
+                                                hmacOf: realID)
+        if removed > 0 { persistDeletions() }
     }
 
-    /// 标记删除（同步 tombstone）。
+    /// 标记删除（同步 tombstone）。远端删除（apply）不要走这里——传
+    /// `recordTombstone: false` 到对应的 remove 函数。
     func trackDeletion(_ id: UUID) {
-        pendingDeletions[id.uuidString] = Date()
+        PromotionTombstones.record(&pendingDeletions, id: id)
+        persistDeletions()
+    }
+
+    /// 远端条目比本机删除新 → 复活时清掉墓碑（LWW：改在删之后算改）。
+    func forgetDeletion(_ id: UUID) {
+        guard pendingDeletions.removeValue(forKey: id.uuidString) != nil else { return }
+        persistDeletions()
     }
 
     // MARK: - 持久化
@@ -764,5 +790,8 @@ final class PromotionStore: ObservableObject {
     }
     private func persistMentionSources() {
         DiskStore.save(mentionSources, key: Self.mentionSourcesKey)
+    }
+    private func persistDeletions() {
+        DiskStore.save(pendingDeletions, key: Self.deletionsKey)
     }
 }

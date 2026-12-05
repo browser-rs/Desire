@@ -327,3 +327,10 @@ HTTP CONNECT 代理，开启后导航到本地 fixture，代理日志里出现�
   零警告；perf-probe（Release 口径，需要你在场）。
 - 发版矩阵 = `run.sh` + `release-smoke.py` + 当版定向检查；全量只在点名时跑。
 - CHANGELOG 只走 `scripts/changelog.py`；发版只在用户说"发"时触发。
+
+## 实施记录（2026-12-06，分支 `feat/v0.8.95`，只提交不推送）
+
+| 件 | 提交 | 验证 |
+|---|---|---|
+| 1 推广位同步 | 本批 | 删除记墓碑（九个删除函数里**七个**同步实体：目标/帖子/账号/实验/互动/战役/竞品源；经验与提及源本版不同步）并落盘 `promotion.deletions`，加载时按 90 天 / 2000 条裁剪；清账改成按本机真实 id 的 HMAC 对账（旧版是空密钥 + 二次 HMAC，永远对不上）；目标/账号/竞品源加 `updatedAt`（缺键回落 `createdAt`，旧数据不丢）；远端删除不回推墓碑、远端修改晚于删除才复活；`collectPromotion` 不再对同一 id 同时推实体与墓碑。harness **4965/0**（新增 15 项：戳回落/往返、墓碑记-清-复活、与统一裁剪衔接）；跨重启断言：删目标 → 优雅退出 → 重启 → `/sync/status.pendingDeletions.promotion == 1`、`promotion.deletions.json` 落盘；Debug clean 零警告；桥新增 `POST /promotion/goal/active`（E2E 用）；`sync-conflict-e2e.py --domain promotion` 已写并登记 `sync-promotion`（需要本地 API，待跑） |
+| 8 AGENTS 订正 | 本批 | 凭据条目改成硬化规则（不 cat/grep/sed 清单、进程内解析、连接串只经环境变量、用完删目录并核对服务端）；`WebExtensionRegistry` 标注 2026-12-06 已删除 |

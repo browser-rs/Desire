@@ -18,11 +18,16 @@ struct PromotionGoal: Identifiable, Codable, Hashable {
     var dueDate: Date?
     var isActive: Bool
     let createdAt: Date
+    /// 修改戳（v0.8.95 件 1）：同步 LWW 用。旧数据没有这个键 → 回落到
+    /// `createdAt`（"从未改过"），不会在合并时突然变旧。
+    var updatedAt: Date?
+
+    nonisolated var effectiveUpdatedAt: Date { updatedAt ?? createdAt }
 
     init(id: UUID = UUID(), title: String, objective: String = "",
          domain: OperationDomain = .promotion, platforms: [String] = [],
          targetPosts: Int? = nil, dueDate: Date? = nil, isActive: Bool = true,
-         createdAt: Date = Date()) {
+         createdAt: Date = Date(), updatedAt: Date? = nil) {
         self.id = id
         self.title = title
         self.objective = objective
@@ -32,10 +37,12 @@ struct PromotionGoal: Identifiable, Codable, Hashable {
         self.dueDate = dueDate
         self.isActive = isActive
         self.createdAt = createdAt
+        self.updatedAt = updatedAt
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, title, objective, domain, platforms, targetPosts, dueDate, isActive, createdAt
+        case id, title, objective, domain, platforms, targetPosts, dueDate, isActive,
+             createdAt, updatedAt
     }
 
     // 容错解码（域是后加字段，缺省落到推广——旧数据不整份失败）。
@@ -50,5 +57,6 @@ struct PromotionGoal: Identifiable, Codable, Hashable {
         dueDate = try c.decodeIfPresent(Date.self, forKey: .dueDate)
         isActive = try c.decodeIfPresent(Bool.self, forKey: .isActive) ?? true
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+        updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt)
     }
 }

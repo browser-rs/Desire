@@ -526,6 +526,99 @@ def run_bookmarks(args, username, password, dir_a, dir_b, check):
     return 0
 
 
+# ---------- 推广位域：删除与修改跨设备（v0.8.95 件 1） ----------
+
+def promotion_goals():
+    return bridge("GET", "/promotion/state").get("goals") or []
+
+
+def promotion_goal(goal_id):
+    return next((g for g in promotion_goals() if g.get("id") == goal_id), None)
+
+
+def run_promotion(args, username, password, dir_a, dir_b, check):
+    # ---------- A：建目标并同步 ----------
+    launch(dir_a)
+    bridge("POST", "/sync/conflicts/clear", {})
+    bridge("POST", "/sync/conflicts/audit/clear", {})
+    bridge("POST", "/sync/server", {"baseURL": args.server})
+    registered = bridge("POST", "/sync/register",
+                        {"username": username, "password": password}, timeout=90)
+    check("A 注册成功", not registered.get("error")
+          and registered.get("auth") == username, str(registered))
+    if registered.get("error"):
+        return 1
+    bridge("POST", "/sync/domain", {"domain": "promotion", "enabled": True})
+    created = bridge("POST", "/promotion/goal", {"title": "Sync goal"})
+    goal_id = (created.get("goal") or {}).get("id")
+    check("A 建目标成功", bool(goal_id), str(created))
+    if not goal_id:
+        return 1
+    first = sync_now("A initial")
+    check("A 首轮同步无错误", not first.get("lastError"), str(first.get("lastError") or ""))
+    reset_cursors()
+    quit_app()
+
+    # ---------- B：拉取，改目标状态并推 ----------
+    launch(dir_b)
+    bridge("POST", "/sync/server", {"baseURL": args.server})
+    logged_in = bridge("POST", "/sync/login",
+                       {"username": username, "password": password}, timeout=90)
+    check("B 登录成功", not logged_in.get("error")
+          and logged_in.get("auth") == username, str(logged_in))
+    if logged_in.get("error"):
+        return 1
+    bridge("POST", "/sync/domain", {"domain": "promotion", "enabled": True})
+    sync_now("B pull")
+    wait_condition("B 收到 A 的目标", lambda: promotion_goal(goal_id))
+    check("B 拉到 A 的目标", promotion_goal(goal_id) is not None)
+    edited = bridge("POST", "/promotion/goal/active", {"id": goal_id, "active": False})
+    check("B 改目标状态成功", edited.get("ok") is True, str(edited))
+    pushed = sync_now("B push edit")
+    check("B 推送修改无错误", not pushed.get("lastError"), str(pushed.get("lastError") or ""))
+    reset_cursors()
+    quit_app()
+
+    # ---------- A：拉到修改（旧实现拿 createdAt 当戳，这里永远拉不到） ----------
+    launch(dir_a)
+    sync_now("A pull edit")
+    try:
+        wait_condition("A 收到目标修改",
+                       lambda: (promotion_goal(goal_id) or {}).get("isActive") is False)
+    except AssertionError:
+        print("[debug] A promotion:", promotion_goals())
+        print("[debug] A sync status:", bridge("GET", "/sync/status"))
+        raise
+    check("A 目标状态跟随 B 的修改", (promotion_goal(goal_id) or {}).get("isActive") is False)
+
+    # A 删除 → 墓碑上送 → 服务端确认后清账
+    removed = bridge("POST", "/promotion/goal/remove", {"id": goal_id})
+    check("A 删除目标", removed.get("ok") is True, str(removed))
+    deleted = sync_now("A push delete")
+    check("A 删除推送无错误", not deleted.get("lastError"), str(deleted.get("lastError") or ""))
+    pending = (deleted.get("pendingDeletions") or {}).get("promotion")
+    check("A 推完待删归零（清账对得上）", pending == 0, f"pending={pending}")
+    reset_cursors()
+    quit_app()
+
+    # ---------- B：收到墓碑并删除；重启后不复活 ----------
+    launch(dir_b)
+    sync_now("B pull delete")
+    wait_condition("B 收到删除", lambda: promotion_goal(goal_id) is None)
+    check("B 删除目标", promotion_goal(goal_id) is None)
+    b_pending = (bridge("GET", "/sync/status").get("pendingDeletions") or {}).get("promotion")
+    check("B 应用远端删除不记本地墓碑", b_pending == 0, f"pending={b_pending}")
+    quit_app()
+
+    launch(dir_b)
+    sync_now("B restart")
+    check("B 重启后目标不复活", promotion_goal(goal_id) is None)
+    check("B 重启后待删仍为零",
+          (bridge("GET", "/sync/status").get("pendingDeletions") or {}).get("promotion") == 0)
+    quit_app()
+    return 0
+
+
 # ---------- 凭据域：跨设备同步（v0.8.92 件 1） ----------
 
 def run_credentials(flow, args, username, password, dir_a, dir_b, check):
@@ -778,13 +871,13 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--server", default=DEFAULT_SERVER)
     parser.add_argument("--domain", default="bookmarks",
-                        help="bookmarks（默认）| passwords | payment_cards | agent_skills | agent_prefs，逗号分隔")
+                        help="bookmarks（默认）| promotion | passwords | payment_cards | agent_skills | agent_prefs，逗号分隔")
     parser.add_argument("--keep", action="store_true", help="keep data dirs for debugging")
     args = parser.parse_args()
     wanted = [d.strip() for d in args.domain.split(",") if d.strip()]
-    unknown = [d for d in wanted if d not in FLOWS and d not in ("bookmarks", "agent_prefs")]
+    unknown = [d for d in wanted if d not in FLOWS and d not in ("bookmarks", "agent_prefs", "promotion")]
     if unknown:
-        print(f"未知域：{unknown}（可选 bookmarks / passwords / payment_cards / agent_skills / agent_prefs）")
+        print(f"未知域：{unknown}（可选 bookmarks / promotion / passwords / payment_cards / agent_skills / agent_prefs）")
         return 2
 
     try:
@@ -813,6 +906,8 @@ def main():
                 return run_bookmarks(args, username, password, dir_a, dir_b, check)
             if domain == "agent_prefs":
                 return run_agent_prefs(args, tag, username, password, dir_a, dir_b, check)
+            if domain == "promotion":
+                return run_promotion(args, username, password, dir_a, dir_b, check)
             return run_credentials(FLOWS[domain](tag), args, username, password, dir_a, dir_b, check)
         finally:
             try:

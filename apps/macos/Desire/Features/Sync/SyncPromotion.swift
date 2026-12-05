@@ -127,3 +127,31 @@ nonisolated enum SyncPromotion {
             entityID, domain: .promotion, masterKeyBase64: masterKeyBase64)) ?? ""
     }
 }
+
+/// **推广位墓碑簿记**（v0.8.95 件 1，Foundation-only 进 harness）。
+///
+/// 三件事必须与其余同步域同口径：记（删除即记、随 DiskStore 落盘）、
+/// 清（服务端确认过的 client_id 与本机待删 id 的 HMAC 对齐）、复活判定
+/// （远端修改晚于本机删除 → 改在删之后，算修改）。
+nonisolated enum PromotionTombstones {
+
+    static func record(_ pending: inout [String: Date], id: UUID, at: Date = Date()) {
+        pending[id.uuidString] = at
+    }
+
+    /// 返回移除的条数。`hmacOf` 把本机真实 id 映射成线上 client_id。
+    @discardableResult
+    static func clear(_ pending: inout [String: Date], serverIDs: Set<String>,
+                      hmacOf: (String) -> String) -> Int {
+        let hits = pending.keys.filter { serverIDs.contains(hmacOf($0)) }
+        guard !hits.isEmpty else { return 0 }
+        for id in hits { pending.removeValue(forKey: id) }
+        return hits.count
+    }
+
+    /// 本机有待删墓碑时，远端条目是否该复活：只有**晚于**删除时刻的修改才算。
+    static func shouldResurrect(localDeletedAt: Date?, remoteUpdatedAt: Date) -> Bool {
+        guard let localDeletedAt else { return true }
+        return remoteUpdatedAt > localDeletedAt
+    }
+}

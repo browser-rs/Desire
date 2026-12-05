@@ -21,11 +21,15 @@ struct PromotionAccount: Identifiable, Codable, Hashable {
     var note: String
     var isActive: Bool
     let createdAt: Date
+    /// 修改戳（v0.8.95 件 1）：同步 LWW 用；旧数据缺键回落到 `createdAt`。
+    var updatedAt: Date?
     var snapshots: [Snapshot]
+
+    nonisolated var effectiveUpdatedAt: Date { updatedAt ?? createdAt }
 
     init(id: UUID = UUID(), domain: OperationDomain = .media, platform: String, handle: String,
          url: String? = nil, note: String = "", isActive: Bool = true,
-         createdAt: Date = Date(), snapshots: [Snapshot] = []) {
+         createdAt: Date = Date(), updatedAt: Date? = nil, snapshots: [Snapshot] = []) {
         self.id = id
         self.domain = domain
         self.platform = platform
@@ -34,6 +38,7 @@ struct PromotionAccount: Identifiable, Codable, Hashable {
         self.note = note
         self.isActive = isActive
         self.createdAt = createdAt
+        self.updatedAt = updatedAt
         self.snapshots = snapshots
     }
 
@@ -48,7 +53,7 @@ struct PromotionAccount: Identifiable, Codable, Hashable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, domain, platform, handle, url, note, isActive, createdAt, snapshots
+        case id, domain, platform, handle, url, note, isActive, createdAt, updatedAt, snapshots
     }
 
     init(from decoder: Decoder) throws {
@@ -61,6 +66,7 @@ struct PromotionAccount: Identifiable, Codable, Hashable {
         note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
         isActive = try c.decodeIfPresent(Bool.self, forKey: .isActive) ?? true
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+        updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt)
         snapshots = try c.decodeIfPresent([Snapshot].self, forKey: .snapshots) ?? []
     }
 }

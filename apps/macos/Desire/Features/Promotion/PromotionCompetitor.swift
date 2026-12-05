@@ -16,11 +16,16 @@ nonisolated struct PromotionCompetitorSource: Identifiable, Codable, Equatable {
     var lastSnapshot: String?
     var lastChangeSummary: String?
     let createdAt: Date
+    /// 修改戳（v0.8.95 件 1）：同步 LWW 用；旧数据缺键回落到 `createdAt`。
+    var updatedAt: Date?
+
+    nonisolated var effectiveUpdatedAt: Date { updatedAt ?? createdAt }
 
     init(id: UUID = UUID(), name: String, url: String, note: String = "",
          isEnabled: Bool = true, lastCheckedAt: Date? = nil,
          lastChangeAt: Date? = nil, lastSnapshot: String? = nil,
-         lastChangeSummary: String? = nil, createdAt: Date = Date()) {
+         lastChangeSummary: String? = nil, createdAt: Date = Date(),
+         updatedAt: Date? = nil) {
         self.id = id
         self.name = name
         self.url = url
@@ -31,11 +36,12 @@ nonisolated struct PromotionCompetitorSource: Identifiable, Codable, Equatable {
         self.lastSnapshot = lastSnapshot
         self.lastChangeSummary = lastChangeSummary
         self.createdAt = createdAt
+        self.updatedAt = updatedAt
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, name, url, note, isEnabled, lastCheckedAt, lastChangeAt,
-             lastSnapshot, lastChangeSummary, createdAt
+             lastSnapshot, lastChangeSummary, createdAt, updatedAt
     }
 
     init(from decoder: Decoder) throws {
@@ -50,6 +56,7 @@ nonisolated struct PromotionCompetitorSource: Identifiable, Codable, Equatable {
         lastSnapshot = (try? c.decodeIfPresent(String.self, forKey: .lastSnapshot)) ?? nil
         lastChangeSummary = (try? c.decodeIfPresent(String.self, forKey: .lastChangeSummary)) ?? nil
         createdAt = (try? c.decodeIfPresent(Date.self, forKey: .createdAt)) ?? Date()
+        updatedAt = (try? c.decodeIfPresent(Date.self, forKey: .updatedAt)) ?? nil
     }
 }
 

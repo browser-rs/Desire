@@ -6,6 +6,8 @@ set -e
 cd "$(dirname "$0")/.."
 # 本地化格式串的参数顺序（v0.8.79 崩溃驱动）：顺序错 = String(format:) 把 Int 当对象发。
 python3 tests/check-localized-formats.py
+# 本地化覆盖（v0.8.95 件 5）：被源码引用的键三语齐全；stale 键必须仍被引用。
+python3 tests/check-localization-coverage.py
 # 评估登记表防漂移（v0.8.91 件 7）：E 编号存在的唯一判据是 agent-eval.py 的 CASES。
 python3 tests/check-eval-registry.py
 # 命令面对账（v0.8.91 件 9）：VideoPro 动作表三处同步；右键菜单条目↔文案↔执行、

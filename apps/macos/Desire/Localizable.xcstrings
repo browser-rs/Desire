@@ -25616,29 +25616,6 @@
         }
       }
     },
-    "Create text clips from an SRT/VTT file":{
-      "extractionState":"manual",
-      "localizations":{
-        "en":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"Create text clips from an SRT/VTT file"
-          }
-        },
-        "zh-Hans":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"从 SRT/VTT 文件创建文字片段"
-          }
-        },
-        "zh-Hant":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"從 SRT/VTT 檔案建立文字片段"
-          }
-        }
-      }
-    },
     "Create ZIP/TAR.GZ archives or extract them with zip-slip protection":{
       "localizations":{
         "en":{
@@ -100823,29 +100800,6 @@
         }
       }
     },
-    "Write the text track as an SRT file":{
-      "extractionState":"manual",
-      "localizations":{
-        "en":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"Write the text track as an SRT file"
-          }
-        },
-        "zh-Hans":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"把文字轨写成 SRT 文件"
-          }
-        },
-        "zh-Hant":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"把文字軌寫成 SRT 檔案"
-          }
-        }
-      }
-    },
     "Writing":{
       "localizations":{
         "en":{
@@ -126587,6 +126541,246 @@
           "stringUnit":{
             "state":"translated",
             "value":"開啟、置入或新建超過 1 億像素的圖會先問你一句，並說明大約佔多少記憶體；超過 2.5 億像素就改為開啟縮小後的副本，不再把應用程式卡死。"
+          }
+        }
+      }
+    },
+    "Into the Current Track…":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"导入当前轨道…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"導入當前軌道…"
+          }
+        }
+      }
+    },
+    "As a New Track…":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"导入为新轨道…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"導入為新軌道…"
+          }
+        }
+      }
+    },
+    "Current Track…":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"当前轨道…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"當前軌道…"
+          }
+        }
+      }
+    },
+    "All Tracks (Merged)…":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"所有轨道（合并）…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"所有軌道（合併）…"
+          }
+        }
+      }
+    },
+    "Bilingual (First Two Tracks)…":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"双语（前两条轨道）…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"雙語（前兩條軌道）…"
+          }
+        }
+      }
+    },
+    "Create text clips from an SRT/VTT/ASS file":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"从 SRT/VTT/ASS 文件创建文字片段"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"從 SRT/VTT/ASS 文件創建文字片段"
+          }
+        }
+      }
+    },
+    "Write subtitles as an SRT file":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"把字幕写成 SRT 文件"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"把字幕寫成 SRT 文件"
+          }
+        }
+      }
+    },
+    "Track name":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"轨道名称"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"軌道名稱"
+          }
+        }
+      }
+    },
+    "Rename this track (e.g. original / translation)":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"重命名这条轨道（例如：原文 / 译文）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"重命名這條軌道（例如：原文 / 譯文）"
+          }
+        }
+      }
+    },
+    "In (seconds)":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"入点（秒）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"入點（秒）"
+          }
+        }
+      }
+    },
+    "Out (seconds)":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"出点（秒）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"出點（秒）"
+          }
+        }
+      }
+    },
+    "Jump to this cue":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"跳到这一条"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"跳到這一條"
+          }
+        }
+      }
+    },
+    "Merge with the next cue":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"与下一条合并"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"與下一條合併"
+          }
+        }
+      }
+    },
+    "Split at the middle":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"从中间拆分"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"從中間拆分"
+          }
+        }
+      }
+    },
+    "Delete this cue":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"删除这一条"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"刪除這一條"
           }
         }
       }

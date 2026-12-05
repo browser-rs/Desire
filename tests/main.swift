@@ -3872,6 +3872,47 @@ func testSubtitleCueBuilder() {
 }
 testSubtitleCueBuilder()
 
+// ---------- 字幕列表编辑（v0.8.96 件 3） ----------
+
+func testSubtitleEditing() {
+    let a = SubtitleRow(id: UUID(), start: 0, end: 2, text: "Hello")
+    let b = SubtitleRow(id: UUID(), start: 2.5, end: 4, text: "world.")
+    let merged = SubtitleEditingCore.merge([a, b], at: 0)
+    check("字幕列表：合并两条 → 一条", merged?.count == 1)
+    if let merged {
+        eq("字幕列表：合并起点取前", merged[0].start, 0)
+        eq("字幕列表：合并终点取后", merged[0].end, 4)
+        eq("字幕列表：合并文字加空格", merged[0].text, "Hello world.")
+    }
+    let cjk = SubtitleEditingCore.merge([
+        SubtitleRow(id: UUID(), start: 0, end: 1, text: "你好"),
+        SubtitleRow(id: UUID(), start: 1, end: 2, text: "世界"),
+    ], at: 0)
+    eq("字幕列表：CJK 合并不加空格", cjk?.first?.text, "你好世界")
+    check("字幕列表：越界合并返回 nil", SubtitleEditingCore.merge([a], at: 0) == nil)
+
+    let split = SubtitleEditingCore.split([a], at: 0, ratio: 0.5)
+    check("字幕列表：拆分 → 两条", split?.count == 2)
+    if let split {
+        eq("字幕列表：拆分左半", split[0].text, "Hel")
+        eq("字幕列表：拆分右半", split[1].text, "lo")
+        check("字幕列表：拆分时间递增", split[0].end <= split[1].start)
+        check("字幕列表：拆分时间不越界", abs(split[1].end - 2) < 0.001)
+    }
+    check("字幕列表：单字不能拆",
+          SubtitleEditingCore.split([SubtitleRow(id: UUID(), start: 0, end: 1, text: "字")], at: 0) == nil)
+
+    let retimed = SubtitleEditingCore.retime([a, b], at: 0, start: -3, end: 1.5)
+    check("字幕列表：入点负值夹到 0", retimed?.first?.start == 0)
+    check("字幕列表：出点小于入点被拒",
+          SubtitleEditingCore.retime([a], at: 0, start: 2, end: 1) == nil)
+    check("字幕列表：出点太近被拉长",
+          abs((SubtitleEditingCore.retime([a], at: 0, start: 1, end: 1.05)?.first
+              .map { $0.end - $0.start } ?? 0) - 0.2) < 0.001)
+    eq("字幕列表：空串拼接", SubtitleEditingCore.join("", "x"), "x")
+}
+testSubtitleEditing()
+
 func testPromotionTombstones() {
     var pending: [String: Date] = [:]
     let id = UUID()

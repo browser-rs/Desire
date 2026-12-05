@@ -125,20 +125,104 @@ def main():
         ok("SRT 含第二段", "Second segment." in text, text[:200])
         ok("SRT 时间戳格式", "-->" in text and "00:00:0" in text, text[:200])
 
-        # 真转写：语言包未安装 → 明确失败（不弹 TCC、不自动下载）。
-        dummy = work / "dummy.mp4"
-        dummy.write_bytes(b"\x00" * 16)
-        started = bridge("POST", "/videopro/transcribe", {"path": str(dummy)})
-        job_id = started.get("id")
-        ok("真转写任务已受理", bool(job_id), str(started))
-        if job_id:
-            final = wait_condition(
-                "转写任务结束",
-                lambda: (lambda s: s if s.get("state") in ("done", "failed") else None)(
-                    bridge("GET", f"/videopro/transcribe/status?id={job_id}")), timeout=30)
-            ok("语言包未安装时明确失败并说明原因",
-               final.get("state") == "failed" and "language pack" in (final.get("error") or "").lower(),
-               str(final))
+        # 双语轨与字幕列表（v0.8.96 件 3）：新工程 → 两条文字轨 → 按轨导出 / 双语合并 /
+        # 列表的合并、拆分、改时间、删除、改名。
+        bridge("POST", "/video/edit", {"action": "new"})
+        zh = work / "zh.srt"
+        zh.write_text("1\n00:00:00,000 --> 00:00:02,000\n你好，世界。\n\n"
+                      "2\n00:00:03,000 --> 00:00:05,500\n第二段。\n", encoding="utf-8")
+        en = work / "en.srt"
+        en.write_text("1\n00:00:00,000 --> 00:00:02,000\nHello, world.\n\n"
+                      "2\n00:00:03,000 --> 00:00:05,500\nSecond part.\n", encoding="utf-8")
+        first = bridge("POST", "/video/edit", {"action": "subtitles", "op": "list"})
+        track1 = (first.get("tracks") or [{}])[0].get("id")
+        ok("新工程有默认文字轨", bool(track1), str(first)[:200])
+        added_zh = bridge("POST", "/video/edit",
+                          {"action": "addsubtitles", "path": str(zh), "track": track1})
+        ok("中文字幕进第一条轨", added_zh.get("added") == 2, str(added_zh))
+        track2 = bridge("POST", "/video/edit",
+                        {"action": "track", "op": "add", "kind": "text", "name": "en"}).get("id")
+        ok("新建第二条文字轨", bool(track2), str(track2))
+        added_en = bridge("POST", "/video/edit",
+                          {"action": "addsubtitles", "path": str(en), "track": track2})
+        ok("英文字幕进第二条轨", added_en.get("added") == 2, str(added_en))
+
+        zh_out = work / "zh-out.srt"
+        en_out = work / "en-out.srt"
+        bi_out = work / "bi-out.srt"
+        bridge("POST", "/video/edit",
+               {"action": "exportsubtitles", "path": str(zh_out), "track": track1})
+        bridge("POST", "/video/edit",
+               {"action": "exportsubtitles", "path": str(en_out), "track": track2})
+        bi = bridge("POST", "/video/edit",
+                    {"action": "exportsubtitles", "path": str(bi_out), "bilingual": True})
+        zh_text = zh_out.read_text(encoding="utf-8") if zh_out.is_file() else ""
+        en_text = en_out.read_text(encoding="utf-8") if en_out.is_file() else ""
+        bi_text = bi_out.read_text(encoding="utf-8") if bi_out.is_file() else ""
+        ok("按轨导出中文", "你好，世界。" in zh_text and "Hello" not in zh_text, zh_text[:120])
+        ok("按轨导出英文", "Hello, world." in en_text and "你好" not in en_text, en_text[:120])
+        ok("双语导出两条", bi.get("count") == 2 and "你好，世界。" in bi_text
+           and "Hello, world." in bi_text, str(bi) + bi_text[:160])
+        ok("双语每条两行",
+           all(len(block.splitlines()) >= 2 for block in bi_text.strip().split("\n\n")),
+           bi_text[:200])
+
+        rows = bridge("POST", "/video/edit",
+                      {"action": "subtitles", "op": "list", "track": track1}).get("rows") or []
+        ok("字幕列表两行", len(rows) == 2, str(rows)[:200])
+        merged = bridge("POST", "/video/edit",
+                        {"action": "subtitles", "op": "merge", "track": track1, "index": 0})
+        rows2 = bridge("POST", "/video/edit",
+                       {"action": "subtitles", "op": "list", "track": track1}).get("rows") or []
+        ok("合并相邻两条", merged.get("ok") is True and len(rows2) == 1
+           and "你好，世界。第二段。" in rows2[0]["text"], str(rows2))
+        split = bridge("POST", "/video/edit",
+                       {"action": "subtitles", "op": "split", "track": track1, "index": 0})
+        rows3 = bridge("POST", "/video/edit",
+                       {"action": "subtitles", "op": "list", "track": track1}).get("rows") or []
+        ok("拆分一条 → 两条", split.get("ok") is True and len(rows3) == 2, str(rows3))
+        retime = bridge("POST", "/video/edit",
+                        {"action": "subtitles", "op": "retime", "track": track1,
+                         "index": 0, "start": 0.5, "end": 1.5})
+        rows4 = bridge("POST", "/video/edit",
+                       {"action": "subtitles", "op": "list", "track": track1}).get("rows") or []
+        ok("改入出点", retime.get("ok") is True and abs(rows4[0]["start"] - 0.5) < 0.001,
+           str(rows4)[:200])
+        deleted = bridge("POST", "/video/edit",
+                         {"action": "subtitles", "op": "delete", "track": track1,
+                          "id": rows4[0]["id"]})
+        rows5 = bridge("POST", "/video/edit",
+                       {"action": "subtitles", "op": "list", "track": track1}).get("rows") or []
+        ok("删除一条", deleted.get("ok") is True and len(rows5) == 1, str(rows5))
+        renamed = bridge("POST", "/video/edit",
+                         {"action": "subtitles", "op": "rename", "track": track1, "name": "中文"})
+        tracks_now = bridge("POST", "/video/edit",
+                            {"action": "subtitles", "op": "list"}).get("tracks") or []
+        ok("文字轨改名", renamed.get("ok") is True
+           and any(t.get("name") == "中文" for t in tracks_now), str(tracks_now))
+
+        # 真转写：用一个**未装语言包**的语言 → 明确失败（不弹 TCC、不自动下载）。
+        # 系统语言（zh-CN）的包可能已被用户装上（真转写验证），不能假设它没装。
+        probe_lang = "ja-JP"
+        pack = bridge("GET", f"/videopro/transcribe/pack?language={probe_lang}")
+        if pack.get("status") == "installed":
+            ok("语言包检查（跳过：ja-JP 语言包已安装）", True)
+        else:
+            dummy = work / "dummy.mp4"
+            dummy.write_bytes(b"\x00" * 16)
+            started = bridge("POST", "/videopro/transcribe",
+                             {"path": str(dummy), "language": probe_lang})
+            job_id = started.get("id")
+            ok("真转写任务已受理", bool(job_id), str(started))
+            if job_id:
+                final = wait_condition(
+                    "转写任务结束",
+                    lambda: (lambda s: s if s.get("state") in ("done", "failed") else None)(
+                        bridge("GET", f"/videopro/transcribe/status?id={job_id}")), timeout=30)
+                ok("语言包未安装时明确失败并说明原因",
+                   final.get("state") == "failed"
+                   and "language pack" in (final.get("error") or "").lower(),
+                   str(final))
         return 0
     finally:
         try:

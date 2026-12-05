@@ -1030,13 +1030,36 @@ final class VideoEditorStore: ObservableObject {
     // MARK: - 字幕（SRT/VTT ↔ 文字片段）
 
     /// 导入字幕文件：每个 cue 建一个文字片段（可逐条再编辑）。返回 (added, skipped)。
+    /// 默认进第一条文字轨；指定目标（另一条轨 / 新轨）用 `importSubtitles(from:target:)`。
     @discardableResult
     func importSubtitles(from url: URL) -> (added: Int, skipped: Int)? {
+        guard let result = importSubtitles(from: url, target: .firstTextTrack) else { return nil }
+        return (result.added, result.skipped)
+    }
+
+    /// 导入字幕到指定目标（v0.8.96 件 3）：第一条文字轨 / 某条轨 / 新建一条轨。
+    /// 返回 (added, skipped, trackID)。
+    @discardableResult
+    func importSubtitles(from url: URL, target: SubtitleImportTarget)
+        -> (added: Int, skipped: Int, trackID: UUID)? {
         guard let data = try? Data(contentsOf: url),
               let cues = SubtitleCore.parse(data), !cues.isEmpty else { return nil }
-        guard let trackID = project.tracks.first(where: { $0.kind == .text })?.id
-                ?? project.tracks.first?.id else { return nil }
         var next = project
+        let trackID: UUID
+        switch target {
+        case .firstTextTrack:
+            guard let id = next.tracks.first(where: { $0.kind == .text })?.id
+                    ?? next.tracks.first?.id else { return nil }
+            trackID = id
+        case .track(let id):
+            guard next.tracks.contains(where: { $0.id == id }) else { return nil }
+            trackID = id
+        case .newTrack(let name):
+            let track = TimelineCore.Track(kind: .text,
+                                           name: name ?? String(localized: "Subtitles"))
+            next.tracks.append(track)
+            trackID = track.id
+        }
         var added = 0
         var skipped = 0
         for cue in cues {
@@ -1051,26 +1074,154 @@ final class VideoEditorStore: ObservableObject {
                 skipped += 1
             }
         }
-        guard added > 0 else { return (0, skipped) }
+        guard added > 0 else { return (0, skipped, trackID) }
         commit(next)
-        return (added, skipped)
+        return (added, skipped, trackID)
     }
 
     /// 导出文字轨为 SRT（空文本片段跳过）。返回写入的 cue 数。
+    /// - `trackID`：只导出这一条文字轨。
+    /// - `bilingual`：把前两条有内容的文字轨按时间重叠合成双语（原文在上、译文在下）。
+    /// - 都不给：所有文字轨按起点合并（既有行为）。
     @discardableResult
-    func exportSubtitles(to url: URL) -> Int? {
-        let textClips = project.tracks
-            .filter { $0.kind == .text }
-            .flatMap(\.clips)
-            .filter { !($0.text ?? "").isEmpty }
-            .sorted { $0.start < $1.start }
-        guard !textClips.isEmpty else { return nil }
-        let cues = textClips.map {
-            SubtitleCore.Cue(start: $0.start, end: $0.end, text: $0.text ?? "")
+    func exportSubtitles(to url: URL, trackID: UUID? = nil, bilingual: Bool = false) -> Int? {
+        let textTracks = project.tracks.filter { $0.kind == .text }
+        var cues: [SubtitleCore.Cue] = []
+        if let trackID {
+            guard let track = textTracks.first(where: { $0.id == trackID }) else { return nil }
+            cues = subtitleCues(in: track)
+        } else if bilingual {
+            let withContent = textTracks.filter { !subtitleCues(in: $0).isEmpty }
+            guard withContent.count >= 2 else { return nil }
+            cues = SubtitleCore.mergeBilingual(primary: subtitleCues(in: withContent[0]),
+                                               secondary: subtitleCues(in: withContent[1]))
+        } else {
+            cues = textTracks.flatMap { subtitleCues(in: $0) }.sorted { $0.start < $1.start }
         }
+        guard !cues.isEmpty else { return nil }
         let srt = SubtitleCore.encode(cues, as: .srt)
         guard (try? srt.write(to: url, atomically: true, encoding: .utf8)) != nil else { return nil }
         return cues.count
+    }
+
+    private func subtitleCues(in track: TimelineCore.Track) -> [SubtitleCore.Cue] {
+        track.clips
+            .filter { !($0.text ?? "").isEmpty }
+            .sorted { $0.start < $1.start }
+            .map { SubtitleCore.Cue(start: $0.start, end: $0.end, text: $0.text ?? "") }
+    }
+
+    // MARK: - 字幕列表（v0.8.96 件 3）
+
+    var textTracks: [TimelineCore.Track] {
+        project.tracks.filter { $0.kind == .text }
+    }
+
+    /// 一条文字轨上的字幕行（按起点排序）。
+    func subtitleRows(trackID: UUID) -> [SubtitleRow] {
+        guard let track = project.tracks.first(where: { $0.id == trackID }) else { return [] }
+        return track.clips
+            .filter { !($0.text ?? "").isEmpty }
+            .sorted { $0.start < $1.start }
+            .map { SubtitleRow(id: $0.id, start: $0.start, end: $0.end, text: $0.text ?? "") }
+    }
+
+    /// 改一行（时间 / 文字）。返回是否落轨。
+    @discardableResult
+    func updateSubtitleRow(trackID: UUID, rowID: UUID,
+                           start: TimeInterval? = nil, end: TimeInterval? = nil,
+                           text: String? = nil) -> Bool {
+        guard let updated = TimelineCore.updateClip(in: project, clipID: rowID, { clip in
+            if let start { clip.start = max(0, start) }
+            if let end { clip.duration = max(0.2, end - clip.start) }
+            if let text {
+                clip.text = text
+                clip.label = String(text.prefix(12)).replacingOccurrences(of: "\n", with: " ")
+            }
+        }) else { return false }
+        commit(updated)
+        return true
+    }
+
+    /// 合并第 `index` 与下一条。
+    @discardableResult
+    func mergeSubtitleRows(trackID: UUID, at index: Int) -> Bool {
+        let rows = subtitleRows(trackID: trackID)
+        guard let merged = SubtitleEditingCore.merge(rows, at: index) else { return false }
+        let first = merged[index]
+        let removedID = rows[index + 1].id
+        // 先摘掉后一条再拉长前一条：upsertClip 拒绝重叠，顺序反了会被自己挡下。
+        var next = project
+        next.tracks = next.tracks.map { track in
+            var copy = track
+            copy.clips.removeAll { $0.id == removedID }
+            return copy
+        }
+        guard let updated = TimelineCore.updateClip(in: next, clipID: first.id, { clip in
+            clip.start = first.start
+            clip.duration = max(0.2, first.end - first.start)
+            clip.text = first.text
+            clip.label = String(first.text.prefix(12)).replacingOccurrences(of: "\n", with: " ")
+        }) else { return false }
+        commit(updated)
+        return true
+    }
+
+    /// 拆分第 `index` 条（文字与时间按字符比例；新片段沿用原样式）。
+    @discardableResult
+    func splitSubtitleRow(trackID: UUID, at index: Int) -> Bool {
+        let rows = subtitleRows(trackID: trackID)
+        guard rows.indices.contains(index),
+              let split = SubtitleEditingCore.split(rows, at: index) else { return false }
+        let left = split[index]
+        let right = split[index + 1]
+        guard let updated = TimelineCore.updateClip(in: project, clipID: left.id, { clip in
+            clip.duration = max(0.2, left.end - clip.start)
+            clip.text = left.text
+            clip.label = String(left.text.prefix(12)).replacingOccurrences(of: "\n", with: " ")
+        }) else { return false }
+        var next = updated
+        guard let trackIndex = next.tracks.firstIndex(where: { $0.id == trackID }) else { return false }
+        let sourceStyle = next.tracks[trackIndex].clips.first { $0.id == left.id }?.titleStyle
+        // 右侧不越过下一条（避免制造重叠）；越不过就不拆。
+        var rightEnd = right.end
+        if index + 1 < rows.count {
+            rightEnd = min(rightEnd, rows[index + 1].start - 0.05)
+        }
+        guard rightEnd > right.start + 0.2 else { return false }
+        var newClip = TimelineCore.Clip(start: right.start,
+                                        duration: rightEnd - right.start,
+                                        sourceURL: nil,
+                                        label: String(right.text.prefix(12))
+                                            .replacingOccurrences(of: "\n", with: " "),
+                                        text: right.text)
+        newClip.titleStyle = sourceStyle
+        next.tracks[trackIndex].clips.append(newClip)
+        commit(next)
+        return true
+    }
+
+    /// 删一行。
+    @discardableResult
+    func deleteSubtitleRow(trackID: UUID, rowID: UUID) -> Bool {
+        guard let trackIndex = project.tracks.firstIndex(where: { $0.id == trackID }),
+              project.tracks[trackIndex].clips.contains(where: { $0.id == rowID }) else {
+            return false
+        }
+        var next = project
+        next.tracks[trackIndex].clips.removeAll { $0.id == rowID }
+        commit(next)
+        return true
+    }
+
+    /// 给文字轨改名（主轨 / 译轨）。
+    @discardableResult
+    func renameTextTrack(_ trackID: UUID, to name: String) -> Bool {
+        guard let index = project.tracks.firstIndex(where: { $0.id == trackID }) else { return false }
+        var next = project
+        next.tracks[index].name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        commit(next)
+        return true
     }
 
     /// 把素材插到对应轨道（视频→主视频轨，音频→第一条音频轨），起点=播放头

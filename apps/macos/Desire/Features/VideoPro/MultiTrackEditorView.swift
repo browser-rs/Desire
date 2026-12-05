@@ -130,18 +130,25 @@ struct MultiTrackEditorView: View {
             Button(String(localized: "Add Text")) { store.addTextClip() }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-            Button(String(localized: "Import Subtitles…")) { importSubtitles() }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .help(String(localized: "Create text clips from an SRT/VTT file"))
+            Menu("Import Subtitles…") {
+                Button("Into the Current Track…") { importSubtitles(newTrack: false) }
+                Button("As a New Track…") { importSubtitles(newTrack: true) }
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help(String(localized: "Create text clips from an SRT/VTT/ASS file"))
             Button(String(localized: "Generate Subtitles…")) { generateSubtitles() }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .help(String(localized: "Transcribe the first video clip on-device and add subtitle clips"))
-            Button(String(localized: "Export Subtitles…")) { exportSubtitles() }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .help(String(localized: "Write the text track as an SRT file"))
+            Menu("Export Subtitles…") {
+                Button("Current Track…") { exportSubtitles(scope: .currentTrack) }
+                Button("All Tracks (Merged)…") { exportSubtitles(scope: .all) }
+                Button("Bilingual (First Two Tracks)…") { exportSubtitles(scope: .bilingual) }
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help(String(localized: "Write subtitles as an SRT file"))
             CanvasMenu(store: store)
             Button {
                 store.addMarkerAtPlayhead()
@@ -532,6 +539,11 @@ struct MultiTrackEditorView: View {
                     if clip.sourceURL != nil && track.kind == .video {
                         Divider()
                         FramingInspector(store: store, clip: clip)
+                    }
+                    // 字幕列表（v0.8.96 件 3）：选中文字片段时列出整条文字轨
+                    if clip.text != nil {
+                        Divider()
+                        SubtitleListEditor(store: store, trackID: track.id, trackName: track.name)
                     }
                     // 标题设计器（v0.8.89）：文字片段
                     if clip.text != nil {
@@ -935,21 +947,52 @@ struct MultiTrackEditorView: View {
         }
     }
 
-    private func importSubtitles() {
+    /// 当前文字轨：选中片段所在轨（文字轨）优先，否则第一条文字轨。
+    private var currentTextTrackID: UUID? {
+        if let (track, _) = store.selectedClip, track.kind == .text {
+            return track.id
+        }
+        return store.textTracks.first?.id
+    }
+
+    private enum SubtitleExportScope {
+        case currentTrack
+        case all
+        case bilingual
+    }
+
+    private func importSubtitles(newTrack: Bool) {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
-        if let type = UTType(filenameExtension: "srt") { panel.allowedContentTypes = [type] }
+        panel.allowedContentTypes = ["srt", "vtt", "ass"].compactMap {
+            UTType(filenameExtension: $0)
+        }
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        store.importSubtitles(from: url)
+        let target: SubtitleImportTarget
+        if newTrack {
+            target = .newTrack(named: url.deletingPathExtension().lastPathComponent)
+        } else if let id = currentTextTrackID {
+            target = .track(id)
+        } else {
+            target = .firstTextTrack
+        }
+        _ = store.importSubtitles(from: url, target: target)
     }
 
-    private func exportSubtitles() {
+    private func exportSubtitles(scope: SubtitleExportScope) {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "\(store.project.title).srt"
         if let type = UTType(filenameExtension: "srt") { panel.allowedContentTypes = [type] }
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        _ = store.exportSubtitles(to: url)
+        switch scope {
+        case .currentTrack:
+            _ = store.exportSubtitles(to: url, trackID: currentTextTrackID)
+        case .all:
+            _ = store.exportSubtitles(to: url)
+        case .bilingual:
+            _ = store.exportSubtitles(to: url, bilingual: true)
+        }
     }
 
     private func saveProject() {

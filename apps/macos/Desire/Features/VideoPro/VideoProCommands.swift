@@ -265,22 +265,36 @@ enum VideoProCommands {
                     return ["error": "addsubtitles needs path (.srt/.vtt/.ass)"]
                 }
                 let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
-                guard let result = store.importSubtitles(from: url) else {
+                let target: SubtitleImportTarget
+                if body["newTrack"] as? Bool == true {
+                    target = .newTrack(named: body["name"] as? String)
+                } else if let id = Self.textTrackID(body["track"], store: store) {
+                    target = .track(id)
+                } else {
+                    target = .firstTextTrack
+                }
+                guard let result = store.importSubtitles(from: url, target: target) else {
                     return ["error": "No subtitle cues parsed from \(url.lastPathComponent)"]
                 }
                 guard result.added > 0 else {
                     return ["error": "All cues overlap existing clips"]
                 }
-                return ["ok": true, "added": result.added, "skipped": result.skipped]
+                return ["ok": true, "added": result.added, "skipped": result.skipped,
+                        "track": result.trackID.uuidString]
             case "exportsubtitles":
                 guard let path = body["path"] as? String, !path.isEmpty else {
                     return ["error": "exportsubtitles needs path (.srt)"]
                 }
                 let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
-                guard let count = store.exportSubtitles(to: url) else {
+                let trackID = Self.textTrackID(body["track"], store: store)
+                guard let count = store.exportSubtitles(
+                    to: url, trackID: trackID,
+                    bilingual: body["bilingual"] as? Bool ?? false) else {
                     return ["error": "No text clips to export"]
                 }
                 return ["ok": true, "path": url.path, "count": count]
+            case "subtitles":
+                return try Self.subtitlesOp(body, store: store)
             case "draft":
                 switch (body["op"] as? String) ?? "status" {
                 case "save":
@@ -476,6 +490,7 @@ enum VideoProCommands {
         "titlestyle", "audionorm", "duck", "speedramp", "marker", "ripple",
         "roll", "slip", "proxy", "exportpreset", "exportqueue", "transition",
         "track", "play", "zoom", "undo", "export", "addsubtitles", "exportsubtitles",
+        "subtitles",
         "draft", "save", "load", "canvas", "addimage", "freeze", "reverse", "loudness",
         "recipe", "exportsegments",
     ]
@@ -1620,6 +1635,82 @@ enum VideoProCommands {
             result["path"] = url.path
         }
         return result
+    }
+
+    /// 轨道引用：UUID 或轨道名（v0.8.96 件 3）。
+    private static func textTrackID(_ raw: Any?, store: VideoEditorStore) -> UUID? {
+        guard let s = raw as? String, !s.isEmpty else { return nil }
+        if let id = UUID(uuidString: s) { return id }
+        return store.textTracks.first { $0.name == s }?.id
+    }
+
+    /// 字幕列表命令（v0.8.96 件 3）：list / merge / split / retime / delete / rename。
+    private static func subtitlesOp(_ body: [String: Any], store: VideoEditorStore) throws -> [String: Any] {
+        let op = (body["op"] as? String)?.lowercased() ?? "list"
+        let tracks = store.textTracks.map { track -> [String: Any] in
+            ["id": track.id.uuidString, "name": track.name,
+             "count": store.subtitleRows(trackID: track.id).count]
+        }
+        guard let trackID = Self.textTrackID(body["track"], store: store)
+                ?? store.textTracks.first?.id else {
+            return ["ok": true, "tracks": tracks, "rows": []]
+        }
+        switch op {
+        case "list":
+            let rows = store.subtitleRows(trackID: trackID).map { row -> [String: Any] in
+                ["id": row.id.uuidString, "start": row.start, "end": row.end, "text": row.text]
+            }
+            return ["ok": true, "tracks": tracks, "track": trackID.uuidString, "rows": rows]
+        case "merge":
+            guard let index = body["index"] as? Int else {
+                throw VideoProError(message: "subtitles merge needs index")
+            }
+            guard store.mergeSubtitleRows(trackID: trackID, at: index) else {
+                throw VideoProError(message: "cannot merge at index \(index)")
+            }
+            return ["ok": true, "count": store.subtitleRows(trackID: trackID).count]
+        case "split":
+            guard let index = body["index"] as? Int else {
+                throw VideoProError(message: "subtitles split needs index")
+            }
+            guard store.splitSubtitleRow(trackID: trackID, at: index) else {
+                throw VideoProError(message: "cannot split at index \(index)")
+            }
+            return ["ok": true, "count": store.subtitleRows(trackID: trackID).count]
+        case "retime":
+            guard let index = body["index"] as? Int else {
+                throw VideoProError(message: "subtitles retime needs index")
+            }
+            let rows = store.subtitleRows(trackID: trackID)
+            guard rows.indices.contains(index) else {
+                throw VideoProError(message: "no subtitle row at \(index)")
+            }
+            let start = Self.number(body["start"]) ?? rows[index].start
+            let end = Self.number(body["end"]) ?? rows[index].end
+            guard store.updateSubtitleRow(trackID: trackID, rowID: rows[index].id,
+                                          start: start, end: end) else {
+                throw VideoProError(message: "retime rejected (overlap or bad range)")
+            }
+            return ["ok": true]
+        case "delete":
+            guard let id = Self.uuid(body["id"]) else {
+                throw VideoProError(message: "subtitles delete needs id")
+            }
+            guard store.deleteSubtitleRow(trackID: trackID, rowID: id) else {
+                throw VideoProError(message: "no such subtitle row")
+            }
+            return ["ok": true, "count": store.subtitleRows(trackID: trackID).count]
+        case "rename":
+            guard let name = body["name"] as? String else {
+                throw VideoProError(message: "subtitles rename needs name")
+            }
+            guard store.renameTextTrack(trackID, to: name) else {
+                throw VideoProError(message: "no such track")
+            }
+            return ["ok": true]
+        default:
+            throw VideoProError(message: "subtitles op must be list|merge|split|retime|delete|rename")
+        }
     }
 
     private static func trackOp(_ body: [String: Any], store: VideoEditorStore) throws -> [String: Any] {

@@ -37,16 +37,17 @@ nonisolated enum SubtitleCueBuilder {
                 cursor = clauseEnd
             }
         }
-        // 相邻短片段合并（同一段切出来的，间隔小）。
+        // 相邻片段合并：转写结果常是词/字级片段（每个都带自己的时间范围），
+        // 要按**强标点**断句（。！？；!?;），逗号留在句内；超长/超宽另切。
+        let strongTerminators: Set<Character> = ["。", "！", "？", "；", ".", "!", "?", ";"]
         var merged: [(start: TimeInterval, end: TimeInterval, text: String)] = []
         for piece in pieces {
             if let last = merged.last,
                piece.start - last.end < 0.35,
-               piece.end - last.start <= maxDuration,
+               piece.end - last.start <= maxDuration + 1.5,
                last.text.count + piece.text.count <= maxLineCharacters * maxLines,
-               // 只合并"过短"的片段（否则相邻完整句子会被并成一条）。
-               last.end - last.start < minDuration || piece.end - piece.start < minDuration {
-                merged[merged.count - 1] = (last.start, piece.end, last.text + " " + piece.text)
+               !(last.text.last.map { strongTerminators.contains($0) } ?? false) {
+                merged[merged.count - 1] = (last.start, piece.end, join(last.text, piece.text))
             } else {
                 merged.append(piece)
             }
@@ -55,7 +56,7 @@ nonisolated enum SubtitleCueBuilder {
         for piece in merged {
             let duration = piece.end - piece.start
             let parts = max(1, Int(ceil(duration / maxDuration)))
-            let texts = splitEvenly(piece.text, into: parts)
+            let texts = splitAtPunctuation(piece.text, parts: parts)
             let slice = duration / Double(parts)
             for (index, text) in texts.enumerated() {
                 let start = piece.start + slice * Double(index)
@@ -78,11 +79,82 @@ nonisolated enum SubtitleCueBuilder {
                                           end: max(cue.start + 0.2, end),
                                           text: cue.text))
         }
-        return fixed
+        // 仍超长的 cue：优先在标点处切（避免切在词中间），没有标点按字符中点。
+        var result: [SubtitleCore.Cue] = []
+        let punctuation: Set<Character> = ["，", "、", ",", "；", ";", "：", ":"]
+        for cue in fixed {
+            guard cue.end - cue.start > maxDuration else {
+                result.append(cue)
+                continue
+            }
+            let chars = Array(cue.text)
+            let limit = max(1, Int(Double(chars.count) * 0.9))
+            var splitAt = -1
+            if chars.count > 1 {
+                for index in stride(from: limit, through: 1, by: -1)
+                where punctuation.contains(chars[index - 1]) {
+                    splitAt = index
+                    break
+                }
+            }
+            if splitAt <= 0 { splitAt = chars.count / 2 }
+            let left = String(chars[0..<max(0, splitAt)])
+                .trimmingCharacters(in: .whitespaces)
+            let right = String(chars[min(chars.count, splitAt)...])
+                .trimmingCharacters(in: .whitespaces)
+            guard !left.isEmpty, !right.isEmpty else {
+                result.append(cue)
+                continue
+            }
+            let ratio = Double(splitAt) / Double(max(1, chars.count))
+            let mid = cue.start + (cue.end - cue.start) * ratio
+            result.append(SubtitleCore.Cue(start: cue.start, end: mid, text: left))
+            result.append(SubtitleCore.Cue(start: mid + 0.05, end: cue.end, text: right))
+        }
+        return result
+    }
+
+    /// 拼接片段：任一侧是 CJK 就不加空格（转写结果是词/字级）。
+    static func join(_ left: String, _ right: String) -> String {
+        let cjkRange: ClosedRange<UInt32> = 0x3400...0x9FFF
+        let leftCJK = left.unicodeScalars.last.map { cjkRange.contains($0.value) } ?? false
+        let rightCJK = right.unicodeScalars.first.map { cjkRange.contains($0.value) } ?? false
+        if leftCJK || rightCJK {
+            // 转写 token 自带前导/尾随空格（"你好" + " ，这是"）——CJK 拼接时清掉。
+            return left.trimmingCharacters(in: .whitespaces)
+                + right.trimmingCharacters(in: .whitespaces)
+        }
+        return left + " " + right
     }
 
     static func normalize(_ text: String) -> String {
-        text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        let collapsed = text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        // 转写引擎会给中文标点加空格（"你好 ，这是"）：CJK/标点之间的空格去掉，
+        // 拉丁与 CJK 交界处的空格保留（"Desire 浏览器"）。
+        let cjkRange: ClosedRange<UInt32> = 0x3400...0x9FFF
+        let punctuation: Set<Character> = ["，", "。", "！", "？", "；", "：", "、",
+                                           ",", ".", "!", "?", ";", ":"]
+        func isCJK(_ ch: Character) -> Bool {
+            ch.unicodeScalars.allSatisfy { cjkRange.contains($0.value) }
+        }
+        let chars = Array(collapsed)
+        var out = ""
+        for index in chars.indices {
+            let ch = chars[index]
+            if ch == " " {
+                let prev = index > 0 ? chars[index - 1] : nil
+                let next = index + 1 < chars.count ? chars[index + 1] : nil
+                let prevAdjacent = prev.map { isCJK($0) || punctuation.contains($0) } ?? false
+                let nextAdjacent = next.map { isCJK($0) || punctuation.contains($0) } ?? false
+                if prevAdjacent && nextAdjacent { continue }
+                if prev.map({ punctuation.contains($0) }) == true { continue }
+                if next.map({ punctuation.contains($0) }) == true { continue }
+                out.append(" ")
+            } else {
+                out.append(ch)
+            }
+        }
+        return out.trimmingCharacters(in: .whitespaces)
     }
 
     /// 按句读切分（中英文标点）；标点留在句尾。
@@ -101,6 +173,45 @@ nonisolated enum SubtitleCueBuilder {
         let tail = current.trimmingCharacters(in: .whitespaces)
         if !tail.isEmpty { out.append(tail) }
         return out
+    }
+
+    /// 超长段优先在标点处切（避免切在词中间）；标点不在合理范围内才退回均分。
+    static func splitAtPunctuation(_ text: String, parts: Int) -> [String] {
+        guard parts > 1 else { return [text] }
+        let chars = Array(text)
+        let punctuation: Set<Character> = ["，", "、", ",", "；", ";", "。", "！", "？", ".", "!", "?"]
+        var remaining = chars[...]
+        var out: [String] = []
+        var left = parts
+        while left > 1 {
+            let target = Int((Double(remaining.count) / Double(left)).rounded())
+            let lower = max(1, Int(Double(target) * 0.5))
+            let upper = min(remaining.count - 1, Int(Double(target) * 1.5))
+            var splitAt = -1
+            if upper >= lower {
+                for distance in 0...(upper - lower) {
+                    let after = target + distance
+                    if after <= upper, punctuation.contains(remaining[after - 1]) {
+                        splitAt = after
+                        break
+                    }
+                    let before = target - distance
+                    if before >= lower, punctuation.contains(remaining[before - 1]) {
+                        splitAt = before
+                        break
+                    }
+                }
+            }
+            guard splitAt > 0, splitAt < remaining.count else { break }
+            let piece = String(remaining[..<splitAt]).trimmingCharacters(in: .whitespaces)
+            if !piece.isEmpty { out.append(piece) }
+            remaining = remaining[splitAt...]
+            left -= 1
+        }
+        let tail = String(remaining).trimmingCharacters(in: .whitespaces)
+        if !tail.isEmpty { out.append(tail) }
+        if out.count == parts { return out }
+        return splitEvenly(text, into: parts)
     }
 
     /// 把一段文字均分成 n 份（拉丁按词、CJK 按字符），用于超过 maxDuration 的长段。

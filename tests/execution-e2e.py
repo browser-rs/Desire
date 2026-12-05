@@ -1313,6 +1313,10 @@ def main():
         def window_count():
             return len(windows_live())
 
+        # 前置：新标签页窗口没有挂载 webview，`/agent/windows` 的 windowVisible
+        # 会误报 false（AGENTS 已记录）——先导航到一个真实页面让窗口可判。
+        bridge("POST", "/navigate", {"url": f"http://127.0.0.1:{FAKE_PORT}/"})
+        time.sleep(1.5)
         wins_before = window_count()
         # 回合 A 里新窗口一开就是 key → deliveryTarget 立刻切到新窗口的会话，
         # /agent/trace 跟着走。先记下**当前**（用户窗口）会话 id，事后按 id

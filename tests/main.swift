@@ -3855,6 +3855,20 @@ func testSubtitleCueBuilder() {
         TranscriptionSegment(start: 2, end: 5, text: "Two."),
     ])
     check("字幕：消除重叠", overlap.count == 2 && overlap[0].end <= overlap[1].start + 0.001)
+    // 词/字级片段（真实转写形态）：强标点断句、逗号留在句内、CJK 不加空格。
+    let tokens = [
+        TranscriptionSegment(start: 0.0, end: 0.4, text: "你好"),
+        TranscriptionSegment(start: 0.4, end: 0.8, text: "，"),
+        TranscriptionSegment(start: 0.8, end: 1.2, text: "这是"),
+        TranscriptionSegment(start: 1.2, end: 1.6, text: "测试"),
+        TranscriptionSegment(start: 1.6, end: 1.8, text: "。"),
+    ]
+    let tokenCues = SubtitleCueBuilder.cues(from: tokens)
+    check("字幕：词级片段并成一句", tokenCues.count == 1)
+    eq("字幕：CJK 拼接无空格", tokenCues.first?.text, "你好，这是测试。")
+    eq("字幕：中文标点前后去空格",
+       SubtitleCueBuilder.normalize("你好 ，这是 Desire 浏览器 的 测试 ， 今天"),
+       "你好，这是 Desire 浏览器的测试，今天")
 }
 testSubtitleCueBuilder()
 

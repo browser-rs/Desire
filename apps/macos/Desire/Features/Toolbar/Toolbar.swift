@@ -519,14 +519,17 @@ struct Toolbar: View {
         .padding(.horizontal, 8)
         .frame(height: 30)
         .background(
+            // v0.8.95：输入框要"看得出来"。旧版用 controlBackgroundColor，在
+            // `.bar` 材质上两种主题里几乎同色（用户反馈"背景没了"）——改成
+            // 跟随主题的浅填充 + 细描边：浅色下淡灰、深色下淡白，都看得见。
             Capsule()
-                .fill(isUrlFocused ? appAccent.opacity(0.08) : Color(nsColor: .controlBackgroundColor))
+                .fill(isUrlFocused ? appAccent.opacity(0.10) : Color.primary.opacity(0.06))
                 .overlay(
                     Capsule()
                         .strokeBorder(
-                            isUrlFocused ? appAccent.opacity(0.4) :
-                            tab.isIncognito ? Color.purple.opacity(0.3) :
-                            Color.clear, lineWidth: 0.5)
+                            isUrlFocused ? appAccent.opacity(0.45) :
+                            tab.isIncognito ? Color.purple.opacity(0.35) :
+                            Color.primary.opacity(0.12), lineWidth: 0.5)
                 )
                 .animation(.transitionNormal, value: isUrlFocused)
         )

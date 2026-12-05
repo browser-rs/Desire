@@ -277,6 +277,8 @@ Agent 工具 `transcribeVideo {path, language}`（在视频旁写出 SRT）。
 
 **进度（2026-12-05）**：件 1–6、8、9 已落地并各自验证、独立提交；**件 7（视频自动字幕）等你配合一次**——首次要下载语言包，系统弹窗需要你点同意，我不代为触发。锁屏期间无法验证的项（MUSCLE12 借前台、提醒/日历 TCC 块、perf-probe 的前台口径）留到你回来复测。
 
+**最终闸门（2026-12-05）**：harness **4950/0**；`update-e2e` **37/37**（最终 Debug 产物）；Debug clean 与 Release clean **零警告**；`cargo build` / `cargo fmt --check` / `cargo test -p desire-api` 通过；封闭实例与偏好基线核对无变化。待复测：`perf-probe`（需要解锁/前台）、MUSCLE12 借用、提醒/日历 TCC 四块。
+
 
 用户 2026-12-05 审定："开始"。
 

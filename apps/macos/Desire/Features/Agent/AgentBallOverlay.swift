@@ -629,9 +629,9 @@ private struct AgentBallHub: View {
                                 // 与首行格子的圆心齐平。
                                 .padding(.top, cellSize / 2 - 5)
                             VStack(spacing: 10) {
-                                ForEach(rows.indices, id: \.self) { row in
+                                ForEach(Array(rows.enumerated()), id: \.offset) { _, rowItems in
                                     HStack(spacing: 8) {
-                                        ForEach(rows[row]) { capability in
+                                        ForEach(rowItems) { capability in
                                             hubCell(state.slots.firstIndex(of: capability) ?? 0, capability)
                                         }
                                     }

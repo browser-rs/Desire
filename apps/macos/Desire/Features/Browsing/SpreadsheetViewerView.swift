@@ -395,7 +395,7 @@ struct SpreadsheetViewerView: View {
             Color.clear
                 .frame(width: 34, alignment: .trailing)
                 .padding(.trailing, 4)
-            ForEach(buffer.headers.indices, id: \.self) { col in
+            ForEach(Array(buffer.headers.enumerated()), id: \.offset) { col, header in
                 Button {
                     if sortColumn == col {
                         sortAscending.toggle()
@@ -405,7 +405,7 @@ struct SpreadsheetViewerView: View {
                     }
                 } label: {
                     HStack(spacing: 3) {
-                        Text(buffer.headers[col].isEmpty ? " " : buffer.headers[col])
+                        Text(header.isEmpty ? " " : header)
                             .font(.system(size: 11, weight: .semibold))
                             .lineLimit(1)
                         Image(systemName: sortColumn == col
@@ -440,8 +440,8 @@ struct SpreadsheetViewerView: View {
                 }
                 .padding(.trailing, 4)
                 .clipped()
-            ForEach(cells.indices, id: \.self) { col in
-                cellView(buffer, row: rowIndex, col: col, value: cells[col])
+            ForEach(Array(cells.enumerated()), id: \.offset) { col, value in
+                cellView(buffer, row: rowIndex, col: col, value: value)
                 Divider().opacity(0.3)
             }
         }

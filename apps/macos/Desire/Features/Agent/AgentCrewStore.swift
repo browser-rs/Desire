@@ -728,7 +728,7 @@ final class AgentCrewStore: ObservableObject {
 
     @discardableResult
     func cancel(taskIndex: Int) -> String {
-        guard let c = crew, c.tasks.indices.contains(taskIndex) else { return "No such task index" }
+        guard let c = crew, c.tasks.indices.contains(taskIndex) else { return "Error: No such task index" }
         let t = c.tasks[taskIndex]
         // worker 串行跑在同一个父 Task 里，没有独立句柄可 cancel；停止靠
         // state 标志（runWorker 每轮/每个流事件都会检查），这里立刻置位。

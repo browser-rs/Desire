@@ -143,10 +143,9 @@ struct CheckUpdatesRow: View {
                         SettingsCapsuleButton(installButtonTitle, isDisabled: busy) {
                             checker.installNow()
                         }
-                    } else {
-                        SettingsCapsuleButton("View Release") {
-                            NSWorkspace.shared.open(checker.releasePageURL ?? UpdateChecker.releasesURL)
-                        }
+                    }
+                    SettingsCapsuleButton("View Release") {
+                        NSWorkspace.shared.open(checker.releasePageURL ?? UpdateChecker.releasesURL)
                     }
                 }
                 // 版本号用胶囊展示（不翻译）

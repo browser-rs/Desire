@@ -131,7 +131,7 @@ struct AgentBallSettingsView: View {
                 SettingsRowDivider()
                 // 全能力排序表（v7 顺序表模型）：前 4 = 主盘 2×2，其余 =
                 // ⌄ 全览的展示顺序。↑↓ 整体 move，主盘成员随位置变化。
-                ForEach(ball.slots.indices, id: \.self) { index in
+                ForEach(Array(ball.slots.enumerated()), id: \.offset) { index, _ in
                     capabilityRow(index)
                     if index < ball.slots.count - 1 {
                         SettingsRowDivider()

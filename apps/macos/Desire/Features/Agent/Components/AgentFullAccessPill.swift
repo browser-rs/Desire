@@ -97,7 +97,7 @@ struct AgentFullAccessPill: View {
                 if isSelected {
                     Image(systemName: "checkmark")
                         .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(.tint)
                 }
             }
             .padding(.horizontal, 9)

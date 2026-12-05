@@ -464,7 +464,7 @@ struct AgentSettingsSection: View {
                 icon: "person.badge.checkmark"
             ) {
                 VStack(alignment: .leading, spacing: 8) {
-                    ForEach(store.outputRules.indices, id: \.self) { idx in
+                    ForEach(Array(store.outputRules.enumerated()), id: \.offset) { idx, rule in
                         HStack(spacing: 8) {
                             Image(systemName: "text.line.first.and.arrow.point.forward")
                                 .font(.system(size: 10))
@@ -472,13 +472,17 @@ struct AgentSettingsSection: View {
                             TextField(
                                 String(localized: "e.g. Always answer in Chinese"),
                                 text: Binding(
-                                    get: { store.outputRules[idx] },
-                                    set: { store.outputRules[idx] = $0 }
+                                    get: { rule },
+                                    set: { newValue in
+                                        guard idx < store.outputRules.count else { return }
+                                        store.outputRules[idx] = newValue
+                                    }
                                 )
                             )
                             .textFieldStyle(.plain)
                             .font(.system(size: 12))
                             Button {
+                                guard idx < store.outputRules.count else { return }
                                 store.outputRules.remove(at: idx)
                             } label: {
                                 Image(systemName: "minus.circle")

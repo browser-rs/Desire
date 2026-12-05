@@ -22,7 +22,7 @@ struct WhiteboardSnapshotView: View {
                             .font(.system(size: 9, weight: .bold, design: .monospaced))
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
-                            .background(Capsule().fill(Color.accentColor.opacity(0.14)))
+                            .background(Capsule().fill(.tint.opacity(0.14)))
                         if let title = block.title {
                             Text(title)
                                 .font(.system(size: 11, weight: .semibold))

@@ -26,6 +26,12 @@ import Security
 final class UpdateChecker: NSObject, ObservableObject {
     static let shared = UpdateChecker()
 
+    /// 横幅的"关闭"跨重启记住（v0.8.95 件 3）：旧版只在内存，重启后又弹。
+    private override init() {
+        super.init()
+        dismissedTag = AppPrefs.defaults.string(forKey: Self.dismissedTagKey)
+    }
+
     @Published private(set) var latestTag: String?
     @Published private(set) var releasePageURL: URL?
     @Published private(set) var lastCheckResult: CheckResult?
@@ -65,6 +71,9 @@ final class UpdateChecker: NSObject, ObservableObject {
 
     func dismissBanner() {
         dismissedTag = latestTag
+        if let tag = latestTag {
+            AppPrefs.defaults.set(tag, forKey: Self.dismissedTagKey)
+        }
     }
 
     /// 只有装在 /Applications 的正式包才可自更新（DerivedData 调试包
@@ -466,6 +475,7 @@ final class UpdateChecker: NSObject, ObservableObject {
             state["installMethod"] = method
         }
         if let estimatedBytes { state["estimatedBytes"] = estimatedBytes }
+        if let dismissedTag { state["dismissedTag"] = dismissedTag }
         switch installState {
         case .idle: state["installState"] = "idle"
         case .downloading: state["installState"] = "downloading"
@@ -502,6 +512,7 @@ final class UpdateChecker: NSObject, ObservableObject {
     }
 
     private static let seenTagKey = "update.seenTag"
+    private static let dismissedTagKey = "update.dismissedTag"
     /// 发布页（设置里的“查看发布页”按钮也要用，所以不是 private）。
     static let releasesURL = URL(string: "https://github.com/browser-rs/Desire/releases/latest")!
     /// E2E/调试：defaults write me.siwi.Desire update.apiURL <url> 覆盖
@@ -512,16 +523,41 @@ final class UpdateChecker: NSObject, ObservableObject {
 
     private static let log = Log.app
     private var checkTask: Task<Void, Never>?
+    private var recheckTask: Task<Void, Never>?
     private var lastCheckAt: Date?
+
+    /// 常开时的复查间隔（v0.8.95 件 3，默认 6 小时；E2E 用
+    /// `update.recheckSeconds` 调小）。
+    private static var recheckInterval: TimeInterval {
+        let raw = AppPrefs.defaults.double(forKey: "update.recheckSeconds")
+        return raw > 0 ? raw : 6 * 3600
+    }
 
     func checkIfNeeded() {
         // 通知委托由 NotificationRouter 统一安装（app init 时），点击经它转发
-        // 回 handleTap。
-        startCheck()
+        // 回 handleTap。启动查一次 + 常开期间定时复查（v0.8.95 件 3）。
+        startCheck(force: false)
+        startPeriodicRechecks()
     }
 
-    func startCheck() {
+    private func startPeriodicRechecks() {
+        guard recheckTask == nil else { return }
+        recheckTask = Task { [weak self] in
+            while !Task.isCancelled {
+                let interval = Self.recheckInterval
+                try? await Task.sleep(for: .seconds(interval))
+                guard !Task.isCancelled, let self else { break }
+                // 间隔本身就是节流；不能再被 60 秒的"重复检查"闸挡掉。
+                self.startCheck(force: true)
+            }
+        }
+    }
+
+    /// `force = false` 时 60 秒内的重复检查直接复用结果（`lastCheckAt` 此前
+    /// 只写不读，是死代码）。
+    func startCheck(force: Bool = true) {
         guard checkTask == nil else { return }
+        if !force, let last = lastCheckAt, Date().timeIntervalSince(last) < 60 { return }
         lastCheckAt = Date()
         checkTask = Task { [weak self] in
             await self?.check()

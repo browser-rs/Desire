@@ -211,13 +211,13 @@ struct AgentStatsView: View {
             Array(items[start..<min(start + columns, items.count)])
         }
         return VStack(alignment: .leading, spacing: 0) {
-            ForEach(rows.indices, id: \.self) { rowIndex in
+            ForEach(Array(rows.enumerated()), id: \.offset) { rowIndex, rowItems in
                 HStack(spacing: 0) {
-                    ForEach(rows[rowIndex].indices, id: \.self) { index in
+                    ForEach(Array(rowItems.enumerated()), id: \.offset) { index, item in
                         if index > 0 {
                             Divider().frame(height: 30)
                         }
-                        statCell(rows[rowIndex][index])
+                        statCell(item)
                     }
                 }
                 if rowIndex < rows.count - 1 {

@@ -151,7 +151,7 @@ struct ReaderView: View {
                         .help("Read Aloud")
                     }
                 }
-                .foregroundStyle(speech.isSpeaking ? Color.accentColor : .secondary)
+                .foregroundStyle(speech.isSpeaking ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
 
                 // 行距切换（紧凑/标准/宽松）
                 if let offlineNote {

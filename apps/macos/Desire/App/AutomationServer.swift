@@ -829,6 +829,7 @@ final class AutomationServer {
         ep("POST", "/agent/actions/clear", "Clear the audit log and undo snapshots", example: "-d '{}'")
         ep("POST", "/agent/new", "Start a fresh agent conversation (old conversation file untouched)", example: "-d '{}'")
         ep("GET", "/update", "Update state (installed / latestTag / updateAvailable / installState / installError / progress / arch)", example: "…/update")
+        ep("POST", "/update/dismiss", "Dismiss the update banner for the current tag (persisted across restarts, v0.8.95)", example: "-d '{}'")
         ep("POST", "/update/check", "Re-run the release check now (version-compared against the installed build)", example: "-d '{}'")
         ep("POST", "/update/install", "Self-update: check → download (arch-matched zip) → SHA256 → code-signature verify → replace bundle → relaunch (only when installed in /Applications, or update.allowAnyPath in tests)", example: "-d '{}'")
         ep("POST", "/agent/resume", "Re-run the trailing unanswered user prompt (mid-turn crash recovery)", example: "-d '{}'")
@@ -4294,6 +4295,9 @@ case ("GET", "/agent/messages"):
             case ("POST", "/update/check"):
                 UpdateChecker.shared.startCheck()
                 return try Self.json(["ok": true, "checking": UpdateChecker.shared.isChecking])
+            case ("POST", "/update/dismiss"):
+                UpdateChecker.shared.dismissBanner()
+                return try Self.json(["ok": true, "dismissedTag": UpdateChecker.shared.dismissedTag ?? ""])
             case ("POST", "/update/install"):
                 UpdateChecker.shared.startCheckThenInstall()
                 return try Self.json(["ok": true, "started": true])

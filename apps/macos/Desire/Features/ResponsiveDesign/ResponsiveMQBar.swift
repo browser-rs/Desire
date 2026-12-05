@@ -22,8 +22,7 @@ struct ResponsiveMQBar: View {
     var body: some View {
         GeometryReader { geo in
             HStack(spacing: 0) {
-                ForEach(Self.breakpoints.indices, id: \.self) { i in
-                    let bp = Self.breakpoints[i]
+                ForEach(Array(Self.breakpoints.enumerated()), id: \.offset) { i, bp in
                     // 最后一段覆盖到 maxRepresented，避免索引越界
                     let nextMin: CGFloat = i + 1 < Self.breakpoints.count
                         ? Self.breakpoints[i + 1].min

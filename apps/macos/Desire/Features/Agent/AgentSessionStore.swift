@@ -3596,7 +3596,7 @@ class AgentSessionStore: ObservableObject {
     private func runSubagent(argumentsJSON: String) async -> String {
         guard let data = argumentsJSON.data(using: .utf8),
               let args = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return "Missing task"
+            return "Error: Missing task"
         }
 
         // 任务级隔离（一次性容器）：isolated = true 时子代理标签跑在临时容器里，
@@ -3610,7 +3610,7 @@ class AgentSessionStore: ObservableObject {
                       !t.isEmpty else { return nil }
                 return (t, max(3, min(item["maxSteps"] as? Int ?? 10, 12)))
             }
-            guard !jobs.isEmpty else { return "No valid tasks in the tasks array" }
+            guard !jobs.isEmpty else { return "Error: No valid tasks in the tasks array" }
             return await runParallelSubagents(jobs: Array(jobs), isolated: isolated)
         }
 

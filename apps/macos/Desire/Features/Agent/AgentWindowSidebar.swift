@@ -261,7 +261,7 @@ struct AgentWindowSidebar: View {
     }
 
     private var groups: [AgentHistoryGroup] {
-        AgentHistoryGroup.buckets(filtered)
+        AgentHistoryBucketing.buckets(filtered)
     }
 
     /// 原生 `List(selection:)`：选中态直接绑定"当前会话"——点行即切换，

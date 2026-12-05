@@ -126992,6 +126992,22 @@
           }
         }
       }
+    },
+    "Pin":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"置顶"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"置頂"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

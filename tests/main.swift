@@ -3955,6 +3955,35 @@ func testSubtitleTiming() {
 }
 testSubtitleTiming()
 
+// ---------- 历史列表分组（v0.8.96 件 7） ----------
+
+func testAgentHistoryBucketing() {
+    let now = Date(timeIntervalSince1970: 1_700_000_000)
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = TimeZone(identifier: "UTC")!
+    func conv(_ title: String, updated: TimeInterval, pinned: TimeInterval?) -> Conversation {
+        Conversation(id: UUID(), title: title, createdAt: now,
+                     updatedAt: Date(timeIntervalSince1970: updated),
+                     pinnedAt: pinned.map { Date(timeIntervalSince1970: $0) },
+                     messages: [])
+    }
+    let today = now.timeIntervalSince1970 + 60
+    let old = now.timeIntervalSince1970 - 86400 * 30
+    let list = [conv("a", updated: today, pinned: nil),
+                conv("b", updated: old, pinned: now.timeIntervalSince1970 - 10),
+                conv("c", updated: old, pinned: now.timeIntervalSince1970 - 5)]
+    let groups = AgentHistoryBucketing.buckets(list, now: now, calendar: cal)
+    check("历史分组：置顶在最上", groups.first?.title == String(localized: "Pinned"))
+    check("历史分组：置顶按置顶时间倒序", groups.first?.items.map(\.title) == ["c", "b"])
+    check("历史分组：未置顶进日期桶",
+          groups.count >= 2 && groups[1].items.map(\.title) == ["a"])
+    check("历史分组：全部置顶时没有空日期桶",
+          AgentHistoryBucketing.buckets(
+              [conv("x", updated: old, pinned: now.timeIntervalSince1970)],
+              now: now, calendar: cal).count == 1)
+}
+testAgentHistoryBucketing()
+
 func testPromotionTombstones() {
     var pending: [String: Date] = [:]
     let id = UUID()

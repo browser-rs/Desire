@@ -405,6 +405,10 @@ struct AgentHistoryListView: View {
                                 Button("Open") { onSelect(conv.id) }
                                 Button("Open in New Window") { openInNewWindow(conv.id) }
                                 Button("Rename") { renamingID = conv.id }
+                                Button(conv.pinnedAt == nil ? "Pin" : "Unpin") {
+                                    conversationStore.setPinned(conv.pinnedAt == nil,
+                                                                conversationID: conv.id)
+                                }
                                 // 批量入口的第二条路：右键直接以该行为起点进入多选。
                                 Button("Select") {
                                     isSelectionMode = true
@@ -455,55 +459,11 @@ struct AgentHistoryListView: View {
             filterCache.key = key
             filterCache.stamp = stamp
         }
-        return AgentHistoryGroup.buckets(filterCache.out)
+        return AgentHistoryBucketing.buckets(filterCache.out)
     }
 }
 
-// MARK: - Models
-
-/// 按“今天/昨天/本周/更早”分桶（历史页与 Agent 窗口侧栏共用——两边必须
-/// 长同一副分组口径，改一处就够）。入参须已按 updatedAt 新→旧排序。
-struct AgentHistoryGroup: Identifiable {
-    let title: String
-    let items: [Conversation]
-    /// 稳定身份（v0.7.29 批量删除崩溃修复）：此前 `id = UUID()` 每次重建都变，
-    /// 批量删除让分组数量收缩时，SwiftUI 的 ForEach diff 拿着旧下标去新数组取值
-    /// 直接 SIGTRAP（crash 报告：ForEach.IDGenerator.makeID + AgentHistoryGroup
-    /// 的 value witness）。分组标题就是天然唯一键。
-    var id: String { title }
-
-    static func buckets(_ conversations: [Conversation]) -> [AgentHistoryGroup] {
-        let cal = Calendar.current
-        let now = Date()
-        let startOfToday = cal.startOfDay(for: now)
-        let startOfYesterday = cal.date(byAdding: .day, value: -1, to: startOfToday)!
-        let startOfWeek = cal.date(byAdding: .day, value: -7, to: startOfToday)!
-
-        var today: [Conversation] = []
-        var yesterday: [Conversation] = []
-        var thisWeek: [Conversation] = []
-        var older: [Conversation] = []
-
-        for conv in conversations {
-            if conv.updatedAt >= startOfToday {
-                today.append(conv)
-            } else if conv.updatedAt >= startOfYesterday {
-                yesterday.append(conv)
-            } else if conv.updatedAt >= startOfWeek {
-                thisWeek.append(conv)
-            } else {
-                older.append(conv)
-            }
-        }
-
-        var groups: [AgentHistoryGroup] = []
-        if !today.isEmpty { groups.append(.init(title: String(localized: "Today"), items: today)) }
-        if !yesterday.isEmpty { groups.append(.init(title: String(localized: "Yesterday"), items: yesterday)) }
-        if !thisWeek.isEmpty { groups.append(.init(title: String(localized: "This Week"), items: thisWeek)) }
-        if !older.isEmpty { groups.append(.init(title: String(localized: "Older"), items: older)) }
-        return groups
-    }
-}
+// 分组口径在 AgentHistoryBucketing.swift（v0.8.96 件 7 抽成纯逻辑，进 harness）。
 
 // MARK: - Row
 
@@ -568,6 +528,12 @@ private struct ConversationRow: View {
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
                             .background(Capsule().fill(appAccent.opacity(0.14)))
+                    }
+                    if conversation.pinnedAt != nil {
+                        Image(systemName: "pin.fill")
+                            .font(.system(size: 9))
+                            .foregroundStyle(.secondary)
+                            .help(String(localized: "Pinned"))
                     }
                     if let live = liveBadge {
                         HStack(spacing: 3) {

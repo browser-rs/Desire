@@ -397,6 +397,7 @@ final class AutomationServer {
         ep("GET", "/find", "Find in page: matchFound + count + first-match snippet", params: ["q:string", "index?:int", "caseSensitive?:0|1"], example: "…/find?q=hello")
         ep("GET", "/suggest", "Address-bar suggestions (local rows)", params: ["q:string"], example: "…/suggest?q=git")
         ep("GET", "/conversations/search", "Search saved agent conversations (same code path as the searchConversations tool)", params: ["q:string", "limit?:int", "mode?:literal|semantic"], example: "…/conversations/search?q=github")
+        ep("POST", "/agent/pin", "Pin or unpin a conversation (pinned ones sort first in the history list; v0.8.96)", params: ["id:uuid", "pinned?:bool (default true)"], example: #"-d '{"id":"<uuid>","pinned":true}'"#)
         ep("POST", "/conversations/delete", "Delete conversations (cleanup after tests, batch)", params: ["ids:[uuid]", "id?:uuid"], example: #"-d '{"ids":["…"]}'"#)
         ep("GET", "/agent/trace", "Conversation trace as JSONL — one line per turn (goal, steps with per-tool ms, answer, critique, verification, feedback)", params: ["conversation?:uuid (default: live)", "limit?:int"], example: "…/agent/trace?limit=3")
         ep("GET", "/agent/undo", "Agent write-undo groups (bookmark/reading-list changes by recent turns)", example: "…/agent/undo")
@@ -4763,6 +4764,14 @@ case ("GET", "/agent/messages"):
                 return try Self.json(Self.pendingPrompt())
             case ("POST", "/agent/prompt/answer"):
                 return try Self.json(Self.answerPendingPrompt(text: Self.string(body, "text") ?? ""))
+            case ("POST", "/agent/pin"):
+                guard let raw = Self.string(body, "id"), let uuid = UUID(uuidString: raw) else {
+                    return try Self.json(["error": "missing or invalid id"])
+                }
+                let pinned = body["pinned"] as? Bool ?? true
+                let store = AppState.live?.conversationStore ?? ConversationStore()
+                let ok = store.setPinned(pinned, conversationID: uuid)
+                return try Self.json(["ok": ok, "id": uuid.uuidString, "pinned": pinned])
             case ("POST", "/conversations/delete"):
                 return try Self.json(Self.deleteConversations(body))
             case ("POST", "/agent/feedback"):

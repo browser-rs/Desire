@@ -59,6 +59,19 @@ class ConversationStore: ObservableObject {
         conversations.sort { $0.updatedAt > $1.updatedAt }
     }
 
+    /// 置顶 / 取消置顶（v0.8.96 件 7）：只改 pinnedAt，不推进 updatedAt
+    /// （置顶不该把会话伪装成"刚聊过"）。
+    @discardableResult
+    func setPinned(_ pinned: Bool, conversationID: UUID) -> Bool {
+        guard let index = conversations.firstIndex(where: { $0.id == conversationID }) else {
+            return false
+        }
+        var conv = conversations[index]
+        conv.pinnedAt = pinned ? Date() : nil
+        save(conv)
+        return true
+    }
+
     // MARK: - 检索（`searchConversations` / `readConversation` 工具用）
 
     struct SearchHit {

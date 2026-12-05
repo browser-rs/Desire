@@ -8,6 +8,8 @@ struct CustomSearchEngine: Codable, Identifiable, Equatable {
     /// 地址栏关键字（可选）：`gh rust` → 用此引擎搜 rust。nil = 无关键字。
     /// 搜索 URL 用 %s 或 {searchTerms} 占位（替换为去掉关键字后的查询词）。
     var keyword: String?
+    /// 修改戳（v0.8.92 跨设备同步用）。旧数据解码为 nil，载入时一次性补上。
+    var updatedAt: Date? = nil
 }
 
 enum SearchEngine: String, CaseIterable, Codable {

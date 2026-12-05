@@ -1359,6 +1359,50 @@ Features/Bookmarks/
   跑会注册账号的脚本前清掉测试 Redis 库里的 `desire:rl:*`，否则撞"注册每小时 10 次"）。
   桥的 `/passwords/verify`、`/payment-cards/verify` 只回答布尔——必须知道秘密才问得出 true。
   未做：iOS 不读这两个域（账号只读的设计不变）；设置页一次性说明与关闭态副标题的目测。
+- **技能 / 模型档案 / 自定义搜索引擎同步（v0.8.92 件 2）**（纯逻辑 `Sync/SyncAgentItems.swift`
+  进 harness；服务端同样零迁移——`agent_skills` 已在 `DOMAINS` 白名单里）：
+  ① **都是"一条记录"的 LWW，合并直接走 `FlatSyncMerge`**（`AgentItemSync`），没有另写列表合并：
+  档案 / 引擎在 `agent_prefs` 域里**按条各一条**（client_id = HMAC(`"profile:<uuid>"` /
+  `"engine:<uuid>"`)），技能是新域 `agent_skills`（技能目录下每个文件一条，身份 = 相对路径）。
+  整张列表比时间会让两台设备各自新建的条目被对方抹掉。
+  ② **档案的两个字段整个不进载荷**：`headers`（自定义网关的请求头常夹带密钥）与
+  `keychainAccount`。`ModelProfileSyncItem` 是可同步子集；盖写到本机时保留本机的这两个字段，
+  新建时请求头为空、Key 由本机自己填。harness 的无密钥断言扫的是**编码后的条目**。
+  ③ **内置预设不同步**：各设备的内置档案 id 是各自生成的，同步过去会变成重复的一份。
+  ④ **修改戳**：`AgentPreferenceStore.profiles` 的 didSet 按内容（`withoutStamp`）比对盖戳，
+  自己盖戳引发的嵌套 didSet 靠 `isStampingProfiles` 挡掉；远端合并落地期间
+  （`isApplyingProfileSync`）不盖"现在"——戳必须取远端的，否则会把刚收到的版本当成自己的
+  新修改推回去。旧档案 / 旧引擎在载入时一次性补戳（没有戳 = LWW 里"从未改过"）。
+  **`@Published` 属性在 init 里赋值同样触发 didSet**（属性包装器走的是计算 setter，
+  "init 里赋值不触发观察器"只对存储属性成立）：首跑时每次启动都把全部档案盖成当前时间，
+  重启过的设备永远在 LWW 里赢。所以盖戳要等基线就绪（`hasProfileBaseline`，init 末尾置真），
+  基线没就绪只记不盖。排查手法：`Log.agent.info` 打调用栈（`Thread.callStackSymbols`）+
+  `/usr/bin/log show --info --predicate 'subsystem == "me.siwi.Desire"'`（同一处先用 NSLog
+  打探针，`log show` 里没出现，原因没追——要用就用应用自己的 `Log`）。
+  ⑤ **技能目录没有变更通知**（设置页 / Agent 工具 / 访达都会改它）：每轮同步前
+  `noteSkillTreeChanges()` 比对目录清单，不同就标脏；删除靠"上次见过的清单 vs 盘上"推导
+  墓碑，谁删的都算。**清单与待删清单存数据目录（DiskStore `sync.agentSkills.state`），
+  不进偏好**：清单说的是"这个目录上次有哪些文件"，与目录分开存就会把别的目录的文件
+  当成"被删了"——双设备 E2E 首跑抓到（两套实例共享隔离偏好域，B 一启动就按 A 的清单
+  给 A 的文件推了墓碑）；用户换数据目录 / 重置数据是同一种场景。戳 = mtime **取整秒**
+  （清单落盘后还要与盘上比相等，亚秒精度存不住）；
+  远端文件落盘时把 mtime 设成远端的戳，下一轮合并以此为准、不往返改写。单文件按载荷 JSON
+  编码后 ≤150KB（服务器单条 ≤256KB，密文 base64 再涨 1/3），超限的不同步。带 BOM 的文件当
+  二进制存（`String(contentsOf:)` 解码会把 BOM 吃掉，当文本存就改了文件）。远端路径过
+  `SkillSync.isSafeRelativePath`（拒绝绝对路径、`.` / `..`、空段）才落盘。
+  **相对路径不能按根路径长度硬截断**（E2E 首跑抓到）：封闭实例的数据目录在 `/tmp`（实为
+  `/private/tmp`），目录枚举器给的是解析后的地址，硬截断得到的是 `S/skills/x.md` 这种残片
+  ——而同步、桥、落盘三处都用这个路径。统一走 `SkillStore.syncFileRecords()` +
+  `SkillSync.relativePath`（两边各自解析符号链接，harness 用现建的符号链接钉住）。
+  新实例自带二十来个内置技能，所以技能域查库的行形状跟当时的目录走（线上的 client_id 是
+  HMAC，认不出是哪条）。桥写文件取正文**不用 `string()`**——它裁剪首尾空白，文件内容要逐字节一致。
+  ⑥ 定向检查 `bash tests/run-targeted.sh sync-skills sync-agent-prefs`（后台封闭实例 + 真库
+  密文断言，前置同 `sync-credentials`）。桥：`GET /skills/files`、`GET /skills/file?path=`、
+  `POST /skills/file/write|delete`、`GET /search-engines`、`POST /search-engines/add|remove`。
+  **桥里改设置一律用 `AppState.live?.settings`**——`Settings` 不是单例，`Settings()` 每次
+  新建实例，写进去的改动落了盘但在跑着的实例里看不见（要重启才生效；E2E 里表现为"引擎
+  一直不上送"）。读一次就走的老端点（`GET /settings`）还在 `Settings()`，没动。
+  未做：iOS 不读这些域；设置页里技能域开关的目测。
 - **可信来源**：`ip()` 只读 `x-desire-client-ip`（`middleware::client_ip` 写）；只有
   `DESIRE_API_TRUST_PROXY=true` 才解析 XFF。不要在业务里直接读 `x-forwarded-for`。
 - **每用户存储上限**在 push 事务内锁 `sync_user_storage` 行后按 delta 判定；0 = 不限。

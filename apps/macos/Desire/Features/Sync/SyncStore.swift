@@ -172,9 +172,10 @@ final class SyncStore: ObservableObject {
         serverBaseURL = storedServer.isEmpty ? Self.defaultServerBaseURL : storedServer
         for domain in SyncDomain.allCases {
             // opt-in 默认关：浏览历史（高频日志型 + 隐私敏感）、白板（板属个人
-            // 创作，默认仅本机）；凭据域（密码 / 支付卡）要先看一次性说明；其余域默认开
+            // 创作，默认仅本机）；凭据域（密码 / 支付卡）要先看一次性说明；技能目录
+            // （v0.8.92 件 2）随计划默认关；其余域默认开
             let fallback = domain == .history || domain == .whiteboard || domain == .workspace
-                || domain == .clipboard || domain == .feeds
+                || domain == .clipboard || domain == .feeds || domain == .agentSkills
                 || SyncDomain.credentialDomains.contains(domain) ? false : true
             enabledDomains[domain] = defaults.object(forKey: enabledKey(domain)) as? Bool ?? fallback
         }
@@ -941,8 +942,12 @@ final class SyncStore: ObservableObject {
             DomainAdapter(domain: .jobs, collect: collectJobs, apply: applyJobs, clear: clearJobsPending),
             DomainAdapter(domain: .excerpts, collect: collectExcerpts, apply: applyExcerpts, clear: clearExcerptsPending),
             DomainAdapter(domain: .clipboard, collect: collectClipboard, apply: applyClipboard, clear: clearClipboardPending),
-            DomainAdapter(domain: .agentPrefs, collect: collectAgentPrefs, apply: applyAgentPrefs, clear: { _, _ in },
+            DomainAdapter(domain: .agentPrefs, collect: collectAgentPrefs, apply: applyAgentPrefs,
+                          clear: clearAgentPrefsTombstones,
                           commit: { self.commitAgentPrefsSnapshot() }),
+            // 技能目录（v0.8.92 件 2）：每个文件一条记录。
+            DomainAdapter(domain: .agentSkills, collect: collectSkillFiles, apply: applySkillFiles,
+                          clear: clearSkillDeletions),
             DomainAdapter(domain: .history, collect: collectHistory, apply: applyHistory, clear: clearHistoryPending),
             DomainAdapter(domain: .whiteboard, collect: collectWhiteboards, apply: applyWhiteboards, clear: clearWhiteboardsPending),
             DomainAdapter(domain: .workspace, collect: collectWorkspaces, apply: applyWorkspaces, clear: clearWorkspacePending),
@@ -955,6 +960,112 @@ final class SyncStore: ObservableObject {
             DomainAdapter(domain: .paymentCards, collect: collectPaymentCards, apply: applyPaymentCards,
                           clear: clearPaymentCardsPending),
         ]
+    }
+
+    // MARK: - 技能域（v0.8.92 件 2：技能目录下每个文件一条记录，默认关）
+
+    /// 技能目录的同步状态：跟着**文件**走，存数据目录（DiskStore），不进偏好。清单说的是
+    /// "这个目录上次有哪些文件"，与目录分开存就会把别的目录的文件当成"被删了"——
+    /// `--data-dir` 启动、换数据目录都是这种场景（双设备 E2E 首跑抓到：两套实例共享隔离
+    /// 偏好域，B 一启动就按 A 的清单给自己的目录记了一堆墓碑）。
+    struct SkillSyncState: Codable {
+        /// 上次收集时目录里的文件（相对路径 → mtime 整秒）。
+        var manifest: [String: TimeInterval] = [:]
+        /// 还没被服务端接受的删除墓碑（相对路径 → 删除时间）。
+        var deletions: [String: TimeInterval] = [:]
+    }
+
+    private let skillStateKey = "sync.agentSkills.state"
+    private var skillState: SkillSyncState?
+    private var skillStateLoaded = false
+
+    private func loadSkillState() -> SkillSyncState {
+        if !skillStateLoaded {
+            skillState = DiskStore.load(SkillSyncState.self, key: skillStateKey)
+            skillStateLoaded = true
+        }
+        return skillState ?? SkillSyncState()
+    }
+
+    private func saveSkillState(_ state: SkillSyncState) {
+        skillState = state
+        DiskStore.save(state, key: skillStateKey)
+    }
+
+    /// 技能目录没有变更通知（设置页、Agent 工具、访达都会改它）：每轮同步前比对一次
+    /// 目录清单，有变化就标脏。清单小（技能是提示词文件），一次遍历可忽略。
+    private func noteSkillTreeChanges() {
+        guard isEnabled(.agentSkills), !applyingRemote else { return }
+        let current = Dictionary(SkillStore.syncFileRecords().map { ($0.path, $0.modifiedAt.timeIntervalSince1970) },
+                                 uniquingKeysWith: { first, _ in first })
+        if current != loadSkillState().manifest { dirtyDomains.insert(.agentSkills) }
+    }
+
+    private func collectSkillFiles(master: String) -> [SyncWireItem<SyncEncryptedPayload>] {
+        let files = SkillStore.syncFileRecords()
+        var state = loadSkillState()
+        // 上次见过、现在不在盘上 → 被删了，记墓碑（谁删的都算）。
+        let present = Set(files.map(\.path))
+        for path in state.manifest.keys where state.deletions[path] == nil && !present.contains(path) {
+            state.deletions[path] = Date().timeIntervalSince1970
+        }
+        state.manifest = Dictionary(files.map { ($0.path, $0.modifiedAt.timeIntervalSince1970) },
+                                    uniquingKeysWith: { first, _ in first })
+        saveSkillState(state)
+        var items: [SyncWireItem<SyncEncryptedPayload>] = []
+        for file in files {
+            guard let data = try? Data(contentsOf: file.url), let payload = SkillSync.payload(path: file.path, data: data),
+                  SkillSync.encodedBytes(payload) <= SkillSync.maxEncodedBytes else { continue }
+            items.append(encryptedWire(domain: .agentSkills, realID: file.path, clientUpdatedAt: file.modifiedAt,
+                                       deleted: false, payload: payload, master: master))
+        }
+        for (path, deletedAt) in state.deletions {
+            items.append(encryptedTombstone(domain: .agentSkills, realID: path,
+                                            clientUpdatedAt: Date(timeIntervalSince1970: deletedAt), master: master))
+        }
+        return items
+    }
+
+    private func applySkillFiles(_ items: [SyncWireItem<SyncEncryptedPayload>], master: String) {
+        let live = decryptItems(items, domain: .agentSkills, master: master, as: SkillFileSyncPayload.self) {
+            item, payload in
+            SyncWireItem<SkillFileSyncPayload>(
+                clientId: payload.path, clientUpdatedAt: item.clientUpdatedAt, deleted: false,
+                payload: payload, updatedAt: item.updatedAt)
+        }.filter { SkillSync.isSafeRelativePath($0.clientId) }
+        // 墓碑没有载荷可解：按 HMAC 在本机见过的路径（清单 + 待删清单）里认回。
+        let state = loadSkillState()
+        let tombstones: [SyncWireItem<SkillFileSyncPayload>] = CredentialSync.resolvingTombstones(
+            items.filter { $0.deleted == true },
+            candidates: Array(state.manifest.keys) + Array(state.deletions.keys)
+        ) { path in
+            try? SyncCrypto.hmacClientID(path, domain: .agentSkills, masterKeyBase64: master)
+        }
+        guard !live.isEmpty || !tombstones.isEmpty else { return }
+        let plan = AgentItemSync.planSkillWrites(
+            base: SkillStore.syncFileRecords().map { SkillFileStamp(path: $0.path, modifiedAt: $0.modifiedAt) },
+            remote: live + tombstones)
+        guard !plan.writes.isEmpty || !plan.deletes.isEmpty else { return }
+        // 调用方已在 applyRemotely 内（远端落地不标脏）。
+        var touched = false
+        for item in plan.writes {
+            if let payload = item.payload,
+               SkillStore.writeSyncedFile(payload, modifiedAt: item.clientUpdatedAt) {
+                touched = true
+            }
+        }
+        for path in plan.deletes where SkillStore.removeSyncedFile(path) { touched = true }
+        if touched { SkillStore.shared.reload() }
+    }
+
+    private func clearSkillDeletions(_ serverIDs: Set<String>, master: String) {
+        var state = loadSkillState()
+        let accepted = state.deletions.filter { path, _ in
+            serverIDs.contains((try? SyncCrypto.hmacClientID(path, domain: .agentSkills, masterKeyBase64: master)) ?? "")
+        }
+        guard !accepted.isEmpty else { return }
+        for path in accepted.keys { state.deletions[path] = nil }
+        saveSkillState(state)
     }
 
     // MARK: - 凭据域（v0.8.92 件 1：密码 / 支付卡，默认关）
@@ -1320,6 +1431,7 @@ final class SyncStore: ObservableObject {
             .ebooks: EbookSyncStore.shared.pendingBookmarkDeletions.count,
             .passwords: passwordStore.pendingDeletions.count,
             .paymentCards: PaymentCardStore.shared.pendingDeletions.count,
+            .agentSkills: loadSkillState().deletions.count,
         ]
     }
 
@@ -1341,6 +1453,7 @@ final class SyncStore: ObservableObject {
         var outcome = SyncCycleOutcome()
         // 每轮取一次能力声明（公开端点、极轻）；失败保留上次结果，不阻断同步。
         await refreshServerCapabilities(token: token)
+        noteSkillTreeChanges()
         for adapter in domainAdapters where isEnabled(adapter.domain) {
             if unsupportedDomains.contains(adapter.domain) {
                 let message = String(localized: "Server update required")
@@ -2250,11 +2363,36 @@ final class SyncStore: ObservableObject {
         return (parts[1], id)
     }
 
-    // MARK: - Agent 偏好域（自定义系统提示词）
+    // MARK: - Agent 偏好域（自定义系统提示词 + 模型档案 + 自定义搜索引擎）
 
     private static let agentPromptKey = "system-prompt"
 
+    /// 一条系统提示词记录 + 档案 / 自定义引擎各一条（v0.8.92 件 2）。提示词按"上次
+    /// 已知值"去重；档案与引擎数量少，域脏了就整批上送（没变的条目同刻，服务端忽略）。
     private func collectAgentPrefs(master: String) -> [SyncWireItem<SyncEncryptedPayload>] {
+        var items = collectAgentPrompt(master: master)
+        for item in agentPreferenceStore.syncProfileItems() where item.updatedAt > .distantPast {
+            items.append(encryptedWire(domain: .agentPrefs, realID: item.recordKey,
+                                       clientUpdatedAt: item.updatedAt, deleted: false,
+                                       payload: item, master: master))
+        }
+        for (key, deletedAt) in agentPreferenceStore.removedProfileStamps {
+            items.append(encryptedTombstone(domain: .agentPrefs, realID: key,
+                                            clientUpdatedAt: deletedAt, master: master))
+        }
+        for item in settings.syncEngineItems() where item.updatedAt > .distantPast {
+            items.append(encryptedWire(domain: .agentPrefs, realID: item.recordKey,
+                                       clientUpdatedAt: item.updatedAt, deleted: false,
+                                       payload: item, master: master))
+        }
+        for (key, deletedAt) in settings.removedEngineStamps {
+            items.append(encryptedTombstone(domain: .agentPrefs, realID: key,
+                                            clientUpdatedAt: deletedAt, master: master))
+        }
+        return items
+    }
+
+    private func collectAgentPrompt(master: String) -> [SyncWireItem<SyncEncryptedPayload>] {
         let key = Self.agentPromptKey
         var snapshot = loadSettingsSnapshot()
         var stamps = loadSettingsStamps()
@@ -2313,23 +2451,86 @@ final class SyncStore: ObservableObject {
         return String(data: data, encoding: .utf8) ?? ""
     }
 
+    /// 提示词记录 + 档案 / 引擎记录按形状各自认领（解不成 `AgentPrefsSyncPayload` 的
+    /// 才是后两种）。档案与引擎按条 LWW：本机更新的保留（下轮以新戳上送），远端新的
+    /// 盖写，远端墓碑删本地。
     private func applyAgentPrefs(_ items: [SyncWireItem<SyncEncryptedPayload>], master: String) {
         var stamps = loadSettingsStamps()
         var snapshot = loadSettingsSnapshot()
+        var remoteProfiles: [SyncWireItem<ModelProfileSyncItem>] = []
+        var remoteEngines: [SyncWireItem<SearchEngineSyncItem>] = []
+        var tombstoneItems: [SyncWireItem<SyncEncryptedPayload>] = []
         for item in items {
-            guard item.deleted != true, let envelope = item.payload else { continue }
-            guard let payload = try? SyncCrypto.decrypt(
+            if item.deleted == true {
+                tombstoneItems.append(item)
+                continue
+            }
+            guard let envelope = item.payload else { continue }
+            if let payload = try? SyncCrypto.decrypt(
                 envelope, domain: .agentPrefs, masterKeyBase64: master,
-                as: AgentPrefsSyncPayload.self) else { continue }
-            agentPreferenceStore.systemPrompt = payload.systemPrompt
-            if let name = payload.agentName { agentPreferenceStore.agentName = name }
-            if let persona = payload.agentPersona { agentPreferenceStore.agentPersona = persona }
-            if let templates = payload.customTemplates { agentPreferenceStore.customTemplates = templates }
-            stamps[Self.agentPromptKey] = item.clientUpdatedAt
-            snapshot[Self.agentPromptKey] = .string(payload.systemPrompt)
+                as: AgentPrefsSyncPayload.self) {
+                agentPreferenceStore.systemPrompt = payload.systemPrompt
+                if let name = payload.agentName { agentPreferenceStore.agentName = name }
+                if let persona = payload.agentPersona { agentPreferenceStore.agentPersona = persona }
+                if let templates = payload.customTemplates { agentPreferenceStore.customTemplates = templates }
+                stamps[Self.agentPromptKey] = item.clientUpdatedAt
+                snapshot[Self.agentPromptKey] = .string(payload.systemPrompt)
+                continue
+            }
+            // 内置预设不同步（各设备的内置档案 id 不同）。
+            if let payload = try? SyncCrypto.decrypt(
+                envelope, domain: .agentPrefs, masterKeyBase64: master, as: ModelProfileSyncItem.self),
+               !payload.isBuiltin {
+                remoteProfiles.append(SyncWireItem(
+                    clientId: payload.recordKey, clientUpdatedAt: item.clientUpdatedAt, deleted: false,
+                    payload: payload, updatedAt: item.updatedAt))
+                continue
+            }
+            if let payload = try? SyncCrypto.decrypt(
+                envelope, domain: .agentPrefs, masterKeyBase64: master, as: SearchEngineSyncItem.self) {
+                remoteEngines.append(SyncWireItem(
+                    clientId: payload.recordKey, clientUpdatedAt: item.clientUpdatedAt, deleted: false,
+                    payload: payload, updatedAt: item.updatedAt))
+            }
+        }
+        let hmac = { (key: String) in
+            (try? SyncCrypto.hmacClientID(key, domain: .agentPrefs, masterKeyBase64: master)) ?? ""
+        }
+        // 墓碑没有载荷可解：按 HMAC 在本机候选集（本地条目 + 待删清单）里认回。
+        // 提示词记录没有删除语义，认回也不落地。
+        let localProfiles = agentPreferenceStore.syncProfileItems()
+        let profileTombstones: [SyncWireItem<ModelProfileSyncItem>] = CredentialSync.resolvingTombstones(
+            tombstoneItems,
+            candidates: localProfiles.map(\.recordKey) + Array(agentPreferenceStore.removedProfileStamps.keys),
+            hmacOf: hmac)
+        let mergedProfiles = AgentItemSync.mergeProfiles(
+            base: localProfiles, remote: remoteProfiles + profileTombstones)
+        if mergedProfiles != localProfiles {
+            agentPreferenceStore.applySyncedProfiles(mergedProfiles)
+        }
+        let localEngines = settings.syncEngineItems()
+        let engineTombstones: [SyncWireItem<SearchEngineSyncItem>] = CredentialSync.resolvingTombstones(
+            tombstoneItems,
+            candidates: localEngines.map(\.recordKey) + Array(settings.removedEngineStamps.keys),
+            hmacOf: hmac)
+        let mergedEngines = AgentItemSync.mergeEngines(
+            base: localEngines, remote: remoteEngines + engineTombstones)
+        if mergedEngines != localEngines {
+            settings.applySyncedEngines(mergedEngines)
         }
         saveSettingsStamps(stamps)
         saveSettingsSnapshot(snapshot)
+    }
+
+    /// 被服务端接受的档案 / 引擎墓碑清出待删清单。
+    private func clearAgentPrefsTombstones(_ serverIDs: Set<String>, master: String) {
+        let hmac = { (key: String) in
+            (try? SyncCrypto.hmacClientID(key, domain: .agentPrefs, masterKeyBase64: master)) ?? ""
+        }
+        agentPreferenceStore.clearRemovedProfiles(
+            ids: Set(agentPreferenceStore.removedProfileStamps.keys.filter { serverIDs.contains(hmac($0)) }))
+        settings.clearRemovedEngines(
+            ids: Set(settings.removedEngineStamps.keys.filter { serverIDs.contains(hmac($0)) }))
     }
 
     /// 本机即时写入（桥/测试用）：应用 + 盖戳 + 标脏（**不写快照**——快照语义是

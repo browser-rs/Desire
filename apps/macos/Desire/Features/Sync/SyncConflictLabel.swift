@@ -36,6 +36,17 @@ nonisolated enum SyncConflictLabel {
             let year = (object["expiryYear"] as? Int) ?? 0
             return year > 0 ? String(format: "Card %02d/%02d", month, year % 100) : "Card"
         }
+        // 档案 / 自定义搜索引擎（v0.8.92 件 2）：只取显示名。端点 URL 里可能嵌着
+        // 密钥，不读。
+        if object["endpoint"] != nil || object["searchURL"] != nil,
+           let name = object["name"] as? String, !name.isEmpty {
+            return String(name.prefix(60))
+        }
+        // 技能文件（v0.8.92 件 2）：相对路径。正文是整份提示词，不进标签。
+        if let path = object["path"] as? String, !path.isEmpty,
+           object["text"] != nil || object["dataBase64"] != nil {
+            return String(path.prefix(80))
+        }
         // 书签/阅读列表形态：title（可拼 URL host 佐证）。
         if let title = object["title"] as? String, !title.isEmpty {
             if let urlString = object["url"] as? String,

@@ -24,6 +24,8 @@ extension AutomationServer {
                     "active": store.activeProfileID == profile.id,
                     "hasKey": store.loadAPIKey(profileID: profile.id) != nil,
                     "apiFormat": profile.format.rawValue,
+                    // 修改戳（epoch 秒；旧档案补戳前为 null）：同步的 E2E 靠它对时间线。
+                    "updatedAt": profile.updatedAt.map { $0.timeIntervalSince1970 } as Any? ?? NSNull(),
                 ]
             },
         ]

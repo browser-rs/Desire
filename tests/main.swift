@@ -6242,6 +6242,200 @@ func testCredentialSync() {
 }
 testCredentialSync()
 
+// ---------- 技能与模型档案同步（v0.8.92 件 2） ----------
+
+func testAgentItemSync() {
+    let t0 = Date(timeIntervalSince1970: 1_000_000)
+    func at(_ offset: TimeInterval) -> Date { t0.addingTimeInterval(offset) }
+    let encoder = SyncJSON.makeEncoder()
+    let decoder = SyncJSON.makeDecoder()
+    func text(_ value: some Encodable) -> String {
+        String(data: (try? encoder.encode(value)) ?? Data(), encoding: .utf8) ?? ""
+    }
+
+    // 技能文件：相对路径的安全判定
+    for good in ["a.md", "my-skill/SKILL.md", "my-skill/notes/deep.txt", "中文技能/SKILL.md"] {
+        check("技能路径：放行 \(good)", SkillSync.isSafeRelativePath(good))
+    }
+    for bad in ["", "/etc/passwd", "../x.md", "a/../b.md", "a//b.md", "a/", "./a.md", "a/./b.md", "a\\b.md", ".", "a\0b"] {
+        check("技能路径：拒绝 \(bad.debugDescription)", !SkillSync.isSafeRelativePath(bad))
+    }
+    eq("技能路径：不安全的路径不产载荷", SkillSync.payload(path: "../x.md", data: Data("x".utf8)) == nil, true)
+    // 相对路径：两边各自解析符号链接（/tmp 实为 /private/tmp，目录枚举器给的是解析后的地址）
+    eq("相对路径：普通目录", SkillSync.relativePath(root: "/Users/me/Library/Desire/skills",
+                                                  file: "/Users/me/Library/Desire/skills/a/SKILL.md"), "a/SKILL.md")
+    // 真实的符号链接（解析要路径存在才做得了，所以现建一个）：根目录经链接给出，
+    // 枚举器给的是解析后的真实地址。
+    do {
+        let fm = FileManager.default
+        let base = fm.temporaryDirectory
+        let real = base.appendingPathComponent("rel-probe-\(UUID().uuidString)/skills", isDirectory: true)
+        let link = base.appendingPathComponent("rel-link-\(UUID().uuidString)")
+        try fm.createDirectory(at: real.appendingPathComponent("a"), withIntermediateDirectories: true)
+        try fm.createSymbolicLink(at: link, withDestinationURL: real.deletingLastPathComponent())
+        defer { try? fm.removeItem(at: real.deletingLastPathComponent()); try? fm.removeItem(at: link) }
+        eq("相对路径：根目录经符号链接给出也能对上",
+           SkillSync.relativePath(root: link.appendingPathComponent("skills").path,
+                                  file: real.appendingPathComponent("a/SKILL.md").path), "a/SKILL.md")
+    } catch {
+        check("相对路径：测试用的符号链接建得出来", false)
+    }
+    check("相对路径：不在根目录下返回 nil",
+          SkillSync.relativePath(root: "/tmp/d/skills", file: "/tmp/d/other/a.md") == nil
+          && SkillSync.relativePath(root: "/tmp/d/skills", file: "/tmp/d/skills-other/a.md") == nil)
+
+    // 技能文件：文本 / 二进制载荷往返无损
+    let markdown = "---\nname: demo\n---\n# 标题 / 路径 a/b \u{1F600}\n"
+    let textPayload = SkillSync.payload(path: "demo/SKILL.md", data: Data(markdown.utf8))!
+    eq("技能文本：按原文存", textPayload.text, markdown)
+    eq("技能文本：内容字节原样还原", SkillSync.data(textPayload), Data(markdown.utf8))
+    let binary = Data([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00])
+    let binaryPayload = SkillSync.payload(path: "demo/cover.jpg", data: binary)!
+    check("技能二进制：走 base64，不冒充文本", binaryPayload.text == nil && binaryPayload.dataBase64 != nil)
+    eq("技能二进制：内容字节原样还原", SkillSync.data(binaryPayload), binary)
+    let bom = Data([0xEF, 0xBB, 0xBF]) + Data("body".utf8)
+    let bomPayload = SkillSync.payload(path: "bom.md", data: bom)!
+    check("带 BOM 的文件：当二进制存（当文本存会把 BOM 吃掉）", bomPayload.text == nil)
+    eq("带 BOM 的文件：内容字节原样还原", SkillSync.data(bomPayload), bom)
+    eq("技能载荷：编解码往返",
+       try? decoder.decode(SkillFileSyncPayload.self, from: encoder.encode(binaryPayload)), binaryPayload)
+    let big = SkillSync.payload(path: "big.md", data: Data(repeating: 0x61, count: 200_000))!
+    check("技能上限：小文件放行、超限文件拦住",
+          SkillSync.encodedBytes(textPayload) <= SkillSync.maxEncodedBytes
+          && SkillSync.encodedBytes(big) > SkillSync.maxEncodedBytes)
+
+    // 技能文件：合并计划（本地文件 = 没有载荷的记录）
+    func file(_ path: String, _ offset: TimeInterval) -> SkillFileStamp {
+        SkillFileStamp(path: path, modifiedAt: at(offset))
+    }
+    func skillWire(_ path: String, _ offset: TimeInterval, deleted: Bool = false) -> SyncWireItem<SkillFileSyncPayload> {
+        SyncWireItem(clientId: path, clientUpdatedAt: at(offset), deleted: deleted,
+                     payload: deleted ? nil : SkillFileSyncPayload(path: path, text: "remote \(path)", dataBase64: nil),
+                     updatedAt: nil)
+    }
+    let base = [file("a.md", 10), file("b/SKILL.md", 20), file("newer.md", 40)]
+    let remote = [skillWire("a.md", 30), skillWire("b/SKILL.md", 25, deleted: true),
+                  skillWire("c/notes.md", 5), skillWire("newer.md", 35)]
+    let plan = AgentItemSync.planSkillWrites(base: base, remote: remote)
+    eq("技能合并：远端更新的与新增的要落盘", plan.writes.map(\.clientId), ["a.md", "c/notes.md"])
+    eq("技能合并：墓碑删掉本地文件", plan.deletes, ["b/SKILL.md"])
+    eq("技能合并：落盘带远端的内容与戳", plan.writes.first { $0.clientId == "a.md" }?.payload?.text, "remote a.md")
+    check("技能合并：本地更新的文件不落盘、不删", !plan.writes.contains { $0.clientId == "newer.md" })
+    // 落盘后再收到同一批远端（游标重置后的全量拉取）：什么都不做，不往返改写。
+    let afterApply = [file("a.md", 30), file("c/notes.md", 5), file("newer.md", 40)]
+    let again = AgentItemSync.planSkillWrites(base: afterApply, remote: remote)
+    check("技能合并：落盘后同一批远端再来一次是空操作", again.writes.isEmpty && again.deletes.isEmpty)
+    let staleTombstone = AgentItemSync.planSkillWrites(base: base, remote: [skillWire("a.md", 4, deleted: true)])
+    check("技能合并：本地更新的文件不输给旧墓碑", staleTombstone.writes.isEmpty && staleTombstone.deletes.isEmpty)
+    check("技能合并：同刻删除收敛",
+          AgentItemSync.planSkillWrites(base: base, remote: [skillWire("a.md", 10, deleted: true)]).deletes == ["a.md"])
+
+    // 模型档案：往返、盖写时保留本机的请求头与 Key 账号
+    let id = UUID(uuidString: "33333333-3333-3333-3333-333333333333")!
+    var local = AIProviderProfile(id: id, name: "Gateway", endpoint: "https://gw.test/v1/chat/completions",
+                                  model: "m-1", modelList: ["m-1"], headers: ["X-Tenant": "t-1"],
+                                  createdAt: t0, apiFormat: .anthropic, contextWindowTokens: 200_000)
+    local.updatedAt = at(10)
+    let item = ModelProfileSyncItem(local)
+    eq("档案条目：记录键带前缀", item.recordKey, "profile:\(id.uuidString)")
+    eq("档案条目：编解码往返", try? decoder.decode(ModelProfileSyncItem.self, from: encoder.encode(item)), item)
+    var remoteItem = item
+    remoteItem.name = "Gateway 2"
+    remoteItem.model = "m-2"
+    remoteItem.modelList = ["m-1", "m-2"]
+    remoteItem.updatedAt = at(30)
+    let applied = remoteItem.applying(to: local)
+    eq("档案盖写：取远端的名称 / 模型", "\(applied.name) \(applied.model)", "Gateway 2 m-2")
+    eq("档案盖写：本机的请求头保留", applied.headers, ["X-Tenant": "t-1"])
+    eq("档案盖写：本机的 Key 账号保留", applied.keychainAccount, local.keychainAccount)
+    eq("档案盖写：戳取远端的", applied.updatedAt, at(30))
+    let fresh = remoteItem.makeProfile()
+    eq("新档案：没有请求头，要自己填 Key",
+       fresh.headers.isEmpty && fresh.keychainAccount == "ai-key-profile-\(id.uuidString)", true)
+    eq("新档案：格式与上下文窗口跟着来", "\(fresh.format.rawValue) \(fresh.contextWindowTokens ?? 0)", "anthropic 200000")
+
+    // 无密钥断言：请求头的值、Key 账号、这两个字段名，在编码后的条目里都找不到
+    var loaded = local
+    loaded.headers = ["X-Api-Key": "sk-HEADER-SECRET-4F7A", "X-Tenant": "tenant-9Z"]
+    loaded.keychainAccount = "ai-key-profile-SECRETACCOUNT"
+    let encodedItem = text(ModelProfileSyncItem(loaded))
+    for forbidden in ["sk-HEADER-SECRET-4F7A", "tenant-9Z", "SECRETACCOUNT", "headers", "keychainAccount"] {
+        check("档案条目：编码结果不含 \(forbidden)", !encodedItem.contains(forbidden))
+    }
+    eq("档案条目：没有戳的档案按纪元前处理（collect 不上送）",
+       ModelProfileSyncItem(AIProviderProfile(name: "x", endpoint: "https://x.test")).updatedAt, .distantPast)
+
+    // 模型档案：按条 LWW + 墓碑
+    let second = UUID(uuidString: "44444444-4444-4444-4444-444444444444")!
+    var localB = AIProviderProfile(id: second, name: "B", endpoint: "https://b.test")
+    localB.updatedAt = at(50)
+    var gone = ModelProfileSyncItem(local)
+    gone.updatedAt = at(60)
+    let profileRemote: [SyncWireItem<ModelProfileSyncItem>] = [SyncWireItem(clientId: remoteItem.recordKey, clientUpdatedAt: at(30), deleted: false, payload: remoteItem, updatedAt: nil),
+                 SyncWireItem(clientId: ModelProfileSyncItem.recordKey(second), clientUpdatedAt: at(60), deleted: true, payload: nil, updatedAt: nil),
+                 SyncWireItem(clientId: gone.recordKey, clientUpdatedAt: at(5), deleted: false, payload: gone, updatedAt: nil)]
+    let profiles = AgentItemSync.mergeProfiles(
+        base: [ModelProfileSyncItem(local), ModelProfileSyncItem(localB)], remote: profileRemote)
+    eq("档案合并：远端更新的盖写、墓碑删除、旧的忽略", profiles.map(\.recordKey), [remoteItem.recordKey])
+    eq("档案合并：盖写后戳取远端的", profiles.first?.updatedAt, at(30))
+    check("档案合并：本地更新的不输给旧墓碑", !AgentItemSync.mergeProfiles(
+        base: [ModelProfileSyncItem(local)], remote: [SyncWireItem(
+            clientId: item.recordKey, clientUpdatedAt: at(4), deleted: true, payload: nil, updatedAt: nil)]).isEmpty)
+
+    // 自定义搜索引擎：往返 + 合并
+    var engine = CustomSearchEngine(id: id, name: "GitHub", searchURL: "https://github.com/search?q=%s",
+                                    suggestionURL: "", keyword: "gh")
+    engine.updatedAt = at(10)
+    let engineItem = SearchEngineSyncItem(engine)
+    eq("引擎条目：记录键与档案不同名空间", engineItem.recordKey, "engine:\(id.uuidString)")
+    eq("引擎条目：编解码往返", try? decoder.decode(SearchEngineSyncItem.self, from: encoder.encode(engineItem)), engineItem)
+    eq("引擎条目：还原出同一个引擎", engineItem.engine, engine)
+    var noKeyword = CustomSearchEngine(id: id, name: "Plain", searchURL: "https://p.test/?q=", suggestionURL: "")
+    noKeyword.updatedAt = at(10)
+    eq("引擎条目：没有关键字的往返",
+       try? decoder.decode(SearchEngineSyncItem.self, from: encoder.encode(SearchEngineSyncItem(noKeyword))), SearchEngineSyncItem(noKeyword))
+    var engineRemote = engineItem
+    engineRemote.keyword = "hub"
+    engineRemote.updatedAt = at(30)
+    let engines = AgentItemSync.mergeEngines(
+        base: [engineItem],
+        remote: [SyncWireItem(clientId: engineRemote.recordKey, clientUpdatedAt: at(30), deleted: false, payload: engineRemote, updatedAt: nil)])
+    eq("引擎合并：远端更新的盖写", engines.first?.keyword, "hub")
+    check("引擎合并：墓碑删除", AgentItemSync.mergeEngines(
+        base: [engineItem], remote: [SyncWireItem(
+            clientId: engineItem.recordKey, clientUpdatedAt: at(30), deleted: true, payload: nil, updatedAt: nil)]).isEmpty)
+
+    // 线上外观：信封里只有密文，client_id 是记录键的 HMAC
+    let master = SyncCrypto.generateMasterKey()
+    if let envelope = try? SyncCrypto.encrypt(ModelProfileSyncItem(loaded), domain: .agentPrefs, masterKeyBase64: master) {
+        let wireJSON = text(envelope)
+        check("档案信封：线路 JSON 不含档案名 / 端点 / 请求头的值",
+              !wireJSON.contains("Gateway") && !wireJSON.contains("gw.test") && !wireJSON.contains("sk-HEADER-SECRET-4F7A"))
+        eq("档案信封：解密还原条目", try? SyncCrypto.decrypt(
+            envelope, domain: .agentPrefs, masterKeyBase64: master, as: ModelProfileSyncItem.self), ModelProfileSyncItem(loaded))
+    } else {
+        check("档案信封：加密成功", false)
+    }
+    if let envelope = try? SyncCrypto.encrypt(textPayload, domain: .agentSkills, masterKeyBase64: master) {
+        check("技能信封：线路 JSON 不含路径与正文",
+              !text(envelope).contains("demo/SKILL.md") && !text(envelope).contains("标题"))
+    } else {
+        check("技能信封：加密成功", false)
+    }
+    let skillClientID = (try? SyncCrypto.hmacClientID("demo/SKILL.md", domain: .agentSkills, masterKeyBase64: master)) ?? ""
+    check("技能 client_id：HMAC 的 base64URL，不含路径", skillClientID.count == 43 && !skillClientID.contains("demo"))
+
+    // 冲突标签：只取名字 / 路径，不读端点与正文
+    var labeled = loaded
+    labeled.endpoint = "https://gw.test/v1?key=sk-IN-URL-77"
+    eq("冲突标签：档案只取显示名", SyncConflictLabel.label(fromPlainJSON: text(ModelProfileSyncItem(labeled))), "Gateway")
+    eq("冲突标签：引擎只取显示名",
+       SyncConflictLabel.label(fromPlainJSON: text(SearchEngineSyncItem(engine))), "GitHub")
+    eq("冲突标签：技能文件取相对路径", SyncConflictLabel.label(fromPlainJSON: text(textPayload)), "demo/SKILL.md")
+}
+
+testAgentItemSync()
+
 func testSyncOnboardingSteps() {
     let now = Date(timeIntervalSince1970: 1_000_000)
     // 全新未登录：四步全未完成，零事实。

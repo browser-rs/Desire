@@ -74,6 +74,16 @@
       "checks": [{"run": ["python3", "tests/sync-conflict-e2e.py", "--domain", "passwords,payment_cards"], "instance": "self", "timeout": 900}]
     },
 
+    "sync-skills": {
+      "what": "技能目录同步域（agent_skills）：技能目录下的文件在两台设备间新增 / 修改 / 删除 / 冲突 / 收敛，正文一致，另一端技能加载命中。脚本自己起两个封闭实例（后台，不占前台）；需要本地 API 在 127.0.0.1:18090，没有时明确 SKIP；查库断言需要 DATABASE_URL 与 mysql 命令行；纯逻辑在 tests/run.sh",
+      "checks": [{"run": ["python3", "tests/sync-conflict-e2e.py", "--domain", "agent_skills"], "instance": "self", "timeout": 600}]
+    },
+
+    "sync-agent-prefs": {
+      "what": "模型档案与自定义搜索引擎同步（agent_prefs 域内的按条记录）：另一台设备收到没有 Key、没有请求头的档案；修改与删除跨设备落地；库里找不到请求头、Key、名字。前置同 sync-skills",
+      "checks": [{"run": ["python3", "tests/sync-conflict-e2e.py", "--domain", "agent_prefs"], "instance": "self", "timeout": 600}]
+    },
+
     "reminders": {
       "what": "系统提醒 / 日程工具（EventKitBridge）；准备段含下载落盘",
       "checks": [{"run": ["python3", "tests/execution-e2e.py", "--muscle", "3,4"], "timeout": 600}]

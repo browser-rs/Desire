@@ -40,6 +40,16 @@ struct AIProviderProfile: Identifiable, Codable, Equatable {
     /// 上下文窗口（tokens，v0.8.60 token 真值化）。nil = 按模型名前缀默认表
     /// （`TokenCalibration.defaultWindowTokens`）；旧档案无此字段解码为 nil。
     var contextWindowTokens: Int?
+    /// 修改戳（v0.8.92 档案跨设备同步）：`AgentPreferenceStore` 在 `profiles` 变化时
+    /// 按内容比对盖戳。旧档案解码为 nil，载入时一次性补上。
+    var updatedAt: Date? = nil
+
+    /// 去掉修改戳的副本（同步按内容判断档案是否真的变了）。
+    var withoutStamp: AIProviderProfile {
+        var copy = self
+        copy.updatedAt = nil
+        return copy
+    }
 
     /// 生效格式（nil 视为 openai）。
     var format: APIFormat { apiFormat ?? .openai }

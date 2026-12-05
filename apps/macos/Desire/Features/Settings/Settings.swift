@@ -233,6 +233,17 @@ class Settings: ObservableObject {
         screenshotFolder = resolvedFolder
 
         customEngines = Settings.loadCustomEngines(key: customEnginesKey)
+        // 引擎的修改戳与删除墓碑（v0.8.92 跨设备同步用）：旧数据在这里一次性补戳。
+        if customEngines.contains(where: { $0.updatedAt == nil }) {
+            let now = Date()
+            customEngines = customEngines.map { engine in
+                var stamped = engine
+                stamped.updatedAt = stamped.updatedAt ?? now
+                return stamped
+            }
+            DiskStore.save(customEngines, key: customEnginesKey)
+        }
+        removedEngineStamps = Settings.loadRemovedEngineStamps()
         if let idStr = AppPrefs.defaults.string(forKey: "selectedCustomEngineId"),
            let id = UUID(uuidString: idStr) {
             selectedCustomEngineId = customEngines.contains(where: { $0.id == id }) ? id : nil
@@ -271,12 +282,58 @@ class Settings: ObservableObject {
     }
 
     func addCustomEngine(name: String, searchURL: String, suggestionURL: String, keyword: String? = nil) {
-        let engine = CustomSearchEngine(id: UUID(), name: name, searchURL: searchURL, suggestionURL: suggestionURL, keyword: keyword)
+        var engine = CustomSearchEngine(id: UUID(), name: name, searchURL: searchURL, suggestionURL: suggestionURL, keyword: keyword)
+        engine.updatedAt = Date()
         customEngines.append(engine)
     }
 
     func removeCustomEngine(_ id: UUID) {
         customEngines.removeAll { $0.id == id }
+        noteRemovedEngine(SearchEngineSyncItem.recordKey(id))
+    }
+
+    // MARK: - 自定义搜索引擎的跨设备同步（v0.8.92 件 2；裁决在 SyncStore）
+
+    private static let removedEnginesKey = "customSearchEngines.removed"
+    private static let tombstoneRetention: TimeInterval = 180 * 86400
+
+    /// 已删引擎的墓碑（记录键 → 删除时间）。同步上送并被服务端接受后由 SyncStore 清。
+    private(set) var removedEngineStamps: [String: Date] = [:]
+
+    func syncEngineItems() -> [SearchEngineSyncItem] {
+        customEngines.map(SearchEngineSyncItem.init)
+    }
+
+    /// 远端合并结果落地：戳取远端的（`customEngines` 的 didSet 只落盘，不盖戳）。
+    func applySyncedEngines(_ merged: [SearchEngineSyncItem]) {
+        customEngines = merged.map { $0.engine }
+        if let id = selectedCustomEngineId, !customEngines.contains(where: { $0.id == id }) {
+            selectedCustomEngineId = nil
+        }
+    }
+
+    func clearRemovedEngines(ids: Set<String>) {
+        guard removedEngineStamps.keys.contains(where: ids.contains) else { return }
+        removedEngineStamps = removedEngineStamps.filter { !ids.contains($0.key) }
+        saveRemovedEngineStamps()
+    }
+
+    private func noteRemovedEngine(_ key: String) {
+        let now = Date()
+        var stamps = removedEngineStamps.filter { now.timeIntervalSince($0.value) < Self.tombstoneRetention }
+        stamps[key] = now
+        removedEngineStamps = stamps
+        saveRemovedEngineStamps()
+    }
+
+    private func saveRemovedEngineStamps() {
+        AppPrefs.defaults.set(try? SyncJSON.makeEncoder().encode(removedEngineStamps),
+                              forKey: Self.removedEnginesKey)
+    }
+
+    private static func loadRemovedEngineStamps() -> [String: Date] {
+        guard let data = AppPrefs.defaults.data(forKey: removedEnginesKey) else { return [:] }
+        return (try? SyncJSON.makeDecoder().decode([String: Date].self, from: data)) ?? [:]
     }
 
     private func saveCustomEngines() {

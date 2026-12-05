@@ -10,6 +10,7 @@ class AgentPreferenceStore: ObservableObject {
     @Published var profiles: [AIProviderProfile] {
         didSet {
             guard !isDetachedView else { return }
+            stampChangedProfiles()
             DiskStore.save(profiles, key: "aiProfiles")
         }
     }
@@ -420,9 +421,112 @@ class AgentPreferenceStore: ObservableObject {
         guard let profile = profiles.first(where: { $0.id == id }), !profile.isBuiltin else { return false }
         keychainDelete(account: profile.keychainAccount)
         profiles.removeAll { $0.id == id }
+        noteRemovedProfile(ModelProfileSyncItem.recordKey(id))
         if activeProfileID == id { activeProfileID = profiles.first?.id }
         refreshKeyState()
         return true
+    }
+
+    // MARK: - 档案的跨设备同步（v0.8.92 件 2；裁决在 SyncStore）
+
+    private static let removedProfilesKey = "aiProfiles.removed"
+    private static let tombstoneRetention: TimeInterval = 180 * 86400
+
+    /// 已删档案的墓碑（记录键 → 删除时间）。同步上送并被服务端接受后由 SyncStore 清。
+    private(set) var removedProfileStamps: [String: Date] = [:]
+    /// 上次落盘时的档案：didSet 里据此判断哪些档案的**内容**真的变了。
+    private var lastProfileSnapshot: [AIProviderProfile] = []
+    /// init 走完后才置真：在那之前 didSet 里只记基线（见 stampChangedProfiles）。
+    private var hasProfileBaseline = false
+    private var isStampingProfiles = false
+    /// 远端合并结果落地期间为真：不再按内容盖"现在"——戳要取远端的，否则会把刚
+    /// 收到的版本当成自己的新修改推回去。
+    private var isApplyingProfileSync = false
+
+    /// 档案带修改戳（同步用）。内容变了的档案盖"现在"；自己盖戳引发的嵌套 didSet
+    /// 不再进这里。游离视图不参与（上面的 guard 已挡掉）。
+    private func stampChangedProfiles() {
+        defer { lastProfileSnapshot = profiles }
+        // 还没有基线 = init 里在给 `profiles` 赋值（@Published 属性在 init 里赋值同样
+        // 触发 didSet）：只记基线、不盖戳。此前这里把"基线里没有"一律当成新增，于是
+        // **每次启动全部档案都被盖成当前时间**，重启过的设备永远在 LWW 里赢，另一台
+        // 设备的修改会被它的旧版本盖掉（双设备 E2E 抓到）。
+        guard !isStampingProfiles, !isApplyingProfileSync, hasProfileBaseline else { return }
+        let previous = Dictionary(lastProfileSnapshot.map { ($0.id, $0) },
+                                  uniquingKeysWith: { first, _ in first })
+        let now = Date()
+        isStampingProfiles = true
+        for index in profiles.indices
+        where previous[profiles[index].id]?.withoutStamp != profiles[index].withoutStamp {
+            profiles[index].updatedAt = now
+        }
+        isStampingProfiles = false
+    }
+
+    /// 给还没有修改戳的档案补上（升级后第一次启动，一次性）。没有戳的档案在 LWW
+    /// 里等于"从未改过"，任何远端版本都能盖掉它。
+    func stampUnstampedProfiles() {
+        if profiles.contains(where: { $0.updatedAt == nil }) {
+            let now = Date()
+            for index in profiles.indices where profiles[index].updatedAt == nil {
+                profiles[index].updatedAt = now
+            }
+            DiskStore.save(profiles, key: "aiProfiles")
+        }
+        lastProfileSnapshot = profiles
+        hasProfileBaseline = true
+    }
+
+    /// 上送用的条目（内置预设不同步）。
+    func syncProfileItems() -> [ModelProfileSyncItem] {
+        profiles.filter { !$0.isBuiltin }.map(ModelProfileSyncItem.init)
+    }
+
+    /// 远端合并结果落地。本机的 `headers` / `keychainAccount` 不动；内置预设原样保留。
+    func applySyncedProfiles(_ merged: [ModelProfileSyncItem]) {
+        var next: [AIProviderProfile] = []
+        var placed = Set<UUID>()
+        for profile in profiles {
+            if profile.isBuiltin {
+                next.append(profile)
+            } else if let item = merged.first(where: { $0.id == profile.id }) {
+                next.append(item.applying(to: profile))
+                placed.insert(profile.id)
+            }
+        }
+        next.append(contentsOf: merged.filter { !placed.contains($0.id) }.map { $0.makeProfile() })
+        isApplyingProfileSync = true
+        profiles = next
+        isApplyingProfileSync = false
+        lastProfileSnapshot = profiles
+    }
+
+    func clearRemovedProfiles(ids: Set<String>) {
+        guard removedProfileStamps.keys.contains(where: ids.contains) else { return }
+        removedProfileStamps = removedProfileStamps.filter { !ids.contains($0.key) }
+        saveRemovedProfileStamps()
+    }
+
+    private func noteRemovedProfile(_ key: String) {
+        var stamps = prunedRemovedProfiles()
+        stamps[key] = Date()
+        removedProfileStamps = stamps
+        saveRemovedProfileStamps()
+    }
+
+    private func prunedRemovedProfiles() -> [String: Date] {
+        let now = Date()
+        return removedProfileStamps.filter { now.timeIntervalSince($0.value) < Self.tombstoneRetention }
+    }
+
+    private func saveRemovedProfileStamps() {
+        AppPrefs.defaults.set(try? SyncJSON.makeEncoder().encode(removedProfileStamps),
+                              forKey: Self.removedProfilesKey)
+    }
+
+    private static func loadRemovedProfileStamps() -> [String: Date] {
+        guard let data = AppPrefs.defaults.data(forKey: removedProfilesKey) else { return [:] }
+        return (try? SyncJSON.makeDecoder().decode([String: Date].self, from: data)) ?? [:]
     }
 
     /// 切到某个档案并刷新"有没有 Key"的状态。
@@ -738,6 +842,9 @@ class AgentPreferenceStore: ObservableObject {
             activeProfileID = AppPrefs.defaults.string(forKey: "aiActiveProfileID")
                 .flatMap { UUID(uuidString: $0) }
         }
+        // 档案的修改戳与删除墓碑（v0.8.92 同步用）：旧档案在这里一次性补戳。
+        stampUnstampedProfiles()
+        removedProfileStamps = Self.loadRemovedProfileStamps()
 
         // 悬空指针自愈（v0.8.51 回归发现）：活动/旁路/评审/备用档案指向
         // **已不存在的档案**时（临时档案清理、快照式还原档案表都可能留下），

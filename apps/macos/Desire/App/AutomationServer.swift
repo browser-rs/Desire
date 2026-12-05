@@ -618,6 +618,13 @@ final class AutomationServer {
         ep("POST", "/skills/candidates/adopt", "Adopt one candidate by id: draft → written as a new skill; patch → applied in place to the named skill with the previous version backed up under skill-backups/", params: ["id:uuid"], example: #"-d '{"id":"…"}'"#)
         ep("POST", "/skills/candidates/discard", "Dismiss one candidate by id", params: ["id:uuid"], example: #"-d '{"id":"…"}'"#)
         ep("POST", "/skills/distill", "Distill a SKILL.md draft from the live conversation (one bypass model call); save=true writes it", params: ["save?:bool", "window?:string"], example: #"-d '{"save":true}'"#)
+        ep("GET", "/skills/files", "Every file under the skills directory as a relative path (same set the skills sync domain collects)", example: "…/skills/files")
+        ep("GET", "/skills/file", "Read one file under the skills directory by relative path (text as content, otherwise base64)", params: ["path:string"], example: "…/skills/file?path=my-skill/SKILL.md")
+        ep("POST", "/skills/file/write", "Write a text file under the skills directory (relative path) and reload skills", params: ["path:string", "content:string"], example: #"-d '{"path":"my-skill/notes.md","content":"…"}'"#)
+        ep("POST", "/skills/file/delete", "Delete one file under the skills directory by relative path", params: ["path:string"], example: #"-d '{"path":"my-skill/notes.md"}'"#)
+        ep("GET", "/search-engines", "Custom search engines (id/name/searchURL/suggestionURL/keyword)", example: "…/search-engines")
+        ep("POST", "/search-engines/add", "Add a custom search engine", params: ["name:string", "searchURL:string", "suggestionURL?:string", "keyword?:string"], example: #"-d '{"name":"GitHub","searchURL":"https://github.com/search?q=%s","keyword":"gh"}'"#)
+        ep("POST", "/search-engines/remove", "Remove a custom search engine by id; ok=false when it was already gone", params: ["id:uuid"], example: #"-d '{"id":"…"}'"#)
         ep("POST", "/skills/export", "Export a skill as a .skill package (zip) or single .md to a local path", params: ["name:string", "to:string"], example: #"-d '{"name":"my-skill","to":"/tmp/my.skill"}'"#)
         ep("GET", "/palette", "Command-palette mixed search (commands/tabs/bookmarks/history/conversations, grouped + per-source totals)", params: ["q:string"], example: "…/palette?q=book")
         ep("GET", "/bilingual", "Bilingual reading state for the active tab (on/running/done/total/error)", example: "…/bilingual")
@@ -4773,6 +4780,50 @@ case ("GET", "/agent/messages"):
                     to: Self.string(body, "to") ?? ""))
             case ("POST", "/skills/reload"):
                 return try Self.json(Self.reloadSkills())
+            case ("GET", "/skills/files"):
+                return try Self.json(["files": Self.skillFilePaths()])
+            case ("GET", "/skills/file"):
+                return try Self.json(Self.readSkillFile(path: Self.string(query, "path") ?? ""))
+            case ("POST", "/skills/file/write"):
+                // 正文不裁剪首尾空白：`string()` 会 trim，文件内容要逐字节一致。
+                return try Self.json(Self.writeSkillFile(
+                    path: Self.string(body, "path") ?? "", content: (body["content"] as? String) ?? ""))
+            case ("POST", "/skills/file/delete"):
+                return try Self.json(["ok": SkillStore.removeSyncedFile(Self.string(body, "path") ?? "")])
+            // Settings 不是单例：`Settings()` 每次新建实例，写进去的改动在跑着的实例里
+            // 看不见（落了盘，但要重启才生效）。这里一律用应用那一份。
+            case ("GET", "/search-engines"):
+                guard let settings = AppState.live?.settings else {
+                    return try Self.json(["error": "app state not ready"])
+                }
+                let engines = settings.customEngines.map { engine -> [String: Any] in
+                    ["id": engine.id.uuidString, "name": engine.name, "searchURL": engine.searchURL,
+                     "suggestionURL": engine.suggestionURL, "keyword": engine.keyword ?? ""]
+                }
+                return try Self.json(["engines": engines])
+            case ("POST", "/search-engines/add"):
+                guard let name = Self.string(body, "name"), let searchURL = Self.string(body, "searchURL"),
+                      !name.isEmpty, !searchURL.isEmpty, let settings = AppState.live?.settings else {
+                    return try Self.json(["error": "name, searchURL and a ready app are required"])
+                }
+                settings.addCustomEngine(
+                    name: name, searchURL: searchURL,
+                    suggestionURL: Self.string(body, "suggestionURL") ?? "",
+                    keyword: Self.string(body, "keyword"))
+                guard let engine = settings.customEngines.last else {
+                    return try Self.json(["error": "engine was not added"])
+                }
+                return try Self.json(["ok": true, "id": engine.id.uuidString])
+            case ("POST", "/search-engines/remove"):
+                guard let raw = Self.string(body, "id"), let id = UUID(uuidString: raw) else {
+                    return try Self.json(["error": "id required"])
+                }
+                guard let settings = AppState.live?.settings else {
+                    return try Self.json(["error": "app state not ready"])
+                }
+                let had = settings.customEngines.contains { $0.id == id }
+                settings.removeCustomEngine(id)
+                return try Self.json(["ok": had])
             case ("POST", "/skills/delete"):
                 return try Self.json(Self.deleteSkill(name: Self.string(body, "name") ?? ""))
             case ("POST", "/skills/import"):
@@ -13132,6 +13183,34 @@ case ("GET", "/agent/messages"):
     private static func reloadSkills() throws -> [String: Any] {
         SkillStore.shared.reload()
         return ["ok": true, "count": SkillStore.shared.skills.count]
+    }
+
+    /// 技能目录下的全部文件（相对路径）：与技能同步的收集是同一份遍历。
+    private static func skillFilePaths() -> [String] {
+        SkillStore.syncFileRecords().map(\.path)
+    }
+
+    /// 读技能目录下的一个文件（相对路径）：文本给原文，其余给 base64。
+    private static func readSkillFile(path: String) -> [String: Any] {
+        guard SkillSync.isSafeRelativePath(path) else { return ["error": "unsafe or empty path"] }
+        guard let data = try? Data(contentsOf: SkillStore.directory.appendingPathComponent(path)) else {
+            return ["error": "no such file"]
+        }
+        if let text = String(data: data, encoding: .utf8) {
+            return ["ok": true, "path": path, "content": text]
+        }
+        return ["ok": true, "path": path, "dataBase64": data.base64EncodedString()]
+    }
+
+    /// 往技能目录写一个文本文件（多文件技能写成 `<name>/SKILL.md`），写完 reload。
+    /// 与设置页 / Agent 工具落盘是同一个目录，同步看到的就是它。
+    private static func writeSkillFile(path: String, content: String) -> [String: Any] {
+        let payload = SkillFileSyncPayload(path: path, text: content, dataBase64: nil)
+        guard SkillStore.writeSyncedFile(payload, modifiedAt: Date()) else {
+            return ["error": "unsafe path or write failed"]
+        }
+        SkillStore.shared.reload()
+        return ["ok": true, "path": path]
     }
 
     /// 从会话提炼技能草稿（v0.7.22 旗舰的桥等价；与面板路径同一服务）。

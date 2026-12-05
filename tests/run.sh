@@ -281,6 +281,8 @@ SOURCES=(
   apps/macos/Desire/Features/Sync/SyncCrypto.swift
   apps/macos/Desire/Features/Sync/SyncMerge.swift
   apps/macos/Desire/Features/Sync/SyncCredentialMerge.swift
+  apps/macos/Desire/Features/Sync/SyncAgentItems.swift
+  apps/macos/Desire/Features/Agent/AIProviderProfile.swift
   apps/macos/Desire/Features/Sync/WhiteboardSync.swift
   apps/macos/Desire/Features/Agent/BallCapability.swift
   apps/macos/Desire/Features/Whiteboard/WhiteboardExtract.swift

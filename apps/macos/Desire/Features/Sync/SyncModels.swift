@@ -40,6 +40,9 @@ enum SyncDomain: String, CaseIterable {
     case passwords
     /// 支付卡（v0.8.92 件 1，opt-in 默认关）：卡号只在密文内，CVV 应用从不采集。
     case paymentCards = "payment_cards"
+    /// 技能目录（v0.8.92 件 2，opt-in 默认关）：目录下每个文件一条记录，身份 =
+    /// 相对路径，戳 = 文件修改时间（整秒）。谁删的都算（设置页 / Agent 工具 / 访达）。
+    case agentSkills = "agent_skills"
 
     /// 展示名（键与设置页既有文案共用，目录里已有三语）。
     var displayName: String {
@@ -62,6 +65,7 @@ enum SyncDomain: String, CaseIterable {
         case .feeds: String(localized: "Feeds")
         case .passwords: String(localized: "Passwords")
         case .paymentCards: String(localized: "Payment Cards")
+        case .agentSkills: String(localized: "Skills")
         }
     }
 

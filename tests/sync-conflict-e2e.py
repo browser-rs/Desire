@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""双设备同步 E2E：书签域的冲突闭环 + 凭据域的跨设备同步（v0.8.92 件 1）。
+"""双设备同步 E2E：书签域的冲突闭环 + 凭据 / 技能域的跨设备同步（v0.8.92 件 1、2）。
 
 用两个独立 data-dir 的 Desire 实例（同一台机器、顺序启动）模拟两台设备：
 
@@ -10,12 +10,19 @@
       A 删一条 → B 消失 → 两端各改同一条 → A 输掉 LWW、冲突记录可见且**标签不含秘密** →
       两端收敛。每个落库点直接查库：条数、墓碑形状、库里只有密文。
 
+  agent_skills：同一套流程跑在技能目录的文件上（相对路径是身份、正文比对的
+      是文件内容）；另一端还要"技能加载命中"。
+
+  agent_prefs：A 建带请求头与 Key 的档案 + 自定义搜索引擎 → B 收到"没有 Key、
+      没有请求头的档案" → B 改 → A 采纳 → A 删 → B 消失；库里找不到请求头、Key、名字。
+
 依赖：本机 MySQL/Redis + 本地 API（默认 http://127.0.0.1:18090）。无 API 时明确 SKIP
 （退出码 0，不假绿）。查库断言需要 `mysql` 命令行与 `DATABASE_URL`——没有时这些断言
 单独计为"跳过"并在结尾列出，不算通过。
 
 用法：
-  python3 tests/sync-conflict-e2e.py [--server URL] [--domain bookmarks|passwords|payment_cards[,…]] [--keep]
+  python3 tests/sync-conflict-e2e.py [--server URL]
+      [--domain bookmarks|passwords|payment_cards|agent_skills|agent_prefs[,…]] [--keep]
 
 只需要桥，不需要前台：实例在后台启动（不 `--activate`），安装版开着也可以跑。
 测试账号建在本地库上，用户名唯一；脚本只按 DerivedData 路径启动/退出开发实例，不碰安装版。
@@ -31,6 +38,7 @@ import sys
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 
@@ -41,6 +49,8 @@ DEFAULT_SERVER = "http://127.0.0.1:18090"
 ISOLATED_PREFS = "me.siwi.Desire.automation"
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
+## 调试：置 1 时结尾不删测试账号（它的同步行随之保留，方便事后查库）。
+KEEP_USER = os.environ.get("SYNC_E2E_KEEP_USER", "") == "1"
 
 
 def http(method, url, body=None, timeout=30):
@@ -169,6 +179,18 @@ def db_rows(username: str, domain: str):
     return rows
 
 
+def db_rows_detail(username: str, domain: str):
+    """调试用：每行的 client_id 前缀 / 创建 / 更新时间 / 是否墓碑。"""
+    if not DATABASE_URL:
+        return "（未设置 DATABASE_URL）"
+    user_id = mysql_query(f"SELECT id FROM users WHERE username = '{username}'").strip()
+    if not user_id:
+        return "（账号已不存在）"
+    return mysql_query(
+        f"SELECT CONCAT(LEFT(client_id, 8)), created_at, updated_at, deleted_at IS NOT NULL "
+        f"FROM sync_items WHERE user_id = {user_id} AND domain = '{domain}' ORDER BY created_at, client_id")
+
+
 def db_check_ciphertext(flow, rows, label, check):
     """库里只有密文：秘密与明文身份都不出现；活条目的 payload 是 {v, ct}，墓碑没有 payload。"""
     if rows is None:
@@ -195,6 +217,7 @@ def db_check_ciphertext(flow, rows, label, check):
 class PasswordFlow:
     """密码域：一条凭据 = (域名, 用户名)；秘密 = 密码本体。"""
     domain = "passwords"
+    noun = "凭据"
 
     def __init__(self, tag):
         self.site = f"cred-{tag}.example"
@@ -224,6 +247,10 @@ class PasswordFlow:
         return bridge("POST", "/passwords/verify",
                       {**self._entry(name), "password": secret}).get("matches") is True
 
+    def expected_rows(self, stage):
+        """库里该有的行（按"是否墓碑"排序）：凭据域只有这两条。stage = initial / after_delete。"""
+        return [False, False] if stage == "initial" else [False, True]
+
     def label_token(self):
         return self.key1
 
@@ -236,6 +263,7 @@ class PasswordFlow:
 class CardFlow:
     """支付卡域：身份 = 卡片 UUID（随载荷走）；秘密 = 卡号。标签用来在另一台设备上认回卡片。"""
     domain = "payment_cards"
+    noun = "凭据"
 
     def __init__(self, tag):
         self.tag = tag
@@ -269,6 +297,9 @@ class CardFlow:
         return bool(card_id) and bridge("POST", "/payment-cards/verify",
                                         {"id": card_id, "number": number}).get("matches") is True
 
+    def expected_rows(self, stage):
+        return [False, False] if stage == "initial" else [False, True]
+
     def label_token(self):
         return self.key1
 
@@ -276,7 +307,71 @@ class CardFlow:
         return [self.secret1, self.secret2, self.secret1_newer, self.secret1_a, self.secret1_b]
 
 
-FLOWS = {"passwords": PasswordFlow, "payment_cards": CardFlow}
+class SkillFlow:
+    """技能域：一条记录 = 技能目录下的一个文件（相对路径）；"秘密" = 文件正文。
+    测试文件都放在自己的子目录里——新实例可能已经带着别的技能（站点下载技能等），不参与断言。"""
+    domain = "agent_skills"
+    noun = "技能文件"
+
+    def __init__(self, tag):
+        self.tag = tag
+        self.site = f"e2e-sync-{tag}"
+        self.key1, self.key2 = f"{self.site}/SKILL.md", f"{self.site}/notes.txt"
+        self.secret1 = (f"---\nname: {self.site}\ndescription: E2E 同步用技能 {tag}\n---\n"
+                        f"# E2E 技能\n正文 BODY-ONE-{tag}\n")
+        self.secret2 = f"附属文件 BODY-TWO-{tag}\n"
+        self.secret1_newer = self.secret1.replace("BODY-ONE", "BODY-ONE-BNEW")
+        self.secret1_a = self.secret1.replace("BODY-ONE", "BODY-ONE-ASTALE")
+        self.secret1_b = self.secret1.replace("BODY-ONE", "BODY-ONE-BWINS")
+
+    def seed(self):
+        for path, content in ((self.key1, self.secret1), (self.key2, self.secret2)):
+            bridge("POST", "/skills/file/write", {"path": path, "content": content})
+
+    def names(self):
+        files = bridge("GET", "/skills/files").get("files") or []
+        return sorted(p for p in files if p.startswith(self.site + "/"))
+
+    def update(self, name, content):
+        bridge("POST", "/skills/file/write", {"path": name, "content": content})
+
+    def delete(self, name):
+        bridge("POST", "/skills/file/delete", {"path": name})
+
+    def verify(self, name, content):
+        return bridge("GET", f"/skills/file?path={urllib.parse.quote(name, safe='')}").get("content") == content
+
+    def expected_rows(self, stage):
+        """技能域：目录里每个文件一条记录（新实例自带二十来个内置技能，线上的 client_id
+        是 HMAC、认不出是哪条），所以行形状跟当时的目录走；删掉的那条多出一行墓碑。"""
+        live = [False] * len(bridge("GET", "/skills/files").get("files") or [])
+        return live if stage == "initial" else live + [True]
+
+    def debug_dump(self):
+        status = bridge("GET", "/sync/status")
+        files = bridge("GET", "/skills/files").get("files") or []
+        return json.dumps({"files_count": len(files), "files_tail": files[-6:],
+                           "lastError": status.get("lastError"), "auth": status.get("auth"),
+                           "domain": (status.get("domains") or {}).get("agent_skills"),
+                           "cursor": (status.get("cursors") or {}).get("agent_skills")},
+                          ensure_ascii=False) + "\n" + db_rows_detail(status.get("auth") or "", "agent_skills")
+
+    def after_pull(self, check):
+        # 计划里的验收口径：另一台设备上技能不只是文件到了，还要"技能加载命中"。
+        names = [s.get("name") for s in bridge("GET", "/skills").get("skills") or []]
+        check("B：同步来的技能已加载（GET /skills 里有它）", self.site in names, str(names))
+
+    def label_token(self):
+        return self.site
+
+    def plaintext_needles(self):
+        # 只比正文：相对路径是身份，冲突标签按设计就是它。
+        return [self.secret1, self.secret2, self.secret1_newer, self.secret1_a, self.secret1_b]
+
+
+FLOWS = {"passwords": PasswordFlow, "payment_cards": CardFlow, "agent_skills": SkillFlow}
+## 需要查库断言的域（agent_prefs 的流程单独写，见 run_agent_prefs）
+DB_DOMAINS = set(FLOWS) | {"agent_prefs"}
 
 
 # ---------- 书签域：冲突闭环（v0.8.83） ----------
@@ -450,13 +545,15 @@ def run_credentials(flow, args, username, password, dir_a, dir_b, check):
     bridge("POST", "/sync/domain", {"domain": domain, "enabled": True})
     check("A：打开后 /sync/status 报已启用", bridge("GET", "/sync/status").get("enabled", {}).get(domain) is True)
     flow.seed()
-    check("A：两条凭据在本地", flow.names() == sorted([k1, k2]), str(flow.names()))
+    check(f"A：两条{flow.noun}在本地", flow.names() == sorted([k1, k2]), str(flow.names()))
     check("A：本机的秘密与写入时一致", flow.verify(k1, flow.secret1) and flow.verify(k2, flow.secret2))
     status = sync_now("A initial")
     check("A 首轮同步无错误", not status.get("lastError"), str(status.get("lastError") or ""))
     rows = db_rows(username, domain)
     if rows is not None:
-        check("查库：A 上送后两行活条目", len(rows) == 2 and not any(r[2] for r in rows), str(rows))
+        check(f"查库：A 上送后每条{flow.noun}一行活条目、没有墓碑",
+              sorted(r[2] for r in rows) == flow.expected_rows("initial"),
+              f"库里 {len(rows)} 行，目录/本地应有 {len(flow.expected_rows('initial'))} 行")
     db_check_ciphertext(flow, rows, "查库 A", check)
     reset_cursors()
     quit_app()
@@ -472,8 +569,15 @@ def run_credentials(flow, args, username, password, dir_a, dir_b, check):
         return 1
     bridge("POST", "/sync/domain", {"domain": domain, "enabled": True})
     sync_now("B pull")
-    wait_condition("B 收到两条凭据", lambda: flow.names() == sorted([k1, k2]))
-    check("B 拉到两条凭据", flow.names() == sorted([k1, k2]))
+    try:
+        wait_condition(f"B 收到两条{flow.noun}", lambda: flow.names() == sorted([k1, k2]))
+    except AssertionError:
+        if hasattr(flow, "debug_dump"):
+            print("△ 诊断（B 端现场）：", flow.debug_dump())
+        raise
+    check(f"B 拉到两条{flow.noun}", flow.names() == sorted([k1, k2]))
+    if hasattr(flow, "after_pull"):
+        flow.after_pull(check)
     check("B：第一条的秘密本体与 A 一致", flow.verify(k1, flow.secret1))
     check("B：第二条的秘密本体与 A 一致", flow.verify(k2, flow.secret2))
     flow.update(k1, flow.secret1_newer)
@@ -492,8 +596,9 @@ def run_credentials(flow, args, username, password, dir_a, dir_b, check):
     sync_now("A delete")
     rows = db_rows(username, domain)
     if rows is not None:
-        check("查库：删除后一行活条目 + 一行墓碑",
-              sorted(r[2] for r in rows) == [False, True], str([(r[0][:6], r[2]) for r in rows]))
+        check(f"查库：删除后少一行活条目、多一行墓碑",
+              sorted(r[2] for r in rows) == flow.expected_rows("after_delete"),
+              f"库里 {len(rows)} 行，目录/本地应有 {len(flow.expected_rows('after_delete'))} 行")
     db_check_ciphertext(flow, rows, "查库 A 删除后", check)
     flow.update(k1, flow.secret1_a)   # 改完立刻退出：不上送，留给后面的冲突
     reset_cursors()
@@ -537,17 +642,143 @@ def run_credentials(flow, args, username, password, dir_a, dir_b, check):
     return 0
 
 
+# ---------- agent_prefs 域：模型档案 + 自定义搜索引擎（v0.8.92 件 2） ----------
+
+def run_agent_prefs(args, tag, username, password, dir_a, dir_b, check):
+    """A 建一个带请求头与 Key 的档案、一个自定义搜索引擎 → B 收到"没有 Key、没有请求头
+    的档案" → B 改档案名、新增引擎 → A 采纳（本机的请求头与 Key 不动）→ A 删 → B 消失。
+    查库：agent_prefs 行里找不到请求头的值、Key、档案名、引擎名（都只在密文里）。"""
+    name = f"Gateway-{tag}"
+    endpoint = f"https://{tag}.invalid/v1/chat/completions"
+    header_value = f"sk-HEADER-{tag}"
+    api_key = f"sk-KEY-{tag}"
+    engine = {"name": f"Engine-{tag}", "searchURL": f"https://{tag}.invalid/search?q=%s",
+              "keyword": f"kw{tag}"}
+    only_b = f"Only-B-{tag}"
+    needles = [header_value, api_key, name, engine["name"], only_b]
+
+    def profiles():
+        return {p["id"]: p for p in bridge("GET", "/ai/profiles").get("profiles") or []
+                if not p.get("builtin")}
+
+    def engines():
+        return {e["id"]: e for e in bridge("GET", "/search-engines").get("engines") or []}
+
+    def stamp(profile_id):
+        return (profiles().get(profile_id) or {}).get("updatedAt")
+
+    def db_clean(label):
+        rows = db_rows(username, "agent_prefs")
+        if rows is None:
+            return None
+        text = "\n".join(str(field) for row in rows for field in row)
+        for needle in needles:
+            check(f"{label}：库里找不到明文 {needle[:12]}…", needle not in text)
+        for client_id, _payload, deleted in rows:
+            check(f"{label}：client_id 是 HMAC（43 字符的 base64URL，不是记录键）",
+                  len(client_id) == 43 and client_id.isascii())
+        return rows
+
+    def sign_in():
+        result = bridge("POST", "/sync/register", {"username": username, "password": password}, timeout=90)
+        if "already registered" in str(result.get("error")):
+            result = bridge("POST", "/sync/login", {"username": username, "password": password}, timeout=90)
+        return result
+
+    # ---------- A：建档案（带请求头 + Key）与引擎 → 上送 ----------
+    launch(dir_a)
+    bridge("POST", "/sync/conflicts/clear", {})
+    bridge("POST", "/sync/conflicts/audit/clear", {})
+    bridge("POST", "/sync/server", {"baseURL": args.server})
+    signed = sign_in()
+    check("A 注册成功（同账号续跑时为登录）", not signed.get("error")
+          and signed.get("auth") == username, str(signed))
+    if signed.get("error"):
+        return 1
+    check("A：agent_prefs 域默认开启",
+          bridge("GET", "/sync/status").get("enabled", {}).get("agent_prefs") is True)
+    pid = bridge("POST", "/ai/profiles", {"name": name, "endpoint": endpoint, "model": "m-e2e-1",
+                                          "models": ["m-e2e-1", "m-e2e-2"],
+                                          "headers": {"X-Api-Key": header_value}, "key": api_key})["id"]
+    eid = bridge("POST", "/search-engines/add", engine)["id"]
+    own = profiles().get(pid) or {}
+    check("A：档案带着请求头与 Key",
+          own.get("headers") == {"X-Api-Key": header_value} and own.get("hasKey") is True, str(own))
+    status = sync_now("A initial")
+    check("A 首轮同步无错误", not status.get("lastError"), str(status.get("lastError") or ""))
+    rows = db_clean("查库 A")
+    if rows is not None:
+        # 提示词记录按"上次已知值"去重，那份快照在共享的隔离偏好里——这里不断言它。
+        check("查库：A 上送后至少两行活条目（档案 + 引擎）",
+              sum(1 for r in rows if not r[2]) >= 2, str([(r[0][:6], r[2]) for r in rows]))
+    reset_cursors()
+    quit_app()
+
+    # ---------- B：收到没有 Key / 请求头的档案 → 改名、新增引擎 → 上送 ----------
+    launch(dir_b)
+    bridge("POST", "/sync/server", {"baseURL": args.server})
+    logged_in = bridge("POST", "/sync/login", {"username": username, "password": password}, timeout=90)
+    check("B 登录成功", not logged_in.get("error")
+          and logged_in.get("auth") == username, str(logged_in))
+    if logged_in.get("error"):
+        return 1
+    sync_now("B pull")
+    got = wait_condition("B 收到档案", lambda: profiles().get(pid)) or {}
+    check("B：收到同一个档案（id / 端点 / 模型清单一致）",
+          got.get("endpoint") == endpoint and got.get("models") == ["m-e2e-1", "m-e2e-2"], str(got))
+    check("B：档案没有 Key（Key 永不出本机）", got.get("hasKey") is False)
+    check("B：档案没有请求头（整个字段不同步）", got.get("headers") == {}, str(got.get("headers")))
+    check("B：收到自定义搜索引擎", engines().get(eid, {}).get("keyword") == engine["keyword"])
+    bridge("POST", "/ai/profiles", {"id": pid, "name": name + "-B"})
+    bridge("POST", "/search-engines/add", {"name": only_b, "searchURL": "https://b.invalid/?q=%s"})
+    sync_now("B push")
+    b_stamp = stamp(pid)
+    check("B：改名后档案的修改戳更新了", isinstance(b_stamp, float), str(b_stamp))
+    reset_cursors()
+    quit_app()
+
+    # ---------- A：采纳 B 的修改；本机的请求头与 Key 不动 → 删除档案与引擎 ----------
+    launch(dir_a)
+    a_stamp_before = stamp(pid)
+    bridge("POST", "/sync/dirty/mark-all", {})
+    sync_now("A pull update")
+    got = profiles().get(pid) or {}
+    check("A：采纳 B 改的档案名", got.get("name") == name + "-B",
+          f"A 重启后同步前的戳 {a_stamp_before}、B 改名后的戳 {b_stamp}、A 同步后的名字 {got.get('name')!r}")
+    check("A：本机的请求头与 Key 没被动",
+          got.get("headers") == {"X-Api-Key": header_value} and got.get("hasKey") is True, str(got))
+    check("A：收到 B 新增的引擎", any(e.get("name") == only_b for e in engines().values()))
+    bridge("POST", "/ai/profiles/delete", {"id": pid})
+    bridge("POST", "/search-engines/remove", {"id": eid})
+    sync_now("A delete")
+    rows = db_clean("查库 A 删除后")
+    if rows is not None:
+        check("查库：档案与引擎各留一行墓碑", sum(1 for r in rows if r[2]) == 2,
+              str([(r[0][:6], r[2]) for r in rows]))
+    reset_cursors()
+    quit_app()
+
+    # ---------- B：看到删除 ----------
+    launch(dir_b)
+    sync_now("B sees delete")
+    wait_condition("B 上档案与引擎消失", lambda: pid not in profiles() and eid not in engines())
+    check("B：被删的档案消失", pid not in profiles(), str(profiles()))
+    check("B：被删的引擎消失", eid not in engines(), str(engines()))
+    check("B：自己新增的引擎还在", any(e.get("name") == only_b for e in engines().values()))
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--server", default=DEFAULT_SERVER)
     parser.add_argument("--domain", default="bookmarks",
-                        help="bookmarks（默认）| passwords | payment_cards，逗号分隔")
+                        help="bookmarks（默认）| passwords | payment_cards | agent_skills | agent_prefs，逗号分隔")
     parser.add_argument("--keep", action="store_true", help="keep data dirs for debugging")
     args = parser.parse_args()
     wanted = [d.strip() for d in args.domain.split(",") if d.strip()]
-    unknown = [d for d in wanted if d not in FLOWS and d != "bookmarks"]
+    unknown = [d for d in wanted if d not in FLOWS and d not in ("bookmarks", "agent_prefs")]
     if unknown:
-        print(f"未知域：{unknown}（可选 bookmarks / passwords / payment_cards）")
+        print(f"未知域：{unknown}（可选 bookmarks / passwords / payment_cards / agent_skills / agent_prefs）")
         return 2
 
     try:
@@ -574,6 +805,8 @@ def main():
         try:
             if domain == "bookmarks":
                 return run_bookmarks(args, username, password, dir_a, dir_b, check)
+            if domain == "agent_prefs":
+                return run_agent_prefs(args, tag, username, password, dir_a, dir_b, check)
             return run_credentials(FLOWS[domain](tag), args, username, password, dir_a, dir_b, check)
         finally:
             try:
@@ -591,7 +824,7 @@ def main():
         if domain in FLOWS:
             subprocess.run(["defaults", "delete", ISOLATED_PREFS, f"sync.enabled.{domain}"],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    if not DATABASE_URL and any(d in FLOWS for d in wanted):
+    if not DATABASE_URL and any(d in DB_DOMAINS for d in wanted):
         print("△ 未设置 DATABASE_URL：查库断言（只有密文 / 墓碑形状）全部跳过，不计入通过")
 
     try:
@@ -603,11 +836,11 @@ def main():
     finally:
         failed = [name for name, ok in checks if not ok]
         print(f"\n同步 E2E（{', '.join(wanted)}）：{len(checks) - len(failed)}/{len(checks)} 通过"
-              + ("" if DATABASE_URL or not any(d in FLOWS for d in wanted) else "（未查库）"))
+              + ("" if DATABASE_URL or not any(d in DB_DOMAINS for d in wanted) else "（未查库）"))
         for name in failed:
             print("  ✗", name)
         outcome = 1 if failed else 0
-        if DATABASE_URL:
+        if DATABASE_URL and not KEEP_USER:
             # 测试账号是本脚本刚建的（用户名带随机 tag）；级联清掉它的同步行。
             try:
                 mysql_query(f"DELETE FROM users WHERE username = '{username}'")

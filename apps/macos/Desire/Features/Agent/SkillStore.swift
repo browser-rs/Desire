@@ -298,6 +298,76 @@ final class SkillStore: ObservableObject {
         return dir
     }
 
+    // MARK: - 跨设备同步的落盘入口（v0.8.92 件 2；裁决在 SyncStore）
+
+    struct SyncFile {
+        /// 技能目录下的相对路径（`/` 分隔），同时是同步身份。
+        let path: String
+        /// 修改时间，取整秒（见 SyncStore.skillStamp）。
+        let modifiedAt: Date
+        let url: URL
+    }
+
+    /// 技能目录下的全部常规文件：跳过隐藏项、符号链接与路径不安全的条目。同步收集与
+    /// 桥 `GET /skills/files` 共用这一份口径。
+    static func syncFileRecords() -> [SyncFile] {
+        let root = directory
+        guard let enumerator = FileManager.default.enumerator(
+            at: root, includingPropertiesForKeys: [.contentModificationDateKey, .isRegularFileKey, .isSymbolicLinkKey],
+            options: [.skipsHiddenFiles]) else { return [] }
+        var out: [SyncFile] = []
+        for case let url as URL in enumerator {
+            guard let values = try? url.resourceValues(forKeys: [
+                .contentModificationDateKey, .isRegularFileKey, .isSymbolicLinkKey]),
+                  values.isRegularFile == true, values.isSymbolicLink != true,
+                  let path = SkillSync.relativePath(root: root.path, file: url.path),
+                  SkillSync.isSafeRelativePath(path) else { continue }
+            // 取整秒：目录清单落盘后还要与盘上再比相等，亚秒精度存不住。
+            let stamp = max(0, values.contentModificationDate?.timeIntervalSince1970 ?? 0).rounded(.down)
+            out.append(SyncFile(path: path, modifiedAt: Date(timeIntervalSince1970: stamp), url: url))
+        }
+        return out.sorted { $0.path < $1.path }
+    }
+
+    /// 写入远端同步来的文件。修改时间取远端的戳（整秒），下一轮合并以它为准。
+    static func writeSyncedFile(_ payload: SkillFileSyncPayload, modifiedAt: Date) -> Bool {
+        guard SkillSync.isSafeRelativePath(payload.path), let data = SkillSync.data(payload) else {
+            return false
+        }
+        let url = directory.appendingPathComponent(payload.path)
+        do {
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: url, options: .atomic)
+            try FileManager.default.setAttributes([.modificationDate: modifiedAt], ofItemAtPath: url.path)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// 删除远端已删的文件。空掉的上级目录一并清掉（目录技能只剩空壳会占着名字）。
+    static func removeSyncedFile(_ path: String) -> Bool {
+        guard SkillSync.isSafeRelativePath(path) else { return false }
+        let url = directory.appendingPathComponent(path)
+        guard FileManager.default.fileExists(atPath: url.path) else { return false }
+        do {
+            try FileManager.default.removeItem(at: url)
+        } catch {
+            return false
+        }
+        var parent = url.deletingLastPathComponent()
+        while parent.path != directory.path {
+            if (try? FileManager.default.contentsOfDirectory(atPath: parent.path))?.isEmpty == true {
+                try? FileManager.default.removeItem(at: parent)
+                parent = parent.deletingLastPathComponent()
+            } else {
+                break
+            }
+        }
+        return true
+    }
+
     /// 来源元数据（v0.8.11 检查更新）：skill 名 → (sourceURL, contentHash)。
     /// 技能本体在盘上由 reload 重扫——元数据单独持久化，reload 时并回。
     private static let sourceMetaKey = "desire.skills.sourceMeta"

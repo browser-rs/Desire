@@ -523,6 +523,9 @@ final class AutomationServer {
         ep("POST", "/open-file", "Open a local file through the viewer routing (PDF/tables/images/zip/JSON/PPTX/documents/media) in a new tab — same mapping as drag-and-drop and \"Open With\"", params: ["path:string"], example: #"-d '{"path":"/tmp/probe.json"}'"#)
         ep("GET", "/image/large/pending", "Large image guard (v0.8.91 item 14): what the confirmation sheet is asking (tier confirm|reject, context image|canvas, megapixels, estimated GB); pending=false when nothing is waiting", example: "…/image/large/pending")
         ep("POST", "/image/large/answer", "Answer that sheet without clicking", params: ["choice:openOriginal|downsample|cancel"], example: #"-d '{"choice":"downsample"}'"#)
+        ep("POST", "/videopro/transcribe", "Transcribe a video on-device (Speech framework) into subtitle cues; returns a job id immediately and writes an SRT next to the video when done (v0.8.95)", params: ["path:string", "language?:string (zh-CN/en-US…)"], example: #"-d '{"path":"/tmp/a.mp4"}'"#)
+        ep("GET", "/videopro/transcribe/status", "Transcription job state (running/done/failed + cue count + SRT path)", params: ["id:uuid"], example: "…/videopro/transcribe/status?id=<uuid>")
+        ep("POST", "/videopro/transcribe/mock", "Test hook: build cues from fixed segments (no Speech); import=true adds them to the open editor (v0.8.95)", params: ["segments:[{start,end,text}]", "import?:bool"], example: #"-d '{"segments":[{"start":0,"end":2,"text":"hello"}],"import":true}'"#)
         ep("POST", "/video/edit", "VideoPro command API (drive the open multi-track editor). Time values are SECONDS on the timeline. Target a specific editor with session=<uuid> or file=<project path> (omitted = active one; no match = error). Actions: state; new; addmedia {paths}; addclip {path,track:video|audio,trackID?,in?,duration?,at?,speed?,volume?}; addimage {path,at?,duration?}; addtext {text,at?,duration?}; split {at?}; trim {id,start?,duration?,sourceStart?}; move {id,track?,at}; delete {ids?}; select {id?}; setclip {id,speed?,volume?,fadeIn?,fadeOut?,rotate?,fit?:fit|fill|stretch,flipH?,flipV?,crop?:{left,top,right,bottom},blend?:normal|multiply|screen|overlay|darken|lighten|add|softLight|hardLight}; envelope {id,points:[{at,volume}]}; keyframe {op:add|move|remove|clear|list,id,property:positionX|positionY|scale|rotation|opacity,value?,time?,easing?,keyframe?}; color {op:set|preset|clear|lut|lutoff,id,exposure?,contrast?,saturation?,warmth?,tint?,highlights?,shadows?,sharpen?,vignette?,lutIntensity?,name?,path?}; frame {at?,outPath?}; titlestyle {op:set|preset|clear,id,font?,weight?,size?,color?,strokeWidth?,strokeColor?,shadow?,background?,backgroundColor?,backgroundPadding?,alignment?,positionX?,positionY?,maxWidth?,safeArea?,name?,animation?:none|typewriter|slideUp|pop}; audionorm {id,targetDBFS?,targetLUFS?,off?}; loudness {op:set|get|clear,target?}; duck {id,amountDB?,attack?,release?,off?}; speedramp {id,to?,off?}; marker {op:add|remove|rename|list|export,at?,name?,id?,path?}; ripple {op:delete|trim,id,duration?}; roll {left,delta}; slip {id,delta}; proxy {op:status|on|off|generate|remove|clear,path?}; exportpreset {op:list|save|delete|import|export|apply,name?,codec?,height?,frameRate?,videoBitrateKbps?,audioBitrateKbps?,id?,path?}; exportqueue {op:list|cancel,job?}; export {path,preset?,queue?,in?,out?}; exportsegments {name?,preset?,directory?,queue?}; recipe {op:list|apply|export,name?,path?}; transition {left,right,overlap?,type?:dissolve|dipToBlack|dipToWhite|wipeLeft|wipeRight|pushUp|pushDown|zoom}; track {op:add|mute|move|remove,...}; play {toggle?,seek?}; zoom {pps}; freeze {at?,duration?}; reverse {id}; canvas {op:get|set|clear,preset?:1080p|4k|vertical|square,width?,height?,frameRate?,background?}; undo; export {path,height?}; save {path}; load {path}; draft {op:status|save|restore|discard}; addsubtitles {path}; exportsubtitles {path}", params: ["action:string"], example: #"-d '{"action":"state"}'"#)
         ep("GET", "/video/state", "VideoPro editor state (tracks/clips/playhead/export)", example: "…/video/state")
         ep("GET", "/reading-list", "Reading list", example: "…/reading-list")
@@ -1083,6 +1086,12 @@ case ("GET", "/state"):
                 if !wantedSession.isEmpty { stateBody["session"] = wantedSession }
                 return try Self.json(await ImageEditorCommands.apply(
                     stateBody, session: ImageEditorSession.resolve(stateBody)))
+            case ("POST", "/videopro/transcribe"):
+                return try Self.json(Self.startVideoTranscription(body))
+            case ("GET", "/videopro/transcribe/status"):
+                return try Self.json(Self.videoTranscriptionStatus(query))
+            case ("POST", "/videopro/transcribe/mock"):
+                return try Self.json(Self.mockVideoTranscription(body))
             case ("POST", "/video/edit"):
                 // VideoPro 命令 API（UI/Agent/桥共用）。时间 = 秒（时间线位置）。
                 return try Self.json(await VideoProCommands.apply(body))
@@ -8625,6 +8634,56 @@ case ("GET", "/agent/messages"):
                 "siteAutoPlay": siteAutoPlay,
                 "autoPlay": store.effectiveAutoPlay(
                     for: host, global: app.settings.autoPlayPolicy).rawValue]
+    }
+
+    /// 端上转写（v0.8.95 件 4）：长任务——立刻返回任务 id。
+    private static func startVideoTranscription(_ body: [String: Any]) -> [String: Any] {
+        guard let path = Self.string(body, "path"), !path.isEmpty else {
+            return ["error": "missing path"]
+        }
+        guard let id = VideoTranscribeJobs.shared.start(path: path,
+                                                        language: Self.string(body, "language")) else {
+            return ["error": "no such file: \(path)"]
+        }
+        return ["ok": true, "id": id.uuidString]
+    }
+
+    private static func videoTranscriptionStatus(_ query: [String: String]) -> [String: Any] {
+        guard let raw = query["id"], let id = UUID(uuidString: raw) else {
+            return ["error": "missing or invalid id"]
+        }
+        guard let job = VideoTranscribeJobs.shared.status(id: id) else {
+            return ["error": "no such job"]
+        }
+        var out: [String: Any] = ["id": job.id.uuidString, "path": job.path,
+                                  "state": job.state, "cueCount": job.cueCount]
+        if let srt = job.srtPath { out["srtPath"] = srt }
+        if let error = job.error { out["error"] = error }
+        return out
+    }
+
+    /// 测试钩子：不跑 Speech，把给定 segments 合成字幕条（可导入活动编辑器）。
+    private static func mockVideoTranscription(_ body: [String: Any]) throws -> [String: Any] {
+        let rows = body["segments"] as? [[String: Any]] ?? []
+        let segments = rows.compactMap { row -> TranscriptionSegment? in
+            guard let text = Self.string(row, "text"), !text.isEmpty else { return nil }
+            let start = (row["start"] as? Double) ?? (row["start"] as? Int).map(Double.init) ?? 0
+            let end = (row["end"] as? Double) ?? (row["end"] as? Int).map(Double.init) ?? start + 1
+            return TranscriptionSegment(start: start, end: end, text: text)
+        }
+        let cues = SubtitleCueBuilder.cues(from: segments)
+        var out: [String: Any] = ["ok": true,
+                                  "cues": cues.map { ["start": $0.start, "end": $0.end, "text": $0.text] }]
+        if body["import"] as? Bool == true {
+            guard let store = VideoEditorStore.active else { return ["error": "no open video editor"] }
+            let srt = FileManager.default.temporaryDirectory
+                .appendingPathComponent("desire-mock-subtitles-\(UUID().uuidString).srt")
+            try SubtitleCore.encode(cues, as: .srt).write(to: srt, atomically: true, encoding: .utf8)
+            let result = store.importSubtitles(from: srt)
+            try? FileManager.default.removeItem(at: srt)
+            out["imported"] = result?.added ?? 0
+        }
+        return out
     }
 
     private static func setSiteDarkMode(host: String, enabled: Bool) throws -> [String: Any] {

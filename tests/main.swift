@@ -3825,6 +3825,39 @@ func testUpdateFullAssetSelection() {
 }
 testUpdateFullAssetSelection()
 
+// ---------- 自动字幕：转写片段 → 字幕条（v0.8.95 件 4） ----------
+
+func testSubtitleCueBuilder() {
+    let cues = SubtitleCueBuilder.cues(from: [
+        TranscriptionSegment(start: 0, end: 4, text: "Hello world. This is Desire!"),
+    ])
+    check("字幕：按句读切成两条", cues.count == 2)
+    if cues.count == 2 {
+        eq("字幕：第一条文字", cues[0].text, "Hello world.")
+        check("字幕：时间不重叠", cues[0].end <= cues[1].start + 0.001)
+        check("字幕：总时长守恒", abs(cues[1].end - 4) < 0.01)
+    }
+    let long = SubtitleCueBuilder.cues(from: [
+        TranscriptionSegment(start: 0, end: 20,
+                             text: "This is a long stretch of speech without punctuation that needs to be split into several cues"),
+    ])
+    check("字幕：超长段拆成多条", long.count >= 3)
+    check("字幕：每条不超过 7 秒", long.allSatisfy { $0.end - $0.start <= 7.01 })
+    check("字幕：文字不重复", Set(long.map(\.text)).count == long.count)
+    let wrapped = SubtitleCueBuilder.wrap(String(repeating: "字", count: 100),
+                                          maxLineCharacters: 10, maxLines: 2)
+    check("字幕：折行最多两行", wrapped.split(separator: "\n").count <= 2)
+    check("字幕：超长截断带省略号", wrapped.hasSuffix("…"))
+    check("字幕：空段丢弃",
+          SubtitleCueBuilder.cues(from: [TranscriptionSegment(start: 0, end: 2, text: "  ")]).isEmpty)
+    let overlap = SubtitleCueBuilder.cues(from: [
+        TranscriptionSegment(start: 0, end: 3, text: "One."),
+        TranscriptionSegment(start: 2, end: 5, text: "Two."),
+    ])
+    check("字幕：消除重叠", overlap.count == 2 && overlap[0].end <= overlap[1].start + 0.001)
+}
+testSubtitleCueBuilder()
+
 func testPromotionTombstones() {
     var pending: [String: Date] = [:]
     let id = UUID()

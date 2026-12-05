@@ -217,7 +217,7 @@ nonisolated enum MediaEditProbe {
 
 // MARK: - 引擎（无隔离：后台 Task 里跑）
 
-private nonisolated enum MediaEditEngine {
+nonisolated enum MediaEditEngine {
 
     // MARK: 剪切
 

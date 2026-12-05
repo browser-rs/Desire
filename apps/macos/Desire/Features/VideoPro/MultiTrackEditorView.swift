@@ -134,6 +134,10 @@ struct MultiTrackEditorView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .help(String(localized: "Create text clips from an SRT/VTT file"))
+            Button(String(localized: "Generate Subtitles…")) { generateSubtitles() }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .help(String(localized: "Transcribe the first video clip on-device and add subtitle clips"))
             Button(String(localized: "Export Subtitles…")) { exportSubtitles() }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
@@ -897,6 +901,38 @@ struct MultiTrackEditorView: View {
         panel.allowsMultipleSelection = true
         guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
         store.addSourceFiles(panel.urls)
+    }
+
+    /// 端上自动字幕（v0.8.95 件 4）：取第一个视频片段 → 转写 → 导入时间线。
+    /// 语言包缺失时先请求系统下载（用户点了这个按钮 = 用户动作），下载完再试一次。
+    private func generateSubtitles() {
+        let videoClip = store.project.tracks
+            .filter { $0.kind == .video }
+            .flatMap(\.clips)
+            .first { $0.sourceURL != nil }
+        guard let url = videoClip?.sourceURL else { return }
+        let srt = FileManager.default.temporaryDirectory
+            .appendingPathComponent("desire-subtitles-\(UUID().uuidString).srt")
+        let locale = VideoTranscriber.preferredLocale(nil)
+        Task {
+            do {
+                do {
+                    _ = try await VideoTranscriber.shared.transcribe(
+                        videoURL: url, locale: locale, srtURL: srt)
+                } catch VideoTranscriber.TranscribeError.languagePackMissing {
+                    try await VideoTranscriber.requestLanguagePack(for: locale)
+                    _ = try await VideoTranscriber.shared.transcribe(
+                        videoURL: url, locale: locale, srtURL: srt)
+                }
+                _ = store.importSubtitles(from: srt)
+                try? FileManager.default.removeItem(at: srt)
+            } catch {
+                ProactiveNotificationStore.shared.deliver(
+                    title: String(localized: "Subtitles failed"),
+                    body: error.localizedDescription,
+                    tier: .routine)
+            }
+        }
     }
 
     private func importSubtitles() {

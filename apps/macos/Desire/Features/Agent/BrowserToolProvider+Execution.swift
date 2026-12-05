@@ -382,6 +382,26 @@ extension BrowserToolProvider {
                     return Self.fail("JS exception — \(message)")
                 }
             }
+        case "transcribeVideo":
+            guard let path = args["path"] as? String, !path.isEmpty else {
+                return Self.fail("Missing path")
+            }
+            guard let id = VideoTranscribeJobs.shared.start(
+                path: path, language: args["language"] as? String) else {
+                return Self.fail("No such file: \(path)")
+            }
+            return "Started transcription job \(id.uuidString) for \(path). The SRT is written next to the video; poll transcribeVideoStatus with this id."
+        case "transcribeVideoStatus":
+            guard let raw = args["id"] as? String, let id = UUID(uuidString: raw) else {
+                return Self.fail("Missing id")
+            }
+            guard let job = VideoTranscribeJobs.shared.status(id: id) else {
+                return Self.fail("No such job: \(raw)")
+            }
+            var line = "Transcription \(job.state) — \(job.path)"
+            if job.state == "done" { line += " (\(job.cueCount) cues, SRT: \(job.srtPath ?? "?"))" }
+            if let error = job.error { line += " — \(error)" }
+            return line
         case "editVideoPro":
             guard let action = args["action"] as? String, !action.isEmpty else {
                 return Self.fail("Missing action")

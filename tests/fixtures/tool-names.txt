@@ -283,6 +283,8 @@ toggleReaderMode
 toggleResponsiveMode
 toggleSidebar
 toggleTrackingProtection
+transcribeVideo
+transcribeVideoStatus
 translateDocument
 translatePage
 translateText

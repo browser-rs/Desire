@@ -15,20 +15,17 @@ struct WhatsNewSheet: View {
     }
 
     /// 每次发版更新为当版亮点（v0.8.26 / v0.8.46 两次漏过的坑——发版 checklist 固定项）。
-    /// v0.8.92：密码与支付卡同步、技能/档案/搜索引擎同步、手机↔Mac 任意文件互传、
-    /// 手机端产物预览、钓鱼防护。
+    /// v0.8.93：大文件预览走 blob、白板图片跨设备、同步状态自清理、DevTools 决策。
     private var highlights: [Highlight] {
         [
-            .init(icon: "key.horizontal", title: String(localized: "Passwords and cards that follow you"),
-                  detail: String(localized: "Saved logins and payment cards sync between your Macs as end-to-end encrypted records — the secrets never sit readable on the server — and the browser fills them in on every machine.")),
-            .init(icon: "puzzlepiece.extension", title: String(localized: "Skills, models and search engines sync"),
-                  detail: String(localized: "Agent skills, service profiles (API keys stay on the machine that has them) and custom search engines travel with you, so a new Mac feels like home right after signing in.")),
-            .init(icon: "arrow.up.arrow.down.circle", title: String(localized: "Any file, both directions"),
-                  detail: String(localized: "Send a document, a video or a whole folder from the phone to the Mac and back — encrypted before it leaves the device, up to 50MB from the phone, with catch-up when the other side was offline.")),
-            .init(icon: "play.rectangle.on.rectangle", title: String(localized: "Artifacts preview on the phone"),
-                  detail: String(localized: "Videos and audio play as a 60-second clip, folders unfold file by file, and Word / Excel documents open as text — without downloading the originals. Videos fall back to a still frame when ffmpeg is not installed.")),
-            .init(icon: "checkmark.shield", title: String(localized: "A warning before a phishing site"),
-                  detail: String(localized: "Desire can check every navigation against a phishing list and stop on a clear warning page with a way back or a one-week pass for the site. Off by default; turn it on in Settings.")),
+            .init(icon: "doc.richtext", title: String(localized: "Big previews arrive now"),
+                  detail: String(localized: "Photos and PDFs on the phone used to stall on anything over a few kilobytes — the relay drops frames above 32KB and nobody was told. Images, PDFs and long texts now come through an encrypted file channel, verified on arrival.")),
+            .init(icon: "rectangle.3.group", title: String(localized: "Whiteboards share their pictures"),
+                  detail: String(localized: "A board synced to another Mac used to show empty boxes where the screenshots were. Images up to 2MB (four per board) now travel end-to-end encrypted and fill themselves in on the other side; larger ones keep a clear placeholder.")),
+            .init(icon: "arrow.triangle.2.circlepath", title: String(localized: "Sync state that tidies itself"),
+                  detail: String(localized: "Deletion records from every sync category are now pruned after 90 days or 2000 entries, so sync state no longer grows forever after years of adding and deleting.")),
+            .init(icon: "hammer", title: String(localized: "A straight answer on DevTools"),
+                  detail: String(localized: "The investigation is written down: engine-level debugging goes through Safari's Web Inspector (a public switch), and the in-house console keeps improving. No half-working clone of Chrome DevTools.")),
         ]
     }
 

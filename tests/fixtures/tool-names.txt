@@ -287,6 +287,8 @@ transcribeVideo
 transcribeVideoStatus
 translateDocument
 translatePage
+translateSubtitles
+translateSubtitlesStatus
 translateText
 type
 unblockElement

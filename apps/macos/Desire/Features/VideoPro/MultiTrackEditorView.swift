@@ -13,6 +13,8 @@ struct MultiTrackEditorView: View {
     @ObservedObject private var proxies = ProxyMediaStore.shared
     /// 导出编码预设库（菜单随增删刷新）。
     @ObservedObject private var exportPresets = VideoExportPresetStore.shared
+    /// 字幕翻译任务（v0.8.96 件 4）：进度条与取消按钮跟着任务状态刷新。
+    @ObservedObject private var subtitleJobs = SubtitleTranslationJobs.shared
     /// 命令入口接线（VideoProCommands / 桥 / Agent 共用）。
     @State private var isActiveWired = false
     /// 源监视器正在查看的素材（nil = 关闭）。
@@ -141,6 +143,21 @@ struct MultiTrackEditorView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .help(String(localized: "Transcribe the first video clip on-device and add subtitle clips"))
+            Button(String(localized: "Translate Subtitles…")) { translateSubtitles() }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .help(String(localized: "Translate the current subtitle track on-device into a new track"))
+            if let job = subtitleJobs.activeJob {
+                ProgressView(value: Double(job.done), total: Double(max(1, job.total)))
+                    .frame(width: 70)
+                Button {
+                    subtitleJobs.cancel(id: job.id)
+                } label: {
+                    Image(systemName: "xmark.circle")
+                }
+                .buttonStyle(.borderless)
+                .help(String(localized: "Cancel subtitle translation"))
+            }
             Menu("Export Subtitles…") {
                 Button("Current Track…") { exportSubtitles(scope: .currentTrack) }
                 Button("All Tracks (Merged)…") { exportSubtitles(scope: .all) }
@@ -913,6 +930,13 @@ struct MultiTrackEditorView: View {
         panel.allowsMultipleSelection = true
         guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
         store.addSourceFiles(panel.urls)
+    }
+
+    /// 字幕端上翻译（v0.8.96 件 4）：当前文字轨 → 新译轨（默认双语并排）。
+    /// 语言包未装时不替你下载——任务失败并发通知说明。
+    private func translateSubtitles() {
+        guard let trackID = currentTextTrackID else { return }
+        _ = SubtitleTranslationJobs.shared.start(store: store, trackID: trackID, target: nil)
     }
 
     /// 端上自动字幕（v0.8.95 件 4）：取第一个视频片段 → 转写 → 导入时间线。

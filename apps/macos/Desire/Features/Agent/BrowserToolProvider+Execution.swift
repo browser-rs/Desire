@@ -402,6 +402,30 @@ extension BrowserToolProvider {
             if job.state == "done" { line += " (\(job.cueCount) cues, SRT: \(job.srtPath ?? "?"))" }
             if let error = job.error { line += " — \(error)" }
             return line
+        case "translateSubtitles":
+            guard let store = VideoEditorStore.active else {
+                return Self.fail("No open video editor")
+            }
+            let trackID: UUID? = (args["track"] as? String).flatMap { raw -> UUID? in
+                if let id = UUID(uuidString: raw) { return id }
+                return store.textTracks.first { $0.name == raw }?.id
+            }
+            guard let id = SubtitleTranslationJobs.shared.start(
+                store: store, trackID: trackID, target: args["target"] as? String) else {
+                return Self.fail("No subtitle cues to translate")
+            }
+            return "Started subtitle translation job \(id.uuidString). Poll translateSubtitlesStatus with this id."
+        case "translateSubtitlesStatus":
+            guard let raw = args["id"] as? String, let id = UUID(uuidString: raw) else {
+                return Self.fail("Missing id")
+            }
+            guard let job = SubtitleTranslationJobs.shared.status(id: id) else {
+                return Self.fail("No such job: \(raw)")
+            }
+            var line = "Subtitle translation \(job.state) — \(job.done)/\(job.total) → \(job.target)"
+            if let track = job.trackID { line += " (new track: \(track.uuidString))" }
+            if let error = job.error { line += " — \(error)" }
+            return line
         case "editVideoPro":
             guard let action = args["action"] as? String, !action.isEmpty else {
                 return Self.fail("Missing action")

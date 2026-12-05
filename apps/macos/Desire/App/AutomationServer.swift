@@ -529,6 +529,8 @@ final class AutomationServer {
         ep("POST", "/videopro/transcribe/prepare", "Trigger the system speech language-pack download (the user must confirm the system dialog; the request waits for completion) (v0.8.95)", params: ["language?:string"], example: #"-d '{"language":"zh-CN"}'"#)
         ep("GET", "/videopro/transcribe/status", "Transcription job state (running/done/failed + cue count + SRT path)", params: ["id:uuid"], example: "…/videopro/transcribe/status?id=<uuid>")
         ep("POST", "/videopro/transcribe/mock", "Test hook: build cues from fixed segments (no Speech); import=true adds them to the open editor (v0.8.95)", params: ["segments:[{start,end,text}]", "import?:bool"], example: #"-d '{"segments":[{"start":0,"end":2,"text":"hello"}],"import":true}'"#)
+        ep("POST", "/videopro/subtitles/translate", "Translate the open editor's subtitle track on-device into a new text track; returns a job id (v0.8.96)", params: ["track?:string", "target?:string"], example: #"-d '{"target":"en"}'"#)
+        ep("GET", "/videopro/subtitles/translate/status", "Subtitle translation job state (running/done/failed/cancelled + progress + new track id)", params: ["id:uuid"], example: "…/videopro/subtitles/translate/status?id=<uuid>")
         ep("POST", "/video/edit", "VideoPro command API (drive the open multi-track editor). Time values are SECONDS on the timeline. Target a specific editor with session=<uuid> or file=<project path> (omitted = active one; no match = error). Actions: state; new; addmedia {paths}; addclip {path,track:video|audio,trackID?,in?,duration?,at?,speed?,volume?}; addimage {path,at?,duration?}; addtext {text,at?,duration?}; split {at?}; trim {id,start?,duration?,sourceStart?}; move {id,track?,at}; delete {ids?}; select {id?}; setclip {id,speed?,volume?,fadeIn?,fadeOut?,rotate?,fit?:fit|fill|stretch,flipH?,flipV?,crop?:{left,top,right,bottom},blend?:normal|multiply|screen|overlay|darken|lighten|add|softLight|hardLight}; envelope {id,points:[{at,volume}]}; keyframe {op:add|move|remove|clear|list,id,property:positionX|positionY|scale|rotation|opacity,value?,time?,easing?,keyframe?}; color {op:set|preset|clear|lut|lutoff,id,exposure?,contrast?,saturation?,warmth?,tint?,highlights?,shadows?,sharpen?,vignette?,lutIntensity?,name?,path?}; frame {at?,outPath?}; titlestyle {op:set|preset|clear,id,font?,weight?,size?,color?,strokeWidth?,strokeColor?,shadow?,background?,backgroundColor?,backgroundPadding?,alignment?,positionX?,positionY?,maxWidth?,safeArea?,name?,animation?:none|typewriter|slideUp|pop}; audionorm {id,targetDBFS?,targetLUFS?,off?}; loudness {op:set|get|clear,target?}; duck {id,amountDB?,attack?,release?,off?}; speedramp {id,to?,off?}; marker {op:add|remove|rename|list|export,at?,name?,id?,path?}; ripple {op:delete|trim,id,duration?}; roll {left,delta}; slip {id,delta}; proxy {op:status|on|off|generate|remove|clear,path?}; exportpreset {op:list|save|delete|import|export|apply,name?,codec?,height?,frameRate?,videoBitrateKbps?,audioBitrateKbps?,id?,path?}; exportqueue {op:list|cancel,job?}; export {path,preset?,queue?,in?,out?}; exportsegments {name?,preset?,directory?,queue?}; recipe {op:list|apply|export,name?,path?}; transition {left,right,overlap?,type?:dissolve|dipToBlack|dipToWhite|wipeLeft|wipeRight|pushUp|pushDown|zoom}; track {op:add|mute|move|remove,...}; play {toggle?,seek?}; zoom {pps}; freeze {at?,duration?}; reverse {id}; canvas {op:get|set|clear,preset?:1080p|4k|vertical|square,width?,height?,frameRate?,background?}; undo; export {path,height?}; save {path}; load {path}; draft {op:status|save|restore|discard}; addsubtitles {path,track?,newTrack?,name?}; exportsubtitles {path,track?,bilingual?}; subtitles {op:list|merge|split|retime|delete|rename,track?,index?,id?,start?,end?,name?}", params: ["action:string"], example: #"-d '{"action":"state"}'"#)
         ep("GET", "/video/state", "VideoPro editor state (tracks/clips/playhead/export)", example: "…/video/state")
         ep("GET", "/reading-list", "Reading list", example: "…/reading-list")
@@ -1106,6 +1108,10 @@ case ("GET", "/state"):
                 return try Self.json(await Self.prepareVideoSpeechPack(body))
             case ("POST", "/videopro/transcribe/mock"):
                 return try Self.json(Self.mockVideoTranscription(body))
+            case ("POST", "/videopro/subtitles/translate"):
+                return try Self.json(Self.translateVideoSubtitles(body))
+            case ("GET", "/videopro/subtitles/translate/status"):
+                return try Self.json(Self.videoSubtitleTranslationStatus(query))
             case ("POST", "/video/edit"):
                 // VideoPro 命令 API（UI/Agent/桥共用）。时间 = 秒（时间线位置）。
                 return try Self.json(await VideoProCommands.apply(body))
@@ -8858,6 +8864,32 @@ case ("GET", "/agent/messages"):
     }
 
     /// 测试钩子：不跑 Speech，把给定 segments 合成字幕条（可导入活动编辑器）。
+    /// 字幕端上翻译（v0.8.96 件 4）：立刻返回任务 id；进度/结果查 status。
+    private static func translateVideoSubtitles(_ body: [String: Any]) -> [String: Any] {
+        guard let store = VideoEditorStore.active else { return ["error": "no open video editor"] }
+        let trackID: UUID? = Self.string(body, "track").flatMap { raw -> UUID? in
+            if let id = UUID(uuidString: raw) { return id }
+            return store.textTracks.first { $0.name == raw }?.id
+        }
+        guard let job = SubtitleTranslationJobs.shared.start(
+            store: store, trackID: trackID, target: Self.string(body, "target")) else {
+            return ["error": "no subtitle cues to translate"]
+        }
+        return ["ok": true, "id": job.uuidString]
+    }
+
+    private static func videoSubtitleTranslationStatus(_ query: [String: String]) -> [String: Any] {
+        guard let raw = query["id"], let id = UUID(uuidString: raw),
+              let job = SubtitleTranslationJobs.shared.status(id: id) else {
+            return ["error": "no such job"]
+        }
+        var out: [String: Any] = ["id": job.id.uuidString, "state": job.state,
+                                  "done": job.done, "total": job.total, "target": job.target]
+        if let track = job.trackID { out["track"] = track.uuidString }
+        if let error = job.error { out["error"] = error }
+        return out
+    }
+
     private static func mockVideoTranscription(_ body: [String: Any]) throws -> [String: Any] {
         let rows = body["segments"] as? [[String: Any]] ?? []
         let segments = rows.compactMap { row -> TranscriptionSegment? in

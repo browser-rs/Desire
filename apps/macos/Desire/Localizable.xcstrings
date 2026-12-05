@@ -126784,6 +126784,134 @@
           }
         }
       }
+    },
+    "Translate Subtitles…":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"翻译字幕…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"翻譯字幕…"
+          }
+        }
+      }
+    },
+    "Translate the current subtitle track on-device into a new track":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"把当前字幕轨端上翻译成一条新轨道"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"把當前字幕軌端上翻譯成一條新軌道"
+          }
+        }
+      }
+    },
+    "Cancel subtitle translation":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"取消字幕翻译"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"取消字幕翻譯"
+          }
+        }
+      }
+    },
+    "There is no subtitle track to translate.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"没有可翻译的字幕轨。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"沒有可翻譯的字幕軌。"
+          }
+        }
+      }
+    },
+    "The subtitles are already in %@.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"字幕已经是 %@ 了。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"字幕已經是 %@ 了。"
+          }
+        }
+      }
+    },
+    "The on-device language pack for %@ is not installed — download it in Settings → Translation first.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%@ 的端上语言包尚未安装——请先在设置 → 翻译里下载。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%@ 的端上語言包尚未安裝——請先在設置 → 翻譯裡下載。"
+          }
+        }
+      }
+    },
+    "Subtitles translated":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"字幕已翻译"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"字幕已翻譯"
+          }
+        }
+      }
+    },
+    "Subtitle translation failed":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"字幕翻译失败"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"字幕翻譯失敗"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

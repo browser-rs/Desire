@@ -201,6 +201,34 @@ def main():
         ok("文字轨改名", renamed.get("ok") is True
            and any(t.get("name") == "中文" for t in tracks_now), str(tracks_now))
 
+        # 字幕端上翻译（v0.8.96 件 4）：假引擎（不碰语言包）→ 新译轨，时间与源轨一致。
+        bridge("POST", "/translate/mock", {"enabled": True})
+        started_tr = bridge("POST", "/videopro/subtitles/translate",
+                            {"track": track2, "target": "zh-Hans"})
+        job = started_tr.get("id")
+        ok("字幕翻译任务已受理", bool(job), str(started_tr))
+        if job:
+            final = wait_condition(
+                "字幕翻译结束",
+                lambda: (lambda s: s if s.get("state") in ("done", "failed", "cancelled")
+                         else None)(
+                    bridge("GET", f"/videopro/subtitles/translate/status?id={job}")), timeout=30)
+            ok("字幕翻译完成", final.get("state") == "done", str(final))
+            new_track = final.get("track")
+            rows_tr = bridge("POST", "/video/edit",
+                             {"action": "subtitles", "op": "list",
+                              "track": new_track}).get("rows") or []
+            src_rows = bridge("POST", "/video/edit",
+                              {"action": "subtitles", "op": "list",
+                               "track": track2}).get("rows") or []
+            ok("译轨两条", len(rows_tr) == 2, str(rows_tr))
+            ok("译文带假引擎标记", all(r["text"].startswith("【译】") for r in rows_tr),
+               str(rows_tr))
+            ok("译轨与源轨时间一致",
+               [round(r["start"], 3) for r in rows_tr]
+               == [round(r["start"], 3) for r in src_rows], str(rows_tr))
+        bridge("POST", "/translate/mock", {"enabled": False})
+
         # 真转写：用一个**未装语言包**的语言 → 明确失败（不弹 TCC、不自动下载）。
         # 系统语言（zh-CN）的包可能已被用户装上（真转写验证），不能假设它没装。
         probe_lang = "ja-JP"

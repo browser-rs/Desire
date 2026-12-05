@@ -371,6 +371,7 @@ SOURCES=(
   apps/macos/Desire/Features/Browsing/SubtitleCore.swift
   apps/macos/Desire/Features/VideoPro/SubtitleCueBuilder.swift
   apps/macos/Desire/Features/VideoPro/SubtitleEditingCore.swift
+  apps/macos/Desire/Features/VideoPro/SubtitleTranslationCore.swift
   apps/macos/Desire/Features/Tools/PDFToolCore.swift
   apps/macos/Desire/Features/Tools/Base32Core.swift
   apps/macos/Desire/Features/Tools/TOTPCore.swift

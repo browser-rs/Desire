@@ -3913,6 +3913,28 @@ func testSubtitleEditing() {
 }
 testSubtitleEditing()
 
+// ---------- 字幕翻译纯逻辑（v0.8.96 件 4） ----------
+
+func testSubtitleTranslationCore() {
+    eq("字幕翻译：分批数", SubtitleTranslationCore.batches(count: 90, limit: 40).count, 3)
+    check("字幕翻译：末批 10 条", SubtitleTranslationCore.batches(count: 90, limit: 40).last?.count == 10)
+    check("字幕翻译：空列表不分批", SubtitleTranslationCore.batches(count: 0).isEmpty)
+    check("字幕翻译：单条一批", SubtitleTranslationCore.batches(count: 1, limit: 40).count == 1)
+    eq("字幕翻译：缓存键稳定", SubtitleTranslationCore.cacheKey("你好", target: "en"),
+       SubtitleTranslationCore.cacheKey("你好", target: "en"))
+    check("字幕翻译：不同文本键不同",
+          SubtitleTranslationCore.cacheKey("你好", target: "en")
+          != SubtitleTranslationCore.cacheKey("你好！", target: "en"))
+    check("字幕翻译：不同语言键不同",
+          SubtitleTranslationCore.cacheKey("hi", target: "en")
+          != SubtitleTranslationCore.cacheKey("hi", target: "zh-Hans"))
+    let base = TimelineCore.TitleStyle()
+    let style = SubtitleTranslationCore.translatedStyle(from: base)
+    check("字幕翻译：译轨上移", style.positionY > base.positionY)
+    check("字幕翻译：译轨字号更小", style.size < base.size)
+}
+testSubtitleTranslationCore()
+
 func testPromotionTombstones() {
     var pending: [String: Date] = [:]
     let id = UUID()

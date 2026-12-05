@@ -1224,6 +1224,34 @@ final class VideoEditorStore: ObservableObject {
         return true
     }
 
+    /// 文字轨上第一个片段的样式（译轨继承后上移，v0.8.96 件 4）。
+    func textTrackStyle(trackID: UUID) -> TimelineCore.TitleStyle? {
+        project.tracks.first { $0.id == trackID }?.clips.first?.titleStyle
+    }
+
+    /// 新建一条文字轨并写入条目（译文轨用：时间沿用源轨，不做重叠检查）。
+    @discardableResult
+    func addSubtitleTrack(named name: String, rows: [SubtitleRow],
+                          style: TimelineCore.TitleStyle? = nil) -> UUID? {
+        guard !rows.isEmpty else { return nil }
+        var next = project
+        let track = TimelineCore.Track(kind: .text, name: name)
+        next.tracks.append(track)
+        guard let index = next.tracks.firstIndex(where: { $0.id == track.id }) else { return nil }
+        for row in rows {
+            var clip = TimelineCore.Clip(start: row.start,
+                                         duration: max(0.2, row.end - row.start),
+                                         sourceURL: nil,
+                                         label: String(row.text.prefix(12))
+                                             .replacingOccurrences(of: "\n", with: " "),
+                                         text: row.text)
+            clip.titleStyle = style
+            next.tracks[index].clips.append(clip)
+        }
+        commit(next)
+        return track.id
+    }
+
     /// 把素材插到对应轨道（视频→主视频轨，音频→第一条音频轨），起点=播放头
     /// （被占则顺延到空位）。
     func insertSource(_ source: SourceMedia) {

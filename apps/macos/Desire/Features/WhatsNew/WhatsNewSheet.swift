@@ -15,17 +15,17 @@ struct WhatsNewSheet: View {
     }
 
     /// 每次发版更新为当版亮点（v0.8.26 / v0.8.46 两次漏过的坑——发版 checklist 固定项）。
-    /// v0.8.93：大文件预览走 blob、白板图片跨设备、同步状态自清理、DevTools 决策。
+    /// v0.8.94：差量更新、更新链路修正、白板图片续命、Web Inspector。
     private var highlights: [Highlight] {
         [
-            .init(icon: "doc.richtext", title: String(localized: "Big previews arrive now"),
-                  detail: String(localized: "Photos and PDFs on the phone used to stall on anything over a few kilobytes — the relay drops frames above 32KB and nobody was told. Images, PDFs and long texts now come through an encrypted file channel, verified on arrival.")),
-            .init(icon: "rectangle.3.group", title: String(localized: "Whiteboards share their pictures"),
-                  detail: String(localized: "A board synced to another Mac used to show empty boxes where the screenshots were. Images up to 2MB (four per board) now travel end-to-end encrypted and fill themselves in on the other side; larger ones keep a clear placeholder.")),
-            .init(icon: "arrow.triangle.2.circlepath", title: String(localized: "Sync state that tidies itself"),
-                  detail: String(localized: "Deletion records from every sync category are now pruned after 90 days or 2000 entries, so sync state no longer grows forever after years of adding and deleting.")),
-            .init(icon: "hammer", title: String(localized: "A straight answer on DevTools"),
-                  detail: String(localized: "The investigation is written down: engine-level debugging goes through Safari's Web Inspector (a public switch), and the in-house console keeps improving. No half-working clone of Chrome DevTools.")),
+            .init(icon: "arrow.down.circle", title: String(localized: "Updates that arrive smaller"),
+                  detail: String(localized: "Every update used to download the whole 57MB app. Now only the files that changed travel — about 9MB — and the rest is reused from the copy you already have. If anything about the smaller package is off, Desire quietly falls back to the full download.")),
+            .init(icon: "checkmark.seal", title: String(localized: "Updates that can't lie"),
+                  detail: String(localized: "A release hash only proves the download wasn't corrupted. Updates now also have to be signed by the same certificate as the copy you're running — a tampered release is refused. Version checks compare real versions, so a fresh install no longer offers to reinstall itself, and Intel Macs can update from inside the app.")),
+            .init(icon: "photo.badge.checkmark", title: String(localized: "Whiteboard pictures that stay"),
+                  detail: String(localized: "Images attached to a whiteboard now remember where they live across restarts, renew themselves before the relay's seven-day expiry, and get re-uploaded if they do expire — so a Mac that joins later still sees the picture.")),
+            .init(icon: "ladybug", title: String(localized: "A real inspector, one menu away"),
+                  detail: String(localized: "Pages are now inspectable from Safari's Develop menu (Debug and automation builds by default; a switch in Settings → Developer for release builds). Element inspection from the menu keeps working as before.")),
         ]
     }
 

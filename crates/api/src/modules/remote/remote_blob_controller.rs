@@ -223,6 +223,36 @@ pub async fn remove(
   }
 }
 
+/// POST /remote/blobs/{id}/renew —— 延长一个尚未过期的 blob 的保留时间。
+///
+/// 白板图片的跨设备引用（v0.8.94 件 4）每 3.5 天续一次；已过期的回 404，客户端
+/// 重新上传。同账号鉴权（与下载一致），不需要配对。
+#[utoipa::path(post, path = "/remote/blobs/{id}/renew", tag = "remote", responses((status = 200)))]
+pub async fn renew(
+  State(state): State<AppState>,
+  Extension(claims): Extension<Claims>,
+  Path(id): Path<String>,
+) -> Response {
+  if !blobs::is_valid_id(&id) {
+    return api_err(AppError::Validation("invalid blob id".into()));
+  }
+  if !state.rate_limiter.allow(
+    &format!("remote-blob-renew-{}", claims.sub),
+    120,
+    Duration::from_secs(3600),
+  ) {
+    return api_err(AppError::RateLimited("renews too frequent".into()));
+  }
+  match blobs::renew(&state, claims.sub, &id, state.config.remote_blob_ttl_hours).await {
+    Ok(Some(expires)) => api_ok(serde_json::json!({
+      "id": id,
+      "expiresAt": expires.and_utc().timestamp(),
+    })),
+    Ok(None) => api_err(AppError::NotFound("blob not found or expired".into())),
+    Err(error) => api_err(error),
+  }
+}
+
 /// GET /remote/blobs?device=<desktop_device_id>&to=<desktop|controller> —— 本人在该
 /// 桌面名下给 `to` 的、尚未落地的 blob（旧的在前；缺省 desktop）。补投用：业务帧
 /// 只保留 24 小时，blob 留 7 天——离线超过一天的 Mac 靠这张表把漏掉的文件补回来。

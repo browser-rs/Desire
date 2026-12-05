@@ -185,7 +185,36 @@ def main():
         ok("to=sync 不进任何设备的补投列表",
            sync_blob not in phone_list(token_a, device, "desktop")
            and sync_blob not in phone_list(token_a, device, "controller"))
-        call("DELETE", f"/remote/blobs/{sync_blob}", None, token_a)
+
+        # 续命（v0.8.94 件 4）：白板图片引用到期前延长保留时间（只延未过期的）。
+        status, renewed = call("POST", f"/remote/blobs/{sync_blob}/renew", None, token_a)
+        expires = (data_of(renewed) or {}).get("expiresAt")
+        ok("续命：未过期的 blob 返回新的过期时间",
+           status == 200 and isinstance(expires, int), f"status={status} {renewed}")
+        if DATABASE_URL:
+            # 服务端 MySQL 的时区不一定是 UTC：一律用 UTC_TIMESTAMP() 比（同下方过期用例）。
+            left = mysql(f"SELECT TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), expires_at) "
+                         f"FROM remote_blobs WHERE id = '{sync_blob}'")
+            ok("续命：库里的过期时间约 7 天",
+               left.isdigit() and 6 * 86400 < int(left) <= 7 * 86400 + 120, left)
+        else:
+            skipped("续命：库里的过期时间", "未设置 DATABASE_URL")
+        status, _ = call("POST", f"/remote/blobs/{sync_blob}/renew", None, token_b)
+        ok("续命：另一个账号 → 404", status == 404, f"status={status}")
+        status, _ = call("POST", "/remote/blobs/0123456789abcdef0123456789abcdef/renew",
+                         None, token_a)
+        ok("续命：不存在的 id → 404", status == 404, f"status={status}")
+        status, _ = call("POST", "/remote/blobs/not-a-blob/renew", None, token_a)
+        ok("续命：非法 id → 422", status == 422, f"status={status}")
+        if DATABASE_URL:
+            mysql(f"UPDATE remote_blobs SET expires_at = '2000-01-01 00:00:00' "
+                  f"WHERE id = '{sync_blob}'")
+            status, _ = call("POST", f"/remote/blobs/{sync_blob}/renew", None, token_a)
+            ok("续命：已过期的 blob 不复活 → 404", status == 404, f"status={status}")
+            # 行已过期（take 查不到），按 id 精确删掉，不给收尾留脏数据。
+            mysql(f"DELETE FROM remote_blobs WHERE id = '{sync_blob}'")
+        else:
+            call("DELETE", f"/remote/blobs/{sync_blob}", None, token_a)
 
         # 5MB 上传：库里一行、磁盘上一个文件、字节原样
         status, meta, payload, why = upload(token_a, device, 5 * MB)

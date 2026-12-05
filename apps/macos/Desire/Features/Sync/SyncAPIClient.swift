@@ -470,6 +470,16 @@ nonisolated enum SyncAPIClient {
         return data
     }
 
+    /// 续命（v0.8.94 件 4）：延长一个尚未过期的 blob 的保留时间。
+    /// 已过期 / 不存在抛 `notFound`——调用方重传并换新引用。
+    static func remoteBlobRenew(baseURL: String, accessToken: String, id: String) async throws {
+        let request = try makeRequest("POST", baseURL, "/remote/blobs/\(id)/renew", body: nil,
+                                      token: accessToken, timeout: 20, contentType: "")
+        let (status, data) = try await perform(request)
+        if status == 404 { throw SyncBlobError.notFound }
+        if let error = responseError(status, data) { throw error }
+    }
+
     /// 取走方落盘成功后删除（也可由上传方撤回）。
     static func remoteBlobDelete(baseURL: String, accessToken: String, id: String) async throws {
         _ = try await rawRequest("DELETE", baseURL, "/remote/blobs/\(id)", body: nil, token: accessToken)

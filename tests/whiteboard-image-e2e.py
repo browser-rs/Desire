@@ -154,6 +154,71 @@ def main():
             ok("服务端：A 上传了且只有一张 to=sync 的图片 blob", row.strip() == "sync\t1", row)
         else:
             skipped("服务端：to=sync 的图片 blob", "未设置 DATABASE_URL")
+
+        # ---- 引用落盘：重启后不重传（v0.8.94 件 4）----
+        quit_app()
+        time.sleep(1)
+        subprocess.run([str(ROOT / "tools/launch-hermetic.sh"), dir_a],
+                       check=True, stdout=subprocess.DEVNULL)
+        wait_bridge(dir_a)
+        sync_now("A 重启后")
+        if DATABASE_URL:
+            row = mysql(f"SELECT COUNT(*) FROM remote_blobs WHERE user_id = {uid} AND recipient = 'sync'")
+            ok("A 重启后不重传（仍只有 1 条 blob）", row.strip() == "1", row)
+        else:
+            skipped("A 重启后不重传", "未设置 DATABASE_URL")
+
+        refs_path = pathlib.Path(dir_a) / "storage" / "sync.whiteboard.blobs.json"
+        ok("引用表已落盘（重启直接复用）", refs_path.is_file(), str(refs_path))
+
+        def age_refs(days):
+            """把落盘的引用改老（模拟开了几天）：重启后应走续命而不是重传。"""
+            refs = json.loads(refs_path.read_text())
+            for ref in refs.values():
+                ref["uploadedAt"] = float(ref["uploadedAt"]) - days * 86_400
+            refs_path.write_text(json.dumps(refs))
+
+        if DATABASE_URL and refs_path.is_file():
+            def expires_left():
+                raw = mysql(f"SELECT TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), expires_at) "
+                            f"FROM remote_blobs WHERE user_id = {uid} AND recipient = 'sync'")
+                return int(raw) if raw.strip().isdigit() else 0
+
+            # 到期前续命：把服务端剩余寿命拨到 2 天、把客户端引用改老 5 天 →
+            # 客户端应 POST renew（把窗口重置回 ~7 天）而不是重传。
+            mysql(f"UPDATE remote_blobs SET expires_at = UTC_TIMESTAMP() + INTERVAL 2 DAY "
+                  f"WHERE user_id = {uid} AND recipient = 'sync'")
+            before = expires_left()
+            quit_app()
+            time.sleep(1)
+            age_refs(5)
+            subprocess.run([str(ROOT / "tools/launch-hermetic.sh"), dir_a],
+                           check=True, stdout=subprocess.DEVNULL)
+            wait_bridge(dir_a)
+            sync_now("A 续命")
+            after = expires_left()
+            ok("到期前续命：剩余寿命从 ~2 天推回 ~7 天",
+               after >= 6.9 * 86400 and after > before + 3 * 86400,
+               f"{before} → {after}")
+            row = mysql(f"SELECT COUNT(*) FROM remote_blobs WHERE user_id = {uid} AND recipient = 'sync'")
+            ok("续命不新增 blob", row.strip() == "1", row)
+
+            # 过期 → renew 404 → 持有原图的设备重传换新引用 → 新设备仍能拿到图。
+            old_id = mysql(f"SELECT id FROM remote_blobs WHERE user_id = {uid} AND recipient = 'sync'").strip()
+            mysql(f"UPDATE remote_blobs SET expires_at = '2000-01-01 00:00:00' WHERE id = '{old_id}'")
+            quit_app()
+            time.sleep(1)
+            age_refs(5)
+            subprocess.run([str(ROOT / "tools/launch-hermetic.sh"), dir_a],
+                           check=True, stdout=subprocess.DEVNULL)
+            wait_bridge(dir_a)
+            sync_now("A 过期重传")
+            new_id = mysql(f"SELECT id FROM remote_blobs WHERE user_id = {uid} AND recipient = 'sync'").strip()
+            ok("过期后重传：换了新 blob id", bool(new_id) and new_id != old_id, f"{old_id} → {new_id}")
+            row = mysql(f"SELECT COUNT(*) FROM remote_blobs WHERE user_id = {uid} AND recipient = 'sync'")
+            ok("过期行被惰性清扫，仍只有 1 条", row.strip() == "1", row)
+        else:
+            skipped("到期前续命 / 过期重传", "未设置 DATABASE_URL")
         quit_app()
 
         # ---------- 设备 B：拉取 + 补图 ----------

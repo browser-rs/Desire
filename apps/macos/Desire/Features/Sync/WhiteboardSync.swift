@@ -21,6 +21,30 @@ enum WhiteboardSync {
     static let maxImageBytes = 2 * 1024 * 1024
     static let maxImagesPerBoard = 4
 
+    /// **blob 引用**（v0.8.94 件 4）：sha256 → (blob id, 大小, 上传时间)。
+    /// 落盘跨重启——v0.8.93 时只在内存，每次重启后的第一轮把所有图片重传一遍
+    ///（每板 ≤4 张、每张 ≤2MB），白占账号配额（1GB）。
+    struct BlobRef: Codable, Equatable {
+        var blob: String
+        var sizeBytes: Int
+        var uploadedAt: Double
+    }
+
+    /// 到期前续命的口径：blob 留 7 天，上传满 3.5 天续一次（一次很小的 POST，
+    /// 不重传图片）。
+    static let refreshAfter: Double = 3.5 * 86_400
+
+    static func needsRefresh(_ ref: BlobRef, now: Double) -> Bool {
+        now - ref.uploadedAt >= refreshAfter
+    }
+
+    /// 引用表限长（按上传时间保留最新的 N 条；漂移/遗留的旧条目自动淘汰）。
+    static func pruneRefs(_ refs: [String: BlobRef], max: Int = 500) -> [String: BlobRef] {
+        guard max >= 0, refs.count > max else { return refs }
+        let ordered = refs.sorted { $0.value.uploadedAt > $1.value.uploadedAt }
+        return Dictionary(uniqueKeysWithValues: ordered.prefix(max).map { ($0.key, $0.value) })
+    }
+
     /// 载荷里的图片清单（apply 端与块 UUID 配对）。
     struct BlobImage: Codable, Equatable, Hashable {
         var uuid: String

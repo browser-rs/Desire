@@ -48,4 +48,9 @@ pub fn router() -> Router<AppState> {
       "/remote/blobs/{id}",
       get(remote_blob_controller::download).delete(remote_blob_controller::remove),
     )
+    // 续命（v0.8.94 件 4）：白板图片引用到期前延长保留时间。
+    .route(
+      "/remote/blobs/{id}/renew",
+      post(remote_blob_controller::renew),
+    )
 }

@@ -2669,19 +2669,51 @@ final class SyncStore: ObservableObject {
 
     // MARK: - 白板域（0.6.8 第九类，每会话一文档的 KV 域）
 
-    /// 白板图片的 blob 缓存（sha256 → blob id；内存态，重启后按需重传）。
-    private var whiteboardBlobCache: [String: (blob: String, sizeBytes: Int)] = [:]
+    /// 白板图片的 blob 引用（sha256 → blob id / 大小 / 上传时间）。**落盘**
+    ///（v0.8.94 件 4）：v0.8.93 的内存缓存每次重启都会把每张图重传一遍，白占
+    /// 账号配额；现在重启直接复用，满 3.5 天续命（blob 留 7 天）。
+    private var whiteboardBlobRefs: [String: WhiteboardSync.BlobRef] = SyncStore.loadWhiteboardBlobRefs()
+    private static let whiteboardBlobRefsKey = "sync.whiteboard.blobs"
+
+    private static func loadWhiteboardBlobRefs() -> [String: WhiteboardSync.BlobRef] {
+        let loaded = DiskStore.load([String: WhiteboardSync.BlobRef].self, key: whiteboardBlobRefsKey) ?? [:]
+        return WhiteboardSync.pruneRefs(loaded)
+    }
+
+    private func persistWhiteboardBlobRefs() {
+        whiteboardBlobRefs = WhiteboardSync.pruneRefs(whiteboardBlobRefs)
+        DiskStore.save(whiteboardBlobRefs, key: Self.whiteboardBlobRefsKey)
+    }
 
     /// 白板图片上传（v0.8.93 件 2）：collect 前把待同步的图片块传成 blob
     /// （`to=sync`，账号级；单图 ≤2MB、每板 ≤4 张）。加密用**同步主密钥**的
     /// 白板域 blob 密钥——与远程会话密钥是两套。
     private func prepareWhiteboardImages(token: String, master: String) async {
-        for (_, spec) in WhiteboardStore.shared.boardsByConversation {
+        var touchedBoards: Set<String> = []
+        for (conversationId, spec) in WhiteboardStore.shared.boardsByConversation {
             var uploaded = 0
             for block in spec.blocks where block.type == WhiteboardBlock.Kind.image {
                 guard let data = WhiteboardSync.dataURIBytes(block.content) else { continue }
                 let sha = SyncCrypto.sha256Hex(data)
-                if whiteboardBlobCache[sha] != nil { continue }
+                if let ref = whiteboardBlobRefs[sha] {
+                    if !WhiteboardSync.needsRefresh(ref, now: Date().timeIntervalSince1970) { continue }
+                    // 到期前续命（v0.8.94 件 4）：一次很小的 POST，不重传图片。
+                    do {
+                        try await SyncAPIClient.remoteBlobRenew(
+                            baseURL: serverBaseURL, accessToken: token, id: ref.blob)
+                        whiteboardBlobRefs[sha]?.uploadedAt = Date().timeIntervalSince1970
+                        persistWhiteboardBlobRefs()
+                        continue
+                    } catch SyncBlobError.notFound {
+                        // 过期 / 被清：引用作废，下面重传换新 id，板也要推一次。
+                        whiteboardBlobRefs[sha] = nil
+                        persistWhiteboardBlobRefs()
+                    } catch {
+                        // 网络抖动：本轮跳过（下轮再试），不重传——否则会狂传。
+                        Log.app.info("whiteboard sync: renew deferred — \(error.localizedDescription, privacy: .public)")
+                        continue
+                    }
+                }
                 guard data.count <= WhiteboardSync.maxImageBytes else {
                     Log.app.info("whiteboard sync: image over 2MB — placeholder only")
                     continue
@@ -2693,12 +2725,20 @@ final class SyncStore: ObservableObject {
                     let stored = try await SyncAPIClient.remoteBlobUpload(
                         baseURL: serverBaseURL, accessToken: token, deviceID: deviceID,
                         recipient: "sync", meta: "", ciphertext: cipher)
-                    whiteboardBlobCache[sha] = (stored.id, data.count)
+                    whiteboardBlobRefs[sha] = WhiteboardSync.BlobRef(
+                        blob: stored.id, sizeBytes: data.count,
+                        uploadedAt: Date().timeIntervalSince1970)
+                    persistWhiteboardBlobRefs()
                     uploaded += 1
+                    touchedBoards.insert(conversationId)
                 } catch {
                     Log.app.warning("whiteboard sync: image upload failed — \(error.localizedDescription, privacy: .public)")
                 }
             }
+        }
+        // 引用变了（首次上传或重传）→ 把这几块板推一次，别的设备才拿得到新 id。
+        for id in touchedBoards {
+            WhiteboardStore.shared.markRefreshed(conversationID: id)
         }
     }
 
@@ -2717,8 +2757,14 @@ final class SyncStore: ObservableObject {
                         Log.app.warning("whiteboard sync: image hash mismatch — kept placeholder")
                         continue
                     }
-                    // 补回来的图记进缓存：下一轮 collect 用同一个引用，不会重复上传
-                    whiteboardBlobCache[ref.sha256] = (ref.blob, data.count)
+                    // 补回来的图也记进引用表：下一轮 collect 用同一个引用；到期后
+                    // 由持有原图的设备续命（404 时重传换新引用）。
+                    if whiteboardBlobRefs[ref.sha256] == nil {
+                        whiteboardBlobRefs[ref.sha256] = WhiteboardSync.BlobRef(
+                            blob: ref.blob, sizeBytes: data.count,
+                            uploadedAt: Date().timeIntervalSince1970)
+                        persistWhiteboardBlobRefs()
+                    }
                     WhiteboardStore.shared.attachImage(
                         dataURI: "data:\(ref.mime);base64,\(data.base64EncodedString())",
                         conversationID: conversationId, blockID: block.id)
@@ -2740,10 +2786,10 @@ final class SyncStore: ObservableObject {
             for block in spec.blocks where block.type == WhiteboardBlock.Kind.image {
                 guard let data = WhiteboardSync.dataURIBytes(block.content) else { continue }
                 let sha = SyncCrypto.sha256Hex(data)
-                if let cached = whiteboardBlobCache[sha] {
+                if let ref = whiteboardBlobRefs[sha] {
                     blobs[block.id.uuidString] = WhiteboardSync.BlobImage(
                         uuid: block.id.uuidString, sha256: sha,
-                        sizeBytes: cached.sizeBytes, blob: cached.blob)
+                        sizeBytes: ref.sizeBytes, blob: ref.blob)
                 }
             }
             guard let payload = WhiteboardSync.payload(

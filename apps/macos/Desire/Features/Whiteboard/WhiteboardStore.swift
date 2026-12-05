@@ -166,6 +166,15 @@ final class WhiteboardStore: ObservableObject {
         persist()
     }
 
+    /// 同步侧换了图片引用（重传后 blob id 变了，v0.8.94 件 4）：把该板推一次，
+    /// 别的设备才会拿到新占位符。**只在引用真的变了时调用**——补图路径不能调
+    ///（那会每轮互推）。
+    func markRefreshed(conversationID: String) {
+        guard boardsByConversation[conversationID] != nil else { return }
+        updatedTimes[conversationID] = Date()
+        persist()
+    }
+
     /// 同步补图（v0.8.93 件 2）：把远端占位符换成真实图片。**不盖 updatedTimes**——
     /// 这是"补图"不是本端编辑，盖戳会让它盖过远端、两设备每轮互推。
     func attachImage(dataURI: String, conversationID: String, blockID: UUID) {

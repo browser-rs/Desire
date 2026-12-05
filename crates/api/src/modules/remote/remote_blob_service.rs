@@ -137,6 +137,35 @@ pub async fn used_bytes(state: &AppState, user_id: i64) -> Result<i64, AppError>
   Ok(used)
 }
 
+/// 续命（v0.8.94 件 4）：只延长**尚未过期**的 blob 的 `expires_at`。
+///
+/// 白板图片这类跨设备引用会在客户端按"上传超过 3.5 天"主动续一次：浏览器连开
+/// 几周是常态，不续命的话 7 天到点后新设备只能看到占位符。已过期的不复活——
+/// 过期即失效的语义不变（持有原图的设备会重传，换新引用）。
+pub async fn renew(
+  state: &AppState,
+  user_id: i64,
+  id: &str,
+  ttl_hours: i64,
+) -> Result<Option<NaiveDateTime>, AppError> {
+  let now = Utc::now().naive_utc();
+  let expires = now + Duration::hours(ttl_hours.max(1));
+  let result = sqlx::query(
+    "UPDATE remote_blobs SET expires_at = ? WHERE user_id = ? AND id = ? AND expires_at > ?",
+  )
+  .bind(expires)
+  .bind(user_id)
+  .bind(id)
+  .bind(now)
+  .execute(&state.pool)
+  .await?;
+  Ok(if result.rows_affected() > 0 {
+    Some(expires)
+  } else {
+    None
+  })
+}
+
 /// 删掉本人名下的一条并返回它；文件由调用方删。
 pub async fn take(state: &AppState, user_id: i64, id: &str) -> Result<Option<BlobRow>, AppError> {
   let found = find(state, user_id, id).await?;

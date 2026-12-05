@@ -17570,6 +17570,18 @@ eq("更新版本：解析 v 前缀", UpdateVersion.components("v0.8.94"), [0, 8,
 eq("更新版本：解析构建后缀", UpdateVersion.components("0.8.94+12"), [0, 8, 94])
 check("更新版本：解析非数字", UpdateVersion.components("v1.x") == nil)
 
+// ---------- 白板图片引用（v0.8.94）----------
+
+let boardRef = WhiteboardSync.BlobRef(blob: "a", sizeBytes: 10, uploadedAt: 1_000)
+check("白板引用：新鲜的不续命", !WhiteboardSync.needsRefresh(boardRef, now: 1_000 + 3.4 * 86_400))
+check("白板引用：满 3.5 天续命", WhiteboardSync.needsRefresh(boardRef, now: 1_000 + 3.5 * 86_400))
+let prunedRefs = WhiteboardSync.pruneRefs([
+    "a": WhiteboardSync.BlobRef(blob: "1", sizeBytes: 1, uploadedAt: 1),
+    "b": WhiteboardSync.BlobRef(blob: "2", sizeBytes: 1, uploadedAt: 2),
+], max: 1)
+eq("白板引用：限长保留最新", prunedRefs.keys.sorted(), ["b"])
+check("白板引用：未超限不动", WhiteboardSync.pruneRefs(["a": boardRef], max: 2).count == 1)
+
 // ---------- 差量更新清单（v0.8.94）----------
 
 eq("差量：资产名",

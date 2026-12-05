@@ -35,6 +35,11 @@ enum SyncDomain: String, CaseIterable {
     /// 订阅（v0.8.45 第十六域，opt-in 默认关）：订阅定义 + 文章已读/星标；
     /// 文章正文不入库（各设备自行抓取）。
     case feeds
+    /// 密码（v0.8.92 件 1，opt-in 默认关）：一条凭据一条记录，密码本体只在密文
+    /// 内；记录级 LWW + 墓碑，不做冲突卡。身份 = (域名, 用户名)。
+    case passwords
+    /// 支付卡（v0.8.92 件 1，opt-in 默认关）：卡号只在密文内，CVV 应用从不采集。
+    case paymentCards = "payment_cards"
 
     /// 展示名（键与设置页既有文案共用，目录里已有三语）。
     var displayName: String {
@@ -55,8 +60,14 @@ enum SyncDomain: String, CaseIterable {
         case .clipboard: String(localized: "Clipboard History")
         case .ebooks: String(localized: "Books")
         case .feeds: String(localized: "Feeds")
+        case .passwords: String(localized: "Passwords")
+        case .paymentCards: String(localized: "Payment Cards")
         }
     }
+
+    /// 凭据域（v0.8.92 件 1）：打开前要一次性说明"会用账号密码派生的密钥加密后经
+    /// 服务器中转"——同步密钥是密码托管的，知道账号密码的人就能解开。
+    nonisolated static let credentialDomains: Set<SyncDomain> = [.passwords, .paymentCards]
 
     /// 多档案域键（v0.8.18 方案 A）：随档案换桶的三个域（书签/历史/快拨，
     /// 与 applyScope 换桶口径一致）拼 `@<profileUUID>` 后缀——服务端把它当

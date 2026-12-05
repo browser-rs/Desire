@@ -11,6 +11,9 @@ nonisolated struct PaymentCard: Identifiable, Codable, Equatable {
     var expiryMonth: Int
     var expiryYear: Int
     var createdAt: Date
+    /// 修改戳（v0.8.92 同步域 payment_cards 的 LWW 依据；每次新增 / 编辑盖戳）。
+    /// 旧记录没有这个键，解码为 nil，支付卡库启动时补一次。
+    var updatedAt: Date? = nil
 
     var displayName: String {
         label.isEmpty ? "\(brand) · \(last4)" : label

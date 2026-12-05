@@ -80,6 +80,11 @@ final class SyncStore: ObservableObject {
     private let shortcutStore: KeyboardShortcutStore
     private let settings: Settings
     private let agentPreferenceStore: AgentPreferenceStore
+    /// 凭据域的源 store（v0.8.92 件 1）延迟取用：`PasswordStore` 的构造要枚举钥匙串
+    /// 属性，不能因为注进来就进启动路径——只在对应域打开后才订阅它。
+    private let passwordStoreProvider: () -> PasswordStore
+    private var passwordStore: PasswordStore { passwordStoreProvider() }
+    private var credentialObserversInstalled = false
     private let agentMemoryStore = AgentMemoryStore.shared
     private let promotionStore = PromotionStore.shared
     private let jobStore = JobStore.shared
@@ -152,7 +157,8 @@ final class SyncStore: ObservableObject {
         historyStore: HistoryStore,
         shortcutStore: KeyboardShortcutStore,
         settings: Settings,
-        agentPreferenceStore: AgentPreferenceStore
+        agentPreferenceStore: AgentPreferenceStore,
+        passwordStore: @escaping () -> PasswordStore
     ) {
         self.bookmarkStore = bookmarkStore
         self.quickDialStore = quickDialStore
@@ -161,13 +167,15 @@ final class SyncStore: ObservableObject {
         self.shortcutStore = shortcutStore
         self.settings = settings
         self.agentPreferenceStore = agentPreferenceStore
+        self.passwordStoreProvider = passwordStore
         let storedServer = defaults.string(forKey: serverKey) ?? ""
         serverBaseURL = storedServer.isEmpty ? Self.defaultServerBaseURL : storedServer
         for domain in SyncDomain.allCases {
             // opt-in 默认关：浏览历史（高频日志型 + 隐私敏感）、白板（板属个人
-            // 创作，默认仅本机）；其余域默认开
+            // 创作，默认仅本机）；凭据域（密码 / 支付卡）要先看一次性说明；其余域默认开
             let fallback = domain == .history || domain == .whiteboard || domain == .workspace
-                || domain == .clipboard || domain == .feeds ? false : true
+                || domain == .clipboard || domain == .feeds
+                || SyncDomain.credentialDomains.contains(domain) ? false : true
             enabledDomains[domain] = defaults.object(forKey: enabledKey(domain)) as? Bool ?? fallback
         }
         // Keychain 三读移出主线程（同 AgentPreferenceStore：启动主线程的
@@ -251,6 +259,16 @@ final class SyncStore: ObservableObject {
         publisher
             .sink { [weak self] _ in self?.noteLocalChange(domain) }
             .store(in: &cancellables)
+    }
+
+    /// 凭据域的本地变更订阅（幂等）：任一凭据域打开后才装——第一次调用会构造
+    /// `PasswordStore`（枚举钥匙串属性），所以不在 init 里做。启动时若已打开，
+    /// 由 startSyncInfrastructure 补装。
+    private func installCredentialObservers() {
+        guard !credentialObserversInstalled else { return }
+        credentialObserversInstalled = true
+        observeLocalChanges(passwordStore.objectWillChange, domain: .passwords)
+        observeLocalChanges(PaymentCardStore.shared.objectWillChange, domain: .paymentCards)
     }
 
     // MARK: - 变更驱动调度
@@ -402,6 +420,14 @@ final class SyncStore: ObservableObject {
     func setEnabled(_ domain: SyncDomain, _ enabled: Bool) {
         enabledDomains[domain] = enabled
         defaults.set(enabled, forKey: enabledKey(domain))
+        if SyncDomain.credentialDomains.contains(domain) {
+            if enabled {
+                // 凭据域的源 store 此前可能没被订阅（关闭期间本地改动不会标脏）：
+                // 打开时补装订阅并强制标脏一次，首轮把本机全部凭据上送。
+                installCredentialObservers()
+                dirtyDomains.insert(domain)
+            }
+        }
         // 重新打开：关闭期间积压的本地变更（脏标记一直在）即刻防抖补推，
         // 不等 5 分钟兜底轮。
         if enabled { scheduleChangeSync() }
@@ -474,6 +500,10 @@ final class SyncStore: ObservableObject {
 
     /// 定时器 + 网络监视 + 唤醒观察者（幂等）。登录成功路径调用。
     private func startSyncInfrastructure() {
+        // 启动时凭据域已是打开的：补装本地变更订阅（不在 init 里装，见该方法注释）。
+        if SyncDomain.credentialDomains.contains(where: isEnabled) {
+            installCredentialObservers()
+        }
         if syncTimer == nil {
             syncTimer = Timer.scheduledTimer(withTimeInterval: syncInterval, repeats: true) { [weak self] _ in
                 Task { @MainActor in
@@ -919,7 +949,115 @@ final class SyncStore: ObservableObject {
             DomainAdapter(domain: .ebooks, collect: collectEbooks, apply: applyEbooks, clear: clearEbooksPending),
             DomainAdapter(domain: .feeds, collect: collectFeeds, apply: applyFeeds, clear: { _, _ in },
                           commit: { self.commitFeedsSnapshot() }),
+            // 凭据域排在最后：它们的预取可能等系统的钥匙串授权窗，不该挡住别的域。
+            DomainAdapter(domain: .passwords, collect: collectPasswords, apply: applyPasswords,
+                          clear: clearPasswordsPending),
+            DomainAdapter(domain: .paymentCards, collect: collectPaymentCards, apply: applyPaymentCards,
+                          clear: clearPaymentCardsPending),
         ]
+    }
+
+    // MARK: - 凭据域（v0.8.92 件 1：密码 / 支付卡，默认关）
+
+    /// collect 之前把还没读进内存的秘密在后台读进来（见两个 store 的 prefetch）。
+    /// 超时就带已读到的先走，其余下轮再试。
+    private func prefetchCredentialSecrets(for domain: SyncDomain) async {
+        switch domain {
+        case .passwords: _ = await passwordStore.prefetchSecrets()
+        case .paymentCards: _ = await PaymentCardStore.shared.prefetchNumbers()
+        default: break
+        }
+    }
+
+    private func collectPasswords(master: String) -> [SyncWireItem<SyncEncryptedPayload>] {
+        var items: [SyncWireItem<SyncEncryptedPayload>] = []
+        for record in passwordStore.syncRecords() where !record.password.isEmpty {
+            items.append(encryptedWire(
+                domain: .passwords, realID: PasswordSyncCore.identity(domain: record.domain, username: record.username),
+                clientUpdatedAt: record.updatedAt, deleted: false,
+                payload: PasswordSyncPayload(domain: record.domain, username: record.username,
+                                             password: record.password),
+                master: master))
+        }
+        for (identity, deletedAt) in passwordStore.pendingDeletions {
+            items.append(encryptedTombstone(
+                domain: .passwords, realID: identity, clientUpdatedAt: deletedAt, master: master))
+        }
+        return items
+    }
+
+    private func applyPasswords(_ items: [SyncWireItem<SyncEncryptedPayload>], master: String) {
+        // 活条目：解密，并把 clientId 换成真实身份（线上是它的 HMAC）。
+        let live = decryptItems(items, domain: .passwords, master: master, as: PasswordSyncPayload.self) {
+            item, payload in
+            SyncWireItem<PasswordSyncPayload>(
+                clientId: PasswordSyncCore.identity(domain: payload.domain, username: payload.username),
+                clientUpdatedAt: item.clientUpdatedAt, deleted: false,
+                payload: payload, updatedAt: item.updatedAt)
+        }
+        // 墓碑没有载荷可解：按 HMAC 在本机候选集里认回身份。
+        let tombstones: [SyncWireItem<PasswordSyncPayload>] = CredentialSync.resolvingTombstones(
+            items.filter { $0.deleted == true },
+            candidates: passwordStore.syncIdentityCandidates()
+        ) { identity in
+            try? SyncCrypto.hmacClientID(identity, domain: .passwords, masterKeyBase64: master)
+        }
+        guard !live.isEmpty || !tombstones.isEmpty else { return }
+        applyRemotely { passwordStore.applySyncMerge(live + tombstones) }
+    }
+
+    private func clearPasswordsPending(_ serverIDs: Set<String>, master: String) {
+        let resolved = passwordStore.pendingDeletions.keys.filter {
+            serverIDs.contains((try? SyncCrypto.hmacClientID($0, domain: .passwords, masterKeyBase64: master)) ?? "")
+        }
+        passwordStore.clearPendingDeletions(identities: Set(resolved))
+    }
+
+    private func collectPaymentCards(master: String) -> [SyncWireItem<SyncEncryptedPayload>] {
+        var items: [SyncWireItem<SyncEncryptedPayload>] = []
+        for record in PaymentCardStore.shared.syncRecords() where !record.number.isEmpty {
+            let card = record.card
+            items.append(encryptedWire(
+                domain: .paymentCards, realID: card.id.uuidString,
+                clientUpdatedAt: card.updatedAt, deleted: false,
+                payload: PaymentCardSyncPayload(
+                    id: card.id, label: card.label, cardholder: card.cardholder,
+                    number: record.number, expiryMonth: card.expiryMonth,
+                    expiryYear: card.expiryYear, createdAt: card.createdAt),
+                master: master))
+        }
+        for (id, deletedAt) in PaymentCardStore.shared.pendingDeletions {
+            items.append(encryptedTombstone(
+                domain: .paymentCards, realID: id, clientUpdatedAt: deletedAt, master: master))
+        }
+        return items
+    }
+
+    private func applyPaymentCards(_ items: [SyncWireItem<SyncEncryptedPayload>], master: String) {
+        let live = decryptItems(items, domain: .paymentCards, master: master, as: PaymentCardSyncPayload.self) {
+            item, payload in
+            SyncWireItem<PaymentCardSyncPayload>(
+                clientId: payload.id.uuidString,
+                clientUpdatedAt: item.clientUpdatedAt, deleted: false,
+                payload: payload, updatedAt: item.updatedAt)
+        }
+        let tombstones: [SyncWireItem<PaymentCardSyncPayload>] = CredentialSync.resolvingTombstones(
+            items.filter { $0.deleted == true },
+            candidates: PaymentCardStore.shared.cards.map { $0.id.uuidString }
+                + Array(PaymentCardStore.shared.pendingDeletions.keys)
+        ) { id in
+            try? SyncCrypto.hmacClientID(id, domain: .paymentCards, masterKeyBase64: master)
+        }
+        guard !live.isEmpty || !tombstones.isEmpty else { return }
+        applyRemotely { PaymentCardStore.shared.applySyncMerge(live + tombstones) }
+    }
+
+    private func clearPaymentCardsPending(_ serverIDs: Set<String>, master: String) {
+        let store = PaymentCardStore.shared
+        let resolved = store.pendingDeletions.keys.filter {
+            serverIDs.contains((try? SyncCrypto.hmacClientID($0, domain: .paymentCards, masterKeyBase64: master)) ?? "")
+        }
+        store.clearPendingDeletions(ids: Set(resolved.compactMap { UUID(uuidString: $0) }))
     }
 
     // MARK: - 诊断计数（0.6.8 同步日志）
@@ -1180,6 +1318,8 @@ final class SyncStore: ObservableObject {
             .history: historyStore.pendingDeletions.count,
             .whiteboard: WhiteboardStore.shared.pendingDeletions.count,
             .ebooks: EbookSyncStore.shared.pendingBookmarkDeletions.count,
+            .passwords: passwordStore.pendingDeletions.count,
+            .paymentCards: PaymentCardStore.shared.pendingDeletions.count,
         ]
     }
 
@@ -1287,6 +1427,7 @@ final class SyncStore: ObservableObject {
             // 先摘脏标记再 collect：collect 同步执行，此后网络窗口内的新变更会
             // 重新标脏，不会被这次 push 吞掉。push 失败则放回脏集合等退避重试。
             dirtyDomains.remove(domain)
+            await prefetchCredentialSecrets(for: domain)
             let items = adapter.collect(master)
             if !items.isEmpty {
                 do {
@@ -2558,6 +2699,10 @@ final class SyncStore: ObservableObject {
             domainRow("jobs", jobStore.allJobs.count, nil),
             domainRow("excerpts", excerptStore.excerpts.count, nil),
             domainRow("ebooks", EbookLibraryStore.shared.books.count, nil),
+            // 凭据域只有条数与墓碑数——这里从不读秘密。
+            domainRow("passwords", passwordStore.entries.count, passwordStore.pendingDeletions.count),
+            domainRow("payment_cards", PaymentCardStore.shared.cards.count,
+                      PaymentCardStore.shared.pendingDeletions.count),
         ]
         return ["duplicates": duplicates, "domains": rows]
     }

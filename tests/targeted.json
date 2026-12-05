@@ -64,6 +64,16 @@
       "checks": [{"run": ["python3", "tests/safebrowsing-e2e.py"], "timeout": 300}]
     },
 
+    "sync-conflict": {
+      "what": "同步冲突闭环（书签域）：两台设备的 LWW、冲突卡、采用本地 / 远端、审计。脚本自己起两个封闭实例（后台，不占前台）；需要本地 API 在 127.0.0.1:18090，没有时明确 SKIP",
+      "checks": [{"run": ["python3", "tests/sync-conflict-e2e.py", "--domain", "bookmarks"], "instance": "self", "timeout": 600}]
+    },
+
+    "sync-credentials": {
+      "what": "凭据同步域（passwords / payment_cards）：两台设备的新增 / 修改 / 删除 / 冲突 / 收敛，秘密本体一致，冲突记录不含秘密。需要本地 API 在 127.0.0.1:18090；查库断言（只有密文 / 墓碑形状）需要 DATABASE_URL 与 mysql 命令行，没设时明确标跳过；纯逻辑在 tests/run.sh",
+      "checks": [{"run": ["python3", "tests/sync-conflict-e2e.py", "--domain", "passwords,payment_cards"], "instance": "self", "timeout": 900}]
+    },
+
     "reminders": {
       "what": "系统提醒 / 日程工具（EventKitBridge）；准备段含下载落盘",
       "checks": [{"run": ["python3", "tests/execution-e2e.py", "--muscle", "3,4"], "timeout": 600}]

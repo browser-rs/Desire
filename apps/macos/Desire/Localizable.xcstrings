@@ -118,6 +118,144 @@
     },
     " (retried on another window ×%lld)":{},
     " Failed: %@":{},
+    "Off — stays on this Mac only":{
+      "comment":"同步设置/凭据域关闭时的副标题",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Off — stays on this Mac only"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已关闭 — 只留在本机"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已關閉 — 只留在本機"
+          }
+        }
+      }
+    },
+    "Sync Passwords?":{
+      "comment":"同步设置/凭据域一次性说明的标题",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Sync Passwords?"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"同步密码？"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"同步密碼？"
+          }
+        }
+      }
+    },
+    "Sync Payment Cards?":{
+      "comment":"同步设置/凭据域一次性说明的标题",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Sync Payment Cards?"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"同步支付卡？"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"同步支付卡？"
+          }
+        }
+      }
+    },
+    "Turn On":{
+      "comment":"同步设置/凭据域一次性说明的确认按钮",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Turn On"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"开启"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"開啟"
+          }
+        }
+      }
+    },
+    "Your card numbers will be encrypted on this Mac with a key tied to your account password and relayed through the sync server. The server only ever sees ciphertext, but anyone who knows your account password can decrypt it — use a strong, unique password. Security codes are never stored or synced. You can turn this off at any time.":{
+      "comment":"同步设置/打开支付卡同步前的一次性说明",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Your card numbers will be encrypted on this Mac with a key tied to your account password and relayed through the sync server. The server only ever sees ciphertext, but anyone who knows your account password can decrypt it — use a strong, unique password. Security codes are never stored or synced. You can turn this off at any time."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"银行卡号会在本机上用一把与账号密码绑定的密钥加密，再经同步服务器中转。服务器只能看到密文，但知道你账号密码的人就能解开——请使用足够强且不重复的密码。安全码（CVV）从不保存，也不同步。随时可以关掉。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"銀行卡號會在本機上用一把與帳號密碼綁定的金鑰加密，再經同步伺服器中轉。伺服器只能看到密文，但知道你帳號密碼的人就能解開——請使用足夠強且不重複的密碼。安全碼（CVV）從不保存，也不同步。隨時可以關掉。"
+          }
+        }
+      }
+    },
+    "Your saved passwords will be encrypted on this Mac with a key tied to your account password and relayed through the sync server. The server only ever sees ciphertext, but anyone who knows your account password can decrypt it — use a strong, unique password. You can turn this off at any time.":{
+      "comment":"同步设置/打开密码同步前的一次性说明",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Your saved passwords will be encrypted on this Mac with a key tied to your account password and relayed through the sync server. The server only ever sees ciphertext, but anyone who knows your account password can decrypt it — use a strong, unique password. You can turn this off at any time."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已保存的密码会在本机上用一把与账号密码绑定的密钥加密，再经同步服务器中转。服务器只能看到密文，但知道你账号密码的人就能解开——请使用足够强且不重复的密码。随时可以关掉。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已儲存的密碼會在本機上用一把與帳號密碼綁定的金鑰加密，再經同步伺服器中轉。伺服器只能看到密文，但知道你帳號密碼的人就能解開——請使用足夠強且不重複的密碼。隨時可以關掉。"
+          }
+        }
+      }
+    },
     "–":{
       "localizations":{
         "en":{

@@ -52,6 +52,18 @@ class PasswordStore: ObservableObject {
     private static let suppressedKey = "passwordSaveSuppressedDomains"
     private static let healthMutesKey = "passwordHealthMutes"
 
+    /// 待删墓碑：同步身份 → 删除时间（push 被服务端采纳后由 SyncStore 清掉）。
+    @Published private(set) var pendingDeletions: [String: Date] = [:]
+    /// 每条凭据的修改戳（同步身份 → 时间），同步 LWW 的依据。钥匙串条目没有这个
+    /// 属性，单独存一份；这个版本之前存的凭据第一次参与同步时补戳。
+    private var syncStamps: [String: Date] = [:]
+    private static let syncStateKey = "passwordSyncState"
+
+    private struct SyncState: Codable {
+        var stamps: [String: Date] = [:]
+        var deletions: [String: Date] = [:]
+    }
+
     /// 页面加载时调用：只查内存里的域名/用户名元数据，**绝不读密码**。
     /// 同一域名/条目重复调用不重复发布（passwordDetect 会多次触发）。
     func suggestFill(domain: String) {
@@ -121,6 +133,10 @@ class PasswordStore: ObservableObject {
         // 同步令牌/网站密码）全读一遍，用户看到"每条不同的 key 各弹一次"。
         // 密码在显示/复制/填入/导出时按需读（一次一条）。
         loadMetadata()
+        if let state = DiskStore.load(SyncState.self, key: Self.syncStateKey) {
+            syncStamps = state.stamps
+            pendingDeletions = state.deletions
+        }
         healthMutes = PasswordHealth.prune(
             DiskStore.load([PasswordHealth.Mute].self, key: Self.healthMutesKey) ?? [])
     }
@@ -135,6 +151,7 @@ class PasswordStore: ObservableObject {
         let entry = PasswordEntry(id: UUID(), domain: domain, username: username, password: password, createdAt: Date())
         addToKeychain(domain: domain, username: username, password: password)
         entries.insert(entry, at: 0)
+        touchSync(domain: domain, username: username)
     }
 
     /// Rewrites a stored credential in place (password-change flow). The
@@ -144,6 +161,7 @@ class PasswordStore: ObservableObject {
         guard let index = entries.firstIndex(where: { $0.id == entry.id }) else { return }
         entries[index].password = newPassword
         addToKeychain(domain: entry.domain, username: entry.username, password: newPassword)
+        touchSync(domain: entry.domain, username: entry.username)
     }
 
     /// 编辑已有条目（v0.8.80 密码面板）：域名 / 用户名 / 密码都可能改。钥匙串的
@@ -151,6 +169,7 @@ class PasswordStore: ObservableObject {
     /// createdAt 保持不变（行不跳位）。
     func update(_ entry: PasswordEntry, domain: String, username: String, password: String) {
         guard let index = entries.firstIndex(where: { $0.id == entry.id }) else { return }
+        let oldIdentity = PasswordSyncCore.identity(domain: entry.domain, username: entry.username)
         if entry.domain != domain || entry.username != username {
             deleteFromKeychain(domain: entry.domain, username: entry.username)
         }
@@ -158,6 +177,13 @@ class PasswordStore: ObservableObject {
         entries[index].domain = domain
         entries[index].username = username
         entries[index].password = password
+        if oldIdentity != PasswordSyncCore.identity(domain: domain, username: username) {
+            // 同步身份 = (域名, 用户名)：任一改了，在别的设备眼里就是"旧条目没了、
+            // 新条目出现"。旧身份必须留墓碑，否则那边的旧条目永远删不掉。
+            pendingDeletions[oldIdentity] = Date()
+            syncStamps.removeValue(forKey: oldIdentity)
+        }
+        touchSync(domain: domain, username: username)
     }
 
     /// 某域名下的存档凭据。
@@ -215,14 +241,22 @@ class PasswordStore: ObservableObject {
         deleteFromKeychain(domain: entry.domain, username: entry.username)
         entries.removeAll { $0.id == entry.id }
         if fillSuggestion?.entryID == entry.id { fillSuggestion = nil }
+        let identity = PasswordSyncCore.identity(domain: entry.domain, username: entry.username)
+        pendingDeletions[identity] = Date()
+        syncStamps.removeValue(forKey: identity)
+        saveSyncState()
     }
 
     func clearAll() {
+        let now = Date()
         for entry in entries {
             deleteFromKeychain(domain: entry.domain, username: entry.username)
+            pendingDeletions[PasswordSyncCore.identity(domain: entry.domain, username: entry.username)] = now
         }
         entries.removeAll()
         fillSuggestion = nil
+        syncStamps.removeAll()
+        saveSyncState()
     }
 
     // MARK: - Password Center (0.2.6)
@@ -412,10 +446,136 @@ class PasswordStore: ObservableObject {
         }.joined(separator: ",")
     }
 
+    // MARK: - 同步（v0.8.92：passwords 域，默认关）
+
+    private func saveSyncState() {
+        DiskStore.save(SyncState(stamps: syncStamps, deletions: pendingDeletions), key: Self.syncStateKey)
+    }
+
+    private func touchSync(domain: String, username: String, at date: Date = Date()) {
+        syncStamps[PasswordSyncCore.identity(domain: domain, username: username)] = date
+        saveSyncState()
+    }
+
+    /// 把还没读进内存的密码在**后台线程**上读进来（非交互）。不在主线程读钥匙串：
+    /// 应用的签名身份一变，系统会对每条条目弹"允许访问"，读操作卡在主线程上就是
+    /// 整个应用冻住（2026-10-22 的教训）。只在这个域被打开后由 SyncStore 调用。
+    /// 返回 false = 超时：本轮不带这些条目上送，下轮再试；读线程不取消，读到后照常回填。
+    func prefetchSecrets(timeout: TimeInterval = 20) async -> Bool {
+        let missing = entries.filter { $0.password.isEmpty }.map { ($0.id, $0.domain, $0.username) }
+        guard !missing.isEmpty else { return true }
+        let serviceName = self.serviceName
+        return await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            let gate = OnceGate()
+            DispatchQueue.global(qos: .utility).async {
+                var loaded: [UUID: String] = [:]
+                for (id, domain, username) in missing {
+                    if let secret = KeychainService.readString(
+                        account: username, service: serviceName, server: domain,
+                        httpsOnly: true, interactive: false), !secret.isEmpty {
+                        loaded[id] = secret
+                    }
+                }
+                let prefetched = loaded
+                Task { @MainActor in
+                    self.applyPrefetchedSecrets(prefetched)
+                    gate.fire { continuation.resume(returning: true) }
+                }
+            }
+            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+                gate.fire { continuation.resume(returning: false) }
+            }
+        }
+    }
+
+    private func applyPrefetchedSecrets(_ loaded: [UUID: String]) {
+        guard !loaded.isEmpty else { return }
+        for index in entries.indices {
+            if entries[index].password.isEmpty, let secret = loaded[entries[index].id] {
+                entries[index].password = secret
+            }
+        }
+    }
+
+    /// 同步视图：全部条目 + 各自的修改戳。`password` 为空 = 秘密还没读进内存——
+    /// 照常参与裁决（戳有效），但不上送。这个版本之前存的凭据在这里补戳。
+    func syncRecords(now: Date = Date()) -> [PasswordSyncRecord] {
+        var stamped = false
+        let records = entries.map { entry -> PasswordSyncRecord in
+            let identity = PasswordSyncCore.identity(domain: entry.domain, username: entry.username)
+            if syncStamps[identity] == nil {
+                syncStamps[identity] = now
+                stamped = true
+            }
+            return PasswordSyncRecord(domain: entry.domain, username: entry.username,
+                                      password: entry.password, updatedAt: syncStamps[identity] ?? now)
+        }
+        if stamped { saveSyncState() }
+        return records
+    }
+
+    /// 墓碑认领用的候选集：本机条目的身份 + 待删清单（只算身份，不读钥匙串）。
+    func syncIdentityCandidates() -> [String] {
+        entries.map { PasswordSyncCore.identity(domain: $0.domain, username: $0.username) }
+            + Array(pendingDeletions.keys)
+    }
+
+    /// 同步落地（pull / push 冲突的胜者）：合并结果与本机做差。多出来的删
+    /// （钥匙串 + 列表），新增或变更的写钥匙串——写不进去就跳过这条，不留
+    /// "列表里有、密码没有"的空壳。
+    func applySyncMerge(_ remote: [SyncWireItem<PasswordSyncPayload>]) {
+        guard !remote.isEmpty else { return }
+        let local = syncRecords()
+        let merged = CredentialSync.mergePasswords(base: local, remote: remote)
+        let before = Dictionary(local.map { (PasswordSyncCore.identity(domain: $0.domain, username: $0.username), $0) },
+                                uniquingKeysWith: { first, _ in first })
+        let after = Dictionary(merged.map { (PasswordSyncCore.identity(domain: $0.domain, username: $0.username), $0) },
+                               uniquingKeysWith: { first, _ in first })
+        for (identity, record) in before where after[identity] == nil {
+            deleteFromKeychain(domain: record.domain, username: record.username)
+            entries.removeAll {
+                PasswordSyncCore.identity(domain: $0.domain, username: $0.username) == identity
+            }
+            syncStamps.removeValue(forKey: identity)
+        }
+        if let suggestion = fillSuggestion, !entries.contains(where: { $0.id == suggestion.entryID }) {
+            fillSuggestion = nil
+            fillCandidates = []
+        }
+        for (identity, record) in after {
+            let existing = before[identity]
+            if let existing, existing == record { continue }
+            if existing?.password != record.password {
+                guard addToKeychain(domain: record.domain, username: record.username,
+                                    password: record.password) else { continue }
+            }
+            if let index = entries.firstIndex(where: {
+                PasswordSyncCore.identity(domain: $0.domain, username: $0.username) == identity
+            }) {
+                entries[index].password = record.password
+            } else {
+                entries.insert(PasswordEntry(id: UUID(), domain: record.domain, username: record.username,
+                                             password: record.password, createdAt: Date()), at: 0)
+            }
+            syncStamps[identity] = record.updatedAt
+            pendingDeletions.removeValue(forKey: identity)
+        }
+        saveSyncState()
+    }
+
+    /// push 被服务端采纳后清掉对应的待删墓碑。
+    func clearPendingDeletions(identities: Set<String>) {
+        let hits = pendingDeletions.keys.filter { identities.contains($0) }
+        guard !hits.isEmpty else { return }
+        for identity in hits { pendingDeletions.removeValue(forKey: identity) }
+        saveSyncState()
+    }
+
     // MARK: - Keychain
 
-    private func addToKeychain(domain: String, username: String, password: String) {
-        guard let passwordData = password.data(using: .utf8) else { return }
+    @discardableResult
+    private func addToKeychain(domain: String, username: String, password: String) -> Bool {
+        guard let passwordData = password.data(using: .utf8) else { return false }
 
         // Remove existing entry first
         deleteFromKeychain(domain: domain, username: username)
@@ -427,7 +587,9 @@ class PasswordStore: ObservableObject {
                                            httpsProtocol: true)
         if status != errSecSuccess {
             Log.app.error("password keychain add failed: \(status, privacy: .public)")
+            return false
         }
+        return true
     }
 
     private func findFromKeychain(domain: String, username: String) -> String? {

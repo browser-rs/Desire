@@ -60,6 +60,9 @@ class AppState: ObservableObject {
         privacy = PrivacyState()
         system = SystemState()
         lap("SystemState")
+        // 凭据域的密码库按需构造（构造要枚举钥匙串属性，不进启动路径）：给 SyncStore
+        // 一个取用闭包，而不是在这里把实例造出来。
+        let privacyState = privacy
         syncStore = SyncStore(
             bookmarkStore: browsing.bookmarkStore,
             quickDialStore: browsing.quickDialStore,
@@ -67,7 +70,8 @@ class AppState: ObservableObject {
             historyStore: browsing.historyStore,
             shortcutStore: system.keyboardShortcutStore,
             settings: system.settings,
-            agentPreferenceStore: ai.preference
+            agentPreferenceStore: ai.preference,
+            passwordStore: { privacyState.passwordStore }
         )
         lap("SyncStore")
         remoteControlStore = RemoteControlStore(syncStore: syncStore)

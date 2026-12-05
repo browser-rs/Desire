@@ -588,7 +588,7 @@ final class AutomationServer {
         ep("GET", "/board/gallery", "Whiteboard template gallery index (community)", params: ["baseURL?:string (default https://desire.mankong.icu/gallery/; E2E uses a fixture)"], example: "…/board/gallery")
         ep("POST", "/board/gallery/import", "Import a community template into the whiteboard", params: ["id:string", "mode?:auto|append|replace (auto = set when empty else append)", "baseURL?:string", "conversationId?:uuid"], example: #"-d '{"id":"swot"}'"#)
         ep("GET", "/remote/status", "E2E/automation: remote state incl. active pairing code + session key (LOCAL DEV BRIDGE ONLY — never expose beyond localhost)", example: "…/remote/status")
-        ep("POST", "/sync/domain", "Enable/disable a sync category", params: ["domain:string (bookmarks|quickdials|reading_list|keyboard_shortcuts|settings)", "enabled:bool"], example: #"-d '{"domain":"quickdials","enabled":false}'"#)
+        ep("POST", "/sync/domain", "Enable/disable a sync category (any SyncDomain raw value; passwords / payment_cards are off by default and bypass the settings confirmation here)", params: ["domain:string (bookmarks|quickdials|reading_list|keyboard_shortcuts|settings|…|passwords|payment_cards)", "enabled:bool"], example: #"-d '{"domain":"quickdials","enabled":false}'"#)
         ep("GET", "/search-history", "Recent search queries", params: ["count?:int"], example: "…/search-history?count=5")
         ep("POST", "/search-history/add", "Record a search", params: ["query:string", "engine?:string"], example: #"-d '{"query":"weather"}'"#)
         ep("POST", "/search-history/clear", "Clear search history", example: "-d '{}'")
@@ -661,6 +661,7 @@ final class AutomationServer {
         ep("POST", "/passwords/resolve", "Resolve save/update-password prompt", params: ["save:bool"], example: "-d '{\"save\":true}'")
         ep("POST", "/passwords/delete", "Delete credentials for a domain (optional username = one account)", params: ["domain:string", "username?:string"], example: "-d '{\"domain\":\"example.com\",\"username\":\"u\"}'")
         ep("POST", "/passwords/update", "Edit a stored credential in place (domain/username/password)", params: ["domain:string", "username:string", "newDomain?:string", "newUsername?:string", "newPassword?:string"], example: "-d '{\"domain\":\"a.com\",\"username\":\"u\",\"newPassword\":\"x\"}'")
+        ep("POST", "/passwords/verify", "Does a stored credential equal the given password? Boolean only — never returns the stored value", params: ["domain:string", "username:string", "password:string"], example: "-d '{\"domain\":\"a.com\",\"username\":\"u\",\"password\":\"x\"}'")
         ep("POST", "/passwords/health", "Local weak/reused/stale report (reads the keychain once — explicit action)", example: "-d '{}'")
         ep("POST", "/passwords/health/mute", "Mark a health finding handled (forever) or snooze it; clear=true restores it", params: ["id:uuid", "days?:int", "clear?:bool"], example: #"-d '{"id":"…","days":30}'"#)
         ep("POST", "/passwords/archive/export", "Encrypted password archive (base64) — explicit export, reads all secrets", params: ["password:string"], example: #"-d '{"password":"archive-pass"}'"#)
@@ -669,6 +670,7 @@ final class AutomationServer {
         ep("POST", "/payment-cards/add", "Add a payment card (number goes to the keychain; CVV is never accepted)", params: ["label?:string", "holder:string", "number:string", "month:int", "year:int"], example: #"-d '{"holder":"A","number":"4242424242424242","month":12,"year":2030}'"#)
         ep("POST", "/payment-cards/update", "Edit a card (number omitted/empty keeps the current number)", params: ["id:uuid", "label?:string", "holder?:string", "number?:string", "month?:int", "year?:int"], example: #"-d '{"id":"…","label":"Travel"}'"#)
         ep("POST", "/payment-cards/delete", "Delete a payment card by id", params: ["id:uuid"], example: #"-d '{"id":"…"}'"#)
+        ep("POST", "/payment-cards/verify", "Does a stored card number equal the given digits? Boolean only — never returns the number", params: ["id:uuid", "number:string"], example: #"-d '{"id":"…","number":"4111…"}'"#)
         ep("GET", "/autofill/profiles", "Address profiles: the working copy plus saved ones (id/label/summary)", example: "…/autofill/profiles")
         ep("POST", "/autofill/save-current", "Save the working address profile into the library (upsert by id)", example: "-d '{}'")
         ep("POST", "/autofill/new", "Start a blank working profile (save it to add to the library)", example: "-d '{}'")
@@ -2462,6 +2464,11 @@ case ("GET", "/state"):
                     newDomain: Self.string(body, "newDomain"),
                     newUsername: Self.string(body, "newUsername"),
                     newPassword: Self.string(body, "newPassword")))
+            case ("POST", "/passwords/verify"):
+                return try Self.json(Self.verifyPassword(
+                    domain: Self.string(body, "domain") ?? "",
+                    username: Self.string(body, "username") ?? "",
+                    password: Self.string(body, "password") ?? ""))
             case ("GET", "/autofill/profiles"):
                 return try Self.json(Self.autofillProfiles())
             case ("POST", "/autofill/new"):
@@ -2662,6 +2669,17 @@ case ("GET", "/state"):
                 } catch {
                     return try Self.json(["error": error.localizedDescription])
                 }
+            case ("POST", "/payment-cards/verify"):
+                // 只回答"是否一致"（布尔）：必须已经知道卡号才问得出 true，端点本身
+                // 不泄露任何数字。同步 E2E 用它断言卡号本体到了另一台设备。
+                guard let id = Self.string(body, "id").flatMap(UUID.init(uuidString:)),
+                      let card = PaymentCardStore.shared.cards.first(where: { $0.id == id }) else {
+                    return try Self.json(["error": "no such card"])
+                }
+                let expected = PaymentCardNumber.digits(Self.string(body, "number") ?? "")
+                let actual = (await MainActor.run { PaymentCardStore.shared.number(for: card) })
+                    .map(PaymentCardNumber.digits) ?? ""
+                return try Self.json(["ok": true, "matches": !expected.isEmpty && expected == actual])
             case ("POST", "/payment-cards/update"):
                 guard let id = Self.string(body, "id").flatMap(UUID.init(uuidString:)),
                       let card = PaymentCardStore.shared.cards.first(where: { $0.id == id }) else {
@@ -8092,6 +8110,18 @@ case ("GET", "/agent/messages"):
         return ["ok": true, "domain": targetDomain, "username": targetUsername]
     }
 
+    /// 只回答"是否一致"（布尔）：调用方必须已经知道密码才问得出 true，端点本身
+    /// 不泄露任何秘密。同步 E2E 用它断言密码本体到了另一台设备（v0.8.92 件 1）。
+    private static func verifyPassword(domain: String, username: String,
+                                       password: String) -> [String: Any] {
+        guard let app = AppState.live else { return ["error": "app state not ready"] }
+        guard let entry = app.passwordStore.entries.first(where: { $0.domain == domain && $0.username == username }) else {
+            return ["error": "no saved credential for \(domain) / \(username)"]
+        }
+        let actual = app.passwordStore.password(for: entry) ?? ""
+        return ["ok": true, "matches": !password.isEmpty && actual == password]
+    }
+
     /// 地址档案清单（不含任何密码类数据）。
     private static func autofillProfiles() -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
@@ -8481,17 +8511,10 @@ case ("GET", "/agent/messages"):
         case .signedIn(let username): auth = username
         }
         let defaults = AppPrefs.defaults
-        let cursors: [String: String] = [
-            "bookmarks": defaults.string(forKey: "sync.cursor.bookmarks") ?? "",
-            "quickdials": defaults.string(forKey: "sync.cursor.quickdials") ?? "",
-            "reading_list": defaults.string(forKey: "sync.cursor.reading_list") ?? "",
-            "keyboard_shortcuts": defaults.string(forKey: "sync.cursor.keyboard_shortcuts") ?? "",
-            "settings": defaults.string(forKey: "sync.cursor.settings") ?? "",
-            "agent_memory": defaults.string(forKey: "sync.cursor.agent_memory") ?? "",
-            "agent_prefs": defaults.string(forKey: "sync.cursor.agent_prefs") ?? "",
-            "history": defaults.string(forKey: "sync.cursor.history") ?? "",
-            "ebooks": defaults.string(forKey: "sync.cursor.ebooks") ?? "",
-        ]
+        // 逐域列出（不带档案后缀的裸域名，与既有口径一致）——加域不必再来这里补一行。
+        let cursors: [String: String] = Dictionary(uniqueKeysWithValues: SyncDomain.allCases.map {
+            ($0.rawValue, defaults.string(forKey: "sync.cursor.\($0.rawValue)") ?? "")
+        })
         return [
             "auth": auth,
             "syncing": store.isSyncing,

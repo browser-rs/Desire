@@ -578,15 +578,54 @@ struct SyncSettingsSection: View {
                         subtitle: domainStatusCaption(domain),
                         isOn: Binding(
                             get: { store.isEnabled(domain) },
-                            set: { store.setEnabled(domain, $0) }
+                            set: { on in
+                                // 凭据域：打开前先给一次性说明，确认后才真的打开。
+                                if on, SyncDomain.credentialDomains.contains(domain),
+                                   !store.isEnabled(domain) {
+                                    credentialDomainToConfirm = domain
+                                    return
+                                }
+                                store.setEnabled(domain, on)
+                            }
                         )
                     )
                 }
             }
         }
+        .confirmationDialog(
+            credentialDialogTitle,
+            isPresented: Binding(
+                get: { credentialDomainToConfirm != nil },
+                set: { if !$0 { credentialDomainToConfirm = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Turn On") {
+                if let domain = credentialDomainToConfirm { store.setEnabled(domain, true) }
+                credentialDomainToConfirm = nil
+            }
+            Button("Cancel", role: .cancel) { credentialDomainToConfirm = nil }
+        } message: {
+            Text(credentialDialogMessage)
+        }
 
         ConflictsSection(store: store)
         DevicesSection(store: store)
+    }
+
+    /// 凭据域（密码 / 支付卡）打开前的一次性说明：非空 = 等用户确认（v0.8.92 件 1）。
+    @State private var credentialDomainToConfirm: SyncDomain?
+
+    private var credentialDialogTitle: String {
+        credentialDomainToConfirm == .paymentCards
+            ? String(localized: "Sync Payment Cards?")
+            : String(localized: "Sync Passwords?")
+    }
+
+    private var credentialDialogMessage: String {
+        credentialDomainToConfirm == .paymentCards
+            ? String(localized: "Your card numbers will be encrypted on this Mac with a key tied to your account password and relayed through the sync server. The server only ever sees ciphertext, but anyone who knows your account password can decrypt it — use a strong, unique password. Security codes are never stored or synced. You can turn this off at any time.")
+            : String(localized: "Your saved passwords will be encrypted on this Mac with a key tied to your account password and relayed through the sync server. The server only ever sees ciphertext, but anyone who knows your account password can decrypt it — use a strong, unique password. You can turn this off at any time.")
     }
 
     /// 类目区副标题（v0.8.18 多档案）：显示当前同步的档案——随档案换桶的
@@ -606,9 +645,15 @@ struct SyncSettingsSection: View {
         return formatter
     }()
 
-    /// 逐域状态副标题：✓ + 相对时间 / ⚠ + 错误文案。禁用的域不显示（状态无意义）。
+    /// 逐域状态副标题：✓ + 相对时间 / ⚠ + 错误文案。禁用的域不显示（状态无意义）；
+    /// 凭据域例外——关闭时也写明"只留在本机"，让默认关闭是看得见的。
     private func domainStatusCaption(_ domain: SyncDomain) -> String? {
-        guard store.isEnabled(domain), let status = store.domainStatus[domain] else { return nil }
+        if !store.isEnabled(domain) {
+            return SyncDomain.credentialDomains.contains(domain)
+                ? String(localized: "Off — stays on this Mac only")
+                : nil
+        }
+        guard let status = store.domainStatus[domain] else { return nil }
         var caption: String
         switch status {
         case .ok(let date):
@@ -755,7 +800,8 @@ struct SyncSettingsSection_Previews: PreviewProvider {
             historyStore: HistoryStore(),
             shortcutStore: KeyboardShortcutStore(),
             settings: Settings(),
-            agentPreferenceStore: AgentPreferenceStore()
+            agentPreferenceStore: AgentPreferenceStore(),
+            passwordStore: { PasswordStore() }
         ))
         .appAccent(.blue)
     }

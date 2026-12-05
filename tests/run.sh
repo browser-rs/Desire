@@ -15,6 +15,9 @@ python3 tests/check-capture-actions.py
 python3 tests/check-instance-targeting.py
 # 定向检查登记表（v0.8.92 件 8）：改动面 → 检查的引用（脚本/节/块/用例号）有效。
 python3 tests/check-targeted.py
+# 被 .gitignore 忽略的源文件（v0.8.92 件 1）：`credentials*` 在大小写不敏感的文件系统上
+# 命中了 CredentialSync.swift（credentials + ync）——本地编得过、提交后缺文件。
+python3 tests/check-ignored-sources.py
 OUT="$(mktemp -d)/puretests"
 SOURCES=(
   apps/macos/Desire/Features/Agent/SkillCandidateCore.swift
@@ -277,6 +280,7 @@ SOURCES=(
   apps/macos/Desire/Features/Sync/SyncHealth.swift
   apps/macos/Desire/Features/Sync/SyncCrypto.swift
   apps/macos/Desire/Features/Sync/SyncMerge.swift
+  apps/macos/Desire/Features/Sync/SyncCredentialMerge.swift
   apps/macos/Desire/Features/Sync/WhiteboardSync.swift
   apps/macos/Desire/Features/Agent/BallCapability.swift
   apps/macos/Desire/Features/Whiteboard/WhiteboardExtract.swift

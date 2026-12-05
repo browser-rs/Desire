@@ -6086,6 +6086,162 @@ func testSyncConflictLabel() {
 }
 testSyncConflictLabel()
 
+/// 凭据域接入后，冲突标签的兜底规则（"第一个非空字符串值"）曾经能把密码明文
+/// 写进冲突记录——这里钉死：秘密字段不出现在任何标签里。
+func testSyncConflictLabelSecrets() {
+    let label = SyncConflictLabel.label(fromPlainJSON:
+        "{\"domain\":\"example.com\",\"password\":\"Hunter2-Secret\",\"username\":\"alice\"}") ?? ""
+    eq("冲突标签：密码载荷显示 用户名 @ 域名", label, "alice @ example.com")
+    check("冲突标签：密码不出现在标签里", !label.contains("Hunter2-Secret"))
+    let bare = SyncConflictLabel.label(fromPlainJSON:
+        "{\"domain\":\"example.com\",\"password\":\"Hunter2-Secret\"}") ?? ""
+    eq("冲突标签：只有域名时显示域名", bare, "example.com")
+    check("冲突标签：无用户名时密码也不泄漏", !bare.contains("Hunter2-Secret"))
+    eq("冲突标签：支付卡显示标签",
+       SyncConflictLabel.label(fromPlainJSON:
+        "{\"id\":\"x\",\"label\":\"visa 卡\",\"number\":\"4111111111111111\",\"expiryMonth\":12,\"expiryYear\":2028}"),
+       "visa 卡")
+    eq("冲突标签：无标签的卡用有效期",
+       SyncConflictLabel.label(fromPlainJSON:
+        "{\"id\":\"x\",\"label\":\"\",\"number\":\"4111111111111111\",\"expiryMonth\":3,\"expiryYear\":2029}"),
+       "Card 03/29")
+    check("冲突标签：带密码键却没有域名 / 用户名 → nil（不退回兜底去挑别的值）",
+          SyncConflictLabel.label(fromPlainJSON: "{\"password\":\"TopSecret\",\"note\":\"备注\"}") == nil)
+    let fallback = SyncConflictLabel.label(fromPlainJSON:
+        "{\"token\":\"abc-secret\",\"ct\":\"xyz\",\"note\":\"备注\"}") ?? ""
+    check("冲突标签：兜底跳过秘密键", !fallback.contains("abc-secret") && fallback == "备注")
+    check("冲突标签：只有秘密键时返回 nil",
+          SyncConflictLabel.label(fromPlainJSON: "{\"token\":\"abc\",\"ct\":\"xyz\"}") == nil)
+}
+testSyncConflictLabelSecrets()
+
+// ---------- 凭据域同步（v0.8.92 件 1：密码 / 支付卡） ----------
+
+func testCredentialSync() {
+    let t0 = Date(timeIntervalSince1970: 1_000_000)
+    func at(_ offset: TimeInterval) -> Date { t0.addingTimeInterval(offset) }
+    func identity(_ domain: String, _ username: String) -> String {
+        PasswordSyncCore.identity(domain: domain, username: username)
+    }
+    check("凭据身份：域名带长度前缀，两边都含 | 也不撞",
+          identity("a|b", "c") != identity("a", "b|c") && identity("a|b", "c") == identity("a|b", "c"))
+
+    func wire(_ id: String, _ stamp: Date, _ payload: PasswordSyncPayload? = nil,
+              deleted: Bool = false) -> SyncWireItem<PasswordSyncPayload> {
+        SyncWireItem(clientId: id, clientUpdatedAt: stamp, deleted: deleted, payload: payload, updatedAt: nil)
+    }
+    let encoder = SyncJSON.makeEncoder()
+    let decoder = SyncJSON.makeDecoder()
+
+    // 密码：载荷往返
+    let payload = PasswordSyncPayload(domain: "example.com", username: "alice", password: "p@ss|word")
+    eq("密码载荷：编解码往返",
+       try? decoder.decode(PasswordSyncPayload.self, from: encoder.encode(payload)), payload)
+
+    // 密码：记录级 LWW + 墓碑
+    let local = [
+        PasswordSyncRecord(domain: "example.com", username: "alice", password: "old", updatedAt: at(10)),
+        PasswordSyncRecord(domain: "old.test", username: "bob", password: "bye", updatedAt: at(5)),
+        PasswordSyncRecord(domain: "same.test", username: "carol", password: "same", updatedAt: at(20)),
+    ]
+    let remote = [
+        wire(identity("example.com", "alice"), at(30),
+             PasswordSyncPayload(domain: "example.com", username: "alice", password: "new")),
+        wire(identity("old.test", "bob"), at(15), nil, deleted: true),
+        wire(identity("new.test", "dave"), at(25),
+             PasswordSyncPayload(domain: "new.test", username: "dave", password: "hi")),
+        wire(identity("same.test", "carol"), at(3),
+             PasswordSyncPayload(domain: "same.test", username: "carol", password: "stale")),
+    ]
+    let merged = CredentialSync.mergePasswords(base: local, remote: remote)
+    let byID = Dictionary(merged.map { (identity($0.domain, $0.username), $0) },
+                          uniquingKeysWith: { first, _ in first })
+    eq("密码合并：远端更新的条目盖写", byID[identity("example.com", "alice")]?.password, "new")
+    eq("密码合并：盖写后戳取远端的", byID[identity("example.com", "alice")]?.updatedAt, at(30))
+    check("密码合并：墓碑删掉本地条目", byID[identity("old.test", "bob")] == nil)
+    eq("密码合并：远端新增的条目出现", byID[identity("new.test", "dave")]?.password, "hi")
+    eq("密码合并：远端更旧的条目被忽略", byID[identity("same.test", "carol")]?.password, "same")
+    eq("密码合并：条目数", merged.count, 3)
+    eq("密码合并：本地更新的条目不输给旧墓碑",
+       CredentialSync.mergePasswords(base: local, remote: [wire(identity("example.com", "alice"), at(4), nil, deleted: true)]).count, 3)
+    eq("密码合并：同刻删除收敛（避免推拉死循环）",
+       CredentialSync.mergePasswords(base: local, remote: [wire(identity("same.test", "carol"), at(20), nil, deleted: true)]).count, 2)
+
+    // 墓碑认领：只在候选集里正向算 HMAC，认不出的丢弃
+    let hmacOf: (String) -> String? = { $0 == identity("old.test", "bob") ? "H-bob" : ($0 == "ghost" ? "H-ghost" : nil) }
+    let wireTombstones = [
+        SyncWireItem<SyncEncryptedPayload>(clientId: "H-bob", clientUpdatedAt: at(15), deleted: true, payload: nil, updatedAt: nil),
+        SyncWireItem<SyncEncryptedPayload>(clientId: "H-ghost", clientUpdatedAt: at(16), deleted: true, payload: nil, updatedAt: nil),
+        SyncWireItem<SyncEncryptedPayload>(clientId: "H-unknown", clientUpdatedAt: at(17), deleted: true, payload: nil, updatedAt: nil),
+    ]
+    let resolved: [SyncWireItem<PasswordSyncPayload>] = CredentialSync.resolvingTombstones(
+        wireTombstones,
+        candidates: local.map { identity($0.domain, $0.username) } + ["ghost"],
+        hmacOf: hmacOf)
+    eq("墓碑认领：认出两条、丢弃认不出的一条", resolved.map(\.clientId).sorted(),
+       [identity("old.test", "bob"), "ghost"].sorted())
+    check("墓碑认领：认出的墓碑带删除时间与 deleted 标记",
+          resolved.allSatisfy { $0.deleted == true && $0.payload == nil })
+
+    // 支付卡：载荷往返 + 合并（品牌 / 末四位由卡号重算）
+    let visaID = UUID(uuidString: "11111111-1111-1111-1111-111111111111")!
+    let mcID = UUID(uuidString: "22222222-2222-2222-2222-222222222222")!
+    let visa = PaymentCardSyncPayload(id: visaID, label: "visa", cardholder: "Alice",
+                                      number: "4111 1111 1111 1111", expiryMonth: 12, expiryYear: 2028, createdAt: t0)
+    eq("支付卡载荷：编解码往返",
+       try? decoder.decode(PaymentCardSyncPayload.self, from: encoder.encode(visa)), visa)
+    let mc = PaymentCard(id: mcID, label: "old", cardholder: "Bob", brand: "Mastercard", last4: "5559",
+                         expiryMonth: 1, expiryYear: 2030, createdAt: t0, updatedAt: at(10))
+    let cards = CredentialSync.mergeCards(
+        base: [PaymentCardSyncRecord(card: mc, number: "5500005555555559")],
+        remote: [
+            SyncWireItem(clientId: mcID.uuidString, clientUpdatedAt: at(20), deleted: false,
+                         payload: PaymentCardSyncPayload(id: mcID, label: "renewed", cardholder: "Bob",
+                                                         number: "5500 0055 5555 5559", expiryMonth: 6,
+                                                         expiryYear: 2031, createdAt: t0),
+                         updatedAt: nil),
+            SyncWireItem(clientId: visaID.uuidString, clientUpdatedAt: at(21), deleted: false, payload: visa, updatedAt: nil),
+        ])
+    eq("支付卡合并：条目数", cards.count, 2)
+    let renewed = cards.first { $0.card.id == mcID }
+    eq("支付卡合并：标签更新", renewed?.card.label, "renewed")
+    eq("支付卡合并：品牌与末四位保持与卡号一致", "\(renewed?.card.brand ?? "") \(renewed?.card.last4 ?? "")", "Mastercard 5559")
+    eq("支付卡合并：卡号去掉分隔符", renewed?.number, "5500005555555559")
+    eq("支付卡合并：戳取远端的", renewed?.card.updatedAt, at(20))
+    let added = cards.first { $0.card.id == visaID }
+    eq("支付卡合并：远端新增的卡按卡号算出末四位", "\(added?.card.brand ?? "") \(added?.card.last4 ?? "")", "Visa 1111")
+    check("支付卡合并：墓碑删卡", CredentialSync.mergeCards(
+        base: [PaymentCardSyncRecord(card: mc, number: "5500005555555559")],
+        remote: [SyncWireItem(clientId: mcID.uuidString, clientUpdatedAt: at(30), deleted: true, payload: nil, updatedAt: nil)]).isEmpty)
+    check("支付卡合并：本地更新的卡不输给旧墓碑", CredentialSync.mergeCards(
+        base: [PaymentCardSyncRecord(card: mc, number: "5500005555555559")],
+        remote: [SyncWireItem(clientId: mcID.uuidString, clientUpdatedAt: at(4), deleted: true, payload: nil, updatedAt: nil)]).count == 1)
+
+    // 线上外观：信封与 client_id 里找不到任何明文
+    let master = SyncCrypto.generateMasterKey()
+    if let envelope = try? SyncCrypto.encrypt(payload, domain: .passwords, masterKeyBase64: master) {
+        let wireJSON = String(data: (try? encoder.encode(envelope)) ?? Data(), encoding: .utf8) ?? ""
+        check("密码信封：线路 JSON 不含密码 / 用户名 / 域名",
+              !wireJSON.contains("p@ss|word") && !wireJSON.contains("alice") && !wireJSON.contains("example.com"))
+        let back = try? SyncCrypto.decrypt(envelope, domain: .passwords, masterKeyBase64: master, as: PasswordSyncPayload.self)
+        eq("密码信封：解密还原载荷", back, payload)
+        let clientID = (try? SyncCrypto.hmacClientID(identity("example.com", "alice"), domain: .passwords,
+                                                     masterKeyBase64: master)) ?? ""
+        check("密码 client_id：HMAC 的 base64URL（32 字节 = 43 字符），不含域名与用户名",
+              clientID.count == 43 && !clientID.contains("example") && !clientID.contains("alice"))
+        let cardClientID = (try? SyncCrypto.hmacClientID(visaID.uuidString, domain: .paymentCards,
+                                                         masterKeyBase64: master)) ?? ""
+        check("凭据 client_id：换一个域密钥就不同（域之间互不可推）",
+              cardClientID.count == 43 && cardClientID != clientID)
+        let crossDomain = try? SyncCrypto.decrypt(envelope, domain: .paymentCards, masterKeyBase64: master,
+                                                  as: PasswordSyncPayload.self)
+        check("密码信封：换一个域的密钥解不开（域密钥隔离）", crossDomain == nil)
+    } else {
+        check("密码信封：加密成功", false)
+    }
+}
+testCredentialSync()
+
 func testSyncOnboardingSteps() {
     let now = Date(timeIntervalSince1970: 1_000_000)
     // 全新未登录：四步全未完成，零事实。

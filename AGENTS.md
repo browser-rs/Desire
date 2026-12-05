@@ -1334,6 +1334,31 @@ Features/Bookmarks/
   改写 SQL 的提交，落地前在真库上跑一遍受影响的脚本**；`cargo test` 覆盖不到列名是否存在。
   另：`crates/api` 包有两个 bin（`desire-admin` / `desire-api`），`cargo run -p desire-api`
   必须带 `--bin desire-api`（8729df58）。
+- **凭据同步域（v0.8.92 件 1：`passwords` / `payment_cards`，默认关）**（纯逻辑
+  `Sync/CredentialSync.swift` 进 harness；决策见 `docs/ROADMAP-0.8.92-PLAN.md` 件 1）：
+  ① **服务端零迁移**——`sync_items` 是通用表，加域只是 `DOMAINS` 白名单（此前 7 个域也都没
+  配迁移）；客户端 `SyncDomain` 的 rawValue 与它逐项一致（Rust 单测钉了条数 19）。
+  ② **身份**：密码 = `PasswordSyncCore.identity(域名, 用户名)`——那是钥匙串的身份；
+  `PasswordEntry.id` 每次启动重新生成，不能当跨设备身份（域名带长度前缀保证单射）；
+  卡片 = UUID。改域名 / 用户名在同步语义上是"删旧建新"，旧身份必须留墓碑
+  （`PasswordStore.update`）。
+  ③ **秘密只在后台线程读**：`interactive: false` 挡不住系统的"允许访问"授权窗，在主线程上
+  读钥匙串 = 签名身份一变就整个应用冻住。SyncStore 在 collect 前
+  `await prefetchCredentialSecrets`（20 秒超时；超时本轮不带还没读到的条目，下轮再试）；
+  读不到的条目照常参与 LWW 裁决但**不上送**（绝不拿空密码盖掉别的设备）。凭据域的适配器
+  排在最后，预取卡住也不挡别的域。
+  ④ **`PasswordStore` 不能进启动路径**（构造要枚举钥匙串属性）：SyncStore 拿的是取用闭包
+  `passwordStore: { privacyState.passwordStore }`，本地变更订阅在域打开时才装
+  （`installCredentialObservers`）。往 SyncStore 加新域时**别照抄**别的域那行
+  `observeLocalChanges(x.objectWillChange, …)`——先问它的源 store 是不是懒构造的。
+  ⑤ **冲突标签不得带秘密**：`SyncConflictLabel` 的兜底规则是"第一个非空字符串值"，对密码
+  载荷会取到密码本体并写进冲突记录（明文落偏好，桥 `/sync/conflicts` 读得出）。凭据形状
+  排在一切兜底之前、兜底跳过秘密键；改这个函数先跑 harness 的 `testSyncConflictLabelSecrets`。
+  ⑥ 定向检查 `bash tests/run-targeted.sh sync-credentials sync-conflict`（脚本自己起两个
+  **后台**封闭实例，不占前台；需要本地 API 在 18090，查库断言需要 `DATABASE_URL`——连续
+  跑会注册账号的脚本前清掉测试 Redis 库里的 `desire:rl:*`，否则撞"注册每小时 10 次"）。
+  桥的 `/passwords/verify`、`/payment-cards/verify` 只回答布尔——必须知道秘密才问得出 true。
+  未做：iOS 不读这两个域（账号只读的设计不变）；设置页一次性说明与关闭态副标题的目测。
 - **可信来源**：`ip()` 只读 `x-desire-client-ip`（`middleware::client_ip` 写）；只有
   `DESIRE_API_TRUST_PROXY=true` 才解析 XFF。不要在业务里直接读 `x-forwarded-for`。
 - **每用户存储上限**在 push 事务内锁 `sync_user_storage` 行后按 delta 判定；0 = 不限。

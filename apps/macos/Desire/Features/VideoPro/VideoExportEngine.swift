@@ -410,23 +410,3 @@ nonisolated enum VideoExportEngine {
     }
 }
 
-/// 只放行一次的续体门（防多回调重复 resume）。
-nonisolated final class OnceGate: @unchecked Sendable {
-    private let lock = NSLock()
-    private var fired = false
-
-    private func withLock<T>(_ body: () -> T) -> T {
-        lock.lock()
-        defer { lock.unlock() }
-        return body()
-    }
-
-    func fire(_ action: () -> Void) {
-        let shouldRun = withLock { () -> Bool in
-            if fired { return false }
-            fired = true
-            return true
-        }
-        if shouldRun { action() }
-    }
-}

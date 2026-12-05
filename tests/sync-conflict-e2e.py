@@ -1,23 +1,29 @@
 #!/usr/bin/env python3
-"""双设备同步冲突 E2E（v0.8.83 批 3）。
+"""双设备同步 E2E：书签域的冲突闭环 + 凭据域的跨设备同步（v0.8.92 件 1）。
 
 用两个独立 data-dir 的 Desire 实例（同一台机器、顺序启动）模拟两台设备：
-A 建两条书签 → B 拉取后改标题 → A 再推（LWW 输掉）→ 冲突卡出现 →
-一条“采用本地”、一条“采用远端” → A 重推 / B 再拉，两端收敛；最后检查
-冲突审计记录。
 
-依赖：本机 MySQL/Redis + 本地 API（默认 http://127.0.0.1:18090）。
-无 API / 无 DB 时明确 SKIP（退出码 0，不假绿）。
+  bookmarks（默认）：A 建两条书签 → B 拉取后改标题 → A 再推（LWW 输掉）→ 冲突卡出现 →
+      一条"采用本地"、一条"采用远端" → A 重推 / B 再拉，两端收敛；检查冲突审计记录。
+
+  passwords / payment_cards：A 新增两条 → B 出现且**秘密本体一致** → B 改一条 → A 采纳 →
+      A 删一条 → B 消失 → 两端各改同一条 → A 输掉 LWW、冲突记录可见且**标签不含秘密** →
+      两端收敛。每个落库点直接查库：条数、墓碑形状、库里只有密文。
+
+依赖：本机 MySQL/Redis + 本地 API（默认 http://127.0.0.1:18090）。无 API 时明确 SKIP
+（退出码 0，不假绿）。查库断言需要 `mysql` 命令行与 `DATABASE_URL`——没有时这些断言
+单独计为"跳过"并在结尾列出，不算通过。
 
 用法：
-  python3 tests/sync-conflict-e2e.py [--server URL] [--keep]
+  python3 tests/sync-conflict-e2e.py [--server URL] [--domain bookmarks|passwords|payment_cards[,…]] [--keep]
 
-注意：脚本会启动/退出开发实例（只按 DerivedData 路径匹配，不碰安装版）；
-用户正在用机器时不要跑。测试账号在本地开发库，唯一用户名避免冲突。
+只需要桥，不需要前台：实例在后台启动（不 `--activate`），安装版开着也可以跑。
+测试账号建在本地库上，用户名唯一；脚本只按 DerivedData 路径启动/退出开发实例，不碰安装版。
 """
 
 import argparse
 import json
+import os
 import pathlib
 import shutil
 import subprocess
@@ -31,6 +37,10 @@ import uuid
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 BRIDGE = "http://127.0.0.1:8799"
 DEFAULT_SERVER = "http://127.0.0.1:18090"
+## 封闭实例的隔离偏好域（AGENTS.md：`--data-dir` 启动时偏好落在独立的 automation 域）
+ISOLATED_PREFS = "me.siwi.Desire.automation"
+
+DATABASE_URL = os.environ.get("DATABASE_URL", "")
 
 
 def http(method, url, body=None, timeout=30):
@@ -46,7 +56,7 @@ def http(method, url, body=None, timeout=30):
 
 
 def bridge(method, path, body=None, timeout=60):
-    return http(method, BRIDGE + path, body, timeout=timeout)
+    return http(method, BRIDGE + path, body, timeout)
 
 
 def wait_bridge(data_dir, timeout=40):
@@ -64,7 +74,8 @@ def wait_bridge(data_dir, timeout=40):
 
 
 def launch(data_dir):
-    subprocess.run([str(ROOT / "tools/launch-hermetic.sh"), data_dir, "--activate"],
+    # 后台启动：这套流程只走桥，不需要实例在前台。
+    subprocess.run([str(ROOT / "tools/launch-hermetic.sh"), data_dir],
                    check=True, stdout=subprocess.DEVNULL)
     return wait_bridge(data_dir)
 
@@ -118,6 +129,158 @@ def sync_now(label):
     return status
 
 
+def reset_cursors():
+    """游标存在共享的隔离偏好里：清掉，让下一个实例启动后从头拉取（幂等）。"""
+    bridge("POST", "/sync/cursors/reset", {})
+
+
+# ---------- 查库（需要 mysql 命令行；没有就明确跳过） ----------
+
+def mysql_query(sql: str) -> str:
+    assert DATABASE_URL.startswith("mysql://"), "DATABASE_URL 需为 mysql:// 形式"
+    rest = DATABASE_URL[len("mysql://"):]
+    creds, hostpart = rest.split("@", 1)
+    user, _, password = creds.partition(":")
+    hostport, _, db = hostpart.partition("/")
+    host, _, port = hostport.partition(":")
+    out = subprocess.run(
+        ["mysql", "-h", host, "-P", port or "3306", "-u", user, f"-p{password}", db,
+         "--batch", "--skip-column-names", "-e", sql],
+        capture_output=True, text=True, timeout=30)
+    if out.returncode != 0:
+        raise RuntimeError(f"mysql failed: {out.stderr.strip()}")
+    return out.stdout.strip()
+
+
+def db_rows(username: str, domain: str):
+    """该用户在某域的全部行：[(client_id, payload 文本, 是否墓碑)]；无库返回 None。"""
+    if not DATABASE_URL:
+        return None
+    user_id = mysql_query(f"SELECT id FROM users WHERE username = '{username}'").strip()
+    if not user_id:
+        return []
+    text = mysql_query(
+        f"SELECT client_id, CAST(payload AS CHAR), deleted_at IS NOT NULL FROM sync_items "
+        f"WHERE user_id = {user_id} AND domain = '{domain}' ORDER BY client_id")
+    rows = []
+    for line in text.splitlines():
+        client_id, payload, deleted = line.split("\t")
+        rows.append((client_id, payload, deleted == "1"))
+    return rows
+
+
+def db_check_ciphertext(flow, rows, label, check):
+    """库里只有密文：秘密与明文身份都不出现；活条目的 payload 是 {v, ct}，墓碑没有 payload。"""
+    if rows is None:
+        return
+    text = "\n".join("\t".join(str(field) for field in row) for row in rows)
+    for needle in flow.plaintext_needles():
+        check(f"{label}：库里找不到明文 {needle[:4]}…", needle not in text)
+    for client_id, payload, deleted in rows:
+        check(f"{label}：client_id 是 HMAC（43 字符的 base64URL，不是明文身份）",
+              len(client_id) == 43 and client_id.isascii())
+        if deleted:
+            check(f"{label}：墓碑行没有 payload", payload == "NULL")
+        else:
+            try:
+                envelope = json.loads(payload)
+            except Exception:
+                envelope = None
+            check(f"{label}：活条目的 payload 是 {{v, ct}} 信封",
+                  isinstance(envelope, dict) and set(envelope) == {"v", "ct"})
+
+
+# ---------- 凭据域的桥适配 ----------
+
+class PasswordFlow:
+    """密码域：一条凭据 = (域名, 用户名)；秘密 = 密码本体。"""
+    domain = "passwords"
+
+    def __init__(self, tag):
+        self.site = f"cred-{tag}.example"
+        self.key1, self.key2 = "alice", "bob"
+        self.secret1, self.secret2 = "W3ak-Pass-1", "Str0ng-Pass-2"
+        self.secret1_newer = "B-Newer-Pass-3"
+        self.secret1_a, self.secret1_b = "A-Stale-Pass-4", "B-Wins-Pass-5"
+
+    def _entry(self, username):
+        return {"domain": self.site, "username": username}
+
+    def seed(self):
+        for username, secret in ((self.key1, self.secret1), (self.key2, self.secret2)):
+            bridge("POST", "/passwords/add", {**self._entry(username), "password": secret})
+
+    def names(self):
+        return sorted(e["username"] for e in bridge("GET", "/passwords").get("entries", [])
+                      if e["domain"] == self.site)
+
+    def update(self, name, secret):
+        bridge("POST", "/passwords/update", {**self._entry(name), "newPassword": secret})
+
+    def delete(self, name):
+        bridge("POST", "/passwords/delete", self._entry(name))
+
+    def verify(self, name, secret):
+        return bridge("POST", "/passwords/verify",
+                      {**self._entry(name), "password": secret}).get("matches") is True
+
+    def label_token(self):
+        return self.key1
+
+    def plaintext_needles(self):
+        # 密码本体 + 明文身份（线上 client_id 是身份的 HMAC）
+        return [self.secret1, self.secret2, self.secret1_newer, self.secret1_a, self.secret1_b,
+                f"{self.site}{self.key1}", f"{self.site}{self.key2}"]
+
+
+class CardFlow:
+    """支付卡域：身份 = 卡片 UUID（随载荷走）；秘密 = 卡号。标签用来在另一台设备上认回卡片。"""
+    domain = "payment_cards"
+
+    def __init__(self, tag):
+        self.tag = tag
+        self.key1, self.key2 = f"visa-{tag}", f"mc-{tag}"
+        self.secret1, self.secret2 = "4111111111111111", "5500005555555559"
+        self.secret1_newer = "5555555555554444"
+        self.secret1_a, self.secret1_b = "4222222222222", "378282246310005"
+
+    def _id(self, label):
+        cards = bridge("GET", "/payment-cards").get("cards") or []
+        return next((c["id"] for c in cards if c["label"] == label), None)
+
+    def seed(self):
+        for label, number, month, year in ((self.key1, self.secret1, 12, 2028),
+                                           (self.key2, self.secret2, 6, 2030)):
+            bridge("POST", "/payment-cards/add", {"label": label, "holder": f"Holder {label}",
+                                                  "number": number, "month": month, "year": year})
+
+    def names(self):
+        return sorted(c["label"] for c in bridge("GET", "/payment-cards").get("cards") or []
+                      if c["label"].endswith(f"-{self.tag}"))
+
+    def update(self, name, number):
+        bridge("POST", "/payment-cards/update", {"id": self._id(name), "number": number})
+
+    def delete(self, name):
+        bridge("POST", "/payment-cards/delete", {"id": self._id(name)})
+
+    def verify(self, name, number):
+        card_id = self._id(name)
+        return bool(card_id) and bridge("POST", "/payment-cards/verify",
+                                        {"id": card_id, "number": number}).get("matches") is True
+
+    def label_token(self):
+        return self.key1
+
+    def plaintext_needles(self):
+        return [self.secret1, self.secret2, self.secret1_newer, self.secret1_a, self.secret1_b]
+
+
+FLOWS = {"passwords": PasswordFlow, "payment_cards": CardFlow}
+
+
+# ---------- 书签域：冲突闭环（v0.8.83） ----------
+
 def bookmark_tree():
     return bridge("GET", "/bookmarks?tree=1").get("tree") or []
 
@@ -139,11 +302,253 @@ def bookmark_title(url):
     return (node or {}).get("title")
 
 
+def run_bookmarks(args, username, password, dir_a, dir_b, check):
+    url_a = f"https://sync-e2e.example/{username}/a"
+    url_b = f"https://sync-e2e.example/{username}/b"
+
+    # ---------- 设备 A：建两条书签并同步 ----------
+    launch(dir_a)
+    # 同一份隔离偏好会被历史运行留下冲突/审计记录——先清干净，
+    # 否则本次的条数断言会把上一轮的记录算进来。
+    bridge("POST", "/sync/conflicts/clear", {})
+    bridge("POST", "/sync/conflicts/audit/clear", {})
+    bridge("POST", "/sync/server", {"baseURL": args.server})
+    registered = bridge("POST", "/sync/register",
+                        {"username": username, "password": password}, timeout=90)
+    check("A 注册成功", not registered.get("error")
+          and registered.get("auth") == username, str(registered))
+    if registered.get("error"):
+        return 1
+    bridge("POST", "/sync/domain", {"domain": "bookmarks", "enabled": True})
+    bridge("POST", "/bookmarks/add", {"title": "Sync A1", "url": url_a})
+    bridge("POST", "/bookmarks/add", {"title": "Sync A2", "url": url_b})
+    first_sync = sync_now("A initial")
+    check("A 首轮同步无错误", not first_sync.get("lastError"), str(first_sync.get("lastError") or ""))
+    reset_cursors()
+    quit_app()
+
+    # ---------- 设备 B：拉取后改标题并推 ----------
+    launch(dir_b)
+    bridge("POST", "/sync/server", {"baseURL": args.server})
+    logged_in = bridge("POST", "/sync/login",
+                       {"username": username, "password": password}, timeout=90)
+    check("B 登录成功", not logged_in.get("error")
+          and logged_in.get("auth") == username, str(logged_in))
+    if logged_in.get("error"):
+        return 1
+    bridge("POST", "/sync/domain", {"domain": "bookmarks", "enabled": True})
+    sync_now("B pull")
+    try:
+        wait_condition("B 收到 A 的书签",
+                       lambda: bookmark_title(url_a) == "Sync A1"
+                       and bookmark_title(url_b) == "Sync A2")
+    except AssertionError:
+        print("[debug] B sync status:", bridge("GET", "/sync/status"))
+        print("[debug] B bookmarks:", [b.get("title") for b in flatten(bookmark_tree())])
+        raise
+    check("B 拉到 A 的书签", True)
+
+    for url, title in ((url_a, "Sync B1"), (url_b, "Sync B2")):
+        node = bookmark_by_url(url)
+        bridge("POST", "/bookmarks/update", {"id": node["id"], "title": title})
+    pushed = sync_now("B push")
+    check("B 推送无错误", not pushed.get("lastError"), str(pushed.get("lastError") or ""))
+    # 同一份隔离偏好被两个实例继承：清游标让 A 启动时从头对账（推本地旧版）。
+    reset_cursors()
+    quit_app()
+
+    # ---------- A 再推：输掉 LWW，出现两条冲突 ----------
+    launch(dir_a)
+    # 封闭实例的密钥异步就绪，"启动首轮全脏"可能没跑到；显式补脏标记，
+    # 模拟离线设备带着旧内容上线（这是冲突产生的前提）。
+    bridge("POST", "/sync/dirty/mark-all", {})
+    sync_now("A conflict")
+
+    def bookmark_conflicts():
+        return [c for c in bridge("GET", "/sync/conflicts").get("conflicts") or []
+                if c.get("domain") == "bookmarks"]
+
+    conflicts = wait_condition(
+        "A 冲突卡出现",
+        lambda: bookmark_conflicts() if len(bookmark_conflicts()) >= 2 else None,
+        timeout=25)
+    check("A 出现两条书签冲突", len(conflicts) == 2, str(conflicts))
+    check("冲突记录带本地快照",
+          all(c.get("hasLocal") for c in conflicts), str(conflicts))
+    labels = sorted(c.get("label") or "" for c in conflicts)
+    check("冲突标签可读",
+          len(labels) == 2 and "Sync B1" in labels[0] and "Sync B2" in labels[1],
+          str(labels))
+
+    note_local = next(c for c in conflicts if "Sync B1" in (c.get("label") or ""))
+    note_remote = next(c for c in conflicts if "Sync B2" in (c.get("label") or ""))
+
+    # 手机走 remote 帧（与 iPhone 同步健康页同一处理函数），不是桥的直连动作。
+    bad = bridge("POST", "/remote/dispatch", {"json": json.dumps(
+        {"t": "syncConflict", "id": "not-a-uuid", "flag": True})})
+    check("Remote 非法 id 不改变冲突", len(bookmark_conflicts()) == 2, str(bad))
+
+    resolved = bridge("POST", "/remote/dispatch", {"json": json.dumps(
+        {"t": "syncConflict", "id": note_local["id"], "flag": True})})
+    frames = resolved.get("frames") or []
+    check("Remote 采用本地被接受", resolved.get("ok") is True
+          and any(f.get("t") == "syncHealth" for f in frames), str(resolved))
+    resolved = bridge("POST", "/remote/dispatch", {"json": json.dumps(
+        {"t": "syncConflict", "id": note_remote["id"], "flag": False})})
+    frames = resolved.get("frames") or []
+    check("Remote 采用远端被接受", resolved.get("ok") is True
+          and any(f.get("t") == "syncHealth" for f in frames), str(resolved))
+
+    wait_condition("A 采用本地后标题恢复",
+                   lambda: bookmark_title(url_a) == "Sync A1")
+    check("A 采用本地恢复原内容", bookmark_title(url_a) == "Sync A1")
+    check("A 采用远端保留服务端内容", bookmark_title(url_b) == "Sync B2")
+    audit = bridge("GET", "/sync/conflicts/audit")
+    entries = audit.get("audit") or []
+    check("审计记录两条", len(entries) == 2, str(entries))
+    check("审计含本地/远端与结果",
+          {(e.get("resolution"), e.get("result")) for e in entries}
+          == {("local", "applied"), ("remote", "kept-remote")}, str(entries))
+    sync_now("A resolve push")
+    # 游标在共享隔离偏好里：清掉让 B 启动后从头拉取（否则继承 A 的游标会漏）。
+    reset_cursors()
+    quit_app()
+
+    # ---------- B 再拉：两端收敛 ----------
+    launch(dir_b)
+    sync_now("B converge")
+    wait_condition("B 收敛到 A",
+                   lambda: bookmark_title(url_a) == "Sync A1"
+                   and bookmark_title(url_b) == "Sync B2")
+    check("B 拉取后采用本地的条目已更新", bookmark_title(url_a) == "Sync A1")
+    check("B 采用远端的条目保持不变", bookmark_title(url_b) == "Sync B2")
+    return 0
+
+
+# ---------- 凭据域：跨设备同步（v0.8.92 件 1） ----------
+
+def run_credentials(flow, args, username, password, dir_a, dir_b, check):
+    domain = flow.domain
+    k1, k2 = flow.key1, flow.key2
+
+    # ---------- A：默认关闭 → 打开 → 新增两条 → 上送 ----------
+    launch(dir_a)
+    bridge("POST", "/sync/conflicts/clear", {})
+    bridge("POST", "/sync/conflicts/audit/clear", {})
+    bridge("POST", "/sync/server", {"baseURL": args.server})
+    registered = bridge("POST", "/sync/register",
+                        {"username": username, "password": password}, timeout=90)
+    if "already registered" in str(registered.get("error")):
+        # 多域同账号：账号是前一个域建的，这里改成登录。
+        registered = bridge("POST", "/sync/login",
+                            {"username": username, "password": password}, timeout=90)
+    check("A 注册成功（同账号续跑时为登录）", not registered.get("error")
+          and registered.get("auth") == username, str(registered))
+    if registered.get("error"):
+        return 1
+    check(f"A：{domain} 域默认关闭", bridge("GET", "/sync/status").get("enabled", {}).get(domain) is False)
+    bridge("POST", "/sync/domain", {"domain": domain, "enabled": True})
+    check("A：打开后 /sync/status 报已启用", bridge("GET", "/sync/status").get("enabled", {}).get(domain) is True)
+    flow.seed()
+    check("A：两条凭据在本地", flow.names() == sorted([k1, k2]), str(flow.names()))
+    check("A：本机的秘密与写入时一致", flow.verify(k1, flow.secret1) and flow.verify(k2, flow.secret2))
+    status = sync_now("A initial")
+    check("A 首轮同步无错误", not status.get("lastError"), str(status.get("lastError") or ""))
+    rows = db_rows(username, domain)
+    if rows is not None:
+        check("查库：A 上送后两行活条目", len(rows) == 2 and not any(r[2] for r in rows), str(rows))
+    db_check_ciphertext(flow, rows, "查库 A", check)
+    reset_cursors()
+    quit_app()
+
+    # ---------- B：拉取 → 元数据与秘密本体都到 ----------
+    launch(dir_b)
+    bridge("POST", "/sync/server", {"baseURL": args.server})
+    logged_in = bridge("POST", "/sync/login",
+                       {"username": username, "password": password}, timeout=90)
+    check("B 登录成功", not logged_in.get("error")
+          and logged_in.get("auth") == username, str(logged_in))
+    if logged_in.get("error"):
+        return 1
+    bridge("POST", "/sync/domain", {"domain": domain, "enabled": True})
+    sync_now("B pull")
+    wait_condition("B 收到两条凭据", lambda: flow.names() == sorted([k1, k2]))
+    check("B 拉到两条凭据", flow.names() == sorted([k1, k2]))
+    check("B：第一条的秘密本体与 A 一致", flow.verify(k1, flow.secret1))
+    check("B：第二条的秘密本体与 A 一致", flow.verify(k2, flow.secret2))
+    flow.update(k1, flow.secret1_newer)
+    check("B：本地改完是新值", flow.verify(k1, flow.secret1_newer))
+    sync_now("B push")
+    reset_cursors()
+    quit_app()
+
+    # ---------- A：采纳 B 的修改 → 删除第二条 → 再做一次不上送的本地修改 ----------
+    launch(dir_a)
+    bridge("POST", "/sync/dirty/mark-all", {})
+    sync_now("A pull update")
+    check("A：采纳 B 的新版本", flow.verify(k1, flow.secret1_newer))
+    flow.delete(k2)
+    check("A：删除后本地只剩一条", flow.names() == [k1], str(flow.names()))
+    sync_now("A delete")
+    rows = db_rows(username, domain)
+    if rows is not None:
+        check("查库：删除后一行活条目 + 一行墓碑",
+              sorted(r[2] for r in rows) == [False, True], str([(r[0][:6], r[2]) for r in rows]))
+    db_check_ciphertext(flow, rows, "查库 A 删除后", check)
+    flow.update(k1, flow.secret1_a)   # 改完立刻退出：不上送，留给后面的冲突
+    reset_cursors()
+    quit_app()
+
+    # ---------- B：看到删除；再改同一条（时间戳更新）并上送 ----------
+    launch(dir_b)
+    sync_now("B sees delete")
+    wait_condition("B 上被删的那条消失", lambda: flow.names() == [k1])
+    check("B：被删的那条消失", flow.names() == [k1], str(flow.names()))
+    flow.update(k1, flow.secret1_b)
+    sync_now("B conflict push")
+    reset_cursors()
+    quit_app()
+
+    # ---------- A：带着旧修改上线 → 输掉 LWW；冲突记录可见且不含秘密 ----------
+    launch(dir_a)
+    bridge("POST", "/sync/dirty/mark-all", {})
+    sync_now("A conflict")
+    check("A 输掉 LWW：本地变成 B 的版本", flow.verify(k1, flow.secret1_b))
+    conflicts = [c for c in bridge("GET", "/sync/conflicts").get("conflicts") or []
+                 if c.get("domain") == domain]
+    check("A：冲突记录里出现该域的条目", len(conflicts) >= 1, str(conflicts))
+    dumped = json.dumps(conflicts, ensure_ascii=False)
+    labels = [c.get("label") or "" for c in conflicts]
+    # 记录里可能还有别的条目（例如 B 启动时的首轮全量上送把已被删的旧条目又推了一遍，
+    # 输给墓碑）——那是正确的 LWW。这里要求：认得出 k1 的那条在，且没有哪条退化成
+    # 提取失败时的 client_id 短码。
+    check("冲突标签可读（认得出是哪一条）",
+          any(flow.label_token() in label for label in labels) and all(len(label) != 8 for label in labels),
+          str(labels))
+    check("冲突记录不含任何秘密（本地的与服务端的都不出现）",
+          not any(secret in dumped for secret in flow.plaintext_needles()))
+    reset_cursors()
+    quit_app()
+
+    # ---------- B：收敛 ----------
+    launch(dir_b)
+    sync_now("B converge")
+    check("B 收敛：与 A 一致，只剩一条", flow.names() == [k1] and flow.verify(k1, flow.secret1_b))
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--server", default=DEFAULT_SERVER)
+    parser.add_argument("--domain", default="bookmarks",
+                        help="bookmarks（默认）| passwords | payment_cards，逗号分隔")
     parser.add_argument("--keep", action="store_true", help="keep data dirs for debugging")
     args = parser.parse_args()
+    wanted = [d.strip() for d in args.domain.split(",") if d.strip()]
+    unknown = [d for d in wanted if d not in FLOWS and d != "bookmarks"]
+    if unknown:
+        print(f"未知域：{unknown}（可选 bookmarks / passwords / payment_cards）")
+        return 2
 
     try:
         health = http("GET", args.server + "/health", timeout=3)
@@ -157,148 +562,59 @@ def main():
     tag = uuid.uuid4().hex[:8]
     username = f"SyncE2E{tag}"
     password = f"SyncE2E{tag}9"
-    dir_a = tempfile.mkdtemp(prefix="desire-sync-a-")
-    dir_b = tempfile.mkdtemp(prefix="desire-sync-b-")
-    url_a = f"https://sync-e2e.example/{tag}/a"
-    url_b = f"https://sync-e2e.example/{tag}/b"
     checks = []
 
     def check(name, condition, detail=""):
         checks.append((name, bool(condition)))
         print(("✓ " if condition else "✗ ") + name + (f"  {detail}" if detail and not condition else ""))
 
+    def run_domain(domain):
+        dir_a = tempfile.mkdtemp(prefix=f"desire-sync-{domain}-a-")
+        dir_b = tempfile.mkdtemp(prefix=f"desire-sync-{domain}-b-")
+        try:
+            if domain == "bookmarks":
+                return run_bookmarks(args, username, password, dir_a, dir_b, check)
+            return run_credentials(FLOWS[domain](tag), args, username, password, dir_a, dir_b, check)
+        finally:
+            try:
+                quit_app()
+            except Exception:
+                pass
+            if not args.keep:
+                shutil.rmtree(dir_a, ignore_errors=True)
+                shutil.rmtree(dir_b, ignore_errors=True)
+            else:
+                print(f"kept data dirs: {dir_a} {dir_b}")
+
+    # 凭据域的开关存在共享的隔离偏好里：先删掉，"默认关闭"才断言得了。
+    for domain in wanted:
+        if domain in FLOWS:
+            subprocess.run(["defaults", "delete", ISOLATED_PREFS, f"sync.enabled.{domain}"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if not DATABASE_URL and any(d in FLOWS for d in wanted):
+        print("△ 未设置 DATABASE_URL：查库断言（只有密文 / 墓碑形状）全部跳过，不计入通过")
+
     try:
-        # ---------- 设备 A：建两条书签并同步 ----------
-        launch(dir_a)
-        # 同一份隔离偏好会被历史运行留下冲突/审计记录——先清干净，
-        # 否则本次的条数断言会把上一轮的记录算进来。
-        bridge("POST", "/sync/conflicts/clear", {})
-        bridge("POST", "/sync/conflicts/audit/clear", {})
-        bridge("POST", "/sync/server", {"baseURL": args.server})
-        registered = bridge("POST", "/sync/register",
-                            {"username": username, "password": password}, timeout=90)
-        check("A 注册成功", not registered.get("error")
-              and registered.get("auth") == username, str(registered))
-        if registered.get("error"):
-            return 1
-        bridge("POST", "/sync/domain", {"domain": "bookmarks", "enabled": True})
-        bridge("POST", "/bookmarks/add", {"title": "Sync A1", "url": url_a})
-        bridge("POST", "/bookmarks/add", {"title": "Sync A2", "url": url_b})
-        first_sync = sync_now("A initial")
-        check("A 首轮同步无错误", not first_sync.get("lastError"), str(first_sync.get("lastError") or ""))
-        bridge("POST", "/sync/cursors/reset", {})
-        quit_app()
-
-        # ---------- 设备 B：拉取后改标题并推 ----------
-        launch(dir_b)
-        bridge("POST", "/sync/server", {"baseURL": args.server})
-        logged_in = bridge("POST", "/sync/login",
-                           {"username": username, "password": password}, timeout=90)
-        check("B 登录成功", not logged_in.get("error")
-              and logged_in.get("auth") == username, str(logged_in))
-        if logged_in.get("error"):
-            return 1
-        bridge("POST", "/sync/domain", {"domain": "bookmarks", "enabled": True})
-        sync_now("B pull")
-        try:
-            wait_condition("B 收到 A 的书签",
-                           lambda: bookmark_title(url_a) == "Sync A1"
-                           and bookmark_title(url_b) == "Sync A2")
-        except AssertionError:
-            print("[debug] B sync status:", bridge("GET", "/sync/status"))
-            print("[debug] B bookmarks:", [b.get("title") for b in flatten(bookmark_tree())])
-            raise
-        check("B 拉到 A 的书签", True)
-
-        for url, title in ((url_a, "Sync B1"), (url_b, "Sync B2")):
-            node = bookmark_by_url(url)
-            bridge("POST", "/bookmarks/update", {"id": node["id"], "title": title})
-        pushed = sync_now("B push")
-        check("B 推送无错误", not pushed.get("lastError"), str(pushed.get("lastError") or ""))
-        # 同一份隔离偏好被两个实例继承：清游标让 A 启动时从头对账（推本地旧版）。
-        bridge("POST", "/sync/cursors/reset", {})
-        quit_app()
-
-        # ---------- A 再推：输掉 LWW，出现两条冲突 ----------
-        launch(dir_a)
-        # 封闭实例的密钥异步就绪，"启动首轮全脏"可能没跑到；显式补脏标记，
-        # 模拟离线设备带着旧内容上线（这是冲突产生的前提）。
-        bridge("POST", "/sync/dirty/mark-all", {})
-        sync_now("A conflict")
-        def bookmark_conflicts():
-            return [c for c in bridge("GET", "/sync/conflicts").get("conflicts") or []
-                    if c.get("domain") == "bookmarks"]
-
-        conflicts = wait_condition(
-            "A 冲突卡出现",
-            lambda: bookmark_conflicts() if len(bookmark_conflicts()) >= 2 else None,
-            timeout=25)
-        check("A 出现两条书签冲突", len(conflicts) == 2, str(conflicts))
-        check("冲突记录带本地快照",
-              all(c.get("hasLocal") for c in conflicts), str(conflicts))
-        labels = sorted(c.get("label") or "" for c in conflicts)
-        check("冲突标签可读",
-              len(labels) == 2 and "Sync B1" in labels[0] and "Sync B2" in labels[1],
-              str(labels))
-
-        note_local = next(c for c in conflicts if "Sync B1" in (c.get("label") or ""))
-        note_remote = next(c for c in conflicts if "Sync B2" in (c.get("label") or ""))
-
-        # 手机走 remote 帧（与 iPhone 同步健康页同一处理函数），不是桥的直连动作。
-        bad = bridge("POST", "/remote/dispatch", {"json": json.dumps(
-            {"t": "syncConflict", "id": "not-a-uuid", "flag": True})})
-        check("Remote 非法 id 不改变冲突", len(bookmark_conflicts()) == 2, str(bad))
-
-        resolved = bridge("POST", "/remote/dispatch", {"json": json.dumps(
-            {"t": "syncConflict", "id": note_local["id"], "flag": True})})
-        frames = resolved.get("frames") or []
-        check("Remote 采用本地被接受", resolved.get("ok") is True
-              and any(f.get("t") == "syncHealth" for f in frames), str(resolved))
-        resolved = bridge("POST", "/remote/dispatch", {"json": json.dumps(
-            {"t": "syncConflict", "id": note_remote["id"], "flag": False})})
-        frames = resolved.get("frames") or []
-        check("Remote 采用远端被接受", resolved.get("ok") is True
-              and any(f.get("t") == "syncHealth" for f in frames), str(resolved))
-
-        wait_condition("A 采用本地后标题恢复",
-                       lambda: bookmark_title(url_a) == "Sync A1")
-        check("A 采用本地恢复原内容", bookmark_title(url_a) == "Sync A1")
-        check("A 采用远端保留服务端内容", bookmark_title(url_b) == "Sync B2")
-        audit = bridge("GET", "/sync/conflicts/audit")
-        entries = audit.get("audit") or []
-        check("审计记录两条", len(entries) == 2, str(entries))
-        check("审计含本地/远端与结果",
-              {(e.get("resolution"), e.get("result")) for e in entries}
-              == {("local", "applied"), ("remote", "kept-remote")}, str(entries))
-        sync_now("A resolve push")
-        # 游标在共享隔离偏好里：清掉让 B 启动后从头拉取（否则继承 A 的游标会漏）。
-        bridge("POST", "/sync/cursors/reset", {})
-        quit_app()
-
-        # ---------- B 再拉：两端收敛 ----------
-        launch(dir_b)
-        sync_now("B converge")
-        wait_condition("B 收敛到 A",
-                       lambda: bookmark_title(url_a) == "Sync A1"
-                       and bookmark_title(url_b) == "Sync B2")
-        check("B 拉取后采用本地的条目已更新", bookmark_title(url_a) == "Sync A1")
-        check("B 采用远端的条目保持不变", bookmark_title(url_b) == "Sync B2")
+        for domain in wanted:
+            print(f"\n===== 域：{domain} =====")
+            rc = run_domain(domain)
+            if rc:
+                return rc
     finally:
-        try:
-            quit_app()
-        except Exception:
-            pass
-        if not args.keep:
-            shutil.rmtree(dir_a, ignore_errors=True)
-            shutil.rmtree(dir_b, ignore_errors=True)
-        else:
-            print(f"kept data dirs: {dir_a} {dir_b}")
+        failed = [name for name, ok in checks if not ok]
+        print(f"\n同步 E2E（{', '.join(wanted)}）：{len(checks) - len(failed)}/{len(checks)} 通过"
+              + ("" if DATABASE_URL or not any(d in FLOWS for d in wanted) else "（未查库）"))
+        for name in failed:
+            print("  ✗", name)
+        outcome = 1 if failed else 0
+        if DATABASE_URL:
+            # 测试账号是本脚本刚建的（用户名带随机 tag）；级联清掉它的同步行。
+            try:
+                mysql_query(f"DELETE FROM users WHERE username = '{username}'")
+            except Exception as exc:
+                print(f"△ 测试账号 {username} 没清掉：{exc}")
 
-    failed = [name for name, ok in checks if not ok]
-    print(f"\n同步冲突 E2E：{len(checks) - len(failed)}/{len(checks)} 通过")
-    for name in failed:
-        print("  ✗", name)
-    return 0 if not failed else 1
+    return outcome
 
 
 if __name__ == "__main__":

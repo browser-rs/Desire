@@ -32,6 +32,7 @@ click
 clickAt
 closeOtherTabs
 closeTab
+closeWebApp
 closeWindow
 collapseTabGroup
 collectDataset
@@ -76,6 +77,7 @@ focusWindow
 formatJSON
 getBookOutline
 getComments
+getConsoleLogs
 getConversation
 getElementHTML
 getFormFields
@@ -101,6 +103,7 @@ hover
 hoverAt
 httpRequest
 imageInfo
+installWebApp
 listArchive
 listArchivedSessions
 listArtifacts
@@ -132,12 +135,14 @@ listTabGroups
 listTabs
 listTools
 listTranslationJobs
+listWebApps
 listWindows
 listWorkflows
 listWorkspaces
 lookImageFile
 makeExplainer
 manageBatchDownloads
+manageDownloads
 markArticleRead
 mcpGetPrompt
 mcpPrompts
@@ -156,6 +161,7 @@ notify
 ocrImage
 openBook
 openIncognitoTab
+openWebApp
 organizeFiles
 organizeWindows
 pageAction

@@ -270,6 +270,31 @@ extension BrowserToolProvider {
             }
             return "Captured \(all.count) request(s)\(filter.isEmpty ? "" : ", \(matched.count) matching '\(filter)'") (latest \(rows.count)):\n" + rows.joined(separator: "\n")
 
+        case "getConsoleLogs":
+            let level = (args["level"] as? String)?.lowercased() ?? ""
+            let filter = args["filter"] as? String ?? ""
+            let maxItems = min(500, max(1, args["maxItems"] as? Int ?? 100))
+            let tab = surface.tabManager?.tabs.first(where: { $0.browser.webView === webView })
+                ?? surface.tabManager?.selectedTab
+            let all = surface.devToolsStore.consoleMessages
+                .filter { $0.tabID == nil || $0.tabID == tab?.id }
+            let matched = Array(all
+                .filter { level.isEmpty || $0.level.rawValue.lowercased() == level }
+                .filter { filter.isEmpty || $0.message.localizedCaseInsensitiveContains(filter) }
+                .suffix(maxItems))
+            guard !matched.isEmpty else {
+                return filter.isEmpty && level.isEmpty
+                    ? "No console messages captured"
+                    : "No console messages captured matching the filter"
+            }
+            let rows = matched.map { m -> String in
+                var line = "[\(m.level.rawValue)] \(m.message)"
+                if let url = m.url, !url.isEmpty { line += "  (\(url))" }
+                return line
+            }
+            return "Captured \(all.count) console message(s) (latest \(rows.count)):\n"
+                + rows.joined(separator: "\n")
+
         case "getSelectedText":
             return await eval(webView, "window.getSelection().toString()")
 
@@ -1112,6 +1137,9 @@ extension BrowserToolProvider {
             // （本地优先），标注来源便于模型判断新鲜度。
             let query = (args["query"] as? String) ?? ""
             let limit = min(200, max(1, args["limit"] as? Int ?? 50))
+            if (args["mode"] as? String)?.lowercased() == "semantic" {
+                return await Self.semanticHistorySearch(query: query, limit: limit)
+            }
             let local = surface.historyStore.entries
                 .filter {
                     query.isEmpty
@@ -1473,6 +1501,71 @@ extension BrowserToolProvider {
             }
             return result.joined(separator: "\n")
 
+        case "manageDownloads":
+            let action = (args["action"] as? String)?.lowercased() ?? ""
+            let store = surface.downloadStore
+            let id: UUID? = (args["id"] as? String).flatMap(UUID.init(uuidString:))
+                ?? store.downloads.first(where: { $0.state == .inProgress || $0.isPaused })?.id
+            guard let id, store.downloads.contains(where: { $0.id == id }) else {
+                return Self.fail("No such download")
+            }
+            switch action {
+            case "pause": store.pause(id: id)
+            case "resume": store.resume(id: id)
+            case "remove": store.remove(id: id)
+            default: return Self.fail("action must be pause|resume|remove")
+            }
+            return "Download \(action): \(id.uuidString)"
+
+        // --- Web apps (v0.8.96) ---
+        case "listWebApps":
+            let apps = WebAppStore.shared.apps
+            guard !apps.isEmpty else { return "No web apps installed" }
+            let rows = apps.map { app -> String in
+                var line = "\(app.name) — \(app.startURL) (id \(app.id.uuidString))"
+                if WebAppWindowRegistry.shared.open.contains(app.id) { line += " [open]" }
+                return line
+            }
+            return "Installed web apps (\(rows.count)):\n" + rows.joined(separator: "\n")
+
+        case "installWebApp":
+            guard let raw = args["url"] as? String, let url = URL(string: raw),
+                  let scheme = url.scheme?.lowercased(),
+                  scheme == "http" || scheme == "https" else {
+                return Self.fail("Missing or invalid url (http/https)")
+            }
+            guard let app = WebAppStore.shared.add(
+                url: url, name: args["name"] as? String,
+                shareSession: args["shareSession"] as? Bool ?? false) else {
+                return Self.fail("Could not install \(raw)")
+            }
+            return "Installed web app \(app.name) (id \(app.id.uuidString))"
+
+        case "openWebApp":
+            let app: WebApp?
+            if let raw = args["id"] as? String, let uuid = UUID(uuidString: raw) {
+                app = WebAppStore.shared.app(id: uuid)
+            } else if let raw = args["url"] as? String, let url = URL(string: raw) {
+                app = WebAppStore.shared.apps.first { $0.startURL == url.absoluteString }
+            } else {
+                app = nil
+            }
+            guard let app else {
+                return Self.fail("No such web app — install it first or pass a valid id")
+            }
+            NotificationCenter.default.post(name: .openWebApp, object: nil,
+                                            userInfo: ["id": app.id.uuidString])
+            return "Opening web app \(app.name)"
+
+        case "closeWebApp":
+            guard let raw = args["id"] as? String, let uuid = UUID(uuidString: raw),
+                  WebAppStore.shared.app(id: uuid) != nil else {
+                return Self.fail("No such web app")
+            }
+            NotificationCenter.default.post(name: .closeWebApp, object: nil,
+                                            userInfo: ["id": uuid.uuidString])
+            return "Closed web app window"
+
         // --- Plugins ---
         case "listPlugins":
             let plugs = surface.pluginStore.plugins
@@ -1754,6 +1847,25 @@ extension BrowserToolProvider {
         default:
             return nil
         }
+    }
+
+    /// 历史语义检索（v0.8.96 件 8）：语义索引里的历史分片 → 去重成条目
+    /// （title/url/snippet/score）。索引关闭或未建好时给明确提示。
+    fileprivate static func semanticHistorySearch(query: String, limit: Int) async -> String {
+        let hits = await SemanticIndexStore.shared.searchAsync(
+            query: query, limit: limit, source: .history)
+        guard !hits.isEmpty else {
+            return "No history pages semantically matched \"\(query)\" — the index may be off or still building (Settings › Search & Index)."
+        }
+        let rows = hits.map { hit -> [String: Any] in
+            ["title": hit.title, "url": hit.subtitle, "snippet": hit.snippet,
+             "score": Double(hit.score), "matchedIn": "semantic"]
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: rows,
+                                                     options: [.prettyPrinted]) else {
+            return "Semantic matches found but could not be encoded"
+        }
+        return String(data: data, encoding: .utf8) ?? "No matches"
     }
 
     /// 会话语义检索（v0.8.22）：语义索引里的会话分片 → 按会话聚合成搜索结果。

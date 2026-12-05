@@ -887,6 +887,14 @@ extension BrowserToolProvider {
                 ])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "getConsoleLogs", description: "List the page's console messages (console.log/warn/error/info, most recent first, filterable) — the native counterpart of getNetworkLog. Use it to see page errors the model did not cause.",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "level": AgentJSONSchemaValue(type: "string", description: "Only this level: log|warn|error|info|debug"),
+                    "filter": AgentJSONSchemaValue(type: "string", description: "Substring filter on the message"),
+                    "maxItems": AgentJSONSchemaValue(type: "number", description: "Max entries (default 100, cap 500)"),
+                ])
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "getSelectedText", description: "Get the text currently selected by the user on the page",
                 parameters: AgentJSONSchema(type: "object", properties: [:])
             )),
@@ -1124,7 +1132,8 @@ extension BrowserToolProvider {
                 description: "Search browsing history by text (title/url). Covers the local list and, when cloud sync is signed in, the full archived history on the server (pulled and decrypted locally on demand).",
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "query": AgentJSONSchemaValue(type: "string", description: "Text to match (case-insensitive; empty = recent entries)"),
-                    "limit": AgentJSONSchemaValue(type: "number", description: "Max results (default 50, cap 200)")
+                    "limit": AgentJSONSchemaValue(type: "number", description: "Max results (default 50, cap 200)"),
+                    "mode": AgentJSONSchemaValue(type: "string", description: "semantic = vector search over indexed history (needs Settings › Search & Index); default lexical")
                 ])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
@@ -1311,6 +1320,14 @@ extension BrowserToolProvider {
                 parameters: AgentJSONSchema(type: "object", properties: [:])
             )),
 
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "manageDownloads", description: "Pause, resume or remove a download. Omit id to target the latest in-progress/paused one.",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "action": AgentJSONSchemaValue(type: "string", description: "pause | resume | remove"),
+                    "id": AgentJSONSchemaValue(type: "string", description: "Download id from listDownloads (optional)"),
+                ], required: ["action"])
+            )),
+
             // --- Plugins ---
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "listPlugins", description: "List all installed user scripts and plugins",
@@ -1322,6 +1339,33 @@ extension BrowserToolProvider {
                     "name": AgentJSONSchemaValue(type: "string", description: "Plugin name"),
                     "enabled": AgentJSONSchemaValue(type: "boolean", description: "True to enable, false to disable"),
                 ], required: ["name", "enabled"])
+            )),
+
+            // --- Web apps (v0.8.96) ---
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "listWebApps", description: "List installed web apps (App Mode windows) with ids and whether a window is open",
+                parameters: AgentJSONSchema(type: "object", properties: [:])
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "installWebApp", description: "Install a site as a web app (App Mode window + manager entry). Does not open a window.",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "url": AgentJSONSchemaValue(type: "string", description: "Start URL (http/https)"),
+                    "name": AgentJSONSchemaValue(type: "string", description: "Display name (default: host)"),
+                    "shareSession": AgentJSONSchemaValue(type: "boolean", description: "Share the main browser's cookies (default false = isolated)"),
+                ], required: ["url"])
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "openWebApp", description: "Open an installed web app's window by id (or by its exact start URL)",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "id": AgentJSONSchemaValue(type: "string", description: "Web app id from listWebApps"),
+                    "url": AgentJSONSchemaValue(type: "string", description: "Start URL (alternative to id)"),
+                ])
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "closeWebApp", description: "Close a web app window by id (the app stays installed)",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "id": AgentJSONSchemaValue(type: "string", description: "Web app id from listWebApps"),
+                ], required: ["id"])
             )),
 
             // --- Element blocker ---

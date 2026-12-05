@@ -100,6 +100,61 @@ def main():
     check("后台链进 Jobs 且完成", done is not None,
           [(j.get("source"), j.get("state")) for j in call("/jobs").get("jobs", [])[:5]])
 
+    # 7) v0.8.96 工具面：网页应用管理 / 控制台 / 下载控制
+    r = chain([
+        {"tool": "installWebApp", "args": {"url": "https://example.com/chain-e2e-app",
+                                           "name": "Chain E2E App"}},
+        {"tool": "listWebApps"},
+    ])
+    text = r.get("text", "")
+    check("装网页应用", "[1] installWebApp ✓" in text and "Installed web app" in text, text[:200])
+    check("列网页应用", "Chain E2E App" in text, text[:300])
+    import re
+    match = re.search(r"Chain E2E App — https://example\.com/chain-e2e-app \(id ([0-9A-F-]{36})\)", text)
+    app_id = match.group(1) if match else ""
+    check("拿到网页应用 id", bool(app_id), text[:300])
+    if app_id:
+        r = chain([
+            {"tool": "openWebApp", "args": {"id": app_id}},
+            {"tool": "closeWebApp", "args": {"id": app_id}},
+        ])
+        t2 = r.get("text", "")
+        check("打开 / 关闭网页应用",
+              "[1] openWebApp ✓" in t2 and "[2] closeWebApp ✓" in t2, t2[:200])
+
+    # 控制台：本地 fixture 页产生一条 console.error，再按过滤词读回
+    #（data: 页拿不到注入脚本，用真 HTTP 页）。
+    import http.server
+    import threading
+
+    class ConsoleFixture(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            body = (b"<!doctype html><title>Chain E2E</title>"
+                    b"<script>console.error('chain-e2e-console')</script>")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):  # noqa: D401
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), ConsoleFixture)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        call("/navigate", {"url": f"http://127.0.0.1:{server.server_address[1]}/"})
+        time.sleep(1.5)
+        r = chain([{"tool": "getConsoleLogs", "args": {"filter": "chain-e2e-console"}}])
+        check("读控制台", "chain-e2e-console" in r.get("text", ""), r.get("text", "")[:200])
+    finally:
+        server.shutdown()
+
+    # 下载控制：没有下载时明确失败（Error: 前缀）。
+    r = chain([{"tool": "manageDownloads", "args": {"action": "pause"}}])
+    check("下载控制在无下载时明确失败", r.get("text", "").startswith("Error:"),
+          r.get("text", "")[:120])
+
     failed = [item for item in res if not item[1]]
     print("\nRESULT %d/%d" % (len(res) - len(failed), len(res)))
     return 0 if not failed else 1

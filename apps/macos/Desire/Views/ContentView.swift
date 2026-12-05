@@ -317,6 +317,9 @@ struct ContentView: View {
     @ViewBuilder
     var mainStack: some View {
         VStack(spacing: 0) {
+            // 更新横幅（v0.8.94 件 3）：此前 `UpdateBannerView` 写了但从未接线，
+            // 更新入口只剩系统通知与设置页一行。
+            UpdateBannerView(checker: updateChecker)
             if let tab = tabManager.selectedTab {
                 // 只有**站点自己发起的整屏**（视频/元素全屏）与本地视频
                 // 「播放模式」（IINA 式）才收掉标签栏与工具栏——前者是

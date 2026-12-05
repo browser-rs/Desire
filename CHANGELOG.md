@@ -1,7 +1,15 @@
 ## [Unreleased]
+### Changed
+
+- **更新横幅接回、进度按字节**（v0.8.94 件 3）：`UpdateBannerView` 从定义起一直没接线；现在窗口顶部横幅显示新版本、预计下载大小（差量优先）与下载百分比，可按标签关闭（换新版会重新出现）；下载进度改为 delegate 逐块回报（此前只有 0.95 / 1.0 两个刻度）。桥 `/update` 同时给出 `estimatedBytes` / `installMethod` / `identityBinding`。
+- **发布资产回验不再假定 3 个文件**（v0.8.94）：差量包是可选的第四个资产；回验改为逐个检查本地待上传文件，并要求每个 zip 都出现在 `SHASUMS256.txt` 里。
+
+
 ### Added
 
 - **更新链路自动化**（v0.8.94）：桥新增 `GET /update`（已装版本 / 最新标签 / 是否可更新 / 安装状态与错误 / 架构）与 `POST /update/check`；`tests/update-e2e.py` 用假 Release feed + 隔离副本覆盖同版不重装、旧版不降级、坏哈希拒绝、坏签名拒绝、正常更新与带参数重启（22 项，绝不动 `/Applications`）。
+- **应用内差量更新**（v0.8.94 件 2）：发布流水线自动产出 `Desire-v<旧>-to-v<新>-<arch>.delta.zip`（逐文件比对 + bsdiff 补丁，CI 内用 bspatch 回放自检、逐文件核对）；客户端按已装版本选差量，未变文件从已装包克隆（APFS 写时复制，不走网络），补丁回放后逐文件核对 SHA-256、验签通过才替换，任何一步失败自动回退全量。实测 v0.8.92 → v0.8.93 只有主二进制与 5 个小文件变了，差量 9–14MB（全量 57MB）。bsdiff/bspatch 4.3 源码随 `tools/third_party/bsdiff` 进入仓库（BSD 2-clause，仅开发/发布用，不进应用包）。
+
 
 ### Fixed
 

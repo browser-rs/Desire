@@ -30,8 +30,6 @@ final class UpdateChecker: NSObject, ObservableObject {
     @Published private(set) var releasePageURL: URL?
     @Published private(set) var lastCheckResult: CheckResult?
 
-    /// Controls the in-app banner: reset by "跳过此版本" or by visiting.
-    @Published var bannerDismissed = false
 
     // MARK: - 自更新（0.3.8）：下载 zip → SHA256 校验（SHASUMS256.txt
     // 资产）→ 替换 /Applications 里的 bundle → 重启。
@@ -50,6 +48,24 @@ final class UpdateChecker: NSObject, ObservableObject {
     /// 最近一次验签的身份绑定口径（"cert" = 与运行中 app 同一张证书；
     /// "adhoc" = 运行中的是开发构建、只做了完整性校验）。桥 `/update` 用。
     private(set) var lastIdentityBinding: String?
+    /// 最近一次成功替换走的通道（"delta" = 差量回放；"full" = 整包）。
+    /// 和验签口径一样落偏好：重启后的新进程要能回答"上次是怎么装的"。
+    private(set) var lastInstallMethod: String?
+    /// 下次安装预计要下载的字节数（差量优先，没有差量就是全量包大小）。
+    /// 检查时就从资产清单里算好——横幅在用户点"安装"之前就能显示大小。
+    @Published private(set) var estimatedBytes: Int64?
+    /// 用户关掉过哪个标签的横幅（按标签记，换新版重新出现）。
+    @Published private(set) var dismissedTag: String?
+
+    /// 有可用更新（横幅与设置行共用）。
+    var hasUpdate: Bool {
+        if case .available = lastCheckResult { return true }
+        return false
+    }
+
+    func dismissBanner() {
+        dismissedTag = latestTag
+    }
 
     /// 只有装在 /Applications 的正式包才可自更新（DerivedData 调试包
     /// 替换没有意义且会被 Xcode 覆盖）。
@@ -95,104 +111,178 @@ final class UpdateChecker: NSObject, ObservableObject {
     private func install(tag: String) async {
         do {
             Self.log.info("update install: begin tag=\(tag, privacy: .public) self=\(Bundle.main.bundleURL.path, privacy: .public)")
-            // 1) 取 release 资产清单（重新拉，带 assets）。
-            var req = URLRequest(url: Self.apiURL)
-            req.timeoutInterval = 15
-            req.setValue("Desire-update", forHTTPHeaderField: "User-Agent")
-            let (metaData, _) = try await URLSession.shared.data(for: req)
-            guard let meta = (try? JSONSerialization.jsonObject(with: metaData)) as? [String: Any],
-                  let assets = meta["assets"] as? [[String: Any]] else {
+            let assets = try await releaseAssets()
+            guard let shasumURL = assets.first(where: { $0.name == "SHASUMS256.txt" })?.url else {
                 throw UpdateError.noAssets
             }
-            // 资产名一并取出——SHASUMS 匹配用**资产名**而非 URL 尾段
-            //（镜像/短链的 URL 尾段与资产名不一致时旧写法静默 noChecksum）。
-            // 架构（v0.8.94）：此前写死 `macos-arm64`，Intel 包每版都发、应用内
-            // 却报"没有 macOS zip 资产"——按当前运行架构选。
-            let zipAsset = assets.compactMap { a -> (name: String, url: String)? in
-                guard let name = a["name"] as? String, name.hasSuffix(".zip"),
-                      name.contains(Self.assetArchToken),
-                      let url = a["browser_download_url"] as? String else { return nil }
-                return (name, url)
-            }.first
-            let zipURL = zipAsset?.url
-            let shasumURL = assets.compactMap { a -> String? in
-                guard let name = a["name"] as? String, name == "SHASUMS256.txt",
-                      let url = a["browser_download_url"] as? String else { return nil }
-                return url
-            }.first
-            guard let zipURL, let shasumURL else { throw UpdateError.noAssets }
-
-            // 2) 下载 SHASUMS256.txt 并取 zip 对应哈希。
-            let (sumData, _) = try await URLSession.shared.data(for: URLRequest(url: URL(string: shasumURL)!))
-            let sums = String(data: sumData, encoding: .utf8) ?? ""
-            let zipName = zipAsset?.name ?? (zipURL as NSString).lastPathComponent
-            let expectedHash = sums.split(separator: "\n")
-                .first(where: { $0.contains(zipName) })?
-                .split(separator: " ").first.map(String.init)
-            guard let expectedHash, expectedHash.count == 64 else { throw UpdateError.noChecksum }
-            Self.log.info("update install: assets resolved \(zipName, privacy: .public)")
-
-            // 3) 下载 zip：**URLSession.download 落盘**（URL 系统内部高效传输，
-            // 进度按落盘字节数轮询）——旧实现逐字节 `for try await byte` 喂
-            // SHA256，几十 MB = 千万次 async 迭代，慢到像"无法下载"。
-            let tmp = FileManager.default.temporaryDirectory
-                .appendingPathComponent("desire-update-\(UUID().uuidString)", isDirectory: true)
-            try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
-            // 装完 / 失败都要清：此前每次应用内更新都在临时目录留下整包
-            // （本机 12-01 那次留的 53MB 一天多没清）。
-            defer { try? FileManager.default.removeItem(at: tmp) }
-            let zipPath = tmp.appendingPathComponent("update.zip")
-            Self.log.info("update install: downloading \(zipURL, privacy: .public)")
-            let (tmpFile, zipResponse) = try await URLSession.shared.download(
-                for: URLRequest(url: URL(string: zipURL)!))
-            guard (zipResponse as? HTTPURLResponse)?.statusCode == 200 else {
+            // 差量优先（v0.8.94）：只认"已装版本 → 目标标签"这一对（资产名里带两端
+            // 版本）。任何一步失败都回退全量——差量是加速，不是唯一通路。
+            let installed = UpdateVersion.installedVersion()
+            if let delta = UpdateDelta.resolve(assets: assets.map { (name: $0.name, url: $0.url) },
+                                               installed: installed,
+                                               latestTag: tag, arch: Self.assetArchToken),
+               let deltaAsset = assets.first(where: { $0.name == delta.name }) {
+                do {
+                    try await installDelta(asset: deltaAsset, tag: tag, shasumURL: shasumURL)
+                    return
+                } catch {
+                    Self.log.warning("update install: delta failed, falling back to full — \(error.localizedDescription, privacy: .public)")
+                    downloadProgress = 0
+                }
+            }
+            guard let zip = assets.first(where: {
+                $0.name.hasSuffix(".zip") && $0.name.contains(Self.assetArchToken)
+            }) else {
                 throw UpdateError.noAssets
             }
-            try FileManager.default.moveItem(at: tmpFile, to: zipPath)
-            let bytes = (try? FileManager.default.attributesOfItem(
-                atPath: zipPath.path)[.size] as? Int64) ?? 0
-            Self.log.info("update install: downloaded \(bytes, privacy: .public) bytes, verifying")
-            downloadProgress = 0.95
-
-            // 4) 分块算 SHA256（1MB 块读文件——不整包进内存）。
-            let digest = try Self.sha256OfFile(zipPath)
-            guard digest == expectedHash.lowercased() else { throw UpdateError.checksumMismatch }
-            Self.log.info("update install: checksum ok")
-            let proc = Process()
-            proc.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-            proc.arguments = ["-x", "-k", zipPath.path, tmp.path]
-            try proc.run()
-            proc.waitUntilExit()
-            guard proc.terminationStatus == 0 else { throw UpdateError.unpack }
-            let newAppURL = tmp.appendingPathComponent("Desire.app")
-            guard FileManager.default.fileExists(atPath: newAppURL.path) else { throw UpdateError.unpack }
-
-            // 4.5) 验签（v0.8.94）：SHA256 与 zip 同源，只能证明"下载没坏"；
-            // 这一步证明"是我们发的"——新包必须满足**正在运行的这个 app** 的
-            // 指定要求（发布包是自签身份，指定要求跨版本稳定）。本机 adhoc
-            // 开发构建没有证书，退化为完整性校验。
-            Self.log.info("update install: verifying code signature")
-            try verifyUpdateSignature(at: newAppURL)
-
-            // 5) 替换 /Applications/Desire.app。
-            downloadProgress = 1
-            installState = .installing
-            let destination = Bundle.main.bundleURL
-            Self.log.fault("update install: replacing \(destination.path, privacy: .public)")
-            _ = try FileManager.default.replaceItemAt(destination, withItemAt: newAppURL)
-            // 装完立刻清临时目录：紧接着的 requestTerminate 可能在返回前就退出进程
-            // （NSTerminateNow → exit），defer 不保证跑得到。
-            try? FileManager.default.removeItem(at: tmp)
-            Self.log.info("update install: replaced, relaunching")
-
-            // 6) 重启。
-            installState = .readyToRelaunch
-            Self.relaunchReplacing(destination)
-            AppDelegate.requestTerminate()
+            try await installFull(asset: zip, shasumURL: shasumURL)
         } catch {
             Self.log.error("update install failed: \(error.localizedDescription, privacy: .public)")
             installState = .failed(error.localizedDescription)
         }
+    }
+
+    /// release 的资产清单（name → 下载地址）。SHASUMS 匹配用**资产名**而非 URL 尾段
+    ///（镜像/短链的 URL 尾段与资产名不一致时旧写法静默 noChecksum）。
+    private func releaseAssets() async throws -> [UpdateAsset] {
+        var request = URLRequest(url: Self.apiURL)
+        request.timeoutInterval = 15
+        request.setValue("Desire-update", forHTTPHeaderField: "User-Agent")
+        let (metaData, _) = try await URLSession.shared.data(for: request)
+        guard let meta = (try? JSONSerialization.jsonObject(with: metaData)) as? [String: Any],
+              meta["assets"] is [[String: Any]] else {
+            throw UpdateError.noAssets
+        }
+        return Self.assets(from: meta)
+    }
+
+    struct UpdateAsset {
+        let name: String
+        let url: String
+        let size: Int64?
+    }
+
+    private static func assets(from payload: [String: Any]) -> [UpdateAsset] {
+        (payload["assets"] as? [[String: Any]] ?? []).compactMap { asset in
+            guard let name = asset["name"] as? String,
+                  let url = asset["browser_download_url"] as? String else { return nil }
+            return UpdateAsset(name: name, url: url, size: asset["size"] as? Int64)
+        }
+    }
+
+    /// 从 SHASUMS256.txt 里取某个资产的哈希。按"哈希 资产名"两列精确匹配——
+    /// `contains` 会让 `Desire-v0.8.9-macos-arm64.zip` 命中 `...v0.8.93...zip`。
+    private func expectedHash(for assetName: String, shasumURL: String) async throws -> String {
+        let (sumData, _) = try await URLSession.shared.data(for: URLRequest(url: URL(string: shasumURL)!))
+        let sums = String(data: sumData, encoding: .utf8) ?? ""
+        for line in sums.split(separator: "\n") {
+            let parts = line.split(whereSeparator: { $0 == " " || $0 == "\t" })
+            guard parts.count >= 2, parts[1] == Substring(assetName) else { continue }
+            let hash = String(parts[0])
+            guard hash.count == 64 else { throw UpdateError.noChecksum }
+            return hash.lowercased()
+        }
+        throw UpdateError.noChecksum
+    }
+
+    /// 下载一个资产到 `path` 并核对 SHA-256。
+    private func downloadAndVerify(_ asset: UpdateAsset,
+                                   expected: String, to path: URL) async throws {
+        Self.log.info("update install: downloading \(asset.name, privacy: .public)")
+        // 进度走 delegate（v0.8.94）：旧实现只有 0.95 / 1.0 两个刻度。
+        let response = try await ProgressDownloader(destination: path) { fraction in
+            self.downloadProgress = fraction * 0.9
+        }.download(URL(string: asset.url)!)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw UpdateError.noAssets }
+        let bytes = (try? FileManager.default.attributesOfItem(atPath: path.path)[.size] as? Int64) ?? 0
+        Self.log.info("update install: downloaded \(bytes, privacy: .public) bytes, verifying")
+        downloadProgress = 0.95
+        // 分块算 SHA256（1MB 块读文件——不整包进内存）。
+        let digest = try Self.sha256OfFile(path)
+        guard digest == expected else { throw UpdateError.checksumMismatch }
+        Self.log.info("update install: checksum ok")
+    }
+
+    /// 全量：整包 zip → 解包 → 通用收尾。
+    private func installFull(asset: UpdateAsset, shasumURL: String) async throws {
+        let expected = try await expectedHash(for: asset.name, shasumURL: shasumURL)
+        let tmp = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let zipPath = tmp.appendingPathComponent("update.zip")
+        try await downloadAndVerify(asset, expected: expected, to: zipPath)
+        try unpack(zipPath, into: tmp)
+        let newApp = tmp.appendingPathComponent("Desire.app")
+        guard FileManager.default.fileExists(atPath: newApp.path) else { throw UpdateError.unpack }
+        recordInstallMethod("full")
+        try finishInstall(newApp: newApp, tmp: tmp)
+    }
+
+    /// 差量：清单 + 补丁 → 克隆已装包 → 回放 → 通用收尾。
+    private func installDelta(asset: UpdateAsset, tag: String,
+                              shasumURL: String) async throws {
+        let installed = UpdateVersion.installedVersion()
+        let expected = try await expectedHash(for: asset.name, shasumURL: shasumURL)
+        let tmp = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let zipPath = tmp.appendingPathComponent("delta.zip")
+        try await downloadAndVerify(asset, expected: expected, to: zipPath)
+        let deltaRoot = tmp.appendingPathComponent("delta", isDirectory: true)
+        try unpack(zipPath, into: deltaRoot)
+        let manifestURL = deltaRoot.appendingPathComponent("manifest.json")
+        guard let manifestData = try? Data(contentsOf: manifestURL) else { throw UpdateError.delta("manifest missing") }
+        let manifest: UpdateDeltaManifest
+        do {
+            manifest = try JSONDecoder().decode(UpdateDeltaManifest.self, from: manifestData)
+        } catch {
+            throw UpdateError.delta("manifest unreadable")
+        }
+        guard UpdateDelta.matches(manifest, installed: installed, latestTag: tag, arch: Self.assetArchToken) else {
+            throw UpdateError.delta("manifest does not match this install")
+        }
+        let newApp = tmp.appendingPathComponent("Desire.app")
+        try FileManager.default.copyItem(at: Bundle.main.bundleURL, to: newApp)
+        try UpdateDeltaApplier.apply(manifest, bundle: newApp, deltaRoot: deltaRoot)
+        Self.log.info("update install: delta applied (\(manifest.files.count, privacy: .public) entries)")
+        recordInstallMethod("delta")
+        try finishInstall(newApp: newApp, tmp: tmp)
+    }
+
+    /// 替换前的公共收尾：验签 → 替换 → 重启。
+    private func finishInstall(newApp: URL, tmp: URL) throws {
+        // 验签（v0.8.94）：SHA256 与 zip 同源，只能证明"下载没坏"；这一步证明
+        // "是我们发的"——新包必须由正在运行的这个 app 的同一张证书签发。
+        Self.log.info("update install: verifying code signature")
+        try verifyUpdateSignature(at: newApp)
+
+        downloadProgress = 1
+        installState = .installing
+        let destination = Bundle.main.bundleURL
+        Self.log.fault("update install: replacing \(destination.path, privacy: .public)")
+        _ = try FileManager.default.replaceItemAt(destination, withItemAt: newApp)
+        // 装完立刻清临时目录：紧接着的 requestTerminate 可能在返回前就退出进程
+        // （NSTerminateNow → exit），defer 不保证跑得到。
+        try? FileManager.default.removeItem(at: tmp)
+        Self.log.info("update install: replaced, relaunching")
+        installState = .readyToRelaunch
+        Self.relaunchReplacing(destination)
+        AppDelegate.requestTerminate()
+    }
+
+    private func makeTempDirectory() throws -> URL {
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("desire-update-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        return tmp
+    }
+
+    private func unpack(_ zipPath: URL, into destination: URL) throws {
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        proc.arguments = ["-x", "-k", zipPath.path, destination.path]
+        try proc.run()
+        proc.waitUntilExit()
+        guard proc.terminationStatus == 0 else { throw UpdateError.unpack }
     }
 
     /// 1MB 块读文件算 SHA256。
@@ -215,6 +305,11 @@ final class UpdateChecker: NSObject, ObservableObject {
         "macos-x86_64"
         #endif
     }()
+
+    private func recordInstallMethod(_ method: String) {
+        lastInstallMethod = method
+        AppPrefs.defaults.set(method, forKey: "update.lastInstallMethod")
+    }
 
     /// 记下"这次更新是怎么验的"（cert = 绑定了签名证书；adhoc = 只做完整性）。
     /// 同时落偏好：重启后的新进程没验过签，`/update` 要能回答上一次的口径。
@@ -367,6 +462,10 @@ final class UpdateChecker: NSObject, ObservableObject {
         if let binding = lastIdentityBinding ?? AppPrefs.defaults.string(forKey: "update.lastIdentityBinding") {
             state["identityBinding"] = binding
         }
+        if let method = lastInstallMethod ?? AppPrefs.defaults.string(forKey: "update.lastInstallMethod") {
+            state["installMethod"] = method
+        }
+        if let estimatedBytes { state["estimatedBytes"] = estimatedBytes }
         switch installState {
         case .idle: state["installState"] = "idle"
         case .downloading: state["installState"] = "downloading"
@@ -382,6 +481,7 @@ final class UpdateChecker: NSObject, ObservableObject {
     enum UpdateError: LocalizedError {
         case noAssets, noChecksum, checksumMismatch, unpack
         case signature(String)
+        case delta(String)
 
         var errorDescription: String? {
             switch self {
@@ -390,6 +490,7 @@ final class UpdateChecker: NSObject, ObservableObject {
             case .checksumMismatch: "SHA256 mismatch — download rejected"
             case .unpack: "Couldn't unpack the update"
             case .signature(let detail): "Update signature check failed — \(detail)"
+            case .delta(let detail): "Delta update rejected — \(detail)"
             }
         }
     }
@@ -459,6 +560,22 @@ final class UpdateChecker: NSObject, ObservableObject {
                 return
             }
 
+            // 预计下载大小（v0.8.94）：差量优先、没有差量就是全量包——横幅在点
+            // "安装"之前就能显示"要下多少"。资产清单就来自这次检查的响应。
+            let assets = Self.assets(from: payload)
+            let installedVersion = UpdateVersion.installedVersion()
+            if let delta = UpdateDelta.resolve(assets: assets.map { (name: $0.name, url: $0.url) },
+                                               installed: installedVersion,
+                                               latestTag: tag, arch: Self.assetArchToken) {
+                estimatedBytes = assets.first(where: { $0.name == delta.name })?.size
+            } else if let full = assets.first(where: {
+                $0.name.hasSuffix(".zip") && $0.name.contains(Self.assetArchToken)
+            }) {
+                estimatedBytes = full.size
+            } else {
+                estimatedBytes = nil
+            }
+
             // seenTag 只用来防重复通知，不再兼作"有没有更新"。
             let seen = AppPrefs.defaults.string(forKey: Self.seenTagKey)
             AppPrefs.defaults.set(tag, forKey: Self.seenTagKey)
@@ -491,6 +608,77 @@ final class UpdateChecker: NSObject, ObservableObject {
             Task { @MainActor in
                 NSWorkspace.shared.open(URL(string: url) ?? releasesURL)
             }
+        }
+    }
+}
+
+/// 带进度的下载（v0.8.94 件 3）：`URLSession.download` 的 delegate 版本。
+///
+/// 旧实现拿不到中途进度（只有下载完的 0.95 与装完的 1.0 两个刻度），用户看不到
+/// "下到哪了"。delegate 在独立队列上回调：进度跳主线程，完成把临时文件搬走后
+/// 再恢复 continuation（`didFinishDownloadingTo` 返回后系统就删临时文件）。
+private final class ProgressDownloader: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+    private let destination: URL
+    private let onProgress: @MainActor @Sendable (Double) -> Void
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<URLResponse, Error>?
+    private var session: URLSession?
+    private var finished = false
+
+    init(destination: URL, onProgress: @escaping @MainActor @Sendable (Double) -> Void) {
+        self.destination = destination
+        self.onProgress = onProgress
+    }
+
+    func download(_ url: URL) async throws -> URLResponse {
+        try await withCheckedThrowingContinuation { continuation in
+            lock.lock()
+            self.continuation = continuation
+            let config = URLSessionConfiguration.ephemeral
+            config.timeoutIntervalForRequest = 30
+            let session = URLSession(configuration: config, delegate: self, delegateQueue: nil)
+            self.session = session
+            lock.unlock()
+            session.downloadTask(with: url).resume()
+        }
+    }
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
+                    didWriteData bytesWritten: Int64, totalBytesWritten: Int64,
+                    totalBytesExpectedToWrite: Int64) {
+        guard totalBytesExpectedToWrite > 0 else { return }
+        let fraction = min(max(Double(totalBytesWritten) / Double(totalBytesExpectedToWrite), 0), 1)
+        Task { @MainActor in onProgress(fraction) }
+    }
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
+                    didFinishDownloadingTo location: URL) {
+        do {
+            try? FileManager.default.removeItem(at: destination)
+            try FileManager.default.moveItem(at: location, to: destination)
+            finish(.success(downloadTask.response ?? URLResponse()))
+        } catch {
+            finish(.failure(error))
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        if let error { finish(.failure(error)) }
+    }
+
+    private func finish(_ result: Result<URLResponse, Error>) {
+        lock.lock()
+        guard !finished else { lock.unlock(); return }
+        finished = true
+        let continuation = self.continuation
+        self.continuation = nil
+        let session = self.session
+        self.session = nil
+        lock.unlock()
+        session?.invalidateAndCancel()
+        switch result {
+        case .success(let response): continuation?.resume(returning: response)
+        case .failure(let error): continuation?.resume(throwing: error)
         }
     }
 }

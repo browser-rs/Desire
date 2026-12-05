@@ -171,6 +171,40 @@ jobs:
           cat SHASUMS256-arm64.txt SHASUMS256-x86_64.txt > SHASUMS256.txt
           cat SHASUMS256.txt
 
+      - name: Build delta updates (optional)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # 差量是**可选资产**：任何一步失败只告警，发布照常（客户端自然回退全量）。
+          set -uo pipefail
+          TAG="v${{ inputs.version }}"
+          PREV=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 1 \
+            --json tagName --jq '.[0].tagName' 2>/dev/null || true)
+          if [ -z "$PREV" ] || [ "$PREV" = "$TAG" ]; then
+            echo "no previous release — skipping delta"; exit 0
+          fi
+          echo "previous release: $PREV"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libbz2-dev
+          cc -O2 -include sys/types.h tools/third_party/bsdiff/bsdiff.c  -o /tmp/bsdiff  -lbz2
+          cc -O2 -include sys/types.h tools/third_party/bsdiff/bspatch.c -o /tmp/bspatch -lbz2
+          mkdir -p /tmp/prev
+          for ARCH in arm64 x86_64; do
+            OLD="/tmp/prev/Desire-${PREV}-macos-${ARCH}.zip"
+            NEW="assets/Desire-${TAG}-macos-${ARCH}.zip"
+            OUT="assets/Desire-${PREV}-to-${TAG}-macos-${ARCH}.delta.zip"
+            if ! gh release download "$PREV" --repo "$GITHUB_REPOSITORY" \
+                 -p "Desire-${PREV}-macos-${ARCH}.zip" -D /tmp/prev; then
+              echo "::warning::previous $ARCH zip unavailable — no delta for $ARCH"; continue
+            fi
+            if ! python3 scripts/build-update-delta.py --from-zip "$OLD" --to-zip "$NEW" \
+                 --arch "macos-${ARCH}" --bsdiff /tmp/bsdiff --bspatch /tmp/bspatch --out "$OUT"; then
+              echo "::warning::delta build failed for $ARCH"; rm -f "$OUT"; continue
+            fi
+            (cd assets && sha256sum "$(basename "$OUT")" >> SHASUMS256.txt)
+          done
+          ls -la assets/*.delta.zip 2>/dev/null || echo "no delta assets this release"
+
       - name: Create tag and GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -206,7 +240,12 @@ jobs:
           set -euo pipefail
           TAG="v${{ inputs.version }}"
           cd assets
-          for f in Desire-"$TAG"-macos-arm64.zip Desire-"$TAG"-macos-x86_64.zip SHASUMS256.txt; do
+          # 差量包是可选的（上一版可用时才有）：有就一起传。
+          FILES=(Desire-"$TAG"-macos-arm64.zip Desire-"$TAG"-macos-x86_64.zip SHASUMS256.txt)
+          for extra in Desire-*-to-"$TAG"-macos-*.delta.zip; do
+            [ -e "$extra" ] && FILES+=("$extra")
+          done
+          for f in "${FILES[@]}"; do
             OK=no
             for attempt in 1 2 3 4; do
               if gh release upload "$TAG" "$f" --repo "$GITHUB_REPOSITORY" --clobber; then OK=yes; break; fi

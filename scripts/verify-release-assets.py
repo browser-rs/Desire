@@ -27,11 +27,20 @@ def main() -> int:
     )
     assets = {a["name"]: a for a in json.loads(raw)["assets"]}
 
+    # 资产数量不固定（v0.8.94 起有可选的差量包）：逐个回验本地待上传的文件。
     files = sorted(glob.glob(os.path.join(directory, "Desire-*.zip")))
     files.append(os.path.join(directory, "SHASUMS256.txt"))
-    if len(files) != 3:
-        print(f"✗ 预期 3 个资产，实际找到 {len(files)}：{files}", file=sys.stderr)
+    if len(files) < 2:
+        print(f"✗ 没找到发布资产：{files}", file=sys.stderr)
         return 1
+    # 每个 zip 都必须出现在 SHASUMS256.txt 里（客户端只认这份哈希）。
+    sums_path = os.path.join(directory, "SHASUMS256.txt")
+    sums = {line.split("  ")[-1].strip() for line in open(sums_path, encoding="utf-8") if line.strip()}
+    for path in files:
+        name = os.path.basename(path)
+        if name != "SHASUMS256.txt" and name not in sums:
+            print(f"✗ {name} 不在 SHASUMS256.txt 里", file=sys.stderr)
+            ok = False
 
     ok = True
     for path in files:

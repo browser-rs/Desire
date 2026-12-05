@@ -186,27 +186,42 @@ class Feed:
     def stop(self):
         self.server.shutdown()
 
+    def _asset_names(self):
+        return [path.name for path in sorted(self.root.iterdir())
+                if path.is_file() and path.name not in ("latest.json", "SHASUMS256.txt")]
+
     def publish(self, tag: str):
         self.tag = tag
-        self.release = {
-            "tag_name": tag,
-            "html_url": f"http://127.0.0.1:{self.port}/release-notes",
-            "assets": [
-                {"name": ZIP_NAME, "size": (self.root / ZIP_NAME).stat().st_size
-                 if (self.root / ZIP_NAME).exists() else 0,
-                 "browser_download_url": f"http://127.0.0.1:{self.port}/files/{ZIP_NAME}"},
-                {"name": "SHASUMS256.txt", "size": 0,
-                 "browser_download_url": f"http://127.0.0.1:{self.port}/files/SHASUMS256.txt"},
-            ],
-        }
+        assets = [{"name": name, "size": (self.root / name).stat().st_size,
+                   "browser_download_url": f"http://127.0.0.1:{self.port}/files/{name}"}
+                  for name in self._asset_names()]
+        assets.append({"name": "SHASUMS256.txt", "size": 0,
+                       "browser_download_url": f"http://127.0.0.1:{self.port}/files/SHASUMS256.txt"})
+        self.release = {"tag_name": tag,
+                        "html_url": f"http://127.0.0.1:{self.port}/release-notes",
+                        "assets": assets}
         (self.root / "latest.json").write_text(json.dumps(self.release))
 
+    def reset_assets(self):
+        for name in self._asset_names():
+            (self.root / name).unlink()
+
+    def add_asset(self, source: pathlib.Path, name: str | None = None) -> str:
+        name = name or source.name
+        shutil.copyfile(source, self.root / name)
+        return name
+
+    def write_shasums(self, overrides: dict | None = None):
+        lines = []
+        for name in self._asset_names():
+            digest = (overrides or {}).get(name) or sha256(self.root / name)
+            lines.append(f"{digest}  {name}\n")
+        (self.root / "SHASUMS256.txt").write_text("".join(lines))
+
     def serve_zip(self, zip_path: pathlib.Path, sums_text: str | None = None):
-        shutil.copyfile(zip_path, self.root / ZIP_NAME)
-        digest = sha256(zip_path) if sums_text is None else None
-        (self.root / "SHASUMS256.txt").write_text(
-            f"{digest}  {ZIP_NAME}\n" if digest else
-            f"{sums_text}  {ZIP_NAME}\n")
+        self.reset_assets()
+        self.add_asset(zip_path, ZIP_NAME)
+        self.write_shasums({ZIP_NAME: sums_text} if sums_text else None)
 
     def url(self) -> str:
         return f"http://127.0.0.1:{self.port}/latest"
@@ -240,6 +255,32 @@ class Feed:
                 pass
 
         return Handler
+
+
+def build_bsdiff_tools(work: pathlib.Path) -> tuple[pathlib.Path, pathlib.Path]:
+    """从 tools/third_party 现编 bsdiff / bspatch（macOS 只自带 bspatch）。"""
+    bsdiff, bspatch = work / "bsdiff", work / "bspatch"
+    common = ["-O2", "-include", "sys/types.h"]
+    run(["cc", *common, ROOT / "tools/third_party/bsdiff/bsdiff.c", "-o", bsdiff, "-lbz2"])
+    run(["cc", *common, ROOT / "tools/third_party/bsdiff/bspatch.c", "-o", bspatch, "-lbz2"])
+    return bsdiff, bspatch
+
+
+def corrupt_delta_manifest(delta_zip: pathlib.Path, out: pathlib.Path):
+    """把一个补丁条目的基线哈希改坏：差量包自身哈希仍对得上，回放到一半才失败 →
+    验证"差量失败回退全量"。"""
+    import zipfile
+    with zipfile.ZipFile(delta_zip) as source, zipfile.ZipFile(out, "w") as target:
+        for info in source.infolist():
+            data = source.read(info)
+            if info.filename == "manifest.json":
+                manifest = json.loads(data)
+                for entry in manifest["files"]:
+                    if entry["kind"] == "patch":
+                        entry["oldSha256"] = "0" * 64
+                        break
+                data = json.dumps(manifest, separators=(",", ":")).encode()
+            target.writestr(info, data)
 
 
 # ---------- 偏好（封闭域）----------
@@ -408,6 +449,9 @@ def main():
            avail and avail.get("updateAvailable") is True and avail.get("availableTag") == NEW_TAG,
            str(avail))
         ok("新版：资产名带本机架构", avail and avail.get("arch") == ARCH_TOKEN, str(avail))
+        ok("新版：预估下载大小 = 全量包大小",
+           avail and avail.get("estimatedBytes") == good_zip.stat().st_size,
+           f"{avail and avail.get('estimatedBytes')} vs {good_zip.stat().st_size}")
 
         # 4) 哈希对不上：拒绝安装、不改动原 app、不留临时目录。
         before_tmp = temp_update_dirs()
@@ -464,7 +508,61 @@ def main():
         ok("adhoc 口径：验签只做完整性", after.get("identityBinding") == "adhoc", str(after))
         guard.quit_dev_instance()
 
-        # 8) 身份绑定（自签证书，模拟发布包的 "Desire Local Signing"）：
+        # 8) 差量更新：现编 bsdiff/bspatch，从"已装版本 → 新版"产出真补丁。
+        bsdiff, bspatch = build_bsdiff_tools(work)
+        delta_old = work / "delta-old" / "Desire.app"
+        clone_tree(app_src, delta_old)
+        old_zip = work / f"Desire-v{installed_version}-{ARCH_TOKEN}.zip"
+        zip_app(delta_old, old_zip)
+        delta_name = f"Desire-v{installed_version}-to-{NEW_TAG}-{ARCH_TOKEN}.delta.zip"
+        delta_zip = work / delta_name
+        run(["python3", str(ROOT / "scripts/build-update-delta.py"),
+             "--from-zip", old_zip, "--to-zip", good_zip, "--arch", ARCH_TOKEN,
+             "--from-version", installed_version, "--to-version", NEW_VERSION,
+             "--bsdiff", bsdiff, "--bspatch", bspatch, "--out", delta_zip], timeout=900)
+        ok("差量：补丁包明显小于全量包",
+           delta_zip.stat().st_size < good_zip.stat().st_size * 0.7,
+           f"delta={delta_zip.stat().st_size} full={good_zip.stat().st_size}")
+
+        feed.reset_assets()
+        feed.add_asset(delta_zip)
+        feed.add_asset(good_zip, f"Desire-v{installed_version}-{ARCH_TOKEN}.zip")
+        feed.write_shasums()
+        feed.publish(NEW_TAG)
+        state = guard.launch_dev_instance(str(delta_old), data_dir)
+        ok("差量：实例就绪", bool(state))
+        delta_avail = recheck(NEW_TAG)
+        ok("差量：预估下载大小按差量包算（不是全量）",
+           delta_avail and delta_avail.get("estimatedBytes") == delta_zip.stat().st_size,
+           f"{delta_avail and delta_avail.get('estimatedBytes')} vs {delta_zip.stat().st_size}")
+        install_and_wait()
+        rel = wait_until(lambda: (lambda s: s if s and s.get("installed") == NEW_VERSION else None)(
+            update_state()), 120)
+        ok("差量：装上了且走的是差量通道",
+           bool(rel) and rel.get("installMethod") == "delta", str(rel))
+        guard.quit_dev_instance()
+
+        # 9) 差量坏掉：清单基线改坏（差量包自身哈希仍有效）→ 回退全量。
+        broken_zip = work / "broken.delta.zip"
+        corrupt_delta_manifest(delta_zip, broken_zip)
+        fallback_old = work / "fallback-old" / "Desire.app"
+        clone_tree(app_src, fallback_old)
+        feed.reset_assets()
+        feed.add_asset(broken_zip, delta_name)
+        feed.add_asset(good_zip, f"Desire-v{installed_version}-{ARCH_TOKEN}.zip")
+        feed.write_shasums()
+        feed.publish(NEW_TAG)
+        state = guard.launch_dev_instance(str(fallback_old), data_dir)
+        ok("差量回退：实例就绪", bool(state))
+        recheck(NEW_TAG)
+        install_and_wait()
+        rel = wait_until(lambda: (lambda s: s if s and s.get("installed") == NEW_VERSION else None)(
+            update_state()), 120)
+        ok("差量回退：坏差量回退全量且装成功",
+           bool(rel) and rel.get("installMethod") == "full", str(rel))
+        guard.quit_dev_instance()
+
+        # 10) 身份绑定（自签证书，模拟发布包的 "Desire Local Signing"）：
         #    同一张证书签的新版 → 装得上；换一张证书 → 拒绝。
         tag8 = work.name[-6:]
         id_a = make_identity(work, f"DesireUpdateE2E-A-{tag8}")

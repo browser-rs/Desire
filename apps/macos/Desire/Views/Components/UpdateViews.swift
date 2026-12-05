@@ -16,8 +16,28 @@ struct UpdateBannerView: View {
         }
     }
 
+    /// 点"安装"之前就能看到要下多少（v0.8.94：检查时就解析了资产大小）；下载中
+    /// 换成百分比。
+    private var subtitle: String {
+        switch checker.installState {
+        case .downloading:
+            if checker.downloadProgress > 0.01 {
+                return String(localized: "Downloading…") + " \(Int(checker.downloadProgress * 100))%"
+            }
+            return String(localized: "Downloading…")
+        case .installing:
+            return String(localized: "Installing…")
+        default:
+            if let bytes = checker.estimatedBytes, bytes > 0 {
+                let size = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+                return size + " · " + String(localized: "Click to view release notes")
+            }
+            return String(localized: "Click to view release notes")
+        }
+    }
+
     var body: some View {
-        if let tag = checker.latestTag, !checker.bannerDismissed {
+        if checker.hasUpdate, let tag = checker.latestTag, checker.dismissedTag != tag {
             HStack(spacing: 10) {
                 Image(systemName: "arrow.up.circle.fill")
                     .font(.system(size: 14))
@@ -25,7 +45,7 @@ struct UpdateBannerView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(String(localized: "\(tag) is available"))
                         .font(.system(size: 12, weight: .medium))
-                    Text(String(localized: "Click to view release notes"))
+                    Text(subtitle)
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                 }
@@ -37,13 +57,7 @@ struct UpdateBannerView: View {
                         checker.installNow()
                     } label: {
                         HStack(spacing: 4) {
-                            if checker.installState == .downloading {
-                                ProgressView().controlSize(.mini)
-                                if checker.downloadProgress > 0 {
-                                    Text("\(Int(checker.downloadProgress * 100))%")
-                                        .font(.system(size: 10, design: .monospaced))
-                                }
-                            } else if checker.installState == .installing {
+                            if checker.installState == .downloading || checker.installState == .installing {
                                 ProgressView().controlSize(.mini)
                             }
                             Text(installButtonTitle)
@@ -64,7 +78,7 @@ struct UpdateBannerView: View {
                     }
                 }
                 Button {
-                    checker.bannerDismissed = true
+                    checker.dismissBanner()
                     if let url = checker.releasePageURL {
                         NSWorkspace.shared.open(url)
                     }
@@ -78,7 +92,7 @@ struct UpdateBannerView: View {
                 }
                 .buttonStyle(.plain)
                 Button {
-                    checker.bannerDismissed = true
+                    checker.dismissBanner()
                 } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 9, weight: .semibold))

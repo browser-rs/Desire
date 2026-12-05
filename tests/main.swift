@@ -17570,6 +17570,59 @@ eq("更新版本：解析 v 前缀", UpdateVersion.components("v0.8.94"), [0, 8,
 eq("更新版本：解析构建后缀", UpdateVersion.components("0.8.94+12"), [0, 8, 94])
 check("更新版本：解析非数字", UpdateVersion.components("v1.x") == nil)
 
+// ---------- 差量更新清单（v0.8.94）----------
+
+eq("差量：资产名",
+   UpdateDelta.assetName(installed: "0.8.93", latestTag: "v0.8.94", arch: "macos-arm64"),
+   "Desire-v0.8.93-to-v0.8.94-macos-arm64.delta.zip")
+check("差量：按已装版本选资产",
+      UpdateDelta.resolve(assets: [
+          (name: "Desire-v0.8.92-to-v0.8.94-macos-arm64.delta.zip", url: "old"),
+          (name: "Desire-v0.8.93-to-v0.8.94-macos-arm64.delta.zip", url: "right"),
+          (name: "Desire-v0.8.94-macos-arm64.zip", url: "full"),
+      ], installed: "0.8.93", latestTag: "v0.8.94", arch: "macos-arm64")?.url == "right")
+check("差量：跳版本没有对应差量",
+      UpdateDelta.resolve(assets: [
+          (name: "Desire-v0.8.92-to-v0.8.94-macos-arm64.delta.zip", url: "old"),
+      ], installed: "0.8.93", latestTag: "v0.8.94", arch: "macos-arm64") == nil)
+check("差量：架构不符不选",
+      UpdateDelta.resolve(assets: [
+          (name: "Desire-v0.8.93-to-v0.8.94-macos-x86_64.delta.zip", url: "intel"),
+      ], installed: "0.8.93", latestTag: "v0.8.94", arch: "macos-arm64") == nil)
+
+let deltaJSON = """
+{"from":"0.8.93","to":"0.8.94","arch":"macos-arm64","files":[
+ {"path":"Contents/MacOS/Desire","kind":"patch","oldSha256":"aa","sha256":"bb","mode":"0755","patch":"p/1.bspatch"},
+ {"path":"Contents/Info.plist","kind":"add","sha256":"cc","mode":"0644","content":"a/2"},
+ {"path":"Contents/old.txt","kind":"remove"},
+ {"path":"Contents/link","kind":"link","link":"MacOS/Desire"},
+ {"path":"Contents/Resources/assets.car","kind":"same","sha256":"dd","mode":"0644"}]}
+"""
+if let decoded = try? JSONDecoder().decode(UpdateDeltaManifest.self, from: Data(deltaJSON.utf8)) {
+    eq("差量：清单解码 from/to/arch", [decoded.from, decoded.to, decoded.arch], ["0.8.93", "0.8.94", "macos-arm64"])
+    eq("差量：清单条目齐全", decoded.files.count, 5)
+    eq("差量：补丁条目字段", decoded.files.first?.patch, "p/1.bspatch")
+    eq("差量：链接条目目标", decoded.files.first(where: { $0.kind == .link })?.link, "MacOS/Desire")
+    check("差量：清单与安装匹配（标签带 v）",
+          UpdateDelta.matches(decoded, installed: "0.8.93", latestTag: "v0.8.94", arch: "macos-arm64"))
+    check("差量：已装版本不符不匹配",
+          !UpdateDelta.matches(decoded, installed: "0.8.92", latestTag: "v0.8.94", arch: "macos-arm64"))
+    check("差量：目标版本不符不匹配",
+          !UpdateDelta.matches(decoded, installed: "0.8.93", latestTag: "v0.8.95", arch: "macos-arm64"))
+} else {
+    check("差量：清单解码", false)
+}
+
+check("差量：正常相对路径", UpdateDelta.isSafeRelativePath("Contents/MacOS/Desire"))
+check("差量：拒绝绝对路径", !UpdateDelta.isSafeRelativePath("/etc/passwd"))
+check("差量：拒绝上级目录", !UpdateDelta.isSafeRelativePath("Contents/../../etc/passwd"))
+check("差量：拒绝空段", !UpdateDelta.isSafeRelativePath("Contents//MacOS"))
+check("差量：拒绝点段", !UpdateDelta.isSafeRelativePath("Contents/./MacOS"))
+check("差量：拒绝空路径", !UpdateDelta.isSafeRelativePath(""))
+eq("差量：八进制权限解析", UpdateDelta.mode(from: "0755"), 493)
+eq("差量：权限缺省", UpdateDelta.mode(from: nil), nil)
+eq("差量：权限非法", UpdateDelta.mode(from: "zz"), nil)
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")

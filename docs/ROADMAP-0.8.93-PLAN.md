@@ -169,6 +169,18 @@
 - 发版矩阵 = `run.sh` + `release-smoke.py` + 当版定向检查；全量只在用户点名时跑。
 - CHANGELOG 只走 `scripts/changelog.py`；发版只在用户说"发"时触发。
 
-## 实施记录
+## 实施记录（2026-12-05，分支 feat/v0.8.93，只提交不推送）
 
-（用户审定后补。约定：每件独立提交、只提交不推送；验证口径与 v0.8.92 相同。）
+用户 2026-12-05 审定："全做 开始吧"。
+
+| 件 | 提交 | 验证 |
+|---|---|---|
+| 1 远程大负载收口 | `1542a9fc` | harness 4900/0（帧预算）；`remote-preview-e2e.py` **40/40**（236KB PDF / 1.3MB PNG / 62KB 文本经 blob 取回 SHA 一致；40KB 帧被拦并回错）；Debug clean 零警告；iOS 模拟器构建零警告 |
+| 3 客户端墓碑清理 | `4b81c6fa`（与件 2 同一提交，文件交叉） | harness 新增 16 项；各 Store 加载点接线；Debug clean 零警告 |
+| 2 白板图片跨设备 | `4b81c6fa` | harness 新增 24 项；`whiteboard-image-e2e.py` **12/12**（两台顺序实例：字节一致、>2MB 占位、无重复 blob）；真库冒烟 32/32（新增 to=sync 两条） |
+| 4 套件内借用前台 | 部分：无头档结论已写入 AGENTS | **欠账**：execution-e2e 等套件内部的 `with_foreground()` 改造未做（需整段跑那套 15 分钟用例验证，本版没跑） |
+| 5 DevTools 2.0 决策稿 | `docs/DEVTOOLS2-DECISION.md` | 只出结论：A（isInspectable + 入口）+ C（Console 增强）可行，自绘 2.0 不做；落地切片留待下一版 |
+
+**踩到的**：白板图片上传被"必须配对"挡下（`to=sync` 是账号级，已放行）；补图后不写缓存
+会让第二台设备重复上传；两台实例共享隔离偏好域，第二台要先 `/sync/cursors/reset`，
+否则继承上一台的游标拉不到数据。

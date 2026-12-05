@@ -6,6 +6,8 @@
 ### Changed
 
 - 客户端同步删除记录（墓碑）按 90 天与每域 2000 条自动清理：长期多设备反复增删不再让同步状态无限增长（服务端本就按游标 + 30 天清理；History 的既有上限与档案 / 引擎墓碑的 180 天时限不变）
+- DevTools 2.0 评估结论（文档）：公开接口只支持打开系统 Web Inspector，自绘 Sources / Timeline / Storage Audit 不可行（无公开 API、私有接口维护成本过高）；后续只做 isInspectable 入口与现有 Console 增强。无头测试档结论同样落档：依赖 WindowServer 的判据不成立，维持"后台启动 + 按需借用前台"
+
 
 ### Fixed
 

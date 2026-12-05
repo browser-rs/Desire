@@ -336,6 +336,12 @@ Features/Bookmarks/
   多实例（只拒绝桥开在正式版上、或多个开发实例）。**不许**写按应用名字发的 AppleScript、
   `pkill -x Desire`、取「第一个 Desire 进程」——会落到正式版上；
   `tests/check-instance-targeting.py` 在 `tests/run.sh` 里拦。
+- **无头档结论（v0.8.93 件 4，2026-12-05）：不做**。要跑的判据（新窗成为 key、屏上像素、
+  AX 按下、菜单）全部依赖 WindowServer 与窗口层——"无头"只能靠私有 CGSSetBackgroundEventMask
+  类似的接口或虚拟显示，代价与稳定性不成立；现有替代已经够用：实例默认后台启动、
+  `with_foreground()` 按需借用（`tests/e2e_guard.py`），SI 层探针用 `CGWindowList` +
+  `/panel/snapshot`（离屏渲染，不需要屏幕录制）。**套件内部的逐步改造仍是欠账**：目前只有
+  运行器边界与 focus-loan 用 `with_foreground()`；execution-e2e 的新窗用例整段要求前台。
 - **测试实例一退出，前台会自动切回安装版**（2026-12-05 实测，Release 口径的 perf-probe）：
   测试实例经桥退出后系统把安装版设为前台，**1.8 秒后安装版经"退出"菜单动作退出了**
   （安装版日志 `perform action for menu item → terminate:`——是用户输入，不是脚本发的，

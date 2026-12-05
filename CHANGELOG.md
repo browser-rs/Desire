@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.8.95] - 2026-12-06
 ### Changed
 
 - 约定遵从巡检：修掉 3 处 `Color.accentColor`、8 处 `ForEach(indices, id: \.self)`、两处工具失败缺 `Error: ` 前缀；新增 `tests/check-conventions.py` 进 run.sh。

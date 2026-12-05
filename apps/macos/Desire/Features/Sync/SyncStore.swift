@@ -2013,6 +2013,41 @@ final class SyncStore: ObservableObject {
 
     private func applyPromotion(_ items: [SyncWireItem<SyncEncryptedPayload>], master: String) {
         let promo = promotionStore
+        // 本机实体反查表（v0.8.95 件 1）：墓碑 payload 为 NULL，只能拿 clientId
+        // （HMAC）与本端候选集正向匹配；删除动作与戳一起登记，供 LWW 判定。
+        var localUpdatedAt: [String: Date] = [:]
+        var removeLocal: [String: (Bool) -> Void] = [:]
+        for goal in promo.goals {
+            localUpdatedAt[goal.id.uuidString] = goal.effectiveUpdatedAt
+            removeLocal[goal.id.uuidString] = { promo.removeGoal(goal.id, recordTombstone: $0) }
+        }
+        for post in promo.posts {
+            localUpdatedAt[post.id.uuidString] = post.updatedAt
+            removeLocal[post.id.uuidString] = { promo.removePost(post.id, recordTombstone: $0) }
+        }
+        for account in promo.accounts {
+            localUpdatedAt[account.id.uuidString] = account.effectiveUpdatedAt
+            removeLocal[account.id.uuidString] = { promo.removeAccount(account.id, recordTombstone: $0) }
+        }
+        for experiment in promo.experiments {
+            localUpdatedAt[experiment.id.uuidString] = experiment.updatedAt
+            removeLocal[experiment.id.uuidString] = { promo.removeExperiment(experiment.id, recordTombstone: $0) }
+        }
+        for interaction in promo.interactions {
+            localUpdatedAt[interaction.id.uuidString] = interaction.updatedAt
+            removeLocal[interaction.id.uuidString] = { promo.removeInteraction(interaction.id, recordTombstone: $0) }
+        }
+        for campaign in promo.campaigns {
+            localUpdatedAt[campaign.id.uuidString] = campaign.updatedAt
+            removeLocal[campaign.id.uuidString] = { promo.removeCampaign(campaign.id, recordTombstone: $0) }
+        }
+        for source in promo.competitorSources {
+            localUpdatedAt[source.id.uuidString] = source.effectiveUpdatedAt
+            removeLocal[source.id.uuidString] = { promo.removeCompetitorSource(source.id, recordTombstone: $0) }
+        }
+        let tombstoned = matchPullTombstones(items, master: master, domain: .promotion,
+                                             candidateIDs: Array(localUpdatedAt.keys))
+
         var remotePayloads: [(id: String, payload: SyncPromotion.SyncPayload, updatedAt: Date, deleted: Bool)] = []
         for item in items {
             guard let encrypted = item.payload,
@@ -2026,7 +2061,7 @@ final class SyncStore: ObservableObject {
                 deleted: item.deleted ?? false
             ))
         }
-        guard !remotePayloads.isEmpty else { return }
+        guard !remotePayloads.isEmpty || !tombstoned.isEmpty else { return }
 
         // HMAC 反查表
         var hmacToEntity: [String: Date] = [:]
@@ -2054,6 +2089,13 @@ final class SyncStore: ObservableObject {
         }
 
         applyRemotely {
+            // 远端墓碑：本机更新更晚（严格大于）则保留本机，否则按删除处理；
+            // 删除动作不记本地墓碑（否则会把别人的删除再推回去）。
+            for (id, tombstoneAt) in tombstoned {
+                guard let local = localUpdatedAt[id] else { continue }
+                if local > tombstoneAt { continue }
+                removeLocal[id]?(false)
+            }
             for (_, payload, updatedAt, deleted) in remotePayloads {
                 switch payload {
                 case .goal(let v):
@@ -2127,10 +2169,22 @@ final class SyncStore: ObservableObject {
         guard !items.isEmpty else { return }
         // HMAC 反查表：本地条目 id → updatedAt（LWW 比较基准）。
         var hmacToLocal: [String: Date] = [:]
+        var hmacToJobID: [String: UUID] = [:]
         for job in jobStore.jobs {
-            hmacToLocal[SyncPromotion.clientID(for: job.id.uuidString, masterKeyBase64: master)] = job.updatedAt
+            let hmac = SyncPromotion.clientID(for: job.id.uuidString, masterKeyBase64: master)
+            hmacToLocal[hmac] = job.updatedAt
+            hmacToJobID[hmac] = job.id
         }
+        // 墓碑 payload 为 NULL（服务端不保留已删内容）：按 HMAC 反查本机条目。
+        let tombstoned = matchPullTombstones(items, master: master, domain: .jobs,
+                                             candidateIDs: jobStore.jobs.map(\.id.uuidString))
         applyRemotely {
+            for (id, tombstoneAt) in tombstoned {
+                let hmac = SyncPromotion.clientID(for: id, masterKeyBase64: master)
+                guard let uuid = hmacToJobID[hmac] else { continue }
+                if let localAt = hmacToLocal[hmac], localAt > tombstoneAt { continue }
+                jobStore.removeForSync(id: uuid)
+            }
             for item in items {
                 guard let encrypted = item.payload,
                       let record = try? SyncCrypto.decrypt(
@@ -2179,7 +2233,17 @@ final class SyncStore: ObservableObject {
             hmacToLocal[hmac] = excerpt.updatedAt
             hmacToExcerptID[hmac] = excerpt.id
         }
+        // 墓碑 payload 为 NULL（服务端不保留已删内容）：按 HMAC 反查本机条目。
+        let tombstoned = matchPullTombstones(items, master: master, domain: .excerpts,
+                                             candidateIDs: excerptStore.excerpts.map(\.id.uuidString))
         applyRemotely {
+            for (id, tombstoneAt) in tombstoned {
+                let hmac = SyncPromotion.clientID(for: id, masterKeyBase64: master)
+                guard let uuid = hmacToExcerptID[hmac] else { continue }
+                if let localAt = hmacToLocal[hmac], localAt > tombstoneAt { continue }
+                excerptStore.removeForSync(id: uuid)
+                EbookSyncStore.shared.removeRemoteHighlight(excerptID: uuid)
+            }
             for item in items {
                 guard let encrypted = item.payload,
                       let excerpt = try? SyncCrypto.decrypt(
@@ -2224,10 +2288,22 @@ final class SyncStore: ObservableObject {
     private func applyClipboard(_ items: [SyncWireItem<SyncEncryptedPayload>], master: String) {
         guard !items.isEmpty else { return }
         var hmacToLocal: [String: Date] = [:]
+        var hmacToEntryID: [String: UUID] = [:]
         for entry in clipboardStore.entries {
-            hmacToLocal[SyncPromotion.clientID(for: entry.id.uuidString, masterKeyBase64: master)] = entry.capturedAt
+            let hmac = SyncPromotion.clientID(for: entry.id.uuidString, masterKeyBase64: master)
+            hmacToLocal[hmac] = entry.capturedAt
+            hmacToEntryID[hmac] = entry.id
         }
+        // 墓碑 payload 为 NULL（服务端不保留已删内容）：按 HMAC 反查本机条目。
+        let tombstoned = matchPullTombstones(items, master: master, domain: .clipboard,
+                                             candidateIDs: clipboardStore.entries.map(\.id.uuidString))
         applyRemotely {
+            for (id, tombstoneAt) in tombstoned {
+                let hmac = SyncPromotion.clientID(for: id, masterKeyBase64: master)
+                guard let uuid = hmacToEntryID[hmac] else { continue }
+                if let localAt = hmacToLocal[hmac], localAt > tombstoneAt { continue }
+                clipboardStore.removeForSync(id: uuid)
+            }
             for item in items {
                 guard let encrypted = item.payload,
                       let entry = try? SyncCrypto.decrypt(

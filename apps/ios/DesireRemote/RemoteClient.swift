@@ -1144,6 +1144,11 @@ final class RemoteClient: ObservableObject {
                     artifactPreviewFrame = frame
                     artifactPreviewGeneration += 1
                 }
+            case "artifactFile":
+                if let frame = try? JSONDecoder().decode(ArtifactPreviewFrame.self, from: data) {
+                    artifactFileFrame = frame
+                    artifactFileGeneration += 1
+                }
             case "artifactContent":
                 if let frame = try? JSONDecoder().decode(ArtifactContentFrame.self, from: data),
                    frame.path == artifactRequestPath {
@@ -1385,6 +1390,45 @@ final class RemoteClient: ObservableObject {
                 "POST", "/remote/push?role=controller&device=\(desktopDeviceID)",
                 body: body)
         }
+    }
+
+    // MARK: - 整份产物下发（v0.8.93）
+
+    @Published private(set) var artifactFileFrame: ArtifactPreviewFrame?
+    private var artifactFileGeneration = 0
+
+    /// 保存整份产物到手机：Mac 把文件本体经 blob 送达，这里解密、校验 SHA-256
+    /// 后落到临时文件，交给系统的分享/存储面板。大文件要多等一会儿。
+    func downloadArtifact(path: String) async throws -> URL {
+        artifactFileFrame = nil
+        let before = artifactFileGeneration
+        pushFrame(["t": "artifactFile", "text": path], replace: false)
+        for _ in 0..<240 {
+            try? await Task.sleep(for: .milliseconds(500))
+            if let frame = artifactFileFrame, artifactFileGeneration != before {
+                if frame.ok != true { throw APIError.server(frame.error ?? "unknown") }
+                return try await writeArtifactFile(frame)
+            }
+        }
+        throw RemoteRequestTimeout()
+    }
+
+    private func writeArtifactFile(_ frame: ArtifactPreviewFrame) async throws -> URL {
+        guard let blob = frame.blob, let sha256 = frame.sha256 else {
+            throw APIError.server("服务器没有返回文件引用")
+        }
+        let token = try await currentToken()
+        let ciphertext = try await API.download(baseURL, "/remote/blobs/\(blob)", token: token)
+        guard let sessionKeyB64, let plain = RemoteCrypto.open(data: ciphertext, sessionKeyB64: sessionKeyB64) else {
+            throw APIError.server("解密失败——请重新配对")
+        }
+        guard RemoteCrypto.sha256Hex(plain) == sha256 else { throw APIError.server("内容校验失败") }
+        let _: API.Empty? = try? await API.send("DELETE", baseURL, "/remote/blobs/\(blob)", token: token)
+        let name = (frame.name as NSString?)?.lastPathComponent ?? "artifact.bin"
+        let url = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("\(UUID().uuidString)-\(name)")
+        try plain.write(to: url)
+        return url
     }
 
     // MARK: - 产物预览（v0.8.92 件 4）

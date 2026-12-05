@@ -716,6 +716,10 @@ final class RemoteControlStore: ObservableObject {
             Task { @MainActor [weak self] in
                 await self?.sendArtifactPreview(path: inner.text ?? "")
             }
+        case "artifactFile":
+            Task { @MainActor [weak self] in
+                await self?.sendArtifactFile(path: inner.text ?? "")
+            }
         case "tabs":
             sendTabsFrame()
         case "tabAction":
@@ -1630,6 +1634,10 @@ final class RemoteControlStore: ObservableObject {
             }
             if object["t"] as? String == "artifactRead" {
                 await sendArtifactContent(path: object["text"] as? String ?? "")
+                return frames
+            }
+            if object["t"] as? String == "artifactFile" {
+                await sendArtifactFile(path: object["text"] as? String ?? "")
                 return frames
             }
         }
@@ -2828,6 +2836,43 @@ final class RemoteControlStore: ObservableObject {
         } catch {
             return nil
         }
+    }
+
+    // MARK: - 整份产物下发（v0.8.93）
+
+    /// `artifactFile`：手机"保存到手机"——文件本体经 blob 送达。
+    /// 目标与预览同一套校验（产物索引里的文件，或文件夹产物的直接子项；文件夹不行）。
+    func sendArtifactFile(path raw: String) async {
+        let path = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        func fail(_ message: String) {
+            sendInner(["t": "artifactFile", "ok": false, "path": raw, "error": message])
+        }
+        guard !path.isEmpty else { return fail("missing path") }
+        let indexed = ArtifactIndex.derive(from: JobStore.shared.allJobs).map(\.path)
+        guard let kind = RemoteArtifactPreview.resolve(path: path, indexed: indexed) else {
+            return fail("path is not in the artifact index")
+        }
+        guard kind != .folder else { return fail("folder has no single file") }
+        let manager = FileManager.default
+        guard let attrs = try? manager.attributesOfItem(atPath: path),
+              let size = (attrs[.size] as? NSNumber)?.intValue else {
+            return fail("file is missing on disk")
+        }
+        guard size <= RemoteBlobTransfer.maxOutgoingBytes else {
+            return fail("file is too large (\(size) bytes)")
+        }
+        guard let data = manager.contents(atPath: path), !data.isEmpty else {
+            return fail("file is unreadable")
+        }
+        let name = (path as NSString).lastPathComponent
+        guard let uploaded = await uploadPreviewBlob(
+            data: data, mime: RemoteArtifactPreview.mimeType(forPath: path), name: name) else {
+            return fail("upload failed")
+        }
+        var payload: [String: Any] = ["t": "artifactFile", "ok": true, "path": path,
+                                      "kind": kind.rawValue]
+        payload.merge(uploaded) { _, new in new }
+        sendInner(payload)
     }
 
     // MARK: - 产物预览（v0.8.92 件 4）

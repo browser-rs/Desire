@@ -13185,6 +13185,19 @@ do {
     eq("口径：每域 2000 条", SyncRetention.maxEntries, 2000)
 }
 
+// ---------- 整份产物下发的 MIME 映射（v0.8.93） ----------
+
+do {
+    typealias R = RemoteArtifactPreview
+    eq("下发 MIME：PDF", R.mimeType(forPath: "/tmp/a.PDF"), "application/pdf")
+    eq("下发 MIME：PNG", R.mimeType(forPath: "/tmp/a.png"), "image/png")
+    eq("下发 MIME：Word", R.mimeType(forPath: "/tmp/a.docx"),
+       "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+    eq("下发 MIME：音频", R.mimeType(forPath: "/tmp/a.m4a"), "audio/mp4")
+    eq("下发 MIME：不认识给 octet-stream", R.mimeType(forPath: "/tmp/a.unknown"), "application/octet-stream")
+    eq("下发 MIME：没有扩展名", R.mimeType(forPath: "/tmp/noext"), "application/octet-stream")
+}
+
 // ---------- 帧预算（远程单帧 ≤32KB 的加密后长度） ----------
 
 do {

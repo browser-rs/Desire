@@ -1835,6 +1835,12 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
     两个踩过的：配对码是**异步签发**的，`/remote/pair` 后要轮询 `/remote/status` 等它出现；
     查库助手把密码放进 `MYSQL_PWD` 而不是命令行——subprocess 的超时异常会把整条命令
     （含密码）带进报错输出（三个脚本的助手都已改）。
+  - **整份产物下发（v0.8.93 补强）**：手机"保存到手机"发 `artifactFile`（`{t, text:
+    path}`）→ Mac 按与预览同一套校验（产物索引里的文件或文件夹产物的直接子项；文件夹拒绝）
+    读文件 → 会话密钥加密 → blob（`to=controller`）→ 回帧带 `blob`/`sha256`/`mime`/名字；
+    iOS 下载解密校验后落临时文件，交给系统分享/存储面板。上限沿用单帧之外的 blob 上限
+    （`maxOutgoingBytes`＝100MB 减 28 字节）。调试钩子对 `artifactFile` 与 `artifactPreview`
+    一样**等待**异步回帧。
   - **大负载与帧预算（v0.8.93 件 1）**：中转单帧硬顶 32KB（payload 是 E2E 密文的
     base64，`RemoteBlobTransfer.encryptedPayloadLength` 换算），此前 `artifactRead` 把
     ≤10MB PDF / ≤5MB 图片整份塞一帧、超限被拒只有一行 debug 日志，手机上表现为

@@ -346,6 +346,21 @@ def main():
         ok("大负载：小文本仍内联（不发 blob）",
            frame.get("content") == "small preview text\n" and frame.get("blob") is None, str(frame)[:200])
 
+        # ---------- 5b. 整份产物下发（v0.8.93） ----------
+        def read_file(path):
+            return frame_of(dispatch({"t": "artifactFile", "text": path}), "artifactFile") or {}
+
+        frame = read_file(paths["bigPDF"])
+        ok("整份下发：PDF 回帧带 blob 与名字",
+           frame.get("ok") is True and frame.get("mime") == "application/pdf"
+           and bool(frame.get("blob")) and frame.get("name") == "big.pdf", str(frame)[:240])
+        plain, status = take_blob(frame, "big-full.pdf")
+        ok("整份下发：取回后与磁盘上的文件逐字节一致",
+           status == 200 and plain == (work / "big.pdf").read_bytes()
+           and hashlib.sha256(plain).hexdigest() == frame.get("sha256"))
+        ok("整份下发：文件夹被拒", read_file(paths["folder"]).get("ok") is False)
+        ok("整份下发：索引外路径被拒", read_file("/etc/hosts").get("ok") is False)
+
         # 帧预算护栏：真发一帧超限的（经中转），手机应当收到一条 error 而不是干等
         oversized = json.dumps({"t": "ping", "text": "x" * 40_000})
         bridge("POST", "/remote/send-inner", {"json": oversized})

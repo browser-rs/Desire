@@ -107,6 +107,24 @@ nonisolated enum RemoteArtifactPreview {
 
     static let thumbnailMIME = "image/jpeg"
 
+    /// 常见扩展名 → MIME（整份产物下发用；不认识给 octet-stream）。
+    static func mimeType(forPath path: String) -> String {
+        let ext = extensionOf(path)
+        let table: [String: String] = [
+            "pdf": "application/pdf", "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
+            "gif": "image/gif", "webp": "image/webp", "heic": "image/heic", "heif": "image/heif",
+            "mp4": "video/mp4", "mov": "video/quicktime", "m4v": "video/mp4", "mkv": "video/x-matroska",
+            "mp3": "audio/mpeg", "m4a": "audio/mp4", "wav": "audio/wav", "aac": "audio/aac",
+            "txt": "text/plain", "md": "text/markdown", "json": "application/json",
+            "csv": "text/csv", "tsv": "text/tab-separated-values", "html": "text/html",
+            "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "zip": "application/zip",
+        ]
+        return table[ext] ?? "application/octet-stream"
+    }
+
     // MARK: - 文本
 
     /// 按 UTF-8 字节数截断，不劈开多字节字符。

@@ -119,6 +119,10 @@ struct ArtifactDetailView: View {
     @State private var previewLoading = false
     /// 片段 / 首帧 / 抽文 / 文件夹清单（v0.8.92 件 4）
     @State private var advanced: RemoteArtifactPreviewResult?
+    /// 整份产物保存到手机（v0.8.93）：下载中 / 下好的临时文件 / 错误
+    @State private var downloadingFile = false
+    @State private var downloadedFile: SharedFile?
+    @State private var downloadError: String?
     // 再加工确认态（chips 与自由指令共用，任一发送后短暂禁用全部按钮）
     @State private var lastSentLabel: String?
 
@@ -142,6 +146,32 @@ struct ArtifactDetailView: View {
                 row("时间", artifact.at)
             }
             if !artifact.isFolder {
+                Section {
+                    Button {
+                        Task {
+                            downloadingFile = true
+                            downloadError = nil
+                            defer { downloadingFile = false }
+                            do {
+                                downloadedFile = SharedFile(url: try await client.downloadArtifact(path: artifact.path))
+                            } catch {
+                                downloadError = error.localizedDescription
+                            }
+                        }
+                    } label: {
+                        Label(downloadingFile ? "正在下载…" : "保存到手机", systemImage: "arrow.down.circle")
+                    }
+                    .disabled(downloadingFile)
+                    if let downloadError {
+                        Text("下载失败：\(downloadError)")
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                    }
+                } header: {
+                    Text("文件")
+                } footer: {
+                    Text("把文件本体经端到端加密取到手机，然后从系统面板存储或分享。")
+                }
                 Section("再加工") {
                     ForEach(remixActions, id: \.label) { action in
                         Button {
@@ -177,6 +207,9 @@ struct ArtifactDetailView: View {
         }
         .listStyle(.insetGrouped)
         .navigationTitle(artifact.displayName)
+        .sheet(item: $downloadedFile) { file in
+            ActivityView(items: [file.url])
+        }
         .task {
             guard preview == nil, advanced == nil else { return }
             await loadPreview()
@@ -414,6 +447,23 @@ struct ArtifactDetailView: View {
         }
         .padding(.vertical, 2)
     }
+}
+
+/// 分享面板的 item 包装（URL 本身不是 Identifiable）。
+struct SharedFile: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
+/// 系统分享 / 存储面板（保存到"文件"、AirDrop、发送给其他应用）。
+struct ActivityView: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
 /// PDF 预览（v0.8.65 批 2）：桌面 /artifacts/read 回传的整本 dataURI

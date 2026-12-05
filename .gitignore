@@ -74,3 +74,4 @@ __pycache__/
 
 # Local code-signing material (scripts/setup-signing.sh)
 DesireLocalSigning/
+data/

@@ -396,6 +396,25 @@ Features/Bookmarks/
   套件已内置 fail-fast（execution-e2e 硬退、agent-eval 警告 + 浏览器用例入口硬检）。
   能不占前台的检查就在后台实例上做（跑前先看安装版是否在跑，见上面"测试实例一退出"）。
 
+- **前台按需借用、用完归还（v0.8.92 件 7）**：桥 `POST /app/focus {"action":"borrow"|"release"}`、
+  `/state.focus`（held / from / loans / lastLoanMs）；套件侧 `tests/e2e_guard.py` 的
+  `with_foreground()` / `borrow_foreground()` / `release_foreground()`。规矩：
+  ① 实例默认后台启动，只有真需要前台的步骤才借（新窗口成为 key、屏上像素）；
+  ② **没借就不还**——`release` 没有对应的 borrow 时什么都不做，别把用户从自己正在用的
+  应用上拽走；
+  ③ "还给谁"有三处来源，缺一个都会把前台留在测试实例上：借用时读当前前台应用（桥启动时
+  用户的应用往往已经在最前，之后没有"别的应用被激活"的通知——只靠观察者，首跑就是空的）、
+  启动时立刻采样 + 每 2 秒采样（启动器 `--activate` 把实例拉到前台不经过借用）、别的应用
+  被激活的通知（应用自己二十多处 `NSApp.activate`）；都只在 `--automation` 下装；
+  ④ 桥的 `/app/quit` 退出前先归还（套件被硬杀、atexit 不跑时的兜底）；
+  ⑤ 套件侧 `release_foreground()` 等到实例真的离开前台才返回（目标应用的激活是异步的，
+  紧接着读 `/state.isActive` 还是 true）。
+  每次借用的时长与归还对象落统一日志（`category == "focus"`）。查当前前台用
+  `lsappinfo front` + `lsappinfo info -only bundleid`（不需要辅助功能权限；System Events
+  在锁屏 / 无前台时会报"无效的索引"）。定向检查 `bash tests/run-targeted.sh focus-loan`
+  （17 项，会借用前台两次、各一两秒）。`run-targeted.py` 默认 `--activate` 启动后会向桥记
+  一笔借用，收尾时归还。未做：各套件内部按步骤改用 `with_foreground()`（现在只有运行器
+  边界与 focus-loan 在用）；无头档。
 - **v0.8.60 探针评估（tests/agent-eval.py E22-E25）**：E22 自动压缩 / E25 Doctor
   走桥可直接跑（`--only E22,E25`）；E23 转存检索需浏览器（`EVAL_E23=1`）；E24
   看门狗前置 = **先 quit 再 `defaults write me.siwi.Desire.debug agentStreamStallSeconds

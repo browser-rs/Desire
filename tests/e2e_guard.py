@@ -18,6 +18,8 @@
   `guard_single_dev_instance()`；它还拒绝"桥开在正式版上"的运行。
 """
 
+import atexit
+import contextlib
 import json
 import os
 import signal
@@ -143,6 +145,106 @@ def activate_dev_instance(base_url: str = BASE) -> bool:
         return False
     subprocess.run(["open", "-a", bundle], capture_output=True)
     return True
+
+
+# ---------- 前台的借用与归还（v0.8.92 件 7） ----------
+# 需要前台就占用、用完归还：不要求用户离席，也不全程占着。桥侧一直记着"上一个外部前台
+# 应用"，release 时还给它——应用自己 activate 抢走的也算。桥 `POST /app/focus`。
+
+_loan_depth = 0
+
+
+def _post(path: str, body: dict, base_url: str = BASE, timeout: int = 6):
+    request = urllib.request.Request(base_url.rstrip("/") + path, data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+    with _opener.open(request, timeout=timeout) as response:
+        return json.load(response)
+
+
+def focus_state(base_url: str = BASE) -> dict:
+    """`/state.focus`：held / from / loans / lastLoanMs。"""
+    return state(base_url).get("focus") or {}
+
+
+def _wait_active(timeout: float, base_url: str) -> bool:
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            if state(base_url, timeout=2).get("isActive"):
+                return True
+        except Exception:
+            pass
+        time.sleep(0.1)
+    return False
+
+
+def borrow_foreground(base_url: str = BASE, timeout: float = 4.0) -> bool:
+    """借用前台：桥记下用户当前的应用并激活开发实例。返回实例是否真的到了前台。
+    每次借用都要配一次 `release_foreground()`（`with_foreground` 自动做，atexit 兜底，
+    桥的 /app/quit 也会再还一次）。"""
+    global _loan_depth
+    try:
+        _post("/app/focus", {"action": "borrow"}, base_url)
+    except Exception:
+        return False
+    _loan_depth += 1
+    if _wait_active(min(timeout, 1.5), base_url):
+        return True
+    # NSApp.activate 在别的应用正接收输入时会被系统忽略：退回 LaunchServices（按 bundle 路径）。
+    if not activate_dev_instance(base_url):
+        return False
+    return _wait_active(timeout, base_url)
+
+
+def release_foreground(base_url: str = BASE) -> bool:
+    """归还前台：还给借用前的那个应用。没借就不还——别把用户从自己正在用的应用上拽走；
+    嵌套借用只有最外层真正归还。"""
+    global _loan_depth
+    if _loan_depth == 0:
+        return False
+    _loan_depth -= 1
+    if _loan_depth > 0:
+        return True
+    try:
+        if not _post("/app/focus", {"action": "release"}, base_url).get("ok"):
+            return False
+    except Exception:
+        return False
+    # 目标应用的激活是异步的：等到实例真的离开前台再返回，调用方拿到的"已归还"是确定的。
+    deadline = time.time() + 2
+    while time.time() < deadline:
+        try:
+            if state(base_url, timeout=2).get("isActive") is False:
+                return True
+        except Exception:
+            return True  # 桥已经不在了（实例退出），无可等待
+        time.sleep(0.1)
+    return False
+
+
+@contextlib.contextmanager
+def with_foreground(base_url: str = BASE):
+    """包住真需要前台的那几步（新窗口成为 key 窗口、屏上像素），离开时归还。
+    `yield` 给出是否真借到了——没借到的用例自己决定跳过还是失败。"""
+    ok = borrow_foreground(base_url)
+    try:
+        yield ok
+    finally:
+        released = release_foreground(base_url)
+        if ok and not released:
+            print("△ with_foreground：归还后实例仍在前台（没有可归还的目标应用？）")
+
+
+def _release_on_exit():
+    # 脚本正常退出 / SIGTERM 时归还。被硬杀时这里不跑：桥的 /app/quit 退出前会再还一次。
+    if _loan_depth > 0:
+        try:
+            release_foreground()
+        except Exception:
+            pass
+
+
+atexit.register(_release_on_exit)
 
 
 def quit_dev_instance(base_url: str = BASE, timeout: int = 20) -> bool:

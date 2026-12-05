@@ -14,6 +14,8 @@ enum Log {
 
     static let app = Logger(subsystem: subsystem, category: "app")
     static let tabs = Logger(subsystem: subsystem, category: "tabs")
+    /// 自动化桥的前台借用 / 归还（v0.8.92 件 7）：每次借了多久、还给了谁。
+    static let focus = Logger(subsystem: subsystem, category: "focus")
     static let ai = Logger(subsystem: subsystem, category: "ai")
     nonisolated static let agent = Logger(subsystem: subsystem, category: "agent")
     static let contentBlocking = Logger(subsystem: subsystem, category: "content-blocking")

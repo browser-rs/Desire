@@ -103,6 +103,8 @@ final class AutomationServer {
             return
         }
         self.listener = listener
+        // 前台借用的"还给谁"要从一开始就记（v0.8.92 件 7）：只在自动化模式下装。
+        FocusLoan.startObserving()
         listener.newConnectionHandler = { [weak self] connection in
             Task { @MainActor [weak self] in
                 self?.handle(connection)
@@ -431,6 +433,7 @@ final class AutomationServer {
         // Panels & chrome
         ep("POST", "/panel", "Open/close an app panel (downloads, devtools+tab)", params: ["name:string", "show?:bool", "tab?:string"], example: #"-d '{"name":"devtools","tab":"network"}'"#)
         ep("GET", "/windows", "On-screen Desire windows (number for `screencapture -l<number>`, title, frame, isKey)", example: "…/windows")
+        ep("POST", "/app/focus", "Borrow the foreground (action=borrow: activate this instance and start timing) or give it back (action=release: re-activate the user's previous app and log how long it was held). A release without a borrow does nothing; /state.focus reports held / from / loans / lastLoanMs", params: ["action?:borrow|release (default borrow)"], example: #"-d '{"action":"borrow"}'"#)
         ep("POST", "/app/quit", "Graceful quit (same path as Cmd+Q: terminate → flush → exit)", example: "-d '{}'")
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
@@ -3959,9 +3962,14 @@ case ("GET", "/state"):
                 return try Self.json(["ok": true])
             case ("GET", "/ads/stats"):
                 return try Self.json(Self.adBlockStats())
+            case ("POST", "/app/focus"):
+                return try Self.json(FocusLoan.handle(Self.string(body, "action") ?? "borrow"))
             case ("POST", "/app/quit"):
                 // 优雅退出（与 Cmd+Q 同路径：applicationShouldTerminate → flush）。
                 // 测试收尾用，替代 shell 里的 pkill（强杀会丢防抖写盘窗口）。
+                // 先归还前台（v0.8.92 件 7）：套件被硬杀、没来得及 release 时，至少在
+                // 退出这一刻把用户的应用还回去，而不是任由系统把前台切给别的 Desire。
+                _ = FocusLoan.handle("release")
                 NSApp.terminate(nil)
                 return try Self.json(["ok": true, "quitting": true])
             case ("POST", "/ads/stats/clear"):
@@ -5437,6 +5445,8 @@ case ("GET", "/agent/messages"):
             "agentBusy": AgentScheduler.shared.deliveryTarget?.isProcessing ?? false,
             "isActive": NSApp.isActive,
             "hasKeyWindow": NSApp.keyWindow != nil,
+            // 前台借用（v0.8.92 件 7）：套件据此断言"借了会还"。
+            "focus": FocusLoan.status,
             // 启动行为与崩溃标志（v0.7.19）：重启类断言读它。
             "startupBehavior": Settings().startupBehavior.rawValue,
             "launchedAfterCrash": TabSessionCoordinator.shared.launchedAfterCrash,

@@ -84,6 +84,11 @@
       "checks": [{"run": ["python3", "tests/sync-conflict-e2e.py", "--domain", "agent_prefs"], "instance": "self", "timeout": 600}]
     },
 
+    "focus-loan": {
+      "what": "前台借用-归还（桥 POST /app/focus、/state.focus、e2e_guard.with_foreground）：后台实例借到前台、归还给借用前的应用、时长落日志、桥退出时归还。会借用前台两次、各一两秒（自起实例，不碰安装版）",
+      "checks": [{"run": ["python3", "tests/focus-loan-e2e.py"], "instance": "self", "timeout": 180}]
+    },
+
     "reminders": {
       "what": "系统提醒 / 日程工具（EventKitBridge）；准备段含下载落盘",
       "checks": [{"run": ["python3", "tests/execution-e2e.py", "--muscle", "3,4"], "timeout": 600}]

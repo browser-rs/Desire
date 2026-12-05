@@ -27,7 +27,8 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 
-from e2e_guard import bridge_pid, instance_data_dir, is_installed, quit_dev_instance, wait_bridge  # noqa: E402
+from e2e_guard import (borrow_foreground, bridge_pid, instance_data_dir, is_installed,  # noqa: E402
+                      quit_dev_instance, release_foreground, wait_bridge)
 
 REGISTRY = ROOT / "tests" / "targeted.json"
 DEFAULT_TIMEOUT = 900
@@ -112,6 +113,10 @@ def main() -> int:
                     print("✗ 封闭实例没起来（tools/launch-hermetic.sh --fresh）")
                     print(launch.stdout[-600:], launch.stderr[-600:])
                     return 1
+                if not args.no_activate:
+                    # 已在前台：向桥记一笔借用，收尾时才会把前台还给用户原来的应用
+                    # （v0.8.92 件 7）。
+                    borrow_foreground()
 
         results = []
         for area, check in checks:
@@ -139,6 +144,7 @@ def main() -> int:
         return 0 if all(code == 0 for _, _, code, _ in results) else 1
     finally:
         sweep_orphan_fixtures()
+        release_foreground()
         if launched_dir and not args.keep:
             quit_dev_instance()
             shutil.rmtree(launched_dir, ignore_errors=True)

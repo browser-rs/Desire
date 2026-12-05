@@ -889,15 +889,24 @@ class Fake(BaseHTTPRequestHandler):
             sse(self.wfile, model, {"role": "assistant", "content": "MUSCLE-DONE（工具结果 %d 个）" % n}, "stop")
 
 
+# ── 前台清单（v0.8.94 件 8）──
+# 这些块依赖"应用在前台"才成立的行为（新窗口成为 key、真实按键…）。其余块全部
+# 跑在桥/合成输入上，后台实例即可——entry 不再要求实例已激活，只按块借用。
+# 实测口径：实例后台启动、安装版开着时整套跑通。
+FOREGROUND_MUSCLES = {12}
+
+
 def main():
     if not guard_single_dev_instance():
         return 2
+    # 入口不再要求实例已激活（v0.8.94 件 8）：浏览器端点与合成输入在后台实例上
+    # 都可用，只有清单里的块要借前台（见 FOREGROUND_MUSCLES）。
     try:
         activation_active(base_url=BRIDGE)
-        print("激活自检 ✓（应用前台，浏览器端点可用）")
-    except RuntimeError as exc:
-        print("✗", exc)
-        return 2
+        print("前台自检 ✓（应用已在前台）")
+    except RuntimeError:
+        print("实例在后台：仅 MUSCLE%s 借用前台，其余块按后台跑"
+              % ",".join(str(n) for n in sorted(FOREGROUND_MUSCLES)))
     # 访问等级：套件按"完全访问"设计（历史用户设置）；封闭实例默认是"变更前确认"，
     # 不显式设置时 MUSCLE1 的 notify/executeJS 会停在审批卡上直到超时。
     # 记下原值、收尾恢复——隔离偏好域跨实例共享，档位留在"完全访问"会改掉后面

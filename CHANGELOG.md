@@ -5,6 +5,8 @@
 - **发布资产回验不再假定 3 个文件**（v0.8.94）：差量包是可选的第四个资产；回验改为逐个检查本地待上传文件，并要求每个 zip 都出现在 `SHASUMS256.txt` 里。
 - **启动审计口径修正**（v0.8.94 件 9）：`LaunchAudit` 的总时长只算到"首窗出现"，首窗之后的 mark（第二次 ContentView、窗口自愈的 `heal.*`）另列 `postWindow`——此前算到最后一个 mark，perf-probe 在启动 4 秒后读数会把自愈/二次建窗算进启动耗时（冷样本 457 / 816ms 的 816 就是它，同一进程的首窗审计并未超预算）。`/diag/startup` 同口径；AGENTS 里"崩溃后首启无窗仍是待修项"的过时说法一并订正（现有多层兜底与 `tools/crash-restore-probe.sh`）。
 - **测试脚本清剿**（v0.8.94 件 9）：删除 `scripts/perf-launch.sh`（按进程名 `pkill -9 -x Desire`，会连安装版一起杀；且不带 `--data-dir`，是 `tools/launch-hermetic.sh` 之前的老启动器）；`tests/check-instance-targeting.py` 的扫描范围加到 `scripts/`（此前的"全仓零命中"验收并不成立）；`tests/dpp-e2e/README.md` 的过时启动说明一并订正。
+- **execution-e2e 入口不再要求实例已激活**（v0.8.94 件 8）：新增 `FOREGROUND_MUSCLES = {12}` 按块清单——MUSCLE12（归档恢复到新窗）仍借到前台、跑完归还，其余块在后台实例上跑（浏览器端点与合成输入不需要前台）。锁屏状态实测 **186/191**：失败的 5 项全是"授权窗无人点 / 无法激活"的环境约束（提醒与日历 TCC 4 项、MUSCLE12 借不到前台），不是产品失败；等用户在场复测。
+
 
 
 

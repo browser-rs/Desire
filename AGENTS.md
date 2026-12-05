@@ -344,9 +344,12 @@ Features/Bookmarks/
   类似的接口或虚拟显示，代价与稳定性不成立；现有替代已经够用：实例默认后台启动、
   `with_foreground()` 按需借用（`tests/e2e_guard.py`），SI 层探针用 `CGWindowList` +
   `/panel/snapshot`（离屏渲染，不需要屏幕录制）。**落地**：运行器边界、focus-loan、
-  execution-e2e 的 MUSCLE12（归档恢复到新窗：借到前台跑完再归还，30 项验证过）都用
-  `with_foreground()`；但 execution-e2e 的**入口**仍要求实例已激活——那套里多数块靠指针
-  输入（拖拽/右键/菜单），按块拆"需要前台"的清单（manifest）是剩下的欠账，别整段借。
+  execution-e2e 的 MUSCLE12（归档恢复到新窗：借到前台跑完再归还）都用
+  `with_foreground()`；**入口不再要求激活**（v0.8.94 件 8）：`FOREGROUND_MUSCLES = {12}`
+  是唯一的按块清单，其余块在后台实例上跑（2026-12-05 锁屏实测 186/191——4 个提醒/日历
+  块卡在无人点的 TCC 授权窗、MUSCLE12 借不到前台，都不是产品失败）。**仍有两类环境
+  约束**：EventKit 的授权窗要人点（每个新构建身份第一次）、真正的前台激活要解锁；
+  别要求用户防锁屏，锁屏下的失败等用户回来复测。
 - **测试实例一退出，前台会自动切回安装版**（2026-12-05 实测，Release 口径的 perf-probe）：
   测试实例经桥退出后系统把安装版设为前台，**1.8 秒后安装版经"退出"菜单动作退出了**
   （安装版日志 `perform action for menu item → terminate:`——是用户输入，不是脚本发的，

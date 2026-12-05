@@ -1,3 +1,21 @@
+## [Unreleased]
+### Added
+
+- **更新链路自动化**（v0.8.94）：桥新增 `GET /update`（已装版本 / 最新标签 / 是否可更新 / 安装状态与错误 / 架构）与 `POST /update/check`；`tests/update-e2e.py` 用假 Release feed + 隔离副本覆盖同版不重装、旧版不降级、坏哈希拒绝、坏签名拒绝、正常更新与带参数重启（22 项，绝不动 `/Applications`）。
+
+### Fixed
+
+- **更新提示按版本比较**（v0.8.94）：此前用"这个标签见过没有"判断有无更新，导致全新安装最新版仍提示并允许重装同版、比线上新的开发构建被提示"降级"、手动"检查更新"一次之后更新入口反而消失。现在按 `CFBundleShortVersionString` 的数值段比较（`App/UpdateVersion.swift`，纯逻辑进 harness）。
+- **应用内更新按运行架构选发布资产**（v0.8.94）：资产过滤写死 `macos-arm64`，Intel 包每版都发、应用内却一直报"没有 macOS zip 资产"。
+- **应用内更新收尾**（v0.8.94）：装完清理临时目录（此前每次更新都在系统临时目录留下一整包，本机 12-01 那次留下的 53MB `update.zip` 还在）；重启改用 `NSWorkspace` 强制新实例（旧进程还活着时 `open` 只会 activate），并保留 `--data-dir` / `--automation`（封闭实例更新后仍是封闭实例）。
+
+
+
+### Security
+
+- **应用内更新在替换前校验代码签名**（v0.8.94）：此前只校验 zip 的 SHA256，而 `SHASUMS256.txt` 与 zip 同处一个 Release——同一个信任来源，只能证明"下载没坏"。现在解包后、替换前先验完整性（`codesign --verify --deep --strict`），再要求新包由**当前已安装版本**的同一张签名证书签发（比对叶子证书 DER 的 SHA-256；自签身份没有信任锚，`-R` 指定要求会被"证书不受信任"误杀，实测过）——拿不到 CI 的签名密钥就装不上；本机 adhoc 开发构建没有证书，退化为完整性校验并把口径记进偏好（`/update.identityBinding`，`App/UpdateChecker.swift`）。
+
+
 ## [v0.8.93] - 2026-12-05
 ### Added
 

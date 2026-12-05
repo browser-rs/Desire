@@ -425,6 +425,7 @@ SOURCES=(
   apps/macos/Desire/Features/Screenshot/GIFEncoder.swift
   apps/macos/Desire/Features/Browsing/PageContextMenuModel.swift
   apps/macos/Desire/Features/Browsing/AudioTabCenterCore.swift
+  apps/macos/Desire/App/UpdateVersion.swift
   tests/main.swift
 )
 swiftc -o "$OUT" "${SOURCES[@]}"

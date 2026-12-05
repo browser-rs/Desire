@@ -124,6 +124,11 @@
       "checks": [{"run": ["python3", "tests/imagepro-e2e.py", "--section", "tools", "--allow-inactive"], "instance": "self", "timeout": 900}]
     },
 
+    "update": {
+      "what": "应用内更新链路：版本判定（同版不重装、旧版不降级）、架构资产匹配、坏哈希/坏签名拒绝、替换后重签名校验与带 --data-dir/--automation 重启（假 Release feed + 隔离副本，自起后台实例，绝不动 /Applications）",
+      "checks": [{"run": ["python3", "tests/update-e2e.py"], "instance": "self", "timeout": 600}]
+    },
+
     "full": {
       "what": "190 全量（约 15 分钟）——只在用户点名时跑",
       "checks": [{"run": ["bash", "tests/run-190.sh"], "instance": "self", "timeout": 1800}]

@@ -272,3 +272,16 @@ Agent 工具 `transcribeVideo {path, language}`（在视频旁写出 SRT）。
   零警告；perf-probe。
 - 发版矩阵 = `run.sh` + `release-smoke.py` + 当版定向检查；全量只在用户点名时跑。
 - CHANGELOG 只走 `scripts/changelog.py`；发版只在用户说"发"时触发。
+
+## 实施记录（2026-12-05，分支 `feat/v0.8.94`，只提交不推送）
+
+用户 2026-12-05 审定："开始"。
+
+| 件 | 提交 | 验证 |
+|---|---|---|
+| 1 更新包验签 + 版本判定 | 本批（件 1+3 同一提交） | `UpdateVersion` 纯逻辑进 harness（新增 14 项，4920/0）；`tests/update-e2e.py` **30/30**（40 秒）：同版不重装、旧版不降级、坏哈希、坏签名、正常更新、adhoc 口径、**同证书装得上 / 异证书被拒**（临时钥匙串里现做两张自签证书）；Debug clean 零警告 |
+| 3 更新入口收尾（修正部分） | 同上 | 架构按运行产物选资产（`lipo` 核对）；装完清临时目录（E2E 断言无残留）；重启用 `NSWorkspace` 强制新实例并保留 `--data-dir` / `--automation`（E2E 断言重启后 `startup.dataDir` 不变） |
+
+**踩到的**：① `NSApp.terminate` 可能在 `install()` 返回前就把进程退掉（`NSTerminateNow` → `exit`），`defer` 清临时目录不保证跑得到——改成替换成功后立刻删；② `SecCodeCopySigningInformation` / `SecCodeCopyDesignatedRequirement` 只接受 `SecStaticCode`，运行中的 `SecCode` 要先 `SecCodeCopyStaticCode`；③ **`codesign -R <指定要求>` 对自签证书会被"证书不受信任"误杀**（实测：A 对自己都验不过）——改用比对叶子证书 DER 的 SHA-256（不依赖信任锚），完整性另走 `codesign --verify --deep --strict`；④ 自签证书的 p12 要用 `/usr/bin/openssl` 导出，Homebrew 的 OpenSSL 3 默认 p12 苹果 `security import` 拒收（MAC 校验失败）。
+
+**E2E 口径**：假 feed 由脚本自己起（127.0.0.1 随机端口），`update.apiURL` / `update.allowAnyPath` 写进隔离偏好域；"已安装的旧版"是当前 Debug 产物的临时副本，"新版 9.9.9"改版本号 + 加标记文件后 adhoc 重签；坏签名版是签名之后再改资源（哈希仍然对得上）。重启后的新实例由 E2E 认回（`--data-dir` 在进程命令行里）。

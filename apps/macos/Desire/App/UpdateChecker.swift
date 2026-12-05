@@ -3,6 +3,7 @@ import Combine
 import CryptoKit
 import Foundation
 import os
+import Security
 @preconcurrency import UserNotifications
 
 /// Lightweight update check against GitHub Releases (no Sparkle dependency):
@@ -13,8 +14,10 @@ import os
 /// State is Combine-published so ContentView can render the banner and
 /// Settings can report check results without polling.
 ///
-/// version-agnostic by design: the app bundle's CFBundleShortVersionString
-/// has never tracked release tags, so we compare TAGS, not versions.
+/// 版本判定（v0.8.94）：标签与 `CFBundleShortVersionString` **按数字段比较**
+/// （`UpdateVersion`）。此前按"这个标签见过没有"判，重装同版、把更新的开发构建
+/// 提示成"降级"、检查一次之后更新入口消失，都是它。发布流水线保证标签 =
+/// `v` + `MARKETING_VERSION`。
 ///
 /// Requires the repo to be PUBLIC (unauthenticated API). While the repo is
 /// private, api.github.com 404s and this check is a silent no-op — it
@@ -44,6 +47,9 @@ final class UpdateChecker: NSObject, ObservableObject {
     @Published private(set) var installState: InstallState = .idle
     /// 下载进度（0…1；按 5% 步进更新——UI 转圈/百分比用）。
     @Published private(set) var downloadProgress: Double = 0
+    /// 最近一次验签的身份绑定口径（"cert" = 与运行中 app 同一张证书；
+    /// "adhoc" = 运行中的是开发构建、只做了完整性校验）。桥 `/update` 用。
+    private(set) var lastIdentityBinding: String?
 
     /// 只有装在 /Applications 的正式包才可自更新（DerivedData 调试包
     /// 替换没有意义且会被 Xcode 覆盖）。
@@ -75,8 +81,10 @@ final class UpdateChecker: NSObject, ObservableObject {
             installState = .failed("Move Desire to /Applications to enable in-app updates")
             return
         }
-        guard let tag = latestTag else {
-            installState = .failed("No release info")
+        // 只有"真的有更新"才允许安装：版本比较之后 latestTag 可能指向同版或更旧
+        // （E2E 与真实用户都可能走到），那时装下去是重装 / 降级。
+        guard case .available = lastCheckResult, let tag = latestTag else {
+            installState = .failed(String(localized: "You're up to date"))
             return
         }
         downloadProgress = 0
@@ -98,9 +106,11 @@ final class UpdateChecker: NSObject, ObservableObject {
             }
             // 资产名一并取出——SHASUMS 匹配用**资产名**而非 URL 尾段
             //（镜像/短链的 URL 尾段与资产名不一致时旧写法静默 noChecksum）。
+            // 架构（v0.8.94）：此前写死 `macos-arm64`，Intel 包每版都发、应用内
+            // 却报"没有 macOS zip 资产"——按当前运行架构选。
             let zipAsset = assets.compactMap { a -> (name: String, url: String)? in
                 guard let name = a["name"] as? String, name.hasSuffix(".zip"),
-                      name.contains("macos-arm64"),
+                      name.contains(Self.assetArchToken),
                       let url = a["browser_download_url"] as? String else { return nil }
                 return (name, url)
             }.first
@@ -128,6 +138,9 @@ final class UpdateChecker: NSObject, ObservableObject {
             let tmp = FileManager.default.temporaryDirectory
                 .appendingPathComponent("desire-update-\(UUID().uuidString)", isDirectory: true)
             try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+            // 装完 / 失败都要清：此前每次应用内更新都在临时目录留下整包
+            // （本机 12-01 那次留的 53MB 一天多没清）。
+            defer { try? FileManager.default.removeItem(at: tmp) }
             let zipPath = tmp.appendingPathComponent("update.zip")
             Self.log.info("update install: downloading \(zipURL, privacy: .public)")
             let (tmpFile, zipResponse) = try await URLSession.shared.download(
@@ -154,20 +167,27 @@ final class UpdateChecker: NSObject, ObservableObject {
             let newAppURL = tmp.appendingPathComponent("Desire.app")
             guard FileManager.default.fileExists(atPath: newAppURL.path) else { throw UpdateError.unpack }
 
+            // 4.5) 验签（v0.8.94）：SHA256 与 zip 同源，只能证明"下载没坏"；
+            // 这一步证明"是我们发的"——新包必须满足**正在运行的这个 app** 的
+            // 指定要求（发布包是自签身份，指定要求跨版本稳定）。本机 adhoc
+            // 开发构建没有证书，退化为完整性校验。
+            Self.log.info("update install: verifying code signature")
+            try verifyUpdateSignature(at: newAppURL)
+
             // 5) 替换 /Applications/Desire.app。
             downloadProgress = 1
             installState = .installing
             let destination = Bundle.main.bundleURL
             Self.log.fault("update install: replacing \(destination.path, privacy: .public)")
             _ = try FileManager.default.replaceItemAt(destination, withItemAt: newAppURL)
+            // 装完立刻清临时目录：紧接着的 requestTerminate 可能在返回前就退出进程
+            // （NSTerminateNow → exit），defer 不保证跑得到。
+            try? FileManager.default.removeItem(at: tmp)
             Self.log.info("update install: replaced, relaunching")
 
             // 6) 重启。
             installState = .readyToRelaunch
-            let relaunch = Process()
-            relaunch.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-            relaunch.arguments = [destination.path]
-            try? relaunch.run()
+            Self.relaunchReplacing(destination)
             AppDelegate.requestTerminate()
         } catch {
             Self.log.error("update install failed: \(error.localizedDescription, privacy: .public)")
@@ -187,15 +207,189 @@ final class UpdateChecker: NSObject, ObservableObject {
         return sha.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
+    /// 当前进程该用哪一套发布资产（发布包按架构各一个 zip）。
+    static let assetArchToken: String = {
+        #if arch(arm64)
+        "macos-arm64"
+        #else
+        "macos-x86_64"
+        #endif
+    }()
+
+    /// 记下"这次更新是怎么验的"（cert = 绑定了签名证书；adhoc = 只做完整性）。
+    /// 同时落偏好：重启后的新进程没验过签，`/update` 要能回答上一次的口径。
+    private func recordIdentityBinding(_ mode: String) {
+        lastIdentityBinding = mode
+        AppPrefs.defaults.set(mode, forKey: "update.lastIdentityBinding")
+    }
+
+    /// **验签**（v0.8.94）：完整性 + 身份绑定。
+    ///
+    /// 为什么不是"只校验 SHA256"：`SHASUMS256.txt` 与 zip 同处一个 Release——
+    /// 同一个信任来源，哈希只能证明"下载没坏"。这里的信任锚是**当前安装的这个
+    /// app 的签名证书**：新包必须由同一张证书签发（发布包是自签身份
+    /// `Desire Local Signing`），拿不到签名密钥就装不上改过的包。
+    ///
+    /// 为什么不用 `codesign -R <指定要求>`：自签证书没有信任锚，
+    /// `-R "certificate root = H…"` 在验证时会因"证书不受信任"失败（2026-12-05
+    /// 实测，A 对自己都过不了）。改成直接比对**叶子证书 DER 的 SHA-256**——
+    /// 不依赖信任链，语义也更清楚。
+    private func verifyUpdateSignature(at appURL: URL) throws {
+        // 1) 完整性：嵌套代码 + 资源（CLI 的 --deep --strict 比 Sec API 的
+        //    默认校验严；交叉签名错误在这里暴露）。
+        var args = ["--verify", "--deep", "--strict"]
+        args.append(appURL.path)
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+        proc.arguments = args
+        let errPipe = Pipe()
+        proc.standardError = errPipe
+        proc.standardOutput = Pipe()
+        do {
+            try proc.run()
+        } catch {
+            throw UpdateError.signature("could not run codesign: \(error.localizedDescription)")
+        }
+        // 先读到 EOF 再等退出：不读会把子进程堵在写 stderr 上。
+        let data = errPipe.fileHandleForReading.readDataToEndOfFile()
+        proc.waitUntilExit()
+        guard proc.terminationStatus == 0 else {
+            let detail = String(data: data, encoding: .utf8)?
+                .split(separator: "\n")
+                .last
+                .map(String.init) ?? ""
+            throw UpdateError.signature(detail.isEmpty ? "signature check failed" : detail)
+        }
+
+        // 2) 身份绑定。运行中的包是 adhoc（本机开发构建）时没有证书，无法绑定
+        //    身份，只留完整性校验并如实记下口径。
+        guard let running = try Self.signingIdentity(of: try Self.runningStaticCode()) else {
+            recordIdentityBinding("adhoc")
+            Self.log.info("update install: signature ok (no identity binding: running app is ad-hoc)")
+            return
+        }
+        recordIdentityBinding("cert")
+        let incoming = try Self.signingIdentity(of: try Self.staticCode(at: appURL))
+        guard let incoming else {
+            throw UpdateError.signature("updated app is not signed with a certificate")
+        }
+        guard incoming.identifier == running.identifier, incoming.leaf == running.leaf else {
+            throw UpdateError.signature("updated app was signed by a different identity")
+        }
+        Self.log.info("update install: signature ok (identity bound to \(running.identifier, privacy: .public))")
+    }
+
+    /// 签名身份：(bundle identifier, 叶子证书 DER 的 SHA-256)。没有证书返回 nil。
+    private static func signingIdentity(of staticCode: SecStaticCode) throws -> (identifier: String, leaf: String)? {
+        var info: CFDictionary?
+        let status = SecCodeCopySigningInformation(
+            staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info)
+        guard status == errSecSuccess, let dict = info as? [String: Any] else {
+            throw UpdateError.signature("could not read the app's signature (OSStatus \(status))")
+        }
+        let identifier = dict[kSecCodeInfoIdentifier as String] as? String ?? ""
+        let certificates = dict[kSecCodeInfoCertificates as String] as? [SecCertificate] ?? []
+        guard let leaf = certificates.first else { return nil }
+        let digest = SHA256.hash(data: SecCertificateCopyData(leaf) as Data)
+        return (identifier, digest.map { String(format: "%02x", $0) }.joined())
+    }
+
+    /// 运行中的 app → 静态代码（签名信息只接受 SecStaticCode）。
+    private static func runningStaticCode() throws -> SecStaticCode {
+        var code: SecCode?
+        guard SecCodeCopySelf(SecCSFlags(rawValue: 0), &code) == errSecSuccess, let code else {
+            throw UpdateError.signature("could not inspect the running app")
+        }
+        var staticCode: SecStaticCode?
+        let status = SecCodeCopyStaticCode(code, SecCSFlags(rawValue: 0), &staticCode)
+        guard status == errSecSuccess, let staticCode else {
+            throw UpdateError.signature("could not inspect the running app (OSStatus \(status))")
+        }
+        return staticCode
+    }
+
+    /// 磁盘上的 app bundle → 静态代码。
+    private static func staticCode(at appURL: URL) throws -> SecStaticCode {
+        var staticCode: SecStaticCode?
+        let status = SecStaticCodeCreateWithPath(appURL as CFURL, SecCSFlags(rawValue: 0), &staticCode)
+        guard status == errSecSuccess, let staticCode else {
+            throw UpdateError.signature("could not read the update's signature (OSStatus \(status))")
+        }
+        return staticCode
+    }
+
+    /// 重启到新包（v0.8.94）。
+    ///
+    /// 两件事是硬要求：
+    /// - `createsNewApplicationInstance`：旧进程还活着时 `open` 只会 activate
+    ///   （`LaunchWindowHealer` 的注释记过这个坑），不强制新实例等于装完不重启。
+    /// - 保留 `--data-dir` / `--automation`：封闭实例更新后必须仍是封闭实例，
+    ///   否则新进程会恢复用户真实会话、写用户真实存储（E2E 也靠它认回自己）。
+    private static func relaunchReplacing(_ destination: URL) {
+        let config = NSWorkspace.OpenConfiguration()
+        config.createsNewApplicationInstance = true
+        let preserved = CommandLine.arguments.filter {
+            $0.hasPrefix("--data-dir=") || $0 == "--automation"
+        }
+        if !preserved.isEmpty {
+            config.arguments = preserved
+        }
+        NSWorkspace.shared.openApplication(at: destination, configuration: config) { _, error in
+            if let error {
+                Log.app.error("update install: relaunch failed — \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    /// 桥的诊断 / 自动化视图（`GET /update`）。
+    func bridgeState() -> [String: Any] {
+        var state: [String: Any] = [
+            "installed": UpdateVersion.installedVersion(),
+            "checking": isChecking,
+            "canSelfUpdate": canSelfUpdate,
+            "progress": downloadProgress,
+            "arch": Self.assetArchToken,
+        ]
+        if let latestTag { state["latestTag"] = latestTag }
+        switch lastCheckResult {
+        case .available(let tag):
+            state["updateAvailable"] = true
+            state["availableTag"] = tag
+        case .upToDate:
+            state["updateAvailable"] = false
+        case .failed(let reason):
+            state["updateAvailable"] = false
+            state["checkError"] = reason
+        case nil:
+            break
+        }
+        if let releasePageURL { state["releasePage"] = releasePageURL.absoluteString }
+        if let binding = lastIdentityBinding ?? AppPrefs.defaults.string(forKey: "update.lastIdentityBinding") {
+            state["identityBinding"] = binding
+        }
+        switch installState {
+        case .idle: state["installState"] = "idle"
+        case .downloading: state["installState"] = "downloading"
+        case .installing: state["installState"] = "installing"
+        case .readyToRelaunch: state["installState"] = "readyToRelaunch"
+        case .failed(let reason):
+            state["installState"] = "failed"
+            state["installError"] = reason
+        }
+        return state
+    }
+
     enum UpdateError: LocalizedError {
         case noAssets, noChecksum, checksumMismatch, unpack
+        case signature(String)
 
         var errorDescription: String? {
             switch self {
-            case .noAssets: "Release has no macOS zip asset"
+            case .noAssets: "Release has no macOS zip asset for this architecture"
             case .noChecksum: "SHASUMS256.txt missing or unparsable"
             case .checksumMismatch: "SHA256 mismatch — download rejected"
             case .unpack: "Couldn't unpack the update"
+            case .signature(let detail): "Update signature check failed — \(detail)"
             }
         }
     }
@@ -254,16 +448,21 @@ final class UpdateChecker: NSObject, ObservableObject {
             latestTag = tag
             releasePageURL = URL(string: htmlURL)
 
-            let seen = AppPrefs.defaults.string(forKey: Self.seenTagKey)
-            guard tag != seen else {
-                Self.log.info("update check: \(tag, privacy: .public) already seen")
+            // 版本判定（v0.8.94）：标签比已装版本新才算"有更新"。旧逻辑按
+            // "这个标签见过没有"判——重装同版、把更新的开发构建提示成降级、
+            // 检查一次之后更新入口消失，都是它。全新安装最新版时这里直接
+            // "已是最新"，不再需要"首次启动静默记下标签"那套。
+            let installed = UpdateVersion.installedVersion()
+            guard UpdateVersion.isNewer(tag, than: installed) else {
+                Self.log.info("update check: \(tag, privacy: .public) not newer than \(installed, privacy: .public)")
                 lastCheckResult = .upToDate
                 return
             }
+
+            // seenTag 只用来防重复通知，不再兼作"有没有更新"。
+            let seen = AppPrefs.defaults.string(forKey: Self.seenTagKey)
             AppPrefs.defaults.set(tag, forKey: Self.seenTagKey)
-            // First-run installs seed seenTag silently — a user who just
-            // installed does not need a "new version" notification.
-            if seen != nil {
+            if seen != tag {
                 notify(tag: tag, url: htmlURL)
             }
             lastCheckResult = .available(tag)

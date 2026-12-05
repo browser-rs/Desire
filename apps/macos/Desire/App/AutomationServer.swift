@@ -827,7 +827,9 @@ final class AutomationServer {
         ep("POST", "/agent/actions/undo", "Undo an undoable file action (verifies the file hasn't changed since)", params: ["id:uuid"], example: "-d '{\"id\":\"<uuid>\"}'" )
         ep("POST", "/agent/actions/clear", "Clear the audit log and undo snapshots", example: "-d '{}'")
         ep("POST", "/agent/new", "Start a fresh agent conversation (old conversation file untouched)", example: "-d '{}'")
-        ep("POST", "/update/install", "Self-update: download the latest release zip, verify SHA256, replace /Applications bundle, relaunch (only when installed in /Applications)", example: "-d '{}'")
+        ep("GET", "/update", "Update state (installed / latestTag / updateAvailable / installState / installError / progress / arch)", example: "…/update")
+        ep("POST", "/update/check", "Re-run the release check now (version-compared against the installed build)", example: "-d '{}'")
+        ep("POST", "/update/install", "Self-update: check → download (arch-matched zip) → SHA256 → code-signature verify → replace bundle → relaunch (only when installed in /Applications, or update.allowAnyPath in tests)", example: "-d '{}'")
         ep("POST", "/agent/resume", "Re-run the trailing unanswered user prompt (mid-turn crash recovery)", example: "-d '{}'")
         ep("POST", "/agent/cancel", "Stop the running turn (same as Esc in the panel)", example: "-d '{}'")
         ep("GET", "/agent/prompt", "Pending user question (agent askUser / batch low-disk-space ask)", example: "…/agent/prompt")
@@ -4279,6 +4281,11 @@ case ("GET", "/agent/messages"):
                     limit: Int(Self.string(query, "limit") ?? "") ?? 20))
             case ("POST", "/agent/report/export"):
                 return try Self.json(Self.exportWorkReport(path: Self.string(body, "path")))
+            case ("GET", "/update"):
+                return try Self.json(UpdateChecker.shared.bridgeState())
+            case ("POST", "/update/check"):
+                UpdateChecker.shared.startCheck()
+                return try Self.json(["ok": true, "checking": UpdateChecker.shared.isChecking])
             case ("POST", "/update/install"):
                 UpdateChecker.shared.startCheckThenInstall()
                 return try Self.json(["ok": true, "started": true])

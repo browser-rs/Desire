@@ -17553,6 +17553,23 @@ do {
     eq("判定：24 小时更新间隔常量", SafeBrowsingPolicy.updateInterval, 24 * 3600)
 }
 
+// ---------- 更新版本比较（v0.8.94）----------
+
+check("更新版本：0.8.94 > 0.8.93", UpdateVersion.isNewer("v0.8.94", than: "0.8.93"))
+check("更新版本：同版不算新（不提示重装）", !UpdateVersion.isNewer("v0.8.93", than: "0.8.93"))
+check("更新版本：旧版不算新（不提示降级）", !UpdateVersion.isNewer("v0.8.90", than: "0.8.93"))
+check("更新版本：段数补齐（1.0 == 1.0.0）", !UpdateVersion.isNewer("v1.0", than: "1.0.0"))
+check("更新版本：段数补齐（1.0.1 > 1.0）", UpdateVersion.isNewer("v1.0.1", than: "1.0"))
+check("更新版本：按数值不比字典序（0.10 > 0.9.9）", UpdateVersion.isNewer("v0.10.0", than: "0.9.9"))
+check("更新版本：预发布后缀不参与", UpdateVersion.isNewer("v0.9.0-beta.2", than: "0.8.9"))
+check("更新版本：同一版带后缀不算更新", !UpdateVersion.isNewer("v0.8.93-rc1", than: "0.8.93"))
+check("更新版本：标签解析失败不更新", !UpdateVersion.isNewer("nightly", than: "0.8.93"))
+check("更新版本：空段解析失败不更新", !UpdateVersion.isNewer("v0..1", than: "0.8.93"))
+check("更新版本：安装版本为空不更新", !UpdateVersion.isNewer("v9.9.9", than: ""))
+eq("更新版本：解析 v 前缀", UpdateVersion.components("v0.8.94"), [0, 8, 94])
+eq("更新版本：解析构建后缀", UpdateVersion.components("0.8.94+12"), [0, 8, 94])
+check("更新版本：解析非数字", UpdateVersion.components("v1.x") == nil)
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")

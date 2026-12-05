@@ -722,6 +722,10 @@ final class AutomationServer {
         ep("GET", "/webapps/window", "Web app window state: open/url/title/frame (v0.8.96; the app window's webview is registered weakly)", params: ["id:uuid"], example: "…/webapps/window?id=<uuid>")
         ep("POST", "/webapps/eval", "Run JavaScript in a web app window (async function body: use `return`). E2E/debug only", params: ["id:uuid", "code:string"], example: "-d '{\"id\":\"<uuid>\",\"code\":\"return document.title\"}'")
         ep("POST", "/upload-intent", "Arm a local file for the next page file-picker (setUploadFile's bridge form; consumed once). E2E/debug only", params: ["path:string", "clear?:bool"], example: "-d '{\"path\":\"/tmp/payload.txt\"}'")
+        ep("POST", "/webapps/close", "Close a web app window by id (the app stays installed)", params: ["id:uuid"], example: "-d '{\"id\":\"<uuid>\"}'")
+        ep("POST", "/webapps/dialog", "Answer the app window's next JS dialogs automatically: policy ok|cancel|text (clear = back to sheets). E2E/debug only", params: ["id:uuid", "policy:string", "text?:string"], example: "-d '{\"id\":\"<uuid>\",\"policy\":\"ok\"}'")
+        ep("POST", "/webapps/window/frame", "Set the app window frame (the move/resize observers persist it per app). E2E/debug only", params: ["id:uuid", "x:number", "y:number", "w:number", "h:number"], example: "-d '{\"id\":\"<uuid>\",\"x\":100,\"y\":100,\"w\":900,\"h\":600}'")
+        ep("POST", "/webapps/warning", "Resolve the app window's phishing warning: action proceed|leave (same actions as the overlay)", params: ["id:uuid", "action:string"], example: "-d '{\"id\":\"<uuid>\",\"action\":\"leave\"}'")
         ep("GET", "/split", "Split-view state (selected + partner tab index)", example: "…/split")
         ep("POST", "/split", "Set the split-view right pane to a tab index", params: ["index:int"], example: "-d '{\"index\":1}'")
         ep("POST", "/split/close", "Leave split view", example: "-d '{}'")
@@ -2807,6 +2811,14 @@ case ("GET", "/state"):
                     code: Self.string(body, "code") ?? ""))
             case ("POST", "/upload-intent"):
                 return try Self.json(Self.uploadIntent(body: body))
+            case ("POST", "/webapps/close"):
+                return try Self.json(Self.closeWebApp(id: Self.string(body, "id") ?? ""))
+            case ("POST", "/webapps/dialog"):
+                return try Self.json(Self.webAppDialog(body: body))
+            case ("POST", "/webapps/window/frame"):
+                return try Self.json(Self.webAppWindowFrame(body: body))
+            case ("POST", "/webapps/warning"):
+                return try Self.json(Self.webAppWarning(body: body))
             case ("POST", "/containers/remove"):
                 return try Self.json(Self.removeContainer(Self.string(body, "name") ?? ""))
             case ("GET", "/site-settings"):
@@ -8147,6 +8159,10 @@ case ("GET", "/agent/messages"):
         row["launcherPath"] = app.launcherPath ?? ""
         row["launcherInstalled"] = WebAppStore.shared.launcherURL(for: app) != nil
         row["open"] = WebAppWindowRegistry.shared.open.contains(app.id)
+        if let frame = app.windowFrame {
+            row["windowFrame"] = ["x": frame.x, "y": frame.y,
+                                  "w": frame.width, "h": frame.height]
+        }
         return row
     }
 
@@ -8175,6 +8191,9 @@ case ("GET", "/agent/messages"):
                                       "decision": event.decision,
                                       "at": ISO.string(from: event.at)]
         }
+        if let warning = WebAppWindowRegistry.shared.warning(for: uuid) {
+            info["warningURL"] = warning.url.absoluteString
+        }
         return info
     }
 
@@ -8197,9 +8216,72 @@ case ("GET", "/agent/messages"):
         }
     }
 
+    /// 关闭网页应用窗口（v0.8.96 件 2；应用本身保持安装）。
+    private static func closeWebApp(id: String) -> [String: Any] {
+        guard let uuid = UUID(uuidString: id), WebAppStore.shared.app(id: uuid) != nil else {
+            return ["error": "no such web app"]
+        }
+        NotificationCenter.default.post(name: .closeWebApp, object: nil,
+                                        userInfo: ["id": uuid.uuidString])
+        return ["ok": true]
+    }
+
+    /// JS 对话框的自动化答案（v0.8.96 件 2；E2E 用——不答会卡住页面脚本）。
+    private static func webAppDialog(body: [String: Any]) -> [String: Any] {
+        guard let uuid = Self.string(body, "id").flatMap(UUID.init(uuidString:)) else {
+            return ["error": "bad id"]
+        }
+        switch Self.string(body, "policy") ?? "clear" {
+        case "ok":
+            WebAppWindowRegistry.shared.setDialogPolicy(.ok, for: uuid)
+        case "cancel":
+            WebAppWindowRegistry.shared.setDialogPolicy(.cancel, for: uuid)
+        case "text":
+            WebAppWindowRegistry.shared.setDialogPolicy(
+                .text(Self.string(body, "text") ?? ""), for: uuid)
+        default:
+            WebAppWindowRegistry.shared.setDialogPolicy(nil, for: uuid)
+        }
+        return ["ok": true]
+    }
+
+    /// 设置应用窗 frame（v0.8.96 件 2；移动 / 缩放观察者会把结果写回 WebApp）。
+    private static func webAppWindowFrame(body: [String: Any]) -> [String: Any] {
+        guard let uuid = Self.string(body, "id").flatMap(UUID.init(uuidString:)) else {
+            return ["error": "bad id"]
+        }
+        guard let x = body["x"] as? Double, let y = body["y"] as? Double,
+              let w = body["w"] as? Double, let h = body["h"] as? Double else {
+            return ["error": "x, y, w, h required"]
+        }
+        guard WebAppWindowRegistry.shared.setWindowFrame(
+            CGRect(x: x, y: y, width: w, height: h), for: uuid) else {
+            return ["error": "web app window is not open"]
+        }
+        return ["ok": true]
+    }
+
+    /// 处理应用窗的钓鱼警告（与覆盖层上的两个按钮同一实现）。
+    private static func webAppWarning(body: [String: Any]) -> [String: Any] {
+        guard let uuid = Self.string(body, "id").flatMap(UUID.init(uuidString:)) else {
+            return ["error": "bad id"]
+        }
+        guard WebAppWindowRegistry.shared.warning(for: uuid) != nil else {
+            return ["error": "no warning showing"]
+        }
+        switch Self.string(body, "action") ?? "" {
+        case "proceed":
+            WebAppWindowRegistry.shared.resolveWarning(for: uuid, proceed: true)
+        case "leave":
+            WebAppWindowRegistry.shared.resolveWarning(for: uuid, proceed: false)
+        default:
+            return ["error": "action must be proceed or leave"]
+        }
+        return ["ok": true]
+    }
+
     /// Arm / clear the upload intent (v0.8.96 件 1，setUploadFile 的桥形式；E2E 用）。
-    private static func uploadIntent(body: [String: Any]) -> [String: Any] {
-        if body["clear"] as? Bool == true {
+    private static func uploadIntent(body: [String: Any]) -> [String: Any] {        if body["clear"] as? Bool == true {
             UploadIntent.shared.arm([])
             return ["ok": true, "armed": false]
         }

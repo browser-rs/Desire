@@ -7,7 +7,10 @@ import WebKit
 struct SafeBrowsingWarningView: View {
     @ObservedObject var store = SafeBrowsingStore.shared
     let warning: PhishingWarning
-    let tab: Tab
+    /// 返回：主窗口清 lastError 并后退/回新标签；网页应用窗口清警告并回起始页。
+    let onLeave: () -> Void
+    /// 继续访问（`store.proceed` 由本视图调用，调用方只负责加载/清理界面）。
+    let onProceed: () -> Void
 
     /// 命中的源（去空），报告按钮一个源一个。
     private var sources: [SafeBrowsingStore.Source] {
@@ -63,20 +66,11 @@ struct SafeBrowsingWarningView: View {
         .background(Color(nsColor: .windowBackgroundColor))
     }
 
-    /// 返回上一页；没有上一页（新标签页直接输入网址）就回新标签页。
     private func leave() {
-        tab.browser.lastError = nil
-        if tab.browser.webView.canGoBack {
-            tab.browser.webView.goBack()
-        } else if let url = URL(string: "desire://newtab") {
-            tab.browser.webView.load(URLRequest(url: url))
-        }
+        onLeave()
     }
 
     private func proceed() {
-        store.proceed(with: warning)
-        tab.browser.lastError = nil
-        tab.urlString = warning.url.absoluteString
-        tab.browser.webView.load(URLRequest(url: warning.url))
+        onProceed()
     }
 }

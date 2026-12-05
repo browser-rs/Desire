@@ -19,6 +19,8 @@ nonisolated struct WebApp: Identifiable, Codable, Equatable {
     var lastVisitedAt: Date? = nil
     /// 启动台启动器路径（v0.8.95 件 2）：nil = 没装；用户删掉启动器后下次启动清空。
     var launcherPath: String? = nil
+    /// 窗口大小与位置（v0.8.96 件 2）：按应用记，重开恢复；旧文件缺键 = nil。
+    var windowFrame: WebAppWindowFrame? = nil
 
     /// 恢复地址：只接受**本应用域名（含子域）**的页面——登录跳到第三方
     /// OAuth 页时不要把窗口恢复到那个一次性地址。

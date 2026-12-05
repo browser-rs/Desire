@@ -80,6 +80,15 @@ final class WebAppStore: ObservableObject {
         save()
     }
 
+    /// 窗口大小位置（v0.8.96 件 2）：移动 / 缩放结束与关闭时由应用窗写回。
+    func setWindowFrame(id: UUID, x: Double, y: Double, width: Double, height: Double) {
+        guard let idx = apps.firstIndex(where: { $0.id == id }) else { return }
+        let frame = WebAppWindowFrame(x: x, y: y, width: width, height: height)
+        guard apps[idx].windowFrame != frame else { return }
+        apps[idx].windowFrame = frame
+        save()
+    }
+
     private func save() {
         DiskStore.save(apps, key: storageKey)
     }

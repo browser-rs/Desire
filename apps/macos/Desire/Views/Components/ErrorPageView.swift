@@ -108,7 +108,20 @@ struct ErrorPageView: View {
     var body: some View {
         if let warning = error as? PhishingWarning {
             // 钓鱼警告页（v0.8.92 件 5）：三动作与错误页不同，也不给"重新载入 / 在 Safari 打开"。
-            SafeBrowsingWarningView(warning: warning, tab: tab)
+            SafeBrowsingWarningView(warning: warning) {
+                // 返回上一页；没有上一页（新标签页直接输入网址）就回新标签页。
+                tab.browser.lastError = nil
+                if tab.browser.webView.canGoBack {
+                    tab.browser.webView.goBack()
+                } else if let url = URL(string: "desire://newtab") {
+                    tab.browser.webView.load(URLRequest(url: url))
+                }
+            } onProceed: {
+                SafeBrowsingStore.shared.proceed(with: warning)
+                tab.browser.lastError = nil
+                tab.urlString = warning.url.absoluteString
+                tab.browser.webView.load(URLRequest(url: warning.url))
+            }
         } else {
             genericBody
         }

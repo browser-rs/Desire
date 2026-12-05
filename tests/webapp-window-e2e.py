@@ -36,6 +36,16 @@ PAGE = """<!doctype html>
 <input id="f" type="file" onchange="window.__log.push('file:'+this.files[0].name)">
 <script>
 window.__log = [];
+window.__popupLog = [];
+window.addEventListener('message', e => window.__popupLog.push('msg:' + e.data));
+function openPopup() { window.open('/popup', 'auth', 'width=420,height=320'); return 'opened'; }
+function tryDialogs() {
+  alert('probe');
+  const c = confirm('probe');
+  const p = prompt('probe', 'x');
+  window.__log.push('dialog:' + c + ':' + p);
+  return JSON.stringify(window.__log);
+}
 function tryGeo() {
   return new Promise(resolve => {
     navigator.geolocation.getCurrentPosition(
@@ -49,6 +59,14 @@ function tryGeo() {
 """
 
 PROBE_BYTES = b"desire-webapp-window-probe\n" * 64
+
+POPUP_PAGE = """<!doctype html>
+<html><head><meta charset="utf-8"><title>Popup</title></head>
+<body><script>
+try { window.opener && window.opener.postMessage('code=abc', '*'); } catch (e) {}
+setTimeout(() => window.close(), 300);
+</script></body></html>
+"""
 
 
 class FixtureHandler(http.server.BaseHTTPRequestHandler):
@@ -67,6 +85,13 @@ class FixtureHandler(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(PROBE_BYTES)))
             self.end_headers()
             self.wfile.write(PROBE_BYTES)
+        elif self.path == "/popup":
+            body = POPUP_PAGE.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
         else:
             self.send_response(404)
             self.send_header("Content-Length", "0")
@@ -150,6 +175,11 @@ def eval_js(app_id, code, timeout=30):
 
 def download_rows():
     return bridge("GET", "/downloads").get("downloads") or []
+
+
+def web_app_row(app_id):
+    apps = bridge("GET", "/webapps").get("apps") or []
+    return next((a for a in apps if a.get("id") == app_id), {})
 
 
 def main():
@@ -250,6 +280,84 @@ def main():
 
         logged = wait_condition("文件交给页面", file_logged, timeout=10)
         check("选文件走上传意图（面板未出现）", "file:upload-payload.txt" in logged, logged)
+
+        # ④ JS 对话框：自动化策略替用户回答（不弹 sheet，页面脚本不卡住）。
+        bridge("POST", "/webapps/dialog", {"id": app_id, "policy": "ok"})
+        dlg = eval_js(app_id, "return tryDialogs()")
+        check("alert/confirm/prompt 可答（ok）", "dialog:true:x" in (dlg.get("result") or ""), str(dlg))
+        bridge("POST", "/webapps/dialog", {"id": app_id, "policy": "cancel"})
+        dlg = eval_js(app_id, "return tryDialogs()")
+        check("confirm/prompt 可答（cancel）", "dialog:false:null" in (dlg.get("result") or ""), str(dlg))
+        bridge("POST", "/webapps/dialog", {"id": app_id, "policy": "text", "text": "typed"})
+        dlg = eval_js(app_id, "return tryDialogs()")
+        check("prompt 可答（text）", "dialog:true:typed" in (dlg.get("result") or ""), str(dlg))
+        bridge("POST", "/webapps/dialog", {"id": app_id, "policy": "clear"})
+
+        # ⑤ 弹窗（OAuth）：脚本开的窗口是真弹窗，opener 回跳能到；站点拒绝规则生效。
+        opened_popup = eval_js(app_id, "return openPopup()")
+        check("弹窗触发脚本执行", opened_popup.get("ok") is True, str(opened_popup))
+
+        def popup_message():
+            res = eval_js(app_id, "return JSON.stringify(window.__popupLog)")
+            text = res.get("result") or ""
+            return text if "msg:code=abc" in text else None
+
+        popup_log = wait_condition("opener 收到回跳消息", popup_message, timeout=10)
+        check("OAuth 弹窗保留 opener（postMessage 到达）", "msg:code=abc" in popup_log, popup_log)
+        bridge("POST", "/permissions", {"host": host, "type": "popups", "decision": "deny"})
+        eval_js(app_id, "return openPopup()")
+        time.sleep(1.5)
+        res = eval_js(app_id, "return JSON.stringify(window.__popupLog)")
+        check("站点拒绝规则拦下弹窗",
+              (res.get("result") or "").count("msg:code=abc") == 1, res.get("result"))
+        bridge("POST", "/permissions", {"host": host, "type": "popups", "decision": "ask"})
+
+        # ⑥ 钓鱼防护：命中名单 → 取消导航并显示警告；离开后恢复。
+        # PSL 在后台解析（resolverReady）；没就绪时判定一律放行——等它就绪再导航。
+        bridge("POST", "/safebrowsing", {"action": "enable"})
+        bridge("POST", "/safebrowsing", {"action": "fixture", "domains": ["desire-sb-fixture.co.uk"]})
+        wait_condition("名单解析器就绪",
+                       lambda: bridge("GET", "/safebrowsing").get("resolverReady") is True,
+                       timeout=20)
+        eval_js(app_id, "location.href = 'http://desire-sb-fixture.co.uk/'; return 'nav'")
+
+        def warning_shown():
+            info = bridge("GET", f"/webapps/window?id={app_id}")
+            return info if info.get("warningURL") else None
+
+        warn = wait_condition("钓鱼警告出现", warning_shown, timeout=10)
+        check("应用窗显示钓鱼警告", warn.get("warningURL") == "http://desire-sb-fixture.co.uk/", str(warn))
+        bridge("POST", "/webapps/warning", {"id": app_id, "action": "leave"})
+        wait_condition("警告关闭", lambda: not bridge(
+            "GET", f"/webapps/window?id={app_id}").get("warningURL"), timeout=5)
+        check("离开警告后恢复", not bridge(
+            "GET", f"/webapps/window?id={app_id}").get("warningURL"))
+        bridge("POST", "/safebrowsing", {"action": "clearFixture"})
+        bridge("POST", "/safebrowsing", {"action": "disable"})
+
+        # ⑦ 窗口位置：按应用记，关掉重开恢复。
+        target = {"x": 120.0, "y": 140.0, "w": 880.0, "h": 620.0}
+        moved = bridge("POST", "/webapps/window/frame", {"id": app_id, **target})
+        check("设置窗口 frame", moved.get("ok") is True, str(moved))
+        time.sleep(0.8)  # 观察者 0.4s 防抖 + 落盘
+        saved = web_app_row(app_id).get("windowFrame") or {}
+        check("窗口位置已落盘", abs((saved.get("w") or 0) - 880) < 2
+              and abs((saved.get("h") or 0) - 620) < 2, str(saved))
+        bridge("POST", "/webapps/close", {"id": app_id})
+        wait_condition("窗口关闭", lambda: web_app_row(app_id).get("open") is False, timeout=10)
+        bridge("POST", "/webapps/open", {"id": app_id})
+        wait_condition("窗口重开", lambda: web_app_row(app_id).get("open") is True, timeout=15)
+
+        def frame_restored():
+            info = bridge("GET", f"/webapps/window?id={app_id}")
+            frame = info.get("frame") or {}
+            if (abs((frame.get("w") or 0) - 880) < 2 and abs((frame.get("h") or 0) - 620) < 2
+                    and abs((frame.get("x") or 0) - 120) < 2):
+                return info
+            return None
+
+        restored = wait_condition("窗口位置恢复", frame_restored, timeout=15)
+        check("重开恢复窗口位置", bool(restored), str(restored))
 
         return 0
     finally:

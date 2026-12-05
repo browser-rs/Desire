@@ -1,5 +1,6 @@
 import AppKit
 import os
+import Security
 import SwiftUI
 import WebKit
 
@@ -8,6 +9,7 @@ struct WebAppWindowView: View {
     let appID: UUID
     @Environment(\.dismissWindow) private var dismissWindow
     @ObservedObject private var store = WebAppStore.shared
+    @ObservedObject private var windows = WebAppWindowRegistry.shared
     @State private var title = ""
     @State private var canGoBack = false
     @State private var canGoForward = false
@@ -30,6 +32,15 @@ struct WebAppWindowView: View {
             }
             .frame(minWidth: 520, minHeight: 380)
             .navigationTitle(app.name)
+            .overlay {
+                if let warning = windows.warning(for: appID) {
+                    SafeBrowsingWarningView(warning: warning) {
+                        windows.resolveWarning(for: appID, proceed: false)
+                    } onProceed: {
+                        windows.resolveWarning(for: appID, proceed: true)
+                    }
+                }
+            }
             .onAppear { WebAppWindowRegistry.shared.noteOpened(appID) }
             .onDisappear { WebAppWindowRegistry.shared.noteClosed(appID) }
             .onReceive(NotificationCenter.default.publisher(for: .closeWebApp)) { note in
@@ -144,10 +155,12 @@ private struct WebAppWebView: NSViewRepresentable {
         }
         context.coordinator.webView = webView
         context.coordinator.observeNavigation(webView)
+        context.coordinator.attachWindowIfNeeded()
         return webView
     }
 
     func dismantleNSView(_ webView: WKWebView, coordinator: Coordinator) {
+        coordinator.saveFrameNow()
         WebAppWindowRegistry.shared.noteWebView(nil, for: app.id)
     }
 
@@ -173,6 +186,10 @@ private struct WebAppWebView: NSViewRepresentable {
 
         private var activeDownloads: [ObjectIdentifier: DownloadInfo] = [:]
         private var resumeDestinations: [ObjectIdentifier: URL] = [:]
+        // 窗口位置（v0.8.96 件 2）：移动 / 缩放结束写回，重开恢复。
+        private var frameObservers: [NSObjectProtocol] = []
+        private var frameSaveWork: DispatchWorkItem?
+        private var appliedInitialFrame = false
 
         /// 应用窗与主浏览器共用一份下载台账（下载面板、排队、暂停恢复都照旧）。
         private var downloadStore: DownloadStore? { AppState.live?.downloadStore }
@@ -231,16 +248,260 @@ private struct WebAppWebView: NSViewRepresentable {
             parent.currentURL = webView.url?.absoluteString
         }
 
-        /// App Mode 里 target=_blank 默认留在同一窗口（独立应用不需要再开
-        /// 浏览器标签；OAuth 需要真弹窗的站点可先用主浏览器登录后共享会话）。
+        // MARK: - 弹窗 / 外链（v0.8.96 件 2）
+
+        /// 与主窗口同一棵决策树：非 http(s) 交给系统应用；站点弹窗权限；
+        /// 脚本文档开的窗口给真弹窗（OAuth 靠 window.opener 回跳）；站内链接
+        /// 留窗内，站外链接交给默认浏览器——应用窗不被带走。
         func webView(_ webView: WKWebView,
                      createWebViewWith configuration: WKWebViewConfiguration,
                      for navigationAction: WKNavigationAction,
                      windowFeatures: WKWindowFeatures) -> WKWebView? {
-            if navigationAction.targetFrame == nil {
-                webView.load(navigationAction.request)
+            if let url = navigationAction.request.url,
+               let scheme = url.scheme?.lowercased(),
+               !["http", "https", "about", "data", "blob", "desire"].contains(scheme) {
+                WebExternalLink.confirmAndOpen(url, window: webView.window)
+                return nil
+            }
+            let sourceHost = navigationAction.sourceFrame.securityOrigin.host
+            if !sourceHost.isEmpty, let store = permissionStore,
+               !store.popupsAllowed(for: sourceHost) {
+                store.notePopupBlocked()
+                Log.privacy.info("webapp popup blocked by site rule: \(sourceHost, privacy: .public)")
+                return nil
+            }
+            let scriptOpened = navigationAction.navigationType == .other
+            let sized = windowFeatures.width != nil || windowFeatures.height != nil
+                || windowFeatures.x != nil || windowFeatures.y != nil
+            if scriptOpened || sized {
+                return PopupWindowController.present(configuration: configuration,
+                                                     features: windowFeatures)
+            }
+            if let url = navigationAction.request.url {
+                if isSameSite(url) {
+                    webView.load(navigationAction.request)
+                } else {
+                    Log.tabs.info("webapp external link handed to the default browser: \(url.absoluteString, privacy: .public)")
+                    NSWorkspace.shared.open(url)
+                }
             }
             return nil
+        }
+
+        /// 与应用域名（含子域）同站？
+        private func isSameSite(_ url: URL) -> Bool {
+            guard let host = url.host?.lowercased(), !host.isEmpty else { return false }
+            let scope = parent.app.host.lowercased()
+            return host == scope || host.hasSuffix("." + scope)
+        }
+
+        // MARK: - 钓鱼防护（v0.8.96 件 2）
+
+        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            if navigationAction.targetFrame?.isMainFrame == true,
+               let url = navigationAction.request.url,
+               let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+               let app = AppState.live, app.safeBrowsingStore.enabled,
+               case .warn(let warning) = app.safeBrowsingStore.verdict(for: url) {
+                decisionHandler(.cancel)
+                app.safeBrowsingStore.noteWarning(warning)
+                WebAppWindowRegistry.shared.noteWarning(warning, for: parent.app.id)
+                return
+            }
+            decisionHandler(.allow)
+        }
+
+        /// 响应决策：不能展示的 MIME（附件 / 二进制）显式转下载。实现 action 侧
+        /// 策略之后 WebKit 不再替我们做这个默认转换（实测：不实现它，附件导航被
+        /// 静默丢弃、didBecome 永远不来）。
+        func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
+                     decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+            if !navigationResponse.canShowMIMEType {
+                decisionHandler(.download)
+            } else {
+                decisionHandler(.allow)
+            }
+        }
+
+        // MARK: - 证书质询（v0.8.96 件 2，与主窗口同一套会话级例外）
+
+        func webView(_ webView: WKWebView, didReceive challenge: URLAuthenticationChallenge,
+                     completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+            guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+                  let serverTrust = challenge.protectionSpace.serverTrust else {
+                completionHandler(.performDefaultHandling, nil)
+                return
+            }
+            var error: CFError?
+            if SecTrustEvaluateWithError(serverTrust, &error) {
+                completionHandler(.useCredential, URLCredential(trust: serverTrust))
+                return
+            }
+            let host = challenge.protectionSpace.host
+            DispatchQueue.main.async {
+                if ServerTrustExceptions.shared.isGranted(host) {
+                    completionHandler(.useCredential, URLCredential(trust: serverTrust))
+                    return
+                }
+                if ServerTrustExceptions.shared.claimPresentation(host) {
+                    ServerTrustExceptions.shared.queue(
+                        host: host, trust: serverTrust,
+                        completionHandler: { disp, cred in completionHandler(disp, cred) })
+                    return
+                }
+                let alert = NSAlert()
+                alert.messageText = String(localized: "Invalid Certificate")
+                let errDesc = error?.localizedDescription ?? String(localized: "Unknown Error")
+                alert.informativeText = String(localized: "The certificate for \(host) is not trusted.\n\n\(errDesc)")
+                alert.alertStyle = .critical
+                alert.addButton(withTitle: String(localized: "Continue Anyway"))
+                alert.addButton(withTitle: String(localized: "Cancel"))
+                guard let window = webView.window else {
+                    ServerTrustExceptions.shared.deny(host)
+                    completionHandler(.cancelAuthenticationChallenge, nil)
+                    return
+                }
+                alert.beginSheetModal(for: window) { response in
+                    if response == .alertFirstButtonReturn {
+                        ServerTrustExceptions.shared.grant(host)
+                        completionHandler(.useCredential, URLCredential(trust: serverTrust))
+                    } else {
+                        ServerTrustExceptions.shared.deny(host)
+                        completionHandler(.cancelAuthenticationChallenge, nil)
+                    }
+                }
+            }
+        }
+
+        // MARK: - JavaScript 对话框（v0.8.96 件 2）
+
+        func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                     initiatedByFrame frame: WKFrameInfo) async {
+            if WebAppWindowRegistry.shared.dialogPolicy(for: parent.app.id) != nil { return }
+            let alert = NSAlert()
+            alert.messageText = webView.url?.host ?? ""
+            alert.informativeText = message
+            alert.addButton(withTitle: String(localized: "OK"))
+            guard let window = webView.window else { return }
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                alert.beginSheetModal(for: window) { _ in continuation.resume() }
+            }
+        }
+
+        func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                     initiatedByFrame frame: WKFrameInfo) async -> Bool {
+            if let policy = WebAppWindowRegistry.shared.dialogPolicy(for: parent.app.id) {
+                switch policy {
+                case .ok, .text: return true
+                case .cancel: return false
+                }
+            }
+            let alert = NSAlert()
+            alert.messageText = webView.url?.host ?? ""
+            alert.informativeText = message
+            alert.addButton(withTitle: String(localized: "OK"))
+            alert.addButton(withTitle: String(localized: "Cancel"))
+            guard let window = webView.window else { return false }
+            return await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+                alert.beginSheetModal(for: window) { response in
+                    continuation.resume(returning: response == .alertFirstButtonReturn)
+                }
+            }
+        }
+
+        func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String,
+                     defaultText: String?, initiatedByFrame frame: WKFrameInfo) async -> String? {
+            if let policy = WebAppWindowRegistry.shared.dialogPolicy(for: parent.app.id) {
+                switch policy {
+                case .text(let value): return value
+                case .ok: return defaultText ?? ""
+                case .cancel: return nil
+                }
+            }
+            let alert = NSAlert()
+            alert.messageText = webView.url?.host ?? ""
+            alert.informativeText = prompt
+            alert.addButton(withTitle: String(localized: "OK"))
+            alert.addButton(withTitle: String(localized: "Cancel"))
+            let textField = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
+            textField.stringValue = defaultText ?? ""
+            alert.accessoryView = textField
+            guard let window = webView.window else { return nil }
+            let confirmed = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+                alert.beginSheetModal(for: window) { response in
+                    continuation.resume(returning: response == .alertFirstButtonReturn)
+                }
+            }
+            guard confirmed else { return nil }
+            return textField.stringValue
+        }
+
+        /// 元素全屏的系统确认（与主窗口一致：自动同意；全屏窗口由 WebKit 自己建）。
+        @objc func webView(_ webView: WKWebView, runJavaScriptFullScreenPromptForUserWithMessage message: String,
+                           completionHandler: @escaping (Bool) -> Void) {
+            completionHandler(true)
+        }
+
+        // MARK: - 窗口位置（v0.8.96 件 2）
+
+        /// 窗口挂上之后：装移动 / 缩放观察者，并恢复上次的大小位置（只做一次）。
+        func attachWindowIfNeeded(attempt: Int = 0) {
+            guard let window = webView?.window else {
+                guard attempt < 25 else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                    self?.attachWindowIfNeeded(attempt: attempt + 1)
+                }
+                return
+            }
+            if frameObservers.isEmpty {
+                for name in [NSWindow.didMoveNotification, NSWindow.didResizeNotification] {
+                    frameObservers.append(NotificationCenter.default.addObserver(
+                        forName: name, object: window, queue: .main
+                    ) { [weak self] _ in
+                        Task { @MainActor [weak self] in self?.scheduleFrameSave() }
+                    })
+                }
+            }
+            guard !appliedInitialFrame else { return }
+            appliedInitialFrame = true
+            applySavedFrame(window)
+        }
+
+        private func applySavedFrame(_ window: NSWindow) {
+            guard let saved = parent.app.windowFrame else { return }
+            var rect = CGRect(x: saved.x, y: saved.y, width: saved.width, height: saved.height)
+            let screen = NSScreen.screens.first { $0.visibleFrame.intersects(rect) } ?? NSScreen.main
+            guard let visible = screen?.visibleFrame else { return }
+            rect.size.width = min(max(rect.width, 520), visible.width)
+            rect.size.height = min(max(rect.height, 380), visible.height)
+            rect.origin.x = min(max(rect.minX, visible.minX), visible.maxX - rect.width)
+            rect.origin.y = min(max(rect.minY, visible.minY), visible.maxY - rect.height)
+            window.setFrame(rect, display: true)
+        }
+
+        private func scheduleFrameSave() {
+            frameSaveWork?.cancel()
+            let work = DispatchWorkItem { [weak self] in
+                guard let self, let window = self.webView?.window else { return }
+                let frame = window.frame
+                WebAppStore.shared.setWindowFrame(id: self.parent.app.id,
+                                                  x: frame.origin.x, y: frame.origin.y,
+                                                  width: frame.size.width, height: frame.size.height)
+            }
+            frameSaveWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
+        }
+
+        /// 关窗时立即落一次（防抖窗口内关掉会丢最后一次移动）。
+        func saveFrameNow() {
+            frameSaveWork?.cancel()
+            frameSaveWork = nil
+            guard let window = webView?.window else { return }
+            let frame = window.frame
+            WebAppStore.shared.setWindowFrame(id: parent.app.id,
+                                              x: frame.origin.x, y: frame.origin.y,
+                                              width: frame.size.width, height: frame.size.height)
         }
 
         // MARK: - 下载（v0.8.96 件 1）
@@ -421,6 +682,7 @@ private struct WebAppWebView: NSViewRepresentable {
 
         deinit {
             observations.forEach { $0.invalidate() }
+            frameObservers.forEach { NotificationCenter.default.removeObserver($0) }
             if let navObserver { NotificationCenter.default.removeObserver(navObserver) }
         }
     }

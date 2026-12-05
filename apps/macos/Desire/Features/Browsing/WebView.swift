@@ -2703,35 +2703,7 @@ try {
         /// app — a page must not be able to launch arbitrary applications
         /// silently. Shows "no app found" when nothing is registered.
         private func confirmAndOpenExternalURL(_ url: URL, from webView: WKWebView) {
-            Log.agent.error("EXTERNAL HANDOFF entered for \(url.absoluteString, privacy: .public)")
-            let appURL = NSWorkspace.shared.urlForApplication(toOpen: url)
-            let bundle = appURL.flatMap(Bundle.init(url:))
-            let appName = bundle?.localizedInfoDictionary?["CFBundleDisplayName"] as? String
-                ?? bundle?.infoDictionary?["CFBundleName"] as? String
-                ?? url.scheme?.uppercased()
-                ?? String(localized: "the external application")
-
-            // Sheet-modal, NOT runModal: a modal here blocks the main
-            // thread AND the navigation delegate mid-decision.
-            guard let window = webView.window else { return }
-
-            guard appURL != nil else {
-                let alert = NSAlert()
-                alert.messageText = String(localized: "No application can open this link")
-                alert.informativeText = String(localized: "Desire couldn't find an app registered for:\n\(url.absoluteString)")
-                alert.beginSheetModal(for: window, completionHandler: nil)
-                return
-            }
-
-            let alert = NSAlert()
-            alert.messageText = String(localized: "Open \(appName)?")
-            alert.informativeText = String(localized: "This page wants to open:\n\(url.absoluteString)")
-            alert.addButton(withTitle: String(localized: "Open"))
-            alert.addButton(withTitle: String(localized: "Cancel"))
-            alert.beginSheetModal(for: window) { response in
-                guard response == .alertFirstButtonReturn else { return }
-                NSWorkspace.shared.open(url)
-            }
+            WebExternalLink.confirmAndOpen(url, window: webView.window)
         }
 
         // 处理新窗口/弹窗（Google 登录 OAuth 需要）

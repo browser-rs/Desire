@@ -6203,6 +6203,9 @@ func testBackupArchive() {
     check("备份：设置值 round-trip",
           settings?["flag"] == .bool(true) && settings?["count"] == .number(3))
     check("备份：坏数据解码 nil", BackupArchive.decode(Data("{}".utf8)) == nil)
+    check("备份：v2 覆盖 18 个域", BackupArchive.Domain.allCases.count == 18)
+    check("备份：v2 归档受支持", BackupArchive(version: 2, exportedAt: Date(),
+                                              appVersion: "x", payloads: [:], counts: [:]).isSupported)
 
     // v2 加密信封
     let envelope = EncryptedBackupEnvelope(

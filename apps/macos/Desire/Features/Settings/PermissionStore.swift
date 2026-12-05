@@ -8,6 +8,14 @@ class PermissionStore: ObservableObject {
     /// WebKit 对无手势 window.open 的平台行为作判据。
     @Published private(set) var popupBlocks: Int = 0
 
+    /// 备份用（v0.8.96 件 6）：整表读 / 整表替换。
+    var allRules: [PermissionRule] { rules }
+
+    func replaceAll(_ new: [PermissionRule]) {
+        rules = new
+        save()
+    }
+
     /// DiskStore key. Also reused as the legacy UserDefaults key for the
     /// one-time migration.
     private let key = "desire.permissionRules"

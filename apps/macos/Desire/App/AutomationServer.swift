@@ -716,6 +716,8 @@ final class AutomationServer {
         ep("POST", "/autofill/fill", "Fill the page form with a profile (defaults to the working copy; only empty fields)", params: ["index?:int", "profileID?:uuid"], example: "-d '{}'")
         ep("POST", "/autofill/update", "Update fields of the working address profile (any subset)", params: ["label?/givenName?/familyName?/email?/phone?/organization?/streetAddress?/city?/state?/zipCode?/country?"], example: "-d '{\"givenName\":\"Ada\",\"email\":\"a@example.com\"}'")
         ep("POST", "/passwords/breach-check", "HIBP k-anonymous breach check: only 5-char SHA-1 prefixes leave the Mac. endpoint is for tests", params: ["endpoint?:string"], example: "-d '{}'")
+        ep("GET", "/feeds", "RSS subscriptions (url/title/unread)", example: "…/feeds")
+        ep("POST", "/feeds/subscribe", "Subscribe to a feed URL (debug/E2E; no fetch)", params: ["url:string", "title?:string"], example: #"-d '{"url":"https://example.com/feed.xml","title":"Example"}'"#)
         ep("GET", "/import/browsers", "Detected Chrome/Edge/Brave/Arc/Safari profiles with bookmarks/history paths", example: "…/import/browsers")
         ep("POST", "/import/preview", "Preview a browser profile (path = profile folder or data file): bookmark/history counts, settings, warnings", params: ["path:string"], example: "-d '{\"path\":\"/Users/me/Library/Application Support/Google/Chrome/Default\"}'")
         ep("POST", "/import/run", "Import from a browser profile (bookmarks/history/settings booleans, default all). Password import stays CSV-only.", params: ["path:string", "bookmarks?:bool", "history?:bool", "settings?:bool"], example: "-d '{\"path\":\"…/Default\",\"bookmarks\":true,\"history\":true}'")
@@ -2812,6 +2814,10 @@ case ("GET", "/state"):
                 return try Self.json(Self.importPreview(path: Self.string(body, "path") ?? ""))
             case ("POST", "/import/run"):
                 return try Self.json(Self.importRun(body: body))
+            case ("GET", "/feeds"):
+                return try Self.json(Self.feedsState())
+            case ("POST", "/feeds/subscribe"):
+                return try Self.json(Self.subscribeFeed(body))
             case ("GET", "/webapps"):
                 return try Self.json(Self.webApps())
             case ("POST", "/webapps/add"):
@@ -8186,6 +8192,25 @@ case ("GET", "/agent/messages"):
     }
 
     /// 网页应用窗口状态（v0.8.96 件 1）：开着时给 url/title/frame，关着只有 open=false。
+    /// RSS 订阅状态（v0.8.96 件 6：备份 E2E 断言用）。
+    private static func feedsState() -> [String: Any] {
+        let store = FeedStore.shared
+        return ["feeds": store.feeds.map { ["url": $0.url, "title": $0.title] },
+                "items": store.items.count]
+    }
+
+    private static func subscribeFeed(_ body: [String: Any]) -> [String: Any] {
+        guard let raw = Self.string(body, "url"), let url = URL(string: raw),
+              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
+            return ["error": "url required (http/https)"]
+        }
+        let feed = FeedStore.shared.addFeed(
+            url: raw,
+            title: Self.string(body, "title") ?? url.host ?? raw,
+            siteURL: nil, feedDescription: nil)
+        return ["ok": true, "feed": ["url": feed.url, "title": feed.title]]
+    }
+
     private static func webAppWindowInfo(id: String) -> [String: Any] {
         guard let uuid = UUID(uuidString: id) else { return ["error": "bad id"] }
         guard let webView = WebAppWindowRegistry.shared.webView(for: uuid) else {

@@ -1384,7 +1384,7 @@ private struct BackupRow: View {
     var body: some View {
         SettingsRow(
             "Backup & Restore",
-            subtitle: "Settings, bookmarks, history, reading list, quick dials and Agent memory. Keys and conversations are never included.",
+            subtitle: "Settings, bookmarks, history, reading list, quick dials, Agent memory, whiteboards, scheduled tasks, skills, RSS subscriptions, form profiles, site settings, permissions and tab groups. Keys and conversations are never included.",
             systemImage: "externaldrive"
         ) {
             HStack(spacing: 6) {

@@ -89,6 +89,12 @@ class FormAutofillStore: ObservableObject {
         """
     }
 
+    /// 备份用（v0.8.96 件 6）：整表替换。
+    func replaceProfiles(_ profiles: [FormAutofillProfile]) {
+        savedProfiles = profiles
+        saveSaved()
+    }
+
     private func saveWorking() {
         DiskStore.save(profile, key: profileKey)
     }

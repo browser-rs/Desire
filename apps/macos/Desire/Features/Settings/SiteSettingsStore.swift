@@ -233,6 +233,14 @@ class SiteSettingsStore: ObservableObject {
         }
     }
 
+    /// 备份用（v0.8.96 件 6）：整表读 / 整表替换。
+    var allSettings: [String: SiteSettings] { settings }
+
+    func replaceAll(_ new: [String: SiteSettings]) {
+        settings = new
+        save()
+    }
+
     private func save() {
         DiskStore.save(settings, key: key)
     }

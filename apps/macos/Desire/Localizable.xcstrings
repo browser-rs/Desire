@@ -126928,6 +126928,70 @@
           }
         }
       }
+    },
+    "Whiteboards":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"白板"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"白板"
+          }
+        }
+      }
+    },
+    "RSS Subscriptions":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"RSS 订阅"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"RSS 訂閱"
+          }
+        }
+      }
+    },
+    "Form Profiles":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"表单档案"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"表單檔案"
+          }
+        }
+      }
+    },
+    "Settings, bookmarks, history, reading list, quick dials, Agent memory, whiteboards, scheduled tasks, skills, RSS subscriptions, form profiles, site settings, permissions and tab groups. Keys and conversations are never included.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"设置、书签、历史、阅读列表、快速拨号、Agent 记忆、白板、定时任务、技能、RSS 订阅、表单档案、站点设置、站点权限与标签组。密钥与对话正文永不包含。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"設置、書籤、歷史、閱讀列表、快速撥號、Agent 記憶、白板、定時任務、技能、RSS 訂閱、表單檔案、站點設置、站點權限與標籤組。密鑰與對話正文永不包含。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

@@ -5,7 +5,9 @@ import Foundation
 ///
 /// 刻意不包含：Keychain / API Key / 同步主密钥 / 对话正文（体积与隐私）。
 nonisolated struct BackupArchive: Codable, Equatable {
-    static let currentVersion = 1
+    /// v2（v0.8.96 件 6）：新增白板 / 定时任务 / 技能 / RSS 订阅 / 表单档案 /
+    /// 站点设置 / 权限规则 / 标签组 8 域；v1 归档仍可导入（缺的域跳过）。
+    static let currentVersion = 2
 
     var version: Int
     var exportedAt: Date
@@ -26,6 +28,15 @@ nonisolated struct BackupArchive: Codable, Equatable {
         case workflows
         case excerpts          // v0.8.21
         case clipboard         // v0.8.21（24h TTL 条目，含墓碑）
+        // v0.8.96 件 6：v0.8.21 之后新增的本机数据
+        case whiteboards
+        case schedules
+        case skills
+        case feeds
+        case formProfiles
+        case siteSettings
+        case permissions
+        case tabGroups
 
         var title: String {
             switch self {
@@ -39,6 +50,14 @@ nonisolated struct BackupArchive: Codable, Equatable {
             case .workflows: return String(localized: "Web Workflows")
             case .excerpts: return String(localized: "Excerpts")
             case .clipboard: return String(localized: "Clipboard History")
+            case .whiteboards: return String(localized: "Whiteboards")
+            case .schedules: return String(localized: "Scheduled Tasks")
+            case .skills: return String(localized: "Skills")
+            case .feeds: return String(localized: "RSS Subscriptions")
+            case .formProfiles: return String(localized: "Form Profiles")
+            case .siteSettings: return String(localized: "Site Settings")
+            case .permissions: return String(localized: "Site Permissions")
+            case .tabGroups: return String(localized: "Tab Groups")
             }
         }
     }

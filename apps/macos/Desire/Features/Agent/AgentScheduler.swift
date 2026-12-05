@@ -177,6 +177,12 @@ final class AgentScheduler: ObservableObject {
         startClock()
     }
 
+    /// 备份用（v0.8.96 件 6）：整表替换（运行记录不动）。
+    func restoreTasks(_ new: [ScheduledTask]) {
+        tasks = new
+        save()
+    }
+
     private func save() {
         DiskStore.save(tasks, key: Self.storageKey)
     }

@@ -134,6 +134,11 @@
       "checks": [{"run": ["python3", "tests/webapp-window-e2e.py"], "instance": "self", "timeout": 300}]
     },
 
+    "backup": {
+      "what": "统一备份（v0.8.96 件 6）：播种 8 个新域（权限/站点设置/标签组/表单档案/技能/定时任务/RSS 订阅/白板）→ 导出 v2 → 新数据目录实例导入（replace）→ 逐域断言恢复；v1 归档仍可导入。自起两个封闭实例（后台）",
+      "checks": [{"run": ["python3", "tests/backup-e2e.py"], "instance": "self", "timeout": 300}]
+    },
+
     "videopro-subtitles": {
       "what": "自动字幕（v0.8.95 件 4 / v0.8.96 件 3–5）：mock 转写片段 → 字幕条 → 时间线 → 导出 SRT 内容/时间戳；双语轨按轨导出与列表编辑（合并/拆分/改时间/删除/改名）；字幕端上翻译（假引擎 → 新译轨）；转写假任务进度与取消；讲解视频字幕进工程（captions 开/关）；真转写在语言包未安装时明确失败并说明原因（不弹 TCC、不自动下载）。自起一个封闭实例（后台，不占前台）；纯逻辑（SubtitleCueBuilder / SubtitleEditingCore / SubtitleTranslationCore / SubtitleTiming）在 tests/run.sh",
       "checks": [{"run": ["python3", "tests/videopro-subtitles-e2e.py"], "instance": "self", "timeout": 600}]

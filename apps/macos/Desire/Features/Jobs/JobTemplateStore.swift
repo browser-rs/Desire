@@ -41,6 +41,12 @@ final class JobTemplateStore: ObservableObject {
         persist()
     }
 
+    /// 备份用（v0.8.96 件 6）：整表替换。
+    func restore(_ new: [JobTemplate]) {
+        templates = new
+        persist()
+    }
+
     private func persist() {
         DiskStore.save(templates, key: Self.key)
     }

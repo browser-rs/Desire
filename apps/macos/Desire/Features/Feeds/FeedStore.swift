@@ -24,6 +24,13 @@ final class FeedStore: ObservableObject {
         DiskStore.save(FeedLibrary(feeds: feeds, items: items), key: Self.storeKey)
     }
 
+    /// 备份用（v0.8.96 件 6）：整库替换。
+    func restore(_ library: FeedLibrary) {
+        feeds = library.feeds
+        items = library.items
+        persist()
+    }
+
     // MARK: - 订阅
 
     /// 订阅（按 url 去重；已存在返回既有条目）。

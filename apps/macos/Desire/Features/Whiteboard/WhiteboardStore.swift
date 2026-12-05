@@ -58,6 +58,15 @@ final class WhiteboardStore: ObservableObject {
         }
     }
 
+    /// 备份用（v0.8.96 件 6）：整表替换（板 + 更新时间；墓碑保留）。
+    func restoreBoards(_ boards: [String: WhiteboardSpec]) {
+        boardsByConversation = boards
+        let now = Date()
+        for key in boards.keys { updatedTimes[key] = now }
+        lastUpdated = now
+        persist()
+    }
+
     private func persist() {
         DiskStore.save(
             StorageV2(boards: boardsByConversation, times: updatedTimes,

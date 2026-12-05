@@ -89,6 +89,11 @@
       "checks": [{"run": ["python3", "tests/focus-loan-e2e.py"], "instance": "self", "timeout": 180}]
     },
 
+    "remote-blob": {
+      "what": "远程文件中转（Mac 端接收：帧触发下载 / 解密 / 清单校验 / 落工作区 / 回执 / 离线补投；纯逻辑 RemoteBlobTransfer 在 tests/run.sh）。脚本自起一个封闭实例（后台，不占前台）当 Mac、自己当手机（tools/remote-blob-fixture.swift 独立实现线格式，swiftc 现编）；需要本地 API 在 127.0.0.1:18090 且迁移 0023 已跑，没有时明确 SKIP；服务器侧断言需要 DESIRE_REMOTE_BLOB_DIR / DATABASE_URL",
+      "checks": [{"run": ["python3", "tests/remote-blob-e2e.py"], "instance": "self", "timeout": 300}]
+    },
+
     "reminders": {
       "what": "系统提醒 / 日程工具（EventKitBridge）；准备段含下载落盘",
       "checks": [{"run": ["python3", "tests/execution-e2e.py", "--muscle", "3,4"], "timeout": 600}]

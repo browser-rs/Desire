@@ -231,6 +231,7 @@ final class RemoteControlStore: ObservableObject {
         pushSnapshot(force: Date().timeIntervalSince(lastForcedPush) > 15)
         notifyTurnCompletionIfNeeded()
         claimWatchTick()
+        pollPendingBlobs()
     }
 
     /// Remote 完成通知（0.6.8）：回合 busy→idle 沿检测到就往 controller lane
@@ -514,6 +515,9 @@ final class RemoteControlStore: ObservableObject {
         switch inner.t {
         case "photo-start", "photo-chunk":
             handlePhotoFrame(inner)
+            return
+        case "file":
+            handleFileFrame(inner)
             return
         case "openURL":
             guard let raw = inner.text?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -2414,6 +2418,9 @@ final class RemoteControlStore: ObservableObject {
         return PairingSecrets(code: activePairing.code, sessionKeyB64: key)
     }
 
+    /// 桥用：本机在配对里的设备 id（手机的 push / blob 上传都按它寻址这台 Mac）。
+    var deviceIDForBridge: String { syncStore.deviceID }
+
     var connectionForBridge: String {
         switch connection {
         case .off: return "off"
@@ -2497,11 +2504,8 @@ final class RemoteControlStore: ObservableObject {
         }
         try? FileManager.default.createDirectory(at: photoUploadDirectory,
                                                  withIntermediateDirectories: true)
-        let stamp = DateFormatter.localizedString(from: Date(), dateStyle: .short, timeStyle: .medium)
-            .replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
-            .replacingOccurrences(of: " ", with: "_")
         let url = photoUploadDirectory.appendingPathComponent(
-            RemotePhotoTransfer.Accumulator.uploadFileName(name: transfer.name, stamp: stamp))
+            RemotePhotoTransfer.Accumulator.uploadFileName(name: transfer.name, stamp: remoteUploadStamp))
         do {
             try joined.write(to: url, options: .atomic)
         } catch {
@@ -2513,6 +2517,220 @@ final class RemoteControlStore: ObservableObject {
         remoteSession?.appendExternalNote(String(localized: "Phone sent a photo, saved to \(url.path) (\(size)). Use lookImage on this path if the user asks about it."))
         sendInner(["t": "photo-saved", "id": id, "path": url.path, "size": joined.count])
         Log.app.info("remote: photo \(transfer.name, privacy: .public) → \(url.path, privacy: .public) (\(joined.count) bytes)")
+    }
+
+    /// 落盘文件名里的时间戳（秒级；本地时区，去掉路径分隔符）。
+    private var remoteUploadStamp: String {
+        DateFormatter.localizedString(from: Date(), dateStyle: .short, timeStyle: .medium)
+            .replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+            .replacingOccurrences(of: " ", with: "_")
+    }
+
+    // MARK: - 文件中转（v0.8.92 件 3）
+
+    /// 任意文件走服务器 blob（线格式与纯逻辑见 `RemoteBlobTransfer`）。收文件**串行**：
+    /// 帧触发的与补投的排同一条队，一次只下一份——大文件不并发抢带宽，
+    /// 落地顺序 = 到达顺序。
+    private var blobQueue: [(id: String, manifest: RemoteBlobTransfer.Manifest)] = []
+    /// 排着或正在下的 id：补投列表里再见到的直接跳过（去重的另一半是已处理集）。
+    private var blobActiveIDs: Set<String> = []
+    private var blobWorkerRunning = false
+    private var lastBlobPollAt: Date?
+    private var lastBlobError: String?
+    private var recentlyLandedFiles: [[String: Any]] = []
+    static let blobPollInterval: TimeInterval = 30
+
+    /// 已处理完的 blob id（落地成功，或内容对不上、已让服务器删掉）。落偏好——
+    /// 重启后"落地成功但 DELETE 没发出去"的那份不会被再下一遍。
+    private static let receivedBlobIDsKey = "remote.receivedBlobIDs"
+    private static let receivedBlobIDLimit = 300
+    private var receivedBlobIDsCache: [String]?
+
+    private var receivedBlobIDs: [String] {
+        get {
+            if let cache = receivedBlobIDsCache { return cache }
+            let stored = AppPrefs.defaults.stringArray(forKey: Self.receivedBlobIDsKey) ?? []
+            receivedBlobIDsCache = stored
+            return stored
+        }
+        set {
+            receivedBlobIDsCache = Array(newValue.suffix(Self.receivedBlobIDLimit))
+            AppPrefs.defaults.set(receivedBlobIDsCache, forKey: Self.receivedBlobIDsKey)
+        }
+    }
+
+    /// 手机发来的 `file` 帧：清单在帧里，内容去服务器取。
+    private func handleFileFrame(_ inner: RemoteInnerFrame) {
+        guard let id = inner.id, RemoteBlobTransfer.isBlobID(id) else { return }
+        let manifest = RemoteBlobTransfer.Manifest(
+            name: inner.name ?? "file", mime: inner.mime ?? "",
+            size: inner.size ?? 0, sha256: inner.sha256 ?? "")
+        if let failure = RemoteBlobTransfer.claimedSizeFailure(manifest) {
+            // 声称的大小就超出上限：不下载，直接让服务器删掉并回执
+            Task { @MainActor in await self.discardBlob(id: id, manifest: manifest, failure: failure) }
+            return
+        }
+        enqueueBlob(id: id, manifest: manifest)
+    }
+
+    private func enqueueBlob(id: String, manifest: RemoteBlobTransfer.Manifest) {
+        guard !blobActiveIDs.contains(id), !receivedBlobIDs.contains(id) else { return }
+        blobActiveIDs.insert(id)
+        blobQueue.append((id, manifest))
+        startBlobWorker()
+    }
+
+    private func startBlobWorker() {
+        guard !blobWorkerRunning else { return }
+        blobWorkerRunning = true
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { self.blobWorkerRunning = false }
+            while !self.blobQueue.isEmpty {
+                let next = self.blobQueue.removeFirst()
+                await self.receiveBlob(id: next.id, manifest: next.manifest)
+            }
+        }
+    }
+
+    /// 下一份：下载 → 解密 → 与清单核对 → 落 workspace/RemoteUploads/ → 会话备注
+    /// → 回执手机 → 删服务器上的那份。失败分两类：**内容对不上 / 服务器上已经没了**
+    /// 是永久性的，记进已处理并让服务器删掉（否则补投每轮重下）；网络与令牌问题
+    /// 不记，留给补投在下一轮重试，也不回执（回执了手机会显示失败，其实随后就成）。
+    private func receiveBlob(id: String, manifest: RemoteBlobTransfer.Manifest) async {
+        defer { blobActiveIDs.remove(id) }
+        let key = sessionKeyB64
+        do {
+            let token = try await syncStore.remoteAuthToken()
+            let ciphertext = try await SyncAPIClient.remoteBlobDownload(
+                baseURL: baseURL, accessToken: token, id: id)
+            guard let key else { throw RemoteBlobTransfer.Failure.badKey }
+            let plaintext = try RemoteBlobTransfer.open(ciphertext, sessionKeyB64: key)
+            if let failure = RemoteBlobTransfer.verify(plaintext, against: manifest) {
+                throw failure
+            }
+            let url = try landBlob(plaintext, manifest: manifest)
+            receivedBlobIDs.append(id)
+            lastBlobError = nil
+            try? await SyncAPIClient.remoteBlobDelete(baseURL: baseURL, accessToken: token, id: id)
+            let size = ByteCountFormatter.string(fromByteCount: Int64(plaintext.count), countStyle: .file)
+            remoteSession?.appendExternalNote(String(localized: "Phone sent a file, saved to \(url.path) (\(size)). Use readFile on this path if the user asks about it (lookImage for images)."))
+            sendInner(["t": "file-saved", "id": id, "name": manifest.name,
+                       "path": url.path, "size": plaintext.count])
+            Log.app.info("remote: file \(manifest.name, privacy: .public) → \(url.path, privacy: .public) (\(plaintext.count) bytes)")
+        } catch let failure as RemoteBlobTransfer.Failure {
+            await discardBlob(id: id, manifest: manifest, failure: failure)
+        } catch SyncBlobError.notFound {
+            receivedBlobIDs.append(id)
+            lastBlobError = "not found: \(id)"
+            sendInner(["t": "file-error", "id": id, "name": manifest.name,
+                       "message": String(localized: "The file is no longer on the server (expired or already taken)")])
+        } catch {
+            lastBlobError = error.localizedDescription
+            Self.remoteDebug("blob \(id) deferred: \(error.localizedDescription)")
+        }
+    }
+
+    /// 这份 blob 这台 Mac 永远用不了（声称超限 / 解不开 / 校验不过）：
+    /// 记进已处理、让服务器删掉、回执失败。
+    private func discardBlob(id: String, manifest: RemoteBlobTransfer.Manifest,
+                             failure: RemoteBlobTransfer.Failure) async {
+        receivedBlobIDs.append(id)
+        let reason: String
+        switch failure {
+        case .badKey: reason = String(localized: "The Mac has no session key")
+        case .decryptFailed: reason = String(localized: "The file could not be decrypted — please resend it")
+        case .empty: reason = String(localized: "The file is empty")
+        case .tooLarge(let claimed):
+            reason = String(localized: "The file is too large (\(ByteCountFormatter.string(fromByteCount: Int64(claimed), countStyle: .file)))")
+        case .mismatch: reason = String(localized: "The file does not match its description — please resend it")
+        }
+        lastBlobError = "rejected \(id): \(reason)"
+        do {
+            let token = try await syncStore.remoteAuthToken()
+            try? await SyncAPIClient.remoteBlobDelete(baseURL: baseURL, accessToken: token, id: id)
+        } catch {
+            // 令牌拿不到就留给下一轮补投：已处理集里有它，补投会直接删
+        }
+        sendInner(["t": "file-error", "id": id, "name": manifest.name, "message": reason])
+        Log.app.error("remote: blob \(id, privacy: .public) rejected — \(reason, privacy: .public)")
+    }
+
+    /// 落盘：workspace/RemoteUploads/<时间戳>-<名>（readFile / lookImage 白名单内，
+    /// Agent 无需额外授权即可读）。同一秒内同名文件不覆盖，追加序号。
+    private func landBlob(_ data: Data, manifest: RemoteBlobTransfer.Manifest) throws -> URL {
+        try FileManager.default.createDirectory(at: photoUploadDirectory,
+                                                withIntermediateDirectories: true)
+        let base = RemoteBlobTransfer.landingName(manifest, stamp: remoteUploadStamp)
+        var url = photoUploadDirectory.appendingPathComponent(base)
+        var n = 2
+        while FileManager.default.fileExists(atPath: url.path) {
+            let ext = (base as NSString).pathExtension
+            let stem = (base as NSString).deletingPathExtension
+            url = photoUploadDirectory.appendingPathComponent(ext.isEmpty ? "\(stem) \(n)" : "\(stem) \(n).\(ext)")
+            n += 1
+        }
+        try data.write(to: url, options: .atomic)
+        recentlyLandedFiles.insert(["id": manifest.sha256, "name": base,
+                                    "path": url.path, "size": data.count], at: 0)
+        recentlyLandedFiles = Array(recentlyLandedFiles.prefix(50))
+        return url
+    }
+
+    /// 补投：帧只保留 24 小时、blob 留 7 天——离线超过一天的 Mac 靠服务器的列表把
+    /// 漏掉的文件补回来。只认给桌面的（`to=desktop`）：自己上传给手机的产物不在其中。
+    private func pollPendingBlobs() {
+        guard isEnabled, case .signedIn = syncStore.authState, sessionKeyB64 != nil,
+              Date().timeIntervalSince(lastBlobPollAt ?? .distantPast) >= Self.blobPollInterval else { return }
+        lastBlobPollAt = Date()
+        let deviceID = syncStore.deviceID
+        let key = sessionKeyB64
+        Task { @MainActor [weak self] in
+            guard let self, let key else { return }
+            do {
+                let token = try await self.syncStore.remoteAuthToken()
+                let list = try await SyncAPIClient.remoteBlobList(
+                    baseURL: self.baseURL, accessToken: token, deviceID: deviceID, recipient: "desktop")
+                for entry in list.blobs {
+                    guard !self.blobActiveIDs.contains(entry.id),
+                          !self.receivedBlobIDs.contains(entry.id) else { continue }
+                    guard let manifest = RemoteBlobTransfer.manifest(
+                        fromEncryptedMeta: entry.meta, sessionKeyB64: key) else {
+                        // 清单都解不开：不是这把密钥加密的（旧配对留下的），这台 Mac 永远读不了——删掉
+                        try? await SyncAPIClient.remoteBlobDelete(
+                            baseURL: self.baseURL, accessToken: token, id: entry.id)
+                        continue
+                    }
+                    if let failure = RemoteBlobTransfer.claimedSizeFailure(manifest) {
+                        await self.discardBlob(id: entry.id, manifest: manifest, failure: failure)
+                        continue
+                    }
+                    self.enqueueBlob(id: entry.id, manifest: manifest)
+                }
+            } catch SyncAPIError.unauthorized {
+                // 令牌过期：链路循环会刷新，下一轮再补
+                self.lastBlobError = "unauthorized"
+            } catch {
+                self.lastBlobError = error.localizedDescription
+            }
+        }
+    }
+
+    /// 桥用：立刻补投一轮（不等 30 秒）。
+    func pollPendingBlobsNow() {
+        lastBlobPollAt = nil
+        pollPendingBlobs()
+    }
+
+    var blobStatusForBridge: [String: Any] {
+        [
+            "queued": blobQueue.count,
+            "busy": blobWorkerRunning,
+            "received": receivedBlobIDs.count,
+            "lastPollAt": lastBlobPollAt.map { ISO8601DateFormatter().string(from: $0) } ?? NSNull(),
+            "lastError": lastBlobError ?? NSNull(),
+            "landed": recentlyLandedFiles,
+        ]
     }
 
     /// 在活跃会话里打开手机选中的对话（面板同步切换到该对话）。
@@ -2714,6 +2932,11 @@ nonisolated struct RemoteInnerFrame: Codable {
     var total: Int?
     var data: String?
     var name: String?
+    /// 文件中转帧（v0.8.92 件 3，`t = "file"`）：id = 服务器上的 blob id，
+    /// name / mime / size / sha256 = 清单（内容去服务器取）。见 RemoteBlobTransfer
+    var mime: String?
+    var size: Int?
+    var sha256: String?
 }
 
 // MARK: - 记忆帧（手机拉取 Agent 记忆：画像 / 事实 / 摘要）

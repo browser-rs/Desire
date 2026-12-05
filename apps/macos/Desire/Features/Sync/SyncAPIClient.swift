@@ -357,9 +357,11 @@ nonisolated enum SyncAPIClient {
     /// 信封 `SyncEnvelope<Response>` 要求双向。
     private static func send<Response: Codable>(
         _ method: String, _ baseURL: String, _ path: String,
-        body: Data? = nil, token: String? = nil
+        body: Data? = nil, token: String? = nil,
+        timeout: TimeInterval = 20, contentType: String = "application/json"
     ) async throws -> Response {
-        let data = try await rawRequest(method, baseURL, path, body: body, token: token)
+        let data = try await rawRequest(method, baseURL, path, body: body, token: token,
+                                        timeout: timeout, contentType: contentType)
         guard let envelope = try? SyncJSON.makeDecoder().decode(SyncEnvelope<Response>.self, from: data),
               envelope.code == 0, let payload = envelope.data else {
             throw SyncAPIError.network(String(localized: "Sync server returned invalid data"))
@@ -369,19 +371,39 @@ nonisolated enum SyncAPIClient {
 
     private static func rawRequest(
         _ method: String, _ baseURL: String, _ path: String,
-        body: Data?, token: String?
+        body: Data?, token: String?,
+        timeout: TimeInterval = 20, contentType: String = "application/json"
     ) async throws -> Data {
+        let request = try makeRequest(method, baseURL, path, body: body, token: token,
+                                      timeout: timeout, contentType: contentType)
+        let (status, data) = try await perform(request)
+        if let error = responseError(status, data) { throw error }
+        return data
+    }
+
+    private static func makeRequest(
+        _ method: String, _ baseURL: String, _ path: String,
+        body: Data?, token: String?,
+        timeout: TimeInterval, contentType: String
+    ) throws -> URLRequest {
         guard let url = URL(string: baseURL + path) else {
             throw SyncAPIError.server(String(localized: "Invalid sync server address"))
         }
         var request = URLRequest(url: url)
         request.httpMethod = method
-        request.timeoutInterval = 20
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.timeoutInterval = timeout
+        if !contentType.isEmpty {
+            request.setValue(contentType, forHTTPHeaderField: "Content-Type")
+        }
         if let token {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
         request.httpBody = body
+        return request
+    }
+
+    /// 发出去：传输失败与 401 抛错，其余原样回状态码与响应体（由调用方判）。
+    private static func perform(_ request: URLRequest) async throws -> (status: Int, data: Data) {
         let data: Data
         let urlResponse: URLResponse
         do {
@@ -396,16 +418,79 @@ nonisolated enum SyncAPIClient {
                 .flatMap { $0.message }
             throw SyncAPIError.unauthorized(message: serverMessage)
         }
-        // 200 但信封 code≠0（服务端把错误塞进信封）→ 直接取 message
+        return (status, data)
+    }
+
+    /// 非 2xx 的响应 → 错误（200 但信封 code≠0 也算）；nil = 成功。
+    private static func responseError(_ status: Int, _ data: Data) -> SyncAPIError? {
         let envelope = try? SyncJSON.makeDecoder().decode(SyncEnvelope<SyncNull>.self, from: data)
         if let envelope, envelope.code != 0 {
-            throw SyncAPIError.server(envelope.message ?? String(localized: "Sync server error"))
+            return .server(envelope.message ?? String(localized: "Sync server error"))
         }
         if !(200...299).contains(status) {
-            throw SyncAPIError.server(String(localized: "Sync server error"))
+            return .server(String(localized: "Sync server error"))
         }
+        return nil
+    }
+
+    // MARK: - 远程大文件中转（v0.8.92 件 3）
+
+    struct RemoteBlobEntry: Codable {
+        var id: String
+        /// E2E 密文（base64）：清单。服务器不解读。
+        var meta: String
+        var size: Int
+        var createdAt: String?
+    }
+
+    struct RemoteBlobList: Codable {
+        var blobs: [RemoteBlobEntry]
+    }
+
+    struct RemoteBlobUploaded: Codable {
+        var id: String
+        var size: Int
+    }
+
+    /// 本人在该桌面名下给 `recipient`（desktop | controller）的、尚未落地的 blob，旧的在前。
+    static func remoteBlobList(
+        baseURL: String, accessToken: String, deviceID: String, recipient: String
+    ) async throws -> RemoteBlobList {
+        try await send("GET", baseURL, "/remote/blobs?device=\(deviceID)&to=\(recipient)", token: accessToken)
+    }
+
+    /// 下载密文（整份读进内存；上限 100MB 量级）。404 抛 `SyncBlobError.notFound`——
+    /// 调用方据此区分"服务器上已经没了"与网络问题。
+    static func remoteBlobDownload(baseURL: String, accessToken: String, id: String) async throws -> Data {
+        let request = try makeRequest("GET", baseURL, "/remote/blobs/\(id)", body: nil, token: accessToken,
+                                      timeout: 60, contentType: "")
+        let (status, data) = try await perform(request)
+        if status == 404 { throw SyncBlobError.notFound }
+        if let error = responseError(status, data) { throw error }
         return data
     }
+
+    /// 取走方落盘成功后删除（也可由上传方撤回）。
+    static func remoteBlobDelete(baseURL: String, accessToken: String, id: String) async throws {
+        _ = try await rawRequest("DELETE", baseURL, "/remote/blobs/\(id)", body: nil, token: accessToken)
+    }
+
+    /// 上传一份密文；`meta` 是清单的密文（base64）。整份放进请求体（上限 100MB 量级）。
+    static func remoteBlobUpload(
+        baseURL: String, accessToken: String, deviceID: String, recipient: String,
+        meta: String, ciphertext: Data
+    ) async throws -> RemoteBlobUploaded {
+        try await send(
+            "POST", baseURL,
+            "/remote/blobs?device=\(deviceID)&to=\(recipient)&meta=\(meta)",
+            body: ciphertext, token: accessToken,
+            timeout: 60, contentType: "application/octet-stream")
+    }
+}
+
+/// blob 调用里需要程序化区分的一种失败：服务器上已经没有这份 blob（被取走 / 过期 / 从未存在）。
+nonisolated enum SyncBlobError: Error {
+    case notFound
 }
 
 /// 信封 `data: null` 的占位可解码类型。

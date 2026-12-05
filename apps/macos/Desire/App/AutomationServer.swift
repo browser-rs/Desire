@@ -590,7 +590,9 @@ final class AutomationServer {
         ep("POST", "/selection/assist", "Run the selection in-place card once (side-model streaming; no conversation messages created)", params: ["text:string", "mode?:auto|explain|translate|dictionary"], example: #"-d '{"text":"serendipity"}'"#)
         ep("GET", "/board/gallery", "Whiteboard template gallery index (community)", params: ["baseURL?:string (default https://desire.mankong.icu/gallery/; E2E uses a fixture)"], example: "…/board/gallery")
         ep("POST", "/board/gallery/import", "Import a community template into the whiteboard", params: ["id:string", "mode?:auto|append|replace (auto = set when empty else append)", "baseURL?:string", "conversationId?:uuid"], example: #"-d '{"id":"swot"}'"#)
-        ep("GET", "/remote/status", "E2E/automation: remote state incl. active pairing code + session key (LOCAL DEV BRIDGE ONLY — never expose beyond localhost)", example: "…/remote/status")
+        ep("GET", "/remote/status", "E2E/automation: remote state incl. active pairing code + session key + this Mac's device id (LOCAL DEV BRIDGE ONLY — never expose beyond localhost)", example: "…/remote/status")
+        ep("GET", "/remote/blobs", "File relay state: queued / busy / received ids / last error / recently landed files", example: "…/remote/blobs")
+        ep("POST", "/remote/blobs/poll", "Run one catch-up poll of pending blobs now (same path as the 30s timer)", example: "-d '{}'")
         ep("POST", "/sync/domain", "Enable/disable a sync category (any SyncDomain raw value; passwords / payment_cards are off by default and bypass the settings confirmation here)", params: ["domain:string (bookmarks|quickdials|reading_list|keyboard_shortcuts|settings|…|passwords|payment_cards)", "enabled:bool"], example: #"-d '{"domain":"quickdials","enabled":false}'"#)
         ep("GET", "/search-history", "Recent search queries", params: ["count?:int"], example: "…/search-history?count=5")
         ep("POST", "/search-history/add", "Record a search", params: ["query:string", "engine?:string"], example: #"-d '{"query":"weather"}'"#)
@@ -3208,6 +3210,14 @@ case ("GET", "/state"):
                     conversationId: Self.string(query, "conversationId")))
             case ("GET", "/remote/status"):
                 return try Self.json(Self.remoteStatus())
+            case ("GET", "/remote/blobs"):
+                guard let store = AppState.live?.remoteControlStore else {
+                    return try Self.json(["error": "app state not ready"])
+                }
+                return try Self.json(store.blobStatusForBridge)
+            case ("POST", "/remote/blobs/poll"):
+                AppState.live?.remoteControlStore.pollPendingBlobsNow()
+                return try Self.json(["ok": true])
             case ("POST", "/sync/setting"):
                 return try Self.json(Self.syncSetSetting(body))
             case ("POST", "/sync/domain"):
@@ -8687,6 +8697,7 @@ case ("GET", "/agent/messages"):
             "enabled": store.isEnabled,
             "connection": store.connectionForBridge,
             "pairing": pairing,
+            "deviceID": store.deviceIDForBridge,
             "lastAckAt": store.lastAckAt.map { ISO8601DateFormatter().string(from: $0) } ?? NSNull(),
             "ackedFrames": store.ackedFrames,
             "pendingAck": store.pendingAckCountForBridge,

@@ -1813,6 +1813,22 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
     列表侧能直接过滤。
   - 冒烟 `tools/api-remote-blob-smoke.py`（30 步，集群测试库 + 临时目录：落盘字节原样、
     库里无文件名 / 内容列、下载一致、隔离、单文件与存量 413、方向过滤、删除、过期与清扫）。
+  - **Mac 端接收**（`RemoteControlStore` 的「文件中转」小节 + 纯逻辑 `RemoteBlobTransfer`，
+    harness 有 50 项）：帧 `t:"file"`（清单平铺在顶层）→ 串行队列下载 → AES-GCM 解密 →
+    与清单核对（GCM 管完整性，清单管"发送方有没有写错"）→ 落
+    `workspace/RemoteUploads/<时间戳>-<名>` → 会话备注 → `file-saved` 回执 → DELETE。
+    **失败分两类**：解不开 / 对不上 / 声称超限 / 服务器上已没了 = 永久（记进
+    `remote.receivedBlobIDs`、让服务器删、回执 `file-error`）；网络与令牌问题 = 不记不回执，
+    留给补投（回执了手机会显示失败，其实随后就成）。补投 30 秒一轮、只认 `to=desktop`、
+    清单解不开的直接删；帧触发与补投排同一条队（`blobActiveIDs` + 已处理集去重，
+    重放同一帧不重复落地）。
+  - E2E `tests/remote-blob-e2e.py`（28 步，`bash tests/run-targeted.sh remote-blob`）：
+    脚本当手机，加密走 `tools/remote-blob-fixture.swift`——**独立实现线格式、不引用 app
+    代码**，Mac 能与它互通才算两头一致。桥 `GET /remote/blobs`（队列 / 已处理 / 最近落地）、
+    `POST /remote/blobs/poll`（立刻补投一轮）、`/remote/status` 多了 `deviceID`。
+    两个踩过的：配对码是**异步签发**的，`/remote/pair` 后要轮询 `/remote/status` 等它出现；
+    查库助手把密码放进 `MYSQL_PWD` 而不是命令行——subprocess 的超时异常会把整条命令
+    （含密码）带进报错输出（三个脚本的助手都已改）。
 - **部署体系（2026-09-25，照 trove 搬）**：`docker/Dockerfile.api|Dockerfile.migrate`
   + `.dockerignore`（上下文最小化：Swift 应用目录/构建产物/秘密文件一律不进构建层）+
   `scripts/build-api.sh|build-migrate.sh|push.sh|run.sh|migrate.sh`。**部署顺序铁律**：

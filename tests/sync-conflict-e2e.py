@@ -153,12 +153,18 @@ def mysql_query(sql: str) -> str:
     user, _, password = creds.partition(":")
     hostport, _, db = hostpart.partition("/")
     host, _, port = hostport.partition(":")
-    out = subprocess.run(
-        ["mysql", "-h", host, "-P", port or "3306", "-u", user, f"-p{password}", db,
-         "--batch", "--skip-column-names", "-e", sql],
-        capture_output=True, text=True, timeout=30)
+    # 密码走 MYSQL_PWD，不上命令行：subprocess 的超时 / 非零退出异常会把整条命令
+    # （含密码）带进报错信息。失败时也只报一句不带命令行的话。
+    env = dict(os.environ, MYSQL_PWD=password)
+    try:
+        out = subprocess.run(
+            ["mysql", "-h", host, "-P", port or "3306", "-u", user, db,
+             "--batch", "--skip-column-names", "-e", sql],
+            capture_output=True, text=True, timeout=30, env=env)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("mysql timed out") from None
     if out.returncode != 0:
-        raise RuntimeError(f"mysql failed: {out.stderr.strip()}")
+        raise RuntimeError(f"mysql exited with {out.returncode}: {out.stderr.strip()[:200]}")
     return out.stdout.strip()
 
 

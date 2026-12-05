@@ -12950,6 +12950,119 @@ do {
           == "2026-11-21_10_30-IMG 1.jpg")
 }
 
+// ---------- RemoteBlobTransfer（文件中转：加解密 / 清单 / 校验 / 落盘名） ----------
+
+do {
+    let key = Data((0..<32).map { UInt8($0) }).base64EncodedString()
+    let otherKey = Data((0..<32).map { UInt8(255 - $0) }).base64EncodedString()
+    let plain = Data((0..<4096).map { UInt8(truncatingIfNeeded: $0 &* 31) })
+    func throwsFailure(_ want: RemoteBlobTransfer.Failure, _ body: () throws -> Data) -> Bool {
+        do {
+            _ = try body()
+            return false
+        } catch let failure as RemoteBlobTransfer.Failure {
+            return failure == want
+        } catch {
+            return false
+        }
+    }
+
+    // 线格式：combined = nonce(12) ‖ 密文 ‖ tag(16)，每次随机 nonce
+    let sealed = (try? RemoteBlobTransfer.seal(plain, sessionKeyB64: key)) ?? Data()
+    eq("中转：密文比明文长 nonce + tag", sealed.count, plain.count + 28)
+    let sealed2 = (try? RemoteBlobTransfer.seal(plain, sessionKeyB64: key)) ?? Data()
+    check("中转：随机 nonce（同明文两次密文不同）", sealed != sealed2)
+    eq("中转：解密往返", try? RemoteBlobTransfer.open(sealed, sessionKeyB64: key), plain as Data?)
+    check("中转：密文不含明文", sealed.range(of: plain) == nil)
+
+    // 篡改 / 截断 / 换密钥 → 认证失败；密钥形状不对 → badKey
+    var tampered = sealed
+    tampered[13] ^= 0xFF
+    check("中转：密文被改一个字节即拒绝",
+          throwsFailure(.decryptFailed) { try RemoteBlobTransfer.open(tampered, sessionKeyB64: key) })
+    check("中转：截断的密文拒绝",
+          throwsFailure(.decryptFailed) { try RemoteBlobTransfer.open(sealed.prefix(20), sessionKeyB64: key) })
+    check("中转：别的会话密钥解不开",
+          throwsFailure(.decryptFailed) { try RemoteBlobTransfer.open(sealed, sessionKeyB64: otherKey) })
+    check("中转：密钥长度不对 → badKey", throwsFailure(.badKey) {
+        try RemoteBlobTransfer.seal(plain, sessionKeyB64: Data(repeating: 1, count: 16).base64EncodedString())
+    })
+    check("中转：密钥不是 base64 → badKey",
+          throwsFailure(.badKey) { try RemoteBlobTransfer.seal(plain, sessionKeyB64: "not base64!") })
+
+    // 清单：meta 往返、换密钥 nil、库里那份不含明文
+    let manifest = RemoteBlobTransfer.Manifest(
+        name: "报告.pdf", mime: "application/pdf", size: plain.count, sha256: RemoteBlobTransfer.sha256Hex(plain))
+    let meta = RemoteBlobTransfer.encryptedManifest(manifest, sessionKeyB64: key) ?? ""
+    check("中转：meta 是 base64", Data(base64Encoded: meta) != nil)
+    eq("中转：清单从 meta 解回", RemoteBlobTransfer.manifest(fromEncryptedMeta: meta, sessionKeyB64: key), manifest)
+    check("中转：别的密钥解不开 meta",
+          RemoteBlobTransfer.manifest(fromEncryptedMeta: meta, sessionKeyB64: otherKey) == nil)
+    check("中转：坏 meta 不崩", RemoteBlobTransfer.manifest(fromEncryptedMeta: "not base64 !!", sessionKeyB64: key) == nil)
+    check("中转：meta 的字节里找不到文件名",
+          !(String(data: Data(base64Encoded: meta) ?? Data(), encoding: .utf8) ?? "").contains("报告"))
+
+    eq("中转：SHA-256 已知向量", RemoteBlobTransfer.sha256Hex(Data("abc".utf8)),
+       "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+
+    // 校验：一致 / 大小不符 / SHA 不符 / 空 / 没声称的只比另一个
+    func m(_ size: Int, _ sha: String) -> RemoteBlobTransfer.Manifest {
+        RemoteBlobTransfer.Manifest(name: "a", mime: "", size: size, sha256: sha)
+    }
+    check("中转：明文与清单一致", RemoteBlobTransfer.verify(plain, against: manifest) == nil)
+    eq("中转：大小不符 → mismatch", RemoteBlobTransfer.verify(plain, against: m(plain.count + 1, "")), .mismatch)
+    eq("中转：SHA 不符 → mismatch",
+       RemoteBlobTransfer.verify(plain, against: m(plain.count, String(repeating: "0", count: 64))), .mismatch)
+    eq("中转：空文件 → empty", RemoteBlobTransfer.verify(Data(), against: m(0, "")), .empty)
+    check("中转：没声称大小、SHA 对也算一致",
+          RemoteBlobTransfer.verify(plain, against: m(0, manifest.sha256)) == nil)
+    check("中转：没算 SHA、大小对也算一致", RemoteBlobTransfer.verify(plain, against: m(plain.count, "")) == nil)
+    check("中转：SHA 大小写不敏感",
+          RemoteBlobTransfer.verify(plain, against: m(plain.count, manifest.sha256.uppercased())) == nil)
+    eq("中转：声称的大小超上限 → tooLarge（下载前就拦）",
+       RemoteBlobTransfer.claimedSizeFailure(m(RemoteBlobTransfer.maxIncomingBytes + 1, "")),
+       .tooLarge(RemoteBlobTransfer.maxIncomingBytes + 1))
+    check("中转：声称大小合法 → 不拦", RemoteBlobTransfer.claimedSizeFailure(manifest) == nil)
+    check("中转：发送上限给 nonce + tag 留了余量",
+          RemoteBlobTransfer.maxOutgoingBytes + 28 <= 100 * 1024 * 1024)
+
+    // 业务帧 `t = "file"`：清单平铺在顶层
+    let frame = RemoteBlobTransfer.FileFrame(id: "0123456789abcdef0123456789abcdef", manifest: manifest)
+    eq("中转：帧的 t", frame.wire["t"] as? String, "file")
+    eq("中转：帧带 blob id", frame.wire["id"] as? String, "0123456789abcdef0123456789abcdef")
+    eq("中转：帧平铺清单（名）", frame.wire["name"] as? String, manifest.name)
+    eq("中转：帧平铺清单（大小）", frame.wire["size"] as? Int, manifest.size)
+    eq("中转：帧平铺清单（SHA）", frame.wire["sha256"] as? String, manifest.sha256)
+
+    // blob id 的形状
+    check("中转：id 认 32 位小写十六进制", RemoteBlobTransfer.isBlobID("0123456789abcdef0123456789abcdef"))
+    for bad in ["", "0123456789ABCDEF0123456789ABCDEF", "../../etc/passwd", "0123456789abcdef0123456789abcde",
+                "0123456789abcdef0123456789abcdef0", "0123456789abcdef0123456789abcdeg"] {
+        check("中转：id 拒绝 \(bad.debugDescription)", !RemoteBlobTransfer.isBlobID(bad))
+    }
+
+    // 落盘名：路径穿越 / 控制字符 / 默认名按 MIME / 保扩展名 / 时间戳前缀
+    func name(_ raw: String, _ mime: String = "") -> String {
+        RemoteBlobTransfer.sanitizedBaseName(raw, mime: mime)
+    }
+    eq("中转：只留最后一段文件名", name("../../etc/passwd"), "passwd")
+    eq("中转：反斜杠与控制字符剔除", name("C:\\tmp\\a\u{0}b.txt"), "Ctmpab.txt")
+    eq("中转：空名按 MIME 给默认", name("   ", "application/pdf"), "file.pdf")
+    eq("中转：点与点点不算名字", name(" .. ", "image/png"), "file.png")
+    eq("中转：没有 MIME 给 bin", name(""), "file.bin")
+    eq("中转：Word 的 MIME", RemoteBlobTransfer.fileExtension(forMIME: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"), "docx")
+    eq("中转：表格的 MIME", RemoteBlobTransfer.fileExtension(forMIME: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"), "xlsx")
+    eq("中转：音频 MPEG", RemoteBlobTransfer.fileExtension(forMIME: "audio/mpeg"), "mp3")
+    eq("中转：QuickTime", RemoteBlobTransfer.fileExtension(forMIME: "video/quicktime"), "mov")
+    eq("中转：不认识的 MIME", RemoteBlobTransfer.fileExtension(forMIME: "application/x-whatever"), "bin")
+    let longName = String(repeating: "a", count: 200) + ".pdf"
+    check("中转：过长保住扩展名", name(longName).hasSuffix(".pdf") && name(longName).count <= 121)
+    eq("中转：落盘名带时间戳前缀",
+       RemoteBlobTransfer.landingName(m(1, ""), stamp: "2026-12-05_10_00"), "2026-12-05_10_00-a")
+    check("中转：落盘名里没有路径分隔符",
+          !RemoteBlobTransfer.landingName(.init(name: "a/b\\c.pdf", mime: "", size: 1, sha256: ""), stamp: "s").contains("/"))
+}
+
 // ---------- SyncDomainHealth（同步完整性派生） ----------
 
 do {

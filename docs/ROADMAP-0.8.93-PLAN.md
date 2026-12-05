@@ -178,7 +178,8 @@
 | 1 远程大负载收口 | `1542a9fc` | harness 4900/0（帧预算）；`remote-preview-e2e.py` **40/40**（236KB PDF / 1.3MB PNG / 62KB 文本经 blob 取回 SHA 一致；40KB 帧被拦并回错）；Debug clean 零警告；iOS 模拟器构建零警告 |
 | 3 客户端墓碑清理 | `4b81c6fa`（与件 2 同一提交，文件交叉） | harness 新增 16 项；各 Store 加载点接线；Debug clean 零警告 |
 | 2 白板图片跨设备 | `4b81c6fa` | harness 新增 24 项；`whiteboard-image-e2e.py` **12/12**（两台顺序实例：字节一致、>2MB 占位、无重复 blob）；真库冒烟 32/32（新增 to=sync 两条） |
-| 4 套件内借用前台 | 部分：无头档结论已写入 AGENTS | **欠账**：execution-e2e 等套件内部的 `with_foreground()` 改造未做（需整段跑那套 15 分钟用例验证，本版没跑） |
+| 4 套件内借用前台 | `05b12442` | 无头档结论落档；execution-e2e 的 MUSCLE12 改为借用-归还并实跑 **30 项全过**。**欠账**：套件入口仍要求激活（多数块靠指针输入），按块 manifest 未做——不整段借 |
+| 补强：整份产物下发 | `780110cc` | `artifactFile` → blob → 手机解密校验后交系统面板；预览 E2E 扩到 **44/44**（236KB PDF 逐字节一致、文件夹与索引外被拒）；iOS 模拟器构建零警告 |
 | 5 DevTools 2.0 决策稿 | `docs/DEVTOOLS2-DECISION.md` | 只出结论：A（isInspectable + 入口）+ C（Console 增强）可行，自绘 2.0 不做；落地切片留待下一版 |
 
 **踩到的**：白板图片上传被"必须配对"挡下（`to=sync` 是账号级，已放行）；补图后不写缓存

@@ -340,8 +340,10 @@ Features/Bookmarks/
   AX 按下、菜单）全部依赖 WindowServer 与窗口层——"无头"只能靠私有 CGSSetBackgroundEventMask
   类似的接口或虚拟显示，代价与稳定性不成立；现有替代已经够用：实例默认后台启动、
   `with_foreground()` 按需借用（`tests/e2e_guard.py`），SI 层探针用 `CGWindowList` +
-  `/panel/snapshot`（离屏渲染，不需要屏幕录制）。**套件内部的逐步改造仍是欠账**：目前只有
-  运行器边界与 focus-loan 用 `with_foreground()`；execution-e2e 的新窗用例整段要求前台。
+  `/panel/snapshot`（离屏渲染，不需要屏幕录制）。**落地**：运行器边界、focus-loan、
+  execution-e2e 的 MUSCLE12（归档恢复到新窗：借到前台跑完再归还，30 项验证过）都用
+  `with_foreground()`；但 execution-e2e 的**入口**仍要求实例已激活——那套里多数块靠指针
+  输入（拖拽/右键/菜单），按块拆"需要前台"的清单（manifest）是剩下的欠账，别整段借。
 - **测试实例一退出，前台会自动切回安装版**（2026-12-05 实测，Release 口径的 perf-probe）：
   测试实例经桥退出后系统把安装版设为前台，**1.8 秒后安装版经"退出"菜单动作退出了**
   （安装版日志 `perform action for menu item → terminate:`——是用户输入，不是脚本发的，

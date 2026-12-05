@@ -8637,13 +8637,11 @@ case ("GET", "/agent/messages"):
                 uniqueKeysWithValues: SyncDomain.allCases.map { ($0.rawValue, app.syncStore.isEnabled($0)) }
             ),
             "cursors": cursors,
-            "pendingDeletions": [
-                "bookmarks": app.bookmarkStore.pendingDeletions.count,
-                "quickdials": app.quickDialStore.pendingDeletions.count,
-                "reading_list": app.readingListStore.pendingDeletions.count,
-                "history": app.historyStore.pendingDeletions.count,
-                "ebooks": EbookSyncStore.shared.pendingBookmarkDeletions.count,
-            ],
+            // 全 15 域（v0.8.94 件 5：此前只列 5 个旧域）；pruned 是**累计**裁剪数。
+            "pendingDeletions": Dictionary(
+                uniqueKeysWithValues: store.pendingTombstoneCounts.map { ($0.key.rawValue, $0.value) }
+            ),
+            "prunedDeletions": SyncRetentionLog.counts(),
             "ebooks": [
                 "orphanBooks": EbookSyncStore.shared.orphanBooks.count,
                 "orphanBookmarks": EbookSyncStore.shared.orphanBookmarks.values

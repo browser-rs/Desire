@@ -17570,6 +17570,17 @@ eq("更新版本：解析 v 前缀", UpdateVersion.components("v0.8.94"), [0, 8,
 eq("更新版本：解析构建后缀", UpdateVersion.components("0.8.94+12"), [0, 8, 94])
 check("更新版本：解析非数字", UpdateVersion.components("v1.x") == nil)
 
+// ---------- 墓碑裁剪的累计记录（v0.8.94）----------
+
+var pruneRecords: [(String, Int)] = []
+let previousPruneHook = SyncRetention.onPrune
+SyncRetention.onPrune = { pruneRecords.append(($0, $1)) }
+let pruneInput = ["a": Date(timeIntervalSince1970: 0)]
+let pruneOutput = SyncRetention.prune(pruneInput, domain: "bookmarks")
+SyncRetention.onPrune = previousPruneHook
+eq("墓碑裁剪：回调带域与条数", pruneRecords.map { "\($0.0):\($0.1)" }, ["bookmarks:1"])
+eq("墓碑裁剪：返回被裁条数", pruneOutput.droppedCount, 1)
+
 // ---------- 白板图片引用（v0.8.94）----------
 
 let boardRef = WhiteboardSync.BlobRef(blob: "a", sizeBytes: 10, uploadedAt: 1_000)

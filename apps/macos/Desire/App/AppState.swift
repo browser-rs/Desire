@@ -74,6 +74,8 @@ class AppState: ObservableObject {
             passwordStore: { privacyState.passwordStore }
         )
         lap("SyncStore")
+        // 墓碑裁剪的累计审计（v0.8.94 件 5）：把每次裁剪的条数按域记进偏好。
+        SyncRetentionLog.install()
         remoteControlStore = RemoteControlStore(syncStore: syncStore)
         lap("RemoteControlStore")
         Self.live = self

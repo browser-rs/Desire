@@ -988,7 +988,7 @@ final class SyncStore: ObservableObject {
         if !skillStateLoaded {
             var loaded = DiskStore.load(SkillSyncState.self, key: skillStateKey) ?? SkillSyncState()
             // 删除墓碑按时长/条数裁剪（v0.8.93 件 3）：与其余同步域同一口径
-            let pruned = SyncRetention.prune(loaded.deletions.mapValues { Date(timeIntervalSince1970: $0) })
+            let pruned = SyncRetention.prune(loaded.deletions.mapValues { Date(timeIntervalSince1970: $0) }, domain: SyncDomain.agentSkills.rawValue)
             loaded.deletions = pruned.kept.mapValues { $0.timeIntervalSince1970 }
             skillState = loaded
             skillStateLoaded = true

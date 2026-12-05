@@ -85,7 +85,7 @@ class QuickDialStore: ObservableObject {
         if let decoded = DiskStore.load([QuickDial].self, key: storageKey) {
             dials = normalizeTimestamps(decoded)
             pendingDeletions = SyncRetention.prune(
-                DiskStore.load([UUID: Date].self, key: deletionsKey) ?? [:]).kept
+                DiskStore.load([UUID: Date].self, key: deletionsKey) ?? [:], domain: SyncDomain.quickDials.rawValue).kept
             dedupeByURL()
             return
         }
@@ -133,7 +133,7 @@ class QuickDialStore: ObservableObject {
             dials = normalizeTimestamps(defaultDials)
         }
         pendingDeletions = SyncRetention.prune(
-            DiskStore.load([UUID: Date].self, key: scopedDeletionsKey) ?? [:]).kept
+            DiskStore.load([UUID: Date].self, key: scopedDeletionsKey) ?? [:], domain: SyncDomain.quickDials.rawValue).kept
         dedupeByURL()
     }
 

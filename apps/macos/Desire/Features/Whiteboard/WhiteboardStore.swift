@@ -50,7 +50,7 @@ final class WhiteboardStore: ObservableObject {
         if let saved = DiskStore.load(StorageV2.self, key: Self.storageKeyV2) {
             boardsByConversation = saved.boards
             updatedTimes = saved.times
-            pendingDeletions = SyncRetention.prune(saved.pendingDeletions).kept
+            pendingDeletions = SyncRetention.prune(saved.pendingDeletions, domain: SyncDomain.whiteboard.rawValue).kept
             insertionOrder = Array(saved.boards.keys)
         } else if let legacy = DiskStore.load([String: WhiteboardSpec].self, key: Self.storageKey) {
             boardsByConversation = legacy

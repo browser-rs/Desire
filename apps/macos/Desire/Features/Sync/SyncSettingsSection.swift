@@ -467,7 +467,8 @@ struct SyncSettingsSection: View {
     private func syncSection(_ account: String) -> some View {
         SettingsSection(
             title: "Sync",
-            subtitle: "Changes sync within seconds. A full check runs every 5 minutes.",
+            subtitle: "Changes sync within seconds. A full check runs every 5 minutes. "
+                + "Deletion records are pruned after 90 days (max 2,000 per domain).",
             icon: "arrow.triangle.2.circlepath"
         ) {
             VStack(spacing: 0) {

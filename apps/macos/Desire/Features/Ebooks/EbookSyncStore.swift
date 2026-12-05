@@ -17,7 +17,10 @@ final class EbookSyncStore: ObservableObject {
     private let orphanBookmarksKey = "ebooks.sync.orphanBookmarks"
 
     private init() {
-        pendingBookmarkDeletions = DiskStore.load([String: Date].self, key: pendingKey) ?? [:]
+        let loaded: [String: Date] = DiskStore.load([String: Date].self, key: pendingKey) ?? [:]
+        // v0.8.94 件 5：这个域此前是唯一漏掉的落盘墓碑（只增不减）。
+        pendingBookmarkDeletions = SyncRetention.prune(
+            loaded, domain: SyncDomain.ebooks.rawValue).kept
         orphanBooks = DiskStore.load([String: EbookSyncBookPayload].self,
                                      key: orphanBooksKey) ?? [:]
         orphanBookmarks = DiskStore.load([String: [EbookSyncBookmarkPayload]].self,

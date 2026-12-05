@@ -28,7 +28,7 @@ final class PaymentCardStore: ObservableObject {
             stamped = true
         }
         pendingDeletions = SyncRetention.prune(
-            DiskStore.load([String: Date].self, key: Self.deletionsKey) ?? [:]).kept
+            DiskStore.load([String: Date].self, key: Self.deletionsKey) ?? [:], domain: SyncDomain.paymentCards.rawValue).kept
         if stamped { save() }
     }
 

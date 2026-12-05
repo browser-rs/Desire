@@ -30,7 +30,7 @@ final class JobStore: ObservableObject {
         jobs = DiskStore.load([JobRecord].self, key: Self.storageKey) ?? []
         let entries = DiskStore.load([SyncTombstoneEntry].self, key: Self.tombstoneKey) ?? []
         pendingDeletions = SyncRetention.prune(
-            Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0.at) })).kept
+            Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0.at) }), domain: SyncDomain.jobs.rawValue).kept
     }
 
     // MARK: - 同步（v0.8.10 第十二域）

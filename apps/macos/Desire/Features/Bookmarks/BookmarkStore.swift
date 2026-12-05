@@ -265,7 +265,7 @@ class BookmarkStore: ObservableObject {
         if let decoded = DiskStore.load([Bookmark].self, key: saveKey) {
             bookmarks = normalizeTimestamps(decoded)
             pendingDeletions = SyncRetention.prune(
-                DiskStore.load([UUID: Date].self, key: deletionsKey) ?? [:]).kept
+                DiskStore.load([UUID: Date].self, key: deletionsKey) ?? [:], domain: SyncDomain.bookmarks.rawValue).kept
             rebuildURLIndex()
             return
         }
@@ -291,7 +291,7 @@ class BookmarkStore: ObservableObject {
         scopeID = profileID
         bookmarks = normalizeTimestamps(DiskStore.load([Bookmark].self, key: scopedKey) ?? [])
         pendingDeletions = SyncRetention.prune(
-            DiskStore.load([UUID: Date].self, key: scopedDeletionsKey) ?? [:]).kept
+            DiskStore.load([UUID: Date].self, key: scopedDeletionsKey) ?? [:], domain: SyncDomain.bookmarks.rawValue).kept
         rebuildURLIndex()
     }
 

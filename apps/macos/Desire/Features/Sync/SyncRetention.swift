@@ -17,13 +17,18 @@ nonisolated enum SyncRetention {
     static let maxAgeDays = 90
     static let maxEntries = 2000
 
+    /// 裁剪记录回调（v0.8.94 件 5）：应用启动时由 `SyncRetentionLog` 注册，把
+    /// "本轮裁掉了多少条"累计进偏好；harness 不注册 → 不写任何偏好。
+    nonisolated(unsafe) static var onPrune: ((String, Int) -> Void)?
+
     /// 裁剪一组墓碑：先按时间（早于 cutoff 的丢），再按条数（保留最新的 N 条）。
     /// `now` 可注入，便于测试。并列时刻按 id 字符串倒序保留（确定性）。
     static func prune<ID: Hashable>(
         _ deletions: [ID: Date],
         now: Date = Date(),
         maxAgeDays: Int = maxAgeDays,
-        maxEntries: Int = maxEntries
+        maxEntries: Int = maxEntries,
+        domain: String? = nil
     ) -> (kept: [ID: Date], droppedCount: Int) {
         guard !deletions.isEmpty else { return ([:], 0) }
         var dropped = 0
@@ -46,6 +51,9 @@ nonisolated enum SyncRetention {
             }
             dropped += ordered.count - maxEntries
             live = Dictionary(uniqueKeysWithValues: ordered.prefix(maxEntries).map { ($0.key, $0.value) })
+        }
+        if let domain, dropped > 0 {
+            onPrune?(domain, dropped)
         }
         return (live, dropped)
     }

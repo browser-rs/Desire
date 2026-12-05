@@ -331,6 +331,17 @@ HTTP CONNECT 代理，开启后导航到本地 fixture，代理日志里出现�
 - 发版矩阵 = `run.sh` + `release-smoke.py` + 当版定向检查；全量只在点名时跑。
 - CHANGELOG 只走 `scripts/changelog.py`；发版只在用户说"发"时触发。
 
+## 最终闸门（2026-12-06 实测）
+
+- harness **5015/0**；Debug clean 与 Release clean **零警告**。
+- 定向：`update-e2e` **43/43**、`webapp-launcher` **17/17**、`site-js` **9/9**、
+  `proxy` **5/5**、`videopro-subtitles` **9/9**、`sync-promotion` **15/15**
+  （本地 API + 专用库 + 双设备）；真实发布包演练 **8/8**。
+- 用户基线未变（`aiActiveProfileID`、钥匙串 212 条）；无残留测试进程/端口。
+- 待你：① 目测地址栏背景（已改）与中文界面抽查；② 语言包下载同意后跑真转写
+  （`POST /videopro/transcribe`）；③ perf-probe（Release）/ MUSCLE12 / 提醒日历
+  TCC 四块复测；④ 说"发"。
+
 ## 实施记录（2026-12-06，分支 `feat/v0.8.95`，只提交不推送）
 
 | 件 | 提交 | 验证 |

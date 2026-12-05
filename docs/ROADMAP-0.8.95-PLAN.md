@@ -108,6 +108,9 @@
   "同证书装得上 / 异证书被拒"用的是临时钥匙串里现做的两张自签测试证书。
   **真实的发布证书 + CI 产的差量包从没在客户端上跑过**——CI 里只回放了 python
   侧的自检（`scripts/build-update-delta.py`）。
+- 2026-12-06 v0.8.94 发布产出了**首个真实差量包**：v0.8.93→v0.8.94 arm64
+  **4.7MB** / x86_64 5.6MB（全量 56.8 / 58.9MB，约 8–10%）——python 回放自检通过，
+  客户端在真实包上的路径仍未跑过。
 
 **增量**
 
@@ -332,5 +335,5 @@ HTTP CONNECT 代理，开启后导航到本地 fixture，代理日志里出现�
 
 | 件 | 提交 | 验证 |
 |---|---|---|
-| 1 推广位同步 | 本批 | 删除记墓碑（九个删除函数里**七个**同步实体：目标/帖子/账号/实验/互动/战役/竞品源；经验与提及源本版不同步）并落盘 `promotion.deletions`，加载时按 90 天 / 2000 条裁剪；清账改成按本机真实 id 的 HMAC 对账（旧版是空密钥 + 二次 HMAC，永远对不上）；目标/账号/竞品源加 `updatedAt`（缺键回落 `createdAt`，旧数据不丢）；远端删除不回推墓碑、远端修改晚于删除才复活；`collectPromotion` 不再对同一 id 同时推实体与墓碑。harness **4965/0**（新增 15 项：戳回落/往返、墓碑记-清-复活、与统一裁剪衔接）；跨重启断言：删目标 → 优雅退出 → 重启 → `/sync/status.pendingDeletions.promotion == 1`、`promotion.deletions.json` 落盘；Debug clean 零警告；桥新增 `POST /promotion/goal/active`（E2E 用）；`sync-conflict-e2e.py --domain promotion` 已写并登记 `sync-promotion`（需要本地 API，待跑） |
+| 1 推广位同步 | 本批 | 删除记墓碑（九个删除函数里**七个**同步实体：目标/帖子/账号/实验/互动/战役/竞品源；经验与提及源本版不同步）并落盘 `promotion.deletions`，加载时按 90 天 / 2000 条裁剪；清账改成按本机真实 id 的 HMAC 对账（旧版是空密钥 + 二次 HMAC，永远对不上）；目标/账号/竞品源加 `updatedAt`（缺键回落 `createdAt`，旧数据不丢）；远端删除不回推墓碑、远端修改晚于删除才复活；`collectPromotion` 不再对同一 id 同时推实体与墓碑。**E2E 抓到的第二处**：服务端墓碑 `payload` 为 NULL，而 `applyPromotion` 只看带载荷的条目——远端删除整条被跳过；改成先按 HMAC 反查本机实体应用墓碑（LWW：本机更新更晚则保留）。**同一缺陷类一并收**：`applyJobs` / `applyExcerpts` / `applyClipboard` 也是 payload-first，远端删除同样不生效，已按同一模式修。harness **4965/0**（新增 15 项：戳回落/往返、墓碑记-清-复活、与统一裁剪衔接）；跨重启断言：删目标 → 优雅退出 → 重启 → `/sync/status.pendingDeletions.promotion == 1`、`promotion.deletions.json` 落盘；**双设备 E2E 15/15**（专用库 + 本地 API：A 建 → B 拉、B 改状态 → A 跟随、A 删 → B 删且不回推、B 重启不复活）；Debug clean 零警告；桥新增 `POST /promotion/goal/active`；`sync-conflict-e2e.py --domain promotion` 登记 `sync-promotion` |
 | 8 AGENTS 订正 | 本批 | 凭据条目改成硬化规则（不 cat/grep/sed 清单、进程内解析、连接串只经环境变量、用完删目录并核对服务端）；`WebExtensionRegistry` 标注 2026-12-06 已删除 |

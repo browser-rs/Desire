@@ -1778,11 +1778,11 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
     第二个根因）。远程关闭后不广播：`setEnabled(false)` 拆 WS + 停链路循环，
     push/pull 均有 isEnabled 守卫（最多一帧在途）。
 - **远程大文件中转 blob（2026-12-05，v0.8.92 件 3 后端）**：帧通道单帧 ≤32KB，任意
-  文件走 `POST /remote/blobs?device=&meta=`（请求体 = E2E 密文原样；`meta` = 同一把
+  文件走 `POST /remote/blobs?device=&to=&meta=`（请求体 = E2E 密文原样；`meta` = 同一把
   会话密钥加密的文件名 / MIME / SHA-256，**服务器两者都不解读**）→ `{id, size}`，id 放进
-  业务帧告诉对端去取；`GET /remote/blobs?device=` 列表（补投：帧留 24 小时、blob 留
+  业务帧告诉对端去取；`GET /remote/blobs?device=&to=` 列表（补投：帧留 24 小时、blob 留
   7 天）、`GET|DELETE /remote/blobs/{id}`、`POST /remote/blobs/cleanup`。迁移 `0023`
-  （`remote_blobs`：只有 id / 账号 / 桌面设备 / meta 密文 / size / 过期时间），文件落
+  （`remote_blobs`：只有 id / 账号 / 桌面设备 / 收件方 / meta 密文 / size / 过期时间），文件落
   `DESIRE_REMOTE_BLOB_DIR/<user_id>/<id 前两位>/<id>`；限额与保留期见
   `docs/OPS-SYNC-DEPLOY.md`。设计上定下的几条：
   - **流式落盘、超限即断**：handler 直接取 `Body` 流式写 `.part`（axum 的
@@ -1794,9 +1794,13 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
     症状却是客户端的 Broken pipe）：必须 `CAST(COALESCE(SUM(size), 0) AS SIGNED)`，
     `sync_service` / `demo_service` 一直这么写，新代码照抄。
   - 路径参数只认 32 位小写十六进制（uuid simple），**绝不拿用户输入拼路径**；未配对的
-    设备 403、空体 / 非法 id / 超长 meta 422；按账号隔离（别人的 id 一律 404）。
-  - 冒烟 `tools/api-remote-blob-smoke.py`（26 步，集群测试库 + 临时目录：落盘字节原样、
-    库里无文件名 / 内容列、下载一致、隔离、单文件与存量 413、删除、过期与清扫）。
+    设备 403、空体 / 非法 id / 超长 meta / 非法收件方 422；按账号隔离（别人的 id 一律 404）。
+  - **收件方是服务器记的一列**（`to=desktop|controller`，缺省 desktop），列表按它过滤：
+    两个方向共用同一张表，Mac 补投时只认给自己的——否则自己上传给手机的产物会被当成
+    "手机发来的文件"再落地一遍。方向不放进密文 meta 里让客户端下载后再判，就是为了
+    列表侧能直接过滤。
+  - 冒烟 `tools/api-remote-blob-smoke.py`（30 步，集群测试库 + 临时目录：落盘字节原样、
+    库里无文件名 / 内容列、下载一致、隔离、单文件与存量 413、方向过滤、删除、过期与清扫）。
 - **部署体系（2026-09-25，照 trove 搬）**：`docker/Dockerfile.api|Dockerfile.migrate`
   + `.dockerignore`（上下文最小化：Swift 应用目录/构建产物/秘密文件一律不进构建层）+
   `scripts/build-api.sh|build-migrate.sh|push.sh|run.sh|migrate.sh`。**部署顺序铁律**：

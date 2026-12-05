@@ -123,9 +123,10 @@ def mysql(sql):
     return out.stdout.strip()
 
 
-def upload(token, device, size, meta=META_B64):
+def upload(token, device, size, meta=META_B64, to=None):
     payload = os.urandom(size)          # 站在 E2E 密文的位置：服务端只当不透明字节
-    status, _, body = raw("POST", f"/remote/blobs?device={device}&meta={meta}", payload, token)
+    query = f"device={device}&meta={meta}" + (f"&to={to}" if to else "")
+    status, _, body = raw("POST", f"/remote/blobs?{query}", payload, token)
     # 服务端提前拒绝时连接会先断（Broken pipe）：此时读到的是那个早到的响应，照样解析。
     try:
         parsed = json.loads(body.decode()) if body else {}
@@ -191,6 +192,17 @@ def main():
         status, _, _ = raw("GET", f"/remote/blobs/{blob1}", None, token_b)
         ok("按账号隔离：另一个账号下载 → 404", status == 404, f"status={status}")
 
+        # 方向：Mac 上传给手机的产物（to=controller）不在"给 Mac 的"补投列表里
+        status, meta3, _, why = upload(token_a, device, 2048, to="controller")
+        blob3 = meta3.get("id", "")
+        ok("to=controller 上传成功", status == 200 and len(blob3) == 32, f"status={status} {why}")
+        status, listed_c = call("GET", f"/remote/blobs?device={device}&to=controller", None, token_a)
+        status, listed_d = call("GET", f"/remote/blobs?device={device}", None, token_a)
+        ok("to=controller 的列表里有它、给 Mac 的列表里没有",
+           [row.get("id") for row in data_of(listed_c).get("blobs") or []] == [blob3]
+           and [row.get("id") for row in data_of(listed_d).get("blobs") or []] == [blob1])
+        call("DELETE", f"/remote/blobs/{blob3}", None, token_a)
+
         # 单文件超限：413，且目录里不留 .part 残件
         status, _, _, why = upload(token_a, device, 6 * MB + 1)
         ok("超过单文件上限 → 413", status == 413, f"status={status} {why}")
@@ -241,6 +253,10 @@ def main():
         ok("列表缺 device → 422", status == 422, f"status={status}")
         status, _, _, why = upload(token_a, device, 16, meta="x" * 2000)
         ok("meta 超长 → 422", status == 422, f"status={status} {why}")
+        status, _, _, why = upload(token_a, device, 16, to="phone")
+        ok("非法收件方 → 422", status == 422, f"status={status} {why}")
+        status, _ = call("GET", f"/remote/blobs?device={device}&to=phone", None, token_a)
+        ok("列表的非法收件方 → 422", status == 422, f"status={status}")
     finally:
         if DATABASE_URL:
             try:

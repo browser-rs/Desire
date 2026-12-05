@@ -15,7 +15,7 @@
 | 查询索引审计（v0.8.38） | **0020** query_indexes | 同步拉取复合游标索引、remote inbox device/id 与 created_at 索引 |
 | API 账号安全与运营面（v0.8.80） | **0021** session_versions_audit_quota | users/devices token_version、恢复码列、audit_events、sync_quota_daily；`sync_history_items.domain` 加宽到 64 并把误落 `sync_items` 的 `history@<uuid>` 搬进历史表 |
 | API 存储上限与可信来源（v0.8.81 批 1） | **0022** sync_user_storage | 按用户同步存储字节计数（含历史表回填），push 事务内锁行/超限拒绝；配合 `DESIRE_API_TRUST_PROXY` / `DESIRE_API_USER_STORAGE_BYTES` |
-| 远程大文件中转（v0.8.92 件 3） | **0023** remote_blobs | 手机 ↔ Mac 的 blob 中转表：只有 id / 账号 / 桌面设备 / 元信息密文 / 大小 / 过期时间，**没有内容列也没有文件名**；文件落 `DESIRE_REMOTE_BLOB_DIR`（**新增一块服务器存储面：磁盘、备份、清理都要跟上**，多实例必须共享卷）。配合 `DESIRE_REMOTE_BLOB_*` |
+| 远程大文件中转（v0.8.92 件 3） | **0023** remote_blobs | 手机 ↔ Mac 的 blob 中转表：只有 id / 账号 / 桌面设备 / 收件方 / 元信息密文 / 大小 / 过期时间，**没有内容列也没有文件名**；文件落 `DESIRE_REMOTE_BLOB_DIR`（**新增一块服务器存储面：磁盘、备份、清理都要跟上**，多实例必须共享卷）。配合 `DESIRE_REMOTE_BLOB_*` |
 
 ## 部署机步骤
 
@@ -43,7 +43,7 @@ cd <repo> && git pull
 | `DESIRE_REMOTE_BLOB_QUOTA_BYTES` | `1073741824` | 每账号 blob 存量上限；`0` = 不限。 |
 | `DESIRE_REMOTE_BLOB_TTL_HOURS` | `168` | 保留小时数。过期回收是惰性的（每次上传前清本账号的），没有常驻任务；需要手工清就调 `POST /remote/blobs/cleanup`。 |
 
-验证：`python3 tools/api-remote-blob-smoke.py`（26 步；磁盘与查库断言需要 `DESIRE_REMOTE_BLOB_DIR` / `DATABASE_URL`）。
+验证：`python3 tools/api-remote-blob-smoke.py`（30 步；磁盘与查库断言需要 `DESIRE_REMOTE_BLOB_DIR` / `DATABASE_URL`）。
 
 ## 部署后验证（真端点）
 

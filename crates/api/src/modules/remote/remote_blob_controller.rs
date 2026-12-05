@@ -27,12 +27,13 @@ fn blob_root(state: &AppState) -> &FsPath {
   FsPath::new(&state.config.remote_blob_dir)
 }
 
-/// POST /remote/blobs?device=<desktop_device_id>&meta=<E2E 密文>
+/// POST /remote/blobs?device=<desktop_device_id>&to=<desktop|controller>&meta=<E2E 密文>
 /// 上传一个大文件：请求体是 E2E 密文的原样字节，`meta` 是同一把会话密钥加密的
 /// 元信息（文件名 / MIME / SHA-256）。服务器两者都不解读，只记大小。
 ///
 /// 流式落盘、边写边计数：超过单文件上限或账号存量上限立即中断并删残件（413）。
-/// 配对过的两端都能传（手机发文件给 Mac，Mac 给手机发产物预览）。响应 `{id, size}`，
+/// 配对过的两端都能传（手机发文件给 Mac，Mac 给手机发产物预览）。`to` = 这份 blob
+/// 给谁（缺省 desktop）：收件方靠它在列表里只看到给自己的。响应 `{id, size}`，
 /// id 放进业务帧告诉对端去取。
 #[utoipa::path(post, path = "/remote/blobs", tag = "remote", responses((status = 200)))]
 pub async fn upload(
@@ -48,6 +49,10 @@ pub async fn upload(
   let meta = params.get("meta").cloned().unwrap_or_default();
   if meta.len() > META_MAX_CHARS || !meta.bytes().all(|b| b.is_ascii_graphic()) {
     return api_err(AppError::Validation("invalid meta".into()));
+  }
+  let recipient = params.get("to").map(String::as_str).unwrap_or("desktop");
+  if !blobs::is_valid_recipient(recipient) {
+    return api_err(AppError::Validation("invalid recipient".into()));
   }
   if !state.rate_limiter.allow(
     &format!("remote-blob-up-{}-{}", claims.sub, device),
@@ -133,6 +138,7 @@ pub async fn upload(
     &id,
     blobs::BlobMeta {
       desktop_device_id: &device,
+      recipient,
       meta: &meta,
       size: written,
     },
@@ -215,9 +221,9 @@ pub async fn remove(
   }
 }
 
-/// GET /remote/blobs?device=<desktop_device_id> —— 本人在该桌面名下尚未落地的 blob
-/// （旧的在前）。补投用：业务帧只保留 24 小时，blob 留 7 天——离线超过一天的 Mac
-/// 靠这张表把漏掉的文件补回来。
+/// GET /remote/blobs?device=<desktop_device_id>&to=<desktop|controller> —— 本人在该
+/// 桌面名下给 `to` 的、尚未落地的 blob（旧的在前；缺省 desktop）。补投用：业务帧
+/// 只保留 24 小时，blob 留 7 天——离线超过一天的 Mac 靠这张表把漏掉的文件补回来。
 #[utoipa::path(get, path = "/remote/blobs", tag = "remote", responses((status = 200)))]
 pub async fn list(
   State(state): State<AppState>,
@@ -228,7 +234,11 @@ pub async fn list(
   if device.is_empty() || device.len() > 64 {
     return api_err(AppError::Validation("invalid device".into()));
   }
-  match blobs::list_for_device(&state, claims.sub, &device).await {
+  let recipient = params.get("to").map(String::as_str).unwrap_or("desktop");
+  if !blobs::is_valid_recipient(recipient) {
+    return api_err(AppError::Validation("invalid recipient".into()));
+  }
+  match blobs::list_for_device(&state, claims.sub, &device, recipient).await {
     Ok(rows) => api_ok(serde_json::json!({
       "blobs": rows.iter().map(|row| serde_json::json!({
         "id": row.id,

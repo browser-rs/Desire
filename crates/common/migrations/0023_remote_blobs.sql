@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS `remote_blobs` (
   `id` char(32) NOT NULL COMMENT 'uuid simple（32 位十六进制），也是磁盘文件名',
   `user_id` bigint NOT NULL,
   `desktop_device_id` varchar(64) NOT NULL COMMENT '所属桌面设备（配对时的 device id）',
+  `recipient` varchar(16) NOT NULL DEFAULT 'desktop' COMMENT 'desktop = 给 Mac 的（手机发来的文件）；controller = 给手机的（Mac 发去的产物）',
   `meta` varchar(1024) NOT NULL DEFAULT '' COMMENT 'E2E 密文（base64）：文件名 / MIME / SHA-256；服务器不解读',
   `size` bigint NOT NULL COMMENT '密文字节数',
   `created_at` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),

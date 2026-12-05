@@ -13,6 +13,12 @@ pub fn is_valid_id(id: &str) -> bool {
       .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
+/// 收件方只有两种：Mac 自己拉取补投时只认 `desktop`，自己上传给手机的产物
+/// （`controller`）不会被当成"手机发来的文件"再落地一遍。
+pub fn is_valid_recipient(value: &str) -> bool {
+  matches!(value, "desktop" | "controller")
+}
+
 /// 落盘路径：<root>/<user_id>/<id 前两位>/<id>。按账号分目录；前两位再分一层，
 /// 免得单目录里堆太多文件。
 pub fn blob_path(root: &Path, user_id: i64, id: &str) -> PathBuf {
@@ -30,6 +36,7 @@ pub fn part_path(root: &Path, user_id: i64, id: &str) -> PathBuf {
 pub struct BlobRow {
   pub id: String,
   pub desktop_device_id: String,
+  pub recipient: String,
   pub meta: String,
   pub size: i64,
   pub created_at: NaiveDateTime,
@@ -37,17 +44,19 @@ pub struct BlobRow {
 
 pub struct BlobMeta<'a> {
   pub desktop_device_id: &'a str,
+  pub recipient: &'a str,
   pub meta: &'a str,
   pub size: i64,
 }
 
-fn row_of(tuple: (String, String, String, i64, NaiveDateTime)) -> BlobRow {
+fn row_of(tuple: (String, String, String, String, i64, NaiveDateTime)) -> BlobRow {
   BlobRow {
     id: tuple.0,
     desktop_device_id: tuple.1,
-    meta: tuple.2,
-    size: tuple.3,
-    created_at: tuple.4,
+    recipient: tuple.2,
+    meta: tuple.3,
+    size: tuple.4,
+    created_at: tuple.5,
   }
 }
 
@@ -60,12 +69,13 @@ pub async fn insert(
 ) -> Result<(), AppError> {
   let now = Utc::now().naive_utc();
   sqlx::query(
-    "INSERT INTO remote_blobs (id, user_id, desktop_device_id, meta, size, created_at, expires_at) \
-     VALUES (?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO remote_blobs (id, user_id, desktop_device_id, recipient, meta, size, created_at, expires_at) \
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
   )
   .bind(id)
   .bind(user_id)
   .bind(meta.desktop_device_id)
+  .bind(meta.recipient)
   .bind(meta.meta)
   .bind(meta.size)
   .bind(now)
@@ -79,8 +89,8 @@ pub async fn insert(
 /// 客户端这边到点即失效，磁盘回收由 sweep 慢一步没关系。
 pub async fn find(state: &AppState, user_id: i64, id: &str) -> Result<Option<BlobRow>, AppError> {
   let now = Utc::now().naive_utc();
-  let row: Option<(String, String, String, i64, NaiveDateTime)> = sqlx::query_as(
-    "SELECT id, desktop_device_id, meta, size, created_at FROM remote_blobs \
+  let row: Option<(String, String, String, String, i64, NaiveDateTime)> = sqlx::query_as(
+    "SELECT id, desktop_device_id, recipient, meta, size, created_at FROM remote_blobs \
      WHERE user_id = ? AND id = ? AND expires_at > ?",
   )
   .bind(user_id)
@@ -91,19 +101,22 @@ pub async fn find(state: &AppState, user_id: i64, id: &str) -> Result<Option<Blo
   Ok(row.map(row_of))
 }
 
-/// 某桌面名下尚未落地的全部 blob（补投用；旧的在前）。
+/// 某桌面名下给 `recipient` 的、尚未落地的全部 blob（补投用；旧的在前）。
 pub async fn list_for_device(
   state: &AppState,
   user_id: i64,
   desktop_device_id: &str,
+  recipient: &str,
 ) -> Result<Vec<BlobRow>, AppError> {
   let now = Utc::now().naive_utc();
-  let rows: Vec<(String, String, String, i64, NaiveDateTime)> = sqlx::query_as(
-    "SELECT id, desktop_device_id, meta, size, created_at FROM remote_blobs \
-     WHERE user_id = ? AND desktop_device_id = ? AND expires_at > ? ORDER BY created_at, id",
+  let rows: Vec<(String, String, String, String, i64, NaiveDateTime)> = sqlx::query_as(
+    "SELECT id, desktop_device_id, recipient, meta, size, created_at FROM remote_blobs \
+     WHERE user_id = ? AND desktop_device_id = ? AND recipient = ? AND expires_at > ? \
+     ORDER BY created_at, id",
   )
   .bind(user_id)
   .bind(desktop_device_id)
+  .bind(recipient)
   .bind(now)
   .fetch_all(&state.pool)
   .await?;
@@ -177,7 +190,7 @@ pub async fn sweep_expired(state: &AppState, user_id: Option<i64>) -> Result<u64
 mod tests {
   use std::path::Path;
 
-  use super::{blob_path, is_valid_id, part_path};
+  use super::{blob_path, is_valid_id, is_valid_recipient, part_path};
 
   #[test]
   fn id_only_accepts_uuid_simple_shape() {
@@ -187,6 +200,14 @@ mod tests {
     assert!(!is_valid_id("0123456789abcdef0123456789abcde"));
     assert!(!is_valid_id("0123456789abcdef0123456789abcdef0"));
     assert!(!is_valid_id(""));
+  }
+
+  #[test]
+  fn recipient_only_accepts_the_two_directions() {
+    assert!(is_valid_recipient("desktop"));
+    assert!(is_valid_recipient("controller"));
+    assert!(!is_valid_recipient("phone"));
+    assert!(!is_valid_recipient(""));
   }
 
   #[test]

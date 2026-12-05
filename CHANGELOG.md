@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.8.94] - 2026-12-06
 ### Changed
 
 - **更新横幅接回、进度按字节**（v0.8.94 件 3）：`UpdateBannerView` 从定义起一直没接线；现在窗口顶部横幅显示新版本、预计下载大小（差量优先）与下载百分比，可按标签关闭（换新版会重新出现）；下载进度改为 delegate 逐块回报（此前只有 0.95 / 1.0 两个刻度）。桥 `/update` 同时给出 `estimatedBytes` / `installMethod` / `identityBinding`。

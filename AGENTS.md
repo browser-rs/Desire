@@ -1829,6 +1829,20 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
     两个踩过的：配对码是**异步签发**的，`/remote/pair` 后要轮询 `/remote/status` 等它出现；
     查库助手把密码放进 `MYSQL_PWD` 而不是命令行——subprocess 的超时异常会把整条命令
     （含密码）带进报错输出（三个脚本的助手都已改）。
+  - **iOS 端**（`RemoteClient.sendFile` / `RemoteCrypto.seal` / `API.sendRaw` / `ChatView`
+    的文档选择器）：**偏离计划**——文档不分大小一律走 blob。经帧通道的话 Mac 会按
+    `photo-*` 落盘并写"Phone sent a photo… Use lookImage"的备注，措辞不对；帧通道继续
+    只管压缩图片。手机端上限 50MB（整份读进内存加密再上传，峰值约三倍；服务端是
+    100MB）。不要求 Mac 在线（`sendPhoto` 要求在线，是因为分片帧没有补投）。清单的
+    base64 进查询参数必须转义；MIME 用 `UTType(filenameExtension:)`（`URL.contentType`
+    在这套 SDK 下类型检查报"没有这个成员"）。本地追加的回显会被下一帧快照整体替换
+    ——发图的回显同样如此，既有行为。iOS 的 `RemoteCrypto.swift` 进 harness
+    （只依赖 Foundation + CryptoKit），有 4 项与 Mac 端互通的断言。
+  - **iOS 构建口径**：`xcodebuild -project apps/ios/DesireRemote.xcodeproj -scheme
+    DesireRemote -sdk iphonesimulator -configuration Debug -derivedDataPath <临时目录> build`
+    带同样的 adhoc 签名覆盖；**首次解析 `MarkdownUI`（GitHub）必须带系统代理的环境变量**
+    （`https_proxy=http://127.0.0.1:10809` 等），否则卡在 Resolve Package Graph 一步不报错
+    ——`xcodebuild -list` 与 `xcrun simctl list` 同样会卡，别据此判"模拟器服务坏了"。
 - **部署体系（2026-09-25，照 trove 搬）**：`docker/Dockerfile.api|Dockerfile.migrate`
   + `.dockerignore`（上下文最小化：Swift 应用目录/构建产物/秘密文件一律不进构建层）+
   `scripts/build-api.sh|build-migrate.sh|push.sh|run.sh|migrate.sh`。**部署顺序铁律**：

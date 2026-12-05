@@ -13005,6 +13005,18 @@ do {
     eq("中转：SHA-256 已知向量", RemoteBlobTransfer.sha256Hex(Data("abc".utf8)),
        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
 
+    // iOS 端（apps/ios/DesireRemote/RemoteCrypto.swift）与这里是同一份线格式：两头互通。
+    let iosSealed = RemoteCrypto.seal(data: plain, sessionKeyB64: key) ?? Data()
+    eq("中转：Mac 解得开 iOS 加密的 blob 体",
+       try? RemoteBlobTransfer.open(iosSealed, sessionKeyB64: key), plain as Data?)
+    eq("中转：iOS 的密文与 Mac 的同长（nonce ‖ 密文 ‖ tag）", iosSealed.count, sealed.count)
+    eq("中转：两端的 SHA-256 一致", RemoteCrypto.sha256Hex(plain), manifest.sha256)
+    let iosMeta = RemoteCrypto.encryptedManifest(
+        name: manifest.name, mime: manifest.mime, size: manifest.size, sha256: manifest.sha256,
+        sessionKeyB64: key) ?? ""
+    eq("中转：Mac 从 iOS 的清单密文解出同一份清单",
+       RemoteBlobTransfer.manifest(fromEncryptedMeta: iosMeta, sessionKeyB64: key), manifest)
+
     // 校验：一致 / 大小不符 / SHA 不符 / 空 / 没声称的只比另一个
     func m(_ size: Int, _ sha: String) -> RemoteBlobTransfer.Manifest {
         RemoteBlobTransfer.Manifest(name: "a", mime: "", size: size, sha256: sha)

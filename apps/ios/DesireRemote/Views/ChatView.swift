@@ -1,6 +1,7 @@
 import PhotosUI
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 /// 聊天页（主页面根内容）：消息流 + Agent 交互停靠区（状态 / 计划 /
 /// 子代理 / 排队 / 快捷动作 / 提问 / 审批）+ 漂浮输入胶囊。
@@ -19,6 +20,8 @@ struct ChatView: View {
     @State private var pendingPhotoItems: [PhotosPickerItem] = []
     @State private var photoUploading = false
     @State private var showCamera = false
+    /// 手机发文件（v0.8.92 件 3）：任意类型的文档，经服务器 blob 中转（端到端加密）。
+    @State private var showFilePicker = false
     /// 消息流是否贴底（迟滞：贴到 60pt 内跟随，离开 160pt 停跟随）
     @State private var atBottom = true
     /// Agent 状态弹窗（模型 / 上下文 / 权限 / 本回合控制）
@@ -405,6 +408,33 @@ struct ChatView: View {
         }
     }
 
+    // MARK: - 手机发文件（v0.8.92 件 3）
+
+    /// 文档选择器：逐个读取 → 端到端加密 → blob 中转 → 推一帧 file。逐个回显结果。
+    private func sendPickedFiles(_ result: Result<[URL], Error>) {
+        guard case .success(let urls) = result else { return }
+        Task {
+            photoUploading = true
+            defer { photoUploading = false }
+            for url in urls {
+                let name = url.lastPathComponent
+                // 文档提供方给的是安全作用域地址：读之前要先拿到访问权
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType
+                    ?? "application/octet-stream"
+                var error: String? = "文件读取失败"
+                if let data = try? Data(contentsOf: url) {
+                    error = await client.sendFile(data: data, name: name, mime: mime)
+                }
+                client.messages.append(ChatMessage(
+                    id: "file-\(UUID().uuidString)", role: "assistant",
+                    content: error.map { "文件发送失败：\($0)" } ?? "📎 文件已发给 Mac（\(name)），保存后会再提示。",
+                    reasoning: nil, toolCalls: nil))
+            }
+        }
+    }
+
     // MARK: - 漂浮输入胶囊
 
     private var floatingInputBar: some View {
@@ -423,6 +453,20 @@ struct ChatView: View {
             .buttonStyle(.plain)
             .disabled(photoUploading)
             .accessibilityLabel("发图片给 Agent")
+            Button {
+                showFilePicker = true
+            } label: {
+                Image(systemName: "doc.badge.plus")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 30, height: 30)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(photoUploading)
+            .accessibilityLabel("发文件给 Agent")
+            .fileImporter(isPresented: $showFilePicker, allowedContentTypes: [.item],
+                          allowsMultipleSelection: true, onCompletion: sendPickedFiles)
             // 拍摄入口（v0.8.69）：相机不可用（模拟器）时点击给提示而非死按钮。
             Button {
                 if UIImagePickerController.isSourceTypeAvailable(.camera) {

@@ -1276,6 +1276,16 @@ final class RemoteClient: ObservableObject {
                 if let message = root["message"] as? String, !message.isEmpty {
                     errorBanner = message
                 }
+            case "file-saved", "file-error":
+                // 文件中转回执（v0.8.92 件 3）：Mac 落盘成功 / 拒收。
+                // 与发图的回显同一位置进消息流。
+                let name = root["name"] as? String ?? ""
+                messages.append(ChatMessage(
+                    id: "file-\(UUID().uuidString)", role: "assistant",
+                    content: kind == "file-saved"
+                        ? "📎 文件已保存到 Mac（\(name)）"
+                        : "文件发送失败：\(root["message"] as? String ?? "未知原因")",
+                    reasoning: nil, toolCalls: nil))
             default:
                 break
             }
@@ -1428,6 +1438,54 @@ final class RemoteClient: ObservableObject {
             sent += 1
             if sent % 6 == 0 { try? await Task.sleep(nanoseconds: 250_000_000) }
         }
+        return nil
+    }
+
+    // MARK: - 手机发文件（v0.8.92 件 3）
+
+    /// 单份文件上限（明文）。服务端按密文限 100MB；手机端要把整个文件读进内存
+    /// 加密再上传，峰值约为文件的三倍，所以收在 50MB。
+    static let maxFileBytes = 50 * 1024 * 1024
+
+    /// 原始字节上传 + 401 刷新重试（与 authedSend 同一套令牌逻辑）。
+    private func authedSendRaw<Response: Codable>(
+        _ method: String, _ path: String, body: Data
+    ) async throws -> Response {
+        let token = try await currentToken()
+        do {
+            return try await API.sendRaw(method, baseURL, path, body: body, token: token)
+        } catch APIError.unauthorized {
+            let fresh = try await forceRefresh()
+            return try await API.sendRaw(method, baseURL, path, body: body, token: fresh)
+        }
+    }
+
+    /// 发一份任意类型的文件：内容与清单（文件名 / MIME / 大小 / SHA-256）都用会话密钥
+    /// 端到端加密，密文经服务器 blob 中转（服务器只见密文与大小），再推一帧 `file`
+    /// 告诉 Mac 去取。**不要求 Mac 在线**：帧在信箱里留 24 小时、blob 留 7 天，Mac
+    /// 上线后按列表补投。Mac 落盘成功回 `file-saved`，失败回 `file-error`（见分发处）。
+    /// 返回错误文案（nil = 已上传并通知）。
+    func sendFile(data: Data, name: String, mime: String) async -> String? {
+        guard let sessionKeyB64, let desktopDeviceID else { return "未与 Mac 配对" }
+        guard !data.isEmpty else { return "文件是空的" }
+        guard data.count <= Self.maxFileBytes else { return "文件超过 50MB" }
+        let sha = RemoteCrypto.sha256Hex(data)
+        guard let ciphertext = RemoteCrypto.seal(data: data, sessionKeyB64: sessionKeyB64),
+              let meta = RemoteCrypto.encryptedManifest(
+                name: name, mime: mime, size: data.count, sha256: sha, sessionKeyB64: sessionKeyB64),
+              // base64 的 + / = 必须转义后才能进查询参数
+              let encodedMeta = meta.addingPercentEncoding(withAllowedCharacters: .alphanumerics)
+        else { return "加密失败" }
+        let uploaded: BlobUploaded
+        do {
+            uploaded = try await authedSendRaw(
+                "POST", "/remote/blobs?device=\(desktopDeviceID)&to=desktop&meta=\(encodedMeta)",
+                body: ciphertext)
+        } catch {
+            return "文件上传失败：\(error.localizedDescription)"
+        }
+        pushFrame(["t": "file", "id": uploaded.id, "name": name, "mime": mime,
+                   "size": data.count, "sha256": sha], replace: false)
         return nil
     }
 

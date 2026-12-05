@@ -453,6 +453,28 @@ enum API {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         request.httpBody = body
+        return try await execute(request)
+    }
+
+    /// 上传一份原始字节（文件中转的密文体，`application/octet-stream`）；响应仍是信封。
+    /// 超时放宽到 60 秒：默认的 20 秒对几十 MB 不够。
+    static func sendRaw<Response: Codable>(
+        _ method: String, _ baseURL: String, _ path: String,
+        body: Data, token: String?, timeout: TimeInterval = 60
+    ) async throws -> Response {
+        guard let url = URL(string: baseURL + path) else {
+            throw APIError.server("无效的服务器地址")
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.timeoutInterval = timeout
+        request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        request.httpBody = body
+        return try await execute(request)
+    }
+
+    private static func execute<Response: Codable>(_ request: URLRequest) async throws -> Response {
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 401 {
@@ -470,6 +492,12 @@ enum API {
     }
 
     struct Empty: Codable {}
+}
+
+/// POST /remote/blobs 的响应：服务器上的 blob id（放进 `file` 帧告诉 Mac 去取）。
+struct BlobUploaded: Codable {
+    var id: String
+    var size: Int
 }
 
 

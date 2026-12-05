@@ -33,6 +33,9 @@ final class WebAppStore: ObservableObject {
     }
 
     func remove(_ app: WebApp) {
+        if let path = app.launcherPath {
+            WebAppLauncherInstaller.remove(at: URL(fileURLWithPath: path))
+        }
         apps.removeAll { $0.id == app.id }
         save()
         guard !app.shareSession else { return }
@@ -78,5 +81,71 @@ final class WebAppStore: ObservableObject {
 
     private func save() {
         DiskStore.save(apps, key: storageKey)
+    }
+
+    // MARK: - 启动台启动器（v0.8.95 件 2）
+
+    /// 启动器目录：封闭实例落 `<dataDir>/Launchers`，正常安装落 `~/Applications/Desire`。
+    var launcherRoot: URL {
+        URL(fileURLWithPath: WebAppLauncher.launcherRoot(
+            hermeticDataDir: StorageRoot.isOverridden ? StorageRoot.directory.path : nil,
+            home: NSHomeDirectory()), isDirectory: true)
+    }
+
+    func launcherURL(for app: WebApp) -> URL? {
+        guard let path = app.launcherPath,
+              FileManager.default.fileExists(atPath: path) else { return nil }
+        return URL(fileURLWithPath: path)
+    }
+
+    /// 装一个启动器（站点图标作 .icns；取不到就用 Desire 自己的图标）。
+    @discardableResult
+    func installLauncher(for appID: UUID, name: String? = nil) async -> URL? {
+        guard let snapshot = apps.first(where: { $0.id == appID }) else { return nil }
+        let root = launcherRoot
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let icon = await FaviconStore.shared.favicon(for: snapshot.startURL)
+        guard let bundle = WebAppLauncherInstaller.install(
+            app: snapshot, name: name ?? snapshot.name, root: root, icon: icon,
+            replacing: snapshot.launcherPath.map { URL(fileURLWithPath: $0) }) else { return nil }
+        if let idx = apps.firstIndex(where: { $0.id == appID }) {
+            apps[idx].launcherPath = bundle.path
+            save()
+        }
+        return bundle
+    }
+
+    func removeLauncher(for appID: UUID) {
+        guard let idx = apps.firstIndex(where: { $0.id == appID }) else { return }
+        if let path = apps[idx].launcherPath {
+            WebAppLauncherInstaller.remove(at: URL(fileURLWithPath: path))
+        }
+        apps[idx].launcherPath = nil
+        save()
+    }
+
+    /// 启动时刷新：只重写**已存在**的启动器（应用搬家 / 构建路径变化）；
+    /// 用户自己删掉的启动器不重建（尊重"从启动台移除"）。
+    func refreshLaunchers() async {
+        for snapshot in apps {
+            guard let path = snapshot.launcherPath else { continue }
+            let old = URL(fileURLWithPath: path)
+            guard FileManager.default.fileExists(atPath: path) else {
+                if let idx = apps.firstIndex(where: { $0.id == snapshot.id }) {
+                    apps[idx].launcherPath = nil
+                    save()
+                }
+                continue
+            }
+            let icon = await FaviconStore.shared.favicon(for: snapshot.startURL)
+            let name = old.deletingPathExtension().lastPathComponent
+            if let bundle = WebAppLauncherInstaller.install(
+                app: snapshot, name: name, root: launcherRoot, icon: icon, replacing: old) {
+                if bundle.path != path, let idx = apps.firstIndex(where: { $0.id == snapshot.id }) {
+                    apps[idx].launcherPath = bundle.path
+                    save()
+                }
+            }
+        }
     }
 }

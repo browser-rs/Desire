@@ -8,6 +8,7 @@ struct WebAppInstallSheet: View {
     @Environment(\.openWindow) private var openWindow
     @State private var name: String
     @State private var shareSession = false
+    @State private var addToLaunchpad = true
 
     init(url: URL, suggestedName: String) {
         self.url = url
@@ -31,6 +32,10 @@ struct WebAppInstallSheet: View {
                  : "Uses an isolated data store — sign in once inside the app.")
                 .font(.system(size: 10.5))
                 .foregroundStyle(.secondary)
+            Toggle("Add to Launchpad", isOn: $addToLaunchpad)
+            Text("Creates a small launcher in ~/Applications/Desire — double-click it to open this web app.")
+                .font(.system(size: 10.5))
+                .foregroundStyle(.secondary)
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }
@@ -46,6 +51,10 @@ struct WebAppInstallSheet: View {
     private func install() {
         guard let app = WebAppStore.shared.add(
             url: url, name: name, shareSession: shareSession) else { return }
+        if addToLaunchpad {
+            let displayName = name
+            Task { await WebAppStore.shared.installLauncher(for: app.id, name: displayName) }
+        }
         dismiss()
         openWindow(id: "webapp", value: app.id)
     }

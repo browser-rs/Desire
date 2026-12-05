@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Web Apps 管理器（v0.8.0）：打开/卸载已安装的站点窗口。
@@ -66,6 +67,23 @@ struct WebAppsPanel: View {
                     store.clearLastVisit(id: app.id)
                     openWindow(id: "webapp", value: app.id)
                     dismiss()
+                }
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .font(.system(size: 11))
+            Menu(String(localized: "Launchpad")) {
+                if let launcher = store.launcherURL(for: app) {
+                    Button(String(localized: "Show in Finder")) {
+                        NSWorkspace.shared.activateFileViewerSelecting([launcher])
+                    }
+                    Button(String(localized: "Remove from Launchpad"), role: .destructive) {
+                        store.removeLauncher(for: app.id)
+                    }
+                } else {
+                    Button(String(localized: "Add to Launchpad")) {
+                        Task { await store.installLauncher(for: app.id) }
+                    }
                 }
             }
             .menuStyle(.borderlessButton)

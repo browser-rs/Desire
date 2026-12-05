@@ -462,7 +462,15 @@ struct ContentView: View {
             // 桥/深链打开 App Mode 窗口（openWindow 只在视图环境里可用）。
             if let raw = note.userInfo?["id"] as? String,
                let id = UUID(uuidString: raw) {
+                WebAppLaunchRequest.pending = nil
                 openWindow(id: "webapp", value: id)
+            }
+        }
+        .task {
+            // 冷启动由启动器带来（v0.8.95 件 2）：主窗就绪后补开应用窗。
+            if let pending = WebAppLaunchRequest.pending {
+                WebAppLaunchRequest.pending = nil
+                openWindow(id: "webapp", value: pending)
             }
         }
         .task {

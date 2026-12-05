@@ -2,8 +2,9 @@ import Foundation
 
 /// 网页应用（App Mode，v0.8.0）：把一个站点装成独立窗口。
 ///
-/// **不是 Dock 级的 .app bundle**（本版范围）：窗口无地址栏/标签栏，使用独立
-/// `WKWebsiteDataStore`（或共享主浏览器登录），由 Web Apps 管理器打开/卸载。
+/// 窗口无地址栏/标签栏，使用独立 `WKWebsiteDataStore`（或共享主浏览器登录），
+/// 由 Web Apps 管理器打开/卸载。v0.8.95 起可另装一个**启动台启动器**（轻量 .app，
+/// 只负责用 `desire://webapp/<id>` 唤起应用窗）——仍不是独立进程。
 nonisolated struct WebApp: Identifiable, Codable, Equatable {
     let id: UUID
     var name: String
@@ -16,6 +17,8 @@ nonisolated struct WebApp: Identifiable, Codable, Equatable {
     /// = 旧文件缺键解码为 nil，不丢数据。
     var lastURL: String? = nil
     var lastVisitedAt: Date? = nil
+    /// 启动台启动器路径（v0.8.95 件 2）：nil = 没装；用户删掉启动器后下次启动清空。
+    var launcherPath: String? = nil
 
     /// 恢复地址：只接受**本应用域名（含子域）**的页面——登录跳到第三方
     /// OAuth 页时不要把窗口恢复到那个一次性地址。
@@ -46,4 +49,11 @@ extension Notification.Name {
     static let openWebApp = Notification.Name("desire.webApp.open")
     /// 卸载时关闭对应窗口（WebAppWindowView 持有 dismissWindow 环境）。
     static let closeWebApp = Notification.Name("desire.webApp.close")
+}
+
+/// 冷启动时由启动器带来的"要打开哪个应用窗"（v0.8.95 件 2）：`desire://webapp/<id>`
+/// 到达时主窗可能还没建，先记在这里，ContentView 就绪后消费。
+@MainActor
+enum WebAppLaunchRequest {
+    static var pending: UUID?
 }

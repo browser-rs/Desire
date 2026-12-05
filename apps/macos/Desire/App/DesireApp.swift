@@ -80,6 +80,8 @@ struct DesireApp: App {
         // GitHub Releases update check (silent when current; notification
         // click opens the release page).
         UpdateChecker.shared.checkIfNeeded()
+        // 启动台启动器（v0.8.95 件 2）：重写已存在的启动器（应用搬家 / 构建路径变化）。
+        Task { @MainActor in await WebAppStore.shared.refreshLaunchers() }
     }
 
     var body: some Scene {
@@ -337,12 +339,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // 内置页面深链（v0.8.27）：desire://tools… 由系统注册后从外部点开。
         // 冷启动时窗口可能未就绪，与网页链接共用 pending 缓冲。
-        let internalURLs = urls.filter { $0.scheme?.lowercased() == "desire" }
-        if !internalURLs.isEmpty {
-            NSApp.activate(ignoringOtherApps: true)
-            Log.app.info("open internal urls from system: \(internalURLs.count, privacy: .public)")
-            pendingOpenURLs.append(contentsOf: internalURLs)
-            flushPendingOpenURLs()
+        // 网页应用启动器（v0.8.95 件 2）：desire://webapp/<id> 单独处理——它开的是
+        // 应用窗，不是标签页；冷启动时主窗还没建，先记 pending 由 ContentView 消费。
+        for url in urls where url.scheme?.lowercased() == "desire" {
+            handleDesireURL(url)
         }
         let webURLs = urls.filter { $0.scheme == "http" || $0.scheme == "https" }
         guard !webURLs.isEmpty else { return }
@@ -433,12 +433,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func handleGetURLEvent(_ event: NSAppleEventDescriptor?, withReplyEvent reply: NSAppleEventDescriptor?) {
         guard let raw = event?.paramDescriptor(forKeyword: keyDirectObject)?.stringValue,
-              let url = URL(string: raw),
-              url.scheme == "http" || url.scheme == "https" else {
+              let url = URL(string: raw) else {
+            Log.app.error("GURL event without a usable url")
+            return
+        }
+        // 网页应用启动器（v0.8.95 件 2）：desire://webapp/<id> 走深链，
+        // 不按浏览器链接处理（旧版只认 http(s)，自定义 scheme 被整条丢弃）。
+        if url.scheme?.lowercased() == "desire" {
+            Log.app.info("GURL desire: \(raw, privacy: .public)")
+            handleDesireURL(url)
+            return
+        }
+        guard url.scheme == "http" || url.scheme == "https" else {
             Log.app.error("GURL event without a usable http(s) url")
             return
         }
         Log.app.info("GURL open: \(raw, privacy: .public)")
+        NSApp.activate(ignoringOtherApps: true)
+        pendingOpenURLs.append(url)
+        flushPendingOpenURLs()
+    }
+
+    /// `desire://` 深链的唯一处理点（GURL 事件与 `open` 事件两条入口共用）：
+    /// `desire://webapp/<id>` 开应用窗（冷启动先记 pending）；其余是内置页面。
+    private func handleDesireURL(_ url: URL) {
+        guard url.scheme?.lowercased() == "desire" else { return }
+        if url.host?.lowercased() == "webapp" {
+            guard let raw = url.pathComponents.dropFirst().first,
+                  let id = UUID(uuidString: raw) else { return }
+            WebAppLaunchRequest.pending = id
+            NotificationCenter.default.post(name: .openWebApp, object: nil,
+                                            userInfo: ["id": id.uuidString])
+            Log.app.info("open web app from launcher: \(id.uuidString, privacy: .public)")
+            return
+        }
         NSApp.activate(ignoringOtherApps: true)
         pendingOpenURLs.append(url)
         flushPendingOpenURLs()

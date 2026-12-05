@@ -707,6 +707,7 @@ final class AutomationServer {
         ep("GET", "/webapps", "Installed web apps (App Mode) with id/name/url/shareSession", example: "…/webapps")
         ep("POST", "/webapps/add", "Install a URL as a Web App (no window opened via bridge)", params: ["url:string", "name?:string", "shareSession?:bool"], example: "-d '{\"url\":\"https://example.com\",\"name\":\"Example\"}'")
         ep("POST", "/webapps/delete", "Uninstall a Web App by id (clears its isolated data store)", params: ["id:uuid"], example: "-d '{\"id\":\"<uuid>\"}'")
+        ep("POST", "/webapps/launcher", "Install or remove the Launchpad launcher .app for a web app (v0.8.95; hermetic instances write under <dataDir>/Launchers)", params: ["id:uuid", "action?:install|remove"], example: "-d '{\"id\":\"<uuid>\",\"action\":\"install\"}'")
         ep("GET", "/split", "Split-view state (selected + partner tab index)", example: "…/split")
         ep("POST", "/split", "Set the split-view right pane to a tab index", params: ["index:int"], example: "-d '{\"index\":1}'")
         ep("POST", "/split/close", "Leave split view", example: "-d '{}'")
@@ -2767,6 +2768,8 @@ case ("GET", "/state"):
                 return try Self.json(Self.webApps())
             case ("POST", "/webapps/add"):
                 return try Self.json(Self.addWebApp(body: body))
+            case ("POST", "/webapps/launcher"):
+                return try Self.json(await Self.webAppLauncher(body: body))
             case ("POST", "/webapps/open"):
                 return try Self.json(Self.openWebApp(id: Self.string(body, "id") ?? ""))
             case ("POST", "/webapps/delete"):
@@ -8021,7 +8024,33 @@ case ("GET", "/agent/messages"):
                 shareSession: body["shareSession"] as? Bool ?? false) else {
             return ["error": "invalid url"]
         }
+        if body["launcher"] as? Bool == true {
+            // 桥不能 await 到这个函数里（同步处理链）——异步装，状态用 GET /webapps 查。
+            Task { @MainActor in
+                await WebAppStore.shared.installLauncher(for: app.id)
+            }
+        }
         return ["ok": true, "app": webAppDict(app)]
+    }
+
+    private static func webAppLauncher(body: [String: Any]) async throws -> [String: Any] {
+        guard let raw = Self.string(body, "id"), let id = UUID(uuidString: raw),
+              WebAppStore.shared.app(id: id) != nil else {
+            return ["error": "no such web app"]
+        }
+        let action = (Self.string(body, "action") ?? "install").lowercased()
+        switch action {
+        case "install":
+            guard let url = await WebAppStore.shared.installLauncher(for: id) else {
+                return ["error": "launcher install failed"]
+            }
+            return ["ok": true, "path": url.path]
+        case "remove":
+            WebAppStore.shared.removeLauncher(for: id)
+            return ["ok": true]
+        default:
+            return ["error": "action must be install or remove"]
+        }
     }
 
     private static func openWebApp(id: String) throws -> [String: Any] {
@@ -8055,6 +8084,10 @@ case ("GET", "/agent/messages"):
         if let last = app.lastVisitedAt {
             row["lastVisitedAt"] = ISO.string(from: last)
         }
+        // v0.8.95 件 2：启动台启动器与窗口状态。
+        row["launcherPath"] = app.launcherPath ?? ""
+        row["launcherInstalled"] = WebAppStore.shared.launcherURL(for: app) != nil
+        row["open"] = WebAppWindowRegistry.shared.open.contains(app.id)
         return row
     }
 

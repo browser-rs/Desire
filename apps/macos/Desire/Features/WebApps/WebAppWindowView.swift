@@ -29,6 +29,8 @@ struct WebAppWindowView: View {
             }
             .frame(minWidth: 520, minHeight: 380)
             .navigationTitle(app.name)
+            .onAppear { WebAppWindowRegistry.shared.noteOpened(appID) }
+            .onDisappear { WebAppWindowRegistry.shared.noteClosed(appID) }
             .onReceive(NotificationCenter.default.publisher(for: .closeWebApp)) { note in
                 if let id = note.userInfo?["id"] as? String, id == appID.uuidString {
                     dismissWindow(id: "webapp", value: appID)

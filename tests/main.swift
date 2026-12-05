@@ -3848,6 +3848,56 @@ func testPromotionTombstones() {
 testPromotionTombstones()
 
 
+// ---------- 网页应用启动器（v0.8.95 件 2） ----------
+
+func testWebAppLauncher() {
+    // 名字清洗：路径分隔符 / 控制字符 / 前导点 / 空白压缩 / 长度 / 回落。
+    eq("启动器：路径分隔符换横线", WebAppLauncher.sanitizedName("a/b:c", fallback: "h"), "a-b-c")
+    eq("启动器：控制字符剔除", WebAppLauncher.sanitizedName("a\u{0}b", fallback: "h"), "ab")
+    eq("启动器：压缩空白", WebAppLauncher.sanitizedName("  a   b  ", fallback: "h"), "a b")
+    eq("启动器：去前导点", WebAppLauncher.sanitizedName("..hidden", fallback: "h"), "hidden")
+    eq("启动器：空名回落", WebAppLauncher.sanitizedName("   ", fallback: "example.com"), "example.com")
+    eq("启动器：回落也空", WebAppLauncher.sanitizedName("", fallback: ""), "Web App")
+    eq("启动器：长度上限",
+       WebAppLauncher.sanitizedName(String(repeating: "x", count: 80), fallback: "h").count, 60)
+
+    // 去重：大小写不敏感。
+    eq("启动器：不重名原样", WebAppLauncher.uniqueName("Docs", existing: ["Mail"]), "Docs")
+    eq("启动器：重名加序号", WebAppLauncher.uniqueName("Docs", existing: ["docs"]), "Docs 2")
+    eq("启动器：连号", WebAppLauncher.uniqueName("Docs", existing: ["Docs", "Docs 2"]), "Docs 3")
+
+    // 脚本：按完整路径寻址 + URL 带 id + bundle id 回落 + 单引号转义。
+    let id = UUID(uuidString: "0F0E0D0C-0B0A-0908-0706-050403020100")!
+    let script = WebAppLauncher.script(appPath: "/Applications/Desire.app",
+                                       bundleIdentifier: "me.siwi.Desire", webAppID: id)
+    check("启动器：脚本以 sh 开头", script.hasPrefix("#!/bin/sh"))
+    check("启动器：脚本带应用路径", script.contains("APP='/Applications/Desire.app'"))
+    check("启动器：脚本带应用 URL", script.contains("desire://webapp/\(id.uuidString)"))
+    check("启动器：脚本带回落到 bundle id", script.contains("open -b 'me.siwi.Desire'"))
+    eq("启动器：单引号转义", WebAppLauncher.shellSingleQuoted("a'b"), "'a'\\''b'")
+
+    // Info.plist：后台脚本应用（不闪 Dock 图标）。
+    let plist = WebAppLauncher.infoPlist(name: "Docs",
+                                         bundleIdentifier: "me.siwi.Desire.webapp.x",
+                                         version: "0.8.95")
+    eq("启动器：Info.plist 可执行名", plist["CFBundleExecutable"] as? String, "Open")
+    eq("启动器：Info.plist 后台类型", plist["LSUIElement"] as? Bool, true)
+    eq("启动器：Info.plist 包类型", plist["CFBundlePackageType"] as? String, "APPL")
+
+    // 根目录：封闭实例落 dataDir，正常安装落 ~/Applications/Desire。
+    eq("启动器：封闭模式根目录",
+       WebAppLauncher.launcherRoot(hermeticDataDir: "/tmp/d", home: "/Users/u"),
+       "/tmp/d/Launchers")
+    eq("启动器：正常根目录",
+       WebAppLauncher.launcherRoot(hermeticDataDir: nil, home: "/Users/u"),
+       "/Users/u/Applications/Desire")
+
+    eq("启动器：bundle id 前缀", WebAppLauncher.bundleIdentifier(for: id),
+       "me.siwi.Desire.webapp.0f0e0d0c-0b0a-0908-0706-050403020100")
+}
+testWebAppLauncher()
+
+
 // ---------- 内联计算器（v0.8.6） ----------
 
 func testInlineCalculator() {

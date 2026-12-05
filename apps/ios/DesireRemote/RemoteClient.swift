@@ -1139,6 +1139,11 @@ final class RemoteClient: ObservableObject {
                     artifacts = frame.artifacts
                     artifactsGeneration += 1
                 }
+            case "artifactPreview":
+                if let frame = try? JSONDecoder().decode(ArtifactPreviewFrame.self, from: data) {
+                    artifactPreviewFrame = frame
+                    artifactPreviewGeneration += 1
+                }
             case "artifactContent":
                 if let frame = try? JSONDecoder().decode(ArtifactContentFrame.self, from: data),
                    frame.path == artifactRequestPath {
@@ -1379,6 +1384,55 @@ final class RemoteClient: ObservableObject {
                 "POST", "/remote/push?role=controller&device=\(desktopDeviceID)",
                 body: body)
         }
+    }
+
+    // MARK: - 产物预览（v0.8.92 件 4）
+
+    @Published private(set) var artifactPreviewFrame: ArtifactPreviewFrame?
+    private var artifactPreviewGeneration = 0
+
+    /// 产物预览：片段 / 视频首帧经 blob 取回并解密到临时文件；文件夹清单与 Office
+    /// 文本直接在回帧里。Mac 转码时这一帧要等几秒到几十秒，所以等得比别的请求久。
+    func previewArtifact(path: String) async throws -> RemoteArtifactPreviewResult {
+        artifactPreviewFrame = nil
+        let before = artifactPreviewGeneration
+        pushFrame(["t": "artifactPreview", "text": path], replace: false)
+        for _ in 0..<120 {
+            try? await Task.sleep(for: .milliseconds(500))
+            if let frame = artifactPreviewFrame, artifactPreviewGeneration != before {
+                return try await materializePreview(frame)
+            }
+        }
+        throw RemoteRequestTimeout()
+    }
+
+    private func materializePreview(_ frame: ArtifactPreviewFrame) async throws -> RemoteArtifactPreviewResult {
+        if frame.ok != true {
+            return RemoteArtifactPreviewResult(kind: "error", text: frame.error ?? "unknown", entries: [],
+                                         truncated: false, fileURL: nil, mime: nil)
+        }
+        guard let blob = frame.blob, let sha256 = frame.sha256 else {
+            return RemoteArtifactPreviewResult(kind: frame.preview ?? "none", text: frame.content,
+                                         entries: frame.entries ?? [], truncated: frame.truncated ?? false,
+                                         fileURL: nil, mime: frame.mime)
+        }
+        let token = try await currentToken()
+        let ciphertext = try await API.download(baseURL, "/remote/blobs/\(blob)", token: token)
+        guard let sessionKeyB64, let plain = RemoteCrypto.open(data: ciphertext, sessionKeyB64: sessionKeyB64) else {
+            throw APIError.server("解密失败——请重新配对")
+        }
+        guard RemoteCrypto.sha256Hex(plain) == sha256 else {
+            throw APIError.server("内容校验失败")
+        }
+        let mime = frame.mime ?? ""
+        let ext = mime.hasPrefix("audio") ? "m4a" : (mime.hasPrefix("video") ? "mp4" : "jpg")
+        let url = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("remote-preview-\(UUID().uuidString).\(ext)")
+        try plain.write(to: url)
+        // 取走即删；删不掉也只是 7 天后由服务器清理
+        let _: API.Empty? = try? await API.send("DELETE", baseURL, "/remote/blobs/\(blob)", token: token)
+        return RemoteArtifactPreviewResult(kind: frame.preview ?? "", text: nil, entries: [],
+                                     truncated: false, fileURL: url, mime: frame.mime)
     }
 
     // MARK: - 对外动作

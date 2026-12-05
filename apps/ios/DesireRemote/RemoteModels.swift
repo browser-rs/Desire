@@ -474,6 +474,23 @@ enum API {
         return try await execute(request)
     }
 
+    /// 下载一份原始字节（blob 密文体）；404 抛 `.server("…")`，超时放宽到 60 秒。
+    static func download(_ baseURL: String, _ path: String, token: String?) async throws -> Data {
+        guard let url = URL(string: baseURL + path) else {
+            throw APIError.server("无效的服务器地址")
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.timeoutInterval = 60
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200...299).contains(status) else {
+            throw APIError.server(status == 404 ? "文件已不在服务器上" : "服务器错误 (HTTP \(status))")
+        }
+        return data
+    }
+
     private static func execute<Response: Codable>(_ request: URLRequest) async throws -> Response {
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -492,6 +509,45 @@ enum API {
     }
 
     struct Empty: Codable {}
+}
+
+/// 产物预览回帧（v0.8.92 件 4）。片段 / 首帧带 blob 引用（内容经 blob 下载）；
+/// 文件夹给 `entries`；Office 文本给 `content`。
+struct ArtifactPreviewFrame: Codable {
+    let t: String
+    let ok: Bool?
+    let path: String
+    let kind: String?
+    let preview: String?
+    let error: String?
+    let content: String?
+    let truncated: Bool?
+    let entries: [RemoteArtifactEntry]?
+    let blob: String?
+    let mime: String?
+    let sizeBytes: Int?
+    let sha256: String?
+    let name: String?
+}
+
+/// 文件夹产物的一个直接子项。
+struct RemoteArtifactEntry: Codable, Identifiable {
+    let path: String
+    let name: String
+    let kind: String
+    let sizeBytes: Int?
+    var id: String { path }
+}
+
+/// 解析后的预览：片段 / 首帧已解密落到临时文件，其余直接给文本与清单。
+/// `kind` = clip / thumbnail / office / folder / inline / none / error。
+struct RemoteArtifactPreviewResult {
+    let kind: String
+    let text: String?
+    let entries: [RemoteArtifactEntry]
+    let truncated: Bool
+    let fileURL: URL?
+    let mime: String?
 }
 
 /// POST /remote/blobs 的响应：服务器上的 blob id（放进 `file` 帧告诉 Mac 去取）。
@@ -788,6 +844,9 @@ struct RemoteArtifact: Codable, Identifiable, Equatable {
     /// 字节数（文件；文件夹为 null——尺寸没有意义）。Optional = 旧桌面
     /// 版本响应无此字段解码安全（v0.8.63 批 6）。
     var sizeBytes: Int?
+    /// 预览类型（v0.8.92 件 4）：clip / thumbnail / folder / office / inline / none。
+    /// 旧桌面版本没有这个字段。
+    var preview: String?
 
     var id: String { path }
     /// 展示名：路径末段。

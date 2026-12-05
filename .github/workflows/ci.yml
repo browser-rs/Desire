@@ -163,6 +163,29 @@ jobs:
           [ "$VER" = "$EXPECTED" ] || { echo "::error::built version $VER != $EXPECTED"; exit 1; }
           echo "arm64 OK: $VER"
 
+      - name: Build iOS app for the simulator (zero warnings)
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project apps/ios/DesireRemote.xcodeproj \
+            -scheme DesireRemote \
+            -sdk iphonesimulator \
+            -configuration Debug \
+            -derivedDataPath "$RUNNER_TEMP/dd-ios" \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY=- \
+            DEVELOPMENT_TEAM= \
+            PROVISIONING_PROFILE_SPECIFIER= \
+            build 2>&1 | tee build-ios.log
+          if grep -E "warning:" build-ios.log | grep -q .; then
+            echo "::error::iOS build emitted warnings"
+            grep -E "warning:" build-ios.log | head -30
+            exit 1
+          fi
+          APP="$RUNNER_TEMP/dd-ios/Build/Products/Debug-iphonesimulator/DesireRemote.app"
+          [ -d "$APP" ] || { echo "::error::DesireRemote.app missing"; exit 1; }
+          echo "iOS OK"
+
       - name: Launch budget probe (trend, non-blocking)
         run: |
           set -euo pipefail

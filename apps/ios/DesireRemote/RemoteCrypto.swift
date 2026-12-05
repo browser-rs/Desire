@@ -30,6 +30,12 @@ enum RemoteCrypto {
         return try? AES.GCM.seal(data, using: SymmetricKey(data: keyData)).combined
     }
 
+    /// 解开 Mac 经 blob 送来的密文（产物预览的片段 / 首帧）。认证失败返回 nil。
+    static func open(data ciphertext: Data, sessionKeyB64: String) -> Data? {
+        guard let keyData = Data(base64Encoded: sessionKeyB64), keyData.count == 32 else { return nil }
+        return try? AES.GCM.open(try AES.GCM.SealedBox(combined: ciphertext), using: SymmetricKey(data: keyData))
+    }
+
     static func sha256Hex(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }

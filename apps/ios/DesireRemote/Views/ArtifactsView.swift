@@ -1,3 +1,4 @@
+import AVKit
 import PDFKit
 import SwiftUI
 
@@ -32,7 +33,7 @@ struct ArtifactsView: View {
             }
             if !artifacts.isEmpty {
                 Section {
-                    Text("产物存放在 Mac 上——手机端查看元信息并发回指令，文件本体留在桌面。")
+                    Text("产物存放在 Mac 上；手机端可以预览片段、视频首帧和文档文本，文件本体留在桌面。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -116,12 +117,16 @@ struct ArtifactDetailView: View {
     // 预览（v0.8.64 批 4）
     @State private var preview: RemoteArtifactContent?
     @State private var previewLoading = false
+    /// 片段 / 首帧 / 抽文 / 文件夹清单（v0.8.92 件 4）
+    @State private var advanced: RemoteArtifactPreviewResult?
     // 再加工确认态（chips 与自由指令共用，任一发送后短暂禁用全部按钮）
     @State private var lastSentLabel: String?
 
     var body: some View {
         List {
-            if !artifact.isFolder {
+            if artifact.isFolder {
+                folderSection
+            } else {
                 previewSection
             }
             Section("产物") {
@@ -173,7 +178,7 @@ struct ArtifactDetailView: View {
         .listStyle(.insetGrouped)
         .navigationTitle(artifact.displayName)
         .task {
-            guard !artifact.isFolder, preview == nil else { return }
+            guard preview == nil, advanced == nil else { return }
             await loadPreview()
         }
     }
@@ -188,6 +193,8 @@ struct ArtifactDetailView: View {
                     ProgressView()
                     Text("正在读取…").font(.caption).foregroundStyle(.secondary)
                 }
+            } else if let advanced {
+                advancedPreview(advanced)
             } else if let preview {
                 if let error = preview.error {
                     Text(error.contains("folder")
@@ -229,8 +236,126 @@ struct ArtifactDetailView: View {
 
     private func loadPreview() async {
         previewLoading = true
-        preview = try? await client.readArtifact(path: artifact.path)
-        previewLoading = false
+        defer { previewLoading = false }
+        advanced = try? await client.previewArtifact(path: artifact.path)
+        switch advanced?.kind {
+        case "clip", "thumbnail", "office":
+            return   // 已经取回，直接展示
+        case "none", "error":
+            return   // 没有预览 / 读不了，按类型提示
+        default:
+            // 图片 / PDF / 文本沿用内联读取；预览请求本身失败时也退回它
+            preview = try? await client.readArtifact(path: artifact.path)
+        }
+    }
+
+    /// 片段（前 60 秒）/ 视频首帧 / Office 抽文。
+    @ViewBuilder
+    private func advancedPreview(_ result: RemoteArtifactPreviewResult) -> some View {
+        switch result.kind {
+        case "clip":
+            if let url = result.fileURL {
+                VideoPlayer(player: AVPlayer(url: url))
+                    .frame(height: (result.mime ?? "").hasPrefix("audio") ? 64 : 260)
+                    .listRowInsets(EdgeInsets())
+                Text("前 60 秒的预览片段——完整文件在 Mac 上。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("暂不支持预览——请在 Mac 上打开。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        case "thumbnail":
+            if let image = result.fileURL.flatMap({ UIImage(contentsOfFile: $0.path) }) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: .infinity)
+                    .listRowInsets(EdgeInsets())
+                Text("视频首帧——这台 Mac 没有安装 ffmpeg，未生成片段。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("暂不支持预览——请在 Mac 上打开。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        case "office":
+            ScrollView {
+                Text(result.text ?? "")
+                    .font(.system(size: 12))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(height: 320)
+            if result.truncated {
+                Text("只显示开头部分——完整内容在 Mac 上。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        case "error":
+            Text("暂不可预览：\(result.text ?? "未知原因")")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        default:
+            Text("暂不支持预览——请在 Mac 上打开。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    /// 文件夹展开（v0.8.92 件 4）：Mac 回直接子项的清单，逐项点进去预览。
+    @ViewBuilder
+    private var folderSection: some View {
+        Section("内容") {
+            if previewLoading {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("正在读取…").font(.caption).foregroundStyle(.secondary)
+                }
+            } else if let listing = advanced, listing.kind == "folder" {
+                if listing.entries.isEmpty {
+                    Text("空文件夹").font(.caption).foregroundStyle(.secondary)
+                }
+                ForEach(listing.entries) { entry in
+                    NavigationLink {
+                        ArtifactDetailView(artifact: RemoteArtifact(
+                            at: artifact.at, conversationId: artifact.conversationId,
+                            jobId: artifact.jobId, jobTitle: entry.name, kind: entry.kind,
+                            path: entry.path, sizeBytes: entry.sizeBytes, preview: nil))
+                    } label: {
+                        entryRow(entry)
+                    }
+                }
+                if listing.truncated {
+                    Text("只列出前 \(listing.entries.count) 项——完整内容在 Mac 上。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                Text("读取失败——请确认 Mac 在线后重试。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func entryRow(_ entry: RemoteArtifactEntry) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: entry.kind == "folder" ? "folder.fill" : "doc.fill")
+                .foregroundStyle(entry.kind == "folder" ? Color.blue : Color.secondary)
+                .frame(width: 22)
+            Text(entry.name)
+                .font(.system(size: 13))
+                .lineLimit(1)
+            Spacer()
+            if let size = entry.sizeBytes {
+                Text(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.tertiary)
+            }
+        }
     }
 
     private func image(fromDataURI uri: String) -> UIImage? {

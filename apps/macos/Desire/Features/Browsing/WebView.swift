@@ -2734,6 +2734,22 @@ try {
         }
 
         // 处理新窗口/弹窗（Google 登录 OAuth 需要）
+        /// 按站点 JavaScript 开关（v0.8.95 件 6）：WebKit 实现了带
+        /// `preferences` 的决策方法后只调它——这里先按目标 host 覆盖
+        /// `allowsContentJavaScript`，再把不带 preferences 的整套逻辑原样跑一遍。
+        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                     preferences: WKWebpagePreferences,
+                     decisionHandler: @escaping (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
+            if let host = navigationAction.request.url?.host?.lowercased(), !host.isEmpty,
+               let site = parent.siteSettingsStore.javaScript(for: host) {
+                preferences.allowsContentJavaScript = SiteJavaScriptPolicy.allows(
+                    site: site, global: AppState.live?.settings.isJavaScriptEnabled ?? true)
+            }
+            self.webView(webView, decidePolicyFor: navigationAction) { policy in
+                decisionHandler(policy, preferences)
+            }
+        }
+
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             guard let url = navigationAction.request.url else {
                 decisionHandler(.allow)

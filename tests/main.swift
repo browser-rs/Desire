@@ -3897,6 +3897,16 @@ func testWebAppLauncher() {
 }
 testWebAppLauncher()
 
+// ---------- 站点 JavaScript 策略（v0.8.95 件 6） ----------
+
+func testSiteJavaScriptPolicy() {
+    check("站点 JS：跟随全局（开）", SiteJavaScriptPolicy.allows(site: nil, global: true))
+    check("站点 JS：跟随全局（关）", !SiteJavaScriptPolicy.allows(site: nil, global: false))
+    check("站点 JS：站点开覆盖全局关", SiteJavaScriptPolicy.allows(site: true, global: false))
+    check("站点 JS：站点关覆盖全局开", !SiteJavaScriptPolicy.allows(site: false, global: true))
+}
+testSiteJavaScriptPolicy()
+
 
 // ---------- 内联计算器（v0.8.6） ----------
 

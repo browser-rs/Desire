@@ -352,6 +352,15 @@ extension BrowserToolProvider {
             // 失败约定：这里曾是裸 "Missing code"，机械核验按 `Error: ` 前缀
             // 统计认不出它（BUG-4）。
             guard let code = args["code"] as? String else { return Self.fail("Missing code") }
+            // 按站点禁用 JavaScript（v0.8.95 件 6）：宿主侧 evaluateJavaScript
+            // 仍然能跑，但页面自己不会执行——直接给模型一个明确结论，别让它
+            // 反复重试或改用 runCommand。
+            if let host = webView.url?.host?.lowercased(),
+               let site = AppState.live?.siteSettingsStore.javaScript(for: host),
+               !SiteJavaScriptPolicy.allows(
+                   site: site, global: AppState.live?.settings.isJavaScriptEnabled ?? true) {
+                return Self.fail("JavaScript is disabled for this site")
+            }
             // **单次执行**：工具代码可能带副作用（点击/提交/改 DOM）——旧实现
             // 在失败回退时把同一份代码再跑 1-2 次（包装器重跑拿可序列化值 +
             // 裸跑拿异常信息），副作用翻倍。现在只跑一次：

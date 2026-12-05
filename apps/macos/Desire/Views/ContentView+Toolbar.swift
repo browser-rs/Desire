@@ -22,7 +22,10 @@ extension ContentView {
             guard let url = tab.browser.webView.url?.absoluteString, !tab.isOnNewTabPage else { return false }
             return bookmarkStore.contains(url: url)
         }()
+        let jsHost = tab.browser.webView.url?.host?.lowercased() ?? ""
+        let isSiteJSDisabled = appState.siteSettingsStore.javaScript(for: jsHost) == false
         Toolbar(
+            isSiteJavaScriptDisabled: isSiteJSDisabled,
             tab: tab,
             browserState: tab.browser,
             isReadingMode: tab.browser.isReadingMode,
@@ -157,6 +160,10 @@ extension ContentView {
                     zoomReset: { b.zoom(to: 1.0) },
                     toggleDarkMode: { b.toggleDarkMode(for: tab) },
                     toggleAutoPlay: { b.toggleSiteAutoPlay(for: tab) },
+                    setSiteJavaScript: { enabled in
+                        appState.siteSettingsStore.setJavaScript(enabled, for: jsHost)
+                        tab.browser.webView.reload()
+                    },
                     manageBlocked: {
                         // 关弹层由 Toolbar 本地补全（showSecurityInfo 是它的状态）。
                         showElementBlock = true
@@ -176,7 +183,11 @@ extension ContentView {
                         tab.browser.webView.evaluateJavaScript(
                             "window.__desireWorkflowRecording = true", completionHandler: nil)
                     }
-                )
+                ),
+                enableSiteJavaScript: {
+                    appState.siteSettingsStore.setJavaScript(nil, for: jsHost)
+                    tab.browser.webView.reload()
+                }
             ),
             showHistory: $showHistory,
             showBookmarks: $showBookmarks,

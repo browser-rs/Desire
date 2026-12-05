@@ -26,4 +26,11 @@ struct SiteSettings: Codable {
     var minFontSize: Int?
     /// 站点级字体族（空串 = 本站不覆盖；nil = 跟随全局 `defaultFontFamily`）。
     var fontFamily: String?
+    /// 站点级 JavaScript（v0.8.95 件 6）：nil = 跟随全局 `isJavaScriptEnabled`。
+    var javaScript: Bool?
+}
+
+/// 站点 JavaScript 的生效判定（v0.8.95 件 6，纯逻辑进 harness）。
+nonisolated enum SiteJavaScriptPolicy {
+    static func allows(site: Bool?, global: Bool) -> Bool { site ?? global }
 }

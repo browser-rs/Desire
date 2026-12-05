@@ -32,6 +32,11 @@ class Settings: ObservableObject {
     @Published var showLinkPreview: Bool {
         didSet { AppPrefs.defaults.set(showLinkPreview, forKey: "showLinkPreview") }
     }
+    /// 向网站发送"禁止出售/共享"信号（GPC，v0.8.95 件 6）：注入
+    /// `navigator.globalPrivacyControl = true`。默认关；对新标签生效。
+    @Published var sendGlobalPrivacyControl: Bool {
+        didSet { AppPrefs.defaults.set(sendGlobalPrivacyControl, forKey: "sendGlobalPrivacyControl") }
+    }
     @Published var appearanceTheme: AppearanceTheme {
         didSet { AppPrefs.defaults.set(appearanceTheme.rawValue, forKey: "appearanceTheme") }
     }
@@ -180,6 +185,7 @@ class Settings: ObservableObject {
         httpsUpgradeEnabled = AppPrefs.defaults.object(forKey: "httpsUpgradeEnabled") as? Bool ?? true
         httpsOnlyMode = AppPrefs.defaults.object(forKey: "httpsOnlyMode") as? Bool ?? false
         showLinkPreview = AppPrefs.defaults.object(forKey: "showLinkPreview") as? Bool ?? false
+        sendGlobalPrivacyControl = AppPrefs.defaults.bool(forKey: "sendGlobalPrivacyControl")
         appearanceTheme = AppearanceTheme(rawValue: AppPrefs.defaults.string(forKey: "appearanceTheme") ?? "") ?? .system
         accentColor = AccentColor(rawValue: AppPrefs.defaults.string(forKey: "accentColor") ?? "") ?? .blue
         newTabPosition = NewTabPosition(rawValue: AppPrefs.defaults.string(forKey: "newTabPosition") ?? "") ?? .end

@@ -35,6 +35,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/AgentMessage.swift
   apps/macos/Desire/Features/Agent/AgentBudget.swift
   apps/macos/Desire/Features/Settings/TabBehavior.swift
+  apps/macos/Desire/Features/Settings/SiteSettings.swift
   apps/macos/Desire/Features/Tabs/TabGroupCluster.swift
   apps/macos/Desire/Features/Tabs/WindowSnapshot.swift
   apps/macos/Desire/Features/Tabs/WindowRestoreCore.swift

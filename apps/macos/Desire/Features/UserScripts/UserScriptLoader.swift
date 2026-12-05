@@ -46,6 +46,11 @@ enum UserScriptLoader {
         add("beforeunload-watch", at: .atDocumentStart, mainFrameOnly: true)
         add("beforeunload-watch", at: .atDocumentEnd, mainFrameOnly: true)
         add("console-intercept", at: .atDocumentStart)
+        // GPC（v0.8.95 件 6）：默认关；开启后每个 frame 在文档起点声明
+        // navigator.globalPrivacyControl = true（规范定义的 JS 属性）。
+        if AppPrefs.defaults.bool(forKey: "sendGlobalPrivacyControl") {
+            add("gpc-signal", at: .atDocumentStart)
+        }
         // 大页面守护 + 性能快照数据面（0.6.4）：DOM 节点数 + long task 计数
         // 主框架 only（v0.8.84 批 2 第 4 件）：此前每个 iframe 都在 5s 遍历全 DOM
         // 并上报，且原生侧不辨帧——小 iframe 会覆盖大页面守护的数据。守护与

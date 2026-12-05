@@ -95,6 +95,13 @@ struct PrivacySettingsStoreSection: View {
                         isOn: $contentBlocker.isTrackingEnabled
                     )
                     SettingsRowDivider()
+                    SettingsToggleRow(
+                        "Global Privacy Control",
+                        subtitle: "Tell sites not to sell or share your data (navigator.globalPrivacyControl). Applies to new tabs.",
+                        systemImage: "hand.raised.slash",
+                        isOn: $settings.sendGlobalPrivacyControl
+                    )
+                    SettingsRowDivider()
 
                     // Cookie 弹窗自动处理（0.6.5）：分段三档，默认关。
                     VStack(alignment: .leading, spacing: 6) {

@@ -605,6 +605,9 @@ final class AutomationServer {
         ep("GET", "/site-settings", "Per-host zoom/darkMode/blockedSelectors/mute/autoBilingual", params: ["host:string"], example: "…/site-settings?host=example.com")
         ep("POST", "/site-settings/auto-bilingual", "Toggle automatic AI bilingual translation for a site", params: ["host:string", "enabled:bool"], example: #"-d '{"host":"example.com","enabled":true}'"#)
         ep("POST", "/site-settings/darkmode", "Set per-host dark mode", params: ["host:string", "enabled:bool"], example: #"-d '{"host":"example.com","enabled":true}'"#)
+        ep("POST", "/site-settings/javascript", "Per-site JavaScript: {enabled:bool} or {follow:true} (v0.8.95)", params: ["host:string", "enabled?:bool", "follow?:bool"], example: #"-d '{"host":"example.com","enabled":false}'"#)
+        ep("GET", "/settings/gpc", "Global Privacy Control signal state (v0.8.95)", example: "…/settings/gpc")
+        ep("POST", "/settings/gpc", "Turn the Global Privacy Control signal on/off (applies to new tabs)", params: ["enabled:bool"], example: #"-d '{"enabled":true}'"#)
         ep("POST", "/site-settings/zoom", "Set per-host zoom", params: ["host:string", "zoom:double"], example: #"-d '{"host":"example.com","zoom":1.5}'"#)
         ep("POST", "/site-settings/font", "Per-site fonts: minFontSize (0=off)/fontFamily (''=off)/null=follow default; re-injects immediately", params: ["host", "minFontSize?", "fontFamily?"], example: #"-d '{"host":"a.b","minFontSize":16}'"#)
         ep("POST", "/site-settings/autoplay", "Per-site auto-play override: mode allow|block|follow (follow = global / video-site default). Takes effect on the next webview (new tab).", params: ["host:string", "mode:string"], example: #"-d '{"host":"www.youtube.com","mode":"block"}'"#)
@@ -2784,6 +2787,15 @@ case ("GET", "/state"):
                     host: Self.string(body, "host") ?? "",
                     enabled: body["enabled"] as? Bool ?? false
                 ))
+            case ("POST", "/site-settings/javascript"):
+                return try Self.json(Self.setSiteJavaScript(body))
+            case ("GET", "/settings/gpc"):
+                return try Self.json(["enabled": AppState.live?.settings.sendGlobalPrivacyControl ?? false])
+            case ("POST", "/settings/gpc"):
+                guard let app = AppState.live else { return try Self.json(["error": "app state not ready"]) }
+                let enabled = body["enabled"] as? Bool ?? false
+                app.settings.sendGlobalPrivacyControl = enabled
+                return try Self.json(["ok": true, "enabled": app.settings.sendGlobalPrivacyControl])
             case ("POST", "/site-settings/zoom"):
                 return try Self.json(Self.setSiteZoom(
                     host: Self.string(body, "host") ?? "",
@@ -7345,6 +7357,15 @@ case ("GET", "/agent/messages"):
     private static func execute(_ js: String, index: Int?,
                                 world: String = "main") async throws -> [String: Any] {
         guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
+        // 按站点禁用 JavaScript（v0.8.95 件 6）：与 Agent 的 executeJS 同一口径——
+        // 页面自己不会执行脚本，宿主侧"看起来还能跑"只会误导调用方。
+        if let host = tab.browser.webView.url?.host?.lowercased(),
+           let app = AppState.live,
+           let site = app.siteSettingsStore.javaScript(for: host),
+           !SiteJavaScriptPolicy.allows(site: site,
+                                        global: app.settings.isJavaScriptEnabled) {
+            return ["result": "Error: JavaScript is disabled for this site"]
+        }
         // world=extension → 在插件隔离世界执行（调试插件 content script 必需——
         // 主世界探针看不到 extensionWorld 的 __desireExt 状态）。
         let result: Any? = await withCheckedContinuation { continuation in
@@ -7566,6 +7587,7 @@ case ("GET", "/agent/messages"):
             let host = "example.com"
             let actions = SiteControlsView.Actions(
                 zoomIn: {}, zoomOut: {}, zoomReset: {}, toggleDarkMode: {}, toggleAutoPlay: {},
+                setSiteJavaScript: { _ in },
                 editFont: {}, manageBlocked: {}, clearOverrides: {},
                 toggleReader: {}, fillAddress: { _ in }, fillCard: { _ in }, setSiteMuted: { _ in },
                 setSiteAutoBilingual: { _ in },
@@ -8564,7 +8586,12 @@ case ("GET", "/agent/messages"):
                 "siteAutoPlay": siteAutoPlay,
                 "autoPlay": store.effectiveAutoPlay(
                     for: host, global: app.settings.autoPlayPolicy).rawValue,
-                "globalAutoPlay": app.settings.autoPlayPolicy.rawValue]
+                "globalAutoPlay": app.settings.autoPlayPolicy.rawValue,
+                // 站点 JavaScript（v0.8.95 件 6）：显式值（null = 跟随）+ 生效值。
+                "javaScript": store.javaScript(for: host).map { $0 as Any } ?? NSNull(),
+                "effectiveJavaScript": SiteJavaScriptPolicy.allows(
+                    site: store.javaScript(for: host),
+                    global: app.settings.isJavaScriptEnabled)]
     }
 
     /// 站点自动播放覆写。mode：allow / block / follow（清除覆写）。
@@ -8598,6 +8625,25 @@ case ("GET", "/agent/messages"):
         guard let app = AppState.live, !host.isEmpty else { return ["error": "missing host"] }
         app.siteSettingsStore.setDarkMode(enabled, for: host)
         return ["ok": true, "darkMode": app.siteSettingsStore.darkModeEnabled(for: host)]
+    }
+
+    /// 站点 JavaScript（v0.8.95 件 6）：`{host, enabled: bool}` 显式开关，
+    /// `{host, follow: true}` 回到跟随全局。
+    private static func setSiteJavaScript(_ body: [String: Any]) throws -> [String: Any] {
+        guard let app = AppState.live, let host = Self.string(body, "host"), !host.isEmpty else {
+            return ["error": "missing host"]
+        }
+        if body["follow"] as? Bool == true {
+            app.siteSettingsStore.setJavaScript(nil, for: host)
+        } else if let enabled = body["enabled"] as? Bool {
+            app.siteSettingsStore.setJavaScript(enabled, for: host)
+        } else {
+            return ["error": "enabled or follow required"]
+        }
+        if let value = app.siteSettingsStore.javaScript(for: host) {
+            return ["ok": true, "javaScript": value]
+        }
+        return ["ok": true, "follow": true]
     }
 
     private static func setSiteZoom(host: String, zoom: Double) throws -> [String: Any] {

@@ -163,6 +163,20 @@ class SiteSettingsStore: ObservableObject {
         objectWillChange.send()
     }
 
+    /// 站点级 JavaScript（v0.8.95 件 6）：nil = 跟随全局。
+    func javaScript(for domain: String) -> Bool? {
+        settings[domain]?.javaScript
+    }
+
+    func setJavaScript(_ enabled: Bool?, for domain: String) {
+        guard var s = settings[domain] ?? (enabled == nil ? nil : SiteSettings(zoom: 1.0)) else { return }
+        s.javaScript = enabled
+        settings[domain] = s
+        cleanEmpty(domain)
+        save()
+        objectWillChange.send()
+    }
+
     func setAutoPlay(_ mode: SiteSettings.AutoPlay?, for domain: String) {
         // mode == nil 且站点本来就没记录 → 无事可做（别凭空造一条空记录）。
         guard var s = settings[domain] ?? (mode == nil ? nil : SiteSettings(zoom: 1.0)) else { return }
@@ -200,6 +214,7 @@ class SiteSettingsStore: ObservableObject {
         settings[domain]?.autoPlay = nil
         settings[domain]?.minFontSize = nil
         settings[domain]?.fontFamily = nil
+        settings[domain]?.javaScript = nil
         cleanEmpty(domain)
         save()
         objectWillChange.send()
@@ -212,7 +227,7 @@ class SiteSettingsStore: ObservableObject {
 
     private func cleanEmpty(_ domain: String) {
         if let s = settings[domain], s.zoom == 1.0, !s.darkMode, s.blockedSelectors.isEmpty,
-           s.autoPlay == nil, s.minFontSize == nil, s.fontFamily == nil,
+           s.autoPlay == nil, s.minFontSize == nil, s.fontFamily == nil, s.javaScript == nil,
            !s.muted, !s.autoBilingual {
             settings.removeValue(forKey: domain)
         }

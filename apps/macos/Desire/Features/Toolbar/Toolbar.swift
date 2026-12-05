@@ -51,6 +51,8 @@ struct Toolbar: View {
         /// 站点控制中心（锁图标弹层）的聚合动作——只含父视图能实现的部分；
         /// 依赖 Toolbar 本地状态的 editFont / 关弹层 由 Toolbar 就地补全。
         let siteControls: SiteControlActions
+        /// 把本站 JavaScript 恢复为"跟随全局"（v0.8.95 件 6）。
+        let enableSiteJavaScript: () -> Void
     }
 
     /// 父视图侧的站点控制动作（无 UI 状态依赖）。
@@ -60,12 +62,16 @@ struct Toolbar: View {
         let zoomReset: () -> Void
         let toggleDarkMode: () -> Void
         let toggleAutoPlay: () -> Void
+        let setSiteJavaScript: (Bool) -> Void
         let manageBlocked: () -> Void
         let clearOverrides: () -> Void
         /// 站点动作栏（v0.8.1）。
         let watchPage: () -> Void
         let recordWorkflow: () -> Void
     }
+
+    /// 本站 JavaScript 被显式关闭（v0.8.95 件 6）：地址栏右侧显示 JS 徽标。
+    let isSiteJavaScriptDisabled: Bool
 
     @ObservedObject var tab: Tab
     /// 工具栏布局（v0.8.83）：显示/隐藏 + 右侧一排排序。私有且有默认值，
@@ -401,6 +407,7 @@ struct Toolbar: View {
                                 zoomReset: actions.siteControls.zoomReset,
                                 toggleDarkMode: actions.siteControls.toggleDarkMode,
                                 toggleAutoPlay: actions.siteControls.toggleAutoPlay,
+                                setSiteJavaScript: actions.siteControls.setSiteJavaScript,
                                 editFont: {
                                     fontSheetHost = host
                                     showFontSheet = true
@@ -507,6 +514,21 @@ struct Toolbar: View {
                     onTextChange(newValue)
                 }
             )
+
+            if isSiteJavaScriptDisabled {
+                Button {
+                    actions.enableSiteJavaScript()
+                } label: {
+                    Text("JS")
+                        .font(.system(size: 9, weight: .bold))
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .foregroundStyle(.orange)
+                        .background(Capsule().fill(.orange.opacity(0.18)))
+                }
+                .buttonStyle(.plain)
+                .help("JavaScript is disabled for this site — click to re-enable")
+            }
 
             HoverIcon(systemName: isReadingMode ? "doc.text.fill" : "doc.text", action: actions.toggleReader, disabled: tab.isOnNewTabPage, help: isReadingMode ? "Exit Reader Mode" : "Reader Mode")
                 .foregroundStyle(isReadingMode ? appAccent : .secondary)

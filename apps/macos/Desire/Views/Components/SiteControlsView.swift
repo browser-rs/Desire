@@ -11,6 +11,8 @@ struct SiteControlsView: View {
         let zoomReset: () -> Void
         let toggleDarkMode: () -> Void
         let toggleAutoPlay: () -> Void
+        /// 站点级 JavaScript（v0.8.95 件 6）：显式开/关；清覆盖回到跟随全局。
+        let setSiteJavaScript: (Bool) -> Void
         let editFont: () -> Void
         let manageBlocked: () -> Void
         let clearOverrides: () -> Void
@@ -101,6 +103,22 @@ struct SiteControlsView: View {
                 Toggle("", isOn: Binding(
                     get: { store.darkModeEnabled(for: host) },
                     set: { _ in actions.toggleDarkMode() }))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+            }
+
+            HStack(spacing: 8) {
+                Image(systemName: "chevron.left.forwardslash.chevron.right")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 16)
+                Text("JavaScript")
+                    .font(.system(size: 12.5))
+                Spacer()
+                Toggle("", isOn: Binding(
+                    get: { store.javaScript(for: host) ?? true },
+                    set: { actions.setSiteJavaScript($0) }))
                     .labelsHidden()
                     .toggleStyle(.switch)
                     .controlSize(.mini)

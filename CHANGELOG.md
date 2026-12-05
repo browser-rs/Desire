@@ -1,3 +1,33 @@
+## [Unreleased]
+### Changed
+
+- 约定遵从巡检：修掉 3 处 `Color.accentColor`、8 处 `ForEach(indices, id: \.self)`、两处工具失败缺 `Error: ` 前缀；新增 `tests/check-conventions.py` 进 run.sh。
+
+### Fixed
+
+- 推广位（DPP）同步：九个删除函数里七个同步实体此前**从不记墓碑**、墓碑表只在内存、清账用空密钥二次 HMAC 永远对不上；目标/账号/竞品源拿 `createdAt` 当 LWW 戳导致修改传不过去。现在删除落盘、清账按真实 id 的 HMAC 对账、三个模型加 `updatedAt`（缺键回落），远端修改晚于删除才复活。
+- 服务端墓碑的 payload 为 NULL：promotion / jobs / excerpts / clipboard 四个域的应用侧只处理带载荷条目，**远端删除整条被跳过**——改为先按 HMAC 反查本机实体应用墓碑（LWW：本机更新更晚则保留）。
+- 更新回退：全量资产选择没排除 `.delta.zip`，差量失败后会把差量包当全量解包（真实 v0.8.94 包实测 Couldn't unpack）——按架构 + 非差量选择。
+- 地址栏输入框在两种主题下几乎与工具栏同色（用户反馈「背景没了」）：改为跟随主题的浅填充 + 细描边。
+
+
+
+
+### Added
+
+- 网页应用装进启动台：安装时可生成轻量启动器 .app（站点图标、按完整路径寻址），点它经 `desire://` 深链唤起应用窗；`desire://` 深链补齐 GURL 入口（此前只认 http(s)），冷启动由 ContentView 消费 pending。
+- 更新链路：常开期间定时复查（默认 6 小时，可调）、横幅关闭跨重启记住、设置页自更新分支补「查看发布说明」；新增真实发布包演练脚本（真 CI 差量经客户端回放器逐文件对齐、真包异证书拒绝）。
+- 本地化补齐：226 条英文键补简体/繁体中文、96 条中文键补英文、删 314 条死键；新增覆盖闸（被源码引用的键三语齐全、stale 键必须仍被引用）。
+- 按站点禁用 JavaScript（每次导航覆盖 `allowsContentJavaScript`；地址栏 JS 徽标一键恢复；Agent `executeJS` 与桥 `/execute` 返回明确错误）；GPC 信号开关（`navigator.globalPrivacyControl`）。
+- 应用内代理：设置 → 网络（HTTP CONNECT / SOCKS5），网页 data store、所有 URLSession 请求与 ffmpeg 共用一份设置；局域网远程控制与媒体导出保持直连。
+- 视频自动字幕：VideoPro「生成字幕…」与 Agent 工具 `transcribeVideo`（端上 Speech 框架、零 token）；语言包未装时明确提示、只在你点击后触发系统下载。
+
+
+
+
+
+
+
 ## [v0.8.94] - 2026-12-06
 ### Changed
 

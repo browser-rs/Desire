@@ -15,17 +15,19 @@ struct WhatsNewSheet: View {
     }
 
     /// 每次发版更新为当版亮点（v0.8.26 / v0.8.46 两次漏过的坑——发版 checklist 固定项）。
-    /// v0.8.94：差量更新、更新链路修正、白板图片续命、Web Inspector。
+    /// v0.8.95：网页应用进启动台、同步删除/修改修好、本地化补齐、应用内代理、自动字幕。
     private var highlights: [Highlight] {
         [
-            .init(icon: "arrow.down.circle", title: String(localized: "Updates that arrive smaller"),
-                  detail: String(localized: "Every update used to download the whole 57MB app. Now only the files that changed travel — about 9MB — and the rest is reused from the copy you already have. If anything about the smaller package is off, Desire quietly falls back to the full download.")),
-            .init(icon: "checkmark.seal", title: String(localized: "Updates that can't lie"),
-                  detail: String(localized: "A release hash only proves the download wasn't corrupted. Updates now also have to be signed by the same certificate as the copy you're running — a tampered release is refused. Version checks compare real versions, so a fresh install no longer offers to reinstall itself, and Intel Macs can update from inside the app.")),
-            .init(icon: "photo.badge.checkmark", title: String(localized: "Whiteboard pictures that stay"),
-                  detail: String(localized: "Images attached to a whiteboard now remember where they live across restarts, renew themselves before the relay's seven-day expiry, and get re-uploaded if they do expire — so a Mac that joins later still sees the picture.")),
-            .init(icon: "ladybug", title: String(localized: "A real inspector, one menu away"),
-                  detail: String(localized: "Pages are now inspectable from Safari's Develop menu (Debug and automation builds by default; a switch in Settings → Developer for release builds). Element inspection from the menu keeps working as before.")),
+            .init(icon: "square.grid.2x2", title: String(localized: "Web apps, now on your Launchpad"),
+                  detail: String(localized: "Installing a site as a web app can also drop a small launcher into ~/Applications/Desire: its own icon and name, double-click to open. Your sign-in and windows are unchanged.")),
+            .init(icon: "arrow.triangle.2.circlepath", title: String(localized: "Sync you can actually trust"),
+                  detail: String(localized: "Deleting or editing a promotion goal now reaches your other Macs — before, those changes were never queued. Remote deletions in jobs, excerpts and clipboard history were silently skipped too; both are fixed.")),
+            .init(icon: "character.bubble", title: String(localized: "No more half-translated screens"),
+                  detail: String(localized: "226 English strings that showed up in the Chinese UI now have proper translations, 96 Chinese strings got English ones, and 314 dead entries were removed. A new check keeps it that way.")),
+            .init(icon: "network", title: String(localized: "A proxy just for Desire"),
+                  detail: String(localized: "Settings → Network routes pages, downloads, model requests and ffmpeg through your HTTP CONNECT or SOCKS5 proxy — without touching the system proxy. LAN remote control stays direct.")),
+            .init(icon: "captions.bubble", title: String(localized: "Subtitles from the video itself"),
+                  detail: String(localized: "VideoPro can transcribe a video's audio on-device into editable subtitle clips (or an SRT). No model tokens; the speech language pack downloads once, with your consent.")),
         ]
     }
 

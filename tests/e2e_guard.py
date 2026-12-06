@@ -62,7 +62,10 @@ def pids_with_data_dir(data_dir: str) -> list[int]:
 
 
 def is_installed(pid: int) -> bool:
-    return INSTALLED_APP_MARKER in process_bundle(pid)
+    # 2026-12-06 实测事故：marker 带尾斜杠、process_bundle 返回的路径不带，
+    # `in` 永远为假——kill_dev_instances 把 /Applications 的正式版一起 SIGKILL 了。
+    # 两边都去掉尾斜杠再比，别再依赖常量的写法。
+    return process_bundle(pid).rstrip("/") == INSTALLED_APP_MARKER.rstrip("/")
 
 
 def dev_instance_pids() -> list[int]:

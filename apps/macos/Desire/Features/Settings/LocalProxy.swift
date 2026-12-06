@@ -175,7 +175,11 @@ final class LocalProxy: ObservableObject {
             ms: (data["ms"] as? NSNumber)?.intValue ?? 0,
             blocked: (data["blocked"] as? Bool) == true,
             url: data["url"] as? String,
-            mocked: (data["mocked"] as? Bool) == true)
+            mocked: (data["mocked"] as? Bool) == true,
+            requestHeaders: data["requestHeaders"] as? String,
+            requestBody: data["requestBody"] as? String,
+            responseBody: data["responseBody"] as? String,
+            bodyTruncated: (data["bodyTruncated"] as? Bool) == true)
         events.insert(event, at: 0)
         if events.count > 200 {
             events.removeLast(events.count - 200)

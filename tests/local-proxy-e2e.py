@@ -324,7 +324,9 @@ def main():
             "blockHosts": [], "allowHosts": [],
             "httpsInspection": True, "mitmHosts": ["example.com"],
             "mocks": [{"urlContains": "/mocked", "status": 200,
-                       "contentType": "text/plain", "body": "mitm-mock-body"}],
+                       "contentType": "text/plain", "body": "mitm-mock-body"},
+                      {"urlContains": "/big", "status": 200,
+                       "contentType": "text/plain", "body": "y" * 40000}],
         })
         check("HTTPS 检查已启用",
               status.get("running") is True
@@ -369,6 +371,58 @@ def main():
         except Exception as error:
             check("MITM 长连接（同一 CONNECT 两个请求）", False, repr(error))
 
+        # 请求/响应体捕获（v0.8.100）：POST body、mock 响应体、32KB 截断。
+        try:
+            with socket.create_connection(("127.0.0.1", proxy_port), timeout=15) as raw:
+                raw.sendall(b"CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n")
+                head = b""
+                while b"\r\n\r\n" not in head:
+                    head += raw.recv(1024)
+                with context.wrap_socket(raw, server_hostname="example.com") as tls:
+                    payload = b'{"hello":"world"}'
+                    tls.sendall(b"POST /mocked HTTP/1.1\r\nHost: example.com\r\n"
+                                b"Content-Type: application/json\r\n"
+                                b"Content-Length: " + str(len(payload)).encode()
+                                + b"\r\nConnection: close\r\n\r\n" + payload)
+                    read_response(tls)
+            with socket.create_connection(("127.0.0.1", proxy_port), timeout=15) as raw:
+                raw.sendall(b"CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n")
+                head = b""
+                while b"\r\n\r\n" not in head:
+                    head += raw.recv(1024)
+                with context.wrap_socket(raw, server_hostname="example.com") as tls:
+                    tls.sendall(b"GET /big HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n")
+                    read_response(tls)
+        except Exception as error:
+            check("体捕获请求成功", False, repr(error))
+
+        captured = {}
+        for _ in range(20):
+            time.sleep(0.2)
+            events = call("/proxy/local", timeout=15).get("events") or []
+            for event in events:
+                event_url = event.get("url") or ""
+                if event_url.endswith("/mocked") and event.get("requestBody"):
+                    captured["mocked"] = event
+                if event_url.endswith("/big") and event.get("responseBody"):
+                    captured["big"] = event
+            if "mocked" in captured and "big" in captured:
+                break
+        check("体捕获：请求体与响应体",
+              (captured.get("mocked") or {}).get("requestBody") == '{"hello":"world"}'
+              and (captured.get("mocked") or {}).get("responseBody") == "mitm-mock-body",
+              captured.get("mocked"))
+        check("体捕获：请求头",
+              "Content-Type: application/json" in
+              ((captured.get("mocked") or {}).get("requestHeaders") or ""),
+              (captured.get("mocked") or {}).get("requestHeaders"))
+        big = captured.get("big") or {}
+        check("体捕获：超 32KB 截断",
+              big.get("bodyTruncated") is True
+              and len(big.get("responseBody") or "") == 32 * 1024
+              and (big.get("responseBody") or "").startswith("yyy"),
+              (big.get("bodyTruncated"), len(big.get("responseBody") or "")))
+
         # 事件从 sidecar 读线程经 MainActor 落到 LocalProxy，给一两拍。
         status = call("/proxy/local", timeout=15)
         events = status.get("events") or []
@@ -381,7 +435,8 @@ def main():
             events = status.get("events") or []
         check("检查器事件带方法与状态",
               any(event.get("method") == "GET" and event.get("status") == 200
-                  for event in events), events[:2])
+                  for event in events),
+              [(event.get("method"), event.get("status")) for event in events[:2]])
 
         # Upgrade（wss）：明确 502 + 排除清单提示，而不是静默挂起。
         try:

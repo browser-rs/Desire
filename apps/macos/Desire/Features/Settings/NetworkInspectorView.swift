@@ -11,6 +11,7 @@ struct NetworkInspectorView: View {
     @State private var filter = ""
     @State private var blockedOnly = false
     @State private var mockedOnly = false
+    @State private var expanded: Set<UUID> = []
 
     private var filtered: [ProxyEvent] {
         proxy.events.filter { event in
@@ -136,6 +137,23 @@ struct NetworkInspectorView: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
+            if event.requestBody != nil || event.responseBody != nil || event.requestHeaders != nil {
+                Button(expanded.contains(event.id)
+                       ? String(localized: "Hide details")
+                       : String(localized: "Headers & Body")) {
+                    if expanded.contains(event.id) {
+                        expanded.remove(event.id)
+                    } else {
+                        expanded.insert(event.id)
+                    }
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(appAccent)
+            }
+            if expanded.contains(event.id) {
+                details(event)
+            }
         }
         .padding(.vertical, 5)
         .contentShape(Rectangle())
@@ -149,8 +167,17 @@ struct NetworkInspectorView: View {
             Button(String(localized: "Ask the Agent")) {
                 let method = event.method.isEmpty ? "-" : event.method
                 let status = event.status > 0 ? "\(event.status)" : "-"
-                SendTo.agentDraft(
-                    "Investigate this request: \(method) \(status) \(event.url ?? event.host) — \(event.totalBytes) bytes, \(event.ms) ms, blocked=\(event.blocked), mocked=\(event.mocked).")
+                var prompt = "Investigate this request: \(method) \(status) \(event.url ?? event.host) — \(event.totalBytes) bytes, \(event.ms) ms, blocked=\(event.blocked), mocked=\(event.mocked)."
+                if let body = event.requestBody, !body.isEmpty {
+                    prompt += "\nRequest body: \(String(body.prefix(2000)))"
+                }
+                if let body = event.responseBody, !body.isEmpty {
+                    prompt += "\nResponse body: \(String(body.prefix(2000)))"
+                }
+                SendTo.agentDraft(prompt)
+            }
+            if event.url != nil {
+                Button(String(localized: "Copy as cURL")) { copyCurl(event) }
             }
             Button(String(localized: "Mock This URL")) {
                 addMock(for: event)
@@ -159,6 +186,65 @@ struct NetworkInspectorView: View {
                 exclude(event.host)
             }
         }
+    }
+
+    private func details(_ event: ProxyEvent) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let headers = event.requestHeaders, !headers.isEmpty {
+                detailSection(String(localized: "Request headers"), headers)
+            }
+            if let body = event.requestBody, !body.isEmpty {
+                detailSection(String(localized: "Request body"), body)
+            }
+            if let body = event.responseBody, !body.isEmpty {
+                detailSection(String(localized: "Response body"), body)
+            }
+            if event.bodyTruncated {
+                Text("Body capture is truncated at 32 KB.")
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.orange)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func detailSection(_ title: String, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(.secondary)
+            Text(text)
+                .font(.system(size: 9.5, design: .monospaced))
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(6)
+                .background(RoundedRectangle(cornerRadius: 4).fill(.quaternary.opacity(0.4)))
+        }
+    }
+
+    private func copyCurl(_ event: ProxyEvent) {
+        func shell(_ value: String) -> String {
+            "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        }
+        var parts = ["curl -sS"]
+        if !event.method.isEmpty {
+            parts.append("-X \(event.method)")
+        }
+        if let headers = event.requestHeaders {
+            for line in headers.split(separator: "\r\n") {
+                if line.lowercased().hasPrefix("host:") { continue }
+                parts.append("-H " + shell(String(line)))
+            }
+        }
+        if let body = event.requestBody, !body.isEmpty {
+            parts.append("--data-binary " + shell(body))
+        }
+        if let url = event.url {
+            parts.append(shell(url))
+        }
+        let command = parts[0] + " \\\n  " + parts.dropFirst().joined(separator: " \\\n  ")
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(command, forType: .string)
     }
 
     private func badge(_ text: String, color: Color) -> some View {

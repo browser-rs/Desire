@@ -14,6 +14,12 @@ nonisolated struct ProxyEvent: Identifiable, Equatable {
     let blocked: Bool
     let url: String?
     let mocked: Bool
+    /// 请求头（HTTP 文本，v0.8.100；可能被截断）。
+    let requestHeaders: String?
+    /// 请求/响应体预览（≤32KB；二进制只留尺寸说明）。
+    let requestBody: String?
+    let responseBody: String?
+    let bodyTruncated: Bool
 
     var totalBytes: Int { bytesIn + bytesOut }
 
@@ -37,6 +43,10 @@ nonisolated struct ProxyEvent: Identifiable, Equatable {
             "ms": ms,
             "blocked": blocked,
             "mocked": mocked,
+            "requestHeaders": requestHeaders as Any? ?? NSNull(),
+            "requestBody": requestBody as Any? ?? NSNull(),
+            "responseBody": responseBody as Any? ?? NSNull(),
+            "bodyTruncated": bodyTruncated,
         ]
         if let url {
             object["url"] = url

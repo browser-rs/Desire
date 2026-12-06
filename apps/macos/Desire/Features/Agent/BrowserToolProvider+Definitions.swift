@@ -1377,6 +1377,7 @@ extension BrowserToolProvider {
                 description: "Read the local proxy traffic ledger: request/blocked/mocked counts, per-host bytes and recent requests with method, status and URL. Optional host filter.",
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "host": AgentJSONSchemaValue(type: "string", description: "Only requests whose host contains this text"),
+                    "includeBody": AgentJSONSchemaValue(type: "boolean", description: "Include 2KB request/response body snippets (default false; HTTPS inspection only)"),
                 ])
             )),
 

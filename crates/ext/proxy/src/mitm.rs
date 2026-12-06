@@ -292,8 +292,79 @@ pub struct MitmResult {
   pub mocked: bool,
 }
 
-/// 每个请求的记账回调：method, url, status, bytes_in, bytes_out, ms, mocked。
-pub(crate) type RequestRecorder<'a> = &'a mut dyn FnMut(&str, &str, u16, u64, u64, u64, bool);
+/// 每个请求的记账回调：method, url, status, bytes_in, bytes_out, ms, mocked,
+/// request_headers, request_body, response_body, body_truncated。
+pub(crate) type RequestRecorder<'a> = &'a mut dyn FnMut(
+  &str,
+  &str,
+  u16,
+  u64,
+  u64,
+  u64,
+  bool,
+  Option<&str>,
+  Option<&str>,
+  Option<&str>,
+  bool,
+);
+
+const BODY_CAPTURE_LIMIT: usize = 32 * 1024;
+const HEADER_CAPTURE_LIMIT: usize = 8 * 1024;
+
+/// 有界 body 捕获（请求/响应各一份；超限只留前 32KB 并标记）。
+#[derive(Default)]
+pub(crate) struct BodyCapture {
+  data: Vec<u8>,
+  truncated: bool,
+}
+
+impl BodyCapture {
+  fn new() -> Self {
+    Self::default()
+  }
+
+  fn append(&mut self, bytes: &[u8]) {
+    if self.truncated || bytes.is_empty() {
+      return;
+    }
+    let remaining = BODY_CAPTURE_LIMIT.saturating_sub(self.data.len());
+    if bytes.len() > remaining {
+      self.data.extend_from_slice(&bytes[..remaining]);
+      self.truncated = true;
+    } else {
+      self.data.extend_from_slice(bytes);
+    }
+  }
+
+  fn is_empty(&self) -> bool {
+    self.data.is_empty() && !self.truncated
+  }
+
+  fn preview(&self) -> Option<String> {
+    if self.is_empty() {
+      return None;
+    }
+    match std::str::from_utf8(&self.data) {
+      Ok(text) if !text.contains('\0') => Some(text.to_string()),
+      _ => Some(format!(
+        "(binary, {}{} bytes)",
+        self.data.len(),
+        if self.truncated { "+" } else { "" }
+      )),
+    }
+  }
+}
+
+fn clip(value: &str, max: usize) -> (&str, bool) {
+  if value.len() <= max {
+    return (value, false);
+  }
+  let mut end = max;
+  while end > 0 && !value.is_char_boundary(end) {
+    end -= 1;
+  }
+  (&value[..end], true)
+}
 
 pub(crate) fn handle(
   client: TcpStream,
@@ -327,6 +398,12 @@ pub(crate) fn handle(
     if first_url.is_none() {
       first_url = Some(url.clone());
     }
+    let headers_preview = headers
+      .iter()
+      .map(|(name, value)| format!("{name}: {value}"))
+      .collect::<Vec<_>>()
+      .join("\r\n");
+    let (headers_clipped, headers_truncated) = clip(&headers_preview, HEADER_CAPTURE_LIMIT);
     let request_started = Instant::now();
     let request_head_bytes = head.len() as u64;
     let client_close = wants_close(&headers);
@@ -339,12 +416,15 @@ pub(crate) fn handle(
       mocked_any = true;
       // 请求体必须读掉，否则下一条 keep-alive 请求会从 body 中间开始解析。
       let request_body = RequestBody::from_headers(&headers);
+      let mut request_capture = BodyCapture::new();
       let body_bytes = forward_request_body(
         &mut tls,
         &mut std::io::sink(),
         request_body,
         limiter.as_ref(),
+        &mut request_capture,
       )?;
+      let (mock_body, mock_truncated) = clip(&mock.body, BODY_CAPTURE_LIMIT);
       let body = mock.body.as_bytes();
       let response = format!(
         "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: {}\r\n\r\n",
@@ -371,6 +451,10 @@ pub(crate) fn handle(
         response_bytes,
         request_started.elapsed().as_millis() as u64,
         true,
+        Some(headers_clipped),
+        request_capture.preview().as_deref(),
+        Some(mock_body),
+        headers_truncated || mock_truncated || request_capture.truncated,
       );
       if client_close {
         break;
@@ -400,6 +484,10 @@ pub(crate) fn handle(
         response_bytes,
         request_started.elapsed().as_millis() as u64,
         false,
+        Some(headers_clipped),
+        None,
+        Some(body.as_str()),
+        headers_truncated,
       );
       break;
     }
@@ -434,7 +522,14 @@ pub(crate) fn handle(
     let mut origin = rustls::StreamOwned::new(client_connection, upstream);
     origin.write_all(request.as_bytes())?;
     bytes_in += request.len() as u64;
-    bytes_in += forward_request_body(&mut tls, &mut origin, request_body, limiter.as_ref())?;
+    let mut request_capture = BodyCapture::new();
+    bytes_in += forward_request_body(
+      &mut tls,
+      &mut origin,
+      request_body,
+      limiter.as_ref(),
+      &mut request_capture,
+    )?;
 
     let response_head = read_head(&mut origin)?;
     if response_head.is_empty() {
@@ -444,7 +539,14 @@ pub(crate) fn handle(
     let force_close = client_close || framing == ResponseFraming::UntilEof;
     let rewritten = rewrite_response_head(&response_head, force_close);
     tls.write_all(rewritten.as_bytes())?;
-    let response_body_bytes = copy_response_body(&mut origin, &mut tls, framing, limiter.as_ref())?;
+    let mut response_capture = BodyCapture::new();
+    let response_body_bytes = copy_response_body(
+      &mut origin,
+      &mut tls,
+      framing,
+      limiter.as_ref(),
+      &mut response_capture,
+    )?;
     let response_bytes = rewritten.len() as u64 + response_body_bytes;
     bytes_out += response_bytes;
     let status = parse_status(&response_head);
@@ -456,6 +558,10 @@ pub(crate) fn handle(
       response_bytes,
       request_started.elapsed().as_millis() as u64,
       false,
+      Some(headers_clipped),
+      request_capture.preview().as_deref(),
+      response_capture.preview().as_deref(),
+      headers_truncated || request_capture.truncated || response_capture.truncated,
     );
     tls.flush()?;
     if force_close {
@@ -538,6 +644,7 @@ fn forward_request_body(
   origin: &mut impl Write,
   body: RequestBody,
   limiter: Option<&crate::SharedLimiter>,
+  capture: &mut BodyCapture,
 ) -> io::Result<u64> {
   let mut total = 0u64;
   match body {
@@ -555,6 +662,7 @@ fn forward_request_body(
           limiter.wait(take);
         }
         origin.write_all(&buffer[..take])?;
+        capture.append(&buffer[..take]);
         total += take as u64;
         remaining -= take as u64;
       }
@@ -584,6 +692,8 @@ fn forward_request_body(
           limiter.wait(take);
         }
         origin.write_all(&buffer[..take])?;
+        let payload = take.min(remaining.saturating_sub(2));
+        capture.append(&buffer[..payload]);
         total += take as u64;
         remaining -= take;
       }
@@ -673,6 +783,7 @@ fn copy_response_body(
   client: &mut impl Write,
   framing: ResponseFraming,
   limiter: Option<&crate::SharedLimiter>,
+  capture: &mut BodyCapture,
 ) -> io::Result<u64> {
   let mut total = 0u64;
   match framing {
@@ -690,6 +801,7 @@ fn copy_response_body(
           limiter.wait(take);
         }
         client.write_all(&buffer[..take])?;
+        capture.append(&buffer[..take]);
         total += take as u64;
         remaining -= take as u64;
       }
@@ -719,6 +831,8 @@ fn copy_response_body(
           limiter.wait(take);
         }
         client.write_all(&buffer[..take])?;
+        let payload = take.min(remaining.saturating_sub(2));
+        capture.append(&buffer[..payload]);
         total += take as u64;
         remaining -= take;
       }
@@ -733,6 +847,7 @@ fn copy_response_body(
               limiter.wait(read);
             }
             client.write_all(&buffer[..read])?;
+            capture.append(&buffer[..read]);
             total += read as u64;
           }
         }
@@ -1024,7 +1139,16 @@ mod tests {
       .expect("write two");
     let second = read_one_response(&mut client);
     assert!(second.contains("origin-body"), "{second}");
-    let stats = proxy.stats();
+    // 客户端读到第二个响应时，处理线程可能还没从 handle() 返回（connections
+    // 在返回后自增）；给一个小窗口，避免并行测试下的时序抖动。
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    let mut stats = proxy.stats();
+    while stats["connections"].as_u64() != Some(1)
+      && std::time::Instant::now() < deadline
+    {
+      std::thread::sleep(std::time::Duration::from_millis(10));
+      stats = proxy.stats();
+    }
     assert_eq!(stats["connections"].as_u64(), Some(1), "{stats}");
 
     // 按请求记账：两个请求两条事件，各自带 method/status/url。

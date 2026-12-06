@@ -586,7 +586,11 @@ fn handle_connection(
                                   bytes_in: u64,
                                   bytes_out: u64,
                                   ms: u64,
-                                  mocked: bool| {
+                                  mocked: bool,
+                                  request_headers: Option<&str>,
+                                  request_body: Option<&str>,
+                                  response_body: Option<&str>,
+                                  body_truncated: bool| {
           if let Ok(mut ledger) = ledger.lock() {
             *ledger.entry(host.clone()).or_insert(0) += bytes_in + bytes_out;
           }
@@ -603,6 +607,10 @@ fn handle_connection(
               "ms": ms,
               "blocked": false,
               "mocked": mocked,
+              "requestHeaders": request_headers,
+              "requestBody": request_body,
+              "responseBody": response_body,
+              "bodyTruncated": body_truncated,
             }
           }));
         };

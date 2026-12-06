@@ -1680,6 +1680,7 @@ extension BrowserToolProvider {
             let mocked = status["mocked"] as? Int ?? 0
             let hosts = status["hosts"] as? [String: Int] ?? [:]
             let hostFilter = (args["host"] as? String)?.lowercased() ?? ""
+            let includeBody = (args["includeBody"] as? Bool) == true
             let events = LocalProxy.shared.events.filter {
                 hostFilter.isEmpty || $0.host.lowercased().contains(hostFilter)
             }
@@ -1697,7 +1698,17 @@ extension BrowserToolProvider {
                     let status = event.status > 0 ? "\(event.status)" : "-"
                     let method = event.method.isEmpty ? "-" : event.method
                     let url = event.url ?? ""
-                    return "  \(method) \(status) \(event.host) \(event.totalBytes)B \(event.ms)ms \(url)"
+                    var line = "  \(method) \(status) \(event.host) \(event.totalBytes)B \(event.ms)ms \(url)"
+                    if includeBody {
+                        let suffix = event.bodyTruncated ? " [truncated]" : ""
+                        if let body = event.requestBody, !body.isEmpty {
+                            line += "\n    req: \(Self.oneLine(body, limit: 2000))\(suffix)"
+                        }
+                        if let body = event.responseBody, !body.isEmpty {
+                            line += "\n    res: \(Self.oneLine(body, limit: 2000))\(suffix)"
+                        }
+                    }
+                    return line
                 })
             }
             return lines.joined(separator: "\n")
@@ -2143,3 +2154,11 @@ extension Notification.Name {
     static let desireCloseWindow = Notification.Name("desire.closeWindow")
 }
 
+private extension BrowserToolProvider {
+    /// 把多行 body 压成一行（trafficLog 每条最多两行）。
+    static func oneLine(_ text: String, limit: Int) -> String {
+        let flat = text.replacingOccurrences(of: "\r\n", with: " ⏎ ")
+            .replacingOccurrences(of: "\n", with: " ⏎ ")
+        return flat.count > limit ? String(flat.prefix(limit)) + "…" : flat
+    }
+}

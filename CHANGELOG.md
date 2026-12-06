@@ -5,6 +5,8 @@
 - MCP servers can now push changes: tools, prompts and resources list_changed notifications refresh the agent's tool table live, over stdio or a long-lived HTTP SSE channel (servers without one are detected and skipped). Server log messages surface through the bridge.
 - MCP servers can now ask for more than tool calls: with the per-server sampling toggle on, a server can borrow the local model (token use is recorded); structured elicitation forms are answered in-app or through the bridge; and roots/list returns the agent workspace only when explicitly allowed.
 - MCP tools can carry argument guards: per-tool rules (prefix/suffix/contains/notContains/regex) are checked before approval and before execution, so "always allow" no longer means "any argument". A JSON editor in the server settings and GET/POST /mcp/guards manage them; invalid regexes are rejected when saving.
+- HTTPS inspection now captures request headers plus bounded request/response bodies (32 KB per side, binary detected and marked truncated). The network inspector expands each row into headers/body, copies a request as cURL, and the Ask-the-Agent draft and trafficLog include body snippets.
+
 
 
 

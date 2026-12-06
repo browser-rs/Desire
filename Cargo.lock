@@ -922,6 +922,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "desire-ext-download"
+version = "0.1.0"
+dependencies = [
+ "desire-ext",
+ "futures-util",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+]
+
+[[package]]
 name = "desire-ext-extract"
 version = "0.1.0"
 dependencies = [
@@ -979,6 +992,7 @@ name = "desire-tools"
 version = "0.1.0"
 dependencies = [
  "desire-ext",
+ "desire-ext-download",
  "desire-ext-extract",
  "desire-ext-fetch",
  "desire-ext-proxy",

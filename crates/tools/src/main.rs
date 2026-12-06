@@ -218,6 +218,7 @@ fn registry() -> Registry {
   registry.register(desire_ext_run::Run);
   registry.register(desire_ext_proxy::Proxy);
   registry.register(desire_ext_proxy::MitmCa);
+  registry.register(desire_ext_download::Download);
   registry
 }
 

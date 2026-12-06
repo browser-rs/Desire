@@ -15,5 +15,6 @@ desire-ext-fetch = { path = "../ext/fetch" }
 desire-ext-extract = { path = "../ext/extract" }
 desire-ext-run = { path = "../ext/run" }
 desire-ext-proxy = { path = "../ext/proxy" }
+desire-ext-download = { path = "../ext/download" }
 serde = { workspace = true }
 serde_json = { workspace = true }

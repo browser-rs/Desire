@@ -83,6 +83,40 @@ def main():
     code, out, _ = run_binary([], json.dumps({"protocol": 99, "command": "ping"}))
     check("协议不匹配退出码 5", code == 5, (code, out[:120]))
 
+    # 流式事件：事件行必须在结果行之前（后台任务将来靠它写全量日志）
+    proc = subprocess.Popen([binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, text=True)
+    out, _ = proc.communicate(json.dumps({"protocol": 1, "command": "run", "args": {
+        "tool": "/bin/sh", "args": ["-c", "echo one; sleep 0.1; echo two"]}}) + "\n",
+        timeout=30)
+    lines = [json.loads(line) for line in out.splitlines() if line.strip()]
+    check("run 流式事件在结果行之前",
+          len(lines) >= 3 and lines[-1].get("type") == "result"
+          and any(line.get("type") == "event" and line.get("event") == "output"
+                  and "one" in json.dumps(line.get("data")) for line in lines),
+          [line.get("type") for line in lines][:6])
+
+    # 宿主被杀 → 整组带走（客户端超时/应用退出不留孤儿）
+    orphan = "/var/tmp/desire-orphan-marker-%d.txt" % os.getpid()
+    if os.path.exists(orphan):
+        os.remove(orphan)
+    proc = subprocess.Popen([binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, text=True)
+    proc.stdin.write(json.dumps({"protocol": 1, "command": "run", "args": {
+        "tool": "/bin/sh", "args": ["-c", "sleep 1; touch %s" % orphan],
+        "timeoutMs": 60000}}) + "\n")
+    proc.stdin.flush()
+    time.sleep(0.4)
+    proc.terminate()
+    try:
+        proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+    time.sleep(1.6)
+    check("宿主被杀时整组带走（不留孤儿）", not os.path.exists(orphan), orphan)
+    if os.path.exists(orphan):
+        os.remove(orphan)
+
     # 扩展本体：本地 fixture（不联网）走桥调用
     import http.server
     import tempfile

@@ -14,7 +14,7 @@
 use std::io::{self, BufRead, Write};
 use std::time::{Duration, Instant};
 
-use desire_ext::{Context, ExtError, Extension, PROTOCOL, Registry, Request, Spec};
+use desire_ext::{Context, EventSink, ExtError, Extension, PROTOCOL, Registry, Request, Spec};
 use serde_json::{Value, json};
 
 /// 结果上限：扩展自己先截断，这里只是兜底（防止把应用内存打满）。
@@ -22,7 +22,8 @@ const MAX_RESULT_BYTES: usize = 8 * 1024 * 1024;
 
 /// 一次性命令的默认硬超时；`args.timeoutMs` 只能往下调。
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(120);
-const MAX_TIMEOUT: Duration = Duration::from_secs(600);
+/// 宿主层的硬上限：各扩展自己还有更紧的预算（fetch 60s 等）。后台任务要能跑到 6 小时。
+const MAX_TIMEOUT: Duration = Duration::from_secs(6 * 60 * 60);
 
 fn main() {
   let argv: Vec<String> = std::env::args().skip(1).collect();
@@ -115,7 +116,8 @@ fn main() {
     deadline: Some(started + budget),
   };
   let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-    extension.call(&ctx, request.args)
+    let mut events = StdoutSink;
+    extension.call_streaming(&ctx, request.args, &mut events)
   }))
   .unwrap_or_else(|_| Err(ExtError::Failed("internal error (panic)".into())));
   // 结果大小兜底。
@@ -157,6 +159,18 @@ fn finish(outcome: Result<Value, ExtError>, elapsed_ms: u64) -> ! {
   let _ = writeln!(stdout, "{line}");
   let _ = stdout.flush();
   std::process::exit(exit);
+}
+
+/// 流式事件出口：一行一条 `{"type":"event",…}`，与结果行同一个 stdout。
+struct StdoutSink;
+
+impl EventSink for StdoutSink {
+  fn emit(&mut self, event: &str, data: Value) {
+    let line = json!({"type": "event", "protocol": PROTOCOL, "event": event, "data": data});
+    let mut stdout = io::stdout();
+    let _ = writeln!(stdout, "{line}");
+    let _ = stdout.flush();
+  }
 }
 
 /// 扩展注册表。**加扩展只改这里一行。**

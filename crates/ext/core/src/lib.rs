@@ -104,9 +104,24 @@ impl ExtError {
   }
 }
 
+/// 流式事件出口：宿主把它写到 stdout 的 `{"type":"event",…}` 行。
+pub trait EventSink: Send {
+  fn emit(&mut self, event: &str, data: Value);
+}
+
 pub trait Extension: Send + Sync {
   fn spec(&self) -> Spec;
   fn call(&self, ctx: &Context, args: Value) -> Result<Value, ExtError>;
+
+  /// 需要边跑边报进度的扩展覆盖它；默认退化成一次性 [`Extension::call`]。
+  fn call_streaming(
+    &self,
+    ctx: &Context,
+    args: Value,
+    _events: &mut dyn EventSink,
+  ) -> Result<Value, ExtError> {
+    self.call(ctx, args)
+  }
 }
 
 /// 注册表：顺序稳定（`info` 的输出与注册顺序一致）。

@@ -1,4 +1,8 @@
 ## [Unreleased]
+### Fixed
+
+- Agent commands now die with their whole process group when the app quits or a call times out, so npm/node/python children no longer keep running in the background.
+
 ### Changed
 
 - runCommand's description now states the actual rule: allowlisted binaries run without approval; anything else asks once and is added on approval.

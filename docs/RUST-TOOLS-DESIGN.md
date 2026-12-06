@@ -227,9 +227,12 @@ Rust 依赖（2026-12-06 查过 crates.io 的最近发布时间，都在近三�
 - `runCommand` 先走它（`SidecarClient` 可用时），任何失败回退内置 Process 路径。
   设置入口：AI → System Access → Command Sandbox（Off / 只读 / 工作区可写，默认 Off）；
   审批策略不变（2026-12-06 用户决定）。
-- 验证：`cargo test -p desire-ext-run` 8 项（含孙进程整组击杀、两档沙箱、大输出头尾）；
-  `sidecar` 定向扩到 31 项、`tools` 定向扩到 36 项（runCommand 大输出保留尾部）。
-- **未接**：后台命令（需要流式事件才能写全量日志）与 MCP stdio（长驻交互进程，需要
-  会话模式）——协议里预留的事件流另起一件，不在本批假装做了。
+- 验证：`cargo test -p desire-ext-run` 9 项（含孙进程整组击杀、两档沙箱、大输出头尾、
+  流式事件）；`sidecar` 定向扩到 33 项（含事件行在结果行之前、宿主被杀整组带走）。
+- **流式事件已就绪**：stdout 可以带 `{"type":"event","event":"output","chunk":…}` 行
+  （`Extension::call_streaming`，默认退化成一次性 `call`）；`run` 边跑边发，结果行仍在最后。
+  宿主被 SIGTERM/SIGINT 时 `run` 带走整个子进程组（客户端超时 / 应用退出不留孤儿）。
+- **未接**：后台命令仍走原 Process 路径（它的全量日志要靠流式事件改写，是下一步）；
+  MCP stdio 是长驻交互进程，需要会话模式。两者都不在本批假装做了。
 - 边界：`sandbox-exec` 是已弃用但仍随系统的程序；profile 只约束文件写与网络，读仍按
   用户权限放行（与 `readFile` 的路径策略同一口径）。

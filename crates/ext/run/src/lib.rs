@@ -14,11 +14,12 @@
 use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use desire_ext::{Context, Effect, ExtError, Extension, Spec};
+use desire_ext::{Context, Effect, EventSink, ExtError, Extension, Spec};
 use serde_json::{Value, json};
 
 /// 每个流保留的头/尾上限。
@@ -38,7 +39,7 @@ impl Extension for Run {
           "tool": {"type": "string", "description": "Absolute path to the executable"},
           "args": {"type": "array", "items": {"type": "string"}},
           "cwd": {"type": "string", "description": "Working directory"},
-          "timeoutMs": {"type": "integer", "description": "Wall-clock limit (default 120000, max 600000)"},
+          "timeoutMs": {"type": "integer", "description": "Wall-clock limit (default 120000, max 21600000)"},
           "sandbox": {"type": "string", "description": "off | readonly (no writes outside temp, no network) | workspace (writes allowed under `workspace`)"},
           "workspace": {"type": "string", "description": "Writable root for sandbox=workspace"}
         },
@@ -49,6 +50,26 @@ impl Extension for Run {
   }
 
   fn call(&self, ctx: &Context, args: Value) -> Result<Value, ExtError> {
+    self.run(ctx, args, None)
+  }
+
+  fn call_streaming(
+    &self,
+    ctx: &Context,
+    args: Value,
+    events: &mut dyn EventSink,
+  ) -> Result<Value, ExtError> {
+    self.run(ctx, args, Some(events))
+  }
+}
+
+impl Run {
+  fn run(
+    &self,
+    ctx: &Context,
+    args: Value,
+    events: Option<&mut dyn EventSink>,
+  ) -> Result<Value, ExtError> {
     let tool = args
       .get("tool")
       .and_then(Value::as_str)
@@ -65,10 +86,11 @@ impl Extension for Run {
       })
       .unwrap_or_default();
     let cwd = args.get("cwd").and_then(Value::as_str).map(PathBuf::from);
+    // 后台任务要能跑到 6 小时；各调用方自己给更小的 timeoutMs。
     let timeout = ctx.budget(
       args.get("timeoutMs").and_then(Value::as_u64),
       120_000,
-      600_000,
+      6 * 60 * 60 * 1000,
     );
     let sandbox = args
       .get("sandbox")
@@ -77,8 +99,30 @@ impl Extension for Run {
       .to_ascii_lowercase();
     let workspace = args.get("workspace").and_then(Value::as_str);
 
-    supervise(tool, &argv, cwd.as_deref(), timeout, &sandbox, workspace)
+    supervise(
+      tool,
+      &argv,
+      cwd.as_deref(),
+      timeout,
+      &sandbox,
+      workspace,
+      events,
+    )
   }
+}
+
+/// 宿主（desire-tools）被杀时带走整组：客户端超时/应用退出都不会留下孤儿。
+static CHILD_PGID: AtomicI32 = AtomicI32::new(0);
+
+extern "C" fn forward_signal(_: libc::c_int) {
+  let pid = CHILD_PGID.load(Ordering::SeqCst);
+  if pid > 0 {
+    unsafe {
+      libc::kill(-pid, libc::SIGTERM);
+      libc::kill(-pid, libc::SIGKILL);
+    }
+  }
+  unsafe { libc::_exit(143) }
 }
 
 fn supervise(
@@ -88,6 +132,7 @@ fn supervise(
   timeout: Duration,
   sandbox: &str,
   workspace: Option<&str>,
+  mut events: Option<&mut dyn EventSink>,
 ) -> Result<Value, ExtError> {
   let (program, arguments): (String, Vec<String>) = match sandbox {
     "off" => (tool.to_string(), argv.to_vec()),
@@ -139,10 +184,39 @@ fn supervise(
     .spawn()
     .map_err(|error| ExtError::Failed(format!("spawn {program}: {error}")))?;
   let pid = child.id() as libc::pid_t;
-  let out = child.stdout.take().map(capture);
-  let err = child.stderr.take().map(capture);
+  CHILD_PGID.store(pid, Ordering::SeqCst);
+  unsafe {
+    libc::signal(
+      libc::SIGTERM,
+      forward_signal as *const () as libc::sighandler_t,
+    );
+    libc::signal(
+      libc::SIGINT,
+      forward_signal as *const () as libc::sighandler_t,
+    );
+  }
+  if let Some(sink) = events.as_deref_mut() {
+    sink.emit("started", json!({"pid": pid}));
+  }
 
-  // 看门狗：到点先 TERM 整组，再 KILL 整组。
+  let (chunk_tx, chunk_rx) = channel::<(bool, Vec<u8>)>();
+  let out = child
+    .stdout
+    .take()
+    .map(|stream| capture(stream, chunk_tx.clone(), false));
+  let err = child
+    .stderr
+    .take()
+    .map(|stream| capture(stream, chunk_tx.clone(), true));
+  drop(chunk_tx);
+
+  // wait 必须在独立线程：主线程要边收边发事件。
+  let (status_tx, status_rx) = channel();
+  let waiter = std::thread::spawn(move || {
+    let status = child.wait();
+    let _ = status_tx.send(status);
+  });
+
   let (done_tx, done_rx) = channel::<()>();
   let timed_out = Arc::new(Mutex::new(false));
   let flag = timed_out.clone();
@@ -157,9 +231,49 @@ fn supervise(
     }
   });
 
-  let status = child.wait();
+  let mut emit = |is_err: bool, bytes: &[u8]| {
+    if let Some(sink) = events.as_deref_mut() {
+      sink.emit(
+        "output",
+        json!({
+          "stream": if is_err { "stderr" } else { "stdout" },
+          "chunk": String::from_utf8_lossy(bytes),
+        }),
+      );
+    }
+  };
+
+  let mut final_status: Option<std::process::ExitStatus> = None;
+  loop {
+    match chunk_rx.recv_timeout(Duration::from_millis(50)) {
+      Ok((is_err, bytes)) => emit(is_err, &bytes),
+      Err(RecvTimeoutError::Timeout) => {
+        if final_status.is_none()
+          && let Ok(status) = status_rx.try_recv()
+        {
+          final_status = Some(status.map_err(|error| ExtError::Failed(format!("wait: {error}")))?);
+        }
+        if final_status.is_some() {
+          // 子进程已退出：把 EOF 前管道里的残余收干净（孙进程若还握着管道，最多等 300ms）。
+          while let Ok((is_err, bytes)) = chunk_rx.recv_timeout(Duration::from_millis(300)) {
+            emit(is_err, &bytes);
+          }
+          break;
+        }
+      }
+      Err(RecvTimeoutError::Disconnected) => break,
+    }
+  }
+  let status = match final_status {
+    Some(status) => status,
+    None => status_rx
+      .recv()
+      .map_err(|_| ExtError::Failed("lost the child status".into()))?
+      .map_err(|error| ExtError::Failed(format!("wait: {error}")))?,
+  };
   let _ = done_tx.send(());
   let _ = watchdog.join();
+  let _ = waiter.join();
   let duration_ms = started.elapsed().as_millis() as u64;
   let timed_out = *timed_out
     .lock()
@@ -168,7 +282,6 @@ fn supervise(
   let stdout = out.map(|sink| sink.snapshot()).unwrap_or_default();
   let stderr = err.map(|sink| sink.snapshot()).unwrap_or_default();
   let (cpu_ms, max_rss_bytes) = child_usage();
-  let status = status.map_err(|error| ExtError::Failed(format!("wait: {error}")))?;
   let exit_code = status.code().unwrap_or(-1);
   let signal = std::os::unix::process::ExitStatusExt::signal(&status);
 
@@ -255,7 +368,11 @@ fn push_tail(tail: &mut std::collections::VecDeque<u8>, chunk: &[u8]) {
   }
 }
 
-fn capture<R: Read + Send + 'static>(stream: R) -> Arc<Sink> {
+fn capture<R: Read + Send + 'static>(
+  stream: R,
+  chunks: std::sync::mpsc::Sender<(bool, Vec<u8>)>,
+  is_stderr: bool,
+) -> Arc<Sink> {
   let sink = Arc::new(Sink::new());
   let writer = sink.clone();
   std::thread::spawn(move || {
@@ -264,7 +381,10 @@ fn capture<R: Read + Send + 'static>(stream: R) -> Arc<Sink> {
     loop {
       match reader.read(&mut buffer) {
         Ok(0) | Err(_) => break,
-        Ok(read) => writer.push(&buffer[..read]),
+        Ok(read) => {
+          writer.push(&buffer[..read]);
+          let _ = chunks.send((is_stderr, buffer[..read].to_vec()));
+        }
       }
     }
   });
@@ -335,6 +455,7 @@ mod tests {
       Duration::from_millis(timeout_ms),
       sandbox,
       workspace,
+      None,
     )
     .expect("supervise")
   }
@@ -468,8 +589,49 @@ mod tests {
       Duration::from_secs(1),
       "bogus",
       None,
+      None,
     );
     assert!(matches!(error, Err(ExtError::Usage(_))));
+  }
+
+  struct Collect {
+    events: Vec<(String, Value)>,
+  }
+
+  impl EventSink for Collect {
+    fn emit(&mut self, event: &str, data: Value) {
+      self.events.push((event.to_string(), data));
+    }
+  }
+
+  #[test]
+  fn streams_output_events_before_the_result() {
+    let mut sink = Collect { events: Vec::new() };
+    let value = supervise(
+      "/bin/sh",
+      &[
+        "-c".to_string(),
+        "echo one; sleep 0.1; echo two".to_string(),
+      ],
+      Some(Path::new("/tmp")),
+      Duration::from_secs(5),
+      "off",
+      None,
+      Some(&mut sink),
+    )
+    .expect("supervise");
+    assert_eq!(value["exitCode"], 0);
+    assert!(sink.events.iter().any(|(name, _)| name == "started"));
+    let chunks: String = sink
+      .events
+      .iter()
+      .filter(|(name, _)| name == "output")
+      .filter_map(|(_, data)| data["chunk"].as_str().map(str::to_string))
+      .collect();
+    assert!(
+      chunks.contains("one") && chunks.contains("two"),
+      "chunks: {chunks:?}"
+    );
   }
 
   #[test]

@@ -1870,6 +1870,7 @@ private func mcpRiskLabel(_ risk: ToolRisk) -> String {
 
 struct MCPServersSection: View {
     @State private var catalogServerName: String?
+    @State private var guardsServerID: UUID?
     /// 应用强调色（见 AppAccent.swift：Color.accentColor 不可用）。
     @Environment(\.appAccent) private var appAccent: Color
     @ObservedObject var store = MCPStore.shared
@@ -2016,12 +2017,20 @@ struct MCPServersSection: View {
 
                     if !store.allPrompts().filter({ ($0["server"] as? String) == server.name }).isEmpty
                         || !store.allResources().filter({ ($0["server"] as? String) == server.name }).isEmpty {
-                        Button(String(localized: "Prompts & Resources…")) {
-                            catalogServerName = server.name
+                        HStack(spacing: 12) {
+                            Button(String(localized: "Prompts & Resources…")) {
+                                catalogServerName = server.name
+                            }
+                            .font(.caption2)
+                            .buttonStyle(.plain)
+                            .foregroundStyle(appAccent)
+                            Button(String(localized: "Argument Guards…")) {
+                                guardsServerID = server.id
+                            }
+                            .font(.caption2)
+                            .buttonStyle(.plain)
+                            .foregroundStyle(appAccent)
                         }
-                        .font(.caption2)
-                        .buttonStyle(.plain)
-                        .foregroundStyle(appAccent)
                         .padding(.bottom, 4)
                     }
 
@@ -2201,6 +2210,15 @@ struct MCPServersSection: View {
         )) {
             if let name = catalogServerName {
                 MCPCatalogSheet(serverName: name)
+            }
+        }
+        .sheet(isPresented: Binding(
+            get: { guardsServerID != nil },
+            set: { if !$0 { guardsServerID = nil } }
+        )) {
+            if let id = guardsServerID,
+               let server = store.servers.first(where: { $0.id == id }) {
+                MCPGuardsSheet(serverName: server.name, serverID: id)
             }
         }
     }

@@ -4,6 +4,8 @@
 - MCP tools can now return rich content: text alongside up to four images (sent to vision-capable models), structured output, resource links and audio placeholders. Images from MCP servers reach the model the same way screenshots do.
 - MCP servers can now push changes: tools, prompts and resources list_changed notifications refresh the agent's tool table live, over stdio or a long-lived HTTP SSE channel (servers without one are detected and skipped). Server log messages surface through the bridge.
 - MCP servers can now ask for more than tool calls: with the per-server sampling toggle on, a server can borrow the local model (token use is recorded); structured elicitation forms are answered in-app or through the bridge; and roots/list returns the agent workspace only when explicitly allowed.
+- MCP tools can carry argument guards: per-tool rules (prefix/suffix/contains/notContains/regex) are checked before approval and before execution, so "always allow" no longer means "any argument". A JSON editor in the server settings and GET/POST /mcp/guards manage them; invalid regexes are rejected when saving.
+
 
 
 

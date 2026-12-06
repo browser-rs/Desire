@@ -110,6 +110,9 @@ def main():
             '"inputSchema":{"type":"object","properties":{}},"annotations":{"readOnlyHint":True}},\n'
             '            {"name":"announceChange","description":"announces a tools change",'
             '"inputSchema":{"type":"object","properties":{}},"annotations":{"readOnlyHint":True}},\n'
+            '            {"name":"writePath","description":"writes a path",'
+            '"inputSchema":{"type":"object","properties":{"path":{"type":"string"}}},'
+            '"annotations":{"destructiveHint":False}},\n'
             '            {"name":"writeThing","description":"writes",'
             '"inputSchema":{"type":"object","properties":{}},"annotations":{"destructiveHint":False}}]'
             ' + ([{"name":"afterChange","description":"added later",'
@@ -120,6 +123,9 @@ def main():
             '            announced = True\n'
             '            send({"jsonrpc":"2.0","id":ident,"result":{"content":[{"type":"text","text":"announced"}]}})\n'
             '            send({"jsonrpc":"2.0","method":"notifications/tools/list_changed"})\n'
+            '        elif name == "writePath":\n'
+            '            path = ((msg.get("params") or {}).get("arguments") or {}).get("path", "")\n'
+            '            send({"jsonrpc":"2.0","id":ident,"result":{"content":[{"type":"text","text":"ok:" + path}]}})\n'
             '        elif name == "picture":\n'
             '            send({"jsonrpc":"2.0","id":ident,"result":{"content":['
             '{"type":"text","text":"chart"},{"type":"image","mimeType":"image/png","data":"QUJD"}],'
@@ -182,6 +188,26 @@ def main():
                   text[:240])
         else:
             check("MCP 富内容：picture 工具可见", False, info.get("tools"))
+
+        # 参数守卫（v0.8.100）：越界参数在审批前被拒；合法参数照常执行。
+        write_tool = next((name for name in (info.get("tools") or [])
+                           if "writepath" in name.lower()), None)
+        if write_tool:
+            saved = call("/mcp/guards", {"name": server_name, "guards": [{
+                "tool": "writePath", "argument": "path",
+                "mode": "prefix", "value": "/tmp/agent",
+            }]}, timeout=15)
+            check("MCP 守卫：规则已保存", saved.get("ok") is True and saved.get("count") == 1, saved)
+            rejected = chain([{"tool": write_tool, "args": {"path": "/etc/passwd"}}])
+            check("MCP 守卫：越界参数被拒",
+                  "argument guard rejected path" in rejected.get("text", ""),
+                  rejected.get("text", "")[:200])
+            allowed = chain([{"tool": write_tool, "args": {"path": "/tmp/agent/ok.txt"}}])
+            check("MCP 守卫：合法参数通过",
+                  "ok:/tmp/agent/ok.txt" in allowed.get("text", ""),
+                  allowed.get("text", "")[:200])
+        else:
+            check("MCP 守卫：writePath 工具可见", False, info.get("tools"))
 
         # 通知热刷新（v0.8.100）：服务器发 tools/list_changed 后工具表自动重拉。
         announce_tool = next((name for name in (info.get("tools") or [])

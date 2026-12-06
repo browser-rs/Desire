@@ -904,6 +904,8 @@ final class AutomationServer {
         ep("POST", "/mcp/oauth/signout", "Delete the OAuth tokens of an MCP server", params: ["name:string"], example: #"-d '{"name":"remote"}'"#)
         ep("POST", "/mcp/sampling", "Allow or deny a server's use of the local model (sampling)", params: ["name:string", "allow:bool"], example: #"-d '{"name":"local","allow":true}'"#)
         ep("POST", "/mcp/roots", "Allow or deny a server's roots/list access to the agent workspace", params: ["name:string", "allow:bool"], example: #"-d '{"name":"local","allow":true}'"#)
+        ep("GET", "/mcp/guards", "Argument guards of an MCP server", params: ["name:string"], example: "…/mcp/guards?name=local")
+        ep("POST", "/mcp/guards", "Replace an MCP server's argument guards (checked before approval)", params: ["name:string", "guards:array"], example: #"-d '{"name":"local","guards":[{"tool":"writeThing","argument":"path","mode":"prefix","value":"/tmp/agent"}]}'"#)
         ep("GET", "/mcp/elicitation", "Pending MCP elicitation form (if any)", example: "…/mcp/elicitation")
         ep("POST", "/mcp/elicitation/resolve", "Answer the pending elicitation form", params: ["action:string (accept|decline|cancel)", "content?:object"], example: #"-d '{"action":"accept","content":{"name":"x"}}'"#)
         ep("GET", "/protocol/inspect", "Inspect the DPP protocol of the current page (views/signals/actions/context/warnings)", params: [], example: "…/protocol/inspect")
@@ -4009,6 +4011,30 @@ case ("GET", "/state"):
                 }
                 MCPStore.shared.setInheritEnvironment(inherit, for: server.id)
                 return try Self.json(["ok": true, "name": name, "inheritEnvironment": inherit])
+            case ("GET", "/mcp/guards"):
+                let name = query["name"] ?? ""
+                guard let server = MCPStore.shared.servers.first(where: { $0.name == name }) else {
+                    return try Self.json(["ok": false, "error": "no such server"])
+                }
+                let encoder = JSONEncoder()
+                let data = (try? encoder.encode(server.argumentGuards ?? [])) ?? Data()
+                let guards = (try? JSONSerialization.jsonObject(with: data)) ?? []
+                return try Self.json(["ok": true, "name": name, "guards": guards])
+            case ("POST", "/mcp/guards"):
+                let name = Self.string(body, "name") ?? ""
+                guard let server = MCPStore.shared.servers.first(where: { $0.name == name }) else {
+                    return try Self.json(["ok": false, "error": "no such server"])
+                }
+                guard let rows = body["guards"] as? [[String: Any]],
+                      let data = try? JSONSerialization.data(withJSONObject: rows),
+                      let guards = try? JSONDecoder().decode([MCPArgumentGuard].self, from: data) else {
+                    return try Self.json(["ok": false, "error": "invalid guards"])
+                }
+                if let bad = guards.first(where: { !MCPArgumentGuardCore.isValid($0) }) {
+                    return try Self.json(["ok": false, "error": "invalid regex for \(bad.argument)"])
+                }
+                MCPStore.shared.setArgumentGuards(guards, for: server.id)
+                return try Self.json(["ok": true, "name": name, "count": guards.count])
             case ("POST", "/mcp/sampling"):
                 let name = Self.string(body, "name") ?? ""
                 guard let server = MCPStore.shared.servers.first(where: { $0.name == name }) else {
@@ -4108,6 +4134,8 @@ case ("GET", "/state"):
                         "lastNotice": store.serverNotices[server.id] ?? "",
                         "allowSampling": server.allowSampling ?? false,
                         "allowRoots": server.allowRoots ?? false,
+                        "argumentGuards": (try? JSONEncoder().encode(server.argumentGuards ?? []))
+                            .flatMap { try? JSONSerialization.jsonObject(with: $0) } ?? [],
                         "toolRisks": Dictionary(uniqueKeysWithValues: store.toolRisks(for: server.id)
                             .map { ($0.name, String(describing: $0.risk)) }),
                         "prompts": store.allPrompts()

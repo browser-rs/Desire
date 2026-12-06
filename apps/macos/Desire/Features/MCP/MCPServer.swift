@@ -34,6 +34,8 @@ struct MCPServer: Identifiable, Codable, Equatable {
     var samplingRequireApproval: Bool? = nil
     /// 允许服务器通过 roots/list 读取 Agent 工作目录（默认关）。
     var allowRoots: Bool? = nil
+    /// 工具参数守卫（v0.8.100；nil = 不限制）。
+    var argumentGuards: [MCPArgumentGuard]? = nil
 
     var isStdio: Bool { transport == "stdio" }
     var inheritsAppEnvironment: Bool { inheritEnvironment ?? true }

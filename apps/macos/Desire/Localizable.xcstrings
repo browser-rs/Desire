@@ -129139,6 +129139,50 @@
           }
         }
       }
+    },
+    "Argument Guards…":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Argument Guards…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"参数规则…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"參數規則…"
+          }
+        }
+      }
+    },
+    "JSON array. Each rule: {tool, argument, mode, value}. Modes: prefix, suffix, contains, notContains, regex. All matching rules must pass before the tool runs.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"JSON array. Each rule: {tool, argument, mode, value}. Modes: prefix, suffix, contains, notContains, regex. All matching rules must pass before the tool runs."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"JSON 数组。每条规则：{tool, argument, mode, value}。模式：prefix、suffix、contains、notContains、regex。所有命中的规则都必须在工具执行前通过。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"JSON 陣列。每條規則：{tool, argument, mode, value}。模式：prefix、suffix、contains、notContains、regex。所有命中的規則都必須在工具執行前通過。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

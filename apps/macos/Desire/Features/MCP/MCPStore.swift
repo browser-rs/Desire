@@ -505,6 +505,12 @@ class MCPStore: ObservableObject {
         save()
     }
 
+    func setArgumentGuards(_ guards: [MCPArgumentGuard], for id: UUID) {
+        guard let index = servers.firstIndex(where: { $0.id == id }) else { return }
+        servers[index].argumentGuards = guards.isEmpty ? nil : guards
+        save()
+    }
+
     func reconnect(_ id: UUID) {
         guard let server = servers.first(where: { $0.id == id }) else { return }
         Task { await connect(server) }
@@ -796,6 +802,14 @@ class MCPStore: ObservableObject {
             return "Error: MCP tool unavailable — server disconnected"
         }
         let arguments = (try? JSONSerialization.jsonObject(with: Data(argumentsJSON.utf8))) as? [String: Any] ?? [:]
+        // 参数守卫（v0.8.100）：在审批之前拒绝越界参数（不弹卡、不执行）。
+        if let server = servers.first(where: { $0.id == route.serverID }),
+           case .reject(let reason) = MCPArgumentGuardCore.verdict(
+               guards: server.argumentGuards ?? [],
+               tool: route.toolName,
+               arguments: arguments) {
+            return "Error: argument guard rejected \(reason)"
+        }
         // stdio 传输分派
         if let stdio = stdioConnections[route.serverID] {
             do {

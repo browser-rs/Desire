@@ -18466,6 +18466,43 @@ do {
     ]
     check("MCP elicitation：嵌套 schema 拒绝",
           MCPReverseCore.elicitationFields(schema: nested) == nil)
+
+    // MCP 参数守卫（v0.8.100）：前缀/后缀/包含/正则/缺失/非法正则。
+    let prefixGuard = MCPArgumentGuard(tool: "writeThing", argument: "path",
+                                       mode: .prefix, value: "/tmp/agent")
+    check("MCP 守卫：前缀通过",
+          MCPArgumentGuardCore.verdict(guards: [prefixGuard], tool: "writeThing",
+                                        arguments: ["path": "/tmp/agent/a.txt"]) == .allow)
+    check("MCP 守卫：前缀拒绝",
+          MCPArgumentGuardCore.verdict(guards: [prefixGuard], tool: "writeThing",
+                                        arguments: ["path": "/etc/passwd"]) != .allow)
+    check("MCP 守卫：缺失参数拒绝",
+          MCPArgumentGuardCore.verdict(guards: [prefixGuard], tool: "writeThing",
+                                        arguments: [:]) != .allow)
+    check("MCP 守卫：工具名不匹配不生效",
+          MCPArgumentGuardCore.verdict(guards: [prefixGuard], tool: "readThing",
+                                        arguments: ["path": "/etc/passwd"]) == .allow)
+    let denyGuard = MCPArgumentGuard(tool: "runQuery", argument: "sql",
+                                     mode: .notContains, value: "DROP")
+    check("MCP 守卫：notContains 拒绝与放行",
+          MCPArgumentGuardCore.verdict(guards: [denyGuard], tool: "runQuery",
+                                        arguments: ["sql": "DROP TABLE x"]) != .allow
+          && MCPArgumentGuardCore.verdict(guards: [denyGuard], tool: "runQuery",
+                                           arguments: ["sql": "SELECT 1"]) == .allow)
+    let regexGuard = MCPArgumentGuard(tool: "open", argument: "url",
+                                      mode: .regex, value: "^https://")
+    check("MCP 守卫：正则", MCPArgumentGuardCore.verdict(
+        guards: [regexGuard], tool: "open",
+        arguments: ["url": "https://a.b"]) == .allow
+          && MCPArgumentGuardCore.verdict(
+            guards: [regexGuard], tool: "open",
+            arguments: ["url": "http://a.b"]) != .allow)
+    let badRegex = MCPArgumentGuard(tool: "open", argument: "url",
+                                    mode: .regex, value: "[")
+    check("MCP 守卫：非法正则保存与运行都拒绝",
+          !MCPArgumentGuardCore.isValid(badRegex)
+          && MCPArgumentGuardCore.verdict(guards: [badRegex], tool: "open",
+                                          arguments: ["url": "x"]) != .allow)
 }
 
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块

@@ -18228,6 +18228,17 @@ do {
           (LocalProxySettings(enabled: true, preset: .slow3G).payload["throttle"]
             as? [String: Any])?["hosts"] == nil)
 
+    // 网络检查器事件（v0.8.98）：导出字段齐全。
+    let proxyEvent = ProxyEvent(at: Date(timeIntervalSince1970: 0), host: "example.com",
+                                kind: "http", bytesIn: 10, bytesOut: 20, ms: 5,
+                                blocked: false, url: "https://example.com/", mocked: true)
+    let eventObject = proxyEvent.jsonObject
+    check("网络检查器：事件导出字段",
+          eventObject["host"] as? String == "example.com"
+          && eventObject["mocked"] as? Bool == true
+          && eventObject["url"] as? String == "https://example.com/"
+          && eventObject["bytesOut"] as? Int == 20)
+
     // Rust 下载续传检查点（v0.8.98）：编解码往返与版本字段。
     let checkpoint = RustDownloadCheckpoint(url: "https://example.com/f.zip",
                                             path: "/tmp/f.zip", total: 1234, connections: 4)

@@ -128282,6 +128282,214 @@
           }
         }
       }
+    },
+    "Network Inspector":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"网络检查器"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"網路檢查器"
+          }
+        }
+      }
+    },
+    "Requests seen by the local proxy.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本地代理看到的请求。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本機代理看到的請求。"
+          }
+        }
+      }
+    },
+    "Filter by host or URL":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"按主机或 URL 过滤"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"依主機或 URL 過濾"
+          }
+        }
+      }
+    },
+    "Blocked only":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"只看被阻断"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"只看被阻擋"
+          }
+        }
+      }
+    },
+    "Mocks only":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"只看 mock"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"只看 mock"
+          }
+        }
+      }
+    },
+    "No traffic yet.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"还没有流量。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"還沒有流量。"
+          }
+        }
+      }
+    },
+    "Turn on the local proxy and reload a page.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"打开本地代理并刷新页面。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"開啟本機代理並重新載入頁面。"
+          }
+        }
+      }
+    },
+    "Copy JSON":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"复制 JSON"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"複製 JSON"
+          }
+        }
+      }
+    },
+    "Don't Inspect This Host":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"不检查此主机"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"不檢查此主機"
+          }
+        }
+      }
+    },
+    "Inspect Traffic…":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"检查流量…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"檢查流量…"
+          }
+        }
+      }
+    },
+    "Traffic Inspector":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"流量检查器"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"流量檢查器"
+          }
+        }
+      }
+    },
+    "Requests, hosts, blocks and mocks.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"请求、主机、阻断与 mock。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"請求、主機、阻擋與 mock。"
+          }
+        }
+      }
+    },
+    "Open…":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"打开…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"開啟…"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

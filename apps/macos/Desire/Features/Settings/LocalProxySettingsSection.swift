@@ -16,6 +16,7 @@ struct LocalProxySettingsSection: View {
     @State private var hostsText = ""
     @State private var excludeText = ""
     @State private var showMocks = false
+    @State private var showInspector = false
     @State private var showHeaders = false
 
     var body: some View {
@@ -43,6 +44,10 @@ struct LocalProxySettingsSection: View {
                 }
                 .labelsHidden()
                 .frame(width: 150)
+            }
+            SettingsRowDivider()
+            SettingsRow("Traffic Inspector", subtitle: "Requests, hosts, blocks and mocks.") {
+                SettingsCapsuleButton("Open…", style: .secondary) { showInspector = true }
             }
             SettingsRowDivider()
             SettingsRow("Throttle Hosts", subtitle: "Comma-separated; empty applies to every host.") {
@@ -153,6 +158,9 @@ struct LocalProxySettingsSection: View {
                 settings.requestHeaders = rules
                 persist()
             }
+        }
+        .sheet(isPresented: $showInspector) {
+            NetworkInspectorView()
         }
     }
 

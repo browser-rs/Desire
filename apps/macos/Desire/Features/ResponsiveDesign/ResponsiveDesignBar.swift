@@ -11,6 +11,7 @@ struct ResponsiveDesignBar: View {
     var onScreenshot: (() -> Void)?
     var mediaQueries: [MediaQueryItem]
     @State private var showCustomNetwork = false
+    @State private var showInspector = false
     @State private var customRate = ""
     @State private var customLatency = ""
 
@@ -47,6 +48,9 @@ struct ResponsiveDesignBar: View {
         .padding(.vertical, 8)
         .sheet(isPresented: $showCustomNetwork) {
             customNetworkSheet
+        }
+        .sheet(isPresented: $showInspector) {
+            NetworkInspectorView()
         }
     }
 
@@ -228,6 +232,9 @@ struct ResponsiveDesignBar: View {
                 }
             }
             Divider()
+            Button(String(localized: "Inspect Traffic…")) {
+                showInspector = true
+            }
             Button(String(localized: "Custom…")) {
                 let settings = LocalProxyStore.load()
                 customRate = String(max(1, settings.customBytesPerSecond / 1000))

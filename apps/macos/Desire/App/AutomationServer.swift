@@ -990,6 +990,7 @@ final class AutomationServer {
         ep("POST", "/sidecar/override", "Point the helper client at another binary (tests; empty path restores the bundled one)", params: ["path:string"], example: #"-d '{"path":"/tmp/desire-tools"}'"#)
         ep("GET", "/proxy/local", "Local proxy status: running, port, requests/blocked counts, per-host byte ledger and the current throttle settings", example: "…/proxy/local")
         ep("POST", "/proxy/local", "Enable/disable the local proxy and update throttling, host rules or HTTPS inspection (mocks and request-header overrides need a trusted local CA)", params: ["enabled?:bool", "preset?:off|slow3G|fast3G|wifi|custom", "bytesPerSecond?:int", "latencyMs?:int", "throttleHosts?:[string]", "blockHosts?:[string]", "allowHosts?:[string]", "httpsInspection?:bool", "mitmHosts?:[string]", "mitmExcludeHosts?:[string]", "mocks?:[{urlContains,status,contentType,body}]", "requestHeaders?:[{name,value}]"], example: #"-d '{"enabled":true,"preset":"slow3G"}'"#)
+        ep("POST", "/proxy/local/reset", "Clear the local proxy counters, ledger and recent events", example: "-d '{}'")
         ep("GET", "/proxy/mitm/ca", "Local HTTPS-inspection CA: present, trusted and the certificate PEM (the private key never leaves the Keychain)", example: "…/proxy/mitm/ca")
         ep("POST", "/proxy/mitm/ca", "Manage the local CA: action generate|install|remove|delete. install/remove touch the user trust settings and show a system authorization prompt", params: ["action:string"], example: #"-d '{"action":"generate"}'"#)
         return eps
@@ -2584,6 +2585,9 @@ case ("GET", "/state"):
                     }
                 }
                 await LocalProxy.shared.update(settings)
+                return try Self.json(LocalProxy.shared.status())
+            case ("POST", "/proxy/local/reset"):
+                LocalProxy.shared.resetCounters()
                 return try Self.json(LocalProxy.shared.status())
             case ("GET", "/proxy/mitm/ca"):
                 let ca = MitmCAStore.load()

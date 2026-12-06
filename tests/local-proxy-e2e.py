@@ -174,6 +174,18 @@ def main():
               status.get("requests", 0) >= 1
               and sum((status.get("hosts") or {}).values()) > 0, status)
 
+        # 检查器（v0.8.98）：事件列表 + 重置端点。
+        status = call("/proxy/local", timeout=15)
+        events = status.get("events") or []
+        check("检查器有请求事件",
+              any(event.get("host") == "127.0.0.1"
+                  and (event.get("bytesIn") or 0) > 0 for event in events),
+              events[:2])
+        status = call("/proxy/local/reset", {}, timeout=15)
+        check("检查器可清空",
+              status.get("requests") == 0 and status.get("blocked") == 0
+              and (status.get("events") or []) == [], status)
+
         status, proxy_port = configure({
             "enabled": True, "bytesPerSecond": 0, "latencyMs": 0,
             "blockHosts": ["127.0.0.1"],

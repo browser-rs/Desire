@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// URLSession 侧读取的本地代理端点（LocalProxy 起停时更新）。
@@ -29,17 +30,19 @@ extension Notification.Name {
 /// 3a = 节流 + 主机规则 + 账本；3b = HTTPS 检查（本地 CA + TLS 终止 →
 /// 响应 mock、请求头改写、URL 级日志）。检查默认关，CA 私钥只在钥匙串里。
 @MainActor
-final class LocalProxy {
+final class LocalProxy: ObservableObject {
     static let shared = LocalProxy()
 
     private var service: SidecarClient.Service?
     private(set) var port: Int?
-    private(set) var requests: Int = 0
-    private(set) var blocked: Int = 0
-    private(set) var mocked: Int = 0
-    private(set) var ledger: [String: Int] = [:]
+    @Published private(set) var requests: Int = 0
+    @Published private(set) var blocked: Int = 0
+    @Published private(set) var mocked: Int = 0
+    @Published private(set) var ledger: [String: Int] = [:]
     /// HTTPS 检查看到的 URL（最近的在前，上限 50）。
-    private(set) var recentURLs: [String] = []
+    @Published private(set) var recentURLs: [String] = []
+    /// 最近请求事件（检查器用；最近的在前，上限 200）。
+    @Published private(set) var events: [ProxyEvent] = []
     private(set) var lastError: String?
 
     var isRunning: Bool { service != nil }
@@ -117,6 +120,7 @@ final class LocalProxy {
         mocked = 0
         ledger = [:]
         recentURLs = []
+        events = []
     }
 
     func status() -> [String: Any] {
@@ -129,6 +133,7 @@ final class LocalProxy {
             "mocked": mocked,
             "hosts": ledger,
             "urls": recentURLs,
+            "events": events.prefix(50).map(\.jsonObject),
             "settings": [
                 "enabled": settings.enabled,
                 "preset": settings.preset.rawValue,
@@ -158,6 +163,20 @@ final class LocalProxy {
         }
         if (data["mocked"] as? Bool) == true {
             mocked += 1
+        }
+        let event = ProxyEvent(
+            at: Date(),
+            host: data["host"] as? String ?? "",
+            kind: data["kind"] as? String ?? "",
+            bytesIn: (data["bytesIn"] as? NSNumber)?.intValue ?? 0,
+            bytesOut: (data["bytesOut"] as? NSNumber)?.intValue ?? 0,
+            ms: (data["ms"] as? NSNumber)?.intValue ?? 0,
+            blocked: (data["blocked"] as? Bool) == true,
+            url: data["url"] as? String,
+            mocked: (data["mocked"] as? Bool) == true)
+        events.insert(event, at: 0)
+        if events.count > 200 {
+            events.removeLast(events.count - 200)
         }
         if let url = data["url"] as? String, !url.isEmpty {
             recentURLs.insert(url, at: 0)

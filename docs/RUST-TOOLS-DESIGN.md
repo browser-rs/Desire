@@ -401,3 +401,20 @@ Rust 依赖（2026-12-06 查过 crates.io 的最近发布时间，都在近三�
 - 实测坑：① 服务必须先 `ready` 再探测——单次失败不能表现成"启动失败"，否则调用方
   会禁用引擎；② `read_head` 不能块读（会吞请求体开头）；③ 明文转发必须带请求体
   （Content-Length/chunked），否则任何 POST 经代理都会挂。
+
+
+## 10.9 v0.8.98：网络语义收真
+
+- **共享令牌桶 + 按主机节流**：`SharedLimiter`（债务模型）被所有连接/方向共用；
+  `Throttle.hosts` 空 = 全部，命中才限速/加延迟。验收：两条并发 40KB @50KB/s ≥1.2s
+  （旧实现各自 ~0.8s）；proxy 13/13。
+- **MITM 长连接 + 排除清单**：同一客户端 TLS 连接循环处理请求（定长/chunked/无体/EOF
+  四种 framing），上游仍每请求短连接；`excludeHosts` 命中的 host 直接隧道；Upgrade 回
+  502 并提示排除清单。验收：同连接两请求、排除主机无 URL 日志、Upgrade 明确报错；
+  proxy 16/16。
+- **下载跨重启续传**：暂停写检查点，引擎 `keepPartial` + `expectedTotal`（不一致即清分片
+  重下）；应用退出 = shutdown 保留分片（cancel 才删）。验收：`download-resume` 8/8
+  （暂停 1.4MB → 退出 → 同 dataDir 重启 → 恢复 → 字节不回 0、SHA-256 一致）。
+- **网络检查器**：事件上限 200，桥 `events` / `reset`，面板过滤/复制 JSON/一键排除主机。
+- 本版闸门：harness 5140/0、network 25/25、tools 49/49、sidecar 37/37、agent-eval
+  186/186、perf-probe 7/7（冷启动 242ms）、Release clean 零警告。

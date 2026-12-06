@@ -2279,5 +2279,19 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
 - **MCP stdio 环境（v0.8.97）**：默认最小集合（`MCPEnvironment.allowlist` + `LC_*`），
   新建服务器默认不继承应用环境，存量保持继承；每服务器"继承应用环境"开关 +
   `POST /mcp/inherit`。
+- **网络语义收真（v0.8.98）**：
+  - **共享令牌桶**：`ProxyServer` 的 `SharedLimiter` 被所有连接、两个方向共用（债务模型：
+    锁内扣额度、锁外睡眠）；`Throttle.hosts` 空 = 全部，命中才限速/加延迟。改这块先跑
+    proxy 单测（含"两条并发共享一个桶"与"按主机"两例）。
+  - **MITM 长连接**：同一客户端 TLS 连接循环处理请求（请求/响应四种 framing），上游仍
+    每请求短连接；`MitmConfig.exclude_hosts` 命中的 host 在 CONNECT 阶段直接隧道；
+    Upgrade 回 502 并提示排除清单（wss 真透传未做）。MITM 连接现在计入 connections。
+  - **下载跨重启续传**：暂停写 `download-resume/<id>.json`（url/path/total/connections），
+    引擎 `keepPartial` + `expectedTotal`；应用退出（stdin EOF）映射为 shutdown **保留分片**
+    （只有 cancel 才删）。`hydratePortableResume` 同时恢复 Rust 检查点；完成/取消/删除清文件。
+  - **网络检查器**：`LocalProxy` 是 ObservableObject，`events` 上限 200；桥 `GET /proxy/local`
+    带 `events`、`POST /proxy/local/reset`。入口：响应式栏网络菜单 + 设置 › 网络。
+  - **What's New 结构化**：`WhatsNewCatalog` 每版一条（新→旧），面板按"上次看过之后"展示；
+    `tests/check-whatsnew.py`（release.sh 带 `--require`）与 harness 共同校验——漏更发版失败。
 - 验证入口：`bash tests/run-targeted.sh --no-activate sidecar`（37 项）、
-  `… tools`（49 项）、`… network`（20 项）。
+  `… tools`（49 项）、`… network`（25 项）、`… download-resume`（8 项，脚本自行重启实例）。

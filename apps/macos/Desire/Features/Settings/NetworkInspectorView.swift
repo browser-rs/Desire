@@ -103,8 +103,18 @@ struct NetworkInspectorView: View {
                 Text(event.at.formatted(.dateTime.hour().minute().second()))
                     .font(.system(size: 10, design: .monospaced))
                     .foregroundStyle(.tertiary)
+                if !event.method.isEmpty {
+                    Text(event.method)
+                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
                 Text(event.host)
                     .font(.system(size: 11.5, weight: .medium))
+                if event.status > 0 {
+                    Text("\(event.status)")
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundStyle(event.status >= 400 ? .red : .secondary)
+                }
                 Text(event.kind)
                     .font(.system(size: 9))
                     .foregroundStyle(.secondary)

@@ -1625,7 +1625,10 @@ extension BrowserToolProvider {
             let blocked = status["blocked"] as? Int ?? 0
             let mocked = status["mocked"] as? Int ?? 0
             let hosts = status["hosts"] as? [String: Int] ?? [:]
-            let urls = status["urls"] as? [String] ?? []
+            let hostFilter = (args["host"] as? String)?.lowercased() ?? ""
+            let events = LocalProxy.shared.events.filter {
+                hostFilter.isEmpty || $0.host.lowercased().contains(hostFilter)
+            }
             var lines = [
                 "Local proxy: \(running ? "running" : "stopped"); requests \(requests), blocked \(blocked), mocked \(mocked)",
             ]
@@ -1634,9 +1637,14 @@ extension BrowserToolProvider {
                     .map { "\($0.key) \($0.value)B" }
                 lines.append("Hosts: " + top.joined(separator: ", "))
             }
-            if !urls.isEmpty {
-                lines.append("Recent HTTPS URLs:")
-                lines.append(contentsOf: urls.prefix(10).map { "  \($0)" })
+            if !events.isEmpty {
+                lines.append("Recent requests:")
+                lines.append(contentsOf: events.prefix(10).map { event in
+                    let status = event.status > 0 ? "\(event.status)" : "-"
+                    let method = event.method.isEmpty ? "-" : event.method
+                    let url = event.url ?? ""
+                    return "  \(method) \(status) \(event.host) \(event.totalBytes)B \(event.ms)ms \(url)"
+                })
             }
             return lines.joined(separator: "\n")
 

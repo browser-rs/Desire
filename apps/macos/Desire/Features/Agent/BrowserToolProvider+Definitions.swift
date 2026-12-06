@@ -1360,8 +1360,10 @@ extension BrowserToolProvider {
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "trafficLog",
-                description: "Read the local proxy traffic ledger: request/blocked/mocked counts, per-host bytes and recent HTTPS URLs.",
-                parameters: AgentJSONSchema(type: "object", properties: [:])
+                description: "Read the local proxy traffic ledger: request/blocked/mocked counts, per-host bytes and recent requests with method, status and URL. Optional host filter.",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "host": AgentJSONSchemaValue(type: "string", description: "Only requests whose host contains this text"),
+                ])
             )),
 
             // --- Plugins ---

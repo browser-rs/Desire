@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use std::io::{self, Read, Write};
 use std::net::TcpStream;
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use rcgen::{
   BasicConstraints, CertificateParams, DistinguishedName, DnType, ExtendedKeyUsagePurpose, IsCa,
@@ -291,12 +292,16 @@ pub struct MitmResult {
   pub mocked: bool,
 }
 
+/// 每个请求的记账回调：method, url, status, bytes_in, bytes_out, ms, mocked。
+pub(crate) type RequestRecorder<'a> = &'a mut dyn FnMut(&str, &str, u16, u64, u64, u64, bool);
+
 pub(crate) fn handle(
   client: TcpStream,
   host: &str,
   port: u16,
   mitm: &Mitm,
   limiter: Option<crate::SharedLimiter>,
+  record: RequestRecorder<'_>,
 ) -> io::Result<MitmResult> {
   let mut client = client;
   client.write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")?;
@@ -322,6 +327,8 @@ pub(crate) fn handle(
     if first_url.is_none() {
       first_url = Some(url.clone());
     }
+    let request_started = Instant::now();
+    let request_head_bytes = head.len() as u64;
     let client_close = wants_close(&headers);
     let upgrade = headers
       .iter()
@@ -330,6 +337,14 @@ pub(crate) fn handle(
     // 规则：响应 mock 优先。
     if let Some(mock) = mitm.config.mock_for(&url) {
       mocked_any = true;
+      // 请求体必须读掉，否则下一条 keep-alive 请求会从 body 中间开始解析。
+      let request_body = RequestBody::from_headers(&headers);
+      let body_bytes = forward_request_body(
+        &mut tls,
+        &mut std::io::sink(),
+        request_body,
+        limiter.as_ref(),
+      )?;
       let body = mock.body.as_bytes();
       let response = format!(
         "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: {}\r\n\r\n",
@@ -345,7 +360,18 @@ pub(crate) fn handle(
       }
       tls.write_all(body)?;
       tls.flush()?;
-      bytes_out += response.len() as u64 + body.len() as u64;
+      let response_bytes = response.len() as u64 + body.len() as u64;
+      bytes_in += request_head_bytes + body_bytes;
+      bytes_out += response_bytes;
+      record(
+        &method,
+        &url,
+        mock.status,
+        request_head_bytes + body_bytes,
+        response_bytes,
+        request_started.elapsed().as_millis() as u64,
+        true,
+      );
       if client_close {
         break;
       }
@@ -364,7 +390,17 @@ pub(crate) fn handle(
       tls.write_all(response.as_bytes())?;
       tls.write_all(body.as_bytes())?;
       tls.flush()?;
-      bytes_out += response.len() as u64 + body.len() as u64;
+      let response_bytes = response.len() as u64 + body.len() as u64;
+      bytes_out += response_bytes;
+      record(
+        &method,
+        &url,
+        502,
+        request_head_bytes,
+        response_bytes,
+        request_started.elapsed().as_millis() as u64,
+        false,
+      );
       break;
     }
 
@@ -408,8 +444,19 @@ pub(crate) fn handle(
     let force_close = client_close || framing == ResponseFraming::UntilEof;
     let rewritten = rewrite_response_head(&response_head, force_close);
     tls.write_all(rewritten.as_bytes())?;
-    bytes_out += rewritten.len() as u64;
-    bytes_out += copy_response_body(&mut origin, &mut tls, framing, limiter.as_ref())?;
+    let response_body_bytes = copy_response_body(&mut origin, &mut tls, framing, limiter.as_ref())?;
+    let response_bytes = rewritten.len() as u64 + response_body_bytes;
+    bytes_out += response_bytes;
+    let status = parse_status(&response_head);
+    record(
+      &method,
+      &url,
+      status,
+      bytes_in,
+      response_bytes,
+      request_started.elapsed().as_millis() as u64,
+      false,
+    );
     tls.flush()?;
     if force_close {
       break;
@@ -427,6 +474,15 @@ pub(crate) fn handle(
 }
 
 type ParsedRequest = (String, String, String, Vec<(String, String)>);
+
+fn parse_status(head: &str) -> u16 {
+  head
+    .lines()
+    .next()
+    .and_then(|line| line.split_whitespace().nth(1))
+    .and_then(|value| value.parse().ok())
+    .unwrap_or(0)
+}
 
 fn parse_request(head: &str) -> Option<ParsedRequest> {
   let mut lines = head.split("\r\n");
@@ -944,7 +1000,7 @@ mod tests {
     let origin_config = issue_server_config(&ca_cert, &ca_key, "127.0.0.1").expect("origin cfg");
     let seen = Arc::new(Mutex::new(Vec::new()));
     let origin_port = start_tls_origin(origin_config, seen);
-    let (event_tx, _event_rx) = std::sync::mpsc::channel();
+    let (event_tx, event_rx) = std::sync::mpsc::channel();
     let mut proxy = crate::ProxyServer::start(
       crate::Config {
         upstream: None,
@@ -970,6 +1026,30 @@ mod tests {
     assert!(second.contains("origin-body"), "{second}");
     let stats = proxy.stats();
     assert_eq!(stats["connections"].as_u64(), Some(1), "{stats}");
+
+    // 按请求记账：两个请求两条事件，各自带 method/status/url。
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    let mut events = Vec::new();
+    while let Ok(value) = event_rx.try_recv() {
+      if value.get("event").and_then(Value::as_str) == Some("request") {
+        events.push(value["data"].clone());
+      }
+    }
+    assert_eq!(events.len(), 2, "{events:?}");
+    assert!(
+      events
+        .iter()
+        .all(|event| event["method"] == "GET" && event["status"] == 200),
+      "{events:?}"
+    );
+    let urls: Vec<&str> = events
+      .iter()
+      .filter_map(|event| event["url"].as_str())
+      .collect();
+    assert!(
+      urls.iter().any(|url| url.ends_with("/one")) && urls.iter().any(|url| url.ends_with("/two")),
+      "{urls:?}"
+    );
     proxy.stop();
   }
 

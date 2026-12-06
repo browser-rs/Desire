@@ -580,21 +580,36 @@ fn handle_connection(
     }
     Target::Connect => {
       if let Some(mitm) = mitm.filter(|value| value.intercepts(&host)) {
-        match mitm::handle(client, &host, port, &mitm, limiter) {
-          Ok(result) => {
+        let mut record_request = |method: &str,
+                                  url: &str,
+                                  status: u16,
+                                  bytes_in: u64,
+                                  bytes_out: u64,
+                                  ms: u64,
+                                  mocked: bool| {
+          if let Ok(mut ledger) = ledger.lock() {
+            *ledger.entry(host.clone()).or_insert(0) += bytes_in + bytes_out;
+          }
+          let _ = events.send(json!({
+            "event": "request",
+            "data": {
+              "host": host,
+              "kind": "mitm",
+              "method": method,
+              "url": url,
+              "status": status,
+              "bytesIn": bytes_in,
+              "bytesOut": bytes_out,
+              "ms": ms,
+              "blocked": false,
+              "mocked": mocked,
+            }
+          }));
+        };
+        match mitm::handle(client, &host, port, &mitm, limiter, &mut record_request) {
+          Ok(_result) => {
             // MITM 也是一条连接（此前漏计，keep-alive 用例暴露）。
             connections.fetch_add(1, Ordering::SeqCst);
-            record(
-              &ledger,
-              &events,
-              &host,
-              "mitm",
-              started,
-              Ok((result.bytes_in, result.bytes_out)),
-              false,
-              result.url.as_deref(),
-              result.mocked,
-            );
           }
           Err(error) => {
             record(

@@ -361,6 +361,20 @@ def main():
         except Exception as error:
             check("MITM 长连接（同一 CONNECT 两个请求）", False, repr(error))
 
+        # 事件从 sidecar 读线程经 MainActor 落到 LocalProxy，给一两拍。
+        status = call("/proxy/local", timeout=15)
+        events = status.get("events") or []
+        for _ in range(10):
+            if any(event.get("method") == "GET" and event.get("status") == 200
+                   for event in events):
+                break
+            time.sleep(0.2)
+            status = call("/proxy/local", timeout=15)
+            events = status.get("events") or []
+        check("检查器事件带方法与状态",
+              any(event.get("method") == "GET" and event.get("status") == 200
+                  for event in events), events[:2])
+
         # Upgrade（wss）：明确 502 + 排除清单提示，而不是静默挂起。
         try:
             with socket.create_connection(("127.0.0.1", proxy_port), timeout=15) as raw:

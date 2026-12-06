@@ -6,6 +6,8 @@ nonisolated struct ProxyEvent: Identifiable, Equatable {
     let at: Date
     let host: String
     let kind: String
+    let method: String
+    let status: Int
     let bytesIn: Int
     let bytesOut: Int
     let ms: Int
@@ -21,6 +23,8 @@ nonisolated struct ProxyEvent: Identifiable, Equatable {
             "at": at.timeIntervalSince1970,
             "host": host,
             "kind": kind,
+            "method": method,
+            "status": status,
             "bytesIn": bytesIn,
             "bytesOut": bytesOut,
             "ms": ms,

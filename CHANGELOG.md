@@ -6,6 +6,8 @@
 ### Changed
 
 - MCP tools are now classified by their own annotations instead of always demanding approval: read-only tools run without a prompt, non-destructive writes can be remembered with "Always Allow", and destructive or unannotated tools still ask every time. Each server has a "Require approval for every tool" override, the approval card shows which MCP server a tool comes from, and `GET /mcp` exposes each tool's risk.
+- The network inspector and the agent's `trafficLog` now record every request instead of one entry per connection: method, status, URL, bytes and duration for each request on a keep-alive connection, with a host filter in `trafficLog`. Plain HTTP (non-inspected) traffic stays connection-level because the proxy relays it without parsing.
+
 
 ### Security
 

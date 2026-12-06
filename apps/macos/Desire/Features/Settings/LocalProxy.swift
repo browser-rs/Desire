@@ -168,6 +168,8 @@ final class LocalProxy: ObservableObject {
             at: Date(),
             host: data["host"] as? String ?? "",
             kind: data["kind"] as? String ?? "",
+            method: data["method"] as? String ?? "",
+            status: (data["status"] as? NSNumber)?.intValue ?? 0,
             bytesIn: (data["bytesIn"] as? NSNumber)?.intValue ?? 0,
             bytesOut: (data["bytesOut"] as? NSNumber)?.intValue ?? 0,
             ms: (data["ms"] as? NSNumber)?.intValue ?? 0,

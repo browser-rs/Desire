@@ -159,6 +159,24 @@ def main():
               (len(minimal_keys), len(inherited_keys), core - inherited_keys))
     call("/mcp/remove", {"name": server_name}, timeout=15)
     shutil.rmtree(probe_dir, ignore_errors=True)
+
+    # MCP 令牌入钥匙串（v0.8.99）：配置文件里不能出现明文 token。
+    startup = call("/state", timeout=5).get("startup") or {}
+    data_dir = startup.get("dataDir") or ""
+    token_name = "tokenprobe-%d" % int(time.time())
+    token_secret = "mcp-secret-%d" % int(time.time())
+    call("/mcp/add", {"name": token_name, "url": "http://127.0.0.1:9/mcp"}, timeout=15)
+    token_state = call("/mcp/token", {"name": token_name, "token": token_secret}, timeout=15)
+    check("MCP 令牌已存入（hasToken）",
+          token_state.get("ok") is True and token_state.get("hasToken") is True, token_state)
+    time.sleep(1)  # DiskStore 500ms 防抖
+    storage = os.path.join(data_dir, "storage", "mcp-servers.json")
+    leaked = False
+    if os.path.exists(storage):
+        with open(storage, encoding="utf-8") as handle:
+            leaked = token_secret in handle.read()
+    check("MCP 令牌未落明文配置", not leaked, storage)
+    call("/mcp/remove", {"name": token_name}, timeout=15)
     check("顺序摘要带耗时", "✓ 0." in text)
 
     # 2) 失败 + stop：在失败步停下，整体 Error:

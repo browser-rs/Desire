@@ -17,6 +17,8 @@ class MCPStore: ObservableObject {
     @Published private(set) var toolDefs: [AgentToolDef] = []
     /// Human-readable per-server status for the settings UI.
     @Published private(set) var statuses: [UUID: String] = [:]
+    /// 哪些服务器在钥匙串里有令牌（UI 只读这个，不在 body 里读 Keychain）。
+    @Published private(set) var tokenServerIDs: Set<UUID> = []
 
     private var connections: [UUID: MCPConnection] = [:]
     /// 各服务器声明的 prompts / resources（握手后拉取；`mcpPrompts`/
@@ -32,6 +34,21 @@ class MCPStore: ObservableObject {
 
     private init() {
         servers = DiskStore.load([MCPServer].self, key: storageKey) ?? []
+        var migrated = false
+        for index in servers.indices {
+            // 旧配置里的明文 token：搬进钥匙串，并从模型/落盘配置里清掉。
+            if let legacy = servers[index].authToken, !legacy.isEmpty {
+                MCPTokenStore.save(legacy, for: servers[index].id)
+                servers[index].authToken = nil
+                migrated = true
+            }
+            if MCPTokenStore.exists(for: servers[index].id) {
+                tokenServerIDs.insert(servers[index].id)
+            }
+        }
+        if migrated {
+            save()
+        }
         for server in servers where server.isEnabled {
             Task { await connect(server) }
         }
@@ -102,6 +119,8 @@ class MCPStore: ObservableObject {
     }
 
     func removeServer(_ id: UUID) {
+        MCPTokenStore.delete(for: id)
+        tokenServerIDs.remove(id)
         servers.removeAll { $0.id == id }
         connections[id] = nil
         stdioConnections[id]?.terminate()
@@ -135,9 +154,19 @@ class MCPStore: ObservableObject {
 
     func updateAuthToken(_ token: String, for id: UUID) {
         guard let idx = servers.firstIndex(where: { $0.id == id }) else { return }
-        servers[idx].authToken = token.isEmpty ? nil : token
+        MCPTokenStore.save(token, for: id)
+        servers[idx].authToken = nil
+        if MCPTokenStore.exists(for: id) {
+            tokenServerIDs.insert(id)
+        } else {
+            tokenServerIDs.remove(id)
+        }
         save()
         if servers[idx].isEnabled { Task { await connect(servers[idx]) } }
+    }
+
+    func hasToken(for id: UUID) -> Bool {
+        tokenServerIDs.contains(id)
     }
 
     func reconnect(_ id: UUID) {
@@ -146,7 +175,12 @@ class MCPStore: ObservableObject {
     }
 
     private func save() {
-        DiskStore.save(servers, key: storageKey)
+        // 令牌永远不进配置文件：落盘前清空 authToken（真正的值在钥匙串）。
+        var sanitized = servers
+        for index in sanitized.indices {
+            sanitized[index].authToken = nil
+        }
+        DiskStore.save(sanitized, key: storageKey)
     }
 
     // MARK: - Connection + bridging
@@ -159,7 +193,9 @@ class MCPStore: ObservableObject {
         }
         guard let endpoint = URL(string: server.url) else { return }
         statuses[server.id] = "connecting…"
-        var connection = MCPConnection(endpoint: endpoint, authToken: server.authToken)
+        // 令牌从钥匙串取（模型不再持有明文）；后台读，避免阻塞主线程。
+        let token = await Task.detached { MCPTokenStore.token(for: server.id) }.value
+        var connection = MCPConnection(endpoint: endpoint, authToken: token)
         do {
             let tools = try await connection.connect()
             connections[server.id] = connection

@@ -1,3 +1,9 @@
+## [Unreleased]
+### Security
+
+- MCP server bearer tokens now live in the Keychain instead of `mcp-servers.json`: plaintext tokens from existing configs are migrated into the Keychain on launch and removed from the file, new tokens are only written to the Keychain, and deleting a server removes its token. `GET /mcp` reports `hasToken`; `POST /mcp/token` sets or clears one.
+
+
 ## [v0.8.98] - 2026-12-07
 ### Added
 

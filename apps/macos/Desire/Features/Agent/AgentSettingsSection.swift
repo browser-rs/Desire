@@ -1998,8 +1998,10 @@ struct MCPServersSection: View {
                         Image(systemName: "lock")
                             .font(.system(size: 9))
                             .foregroundStyle(.tertiary)
-                        SecureField("Bearer token (optional)", text: Binding(
-                            get: { tokenDrafts[server.id] ?? server.authToken ?? "" },
+                        SecureField(store.hasToken(for: server.id)
+                                    ? String(localized: "Token stored — type to replace")
+                                    : "Bearer token (optional)", text: Binding(
+                            get: { tokenDrafts[server.id] ?? "" },
                             set: { tokenDrafts[server.id] = $0 }
                         ))
                         .textFieldStyle(.roundedBorder)

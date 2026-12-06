@@ -128490,6 +128490,22 @@
           }
         }
       }
+    },
+    "Token stored — type to replace":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已存储令牌——输入以替换"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已儲存權杖——輸入以取代"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

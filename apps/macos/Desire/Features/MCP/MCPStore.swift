@@ -19,6 +19,10 @@ class MCPStore: ObservableObject {
     @Published private(set) var statuses: [UUID: String] = [:]
     /// 哪些服务器在钥匙串里有令牌（UI 只读这个，不在 body 里读 Keychain）。
     @Published private(set) var tokenServerIDs: Set<UUID> = []
+    /// 哪些服务器持有 OAuth 令牌（v0.8.99；UI 显示 Signed in / Sign Out）。
+    @Published private(set) var oauthServerIDs: Set<UUID> = []
+    /// 最近一次连接因缺少授权失败（401 且无 refresh 可用）。
+    @Published private(set) var oauthRequiredServerIDs: Set<UUID> = []
 
     private var connections: [UUID: MCPConnection] = [:]
     /// 各服务器声明的 prompts / resources（握手后拉取；`mcpPrompts`/
@@ -44,6 +48,9 @@ class MCPStore: ObservableObject {
             }
             if MCPTokenStore.exists(for: servers[index].id) {
                 tokenServerIDs.insert(servers[index].id)
+            }
+            if MCPOAuthStore.exists(servers[index].id) {
+                oauthServerIDs.insert(servers[index].id)
             }
         }
         if migrated {
@@ -121,6 +128,9 @@ class MCPStore: ObservableObject {
     func removeServer(_ id: UUID) {
         MCPTokenStore.delete(for: id)
         tokenServerIDs.remove(id)
+        MCPOAuthStore.delete(id)
+        oauthServerIDs.remove(id)
+        oauthRequiredServerIDs.remove(id)
         servers.removeAll { $0.id == id }
         connections[id] = nil
         stdioConnections[id]?.terminate()
@@ -167,6 +177,56 @@ class MCPStore: ObservableObject {
 
     func hasToken(for id: UUID) -> Bool {
         tokenServerIDs.contains(id)
+    }
+
+    // MARK: - OAuth (v0.8.99)
+
+    func hasOAuth(for id: UUID) -> Bool { oauthServerIDs.contains(id) }
+
+    func needsOAuth(for id: UUID) -> Bool { oauthRequiredServerIDs.contains(id) }
+
+    /// 发现 + 注册 + PKCE，返回授权 URL（不弹浏览器；桥的测试入口）。
+    func startOAuth(for id: UUID) async throws -> URL {
+        guard let server = servers.first(where: { $0.id == id }) else {
+            throw MCPOAuthClient.Failure(message: "Unknown MCP server")
+        }
+        return try await MCPOAuthClient.shared.start(server: server)
+    }
+
+    /// 授权码 → token → 存钥匙串 → 重连。
+    func completeOAuth(for id: UUID, code: String, state: String) async throws {
+        guard let server = servers.first(where: { $0.id == id }) else {
+            throw MCPOAuthClient.Failure(message: "Unknown MCP server")
+        }
+        let tokens = try await MCPOAuthClient.shared.complete(server: server, code: code, state: state)
+        MCPOAuthStore.save(tokens, for: id)
+        oauthServerIDs.insert(id)
+        oauthRequiredServerIDs.remove(id)
+        await connect(server)
+    }
+
+    /// 交互式登录（设置页按钮；ASWebAuthenticationSession 需要用户点按）。
+    func authorizeOAuth(for id: UUID) async throws {
+        guard let server = servers.first(where: { $0.id == id }) else {
+            throw MCPOAuthClient.Failure(message: "Unknown MCP server")
+        }
+        let tokens = try await MCPOAuthClient.shared.authorizeInteractively(server: server)
+        MCPOAuthStore.save(tokens, for: id)
+        oauthServerIDs.insert(id)
+        oauthRequiredServerIDs.remove(id)
+        await connect(server)
+    }
+
+    func signOutOAuth(for id: UUID) {
+        MCPOAuthClient.shared.signOut(serverID: id)
+        oauthServerIDs.remove(id)
+        if let server = servers.first(where: { $0.id == id }), server.isEnabled {
+            Task { await connect(server) }
+        }
+    }
+
+    func noteOAuthError(_ message: String, for id: UUID) {
+        statuses[id] = "failed: \(message)"
     }
 
     /// 每个工具的风险（设置页徽章；raw 工具名）。
@@ -226,11 +286,34 @@ class MCPStore: ObservableObject {
         }
         guard let endpoint = URL(string: server.url) else { return }
         statuses[server.id] = "connecting…"
-        // 令牌从钥匙串取（模型不再持有明文）；后台读，避免阻塞主线程。
-        let token = await Task.detached { MCPTokenStore.token(for: server.id) }.value
-        var connection = MCPConnection(endpoint: endpoint, authToken: token)
+        // OAuth 令牌优先于手填 Bearer；过期且有 refresh 就先换（都在后台读）。
+        var oauth = await Task.detached { MCPOAuthStore.load(server.id) }.value
+        if let current = oauth, MCPOAuthCore.isExpired(current), current.refreshToken != nil,
+           let refreshed = try? await MCPOAuthClient.shared.refresh(server: server, tokens: current) {
+            MCPOAuthStore.save(refreshed, for: server.id)
+            oauth = refreshed
+        }
+        let manualToken = await Task.detached { MCPTokenStore.token(for: server.id) }.value
+        var connection = MCPConnection(endpoint: endpoint, authToken: oauth?.accessToken ?? manualToken)
         do {
-            let tools = try await connection.connect()
+            let tools: [MCPTool]
+            do {
+                tools = try await connection.connect()
+            } catch MCPError.http(let code, _) where code == 401 {
+                // 令牌过期或被撤销：换一次再重试；没有 refresh 就提示登录。
+                guard let current = oauth, current.refreshToken != nil,
+                      let refreshed = try? await MCPOAuthClient.shared.refresh(
+                        server: server, tokens: current) else {
+                    oauthRequiredServerIDs.insert(server.id)
+                    throw MCPError.http(401, "Authorization required")
+                }
+                MCPOAuthStore.save(refreshed, for: server.id)
+                oauth = refreshed
+                connection = MCPConnection(endpoint: endpoint, authToken: refreshed.accessToken)
+                tools = try await connection.connect()
+            }
+            oauthRequiredServerIDs.remove(server.id)
+            if oauth != nil { oauthServerIDs.insert(server.id) }
             connections[server.id] = connection
             cachedTools[server.id] = tools
             statuses[server.id] = "ready · \(tools.count) tools"

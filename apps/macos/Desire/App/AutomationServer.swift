@@ -898,6 +898,10 @@ final class AutomationServer {
         ep("POST", "/mcp/approval", "Force every tool on a server to ask for approval (overrides tool annotations)", params: ["name:string", "require:bool"], example: #"-d '{"name":"remote","require":true}'"#)
         ep("POST", "/mcp/token", "Set or clear an MCP server's bearer token (stored in the Keychain, never in mcp-servers.json)", params: ["name:string", "token:string"], example: #"-d '{"name":"remote","token":"…"}'"#)
         ep("POST", "/mcp/inherit", "Toggle whether a stdio MCP server inherits the app environment (default off for new servers)", params: ["name:string", "inherit:bool"], example: #"-d '{"name":"local","inherit":true}'"#)
+        ep("GET", "/mcp/oauth", "OAuth state of an MCP server (authorized / authorization required)", params: ["name:string"], example: "…/mcp/oauth?name=remote")
+        ep("POST", "/mcp/oauth/start", "Discover the authorization server, register a client and return the PKCE authorization URL (no browser)", params: ["name:string"], example: #"-d '{"name":"remote"}'"#)
+        ep("POST", "/mcp/oauth/complete", "Exchange an authorization code for tokens, store them in the Keychain and reconnect", params: ["name:string", "code:string", "state:string"], example: #"-d '{"name":"remote","code":"…","state":"…"}'"#)
+        ep("POST", "/mcp/oauth/signout", "Delete the OAuth tokens of an MCP server", params: ["name:string"], example: #"-d '{"name":"remote"}'"#)
         ep("GET", "/protocol/inspect", "Inspect the DPP protocol of the current page (views/signals/actions/context/warnings)", params: [], example: "…/protocol/inspect")
         ep("GET", "/search/everything", "Unified search across open tabs / history / bookmarks / reading list (Search Everywhere panel query)", params: ["q:string"], example: "…/search/everything?q=github")
         ep("GET", "/index/status", "On-device semantic index state: per-source item count, bytes, last build, enabled flags", example: "…/index/status")
@@ -4001,6 +4005,53 @@ case ("GET", "/state"):
                 }
                 MCPStore.shared.setInheritEnvironment(inherit, for: server.id)
                 return try Self.json(["ok": true, "name": name, "inheritEnvironment": inherit])
+            case ("GET", "/mcp/oauth"):
+                let name = query["name"] ?? ""
+                guard let server = MCPStore.shared.servers.first(where: { $0.name == name }) else {
+                    return try Self.json(["ok": false, "error": "no such server"])
+                }
+                return try Self.json([
+                    "ok": true,
+                    "name": name,
+                    "authorized": MCPStore.shared.hasOAuth(for: server.id),
+                    "required": MCPStore.shared.needsOAuth(for: server.id),
+                    "status": MCPStore.shared.statuses[server.id] ?? "—",
+                ])
+            case ("POST", "/mcp/oauth/start"):
+                let name = Self.string(body, "name") ?? ""
+                guard let server = MCPStore.shared.servers.first(where: { $0.name == name }) else {
+                    return try Self.json(["ok": false, "error": "no such server"])
+                }
+                do {
+                    let url = try await MCPStore.shared.startOAuth(for: server.id)
+                    return try Self.json(["ok": true, "url": url.absoluteString])
+                } catch {
+                    return try Self.json(["ok": false, "error": error.localizedDescription])
+                }
+            case ("POST", "/mcp/oauth/complete"):
+                let name = Self.string(body, "name") ?? ""
+                let code = Self.string(body, "code") ?? ""
+                let state = Self.string(body, "state") ?? ""
+                guard let server = MCPStore.shared.servers.first(where: { $0.name == name }) else {
+                    return try Self.json(["ok": false, "error": "no such server"])
+                }
+                guard !code.isEmpty, !state.isEmpty else {
+                    return try Self.json(["ok": false, "error": "missing code or state"])
+                }
+                do {
+                    try await MCPStore.shared.completeOAuth(for: server.id, code: code, state: state)
+                    return try Self.json(["ok": true, "authorized": true,
+                                          "status": MCPStore.shared.statuses[server.id] ?? "—"])
+                } catch {
+                    return try Self.json(["ok": false, "error": error.localizedDescription])
+                }
+            case ("POST", "/mcp/oauth/signout"):
+                let name = Self.string(body, "name") ?? ""
+                guard let server = MCPStore.shared.servers.first(where: { $0.name == name }) else {
+                    return try Self.json(["ok": false, "error": "no such server"])
+                }
+                MCPStore.shared.signOutOAuth(for: server.id)
+                return try Self.json(["ok": true, "authorized": false])
             case ("GET", "/mcp"):
                 let store = MCPStore.shared
                 let servers = store.servers.map { server -> [String: Any] in

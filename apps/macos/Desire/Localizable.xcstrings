@@ -83674,7 +83674,6 @@
       }
     },
     "Sign Out":{
-      "extractionState":"stale",
       "localizations":{
         "en":{
           "stringUnit":{
@@ -128807,6 +128806,292 @@
           "stringUnit":{
             "state":"translated",
             "value":"在 Finder 中顯示每個完成的下載（開啟「完成後開啟」時不生效）。"
+          }
+        }
+      }
+    },
+    "Signed in with OAuth":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Signed in with OAuth"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已通过 OAuth 登录"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已透過 OAuth 登入"
+          }
+        }
+      }
+    },
+    "OAuth: not signed in":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"OAuth: not signed in"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"OAuth：未登录"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"OAuth：未登入"
+          }
+        }
+      }
+    },
+    "authorization required":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"authorization required"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"需要授权"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"需要授權"
+          }
+        }
+      }
+    },
+    "Sign In…":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Sign In…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"登录…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"登入…"
+          }
+        }
+      }
+    },
+    "Re-authorize…":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Re-authorize…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"重新授权…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"重新授權…"
+          }
+        }
+      }
+    },
+    "MCP sign-in, done properly":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"MCP sign-in, done properly"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"MCP 登录，做对了"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"MCP 登入，做對了"
+          }
+        }
+      }
+    },
+    "Remote MCP servers can sign in with OAuth 2.1: the provider is discovered, the client registers itself, tokens live in the Keychain and refresh silently when they expire. Manual bearer tokens still work as a fallback.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Remote MCP servers can sign in with OAuth 2.1: the provider is discovered, the client registers itself, tokens live in the Keychain and refresh silently when they expire. Manual bearer tokens still work as a fallback."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"远程 MCP 服务器可以用 OAuth 2.1 登录：自动发现授权服务、自动注册客户端，令牌存进钥匙串并在过期时静默刷新；手填 Bearer 仍可作为回退。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"遠端 MCP 伺服器可以用 OAuth 2.1 登入：自動探索授權服務、自動註冊用戶端，權杖存進鑰匙圈並在過期時靜默重新整理；手動填寫 Bearer 仍可作為回退。"
+          }
+        }
+      }
+    },
+    "Downloads at your pace":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Downloads at your pace"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"按你的节奏下载"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"按你的節奏下載"
+          }
+        }
+      }
+    },
+    "Limit any download to 1 MB/s, 500 KB/s or 100 KB/s from its row menu — applied live and kept across pause and relaunch. Finished downloads can open or reveal themselves in Finder if you ask.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Limit any download to 1 MB/s, 500 KB/s or 100 KB/s from its row menu — applied live and kept across pause and relaunch. Finished downloads can open or reveal themselves in Finder if you ask."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"在下载行菜单里把任意下载限制到 1 MB/s、500 KB/s 或 100 KB/s——立即生效，暂停与重启后仍保留。完成的下载可以按设置自动打开或在 Finder 中显示。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"在下載列選單裡把任意下載限制到 1 MB/s、500 KB/s 或 100 KB/s——立即生效，暫停與重新啟動後仍保留。完成的下載可以依設定自動開啟或在 Finder 中顯示。"
+          }
+        }
+      }
+    },
+    "Pages, pictures and links, saved in bulk":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Pages, pictures and links, saved in bulk"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"整页、整批图片与链接"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"整頁、整批圖片與連結"
+          }
+        }
+      }
+    },
+    "The agent can save every large image on a page, write the article to a Markdown file, and read several links in one call with per-link timeouts and individual failure notes.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"The agent can save every large image on a page, write the article to a Markdown file, and read several links in one call with per-link timeouts and individual failure notes."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Agent 可以把页面上所有大图一次保存、把文章存成 Markdown 文件，并在一次调用里读取多个链接——逐条超时、失败单独标注。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Agent 可以把頁面上所有大圖一次儲存、把文章存成 Markdown 檔案，並在一次呼叫裡讀取多個連結——逐條逾時、失敗單獨標註。"
+          }
+        }
+      }
+    },
+    "Approval that matches the tool":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Approval that matches the tool"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"审批与工具相称"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"審批與工具相稱"
+          }
+        }
+      }
+    },
+    "MCP tools now follow their own read-only and destructive hints: read-only tools run quietly, safe writes can be remembered, destructive ones still ask every time. Each server has a master approval switch, per-tool toggles and a prompts/resources browser.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"MCP tools now follow their own read-only and destructive hints: read-only tools run quietly, safe writes can be remembered, destructive ones still ask every time. Each server has a master approval switch, per-tool toggles and a prompts/resources browser."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"MCP 工具按自身的只读/破坏性注解分级：只读工具直接运行，安全的写入可以记住允许，破坏性操作每次都要确认。每个服务器还有总审批开关、逐工具开关和 prompts/resources 浏览器。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"MCP 工具依自身的唯讀/破壞性註解分級：唯讀工具直接執行，安全的寫入可以記住允許，破壞性操作每次都要確認。每個伺服器還有總審批開關、逐工具開關和 prompts/resources 瀏覽器。"
           }
         }
       }

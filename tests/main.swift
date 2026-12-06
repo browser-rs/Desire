@@ -18319,6 +18319,64 @@ do {
     let decoded = try? JSONDecoder().decode(LocalProxySettings.self,
                                             from: JSONEncoder().encode(custom))
     check("本地代理：编解码往返", decoded == custom)
+
+    // MCP OAuth 2.1（v0.8.99）：元数据解析、401 挑战、授权 URL、过期判定。
+    let protected = MCPOAuthCore.protectedResource(
+        from: ["authorization_servers": ["https://auth.example.com", ""]])
+    check("OAuth：受保护资源元数据", protected?.authorizationServers == ["https://auth.example.com"])
+    check("OAuth：缺 authorization_servers 返回 nil",
+          MCPOAuthCore.protectedResource(from: [:]) == nil)
+    let serverMeta = MCPOAuthCore.authorizationServer(from: [
+        "authorization_endpoint": "https://auth.example.com/authorize",
+        "token_endpoint": "https://auth.example.com/token",
+        "registration_endpoint": "https://auth.example.com/register",
+    ])
+    check("OAuth：AS 元数据", serverMeta?.registrationEndpoint == "https://auth.example.com/register")
+    check("OAuth：AS 元数据缺 token 端点返回 nil",
+          MCPOAuthCore.authorizationServer(from: ["authorization_endpoint": "x"]) == nil)
+    check("OAuth：WWW-Authenticate 提取 resource_metadata",
+          MCPOAuthCore.resourceMetadataURL(
+            fromChallenge: "Bearer realm=\"mcp\", resource_metadata=\"https://mcp.example.com/.well-known/oauth-protected-resource\"")
+          == "https://mcp.example.com/.well-known/oauth-protected-resource")
+    check("OAuth：没有挑战时返回 nil",
+          MCPOAuthCore.resourceMetadataURL(fromChallenge: nil) == nil)
+    let authURL = MCPOAuthCore.authorizationURL(
+        base: "https://auth.example.com/authorize?audience=mcp",
+        clientID: "client-1", redirectURI: "desire-mcp://oauth",
+        challenge: "abc", state: "s1", resource: "https://mcp.example.com/mcp") ?? ""
+    let authQuery = URLComponents(string: authURL)?.queryItems ?? []
+    func queryValue(_ name: String) -> String? {
+        authQuery.first(where: { $0.name == name })?.value
+    }
+    check("OAuth：授权 URL 参数齐全",
+          queryValue("response_type") == "code" && queryValue("client_id") == "client-1"
+          && queryValue("redirect_uri") == "desire-mcp://oauth"
+          && queryValue("code_challenge") == "abc"
+          && queryValue("code_challenge_method") == "S256"
+          && queryValue("state") == "s1"
+          && queryValue("resource") == "https://mcp.example.com/mcp"
+          && queryValue("audience") == "mcp")
+    let futureTokens = MCPOAuthCore.Tokens(accessToken: "a", refreshToken: nil,
+                                           tokenType: "Bearer",
+                                           expiresAt: Date().addingTimeInterval(3600),
+                                           clientID: "c")
+    let pastTokens = MCPOAuthCore.Tokens(accessToken: "a", refreshToken: nil,
+                                         tokenType: "Bearer",
+                                         expiresAt: Date().addingTimeInterval(-10),
+                                         clientID: "c")
+    let noExpiryTokens = MCPOAuthCore.Tokens(accessToken: "a", refreshToken: nil,
+                                             tokenType: "Bearer", expiresAt: nil,
+                                             clientID: "c")
+    check("OAuth：过期判定", !MCPOAuthCore.isExpired(futureTokens)
+          && MCPOAuthCore.isExpired(pastTokens) && !MCPOAuthCore.isExpired(noExpiryTokens))
+    let tokensRoundTrip = try? JSONDecoder().decode(
+        MCPOAuthCore.Tokens.self,
+        from: JSONEncoder().encode(MCPOAuthCore.Tokens(
+            accessToken: "a", refreshToken: "r", tokenType: "Bearer",
+            expiresAt: Date(timeIntervalSince1970: 1_800_000_000),
+            clientID: "c", tokenEndpoint: "https://auth.example.com/token")))
+    check("OAuth：令牌编解码往返", tokensRoundTrip?.refreshToken == "r"
+          && tokensRoundTrip?.tokenEndpoint == "https://auth.example.com/token")
 }
 
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块

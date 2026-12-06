@@ -2067,6 +2067,51 @@ struct MCPServersSection: View {
                     }
                     .padding(.bottom, 6)
 
+                    if !server.isStdio {
+                        // OAuth 2.1（v0.8.99）：远程服务器的登录状态与入口。
+                        HStack(spacing: 6) {
+                            Image(systemName: store.hasOAuth(for: server.id)
+                                  ? "checkmark.shield" : "person.badge.key")
+                                .font(.system(size: 9))
+                                .foregroundStyle(store.hasOAuth(for: server.id) ? Color.green : Color.secondary)
+                            Text(store.hasOAuth(for: server.id)
+                                 ? String(localized: "Signed in with OAuth")
+                                 : String(localized: "OAuth: not signed in"))
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                            if store.needsOAuth(for: server.id) && !store.hasOAuth(for: server.id) {
+                                Text(String(localized: "authorization required"))
+                                    .font(.caption2)
+                                    .foregroundStyle(.orange)
+                            }
+                            Spacer()
+                            if store.hasOAuth(for: server.id) {
+                                Button(String(localized: "Sign Out")) {
+                                    store.signOutOAuth(for: server.id)
+                                }
+                                .font(.system(size: 11))
+                                .buttonStyle(.plain)
+                                .foregroundStyle(.secondary)
+                            }
+                            Button(store.hasOAuth(for: server.id)
+                                   ? String(localized: "Re-authorize…")
+                                   : String(localized: "Sign In…")) {
+                                Task {
+                                    do {
+                                        try await store.authorizeOAuth(for: server.id)
+                                    } catch {
+                                        store.noteOAuthError(error.localizedDescription, for: server.id)
+                                    }
+                                }
+                            }
+                            .font(.system(size: 11, weight: .medium))
+                            .buttonStyle(.plain)
+                            .foregroundStyle(appAccent)
+                            .disabled(store.statuses[server.id] == "connecting…")
+                        }
+                        .padding(.bottom, 4)
+                    }
+
                     SettingsRowDivider()
                 }
 

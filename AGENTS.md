@@ -2293,5 +2293,18 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
     带 `events`、`POST /proxy/local/reset`。入口：响应式栏网络菜单 + 设置 › 网络。
   - **What's New 结构化**：`WhatsNewCatalog` 每版一条（新→旧），面板按"上次看过之后"展示；
     `tests/check-whatsnew.py`（release.sh 带 `--require`）与 harness 共同校验——漏更发版失败。
+- **MCP OAuth 2.1（v0.8.99）**：远程 MCP 401 → `WWW-Authenticate` 的 `resource_metadata`
+  （缺省 `/.well-known/oauth-protected-resource`）→ AS 元数据（`oauth-authorization-server`
+  / `openid-configuration`）→ 动态注册（RFC 7591）→ PKCE S256（回调
+  `desire-mcp://oauth`，已在 Info.plist 注册）→ 换 token → Keychain
+  `mcp-oauth-<uuid>`（access/refresh/expiry/tokenEndpoint 一条 JSON）→ 重试。过期或
+  再次 401 用 refresh 换一次；没有 refresh 就标 `authorization required`（设置页出现
+  Sign In）。手填 Bearer 仍可回退（OAuth 优先）。**刷新要跨重启可用，令牌记录里必须带
+  `tokenEndpoint`**——别只放内存 pending（重启后 pending 为空）。桥：`GET /mcp/oauth`、
+  `POST /mcp/oauth/start|complete|signout`（start/complete 绕过系统浏览器，供 E2E；交互式
+  登录走 `ASWebAuthenticationSession`，必须由用户点按，测试不能代点）。E2E
+  `python3 tests/mcp-oauth-e2e.py`（18 项：假 AS 校验 PKCE、401→refresh→新令牌、登出、
+  令牌只进封闭钥匙串）；纯逻辑在 `MCPOAuthCore.swift`（harness 10 项）。
 - 验证入口：`bash tests/run-targeted.sh --no-activate sidecar`（37 项）、
-  `… tools`（49 项）、`… network`（25 项）、`… download-resume`（8 项，脚本自行重启实例）。
+  `… tools`（61 项）、`… network`（27 项）、`… download-resume`（8 项，脚本自行重启实例）、
+  `… mcp-oauth`（18 项）。

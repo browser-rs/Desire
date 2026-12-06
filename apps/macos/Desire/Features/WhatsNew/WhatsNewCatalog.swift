@@ -22,6 +22,20 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.8.99", highlights: [
+            .init(icon: "person.badge.key",
+                  title: String(localized: "MCP sign-in, done properly"),
+                  detail: String(localized: "Remote MCP servers can sign in with OAuth 2.1: the provider is discovered, the client registers itself, tokens live in the Keychain and refresh silently when they expire. Manual bearer tokens still work as a fallback.")),
+            .init(icon: "speedometer",
+                  title: String(localized: "Downloads at your pace"),
+                  detail: String(localized: "Limit any download to 1 MB/s, 500 KB/s or 100 KB/s from its row menu — applied live and kept across pause and relaunch. Finished downloads can open or reveal themselves in Finder if you ask.")),
+            .init(icon: "photo.on.rectangle.angled",
+                  title: String(localized: "Pages, pictures and links, saved in bulk"),
+                  detail: String(localized: "The agent can save every large image on a page, write the article to a Markdown file, and read several links in one call with per-link timeouts and individual failure notes.")),
+            .init(icon: "shield.lefthalf.filled",
+                  title: String(localized: "Approval that matches the tool"),
+                  detail: String(localized: "MCP tools now follow their own read-only and destructive hints: read-only tools run quietly, safe writes can be remembered, destructive ones still ask every time. Each server has a master approval switch, per-tool toggles and a prompts/resources browser.")),
+        ]),
         .init(version: "0.8.98", highlights: [
             .init(icon: "wifi.exclamationmark",
                   title: String(localized: "Network conditions that tell the truth"),

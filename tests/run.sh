@@ -266,6 +266,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/ToolRisk.swift
   apps/macos/Desire/Features/Agent/ImageBatchPlan.swift
   apps/macos/Desire/Features/MCP/MCPToolRisk.swift
+  apps/macos/Desire/Features/MCP/MCPOAuthCore.swift
   apps/macos/Desire/Features/Agent/TurnProgress.swift
   apps/macos/Desire/Features/Jobs/LongTaskReceipt.swift
   apps/macos/Desire/Features/Agent/TurnGuard.swift

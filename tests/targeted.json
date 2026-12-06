@@ -484,6 +484,15 @@
           "timeout": 600
         }
       ]
+    },
+    "mcp-oauth": {
+      "what": "MCP OAuth 2.1：发现/注册/PKCE/换 token/401 refresh/登出（假 AS，全程序化）",
+      "checks": [
+        [
+          "python3",
+          "tests/mcp-oauth-e2e.py"
+        ]
+      ]
     }
   }
 }

@@ -28,6 +28,27 @@ final class WhatsNewStore: ObservableObject {
         AppPrefs.defaults.string(forKey: lastSeenKey) != currentKey
     }
 
+    /// 上次看过时记录的短版本号（"0.8.96(636)" → "0.8.96"）。
+    var lastSeenVersion: String? {
+        guard let raw = AppPrefs.defaults.string(forKey: lastSeenKey), !raw.isEmpty else {
+            return nil
+        }
+        return raw.split(separator: "(").first.map(String.init)
+    }
+
+    /// 要展示的版本记录：升级时列出"自上次以来"的所有版本（跳过版本也不漏），
+    /// 首次安装/已看过时只给当前版本（手动打开时也有内容）。
+    var releasesToShow: [WhatsNewCatalog.Release] {
+        let catalog = WhatsNewCatalog.releases
+        guard let current = catalog.first(where: { $0.version == versionName })
+            ?? catalog.first else {
+            return []
+        }
+        guard let last = lastSeenVersion else { return [current] }
+        let newer = catalog.filter { WhatsNewCatalog.isVersion($0.version, newerThan: last) }
+        return newer.isEmpty ? [current] : newer
+    }
+
     func presentIfNeeded() {
         guard !claimed, hasUnseen else { return }
         // 自动化/CI：别让 sheet 抢焦点（桥与套件照常跑）。

@@ -128026,6 +128026,230 @@
           }
         }
       }
+    },
+    "Network conditions that tell the truth":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"说真话的网络条件"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"說真話的網路條件"
+          }
+        }
+      }
+    },
+    "Throttling now shares one budget across every connection and both directions, so Slow 3G really is slow instead of multiplying with each parallel request. You can also limit the slowdown to specific hosts.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"限速现在由所有连接、两个方向共用一个额度——Slow 3G 真的慢了，不再随并发请求翻倍。也可以只让指定主机变慢。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"限速現在由所有連線、兩個方向共用一個額度——Slow 3G 真的慢了，不再隨並行請求翻倍。也可以只讓指定主機變慢。"
+          }
+        }
+      }
+    },
+    "HTTPS inspection without the breakage":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"不弄坏站点的 HTTPS 检查"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"不弄壞站點的 HTTPS 檢查"
+          }
+        }
+      }
+    },
+    "Inspected connections now reuse one TLS session for many requests, so pages load faster. Sites that pin certificates or use WebSockets can be excluded from inspection, and an unsupported upgrade gets a clear message instead of a silent hang.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"被检查的连接现在复用同一个 TLS 会话处理多个请求，页面加载更快。证书固定或使用 WebSocket 的站点可以排除在检查之外；不支持的升级会给出明确提示，而不是静默卡住。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"被檢查的連線現在重用同一個 TLS 工作階段處理多個請求，頁面載入更快。憑證固定或使用 WebSocket 的站點可以排除在檢查之外；不支援的升級會給出明確提示，而不是靜默卡住。"
+          }
+        }
+      }
+    },
+    "Downloads that survive a relaunch":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"跨重启还能续的下载"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"跨重新啟動還能續的下載"
+          }
+        }
+      }
+    },
+    "Pause a download, quit, come back later: it resumes from the exact byte instead of starting over. Finished files carry a SHA-256 you can copy from the row menu.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"暂停下载、退出应用、稍后再回来：从断点继续，不用从头下。完成的文件带 SHA-256，可在行菜单里复制。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"暫停下載、結束應用程式、稍後再回來：從中斷點繼續，不用從頭下。完成的檔案帶 SHA-256，可在列選單裡複製。"
+          }
+        }
+      }
+    },
+    "A window into the traffic":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"看得见流量的窗口"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"看得見流量的視窗"
+          }
+        }
+      }
+    },
+    "A new network inspector lists recent URLs, per-host bytes, blocked requests and mocked responses. Filter by host, copy the log as JSON, or stop inspecting a host with one click.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"新的网络检查器列出最近的 URL、按主机的字节数、被阻断的请求和被 mock 的响应。可以按主机过滤、把日志复制成 JSON，或一键停止检查某个主机。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"新的網路檢查器列出最近的 URL、依主機的位元組數、被阻擋的請求和被 mock 的回應。可以依主機過濾、把日誌複製成 JSON，或一鍵停止檢查某個主機。"
+          }
+        }
+      }
+    },
+    "A faster helper under the hood":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"底层更快的助手"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"底層更快的助手"
+          }
+        }
+      }
+    },
+    "Ranged file reads, recursive directory listing, 7z and tar archives, and document extraction for xlsx, docx and pptx now run through a small bundled helper. Static pages are fetched without opening a tab.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"分段读文件、递归列目录、7z 与 tar 压缩包，以及 xlsx/docx/pptx 文档抽取，现在都由一个随包的小助手完成。静态页面不用开标签页就能取回。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"分段讀檔案、遞迴列目錄、7z 與 tar 壓縮包，以及 xlsx/docx/pptx 文件抽取，現在都由一個隨包的小助手完成。靜態頁面不用開分頁就能取回。"
+          }
+        }
+      }
+    },
+    "Network conditions in the browser":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"浏览器里的网络条件"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"瀏覽器裡的網路條件"
+          }
+        }
+      }
+    },
+    "Slow 3G, Fast 3G, Wi-Fi or a custom rate with latency, host blocking and a per-host traffic ledger. HTTPS inspection can mock responses, rewrite request headers and log URLs, with the CA kept in the Keychain.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Slow 3G、Fast 3G、Wi-Fi 或自定义速率与延迟、主机拦截和按主机的流量账本。HTTPS 检查可以 mock 响应、改写请求头并记录 URL，CA 保存在钥匙串里。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Slow 3G、Fast 3G、Wi-Fi 或自訂速率與延遲、主機攔截和依主機的流量帳本。HTTPS 檢查可以 mock 回應、改寫請求標頭並記錄 URL，CA 儲存在鑰匙圈裡。"
+          }
+        }
+      }
+    },
+    "Downloads with a paper trail":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"有据可查的下载"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"有據可查的下載"
+          }
+        }
+      }
+    },
+    "A new download engine fetches files in parallel ranges, pauses and resumes in place, and reports a SHA-256. The agent can set network conditions, add response mocks and read the traffic log.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"新的下载引擎用并行分段取文件、原地暂停与恢复，并给出 SHA-256。Agent 可以设置网络条件、添加响应 mock 并读取流量日志。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"新的下載引擎用並行分段取檔案、原地暫停與恢復，並給出 SHA-256。Agent 可以設定網路條件、新增回應 mock 並讀取流量日誌。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

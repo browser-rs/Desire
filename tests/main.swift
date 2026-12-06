@@ -18222,6 +18222,20 @@ do {
           (LocalProxySettings(enabled: true, preset: .slow3G).payload["throttle"]
             as? [String: Any])?["hosts"] == nil)
 
+    // What's New（v0.8.98）：按版本结构化——版本唯一、新→旧、每条至少 3 条亮点。
+    let whatsNew = WhatsNewCatalog.releases
+    check("What's New：至少 3 个版本记录", whatsNew.count >= 3)
+    check("What's New：版本号唯一", Set(whatsNew.map(\.version)).count == whatsNew.count)
+    check("What's New：新→旧排列",
+          zip(whatsNew, whatsNew.dropFirst()).allSatisfy {
+              WhatsNewCatalog.isVersion($0.version, newerThan: $1.version)
+          })
+    check("What's New：每条至少 3 条亮点",
+          whatsNew.allSatisfy { $0.highlights.count >= 3 })
+    check("What's New：版本比较 0.8.10 > 0.8.9",
+          WhatsNewCatalog.isVersion("0.8.10", newerThan: "0.8.9")
+          && !WhatsNewCatalog.isVersion("0.8.9", newerThan: "0.8.10"))
+
     // MCP stdio 环境（v0.8.97）：默认最小集合，显式覆盖优先，inheritAll 保留旧行为。
     let parentEnv = ["PATH": "/usr/bin", "HOME": "/tmp", "SECRET_KEY": "leak",
                      "LC_ALL": "zh_CN"]

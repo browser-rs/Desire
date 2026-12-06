@@ -111,6 +111,9 @@ else
 fi
 grep -q "MARKETING_VERSION = $V;" "$PBX" || die "pbxproj 版本号替换失败"
 
+# What's New 闸门（v0.8.98 结构化后立）：本次发布必须有亮点记录（≥3 条）。
+python3 tests/check-whatsnew.py --require "$V" || die "What's New 未更新——先补当版亮点（tests/check-whatsnew.py）"
+
 if [ -f website/index.html ]; then
   sed -i '' "s/\"softwareVersion\": \"[0-9.]*\"/\"softwareVersion\": \"$V\"/; \
               s/下载 Desire <span class=\"ver\">v[0-9.]*<\/span>/下载 Desire <span class=\"ver\">v$V<\/span>/; \

@@ -1,0 +1,77 @@
+import Foundation
+
+/// 按版本结构化维护的 What's New：每个版本一条记录（新→旧）。
+///
+/// **发版闸门**（`tests/check-whatsnew.py --require <version>`，由 `scripts/release.sh`
+/// 调用）：本次发布的版本号必须有一条记录、且至少 3 条亮点——v0.8.97 漏更过一次
+/// （用户更新后看到的还是上一版亮点），现在漏更会让发版直接失败。
+/// 结构本身（版本唯一、新→旧、每条 ≥3）由 harness 与同一个脚本校验。
+nonisolated enum WhatsNewCatalog {
+    struct Highlight: Identifiable {
+        let id = UUID()
+        let icon: String
+        let title: String
+        let detail: String
+    }
+
+    struct Release: Identifiable {
+        let version: String
+        let highlights: [Highlight]
+        var id: String { version }
+    }
+
+    /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
+    static let releases: [Release] = [
+        .init(version: "0.8.98", highlights: [
+            .init(icon: "wifi.exclamationmark",
+                  title: String(localized: "Network conditions that tell the truth"),
+                  detail: String(localized: "Throttling now shares one budget across every connection and both directions, so Slow 3G really is slow instead of multiplying with each parallel request. You can also limit the slowdown to specific hosts.")),
+            .init(icon: "lock.shield",
+                  title: String(localized: "HTTPS inspection without the breakage"),
+                  detail: String(localized: "Inspected connections now reuse one TLS session for many requests, so pages load faster. Sites that pin certificates or use WebSockets can be excluded from inspection, and an unsupported upgrade gets a clear message instead of a silent hang.")),
+            .init(icon: "arrow.down.circle",
+                  title: String(localized: "Downloads that survive a relaunch"),
+                  detail: String(localized: "Pause a download, quit, come back later: it resumes from the exact byte instead of starting over. Finished files carry a SHA-256 you can copy from the row menu.")),
+            .init(icon: "list.bullet.rectangle.portrait",
+                  title: String(localized: "A window into the traffic"),
+                  detail: String(localized: "A new network inspector lists recent URLs, per-host bytes, blocked requests and mocked responses. Filter by host, copy the log as JSON, or stop inspecting a host with one click.")),
+        ]),
+        .init(version: "0.8.97", highlights: [
+            .init(icon: "gearshape.2",
+                  title: String(localized: "A faster helper under the hood"),
+                  detail: String(localized: "Ranged file reads, recursive directory listing, 7z and tar archives, and document extraction for xlsx, docx and pptx now run through a small bundled helper. Static pages are fetched without opening a tab.")),
+            .init(icon: "network",
+                  title: String(localized: "Network conditions in the browser"),
+                  detail: String(localized: "Slow 3G, Fast 3G, Wi-Fi or a custom rate with latency, host blocking and a per-host traffic ledger. HTTPS inspection can mock responses, rewrite request headers and log URLs, with the CA kept in the Keychain.")),
+            .init(icon: "arrow.down.to.line",
+                  title: String(localized: "Downloads with a paper trail"),
+                  detail: String(localized: "A new download engine fetches files in parallel ranges, pauses and resumes in place, and reports a SHA-256. The agent can set network conditions, add response mocks and read the traffic log.")),
+        ]),
+        .init(version: "0.8.96", highlights: [
+            .init(icon: "macwindow", title: String(localized: "Web apps that behave like apps"),
+                  detail: String(localized: "Web app windows can now download files, pick uploads and use camera, microphone and location under your per-site rules. OAuth popups keep window.opener, alert/confirm/prompt work, phishing warnings show up, and each app remembers its window size.")),
+            .init(icon: "list.bullet.rectangle", title: String(localized: "Subtitles you can edit"),
+                  detail: String(localized: "VideoPro lists every cue: fix text, type in/out points, merge, split, delete, jump. Import into a chosen or new track, export one track or a bilingual SRT.")),
+            .init(icon: "character.bubble", title: String(localized: "Translate subtitles on-device"),
+                  detail: String(localized: "One click turns the subtitle track into a second, translated track placed above the original — batched, with progress, cancel and a per-cue cache. No model tokens.")),
+            .init(icon: "captions.bubble", title: String(localized: "Captions that travel with the video"),
+                  detail: String(localized: "Explainer videos now burn the narration captions into the mp4 (and keep the .srt). Transcription reports progress, can be cancelled, and follows every clip's timeline offset.")),
+            .init(icon: "externaldrive.badge.checkmark", title: String(localized: "A backup that takes everything"),
+                  detail: String(localized: "The unified backup now includes whiteboards, scheduled tasks, skills, RSS subscriptions, form profiles, site settings, permission rules and tab groups. Old backups still import.")),
+            .init(icon: "pin", title: String(localized: "Pins, console, apps and privacy"),
+                  detail: String(localized: "Pin conversations to the top of the history list. The agent can read console logs, pause downloads, manage web apps and search history semantically. GPC now sends the Sec-GPC header on macOS 27+.")),
+        ]),
+    ]
+
+    /// 语义化版本比较（0.8.10 > 0.8.9），供"自上次以来"的版本选择与测试使用。
+    static func isVersion(_ lhs: String, newerThan rhs: String) -> Bool {
+        let left = lhs.split(separator: ".").map { Int($0) ?? 0 }
+        let right = rhs.split(separator: ".").map { Int($0) ?? 0 }
+        for index in 0..<max(left.count, right.count) {
+            let a = index < left.count ? left[index] : 0
+            let b = index < right.count ? right[index] : 0
+            if a != b { return a > b }
+        }
+        return false
+    }
+}

@@ -1,4 +1,8 @@
 ## [Unreleased]
+### Fixed
+
+- What's New is now a structured per-version catalog: the sheet lists every release since the last seen version (so skipped versions are not lost), and `scripts/release.sh` refuses to ship unless the version being released has at least three highlights. v0.8.97 shipped with the previous version's highlights; the 0.8.98 sheet includes the 0.8.97 items for anyone who skipped it.
+
 ### Changed
 
 - Network conditions now share one token bucket across every connection and both directions: a throttled page's total throughput matches the configured rate instead of multiplying with each parallel connection. `throttleHosts` (Settings › Network, `POST /proxy/local`) scopes throttling and added latency to the listed hosts, so a single site can be slowed without dragging the whole machine down.

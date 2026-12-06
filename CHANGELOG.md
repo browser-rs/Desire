@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.8.96] - 2026-12-06
 ### Changed
 
 - On-device transcription reports progress and can be cancelled; the editor transcribes every clip on the timeline with the right timeline/source offsets and speed scaling; explainer videos burn their narration captions into the mp4 and the project (captions: false to opt out).

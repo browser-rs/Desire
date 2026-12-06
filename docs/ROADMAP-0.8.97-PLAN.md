@@ -8,6 +8,10 @@
 >
 > 依据均为 2026-12-06 代码实测（`0436c275`；路径相对 `apps/macos/Desire/`）。
 
+> **状态**：已发版（`244f6629` / 构建 637 / tag `v0.8.97` / 2026-12-06；云端 run
+> [47626922132](https://github.com/browser-rs/Desire/actions/runs/47626922132) 四作业全绿）。
+> 首次 run 47623096204 红在 CI runner 无 `/usr/bin/sandbox-exec`，测试修复后重跑成功。
+
 ## 待用户审定
 
 1. **下载引擎范围**：A) 只补"URLSession 下载走本地代理 + SHA-256 校验"（小）；

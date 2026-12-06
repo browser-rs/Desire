@@ -575,6 +575,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "desire-ext"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "desire-tools"
+version = "0.1.0"
+dependencies = [
+ "desire-ext",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"

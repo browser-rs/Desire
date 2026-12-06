@@ -1,0 +1,15 @@
+[package]
+name = "desire-tools"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "On-device helper binary for the Desire browser and agent (extension host)"
+
+[[bin]]
+name = "desire-tools"
+path = "src/main.rs"
+
+[dependencies]
+desire-ext = { path = "../ext/core" }
+serde = { workspace = true }
+serde_json = { workspace = true }

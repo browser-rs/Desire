@@ -182,13 +182,14 @@ enum SidecarClient {
                 try? input.fileHandleForWriting.close()
 
                 let reader = Thread {
-                    let handle = output.fileHandleForReading
+                    let fd = output.fileHandleForReading.fileDescriptor
                     var buffer = Data()
                     var result: [String: Any]?
+                    var scratch = [UInt8](repeating: 0, count: 65_536)
                     while true {
-                        let chunk = try? handle.read(upToCount: 65_536)
-                        guard let chunk, !chunk.isEmpty else { break }
-                        buffer.append(chunk)
+                        let count = SidecarClient.readChunk(fd, &scratch)
+                        guard count > 0 else { break }
+                        buffer.append(contentsOf: scratch[0..<count])
                         while let newline = buffer.firstIndex(of: UInt8(ascii: "\n")) {
                             let line = buffer.prefix(upTo: newline)
                             buffer.removeSubrange(buffer.startIndex...newline)
@@ -240,12 +241,197 @@ enum SidecarClient {
         let process = Process()
     }
 
+    /// 长驻服务句柄：stdin 保持打开，可以继续发控制行；停止 = 关 stdin。
+    final class Service: @unchecked Sendable {
+        private let process: Process
+        private let stdin: FileHandle
+        private let lock = NSLock()
+        private var stopped = false
+        let port: Int
+
+        init(process: Process, stdin: FileHandle, port: Int) {
+            self.process = process
+            self.stdin = stdin
+            self.port = port
+        }
+
+        func send(_ message: [String: Any]) {
+            lock.lock()
+            defer { lock.unlock() }
+            guard !stopped,
+                  let data = try? JSONSerialization.data(withJSONObject: message) else { return }
+            try? stdin.write(contentsOf: data + Data("\n".utf8))
+        }
+
+        func stop() {
+            lock.lock()
+            guard !stopped else {
+                lock.unlock()
+                return
+            }
+            stopped = true
+            lock.unlock()
+            try? stdin.close()
+            DispatchQueue.global().asyncAfter(deadline: .now() + 3) { [process] in
+                if process.isRunning { process.terminate() }
+            }
+        }
+    }
+
+    /// 启动长驻服务：等第一条 `ready` 事件拿到端口，其余事件交给 `onEvent`。
+    static func startService(
+        _ command: String, args: [String: Any], timeout: TimeInterval,
+        onEvent: @escaping @Sendable (_ event: String, _ data: [String: Any]) -> Void
+    ) async throws -> Service {
+        guard let binary = binaryURL else {
+            throw Failure.unavailable("desire-tools is not in the app bundle")
+        }
+        let request: [String: Any] = [
+            "protocol": 1,
+            "command": command,
+            "args": args,
+            "timeoutMs": Int(max(timeout, 1) * 1000),
+        ]
+        let payload: Data
+        do {
+            payload = try JSONSerialization.data(withJSONObject: request)
+        } catch {
+            throw Failure.protocolViolation("could not encode the request")
+        }
+        let process = Process()
+        process.executableURL = binary
+        process.environment = ["PATH": "/usr/bin:/bin", "HOME": NSHomeDirectory()]
+        let input = Pipe()
+        let output = Pipe()
+        let errors = Pipe()
+        process.standardInput = input
+        process.standardOutput = output
+        process.standardError = errors
+        let errBuffer = Buffer()
+        errors.fileHandleForReading.readabilityHandler = { errBuffer.append($0.availableData) }
+        do {
+            try process.run()
+        } catch {
+            throw Failure.launch(error.localizedDescription)
+        }
+        try? input.fileHandleForWriting.write(contentsOf: payload + Data("\n".utf8))
+
+        let portBox = PortBox()
+        let reader = Thread {
+            let fd = output.fileHandleForReading.fileDescriptor
+            var buffer = Data()
+            var scratch = [UInt8](repeating: 0, count: 65_536)
+            while true {
+                let count = SidecarClient.readChunk(fd, &scratch)
+                guard count > 0 else { break }
+                buffer.append(contentsOf: scratch[0..<count])
+                while let newline = buffer.firstIndex(of: UInt8(ascii: "\n")) {
+                    let line = buffer.prefix(upTo: newline)
+                    buffer.removeSubrange(buffer.startIndex...newline)
+                    guard let object = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any] else {
+                        continue
+                    }
+                    switch object["type"] as? String {
+                    case "event":
+                        let name = object["event"] as? String ?? "event"
+                        let data = object["data"] as? [String: Any] ?? [:]
+                        if name == "ready", let port = data["port"] as? Int {
+                            portBox.resolve(port)
+                        } else {
+                            onEvent(name, data)
+                        }
+                    case "result":
+                        // 服务在 ready 之前就结束了：读回错误信息并停止读。
+                        let error = object["error"] as? [String: Any] ?? [:]
+                        let message = error["message"] as? String ?? "service exited before ready"
+                        portBox.fail(Failure.protocolViolation(message))
+                        return
+                    default:
+                        break
+                    }
+                }
+            }
+            // terminationStatus 在进程还活着时会抛 ObjC 异常（崩溃报告实测）。
+            let exit = process.isRunning ? -1 : process.terminationStatus
+            portBox.fail(Failure.protocolViolation(
+                "service exited before ready (exit \(exit)) \(String(decoding: errBuffer.value, as: UTF8.self).suffix(160))"))
+        }
+        reader.start()
+        // 等 ready，最多 timeout 秒。
+        DispatchQueue.global().asyncAfter(deadline: .now() + max(timeout, 1)) {
+            portBox.fail(Failure.protocolViolation("service did not report ready in time"))
+        }
+        let port = try await withCheckedThrowingContinuation { continuation in
+            portBox.arm(continuation)
+        }
+        return Service(process: process, stdin: input.fileHandleForWriting, port: port)
+    }
+
+    private final class PortBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var continuation: CheckedContinuation<Int, Error>?
+        private var resolved: Int?
+        private var failure: String?
+
+        func arm(_ continuation: CheckedContinuation<Int, Error>) {
+            lock.lock()
+            if let resolved {
+                lock.unlock()
+                continuation.resume(returning: resolved)
+                return
+            }
+            if let failure {
+                lock.unlock()
+                continuation.resume(throwing: Failure.protocolViolation(failure))
+                return
+            }
+            self.continuation = continuation
+            lock.unlock()
+        }
+
+        func resolve(_ port: Int) {
+            lock.lock()
+            if let continuation {
+                self.continuation = nil
+                lock.unlock()
+                continuation.resume(returning: port)
+                return
+            }
+            resolved = port
+            lock.unlock()
+        }
+
+        func fail(_ error: Failure) {
+            lock.lock()
+            if let continuation {
+                self.continuation = nil
+                lock.unlock()
+                continuation.resume(throwing: error)
+                return
+            }
+            if resolved == nil {
+                failure = error.description
+            }
+            lock.unlock()
+        }
+    }
+
     // MARK: - 进程
 
     private struct Execution {
         let status: Int32
         let stdout: Data
         let stderr: Data
+    }
+
+    /// 从 fd 读一段**当前可用**的数据（`FileHandle.read(upToCount:)` 会等到凑满
+    /// count 或 EOF——长驻服务的输出永远读不出来；`read(2)` 才是"有多少拿多少"）。
+    nonisolated private static func readChunk(_ fd: Int32, _ buffer: inout [UInt8]) -> Int {
+        while true {
+            let count = read(fd, &buffer, buffer.count)
+            if count >= 0 { return count }
+            if errno != EINTR { return -1 }
+        }
     }
 
     private final class Buffer: @unchecked Sendable {

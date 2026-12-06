@@ -1,0 +1,11 @@
+[package]
+name = "desire-ext-proxy"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Local HTTP/CONNECT proxy with byte throttling, host rules and a traffic ledger (desire-tools service)"
+
+[dependencies]
+desire-ext = { path = "../core" }
+serde = { workspace = true }
+serde_json = { workspace = true }

@@ -18173,6 +18173,27 @@ do {
           (try? DirectoryListCore.gather(root: root.appendingPathComponent("nope"), recursive: true, glob: nil, limit: 10)) == nil)
 }
 
+
+// ---- 本地代理设置（批 3a）----
+do {
+    let slow = LocalProxySettings(enabled: true, preset: .slow3G)
+    check("本地代理：慢 3G 预设带宽", slow.bytesPerSecond == 50_000 && slow.latencyMs == 400)
+    check("本地代理：开启且非 off 才算生效", slow.isActive && !LocalProxySettings(enabled: true, preset: .off).isActive)
+    var custom = LocalProxySettings(enabled: true, preset: .custom)
+    custom.customBytesPerSecond = 123_456
+    custom.customLatencyMs = 42
+    check("本地代理：自定义档", custom.bytesPerSecond == 123_456 && custom.latencyMs == 42)
+    custom.blockHosts = ["ads.example.com"]
+    let payload = custom.payload
+    check("本地代理：参数带节流与规则",
+          (payload["throttle"] as? [String: Int])?["bytesPerSecond"] == 123_456
+          && ((payload["rules"] as? [String: [String]])?["blockHosts"] ?? []).contains("ads.example.com"))
+    check("本地代理：off 档不生效", !LocalProxySettings().isActive)
+    let decoded = try? JSONDecoder().decode(LocalProxySettings.self,
+                                            from: JSONEncoder().encode(custom))
+    check("本地代理：编解码往返", decoded == custom)
+}
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")

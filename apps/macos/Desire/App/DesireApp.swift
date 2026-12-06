@@ -84,6 +84,10 @@ struct DesireApp: App {
         Task { @MainActor in await WebAppStore.shared.refreshLaunchers() }
         // 应用内代理（v0.8.95 件 9）：默认 store 在启动时就套上设置。
         ProxyWebStores.register(.default())
+        // 本地代理（批 3a）：设置里开着就起服务；起不来也不影响直连。
+        if LocalProxyStore.load().isActive {
+            Task { @MainActor in await LocalProxy.shared.reload() }
+        }
     }
 
     var body: some Scene {

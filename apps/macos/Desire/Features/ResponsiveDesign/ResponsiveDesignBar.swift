@@ -22,6 +22,8 @@ struct ResponsiveDesignBar: View {
             dims
             vdiv
             metaChip
+            vdiv
+            networkMenu
             Spacer()
             toggleButton("触摸", icon: "hand.point.up",
                          isOn: config.touchSimulationEnabled) {
@@ -209,6 +211,36 @@ struct ResponsiveDesignBar: View {
             .frame(width: 34)
         }
         .foregroundStyle(.secondary)
+    }
+
+    /// 网络条件（批 3a）：本地代理节流。改设置会重启代理，对已开页面下一次加载生效。
+    private var networkMenu: some View {
+        Menu {
+            ForEach(LocalProxySettings.Preset.allCases, id: \.self) { preset in
+                Button(presetLabel(preset)) {
+                    Task { await LocalProxy.shared.apply(preset: preset) }
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "wifi.exclamationmark")
+                    .font(.system(size: 9))
+                Text(presetLabel(LocalProxyStore.load().preset))
+                    .font(.system(size: 11))
+            }
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+    }
+
+    private func presetLabel(_ preset: LocalProxySettings.Preset) -> String {
+        switch preset {
+        case .off: String(localized: "Off")
+        case .slow3G: String(localized: "Slow 3G")
+        case .fast3G: String(localized: "Fast 3G")
+        case .wifi: String(localized: "Wi-Fi")
+        case .custom: String(localized: "Custom")
+        }
     }
 
     /// 方向按钮（横竖切换）。

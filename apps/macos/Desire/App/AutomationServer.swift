@@ -987,6 +987,8 @@ final class AutomationServer {
         ep("GET", "/sidecar/info", "Rust helper handshake: available, path, protocol, version and command names (docs/RUST-TOOLS-DESIGN.md)", example: "…/sidecar/info")
         ep("POST", "/sidecar/run", "Run a helper command through the same client the tools use (test aid)", params: ["command:string", "args?:object", "timeoutMs?:number"], example: #"-d '{"command":"ping"}'"#)
         ep("POST", "/sidecar/override", "Point the helper client at another binary (tests; empty path restores the bundled one)", params: ["path:string"], example: #"-d '{"path":"/tmp/desire-tools"}'"#)
+        ep("GET", "/proxy/local", "Local proxy status: running, port, requests/blocked counts, per-host byte ledger and the current throttle settings", example: "…/proxy/local")
+        ep("POST", "/proxy/local", "Enable/disable the local proxy and update throttling or host rules (bytesPerSecond implies a custom preset)", params: ["enabled?:bool", "preset?:off|slow3G|fast3G|wifi|custom", "bytesPerSecond?:int", "latencyMs?:int", "blockHosts?:[string]", "allowHosts?:[string]"], example: #"-d '{"enabled":true,"preset":"slow3G"}'"#)
         return eps
     }()
 
@@ -2523,6 +2525,33 @@ case ("GET", "/state"):
                 } catch {
                     return try Self.json(["ok": false, "error": "\(error)"])
                 }
+            case ("GET", "/proxy/local"):
+                return try Self.json(LocalProxy.shared.status())
+            case ("POST", "/proxy/local"):
+                var settings = LocalProxyStore.load()
+                if let enabled = body["enabled"] as? Bool {
+                    settings.enabled = enabled
+                }
+                if let preset = body["preset"] as? String,
+                   let value = LocalProxySettings.Preset(rawValue: preset) {
+                    settings.preset = value
+                }
+                if let bytes = body["bytesPerSecond"] as? Int {
+                    settings.preset = .custom
+                    settings.customBytesPerSecond = bytes
+                }
+                if let latency = body["latencyMs"] as? Int {
+                    settings.preset = .custom
+                    settings.customLatencyMs = latency
+                }
+                if let block = body["blockHosts"] as? [String] {
+                    settings.blockHosts = block
+                }
+                if let allow = body["allowHosts"] as? [String] {
+                    settings.allowHosts = allow
+                }
+                await LocalProxy.shared.update(settings)
+                return try Self.json(LocalProxy.shared.status())
             case ("POST", "/sidecar/override"):
                 // 测试用：把客户端指向别的二进制（空 = 恢复随包的那个）。
                 let path = Self.string(body, "path") ?? ""

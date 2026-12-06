@@ -26,6 +26,11 @@
       "checks": [{"run": ["python3", "tests/sidecar-e2e.py"], "timeout": 300}]
     },
 
+    "network": {
+      "what": "本地代理（批 3a）：节流、主机规则、账本、关闭恢复直连（自起 fixture，不占前台）",
+      "checks": [{"run": ["python3", "tests/local-proxy-e2e.py"], "timeout": 300}]
+    },
+
     "contextmenu": {
       "what": "页面右键菜单（PageContextMenu / context-menu.js）",
       "checks": [["python3", "tests/capture-e2e.py", "contextmenu"]]

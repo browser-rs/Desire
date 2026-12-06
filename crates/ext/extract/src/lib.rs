@@ -30,6 +30,7 @@ impl Extension for Document {
         "required": ["path"]
       }),
       effect: Effect::Readonly,
+      mode: desire_ext::Mode::OneShot,
     }
   }
 

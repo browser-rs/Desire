@@ -47,6 +47,7 @@ impl Extension for Run {
         "required": ["tool"]
       }),
       effect: Effect::Writes,
+      mode: desire_ext::Mode::OneShot,
     }
   }
 

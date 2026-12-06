@@ -4,6 +4,7 @@
 //! 读请求、查注册表、执行、写结果，不含任何功能代码。协议只增不改：
 //! 新增命令 / 字段都不动 `PROTOCOL`，不兼容的改动才加一。
 
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -30,6 +31,8 @@ pub struct Spec {
   pub params: Value,
   /// readonly / writes：只用于核对，审批策略由 Swift 决定。
   pub effect: Effect,
+  /// 一次性命令还是长驻服务。
+  pub mode: Mode,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -39,10 +42,50 @@ pub enum Effect {
   Writes,
 }
 
+/// 一次性命令（请求 → 结果）还是长驻服务（结果在关闭时才出现）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+  #[default]
+  OneShot,
+  Service,
+}
+
 /// 调用上下文：截止时刻由宿主注入（一次性命令还有宿主看门狗兜底）。
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct Context {
   pub deadline: Option<Instant>,
+  /// 长驻服务用：宿主把 stdin 上的后续行（`{"control":…}`）转发进来；
+  /// stdin 关闭时收到 `{"control":"shutdown"}`。一次性命令用不到。
+  pub control: Control,
+}
+
+/// 控制消息通道（克隆共享同一个接收端）。
+#[derive(Debug, Clone, Default)]
+pub struct Control {
+  rx: Option<Arc<Mutex<std::sync::mpsc::Receiver<Value>>>>,
+}
+
+impl Control {
+  pub fn new(rx: std::sync::mpsc::Receiver<Value>) -> Self {
+    Self {
+      rx: Some(Arc::new(Mutex::new(rx))),
+    }
+  }
+
+  /// 非阻塞取一条控制消息。
+  pub fn try_recv(&self) -> Option<Value> {
+    let rx = self.rx.as_ref()?;
+    let guard = rx.lock().ok()?;
+    guard.try_recv().ok()
+  }
+
+  /// 等到下一条控制消息或超时（`None` = 超时/通道断开）。
+  pub fn recv_timeout(&self, timeout: Duration) -> Option<Value> {
+    let rx = self.rx.as_ref()?;
+    let guard = rx.lock().ok()?;
+    guard.recv_timeout(timeout).ok()
+  }
 }
 
 impl Context {
@@ -182,6 +225,7 @@ mod tests {
         summary: "returns its args",
         params: json!({"type": "object"}),
         effect: Effect::Readonly,
+        mode: Mode::OneShot,
       }
     }
 
@@ -214,7 +258,10 @@ mod tests {
 
   #[test]
   fn budget_is_clamped() {
-    let ctx = Context { deadline: None };
+    let ctx = Context {
+      deadline: None,
+      control: Control::default(),
+    };
     assert_eq!(
       ctx.budget(Some(5_000), 1_000, 60_000),
       Duration::from_millis(5_000)
@@ -229,6 +276,7 @@ mod tests {
     );
     let soon = Context {
       deadline: Some(Instant::now() + Duration::from_millis(50)),
+      control: Control::default(),
     };
     assert!(soon.budget(Some(60_000), 1_000, 60_000) <= Duration::from_millis(50));
   }

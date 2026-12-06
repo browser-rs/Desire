@@ -39,6 +39,13 @@ enum ProxyWebStores {
     }
 
     private static func apply(to store: WKWebsiteDataStore) {
+        // 本地代理（批 3a）优先：它自己再串联用户代理。
+        if LocalProxy.shared.isRunning, let port = LocalProxy.shared.port,
+           let endpointPort = NWEndpoint.Port(rawValue: UInt16(clamping: port)) {
+            let endpoint = NWEndpoint.hostPort(host: NWEndpoint.Host("127.0.0.1"), port: endpointPort)
+            store.proxyConfigurations = [ProxyConfiguration(httpCONNECTProxy: endpoint)]
+            return
+        }
         let settings = ProxyEnvironment.current
         guard settings.isValid else {
             store.proxyConfigurations = []

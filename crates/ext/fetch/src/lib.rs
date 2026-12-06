@@ -38,6 +38,7 @@ impl Extension for Fetch {
         "required": ["url"]
       }),
       effect: Effect::Readonly,
+      mode: desire_ext::Mode::OneShot,
     }
   }
 

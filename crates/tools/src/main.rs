@@ -14,7 +14,9 @@
 use std::io::{self, BufRead, Write};
 use std::time::{Duration, Instant};
 
-use desire_ext::{Context, EventSink, ExtError, Extension, PROTOCOL, Registry, Request, Spec};
+use desire_ext::{
+  Context, Control, EventSink, ExtError, Extension, Mode, PROTOCOL, Registry, Request, Spec,
+};
 use serde_json::{Value, json};
 
 /// 结果上限：扩展自己先截断，这里只是兜底（防止把应用内存打满）。
@@ -84,6 +86,8 @@ fn main() {
     );
   };
 
+  let spec = extension.spec();
+  let is_service = spec.mode == Mode::Service;
   let budget = request
     .args
     .get("timeoutMs")
@@ -96,24 +100,56 @@ fn main() {
   // 在 300ms 直接杀掉，扩展自己的整组击杀根本没机会跑。
   let timeout = budget + Duration::from_secs(5);
 
-  std::thread::spawn(move || {
-    std::thread::sleep(timeout);
-    eprintln!("desire-tools: watchdog fired after {timeout:?}");
-    let error = json!({
-      "type": "result",
-      "protocol": PROTOCOL,
-      "ok": false,
-      "elapsedMs": timeout.as_millis() as u64,
-      "error": {"code": "timeout", "message": "timed out"},
+  if !is_service {
+    std::thread::spawn(move || {
+      std::thread::sleep(timeout);
+      eprintln!("desire-tools: watchdog fired after {timeout:?}");
+      let error = json!({
+        "type": "result",
+        "protocol": PROTOCOL,
+        "ok": false,
+        "elapsedMs": timeout.as_millis() as u64,
+        "error": {"code": "timeout", "message": "timed out"},
+      });
+      let _ = writeln!(io::stdout(), "{error}");
+      let _ = io::stdout().flush();
+      std::process::exit(ExtError::Timeout.exit_code());
     });
-    let _ = writeln!(io::stdout(), "{error}");
-    let _ = io::stdout().flush();
-    std::process::exit(ExtError::Timeout.exit_code());
+  }
+
+  // 长驻服务：把 stdin 上的后续行转发进控制通道；EOF = 关闭。
+  let (control_tx, control_rx) = std::sync::mpsc::channel::<Value>();
+  std::thread::spawn(move || {
+    let stdin = io::stdin();
+    let mut buffer = String::new();
+    loop {
+      buffer.clear();
+      match stdin.lock().read_line(&mut buffer) {
+        Ok(0) | Err(_) => break,
+        Ok(_) => {
+          let text = buffer.trim();
+          if text.is_empty() {
+            continue;
+          }
+          if let Ok(value) = serde_json::from_str::<Value>(text)
+            && control_tx.send(value).is_err()
+          {
+            break;
+          }
+        }
+      }
+    }
+    let _ = control_tx.send(json!({"control": "shutdown"}));
   });
 
   let started = Instant::now();
   let ctx = Context {
-    deadline: Some(started + budget),
+    deadline: if is_service {
+      None
+    } else {
+      Some(started + budget)
+    },
+    control: Control::new(control_rx),
   };
   let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
     let mut events = StdoutSink;
@@ -180,6 +216,7 @@ fn registry() -> Registry {
   registry.register(desire_ext_fetch::Fetch);
   registry.register(desire_ext_extract::Document);
   registry.register(desire_ext_run::Run);
+  registry.register(desire_ext_proxy::Proxy);
   registry
 }
 
@@ -193,6 +230,7 @@ impl Extension for Ping {
       summary: "Returns pong and echoes the args; used to verify the protocol end to end.",
       params: json!({"type": "object", "properties": {}, "required": []}),
       effect: desire_ext::Effect::Readonly,
+      mode: Mode::OneShot,
     }
   }
 

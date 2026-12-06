@@ -890,6 +890,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "desire-ext-proxy"
+version = "0.1.0"
+dependencies = [
+ "desire-ext",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "desire-ext-run"
 version = "0.1.0"
 dependencies = [
@@ -906,6 +915,7 @@ dependencies = [
  "desire-ext",
  "desire-ext-extract",
  "desire-ext-fetch",
+ "desire-ext-proxy",
  "desire-ext-run",
  "serde",
  "serde_json",

@@ -127274,6 +127274,38 @@
           }
         }
       }
+    },
+    "Slow 3G":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"慢速 3G"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"慢速 3G"
+          }
+        }
+      }
+    },
+    "Fast 3G":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"快速 3G"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"快速 3G"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

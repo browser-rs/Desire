@@ -521,8 +521,13 @@ fn handle_connection(
       };
       let limiter = Limiter::new(&throttle);
       write_limited(&mut upstream_stream, payload.as_bytes(), &limiter)?;
+      // 请求体（Content-Length / chunked）必须跟着转发——只发头会让上游等
+      // 一个永远不来的 body（v0.8.97 E72 实测：模型请求经代理即被截断）。
+      let mut bytes_in = payload.len() as u64;
+      bytes_in += forward_request_body(&mut client, &mut upstream_stream, &headers, &limiter)?;
       connections.fetch_add(1, Ordering::SeqCst);
-      let result = relay(client, upstream_stream, &throttle);
+      let result = relay(client, upstream_stream, &throttle)
+        .map(|(relayed_in, relayed_out)| (relayed_in + bytes_in, relayed_out));
       record(
         &ledger, &events, &host, "http", started, result, false, None, false,
       );
@@ -626,23 +631,115 @@ fn record(
   let _ = events.send(json!({"event": "request", "data": data}));
 }
 
-fn read_head(stream: &mut TcpStream) -> io::Result<String> {
-  let mut buffer = Vec::new();
-  let mut chunk = [0u8; 4096];
+/// 把请求体原样转给上游（Content-Length 或 chunked）；返回转发的字节数。
+fn forward_request_body(
+  client: &mut TcpStream,
+  upstream: &mut TcpStream,
+  headers: &str,
+  limiter: &Limiter,
+) -> io::Result<u64> {
+  // 与 write_limited 同口径：节流器按调用拷贝（状态不跨调用累积）。
+  let mut limiter = Limiter {
+    rate: limiter.rate,
+    allowance: limiter.allowance,
+    last: limiter.last,
+  };
+  let length =
+    header_value(headers, "content-length").and_then(|value| value.trim().parse::<u64>().ok());
+  let chunked = header_value(headers, "transfer-encoding")
+    .map(|value| value.to_ascii_lowercase().contains("chunked"))
+    .unwrap_or(false);
+  let mut total = 0u64;
+  if let Some(length) = length {
+    let mut remaining = length;
+    let mut buffer = [0u8; 16 * 1024];
+    while remaining > 0 {
+      let read = client.read(&mut buffer)?;
+      if read == 0 {
+        break;
+      }
+      let take = read.min(remaining as usize);
+      limiter.wait(take);
+      upstream.write_all(&buffer[..take])?;
+      total += take as u64;
+      remaining -= take as u64;
+    }
+  } else if chunked {
+    loop {
+      let line = read_line(client)?;
+      upstream.write_all(line.as_bytes())?;
+      upstream.write_all(b"\r\n")?;
+      let size =
+        usize::from_str_radix(line.split(';').next().unwrap_or("0").trim(), 16).unwrap_or(0);
+      if size == 0 {
+        let tail = read_line(client)?;
+        upstream.write_all(tail.as_bytes())?;
+        upstream.write_all(b"\r\n")?;
+        break;
+      }
+      let mut remaining = size + 2;
+      let mut buffer = [0u8; 16 * 1024];
+      while remaining > 0 {
+        let read = client.read(&mut buffer)?;
+        if read == 0 {
+          break;
+        }
+        let take = read.min(remaining);
+        limiter.wait(take);
+        upstream.write_all(&buffer[..take])?;
+        total += take as u64;
+        remaining -= take;
+      }
+    }
+  }
+  Ok(total)
+}
+
+fn header_value(headers: &str, name: &str) -> Option<String> {
+  headers.lines().find_map(|line| {
+    let (key, value) = line.split_once(':')?;
+    if key.trim().eq_ignore_ascii_case(name) {
+      Some(value.trim().to_string())
+    } else {
+      None
+    }
+  })
+}
+
+fn read_line(stream: &mut TcpStream) -> io::Result<String> {
+  let mut line = Vec::new();
+  let mut byte = [0u8; 1];
   loop {
-    let read = stream.read(&mut chunk)?;
+    let read = stream.read(&mut byte)?;
     if read == 0 {
       break;
     }
-    buffer.extend_from_slice(&chunk[..read]);
-    if buffer.windows(4).any(|window| window == b"\r\n\r\n") {
+    if byte[0] == b'\n' {
       break;
     }
-    if buffer.len() > 64 * 1024 {
+    if byte[0] != b'\r' {
+      line.push(byte[0]);
+    }
+  }
+  Ok(String::from_utf8_lossy(&line).to_string())
+}
+
+fn read_head(stream: &mut TcpStream) -> io::Result<String> {
+  // 逐字节读到 \r\n\r\n：块读会把请求体的开头一起吞掉，后面的 body 转发
+  // 就永远等不到那几个字节（v0.8.97 POST 实测死锁）。
+  let mut head = Vec::new();
+  let mut byte = [0u8; 1];
+  loop {
+    let read = stream.read(&mut byte)?;
+    if read == 0 {
+      break;
+    }
+    head.push(byte[0]);
+    if head.ends_with(b"\r\n\r\n") {
       break;
     }
   }
-  Ok(String::from_utf8_lossy(&buffer).into_owned())
+  Ok(String::from_utf8_lossy(&head).to_string())
 }
 
 fn write_status(stream: &mut TcpStream, code: u16, message: &str) -> io::Result<()> {
@@ -913,6 +1010,65 @@ mod tests {
     let mut response = String::new();
     stream.read_to_string(&mut response).expect("read");
     assert!(response.contains("hello-through-proxy"), "{response}");
+    proxy.stop();
+  }
+
+  /// origin 把收到的请求体原样回显（验证 POST body 转发）。
+  fn echo_origin() -> u16 {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).expect("origin bind");
+    let port = listener.local_addr().expect("addr").port();
+    std::thread::spawn(move || {
+      for stream in listener.incoming().flatten() {
+        let mut stream = stream;
+        let head = read_head(&mut stream).unwrap_or_default();
+        let length = head
+          .lines()
+          .find_map(|line| {
+            let (key, value) = line.split_once(':')?;
+            if key.trim().eq_ignore_ascii_case("content-length") {
+              value.trim().parse::<usize>().ok()
+            } else {
+              None
+            }
+          })
+          .unwrap_or(0);
+        let mut body = vec![0u8; length];
+        let mut read = 0;
+        while read < length {
+          match stream.read(&mut body[read..]) {
+            Ok(0) | Err(_) => break,
+            Ok(count) => read += count,
+          }
+        }
+        let response =
+          format!("HTTP/1.1 200 OK\r\nContent-Length: {read}\r\nConnection: close\r\n\r\n");
+        let _ = stream.write_all(response.as_bytes());
+        let _ = stream.write_all(&body[..read]);
+      }
+    });
+    port
+  }
+
+  #[test]
+  fn forwards_plain_post_body() {
+    let port = echo_origin();
+    let mut proxy = start_proxy(config(Throttle::default(), Rules::default()));
+    let mut stream = TcpStream::connect(("127.0.0.1", proxy.port)).expect("connect");
+    let body: String = (0..300 * 1024)
+      .map(|index| (b'a' + (index % 26) as u8) as char)
+      .collect();
+    let request = format!(
+      "POST http://127.0.0.1:{port}/echo HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+      body.len()
+    );
+    stream.write_all(request.as_bytes()).expect("write");
+    let mut response = Vec::new();
+    stream.read_to_end(&mut response).expect("read");
+    let text = String::from_utf8_lossy(&response);
+    let (head, echoed) = text.split_once("\r\n\r\n").expect("split");
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    assert_eq!(echoed.len(), body.len());
+    assert_eq!(echoed, body);
     proxy.stop();
   }
 

@@ -1335,6 +1335,35 @@ extension BrowserToolProvider {
                 ], required: ["action"])
             )),
 
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "networkConditions",
+                description: "Set the local proxy's network conditions: throttle bandwidth and latency, block or allow hosts. Omit every parameter to read the current state.",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "enabled": AgentJSONSchemaValue(type: "boolean", description: "Turn the local proxy on/off"),
+                    "preset": AgentJSONSchemaValue(type: "string", description: "off | slow3G | fast3G | wifi | custom"),
+                    "bytesPerSecond": AgentJSONSchemaValue(type: "integer", description: "Custom bandwidth (implies preset=custom; 0 = unlimited)"),
+                    "latencyMs": AgentJSONSchemaValue(type: "integer", description: "Custom one-way latency"),
+                    "blockHosts": AgentJSONSchemaValue(type: "array", description: "Hosts (and subdomains) to block", items: JSONSchemaItemBox(value: AgentJSONSchemaValue(type: "string"))),
+                    "allowHosts": AgentJSONSchemaValue(type: "array", description: "When set, only these hosts pass", items: JSONSchemaItemBox(value: AgentJSONSchemaValue(type: "string"))),
+                ])
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "mockResponse",
+                description: "Add, clear or list HTTPS response mocks. Matching is by URL substring; adding needs HTTPS inspection with a trusted local CA (Settings › Network).",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "action": AgentJSONSchemaValue(type: "string", description: "add | clear | list"),
+                    "urlContains": AgentJSONSchemaValue(type: "string", description: "URL substring to match (add/clear)"),
+                    "status": AgentJSONSchemaValue(type: "integer", description: "HTTP status (default 200)"),
+                    "contentType": AgentJSONSchemaValue(type: "string", description: "Content-Type (default application/json)"),
+                    "body": AgentJSONSchemaValue(type: "string", description: "Response body"),
+                ], required: ["action"])
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "trafficLog",
+                description: "Read the local proxy traffic ledger: request/blocked/mocked counts, per-host bytes and recent HTTPS URLs.",
+                parameters: AgentJSONSchema(type: "object", properties: [:])
+            )),
+
             // --- Plugins ---
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "listPlugins", description: "List all installed user scripts and plugins",

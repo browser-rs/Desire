@@ -469,22 +469,20 @@ fn header_value(headers: &[(String, String)], name: &str) -> Option<String> {
 }
 
 fn read_head<R: Read>(stream: &mut R) -> io::Result<String> {
-  let mut buffer = Vec::new();
-  let mut chunk = [0u8; 4096];
+  // 逐字节读到 \r\n\r\n：块读会吞掉请求体的开头，body 转发随之丢字节。
+  let mut head = Vec::new();
+  let mut byte = [0u8; 1];
   loop {
-    let read = stream.read(&mut chunk)?;
+    let read = stream.read(&mut byte)?;
     if read == 0 {
       break;
     }
-    buffer.extend_from_slice(&chunk[..read]);
-    if buffer.windows(4).any(|window| window == b"\r\n\r\n") {
-      break;
-    }
-    if buffer.len() > 64 * 1024 {
+    head.push(byte[0]);
+    if head.ends_with(b"\r\n\r\n") {
       break;
     }
   }
-  Ok(String::from_utf8_lossy(&buffer).into_owned())
+  Ok(String::from_utf8_lossy(&head).to_string())
 }
 
 fn read_line<R: Read>(stream: &mut R) -> io::Result<String> {

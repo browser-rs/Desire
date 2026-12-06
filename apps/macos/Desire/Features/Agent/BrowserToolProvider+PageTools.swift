@@ -1517,6 +1517,129 @@ extension BrowserToolProvider {
             }
             return "Download \(action): \(id.uuidString)"
 
+        // --- Network conditions / HTTPS inspection (v0.8.97) ---
+        case "networkConditions":
+            var settings = LocalProxyStore.load()
+            var changed = false
+            if let enabled = args["enabled"] as? Bool {
+                settings.enabled = enabled
+                changed = true
+            }
+            if let raw = args["preset"] as? String,
+               let preset = LocalProxySettings.Preset(rawValue: raw) {
+                settings.preset = preset
+                if preset != .off { settings.enabled = true }
+                changed = true
+            }
+            if let bytes = (args["bytesPerSecond"] as? NSNumber)?.intValue {
+                settings.preset = .custom
+                settings.customBytesPerSecond = max(0, bytes)
+                settings.enabled = true
+                changed = true
+            }
+            if let latency = (args["latencyMs"] as? NSNumber)?.intValue {
+                settings.preset = .custom
+                settings.customLatencyMs = max(0, latency)
+                settings.enabled = true
+                changed = true
+            }
+            if let block = args["blockHosts"] as? [String] {
+                settings.blockHosts = block
+                changed = true
+            }
+            if let allow = args["allowHosts"] as? [String] {
+                settings.allowHosts = allow
+                changed = true
+            }
+            if changed {
+                await LocalProxy.shared.update(settings)
+            }
+            let status = LocalProxy.shared.status()
+            let running = (status["running"] as? Bool) == true
+            let port = status["port"] as? Int ?? 0
+            let current = LocalProxyStore.load()
+            var lines = [
+                "Local proxy: \(running ? "running on 127.0.0.1:\(port)" : "stopped")",
+                "Preset: \(current.preset.rawValue) (\(current.bytesPerSecond) B/s, \(current.latencyMs) ms)",
+            ]
+            if !current.blockHosts.isEmpty {
+                lines.append("Blocked hosts: \(current.blockHosts.joined(separator: ", "))")
+            }
+            if !current.allowHosts.isEmpty {
+                lines.append("Allowed hosts: \(current.allowHosts.joined(separator: ", "))")
+            }
+            if let error = status["error"] as? String {
+                lines.append("Warning: \(error)")
+            }
+            return lines.joined(separator: "\n")
+
+        case "mockResponse":
+            let action = (args["action"] as? String)?.lowercased() ?? "list"
+            var settings = LocalProxyStore.load()
+            switch action {
+            case "list":
+                let state = settings.httpsInspection ? "on" : "off"
+                guard !settings.mocks.isEmpty else {
+                    return "No response mocks. HTTPS inspection: \(state)."
+                }
+                let rules = settings.mocks.map {
+                    "\($0.urlContains) → \($0.status) \($0.contentType) (\($0.body.count) chars)"
+                }
+                return "HTTPS inspection: \(state)\n" + rules.joined(separator: "\n")
+            case "add":
+                guard let contains = args["urlContains"] as? String, !contains.isEmpty else {
+                    return Self.fail("Missing urlContains")
+                }
+                let trusted = await Task.detached {
+                    MitmCAStore.load() != nil && MitmCAStore.isTrusted()
+                }.value
+                guard trusted else {
+                    return Self.fail("HTTPS inspection needs a trusted local CA. Create and trust it in Settings › Network first.")
+                }
+                let status = (args["status"] as? NSNumber)?.intValue ?? 200
+                let contentType = (args["contentType"] as? String) ?? "application/json"
+                let body = (args["body"] as? String) ?? ""
+                settings.mocks.append(LocalProxySettings.MockRule(
+                    urlContains: contains, status: status,
+                    contentType: contentType, body: body))
+                settings.httpsInspection = true
+                await LocalProxy.shared.update(settings)
+                return "Mock added: \(contains) → \(status) \(contentType) (\(body.count) chars). HTTPS inspection is on."
+            case "clear":
+                let before = settings.mocks.count
+                if let contains = args["urlContains"] as? String, !contains.isEmpty {
+                    settings.mocks.removeAll { $0.urlContains == contains }
+                } else {
+                    settings.mocks.removeAll()
+                }
+                await LocalProxy.shared.update(settings)
+                return "Cleared \(before - settings.mocks.count) mock(s); \(settings.mocks.count) left."
+            default:
+                return Self.fail("action must be add|clear|list")
+            }
+
+        case "trafficLog":
+            let status = LocalProxy.shared.status()
+            let running = (status["running"] as? Bool) == true
+            let requests = status["requests"] as? Int ?? 0
+            let blocked = status["blocked"] as? Int ?? 0
+            let mocked = status["mocked"] as? Int ?? 0
+            let hosts = status["hosts"] as? [String: Int] ?? [:]
+            let urls = status["urls"] as? [String] ?? []
+            var lines = [
+                "Local proxy: \(running ? "running" : "stopped"); requests \(requests), blocked \(blocked), mocked \(mocked)",
+            ]
+            if !hosts.isEmpty {
+                let top = hosts.sorted { $0.value > $1.value }.prefix(10)
+                    .map { "\($0.key) \($0.value)B" }
+                lines.append("Hosts: " + top.joined(separator: ", "))
+            }
+            if !urls.isEmpty {
+                lines.append("Recent HTTPS URLs:")
+                lines.append(contentsOf: urls.prefix(10).map { "  \($0)" })
+            }
+            return lines.joined(separator: "\n")
+
         // --- Web apps (v0.8.96) ---
         case "listWebApps":
             let apps = WebAppStore.shared.apps

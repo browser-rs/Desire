@@ -86,6 +86,8 @@ nonisolated enum ToolRisk: Int, Comparable {
         "listPageVideos",
         // 批量下载进度查询（只读；批量启动是有副作用工具，走默认 sideEffect）
         "listBatchDownloads",
+        // 本地代理流量账本（v0.8.97）：只读；改网络条件/mock 是写操作。
+        "trafficLog",
         // 后台任务（v0.8.39）：列表/详情只读；watch/cancel/retry 是写操作走默认 sideEffect
         "listBackgroundTasks", "backgroundTaskStatus", "listJobTemplates",
         "imageInfo",

@@ -310,7 +310,9 @@ c.addEventListener('click', function(ev) {
         # 诊断（CI E6 超时用）：分支输入落盘 + stderr（CI 日志可见）。
         import sys as _sys
         _tool_ids = [m.get("toolCallId") or m.get("tool_call_id") for m in round_msgs if m.get("role") == "tool"]
-        _line = (f"FIXTURE-REQ: mode={mode_text[:48]!r} has_tool={has_tool} "
+        _line = (f"FIXTURE-REQ: bytes={len(raw)} cl={self.headers.get('Content-Length')} "
+                 f"te={self.headers.get('Transfer-Encoding')} "
+                 f"mode={mode_text[:48]!r} has_tool={has_tool} "
                  f"tools={len(_tool_ids)} sys={system_text[:60]!r} "
                  f"sysLen={len(system_text)} sysTail={system_text[-50:]!r} "
                  f"sysCount={sys_count} sysAt={sys_positions}")
@@ -976,6 +978,53 @@ c.addEventListener('click', function(ev) {
             if step.get("sleep"):
                 time.sleep(float(step["sleep"]))
             emit_step(f"s{done_steps + 1}", step.get("tool") or "editImage", args)
+            return
+
+        # NETTOOLS（v0.8.97）：网络工具三拍——trafficLog → networkConditions →
+        # mockResponse（无 CA 应报错）→ DONE。按本轮工具调用数推进。
+        if "NETTOOLS" in mode_text:
+            def emit_net(call_id, name, args):
+                call = {"index": 0, "id": call_id, "type": "function",
+                        "function": {"name": name, "arguments": json.dumps(args)}}
+                chunk = {"id": "chatcmpl-net", "object": "chat.completion.chunk",
+                         "created": int(time.time()), "model": model,
+                         "choices": [{"index": 0,
+                                      "delta": {"role": "assistant", "tool_calls": [call]},
+                                      "finish_reason": None}]}
+                self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+                done = {"id": "chatcmpl-net", "object": "chat.completion.chunk",
+                        "created": int(time.time()), "model": model,
+                        "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]}
+                self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+                self.wfile.write(b"data: [DONE]\n\n")
+                self.wfile.flush(); self.close_connection = True
+
+            def net_calls(name):
+                return sum(1 for m in round_msgs if m.get("role") == "assistant"
+                           for tc in (m.get("tool_calls") or [])
+                           if (tc.get("function") or {}).get("name") == name)
+
+            if net_calls("trafficLog") == 0:
+                emit_net("call_net1", "trafficLog", {})
+            elif net_calls("networkConditions") == 0:
+                emit_net("call_net2", "networkConditions", {"preset": "slow3G"})
+            elif net_calls("mockResponse") == 0:
+                emit_net("call_net3", "mockResponse",
+                         {"action": "add", "urlContains": "/v1/user", "body": "{}"})
+            else:
+                reply = "NETTOOLS-DONE proxy ok"
+                chunk = {"id": "chatcmpl-net", "object": "chat.completion.chunk",
+                         "created": int(time.time()), "model": model,
+                         "choices": [{"index": 0,
+                                      "delta": {"role": "assistant", "content": reply},
+                                      "finish_reason": None}]}
+                self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+                done = {"id": "chatcmpl-net", "object": "chat.completion.chunk",
+                        "created": int(time.time()), "model": model,
+                        "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}
+                self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+                self.wfile.write(b"data: [DONE]\n\n")
+                self.wfile.flush(); self.close_connection = True
             return
 
         # LOOKFIX（v0.8.55 批 2）：修图闭环四拍——lookImage canvas → adjust →
@@ -5800,6 +5849,37 @@ def case_bypass_accounting():
           (stats_before, stats_after, len(total) - len(before)))
 
 
+def case_network_tools():
+    """E72 网络工具（v0.8.97）：trafficLog 只读账本 → networkConditions 设慢速 →
+    mockResponse 在无已信任 CA 时明确报错 → DONE。不依赖浏览器。"""
+    ensure_full_access()
+    try:
+        msgs = run_case("EVAL-NETTOOLS set a slow network and try a mock")
+        _, assistant, _ = last_exchange(msgs)
+        check("E72 模型走完网络工具链",
+              (assistant.get("content") or "") == "NETTOOLS-DONE proxy ok",
+              assistant.get("content"))
+        turn = json.loads(bridge("GET", "/agent/trace")["jsonl"].split("\n")[-1])
+        steps = turn.get("steps") or []
+        names = [step.get("action") for step in steps]
+        check("E72 三个工具都执行",
+              {"trafficLog", "networkConditions", "mockResponse"} <= set(names), names)
+        results = {}
+        for step in steps:
+            results.setdefault(step.get("action"), step.get("result") or "")
+        check("E72 trafficLog 有账本", "Local proxy:" in results.get("trafficLog", ""))
+        check("E72 网络条件生效", "slow3G" in results.get("networkConditions", ""))
+        check("E72 无 CA 的 mock 明确报错",
+              results.get("mockResponse", "").startswith("Error:")
+              and "trusted local CA" in results.get("mockResponse", ""),
+              results.get("mockResponse", "")[:120])
+    finally:
+        try:
+            bridge("POST", "/proxy/local", body={"enabled": False})
+        except Exception:
+            pass
+
+
 CASES = [("E1 plain-echo", case_plain_echo),
          ("E2 fail-convention", case_fail_convention),
          ("E3 redaction", case_redaction),
@@ -5869,6 +5949,7 @@ CASES = [("E1 plain-echo", case_plain_echo),
          ("E67 explainer-contract（本地专属，EVAL_E67=1 开启；浏览器 + TTS + 导出）", case_explainer_contract),
          ("E71 explainer-batch（本地专属，EVAL_E71=1 开启；离屏页面 + TTS + 导出）", case_explainer_batch),
          ("E70 creative-handoff（本地专属，EVAL_E70=1 开启；浏览器 + VideoPro 导出）", case_creative_handoff),
+         ("E72 network-tools", case_network_tools),
          # E44 必须排在最后：桥模拟的压力标志是单向的（governor 停在 paused）。
          ("E44 memory-pressure-sweep（本地专属，EVAL_E44=1 开启；必须最后跑）",
           case_memory_pressure_sweep)]

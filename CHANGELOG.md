@@ -3,6 +3,8 @@
 
 - Agent commands now die with their whole process group when the app quits or a call times out, so npm/node/python children no longer keep running in the background.
 - Background command logs now stream while the command runs instead of arriving when it exits (the helper's output was being read with an API that waits for a full buffer or EOF).
+- The local proxy now forwards plain-HTTP request bodies (Content-Length and chunked) instead of only the headers, and header reads stop exactly at the blank line so they no longer swallow the first body bytes. Previously any POST through the proxy (model requests, form submissions) was truncated and hung.
+
 
 
 ### Changed

@@ -14,6 +14,7 @@ import hashlib
 import http.server
 import json
 import os
+import queue
 import re
 import threading
 import time
@@ -53,6 +54,7 @@ def wait_until(predicate, timeout=15, interval=0.2):
 
 
 class FakeOAuthMCP(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
     state = {
         "challenge": None,
         "state": None,
@@ -62,6 +64,8 @@ class FakeOAuthMCP(http.server.BaseHTTPRequestHandler):
         "valid_access": set(),
         "refresh_count": 0,
         "last_auth": None,
+        "announced": False,
+        "sse_clients": [],
     }
     lock = threading.Lock()
 
@@ -84,6 +88,33 @@ class FakeOAuthMCP(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
+        if parsed.path == "/mcp" and "text/event-stream" in (self.headers.get("Accept") or ""):
+            # 长活 GET SSE 通道：工具变更通知从这里推给客户端。
+            events = queue.Queue()
+            with self.lock:
+                self.state["sse_clients"].append(events)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+            try:
+                while True:
+                    try:
+                        payload = events.get(timeout=0.5)
+                    except queue.Empty:
+                        continue
+                    data = json.dumps(payload)
+                    chunk = f"event: message\ndata: {data}\n\n".encode()
+                    self.wfile.write(f"{len(chunk):X}\r\n".encode() + chunk + b"\r\n")
+                    self.wfile.flush()
+            except Exception:
+                pass
+            finally:
+                with self.lock:
+                    if events in self.state["sse_clients"]:
+                        self.state["sse_clients"].remove(events)
+            return
         if parsed.path == "/.well-known/oauth-protected-resource":
             return self.send_json({"resource": self.base + "/mcp",
                                    "authorization_servers": [self.base]})
@@ -150,6 +181,14 @@ class FakeOAuthMCP(http.server.BaseHTTPRequestHandler):
             with self.lock:
                 self.state["valid_access"] = set()
             return self.send_json({"ok": True})
+        if parsed.path == "/announce":
+            with self.lock:
+                self.state["announced"] = True
+                clients = list(self.state["sse_clients"])
+            for events in clients:
+                events.put({"jsonrpc": "2.0",
+                            "method": "notifications/tools/list_changed"})
+            return self.send_json({"ok": True, "clients": len(clients)})
         if parsed.path == "/mcp":
             auth = self.headers.get("Authorization") or ""
             with self.lock:
@@ -175,13 +214,20 @@ class FakeOAuthMCP(http.server.BaseHTTPRequestHandler):
                 result = {"protocolVersion": "2025-06-18", "capabilities": {},
                           "serverInfo": {"name": "fake-oauth", "version": "1"}}
             elif method == "tools/list":
-                result = {"tools": [{
+                tools = [{
                     "name": "echo",
                     "description": "Echo text back",
                     "inputSchema": {"type": "object",
                                     "properties": {"text": {"type": "string"}}},
                     "annotations": {"readOnlyHint": True},
-                }]}
+                }]
+                if self.state["announced"]:
+                    tools.append({
+                        "name": "notifyTest",
+                        "description": "Added after list_changed",
+                        "inputSchema": {"type": "object", "properties": {}},
+                    })
+                result = {"tools": tools}
             elif method == "tools/call":
                 text = (body.get("params") or {}).get("arguments", {}).get("text", "")
                 result = {"content": [{"type": "text", "text": text}]}
@@ -247,6 +293,20 @@ def main():
               any("echo" in name for name in row.get("tools", [])), row.get("tools"))
         oauth_state = call("/mcp/oauth?name=" + SERVER_NAME)
         check("状态报告已登录", oauth_state.get("authorized") is True, oauth_state)
+
+        # GET SSE（v0.8.100）：服务器发 tools/list_changed → 工具表热刷新。
+        with urllib.request.urlopen(urllib.request.Request(
+                base + "/announce", data=b"{}", method="POST",
+                headers={"Content-Type": "application/json"}), timeout=10) as response:
+            announced = json.load(response)
+        check("HTTP SSE 通道已连接", announced.get("clients", 0) >= 1, announced)
+        hot = wait_until(lambda: any("notifytest" in name.lower() for name in
+                                     next((s for s in call("/mcp")["servers"]
+                                           if s["name"] == SERVER_NAME), {}).get("tools", [])),
+                         timeout=10)
+        check("HTTP 通知：list_changed 触发工具热刷新", bool(hot),
+              next((s for s in call("/mcp")["servers"]
+                    if s["name"] == SERVER_NAME), {}).get("tools"))
 
         # token 只在钥匙串：数据目录里除 keychain/ 外不应出现 access-1。
         startup = call("/state").get("startup", {})

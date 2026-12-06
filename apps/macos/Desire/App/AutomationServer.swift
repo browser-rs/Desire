@@ -4066,6 +4066,7 @@ case ("GET", "/state"):
                         "hasToken": store.hasToken(for: server.id),
                         "requireApproval": server.requireApproval ?? false,
                         "disabledTools": server.disabledTools ?? [],
+                        "lastNotice": store.serverNotices[server.id] ?? "",
                         "toolRisks": Dictionary(uniqueKeysWithValues: store.toolRisks(for: server.id)
                             .map { ($0.name, String(describing: $0.risk)) }),
                         "prompts": store.allPrompts()

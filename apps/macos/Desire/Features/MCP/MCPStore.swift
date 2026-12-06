@@ -23,6 +23,8 @@ class MCPStore: ObservableObject {
     @Published private(set) var oauthServerIDs: Set<UUID> = []
     /// 最近一次连接因缺少授权失败（401 且无 refresh 可用）。
     @Published private(set) var oauthRequiredServerIDs: Set<UUID> = []
+    /// 服务器最近的 `notifications/message` 文本（UI/桥可读，截 200 字）。
+    @Published private(set) var serverNotices: [UUID: String] = [:]
 
     private var connections: [UUID: MCPConnection] = [:]
     /// 各服务器声明的 prompts / resources（握手后拉取；`mcpPrompts`/
@@ -31,6 +33,8 @@ class MCPStore: ObservableObject {
     private(set) var serverResources: [UUID: [[String: Any]]] = [:]
     /// stdio 传输的连接（子进程生命周期归 store 管）。
     private var stdioConnections: [UUID: MCPStdioConnection] = [:]
+    /// HTTP 传输的 GET SSE 通道（通知/反向请求；v0.8.100）。
+    private var eventStreams: [UUID: MCPEventStream] = [:]
     /// defName -> (server id, raw tool name on that server).
     private var toolRoutes: [String: (serverID: UUID, toolName: String)] = [:]
     private var cachedTools: [UUID: [MCPTool]] = [:]
@@ -133,8 +137,11 @@ class MCPStore: ObservableObject {
         oauthRequiredServerIDs.remove(id)
         servers.removeAll { $0.id == id }
         connections[id] = nil
+        eventStreams[id]?.stop()
+        eventStreams[id] = nil
         stdioConnections[id]?.terminate()
         stdioConnections[id] = nil
+        serverNotices[id] = nil
         serverPrompts[id] = nil
         serverResources[id] = nil
         cachedTools[id] = nil
@@ -150,6 +157,8 @@ class MCPStore: ObservableObject {
             Task { await connect(servers[i]) }
         } else {
             connections[id] = nil
+            eventStreams[id]?.stop()
+            eventStreams[id] = nil
             stdioConnections[id]?.terminate()
             stdioConnections[id] = nil
             statuses[id] = "disabled"
@@ -177,6 +186,85 @@ class MCPStore: ObservableObject {
 
     func hasToken(for id: UUID) -> Bool {
         tokenServerIDs.contains(id)
+    }
+
+    // MARK: - Server notifications (v0.8.100)
+
+    private func startEventStream(for server: MCPServer, connection: MCPConnection) {
+        eventStreams[server.id]?.stop()
+        let stream = MCPEventStream(
+            endpoint: connection.endpoint,
+            sessionID: connection.sessionID,
+            authToken: connection.authToken) { [weak self] message in
+                self?.handleServerMessage(message, server: server)
+            }
+        eventStreams[server.id] = stream
+        stream.start()
+    }
+
+    private func handleServerMessage(_ message: [String: Any], server: MCPServer) {
+        let method = message["method"] as? String ?? ""
+        Log.ai.info("MCP server message \(server.name, privacy: .public): \(method, privacy: .public)")
+        switch method {
+        case "notifications/tools/list_changed":
+            Task { await refreshTools(for: server) }
+        case "notifications/prompts/list_changed":
+            Task { await refreshPrompts(for: server) }
+        case "notifications/resources/list_changed":
+            Task { await refreshResources(for: server) }
+        case "notifications/message":
+            if let params = message["params"] as? [String: Any],
+               let text = (params["data"] as? String) ?? (params["message"] as? String) {
+                serverNotices[server.id] = String(text.prefix(200))
+            }
+        default:
+            break // 反向请求（sampling/elicitation）在 v0.8.100 件 6 接这里
+        }
+    }
+
+    private func refreshTools(for server: MCPServer) async {
+        if var connection = connections[server.id] {
+            let tools: [MCPTool]
+            do {
+                tools = try await connection.listTools()
+            } catch {
+                Log.ai.error("MCP tools refresh failed for \(server.name, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                return
+            }
+            connections[server.id] = connection
+            cachedTools[server.id] = tools
+            statuses[server.id] = "ready · \(tools.count) tools"
+            rebuildTools()
+            Log.ai.info("MCP server \(server.name, privacy: .public) tools refreshed — \(tools.count)")
+        } else if let stdio = stdioConnections[server.id] {
+            guard let tools = try? await stdio.listTools() else { return }
+            cachedTools[server.id] = tools
+            statuses[server.id] = "ready · \(tools.count) tools"
+            rebuildTools()
+            Log.ai.info("MCP server \(server.name, privacy: .public) tools refreshed — \(tools.count)")
+        }
+    }
+
+    private func refreshPrompts(for server: MCPServer) async {
+        if var connection = connections[server.id] {
+            guard let prompts = try? await connection.listPrompts() else { return }
+            connections[server.id] = connection
+            serverPrompts[server.id] = prompts
+        } else if let stdio = stdioConnections[server.id] {
+            guard let prompts = try? await stdio.listPrompts() else { return }
+            serverPrompts[server.id] = prompts
+        }
+    }
+
+    private func refreshResources(for server: MCPServer) async {
+        if var connection = connections[server.id] {
+            guard let resources = try? await connection.listResources() else { return }
+            connections[server.id] = connection
+            serverResources[server.id] = resources
+        } else if let stdio = stdioConnections[server.id] {
+            guard let resources = try? await stdio.listResources() else { return }
+            serverResources[server.id] = resources
+        }
     }
 
     // MARK: - OAuth (v0.8.99)
@@ -285,6 +373,8 @@ class MCPStore: ObservableObject {
             return
         }
         guard let endpoint = URL(string: server.url) else { return }
+        eventStreams[server.id]?.stop()
+        eventStreams[server.id] = nil
         statuses[server.id] = "connecting…"
         // OAuth 令牌优先于手填 Bearer；过期且有 refresh 就先换（都在后台读）。
         var oauth = await Task.detached { MCPOAuthStore.load(server.id) }.value
@@ -317,6 +407,7 @@ class MCPStore: ObservableObject {
             connections[server.id] = connection
             cachedTools[server.id] = tools
             statuses[server.id] = "ready · \(tools.count) tools"
+            startEventStream(for: server, connection: connection)
             rebuildTools()
             Log.ai.info("MCP server \(server.name, privacy: .public) connected — \(tools.count) tools")
             // prompts/resources 尽力拉取（服务器不支持 = 空表；失败不影响连接）。
@@ -327,6 +418,8 @@ class MCPStore: ObservableObject {
             }
         } catch {
             connections[server.id] = nil
+            eventStreams[server.id]?.stop()
+            eventStreams[server.id] = nil
             cachedTools[server.id] = nil
             statuses[server.id] = "failed: \(error.localizedDescription)"
             rebuildTools()
@@ -348,6 +441,9 @@ class MCPStore: ObservableObject {
                 serverName: server.name, argv: argv, env: server.env,
                 inheritEnvironment: server.inheritsAppEnvironment)
             let tools = try await connection.connect()
+            connection.onNotification = { [weak self] message in
+                self?.handleServerMessage(message, server: server)
+            }
             stdioConnections[server.id] = connection
             cachedTools[server.id] = tools
             statuses[server.id] = "ready · \(tools.count) tools"

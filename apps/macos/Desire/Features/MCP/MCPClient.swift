@@ -54,7 +54,13 @@ struct MCPConnection {
             notification: false
         )
         _ = try? await post(method: "notifications/initialized", params: nil, notification: true)
-        let listResponse = try await post(method: "tools/list", params: [String: Any](), notification: false)
+        return try await listTools()
+    }
+
+    /// 重新拉取工具表（服务器发 `notifications/tools/list_changed` 时用）。
+    mutating func listTools() async throws -> [MCPTool] {
+        let listResponse = try await post(method: "tools/list",
+                                          params: [String: Any](), notification: false)
         guard let result = listResponse.resultObject else { throw MCPError.badResponse }
         let toolsJSON = result["tools"] as? [[String: Any]] ?? []
         return toolsJSON.compactMap(Self.tool(fromJSON:))

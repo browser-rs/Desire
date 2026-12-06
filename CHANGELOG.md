@@ -2,6 +2,8 @@
 ### Added
 
 - MCP tools can now return rich content: text alongside up to four images (sent to vision-capable models), structured output, resource links and audio placeholders. Images from MCP servers reach the model the same way screenshots do.
+- MCP servers can now push changes: tools, prompts and resources list_changed notifications refresh the agent's tool table live, over stdio or a long-lived HTTP SSE channel (servers without one are detected and skipped). Server log messages surface through the bridge.
+
 
 
 ## [v0.8.99] - 2026-12-07

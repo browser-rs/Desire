@@ -21,6 +21,9 @@ final class MCPStdioConnection {
     private var nextRequestID = 0
     private var pending: [Int: CheckedContinuation<[String: Any]?, Error>] = [:]
     private var didExit = false
+    /// 服务器通知（tools/prompts/resources list_changed 等）；由 MCPStore 注入。
+    /// 反向请求（带 id 的 sampling/elicitation）在 v0.8.100 件 6 接同一回调。
+    var onNotification: (([String: Any]) -> Void)?
     private var exitStatus: Int32 = 0
 
     static let log = Log.ai
@@ -142,6 +145,13 @@ final class MCPStdioConnection {
         return toolsJSON.compactMap(MCPConnection.tool(fromJSON:))
     }
 
+    /// 重新拉取工具表（服务器发 list_changed 时用）。
+    func listTools() async throws -> [MCPTool] {
+        let result = try await request(method: "tools/list", params: [String: Any](), timeout: 20)
+        let toolsJSON = result["tools"] as? [[String: Any]] ?? []
+        return toolsJSON.compactMap(MCPConnection.tool(fromJSON:))
+    }
+
     // MARK: - prompts / resources（与 HTTP 版同语义）
 
     func listPrompts() async throws -> [[String: Any]] {
@@ -199,12 +209,17 @@ final class MCPStdioConnection {
             guard !lineData.isEmpty,
                   let obj = try? JSONSerialization.jsonObject(with: Data(lineData)) as? [String: Any]
             else { continue }
-            if let error = obj["error"] as? [String: Any], obj["id"] == nil {
-                // 无 id 的错误/日志行：进诊断尾随即可。
-                Self.log.debug("stdio MCP \(self.serverName, privacy: .public) notice: \(error["message"] as? String ?? "?", privacy: .public)")
+            if obj["id"] == nil {
+                // 无 id：通知（list_changed / message）或错误日志。通知交给 MCPStore。
+                if let method = obj["method"] as? String {
+                    onNotification?(obj)
+                    _ = method
+                } else if let error = obj["error"] as? [String: Any] {
+                    Self.log.debug("stdio MCP \(self.serverName, privacy: .public) notice: \(error["message"] as? String ?? "?", privacy: .public)")
+                }
                 continue
             }
-            guard let id = obj["id"] as? Int else { continue } // 通知行
+            guard let id = obj["id"] as? Int else { continue }
             guard let continuation = pending.removeValue(forKey: id) else { continue }
             if let error = obj["error"] as? [String: Any] {
                 continuation.resume(throwing: MCPError.rpc((error["message"] as? String) ?? "MCP error"))

@@ -92,6 +92,7 @@ def main():
     with open(probe_path, "w", encoding="utf-8") as handle:
         handle.write(
             'import json, os, sys\n'
+            'announced = False\n'
             'def send(msg):\n'
             '    sys.stdout.write(json.dumps(msg) + "\\n"); sys.stdout.flush()\n'
             'for line in sys.stdin:\n'
@@ -107,11 +108,19 @@ def main():
             '"inputSchema":{"type":"object","properties":{}},"annotations":{"readOnlyHint":True}},\n'
             '            {"name":"picture","description":"returns text + image",'
             '"inputSchema":{"type":"object","properties":{}},"annotations":{"readOnlyHint":True}},\n'
+            '            {"name":"announceChange","description":"announces a tools change",'
+            '"inputSchema":{"type":"object","properties":{}},"annotations":{"readOnlyHint":True}},\n'
             '            {"name":"writeThing","description":"writes",'
-            '"inputSchema":{"type":"object","properties":{}},"annotations":{"destructiveHint":False}}]}})\n'
+            '"inputSchema":{"type":"object","properties":{}},"annotations":{"destructiveHint":False}}]'
+            ' + ([{"name":"afterChange","description":"added later",'
+            '"inputSchema":{"type":"object","properties":{}}}] if announced else [])}})\n'
             '    elif method == "tools/call":\n'
             '        name = (msg.get("params") or {}).get("name")\n'
-            '        if name == "picture":\n'
+            '        if name == "announceChange":\n'
+            '            announced = True\n'
+            '            send({"jsonrpc":"2.0","id":ident,"result":{"content":[{"type":"text","text":"announced"}]}})\n'
+            '            send({"jsonrpc":"2.0","method":"notifications/tools/list_changed"})\n'
+            '        elif name == "picture":\n'
             '            send({"jsonrpc":"2.0","id":ident,"result":{"content":['
             '{"type":"text","text":"chart"},{"type":"image","mimeType":"image/png","data":"QUJD"}],'
             '"structuredContent":{"count":1}}})\n'
@@ -173,6 +182,23 @@ def main():
                   text[:240])
         else:
             check("MCP 富内容：picture 工具可见", False, info.get("tools"))
+
+        # 通知热刷新（v0.8.100）：服务器发 tools/list_changed 后工具表自动重拉。
+        announce_tool = next((name for name in (info.get("tools") or [])
+                              if "announcechange" in name.lower()), None)
+        if announce_tool:
+            chain([{"tool": announce_tool}])
+            refreshed = None
+            for _ in range(20):
+                time.sleep(0.25)
+                current = call("/mcp", timeout=15)
+                if any("afterchange" in name.lower() for name in (current.get("tools") or [])):
+                    refreshed = current
+                    break
+            check("MCP 通知：list_changed 触发工具热刷新", refreshed is not None,
+                  (refreshed or {}).get("tools"))
+        else:
+            check("MCP 通知：announceChange 工具可见", False, info.get("tools"))
         call("/mcp/approval", {"name": server_name, "require": True}, timeout=15)
         info = call("/mcp", timeout=15)
         entry = next((item for item in info.get("servers") or []

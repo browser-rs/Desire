@@ -874,6 +874,11 @@ extension BrowserToolProvider {
                 ])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "savePageAsMarkdown",
+                description: "Save the current page's readable content as a Markdown file in Downloads: title, source URL, headings, paragraphs, lists, quotes, code blocks, links and images. Returns the file path.",
+                parameters: AgentJSONSchema(type: "object", properties: [:])
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "downloadImages",
                 description: "Download the page's images into the Downloads folder: filters by rendered size (default 200×200), dedupes, caps the batch (default 10, max 30). Returns immediately with the queued filenames — check listDownloads for progress.",
                 parameters: AgentJSONSchema(type: "object", properties: [

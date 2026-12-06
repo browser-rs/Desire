@@ -8,6 +8,7 @@
 import http.server
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -514,12 +515,20 @@ def main():
                  b"<img src='/big.png' width='300' height='300'>"
                  b"</body></html>")
 
+    article_html = (b"<html><head><title>E2E Article</title></head><body>"
+                    b"<article><h1>Heading One</h1>"
+                    b"<p>First paragraph with <a href='https://example.com/x'>a link</a>.</p>"
+                    b"<h2>Section Two</h2><ul><li>alpha</li><li>beta</li></ul>"
+                    b"<pre><code>let x = 1</code></pre></article></body></html>")
+
     class ImageHandler(http.server.BaseHTTPRequestHandler):
         def do_GET(self):  # noqa: N802
             if self.path.startswith("/big"):
                 data, ctype = big_png, "image/png"
             elif self.path.startswith("/small"):
                 data, ctype = small_png, "image/png"
+            elif self.path.startswith("/article"):
+                data, ctype = article_html, "text/html"
             else:
                 data, ctype = page_html, "text/html"
             self.send_response(200)
@@ -553,6 +562,29 @@ def main():
         check("批量图片：文件落盘",
               completed is not None and os.path.getsize(completed.get("path") or "") == len(big_png),
               completed)
+
+        # 页面另存为 Markdown（v0.8.99）：标题/段落/列表/链接/代码块。
+        call("/navigate",
+             {"url": "http://127.0.0.1:%d/article.html" % image_server.server_address[1]},
+             timeout=30)
+        time.sleep(1.5)
+        result = chain([{"tool": "savePageAsMarkdown"}])
+        text = result.get("text", "")
+        match = re.search(r"Saved (.+?) \(\d+ chars\)", text)
+        check("Markdown：保存成功", match is not None, text[:200])
+        if match:
+            md_path = match.group(1)
+            with open(md_path, encoding="utf-8") as handle:
+                markdown = handle.read()
+            check("Markdown：结构完整",
+                  "# Heading One" in markdown and "## Section Two" in markdown
+                  and "- alpha" in markdown
+                  and "[a link](https://example.com/x)" in markdown
+                  and "```" in markdown, markdown[:300])
+            try:
+                os.remove(md_path)
+            except OSError:
+                pass
     finally:
         image_server.shutdown()
 

@@ -235,6 +235,25 @@ extension BrowserToolProvider {
         case "getImages":
             return await callAsync(webView, function: "__desireGetImages",
                                    args: ["maxItems": args["maxItems"] as? Int ?? 40])
+        case "savePageAsMarkdown":
+            let raw = await callAsync(webView, function: "__desirePageToMarkdown", args: [:])
+            guard let data = raw.data(using: .utf8),
+                  let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let markdown = object["markdown"] as? String, !markdown.isEmpty else {
+                return Self.fail("Could not extract page content")
+            }
+            let title = (object["title"] as? String) ?? "page"
+            let source = (object["url"] as? String) ?? ""
+            let body = "# \(title)\n\nSource: \(source)\n\n\(markdown)\n"
+            let folder = StorageRoot.downloadsDirectory ?? FileManager.default.temporaryDirectory
+            let base = Self.sanitizedFilename(title) + ".md"
+            let target = FilePathing.uniqueURL(in: folder, for: base)
+            do {
+                try body.write(to: target, atomically: true, encoding: .utf8)
+            } catch {
+                return Self.fail("Write failed: \(error.localizedDescription)")
+            }
+            return "Saved \(target.path) (\(body.count) chars)"
         case "downloadImages":
             let minWidth = max(1, (args["minWidth"] as? NSNumber)?.intValue ?? 200)
             let minHeight = max(1, (args["minHeight"] as? NSNumber)?.intValue ?? 200)
@@ -2085,6 +2104,16 @@ extension BrowserToolProvider {
             return nil
         }
         return PageLoadHealth.parseMetrics(value)
+    }
+
+    private static func sanitizedFilename(_ title: String) -> String {
+        let cleaned = title
+            .replacingOccurrences(of: "/", with: "-")
+            .replacingOccurrences(of: ":", with: "-")
+            .replacingOccurrences(of: "\\", with: "-")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = String(cleaned.prefix(80))
+        return trimmed.isEmpty ? "page" : trimmed
     }
 
     /// 批量图片下载的文件名：URL 末段；空/异常时用序号兜底。

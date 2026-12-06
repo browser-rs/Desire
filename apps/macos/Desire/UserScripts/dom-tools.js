@@ -1117,6 +1117,76 @@ async function __desireGetElementHTML({selector, ref, text, maxLength}) {
     return html.length > (maxLength || 6000) ? html.substring(0, maxLength || 6000) + "…[truncated]" : html;
 }
 
+async function __desirePageToMarkdown() {
+    var root = document.querySelector("article, main, [role=main]") || document.body;
+    if (!root) return "No content";
+    function inline(node) {
+        var text = "";
+        for (var child = node.firstChild; child; child = child.nextSibling) {
+            if (child.nodeType === 3) { text += child.nodeValue.replace(/\s+/g, " "); continue; }
+            if (child.nodeType !== 1) continue;
+            var tag = child.tagName.toLowerCase();
+            if (tag === "script" || tag === "style" || tag === "noscript") continue;
+            if (tag === "br") { text += "\n"; continue; }
+            if (tag === "a") {
+                var href = child.getAttribute("href") || "";
+                var label = inline(child).trim();
+                text += (href && label) ? "[" + label + "](" + href + ")" : label;
+                continue;
+            }
+            if (tag === "strong" || tag === "b") {
+                var bold = inline(child).trim();
+                if (bold) text += "**" + bold + "**";
+                continue;
+            }
+            if (tag === "em" || tag === "i") {
+                var italic = inline(child).trim();
+                if (italic) text += "*" + italic + "*";
+                continue;
+            }
+            if (tag === "code") { text += "`" + child.textContent + "`"; continue; }
+            text += inline(child);
+        }
+        return text;
+    }
+    var out = [];
+    var blocks = root.querySelectorAll("h1,h2,h3,h4,h5,h6,p,li,pre,blockquote,hr,img");
+    for (var i = 0; i < blocks.length; i++) {
+        var el = blocks[i];
+        if (el.closest("nav, footer, aside")) continue;
+        var style = window.getComputedStyle(el);
+        if (style && style.display === "none") continue;
+        var tag = el.tagName.toLowerCase();
+        if (/^h[1-6]$/.test(tag)) {
+            var level = parseInt(tag.charAt(1), 10);
+            var heading = inline(el).trim();
+            if (heading) out.push("#".repeat(level) + " " + heading);
+        } else if (tag === "p") {
+            var para = inline(el).trim();
+            if (para) out.push(para);
+        } else if (tag === "li") {
+            var item = inline(el).trim();
+            if (item) out.push("- " + item);
+        } else if (tag === "pre") {
+            out.push("```\n" + el.textContent.replace(/\s+$/, "") + "\n```");
+        } else if (tag === "blockquote") {
+            var quote = inline(el).trim();
+            if (quote) out.push("> " + quote);
+        } else if (tag === "hr") {
+            out.push("---");
+        } else if (tag === "img") {
+            var src = el.currentSrc || el.src || "";
+            if (src) out.push("![" + (el.alt || "") + "](" + src + ")");
+        }
+    }
+    var markdown = out.join("\n\n").replace(/\n{3,}/g, "\n\n").substring(0, 200000);
+    return JSON.stringify({
+        title: document.title || "",
+        url: location.href || "",
+        markdown: markdown
+    });
+}
+
 async function __desireGetPageMeta() {
     function meta(sel) {
         var el = document.querySelector(sel);

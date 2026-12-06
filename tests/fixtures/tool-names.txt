@@ -241,6 +241,7 @@ runWorkflow
 saveAsPDF
 saveDPPAdapter
 saveJobTemplate
+savePageAsMarkdown
 saveSkill
 saveWebPageToLibrary
 saveWorkspace

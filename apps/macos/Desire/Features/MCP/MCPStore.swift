@@ -47,9 +47,19 @@ class MCPStore: ObservableObject {
         let server = MCPServer(id: UUID(), name: trimmedName, url: "",
                                isEnabled: true, transport: "stdio",
                                command: argv,
-                               env: envPairs.isEmpty ? nil : envPairs)
+                               env: envPairs.isEmpty ? nil : envPairs,
+                               inheritEnvironment: false)
         servers.append(server)
         save()
+        Task { await connect(server) }
+    }
+
+    /// 切换 stdio 服务器是否继承应用环境（v0.8.97）：改完重连生效。
+    func setInheritEnvironment(_ value: Bool, for id: UUID) {
+        guard let index = servers.firstIndex(where: { $0.id == id }) else { return }
+        servers[index].inheritEnvironment = value
+        save()
+        let server = servers[index]
         Task { await connect(server) }
     }
 
@@ -182,7 +192,9 @@ class MCPStore: ObservableObject {
         stdioConnections[server.id]?.terminate()
         stdioConnections[server.id] = nil
         do {
-            let connection = try MCPStdioConnection(serverName: server.name, argv: argv, env: server.env)
+            let connection = try MCPStdioConnection(
+                serverName: server.name, argv: argv, env: server.env,
+                inheritEnvironment: server.inheritsAppEnvironment)
             let tools = try await connection.connect()
             stdioConnections[server.id] = connection
             cachedTools[server.id] = tools
@@ -196,7 +208,9 @@ class MCPStore: ObservableObject {
             stdioConnections[server.id]?.terminate()
             stdioConnections[server.id] = nil
             cachedTools[server.id] = nil
-            let stderr = (try? MCPStdioConnection(serverName: server.name, argv: argv, env: server.env))?.lastStderr ?? ""
+            let stderr = (try? MCPStdioConnection(
+                serverName: server.name, argv: argv, env: server.env,
+                inheritEnvironment: server.inheritsAppEnvironment))?.lastStderr ?? ""
             statuses[server.id] = "failed: \(error.localizedDescription)"
             rebuildTools()
             Log.ai.error("stdio MCP server \(server.name, privacy: .public) failed: \(error.localizedDescription, privacy: .public) stderr: \(stderr, privacy: .public)")

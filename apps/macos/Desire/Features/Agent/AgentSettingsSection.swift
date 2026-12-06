@@ -1975,6 +1975,24 @@ struct MCPServersSection: View {
                         SettingsRowDivider()
                     }
 
+                    if server.isStdio {
+                        HStack(spacing: 6) {
+                            Toggle("", isOn: Binding(
+                                get: { server.inheritsAppEnvironment },
+                                set: { store.setInheritEnvironment($0, for: server.id) }
+                            ))
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                            .controlSize(.mini)
+                            Text(String(localized: "Inherit the app environment"))
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                        }
+                        .padding(.bottom, 4)
+                        SettingsRowDivider()
+                    }
+
                     // Bearer token (many MCP servers sit behind an auth proxy).
                     HStack(spacing: 6) {
                         Image(systemName: "lock")

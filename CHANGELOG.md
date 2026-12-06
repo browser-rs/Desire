@@ -1,4 +1,8 @@
 ## [Unreleased]
+### Security
+
+- MCP stdio servers no longer inherit the app's whole environment by default: new servers get a minimal set (PATH, HOME, TMPDIR, USER, SHELL, LANG, LC_*, TERM) plus their configured variables, so third-party servers can no longer read API keys or tokens from the app environment. Existing servers keep the old behaviour (explicit opt-in); a per-server "Inherit the app environment" toggle and `POST /mcp/inherit` switch it.
+
 ### Fixed
 
 - Agent commands now die with their whole process group when the app quits or a call times out, so npm/node/python children no longer keep running in the background.

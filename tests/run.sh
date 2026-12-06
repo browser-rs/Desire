@@ -38,6 +38,7 @@ SOURCES=(
   apps/macos/Desire/Features/Settings/SiteSettings.swift
   apps/macos/Desire/Features/Settings/ProxySettings.swift
   apps/macos/Desire/Features/Settings/LocalProxySettings.swift
+  apps/macos/Desire/Features/MCP/MCPEnvironment.swift
   apps/macos/Desire/Features/Tabs/TabGroupCluster.swift
   apps/macos/Desire/Features/Tabs/WindowSnapshot.swift
   apps/macos/Desire/Features/Tabs/WindowRestoreCore.swift

@@ -18211,6 +18211,16 @@ do {
           && mocks.first?["urlContains"] as? String == "/v1/user"
           && mocks.first?["status"] as? Int == 201
           && headers.first?["name"] as? String == "X-Test")
+    // MCP stdio 环境（v0.8.97）：默认最小集合，显式覆盖优先，inheritAll 保留旧行为。
+    let parentEnv = ["PATH": "/usr/bin", "HOME": "/tmp", "SECRET_KEY": "leak",
+                     "LC_ALL": "zh_CN"]
+    let minimalEnv = MCPEnvironment.build(parent: parentEnv,
+                                          overrides: ["TOKEN": "x"], inheritAll: false)
+    check("MCP 环境：默认不含父进程密钥",
+          minimalEnv["SECRET_KEY"] == nil && minimalEnv["PATH"] == "/usr/bin"
+          && minimalEnv["LC_ALL"] == "zh_CN" && minimalEnv["TOKEN"] == "x")
+    check("MCP 环境：显式继承保留全部",
+          MCPEnvironment.build(parent: parentEnv, inheritAll: true)["SECRET_KEY"] == "leak")
     let decoded = try? JSONDecoder().decode(LocalProxySettings.self,
                                             from: JSONEncoder().encode(custom))
     check("本地代理：编解码往返", decoded == custom)

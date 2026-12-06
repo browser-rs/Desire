@@ -150,10 +150,12 @@ mcpReadResource
 mcpResources
 mergeImages
 mergePDFs
+mockResponse
 moveTab
 moveTabToWindow
 muteTab
 navigate
+networkConditions
 networkRules
 newTab
 newWindow
@@ -289,6 +291,7 @@ toggleReaderMode
 toggleResponsiveMode
 toggleSidebar
 toggleTrackingProtection
+trafficLog
 transcribeVideo
 transcribeVideoStatus
 translateDocument

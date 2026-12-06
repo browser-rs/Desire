@@ -21,6 +21,10 @@ struct MCPServer: Identifiable, Codable, Equatable {
     var command: [String]? = nil
     /// stdio 子进程的额外环境变量。
     var env: [String: String]? = nil
+    /// 是否把应用的全部环境变量交给 stdio 子进程（v0.8.97）。
+    /// nil = 旧配置（保持继承）；新建服务器写 false（最小环境）。
+    var inheritEnvironment: Bool? = nil
 
     var isStdio: Bool { transport == "stdio" }
+    var inheritsAppEnvironment: Bool { inheritEnvironment ?? true }
 }

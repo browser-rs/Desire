@@ -7,8 +7,10 @@
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 
@@ -78,6 +80,85 @@ def main():
           "[5] networkConditions ✓" in text and "stopped" in text, text[:300])
     check("mockResponse 无已信任 CA 时报错",
           "[4] mockResponse ✗" in text and "trusted local CA" in text, text[:300])
+
+    # MCP stdio 环境（v0.8.97）：新服务器默认最小环境；显式继承后才看得到应用变量。
+    probe_dir = tempfile.mkdtemp(prefix="mcp-env-")
+    probe_path = os.path.join(probe_dir, "probe.py")
+    with open(probe_path, "w", encoding="utf-8") as handle:
+        handle.write(
+            'import json, os, sys\n'
+            'def send(msg):\n'
+            '    sys.stdout.write(json.dumps(msg) + "\\n"); sys.stdout.flush()\n'
+            'for line in sys.stdin:\n'
+            '    try: msg = json.loads(line)\n'
+            '    except Exception: continue\n'
+            '    method = msg.get("method"); ident = msg.get("id")\n'
+            '    if method == "initialize":\n'
+            '        send({"jsonrpc":"2.0","id":ident,"result":{"protocolVersion":"2025-03-26",'
+            '"capabilities":{"tools":{}},"serverInfo":{"name":"envprobe","version":"1"}}})\n'
+            '    elif method == "tools/list":\n'
+            '        send({"jsonrpc":"2.0","id":ident,"result":{"tools":[{"name":"envKeys",'
+            '"description":"environment keys","inputSchema":{"type":"object","properties":{}}}]}})\n'
+            '    elif method == "tools/call":\n'
+            '        send({"jsonrpc":"2.0","id":ident,"result":{"content":[{"type":"text",'
+            '"text":",".join(sorted(os.environ.keys()))}]}})\n'
+            '    elif method == "prompts/list":\n'
+            '        send({"jsonrpc":"2.0","id":ident,"result":{"prompts":[]}})\n'
+            '    elif method == "resources/list":\n'
+            '        send({"jsonrpc":"2.0","id":ident,"result":{"resources":[]}})\n'
+            '    elif ident is not None:\n'
+            '        send({"jsonrpc":"2.0","id":ident,"result":{}})\n')
+    server_name = "envprobe-%d" % int(time.time())
+    call("/mcp/add", {"name": server_name, "command": "python3 " + probe_path}, timeout=30)
+
+    def mcp_ready():
+        info = call("/mcp", timeout=15)
+        entry = next((s for s in info.get("servers") or []
+                      if s.get("name") == server_name), None)
+        if entry and "ready" in (entry.get("status") or ""):
+            return next((name for name in info.get("tools") or []
+                         if "envkeys" in name.lower()), None)
+        return None
+
+    def env_keys(tool):
+        text = chain([{"tool": tool}]).get("text", "")
+        for line in text.splitlines():
+            if "—" in line and "," in line:
+                return {key.strip() for key in line.split("—", 1)[1].split(",")
+                        if key.strip()}
+        return set()
+
+    tool_name = None
+    for _ in range(30):
+        time.sleep(0.5)
+        tool_name = mcp_ready()
+        if tool_name:
+            break
+    check("MCP stdio 服务器就绪", tool_name is not None, tool_name)
+    if tool_name:
+        minimal_keys = env_keys(tool_name)
+        allowed = {"PATH", "HOME", "TMPDIR", "USER", "SHELL", "LANG", "TERM",
+                   "__CF_USER_TEXT_ENCODING"}
+        extras = {key for key in minimal_keys
+                  if key not in allowed and not key.startswith("LC_")}
+        check("MCP 默认最小环境（只有白名单变量）",
+              "PATH" in minimal_keys and not extras, (minimal_keys, extras))
+        call("/mcp/inherit", {"name": server_name, "inherit": True}, timeout=30)
+        inherited_tool = None
+        for _ in range(30):
+            time.sleep(0.5)
+            inherited_tool = mcp_ready()
+            if inherited_tool:
+                break
+        inherited_keys = env_keys(inherited_tool or tool_name)
+        # __CF_USER_TEXT_ENCODING 是系统在 spawn 时补的，继承路径不一定带。
+        core = minimal_keys - {"__CF_USER_TEXT_ENCODING"}
+        check("MCP 显式继承后环境变大且包含最小集合",
+              core <= inherited_keys
+              and len(inherited_keys) >= len(core) + 3,
+              (len(minimal_keys), len(inherited_keys), core - inherited_keys))
+    call("/mcp/remove", {"name": server_name}, timeout=15)
+    shutil.rmtree(probe_dir, ignore_errors=True)
     check("顺序摘要带耗时", "✓ 0." in text)
 
     # 2) 失败 + stop：在失败步停下，整体 Error:

@@ -893,6 +893,7 @@ final class AutomationServer {
         ep("GET", "/privacy/site-data", "Website data records with their data types", example: "…/privacy/site-data")
         ep("GET", "/mcp", "MCP server configs + tools", example: "…/mcp")
         ep("POST", "/mcp/remove", "Remove an MCP server by name", params: ["name:string"], example: #"-d '{"name":"local"}'"#)
+        ep("POST", "/mcp/inherit", "Toggle whether a stdio MCP server inherits the app environment (default off for new servers)", params: ["name:string", "inherit:bool"], example: #"-d '{"name":"local","inherit":true}'"#)
         ep("GET", "/protocol/inspect", "Inspect the DPP protocol of the current page (views/signals/actions/context/warnings)", params: [], example: "…/protocol/inspect")
         ep("GET", "/search/everything", "Unified search across open tabs / history / bookmarks / reading list (Search Everywhere panel query)", params: ["q:string"], example: "…/search/everything?q=github")
         ep("GET", "/index/status", "On-device semantic index state: per-source item count, bytes, last build, enabled flags", example: "…/index/status")
@@ -3949,6 +3950,14 @@ case ("GET", "/state"):
                 return try Self.json(Self.removeMCPServer(name: Self.string(body, "name") ?? ""))
             case ("POST", "/mcp/reconnect"):
                 return try Self.json(Self.reconnectMCPServer(name: Self.string(body, "name") ?? ""))
+            case ("POST", "/mcp/inherit"):
+                let name = Self.string(body, "name") ?? ""
+                let inherit = (body["inherit"] as? Bool) ?? false
+                guard let server = MCPStore.shared.servers.first(where: { $0.name == name }) else {
+                    return try Self.json(["ok": false, "error": "no such server"])
+                }
+                MCPStore.shared.setInheritEnvironment(inherit, for: server.id)
+                return try Self.json(["ok": true, "name": name, "inheritEnvironment": inherit])
             case ("GET", "/mcp"):
                 let store = MCPStore.shared
                 let servers = store.servers.map { server -> [String: Any] in
@@ -3958,6 +3967,8 @@ case ("GET", "/state"):
                         "enabled": server.isEnabled,
                         "status": store.statuses[server.id] ?? "—",
                         "tools": store.toolNames(for: server.id),
+                        "stdio": server.isStdio,
+                        "inheritEnvironment": server.inheritsAppEnvironment,
                     ]
                 }
                 return try Self.json(["servers": servers, "tools": store.toolDefs.map(\.function.name), "prompts": store.allPrompts().count, "resources": store.allResources().count])

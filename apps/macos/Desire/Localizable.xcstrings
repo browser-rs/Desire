@@ -127978,6 +127978,22 @@
           }
         }
       }
+    },
+    "Inherit the app environment":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"继承应用环境变量"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"繼承應用程式環境變數"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

@@ -40,7 +40,8 @@ final class MCPStdioConnection {
         return name
     }
 
-    init(serverName: String, argv: [String], env: [String: String]?) throws {
+    init(serverName: String, argv: [String], env: [String: String]?,
+         inheritEnvironment: Bool = true) throws {
         guard let rawExecutable = argv.first, !rawExecutable.isEmpty else {
             throw MCPError.badResponse
         }
@@ -51,9 +52,10 @@ final class MCPStdioConnection {
         let executable = Self.resolveExecutable(rawExecutable)
         proc.executableURL = URL(fileURLWithPath: executable)
         proc.arguments = Array(argv.dropFirst())
-        var environment = ProcessInfo.processInfo.environment
-        if let env { for (k, v) in env { environment[k] = v } }
-        proc.environment = environment
+        proc.environment = MCPEnvironment.build(
+            parent: ProcessInfo.processInfo.environment,
+            overrides: env ?? [:],
+            inheritAll: inheritEnvironment)
 
         let stdinPipe = Pipe()
         let stdoutPipe = Pipe()

@@ -21,6 +21,8 @@ struct MCPServer: Identifiable, Codable, Equatable {
     var command: [String]? = nil
     /// stdio 子进程的额外环境变量。
     var env: [String: String]? = nil
+    /// 不暴露给模型的工具（raw 工具名；v0.8.99 工具级开关）。
+    var disabledTools: [String]? = nil
     /// 该服务器的所有工具都强制每次审批（v0.8.99；nil/关 = 按工具注解分级）。
     var requireApproval: Bool? = nil
     /// 是否把应用的全部环境变量交给 stdio 子进程（v0.8.97）。

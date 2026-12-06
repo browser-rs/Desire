@@ -1,4 +1,8 @@
 ## [Unreleased]
+### Added
+
+- Per-tool MCP switches: each server's tool list now has checkboxes, and a disabled tool leaves the agent's tool list and prompt (re-enabling restores it). The choice persists across launches; `POST /mcp/tools` drives it and `GET /mcp` reports `disabledTools`.
+
 ### Changed
 
 - MCP tools are now classified by their own annotations instead of always demanding approval: read-only tools run without a prompt, non-destructive writes can be remembered with "Always Allow", and destructive or unannotated tools still ask every time. Each server has a "Require approval for every tool" override, the approval card shows which MCP server a tool comes from, and `GET /mcp` exposes each tool's risk.

@@ -1975,13 +1975,22 @@ struct MCPServersSection: View {
                         }
                         .buttonStyle(.plain)
                         if expandedTools.contains(server.id) {
-                            Text(store.toolRisks(for: server.id)
-                                .map { "\($0.name) — \(mcpRiskLabel($0.risk))" }
-                                .joined(separator: "\n"))
-                                .font(.system(size: 10, design: .monospaced))
-                                .foregroundStyle(.secondary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.vertical, 3)
+                            VStack(alignment: .leading, spacing: 2) {
+                                ForEach(store.toolRisks(for: server.id), id: \.name) { item in
+                                    Toggle(isOn: Binding(
+                                        get: { !(server.disabledTools ?? []).contains(item.name) },
+                                        set: { store.setTool(item.name, enabled: $0, for: server.id) }
+                                    )) {
+                                        Text("\(item.name) — \(mcpRiskLabel(item.risk))")
+                                            .font(.system(size: 10, design: .monospaced))
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    .toggleStyle(.checkbox)
+                                    .controlSize(.mini)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 3)
                         }
                         SettingsRowDivider()
                     }

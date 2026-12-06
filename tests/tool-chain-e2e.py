@@ -153,6 +153,22 @@ def main():
         risks = (entry or {}).get("toolRisks") or {}
         check("MCP 强制审批覆盖注解", risks.get("envKeys") == "dangerous", risks)
         call("/mcp/approval", {"name": server_name, "require": False}, timeout=15)
+
+        # 工具级开关：禁用后离开工具表/风险表，重启用恢复。
+        call("/mcp/tools", {"name": server_name, "tool": "writeThing",
+                            "enabled": False}, timeout=15)
+        info = call("/mcp", timeout=15)
+        entry = next((item for item in info.get("servers") or []
+                      if item.get("name") == server_name), None)
+        bridged = [name for name in (info.get("tools") or []) if "writething" in name.lower()]
+        check("MCP 工具禁用后离开工具表",
+              (entry or {}).get("disabledTools") == ["writeThing"] and not bridged,
+              (entry, bridged))
+        call("/mcp/tools", {"name": server_name, "tool": "writeThing",
+                            "enabled": True}, timeout=15)
+        info = call("/mcp", timeout=15)
+        bridged = [name for name in (info.get("tools") or []) if "writething" in name.lower()]
+        check("MCP 工具重新启用", bool(bridged), bridged)
         minimal_keys = env_keys(tool_name)
         allowed = {"PATH", "HOME", "TMPDIR", "USER", "SHELL", "LANG", "TERM",
                    "__CF_USER_TEXT_ENCODING"}

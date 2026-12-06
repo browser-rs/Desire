@@ -181,6 +181,20 @@ class MCPStore: ObservableObject {
         }
     }
 
+    /// 工具级开关（v0.8.99）：禁用后不进 toolDefs / 提示词 / 风险表。
+    func setTool(_ tool: String, enabled: Bool, for id: UUID) {
+        guard let index = servers.firstIndex(where: { $0.id == id }) else { return }
+        var disabled = Set(servers[index].disabledTools ?? [])
+        if enabled {
+            disabled.remove(tool)
+        } else {
+            disabled.insert(tool)
+        }
+        servers[index].disabledTools = disabled.isEmpty ? nil : disabled.sorted()
+        save()
+        rebuildTools()
+    }
+
     func setRequireApproval(_ value: Bool, for id: UUID) {
         guard let index = servers.firstIndex(where: { $0.id == id }) else { return }
         servers[index].requireApproval = value
@@ -384,7 +398,8 @@ class MCPStore: ObservableObject {
             // stdioConnections——只查 connections 会把 stdio 工具全部漏掉）。
             guard connections[server.id] != nil || stdioConnections[server.id] != nil,
                   let tools = cachedTools[server.id] else { continue }
-            for tool in tools {
+            let disabled = Set(server.disabledTools ?? [])
+            for tool in tools where !disabled.contains(tool.name) {
                 let defName = Self.bridgedToolName(server: server.name, tool: tool.name)
                 guard routes[defName] == nil else { continue }
                 routes[defName] = (server.id, tool.name)

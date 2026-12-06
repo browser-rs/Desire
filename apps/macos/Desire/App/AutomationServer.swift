@@ -893,6 +893,7 @@ final class AutomationServer {
         ep("GET", "/privacy/site-data", "Website data records with their data types", example: "…/privacy/site-data")
         ep("GET", "/mcp", "MCP server configs + tools", example: "…/mcp")
         ep("POST", "/mcp/remove", "Remove an MCP server by name", params: ["name:string"], example: #"-d '{"name":"local"}'"#)
+        ep("POST", "/mcp/tools", "Enable or disable one tool of an MCP server (disabled tools leave the tool list and the prompt)", params: ["name:string", "tool:string", "enabled:bool"], example: #"-d '{"name":"remote","tool":"deleteRepo","enabled":false}'"#)
         ep("POST", "/mcp/approval", "Force every tool on a server to ask for approval (overrides tool annotations)", params: ["name:string", "require:bool"], example: #"-d '{"name":"remote","require":true}'"#)
         ep("POST", "/mcp/token", "Set or clear an MCP server's bearer token (stored in the Keychain, never in mcp-servers.json)", params: ["name:string", "token:string"], example: #"-d '{"name":"remote","token":"…"}'"#)
         ep("POST", "/mcp/inherit", "Toggle whether a stdio MCP server inherits the app environment (default off for new servers)", params: ["name:string", "inherit:bool"], example: #"-d '{"name":"local","inherit":true}'"#)
@@ -3962,6 +3963,18 @@ case ("GET", "/state"):
                 return try Self.json(Self.removeMCPServer(name: Self.string(body, "name") ?? ""))
             case ("POST", "/mcp/reconnect"):
                 return try Self.json(Self.reconnectMCPServer(name: Self.string(body, "name") ?? ""))
+            case ("POST", "/mcp/tools"):
+                let name = Self.string(body, "name") ?? ""
+                let tool = Self.string(body, "tool") ?? ""
+                let enabled = (body["enabled"] as? Bool) ?? true
+                guard let server = MCPStore.shared.servers.first(where: { $0.name == name }) else {
+                    return try Self.json(["ok": false, "error": "no such server"])
+                }
+                guard !tool.isEmpty else {
+                    return try Self.json(["ok": false, "error": "missing tool"])
+                }
+                MCPStore.shared.setTool(tool, enabled: enabled, for: server.id)
+                return try Self.json(["ok": true, "name": name, "tool": tool, "enabled": enabled])
             case ("POST", "/mcp/approval"):
                 let name = Self.string(body, "name") ?? ""
                 let require = (body["require"] as? Bool) ?? true
@@ -4000,6 +4013,7 @@ case ("GET", "/state"):
                         "inheritEnvironment": server.inheritsAppEnvironment,
                         "hasToken": store.hasToken(for: server.id),
                         "requireApproval": server.requireApproval ?? false,
+                        "disabledTools": server.disabledTools ?? [],
                         "toolRisks": Dictionary(uniqueKeysWithValues: store.toolRisks(for: server.id)
                             .map { ($0.name, String(describing: $0.risk)) }),
                     ]

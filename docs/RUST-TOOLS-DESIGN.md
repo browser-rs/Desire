@@ -294,3 +294,23 @@ Rust 依赖（2026-12-06 查过 crates.io 的最近发布时间，都在近三�
    我建议先 3a：不碰证书、不改变信任面，先把两个"被否多年"的空白补上。
 2. 节流的入口放哪：DevTools / 响应式模式旁边加"网络条件"下拉（Slow 3G 等预设 + 自定义），
    还是只给桥端点 + 设置页？
+
+### 10.6 实施记录（2026-12-06，3a 落地）
+
+| 提交 | 内容 |
+|------|------|
+| `0b985a10` | 协议 `Mode::Service` + `Context.control`；`proxy` 扩展（CONNECT/明文、令牌桶节流、主机规则、账本、HTTP/SOCKS5 上游）；`SidecarClient.startService`；`LocalProxy` + 设置 + `ProxyWebStores` 分流 + 桥 `/proxy/local` + 响应式栏"网络条件"菜单 |
+
+- 验证：proxy crate **7/7**（转发、隧道、节流、两种规则、账本）；`network` 定向 **9/9**
+  （节流实测 40KB @50KB/s = 0.86s、403 阻断、账本 41097 字节、关闭恢复直连）；
+  `sidecar` 33/33、`tools` 42/42、harness **5126/0**、190 全量 **191/191**、
+  Release clean 零警告。
+- 两个真 bug 顺手修掉：`FileHandle.read(upToCount:)` 会等凑满 count 或 EOF——长驻
+  服务的输出永远读不出来、后台日志其实攒到进程退出才到；改用 `read(2)`。
+  `startService` 在服务进程还活着时读 `terminationStatus` 会抛 ObjC 异常直接杀应用
+  （崩溃报告实测）；先判 `isRunning`。
+- **已知边界**：回环/内网地址不走 `proxyConfigurations`（WebKit 行为），本地页面节流
+  不了；Python 的 urllib 也按系统清单绕过回环，所以 `network` E2E 直接向代理端口发
+  absolute-URI 请求来测。UI 的"自定义"档目前只能经桥或设置文件改。
+- **未做**：3b（本地 CA + MITM → 响应 mock / 请求头改写 / URL 级日志），按约定等
+  用户单独点头。

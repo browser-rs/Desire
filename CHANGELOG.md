@@ -2,6 +2,8 @@
 ### Fixed
 
 - Agent commands now die with their whole process group when the app quits or a call times out, so npm/node/python children no longer keep running in the background.
+- Background command logs now stream while the command runs instead of arriving when it exits (the helper's output was being read with an API that waits for a full buffer or EOF).
+
 
 ### Changed
 
@@ -16,6 +18,8 @@
 - Common read-only system tools (grep, find, ls, cat, head, tail, wc, file, diff, stat, du, which) join the command allowlist preset; existing allowlists are merged once.
 - runCommand now runs through a supervisor: timeouts kill the whole process group (grandchildren included), long output keeps both the beginning and the end, and commands can run under a macOS sandbox — read-only (no writes outside temp, no network) or workspace-write — from Settings → AI → System Access.
 - A design for the local network proxy (throttling, host rules, traffic ledger) is in docs/RUST-TOOLS-DESIGN.md §10 — pending approval before implementation.
+- Network conditions in responsive mode: a local proxy throttles bandwidth and latency (Slow 3G / Fast 3G / Wi-Fi presets or a custom rate), blocks or allows hosts, and keeps a per-host traffic ledger. Off by default; it chains to your own proxy when one is configured.
+
 
 
 

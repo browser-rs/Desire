@@ -14568,24 +14568,18 @@
         }
       }
     },
-    "Binaries the agent may run via runCommand. Argv-only, no shell; every call prompts unless FULL ACCESS is on.":{
+    "Binaries the agent may run via runCommand. Argv-only, no shell; allowlisted binaries run without asking — anything else asks once and is added on approval.":{
       "localizations":{
-        "en":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"Binaries the agent may run via runCommand. Argv-only, no shell; every call prompts unless FULL ACCESS is on."
-          }
-        },
         "zh-Hans":{
           "stringUnit":{
             "state":"translated",
-            "value":"Agent 可通过 runCommand 运行的程序。仅 argv 传参、无 shell；非完全访问时每次调用都会请求确认。"
+            "value":"智能体可经 runCommand 运行的程序。只传 argv、无 shell；白名单内的程序直接运行，其它问一次并加入白名单。"
           }
         },
         "zh-Hant":{
           "stringUnit":{
             "state":"translated",
-            "value":"Agent 可透過 runCommand 執行的程式。僅 argv 傳參、無 shell；非完全訪問時每次呼叫都會請求確認。"
+            "value":"智能體可經 runCommand 執行的程式。只傳 argv、無 shell；白名單內的程式直接執行，其它詢問一次並加入白名單。"
           }
         }
       }
@@ -127213,6 +127207,70 @@
           "stringUnit":{
             "state":"translated",
             "value":"會話可以置頂到歷史列表最上面。Agent 能讀控制台日誌、暫停下載、管理網頁應用、做語義歷史檢索。macOS 27 起 GPC 同時發送 Sec-GPC 請求頭。"
+          }
+        }
+      }
+    },
+    "Command Sandbox":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"命令沙箱"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"命令沙箱"
+          }
+        }
+      }
+    },
+    "Run agent commands under a sandbox: read-only blocks file writes and network; workspace allows writes inside the agent workspace.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"让智能体的命令在沙箱里运行：只读档禁止写文件与联网；工作区档只允许写智能体工作目录。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"讓智能體的指令在沙箱裡執行：唯讀檔禁止寫入檔案與連網；工作區檔只允許寫入智能體工作目錄。"
+          }
+        }
+      }
+    },
+    "Read-only (no writes, no network)":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"只读（禁写、禁网）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"唯讀（禁寫、禁網）"
+          }
+        }
+      }
+    },
+    "Workspace write":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"工作区可写"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"工作區可寫"
           }
         }
       }

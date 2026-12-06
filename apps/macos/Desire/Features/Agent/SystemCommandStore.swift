@@ -177,6 +177,12 @@ final class SystemCommandStore: ObservableObject {
         }
 
         let clampedTimeout = min(max(timeout, 5), 600)
+        // Rust 监督器（`desire-tools run`）：独立进程组（超时杀整组）、头尾各留一段
+        // 输出、可选 Seatbelt 沙箱。不可用或调用失败时回退到下面的 Process 路径。
+        if let supervised = await runViaSidecar(executable: executable, args: args,
+                                                timeout: clampedTimeout, workDirectory: workDirectory) {
+            return supervised
+        }
         let process = Process()
         process.executableURL = executable
         process.arguments = args
@@ -265,6 +271,51 @@ final class SystemCommandStore: ObservableObject {
             duration: duration,
             timedOut: timedOut
         )
+    }
+
+    /// 走 Rust 监督器。返回 nil = 不可用/失败，调用方回退到内置 Process 路径。
+    private func runViaSidecar(executable: URL, args: [String], timeout: TimeInterval,
+                               workDirectory: URL?) async -> CommandResult? {
+        guard await SidecarClient.info()?.supports("run") == true else { return nil }
+        let sandbox = AppPrefs.defaults.string(forKey: "agentCommandSandbox") ?? "off"
+        var payload: [String: Any] = [
+            "tool": executable.path,
+            "args": args,
+            "timeoutMs": Int(timeout * 1000),
+            "sandbox": sandbox,
+        ]
+        if let workDirectory {
+            payload["cwd"] = workDirectory.path
+        }
+        if sandbox == "workspace" {
+            payload["workspace"] = (workDirectory ?? workingDirectory).path
+        }
+        let started = Date()
+        guard let value = try? await SidecarClient.run("run", args: payload, timeout: timeout + 5) else {
+            return nil
+        }
+        func section(_ key: String) -> (text: String, truncated: Bool) {
+            guard let dict = value[key] as? [String: Any] else { return ("", false) }
+            let head = dict["head"] as? String ?? ""
+            let tail = dict["tail"] as? String ?? ""
+            let total = dict["totalBytes"] as? Int ?? 0
+            let truncated = dict["truncated"] as? Bool ?? false
+            guard truncated else { return (head, false) }
+            return ("\(head)\n…[\(total) bytes total; showing the last part]…\n\(tail)", true)
+        }
+        let out = section("stdout")
+        let err = section("stderr")
+        var text = ""
+        if !out.text.isEmpty { text += "stdout:\n\(out.text)\n" }
+        if !err.text.isEmpty { text += "stderr:\n\(err.text)\n" }
+        if text.isEmpty { text = "(no output)" }
+        let exitCode = (value["exitCode"] as? Int).map(Int32.init) ?? -1
+        let timedOut = (value["timedOut"] as? Bool) ?? false
+        let duration = (value["durationMs"] as? Int).map { Double($0) / 1000 }
+            ?? Date().timeIntervalSince(started)
+        return CommandResult(exitCode: exitCode, stdout: text, stderr: "",
+                             truncated: out.truncated || err.truncated,
+                             duration: duration, timedOut: timedOut)
     }
 
     nonisolated static func buildResult(

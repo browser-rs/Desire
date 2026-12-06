@@ -10,6 +10,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -54,7 +55,12 @@ def main():
     check("info 握手", code == 0 and info.get("protocol") == 1, out[:200])
     commands = {command.get("name"): command for command in info.get("commands", [])}
     check("info 列出内置 ping", "ping" in commands, sorted(commands))
-    check("info 列出 fetch / document", "fetch" in commands and "document" in commands, sorted(commands))
+    check("info 列出 fetch / document / run",
+          all(name in commands for name in ("fetch", "document", "run")), sorted(commands))
+    run = commands.get("run") or {}
+    check("契约：run 要求 tool、可写",
+          "tool" in ((run.get("params") or {}).get("required") or [])
+          and run.get("effect") == "writes", run.get("params"))
     fetch = commands.get("fetch") or {}
     document = commands.get("document") or {}
     check("契约：fetch 要求 url、只读",
@@ -175,6 +181,53 @@ def main():
         check("document 读 xlsx 单元格", r.get("ok") is True and rows[:2] == [["姓名", "城市"], ["张三", "北京"]],
               (r, rows[:2]))
         check("document xlsx 输出 Markdown 表", "| 姓名 | 城市 |" in text, text[:200])
+
+    # run：超时整组击杀 / 大输出留尾 / 沙箱两档（目标放在临时目录之外）
+    marker = "/var/tmp/desire-run-marker-%d.txt" % os.getpid()
+    if os.path.exists(marker):
+        os.remove(marker)
+    r = call("/sidecar/run", {"command": "run", "args": {
+        "tool": "/bin/sh", "args": ["-c", "sleep 1; touch %s" % marker], "timeoutMs": 300}}, timeout=20)
+    result = r.get("result") or {}
+    check("run 超时", r.get("ok") is True and result.get("timedOut") is True, r)
+    time.sleep(1.6)
+    check("run 超时杀整组（孙进程没跑完）", not os.path.exists(marker), marker)
+
+    r = call("/sidecar/run", {"command": "run", "args": {
+        "tool": "/bin/sh",
+        "args": ["-c", "i=0; while [ $i -lt 20000 ]; do echo line$i; i=$((i+1)); done"]}}, timeout=30)
+    result = r.get("result") or {}
+    stdout = result.get("stdout") or {}
+    check("run 大输出留尾",
+          stdout.get("truncated") is True and "line19999" in (stdout.get("tail") or ""),
+          (stdout.get("totalBytes"), (stdout.get("tail") or "")[-40:]))
+
+    denied = "/var/tmp/desire-sandbox-denied-%d.txt" % os.getpid()
+    if os.path.exists(denied):
+        os.remove(denied)
+    r = call("/sidecar/run", {"command": "run", "args": {
+        "tool": "/bin/sh", "args": ["-c", "echo x > %s" % denied], "sandbox": "readonly"}}, timeout=20)
+    result = r.get("result") or {}
+    check("run 只读沙箱拒绝临时目录之外的写入",
+          r.get("ok") is True and result.get("sandboxApplied") == "readonly"
+          and result.get("exitCode") != 0 and not os.path.exists(denied),
+          (result.get("exitCode"), os.path.exists(denied)))
+
+    ws = "/var/tmp/desire-sandbox-ws-%d" % os.getpid()
+    os.makedirs(ws, exist_ok=True)
+    allowed = os.path.join(ws, "allowed.txt")
+    r = call("/sidecar/run", {"command": "run", "args": {
+        "tool": "/bin/sh", "args": ["-c", "echo x > %s" % allowed],
+        "sandbox": "workspace", "workspace": ws}}, timeout=20)
+    result = r.get("result") or {}
+    check("run 工作区沙箱允许写工作区",
+          r.get("ok") is True and result.get("exitCode") == 0 and os.path.exists(allowed),
+          (result.get("exitCode"), os.path.exists(allowed)))
+    for path in (allowed, denied):
+        if os.path.exists(path):
+            os.remove(path)
+    if os.path.isdir(ws):
+        os.rmdir(ws)
 
     # 桥：SidecarClient 定位 + 调用 + 覆盖兜底
     r = call("/sidecar/info", timeout=15)

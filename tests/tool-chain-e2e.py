@@ -200,6 +200,13 @@ def main():
     text = r.get("text", "")
     check("listDirectory 递归 + glob", "deep/x/nested.txt" in text and "grep.txt" in text, text[:400])
 
+    # v0.8.97 批 2：runCommand 走监督器（尾部/整组击杀在 sidecar 级精确覆盖；
+    # /diag/tool-chain 会把每步输出截断展示，这里只验接线没坏）。
+    r = chain([{"tool": "runCommand", "args": {"tool": "python3", "args": [
+        "-c", "print('supervisor-ok')"]}}])
+    text = r.get("text", "")
+    check("runCommand 走监督器", "supervisor-ok" in text and "runCommand (ok" in text, text[:300])
+
     # 压缩包：7z 与 tar.xz 交给系统 tar；恶意包整包拒绝、不落任何文件。
     archive_src = os.path.join(data_dir, "chain-archive-src")
     os.makedirs(os.path.join(archive_src, "sub"), exist_ok=True)

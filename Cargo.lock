@@ -890,12 +890,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "desire-ext-run"
+version = "0.1.0"
+dependencies = [
+ "desire-ext",
+ "libc",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "desire-tools"
 version = "0.1.0"
 dependencies = [
  "desire-ext",
  "desire-ext-extract",
  "desire-ext-fetch",
+ "desire-ext-run",
  "serde",
  "serde_json",
 ]

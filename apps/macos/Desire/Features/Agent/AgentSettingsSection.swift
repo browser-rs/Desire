@@ -580,9 +580,25 @@ struct AgentSettingsSection: View {
 
             SettingsSection(
                 title: String(localized: "System Access (CLI)"),
-                subtitle: String(localized: "Binaries the agent may run via runCommand. Argv-only, no shell; every call prompts unless FULL ACCESS is on."),
+                subtitle: String(localized: "Binaries the agent may run via runCommand. Argv-only, no shell; allowlisted binaries run without asking — anything else asks once and is added on approval."),
                 icon: "terminal"
             ) {
+                SettingsRow(
+                    String(localized: "Command Sandbox"),
+                    subtitle: String(localized: "Run agent commands under a sandbox: read-only blocks file writes and network; workspace allows writes inside the agent workspace."),
+                    systemImage: "shield.lefthalf.filled"
+                ) {
+                    Picker("", selection: Binding(
+                        get: { AppPrefs.defaults.string(forKey: "agentCommandSandbox") ?? "off" },
+                        set: { AppPrefs.defaults.set($0, forKey: "agentCommandSandbox") })) {
+                        Text(String(localized: "Off")).tag("off")
+                        Text(String(localized: "Read-only (no writes, no network)")).tag("readonly")
+                        Text(String(localized: "Workspace write")).tag("workspace")
+                    }
+                    .labelsHidden()
+                    .frame(width: 250)
+                }
+                SettingsRowDivider()
                 VStack(spacing: 0) {
                     // Working directory
                     HStack(spacing: 10) {

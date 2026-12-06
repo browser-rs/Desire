@@ -83,15 +83,18 @@ fn main() {
     );
   };
 
-  let timeout = request
+  let budget = request
     .args
     .get("timeoutMs")
     .and_then(Value::as_u64)
     .map(Duration::from_millis)
     .unwrap_or(DEFAULT_TIMEOUT)
     .min(MAX_TIMEOUT);
+  // 看门狗是**兜底**，不是预算本身：扩展用 `budget` 管自己的超时（`run` 还要留
+  // TERM→1s→KILL 的升级时间），所以这里多给 5 秒。否则 300ms 的命令超时会被宿主
+  // 在 300ms 直接杀掉，扩展自己的整组击杀根本没机会跑。
+  let timeout = budget + Duration::from_secs(5);
 
-  // 看门狗：扩展卡在 IO 里时也保证进程退出（批 1 的扩展各自还有网络/解析超时）。
   std::thread::spawn(move || {
     std::thread::sleep(timeout);
     eprintln!("desire-tools: watchdog fired after {timeout:?}");
@@ -109,7 +112,7 @@ fn main() {
 
   let started = Instant::now();
   let ctx = Context {
-    deadline: Some(started + timeout),
+    deadline: Some(started + budget),
   };
   let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
     extension.call(&ctx, request.args)
@@ -162,6 +165,7 @@ fn registry() -> Registry {
   registry.register(Ping);
   registry.register(desire_ext_fetch::Fetch);
   registry.register(desire_ext_extract::Document);
+  registry.register(desire_ext_run::Run);
   registry
 }
 

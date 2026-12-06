@@ -1,0 +1,12 @@
+[package]
+name = "desire-ext-run"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Process-group supervisor with optional Seatbelt sandbox for the Desire agent (desire-tools extension)"
+
+[dependencies]
+desire-ext = { path = "../core" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+libc = "0.2"

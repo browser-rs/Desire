@@ -217,3 +217,19 @@ Rust 依赖（2026-12-06 查过 crates.io 的最近发布时间，都在近三�
 6. **rar 仍未支持**：系统 tar 能读 rar 的说法没有样本可证，工具描述如实标注"不支持"。
 7. **readURL 的耗时对比只到量级**：本地文章页 `fetch` 14ms；旧路径固定 500ms 结算 + 页面
    加载，≥5× 成立，但没有做真实站点的对照跑。
+
+## 9. 批 2：命令监督器 + 沙箱（2026-12-06 实施）
+
+- `run` 扩展（`crates/ext/run`）：独立进程组（超时 / 取消时 TERM → 1s → KILL **整组**）、
+  头尾各 64KB 的输出捕获（报告总字节与是否截断）、rusage（CPU / 峰值 RSS）、
+  可选 Seatbelt：`readonly`（临时目录之外禁写、禁网络）/ `workspace`（只允许写工作区）。
+  沙箱不可用**明确失败**，不静默降级；profile 里的路径用真实路径（`/private/tmp`）。
+- `runCommand` 先走它（`SidecarClient` 可用时），任何失败回退内置 Process 路径。
+  设置入口：AI → System Access → Command Sandbox（Off / 只读 / 工作区可写，默认 Off）；
+  审批策略不变（2026-12-06 用户决定）。
+- 验证：`cargo test -p desire-ext-run` 8 项（含孙进程整组击杀、两档沙箱、大输出头尾）；
+  `sidecar` 定向扩到 31 项、`tools` 定向扩到 36 项（runCommand 大输出保留尾部）。
+- **未接**：后台命令（需要流式事件才能写全量日志）与 MCP stdio（长驻交互进程，需要
+  会话模式）——协议里预留的事件流另起一件，不在本批假装做了。
+- 边界：`sandbox-exec` 是已弃用但仍随系统的程序；profile 只约束文件写与网络，读仍按
+  用户权限放行（与 `readFile` 的路径策略同一口径）。

@@ -7,6 +7,11 @@
 >
 > 依据均为 2026-12-06/07 代码实测（基线 `47bea7eb`；路径相对 `apps/macos/Desire/` 或仓库根）。
 
+> **状态**：已发版（`eae07880` / 构建 638 / tag `v0.8.98` / 2026-12-06；云端 run
+> [47688722322](https://github.com/browser-rs/Desire/actions/runs/47688722322) 四作业全绿）。
+> 最终闸门：harness 5140/0、network 25/25、sidecar 37/37、tools 49/49、download-resume 8/8、
+> agent-eval 186/186、190 全量 191/191、perf-probe 7/7（冷启动 242ms）、Release clean 零警告。
+
 ## 待用户审定
 
 1. **范围**：1–4 全做，还是先做 1–3（检查器 P1 顺延）？建议全做——检查器是前三项

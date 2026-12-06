@@ -902,6 +902,10 @@ final class AutomationServer {
         ep("POST", "/mcp/oauth/start", "Discover the authorization server, register a client and return the PKCE authorization URL (no browser)", params: ["name:string"], example: #"-d '{"name":"remote"}'"#)
         ep("POST", "/mcp/oauth/complete", "Exchange an authorization code for tokens, store them in the Keychain and reconnect", params: ["name:string", "code:string", "state:string"], example: #"-d '{"name":"remote","code":"…","state":"…"}'"#)
         ep("POST", "/mcp/oauth/signout", "Delete the OAuth tokens of an MCP server", params: ["name:string"], example: #"-d '{"name":"remote"}'"#)
+        ep("POST", "/mcp/sampling", "Allow or deny a server's use of the local model (sampling)", params: ["name:string", "allow:bool"], example: #"-d '{"name":"local","allow":true}'"#)
+        ep("POST", "/mcp/roots", "Allow or deny a server's roots/list access to the agent workspace", params: ["name:string", "allow:bool"], example: #"-d '{"name":"local","allow":true}'"#)
+        ep("GET", "/mcp/elicitation", "Pending MCP elicitation form (if any)", example: "…/mcp/elicitation")
+        ep("POST", "/mcp/elicitation/resolve", "Answer the pending elicitation form", params: ["action:string (accept|decline|cancel)", "content?:object"], example: #"-d '{"action":"accept","content":{"name":"x"}}'"#)
         ep("GET", "/protocol/inspect", "Inspect the DPP protocol of the current page (views/signals/actions/context/warnings)", params: [], example: "…/protocol/inspect")
         ep("GET", "/search/everything", "Unified search across open tabs / history / bookmarks / reading list (Search Everywhere panel query)", params: ["q:string"], example: "…/search/everything?q=github")
         ep("GET", "/index/status", "On-device semantic index state: per-source item count, bytes, last build, enabled flags", example: "…/index/status")
@@ -4005,6 +4009,41 @@ case ("GET", "/state"):
                 }
                 MCPStore.shared.setInheritEnvironment(inherit, for: server.id)
                 return try Self.json(["ok": true, "name": name, "inheritEnvironment": inherit])
+            case ("POST", "/mcp/sampling"):
+                let name = Self.string(body, "name") ?? ""
+                guard let server = MCPStore.shared.servers.first(where: { $0.name == name }) else {
+                    return try Self.json(["ok": false, "error": "no such server"])
+                }
+                let allow = (body["allow"] as? Bool) ?? false
+                MCPStore.shared.setAllowSampling(allow, for: server.id)
+                return try Self.json(["ok": true, "name": name, "allowSampling": allow])
+            case ("POST", "/mcp/roots"):
+                let name = Self.string(body, "name") ?? ""
+                guard let server = MCPStore.shared.servers.first(where: { $0.name == name }) else {
+                    return try Self.json(["ok": false, "error": "no such server"])
+                }
+                let allow = (body["allow"] as? Bool) ?? false
+                MCPStore.shared.setAllowRoots(allow, for: server.id)
+                return try Self.json(["ok": true, "name": name, "allowRoots": allow])
+            case ("GET", "/mcp/elicitation"):
+                guard let pending = MCPConsentCenter.shared.pendingElicitation else {
+                    return try Self.json(["pending": false])
+                }
+                return try Self.json([
+                    "pending": true,
+                    "server": pending.serverName,
+                    "message": pending.message,
+                    "schema": pending.schema,
+                ])
+            case ("POST", "/mcp/elicitation/resolve"):
+                let action = Self.string(body, "action") ?? ""
+                guard ["accept", "decline", "cancel"].contains(action) else {
+                    return try Self.json(["ok": false, "error": "action must be accept|decline|cancel"])
+                }
+                let content = body["content"] as? [String: Any]
+                MCPConsentCenter.shared.resolveElicitation(
+                    MCPConsentCenter.ElicitationResult(action: action, content: content))
+                return try Self.json(["ok": true, "action": action])
             case ("GET", "/mcp/oauth"):
                 let name = query["name"] ?? ""
                 guard let server = MCPStore.shared.servers.first(where: { $0.name == name }) else {
@@ -4067,6 +4106,8 @@ case ("GET", "/state"):
                         "requireApproval": server.requireApproval ?? false,
                         "disabledTools": server.disabledTools ?? [],
                         "lastNotice": store.serverNotices[server.id] ?? "",
+                        "allowSampling": server.allowSampling ?? false,
+                        "allowRoots": server.allowRoots ?? false,
                         "toolRisks": Dictionary(uniqueKeysWithValues: store.toolRisks(for: server.id)
                             .map { ($0.name, String(describing: $0.risk)) }),
                         "prompts": store.allPrompts()

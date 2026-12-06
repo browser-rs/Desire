@@ -83,6 +83,39 @@ struct MCPConnection {
 
     // MARK: - Transport
 
+    /// 回复服务器发起的请求（HTTP：JSON-RPC response 走一次 POST，无 method）。
+    mutating func respond(id: Any, result: [String: Any]) async throws {
+        try await postObject(["jsonrpc": "2.0", "id": id, "result": result])
+    }
+
+    mutating func respondError(id: Any, code: Int, message: String) async throws {
+        try await postObject(["jsonrpc": "2.0", "id": id,
+                              "error": ["code": code, "message": message]])
+    }
+
+    private mutating func postObject(_ body: [String: Any]) async throws {
+        var request = URLRequest(url: endpoint)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 20
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json, text/event-stream", forHTTPHeaderField: "Accept")
+        if let sessionID {
+            request.setValue(sessionID, forHTTPHeaderField: "Mcp-Session-Id")
+        }
+        if let authToken, !authToken.isEmpty {
+            request.setValue("Bearer \(authToken)", forHTTPHeaderField: "Authorization")
+        }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, response) = try await Self.session.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw MCPError.badResponse }
+        if let session = http.value(forHTTPHeaderField: "Mcp-Session-Id"), sessionID == nil {
+            sessionID = session
+        }
+        guard (200...299).contains(http.statusCode) else {
+            throw MCPError.http(http.statusCode, String(data: data, encoding: .utf8) ?? "")
+        }
+    }
+
     struct Response {
         let resultObject: [String: Any]?
     }

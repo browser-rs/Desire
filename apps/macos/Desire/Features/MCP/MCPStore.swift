@@ -205,6 +205,22 @@ class MCPStore: ObservableObject {
     private func handleServerMessage(_ message: [String: Any], server: MCPServer) {
         let method = message["method"] as? String ?? ""
         Log.ai.info("MCP server message \(server.name, privacy: .public): \(method, privacy: .public)")
+        // 反向请求（带 id）：sampling / elicitation / roots（v0.8.100）。
+        if let id = message["id"], !method.hasPrefix("notifications/") {
+            let params = message["params"] as? [String: Any] ?? [:]
+            switch method {
+            case "sampling/createMessage":
+                handleSamplingRequest(id: id, params: params, server: server)
+            case "elicitation/create":
+                handleElicitationRequest(id: id, params: params, server: server)
+            case "roots/list":
+                handleRootsRequest(id: id, server: server)
+            default:
+                Task { await respondError(server: server, id: id,
+                                          code: -32601, message: "Method not found") }
+            }
+            return
+        }
         switch method {
         case "notifications/tools/list_changed":
             Task { await refreshTools(for: server) }
@@ -219,6 +235,128 @@ class MCPStore: ObservableObject {
             }
         default:
             break // 反向请求（sampling/elicitation）在 v0.8.100 件 6 接这里
+        }
+    }
+
+    // MARK: - Server-initiated requests (v0.8.100)
+
+    private func respond(server: MCPServer, id: Any, result: [String: Any]) async {
+        if let stdio = stdioConnections[server.id] {
+            stdio.respond(id: id, result: result)
+            return
+        }
+        guard var connection = connections[server.id] else { return }
+        do {
+            try await connection.respond(id: id, result: result)
+            connections[server.id] = connection
+        } catch {
+            Log.ai.error("MCP respond failed for \(server.name, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    private func respondError(server: MCPServer, id: Any,
+                              code: Int, message: String) async {
+        if let stdio = stdioConnections[server.id] {
+            stdio.respondError(id: id, code: code, message: message)
+            return
+        }
+        guard var connection = connections[server.id] else { return }
+        do {
+            try await connection.respondError(id: id, code: code, message: message)
+            connections[server.id] = connection
+        } catch {
+            Log.ai.error("MCP respondError failed for \(server.name, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// 连接/事件流捕获的是服务器快照；权限开关在连接后可变，处理请求时现查。
+    private func currentServer(_ server: MCPServer) -> MCPServer {
+        servers.first(where: { $0.id == server.id }) ?? server
+    }
+
+    private func handleSamplingRequest(id: Any, params: [String: Any], server: MCPServer) {
+        let server = currentServer(server)
+        guard server.allowSampling ?? false else {
+            Task { await respondError(server: server, id: id, code: -32601,
+                                      message: "Sampling is disabled for this server") }
+            return
+        }
+        guard let preference = AgentPreferenceStore.sharedMain else {
+            Task { await respondError(server: server, id: id, code: -32603,
+                                      message: "No model configuration") }
+            return
+        }
+        let request = MCPReverseCore.samplingRequest(from: params)
+        guard !request.user.isEmpty else {
+            Task { await respondError(server: server, id: id, code: -32602,
+                                      message: "Missing sampling messages") }
+            return
+        }
+        Task {
+            var usagePrompt = 0
+            var usageCompletion = 0
+            var usageModel: String?
+            let text = await MemoryExtractor.collectText(
+                preference: preference,
+                system: request.system,
+                user: request.user,
+                onUsage: { prompt, completion, model in
+                    usagePrompt = prompt
+                    usageCompletion = completion
+                    usageModel = model
+                })
+            guard !text.isEmpty else {
+                await self.respondError(server: server, id: id, code: -32603,
+                                        message: "The model returned no text")
+                return
+            }
+            // maxTokens 作为输出上限（按 ~4 字符/token 估算截断；提供商没有
+            // 单次覆盖接口，v1 以此约束回传长度）。
+            let capped = String(text.prefix(request.maxTokens * 4))
+            await self.respond(server: server, id: id, result: [
+                "role": "assistant",
+                "content": ["type": "text", "text": capped],
+                "model": preference.model,
+            ])
+            if usagePrompt > 0 || usageCompletion > 0 {
+                let modelText = (usageModel ?? preference.model).isEmpty
+                    ? "" : " · \(usageModel ?? preference.model)"
+                AgentScheduler.shared.deliveryTarget?.appendExternalNote(
+                    "MCP sampling (\(server.name)): \(usagePrompt) prompt + \(usageCompletion) completion tokens\(modelText)")
+            }
+        }
+    }
+
+    private func handleElicitationRequest(id: Any, params: [String: Any], server: MCPServer) {
+        guard let schema = params["requestedSchema"] as? [String: Any] else {
+            Task { await respondError(server: server, id: id, code: -32602,
+                                      message: "Missing requestedSchema") }
+            return
+        }
+        let message = params["message"] as? String ?? ""
+        Task {
+            let result = await MCPConsentCenter.shared.requestElicitation(
+                serverName: server.name, message: message, schema: schema)
+            var payload: [String: Any] = ["action": result.action]
+            if let content = result.content {
+                payload["content"] = content
+            }
+            await self.respond(server: server, id: id, result: payload)
+        }
+    }
+
+    private func handleRootsRequest(id: Any, server: MCPServer) {
+        Task {
+            let server = self.currentServer(server)
+            guard server.allowRoots ?? false else {
+                await self.respond(server: server, id: id, result: ["roots": []])
+                return
+            }
+            let path = AgentWorkspace.shared.directory.path
+            let uri = URL(fileURLWithPath: path).absoluteString
+            await self.respond(server: server, id: id, result: [
+                "roots": [["uri": uri, "name": "Agent workspace"]],
+            ])
         }
     }
 
@@ -348,6 +486,23 @@ class MCPStore: ObservableObject {
         servers[index].requireApproval = value
         save()
         rebuildTools()
+    }
+
+    /// 允许服务器借用模型（sampling；v0.8.100，默认关）。
+    func setAllowSampling(_ value: Bool, for id: UUID) {
+        guard let index = servers.firstIndex(where: { $0.id == id }) else { return }
+        servers[index].allowSampling = value
+        if value {
+            servers[index].samplingRequireApproval = false
+        }
+        save()
+    }
+
+    /// 允许服务器读取 Agent 工作目录（roots/list；默认关）。
+    func setAllowRoots(_ value: Bool, for id: UUID) {
+        guard let index = servers.firstIndex(where: { $0.id == id }) else { return }
+        servers[index].allowRoots = value
+        save()
     }
 
     func reconnect(_ id: UUID) {

@@ -47,6 +47,7 @@ class AgentState: ObservableObject {
 
     init() {
         preference = AgentPreferenceStore()
+        AgentPreferenceStore.sharedMain = preference
         conversationStore = ConversationStore()
     }
 }

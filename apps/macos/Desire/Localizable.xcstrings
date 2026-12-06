@@ -129095,6 +129095,50 @@
           }
         }
       }
+    },
+    "Allow this server to use your model (sampling)":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Allow this server to use your model (sampling)"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"允许此服务器使用你的模型（sampling）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"允許此伺服器使用你的模型（sampling）"
+          }
+        }
+      }
+    },
+    "Share the agent workspace (roots)":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Share the agent workspace (roots)"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"共享 Agent 工作目录（roots）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"共享 Agent 工作目錄（roots）"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

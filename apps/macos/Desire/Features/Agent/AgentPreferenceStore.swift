@@ -6,6 +6,8 @@ import os
 
 @MainActor
 class AgentPreferenceStore: ObservableObject {
+    /// 应用内共享的主偏好实例（MCP sampling 等全局服务读取；AppState 构造时登记）。
+    static weak var sharedMain: AgentPreferenceStore?
     /// 模型服务档案：内置预设 + 用户自定义（见 `AIProviderProfile`）。
     @Published var profiles: [AIProviderProfile] {
         didSet {

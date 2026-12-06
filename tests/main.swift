@@ -18423,6 +18423,49 @@ do {
     ])
     check("MCP 内容：超大图片被拒",
           mcpOversized.images.isEmpty && mcpOversized.text.contains("too large"))
+
+    // MCP 反向请求（v0.8.100）：sampling 提示词拼装 + elicitation 平铺 schema。
+    let sampling = MCPReverseCore.samplingRequest(from: [
+        "systemPrompt": "Be terse.",
+        "messages": [
+            ["role": "user", "content": ["type": "text", "text": "Say PONG"]],
+            ["role": "assistant", "content": ["type": "text", "text": "PONG"]],
+            ["role": "user", "content": [["type": "text", "text": "Again"]]],
+        ],
+        "maxTokens": 99999,
+    ])
+    check("MCP sampling：system/对话拼装",
+          sampling.system == "Be terse."
+          && sampling.user.contains("USER: Say PONG")
+          && sampling.user.contains("ASSISTANT: PONG")
+          && sampling.user.contains("AGAIN") == false
+          && sampling.user.contains("USER: Again"))
+    check("MCP sampling：maxTokens 上限收敛", sampling.maxTokens == 4096)
+    let samplingDefault = MCPReverseCore.samplingRequest(from: [:])
+    check("MCP sampling：缺省 system 与空对话", !samplingDefault.system.isEmpty
+          && samplingDefault.user.isEmpty && samplingDefault.maxTokens == 512)
+    let schema: [String: Any] = [
+        "type": "object",
+        "properties": [
+            "name": ["type": "string", "title": "Name"],
+            "count": ["type": "integer"],
+            "flag": ["type": "boolean"],
+            "mode": ["type": "string", "enum": ["a", "b"]],
+        ],
+        "required": ["name"],
+    ]
+    let fields = MCPReverseCore.elicitationFields(schema: schema)
+    check("MCP elicitation：平铺字段解析",
+          fields?.count == 4
+          && fields?.first(where: { $0.name == "name" })?.required == true
+          && fields?.first(where: { $0.name == "mode" })?.options == ["a", "b"]
+          && fields?.first(where: { $0.name == "count" })?.type == "integer")
+    let nested: [String: Any] = [
+        "type": "object",
+        "properties": ["user": ["type": "object"]],
+    ]
+    check("MCP elicitation：嵌套 schema 拒绝",
+          MCPReverseCore.elicitationFields(schema: nested) == nil)
 }
 
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块

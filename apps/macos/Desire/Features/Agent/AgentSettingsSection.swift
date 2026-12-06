@@ -2112,6 +2112,32 @@ struct MCPServersSection: View {
                         .padding(.bottom, 4)
                     }
 
+                    // 反向请求授权（v0.8.100）：sampling 借模型、roots 读工作目录。
+                    HStack(spacing: 10) {
+                        Toggle("", isOn: Binding(
+                            get: { server.allowSampling ?? false },
+                            set: { store.setAllowSampling($0, for: server.id) }
+                        ))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+                        Text(String(localized: "Allow this server to use your model (sampling)"))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Toggle("", isOn: Binding(
+                            get: { server.allowRoots ?? false },
+                            set: { store.setAllowRoots($0, for: server.id) }
+                        ))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+                        Text(String(localized: "Share the agent workspace (roots)"))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.bottom, 4)
+
                     SettingsRowDivider()
                 }
 

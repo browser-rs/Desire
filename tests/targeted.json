@@ -493,6 +493,15 @@
           "tests/mcp-oauth-e2e.py"
         ]
       ]
+    },
+    "mcp-reverse": {
+      "what": "MCP 反向请求：sampling / elicitation / roots（假 stdio 服务器 + 桥端作答）",
+      "checks": [
+        [
+          "python3",
+          "tests/mcp-reverse-e2e.py"
+        ]
+      ]
     }
   }
 }

@@ -211,16 +211,21 @@ final class MCPStdioConnection {
             else { continue }
             if obj["id"] == nil {
                 // 无 id：通知（list_changed / message）或错误日志。通知交给 MCPStore。
-                if let method = obj["method"] as? String {
+                if (obj["method"] as? String) != nil {
                     onNotification?(obj)
-                    _ = method
                 } else if let error = obj["error"] as? [String: Any] {
                     Self.log.debug("stdio MCP \(self.serverName, privacy: .public) notice: \(error["message"] as? String ?? "?", privacy: .public)")
                 }
                 continue
             }
             guard let id = obj["id"] as? Int else { continue }
-            guard let continuation = pending.removeValue(forKey: id) else { continue }
+            guard let continuation = pending.removeValue(forKey: id) else {
+                // 带 id 但不是我们的响应 = 服务器发起的反向请求（sampling/elicitation/roots）。
+                if obj["method"] != nil {
+                    onNotification?(obj)
+                }
+                continue
+            }
             if let error = obj["error"] as? [String: Any] {
                 continuation.resume(throwing: MCPError.rpc((error["message"] as? String) ?? "MCP error"))
             } else {
@@ -271,10 +276,22 @@ final class MCPStdioConnection {
     private func sendNotification(method: String, params: [String: Any]?) {
         var body: [String: Any] = ["jsonrpc": "2.0", "method": method]
         if let params { body["params"] = params }
-        if let lineData = try? JSONSerialization.data(withJSONObject: body) {
-            var line = lineData
-            line.append(0x0A)
-            stdinHandle.write(line)
-        }
+        sendObject(body)
+    }
+
+    /// 回复服务器发起的请求（sampling / elicitation / roots，v0.8.100）。
+    func respond(id: Any, result: [String: Any]) {
+        sendObject(["jsonrpc": "2.0", "id": id, "result": result])
+    }
+
+    func respondError(id: Any, code: Int, message: String) {
+        sendObject(["jsonrpc": "2.0", "id": id, "error": ["code": code, "message": message]])
+    }
+
+    private func sendObject(_ body: [String: Any]) {
+        guard let lineData = try? JSONSerialization.data(withJSONObject: body) else { return }
+        var line = lineData
+        line.append(0x0A)
+        stdinHandle.write(line)
     }
 }

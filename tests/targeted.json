@@ -1,182 +1,489 @@
 {
   "_doc": "「改动面 → 检查」登记表（v0.8.92 件 8）。bash tests/run-targeted.sh <area…> 只跑点名的检查；每个修复/新功能落地时把它的定向检查登记在这里。check 写法：[cmd, …] 或 {\"run\": [cmd, …], \"env\": {…}, \"instance\": \"hermetic\"|\"self\", \"timeout\": 秒}（默认 hermetic = 需要一个在跑的封闭实例，运行器负责起；self = 该检查自己起实例）。tests/check-targeted.py 校验引用。",
   "areas": {
-
     "release": {
       "what": "发版冒烟：阅读模式、备份导出、诊断包、收件箱、预算（每次发版必跑）",
-      "checks": [["python3", "tests/release-smoke.py"]]
+      "checks": [
+        [
+          "python3",
+          "tests/release-smoke.py"
+        ]
+      ]
     },
-
     "startup": {
       "what": "启动与恢复耗时、懒建守卫（perf-probe，默认 Release 口径判阈值；自起实例，需要先有 Release 构建产物）",
-      "checks": [{"run": ["python3", "tests/perf-probe.py"], "instance": "self", "timeout": 600}]
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/perf-probe.py"
+          ],
+          "instance": "self",
+          "timeout": 600
+        }
+      ]
     },
-
     "tools": {
       "what": "工具目录对账：toolDefs ↔ 桥 ↔ 提示词索引、审批白名单、工具链",
       "checks": [
-        ["python3", "tests/tool-catalog-e2e.py"],
-        ["python3", "tests/tool-policy-e2e.py"],
-        ["python3", "tests/tool-chain-e2e.py"]
+        [
+          "python3",
+          "tests/tool-catalog-e2e.py"
+        ],
+        [
+          "python3",
+          "tests/tool-policy-e2e.py"
+        ],
+        [
+          "python3",
+          "tests/tool-chain-e2e.py"
+        ]
       ]
     },
-
     "sidecar": {
       "what": "Rust 扩展宿主：包内二进制协议、桥握手 / 调用 / 覆盖兜底（不占前台）",
-      "checks": [{"run": ["python3", "tests/sidecar-e2e.py"], "timeout": 300}]
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/sidecar-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     },
-
     "network": {
       "what": "本地代理（批 3a）：节流、主机规则、账本、关闭恢复直连（自起 fixture，不占前台）",
-      "checks": [{"run": ["python3", "tests/local-proxy-e2e.py"], "timeout": 300}]
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/local-proxy-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     },
-
     "contextmenu": {
       "what": "页面右键菜单（PageContextMenu / context-menu.js）",
-      "checks": [["python3", "tests/capture-e2e.py", "contextmenu"]]
+      "checks": [
+        [
+          "python3",
+          "tests/capture-e2e.py",
+          "contextmenu"
+        ]
+      ]
     },
-
     "capture": {
       "what": "整页截图与贴图（BrowsingActions / PinStore）",
       "checks": [
-        ["python3", "tests/capture-e2e.py", "fullpage"],
-        ["python3", "tests/capture-e2e.py", "pins"]
+        [
+          "python3",
+          "tests/capture-e2e.py",
+          "fullpage"
+        ],
+        [
+          "python3",
+          "tests/capture-e2e.py",
+          "pins"
+        ]
       ]
     },
-
     "capture-contract": {
       "what": "截图类工具契约（pinImage / recordGIF / screenshotFullPage）",
-      "checks": [{"run": ["python3", "tests/agent-eval.py", "--only", "E69"], "env": {"EVAL_E69": "1"}, "timeout": 600}]
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/agent-eval.py",
+            "--only",
+            "E69"
+          ],
+          "env": {
+            "EVAL_E69": "1"
+          },
+          "timeout": 600
+        }
+      ]
     },
-
     "explainer": {
       "what": "讲解视频（makeExplainer / ExplainerStoryboard / 合成）",
-      "checks": [{"run": ["python3", "tests/agent-eval.py", "--only", "E67"], "env": {"EVAL_E67": "1"}, "timeout": 900}]
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/agent-eval.py",
+            "--only",
+            "E67"
+          ],
+          "env": {
+            "EVAL_E67": "1"
+          },
+          "timeout": 900
+        }
+      ]
     },
-
     "explainer-batch": {
       "what": "批量成片（多来源 makeExplainer）",
-      "checks": [{"run": ["python3", "tests/agent-eval.py", "--only", "E71"], "env": {"EVAL_E71": "1"}, "timeout": 900}]
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/agent-eval.py",
+            "--only",
+            "E71"
+          ],
+          "env": {
+            "EVAL_E71": "1"
+          },
+          "timeout": 900
+        }
+      ]
     },
-
     "handoff": {
       "what": "素材互通（CreativeHandoff：截图 / 白板 / 贴图 → ImagePro / VideoPro）",
-      "checks": [{"run": ["python3", "tests/agent-eval.py", "--only", "E70"], "env": {"EVAL_E70": "1"}, "timeout": 900}]
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/agent-eval.py",
+            "--only",
+            "E70"
+          ],
+          "env": {
+            "EVAL_E70": "1"
+          },
+          "timeout": 900
+        }
+      ]
     },
-
     "dpp-board": {
       "what": "页面协议出板（DPPAdapter：一条指令从页面内容出 note + table 板）",
-      "checks": [{"run": ["python3", "tests/agent-eval.py", "--only", "E11"], "env": {"EVAL_E11": "1"}, "timeout": 600}]
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/agent-eval.py",
+            "--only",
+            "E11"
+          ],
+          "env": {
+            "EVAL_E11": "1"
+          },
+          "timeout": 600
+        }
+      ]
     },
-
     "safebrowsing": {
       "what": "钓鱼防护（SafeBrowsingStore / 导航决策点 / 警告页 / 白名单 / 过期；纯逻辑在 tests/run.sh）",
-      "checks": [{"run": ["python3", "tests/safebrowsing-e2e.py"], "timeout": 300}]
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/safebrowsing-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     },
-
     "sync-conflict": {
       "what": "同步冲突闭环（书签域）：两台设备的 LWW、冲突卡、采用本地 / 远端、审计。脚本自己起两个封闭实例（后台，不占前台）；需要本地 API 在 127.0.0.1:18090，没有时明确 SKIP",
-      "checks": [{"run": ["python3", "tests/sync-conflict-e2e.py", "--domain", "bookmarks"], "instance": "self", "timeout": 600}]
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/sync-conflict-e2e.py",
+            "--domain",
+            "bookmarks"
+          ],
+          "instance": "self",
+          "timeout": 600
+        }
+      ]
     },
-
     "sync-credentials": {
       "what": "凭据同步域（passwords / payment_cards）：两台设备的新增 / 修改 / 删除 / 冲突 / 收敛，秘密本体一致，冲突记录不含秘密。需要本地 API 在 127.0.0.1:18090；查库断言（只有密文 / 墓碑形状）需要 DATABASE_URL 与 mysql 命令行，没设时明确标跳过；纯逻辑在 tests/run.sh",
-      "checks": [{"run": ["python3", "tests/sync-conflict-e2e.py", "--domain", "passwords,payment_cards"], "instance": "self", "timeout": 900}]
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/sync-conflict-e2e.py",
+            "--domain",
+            "passwords,payment_cards"
+          ],
+          "instance": "self",
+          "timeout": 900
+        }
+      ]
     },
-
     "sync-skills": {
       "what": "技能目录同步域（agent_skills）：技能目录下的文件在两台设备间新增 / 修改 / 删除 / 冲突 / 收敛，正文一致，另一端技能加载命中。脚本自己起两个封闭实例（后台，不占前台）；需要本地 API 在 127.0.0.1:18090，没有时明确 SKIP；查库断言需要 DATABASE_URL 与 mysql 命令行；纯逻辑在 tests/run.sh",
-      "checks": [{"run": ["python3", "tests/sync-conflict-e2e.py", "--domain", "agent_skills"], "instance": "self", "timeout": 600}]
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/sync-conflict-e2e.py",
+            "--domain",
+            "agent_skills"
+          ],
+          "instance": "self",
+          "timeout": 600
+        }
+      ]
     },
-
     "sync-agent-prefs": {
       "what": "模型档案与自定义搜索引擎同步（agent_prefs 域内的按条记录）：另一台设备收到没有 Key、没有请求头的档案；修改与删除跨设备落地；库里找不到请求头、Key、名字。前置同 sync-skills",
-      "checks": [{"run": ["python3", "tests/sync-conflict-e2e.py", "--domain", "agent_prefs"], "instance": "self", "timeout": 600}]
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/sync-conflict-e2e.py",
+            "--domain",
+            "agent_prefs"
+          ],
+          "instance": "self",
+          "timeout": 600
+        }
+      ]
     },
-
     "site-js": {
       "what": "按站点禁用 JavaScript + GPC 信号（v0.8.95 件 6）：关 JS 后页面脚本不执行、executeJS 返回明确错误、恢复跟随全局后恢复；GPC 开启后新标签读到 navigator.globalPrivacyControl = true、关闭后不是 true。自起一个封闭实例（后台，不占前台）；纯逻辑在 tests/run.sh",
-      "checks": [{"run": ["python3", "tests/site-js-e2e.py"], "instance": "self", "timeout": 240}]
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/site-js-e2e.py"
+          ],
+          "instance": "self",
+          "timeout": 240
+        }
+      ]
     },
-
     "sync-promotion": {
       "what": "推广位同步域（promotion）：目标在两台设备间的新增 / 修改（updatedAt 戳）/ 删除（墓碑落盘、推完清账、远端删除不回推），重启后不复活。脚本自己起两个封闭实例（后台，不占前台）；需要本地 API 在 127.0.0.1:18090，没有时明确 SKIP；纯逻辑在 tests/run.sh",
-      "checks": [{"run": ["python3", "tests/sync-conflict-e2e.py", "--domain", "promotion"], "instance": "self", "timeout": 600}]
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/sync-conflict-e2e.py",
+            "--domain",
+            "promotion"
+          ],
+          "instance": "self",
+          "timeout": 600
+        }
+      ]
     },
-
     "focus-loan": {
       "what": "前台借用-归还（桥 POST /app/focus、/state.focus、e2e_guard.with_foreground）：后台实例借到前台、归还给借用前的应用、时长落日志、桥退出时归还。会借用前台两次、各一两秒（自起实例，不碰安装版）",
-      "checks": [{"run": ["python3", "tests/focus-loan-e2e.py"], "instance": "self", "timeout": 180}]
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/focus-loan-e2e.py"
+          ],
+          "instance": "self",
+          "timeout": 180
+        }
+      ]
     },
-
     "remote-blob": {
       "what": "远程文件中转（Mac 端接收：帧触发下载 / 解密 / 清单校验 / 落工作区 / 回执 / 离线补投；纯逻辑 RemoteBlobTransfer 在 tests/run.sh）。脚本自起一个封闭实例（后台，不占前台）当 Mac、自己当手机（tools/remote-blob-fixture.swift 独立实现线格式，swiftc 现编）；需要本地 API 在 127.0.0.1:18090 且迁移 0023 已跑，没有时明确 SKIP；服务器侧断言需要 DESIRE_REMOTE_BLOB_DIR / DATABASE_URL",
-      "checks": [{"run": ["python3", "tests/remote-blob-e2e.py"], "instance": "self", "timeout": 300}]
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/remote-blob-e2e.py"
+          ],
+          "instance": "self",
+          "timeout": 300
+        }
+      ]
     },
-
     "remote-preview": {
       "what": "产物预览与大负载（Mac 端生成：mp4 / m4a → ≤60 秒 ≤720p 片段、没有 ffmpeg 时视频退回首帧、文件夹展开、docx / xlsx 抽文；artifactRead 的图片 / PDF / 大文本经 blob 送达、超 32KB 的帧被预算护栏拦下并回错；纯逻辑 RemoteArtifactPreview 与帧预算在 tests/run.sh）。脚本自起封闭实例（后台，不占前台），经桥 /remote/dispatch 请求预览、用手机令牌把 blob 取回核对（ffprobe 量时长与分辨率）；第二阶段用 --no-ffmpeg 重启验首帧兜底。需要本地 API 127.0.0.1:18090 + ffmpeg/ffprobe + textutil + swiftc，没有时明确 SKIP",
-      "checks": [{"run": ["python3", "tests/remote-preview-e2e.py"], "instance": "self", "timeout": 600}]
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/remote-preview-e2e.py"
+          ],
+          "instance": "self",
+          "timeout": 600
+        }
+      ]
     },
-
     "whiteboard-image": {
       "what": "白板图片跨设备（v0.8.93 件 2）：图片块经账号级 blob（to=sync）同步——载荷里是 `__blob:<id>:<sha>:<mime>` 占位符，另一台设备自己下载 / 解密 / 校验 SHA-256 后回填成同一张图；单图 ≤2MB、每板 ≤4 张，超出仍是旧占位符。脚本自起两台顺序实例（后台，不占前台），需要本地 API 127.0.0.1:18090；查库断言需要 DATABASE_URL。纯逻辑（占位符 / 载荷 / apply 回填）在 tests/run.sh",
-      "checks": [{"run": ["python3", "tests/whiteboard-image-e2e.py"], "instance": "self", "timeout": 600}]
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/whiteboard-image-e2e.py"
+          ],
+          "instance": "self",
+          "timeout": 600
+        }
+      ]
     },
-
     "reminders": {
       "what": "系统提醒 / 日程工具（EventKitBridge）；准备段含下载落盘",
-      "checks": [{"run": ["python3", "tests/execution-e2e.py", "--muscle", "3,4"], "timeout": 600}]
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/execution-e2e.py",
+            "--muscle",
+            "3,4"
+          ],
+          "timeout": 600
+        }
+      ]
     },
-
     "windows": {
       "what": "新窗口 / 工作区 / 归档恢复（需要前台焦点：新窗口要成为 key 窗口）",
-      "checks": [{"run": ["python3", "tests/execution-e2e.py", "--muscle", "8,12"], "timeout": 600}]
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/execution-e2e.py",
+            "--muscle",
+            "8,12"
+          ],
+          "timeout": 600
+        }
+      ]
     },
-
     "webapp-launcher": {
       "what": "网页应用启动器（v0.8.95 件 2）：启动器 .app 结构与脚本、执行后经 desire://webapp/<id> 唤起应用窗、移除、冷启动路径（open -a <开发构建> <url> --args --data-dir=…）。自起一个封闭实例（后台，不占前台；启动器落 <dataDir>/Launchers，不碰 ~/Applications 与 /Applications）；纯逻辑在 tests/run.sh",
-      "checks": [{"run": ["python3", "tests/webapp-launcher-e2e.py"], "instance": "self", "timeout": 300}]
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/webapp-launcher-e2e.py"
+          ],
+          "instance": "self",
+          "timeout": 300
+        }
+      ]
     },
-
     "webapp-window": {
       "what": "网页应用窗口（v0.8.96 件 1）：应用窗里的下载进同一个 DownloadStore 并落 <dataDir>/downloads、站点麦克风拒绝规则生效（拒绝路径不碰 TCC）、选文件走 UploadIntent。自起一个封闭实例（后台）与本地 fixture 服务（随机端口）；窗口状态/脚本经桥 /webapps/window 与 /webapps/eval",
-      "checks": [{"run": ["python3", "tests/webapp-window-e2e.py"], "instance": "self", "timeout": 300}]
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/webapp-window-e2e.py"
+          ],
+          "instance": "self",
+          "timeout": 300
+        }
+      ]
     },
-
     "backup": {
       "what": "统一备份（v0.8.96 件 6）：播种 8 个新域（权限/站点设置/标签组/表单档案/技能/定时任务/RSS 订阅/白板）→ 导出 v2 → 新数据目录实例导入（replace）→ 逐域断言恢复；v1 归档仍可导入。自起两个封闭实例（后台）",
-      "checks": [{"run": ["python3", "tests/backup-e2e.py"], "instance": "self", "timeout": 300}]
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/backup-e2e.py"
+          ],
+          "instance": "self",
+          "timeout": 300
+        }
+      ]
     },
-
     "videopro-subtitles": {
       "what": "自动字幕（v0.8.95 件 4 / v0.8.96 件 3–5）：mock 转写片段 → 字幕条 → 时间线 → 导出 SRT 内容/时间戳；双语轨按轨导出与列表编辑（合并/拆分/改时间/删除/改名）；字幕端上翻译（假引擎 → 新译轨）；转写假任务进度与取消；讲解视频字幕进工程（captions 开/关）；真转写在语言包未安装时明确失败并说明原因（不弹 TCC、不自动下载）。自起一个封闭实例（后台，不占前台）；纯逻辑（SubtitleCueBuilder / SubtitleEditingCore / SubtitleTranslationCore / SubtitleTiming）在 tests/run.sh",
-      "checks": [{"run": ["python3", "tests/videopro-subtitles-e2e.py"], "instance": "self", "timeout": 600}]
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/videopro-subtitles-e2e.py"
+          ],
+          "instance": "self",
+          "timeout": 600
+        }
+      ]
     },
-
     "videopro": {
       "what": "VideoPro 命令面与导出",
-      "checks": [{"run": ["python3", "tests/video-pro-e2e.py"], "timeout": 900}]
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-pro-e2e.py"
+          ],
+          "timeout": 900
+        }
+      ]
     },
-
     "imagepro": {
       "what": "ImagePro 编辑器命令面（合成事件需要前台，--allow-inactive 下跳过；自起实例）",
-      "checks": [{"run": ["python3", "tests/imagepro-e2e.py", "--section", "tools", "--allow-inactive"], "instance": "self", "timeout": 900}]
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/imagepro-e2e.py",
+            "--section",
+            "tools",
+            "--allow-inactive"
+          ],
+          "instance": "self",
+          "timeout": 900
+        }
+      ]
     },
-
     "update-real": {
       "what": "真实发布包演练（v0.8.95 件 3，选择加入）：下载真实 v0.8.93/v0.8.94 资产并核对 SHASUMS；用客户端回放器（UpdateDeltaApplier）在真实 CI 差量包上回放并对齐逐文件指纹；真实签名 v0.8.94 隔离副本识别真实差量资产、异证书包被拒。需要联网（GitHub）与本地签名身份；默认不跑",
-      "checks": [{"run": ["python3", "tests/update-real-e2e.py"], "instance": "self", "timeout": 1800}]
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/update-real-e2e.py"
+          ],
+          "instance": "self",
+          "timeout": 1800
+        }
+      ]
     },
-
     "update": {
       "what": "应用内更新链路：版本判定（同版不重装、旧版不降级）、架构资产匹配、坏哈希/坏签名拒绝、替换后重签名校验与带 --data-dir/--automation 重启（假 Release feed + 隔离副本，自起后台实例，绝不动 /Applications）",
-      "checks": [{"run": ["python3", "tests/update-e2e.py"], "instance": "self", "timeout": 600}]
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/update-e2e.py"
+          ],
+          "instance": "self",
+          "timeout": 600
+        }
+      ]
     },
-
     "full": {
       "what": "190 全量（约 15 分钟）——只在用户点名时跑",
-      "checks": [{"run": ["bash", "tests/run-190.sh"], "instance": "self", "timeout": 1800}]
+      "checks": [
+        {
+          "run": [
+            "bash",
+            "tests/run-190.sh"
+          ],
+          "instance": "self",
+          "timeout": 1800
+        }
+      ]
+    },
+    "download-resume": {
+      "what": "下载跨重启续传：暂停 → 退出 → 同 dataDir 重启 → 恢复 → SHA-256（脚本自行重启实例）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/download-resume-e2e.py"
+          ],
+          "timeout": 600
+        }
+      ]
     }
   }
 }

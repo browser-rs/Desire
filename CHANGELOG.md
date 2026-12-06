@@ -1,4 +1,8 @@
 ## [Unreleased]
+### Added
+
+- Rust downloads now resume across a relaunch: pausing writes a checkpoint (URL, temp path, total size, segment count), quitting keeps the partial files, and resuming continues from the bytes already on disk instead of starting over. If the file changed size while paused, the download restarts cleanly; cancelling or completing removes the checkpoint and parts. New `download-resume` E2E restarts a hermetic instance to prove it.
+
 ### Fixed
 
 - What's New is now a structured per-version catalog: the sheet lists every release since the last seen version (so skipped versions are not lost), and `scripts/release.sh` refuses to ship unless the version being released has at least three highlights. v0.8.97 shipped with the previous version's highlights; the 0.8.98 sheet includes the 0.8.97 items for anyone who skipped it.

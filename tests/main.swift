@@ -18222,6 +18222,16 @@ do {
           (LocalProxySettings(enabled: true, preset: .slow3G).payload["throttle"]
             as? [String: Any])?["hosts"] == nil)
 
+    // Rust 下载续传检查点（v0.8.98）：编解码往返与版本字段。
+    let checkpoint = RustDownloadCheckpoint(url: "https://example.com/f.zip",
+                                            path: "/tmp/f.zip", total: 1234, connections: 4)
+    if let data = try? JSONEncoder().encode(checkpoint),
+       let decoded = try? JSONDecoder().decode(RustDownloadCheckpoint.self, from: data) {
+        check("下载续传检查点：编解码往返", decoded == checkpoint && decoded.version == 1)
+    } else {
+        check("下载续传检查点：编解码往返", false)
+    }
+
     // What's New（v0.8.98）：按版本结构化——版本唯一、新→旧、每条至少 3 条亮点。
     let whatsNew = WhatsNewCatalog.releases
     check("What's New：至少 3 个版本记录", whatsNew.count >= 3)

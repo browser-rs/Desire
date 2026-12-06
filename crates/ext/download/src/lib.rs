@@ -21,6 +21,8 @@ use sha2::{Digest, Sha256};
 const RUN: u8 = 0;
 const PAUSE: u8 = 1;
 const CANCEL: u8 = 2;
+/// 应用退出（stdin EOF）：停止但**保留**分片，供下次启动续传。
+const SHUTDOWN: u8 = 3;
 
 const DEFAULT_CONNECTIONS: usize = 4;
 const DEFAULT_MIN_SEGMENT: u64 = 1024 * 1024;
@@ -49,7 +51,9 @@ impl Extension for Download {
               "port": {"type": "integer"}
             }
           },
-          "expectedSha256": {"type": "string", "description": "fail if the finished file does not match"}
+          "expectedSha256": {"type": "string", "description": "fail if the finished file does not match"},
+          "keepPartial": {"type": "boolean", "description": "resume from existing <path>.partN files (cross-restart resume)"},
+          "expectedTotal": {"type": "integer", "description": "total size from the previous run; a mismatch restarts from scratch"}
         },
         "required": ["url", "path"]
       }),
@@ -85,7 +89,8 @@ impl Extension for Download {
         match message.get("control").and_then(Value::as_str) {
           Some("pause") => state.store(PAUSE, Ordering::SeqCst),
           Some("resume") => state.store(RUN, Ordering::SeqCst),
-          Some("cancel") | Some("shutdown") => state.store(CANCEL, Ordering::SeqCst),
+          Some("cancel") => state.store(CANCEL, Ordering::SeqCst),
+          Some("shutdown") => state.store(SHUTDOWN, Ordering::SeqCst),
           _ => {}
         }
       }
@@ -126,6 +131,10 @@ struct DownloadSpec {
   headers: Vec<(String, String)>,
   proxy: Option<Value>,
   expected_sha256: Option<String>,
+  /// 保留已有 `<path>.partN`，从文件长度续传（跨重启恢复）。
+  keep_partial: bool,
+  /// 上次看到的总大小；与本次探测不一致 = 资源变了，清分片从头下。
+  expected_total: Option<u64>,
 }
 
 impl DownloadSpec {
@@ -189,6 +198,14 @@ impl DownloadSpec {
         .and_then(Value::as_str)
         .filter(|value| !value.is_empty())
         .map(str::to_string),
+      keep_partial: args
+        .get("keepPartial")
+        .and_then(Value::as_bool)
+        .unwrap_or(false),
+      expected_total: args
+        .get("expectedTotal")
+        .and_then(Value::as_u64)
+        .filter(|value| *value > 0),
     })
   }
 }
@@ -218,6 +235,9 @@ async fn transfer(
   if state.load(Ordering::SeqCst) == CANCEL {
     return Ok(json!({"cancelled": true}));
   }
+  if state.load(Ordering::SeqCst) == SHUTDOWN {
+    return Ok(json!({"shutdown": true, "kept": true}));
+  }
   if let Some(parent) = Path::new(&spec.path).parent() {
     let _ = fs::create_dir_all(parent);
   }
@@ -230,6 +250,31 @@ async fn transfer(
   } else {
     vec![(0, total - 1)]
   };
+  let parts: Vec<PathBuf> = (0..segments.len())
+    .map(|index| part_path(&spec.path, index))
+    .collect();
+
+  // 续传：总大小与上次不一致、或分片长度越界 → 清掉重下（宁可重下，不拼错文件）。
+  let mut restarted = false;
+  if let Some(expected) = spec.expected_total
+    && expected != total
+  {
+    restarted = true;
+  }
+  let keep = spec.keep_partial && !restarted && parts_valid(&parts, &segments);
+  if !keep {
+    for part in &parts {
+      let _ = fs::remove_file(part);
+    }
+    if spec.keep_partial && spec.expected_total.is_some() {
+      restarted = true;
+    }
+  }
+  // 续传时进度从"盘上已有的字节"起算，而不是 0（否则行会先跳回 0 再爬）。
+  let initial: u64 = parts
+    .iter()
+    .map(|part| fs::metadata(part).map(|meta| meta.len()).unwrap_or(0))
+    .sum();
   emit(
     events,
     "meta",
@@ -238,17 +283,12 @@ async fn transfer(
       "segments": segments.len(),
       "supportsRange": probe.supports_range,
       "resumable": probe.supports_range,
+      "restarted": restarted,
+      "received": initial,
     }),
   );
 
-  let parts: Vec<PathBuf> = (0..segments.len())
-    .map(|index| part_path(&spec.path, index))
-    .collect();
-  for part in &parts {
-    let _ = fs::remove_file(part);
-  }
-
-  let received = Arc::new(AtomicU64::new(0));
+  let received = Arc::new(AtomicU64::new(initial));
   let started = Instant::now();
   let mut paused = false;
 
@@ -257,6 +297,9 @@ async fn transfer(
       if state.load(Ordering::SeqCst) == CANCEL {
         cleanup(&parts, &spec.path);
         return Ok(json!({"cancelled": true}));
+      }
+      if state.load(Ordering::SeqCst) == SHUTDOWN {
+        return Ok(json!({"shutdown": true, "kept": true}));
       }
       let outcomes = download_round(
         &client, spec, &segments, &parts, state, &received, events, total,
@@ -273,6 +316,9 @@ async fn transfer(
         .iter()
         .any(|outcome| matches!(outcome, Outcome::Cancelled))
       {
+        if state.load(Ordering::SeqCst) == SHUTDOWN {
+          return Ok(json!({"shutdown": true, "kept": true}));
+        }
         cleanup(&parts, &spec.path);
         return Ok(json!({"cancelled": true}));
       }
@@ -290,6 +336,9 @@ async fn transfer(
           if state.load(Ordering::SeqCst) == CANCEL {
             cleanup(&parts, &spec.path);
             return Ok(json!({"cancelled": true}));
+          }
+          if state.load(Ordering::SeqCst) == SHUTDOWN {
+            return Ok(json!({"shutdown": true, "kept": true}));
           }
           if state.load(Ordering::SeqCst) == RUN {
             break;
@@ -326,6 +375,7 @@ async fn transfer(
     "segments": segments.len(),
     "elapsedMs": started.elapsed().as_millis() as u64,
     "paused": paused,
+    "restarted": restarted,
   });
   emit(events, "done", result.clone());
   Ok(result)
@@ -337,8 +387,11 @@ struct Probe {
 }
 
 async fn probe(client: &reqwest::Client, spec: &DownloadSpec) -> Result<Probe, ExtError> {
+  // 探测只取头部：显式短连接，避免把"未读 body"的连接放回池里，
+  // 下一个请求复用时会读到残留字节（IncompleteMessage，v0.8.98 实测）。
   let response = request(client, spec)
     .header(reqwest::header::RANGE, "bytes=0-0")
+    .header(reqwest::header::CONNECTION, "close")
     .send()
     .await
     .map_err(|error| request_error(&error))?;
@@ -483,7 +536,7 @@ async fn segment_worker(
   let mut stream = response.bytes_stream();
   while let Some(chunk) = stream.next().await {
     let current = state.load(Ordering::SeqCst);
-    if current == CANCEL {
+    if current == CANCEL || current == SHUTDOWN {
       return Outcome::Cancelled;
     }
     if current == PAUSE {
@@ -537,6 +590,14 @@ fn hex(bytes: &[u8]) -> String {
     let _ = write!(out, "{byte:02x}");
   }
   out
+}
+
+/// 现有分片是否还能接着用：每个分片长度不超过对应区间的长度。
+fn parts_valid(parts: &[PathBuf], segments: &[(u64, u64)]) -> bool {
+  parts.iter().zip(segments).all(|(part, (start, end))| {
+    let length = fs::metadata(part).map(|meta| meta.len()).unwrap_or(0);
+    length <= end - start + 1
+  })
 }
 
 fn part_path(path: &str, index: usize) -> PathBuf {
@@ -783,6 +844,17 @@ mod tests {
     min_segment: u64,
     controls: Vec<(std::time::Duration, Value)>,
   ) -> (Result<Value, ExtError>, Vec<(String, Value)>) {
+    run_with_controls_extra(url, path, connections, min_segment, controls, json!({}))
+  }
+
+  fn run_with_controls_extra(
+    url: &str,
+    path: &str,
+    connections: usize,
+    min_segment: u64,
+    controls: Vec<(std::time::Duration, Value)>,
+    extra: Value,
+  ) -> (Result<Value, ExtError>, Vec<(String, Value)>) {
     let (control_tx, control_rx) = mpsc::channel();
     let sender = control_tx.clone();
     std::thread::spawn(move || {
@@ -797,16 +869,18 @@ mod tests {
     };
     let events = Arc::new(Mutex::new(Vec::new()));
     let mut sink = Collector(events.clone());
-    let result = Download.call_streaming(
-      &ctx,
-      json!({
-        "url": url,
-        "path": path,
-        "connections": connections,
-        "minSegmentBytes": min_segment,
-      }),
-      &mut sink,
-    );
+    let mut args = json!({
+      "url": url,
+      "path": path,
+      "connections": connections,
+      "minSegmentBytes": min_segment,
+    });
+    if let (Some(target), Some(extra)) = (args.as_object_mut(), extra.as_object()) {
+      for (key, value) in extra {
+        target.insert(key.clone(), value.clone());
+      }
+    }
+    let result = Download.call_streaming(&ctx, args, &mut sink);
     drop(control_tx);
     let events = events.lock().unwrap().clone();
     (result, events)
@@ -981,6 +1055,90 @@ mod tests {
     drop(control_tx);
     assert!(result.is_err(), "{result:?}");
     assert!(!path.exists());
+    let _ = fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn shutdown_keeps_parts_and_resume_finishes() {
+    let content = body(512 * 1024);
+    let total = content.len() as u64;
+    let port = serve_slow(content.clone());
+    let dir = std::env::temp_dir().join(format!("desire-download-resume-{}", std::process::id()));
+    let _ = fs::create_dir_all(&dir);
+    let path = dir.join("resume.bin");
+    let url = format!("http://127.0.0.1:{port}/file.bin");
+
+    // 第一次：下到一半收到 shutdown（应用退出）——分片必须保留。
+    let (first, _) = run_with_controls(
+      &url,
+      path.to_str().unwrap(),
+      2,
+      64 * 1024,
+      vec![(
+        std::time::Duration::from_millis(80),
+        json!({"control": "shutdown"}),
+      )],
+    );
+    let first = first.expect("shutdown result");
+    assert_eq!(first["shutdown"], json!(true), "{first}");
+    let kept: u64 = (0..2)
+      .map(|index| {
+        fs::metadata(part_path(path.to_str().unwrap(), index))
+          .map(|meta| meta.len())
+          .unwrap_or(0)
+      })
+      .sum();
+    assert!(kept > 0, "shutdown must keep partial files");
+
+    // 第二次：keepPartial + 上次总大小 → 从分片长度续传并完成。
+    let (second, _) = run_with_controls_extra(
+      &url,
+      path.to_str().unwrap(),
+      2,
+      64 * 1024,
+      vec![],
+      json!({"keepPartial": true, "expectedTotal": total}),
+    );
+    let second = second.expect("resume result");
+    assert_eq!(second["restarted"], json!(false), "{second}");
+    assert_eq!(fs::read(&path).expect("file"), content);
+    assert_eq!(second["sha256"].as_str(), Some(sha256(&content).as_str()));
+    let _ = fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn expected_total_mismatch_restarts_from_scratch() {
+    let content = body(512 * 1024);
+    let port = serve_slow(content.clone());
+    let dir = std::env::temp_dir().join(format!("desire-download-restart-{}", std::process::id()));
+    let _ = fs::create_dir_all(&dir);
+    let path = dir.join("restart.bin");
+    let url = format!("http://127.0.0.1:{port}/file.bin");
+
+    let (first, _) = run_with_controls(
+      &url,
+      path.to_str().unwrap(),
+      2,
+      64 * 1024,
+      vec![(
+        std::time::Duration::from_millis(80),
+        json!({"control": "shutdown"}),
+      )],
+    );
+    assert_eq!(first.expect("shutdown")["shutdown"], json!(true));
+
+    // 上次总大小对不上（资源变了）：清分片从头下，最终文件仍正确。
+    let (second, _) = run_with_controls_extra(
+      &url,
+      path.to_str().unwrap(),
+      2,
+      64 * 1024,
+      vec![],
+      json!({"keepPartial": true, "expectedTotal": 999_999}),
+    );
+    let second = second.expect("restart result");
+    assert_eq!(second["restarted"], json!(true), "{second}");
+    assert_eq!(fs::read(&path).expect("file"), content);
     let _ = fs::remove_dir_all(&dir);
   }
 

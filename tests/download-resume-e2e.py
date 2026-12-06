@@ -1,17 +1,11 @@
 #!/usr/bin/env python3
-"""普通下载跨重启续传的端到端（v0.8.80 批 1-④）。
+"""下载跨重启续传 E2E（v0.8.98）：暂停 → 退出 → 同 dataDir 重启 → 恢复 → 校验。
 
-流程：开始一个限速的大文件下载 → 暂停（URLSession 产生 resumeData 并落盘）→
-优雅退出 → 重启同一构建/同一数据目录 → 恢复暂停行 → 完成；断言服务器收到
-**从中间偏移开始**的 Range 请求、产物字节数完整、resume 文件已清理。
-
-下载走 URLSession（不经过 WebKit），**不需要实例在前台**。
-
-前置：封闭实例（tools/launch-hermetic.sh）；可用 --app 指定重启用的 Desire.app。
-用法：python3 tests/download-resume-e2e.py [--base http://127.0.0.1:8799] [--app /path/Desire.app]
+前置：应用以 --automation 运行（封闭实例；脚本会读取 /state.startup.dataDir）。
+脚本会经桥退出实例，再用 tools/launch-hermetic.sh <dataDir> 重启同一个实例。
+不联网、不占前台。用法：python3 tests/download-resume-e2e.py
 """
-import argparse
-import glob
+import hashlib
 import http.server
 import json
 import os
@@ -21,223 +15,160 @@ import threading
 import time
 import urllib.request
 
-PORT = 8901
-TOTAL = 6 * 1024 * 1024
-CHUNK = 64 * 1024
-DELAY = 0.03
-checks = []
-STATE = {"ranges": [], "served": 0}
+BASE = os.environ.get("DESIRE_BASE", "http://127.0.0.1:8799")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+res = []
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
-def ok(label, cond, detail=""):
-    checks.append((label, bool(cond)))
-    print(("✓ " if cond else "✗ ") + label + ("" if cond or not detail else f" — {detail}"))
+def call(path, payload=None, timeout=30):
+    data = json.dumps(payload).encode() if payload is not None else None
+    request = urllib.request.Request(BASE + path, data=data,
+                                     headers={"Content-Type": "application/json"})
+    with opener.open(request, timeout=timeout) as response:
+        return json.load(response)
 
 
-def br(base, method, path, body=None, timeout=30):
-    data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(base + path, data=data, method=method,
-                                 headers={"Content-Type": "application/json"} if data else {})
-    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode())
+def check(name, ok, detail=""):
+    res.append((name, bool(ok)))
+    print(("PASS " if ok else "FAIL ") + name + (" — " + str(detail) if detail else ""))
 
 
-def wait_bridge(base, timeout=60):
+def wait_bridge(timeout=60):
     deadline = time.time() + timeout
     while time.time() < deadline:
         try:
-            return br(base, "GET", "/state", timeout=3)
+            with opener.open(BASE + "/state", timeout=2) as response:
+                state = json.load(response)
+            if state.get("tabs") is not None:
+                return state
         except Exception:
-            time.sleep(0.5)
+            pass
+        time.sleep(0.5)
     return None
 
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from e2e_guard import pids_with_data_dir
-
-
-def instance_pids(data_dir):
-    """命令行里带 `--data-dir=<data_dir>` 的进程：只认回自己起的那个实例。"""
-    return pids_with_data_dir(data_dir)
-
-
-def app_bundle(explicit):
-    if explicit:
-        return explicit
-    hits = sorted(glob.glob(os.path.expanduser(
-        "~/Library/Developer/Xcode/DerivedData/Desire-*/Build/Products/Debug/Desire.app")))
-    return hits[-1] if hits else None
-
-
-class Handler(http.server.BaseHTTPRequestHandler):
-    def log_message(self, *args):
-        pass
-
-    def do_GET(self):
-        path = self.path.split("?")[0]
-        if path == "/stats":
-            body = json.dumps(STATE).encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-            return
-        start = 0
-        header = self.headers.get("Range")
-        if header and header.startswith("bytes="):
-            try:
-                start = int(header.split("=", 1)[1].split("-", 1)[0])
-            except ValueError:
-                start = 0
-        STATE["ranges"].append(start)
-        if start > 0:
-            self.send_response(206)
-            self.send_header("Content-Range", f"bytes {start}-{TOTAL - 1}/{TOTAL}")
-        else:
-            self.send_response(200)
-        remaining = TOTAL - start
-        self.send_header("Content-Length", str(remaining))
-        self.send_header("Accept-Ranges", "bytes")
-        # URLSession 生成 resumeData 需要**验证器**（ETag / Last-Modified 至少一个）：
-        # 没有它们时 cancel(byProducingResumeData:) 直接给 nil（实测）。
-        self.send_header("ETag", '"resume-e2e-v1"')
-        self.send_header("Last-Modified", "Wed, 01 Jan 2025 00:00:00 GMT")
-        self.send_header("Content-Type", "application/octet-stream")
-        self.end_headers()
-        chunk = b"x" * CHUNK
-        while remaining > 0:
-            n = min(CHUNK, remaining)
-            try:
-                self.wfile.write(chunk[:n])
-                self.wfile.flush()
-            except (BrokenPipeError, ConnectionResetError):
-                return
-            remaining -= n
-            STATE["served"] += n
-            time.sleep(DELAY)
-
-
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--base", default="http://127.0.0.1:8799")
-    parser.add_argument("--app", default=None)
-    args = parser.parse_args()
-    base = args.base
-
-    state = wait_bridge(base, 5)
-    if not state:
-        print("✗ 桥不可达——先用 tools/launch-hermetic.sh 启动封闭实例")
+    state = wait_bridge(10)
+    if state is None:
+        print("app is not running with --automation")
         return 2
     startup = state.get("startup") or {}
-    if not (startup.get("dataDir") and startup.get("prefs") == "isolated" and startup.get("secrets") == "file"):
-        print("✗ 需要封闭实例（dataDir / prefs=isolated / secrets=file）")
-        return 2
-    data_dir = startup["dataDir"]
-    app = app_bundle(args.app)
-    if not app or not os.path.isdir(app):
-        print("✗ 找不到用于重启的构建（--app 指定 Desire.app）")
+    data_dir = startup.get("dataDir") or ""
+    if not data_dir or startup.get("prefs") != "isolated":
+        print("refusing: not a hermetic instance (startup=%r)" % startup)
         return 2
 
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    body = b"r" * (4 * 1024 * 1024)
+    expected_sha = hashlib.sha256(body).hexdigest()
+
+    class Fixture(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            range_header = self.headers.get("Range")
+            start, end = 0, len(body) - 1
+            if range_header and range_header.startswith("bytes="):
+                first, _, last = range_header[6:].partition("-")
+                start = int(first)
+                end = min(int(last), end) if last else end
+            chunk = body[start:end + 1]
+            self.send_response(206 if range_header else 200)
+            if range_header:
+                self.send_header("Content-Range",
+                                 "bytes %d-%d/%d" % (start, end, len(body)))
+            self.send_header("Content-Length", str(len(chunk)))
+            self.end_headers()
+            for piece in [chunk[i:i + 16384] for i in range(0, len(chunk), 16384)]:
+                try:
+                    self.wfile.write(piece)
+                    self.wfile.flush()
+                except Exception:
+                    return
+                time.sleep(0.03)
+
+        def log_message(self, *args):  # noqa: D401
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Fixture)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    tag = f"{int(time.time()) % 100000}"
-    url = f"http://127.0.0.1:{PORT}/desire-resume-e2e-{tag}.bin"
+    url = "http://127.0.0.1:%d/slow.bin" % server.server_address[1]
     row_id = None
-    file_path = None
     try:
-        br(base, "POST", "/downloads/start", {"url": url})
-        deadline = time.time() + 20
+        call("/downloads/schedule", {"url": url, "inSeconds": 0}, timeout=15)
         row = None
-        while time.time() < deadline:
-            rows = br(base, "GET", "/downloads").get("downloads", [])
-            row = next((r for r in rows if url in (r.get("source") or "")
-                        or f"desire-resume-e2e-{tag}" in (r.get("file") or "")), None)
-            if row and row.get("bytes", 0) > 512 * 1024:
-                break
-            time.sleep(0.2)
-        row_id = (row or {}).get("id")
-        ok("下载：已经开始并有进度", bool(row_id) and (row or {}).get("bytes", 0) > 0,
-           json.dumps(row, ensure_ascii=False)[:300])
-
-        br(base, "POST", "/downloads/pause", {"id": row_id})
-        resume_file = os.path.join(data_dir, "download-resume", f"{row_id}.resume")
-        deadline = time.time() + 8
-        size = 0
-        while time.time() < deadline:
-            if os.path.isfile(resume_file):
-                size = os.path.getsize(resume_file)
-                if size > 0:
-                    break
-            time.sleep(0.2)
-        ok("暂停：resumeData 已落盘（跨重启的凭据）", size > 0, f"{resume_file} size={size}")
-        paused_row = next((r for r in br(base, "GET", "/downloads").get("downloads", [])
-                           if r.get("id") == row_id), {})
-        ok("暂停：行状态为已暂停", paused_row.get("paused") is True, json.dumps(paused_row)[:200])
-        paused_bytes = int(paused_row.get("bytes") or 0)
-
-        try:
-            br(base, "POST", "/app/quit", timeout=10)
-        except Exception:
-            pass
-        deadline = time.time() + 30
-        while time.time() < deadline and instance_pids(data_dir):
-            time.sleep(0.5)
-        ok("退出：进程已优雅退出", not instance_pids(data_dir))
-
-        subprocess.run(["open", "-g", app, "--args", "--automation", f"--data-dir={data_dir}"], check=True)
-        state2 = wait_bridge(base, 60)
-        ok("重启：桥回来了", state2 is not None)
-        ok("重启：仍是封闭实例",
-           bool(state2) and (state2.get("startup") or {}).get("dataDir") == data_dir
-           and (state2.get("startup") or {}).get("prefs") == "isolated")
-
-        rows2 = br(base, "GET", "/downloads").get("downloads", [])
-        restored = next((r for r in rows2 if r.get("id") == row_id), None)
-        ok("重启：暂停行还在（同一 id）", restored is not None and restored.get("paused") is True,
-           json.dumps(restored, ensure_ascii=False)[:300])
-        ok("重启：已下进度保留", int((restored or {}).get("bytes") or 0) >= paused_bytes,
-           f"before={paused_bytes} after={(restored or {}).get('bytes')}")
-
-        STATE["ranges"].clear()
-        br(base, "POST", "/downloads/resume", {"id": row_id})
-        deadline = time.time() + 90
-        final = None
-        while time.time() < deadline:
-            final = next((r for r in br(base, "GET", "/downloads").get("downloads", [])
-                          if r.get("id") == row_id), None)
-            if final and final.get("state") in ("completed", "failed"):
-                break
+        for _ in range(60):
             time.sleep(0.4)
-        ok("续传：任务完成", (final or {}).get("state") == "completed",
-           json.dumps(final, ensure_ascii=False)[:300])
-        ok("续传：服务器收到从中间偏移开始的 Range 请求",
-           any(start >= max(1, paused_bytes // 2) for start in STATE["ranges"]),
-           f"ranges={STATE['ranges'][:5]} paused={paused_bytes}")
-        file_path = (final or {}).get("path")
-        if file_path and os.path.isfile(file_path):
-            ok("续传：产物字节数完整", os.path.getsize(file_path) == TOTAL,
-               f"{os.path.getsize(file_path)} vs {TOTAL}")
-        else:
-            ok("续传：产物落盘", False, str(file_path))
-        ok("续传：resume 文件已清理", not os.path.isfile(resume_file))
-    finally:
+            rows = call("/downloads", timeout=15).get("downloads") or []
+            row = next((item for item in rows if item.get("source") == url), None)
+            if row and row.get("bytes", 0) > 300_000:
+                break
+        check("下载进行中", row is not None and row.get("state") == "inProgress", row)
+        if not row:
+            return 1
+        row_id = row["id"]
+        call("/downloads/pause", {"id": row_id}, timeout=15)
+        time.sleep(1.5)  # 让暂停落盘（checkpoint 同步写、历史 500ms 防抖）
+        row = next((item for item in call("/downloads").get("downloads") or []
+                    if item.get("id") == row_id), None)
+        check("已暂停", row is not None and row.get("paused") is True, row)
+        paused_bytes = (row or {}).get("bytes", 0)
+        check("暂停时有进度", paused_bytes > 0, paused_bytes)
+
         try:
-            if row_id:
-                br(base, "POST", "/downloads/remove", {"id": row_id})
+            call("/app/quit", {}, timeout=10)
         except Exception:
-            pass
-        if file_path and "desire-resume-e2e" in file_path:
+            pass  # 连接在退出时被关闭是正常的
+        deadline = time.time() + 30
+        while time.time() < deadline:
             try:
-                os.remove(file_path)
-            except OSError:
-                pass
+                opener.open(BASE + "/state", timeout=1).read()
+            except Exception:
+                break
+            time.sleep(0.3)
+        subprocess.run(["bash", os.path.join(ROOT, "tools/launch-hermetic.sh"), data_dir],
+                       capture_output=True, timeout=120)
+        state = wait_bridge(60)
+        check("实例已重启", state is not None, state is not None)
+
+        row = None
+        for _ in range(20):
+            rows = call("/downloads", timeout=15).get("downloads") or []
+            row = next((item for item in rows if item.get("id") == row_id), None)
+            if row:
+                break
+            time.sleep(0.5)
+        check("重启后暂停行还在", row is not None and row.get("paused") is True, row)
+        if not row:
+            return 1
+
+        call("/downloads/resume", {"id": row_id}, timeout=15)
+        min_seen = paused_bytes
+        completed = None
+        for _ in range(100):
+            time.sleep(0.3)
+            current = next((item for item in call("/downloads").get("downloads") or []
+                            if item.get("id") == row_id), None)
+            if current:
+                min_seen = min(min_seen, current.get("bytes", 0))
+                if current.get("state") == "completed":
+                    completed = current
+                    break
+        # 允许一拍的抖动，但不允许回到 0（回到 0 = 从头下了）。
+        check("恢复后字节未回到 0（从断点继续）",
+              min_seen >= paused_bytes - 16 * 1024, (paused_bytes, min_seen))
+        check("完成后 SHA-256 一致",
+              completed is not None and completed.get("sha256") == expected_sha,
+              (completed or {}).get("sha256"))
+        if completed and completed.get("path"):
+            with open(completed["path"], "rb") as handle:
+                check("文件内容一致", handle.read() == body)
+            call("/downloads/remove", {"id": row_id}, timeout=15)
+    finally:
         server.shutdown()
 
-    passed = sum(1 for _, cond in checks if cond)
-    print("\n普通下载跨重启续传：%d/%d 通过" % (passed, len(checks)))
-    return 0 if passed == len(checks) else 1
+    failed = [item for item in res if not item[1]]
+    print("\nRESULT %d/%d" % (len(res) - len(failed), len(res)))
+    return 0 if not failed else 1
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())

@@ -40,6 +40,15 @@ class DownloadStore: ObservableObject {
     private static func resumeFile(_ id: UUID) -> URL {
         resumeDirectory.appendingPathComponent("\(id.uuidString).resume")
     }
+    /// Rust 引擎的临时下载路径（跨重启稳定，续传依赖它）。
+    private static func rustTempPath(_ id: UUID) -> URL {
+        FileManager.default.temporaryDirectory
+            .appendingPathComponent("desire-download-\(id.uuidString).tmp")
+    }
+    /// Rust 引擎的续传检查点（暂停时写，完成/取消/删除时清）。
+    private static func checkpointFile(_ id: UUID) -> URL {
+        resumeDirectory.appendingPathComponent("\(id.uuidString).json")
+    }
     /// Active URLSession download tasks keyed by DownloadItem.id, so
     /// pause/resume can actually suspend/resume the network transfer.
     private var activeTasks: [UUID: URLSessionDownloadTask] = [:]
@@ -351,6 +360,10 @@ class DownloadStore: ObservableObject {
         guard let i = downloads.firstIndex(where: { $0.id == id }), downloads[i].isPaused else { return }
         if rustDownloads[id] != nil {
             performResume(id: id)
+            return
+        }
+        if let checkpoint = downloads[i].rustCheckpoint {
+            startRustResume(itemId: id, checkpoint: checkpoint)
             return
         }
         // Webview pause is a resume-data checkpoint that lands asynchronously.
@@ -908,6 +921,7 @@ class DownloadStore: ObservableObject {
     func remove(id: UUID) {
         pendingResumeIDs.remove(id)
         try? FileManager.default.removeItem(at: Self.resumeFile(id))
+        try? FileManager.default.removeItem(at: Self.checkpointFile(id))
         if let item = downloads.first(where: { $0.id == id }), item.state == .inProgress {
             item.cancel?()
         }
@@ -962,13 +976,27 @@ class DownloadStore: ObservableObject {
                 downloads[index].resumeData = data
             }
         }
+        // Rust 引擎的暂停行：检查点里有临时路径/总大小/分段数，恢复时直接续传。
+        for index in downloads.indices where downloads[index].isPaused && downloads[index].state == .inProgress {
+            let file = Self.checkpointFile(downloads[index].id)
+            if let data = try? Data(contentsOf: file),
+               let checkpoint = try? JSONDecoder().decode(RustDownloadCheckpoint.self, from: data) {
+                downloads[index].rustCheckpoint = checkpoint
+                downloads[index].rustConnections = checkpoint.connections
+            }
+        }
         guard let files = try? fm.contentsOfDirectory(at: Self.resumeDirectory, includingPropertiesForKeys: nil) else { return }
-        for file in files where file.pathExtension == "resume" {
+        for file in files where file.pathExtension == "resume" || file.pathExtension == "json" {
             guard let id = UUID(uuidString: file.deletingPathExtension().lastPathComponent) else {
                 try? fm.removeItem(at: file)
                 continue
             }
-            let keep = downloads.contains { $0.id == id && $0.state == .inProgress && $0.isPaused && $0.portableResume }
+            let keep: Bool
+            if file.pathExtension == "resume" {
+                keep = downloads.contains { $0.id == id && $0.state == .inProgress && $0.isPaused && $0.portableResume }
+            } else {
+                keep = downloads.contains { $0.id == id && $0.state == .inProgress && $0.isPaused }
+            }
             if !keep {
                 try? fm.removeItem(at: file)
             }
@@ -1181,25 +1209,35 @@ class DownloadStore: ObservableObject {
         }
     }
 
-    private func startRustDownload(itemId: UUID, sourceURL: URL) async {
-        guard downloads.contains(where: { $0.id == itemId }) else { return }
+    private func startRustDownload(itemId: UUID, sourceURL: URL,
+                                   resume: RustDownloadCheckpoint? = nil) async {
+        guard let index = downloads.firstIndex(where: { $0.id == itemId }) else { return }
         guard let info = await SidecarClient.info(), info.supports("download") else {
             Log.downloads.info("rust engine unavailable; falling back to URLSession")
             rustEngineDisabled = true
             attachURLSessionTask(itemID: itemId, sourceURL: sourceURL, resumeData: nil)
             return
         }
-        let temp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("desire-download-\(itemId.uuidString).tmp")
+        let temp = resume.map { URL(fileURLWithPath: $0.path) } ?? Self.rustTempPath(itemId)
+        var connections = resume?.connections ?? 4
         var args: [String: Any] = ["url": sourceURL.absoluteString, "path": temp.path]
         if let port = LocalProxyEndpoint.current {
             // 本地代理按连接计节流：走它时单连接，避免 N 段把带宽放大 N 倍。
+            // 续传沿用检查点里的连接数（分片边界必须一致）。
             args["proxy"] = ["kind": "http", "host": "127.0.0.1", "port": port]
-            args["connections"] = 1
+            if resume == nil { connections = 1 }
         } else if ProxyEnvironment.current.isValid {
             let proxy = ProxyEnvironment.current
             args["proxy"] = ["kind": proxy.kind.rawValue,
                              "host": proxy.trimmedHost, "port": proxy.port]
+        }
+        args["connections"] = connections
+        downloads[index].rustConnections = connections
+        if let resume {
+            args["keepPartial"] = true
+            if resume.total > 0 {
+                args["expectedTotal"] = resume.total
+            }
         }
         do {
             let service = try await SidecarClient.startService(
@@ -1228,10 +1266,21 @@ class DownloadStore: ObservableObject {
         let total = (data["total"] as? NSNumber)?.int64Value ?? 0
         switch name {
         case "meta":
-            updateProgress(id: itemId, totalBytes: total, downloadedBytes: 0)
+            let received = (data["received"] as? NSNumber)?.int64Value ?? 0
+            updateProgress(id: itemId, totalBytes: total, downloadedBytes: received)
         case "progress":
             let received = (data["received"] as? NSNumber)?.int64Value ?? 0
             updateProgress(id: itemId, totalBytes: total, downloadedBytes: received)
+        case "paused":
+            // 暂停的最终字节数以引擎为准（进度事件 150ms 节流会漏掉最后一拍），
+            // 并且立刻落盘——重启后行上的进度要从这里恢复。
+            if let index = downloads.firstIndex(where: { $0.id == itemId }) {
+                let received = (data["received"] as? NSNumber)?.int64Value ?? 0
+                downloads[index].downloadedBytes = received
+                downloads[index].totalBytes = total
+                downloads[index].lastUpdateTime = Date()
+            }
+            saveHistory()
         default:
             break
         }
@@ -1240,6 +1289,10 @@ class DownloadStore: ObservableObject {
     private func finishRustDownload(itemId: UUID, ok: Bool,
                                     result: [String: Any], error: String?) {
         rustDownloads[itemId] = nil
+        try? FileManager.default.removeItem(at: Self.checkpointFile(itemId))
+        if let index = downloads.firstIndex(where: { $0.id == itemId }) {
+            downloads[index].rustCheckpoint = nil
+        }
         guard downloads.contains(where: { $0.id == itemId }) else { return }
         if result["cancelled"] as? Bool == true { return }
         if downloads.first(where: { $0.id == itemId })?.isPaused == true { return }
@@ -1252,6 +1305,18 @@ class DownloadStore: ObservableObject {
     }
 
     private func pauseRustDownload(id: UUID) {
+        if let index = downloads.firstIndex(where: { $0.id == id }),
+           let url = downloads[index].sourceURL {
+            let checkpoint = RustDownloadCheckpoint(
+                url: url.absoluteString,
+                path: Self.rustTempPath(id).path,
+                total: downloads[index].totalBytes,
+                connections: downloads[index].rustConnections)
+            if let data = try? JSONEncoder().encode(checkpoint) {
+                try? data.write(to: Self.checkpointFile(id), options: .atomic)
+            }
+            downloads[index].rustCheckpoint = checkpoint
+        }
         rustDownloads[id]?.send(["control": "pause"])
     }
 
@@ -1262,6 +1327,20 @@ class DownloadStore: ObservableObject {
     private func cancelRustDownload(id: UUID) {
         rustDownloads[id]?.send(["control": "cancel"])
         rustDownloads[id] = nil
+        try? FileManager.default.removeItem(at: Self.checkpointFile(id))
+    }
+
+    /// 重启后恢复：用检查点重新起引擎（保留分片、按上次总大小校验）。
+    private func startRustResume(itemId: UUID, checkpoint: RustDownloadCheckpoint) {
+        guard let index = downloads.firstIndex(where: { $0.id == itemId }),
+              let url = URL(string: checkpoint.url) else { return }
+        downloads[index].isPaused = false
+        downloads[index].state = .inProgress
+        downloads[index].error = nil
+        downloads[index].lastUpdateTime = Date()
+        Task { @MainActor [weak self] in
+            await self?.startRustDownload(itemId: itemId, sourceURL: url, resume: checkpoint)
+        }
     }
 
     fileprivate func finishURLSessionDownload(id: UUID, tempURL: URL?, response: URLResponse?, error: Error?) {

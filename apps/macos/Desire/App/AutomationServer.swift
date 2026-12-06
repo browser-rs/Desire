@@ -446,6 +446,7 @@ final class AutomationServer {
         ep("GET", "/downloads", "Rows: id/file/state/paused/bytes/total/private", example: "…/downloads")
         ep("GET", "/downloads/history", "Per-site download history derived from persisted batches (success/failure, bytes, average speed, engines)", example: "…/downloads/history")
         ep("POST", "/downloads/remove", "Remove a row from the list (file on disk untouched)", params: ["id:uuid"], example: #"-d '{"id":"…"}'"#)
+        ep("POST", "/downloads/limit", "Set a per-download speed limit in bytes/s (0 = unlimited; applies live to engine downloads)", params: ["id:uuid", "bytesPerSecond:int"], example: #"-d '{"id":"…","bytesPerSecond":100000}'"#)
         ep("POST", "/downloads/pause", "Pause", params: ["id?:uuid"], example: "-d '{}'")
         ep("POST", "/downloads/resume", "Resume", params: ["id?:uuid"], example: "-d '{}'")
         ep("GET", "/downloads/scheduled", "Scheduled downloads (id/url/filename/startAt)", example: "…/downloads/scheduled")
@@ -4062,6 +4063,13 @@ case ("GET", "/state"):
                 }
                 DownloadStore.live?.remove(id: uuid)
                 return try Self.json(["ok": true])
+            case ("POST", "/downloads/limit"):
+                guard let id = Self.string(body, "id").flatMap(UUID.init(uuidString:)) else {
+                    return try Self.json(["ok": false, "error": "missing id"])
+                }
+                let limit = (body["bytesPerSecond"] as? Int) ?? 0
+                DownloadStore.live?.setSpeedLimit(id: id, bytesPerSecond: limit)
+                return try Self.json(["ok": true, "id": id.uuidString, "speedLimit": max(0, limit)])
             case ("POST", "/downloads/pause"):
                 return try Self.json(Self.pauseDownload(Self.string(body, "id")))
             case ("POST", "/downloads/resume"):
@@ -7552,6 +7560,7 @@ case ("GET", "/agent/messages"):
                 "error": item.error ?? "",
                 // Rust 引擎算出的校验和（URLSession/WebKit 行为空）。
                 "sha256": item.sha256 ?? "",
+                "speedLimit": item.speedLimit,
                 // 后台扫描缓存（scanFilePresence）——面板徽章同源，E2E/诊断用。
                 "fileMissing": store.missingFiles.contains(item.id),
             ]

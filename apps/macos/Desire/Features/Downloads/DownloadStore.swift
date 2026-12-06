@@ -1232,6 +1232,10 @@ class DownloadStore: ObservableObject {
                              "host": proxy.trimmedHost, "port": proxy.port]
         }
         args["connections"] = connections
+        let speedLimit = resume?.speedLimit ?? downloads[index].speedLimit
+        if speedLimit > 0 {
+            args["bytesPerSecond"] = speedLimit
+        }
         downloads[index].rustConnections = connections
         if let resume {
             args["keepPartial"] = true
@@ -1311,7 +1315,8 @@ class DownloadStore: ObservableObject {
                 url: url.absoluteString,
                 path: Self.rustTempPath(id).path,
                 total: downloads[index].totalBytes,
-                connections: downloads[index].rustConnections)
+                connections: downloads[index].rustConnections,
+                speedLimit: downloads[index].speedLimit)
             if let data = try? JSONEncoder().encode(checkpoint) {
                 try? data.write(to: Self.checkpointFile(id), options: .atomic)
             }
@@ -1322,6 +1327,23 @@ class DownloadStore: ObservableObject {
 
     private func resumeRustDownload(id: UUID) {
         rustDownloads[id]?.send(["control": "resume"])
+    }
+
+    /// 每下载限速（v0.8.99）：运行中的 Rust 行经控制行即时生效；暂停行写入检查点。
+    func setSpeedLimit(id: UUID, bytesPerSecond: Int) {
+        guard let index = downloads.firstIndex(where: { $0.id == id }) else { return }
+        downloads[index].speedLimit = max(0, bytesPerSecond)
+        if let checkpoint = downloads[index].rustCheckpoint {
+            var updated = checkpoint
+            updated.speedLimit = downloads[index].speedLimit
+            downloads[index].rustCheckpoint = updated
+            if let data = try? JSONEncoder().encode(updated) {
+                try? data.write(to: Self.checkpointFile(id), options: .atomic)
+            }
+        }
+        rustDownloads[id]?.send(["control": "limit",
+                                 "bytesPerSecond": downloads[index].speedLimit])
+        saveHistory()
     }
 
     private func cancelRustDownload(id: UUID) {
@@ -1627,6 +1649,8 @@ private struct HistoryItem: Codable {
     var isPaused: Bool = false
     /// URLSession 的 resumeData 可跨重启（v0.8.80）；旧的存档没有这个键 = false。
     var portableResume: Bool = false
+    /// 自身限速（v0.8.99；旧存档没有这个键 = 不限）。
+    var speedLimit: Int?
 
     init(_ item: DownloadItem) {
         id = item.id
@@ -1641,6 +1665,7 @@ private struct HistoryItem: Codable {
         startTime = item.startTime
         isPaused = item.isPaused
         portableResume = item.portableResume
+        speedLimit = item.speedLimit
     }
 
     init(from decoder: Decoder) throws {
@@ -1658,6 +1683,7 @@ private struct HistoryItem: Codable {
         // Pre-2026-09 blobs have no isPaused key.
         isPaused = try container.decodeIfPresent(Bool.self, forKey: .isPaused) ?? false
         portableResume = try container.decodeIfPresent(Bool.self, forKey: .portableResume) ?? false
+        speedLimit = try container.decodeIfPresent(Int.self, forKey: .speedLimit)
     }
 
     func toDownloadItem() -> DownloadItem {
@@ -1671,6 +1697,7 @@ private struct HistoryItem: Codable {
         )
         item.isPaused = isPaused && state == DownloadItem.State.inProgress.rawValue
         item.portableResume = portableResume
+        item.speedLimit = speedLimit ?? 0
         return item
     }
 }

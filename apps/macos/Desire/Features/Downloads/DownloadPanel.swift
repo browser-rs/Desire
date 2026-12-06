@@ -1084,6 +1084,12 @@ private struct DownloadRow: View {
             }
         }
         Divider()
+        Menu("Speed Limit: \(speedLimitLabel(item.speedLimit))") {
+            Button("Unlimited") { store.setSpeedLimit(id: item.id, bytesPerSecond: 0) }
+            Button("1 MB/s") { store.setSpeedLimit(id: item.id, bytesPerSecond: 1_000_000) }
+            Button("500 KB/s") { store.setSpeedLimit(id: item.id, bytesPerSecond: 500_000) }
+            Button("100 KB/s") { store.setSpeedLimit(id: item.id, bytesPerSecond: 100_000) }
+        }
         Menu("Priority") {
             Button("High Priority") { store.setPriority(id: item.id, priority: .high) }
             Button("Normal Priority") { store.setPriority(id: item.id, priority: .normal) }
@@ -1091,6 +1097,16 @@ private struct DownloadRow: View {
         }
         Divider()
         Button("Remove from List", role: .destructive) { store.remove(id: item.id) }
+    }
+
+    private func speedLimitLabel(_ limit: Int) -> String {
+        switch limit {
+        case 0: String(localized: "Unlimited")
+        case 1_000_000: "1 MB/s"
+        case 500_000: "500 KB/s"
+        case 100_000: "100 KB/s"
+        default: "\(limit / 1000) KB/s"
+        }
     }
 
     private func timeText(_ date: Date) -> String {

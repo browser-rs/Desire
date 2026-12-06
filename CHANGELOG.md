@@ -2,6 +2,8 @@
 ### Added
 
 - Per-tool MCP switches: each server's tool list now has checkboxes, and a disabled tool leaves the agent's tool list and prompt (re-enabling restores it). The choice persists across launches; `POST /mcp/tools` drives it and `GET /mcp` reports `disabledTools`.
+- Per-download speed limits: the download row menu offers Unlimited / 1 MB/s / 500 KB/s / 100 KB/s (and `POST /downloads/limit` for automation), applied live by the Rust engine without restarting the transfer and kept with the row and its resume checkpoint. It stacks with the local proxy's global throttle.
+
 
 ### Changed
 

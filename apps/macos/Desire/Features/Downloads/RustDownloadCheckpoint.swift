@@ -10,4 +10,6 @@ nonisolated struct RustDownloadCheckpoint: Codable, Equatable {
     var path: String
     var total: Int64
     var connections: Int
+    /// 自身限速（字节/秒；nil/0 = 不限；旧检查点没有这个键）。
+    var speedLimit: Int? = nil
 }

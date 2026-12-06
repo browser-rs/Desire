@@ -9,7 +9,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use desire_ext::{Context, EventSink, ExtError, Extension, Mode, Spec};
@@ -26,6 +26,62 @@ const SHUTDOWN: u8 = 3;
 
 const DEFAULT_CONNECTIONS: usize = 4;
 const DEFAULT_MIN_SEGMENT: u64 = 1024 * 1024;
+
+/// 下载自身的限速（v0.8.99）：所有分片共用一个令牌桶（债务模型）。
+#[derive(Clone)]
+struct RateLimiter {
+  state: Arc<Mutex<RateState>>,
+}
+
+struct RateState {
+  rate: f64,
+  allowance: f64,
+  last: Instant,
+}
+
+impl RateLimiter {
+  fn new(rate: u64) -> Self {
+    Self {
+      state: Arc::new(Mutex::new(RateState {
+        rate: rate as f64,
+        allowance: 0.0,
+        last: Instant::now(),
+      })),
+    }
+  }
+
+  fn set_rate(&self, rate: u64) {
+    if let Ok(mut state) = self.state.lock() {
+      state.rate = rate as f64;
+      state.allowance = 0.0;
+      state.last = Instant::now();
+    }
+  }
+
+  fn wait(&self, bytes: usize) {
+    let sleep_for = {
+      let Ok(mut state) = self.state.lock() else {
+        return;
+      };
+      if state.rate <= 0.0 {
+        return;
+      }
+      let now = Instant::now();
+      state.allowance += now.duration_since(state.last).as_secs_f64() * state.rate;
+      state.last = now;
+      state.allowance = state.allowance.min(state.rate);
+      state.allowance -= bytes as f64;
+      if state.allowance < 0.0 {
+        Duration::from_secs_f64(-state.allowance / state.rate)
+      } else {
+        Duration::ZERO
+      }
+    };
+    if !sleep_for.is_zero() {
+      std::thread::sleep(sleep_for);
+    }
+  }
+}
 
 /// 下载扩展：一个长驻服务，完成/取消时返回结果。
 pub struct Download;
@@ -53,7 +109,8 @@ impl Extension for Download {
           },
           "expectedSha256": {"type": "string", "description": "fail if the finished file does not match"},
           "keepPartial": {"type": "boolean", "description": "resume from existing <path>.partN files (cross-restart resume)"},
-          "expectedTotal": {"type": "integer", "description": "total size from the previous run; a mismatch restarts from scratch"}
+          "expectedTotal": {"type": "integer", "description": "total size from the previous run; a mismatch restarts from scratch"},
+          "bytesPerSecond": {"type": "integer", "description": "per-download speed limit in bytes/s (0 = unlimited; stacks with the local proxy throttle)"}
         },
         "required": ["url", "path"]
       }),
@@ -74,11 +131,13 @@ impl Extension for Download {
   ) -> Result<Value, ExtError> {
     let spec = DownloadSpec::from_json(args)?;
     let state = Arc::new(AtomicU8::new(RUN));
+    let limiter = Arc::new(RateLimiter::new(spec.bytes_per_second));
     let (event_tx, event_rx) = mpsc::channel::<Value>();
     let (result_tx, result_rx) = mpsc::channel::<Result<Value, ExtError>>();
     let worker_state = state.clone();
+    let worker_limiter = limiter.clone();
     let worker = std::thread::spawn(move || {
-      let result = run_transfer(&spec, &event_tx, &worker_state);
+      let result = run_transfer(&spec, &event_tx, &worker_state, &worker_limiter);
       let _ = result_tx.send(result);
     });
 
@@ -91,6 +150,11 @@ impl Extension for Download {
           Some("resume") => state.store(RUN, Ordering::SeqCst),
           Some("cancel") => state.store(CANCEL, Ordering::SeqCst),
           Some("shutdown") => state.store(SHUTDOWN, Ordering::SeqCst),
+          Some("limit") => {
+            if let Some(rate) = message.get("bytesPerSecond").and_then(Value::as_u64) {
+              limiter.set_rate(rate);
+            }
+          }
           _ => {}
         }
       }
@@ -135,6 +199,8 @@ struct DownloadSpec {
   keep_partial: bool,
   /// 上次看到的总大小；与本次探测不一致 = 资源变了，清分片从头下。
   expected_total: Option<u64>,
+  /// 自身限速（0 = 不限；与本地代理的全局节流叠加）。
+  bytes_per_second: u64,
 }
 
 impl DownloadSpec {
@@ -206,6 +272,10 @@ impl DownloadSpec {
         .get("expectedTotal")
         .and_then(Value::as_u64)
         .filter(|value| *value > 0),
+      bytes_per_second: args
+        .get("bytesPerSecond")
+        .and_then(Value::as_u64)
+        .unwrap_or(0),
     })
   }
 }
@@ -214,18 +284,20 @@ fn run_transfer(
   spec: &DownloadSpec,
   events: &mpsc::Sender<Value>,
   state: &Arc<AtomicU8>,
+  limiter: &Arc<RateLimiter>,
 ) -> Result<Value, ExtError> {
   let runtime = tokio::runtime::Builder::new_current_thread()
     .enable_all()
     .build()
     .map_err(|error| ExtError::Failed(format!("runtime: {error}")))?;
-  runtime.block_on(transfer(spec, events, state))
+  runtime.block_on(transfer(spec, events, state, limiter))
 }
 
 async fn transfer(
   spec: &DownloadSpec,
   events: &mpsc::Sender<Value>,
   state: &Arc<AtomicU8>,
+  limiter: &Arc<RateLimiter>,
 ) -> Result<Value, ExtError> {
   // 先报 ready（服务已起来），再探测——单次下载失败（被代理挡下、404…）
   // 走最终结果，不表现为"服务启动失败"，调用方也就不会因此禁用引擎。
@@ -302,7 +374,7 @@ async fn transfer(
         return Ok(json!({"shutdown": true, "kept": true}));
       }
       let outcomes = download_round(
-        &client, spec, &segments, &parts, state, &received, events, total,
+        &client, spec, &segments, &parts, state, &received, events, total, limiter,
       )
       .await?;
       if let Some(error) = outcomes.iter().find_map(|outcome| match outcome {
@@ -438,6 +510,7 @@ async fn download_round(
   received: &Arc<AtomicU64>,
   events: &mpsc::Sender<Value>,
   total: u64,
+  limiter: &Arc<RateLimiter>,
 ) -> Result<Vec<Outcome>, ExtError> {
   let mut futures = FuturesUnordered::new();
   for (index, (start, end)) in segments.iter().enumerate() {
@@ -450,6 +523,7 @@ async fn download_round(
       parts[index].clone(),
       state.clone(),
       received.clone(),
+      limiter.clone(),
     ));
   }
   let mut outcomes = Vec::new();
@@ -495,6 +569,7 @@ async fn segment_worker(
   part: PathBuf,
   state: Arc<AtomicU8>,
   received: Arc<AtomicU64>,
+  limiter: Arc<RateLimiter>,
 ) -> Outcome {
   let existing = fs::metadata(&part).map(|meta| meta.len()).unwrap_or(0);
   let begin = start + existing;
@@ -546,6 +621,7 @@ async fn segment_worker(
       Ok(chunk) => chunk,
       Err(error) => return Outcome::Failed(format!("{error}")),
     };
+    limiter.wait(chunk.len());
     if let Err(error) = file.write_all(&chunk) {
       return Outcome::Failed(format!("write {}: {error}", part.display()));
     }
@@ -1139,6 +1215,62 @@ mod tests {
     let second = second.expect("restart result");
     assert_eq!(second["restarted"], json!(true), "{second}");
     assert_eq!(fs::read(&path).expect("file"), content);
+    let _ = fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn rate_limit_slows_the_download() {
+    let content = body(512 * 1024);
+    let port = serve(content.clone(), true);
+    let dir = std::env::temp_dir().join(format!("desire-download-limit-{}", std::process::id()));
+    let _ = fs::create_dir_all(&dir);
+    let path = dir.join("limited.bin");
+    let started = Instant::now();
+    let (result, _) = run_with_controls_extra(
+      &format!("http://127.0.0.1:{port}/file.bin"),
+      path.to_str().unwrap(),
+      1,
+      64 * 1024,
+      vec![],
+      json!({"bytesPerSecond": 100_000}),
+    );
+    let result = result.expect("download");
+    let elapsed = started.elapsed();
+    assert!(
+      elapsed >= Duration::from_millis(3500),
+      "512KB at 100KB/s should take ≥3.5s, took {elapsed:?}"
+    );
+    assert_eq!(result["sha256"].as_str(), Some(sha256(&content).as_str()));
+    let _ = fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn limit_control_changes_speed_live() {
+    let content = body(1024 * 1024);
+    let port = serve(content.clone(), true);
+    let dir =
+      std::env::temp_dir().join(format!("desire-download-limit-live-{}", std::process::id()));
+    let _ = fs::create_dir_all(&dir);
+    let path = dir.join("live.bin");
+    let started = Instant::now();
+    let (result, _) = run_with_controls_extra(
+      &format!("http://127.0.0.1:{port}/file.bin"),
+      path.to_str().unwrap(),
+      1,
+      64 * 1024,
+      vec![(
+        Duration::from_millis(300),
+        json!({"control": "limit", "bytesPerSecond": 0}),
+      )],
+      json!({"bytesPerSecond": 200_000}),
+    );
+    let result = result.expect("download");
+    let elapsed = started.elapsed();
+    assert!(
+      elapsed < Duration::from_millis(2500),
+      "lifting the limit should finish 1MB quickly, took {elapsed:?}"
+    );
+    assert_eq!(result["sha256"].as_str(), Some(sha256(&content).as_str()));
     let _ = fs::remove_dir_all(&dir);
   }
 

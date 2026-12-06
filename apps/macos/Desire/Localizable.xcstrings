@@ -128570,6 +128570,22 @@
           }
         }
       }
+    },
+    "Speed Limit":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"限速"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"限速"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

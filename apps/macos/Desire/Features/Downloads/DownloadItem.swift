@@ -25,6 +25,8 @@ struct DownloadItem: Identifiable {
     var rustCheckpoint: RustDownloadCheckpoint? = nil
     /// Rust 引擎本次使用的分段连接数（续传必须与分片边界一致）。
     var rustConnections: Int = 4
+    /// 自身限速（字节/秒；0 = 不限；v0.8.99）。
+    var speedLimit: Int = 0
     /// 并发上限排队中（v0.7.19）：有意**不动 State 枚举**——排队不是新生命周期
     /// 态（不进 HistoryItem/同步面），只是一个等待标记；传输名额空出即开始。
     var isQueued: Bool = false

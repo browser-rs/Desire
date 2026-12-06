@@ -263,6 +263,14 @@ def main():
               ok and (completed or {}).get("sha256") == expected_sha,
               (completed, expected_sha))
 
+        # 每下载限速（v0.8.99）：桥设置后行上可见（实际节流由 Rust 单测覆盖）。
+        if completed:
+            call("/downloads/limit",
+                 {"id": completed["id"], "bytesPerSecond": 100_000}, timeout=15)
+            row = next((item for item in call("/downloads").get("downloads") or []
+                        if item.get("id") == completed["id"]), None)
+            check("下载限速可设置", (row or {}).get("speedLimit") == 100_000, row)
+
         # 引擎暂停/恢复（v0.8.97）：慢速 1MB 下暂停，字节冻结；恢复后续传完成。
         call("/downloads/schedule",
              {"url": url.rsplit("/", 1)[0] + "/slow", "inSeconds": 0}, timeout=15)

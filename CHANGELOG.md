@@ -8,6 +8,8 @@
 - MCP prompts and resources are now browsable from the server settings ("Prompts & Resources…"): insert a prompt into the Agent input or copy its name, copy a resource URI; `GET /mcp` lists prompts/resources per server.
 - The network inspector's row menu can now ask the agent to investigate a request (a prefilled draft with method/status/URL/bytes/duration) or create a mock rule for it (path-based `urlContains`, 200 + empty JSON), alongside copying the URL and excluding the host.
 - Two optional download completion actions in Settings › General: open the finished file with its default app, or reveal it in Finder (both off by default; opening wins when both are on).
+- `readURLs` reads several links in one call (concurrency 4, per-link timeout, default 5 links): each result carries the title and a text preview, failures are marked individually. The tool is read-only and covered by the tool-chain suite with a fast page and a slow one.
+
 
 
 

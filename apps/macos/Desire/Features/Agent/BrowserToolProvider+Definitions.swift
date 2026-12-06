@@ -1570,6 +1570,16 @@ extension BrowserToolProvider {
                 ], required: ["url"])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "readURLs",
+                description: "Read several links at once (concurrent 4, per-item timeout): returns each page's title + a text preview, with failures marked. Use for \"read these articles and compare\" instead of calling readURL in a loop.",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "urls": AgentJSONSchemaValue(type: "array", description: "Links to read", items: JSONSchemaItemBox(value: AgentJSONSchemaValue(type: "string"))),
+                    "maxItems": AgentJSONSchemaValue(type: "number", description: "Maximum links (default 5, max 10)"),
+                    "maxChars": AgentJSONSchemaValue(type: "number", description: "Cap per page (default 4000, max 20000)"),
+                    "timeoutMs": AgentJSONSchemaValue(type: "number", description: "Per-link timeout (default 15000)"),
+                ], required: ["urls"])
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "readPdf",
                 description: "Extract the text layer of a PDF file (contracts, reports, papers) — local, no page needed. Returns up to ~60k chars, one [pN]-marked section per page (cite pages as [p3]); pageCount is included so you can gauge size. Use pages (e.g. '1-5,8' or '3-') for long documents instead of reading everything. Scanned PDFs without a text layer return nothing — screenshot the page and use ocrImage for those.",
                 parameters: AgentJSONSchema(type: "object", properties: [

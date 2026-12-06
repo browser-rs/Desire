@@ -86,6 +86,8 @@ nonisolated enum ToolRisk: Int, Comparable {
         "getComments", "getConversation", "getFormFields",
         // Media address extraction (read-only: network sniffer + DOM scan)
         "listPageVideos",
+        // 批量读链接（v0.8.99）：只读网页。
+        "readURLs",
         // 批量下载进度查询（只读；批量启动是有副作用工具，走默认 sideEffect）
         "listBatchDownloads",
         // 本地代理流量账本（v0.8.97）：只读；改网络条件/mock 是写操作。

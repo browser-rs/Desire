@@ -532,6 +532,9 @@ def main():
                 data, ctype = small_png, "image/png"
             elif self.path.startswith("/article"):
                 data, ctype = article_html, "text/html"
+            elif self.path.startswith("/slow"):
+                time.sleep(3)
+                data, ctype = b"<html><body>slow page</body></html>", "text/html"
             else:
                 data, ctype = page_html, "text/html"
             self.send_response(200)
@@ -588,6 +591,16 @@ def main():
                 os.remove(md_path)
             except OSError:
                 pass
+
+        # 批量读链接（v0.8.99）：并发 + 单条超时，失败项标注。
+        base = "http://127.0.0.1:%d" % image_server.server_address[1]
+        result = chain([{"tool": "readURLs",
+                         "args": {"urls": [base + "/article.html", base + "/slow"],
+                                  "timeoutMs": 1000, "maxChars": 2000}}])
+        text = result.get("text", "")
+        check("批量读链接：成功与超时分别标注",
+              "[1]" in text and "E2E Article" in text
+              and "[2]" in text and "Error: could not read" in text, text[:400])
     finally:
         image_server.shutdown()
 

@@ -205,6 +205,7 @@ readPresentation
 readSpreadsheet
 readTab
 readURL
+readURLs
 readingDigest
 recallConversation
 recallMemory

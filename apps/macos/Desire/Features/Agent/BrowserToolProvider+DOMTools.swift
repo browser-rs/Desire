@@ -3364,6 +3364,29 @@ extension BrowserToolProvider {
             }
             return readOut
 
+        case "readURLs":
+            let rawList = args["urls"] as? [String] ?? []
+            let urls = Array(rawList
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+                .prefix(min(10, max(1, (args["maxItems"] as? Int) ?? 5))))
+            guard !urls.isEmpty else { return Self.fail("Missing urls") }
+            let batchChars = min(20_000, max(1_000, (args["maxChars"] as? Int) ?? 4_000))
+            let batchTimeout = min(30_000, max(1_000, (args["timeoutMs"] as? Int) ?? 15_000))
+            let batch = await Self.readURLBatch(urls, maxChars: batchChars, timeoutMs: batchTimeout)
+            var lines: [String] = []
+            for (index, url) in urls.enumerated() {
+                let result = batch[index]
+                if result.ok {
+                    lines.append("[\(index + 1)] \(url) — \(result.title.isEmpty ? "(no title)" : result.title)")
+                    let preview = result.text.prefix(600).trimmingCharacters(in: .whitespacesAndNewlines)
+                    lines.append(preview)
+                } else {
+                    lines.append("[\(index + 1)] \(url) — Error: could not read (offline, timeout or bad URL)")
+                }
+            }
+            return lines.joined(separator: "\n\n")
+
         case "searchPdf":
             guard let pdfPath = args["path"] as? String, !pdfPath.isEmpty else { return Self.fail("Missing path") }
             guard let query = args["query"] as? String,
@@ -5159,4 +5182,55 @@ extension BrowserToolProvider {
         }
         return out
     }
+
+    /// 批量读链接（v0.8.99）：并发 4、单条超时；失败项不影响其它条目。
+    struct ReadURLBatchResult {
+        var ok = false
+        var title = ""
+        var text = ""
+    }
+
+    static func readURLBatch(_ urls: [String], maxChars: Int,
+                             timeoutMs: Int) async -> [ReadURLBatchResult] {
+        await withTaskGroup(of: (Int, ReadURLBatchResult).self) { group in
+            var results = Array(repeating: ReadURLBatchResult(), count: urls.count)
+            var next = 0
+            func enqueue() {
+                guard next < urls.count else { return }
+                let index = next
+                next += 1
+                let url = urls[index]
+                group.addTask {
+                    (index, await readOneURL(url, maxChars: maxChars, timeoutMs: timeoutMs))
+                }
+            }
+            for _ in 0..<min(4, urls.count) {
+                enqueue()
+            }
+            while let (index, result) = await group.next() {
+                results[index] = result
+                enqueue()
+            }
+            return results
+        }
+    }
+
+    private static func readOneURL(_ url: String, maxChars: Int,
+                                   timeoutMs: Int) async -> ReadURLBatchResult {
+        await withTaskGroup(of: ReadURLBatchResult?.self) { group in
+            group.addTask {
+                guard let page = await URLReader.read(url: url, maxChars: maxChars,
+                                                      includeLinks: false) else { return nil }
+                return ReadURLBatchResult(ok: true, title: page.title, text: page.text)
+            }
+            group.addTask {
+                try? await Task.sleep(for: .milliseconds(timeoutMs))
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first ?? ReadURLBatchResult()
+        }
+    }
+
 }

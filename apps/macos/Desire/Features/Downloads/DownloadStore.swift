@@ -46,9 +46,19 @@ class DownloadStore: ObservableObject {
     /// Store-owned session: the completion-handler download API only
     /// reports at the END of a transfer (restarted downloads sat frozen at
     /// 0 bytes), so progress flows through the delegate instead.
-    private lazy var storeSession: URLSession = {
-        URLSession(configuration: { let c = URLSessionConfiguration.default; ProxyEnvironment.apply(to: c); return c }(), delegate: StoreDownloadDelegate(store: self), delegateQueue: nil)
-    }()
+    /// 本地代理起停会把它置空：进行中的任务留在旧 session 上跑完，新任务用新代理。
+    private var cachedStoreSession: URLSession?
+    private var storeSession: URLSession {
+        if let cachedStoreSession { return cachedStoreSession }
+        let session = URLSession(configuration: {
+            let c = URLSessionConfiguration.default
+            ProxyEnvironment.apply(to: c)
+            return c
+        }(), delegate: StoreDownloadDelegate(store: self), delegateQueue: nil)
+        cachedStoreSession = session
+        return session
+    }
+    private var proxyObserver: NSObjectProtocol?
     /// Resume requests parked because the webview's checkpoint data had not
     /// arrived yet: pausing a webview download cancels it and the resume
     /// data is delivered asynchronously — resuming with a nil checkpoint
@@ -96,6 +106,11 @@ class DownloadStore: ObservableObject {
             forName: .downloadSlotFreed, object: nil, queue: .main
         ) { [weak self] _ in
             Task { @MainActor [weak self] in self?.resumeQueuedIfPossible() }
+        }
+        proxyObserver = NotificationCenter.default.addObserver(
+            forName: .localProxyDidChange, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in self?.cachedStoreSession = nil }
         }
         DownloadStore.live = self
     }

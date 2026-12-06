@@ -138,6 +138,30 @@ def main():
               "example.com" in hosts and status.get("blocked", 0) >= 1,
               (list(hosts), status.get("blocked")))
 
+        # URLSession 下载也走本地代理（v0.8.97）：阻断一个不存在的域名，定时下载
+        # 到点后应被代理挡下——证明 DownloadStore 的会话优先本地代理。
+        status, proxy_port = configure({
+            "enabled": True, "preset": "custom", "bytesPerSecond": 0, "latencyMs": 0,
+            "blockHosts": ["blocked.example"],
+        })
+        blocked_before = call("/proxy/local", timeout=15).get("blocked", 0)
+        # 必须用 https：ATS 会直接拒绝明文 http（错误在到达代理之前）。
+        call("/downloads/schedule",
+             {"url": "https://blocked.example/file.bin", "inSeconds": 0}, timeout=15)
+        failed = False
+        for _ in range(50):
+            time.sleep(0.5)
+            rows = call("/downloads", timeout=15).get("downloads") or []
+            row = next((item for item in rows if item.get("file") == "file.bin"), None)
+            if row and row.get("state") == "failed":
+                failed = True
+                break
+        status = call("/proxy/local", timeout=15)
+        check("URLSession 下载走本地代理（被阻断）",
+              failed and "blocked.example" in (status.get("hosts") or {})
+              and status.get("blocked", 0) > blocked_before,
+              (failed, status.get("hosts"), status.get("blocked")))
+
         # HTTPS 检查（批 3b）：经桥生成 CA；CONNECT 后用该 CA 校验代理签的叶证书，
         # mock 命中时不碰源站（example.com 不会被解析）。
         ca = call("/proxy/mitm/ca", {"action": "generate"}, timeout=60)

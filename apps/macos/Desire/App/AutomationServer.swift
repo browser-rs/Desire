@@ -7490,6 +7490,8 @@ case ("GET", "/agent/messages"):
                 "bytes": item.downloadedBytes,
                 "total": item.totalBytes,
                 "private": item.isPrivate,
+                // 失败原因（v0.8.97）：E2E 要能区分"被代理挡下"与"DNS 失败"。
+                "error": item.error ?? "",
                 // 后台扫描缓存（scanFilePresence）——面板徽章同源，E2E/诊断用。
                 "fileMissing": store.missingFiles.contains(item.id),
             ]

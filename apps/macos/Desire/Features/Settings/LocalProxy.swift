@@ -1,5 +1,29 @@
 import Foundation
 
+/// URLSession 侧读取的本地代理端点（LocalProxy 起停时更新）。
+/// 非 MainActor：下载/更新检查在后台线程创建 `URLSessionConfiguration`。
+nonisolated enum LocalProxyEndpoint {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var port: Int?
+
+    static var current: Int? {
+        lock.lock()
+        defer { lock.unlock() }
+        return port
+    }
+
+    static func set(_ value: Int?) {
+        lock.lock()
+        defer { lock.unlock() }
+        port = value
+    }
+}
+
+extension Notification.Name {
+    /// 本地代理起停：URLSession 持有方（下载）据此重建会话。
+    static let localProxyDidChange = Notification.Name("desire.localProxyDidChange")
+}
+
 /// 本地代理（批 3a/3b）的控制器：起停 Rust 服务、把端口套到 WebKit、维护流量账本。
 ///
 /// 3a = 节流 + 主机规则 + 账本；3b = HTTPS 检查（本地 CA + TLS 终止 →
@@ -50,9 +74,15 @@ final class LocalProxy {
             }
             self.service = service
             self.port = service.port
+            LocalProxyEndpoint.set(service.port)
+            ProxyEnvironment.invalidateSession()
+            NotificationCenter.default.post(name: .localProxyDidChange, object: nil)
         } catch {
             self.service = nil
             self.port = nil
+            LocalProxyEndpoint.set(nil)
+            ProxyEnvironment.invalidateSession()
+            NotificationCenter.default.post(name: .localProxyDidChange, object: nil)
             self.lastError = "\(error)"
         }
         ProxyWebStores.applyAll()
@@ -62,6 +92,9 @@ final class LocalProxy {
         service?.stop()
         service = nil
         port = nil
+        LocalProxyEndpoint.set(nil)
+        ProxyEnvironment.invalidateSession()
+        NotificationCenter.default.post(name: .localProxyDidChange, object: nil)
         ProxyWebStores.applyAll()
     }
 

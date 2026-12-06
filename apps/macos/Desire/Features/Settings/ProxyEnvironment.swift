@@ -21,17 +21,30 @@ nonisolated enum ProxyEnvironment {
     static func save(_ settings: ProxySettings) {
         let data = (try? JSONEncoder().encode(settings)) ?? Data()
         AppPrefs.defaults.set(String(data: data, encoding: .utf8) ?? "", forKey: defaultsKey)
-        sessionLock.lock()
-        cachedSession = nil
-        sessionLock.unlock()
+        invalidateSession()
         Task { @MainActor in ProxyWebStores.applyAll() }
     }
 
-    /// 给显式创建的 `URLSessionConfiguration` 套代理（更新检查、媒体导出等）。
+    /// 给显式创建的 `URLSessionConfiguration` 套代理（下载、更新检查等）。
+    /// 本地代理（批 3a）运行中优先——与 `ProxyWebStores` 同一口径。
     static func apply(to config: URLSessionConfiguration) {
+        if let port = LocalProxyEndpoint.current {
+            config.connectionProxyDictionary = [
+                "HTTPEnable": 1, "HTTPProxy": "127.0.0.1", "HTTPPort": port,
+                "HTTPSEnable": 1, "HTTPSProxy": "127.0.0.1", "HTTPSPort": port,
+            ]
+            return
+        }
         let settings = current
         config.connectionProxyDictionary = settings.isValid
             ? settings.sessionProxyDictionary : nil
+    }
+
+    /// 本地代理起停后调用：丢弃缓存的 session，下一次请求用新配置。
+    static func invalidateSession() {
+        sessionLock.lock()
+        cachedSession = nil
+        sessionLock.unlock()
     }
 
     nonisolated(unsafe) private static var cachedSession: URLSession?

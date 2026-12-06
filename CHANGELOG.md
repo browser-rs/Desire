@@ -9,6 +9,8 @@
 
 - runCommand's description now states the actual rule: allowlisted binaries run without approval; anything else asks once and is added on approval.
 - Background commands now run through the same supervisor as runCommand: output streams into the job log in full (not just the head and tail), and cancelling a job kills its whole process group.
+- Downloads started outside a webview (scheduled downloads, portable-resume rows) now go through the local proxy when it is running, so network conditions, host rules and the traffic ledger apply to them too; the local proxy endpoint is snapshotted for URLSession and the download session is rebuilt when it starts or stops.
+
 
 
 ### Added
@@ -20,6 +22,8 @@
 - A design for the local network proxy (throttling, host rules, traffic ledger) is in docs/RUST-TOOLS-DESIGN.md §10 — pending approval before implementation.
 - Network conditions in responsive mode: a local proxy throttles bandwidth and latency (Slow 3G / Fast 3G / Wi-Fi presets or a custom rate), blocks or allows hosts, and keeps a per-host traffic ledger. Off by default; it chains to your own proxy when one is configured.
 - HTTPS 检查（本地代理批 3b，默认关闭）：本地 CA + TLS 终止，支持响应 mock、请求头改写与 URL 级流量日志。CA 由 `desire-tools mitm-ca` 生成、私钥只存钥匙串；信任安装/移除走系统用户域（需用户授权）。设置 › 网络新增 Local Proxy 分区（预设、拦截/放行主机、CA 状态与信任按钮、mock 与请求头编辑器），桥新增 `GET/POST /proxy/mitm/ca`，`POST /proxy/local` 接受 `httpsInspection`/`mitmHosts`/`mocks`/`requestHeaders`，`/proxy/local` 返回 `urls` 与 `mocked`。
+- `GET /downloads` now includes each row's failure reason (`error`), so tests and diagnostics can tell a proxy block from a DNS or TLS failure.
+
 
 
 

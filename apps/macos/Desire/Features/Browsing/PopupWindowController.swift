@@ -28,6 +28,9 @@ final class PopupWindowController: NSObject, WKUIDelegate, NSWindowDelegate {
     /// 尺寸取 windowFeatures（缺省 800×620，下限 360×320——授权页有按钮）。
     static func present(configuration: WKWebViewConfiguration,
                         features: WKWindowFeatures) -> WKWebView {
+        if #available(macOS 27.0, *), AppPrefs.defaults.bool(forKey: "sendGlobalPrivacyControl") {
+            configuration.defaultWebpagePreferences.globalPrivacyControlEnabled = true
+        }
         let width = max(360, features.width?.doubleValue ?? 800)
         let height = max(320, features.height?.doubleValue ?? 620)
         let rect = NSRect(x: 0, y: 0, width: width, height: height)

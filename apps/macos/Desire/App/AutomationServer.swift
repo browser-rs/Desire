@@ -2861,7 +2861,10 @@ case ("GET", "/state"):
             case ("POST", "/settings/proxy"):
                 return try Self.json(Self.setProxy(body))
             case ("GET", "/settings/gpc"):
-                return try Self.json(["enabled": AppState.live?.settings.sendGlobalPrivacyControl ?? false])
+                let enabled = AppState.live?.settings.sendGlobalPrivacyControl ?? false
+                var header = false
+                if #available(macOS 27.0, *), enabled { header = true }
+                return try Self.json(["enabled": enabled, "header": header])
             case ("POST", "/settings/gpc"):
                 guard let app = AppState.live else { return try Self.json(["error": "app state not ready"]) }
                 let enabled = body["enabled"] as? Bool ?? false

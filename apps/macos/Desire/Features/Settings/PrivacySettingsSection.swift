@@ -97,7 +97,7 @@ struct PrivacySettingsStoreSection: View {
                     SettingsRowDivider()
                     SettingsToggleRow(
                         "Global Privacy Control",
-                        subtitle: "Tell sites not to sell or share your data (navigator.globalPrivacyControl). Applies to new tabs.",
+                        subtitle: "Tell sites not to sell or share your data (navigator.globalPrivacyControl). On macOS 27+ the Sec-GPC: 1 request header is sent too. Applies to new tabs.",
                         systemImage: "hand.raised.slash",
                         isOn: $settings.sendGlobalPrivacyControl
                     )

@@ -137,6 +137,12 @@ private struct WebAppWebView: NSViewRepresentable {
         config.defaultWebpagePreferences.preferredContentMode = .desktop
         let prefs = WKWebpagePreferences()
         prefs.allowsContentJavaScript = true
+        // GPC 请求头（v0.8.96 件 9）：应用窗没有 per-navigation 的 preferences 钩子
+        //（只实现新版策略时定位/媒体权限委托不再被调用，实测挂住）——在创建时把
+        // 默认 preferences 带上；改设置后重开应用窗生效（文案已写明"新标签页"）。
+        if #available(macOS 27.0, *), AppState.live?.settings.sendGlobalPrivacyControl == true {
+            prefs.globalPrivacyControlEnabled = true
+        }
         config.defaultWebpagePreferences = prefs
         config.mediaTypesRequiringUserActionForPlayback = []
         config.preferences.javaScriptCanOpenWindowsAutomatically = true

@@ -127008,6 +127008,22 @@
           }
         }
       }
+    },
+    "Tell sites not to sell or share your data (navigator.globalPrivacyControl). On macOS 27+ the Sec-GPC: 1 request header is sent too. Applies to new tabs.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"告诉网站不要出售或共享你的数据（navigator.globalPrivacyControl）。macOS 27 起同时发送 Sec-GPC: 1 请求头。对新标签页生效。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"告訴網站不要出售或共享你的數據（navigator.globalPrivacyControl）。macOS 27 起同時發送 Sec-GPC: 1 請求頭。對新標籤頁生效。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

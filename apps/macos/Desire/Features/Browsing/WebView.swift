@@ -2718,6 +2718,14 @@ try {
                 preferences.allowsContentJavaScript = SiteJavaScriptPolicy.allows(
                     site: site, global: AppState.live?.settings.isJavaScriptEnabled ?? true)
             }
+            // GPC 请求头（v0.8.96 件 9）：系统开关同时下发 navigator.globalPrivacyControl
+            // 与 `Sec-GPC: 1` 请求头（主框架、子框架与其子资源）。26.x 没有这个接口，
+            // 仍靠 gpc-signal.js 注入 JS 属性。
+            if #available(macOS 27.0, *),
+               navigationAction.targetFrame?.isMainFrame == true,
+               AppState.live?.settings.sendGlobalPrivacyControl == true {
+                preferences.globalPrivacyControlEnabled = true
+            }
             self.webView(webView, decidePolicyFor: navigationAction) { policy in
                 decisionHandler(policy, preferences)
             }

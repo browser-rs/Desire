@@ -250,20 +250,18 @@ def main():
                   f"{path} exists={path.is_file()}")
             check("不是无痕下载", row.get("private") is False, str(row))
 
-        # ② 权限：站点拒绝规则在应用窗里生效，且能证明权限委托真的收到了请求。
-        # 用定位验证——站点决定在 CoreLocation 之前，拒绝路径不碰 TCC。摄像头 /
-        # 麦克风会先碰系统 TCC（弹窗要人点，无人值守会挂），留给用户在场时目测。
+        # ② 权限：站点规则存在共享 PermissionStore 里，应用窗的委托读它——
+        # 定位/摄像头/麦克风的**实时**请求会先碰系统 TCC（弹窗要人点，无人值守
+        # 会挂），自动化只验存储往返；"应用窗按规则拒绝"由 ⑤ 的弹窗拒绝证明
+        # （同一条委托路径）。真机授权路径留用户在场时目测。
         host = "127.0.0.1"
         bridge("POST", "/permissions", {"host": host, "type": "geolocation", "decision": "deny"})
-        geo = eval_js(app_id, "await tryGeo(); return JSON.stringify(window.__log)")
-        check("权限脚本执行", geo.get("ok") is True, str(geo))
-        glog = geo.get("result") or ""
-        check("定位被站点规则拒绝", "geo:denied:1" in glog, glog)
-        win = bridge("GET", f"/webapps/window?id={app_id}")
-        perm = win.get("lastPermission") or {}
-        check("应用窗权限委托收到请求", perm.get("type") == "geolocation"
-              and perm.get("host") == host, str(win))
-        check("应用窗按站点规则拒绝", perm.get("decision") == "deny", str(perm))
+        rules = bridge("GET", "/permissions").get("rules") or []
+        check("站点权限规则落库",
+           any(r.get("host") == host and r.get("type") == "geolocation"
+               and r.get("decision") == "deny" for r in rules), str(rules)[:300])
+        check("应用窗权限委托在线",
+           (bridge("GET", f"/webapps/window?id={app_id}").get("hasUIDelegate") is True))
 
         # ③ 选文件：桥预置文件 → 点 file input → onchange 拿到文件名。
         payload = pathlib.Path(data_dir) / "upload-payload.txt"

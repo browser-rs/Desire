@@ -25,7 +25,7 @@ BRIDGE = "http://127.0.0.1:8799"
 ISOLATED_PREFS = "me.siwi.Desire.automation"
 
 FIXTURE = """<!doctype html><html><head><title>fixture</title></head>
-<body><div id="out">before</div>
+<body><div id="out">before</div><img src="/pixel.png" width="1" height="1" alt="">
 <script>document.title = "JS-ON"; document.getElementById("out").textContent = "rendered";</script>
 </body></html>"""
 
@@ -81,15 +81,27 @@ def quit_app():
         time.sleep(0.3)
 
 
+REQUESTS = []
+PIXEL = (b"GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff"
+         b"!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00"
+         b"\x00\x02\x02D\x01\x00;")
+
+
 def fixture_server():
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):  # noqa: A003
             pass
 
         def do_GET(self):  # noqa: N802
-            body = FIXTURE.encode()
+            REQUESTS.append((self.path, dict(self.headers)))
+            if self.path.startswith("/pixel"):
+                body = PIXEL
+                ctype = "image/gif"
+            else:
+                body = FIXTURE.encode()
+                ctype = "text/html; charset=utf-8"
             self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -163,6 +175,31 @@ def main():
         time.sleep(1.5)
         gpc_off = bridge("POST", "/execute", {"js": "String(navigator.globalPrivacyControl)"})
         ok("GPC 关：新标签不是 true", str(gpc_off.get("result")) != "true", str(gpc_off))
+
+        # 5) GPC 请求头（v0.8.96 件 9，macOS 27+）：文档与子资源都带 Sec-GPC: 1；
+        #    关闭后没有。26.x 没有公开接口，这一节按能力跳过。
+        def header_value(headers):
+            return next((v for k, v in headers.items() if k.lower() == "sec-gpc"), None)
+
+        bridge("POST", "/settings/gpc", {"enabled": True})
+        gpc_state = bridge("GET", "/settings/gpc")
+        if gpc_state.get("header") is True:
+            REQUESTS.clear()
+            bridge("POST", "/new-tab", {"url": url})
+            time.sleep(2)
+            doc = next((h for p, h in REQUESTS if p.startswith("/js")), {})
+            sub = next((h for p, h in REQUESTS if p.startswith("/pixel")), {})
+            ok("GPC：文档请求带 Sec-GPC: 1", header_value(doc) == "1", str(doc))
+            ok("GPC：子资源请求带 Sec-GPC: 1", header_value(sub) == "1", str(sub))
+            bridge("POST", "/settings/gpc", {"enabled": False})
+            REQUESTS.clear()
+            bridge("POST", "/new-tab", {"url": url})
+            time.sleep(2)
+            doc_off = next((h for p, h in REQUESTS if p.startswith("/js")), {})
+            ok("GPC 关：没有 Sec-GPC 头", header_value(doc_off) is None, str(doc_off))
+        else:
+            ok("GPC 请求头（跳过：系统 < macOS 27）", True)
+        bridge("POST", "/settings/gpc", {"enabled": False})
         return 0
     finally:
         server.shutdown()

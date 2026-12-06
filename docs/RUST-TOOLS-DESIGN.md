@@ -228,11 +228,15 @@ Rust 依赖（2026-12-06 查过 crates.io 的最近发布时间，都在近三�
   设置入口：AI → System Access → Command Sandbox（Off / 只读 / 工作区可写，默认 Off）；
   审批策略不变（2026-12-06 用户决定）。
 - 验证：`cargo test -p desire-ext-run` 9 项（含孙进程整组击杀、两档沙箱、大输出头尾、
-  流式事件）；`sidecar` 定向扩到 33 项（含事件行在结果行之前、宿主被杀整组带走）。
+  流式事件）；`sidecar` 定向 33 项（含事件行在结果行之前、宿主被杀整组带走）；
+  `tools` 定向扩到 42 项（后台命令全量日志尾部 + 取消整组）。
 - **流式事件已就绪**：stdout 可以带 `{"type":"event","event":"output","chunk":…}` 行
   （`Extension::call_streaming`，默认退化成一次性 `call`）；`run` 边跑边发，结果行仍在最后。
   宿主被 SIGTERM/SIGINT 时 `run` 带走整个子进程组（客户端超时 / 应用退出不留孤儿）。
-- **未接**：后台命令仍走原 Process 路径（它的全量日志要靠流式事件改写，是下一步）；
-  MCP stdio 是长驻交互进程，需要会话模式。两者都不在本批假装做了。
+- **后台命令已接入**：`BackgroundCommandStore` 优先走监督器——输出块经流式事件逐块写进
+  作业日志（全量，不再只有头尾），取消/超时由宿主带走整组；`DESIRE_JOB_ID` /
+  `DESIRE_LOG_FILE` 经 `env` 参数传进去。sidecar 不可用时回退原 Process 路径。
+  重试、依赖、队列、恢复逻辑保持不动（两条路径共用同一个收尾）。
+- **仍未接**：MCP stdio 是长驻交互进程，需要会话模式，不在本批假装做了。
 - 边界：`sandbox-exec` 是已弃用但仍随系统的程序；profile 只约束文件写与网络，读仍按
   用户权限放行（与 `readFile` 的路径策略同一口径）。

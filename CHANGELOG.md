@@ -13,6 +13,8 @@
 - Request breakpoints: a URL-contains rule can pause HTTPS requests before they reach the origin; the inspector lists them with Allow / Block / Mock buttons (30s auto-allow), and the agent's networkBreakpoints tool can list, set and resolve them. Decisions also support header rewrites.
 - The agent can save a page's resources with savePageAssets: images, styles, scripts, fonts and media are deduped, filtered by kind, capped (50) and queued into Downloads with a page-assets manifest; the tool returns the filenames immediately.
 - downloadPageLinks downloads links from the page matching a glob or substring (same-host by default), dedupes, caps the batch at 20 and queues through Downloads, returning the filenames immediately.
+- exportPageAudio reads the page's article text aloud into an .m4a in Downloads using on-device speech (AVSpeechSynthesizer → AAC via afconvert), capped at 60 paragraphs; no network and no new dependency.
+
 
 
 

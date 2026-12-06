@@ -1576,3 +1576,17 @@ function __desireGetPageLinks({maxItems}) {
   }
   return JSON.stringify({links: out});
 }
+
+// --- Readable paragraphs for audio export (v0.8.100) ---------------------
+function __desireGetReadableParagraphs({maxParagraphs}) {
+  const root = document.querySelector('article, main, [role="main"]') || document.body;
+  const out = [];
+  const limit = Math.max(1, maxParagraphs || 30);
+  for (const el of root.querySelectorAll('h1, h2, h3, p, li, blockquote')) {
+    const text = (el.innerText || '').replace(/\s+/g, ' ').trim();
+    if (!text || text.length < 2) continue;
+    out.push(text);
+    if (out.length >= limit) break;
+  }
+  return JSON.stringify({title: document.title || '', paragraphs: out});
+}

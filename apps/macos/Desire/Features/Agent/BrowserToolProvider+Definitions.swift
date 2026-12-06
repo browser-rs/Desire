@@ -1919,6 +1919,14 @@ extension BrowserToolProvider {
                 ], required: [])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "exportPageAudio",
+                description: "Read the page's article text aloud into an .m4a in Downloads (on-device speech, no network). Caps paragraphs; returns the file path.",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "maxParagraphs": AgentJSONSchemaValue(type: "number", description: "Max paragraphs to read (default 30, cap 60)"),
+                    "voice": AgentJSONSchemaValue(type: "string", description: "Optional AVSpeechSynthesisVoice identifier; omit for the system voice"),
+                ])
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "exportPageAsWebArchive",
                 description: "Save the page as a .webarchive (WebKit archive: DOM + subresources, text stays selectable, images kept) — higher fidelity than PDF for archiving evidence / receipts / docs before they change, and re-importable in any WebKit browser. Returns the saved path.",
                 parameters: AgentJSONSchema(type: "object", properties: [

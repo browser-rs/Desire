@@ -738,6 +738,29 @@ def main():
             except OSError:
                 pass
 
+        # 朗读导出（v0.8.100）：端上合成 → m4a 落盘。
+        result = chain([{"tool": "exportPageAudio", "args": {"maxParagraphs": 3}}])
+        text = result.get("text", "")
+        match = re.search(r"Exported (\d+) paragraph\(s\) to ([^\n]+)", text)
+        check("朗读导出：文件生成", match is not None, text[:300])
+        if match:
+            audio_path = match.group(2).strip()
+            probe = shutil.which("ffprobe")
+            if probe:
+                probed = subprocess.run(
+                    [probe, "-v", "error", "-show_entries", "stream=codec_type",
+                     "-of", "csv=p=0", audio_path],
+                    capture_output=True, text=True, timeout=30)
+                check("朗读导出：含音频流", "audio" in probed.stdout,
+                      (probed.stdout, probed.stderr[:200]))
+            else:
+                with open(audio_path, "rb") as handle:
+                    check("朗读导出：m4a 容器", handle.read(12)[4:8] == b"ftyp")
+            try:
+                os.remove(audio_path)
+            except OSError:
+                pass
+
         # 批量读链接（v0.8.99）：并发 + 单条超时，失败项标注。
         base = "http://127.0.0.1:%d" % image_server.server_address[1]
         result = chain([{"tool": "readURLs",

@@ -66,6 +66,7 @@ explainerStatus
 exportDocument
 exportPageAsPDF
 exportPageAsWebArchive
+exportPageAudio
 extract
 fill
 fillForm

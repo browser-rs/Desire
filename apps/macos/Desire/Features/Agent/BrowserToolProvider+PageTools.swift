@@ -374,6 +374,37 @@ extension BrowserToolProvider {
             if plan.truncated { summary += " Truncated at \(maxItems)." }
             return summary
 
+        case "exportPageAudio":
+            let maxParagraphs = min(60, max(1, (args["maxParagraphs"] as? NSNumber)?.intValue ?? 30))
+            let raw = await callAsync(webView, function: "__desireGetReadableParagraphs",
+                                      args: ["maxParagraphs": maxParagraphs])
+            guard let data = raw.data(using: .utf8),
+                  let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let paragraphs = object["paragraphs"] as? [String],
+                  !paragraphs.isEmpty else {
+                return Self.fail("No readable text on this page")
+            }
+            let title = (object["title"] as? String) ?? ""
+            let directory = StorageRoot.downloadsDirectory
+                ?? FileManager.default.temporaryDirectory
+            let base = FilePathing.sanitizeFileName(
+                title.isEmpty ? "page-audio" : title)
+            var url = directory.appendingPathComponent(base + ".m4a")
+            var index = 2
+            while FileManager.default.fileExists(atPath: url.path) {
+                url = directory.appendingPathComponent("\(base) \(index).m4a")
+                index += 1
+            }
+            do {
+                let count = try await PageAudioExporter.export(
+                    paragraphs: paragraphs,
+                    to: url,
+                    voiceIdentifier: args["voice"] as? String)
+                return "Exported \(count) paragraph(s) to \(url.path)"
+            } catch {
+                return Self.fail(error.localizedDescription)
+            }
+
         case "getPageMeta":
             return await callAsync(webView, function: "__desireGetPageMeta", args: [:])
         case "getElementHTML":

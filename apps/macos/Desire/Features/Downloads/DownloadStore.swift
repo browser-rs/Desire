@@ -1441,6 +1441,12 @@ class DownloadStore: ObservableObject {
         downloads[i].fileURL = destination
         downloads[i].sha256 = sha256
         complete(id: id)
+        // 完成动作（v0.8.99）：自动打开优先于 Finder 显示。
+        if AppPrefs.defaults.bool(forKey: "downloads.openWhenDone") {
+            NSWorkspace.shared.open(destination)
+        } else if AppPrefs.defaults.bool(forKey: "downloads.revealWhenDone") {
+            NSWorkspace.shared.activateFileViewerSelecting([destination])
+        }
     }
 
     /// 完成文件按类型归档到下载目录子文件夹（Images/Documents/Archives/...）。

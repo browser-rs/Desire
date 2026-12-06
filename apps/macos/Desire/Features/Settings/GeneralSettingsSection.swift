@@ -649,6 +649,20 @@ struct GeneralSettingsSection: View {
                     )
                     SettingsRowDivider()
                     SettingsToggleRow(
+                        "Open When Done",
+                        subtitle: "Open each finished download with its default app.",
+                        systemImage: "arrow.up.forward.app",
+                        isOn: $settings.openDownloadsWhenDone
+                    )
+                    SettingsRowDivider()
+                    SettingsToggleRow(
+                        "Reveal in Finder When Done",
+                        subtitle: "Show each finished download in Finder (ignored while Open When Done is on).",
+                        systemImage: "folder",
+                        isOn: $settings.revealDownloadsWhenDone
+                    )
+                    SettingsRowDivider()
+                    SettingsToggleRow(
                         "Warn Before Downloading Harmful Files",
                         subtitle: "Confirm installers, disk images, and script files (.dmg/.pkg/.sh…) before they download.",
                         systemImage: "exclamationmark.shield",

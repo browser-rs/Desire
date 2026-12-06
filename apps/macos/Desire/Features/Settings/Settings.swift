@@ -95,6 +95,14 @@ class Settings: ObservableObject {
     @Published var askWhereToSaveDownloads: Bool {
         didSet { AppPrefs.defaults.set(askWhereToSaveDownloads, forKey: "askWhereToSaveDownloads") }
     }
+    /// 下载完成后自动打开（v0.8.99，默认关）。
+    @Published var openDownloadsWhenDone: Bool {
+        didSet { AppPrefs.defaults.set(openDownloadsWhenDone, forKey: "downloads.openWhenDone") }
+    }
+    /// 下载完成后在 Finder 中显示（v0.8.99，默认关；自动打开优先）。
+    @Published var revealDownloadsWhenDone: Bool {
+        didSet { AppPrefs.defaults.set(revealDownloadsWhenDone, forKey: "downloads.revealWhenDone") }
+    }
     /// 新标签的默认页面缩放（0.5–2.0）。BrowserState 初始化时直读
     /// UserDefaults 同名 key。
     @Published var defaultPageZoom: Double {
@@ -198,6 +206,8 @@ class Settings: ObservableObject {
         downloadNotifications = AppPrefs.defaults.object(forKey: "downloadNotifications") as? Bool ?? true
         downloadDockBadge = AppPrefs.defaults.object(forKey: "downloadDockBadge") as? Bool ?? true
         askWhereToSaveDownloads = AppPrefs.defaults.object(forKey: "askWhereToSaveDownloads") as? Bool ?? false
+        openDownloadsWhenDone = AppPrefs.defaults.bool(forKey: "downloads.openWhenDone")
+        revealDownloadsWhenDone = AppPrefs.defaults.bool(forKey: "downloads.revealWhenDone")
         defaultPageZoom = AppPrefs.defaults.object(forKey: "defaultPageZoom") as? Double ?? 1.0
         downloadAutoSummarize = AppPrefs.defaults.bool(forKey: "downloadAutoSummarize")
         scheduledTaskRetries = {

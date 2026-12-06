@@ -503,10 +503,10 @@ Features/Bookmarks/
 
 修功能前先查此清单，避免重复踩坑或误判"这是新 bug"：
 
-- **响应式模式**：核心可用（UA 切换+重载、拖把手、触摸模拟）。
-  遗留：pixelRatio 模拟。**网络节流不做**（WebKit 无 API，需 Network Interception；
-  v0.8.91 件 15 删掉了从未接线的 `ResponsiveConfig.networkThrottle` / `ThrottlePreset`，
-  勿再做假 UI）。
+- **响应式模式**：核心可用（UA 切换+重载、拖把手、触摸模拟、**pixelRatio 模拟**——
+  0.6.6 起 `ResponsiveModeApplier` 调 `PixelRatioOverride.apply`，此前"遗留"的说法已过时）。
+  网络节流已由端上 Rust 本地代理实现（批 3a/3b）；旧的 `ResponsiveConfig.networkThrottle`
+  / `ThrottlePreset` 已在 v0.8.91 删除，勿再在 WebKit 侧做假 UI。
 - **快捷键设置页**已接线（2026-09）：单一共享实例挂在
   SystemState.keyboardShortcutStore；菜单命令（App/AppCommands.swift）
   与 ContentView 隐藏快捷键按钮全部从 Store 构造 .keyboardShortcut，
@@ -2263,5 +2263,21 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   服务的输出必须用 `read(2)`（否则日志攒到进程退出才到）；② `Process.terminationStatus`
   在进程还活着时读会抛 `NSInvalidArgumentException` 直接杀应用（崩溃报告实测），
   先判 `isRunning`。
-- 验证入口：`bash tests/run-targeted.sh --no-activate sidecar`（36 项）、
-  `… tools`（42 项）、`… network`（15 项）。
+- **下载引擎（v0.8.97）**：`desire-tools download` 是长驻服务——`ready`（服务已起）→
+  `meta`（总大小/段数/是否支持 Range）→ `progress`（250ms）→ `done`（path/bytes/sha256）；
+  `pause`/`resume`/`cancel` 走控制行。分段各写 `<path>.partN`，完成时拼接并边拼边算
+  SHA-256；服务器忽略 Range 时单段回退。`DownloadStore` 新建行优先走它（resumeData
+  续传仍走 URLSession），失败一次即本进程回退；本地代理运行中用单连接（节流按连接计）。
+  **协议要点**：服务必须先发 ready 再探测——单次下载失败走最终结果，不能表现成
+  "服务启动失败"（否则调用方会误禁用引擎）。
+- **网络工具（v0.8.97）**：`networkConditions` / `mockResponse` / `trafficLog` 三个
+  Agent 工具（前两个写操作走审批，trafficLog 只读）。`mockResponse add` 要求本地 CA
+  已创建且被信任，否则按 `Error: ` 约定明确报错。E72 与 tools 套件覆盖。
+- **本地代理请求体（v0.8.97 修）**：明文 HTTP 现在转发 Content-Length/chunked 请求体
+  （此前只发头，任何 POST 经代理都会被截断）；`read_head` 逐字节读到空行，块读会吞掉
+  请求体开头。改这块先跑 `cargo test -p desire-ext-proxy`（含 POST 回显用例）。
+- **MCP stdio 环境（v0.8.97）**：默认最小集合（`MCPEnvironment.allowlist` + `LC_*`），
+  新建服务器默认不继承应用环境，存量保持继承；每服务器"继承应用环境"开关 +
+  `POST /mcp/inherit`。
+- 验证入口：`bash tests/run-targeted.sh --no-activate sidecar`（37 项）、
+  `… tools`（49 项）、`… network`（20 项）。

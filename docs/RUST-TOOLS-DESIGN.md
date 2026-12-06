@@ -134,7 +134,9 @@ crates/
 ### 批 3 · 网络层
 
 - 本地代理：返回假响应、改请求头、网络节流——正是现状 #12 里两处"等一个代理层"的空白。
-- 下载引擎：限速、多段并发、断点续传、校验和。
+  **已落地**（3a 节流/规则/账本，3b HTTPS 检查；见 §10.6/§10.7）。
+- 下载引擎：限速、多段并发、断点续传、校验和。**已落地**（v0.8.97，见 §10.8；
+  限速由本地代理承担，引擎做多段 + 校验和 + 暂停/恢复）。
 - 这批牵涉长驻进程、与用户自有代理的串联、回环 / 内网地址不走代理等约束，体量更大，届时单独出设计。
 
 ### 明确不做
@@ -373,3 +375,29 @@ Rust 依赖（2026-12-06 查过 crates.io 的最近发布时间，都在近三�
 5. v1 限制（如实标注）：**每个连接只处理一次请求-响应**（转发强制
    `Connection: close`）；`wss` 升级后的双向流会被断开；只支持 HTTP/1.1
    （ALPN 固定）；证书固定的应用会失败；信任安装需要用户授权。
+
+
+## 10.8 v0.8.97：下载引擎（`desire-tools download`）
+
+**形态**
+
+- 长驻服务：`ready{started}`（服务已起）→ 探测 → `meta{total,segments,supportsRange,resumable}`
+  → `progress{received,total,speed}`（250ms）→ `done{path,bytes,sha256,segments,elapsedMs}`。
+  控制行：`pause`（停在各分片当前偏移）/`resume`/`cancel`（删分片与半成品）。
+- 分段：`Range: bytes=…`，默认 4 连接、每段 ≥1 MiB（可传 `connections`/`minSegmentBytes`）；
+  服务器忽略 Range（探测返回 200）时单段回退。分片写 `<path>.partN`，完成后按序拼接并
+  边拼边算 SHA-256；可选 `expectedSha256` 不匹配即失败并删产物。
+- 代理：可选 `proxy`（http CONNECT / socks5）与 `headers`；Swift 侧本地代理运行中传它
+  并限 1 连接（节流按连接计，多段会把带宽放大 N 倍）。
+- `DownloadStore` 新建 URLSession 行优先走引擎（`resumeData` 续传仍走 URLSession）；
+  启动失败一次即本进程回退；`GET /downloads` 暴露 `sha256` 与失败原因 `error`。
+
+**验收**
+
+- Rust 单测 6/6：4 段并发 + SHA-256、Range 不支持回退、校验和不匹配删产物、
+  暂停/恢复完成、取消清分片、分段规划边界。
+- `network` 20/20：引擎下载完成并带 SHA-256、经本地代理被阻断、暂停后字节冻结、
+  恢复后续传完成；`sidecar` 37/37（契约 + 生成）、harness 5130/0。
+- 实测坑：① 服务必须先 `ready` 再探测——单次失败不能表现成"启动失败"，否则调用方
+  会禁用引擎；② `read_head` 不能块读（会吞请求体开头）；③ 明文转发必须带请求体
+  （Content-Length/chunked），否则任何 POST 经代理都会挂。

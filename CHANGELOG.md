@@ -14,6 +14,8 @@
 - The agent can save a page's resources with savePageAssets: images, styles, scripts, fonts and media are deduped, filtered by kind, capped (50) and queued into Downloads with a page-assets manifest; the tool returns the filenames immediately.
 - downloadPageLinks downloads links from the page matching a glob or substring (same-host by default), dedupes, caps the batch at 20 and queues through Downloads, returning the filenames immediately.
 - exportPageAudio reads the page's article text aloud into an .m4a in Downloads using on-device speech (AVSpeechSynthesizer → AAC via afconvert), capped at 60 paragraphs; no network and no new dependency.
+- Upstream proxy authentication: the local proxy chain now sends HTTP CONNECT Basic credentials or SOCKS5 username/password (RFC 1929), with the username in settings and the password in the Keychain. Bridge state reports username/hasPassword; direct WebKit proxy connections (no local proxy) still cannot send credentials.
+
 
 
 

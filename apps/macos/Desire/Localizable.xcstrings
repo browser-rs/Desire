@@ -97032,7 +97032,6 @@
       }
     },
     "Username":{
-      "extractionState":"stale",
       "localizations":{
         "en":{
           "stringUnit":{
@@ -129356,6 +129355,94 @@
           "stringUnit":{
             "state":"translated",
             "value":"模擬"
+          }
+        }
+      }
+    },
+    "Optional; used by the local proxy upstream.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Optional; used by the local proxy upstream."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"可选；供本地代理链路上游使用。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"選用；供本機代理上游使用。"
+          }
+        }
+      }
+    },
+    "Stored in the Keychain.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Stored in the Keychain."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已存入钥匙串。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已存入鑰匙圈。"
+          }
+        }
+      }
+    },
+    "Stored in the Keychain; empty clears.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Stored in the Keychain; empty clears."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"存入钥匙串；留空并保存可清除。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"存入鑰匙圈；留空並儲存可清除。"
+          }
+        }
+      }
+    },
+    "Credentials are used when traffic chains through the local proxy (Settings › Network). A direct WebKit proxy connection cannot send them; remote control and media exports stay direct.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Credentials are used when traffic chains through the local proxy (Settings › Network). A direct WebKit proxy connection cannot send them; remote control and media exports stay direct."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"凭据只在流量经本地代理链路（设置 › 网络）时使用；WebKit 直连代理无法发送凭据。远程控制与媒体导出仍直连。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"憑證只在流量經本機代理上游（設定 › 網路）時使用；WebKit 直接連線代理無法傳送憑證。遠端控制與媒體匯出仍直連。"
           }
         }
       }

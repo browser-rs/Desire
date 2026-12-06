@@ -59,11 +59,21 @@ final class LocalProxy: ObservableObject {
         var args = settings.payload
         let upstream = ProxyEnvironment.current
         if upstream.isValid {
-            args["upstream"] = [
+            var upstreamArgs: [String: Any] = [
                 "kind": upstream.kind.rawValue,
                 "host": upstream.trimmedHost,
                 "port": upstream.port,
             ]
+            let username = upstream.username?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !username.isEmpty {
+                upstreamArgs["username"] = username
+                if let password = await Task.detached(operation: {
+                    ProxyCredentialsStore.password
+                }).value {
+                    upstreamArgs["password"] = password
+                }
+            }
+            args["upstream"] = upstreamArgs
         }
         if settings.httpsInspection {
             if let ca = MitmCAStore.load() {

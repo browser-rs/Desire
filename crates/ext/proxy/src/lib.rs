@@ -208,6 +208,8 @@ struct Upstream {
   kind: UpstreamKind,
   host: String,
   port: u16,
+  username: Option<String>,
+  password: Option<String>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -279,6 +281,15 @@ impl Config {
           kind,
           host: host.to_string(),
           port,
+          username: object
+            .get("username")
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string),
+          password: object
+            .get("password")
+            .and_then(Value::as_str)
+            .map(str::to_string),
         })
       });
     let throttle = args
@@ -912,7 +923,16 @@ fn connect_target(upstream: Option<&Upstream>, host: &str, port: u16) -> io::Res
       stream.set_read_timeout(Some(Duration::from_secs(15)))?;
       match upstream.kind {
         UpstreamKind::Http => {
-          let request = format!("CONNECT {host}:{port} HTTP/1.1\r\nHost: {host}:{port}\r\n\r\n");
+          let auth = match (&upstream.username, &upstream.password) {
+            (Some(username), Some(password)) => format!(
+              "Proxy-Authorization: Basic {}\r\n",
+              base64::encode(format!("{username}:{password}"))
+            ),
+            _ => String::new(),
+          };
+          let request = format!(
+            "CONNECT {host}:{port} HTTP/1.1\r\nHost: {host}:{port}\r\n{auth}\r\n"
+          );
           stream.write_all(request.as_bytes())?;
           let response = read_head(&mut stream)?;
           if !response.starts_with("HTTP/1.1 200") && !response.starts_with("HTTP/1.0 200") {
@@ -923,7 +943,13 @@ fn connect_target(upstream: Option<&Upstream>, host: &str, port: u16) -> io::Res
           }
         }
         UpstreamKind::Socks5 => {
-          socks5_connect(&mut stream, host, port)?;
+          socks5_connect(
+            &mut stream,
+            host,
+            port,
+            upstream.username.as_deref(),
+            upstream.password.as_deref(),
+          )?;
         }
       }
       stream.set_read_timeout(None)?;
@@ -932,12 +958,47 @@ fn connect_target(upstream: Option<&Upstream>, host: &str, port: u16) -> io::Res
   }
 }
 
-fn socks5_connect(stream: &mut TcpStream, host: &str, port: u16) -> io::Result<()> {
-  stream.write_all(&[0x05, 0x01, 0x00])?;
+fn socks5_connect(
+  stream: &mut TcpStream,
+  host: &str,
+  port: u16,
+  username: Option<&str>,
+  password: Option<&str>,
+) -> io::Result<()> {
+  let credentials = match (username, password) {
+    (Some(username), Some(password)) if !username.is_empty() => Some((username, password)),
+    _ => None,
+  };
+  // 有凭据时同时提供 no-auth 与 user/pass（RFC 1929），让服务器挑。
+  let methods: &[u8] = if credentials.is_some() {
+    &[0x05, 0x02, 0x00, 0x02]
+  } else {
+    &[0x05, 0x01, 0x00]
+  };
+  stream.write_all(methods)?;
   let mut response = [0u8; 2];
   stream.read_exact(&mut response)?;
-  if response != [0x05, 0x00] {
-    return Err(io::Error::other("socks5: no acceptable auth method"));
+  match response {
+    [0x05, 0x00] => {}
+    [0x05, 0x02] => {
+      let Some((username, password)) = credentials else {
+        return Err(io::Error::other("socks5: server requires credentials"));
+      };
+      if username.len() > 255 || password.len() > 255 {
+        return Err(io::Error::other("socks5: credentials too long"));
+      }
+      let mut auth = vec![0x01, username.len() as u8];
+      auth.extend_from_slice(username.as_bytes());
+      auth.push(password.len() as u8);
+      auth.extend_from_slice(password.as_bytes());
+      stream.write_all(&auth)?;
+      let mut reply = [0u8; 2];
+      stream.read_exact(&mut reply)?;
+      if reply != [0x01, 0x00] {
+        return Err(io::Error::other("socks5: authentication failed"));
+      }
+    }
+    _ => return Err(io::Error::other("socks5: no acceptable auth method")),
   }
   let mut request = vec![0x05, 0x01, 0x00, 0x03, host.len() as u8];
   request.extend_from_slice(host.as_bytes());
@@ -1459,5 +1520,98 @@ mod tests {
     assert!(!blocking.verdict("ads.example.com"));
     assert!(!blocking.verdict("x.ads.example.com"));
     assert!(blocking.verdict("example.com"));
+  }
+
+  #[test]
+  fn upstream_http_connect_sends_basic_auth() {
+    use std::net::TcpListener;
+    let listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind");
+    let port = listener.local_addr().expect("addr").port();
+    let seen = Arc::new(Mutex::new(String::new()));
+    let seen_thread = seen.clone();
+    std::thread::spawn(move || {
+      if let Ok((mut stream, _)) = listener.accept() {
+        if let Ok(head) = read_head(&mut stream) {
+          *seen_thread.lock().unwrap() = head;
+        }
+        let _ = stream.write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n");
+        std::thread::sleep(Duration::from_millis(200));
+      }
+    });
+    let upstream = Upstream {
+      kind: UpstreamKind::Http,
+      host: "127.0.0.1".to_string(),
+      port,
+      username: Some("user".to_string()),
+      password: Some("pass".to_string()),
+    };
+    let _stream = connect_target(Some(&upstream), "example.com", 443).expect("connect");
+    std::thread::sleep(Duration::from_millis(50));
+    let head = seen.lock().unwrap().clone();
+    assert!(
+      head.contains("Proxy-Authorization: Basic dXNlcjpwYXNz"),
+      "{head}"
+    );
+  }
+
+  #[test]
+  fn upstream_socks5_sends_credentials() {
+    use std::io::Read;
+    use std::net::TcpListener;
+    let listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind");
+    let port = listener.local_addr().expect("addr").port();
+    let seen = Arc::new(Mutex::new((String::new(), String::new())));
+    let seen_thread = seen.clone();
+    std::thread::spawn(move || {
+      if let Ok((mut stream, _)) = listener.accept() {
+        let mut greeting = [0u8; 2];
+        if stream.read_exact(&mut greeting).is_err() {
+          return;
+        }
+        let mut methods = vec![0u8; greeting[1] as usize];
+        let _ = stream.read_exact(&mut methods);
+        if !methods.contains(&0x02) {
+          return;
+        }
+        let _ = stream.write_all(&[0x05, 0x02]);
+        let mut auth_head = [0u8; 2];
+        if stream.read_exact(&mut auth_head).is_err() {
+          return;
+        }
+        let mut user = vec![0u8; auth_head[1] as usize];
+        let _ = stream.read_exact(&mut user);
+        let mut length = [0u8; 1];
+        let _ = stream.read_exact(&mut length);
+        let mut password = vec![0u8; length[0] as usize];
+        let _ = stream.read_exact(&mut password);
+        *seen_thread.lock().unwrap() = (
+          String::from_utf8_lossy(&user).to_string(),
+          String::from_utf8_lossy(&password).to_string(),
+        );
+        let _ = stream.write_all(&[0x01, 0x00]);
+        // CONNECT request: ver/cmd/rsv/atyp + domain + port.
+        let mut request = [0u8; 4];
+        if stream.read_exact(&mut request).is_err() {
+          return;
+        }
+        let mut host_len = [0u8; 1];
+        let _ = stream.read_exact(&mut host_len);
+        let mut rest = vec![0u8; host_len[0] as usize + 2];
+        let _ = stream.read_exact(&mut rest);
+        let _ = stream.write_all(&[0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0]);
+        std::thread::sleep(Duration::from_millis(200));
+      }
+    });
+    let upstream = Upstream {
+      kind: UpstreamKind::Socks5,
+      host: "127.0.0.1".to_string(),
+      port,
+      username: Some("user".to_string()),
+      password: Some("pass".to_string()),
+    };
+    let _stream = connect_target(Some(&upstream), "example.com", 443).expect("connect");
+    let (user, password) = seen.lock().unwrap().clone();
+    assert_eq!(user, "user");
+    assert_eq!(password, "pass");
   }
 }

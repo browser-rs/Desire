@@ -5,6 +5,8 @@ struct ProxySettingsSection: View {
     @State private var settings = ProxyEnvironment.current
     @State private var testing = false
     @State private var testResult: String?
+    @State private var passwordDraft = ""
+    @State private var hasPassword = false
 
     var body: some View {
         SettingsSection(
@@ -46,6 +48,30 @@ struct ProxySettingsSection: View {
                     .frame(width: 120)
             }
             SettingsRowDivider()
+            SettingsRow("Username", subtitle: "Optional; used by the local proxy upstream.") {
+                TextField("user", text: Binding(get: { settings.username ?? "" },
+                                                set: { settings.username = $0.isEmpty ? nil : $0; persist() }))
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 220)
+            }
+            SettingsRowDivider()
+            SettingsRow("Password", subtitle: hasPassword ? "Stored in the Keychain." : "Stored in the Keychain; empty clears.") {
+                HStack(spacing: 8) {
+                    SecureField(hasPassword ? "••••••" : "password",
+                                text: $passwordDraft)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 220)
+                    Button("Save") {
+                        ProxyCredentialsStore.save(passwordDraft)
+                        hasPassword = !passwordDraft.trimmingCharacters(in: .whitespaces).isEmpty
+                        passwordDraft = ""
+                    }
+                }
+            }
+            .task {
+                hasPassword = await Task.detached { ProxyCredentialsStore.password != nil }.value
+            }
+            SettingsRowDivider()
             SettingsRow("Test", subtitle: testResult ?? "Sends one request through the proxy.") {
                 SettingsCapsuleButton("Test Connection", style: .secondary,
                                       isDisabled: testing || !settings.isValid) {
@@ -53,7 +79,7 @@ struct ProxySettingsSection: View {
                 }
             }
             SettingsRowDivider()
-            Text("No proxy authentication (Network.framework has no credential API). Remote control and media exports stay direct.")
+            Text("Credentials are used when traffic chains through the local proxy (Settings › Network). A direct WebKit proxy connection cannot send them; remote control and media exports stay direct.")
                 .font(.system(size: 10.5))
                 .foregroundStyle(.secondary)
         }

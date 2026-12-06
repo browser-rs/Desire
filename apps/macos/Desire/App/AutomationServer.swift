@@ -619,7 +619,7 @@ final class AutomationServer {
         ep("POST", "/site-settings/darkmode", "Set per-host dark mode", params: ["host:string", "enabled:bool"], example: #"-d '{"host":"example.com","enabled":true}'"#)
         ep("POST", "/site-settings/javascript", "Per-site JavaScript: {enabled:bool} or {follow:true} (v0.8.95)", params: ["host:string", "enabled?:bool", "follow?:bool"], example: #"-d '{"host":"example.com","enabled":false}'"#)
         ep("GET", "/settings/proxy", "In-app proxy state (v0.8.95): enabled/kind/host/port/valid", example: "…/settings/proxy")
-        ep("POST", "/settings/proxy", "Set the in-app proxy (web stores + URLSession + ffmpeg); LAN remote control stays direct", params: ["enabled:bool", "kind?:http|socks5", "host?:string", "port?:int"], example: #"-d '{"enabled":true,"kind":"http","host":"127.0.0.1","port":10809}'"#)
+        ep("POST", "/settings/proxy", "Set the in-app proxy (web stores + URLSession + ffmpeg); LAN remote control stays direct", params: ["enabled:bool", "kind?:http|socks5", "host?:string", "port?:int", "username?:string", "password?:string (Keychain)"], example: #"-d '{"enabled":true,"kind":"http","host":"127.0.0.1","port":10809}'"#)
         ep("GET", "/settings/gpc", "Global Privacy Control signal state (v0.8.95)", example: "…/settings/gpc")
         ep("POST", "/settings/gpc", "Turn the Global Privacy Control signal on/off (applies to new tabs)", params: ["enabled:bool"], example: #"-d '{"enabled":true}'"#)
         ep("POST", "/site-settings/zoom", "Set per-host zoom", params: ["host:string", "zoom:double"], example: #"-d '{"host":"example.com","zoom":1.5}'"#)
@@ -9350,6 +9350,8 @@ case ("GET", "/agent/messages"):
                 "kind": settings.kind.rawValue,
                 "host": settings.host,
                 "port": settings.port,
+                "username": settings.username ?? "",
+                "hasPassword": ProxyCredentialsStore.password != nil,
                 "valid": settings.isValid,
                 "webStores": ProxyWebStores.debugSummary]
     }
@@ -9363,6 +9365,13 @@ case ("GET", "/agent/messages"):
         if let host = Self.string(body, "host") { settings.host = host }
         if let port = body["port"] as? Int ?? (body["port"] as? Double).map(Int.init) {
             settings.port = port
+        }
+        if let username = Self.string(body, "username") {
+            settings.username = username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? nil : username
+        }
+        if let password = Self.string(body, "password") {
+            ProxyCredentialsStore.save(password)
         }
         ProxyEnvironment.save(settings)
         return proxyState()

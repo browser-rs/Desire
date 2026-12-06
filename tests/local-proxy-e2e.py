@@ -5,6 +5,7 @@
 本套件自己起一个本地 HTTP fixture，用 Python 的 urllib 经代理取它——不联网、不占前台。
 用法：python3 tests/local-proxy-e2e.py
 """
+import base64
 import hashlib
 import http.server
 import json
@@ -513,6 +514,98 @@ def main():
         check("断点：allow 后走 mock 规则",
               b"200" in status_line and b"held-allowed" in response_body,
               (status_line[:40], response_body[:80]))
+
+        # 上游代理认证（v0.8.100）：本地代理链路 → 假上游要求 Basic。
+        expected_auth = "Basic " + base64.b64encode(b"user:pass").decode()
+
+        class AuthUpstream(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def do_CONNECT(self):  # noqa: N802
+                auth = self.headers.get("Proxy-Authorization") or ""
+                self.server.seen_auth.append(auth)
+                if auth != expected_auth:
+                    self.send_response(407)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                host, _, port_text = self.path.partition(":")
+                try:
+                    target = socket.create_connection((host, int(port_text)), timeout=10)
+                except Exception:
+                    self.send_response(502)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                self.send_response(200, "Connection Established")
+                self.end_headers()
+                self.connection.settimeout(None)
+
+                def pump(source, destination):
+                    try:
+                        while True:
+                            chunk = source.recv(65536)
+                            if not chunk:
+                                break
+                            destination.sendall(chunk)
+                    except Exception:
+                        pass
+                    finally:
+                        try:
+                            destination.shutdown(socket.SHUT_WR)
+                        except Exception:
+                            pass
+
+                threading.Thread(target=pump,
+                                 args=(self.connection, target), daemon=True).start()
+                pump(target, self.connection)
+                target.close()
+
+            def log_message(self, *args):  # noqa: D401
+                pass
+
+        upstream_server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), AuthUpstream)
+        upstream_server.seen_auth = []
+        upstream_port = upstream_server.server_address[1]
+        threading.Thread(target=upstream_server.serve_forever, daemon=True).start()
+        try:
+            def proxy_get(port):
+                parsed = urllib.parse.urlparse(url)
+                with socket.create_connection(("127.0.0.1", port), timeout=30) as sock:
+                    sock.sendall(("GET %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n"
+                                  % (url, parsed.netloc)).encode())
+                    data = b""
+                    while True:
+                        chunk = sock.recv(65536)
+                        if not chunk:
+                            break
+                        data += chunk
+                return data
+
+            call("/settings/proxy", {"enabled": True, "kind": "http",
+                                     "host": "127.0.0.1", "port": upstream_port,
+                                     "username": "user", "password": "pass"}, timeout=30)
+            _, chain_port = configure({"enabled": True, "preset": "wifi"})
+            data = proxy_get(chain_port)
+            check("上游认证：带凭据链路成功",
+                  b"200" in data.split(b"\r\n")[0] and body in data,
+                  (data[:60], len(data)))
+            check("上游认证：Proxy-Authorization 正确",
+                  expected_auth in upstream_server.seen_auth,
+                  upstream_server.seen_auth[:3])
+
+            call("/settings/proxy", {"enabled": True, "kind": "http",
+                                     "host": "127.0.0.1", "port": upstream_port,
+                                     "username": "user", "password": "wrong"}, timeout=30)
+            _, chain_port = configure({"enabled": True, "preset": "wifi"})
+            data = proxy_get(chain_port)
+            check("上游认证：错误密码被上游拒绝",
+                  b"502" in data.split(b"\r\n")[0], data[:80])
+        finally:
+            call("/settings/proxy", {"enabled": False, "username": "", "password": ""},
+                 timeout=15)
+            upstream_server.shutdown()
+            upstream_server.server_close()
 
         call("/proxy/mitm/ca", {"action": "delete"}, timeout=30)
 

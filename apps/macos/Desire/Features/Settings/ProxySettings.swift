@@ -17,6 +17,8 @@ nonisolated struct ProxySettings: Codable, Equatable {
     var kind: Kind = .http
     var host: String = ""
     var port: Int = 0
+    /// 上游代理用户名（v0.8.100；密码在钥匙串，不进偏好文件）。
+    var username: String? = nil
 
     var trimmedHost: String { host.trimmingCharacters(in: .whitespacesAndNewlines) }
 

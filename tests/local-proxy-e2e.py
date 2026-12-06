@@ -116,6 +116,19 @@ def main():
         status = call("/proxy/local", timeout=15)
         check("阻断计数", status.get("blocked", 0) >= 1, status.get("blocked"))
 
+        # WebKit 真的走本地代理：阻断 example.com 后导航，账本里应出现它。
+        status, proxy_port = configure({
+            "enabled": True, "bytesPerSecond": 0, "latencyMs": 0,
+            "blockHosts": ["example.com"],
+        })
+        call("/navigate", {"url": "http://example.com/"}, timeout=30)
+        time.sleep(2.5)
+        status = call("/proxy/local", timeout=15)
+        hosts = status.get("hosts") or {}
+        check("WebKit 走本地代理（example.com 被记账并阻断）",
+              "example.com" in hosts and status.get("blocked", 0) >= 1,
+              (list(hosts), status.get("blocked")))
+
         status, _ = configure({"enabled": False})
         check("关闭后不再运行", status.get("running") is False, status)
         try:

@@ -301,8 +301,9 @@ Rust 依赖（2026-12-06 查过 crates.io 的最近发布时间，都在近三�
 |------|------|
 | `0b985a10` | 协议 `Mode::Service` + `Context.control`；`proxy` 扩展（CONNECT/明文、令牌桶节流、主机规则、账本、HTTP/SOCKS5 上游）；`SidecarClient.startService`；`LocalProxy` + 设置 + `ProxyWebStores` 分流 + 桥 `/proxy/local` + 响应式栏"网络条件"菜单 |
 
-- 验证：proxy crate **7/7**（转发、隧道、节流、两种规则、账本）；`network` 定向 **9/9**
-  （节流实测 40KB @50KB/s = 0.86s、403 阻断、账本 41097 字节、关闭恢复直连）；
+- 验证：proxy crate **7/7**（转发、隧道、节流、两种规则、账本）；`network` 定向 **10/10**
+  （节流实测 40KB @50KB/s = 0.86s、403 阻断、账本 41097 字节、关闭恢复直连；
+  以及 **WebKit 真的走本地代理**——阻断 example.com 后导航，账本记到 21 次被拦请求）；
   `sidecar` 33/33、`tools` 42/42、harness **5126/0**、190 全量 **191/191**、
   Release clean 零警告。
 - 两个真 bug 顺手修掉：`FileHandle.read(upToCount:)` 会等凑满 count 或 EOF——长驻

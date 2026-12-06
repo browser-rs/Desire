@@ -1381,6 +1381,19 @@ extension BrowserToolProvider {
                 ])
             )),
 
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "networkBreakpoints",
+                description: "Pause matching HTTPS requests and decide what they do. action=list shows pending requests and rules; set replaces URL-contains rules (methods optional); resolve allows, blocks or mocks a pending request by id (30s timeout auto-allows). Requires HTTPS inspection.",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "action": AgentJSONSchemaValue(type: "string", description: "list | set | resolve"),
+                    "rules": AgentJSONSchemaValue(type: "array", description: "For set: [{pattern, methods?:[GET,POST,…]}] (URL contains pattern; empty methods = all)"),
+                    "id": AgentJSONSchemaValue(type: "number", description: "For resolve: pending breakpoint id"),
+                    "decision": AgentJSONSchemaValue(type: "string", description: "For resolve: allow | block | mock"),
+                    "status": AgentJSONSchemaValue(type: "number", description: "For mock: HTTP status (default 200)"),
+                    "body": AgentJSONSchemaValue(type: "string", description: "For mock: response body (default {})"),
+                ], required: ["action"])
+            )),
+
             // --- Plugins ---
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "listPlugins", description: "List all installed user scripts and plugins",

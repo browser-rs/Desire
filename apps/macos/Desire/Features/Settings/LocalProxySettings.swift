@@ -49,6 +49,13 @@ nonisolated struct LocalProxySettings: Codable, Equatable {
         var value: String = ""
     }
 
+    /// URL 断点（v0.8.100）：URL 包含 pattern 时挂起，等 UI/Agent 决策。
+    struct BreakpointRule: Codable, Equatable, Identifiable {
+        var id = UUID()
+        var pattern: String = ""
+        var methods: [String] = []
+    }
+
     var enabled: Bool = false
     var preset: Preset = .off
     var customBytesPerSecond: Int = 500_000
@@ -65,6 +72,7 @@ nonisolated struct LocalProxySettings: Codable, Equatable {
     var mitmExcludeHosts: [String] = []
     var mocks: [MockRule] = []
     var requestHeaders: [HeaderRule] = []
+    var breakpoints: [BreakpointRule] = []
 
     init(enabled: Bool = false,
          preset: Preset = .off,
@@ -77,7 +85,8 @@ nonisolated struct LocalProxySettings: Codable, Equatable {
          mitmHosts: [String] = [],
          mitmExcludeHosts: [String] = [],
          mocks: [MockRule] = [],
-         requestHeaders: [HeaderRule] = []) {
+         requestHeaders: [HeaderRule] = [],
+         breakpoints: [BreakpointRule] = []) {
         self.enabled = enabled
         self.preset = preset
         self.customBytesPerSecond = customBytesPerSecond
@@ -90,6 +99,7 @@ nonisolated struct LocalProxySettings: Codable, Equatable {
         self.mitmExcludeHosts = mitmExcludeHosts
         self.mocks = mocks
         self.requestHeaders = requestHeaders
+        self.breakpoints = breakpoints
     }
 
     /// 旧版本存下的 JSON 没有 3b 的键——缺的键按默认值补，别让整份设置解码失败。
@@ -107,6 +117,7 @@ nonisolated struct LocalProxySettings: Codable, Equatable {
         mitmExcludeHosts = try container.decodeIfPresent([String].self, forKey: .mitmExcludeHosts) ?? []
         mocks = try container.decodeIfPresent([MockRule].self, forKey: .mocks) ?? []
         requestHeaders = try container.decodeIfPresent([HeaderRule].self, forKey: .requestHeaders) ?? []
+        breakpoints = try container.decodeIfPresent([BreakpointRule].self, forKey: .breakpoints) ?? []
     }
 
     var bytesPerSecond: Int {
@@ -155,6 +166,11 @@ nonisolated struct LocalProxySettings: Codable, Equatable {
         if !requestHeaders.isEmpty {
             mitm["requestHeaders"] = requestHeaders.map { rule in
                 ["name": rule.name, "value": rule.value]
+            }
+        }
+        if !breakpoints.isEmpty {
+            mitm["breakpoints"] = breakpoints.map { rule in
+                ["pattern": rule.pattern, "methods": rule.methods]
             }
         }
         return mitm

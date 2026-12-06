@@ -9,6 +9,9 @@
 
 use std::collections::HashMap;
 use std::io::{self, Read, Write};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{channel, Sender};
+use std::time::Duration;
 use std::net::TcpStream;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -19,7 +22,7 @@ use rcgen::{
 };
 use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
 use rustls::{ClientConfig, ClientConnection, RootCertStore, ServerConfig, ServerConnection};
-use serde_json::Value;
+use serde_json::{json, Value};
 
 /// 生成一对新的 CA（证书 PEM + 私钥 PEM）。私钥由调用方存进钥匙串。
 pub fn generate_ca() -> Result<(String, String), String> {
@@ -65,6 +68,8 @@ pub struct MitmConfig {
   pub exclude_hosts: Vec<String>,
   pub mocks: Vec<MockRule>,
   pub request_headers: Vec<HeaderRule>,
+  /// URL 断点（v0.8.100；空 = 不启用）。
+  pub breakpoints: Vec<BreakpointRule>,
   /// 测试用：额外信任的上游 CA（生产不设）。
   pub upstream_ca_pem: Option<String>,
 }
@@ -120,6 +125,35 @@ impl MitmConfig {
           .collect()
       })
       .unwrap_or_default();
+    let breakpoints = object
+      .get("breakpoints")
+      .and_then(Value::as_array)
+      .map(|items| {
+        items
+          .iter()
+          .filter_map(|item| {
+            let pattern = item.get("pattern").and_then(Value::as_str)?;
+            if pattern.is_empty() {
+              return None;
+            }
+            Some(BreakpointRule {
+              pattern: pattern.to_string(),
+              methods: item
+                .get("methods")
+                .and_then(Value::as_array)
+                .map(|values| {
+                  values
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(|value| value.to_ascii_uppercase())
+                    .collect()
+                })
+                .unwrap_or_default(),
+            })
+          })
+          .collect()
+      })
+      .unwrap_or_default();
     Some(Self {
       cert_pem,
       key_pem,
@@ -127,6 +161,7 @@ impl MitmConfig {
       exclude_hosts,
       mocks,
       request_headers,
+      breakpoints,
       upstream_ca_pem: object
         .get("upstreamCaPem")
         .and_then(Value::as_str)
@@ -150,6 +185,14 @@ impl MitmConfig {
       .hosts
       .iter()
       .any(|pattern| matches_host(&host, pattern))
+  }
+
+  fn breakpoint_matches(&self, url: &str, method: &str) -> bool {
+    self.breakpoints.iter().any(|rule| {
+      url.contains(&rule.pattern)
+        && (rule.methods.is_empty()
+          || rule.methods.iter().any(|value| value.eq_ignore_ascii_case(method)))
+    })
   }
 
   fn mock_for(&self, url: &str) -> Option<&MockRule> {
@@ -292,6 +335,92 @@ pub struct MitmResult {
   pub mocked: bool,
 }
 
+/// 断点规则（v0.8.100）：URL 包含 pattern；methods 空 = 全部方法。
+#[derive(Clone, Debug, Default)]
+pub struct BreakpointRule {
+  pub pattern: String,
+  pub methods: Vec<String>,
+}
+
+/// 断点决策（控制行 `resolveBreakpoint` → 挂起的请求线程）。
+#[derive(Clone, Debug)]
+pub enum BreakpointDecision {
+  Allow,
+  Block,
+  Mock {
+    status: u16,
+    content_type: String,
+    body: String,
+  },
+  ModifyHeaders(Vec<(String, String)>),
+}
+
+/// 命中断点的请求在这里挂起，等待 Swift/Agent 的决策或 30 秒超时放行。
+pub struct BreakpointRuntime {
+  events: Sender<Value>,
+  pending: Mutex<std::collections::HashMap<u64, Sender<BreakpointDecision>>>,
+  next_id: AtomicU64,
+}
+
+impl BreakpointRuntime {
+  pub fn new(events: Sender<Value>) -> Self {
+    Self {
+      events,
+      pending: Mutex::new(std::collections::HashMap::new()),
+      next_id: AtomicU64::new(1),
+    }
+  }
+
+  pub fn pending_count(&self) -> usize {
+    self.pending.lock().map(|value| value.len()).unwrap_or(0)
+  }
+
+  pub fn resolve(&self, id: u64, decision: BreakpointDecision) -> bool {
+    let sender = self
+      .pending
+      .lock()
+      .ok()
+      .and_then(|mut pending| pending.remove(&id));
+    if let Some(sender) = sender {
+      let _ = sender.send(decision);
+      return true;
+    }
+    false
+  }
+
+  fn wait(
+    &self,
+    host: &str,
+    method: &str,
+    url: &str,
+    headers: &str,
+  ) -> BreakpointDecision {
+    let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+    let (sender, receiver) = channel();
+    if let Ok(mut pending) = self.pending.lock() {
+      pending.insert(id, sender);
+    }
+    let _ = self.events.send(json!({
+      "event": "breakpoint",
+      "data": {
+        "id": id,
+        "host": host,
+        "method": method,
+        "url": url,
+        "headers": headers,
+        "timeoutMs": 30000,
+      }
+    }));
+    let decision = receiver
+      .recv_timeout(Duration::from_secs(30))
+      .unwrap_or(BreakpointDecision::Allow);
+    if let Ok(mut pending) = self.pending.lock() {
+      pending.remove(&id);
+    }
+    decision
+  }
+}
+
 /// 每个请求的记账回调：method, url, status, bytes_in, bytes_out, ms, mocked,
 /// request_headers, request_body, response_body, body_truncated。
 pub(crate) type RequestRecorder<'a> = &'a mut dyn FnMut(
@@ -372,6 +501,7 @@ pub(crate) fn handle(
   port: u16,
   mitm: &Mitm,
   limiter: Option<crate::SharedLimiter>,
+  breakpoints: Option<&BreakpointRuntime>,
   record: RequestRecorder<'_>,
 ) -> io::Result<MitmResult> {
   let mut client = client;
@@ -398,15 +528,126 @@ pub(crate) fn handle(
     if first_url.is_none() {
       first_url = Some(url.clone());
     }
+    let request_started = Instant::now();
+    let request_head_bytes = head.len() as u64;
+    let client_close = wants_close(&headers);
     let headers_preview = headers
       .iter()
       .map(|(name, value)| format!("{name}: {value}"))
       .collect::<Vec<_>>()
       .join("\r\n");
     let (headers_clipped, headers_truncated) = clip(&headers_preview, HEADER_CAPTURE_LIMIT);
-    let request_started = Instant::now();
-    let request_head_bytes = head.len() as u64;
-    let client_close = wants_close(&headers);
+
+    // 断点（v0.8.100）：在 mock/转发之前挂起，等 UI/Agent 决策或 30 秒超时。
+    if let Some(runtime) = breakpoints {
+      if mitm.config.breakpoint_matches(&url, &method) {
+        match runtime.wait(host, &method, &url, headers_clipped) {
+          BreakpointDecision::Allow => {}
+          BreakpointDecision::ModifyHeaders(overrides) => {
+            for (name, value) in overrides {
+              if let Some(existing) = headers
+                .iter_mut()
+                .find(|(key, _)| key.eq_ignore_ascii_case(&name))
+              {
+                existing.1 = value;
+              } else {
+                headers.push((name, value));
+              }
+            }
+          }
+          BreakpointDecision::Block => {
+            let body = "Blocked by a breakpoint.";
+            let request_body = RequestBody::from_headers(&headers);
+            let mut discard = BodyCapture::new();
+            let body_bytes = forward_request_body(
+              &mut tls,
+              &mut std::io::sink(),
+              request_body,
+              limiter.as_ref(),
+              &mut discard,
+            )?;
+            let response = format!(
+              "HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: {}\r\n\r\n",
+              body.len(),
+              if client_close { "close" } else { "keep-alive" }
+            );
+            tls.write_all(response.as_bytes())?;
+            tls.write_all(body.as_bytes())?;
+            tls.flush()?;
+            let response_bytes = response.len() as u64 + body.len() as u64;
+            bytes_in += request_head_bytes + body_bytes;
+            bytes_out += response_bytes;
+            record(
+              &method,
+              &url,
+              403,
+              request_head_bytes + body_bytes,
+              response_bytes,
+              request_started.elapsed().as_millis() as u64,
+              false,
+              Some(headers_clipped),
+              discard.preview().as_deref(),
+              Some(body),
+              headers_truncated || discard.truncated,
+            );
+            if client_close {
+              break;
+            }
+            continue;
+          }
+          BreakpointDecision::Mock {
+            status,
+            content_type,
+            body,
+          } => {
+            let request_body = RequestBody::from_headers(&headers);
+            let mut discard = BodyCapture::new();
+            let body_bytes = forward_request_body(
+              &mut tls,
+              &mut std::io::sink(),
+              request_body,
+              limiter.as_ref(),
+              &mut discard,
+            )?;
+            let payload = body.as_bytes();
+            let response = format!(
+              "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: {}\r\n\r\n",
+              status,
+              status_text(status),
+              content_type,
+              payload.len(),
+              if client_close { "close" } else { "keep-alive" }
+            );
+            tls.write_all(response.as_bytes())?;
+            if let Some(limiter) = &limiter {
+              limiter.wait(payload.len());
+            }
+            tls.write_all(payload)?;
+            tls.flush()?;
+            let response_bytes = response.len() as u64 + payload.len() as u64;
+            bytes_in += request_head_bytes + body_bytes;
+            bytes_out += response_bytes;
+            record(
+              &method,
+              &url,
+              status,
+              request_head_bytes + body_bytes,
+              response_bytes,
+              request_started.elapsed().as_millis() as u64,
+              false,
+              Some(headers_clipped),
+              discard.preview().as_deref(),
+              Some(body.as_str()),
+              headers_truncated || discard.truncated,
+            );
+            if client_close {
+              break;
+            }
+            continue;
+          }
+        }
+      }
+    }
     let upgrade = headers
       .iter()
       .any(|(name, _)| name.eq_ignore_ascii_case("upgrade"));
@@ -462,35 +703,6 @@ pub(crate) fn handle(
       continue;
     }
 
-    // wss：TLS 已经被我们终止，Upgrade 无法透传——明确拒绝，提示用排除清单。
-    if upgrade {
-      let body = format!(
-        "WebSocket upgrades are not supported through HTTPS inspection.\nAdd {host} to \"Excluded Hosts\" in Settings > Network to connect directly.\n"
-      );
-      let response = format!(
-        "HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-        body.len()
-      );
-      tls.write_all(response.as_bytes())?;
-      tls.write_all(body.as_bytes())?;
-      tls.flush()?;
-      let response_bytes = response.len() as u64 + body.len() as u64;
-      bytes_out += response_bytes;
-      record(
-        &method,
-        &url,
-        502,
-        request_head_bytes,
-        response_bytes,
-        request_started.elapsed().as_millis() as u64,
-        false,
-        Some(headers_clipped),
-        None,
-        Some(body.as_str()),
-        headers_truncated,
-      );
-      break;
-    }
 
     // 规则：请求头改写（同名覆盖）。
     for rule in &mitm.config.request_headers {
@@ -507,13 +719,21 @@ pub(crate) fn handle(
     let request_body = RequestBody::from_headers(&headers);
     let mut request = format!("{method} {path} {version}\r\n");
     for (name, value) in &headers {
-      if name.eq_ignore_ascii_case("proxy-connection") || name.eq_ignore_ascii_case("connection") {
+      if name.eq_ignore_ascii_case("proxy-connection") {
+        continue;
+      }
+      if name.eq_ignore_ascii_case("connection") && !upgrade {
         continue;
       }
       request.push_str(&format!("{name}: {value}\r\n"));
     }
-    // 上游短连接：响应结束即 EOF，便于按 framing 转发。
-    request.push_str("Connection: close\r\n\r\n");
+    if upgrade {
+      // WebSocket/h2c：保留 Upgrade/Connection，升级后走双向 relay。
+      request.push_str("\r\n");
+    } else {
+      // 上游短连接：响应结束即 EOF，便于按 framing 转发。
+      request.push_str("Connection: close\r\n\r\n");
+    }
 
     let upstream = TcpStream::connect((host, port))?;
     let server_name = ServerName::try_from(host.to_string()).map_err(io::Error::other)?;
@@ -535,6 +755,29 @@ pub(crate) fn handle(
     if response_head.is_empty() {
       break;
     }
+    let status = parse_status(&response_head);
+    if status == 101 && upgrade {
+      // 升级成功：原样转发 101，然后把两个 TLS 流按字节双向转发。
+      tls.write_all(response_head.as_bytes())?;
+      tls.flush()?;
+      let (relay_in, relay_out) = relay_upgraded(&mut tls, &mut origin, limiter.as_ref())?;
+      bytes_in += relay_in;
+      bytes_out += response_head.len() as u64 + relay_out;
+      record(
+        &method,
+        &url,
+        101,
+        bytes_in,
+        bytes_out,
+        request_started.elapsed().as_millis() as u64,
+        false,
+        Some(headers_clipped),
+        request_capture.preview().as_deref(),
+        None,
+        headers_truncated || request_capture.truncated,
+      );
+      break;
+    }
     let framing = ResponseFraming::parse(&response_head, &method);
     let force_close = client_close || framing == ResponseFraming::UntilEof;
     let rewritten = rewrite_response_head(&response_head, force_close);
@@ -549,7 +792,6 @@ pub(crate) fn handle(
     )?;
     let response_bytes = rewritten.len() as u64 + response_body_bytes;
     bytes_out += response_bytes;
-    let status = parse_status(&response_head);
     record(
       &method,
       &url,
@@ -857,6 +1099,161 @@ fn copy_response_body(
   Ok(total)
 }
 
+/// 升级后的双向 relay（v0.8.100）：两个 TLS 流都切成非阻塞，单线程轮询搬运
+/// 明文；任一方向 EOF 即收尾（best-effort close_notify）。返回 (入, 出) 字节。
+fn relay_upgraded(
+  client: &mut rustls::StreamOwned<rustls::ServerConnection, TcpStream>,
+  origin: &mut rustls::StreamOwned<rustls::ClientConnection, TcpStream>,
+  limiter: Option<&crate::SharedLimiter>,
+) -> io::Result<(u64, u64)> {
+  client.sock.set_nonblocking(true)?;
+  origin.sock.set_nonblocking(true)?;
+  let mut to_origin: Vec<u8> = Vec::new();
+  let mut to_client: Vec<u8> = Vec::new();
+  let mut in_bytes = 0u64;
+  let mut out_bytes = 0u64;
+  let mut client_open = true;
+  let mut origin_open = true;
+
+  loop {
+    let mut progress = false;
+
+    if client_open {
+      match client.conn.read_tls(&mut client.sock) {
+        Ok(0) => client_open = false,
+        Ok(read) => {
+          progress = true;
+          in_bytes += read as u64;
+          client
+            .conn
+            .process_new_packets()
+            .map_err(io::Error::other)?;
+        }
+        Err(ref error) if error.kind() == io::ErrorKind::WouldBlock => {}
+        Err(error) => return Err(error),
+      }
+    }
+    loop {
+      let mut buffer = [0u8; 16 * 1024];
+      match client.conn.reader().read(&mut buffer) {
+        Ok(0) => break,
+        Ok(read) => {
+          if let Some(limiter) = limiter {
+            limiter.wait(read);
+          }
+          to_origin.extend_from_slice(&buffer[..read]);
+          progress = true;
+        }
+        Err(ref error) if error.kind() == io::ErrorKind::WouldBlock => break,
+        Err(error) => return Err(error),
+      }
+    }
+    while !to_origin.is_empty() {
+      match origin.conn.writer().write(&to_origin) {
+        Ok(0) => break,
+        Ok(written) => {
+          to_origin.drain(..written);
+          progress = true;
+        }
+        Err(ref error) if error.kind() == io::ErrorKind::WouldBlock => break,
+        Err(error) => return Err(error),
+      }
+    }
+    progress |= flush_client(&mut origin.conn, &mut origin.sock)? > 0;
+
+    if origin_open {
+      match origin.conn.read_tls(&mut origin.sock) {
+        Ok(0) => origin_open = false,
+        Ok(read) => {
+          progress = true;
+          out_bytes += read as u64;
+          origin
+            .conn
+            .process_new_packets()
+            .map_err(io::Error::other)?;
+        }
+        Err(ref error) if error.kind() == io::ErrorKind::WouldBlock => {}
+        Err(error) => return Err(error),
+      }
+    }
+    loop {
+      let mut buffer = [0u8; 16 * 1024];
+      match origin.conn.reader().read(&mut buffer) {
+        Ok(0) => break,
+        Ok(read) => {
+          if let Some(limiter) = limiter {
+            limiter.wait(read);
+          }
+          to_client.extend_from_slice(&buffer[..read]);
+          progress = true;
+        }
+        Err(ref error) if error.kind() == io::ErrorKind::WouldBlock => break,
+        Err(error) => return Err(error),
+      }
+    }
+    while !to_client.is_empty() {
+      match client.conn.writer().write(&to_client) {
+        Ok(0) => break,
+        Ok(written) => {
+          to_client.drain(..written);
+          progress = true;
+        }
+        Err(ref error) if error.kind() == io::ErrorKind::WouldBlock => break,
+        Err(error) => return Err(error),
+      }
+    }
+    progress |= flush_server(&mut client.conn, &mut client.sock)? > 0;
+
+    if !client_open && to_origin.is_empty() {
+      break;
+    }
+    if !origin_open && to_client.is_empty() {
+      break;
+    }
+    if !progress {
+      std::thread::sleep(Duration::from_millis(5));
+    }
+  }
+
+  client.conn.send_close_notify();
+  let _ = flush_server(&mut client.conn, &mut client.sock);
+  origin.conn.send_close_notify();
+  let _ = flush_client(&mut origin.conn, &mut origin.sock);
+  Ok((in_bytes, out_bytes))
+}
+
+fn flush_server(
+  connection: &mut ServerConnection,
+  socket: &mut TcpStream,
+) -> io::Result<u64> {
+  let mut total = 0u64;
+  while connection.wants_write() {
+    match connection.write_tls(socket) {
+      Ok(0) => break,
+      Ok(written) => total += written as u64,
+      Err(ref error) if error.kind() == io::ErrorKind::WouldBlock => break,
+      Err(error) => return Err(error),
+    }
+  }
+  Ok(total)
+}
+
+fn flush_client(
+  connection: &mut ClientConnection,
+  socket: &mut TcpStream,
+) -> io::Result<u64> {
+  let mut total = 0u64;
+  while connection.wants_write() {
+    match connection.write_tls(socket) {
+      Ok(0) => break,
+      Ok(written) => total += written as u64,
+      Err(ref error) if error.kind() == io::ErrorKind::WouldBlock => break,
+      Err(error) => return Err(error),
+    }
+  }
+  Ok(total)
+}
+
 fn status_text(status: u16) -> &'static str {
   match status {
     200 => "OK",
@@ -1109,6 +1506,80 @@ mod tests {
     }
   }
 
+  fn start_ws_origin(config: Arc<ServerConfig>) -> u16 {
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("ws bind");
+    let port = listener.local_addr().expect("addr").port();
+    std::thread::spawn(move || {
+      if let Ok((stream, _)) = listener.accept() {
+        let Ok(connection) = ServerConnection::new(config) else {
+          return;
+        };
+        let mut tls = rustls::StreamOwned::new(connection, stream);
+        let head = read_head(&mut tls).unwrap_or_default();
+        if !head.to_ascii_lowercase().contains("upgrade: websocket") {
+          return;
+        }
+        if tls
+          .write_all(
+            b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n",
+          )
+          .is_err()
+        {
+          return;
+        }
+        let _ = tls.flush();
+        let mut buffer = [0u8; 1024];
+        loop {
+          match tls.read(&mut buffer) {
+            Ok(0) | Err(_) => break,
+            Ok(read) => {
+              if tls.write_all(&buffer[..read]).is_err() {
+                break;
+              }
+              let _ = tls.flush();
+            }
+          }
+        }
+      }
+    });
+    port
+  }
+
+  #[test]
+  fn websocket_upgrade_relays_bytes_both_ways() {
+    let (ca_cert, ca_key) = generate_ca().expect("ca");
+    let origin_config = issue_server_config(&ca_cert, &ca_key, "127.0.0.1").expect("origin cfg");
+    let origin_port = start_ws_origin(origin_config);
+    let (event_tx, _event_rx) = std::sync::mpsc::channel();
+    let mut proxy = crate::ProxyServer::start(
+      crate::Config {
+        upstream: None,
+        throttle: crate::Throttle::default(),
+        rules: crate::Rules::default(),
+        mitm: Some(mitm_config(&ca_cert, &ca_key, Vec::new(), Vec::new())),
+      },
+      event_tx,
+    )
+    .expect("proxy");
+
+    let mut client = tls_client(&ca_cert, proxy.port, origin_port);
+    client
+      .write_all(
+        b"GET /ws HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n",
+      )
+      .expect("write upgrade");
+    let head = read_head(&mut client).expect("read 101");
+    assert!(head.starts_with("HTTP/1.1 101"), "{head}");
+    client.write_all(b"ping-1").expect("ping 1");
+    let mut reply = [0u8; 6];
+    client.read_exact(&mut reply).expect("echo 1");
+    assert_eq!(&reply, b"ping-1");
+    client.write_all(b"ping-2").expect("ping 2");
+    client.read_exact(&mut reply).expect("echo 2");
+    assert_eq!(&reply, b"ping-2");
+    proxy.stop();
+  }
+
   #[test]
   fn keep_alive_serves_two_requests_on_one_connection() {
     let (ca_cert, ca_key) = generate_ca().expect("ca");
@@ -1178,36 +1649,6 @@ mod tests {
   }
 
   #[test]
-  fn upgrade_requests_get_a_clear_502() {
-    let (ca_cert, ca_key) = generate_ca().expect("ca");
-    let origin_config = issue_server_config(&ca_cert, &ca_key, "127.0.0.1").expect("origin cfg");
-    let seen = Arc::new(Mutex::new(Vec::new()));
-    let origin_port = start_tls_origin(origin_config, seen);
-    let (event_tx, _event_rx) = std::sync::mpsc::channel();
-    let mut proxy = crate::ProxyServer::start(
-      crate::Config {
-        upstream: None,
-        throttle: crate::Throttle::default(),
-        rules: crate::Rules::default(),
-        mitm: Some(mitm_config(&ca_cert, &ca_key, Vec::new(), Vec::new())),
-      },
-      event_tx,
-    )
-    .expect("proxy");
-
-    let mut client = tls_client(&ca_cert, proxy.port, origin_port);
-    client
-      .write_all(
-        b"GET /ws HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n",
-      )
-      .expect("write");
-    let mut response = String::new();
-    client.read_to_string(&mut response).expect("read");
-    assert!(response.starts_with("HTTP/1.1 502"), "{response}");
-    assert!(response.contains("Excluded Hosts"), "{response}");
-    proxy.stop();
-  }
-
   #[test]
   fn excluded_hosts_are_tunneled_without_url_logging() {
     let (ca_cert, ca_key) = generate_ca().expect("ca");

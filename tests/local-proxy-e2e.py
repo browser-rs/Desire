@@ -326,7 +326,9 @@ def main():
             "mocks": [{"urlContains": "/mocked", "status": 200,
                        "contentType": "text/plain", "body": "mitm-mock-body"},
                       {"urlContains": "/big", "status": 200,
-                       "contentType": "text/plain", "body": "y" * 40000}],
+                       "contentType": "text/plain", "body": "y" * 40000},
+                      {"urlContains": "/held", "status": 200,
+                       "contentType": "text/plain", "body": "held-allowed"}],
         })
         check("HTTPS 检查已启用",
               status.get("running") is True
@@ -438,27 +440,80 @@ def main():
                   for event in events),
               [(event.get("method"), event.get("status")) for event in events[:2]])
 
-        # Upgrade（wss）：明确 502 + 排除清单提示，而不是静默挂起。
-        try:
-            with socket.create_connection(("127.0.0.1", proxy_port), timeout=15) as raw:
-                raw.sendall(b"CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n")
-                head = b""
-                while b"\r\n\r\n" not in head:
-                    head += raw.recv(1024)
-                with context.wrap_socket(raw, server_hostname="example.com") as tls:
-                    tls.sendall(b"GET /ws HTTP/1.1\r\nHost: example.com\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n")
-                    status_line, upgrade_body = read_response(tls)
-            check("MITM 对 WebSocket 升级明确报错",
-                  b"502" in status_line and b"Excluded Hosts" in upgrade_body,
-                  (status_line[:40], upgrade_body[:120]))
-        except Exception as error:
-            check("MITM 对 WebSocket 升级明确报错", False, repr(error))
         time.sleep(0.4)
         status = call("/proxy/local", timeout=15)
         check("URL 级日志与 mock 计数",
               any("https://example.com/mocked" in url for url in (status.get("urls") or []))
               and status.get("mocked", 0) >= 1,
               (status.get("urls"), status.get("mocked")))
+        # 断点（v0.8.100）：挂起 → block / mock / allow 三种决策。
+        rules = call("/proxy/breakpoints/rules",
+                     {"rules": [{"pattern": "/held"}]}, timeout=30)
+        check("断点规则已设置", rules.get("ok") is True and rules.get("count") == 1, rules)
+        time.sleep(0.5)
+        port_now = call("/proxy/local", timeout=15).get("port") or proxy_port
+
+        def held_request():
+            """发一个 GET /held（在后台线程里，等断点决策）。"""
+            wanted = {}
+
+            def run():
+                try:
+                    with socket.create_connection(("127.0.0.1", port_now), timeout=20) as raw:
+                        raw.sendall(b"CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n")
+                        head = b""
+                        while b"\r\n\r\n" not in head:
+                            head += raw.recv(1024)
+                        with context.wrap_socket(raw, server_hostname="example.com") as tls:
+                            tls.sendall(b"GET /held HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n")
+                            wanted["value"] = read_response(tls)
+                except Exception as error:
+                    wanted["error"] = repr(error)
+
+            thread = threading.Thread(target=run, daemon=True)
+            thread.start()
+            pending = None
+            for _ in range(60):
+                data = call("/proxy/breakpoints", timeout=15)
+                pending = next((item for item in data.get("pending") or []
+                                if (item.get("url") or "").endswith("/held")), None)
+                if pending:
+                    break
+                time.sleep(0.1)
+            return thread, wanted, pending
+
+        thread, wanted, pending = held_request()
+        check("断点挂起待决策", pending is not None, pending)
+        if pending:
+            call("/proxy/breakpoints/resolve",
+                 {"id": pending["id"], "decision": "block"}, timeout=15)
+        thread.join(timeout=15)
+        status_line, response_body = wanted.get("value", (b"", b""))
+        check("断点：block 返回 403",
+              b"403" in status_line and b"Blocked by a breakpoint" in response_body,
+              (status_line[:40], response_body[:80]))
+
+        thread, wanted, pending = held_request()
+        if pending:
+            call("/proxy/breakpoints/resolve",
+                 {"id": pending["id"], "decision": "mock",
+                  "status": 418, "body": "bp-mock"}, timeout=15)
+        thread.join(timeout=15)
+        status_line, response_body = wanted.get("value", (b"", b""))
+        check("断点：mock 返回指定正文",
+              b"418" in status_line and b"bp-mock" in response_body,
+              (status_line[:40], response_body[:80]))
+
+        thread, wanted, pending = held_request()
+        if pending:
+            call("/proxy/breakpoints/resolve",
+                 {"id": pending["id"], "decision": "allow"}, timeout=15)
+        thread.join(timeout=15)
+        status_line, response_body = wanted.get("value", (b"", b""))
+        check("断点：allow 后走 mock 规则",
+              b"200" in status_line and b"held-allowed" in response_body,
+              (status_line[:40], response_body[:80]))
+
         call("/proxy/mitm/ca", {"action": "delete"}, timeout=30)
 
         status, _ = configure({"enabled": False})

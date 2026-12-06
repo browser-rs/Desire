@@ -43,6 +43,8 @@ final class LocalProxy: ObservableObject {
     @Published private(set) var recentURLs: [String] = []
     /// 最近请求事件（检查器用；最近的在前，上限 200）。
     @Published private(set) var events: [ProxyEvent] = []
+    /// 命中断点、等待决策的请求（v0.8.100）。
+    @Published private(set) var pendingBreakpoints: [PendingBreakpoint] = []
     private(set) var lastError: String?
 
     var isRunning: Bool { service != nil }
@@ -121,6 +123,7 @@ final class LocalProxy: ObservableObject {
         ledger = [:]
         recentURLs = []
         events = []
+        pendingBreakpoints = []
     }
 
     func status() -> [String: Any] {
@@ -134,6 +137,7 @@ final class LocalProxy: ObservableObject {
             "hosts": ledger,
             "urls": recentURLs,
             "events": events.prefix(50).map(\.jsonObject),
+            "breakpoints": pendingBreakpoints.map(\.jsonObject),
             "settings": [
                 "enabled": settings.enabled,
                 "preset": settings.preset.rawValue,
@@ -147,6 +151,7 @@ final class LocalProxy: ObservableObject {
                 "mitmExcludeHosts": settings.mitmExcludeHosts,
                 "mocks": settings.mocks.count,
                 "requestHeaders": settings.requestHeaders.count,
+                "breakpoints": settings.breakpoints.count,
             ],
         ]
         if let lastError {
@@ -155,7 +160,40 @@ final class LocalProxy: ObservableObject {
         return status
     }
 
+    /// 断点决策（v0.8.100）：id 由 Rust 分配；动作 allow|block|mock。
+    func resolveBreakpoint(id: Int, action: String,
+                           status: Int = 200, body: String = "{}") {
+        service?.send([
+            "control": "resolveBreakpoint",
+            "id": id,
+            "action": action,
+            "status": status,
+            "contentType": "application/json",
+            "body": body,
+        ])
+        pendingBreakpoints.removeAll { $0.id == id }
+    }
+
     private func handle(event: String, data: [String: Any]) {
+        if event == "breakpoint" {
+            let id = (data["id"] as? NSNumber)?.intValue ?? 0
+            guard id > 0 else { return }
+            let pending = PendingBreakpoint(
+                id: id,
+                host: data["host"] as? String ?? "",
+                method: data["method"] as? String ?? "",
+                url: data["url"] as? String ?? "",
+                headers: data["headers"] as? String ?? "",
+                at: Date())
+            pendingBreakpoints.removeAll { $0.id == id }
+            pendingBreakpoints.insert(pending, at: 0)
+            // 服务端 30 秒后自动放行；UI 同步移除，避免一条永远挂着的卡片。
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 31_000_000_000)
+                self?.pendingBreakpoints.removeAll { $0.id == id }
+            }
+            return
+        }
         guard event == "request" else { return }
         requests += 1
         if (data["blocked"] as? Bool) == true {

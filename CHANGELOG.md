@@ -1,4 +1,8 @@
 ## [Unreleased]
+### Changed
+
+- WebSocket traffic now works through HTTPS inspection: a successful Upgrade is relayed in both directions (instead of the old 502), with byte counts recorded in the inspector. Servers that reject the upgrade still fall back to the normal response path; excluded hosts keep tunneling.
+
 ### Added
 
 - MCP tools can now return rich content: text alongside up to four images (sent to vision-capable models), structured output, resource links and audio placeholders. Images from MCP servers reach the model the same way screenshots do.
@@ -6,6 +10,8 @@
 - MCP servers can now ask for more than tool calls: with the per-server sampling toggle on, a server can borrow the local model (token use is recorded); structured elicitation forms are answered in-app or through the bridge; and roots/list returns the agent workspace only when explicitly allowed.
 - MCP tools can carry argument guards: per-tool rules (prefix/suffix/contains/notContains/regex) are checked before approval and before execution, so "always allow" no longer means "any argument". A JSON editor in the server settings and GET/POST /mcp/guards manage them; invalid regexes are rejected when saving.
 - HTTPS inspection now captures request headers plus bounded request/response bodies (32 KB per side, binary detected and marked truncated). The network inspector expands each row into headers/body, copies a request as cURL, and the Ask-the-Agent draft and trafficLog include body snippets.
+- Request breakpoints: a URL-contains rule can pause HTTPS requests before they reach the origin; the inspector lists them with Allow / Block / Mock buttons (30s auto-allow), and the agent's networkBreakpoints tool can list, set and resolve them. Decisions also support header rewrites.
+
 
 
 

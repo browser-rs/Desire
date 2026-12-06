@@ -108,6 +108,50 @@ impl Extension for Proxy {
               server.update_rules(data);
             }
           }
+          Some("resolveBreakpoint") => {
+            if let Some(id) = message.get("id").and_then(Value::as_u64) {
+              let action = message
+                .get("action")
+                .and_then(Value::as_str)
+                .unwrap_or("allow");
+              let decision = match action {
+                "block" => mitm::BreakpointDecision::Block,
+                "mock" => mitm::BreakpointDecision::Mock {
+                  status: message
+                    .get("status")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(200) as u16,
+                  content_type: message
+                    .get("contentType")
+                    .and_then(Value::as_str)
+                    .unwrap_or("application/json")
+                    .to_string(),
+                  body: message
+                    .get("body")
+                    .and_then(Value::as_str)
+                    .unwrap_or("{}")
+                    .to_string(),
+                },
+                "modify" => mitm::BreakpointDecision::ModifyHeaders(
+                  message
+                    .get("headers")
+                    .and_then(Value::as_object)
+                    .map(|object| {
+                      object
+                        .iter()
+                        .map(|(name, value)| {
+                          (name.clone(), value.as_str().unwrap_or("").to_string())
+                        })
+                        .collect()
+                    })
+                    .unwrap_or_default(),
+                ),
+                _ => mitm::BreakpointDecision::Allow,
+              };
+              let resolved = server.breakpoints.resolve(id, decision);
+              events.emit("breakpointResolved", json!({"id": id, "resolved": resolved}));
+            }
+          }
           Some("stats") => events.emit("stats", server.stats()),
           _ => {}
         }
@@ -289,6 +333,8 @@ pub struct ProxyServer {
   shutdown: Arc<AtomicBool>,
   /// 所有连接/方向共用的令牌桶（按主机节流时只有命中的连接使用它）。
   shared: SharedLimiter,
+  /// URL 断点运行时（挂起请求等决策；v0.8.100）。
+  breakpoints: Arc<mitm::BreakpointRuntime>,
   accept_thread: Option<std::thread::JoinHandle<()>>,
 }
 
@@ -312,6 +358,7 @@ impl ProxyServer {
     let connections = Arc::new(AtomicU64::new(0));
     let blocked = Arc::new(AtomicU64::new(0));
     let shutdown = Arc::new(AtomicBool::new(false));
+    let breakpoints = Arc::new(mitm::BreakpointRuntime::new(events.clone()));
     let shared = SharedLimiter::new(
       config
         .read()
@@ -328,6 +375,7 @@ impl ProxyServer {
       let shutdown = shutdown.clone();
       let events = events.clone();
       let shared = shared.clone();
+      let breakpoints = breakpoints.clone();
       std::thread::spawn(move || {
         while !shutdown.load(Ordering::SeqCst) {
           match listener.accept() {
@@ -345,6 +393,7 @@ impl ProxyServer {
               let events = events.clone();
               let shutdown = shutdown.clone();
               let shared = shared.clone();
+              let breakpoints = breakpoints.clone();
               std::thread::spawn(move || {
                 if let Err(error) = handle_connection(
                   stream,
@@ -356,6 +405,7 @@ impl ProxyServer {
                   events,
                   shutdown,
                   shared,
+                  breakpoints,
                 ) {
                   let _ = error;
                 }
@@ -378,6 +428,7 @@ impl ProxyServer {
       blocked,
       shutdown,
       shared,
+      breakpoints,
       accept_thread: Some(accept_thread),
     })
   }
@@ -452,6 +503,7 @@ fn handle_connection(
   events: Sender<Value>,
   shutdown: Arc<AtomicBool>,
   shared: SharedLimiter,
+  breakpoints: Arc<mitm::BreakpointRuntime>,
 ) -> io::Result<()> {
   let started = Instant::now();
   let (throttle, rules, upstream) = {
@@ -614,7 +666,15 @@ fn handle_connection(
             }
           }));
         };
-        match mitm::handle(client, &host, port, &mitm, limiter, &mut record_request) {
+        match mitm::handle(
+          client,
+          &host,
+          port,
+          &mitm,
+          limiter,
+          Some(breakpoints.as_ref()),
+          &mut record_request,
+        ) {
           Ok(_result) => {
             // MITM 也是一条连接（此前漏计，keep-alive 用例暴露）。
             connections.fetch_add(1, Ordering::SeqCst);

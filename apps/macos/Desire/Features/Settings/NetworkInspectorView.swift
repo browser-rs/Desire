@@ -60,6 +60,52 @@ struct NetworkInspectorView: View {
 
             Divider()
 
+            if !proxy.pendingBreakpoints.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "pause.circle.fill")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.orange)
+                        Text("Paused by a breakpoint")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text("\(proxy.pendingBreakpoints.count)")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                    ForEach(proxy.pendingBreakpoints) { item in
+                        HStack(spacing: 8) {
+                            Text(item.method.isEmpty ? "-" : item.method)
+                                .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                            Text(item.host)
+                                .font(.system(size: 11, weight: .medium))
+                            Text(item.url)
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Spacer()
+                            Button("Allow") {
+                                proxy.resolveBreakpoint(id: item.id, action: "allow")
+                            }
+                            .controlSize(.mini)
+                            Button("Block") {
+                                proxy.resolveBreakpoint(id: item.id, action: "block")
+                            }
+                            .controlSize(.mini)
+                            Button("Mock") {
+                                proxy.resolveBreakpoint(id: item.id, action: "mock")
+                            }
+                            .controlSize(.mini)
+                        }
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                Divider()
+            }
+
             if filtered.isEmpty {
                 VStack(spacing: 6) {
                     Text("No traffic yet.")

@@ -156,6 +156,7 @@ moveTab
 moveTabToWindow
 muteTab
 navigate
+networkBreakpoints
 networkConditions
 networkRules
 newTab

@@ -129315,6 +129315,50 @@
           }
         }
       }
+    },
+    "Paused by a breakpoint":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Paused by a breakpoint"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"断点挂起中"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"斷點暫停中"
+          }
+        }
+      }
+    },
+    "Mock":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Mock"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"模拟"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"模擬"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

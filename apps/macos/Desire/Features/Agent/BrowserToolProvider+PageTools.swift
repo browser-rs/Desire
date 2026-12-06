@@ -1713,6 +1713,54 @@ extension BrowserToolProvider {
             }
             return lines.joined(separator: "\n")
 
+        case "networkBreakpoints":
+            let action = (args["action"] as? String)?.lowercased() ?? "list"
+            switch action {
+            case "list":
+                let settings = LocalProxyStore.load()
+                let pending = LocalProxy.shared.pendingBreakpoints
+                var lines = ["Breakpoints: \(settings.breakpoints.count) rule(s), \(pending.count) pending"]
+                if !settings.breakpoints.isEmpty {
+                    lines.append("Rules:")
+                    lines.append(contentsOf: settings.breakpoints.map { rule in
+                        "  \(rule.pattern) \(rule.methods.isEmpty ? "ANY" : rule.methods.joined(separator: ","))"
+                    })
+                }
+                if !pending.isEmpty {
+                    lines.append("Pending:")
+                    lines.append(contentsOf: pending.map { item in
+                        "  id \(item.id) \(item.method) \(item.url)"
+                    })
+                }
+                return lines.joined(separator: "\n")
+            case "set":
+                let rows = args["rules"] as? [[String: Any]] ?? []
+                var settings = LocalProxyStore.load()
+                settings.breakpoints = rows.compactMap { row in
+                    guard let pattern = row["pattern"] as? String, !pattern.isEmpty else { return nil }
+                    return LocalProxySettings.BreakpointRule(
+                        pattern: pattern, methods: (row["methods"] as? [String]) ?? [])
+                }
+                await LocalProxy.shared.update(settings)
+                return "Breakpoint rules set: \(settings.breakpoints.count)"
+            case "resolve":
+                guard let id = (args["id"] as? NSNumber)?.intValue else {
+                    return Self.fail("Missing id")
+                }
+                let decision = (args["decision"] as? String)?.lowercased() ?? "allow"
+                guard ["allow", "block", "mock"].contains(decision) else {
+                    return Self.fail("decision must be allow|block|mock")
+                }
+                LocalProxy.shared.resolveBreakpoint(
+                    id: id,
+                    action: decision,
+                    status: (args["status"] as? NSNumber)?.intValue ?? 200,
+                    body: (args["body"] as? String) ?? "{}")
+                return "Resolved breakpoint \(id): \(decision)"
+            default:
+                return Self.fail("action must be list|set|resolve")
+            }
+
         // --- Web apps (v0.8.96) ---
         case "listWebApps":
             let apps = WebAppStore.shared.apps

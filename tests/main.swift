@@ -18263,6 +18263,24 @@ do {
           WhatsNewCatalog.isVersion("0.8.10", newerThan: "0.8.9")
           && !WhatsNewCatalog.isVersion("0.8.9", newerThan: "0.8.10"))
 
+    // MCP 工具注解 → 风险（v0.8.99）：只读直跑、非破坏写可记住、无注解/破坏性每次问。
+    check("MCP 风险：只读注解",
+          MCPToolRisk.classify(readOnlyHint: true, destructiveHint: nil,
+                               requireApproval: false) == .readonly)
+    check("MCP 风险：非破坏写可记住",
+          MCPToolRisk.classify(readOnlyHint: false, destructiveHint: false,
+                               requireApproval: false) == .sideEffect)
+    check("MCP 风险：无注解/破坏性维持每次问",
+          MCPToolRisk.classify(readOnlyHint: nil, destructiveHint: nil,
+                               requireApproval: false) == .dangerous
+          && MCPToolRisk.classify(readOnlyHint: true, destructiveHint: nil,
+                                  requireApproval: true) == .dangerous)
+    MCPToolRiskRegistry.replace([("mcp_demo_read", .readonly, "demo")])
+    check("MCP 风险：登记表可读",
+          MCPToolRiskRegistry.risk(for: "mcp_demo_read") == .readonly
+          && MCPToolRiskRegistry.serverName(for: "mcp_demo_read") == "demo"
+          && ToolRisk.classify("mcp_demo_read") == .readonly)
+
     // MCP stdio 环境（v0.8.97）：默认最小集合，显式覆盖优先，inheritAll 保留旧行为。
     let parentEnv = ["PATH": "/usr/bin", "HOME": "/tmp", "SECRET_KEY": "leak",
                      "LC_ALL": "zh_CN"]

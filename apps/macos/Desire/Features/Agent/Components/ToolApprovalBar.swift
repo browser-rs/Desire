@@ -50,6 +50,15 @@ struct ToolApprovalBar: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                 }
+                if let mcpServer = MCPToolRiskRegistry.serverName(
+                    for: approval.toolCall.function.name) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "server.rack")
+                        Text("MCP · \(mcpServer)")
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                }
                 if let sourceFrameHost {
                     Label("声明来自嵌入框架 \(sourceFrameHost)（跨源）——步骤将在该框架内执行",
                           systemImage: "square.stack.3d.forward.filled")

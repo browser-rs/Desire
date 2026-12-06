@@ -128506,6 +128506,70 @@
           }
         }
       }
+    },
+    "Require approval for every tool":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"每个工具都需要审批"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"每個工具都需要審批"
+          }
+        }
+      }
+    },
+    "Read-only":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"只读"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"唯讀"
+          }
+        }
+      }
+    },
+    "Asks once":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"问一次"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"問一次"
+          }
+        }
+      }
+    },
+    "Asks every time":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"每次都问"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"每次都問"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

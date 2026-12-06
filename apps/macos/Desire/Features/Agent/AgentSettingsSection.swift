@@ -1859,6 +1859,15 @@ extension ModelProviderKind {
 
 /// Manages remote MCP servers whose tools are bridged into the agent's
 /// tool table (`MCPStore`). Experimental: HTTP transport only.
+/// MCP 工具风险标签（v0.8.99）。
+private func mcpRiskLabel(_ risk: ToolRisk) -> String {
+    switch risk {
+    case .readonly: String(localized: "Read-only")
+    case .sideEffect: String(localized: "Asks once")
+    case .dangerous: String(localized: "Asks every time")
+    }
+}
+
 struct MCPServersSection: View {
     /// 应用强调色（见 AppAccent.swift：Color.accentColor 不可用）。
     @Environment(\.appAccent) private var appAccent: Color
@@ -1966,7 +1975,9 @@ struct MCPServersSection: View {
                         }
                         .buttonStyle(.plain)
                         if expandedTools.contains(server.id) {
-                            Text(names.joined(separator: "\n"))
+                            Text(store.toolRisks(for: server.id)
+                                .map { "\($0.name) — \(mcpRiskLabel($0.risk))" }
+                                .joined(separator: "\n"))
                                 .font(.system(size: 10, design: .monospaced))
                                 .foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1992,6 +2003,23 @@ struct MCPServersSection: View {
                         .padding(.bottom, 4)
                         SettingsRowDivider()
                     }
+
+                    // 每个工具都审批（v0.8.99）：不信任的服务器可强制最保守档。
+                    HStack(spacing: 6) {
+                        Toggle("", isOn: Binding(
+                            get: { server.requireApproval ?? false },
+                            set: { store.setRequireApproval($0, for: server.id) }
+                        ))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+                        Text(String(localized: "Require approval for every tool"))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                    .padding(.bottom, 4)
+                    SettingsRowDivider()
 
                     // Bearer token (many MCP servers sit behind an auth proxy).
                     HStack(spacing: 6) {

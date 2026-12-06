@@ -1,4 +1,8 @@
 ## [Unreleased]
+### Changed
+
+- MCP tools are now classified by their own annotations instead of always demanding approval: read-only tools run without a prompt, non-destructive writes can be remembered with "Always Allow", and destructive or unannotated tools still ask every time. Each server has a "Require approval for every tool" override, the approval card shows which MCP server a tool comes from, and `GET /mcp` exposes each tool's risk.
+
 ### Security
 
 - MCP server bearer tokens now live in the Keychain instead of `mcp-servers.json`: plaintext tokens from existing configs are migrated into the Keychain on launch and removed from the file, new tokens are only written to the Keychain, and deleting a server removes its token. `GET /mcp` reports `hasToken`; `POST /mcp/token` sets or clears one.

@@ -169,6 +169,25 @@ class MCPStore: ObservableObject {
         tokenServerIDs.contains(id)
     }
 
+    /// 每个工具的风险（设置页徽章；raw 工具名）。
+    func toolRisks(for id: UUID) -> [(name: String, risk: ToolRisk)] {
+        guard let server = servers.first(where: { $0.id == id }),
+              let tools = cachedTools[id] else { return [] }
+        return tools.map { tool in
+            (tool.name, MCPToolRisk.classify(
+                readOnlyHint: tool.readOnlyHint,
+                destructiveHint: tool.destructiveHint,
+                requireApproval: server.requireApproval ?? false))
+        }
+    }
+
+    func setRequireApproval(_ value: Bool, for id: UUID) {
+        guard let index = servers.firstIndex(where: { $0.id == id }) else { return }
+        servers[index].requireApproval = value
+        save()
+        rebuildTools()
+    }
+
     func reconnect(_ id: UUID) {
         guard let server = servers.first(where: { $0.id == id }) else { return }
         Task { await connect(server) }
@@ -359,6 +378,7 @@ class MCPStore: ObservableObject {
     private func rebuildTools() {
         var defs: [AgentToolDef] = []
         var routes: [String: (serverID: UUID, toolName: String)] = [:]
+        var riskEntries: [(name: String, risk: ToolRisk, server: String)] = []
         for server in servers where server.isEnabled {
             // HTTP 与 stdio 两种连接任一存活即可（stdio 的连接表是
             // stdioConnections——只查 connections 会把 stdio 工具全部漏掉）。
@@ -368,6 +388,13 @@ class MCPStore: ObservableObject {
                 let defName = Self.bridgedToolName(server: server.name, tool: tool.name)
                 guard routes[defName] == nil else { continue }
                 routes[defName] = (server.id, tool.name)
+                riskEntries.append((
+                    defName,
+                    MCPToolRisk.classify(
+                        readOnlyHint: tool.readOnlyHint,
+                        destructiveHint: tool.destructiveHint,
+                        requireApproval: server.requireApproval ?? false),
+                    server.name))
                 defs.append(AgentToolDef(
                     type: "function",
                     function: AgentToolFunctionDef(
@@ -381,6 +408,7 @@ class MCPStore: ObservableObject {
         Log.ai.info("MCP rebuildTools: defs=\(defs.count, privacy: .public) http=\(self.connections.count, privacy: .public) stdio=\(self.stdioConnections.count, privacy: .public) enabled=\(self.servers.filter(\.isEnabled).count, privacy: .public)")
         toolDefs = defs
         toolRoutes = routes
+        MCPToolRiskRegistry.replace(riskEntries)
     }
 
     /// `mcp_<server>_<tool>`, lowercased and sanitized to the tool-name

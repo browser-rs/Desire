@@ -48,7 +48,9 @@ nonisolated enum ToolRisk: Int, Comparable {
         // MCP tools are third-party capabilities. Their descriptions are
         // untrusted input and their side effects cannot be inferred from the
         // dynamic schema, so every call requires explicit approval.
-        if toolName.hasPrefix("mcp_") { return .dangerous }
+        if toolName.hasPrefix("mcp_") {
+            return MCPToolRiskRegistry.risk(for: toolName) ?? .dangerous
+        }
         if readonlyTools.contains(toolName) { return .readonly }
         if dangerousTools.contains(toolName) { return .dangerous }
         return .sideEffect

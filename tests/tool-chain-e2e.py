@@ -97,8 +97,11 @@ def main():
             '        send({"jsonrpc":"2.0","id":ident,"result":{"protocolVersion":"2025-03-26",'
             '"capabilities":{"tools":{}},"serverInfo":{"name":"envprobe","version":"1"}}})\n'
             '    elif method == "tools/list":\n'
-            '        send({"jsonrpc":"2.0","id":ident,"result":{"tools":[{"name":"envKeys",'
-            '"description":"environment keys","inputSchema":{"type":"object","properties":{}}}]}})\n'
+            '        send({"jsonrpc":"2.0","id":ident,"result":{"tools":[\n'
+            '            {"name":"envKeys","description":"environment keys",'
+            '"inputSchema":{"type":"object","properties":{}},"annotations":{"readOnlyHint":True}},\n'
+            '            {"name":"writeThing","description":"writes",'
+            '"inputSchema":{"type":"object","properties":{}},"annotations":{"destructiveHint":False}}]}})\n'
             '    elif method == "tools/call":\n'
             '        send({"jsonrpc":"2.0","id":ident,"result":{"content":[{"type":"text",'
             '"text":",".join(sorted(os.environ.keys()))}]}})\n'
@@ -136,6 +139,20 @@ def main():
             break
     check("MCP stdio 服务器就绪", tool_name is not None, tool_name)
     if tool_name:
+        info = call("/mcp", timeout=15)
+        entry = next((item for item in info.get("servers") or []
+                      if item.get("name") == server_name), None)
+        risks = (entry or {}).get("toolRisks") or {}
+        check("MCP 注解映射风险",
+              risks.get("envKeys") == "readonly" and risks.get("writeThing") == "sideEffect",
+              risks)
+        call("/mcp/approval", {"name": server_name, "require": True}, timeout=15)
+        info = call("/mcp", timeout=15)
+        entry = next((item for item in info.get("servers") or []
+                      if item.get("name") == server_name), None)
+        risks = (entry or {}).get("toolRisks") or {}
+        check("MCP 强制审批覆盖注解", risks.get("envKeys") == "dangerous", risks)
+        call("/mcp/approval", {"name": server_name, "require": False}, timeout=15)
         minimal_keys = env_keys(tool_name)
         allowed = {"PATH", "HOME", "TMPDIR", "USER", "SHELL", "LANG", "TERM",
                    "__CF_USER_TEXT_ENCODING"}

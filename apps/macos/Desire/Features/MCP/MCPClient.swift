@@ -5,6 +5,9 @@ struct MCPTool {
     let name: String
     let description: String
     let inputSchemaJSON: String
+    /// tools/list 的 annotations（v0.8.99）：只读/破坏性提示。
+    var readOnlyHint: Bool? = nil
+    var destructiveHint: Bool? = nil
 }
 
 /// Minimal JSON-RPC error surfaced to callers with its server-side message.
@@ -196,7 +199,13 @@ struct MCPConnection {
            let data = try? JSONSerialization.data(withJSONObject: schema, options: [.sortedKeys]) {
             inputSchemaJSON = String(data: data, encoding: .utf8) ?? "{}"
         }
-        return MCPTool(name: name, description: description, inputSchemaJSON: inputSchemaJSON)
+        let annotations = json["annotations"] as? [String: Any]
+        return MCPTool(
+            name: name,
+            description: description,
+            inputSchemaJSON: inputSchemaJSON,
+            readOnlyHint: annotations?["readOnlyHint"] as? Bool,
+            destructiveHint: annotations?["destructiveHint"] as? Bool)
     }
 
     static func text(fromContent content: Any?) -> String {

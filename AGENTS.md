@@ -2205,3 +2205,31 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   下删的是**用户真实的翻译缓存**。另：**访问等级是共享状态**——190 开头的
   `/access full` 不恢复会留在隔离偏好域里，E69 的工作区闸门就变成"不是图片文件"；
   190 收尾恢复原值，E69 自己也钉前提（完全访问就临时降档、结束恢复）。
+
+## 端上 Rust 扩展（crates/ext + crates/tools，2026-12-06 起）
+
+设计与实施记录见 `docs/RUST-TOOLS-DESIGN.md`。要点：
+
+- **一个二进制** `desire-tools` 随包进 `Contents/MacOS/`；源码在 `crates/ext/*`（每个扩展
+  一个库 crate）+ `crates/tools`（薄宿主：协议、注册表、超时、看门狗，不含功能代码）。
+  加能力 = 新建一个 crate 实现 `Extension`（`spec()` 自述 + `call()`）+ 在宿主
+  `registry()` 加一行；协议只增不改（`PROTOCOL = 1`），Swift 侧靠 `info` 握手发现能力。
+- **构建**：Xcode 的 `Build Rust sidecar` 脚本阶段调 `scripts/build-sidecar.sh`——按
+  `$ARCHS` 编译、thin LTO + 单 codegen unit + `opt-level=s`、裁符号、lipo、拷贝、用
+  `EXPANDED_CODE_SIGN_IDENTITY` 签一次。为此工程把 `ENABLE_USER_SCRIPT_SANDBOXING`
+  改成了 **NO**（cargo 要写 `~/.cargo`、首次构建要联网）；**App Sandbox 仍是 NO，
+  勿混为一谈**。本机需要 cargo（`~/.cargo/bin`）；本机 Release 只出 arm64（工程默认），
+  x86_64 切片由 CI 的 `ARCHS=x86_64` 作业验证，与 app 本身同口径。
+- **调用**：Swift 侧 `SidecarClient`（`Features/Agent/`）按 stdin 一行 JSON 请求、stdout
+  一行一条消息（`type == "result"` 收尾）读结果；不可用/协议不符/超时一律回退到原
+  Swift 路径——辅助程序坏了只影响"快与好"，不让功能不可用。桥端点
+  `GET /sidecar/info`、`POST /sidecar/run`、`POST /sidecar/override`（测试用）。
+- **当前扩展**：`ping`（握手）、`fetch`（静态取页 + 正文抽取，`readURL` 先走它，正文
+  过短或页面已开时回退离屏 webview）、`document`（xlsx/xlsb/xls/ods、docx、pptx、
+  csv/tsv 取文；docx 标题/表格/批注、pptx 备注按 rels 映射）。
+- **体积**（实测 aarch64）：默认 release 10.3MB → 裁符号 9.3MB → LTO + `opt-level=s`
+  7.9MB（gzip 3.1MB）。二进制不变时差量成本为零；CI 构建日志会打印它的 sha256。
+- **验证**：`cargo fmt --check`、`cargo clippy -p desire-ext -p desire-tools -p
+  desire-ext-fetch -p desire-ext-extract --all-targets -- -D warnings`、`cargo test`
+  同名四个包；`bash tests/run-targeted.sh --no-activate sidecar`（23 项，不占前台）。
+- **Rust 代码不进 app target** 的老规矩不变（进包的只有构建产物）。

@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.8.97] - 2026-12-06
 ### Security
 
 - MCP stdio servers no longer inherit the app's whole environment by default: new servers get a minimal set (PATH, HOME, TMPDIR, USER, SHELL, LANG, LC_*, TERM) plus their configured variables, so third-party servers can no longer read API keys or tokens from the app environment. Existing servers keep the old behaviour (explicit opt-in); a per-server "Inherit the app environment" toggle and `POST /mcp/inherit` switch it.

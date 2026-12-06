@@ -15,6 +15,8 @@
 - A Rust helper (`desire-tools`) now ships inside the app: a thin extension host with a JSON-line protocol, registry, timeouts and a watchdog, built by a new Xcode script phase and signed with the app. First extensions: static page fetch with readability extraction (readURL tries it before falling back to the offscreen webview) and document extraction for xlsx/xlsb/xls/ods, docx and pptx (headings, tables, comments, speaker notes).
 - Common read-only system tools (grep, find, ls, cat, head, tail, wc, file, diff, stat, du, which) join the command allowlist preset; existing allowlists are merged once.
 - runCommand now runs through a supervisor: timeouts kill the whole process group (grandchildren included), long output keeps both the beginning and the end, and commands can run under a macOS sandbox — read-only (no writes outside temp, no network) or workspace-write — from Settings → AI → System Access.
+- A design for the local network proxy (throttling, host rules, traffic ledger) is in docs/RUST-TOOLS-DESIGN.md §10 — pending approval before implementation.
+
 
 
 

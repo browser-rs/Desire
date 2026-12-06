@@ -128250,6 +128250,38 @@
           }
         }
       }
+    },
+    "Excluded Hosts":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"排除的主机"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"排除的主機"
+          }
+        }
+      }
+    },
+    "Comma-separated; these hosts are tunneled without inspection.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"逗号分隔；这些主机直接隧道、不检查。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"逗號分隔；這些主機直接通道、不檢查。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

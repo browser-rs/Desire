@@ -989,7 +989,7 @@ final class AutomationServer {
         ep("POST", "/sidecar/run", "Run a helper command through the same client the tools use (test aid)", params: ["command:string", "args?:object", "timeoutMs?:number"], example: #"-d '{"command":"ping"}'"#)
         ep("POST", "/sidecar/override", "Point the helper client at another binary (tests; empty path restores the bundled one)", params: ["path:string"], example: #"-d '{"path":"/tmp/desire-tools"}'"#)
         ep("GET", "/proxy/local", "Local proxy status: running, port, requests/blocked counts, per-host byte ledger and the current throttle settings", example: "…/proxy/local")
-        ep("POST", "/proxy/local", "Enable/disable the local proxy and update throttling, host rules or HTTPS inspection (mocks and request-header overrides need a trusted local CA)", params: ["enabled?:bool", "preset?:off|slow3G|fast3G|wifi|custom", "bytesPerSecond?:int", "latencyMs?:int", "throttleHosts?:[string]", "blockHosts?:[string]", "allowHosts?:[string]", "httpsInspection?:bool", "mitmHosts?:[string]", "mocks?:[{urlContains,status,contentType,body}]", "requestHeaders?:[{name,value}]"], example: #"-d '{"enabled":true,"preset":"slow3G"}'"#)
+        ep("POST", "/proxy/local", "Enable/disable the local proxy and update throttling, host rules or HTTPS inspection (mocks and request-header overrides need a trusted local CA)", params: ["enabled?:bool", "preset?:off|slow3G|fast3G|wifi|custom", "bytesPerSecond?:int", "latencyMs?:int", "throttleHosts?:[string]", "blockHosts?:[string]", "allowHosts?:[string]", "httpsInspection?:bool", "mitmHosts?:[string]", "mitmExcludeHosts?:[string]", "mocks?:[{urlContains,status,contentType,body}]", "requestHeaders?:[{name,value}]"], example: #"-d '{"enabled":true,"preset":"slow3G"}'"#)
         ep("GET", "/proxy/mitm/ca", "Local HTTPS-inspection CA: present, trusted and the certificate PEM (the private key never leaves the Keychain)", example: "…/proxy/mitm/ca")
         ep("POST", "/proxy/mitm/ca", "Manage the local CA: action generate|install|remove|delete. install/remove touch the user trust settings and show a system authorization prompt", params: ["action:string"], example: #"-d '{"action":"generate"}'"#)
         return eps
@@ -2561,6 +2561,9 @@ case ("GET", "/state"):
                 }
                 if let hosts = body["mitmHosts"] as? [String] {
                     settings.mitmHosts = hosts
+                }
+                if let excluded = body["mitmExcludeHosts"] as? [String] {
+                    settings.mitmExcludeHosts = excluded
                 }
                 if let mocks = body["mocks"] as? [[String: Any]] {
                     settings.mocks = mocks.map { item in

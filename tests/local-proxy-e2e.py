@@ -118,6 +118,27 @@ def main():
         status_line = head.split(b"\r\n")[0].decode("latin-1")
         return status_line, body
 
+    def read_response(tls):
+        """读一条 Content-Length 定长的 HTTP 响应（长连接下不能读到 EOF）。"""
+        data = b""
+        while b"\r\n\r\n" not in data:
+            chunk = tls.recv(4096)
+            if not chunk:
+                break
+            data += chunk
+        head, _, rest = data.partition(b"\r\n\r\n")
+        length = 0
+        for line in head.split(b"\r\n"):
+            if line.lower().startswith(b"content-length:"):
+                length = int(line.split(b":", 1)[1].strip())
+        body = rest
+        while len(body) < length:
+            chunk = tls.recv(4096)
+            if not chunk:
+                break
+            body += chunk
+        return head.split(b"\r\n")[0], body[:length]
+
     try:
         status, proxy_port = configure({
             "enabled": True, "bytesPerSecond": 50_000, "latencyMs": 0,
@@ -194,7 +215,14 @@ def main():
             if row and row.get("state") == "failed":
                 failed = True
                 break
+        # 引擎的失败结果可能先于代理的 request 事件回到应用——轮询等账本落账。
         status = call("/proxy/local", timeout=15)
+        for _ in range(10):
+            if (status.get("blocked", 0) > blocked_before
+                    and "blocked.example" in (status.get("hosts") or {})):
+                break
+            time.sleep(0.3)
+            status = call("/proxy/local", timeout=15)
         check("URLSession 下载走本地代理（被阻断）",
               failed and "blocked.example" in (status.get("hosts") or {})
               and status.get("blocked", 0) > blocked_before,
@@ -301,6 +329,41 @@ def main():
             check("MITM 返回 mock 正文", b"mitm-mock-body" in data, data[:160])
         except Exception as error:
             check("MITM 返回 mock 正文", False, repr(error))
+
+        # 长连接（v0.8.98）：同一 CONNECT 上两个请求，第二次才 close。
+        try:
+            with socket.create_connection(("127.0.0.1", proxy_port), timeout=15) as raw:
+                raw.sendall(b"CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n")
+                head = b""
+                while b"\r\n\r\n" not in head:
+                    head += raw.recv(1024)
+                with context.wrap_socket(raw, server_hostname="example.com") as tls:
+                    tls.sendall(b"GET /mocked HTTP/1.1\r\nHost: example.com\r\n\r\n")
+                    first_status, first_body = read_response(tls)
+                    tls.sendall(b"GET /mocked HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n")
+                    second_status, second_body = read_response(tls)
+            check("MITM 长连接（同一 CONNECT 两个请求）",
+                  b"200" in first_status and b"200" in second_status
+                  and b"mitm-mock-body" in first_body and b"mitm-mock-body" in second_body,
+                  (first_status[:40], second_status[:40]))
+        except Exception as error:
+            check("MITM 长连接（同一 CONNECT 两个请求）", False, repr(error))
+
+        # Upgrade（wss）：明确 502 + 排除清单提示，而不是静默挂起。
+        try:
+            with socket.create_connection(("127.0.0.1", proxy_port), timeout=15) as raw:
+                raw.sendall(b"CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n")
+                head = b""
+                while b"\r\n\r\n" not in head:
+                    head += raw.recv(1024)
+                with context.wrap_socket(raw, server_hostname="example.com") as tls:
+                    tls.sendall(b"GET /ws HTTP/1.1\r\nHost: example.com\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n")
+                    status_line, upgrade_body = read_response(tls)
+            check("MITM 对 WebSocket 升级明确报错",
+                  b"502" in status_line and b"Excluded Hosts" in upgrade_body,
+                  (status_line[:40], upgrade_body[:120]))
+        except Exception as error:
+            check("MITM 对 WebSocket 升级明确报错", False, repr(error))
         time.sleep(0.4)
         status = call("/proxy/local", timeout=15)
         check("URL 级日志与 mock 计数",

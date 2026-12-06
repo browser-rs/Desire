@@ -64,6 +64,7 @@ impl Extension for Proxy {
               "certPem": {"type": "string"},
               "keyPem": {"type": "string"},
               "hosts": {"type": "array", "items": {"type": "string"}},
+              "excludeHosts": {"type": "array", "items": {"type": "string"}, "description": "hosts to tunnel without inspection (certificate pinning / WebSockets)"},
               "mocks": {"type": "array", "items": {"type": "object"}},
               "requestHeaders": {"type": "array", "items": {"type": "object"}},
               "upstreamCaPem": {"type": "string"}
@@ -581,6 +582,8 @@ fn handle_connection(
       if let Some(mitm) = mitm.filter(|value| value.intercepts(&host)) {
         match mitm::handle(client, &host, port, &mitm, limiter) {
           Ok(result) => {
+            // MITM 也是一条连接（此前漏计，keep-alive 用例暴露）。
+            connections.fetch_add(1, Ordering::SeqCst);
             record(
               &ledger,
               &events,

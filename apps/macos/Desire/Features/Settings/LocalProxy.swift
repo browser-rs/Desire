@@ -139,6 +139,7 @@ final class LocalProxy {
                 "allowHosts": settings.allowHosts,
                 "httpsInspection": settings.httpsInspection,
                 "mitmHosts": settings.mitmHosts,
+                "mitmExcludeHosts": settings.mitmExcludeHosts,
                 "mocks": settings.mocks.count,
                 "requestHeaders": settings.requestHeaders.count,
             ],

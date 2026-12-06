@@ -10,6 +10,8 @@
 ### Changed
 
 - Network conditions now share one token bucket across every connection and both directions: a throttled page's total throughput matches the configured rate instead of multiplying with each parallel connection. `throttleHosts` (Settings › Network, `POST /proxy/local`) scopes throttling and added latency to the listed hosts, so a single site can be slowed without dragging the whole machine down.
+- HTTPS inspection now keeps the client TLS connection alive for multiple requests instead of forcing a new CONNECT for every one, tunnels hosts listed in `mitmExcludeHosts` (Settings › Network or `POST /proxy/local`) without inspection for certificate-pinned and WebSocket sites, and answers WebSocket upgrade attempts with a clear 502 that points at the exclusion list instead of hanging. MITM connections are also counted in the proxy's connection stats now.
+
 
 
 ## [v0.8.97] - 2026-12-06

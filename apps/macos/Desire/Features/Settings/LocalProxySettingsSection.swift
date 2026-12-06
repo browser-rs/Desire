@@ -14,6 +14,7 @@ struct LocalProxySettingsSection: View {
     @State private var blockText = ""
     @State private var allowText = ""
     @State private var hostsText = ""
+    @State private var excludeText = ""
     @State private var showMocks = false
     @State private var showHeaders = false
 
@@ -108,6 +109,13 @@ struct LocalProxySettingsSection: View {
                     .onSubmit { commitHosts() }
             }
             SettingsRowDivider()
+            SettingsRow("Excluded Hosts", subtitle: "Comma-separated; these hosts are tunneled without inspection.") {
+                TextField("bank.example", text: $excludeText)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 240)
+                    .onSubmit { commitHosts() }
+            }
+            SettingsRowDivider()
             SettingsRow("Response Mocks", subtitle: mockSummary) {
                 SettingsCapsuleButton("Edit…", style: .secondary) { showMocks = true }
             }
@@ -131,6 +139,7 @@ struct LocalProxySettingsSection: View {
             blockText = settings.blockHosts.joined(separator: ", ")
             allowText = settings.allowHosts.joined(separator: ", ")
             hostsText = settings.mitmHosts.joined(separator: ", ")
+            excludeText = settings.mitmExcludeHosts.joined(separator: ", ")
             refreshCA()
         }
         .sheet(isPresented: $showMocks) {
@@ -171,6 +180,7 @@ struct LocalProxySettingsSection: View {
         settings.blockHosts = split(blockText)
         settings.allowHosts = split(allowText)
         settings.mitmHosts = split(hostsText)
+        settings.mitmExcludeHosts = split(excludeText)
         persist()
     }
 

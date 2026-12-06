@@ -18204,6 +18204,12 @@ do {
     let mitmPayload = mitm.mitmPayload(certPem: "CERT", keyPem: "KEY")
     let mocks = mitmPayload["mocks"] as? [[String: Any]] ?? []
     let headers = mitmPayload["requestHeaders"] as? [[String: Any]] ?? []
+    var excluded = LocalProxySettings()
+    excluded.httpsInspection = true
+    excluded.mitmExcludeHosts = ["bank.example"]
+    let excludedPayload = excluded.mitmPayload(certPem: "C", keyPem: "K")
+    check("HTTPS 检查：排除主机写进 excludeHosts",
+          (excludedPayload["excludeHosts"] as? [String]) == ["bank.example"])
     check("HTTPS 检查：参数含 CA、主机、mock 与请求头",
           mitmPayload["certPem"] as? String == "CERT"
           && mitmPayload["keyPem"] as? String == "KEY"

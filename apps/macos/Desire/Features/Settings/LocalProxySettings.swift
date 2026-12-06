@@ -61,6 +61,8 @@ nonisolated struct LocalProxySettings: Codable, Equatable {
     var httpsInspection: Bool = false
     /// 只检查这些主机（空 = 全部）。
     var mitmHosts: [String] = []
+    /// 这些主机不检查（直接隧道；证书固定 / WebSocket 站点用）。
+    var mitmExcludeHosts: [String] = []
     var mocks: [MockRule] = []
     var requestHeaders: [HeaderRule] = []
 
@@ -73,6 +75,7 @@ nonisolated struct LocalProxySettings: Codable, Equatable {
          allowHosts: [String] = [],
          httpsInspection: Bool = false,
          mitmHosts: [String] = [],
+         mitmExcludeHosts: [String] = [],
          mocks: [MockRule] = [],
          requestHeaders: [HeaderRule] = []) {
         self.enabled = enabled
@@ -84,6 +87,7 @@ nonisolated struct LocalProxySettings: Codable, Equatable {
         self.allowHosts = allowHosts
         self.httpsInspection = httpsInspection
         self.mitmHosts = mitmHosts
+        self.mitmExcludeHosts = mitmExcludeHosts
         self.mocks = mocks
         self.requestHeaders = requestHeaders
     }
@@ -100,6 +104,7 @@ nonisolated struct LocalProxySettings: Codable, Equatable {
         allowHosts = try container.decodeIfPresent([String].self, forKey: .allowHosts) ?? []
         httpsInspection = try container.decodeIfPresent(Bool.self, forKey: .httpsInspection) ?? false
         mitmHosts = try container.decodeIfPresent([String].self, forKey: .mitmHosts) ?? []
+        mitmExcludeHosts = try container.decodeIfPresent([String].self, forKey: .mitmExcludeHosts) ?? []
         mocks = try container.decodeIfPresent([MockRule].self, forKey: .mocks) ?? []
         requestHeaders = try container.decodeIfPresent([HeaderRule].self, forKey: .requestHeaders) ?? []
     }
@@ -133,6 +138,9 @@ nonisolated struct LocalProxySettings: Codable, Equatable {
         var mitm: [String: Any] = ["certPem": certPem, "keyPem": keyPem]
         if !mitmHosts.isEmpty {
             mitm["hosts"] = mitmHosts
+        }
+        if !mitmExcludeHosts.isEmpty {
+            mitm["excludeHosts"] = mitmExcludeHosts
         }
         if !mocks.isEmpty {
             mitm["mocks"] = mocks.map { rule in

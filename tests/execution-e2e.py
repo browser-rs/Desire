@@ -1426,6 +1426,17 @@ def main():
             if fix_idx9 is not None:
                 break
             time.sleep(0.5)
+        if fix_idx9 is None:
+            # MUSCLE8 的 workspace 恢复落在**投递会话所在的窗口**（用户窗口）：
+            # 快照替换了它的标签，fixture 标签可能已经不在了——重开一个。
+            bridge("POST", "/new-tab", {"url": fixture_url})
+            for _attempt in range(10):
+                st9 = bridge_retry("GET", "/state")
+                fix_idx9 = next((t.get("index") for t in st9.get("tabs", [])
+                                 if "/fixture" in (t.get("url") or "")), None)
+                if fix_idx9 is not None:
+                    break
+                time.sleep(0.5)
         assert fix_idx9 is not None, (
             "找不到 fixture 标签（MUSCLE9 要切回它）；/state tabs="
             + str([(t.get("index"), t.get("url")) for t in st9.get("tabs", [])]))
@@ -1662,6 +1673,16 @@ def main():
                 time.sleep(0.5)
             ok("MUSCLE12 测试窗口已关闭", len(wins12()) <= wins_before12)
         # ── MUSCLE13：readURL 离屏取正文（不开标签）──
+        # MUSCLE8 的 workspace 恢复可能换掉了用户窗口的标签（/flaky 那页不在了）
+        # ——readURL 的"已开标签"路径要它，先确保在（计数基线在补齐之后取）。
+        st13 = bridge_retry("GET", "/state")
+        if not any("/flaky" in (t.get("url") or "") for t in st13.get("tabs", [])):
+            bridge("POST", "/new-tab", {"url": f"http://127.0.0.1:{API_PORT}/flaky"})
+            for _attempt in range(10):
+                st13 = bridge_retry("GET", "/state")
+                if any("/flaky" in (t.get("url") or "") for t in st13.get("tabs", [])):
+                    break
+                time.sleep(0.5)
         st13 = bridge_retry("GET", "/state")
         tabs13_before = len(st13.get("tabs", []))
         bridge("POST", "/agent/new", {})
@@ -1684,9 +1705,11 @@ def main():
         tabs13_after = len(bridge_retry("GET", "/state").get("tabs", []))
         ok("readURL 走已开标签路径（含正文）",
            open13.startswith("Page text (from the open tab)")
-           and ("右键目标" in open13 or "FLAKY-FULL-OK" in open13 or "flaky" in open13))
+           and ("右键目标" in open13 or "FLAKY-FULL-OK" in open13 or "flaky" in open13),
+           "open=" + open13[:160] + " | all=" + str([t[:80] for t in tools13]))
         ok("readURL 离屏路径（JSON 靶服务正文）",
-           offscreen13.startswith("Page text (loaded off-screen)") and "muscle-http" in offscreen13)
+           offscreen13.startswith("Page text (loaded off-screen)") and "muscle-http" in offscreen13,
+           "offscreen=" + offscreen13[:160])
         ok("readURL 坏 URL 走 Error: 约定", bad13.startswith("Error:"))
         ok("readURL 不开新标签", tabs13_after == tabs13_before)
         # ── MUSCLE14：数值盯梢（fixture 改价 → 历史 + 跨线告警）──

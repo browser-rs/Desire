@@ -874,6 +874,15 @@ extension BrowserToolProvider {
                 ])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "downloadImages",
+                description: "Download the page's images into the Downloads folder: filters by rendered size (default 200×200), dedupes, caps the batch (default 10, max 30). Returns immediately with the queued filenames — check listDownloads for progress.",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "minWidth": AgentJSONSchemaValue(type: "number", description: "Minimum rendered width (default 200)"),
+                    "minHeight": AgentJSONSchemaValue(type: "number", description: "Minimum rendered height (default 200)"),
+                    "maxItems": AgentJSONSchemaValue(type: "number", description: "Maximum images (default 10, max 30)"),
+                ])
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "getPageMeta", description: "Get page metadata: title, description, og: tags, canonical URL, favicon, language.",
                 parameters: AgentJSONSchema(type: "object", properties: [:])
             )),

@@ -5,14 +5,18 @@
 全部步骤只读（listTools / getPageTitle），不碰用户数据。
 用法：python3 tests/tool-chain-e2e.py
 """
+import http.server
 import json
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
+import zlib
 
 BASE = os.environ.get("DESIRE_BASE", "http://127.0.0.1:8799")
 res = []
@@ -491,6 +495,66 @@ def main():
     text = r.get("text", "")
     check("恶意 tar 整包拒绝", text.startswith("Error:") and "Refusing to extract" in text, text[:200])
     check("恶意 tar 没落文件", not os.path.exists(os.path.join(workspace, "escaped.txt")))
+
+    # 批量保存图片（v0.8.99）：fixture 页三张图（大/小/重复）。
+    def make_png(width, height):
+        def chunk(kind, data):
+            return (struct.pack(">I", len(data)) + kind + data
+                    + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF))
+        ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+        raw = b"".join(b"\x00" + bytes([30, 144, 255]) * width for _ in range(height))
+        return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr)
+                + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+    big_png = make_png(300, 300)
+    small_png = make_png(50, 50)
+    page_html = (b"<html><body>"
+                 b"<img src='/big.png' width='300' height='300'>"
+                 b"<img src='/small.png' width='50' height='50'>"
+                 b"<img src='/big.png' width='300' height='300'>"
+                 b"</body></html>")
+
+    class ImageHandler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            if self.path.startswith("/big"):
+                data, ctype = big_png, "image/png"
+            elif self.path.startswith("/small"):
+                data, ctype = small_png, "image/png"
+            else:
+                data, ctype = page_html, "text/html"
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *args):  # noqa: D401
+            pass
+
+    image_server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), ImageHandler)
+    threading.Thread(target=image_server.serve_forever, daemon=True).start()
+    page_url = "http://127.0.0.1:%d/images.html" % image_server.server_address[1]
+    try:
+        call("/navigate", {"url": page_url}, timeout=30)
+        time.sleep(2)
+        result = chain([{"tool": "downloadImages",
+                         "args": {"minWidth": 200, "minHeight": 200}}])
+        text = result.get("text", "")
+        check("批量图片：只排大图",
+              "Queued 1 image(s): big.png" in text and "small 1" in text, text[:300])
+        completed = None
+        for _ in range(40):
+            time.sleep(0.5)
+            rows = call("/downloads", timeout=15).get("downloads") or []
+            row = next((item for item in rows if item.get("file") == "big.png"), None)
+            if row and row.get("state") == "completed":
+                completed = row
+                break
+        check("批量图片：文件落盘",
+              completed is not None and os.path.getsize(completed.get("path") or "") == len(big_png),
+              completed)
+    finally:
+        image_server.shutdown()
 
     failed = [item for item in res if not item[1]]
     print("\nRESULT %d/%d" % (len(res) - len(failed), len(res)))

@@ -18264,6 +18264,23 @@ do {
           WhatsNewCatalog.isVersion("0.8.10", newerThan: "0.8.9")
           && !WhatsNewCatalog.isVersion("0.8.9", newerThan: "0.8.10"))
 
+    // 批量保存图片（v0.8.99）：过滤小图/重复/非 http，按上限截断。
+    let imagePlan = ImageBatchPlan.plan(images: [
+        .init(src: "https://a/big.png", width: 300, height: 300),
+        .init(src: "https://a/small.png", width: 50, height: 50),
+        .init(src: "https://a/big.png", width: 300, height: 300),
+        .init(src: "data:image/png;base64,x", width: 300, height: 300),
+        .init(src: "https://a/second.png", width: 400, height: 200),
+    ], minWidth: 200, minHeight: 200, maxItems: 10)
+    check("批量图片：过滤小图/重复/非 http",
+          imagePlan.selected == ["https://a/big.png", "https://a/second.png"]
+          && imagePlan.skippedSmall == 1 && imagePlan.skippedDuplicate == 1
+          && imagePlan.skippedUnsupported == 1)
+    let cappedImages = ImageBatchPlan.plan(
+        images: (0..<5).map { .init(src: "https://a/\($0).png", width: 300, height: 300) },
+        minWidth: 200, minHeight: 200, maxItems: 2)
+    check("批量图片：上限截断", cappedImages.selected.count == 2)
+
     // MCP 工具注解 → 风险（v0.8.99）：只读直跑、非破坏写可记住、无注解/破坏性每次问。
     check("MCP 风险：只读注解",
           MCPToolRisk.classify(readOnlyHint: true, destructiveHint: nil,

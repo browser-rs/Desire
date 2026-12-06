@@ -235,6 +235,41 @@ extension BrowserToolProvider {
         case "getImages":
             return await callAsync(webView, function: "__desireGetImages",
                                    args: ["maxItems": args["maxItems"] as? Int ?? 40])
+        case "downloadImages":
+            let minWidth = max(1, (args["minWidth"] as? NSNumber)?.intValue ?? 200)
+            let minHeight = max(1, (args["minHeight"] as? NSNumber)?.intValue ?? 200)
+            let maxItems = min(ImageBatchPlan.maxCap,
+                               max(1, (args["maxItems"] as? NSNumber)?.intValue ?? 10))
+            let raw = await callAsync(webView, function: "__desireGetImages",
+                                      args: ["maxItems": 200])
+            guard let data = raw.data(using: .utf8),
+                  let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let items = object["images"] as? [[String: Any]] else {
+                return "No images found on this page"
+            }
+            let images = items.compactMap { item -> ImageBatchPlan.Image? in
+                guard let src = item["src"] as? String else { return nil }
+                return ImageBatchPlan.Image(
+                    src: src,
+                    width: (item["width"] as? NSNumber)?.intValue ?? 0,
+                    height: (item["height"] as? NSNumber)?.intValue ?? 0)
+            }
+            let plan = ImageBatchPlan.plan(images: images, minWidth: minWidth,
+                                           minHeight: minHeight, maxItems: maxItems)
+            guard !plan.selected.isEmpty else {
+                return "No images matched (min \(minWidth)×\(minHeight), \(images.count) on the page)"
+            }
+            let store = surface.downloadStore
+            var queued: [String] = []
+            for (index, src) in plan.selected.enumerated() {
+                guard let url = URL(string: src) else { continue }
+                let name = Self.imageFilename(url: url, index: index)
+                if store.startURLSessionDownload(sourceURL: url, filename: name) {
+                    queued.append(name)
+                }
+            }
+            let skipped = "small \(plan.skippedSmall), duplicate \(plan.skippedDuplicate), unsupported \(plan.skippedUnsupported)"
+            return "Queued \(queued.count) image(s): \(queued.joined(separator: ", ")). Skipped \(skipped). Check listDownloads for progress."
         case "getPageMeta":
             return await callAsync(webView, function: "__desireGetPageMeta", args: [:])
         case "getElementHTML":
@@ -2051,6 +2086,17 @@ extension BrowserToolProvider {
         }
         return PageLoadHealth.parseMetrics(value)
     }
+
+    /// 批量图片下载的文件名：URL 末段；空/异常时用序号兜底。
+    private static func imageFilename(url: URL, index: Int) -> String {
+        let raw = url.lastPathComponent.removingPercentEncoding ?? url.lastPathComponent
+        let cleaned = raw.replacingOccurrences(of: "/", with: "-")
+            .replacingOccurrences(of: ":", with: "-")
+        if cleaned.isEmpty || cleaned == "." {
+            return "image-\(index + 1).jpg"
+        }
+        return cleaned
+    }
 }
 
 
@@ -2067,3 +2113,4 @@ extension Notification.Name {
     /// 窗口关自己（与 newWindow 的通知同款收敛；挂起的后台窗口也能关）。
     static let desireCloseWindow = Notification.Name("desire.closeWindow")
 }
+

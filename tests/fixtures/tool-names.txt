@@ -50,6 +50,7 @@ deleteHistory
 deleteWorkspace
 downloadAllPageVideos
 downloadFile
+downloadImages
 downloadMedia
 downloadVideoList
 drag

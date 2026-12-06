@@ -58,6 +58,26 @@ def main():
           and "[3] listTools ✓" in text, text[:200])
     check("三步链汇总", "3 succeeded" in text)
     check("成功链不以 Error 开头", not text.startswith("Error:"))
+
+    # 网络工具（v0.8.97）：账本只读 → 设慢速 → 再读账本 → 无 CA 时 mock 明确报错
+    # → 关闭。onError=continue，失败也能看到每一步。
+    r = chain([
+        {"tool": "trafficLog"},
+        {"tool": "networkConditions", "args": {"preset": "slow3G"}},
+        {"tool": "trafficLog"},
+        {"tool": "mockResponse", "args": {"action": "add",
+                                          "urlContains": "/v1/user", "body": "{}"}},
+        {"tool": "networkConditions", "args": {"enabled": False}},
+    ], on_error="continue")
+    text = r.get("text", "")
+    check("trafficLog 只读账本",
+          "[1] trafficLog ✓" in text and "Local proxy:" in text, text[:200])
+    check("networkConditions 生效",
+          "[2] networkConditions ✓" in text and "slow3G" in text, text[:200])
+    check("networkConditions 可关闭",
+          "[5] networkConditions ✓" in text and "stopped" in text, text[:300])
+    check("mockResponse 无已信任 CA 时报错",
+          "[4] mockResponse ✗" in text and "trusted local CA" in text, text[:300])
     check("顺序摘要带耗时", "✓ 0." in text)
 
     # 2) 失败 + stop：在失败步停下，整体 Error:

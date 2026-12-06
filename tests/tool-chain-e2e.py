@@ -217,6 +217,56 @@ def main():
         text = r.get("text", "")
         check("unzipArchive " + label, "Extracted" in text and "file(s)" in text, text[:200])
 
+    # v0.8.97 件 5：文档读取走 Rust 扩展（xlsx → calamine，docx → quick-xml）
+    import zipfile
+    xlsx = os.path.join(fixtures, "sample.xlsx")
+    with zipfile.ZipFile(xlsx, "w") as archive:
+        archive.writestr("[Content_Types].xml",
+                         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                         '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                         '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                         '<Default Extension="xml" ContentType="application/xml"/>'
+                         '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+                         '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+                         '</Types>')
+        archive.writestr("_rels/.rels",
+                         '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                         '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+                         '</Relationships>')
+        archive.writestr("xl/workbook.xml",
+                         '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+                         'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+                         '<sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>')
+        archive.writestr("xl/_rels/workbook.xml.rels",
+                         '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                         '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+                         '</Relationships>')
+        archive.writestr("xl/worksheets/sheet1.xml",
+                         '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
+                         '<row r="1"><c r="A1" t="inlineStr"><is><t>姓名</t></is></c>'
+                         '<c r="B1" t="inlineStr"><is><t>城市</t></is></c></row>'
+                         '<row r="2"><c r="A2" t="inlineStr"><is><t>张三</t></is></c>'
+                         '<c r="B2" t="inlineStr"><is><t>北京</t></is></c></row>'
+                         '</sheetData></worksheet>')
+    r = chain([{"tool": "readSpreadsheet", "args": {"path": "chain-e2e/sample.xlsx"}}])
+    text = r.get("text", "")
+    check("readSpreadsheet 读 xlsx（扩展）",
+          "Spreadsheet \"Sheet1\"" in text and "| 姓名 | 城市 |" in text and "| 张三 | 北京 |" in text,
+          text[:400])
+
+    docx = os.path.join(fixtures, "sample.docx")
+    with zipfile.ZipFile(docx, "w") as archive:
+        archive.writestr("word/document.xml",
+                         '<?xml version="1.0" encoding="UTF-8"?>'
+                         '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
+                         '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>标题一</w:t></w:r></w:p>'
+                         '<w:p><w:r><w:t>正文段落</w:t></w:r></w:p></w:body></w:document>')
+    r = chain([{"tool": "readDocument", "args": {"path": "chain-e2e/sample.docx"}}])
+    text = r.get("text", "")
+    check("readDocument 读 docx（扩展）",
+          "Document text (docx, sample.docx)" in text and "# 标题一" in text and "正文段落" in text,
+          text[:300])
+
     import io
     import tarfile
     evil = os.path.join(fixtures, "evil.tar")

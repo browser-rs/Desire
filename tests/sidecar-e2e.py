@@ -137,6 +137,45 @@ def main():
         text = ((r.get("result") or {}).get("text") or "")
         check("document 读 GB18030 表格", r.get("ok") is True and "| 姓名 | 城市 |" in text, text[:200])
 
+    # xlsx：最小工作簿（inlineStr），验证 calamine 路径
+    with tempfile.TemporaryDirectory() as tmp:
+        xlsx = os.path.join(tmp, "sample.xlsx")
+        with zipfile.ZipFile(xlsx, "w") as archive:
+            archive.writestr("[Content_Types].xml",
+                             '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                             '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                             '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                             '<Default Extension="xml" ContentType="application/xml"/>'
+                             '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+                             '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+                             '</Types>')
+            archive.writestr("_rels/.rels",
+                             '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                             '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+                             '</Relationships>')
+            archive.writestr("xl/workbook.xml",
+                             '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+                             'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+                             '<sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>')
+            archive.writestr("xl/_rels/workbook.xml.rels",
+                             '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                             '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+                             '</Relationships>')
+            archive.writestr("xl/worksheets/sheet1.xml",
+                             '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
+                             '<row r="1"><c r="A1" t="inlineStr"><is><t>姓名</t></is></c>'
+                             '<c r="B1" t="inlineStr"><is><t>城市</t></is></c></row>'
+                             '<row r="2"><c r="A2" t="inlineStr"><is><t>张三</t></is></c>'
+                             '<c r="B2" t="inlineStr"><is><t>北京</t></is></c></row>'
+                             '</sheetData></worksheet>')
+        r = call("/sidecar/run", {"command": "document", "args": {"path": xlsx}}, timeout=30)
+        result = r.get("result") or {}
+        text = result.get("text") or ""
+        rows = ((result.get("sheets") or [{}])[0]).get("rows") or []
+        check("document 读 xlsx 单元格", r.get("ok") is True and rows[:2] == [["姓名", "城市"], ["张三", "北京"]],
+              (r, rows[:2]))
+        check("document xlsx 输出 Markdown 表", "| 姓名 | 城市 |" in text, text[:200])
+
     # 桥：SidecarClient 定位 + 调用 + 覆盖兜底
     r = call("/sidecar/info", timeout=15)
     check("桥握手 available", r.get("available") is True, r)

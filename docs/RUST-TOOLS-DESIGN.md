@@ -198,8 +198,8 @@ Rust 依赖（2026-12-06 查过 crates.io 的最近发布时间，都在近三�
 | 件 | 提交 | 验证 |
 |----|------|------|
 | 1 扩展骨架 | `bdd58af2` | clippy `-D warnings` 干净；core 3 + 进程级 7 项测试 |
-| 6/7/8 文件手 | `7db463f5` | harness **5120/0**（+70 项）；`tools` 定向 **33/33**（+13 项）；Debug 构建零错误 |
-| 2/3/4/5 扩展宿主 | `8ab2d001` | cargo 测试 fetch 5 + extract 7 全过；`sidecar` 定向 **23/23**；Debug 构建零错误；**Release clean build 零警告**（本机只出 arm64——工程默认架构；x86_64 切片由 CI 的 `ARCHS=x86_64` 作业验证，与 app 本身同口径），包内二进制 7.84 MB、`flags=runtime`、Team 一致、`ping` 正常 |
+| 6/7/8 文件手 | `7db463f5` | harness **5120/0**（+70 项）；`tools` 定向 **35/35**（+15 项，含 xlsx/docx 工具级用例）；Debug 构建零错误 |
+| 2/3/4/5 扩展宿主 | `8ab2d001` | cargo 测试 fetch 5 + extract 7 全过；`sidecar` 定向 **25/25**（含 xlsx / docx / GB18030 表格）；Debug 构建零错误；**Release clean build 零警告**（本机只出 arm64——工程默认架构；x86_64 切片由 CI 的 `ARCHS=x86_64` 作业验证，与 app 本身同口径），包内二进制 7.84 MB、`flags=runtime`、Team 一致、`ping` 正常 |
 
 **落地与设计稿的差异**（都已反映到上文）：
 
@@ -215,3 +215,5 @@ Rust 依赖（2026-12-06 查过 crates.io 的最近发布时间，都在近三�
 5. **pptx 备注按 rels 映射**：`slideN` 与 `notesSlideM` 的编号不保证一一对应，按
    `ppt/slides/_rels/slideN.xml.rels` 里的 Relationship 找。
 6. **rar 仍未支持**：系统 tar 能读 rar 的说法没有样本可证，工具描述如实标注"不支持"。
+7. **readURL 的耗时对比只到量级**：本地文章页 `fetch` 14ms；旧路径固定 500ms 结算 + 页面
+   加载，≥5× 成立，但没有做真实站点的对照跑。

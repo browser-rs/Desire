@@ -61,6 +61,12 @@ def main():
     check("契约：run 要求 tool、可写",
           "tool" in ((run.get("params") or {}).get("required") or [])
           and run.get("effect") == "writes", run.get("params"))
+    proxy = commands.get("proxy") or {}
+    proxy_params = proxy.get("params") or {}
+    check("契约：proxy 是长驻服务、参数含节流与规则",
+          proxy.get("mode") == "service"
+          and {"throttle", "rules", "upstream"} <= set((proxy_params.get("properties") or {}).keys()),
+          (proxy.get("mode"), proxy_params.get("properties")))
     fetch = commands.get("fetch") or {}
     document = commands.get("document") or {}
     check("契约：fetch 要求 url、只读",

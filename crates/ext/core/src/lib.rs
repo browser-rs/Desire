@@ -206,6 +206,7 @@ impl Registry {
           "summary": spec.summary,
           "params": spec.params,
           "effect": spec.effect,
+          "mode": spec.mode,
         })
       }).collect::<Vec<_>>(),
     })

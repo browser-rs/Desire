@@ -2233,3 +2233,26 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   desire-ext-fetch -p desire-ext-extract --all-targets -- -D warnings`、`cargo test`
   同名四个包；`bash tests/run-targeted.sh --no-activate sidecar`（23 项，不占前台）。
 - **Rust 代码不进 app target** 的老规矩不变（进包的只有构建产物）。
+
+### 批 2/3 补充（2026-12-06）
+
+- **`run` 监督器**：`runCommand` 与后台命令优先走它——独立进程组（超时/取消
+  TERM→1s→KILL 整组，孙进程不漏）、头尾各 64KB 输出、rusage；可选 Seatbelt
+  （AI → System Access → Command Sandbox：off / 只读 / 工作区可写，默认 off；
+  沙箱不可用会明确失败，不静默降级）。宿主被 SIGTERM/SIGINT 时把信号转发给子进程组。
+- **流式事件与服务模式**：`Extension::call_streaming` + `EventSink`，stdout 可带
+  `{"type":"event","event":"output",…}` 行；`Spec.mode = service` 的扩展（`proxy`）
+  走 `Context.control`（stdin 后续行转发，EOF = 关闭），不受一次性看门狗约束。
+  后台命令靠它把**全量输出**写进作业日志（`DESIRE_JOB_ID`/`DESIRE_LOG_FILE` 经 `env` 传）。
+- **本地代理（批 3a）**：`proxy` 服务只绑 127.0.0.1 随机端口，CONNECT 隧道与明文
+  HTTP 都按字节节流（令牌桶 + 延迟/抖动）、按主机阻断/放行、按 host 记账；用户自己的
+  HTTP/SOCKS5 代理作为上游。入口：响应式栏"网络条件"（Off / Slow 3G / Fast 3G /
+  Wi-Fi / 自定义…）与桥 `GET|POST /proxy/local`。**回环/内网地址不走
+  `proxyConfigurations`**（WebKit 行为），本地页面节流不了；3b（本地 CA + MITM →
+  响应 mock / 请求头改写）**未做，需用户单独点头**。
+- **两个实测坑**：① `FileHandle.read(upToCount:)` 会等凑满 count 或 EOF——读长驻
+  服务的输出必须用 `read(2)`（否则日志攒到进程退出才到）；② `Process.terminationStatus`
+  在进程还活着时读会抛 `NSInvalidArgumentException` 直接杀应用（崩溃报告实测），
+  先判 `isRunning`。
+- 验证入口：`bash tests/run-targeted.sh --no-activate sidecar`（33+ 项）、
+  `… tools`（42 项）、`… network`（9 项）。

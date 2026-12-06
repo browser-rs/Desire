@@ -111,8 +111,14 @@ final class MCPStdioConnection {
     func terminate() {
         stdoutHandle.readabilityHandler = nil
         stderrHandle.readabilityHandler = nil
-        if process.isRunning {
-            process.terminate()
+        guard process.isRunning else { return }
+        let pid = process.processIdentifier
+        process.terminate()
+        // 兜底：2 秒还不退就 SIGKILL（MCP 服务器常是 npx/python 包装，会留子进程）。
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            guard let self, self.process.isRunning else { return }
+            kill(pid, SIGKILL)
         }
     }
 

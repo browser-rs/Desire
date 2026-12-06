@@ -57,6 +57,18 @@ jobs:
       - name: Pure-logic unit tests
         run: bash tests/run.sh
 
+      - name: Rust sidecar (toolchain, targets, tests)
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.cargo/bin:$PATH"
+          if ! command -v cargo >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          cargo --version
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin 2>/dev/null || true
+          cargo test -p desire-ext -p desire-tools
+
       - name: Build and verify version
         env:
           MACOS_SIGNING_P12: ${{ secrets.MACOS_SIGNING_P12 }}
@@ -84,6 +96,11 @@ jobs:
           VER=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")
           [ "$VER" = "$V" ] || { echo "::error::built version $VER != expected $V"; exit 1; }
           bash scripts/sign-app.sh "$APP"
+          SIDE="$APP/Contents/MacOS/desire-tools"
+          [ -x "$SIDE" ] || { echo "::error::sidecar missing from the app bundle"; exit 1; }
+          codesign --verify --strict "$SIDE"
+          "$SIDE" info | grep -q '"protocol":1' || { echo "::error::sidecar handshake failed"; exit 1; }
+          echo "sidecar arm64: $(lipo -archs "$SIDE") sha256=$(shasum -a 256 "$SIDE" | cut -d' ' -f1)"
           ditto -c -k --keepParent "$APP" "Desire-v$V-macos-arm64.zip"
           shasum -a 256 "Desire-v$V-macos-arm64.zip" > "SHASUMS256-arm64.txt"
 
@@ -108,6 +125,18 @@ jobs:
           sudo xcode-select -s "$XCODE"
           xcodebuild -version
           xcodebuild -version | grep -q "Xcode 27.1" || { echo "::error::expected Xcode 27.1"; exit 1; }
+
+      - name: Rust sidecar (toolchain, targets, tests)
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.cargo/bin:$PATH"
+          if ! command -v cargo >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          cargo --version
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin 2>/dev/null || true
+          cargo test -p desire-ext -p desire-tools
 
       - name: Build and verify version/arch
         env:
@@ -139,6 +168,12 @@ jobs:
           bash scripts/sign-app.sh "$APP"
           ARCHS=$(lipo -archs "$APP/Contents/MacOS/Desire")
           [[ "$ARCHS" == *x86_64* ]] || { echo "::error::x86_64 binary missing: $ARCHS"; exit 1; }
+          SIDE="$APP/Contents/MacOS/desire-tools"
+          [ -x "$SIDE" ] || { echo "::error::sidecar missing from the app bundle"; exit 1; }
+          [[ "$(lipo -archs "$SIDE")" == *x86_64* ]] || { echo "::error::sidecar has no x86_64 slice"; exit 1; }
+          codesign --verify --strict "$SIDE"
+          "$SIDE" info | grep -q '"protocol":1' || { echo "::error::sidecar handshake failed"; exit 1; }
+          echo "sidecar x86_64: $(lipo -archs "$SIDE") sha256=$(shasum -a 256 "$SIDE" | cut -d' ' -f1)"
           ditto -c -k --keepParent "$APP" "Desire-v$V-macos-x86_64.zip"
           shasum -a 256 "Desire-v$V-macos-x86_64.zip" > "SHASUMS256-x86_64.txt"
 

@@ -68,6 +68,7 @@
 				46CA33FD2FF7C10000E5D4E8 /* Sources */,
 				46CA33FE2FF7C10000E5D4E8 /* Frameworks */,
 				46CA33FF2FF7C10000E5D4E8 /* Resources */,
+				4D45534944E00000000000A1 /* Build Rust sidecar */,
 			);
 			buildRules = (
 			);
@@ -129,6 +130,25 @@
 		};
 /* End PBXResourcesBuildPhase section */
 
+/* Begin PBXShellScriptBuildPhase section */
+		4D45534944E00000000000A1 /* Build Rust sidecar */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Build Rust sidecar";
+			outputPaths = (
+				"$(BUILT_PRODUCTS_DIR)/$(WRAPPER_NAME)/Contents/MacOS/desire-tools",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/bash;
+			shellScript = "bash \"$SRCROOT/../../scripts/build-sidecar.sh\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		46CA33FD2FF7C10000E5D4E8 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
@@ -180,7 +200,7 @@
 				DEVELOPMENT_TEAM = F8JZTX6J52;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
-				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GCC_DYNAMIC_NO_PIC = NO;
 				GCC_NO_COMMON_BLOCKS = YES;
@@ -248,7 +268,7 @@
 				DEVELOPMENT_TEAM = F8JZTX6J52;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
-				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GCC_NO_COMMON_BLOCKS = YES;
 				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;

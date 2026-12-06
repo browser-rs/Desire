@@ -3489,6 +3489,13 @@ extension BrowserToolProvider {
                 guard FileManager.default.fileExists(atPath: fileURL.path) else {
                     return Self.fail("File not found: \(fileURL.path)")
                 }
+                // docx 走 Rust 扩展（quick-xml：标题 / 表格 / 批注）；失败回退 textutil。
+                if ext == "docx",
+                   let value = try? await SidecarClient.run(
+                       "document", args: ["path": fileURL.path, "maxChars": docMax], timeout: 30),
+                   let text = value["text"] as? String, !text.isEmpty {
+                    return "Document text (\(ext), \(fileURL.lastPathComponent)):\n\(text)"
+                }
                 guard let text = DocumentText.extractPlainText(from: fileURL, maxChars: docMax) else {
                     return "No text extracted from \(fileURL.lastPathComponent) — empty or unreadable document"
                 }
@@ -3505,6 +3512,18 @@ extension BrowserToolProvider {
             case .denied(let reason):
                 return reason
             case .granted(let fileURL):
+                // pptx 走 Rust 扩展（quick-xml：形状文本 / 表格 / 备注）；失败回退旧解析。
+                if fileURL.pathExtension.lowercased() == "pptx",
+                   let value = try? await SidecarClient.run(
+                       "document",
+                       args: ["path": fileURL.path, "maxChars": charCap,
+                              "maxSlides": maxSlides, "notes": includeNotes],
+                       timeout: 30),
+                   let text = value["text"] as? String, !text.isEmpty {
+                    let count = (value["slideCount"] as? Int) ?? 0
+                    let header = "[presentation: \(count) slide(s), notes \(includeNotes ? "included" : "skipped")]"
+                    return header + "\n" + text
+                }
                 switch PresentationReader.read(url: fileURL, maxSlides: maxSlides,
                                                includeNotes: includeNotes) {
                 case .failure(let error):
@@ -4378,10 +4397,22 @@ extension BrowserToolProvider {
                 switch ext {
                 case "csv", "tsv", "txt":
                     sheet = paged(SpreadsheetReader.readCSV(from: fileURL, maxRows: rowOffset + rowCap))
-                case "xlsx":
-                    sheet = paged(SpreadsheetReader.readXLSX(from: fileURL, sheetIndex: sheetIndex, maxRows: rowOffset + rowCap))
-                case "xls":
-                    return Self.fail("Legacy .xls is not supported — ask the user to re-save as .xlsx or .csv")
+                case "xlsx", "xlsb", "xls", "ods":
+                    // Rust 扩展（calamine）：xlsx / xlsb / 旧版 xls / ods 都能读。
+                    // 行偏移（分页）仍走旧路径——扩展只按 maxRows 截断。
+                    if rowOffset == 0,
+                       let value = try? await SidecarClient.run(
+                           "document", args: ["path": fileURL.path, "maxRows": rowCap], timeout: 30),
+                       let sheets = value["sheets"] as? [[String: Any]],
+                       sheets.indices.contains(sheetIndex - 1),
+                       let name = sheets[sheetIndex - 1]["name"] as? String,
+                       let rows = sheets[sheetIndex - 1]["rows"] as? [[String]], !rows.isEmpty {
+                        sheet = SpreadsheetReader.Sheet(name: name, rows: rows)
+                    } else if ext == "xlsx" {
+                        sheet = paged(SpreadsheetReader.readXLSX(from: fileURL, sheetIndex: sheetIndex, maxRows: rowOffset + rowCap))
+                    } else {
+                        return Self.fail("Paged reads of .\(ext) are not supported — drop offset, or re-save as .xlsx")
+                    }
                 case "numbers":
                     return Self.fail(".numbers is a private Apple format — ask the user to export as .xlsx or .csv")
                 default:

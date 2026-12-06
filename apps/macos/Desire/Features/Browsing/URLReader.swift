@@ -25,6 +25,15 @@ enum URLReader {
                      includeLinks: Bool = true, ephemeral: Bool = false) async -> Result? {
         guard let target = normalize(rawURL) else { return nil }
 
+        // 先试 Rust 扩展（`desire-tools fetch`：HTTP + 正文抽取，不执行脚本，通常
+        // 几十毫秒）。页面已经开着时不走它——打开的标签带登录态，innerText 才是
+        // 用户看到的内容；一次性读（ephemeral）本来就无 cookie，静态路径正好。
+        if ephemeral || ReadingListCache.openTabWebview(matching: target.absoluteString) == nil,
+           let fetched = await staticRead(target: target, maxChars: maxChars,
+                                          includeLinks: includeLinks) {
+            return fetched
+        }
+
         let webview: WKWebView
         let fromOpenTab: Bool
         if !ephemeral,
@@ -93,6 +102,40 @@ enum URLReader {
 
     /// 离屏读文 webview（一次一个；完成即释放，别常驻）。
     private static var offscreenReaderWebview: WKWebView?
+
+    /// 静态读：`desire-tools fetch`。不可用 / 正文太短（多半是 JS 渲染或登录墙）
+    /// 返回 nil，调用方回退到离屏 webview。
+    private static func staticRead(target: URL, maxChars: Int, includeLinks: Bool) async -> Result? {
+        guard await SidecarClient.info()?.supports("fetch") == true else { return nil }
+        var args: [String: Any] = [
+            "url": target.absoluteString,
+            "maxChars": maxChars,
+            "userAgent": BrowserState._desktopSafariUA,
+            "timeoutMs": 20_000,
+        ]
+        let proxy = ProxyEnvironment.current
+        if proxy.isValid {
+            args["proxy"] = ["kind": proxy.kind.rawValue, "host": proxy.trimmedHost, "port": proxy.port]
+        }
+        guard let value = try? await SidecarClient.run("fetch", args: args, timeout: 25),
+              let text = value["text"] as? String, !text.isEmpty,
+              value["readable"] as? Bool == true else { return nil }
+        var links: [(text: String, href: String)] = []
+        if includeLinks, let raw = value["links"] as? [[String: Any]] {
+            links = raw.compactMap { item in
+                guard let href = item["href"] as? String,
+                      let text = item["text"] as? String, !text.isEmpty else { return nil }
+                return (text: text, href: href)
+            }
+        }
+        let truncated = (value["truncated"] as? Bool) ?? (text.count >= maxChars)
+        return Result(title: (value["title"] as? String) ?? "",
+                      text: String(text.prefix(maxChars)),
+                      finalURL: (value["url"] as? String) ?? target.absoluteString,
+                      links: links,
+                      fromOpenTab: false,
+                      truncated: truncated)
+    }
 
     /// 纯逻辑：URL 归一——补 scheme（默认 https，localhost/IP 走 http）、
     /// 只收 http(s)。非法（空格/无主机）返回 nil。

@@ -21,6 +21,11 @@
       ]
     },
 
+    "sidecar": {
+      "what": "Rust 扩展宿主：包内二进制协议、桥握手 / 调用 / 覆盖兜底（不占前台）",
+      "checks": [{"run": ["python3", "tests/sidecar-e2e.py"], "timeout": 300}]
+    },
+
     "contextmenu": {
       "what": "页面右键菜单（PageContextMenu / context-menu.js）",
       "checks": [["python3", "tests/capture-e2e.py", "contextmenu"]]

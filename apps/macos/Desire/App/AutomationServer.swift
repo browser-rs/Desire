@@ -984,6 +984,9 @@ final class AutomationServer {
         ep("POST", "/mcp/add", "Add an MCP server (omit command for HTTP url; command = stdio argv, space-separated with quotes)", params: ["name:string", "url?:string", "command?:string"], example: #"-d '{"name":"local","command":"python3 /tmp/mcp.py"}'"#)
         ep("POST", "/responsive", "Toggle responsive design mode", params: ["enabled?:bool", "preset?:string", "index?:int", "pixelRatio?:number"], example: "-d '{\"enabled\":true,\"pixelRatio\":3}'")
         ep("GET", "/spawn-test", "Probe: spawn system binaries", example: "…/spawn-test")
+        ep("GET", "/sidecar/info", "Rust helper handshake: available, path, protocol, version and command names (docs/RUST-TOOLS-DESIGN.md)", example: "…/sidecar/info")
+        ep("POST", "/sidecar/run", "Run a helper command through the same client the tools use (test aid)", params: ["command:string", "args?:object", "timeoutMs?:number"], example: #"-d '{"command":"ping"}'"#)
+        ep("POST", "/sidecar/override", "Point the helper client at another binary (tests; empty path restores the bundled one)", params: ["path:string"], example: #"-d '{"path":"/tmp/desire-tools"}'"#)
         return eps
     }()
 
@@ -2494,6 +2497,39 @@ case ("GET", "/state"):
                 AgentScheduler.shared.deliveryTarget?.resolveApproval(outcome, siteGrant: siteGrant, batch: batch)
                 return try Self.json(["ok": true, "tool": pending.toolCall.function.name,
                                       "decision": decision, "siteGrant": siteGrant, "batch": batch])
+            case ("GET", "/sidecar/info"):
+                // Rust 扩展宿主握手（docs/RUST-TOOLS-DESIGN.md）：不可用不是错误，
+                // 工具会回到 Swift 原路径。
+                let info = await SidecarClient.info()
+                return try Self.json([
+                    "available": info != nil,
+                    "path": SidecarClient.binaryURL?.path ?? "",
+                    "protocol": info?.protocolVersion ?? 0,
+                    "version": info?.version ?? "",
+                    "commands": info?.commands.map(\.name) ?? [],
+                ])
+            case ("POST", "/sidecar/run"):
+                // 与工具走同一个客户端：E2E 不必经过模型就能验证协议。
+                guard let command = Self.string(body, "command") else {
+                    return try Self.json(["ok": false, "error": "missing command"])
+                }
+                let args = (body["args"] as? [String: Any]) ?? [:]
+                let timeout = (body["timeoutMs"] as? Double).map { $0 / 1000 } ?? 30
+                let started = Date()
+                do {
+                    let result = try await SidecarClient.run(command, args: args, timeout: timeout)
+                    return try Self.json(["ok": true, "result": result,
+                                          "elapsedMs": Int(Date().timeIntervalSince(started) * 1000)])
+                } catch {
+                    return try Self.json(["ok": false, "error": "\(error)"])
+                }
+            case ("POST", "/sidecar/override"):
+                // 测试用：把客户端指向别的二进制（空 = 恢复随包的那个）。
+                let path = Self.string(body, "path") ?? ""
+                SidecarClient.setOverride(path.isEmpty ? nil : path)
+                let info = await SidecarClient.info()
+                return try Self.json(["ok": true, "available": info != nil,
+                                      "path": SidecarClient.binaryURL?.path ?? ""])
             case ("GET", "/dpp/action-approvals"):
                 // DPP 逐动作放行清单（0.6.7）：host × action 的用户授权。
                 return try Self.json([

@@ -140,6 +140,18 @@ jobs:
       - name: Pure-logic unit tests
         run: bash tests/run.sh
 
+      - name: Rust sidecar (toolchain, targets, tests)
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.cargo/bin:$PATH"
+          if ! command -v cargo >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          cargo --version
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin 2>/dev/null || true
+          cargo test -p desire-ext -p desire-tools
+
       - name: Build Release (zero warnings)
         run: |
           set -euo pipefail
@@ -161,6 +173,10 @@ jobs:
           EXPECTED=$(grep -m1 "MARKETING_VERSION = " apps/macos/Desire.xcodeproj/project.pbxproj | grep -o '[0-9.]\+')
           VER=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")
           [ "$VER" = "$EXPECTED" ] || { echo "::error::built version $VER != $EXPECTED"; exit 1; }
+          SIDE="$APP/Contents/MacOS/desire-tools"
+          [ -x "$SIDE" ] || { echo "::error::sidecar missing from the app bundle"; exit 1; }
+          "$SIDE" info | grep -q '"protocol":1' || { echo "::error::sidecar handshake failed"; exit 1; }
+          echo "sidecar OK: $(lipo -archs "$SIDE") $(shasum -a 256 "$SIDE" | cut -d' ' -f1)"
           echo "arm64 OK: $VER"
 
       - name: Build iOS app for the simulator (zero warnings)
@@ -239,6 +255,18 @@ jobs:
           xcodebuild -version
           xcodebuild -version | grep -q "Xcode 27.1" || { echo "::error::expected Xcode 27.1"; exit 1; }
 
+      - name: Rust sidecar (toolchain, targets, tests)
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.cargo/bin:$PATH"
+          if ! command -v cargo >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          cargo --version
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin 2>/dev/null || true
+          cargo test -p desire-ext -p desire-tools
+
       - name: Build Release x86_64 (zero warnings)
         run: |
           set -euo pipefail
@@ -260,6 +288,10 @@ jobs:
           APP="$RUNNER_TEMP/dd-x86/Build/Products/Release/Desire.app"
           ARCHS=$(lipo -archs "$APP/Contents/MacOS/Desire")
           [[ "$ARCHS" == *x86_64* ]] || { echo "::error::x86_64 binary missing: $ARCHS"; exit 1; }
+          SIDE="$APP/Contents/MacOS/desire-tools"
+          [ -x "$SIDE" ] || { echo "::error::sidecar missing from the app bundle"; exit 1; }
+          [[ "$(lipo -archs "$SIDE")" == *x86_64* ]] || { echo "::error::sidecar has no x86_64 slice"; exit 1; }
+          "$SIDE" info | grep -q '"protocol":1' || { echo "::error::sidecar handshake failed"; exit 1; }
           echo "x86_64 OK"
 
       - name: Upload build log on failure

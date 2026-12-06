@@ -1517,7 +1517,7 @@ extension BrowserToolProvider {
                 ], required: ["path", "find", "replace"])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
-                name: "readURL", description: "Read a link's page text WITHOUT opening a tab: loads it off-screen (reuses the open tab when the page is already open, so logins/cookies apply) and returns title + readable text + a link list. Use it for \"read this link and summarize\", batch reading, or scanning a page for entry points. Body text only — shadow DOM / cross-origin iframe content is not included.",
+                name: "readURL", description: "Read a link's page text WITHOUT opening a tab: fetches it directly and extracts the article text (falls back to loading it off-screen when the page needs scripts or a login; reuses the open tab when the page is already open, so logins/cookies apply). Returns title + readable text + a link list. Use it for \"read this link and summarize\", batch reading, or scanning a page for entry points. Body text only — shadow DOM / cross-origin iframe content is not included.",
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "url": AgentJSONSchemaValue(type: "string", description: "Link to read (http/https; scheme optional)"),
                     "maxChars": AgentJSONSchemaValue(type: "number", description: "Cap on returned characters (default 20000, max 60000)"),
@@ -1787,7 +1787,7 @@ extension BrowserToolProvider {
 
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "readSpreadsheet",
-                description: "Read a table as a Markdown table: Excel .xlsx (cached values; pick the sheet with a 1-based index) and .csv/.tsv text tables (delimiter sniffed). Dates/formulas may come back as raw numbers (no style parsing). Legacy .xls and Apple .numbers are not supported — ask the user to re-export as .xlsx/.csv.",
+                description: "Read a table as a Markdown table: Excel .xlsx/.xlsb/.xls/.ods (cached values; pick the sheet with a 1-based index) and .csv/.tsv text tables (delimiter sniffed). Dates/formulas may come back as raw numbers (no style parsing). Apple .numbers is not supported — ask the user to re-export as .xlsx/.csv.",
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "path": AgentJSONSchemaValue(type: "string", description: "Table path (.xlsx/.csv/.tsv)"),
                     "sheet": AgentJSONSchemaValue(type: "number", description: ".xlsx sheet index (1-based, default 1)"),

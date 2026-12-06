@@ -1,0 +1,17 @@
+[package]
+name = "desire-ext-extract"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Spreadsheet / docx / pptx text extraction for the Desire agent (desire-tools extension)"
+
+[dependencies]
+desire-ext = { path = "../core" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+calamine = "0.39"
+quick-xml = "0.42"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+csv = "1"
+encoding_rs = "0.8"
+chrono = { workspace = true }

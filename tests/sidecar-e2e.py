@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""Rust 扩展宿主 E2E（v0.8.97 件 3）：包内二进制协议 + 桥客户端 + 兜底。
+
+前置：应用以 --automation 运行（Debug 构建；/sidecar/* 只在桥里存在）。
+用 tests/e2e_guard.py 找到开发实例的 .app，直接跑包里的 desire-tools 做协议断言；
+再经桥验证 SidecarClient 的定位、调用与覆盖兜底。不占前台。
+用法：python3 tests/sidecar-e2e.py
+"""
+import json
+import os
+import subprocess
+import sys
+import urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import e2e_guard  # noqa: E402
+
+BASE = os.environ.get("DESIRE_BASE", "http://127.0.0.1:8799")
+res = []
+
+
+def call(path, payload=None, timeout=60):
+    data = json.dumps(payload).encode() if payload is not None else None
+    request = urllib.request.Request(BASE + path, data=data,
+                                     headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        return json.load(response)
+
+
+def check(name, ok, detail=""):
+    res.append((name, bool(ok)))
+    print(("PASS " if ok else "FAIL ") + name + (" — " + str(detail) if detail else ""))
+
+
+def main():
+    try:
+        call("/state", timeout=5)
+    except Exception as exc:
+        print("app is not running with --automation:", exc)
+        return 2
+
+    bundle = e2e_guard.dev_bundle(BASE)
+    check("开发实例有 bundle 路径", bool(bundle), bundle)
+    binary = os.path.join(bundle or "", "Contents/MacOS/desire-tools")
+    check("包内有 desire-tools", os.access(binary, os.X_OK), binary)
+
+    def run_binary(argv, stdin_text):
+        process = subprocess.run([binary] + argv, input=stdin_text.encode(),
+                                 capture_output=True, timeout=30)
+        return process.returncode, process.stdout.decode(), process.stderr.decode()
+
+    code, out, _ = run_binary(["info"], "")
+    info = json.loads(out.splitlines()[0]) if out.strip() else {}
+    check("info 握手", code == 0 and info.get("protocol") == 1, out[:200])
+    commands = {command.get("name"): command for command in info.get("commands", [])}
+    check("info 列出内置 ping", "ping" in commands, sorted(commands))
+    check("info 列出 fetch / document", "fetch" in commands and "document" in commands, sorted(commands))
+    fetch = commands.get("fetch") or {}
+    document = commands.get("document") or {}
+    check("契约：fetch 要求 url、只读",
+          "url" in ((fetch.get("params") or {}).get("required") or [])
+          and fetch.get("effect") == "readonly", fetch.get("params"))
+    check("契约：document 要求 path、只读",
+          "path" in ((document.get("params") or {}).get("required") or [])
+          and document.get("effect") == "readonly", document.get("params"))
+
+    code, out, _ = run_binary([], json.dumps({"protocol": 1, "command": "ping", "args": {"x": 1}}))
+    result = json.loads(out.splitlines()[-1]) if out.strip() else {}
+    check("ping 往返", code == 0 and result.get("ok") is True
+          and (result.get("result") or {}).get("pong") is True, out[:200])
+
+    code, out, _ = run_binary([], json.dumps({"protocol": 1, "command": "nope"}))
+    result = json.loads(out.splitlines()[-1]) if out.strip() else {}
+    check("未知命令退出码 2 + usage", code == 2
+          and (result.get("error") or {}).get("code") == "usage", (code, out[:160]))
+
+    code, out, _ = run_binary([], json.dumps({"protocol": 99, "command": "ping"}))
+    check("协议不匹配退出码 5", code == 5, (code, out[:120]))
+
+    # 扩展本体：本地 fixture（不联网）走桥调用
+    import http.server
+    import tempfile
+    import threading
+    import zipfile
+
+    article = ("<!doctype html><html lang=\"zh-CN\"><head><title>侧车测试文章</title></head>"
+               "<body><nav><a href=\"/\">首页</a></nav><article><h1>正文标题</h1>"
+               "<p>这是第一段正文，长度足够让正文抽取算法判断这里才是主要内容所在。</p>"
+               "<p>这是第二段正文，继续补充细节，并带一个<a href=\"/ref\">参考链接</a>。</p>"
+               "<p>这是第三段正文，段落越多，候选容器的得分越集中。</p></article>"
+               "<footer>版权所有 · 页脚</footer></body></html>")
+
+    class ArticleFixture(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            body = article.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):  # noqa: D401
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), ArticleFixture)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        url = "http://127.0.0.1:%d/post" % server.server_address[1]
+        r = call("/sidecar/run", {"command": "fetch", "args": {"url": url}}, timeout=30)
+        result = r.get("result") or {}
+        check("fetch 抽正文", r.get("ok") is True and "第一段正文" in (result.get("text") or ""), r)
+        check("fetch 去掉页脚", "版权所有" not in (result.get("text") or ""), (result.get("text") or "")[:120])
+        check("fetch 带标题与链接",
+              result.get("title") == "侧车测试文章"
+              and any("/ref" in (link.get("href") or "") for link in (result.get("links") or [])),
+              (result.get("title"), result.get("links")))
+    finally:
+        server.shutdown()
+
+    with tempfile.TemporaryDirectory() as tmp:
+        docx = os.path.join(tmp, "sample.docx")
+        with zipfile.ZipFile(docx, "w") as archive:
+            archive.writestr("word/document.xml",
+                             '<?xml version="1.0" encoding="UTF-8"?>'
+                             '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                             '<w:body><w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>'
+                             '<w:r><w:t>标题一</w:t></w:r></w:p>'
+                             '<w:p><w:r><w:t>正文段落</w:t></w:r></w:p></w:body></w:document>')
+        r = call("/sidecar/run", {"command": "document", "args": {"path": docx}}, timeout=30)
+        text = ((r.get("result") or {}).get("text") or "")
+        check("document 读 docx 标题与段落", r.get("ok") is True and "# 标题一" in text and "正文段落" in text, text[:200])
+
+        csv_path = os.path.join(tmp, "gb.csv")
+        with open(csv_path, "w", encoding="gb18030") as handle:
+            handle.write("姓名,城市\n张三,北京\n")
+        r = call("/sidecar/run", {"command": "document", "args": {"path": csv_path}}, timeout=30)
+        text = ((r.get("result") or {}).get("text") or "")
+        check("document 读 GB18030 表格", r.get("ok") is True and "| 姓名 | 城市 |" in text, text[:200])
+
+    # 桥：SidecarClient 定位 + 调用 + 覆盖兜底
+    r = call("/sidecar/info", timeout=15)
+    check("桥握手 available", r.get("available") is True, r)
+    check("桥握手路径指向包内二进制", r.get("path") == binary, (r.get("path"), binary))
+    check("桥握手命令含 ping", "ping" in (r.get("commands") or []), r.get("commands"))
+
+    r = call("/sidecar/run", {"command": "ping", "args": {"from": "bridge"}}, timeout=20)
+    check("桥跑 ping", r.get("ok") is True
+          and (r.get("result") or {}).get("pong") is True, r)
+    r = call("/sidecar/run", {"command": "nope"}, timeout=20)
+    check("桥跑未知命令报错", r.get("ok") is False and "usage" in str(r.get("error")), r)
+
+    r = call("/sidecar/override", {"path": "/nonexistent/desire-tools"}, timeout=15)
+    check("覆盖到不存在的二进制即不可用", r.get("available") is False, r)
+    r = call("/sidecar/run", {"command": "ping"}, timeout=20)
+    check("不可用时调用失败但不崩桥", r.get("ok") is False, r)
+    r = call("/sidecar/override", {"path": ""}, timeout=15)
+    check("恢复随包二进制", r.get("available") is True, r)
+
+    failed = [item for item in res if not item[1]]
+    print("\nRESULT %d/%d" % (len(res) - len(failed), len(res)))
+    return 0 if not failed else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

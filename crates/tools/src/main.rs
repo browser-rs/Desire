@@ -160,6 +160,8 @@ fn finish(outcome: Result<Value, ExtError>, elapsed_ms: u64) -> ! {
 fn registry() -> Registry {
   let mut registry = Registry::new();
   registry.register(Ping);
+  registry.register(desire_ext_fetch::Fetch);
+  registry.register(desire_ext_extract::Document);
   registry
 }
 

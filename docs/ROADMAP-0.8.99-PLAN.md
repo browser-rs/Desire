@@ -7,6 +7,11 @@
 > **核实先于规划**：本轮剔除两个过时候选——"地址栏没有候选下拉"（`SelectedTabContent.swift:747`
 > 已有下拉）与"媒体键没接"（`Browsing/MediaKeyRouter.swift` 已接 playPause/next/previous）。
 
+> **状态（2026-12-07）**：12/12 已实现（件 12 MCP OAuth `9a834900`）。定向检查全绿：
+> harness 5156/0、tools 61/61、mcp-oauth 18/18、network 27/27、download-resume 8/8、
+> 本地化 5999 键三语齐全、What's New 0.8.99 条目已过闸。待发版闸门（190 全量、
+> agent-eval、perf-probe、Release clean）与用户目测。
+
 ## 已审定（2026-12-07）
 
 > 用户："全做 另外 MCP 的优化也全做"——12 项全做；MCP 覆盖默认关（注解优先）；

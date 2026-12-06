@@ -968,6 +968,7 @@ dependencies = [
 name = "desire-ext-proxy"
 version = "0.1.0"
 dependencies = [
+ "base64 0.13.1",
  "desire-ext",
  "rcgen",
  "rustls",

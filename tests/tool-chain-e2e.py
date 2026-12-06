@@ -101,6 +101,55 @@ def main():
     check("后台链进 Jobs 且完成", done is not None,
           [(j.get("source"), j.get("state")) for j in call("/jobs").get("jobs", [])[:5]])
 
+    # v0.8.97 批 2 收尾：后台命令走监督器（流式全量日志 + 取消整组）
+    state = call("/state", timeout=5)
+    data_dir = (state.get("startup") or {}).get("dataDir") or ""
+    script = ("import os\n"
+              "print('JOB-ID=%s' % os.environ.get('DESIRE_JOB_ID', ''))\n"
+              "for i in range(500):\n"
+              "    print('job-line-%d' % i)\n"
+              "print('JOB-TAIL-MARKER')\n")
+    r = call("/jobs/run", {"tool": "python3", "args": ["-c", script],
+                           "title": "chain-e2e-supervised", "timeoutMinutes": 1,
+                           "report": "none"}, timeout=30)
+    job_id = r.get("jobID") or ""
+    check("后台命令启动", bool(job_id), r)
+    deadline = time.time() + 60
+    job = None
+    while time.time() < deadline:
+        jobs = call("/jobs", timeout=15).get("jobs", [])
+        job = next((j for j in jobs if j.get("id") == job_id), None)
+        if job and job.get("state") in ("done", "failed", "cancelled"):
+            break
+        time.sleep(0.5)
+    check("后台命令完成", job is not None and job.get("state") == "done", job)
+    log = call("/jobs/log?id=%s&lines=200" % job_id, timeout=15)
+    tail = log.get("tail") or ""
+    check("后台命令日志保留尾部（流式全量）",
+          "JOB-TAIL-MARKER" in tail and "job-line-499" in tail, tail[-160:])
+    log_path = (job or {}).get("logFile") or ""
+    head_text = ""
+    if log_path and os.path.exists(log_path):
+        with open(log_path, encoding="utf-8", errors="replace") as handle:
+            head_text = handle.read(400)
+    check("后台命令拿到作业环境变量", ("JOB-ID=" + job_id) in head_text, head_text[:120])
+
+    orphan = os.path.join(data_dir, "job-orphan-%d.txt" % os.getpid())
+    if os.path.exists(orphan):
+        os.remove(orphan)
+    script2 = "import time\ntime.sleep(3)\nopen(%r, 'w').write('x')\n" % orphan
+    r = call("/jobs/run", {"tool": "python3", "args": ["-c", script2],
+                           "title": "chain-e2e-cancel", "timeoutMinutes": 1,
+                           "report": "none"}, timeout=30)
+    job2 = r.get("jobID") or ""
+    check("取消用例启动", bool(job2), r)
+    time.sleep(0.8)
+    call("/jobs/cancel", {"id": job2}, timeout=15)
+    time.sleep(4)
+    check("取消后台命令整组带走（不留孤儿）", not os.path.exists(orphan), orphan)
+    if os.path.exists(orphan):
+        os.remove(orphan)
+
     # 7) v0.8.96 工具面：网页应用管理 / 控制台 / 下载控制
     r = chain([
         {"tool": "installWebApp", "args": {"url": "https://example.com/chain-e2e-app",

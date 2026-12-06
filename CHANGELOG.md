@@ -6,6 +6,8 @@
 ### Changed
 
 - runCommand's description now states the actual rule: allowlisted binaries run without approval; anything else asks once and is added on approval.
+- Background commands now run through the same supervisor as runCommand: output streams into the job log in full (not just the head and tail), and cancelling a job kills its whole process group.
+
 
 ### Added
 

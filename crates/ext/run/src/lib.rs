@@ -40,6 +40,7 @@ impl Extension for Run {
           "args": {"type": "array", "items": {"type": "string"}},
           "cwd": {"type": "string", "description": "Working directory"},
           "timeoutMs": {"type": "integer", "description": "Wall-clock limit (default 120000, max 21600000)"},
+          "env": {"type": "object", "description": "Extra environment variables (max 16)"},
           "sandbox": {"type": "string", "description": "off | readonly (no writes outside temp, no network) | workspace (writes allowed under `workspace`)"},
           "workspace": {"type": "string", "description": "Writable root for sandbox=workspace"}
         },
@@ -98,14 +99,25 @@ impl Run {
       .unwrap_or("off")
       .to_ascii_lowercase();
     let workspace = args.get("workspace").and_then(Value::as_str);
+    let mut env: Vec<(String, String)> = Vec::new();
+    if let Some(extra) = args.get("env").and_then(Value::as_object) {
+      for (key, value) in extra.iter().take(16) {
+        if let Some(value) = value.as_str() {
+          env.push((key.clone(), value.to_string()));
+        }
+      }
+    }
 
     supervise(
-      tool,
-      &argv,
-      cwd.as_deref(),
-      timeout,
-      &sandbox,
-      workspace,
+      RunSpec {
+        tool,
+        argv: &argv,
+        cwd: cwd.as_deref(),
+        timeout,
+        sandbox: &sandbox,
+        workspace,
+        env: &env,
+      },
       events,
     )
   }
@@ -125,15 +137,26 @@ extern "C" fn forward_signal(_: libc::c_int) {
   unsafe { libc::_exit(143) }
 }
 
-fn supervise(
-  tool: &str,
-  argv: &[String],
-  cwd: Option<&Path>,
+struct RunSpec<'a> {
+  tool: &'a str,
+  argv: &'a [String],
+  cwd: Option<&'a Path>,
   timeout: Duration,
-  sandbox: &str,
-  workspace: Option<&str>,
-  mut events: Option<&mut dyn EventSink>,
-) -> Result<Value, ExtError> {
+  sandbox: &'a str,
+  workspace: Option<&'a str>,
+  env: &'a [(String, String)],
+}
+
+fn supervise(spec: RunSpec<'_>, mut events: Option<&mut dyn EventSink>) -> Result<Value, ExtError> {
+  let RunSpec {
+    tool,
+    argv,
+    cwd,
+    timeout,
+    sandbox,
+    workspace,
+    env,
+  } = spec;
   let (program, arguments): (String, Vec<String>) = match sandbox {
     "off" => (tool.to_string(), argv.to_vec()),
     "readonly" | "workspace" => {
@@ -169,6 +192,9 @@ fn supervise(
       "HOME",
       std::env::var("HOME").unwrap_or_else(|_| "/tmp".into()),
     );
+  for (key, value) in env {
+    command.env(key, value);
+  }
   if let Some(cwd) = cwd {
     command.current_dir(cwd);
   }
@@ -449,12 +475,15 @@ mod tests {
   ) -> Value {
     let argv: Vec<String> = argv.iter().map(|item| item.to_string()).collect();
     supervise(
-      tool,
-      &argv,
-      Some(Path::new("/tmp")),
-      Duration::from_millis(timeout_ms),
-      sandbox,
-      workspace,
+      RunSpec {
+        tool,
+        argv: &argv,
+        cwd: Some(Path::new("/tmp")),
+        timeout: Duration::from_millis(timeout_ms),
+        sandbox,
+        workspace,
+        env: &[],
+      },
       None,
     )
     .expect("supervise")
@@ -583,12 +612,15 @@ mod tests {
   #[test]
   fn unknown_sandbox_mode_is_a_usage_error() {
     let error = supervise(
-      "/bin/echo",
-      &[],
-      None,
-      Duration::from_secs(1),
-      "bogus",
-      None,
+      RunSpec {
+        tool: "/bin/echo",
+        argv: &[],
+        cwd: None,
+        timeout: Duration::from_secs(1),
+        sandbox: "bogus",
+        workspace: None,
+        env: &[],
+      },
       None,
     );
     assert!(matches!(error, Err(ExtError::Usage(_))));
@@ -607,16 +639,20 @@ mod tests {
   #[test]
   fn streams_output_events_before_the_result() {
     let mut sink = Collect { events: Vec::new() };
+    let argv = [
+      "-c".to_string(),
+      "echo one; sleep 0.1; echo two".to_string(),
+    ];
     let value = supervise(
-      "/bin/sh",
-      &[
-        "-c".to_string(),
-        "echo one; sleep 0.1; echo two".to_string(),
-      ],
-      Some(Path::new("/tmp")),
-      Duration::from_secs(5),
-      "off",
-      None,
+      RunSpec {
+        tool: "/bin/sh",
+        argv: &argv,
+        cwd: Some(Path::new("/tmp")),
+        timeout: Duration::from_secs(5),
+        sandbox: "off",
+        workspace: None,
+        env: &[],
+      },
       Some(&mut sink),
     )
     .expect("supervise");
@@ -631,6 +667,30 @@ mod tests {
     assert!(
       chunks.contains("one") && chunks.contains("two"),
       "chunks: {chunks:?}"
+    );
+  }
+
+  #[test]
+  fn extra_environment_is_applied() {
+    let argv = ["-c".to_string(), "echo $DESIRE_JOB_ID".to_string()];
+    let value = supervise(
+      RunSpec {
+        tool: "/bin/sh",
+        argv: &argv,
+        cwd: Some(Path::new("/tmp")),
+        timeout: Duration::from_secs(5),
+        sandbox: "off",
+        workspace: None,
+        env: &[("DESIRE_JOB_ID".to_string(), "job-123".to_string())],
+      },
+      None,
+    )
+    .expect("supervise");
+    assert!(
+      value["stdout"]["head"]
+        .as_str()
+        .unwrap()
+        .contains("job-123")
     );
   }
 

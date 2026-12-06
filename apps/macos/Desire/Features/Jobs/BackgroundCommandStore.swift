@@ -29,11 +29,13 @@ final class BackgroundCommandStore: ObservableObject {
     }
 
     private struct Running {
-        let process: Process
+        /// 两条执行路径二选一：内置 Process，或 Rust 监督器（`desire-tools run`）的流式任务。
+        var process: Process?
         let spec: CommandSpec
         let sink: CommandLogSink
         let startedAt: Date
         var timeoutTask: Task<Void, Never>?
+        var sidecarTask: Task<Void, Never>?
         var cancelledByUser: Bool = false
         var timedOut: Bool = false
     }
@@ -148,6 +150,18 @@ final class BackgroundCommandStore: ObservableObject {
                 Self.applyProgressEvent(event, to: jobID)
             }
         }
+        // Rust 监督器可用时走它：输出块流式写日志（全量），取消时由宿主带走整组。
+        if SidecarClient.binaryURL != nil {
+            startSupervised(spec, executable: executable, sink: sink)
+            return
+        }
+        launchProcess(spec, executable: executable, sink: sink)
+    }
+
+    /// 内置 Process 路径（sidecar 不可用时的兜底）。
+    private func launchProcess(_ spec: CommandSpec, executable: URL, sink: CommandLogSink) {
+        let jobID = spec.jobID
+        let logURL = logDirectory.appendingPathComponent("\(jobID.uuidString).log")
         let process = Process()
         process.executableURL = executable
         process.arguments = spec.args
@@ -188,7 +202,7 @@ final class BackgroundCommandStore: ObservableObject {
         entry.timeoutTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(spec.timeoutMinutes * 60 * 1_000_000_000))
             guard let self, let current = self.running[jobID],
-                  current.process.isRunning else { return }
+                  current.process?.isRunning == true || current.sidecarTask != nil else { return }
             self.running[jobID]?.timedOut = true
             JobStore.shared.update(
                 jobID,
@@ -205,6 +219,66 @@ final class BackgroundCommandStore: ObservableObject {
                 jobID,
                 detail: String(localized: "Attempt \(attempt)/\(maxAttempts) running…"))
         }
+
+    }
+
+    /// Rust 监督器路径：`run` 的流式事件逐块写进作业日志。
+    private func startSupervised(_ spec: CommandSpec, executable: URL, sink: CommandLogSink) {
+        let jobID = spec.jobID
+        let logURL = logDirectory.appendingPathComponent("\(jobID.uuidString).log")
+        let sandbox = AppPrefs.defaults.string(forKey: "agentCommandSandbox") ?? "off"
+        var payload: [String: Any] = [
+            "tool": executable.path,
+            "args": spec.args,
+            "timeoutMs": Int(spec.timeoutMinutes * 60 * 1000),
+            "sandbox": sandbox,
+            "env": [
+                "DESIRE_JOB_ID": jobID.uuidString,
+                "DESIRE_LOG_FILE": logURL.path,
+            ],
+        ]
+        if let cwd = spec.cwd {
+            payload["cwd"] = cwd
+        }
+        if sandbox == "workspace" {
+            payload["workspace"] = spec.cwd ?? AgentWorkspace.shared.directory.path
+        }
+        var entry = Running(process: nil, spec: spec, sink: sink, startedAt: Date())
+        entry.sidecarTask = Task { @MainActor [weak self] in
+            do {
+                let value = try await SidecarClient.runStreaming(
+                    "run", args: payload, timeout: spec.timeoutMinutes * 60
+                ) { _, chunk in
+                    sink.append(Data(chunk.utf8))
+                }
+                let exit = Int32((value["exitCode"] as? Int) ?? -1)
+                let timedOut = (value["timedOut"] as? Bool) ?? false
+                self?.finishSupervised(jobID: jobID, exit: exit, timedOut: timedOut)
+            } catch {
+                self?.finishSupervised(jobID: jobID, exit: -1, timedOut: false,
+                                       errorDetail: "\(error)")
+            }
+        }
+        running[jobID] = entry
+        runningIDs.insert(jobID)
+        retryTasks[jobID] = nil
+        let attempt = spec.attempt ?? 1
+        let maxAttempts = spec.maxAttempts ?? 1
+        if attempt > 1 {
+            JobStore.shared.update(
+                jobID,
+                detail: String(localized: "Attempt \(attempt)/\(maxAttempts) running…"))
+        }
+    }
+
+    private func finishSupervised(jobID: UUID, exit: Int32, timedOut: Bool,
+                                  errorDetail: String? = nil) {
+        guard let entry = running.removeValue(forKey: jobID) else { return }
+        entry.timeoutTask?.cancel()
+        runningIDs.remove(jobID)
+        entry.sink.close()
+        finish(jobID: jobID, entry: entry, exit: exit, timedOut: timedOut,
+               errorDetail: errorDetail)
     }
 
     // MARK: - 队列 / 依赖
@@ -312,7 +386,8 @@ final class BackgroundCommandStore: ObservableObject {
             drainQueue()
             return
         }
-        guard let entry = running[id], entry.process.isRunning else { return }
+        guard let entry = running[id],
+              entry.process?.isRunning == true || entry.sidecarTask != nil else { return }
         running[id]?.cancelledByUser = true
         JobStore.shared.update(id, detail: String(localized: "Cancelling…"))
         terminate(id)
@@ -348,11 +423,17 @@ final class BackgroundCommandStore: ObservableObject {
 
     private func terminate(_ id: UUID) {
         guard let entry = running[id] else { return }
-        entry.process.terminate()
-        let pid = entry.process.processIdentifier
+        if let task = entry.sidecarTask {
+            // 取消流式调用 → 客户端终止宿主 → 宿主把 SIGTERM 转发给整组子进程。
+            task.cancel()
+            return
+        }
+        guard let process = entry.process else { return }
+        process.terminate()
+        let pid = process.processIdentifier
         Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 5_000_000_000)
-            guard let self, self.running[id]?.process.isRunning == true else { return }
+            guard let self, self.running[id]?.process?.isRunning == true else { return }
             kill(pid, SIGKILL)
         }
     }
@@ -368,23 +449,33 @@ final class BackgroundCommandStore: ObservableObject {
             if !remainder.isEmpty { entry.sink.append(remainder) }
         }
         entry.sink.close()
-        let exit = process.terminationStatus
+        finish(jobID: jobID, entry: entry, exit: process.terminationStatus, timedOut: entry.timedOut)
+    }
+
+    /// 两条执行路径共用的收尾：状态/明细、自动重试、终态记录与队列推进。
+    private func finish(jobID: UUID, entry: Running, exit: Int32, timedOut: Bool,
+                        errorDetail: String? = nil) {
         let state: JobRecord.State
         if entry.cancelledByUser {
             state = .cancelled
-        } else if entry.timedOut || exit != 0 {
+        } else if timedOut || entry.timedOut || exit != 0 {
             state = .failed
         } else {
             state = .done
         }
         let elapsed = Int(Date().timeIntervalSince(entry.startedAt))
-        var detail = state == .done
-            ? String(localized: "Finished in \(elapsed)s")
-            : String(localized: "Exit \(exit) after \(elapsed)s")
-        if entry.timedOut {
-            detail = String(localized: "Timed out after \(elapsed)s")
-        } else if entry.cancelledByUser {
+        var detail: String
+        if entry.cancelledByUser {
             detail = String(localized: "Cancelled after \(elapsed)s")
+        } else if timedOut || entry.timedOut {
+            detail = String(localized: "Timed out after \(elapsed)s")
+        } else if state == .done {
+            detail = String(localized: "Finished in \(elapsed)s")
+        } else {
+            detail = String(localized: "Exit \(exit) after \(elapsed)s")
+        }
+        if let errorDetail, !errorDetail.isEmpty {
+            detail += " — \(errorDetail)"
         }
         // 自动重试（v0.8.40）：同一 jobID 续跑，watcher 不会提前收到失败终态。
         let spec = entry.spec
@@ -395,11 +486,10 @@ final class BackgroundCommandStore: ObservableObject {
         switch retryOn {
         case "never": retryMatches = false
         case "always": retryMatches = true
-        case "timeout": retryMatches = entry.timedOut
-        default: retryMatches = entry.timedOut || exit != 0
+        case "timeout": retryMatches = timedOut || entry.timedOut
+        default: retryMatches = timedOut || entry.timedOut || exit != 0
         }
-        let retryable = !entry.cancelledByUser && attempt < maxAttempts
-            && retryMatches
+        let retryable = !entry.cancelledByUser && attempt < maxAttempts && retryMatches
         if retryable {
             var next = spec
             next.attempt = attempt + 1

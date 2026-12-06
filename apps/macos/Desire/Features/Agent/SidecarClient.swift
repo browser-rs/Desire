@@ -135,6 +135,111 @@ enum SidecarClient {
         cachedInfo = nil
     }
 
+    /// 流式调用：边跑边把输出块交给 `onOutput`（**在后台线程同步调用**，回调必须
+    /// 线程安全），返回最终结果。取消这个 Task 会终止宿主，由它的 SIGTERM 处理
+    /// 带走整个子进程组。
+    static func runStreaming(
+        _ command: String, args: [String: Any], timeout: TimeInterval,
+        onOutput: @escaping @Sendable (_ stream: String, _ chunk: String) -> Void
+    ) async throws -> [String: Any] {
+        guard let binary = binaryURL else {
+            throw Failure.unavailable("desire-tools is not in the app bundle")
+        }
+        let request: [String: Any] = [
+            "protocol": 1,
+            "command": command,
+            "args": args,
+            "timeoutMs": Int(max(timeout, 1) * 1000),
+        ]
+        let payload: Data
+        do {
+            payload = try JSONSerialization.data(withJSONObject: request)
+        } catch {
+            throw Failure.protocolViolation("could not encode the request")
+        }
+        let box = ProcessBox()
+        let process = box.process
+        process.executableURL = binary
+        process.environment = ["PATH": "/usr/bin:/bin", "HOME": NSHomeDirectory()]
+        let input = Pipe()
+        let output = Pipe()
+        let errors = Pipe()
+        process.standardInput = input
+        process.standardOutput = output
+        process.standardError = errors
+        let errBuffer = Buffer()
+        errors.fileHandleForReading.readabilityHandler = { errBuffer.append($0.availableData) }
+
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                do {
+                    try process.run()
+                } catch {
+                    continuation.resume(throwing: Failure.launch(error.localizedDescription))
+                    return
+                }
+                try? input.fileHandleForWriting.write(contentsOf: payload + Data("\n".utf8))
+                try? input.fileHandleForWriting.close()
+
+                let reader = Thread {
+                    let handle = output.fileHandleForReading
+                    var buffer = Data()
+                    var result: [String: Any]?
+                    while true {
+                        let chunk = try? handle.read(upToCount: 65_536)
+                        guard let chunk, !chunk.isEmpty else { break }
+                        buffer.append(chunk)
+                        while let newline = buffer.firstIndex(of: UInt8(ascii: "\n")) {
+                            let line = buffer.prefix(upTo: newline)
+                            buffer.removeSubrange(buffer.startIndex...newline)
+                            guard let object = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any] else {
+                                continue
+                            }
+                            switch object["type"] as? String {
+                            case "event":
+                                if object["event"] as? String == "output",
+                                   let data = object["data"] as? [String: Any],
+                                   let text = data["chunk"] as? String {
+                                    onOutput(data["stream"] as? String ?? "stdout", text)
+                                }
+                            case "result":
+                                result = object
+                            default:
+                                break
+                            }
+                        }
+                    }
+                    process.waitUntilExit()
+                    if let result {
+                        if result["ok"] as? Bool == true {
+                            continuation.resume(returning: (result["result"] as? [String: Any]) ?? [:])
+                        } else {
+                            let error = (result["error"] as? [String: Any]) ?? [:]
+                            continuation.resume(throwing: Failure.failed(
+                                code: error["code"] as? String ?? "failed",
+                                message: error["message"] as? String ?? "unknown error"))
+                        }
+                    } else {
+                        let stderr = String(decoding: errBuffer.value, as: UTF8.self)
+                        continuation.resume(throwing: Failure.protocolViolation(
+                            "no result line (exit \(process.terminationStatus)) \(stderr.suffix(200))"))
+                    }
+                }
+                reader.start()
+                // 客户端兜底：宿主自己的看门狗应该先退出。
+                DispatchQueue.global().asyncAfter(deadline: .now() + max(timeout, 1) + 10) {
+                    if process.isRunning { process.terminate() }
+                }
+            }
+        } onCancel: {
+            if box.process.isRunning { box.process.terminate() }
+        }
+    }
+
+    private final class ProcessBox: @unchecked Sendable {
+        let process = Process()
+    }
+
     // MARK: - 进程
 
     private struct Execution {

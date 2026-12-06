@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.8.99] - 2026-12-07
 ### Added
 
 - Per-tool MCP switches: each server's tool list now has checkboxes, and a disabled tool leaves the agent's tool list and prompt (re-enabling restores it). The choice persists across launches; `POST /mcp/tools` drives it and `GET /mcp` reports `disabledTools`.

@@ -1523,3 +1523,56 @@ async function __desireReadableArticle({maxChars}) {
         return cur[0] || null;
       };
     })();
+
+// --- Page assets / links (v0.8.100) --------------------------------------
+function __desireGetPageAssets({maxItems}) {
+  const out = [];
+  const seen = new Set();
+  function kindOf(url, initiator) {
+    const u = (url || '').toLowerCase();
+    if (!/^https?:/.test(u)) return null;
+    if (u.match(/\.css(\?|#|$)/) || initiator === 'link') return 'styles';
+    if (u.match(/\.(m?js)(\?|#|$)/) || initiator === 'script') return 'scripts';
+    if (u.match(/\.(woff2?|ttf|otf|eot)(\?|#|$)/)) return 'fonts';
+    if (u.match(/\.(png|jpe?g|gif|webp|svg|avif|ico)(\?|#|$)/) || initiator === 'img') return 'images';
+    if (u.match(/\.(mp4|webm|m3u8|mp3|m4a|aac|ogg|wav|flac)(\?|#|$)/) ||
+        initiator === 'video' || initiator === 'audio') return 'media';
+    return null;
+  }
+  try {
+    for (const entry of performance.getEntriesByType('resource')) {
+      if (seen.has(entry.name)) continue;
+      seen.add(entry.name);
+      const kind = kindOf(entry.name, entry.initiatorType);
+      if (kind) out.push({url: entry.name, kind});
+    }
+  } catch (_) {}
+  for (const el of document.querySelectorAll('img[src], video[src], audio[src], link[rel="stylesheet"][href], script[src]')) {
+    let raw = el.currentSrc || el.src || el.href;
+    if (!raw || seen.has(raw)) continue;
+    let abs;
+    try { abs = new URL(raw, document.baseURI).href; } catch (_) { continue; }
+    if (seen.has(abs)) continue;
+    seen.add(abs);
+    const kind = el.tagName === 'LINK' ? 'styles'
+      : el.tagName === 'SCRIPT' ? 'scripts'
+      : el.tagName === 'IMG' ? 'images' : 'media';
+    if (/^https?:/.test(abs)) out.push({url: abs, kind});
+  }
+  return JSON.stringify({assets: out.slice(0, Math.max(1, maxItems || 200))});
+}
+
+function __desireGetPageLinks({maxItems}) {
+  const out = [];
+  const seen = new Set();
+  const limit = Math.max(1, maxItems || 500);
+  for (const anchor of document.querySelectorAll('a[href]')) {
+    let abs;
+    try { abs = new URL(anchor.href, document.baseURI).href; } catch (_) { continue; }
+    if (!/^https?:/i.test(abs) || seen.has(abs)) continue;
+    seen.add(abs);
+    out.push(abs);
+    if (out.length >= limit) break;
+  }
+  return JSON.stringify({links: out});
+}

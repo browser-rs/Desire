@@ -11,6 +11,10 @@
 - MCP tools can carry argument guards: per-tool rules (prefix/suffix/contains/notContains/regex) are checked before approval and before execution, so "always allow" no longer means "any argument". A JSON editor in the server settings and GET/POST /mcp/guards manage them; invalid regexes are rejected when saving.
 - HTTPS inspection now captures request headers plus bounded request/response bodies (32 KB per side, binary detected and marked truncated). The network inspector expands each row into headers/body, copies a request as cURL, and the Ask-the-Agent draft and trafficLog include body snippets.
 - Request breakpoints: a URL-contains rule can pause HTTPS requests before they reach the origin; the inspector lists them with Allow / Block / Mock buttons (30s auto-allow), and the agent's networkBreakpoints tool can list, set and resolve them. Decisions also support header rewrites.
+- The agent can save a page's resources with savePageAssets: images, styles, scripts, fonts and media are deduped, filtered by kind, capped (50) and queued into Downloads with a page-assets manifest; the tool returns the filenames immediately.
+- downloadPageLinks downloads links from the page matching a glob or substring (same-host by default), dedupes, caps the batch at 20 and queues through Downloads, returning the filenames immediately.
+
+
 
 
 

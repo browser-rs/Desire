@@ -18232,20 +18232,29 @@ do {
     let proxyEvent = ProxyEvent(at: Date(timeIntervalSince1970: 0), host: "example.com",
                                 kind: "http", method: "GET", status: 200,
                                 bytesIn: 10, bytesOut: 20, ms: 5,
-                                blocked: false, url: "https://example.com/", mocked: true)
+                                blocked: false, url: "https://example.com/", mocked: true,
+                                requestHeaders: "Host: example.com",
+                                requestBody: "{}", responseBody: "[]",
+                                bodyTruncated: false)
     let eventObject = proxyEvent.jsonObject
     check("网络检查器：mock 匹配串取 path",
           ProxyEvent(at: Date(), host: "example.com", kind: "mitm", method: "GET", status: 200,
                      bytesIn: 0, bytesOut: 0, ms: 0, blocked: false,
-                     url: "https://example.com/v1/user?x=1", mocked: false).mockMatcher == "/v1/user"
+                     url: "https://example.com/v1/user?x=1", mocked: false,
+                     requestHeaders: nil, requestBody: nil, responseBody: nil,
+                     bodyTruncated: false).mockMatcher == "/v1/user"
           && ProxyEvent(at: Date(), host: "example.com", kind: "http", method: "",
                         status: 0, bytesIn: 0, bytesOut: 0, ms: 0, blocked: false,
-                        url: nil, mocked: false).mockMatcher == "example.com")
+                        url: nil, mocked: false,
+                        requestHeaders: nil, requestBody: nil, responseBody: nil,
+                        bodyTruncated: false).mockMatcher == "example.com")
     check("网络检查器：事件导出字段",
           eventObject["host"] as? String == "example.com"
           && eventObject["mocked"] as? Bool == true
           && eventObject["url"] as? String == "https://example.com/"
-          && eventObject["bytesOut"] as? Int == 20)
+          && eventObject["bytesOut"] as? Int == 20
+          && eventObject["requestBody"] as? String == "{}"
+          && eventObject["bodyTruncated"] as? Bool == false)
 
     // Rust 下载续传检查点（v0.8.98）：编解码往返与版本字段。
     let checkpoint = RustDownloadCheckpoint(url: "https://example.com/f.zip",
@@ -18503,6 +18512,48 @@ do {
           !MCPArgumentGuardCore.isValid(badRegex)
           && MCPArgumentGuardCore.verdict(guards: [badRegex], tool: "open",
                                           arguments: ["url": "x"]) != .allow)
+
+    // 页面资源打包 / 批量链接（v0.8.100）：过滤、去重、上限、文件名。
+    let assetPlan = PageAssetPlan.plan(assets: [
+        PageAsset(url: "https://a.test/x.css", kind: "styles"),
+        PageAsset(url: "https://a.test/x.css", kind: "styles"),
+        PageAsset(url: "https://a.test/y.js", kind: "scripts"),
+        PageAsset(url: "data:text/css,body{}", kind: "styles"),
+        PageAsset(url: "https://a.test/pic.png", kind: "images"),
+    ], kind: "all", maxItems: 2)
+    check("资源打包：去重/过滤/截断",
+          assetPlan.selected.count == 2
+          && assetPlan.skippedDuplicate == 1
+          && assetPlan.skippedUnsupported == 1
+          && assetPlan.truncated)
+    let stylePlan = PageAssetPlan.plan(assets: [
+        PageAsset(url: "https://a.test/x.css", kind: "styles"),
+        PageAsset(url: "https://a.test/y.js", kind: "scripts"),
+    ], kind: "styles", maxItems: 10)
+    check("资源打包：按类型过滤",
+          stylePlan.selected == [PageAsset(url: "https://a.test/x.css", kind: "styles")])
+    check("资源打包：文件名带 host", PageAssetPlan.filename(
+        for: URL(string: "https://a.test/path/app.css")!, index: 0) == "a.test-app.css")
+
+    let linkPlan = LinkDownloadPlan.plan(links: [
+        "https://a.test/doc1.pdf",
+        "https://a.test/doc2.pdf",
+        "https://a.test/doc1.pdf",
+        "https://b.test/doc3.pdf",
+        "javascript:void(0)",
+    ], pattern: "*.pdf", sameHost: true, pageHost: "a.test", maxItems: 10)
+    check("批量链接：同主机/去重/通配",
+          linkPlan.selected == ["https://a.test/doc1.pdf", "https://a.test/doc2.pdf"]
+          && linkPlan.skippedDuplicate == 1
+          && linkPlan.skippedOffHost == 1
+          && linkPlan.skippedUnsupported == 1)
+    let linkCap = LinkDownloadPlan.plan(links: [
+        "https://a.test/1.pdf", "https://a.test/2.pdf", "https://a.test/3.pdf",
+    ], pattern: nil, sameHost: true, pageHost: "a.test", maxItems: 1)
+    check("批量链接：上限截断", linkCap.selected.count == 1 && linkCap.truncated)
+    check("批量链接：子串匹配与文件名",
+          LinkDownloadPlan.matches("https://a.test/files/doc.pdf", pattern: "doc")
+          && LinkDownloadPlan.filename(for: URL(string: "https://a.test/a/b.pdf")!, index: 0) == "b.pdf")
 }
 
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块

@@ -52,6 +52,7 @@ downloadAllPageVideos
 downloadFile
 downloadImages
 downloadMedia
+downloadPageLinks
 downloadVideoList
 drag
 duplicateTab
@@ -244,6 +245,7 @@ saveAsPDF
 saveDPPAdapter
 saveJobTemplate
 savePageAsMarkdown
+savePageAssets
 saveSkill
 saveWebPageToLibrary
 saveWorkspace

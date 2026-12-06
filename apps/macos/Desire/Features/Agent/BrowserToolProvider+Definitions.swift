@@ -879,6 +879,23 @@ extension BrowserToolProvider {
                 parameters: AgentJSONSchema(type: "object", properties: [:])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "savePageAssets",
+                description: "Download the page's resources (images / styles / scripts / fonts / media) into Downloads, with a manifest.json. Dedupes, filters by kind and caps the batch; returns the queued filenames immediately.",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "kind": AgentJSONSchemaValue(type: "string", description: "all | images | styles | scripts | fonts | media (default all)"),
+                    "maxItems": AgentJSONSchemaValue(type: "number", description: "Max assets (default 10, cap 50)"),
+                ])
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "downloadPageLinks",
+                description: "Download links from the page matching a pattern (glob or substring). Same-host by default, dedupes, caps the batch and queues through Downloads; returns the filenames immediately.",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "pattern": AgentJSONSchemaValue(type: "string", description: "Glob (*.pdf) or substring of the URL; omit for all links"),
+                    "sameHost": AgentJSONSchemaValue(type: "boolean", description: "Only links on the page's host (default true)"),
+                    "maxItems": AgentJSONSchemaValue(type: "number", description: "Max links (default 10, cap 20)"),
+                ])
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "downloadImages",
                 description: "Download the page's images into the Downloads folder: filters by rendered size (default 200×200), dedupes, caps the batch (default 10, max 30). Returns immediately with the queued filenames — check listDownloads for progress.",
                 parameters: AgentJSONSchema(type: "object", properties: [

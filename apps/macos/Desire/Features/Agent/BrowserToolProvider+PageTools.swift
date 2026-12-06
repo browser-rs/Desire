@@ -289,6 +289,91 @@ extension BrowserToolProvider {
             }
             let skipped = "small \(plan.skippedSmall), duplicate \(plan.skippedDuplicate), unsupported \(plan.skippedUnsupported)"
             return "Queued \(queued.count) image(s): \(queued.joined(separator: ", ")). Skipped \(skipped). Check listDownloads for progress."
+        case "savePageAssets":
+            let kind = (args["kind"] as? String)?.lowercased() ?? "all"
+            let maxItems = min(PageAssetPlan.maxCap,
+                               max(1, (args["maxItems"] as? NSNumber)?.intValue ?? 10))
+            let raw = await callAsync(webView, function: "__desireGetPageAssets",
+                                      args: ["maxItems": 300])
+            guard let data = raw.data(using: .utf8),
+                  let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let rows = object["assets"] as? [[String: Any]] else {
+                return "No resources found on this page"
+            }
+            let assets = rows.compactMap { row -> PageAsset? in
+                guard let url = row["url"] as? String, let kind = row["kind"] as? String else { return nil }
+                return PageAsset(url: url, kind: kind)
+            }
+            let plan = PageAssetPlan.plan(assets: assets, kind: kind, maxItems: maxItems)
+            guard !plan.selected.isEmpty else {
+                return "No assets matched (kind \(kind), \(assets.count) on the page)"
+            }
+            let store = surface.downloadStore
+            var queued: [String] = []
+            var manifest: [[String: Any]] = []
+            for (index, asset) in plan.selected.enumerated() {
+                guard let url = URL(string: asset.url) else { continue }
+                let name = PageAssetPlan.filename(for: url, index: index)
+                if store.startURLSessionDownload(sourceURL: url, filename: name) {
+                    queued.append(name)
+                    manifest.append(["url": asset.url, "kind": asset.kind, "file": name])
+                } else {
+                    manifest.append(["url": asset.url, "kind": asset.kind, "error": "not queued"])
+                }
+            }
+            let manifestURL = StorageRoot.downloadsDirectory?
+                .appendingPathComponent("page-assets-\(Int(Date().timeIntervalSince1970)).json")
+            let payload: [String: Any] = [
+                "page": webView.url?.absoluteString ?? "",
+                "assets": manifest,
+            ]
+            if let manifestURL,
+               let data = try? JSONSerialization.data(withJSONObject: payload,
+                                                      options: [.prettyPrinted, .sortedKeys]) {
+                try? data.write(to: manifestURL, options: .atomic)
+            }
+            var summary = "Queued \(queued.count) asset(s): \(queued.joined(separator: ", "))."
+            if plan.skippedDuplicate > 0 { summary += " Duplicates \(plan.skippedDuplicate)." }
+            if plan.skippedUnsupported > 0 { summary += " Unsupported \(plan.skippedUnsupported)." }
+            if plan.truncated { summary += " Truncated at \(maxItems)." }
+            summary += " Manifest: \(manifestURL?.path ?? "-")"
+            return summary
+
+        case "downloadPageLinks":
+            let pattern = args["pattern"] as? String
+            let sameHost = (args["sameHost"] as? Bool) ?? true
+            let maxItems = min(LinkDownloadPlan.maxCap,
+                               max(1, (args["maxItems"] as? NSNumber)?.intValue ?? 10))
+            let raw = await callAsync(webView, function: "__desireGetPageLinks",
+                                      args: ["maxItems": 500])
+            guard let data = raw.data(using: .utf8),
+                  let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let links = object["links"] as? [String] else {
+                return "No links found on this page"
+            }
+            let plan = LinkDownloadPlan.plan(
+                links: links, pattern: pattern, sameHost: sameHost,
+                pageHost: webView.url?.host, maxItems: maxItems)
+            guard !plan.selected.isEmpty else {
+                return "No links matched (\(links.count) on the page; pattern \(pattern ?? "any"))"
+            }
+            let store = surface.downloadStore
+            var queued: [String] = []
+            for (index, link) in plan.selected.enumerated() {
+                guard let url = URL(string: link) else { continue }
+                let name = LinkDownloadPlan.filename(for: url, index: index)
+                if store.startURLSessionDownload(sourceURL: url, filename: name) {
+                    queued.append(name)
+                }
+            }
+            var summary = "Queued \(queued.count) link download(s): \(queued.joined(separator: ", "))."
+            if plan.skippedDuplicate > 0 { summary += " Duplicates \(plan.skippedDuplicate)." }
+            if plan.skippedUnsupported > 0 { summary += " Unsupported \(plan.skippedUnsupported)." }
+            if plan.skippedOffHost > 0 { summary += " Off-host \(plan.skippedOffHost)." }
+            if plan.skippedPattern > 0 { summary += " Pattern \(plan.skippedPattern)." }
+            if plan.truncated { summary += " Truncated at \(maxItems)." }
+            return summary
+
         case "getPageMeta":
             return await callAsync(webView, function: "__desireGetPageMeta", args: [:])
         case "getElementHTML":

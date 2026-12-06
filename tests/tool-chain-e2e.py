@@ -595,6 +595,18 @@ def main():
                     b"<h2>Section Two</h2><ul><li>alpha</li><li>beta</li></ul>"
                     b"<pre><code>let x = 1</code></pre></article></body></html>")
 
+    assets_html = (b"<!doctype html><html><head><title>Assets E2E</title>"
+                   b"<link rel=stylesheet href=/a.css><script src=/b.js></script></head><body>"
+                   b"<img src=/big.png width=400 height=300>"
+                   b"<a href=/doc1.pdf>One</a><a href=/doc2.pdf>Two</a>"
+                   b"<a href=https://example.com/doc3.pdf>Off</a>"
+                   b"<a href='javascript:void(0)'>JS</a><a href=/doc1.pdf>Dup</a>"
+                   b"<a href=/m1.txt>m1</a><a href=/m2.txt>m2</a><a href=/m3.txt>m3</a>"
+                   b"</body></html>")
+    assets2_html = (b"<!doctype html><html><head><title>Assets2 E2E</title>"
+                    b"<link rel=stylesheet href=/c1.css><script src=/c2.js></script></head><body>"
+                    b"<img src=/c3.png width=320 height=240></body></html>")
+
     class ImageHandler(http.server.BaseHTTPRequestHandler):
         def do_GET(self):  # noqa: N802
             if self.path.startswith("/big"):
@@ -606,6 +618,24 @@ def main():
             elif self.path.startswith("/slow"):
                 time.sleep(3)
                 data, ctype = b"<html><body>slow page</body></html>", "text/html"
+            elif self.path.startswith("/assets.html"):
+                data, ctype = assets_html, "text/html"
+            elif self.path.startswith("/a.css"):
+                data, ctype = b"body{color:red}", "text/css"
+            elif self.path.startswith("/b.js"):
+                data, ctype = b"console.log(1);", "application/javascript"
+            elif self.path.startswith("/assets2.html"):
+                data, ctype = assets2_html, "text/html"
+            elif self.path.startswith("/c1.css"):
+                data, ctype = b"body{margin:0}", "text/css"
+            elif self.path.startswith("/c2.js"):
+                data, ctype = b"console.log(2);", "application/javascript"
+            elif self.path.startswith("/c3.png"):
+                data, ctype = big_png, "image/png"
+            elif self.path.endswith(".txt"):
+                data, ctype = b"e2e text", "text/plain"
+            elif self.path.endswith(".pdf"):
+                data, ctype = b"%PDF-1.4\n%E2E\n", "application/pdf"
             else:
                 data, ctype = page_html, "text/html"
             self.send_response(200)
@@ -639,6 +669,51 @@ def main():
         check("批量图片：文件落盘",
               completed is not None and os.path.getsize(completed.get("path") or "") == len(big_png),
               completed)
+
+        # 资源打包 / 批量链接（v0.8.100）：类型过滤、清单、同主机、通配与上限。
+        call("/navigate",
+             {"url": "http://127.0.0.1:%d/assets.html" % image_server.server_address[1]},
+             timeout=30)
+        time.sleep(1.5)
+        result = chain([{"tool": "savePageAssets",
+                         "args": {"kind": "styles", "maxItems": 5}}])
+        text = result.get("text", "")
+        check("资源打包：只排样式",
+              "Queued 1 asset(s)" in text and "-a.css" in text, text[:300])
+        call("/navigate",
+             {"url": "http://127.0.0.1:%d/assets2.html" % image_server.server_address[1]},
+             timeout=30)
+        time.sleep(1.5)
+        result = chain([{"tool": "savePageAssets",
+                         "args": {"kind": "all", "maxItems": 3}}])
+        text = result.get("text", "")
+        check("资源打包：三类资源 + 清单",
+              "Queued 3 asset(s)" in text and "Manifest:" in text, text[:300])
+
+        call("/navigate",
+             {"url": "http://127.0.0.1:%d/assets.html" % image_server.server_address[1]},
+             timeout=30)
+        time.sleep(1.5)
+        result = chain([{"tool": "downloadPageLinks",
+                         "args": {"pattern": "*.pdf", "maxItems": 10}}])
+        text = result.get("text", "")
+        check("批量链接：同主机 + 通配",
+              "Queued 2 link download(s)" in text and "doc1.pdf" in text, text[:300])
+        result = chain([{"tool": "downloadPageLinks",
+                         "args": {"pattern": "*m*.txt", "maxItems": 1}}])
+        text = result.get("text", "")
+        check("批量链接：上限截断",
+              "Queued 1 link download(s)" in text and "Truncated at 1" in text, text[:300])
+        for name in ("doc1.pdf", "doc2.pdf"):
+            row = None
+            for _ in range(30):
+                time.sleep(0.5)
+                rows = call("/downloads", timeout=15).get("downloads") or []
+                row = next((item for item in rows if item.get("file") == name), None)
+                if row and row.get("state") == "completed":
+                    break
+            check("批量链接：%s 落盘" % name,
+                  row is not None and row.get("state") == "completed", row)
 
         # 页面另存为 Markdown（v0.8.99）：标题/段落/列表/链接/代码块。
         call("/navigate",

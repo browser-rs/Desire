@@ -176,6 +176,9 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/RoutingDecision.swift
   apps/macos/Desire/Features/Agent/Conversation.swift
   apps/macos/Desire/Features/Agent/AgentHistoryBucketing.swift
+  apps/macos/Desire/Features/Agent/AllowlistDefaults.swift
+  apps/macos/Desire/Features/Agent/FileReadCore.swift
+  apps/macos/Desire/Features/Agent/DirectoryListCore.swift
   apps/ios/DesireRemote/RemoteModels.swift
   apps/macos/Desire/Features/Agent/AgentApproval.swift
   apps/macos/Desire/Features/Agent/ModelPrice.swift

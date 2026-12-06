@@ -93,15 +93,22 @@ extension BrowserToolProvider {
                 ], required: ["path"])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
-                name: "readFile", description: "Read a text file (working directory / user folders). Binary files are reported, not dumped.",
+                name: "readFile", description: "Read a text file (working directory / user folders). Detects UTF-8, UTF-16 and GB18030. Files over 60,000 chars are cut — read the rest with startLine/endLine or tail. Binary files are reported, not dumped.",
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "path": AgentJSONSchemaValue(type: "string", description: "File path (relative = working directory)"),
+                    "startLine": AgentJSONSchemaValue(type: "integer", description: "First line to return, 1-based"),
+                    "endLine": AgentJSONSchemaValue(type: "integer", description: "Last line to return, inclusive"),
+                    "tail": AgentJSONSchemaValue(type: "integer", description: "Return the last N lines (overrides startLine/endLine)"),
+                    "encoding": AgentJSONSchemaValue(type: "string", description: "Force an encoding instead of detecting: utf-8, utf-16le, utf-16be, gb18030, big5, shift-jis"),
                 ], required: ["path"])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
-                name: "listDirectory", description: "List a directory's entries with sizes (defaults to the agent working directory).",
+                name: "listDirectory", description: "List a directory's entries with sizes (defaults to the agent working directory). Use recursive and glob to find files in subdirectories; hidden files and package contents are skipped. The output ends with a note when more entries match than are shown.",
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "path": AgentJSONSchemaValue(type: "string", description: "Directory path (default: working directory)"),
+                    "recursive": AgentJSONSchemaValue(type: "boolean", description: "Include subdirectories"),
+                    "glob": AgentJSONSchemaValue(type: "string", description: "Only entries whose name or relative path matches, e.g. \"*.swift\" or \"src/*.json\" (* and ?; case-insensitive)"),
+                    "limit": AgentJSONSchemaValue(type: "integer", description: "Max entries to return (default 200, max 2000)"),
                 ])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
@@ -218,7 +225,7 @@ extension BrowserToolProvider {
                 parameters: AgentJSONSchema(type: "object", properties: [:])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
-                name: "runCommand", description: "Run an allowlisted system CLI tool (ffmpeg, brew, python3, …) with arguments. NO shell — pass argv items. Requires approval on EVERY call showing the exact command (auto-runs in FULL ACCESS). Use useSkill first when a skill covers the task.",
+                name: "runCommand", description: "Run a system CLI tool with arguments. NO shell — pass argv items (no pipes or globs). Allowlisted binaries (Settings → AI → System Access: ffmpeg, grep, find, ls, cat, head, tail, wc, git, python3, …) run without asking; anything else asks once and is added on approval. Use useSkill first when a skill covers the task.",
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "tool": AgentJSONSchemaValue(type: "string", description: "Binary name, e.g. \"ffmpeg\", \"brew\""),
                     "args": AgentJSONSchemaValue(type: "array", description: "Arguments as individual strings, e.g. [\"-y\", \"-i\", \"in.mp4\"]", items: JSONSchemaItemBox(value: AgentJSONSchemaValue(type: "string"))),
@@ -1624,7 +1631,7 @@ extension BrowserToolProvider {
     )),
     AgentToolDef(type: "function", function: AgentToolFunctionDef(
         name: "unzipArchive",
-        description: "Extract a whitelisted .zip into a destination folder (default: a folder named after the archive inside the workspace). Only .zip — rar/7z not supported.",
+        description: "Extract an archive into a destination folder (default: a folder named after the archive inside the workspace). Supported: .zip, .7z, .tar, .tar.gz/.tgz, .tar.xz, .tar.zst, .tar.bz2. rar is not supported. Archives with absolute paths or '..' members are refused before anything is extracted.",
         parameters: AgentJSONSchema(type: "object", properties: [
             "path": AgentJSONSchemaValue(type: "string", description: "Archive path"),
             "destination": AgentJSONSchemaValue(type: "string", description: "Destination folder (optional)"),
@@ -1761,7 +1768,7 @@ extension BrowserToolProvider {
     )),
     AgentToolDef(type: "function", function: AgentToolFunctionDef(
         name: "listArchive",
-        description: "List the contents of a local .zip archive (names, sizes) without extracting. rar/7z are not supported. For extraction use runCommand with ditto (-x -k) within the workspace whitelist, or the UI 'Extract to…'.",
+        description: "List the contents of a local archive (names, sizes) without extracting. Supported: .zip, .7z, .tar, .tar.gz/.tgz, .tar.xz, .tar.zst, .tar.bz2. rar is not supported. Use unzipArchive to extract.",
         parameters: AgentJSONSchema(type: "object", properties: [
             "path": AgentJSONSchemaValue(type: "string", description: "Archive path (workspace-relative or absolute within the whitelist)"),
         ], required: ["path"])

@@ -7,6 +7,7 @@
 """
 import json
 import os
+import subprocess
 import sys
 import time
 import urllib.request
@@ -154,6 +155,84 @@ def main():
     r = chain([{"tool": "manageDownloads", "args": {"action": "pause"}}])
     check("下载控制在无下载时明确失败", r.get("text", "").startswith("Error:"),
           r.get("text", "")[:120])
+
+    # 8) v0.8.97 文件手：白名单只读工具 / 分段读 / 递归列目录 / 压缩包
+    state = call("/state", timeout=5)
+    data_dir = (state.get("startup") or {}).get("dataDir") or ""
+    check("封闭实例给出 dataDir", bool(data_dir), data_dir)
+    workspace = os.path.join(data_dir, "agent-workspace")
+    fixtures = os.path.join(workspace, "chain-e2e")
+    os.makedirs(os.path.join(fixtures, "deep", "x"), exist_ok=True)
+    with open(os.path.join(fixtures, "grep.txt"), "w", encoding="utf-8") as f:
+        f.write("alpha\nneedle one\nbeta\nneedle two\n")
+    with open(os.path.join(fixtures, "deep", "x", "nested.txt"), "w", encoding="utf-8") as f:
+        f.write("nested\n")
+    with open(os.path.join(fixtures, "gb.txt"), "w", encoding="gb18030") as f:
+        f.write("中文日志：第一行\n第二行 abc\n")
+    with open(os.path.join(fixtures, "lines.txt"), "w", encoding="utf-8") as f:
+        f.write("\n".join("l%d" % i for i in range(1, 11)) + "\n")
+
+    r = chain([{"tool": "runCommand", "args": {"tool": "", "args": []}}])
+    text = r.get("text", "")
+    check("白名单预设含常用只读工具", "grep" in text and "find" in text and "ffmpeg" in text, text[:300])
+
+    r = chain([{"tool": "runCommand", "args": {"tool": "grep", "args": ["-n", "needle", "chain-e2e/grep.txt"]}}])
+    text = r.get("text", "")
+    check("grep 受限档下直接可用", "needle one" in text and "needle two" in text, text[:300])
+
+    def flat(value):
+        # /diag/tool-chain 把换行渲染成 ⏎（便于单行摘要），断言前还原。
+        return value.replace(" ⏎ ", "\n").replace("⏎", "\n")
+
+    r = chain([{"tool": "readFile", "args": {"path": "chain-e2e/lines.txt", "startLine": 3, "endLine": 5}}])
+    text = r.get("text", "")
+    check("readFile 按行区间", "l3\nl4\nl5" in flat(text) and "lines 3–5 of 10" in text, text[:300])
+
+    r = chain([{"tool": "readFile", "args": {"path": "chain-e2e/lines.txt", "tail": 2}}])
+    text = r.get("text", "")
+    check("readFile 尾部 N 行", "l9\nl10" in flat(text) and "last 2 lines of 10" in text, text[:300])
+
+    r = chain([{"tool": "readFile", "args": {"path": "chain-e2e/gb.txt"}}])
+    text = r.get("text", "")
+    check("readFile 识别 GB18030", "中文日志：第一行" in text and "decoded from gb18030" in text, text[:300])
+
+    r = chain([{"tool": "listDirectory", "args": {"path": "chain-e2e", "recursive": True, "glob": "*.txt"}}])
+    text = r.get("text", "")
+    check("listDirectory 递归 + glob", "deep/x/nested.txt" in text and "grep.txt" in text, text[:400])
+
+    # 压缩包：7z 与 tar.xz 交给系统 tar；恶意包整包拒绝、不落任何文件。
+    archive_src = os.path.join(data_dir, "chain-archive-src")
+    os.makedirs(os.path.join(archive_src, "sub"), exist_ok=True)
+    with open(os.path.join(archive_src, "sub", "中文.txt"), "w", encoding="utf-8") as f:
+        f.write("packed\n")
+    seven = os.path.join(fixtures, "sample.7z")
+    tarxz = os.path.join(fixtures, "sample.tar.xz")
+    subprocess.run(["/usr/bin/tar", "--format=7zip", "-cf", seven, "-C", archive_src, "."], check=False)
+    subprocess.run(["/usr/bin/tar", "-cJf", tarxz, "-C", archive_src, "."], check=False)
+    for label, name in (("7z", "sample.7z"), ("tar.xz", "sample.tar.xz")):
+        r = chain([{"tool": "listArchive", "args": {"path": "chain-e2e/" + name}}])
+        text = r.get("text", "")
+        check("listArchive " + label, "中文.txt" in text and "Archive contents" in text, text[:300])
+        r = chain([{"tool": "unzipArchive", "args": {"path": "chain-e2e/" + name}}])
+        text = r.get("text", "")
+        check("unzipArchive " + label, "Extracted" in text and "file(s)" in text, text[:200])
+
+    import io
+    import tarfile
+    evil = os.path.join(fixtures, "evil.tar")
+    with tarfile.open(evil, "w") as archive:
+        payload = b"PWNED\n"
+        info = tarfile.TarInfo("../escaped.txt")
+        info.size = len(payload)
+        archive.addfile(info, io.BytesIO(payload))
+        link = tarfile.TarInfo("linkdir")
+        link.type = tarfile.SYMTYPE
+        link.linkname = ".."
+        archive.addfile(link)
+    r = chain([{"tool": "unzipArchive", "args": {"path": "chain-e2e/evil.tar"}}])
+    text = r.get("text", "")
+    check("恶意 tar 整包拒绝", text.startswith("Error:") and "Refusing to extract" in text, text[:200])
+    check("恶意 tar 没落文件", not os.path.exists(os.path.join(workspace, "escaped.txt")))
 
     failed = [item for item in res if not item[1]]
     print("\nRESULT %d/%d" % (len(res) - len(failed), len(res)))

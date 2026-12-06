@@ -191,7 +191,7 @@ struct ArchiveViewerView: View {
                 if let list, !list.isEmpty {
                     entries = list.sorted { $0.path < $1.path }
                 } else {
-                    loadError = String(localized: "Not a readable zip archive (rar/7z are not supported).")
+                    loadError = String(localized: "Not a readable archive (supported: zip, 7z, tar, tar.gz/.tgz, tar.xz, tar.zst, tar.bz2; rar is not supported).")
                 }
             }
         }
@@ -203,21 +203,13 @@ struct ArchiveViewerView: View {
             || ["png", "jpg", "jpeg", "gif"].contains(ext)
     }
 
-    /// 单文件预览：unzip -p 到临时文件（文本直接显示；图片打开预览窗）。
+    /// 单文件预览：unzip -p / tar -xO 到临时文件（文本直接显示；图片打开预览窗）。
     private func preview(_ entry: ArchiveKit.Entry) {
         cleanupPreview()
         DispatchQueue.global(qos: .userInitiated).async {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
-            process.arguments = ["-p", fileURL.path, entry.path]
-            let stdout = Pipe()
-            process.standardOutput = stdout
-            process.standardError = Pipe()
-            try? process.run()
-            let data = stdout.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
+            let data = ArchiveKit.read(archiveURL: fileURL, entryPath: entry.path)
             DispatchQueue.main.async {
-                guard process.terminationStatus == 0, !data.isEmpty else {
+                guard let data, !data.isEmpty else {
                     flash(String(localized: "Could not extract this entry"))
                     return
                 }

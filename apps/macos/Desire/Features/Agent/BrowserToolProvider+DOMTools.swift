@@ -1143,14 +1143,31 @@ extension BrowserToolProvider {
                 guard FileManager.default.fileExists(atPath: fileURL.path) else {
                     return Self.fail("File not found: \(fileURL.path)")
                 }
+                // 先看大小再读：超大文件整读会把回合拖垮。
+                let bytes = (try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? NSNumber)?.intValue ?? 0
+                if bytes > FileReadCore.maxFileBytes {
+                    return Self.fail("File is \(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)) — too large to read whole. Use runCommand with tail or head (both allowlisted) to read part of it.")
+                }
+                var forced: FileReadCore.Forced?
+                if let name = args["encoding"] as? String, !name.isEmpty {
+                    guard let encoding = BatchToolCore.encoding(named: name) else {
+                        return Self.fail("Unknown encoding '\(name)' — use utf-8, utf-16le, utf-16be, gb18030, big5 or shift-jis")
+                    }
+                    forced = FileReadCore.Forced(name: name.lowercased(), encoding: encoding)
+                }
                 guard let data = FileManager.default.contents(atPath: fileURL.path) else {
                     return Self.fail("Could not read \(fileURL.path)")
                 }
-                if data.contains(0) {
+                guard let decoded = FileReadCore.decode(data, forced: forced) else {
+                    if let forced {
+                        return Self.fail("Could not decode \(fileURL.lastPathComponent) as \(forced.name) — leave encoding out to detect it")
+                    }
                     return "Binary file (\(ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file))) — not shown as text"
                 }
-                let text = String(data: data, encoding: .utf8) ?? ""
-                return text.count > 60_000 ? String(text.prefix(60_000)) + "…[truncated]" : text
+                return FileReadCore.render(decoded,
+                                           startLine: args["startLine"] as? Int,
+                                           endLine: args["endLine"] as? Int,
+                                           tail: args["tail"] as? Int)
             }
 
         case "listDirectory":
@@ -1162,20 +1179,18 @@ extension BrowserToolProvider {
             case .granted(let url):
                 target = raw.isEmpty ? AgentWorkspace.shared.directory : url
             }
-            guard let entries = try? FileManager.default.contentsOfDirectory(
-                at: target, includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey],
-                options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants]) else {
+            let glob = (args["glob"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            let limit = min(max(args["limit"] as? Int ?? DirectoryListCore.defaultLimit, 1),
+                            DirectoryListCore.maxLimit)
+            let listing: DirectoryListCore.Listing
+            do {
+                listing = try DirectoryListCore.gather(
+                    root: target, recursive: args["recursive"] as? Bool ?? false,
+                    glob: glob, limit: limit)
+            } catch {
                 return Self.fail("Could not list \(target.path)")
             }
-            var lines: [String] = ["\(target.path)"]
-            for entry in entries.prefix(200) {
-                let isDir = (try? entry.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
-                let size = (try? entry.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
-                let kind = isDir ? "dir " : "file"
-                let sizeText = isDir ? "" : "  \(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))"
-                lines.append("- [\(kind)] \(entry.lastPathComponent)\(sizeText)")
-            }
-            return lines.joined(separator: "\n")
+            return DirectoryListCore.format(root: target.path, listing: listing)
 
         // --- Recording ---
         case "startRecording":
@@ -1205,9 +1220,9 @@ extension BrowserToolProvider {
 
         // --- Agent host: system CLI + skills ---
         case "runCommand":
-            // Allowlisted binary, argv-only (no shell). ToolRisk marks this
-            // DANGEROUS: every call prompts with the exact command line
-            // unless the user enabled FULL ACCESS.
+            // Allowlisted binary, argv-only (no shell). The approval gate lets
+            // an allowlisted binary run without prompting; only a binary
+            // outside the list asks (once — approval adds it).
             guard let tool = args["tool"] as? String, !tool.isEmpty else {
                 return Self.fail("Missing tool (allowlisted: \(SystemCommandStore.shared.allowedBinaries.sorted().joined(separator: ", ")))")
             }
@@ -3621,24 +3636,21 @@ extension BrowserToolProvider {
             return "Created \(outURL.lastPathComponent) (\(resolved.count) item(s), \(ArchiveKit.sizeText((try? FileManager.default.attributesOfItem(atPath: outURL.path))?[.size] as? Int64 ?? 0)))"
 
         case "unzipArchive":
-            // 解压（v0.8.13 基础件 8）：白名单内 zip → 白名单目录（ditto -x -k）。
+            // 解压（v0.8.13 基础件 8；2026-12-06 扩到 7z / tar 族）：白名单内压缩包 → 白名单目录。
             guard let zipPath = args["path"] as? String, !zipPath.isEmpty else { return Self.fail("Missing path") }
             let unzipAccess = AgentWorkspace.shared.resolve(zipPath, write: false)
             guard case .granted(let zipURL) = unzipAccess else {
                 if case .denied(let reason) = unzipAccess { return reason }
                 return Self.fail("resolve failed")
             }
-            guard zipURL.pathExtension.lowercased() == "zip" else {
-                return Self.fail("Only .zip is supported (rar/7z not supported)")
-            }
             var destURL = AgentWorkspace.shared.directory.appendingPathComponent(
-                zipURL.deletingPathExtension().lastPathComponent, isDirectory: true)
+                ArchiveKit.stem(zipURL), isDirectory: true)
             if let destArg = args["destination"] as? String, !destArg.isEmpty {
                 switch AgentWorkspace.shared.resolve(destArg, write: true) {
                 case .granted(let granted):
                     destURL = granted.hasDirectoryPath
                         ? granted
-                        : granted.appendingPathComponent(zipURL.deletingPathExtension().lastPathComponent, isDirectory: true)
+                        : granted.appendingPathComponent(ArchiveKit.stem(zipURL), isDirectory: true)
                 case .denied(let reason):
                     return reason
                 }
@@ -4265,24 +4277,23 @@ extension BrowserToolProvider {
             return "Exported \(String(format: "%.1f", total))s timeline → \(destination.path)\n" + plan.joined(separator: "\n")
 
         case "listArchive":
-            // zip 条目清单（v0.8.12 旗舰 C）：不解包列内容 + 总大小。
+            // 压缩包条目清单（v0.8.12 旗舰 C；2026-12-06 扩到 7z / tar 族）：不解包列内容 + 总大小。
             guard let listPath = args["path"] as? String, !listPath.isEmpty else { return Self.fail("Missing path") }
             switch AgentWorkspace.shared.resolve(listPath, write: false) {
             case .denied(let reason):
                 return reason
             case .granted(let archiveURL):
-                guard archiveURL.pathExtension.lowercased() == "zip" else {
-                    return Self.fail("Only .zip is supported (rar/7z not supported)")
-                }
                 guard let entries = ArchiveKit.list(archiveURL: archiveURL), !entries.isEmpty else {
-                    return Self.fail("Not a readable zip archive")
+                    return Self.fail("Not a readable archive — supported: .zip, .7z, .tar, .tar.gz/.tgz, .tar.xz, .tar.zst, .tar.bz2 (rar is not supported)")
                 }
                 let total = entries.filter { !$0.isDirectory }.reduce(Int64(0)) { $0 + max(0, $1.sizeBytes) }
+                let linkCount = entries.filter(\.isLink).count
                 let lines = entries.prefix(60).map { entry -> String in
-                    (entry.isDirectory ? "[dir] " : "") + entry.path
+                    (entry.isDirectory ? "[dir] " : (entry.isLink ? "[link] " : "")) + entry.path
                         + (entry.isDirectory ? "" : " (\(ArchiveKit.sizeText(entry.sizeBytes)))")
                 }
-                return "Zip contents (\(entries.count) entries, \(ArchiveKit.sizeText(total))):\n"
+                return "Archive contents (\(entries.count) entries, \(ArchiveKit.sizeText(total))"
+                    + (linkCount > 0 ? ", \(linkCount) link(s)" : "") + "):\n"
                     + lines.joined(separator: "\n")
                     + (entries.count > 60 ? "\n… +\(entries.count - 60) more" : "")
             }

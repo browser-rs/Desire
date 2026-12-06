@@ -4210,6 +4210,64 @@ func testArchiveListing() {
 
 testArchiveListing()
 
+func testTarArchiveListing() {
+    // bsdtar -tv 的真实行形态（2026-12-06 实测：7z / tar / tgz / tar.xz 都是 8 列 + 名字）。
+    let listing = """
+    -rw-r--r--  0 mankong wheel       1 Dec  6 09:49 src/中文 文件名.txt
+    -rw-r--r--  0 0      0           4 Dec  6 09:49 src/b.bin
+    drwxr-xr-x  0 0      0           0 Dec  6 09:49 src/nested/
+    lrwxr-xr-x  0 mankong wheel       0 Dec  6 09:49 ./soft.txt -> real.txt
+    hrw-r--r--  0 mankong wheel       0 Dec  6 09:49 ./hard.txt link to ./real.txt
+    -rw-r--r--  0 0      0           6 Jan  1  1970 ../escaped.txt
+    """
+    let entries = ArchiveKit.parseTarListing(listing)
+    check("tar：解析条目数", entries.count == 6)
+    check("tar：带空格的中文名", entries[0].path == "src/中文 文件名.txt")
+    check("tar：大小字段", entries[1].sizeBytes == 4)
+    check("tar：目录标记", entries[2].isDirectory)
+    check("tar：符号链接剥掉目标", entries[3].path == "./soft.txt" && entries[3].isLink)
+    check("tar：硬链接剥掉目标", entries[4].path == "./hard.txt" && entries[4].isLink)
+    check("tar：普通文件不是链接", !entries[0].isLink && !entries[2].isLink)
+    check("tar：年份形态的日期也能解析", entries[5].sizeBytes == 6)
+    check("tar：错行跳过", ArchiveKit.parseTarListing("tar: Error\n\n").isEmpty)
+
+    check("压缩包：格式按扩展名分流",
+          ArchiveKit.format(URL(fileURLWithPath: "/x/a.7z")) == .tarFamily
+          && ArchiveKit.format(URL(fileURLWithPath: "/x/a.tar.zst")) == .tarFamily
+          && ArchiveKit.format(URL(fileURLWithPath: "/x/a.ZIP")) == .zip
+          && ArchiveKit.format(URL(fileURLWithPath: "/x/a.rar")) == .unknown)
+    eq("压缩包：tar.gz 的默认目录名", ArchiveKit.stem(URL(fileURLWithPath: "/x/foo.tar.gz")), "foo")
+    eq("压缩包：大写后缀", ArchiveKit.stem(URL(fileURLWithPath: "/x/foo.TGZ")), "foo")
+    eq("压缩包：7z", ArchiveKit.stem(URL(fileURLWithPath: "/x/b.7z")), "b")
+    eq("压缩包：没有后缀", ArchiveKit.stem(URL(fileURLWithPath: "/x/plain")), "plain")
+    eq("压缩包：只有后缀", ArchiveKit.stem(URL(fileURLWithPath: "/x/.zip")), "extracted")
+
+    check("压缩包：绝对路径成员被拒", ArchiveKit.unsafeMemberPath("/abs.txt") == "member path is absolute")
+    check("压缩包：上级目录成员被拒", ArchiveKit.unsafeMemberPath("a/../b") == "member path contains '..'")
+    check("压缩包：正常成员放行",
+          ArchiveKit.unsafeMemberPath("src/a.txt") == nil && ArchiveKit.unsafeMemberPath("./a/./b") == nil)
+    check("压缩包：词法规范化不改写 /private",
+          ArchiveKit.normalizePath("/a/./b/../c//d") == "/a/c/d"
+          && ArchiveKit.normalizePath("/private/var/x") == "/private/var/x"
+          && ArchiveKit.normalizePath("/../x") == "/x")
+
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("desire-links-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    FileManager.default.createFile(atPath: root.appendingPathComponent("inside.txt").path, contents: Data("x".utf8))
+    try? FileManager.default.createSymbolicLink(
+        atPath: root.appendingPathComponent("link-in").path, withDestinationPath: "inside.txt")
+    try? FileManager.default.createSymbolicLink(
+        atPath: root.appendingPathComponent("link-out").path, withDestinationPath: "/etc/hosts")
+    try? FileManager.default.createSymbolicLink(
+        atPath: root.appendingPathComponent("link-dotdot").path, withDestinationPath: "../outside")
+    defer { try? FileManager.default.removeItem(at: root) }
+    eq("压缩包：解压后清掉指向外面的链接", ArchiveKit.removeEscapingLinks(in: root), 2)
+    check("压缩包：指向内部的链接保留",
+          FileManager.default.fileExists(atPath: root.appendingPathComponent("link-in").path))
+}
+
+testTarArchiveListing()
+
 func testSpreadsheetUndo() {
     var buf = SpreadsheetBuffer(rows: [["a"], ["1"]])
     buf.set(row: 1, col: 0, value: "x")
@@ -18005,6 +18063,115 @@ check("差量：拒绝空路径", !UpdateDelta.isSafeRelativePath(""))
 eq("差量：八进制权限解析", UpdateDelta.mode(from: "0755"), 493)
 eq("差量：权限缺省", UpdateDelta.mode(from: nil), nil)
 eq("差量：权限非法", UpdateDelta.mode(from: "zz"), nil)
+
+// ---- 系统命令白名单：常用只读工具进预设 + 存量一次性并入 ----
+do {
+    let fresh = AllowlistDefaults.resolve(stored: nil, alreadyMerged: false)
+    check("白名单：全新安装拿到常用只读工具与原预设",
+          fresh.binaries.isSuperset(of: AllowlistDefaults.readOnlyUtilities)
+          && fresh.binaries.isSuperset(of: AllowlistDefaults.legacy) && !fresh.persistList)
+    check("白名单：空存储等同全新", !AllowlistDefaults.resolve(stored: [], alreadyMerged: false).persistList)
+    let legacy = AllowlistDefaults.resolve(stored: ["ffmpeg", "git"], alreadyMerged: false)
+    check("白名单：存量一次性并入只读工具并落盘",
+          legacy.binaries.contains("grep") && legacy.binaries.contains("find")
+          && legacy.binaries.contains("ffmpeg") && legacy.persistList)
+    let removed = AllowlistDefaults.resolve(stored: ["ffmpeg"], alreadyMerged: true)
+    check("白名单：并过之后用户删掉的不会被加回",
+          !removed.binaries.contains("grep") && !removed.persistList)
+    check("白名单：存量已有全部只读工具时不重复落盘",
+          !AllowlistDefaults.resolve(stored: Array(AllowlistDefaults.readOnlyUtilities), alreadyMerged: false).persistList)
+}
+
+// ---- readFile：编码识别 + 按行分段 ----
+do {
+    let gb18030 = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(
+        CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
+    let whole = FileReadCore.decode(Data("你好\nworld\n".utf8))
+    eq("读文件：UTF-8 原样", whole?.text, "你好\nworld\n")
+    eq("读文件：UTF-8 编码名", whole?.encoding, "utf-8")
+    eq("读文件：不分段的小文件逐字返回", FileReadCore.render(whole!), "你好\nworld\n")
+
+    let gb = FileReadCore.decode(Data("中文日志：第一行\n第二行 abc\n".data(using: gb18030)!))
+    eq("读文件：GB18030 识别", gb?.text, "中文日志：第一行\n第二行 abc\n")
+    eq("读文件：GB18030 编码名", gb?.encoding, "gb18030")
+    check("读文件：非 UTF-8 整文件末尾注明编码",
+          FileReadCore.render(gb!).hasSuffix("\n…[decoded from gb18030]"))
+
+    var le = Data([0xFF, 0xFE])
+    le.append(Data("ab\n中\n".data(using: .utf16LittleEndian)!))
+    let utf16 = FileReadCore.decode(le)
+    eq("读文件：UTF-16LE 带 BOM 不再当二进制", utf16?.text, "ab\n中\n")
+    eq("读文件：UTF-16LE 编码名", utf16?.encoding, "utf-16le")
+    let bom8 = FileReadCore.decode(Data([0xEF, 0xBB, 0xBF]) + Data("x".utf8))
+    eq("读文件：UTF-8 BOM 被去掉", bom8?.text, "x")
+
+    check("读文件：含 NUL 无 BOM 仍是二进制", FileReadCore.decode(Data([0x41, 0x00, 0x42])) == nil)
+    let lossy = FileReadCore.decode(Data([0x41, 0xFF, 0x42]))
+    check("读文件：解不出时有损兜底并标明", lossy?.lossy == true && lossy?.text.contains("\u{FFFD}") == true)
+    check("读文件：指定编码解不出返回 nil", FileReadCore.decode(Data([0xFF, 0xFE, 0x00]), forced: .init(name: "utf-8", encoding: .utf8)) == nil)
+    let forced = FileReadCore.decode(Data("中".data(using: gb18030)!), forced: .init(name: "gb18030", encoding: gb18030))
+    eq("读文件：指定编码生效", forced?.text, "中")
+
+    let lines = FileReadCore.decode(Data("l1\nl2\nl3\nl4\nl5".utf8))!
+    eq("读文件：按行区间", FileReadCore.render(lines, startLine: 2, endLine: 4), "l2\nl3\nl4\n…[lines 2–4 of 5]")
+    eq("读文件：只给 startLine 读到末尾", FileReadCore.render(lines, startLine: 4), "l4\nl5\n…[lines 4–5 of 5]")
+    eq("读文件：尾部 N 行", FileReadCore.render(lines, tail: 2), "l4\nl5\n…[last 2 lines of 5]")
+    eq("读文件：tail 多于总行数", FileReadCore.render(lines, tail: 99), "l1\nl2\nl3\nl4\nl5\n…[last 5 lines of 5]")
+    eq("读文件：区间越界明说", FileReadCore.render(lines, startLine: 10), "…[file has 5 lines; startLine 10 is past the end]")
+    eq("读文件：空文件分段", FileReadCore.render(.init(text: "", encoding: "utf-8", lossy: false), tail: 5), "…[file is empty]")
+    eq("读文件：非正数参数当作没给", FileReadCore.render(lines, startLine: 0, endLine: -3), "l1\nl2\nl3\nl4\nl5")
+    let trailing = FileReadCore.decode(Data("a\nb\n".utf8))!
+    eq("读文件：末尾换行不算一行", FileReadCore.render(trailing, tail: 1), "b\n…[last 1 lines of 2]")
+    check("读文件：区间里的编码也注明",
+          FileReadCore.render(gb!, startLine: 2).hasSuffix("…[lines 2–2 of 2 · gb18030]"))
+
+    let big = FileReadCore.decode(Data(String(repeating: "x", count: 70_000).utf8))!
+    let cut = FileReadCore.render(big)
+    check("读文件：超 6 万字符仍截断并说明行数",
+          cut.hasPrefix(String(repeating: "x", count: 60_000))
+          && cut.contains("…[truncated — 60000 of 70000 chars shown; file has 1 lines."))
+    let wide = FileReadCore.decode(Data(String(repeating: String(repeating: "y", count: 99) + "\n", count: 1_000).utf8))!
+    check("读文件：区间本身超限时截到上限并报到达行",
+          FileReadCore.render(wide, startLine: 1, endLine: 1_000).contains("cut at 60000 chars (reached line 601)"))
+    check("读文件：超大文件上限为 256 MB", FileReadCore.maxFileBytes == 256 * 1024 * 1024)
+}
+
+// ---- listDirectory：递归 + glob + 上限 ----
+do {
+    check("列目录：* 跨目录、匹配相对路径",
+          DirectoryListCore.globMatch("*.swift", "src/a/b.swift") && DirectoryListCore.globMatch("*.swift", "a.swift"))
+    check("列目录：? 恰好一个字符", DirectoryListCore.globMatch("a?c", "abc") && !DirectoryListCore.globMatch("a?c", "ac"))
+    check("列目录：不分大小写", DirectoryListCore.globMatch("SRC/*.JSON", "src/a.json"))
+    check("列目录：多个 * 回溯", DirectoryListCore.globMatch("a*b*c", "aXbYc") && !DirectoryListCore.globMatch("a*b*c", "aXcYb"))
+    check("列目录：不匹配", !DirectoryListCore.globMatch("*.txt", "a.swift") && !DirectoryListCore.globMatch("", "x"))
+    check("列目录：空 glob 全放行", DirectoryListCore.matches(nil, relativePath: "x") && DirectoryListCore.matches("", relativePath: "x"))
+    check("列目录：glob 也按文件名匹配", DirectoryListCore.matches("b.swift", relativePath: "src/deep/b.swift"))
+
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("desire-list-\(UUID().uuidString)")
+    for rel in ["a.txt", "sub/b.txt", ".hidden/c.txt", "pkg.bundle/inner.txt", "deep/x/y/z.txt"] {
+        try? FileManager.default.createDirectory(
+            at: root.appendingPathComponent(rel).deletingLastPathComponent(), withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: root.appendingPathComponent(rel).path, contents: Data(rel.utf8))
+    }
+    defer { try? FileManager.default.removeItem(at: root) }
+
+    let flat = try DirectoryListCore.gather(root: root, recursive: false, glob: nil, limit: 200)
+    eq("列目录：不递归只列一层，目录在前", flat.entries.map(\.relativePath), ["deep", "pkg.bundle", "sub", "a.txt"])
+    let deep = try DirectoryListCore.gather(root: root, recursive: true, glob: "*.txt", limit: 200)
+    eq("列目录：递归跳过隐藏项与包内部，浅的在前",
+       deep.entries.map(\.relativePath), ["a.txt", "sub/b.txt", "deep/x/y/z.txt"])
+    eq("列目录：目录也是条目", try DirectoryListCore.gather(root: root, recursive: true, glob: "sub", limit: 200).entries.map(\.relativePath), ["sub"])
+    let capped = try DirectoryListCore.gather(root: root, recursive: true, glob: "*.txt", limit: 2)
+    check("列目录：超过上限时报告总数",
+          capped.entries.count == 2 && capped.total == 3 && !capped.scanIncomplete
+          && DirectoryListCore.format(root: "/r", listing: capped).hasSuffix("…[2 of 3 entries shown — use glob or a narrower path]"))
+    check("列目录：刚好装满时不加说明", !DirectoryListCore.format(root: "/r", listing: deep).contains("…["))
+    check("列目录：扫描提前停止有说明",
+          DirectoryListCore.format(root: "/r", listing: .init(entries: [], total: 0, scanIncomplete: true)).hasSuffix("entries — use glob or a narrower path]"))
+    check("列目录：条目带大小", DirectoryListCore.format(root: "/r", listing: flat).contains("- [file] a.txt  5 "))
+    check("列目录：不存在的目录报错",
+          (try? DirectoryListCore.gather(root: root.appendingPathComponent("nope"), recursive: true, glob: nil, limit: 10)) == nil)
+}
 
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。

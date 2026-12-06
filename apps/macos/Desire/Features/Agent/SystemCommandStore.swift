@@ -11,9 +11,10 @@ import os
 ///    System Access). Unknown binaries are refused; there is no shell —
 ///    arguments go to the process as argv, so no injection surface.
 /// 2. **PATH resolution** over the standard Homebrew + system locations.
-/// 3. **Agent-tier gating**: `runCommand` classifies as DANGEROUS in
-///    `ToolRisk`, so every call prompts with the exact command line —
-///    unless the user enabled FULL ACCESS.
+/// 3. **Agent-tier gating**: `runCommand` is classified DANGEROUS in
+///    `ToolRisk`, but the approval gate lets an **allowlisted binary** run
+///    without prompting ("命令级允许列表", `AgentSessionStore.gate`); only a
+///    binary outside the list asks — once, and approval adds it permanently.
 /// 4. Hard timeout (default 120s, cap 600s) kills the process; combined
 ///    output is truncated before it reaches the model.
 @MainActor
@@ -22,15 +23,12 @@ final class SystemCommandStore: ObservableObject {
 
     private static let key = "ai-cli-allowlist"
 
+    /// 并入标记：2026-12-06 起把常用只读工具并进存量白名单，只做一次。
+    private static let mergeKey = "ai-cli-allowlist.readOnlyMerged"
+
     private static let log = Log.agent
 
     @Published private(set) var allowedBinaries: Set<String>
-
-    /// Sensible defaults for a media/browsing agent.
-    static let defaultBinaries: Set<String> = [
-        "ffmpeg", "ffprobe", "brew", "python3", "pip3", "node", "npm",
-        "osascript", "say", "sips", "textutil", "curl", "git", "qlmanage",
-    ]
 
     private static let searchPaths = [
         "/opt/homebrew/bin", "/usr/local/bin",
@@ -56,7 +54,17 @@ final class SystemCommandStore: ObservableObject {
 
     private init() {
         let stored = AppPrefs.defaults.stringArray(forKey: Self.key) ?? []
-        allowedBinaries = stored.isEmpty ? Self.defaultBinaries : Set(stored)
+        let resolved = AllowlistDefaults.resolve(
+            stored: stored, alreadyMerged: AppPrefs.defaults.bool(forKey: Self.mergeKey))
+        allowedBinaries = resolved.binaries
+        // 不能在这里调 save()：workingDirectory 还没初始化（Swift 拒绝在 init 里
+        // 用 self 调方法）。并入结果直接落盘，语义相同。
+        if resolved.persistList {
+            AppPrefs.defaults.set(Array(resolved.binaries).sorted(), forKey: Self.key)
+        }
+        if !AppPrefs.defaults.bool(forKey: Self.mergeKey) {
+            AppPrefs.defaults.set(true, forKey: Self.mergeKey)
+        }
         // 封闭模式（--data-dir，v0.8.75 批 3）：runCommand 的工作目录重定向
         // 进 dataDir——用户的 stored 偏好不进测试视野。
         if StorageRoot.isOverridden {

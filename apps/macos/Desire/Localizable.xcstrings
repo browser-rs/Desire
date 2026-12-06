@@ -59888,18 +59888,18 @@
         }
       }
     },
-    "Not a readable zip archive (rar/7z are not supported).":{
+    "Not a readable archive (supported: zip, 7z, tar, tar.gz/.tgz, tar.xz, tar.zst, tar.bz2; rar is not supported).":{
       "localizations":{
         "zh-Hans":{
           "stringUnit":{
             "state":"translated",
-            "value":"不是可读的 zip 压缩包（不支持 rar/7z）。"
+            "value":"不是可读的压缩包（支持 zip、7z、tar、tar.gz/.tgz、tar.xz、tar.zst、tar.bz2；不支持 rar）。"
           }
         },
         "zh-Hant":{
           "stringUnit":{
             "state":"translated",
-            "value":"不是可讀的 zip 壓縮包（不支持 rar/7z）。"
+            "value":"不是可讀的壓縮包（支援 zip、7z、tar、tar.gz/.tgz、tar.xz、tar.zst、tar.bz2；不支援 rar）。"
           }
         }
       }

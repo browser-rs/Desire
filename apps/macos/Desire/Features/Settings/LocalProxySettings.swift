@@ -53,6 +53,8 @@ nonisolated struct LocalProxySettings: Codable, Equatable {
     var preset: Preset = .off
     var customBytesPerSecond: Int = 500_000
     var customLatencyMs: Int = 100
+    /// 只对这些主机限速（空 = 全部；相等或子域后缀）。
+    var throttleHosts: [String] = []
     var blockHosts: [String] = []
     var allowHosts: [String] = []
     /// HTTPS 检查（MITM）：默认关；开启前必须有本地 CA 并被系统信任。
@@ -66,6 +68,7 @@ nonisolated struct LocalProxySettings: Codable, Equatable {
          preset: Preset = .off,
          customBytesPerSecond: Int = 500_000,
          customLatencyMs: Int = 100,
+         throttleHosts: [String] = [],
          blockHosts: [String] = [],
          allowHosts: [String] = [],
          httpsInspection: Bool = false,
@@ -76,6 +79,7 @@ nonisolated struct LocalProxySettings: Codable, Equatable {
         self.preset = preset
         self.customBytesPerSecond = customBytesPerSecond
         self.customLatencyMs = customLatencyMs
+        self.throttleHosts = throttleHosts
         self.blockHosts = blockHosts
         self.allowHosts = allowHosts
         self.httpsInspection = httpsInspection
@@ -91,6 +95,7 @@ nonisolated struct LocalProxySettings: Codable, Equatable {
         preset = try container.decodeIfPresent(Preset.self, forKey: .preset) ?? .off
         customBytesPerSecond = try container.decodeIfPresent(Int.self, forKey: .customBytesPerSecond) ?? 500_000
         customLatencyMs = try container.decodeIfPresent(Int.self, forKey: .customLatencyMs) ?? 100
+        throttleHosts = try container.decodeIfPresent([String].self, forKey: .throttleHosts) ?? []
         blockHosts = try container.decodeIfPresent([String].self, forKey: .blockHosts) ?? []
         allowHosts = try container.decodeIfPresent([String].self, forKey: .allowHosts) ?? []
         httpsInspection = try container.decodeIfPresent(Bool.self, forKey: .httpsInspection) ?? false
@@ -112,9 +117,11 @@ nonisolated struct LocalProxySettings: Codable, Equatable {
 
     /// 传给 `desire-tools proxy` 的参数（不含上游与 MITM——那两项由调用方补）。
     var payload: [String: Any] {
-        var payload: [String: Any] = [
-            "throttle": ["bytesPerSecond": bytesPerSecond, "latencyMs": latencyMs],
-        ]
+        var throttle: [String: Any] = ["bytesPerSecond": bytesPerSecond, "latencyMs": latencyMs]
+        if !throttleHosts.isEmpty {
+            throttle["hosts"] = throttleHosts
+        }
+        var payload: [String: Any] = ["throttle": throttle]
         if !blockHosts.isEmpty || !allowHosts.isEmpty {
             payload["rules"] = ["blockHosts": blockHosts, "allowHosts": allowHosts]
         }

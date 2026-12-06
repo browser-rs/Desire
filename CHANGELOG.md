@@ -1,3 +1,9 @@
+## [Unreleased]
+### Changed
+
+- Network conditions now share one token bucket across every connection and both directions: a throttled page's total throughput matches the configured rate instead of multiplying with each parallel connection. `throttleHosts` (Settings › Network, `POST /proxy/local`) scopes throttling and added latency to the listed hosts, so a single site can be slowed without dragging the whole machine down.
+
+
 ## [v0.8.97] - 2026-12-06
 ### Security
 

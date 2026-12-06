@@ -10,6 +10,7 @@ struct LocalProxySettingsSection: View {
     @State private var caTrusted = false
     @State private var busy = false
     @State private var message: String?
+    @State private var throttleText = ""
     @State private var blockText = ""
     @State private var allowText = ""
     @State private var hostsText = ""
@@ -41,6 +42,13 @@ struct LocalProxySettingsSection: View {
                 }
                 .labelsHidden()
                 .frame(width: 150)
+            }
+            SettingsRowDivider()
+            SettingsRow("Throttle Hosts", subtitle: "Comma-separated; empty applies to every host.") {
+                TextField("example.com", text: $throttleText)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 240)
+                    .onSubmit { commitHosts() }
             }
             SettingsRowDivider()
             SettingsRow("Blocked Hosts", subtitle: "Comma-separated; subdomains match too.") {
@@ -119,6 +127,7 @@ struct LocalProxySettingsSection: View {
                 .foregroundStyle(.secondary)
         }
         .onAppear {
+            throttleText = settings.throttleHosts.joined(separator: ", ")
             blockText = settings.blockHosts.joined(separator: ", ")
             allowText = settings.allowHosts.joined(separator: ", ")
             hostsText = settings.mitmHosts.joined(separator: ", ")
@@ -158,6 +167,7 @@ struct LocalProxySettingsSection: View {
     }
 
     private func commitHosts() {
+        settings.throttleHosts = split(throttleText)
         settings.blockHosts = split(blockText)
         settings.allowHosts = split(allowText)
         settings.mitmHosts = split(hostsText)

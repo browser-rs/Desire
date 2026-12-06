@@ -130,6 +130,23 @@ def main():
         check("经代理取到正文", "200" in status_line and data == body, (status_line, len(data)))
         check("节流生效（40KB @50KB/s ≥ 0.5s）", elapsed >= 0.5, "%.2fs" % elapsed)
 
+        # 共享令牌桶（v0.8.98）：两条并发连接共用一个桶，总时长应接近
+        # 80KB @50KB/s ≈ 1.6s；每连接一份桶时两条各自 ~0.8s 就结束了。
+        results = []
+        def fetch_concurrent():
+            results.append(fetch_via_proxy(proxy_port, url))
+        started = time.time()
+        workers = [threading.Thread(target=fetch_concurrent) for _ in range(2)]
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join()
+        concurrent_elapsed = time.time() - started
+        check("并发连接共享一个令牌桶（≥1.2s）",
+              len(results) == 2 and all("200" in item[0] for item in results)
+              and concurrent_elapsed >= 1.2,
+              "%.2fs" % concurrent_elapsed)
+
         time.sleep(0.4)  # 事件在连接关闭时发；给桥一点时间落账
         status = call("/proxy/local", timeout=15)
         check("账本记到请求与字节",

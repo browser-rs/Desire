@@ -127994,6 +127994,38 @@
           }
         }
       }
+    },
+    "Throttle Hosts":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"节流主机"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"節流主機"
+          }
+        }
+      }
+    },
+    "Comma-separated; empty applies to every host.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"逗号分隔；留空则对所有主机生效。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"逗號分隔；留空則對所有主機生效。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

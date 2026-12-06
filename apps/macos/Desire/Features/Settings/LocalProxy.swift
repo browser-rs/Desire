@@ -134,6 +134,7 @@ final class LocalProxy {
                 "preset": settings.preset.rawValue,
                 "bytesPerSecond": settings.bytesPerSecond,
                 "latencyMs": settings.latencyMs,
+                "throttleHosts": settings.throttleHosts,
                 "blockHosts": settings.blockHosts,
                 "allowHosts": settings.allowHosts,
                 "httpsInspection": settings.httpsInspection,

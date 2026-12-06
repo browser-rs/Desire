@@ -46,7 +46,8 @@ impl Extension for Proxy {
             "properties": {
               "bytesPerSecond": {"type": "integer", "description": "0 = unlimited"},
               "latencyMs": {"type": "integer"},
-              "jitterMs": {"type": "integer"}
+              "jitterMs": {"type": "integer"},
+              "hosts": {"type": "array", "items": {"type": "string"}, "description": "only throttle these hosts (empty = all)"}
             }
           },
           "rules": {
@@ -169,6 +170,21 @@ struct Throttle {
   bytes_per_second: u64,
   latency_ms: u64,
   jitter_ms: u64,
+  /// 只对这些主机限速（空 = 全部；相等或子域后缀，与 Rules 同口径）。
+  hosts: Vec<String>,
+}
+
+impl Throttle {
+  fn applies_to(&self, host: &str) -> bool {
+    if self.hosts.is_empty() {
+      return true;
+    }
+    let host = host.to_ascii_lowercase();
+    self.hosts.iter().any(|pattern| {
+      let pattern = pattern.to_ascii_lowercase();
+      host == pattern || host.ends_with(&format!(".{pattern}"))
+    })
+  }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -229,6 +245,7 @@ impl Config {
           .unwrap_or(0),
         latency_ms: value.get("latencyMs").and_then(Value::as_u64).unwrap_or(0),
         jitter_ms: value.get("jitterMs").and_then(Value::as_u64).unwrap_or(0),
+        hosts: string_list(value.get("hosts")),
       })
       .unwrap_or_default();
     let rules = args
@@ -269,6 +286,8 @@ pub struct ProxyServer {
   connections: Arc<AtomicU64>,
   blocked: Arc<AtomicU64>,
   shutdown: Arc<AtomicBool>,
+  /// 所有连接/方向共用的令牌桶（按主机节流时只有命中的连接使用它）。
+  shared: SharedLimiter,
   accept_thread: Option<std::thread::JoinHandle<()>>,
 }
 
@@ -292,6 +311,12 @@ impl ProxyServer {
     let connections = Arc::new(AtomicU64::new(0));
     let blocked = Arc::new(AtomicU64::new(0));
     let shutdown = Arc::new(AtomicBool::new(false));
+    let shared = SharedLimiter::new(
+      config
+        .read()
+        .map(|value| value.throttle.bytes_per_second)
+        .unwrap_or(0),
+    );
 
     let accept_thread = {
       let config = config.clone();
@@ -301,6 +326,7 @@ impl ProxyServer {
       let blocked = blocked.clone();
       let shutdown = shutdown.clone();
       let events = events.clone();
+      let shared = shared.clone();
       std::thread::spawn(move || {
         while !shutdown.load(Ordering::SeqCst) {
           match listener.accept() {
@@ -317,6 +343,7 @@ impl ProxyServer {
               let blocked = blocked.clone();
               let events = events.clone();
               let shutdown = shutdown.clone();
+              let shared = shared.clone();
               std::thread::spawn(move || {
                 if let Err(error) = handle_connection(
                   stream,
@@ -327,6 +354,7 @@ impl ProxyServer {
                   blocked,
                   events,
                   shutdown,
+                  shared,
                 ) {
                   let _ = error;
                 }
@@ -348,6 +376,7 @@ impl ProxyServer {
       connections,
       blocked,
       shutdown,
+      shared,
       accept_thread: Some(accept_thread),
     })
   }
@@ -361,7 +390,14 @@ impl ProxyServer {
           .unwrap_or(0),
         latency_ms: data.get("latencyMs").and_then(Value::as_u64).unwrap_or(0),
         jitter_ms: data.get("jitterMs").and_then(Value::as_u64).unwrap_or(0),
+        hosts: string_list(data.get("hosts")),
       };
+      self.shared.set_rate(
+        data
+          .get("bytesPerSecond")
+          .and_then(Value::as_u64)
+          .unwrap_or(0),
+      );
     }
   }
 
@@ -414,6 +450,7 @@ fn handle_connection(
   blocked: Arc<AtomicU64>,
   events: Sender<Value>,
   shutdown: Arc<AtomicBool>,
+  shared: SharedLimiter,
 ) -> io::Result<()> {
   let started = Instant::now();
   let (throttle, rules, upstream) = {
@@ -426,12 +463,6 @@ fn handle_connection(
       config.upstream.clone(),
     )
   };
-  if throttle.latency_ms > 0 {
-    std::thread::sleep(Duration::from_millis(
-      throttle.latency_ms + jitter(&throttle),
-    ));
-  }
-
   let head = read_head(&mut client)?;
   if head.is_empty() {
     return Ok(());
@@ -480,6 +511,15 @@ fn handle_connection(
     return Ok(());
   };
 
+  // 延迟与限速都只作用于配置里列出的主机（空 = 全部）。
+  let throttled = throttle.applies_to(&host);
+  if throttled && throttle.latency_ms > 0 {
+    std::thread::sleep(Duration::from_millis(
+      throttle.latency_ms + jitter(&throttle),
+    ));
+  }
+  let limiter = if throttled { Some(shared) } else { None };
+
   if !rules.verdict(&host) {
     blocked.fetch_add(1, Ordering::SeqCst);
     write_status(&mut client, 403, "Blocked by network rules")?;
@@ -519,14 +559,18 @@ fn handle_connection(
           return Err(error);
         }
       };
-      let limiter = Limiter::new(&throttle);
-      write_limited(&mut upstream_stream, payload.as_bytes(), &limiter)?;
+      write_limited(&mut upstream_stream, payload.as_bytes(), limiter.as_ref())?;
       // 请求体（Content-Length / chunked）必须跟着转发——只发头会让上游等
       // 一个永远不来的 body（v0.8.97 E72 实测：模型请求经代理即被截断）。
       let mut bytes_in = payload.len() as u64;
-      bytes_in += forward_request_body(&mut client, &mut upstream_stream, &headers, &limiter)?;
+      bytes_in += forward_request_body(
+        &mut client,
+        &mut upstream_stream,
+        &headers,
+        limiter.as_ref(),
+      )?;
       connections.fetch_add(1, Ordering::SeqCst);
-      let result = relay(client, upstream_stream, &throttle)
+      let result = relay(client, upstream_stream, limiter)
         .map(|(relayed_in, relayed_out)| (relayed_in + bytes_in, relayed_out));
       record(
         &ledger, &events, &host, "http", started, result, false, None, false,
@@ -535,7 +579,7 @@ fn handle_connection(
     }
     Target::Connect => {
       if let Some(mitm) = mitm.filter(|value| value.intercepts(&host)) {
-        match mitm::handle(client, &host, port, &mitm, throttle.bytes_per_second) {
+        match mitm::handle(client, &host, port, &mitm, limiter) {
           Ok(result) => {
             record(
               &ledger,
@@ -586,7 +630,7 @@ fn handle_connection(
       };
       connections.fetch_add(1, Ordering::SeqCst);
       client.write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")?;
-      let result = relay(client, upstream_stream, &throttle);
+      let result = relay(client, upstream_stream, limiter);
       record(
         &ledger, &events, &host, "connect", started, result, false, None, false,
       );
@@ -636,14 +680,8 @@ fn forward_request_body(
   client: &mut TcpStream,
   upstream: &mut TcpStream,
   headers: &str,
-  limiter: &Limiter,
+  limiter: Option<&SharedLimiter>,
 ) -> io::Result<u64> {
-  // 与 write_limited 同口径：节流器按调用拷贝（状态不跨调用累积）。
-  let mut limiter = Limiter {
-    rate: limiter.rate,
-    allowance: limiter.allowance,
-    last: limiter.last,
-  };
   let length =
     header_value(headers, "content-length").and_then(|value| value.trim().parse::<u64>().ok());
   let chunked = header_value(headers, "transfer-encoding")
@@ -659,7 +697,9 @@ fn forward_request_body(
         break;
       }
       let take = read.min(remaining as usize);
-      limiter.wait(take);
+      if let Some(limiter) = limiter {
+        limiter.wait(take);
+      }
       upstream.write_all(&buffer[..take])?;
       total += take as u64;
       remaining -= take as u64;
@@ -685,7 +725,9 @@ fn forward_request_body(
           break;
         }
         let take = read.min(remaining);
-        limiter.wait(take);
+        if let Some(limiter) = limiter {
+          limiter.wait(take);
+        }
         upstream.write_all(&buffer[..take])?;
         total += take as u64;
         remaining -= take;
@@ -848,47 +890,74 @@ struct Limiter {
 }
 
 impl Limiter {
-  fn new(throttle: &Throttle) -> Self {
-    Self::from_rate(throttle.bytes_per_second)
-  }
+  // 状态由 SharedLimiter 持有；这里只保留数据结构。
+}
 
-  pub(crate) fn from_rate(rate: u64) -> Self {
+/// 共享令牌桶：整个代理（所有连接、两个方向）共用一个桶。
+///
+/// 债务模型：先在锁内扣掉这笔额度（允许为负），再按债务时长睡眠。并发的请求
+/// 会依次累积债务，所以总速率不会被并发放大；睡眠在锁外，不阻塞其它连接。
+#[derive(Clone)]
+pub(crate) struct SharedLimiter {
+  state: Arc<Mutex<Limiter>>,
+}
+
+impl SharedLimiter {
+  fn new(rate: u64) -> Self {
     Self {
-      rate: rate as f64,
-      allowance: 0.0,
-      last: Instant::now(),
+      state: Arc::new(Mutex::new(Limiter {
+        rate: rate as f64,
+        allowance: 0.0,
+        last: Instant::now(),
+      })),
     }
   }
 
-  fn wait(&mut self, bytes: usize) {
-    if self.rate <= 0.0 {
-      return;
+  fn set_rate(&self, rate: u64) {
+    if let Ok(mut limiter) = self.state.lock() {
+      limiter.rate = rate as f64;
+      limiter.allowance = 0.0;
+      limiter.last = Instant::now();
     }
-    let now = Instant::now();
-    self.allowance += now.duration_since(self.last).as_secs_f64() * self.rate;
-    self.last = now;
-    // 最多攒 1 秒的突发。
-    self.allowance = self.allowance.min(self.rate);
-    self.allowance -= bytes as f64;
-    if self.allowance < 0.0 {
-      let sleep = -self.allowance / self.rate;
-      std::thread::sleep(Duration::from_secs_f64(sleep));
-      self.allowance = 0.0;
-      self.last = Instant::now();
+  }
+
+  pub(crate) fn wait(&self, bytes: usize) {
+    let sleep_for = {
+      let Ok(mut limiter) = self.state.lock() else {
+        return;
+      };
+      if limiter.rate <= 0.0 {
+        return;
+      }
+      let now = Instant::now();
+      limiter.allowance += now.duration_since(limiter.last).as_secs_f64() * limiter.rate;
+      limiter.last = now;
+      // 最多攒 1 秒的突发。
+      limiter.allowance = limiter.allowance.min(limiter.rate);
+      limiter.allowance -= bytes as f64;
+      if limiter.allowance < 0.0 {
+        Duration::from_secs_f64(-limiter.allowance / limiter.rate)
+      } else {
+        Duration::ZERO
+      }
+    };
+    if !sleep_for.is_zero() {
+      std::thread::sleep(sleep_for);
     }
   }
 }
 
-fn write_limited(stream: &mut TcpStream, data: &[u8], limiter: &Limiter) -> io::Result<()> {
-  let mut limiter = Limiter {
-    rate: limiter.rate,
-    allowance: limiter.allowance,
-    last: limiter.last,
-  };
+fn write_limited(
+  stream: &mut TcpStream,
+  data: &[u8],
+  limiter: Option<&SharedLimiter>,
+) -> io::Result<()> {
   let mut offset = 0;
   while offset < data.len() {
     let end = (offset + 16 * 1024).min(data.len());
-    limiter.wait(end - offset);
+    if let Some(limiter) = limiter {
+      limiter.wait(end - offset);
+    }
     stream.write_all(&data[offset..end])?;
     offset = end;
   }
@@ -896,47 +965,48 @@ fn write_limited(stream: &mut TcpStream, data: &[u8], limiter: &Limiter) -> io::
 }
 
 /// 双向转发；返回 (client→upstream, upstream→client) 的字节数。
-fn relay(client: TcpStream, upstream: TcpStream, throttle: &Throttle) -> io::Result<(u64, u64)> {
+fn relay(
+  client: TcpStream,
+  upstream: TcpStream,
+  limiter: Option<SharedLimiter>,
+) -> io::Result<(u64, u64)> {
   let client_read = client.try_clone()?;
   let upstream_read = upstream.try_clone()?;
   let client_write = Arc::new(Mutex::new(client));
   let upstream_write = Arc::new(Mutex::new(upstream));
-  let rate = throttle.bytes_per_second;
 
-  let pump = |mut reader: TcpStream, writer: Arc<Mutex<TcpStream>>, direction_rate: u64| {
-    std::thread::spawn(move || -> u64 {
-      let mut limiter = Limiter {
-        rate: direction_rate as f64,
-        allowance: 0.0,
-        last: Instant::now(),
-      };
-      let mut total = 0u64;
-      let mut buffer = vec![0u8; 16 * 1024];
-      loop {
-        match reader.read(&mut buffer) {
-          Ok(0) => break,
-          Ok(read) => {
-            limiter.wait(read);
-            let Ok(mut writer) = writer.lock() else { break };
-            if writer.write_all(&buffer[..read]).is_err() {
-              break;
+  let pump =
+    |mut reader: TcpStream, writer: Arc<Mutex<TcpStream>>, limiter: Option<SharedLimiter>| {
+      std::thread::spawn(move || -> u64 {
+        let mut total = 0u64;
+        let mut buffer = vec![0u8; 16 * 1024];
+        loop {
+          match reader.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(read) => {
+              if let Some(limiter) = &limiter {
+                limiter.wait(read);
+              }
+              let Ok(mut writer) = writer.lock() else { break };
+              if writer.write_all(&buffer[..read]).is_err() {
+                break;
+              }
+              total += read as u64;
             }
-            total += read as u64;
+            Err(_) => break,
           }
-          Err(_) => break,
         }
-      }
-      // 半关闭：读端 EOF 后给对端发 FIN，另一方向还能继续。
-      let _ = reader.shutdown(Shutdown::Read);
-      if let Ok(writer) = writer.lock() {
-        let _ = writer.shutdown(Shutdown::Write);
-      }
-      total
-    })
-  };
+        // 半关闭：读端 EOF 后给对端发 FIN，另一方向还能继续。
+        let _ = reader.shutdown(Shutdown::Read);
+        if let Ok(writer) = writer.lock() {
+          let _ = writer.shutdown(Shutdown::Write);
+        }
+        total
+      })
+    };
 
-  let to_upstream = pump(client_read, upstream_write.clone(), rate);
-  let to_client = pump(upstream_read, client_write.clone(), rate);
+  let to_upstream = pump(client_read, upstream_write.clone(), limiter.clone());
+  let to_client = pump(upstream_read, client_write.clone(), limiter);
   let bytes_up = to_upstream.join().unwrap_or(0);
   let bytes_down = to_client.join().unwrap_or(0);
   let _ = client_write
@@ -1094,6 +1164,98 @@ mod tests {
   }
 
   #[test]
+  fn shared_throttle_applies_across_connections() {
+    let body: &'static str = Box::leak("x".repeat(40 * 1024).into_boxed_str());
+    let port = origin(body);
+    let mut proxy = start_proxy(config(
+      Throttle {
+        bytes_per_second: 50_000,
+        latency_ms: 0,
+        jitter_ms: 0,
+        hosts: vec![],
+      },
+      Rules::default(),
+    ));
+    let started = Instant::now();
+    let handles: Vec<_> = (0..2)
+      .map(|_| {
+        let proxy_port = proxy.port;
+        std::thread::spawn(move || {
+          let mut stream = TcpStream::connect(("127.0.0.1", proxy_port)).expect("connect");
+          stream
+            .write_all(
+              format!("GET http://127.0.0.1:{port}/ HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n")
+                .as_bytes(),
+            )
+            .expect("write");
+          let mut response = Vec::new();
+          stream.read_to_end(&mut response).expect("read");
+          assert!(String::from_utf8_lossy(&response).contains("xxx"));
+        })
+      })
+      .collect();
+    for handle in handles {
+      handle.join().expect("join");
+    }
+    let elapsed = started.elapsed();
+    assert!(
+      elapsed >= Duration::from_millis(1200),
+      "two 40KB streams at 50KB/s should share one bucket (≥1.2s), took {elapsed:?}"
+    );
+    proxy.stop();
+  }
+
+  #[test]
+  fn throttle_hosts_scope_limits_only_listed_hosts() {
+    let body: &'static str = Box::leak("y".repeat(40 * 1024).into_boxed_str());
+    let port = origin(body);
+    let mut proxy = start_proxy(config(
+      Throttle {
+        bytes_per_second: 50_000,
+        latency_ms: 0,
+        jitter_ms: 0,
+        hosts: vec!["localhost".to_string()],
+      },
+      Rules::default(),
+    ));
+    // 不在清单里：不节流。
+    let started = Instant::now();
+    let mut stream = TcpStream::connect(("127.0.0.1", proxy.port)).expect("connect");
+    stream
+      .write_all(
+        format!("GET http://127.0.0.1:{port}/ HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n")
+          .as_bytes(),
+      )
+      .expect("write");
+    let mut response = String::new();
+    stream.read_to_string(&mut response).expect("read");
+    assert!(response.contains("yyy"));
+    let fast = started.elapsed();
+    assert!(
+      fast < Duration::from_millis(500),
+      "unlisted host must not be throttled: {fast:?}"
+    );
+    // 在清单里：节流。
+    let started = Instant::now();
+    let mut stream = TcpStream::connect(("127.0.0.1", proxy.port)).expect("connect");
+    stream
+      .write_all(
+        format!("GET http://localhost:{port}/ HTTP/1.1\r\nHost: localhost:{port}\r\n\r\n")
+          .as_bytes(),
+      )
+      .expect("write");
+    let mut response = String::new();
+    stream.read_to_string(&mut response).expect("read");
+    assert!(response.contains("yyy"));
+    let slow = started.elapsed();
+    assert!(
+      slow >= Duration::from_millis(500),
+      "listed host must be throttled: {slow:?}"
+    );
+    proxy.stop();
+  }
+
+  #[test]
   fn throttle_slows_the_body() {
     let body: &'static str = Box::leak("x".repeat(40 * 1024).into_boxed_str());
     let port = origin(body);
@@ -1102,6 +1264,7 @@ mod tests {
         bytes_per_second: 100_000,
         latency_ms: 0,
         jitter_ms: 0,
+        hosts: vec![],
       },
       Rules::default(),
     ));

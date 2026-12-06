@@ -275,12 +275,12 @@ pub struct MitmResult {
   pub mocked: bool,
 }
 
-pub fn handle(
+pub(crate) fn handle(
   client: TcpStream,
   host: &str,
   port: u16,
   mitm: &Mitm,
-  rate: u64,
+  limiter: Option<crate::SharedLimiter>,
 ) -> io::Result<MitmResult> {
   let mut client = client;
   client.write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")?;
@@ -326,6 +326,9 @@ pub fn handle(
       body.len()
     );
     tls.write_all(response.as_bytes())?;
+    if let Some(limiter) = &limiter {
+      limiter.wait(body.len());
+    }
     tls.write_all(body)?;
     tls.flush()?;
     tls.conn.send_close_notify();
@@ -418,14 +421,15 @@ pub fn handle(
   }
 
   // 响应：流式回传给客户端（SSE 这类"一直发"的也按到达节奏转发）。
-  let mut limiter = crate::Limiter::from_rate(rate);
   let mut bytes_out = 0u64;
   let mut buffer = [0u8; 16 * 1024];
   loop {
     match origin.read(&mut buffer) {
       Ok(0) | Err(_) => break,
       Ok(read) => {
-        limiter.wait(read);
+        if let Some(limiter) = &limiter {
+          limiter.wait(read);
+        }
         tls.write_all(&buffer[..read])?;
         tls.flush()?;
         bytes_out += read as u64;

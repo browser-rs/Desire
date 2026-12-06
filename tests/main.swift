@@ -18211,6 +18211,17 @@ do {
           && mocks.first?["urlContains"] as? String == "/v1/user"
           && mocks.first?["status"] as? Int == 201
           && headers.first?["name"] as? String == "X-Test")
+    // 按主机节流（v0.8.98）：throttle.hosts 只在非空时写进参数。
+    var scoped = LocalProxySettings(enabled: true, preset: .custom)
+    scoped.customBytesPerSecond = 100_000
+    scoped.throttleHosts = ["example.com"]
+    let scopedThrottle = scoped.payload["throttle"] as? [String: Any] ?? [:]
+    check("本地代理：按主机节流写进 throttle.hosts",
+          (scopedThrottle["hosts"] as? [String]) == ["example.com"])
+    check("本地代理：空主机清单不写 hosts 键",
+          (LocalProxySettings(enabled: true, preset: .slow3G).payload["throttle"]
+            as? [String: Any])?["hosts"] == nil)
+
     // MCP stdio 环境（v0.8.97）：默认最小集合，显式覆盖优先，inheritAll 保留旧行为。
     let parentEnv = ["PATH": "/usr/bin", "HOME": "/tmp", "SECRET_KEY": "leak",
                      "LC_ALL": "zh_CN"]

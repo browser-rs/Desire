@@ -467,6 +467,13 @@ fn profile(mode: &str, workspace: Option<&str>) -> Result<String, ExtError> {
 mod tests {
   use super::*;
 
+  /// Seatbelt 是可选能力：CI 的 macOS runner 上没有 `/usr/bin/sandbox-exec`
+  /// （v0.8.97 发版实测），依赖它的用例跳过而不是判失败——产品路径本来就是
+  /// "运行时探测，不可用即明确报错"。
+  fn sandbox_available() -> bool {
+    Path::new("/usr/bin/sandbox-exec").is_file()
+  }
+
   fn run_supervised(
     tool: &str,
     argv: &[&str],
@@ -579,6 +586,10 @@ mod tests {
 
   #[test]
   fn readonly_sandbox_denies_writes_outside_temp() {
+    if !sandbox_available() {
+      eprintln!("skipping: /usr/bin/sandbox-exec unavailable");
+      return;
+    }
     let root = OutsideTemp::new("ro");
     let target = root.dir.join("denied.txt");
     let script = format!("echo x > {}", target.display());
@@ -596,6 +607,10 @@ mod tests {
 
   #[test]
   fn workspace_sandbox_allows_writes_under_the_workspace() {
+    if !sandbox_available() {
+      eprintln!("skipping: /usr/bin/sandbox-exec unavailable");
+      return;
+    }
     let root = OutsideTemp::new("rw");
     let target = root.dir.join("allowed.txt");
     let script = format!("echo x > {}", target.display());
@@ -699,9 +714,14 @@ mod tests {
   fn profile_uses_real_paths_and_network_rule() {
     let readonly = profile("readonly", None).expect("profile");
     assert!(readonly.contains("(deny network*)"));
+    // temp_dir 的规范化结果因环境而异（本机 /var/folders/...，CI runner 可能是
+    // /tmp 本身），断言"用了规范化后的路径"而不是写死 /private/tmp。
+    let temp = std::env::temp_dir();
+    let temp = std::fs::canonicalize(&temp).unwrap_or(temp);
     assert!(
-      !readonly.contains("\"/tmp\""),
-      "must use /private/tmp: {readonly}"
+      readonly.contains(&format!("(subpath \"{}\"))", temp.display())),
+      "profile must allow the canonical temp dir {}: {readonly}",
+      temp.display()
     );
     assert!(readonly.contains("/private/tmp"));
     let workspace = profile("workspace", Some("/tmp")).expect("profile");

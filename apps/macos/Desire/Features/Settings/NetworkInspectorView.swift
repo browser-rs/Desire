@@ -146,6 +146,15 @@ struct NetworkInspectorView: View {
                     NSPasteboard.general.setString(url, forType: .string)
                 }
             }
+            Button(String(localized: "Ask the Agent")) {
+                let method = event.method.isEmpty ? "-" : event.method
+                let status = event.status > 0 ? "\(event.status)" : "-"
+                SendTo.agentDraft(
+                    "Investigate this request: \(method) \(status) \(event.url ?? event.host) — \(event.totalBytes) bytes, \(event.ms) ms, blocked=\(event.blocked), mocked=\(event.mocked).")
+            }
+            Button(String(localized: "Mock This URL")) {
+                addMock(for: event)
+            }
             Button(String(localized: "Don't Inspect This Host")) {
                 exclude(event.host)
             }
@@ -168,6 +177,17 @@ struct NetworkInspectorView: View {
               let text = String(data: data, encoding: .utf8) else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    private func addMock(for event: ProxyEvent) {
+        let matcher = event.mockMatcher
+        guard !matcher.isEmpty else { return }
+        var settings = LocalProxyStore.load()
+        guard !settings.mocks.contains(where: { $0.urlContains == matcher }) else { return }
+        settings.mocks.append(LocalProxySettings.MockRule(
+            urlContains: matcher, status: 200,
+            contentType: "application/json", body: "{}"))
+        Task { await LocalProxy.shared.update(settings) }
     }
 
     private func exclude(_ host: String) {

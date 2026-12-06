@@ -6,6 +6,8 @@
 - The agent can save a page's images in bulk (`downloadImages`): it filters by rendered size (default 200×200), dedupes, caps the batch (default 10, max 30), queues them through the download engine into Downloads and returns the filenames immediately. The tool-chain suite covers a fixture page with large, small and duplicate images.
 - `savePageAsMarkdown` saves the current page's readable content as a Markdown file in Downloads: title, source URL, headings, paragraphs, lists, quotes, fenced code, links and images. It prefers the page's article/main element and returns the file path.
 - MCP prompts and resources are now browsable from the server settings ("Prompts & Resources…"): insert a prompt into the Agent input or copy its name, copy a resource URI; `GET /mcp` lists prompts/resources per server.
+- The network inspector's row menu can now ask the agent to investigate a request (a prefilled draft with method/status/URL/bytes/duration) or create a mock rule for it (path-based `urlContains`, 200 + empty JSON), alongside copying the URL and excluding the host.
+
 
 
 

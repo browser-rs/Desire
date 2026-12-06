@@ -18234,6 +18234,13 @@ do {
                                 bytesIn: 10, bytesOut: 20, ms: 5,
                                 blocked: false, url: "https://example.com/", mocked: true)
     let eventObject = proxyEvent.jsonObject
+    check("网络检查器：mock 匹配串取 path",
+          ProxyEvent(at: Date(), host: "example.com", kind: "mitm", method: "GET", status: 200,
+                     bytesIn: 0, bytesOut: 0, ms: 0, blocked: false,
+                     url: "https://example.com/v1/user?x=1", mocked: false).mockMatcher == "/v1/user"
+          && ProxyEvent(at: Date(), host: "example.com", kind: "http", method: "",
+                        status: 0, bytesIn: 0, bytesOut: 0, ms: 0, blocked: false,
+                        url: nil, mocked: false).mockMatcher == "example.com")
     check("网络检查器：事件导出字段",
           eventObject["host"] as? String == "example.com"
           && eventObject["mocked"] as? Bool == true

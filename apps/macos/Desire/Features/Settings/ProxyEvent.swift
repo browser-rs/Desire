@@ -17,6 +17,13 @@ nonisolated struct ProxyEvent: Identifiable, Equatable {
 
     var totalBytes: Int { bytesIn + bytesOut }
 
+    /// 由这条事件生成 mock 规则时的匹配串：URL 的 path（去掉 query），退化为 host。
+    var mockMatcher: String {
+        guard let url, let parsed = URL(string: url) else { return host }
+        let path = parsed.path
+        return (path.isEmpty || path == "/") ? host : path
+    }
+
     /// 导出用（复制 JSON / 测试断言）。
     var jsonObject: [String: Any] {
         var object: [String: Any] = [

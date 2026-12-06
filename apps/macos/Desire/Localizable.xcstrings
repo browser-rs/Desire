@@ -128714,6 +128714,38 @@
           }
         }
       }
+    },
+    "Ask the Agent":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"问 Agent"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"問 Agent"
+          }
+        }
+      }
+    },
+    "Mock This URL":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"mock 此 URL"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"mock 此 URL"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

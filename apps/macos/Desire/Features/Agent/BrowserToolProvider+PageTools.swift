@@ -1796,9 +1796,13 @@ extension BrowserToolProvider {
             let mocked = status["mocked"] as? Int ?? 0
             let hosts = status["hosts"] as? [String: Int] ?? [:]
             let hostFilter = (args["host"] as? String)?.lowercased() ?? ""
+            let kindFilter = (args["kind"] as? String)?.lowercased() ?? ""
             let includeBody = (args["includeBody"] as? Bool) == true
-            let events = LocalProxy.shared.events.filter {
-                hostFilter.isEmpty || $0.host.lowercased().contains(hostFilter)
+            let after = (args["after"] as? NSNumber)?.doubleValue
+            let events = LocalProxy.shared.events.filter { event in
+                (hostFilter.isEmpty || event.host.lowercased().contains(hostFilter))
+                    && (kindFilter.isEmpty || event.kind.lowercased() == kindFilter)
+                    && (after == nil || event.at.timeIntervalSince1970 >= after!)
             }
             var lines = [
                 "Local proxy: \(running ? "running" : "stopped"); requests \(requests), blocked \(blocked), mocked \(mocked)",

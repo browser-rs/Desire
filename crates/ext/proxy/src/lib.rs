@@ -661,7 +661,7 @@ fn handle_connection(
             "event": "request",
             "data": {
               "host": host,
-              "kind": "mitm",
+              "kind": if status == 101 { "websocket" } else { "mitm" },
               "method": method,
               "url": url,
               "status": status,

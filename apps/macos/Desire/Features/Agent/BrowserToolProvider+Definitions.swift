@@ -1391,9 +1391,11 @@ extension BrowserToolProvider {
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "trafficLog",
-                description: "Read the local proxy traffic ledger: request/blocked/mocked counts, per-host bytes and recent requests with method, status and URL. Optional host filter.",
+                description: "Read the local proxy traffic ledger: request/blocked/mocked counts, per-host bytes and recent requests with method, status, URL, WebSocket entries and optional body snippets. Filters: host, kind, time cursor.",
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "host": AgentJSONSchemaValue(type: "string", description: "Only requests whose host contains this text"),
+                    "kind": AgentJSONSchemaValue(type: "string", description: "http | mitm | websocket (omit for all)"),
+                    "after": AgentJSONSchemaValue(type: "number", description: "Only events at/after this Unix timestamp (seconds)"),
                     "includeBody": AgentJSONSchemaValue(type: "boolean", description: "Include 2KB request/response body snippets (default false; HTTPS inspection only)"),
                 ])
             )),

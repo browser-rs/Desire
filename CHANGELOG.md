@@ -2,6 +2,8 @@
 ### Changed
 
 - WebSocket traffic now works through HTTPS inspection: a successful Upgrade is relayed in both directions (instead of the old 502), with byte counts recorded in the inspector. Servers that reject the upgrade still fall back to the normal response path; excluded hosts keep tunneling.
+- The agent's trafficLog now filters by kind (http / mitm / websocket) and by an `after` Unix timestamp, and WebSocket upgrade requests show up as kind=websocket with their byte counts.
+
 
 ### Added
 

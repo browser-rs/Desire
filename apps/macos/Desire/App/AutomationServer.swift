@@ -4017,6 +4017,12 @@ case ("GET", "/state"):
                         "disabledTools": server.disabledTools ?? [],
                         "toolRisks": Dictionary(uniqueKeysWithValues: store.toolRisks(for: server.id)
                             .map { ($0.name, String(describing: $0.risk)) }),
+                        "prompts": store.allPrompts()
+                            .filter { ($0["server"] as? String) == server.name }
+                            .compactMap { $0["name"] as? String },
+                        "resources": store.allResources()
+                            .filter { ($0["server"] as? String) == server.name }
+                            .compactMap { $0["uri"] as? String },
                     ]
                 }
                 return try Self.json(["servers": servers, "tools": store.toolDefs.map(\.function.name), "prompts": store.allPrompts().count, "resources": store.allResources().count])

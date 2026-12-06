@@ -5,6 +5,8 @@
 - Per-download speed limits: the download row menu offers Unlimited / 1 MB/s / 500 KB/s / 100 KB/s (and `POST /downloads/limit` for automation), applied live by the Rust engine without restarting the transfer and kept with the row and its resume checkpoint. It stacks with the local proxy's global throttle.
 - The agent can save a page's images in bulk (`downloadImages`): it filters by rendered size (default 200×200), dedupes, caps the batch (default 10, max 30), queues them through the download engine into Downloads and returns the filenames immediately. The tool-chain suite covers a fixture page with large, small and duplicate images.
 - `savePageAsMarkdown` saves the current page's readable content as a Markdown file in Downloads: title, source URL, headings, paragraphs, lists, quotes, fenced code, links and images. It prefers the page's article/main element and returns the file path.
+- MCP prompts and resources are now browsable from the server settings ("Prompts & Resources…"): insert a prompt into the Agent input or copy its name, copy a resource URI; `GET /mcp` lists prompts/resources per server.
+
 
 
 

@@ -111,9 +111,9 @@ def main():
             '        send({"jsonrpc":"2.0","id":ident,"result":{"content":[{"type":"text",'
             '"text":",".join(sorted(os.environ.keys()))}]}})\n'
             '    elif method == "prompts/list":\n'
-            '        send({"jsonrpc":"2.0","id":ident,"result":{"prompts":[]}})\n'
+            '        send({"jsonrpc":"2.0","id":ident,"result":{"prompts":[{"name":"summarize","description":"summarize text"}]}})\n'
             '    elif method == "resources/list":\n'
-            '        send({"jsonrpc":"2.0","id":ident,"result":{"resources":[]}})\n'
+            '        send({"jsonrpc":"2.0","id":ident,"result":{"resources":[{"uri":"file:///tmp/x.txt","name":"x"}]}})\n'
             '    elif ident is not None:\n'
             '        send({"jsonrpc":"2.0","id":ident,"result":{}})\n')
     server_name = "envprobe-%d" % int(time.time())
@@ -147,6 +147,9 @@ def main():
         info = call("/mcp", timeout=15)
         entry = next((item for item in info.get("servers") or []
                       if item.get("name") == server_name), None)
+        check("MCP prompts/resources 可见",
+              (entry or {}).get("prompts") == ["summarize"]
+              and (entry or {}).get("resources") == ["file:///tmp/x.txt"], entry)
         risks = (entry or {}).get("toolRisks") or {}
         check("MCP 注解映射风险",
               risks.get("envKeys") == "readonly" and risks.get("writeThing") == "sideEffect",

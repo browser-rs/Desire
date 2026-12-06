@@ -1869,6 +1869,7 @@ private func mcpRiskLabel(_ risk: ToolRisk) -> String {
 }
 
 struct MCPServersSection: View {
+    @State private var catalogServerName: String?
     /// 应用强调色（见 AppAccent.swift：Color.accentColor 不可用）。
     @Environment(\.appAccent) private var appAccent: Color
     @ObservedObject var store = MCPStore.shared
@@ -2013,6 +2014,17 @@ struct MCPServersSection: View {
                         SettingsRowDivider()
                     }
 
+                    if !store.allPrompts().filter({ ($0["server"] as? String) == server.name }).isEmpty
+                        || !store.allResources().filter({ ($0["server"] as? String) == server.name }).isEmpty {
+                        Button(String(localized: "Prompts & Resources…")) {
+                            catalogServerName = server.name
+                        }
+                        .font(.caption2)
+                        .buttonStyle(.plain)
+                        .foregroundStyle(appAccent)
+                        .padding(.bottom, 4)
+                    }
+
                     // 每个工具都审批（v0.8.99）：不信任的服务器可强制最保守档。
                     HStack(spacing: 6) {
                         Toggle("", isOn: Binding(
@@ -2110,6 +2122,14 @@ struct MCPServersSection: View {
                     }
                     .padding(.top, 6)
                 }
+            }
+        }
+        .sheet(isPresented: Binding(
+            get: { catalogServerName != nil },
+            set: { if !$0 { catalogServerName = nil } }
+        )) {
+            if let name = catalogServerName {
+                MCPCatalogSheet(serverName: name)
             }
         }
     }

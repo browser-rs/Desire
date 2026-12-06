@@ -1,3 +1,17 @@
+## [Unreleased]
+### Changed
+
+- runCommand's description now states the actual rule: allowlisted binaries run without approval; anything else asks once and is added on approval.
+
+### Added
+
+- The agent's file hands: readFile reads line ranges (startLine/endLine/tail) and detects UTF-16 and GB18030; listDirectory recurses with glob filters; archives now include 7z, tar.xz, tar.zst and tar.bz2 through the system tar, with a path preflight before extraction.
+- A Rust helper (`desire-tools`) now ships inside the app: a thin extension host with a JSON-line protocol, registry, timeouts and a watchdog, built by a new Xcode script phase and signed with the app. First extensions: static page fetch with readability extraction (readURL tries it before falling back to the offscreen webview) and document extraction for xlsx/xlsb/xls/ods, docx and pptx (headings, tables, comments, speaker notes).
+- Common read-only system tools (grep, find, ls, cat, head, tail, wc, file, diff, stat, du, which) join the command allowlist preset; existing allowlists are merged once.
+
+
+
+
 ## [v0.8.96] - 2026-12-06
 ### Changed
 

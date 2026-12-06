@@ -2285,7 +2285,7 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
     proxy 单测（含"两条并发共享一个桶"与"按主机"两例）。
   - **MITM 长连接**：同一客户端 TLS 连接循环处理请求（请求/响应四种 framing），上游仍
     每请求短连接；`MitmConfig.exclude_hosts` 命中的 host 在 CONNECT 阶段直接隧道；
-    Upgrade 回 502 并提示排除清单（wss 真透传未做）。MITM 连接现在计入 connections。
+    Upgrade 在 v0.8.100 起改为真透传（旧 502 已删除，见下）。MITM 连接现在计入 connections。
   - **下载跨重启续传**：暂停写 `download-resume/<id>.json`（url/path/total/connections），
     引擎 `keepPartial` + `expectedTotal`；应用退出（stdin EOF）映射为 shutdown **保留分片**
     （只有 cancel 才删）。`hydratePortableResume` 同时恢复 Rust 检查点；完成/取消/删除清文件。
@@ -2293,6 +2293,40 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
     带 `events`、`POST /proxy/local/reset`。入口：响应式栏网络菜单 + 设置 › 网络。
   - **What's New 结构化**：`WhatsNewCatalog` 每版一条（新→旧），面板按"上次看过之后"展示；
     `tests/check-whatsnew.py`（release.sh 带 `--require`）与 harness 共同校验——漏更发版失败。
+- **网络栈最后一公里（v0.8.100）**：
+  - **wss 真透传**：请求带 `Upgrade` 时保留 `Connection: Upgrade` 发上游；响应 `101`
+    原样转发后，用 rustls 非阻塞 API 双向 relay（两个 socket 都切非阻塞、5ms 空转），
+    101 事件 `kind=websocket` 带上下行字节。Rust 单测 `websocket_upgrade_relays_bytes_both_ways`；
+    旧「Upgrade 回 502」的行为与测试已删除。回退 = 撤销该提交（没有运行时开关）。
+  - **请求/响应体捕获**：MITM 转发时 tee（请求体/响应体各 32KB、请求头 8KB），chunked
+    按解码后的 payload 记；二进制记 `(binary, N+ bytes)`。事件字段 `requestHeaders`/
+    `requestBody`/`responseBody`/`bodyTruncated`；检查器可展开、`Copy as cURL`、
+    Ask 带正文；`trafficLog(includeBody:true)`。截图/工具结果预算对 MCP 信封与图片
+    豁免（截断 base64 会毁图）。
+  - **断点**：`MitmConfig.breakpoints=[{pattern,methods}]`；命中的请求在 mock/转发前
+    挂起，发 `breakpoint` 事件（id/method/url/headers），等控制行
+    `{"control":"resolveBreakpoint","id":…,"action":"allow|block|mock|modify"}`，
+    30 秒超时放行。Swift `LocalProxy.pendingBreakpoints` + 检查器三键；桥
+    `GET/POST /proxy/breakpoints*`；Agent 工具 `networkBreakpoints`。block/mock
+    前要把请求体读掉（keep-alive framing），modify 只改头（v1 不换 body）。
+  - **上游代理认证**：`ProxySettings.username` + 钥匙串密码（账号
+    `proxy-upstream-v1`）；只有本地代理链路的上游会带凭据（HTTP CONNECT Basic /
+    SOCKS5 RFC 1929）。WebKit 直连代理（本地代理关）没有凭据 API——设置页已注明。
+  - **MCP 补全**：工具结果解析 `text/image/audio/resource_link/resource/structured`，
+    文本+图片用 `MCPRESULT:{json}` 信封，消息层拆成 `content` + `imageDataURIs`
+    （tool role 也编码 text + image_url）；参数守卫 `MCPArgumentGuard` 在审批前执行
+    （缺参数也算不满足，regex 保存时校验）；stdio 的**带 id 反向请求**在
+    `pending` 里找不到 continuation 时也必须派发；HTTP 走 GET SSE 长活通道
+    （404/405 停用、其它错误指数退避）。**当前 URLSession 的 `bytes.lines` 不交付
+    SSE 帧末尾的空行**——每条 `data:` 行解析成功就立即派发，别等空行。
+    sampling 用每服务器 `allowSampling`（默认关）+ 活动模型；elicitation 平铺 schema
+    走非模态 sheet（无窗口直接 cancel），桥 `GET/POST /mcp/elicitation*` 可代替鼠标；
+    roots 默认空，开启后只给 Agent 工作目录。
+  - **替人干活**：`savePageAssets`（kind 过滤/去重/50 上限/manifest）、
+    `downloadPageLinks`（glob/子串、同主机、20 上限）、`exportPageAudio`
+    （AVSpeechSynthesizer → CAF → `/usr/bin/afconvert` AAC/m4a，60 段上限）。
+  - **测试夹具坑**：模块级脚本在赋值后再写 `global x` 是 SyntaxError（生成的
+    MCP 假服务器踩过）；`MCPArgumentGuard` 的 `id` 必须可省略（桥/手写 JSON）。
 - **MCP OAuth 2.1（v0.8.99）**：远程 MCP 401 → `WWW-Authenticate` 的 `resource_metadata`
   （缺省 `/.well-known/oauth-protected-resource`）→ AS 元数据（`oauth-authorization-server`
   / `openid-configuration`）→ 动态注册（RFC 7591）→ PKCE S256（回调

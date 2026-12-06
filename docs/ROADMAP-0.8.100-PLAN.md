@@ -12,6 +12,12 @@
 > `ReadingListCache.swift` 都已存在）与页面资源快照（`getTabResources`，
 > `Definitions.swift:1046`）。
 
+> **状态（2026-12-07）**：12/12 已实现。定向检查：代理单测 19/19（含 WS 双向 echo、
+> 上游 HTTP Basic/SOCKS5 认证）、network E2E 37/37（体捕获/断点/上游认证）、
+> mcp-oauth 20/20（含 HTTP SSE 热刷新）、mcp-reverse 9/9、tool-chain 74/74
+> （MCP 富内容/守卫/通知/资源/链接/朗读）、本地化 6025 键三语齐全、What's New
+> 0.8.100 过闸。待最终 harness、发版闸门与用户目测。
+
 ## 一、浏览器基础能力
 
 ### 1. WebSocket 真透传（P0 · 旗舰 A）

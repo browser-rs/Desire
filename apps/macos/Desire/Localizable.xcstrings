@@ -129446,6 +129446,226 @@
           }
         }
       }
+    },
+    "See exactly what a request sent":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"See exactly what a request sent"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"看清请求到底发了什么"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"看清請求到底送了什麼"
+          }
+        }
+      }
+    },
+    "HTTPS inspection now keeps request headers and bounded request/response bodies (32 KB per side). Expand a row in the network inspector, copy it as cURL, or hand it to the agent with the bodies attached.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"HTTPS inspection now keeps request headers and bounded request/response bodies (32 KB per side). Expand a row in the network inspector, copy it as cURL, or hand it to the agent with the bodies attached."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"HTTPS 检查现在会保留请求头和有上限的请求/响应体（各 32 KB）。在检查器里展开一行、复制为 cURL，或带着正文交给 Agent。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"HTTPS 檢查現在會保留請求標頭與有上限的請求/回應主體（各 32 KB）。在檢查器裡展開一列、複製為 cURL，或帶著內容交給 Agent。"
+          }
+        }
+      }
+    },
+    "Pause a request before it leaves":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Pause a request before it leaves"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"在请求发出前按暂停"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"在請求送出前暫停"
+          }
+        }
+      }
+    },
+    "Breakpoints hold matching requests until you allow, block or mock them from the inspector — or let the agent decide with its networkBreakpoints tool. Unanswered requests continue after 30 seconds.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Breakpoints hold matching requests until you allow, block or mock them from the inspector — or let the agent decide with its networkBreakpoints tool. Unanswered requests continue after 30 seconds."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"断点会挂起命中的请求，直到你在检查器里放行、阻断或模拟——也可以让 Agent 用 networkBreakpoints 工具决定。30 秒无人处理会自动放行。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"斷點會暫停命中的請求，直到你在檢查器裡放行、阻斷或模擬——也可以讓 Agent 用 networkBreakpoints 工具決定。30 秒無人處理會自動放行。"
+          }
+        }
+      }
+    },
+    "MCP servers that talk back":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"MCP servers that talk back"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"会回话的 MCP 服务器"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"會回話的 MCP 伺服器"
+          }
+        }
+      }
+    },
+    "MCP tools can return images that reach the model's vision, announce tool changes without a reconnect, ask you structured questions, and borrow your model when you enable it. Argument guards can restrict what a tool may do before approval.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"MCP tools can return images that reach the model's vision, announce tool changes without a reconnect, ask you structured questions, and borrow your model when you enable it. Argument guards can restrict what a tool may do before approval."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"MCP 工具可以返回图片（模型能看见）、无需重连即可宣布工具变更、向你发结构化提问，并在你允许时借用本地模型。参数守卫可以在审批前限制工具能做什么。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"MCP 工具可以回傳圖片（模型能看見）、無需重新連線即可宣布工具變更、向你發結構化提問，並在你允許時借用本機模型。參數守衛可以在審批前限制工具能做什麼。"
+          }
+        }
+      }
+    },
+    "WebSockets and authenticated proxies":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"WebSockets and authenticated proxies"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"WebSocket 与带认证的代理"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"WebSocket 與帶認證的代理"
+          }
+        }
+      }
+    },
+    "WebSocket traffic now travels through HTTPS inspection instead of failing, with byte counts in the inspector. Chained HTTP/SOCKS5 upstreams can authenticate with credentials kept in the Keychain.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"WebSocket traffic now travels through HTTPS inspection instead of failing, with byte counts in the inspector. Chained HTTP/SOCKS5 upstreams can authenticate with credentials kept in the Keychain."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"WebSocket 流量现在能通过 HTTPS 检查（不再报错），检查器里有上下行字节。链路上游的 HTTP/SOCKS5 代理可用钥匙串里的凭据认证。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"WebSocket 流量現在能通過 HTTPS 檢查（不再報錯），檢查器裡有上下行位元組。上游的 HTTP/SOCKS5 代理可用鑰匙圈裡的憑證認證。"
+          }
+        }
+      }
+    },
+    "More of the page, saved":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"More of the page, saved"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"把页面保存得更全"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"把頁面儲存得更完整"
+          }
+        }
+      }
+    },
+    "Save a page's images, styles, scripts, fonts and media with a manifest, download the links that match a pattern, and turn an article into an audio file — all from the agent, into Downloads.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Save a page's images, styles, scripts, fonts and media with a manifest, download the links that match a pattern, and turn an article into an audio file — all from the agent, into Downloads."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"把页面上的图片、样式、脚本、字体与媒体连同清单一起保存，按模式批量下载链接，还能把文章转成音频文件——都可以让 Agent 放进下载目录。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"把頁面上的圖片、樣式、腳本、字型與媒體連同清單一起儲存，依模式批次下載連結，還能將文章轉成音訊檔——都可以讓 Agent 放進下載目錄。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

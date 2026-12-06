@@ -22,6 +22,23 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.8.100", highlights: [
+            .init(icon: "arrow.up.arrow.down.square",
+                  title: String(localized: "See exactly what a request sent"),
+                  detail: String(localized: "HTTPS inspection now keeps request headers and bounded request/response bodies (32 KB per side). Expand a row in the network inspector, copy it as cURL, or hand it to the agent with the bodies attached.")),
+            .init(icon: "pause.circle",
+                  title: String(localized: "Pause a request before it leaves"),
+                  detail: String(localized: "Breakpoints hold matching requests until you allow, block or mock them from the inspector — or let the agent decide with its networkBreakpoints tool. Unanswered requests continue after 30 seconds.")),
+            .init(icon: "person.2.wave.2",
+                  title: String(localized: "MCP servers that talk back"),
+                  detail: String(localized: "MCP tools can return images that reach the model's vision, announce tool changes without a reconnect, ask you structured questions, and borrow your model when you enable it. Argument guards can restrict what a tool may do before approval.")),
+            .init(icon: "lock.shield",
+                  title: String(localized: "WebSockets and authenticated proxies"),
+                  detail: String(localized: "WebSocket traffic now travels through HTTPS inspection instead of failing, with byte counts in the inspector. Chained HTTP/SOCKS5 upstreams can authenticate with credentials kept in the Keychain.")),
+            .init(icon: "archivebox",
+                  title: String(localized: "More of the page, saved"),
+                  detail: String(localized: "Save a page's images, styles, scripts, fonts and media with a manifest, download the links that match a pattern, and turn an article into an audio file — all from the agent, into Downloads.")),
+        ]),
         .init(version: "0.8.99", highlights: [
             .init(icon: "person.badge.key",
                   title: String(localized: "MCP sign-in, done properly"),

@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.8.98] - 2026-12-07
 ### Added
 
 - Rust downloads now resume across a relaunch: pausing writes a checkpoint (URL, temp path, total size, segment count), quitting keeps the partial files, and resuming continues from the bytes already on disk instead of starting over. If the file changed size while paused, the download restarts cleanly; cancelling or completing removes the checkpoint and parts. New `download-resume` E2E restarts a hermetic instance to prove it.

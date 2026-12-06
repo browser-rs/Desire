@@ -18,6 +18,7 @@ struct LocalProxySettingsSection: View {
     @State private var showMocks = false
     @State private var showInspector = false
     @State private var showHeaders = false
+    @State private var breakpointText = ""
 
     var body: some View {
         SettingsSection(
@@ -48,6 +49,42 @@ struct LocalProxySettingsSection: View {
             SettingsRowDivider()
             SettingsRow("Traffic Inspector", subtitle: "Requests, hosts, blocks and mocks.") {
                 SettingsCapsuleButton("Open…", style: .secondary) { showInspector = true }
+            }
+            SettingsRowDivider()
+            SettingsRow("Breakpoint Rules", subtitle: "Pause HTTPS requests whose URL contains the text; decide in the inspector or with the agent.") {
+                HStack(spacing: 6) {
+                    TextField("/api/", text: $breakpointText)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 200)
+                        .onSubmit { addBreakpoint() }
+                    Button("Add") { addBreakpoint() }
+                }
+            }
+            if !settings.breakpoints.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(settings.breakpoints) { rule in
+                        HStack(spacing: 8) {
+                            Text(rule.pattern)
+                                .font(.system(size: 11, design: .monospaced))
+                            if !rule.methods.isEmpty {
+                                Text(rule.methods.joined(separator: ","))
+                                    .font(.system(size: 9.5))
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button {
+                                settings.breakpoints.removeAll { $0.id == rule.id }
+                                persist()
+                            } label: {
+                                Image(systemName: "trash")
+                                    .foregroundStyle(.red)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .padding(.leading, 12)
+                .padding(.bottom, 4)
             }
             SettingsRowDivider()
             SettingsRow("Throttle Hosts", subtitle: "Comma-separated; empty applies to every host.") {
@@ -176,6 +213,14 @@ struct LocalProxySettingsSection: View {
 
     private var headerSummary: String {
         "Override request headers before they reach the origin."
+    }
+
+    private func addBreakpoint() {
+        let pattern = breakpointText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !pattern.isEmpty else { return }
+        settings.breakpoints.append(LocalProxySettings.BreakpointRule(pattern: pattern))
+        breakpointText = ""
+        persist()
     }
 
     private func persist() {

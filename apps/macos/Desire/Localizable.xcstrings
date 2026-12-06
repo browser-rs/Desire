@@ -129666,6 +129666,50 @@
           }
         }
       }
+    },
+    "Breakpoint Rules":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Breakpoint Rules"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"断点规则"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"斷點規則"
+          }
+        }
+      }
+    },
+    "Pause HTTPS requests whose URL contains the text; decide in the inspector or with the agent.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Pause HTTPS requests whose URL contains the text; decide in the inspector or with the agent."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"URL 包含这段文字时挂起 HTTPS 请求；在检查器或让 Agent 决定。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"URL 包含這段文字時暫停 HTTPS 請求；在檢查器或讓 Agent 決定。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

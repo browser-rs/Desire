@@ -7,10 +7,10 @@
 > **核实先于规划**：本轮剔除两个过时候选——"地址栏没有候选下拉"（`SelectedTabContent.swift:747`
 > 已有下拉）与"媒体键没接"（`Browsing/MediaKeyRouter.swift` 已接 playPause/next/previous）。
 
-> **状态（2026-12-07）**：12/12 已实现（件 12 MCP OAuth `9a834900`）。定向检查全绿：
-> harness 5156/0、tools 61/61、mcp-oauth 18/18、network 27/27、download-resume 8/8、
-> 本地化 5999 键三语齐全、What's New 0.8.99 条目已过闸。待发版闸门（190 全量、
-> agent-eval、perf-probe、Release clean）与用户目测。
+> **状态（2026-12-07）**：已发版（`9119a2b0` / 构建 639 / tag `v0.8.99`；云端 run
+> [47701239241](https://github.com/browser-rs/Desire/actions/runs/47701239241) 四作业全绿）。
+> 最终闸门：harness 5156/0、190 全量 191/191、agent-eval 186/186、perf-probe 7/7
+> （冷启动 400ms）、Release clean 零警告；真实差量 5.9 / 6.6MB。
 
 ## 已审定（2026-12-07）
 

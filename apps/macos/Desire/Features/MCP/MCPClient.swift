@@ -67,12 +67,12 @@ struct MCPConnection {
             notification: false
         )
         guard let result = response.resultObject else { throw MCPError.badResponse }
+        let parsed = MCPContentCore.parse(content: result["content"],
+                                          structured: result["structuredContent"])
         if (result["isError"] as? Bool) == true {
-            let text = Self.text(fromContent: result["content"])
-            throw MCPError.rpc(text.isEmpty ? "Tool reported an error" : text)
+            throw MCPError.rpc(parsed.text.isEmpty ? "Tool reported an error" : parsed.text)
         }
-        let text = Self.text(fromContent: result["content"])
-        return text.isEmpty ? "(empty result)" : text
+        return MCPContentCore.encode(parsed)
     }
 
     // MARK: - Transport
@@ -209,7 +209,6 @@ struct MCPConnection {
     }
 
     static func text(fromContent content: Any?) -> String {
-        guard let items = content as? [[String: Any]] else { return "" }
-        return items.compactMap { $0["text"] as? String }.joined(separator: "\n")
+        MCPContentCore.parse(content: content).text
     }
 }

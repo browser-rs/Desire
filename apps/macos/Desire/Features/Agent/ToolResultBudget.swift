@@ -32,7 +32,8 @@ nonisolated enum ToolResultBudget {
         // 图片结果（dataURI）不走文本预算：它由 vision 通道按图编码，
         // 截断 base64 会直接毁掉图片（模型解码失败——v0.8.55 批 1 修复，
         // 此前 screenshot 的 base64 一律被 24k 砍断）。
-        guard !ToolResultDispatch.isImage(result) else { return result }
+        guard !ToolResultDispatch.isImage(result),
+              !MCPContentCore.isEnvelope(result) else { return result }
         let limit = budget(for: tool)
         guard result.count > limit else { return result }
         let omitted = result.count - limit

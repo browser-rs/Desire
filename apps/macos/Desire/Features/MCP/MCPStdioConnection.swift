@@ -181,12 +181,12 @@ final class MCPStdioConnection {
             params: ["name": name, "arguments": arguments],
             timeout: callTimeout
         )
+        let parsed = MCPContentCore.parse(content: result["content"],
+                                          structured: result["structuredContent"])
         if (result["isError"] as? Bool) == true {
-            let text = MCPConnection.text(fromContent: result["content"])
-            throw MCPError.rpc(text.isEmpty ? "Tool reported an error" : text)
+            throw MCPError.rpc(parsed.text.isEmpty ? "Tool reported an error" : parsed.text)
         }
-        let text = MCPConnection.text(fromContent: result["content"])
-        return text.isEmpty ? "(empty result)" : text
+        return MCPContentCore.encode(parsed)
     }
 
     // MARK: - JSON-RPC over lines

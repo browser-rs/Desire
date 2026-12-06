@@ -1523,12 +1523,9 @@ class AgentSessionStore: ObservableObject {
         messages.append(AgentMessage(role: .assistant, content: nil, toolCalls: [call]))
         let startedAt = Date()
         let result = await toolProvider.execute(call, in: activeWebView ?? WKWebView())
-        messages.append(AgentMessage(
-            role: .tool,
-            content: SecretRedactor.redact(result, knownKeys: preference.secretsForRedaction()),
-            toolCallId: call.id,
-            toolName: call.function.name,
-            toolDurationMs: Date().timeIntervalSince(startedAt) * 1000))
+        messages.append(makeToolMessage(
+            result: result, callID: call.id, toolName: call.function.name,
+            durationMs: Date().timeIntervalSince(startedAt) * 1000))
         saveCurrentConversation()
 
         if continueTurn {
@@ -2869,12 +2866,9 @@ class AgentSessionStore: ObservableObject {
                 let startedAt = Date()
                 let result = await toolProvider.execute(tc, in: activeWebView ?? WKWebView())
                 guard isCurrentTurn(turnID), !isCancelled, !Task.isCancelled else { return }
-                messages.append(AgentMessage(
-                    role: .tool,
-                    content: SecretRedactor.redact(result, knownKeys: preference.secretsForRedaction()),
-                    toolCallId: tc.id,
-                    toolName: call.name,
-                    toolDurationMs: Date().timeIntervalSince(startedAt) * 1000))
+                messages.append(makeToolMessage(
+                    result: result, callID: tc.id, toolName: call.name,
+                    durationMs: Date().timeIntervalSince(startedAt) * 1000))
                 replayed += 1
             }
             lastResumeReplayedCount = replayed
@@ -3474,21 +3468,13 @@ class AgentSessionStore: ObservableObject {
                 // 单条消息的归属可能合并（这点已知，见 CHANGELOG）。
                 let subUsage = subagentUsage
                 subagentUsage = AgentUsage()
-                messages.append(AgentMessage(
-                    role: .tool,
-                    // **入会话之前**先脱敏：工具最容易把凭据带出来（cat 配置、curl -v 打印
-                    // 请求头…），一旦进了对话就会被落盘、还会被发往模型服务。模型看不到，
-                    // 也就无从复述。
-                    content: SecretRedactor.redact(result, knownKeys: preference.secretsForRedaction()),
-                    toolCallId: tc.id,
-                    toolName: tc.function.name,
-                    // 耗时记在这条工具消息上：轨迹导出要用，而它是唯一派不出来的一项。
-                    toolDurationMs: Date().timeIntervalSince(startedAt) * 1000,
-                    // 子代理的 token 同理（它的消息不进会话）——没记模型，
-                    // 查价时由 `usagePrice` 按当前档案兜底。
-                    promptTokens: subUsage.isEmpty ? nil : subUsage.promptTokens,
-                    completionTokens: subUsage.isEmpty ? nil : subUsage.completionTokens
-                ))
+                // **入会话之前**先脱敏：工具最容易把凭据带出来（cat 配置、curl -v 打印
+                // 请求头…），一旦进了对话就会被落盘、还会被发往模型服务。模型看不到，
+                // 也就无从复述。耗时与子代理用量都记在这条工具消息上。
+                messages.append(makeToolMessage(
+                    result: result, callID: tc.id, toolName: tc.function.name,
+                    durationMs: Date().timeIntervalSince(startedAt) * 1000,
+                    subUsage: subUsage))
                 checkpointSave()
             }
             currentAction = nil
@@ -3841,12 +3827,22 @@ class AgentSessionStore: ObservableObject {
                 // 与主循环同款脱敏：子代理被委托的任务（cat 配置/curl -v）可能
                 // 带出凭据——原文发模型后可被复述进中间轮。
                 let redacted = SecretRedactor.redact(result)
-                subMessages.append(AgentMessage(
-                    role: .tool,
-                    content: String(redacted.prefix(8000)),
-                    toolCallId: tc.id,
-                    toolName: tc.function.name
-                ))
+                if let parsed = MCPContentCore.decodeEnvelope(redacted) {
+                    var message = AgentMessage(
+                        role: .tool,
+                        content: String(parsed.text.prefix(8000)),
+                        toolCallId: tc.id,
+                        toolName: tc.function.name)
+                    message.imageDataURIs = parsed.images
+                    subMessages.append(message)
+                } else {
+                    subMessages.append(AgentMessage(
+                        role: .tool,
+                        content: String(redacted.prefix(8000)),
+                        toolCallId: tc.id,
+                        toolName: tc.function.name
+                    ))
+                }
             }
             reportProgress(step: step, tool: nil)
             currentAction = outerAction
@@ -4466,6 +4462,33 @@ class AgentSessionStore: ObservableObject {
         return await toolProvider.execute(call, in: webView)
     }
 
+    /// 工具结果落成消息（v0.8.100）：MCP 富内容信封拆成 content + imageDataURIs，
+    /// 其余结果保持旧路径（脱敏 + 预算/耗时/子代理用量）。
+    private func makeToolMessage(result: String, callID: String, toolName: String,
+                                 durationMs: Double? = nil,
+                                 subUsage: AgentUsage = AgentUsage()) -> AgentMessage {
+        if let parsed = MCPContentCore.decodeEnvelope(result) {
+            var message = AgentMessage(
+                role: .tool,
+                content: SecretRedactor.redact(parsed.text, knownKeys: preference.secretsForRedaction()),
+                toolCallId: callID,
+                toolName: toolName,
+                toolDurationMs: durationMs,
+                promptTokens: subUsage.isEmpty ? nil : subUsage.promptTokens,
+                completionTokens: subUsage.isEmpty ? nil : subUsage.completionTokens)
+            message.imageDataURIs = parsed.images
+            return message
+        }
+        return AgentMessage(
+            role: .tool,
+            content: SecretRedactor.redact(result, knownKeys: preference.secretsForRedaction()),
+            toolCallId: callID,
+            toolName: toolName,
+            toolDurationMs: durationMs,
+            promptTokens: subUsage.isEmpty ? nil : subUsage.promptTokens,
+            completionTokens: subUsage.isEmpty ? nil : subUsage.completionTokens)
+    }
+
     private func runReadonlyBatch(_ calls: [AgentToolCall]) async {
         var denied: [AgentMessage] = []
         var pending: [(call: AgentToolCall, startedAt: Date)] = []
@@ -4529,13 +4552,10 @@ class AgentSessionStore: ObservableObject {
                     result = await toolProvider.execute(entry.call, in: webView)
                 }
             }
-            messages.append(AgentMessage(
-                role: .tool,
-                content: SecretRedactor.redact(result, knownKeys: preference.secretsForRedaction()),
-                toolCallId: entry.call.id,
+            messages.append(makeToolMessage(
+                result: result, callID: entry.call.id,
                 toolName: entry.call.function.name,
-                toolDurationMs: Date().timeIntervalSince(entry.startedAt) * 1000
-            ))
+                durationMs: Date().timeIntervalSince(entry.startedAt) * 1000))
             checkpointSave()
         }
         denied.forEach { messages.append($0) }

@@ -105,10 +105,18 @@ def main():
             '        send({"jsonrpc":"2.0","id":ident,"result":{"tools":[\n'
             '            {"name":"envKeys","description":"environment keys",'
             '"inputSchema":{"type":"object","properties":{}},"annotations":{"readOnlyHint":True}},\n'
+            '            {"name":"picture","description":"returns text + image",'
+            '"inputSchema":{"type":"object","properties":{}},"annotations":{"readOnlyHint":True}},\n'
             '            {"name":"writeThing","description":"writes",'
             '"inputSchema":{"type":"object","properties":{}},"annotations":{"destructiveHint":False}}]}})\n'
             '    elif method == "tools/call":\n'
-            '        send({"jsonrpc":"2.0","id":ident,"result":{"content":[{"type":"text",'
+            '        name = (msg.get("params") or {}).get("name")\n'
+            '        if name == "picture":\n'
+            '            send({"jsonrpc":"2.0","id":ident,"result":{"content":['
+            '{"type":"text","text":"chart"},{"type":"image","mimeType":"image/png","data":"QUJD"}],'
+            '"structuredContent":{"count":1}}})\n'
+            '        else:\n'
+            '            send({"jsonrpc":"2.0","id":ident,"result":{"content":[{"type":"text",'
             '"text":",".join(sorted(os.environ.keys()))}]}})\n'
             '    elif method == "prompts/list":\n'
             '        send({"jsonrpc":"2.0","id":ident,"result":{"prompts":[{"name":"summarize","description":"summarize text"}]}})\n'
@@ -154,6 +162,17 @@ def main():
         check("MCP 注解映射风险",
               risks.get("envKeys") == "readonly" and risks.get("writeThing") == "sideEffect",
               risks)
+        # 富内容（v0.8.100）：text + image 的 results 用 MCPRESULT 信封（消息层拆成
+        # content + imageDataURIs；structuredContent 附在文本里）。
+        picture_tool = next((name for name in (info.get("tools") or [])
+                             if "picture" in name.lower()), None)
+        if picture_tool:
+            text = chain([{"tool": picture_tool}]).get("text", "")
+            check("MCP 富内容：文本+图片+结构化结果",
+                  "MCPRESULT:" in text and "QUJD" in text and "structured" in text,
+                  text[:240])
+        else:
+            check("MCP 富内容：picture 工具可见", False, info.get("tools"))
         call("/mcp/approval", {"name": server_name, "require": True}, timeout=15)
         info = call("/mcp", timeout=15)
         entry = next((item for item in info.get("servers") or []

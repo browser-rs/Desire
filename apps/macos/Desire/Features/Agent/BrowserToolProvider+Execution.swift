@@ -235,7 +235,7 @@ extension BrowserToolProvider {
         // offset/length，转存结果自动回退读文件）或 readFile。此前 24k/48k
         // 一刀切丢尾巴，小说级长文本直接被砍（用户定案：大文件转存 + 按需
         // 检索）。图片结果不走文本预算。
-        if ToolResultDispatch.isImage(result) { return result }
+        if ToolResultDispatch.isImage(result) || MCPContentCore.isEnvelope(result) { return result }
         let budget = ToolResultBudget.budget(for: call.function.name)
         if result.count > budget {
             return ToolResultSpill.spill(

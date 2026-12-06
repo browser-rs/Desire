@@ -18377,6 +18377,52 @@ do {
             clientID: "c", tokenEndpoint: "https://auth.example.com/token")))
     check("OAuth：令牌编解码往返", tokensRoundTrip?.refreshToken == "r"
           && tokensRoundTrip?.tokenEndpoint == "https://auth.example.com/token")
+
+    // MCP 富内容（v0.8.100）：text / image / audio / resource_link / structured。
+    let mcpTextOnly = MCPContentCore.parse(content: [
+        ["type": "text", "text": "hello"],
+        ["type": "text", "text": "world"],
+    ])
+    check("MCP 内容：纯文本拼接", mcpTextOnly.text == "hello\nworld" && mcpTextOnly.images.isEmpty)
+    let mcpWithImage = MCPContentCore.parse(content: [
+        ["type": "text", "text": "chart"],
+        ["type": "image", "mimeType": "image/png", "data": "QUJD"],
+    ])
+    check("MCP 内容：文本 + 图片",
+          mcpWithImage.text == "chart"
+          && mcpWithImage.images == ["data:image/png;base64,QUJD"])
+    let mcpEncoded = MCPContentCore.encode(mcpWithImage)
+    check("MCP 内容：带图结果用信封", mcpEncoded.hasPrefix(MCPContentCore.envelopePrefix))
+    let mcpDecoded = MCPContentCore.decodeEnvelope(mcpEncoded)
+    check("MCP 内容：信封往返", mcpDecoded == mcpWithImage)
+    check("MCP 内容：纯文本不用信封",
+          MCPContentCore.encode(mcpTextOnly) == "hello\nworld"
+          && MCPContentCore.decodeEnvelope("hello") == nil)
+    let mcpAudio = MCPContentCore.parse(content: [
+        ["type": "audio", "mimeType": "audio/wav", "data": "AAAA"],
+    ])
+    check("MCP 内容：音频只记占位", mcpAudio.images.isEmpty && mcpAudio.text.contains("audio/wav"))
+    let mcpLink = MCPContentCore.parse(content: [
+        ["type": "resource_link", "name": "spec", "uri": "file:///tmp/spec.md"],
+    ])
+    check("MCP 内容：资源链接", mcpLink.text.contains("spec") && mcpLink.text.contains("file:///tmp/spec.md"))
+    let mcpStructured = MCPContentCore.parse(
+        content: [["type": "text", "text": "ok"]],
+        structured: ["count": 3])
+    check("MCP 内容：结构化结果附在文本后",
+          mcpStructured.text.contains("structured:") && mcpStructured.text.contains("\"count\""))
+    var mcpCappedImages = MCPContentCore.parse(content: (0..<6).map { _ in
+        ["type": "image", "mimeType": "image/png", "data": "QUJD"]
+    })
+    check("MCP 内容：图片上限 4 张",
+          mcpCappedImages.images.count == 4
+          && mcpCappedImages.text.contains("at most 4 images"))
+    let mcpHuge = String(repeating: "A", count: MCPContentCore.maxImageCharacters + 1)
+    let mcpOversized = MCPContentCore.parse(content: [
+        ["type": "image", "mimeType": "image/png", "data": mcpHuge],
+    ])
+    check("MCP 内容：超大图片被拒",
+          mcpOversized.images.isEmpty && mcpOversized.text.contains("too large"))
 }
 
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块

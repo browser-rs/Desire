@@ -136,7 +136,16 @@ enum AnthropicSSE {
                 ]
                 // 截图工具的结果是 data-URI 图片：tool_result 的 content 支持
                 // 图片块，模型看得到截图（与 OpenAI 路径的 image_url 等价）。
-                if let content = msg.content, content.hasPrefix("data:image/"),
+                if let images = msg.imageDataURIs, !images.isEmpty {
+                    var blocks: [[String: Any]] = [[
+                        "type": "text",
+                        "text": msg.content ?? AgentVisionResult.label(tool: msg.toolName),
+                    ]]
+                    for uri in images {
+                        if let image = encodeImageBlock(uri) { blocks.append(image) }
+                    }
+                    block["content"] = blocks
+                } else if let content = msg.content, content.hasPrefix("data:image/"),
                    let image = encodeImageBlock(content) {
                     block["content"] = [
                         ["type": "text", "text": "Screenshot of the current viewport"],

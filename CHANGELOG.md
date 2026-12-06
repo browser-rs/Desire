@@ -1,3 +1,9 @@
+## [Unreleased]
+### Added
+
+- MCP tools can now return rich content: text alongside up to four images (sent to vision-capable models), structured output, resource links and audio placeholders. Images from MCP servers reach the model the same way screenshots do.
+
+
 ## [v0.8.99] - 2026-12-07
 ### Added
 

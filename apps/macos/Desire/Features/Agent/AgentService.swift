@@ -178,6 +178,16 @@ enum OpenAICompatSSE {
                 parts.append(["type": "image_url", "image_url": ["url": uri]])
             }
             m["content"] = parts
+        } else if msg.role == .tool, let images = msg.imageDataURIs, !images.isEmpty {
+            // MCP 富内容（v0.8.100）：文本 + 一张或多张图一起进 vision。
+            var parts: [[String: Any]] = [[
+                "type": "text",
+                "text": msg.content ?? AgentVisionResult.label(tool: msg.toolName),
+            ]]
+            for uri in images {
+                parts.append(["type": "image_url", "image_url": ["url": uri]])
+            }
+            m["content"] = parts
         } else if msg.role == .tool, let content = msg.content,
            ToolResultDispatch.isImage(content) {
             // 任何 dataURI 工具结果都进 vision（与 AnthropicProvider 同口径）——

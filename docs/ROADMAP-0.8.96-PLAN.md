@@ -382,5 +382,5 @@ Debug clean 零警告。
 | 8 Agent 工具补齐 | `e730aad9` | `getConsoleLogs`（按标签页、级别/文本过滤）、`manageDownloads`（暂停/恢复/移除）、`listWebApps`/`installWebApp`/`openWebApp`/`closeWebApp`、`searchHistory {mode:"semantic"}`；工具 314 → 320，夹具刷新。工具链 E2E **20/20**（安装→列出→打开→关闭、控制台、下载控制失败语义） |
 | 9 GPC 补请求头 | `6da07320` | 主窗口在 preferences 决策里按设置设 `globalPrivacyControlEnabled`（macOS 27+）；应用窗在**创建时**把默认 preferences 带上（只实现新版策略时定位/媒体委托不被调用，实测挂住——保留旧版策略）；弹窗同样在创建时带上；设置文案与桥 `/settings/gpc.header` 更新。site-js E2E **12/12**（文档与子资源都带 `Sec-GPC: 1`，关闭后没有）；应用窗 E2E 27/27 回归 |
 | 测试守卫修复（独立） | 见下 | `e2e_guard.is_installed` 的 marker 带尾斜杠、`process_bundle` 不带——`kill_dev_instances` 会把 `/Applications` 的正式版一起 SIGKILL（2026-12-06 实际发生一次，已修并核对用户基线未变：`aiActiveProfileID` 与钥匙串 212 条） |
-| 10 execution-e2e 按块前台清单 | 见下 | 待 190 实跑结果 |
+| 10 execution-e2e 按块前台清单 | `2d1591b9` + 本批 | 后台实例整轮实跑 **191/191**（`activated: 0`，只有 MUSCLE12 借用前台）——`FOREGROUND_MUSCLES = {12}` 由实测坐实；`run-190.sh` 默认不再激活（`DESIRE_190_ACTIVATE=1` 可回到整段前台）；**踩到的**：MUSCLE8 的 workspace 恢复落在投递会话所在窗口（用户窗口），会换掉 fixture/flaky 标签——MUSCLE9/13 补了「找不到就重开」的兜底，readURL 断言带失败现场；守卫 `is_installed` 的尾斜杠事故另见 `bc39302a` |
 

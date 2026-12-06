@@ -127306,6 +127306,54 @@
           }
         }
       }
+    },
+    "Network Conditions":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"网络条件"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"網路條件"
+          }
+        }
+      }
+    },
+    "Download (KB/s)":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"带宽（KB/s）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"頻寬（KB/s）"
+          }
+        }
+      }
+    },
+    "Latency (ms)":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"延迟（ms）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"延遲（ms）"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

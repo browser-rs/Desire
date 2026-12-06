@@ -10,6 +10,9 @@ struct ResponsiveDesignBar: View {
     @ObservedObject var responsiveStore: ResponsiveDesignStore
     var onScreenshot: (() -> Void)?
     var mediaQueries: [MediaQueryItem]
+    @State private var showCustomNetwork = false
+    @State private var customRate = ""
+    @State private var customLatency = ""
 
     var body: some View {
         HStack(spacing: 12) {
@@ -42,6 +45,9 @@ struct ResponsiveDesignBar: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
+        .sheet(isPresented: $showCustomNetwork) {
+            customNetworkSheet
+        }
     }
 
     /// 竖向分隔线（分组间的视觉边界）。
@@ -221,6 +227,13 @@ struct ResponsiveDesignBar: View {
                     Task { await LocalProxy.shared.apply(preset: preset) }
                 }
             }
+            Divider()
+            Button(String(localized: "Custom…")) {
+                let settings = LocalProxyStore.load()
+                customRate = String(max(1, settings.customBytesPerSecond / 1000))
+                customLatency = String(settings.customLatencyMs)
+                showCustomNetwork = true
+            }
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: "wifi.exclamationmark")
@@ -231,6 +244,44 @@ struct ResponsiveDesignBar: View {
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
+    }
+
+    /// 自定义档：带宽（KB/s）+ 延迟（ms），应用即开启本地代理。
+    private var customNetworkSheet: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(String(localized: "Network Conditions"))
+                .font(.system(size: 14, weight: .semibold))
+            HStack(spacing: 8) {
+                Text(String(localized: "Download (KB/s)"))
+                    .font(.system(size: 12))
+                TextField("500", text: $customRate)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 90)
+            }
+            HStack(spacing: 8) {
+                Text(String(localized: "Latency (ms)"))
+                    .font(.system(size: 12))
+                TextField("100", text: $customLatency)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 90)
+            }
+            HStack {
+                Spacer()
+                Button(String(localized: "Cancel")) { showCustomNetwork = false }
+                Button(String(localized: "Apply")) {
+                    var settings = LocalProxyStore.load()
+                    settings.enabled = true
+                    settings.preset = .custom
+                    settings.customBytesPerSecond = max(0, (Int(customRate) ?? 500) * 1000)
+                    settings.customLatencyMs = max(0, Int(customLatency) ?? 100)
+                    showCustomNetwork = false
+                    Task { await LocalProxy.shared.update(settings) }
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(18)
+        .frame(width: 320)
     }
 
     private func presetLabel(_ preset: LocalProxySettings.Preset) -> String {

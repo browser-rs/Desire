@@ -313,5 +313,63 @@ Rust 依赖（2026-12-06 查过 crates.io 的最近发布时间，都在近三�
 - **已知边界**：回环/内网地址不走 `proxyConfigurations`（WebKit 行为），本地页面节流
   不了；Python 的 urllib 也按系统清单绕过回环，所以 `network` E2E 直接向代理端口发
   absolute-URI 请求来测。UI 的"自定义"档目前只能经桥或设置文件改。
-- **未做**：3b（本地 CA + MITM → 响应 mock / 请求头改写 / URL 级日志），按约定等
-  用户单独点头。
+- **3b 已获批并落地**（本地 CA + MITM → 响应 mock / 请求头改写 / URL 级日志），
+  实现记录见 §10.7。
+
+## 10.7 批 3b 实现记录：HTTPS 检查（本地 CA + TLS 终止）
+
+用户 2026-12-06 同意后落地。默认关闭；开启前必须有本地 CA 并被系统信任。
+
+**形态**
+
+- CA 由 Rust 一次性命令 `mitm-ca` 生成（rcgen，ECDSA P-256），返回
+  `certPem` + `keyPem`；Swift 侧 `MitmCAStore` 把两者存进钥匙串（账号
+  `mitm-ca-v1`，封闭实例走 `FileKeychain`）。**私钥不落盘、不进日志、不经桥返回**。
+- 信任走用户域：`SecTrustSettingsSetTrustSettings(cert, .user, nil)` /
+  `SecTrustSettingsRemoveTrustSettings`，会弹一次系统授权窗——只在设置页按钮
+  或桥 `POST /proxy/mitm/ca {"action":"install"}` 时发生，启动路径零动作。
+- `LocalProxy.reload()` 在 `httpsInspection` 开启且 CA 存在时给 `proxy` 服务加
+  `mitm` 参数（certPem/keyPem/hosts/mocks/requestHeaders）。CA 缺失时照常起
+  代理（节流/规则仍可用），`/proxy/local` 的 `error` 说明原因。
+- MITM 引擎（`crates/ext/proxy/src/mitm.rs`）：CONNECT 回 200 → rustls 服务端
+  用 CA 现签叶证书（SAN 支持 DNS/IP，缓存按 host）→ 读请求头 → mock 命中直接
+  回响应（不连源站）→ 否则改写请求头、作为客户端连源站（系统根 + 可选测试根，
+  ALPN 固定 http/1.1）→ 强制 `Connection: close` 流式回传响应（节流照常生效）。
+- 事件：MITM 连接的 `request` 事件带 `url`（`https://host/path`）与 `mocked`；
+  Swift 记 `urls`（最近 50 条）与 `mocked` 计数，`GET /proxy/local` 可查。
+
+**验收**
+
+- proxy crate **10/10**：新增 `mitm_mocks_and_rewrites_headers_over_tls`——
+  本地 TLS 源站用同一 CA 签证书，rustls 客户端信任 CA 后经 CONNECT：
+  ① 透传响应回得来、源站收到改写后的 `X-Desire-Test: 1`；
+  ② mock 命中返回 `mocked-body` 且源站连接数不变；③ 账本记到该 host。
+- `network` 定向 **15/15**：经桥生成 CA → 用 Python `ssl` 以该 CA 校验代理叶证书
+  → `GET https://example.com/mocked` 命中 mock（example.com 不被解析）
+  → `/proxy/local` 的 `urls`/`mocked` 对上。套件开头断言 `startup.secrets == "file"`，
+  非封闭实例拒绝运行（CA 会写钥匙串）。
+- `sidecar` **36/36**（新增 mitm-ca 契约与生成检查）、harness **5128/0**、
+  本地化 **5933 键**全绿。
+- 信任安装/移除**没有自动化**：系统授权窗必须用户点按；UI 与桥端点都在，
+  由用户目测。
+
+**踩坑（改这块前先读）**
+
+1. **rustls 的 CryptoProvider 不能靠 feature 自动选**：本 crate 原来启用 `ring`，
+   而同一二进制里的 reqwest 启用 `aws-lc-rs`（feature 合并后两个都在），
+   `ClientConfig::builder()` 直接 panic "could not automatically determine the
+   process-level CryptoProvider"。单独跑 proxy 测试时只有 ring，测不出来——
+   是 `cargo test -p desire-ext-proxy -p desire-tools` 一起跑才暴露。现在统一用
+   `aws-lc-rs`（与 reqwest/rcgen 一致），不要再加回 ring。
+2. **叶证书必须带 Authority Key Identifier**：rcgen 的 `IsCa::NoCa` 不写 AKI，
+   rustls 客户端能过，但 OpenSSL（Python ssl）报
+   `Missing Authority Key Identifier` 拒绝握手。`use_authority_key_identifier_extension = true`
+   必须保持。
+3. **TLS 收尾要发 close_notify**：直接 drop `StreamOwned` 会让对端读到
+   "peer closed connection without sending TLS close_notify"（Python 直接抛错）。
+   服务端在 mock/正常两条返回路径都 `send_close_notify()` + flush；测试源站同理。
+4. `SecTrustSettingsCopyTrustSettings` 的第三参在当前 SDK 是
+   `UnsafeMutablePointer<CFArray?>`（不是 `CFTypeRef?`）。
+5. v1 限制（如实标注）：**每个连接只处理一次请求-响应**（转发强制
+   `Connection: close`）；`wss` 升级后的双向流会被断开；只支持 HTTP/1.1
+   （ALPN 固定）；证书固定的应用会失败；信任安装需要用户授权。

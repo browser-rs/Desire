@@ -988,7 +988,9 @@ final class AutomationServer {
         ep("POST", "/sidecar/run", "Run a helper command through the same client the tools use (test aid)", params: ["command:string", "args?:object", "timeoutMs?:number"], example: #"-d '{"command":"ping"}'"#)
         ep("POST", "/sidecar/override", "Point the helper client at another binary (tests; empty path restores the bundled one)", params: ["path:string"], example: #"-d '{"path":"/tmp/desire-tools"}'"#)
         ep("GET", "/proxy/local", "Local proxy status: running, port, requests/blocked counts, per-host byte ledger and the current throttle settings", example: "…/proxy/local")
-        ep("POST", "/proxy/local", "Enable/disable the local proxy and update throttling or host rules (bytesPerSecond implies a custom preset)", params: ["enabled?:bool", "preset?:off|slow3G|fast3G|wifi|custom", "bytesPerSecond?:int", "latencyMs?:int", "blockHosts?:[string]", "allowHosts?:[string]"], example: #"-d '{"enabled":true,"preset":"slow3G"}'"#)
+        ep("POST", "/proxy/local", "Enable/disable the local proxy and update throttling, host rules or HTTPS inspection (mocks and request-header overrides need a trusted local CA)", params: ["enabled?:bool", "preset?:off|slow3G|fast3G|wifi|custom", "bytesPerSecond?:int", "latencyMs?:int", "blockHosts?:[string]", "allowHosts?:[string]", "httpsInspection?:bool", "mitmHosts?:[string]", "mocks?:[{urlContains,status,contentType,body}]", "requestHeaders?:[{name,value}]"], example: #"-d '{"enabled":true,"preset":"slow3G"}'"#)
+        ep("GET", "/proxy/mitm/ca", "Local HTTPS-inspection CA: present, trusted and the certificate PEM (the private key never leaves the Keychain)", example: "…/proxy/mitm/ca")
+        ep("POST", "/proxy/mitm/ca", "Manage the local CA: action generate|install|remove|delete. install/remove touch the user trust settings and show a system authorization prompt", params: ["action:string"], example: #"-d '{"action":"generate"}'"#)
         return eps
     }()
 
@@ -2550,8 +2552,69 @@ case ("GET", "/state"):
                 if let allow = body["allowHosts"] as? [String] {
                     settings.allowHosts = allow
                 }
+                if let inspection = body["httpsInspection"] as? Bool {
+                    settings.httpsInspection = inspection
+                }
+                if let hosts = body["mitmHosts"] as? [String] {
+                    settings.mitmHosts = hosts
+                }
+                if let mocks = body["mocks"] as? [[String: Any]] {
+                    settings.mocks = mocks.map { item in
+                        LocalProxySettings.MockRule(
+                            urlContains: item["urlContains"] as? String ?? "",
+                            status: item["status"] as? Int ?? 200,
+                            contentType: item["contentType"] as? String ?? "application/json",
+                            body: item["body"] as? String ?? ""
+                        )
+                    }
+                }
+                if let headers = body["requestHeaders"] as? [[String: Any]] {
+                    settings.requestHeaders = headers.map { item in
+                        LocalProxySettings.HeaderRule(
+                            name: item["name"] as? String ?? "",
+                            value: item["value"] as? String ?? ""
+                        )
+                    }
+                }
                 await LocalProxy.shared.update(settings)
                 return try Self.json(LocalProxy.shared.status())
+            case ("GET", "/proxy/mitm/ca"):
+                let ca = MitmCAStore.load()
+                let trusted = await Task.detached { MitmCAStore.isTrusted() }.value
+                return try Self.json([
+                    "present": ca != nil,
+                    "trusted": ca != nil && trusted,
+                    "certPem": ca?.certPem ?? "",
+                ])
+            case ("POST", "/proxy/mitm/ca"):
+                switch Self.string(body, "action") ?? "" {
+                case "generate":
+                    do {
+                        let ca = try await MitmCAStore.generate()
+                        return try Self.json(["ok": true, "present": true, "certPem": ca.certPem])
+                    } catch {
+                        return try Self.json(["ok": false, "error": "\(error)"])
+                    }
+                case "install":
+                    let error = await Task.detached { MitmCAStore.installTrust() }.value
+                    let trusted = await Task.detached { MitmCAStore.isTrusted() }.value
+                    if let error {
+                        return try Self.json(["ok": false, "error": error])
+                    }
+                    return try Self.json(["ok": true, "trusted": trusted])
+                case "remove":
+                    let error = await Task.detached { MitmCAStore.removeTrust() }.value
+                    if let error {
+                        return try Self.json(["ok": false, "error": error])
+                    }
+                    return try Self.json(["ok": true, "trusted": false])
+                case "delete":
+                    _ = await Task.detached { MitmCAStore.removeTrust() }.value
+                    MitmCAStore.delete()
+                    return try Self.json(["ok": true, "present": false])
+                default:
+                    return try Self.json(["ok": false, "error": "action must be generate|install|remove|delete"])
+                }
             case ("POST", "/sidecar/override"):
                 // 测试用：把客户端指向别的二进制（空 = 恢复随包的那个）。
                 let path = Self.string(body, "path") ?? ""

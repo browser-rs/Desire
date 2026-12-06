@@ -261,7 +261,7 @@ struct SettingsView: View {
                 videoAdBlocker: videoAdBlocker
             )
         case .network:
-            ProxySettingsSection()
+            NetworkSettingsPage()
         case .autofill:
             FormAutofillSettingsView(store: formAutofillStore)
         case .toolbar:

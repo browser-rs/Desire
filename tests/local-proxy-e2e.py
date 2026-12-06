@@ -8,8 +8,10 @@
 import http.server
 import json
 import os
+import ssl
 import sys
 import socket
+import tempfile
 import threading
 import time
 import urllib.error
@@ -36,9 +38,16 @@ def check(name, ok, detail=""):
 
 def main():
     try:
-        call("/state", timeout=5)
+        state = call("/state", timeout=5)
     except Exception as exc:
         print("app is not running with --automation:", exc)
+        return 2
+    # HTTPS 检查用例会生成 CA 并写进（隔离的）钥匙串：非封闭实例一律不跑，
+    # 免得把测试 CA 写进用户真实钥匙串。
+    startup = state.get("startup") or {}
+    if startup.get("secrets") != "file":
+        print("refusing to run: instance is not hermetic (startup.secrets=%r)"
+              % startup.get("secrets"))
         return 2
 
     body = b"x" * (40 * 1024)
@@ -128,6 +137,55 @@ def main():
         check("WebKit 走本地代理（example.com 被记账并阻断）",
               "example.com" in hosts and status.get("blocked", 0) >= 1,
               (list(hosts), status.get("blocked")))
+
+        # HTTPS 检查（批 3b）：经桥生成 CA；CONNECT 后用该 CA 校验代理签的叶证书，
+        # mock 命中时不碰源站（example.com 不会被解析）。
+        ca = call("/proxy/mitm/ca", {"action": "generate"}, timeout=60)
+        check("生成本地 CA",
+              ca.get("ok") is True
+              and "BEGIN CERTIFICATE" in (ca.get("certPem") or ""), ca.get("error"))
+        ca_dir = tempfile.mkdtemp(prefix="desire-mitm-ca-")
+        ca_path = os.path.join(ca_dir, "mitm-ca.pem")
+        with open(ca_path, "w", encoding="utf-8") as handle:
+            handle.write(ca.get("certPem") or "")
+
+        status, proxy_port = configure({
+            "enabled": True, "preset": "custom", "bytesPerSecond": 0, "latencyMs": 0,
+            "blockHosts": [], "allowHosts": [],
+            "httpsInspection": True, "mitmHosts": ["example.com"],
+            "mocks": [{"urlContains": "/mocked", "status": 200,
+                       "contentType": "text/plain", "body": "mitm-mock-body"}],
+        })
+        check("HTTPS 检查已启用",
+              status.get("running") is True
+              and (status.get("settings") or {}).get("httpsInspection") is True,
+              status.get("error"))
+        try:
+            context = ssl.create_default_context(cafile=ca_path)
+            with socket.create_connection(("127.0.0.1", proxy_port), timeout=15) as raw:
+                raw.sendall(b"CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n")
+                head = b""
+                while b"\r\n\r\n" not in head:
+                    head += raw.recv(1024)
+                check("CONNECT 隧道建立", b"200" in head.split(b"\r\n")[0], head[:80])
+                with context.wrap_socket(raw, server_hostname="example.com") as tls:
+                    tls.sendall(b"GET /mocked HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n")
+                    data = b""
+                    while True:
+                        chunk = tls.recv(65536)
+                        if not chunk:
+                            break
+                        data += chunk
+            check("MITM 返回 mock 正文", b"mitm-mock-body" in data, data[:160])
+        except Exception as error:
+            check("MITM 返回 mock 正文", False, repr(error))
+        time.sleep(0.4)
+        status = call("/proxy/local", timeout=15)
+        check("URL 级日志与 mock 计数",
+              any("https://example.com/mocked" in url for url in (status.get("urls") or []))
+              and status.get("mocked", 0) >= 1,
+              (status.get("urls"), status.get("mocked")))
+        call("/proxy/mitm/ca", {"action": "delete"}, timeout=30)
 
         status, _ = configure({"enabled": False})
         check("关闭后不再运行", status.get("running") is False, status)

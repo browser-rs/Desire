@@ -127354,6 +127354,614 @@
           }
         }
       }
+    },
+    "Local Proxy":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本地代理"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本機代理"
+          }
+        }
+      }
+    },
+    "Enable Local Proxy":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"启用本地代理"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"啟用本機代理"
+          }
+        }
+      }
+    },
+    "Throttle page loads, block hosts and record traffic. Runs a local proxy in front of WebKit; the responsive design bar has quick presets.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"限制页面加载速度、拦截主机并记录流量。在 WebKit 前运行本地代理；响应式设计栏里有快捷预设。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"限制頁面載入速度、攔截主機並記錄流量。在 WebKit 前執行本機代理；回應式設計列中有快速預設。"
+          }
+        }
+      }
+    },
+    "New page loads use it; reload open pages.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"新加载的页面会使用它；已打开的页面需重新加载。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"新載入的頁面會使用它；已開啟的頁面需重新載入。"
+          }
+        }
+      }
+    },
+    "Network Preset":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"网络预设"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"網路預設"
+          }
+        }
+      }
+    },
+    "Bandwidth and latency applied to proxied traffic.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"对经代理的流量施加带宽与延迟。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"對經代理的流量施加頻寬與延遲。"
+          }
+        }
+      }
+    },
+    "Blocked Hosts":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"拦截的主机"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"攔截的主機"
+          }
+        }
+      }
+    },
+    "Comma-separated; subdomains match too.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"逗号分隔；子域同样匹配。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"逗號分隔；子網域同樣符合。"
+          }
+        }
+      }
+    },
+    "Allowed Hosts":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"放行的主机"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"允許的主機"
+          }
+        }
+      }
+    },
+    "When set, only these hosts pass.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"设置后只放行这些主机。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"設定後只允許這些主機。"
+          }
+        }
+      }
+    },
+    "HTTPS Inspection":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"HTTPS 检查"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"HTTPS 檢查"
+          }
+        }
+      }
+    },
+    "Terminate TLS with a local CA to mock responses, override request headers and log URLs. Only use it on devices you control.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"用本地 CA 终止 TLS，以 mock 响应、改写请求头并记录 URL。仅在你控制的设备上使用。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"用本機 CA 終止 TLS，以 mock 回應、改寫請求標頭並記錄 URL。僅在你控制的裝置上使用。"
+          }
+        }
+      }
+    },
+    "Inspect HTTPS":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"检查 HTTPS"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"檢查 HTTPS"
+          }
+        }
+      }
+    },
+    "Apps that pin certificates will fail while this is on.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"开启后，使用证书固定的应用会失败。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"開啟後，使用憑證固定的應用程式會失敗。"
+          }
+        }
+      }
+    },
+    "Local CA":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本地 CA"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本機 CA"
+          }
+        }
+      }
+    },
+    "Create CA":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"创建 CA"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"建立 CA"
+          }
+        }
+      }
+    },
+    "Trust…":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"信任…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"信任…"
+          }
+        }
+      }
+    },
+    "Remove Trust":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"移除信任"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"移除信任"
+          }
+        }
+      }
+    },
+    "Inspect Hosts":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"检查的主机"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"檢查的主機"
+          }
+        }
+      }
+    },
+    "Comma-separated; empty inspects every host.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"逗号分隔；留空则检查所有主机。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"逗號分隔；留空則檢查所有主機。"
+          }
+        }
+      }
+    },
+    "Response Mocks":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"响应 mock"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"回應 mock"
+          }
+        }
+      }
+    },
+    "Working…":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"处理中…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"處理中…"
+          }
+        }
+      }
+    },
+    "Not created. Create one, then trust it in the system.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"尚未创建。先创建一个，再在系统中信任它。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"尚未建立。先建立一個，再在系統中信任它。"
+          }
+        }
+      }
+    },
+    "Trusted for this user.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已对当前用户信任。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已對目前使用者信任。"
+          }
+        }
+      }
+    },
+    "Created, but not trusted yet.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已创建，但尚未信任。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已建立，但尚未信任。"
+          }
+        }
+      }
+    },
+    "Match requests by URL and answer without hitting the origin.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"按 URL 匹配请求，直接返回而不访问源站。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"依 URL 比對請求，直接回應而不連線來源站。"
+          }
+        }
+      }
+    },
+    "Override request headers before they reach the origin.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"在请求到达源站前改写请求头。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"在請求抵達來源站前改寫請求標頭。"
+          }
+        }
+      }
+    },
+    "Create and trust the local CA first.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"请先创建并信任本地 CA。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"請先建立並信任本機 CA。"
+          }
+        }
+      }
+    },
+    "Local CA created. Trust it to start inspecting.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本地 CA 已创建。信任后即可开始检查。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本機 CA 已建立。信任後即可開始檢查。"
+          }
+        }
+      }
+    },
+    "Local CA trusted.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本地 CA 已信任。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本機 CA 已信任。"
+          }
+        }
+      }
+    },
+    "Trust removed.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已移除信任。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已移除信任。"
+          }
+        }
+      }
+    },
+    "Local CA deleted.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本地 CA 已删除。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本機 CA 已刪除。"
+          }
+        }
+      }
+    },
+    "The private key stays in the Keychain. Remove trust when you are done inspecting.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"私钥保存在钥匙串中。检查结束后请移除信任。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"私鑰儲存在鑰匙圈中。檢查結束後請移除信任。"
+          }
+        }
+      }
+    },
+    "URL contains":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"URL 包含"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"URL 包含"
+          }
+        }
+      }
+    },
+    "Content-Type":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Content-Type"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Content-Type"
+          }
+        }
+      }
+    },
+    "Request Header Overrides":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"请求头改写"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"請求標頭改寫"
+          }
+        }
+      }
+    },
+    "Header name":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"请求头名称"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"請求標頭名稱"
+          }
+        }
+      }
+    },
+    "Header value":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"请求头值"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"請求標頭值"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

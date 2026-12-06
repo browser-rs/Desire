@@ -21,6 +21,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use desire_ext::{Context, Effect, EventSink, ExtError, Extension, Mode, Spec};
 use serde_json::{Value, json};
 
+pub mod mitm;
+
 pub struct Proxy;
 
 impl Extension for Proxy {
@@ -52,6 +54,18 @@ impl Extension for Proxy {
             "properties": {
               "blockHosts": {"type": "array", "items": {"type": "string"}},
               "allowHosts": {"type": "array", "items": {"type": "string"}}
+            }
+          },
+          "mitm": {
+            "type": "object",
+            "description": "HTTPS inspection (3b): local CA terminates TLS for matching hosts; supports response mocks, request header overrides and URL-level logging",
+            "properties": {
+              "certPem": {"type": "string"},
+              "keyPem": {"type": "string"},
+              "hosts": {"type": "array", "items": {"type": "string"}},
+              "mocks": {"type": "array", "items": {"type": "object"}},
+              "requestHeaders": {"type": "array", "items": {"type": "object"}},
+              "upstreamCaPem": {"type": "string"}
             }
           }
         }
@@ -100,6 +114,26 @@ impl Extension for Proxy {
     server.stop();
     drain_events(&event_rx, events);
     Ok(json!({"stopped": true, "stats": server.stats()}))
+  }
+}
+
+/// 生成本地 MITM CA（一次性）：证书与私钥交给 Swift 存钥匙串。
+pub struct MitmCa;
+
+impl Extension for MitmCa {
+  fn spec(&self) -> Spec {
+    Spec {
+      name: "mitm-ca",
+      summary: "Generate a local CA (certPem + keyPem) used for HTTPS inspection. Store the key in the Keychain; never log it.",
+      params: json!({"type": "object", "properties": {}}),
+      effect: Effect::Writes,
+      mode: Mode::OneShot,
+    }
+  }
+
+  fn call(&self, _ctx: &Context, _args: Value) -> Result<Value, ExtError> {
+    let (cert_pem, key_pem) = mitm::generate_ca().map_err(ExtError::Failed)?;
+    Ok(json!({"certPem": cert_pem, "keyPem": key_pem}))
   }
 }
 
@@ -165,6 +199,7 @@ struct Config {
   upstream: Option<Upstream>,
   throttle: Throttle,
   rules: Rules,
+  mitm: Option<mitm::MitmConfig>,
 }
 
 impl Config {
@@ -207,6 +242,7 @@ impl Config {
       upstream,
       throttle,
       rules,
+      mitm: args.get("mitm").and_then(mitm::MitmConfig::from_json),
     })
   }
 }
@@ -247,6 +283,10 @@ impl ProxyServer {
       .local_addr()
       .map_err(|error| ExtError::Failed(format!("addr: {error}")))?
       .port();
+    let mitm = config
+      .mitm
+      .clone()
+      .map(|value| Arc::new(mitm::Mitm::new(value)));
     let config = Arc::new(RwLock::new(config));
     let ledger: Arc<Mutex<HashMap<String, u64>>> = Arc::new(Mutex::new(HashMap::new()));
     let connections = Arc::new(AtomicU64::new(0));
@@ -255,6 +295,7 @@ impl ProxyServer {
 
     let accept_thread = {
       let config = config.clone();
+      let mitm = mitm.clone();
       let ledger = ledger.clone();
       let connections = connections.clone();
       let blocked = blocked.clone();
@@ -270,6 +311,7 @@ impl ProxyServer {
                 continue;
               }
               let config = config.clone();
+              let mitm = mitm.clone();
               let ledger = ledger.clone();
               let connections = connections.clone();
               let blocked = blocked.clone();
@@ -279,6 +321,7 @@ impl ProxyServer {
                 if let Err(error) = handle_connection(
                   stream,
                   config,
+                  mitm,
                   ledger,
                   connections,
                   blocked,
@@ -361,9 +404,11 @@ impl Drop for ProxyServer {
 
 // MARK: - 连接处理
 
+#[allow(clippy::too_many_arguments)]
 fn handle_connection(
   mut client: TcpStream,
   config: Arc<RwLock<Config>>,
+  mitm: Option<Arc<mitm::Mitm>>,
   ledger: Arc<Mutex<HashMap<String, u64>>>,
   connections: Arc<AtomicU64>,
   blocked: Arc<AtomicU64>,
@@ -446,6 +491,8 @@ fn handle_connection(
       started,
       Ok((0, 0)),
       true,
+      None,
+      false,
     );
     return Ok(());
   }
@@ -458,7 +505,17 @@ fn handle_connection(
         Ok(stream) => stream,
         Err(error) => {
           write_status(&mut client, 502, &format!("Cannot reach {host}:{port}"))?;
-          record(&ledger, &events, &host, "http", started, Ok((0, 0)), false);
+          record(
+            &ledger,
+            &events,
+            &host,
+            "http",
+            started,
+            Ok((0, 0)),
+            false,
+            None,
+            false,
+          );
           return Err(error);
         }
       };
@@ -466,10 +523,44 @@ fn handle_connection(
       write_limited(&mut upstream_stream, payload.as_bytes(), &limiter)?;
       connections.fetch_add(1, Ordering::SeqCst);
       let result = relay(client, upstream_stream, &throttle);
-      record(&ledger, &events, &host, "http", started, result, false);
+      record(
+        &ledger, &events, &host, "http", started, result, false, None, false,
+      );
       Ok(())
     }
     Target::Connect => {
+      if let Some(mitm) = mitm.filter(|value| value.intercepts(&host)) {
+        match mitm::handle(client, &host, port, &mitm, throttle.bytes_per_second) {
+          Ok(result) => {
+            record(
+              &ledger,
+              &events,
+              &host,
+              "mitm",
+              started,
+              Ok((result.bytes_in, result.bytes_out)),
+              false,
+              result.url.as_deref(),
+              result.mocked,
+            );
+          }
+          Err(error) => {
+            record(
+              &ledger,
+              &events,
+              &host,
+              "mitm",
+              started,
+              Ok((0, 0)),
+              false,
+              None,
+              false,
+            );
+            return Err(error);
+          }
+        }
+        return Ok(());
+      }
       let upstream_stream = match connect_target(upstream.as_ref(), &host, port) {
         Ok(stream) => stream,
         Err(error) => {
@@ -482,6 +573,8 @@ fn handle_connection(
             started,
             Ok((0, 0)),
             false,
+            None,
+            false,
           );
           return Err(error);
         }
@@ -489,7 +582,9 @@ fn handle_connection(
       connections.fetch_add(1, Ordering::SeqCst);
       client.write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")?;
       let result = relay(client, upstream_stream, &throttle);
-      record(&ledger, &events, &host, "connect", started, result, false);
+      record(
+        &ledger, &events, &host, "connect", started, result, false, None, false,
+      );
       if shutdown.load(Ordering::SeqCst) {
         return Ok(());
       }
@@ -498,6 +593,7 @@ fn handle_connection(
   }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn record(
   ledger: &Arc<Mutex<HashMap<String, u64>>>,
   events: &Sender<Value>,
@@ -506,22 +602,28 @@ fn record(
   started: Instant,
   result: io::Result<(u64, u64)>,
   blocked: bool,
+  url: Option<&str>,
+  mocked: bool,
 ) {
   let (bytes_in, bytes_out) = result.unwrap_or((0, 0));
   if let Ok(mut ledger) = ledger.lock() {
     *ledger.entry(host.to_string()).or_insert(0) += bytes_in + bytes_out;
   }
-  let _ = events.send(json!({
-    "event": "request",
-    "data": {
-      "host": host,
-      "kind": kind,
-      "bytesIn": bytes_in,
-      "bytesOut": bytes_out,
-      "ms": started.elapsed().as_millis() as u64,
-      "blocked": blocked,
-    }
-  }));
+  let mut data = json!({
+    "host": host,
+    "kind": kind,
+    "bytesIn": bytes_in,
+    "bytesOut": bytes_out,
+    "ms": started.elapsed().as_millis() as u64,
+    "blocked": blocked,
+  });
+  if let Some(url) = url {
+    data["url"] = json!(url);
+  }
+  if mocked {
+    data["mocked"] = json!(true);
+  }
+  let _ = events.send(json!({"event": "request", "data": data}));
 }
 
 fn read_head(stream: &mut TcpStream) -> io::Result<String> {
@@ -650,8 +752,12 @@ struct Limiter {
 
 impl Limiter {
   fn new(throttle: &Throttle) -> Self {
+    Self::from_rate(throttle.bytes_per_second)
+  }
+
+  pub(crate) fn from_rate(rate: u64) -> Self {
     Self {
-      rate: throttle.bytes_per_second as f64,
+      rate: rate as f64,
       allowance: 0.0,
       last: Instant::now(),
     }
@@ -789,6 +895,7 @@ mod tests {
       upstream: None,
       throttle,
       rules,
+      mitm: None,
     }
   }
 

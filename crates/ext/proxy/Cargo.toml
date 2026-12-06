@@ -9,3 +9,7 @@ description = "Local HTTP/CONNECT proxy with byte throttling, host rules and a t
 desire-ext = { path = "../core" }
 serde = { workspace = true }
 serde_json = { workspace = true }
+rustls = { version = "0.23", default-features = false, features = ["std", "aws-lc-rs", "tls12"] }
+rustls-native-certs = "0.8"
+rustls-pemfile = "2"
+rcgen = { version = "0.14", features = ["pem", "x509-parser"] }

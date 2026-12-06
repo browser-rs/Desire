@@ -2248,11 +2248,20 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   HTTP 都按字节节流（令牌桶 + 延迟/抖动）、按主机阻断/放行、按 host 记账；用户自己的
   HTTP/SOCKS5 代理作为上游。入口：响应式栏"网络条件"（Off / Slow 3G / Fast 3G /
   Wi-Fi / 自定义…）与桥 `GET|POST /proxy/local`。**回环/内网地址不走
-  `proxyConfigurations`**（WebKit 行为），本地页面节流不了；3b（本地 CA + MITM →
-  响应 mock / 请求头改写）**未做，需用户单独点头**。
+  `proxyConfigurations`**（WebKit 行为），本地页面节流不了。
+- **HTTPS 检查（批 3b，默认关）**：`mitm-ca` 一次性命令生成 CA（私钥只进钥匙串，
+  账号 `mitm-ca-v1`）；`proxy` 的 `mitm` 参数做 TLS 终止 → 响应 mock / 请求头改写 /
+  URL 级事件。信任安装/移除走 `SecTrustSettingsSetTrustSettings(.user)`，**会弹系统
+  授权窗**，只在用户点按设置页按钮或桥 `POST /proxy/mitm/ca` 时发生。设置 › 网络有
+  Local Proxy 分区；桥 `GET/POST /proxy/mitm/ca`、`/proxy/local` 增
+  `httpsInspection`/`mitmHosts`/`mocks`/`requestHeaders` 与 `urls`/`mocked`。
+  三条实测坑（详见 docs/RUST-TOOLS-DESIGN.md §10.7）：rustls 在本二进制里必须用
+  **aws-lc-rs**（reqwest 已启用，再加 ring 会双 provider panic）；叶证书必须带
+  **AKI**（OpenSSL 才认）；TLS 收尾必须 `send_close_notify()`。`network` 套件开头
+  断言 `startup.secrets == "file"`，非封闭实例拒绝跑（会写钥匙串）。
 - **两个实测坑**：① `FileHandle.read(upToCount:)` 会等凑满 count 或 EOF——读长驻
   服务的输出必须用 `read(2)`（否则日志攒到进程退出才到）；② `Process.terminationStatus`
   在进程还活着时读会抛 `NSInvalidArgumentException` 直接杀应用（崩溃报告实测），
   先判 `isRunning`。
-- 验证入口：`bash tests/run-targeted.sh --no-activate sidecar`（33+ 项）、
-  `… tools`（42 项）、`… network`（9 项）。
+- 验证入口：`bash tests/run-targeted.sh --no-activate sidecar`（36 项）、
+  `… tools`（42 项）、`… network`（15 项）。

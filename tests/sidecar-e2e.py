@@ -63,10 +63,21 @@ def main():
           and run.get("effect") == "writes", run.get("params"))
     proxy = commands.get("proxy") or {}
     proxy_params = proxy.get("params") or {}
-    check("契约：proxy 是长驻服务、参数含节流与规则",
+    check("契约：proxy 是长驻服务、参数含节流、规则与 MITM",
           proxy.get("mode") == "service"
-          and {"throttle", "rules", "upstream"} <= set((proxy_params.get("properties") or {}).keys()),
+          and {"throttle", "rules", "upstream", "mitm"} <= set((proxy_params.get("properties") or {}).keys()),
           (proxy.get("mode"), proxy_params.get("properties")))
+    mitm_ca = commands.get("mitm-ca") or {}
+    check("契约：mitm-ca 是一次性写命令",
+          mitm_ca.get("mode") == "oneshot" and mitm_ca.get("effect") == "writes", mitm_ca)
+    code, out, _ = run_binary([], '{"protocol":1,"command":"mitm-ca","args":{},"timeoutMs":10000}\n')
+    lines = [json.loads(line) for line in out.splitlines() if line.strip()]
+    generated = (lines[-1].get("result") or {}) if lines else {}
+    check("mitm-ca 生成证书与私钥",
+          code == 0
+          and (generated.get("certPem") or "").startswith("-----BEGIN CERTIFICATE-----")
+          and (generated.get("keyPem") or "").startswith("-----BEGIN PRIVATE KEY-----"),
+          (code, out[:120]))
     fetch = commands.get("fetch") or {}
     document = commands.get("document") or {}
     check("契约：fetch 要求 url、只读",

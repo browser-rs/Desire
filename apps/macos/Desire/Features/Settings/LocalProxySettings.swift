@@ -1,9 +1,9 @@
 import Foundation
 
-/// 本地代理（批 3a）的设置：节流预设 + 主机规则。
+/// 本地代理（批 3a/3b）的设置：节流预设 + 主机规则 + HTTPS 检查。
 ///
 /// 只描述"要什么"；真正跑代理的是 Rust 扩展 `desire-tools proxy`（`LocalProxy` 控制）。
-/// 纯逻辑，harness 可测。
+/// 纯逻辑（不碰钥匙串 / Security），harness 可测。
 nonisolated struct LocalProxySettings: Codable, Equatable {
     enum Preset: String, Codable, CaseIterable {
         case off
@@ -33,12 +33,71 @@ nonisolated struct LocalProxySettings: Codable, Equatable {
         }
     }
 
+    /// HTTPS 检查的响应 mock（URL 包含即命中；不碰源站）。
+    struct MockRule: Codable, Equatable, Identifiable {
+        var id = UUID()
+        var urlContains: String = ""
+        var status: Int = 200
+        var contentType: String = "application/json"
+        var body: String = ""
+    }
+
+    /// HTTPS 检查的请求头覆盖（同名覆盖，不存在则追加）。
+    struct HeaderRule: Codable, Equatable, Identifiable {
+        var id = UUID()
+        var name: String = ""
+        var value: String = ""
+    }
+
     var enabled: Bool = false
     var preset: Preset = .off
     var customBytesPerSecond: Int = 500_000
     var customLatencyMs: Int = 100
     var blockHosts: [String] = []
     var allowHosts: [String] = []
+    /// HTTPS 检查（MITM）：默认关；开启前必须有本地 CA 并被系统信任。
+    var httpsInspection: Bool = false
+    /// 只检查这些主机（空 = 全部）。
+    var mitmHosts: [String] = []
+    var mocks: [MockRule] = []
+    var requestHeaders: [HeaderRule] = []
+
+    init(enabled: Bool = false,
+         preset: Preset = .off,
+         customBytesPerSecond: Int = 500_000,
+         customLatencyMs: Int = 100,
+         blockHosts: [String] = [],
+         allowHosts: [String] = [],
+         httpsInspection: Bool = false,
+         mitmHosts: [String] = [],
+         mocks: [MockRule] = [],
+         requestHeaders: [HeaderRule] = []) {
+        self.enabled = enabled
+        self.preset = preset
+        self.customBytesPerSecond = customBytesPerSecond
+        self.customLatencyMs = customLatencyMs
+        self.blockHosts = blockHosts
+        self.allowHosts = allowHosts
+        self.httpsInspection = httpsInspection
+        self.mitmHosts = mitmHosts
+        self.mocks = mocks
+        self.requestHeaders = requestHeaders
+    }
+
+    /// 旧版本存下的 JSON 没有 3b 的键——缺的键按默认值补，别让整份设置解码失败。
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
+        preset = try container.decodeIfPresent(Preset.self, forKey: .preset) ?? .off
+        customBytesPerSecond = try container.decodeIfPresent(Int.self, forKey: .customBytesPerSecond) ?? 500_000
+        customLatencyMs = try container.decodeIfPresent(Int.self, forKey: .customLatencyMs) ?? 100
+        blockHosts = try container.decodeIfPresent([String].self, forKey: .blockHosts) ?? []
+        allowHosts = try container.decodeIfPresent([String].self, forKey: .allowHosts) ?? []
+        httpsInspection = try container.decodeIfPresent(Bool.self, forKey: .httpsInspection) ?? false
+        mitmHosts = try container.decodeIfPresent([String].self, forKey: .mitmHosts) ?? []
+        mocks = try container.decodeIfPresent([MockRule].self, forKey: .mocks) ?? []
+        requestHeaders = try container.decodeIfPresent([HeaderRule].self, forKey: .requestHeaders) ?? []
+    }
 
     var bytesPerSecond: Int {
         preset == .custom ? max(0, customBytesPerSecond) : preset.bytesPerSecond
@@ -51,7 +110,7 @@ nonisolated struct LocalProxySettings: Codable, Equatable {
     /// 要真的跑代理：开启且选了非 off 的档位。
     var isActive: Bool { enabled && preset != .off }
 
-    /// 传给 `desire-tools proxy` 的参数（不含上游——上游由调用方按用户代理设置补）。
+    /// 传给 `desire-tools proxy` 的参数（不含上游与 MITM——那两项由调用方补）。
     var payload: [String: Any] {
         var payload: [String: Any] = [
             "throttle": ["bytesPerSecond": bytesPerSecond, "latencyMs": latencyMs],
@@ -60,6 +119,30 @@ nonisolated struct LocalProxySettings: Codable, Equatable {
             payload["rules"] = ["blockHosts": blockHosts, "allowHosts": allowHosts]
         }
         return payload
+    }
+
+    /// HTTPS 检查参数（CA 由调用方从钥匙串取）。
+    func mitmPayload(certPem: String, keyPem: String) -> [String: Any] {
+        var mitm: [String: Any] = ["certPem": certPem, "keyPem": keyPem]
+        if !mitmHosts.isEmpty {
+            mitm["hosts"] = mitmHosts
+        }
+        if !mocks.isEmpty {
+            mitm["mocks"] = mocks.map { rule in
+                [
+                    "urlContains": rule.urlContains,
+                    "status": rule.status,
+                    "contentType": rule.contentType,
+                    "body": rule.body,
+                ]
+            }
+        }
+        if !requestHeaders.isEmpty {
+            mitm["requestHeaders"] = requestHeaders.map { rule in
+                ["name": rule.name, "value": rule.value]
+            }
+        }
+        return mitm
     }
 }
 

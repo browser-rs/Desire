@@ -18189,6 +18189,28 @@ do {
           (payload["throttle"] as? [String: Int])?["bytesPerSecond"] == 123_456
           && ((payload["rules"] as? [String: [String]])?["blockHosts"] ?? []).contains("ads.example.com"))
     check("本地代理：off 档不生效", !LocalProxySettings().isActive)
+    let legacyJSON = #"{"enabled":true,"preset":"slow3G","customBytesPerSecond":500000,"customLatencyMs":100,"blockHosts":[],"allowHosts":[]}"#
+    let migrated = try? JSONDecoder().decode(LocalProxySettings.self,
+                                             from: Data(legacyJSON.utf8))
+    check("本地代理：旧设置解码保留原值、3b 新键取默认",
+          migrated?.enabled == true && migrated?.preset == .slow3G
+          && migrated?.httpsInspection == false && migrated?.mocks.isEmpty == true)
+    var mitm = LocalProxySettings()
+    mitm.httpsInspection = true
+    mitm.mitmHosts = ["api.example.com"]
+    mitm.mocks = [LocalProxySettings.MockRule(urlContains: "/v1/user", status: 201,
+                                              contentType: "application/json", body: "{}")]
+    mitm.requestHeaders = [LocalProxySettings.HeaderRule(name: "X-Test", value: "1")]
+    let mitmPayload = mitm.mitmPayload(certPem: "CERT", keyPem: "KEY")
+    let mocks = mitmPayload["mocks"] as? [[String: Any]] ?? []
+    let headers = mitmPayload["requestHeaders"] as? [[String: Any]] ?? []
+    check("HTTPS 检查：参数含 CA、主机、mock 与请求头",
+          mitmPayload["certPem"] as? String == "CERT"
+          && mitmPayload["keyPem"] as? String == "KEY"
+          && (mitmPayload["hosts"] as? [String]) == ["api.example.com"]
+          && mocks.first?["urlContains"] as? String == "/v1/user"
+          && mocks.first?["status"] as? Int == 201
+          && headers.first?["name"] as? String == "X-Test")
     let decoded = try? JSONDecoder().decode(LocalProxySettings.self,
                                             from: JSONEncoder().encode(custom))
     check("本地代理：编解码往返", decoded == custom)

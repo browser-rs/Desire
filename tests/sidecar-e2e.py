@@ -55,8 +55,14 @@ def main():
     check("info 握手", code == 0 and info.get("protocol") == 1, out[:200])
     commands = {command.get("name"): command for command in info.get("commands", [])}
     check("info 列出内置 ping", "ping" in commands, sorted(commands))
-    check("info 列出 fetch / document / run",
-          all(name in commands for name in ("fetch", "document", "run")), sorted(commands))
+    check("info 列出 fetch / document / run / download",
+          all(name in commands for name in ("fetch", "document", "run", "download")),
+          sorted(commands))
+    download = commands.get("download") or {}
+    check("契约：download 是长驻服务、要求 url/path",
+          download.get("mode") == "service"
+          and {"url", "path"} <= set(((download.get("params") or {}).get("required") or [])),
+          (download.get("mode"), download.get("params")))
     run = commands.get("run") or {}
     check("契约：run 要求 tool、可写",
           "tool" in ((run.get("params") or {}).get("required") or [])

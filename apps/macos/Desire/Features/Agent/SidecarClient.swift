@@ -281,7 +281,8 @@ enum SidecarClient {
     /// 启动长驻服务：等第一条 `ready` 事件拿到端口，其余事件交给 `onEvent`。
     static func startService(
         _ command: String, args: [String: Any], timeout: TimeInterval,
-        onEvent: @escaping @Sendable (_ event: String, _ data: [String: Any]) -> Void
+        onEvent: @escaping @Sendable (_ event: String, _ data: [String: Any]) -> Void,
+        onResult: (@Sendable (_ ok: Bool, _ result: [String: Any], _ error: String?) -> Void)? = nil
     ) async throws -> Service {
         guard let binary = binaryURL else {
             throw Failure.unavailable("desire-tools is not in the app bundle")
@@ -335,16 +336,31 @@ enum SidecarClient {
                     case "event":
                         let name = object["event"] as? String ?? "event"
                         let data = object["data"] as? [String: Any] ?? [:]
-                        if name == "ready", let port = data["port"] as? Int {
-                            portBox.resolve(port)
+                        if name == "ready" {
+                            // 端口服务（proxy）消费 ready；无端口的服务（download）
+                            // 把 ready 里的 total/segments 交给调用方。
+                            if let port = data["port"] as? Int {
+                                portBox.resolve(port)
+                            } else {
+                                // 无端口的服务（download）：ready 就是"已启动"，
+                                // 端口记 0，事件照常交给调用方。
+                                portBox.resolve(0)
+                                onEvent(name, data)
+                            }
                         } else {
                             onEvent(name, data)
                         }
                     case "result":
-                        // 服务在 ready 之前就结束了：读回错误信息并停止读。
-                        let error = object["error"] as? [String: Any] ?? [:]
-                        let message = error["message"] as? String ?? "service exited before ready"
-                        portBox.fail(Failure.protocolViolation(message))
+                        // 终态结果：先交给调用方（下载的 sha256/path 在这里），
+                        // 再判断是不是 ready 之前就退出了。
+                        let ok = object["ok"] as? Bool ?? false
+                        let result = object["result"] as? [String: Any] ?? [:]
+                        let message = (object["error"] as? [String: Any])?["message"] as? String
+                        onResult?(ok, result, message)
+                        if !portBox.isResolved {
+                            portBox.fail(Failure.protocolViolation(
+                                message ?? "service exited before ready"))
+                        }
                         return
                     default:
                         break
@@ -387,6 +403,12 @@ enum SidecarClient {
             }
             self.continuation = continuation
             lock.unlock()
+        }
+
+        var isResolved: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return resolved != nil
         }
 
         func resolve(_ port: Int) {

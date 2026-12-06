@@ -19,6 +19,8 @@ struct DownloadItem: Identifiable {
     var startTime: Date = Date()
     var lastUpdateTime: Date = Date()
     var speed: Int64 = 0 // bytes per second
+    /// 下载引擎算出的 SHA-256（Rust 引擎路径；URLSession/WebKit 行为空）。
+    var sha256: String? = nil
     /// 并发上限排队中（v0.7.19）：有意**不动 State 枚举**——排队不是新生命周期
     /// 态（不进 HistoryItem/同步面），只是一个等待标记；传输名额空出即开始。
     var isQueued: Bool = false

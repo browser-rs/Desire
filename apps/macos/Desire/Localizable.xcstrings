@@ -127962,6 +127962,22 @@
           }
         }
       }
+    },
+    "Copy SHA-256":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"复制 SHA-256"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"複製 SHA-256"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

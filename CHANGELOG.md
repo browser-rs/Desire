@@ -10,6 +10,8 @@
 - runCommand's description now states the actual rule: allowlisted binaries run without approval; anything else asks once and is added on approval.
 - Background commands now run through the same supervisor as runCommand: output streams into the job log in full (not just the head and tail), and cancelling a job kills its whole process group.
 - Downloads started outside a webview (scheduled downloads, portable-resume rows) now go through the local proxy when it is running, so network conditions, host rules and the traffic ledger apply to them too; the local proxy endpoint is snapshotted for URLSession and the download session is rebuilt when it starts or stops.
+- New downloads (scheduled and direct URLSession rows) now go through the Rust engine: parallel Range requests, in-place pause/resume, and a SHA-256 recorded on the row (Copy SHA-256 in the row menu; `GET /downloads` exposes it). The helper unavailable or a start failure falls back to URLSession; behind the local proxy the engine uses one connection so throttling stays honest.
+
 
 
 

@@ -210,6 +210,9 @@ async fn transfer(
   events: &mpsc::Sender<Value>,
   state: &Arc<AtomicU8>,
 ) -> Result<Value, ExtError> {
+  // 先报 ready（服务已起来），再探测——单次下载失败（被代理挡下、404…）
+  // 走最终结果，不表现为"服务启动失败"，调用方也就不会因此禁用引擎。
+  emit(events, "ready", json!({"started": true}));
   let client = build_client(spec)?;
   let probe = probe(&client, spec).await?;
   if state.load(Ordering::SeqCst) == CANCEL {
@@ -229,7 +232,7 @@ async fn transfer(
   };
   emit(
     events,
-    "ready",
+    "meta",
     json!({
       "total": total,
       "segments": segments.len(),
@@ -943,12 +946,12 @@ mod tests {
     let result = result.expect("download");
     assert_eq!(fs::read(&path).expect("file"), content);
     assert_eq!(result["segments"].as_u64(), Some(1));
-    let ready = events
+    let meta = events
       .iter()
-      .find(|(name, _)| name == "ready")
+      .find(|(name, _)| name == "meta")
       .map(|(_, data)| data.clone())
-      .expect("ready");
-    assert_eq!(ready["supportsRange"], json!(false));
+      .expect("meta");
+    assert_eq!(meta["supportsRange"], json!(false));
     let _ = fs::remove_dir_all(&dir);
   }
 

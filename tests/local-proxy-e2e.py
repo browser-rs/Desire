@@ -5,6 +5,7 @@
 本套件自己起一个本地 HTTP fixture，用 Python 的 urllib 经代理取它——不联网、不占前台。
 用法：python3 tests/local-proxy-e2e.py
 """
+import hashlib
 import http.server
 import json
 import os
@@ -51,9 +52,29 @@ def main():
         return 2
 
     body = b"x" * (40 * 1024)
+    slow_body = b"z" * (1024 * 1024)
 
     class Fixture(http.server.BaseHTTPRequestHandler):
         def do_GET(self):  # noqa: N802
+            if self.path.endswith("/slow"):
+                range_header = self.headers.get("Range")
+                start, end = 0, len(slow_body) - 1
+                if range_header and range_header.startswith("bytes="):
+                    first, _, last = range_header[6:].partition("-")
+                    start = int(first)
+                    end = min(int(last), len(slow_body) - 1) if last else end
+                chunk = slow_body[start:end + 1]
+                self.send_response(206 if range_header else 200)
+                if range_header:
+                    self.send_header("Content-Range",
+                                     "bytes %d-%d/%d" % (start, end, len(slow_body)))
+                self.send_header("Content-Length", str(len(chunk)))
+                self.end_headers()
+                for piece in [chunk[i:i + 16384] for i in range(0, len(chunk), 16384)]:
+                    self.wfile.write(piece)
+                    self.wfile.flush()
+                    time.sleep(0.03)
+                return
             self.send_response(200)
             self.send_header("Content-Type", "text/plain")
             self.send_header("Content-Length", str(len(body)))
@@ -161,6 +182,66 @@ def main():
               failed and "blocked.example" in (status.get("hosts") or {})
               and status.get("blocked", 0) > blocked_before,
               (failed, status.get("hosts"), status.get("blocked")))
+
+        # Rust 下载引擎（v0.8.97）：无阻断时下载应完成，并带上 SHA-256。
+        status, proxy_port = configure({
+            "enabled": True, "preset": "custom", "bytesPerSecond": 0, "latencyMs": 0,
+            "blockHosts": [], "allowHosts": [],
+        })
+        call("/downloads/schedule", {"url": url, "inSeconds": 0}, timeout=15)
+        completed = None
+        for _ in range(60):
+            time.sleep(0.5)
+            rows = call("/downloads", timeout=15).get("downloads") or []
+            row = next((item for item in rows if item.get("file") == "data"), None)
+            if row and row.get("state") == "completed":
+                completed = row
+                break
+        expected_sha = hashlib.sha256(body).hexdigest()
+        ok = False
+        if completed and completed.get("path"):
+            with open(completed["path"], "rb") as handle:
+                ok = handle.read() == body
+        check("Rust 下载引擎完成并给出 SHA-256",
+              ok and (completed or {}).get("sha256") == expected_sha,
+              (completed, expected_sha))
+
+        # 引擎暂停/恢复（v0.8.97）：慢速 1MB 下暂停，字节冻结；恢复后续传完成。
+        call("/downloads/schedule",
+             {"url": url.rsplit("/", 1)[0] + "/slow", "inSeconds": 0}, timeout=15)
+        target = None
+        for _ in range(40):
+            time.sleep(0.5)
+            rows = call("/downloads", timeout=15).get("downloads") or []
+            target = next((item for item in rows if item.get("file") == "slow"), None)
+            if target and target.get("bytes", 0) > 0:
+                break
+        check("引擎下载进行中", target is not None and target.get("state") == "inProgress",
+              target)
+        if target:
+            call("/downloads/pause", {"id": target["id"]}, timeout=15)
+            time.sleep(1.2)
+            paused = next((item for item in call("/downloads", timeout=15).get("downloads") or []
+                           if item.get("id") == target["id"]), None)
+            frozen = (paused or {}).get("bytes", -1)
+            time.sleep(1.0)
+            again = next((item for item in call("/downloads", timeout=15).get("downloads") or []
+                          if item.get("id") == target["id"]), None)
+            check("暂停后字节冻结",
+                  (paused or {}).get("paused") is True
+                  and (again or {}).get("bytes") == frozen, (paused, again))
+            call("/downloads/resume", {"id": target["id"]}, timeout=15)
+            done = None
+            for _ in range(40):
+                time.sleep(0.5)
+                row = next((item for item in call("/downloads", timeout=15).get("downloads") or []
+                            if item.get("id") == target["id"]), None)
+                if row and row.get("state") == "completed":
+                    done = row
+                    break
+            expected_slow = hashlib.sha256(slow_body).hexdigest()
+            check("恢复后续传完成",
+                  done is not None and done.get("sha256") == expected_slow, done)
 
         # HTTPS 检查（批 3b）：经桥生成 CA；CONNECT 后用该 CA 校验代理签的叶证书，
         # mock 命中时不碰源站（example.com 不会被解析）。

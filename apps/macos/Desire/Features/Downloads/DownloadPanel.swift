@@ -1061,6 +1061,12 @@ private struct DownloadRow: View {
                     NSPasteboard.general.setString(url.path, forType: .string)
                 }
             }
+            if let sha = item.sha256, !sha.isEmpty {
+                Button(String(localized: "Copy SHA-256")) {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(sha, forType: .string)
+                }
+            }
         case .failed:
             Button("Retry") { store.retry(item) }
             // 失败原因可复制（v0.8.25）：行内只显示一行，长错误需要拿出去查。

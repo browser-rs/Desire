@@ -7492,6 +7492,8 @@ case ("GET", "/agent/messages"):
                 "private": item.isPrivate,
                 // 失败原因（v0.8.97）：E2E 要能区分"被代理挡下"与"DNS 失败"。
                 "error": item.error ?? "",
+                // Rust 引擎算出的校验和（URLSession/WebKit 行为空）。
+                "sha256": item.sha256 ?? "",
                 // 后台扫描缓存（scanFilePresence）——面板徽章同源，E2E/诊断用。
                 "fileMissing": store.missingFiles.contains(item.id),
             ]

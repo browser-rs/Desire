@@ -43,6 +43,10 @@ class DownloadStore: ObservableObject {
     /// Active URLSession download tasks keyed by DownloadItem.id, so
     /// pause/resume can actually suspend/resume the network transfer.
     private var activeTasks: [UUID: URLSessionDownloadTask] = [:]
+    /// Rust 下载引擎的句柄（v0.8.97）；暂停/恢复/取消走控制行。
+    private var rustDownloads: [UUID: SidecarClient.Service] = [:]
+    /// 引擎启动失败一次后，本进程不再尝试（回退 URLSession）。
+    private var rustEngineDisabled = false
     /// Store-owned session: the completion-handler download API only
     /// reports at the END of a transfer (restarted downloads sat frozen at
     /// 0 bytes), so progress flows through the delegate instead.
@@ -345,6 +349,10 @@ class DownloadStore: ObservableObject {
 
     func resume(id: UUID) {
         guard let i = downloads.firstIndex(where: { $0.id == id }), downloads[i].isPaused else { return }
+        if rustDownloads[id] != nil {
+            performResume(id: id)
+            return
+        }
         // Webview pause is a resume-data checkpoint that lands asynchronously.
         // If it hasn't arrived yet, park the request — storeResumeData fires
         // it the moment the checkpoint is in.
@@ -1113,6 +1121,12 @@ class DownloadStore: ObservableObject {
             return true
         }
         let itemId = UUID()
+        // 新建行优先 Rust 引擎（多段 + SHA-256）；resumeData 只能交给 URLSession。
+        if resumeData == nil, !rustEngineDisabled {
+            startRustDownloadRow(itemId: itemId, sourceURL: sourceURL,
+                                 filename: filename, isPrivate: isPrivate)
+            return true
+        }
         let task: URLSessionDownloadTask
         if let resumeData {
             task = storeSession.downloadTask(withResumeData: resumeData)
@@ -1147,6 +1161,109 @@ class DownloadStore: ObservableObject {
 
     /// Delegate-only: called by `StoreDownloadDelegate` (same file) with the
     /// moved temp file or a transfer error.
+    // MARK: - Rust download engine (v0.8.97)
+
+    private func startRustDownloadRow(itemId: UUID, sourceURL: URL,
+                                      filename: String, isPrivate: Bool) {
+        var item = DownloadItem(
+            id: itemId, filename: filename, fileURL: nil,
+            totalBytes: 0, downloadedBytes: 0,
+            state: .inProgress, error: nil,
+            cancel: { [weak self] in self?.cancelRustDownload(id: itemId) },
+            sourceURL: sourceURL)
+        item.isPrivate = isPrivate
+        item.portableResume = false
+        item.pauseAction = { [weak self] in self?.pauseRustDownload(id: itemId) }
+        item.resumeAction = { [weak self] _ in self?.resumeRustDownload(id: itemId) }
+        _ = add(item: item)
+        Task { @MainActor [weak self] in
+            await self?.startRustDownload(itemId: itemId, sourceURL: sourceURL)
+        }
+    }
+
+    private func startRustDownload(itemId: UUID, sourceURL: URL) async {
+        guard downloads.contains(where: { $0.id == itemId }) else { return }
+        guard let info = await SidecarClient.info(), info.supports("download") else {
+            Log.downloads.info("rust engine unavailable; falling back to URLSession")
+            rustEngineDisabled = true
+            attachURLSessionTask(itemID: itemId, sourceURL: sourceURL, resumeData: nil)
+            return
+        }
+        let temp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("desire-download-\(itemId.uuidString).tmp")
+        var args: [String: Any] = ["url": sourceURL.absoluteString, "path": temp.path]
+        if let port = LocalProxyEndpoint.current {
+            // 本地代理按连接计节流：走它时单连接，避免 N 段把带宽放大 N 倍。
+            args["proxy"] = ["kind": "http", "host": "127.0.0.1", "port": port]
+            args["connections"] = 1
+        } else if ProxyEnvironment.current.isValid {
+            let proxy = ProxyEnvironment.current
+            args["proxy"] = ["kind": proxy.kind.rawValue,
+                             "host": proxy.trimmedHost, "port": proxy.port]
+        }
+        do {
+            let service = try await SidecarClient.startService(
+                "download", args: args, timeout: 20,
+                onEvent: { [weak self] name, data in
+                    Task { @MainActor [weak self] in
+                        self?.handleRustDownloadEvent(itemId: itemId, name: name, data: data)
+                    }
+                },
+                onResult: { [weak self] ok, result, error in
+                    Task { @MainActor [weak self] in
+                        self?.finishRustDownload(itemId: itemId, ok: ok, result: result, error: error)
+                    }
+                })
+            rustDownloads[itemId] = service
+            Log.downloads.info("rust download started item=\(itemId.uuidString, privacy: .public)")
+        } catch {
+            Log.downloads.error("rust download start failed: \(String(describing: error), privacy: .public)")
+            rustEngineDisabled = true
+            attachURLSessionTask(itemID: itemId, sourceURL: sourceURL, resumeData: nil)
+        }
+    }
+
+    private func handleRustDownloadEvent(itemId: UUID, name: String, data: [String: Any]) {
+        guard downloads.contains(where: { $0.id == itemId }) else { return }
+        let total = (data["total"] as? NSNumber)?.int64Value ?? 0
+        switch name {
+        case "meta":
+            updateProgress(id: itemId, totalBytes: total, downloadedBytes: 0)
+        case "progress":
+            let received = (data["received"] as? NSNumber)?.int64Value ?? 0
+            updateProgress(id: itemId, totalBytes: total, downloadedBytes: received)
+        default:
+            break
+        }
+    }
+
+    private func finishRustDownload(itemId: UUID, ok: Bool,
+                                    result: [String: Any], error: String?) {
+        rustDownloads[itemId] = nil
+        guard downloads.contains(where: { $0.id == itemId }) else { return }
+        if result["cancelled"] as? Bool == true { return }
+        if downloads.first(where: { $0.id == itemId })?.isPaused == true { return }
+        guard ok, let path = result["path"] as? String else {
+            fail(id: itemId, message: error ?? String(localized: "The download failed"))
+            return
+        }
+        placeFile(id: itemId, tempURL: URL(fileURLWithPath: path),
+                  sha256: result["sha256"] as? String)
+    }
+
+    private func pauseRustDownload(id: UUID) {
+        rustDownloads[id]?.send(["control": "pause"])
+    }
+
+    private func resumeRustDownload(id: UUID) {
+        rustDownloads[id]?.send(["control": "resume"])
+    }
+
+    private func cancelRustDownload(id: UUID) {
+        rustDownloads[id]?.send(["control": "cancel"])
+        rustDownloads[id] = nil
+    }
+
     fileprivate func finishURLSessionDownload(id: UUID, tempURL: URL?, response: URLResponse?, error: Error?) {
         activeTasks[id] = nil
         if let error {
@@ -1174,6 +1291,12 @@ class DownloadStore: ObservableObject {
             fail(id: id, message: String(localized: "The download produced no file"))
             return
         }
+        placeFile(id: id, tempURL: tempURL)
+    }
+
+    /// 把完成的临时文件落到目标位置（保存面板、自动归档、完成标记）。
+    /// URLSession 与 Rust 引擎两条路径共用。
+    private func placeFile(id: UUID, tempURL: URL, sha256: String? = nil) {
         guard let i = downloads.firstIndex(where: { $0.id == id }) else { return }
         var destination = resolveDestination(for: downloads[i].filename)
         var userChoseDestination = false
@@ -1215,6 +1338,7 @@ class DownloadStore: ObservableObject {
             }
         }
         downloads[i].fileURL = destination
+        downloads[i].sha256 = sha256
         complete(id: id)
     }
 

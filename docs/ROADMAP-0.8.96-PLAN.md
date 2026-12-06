@@ -367,3 +367,20 @@ Debug clean 零警告。
   Release clean 零警告；perf-probe（Release 口径，需要你在场）。
 - 发版矩阵 = `run.sh` + `release-smoke.py` + 当版定向检查；全量只在点名时跑。
 - CHANGELOG 只走 `scripts/changelog.py`；发版只在用户说"发"时触发。
+
+## 实施记录（2026-12-06，分支 `feat/v0.8.96`，只提交不推送）
+
+| 件 | 提交 | 验证 |
+|---|---|---|
+| 1 网页应用窗口：下载/上传/权限 | `e3989e59` | `WebAppWindowView` 接上两个 `didBecome` 回调 + destination + 完成/失败回执（同一个 `DownloadStore`，排队/暂停恢复照旧）；选文件与媒体/定位提示抽成 `WebFilePicker` / `WebPermissionPrompts` 与主窗口共用；桥新增 `/webapps/window`（url/title/frame/委托在线/最近一次权限决定）与 `/webapps/eval`、`/upload-intent`。E2E **18/18**（下载落 `<dataDir>/downloads`、站点规则拒绝定位、上传意图交文件）；启动器 E2E 17/17 回归；clean 构建零警告。**偏离**：定位/媒体的实时请求会先碰系统 TCC（无人值守会挂），E2E 只验存储往返与"应用窗按规则拒绝"（由弹窗拒绝证明同一委托路径），真机授权留用户在场目测 |
+| 2 应用窗：弹窗/对话框/钓鱼/窗口位置 | `15dd9eab` | `createWebViewWith` 与主窗口同一决策树（脚本/带尺寸 → 真弹窗，站内留窗，站外交默认浏览器）；alert/confirm/prompt + 证书质询 + 钓鱼警告（`SafeBrowsingWarningView` 抽成闭包版，主窗口回归 37/37）；窗口位置按应用记（`WebApp.windowFrame` + 移动/缩放观察者 + 重开恢复）。E2E **29/29**（opener 回跳、站点弹窗拒绝、对话框策略、钓鱼警告与离开、位置恢复）。**踩到的**：实现 action 侧导航策略后 WebKit 不再自动把附件转下载——补 `decidePolicyFor navigationResponse` 对 `!canShowMIMEType` 显式 `.download` 才恢复 |
+| 3 字幕列表与双语轨 | `94d18392` | `SubtitleEditingCore`（合并/拆分/改时间/CJK 拼接，harness +16）；`SubtitleListEditor`（逐条改字/入出点、合并/拆分/删除/跳转、轨名可改）；导入可选轨或新轨、导出单轨或双语（`mergeBilingual`）；命令 `addsubtitles {track?,newTrack?}` / `exportsubtitles {track?,bilingual?}` / 新 `subtitles`（list/merge/split/retime/delete/rename）；工具与桥的动作表同步。E2E **23/23**（双轨导入、按轨/双语导出、列表五种操作）；harness 5034/0 |
+| 4 字幕端上翻译 | `efd764bf` | `SystemTextTranslationService.translate(batch:)`（按 `clientIdentifier` 回填、空串不发请求、mock 兼容）；`SubtitleTranslationJobs`（长任务：进度/取消/逐条缓存，译轨样式上移小一号）；编辑器「Translate Subtitles…」+ 进度条/取消；工具 `translateSubtitles`/`translateSubtitlesStatus`（320 个工具，夹具已刷新）；桥 `/videopro/subtitles/translate`(+status)。E2E **28/28**（假引擎译轨、时间一致）。**偏离**：逐条批量翻译（1:1，时间轴不变）——"并句再译、按字符拆回"会切在词中间，实现时否掉 |
+| 5 转写进度/取消 + 讲解视频字幕 | `af2d22f8` | 转写进度（`result.range.end` ÷ 总时长，2% 一档）与取消（`cancelAndFinishNow`）；任务加 progress/cancelled + `cancel` + DEBUG 假任务；编辑器逐片段转写（音频带源内范围）并按「片段起点 +（结果 − 入点）÷ 速度」换算（`SubtitleTiming`，harness +5）；讲解视频字幕进工程文字轨（`.subtitle` 样式，烧进成片），`captions:false` 可关。E2E **35/35**（假任务进度/取消、讲解视频 captions 开/关的工程检查）。**修**：视频转写的语言包检查要在取音频之前（否则坏文件先报 ffmpeg） |
+| 6 统一备份补全 | `2a07b351` | 归档 v2（v1 仍可导入）：白板 / 定时任务+作业模板 / 技能（文本文件）/ RSS 订阅 / 表单档案 / 站点设置 / 权限规则 / 标签组 8 域，Merge/Replace 各自语义；设置页说明同步更新；桥补 `/feeds`。E2E **31/31**（播种→导出→新目录导入→逐域断言→再导出计数；v1 兼容）；harness 5050/0 |
+| 7 会话置顶 | `da655166` | `Conversation.pinnedAt`（可选，旧文件缺键为 nil）；`AgentHistoryBucketing` 抽成纯逻辑（置顶按置顶时间倒序、其余日期桶）；行内 pin 徽标 + 右键 Pin/Unpin；桥 `/agent/pin`。harness +4 |
+| 8 Agent 工具补齐 | `e730aad9` | `getConsoleLogs`（按标签页、级别/文本过滤）、`manageDownloads`（暂停/恢复/移除）、`listWebApps`/`installWebApp`/`openWebApp`/`closeWebApp`、`searchHistory {mode:"semantic"}`；工具 314 → 320，夹具刷新。工具链 E2E **20/20**（安装→列出→打开→关闭、控制台、下载控制失败语义） |
+| 9 GPC 补请求头 | `6da07320` | 主窗口在 preferences 决策里按设置设 `globalPrivacyControlEnabled`（macOS 27+）；应用窗在**创建时**把默认 preferences 带上（只实现新版策略时定位/媒体委托不被调用，实测挂住——保留旧版策略）；弹窗同样在创建时带上；设置文案与桥 `/settings/gpc.header` 更新。site-js E2E **12/12**（文档与子资源都带 `Sec-GPC: 1`，关闭后没有）；应用窗 E2E 27/27 回归 |
+| 测试守卫修复（独立） | 见下 | `e2e_guard.is_installed` 的 marker 带尾斜杠、`process_bundle` 不带——`kill_dev_instances` 会把 `/Applications` 的正式版一起 SIGKILL（2026-12-06 实际发生一次，已修并核对用户基线未变：`aiActiveProfileID` 与钥匙串 212 条） |
+| 10 execution-e2e 按块前台清单 | 见下 | 待 190 实跑结果 |
+

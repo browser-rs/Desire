@@ -127024,6 +127024,198 @@
           }
         }
       }
+    },
+    "Web apps that behave like apps":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"网页应用终于像个应用"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"網頁應用終於像個應用"
+          }
+        }
+      }
+    },
+    "Web app windows can now download files, pick uploads and use camera, microphone and location under your per-site rules. OAuth popups keep window.opener, alert/confirm/prompt work, phishing warnings show up, and each app remembers its window size.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"网页应用窗口现在能下载文件、选择上传文件，摄像头、麦克风与定位也按你的站点规则来。OAuth 弹窗保留 window.opener，alert/confirm/prompt 可用，钓鱼警告会出现，每个应用还会记住窗口大小。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"網頁應用窗口現在能下載文件、選擇上傳文件，攝像頭、麥克風與定位也按你的站點規則來。OAuth 彈窗保留 window.opener，alert/confirm/prompt 可用，釣魚警告會出現，每個應用還會記住窗口大小。"
+          }
+        }
+      }
+    },
+    "Subtitles you can edit":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"字幕能逐条改了"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"字幕能逐條改了"
+          }
+        }
+      }
+    },
+    "VideoPro lists every cue: fix text, type in/out points, merge, split, delete, jump. Import into a chosen or new track, export one track or a bilingual SRT.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"VideoPro 列出每一条字幕：改文字、填出入点、合并、拆分、删除、跳转。导入可选当前轨或新轨，导出支持单轨或双语 SRT。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"VideoPro 列出每一條字幕：改文字、填出入點、合併、拆分、刪除、跳轉。導入可選當前軌或新軌，導出支持單軌或雙語 SRT。"
+          }
+        }
+      }
+    },
+    "Translate subtitles on-device":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"字幕端上翻译"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"字幕端上翻譯"
+          }
+        }
+      }
+    },
+    "One click turns the subtitle track into a second, translated track placed above the original — batched, with progress, cancel and a per-cue cache. No model tokens.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"一键把字幕轨翻成第二条译轨，排在原文上方——批量翻译、有进度、可取消、逐条缓存。零模型 token。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"一鍵把字幕軌翻成第二條譯軌，排在原文上方——批量翻譯、有進度、可取消、逐條緩存。零模型 token。"
+          }
+        }
+      }
+    },
+    "Captions that travel with the video":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"字幕跟着成片走"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"字幕跟著成片走"
+          }
+        }
+      }
+    },
+    "Explainer videos now burn the narration captions into the mp4 (and keep the .srt). Transcription reports progress, can be cancelled, and follows every clip's timeline offset.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"讲解视频把旁白字幕烧进 mp4（同时保留 .srt）。转写有进度、可取消，并按每个片段的起点与入点对齐。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"講解視頻把旁白字幕燒進 mp4（同時保留 .srt）。轉寫有進度、可取消，並按每個片段的起點與入點對齊。"
+          }
+        }
+      }
+    },
+    "A backup that takes everything":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"备份把东西都带上"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"備份把東西都帶上"
+          }
+        }
+      }
+    },
+    "The unified backup now includes whiteboards, scheduled tasks, skills, RSS subscriptions, form profiles, site settings, permission rules and tab groups. Old backups still import.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"统一备份现在包含白板、定时任务、技能、RSS 订阅、表单档案、站点设置、权限规则与标签组。旧备份仍可导入。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"統一備份現在包含白板、定時任務、技能、RSS 訂閱、表單檔案、站點設置、權限規則與標籤組。舊備份仍可導入。"
+          }
+        }
+      }
+    },
+    "Pins, console, apps and privacy":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"置顶、控制台、应用与隐私"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"置頂、控制台、應用與隱私"
+          }
+        }
+      }
+    },
+    "Pin conversations to the top of the history list. The agent can read console logs, pause downloads, manage web apps and search history semantically. GPC now sends the Sec-GPC header on macOS 27+.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"会话可以置顶到历史列表最上面。Agent 能读控制台日志、暂停下载、管理网页应用、做语义历史检索。macOS 27 起 GPC 同时发送 Sec-GPC 请求头。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"會話可以置頂到歷史列表最上面。Agent 能讀控制台日誌、暫停下載、管理網頁應用、做語義歷史檢索。macOS 27 起 GPC 同時發送 Sec-GPC 請求頭。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

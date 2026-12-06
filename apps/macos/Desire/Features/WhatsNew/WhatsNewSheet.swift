@@ -15,19 +15,21 @@ struct WhatsNewSheet: View {
     }
 
     /// 每次发版更新为当版亮点（v0.8.26 / v0.8.46 两次漏过的坑——发版 checklist 固定项）。
-    /// v0.8.95：网页应用进启动台、同步删除/修改修好、本地化补齐、应用内代理、自动字幕。
+    /// v0.8.96：网页应用窗口补齐、字幕列表/翻译、讲解视频字幕、备份补全、置顶与工具面、GPC 头。
     private var highlights: [Highlight] {
         [
-            .init(icon: "square.grid.2x2", title: String(localized: "Web apps, now on your Launchpad"),
-                  detail: String(localized: "Installing a site as a web app can also drop a small launcher into ~/Applications/Desire: its own icon and name, double-click to open. Your sign-in and windows are unchanged.")),
-            .init(icon: "arrow.triangle.2.circlepath", title: String(localized: "Sync you can actually trust"),
-                  detail: String(localized: "Deleting or editing a promotion goal now reaches your other Macs — before, those changes were never queued. Remote deletions in jobs, excerpts and clipboard history were silently skipped too; both are fixed.")),
-            .init(icon: "character.bubble", title: String(localized: "No more half-translated screens"),
-                  detail: String(localized: "226 English strings that showed up in the Chinese UI now have proper translations, 96 Chinese strings got English ones, and 314 dead entries were removed. A new check keeps it that way.")),
-            .init(icon: "network", title: String(localized: "A proxy just for Desire"),
-                  detail: String(localized: "Settings → Network routes pages, downloads, model requests and ffmpeg through your HTTP CONNECT or SOCKS5 proxy — without touching the system proxy. LAN remote control stays direct.")),
-            .init(icon: "captions.bubble", title: String(localized: "Subtitles from the video itself"),
-                  detail: String(localized: "VideoPro can transcribe a video's audio on-device into editable subtitle clips (or an SRT). No model tokens; the speech language pack downloads once, with your consent.")),
+            .init(icon: "macwindow", title: String(localized: "Web apps that behave like apps"),
+                  detail: String(localized: "Web app windows can now download files, pick uploads and use camera, microphone and location under your per-site rules. OAuth popups keep window.opener, alert/confirm/prompt work, phishing warnings show up, and each app remembers its window size.")),
+            .init(icon: "list.bullet.rectangle", title: String(localized: "Subtitles you can edit"),
+                  detail: String(localized: "VideoPro lists every cue: fix text, type in/out points, merge, split, delete, jump. Import into a chosen or new track, export one track or a bilingual SRT.")),
+            .init(icon: "character.bubble", title: String(localized: "Translate subtitles on-device"),
+                  detail: String(localized: "One click turns the subtitle track into a second, translated track placed above the original — batched, with progress, cancel and a per-cue cache. No model tokens.")),
+            .init(icon: "captions.bubble", title: String(localized: "Captions that travel with the video"),
+                  detail: String(localized: "Explainer videos now burn the narration captions into the mp4 (and keep the .srt). Transcription reports progress, can be cancelled, and follows every clip's timeline offset.")),
+            .init(icon: "externaldrive.badge.checkmark", title: String(localized: "A backup that takes everything"),
+                  detail: String(localized: "The unified backup now includes whiteboards, scheduled tasks, skills, RSS subscriptions, form profiles, site settings, permission rules and tab groups. Old backups still import.")),
+            .init(icon: "pin", title: String(localized: "Pins, console, apps and privacy"),
+                  detail: String(localized: "Pin conversations to the top of the history list. The agent can read console logs, pause downloads, manage web apps and search history semantically. GPC now sends the Sec-GPC header on macOS 27+.")),
         ]
     }
 

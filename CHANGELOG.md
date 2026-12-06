@@ -1,3 +1,31 @@
+## [Unreleased]
+### Changed
+
+- On-device transcription reports progress and can be cancelled; the editor transcribes every clip on the timeline with the right timeline/source offsets and speed scaling; explainer videos burn their narration captions into the mp4 and the project (captions: false to opt out).
+- Global Privacy Control now also sends the Sec-GPC: 1 request header on macOS 27+ (main document and subresources; web app windows pick it up when the window is created).
+
+
+### Added
+
+- Web app windows get real OAuth popups (window.opener preserved), working alert/confirm/prompt dialogs, the phishing warning page with Continue/Back, certificate challenge handling, and per-app window size/position memory.
+- VideoPro subtitle list: edit cue text and in/out points, merge adjacent cues, split a cue, delete, jump to a cue; import into a chosen or new track; export one track or a bilingual SRT; rename subtitle tracks.
+- Translate subtitles on-device into a second text track placed above the original — batched through Apple Translation, with progress, cancel and a per-cue cache; the language pack is never downloaded without a click.
+- Unified backup now covers whiteboards, scheduled tasks and job templates, skills, RSS subscriptions, form profiles, site settings, permission rules and tab groups (archive v2; v1 backups still import).
+- Pin conversations to the top of the history list: right-click Pin/Unpin, a Pinned group sorted by pin time, and a pin badge in the row.
+- Agent tools: getConsoleLogs (page console with level/text filters), manageDownloads (pause/resume/remove), listWebApps/installWebApp/openWebApp/closeWebApp, and searchHistory mode=semantic.
+
+
+
+
+
+
+### Fixed
+
+- Web app windows can now download files, pick files for uploads and use site camera/microphone/location permissions — the window shares the main browser's download queue and per-site permission rules instead of failing silently.
+- Web app windows convert attachments and other non-displayable responses to downloads explicitly (WebKit stops doing that on its own once a navigation policy is implemented).
+
+
+
 ## [v0.8.95] - 2026-12-06
 ### Changed
 

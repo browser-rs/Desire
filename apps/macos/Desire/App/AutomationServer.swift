@@ -449,6 +449,7 @@ final class AutomationServer {
         ep("POST", "/downloads/limit", "Set a per-download speed limit in bytes/s (0 = unlimited; applies live to engine downloads)", params: ["id:uuid", "bytesPerSecond:int"], example: #"-d '{"id":"…","bytesPerSecond":100000}'"#)
         ep("POST", "/downloads/pause", "Pause", params: ["id?:uuid"], example: "-d '{}'")
         ep("POST", "/downloads/resume", "Resume", params: ["id?:uuid"], example: "-d '{}'")
+        ep("POST", "/downloads/concurrency", "Set the simultaneous download limit (0 = unlimited); queued rows wait for a slot", params: ["max:int"], example: #"-d '{"max":1}'"#)
         ep("GET", "/downloads/scheduled", "Scheduled downloads (id/url/filename/startAt)", example: "…/downloads/scheduled")
         ep("GET", "/downloads/rules", "Auto-archive rules (ext/domain -> subfolder)", example: "…/downloads/rules")
         ep("GET", "/agent/tasks/export", "Scheduled task configs as JSON (name/prompt/recurrence/chain/quiet)", example: "…/agent/tasks/export")
@@ -4355,6 +4356,13 @@ case ("GET", "/state"):
                 return try Self.json(Self.pauseDownload(Self.string(body, "id")))
             case ("POST", "/downloads/resume"):
                 return try Self.json(Self.resumeDownload(Self.string(body, "id")))
+            case ("POST", "/downloads/concurrency"):
+                guard let max = body["max"] as? Int, max >= 0 else {
+                    return try Self.json(["error": "max must be >= 0"])
+                }
+                AppPrefs.defaults.set(max, forKey: "maxConcurrentDownloads")
+                DownloadStore.live?.resumeQueuedIfPossible()
+                return try Self.json(["ok": true, "max": max])
             case ("GET", "/downloads/scheduled"):
                 return try Self.json(Self.scheduledDownloads())
             case ("POST", "/downloads/schedule"):
@@ -7903,6 +7911,7 @@ case ("GET", "/agent/messages"):
                 // Rust 引擎算出的校验和（URLSession/WebKit 行为空）。
                 "sha256": item.sha256 ?? "",
                 "speedLimit": item.speedLimit,
+                "speedLimitSupported": item.usesRustEngine,
                 // 后台扫描缓存（scanFilePresence）——面板徽章同源，E2E/诊断用。
                 "fileMissing": store.missingFiles.contains(item.id),
             ]

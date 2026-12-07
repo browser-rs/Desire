@@ -130238,6 +130238,28 @@
           }
         }
       }
+    },
+    "Waiting for a slot":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Waiting for a slot"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"等待下载名额"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"等待下載名額"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

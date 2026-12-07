@@ -90,7 +90,7 @@ class DownloadStore: ObservableObject {
 
     var hasActive: Bool { downloads.contains { $0.state == .inProgress && !$0.isPaused } }
     var activeCount: Int { downloads.filter { $0.state == .inProgress && !$0.isPaused }.count }
-    var pausedCount: Int { downloads.filter { $0.isPaused }.count }
+    var pausedCount: Int { downloads.filter { $0.isPaused && !$0.isQueued }.count }
     /// 失败行数（v0.8.25，状态条与过滤菜单用）。
     var failedCount: Int { downloads.filter { $0.state == .failed }.count }
 
@@ -357,7 +357,9 @@ class DownloadStore: ObservableObject {
     }
 
     func resume(id: UUID) {
-        guard let i = downloads.firstIndex(where: { $0.id == id }), downloads[i].isPaused else { return }
+        guard let i = downloads.firstIndex(where: { $0.id == id }),
+              downloads[i].isPaused,
+              !downloads[i].isQueued else { return }
         if rustDownloads[id] != nil {
             performResume(id: id)
             return
@@ -474,7 +476,8 @@ class DownloadStore: ObservableObject {
     }
 
     func resumeAll() {
-        for i in downloads.indices where downloads[i].isPaused {
+        // 只恢复用户主动暂停的行；排队行由名额空出时统一放行（v0.9.2 件 1）。
+        for i in downloads.indices where downloads[i].isPaused && !downloads[i].isQueued {
             resume(id: downloads[i].id)
         }
     }
@@ -538,6 +541,7 @@ class DownloadStore: ObservableObject {
 
     func groupedByStatus() -> [(String, [DownloadItem])] {
         var inProgress: [DownloadItem] = []
+        var waiting: [DownloadItem] = []
         var paused: [DownloadItem] = []
         var completed: [DownloadItem] = []
         var failed: [DownloadItem] = []
@@ -545,7 +549,11 @@ class DownloadStore: ObservableObject {
         let filtered = visibleDownloads()
 
         for item in filtered {
-            if item.isPaused {
+            if item.isQueued {
+                // v0.9.2 件 1：排队不是"用户暂停"——独立一节；Resume All
+                // 也不会把它绕过并发闸门拉起来。
+                waiting.append(item)
+            } else if item.isPaused {
                 paused.append(item)
             } else {
                 switch item.state {
@@ -559,6 +567,7 @@ class DownloadStore: ObservableObject {
 
         var sections: [(String, [DownloadItem])] = []
         if !inProgress.isEmpty { sections.append((String(localized: "In Progress"), inProgress)) }
+        if !waiting.isEmpty { sections.append((String(localized: "Waiting for a slot"), waiting)) }
         if !paused.isEmpty { sections.append((String(localized: "Paused"), paused)) }
         if !completed.isEmpty { sections.append((String(localized: "Completed"), completed)) }
         if !failed.isEmpty { sections.append((String(localized: "Failed"), failed)) }
@@ -983,6 +992,7 @@ class DownloadStore: ObservableObject {
                let checkpoint = try? JSONDecoder().decode(RustDownloadCheckpoint.self, from: data) {
                 downloads[index].rustCheckpoint = checkpoint
                 downloads[index].rustConnections = checkpoint.connections
+                downloads[index].usesRustEngine = true
             }
         }
         guard let files = try? fm.contentsOfDirectory(at: Self.resumeDirectory, includingPropertiesForKeys: nil) else { return }
@@ -1201,6 +1211,7 @@ class DownloadStore: ObservableObject {
             sourceURL: sourceURL)
         item.isPrivate = isPrivate
         item.portableResume = false
+        item.usesRustEngine = true
         item.pauseAction = { [weak self] in self?.pauseRustDownload(id: itemId) }
         item.resumeAction = { [weak self] _ in self?.resumeRustDownload(id: itemId) }
         _ = add(item: item)
@@ -1329,9 +1340,16 @@ class DownloadStore: ObservableObject {
         rustDownloads[id]?.send(["control": "resume"])
     }
 
+    /// 该行是否支持真限速（只有 Rust 引擎有字节级预算；v0.9.2 件 1）。
+    func speedLimitSupported(id: UUID) -> Bool {
+        downloads.first(where: { $0.id == id })?.usesRustEngine == true
+    }
+
     /// 每下载限速（v0.8.99）：运行中的 Rust 行经控制行即时生效；暂停行写入检查点。
     func setSpeedLimit(id: UUID, bytesPerSecond: Int) {
         guard let index = downloads.firstIndex(where: { $0.id == id }) else { return }
+        // 非 Rust 行没有执行通道——不接收假控制（UI 也不显示该菜单）。
+        guard downloads[index].usesRustEngine else { return }
         downloads[index].speedLimit = max(0, bytesPerSecond)
         if let checkpoint = downloads[index].rustCheckpoint {
             var updated = checkpoint

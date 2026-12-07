@@ -972,6 +972,9 @@ private struct DownloadRow: View {
     private var actions: some View {
         HStack(spacing: 2) {
             switch item.state {
+            case .inProgress where item.isQueued:
+                // 排队行不是暂停行：只给取消；恢复由并发闸门统一放行。
+                rowButton("xmark", help: "Cancel") { store.remove(id: item.id) }
             case .inProgress where !item.isPaused:
                 rowButton("pause.fill", help: "Pause") { store.pause(id: item.id) }
                 rowButton("xmark", help: "Cancel") { store.remove(id: item.id) }
@@ -1084,11 +1087,15 @@ private struct DownloadRow: View {
             }
         }
         Divider()
-        Menu("Speed Limit: \(speedLimitLabel(item.speedLimit))") {
-            Button("Unlimited") { store.setSpeedLimit(id: item.id, bytesPerSecond: 0) }
-            Button("1 MB/s") { store.setSpeedLimit(id: item.id, bytesPerSecond: 1_000_000) }
-            Button("500 KB/s") { store.setSpeedLimit(id: item.id, bytesPerSecond: 500_000) }
-            Button("100 KB/s") { store.setSpeedLimit(id: item.id, bytesPerSecond: 100_000) }
+        // 只有 Rust 引擎有字节预算；WebKit/URLSession 行不显示无效控制
+        // （v0.9.2 件 1）。
+        if store.speedLimitSupported(id: item.id) {
+            Menu("Speed Limit: \(speedLimitLabel(item.speedLimit))") {
+                Button("Unlimited") { store.setSpeedLimit(id: item.id, bytesPerSecond: 0) }
+                Button("1 MB/s") { store.setSpeedLimit(id: item.id, bytesPerSecond: 1_000_000) }
+                Button("500 KB/s") { store.setSpeedLimit(id: item.id, bytesPerSecond: 500_000) }
+                Button("100 KB/s") { store.setSpeedLimit(id: item.id, bytesPerSecond: 100_000) }
+            }
         }
         Menu("Priority") {
             Button("High Priority") { store.setPriority(id: item.id, priority: .high) }

@@ -12,6 +12,8 @@
 - MCP sampling can ask per request: turning sampling on defaults to per-request consent (Allow Once / Allow Always / Deny, a 30-second timeout denies), "Allow Always" remembers the server, and the MCP settings row turns the prompt off. The bridge lists pending requests and can answer them.
 - MCP servers granted roots access can be given extra folders (Add Folder… in the settings row); roots/list returns the agent workspace followed by the shared folders, and folders that no longer exist are silently skipped.
 - Deleting a profile can now also clean its remote copies: a second confirmation offers "Delete and Clean Remote", which marks the profile's synced bookmarks, history and quick dials deleted on the server (dry-run count first; other profiles and global domains untouched). The bridge exposes the same operation.
+- The toolbar shows a usage-mode badge when you are in Agent Workspace or Hybrid mode (click to see what the mode does, or switch); dropping files onto the tab strip opens them in a new tab with the matching viewer.
+
 
 
 

@@ -3171,6 +3171,67 @@ final class SyncStore: ObservableObject {
         domain.wireName(profileID: ProfileStore.shared.activeProfileID)
     }
 
+    // MARK: - 档案远端清理（v0.9.0 件 2）
+
+    struct ProfilePurgeReport: Equatable {
+        var domains: [String: Int] = [:]
+        var total: Int { domains.values.reduce(0, +) }
+    }
+
+    /// 把某档案在档案作用域域（书签/历史/快拨）的远端数据全部打成墓碑。
+    /// `dryRun` 只统计条数（设置页干跑预览）。同步协议没有服务端"清域"接口——
+    /// 墓碑是唯一路径：拉全量 → **复用条目自带的 clientId 造墓碑**（HMAC 幂等，
+    /// zone 内唯一，无需解密）→ 按 200/批推送；服务端墓碑 GC 会按游标收走。
+    /// **只动 `@<profileID>` 后缀域**——其它档案与全局域不受影响。
+    func purgeRemoteProfileData(profileID: UUID, dryRun: Bool) async throws -> ProfilePurgeReport {
+        guard case .signedIn = authState else {
+            throw NSError(domain: "sync", code: 1, userInfo: [
+                NSLocalizedDescriptionKey: "Sign in to sync to clean remote data",
+            ])
+        }
+        let token = try await validAccessToken()
+        var report = ProfilePurgeReport()
+        for domain in SyncDomain.profileScopedDomains.sorted(by: { $0.rawValue < $1.rawValue }) {
+            let wire = domain.wireName(profileID: profileID)
+            var tombstones: [SyncWireItem<SyncEncryptedPayload>] = []
+            var since: String?
+            var sinceID: Int64?
+            var pages = 0
+            while pages < 200 {
+                pages += 1
+                let response: SyncPullResponse<SyncEncryptedPayload> = try await SyncAPIClient.pull(
+                    baseURL: serverBaseURL, domain: wire,
+                    since: since, sinceID: sinceID, deviceID: deviceID, accessToken: token)
+                if response.items.isEmpty { break }
+                for item in response.items where item.deleted != true && !item.clientId.isEmpty {
+                    tombstones.append(SyncWireItem(
+                        clientId: item.clientId,
+                        clientUpdatedAt: Date(),
+                        deleted: true,
+                        payload: nil,
+                        updatedAt: nil))
+                }
+                if let last = response.items.last {
+                    since = last.updatedAt
+                    sinceID = last.id
+                }
+                if response.items.count < Self.pullPageSize { break }
+            }
+            if !dryRun {
+                var index = 0
+                while index < tombstones.count {
+                    let end = min(index + 200, tombstones.count)
+                    _ = try await SyncAPIClient.push(
+                        baseURL: serverBaseURL, domain: wire,
+                        items: Array(tombstones[index..<end]), accessToken: token)
+                    index = end
+                }
+            }
+            report.domains[wire] = tombstones.count
+        }
+        return report
+    }
+
     /// access 优先；缺失/被清时用 refresh 换新（服务端轮换：旧的即 revoked）。
     private func validAccessToken() async throws -> String {
         if let access = keychainReadString(accessAccount), !access.isEmpty { return access }

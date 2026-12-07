@@ -523,6 +523,41 @@ def run_bookmarks(args, username, password, dir_a, dir_b, check):
                    and bookmark_title(url_b) == "Sync B2")
     check("B 拉取后采用本地的条目已更新", bookmark_title(url_a) == "Sync A1")
     check("B 采用远端的条目保持不变", bookmark_title(url_b) == "Sync B2")
+
+    # ---------- v0.9.0 件 2：档案远端清理（墓碑路径；只动 @<profileID> 后缀域） ----------
+    quit_app()
+    launch(dir_a)
+    bridge("POST", "/sync/server", {"baseURL": args.server})
+    bridge("POST", "/sync/login",
+           {"username": username, "password": password}, timeout=90)
+    bridge("POST", "/profiles/add", {"name": "PurgeProbe"})
+    bridge("POST", "/profiles/active", {"name": "PurgeProbe"})
+    scoped_url = f"https://sync-e2e.example/{username}/scoped"
+    bridge("POST", "/bookmarks/add", {"title": "Scoped One", "url": scoped_url})
+    sync_now("A scoped push")
+    profiles = bridge("GET", "/profiles")
+    probe = next((p for p in profiles.get("profiles") or []
+                  if p.get("name") == "PurgeProbe"), None)
+    check("清理：临时档案已创建", probe is not None, str(profiles))
+    if probe is not None:
+        dry = bridge("POST", "/sync/purge-profile",
+                     {"profileID": probe["id"], "dryRun": True}, timeout=90)
+        check("清理：干跑发现远端条目",
+              dry.get("ok") is True and (dry.get("total") or 0) >= 1, str(dry))
+        purged = bridge("POST", "/sync/purge-profile",
+                        {"profileID": probe["id"]}, timeout=90)
+        check("清理：墓碑推送成功", purged.get("ok") is True, str(purged))
+        again = bridge("POST", "/sync/purge-profile",
+                       {"profileID": probe["id"], "dryRun": True}, timeout=90)
+        check("清理：清理后远端无存活条目",
+              again.get("ok") is True and (again.get("total") or 0) == 0, str(again))
+        # 默认档案的数据必须完好（清理只按后缀匹配域）。
+        bridge("POST", "/profiles/active", {"name": ""})
+        wait_condition("清理后默认档案书签仍在",
+                       lambda: bookmark_title(url_a) == "Sync A1")
+        check("清理：默认档案书签不受影响", bookmark_title(url_a) == "Sync A1")
+    bridge("POST", "/profiles/remove", {"name": "PurgeProbe"})
+    quit_app()
     return 0
 
 

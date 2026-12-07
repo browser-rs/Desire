@@ -1038,7 +1038,7 @@ private struct ProfilesSection: View {
             }
             Spacer()
             Button {
-                store.removeProfile(id: profile.id)
+                confirmDeleteProfile(profile)
             } label: {
                 Image(systemName: "minus.circle")
                     .font(.system(size: 13))
@@ -1057,6 +1057,66 @@ private struct ProfilesSection: View {
         guard !trimmed.isEmpty else { return }
         store.addProfile(name: trimmed)
         newName = ""
+    }
+
+    /// 删除档案（v0.9.0 件 2）：本地删除 + 可选**远端清理**。远端清理走墓碑
+    /// 路径（同步协议没有服务端清域接口），先干跑报条数再确认；只动该档案的
+    /// `@<profileID>` 后缀域（书签/历史/快拨），其它档案与全局域不受影响。
+    private func confirmDeleteProfile(_ profile: DesireProfile) {
+        let alert = NSAlert()
+        alert.messageText = "Delete “\(profile.name)”?"
+        alert.informativeText = "Local data (cookies, bookmarks, history, quick dials) is removed with this profile. Synced copies of this profile's bookmarks, history and quick dials stay on the sync server unless you also clean them."
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Delete Locally")
+        alert.addButton(withTitle: "Delete and Clean Remote…")
+        alert.addButton(withTitle: "Cancel")
+        let handle: (NSApplication.ModalResponse) -> Void = { response in
+            switch response {
+            case .alertFirstButtonReturn:
+                store.removeProfile(id: profile.id)
+            case .alertSecondButtonReturn:
+                Task { @MainActor in
+                    guard let sync = AppState.live?.syncStore else {
+                        store.removeProfile(id: profile.id)
+                        return
+                    }
+                    guard case .signedIn = sync.authState else {
+                        let unavailable = NSAlert()
+                        unavailable.messageText = "Remote cleanup needs sync"
+                        unavailable.informativeText = "Sign in to sync to clean this profile's remote data. The profile will be deleted locally only."
+                        unavailable.runModal()
+                        store.removeProfile(id: profile.id)
+                        return
+                    }
+                    let preview = try? await sync.purgeRemoteProfileData(
+                        profileID: profile.id, dryRun: true)
+                    let confirm = NSAlert()
+                    confirm.messageText = "Clean remote data for “\(profile.name)”?"
+                    confirm.informativeText = "\(preview?.total ?? 0) synced item(s) will be marked deleted on the server. This cannot be undone; other profiles are not affected."
+                    confirm.alertStyle = .warning
+                    confirm.addButton(withTitle: "Clean Up and Delete")
+                    confirm.addButton(withTitle: "Cancel")
+                    guard confirm.runModal() == .alertFirstButtonReturn else { return }
+                    do {
+                        _ = try await sync.purgeRemoteProfileData(
+                            profileID: profile.id, dryRun: false)
+                        store.removeProfile(id: profile.id)
+                    } catch {
+                        let failed = NSAlert()
+                        failed.messageText = "Couldn't clean the remote data"
+                        failed.informativeText = error.localizedDescription
+                        failed.runModal()
+                    }
+                }
+            default:
+                break
+            }
+        }
+        if let window = NSApp.keyWindow ?? NSApp.mainWindow {
+            alert.beginSheetModal(for: window, completionHandler: handle)
+        } else {
+            handle(alert.runModal())
+        }
     }
 }
 

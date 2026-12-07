@@ -579,6 +579,7 @@ final class AutomationServer {
         ep("POST", "/sync/conflicts/audit/clear", "Clear the conflict-resolution audit", example: "-d '{}'")
         ep("GET", "/sync/status", "Cloud sync state (auth / syncing / lastSyncAt / lastError / per-domain cursors + pending tombstones)", example: "…/sync/status")
         ep("GET", "/sync/health", "Same-address duplicate detection for URL domains + per-domain local counts/tombstones/cursor presence (sync integrity, v0.8.65)", example: "…/sync/health")
+        ep("POST", "/sync/purge-profile", "Mark every remote item of one profile (bookmarks/history/quick dials scoped domains) deleted; dryRun only counts", params: ["profileID:uuid", "dryRun?:bool"], example: #"-d '{"profileID":"…","dryRun":true}'"#)
         ep("POST", "/sync/now", "Run a full sync cycle (all domains), return resulting status", example: "-d '{}'")
         ep("POST", "/sync/cursors/reset", "E2E: clear per-domain pull cursors so the next cycle fetches a full snapshot", example: "-d '{}'")
         ep("POST", "/sync/dirty/mark-all", "E2E: mark every domain dirty (simulate the first sync after launch)", example: "-d '{}'")
@@ -3427,6 +3428,23 @@ case ("GET", "/state"):
                     return try Self.json(["error": "sync store not ready"])
                 }
                 return try Self.json(sync.healthReport())
+            case ("POST", "/sync/purge-profile"):
+                // v0.9.0 件 2：档案远端清理（dryRun 只统计）。墓碑路径，只动
+                // @<profileID> 后缀域；其它档案/全局域不受影响。
+                guard let sync = AppState.live?.syncStore else {
+                    return try Self.json(["ok": false, "error": "sync store not ready"])
+                }
+                guard let id = Self.string(body, "profileID").flatMap(UUID.init(uuidString:)) else {
+                    return try Self.json(["ok": false, "error": "missing profileID"])
+                }
+                let dryRun = (body["dryRun"] as? Bool) ?? false
+                do {
+                    let report = try await sync.purgeRemoteProfileData(profileID: id, dryRun: dryRun)
+                    return try Self.json(["ok": true, "dryRun": dryRun,
+                                          "total": report.total, "domains": report.domains])
+                } catch {
+                    return try Self.json(["ok": false, "error": error.localizedDescription])
+                }
             case ("GET", "/sync/devices"):
                 guard let store = AppState.live?.syncStore else { return try Self.json(["error": "app state not ready"]) }
                 await store.refreshDevices()

@@ -16,6 +16,8 @@ struct AgentTasksView: View {
     @Environment(\.appAccent) private var appAccent: Color
     @ObservedObject private var store = AgentScheduler.shared
     @ObservedObject private var batchStore = BatchMediaExportStore.shared
+    /// 费用估算用（v0.9.1 件 2）：nil = 不显示费用，只显示 token。
+    var preference: AgentPreferenceStore? = nil
     var onBack: () -> Void
 
     @State private var isCreating = false
@@ -34,7 +36,7 @@ struct AgentTasksView: View {
                         nextRunsSection
                         runTimeline
                         ForEach(store.tasks) { task in
-                            AgentTaskCard(task: task)
+                            AgentTaskCard(task: task, preference: preference)
                         }
                     }
                     .padding(12)
@@ -638,6 +640,8 @@ private struct AgentTaskCard: View {
     @Environment(\.appAccent) private var appAccent: Color
     @ObservedObject private var store = AgentScheduler.shared
     let task: AgentScheduler.ScheduledTask
+    /// 费用估算用（v0.9.1 件 2）；nil = 只显示 token。
+    var preference: AgentPreferenceStore? = nil
     @State private var showRuns = false
 
     /// 最近一次失败（v0.8.82 批 4）：类别 + 指引，替代只有一行 lastResult。
@@ -782,6 +786,7 @@ private struct AgentTaskCard: View {
                     .background(Capsule().fill(Color.secondary.opacity(0.10)))
                 targetMenu
                 retryMenu
+                budgetMenu
                 if let chain = task.chainTo {
                     Label(chain, systemImage: "arrow.right.circle")
                         .font(.system(size: 10, weight: .medium))
@@ -796,6 +801,12 @@ private struct AgentTaskCard: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
+                if let usage = usageText {
+                    Text(verbatim: usage)
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                }
                 Spacer(minLength: 0)
             }
         }
@@ -804,6 +815,55 @@ private struct AgentTaskCard: View {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(Color(nsColor: .controlBackgroundColor).opacity(0.5))
         )
+    }
+
+    /// 用量账本（v0.9.1 件 2）：今日 / 近 30 天 token 与估算费用。
+    /// 费用只在所有有 token 的 run 都有模型单价时显示（否则只显示 token）。
+    private var usageText: String? {
+        let today = store.spendToday(for: task.name)
+        let month = store.spend(for: task.name)
+        guard month.totalTokens > 0 else { return nil }
+        var text = "\(String(localized: "Today")) \(AgentUsage.formatTokens(today.totalTokens))"
+            + " · 30d \(AgentUsage.formatTokens(month.totalTokens))"
+        if let preference,
+           let cost = TaskSpend.cost(rows: store.spendRows, taskName: task.name,
+                                     since: Date().addingTimeInterval(-30 * 86_400),
+                                     prices: preference.modelPrices) {
+            text += " · \(AgentUsage.formatUSD(cost))"
+        }
+        return text
+    }
+
+    /// 日预算选择（v0.9.1 件 2）：Off 或常用档位；当前值直接显示在 chip 上。
+    private var budgetMenu: some View {
+        Menu {
+            Button(String(localized: "Off")) {
+                store.setDailyTokenBudget(nil, for: task.id)
+            }
+            .disabled(task.dailyTokenBudget == nil)
+            Divider()
+            ForEach([50_000, 100_000, 250_000, 500_000, 1_000_000], id: \.self) { value in
+                Button(AgentUsage.formatTokens(value)) {
+                    store.setDailyTokenBudget(value, for: task.id)
+                }
+                .disabled(task.dailyTokenBudget == value)
+            }
+        } label: {
+            HStack(spacing: 3) {
+                Image(systemName: "gauge.with.dots.needle.33percent")
+                    .font(.system(size: 9, weight: .medium))
+                Text(task.dailyTokenBudget.map { AgentUsage.formatTokens($0) }
+                     ?? String(localized: "Budget"))
+                    .font(.system(size: 9.5, weight: .medium).monospacedDigit())
+            }
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(Capsule().fill(Color.secondary.opacity(0.10)))
+            .foregroundStyle(.secondary)
+        }
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(String(localized: "Budget"))
     }
 
     /// 任务级重试覆盖（v0.8.81 批 6）：nil = 跟随设置页的全局次数。

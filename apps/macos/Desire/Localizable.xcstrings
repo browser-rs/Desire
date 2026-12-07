@@ -129974,6 +129974,50 @@
           }
         }
       }
+    },
+    "Scheduled task paused":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Scheduled task paused"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"定时任务已暂停"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"定時任務已暫停"
+          }
+        }
+      }
+    },
+    "daily token budget reached — resumes tomorrow":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"daily token budget reached — resumes tomorrow"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已达到每日 token 预算——明天恢复"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已達到每日 token 預算——明天恢復"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

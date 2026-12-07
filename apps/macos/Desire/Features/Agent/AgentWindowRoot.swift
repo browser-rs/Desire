@@ -101,7 +101,8 @@ struct AgentWindowRoot: View {
                 }
             )
         case .tasks:
-            AgentTasksView(onBack: { switchDestination(.chat) })
+            AgentTasksView(preference: store.preference,
+                           onBack: { switchDestination(.chat) })
         case .skills:
             AgentSkillsView(
                 onBack: { switchDestination(.chat) },

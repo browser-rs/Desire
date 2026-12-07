@@ -409,6 +409,10 @@ class AgentSessionStore: ObservableObject {
         let error: String?
         /// 本回合最终助手正文（定时任务链交接用；v0.8.80 批 5）。
         var answer: String? = nil
+        /// 本回合的模型用量（v0.9.1 件 2：定时任务账本/日预算）。
+        var promptTokens: Int? = nil
+        var completionTokens: Int? = nil
+        var model: String? = nil
     }
     private var turnFinishHandlers: [(TurnOutcome) -> Void] = []
     func addTurnFinishHandler(_ handler: @escaping (TurnOutcome) -> Void) {
@@ -2635,6 +2639,10 @@ class AgentSessionStore: ObservableObject {
             toolProvider.skillsUsedThisTurn = Set([preloaded].compactMap { $0 })
             preloadedSkillName = nil
             beginToolScope(for: preloaded)
+            // 本回合用量增量（v0.9.1 件 2）：会话累计值前后差，含本回合的
+            // 每一次模型请求（工具循环里的多轮）。
+            let turnStartPromptTokens = usagePromptTokens
+            let turnStartCompletionTokens = usageCompletionTokens
             await runTurn(turnID: turnID)
             guard isCurrentTurn(turnID) else { return }
             // 本回合实际用过的工具记到用过技能的历史上（精简工具定义的推断来源）。
@@ -2648,9 +2656,13 @@ class AgentSessionStore: ObservableObject {
             // Turn finished — hand the outcome to registered handlers
             // (scheduler run records for scheduled prompts). 用户中途取消
             // （turnFailed 未置）也不算 success（C-5）。
-            let outcome = TurnOutcome(success: !turnFailed && !isCancelled,
-                                      error: isCancelled ? "cancelled by user" : lastTurnErrorText,
-                                      answer: messages.last(where: { $0.role == .assistant })?.content)
+            let outcome = TurnOutcome(
+                success: !turnFailed && !isCancelled,
+                error: isCancelled ? "cancelled by user" : lastTurnErrorText,
+                answer: messages.last(where: { $0.role == .assistant })?.content,
+                promptTokens: max(0, usagePromptTokens - turnStartPromptTokens),
+                completionTokens: max(0, usageCompletionTokens - turnStartCompletionTokens),
+                model: messages.last(where: { $0.role == .assistant })?.model)
             lastTurnSucceeded = outcome.success
             // 技能使用结果回填（v0.8.72 批 2）：本回合 useSkill 过的技能按
             // 回合结果记成败（B3 成功率评估的数据面；空名单零开销）。

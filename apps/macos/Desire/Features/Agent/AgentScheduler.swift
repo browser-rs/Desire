@@ -52,6 +52,11 @@ final class AgentScheduler: ObservableObject {
         /// 本任务失败重试次数覆盖（v0.8.81 批 6）：nil = 跟随全局设置；
         /// 0 = 不重试。Optional：旧任务文件没有这个键。
         var retryLimit: Int? = nil
+        /// 每日 token 预算（v0.9.1 件 2）：nil/0 = 不限；到量后当天不再投递
+        /// （step 边界不硬停，只保证跨运行累计有上限）。
+        var dailyTokenBudget: Int? = nil
+        /// 预算提示的去重键（yyyy-MM-dd）：同一任务每天只提醒一次。
+        var lastBudgetNoticeDay: String? = nil
 
         var recurrenceText: String {
             switch recurrence {
@@ -255,6 +260,7 @@ final class AgentScheduler: ObservableObject {
             }
             if let chain = task.chainTo { row["chainTo"] = chain }
             if let template = task.jobTemplate { row["jobTemplate"] = template }
+            if let budget = task.dailyTokenBudget { row["dailyTokenBudget"] = budget }
             if task.deferInQuietHours == true { row["deferQuiet"] = true }
             return row
         }
@@ -288,7 +294,10 @@ final class AgentScheduler: ObservableObject {
                 continue
             }
             let task = add(name: name, prompt: prompt, recurrence: rec)
-            guard task != nil else { continue }
+            guard let task else { continue }
+            if let budget = row["dailyTokenBudget"] as? Int {
+                setDailyTokenBudget(budget, for: task.id)
+            }
             if let chain = row["chainTo"] as? String { setChain(from: name, to: chain) }
             if row["deferQuiet"] as? Bool == true { setQuietDeferral(named: name, true) }
             added += 1
@@ -508,6 +517,15 @@ final class AgentScheduler: ObservableObject {
         save()
     }
 
+    /// 每日 token 预算（v0.9.1 件 2）：nil/0 = 不限；设置即清零当天的提示去重键。
+    func setDailyTokenBudget(_ budget: Int?, for id: UUID) {
+        guard let idx = tasks.firstIndex(where: { $0.id == id }) else { return }
+        let normalized = budget.map { max(0, $0) }
+        tasks[idx].dailyTokenBudget = (normalized == 0) ? nil : normalized
+        tasks[idx].lastBudgetNoticeDay = nil
+        save()
+    }
+
     private var chainNodes: [TaskChainGraph.Node] {
         tasks.map { .init(name: $0.name, chainTo: $0.chainTo) }
     }
@@ -534,6 +552,11 @@ final class AgentScheduler: ObservableObject {
         var catchUp: Bool? = nil
         /// 触发对应的应跑时刻（补跑时与 firedAt 会差一段）。
         var scheduledFor: Date? = nil
+        /// 本次运行实际消耗（v0.9.1 件 2）：Optional = 旧 run 文件解码安全。
+        /// 定时任务的用量账本/日预算与任务卡展示都读这三个字段。
+        var promptTokens: Int? = nil
+        var completionTokens: Int? = nil
+        var model: String? = nil
     }
 
     @Published private(set) var runs: [RunRecord] = []
@@ -545,6 +568,26 @@ final class AgentScheduler: ObservableObject {
                   failed: $0.success == false || $0.status == "failed" || $0.status == "missed",
                   error: $0.error)
         }, days: days)
+    }
+
+    /// 用量账本的轻量输入（v0.9.1 件 2）：面板/桥/预算共用同一折算。
+    var spendRows: [TaskSpend.Row] {
+        runs.map {
+            TaskSpend.Row(taskName: $0.taskName, firedAt: $0.firedAt,
+                          promptTokens: $0.promptTokens ?? 0,
+                          completionTokens: $0.completionTokens ?? 0,
+                          model: $0.model)
+        }
+    }
+
+    func spend(for taskName: String, days: Int = 30, now: Date = Date()) -> TaskSpend.Totals {
+        TaskSpend.totals(rows: spendRows, taskName: taskName,
+                         since: now.addingTimeInterval(-Double(days) * 86_400))
+    }
+
+    func spendToday(for taskName: String, now: Date = Date()) -> TaskSpend.Totals {
+        TaskSpend.totals(rows: spendRows, taskName: taskName,
+                         since: Calendar.current.startOfDay(for: now))
     }
 
     private static let runsKey = "agent-task-runs"
@@ -560,6 +603,42 @@ final class AgentScheduler: ObservableObject {
 
     private func saveRuns() {
         DiskStore.save(runs, key: Self.runsKey)
+    }
+
+    /// 日预算跳过（v0.9.1 件 2）：记一条 skipped run、更新任务行，并在当天
+    /// 第一次跳过时发一条 routine 通知（次日自然恢复；不重试）。
+    private func skipForDailyBudget(task: ScheduledTask, runID: UUID, attempts: Int,
+                                    catchUp: Bool, scheduledFor: Date?) {
+        let now = Date()
+        let reason = "daily token budget reached"
+        if runs.contains(where: { $0.id == runID }) {
+            updateRun(id: runID) {
+                $0.finishedAt = now
+                $0.status = "skipped"
+                $0.success = nil
+                $0.error = reason
+            }
+        } else {
+            recordRun(RunRecord(
+                id: runID, taskName: task.name, firedAt: now, finishedAt: now,
+                status: "skipped", success: nil, error: reason,
+                attempts: attempts, catchUp: catchUp, scheduledFor: scheduledFor))
+        }
+        guard let index = tasks.firstIndex(where: { $0.id == task.id }) else { return }
+        tasks[index].lastResult = "skipped (daily budget)"
+        let day = TaskSpend.dayKey(now)
+        if tasks[index].lastBudgetNoticeDay != day {
+            tasks[index].lastBudgetNoticeDay = day
+            ProactiveNotificationStore.shared.deliver(
+                title: String(localized: "Scheduled task paused"),
+                body: "\(task.name): \(String(localized: "daily token budget reached — resumes tomorrow"))",
+                tier: .routine)
+            BridgeEventBus.shared.publish("scheduledTaskSkipped", [
+                "task": task.name, "reason": reason,
+            ])
+        }
+        save()
+        Self.log.info("task '\(task.name, privacy: .public)' skipped: daily budget")
     }
 
     /// System notification on failed unattended runs (the user isn't
@@ -690,6 +769,9 @@ final class AgentScheduler: ObservableObject {
             $0.status = outcome.success ? "success" : "failed"
             $0.error = outcome.error
             $0.output = outcome.answer
+            $0.promptTokens = outcome.promptTokens
+            $0.completionTokens = outcome.completionTokens
+            $0.model = outcome.model
         }
         guard let record = runs.first(where: { $0.id == id }) else { return }
         if outcome.success {
@@ -765,6 +847,15 @@ final class AgentScheduler: ObservableObject {
                          catchUp: Bool = false, scheduledFor: Date? = nil) {
         let taskIndex = tasks.firstIndex(where: { $0.id == task.id })
         let effectivePrompt = promptOverride ?? task.prompt
+        // 每日 token 预算（v0.9.1 件 2）：只约束真正花模型 token 的 prompt
+        // 投递；内置流水线/命令模板不适用。到量跳过并只提示一次。
+        if task.builtin == nil, task.jobTemplate == nil,
+           let budget = task.dailyTokenBudget, budget > 0,
+           TaskSpend.overBudget(rows: spendRows, taskName: task.name, budget: budget) {
+            skipForDailyBudget(task: task, runID: runID, attempts: attempts,
+                               catchUp: catchUp, scheduledFor: scheduledFor)
+            return
+        }
         // 锁屏守卫（v0.8.80 批 6）：锁屏期间不启动任何定时任务（浏览器类动作
         // 在锁屏下静默失效、也避免半夜弹窗），解锁后重放。
         if SessionGuard.isScreenLocked() {

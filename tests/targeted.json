@@ -526,6 +526,18 @@
           "timeout": 300
         }
       ]
+    },
+    "task-spend": {
+      "what": "定时任务用量账本与日预算（v0.9.1 件 2）：run tokens/任务行用量/超预算跳过",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/task-spend-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

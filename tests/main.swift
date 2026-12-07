@@ -4853,6 +4853,45 @@ func testSchedulerAudit() {
 testTaskGroupPlan()
 testSchedulerAudit()
 
+func testTaskSpend() {
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = TimeZone(secondsFromGMT: 0)!
+    let now = cal.date(from: DateComponents(year: 2026, month: 12, day: 8, hour: 12))!
+    let rows = [
+        TaskSpend.Row(taskName: "简报", firedAt: now.addingTimeInterval(-3600),
+                      promptTokens: 1_000, completionTokens: 200, model: "m1"),
+        TaskSpend.Row(taskName: "简报", firedAt: now.addingTimeInterval(-35 * 86_400),
+                      promptTokens: 900, completionTokens: 100, model: "m1"),
+        TaskSpend.Row(taskName: "采集", firedAt: now, promptTokens: 50,
+                      completionTokens: 10, model: "m1"),
+    ]
+    let today = TaskSpend.totals(rows: rows, taskName: "简报", since: cal.startOfDay(for: now))
+    check("任务用量：今日汇总", today.promptTokens == 1_000 && today.completionTokens == 200
+        && today.runs == 1)
+    let month = TaskSpend.totals(rows: rows, taskName: "简报",
+                                 since: now.addingTimeInterval(-30 * 86_400))
+    check("任务用量：30 天窗口", month.totalTokens == 1_200 && month.runs == 1)
+    check("任务用量：按任务隔离", TaskSpend.totals(rows: rows, taskName: "采集",
+                                                since: cal.startOfDay(for: now)).totalTokens == 60)
+
+    let prices = ["m1": ModelPrice(inputPerMTok: 1, outputPerMTok: 2)]
+    let cost = TaskSpend.cost(rows: rows, taskName: "简报",
+                              since: cal.startOfDay(for: now), prices: prices)
+    check("任务费用：按单价折算", abs((cost ?? -1) - 0.0014) < 0.000_001)
+    check("任务费用：缺单价返回 nil",
+          TaskSpend.cost(rows: rows, taskName: "采集", since: cal.startOfDay(for: now),
+                         prices: [:]) == nil)
+    check("任务用量：预算未达", !TaskSpend.overBudget(rows: rows, taskName: "简报",
+                                                     now: now, budget: 2_000, calendar: cal))
+    check("任务用量：预算达到", TaskSpend.overBudget(rows: rows, taskName: "简报",
+                                                    now: now, budget: 1_200, calendar: cal))
+    check("任务用量：预算关闭", !TaskSpend.overBudget(rows: rows, taskName: "简报",
+                                                    now: now, budget: nil, calendar: cal))
+    check("任务用量：日键", TaskSpend.dayKey(now, calendar: cal) == "2026-12-08")
+}
+
+testTaskSpend()
+
 func testPermissionMatrix() {
     let rules: [PermissionRule] = [
         .init(host: "b.example.com", type: .camera, decision: .allow),

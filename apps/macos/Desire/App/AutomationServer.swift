@@ -871,8 +871,9 @@ final class AutomationServer {
         ep("GET", "/agent/crew", "Tab Crew status (per-subtask progress + reports)", example: "…/agent/crew")
         ep("POST", "/agent/crew/cancel", "Cancel the whole crew (or one subtask)", params: ["index?:int"], example: "-d '{}'")
         ep("POST", "/agent/crew-dispatch", "Dispatch a crew (objective + subtasks); MCP crewDispatch maps here", params: ["objective:string", "tasks:array", "isolated?:bool (ephemeral container, wiped on settle)"], example: "-d '{\"objective\":\"compare\",\"tasks\":[{\"url\":\"https://a\",\"instruction\":\"price of X\"}]}'")
-        ep("POST", "/agent/tasks/create", "Create task", params: ["name:string", "prompt?:string", "minutes?:int | hour+minute(+weekday 1=Sun…7=Sat)", "lastFiredAt?:ISO-8601 (E2E: backdate for catch-up)", "retries?:int (0-3; per-task override)", "jobTemplate?:string (run a command template; prompt unused)", "window?:uuid (target a specific window; default = newest)", "builtin?:string (weeklyReport = built-in report pipeline; prompt unused)"], example: #"-d '{"name":"t","prompt":"p","minutes":30}'"#)
+        ep("POST", "/agent/tasks/create", "Create task", params: ["name:string", "prompt?:string", "minutes?:int | hour+minute(+weekday 1=Sun…7=Sat)", "lastFiredAt?:ISO-8601 (E2E: backdate for catch-up)", "retries?:int (0-3; per-task override)", "jobTemplate?:string (run a command template; prompt unused)", "window?:uuid (target a specific window; default = newest)", "builtin?:string (weeklyReport = built-in report pipeline; prompt unused)", "dailyTokenBudget?:int (v0.9.1: skip runs after today's usage reaches this)"], example: #"-d '{"name":"t","prompt":"p","minutes":30}'"#)
         ep("POST", "/agent/tasks/remove", "Remove by name", params: ["name:string"], example: "-d '{\"name\":\"t\"}'")
+        ep("POST", "/agent/tasks/budget", "Set a task's daily token budget (v0.9.1; tokens=0 clears it)", params: ["name:string", "tokens:int"], example: #"-d '{"name":"t","tokens":100000}'"#)
         ep("POST", "/agent/tasks/fire", "Deliver prompt now (E2E)", params: ["name:string"], example: "-d '{\"name\":\"t\"}'")
         ep("POST", "/agent/tasks/continue", "Continue a chain step using its upstream's latest successful output", params: ["name:string"], example: #"-d '{"name":"report"}'"#)
         ep("POST", "/agent/tasks/chain", "Set/clear the completion chain (A → B; B's prompt may use {{prev.output}}, {{prev.output:N}}, {{prev.task}}, {{prev.artifacts}})", params: ["name:string", "chainTo?:string (empty clears)"], example: #"-d '{"name":"collect","chainTo":"report"}'"#)
@@ -5324,10 +5325,23 @@ case ("GET", "/agent/messages"):
                     retries: body["retries"] as? Int,
                     window: Self.string(body, "window"),
                     jobTemplate: Self.string(body, "jobTemplate"),
-                    builtin: Self.string(body, "builtin")
+                    builtin: Self.string(body, "builtin"),
+                    dailyTokenBudget: body["dailyTokenBudget"] as? Int
                 ))
             case ("POST", "/agent/tasks/remove"):
                 return try Self.json(Self.removeAgentTask(name: Self.string(body, "name") ?? ""))
+            case ("POST", "/agent/tasks/budget"):
+                guard let name = Self.string(body, "name"), !name.isEmpty,
+                      let tokens = body["tokens"] as? Int else {
+                    return try Self.json(["error": "missing name/tokens"])
+                }
+                guard let task = AgentScheduler.shared.tasks.first(where: {
+                    $0.name.lowercased() == name.lowercased()
+                }) else {
+                    return try Self.json(["error": "no such task"])
+                }
+                AgentScheduler.shared.setDailyTokenBudget(tokens, for: task.id)
+                return try Self.json(["ok": true, "name": name, "dailyTokenBudget": tokens])
             case ("POST", "/agent/tasks/fire"):
                 return try Self.json(Self.fireAgentTask(name: Self.string(body, "name") ?? ""))
             case ("POST", "/agent/tasks/continue"):
@@ -8402,7 +8416,7 @@ case ("GET", "/agent/messages"):
         guard AppState.live != nil else { return ["error": "app state not ready"] }
         let size = NSSize(width: max(320, width), height: max(400, height))
         let host = NSHostingView(
-            rootView: AgentTasksView(onBack: {})
+            rootView: AgentTasksView(preference: AppState.live?.aiPreference, onBack: {})
                 .appAccent(AppAccent.current)
                 .background(Color(nsColor: .windowBackgroundColor))
                 .frame(width: size.width, height: size.height)
@@ -12945,6 +12959,19 @@ case ("GET", "/agent/messages"):
             row["chainPath"] = AgentScheduler.shared.chainPath(startingAt: t.name)
             row["retries"] = t.retryLimit ?? NSNull()
             row["builtin"] = t.builtin ?? NSNull()
+            row["dailyTokenBudget"] = t.dailyTokenBudget ?? NSNull()
+            let today = AgentScheduler.shared.spendToday(for: t.name)
+            let month = AgentScheduler.shared.spend(for: t.name)
+            row["todayTokens"] = today.totalTokens
+            row["monthTokens"] = month.totalTokens
+            row["monthRuns"] = month.runs
+            if let preference = AppState.live?.aiPreference,
+               let cost = TaskSpend.cost(rows: AgentScheduler.shared.spendRows,
+                                         taskName: t.name,
+                                         since: Date().addingTimeInterval(-30 * 86_400),
+                                         prices: preference.modelPrices) {
+                row["cost30d"] = cost
+            }
             return row
         }
         let format = ISO8601DateFormatter()
@@ -12959,12 +12986,15 @@ case ("GET", "/agent/messages"):
             if let scheduled = run.scheduledFor { row["scheduledFor"] = format.string(from: scheduled) }
             if let prompt = run.prompt { row["prompt"] = String(prompt.prefix(600)) }
             if let output = run.output { row["output"] = String(output.prefix(1200)) }
+            if let tokens = run.promptTokens { row["promptTokens"] = tokens }
+            if let tokens = run.completionTokens { row["completionTokens"] = tokens }
+            if let model = run.model { row["model"] = model }
             return row
         }
         return ["tasks": tasks, "runs": runs]
     }
 
-    private static func createAgentTask(name: String, prompt: String, minutes: Int?, hour: Int?, minute: Int?, weekday: Int?, lastFiredAt: String?, retries: Int?, window: String?, jobTemplate: String? = nil, builtin: String? = nil) throws -> [String: Any] {
+    private static func createAgentTask(name: String, prompt: String, minutes: Int?, hour: Int?, minute: Int?, weekday: Int?, lastFiredAt: String?, retries: Int?, window: String?, jobTemplate: String? = nil, builtin: String? = nil, dailyTokenBudget: Int? = nil) throws -> [String: Any] {
         let recurrence: AgentScheduler.ScheduledTask.Recurrence
         if let minutes {
             recurrence = .everyMinutes(minutes)
@@ -13020,11 +13050,14 @@ case ("GET", "/agent/messages"):
         // 多窗口联动：window = 调度器注册 id（见 GET /agent/windows）；缺省 =
         // 跟随最新注册的活会话。
         let targetID = resolveSession(window)?.registryID
-        guard AgentScheduler.shared.add(
+        guard let task = AgentScheduler.shared.add(
             name: name, prompt: prompt, recurrence: recurrence,
             targetSessionID: targetID, lastFiredAt: seededLastFired,
-            retryLimit: retries) != nil else {
+            retryLimit: retries) else {
             return ["error": "invalid name or prompt"]
+        }
+        if let dailyTokenBudget {
+            AgentScheduler.shared.setDailyTokenBudget(dailyTokenBudget, for: task.id)
         }
         var payload: [String: Any] = ["ok": true, "name": name]
         if let targetID { payload["target"] = targetID.uuidString }

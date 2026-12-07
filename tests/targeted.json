@@ -514,6 +514,18 @@
           "timeout": 300
         }
       ]
+    },
+    "find": {
+      "what": "跨标签查找片段（v0.9.1 件 1）：other-tabs 扫描返回计数与首处命中上下文",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/cross-tab-find-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

@@ -25,35 +25,31 @@
 
 ## 一、浏览器基础能力
 
-### 1. 跨标签页正文查找（P1）
+### 1. 跨标签查找结果带片段（P2）
 
-**现状依据**：集中搜索（⌘⇧F）只搜标签的**标题/URL**——
-`SearchEverywhere.swift:8-20` 的来源枚举里 `.tab` 只有元数据；
-`SearchEverywherePanel.swift:55-62` 的 `openTabItems` 直接由 `displayTitle` +
-URL 构造 `Item`，没有页面正文。页内查找（⌘F，`FindBar`）一次只作用于当前
-标签。"哪个标签里有这句话"目前只能逐个标签 ⌘F。
+**现状依据**：⌘F 的"其他标签"popover 已存在（`CrossTabFindStore` +
+`FindBar.otherTabsPopover`，v0.7.14 查找增强）——原稿把它误判成缺失，规划后复核
+纠正：跨标签**查找**已在，缺的是**可辨认性**。popover 每行只有标签名 + 命中计数
+（`FindBar.swift:146-160`），用户仍要逐个标签点开才知道"是不是这句话"；集中搜索
+（⌘⇧F）只搜标题/URL，不补这个场景。
 
 **增量**
 
-- 新增正文来源 `.tabText`：查询长度 ≥2 时，对**当前窗口**的活标签并发取正文
-  （`document.body.innerText`，单标签封顶 200K 字符、并发 ≤4、单标签超时 1.5s），
-  截取命中词前后各 40–60 字符作为 snippet；结果进独立分组 "In Page (open tabs)"，
-  回车切到该标签并把查询预填进 ⌘F（复用现有 `agentJumpToMessage` 式的面板跳转）。
-- 扫描缓存：按 `(tab.id, url, 载入代数)` 缓存 15s，避免每敲一个字母全量扫；
-  `TabManager` 已有页面载入状态可作代数来源。
-- 边界如实标注：挂起/懒建标签不唤醒、不参与（分组底部灰字说明"n 个挂起标签未
-  参与"）；跨源 iframe / shadow DOM 不含；只读、不写盘。
-- 纯逻辑（snippet 截取、查询归一、分组排序、上限）抽 `TabTextSearchCore`
-  Foundation-only 进 harness；面板与桥共用。
-- 桥：`POST /search/in-tabs {"q":…}` 返回与面板同构的结果（供 E2E 与外部工具）。
+- `CrossTabFindStore.scanJS`：在同一次 TreeWalker 扫描里同时返回 `{count,
+  snippet}`（首个命中前后各 40–60 字符，空白压成单空格；WKWebView 返回的 JSON
+  字符串/字典两种形态都解析）。
+- popover 行在标签名下加一行片段（`lineLimit(1)`），点击行为不变（仍跳到该标签
+  并执行查找）。
+- 桥：`POST /find/other-tabs {"q","exclude?"}` 返回每个标签的计数与片段（面板
+  与 E2E 共用同一扫描；跨窗口沿用 `liveManagers()` 既有范围）。
+- 计数 JS（`countJS`）保留给 `openAndFind`，不改查找语义。
 
-**验收**：本地 fixture 两个标签各含唯一短语 → ⌘⇧F 查询命中两条、snippet 正确 →
-回车切换标签并预填 ⌘F；挂起标签被跳过且计数提示正确；50 标签上限与单标签
-200K 截断有断言；扫描不阻塞主线程（面板可取消）；`190` 全量不回归。
+**验收**：本地 fixture 两标签（A 命中 1 次、B 命中 2 次）→ 端点返回两条、计数
+正确、片段含关键词与上下文、长度受控；按标签排除后只剩一条；
+`tests/cross-tab-find-e2e.py` **10/10**；既有 FindBar 点击跳转不变；`190` 不回归。
 
-**风险与回退**：大页面/多标签扫描拖慢输入——去抖 + 并发上限 + 可取消；正文
-含敏感内容——只在用户主动查询时内存读取、不落盘；挂起标签被误唤醒——扫描只
-读 `hasLiveWebView`，绝不调用 `activate/unsuspend`。
+**风险与回退**：片段提取只在选中标签之外发生，扫描失败/超时按"无命中"跳过（不
+阻塞 popover）；正则转义沿用 `countJS` 的同一实现；片段不落盘。
 
 ## 二、Agent 基础能力
 

@@ -913,6 +913,7 @@ final class AutomationServer {
         ep("POST", "/mcp/elicitation/resolve", "Answer the pending elicitation form", params: ["action:string (accept|decline|cancel)", "content?:object"], example: #"-d '{"action":"accept","content":{"name":"x"}}'"#)
         ep("GET", "/protocol/inspect", "Inspect the DPP protocol of the current page (views/signals/actions/context/warnings)", params: [], example: "…/protocol/inspect")
         ep("GET", "/search/everything", "Unified search across open tabs / history / bookmarks / reading list (Search Everywhere panel query)", params: ["q:string"], example: "…/search/everything?q=github")
+        ep("POST", "/find/other-tabs", "Find text inside every open tab (all windows): per-tab match count + first-hit snippet (same scan as the find bar's other-tabs popover)", params: ["q:string", "exclude?:uuid"], example: #"-d '{"q":"invoice"}'"#)
         ep("GET", "/index/status", "On-device semantic index state: per-source item count, bytes, last build, enabled flags", example: "…/index/status")
         ep("POST", "/index/rebuild", "Rebuild the semantic index (all enabled sources, or one via source)", params: ["source?:history|bookmark|excerpt|highlight|conversation"], example: "-d '{}'")
         ep("POST", "/index/clear", "Delete semantic index shards (all, or one source)", params: ["source?:string"], example: "-d '{}'")
@@ -1776,6 +1777,22 @@ case ("GET", "/state"):
                 items.append(["source": "localFile", "title": i.title, "url": i.url])
             }
             return try Self.json(["q": q, "results": items])
+            case ("POST", "/find/other-tabs"):
+                guard let q = Self.string(body, "q"), !q.isEmpty else {
+                    return try Self.json(["error": "missing q"])
+                }
+                let exclude = (Self.string(body, "exclude")).flatMap(UUID.init(uuidString:))
+                let matches = await CrossTabFindStore.scanMatches(query: q, excluding: exclude)
+                return try Self.json(["q": q, "matches": matches.map { match -> [String: Any] in
+                    var row: [String: Any] = [
+                        "tabID": match.tabID.uuidString,
+                        "title": match.title,
+                        "url": match.url,
+                        "count": match.count,
+                    ]
+                    if let snippet = match.snippet { row["snippet"] = snippet }
+                    return row
+                }])
 
             // ── 运营工作台（0.7.15）─────────────────────────────
             case ("GET", "/promotion/state"):

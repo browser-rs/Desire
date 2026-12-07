@@ -146,14 +146,22 @@ struct FindBar: View {
                     Button {
                         onOpenOtherTab?(m.tabID, findString)
                     } label: {
-                        HStack(spacing: 6) {
-                            Text(m.title)
-                                .font(.system(size: 11.5, weight: .medium))
-                                .lineLimit(1)
-                            Spacer()
-                            Text("\(m.count)")
-                                .font(.system(size: 10.5, design: .monospaced))
-                                .foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 1) {
+                            HStack(spacing: 6) {
+                                Text(m.title)
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .lineLimit(1)
+                                Spacer()
+                                Text("\(m.count)")
+                                    .font(.system(size: 10.5, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                            }
+                            if let snippet = m.snippet, !snippet.isEmpty {
+                                Text(snippet)
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(.tertiary)
+                                    .lineLimit(1)
+                            }
                         }
                         .contentShape(Rectangle())
                     }

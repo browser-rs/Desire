@@ -769,9 +769,11 @@ final class AgentScheduler: ObservableObject {
             $0.status = outcome.success ? "success" : "failed"
             $0.error = outcome.error
             $0.output = outcome.answer
-            $0.promptTokens = outcome.promptTokens
-            $0.completionTokens = outcome.completionTokens
-            $0.model = outcome.model
+            // 重试沿用同一 runID：用量要累加（第一次尝试也花了 token），
+            // 模型取最后一次实际运行的。
+            $0.promptTokens = ($0.promptTokens ?? 0) + (outcome.promptTokens ?? 0)
+            $0.completionTokens = ($0.completionTokens ?? 0) + (outcome.completionTokens ?? 0)
+            $0.model = outcome.model ?? $0.model
         }
         guard let record = runs.first(where: { $0.id == id }) else { return }
         if outcome.success {

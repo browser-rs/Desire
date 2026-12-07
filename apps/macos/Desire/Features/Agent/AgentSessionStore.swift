@@ -2283,8 +2283,8 @@ class AgentSessionStore: ObservableObject {
             // DPP events 命中检测：在当前页面上检查 events 声明的选择器
             if !dpp.events.isEmpty, let wv = activeWebView {
                 var eventHits: [String] = []
-                for (eventName, selector) in dpp.events {
-                    let checkJS = "return __desireQueryAll(\(JSString.literal(selector))).length > 0"
+                for (eventName, event) in dpp.events {
+                    let checkJS = "return __desireQueryAll(\(JSString.literal(event.watch))).length > 0"
                     // 隔离世界求值（helper 由 dom-tools.js 在该世界 documentStart 常驻）
                     let raw = try? await wv.callAsyncJavaScript(
                         checkJS, arguments: [:], in: nil, contentWorld: WebView.agentToolWorld)

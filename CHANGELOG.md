@@ -3,6 +3,8 @@
 
 - Update checks now tolerate GitHub API rate limits (common when a VPN/proxy exit IP is shared): a failed API call falls back to the releases feed and direct download URLs, so installing an update no longer fails with a misleading "Release has no macOS zip asset" error.
 - Proxy body forwarding no longer reads past a chunk boundary and drops the extra bytes — chunked request/response bodies could otherwise stall or truncate under HTTPS inspection.
+- Scan-to-login no longer polls silently when the server reports success without handing over a token pair, or when polling keeps failing (five consecutive errors now show a clear status and stop). The bridge's machine-readable event index lists every SSE kind, including page-watch alerts, budget warnings, crew and scheduled-task events.
+
 
 
 ### Added
@@ -13,6 +15,10 @@
 - MCP servers granted roots access can be given extra folders (Add Folder… in the settings row); roots/list returns the agent workspace followed by the shared folders, and folders that no longer exist are silently skipped.
 - Deleting a profile can now also clean its remote copies: a second confirmation offers "Delete and Clean Remote", which marks the profile's synced bookmarks, history and quick dials deleted on the server (dry-run count first; other profiles and global domains untouched). The bridge exposes the same operation.
 - The toolbar shows a usage-mode badge when you are in Agent Workspace or Hybrid mode (click to see what the mode does, or switch); dropping files onto the tab strip opens them in a new tab with the matching viewer.
+- Pages can declare test accounts (name, purpose, expiry — never credentials). The agent's protocol snapshot surfaces them so a login-wall test knows the site welcomes testing, and credentials are still never auto-filled.
+- Third-party adapter rows have a Verify button: it runs a live extraction against an open matching tab, lists per-view element counts (with selector errors flagged) and stamps the adapter's freshness timestamp, so the "days since checked" hint has real data.
+
+
 
 
 

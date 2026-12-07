@@ -5500,7 +5500,25 @@ Remote 真机联调依赖用户、API 变更需部署迁移。
 > perf-probe Release 7/7（冷启动 400ms）、Release clean 零警告。
 > **真实差量**：v0.8.98→v0.8.99 arm64 **5.9MB** / x86_64 6.6MB（全量 61.2 / 63.7MB）。
 
-## 0.8.79–0.8.99 近期版本索引（2026-12-07）
+## v0.8.100 规划稿（2026-12-07）—— 连接的最后一公里：看得见 · 改得动 · 连得全
+
+> 详情见 `docs/ROADMAP-0.8.100-PLAN.md`。12 项：WebSocket 真透传、请求/响应体捕获与
+> Copy as cURL、上游代理认证（HTTP Basic / SOCKS5）、MCP 富内容 / list_changed 通知通道 /
+> 反向请求（sampling、elicitation、roots）/ 参数守卫、请求断点（allow/block/mock/
+> header 改写）、页面资源保存、批量链接下载、页面朗读导出、网络检查器增强。
+> **状态**：已发版（`c1e6b439` / 构建 640 / tag `v0.8.100` / 2026-12-07；云端 run
+> [47722910289](https://github.com/browser-rs/Desire/actions/runs/47722910289) 四作业全绿）。
+> 最终闸门：harness **5184/0**、190 全量 **190/191**（MUSCLE12 借前台断言失败于锁屏
+> 会话 `focus.from=loginwindow`；归档恢复产品行为同轮全过，**待真前台复验**）、
+> agent-eval **176/183**（E38/E39/E40 共 7 项为 v0.8.80 锁屏顺延设计的必然结果，统一
+> 日志 `deferred: screen locked` 实证；解锁后 `python3 tests/agent-eval.py --only
+> E38,E39,E40` 复验）、release 冒烟 1/1、perf-probe Release 7/7（冷启动 264ms）、
+> Release clean 零警告。**首轮云端红在 Rust `cargo fmt --check`**（本机 Xcode/Rust
+> 工具链不跑 fmt 检查）：修后重跑全绿——带 Rust 改动的提交推送后先扫一眼
+> `gh run list`，别等发版日。
+> **真实差量**：v0.8.99→v0.8.100 arm64 **5.5MB** / x86_64 6.3MB（全量 58.6 / 61.0MB）。
+
+## 0.8.79–0.8.100 近期版本索引（2026-12-07）
 
 | 版本 | 主题 | 一句话 | 状态 |
 |---|---|---|---|
@@ -5525,3 +5543,4 @@ Remote 真机联调依赖用户、API 变更需部署迁移。
 | 0.8.97 | 端上 Rust 扩展 · 网络能力 | Rust 扩展宿主（取页/文档/监督器/本地代理/HTTPS 检查）、下载引擎（多段+校验和+暂停恢复）、Agent 网络工具、MCP 最小环境 | 已发版（`244f6629`/637，tag `v0.8.97`，run 47626922132 四作业全绿）；首次 run 47623096204 红在 CI 无 sandbox-exec，测试修复后重跑 |
 | 0.8.98 | 网络语义收真 | 共享令牌桶 + 按主机节流、MITM 长连接/排除清单/Upgrade 502、下载跨重启续传、网络检查器、What's New 结构化与发版闸门 | 已发版（`eae07880`/638，tag `v0.8.98`，run 47688722322 四作业全绿）；真实差量 4.3 / 5.2MB |
 | 0.8.99 | MCP 与工具链收口 | MCP 令牌入钥匙串 / 注解风险 / 工具开关 / prompts 面板 / OAuth 2.1、下载限速与完成动作、检查器按请求记账与行内动作、批量图片 / 页面 Markdown / readURLs | 已发版（`9119a2b0` / 构建 639 / tag `v0.8.99` / 2026-12-07；云端 run [47701239241](https://github.com/browser-rs/Desire/actions/runs/47701239241) 四作业全绿）。**真实差量**：v0.8.98→v0.8.99 arm64 **5.9MB** / x86_64 6.6MB（全量 61.2 / 63.7MB） |
+| 0.8.100 | 连接的最后一公里 | WebSocket 真透传、请求/响应体捕获与 Copy as cURL、上游代理认证（Basic / SOCKS5）、MCP 富内容 / list_changed / 反向请求（sampling/elicitation/roots）/ 参数守卫、请求断点（allow/block/mock/header 改写）、页面资源 / 批量链接 / 朗读导出、网络检查器增强 | 已发版（`c1e6b439` / 构建 640 / tag `v0.8.100` / 2026-12-07；云端 run [47722910289](https://github.com/browser-rs/Desire/actions/runs/47722910289) 四作业全绿）。**真实差量**：v0.8.99→v0.8.100 arm64 **5.5MB** / x86_64 6.3MB（全量 58.6 / 61.0MB）。锁屏复验欠账：MUSCLE12 借前台、E38/E39/E40；首轮云端红在 Rust fmt，修后重跑全绿 |

@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.8.100] - 2026-12-07
 ### Changed
 
 - WebSocket traffic now works through HTTPS inspection: a successful Upgrade is relayed in both directions (instead of the old 502), with byte counts recorded in the inspector. Servers that reject the upgrade still fall back to the normal response path; excluded hosts keep tunneling.

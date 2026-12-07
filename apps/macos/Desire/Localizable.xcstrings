@@ -129710,6 +129710,226 @@
           }
         }
       }
+    },
+    "Pages can watch a value for you":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Pages can watch a value for you"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"页面也能替你盯一个值了"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"頁面也能替你盯一個值了"
+          }
+        }
+      }
+    },
+    "Page-declared events now honor the documented form: text-change events with their own debounce, and numeric thresholds that wake the agent only when a watched price or stock crosses your line.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Page-declared events now honor the documented form: text-change events with their own debounce, and numeric thresholds that wake the agent only when a watched price or stock crosses your line."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"页面声明的事件现在按规范原文生效：text-change 带自己的去抖，数值阈值只在盯着的价格/库存跨过你设的线时唤醒智能体。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"頁面宣告的事件現在按規範原文生效：text-change 帶自己的去抖，數值閾值只在盯著的價格／庫存跨過你設的線時喚醒智能體。"
+          }
+        }
+      }
+    },
+    "Breakpoints that rewrite bodies":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Breakpoints that rewrite bodies"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"能改体的断点"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"能改體的斷點"
+          }
+        }
+      }
+    },
+    "A paused request can now have its body replaced — rewrite the request before it leaves, or swap the response the page sees, right from the inspector or through the agent. Chunked forwarding no longer drops bytes.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"A paused request can now have its body replaced — rewrite the request before it leaves, or swap the response the page sees, right from the inspector or through the agent. Chunked forwarding no longer drops bytes."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"被断住的请求现在可以换体：发出前改写请求体，或把页面看到的响应整体换掉——检查器里就能改，也可以交给智能体。分块转发也不再丢字节。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"被斷住的請求現在可以換體：送出前改寫請求體，或把頁面看到的回應整體換掉——檢查器裡就能改，也可以交給智能體。分塊轉發也不再丟位元組。"
+          }
+        }
+      }
+    },
+    "Borrowing your model, with permission":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Borrowing your model, with permission"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"借你的模型，先问你"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"借你的模型，先問你"
+          }
+        }
+      }
+    },
+    "MCP sampling asks every time by default (Allow Once / Allow Always / Deny, a silent 30 seconds means no), and servers you trust with roots can list extra folders you explicitly share.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"MCP sampling asks every time by default (Allow Once / Allow Always / Deny, a silent 30 seconds means no), and servers you trust with roots can list extra folders you explicitly share."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"MCP 借模型默认每次询问（允许一次／总是允许／拒绝，30 秒不答视为拒绝）；授予 roots 的服务器可以列出你显式分享的额外目录。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"MCP 借模型預設每次詢問（允許一次／總是允許／拒絕，30 秒不答視為拒絕）；授予 roots 的伺服器可以列出你明確分享的額外目錄。"
+          }
+        }
+      }
+    },
+    "Delete a profile, clean the server too":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Delete a profile, clean the server too"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"删档案，顺带清服务器"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"刪檔案，順帶清伺服器"
+          }
+        }
+      }
+    },
+    "Deleting a browsing profile now offers to mark its synced bookmarks, history and quick dials deleted on the server, with a dry-run count first. Other profiles are untouched.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Deleting a browsing profile now offers to mark its synced bookmarks, history and quick dials deleted on the server, with a dry-run count first. Other profiles are untouched."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"删除浏览档案时可以选择把它的书签/历史/快拨在服务器上标为已删除，先干跑报条数；其它档案不受影响。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"刪除瀏覽檔案時可以選擇把它的書籤／歷史／快撥在伺服器上標為已刪除，先乾跑報條數；其它檔案不受影響。"
+          }
+        }
+      }
+    },
+    "Updates that survive rate limits":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Updates that survive rate limits"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"限流也挡不住的更新"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"限流也擋不住的更新"
+          }
+        }
+      }
+    },
+    "When GitHub rate-limits your network's exit IP, update checks fall back to the releases feed and direct download links instead of claiming a missing asset. Mode badges and file drops onto the tab strip round out the window.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"When GitHub rate-limits your network's exit IP, update checks fall back to the releases feed and direct download links instead of claiming a missing asset. Mode badges and file drops onto the tab strip round out the window."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"当 GitHub 对共享出口 IP 限流时，更新检查会回退到发行源与下载直链，而不是报“没有资产”。非默认模式的工具栏徽标、往标签栏拖文件也一并补齐。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"當 GitHub 對共享出口 IP 限流時，更新檢查會回退到發行源與下載直鏈，而不是報「沒有資產」。非預設模式的工具列徽標、往標籤列拖檔案也一併補齊。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

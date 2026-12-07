@@ -22,6 +22,23 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.0", highlights: [
+            .init(icon: "bell.badge.waveform",
+                  title: String(localized: "Pages can watch a value for you"),
+                  detail: String(localized: "Page-declared events now honor the documented form: text-change events with their own debounce, and numeric thresholds that wake the agent only when a watched price or stock crosses your line.")),
+            .init(icon: "pencil.and.outline",
+                  title: String(localized: "Breakpoints that rewrite bodies"),
+                  detail: String(localized: "A paused request can now have its body replaced — rewrite the request before it leaves, or swap the response the page sees, right from the inspector or through the agent. Chunked forwarding no longer drops bytes.")),
+            .init(icon: "hand.raised.fingers.spread",
+                  title: String(localized: "Borrowing your model, with permission"),
+                  detail: String(localized: "MCP sampling asks every time by default (Allow Once / Allow Always / Deny, a silent 30 seconds means no), and servers you trust with roots can list extra folders you explicitly share.")),
+            .init(icon: "person.crop.circle.badge.minus",
+                  title: String(localized: "Delete a profile, clean the server too"),
+                  detail: String(localized: "Deleting a browsing profile now offers to mark its synced bookmarks, history and quick dials deleted on the server, with a dry-run count first. Other profiles are untouched.")),
+            .init(icon: "arrow.triangle.2.circlepath.circle",
+                  title: String(localized: "Updates that survive rate limits"),
+                  detail: String(localized: "When GitHub rate-limits your network's exit IP, update checks fall back to the releases feed and direct download links instead of claiming a missing asset. Mode badges and file drops onto the tab strip round out the window.")),
+        ]),
         .init(version: "0.8.100", highlights: [
             .init(icon: "arrow.up.arrow.down.square",
                   title: String(localized: "See exactly what a request sent"),

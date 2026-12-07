@@ -454,8 +454,8 @@ def main():
         time.sleep(0.5)
         port_now = call("/proxy/local", timeout=15).get("port") or proxy_port
 
-        def held_request():
-            """发一个 GET /held（在后台线程里，等断点决策）。"""
+        def held_request(method="GET", body=None):
+            """发一个 {method} /held（在后台线程里，等断点决策；body 可选）。"""
             wanted = {}
 
             def run():
@@ -466,7 +466,15 @@ def main():
                         while b"\r\n\r\n" not in head:
                             head += raw.recv(1024)
                         with context.wrap_socket(raw, server_hostname="example.com") as tls:
-                            tls.sendall(b"GET /held HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n")
+                            lines = [f"{method} /held HTTP/1.1",
+                                     "Host: example.com",
+                                     "Connection: close"]
+                            if body is not None:
+                                lines.append(f"Content-Length: {len(body)}")
+                            payload = ("\r\n".join(lines) + "\r\n\r\n").encode()
+                            if body is not None:
+                                payload += body.encode()
+                            tls.sendall(payload)
                             wanted["value"] = read_response(tls)
                 except Exception as error:
                     wanted["error"] = repr(error)
@@ -477,7 +485,8 @@ def main():
             for _ in range(60):
                 data = call("/proxy/breakpoints", timeout=15)
                 pending = next((item for item in data.get("pending") or []
-                                if (item.get("url") or "").endswith("/held")), None)
+                                if (item.get("url") or "").endswith("/held")
+                                and item.get("method") == method), None)
                 if pending:
                     break
                 time.sleep(0.1)
@@ -514,6 +523,33 @@ def main():
         check("断点：allow 后走 mock 规则",
               b"200" in status_line and b"held-allowed" in response_body,
               (status_line[:40], response_body[:80]))
+
+        # 断点体改写（v0.9.0 件 6）：挂起事件带请求体预览；modify 替换请求体后
+        # Content-Length 重算、记录里的 requestBody 是替换后的体。响应体改写由
+        # Rust 单测覆盖（/held 走 mock 规则、不产生上游往返；命中 mock 规则时
+        # 以 mock 响应为准——v1 语义）。
+        thread, wanted, pending = held_request(method="POST", body="original-body")
+        check("断点体改写：挂起带请求体预览",
+              pending is not None and pending.get("requestBody") == "original-body", pending)
+        if pending:
+            call("/proxy/breakpoints/resolve",
+                 {"id": pending["id"], "decision": "modify",
+                  "requestBody": "rewritten-body"}, timeout=15)
+        thread.join(timeout=15)
+        status_line, response_body = wanted.get("value", (b"", b""))
+        check("断点体改写：替换后正常返回 mock 响应",
+              b"200" in status_line and b"held-allowed" in response_body,
+              (status_line[:40], response_body[:80]))
+        recorded_body = None
+        for _ in range(20):
+            time.sleep(0.2)
+            for event in call("/proxy/local", timeout=15).get("events") or []:
+                if (event.get("url") or "").endswith("/held") and event.get("method") == "POST":
+                    recorded_body = event.get("requestBody")
+            if recorded_body:
+                break
+        check("断点体改写：记录里是替换后的请求体",
+              recorded_body == "rewritten-body", recorded_body)
 
         # 上游代理认证（v0.8.100）：本地代理链路 → 假上游要求 Basic。
         expected_auth = "Basic " + base64.b64encode(b"user:pass").decode()

@@ -12,11 +12,16 @@
 > `ReadingListCache.swift` 都已存在）与页面资源快照（`getTabResources`，
 > `Definitions.swift:1046`）。
 
-> **状态（2026-12-07）**：12/12 已实现。定向检查：代理单测 19/19（含 WS 双向 echo、
-> 上游 HTTP Basic/SOCKS5 认证）、network E2E 37/37（体捕获/断点/上游认证）、
-> mcp-oauth 20/20（含 HTTP SSE 热刷新）、mcp-reverse 9/9、tool-chain 74/74
-> （MCP 富内容/守卫/通知/资源/链接/朗读）、本地化 6025 键三语齐全、What's New
-> 0.8.100 过闸。待最终 harness、发版闸门与用户目测。
+> **状态（2026-12-07）**：已发版（`c1e6b439` / 构建 640 / tag `v0.8.100` / 2026-12-07；
+> 云端 run [47722910289](https://github.com/browser-rs/Desire/actions/runs/47722910289)
+> 四作业全绿）。定向检查：代理单测 19/19（含 WS 双向 echo、上游 HTTP Basic/SOCKS5
+> 认证）、network E2E 37/37（体捕获/断点/上游认证）、mcp-oauth 20/20（含 HTTP SSE
+> 热刷新）、mcp-reverse 9/9、tool-chain 74/74（MCP 富内容/守卫/通知/资源/链接/朗读）、
+> 本地化 6025 键三语齐全、What's New 0.8.100 过闸。最终闸门：harness 5184/0、190 全量
+> 190/191（MUSCLE12 锁屏欠复验）、agent-eval 176/183（E38/E39/E40 锁屏顺延，日志实证）、
+> release 冒烟 1/1、perf-probe Release 7/7（冷启动 264ms）、Release clean 零警告。
+> **首轮云端红在 Rust `cargo fmt --check`**（v0.8.100 的 Rust 改动本地未格式化），
+> 修后重跑全绿。界面清单待用户目测。
 
 ## 一、浏览器基础能力
 

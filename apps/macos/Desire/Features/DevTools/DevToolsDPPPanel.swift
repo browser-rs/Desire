@@ -254,17 +254,21 @@ struct DPPInspectorPanel: View {
     private func eventsSection(_ events: [String: DesireProtocol.ProtocolEvent]) -> some View {
         Section("Events (\(events.count))") {
             ForEach(events.keys.sorted(), id: \.self) { name in
-                let event = events[name]
-                var summary = event?.watch ?? ""
-                if let on = event?.on, on != DPPEventCore.onAppear { summary += " · on:\(on)" }
-                if let debounce = event?.debounce { summary += " · \(debounce)s" }
-                if let compare = event?.compare {
-                    let op = compare.gt != nil ? ">" : (compare.lt != nil ? "<" : "=")
-                    if let threshold = compare.threshold { summary += " · \(op)\(threshold)" }
-                }
-                row(name, summary)
+                row(name, Self.eventSummary(events[name]))
             }
         }
+    }
+
+    /// 事件行摘要：watch + on/debounce/compare（非 ViewBuilder，可自由用 var）。
+    private static func eventSummary(_ event: DesireProtocol.ProtocolEvent?) -> String {
+        var summary = event?.watch ?? ""
+        if let on = event?.on, on != DPPEventCore.onAppear { summary += " · on:\(on)" }
+        if let debounce = event?.debounce { summary += " · \(debounce)s" }
+        if let compare = event?.compare {
+            let op = compare.gt != nil ? ">" : (compare.lt != nil ? "<" : "=")
+            if let threshold = compare.threshold { summary += " · \(op)\(threshold)" }
+        }
+        return summary
     }
 
     // MARK: - 已派发事件流

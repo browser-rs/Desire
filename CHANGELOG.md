@@ -1,3 +1,21 @@
+## [Unreleased]
+### Fixed
+
+- Update checks now tolerate GitHub API rate limits (common when a VPN/proxy exit IP is shared): a failed API call falls back to the releases feed and direct download URLs, so installing an update no longer fails with a misleading "Release has no macOS zip asset" error.
+- Proxy body forwarding no longer reads past a chunk boundary and drops the extra bytes — chunked request/response bodies could otherwise stall or truncate under HTTPS inspection.
+
+
+### Added
+
+- DPP page events now honor the documented object form: `text-change` events fire on the watched element's text changes, per-event debounce (0.5–60s) is applied, and numeric `compare` thresholds (gt/lt/eq) are evaluated host-side so monitor profiles can start a turn when a watched value crosses a threshold.
+- Breakpoint body rewriting: a paused request can have its body replaced (request bodies up to 64 KB are sent with a recomputed Content-Length; chunked bodies are forwarded unchanged and cannot be rewritten) and/or its response body swapped for one you provide. The network inspector's paused card has a body editor (Rewrite request / Rewrite response), and the networkBreakpoints tool plus the bridge accept `decision: modify` with `requestBody`/`responseBody`.
+- MCP sampling can ask per request: turning sampling on defaults to per-request consent (Allow Once / Allow Always / Deny, a 30-second timeout denies), "Allow Always" remembers the server, and the MCP settings row turns the prompt off. The bridge lists pending requests and can answer them.
+- MCP servers granted roots access can be given extra folders (Add Folder… in the settings row); roots/list returns the agent workspace followed by the shared folders, and folders that no longer exist are silently skipped.
+
+
+
+
+
 ## [v0.8.100] - 2026-12-07
 ### Changed
 

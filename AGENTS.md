@@ -2371,6 +2371,30 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   与桥 `/proxy/breakpoints/resolve` 同参数（decision=modify + 两个体字段）。
   E2E：`local-proxy-e2e.py`（40 项，含请求体改写三连）；响应改写与 chunked
   拒绝在 Rust 单测（22 项）。
+- **MCP 两级同意（v0.9.0 件 4/5）**：sampling 总闸是 per-server `allowSampling`
+  （默认关）；**打开时默认 `samplingRequireApproval=true`**——逐次审批卡
+  （Allow Once / Allow Always / Deny；**30 秒无人应答 = 拒绝**，Always 写回
+  per-server）。桥 `GET /mcp/sampling` 列挂起项、`POST /mcp/sampling/resolve
+  {decision: allow|always|deny}` 代替鼠标；无窗口实例直接拒绝、不阻塞。设置行
+  "Ask before each sampling request" 可关逐次询问。roots：`allowRoots` 打开后
+  `roots/list` = Agent 工作目录 + `MCPServer.rootDirectories`（NSOpenPanel 显式
+  添加、逐条移除；失效目录静默剔除）；桥 `POST /mcp/roots {allow, directories}`。
+  E2E：`mcp-reverse-e2e.py`（18 项：拒绝/允许一次/总是允许/额外目录/失效剔除）。
+- **更新链路抗限流（v0.9.0 件 12 · 2026-12-07 现场事故）**：安装版报
+  "Release has no macOS zip asset for this architecture" 的常见真因是
+  **api.github.com 对共享代理出口 IP 限流**（403 + 没有 assets 的 JSON；旧实现
+  `releaseAssets()` 的守卫把它当成"没有资产"误报）。现在：安装路径失败 →
+  `directAssets(forTag:)` 用已知 tag 构造 github.com **下载直链**（zip +
+  SHASUMS256.txt，下载端点不受 API 限流）；检查路径 `/releases/latest` 不可用 →
+  **releases.atom**（不走 API 限流）取首条 `<entry>` 的 `<id>` 尾段作 tag。
+  命名约定 `Desire-<tag>-macos-<arch>.zip` 是回退的硬依赖（`UpdateFeedCore`，
+  进 harness）。验证时的两个坑：`update.apiURL` 是**进程级静态量**（改默认值必须
+  在实例启动前；`--fresh` 会清隔离域 → 先起、写、再同目录重启）；调试构建
+  `canSelfUpdate=false` 要先写 `update.allowAnyPath=1`。判据：日志出现
+  `assets fetch failed — using direct URLs` 且 `downloading Desire-<tag>-macos-<arch>.zip`。
+  注意：**08.100 及更早的安装版仍是旧逻辑**——用户当前更新：临时关系统代理直连
+  或从发行页手动下载 zip；修复随 0.9.0 生效。
 - 验证入口：`bash tests/run-targeted.sh --no-activate sidecar`（37 项）、
   `… tools`（61 项）、`… network`（40 项）、`… download-resume`（8 项，脚本自行重启实例）、
-  `… mcp-oauth`（18 项）、`tests/dpp-e2e/event_e2e.py`（17 项，需 daemon）。
+  `… mcp-oauth`（18 项）、`… mcp-reverse`（18 项）、`tests/dpp-e2e/event_e2e.py`
+  （17 项，需 daemon）。

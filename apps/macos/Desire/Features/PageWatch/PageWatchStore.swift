@@ -198,11 +198,29 @@ final class PageWatchStore: ObservableObject {
 
             let baseline = watch.previousText
             let changed = baseline != nil && baseline != normalized
-            if changed {
+            // 数值解析提前（v0.9.1 件 5）：变更记录要带同一次检查的 value，
+            // 数值历史/跨线告警继续复用同一个结果，避免重复解析。
+            let parsedValue: Double? = watch.watchesNumbers
+                ? pair.numeric.flatMap(NumericWatch.parseValue(from:))
+                : nil
+            if changed, let baseline {
                 watches[cur].changeCount += 1
                 watches[cur].lastChangedAt = Date()
                 watches[cur].previousText = String(normalized.prefix(Self.maxTextLength))
-                let diff = "chars \(baseline?.count ?? 0) → \(normalized.count)"
+                let change = PageWatchDiff.diff(baseline: baseline, current: normalized)
+                if let change {
+                    let record = PageWatch.ChangeRecord(
+                        at: Date(),
+                        addedLines: change.addedLines,
+                        removedLines: change.removedLines,
+                        addedChars: change.addedChars,
+                        removedChars: change.removedChars,
+                        excerpt: change.excerpt,
+                        value: parsedValue)
+                    watches[cur].history = PageWatchDiff.appending(record, to: watches[cur].history)
+                }
+                let diff = "chars \(baseline.count) → \(normalized.count)"
+                    + (change.map { " (+\($0.addedLines)/−\($0.removedLines) lines)" } ?? "")
                 save()
                 notifyChange(watch: watches[cur], diff: diff)
                 BridgeEventBus.shared.publish("pageWatchChanged", [
@@ -214,7 +232,7 @@ final class PageWatchStore: ObservableObject {
                 // v0.7.5 智能监视：opt-in 的 AI 分析（后台静默回合，结果写回
                 // lastAnalysis 并补发带分析的通知）。
                 if watches[cur].wantsAIAnalysis {
-                    let oldText = baseline ?? ""
+                    let oldText = baseline
                     let name = watches[cur].name
                     let url = watches[cur].url
                     Task { @MainActor [weak self] in
@@ -232,7 +250,7 @@ final class PageWatchStore: ObservableObject {
             // 数值盯梢（v0.7.18）：无论文本是否变化都记一笔（封顶 60）；
             // 跨阈值只在**穿越**那一刻告警一次（与 diff 通知同一分级管线）。
             if watch.watchesNumbers {
-                if let numericText = pair.numeric, let value = NumericWatch.parseValue(from: numericText) {
+                if let value = parsedValue {
                     let point = PageWatch.ValuePoint(at: Date(), value: value)
                     watches[cur].valueHistory = NumericWatch.appendCap(watches[cur].valueHistory ?? [], point)
                     if let alert = NumericWatch.crossingAlert(previous: watch.latestValue, new: value,

@@ -8094,6 +8094,50 @@ do {
     // 完全替换
     let r4 = PageWatchDiff.extractChangedRegion(old: "aaa", new: "zzz", context: 3)
     check("监视：完全替换", r4 == "zzz")
+
+    // v0.9.1 件 5：变更留痕（行数/字符数 + 首处差异摘录 + 12 条封顶）
+    let changed = PageWatchDiff.diff(baseline: "a\nb\nc", current: "a\nB\nc")
+    check("监视历史：行级增删计数",
+          changed?.addedLines == 1 && changed?.removedLines == 1)
+    check("监视历史：摘录含旧/新文本",
+          changed?.excerpt.contains("- ") == true
+            && changed?.excerpt.contains("+ ") == true
+            && changed?.excerpt.contains("b") == true
+            && changed?.excerpt.contains("B") == true)
+    check("监视历史：无变化不产记录",
+          PageWatchDiff.diff(baseline: "same", current: "same") == nil)
+
+    // 单行长段落尾部变化：字符级摘录要定位到真正的改动，而不是整行截断。
+    let longOld = String(repeating: "x", count: 5_000) + "100" + String(repeating: "y", count: 5_000)
+    let longNew = String(repeating: "x", count: 5_000) + "120" + String(repeating: "y", count: 5_000)
+    let longChange = PageWatchDiff.diff(baseline: longOld, current: longNew)
+    check("监视历史：长单行摘录含改动处",
+          longChange?.excerpt.contains("100") == true && longChange?.excerpt.contains("120") == true)
+    check("监视历史：摘录有上限", (longChange?.excerpt.count ?? .max) <= PageWatchDiff.excerptLimit)
+
+    var history: [PageWatch.ChangeRecord]? = nil
+    for i in 0..<15 {
+        let record = PageWatch.ChangeRecord(
+            at: Date(timeIntervalSince1970: TimeInterval(i)),
+            addedLines: i, removedLines: 0, addedChars: i, removedChars: 0,
+            excerpt: "change \(i)", value: nil)
+        history = PageWatchDiff.appending(record, to: history)
+    }
+    check("监视历史：只留最近 12 条",
+          history?.count == PageWatchDiff.historyCap)
+    check("监视历史：裁掉最旧、保留最新",
+          history?.first?.addedLines == 3 && history?.last?.addedLines == 14)
+
+    // 旧 page-watches 文件没有 history 键：合成 Codable 必须继续解码。
+    let legacyJSON = """
+    {"id":"11111111-1111-1111-1111-111111111111","name":"legacy","url":"https://example.com","intervalMinutes":5,"isEnabled":true,"createdAt":0,"changeCount":0}
+    """.data(using: .utf8)!
+    if let legacy = try? JSONDecoder().decode(PageWatch.self, from: legacyJSON) {
+        check("监视历史：旧 JSON 无 history 可解码",
+              legacy.name == "legacy" && legacy.history == nil)
+    } else {
+        check("监视历史：旧 JSON 无 history 可解码", false)
+    }
 }
 
 func testDPPStaticRiskFloor() {

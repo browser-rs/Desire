@@ -47,6 +47,26 @@ nonisolated struct PageWatch: Codable, Identifiable, Equatable {
     var lastAlert: String?
     var lastAlertAt: Date?
 
+    // MARK: - 变更历史（v0.9.1 件 5）
+
+    /// 一次文字变更的轻量留痕：增删行数/字符数与首处差异摘录。
+    /// Optional 容器（`history`）保证旧 `page-watches` 文件解码安全。
+    struct ChangeRecord: Codable, Equatable, Identifiable {
+        var id = UUID()
+        var at: Date
+        var addedLines: Int
+        var removedLines: Int
+        var addedChars: Int
+        var removedChars: Int
+        /// 首处差异的前后文，封顶 4KB（见 `PageWatchDiff`）。
+        var excerpt: String
+        /// 同一次检查取到的数值（watch 开了数值盯梢时）。
+        var value: Double?
+    }
+
+    /// 最近若干次变更（新→旧由消费方决定；存储按时间正序，封顶 12 条）。
+    var history: [ChangeRecord]?
+
     var watchesNumbers: Bool { numericSelector?.isEmpty == false }
     var latestValue: Double? { valueHistory?.last?.value }
 

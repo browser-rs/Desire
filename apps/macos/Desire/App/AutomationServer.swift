@@ -4574,6 +4574,8 @@ case ("GET", "/state"):
                 return try Self.json(Self.removeProfile(name: Self.string(body, "name") ?? ""))
             case ("GET", "/watches"):
                 return try Self.json(Self.listWatches())
+            case ("GET", "/watches/history"):
+                return try Self.json(Self.watchHistory(name: Self.string(query, "name") ?? ""))
             case ("GET", "/watches/digest"):
                 return try Self.json(Self.watchDigest())
             case ("POST", "/watches/digest/config"):
@@ -13148,6 +13150,31 @@ case ("GET", "/agent/messages"):
             }
             return row
         }]
+    }
+
+    /// 变更历史（v0.9.1 件 5）：单 watch 的最近 12 条增删摘要。
+    /// `GET /watches` 保持轻量，不把历史塞进每一行。
+    private static func watchHistory(name: String) -> [String: Any] {
+        guard !name.isEmpty, let watch = PageWatchStore.shared.find(named: name) else {
+            return ["error": "no such watch"]
+        }
+        let iso = ISO8601DateFormatter()
+        let rows = (watch.history ?? []).reversed().map { record -> [String: Any] in
+            var row: [String: Any] = [
+                "at": iso.string(from: record.at),
+                "addedLines": record.addedLines,
+                "removedLines": record.removedLines,
+                "addedChars": record.addedChars,
+                "removedChars": record.removedChars,
+                "excerpt": record.excerpt,
+            ]
+            if let value = record.value { row["value"] = value }
+            return row
+        }
+        return ["name": watch.name,
+                "url": watch.url,
+                "changeCount": watch.changeCount,
+                "history": Array(rows)]
     }
 
     private static func addWatch(name: String, url: String, selector: String?, minutes: Int, aiAnalysis: Bool?,

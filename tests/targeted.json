@@ -502,6 +502,18 @@
           "tests/mcp-reverse-e2e.py"
         ]
       ]
+    },
+    "pagewatch": {
+      "what": "页面监视变更历史（v0.9.1 件 5）：增删摘要/噪声不记/数值随记录/桥可读",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/pagewatch-history-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

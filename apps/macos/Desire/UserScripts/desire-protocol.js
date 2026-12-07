@@ -408,7 +408,7 @@ return (function() {
                     });
                 } catch (e) {}
             };
-            window.__dppEventObserver = new MutationObserver(function() {
+            var scan = function(initial) {
                 for (var eventName in merged.events) {
                     var spec = specOf(merged.events[eventName]);
                     var sel = spec.watch;
@@ -425,7 +425,7 @@ return (function() {
                         st.text = text;
                         st.matched = matched;
                         window.__dppEventState[eventName] = st;
-                        if (prev === undefined || !text || text === prev) continue;
+                        if (initial || prev === undefined || !prev || !text || text === prev) continue;
                         emit(eventName, spec, {
                             selector: sel, url: location.href,
                             on: "text-change", value: text, previous: prev
@@ -434,17 +434,22 @@ return (function() {
                         var was = !!st.matched;
                         st.matched = matched;
                         window.__dppEventState[eventName] = st;
-                        if (matched && !was) {
+                        if (!initial && matched && !was) {
                             emit(eventName, spec, {
                                 selector: sel, url: location.href, on: "appear"
                             });
                         }
                     }
                 }
-            });
+            };
+            window.__dppEventObserver = new MutationObserver(function() { scan(false); });
             window.__dppEventObserver.observe(document.body || document.documentElement, {
                 childList: true, subtree: true, attributes: true, characterData: true
             });
+            // 安装后立即做一次**基线扫描**（只记状态、不发事件）：text-change
+            // 的基线必须在页面加载时取样——否则第一次真实变化会被当成基线吞掉
+            // （monitor 的阈值跨线就永远触发不了）。
+            scan(true);
         })();
     }
 

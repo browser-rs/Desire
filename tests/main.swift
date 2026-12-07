@@ -2467,6 +2467,9 @@ func testPageEventPolicy() {
     check("限频：第 11 条拒收", PageEventPolicy.filterRateWindow(ten, now: now) == nil)
     // 全部过期 → 放行且清空
     check("限频：全过期后清空放行", PageEventPolicy.filterRateWindow([old, old], now: now) == [])
+    check("限频：未达上限不报等待", PageEventPolicy.nextAllowedIn(nine, now: now) == nil)
+    let wait = PageEventPolicy.nextAllowedIn(ten, now: now) ?? 0
+    check("限频：等待最早一条滑出窗口", abs(wait - 55) < 0.001)
 
     // 提示词：auto 档不承诺免审批；off 档无策略行
     let prompt = PageEventPolicy.eventPrompt(host: "example.com", eventName: "new-message",

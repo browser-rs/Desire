@@ -47,6 +47,7 @@ struct DPPInspectorPanel: View {
             if !dpp.actions.isEmpty { actionsSection(dpp.actions) }
             if !dpp.events.isEmpty { eventsSection(dpp.events) }
             firedEventsSection
+            decisionsSection
             if !dpp.warnings.isEmpty { warningsSection(dpp.warnings) }
         }
         .listStyle(.inset)
@@ -254,9 +255,29 @@ struct DPPInspectorPanel: View {
     private func eventsSection(_ events: [String: DesireProtocol.ProtocolEvent]) -> some View {
         Section("Events (\(events.count))") {
             ForEach(events.keys.sorted(), id: \.self) { name in
-                row(name, Self.eventSummary(events[name]))
+                HStack(spacing: 6) {
+                    row(name, Self.eventSummary(events[name]))
+                    Button {
+                        simulate(name)
+                    } label: {
+                        Image(systemName: "play.circle")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Simulate")
+                }
             }
         }
+    }
+
+    /// 手动触发一次事件（v0.9.1 件 4）：走与页面完全相同的模式/防抖/限频/
+    /// 审批入口，用来验证站点的 draft/auto 配置，不需要等页面真的变化。
+    private func simulate(_ name: String) {
+        guard let host = URL(string: tab.urlString)?.host
+                ?? tab.browser.webView.url?.host else { return }
+        PageEventHub.shared.handleEvent(host: host, eventName: name,
+                                        detail: ["simulated": "1"])
     }
 
     /// 事件行摘要：watch + on/debounce/compare（非 ViewBuilder，可自由用 var）。
@@ -299,6 +320,62 @@ struct DPPInspectorPanel: View {
                     .padding(.vertical, 2)
                 }
             }
+        }
+    }
+
+    // MARK: - 决策流（v0.9.1 件 4）
+
+    /// 每次事件到达的结局：fired / 被 off 抑制 / 防抖 / 限频 / 无投递目标。
+    /// 这是"为什么没触发"的答案，和上面只显示已派发事件的流互补。
+    private var decisionsSection: some View {
+        Section("Event history") {
+            if eventHub.decisions.isEmpty {
+                Text("No events yet.")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            } else {
+                ForEach(Array(eventHub.decisions.prefix(50))) { decision in
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(verbatim: decision.outcome)
+                                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(outcomeColor(decision.outcome))
+                            Text(decision.name)
+                                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                            Spacer()
+                            Text(decision.at, style: .time)
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                        }
+                        Text(decision.host)
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                        if let wait = decision.nextAllowedIn {
+                            Text(verbatim: "retry in \(Int(wait.rounded()))s")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        if !decision.detail.isEmpty {
+                            Text(decision.detail.map { "\($0.key)=\($0.value)" }
+                                .sorted().joined(separator: " "))
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+        }
+    }
+
+    private func outcomeColor(_ outcome: String) -> Color {
+        switch outcome {
+        case "fired": return .green
+        case "suppressedOff", "disabled": return .secondary
+        case "debounced", "rateLimited": return .orange
+        case "noDeliveryTarget": return .red
+        default: return .secondary
         }
     }
 

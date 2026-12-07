@@ -981,6 +981,8 @@ final class AutomationServer {
         ep("GET", "/page/extract", "Run the agent's pageExtract tool against the selected tab (same implementation, read-only)", params: ["view:string", "all?:bool"], example: "…/page/extract?view=stories")
         ep("POST", "/page/dpp-action", "Run a declared DPP action via the agent toolchain — local-effect actions only (persist/outbound go through the agent approval loop)", params: ["name:string", "args?:object"], example: #"-d '{"name":"fill-article-title","args":{"title":"hi"}}'"#)
         ep("GET", "/dpp/modes", "Per-site DPP event automation modes (off/draft/auto)", example: "…/dpp/modes")
+        ep("GET", "/dpp/events/recent", "Recent DPP event decisions (fired/suppressedOff/debounced/rateLimited/noDeliveryTarget) with suppression reasons", params: ["host?:string"], example: "…/dpp/events/recent?host=example.com")
+        ep("POST", "/dpp/events/simulate", "Deliver a synthetic DPP event through the normal mode/debounce/rate/approval pipeline (debug a site's draft/auto setup)", params: ["host:string", "name:string", "detail?:object"], example: #"-d '{"host":"example.com","name":"price-drop","detail":{"price":"99"}}'"#)
         ep("POST", "/dpp/mode", "Set the DPP event automation mode for a host", params: ["host:string", "mode:string(off|draft|auto)"], example: #"-d '{"host":"example.com","mode":"draft"}'"#)
         ep("GET", "/whiteboard", "Current conversation's whiteboard blocks (type/title/contentLength/200-char preview; ?conversationId= override; ?format=readout|markdown|png — png returns the share-card image as base64)", example: "…/whiteboard")
         ep("POST", "/whiteboard", "Drive the whiteboard: action=render (replace) | append | insert (with index) | clear | get (read back) | undo/redo | edit/delete/move (single block by 1-based index) | comment/comment-resolve/comment-delete (v0.7.24); blocks = [{type: mermaid|chart|note|table|image, title?, content}]", params: ["action?:string", "title?:string", "blocks?:array", "index?:int", "includeContent?:bool (get 时带完整内容与 sha256)", "delta?:int", "content?:any", "text?:string (comment)", "blockIndex?:int (comment target, 1-based; omit = whole board)", "commentId?:string", "conversationId?:string"], example: #"-d '{"action":"append","blocks":[{"type":"note","title":"备注","content":"hi"}]}'"#)
@@ -1969,6 +1971,39 @@ case ("GET", "/state"):
                 ])
             case ("GET", "/dpp/modes"):
                 return try Self.json(["modes": PageEventHub.shared.siteModes])
+            case ("GET", "/dpp/events/recent"):
+                let hostFilter = (Self.string(query, "host") ?? "").lowercased()
+                let iso = ISO8601DateFormatter()
+                let rows = PageEventHub.shared.decisions
+                    .filter { hostFilter.isEmpty || $0.host.lowercased() == hostFilter }
+                    .prefix(100)
+                    .map { decision -> [String: Any] in
+                        var row: [String: Any] = [
+                            "at": iso.string(from: decision.at),
+                            "host": decision.host,
+                            "name": decision.name,
+                            "outcome": decision.outcome,
+                            "detail": decision.detail,
+                        ]
+                        if let wait = decision.nextAllowedIn {
+                            row["nextAllowedIn"] = wait
+                        }
+                        return row
+                    }
+                return try Self.json(["events": Array(rows)])
+            case ("POST", "/dpp/events/simulate"):
+                guard let host = Self.string(body, "host"), !host.isEmpty,
+                      let name = Self.string(body, "name"), !name.isEmpty else {
+                    return try Self.json(["error": "missing host/name"])
+                }
+                var detail: [String: String] = [:]
+                if let raw = body["detail"] as? [String: Any] {
+                    for (key, value) in raw {
+                        detail[key] = value is String ? (value as! String) : String(describing: value)
+                    }
+                }
+                PageEventHub.shared.handleEvent(host: host, eventName: name, detail: detail)
+                return try Self.json(["ok": true])
             case ("GET", "/agentball/capabilities"):
                 // 能力目录（v0.8.91 件 11 验收入口）：条数 = BallCapability.allCases.count，
                 // 每项带名称、图标与所属簇。

@@ -27,6 +27,21 @@ final class PageEventHub: ObservableObject {
 
     /// 事件队列（去重后待处理）。
     @Published private(set) var pendingEvents: [PendingEvent] = []
+    /// 决策流（v0.9.1 件 4）：每次事件到达都留一条——含**没派发**的原因
+    /// （off/防抖/限频/无投递目标），供 DevTools/桥回答"为什么没触发"。
+    struct EventDecision: Identifiable, Equatable {
+        let id = UUID()
+        let at: Date
+        let host: String
+        let name: String
+        /// fired / suppressedOff / debounced / rateLimited / noDeliveryTarget
+        let outcome: String
+        let detail: [String: String]
+        /// 防抖/限频时还需要等多久（秒）；其他情况 nil。
+        var nextAllowedIn: TimeInterval?
+    }
+    @Published private(set) var decisions: [EventDecision] = []
+    private static let decisionCap = 200
     /// per-site 自动化模式。
     @Published private(set) var siteModes: [String: String] = [:]
 
@@ -84,11 +99,15 @@ final class PageEventHub: ObservableObject {
     func handleEvent(host: String, eventName: String, detail: [String: String],
                      declaredDebounce: TimeInterval? = nil) {
         // DPP 总开关关闭：事件入口整体静默（不 toast、不记队列）。
-        guard DPPConfigStore.shared.enabled else { return }
+        guard DPPConfigStore.shared.enabled else {
+            recordDecision(host: host, name: eventName, outcome: "disabled", detail: detail)
+            return
+        }
         let mode = mode(for: host)
         guard mode != Self.modeOff else {
             // 默认关闭：首次遭遇时 toast 提示（事件权限 = 通知权限模式），
             // 用户去设置/桥端点开启后记忆。
+            recordDecision(host: host, name: eventName, outcome: "suppressedOff", detail: detail)
             if !suppressionToastedHosts.contains(host) {
                 suppressionToastedHosts.insert(host)
                 NotificationCenter.default.post(
@@ -106,20 +125,30 @@ final class PageEventHub: ObservableObject {
         let effectiveDebounce = DPPEventCore.clampedDebounce(declaredDebounce)
             ?? PageEventPolicy.debounceInterval
         if let last = recentEvents[debounceKey],
-           now.timeIntervalSince(last) < effectiveDebounce { return }
-        recentEvents[debounceKey] = now
-        // 检查器事件流（0.6.7）：环形历史供 DevTools DPP 页签展示。
-        firedEvents.insert(FiredEvent(at: now, host: host, name: eventName, detail: detail), at: 0)
-        if firedEvents.count > Self.firedEventsCap {
-            firedEvents.removeLast(firedEvents.count - Self.firedEventsCap)
+           now.timeIntervalSince(last) < effectiveDebounce {
+            let remaining = effectiveDebounce - now.timeIntervalSince(last)
+            recordDecision(host: host, name: eventName, outcome: "debounced",
+                           detail: detail, nextAllowedIn: remaining)
+            return
         }
+        recentEvents[debounceKey] = now
         // 事件风暴防护 ②：单 host 滑动窗口限频（60s 内 ≤10 条）
         guard var times = PageEventPolicy.filterRateWindow(hostEventTimes[host] ?? [], now: now) else {
+            let wait = PageEventPolicy.nextAllowedIn(hostEventTimes[host] ?? [], now: now)
+            recordDecision(host: host, name: eventName, outcome: "rateLimited",
+                           detail: detail, nextAllowedIn: wait)
             Self.log.info("DPP event dropped (rate window): \(host, privacy: .public)")
             return
         }
         times.append(now)
         hostEventTimes[host] = times
+        // 检查器事件流（0.6.7）：只有真正派发的才记"fired"——此前限频拒收的
+        // 也会先插进 firedEvents，检查器把没触发的事件显示成已触发。
+        firedEvents.insert(FiredEvent(at: now, host: host, name: eventName, detail: detail), at: 0)
+        if firedEvents.count > Self.firedEventsCap {
+            firedEvents.removeLast(firedEvents.count - Self.firedEventsCap)
+        }
+        recordDecision(host: host, name: eventName, outcome: "fired", detail: detail)
 
         let event = PendingEvent(host: host, eventName: eventName, detail: detail, timestamp: now)
         pendingEvents.append(event)
@@ -131,9 +160,23 @@ final class PageEventHub: ObservableObject {
         triggerAgentTurn(for: event)
     }
 
+    /// 决策流写入（最新在前，封顶 200）。
+    private func recordDecision(host: String, name: String, outcome: String,
+                                detail: [String: String],
+                                nextAllowedIn: TimeInterval? = nil) {
+        decisions.insert(EventDecision(at: Date(), host: host, name: name,
+                                       outcome: outcome, detail: detail,
+                                       nextAllowedIn: nextAllowedIn), at: 0)
+        if decisions.count > Self.decisionCap {
+            decisions.removeLast(decisions.count - Self.decisionCap)
+        }
+    }
+
     /// 事件驱动回合：组装 DPP 上下文 + 策略 prompt → 发给 agent。
     private func triggerAgentTurn(for event: PendingEvent) {
         guard let session = AgentScheduler.shared.deliveryTarget else {
+            recordDecision(host: event.host, name: event.eventName,
+                           outcome: "noDeliveryTarget", detail: event.detail)
             Self.log.info("DPP event trigger: no delivery target")
             return
         }

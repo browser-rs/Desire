@@ -36,6 +36,16 @@ enum PageEventPolicy {
         return active
     }
 
+    /// 限频拒收后还要等多久（秒）：窗口内最早一条滑出窗口即可再收。
+    /// 没到上限 / 没有历史 → nil（不该被调用，调用方也只在这种情况下问）。
+    static func nextAllowedIn(_ times: [Date], now: Date,
+                              window: TimeInterval = PageEventPolicy.rateWindow,
+                              limit: Int = PageEventPolicy.maxPerHostPerWindow) -> TimeInterval? {
+        let active = times.filter { now.timeIntervalSince($0) <= window }
+        guard active.count >= limit, let oldest = active.min() else { return nil }
+        return max(0, window - now.timeIntervalSince(oldest))
+    }
+
     /// 事件驱动回合的提示词。注意 auto 档**不**承诺免审批——outbound/danger
     /// 的强制审批在闸门（effectiveRisk），不随档位放水。
     /// `protocolSummary`（可选）：事件触发时页面声明的视图/动作摘要，

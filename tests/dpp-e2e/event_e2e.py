@@ -161,6 +161,31 @@ def main():
         time.sleep(4)
         check("阈值事件：再次跨线再触发", event_count() == count_before_recross + 1)
 
+        # ---- v0.9.1 件 4：事件决策流 + 手动演练 ----
+        bridge("POST", "/dpp/mode", body={"host": "127.0.0.1", "mode": "off"})
+        bridge("POST", "/dpp/events/simulate", body={
+            "host": "127.0.0.1", "name": "diag-off", "detail": {"k": "v"}})
+        recent = bridge("GET", "/dpp/events/recent?host=127.0.0.1").get("events", [])
+        off_rows = [e for e in recent
+                    if e.get("name") == "diag-off" and e.get("outcome") == "suppressedOff"]
+        check("诊断：off 抑制原因可见", bool(off_rows))
+        check("诊断：抑制行带 detail", any(e.get("detail", {}).get("k") == "v" for e in off_rows))
+
+        bridge("POST", "/dpp/mode", body={"host": "127.0.0.1", "mode": "draft"})
+        before_sim = {m.get("id") for m in bridge("GET", "/agent/messages").get("messages", [])}
+        bridge("POST", "/dpp/events/simulate", body={
+            "host": "127.0.0.1", "name": "diag-debounce"})
+        bridge("POST", "/dpp/events/simulate", body={
+            "host": "127.0.0.1", "name": "diag-debounce"})
+        recent = bridge("GET", "/dpp/events/recent?host=127.0.0.1").get("events", [])
+        outcomes = [e.get("outcome") for e in recent if e.get("name") == "diag-debounce"]
+        check("诊断：simulate 会派发", "fired" in outcomes)
+        check("诊断：第二次被防抖", "debounced" in outcomes)
+        check("诊断：防抖带剩余等待", any(
+            (e.get("nextAllowedIn") or 0) > 0 for e in recent
+            if e.get("name") == "diag-debounce" and e.get("outcome") == "debounced"))
+        wait_turn_done(before_sim)
+
     finally:
         bridge("POST", "/ai/profiles", body={
             "id": original["id"], "name": original["name"],

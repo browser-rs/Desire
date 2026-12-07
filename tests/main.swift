@@ -1937,8 +1937,43 @@ func testDPPDecode() {
      "events": {"new-message": {"watch": ".msg.unread", "debounce": 2}}}
     """)
     check("DPP：events 对象形态解码成功", specForm != nil)
-    eq("DPP：events 展平为 watch 选择器", specForm?.events["new-message"], ".msg.unread")
-    check("DPP：展平记入 warnings", specForm?.warnings.contains { $0.contains("new-message") } == true)
+    eq("DPP：events 保留 watch 选择器", specForm?.events["new-message"]?.watch, ".msg.unread")
+    eq("DPP：events 保留 debounce（v0.9.0 件 7）", specForm?.events["new-message"]?.debounce, 2)
+    check("DPP：对象形态不再记展平 warning", specForm?.warnings.contains { $0.contains("flattened") } == false)
+
+    // ---- DPPEventCore（v0.9.0 件 7）：on / debounce / compare 纯逻辑 ----
+    eq("事件：on 缺省 → appear", DPPEventCore.normalizedOn(nil).on, DPPEventCore.onAppear)
+    eq("事件：on text-change 大小写归一", DPPEventCore.normalizedOn("Text-Change").on, DPPEventCore.onTextChange)
+    eq("事件：未知 on → appear", DPPEventCore.normalizedOn("hover").on, DPPEventCore.onAppear)
+    check("事件：未知 on 记 warning", DPPEventCore.normalizedOn("hover").warning != nil)
+    eq("事件：debounce 下限钳制", DPPEventCore.clampedDebounce(0.1), 0.5)
+    eq("事件：debounce 上限钳制", DPPEventCore.clampedDebounce(120), 60)
+    check("事件：debounce 缺省保持 nil", DPPEventCore.clampedDebounce(nil) == nil)
+    let compare100 = DPPEventCore.normalizedCompare(["lt": 100]).compare
+    eq("事件：compare 单条件保留", compare100?.lt, 100)
+    check("事件：compare 多条件丢弃", DPPEventCore.normalizedCompare(["lt": 100, "gt": 1]).compare == nil)
+    check("事件：compare 空对象丢弃", DPPEventCore.normalizedCompare([:]).compare == nil)
+    eq("事件：数值提取（货币/千分位）", DPPEventCore.number(in: "¥1,234.50"), 1234.5)
+    eq("事件：数值提取（百分号）", DPPEventCore.number(in: "-5%"), -5)
+    check("事件：无数值返回 nil", DPPEventCore.number(in: "缺货") == nil)
+    eq("事件：跨线 below 命中", DPPEventCore.crossing(previous: 120, current: 99, compare: compare100!).hit, true)
+    eq("事件：跨线 below 未穿越不命中", DPPEventCore.crossing(previous: 90, current: 80, compare: compare100!).hit, false)
+    eq("事件：首测基线不触发", DPPEventCore.crossing(previous: nil, current: 50, compare: compare100!).hit, false)
+    eq("事件：跨线方向标注", DPPEventCore.crossing(previous: 120, current: 99, compare: compare100!).direction, "below")
+    let compareAbove = DPPEventCore.normalizedCompare(["gt": 100]).compare
+    eq("事件：跨线 above 命中", DPPEventCore.crossing(previous: 99, current: 101, compare: compareAbove!).hit, true)
+    eq("事件：eq 命中", DPPEventCore.crossing(previous: 99, current: 100,
+                                           compare: DPPEventCore.normalizedCompare(["eq": 100]).compare!).hit, true)
+    // 对象形态带 compare/on 的完整解码
+    let monitorForm = dppDecode("""
+    {"profile": "monitor",
+     "events": {"price-change": {"watch": "#price", "on": "text-change",
+                                  "debounce": 1, "compare": {"lt": 100}}}}
+    """)
+    eq("DPP：monitor 事件保留 on", monitorForm?.events["price-change"]?.on, "text-change")
+    eq("DPP：monitor 事件保留 compare", monitorForm?.events["price-change"]?.compare?.lt, 100)
+    check("DPP：字符串简写归一为 watch 形态",
+          dppDecode("{\"events\": {\"tick\": \".t\"}}")?.events["tick"]?.watch == ".t")
 
     // 规范 §4.6 原文形态：context.domain 是数组
     let ctxForm = dppDecode("""

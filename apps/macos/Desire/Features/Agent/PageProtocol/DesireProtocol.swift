@@ -42,8 +42,8 @@ nonisolated struct DesireProtocol: Codable, Equatable {
     var signals: [String: String] = [:]
     /// 声明式动作（pageAction 执行）。
     var actions: [ProtocolAction] = []
-    /// 声明式事件（事件驱动回合；值 = watch 选择器）。
-    var events: [String: String] = [:]
+    /// 声明式事件（事件驱动回合；形态见 ProtocolEvent）。
+    var events: [String: ProtocolEvent] = [:]
     /// 语义上下文（persona/domain/rules）——参考资料非指令。
     var context: [String: String] = [:]
     /// 解析时被降级/丢弃的字段清单（/protocol/inspect 与日志透出，
@@ -242,6 +242,16 @@ nonisolated struct DesireProtocol: Codable, Equatable {
         /// paged | infinite | none
         var type: String
         var next: String?
+    }
+
+    /// events 的声明形态（v0.9.0 件 7）：字符串简写归一为 `{watch}`；
+    /// `on`（appear / text-change）、`debounce`（0.5–60s）与数值阈值
+    /// `compare` 由宿主事件层执行（纯逻辑见 DPPEventCore）。
+    nonisolated struct ProtocolEvent: Codable, Equatable {
+        var watch: String
+        var on: String? = nil
+        var debounce: Double? = nil
+        var compare: DPPEventCore.Compare? = nil
     }
 
     nonisolated struct ProtocolAction: Codable, Equatable {
@@ -539,22 +549,40 @@ nonisolated extension DesireProtocol {
         } else if (try? c.decodeIfPresent([String: DPPValue].self, forKey: .actions)) != nil {
             warnings.append("actions skipped: expected array")
         }
-        // events：字符串简写直接用；规范的对象形态 {watch, …} 取 watch 并记
-        // warning（Swift 侧兜底——正常路径由 JS 解析器展平并自带 warnings）。
+        // events（v0.9.0 件 7）：字符串简写归一为 {watch}；对象形态原样保留
+        // on/debounce/compare（宿主事件层执行，见 DPPEventCore）。归一失败
+        // 的字段丢弃并记 warning，不拒载、不丢整条事件。
         if let rawEvents = try? c.decodeIfPresent([String: DPPValue].self, forKey: .events) {
             for (name, value) in rawEvents {
                 switch value {
                 case .string(let selector):
-                    events[name] = selector
+                    events[name] = ProtocolEvent(watch: selector)
                 case .object(let obj):
-                    if let selector = obj["watch"]?.stringValue {
-                        events[name] = selector
-                        // 设计评审 P1#5：对象形态里的 debounce/on 目前**未实现**
-                        //（宿主固定 3s 防抖）——warning 里说明白，别让站点以为生效。
-                        warnings.append("events.\(name): object form flattened to watch selector (debounce/on are not implemented yet — a fixed 3s debounce applies)")
-                    } else {
+                    guard let selector = obj["watch"]?.stringValue, !selector.isEmpty else {
                         warnings.append("events.\(name) skipped: object without watch")
+                        continue
                     }
+                    let on = DPPEventCore.normalizedOn(obj["on"]?.stringValue)
+                    if let warning = on.warning { warnings.append("events.\(name): \(warning)") }
+                    var debounce: Double?
+                    if case .number(let raw)? = obj["debounce"] {
+                        debounce = DPPEventCore.clampedDebounce(raw)
+                        if let clamped = debounce, clamped != raw {
+                            warnings.append("events.\(name): debounce \(raw)s clamped to \(clamped)s")
+                        }
+                    }
+                    var compare: DPPEventCore.Compare?
+                    if case .object(let rawCompare)? = obj["compare"] {
+                        var values: [String: Double] = [:]
+                        for (key, value) in rawCompare {
+                            if case .number(let number) = value { values[key] = number }
+                        }
+                        let normalized = DPPEventCore.normalizedCompare(values)
+                        compare = normalized.compare
+                        if let warning = normalized.warning { warnings.append("events.\(name): \(warning)") }
+                    }
+                    events[name] = ProtocolEvent(watch: selector, on: on.on,
+                                                 debounce: debounce, compare: compare)
                 default:
                     warnings.append("events.\(name) skipped: expected selector string or {watch}")
                 }

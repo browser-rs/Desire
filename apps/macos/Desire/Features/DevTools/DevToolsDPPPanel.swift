@@ -251,10 +251,18 @@ struct DPPInspectorPanel: View {
 
     // MARK: - Events
 
-    private func eventsSection(_ events: [String: String]) -> some View {
+    private func eventsSection(_ events: [String: DesireProtocol.ProtocolEvent]) -> some View {
         Section("Events (\(events.count))") {
             ForEach(events.keys.sorted(), id: \.self) { name in
-                row(name, events[name])
+                let event = events[name]
+                var summary = event?.watch ?? ""
+                if let on = event?.on, on != DPPEventCore.onAppear { summary += " · on:\(on)" }
+                if let debounce = event?.debounce { summary += " · \(debounce)s" }
+                if let compare = event?.compare {
+                    let op = compare.gt != nil ? ">" : (compare.lt != nil ? "<" : "=")
+                    if let threshold = compare.threshold { summary += " · \(op)\(threshold)" }
+                }
+                row(name, summary)
             }
         }
     }

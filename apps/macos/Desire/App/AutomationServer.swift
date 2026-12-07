@@ -1934,7 +1934,21 @@ case ("GET", "/state"):
                     "signals": dpp.signals,
                     "actions": dpp.actions.map { ["name": $0.name, "description": $0.description ?? "",
                                                   "effects": $0.effects ?? "local", "danger": $0.danger ?? false] },
-                    "events": dpp.events,
+                    "events": dpp.events.mapValues { event -> [String: Any] in
+                        // 自定义 struct 直接进 JSONSerialization 会静默产出空
+                        // 响应——手动摊平成 plist 类型（同 views 的处理）。
+                        var dict: [String: Any] = ["watch": event.watch]
+                        if let on = event.on { dict["on"] = on }
+                        if let debounce = event.debounce { dict["debounce"] = debounce }
+                        if let compare = event.compare {
+                            var raw: [String: Any] = [:]
+                            if let gt = compare.gt { raw["gt"] = gt }
+                            if let lt = compare.lt { raw["lt"] = lt }
+                            if let eq = compare.eq { raw["eq"] = eq }
+                            dict["compare"] = raw
+                        }
+                        return dict
+                    },
                     "context": dpp.context,
                     "warnings": dpp.warnings,
                     "eventMode": PageEventHub.shared.mode(for: dppHost),

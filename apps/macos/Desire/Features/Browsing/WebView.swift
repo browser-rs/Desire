@@ -1823,11 +1823,36 @@ try {
                 parent.state.lastLongTaskMs = dict["longTaskMs"] ?? 0
                 return
             } else if message.name == "desireProtocolEvent", let dict = message.body as? [String: Any] {
-                let eventHost = parent.state.webView.url?.host ?? ""
+                let state = parent.state
+                let eventHost = state.webView.url?.host ?? ""
                 let eventName = dict["eventName"] as? String ?? ""
-                let detail = (dict["detail"] as? [String: Any])?.compactMapValues { "\($0)" } ?? [:]
+                var detail = (dict["detail"] as? [String: Any])?.compactMapValues { "\($0)" } ?? [:]
                 if !eventName.isEmpty {
-                    PageEventHub.shared.handleEvent(host: eventHost, eventName: eventName, detail: detail)
+                    // v0.9.0 件 7：text-change 的数值阈值在宿主侧判（纯逻辑
+                    // 在 DPPEventCore，harness 可测）——跨线才交付；解析不出
+                    // 数值时降级为普通文本事件（不静默丢）。
+                    let spec = state.pageProtocol?.events[eventName]
+                        ?? state.siteProtocol?.events[eventName]
+                    var deliver = true
+                    if let compare = spec?.compare, detail["on"] == DPPEventCore.onTextChange,
+                       let current = detail["value"].flatMap(DPPEventCore.number(in:)) {
+                        let previous = detail["previous"].flatMap(DPPEventCore.number(in:))
+                        let verdict = DPPEventCore.crossing(previous: previous, current: current,
+                                                           compare: compare)
+                        if verdict.hit {
+                            detail["compareHit"] = "1"
+                            detail["current"] = "\(current)"
+                            if let direction = verdict.direction { detail["direction"] = direction }
+                            if let threshold = compare.threshold { detail["threshold"] = "\(threshold)" }
+                        } else {
+                            deliver = false
+                        }
+                    }
+                    if deliver {
+                        PageEventHub.shared.handleEvent(host: eventHost, eventName: eventName,
+                                                        detail: detail,
+                                                        declaredDebounce: spec?.debounce)
+                    }
                 }
                 return
             }

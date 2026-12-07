@@ -1686,8 +1686,16 @@ extension BrowserToolProvider {
             }
             if !protocolSnapshot.events.isEmpty {
                 let evs = protocolSnapshot.events.sorted { $0.key < $1.key }
-                    .map { "\($0.key) → \($0.value)" }.joined(separator: ", ")
-                lines.append("Events (auto-monitored — Desire starts a turn when these appear): \(evs)")
+                    .map { name, event -> String in
+                        var summary = event.watch
+                        if let on = event.on, on != DPPEventCore.onAppear { summary += " (on:\(on))" }
+                        if let compare = event.compare, let threshold = compare.threshold {
+                            let op = compare.gt != nil ? ">" : (compare.lt != nil ? "<" : "=")
+                            summary += " (compare \(op)\(threshold))"
+                        }
+                        return "\(name) → \(summary)"
+                    }.joined(separator: ", ")
+                lines.append("Events (auto-monitored — Desire starts a turn when these appear or, for text-change events, when the watched text changes across a declared threshold): \(evs)")
             }
             if !protocolSnapshot.context.isEmpty {
                 let ctx = protocolSnapshot.context.sorted { $0.key < $1.key }

@@ -73,10 +73,22 @@ return (function() {
                 if (typeof ev === "string") {
                     evs[en] = ev;
                 } else if (ev && typeof ev === "object" && typeof ev.watch === "string") {
-                    // 规范 §4.5 的对象形态：宿主事件层统一做防抖/节流，
-                    // 这里只留 watch 选择器。
-                    evs[en] = ev.watch;
-                    warnings.push("events." + en + ": object form flattened to watch selector (debounce/on handled by host)");
+                    // 规范 §4.5 的对象形态（v0.9.0 件 7 起**原样保留**）：
+                    // on / debounce / compare 由宿主事件层执行——这里做归一
+                    // 与校验，不生效的字段给 warning（不拒载）。
+                    var spec = { watch: ev.watch };
+                    if (typeof ev.on === "string" && ev.on) spec.on = ev.on;
+                    if (typeof ev.debounce === "number" && isFinite(ev.debounce)) {
+                        spec.debounce = ev.debounce;
+                    }
+                    if (ev.compare && typeof ev.compare === "object") {
+                        spec.compare = ev.compare;
+                    }
+                    if (spec.on && spec.on !== "appear" && spec.on !== "text-change") {
+                        warnings.push("events." + en + ": on '" + spec.on + "' is unknown — treated as 'appear'");
+                        spec.on = "appear";
+                    }
+                    evs[en] = spec;
                 } else if (ev != null) {
                     warnings.push("events." + en + " skipped: expected selector string or {watch}");
                 }
@@ -364,39 +376,76 @@ return (function() {
     }
     // **事件监听**：按 merged.events 声明安装 MutationObserver → postMessage
     // 给宿主 → PageEventHub → 事件驱动回合。
-    // 语义 = **匹配数由 0 变正的跳变**（transition）而不是"匹配存在期间的每次
-    // DOM 变动"——后者在聊天页是消息风暴（宿主只有 3s debounce 兜底）。
+    // 语义按事件声明分两种（v0.9.0 件 7）：
+    // - appear（默认，旧语义）：匹配数 **0→正** 的跳变——"匹配存在期间的每次
+    //   DOM 变动"在聊天页是消息风暴；
+    // - text-change：被匹配元素的**文本变化**（细节带 value/previous）。
+    // 声明的 debounce 在 JS 侧按事件生效（0.5–60s 钳制，与宿主一致）；未声明
+    // 则不做 JS 侧节流——风暴防护由宿主负责（默认 3s 防抖 + 单 host 60s 滑窗
+    // 限频，PageEventHub）。数值阈值（compare）不在 JS 判：宿主用
+    // DPPEventCore 判跨线（纯逻辑可测），JS 只报文本变化。
     if (merged && Object.keys(merged.events || {}).length) {
         window.__dppEventObserver = window.__dppEventObserver || null;
         if (window.__dppEventObserver) window.__dppEventObserver.disconnect();
-        window.__dppEventState = window.__dppEventState || {};
-        window.__dppEventState = {}; // 新协议 = 重置跳变基线
-        // 跳变即发，**不做 JS 侧节流**——此前的 500ms 全局节流会把窗口内的
-        // 第二个跳变永久吞掉（state 已更新、消息没发、0→正不再满足）。风暴
-        // 防护由宿主负责：同事件 3s 防抖 + 单 host 60s 滑窗限频（PageEventHub）。
-        window.__dppEventObserver = new MutationObserver(function(mutations) {
-            for (var eventName in merged.events) {
-                var sel = merged.events[eventName];
-                var matched = false;
+        window.__dppEventState = {}; // 新协议 = 重置基线
+        (function() {
+            var specOf = function(spec) {
+                return (spec && typeof spec === "object") ? spec : { watch: spec };
+            };
+            var emit = function(eventName, spec, detail) {
+                var now = Date.now();
+                var st = window.__dppEventState[eventName] || {};
+                var db = (typeof spec.debounce === "number" && isFinite(spec.debounce))
+                    ? Math.max(0.5, Math.min(60, spec.debounce)) : 0;
+                if (db > 0 && st.lastSent && now - st.lastSent < db * 1000) return;
+                st.lastSent = now;
+                window.__dppEventState[eventName] = st;
                 try {
-                    matched = document.querySelectorAll(sel).length > 0;
-                } catch (e) { continue; }
-                var was = !!window.__dppEventState[eventName];
-                window.__dppEventState[eventName] = matched;
-                if (matched && !was) {
+                    window.webkit.messageHandlers.desireProtocolEvent.postMessage({
+                        host: location.host,
+                        eventName: eventName,
+                        detail: detail
+                    });
+                } catch (e) {}
+            };
+            window.__dppEventObserver = new MutationObserver(function() {
+                for (var eventName in merged.events) {
+                    var spec = specOf(merged.events[eventName]);
+                    var sel = spec.watch;
+                    var on = spec.on === "text-change" ? "text-change" : "appear";
+                    var nodes = null;
                     try {
-                        window.webkit.messageHandlers.desireProtocolEvent.postMessage({
-                            host: location.host,
-                            eventName: eventName,
-                            detail: { selector: sel, url: location.href }
+                        nodes = document.querySelectorAll(sel);
+                    } catch (e) { continue; }
+                    var matched = !!(nodes && nodes.length > 0);
+                    var st = window.__dppEventState[eventName] || {};
+                    if (on === "text-change") {
+                        var text = matched ? (nodes[0].textContent || "").trim() : "";
+                        var prev = st.text;
+                        st.text = text;
+                        st.matched = matched;
+                        window.__dppEventState[eventName] = st;
+                        if (prev === undefined || !text || text === prev) continue;
+                        emit(eventName, spec, {
+                            selector: sel, url: location.href,
+                            on: "text-change", value: text, previous: prev
                         });
-                    } catch (e) {}
+                    } else {
+                        var was = !!st.matched;
+                        st.matched = matched;
+                        window.__dppEventState[eventName] = st;
+                        if (matched && !was) {
+                            emit(eventName, spec, {
+                                selector: sel, url: location.href, on: "appear"
+                            });
+                        }
+                    }
                 }
-            }
-        });
-        window.__dppEventObserver.observe(document.body || document.documentElement, {
-            childList: true, subtree: true, attributes: true, characterData: true
-        });
+            });
+            window.__dppEventObserver.observe(document.body || document.documentElement, {
+                childList: true, subtree: true, attributes: true, characterData: true
+            });
+        })();
     }
 
     if (merged) {

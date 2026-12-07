@@ -81,7 +81,8 @@ final class PageEventHub: ObservableObject {
 
     /// 页面事件入口（desire-protocol.js 解析出 events 声明 →
     /// MutationObserver 只在匹配数 0→正 跳变时上报 → 这里防抖 + 限频）。
-    func handleEvent(host: String, eventName: String, detail: [String: String]) {
+    func handleEvent(host: String, eventName: String, detail: [String: String],
+                     declaredDebounce: TimeInterval? = nil) {
         // DPP 总开关关闭：事件入口整体静默（不 toast、不记队列）。
         guard DPPConfigStore.shared.enabled else { return }
         let mode = mode(for: host)
@@ -98,11 +99,14 @@ final class PageEventHub: ObservableObject {
             }
             return
         }
-        // 事件风暴防护 ①：同 host + 同事件名 3s 防抖
+        // 事件风暴防护 ①：同 host + 同事件名防抖（事件声明了 debounce 时按
+        // 声明值执行、0.5–60s 收敛；未声明回默认 3s——v0.9.0 件 7）。
         let debounceKey = host + ":" + eventName
         let now = Date()
+        let effectiveDebounce = DPPEventCore.clampedDebounce(declaredDebounce)
+            ?? PageEventPolicy.debounceInterval
         if let last = recentEvents[debounceKey],
-           now.timeIntervalSince(last) < PageEventPolicy.debounceInterval { return }
+           now.timeIntervalSince(last) < effectiveDebounce { return }
         recentEvents[debounceKey] = now
         // 检查器事件流（0.6.7）：环形历史供 DevTools DPP 页签展示。
         firedEvents.insert(FiredEvent(at: now, host: host, name: eventName, detail: detail), at: 0)

@@ -2394,6 +2394,25 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   `assets fetch failed — using direct URLs` 且 `downloading Desire-<tag>-macos-<arch>.zip`。
   注意：**08.100 及更早的安装版仍是旧逻辑**——用户当前更新：临时关系统代理直连
   或从发行页手动下载 zip；修复随 0.9.0 生效。
+- **DPP 声明面补齐（v0.9.0 件 8/9）**：`testAccounts`（name/purpose?/expiresAt?，
+  **非凭据**）进 `docs/dpp-schema.json` + `DesireProtocol.testAccounts`（逐条
+  容错、坏条目跳过）+ 协议快照的 "Test accounts declared by the site…" 行（Agent
+  登录墙测试可见；凭据仍不自动填）；规范页 `website/dpp/spec.html` 已补该行
+  （公共托管早已在 `website/dpp/`，不是缺口）。适配器体检：桥
+  `/dpp/adapters/verify` 与设置页"验证"按钮**共用 `DPPAdapterVerifier`**（打开的
+  匹配标签逐视图数元素；-1 = 选择器抛错）；命中即
+  `DPPAdapterStore.markVerified` 写 `verifiedAt`（设置页"多少天未核对"据此算）。
+  **死代码判定要同时 grep 文件名与类型名**：`DevToolsPerfPanel.swift` 里的类型叫
+  `PerformancePanel`，`DevToolsPanel:60` 在用——按文件名 grep 得出"零引用"会删断
+  编译（审计稿"四死文件"据此过期）。
+- **审计 P2 复核（v0.9.0 件 10）**：本轮修复/收口：桥事件索引补齐 9 个 SSE 事件
+  （R4-2）；`SyncQRLoginSheet` status=2 无令牌对、连续 5 次轮询失败都明确提示并
+  结束（不再无声续轮）；`UpdateChecker.seenTag` 自 v0.8.54 起只做通知去重（早非
+  "有没有更新"的判据）；DevTools 死文件结论过期（见上）。**仍留后续**：
+  TabGroupPanel 颜色死控件、容器删除后 dataStore 残留（`removeContainer` 注释为
+  有意设计——`purgeData` 是显式清理口）、BlockedElementRule 匹配过宽、Agent 图片
+  80ms 流式 flush 重解码、R4 文档类（ARCHITECTURE.md 漂移 / MSExInstaller 解包
+  超时 / ci.yml 选包确定性）。
 - 验证入口：`bash tests/run-targeted.sh --no-activate sidecar`（37 项）、
   `… tools`（61 项）、`… network`（40 项）、`… download-resume`（8 项，脚本自行重启实例）、
   `… mcp-oauth`（18 项）、`… mcp-reverse`（18 项）、`tests/dpp-e2e/event_e2e.py`

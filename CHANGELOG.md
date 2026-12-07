@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.9.1] - 2026-12-08
 ### Added
 
 - Page watches keep a bounded change history (last 12 changes with added/removed line counts and a before/after excerpt) shown in the Watch Center, with a one-click "Ask Agent" for any change.

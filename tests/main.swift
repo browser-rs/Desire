@@ -4829,6 +4829,27 @@ func testHistoryClearRange() {
 
 testHistoryClearRange()
 
+func testProcessTimeout() {
+    let start = Date()
+    do {
+        _ = try ProcessTimeout.run(executable: URL(fileURLWithPath: "/bin/sleep"),
+                                   arguments: ["5"], timeout: 0.2)
+        check("超时：应当抛错", false)
+    } catch {
+        check("超时：受控报错", error.localizedDescription.contains("timed out"))
+    }
+    check("超时：不等到子进程自然结束", Date().timeIntervalSince(start) < 3)
+
+    if let out = try? ProcessTimeout.run(executable: URL(fileURLWithPath: "/bin/echo"),
+                                         arguments: ["hi"], timeout: 5) {
+        check("超时：正常进程返回状态", out.status == 0)
+    } else {
+        check("超时：正常进程返回状态", false)
+    }
+}
+
+testProcessTimeout()
+
 func testSchedulerAudit() {
     let now = Date()
     let rows = [

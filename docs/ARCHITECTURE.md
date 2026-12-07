@@ -3,21 +3,26 @@
 > 状态：v1.0 · 已通过 `xcodebuild build` 验证
 > 日期：2026-07-11
 > 范围：对当前代码库的结构化分析 + 目标架构 + 分阶段演进路线
+>
+> **2026-12-08 复核（v0.9.1 件 7）**：本文件写于 2026-07，第二、三章的结构图与
+> 行数是**历史记录**，不要拿它当当前目录清单；当前规模/构建约定以本节表格与
+> `AGENTS.md` 为准。当前实测：**1163 个 Swift 文件 / 280,732 行**
+> （`find apps/macos/Desire -name '*.swift' | wc -l`）。
 
 ---
 
-## 一、项目现状速览（已验证）
+## 一、项目现状速览（2026-12-08 更新）
 
 | 维度 | 数据 |
 |---|---|
 | 类型 | 原生 macOS 浏览器（非 iOS），基于 SwiftUI + WebKit |
-| 规模 | **135 个 Swift 文件 / ~21,868 行** |
+| 规模 | **1163 个 Swift 文件 / 280,732 行**（2026-12-08） |
 | 最低系统 | macOS 26.5（Tahoe），Xcode 26.6，Swift 5.0 |
 | 并发模型 | `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` + `SWIFT_APPROACHABLE_CONCURRENCY = YES`（严格并发检查） |
-| 模块依赖 | **零第三方依赖**（无 SPM、无 test target、无 package） |
-| 安全 | App Sandbox（network.client/server）+ Hardened Runtime + `files.downloads/pictures/user-selected.read-write` |
-| 构建 | ✅ `xcodebuild build` 通过（仅有少量 deprecation/风格警告） |
-| Bundle ID | `me.siwi.Desire`（Team `F8JZTX6J52`，自动签名） |
+| 模块依赖 | **零第三方依赖**（无 SPM、无 test target、无 package；Rust sidecar 在 `crates/`） |
+| 安全 | **App Sandbox 有意关闭**（Agent 需要完整系统访问；entitlements 为空）+ Hardened Runtime + 应用层文件/网络边界 |
+| 构建 | ✅ `xcodebuild build` 通过（零警告为发版闸门） |
+| Bundle ID | `me.siwi.Desire`（Team `F8JZTX6J52`，自动签名；Debug 为 `me.siwi.Desire.debug`） |
 
 ---
 

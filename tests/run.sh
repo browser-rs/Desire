@@ -101,6 +101,7 @@ SOURCES=(
   apps/macos/Desire/App/HealthClock.swift
   apps/macos/Desire/Features/Agent/AgentPlanStep.swift
   apps/macos/Desire/App/JSString.swift
+  apps/macos/Desire/App/ProcessTimeout.swift
   apps/macos/Desire/App/BearerAuthentication.swift
   apps/macos/Desire/Features/History/HistoryEntry.swift
   apps/macos/Desire/Features/History/HistoryClearRange.swift

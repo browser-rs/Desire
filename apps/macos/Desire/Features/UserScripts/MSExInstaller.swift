@@ -24,16 +24,18 @@ enum MSExInstaller {
         defer { try? fm.removeItem(at: extractDir) }
 
         // ditto 通吃 zip（macOS 自带，保留权限）。沙盒已移除，可跑。
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-        proc.arguments = ["-x", "-k", packageURL.path, extractDir.path]
-        let errPipe = Pipe()
-        proc.standardError = errPipe
-        try proc.run()
-        proc.waitUntilExit()
-        guard proc.terminationStatus == 0 else {
-            let err = String(data: errPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-            throw MSExError.unpack(err.suffix(200).description)
+        // 带 30s 超时（v0.9.1 件 7）：坏包/卡住的 ditto 不再无限挂起。
+        let output: ProcessTimeout.Output
+        do {
+            output = try ProcessTimeout.run(
+                executable: URL(fileURLWithPath: "/usr/bin/ditto"),
+                arguments: ["-x", "-k", packageURL.path, extractDir.path],
+                timeout: 30)
+        } catch {
+            throw MSExError.unpack(error.localizedDescription)
+        }
+        guard output.status == 0 else {
+            throw MSExError.unpack(output.stderr.suffix(200).description)
         }
 
         return try installManifestedPackage(at: extractDir, store: store)

@@ -29,4 +29,6 @@ enum Log {
     /// 自动播放全链路（v0.8.32 专项）：策略烙定/起播补刀/暂停 oracle/
     /// consent 拦截——一条 category 读完整链路。
     static let autoplay = Logger(subsystem: subsystem, category: "autoplay")
+    /// 消息附件缩略图缓存命中/解码（v0.9.1 件 3）。
+    static let ui = Logger(subsystem: subsystem, category: "ui")
 }

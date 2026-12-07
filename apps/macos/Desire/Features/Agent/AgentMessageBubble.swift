@@ -270,13 +270,13 @@ private struct UserBubble: View {
         .animation(.hoverFast, value: isHovering)
     }
 
-    /// Decodes a data URI back to a thumbnail. Old conversations persist
-    /// without image data, so a missing payload renders nothing.
+    /// Decodes a data URI back to a thumbnail (cached by URI hash —
+    /// streaming re-renders used to re-decode the same image every 80ms).
+    /// Old conversations persist without image data, so a missing payload
+    /// renders nothing.
     @ViewBuilder
     private func attachmentPreview(_ uri: String) -> some View {
-        if let comma = uri.firstIndex(of: ","),
-           let data = Data(base64Encoded: String(uri[uri.index(after: comma)...])),
-           let image = NSImage(data: data) {
+        if let image = ThumbnailCache.image(for: uri) {
             Image(nsImage: image)
                 .resizable()
                 .aspectRatio(contentMode: .fill)

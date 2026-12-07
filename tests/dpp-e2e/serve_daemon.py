@@ -3,6 +3,10 @@
 import json, os, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+# 诊断日志目录必须自建：缺目录会让假 LLM 在写日志时抛异常、所有模型调用
+# 失败（v0.9.0 实踩——事件回合静默变失败消息，看不出是夹具坏了）。
+os.makedirs("/tmp/dpp_audit", exist_ok=True)
+
 FIXTURE_HTML = open("/tmp/dpp_audit/fixture/index.html").read() if False else """<!doctype html><html><head>
 <script type="application/x-desire+json">
 {"protocol":"desire/1","page":{"type":"workbench"},
@@ -144,8 +148,11 @@ class FakeLLM(BaseHTTPRequestHandler):
         except Exception: body = {}
         msgs = body.get("messages") or []
         model = body.get("model", "fake-gate")
-        with open("/tmp/dpp_audit/fake_llm.log", "a") as f:
-            f.write(f"REQ roles={[m.get('role') for m in msgs]} last_user={(next((m.get('content') for m in reversed(msgs) if m.get('role')=='user'), ''))[:60]!r}\n")
+        try:
+            with open("/tmp/dpp_audit/fake_llm.log", "a") as f:
+                f.write(f"REQ roles={[m.get('role') for m in msgs]} last_user={(next((m.get('content') for m in reversed(msgs) if m.get('role')=='user'), ''))[:60]!r}\n")
+        except Exception:
+            pass  # 诊断日志写失败绝不能拖垮模型响应
         last_user = max((i for i, m in enumerate(msgs) if m.get("role") == "user"), default=-1)
         mode_text = (msgs[last_user].get("content") or "") if last_user >= 0 else ""
         round_msgs = msgs[last_user + 1:]

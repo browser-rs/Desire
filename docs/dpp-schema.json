@@ -245,6 +245,27 @@
       "additionalProperties": {
         "type": "string"
       }
+    },
+    "testAccounts": {
+      "type": "array",
+      "description": "站点声明的测试账号（v0.9.0）：name / purpose? / expiresAt?，**非凭据**——凭据永远不进声明",
+      "items": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string"
+          }
+        }
+      }
     }
   },
   "additionalProperties": true

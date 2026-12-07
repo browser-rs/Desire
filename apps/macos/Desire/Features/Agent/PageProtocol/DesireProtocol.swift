@@ -28,6 +28,9 @@ nonisolated struct DesireProtocol: Codable, Equatable {
     /// 登录态指引（well-known §4.7）：loginUrl / note 等自由键值。
     /// Agent 遇到登录墙时可据此引导用户（不自动填凭据）。
     var auth: [String: String] = [:]
+    /// 站点声明的测试账号（v0.9.0 件 8）：名称/用途/有效期，**非凭据**——
+    /// 凭据永远不进声明；Agent 在登录墙场景据此知道"站点愿意被测试"。
+    var testAccounts: [TestAccount] = []
     /// 正文选择器：getPageText 语义下"内容在哪"，排除导航/页脚噪音。
     var contentMain: String? = nil
     /// 命名分区（§4.3）：语义化的内容区块（comments/pricing/faq…），
@@ -330,6 +333,13 @@ nonisolated struct DesireProtocol: Codable, Equatable {
         var profile: String?
     }
 
+    /// 站点声明的测试账号（v0.9.0 件 8；非凭据）。
+    nonisolated struct TestAccount: Codable, Equatable {
+        var name: String
+        var purpose: String? = nil
+        var expiresAt: String? = nil
+    }
+
     /// 页面地图匹配：先精确命中，再长前缀优先的 `前缀*` 模式。
     func pageMapProfile(for path: String) -> String? {
         if let exact = pages[path]?.profile { return exact }
@@ -369,6 +379,7 @@ nonisolated extension DesireProtocol {
         if !context.isEmpty { try c.encode(context, forKey: .context) }
         if !pages.isEmpty { try c.encode(pages, forKey: .pages) }
         if !auth.isEmpty { try c.encode(auth, forKey: .auth) }
+        if !testAccounts.isEmpty { try c.encode(testAccounts, forKey: .testAccounts) }
         if !warnings.isEmpty { try c.encode(warnings, forKey: .warnings) }
     }
 }
@@ -380,6 +391,7 @@ nonisolated extension DesireProtocol {
     private enum CodingKeys: String, CodingKey {
         case protocolVersion, profile, pageType, contentMain, sections, ignore, views
         case signals, actions, events, context, warnings, pages, auth, content
+        case testAccounts
     }
 
     /// 仅供合成 decode 的 content 对齐（encode 手写，不输出该键）。
@@ -478,6 +490,17 @@ nonisolated extension DesireProtocol {
         if let rawAuth = try? c.decodeIfPresent([String: DPPValue].self, forKey: .auth) {
             for (key, value) in rawAuth {
                 if let text = value.stringValue { auth[key] = text }
+            }
+        }
+        // testAccounts（v0.9.0 件 8）：逐条容错——坏条目跳过，不拒载整份。
+        if let rawAccounts = try? c.decodeIfPresent([DPPValue].self, forKey: .testAccounts) {
+            for item in rawAccounts {
+                guard case .object(let obj) = item,
+                      let name = obj["name"]?.stringValue, !name.isEmpty else { continue }
+                testAccounts.append(TestAccount(
+                    name: name,
+                    purpose: obj["purpose"]?.stringValue,
+                    expiresAt: obj["expiresAt"]?.stringValue))
             }
         }
         // pages：逐条容错解码（站点级页面地图）

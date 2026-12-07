@@ -1975,6 +1975,17 @@ func testDPPDecode() {
     check("DPP：字符串简写归一为 watch 形态",
           dppDecode("{\"events\": {\"tick\": \".t\"}}")?.events["tick"]?.watch == ".t")
 
+    // ---- 测试账号声明（v0.9.0 件 8）：逐条容错 ----
+    let accounts = dppDecode("""
+    {"auth": {"loginUrl": "https://x/login"},
+     "testAccounts": [{"name": "tester", "purpose": "login-wall smoke"},
+                      {"purpose": "missing name"}, "junk"]}
+    """)
+    eq("DPP：测试账号解码", accounts?.testAccounts.first?.name, "tester")
+    eq("DPP：测试账号用途", accounts?.testAccounts.first?.purpose, "login-wall smoke")
+    eq("DPP：测试账号坏条目跳过", accounts?.testAccounts.count, 1)
+    check("DPP：无测试账号为空", dppDecode("{}")?.testAccounts.isEmpty == true)
+
     // 规范 §4.6 原文形态：context.domain 是数组
     let ctxForm = dppDecode("""
     {"context": {"persona": "HR", "domain": ["SKU", "GMV"], "rules": "不谈薪资"}}

@@ -1684,6 +1684,16 @@ extension BrowserToolProvider {
                     .map { "\($0.key): \($0.value)" }.joined(separator: "; ")
                 lines.append("Auth guidance (site-authored): \(String(auth.prefix(300)))")
             }
+            if !protocolSnapshot.testAccounts.isEmpty {
+                // v0.9.0 件 8：站点声明的**测试账号**（非凭据）——登录墙测试时
+                // 让模型知道"站点愿意被测试"，但仍不自动填任何凭据。
+                let accounts = protocolSnapshot.testAccounts
+                    .map { account -> String in
+                        account.purpose.map { "\(account.name) (\($0))" } ?? account.name
+                    }
+                    .joined(separator: "; ")
+                lines.append("Test accounts declared by the site (non-secret; use only with the user's consent): \(accounts)")
+            }
             if !protocolSnapshot.events.isEmpty {
                 let evs = protocolSnapshot.events.sorted { $0.key < $1.key }
                     .map { name, event -> String in

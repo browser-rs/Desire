@@ -326,6 +326,7 @@
 <tr><td>页面地图</td><td><code>pages</code>：路径模式（精确 / <code>前缀*</code>，长前缀优先）→ 提示 type/profile；<strong>页面未声明 profile 时按当前路径回退补全</strong></td></tr>
 <tr><td>安全边界</td><td>站点级不能豁免审批："声明能力 ≠ 授权"与页面级同规；well-known 的 danger/outbound 动作同样逐次审批</td></tr>
 <tr><td>登录指引</td><td><code>auth</code>（自由键值，如 loginUrl/note）：✅ 解析并透出（pageProtocol）；Agent 遇登录墙据此<strong>引导用户</strong>，不自动填凭据</td></tr>
+<tr><td>测试账号声明</td><td><code>testAccounts</code>（数组：name / purpose? / expiresAt?，<strong>非凭据</strong>）：✅ 解析并透出（pageProtocol）；Agent 在登录墙测试时知道"这个站点愿意被测试"，凭据仍不自动填</td></tr>
 <tr><td>其他协议</td><td>file:// 等非 http(s) 页面不拉取（well-known 属 HTTP 语义）</td></tr>
 </tbody></table>
 <h2 id="5-profile-场景约定">5. Profile — 场景约定</h2>

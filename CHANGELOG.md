@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.9.0] - 2026-12-07
 ### Fixed
 
 - Update checks now tolerate GitHub API rate limits (common when a VPN/proxy exit IP is shared): a failed API call falls back to the releases feed and direct download URLs, so installing an update no longer fails with a misleading "Release has no macOS zip asset" error.

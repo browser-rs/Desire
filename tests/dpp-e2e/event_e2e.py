@@ -112,6 +112,53 @@ def main():
                       if m.get("role") == "user" and "[DPP Event]" in (m.get("content") or ""))
         check("事件风暴防护生效（防抖窗口内不翻倍）", n_after <= n_before + 1)
 
+        # ---- v0.9.0 件 7：monitor 画像（text-change + 阈值跨线 + 声明去抖） ----
+        def event_count():
+            return sum(1 for m in bridge("GET", "/agent/messages").get("messages", [])
+                       if m.get("role") == "user" and "[DPP Event]" in (m.get("content") or ""))
+
+        def price_events():
+            return [m for m in bridge("GET", "/agent/messages").get("messages", [])
+                    if m.get("role") == "user" and "[DPP Event]" in (m.get("content") or "")
+                    and "price-change" in (m.get("content") or "")]
+
+        bridge("POST", "/navigate", body={"url": "http://127.0.0.1:8877/monitor"})
+        time.sleep(2)
+        check("monitor 页面已加载", js("document.querySelector('#price') !== null").get("result") is True)
+        baseline_events = event_count()
+
+        # 跨线：¥120（基线）→ ¥99（below 100）→ 触发一次事件回合
+        js("window.__setPrice('¥99.00')")
+        hit = None
+        deadline = time.time() + 20
+        while time.time() < deadline and hit is None:
+            hits = price_events()
+            if hits and event_count() > baseline_events:
+                hit = hits[-1]
+            if hit is None:
+                time.sleep(1)
+        check("阈值事件：跨线触发回合", hit is not None)
+        if hit:
+            content = hit.get("content") or ""
+            check("阈值事件：prompt 带当前值与阈值", "current: 99" in content and "threshold: 100" in content)
+            check("阈值事件：prompt 带方向", "direction: below" in content)
+            check("阈值事件：prompt 带 on 语义", "on: text-change" in content)
+
+        # 未穿越（99 → 98，仍在阈下）→ 不再触发
+        count_before_flat = event_count()
+        js("window.__setPrice('¥98.00')")
+        time.sleep(4)
+        check("阈值事件：未穿越不触发", event_count() == count_before_flat)
+
+        # 回阈上（不触发性变化）→ 再跨回阈下 → 再触发一次
+        js("window.__setPrice('¥120.00')")
+        time.sleep(2)
+        count_before_recross = event_count()
+        check("阈值事件：回阈上不触发", count_before_recross == count_before_flat)
+        js("window.__setPrice('¥99.00')")
+        time.sleep(4)
+        check("阈值事件：再次跨线再触发", event_count() == count_before_recross + 1)
+
     finally:
         bridge("POST", "/ai/profiles", body={
             "id": original["id"], "name": original["name"],

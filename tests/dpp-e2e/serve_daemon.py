@@ -50,6 +50,21 @@ window.__injectMessage = function(text){
   document.body.appendChild(d); return document.querySelectorAll('.msg.unread').length; };
 </script></body></html>"""
 
+# v0.9.0 件 7：monitor 画像——text-change 事件带声明去抖与数值阈值跨线。
+MONITOR_HTML = """<!doctype html><html><head>
+<script type="application/x-desire+json">
+{"protocol":"desire/1","profile":"monitor","page":{"type":"monitor"},
+ "views":{"metric":{"item":".m","fields":{"value":".v"}}},
+ "events":{"price-change":{"watch":"#price","on":"text-change","debounce":1,
+                            "compare":{"lt":100}}}}
+</script></head>
+<body>
+<div class="m"><span id="price">¥120.00</span><span class="v">price</span></div>
+<script>
+window.__setPrice = function(text){
+  document.querySelector('#price').textContent = text; return text; };
+</script></body></html>"""
+
 SDK_HTML = """<!doctype html><html><head>
 <script src="https://desire.mankong.icu/desire-sdk.js"></script>
 <script type="application/x-desire+json">
@@ -109,6 +124,8 @@ class Fixture(BaseHTTPRequestHandler):
             body = UPLOAD_HTML.encode(); ctype = "text/html; charset=utf-8"
         elif self.path.startswith("/im"):
             body = IM_HTML.encode(); ctype = "text/html; charset=utf-8"
+        elif self.path.startswith("/monitor"):
+            body = MONITOR_HTML.encode(); ctype = "text/html; charset=utf-8"
         else:
             body = FIXTURE_HTML.encode(); ctype = "text/html; charset=utf-8"
         self.send_response(200)

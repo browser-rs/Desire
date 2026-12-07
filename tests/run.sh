@@ -103,6 +103,7 @@ SOURCES=(
   apps/macos/Desire/App/JSString.swift
   apps/macos/Desire/App/BearerAuthentication.swift
   apps/macos/Desire/Features/History/HistoryEntry.swift
+  apps/macos/Desire/Features/History/HistoryClearRange.swift
   apps/macos/Desire/Features/Browsing/SearchEverywhere.swift
   apps/macos/Desire/Features/Browsing/PageLoadHealth.swift
   apps/macos/Desire/Features/SystemIntegration/SystemIntegrationDates.swift

@@ -224,6 +224,22 @@ class HistoryStore: ObservableObject {
         if removed { save() }
     }
 
+    /// 删除 `[start, end)` 内的条目（end=nil = 从 start 到现在）。
+    /// 面板的"清除今天/昨天/本周/本月"走这里——此前误用 `removeAll(before:)`，
+    /// 把"清除今天"做成了"删除今天以前的全部"（v0.9.1 件 9）。
+    func removeAll(from start: Date, to end: Date? = nil) {
+        let now = Date()
+        var removed = false
+        entries.removeAll { entry in
+            guard entry.timestamp >= start else { return false }
+            if let end, entry.timestamp >= end { return false }
+            pendingDeletions[entry.id] = now
+            removed = true
+            return true
+        }
+        if removed { save() }
+    }
+
     func removeAll(after date: Date) {
         let now = Date()
         var removed = false

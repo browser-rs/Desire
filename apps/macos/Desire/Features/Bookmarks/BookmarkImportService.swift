@@ -117,32 +117,13 @@ struct BookmarkImportService {
             .appendingPathComponent("Safari")
         panel.allowedContentTypes = [.propertyList]
         guard panel.runModal() == .OK, let url = panel.url,
-              let data = try? Data(contentsOf: url),
-              let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any] else {
+              let data = try? Data(contentsOf: url) else {
             return nil
         }
-        return parseSafariBookmarks(plist)
-    }
-
-    private static func parseSafariBookmarks(_ plist: [String: Any]) -> [Bookmark] {
-        guard let children = plist["Children"] as? [[String: Any]] else { return [] }
-        return parseSafariChildren(children)
-    }
-
-    private static func parseSafariChildren(_ items: [[String: Any]]) -> [Bookmark] {
-        var result: [Bookmark] = []
-        for item in items {
-            if let uri = item["URLString"] as? String, let title = item["Title"] as? String {
-                result.append(.leaf(title: title, url: uri))
-            } else if let title = item["Title"] as? String,
-                      let children = item["Children"] as? [[String: Any]] {
-                let folder = Bookmark.folder(title: title, children: parseSafariChildren(children))
-                result.append(folder)
-            } else if let children = item["Children"] as? [[String: Any]] {
-                result.append(contentsOf: parseSafariChildren(children))
-            }
-        }
-        return result
+        // 统一走 BrowserImport 的解析器：真实 Safari 的叶子标题在
+        // `URIDictionary.title`，旧解析只认顶层 `Title`，会把叶子全丢掉
+        // （v0.9.1 件 9）。解析失败 = nil（面板维持原列表）。
+        return try? SafariBookmarksParser.parse(plist: data)
     }
 
     // MARK: - Chrome

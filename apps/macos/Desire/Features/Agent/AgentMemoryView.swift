@@ -189,7 +189,8 @@ struct AgentMemoryView: View {
             }
             .buttonStyle(.plain)
             .help("从 Markdown 导入记忆（知识库导出格式）")
-            .disabled(memory.archive.facts.isEmpty && memory.archive.summaries.isEmpty)
+            // 导入不看当前库是否为空——空库导入备份正是最需要它的场景
+            // （v0.9.1 件 9；清空按钮仍保留 isEmpty 守卫）。
             Button {
                 showClearConfirmation = true
             } label: {

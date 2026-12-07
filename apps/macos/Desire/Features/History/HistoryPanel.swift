@@ -511,7 +511,7 @@ struct HistoryPanel: View {
         .sheet(item: Binding(
             get: { dedupeGroups.map { DedupeBox(groups: $0) } },
             set: { dedupeGroups = $0?.groups })) { box in
-            HistoryDedupeSheet(groups: box.groups) { completedKeys in
+            HistoryDedupeSheet(groups: box.groups, store: store) { completedKeys in
                 dedupeGroups = nil
                 _ = completedKeys
             }
@@ -573,9 +573,7 @@ struct HistoryPanel: View {
         .frame(width: 420, height: 500)
     }
 
-    private enum ClearRange {
-        case today, yesterday, thisWeek, thisMonth
-    }
+    private typealias ClearRange = HistoryClearRange.Period
 
     @State private var importNote: String?
 
@@ -586,22 +584,8 @@ struct HistoryPanel: View {
     }
 
     private func clearHistory(_ range: ClearRange) {
-        let cal = Calendar.current
-        let now = Date()
-        let threshold: Date
-
-        switch range {
-        case .today:
-            threshold = cal.startOfDay(for: now)
-        case .yesterday:
-            threshold = cal.startOfDay(for: cal.date(byAdding: .day, value: -1, to: now) ?? now)
-        case .thisWeek:
-            threshold = cal.date(from: cal.dateComponents([.yearForWeekOfYear, .weekOfYear], from: now)) ?? now
-        case .thisMonth:
-            threshold = cal.date(from: cal.dateComponents([.year, .month], from: now)) ?? now
-        }
-
-        store.removeAll(before: threshold)
+        let bounds = HistoryClearRange.bounds(for: range)
+        store.removeAll(from: bounds.start, to: bounds.end)
     }
 }
 
@@ -625,10 +609,14 @@ private struct HistoryDedupeSheet: View {
     @Environment(\.appAccent) private var appAccent: Color
     @Environment(\.dismiss) private var dismiss
 
-    init(groups: [HistoryDedupePlan.DuplicateGroup], onDone: @escaping ([String]) -> Void) {
+    init(groups: [HistoryDedupePlan.DuplicateGroup],
+         store: HistoryStore,
+         onDone: @escaping ([String]) -> Void) {
         self.groups = groups
         self.onDone = onDone
-        _store = ObservedObject(wrappedValue: HistoryStore())
+        // 必须用面板的 store（同一档案桶）：此前这里新建 HistoryStore()，
+        // 默认档案下列表不刷新、非默认档案下改到别的桶（v0.9.1 件 9）。
+        _store = ObservedObject(wrappedValue: store)
     }
 
     var body: some View {

@@ -2717,6 +2717,17 @@ func testSkillAuthoring() {
         instructions: "---\nname: old\ndescription: old\n---\n真正文")
     check("技能：剥正文自带 frontmatter", !md3.contains("name: old") && md3.contains("真正文"))
     check("技能：剥后仍成对", md3.hasPrefix("---\n") && md3.components(separatedBy: "---").count >= 3)
+    // 编辑既有技能：vars/tools/triggers 等额外 frontmatter 必须保留。
+    let md4 = SkillAuthoring.markdown(
+        name: "weekly", description: "周报",
+        instructions: "给 {{target}} 写周报",
+        extraFrontmatter: ["vars: target", "var-target-default: 团队", "tools: click, fill", "triggers: 周报, weekly"])
+    check("技能：保留额外 frontmatter",
+          md4.contains("vars: target") && md4.contains("var-target-default: 团队")
+            && md4.contains("tools: click, fill") && md4.contains("triggers: 周报, weekly"))
+    check("技能：不重复 name/description",
+          md4.components(separatedBy: "name:").count == 2
+            && md4.components(separatedBy: "description:").count == 2)
 }
 testSkillAuthoring()
 
@@ -4787,6 +4798,34 @@ func testHistoryDedupePlan() {
 
 testHistoryDedupePlan()
 
+func testHistoryClearRange() {
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = TimeZone(secondsFromGMT: 0)!
+    let now = cal.date(from: DateComponents(year: 2026, month: 12, day: 8, hour: 15))!
+    let startOfToday = cal.startOfDay(for: now)
+
+    let today = HistoryClearRange.bounds(for: .today, now: now, calendar: cal)
+    check("历史清除：今天从零点到现在",
+          today.start == startOfToday && today.end == nil)
+
+    let yesterday = HistoryClearRange.bounds(for: .yesterday, now: now, calendar: cal)
+    let startOfYesterday = cal.date(byAdding: .day, value: -1, to: startOfToday)!
+    check("历史清除：昨天是 [昨天零点, 今天零点)",
+          yesterday.start == startOfYesterday && yesterday.end == startOfToday)
+
+    let month = HistoryClearRange.bounds(for: .thisMonth, now: now, calendar: cal)
+    check("历史清除：本月从一号零点",
+          month.start == cal.date(from: DateComponents(year: 2026, month: 12, day: 1))!
+            && month.end == nil)
+
+    let week = HistoryClearRange.bounds(for: .thisWeek, now: now, calendar: cal)
+    check("历史清除：本周从周首零点",
+          week.start <= now && week.end == nil
+            && cal.component(.weekday, from: week.start) == cal.firstWeekday)
+}
+
+testHistoryClearRange()
+
 func testSchedulerAudit() {
     let now = Date()
     let rows = [
@@ -5429,6 +5468,9 @@ func testAgentInbox() {
     check("收件箱：未变化过的监视不进", signals.filter { $0.kind == .watchChange }.count == 2)
     check("收件箱：监视按最近变化排序", signals.first?.title.contains("新") == true)
     check("收件箱：任务失败行带错误", signals.contains { $0.kind == .failedRun && $0.detail == "timeout" })
+    check("收件箱：failed 进收件箱", AgentInbox.surfacesRun(status: "failed"))
+    check("收件箱：missed 进收件箱", AgentInbox.surfacesRun(status: "missed"))
+    check("收件箱：delivered 不进收件箱", !AgentInbox.surfacesRun(status: "delivered"))
     let action = sections.first { $0.id == "action" }?.items ?? []
     check("收件箱：被扣通知聚合一行", action.contains { $0.kind == .heldNotification && $0.title.contains("2") })
     eq("收件箱：待办角标只数 action", AgentInbox.actionCount(sections), 1)

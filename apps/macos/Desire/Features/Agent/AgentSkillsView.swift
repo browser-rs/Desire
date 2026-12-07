@@ -625,6 +625,9 @@ struct AgentSkillEditorSheet: View {
     @State private var name = ""
     @State private var description = ""
     @State private var instructions = ""
+    /// 编辑既有技能时保留原文其余 frontmatter（vars/tools/triggers…）；
+    /// 保存时随 name/description 一起写回，避免静默丢元数据（v0.9.1 件 9）。
+    @State private var extraFrontmatter: [String] = []
     @State private var failureText: String?
     @State private var seeded = false
 
@@ -704,8 +707,9 @@ struct AgentSkillEditorSheet: View {
             if let editing {
                 name = editing.name
                 description = editing.description
-                instructions = Self.stripFrontmatter(
-                    (try? String(contentsOf: editing.url, encoding: .utf8)) ?? "")
+                let raw = (try? String(contentsOf: editing.url, encoding: .utf8)) ?? ""
+                instructions = Self.stripFrontmatter(raw)
+                extraFrontmatter = Self.additionalFrontmatter(raw)
             } else if let draftPrelude {
                 name = draftPrelude.name
                 description = draftPrelude.description
@@ -734,7 +738,8 @@ struct AgentSkillEditorSheet: View {
         let markdown = SkillAuthoring.markdown(
             name: cleanName,
             description: description,
-            instructions: instructions
+            instructions: instructions,
+            extraFrontmatter: extraFrontmatter
         )
         let target: URL
         if let editing {
@@ -755,6 +760,18 @@ struct AgentSkillEditorSheet: View {
     private static func stripFrontmatter(_ text: String) -> String {
         guard text.hasPrefix("---"), let end = text.range(of: "\n---") else { return text }
         return String(text[end.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// 原文 frontmatter 里除 name/description 之外的声明行（vars/tools/triggers…）。
+    private static func additionalFrontmatter(_ text: String) -> [String] {
+        guard text.hasPrefix("---"), let end = text.range(of: "\n---") else { return [] }
+        let block = text[text.index(text.startIndex, offsetBy: 3)..<end.lowerBound]
+        return block.components(separatedBy: .newlines).filter { raw in
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            return !line.isEmpty
+                && !line.hasPrefix("name:")
+                && !line.hasPrefix("description:")
+        }
     }
 }
 

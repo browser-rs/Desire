@@ -20,7 +20,8 @@ enum AgentInboxCollector {
                 lastMessageIsUser: lastMessage?.role == .user && !excerpt.isEmpty)
         }
         inputs.runs = AgentScheduler.shared.runs
-            .filter { $0.status == "failed" }
+            // failed + missed 都要进收件箱（missed = 到点没有活会话可投递）。
+            .filter { AgentInbox.surfacesRun(status: $0.status) }
             .compactMap { run in
                 guard let finished = run.finishedAt else { return nil }
                 return AgentInbox.Inputs.Run(taskName: run.taskName, error: run.error, finishedAt: finished)

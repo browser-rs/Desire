@@ -95,6 +95,12 @@ nonisolated enum AgentInbox {
     static let unansweredWindow: TimeInterval = 48 * 3600
     static let perSectionItemCap = 6
 
+    /// 哪些定时任务终态该进收件箱：failed + missed（到点没有活会话可投递）。
+    /// 此前只收 failed，missed 在运行历史里静默消失（v0.9.1 件 9）。
+    static func surfacesRun(status: String) -> Bool {
+        status == "failed" || status == "missed"
+    }
+
     /// - Parameter since: 非 nil 时进入"末次巡检以来"模式：监视变化/任务失败/
     ///   互动只收该时刻之后的（心跳巡检用；收件箱页传 nil = 全量现状）。
     ///   会话部分两种模式一致（48h 窗口 + 待回复）。

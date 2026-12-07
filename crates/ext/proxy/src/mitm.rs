@@ -9,11 +9,11 @@
 
 use std::collections::HashMap;
 use std::io::{self, Read, Write};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{channel, Sender};
-use std::time::Duration;
 use std::net::TcpStream;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use std::time::Instant;
 
 use rcgen::{
@@ -22,7 +22,7 @@ use rcgen::{
 };
 use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
 use rustls::{ClientConfig, ClientConnection, RootCertStore, ServerConfig, ServerConnection};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// 生成一对新的 CA（证书 PEM + 私钥 PEM）。私钥由调用方存进钥匙串。
 pub fn generate_ca() -> Result<(String, String), String> {
@@ -191,7 +191,10 @@ impl MitmConfig {
     self.breakpoints.iter().any(|rule| {
       url.contains(&rule.pattern)
         && (rule.methods.is_empty()
-          || rule.methods.iter().any(|value| value.eq_ignore_ascii_case(method)))
+          || rule
+            .methods
+            .iter()
+            .any(|value| value.eq_ignore_ascii_case(method)))
     })
   }
 
@@ -388,13 +391,7 @@ impl BreakpointRuntime {
     false
   }
 
-  fn wait(
-    &self,
-    host: &str,
-    method: &str,
-    url: &str,
-    headers: &str,
-  ) -> BreakpointDecision {
+  fn wait(&self, host: &str, method: &str, url: &str, headers: &str) -> BreakpointDecision {
     let id = self.next_id.fetch_add(1, Ordering::SeqCst);
     let (sender, receiver) = channel();
     if let Ok(mut pending) = self.pending.lock() {
@@ -702,7 +699,6 @@ pub(crate) fn handle(
       }
       continue;
     }
-
 
     // 规则：请求头改写（同名覆盖）。
     for rule in &mitm.config.request_headers {
@@ -1222,10 +1218,7 @@ fn relay_upgraded(
   Ok((in_bytes, out_bytes))
 }
 
-fn flush_server(
-  connection: &mut ServerConnection,
-  socket: &mut TcpStream,
-) -> io::Result<u64> {
+fn flush_server(connection: &mut ServerConnection, socket: &mut TcpStream) -> io::Result<u64> {
   let mut total = 0u64;
   while connection.wants_write() {
     match connection.write_tls(socket) {
@@ -1238,10 +1231,7 @@ fn flush_server(
   Ok(total)
 }
 
-fn flush_client(
-  connection: &mut ClientConnection,
-  socket: &mut TcpStream,
-) -> io::Result<u64> {
+fn flush_client(connection: &mut ClientConnection, socket: &mut TcpStream) -> io::Result<u64> {
   let mut total = 0u64;
   while connection.wants_write() {
     match connection.write_tls(socket) {
@@ -1614,9 +1604,7 @@ mod tests {
     // 在返回后自增）；给一个小窗口，避免并行测试下的时序抖动。
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
     let mut stats = proxy.stats();
-    while stats["connections"].as_u64() != Some(1)
-      && std::time::Instant::now() < deadline
-    {
+    while stats["connections"].as_u64() != Some(1) && std::time::Instant::now() < deadline {
       std::thread::sleep(std::time::Duration::from_millis(10));
       stats = proxy.stats();
     }

@@ -3860,6 +3860,41 @@ func testUpdateFullAssetSelection() {
 }
 testUpdateFullAssetSelection()
 
+// ---------- 更新链路限流回退（v0.9.0 追加项）：atom 取 tag + 资产直链构造 ----------
+
+func testUpdateFeedFallback() {
+    let atom = """
+    <?xml version="1.0" encoding="UTF-8"?>
+    <feed xmlns="http://www.w3.org/2005/Atom">
+      <entry>
+        <id>tag:github.com,2008:Repository/123/v0.8.100</id>
+        <updated>2026-12-07T08:00:00Z</updated>
+        <title>v0.8.100</title>
+      </entry>
+      <entry>
+        <id>tag:github.com,2008:Repository/123/v0.8.99</id>
+        <title>v0.8.99</title>
+      </entry>
+    </feed>
+    """
+    eq("更新回退：atom 取首条 tag", UpdateFeedCore.latestTag(fromAtom: atom), "v0.8.100")
+    check("更新回退：空 feed 返回 nil", UpdateFeedCore.latestTag(fromAtom: "<feed></feed>") == nil)
+    check("更新回退：非 v 前缀不认",
+          UpdateFeedCore.latestTag(fromAtom: "<entry><id>tag:x/y/z</id></entry>") == nil)
+    eq("更新回退：资产命名",
+       UpdateFeedCore.fullAssetName(tag: "v0.8.100", arch: "macos-arm64"),
+       "Desire-v0.8.100-macos-arm64.zip")
+    eq("更新回退：下载直链",
+       UpdateFeedCore.downloadURL(tag: "v0.8.100", name: "SHASUMS256.txt")?.absoluteString,
+       "https://github.com/browser-rs/Desire/releases/download/v0.8.100/SHASUMS256.txt")
+    check("更新回退：构造的资产名能过全量选择",
+          UpdateDelta.fullAsset(
+              assets: [(name: UpdateFeedCore.fullAssetName(tag: "v0.8.100", arch: "macos-arm64"),
+                         url: "x")],
+              arch: "macos-arm64") != nil)
+}
+testUpdateFeedFallback()
+
 // ---------- 自动字幕：转写片段 → 字幕条（v0.8.95 件 4） ----------
 
 func testSubtitleCueBuilder() {

@@ -458,6 +458,7 @@ SOURCES=(
   apps/macos/Desire/Features/Browsing/AudioTabCenterCore.swift
   apps/macos/Desire/App/UpdateVersion.swift
   apps/macos/Desire/App/UpdateDelta.swift
+  apps/macos/Desire/App/UpdateFeedCore.swift
   apps/macos/Desire/Features/DevTools/InspectorAccess.swift
   tests/main.swift
 )

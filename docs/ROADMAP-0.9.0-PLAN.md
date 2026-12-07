@@ -1,7 +1,9 @@
 # v0.9.0 规划稿（2026-12-07）—— 委托闭环：信得过 · 盯得住 · 还得清
 
 > 按 `docs/ROADMAP.md`「版本主题框架」：**每一版围绕四个主题展开，各 1–3 项**，
-> 另加贯穿项。本稿 **11 项**：① 3 项、② 2 项、③ 2 项、④ 2 项，贯穿 2 项 + 惯例 1 项。
+> 另加贯穿项。本稿 **12 项**：① 3 项、② 2 项、③ 2 项、④ 2 项，贯穿 3 项 + 惯例 1 项
+>（第 12 项为 2026-12-07 用户现场反馈追加：安装版因共享出口 IP 被 GitHub API
+> 限流，更新器把 403 误报成"没有资产"）。
 > 版本号规则（ROADMAP.md:2601）：0.8 段吃满（…0.8.99、0.8.100）才进位 0.9.0——
 > 这是第一个 0.9.x。0.8.97–100 把网络栈与 MCP 建了起来；这版把"页面 ↔ Agent"的
 > **委托链**做成闭环：页面事件声明带阈值（盯得住）、MCP 反向能力补齐信任面
@@ -282,7 +284,41 @@ Agent 图像 80ms flush 重解码、UpdateChecker seenTag 产品决策、R4 尾�
 **风险与回退**：等得不够造成假阴性——每个改点先复跑该块两次；出现抖动即回退
 该处 sleep。
 
-### 12. 惯例项（贯穿）
+### 12. 更新链路抗限流（P2 · 追加 · 用户现场反馈）
+
+**现状依据**：2026-12-07 19:10 安装版（v0.8.98）点「安装更新」连续失败，界面报
+"Release has no macOS zip asset for this architecture"（`UpdateChecker.swift`
+的 `UpdateError.noAssets`）。统一日志查明（`me.siwi.Desire:app`：
+`update install: begin tag=v0.8.100` → 1.3 秒后 `update install failed: …`）：
+用户系统代理（xray）的**共享出口 IP 被 api.github.com 限流**，
+`/releases/latest` 返回 `403 {"message":"API rate limit exceeded…"}`——payload
+里没有 `assets`，`releaseAssets()` 的守卫直接抛 noAssets，错误文案把"限流"
+误报成"没有资产"。检查路径同样只在 API 可用时工作（`check()` 拿不到
+tag_name 就 `.failed("no release info")`）。
+
+**增量**
+
+- **安装路径回退**：`releaseAssets()` 失败（403 限流/非 JSON/网络错）→ 用已知
+  tag 构造 **github.com 下载直链**（`Desire-<tag>-macos-<arch>.zip` +
+  `SHASUMS256.txt`，下载端点不受 API 限流；SHA 校验照旧）。构造逻辑在
+  `UpdateFeedCore`（Foundation-only）。
+- **检查路径回退**：`/releases/latest` 不可用 → **releases.atom**（不走 API
+  限流）取首条 `<entry>` 的 `<id>` 尾段作 tag；资产同法构造（size 未知，
+  横幅不显示体积）。
+- **错误分诊**：鉴权限流（body 含 `rate limit`）→ 明确提示"当前网络被 GitHub
+  限流，稍后重试或暂时关闭代理/VPN"；其余非 200 → HTTP 状态码文案；
+  只有真缺资产才报 noAssets。
+
+**验收**：`UpdateFeedCore` harness（atom 解析/资产命名/直链）；本地验证：
+`update.apiURL` 指向返回限流 JSON 的假端点 → `/update/check` 仍能经 atom
+拿到 tag、`/update/install` 仍能经直链走完（`update.allowAnyPath` 隔离副本）。
+**手动分流**：用户当前可用"临时关代理直连更新"或从发行页手动下载 zip。
+
+**风险与回退**：atom/直链依赖发布命名约定（`Desire-<tag>-macos-<arch>.zip`）
+——命名变了回退会 404，但**只在 API 失败时兜底**，主路径不变；回退失败仍报
+原错误，不会更糟。
+
+### 13. 惯例项（贯穿）
 
 每项落 What's New 高亮（`tests/check-whatsnew.py --require` 过闸）、三语键、
 `targeted.json` 登记、CHANGELOG 走 `scripts/changelog.py add`。
@@ -292,7 +328,8 @@ Agent 图像 80ms flush 重解码、UpdateChecker seenTag 产品决策、R4 尾�
 1. **DPP 监视闭环**（7，旗舰；先锁纯逻辑：对象形态解析/阈值判定进 harness）。
 2. **断点体改写**（6，Rust 先行、单测锁 framing）。
 3. **MCP sampling 审批**（4）→ **roots**（5）。
-4. **多档案清远端**（2）、**使用模式 UI**（3）。
+4. **更新链路抗限流**（12，现场反馈优先——装不了新版会卡住一切后续分发）。
+5. **多档案清远端**（2）、**使用模式 UI**（3）。
 5. **规范收口**（8，与件 7 的协议语义一并进 v1.2）→ **适配器体检**（9）。
 6. **卫生批**（10）、**墙钟瘦身**（11）。
 7. **Passkey**（1）挂外部闸门，授权到手即插队落地。

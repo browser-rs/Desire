@@ -120,7 +120,16 @@ final class UpdateChecker: NSObject, ObservableObject {
     private func install(tag: String) async {
         do {
             Self.log.info("update install: begin tag=\(tag, privacy: .public) self=\(Bundle.main.bundleURL.path, privacy: .public)")
-            let assets = try await releaseAssets()
+            let assets: [UpdateAsset]
+            do {
+                assets = try await releaseAssets()
+            } catch {
+                // v0.9.0 追加项：API 失败（常见：共享出口 IP 触发 403 限流，
+                // payload 里没有 assets）→ 用已知 tag 构造 github.com 直链继续；
+                // 下载与 SHASUMS 走下载端点，不受 API 限流。
+                Self.log.warning("update install: assets fetch failed (\(error.localizedDescription, privacy: .public)) — using direct URLs for \(tag, privacy: .public)")
+                assets = Self.directAssets(forTag: tag)
+            }
             guard let shasumURL = assets.first(where: { $0.name == "SHASUMS256.txt" })?.url else {
                 throw UpdateError.noAssets
             }
@@ -572,59 +581,101 @@ final class UpdateChecker: NSObject, ObservableObject {
     var isChecking: Bool { checkTask != nil }
 
     private func check() async {
+        // v0.9.0 追加项：API 失败（常见：共享出口 IP 触发 GitHub 403 限流，
+        // payload 里没有 assets）→ releases.atom 回退（atom 不走 API 限流）。
+        guard let release = await Self.latestRelease() else {
+            Self.log.info("update check: no release info")
+            lastCheckResult = .failed("Couldn't reach the update server — try again later")
+            return
+        }
+        let tag = release.tag
+        latestTag = tag
+        if let url = release.htmlURL { releasePageURL = url }
+
+        // 版本判定（v0.8.94）：标签比已装版本新才算"有更新"。旧逻辑按
+        // "这个标签见过没有"判——重装同版、把更新的开发构建提示成降级、
+        // 检查一次之后更新入口消失，都是它。全新安装最新版时这里直接
+        // "已是最新"，不再需要"首次启动静默记下标签"那套。
+        let installed = UpdateVersion.installedVersion()
+        guard UpdateVersion.isNewer(tag, than: installed) else {
+            Self.log.info("update check: \(tag, privacy: .public) not newer than \(installed, privacy: .public)")
+            lastCheckResult = .upToDate
+            return
+        }
+
+        // 预计下载大小（v0.8.94）：差量优先、没有差量就是全量包——横幅在点
+        // "安装"之前就能显示"要下多少"。资产清单就来自这次检查的响应（atom
+        // 回退时是按 tag 构造的直链，没有 size）。
+        let assets = release.assets
+        if let delta = UpdateDelta.resolve(assets: assets.map { (name: $0.name, url: $0.url) },
+                                           installed: installed,
+                                           latestTag: tag, arch: Self.assetArchToken) {
+            estimatedBytes = assets.first(where: { $0.name == delta.name })?.size
+        } else if let full = UpdateDelta.fullAsset(
+            assets: assets.map { (name: $0.name, url: $0.url) },
+            arch: Self.assetArchToken) {
+            estimatedBytes = assets.first { $0.name == full.name }?.size
+        } else {
+            estimatedBytes = nil
+        }
+
+        // seenTag 只用来防重复通知，不再兼作"有没有更新"。
+        let seen = AppPrefs.defaults.string(forKey: Self.seenTagKey)
+        AppPrefs.defaults.set(tag, forKey: Self.seenTagKey)
+        if seen != tag {
+            notify(tag: tag, url: release.htmlURL?.absoluteString ?? Self.releasesURL.absoluteString)
+        }
+        lastCheckResult = .available(tag)
+    }
+
+    /// API → atom 回退（v0.9.0 追加项）：API 被限流时用 releases.atom 取 tag
+    ///（atom 不走 API 限流），资产按发布约定构造直链。
+    private struct ReleaseInfo {
+        let tag: String
+        let htmlURL: URL?
+        let assets: [UpdateAsset]
+    }
+
+    private static func latestRelease() async -> ReleaseInfo? {
         var request = URLRequest(url: Self.apiURL)
         request.timeoutInterval = 10
         request.setValue("Desire-update-check", forHTTPHeaderField: "User-Agent")
-        do {
-            let (data, _) = try await ProxyEnvironment.session.data(for: request)
-            guard let payload = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-                  let tag = payload["tag_name"] as? String, !tag.isEmpty,
-                  let htmlURL = payload["html_url"] as? String else {
-                Self.log.info("update check: no release info")
-                lastCheckResult = .failed("no release info")
-                return
-            }
-            latestTag = tag
-            releasePageURL = URL(string: htmlURL)
-
-            // 版本判定（v0.8.94）：标签比已装版本新才算"有更新"。旧逻辑按
-            // "这个标签见过没有"判——重装同版、把更新的开发构建提示成降级、
-            // 检查一次之后更新入口消失，都是它。全新安装最新版时这里直接
-            // "已是最新"，不再需要"首次启动静默记下标签"那套。
-            let installed = UpdateVersion.installedVersion()
-            guard UpdateVersion.isNewer(tag, than: installed) else {
-                Self.log.info("update check: \(tag, privacy: .public) not newer than \(installed, privacy: .public)")
-                lastCheckResult = .upToDate
-                return
-            }
-
-            // 预计下载大小（v0.8.94）：差量优先、没有差量就是全量包——横幅在点
-            // "安装"之前就能显示"要下多少"。资产清单就来自这次检查的响应。
-            let assets = Self.assets(from: payload)
-            let installedVersion = UpdateVersion.installedVersion()
-            if let delta = UpdateDelta.resolve(assets: assets.map { (name: $0.name, url: $0.url) },
-                                               installed: installedVersion,
-                                               latestTag: tag, arch: Self.assetArchToken) {
-                estimatedBytes = assets.first(where: { $0.name == delta.name })?.size
-            } else if let full = UpdateDelta.fullAsset(
-                assets: assets.map { (name: $0.name, url: $0.url) },
-                arch: Self.assetArchToken) {
-                estimatedBytes = assets.first { $0.name == full.name }?.size
-            } else {
-                estimatedBytes = nil
-            }
-
-            // seenTag 只用来防重复通知，不再兼作"有没有更新"。
-            let seen = AppPrefs.defaults.string(forKey: Self.seenTagKey)
-            AppPrefs.defaults.set(tag, forKey: Self.seenTagKey)
-            if seen != tag {
-                notify(tag: tag, url: htmlURL)
-            }
-            lastCheckResult = .available(tag)
-        } catch {
-            Self.log.info("update check failed: \(error.localizedDescription, privacy: .public)")
-            lastCheckResult = .failed(error.localizedDescription)
+        if let (data, response) = try? await ProxyEnvironment.session.data(for: request),
+           (response as? HTTPURLResponse)?.statusCode == 200,
+           let payload = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+           let tag = payload["tag_name"] as? String, !tag.isEmpty {
+            let htmlURL = (payload["html_url"] as? String).flatMap { URL(string: $0) }
+            return ReleaseInfo(tag: tag, htmlURL: htmlURL, assets: Self.assets(from: payload))
         }
+        Self.log.warning("update check: API unavailable — falling back to releases.atom")
+        guard let tag = await Self.atomTag() else { return nil }
+        return ReleaseInfo(
+            tag: tag,
+            htmlURL: URL(string: "https://github.com/browser-rs/Desire/releases/tag/\(tag)"),
+            assets: Self.directAssets(forTag: tag))
+    }
+
+    private static func atomTag() async -> String? {
+        var request = URLRequest(url: UpdateFeedCore.feedURL)
+        request.timeoutInterval = 10
+        request.setValue("Desire-update-check", forHTTPHeaderField: "User-Agent")
+        guard let (data, response) = try? await ProxyEnvironment.session.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let xml = String(data: data, encoding: .utf8) else { return nil }
+        return UpdateFeedCore.latestTag(fromAtom: xml)
+    }
+
+    /// 由已知 tag 构造资产直链（github.com 下载端点不受 API 限流）。
+    private static func directAssets(forTag tag: String) -> [UpdateAsset] {
+        var assets: [UpdateAsset] = []
+        let zipName = UpdateFeedCore.fullAssetName(tag: tag, arch: Self.assetArchToken)
+        if let url = UpdateFeedCore.downloadURL(tag: tag, name: zipName) {
+            assets.append(UpdateAsset(name: zipName, url: url.absoluteString, size: nil))
+        }
+        if let url = UpdateFeedCore.downloadURL(tag: tag, name: "SHASUMS256.txt") {
+            assets.append(UpdateAsset(name: "SHASUMS256.txt", url: url.absoluteString, size: nil))
+        }
+        return assets
     }
 
     private func notify(tag: String, url: String) {

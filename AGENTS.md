@@ -2357,6 +2357,20 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   实例的 FileKeychain 是空的，缺 key 的回合在发请求前就失败，看起来像"事件没
   触发"（wait_turn_done 会被失败警告消息骗过）；daemon 的 `/tmp/dpp_audit`
   日志目录已改为自建、写失败不致命（缺目录曾让所有假模型调用抛异常）。
+- **断点体改写（v0.9.0 件 6）**：`BreakpointDecision::Modify{headers, requestBody,
+  responseBody}`（控制行 action=modify，requestBody/responseBody 可选）。挂起前
+  **预读** Fixed ≤ 64KB 的请求体（断点事件带 `requestBody` 预览 +
+  `requestBodyTruncated`；chunked/超大不预读、不支持换体）；请求体替换后重算
+  Content-Length、摘除 transfer-encoding；响应体替换在拿到上游响应头后生效——
+  上游体直接丢弃（短连接弃 socket），客户端收到状态行沿用上游、逐跳/体相关头
+  过滤重写的响应。**命中 mock 规则时以 mock 为准**（响应替换不生效，v1 语义）。
+  **体拷贝循环必须按剩余字节数读**（`buffer[..remaining.min(len)]`）——按 16KB
+  缓冲整读会多读并把 chunk 边界后的字节丢掉（v0.8.100 遗留 bug：chunked
+  请求/响应会死锁或截断；v0.9.0 新单测抓到后四个循环全修）。检查器待决卡有
+  体编辑框（Rewrite request/response 预填预览体）；工具 `networkBreakpoints`
+  与桥 `/proxy/breakpoints/resolve` 同参数（decision=modify + 两个体字段）。
+  E2E：`local-proxy-e2e.py`（40 项，含请求体改写三连）；响应改写与 chunked
+  拒绝在 Rust 单测（22 项）。
 - 验证入口：`bash tests/run-targeted.sh --no-activate sidecar`（37 项）、
-  `… tools`（61 项）、`… network`（27 项）、`… download-resume`（8 项，脚本自行重启实例）、
+  `… tools`（61 项）、`… network`（40 项）、`… download-resume`（8 项，脚本自行重启实例）、
   `… mcp-oauth`（18 项）、`tests/dpp-e2e/event_e2e.py`（17 项，需 daemon）。

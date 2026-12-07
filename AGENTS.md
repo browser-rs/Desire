@@ -2339,6 +2339,24 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   登录走 `ASWebAuthenticationSession`，必须由用户点按，测试不能代点）。E2E
   `python3 tests/mcp-oauth-e2e.py`（18 项：假 AS 校验 PKCE、401→refresh→新令牌、登出、
   令牌只进封闭钥匙串）；纯逻辑在 `MCPOAuthCore.swift`（harness 10 项）。
+- **DPP 事件对象形态（v0.9.0 件 7）**：events 的字符串简写归一为 `{watch}`；
+  对象形态 `{watch, on, debounce, compare}` **原样保留**（desire-protocol.js 与
+  `DesireProtocol` 容错解码两侧同步，别再展平）。`on` = `appear`（默认，匹配数
+  0→正跳变）| `text-change`（被匹配元素文本变化，detail 带 value/previous；
+  未知值按 appear + warning）。`debounce` 每事件 0.5–60s（JS 侧按事件节流 +
+  PageEventHub 按声明值防抖，未声明回默认 3s）；`compare` 数值跨线条件
+  （gt/lt/eq 恰一条）**在宿主侧判**（`DPPEventCore.crossing`：首测只记基线、
+  穿越才命中、解析不出数值降级为普通 text-change；纯逻辑进 harness）。
+  observer 安装后立即 `scan(true)` 做一次**基线扫描**（只记状态不发事件）——
+  否则首次真实变化会被当成基线吞掉（阈值跨线永远不触发，v0.9.0 实测）。
+  `ProtocolEvent` 改变了 `events` 的值类型：`JSONSerialization` 不能直接吃
+  Codable struct，桥 `/protocol/inspect` 手动摊平（同 views 教训）；DevTools
+  面板/快照/AgentSessionStore 事件提示都改读 `.watch`。
+  E2E：`python3 tests/dpp-e2e/event_e2e.py`（17 项，先起 daemon
+  `nohup python3 tests/dpp-e2e/serve_daemon.py`）。**假档案必须带 key**——封闭
+  实例的 FileKeychain 是空的，缺 key 的回合在发请求前就失败，看起来像"事件没
+  触发"（wait_turn_done 会被失败警告消息骗过）；daemon 的 `/tmp/dpp_audit`
+  日志目录已改为自建、写失败不致命（缺目录曾让所有假模型调用抛异常）。
 - 验证入口：`bash tests/run-targeted.sh --no-activate sidecar`（37 项）、
   `… tools`（61 项）、`… network`（27 项）、`… download-resume`（8 项，脚本自行重启实例）、
-  `… mcp-oauth`（18 项）。
+  `… mcp-oauth`（18 项）、`tests/dpp-e2e/event_e2e.py`（17 项，需 daemon）。

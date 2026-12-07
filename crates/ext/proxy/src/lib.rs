@@ -117,10 +117,7 @@ impl Extension for Proxy {
               let decision = match action {
                 "block" => mitm::BreakpointDecision::Block,
                 "mock" => mitm::BreakpointDecision::Mock {
-                  status: message
-                    .get("status")
-                    .and_then(Value::as_u64)
-                    .unwrap_or(200) as u16,
+                  status: message.get("status").and_then(Value::as_u64).unwrap_or(200) as u16,
                   content_type: message
                     .get("contentType")
                     .and_then(Value::as_str)
@@ -132,8 +129,8 @@ impl Extension for Proxy {
                     .unwrap_or("{}")
                     .to_string(),
                 },
-                "modify" => mitm::BreakpointDecision::ModifyHeaders(
-                  message
+                "modify" => mitm::BreakpointDecision::Modify {
+                  headers: message
                     .get("headers")
                     .and_then(Value::as_object)
                     .map(|object| {
@@ -145,11 +142,22 @@ impl Extension for Proxy {
                         .collect()
                     })
                     .unwrap_or_default(),
-                ),
+                  request_body: message
+                    .get("requestBody")
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
+                  response_body: message
+                    .get("responseBody")
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
+                },
                 _ => mitm::BreakpointDecision::Allow,
               };
               let resolved = server.breakpoints.resolve(id, decision);
-              events.emit("breakpointResolved", json!({"id": id, "resolved": resolved}));
+              events.emit(
+                "breakpointResolved",
+                json!({"id": id, "resolved": resolved}),
+              );
             }
           }
           Some("stats") => events.emit("stats", server.stats()),
@@ -930,9 +938,8 @@ fn connect_target(upstream: Option<&Upstream>, host: &str, port: u16) -> io::Res
             ),
             _ => String::new(),
           };
-          let request = format!(
-            "CONNECT {host}:{port} HTTP/1.1\r\nHost: {host}:{port}\r\n{auth}\r\n"
-          );
+          let request =
+            format!("CONNECT {host}:{port} HTTP/1.1\r\nHost: {host}:{port}\r\n{auth}\r\n");
           stream.write_all(request.as_bytes())?;
           let response = read_head(&mut stream)?;
           if !response.starts_with("HTTP/1.1 200") && !response.starts_with("HTTP/1.0 200") {

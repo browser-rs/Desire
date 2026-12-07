@@ -12,6 +12,8 @@ struct NetworkInspectorView: View {
     @State private var blockedOnly = false
     @State private var mockedOnly = false
     @State private var expanded: Set<UUID> = []
+    @State private var editingBodyID: Int?
+    @State private var editingBody = ""
 
     private var filtered: [ProxyEvent] {
         proxy.events.filter { event in
@@ -74,30 +76,72 @@ struct NetworkInspectorView: View {
                         Spacer()
                     }
                     ForEach(proxy.pendingBreakpoints) { item in
-                        HStack(spacing: 8) {
-                            Text(item.method.isEmpty ? "-" : item.method)
-                                .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 8) {
+                                Text(item.method.isEmpty ? "-" : item.method)
+                                    .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                                Text(item.host)
+                                    .font(.system(size: 11, weight: .medium))
+                                Text(item.url)
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                Spacer()
+                                Button("Allow") {
+                                    proxy.resolveBreakpoint(id: item.id, action: "allow")
+                                }
+                                .controlSize(.mini)
+                                Button("Block") {
+                                    proxy.resolveBreakpoint(id: item.id, action: "block")
+                                }
+                                .controlSize(.mini)
+                                Button("Mock") {
+                                    proxy.resolveBreakpoint(id: item.id, action: "mock")
+                                }
+                                .controlSize(.mini)
+                            }
+                            if editingBodyID == item.id {
+                                // 体改写作图（v0.9.0 件 6）：请求体预填（≤32KB 预览），
+                                // 响应体改写用同一编辑框——上游体整体丢弃。
+                                TextEditor(text: $editingBody)
+                                    .font(.system(size: 10, design: .monospaced))
+                                    .frame(height: 64)
+                                    .overlay(RoundedRectangle(cornerRadius: 6)
+                                        .stroke(.secondary.opacity(0.3)))
+                                HStack(spacing: 8) {
+                                    Button("Rewrite request") {
+                                        proxy.resolveBreakpoint(id: item.id, action: "modify",
+                                                                requestBody: editingBody)
+                                        editingBodyID = nil
+                                    }
+                                    Button("Rewrite response") {
+                                        proxy.resolveBreakpoint(id: item.id, action: "modify",
+                                                                responseBody: editingBody)
+                                        editingBodyID = nil
+                                    }
+                                    Button("Cancel") { editingBodyID = nil }
+                                    Spacer()
+                                }
+                                .controlSize(.mini)
+                            } else {
+                                HStack(spacing: 6) {
+                                    if item.requestBody.isEmpty {
+                                        Text("No body preview (chunked or over 64 KB)")
+                                    } else {
+                                        Text("Body: \(item.requestBody.count) chars\(item.requestBodyTruncated ? " (truncated)" : "")")
+                                    }
+                                    Button("Edit body") {
+                                        editingBody = item.requestBody
+                                        editingBodyID = item.id
+                                    }
+                                    Spacer()
+                                }
+                                .font(.system(size: 9.5))
                                 .foregroundStyle(.secondary)
-                            Text(item.host)
-                                .font(.system(size: 11, weight: .medium))
-                            Text(item.url)
-                                .font(.system(size: 10))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                            Spacer()
-                            Button("Allow") {
-                                proxy.resolveBreakpoint(id: item.id, action: "allow")
+                                .controlSize(.mini)
                             }
-                            .controlSize(.mini)
-                            Button("Block") {
-                                proxy.resolveBreakpoint(id: item.id, action: "block")
-                            }
-                            .controlSize(.mini)
-                            Button("Mock") {
-                                proxy.resolveBreakpoint(id: item.id, action: "mock")
-                            }
-                            .controlSize(.mini)
                         }
                     }
                 }

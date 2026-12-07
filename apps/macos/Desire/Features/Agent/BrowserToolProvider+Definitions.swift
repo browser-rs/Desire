@@ -1402,14 +1402,16 @@ extension BrowserToolProvider {
 
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "networkBreakpoints",
-                description: "Pause matching HTTPS requests and decide what they do. action=list shows pending requests and rules; set replaces URL-contains rules (methods optional); resolve allows, blocks or mocks a pending request by id (30s timeout auto-allows). Requires HTTPS inspection.",
+                description: "Pause matching HTTPS requests and decide what they do. action=list shows pending requests and rules; set replaces URL-contains rules (methods optional); resolve allows, blocks, mocks or modifies a pending request by id (30s timeout auto-allows). modify can rewrite the request body (text bodies up to 64KB; chunked requests are forwarded unchanged) and/or replace the response body. Requires HTTPS inspection.",
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "action": AgentJSONSchemaValue(type: "string", description: "list | set | resolve"),
                     "rules": AgentJSONSchemaValue(type: "array", description: "For set: [{pattern, methods?:[GET,POST,…]}] (URL contains pattern; empty methods = all)"),
                     "id": AgentJSONSchemaValue(type: "number", description: "For resolve: pending breakpoint id"),
-                    "decision": AgentJSONSchemaValue(type: "string", description: "For resolve: allow | block | mock"),
+                    "decision": AgentJSONSchemaValue(type: "string", description: "For resolve: allow | block | mock | modify"),
                     "status": AgentJSONSchemaValue(type: "number", description: "For mock: HTTP status (default 200)"),
                     "body": AgentJSONSchemaValue(type: "string", description: "For mock: response body (default {})"),
+                    "requestBody": AgentJSONSchemaValue(type: "string", description: "For modify: replacement request body sent to the origin (Content-Length is recomputed; chunked requests are not rewritable)"),
+                    "responseBody": AgentJSONSchemaValue(type: "string", description: "For modify: replacement response body delivered to the page (the origin response body is discarded)"),
                 ], required: ["action"])
             )),
 

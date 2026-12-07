@@ -1007,7 +1007,7 @@ final class AutomationServer {
         ep("POST", "/proxy/local/reset", "Clear the local proxy counters, ledger and recent events", example: "-d '{}'")
         ep("GET", "/proxy/breakpoints", "Paused HTTPS requests and the current breakpoint rules", example: "…/proxy/breakpoints")
         ep("POST", "/proxy/breakpoints/rules", "Replace breakpoint rules ({pattern, methods?}); applies on restart", params: ["rules:array"], example: #"-d '{"rules":[{"pattern":"/api/","methods":["POST"]}]}'"#)
-        ep("POST", "/proxy/breakpoints/resolve", "Decide a paused request: allow, block or mock", params: ["id:int", "decision:allow|block|mock", "status?:int", "body?:string"], example: #"-d '{"id":1,"decision":"mock","status":200,"body":"{}"}'"#)
+        ep("POST", "/proxy/breakpoints/resolve", "Decide a paused request: allow, block, mock or modify (rewrite request/response bodies)", params: ["id:int", "decision:allow|block|mock|modify", "status?:int", "body?:string", "requestBody?:string", "responseBody?:string"], example: #"-d '{"id":1,"decision":"mock","status":200,"body":"{}"}'"#)
         ep("GET", "/proxy/mitm/ca", "Local HTTPS-inspection CA: present, trusted and the certificate PEM (the private key never leaves the Keychain)", example: "…/proxy/mitm/ca")
         ep("POST", "/proxy/mitm/ca", "Manage the local CA: action generate|install|remove|delete. install/remove touch the user trust settings and show a system authorization prompt", params: ["action:string"], example: #"-d '{"action":"generate"}'"#)
         return eps
@@ -2583,14 +2583,16 @@ case ("GET", "/state"):
                     return try Self.json(["ok": false, "error": "missing id"])
                 }
                 let decision = Self.string(body, "decision") ?? "allow"
-                guard ["allow", "block", "mock"].contains(decision) else {
-                    return try Self.json(["ok": false, "error": "decision must be allow|block|mock"])
+                guard ["allow", "block", "mock", "modify"].contains(decision) else {
+                    return try Self.json(["ok": false, "error": "decision must be allow|block|mock|modify"])
                 }
                 LocalProxy.shared.resolveBreakpoint(
                     id: id,
                     action: decision,
                     status: (body["status"] as? Int) ?? 200,
-                    body: Self.string(body, "body") ?? "{}")
+                    body: Self.string(body, "body") ?? "{}",
+                    requestBody: Self.string(body, "requestBody"),
+                    responseBody: Self.string(body, "responseBody"))
                 return try Self.json(["ok": true, "id": id, "decision": decision])
             case ("GET", "/proxy/local"):
                 return try Self.json(LocalProxy.shared.status())

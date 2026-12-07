@@ -9,11 +9,11 @@
 
 use std::collections::HashMap;
 use std::io::{self, Read, Write};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{channel, Sender};
-use std::time::Duration;
 use std::net::TcpStream;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use std::time::Instant;
 
 use rcgen::{
@@ -22,7 +22,7 @@ use rcgen::{
 };
 use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
 use rustls::{ClientConfig, ClientConnection, RootCertStore, ServerConfig, ServerConnection};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// 生成一对新的 CA（证书 PEM + 私钥 PEM）。私钥由调用方存进钥匙串。
 pub fn generate_ca() -> Result<(String, String), String> {
@@ -191,7 +191,10 @@ impl MitmConfig {
     self.breakpoints.iter().any(|rule| {
       url.contains(&rule.pattern)
         && (rule.methods.is_empty()
-          || rule.methods.iter().any(|value| value.eq_ignore_ascii_case(method)))
+          || rule
+            .methods
+            .iter()
+            .any(|value| value.eq_ignore_ascii_case(method)))
     })
   }
 
@@ -352,7 +355,13 @@ pub enum BreakpointDecision {
     content_type: String,
     body: String,
   },
-  ModifyHeaders(Vec<(String, String)>),
+  Modify {
+    headers: Vec<(String, String)>,
+    /// 请求体整体替换（仅 Fixed ≤ BREAKPOINT_BODY_LIMIT 的请求可替换）。
+    request_body: Option<String>,
+    /// 响应体整体替换（上游体丢弃，客户端收到这条）。
+    response_body: Option<String>,
+  },
 }
 
 /// 命中断点的请求在这里挂起，等待 Swift/Agent 的决策或 30 秒超时放行。
@@ -388,12 +397,15 @@ impl BreakpointRuntime {
     false
   }
 
+  #[allow(clippy::too_many_arguments)]
   fn wait(
     &self,
     host: &str,
     method: &str,
     url: &str,
     headers: &str,
+    request_body: &str,
+    request_body_truncated: bool,
   ) -> BreakpointDecision {
     let id = self.next_id.fetch_add(1, Ordering::SeqCst);
     let (sender, receiver) = channel();
@@ -408,6 +420,8 @@ impl BreakpointRuntime {
         "method": method,
         "url": url,
         "headers": headers,
+        "requestBody": request_body,
+        "requestBodyTruncated": request_body_truncated,
         "timeoutMs": 30000,
       }
     }));
@@ -439,6 +453,8 @@ pub(crate) type RequestRecorder<'a> = &'a mut dyn FnMut(
 
 const BODY_CAPTURE_LIMIT: usize = 32 * 1024;
 const HEADER_CAPTURE_LIMIT: usize = 8 * 1024;
+/// 断点可预读/可替换的请求体上限（Fixed 体）。超限原样转发、不支持换体。
+const BREAKPOINT_BODY_LIMIT: usize = 64 * 1024;
 
 /// 有界 body 捕获（请求/响应各一份；超限只留前 32KB 并标记）。
 #[derive(Default)]
@@ -538,12 +554,69 @@ pub(crate) fn handle(
       .join("\r\n");
     let (headers_clipped, headers_truncated) = clip(&headers_preview, HEADER_CAPTURE_LIMIT);
 
-    // 断点（v0.8.100）：在 mock/转发之前挂起，等 UI/Agent 决策或 30 秒超时。
+    let upgrade = headers
+      .iter()
+      .any(|(name, _)| name.eq_ignore_ascii_case("upgrade"));
+
+    // 断点（v0.8.100；v0.9.0 件 6 起可带体改写）：在 mock/转发之前挂起，
+    // 等 UI/Agent 决策或 30 秒超时。Fixed ≤ BREAKPOINT_BODY_LIMIT 的请求体
+    // 在挂起前**预读**——事件带预览、决策可整体替换；chunked/超大体的改写
+    // 不支持（请求体原样转发，事件里没有预览）。
+    let mut held_request_body: Option<Vec<u8>> = None;
+    let mut response_body_override: Option<String> = None;
     if let Some(runtime) = breakpoints {
       if mitm.config.breakpoint_matches(&url, &method) {
-        match runtime.wait(host, &method, &url, headers_clipped) {
+        let mut body_preview = String::new();
+        let mut body_preview_truncated = false;
+        if !upgrade {
+          let shape = RequestBody::from_headers(&headers);
+          eprintln!(
+            "[dbg] bp pre-read shape={}",
+            match shape {
+              RequestBody::None => "none",
+              RequestBody::Fixed(_) => "fixed",
+              RequestBody::Chunked => "chunked",
+            }
+          );
+          match shape {
+            RequestBody::None => {
+              held_request_body = Some(Vec::new());
+            }
+            RequestBody::Fixed(length) if length <= BREAKPOINT_BODY_LIMIT as u64 => {
+              let mut buffer = vec![0u8; length as usize];
+              let mut filled = 0usize;
+              while filled < buffer.len() {
+                let read = tls.read(&mut buffer[filled..])?;
+                if read == 0 {
+                  break;
+                }
+                filled += read;
+              }
+              buffer.truncate(filled);
+              let lossy = String::from_utf8_lossy(&buffer);
+              let (text, truncated) = clip(&lossy, BODY_CAPTURE_LIMIT);
+              body_preview = text.to_string();
+              body_preview_truncated = truncated;
+              held_request_body = Some(buffer);
+            }
+            // chunked / 超大体：不预读、不支持改写。
+            _ => {}
+          }
+        }
+        match runtime.wait(
+          host,
+          &method,
+          &url,
+          headers_clipped,
+          &body_preview,
+          body_preview_truncated,
+        ) {
           BreakpointDecision::Allow => {}
-          BreakpointDecision::ModifyHeaders(overrides) => {
+          BreakpointDecision::Modify {
+            headers: overrides,
+            request_body,
+            response_body,
+          } => {
             for (name, value) in overrides {
               if let Some(existing) = headers
                 .iter_mut()
@@ -554,18 +627,35 @@ pub(crate) fn handle(
                 headers.push((name, value));
               }
             }
+            if let Some(replacement) = request_body {
+              // 只有预读成功的请求才可换体（chunked/超大忽略替换，原样转发）。
+              if held_request_body.is_some() {
+                let bytes = replacement.into_bytes();
+                headers.retain(|(name, _)| {
+                  !name.eq_ignore_ascii_case("content-length")
+                    && !name.eq_ignore_ascii_case("transfer-encoding")
+                });
+                headers.push(("Content-Length".to_string(), bytes.len().to_string()));
+                held_request_body = Some(bytes);
+              }
+            }
+            response_body_override = response_body;
           }
           BreakpointDecision::Block => {
             let body = "Blocked by a breakpoint.";
-            let request_body = RequestBody::from_headers(&headers);
             let mut discard = BodyCapture::new();
-            let body_bytes = forward_request_body(
-              &mut tls,
-              &mut std::io::sink(),
-              request_body,
-              limiter.as_ref(),
-              &mut discard,
-            )?;
+            let body_bytes = if let Some(held) = held_request_body.as_deref() {
+              discard.append(held);
+              held.len() as u64
+            } else {
+              forward_request_body(
+                &mut tls,
+                &mut std::io::sink(),
+                RequestBody::from_headers(&headers),
+                limiter.as_ref(),
+                &mut discard,
+              )?
+            };
             let response = format!(
               "HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: {}\r\n\r\n",
               body.len(),
@@ -600,15 +690,19 @@ pub(crate) fn handle(
             content_type,
             body,
           } => {
-            let request_body = RequestBody::from_headers(&headers);
             let mut discard = BodyCapture::new();
-            let body_bytes = forward_request_body(
-              &mut tls,
-              &mut std::io::sink(),
-              request_body,
-              limiter.as_ref(),
-              &mut discard,
-            )?;
+            let body_bytes = if let Some(held) = held_request_body.as_deref() {
+              discard.append(held);
+              held.len() as u64
+            } else {
+              forward_request_body(
+                &mut tls,
+                &mut std::io::sink(),
+                RequestBody::from_headers(&headers),
+                limiter.as_ref(),
+                &mut discard,
+              )?
+            };
             let payload = body.as_bytes();
             let response = format!(
               "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: {}\r\n\r\n",
@@ -648,23 +742,24 @@ pub(crate) fn handle(
         }
       }
     }
-    let upgrade = headers
-      .iter()
-      .any(|(name, _)| name.eq_ignore_ascii_case("upgrade"));
 
     // 规则：响应 mock 优先。
     if let Some(mock) = mitm.config.mock_for(&url) {
       mocked_any = true;
       // 请求体必须读掉，否则下一条 keep-alive 请求会从 body 中间开始解析。
-      let request_body = RequestBody::from_headers(&headers);
       let mut request_capture = BodyCapture::new();
-      let body_bytes = forward_request_body(
-        &mut tls,
-        &mut std::io::sink(),
-        request_body,
-        limiter.as_ref(),
-        &mut request_capture,
-      )?;
+      let body_bytes = if let Some(held) = held_request_body.as_deref() {
+        request_capture.append(held);
+        held.len() as u64
+      } else {
+        forward_request_body(
+          &mut tls,
+          &mut std::io::sink(),
+          RequestBody::from_headers(&headers),
+          limiter.as_ref(),
+          &mut request_capture,
+        )?
+      };
       let (mock_body, mock_truncated) = clip(&mock.body, BODY_CAPTURE_LIMIT);
       let body = mock.body.as_bytes();
       let response = format!(
@@ -702,7 +797,6 @@ pub(crate) fn handle(
       }
       continue;
     }
-
 
     // 规则：请求头改写（同名覆盖）。
     for rule in &mitm.config.request_headers {
@@ -743,13 +837,23 @@ pub(crate) fn handle(
     origin.write_all(request.as_bytes())?;
     bytes_in += request.len() as u64;
     let mut request_capture = BodyCapture::new();
-    bytes_in += forward_request_body(
-      &mut tls,
-      &mut origin,
-      request_body,
-      limiter.as_ref(),
-      &mut request_capture,
-    )?;
+    if let Some(held) = held_request_body.take() {
+      // 断点预读过的请求体（可能已被决策替换）：直接写上游，不再从客户端流式转发。
+      if let Some(limiter) = &limiter {
+        limiter.wait(held.len());
+      }
+      origin.write_all(&held)?;
+      request_capture.append(&held);
+      bytes_in += held.len() as u64;
+    } else {
+      bytes_in += forward_request_body(
+        &mut tls,
+        &mut origin,
+        request_body,
+        limiter.as_ref(),
+        &mut request_capture,
+      )?;
+    }
 
     let response_head = read_head(&mut origin)?;
     if response_head.is_empty() {
@@ -777,6 +881,64 @@ pub(crate) fn handle(
         headers_truncated || request_capture.truncated,
       );
       break;
+    }
+    if let Some(override_body) = response_body_override.as_deref() {
+      // v0.9.0 件 6：响应体整体替换。上游体直接丢弃（上游是短连接，弃 socket 即可），
+      // 客户端收到自造响应：状态行沿用上游，逐跳/体相关头重写（Content-Length 重算、
+      // Transfer-Encoding/Content-Encoding 摘除）。
+      let payload = override_body.as_bytes();
+      let status_line = response_head.lines().next().unwrap_or("HTTP/1.1 200 OK");
+      let mut head = String::new();
+      head.push_str(status_line);
+      head.push_str("\r\n");
+      for line in response_head.split("\r\n").skip(1) {
+        if line.is_empty() {
+          break;
+        }
+        let lower = line.to_ascii_lowercase();
+        if lower.starts_with("connection:")
+          || lower.starts_with("proxy-connection:")
+          || lower.starts_with("content-length:")
+          || lower.starts_with("transfer-encoding:")
+          || lower.starts_with("content-encoding:")
+        {
+          continue;
+        }
+        head.push_str(line);
+        head.push_str("\r\n");
+      }
+      head.push_str(&format!("Content-Length: {}\r\n", payload.len()));
+      head.push_str(if client_close {
+        "Connection: close\r\n\r\n"
+      } else {
+        "Connection: keep-alive\r\n\r\n"
+      });
+      tls.write_all(head.as_bytes())?;
+      if let Some(limiter) = &limiter {
+        limiter.wait(payload.len());
+      }
+      tls.write_all(payload)?;
+      tls.flush()?;
+      let (preview, preview_truncated) = clip(override_body, BODY_CAPTURE_LIMIT);
+      let response_bytes = head.len() as u64 + payload.len() as u64;
+      bytes_out += response_bytes;
+      record(
+        &method,
+        &url,
+        status,
+        bytes_in,
+        response_bytes,
+        request_started.elapsed().as_millis() as u64,
+        false,
+        Some(headers_clipped),
+        request_capture.preview().as_deref(),
+        Some(preview),
+        headers_truncated || request_capture.truncated || preview_truncated,
+      );
+      if client_close {
+        break;
+      }
+      continue;
     }
     let framing = ResponseFraming::parse(&response_head, &method);
     let force_close = client_close || framing == ResponseFraming::UntilEof;
@@ -895,11 +1057,14 @@ fn forward_request_body(
       let mut remaining = length;
       let mut buffer = [0u8; 16 * 1024];
       while remaining > 0 {
-        let read = client.read(&mut buffer)?;
+        // **按剩余字节数读**：多读的字节会被这里丢弃（read 会跨越 body 边界，
+        // 下一条 keep-alive 请求的字节随之丢失——v0.9.0 件 6 单测抓到的 bug）。
+        let want = (remaining as usize).min(buffer.len());
+        let read = client.read(&mut buffer[..want])?;
         if read == 0 {
           break;
         }
-        let take = read.min(remaining as usize);
+        let take = read;
         if let Some(limiter) = limiter {
           limiter.wait(take);
         }
@@ -925,11 +1090,13 @@ fn forward_request_body(
       let mut remaining = size + 2;
       let mut buffer = [0u8; 16 * 1024];
       while remaining > 0 {
-        let read = client.read(&mut buffer)?;
+        // 同上：只读本 chunk 剩余字节，绝不吞掉下一行。
+        let want = remaining.min(buffer.len());
+        let read = client.read(&mut buffer[..want])?;
         if read == 0 {
           break;
         }
-        let take = read.min(remaining);
+        let take = read;
         if let Some(limiter) = limiter {
           limiter.wait(take);
         }
@@ -1034,11 +1201,14 @@ fn copy_response_body(
       let mut remaining = length;
       let mut buffer = [0u8; 16 * 1024];
       while remaining > 0 {
-        let read = origin.read(&mut buffer)?;
+        // **按剩余字节数读**：多读的字节会被丢弃（read 跨越 body 边界时
+        // 会吞掉下一个 chunk 行/后续字节——v0.9.0 件 6 修复的同类 bug）。
+        let want = (remaining as usize).min(buffer.len());
+        let read = origin.read(&mut buffer[..want])?;
         if read == 0 {
           break;
         }
-        let take = read.min(remaining as usize);
+        let take = read;
         if let Some(limiter) = limiter {
           limiter.wait(take);
         }
@@ -1064,11 +1234,12 @@ fn copy_response_body(
       let mut remaining = size + 2;
       let mut buffer = [0u8; 16 * 1024];
       while remaining > 0 {
-        let read = origin.read(&mut buffer)?;
+        let want = remaining.min(buffer.len());
+        let read = origin.read(&mut buffer[..want])?;
         if read == 0 {
           break;
         }
-        let take = read.min(remaining);
+        let take = read;
         if let Some(limiter) = limiter {
           limiter.wait(take);
         }
@@ -1222,10 +1393,7 @@ fn relay_upgraded(
   Ok((in_bytes, out_bytes))
 }
 
-fn flush_server(
-  connection: &mut ServerConnection,
-  socket: &mut TcpStream,
-) -> io::Result<u64> {
+fn flush_server(connection: &mut ServerConnection, socket: &mut TcpStream) -> io::Result<u64> {
   let mut total = 0u64;
   while connection.wants_write() {
     match connection.write_tls(socket) {
@@ -1238,10 +1406,7 @@ fn flush_server(
   Ok(total)
 }
 
-fn flush_client(
-  connection: &mut ClientConnection,
-  socket: &mut TcpStream,
-) -> io::Result<u64> {
+fn flush_client(connection: &mut ClientConnection, socket: &mut TcpStream) -> io::Result<u64> {
   let mut total = 0u64;
   while connection.wants_write() {
     match connection.write_tls(socket) {
@@ -1614,9 +1779,7 @@ mod tests {
     // 在返回后自增）；给一个小窗口，避免并行测试下的时序抖动。
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
     let mut stats = proxy.stats();
-    while stats["connections"].as_u64() != Some(1)
-      && std::time::Instant::now() < deadline
-    {
+    while stats["connections"].as_u64() != Some(1) && std::time::Instant::now() < deadline {
       std::thread::sleep(std::time::Duration::from_millis(10));
       stats = proxy.stats();
     }
@@ -1717,5 +1880,302 @@ mod tests {
         .mock_for("https://api.example.com/v1/orders")
         .is_none()
     );
+  }
+
+  // ---- v0.9.0 件 6：断点体改写 ----
+
+  /// 读一条完整响应（head + 按 Content-Length 读体），用于 keep-alive 多次请求。
+  fn read_client_response(
+    client: &mut rustls::StreamOwned<ClientConnection, TcpStream>,
+  ) -> (String, String) {
+    let head = read_head(client).expect("response head");
+    let mut length = 0usize;
+    for line in head.split("\r\n").skip(1) {
+      if let Some((name, value)) = line.split_once(':') {
+        if name.eq_ignore_ascii_case("content-length") {
+          length = value.trim().parse().unwrap_or(0);
+        }
+      }
+    }
+    let mut body = vec![0u8; length];
+    if length > 0 {
+      client.read_exact(&mut body).expect("response body");
+    }
+    (head, String::from_utf8_lossy(&body).to_string())
+  }
+
+  /// 记录请求体、原样回显（体空时回 "origin-body"）的上游；固定/分块体都读。
+  fn start_body_echo_origin(config: Arc<ServerConfig>, recorded: Arc<Mutex<Vec<Vec<u8>>>>) -> u16 {
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("origin bind");
+    let port = listener.local_addr().expect("addr").port();
+    std::thread::spawn(move || {
+      for stream in listener.incoming().flatten() {
+        let config = config.clone();
+        let recorded = recorded.clone();
+        std::thread::spawn(move || {
+          let Ok(connection) = ServerConnection::new(config) else {
+            return;
+          };
+          let mut tls = rustls::StreamOwned::new(connection, stream);
+          let Ok(head) = read_head(&mut tls) else {
+            return;
+          };
+          if head.is_empty() {
+            return;
+          }
+          let lower = head.to_ascii_lowercase();
+          let mut body = Vec::new();
+          if let Some(length) = lower
+            .lines()
+            .find_map(|line| line.strip_prefix("content-length:"))
+            .and_then(|value| value.trim().parse::<usize>().ok())
+          {
+            let mut buffer = vec![0u8; length];
+            if tls.read_exact(&mut buffer).is_ok() {
+              body = buffer;
+            }
+          } else if lower.contains("transfer-encoding: chunked") {
+            loop {
+              let Ok(line) = read_line(&mut tls) else { break };
+              let size = usize::from_str_radix(line.split(';').next().unwrap_or("0").trim(), 16)
+                .unwrap_or(0);
+              if size == 0 {
+                let _ = read_line(&mut tls);
+                break;
+              }
+              let mut chunk = vec![0u8; size + 2];
+              if tls.read_exact(&mut chunk).is_err() {
+                break;
+              }
+              body.extend_from_slice(&chunk[..size]);
+            }
+          }
+          recorded.lock().expect("recorded").push(body.clone());
+          let echoed = if body.is_empty() {
+            b"origin-body".to_vec()
+          } else {
+            body
+          };
+          let response = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            echoed.len(),
+            String::from_utf8_lossy(&echoed)
+          );
+          let _ = tls.write_all(response.as_bytes());
+          let _ = tls.flush();
+          tls.conn.send_close_notify();
+          let _ = tls.flush();
+        });
+      }
+    });
+    port
+  }
+
+  fn start_breakpoint_proxy(
+    ca_cert: &str,
+    ca_key: &str,
+    breakpoints: Vec<BreakpointRule>,
+  ) -> (crate::ProxyServer, std::sync::mpsc::Receiver<Value>) {
+    let (event_tx, event_rx) = std::sync::mpsc::channel();
+    let config = crate::Config {
+      upstream: None,
+      throttle: crate::Throttle::default(),
+      rules: crate::Rules::default(),
+      mitm: Some(MitmConfig {
+        cert_pem: ca_cert.to_string(),
+        key_pem: ca_key.to_string(),
+        upstream_ca_pem: Some(ca_cert.to_string()),
+        breakpoints,
+        ..Default::default()
+      }),
+    };
+    (
+      crate::ProxyServer::start(config, event_tx).expect("proxy"),
+      event_rx,
+    )
+  }
+
+  #[test]
+  fn breakpoint_rewrites_request_body_with_content_length() {
+    let (ca_cert, ca_key) = generate_ca().expect("ca");
+    let origin_config = issue_server_config(&ca_cert, &ca_key, "127.0.0.1").expect("origin cfg");
+    let recorded = Arc::new(Mutex::new(Vec::new()));
+    let origin_port = start_body_echo_origin(origin_config, recorded.clone());
+    let (proxy, event_rx) = start_breakpoint_proxy(
+      &ca_cert,
+      &ca_key,
+      vec![BreakpointRule {
+        pattern: "/submit".to_string(),
+        methods: vec!["POST".to_string()],
+      }],
+    );
+    let runtime = proxy.breakpoints.clone();
+    let previews = Arc::new(Mutex::new(Vec::new()));
+    let previews_thread = previews.clone();
+    let decider = std::thread::spawn(move || {
+      while let Ok(event) = event_rx.recv_timeout(std::time::Duration::from_secs(5)) {
+        if event["event"] != "breakpoint" {
+          continue;
+        }
+        let id = event["data"]["id"].as_u64().expect("id");
+        previews_thread.lock().expect("previews").push(
+          event["data"]["requestBody"]
+            .as_str()
+            .unwrap_or("")
+            .to_string(),
+        );
+        let _ = runtime.resolve(
+          id,
+          BreakpointDecision::Modify {
+            headers: Vec::new(),
+            request_body: Some("replaced-body".to_string()),
+            response_body: None,
+          },
+        );
+        break;
+      }
+    });
+
+    let mut client = tls_client(&ca_cert, proxy.port, origin_port);
+    client
+      .write_all(
+        b"POST /submit HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 13\r\nConnection: close\r\n\r\noriginal-body",
+      )
+      .expect("write");
+    let mut response = String::new();
+    client.read_to_string(&mut response).expect("read");
+    decider.join().expect("decider");
+
+    assert!(response.contains("replaced-body"), "{response}");
+    let bodies = recorded.lock().expect("recorded").clone();
+    assert_eq!(
+      bodies
+        .first()
+        .map(|body| String::from_utf8_lossy(body).to_string()),
+      Some("replaced-body".to_string())
+    );
+    let seen_previews = previews.lock().expect("previews").clone();
+    assert_eq!(
+      seen_previews.first().map(String::as_str),
+      Some("original-body")
+    );
+  }
+
+  #[test]
+  fn breakpoint_rewrites_response_body_and_client_keeps_alive() {
+    let (ca_cert, ca_key) = generate_ca().expect("ca");
+    let origin_config = issue_server_config(&ca_cert, &ca_key, "127.0.0.1").expect("origin cfg");
+    let recorded = Arc::new(Mutex::new(Vec::new()));
+    let origin_port = start_body_echo_origin(origin_config, recorded.clone());
+    let (proxy, event_rx) = start_breakpoint_proxy(
+      &ca_cert,
+      &ca_key,
+      vec![BreakpointRule {
+        pattern: "/rewrite".to_string(),
+        methods: vec!["GET".to_string()],
+      }],
+    );
+    let runtime = proxy.breakpoints.clone();
+    let decider = std::thread::spawn(move || {
+      while let Ok(event) = event_rx.recv_timeout(std::time::Duration::from_secs(5)) {
+        if event["event"] != "breakpoint" {
+          continue;
+        }
+        let id = event["data"]["id"].as_u64().expect("id");
+        let _ = runtime.resolve(
+          id,
+          BreakpointDecision::Modify {
+            headers: Vec::new(),
+            request_body: None,
+            response_body: Some("overridden".to_string()),
+          },
+        );
+        break;
+      }
+    });
+
+    let mut client = tls_client(&ca_cert, proxy.port, origin_port);
+    client
+      .write_all(b"GET /rewrite HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+      .expect("write first");
+    let (head, body) = read_client_response(&mut client);
+    assert_eq!(body, "overridden", "{head}");
+    assert!(
+      head.to_ascii_lowercase().contains("content-length: 10"),
+      "{head}"
+    );
+
+    // override 没有破坏 keep-alive：同一客户端连接上的下一条请求照常转发。
+    client
+      .write_all(b"GET /plain HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+      .expect("write second");
+    let mut rest = String::new();
+    client.read_to_string(&mut rest).expect("read second");
+    assert!(rest.contains("origin-body"), "{rest}");
+    decider.join().expect("decider");
+  }
+
+  #[test]
+  fn breakpoint_does_not_rewrite_chunked_request_body() {
+    let (ca_cert, ca_key) = generate_ca().expect("ca");
+    let origin_config = issue_server_config(&ca_cert, &ca_key, "127.0.0.1").expect("origin cfg");
+    let recorded = Arc::new(Mutex::new(Vec::new()));
+    let origin_port = start_body_echo_origin(origin_config, recorded.clone());
+    let (proxy, event_rx) = start_breakpoint_proxy(
+      &ca_cert,
+      &ca_key,
+      vec![BreakpointRule {
+        pattern: "/chunked".to_string(),
+        methods: vec!["POST".to_string()],
+      }],
+    );
+    let runtime = proxy.breakpoints.clone();
+    let previews = Arc::new(Mutex::new(Vec::new()));
+    let previews_thread = previews.clone();
+    let decider = std::thread::spawn(move || {
+      while let Ok(event) = event_rx.recv_timeout(std::time::Duration::from_secs(5)) {
+        if event["event"] != "breakpoint" {
+          continue;
+        }
+        let id = event["data"]["id"].as_u64().expect("id");
+        previews_thread.lock().expect("previews").push(
+          event["data"]["requestBody"]
+            .as_str()
+            .unwrap_or("")
+            .to_string(),
+        );
+        // chunked 不预读：替换请求被忽略，原文照发。
+        let _ = runtime.resolve(
+          id,
+          BreakpointDecision::Modify {
+            headers: Vec::new(),
+            request_body: Some("hacked".to_string()),
+            response_body: None,
+          },
+        );
+        break;
+      }
+    });
+
+    let mut client = tls_client(&ca_cert, proxy.port, origin_port);
+    client
+      .write_all(
+        b"POST /chunked HTTP/1.1\r\nHost: 127.0.0.1\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\nc\r\nchunked-body\r\n0\r\n\r\n",
+      )
+      .expect("write");
+    let mut response = String::new();
+    client.read_to_string(&mut response).expect("read");
+    decider.join().expect("decider");
+
+    assert!(response.contains("chunked-body"), "{response}");
+    let bodies = recorded.lock().expect("recorded").clone();
+    assert_eq!(
+      bodies
+        .first()
+        .map(|body| String::from_utf8_lossy(body).to_string()),
+      Some("chunked-body".to_string())
+    );
+    let seen_previews = previews.lock().expect("previews").clone();
+    assert_eq!(seen_previews.first().map(String::as_str), Some(""));
   }
 }

@@ -1850,6 +1850,8 @@ extension BrowserToolProvider {
                     lines.append("Pending:")
                     lines.append(contentsOf: pending.map { item in
                         "  id \(item.id) \(item.method) \(item.url)"
+                            + (item.requestBody.isEmpty ? ""
+                               : " (request body \(item.requestBody.count) chars\(item.requestBodyTruncated ? ", truncated" : ""))")
                     })
                 }
                 return lines.joined(separator: "\n")
@@ -1868,14 +1870,21 @@ extension BrowserToolProvider {
                     return Self.fail("Missing id")
                 }
                 let decision = (args["decision"] as? String)?.lowercased() ?? "allow"
-                guard ["allow", "block", "mock"].contains(decision) else {
-                    return Self.fail("decision must be allow|block|mock")
+                guard ["allow", "block", "mock", "modify"].contains(decision) else {
+                    return Self.fail("decision must be allow|block|mock|modify")
+                }
+                let requestBody = args["requestBody"] as? String
+                let responseBody = args["responseBody"] as? String
+                if decision == "modify", requestBody == nil, responseBody == nil {
+                    return Self.fail("modify requires requestBody and/or responseBody")
                 }
                 LocalProxy.shared.resolveBreakpoint(
                     id: id,
                     action: decision,
                     status: (args["status"] as? NSNumber)?.intValue ?? 200,
-                    body: (args["body"] as? String) ?? "{}")
+                    body: (args["body"] as? String) ?? "{}",
+                    requestBody: requestBody,
+                    responseBody: responseBody)
                 return "Resolved breakpoint \(id): \(decision)"
             default:
                 return Self.fail("action must be list|set|resolve")

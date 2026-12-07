@@ -170,17 +170,23 @@ final class LocalProxy: ObservableObject {
         return status
     }
 
-    /// 断点决策（v0.8.100）：id 由 Rust 分配；动作 allow|block|mock。
+    /// 断点决策（v0.8.100）：id 由 Rust 分配；动作 allow|block|mock|modify。
+    /// v0.9.0 件 6：modify 可带 requestBody / responseBody（整体替换；请求体只对
+    /// Fixed ≤ 64KB 的请求生效，chunked/超大体的替换会被服务端忽略）。
     func resolveBreakpoint(id: Int, action: String,
-                           status: Int = 200, body: String = "{}") {
-        service?.send([
+                           status: Int = 200, body: String = "{}",
+                           requestBody: String? = nil, responseBody: String? = nil) {
+        var control: [String: Any] = [
             "control": "resolveBreakpoint",
             "id": id,
             "action": action,
             "status": status,
             "contentType": "application/json",
             "body": body,
-        ])
+        ]
+        if let requestBody { control["requestBody"] = requestBody }
+        if let responseBody { control["responseBody"] = responseBody }
+        service?.send(control)
         pendingBreakpoints.removeAll { $0.id == id }
     }
 
@@ -194,6 +200,8 @@ final class LocalProxy: ObservableObject {
                 method: data["method"] as? String ?? "",
                 url: data["url"] as? String ?? "",
                 headers: data["headers"] as? String ?? "",
+                requestBody: data["requestBody"] as? String ?? "",
+                requestBodyTruncated: data["requestBodyTruncated"] as? Bool ?? false,
                 at: Date())
             pendingBreakpoints.removeAll { $0.id == id }
             pendingBreakpoints.insert(pending, at: 0)

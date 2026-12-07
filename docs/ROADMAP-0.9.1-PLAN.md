@@ -1,7 +1,8 @@
 # v0.9.1 规划稿（2026-12-08）—— 观察与账本：找得到原话 · 看得见变化 · 算得清成本
 
 > **状态：规划中，待用户审批后开工。** 基线 `6899a9dc`（v0.9.0 发版记录已落 main）。
-> 本稿 **8 项**：① 1 项、② 2 项、③ 1 项、④ 1 项，贯穿 2 项 + 外部闸门 1 项。
+> 本稿 **9 项**：① 1 项、② 2 项、③ 1 项、④ 1 项，贯穿 2 项 + 审计修复 1 项 +
+> 外部闸门 1 项。
 > 0.8.97–0.9.0 连续四版在铺能力面（网络栈 → MCP → DPP 委托）；这一版不铺新面，
 > 把**已经跑起来的东西变得可查、可算、可找**：跨标签正文查找、定时任务用量账本、
 > 页面监视变更历史、DPP 事件诊断；另清两笔旧账（发版墙钟、文档/解包超时）。
@@ -256,17 +257,72 @@ passkey 代码，避免"合了也发不出"的半成品。
 
 **验收**：`git diff` 无 passkey 相关代码改动；文档链接仍可达。
 
+### 9. 审计 P0/P1 修复批（P1 · 2026-12-08 追加）
+
+> 规划后四路只读审计（浏览器/Agent/融合/自动化）回报了一批**已复核的真缺陷**。
+> 只把**一处修复即可闭环、且用户会立刻撞到**的六项放进本版；作业队列/Remote/
+> 同步等需要单独验证窗口的缺陷列进"后续审计候选"，不混进来。
+
+**现状依据与增量**
+
+1. **历史"清除今天/昨天/本周/本月"删反了方向**（P0）：面板把区间起点算好后调
+   `store.removeAll(before: threshold)`（`HistoryPanel.swift:588-605`），语义是
+   "删掉早于今天/昨天的全部"——与菜单标签相反；桥的 `/history/clear` 用的是
+   `removeAll(after: since)`（`AutomationServer.swift:3990-3994`，方向正确）。
+   修：面板改用 `after` 语义；"昨天"用 `[昨天零点, 今天零点)` 的显式区间
+   （`HistoryStore` 加 `removeAll(from:to:)`）。
+2. **历史去重向导操作的是另一个 store**（P1）：`HistoryDedupeSheet` 自己
+   `HistoryStore()`（`HistoryPanel.swift:619-632`），默认档案下列表不刷新、非默认
+   档案下改错桶。修：sheet 接收面板的 store（`@ObservedObject` 注入），完成后用
+   `completedKeys` 从待处理组里移除。
+3. **Safari 书签导入丢叶子**（P1）：`BookmarkImportService.parseSafariChildren`
+   要求每个叶子有顶层 `Title`（`:132-146`），真实 Safari 的标题在
+   `URIDictionary.title`，于是只剩空文件夹。修：删除这套旧解析，改用已在用的
+   `SafariBookmarksParser.parse(plist:)`（`SafariBookmarksParser.swift:47-58`
+   已正确处理 `URIDictionary`），导入后叶子齐全。
+4. **技能编辑器保存时丢元数据**（P1）：编辑已有技能时先 `stripFrontmatter`
+   （`AgentSkillsView.swift:707-708`），保存走 `SkillAuthoring.markdown`
+   （`:734-746`）只重写 `name/description`——原文件的 `vars:`/`tools:`/
+   `triggers:` 被静默删除，参数化技能随即失效。修：`SkillAuthoring.markdown`
+   接受并保留原文其余 frontmatter 行；编辑器编辑态把原 frontmatter 的额外行
+   传入保存；harness 覆盖 `vars/tools` 行保留。
+5. **记忆导入按钮在空库时被禁用**（P1）：`AgentMemoryView.swift:183-192` 用
+   `facts.isEmpty && summaries.isEmpty` 同时禁了"导入"和"清空"——而"空库导入
+   备份"正是最需要它的场景。修：导入只看"是否有可导入文件/始终可点"，清空保留
+   原条件。
+6. **错过的定时任务不进收件箱**（P1）：无活会话时 run 记 `status:"missed"`
+   （`AgentScheduler.swift:895-907`），而 Inbox 只收 `failed`
+   （`AgentInboxCollector.swift:22-27`）——任务静默消失。修：Inbox 的 run 过滤
+   同时收 `missed`（错误文案已有），不新增通知路径避免重复打扰。
+
+**验收**：每项至少一条可重复的定向检查——
+① 桥造三条不同日期的历史 → 面板"清除今天"后只剩今天以前的（用桥断言条目数；
+   若面板入口难驱动，抽 `HistoryClearRange` 纯逻辑进 harness 并把面板接到它）；
+② 新建第二档案造重复项 → 去重后当前列表立即变化且另一档案不变；
+③ Safari fixture plist（叶子只有 `URIDictionary.title`）→ 导入条数 == 叶子数；
+④ harness：`SkillAuthoring.markdown` 带 `vars/tools` 额外行 → 输出保留；
+⑤ 清空记忆后导入按钮仍可点（UI 可桥断言 `isEnabled` 不可得时用代码走查 +
+   手动清单）；
+⑥ 无活会话触发一次任务 → `/inbox` 出现该 run。
+构建零警告；`190` 与 agent-eval 不回归。
+
+**后续审计候选（本版不做，已记录）**：JobWatch 忙碌时预占 resume、排队依赖只在
+命令结束时 drain、重启只对账 `.command` 作业、DPP 自动停用后无法重新启用、
+Remote `fireTask` 用 remove+add 而非 `fireNow`、同步游标按活动档案清理、
+MCP server 工具面滞后——各自需要独立验证窗口。
+
 ## 批次与顺序
 
 1. **件 5 监视变更历史**（纯逻辑 + store + UI + 桥 + E2E，独立可交付）
 2. **件 4 DPP 事件诊断**（事件环 + 桥 + DevTools + E2E，独立）
-3. **件 1 跨标签正文查找**（纯逻辑 + 面板 + 桥 + E2E）
-4. **件 2 定时任务用量/预算**（TurnOutcome + RunRecord + UI + E2E；依赖件 5 的
+3. **件 9 审计 P0/P1 修复批**（六项小修，每项单独提交 + 定向检查）
+4. **件 1 跨标签正文查找**（纯逻辑 + 面板 + 桥 + E2E）
+5. **件 2 定时任务用量/预算**（TurnOutcome + RunRecord + UI + E2E；依赖件 5 的
    假端点夹具可复用）
-5. **件 3 缩略图缓存**（独立性能项，构建 + 手动/日志验证）
-6. **件 6 墙钟瘦身**（独立验证窗口，最后做，双跑）
-7. **件 7 文档/超时收尾**（可穿插，最后统一构建与 harness）
-8. 收口：CHANGELOG（`scripts/changelog.py add`）、What's New、本地化、AGENTS
+6. **件 3 缩略图缓存**（独立性能项，构建 + 手动/日志验证）
+7. **件 6 墙钟瘦身**（独立验证窗口，最后做，双跑）
+8. **件 7 文档/超时收尾**（可穿插，最后统一构建与 harness）
+9. 收口：CHANGELOG（`scripts/changelog.py add`）、What's New、本地化、AGENTS
    增补、190 全量 + agent-eval + Release clean + perf-probe。
 
 ## 不做什么（本版明确排除）

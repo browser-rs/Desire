@@ -237,5 +237,22 @@ extension ContentView {
                 transferIn(fromSession: sourceSession, tabID: tabID, index: index)
             }
         )
+        .onDrop(of: [UTType.fileURL], isTargeted: nil) { providers in
+            // v0.9.0 件 3：拖文件到标签栏 → **新标签**打开本地预览（走既有
+            // openLocalFileInNewTab 的查看器路由；WebView 内的文件拖放仍是
+            // "当前标签"，标签栏这一层是"新标签"）。
+            var handled = false
+            for provider in providers
+            where provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+                handled = true
+                _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                    guard let url, url.isFileURL else { return }
+                    Task { @MainActor in
+                        b.openLocalFileInNewTab(url)
+                    }
+                }
+            }
+            return handled
+        }
     }
 }

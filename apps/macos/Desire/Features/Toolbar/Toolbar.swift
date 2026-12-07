@@ -77,6 +77,9 @@ struct Toolbar: View {
     /// 工具栏布局（v0.8.83）：显示/隐藏 + 右侧一排排序。私有且有默认值，
     /// 不参与 memberwise init。
     @ObservedObject private var toolbarLayout = ToolbarCustomizationStore.shared
+    /// 使用模式（v0.9.0 件 3）：非默认模式下在地址区左端显示徽标，点开
+    /// 说明 + 切换。首切引导在 ContentView、通知分级在 ProactiveNotificationStore。
+    @ObservedObject private var usageMode = AppModeStore.shared
     /// DPP 徽标用（自观察子视图 DPPBadge 消费；Toolbar 本体不观察它——
     /// pageProtocol 变化只影响徽标，不需要整个工具栏重绘）。
     let browserState: BrowserState
@@ -363,8 +366,38 @@ struct Toolbar: View {
 
     // MARK: - URL Bar Group
 
+    /// 使用模式徽标（v0.9.0 件 3）：非默认模式才出现；点开说明 + 切换菜单。
+    private var usageModeBadge: some View {
+        Menu {
+            ForEach(AppUsageMode.allCases, id: \.self) { mode in
+                Button {
+                    usageMode.setMode(mode)
+                } label: {
+                    Text(usageMode.mode == mode ? "✓ \(mode.title)" : mode.title)
+                }
+            }
+            Divider()
+            Text(usageMode.mode.detail)
+        } label: {
+            HStack(spacing: 3) {
+                Image(systemName: usageMode.mode == .agentFocus
+                      ? "brain.head.profile" : "rectangle.split.2x1")
+                    .imageScale(.small)
+                Text(usageMode.mode == .agentFocus
+                     ? String(localized: "Workspace") : String(localized: "Hybrid"))
+                    .font(.system(size: 9.5, weight: .semibold))
+            }
+            .foregroundStyle(appAccent)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(usageMode.mode.title + " — " + usageMode.mode.detail)
+    }
+
     private var urlBarGroup: some View {
         HStack(spacing: 4) {
+            if usageMode.mode != .browser { usageModeBadge }
             Button {
                 showSecurityInfo.toggle()
             } label: {

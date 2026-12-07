@@ -130018,6 +130018,226 @@
           }
         }
       }
+    },
+    "Find the sentence, not just the count":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Find the sentence, not just the count"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"找到那句话，不只看到一个数字"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"找到那句話，不只看到一個數字"
+          }
+        }
+      }
+    },
+    "The find bar's other-tabs list now shows the first matching line from each tab (with its context), so you can tell which page has that sentence before switching.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"The find bar's other-tabs list now shows the first matching line from each tab (with its context), so you can tell which page has that sentence before switching."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"查找栏的“其他标签”列表现在会显示每个标签的首处命中行（带上下文），切换前就能认出是哪一页。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"查找欄的「其他標籤」列表現在會顯示每個標籤的首處命中行（帶上下文），切換前就能認出是哪一頁。"
+          }
+        }
+      }
+    },
+    "See exactly what a watch changed":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"See exactly what a watch changed"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"看清监视项到底改了什么"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"看清監視項到底改了什麼"
+          }
+        }
+      }
+    },
+    "Page watches keep their last 12 changes with added/removed line counts and a short before/after excerpt. Expand a watch in the center, or send one change straight to the Agent.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Page watches keep their last 12 changes with added/removed line counts and a short before/after excerpt. Expand a watch in the center, or send one change straight to the Agent."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"页面监视保留最近 12 次变更：增删行数与一小段前后对照；在监视中心展开即可回看，也可以把某次变更直接发给 Agent。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"頁面監視保留最近 12 次變更：增刪行數與一小段前後對照；在監視中心展開即可回看，也可以把某次變更直接發給 Agent。"
+          }
+        }
+      }
+    },
+    "Scheduled tasks have a meter":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Scheduled tasks have a meter"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"定时任务有了用量表"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"定時任務有了用量表"
+          }
+        }
+      }
+    },
+    "Every unattended run records the tokens and model it used; each task shows today and 30-day spend with an estimated cost, and a daily token budget can pause it until tomorrow.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Every unattended run records the tokens and model it used; each task shows today and 30-day spend with an estimated cost, and a daily token budget can pause it until tomorrow."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"每次无人值守运行都会记录消耗的 token 与模型；任务卡显示今日与近 30 天用量和估算费用，还可设每日 token 预算，超了自动停到明天。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"每次無人值守運行都會記錄消耗的 token 與模型；任務卡顯示今日與近 30 天用量和估算費用，還可設每日 token 預算，超了自動停到明天。"
+          }
+        }
+      }
+    },
+    "Why an event didn't fire":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Why an event didn't fire"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"事件为什么没触发"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"事件為什麼沒觸發"
+          }
+        }
+      }
+    },
+    "The DPP inspector now keeps an event decision log — fired, suppressed, debounced, rate-limited, or no delivery target — with a Simulate button to dry-run a site's event setup.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"The DPP inspector now keeps an event decision log — fired, suppressed, debounced, rate-limited, or no delivery target — with a Simulate button to dry-run a site's event setup."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"DPP 检查器现在记录事件决策：已派发、被抑制、防抖、限频或没有投递目标；还有“模拟触发”按钮，可直接演练站点的事件配置。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"DPP 檢查器現在記錄事件決策：已派發、被抑制、防抖、限頻或沒有投遞目標；還有「模擬觸發」按鈕，可直接演練站點的事件配置。"
+          }
+        }
+      }
+    },
+    "History and imports, repaired":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"History and imports, repaired"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"历史与导入的修复"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"歷史與導入的修復"
+          }
+        }
+      }
+    },
+    "Clear Today/Yesterday/This Week/This Month now clears the period named instead of everything older, duplicate merging updates the right profile, Safari bookmarks import every leaf, and memory import works on a fresh library.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Clear Today/Yesterday/This Week/This Month now clears the period named instead of everything older, duplicate merging updates the right profile, Safari bookmarks import every leaf, and memory import works on a fresh library."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"“清除今天/昨天/本周/本月”现在只清对应时段（不再把更早的全部删掉）；去重合并更新当前档案；Safari 书签不再丢叶子；空记忆库也能导入备份。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"「清除今天/昨天/本週/本月」現在只清對應時段（不再把更早的全部刪掉）；去重合併更新當前檔案；Safari 書籤不再丟葉子；空記憶庫也能導入備份。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

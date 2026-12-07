@@ -1,3 +1,21 @@
+## [Unreleased]
+### Added
+
+- Page watches keep a bounded change history (last 12 changes with added/removed line counts and a before/after excerpt) shown in the Watch Center, with a one-click "Ask Agent" for any change.
+- The find bar's other-tabs list now shows the first matching line and its context per tab, and the same scan is available over the bridge (`POST /find/other-tabs`).
+- The DPP inspector keeps an event decision log (fired / suppressed / debounced / rate-limited / no delivery target) with a Simulate button and `GET /dpp/events/recent` + `POST /dpp/events/simulate` bridge endpoints.
+- Scheduled tasks now record per-run prompt/completion tokens and model; each task shows today and 30-day usage with an estimated cost, and can enforce a daily token budget that skips runs (once-per-day notice) until tomorrow. Message attachment thumbnails are decoded once and cached.
+
+
+
+
+### Fixed
+
+- Clearing history for "Today", "Yesterday", "This Week" or "This Month" now removes that period instead of everything older than its start; the duplicate-history merge sheet edits the panel's active profile instead of a fresh default store, and a Safari bookmarks import keeps every leaf by reading the real `URIDictionary.title`.
+- Editing a skill no longer drops its `vars`/`tools`/`triggers` frontmatter; memory import is available on an empty library; scheduled runs that were missed (no live session) now appear in the Inbox; and installing an extension package with a hung unpacker fails after 30 seconds instead of hanging forever. DPP events rejected by the rate window are no longer shown as fired.
+
+
+
 ## [v0.9.0] - 2026-12-07
 ### Fixed
 

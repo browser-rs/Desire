@@ -22,6 +22,23 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.1", highlights: [
+            .init(icon: "text.magnifyingglass",
+                  title: String(localized: "Find the sentence, not just the count"),
+                  detail: String(localized: "The find bar's other-tabs list now shows the first matching line from each tab (with its context), so you can tell which page has that sentence before switching.")),
+            .init(icon: "clock.arrow.circlepath",
+                  title: String(localized: "See exactly what a watch changed"),
+                  detail: String(localized: "Page watches keep their last 12 changes with added/removed line counts and a short before/after excerpt. Expand a watch in the center, or send one change straight to the Agent.")),
+            .init(icon: "gauge.with.dots.needle.33percent",
+                  title: String(localized: "Scheduled tasks have a meter"),
+                  detail: String(localized: "Every unattended run records the tokens and model it used; each task shows today and 30-day spend with an estimated cost, and a daily token budget can pause it until tomorrow.")),
+            .init(icon: "waveform.path.ecg.rectangle",
+                  title: String(localized: "Why an event didn't fire"),
+                  detail: String(localized: "The DPP inspector now keeps an event decision log — fired, suppressed, debounced, rate-limited, or no delivery target — with a Simulate button to dry-run a site's event setup.")),
+            .init(icon: "checklist.checked",
+                  title: String(localized: "History and imports, repaired"),
+                  detail: String(localized: "Clear Today/Yesterday/This Week/This Month now clears the period named instead of everything older, duplicate merging updates the right profile, Safari bookmarks import every leaf, and memory import works on a fresh library.")),
+        ]),
         .init(version: "0.9.0", highlights: [
             .init(icon: "bell.badge.waveform",
                   title: String(localized: "Pages can watch a value for you"),

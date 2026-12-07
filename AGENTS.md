@@ -499,6 +499,33 @@ Features/Bookmarks/
   canvas/自绘 UI 点击后 DOM 指纹不变，后验走**像素对比兜底**（`PixelDiff`
   160px 灰度缩略图，>2% 差异即判 changed）；像素差 = nil 时退回 DOM 指纹。
 
+## v0.9.1 增补（2026-12-08）
+
+- **页面监视历史是"有界消费型"**：`PageWatch.history` 每条摘录 ≤4KB、每 watch
+  最多 12 条（`PageWatchDiff.historyCap`），只在 `check()` 判定 changed 时追加；
+  旧 `page-watches` 文件没有 `history` 键，Optional 解码安全。桥只提供
+  `GET /watches/history?name=`，**不要**把历史塞进 `GET /watches`（列表要保持轻）。
+- **定时任务用量/预算**：`RunRecord.promptTokens/completionTokens/model` 与
+  `ScheduledTask.dailyTokenBudget/lastBudgetNoticeDay` 都是 Optional（旧文件解码）。
+  预算在 `deliver()` 投递前按"今天该任务 run 之和"判定，超了记 `status="skipped"`
+  并**不请求模型**；`TaskRunAudit` 不应把 skipped 算 failed。用量增量在
+  `processLoop` 每次 `runTurn` 前后取 `usagePromptTokens/Completion` 差，别用
+  会话累计值直接当单次用量。
+- **DPP 事件决策流**：`PageEventHub.decisions` 200 条、只在内存；outcome 为
+  `fired/suppressedOff/disabled/debounced/rateLimited/noDeliveryTarget`。`fired`
+  必须在限频通过之后才记（此前限频拒收也会进 `firedEvents`，检查器误报）。
+  `POST /dpp/events/simulate` 走同一 `handleEvent`，**不绕过**模式/审批。
+- **跨标签查找片段**：`CrossTabFindStore.scanJS` 返回 `{count, snippet}` JSON；
+  桥 `POST /find/other-tabs` 与 FindBar popover 共用 `scanMatches`。E2E 用固定
+  端口 8878（实测随机高端端口会被 WebKit/代理链路拒绝导航），不要改回 0。
+- **解包子进程**：`ProcessTimeout.run`（30s、terminate→SIGKILL）取代
+  `ditto.waitUntilExit()`；新增外部命令解包时不要再用无超时的 `waitUntilExit`。
+- **审计复核后的真 bug**：历史"清除今天/昨天/本周/本月"此前用 `removeAll(before:)`
+  删反了；去重 sheet 曾自建 `HistoryStore()`（改错档案）；Safari 书签导入曾只认
+  顶层 `Title`（真实叶子在 `URIDictionary.title`）；技能编辑器保存曾丢
+  `vars/tools/triggers`；空记忆库曾禁用导入。这些均已修，回归点见
+  `tests/main.swift` 与 `tests/pagewatch-history-e2e.py`。
+
 ## 已知半成品 / 未支持完整的功能
 
 修功能前先查此清单，避免重复踩坑或误判"这是新 bug"：

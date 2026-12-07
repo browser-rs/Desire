@@ -6,7 +6,7 @@
 >
 > **2026-12-08 复核（v0.9.1 件 7）**：本文件写于 2026-07，第二、三章的结构图与
 > 行数是**历史记录**，不要拿它当当前目录清单；当前规模/构建约定以本节表格与
-> `AGENTS.md` 为准。当前实测：**1163 个 Swift 文件 / 280,732 行**
+> `AGENTS.md` 为准。当前实测：**1167 个 Swift 文件 / 281,643 行**
 > （`find apps/macos/Desire -name '*.swift' | wc -l`）。
 
 ---
@@ -16,7 +16,7 @@
 | 维度 | 数据 |
 |---|---|
 | 类型 | 原生 macOS 浏览器（非 iOS），基于 SwiftUI + WebKit |
-| 规模 | **1163 个 Swift 文件 / 280,732 行**（2026-12-08） |
+| 规模 | **1167 个 Swift 文件 / 281,643 行**（2026-12-08） |
 | 最低系统 | macOS 26.5（Tahoe），Xcode 26.6，Swift 5.0 |
 | 并发模型 | `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` + `SWIFT_APPROACHABLE_CONCURRENCY = YES`（严格并发检查） |
 | 模块依赖 | **零第三方依赖**（无 SPM、无 test target、无 package；Rust sidecar 在 `crates/`） |

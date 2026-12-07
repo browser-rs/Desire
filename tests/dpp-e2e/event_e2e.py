@@ -47,7 +47,8 @@ def wait_turn_done(before_ids, timeout=60):
     raise TimeoutError("回合超时")
 
 def main():
-    # 档案重定向
+    # 档案重定向（**必须带 key**：封闭实例的 FileKeychain 是空的，缺 key 时
+    # 回合在发请求前就失败——事件回合静默变失败消息，曾把这里假绿成"通过"）
     profiles = bridge("GET", "/ai/profiles")
     target = next(p for p in profiles["profiles"] if p.get("active"))
     original = dict(target)
@@ -55,7 +56,8 @@ def main():
         "id": target["id"], "name": target["name"],
         "endpoint": "http://127.0.0.1:8880/v1/chat/completions",
         "model": "fake-gate", "models": target.get("models") or [],
-        "headers": target.get("headers") or {}, "apiFormat": target.get("apiFormat")})
+        "headers": target.get("headers") or {}, "apiFormat": target.get("apiFormat"),
+        "key": "dpp-e2e-key-1234567890"})
     # 事件模式 auto（同时验证 /dpp/mode 端点）
     r = bridge("POST", "/dpp/mode", body={"host": "127.0.0.1", "mode": "auto"})
     check("事件模式设为 auto", r.get("mode") == "auto")

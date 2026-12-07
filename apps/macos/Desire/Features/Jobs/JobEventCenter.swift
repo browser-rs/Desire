@@ -20,6 +20,10 @@ final class JobEventCenter {
         guard let job = JobStore.shared.job(id: jobID), job.isTerminal else { return }
         // 作业链推进（v0.8.57 批 2）：先于通知交付——链的下一步要立刻起。
         JobChainRunner.shared.jobDidFinish(jobID: jobID)
+        // 排队命令的依赖可能正是任意 kind 的作业（office/video/research）：
+        // 终态一到就重新看队列（v0.9.2 件 7）。此前只有命令自己的 finish
+        // 会 drain，跨类型依赖会一直等到某个无关命令结束。
+        BackgroundCommandStore.shared.drainQueue()
         let watched = JobWatchStore.shared.active.contains {
             $0.jobIDs.contains(jobID.uuidString)
         }
@@ -35,6 +39,8 @@ final class JobEventCenter {
     /// 启动/重启时补交付已终态但 watcher 还挂着的任务（例如 app 重启后
     /// 命令被标 interrupted）。也清理已删会话的 watcher。
     func reconcileAtLaunch() {
+        // 重启前排队的命令：依赖可能已在盘上满足，补一次 drain（v0.9.2 件 7）。
+        BackgroundCommandStore.shared.drainQueue()
         for watch in JobWatchStore.shared.watches where !watch.isDone {
             if let conversationID = watch.conversationID,
                !conversationExists(conversationID) {
@@ -211,20 +217,19 @@ final class JobEventCenter {
     private func maybeResume(_ delivery: JobWatchStore.Delivery, summary: String) {
         guard let conversationID = delivery.watch.conversationID,
               let session = liveSession(for: conversationID) else { return }
-        // **等解锁**（v0.8.63）：锁屏时不发起（不消耗 resumeUsed）——挂入
-        // 队列，解锁检测链恢复后自动重发。
-        guard SessionGuard.isFrontmostAvailable() else {
-            if !pendingHandle.contains(where: { $0.watchID == delivery.watch.id }) {
-                pendingHandle.append((delivery.watch.id, delivery.jobs, summary))
-                armUnlockWatch()
-                Log.app.info("watch handle: screen locked — queued for after unlock (\(delivery.watch.id.uuidString.prefix(8), privacy: .public))")
-            }
+        // 只有"还没用过自动回合"的 resume/handle 订阅才有资格；先判断资格，
+        // 再判断前台/忙碌——否则忙碌时会白白预占唯一一次机会（v0.9.2 件 7）。
+        let eligible = (delivery.watch.mode == .resume || delivery.watch.mode == .handle)
+            && !delivery.watch.resumeUsed
+        guard eligible else { return }
+        // **等解锁 / 等空闲**：锁屏时浏览器类动作会静默失效；会话正在跑回合
+        // 时插入会排队甚至被吞。两种情况都挂入队列，绝不 markResumeUsed。
+        guard SessionGuard.isFrontmostAvailable(), !session.isProcessing else {
+            enqueuePendingResume(delivery, summary: summary,
+                                 reason: session.isProcessing ? "session busy" : "screen locked")
             return
         }
-        let canResume = JobWatchCore.canResume(
-            delivery.watch, sessionExists: true, sessionBusy: session.isProcessing)
         JobWatchStore.shared.markResumeUsed(delivery.watch.id)
-        guard canResume else { return }
         // 模式分语义：resume = 只汇报；handle = 自主处置并简报（动作照走
         // guard/审批/无人值守超时——处置不是绕过安全面的后门）。
         let prompt: String
@@ -237,7 +242,17 @@ final class JobEventCenter {
         session.sendMessage(prompt, recordHistory: false, origin: .system)
     }
 
-    /// 解锁检测链：每 15s 查一次前台状态；恢复可用后按序重发挂起的处置回合。
+    private func enqueuePendingResume(_ delivery: JobWatchStore.Delivery,
+                                      summary: String, reason: String) {
+        if !pendingHandle.contains(where: { $0.watchID == delivery.watch.id }) {
+            pendingHandle.append((delivery.watch.id, delivery.jobs, summary))
+            armUnlockWatch()
+            Log.app.info("watch handle: \(reason, privacy: .public) — queued (\(delivery.watch.id.uuidString.prefix(8), privacy: .public))")
+        }
+    }
+
+    /// 解锁/空闲检测链：每 15s 查一次前台状态与会话忙碌；恢复可用后按序重发
+    /// 挂起的汇报/处置回合（v0.9.2 件 7：忙碌不再预占 resumeUsed）。
     private func armUnlockWatch() {
         guard !unlockWatchArmed else { return }
         unlockWatchArmed = true
@@ -252,17 +267,27 @@ final class JobEventCenter {
                     self.pollUnlock()   // 仍锁定：继续等
                     return
                 }
-                Log.app.info("watch handle: unlocked — replaying \(self.pendingHandle.count) queued handle turn(s)")
-                let drained = self.pendingHandle
+                let queued = self.pendingHandle
                 self.pendingHandle.removeAll()
-                self.unlockWatchArmed = false
-                for entry in drained {
-                    if let watch = JobWatchStore.shared.watches
-                        .first(where: { $0.id == entry.watchID }) {
-                        self.maybeResume(
-                            JobWatchStore.Delivery(watch: watch, jobs: entry.jobs),
-                            summary: entry.summary)
+                for entry in queued {
+                    guard let watch = JobWatchStore.shared.watches
+                        .first(where: { $0.id == entry.watchID }) else { continue }
+                    // 会话仍在跑回合：保留在队列里，下一拍再看。
+                    if let conversationID = watch.conversationID,
+                       let session = self.liveSession(for: conversationID),
+                       session.isProcessing {
+                        self.pendingHandle.append(entry)
+                        continue
                     }
+                    self.maybeResume(
+                        JobWatchStore.Delivery(watch: watch, jobs: entry.jobs),
+                        summary: entry.summary)
+                }
+                if self.pendingHandle.isEmpty {
+                    self.unlockWatchArmed = false
+                    Log.app.info("watch handle: queue drained")
+                } else {
+                    self.pollUnlock()
                 }
             }
         }

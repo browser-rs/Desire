@@ -331,7 +331,9 @@ final class BackgroundCommandStore: ObservableObject {
         return false
     }
 
-    private func drainQueue() {
+    /// 依赖检查通过且有名额时启动排队命令（v0.9.2 件 7：任何 kind 的作业
+    /// 终态都会触发 drain，不再只靠命令自己结束）。
+    func drainQueue() {
         guard !queuedIDs.isEmpty else { return }
         var launchedOne = true
         while launchedOne, running.count < Self.maxConcurrent {
@@ -540,16 +542,19 @@ final class BackgroundCommandStore: ObservableObject {
         DiskStore.save(Array(values), key: Self.specsKey)
     }
 
-    /// 启动时把上次残留的“运行中”命令标 interrupted（不自动重启）。
+    /// 启动时把上次残留的“运行中”作业标 interrupted（不自动重启）。
+    /// v0.9.2 件 7：覆盖**所有 kind**——office/video/image/research 的活跃行
+    /// 此前永远停在 running，JobWatch 订阅也不回落。
     private func recoverInterrupted() {
-        let runningJobs = JobStore.shared.jobs.filter {
-            $0.kind == .command && $0.state.isActive
-        }
+        let runningJobs = JobStore.shared.jobs.filter { $0.state.isActive }
         for job in runningJobs {
             JobStore.shared.finish(
                 job.id, state: .failed,
+                detail: "\(job.kind.rawValue) interrupted by app restart",
                 error: String(localized: "Interrupted by app restart."))
-            JobEventCenter.shared.recordTerminal(jobID: job.id)
+            // 这里不直接 recordTerminal：那会经 drainQueue 反向访问本单例，
+            // 而 recoverInterrupted 还在 init 里。AppState 紧接着调
+            // JobEventCenter.reconcileAtLaunch() 统一补交付。
         }
         // 清理日志：7 天前或总量超过 50MB 的旧文件。
         cleanupLogs()

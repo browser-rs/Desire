@@ -4693,6 +4693,37 @@ case ("GET", "/state"):
                 #else
                 return try Self.json(["error": "tool-chain is debug-only"])
                 #endif
+            case ("POST", "/diag/jobs/seed"):
+                #if DEBUG
+                let kindRaw = Self.string(body, "kind") ?? "office"
+                guard let kind = JobRecord.Kind(rawValue: kindRaw) else {
+                    return try Self.json(["error": "unknown kind"])
+                }
+                let id = JobStore.shared.start(
+                    title: Self.string(body, "title") ?? "diag-\(kindRaw)",
+                    kind: kind, detail: "seeded by diag")
+                if let stateRaw = Self.string(body, "state"),
+                   let state = JobRecord.State(rawValue: stateRaw) {
+                    JobStore.shared.update(id, state: state)
+                }
+                return try Self.json(["ok": true, "id": id.uuidString])
+                #else
+                return try Self.json(["error": "jobs seed is debug-only"])
+                #endif
+            case ("POST", "/diag/jobs/finish"):
+                #if DEBUG
+                guard let raw = Self.string(body, "id"), let id = UUID(uuidString: raw) else {
+                    return try Self.json(["error": "invalid id"])
+                }
+                let state = Self.string(body, "state")
+                    .flatMap(JobRecord.State.init(rawValue:)) ?? .done
+                JobStore.shared.finish(id, state: state,
+                                       error: Self.string(body, "error"))
+                JobEventCenter.shared.recordTerminal(jobID: id)
+                return try Self.json(["ok": true])
+                #else
+                return try Self.json(["error": "jobs finish is debug-only"])
+                #endif
             case ("GET", "/diag/tools-section"):
                 #if DEBUG
                 let defs = BrowserToolProvider.toolDefs + MCPStore.shared.toolDefs

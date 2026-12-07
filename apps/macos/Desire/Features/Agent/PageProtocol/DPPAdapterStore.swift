@@ -46,6 +46,9 @@ final class DPPAdapterStore: ObservableObject {
     func setEnabled(_ enabled: Bool, for name: String) {
         if enabled {
             disabled.remove(name)
+            // v0.9.2 件 5：手动开启 = 再给一次机会——清自动停用与失败计数，
+            // 否则开关显示"开"而适配器永远不生效（只能删包重导）。
+            clearAutoDisabled(name)
         } else {
             disabled.insert(name)
         }
@@ -110,10 +113,21 @@ final class DPPAdapterStore: ObservableObject {
         record.lastError = nil
         health[adapterName] = record
         persistHealth()
+        clearAutoDisabled(adapterName)
+    }
+
+    /// 清自动停用 + 连续失败计数（手动开启/体检成功共用；v0.9.2 件 5）。
+    func clearAutoDisabled(_ adapterName: String) {
         failureCounts[adapterName] = 0
-        if autoDisabled.contains(adapterName) {
-            autoDisabled.remove(adapterName)
-            AppPrefs.defaults.set(Array(autoDisabled), forKey: Self.autoDisabledKey)
+        if var record = health[adapterName] {
+            record.failureCount = 0
+            record.lastError = nil
+            health[adapterName] = record
+            persistHealth()
+        }
+        if autoDisabled.remove(adapterName) != nil {
+            AppPrefs.defaults.set(Array(autoDisabled).sorted(), forKey: Self.autoDisabledKey)
+            Log.agent.info("adapter '\(adapterName, privacy: .public)' re-enabled by user")
         }
     }
 
@@ -263,6 +277,8 @@ final class DPPAdapterStore: ObservableObject {
             Log.agent.error("mark verified failed for '\(adapterName, privacy: .public)': \(error.localizedDescription, privacy: .public)")
             return
         }
+        // 体检成功 = 再给一次机会（v0.9.2 件 5）：清自动停用/失败计数。
+        clearAutoDisabled(adapterName)
         reload()
     }
 

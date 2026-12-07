@@ -245,7 +245,9 @@ struct DPPSettingsSection: View {
         ) {
             HStack(spacing: 8) {
                 Toggle("", isOn: Binding(
-                    get: { adapters.isEnabled(adapter) },
+                    // 自动停用行显示为关：拨开即走 setEnabled(true)，同时清
+                    // autoDisabled（v0.9.2 件 5）。
+                    get: { adapters.isEnabled(adapter) && !adapters.autoDisabled.contains(adapter.name) },
                     set: { adapters.setEnabled($0, for: adapter.name) }
                 ))
                 .labelsHidden()

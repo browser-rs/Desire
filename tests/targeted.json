@@ -562,6 +562,18 @@
           "timeout": 300
         }
       ]
+    },
+    "dpp-recovery": {
+      "what": "DPP 适配器自动停用恢复（v0.9.2 件 5）：连续失败→自动停用→开关/体检清状态",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/dpp-adapter-recovery-e2e.py"
+          ],
+          "timeout": 120
+        }
+      ]
     }
   }
 }

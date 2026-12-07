@@ -2364,7 +2364,9 @@ case ("GET", "/state"):
                         let ops = DPPOpsContract.report(for: a.protocolBody)
                         let record = store.healthRecord(for: a.name)
                         return ["name": a.name, "hosts": a.hosts, "pathPrefixes": a.pathPrefixes,
-                         "enabled": store.isEnabled(a), "notes": a.notes,
+                         "enabled": store.isEnabled(a),
+                         "active": store.isEnabled(a) && !store.autoDisabled.contains(a.name),
+                         "notes": a.notes,
                          "health": store.health(of: a.name),
                          "lastSuccessAt": record?.lastSuccessAt?.timeIntervalSince1970 ?? 0,
                          "lastFailureAt": record?.lastFailureAt?.timeIntervalSince1970 ?? 0,
@@ -4709,6 +4711,21 @@ case ("GET", "/state"):
                 return try Self.json(["ok": true, "id": id.uuidString])
                 #else
                 return try Self.json(["error": "jobs seed is debug-only"])
+                #endif
+            case ("POST", "/diag/dpp/adapter-fail"):
+                #if DEBUG
+                guard let name = Self.string(body, "name"), !name.isEmpty else {
+                    return try Self.json(["error": "missing name"])
+                }
+                let count = max(1, min(20, body["count"] as? Int ?? 8))
+                for i in 1...count {
+                    DPPAdapterStore.shared.reportFailure(
+                        adapterName: name, error: "diag failure \(i)")
+                }
+                return try Self.json(["ok": true,
+                                      "health": DPPAdapterStore.shared.health(of: name)])
+                #else
+                return try Self.json(["error": "adapter fail is debug-only"])
                 #endif
             case ("POST", "/diag/jobs/finish"):
                 #if DEBUG

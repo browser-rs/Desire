@@ -902,8 +902,10 @@ final class AutomationServer {
         ep("POST", "/mcp/oauth/start", "Discover the authorization server, register a client and return the PKCE authorization URL (no browser)", params: ["name:string"], example: #"-d '{"name":"remote"}'"#)
         ep("POST", "/mcp/oauth/complete", "Exchange an authorization code for tokens, store them in the Keychain and reconnect", params: ["name:string", "code:string", "state:string"], example: #"-d '{"name":"remote","code":"…","state":"…"}'"#)
         ep("POST", "/mcp/oauth/signout", "Delete the OAuth tokens of an MCP server", params: ["name:string"], example: #"-d '{"name":"remote"}'"#)
-        ep("POST", "/mcp/sampling", "Allow or deny a server's use of the local model (sampling)", params: ["name:string", "allow:bool"], example: #"-d '{"name":"local","allow":true}'"#)
-        ep("POST", "/mcp/roots", "Allow or deny a server's roots/list access to the agent workspace", params: ["name:string", "allow:bool"], example: #"-d '{"name":"local","allow":true}'"#)
+        ep("POST", "/mcp/sampling", "Allow or deny a server's use of the local model (sampling); requireApproval turns on per-request consent", params: ["name:string", "allow:bool", "requireApproval?:bool"], example: #"-d '{"name":"local","allow":true,"requireApproval":true}'"#)
+        ep("GET", "/mcp/sampling", "Pending per-request sampling consent (id/server/summary/maxTokens/model); resolve with /mcp/sampling/resolve", example: "…/mcp/sampling")
+        ep("POST", "/mcp/sampling/resolve", "Decide a pending sampling request: allow (once), always or deny", params: ["id?:string", "decision:allow|always|deny"], example: #"-d '{"decision":"deny"}'"#)
+        ep("POST", "/mcp/roots", "Allow or deny a server's roots/list access to the agent workspace; directories adds extra folders", params: ["name:string", "allow:bool", "directories?:[string]"], example: #"-d '{"name":"local","allow":true,"directories":["/tmp"]}'"#)
         ep("GET", "/mcp/guards", "Argument guards of an MCP server", params: ["name:string"], example: "…/mcp/guards?name=local")
         ep("POST", "/mcp/guards", "Replace an MCP server's argument guards (checked before approval)", params: ["name:string", "guards:array"], example: #"-d '{"name":"local","guards":[{"tool":"writeThing","argument":"path","mode":"prefix","value":"/tmp/agent"}]}'"#)
         ep("GET", "/mcp/elicitation", "Pending MCP elicitation form (if any)", example: "…/mcp/elicitation")
@@ -4093,7 +4095,36 @@ case ("GET", "/state"):
                 }
                 let allow = (body["allow"] as? Bool) ?? false
                 MCPStore.shared.setAllowSampling(allow, for: server.id)
+                if let requireApproval = body["requireApproval"] as? Bool {
+                    MCPStore.shared.setSamplingRequireApproval(requireApproval, for: server.id)
+                }
                 return try Self.json(["ok": true, "name": name, "allowSampling": allow])
+            case ("GET", "/mcp/sampling"):
+                // v0.9.0 件 4：挂起的 sampling 审批（桥可代替鼠标决策）。
+                if let pending = MCPConsentCenter.shared.pendingSampling {
+                    return try Self.json(["pending": [[
+                        "id": pending.id.uuidString,
+                        "server": pending.serverName,
+                        "summary": pending.summary,
+                        "maxTokens": pending.maxTokens,
+                        "model": pending.model,
+                    ]]])
+                }
+                return try Self.json(["pending": []])
+            case ("POST", "/mcp/sampling/resolve"):
+                guard let pending = MCPConsentCenter.shared.pendingSampling else {
+                    return try Self.json(["ok": false, "error": "no pending sampling request"])
+                }
+                if let id = Self.string(body, "id"), id != pending.id.uuidString {
+                    return try Self.json(["ok": false, "error": "id mismatch"])
+                }
+                let decision = Self.string(body, "decision") ?? "deny"
+                guard let resolved = MCPConsentCenter.SamplingDecision(rawValue: decision) else {
+                    return try Self.json(["ok": false,
+                                          "error": "decision must be allow|always|deny"])
+                }
+                MCPConsentCenter.shared.resolveSampling(resolved)
+                return try Self.json(["ok": true, "decision": resolved.rawValue])
             case ("POST", "/mcp/roots"):
                 let name = Self.string(body, "name") ?? ""
                 guard let server = MCPStore.shared.servers.first(where: { $0.name == name }) else {
@@ -4101,6 +4132,9 @@ case ("GET", "/state"):
                 }
                 let allow = (body["allow"] as? Bool) ?? false
                 MCPStore.shared.setAllowRoots(allow, for: server.id)
+                if let directories = body["directories"] as? [String] {
+                    MCPStore.shared.setRootDirectories(directories, for: server.id)
+                }
                 return try Self.json(["ok": true, "name": name, "allowRoots": allow])
             case ("GET", "/mcp/elicitation"):
                 guard let pending = MCPConsentCenter.shared.pendingElicitation else {
@@ -4184,7 +4218,9 @@ case ("GET", "/state"):
                         "disabledTools": server.disabledTools ?? [],
                         "lastNotice": store.serverNotices[server.id] ?? "",
                         "allowSampling": server.allowSampling ?? false,
+                        "samplingRequireApproval": server.samplingRequireApproval ?? false,
                         "allowRoots": server.allowRoots ?? false,
+                        "rootDirectories": server.rootDirectories ?? [],
                         "argumentGuards": (try? JSONEncoder().encode(server.argumentGuards ?? []))
                             .flatMap { try? JSONSerialization.jsonObject(with: $0) } ?? [],
                         "toolRisks": Dictionary(uniqueKeysWithValues: store.toolRisks(for: server.id)

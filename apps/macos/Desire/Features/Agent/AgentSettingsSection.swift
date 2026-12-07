@@ -2147,6 +2147,71 @@ struct MCPServersSection: View {
                     }
                     .padding(.bottom, 4)
 
+                    // 逐次审批（v0.9.0 件 4）：sampling 打开时默认每次询问。
+                    if server.allowSampling == true {
+                        HStack(spacing: 10) {
+                            Toggle("", isOn: Binding(
+                                get: { server.samplingRequireApproval ?? true },
+                                set: { store.setSamplingRequireApproval($0, for: server.id) }
+                            ))
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                            .controlSize(.mini)
+                            Text(String(localized: "Ask before each sampling request (30s without an answer denies)"))
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                        }
+                        .padding(.bottom, 4)
+                    }
+
+                    // roots 额外目录（v0.9.0 件 5）：显式添加、可逐条移除。
+                    if server.allowRoots == true {
+                        let directories = server.rootDirectories ?? []
+                        ForEach(directories, id: \.self) { directory in
+                            HStack(spacing: 8) {
+                                Image(systemName: "folder")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                Text(directory)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                Spacer()
+                                Button {
+                                    store.setRootDirectories(
+                                        directories.filter { $0 != directory }, for: server.id)
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                }
+                                .buttonStyle(.plain)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .accessibilityLabel(Text("Stop sharing \(directory)"))
+                            }
+                            .padding(.bottom, 2)
+                        }
+                        HStack(spacing: 8) {
+                            Button(String(localized: "Add Folder…")) {
+                                let panel = NSOpenPanel()
+                                panel.canChooseFiles = false
+                                panel.canChooseDirectories = true
+                                panel.allowsMultipleSelection = true
+                                panel.prompt = String(localized: "Share")
+                                if panel.runModal() == .OK {
+                                    store.setRootDirectories(
+                                        directories + panel.urls.map(\.path), for: server.id)
+                                }
+                            }
+                            .font(.system(size: 11))
+                            .buttonStyle(.plain)
+                            .foregroundStyle(appAccent)
+                            Spacer()
+                        }
+                        .padding(.bottom, 4)
+                    }
+
                     SettingsRowDivider()
                 }
 

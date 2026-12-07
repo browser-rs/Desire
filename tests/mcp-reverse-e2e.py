@@ -178,10 +178,63 @@ def main():
         if profile_id:
             call("/ai/profiles/activate", {"id": profile_id})
 
-        call("/mcp/sampling", {"name": SERVER_NAME, "allow": True})
+        call("/mcp/sampling", {"name": SERVER_NAME, "allow": True, "requireApproval": False})
         sampled = call("/diag/tool-chain", {"steps": [{"tool": sampling_tool}]}, timeout=90)
         check("sampling 打开后模型回包", "PONG" in sampled.get("text", ""),
               sampled.get("text", "")[:300])
+
+        # v0.9.0 件 4：逐次审批——挂起可查 → 拒绝（-32800 透传到工具）→ 允许一次
+        # 仍要求审批 → 总是允许写回 per-server，之后不再挂起。
+        call("/mcp/sampling", {"name": SERVER_NAME, "allow": True, "requireApproval": True})
+
+        def run_chain(result):
+            result["value"] = call("/diag/tool-chain", {"steps": [{"tool": sampling_tool}]},
+                                   timeout=90)
+
+        def pending_sampling():
+            return (call("/mcp/sampling").get("pending") or [None])[0]
+
+        denied = {}
+        thread = threading.Thread(target=run_chain, args=(denied,), daemon=True)
+        thread.start()
+        pending = wait_until(pending_sampling, timeout=10)
+        check("sampling 逐次审批：挂起可查（带摘要）",
+              pending is not None and "PONG" in (pending.get("summary") or ""), pending)
+        call("/mcp/sampling/resolve", {"decision": "deny"})
+        thread.join(timeout=30)
+        check("sampling 逐次审批：拒绝后工具报错",
+              "rejected" in (denied.get("value") or {}).get("text", "").lower(),
+              (denied.get("value") or {}).get("text", "")[:200])
+
+        once = {}
+        thread = threading.Thread(target=run_chain, args=(once,), daemon=True)
+        thread.start()
+        wait_until(pending_sampling, timeout=10)
+        call("/mcp/sampling/resolve", {"decision": "allow"})
+        thread.join(timeout=30)
+        check("sampling 逐次审批：允许一次后回包",
+              "PONG" in (once.get("value") or {}).get("text", ""),
+              (once.get("value") or {}).get("text", "")[:200])
+        after_once = next((s for s in call("/mcp").get("servers") or []
+                           if s.get("name") == SERVER_NAME), {})
+        check("sampling 允许一次后仍要求审批",
+              after_once.get("samplingRequireApproval") is True, after_once)
+
+        always = {}
+        thread = threading.Thread(target=run_chain, args=(always,), daemon=True)
+        thread.start()
+        wait_until(pending_sampling, timeout=10)
+        call("/mcp/sampling/resolve", {"decision": "always"})
+        thread.join(timeout=30)
+        check("sampling 总是允许：回包", "PONG" in (always.get("value") or {}).get("text", ""),
+              (always.get("value") or {}).get("text", "")[:200])
+        after_always = next((s for s in call("/mcp").get("servers") or []
+                             if s.get("name") == SERVER_NAME), {})
+        check("sampling 总是允许后不再要求审批",
+              after_always.get("samplingRequireApproval") is False, after_always)
+        final = call("/diag/tool-chain", {"steps": [{"tool": sampling_tool}]}, timeout=90)
+        check("sampling 总是允许后直接回包", "PONG" in final.get("text", ""),
+              final.get("text", "")[:200])
 
         # Elicitation：链调用在后台阻塞，桥端替用户作答。
         elicit_tool = next((t for t in call("/mcp").get("tools", []) if "askelicit" in t.lower()), None)
@@ -220,6 +273,17 @@ def main():
               "file://" in shared_roots.get("text", "")
               and "Agent workspace" in shared_roots.get("text", ""),
               shared_roots.get("text", "")[:300])
+
+        # v0.9.0 件 5：额外目录按名返回；失效目录静默剔除。
+        extra_dir = tempfile.mkdtemp(prefix="mcp-roots-")
+        call("/mcp/roots", {"name": SERVER_NAME, "allow": True,
+                            "directories": [extra_dir, "/nonexistent-mcp-roots"]})
+        extra_roots = call("/diag/tool-chain", {"steps": [{"tool": roots_tool}]}, timeout=60)
+        extra_text = extra_roots.get("text", "")
+        check("roots 额外目录已暴露",
+              os.path.basename(extra_dir) in extra_text
+              and "Agent workspace" in extra_text, extra_text[:300])
+        check("roots 失效目录被剔除", "nonexistent-mcp-roots" not in extra_text, extra_text[:300])
     finally:
         try:
             call("/mcp/remove", {"name": SERVER_NAME})

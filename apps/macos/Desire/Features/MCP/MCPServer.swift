@@ -34,6 +34,9 @@ struct MCPServer: Identifiable, Codable, Equatable {
     var samplingRequireApproval: Bool? = nil
     /// 允许服务器通过 roots/list 读取 Agent 工作目录（默认关）。
     var allowRoots: Bool? = nil
+    /// roots/list 额外暴露的目录（v0.9.0 件 5；绝对路径，用户显式添加）。
+    /// 只有 allowRoots 打开时才生效；工作目录始终排第一。
+    var rootDirectories: [String]? = nil
     /// 工具参数守卫（v0.8.100；nil = 不限制）。
     var argumentGuards: [MCPArgumentGuard]? = nil
 

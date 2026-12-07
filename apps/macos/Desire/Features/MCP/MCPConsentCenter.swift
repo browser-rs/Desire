@@ -4,10 +4,11 @@ import Foundation
 
 /// MCP elicitation 的用户表单（v0.8.100）：平铺 schema → 字段。
 ///
-/// 采样（sampling）的同意由每服务器 `allowSampling` 开关承担（默认关，打开即
-/// 明确授权），不再逐次弹窗——服务器高频调用不会把用户淹掉。
-/// 表单用非模态 sheet（`beginSheetModal`），主线程不被阻塞，桥端点可代替鼠标
-/// 完成决策，E2E 因此是确定性的。没有窗口的后台实例直接按 cancel 处理。
+/// 采样（sampling）两级同意：每服务器 `allowSampling` 开关（默认关）是总闸；
+/// 打开后默认 `samplingRequireApproval` 为 true，逐次弹「允许一次/总是允许/
+/// 拒绝」（v0.9.0 件 4；30 秒无人应答默认拒绝）。用户可在设置里关掉逐次询问。
+/// 表单与采样审批都用非模态 sheet（`beginSheetModal`），主线程不被阻塞，桥端点
+/// 可代替鼠标完成决策，E2E 因此是确定性的。没有窗口的后台实例直接按拒绝处理。
 @MainActor
 final class MCPConsentCenter: ObservableObject {
     static let shared = MCPConsentCenter()
@@ -97,6 +98,89 @@ final class MCPConsentCenter: ObservableObject {
             resolveElicitation(ElicitationResult(action: "decline", content: nil))
         default:
             resolveElicitation(ElicitationResult(action: "cancel", content: nil))
+        }
+    }
+
+    // MARK: - Sampling 逐次审批（v0.9.0 件 4）
+
+    enum SamplingDecision: String {
+        case allowOnce = "allow"
+        case alwaysAllow = "always"
+        case deny = "deny"
+    }
+
+    struct PendingSampling: Identifiable {
+        let id: UUID
+        let serverName: String
+        let summary: String
+        let maxTokens: Int
+        let model: String
+        let alert: NSAlert
+        var resolve: ((SamplingDecision) -> Void)?
+    }
+
+    @Published private(set) var pendingSampling: PendingSampling?
+
+    /// 借模型的逐次审批（`samplingRequireApproval` 打开时走这里）。
+    /// **30 秒无人应答默认拒绝**——借模型与断点的默认放行相反。
+    func requestSampling(serverName: String, summary: String,
+                         maxTokens: Int, model: String,
+                         timeout: TimeInterval = 30) async -> SamplingDecision {
+        await withCheckedContinuation { continuation in
+            if pendingSampling != nil {
+                resolveSampling(.deny)
+            }
+            let id = UUID()
+            let alert = NSAlert()
+            alert.messageText = "MCP server “\(serverName)” wants to use your model"
+            alert.informativeText = "\(summary)\n\nModel: \(model) · max \(maxTokens) tokens"
+            alert.alertStyle = .informational
+            alert.addButton(withTitle: "Allow Once")
+            alert.addButton(withTitle: "Allow Always")
+            alert.addButton(withTitle: "Deny")
+            pendingSampling = PendingSampling(
+                id: id, serverName: serverName, summary: summary,
+                maxTokens: maxTokens, model: model, alert: alert,
+                resolve: { continuation.resume(returning: $0) })
+            Timer.scheduledTimer(withTimeInterval: timeout, repeats: false) { _ in
+                Task { @MainActor in
+                    guard self.pendingSampling?.id == id else { return }
+                    self.resolveSampling(.deny)
+                }
+            }
+            if let window = NSApp.keyWindow ?? NSApp.mainWindow
+                ?? NSApp.windows.first(where: { $0.isVisible }) {
+                alert.beginSheetModal(for: window) { response in
+                    Task { @MainActor in self.finishSampling(id: id, response: response) }
+                }
+            } else {
+                // 无窗口（锁屏/纯后台）：借模型默认拒绝，不阻塞等待方。
+                resolveSampling(.deny)
+            }
+        }
+    }
+
+    /// 桥统一入口：先收掉 sheet，再唤醒等待方（幂等）。
+    func resolveSampling(_ decision: SamplingDecision) {
+        guard let pending = pendingSampling else { return }
+        pendingSampling = nil
+        if let parent = pending.alert.window.sheetParent {
+            parent.endSheet(pending.alert.window, returnCode: .alertThirdButtonReturn)
+        } else {
+            NSApp.abortModal()
+        }
+        pending.resolve?(decision)
+    }
+
+    private func finishSampling(id: UUID, response: NSApplication.ModalResponse) {
+        guard pendingSampling?.id == id else { return }
+        switch response {
+        case .alertFirstButtonReturn:
+            resolveSampling(.allowOnce)
+        case .alertSecondButtonReturn:
+            resolveSampling(.alwaysAllow)
+        default:
+            resolveSampling(.deny)
         }
     }
 }

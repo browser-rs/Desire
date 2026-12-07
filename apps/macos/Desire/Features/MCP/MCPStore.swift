@@ -292,7 +292,30 @@ class MCPStore: ObservableObject {
                                       message: "Missing sampling messages") }
             return
         }
+        let needsApproval = server.samplingRequireApproval ?? false
         Task {
+            // v0.9.0 件 4：逐次审批（30 秒无人应答默认拒绝）。"总是允许"写回
+            // per-server，后续不再弹。
+            if needsApproval {
+                let summary = [request.system, request.user]
+                    .filter { !$0.isEmpty }
+                    .joined(separator: "\n\n")
+                let decision = await MCPConsentCenter.shared.requestSampling(
+                    serverName: server.name,
+                    summary: String(summary.prefix(300)),
+                    maxTokens: request.maxTokens,
+                    model: preference.model)
+                switch decision {
+                case .deny:
+                    await self.respondError(server: server, id: id, code: -32800,
+                                            message: "Sampling rejected by the user")
+                    return
+                case .alwaysAllow:
+                    self.setSamplingRequireApproval(false, for: server.id)
+                case .allowOnce:
+                    break
+                }
+            }
             var usagePrompt = 0
             var usageCompletion = 0
             var usageModel: String?
@@ -353,10 +376,19 @@ class MCPStore: ObservableObject {
                 return
             }
             let path = AgentWorkspace.shared.directory.path
-            let uri = URL(fileURLWithPath: path).absoluteString
-            await self.respond(server: server, id: id, result: [
-                "roots": [["uri": uri, "name": "Agent workspace"]],
-            ])
+            var roots: [[String: String]] = [
+                ["uri": URL(fileURLWithPath: path).absoluteString, "name": "Agent workspace"],
+            ]
+            // v0.9.0 件 5：用户显式添加的目录（失效的静默剔除）。
+            for directory in server.rootDirectories ?? [] {
+                let expanded = (directory as NSString).expandingTildeInPath
+                var isDirectory: ObjCBool = false
+                guard FileManager.default.fileExists(atPath: expanded, isDirectory: &isDirectory),
+                      isDirectory.boolValue else { continue }
+                let url = URL(fileURLWithPath: expanded)
+                roots.append(["uri": url.absoluteString, "name": url.lastPathComponent])
+            }
+            await self.respond(server: server, id: id, result: ["roots": roots])
         }
     }
 
@@ -489,12 +521,21 @@ class MCPStore: ObservableObject {
     }
 
     /// 允许服务器借用模型（sampling；v0.8.100，默认关）。
+    /// v0.9.0 件 4：打开时默认**逐次审批**（`samplingRequireApproval` 未设置则置
+    /// true）；用户可在设置里关掉逐次询问（"总是允许"）。
     func setAllowSampling(_ value: Bool, for id: UUID) {
         guard let index = servers.firstIndex(where: { $0.id == id }) else { return }
         servers[index].allowSampling = value
-        if value {
-            servers[index].samplingRequireApproval = false
+        if value, servers[index].samplingRequireApproval == nil {
+            servers[index].samplingRequireApproval = true
         }
+        save()
+    }
+
+    /// 逐次审批开关（v0.9.0 件 4；"总是允许"与设置页都写这里）。
+    func setSamplingRequireApproval(_ value: Bool, for id: UUID) {
+        guard let index = servers.firstIndex(where: { $0.id == id }) else { return }
+        servers[index].samplingRequireApproval = value
         save()
     }
 
@@ -502,6 +543,16 @@ class MCPStore: ObservableObject {
     func setAllowRoots(_ value: Bool, for id: UUID) {
         guard let index = servers.firstIndex(where: { $0.id == id }) else { return }
         servers[index].allowRoots = value
+        save()
+    }
+
+    /// roots/list 额外目录（v0.9.0 件 5；空 = 只给工作目录）。
+    func setRootDirectories(_ directories: [String], for id: UUID) {
+        guard let index = servers.firstIndex(where: { $0.id == id }) else { return }
+        let cleaned = directories
+            .map { ($0 as NSString).expandingTildeInPath }
+            .filter { !$0.isEmpty }
+        servers[index].rootDirectories = cleaned.isEmpty ? nil : cleaned
         save()
     }
 

@@ -249,6 +249,23 @@ final class DPPAdapterStore: ObservableObject {
         reload()
     }
 
+    /// 体检时间戳（v0.9.0 件 9）：真实抽取命中后写回；设置页据此算"多少天未核对"。
+    /// 遥测字段：不备份、不产修订。
+    func markVerified(adapterName: String, at date: Date = Date()) {
+        guard let index = adapters.firstIndex(where: { $0.name == adapterName }),
+              let file = fileNames[adapterName] else { return }
+        var updated = adapters[index]
+        updated.verifiedAt = date
+        let target = Self.directory.appendingPathComponent(file)
+        do {
+            try JSONEncoder().encode(updated).write(to: target, options: .atomic)
+        } catch {
+            Log.agent.error("mark verified failed for '\(adapterName, privacy: .public)': \(error.localizedDescription, privacy: .public)")
+            return
+        }
+        reload()
+    }
+
     private static func backupStamp() -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")

@@ -15,6 +15,10 @@ struct DPPSettingsSection: View {
     @State private var importError: String?
     @State private var exportError: String?
     @State private var showStudio = false
+    /// 适配器体检（v0.9.0 件 9）。
+    @State private var verifyReports: [String: DPPAdapterVerifier.Report] = [:]
+    @State private var verifyShown: String?
+    @State private var verifying: String?
 
     var body: some View {
         SettingsSection(
@@ -248,6 +252,31 @@ struct DPPSettingsSection: View {
                 .toggleStyle(.switch)
                 .controlSize(.small)
                 Button {
+                    Task { @MainActor in
+                        verifying = adapter.name
+                        let report = await DPPAdapterVerifier.verify(adapter)
+                        if report.status == "alive" {
+                            adapters.markVerified(adapterName: adapter.name)
+                        }
+                        verifyReports[adapter.name] = report
+                        verifying = nil
+                        verifyShown = adapter.name
+                    }
+                } label: {
+                    Image(systemName: verifying == adapter.name ? "hourglass" : "stethoscope")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .disabled(verifying != nil)
+                .help(String(localized: "Verify this adapter against an open matching tab"))
+                .popover(isPresented: Binding(
+                    get: { verifyShown == adapter.name },
+                    set: { if !$0 { verifyShown = nil } }
+                )) {
+                    adapterVerifyReport(adapter.name)
+                }
+                Button {
                     exportAdapter(adapter)
                 } label: {
                     Image(systemName: "square.and.arrow.up")
@@ -267,6 +296,52 @@ struct DPPSettingsSection: View {
                 .help(String(localized: "Delete"))
             }
         }
+    }
+
+    /// 体检结果弹层（v0.9.0 件 9）：状态 + 每视图元素计数（-1 = 选择器抛错）。
+    @ViewBuilder
+    private func adapterVerifyReport(_ name: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let report = verifyReports[name] {
+                Text(report.status == "alive"
+                     ? String(localized: "Adapter is alive")
+                     : (report.status == "rotten"
+                        ? String(localized: "No views matched — the site may have changed")
+                        : String(localized: "Open a matching tab first")))
+                    .font(.system(size: 11, weight: .semibold))
+                if !report.tabURL.isEmpty {
+                    Text(report.tabURL)
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                ForEach(report.views, id: \.view) { view in
+                    HStack(spacing: 6) {
+                        Text(view.view)
+                            .font(.system(size: 10, design: .monospaced))
+                        Text(view.item)
+                            .font(.system(size: 9))
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer()
+                        Text(view.elements >= 0 ? "\(view.elements)" : "err")
+                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(view.elements > 0 ? Color.green : Color.orange)
+                    }
+                }
+                if report.status == "alive" {
+                    Text("Freshness timestamp updated")
+                        .font(.system(size: 9))
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                Text("Verifying…").font(.system(size: 11))
+            }
+        }
+        .padding(10)
+        .frame(width: 280)
     }
 
     /// 导出可分享的包（v0.8.79 批 3）：实测画像与修订史留在本机，包里只有

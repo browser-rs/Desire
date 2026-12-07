@@ -74,11 +74,13 @@ struct SyncQRLoginSheet: View {
     private func pollLoop() {
         pollTask?.cancel()
         pollTask = Task { @MainActor in
+            var failures = 0
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
                 guard !Task.isCancelled else { return }
                 do {
                     let (status, pair, username) = try await store.qrLoginPoll(ticket: ticket)
+                    failures = 0
                     switch status {
                     case 1:
                         statusText = "已扫码——请在 iPhone 上确认"
@@ -90,6 +92,10 @@ struct SyncQRLoginSheet: View {
                             dismiss()
                             return
                         }
+                        // status=2 但没拿到令牌对（一次性领走失败/被并发抢走）：
+                        // 继续轮询没有意义——明确提示并结束（v0.9.0 件 10）。
+                        statusText = "登录未完成——请重新生成二维码"
+                        return
                     case 3:
                         expired = true
                         statusText = "二维码已过期"
@@ -98,7 +104,13 @@ struct SyncQRLoginSheet: View {
                         break
                     }
                 } catch {
-                    // 单次轮询失败不打断（网络抖动），下一轮再试
+                    // 单次轮询失败不打断（网络抖动）；连续 5 次失败明确提示并结束
+                    // （此前无限重试、界面无声）。
+                    failures += 1
+                    if failures >= 5 {
+                        statusText = "轮询失败——请检查网络后重新生成二维码"
+                        return
+                    }
                 }
             }
         }

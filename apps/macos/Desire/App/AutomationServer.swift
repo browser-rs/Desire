@@ -1027,6 +1027,16 @@ final class AutomationServer {
             ["event": "tabOpened", "payload": ["index", "count"]],
             ["event": "tabClosed", "payload": ["closedId", "count"]],
             ["event": "beforeunloadPending", "payload": ["url", "message"], "resolve": "POST /beforeunload/resolve"],
+            // v0.9.0 件 10（审计 R4-2 收口）：此前索引漏掉的 9 个事件补全。
+            ["event": "pageWatchChanged", "payload": ["name", "url", "changeCount", "diff"]],
+            ["event": "pageWatchNumericAlert", "payload": ["name", "url", "value", "alert"]],
+            ["event": "agentBudgetWarning", "payload": ["used", "budget", "percent"]],
+            ["event": "agentBudgetStopped", "payload": ["used", "budget", "stopLevel"]],
+            ["event": "crewStarted", "payload": ["objective", "tasks"]],
+            ["event": "crewSettled", "payload": ["objective", "done", "failed"]],
+            ["event": "scheduledTaskSucceeded", "payload": ["task"]],
+            ["event": "scheduledTaskFailed", "payload": ["task", "error", "attempts"]],
+            ["event": "answerRevisionUndone", "payload": ["conversation", "message"]],
         ]
         return [
             "service": "Desire Automation Bridge",
@@ -2412,35 +2422,19 @@ case ("GET", "/state"):
                     return try Self.json(["error": error.localizedDescription])
                 }
             case ("POST", "/dpp/adapters/verify"):
-                // 存活度核对（设计评审 #8 补全）：对每个启用的适配包，找当前打开的
+                // 存活度核对（设计评审 #8 补全；v0.9.0 件 9 起与设置页"验证"按钮
+                // 共用 DPPAdapterVerifier）：对每个启用的适配包，找当前打开的
                 // 匹配标签页，跑一次真实抽取，报告各视图的元素命中数。
                 var reports: [[String: Any]] = []
                 for adapter in DPPAdapterStore.shared.adapters where DPPAdapterStore.shared.isEnabled(adapter) {
-                    // 找打开的匹配标签（任意窗口）。
-                    var target: Tab?
-                    for m in TabSessionCoordinator.shared.liveManagers() {
-                        if let t = m.tabs.first(where: { adapter.matches(url: $0.browser.webView.url ?? URL(fileURLWithPath: "/")) }) {
-                            target = t
-                            break
-                        }
-                    }
-                    guard let tab = target else {
-                        reports.append(["name": adapter.name, "status": "no matching tab open"])
-                        continue
-                    }
-                    var viewReports: [[String: Any]] = []
-                    for kv in adapter.protocolBody.views.sorted(by: { $0.key < $1.key }) {
-                        // 元素计数：evaluateJavaScript 同步返回（-1 = 选择器抛错/跨边界不可达）。
-                        let js = "(function(){ try { return document.querySelectorAll(\(JSString.literal(kv.value.item))).length; } catch(e) { return -1; } })()"
-                        let count = (try? await tab.browser.webView.evaluateJavaScript(js)) as? Int ?? -1
-                        viewReports.append(["view": kv.key, "item": kv.value.item, "elements": count])
-                    }
-                    let hitViews = viewReports.filter { ($0["elements"] as? Int ?? 0) > 0 }.count
+                    let report = await DPPAdapterVerifier.verify(adapter)
                     reports.append([
-                        "name": adapter.name,
-                        "status": hitViews > 0 ? "alive" : "rotten",
-                        "tab": tab.browser.webView.url?.absoluteString ?? "",
-                        "views": viewReports,
+                        "name": report.adapterName,
+                        "status": report.status,
+                        "tab": report.tabURL,
+                        "views": report.views.map {
+                            ["view": $0.view, "item": $0.item, "elements": $0.elements]
+                        },
                     ])
                 }
                 return try Self.json(["reports": reports])

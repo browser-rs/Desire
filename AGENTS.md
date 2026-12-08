@@ -550,6 +550,13 @@ Features/Bookmarks/
   多枚状态胶囊放 `SettingsRow` 的 **footer** 槽（副标题下方，`FlowRow` 换行）。
   标题列有 120pt 下限、`StatusPill`/`SettingsCapsuleButton` 固定横排——验证用 AX 树
   量矩形（`tools/axdump.swift` + AXSize），竖排的特征是宽 < 20 且高 > 60。
+- **加载空白期的白块**（用户实测：大窗口里一块 900×558 纯白 = 默认窗口内容区）：
+  webview 停在启动时的默认尺寸、页面又还没画出来。现状是两道兜底——
+  `underPageBackgroundColor`（跟随深浅色的"页面背后颜色"）+
+  `WindowChromeGuard` 在窗口出现/resize 后给 hosting view 补布局（`needsLayout`
+  + live resize 结束强制一轮）。**排查**：先量 `/diag/geometry` 的
+  `webViewFrame` 与 `windows[].contentLayout` 是否相等（三条路径：加载中 /
+  新标签 / 缩放）；开发实例不恢复窗口 frame，别拿它当复现环境。
 - **v0.9.2 其余回归点**：作业队列（`jobs-recovery`/`jobwatch-busy`）、DPP 自动停用
   恢复（`dpp-recovery`）、下载队列（`download-queue`）、标签组（`tab-groups`）、
   MCP（`mcp-edit`）、审批历史/归档回合（harness 5256/0）。

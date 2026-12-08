@@ -62,7 +62,7 @@ nonisolated enum DocxParagraphCore {
         let blockNS = block as NSString
         let tMatches = tRegex.matches(in: block,
                                       range: NSRange(location: 0, length: blockNS.length))
-        if let first = tMatches.first {
+        if !tMatches.isEmpty {
             // 从后往前替换：先清空其余 run，再改第一个（保持第一个 run 的格式）。
             var ranges: [(NSRange, String)] = []
             for (offset, t) in tMatches.enumerated() {

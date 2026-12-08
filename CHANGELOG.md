@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.9.3] - 2026-12-08
 ### Changed
 
 - The large-image guard now covers every resolution-changing entry: resize and canvassize above the tier ask the same confirmation (and a 300MP canvas is refused), upscale rejects targets beyond the 250MP limit and confirms above 100MP instead of attempting a guaranteed OOM, and batch edits / recorded-action replays pre-check file headers and skip oversized images with a per-file failure instead of loading them silently.

@@ -1648,7 +1648,20 @@ def main():
             bridge("POST", "/agent/new", {})
             bridge("POST", "/agent/send", {"text": "MUSCLE12 归档恢复"})
             deadline12 = time.time() + 120
+            conv12_id = ""
             while time.time() < deadline12:
+                # 新窗口成为 key 后投递目标才切过去；`/agent/messages` 在切换前
+                # 读到的还是旧会话（2026-12-08 实测：记录已落盘、DONE 已在
+                # 新窗口会话里，这里却白等满 120s）。直接按新窗口的
+                # conversationId 轮询落盘文件，投递目标准没准都能收敛。
+                row12 = next((w for w in bridge("GET", "/agent/windows").get("windows", [])
+                              if w.get("id") == new12), {})
+                conv12_id = row12.get("conversationId") or conv12_id
+                if conv12_id:
+                    data12 = read_conversation(conv12_id, timeout=0.2)
+                    msgs12 = data12.get("messages", []) if isinstance(data12, dict) else []
+                    if any("MUSCLE12-DONE" in (m.get("content") or "") for m in msgs12):
+                        break
                 st12 = bridge_retry("GET", "/agent/messages")
                 if not st12.get("busy") and any("MUSCLE12-DONE" in (m.get("content") or "")
                                                 for m in st12.get("messages", [])):

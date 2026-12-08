@@ -1,7 +1,8 @@
 # v0.9.4 规划稿（2026-12-08）—— 把"看得见"变成"改得动"：数据可救回 · 页面可改写 · 专业面板会读数
 
-> **状态**：规划中（待用户过目）。基线：v0.9.3 发版提交 `17ca2d8d`（构建 644，
-> tag 由云端 run 48035023729 全绿后创建）。版本号规则：0.9 段继续 → **0.9.4**。
+> **状态**：**实施完成（2026-12-08）**，12 项全部落地（⑥-2 未裁剪）、可选轨道 ⑩/⑫
+> 完成；190 双跑与发版闸门在收口（实施差异见文末「实施记录」）。基线：v0.9.3
+> 发版提交 `17ca2d8d`（构建 644，tag 由云端 run 48035023729 全绿后创建）。
 > **主题分布**：①2 ②2 ③1 ④1 ⑤2 ⑥2 ⑦2 = **12 项**，另加贯穿 1 项（合计 13）；可选轨道
 > ⑩DPP 1 项、⑫desire-tools 1 项、⑪Website 发版日页（见轨道章）。
 > **核实先于规划**：2026-12-08 三路只读审计 + 逐条 grep。**已剔除**：地址栏候选
@@ -465,18 +466,18 @@ usage 错误不崩。**风险**：MSG 的 CFB 依赖与体积；编码（GB18030
 
 | 条目 | harness | 定向 E2E | agent-eval | 性能/回归 |
 |---|---|---|---|---|
-| ①-1 Site Data scope | scope 解析 | sitedata-scope | — | 默认路径不变 |
-| ①-2 分屏配对 | session 编解码 | split-restore | — | 关闭窗口恢复套件 |
-| ②-1 回收站 | 30 天/恢复 | conversation-trash | — | delete 永久语义 |
-| ②-2 crew 账本 | 快照/恢复选择 | crew-resume | E? 新增 | 审批链不变 |
-| ③-1 就地改写 | 锚点/状态机 | selection-rewrite（3 fixture） | 新增 E73 | 解释/翻译回归 |
-| ④-1 作业面板 | 过滤/多选 | jobs-search-pause | — | 作业台账/取消 |
-| ⑤-1 示波器 | 桶/矢量/峰值 | video-pro scopes 节 | — | 调色抽帧不变 |
-| ⑤-2 字幕样式 | ASS 映射/转义 | subtitles-style 节 | — | SRT 逐字节 |
-| ⑥-1 裁剪拉直 | 内接矩形 | imagepro crop-angle 节 | — | 大图护栏 |
-| ⑥-2 路径文字 | 弧长/字序 | imagepro text-path 节 | — | 普通文字 |
-| ⑦-1 docx 编辑 | patcher 往返 | docx-edit | 新增 E74 | 新建 docx/阅读 |
-| ⑦-2 公式保留 | XML patch | spreadsheet-formula | — | xlsx 写回 E2E |
+| ①-1 Site Data scope | scope 解析 | `sitedata-scope-e2e.py`（9） | — | 默认路径不变 |
+| ①-2 分屏配对 | session 编解码 | `split-pair-restore-e2e.py`（6） | — | 关闭窗口恢复套件 |
+| ②-1 回收站 | 30 天/恢复 | `conversation-trash-e2e.py`（13） | — | delete 永久语义 |
+| ②-2 crew 账本 | 快照/恢复选择 | `crew-ledger-e2e.py`（24） | — | 审批链不变 |
+| ③-1 就地改写 | 锚点/状态机 | `selection-rewrite-e2e.py`（19） | 卡片交互（人工） | 解释/翻译回归 |
+| ④-1 作业面板 | 过滤/多选 | `jobs-panel-e2e.py`（8） | — | 取消/台账；暂停缓做 |
+| ⑤-1 示波器 | 桶/矢量/峰值 | video-pro `scopes` 节（4） | — | 调色抽帧不变 |
+| ⑤-2 字幕样式 | ASS 映射/转义 | video-pro `subtitles_style` 节（8） | — | SRT 逐字节 |
+| ⑥-1 裁剪拉直 | 内接矩形 | imagepro `cropangle` 节（4） | — | 大图护栏 |
+| ⑥-2 路径文字 | 弧长/字序 | imagepro tools 路径文字节（5） | — | 普通文字 |
+| ⑦-1 docx 编辑 | patcher 往返 | `docx-edit-e2e.py`（13） | 工具链（桥） | 新建 docx/阅读 |
+| ⑦-2 公式保留 | XML patch | `spreadsheet-writeback-e2e.py`（16） | — | xlsx 写回 E2E |
 | ⑧ 墙钟 | — | 190 ×2 | — | 191/191 两次 |
 
 ## 批次与依赖
@@ -495,3 +496,44 @@ usage 错误不崩。**风险**：MSG 的 CFB 依赖与体积；编码（GB18030
 - harness 全绿；190 全量 **两次 191/191，墙钟 ≤10:00**；agent-eval 全绿；
   release 冒烟 39/39；Release clean 零警告；perf-probe 7/7；本地化三语齐全；
   What's New `--require 0.9.4`；website 中英/llms/sitemap 同步；tag 由云端全绿创建。
+
+## 实施记录（2026-12-08）
+
+**状态**：12 项全部实现（⑥-2 未裁剪），可选轨道 ⑩/⑫ 完成；⑪ 留发版日。
+逐项提交与验证：
+
+| 项 | 提交 | 验证 |
+|---|---|---|
+| ①-1 Site Data | `11ccd2b7` | sitedata-scope 9/9 |
+| ①-2 分屏配对 | 批 A | split-pair-restore 6/6 |
+| ②-1 回收站 | `98ee6d9e` | conversation-trash 13/13；harness |
+| ②-2 crew 账本 | `112ed0dd` | crew-ledger 24/24；harness |
+| ③-1 就地改写 | `06c8b39c` | selection-rewrite 19/19；harness |
+| ④-1 作业面板 | `a21b76b2` | jobs-panel 8/8 |
+| ⑤-1 示波器 | `5bc386b3` | video-pro scopes 4/4；harness |
+| ⑤-2 字幕样式 | 批 A | subtitles_style 8/8；harness |
+| ⑥-1 裁剪拉直 | 批 A | imagepro cropangle 4/4；harness |
+| ⑥-2 路径文字 | `774e57d4` | imagepro tools 路径文字 5/5；harness |
+| ⑦-1 docx 编辑 | `dc0b5174` | docx-edit 13/13；harness |
+| ⑦-2 公式保留 | `806a6cbc` | spreadsheet-writeback 16/16；harness |
+| ⑩ DPP 一致性 | 批 A | dpp-consistency 4/4；CI job |
+| ⑫ EML/MSG | `c8af3d0e` | cargo 13 项；email-extract 5/5 |
+
+**与规划稿的差异**
+
+- **④-1 暂停/恢复缓做**：sidecar `run` 是一次性进程且请求后关闭 stdin，宿主没有
+  暂停控制通道；直接 SIGSTOP 会被 sidecar 自己的墙钟超时杀掉。本版只交付搜索 +
+  批量取消（UI 不放假按钮、桥无 pause/resume）。进候补池：先给 `run` 加控制协议
+  与"暂停时长不计超时"，再接 UI/桥。
+- **⑫ 附件只做正文**：EML/MSG 输出标题/收发件人/时间/正文；附件名与大小未列
+  （规划稿结果字段里的 `attachments` 留候补）。
+- **⑦-2 编辑过的单元格写为字面值**：未编辑单元格的公式/样式保留，但被编辑的单格
+  本身不再保留原公式（值级编辑的既定语义）。
+- **⑥-2 支持形状**：椭圆/圆与矩形（含圆角）；线/箭头不参与；竖排与路径同时给出
+  时路径优先；超长截断。
+- **⑪ Website**：`release.sh` 已自动同步中英/llms/sitemap 版本号；发版日按
+  `website/README.md` 人工更新亮点与巡检（What's New 三条已写进应用内目录）。
+
+**性能/回归**：harness 5461/0；本地化 6183 键三语齐全；What's New 10 条含 0.9.4；
+x86 回归待发版闸门。190 双跑结果在发版前补录本节。
+

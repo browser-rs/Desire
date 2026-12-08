@@ -2537,3 +2537,49 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   `… tools`（61 项）、`… network`（40 项）、`… download-resume`（8 项，脚本自行重启实例）、
   `… mcp-oauth`（18 项）、`… mcp-reverse`（18 项）、`tests/dpp-e2e/event_e2e.py`
   （17 项，需 daemon）。
+
+## v0.9.4 增补（2026-12-08）
+
+- **docx 段落编辑只动文字**：`DocxParagraphCore` 按 `w:p` 列段（含表格单元格），
+  首 run 的 `rPr` 保留、其余 run 清空；`w:sdt`、`w:fldChar`/`w:instrText`、
+  `w:ins`/`w:del`、`w:txbxContent` 段落一律只读跳过（`reason` 字段给 UI/工具）。
+  `DocxTextPatcher` 解包→改 `word/document.xml`→重打包→`unzip -t`→原子替换，
+  写前必须生成 `.docx.bak`；查看器「编辑段落」与 `editDocument` 共用这一条路径。
+- **xlsx 写回只替换改动过的单元格**：`SpreadsheetXLSXWriter.patchSheetXML` 保留
+  原单元格 XML（`<f>`、样式、共享字符串）与行属性，只重写编辑过的 cell；未编辑
+  的表原样保留；`workbook.xml` 加 `calcPr fullCalcOnLoad` 让 Excel 重算。整表
+  按值重写仍是 `update` 的旧行为——新入口不要再调用它。
+- **就地改写的页面规则与 Swift 规则必须成对维护**：`SelectionEditCore`
+  （harness）与 `selection-edit.js` 各一份，改敏感字段/可编辑元素判据时两边一起改。
+  只认 `contenteditable`、`textarea`、`input[type=text]`；密码/邮箱/电话/支付/
+  验证码（`autocomplete=cc-*`、`one-time-code`、字段名线索）与
+  disabled/readOnly/`data-desire-no-edit` 一律拒绝。应用与撤销前都校验元素、
+  选中文本与前后各 32 字符指纹（UTF-16 码元偏移，与 JS slice 同口径）；React 等
+  受控输入把值还原时卡片显示"该页不支持"。撤销栈只在当前页面会话有效，导航后
+  拒绝；桥 `POST /selection/rewrite|undo` 与卡片共用同一 JS 入口，`applyText`
+  是确定性直通（E2E/自动化），不要绕过 `__desireEditApply` 另写一套替换。
+- **会话删除是软删除**：`Conversation.deletedAt` + 30 天 `ConversationTrashPolicy`；
+  列表/搜索/语义索引只读活跃会话，启动时清理过期项；永久删除走
+  `purgeConversations`（不能复用按活跃列表求交的 `deleteConversations`）。
+  回收站里的归档文件（`*.archive.json`）同样保留，别按内容搜索清理。
+- **Crew 账本就是最近 5 次运行快照**（`CrewLedgerCore`，DiskStore `agent-crew`）：
+  每次状态跳变 upsert 当前 run；启动时把 `running` 标成 `interrupted`，**绝不自动
+  重跑**。`resumePlan` 只选 pending/interrupted 且依赖已完成（或本次也会跑）的任务；
+  done 永不重跑，failed/cancelled 及其后继跳过并注明。旧快照仍留在账本里（新 run
+  用新 id），Resume 只接当前候选；`importHistorySnapshot` 只给 DEBUG 桥/诊断用。
+- **Site Data 按作用域**：`SiteDataScope`（default/profile/container/webApp）同时给
+  设置页与 `/sitedata`、`/sitedata/remove` 用；页面还开着时 WebKit 会重建一条
+  `cache` 记录，清完断言只看登录态数据（cookie/localStorage）是否消失。
+- **路径文字的几何是快照**：`ImageTextSpec.pathGeometry` 在附着/形状更新时由
+  `ImageEditorDocument.resolvedPathSpec` 写入；形状删除或合并后
+  `detachPathTextLayers` 清空附着并回退锚点。`ImagePathTextCore` 负责弧长/字序
+  （椭圆 720 段、圆角矩形折线采样），绘制只在 `ImageEditorRaster.drawPathText`
+  逐字旋转——别在 UI 层另算一套。超长按路径截断。
+- **邮件提取（EML/MSG）只返回文本**：Rust `document` 扩展的 `eml/msg` 分支
+  （MIME 折叠头/encoded-word/multipart/base64/QP；MSG CFB 读 0037/0C1A/0C1F/0E04/
+  1000/1013/0039），输出统一 Markdown。附件目前**只算正文、不列附件名**（与规划
+  稿的 attachments 字段有差异，留候补）；`readDocument` 对 eml/msg 不经 textutil。
+- **作业面板暂停/恢复缓做**：sidecar `run` 是一次性进程，请求后 stdin 关闭，宿主
+  没有暂停控制通道；直接 SIGSTOP 还会被 sidecar 自己的墙钟超时杀掉。当前 UI 不放
+  假按钮、桥不提供 pause/resume（4-1 只做了搜索 + 批量取消，已记入规划稿差异与
+  候补池；做之前先给 `run` 加控制协议与"暂停时长不计超时"）。

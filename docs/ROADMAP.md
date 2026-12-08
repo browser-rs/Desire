@@ -641,6 +641,9 @@ iOS 本地通知权限要懒请求（TCC 纪律）。
 > sidecar-e2e 与工具目录登记）或明确"本版无"；Rust 改动推送后必须扫 CI，
 > release 的 Rust 闸门与 CI 同口径（含 clippy）。
 >
+> **规划细则**（版本号、规划稿模板、验收矩阵、发版流程、文档维护）统一见
+> [`docs/VERSION-PLANNING.md`](VERSION-PLANNING.md)。
+>
 > 版本节奏不变：一版一发（累计一定量再发）；发版时机由拄手择机决定
 > （2026-10-15 授权）。
 

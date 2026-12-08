@@ -1,0 +1,201 @@
+# 版本规划规范（Desire · 2026-12-08 定稿）
+
+> 本文是**版本怎么排、规划稿怎么写、怎么验收、怎么发版、发完记什么**的唯一规范。
+> AGENTS.md 只保留操作红线与踩坑记录；主题框架的摘要仍在
+> `docs/ROADMAP.md`「版本主题框架」，细节以本文为准。
+> 历史的按版规划稿（`docs/ROADMAP-<version>-PLAN.md`）是**归档记录**，不再修改，
+> 例外只有各版自己的状态段（发版后回填 commit/build/tag/run/闸门数字）。
+
+---
+
+## 1. 版本号与节奏
+
+- **patch 段一路吃满才进位**（2026-10-26 用户定稿）：`0.9.0 → 0.9.1 → … → 0.9.99
+  → 0.9.100 → 0.10.0`。当前在 0.9 段。
+- **一版一发**：累计一定量再发，发版时机由用户拍板（原话："发吧"）。
+- **发布内容冻结**：要发的提交里不得混入下一版开发；调度后继续开发不受影响
+  （云端 run 钉在调度时的 SHA）。
+- **每项独立提交**：一个已验证的条目一个 commit，不把大改动捆在一起；开发期
+  只提交不推送（`feat/*` 分支），发版时合并 main。
+- **不做"版本号空转"**：没有用户可见变化的纯文档/测试批次可以不单独发版，
+  但必须在规划稿状态里记录。
+
+## 2. 主题框架（七个产品主题 + 两条贯穿 + 三条可选轨道）
+
+### 2.1 七个产品主题
+
+每版在这些主题内取项，每个主题 **1–2 项**（不要求七块等量）：
+
+| # | 主题 | 范围 |
+|---|---|---|
+| ① | 浏览器基础能力 | 标签/导航/下载/历史书签/隐私/媒体/WebApps/同步 UI |
+| ② | Agent 基础能力 | 会话/记忆/技能/工具/模型档案/审批/预算/轨迹/上下文 |
+| ③ | 浏览器 + Agent 融合 | DPP 页面协议、页面观察、工作流、划词、页面内编辑、页面事件 |
+| ④ | 浏览器替人干活 | 定时任务/任务链/crew/后台作业/研究/内容运营/数据集/批处理 |
+| ⑤ | VideoPro | 专业 AI 视频编辑器 |
+| ⑥ | ImagePro | 专业 AI 图片编辑器 |
+| ⑦ | 办公能力 | 表格 / PPT / 文档 / Markdown / PDF / 白板 |
+
+### 2.2 两条贯穿（每版必过，不占配额）
+
+- ⑧ **可靠性与质量**：每项新能力随交 execution E2E / `tests/run.sh` /（适用时）
+  离屏快照；发版走完整闸门。
+- ⑨ **可发现性**：新工具进 `toolDefs` 生成的提示词索引与能力页；桥端点描述同步；
+  新 UI 进三语文案与 AX 标签。
+
+### 2.3 三条可选轨道（2026-12-08 用户增补，每版取 0–2 项）
+
+| # | 轨道 | 节奏 | 本版候选（示例） |
+|---|---|---|---|
+| ⑩ | DPP 持续完善 | 每版至少一次盘点：适配器契约 / Studio / spec+SDK / 网站文档 / 桥 / 测试；有则 1 项，无则记录"本版无 DPP 变更" | 适配器更新检查、Studio 表单/预览、spec 版本化、website/dpp 画廊 |
+| ⑪ | Website 定期更新 | 每个 tag 发版跑站点清单；每季度内容与 SEO/可访问性巡检 | 版本/下载链接/SHASUMS/What's New 截图/FAQ JSON-LD 同步/sitemap/dpp spec/gallery+skills/llms.txt |
+| ⑫ | desire-tools（Rust 扩展） | 每版至少 1 个新提取器/工具（随交 `sidecar-e2e` 与工具目录登记）或明确"本版无" | extract 新格式（odt/epub/eml…）、下载器/代理能力、run 超时/沙箱、协议能力声明 |
+
+**可选轨道的三条硬规矩**：
+1. 不挤占七主题配额：容量不足时整轨顺延，在规划稿与发版记录里写明。
+2. Rust 改动推送后**必须扫一眼 `gh run list`**（clippy 只在 CI 跑；release 闸门
+   默认不含 clippy）。
+3. Website 的落点永远跟当版 tag 对齐：版本号、下载链接、SHASUMS、What's New。
+
+## 3. 规划稿规范（`docs/ROADMAP-<version>-PLAN.md`）
+
+### 3.1 状态头（必须）
+
+开头引用块，至少包含：
+- **状态**：规划中 / 实施中 / 实施完成、发版中 / 已发版；分支名。
+- **基线**：上一版发版提交（或当前 HEAD），以及"tag 由云端全绿后创建"。
+- **交付清单**：每项一行（名称 + 定向检查数字）。
+- **最终闸门**：harness / 190 / agent-eval / 冒烟 / Release clean / perf / 本地化 /
+  What's New 的实际数字（发版后回填）。
+- **不做**：本版明确排除的项与理由。
+
+### 3.2 每项的固定结构
+
+> **核实先于规划**：任何"MISSING"断言必须先 grep 全仓（按类型名/API 名/字符串
+> 三种写法），并把已存在但看起来缺的能力从候选里剔除。子代理的 MISSING 结论
+> 必须自己复核一遍再写进稿子。
+
+1. **用户场景**：谁在什么情况下受益；没有场景的功能不进稿。
+2. **现状依据**：file:line 证据（读到实现，不只看注释）；明确 EXISTS / MISSING /
+   PARTIAL。
+3. **设计契约**：命令/工具/桥端点名、状态字段、存储键、UI 入口；与既有约定对齐
+   （`Error: ` 前缀、能力页、三语、AX）。
+4. **实现拆解**：纯逻辑核心（Foundation-only，进 harness）→ Store → UI → 测试。
+5. **验收矩阵**：harness / 定向 E2E / agent-eval / 性能与回归，逐层写断言。
+6. **风险与回退**：误操作、数据完整性、性能、兼容（旧文件/Optional 解码）。
+7. **依赖与顺序**：跨条目依赖（如 PPTX 写出复用 zip 打包经验）与批次位置。
+
+### 3.3 其余必备段落
+
+- **主题地图**：七主题的现状成熟度 / 本版落点 / 下一版候补。
+- **范围守卫**：必做 / 可裁剪 / 不做；容量不足时的裁剪顺序。
+- **已拍板 / 开放问题**：用户拍板的决定写日期与原话要点；未决问题列选项与建议。
+- **可选轨道**：⑩⑪⑫ 各取什么，或明确"本版无"。
+- **批次与依赖**：P0/旗舰先行；每批独立提交、独立构建。
+- **发版闸门**：见 §4。
+
+### 3.4 规划稿之外的登记
+
+- 每个修复/新功能的定向检查登记到 `tests/targeted.json`（`check-targeted.py`
+  在 `tests/run.sh` 里校验引用）。
+- 新的评估用例登记到 `tests/agent-eval.py` 的 CASES，并过 `check-eval-registry.py`。
+- 影响用户可见行为的条目用 `python3 scripts/changelog.py add <Type>` 写 CHANGELOG
+  （只写 Unreleased，禁止手改已发布段）。
+- 当版亮点写 `WhatsNewCatalog`（≥3 条，三语）。
+
+## 4. 验收与闸门
+
+### 4.1 条目级（随实现交）
+
+- **构建**：Debug 构建零警告；改 Swift 的条目至少跑一次相关定向检查。
+- **纯逻辑**：能抽的抽成 Foundation-only 文件进 `tests/run.sh`（新增文件同步加
+  SOURCES）。
+- **E2E**：浏览器/Agent 路径的条目进对应定向套件；只跑点名的检查
+  （`bash tests/run-targeted.sh <area…>`），不每次全量。
+- **UI/视觉**：开发构建没有屏幕录制权限时，用离屏快照/AX 树/桥端点验证数据
+  路径，最终观感交用户过目，不假装已验证。
+
+### 4.2 发版级（每个 tag）
+
+| 闸门 | 命令/口径 | 通过线 |
+|---|---|---|
+| 纯逻辑 | `bash tests/run.sh` | 全过（当前 5256 项） |
+| 190 全量 | `bash tests/run-targeted.sh full` | 191/191（墙钟目标 ≤10 分钟） |
+| Agent 评估 | `python3 tests/agent-eval.py`（封闭实例） | 全过（当前 186/186） |
+| Release 冒烟 | `python3 tests/release-smoke.py` | 39/39 |
+| Release clean | `xcodebuild -configuration Release clean build` | **零警告** |
+| 性能 | `python3 tests/perf-probe.py`（Release 口径） | 7/7 |
+| 本地化 | `check-localization-coverage.py` | 三语齐全、无死键 |
+| What's New | `check-whatsnew.py --require <version>` | 有当版记录 |
+| DPP（可选轨） | 规划稿结论 | 有变更或明确无 |
+| Website（可选轨） | 发版日清单 | 版本/下载/FAQ/sitemap 对齐 |
+| Rust（可选轨） | `cargo fmt --check` + `clippy -D warnings` + crate 测试 | 全过；推送后 CI 绿 |
+
+**Debug 与 Release 的结论必须分开写**：E2E/桥探针/190 跑的是 Debug，只证明应用
+行为；Release 的零警告与性能另跑一次。
+
+## 5. 发版流程
+
+1. **合分支**：`git checkout main && git merge --ff-only feat/<version>`（工作区
+   必须干净；发版内容冻结）。
+2. **跑脚本**：`bash scripts/release.sh <version>`（自动：冻结 CHANGELOG、改
+   website/pbxproj 版本号、跑 `tests/run.sh`、提交、推 main、触发 release.yml）。
+3. **云端**：`xcode-27` 镜像 / Xcode **27.1**（与本机同编译器）；Rust 质量门 +
+   arm64/x86_64 clean Release 零警告；全绿后**才**创建 tag 并上传资产。
+   - **runner 一致性是硬要求**（2026-12-08 用户当场纠正）：不要切
+     `macos-latest`/`macos-26`（SDK 不匹配）、不要因为"看着慢"取消运行。
+     基线：双架构约 45–55 分钟，总时长 57–65 分钟；成功案例
+     run #138 65m22s、v0.9.1 57m35s。要取消/换镜像必须先对照历史时长并取得
+     用户同意。
+4. **不要管道 `gh run watch`**（退出码会丢）；轮询 `gh run view --json`。
+5. **发版后记录**（必做）：
+   - `git fetch --tags`；核验 tag 指向的 SHA、Release 资产名与大小/差量。
+   - `docs/ROADMAP.md` 加当版摘要段 + 版本索引行；规划稿状态回填
+     commit/build/tag/run/闸门数字；推送 docs 到 main。
+   - 清理测试痕迹：`defaults delete me.siwi.Desire.automation`、确认用户偏好
+     `aiActiveProfileID` 与钥匙串条目数未变、无遗留假端点/占用端口。
+6. **失败语义**：构建/单测失败 → 无 tag、无 Release，修好重跑同一命令（版本段
+   已冻结、版本号幂等）；publish 阶段失败 → tag 已指向已验证 SHA，
+   `gh run rerun <id> --failed` 补完。
+
+## 6. 文档维护
+
+- **AGENTS.md** = 操作红线与踩坑记录（自动加载，保持精炼；版本增补按版本号
+  追加，不改写历史结论）。
+- **docs/ROADMAP.md** = 主题框架摘要 + 版本索引 + 每版摘要段。
+- **docs/ROADMAP-\<version\>-PLAN.md** = 按版归档；只回填状态段。
+- **活跃规格**：`ARCHITECTURE.md`、`BRIDGE.md`、`OFFICE-SUPPORT.md`、
+  `DPP-PROTOCOL.md`、`DPP-IMPLEMENTATION-STATUS.md`、`MCP-SERVER.md` 等；
+  代码行为变化时同步更新，过期结论标注"已过时（版本）"而不是删掉。
+- **审计/决策稿**：`*-AUDIT-*.md`、`*-DECISION.md`、`*-SPIKE.md` 等为一次性
+  记录，不改写，只追加"后续结论见 …"。
+- **Website**：`website/README.md` 是站点维护说明；发版清单见 §4.2 与规划稿。
+- 任何文档改动后跑 `python3 tools/check_faq_sync.py`（若动 FAQ）与
+  `scripts/changelog.py verify`（若动 CHANGELOG）。
+
+## 7. 规划稿骨架（复制用）
+
+```markdown
+# vX.Y.Z 规划稿（YYYY-MM-DD）—— 一句话主题
+
+> **状态**：规划中（待用户过目）。基线：<上一版发版提交 / 当前 HEAD>。
+> 版本号规则：<patch 段位置>。
+> **主题**：七主题中的分布 + 可选轨道取值。
+> **核实先于规划**：已剔除的"看起来缺、实际已存在"列表。
+> **不做**：…
+
+## 0. 主题地图与范围守卫
+（表 + 必做/可裁剪/不做 + 已拍板/开放问题）
+
+## 一～七、各主题条目
+### N. 标题（P0/P1/P2 · 旗舰？）
+用户场景 / 现状依据（file:line）/ 设计契约 / 实现拆解 / 验收矩阵 / 风险与回退 / 依赖
+
+## 可选轨道（⑩ DPP / ⑪ Website / ⑫ desire-tools）
+本版各取什么或明确无
+
+## 贯穿（可靠性 / 可发现性）
+墙钟、三语、无障碍、性能预算、文档
+
+## 统一验证矩阵 / 批次与依赖 / 发版闸门
+```

@@ -1,0 +1,64 @@
+# Desire 文档索引
+
+> 文档分工（2026-12-08 整理）：
+> **操作红线/踩坑记录** → [`AGENTS.md`](../AGENTS.md)（自动加载，保持精炼）
+> **版本规划/验收/发版/文档维护规范** → [`VERSION-PLANNING.md`](VERSION-PLANNING.md)
+> **主题框架摘要与版本索引** → [`ROADMAP.md`](ROADMAP.md)
+
+## 入口
+
+| 文档 | 作用 |
+|---|---|
+| [AGENTS.md](../AGENTS.md) | Agent 协作规范、构建/测试/发版红线、架构决策、已知半成品、按版本增补 |
+| [VERSION-PLANNING.md](VERSION-PLANNING.md) | 版本号与节奏、七主题 + 三可选轨道、规划稿模板、验收矩阵、发版流程、文档维护 |
+| [ROADMAP.md](ROADMAP.md) | 主题框架摘要、版本总览与近期索引、按版摘要段 |
+
+## 架构与接口
+
+| 文档 | 作用 |
+|---|---|
+| [ARCHITECTURE.md](ARCHITECTURE.md) | 仓库与模块分层、数据流、关键子系统 |
+| [BRIDGE.md](BRIDGE.md) | 自动化桥端点与约定 |
+| [MCP-SERVER.md](MCP-SERVER.md) | MCP 服务端/客户端能力与边界 |
+| [OFFICE-SUPPORT.md](OFFICE-SUPPORT.md) | 办公格式支持矩阵（查看/编辑/转换/Agent 工具） |
+| [USAGE-MODES.md](USAGE-MODES.md) / [USAGE-MODES-DESIGN.md](USAGE-MODES-DESIGN.md) | 使用模式（浏览器/混合/Agent 工作区） |
+| [TOOLBOX.md](TOOLBOX.md) | 内置工具箱与工具目录 |
+
+## DPP（页面协议）
+
+| 文档 | 作用 |
+|---|---|
+| [DPP-PROTOCOL.md](DPP-PROTOCOL.md) | 协议规范（页面声明、事件、动作、适配器） |
+| [DPP-IMPLEMENTATION-STATUS.md](DPP-IMPLEMENTATION-STATUS.md) | 实现状态与已知边界 |
+| [DPP-DESIGN-REVIEW-2026-10-11.md](DPP-DESIGN-REVIEW-2026-10-11.md) | 设计评审记录 |
+| [DPP-CROSS-ORIGIN-SPIKE.md](DPP-CROSS-ORIGIN-SPIKE.md) | 跨源 iframe 探针结论 |
+
+## 发布与运维
+
+| 文档 | 作用 |
+|---|---|
+| [OPS-SYNC-DEPLOY.md](OPS-SYNC-DEPLOY.md) | 同步后端部署与运维 |
+| [RELEASE-RETRO.md](RELEASE-RETRO.md) | 发版复盘与历史故障 |
+| [PASSKEYS.md](PASSKEYS.md) / [PASSKEYS-APPLE-REQUEST.md](PASSKEYS-APPLE-REQUEST.md) | passkey 现状与 Apple 申请材料（外部闸门） |
+| [PAYMENT-CARDS-DESIGN.md](PAYMENT-CARDS-DESIGN.md) | 支付卡保险库设计 |
+| [IOS-PASSWORD-DECISION.md](IOS-PASSWORD-DECISION.md) | iOS 密码能力决策 |
+| [GROWTH-ATTRIBUTION.md](GROWTH-ATTRIBUTION.md) | 增长归因口径 |
+| [RESUME.md](RESUME.md) / [RESUME-DETAILED.md](RESUME-DETAILED.md) | 项目简历/能力总览 |
+
+## 审计、决策与探针（一次性记录，只追加结论）
+
+- `*-AUDIT-*.md`（代码/可访问性/功能审计）
+- `*-DECISION.md`（决策稿，如 `DEVTOOLS2-DECISION.md`、`SAFEBROWSING-DECISION.md`）
+- `*-SPIKE.md`（技术探针，如 `DPP-CROSS-ORIGIN-SPIKE.md`、`VECTOR-MEMORY-SPIKE.md`）
+- `AGENT-BROWSER-LANDSCAPE.md`（竞品与能力面盘点）
+
+## 按版规划归档
+
+`ROADMAP-<version>-PLAN.md`：每版一份，状态头记录基线/交付/闸门/发版信息。
+新稿从 [`VERSION-PLANNING.md`](VERSION-PLANNING.md) §7 的骨架复制；历史稿只回填
+状态段，不改写结论。
+
+## 站点
+
+[`website/README.md`](../website/README.md)：静态站结构、FAQ 同步检查、
+发版日检查清单（版本/下载/SHASUMS/What's New/sitemap/IndexNow）。

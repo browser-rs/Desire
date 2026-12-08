@@ -1,11 +1,20 @@
 # Desire — macOS Browser (SwiftUI)
 
+> **文档地图（2026-12-08 整理）**：`docs/VERSION-PLANNING.md` = **版本规划/验收/发版/
+> 文档维护的唯一规范**（版本号、七主题 + 三条可选轨道、规划稿模板、闸门、发版后
+> 记录）；`docs/ROADMAP.md` = 主题框架摘要与版本索引；`docs/README.md` = 全部文档
+> 索引。架构/接口见 `docs/ARCHITECTURE.md`、`docs/BRIDGE.md`、`docs/OFFICE-SUPPORT.md`；
+> DPP 见 `docs/DPP-*.md`；按版规划归档在 `docs/ROADMAP-<version>-PLAN.md`。
+> **本文只放操作红线与踩坑记录**；新增版本结论按版本号追加「vX.Y.Z 增补」，
+> 不改写历史结论。读这篇的顺序：Project structure → Key conventions → Agent 协作
+> 规范（测试/自动化）→ 已知半成品 → 架构决策 → 发布流程 → 各模块专章 → 版本增补。
+
 ## Project structure
 
 - **仓库布局（2026-10-04 重组）**：`apps/macos/` = 主浏览器 Xcode 工程（`Desire.xcodeproj` + `Desire/` 源码，二者相对布局不变）；`apps/ios/` = DesireRemote；`crates/` = rust 后端；`website/ docs/ scripts/ tests/ tools/` 留仓库根。下文所有 `Desire/…` 路径按项目内相对路径理解（省略 `apps/macos/` 前缀）。
 - **macOS app** (`SDKROOT = macosx`) — not iOS. Target: macOS 26.5.
 - Entrypoint: `apps/macos/Desire/App/DesireApp.swift:11` (`@main struct DesireApp`)
-- Xcode 26.6, Swift 5.0, file-system-synchronized group (all `.swift` files under `apps/macos/Desire/` are auto-included).
+- 本机 Xcode **27.2**；CI/Release 固定 **Xcode 27.1**（`xcode-27` 镜像，同编译器）。`SWIFT_VERSION = 5.0` 语言模式；file-system-synchronized group（`apps/macos/Desire/` 下所有 `.swift` 自动纳入）。
 - No package dependencies, no SPM, no test targets.
 
 ## Build & run
@@ -1528,10 +1537,26 @@ Features/Bookmarks/
 完全一致（镜像另有 27.0/27.2 beta，工作流显式选 27.1）。因此本地"零警告"与 CI
 结论一致，云端构建可以作为发布闸门。公开仓库 Actions 免费不计分钟。
 
+**runner 一致性是硬要求（2026-12-08 用户当场纠正）**：双架构 clean Release
+构建本来就要 **45–55 分钟，加测试总计 57–65 分钟**（成功基线：run #138 65m22s、
+v0.9.1 run 47978392953 57m35s）。**不要因为"看着慢"取消运行，也不要切
+`macos-latest`/`macos-26`**（SDK 不匹配，会在 macOS 27 API 上编译失败）。要取消或
+换镜像，必须先对照历史时长并取得用户同意。排障只读 `gh run view --json`，
+**不要管道 `gh run watch`**（退出码会丢）。
+
+> **规划与验收的完整规范见 `docs/VERSION-PLANNING.md`**（本节只记发布流程的
+> 操作事实与踩过的坑）。
+
 **CI（ci.yml，push main 自动跑）**：Rust 质量门（fmt / clippy / 单测 / 空库迁移计数 /
 DB 级 E2E）+ 镜像构建并试跑（不推送）+ arm64/x86_64 并行 clean Release
 构建，**零警告闸门** + 版本核对 + x86 架构校验。作用 = 每次 push 就发现编译/警告
 问题，而不是等到发版；失败会在 Actions 里附构建日志 artifact。
+**clippy 只在 CI 跑**：release.yml 的 Rust 闸门只有 fmt/test/build，不含
+`cargo clippy -D warnings`——v0.9.0 件 6 引入的 4 条 clippy 错误让 main 的 CI 红了
+一整天，而 v0.9.1 发版照样全绿（2026-12-08 发现并修复，`ec021940`）。**带 Rust
+改动的提交推送后必须扫 `gh run list` 确认 CI 绿**；本地提交前跑
+`cargo fmt --check` + `cargo clippy --workspace --all-targets -- -D warnings` +
+对应 crate 测试。
 
 **Debug / Release 的结论必须分开写（2026-11-27 用户当场要求）**：
 - E2E、桥探针、190 全量跑的是 **Debug** 构建；它们证明"应用行为"，不证明"发版构建"。

@@ -1,0 +1,437 @@
+# v0.9.3 规划稿（2026-12-08）—— 七大主题首版：AI 编辑器深水区 · 办公真编辑 · 七线并进
+
+> **状态**：规划中（待用户过目）。基线：v0.9.2 发版提交（云端发版进行中）。
+> 版本号规则（`docs/ROADMAP.md:2601`）：0.9 段继续 → **0.9.3**。
+>
+> **为什么现在扩到七主题**（2026-12-08 用户定规）：VideoPro / ImagePro / 办公能力
+> 已经是产品面最大的三块（合计 30+ 万行、独立入口、独立命令面与评估集），但此前
+> 一直寄居在"替人干活/工具"主题下，没有独立路线图，导致专业编辑器与办公能力只能
+> "顺手做"。从本版起它们是**一等主题**，与浏览器、Agent、融合、替人干活并列：
+> ① 浏览器基础 ② Agent 基础 ③ 浏览器 + Agent 融合 ④ 浏览器替人干活
+> ⑤ VideoPro ⑥ ImagePro ⑦ 办公能力；贯穿 = ⑧ 可靠性与质量 ⑨ 可发现性。
+>
+> **本版三件事**：① 把 Vision/转写这类"已在本机"的 AI 做成**成品工作流**
+> （Smart Cut、自动重构、抠图/蒙版工作台）；② 把办公从"看得见"推到"写得出、改得动"
+> （先修表格保存损坏数据的 P0，再补 PPTX 写出与 Markdown 编辑）；③ 四旧主题各取
+> 一项，保持主线不停。
+>
+> **核实先于规划**（2026-12-08 四路只读审计 + 逐条 grep）：已明确剔除"看起来缺、
+> 实际已存在"的候选——VideoPro 的转写/字幕烧录/代理/关键帧/调色/批量；ImagePro 的
+> 抠图 `cutout`、主体/色彩/亮度选区、精修、16-bit P3、`.desimage`；办公的 PDF 批注/
+> 表单/页面管理、表格单元格编辑、Office 互转；Agent 的会话分支、记忆同步（BGE 向量
+> + BM25 降级）、自动路由；浏览器的标签概览搜索。下面每项都按"用户场景 → 现状依据
+> （file:line）→ 设计契约 → 实现拆解 → 验收 → 风险"展开。
+>
+> **不做**：passkey（Apple 账号未续费）、MCP server 工具面补齐、Remote/iOS 新能力、
+> 插件商店、生成式图像/视频模型（本机扩散 1–2GB，v0.8.86 已拍板否决；本版继续用
+> Vision + Core Image + 端上转写）。
+
+---
+
+## 0. 主题地图与范围守卫
+
+| # | 主题 | 现状成熟度 | 本版落点 | 下一版候补 |
+|---|---|---|---|---|
+| ① | 浏览器基础 | 高（下载/标签组/隐私/媒体/WebApps 均成体系） | 地址栏候补下拉（唯一明显缺口） | 阅读器 2.0、代理按站规则 |
+| ② | Agent 基础 | 高（304 工具、MCP 双向、记忆/技能/调度/成本） | 审批规则作用域与跨设备一致 | MCP server 工具面、子代理模型档位 |
+| ③ | 融合 | 高（DPP 事件/断点/页面观察/工作流） | DPP 适配器跨设备同步 | 页面协议市场、跨设备页面观察 |
+| ④ | 替人干活 | 高（定时/链/crew/后台作业/研究/内容运营） | 定时任务与任务链跨设备同步 | 长期 mission、跨设备作业视图 |
+| ⑤ | VideoPro | 专业剪辑 45 动作，**AI 只到转写** | Smart Cut（文本驱动剪辑）+ Auto-reframe | 场景切分、自动调色匹配、多机位 |
+| ⑥ | ImagePro | 专业修图 57 动作，AI 只到 Vision 选区 | 抠图/蒙版工作台 + 大图安全收口 | 对象移除 2.0、持久历史、RAW |
+| ⑦ | 办公 | 查看/转换强，写出弱且有数据 bug | 表格写出 P0 + PPTX 写出/编辑 + Markdown 编辑器 | docx 段落编辑、PDF 签名/扁平化、公式引擎 |
+
+**范围守卫**（时间不够时按此顺序裁）：必做 = ⑦-1 表格写出（数据完整性，P0）、
+⑤-1 Smart Cut、⑦-2 PPTX 写出（旗舰）；可裁剪 = ⑥-2 大图收口、⑦-3 Markdown、
+⑤-2 Auto-reframe；四旧主题各一项不裁（框架要求）。本稿共 **11 项**（①1 ②1 ③1
+④1 ⑤2 ⑥2 ⑦3）+ 贯穿墙钟。任何一项落地前先确认
+`tests/targeted.json` 有对应定向检查。
+
+**开放问题**（需要你拍板，不阻塞开工）：
+1. PPTX 写出子集：只做"标题/要点/备注/图片页"（最小可用），还是本期就上表格页与
+   主题色？建议先最小子集，PowerPoint 能打开为验收线。
+2. Markdown 编辑器：本期只做"源码 + 实时预览 + 导出"，还是同时替换电子书阅读器
+   的 md 渲染（大一统）？建议先独立视图，渲染器统一放下一版。
+3. 表格写出：编辑过的表按值写出会丢该表公式/样式；是否接受"未编辑表原样保留、
+   编辑表值级写出 + UI 明示"？（这是不引入完整 xlsx 对象模型的最低风险解。）
+
+---
+
+## 一、浏览器基础能力
+
+### 1. 地址栏候补下拉（P2）
+
+**用户场景**：在地址栏输入半截网址/关键词，期望像 Safari/Chrome 一样看到候选
+（历史、书签、搜索建议、计算器），↑/↓ 选择、Tab 补全、回车打开。
+
+**现状依据**：`Toolbar` 已经持有 `AddressSuggestionsModel`，回车取第 0 行
+（`Toolbar.swift:506-507`）、↑/↓ 与 Tab 也接了（`:531-543`），但**列表视图没有挂到
+工具栏**——候选只能在看不见的地方被选中；新标签页的搜索框才挂了
+`AddressSuggestionsView`（AGENTS「地址栏没有候选下拉」条目，2026-09-23 修过"选中
+看不见的条目"）。
+
+**设计契约**：`AddressSuggestionsView` 以 `.popover`/overlay 挂在 `urlBarGroup`
+下方，锚点用已有的 `urlFieldFrame`（全局 frame 已在量，`Toolbar.swift:590-600`）；
+宽度与输入胶囊一致；Esc/失焦关闭；选中行高亮与键盘选择共用 `suggestionModel`。
+
+**实现拆解**：Toolbar 挂列表视图（不改模型）；行内展示 favicon/标题/URL/来源徽标
+（历史/书签/搜索/计算器）；`onMoveSelection` 已有，补"列表可见"状态与 AX 标签；
+快照 E2E：输入 → 断言候选数 → ↓↓ → 回车 → 断言落到的 URL。
+
+**验收**：桥/合成输入注入文本 + 方向键，断言最终导航 URL 与候选第 N 行一致；
+输入法组合期不打断；AX 树里候选行可读；190 的地址栏/新标签页块不回归。
+
+**风险**：浮层与 URL 胶囊的层级/裁切（主窗口 ignoresSafeArea 顶部）；用已有
+`urlFieldFrame` 坐标，勿另算。
+
+## 二、Agent 基础能力
+
+### 1. 审批规则的作用域与跨设备一致（P2）
+
+**用户场景**：常用工具/站点在每台机器上都要重新点一次"始终允许"；或者反过来，
+在某台临时机器上点的"始终允许"不该悄悄跟到自己的主力机。
+
+**现状依据**：审批规则是本地 `DiskStore`（`ApprovalPolicyStore.swift:25,110`，
+规则 + 200 条历史），`SyncModels` 的 16+ 域里**没有审批域**；v0.9.2 刚把审批历史
+做成可查面板，但规则本身仍只在本机。已核实会话分支（v0.8.20）、记忆同步
+（`agent_memory`）、自动路由（`.routing`）均存在，不作为候选。
+
+**设计契约**：规则增加 `scope: thisDevice | allDevices`（默认本机）；`allDevices`
+的规则进入新 sync 域 `agent_approvals`（opt-in、LWW + tombstone，只同步规则不
+同步历史）；设置页/能力页可批量改作用域、导出/导入规则，审批历史标注来源设备；
+桥 `/approvals/rules` 增 `scope` 字段。
+
+**验收**：双实例 sync E2E：A 建 allDevices 规则 → B 收到并在审批时生效；
+thisDevice 规则不跨端；A 吊销 → B 收敛；历史不出站（payload 里无 history）；
+harness：作用域合并/冲突纯逻辑。
+
+**风险**："始终允许"是安全决策——默认本机、跨端要显式勾选并二次确认；
+凭据类工具不参与同步（沿用凭据域红线）。
+
+## 三、浏览器 + Agent 融合能力
+
+### 1. DPP 适配器跨设备同步（P2）
+
+**用户场景**：在一台机器上调好的页面协议适配器（选择器/字段映射/下载规则），
+换机后不用重导；团队共用一套适配器。
+
+**现状依据**：`DPPAdapterStore` 持久化本地适配器；`SyncStore` 的域列表没有 DPP
+（`SyncModels.swift:15` 起 16+ 域，无 dpp；grep `Features/Sync` 无 DPPAdapter 引用）。
+v0.9.2 规划明确把"DPP 适配器跨设备同步"列为**不做**，本版接回。
+
+**设计契约**：新增 sync 域 `dpp_adapters`（按适配器 id 的 LWW + tombstone，与
+skills 域同构）；只同步适配器文档（选择器/字段/动作/下载规则），**不同步**运行
+统计与健康计数；远端缺少必需字段的版本拒绝应用（保留本地并在同步健康页提示）。
+
+**实现拆解**：`SyncModels` 加域 + `SyncStore` 收集/应用/清 tombstone；
+`DPPAdapterStore` 加 `replaceAllForSync` 与变更通知；同步健康页显示该域条数；
+桥 `GET /sync/domains` 自动带上。
+
+**验收**：双实例 sync E2E（照 `sync-skills` 模式）：A 建适配器 → 推 → B 拉 →
+字段逐项相等；A 删 → B tombstone 收敛；B 本地有更新 → LWW 取新；桥健康页计数。
+harness：适配器文档的合并/校验纯逻辑。
+
+**风险**：适配器里可能含站点凭据？当前模型只有选择器/规则（无 secret）；若未来
+加认证字段，必须走 secret 通道而非该域。
+
+## 四、浏览器替人干活的能力
+
+### 1. 定时任务与任务链跨设备同步（P2）
+
+**用户场景**：每天 9 点的简报、每周的运营采集、任务链模板，在一台机器上配好，
+换机后不用重配；运行结果仍各自留本地。
+
+**现状依据**：`AgentScheduler` 的任务定义存本地；`SyncModels` 有 `jobs` 域
+（后台作业）但**没有定时任务/任务链域**（grep `ScheduledTask` 在 `Features/Sync`
+零命中）；备份包含定时任务，但备份 ≠ 同步。
+
+**设计契约**：新 sync 域 `agent_schedules`（opt-in）：同步任务定义
+（名称/提示词/递归/模型/预算/链关系/模板引用），**不同步**运行历史与产物；
+冲突 LWW + tombstone；"错过补跑"语义按本机时区与开关各自判定（同步定义里带
+时区，避免跨时区误补）；设置页显示"来自另一台设备"与最近同步时间；桥
+`/agent/tasks` 增 `originDevice`/`syncedAt`。
+
+**验收**：双实例 E2E：A 建每日任务 → B 出现且按 B 的时区/开关调度；A 改提示词 →
+B 收敛；A 删 → B tombstone 收敛；运行历史不出站；链关系的依赖 id 跨设备稳定
+（用 UUID，不按名字）。harness：定义合并/时区判定纯逻辑。
+
+**风险**：跨时区补跑——只在定义带时区且本机开关允许时补；任务里若含站点凭据
+（DPP/登录）不同步，落地时按现有 secret 通道规则处理。
+
+## 五、VideoPro（专业 AI 视频编辑器）
+
+> 现状盘点（审计）：40 个 Swift 文件、15,306 行、**45 个命令动作**（
+> `VideoProCommands.swift:32-351`，能力清单 `:381-484`；漂移测试
+> `tests/video-pro-actions.py` 45/45/45）；时间线/多轨/关键帧/调色/LUT/标题/转场/
+> 音频（响度/ducking）/字幕（转写/翻译/烧录）/代理/导出队列/预设/标记齐备。
+> **AI 现状只到"转写与翻译"**：没有镜头理解、剪辑决策、跟踪、生成。
+
+### 1. 文本驱动的智能剪辑 / Smart Cut（P1 · 旗舰）
+
+**用户场景**：一镜到底的口播/访谈/录屏，删掉停顿、口误和长静音；10 分钟素材
+一键压到 6 分钟，粗剪从半小时变 10 秒，之后再做精剪。
+
+**现状依据**：转写产出带时间段的片段（`VideoTranscriber.swift:135-167`，
+`TranscriptionSegment(start:end:text:)`）；字幕落轨的时间换算已有
+（`SubtitleTiming.offset`：片段起点 + 源内入点 ÷ 速度，`SubtitleTiming.swift:7-29`）；
+精剪原语齐备（`TimelineCore.rippleDelete/rippleTrim/splitClip`，
+`TimelineCore.swift:958-1038,1098-1139`）。**缺口**：全仓无 `silence` /
+`smart cut` / 文本剪辑实现。
+
+**设计契约**
+- 纯逻辑 `SmartCutCore`（Foundation-only）：输入 `[TranscriptionSegment]` +
+  可选静音区间（波形分析），输出 `[Range]` keep 区间。
+  参数：`leadIn`（默认 0.12s）、`leadOut`（0.12s）、`minKeep`（0.4s）、
+  `minSilence`（0.35s）、`mergeGap`（0.25s）。
+- 命令 `smartcut`（`VideoProCommands` 顶层动作）：`apply|preview`；
+  `preview` 返回将被删除的区间清单与预计节省时长（不动物料）。
+- 应用：对**视频轨 + 关联音频**在每个 keep 区间边界 split，删除 gap，
+  ripple 收拢；整次操作一个 undo 步；保留标记/字幕的时间重映射。
+- UI：检查器"智能剪辑"卡片（滑杆 + 删除段列表 + 预演条 + Apply）。
+- 工具/桥：`editVideoPro` 描述加 `smartcut`；桥 `/video/edit` 同步；能力页
+  自动跟上；`tests/video-pro-actions.py` 三处漂移兜底。
+
+**实现拆解**：新文件 `SmartCutCore.swift`（核心 + 时间映射）、
+`VideoEditorStore.smartCut(...)`（应用与 undo）、`VideoProCommands` 分支、
+`MultiTrackEditorView` 卡片、tests 入册（`tests/run.sh` SOURCES + `main.swift`
+表驱动用例）。
+
+**验收矩阵**
+| 层 | 断言 |
+|---|---|
+| harness | keep/gap 数学：留白、最短段、最短静音、mergeGap、source-in/speed、空输入、单段、全静音 |
+| E2E | ffmpeg 生成"说话-静音-说话-静音"夹具 → smartcut → 导出时长/切点（±1 帧）；undo 恢复像素级工程 JSON |
+| agent-eval | 新用例或并入 E56–E59：模型调 `smartcut` → `frame` 复核首帧 |
+| 回归 | 190 的 VideoPro 块（字幕/关键帧/精剪）不回归 |
+
+**风险与回退**：阈值因素材而异——默认保守 + 全部可参数化；`preview` 先看不改；
+不做自动删词（文本级编辑下一版），避免误删整句。**依赖**：转写需语言包（已有
+TCC/包检查路径）；无转写时回退"仅静音检测"或明确报错。
+
+### 2. AI 自动重构 / Auto-reframe（P2 · 竖屏交付）
+
+**用户场景**：横屏素材一键出 9:16 竖屏，主体（人/产品）始终在画面内，不用手打
+关键帧。
+
+**现状依据**：Vision 前景蒙版只在 ImagePro 用（`ImageAICore.subjectMask`，
+`ImageAICore.swift:13-61`）；VideoPro 关键帧模型与渲染链路齐备
+（`TimelineCore.swift:186-277`、`VideoEditorStore.keyframedTransform`
+`VideoEditorStore.swift:2442-2462`）；**缺口**：无视频主体跟踪/自动重构（全仓无
+`autoreframe`/tracking；v0.8.89/0.8.90/0.8.91 连续顺延）。
+
+**设计契约**：`AutoReframeCore`（纯逻辑）：帧框 → 目标画布归一化 → 平滑
+（滑动窗口 + 最小位移阈值 + 速度限制）→ 关键帧序列（positionX/Y/scale）。
+命令 `autoreframe`：`clip`、`canvas`（16:9/9:16/1:1）、`smoothing`、`strength`；
+无主体：不写关键帧 + `Error: No subject found`。
+UI：检查器按钮 + 预览（前 3 秒）；可 undo。
+
+**实现拆解**：帧采样（`AVAssetImageGenerator`，复用 `VideoThumbnailCache` 的
+节奏，最多 60 帧/分钟）→ Vision（`VNGenerateForegroundInstanceMaskRequest`）→
+`AutoReframeCore` → `VideoEditorStore` 写关键帧。
+
+**验收**：harness 映射/平滑/钳制/无主体；E2E 合成"移动主体"视频导出竖屏，抽
+3 帧断言主体 bbox 在安全区；`/videopro/diag` 记录采样数与耗时（60s 素材 ≤ 8s）。
+
+**风险**：Vision 偶发丢帧——沿用上一帧框 + 平滑；无主体不写；这是"构图建议"，
+不覆盖用户手打关键帧（已有则要求确认）。
+
+## 六、ImagePro（专业 AI 图片编辑器）
+
+> 现状盘点（审计）：53 个 Swift 文件、17,566 行、**57 个命令动作**；图层/24 混合
+> 模式/蒙版/组/样式、选区/蒙版精修、画笔/修饰/液化、形状/文字、裁剪/透视/自由
+> 变换、调色（曲线/HSL/分离色调/渐变映射）、滤镜/LUT、PSD 导入（8/16-bit）、
+> 16-bit P3、`.desimage`、撤销/重做（像素预算）、批处理、动作录制回放。
+> **AI 现状**：Vision 主体/人脸/文档增强 + Core Image 放大——**没有生成式模型**。
+
+### 1. AI 抠图 / 蒙版工作台（P1 · 旗舰）
+
+**用户场景**：商品图/人像批量去背景出透明 PNG；主体选区一键变图层蒙版继续修。
+
+**现状依据**：内核已存在（`ImageAICore.subjectMask/cutout` `ImageAICore.swift:13-95`；
+命令 `cutout` `ImageEditorCommands.swift:308-330`；UI Remove Background
+`ImageEditorView.swift:267-278`），但都是**单张、手工**：没有"主体 → 图层蒙版"
+一步命令（`addMask` 只在图层面板 UI `ImageEditorLayersPanel.swift:423-438`）；
+批量回放明确跳过 cutout/portrait/等（`ImageActionReplay.swift:203-208`）；
+`autoEnhance` 只有文件工具、编辑器无入口（`capabilityActions`
+`ImageEditorCommands.swift:1794-1805` 无 `autoenhance`）；调整预设库有两套
+（编辑器写 `ImageAdjustPresetStore`，批量读 `ImageEditPresetStore`，后者无生产
+写入方 `BrowserToolProvider+Jobs.swift:389-395`）。
+
+**设计契约**
+- 命令 `mask`：`source=selection|subject|color|luminance`、`target=layerMask|newLayer`、
+  `feather/refine`；复用 `applyRefinedLayerMask/addRefinedLayer`
+  （`ImageEditorDocument.swift:902-935`）。
+- 批量：`batchEditImages` 增加 `cutout`（透明 PNG + manifest + 可选联系表），
+  走 `ImageBatchJobStore`（后台、取消、逐文件失败计数）；AI 动作不再静默跳过。
+- 编辑器动作 `enhance op=auto` + 工具栏/能力页入口；统一预设库（批量读编辑器那套）。
+- 三语、`editImage` 描述与桥同步（能力清单手工维护，漏加会被评估集抓）。
+
+**验收矩阵**
+| 层 | 断言 |
+|---|---|
+| harness | mask 合成边界（选区/蒙版/羽化）；预设库合并后序列化 |
+| E2E | `select subject → mask layerMask`：主体内 alpha=255 / 外 0；`lookImage mask` bbox 对齐；批量 N 张 → N 个透明 PNG + manifest；预设路径可用 |
+| 回归 | 150/300MP 大图、抠图单张、动作回放不回归 |
+
+**风险**：Vision 无主体 → `Error:` 不写蒙版；批量单文件失败不影响其他；
+16-bit 源在 mask 路径的位深按现有 8-bit 工作副本（已在审计中标注，UI 明示）。
+
+### 2. 大图安全收口（P2 · 可靠性）
+
+**用户场景**：打开/放大/改画布不会把内存打爆；超过阈值给明确确认/拒绝而不是
+卡死或 OOM。
+
+**现状依据**：`LargeImageGuard` 只覆盖打开/放置/新建三条交互路径；
+`resize`/`canvassize`/`enhance upscale` 与批量加载**绕过护栏**
+（`ImageEditorCommands.swift:382-406,820-860`、`ImageBatchEditStore.swift:65-68`、
+`ImageActionReplay.swift:373-390`）；200MP 实测 RSS 8.7GB
+（`LargeImagePolicy.swift:15-21`）；分块渲染原型已结论"不集成"
+（`docs/ROADMAP-0.8.91-PLAN.md:491-509`）。
+
+**设计契约**：所有改分辨率的入口统一走 `LargeImageGuard`（同一 confirm/reject
+sheet 与桥 `/image/large/pending|answer`）；`upscale` 超过阈值时降采样+分块放大
+（只在超阈值启用 `tools/tile-spike.swift` 的 `TiledCanvas`）；批量/回放加载前
+按文件头预检，超限跳过并记 manifest。
+
+**验收**：harness 覆盖"入口 × 阈值"矩阵；E2E 300MP 的 resize/upscale 被拒或
+降采样；200MP RSS 记录进 `/image/state`；现有 largeimage/history/batch 用例不回归。
+
+## 七、办公能力（表格 / PPT / 文档 / Markdown / PDF / 白板）
+
+> 现状盘点（审计）：PDF 最强（批注、AcroForm **文本**字段、页面旋转/删除/移动/
+> 抽取、检索、大纲、另存）；白板真编辑 + PNG/PDF/HTML/.board/Markdown 导出；
+> docx 可读可新建（textutil）但不能改；JSON 查看器可格式化/保存（带 .bak）。
+> **真 bug**：表格保存会写坏 .xlsx；**真缺口**：PPTX 无写出器、Markdown 无编辑器、
+> 白板 HTML 导出丢 flow/mindmap。
+
+### 1. 表格写出不丢数据（P0 · 数据完整性）
+
+**用户场景**：在 Desire 里直接改 .xlsx 单元格并保存；改错能回滚；不会因为"保存"
+把工作簿变成 CSV 文本。
+
+**现状依据**：`SpreadsheetViewerView.save()` 无分支地调用
+`SpreadsheetBuffer.csvText` 写回原文件（`SpreadsheetViewerView.swift:117-134`）：
+`.xlsx` 变 CSV 字节（损坏，只有 .bak 可救），`.tsv` 变逗号；切工作表 `load()`
+重置唯一 buffer（`:337-349`、`:83-113`）；`exportXLSX` 只写当前表值级
+（`:137-149`、`SpreadsheetXLSXWriter.swift:8-137`）；Agent `editDocument` 拒绝
+.xlsx（`BrowserToolProvider+DOMTools.swift:4374-4378`）。
+
+**设计契约**
+- `save()` 按源格式：csv→逗号、tsv→制表符、xlsx→工作簿写出器；永不把 CSV 写进
+  .xlsx；保留 .bak 与原子写。
+- 多 sheet 写出器：`workbook.xml` + `sheetN.xml`；**未编辑的 sheet/zip 部件原样
+  保留**（公式/样式不丢），编辑过的表按值写出并在状态栏明示"值级保存"。
+- 多 sheet buffer 缓存，切表不丢编辑；`exportXLSX` 写全部 sheet。
+- Agent `editDocument` 支持 .xlsx（同一写出器，值级；TSV 按制表符）。
+
+**验收矩阵**
+| 层 | 断言 |
+|---|---|
+| harness | 多表写→读回两表；TSV 序列化含 tab；未编辑 sheet 部件字节保留 |
+| E2E | 改表 1→切表 2→改→保存→重开两处都在；`unzip -t` 通过；`.tsv` 无逗号；`.bak` 存在 |
+| 回归 | CSV 编辑/导出、表格查看、Office 批量不回归 |
+
+**风险**：xlsx 对象模型只做"值 + 保留未编辑部件"，不解析公式/样式；编辑表的
+公式/样式会丢（UI 明示 + .bak 兜底）。**迁移**：无。
+
+### 2. 演示文稿工作台：从"能读"到"能写能编"（P1 · 旗舰）
+
+**用户场景**：让 Agent 把一份调研/周报直接做成可编辑的 10 页 .pptx；在应用里
+改标题/要点/备注再导出；把白板一键变成演示稿。
+
+**现状依据**：`PresentationReader`/`PresentationReaderCore` 能读标题/要点/备注并
+转 md/html/docx/rtf/pdf；`PresentationViewerView` 只读；`DocumentConvert.formats`
+不含 pptx，`convertPresentation` 只把 pptx 当**源**
+（`DocumentConvert.swift:22,56-99`）。全仓无 pptx 写出器（zip 打包模式可复用
+`SpreadsheetXLSXWriter`/`EbookEPUBExporter`）。
+
+**设计契约**
+- 纯逻辑 `PresentationWriter`（OOXML 最小子集：幻灯片顺序/标题/多级要点/备注；
+  Foundation-only 核心进 harness）；打包用临时目录 + `/usr/bin/zip`。
+- 编辑器：幻灯片列表 + 标题/要点/备注编辑 + 新增/删除/排序 + 导出 .pptx；
+  用自家 `PresentationReader` 回读互验。
+- Agent 工具 `exportPresentation`（Markdown outline / slide spec → pptx）+
+  查看器"导出 PPTX…"；白板"导出 PPTX"：note/table → 文本/表格页，
+  chart/mermaid/flow/mindmap/image → 逐块 PNG 页（`BoardRenderService`）。
+- 顺手修 `WhiteboardHTMLExport` 的 flow/mindmap 分支（同一导出面）。
+
+**验收矩阵**
+| 层 | 断言 |
+|---|---|
+| harness | writer → `PresentationReader` 回读：页数/顺序/标题/要点层级/备注逐项相等（中文/空备注/20+ 页） |
+| E2E | Agent 生成 5 页 → 回读 → 打开查看器；白板混合板导出 pptx 回读页序；`unzip` 内含 `ppt/presentation.xml`、`slideN.xml`、notes |
+| 手工 | PowerPoint/LibreOffice 打开（发版前一次） |
+
+**风险**：OOXML 子集不承诺主题/动画/复杂版式（工具描述明示）；同名不覆盖；
+写失败保留临时目录并报路径。
+
+### 3. Markdown 工作台（P2）
+
+**用户场景**：浏览器里直接新建/编辑 .md（笔记/README/发布稿），实时预览表格与
+图片，导出 PDF/docx。
+
+**现状依据**：`.md/.markdown` 路由到电子书阅读器（`BrowsingActions.swift:198-201`），
+只读；两个渲染器各缺一块——`MarkdownHTMLCore` 有图片无表格，
+`MarkdownRendererView` 有表格无图片；无编辑器类型（全仓无
+`MarkdownEditor`/`MarkdownPreview`）。
+
+**设计契约**：独立 `.md` 文档视图（源码编辑 + 实时预览 + 撤销 + 保存/.bak）；
+统一渲染（表格与图片都支持，电子书阅读器同引擎）；`convertDocument` 支持 md 源
+与 `md ↔ docx`（docx→md 用 Rust extractor，md→docx 用 `DocumentText`）；
+Agent `writeFile/editFile` 可写 md。
+
+**验收**：harness 表格/图片渲染与转义；E2E 打开含表格+图片的 .md → 编辑 → 保存 →
+重开断言；转 docx 回读标题/表格；电子书 md 阅读与聊天气泡表格不回归；10k 行
+输入主线程探针无卡顿。
+
+## 八、贯穿（可靠性与质量）
+
+- **发版日墙钟 ≤10 分钟**（第三次承接）：190 当前 **11:52**（v0.9.2 基线）；本轮
+  只做"条件等待"改造并**独立双跑**，目标 ≤10 分钟、191/191 两次；改动逐点登记
+  `tests/targeted.json`。
+- **可发现性**：新命令/工具全部进能力页、`editVideoPro`/`editImage` 描述、桥端点
+  描述；`tests/*-actions.py` 漂移检查与评估登记随实现更新。
+- **三语**：新 UI 文案 en/zh-Hans/zh-Hant 齐全（`check-localization-coverage.py`）。
+- **无障碍**：新按钮/滑杆/列表的 AX 标签与键盘路径；幻灯片列表、批量抠图、
+  智能剪辑卡片各做一次 AX 走查。
+- **性能预算**：Smart Cut 10 分钟素材 ≤2s（不含转写）；Auto-reframe 60s 素材
+  采样 ≤8s；PPTX 20 页写出 ≤2s；批量抠图单张 ≤1.5s；大图 guard 判定 O(1)。
+- **文档**：AGENTS 增补本轮约束（Smart Cut 的留白语义、PPTX 子集边界、xlsx
+  值级保存的明示、Markdown 统一渲染器）；`docs/OFFICE-SUPPORT.md` 校正
+  `editSpreadsheet` 旧名与 xlsx 编辑边界。
+
+## 统一验证矩阵
+
+| 主题项 | harness | 定向 E2E | agent-eval | 性能/回归 |
+|---|---|---|---|---|
+| ⑤-1 Smart Cut | SmartCutCore 表驱动 | 说话/静音夹具 + undo | 新动作调用 + `frame` 复核 | 10min ≤2s；VideoPro 块 |
+| ⑤-2 Auto-reframe | 框→关键帧/平滑 | 移动主体竖屏抽帧 | 可选 | 采样 ≤8s/60s |
+| ⑥-1 抠图工作台 | mask 合成 | subject→mask、批量 N 张 | `editImage` 能力清单 | 单张 ≤1.5s；大图不回归 |
+| ⑥-2 大图收口 | 入口×阈值矩阵 | 300MP resize/upscale | — | 200MP RSS |
+| ⑦-1 表格写出 | 多 sheet/TSV/部件保留 | 改两表→保存→重开 | `editDocument` xlsx | CSV/批量回归 |
+| ⑦-2 PPTX | writer↔reader 回读 | Agent 生成→回读；白板导出 | `exportPresentation` | 20 页 ≤2s；手工打开 |
+| ⑦-3 Markdown | 表格/图片渲染 | 编辑/保存/转 docx | 写 md | 10k 行输入 |
+| ①-1 地址栏下拉 | — | 注入输入+方向键→URL | — | 190 地址栏块 |
+| ③-1 DPP 同步 | 合并/校验 | 双实例 sync | — | 同步健康页 |
+| ②-1 审批作用域 | 作用域合并 | 双实例 sync + 审批生效 | 审批路径 | 历史不出站 |
+| ④-1 定时任务同步 | 时区/合并 | 双实例 sync + 调度 | — | 运行历史不出站 |
+
+## 批次与依赖（草案）
+
+1. **批 A（P0/旗舰先行）**：⑦-1 表格写出 → ⑤-1 Smart Cut。理由：数据完整性
+   优先；Smart Cut 依赖转写，链路独立。
+2. **批 B（办公写出）**：⑦-2 PPTX 写出/编辑 → 白板导出 PPTX（复用 writer）。
+   依赖 ⑦-1 的 zip 打包经验，但代码不耦合。
+3. **批 C（图片 AI）**：⑥-1 抠图/蒙版工作台 → ⑥-2 大图收口。
+4. **批 D（旧主题 + 竖屏）**：①-1 地址栏下拉、②-1 审批规则作用域、
+   ③-1 DPP 适配器同步、④-1 定时任务同步、⑤-2 Auto-reframe（可裁剪）。
+5. **批 E（文档面）**：⑦-3 Markdown 工作台（可裁剪）。
+6. **贯穿**：墙钟独立双跑（不与其他批混）。
+7. **收口**：CHANGELOG、What's New 0.9.3、本地化、AGENTS、全量闸门 + 发版。
+
+每批独立提交、独立构建；每项落地即在 `tests/targeted.json` 登记定向检查。
+
+## 发版闸门（沿用）
+
+- harness 全绿；190 全量 191/191（墙钟达标）；agent-eval 全绿；Release clean
+  零警告；perf-probe Release 7/7；release 冒烟；本地化三语；What's New
+  `--require 0.9.3`；每项独立提交。

@@ -713,6 +713,18 @@
           "timeout": 180
         }
       ]
+    },
+    "split-pair": {
+      "what": "分屏配对跨重启（v0.9.4 件 1-2）：分屏→退出→重启配对仍在；配对缺失降级单栏",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/split-pair-restore-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

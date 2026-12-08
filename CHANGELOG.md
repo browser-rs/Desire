@@ -1,3 +1,9 @@
+## [Unreleased]
+### Added
+
+- Split view now survives a relaunch: the window session stores its split partner tab ID and restores the pair only when both tabs come back (old sessions without the field decode unchanged; a missing or incognito partner silently falls back to a single pane).
+
+
 ## [v0.9.3] - 2026-12-08
 ### Changed
 

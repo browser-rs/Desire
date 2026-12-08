@@ -1169,6 +1169,16 @@ class TabManager: ObservableObject {
 
         selectedIndex = selectedIdx
 
+        // 分屏配对恢复（v0.9.4 件 1-2）：只在配对的标签确实恢复出来、
+        // 且不是当前选中标签时生效；否则静默降级为单栏（旧会话没有这个键）。
+        if let partnerID = session.splitPartnerTabID,
+           partnerID != tabs[selectedIdx].id,
+           tabs.contains(where: { $0.id == partnerID }) {
+            splitPartnerID = partnerID
+        } else {
+            splitPartnerID = nil
+        }
+
         // 恢复期度量落账（批 1A）：sinceLaunch 累计 + last 覆盖。
         var audit = RestoreAudit()
         audit.runs = 1
@@ -1256,6 +1266,9 @@ struct SavedSession: Codable {
     let tabs: [SavedTab]
     let selectedIndex: Int
     let profileID: UUID?
+    /// 分屏配对（v0.9.4 件 1-2）：只在双方都随会话保存时写入。
+    /// 旧文件缺键 → nil（不恢复分屏），解码安全。
+    var splitPartnerTabID: UUID? = nil
 }
 
 /// Process-wide owner of tab-session persistence.
@@ -1399,7 +1412,9 @@ final class TabSessionCoordinator {
             DiskStore.remove(key: key)
             return
         }
-        let session = SavedSession(tabs: savedTabs, selectedIndex: manager.selectedIndex, profileID: manager.profileID)
+        let session = SavedSession(tabs: savedTabs, selectedIndex: manager.selectedIndex,
+                                   profileID: manager.profileID,
+                                   splitPartnerTabID: manager.splitPartnerID)
         // 会话快照带上一份备份（v0.8.49 批 1）：主文件损坏时回退 .bak。
         DiskStore.saveWithBackup(session, key: key)
     }
@@ -1515,7 +1530,8 @@ final class TabSessionCoordinator {
         let title = windowTitle.isEmpty ? fallbackTitle : windowTitle
         let session = SavedSession(tabs: savedTabs,
                                    selectedIndex: manager.selectedIndex,
-                                   profileID: manager.profileID)
+                                   profileID: manager.profileID,
+                                   splitPartnerTabID: manager.splitPartnerID)
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(1.5))
             guard let self, !self.isTerminating else { return }

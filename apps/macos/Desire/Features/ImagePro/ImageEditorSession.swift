@@ -81,6 +81,12 @@ final class ImageEditorSession: ObservableObject {
     @Published var textMaxWidth: Double = 0
     @Published var textTracking: Double = 0
     @Published var textVertical: Bool = false
+    /// 路径文字（v0.9.4 件 6-2）：附着的形状层与排布参数。
+    @Published var textPathLayerID: UUID?
+    @Published var textPathStartAngle: Double = -90
+    @Published var textPathClockwise: Bool = true
+    @Published var textPathOffset: Double = 0
+    @Published var textPathRadiusPadding: Double = 0
     @Published var textStrokeWidth: CGFloat = 0
     @Published var textStrokeColor: Color = .black
     @Published var textShadow = false

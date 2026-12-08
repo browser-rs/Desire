@@ -786,6 +786,22 @@ struct ImageEditorView: View {
         Task { @MainActor in await LargeImageGuard.place(from: url, into: document) }
     }
 
+    /// 可作文字路径的形状层（椭圆/矩形；线/箭头不参与）。
+    private var pathShapeLayers: [ImageEditorLayer] {
+        document.layers.filter { layer in
+            guard let kind = layer.shapeSpec?.kind else { return false }
+            return kind == "ellipse" || kind == "rectangle" || kind == "circle"
+        }
+    }
+
+    private var pathLayerName: String {
+        guard let id = session.textPathLayerID,
+              let layer = document.layers.first(where: { $0.id == id }) else {
+            return String(localized: "Path: None")
+        }
+        return layer.name
+    }
+
     private var textOptions: some View {
         HStack(spacing: 10) {
             Menu {
@@ -833,6 +849,23 @@ struct ImageEditorView: View {
                 .toggleStyle(.checkbox)
                 .font(.system(size: 10.5))
                 .fixedSize()
+
+            Menu {
+                Button(String(localized: "None")) { session.textPathLayerID = nil }
+                Divider()
+                ForEach(pathShapeLayers) { layer in
+                    Button(layer.name) { session.textPathLayerID = layer.id }
+                }
+                if pathShapeLayers.isEmpty {
+                    Text(String(localized: "Draw an ellipse or rectangle first"))
+                }
+            } label: {
+                Label(pathLayerName, systemImage: "circle.dashed")
+                    .font(.system(size: 10.5))
+            }
+            .menuStyle(.borderlessButton)
+            .frame(width: 110)
+            .help(String(localized: "Attach text to a shape path"))
 
             HStack(spacing: 2) {
                 alignmentButton("text.alignleft", value: "left",
@@ -896,9 +929,43 @@ struct ImageEditorView: View {
                     .frame(width: 30)
                     .disabled(!session.textBackground)
             }
+            Divider()
+            Text(String(localized: "Path Text"))
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(.secondary)
+            pathOptionRow(String(localized: "Start Angle"),
+                          value: $session.textPathStartAngle, range: -180...180)
+            pathOptionRow(String(localized: "Offset"),
+                          value: $session.textPathOffset, range: -200...200)
+            pathOptionRow(String(localized: "Radius Padding"),
+                          value: $session.textPathRadiusPadding, range: -50...100)
+            Toggle(String(localized: "Clockwise"), isOn: $session.textPathClockwise)
+                .toggleStyle(.checkbox)
+                .font(.system(size: 10.5))
+            Text(String(localized: "Pick a shape in the Path menu; text wraps along its outline. Too-long text is truncated."))
+                .font(.system(size: 9.5))
+                .foregroundStyle(.tertiary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(12)
         .frame(width: 280)
+    }
+
+    private func pathOptionRow(_ title: String, value: Binding<Double>,
+                               range: ClosedRange<Double>) -> some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.system(size: 10.5))
+                .foregroundStyle(.secondary)
+                .frame(width: 80, alignment: .leading)
+            Slider(value: value, in: range)
+                .controlSize(.mini)
+                .disabled(session.textPathLayerID == nil)
+            Text(verbatim: String(format: "%.0f", value.wrappedValue))
+                .font(.system(size: 9.5, design: .monospaced))
+                .foregroundStyle(.tertiary)
+                .frame(width: 34, alignment: .trailing)
+        }
     }
 
     private func alignmentButton(_ symbol: String, value: String, help: String) -> some View {

@@ -16,6 +16,8 @@
 - **作业面板可搜索与批量取消**：头部搜索框按标题/详情/错误/回执过滤，活动命令行作业带勾选框，Cancel Selected 批量取消并逐条回执；桥新增 `GET /jobs?q=` 与 `POST /jobs/cancel {ids:[…]}`（单 id 保持旧回执）。
 - **选区改写可以直接写回页面**：在 contenteditable、textarea 或文本输入框里选中一段文字，划词条多出「改写」——预设（更短/更正式/更口语/润色）或自由要求流式预览，点“应用到页面”才以纯文本替换原片段，卡片可一键撤销（同一页面会话内）。密码/邮箱/支付/验证码/只读/`data-desire-no-edit` 一律拒绝，应用与撤销前都会复核元素、选中文本与前后指纹，页面脚本改动过就放弃；React 等受控输入把值还原时会提示该页不支持。桥新增 `/selection/rewrite`（可 `applyText` 直通、`anchor` 复用预览锚点）与 `/selection/undo`。
 - **Crew 运行账本与中断续跑**：每次 crew 的目标、子任务状态/依赖/摘要/用量落盘（最多保留最近 5 次）。进程退出/崩溃时还在跑的任务在下次启动标成 interrupted，不自动重跑；面板顶部出现“上次 crew”卡（Resume 需确认，只重跑未开始/被中断且依赖就绪的任务，已完成任务绝不重跑，failed/cancelled 及其后继跳过并注明），桥新增 `GET /crew/history` 与 `POST /crew/resume`（续跑仍走原 worker 工具面与审批链）。
+- **ImagePro 路径文字**：文字可附着到已有椭圆/圆或矩形（含圆角）形状层，沿轮廓逐字旋转排布（起始角度、顺时针、沿线偏移、半径外扩可调），CJK 按字宽、超长按路径截断；形状被编辑时文字跟着重渲染，形状删除/合并后回退为普通锚点文字。形状层选择在文字选项栏的 Path 菜单，参数在样式弹层；规格随 `.desimage` 工程保存。命令 `text` 接受 `pathLayer/pathStartAngle/pathClockwise/pathOffset/pathPadding`，状态里新增 `pathText`。
+
 
 
 

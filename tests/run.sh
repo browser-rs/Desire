@@ -459,6 +459,7 @@ SOURCES=(
   apps/ios/DesireRemote/RemoteAccountModels.swift
   apps/macos/Desire/Features/Browsing/MediaEngagementCore.swift
   apps/macos/Desire/Features/ImagePro/ImageEditPipelineCore.swift
+  apps/macos/Desire/Features/ImagePro/ImagePathTextCore.swift
   apps/macos/Desire/Features/ImagePro/ImageCanvasGeometry.swift
   apps/macos/Desire/Features/Browsing/CubeLUTCore.swift
   apps/macos/Desire/Features/ImagePro/ImageAICore.swift

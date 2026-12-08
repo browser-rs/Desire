@@ -444,10 +444,11 @@ final class ImageEditorDocument: ObservableObject {
     @discardableResult
     func addTextLayer(spec: ImageTextSpec) -> UUID? {
         let trimmed = spec.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var newSpec = resolvedPathSpec(spec)
         guard !trimmed.isEmpty,
-              let rendered = ImageEditorRaster.renderTextLayer(spec, canvasSize: canvasSize)
+              let rendered = ImageEditorRaster.renderTextLayer(newSpec,
+                                                               canvasSize: canvasSize)
         else { return nil }
-        var newSpec = spec
         if let box = ImageEditorRaster.maskBounds(rendered) {
             newSpec.inkBoxX = Double(box.minX)
             newSpec.inkBoxY = Double(box.minY)
@@ -515,6 +516,7 @@ final class ImageEditorDocument: ObservableObject {
                                               format: pixelFormat) else { return false }
         bitmaps[id] = rendered
         layers[index].shapeSpec = spec
+        refreshPathTextLayers(shapeID: id)
         compositeCache = nil
         commit()
         return true
@@ -602,6 +604,71 @@ final class ImageEditorDocument: ObservableObject {
         revision += 1
     }
 
+    /// 路径文字（v0.9.4 件 6-2）：形状层 → 几何快照。形状不存在/不是椭圆或
+    /// 矩形时清掉附着，文字回退锚点（渲染层无需再查图层）。
+    private func resolvedPathSpec(_ spec: ImageTextSpec) -> ImageTextSpec {
+        var out = spec
+        guard let layerID = spec.pathLayerID else {
+            out.pathGeometry = nil
+            return out
+        }
+        if let shape = layers.first(where: { $0.id == layerID })?.shapeSpec,
+           let geometry = ImagePathGeometry(shape: shape) {
+            out.pathGeometry = geometry
+        } else {
+            out.pathLayerID = nil
+            out.pathGeometry = nil
+        }
+        return out
+    }
+
+    /// 形状规格变化后，重渲染附着在它上面的文字层（文字随形状走）。
+    private func refreshPathTextLayers(shapeID: UUID) {
+        guard let shape = layers.first(where: { $0.id == shapeID })?.shapeSpec else { return }
+        for index in layers.indices {
+            guard var spec = layers[index].textSpec,
+                  spec.pathLayerID == shapeID else { continue }
+            if let geometry = ImagePathGeometry(shape: shape) {
+                spec.pathGeometry = geometry
+            } else {
+                spec.pathLayerID = nil
+                spec.pathGeometry = nil
+            }
+            if let rendered = ImageEditorRaster.renderTextLayer(spec,
+                                                                canvasSize: canvasSize) {
+                bitmaps[layers[index].id] = rendered
+                if let box = ImageEditorRaster.maskBounds(rendered) {
+                    spec.inkBoxX = Double(box.minX)
+                    spec.inkBoxY = Double(box.minY)
+                    spec.inkBoxW = Double(box.width)
+                    spec.inkBoxH = Double(box.height)
+                }
+            }
+            layers[index].textSpec = spec
+        }
+    }
+
+    /// 形状层被删除/合并后，附着的文字回退为锚点文字。
+    private func detachPathTextLayers(shapeID: UUID) {
+        for index in layers.indices {
+            guard var spec = layers[index].textSpec,
+                  spec.pathLayerID == shapeID else { continue }
+            spec.pathLayerID = nil
+            spec.pathGeometry = nil
+            if let rendered = ImageEditorRaster.renderTextLayer(spec,
+                                                                canvasSize: canvasSize) {
+                bitmaps[layers[index].id] = rendered
+                if let box = ImageEditorRaster.maskBounds(rendered) {
+                    spec.inkBoxX = Double(box.minX)
+                    spec.inkBoxY = Double(box.minY)
+                    spec.inkBoxW = Double(box.width)
+                    spec.inkBoxH = Double(box.height)
+                }
+            }
+            layers[index].textSpec = spec
+        }
+    }
+
     /// 重编辑文字层：位图按新规格重渲染；offset/scale/rotation 保留
     /// （几何不动 = 视觉位置不变）。空文本由调用方决定（UI 删层）。
     @discardableResult
@@ -609,10 +676,11 @@ final class ImageEditorDocument: ObservableObject {
         guard let index = layers.firstIndex(where: { $0.id == id }),
               layers[index].textSpec != nil, !layers[index].isLocked else { return false }
         let trimmed = spec.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var newSpec = resolvedPathSpec(spec)
         guard !trimmed.isEmpty,
-              let rendered = ImageEditorRaster.renderTextLayer(spec, canvasSize: canvasSize)
+              let rendered = ImageEditorRaster.renderTextLayer(newSpec,
+                                                               canvasSize: canvasSize)
         else { return false }
-        var newSpec = spec
         if let box = ImageEditorRaster.maskBounds(rendered) {
             newSpec.inkBoxX = Double(box.minX)
             newSpec.inkBoxY = Double(box.minY)
@@ -686,6 +754,7 @@ final class ImageEditorDocument: ObservableObject {
         let removed = layers.remove(at: index)
         bitmaps[removed.id] = nil
         masks[removed.id] = nil
+        detachPathTextLayers(shapeID: removed.id)
         // 删除组内最后一员时解散该组（空组无意义）
         if let gid = removed.groupID,
            !layers.contains(where: { $0.groupID == gid }) {
@@ -1005,6 +1074,7 @@ final class ImageEditorDocument: ObservableObject {
         bitmaps[layers[index - 1].id] = merged
         let removed = layers.remove(at: index)
         bitmaps[removed.id] = nil
+        detachPathTextLayers(shapeID: removed.id)
         activeLayerID = layers[index - 1].id
         compositeCache = nil
         commit()

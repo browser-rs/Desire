@@ -153,6 +153,14 @@ nonisolated struct ImageTextSpec: Codable, Equatable, Sendable {
     var tracking: Double = 0
     /// 竖排（CJK 逐字一列；v0.8.88）。
     var vertical: Bool = false
+    /// 路径文字（v0.9.4 件 6-2）：附着的形状层 id 与解析后的几何快照。
+    /// 形状被编辑/删除时由文档同步更新/清空；geometry 缺失回退锚点文字。
+    var pathLayerID: UUID?
+    var pathGeometry: ImagePathGeometry?
+    var pathStartAngle: Double = -90
+    var pathClockwise: Bool = true
+    var pathOffset: Double = 0
+    var pathRadiusPadding: Double = 0
     /// 渲染后的文字包围盒（图层像素；提交/重渲染时扫描一次，命中测试用，
     /// 避免每次点击全图扫描）。
     var inkBoxX: Double = 0
@@ -183,6 +191,12 @@ nonisolated extension ImageTextSpec {
         maxWidth = try container.decodeIfPresent(Double.self, forKey: .maxWidth) ?? 0
         tracking = try container.decodeIfPresent(Double.self, forKey: .tracking) ?? 0
         vertical = try container.decodeIfPresent(Bool.self, forKey: .vertical) ?? false
+        pathLayerID = try container.decodeIfPresent(UUID.self, forKey: .pathLayerID)
+        pathGeometry = try container.decodeIfPresent(ImagePathGeometry.self, forKey: .pathGeometry)
+        pathStartAngle = try container.decodeIfPresent(Double.self, forKey: .pathStartAngle) ?? -90
+        pathClockwise = try container.decodeIfPresent(Bool.self, forKey: .pathClockwise) ?? true
+        pathOffset = try container.decodeIfPresent(Double.self, forKey: .pathOffset) ?? 0
+        pathRadiusPadding = try container.decodeIfPresent(Double.self, forKey: .pathRadiusPadding) ?? 0
         inkBoxX = try container.decodeIfPresent(Double.self, forKey: .inkBoxX) ?? 0
         inkBoxY = try container.decodeIfPresent(Double.self, forKey: .inkBoxY) ?? 0
         inkBoxW = try container.decodeIfPresent(Double.self, forKey: .inkBoxW) ?? 0

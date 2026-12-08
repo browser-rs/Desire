@@ -8556,6 +8556,85 @@ func testImageEditPipelineCore() {
 }
 testImageEditPipelineCore()
 
+func testImagePathTextCore() {
+    let circle = ImagePathGeometry(kind: "ellipse", x: 0, y: 0, width: 200, height: 200)
+    let perimeter = ImagePathTextCore.perimeter(circle)
+    check("路径文字：圆周长 ≈ 2πr", abs(perimeter - 628.3) < 8)
+    let top = ImagePathTextCore.layout(
+        characters: ["A", "B"], widths: [10, 10], geometry: circle,
+        startAngleDegrees: -90, clockwise: true, offset: 0, radiusPadding: 0)
+    check("路径文字：两字都放下", top.placements.count == 2 && !top.truncated)
+    if let first = top.placements.first, let second = top.placements.last {
+        check("路径文字：起点在顶部", abs(first.x - 100) < 8 && abs(first.y) < 4)
+        check("路径文字：顺时针第二字在右侧", second.x > first.x && second.y >= first.y - 1
+              && abs(second.angle) < 0.4)
+    }
+    let reversed = ImagePathTextCore.layout(
+        characters: ["A", "B"], widths: [10, 10], geometry: circle,
+        startAngleDegrees: -90, clockwise: false, offset: 0, radiusPadding: 0)
+    if let first = reversed.placements.first, let second = reversed.placements.last {
+        check("路径文字：逆时针第二字在左侧", second.x < first.x)
+        check("路径文字：逆时针字形翻转", abs(abs(second.angle) - .pi) < 0.4)
+    } else {
+        check("路径文字：逆时针两字", false)
+    }
+    let padded = ImagePathTextCore.layout(
+        characters: ["A"], widths: [10], geometry: circle,
+        startAngleDegrees: -90, clockwise: true, offset: 0, radiusPadding: 12)
+    check("路径文字：半径外扩", abs((padded.placements.first?.y ?? 0) + 12) < 2)
+    let offset = ImagePathTextCore.layout(
+        characters: ["A"], widths: [10], geometry: circle,
+        startAngleDegrees: -90, clockwise: true, offset: 314, radiusPadding: 0)
+    check("路径文字：偏移半圈到另一侧", offset.placements.first.map {
+        abs($0.x - 100) < 8 && abs($0.y - 200) < 8
+    } ?? false)
+    let tooLong = ImagePathTextCore.layout(
+        characters: ["A", "B"], widths: [400, 400], geometry: circle,
+        startAngleDegrees: -90, clockwise: true, offset: 0, radiusPadding: 0)
+    check("路径文字：超长截断", tooLong.truncated && tooLong.placements.count == 1)
+
+    let rect = ImagePathGeometry(kind: "rectangle", x: 0, y: 0, width: 100, height: 60)
+    check("路径文字：直角矩形周长", abs(ImagePathTextCore.perimeter(rect) - 320) < 2)
+    let rounded = ImagePathGeometry(kind: "rectangle", x: 0, y: 0, width: 100,
+                                    height: 60, cornerRadius: 10)
+    check("路径文字：圆角矩形周长更短",
+          ImagePathTextCore.perimeter(rounded) < 320 - 10)
+    let right = ImagePathTextCore.layout(
+        characters: ["A"], widths: [10], geometry: circle,
+        startAngleDegrees: 0, clockwise: true, offset: 0, radiusPadding: 0)
+    check("路径文字：0° 起点在右侧", right.placements.first.map {
+        abs($0.x - 200) < 6 && abs($0.y - 100) < 6
+    } ?? false)
+
+    let ellipseShape = ImageShapeSpec(kind: "ellipse", fromX: 10, fromY: 20,
+                                      toX: 110, toY: 80)
+    check("路径文字：椭圆形状可附着",
+          ImagePathGeometry(shape: ellipseShape)?.kind == "ellipse")
+    let lineShape = ImageShapeSpec(kind: "line", fromX: 10, fromY: 20,
+                                   toX: 110, toY: 20)
+    check("路径文字：线/箭头不可附着", ImagePathGeometry(shape: lineShape) == nil)
+    let tiny = ImageShapeSpec(kind: "ellipse", fromX: 0, fromY: 0, toX: 2, toY: 2)
+    check("路径文字：过小形状拒绝", ImagePathGeometry(shape: tiny) == nil)
+
+    var spec = ImageTextSpec(text: "ARC", anchorX: 20, anchorY: 20)
+    spec.pathLayerID = UUID()
+    spec.pathGeometry = circle
+    spec.pathStartAngle = -45
+    spec.pathClockwise = false
+    spec.pathOffset = 12
+    spec.pathRadiusPadding = 6
+    let decoded = try? JSONDecoder().decode(
+        ImageTextSpec.self, from: JSONEncoder().encode(spec))
+    check("路径文字：规格 Codable 往返", decoded == spec)
+    let legacy = #"{"text":"A","anchorX":1,"anchorY":2}"#.data(using: .utf8)!
+    let old = try? JSONDecoder().decode(ImageTextSpec.self, from: legacy)
+    check("路径文字：旧规格缺键仍可解码",
+          old?.text == "A" && old?.pathGeometry == nil
+          && old?.pathStartAngle == -90 && old?.pathClockwise == true)
+}
+
+testImagePathTextCore()
+
 func testImageGeometryPipeline() {
     var pipeline = ImageEditPipeline()
     _ = pipeline.append(.geometry(.rotate90cw))

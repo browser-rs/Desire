@@ -1520,6 +1520,21 @@ enum ImageEditorCommands {
         if let v = Self.number(body["maxWidth"]) { spec.maxWidth = v }
         if let v = Self.number(body["tracking"]) { spec.tracking = v }
         if let v = body["vertical"] as? Bool { spec.vertical = v }
+        // 路径文字（v0.9.4 件 6-2）：pathLayer = 形状层 id；空串 = 解开附着。
+        if let raw = body["pathLayer"] as? String {
+            if raw.isEmpty {
+                spec.pathLayerID = nil
+                spec.pathGeometry = nil
+            } else if let id = UUID(uuidString: raw) {
+                spec.pathLayerID = id
+            } else {
+                return ["error": "pathLayer must be a layer id"]
+            }
+        }
+        if let v = Self.number(body["pathStartAngle"]) { spec.pathStartAngle = v }
+        if let v = body["pathClockwise"] as? Bool { spec.pathClockwise = v }
+        if let v = Self.number(body["pathOffset"]) { spec.pathOffset = v }
+        if let v = Self.number(body["pathPadding"]) { spec.pathRadiusPadding = v }
         if let v = Self.number(body["strokeWidth"]) { spec.strokeWidth = v }
         if let v = body["strokeColor"] as? String { spec.strokeColorHex = v }
         if let v = body["shadow"] as? Bool { spec.shadow = v }
@@ -1821,6 +1836,7 @@ enum ImageEditorCommands {
                 "blend": layer.blend.rawValue,
                 "active": layer.id == document.activeLayerID,
                 "text": layer.textSpec != nil,
+                "pathText": layer.textSpec?.pathGeometry != nil,
                 "style": layer.style?.isActive ?? false,
                 "adjust": layer.adjust?.isNeutral == false,
                 "filter": (layer.filter != nil && layer.filter != ImageFilterPreset.none)

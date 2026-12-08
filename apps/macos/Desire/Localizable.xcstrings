@@ -132643,6 +132643,134 @@
           }
         }
       }
+    },
+    "Draw an ellipse or rectangle first":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"先画一个椭圆或矩形"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"先畫一個橢圓或矩形"
+          }
+        }
+      }
+    },
+    "Attach text to a shape path":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"把文字附着到形状路径"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"把文字附加到形狀路徑"
+          }
+        }
+      }
+    },
+    "Path: None":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"路径：无"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"路徑：無"
+          }
+        }
+      }
+    },
+    "Path Text":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"路径文字"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"路徑文字"
+          }
+        }
+      }
+    },
+    "Start Angle":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"起始角度"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"起始角度"
+          }
+        }
+      }
+    },
+    "Radius Padding":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"半径间距"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"半徑間距"
+          }
+        }
+      }
+    },
+    "Clockwise":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"顺时针"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"順時針"
+          }
+        }
+      }
+    },
+    "Pick a shape in the Path menu; text wraps along its outline. Too-long text is truncated.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"选一个形状后文字沿轮廓排布；超长会截断。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"選一個形狀後文字沿輪廓排列；過長會截斷。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

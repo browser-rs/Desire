@@ -1111,10 +1111,73 @@ nonisolated enum ImageEditorRaster {
     }
 
     /// 在画布尺寸的透明位图上渲染文字（= 文字层位图）。
+    /// 有路径几何且形状仍在时逐字沿弧排布；否则保持锚点文字。
     static func renderTextLayer(_ spec: ImageTextSpec, canvasSize: CGSize) -> CGImage? {
         guard let base = transparent(size: canvasSize) else { return nil }
+        if let geometry = spec.pathGeometry {
+            return drawPathText(base, text: spec.text, geometry: geometry,
+                                style: textStyle(from: spec),
+                                startAngle: spec.pathStartAngle,
+                                clockwise: spec.pathClockwise,
+                                offset: spec.pathOffset,
+                                radiusPadding: spec.pathRadiusPadding)
+        }
         return drawText(base, text: spec.text, at: spec.anchor,
                         style: textStyle(from: spec), contentOffset: .zero)
+    }
+
+    /// 路径文字：每个字符按路径切线旋转后绘制，逐字居中于弧长位置。
+    /// 超长截断（不换行）；竖排与路径同时给出时以路径为准。
+    static func drawPathText(_ base: CGImage, text: String,
+                             geometry: ImagePathGeometry, style: TextStyle,
+                             startAngle: Double, clockwise: Bool,
+                             offset: Double, radiusPadding: Double) -> CGImage? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let ctx = drawingContext(base) else { return base }
+        let fontSize = max(4, style.fontSize)
+        let font = style.fontName.flatMap { NSFont(name: $0, size: fontSize) }
+            ?? NSFont.systemFont(ofSize: fontSize, weight: style.nsWeight())
+        var attributes: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: NSColor(cgColor: style.color) ?? .white,
+        ]
+        if style.tracking != 0 { attributes[.kern] = style.tracking }
+        if style.strokeWidth > 0 {
+            attributes[.strokeWidth] = -(style.strokeWidth / fontSize * 100)
+            attributes[.strokeColor] = NSColor(cgColor: style.strokeColor) ?? .black
+        }
+        if style.shadow {
+            let shadow = NSShadow()
+            shadow.shadowColor = NSColor(cgColor: style.shadowColor) ?? .black
+            shadow.shadowBlurRadius = max(1, fontSize * 0.08)
+            shadow.shadowOffset = NSSize(width: 0, height: -max(1, fontSize * 0.06))
+            attributes[.shadow] = shadow
+        }
+        let characters = trimmed.filter { !$0.isNewline }.map(String.init)
+        let widths = characters.map { character in
+            Double((character as NSString).size(withAttributes: [
+                .font: font, .kern: style.tracking,
+            ]).width)
+        }
+        let (placements, _) = ImagePathTextCore.layout(
+            characters: characters, widths: widths, geometry: geometry,
+            startAngleDegrees: startAngle, clockwise: clockwise,
+            offset: offset, radiusPadding: radiusPadding)
+        guard !placements.isEmpty else { return base }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: true)
+        for placement in placements {
+            let attributed = NSAttributedString(string: placement.character,
+                                                attributes: attributes)
+            let size = attributed.size()
+            ctx.saveGState()
+            ctx.translateBy(x: CGFloat(placement.x), y: CGFloat(placement.y))
+            ctx.rotate(by: CGFloat(placement.angle))
+            attributed.draw(at: CGPoint(x: -size.width / 2, y: -size.height / 2))
+            ctx.restoreGState()
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        return ctx.makeImage()
     }
 
     static func maskBounds(_ mask: CGImage) -> CGRect? {

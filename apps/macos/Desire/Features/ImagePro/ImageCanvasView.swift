@@ -1418,6 +1418,11 @@ struct ImageCanvasView: View {
         spec.strokeColorHex = ImageEditorRaster.hexString(
             from: ImageEditorRaster.color(from: NSColor(session.textStrokeColor)))
         spec.shadow = session.textShadow
+        spec.pathLayerID = session.textPathLayerID
+        spec.pathStartAngle = session.textPathStartAngle
+        spec.pathClockwise = session.textPathClockwise
+        spec.pathOffset = session.textPathOffset
+        spec.pathRadiusPadding = session.textPathRadiusPadding
         if session.textBackground {
             spec.backgroundHex = ImageEditorRaster.hexString(
                 from: ImageEditorRaster.color(from: NSColor(session.textBackgroundColor)))
@@ -1439,6 +1444,14 @@ struct ImageCanvasView: View {
         }
         session.textAlignment = spec.alignment
         session.textLineSpacing = spec.lineSpacing
+        session.textMaxWidth = spec.maxWidth
+        session.textTracking = spec.tracking
+        session.textVertical = spec.vertical
+        session.textPathLayerID = spec.pathLayerID
+        session.textPathStartAngle = spec.pathStartAngle
+        session.textPathClockwise = spec.pathClockwise
+        session.textPathOffset = spec.pathOffset
+        session.textPathRadiusPadding = spec.pathRadiusPadding
         session.textStrokeWidth = CGFloat(spec.strokeWidth)
         if let c = ImageEditorRaster.color(from: spec.strokeColorHex) {
             session.textStrokeColor = Color(nsColor: NSColor(cgColor: c) ?? .black)

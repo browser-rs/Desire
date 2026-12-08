@@ -406,6 +406,50 @@ def section_tools():
     check(S, "文字：新建文字图层", len(st["layers"]) == 2 and st["layers"][-1]["text"] is True,
           f"layers={[(l['name'], l['text']) for l in st['layers']]}")
 
+    # 路径文字（v0.9.4 件 6-2）：文字附着椭圆 → 隐藏形状导出，墨迹只出现在弧顶。
+    path_fixture = make_fixture("t_path.png", pattern="solid", color="#FFFFFF",
+                                w=800, h=600)
+    open_editor(path_fixture)
+    edit(path_fixture, action="shape", kind="ellipse",
+         **{"from": [150, 100], "to": [650, 500]}, stroke="#FF0000", width=2)
+    st = state_of(path_fixture)
+    shape_id = next((l["id"] for l in st["layers"] if l.get("shape")), "")
+    check(S, "路径文字：椭圆形状层存在", bool(shape_id), str(st["layers"]))
+    edit(path_fixture, action="text", text="ARC", at=[20, 20], size=48,
+         color="#000000", pathLayer=shape_id)
+    st = state_of(path_fixture)
+    check(S, "路径文字：文字附着到形状",
+          bool(st["layers"][-1].get("pathText")), str(st["layers"][-1]))
+    edit(path_fixture, action="layer", op="select", id=shape_id)
+    edit(path_fixture, action="layer", op="visible", visible=False)
+    save(path_fixture)
+    box = probe("bbox", str(path_fixture), "--mode", "ink", "--bg", "#FFFFFF")
+    check(S, "路径文字：墨迹在弧顶而不是锚点",
+          not box.get("empty") and 200 <= int(box.get("x", 0)) <= 600
+          and 50 <= int(box.get("y", 9999)) <= 230
+          and int(box.get("h", 9999)) < 240, str(box))
+    bottom = pixel(path_fixture, 400, 500)
+    check(S, "路径文字：短文本不到弧底",
+          bool(bottom) and bottom[0] > 240 and bottom[1] > 240 and bottom[2] > 240,
+          str(bottom))
+
+    fallback_fixture = make_fixture("t_path_fallback.png", pattern="solid",
+                                    color="#FFFFFF", w=800, h=600)
+    open_editor(fallback_fixture)
+    edit(fallback_fixture, action="shape", kind="ellipse",
+         **{"from": [150, 100], "to": [650, 500]}, stroke="#FF0000", width=2)
+    st = state_of(fallback_fixture)
+    shape_id = next((l["id"] for l in st["layers"] if l.get("shape")), "")
+    edit(fallback_fixture, action="text", text="FALLBACK", at=[40, 40], size=36,
+         color="#000000", pathLayer=shape_id)
+    edit(fallback_fixture, action="layer", op="select", id=shape_id)
+    edit(fallback_fixture, action="layer", op="delete")
+    save(fallback_fixture)
+    fallback_box = probe("bbox", str(fallback_fixture), "--mode", "ink", "--bg", "#FFFFFF")
+    check(S, "路径文字：形状删除后回退锚点",
+          not fallback_box.get("empty") and int(fallback_box.get("x", 9999)) < 120
+          and int(fallback_box.get("y", 9999)) < 140, str(fallback_box))
+
     adj_fixture = make_fixture("t_adj.png", pattern="blocks")
     open_editor(adj_fixture)
     edit(adj_fixture, action="adjust", exposure=-1.5)

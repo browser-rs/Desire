@@ -670,6 +670,13 @@ struct ImageEditorView: View {
                     Text(String(localized: "⇧ add · ⌥ subtract · ⇧⌥ intersect"))
                         .font(.system(size: 10))
                         .foregroundStyle(.tertiary)
+                case .perspective:
+                    Text(String(localized: "Drag the four corners, then Apply (⏎)"))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.tertiary)
+                    Text(String(localized: "Auto Detect uses Vision on the current composite"))
+                        .font(.system(size: 10))
+                        .foregroundStyle(.tertiary)
                 case .move:
                     moveOptions
                 case .hand:

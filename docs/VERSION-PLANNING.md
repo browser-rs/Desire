@@ -111,7 +111,8 @@
 - **纯逻辑**：能抽的抽成 Foundation-only 文件进 `tests/run.sh`（新增文件同步加
   SOURCES）。
 - **E2E**：浏览器/Agent 路径的条目进对应定向套件；只跑点名的检查
-  （`bash tests/run-targeted.sh <area…>`），不每次全量。
+  （`bash tests/run-targeted.sh <area…>`）。**开发期不跑 190 全量**——每项只跑
+  与改动面相关的定向检查 + harness；全量只在发版前按 §4.2 的改动面规则决定。
 - **UI/视觉**：开发构建没有屏幕录制权限时，用离屏快照/AX 树/桥端点验证数据
   路径，最终观感交用户过目，不假装已验证。
 
@@ -120,7 +121,7 @@
 | 闸门 | 命令/口径 | 通过线 |
 |---|---|---|
 | 纯逻辑 | `bash tests/run.sh` | 全过（当前 5256 项） |
-| 190 全量 | `bash tests/run-targeted.sh full` | 191/191（墙钟目标 ≤10 分钟） |
+| 190 全量 | `bash tests/run-targeted.sh full` | 仅当本版改了浏览器/Agent 运行路径时跑**一次** 191/191；纯 UI/文档版本不跑并在发版记录写理由；墙钟目标 ≤10 分钟 |
 | Agent 评估 | `python3 tests/agent-eval.py`（封闭实例） | 全过（当前 186/186） |
 | Release 冒烟 | `python3 tests/release-smoke.py` | 39/39 |
 | Release clean | `xcodebuild -configuration Release clean build` | **零警告** |

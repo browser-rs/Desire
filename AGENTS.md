@@ -560,12 +560,17 @@ Features/Bookmarks/
   标题列有 120pt 下限、`StatusPill`/`SettingsCapsuleButton` 固定横排——验证用 AX 树
   量矩形（`tools/axdump.swift` + AXSize），竖排的特征是宽 < 20 且高 > 60。
 - **加载空白期的白块**（用户实测：大窗口里一块 900×558 纯白 = 默认窗口内容区）：
-  webview 停在启动时的默认尺寸、页面又还没画出来。现状是两道兜底——
+  webview 停在启动时的默认尺寸、页面又还没画出来。现状是四道兜底——
   `underPageBackgroundColor`（跟随深浅色的"页面背后颜色"）+
   `WindowChromeGuard` 在窗口出现/resize 后给 hosting view 补布局（`needsLayout`
-  + live resize 结束强制一轮）。**排查**：先量 `/diag/geometry` 的
+  + live resize 结束强制一轮）+ `WindowFrameRestorer.nudgeContentLayout`（窗口
+  从默认 900×600 还原到大 frame 后再补 0/0.12/0.45/1.0s 四轮）+
+  `WebViewContainer.viewDidMoveToWindow`（webview 挂进窗口时 0/0.15/0.6/1.5s
+  补布局并同步 webview frame）。**排查**：先量 `/diag/geometry` 的
   `webViewFrame` 与 `windows[].contentLayout` 是否相等（三条路径：加载中 /
-  新标签 / 缩放）；开发实例不恢复窗口 frame，别拿它当复现环境。
+  新标签 / 缩放）。复现大窗启动：先在大窗里正常退出一次让会话存下 frame，再用
+  同一 data-dir 重启——`WindowFrameRestorer` 会把 frame 还原，这正是白块出现的
+  时序；开发实例只拦 NSWindow 自动保存，不拦这套会话 frame。
 - **v0.9.2 其余回归点**：作业队列（`jobs-recovery`/`jobwatch-busy`）、DPP 自动停用
   恢复（`dpp-recovery`）、下载队列（`download-queue`）、标签组（`tab-groups`）、
   MCP（`mcp-edit`）、审批历史/归档回合（harness 5256/0）。
@@ -2607,3 +2612,74 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   alignment: .leading)` 且行 VStack 用 `.leading`，否则短簇/末行各自居中，
   簇标签与列会左右跳（用户报"布局混乱"）。图标圆/字号随 hubScale 缩放。
 
+
+## v0.9.5 增补（2026-12-09）
+
+- **xlsx 写回按格补丁，绝不按"已载入行"重建整表**：`SpreadsheetXLSXWriter.patchSheetXML`
+  在 `originalRows != nil` 时只替换与基线不同的 `<c>`，未编辑的 `<row>`/`<c>`
+  （公式、样式、共享字符串、行高）原样保留；查看器只载入 5000 行也不会丢后面的行。
+  `originalRows == nil` 是显式"行数组完整"的旧契约（全表重建），别把查看器/Agent
+  路径改成 nil。CSV/TSV 没有原 XML 可保，超过查看上限时保存必须继续被阻止。
+  `editDocument` 的 `.xlsx` 现在可用 `sheet`（1-based 序号或名称）选表，写回调用
+  `SpreadsheetXLSXWriter.update(index:)`；新增行/列要同步 `<dimension>`。
+- **Office 写回进 Agent Actions**：`editDocument` 成功写回后必须
+  `recordFileMutation(tool:"editDocument", kind:.officeEdit, path:, before:, after:)`，
+  before 在改文件前抓；超过 8MB 快照上限记不可撤销但仍有审计。`organizeFiles`/
+  `zipFiles` 属多文件/产物，只 `record(kind:.other)` 审计，不要宣称可撤销。
+- **书签库内去重（①-1）是"预览 → 合并 → 撤销一次"**：纯逻辑在
+  `BookmarkDedupeCore.plan`（复用 `BookmarkImportDedupe.normalize` 的保守归一化，
+  只折叠大小写/尾斜杠/fragment/默认端口，不同路径与查询绝不合并）。`crossFolder=false`
+  只在同一父文件夹内成组，true 才跨夹；保留组内遍历首条并把标签取并集。删除必须走
+  `BookmarkStore.applyDedupe`（同一批记子树墓碑 + rebuildURLIndex + save），
+  `undoDedupe()` 只保留一次快照并在恢复时清掉本次墓碑；面板与桥
+  （`/bookmarks/duplicates`、`/bookmarks/dedupe`、`/bookmarks/dedupe/undo`）共用同一
+  plan，别在别处另写一套分组。
+- **表单填写是"预览草稿 → 用户应用 → 撤销一次"**（③-1）：纯逻辑在
+  `FormFillPreviewCore`（白名单 text/textarea/select/checkbox/radio + `sensitive`
+  占位、40 字段/500 字上限、建议值匹配、FNV 草稿指纹、逐行变更计划）；页面侧
+  `UserScripts/form-fill-edit.js`（页面世界、documentEnd）只改值、绝不提交。
+  规矩：① 敏感字段（password/支付/OTP/hidden/file）由 JS 与核心**双重**拒绝，
+  不能只在 UI 灰显；② apply 必须带 draft id + 指纹，且 store 还要核对 tab id 与
+  页面 URL（导航后拒绝）；每字段指纹在 JS 写前复核，"预览→用户手改"不会被覆盖；
+  ③ 单选组 apply 会把被顶掉的已选兄弟记进快照，否则 undo 后两个都不选；④ 应用后
+  180ms 复核受控输入回滚，回滚要单独提示；⑤ 工具 `previewFormFill` 是只读风险级
+  （只采集 + 开非模态审查窗口），真正写入只能由用户点 Apply 或桥 apply。
+  ⑥ **审查界面是非模态 `NSWindow`（`FormFillPreviewWindowController`），不要改回
+  `.sheet`**：SwiftUI 模态 sheet 会让 AppKit 在 `terminate:` 前直接拒绝退出
+  （"App termination blocked by modal sheet"），预览开着时 ⌘Q/桥退出永久挂住，
+  且 `applicationShouldTerminate` 根本不会被调用（2026-12-09 实测）。
+- **PPTX 文字编辑只碰普通 `p:sp` 的 `a:p`**（⑦-1）：`PptxTextCore.paragraphs`
+  按部件（slide / 对应 notesSlide，经 rels 解析，备注页编号≠幻灯片号时也对）给出
+  1-based 段落与 UTF-16 偏移；`replacing` 只换 `a:t`，保留首个 run 的 `<a:rPr>` 与
+  `<a:t>` 属性、其余 run 清空，空段落插在 `endParaRPr` 前。**组合形状**
+  （`p:grpSp` 内）只列只读；表格/图表/SmartArt 是 `p:graphicFrame`，不会进清单。
+  `PptxTextPatcher.update` 只重写有编辑的部件，其余 zip 成员逐字节保留，重打包后
+  必须 `unzip -t` 再原子替换；`.pptx.bak` 与动作账本只在 `applied > 0` 时记录
+  （全跳过的调用不要再生成一条"不可撤销"账本）。
+- **透视校正的三个坑（⑥-1）**：① `CIPerspectiveCorrection` 的输出原点在左下，
+  `createCGImage` 直接拿到的图是**上下翻转**的——必须 `ImageTransforms.flipped`
+  翻回左上（E2E 四色块抓到的）；② 输出自然尺寸 = 拉直后的文档矩形，保持原画布
+  会把内容挤在左上并留透明边，所以走 `replaceActiveBitmapAndResizeCanvas`
+  （一次历史内改位图 + 裁其余层 + 改画布）；③ 四角用 `PerspectiveCore.order`
+  归一化后再校验凸性/共线/越界，UI 与命令/桥共用同一套判据。
+- **绿幕的合成器边界（⑤-1）**：`Clip.chromaKey` 是 Optional（旧工程缺键安全）；
+  `needsCustomCompositor` 与 `VideoEditorStore` 的 `graded` 判定都必须包含
+  `chromaKey.enabled`，只加一处会出现"预览不抠、导出抠"或反之。立方体是 32³
+  **premultiplied** float32（CIColorCube 要求），每层每段时间一次构造；色键判定用
+  通道占比而不是绝对 YCbCr（亮度会缩放 Cb/Cr，暗绿会被漏扣）。apply 顺序 =
+  裁切 → 色键 → 调色；不要在色键前烘焙几何/调色。
+- **命令暂停是"信号控制 + 暂停感知超时"（④-1）**：`desire-tools run` 的
+  SIGUSR1/SIGUSR2 = 对**整个子进程组** SIGSTOP/SIGCONT；看门狗改成 200ms tick
+  并按 `PAUSED` 原子量跳过累计，所以暂停多久都不判超时，取消（SIGTERM/SIGKILL）
+  随时生效。app 侧 `SidecarClient.RunHandle` 保存宿主 PID，`BackgroundCommandStore`
+  的 `Running` 同时记 paused/sidecarHandle；内置 Process 兜底路径只在"进程自己是
+  组长"时 `kill(-pid)`，否则只停直接子进程（别把宿主自己的组停掉）。暂停不跨重启。
+  **桥的 `jsonSafe` 现在把未知类型降级成字符串并记类型**——`NSJSONSerialization`
+  遇到 struct（如 `CommandLaunchError`）抛的 ObjC 异常会把主 actor 钉成僵尸；
+  新增端点返回错误时变量一律取 `error.message`，不要把错误结构体塞进 dict。
+- **邮件附件只列名与大小（⑫）**：Rust `document` 的 eml/msg 结果新增
+  `attachments:[{name,size}]`（≤50、不解码落盘）；EML 只认
+  `Content-Disposition: attachment`，名字支持 RFC 2047/RFC 2231；MSG 按
+  `__attach_version1.0_#…` 存储分组，名称优先级 3707 > 370E > 3001 > 3704、
+  大小 0E20（4 字节 LE）。App 侧 `readDocument` 只做回执排版；
+  别把附件内容写进 Markdown 正文，也别跳过 50 条上限。

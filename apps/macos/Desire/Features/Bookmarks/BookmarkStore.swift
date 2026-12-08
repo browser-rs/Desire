@@ -108,6 +108,58 @@ class BookmarkStore: ObservableObject {
         return ids
     }
 
+    // MARK: - 书签库内去重（v0.9.5）
+
+    /// 最近一次合并前的树快照（仅本次会话；撤销一次后清空）。
+    private var dedupeSnapshot: [Bookmark]?
+    private var dedupeDeletedIDs: Set<UUID> = []
+    @Published private(set) var canUndoDedupe = false
+
+    /// 应用一份重复计划：保留项合并标签并集，重复项按子树记墓碑后删除。
+    /// 返回实际删除的条目数（同一操作前的树可经 undoDedupe 恢复一次）。
+    @discardableResult
+    func applyDedupe(_ plan: BookmarkDedupeCore.Plan) -> Int {
+        guard plan.hasDuplicates else { return 0 }
+        dedupeSnapshot = bookmarks
+        dedupeDeletedIDs = []
+        for group in plan.groups {
+            let existingTags = bookmarks.find(where: { $0.id == group.keep.id })?.tags ?? []
+            if !group.mergedTags.isEmpty, group.mergedTags != existingTags {
+                _ = bookmarks.update(id: group.keep.id) {
+                    $0.tags = group.mergedTags
+                    $0.updatedAt = Date()
+                }
+            }
+            for duplicate in group.duplicates {
+                guard let node = bookmarks.find(where: { $0.id == duplicate.id }) else { continue }
+                for id in Self.subtreeIDs(node) { pendingDeletions[id] = Date() }
+                if bookmarks.remove(id: duplicate.id) != nil {
+                    dedupeDeletedIDs.insert(duplicate.id)
+                }
+            }
+        }
+        saveDeletions()
+        rebuildURLIndex()
+        save()
+        canUndoDedupe = !dedupeDeletedIDs.isEmpty
+        return dedupeDeletedIDs.count
+    }
+
+    /// 撤销最近一次去重合并（只保留一次；恢复树并清掉本次产生的墓碑）。
+    @discardableResult
+    func undoDedupe() -> Bool {
+        guard let snapshot = dedupeSnapshot else { return false }
+        bookmarks = snapshot
+        for id in dedupeDeletedIDs { pendingDeletions.removeValue(forKey: id) }
+        dedupeSnapshot = nil
+        dedupeDeletedIDs = []
+        canUndoDedupe = false
+        saveDeletions()
+        rebuildURLIndex()
+        save()
+        return true
+    }
+
     /// 全部不重复标签（排序）。面板的标签过滤条用它。
     var allTags: [String] {
         var seen = Set<String>()

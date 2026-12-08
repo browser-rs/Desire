@@ -567,6 +567,12 @@ extension BrowserToolProvider {
                 ], required: ["campaignId", "sourcePath", "channelSlugs"]),
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "previewFormFill", description: "Preview a form fill BEFORE writing: captures visible fields and your proposed values, then opens a review sheet where the USER confirms, edits or unchecks each row. Nothing is written until they click Apply (and one Undo is available afterwards). Prefer this over fillForm whenever the user should see values first. Sensitive fields (password/payment/OTP/hidden/file) are locked. Never submits.",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "fields": AgentJSONSchemaValue(type: "array", description: "[{selector|label|name, value, checked?}] proposed values; selector accepts #id, input[name=\"x\"], name or visible label"),
+                ], required: ["fields"]),
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "fillForm", description: "Fill a web form on the current tab. Fields are filled sequentially; if submitSelector is provided the form is NOT submitted — the user presses Submit. Use pickElement or executeJS to get selectors first.",
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "fields": AgentJSONSchemaValue(type: "array", description: "[{selector, value, kind}] where kind = text|select|checkbox"),
@@ -1692,6 +1698,7 @@ extension BrowserToolProvider {
                     "maxSlides": AgentJSONSchemaValue(type: "number", description: "Cap on slides (default 60)"),
                     "notes": AgentJSONSchemaValue(type: "boolean", description: "Include speaker notes (default true)"),
                     "maxChars": AgentJSONSchemaValue(type: "number", description: "Cap on returned characters (default 40000)"),
+                    "paragraphs": AgentJSONSchemaValue(type: "boolean", description: "Also list editable .pptx paragraph indexes (slide / notes, shape role, shape name) for editDocument"),
                 ], required: ["path"])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
@@ -1875,13 +1882,16 @@ extension BrowserToolProvider {
     )),
     AgentToolDef(type: "function", function: AgentToolFunctionDef(
         name: "editDocument",
-        description: "Edit a document in place: .docx paragraphs (1-based paragraph index, plain text — the first run's formatting is kept; content controls, fields and tracked changes are skipped), or cells of a local .csv/.tsv/.xlsx file (A1-style refs; for .xlsx the FIRST worksheet is edited at value level and untouched formulas/styles are preserved). Writes a .bak snapshot before saving.",
+        description: "Edit a document in place: .docx paragraphs (1-based paragraph index, plain text — the first run's formatting is kept; content controls, fields and tracked changes are skipped), .pptx slide text (slide + paragraph index; optional notes page — first run's formatting kept; group shapes, tables and charts are read-only), or cells of a local .csv/.tsv/.xlsx file (A1-style refs; for .xlsx pick the worksheet with sheet (1-based index or name), default the first; untouched formulas/styles and rows outside the edited area are preserved). Writes a .bak snapshot before saving.",
         parameters: AgentJSONSchema(type: "object", properties: [
             "path": AgentJSONSchemaValue(type: "string", description: "File path (workspace-relative or absolute within the whitelist)"),
-            "edits": AgentJSONSchemaValue(type: "array", description: "Cell edits (csv/tsv/xlsx) or paragraph edits (docx)", items: JSONSchemaItemBox(value: AgentJSONSchemaValue(type: "object", properties: [
+            "sheet": AgentJSONSchemaValue(type: "number", description: ".xlsx worksheet (1-based index; name also accepted), default 1"),
+            "edits": AgentJSONSchemaValue(type: "array", description: "Cell edits (csv/tsv/xlsx), paragraph edits (docx) or slide text edits (pptx)", items: JSONSchemaItemBox(value: AgentJSONSchemaValue(type: "object", properties: [
                 "cell": AgentJSONSchemaValue(type: "string", description: "A1-style cell reference, e.g. B3 (csv/tsv/xlsx)"),
-                "paragraph": AgentJSONSchemaValue(type: "number", description: "1-based paragraph index from readDocument's paragraph list (docx)"),
-                "value": AgentJSONSchemaValue(type: "string", description: "New cell value (string; numbers as plain digits) or new paragraph text"),
+                "paragraph": AgentJSONSchemaValue(type: "number", description: "1-based paragraph index from readDocument (docx) or readPresentation paragraphs:true (pptx)"),
+                "slide": AgentJSONSchemaValue(type: "number", description: "1-based slide number (pptx)"),
+                "notes": AgentJSONSchemaValue(type: "boolean", description: "true = edit that slide's speaker-notes page (pptx)"),
+                "value": AgentJSONSchemaValue(type: "string", description: "New cell value (string; numbers as plain digits) or new paragraph/text value"),
             ]))),
         ], required: ["path", "edits"])
     )),

@@ -504,6 +504,10 @@ final class AutomationServer {
         ep("POST", "/backup/export", "Write a full backup JSON (settings/bookmarks/history/reading list/quick dials/Agent memory; no keys)", params: ["path:string (file or directory)"], example: #"-d '{"path":"/tmp/desire-backup.json"}'"#)
         ep("POST", "/backup/import", "Restore a backup: mode=merge (add missing) | replace (overwrite); optional domains filter", params: ["path:string", "mode?:merge|replace", "domains?:[settings|bookmarks|history|readingList|quickDials|agentMemory|readerHighlights|workflows]"], example: #"-d '{"path":"/tmp/desire-backup.json","mode":"merge","domains":["bookmarks"]}'"#)
         ep("POST", "/backup/preview", "Preview a backup file: version/date/domain counts (no changes)", params: ["path:string"], example: #"-d '{"path":"/tmp/desire-backup.json"}'"#)
+        ep("POST", "/forms/preview", "Capture visible form fields + proposed values into a review draft (read-only; nothing is written) (v0.9.5)", params: ["fields?:[{selector|label|name, value, checked?}]", "index?:int"], example: #"-d '{"fields":[{"selector":"input[name=name]","value":"Ada"}]}'"#)
+        ep("GET", "/forms/draft", "Current form preview draft (fields, current values, proposed values, fingerprint)", example: "…/forms/draft")
+        ep("POST", "/forms/apply", "Apply a form preview draft: requires draftID + fingerprint; only checked rows are written, sensitive/disabled are refused (never submits)", params: ["draftID:uuid", "fingerprint:string", "fields?:[{id, enabled?, value?, checked?}]"], example: #"-d '{"draftID":"…","fingerprint":"…"}'"#)
+        ep("POST", "/forms/undo", "Undo the last completed form fill (refused if a field changed since)", params: ["draftID?:uuid"], example: "-d '{}'")
         ep("POST", "/devtools/eval", "Run JS in the console REPL path", params: ["js:string", "index?:int"], example: #"-d '{"js":"document.title"}'"#)
         ep("POST", "/devtools/inspect", "Fill the Element tab from a selector", params: ["selector:string", "index?:int"], example: #"-d '{"selector":"h1"}'"#)
         ep("GET", "/devtools", "DevTools panel state (scoped counters, tab list, totals)", example: "…/devtools")
@@ -524,6 +528,9 @@ final class AutomationServer {
         ep("POST", "/bookmarks/remove", "Remove by URL or id (folder id removes its subtree)", params: ["url?:string", "id?:uuid"], example: "-d '{\"url\":\"https://a.b\"}'")
         ep("POST", "/bookmarks/update", "Edit bookmark title/url/tags by id (stamps LWW for sync)", params: ["id:uuid", "title?:string", "url?:string", "tags?:[string]"], example: #"-d '{"id":"…","title":"New"}'"#)
         ep("POST", "/bookmarks/import", "Import Netscape-format bookmarks (html= or path=); duplicate plan + import; dryRun plans only, strategy=skipDuplicates|keepAll", params: ["html?/path?", "dryRun?", "strategy?"], example: #"-d '{"path":"/tmp/bm.html","dryRun":true}'"#)
+        ep("GET", "/bookmarks/duplicates", "Scan the bookmark library for duplicate URLs (same folder; ?crossFolder=1 merges across folders). Preview only (v0.9.5)", params: ["crossFolder?:0|1"], example: "…/bookmarks/duplicates?crossFolder=1")
+        ep("POST", "/bookmarks/dedupe", "Apply (or preview with apply=false) a duplicate merge: keep first per group, union tags, tombstone the rest", params: ["apply?:bool", "crossFolder?:bool"], example: #"-d '{"apply":true,"crossFolder":true}'"#)
+        ep("POST", "/bookmarks/dedupe/undo", "Undo the last duplicate merge (restores the pre-merge tree, clears its tombstones)", example: "-d '{}'")
         ep("GET", "/bookmarks/health", "Bookmark link check state (running/progress/dead/redirected)", example: "…/bookmarks/health")
         ep("POST", "/bookmarks/health/cleanup", "Remove bookmarked dead links after review (wizard equivalent; tombstones)", params: ["urls:[string]"], example: #"-d '{"urls":["https://dead.example"]}'"#)
         ep("POST", "/bookmarks/health/check", "Start a background bookmark link check (nothing deleted automatically)", params: ["urls?:[string]", "limit?:int"], example: #"-d '{"limit":100}'"#)
@@ -540,7 +547,7 @@ final class AutomationServer {
         ep("POST", "/videopro/transcribe/mock", "Test hook: build cues from fixed segments (no Speech); import=true adds them to the open editor (v0.8.95)", params: ["segments:[{start,end,text}]", "import?:bool"], example: #"-d '{"segments":[{"start":0,"end":2,"text":"hello"}],"import":true}'"#)
         ep("POST", "/videopro/subtitles/translate", "Translate the open editor's subtitle track on-device into a new text track; returns a job id (v0.8.96)", params: ["track?:string", "target?:string"], example: #"-d '{"target":"en"}'"#)
         ep("GET", "/videopro/subtitles/translate/status", "Subtitle translation job state (running/done/failed/cancelled + progress + new track id)", params: ["id:uuid"], example: "…/videopro/subtitles/translate/status?id=<uuid>")
-        ep("POST", "/video/edit", "VideoPro command API (drive the open multi-track editor). Time values are SECONDS on the timeline. Target a specific editor with session=<uuid> or file=<project path> (omitted = active one; no match = error). Actions: state; new; addmedia {paths}; addclip {path,track:video|audio,trackID?,in?,duration?,at?,speed?,volume?}; addimage {path,at?,duration?}; addtext {text,at?,duration?}; split {at?}; trim {id,start?,duration?,sourceStart?}; move {id,track?,at}; delete {ids?}; select {id?}; setclip {id,speed?,volume?,fadeIn?,fadeOut?,rotate?,fit?:fit|fill|stretch,flipH?,flipV?,crop?:{left,top,right,bottom},blend?:normal|multiply|screen|overlay|darken|lighten|add|softLight|hardLight}; envelope {id,points:[{at,volume}]}; keyframe {op:add|move|remove|clear|list,id,property:positionX|positionY|scale|rotation|opacity,value?,time?,easing?,keyframe?}; color {op:set|preset|clear|lut|lutoff,id,exposure?,contrast?,saturation?,warmth?,tint?,highlights?,shadows?,sharpen?,vignette?,lutIntensity?,name?,path?}; frame {at?,outPath?}; scopes {at?,maxSide?}; titlestyle {op:set|preset|clear,id,font?,weight?,size?,color?,strokeWidth?,strokeColor?,shadow?,background?,backgroundColor?,backgroundPadding?,alignment?,positionX?,positionY?,maxWidth?,safeArea?,name?,animation?:none|typewriter|slideUp|pop}; audionorm {id,targetDBFS?,targetLUFS?,off?}; loudness {op:set|get|clear,target?}; duck {id,amountDB?,attack?,release?,off?}; speedramp {id,to?,off?}; marker {op:add|remove|rename|list|export,at?,name?,id?,path?}; ripple {op:delete|trim,id,duration?}; smartcut {clip,mode?:preview|apply,ranges?,leadIn?,leadOut?,minKeep?,minSilence?,mergeGap?}; autoreframe {clip,canvas?:16:9|9:16|1:1,smoothing?,strength?,maxFrames?,minDelta?,maxSpeed?,mode?:preview|apply,confirmOverwrite?}; roll {left,delta}; slip {id,delta}; proxy {op:status|on|off|generate|remove|clear,path?}; exportpreset {op:list|save|delete|import|export|apply,name?,codec?,height?,frameRate?,videoBitrateKbps?,audioBitrateKbps?,id?,path?}; exportqueue {op:list|cancel,job?}; export {path,preset?,queue?,in?,out?}; exportsegments {name?,preset?,directory?,queue?}; recipe {op:list|apply|export,name?,path?}; transition {left,right,overlap?,type?:dissolve|dipToBlack|dipToWhite|wipeLeft|wipeRight|pushUp|pushDown|zoom}; track {op:add|mute|move|remove,...}; play {toggle?,seek?}; zoom {pps}; freeze {at?,duration?}; reverse {id}; canvas {op:get|set|clear,preset?:1080p|4k|vertical|square,width?,height?,frameRate?,background?}; undo; export {path,height?}; save {path}; load {path}; draft {op:status|save|restore|discard}; addsubtitles {path,track?,newTrack?,name?}; exportsubtitles {path,track?,bilingual?,format?:srt|vtt|ass}; subtitles {op:list|merge|split|retime|delete|rename,track?,index?,id?,start?,end?,name?}", params: ["action:string"], example: #"-d '{"action":"state"}'"#)
+        ep("POST", "/video/edit", "VideoPro command API (drive the open multi-track editor). Time values are SECONDS on the timeline. Target a specific editor with session=<uuid> or file=<project path> (omitted = active one; no match = error). Actions: state; new; addmedia {paths}; addclip {path,track:video|audio,trackID?,in?,duration?,at?,speed?,volume?}; addimage {path,at?,duration?}; addtext {text,at?,duration?}; split {at?}; trim {id,start?,duration?,sourceStart?}; move {id,track?,at}; delete {ids?}; select {id?}; setclip {id,speed?,volume?,fadeIn?,fadeOut?,rotate?,fit?:fit|fill|stretch,flipH?,flipV?,crop?:{left,top,right,bottom},blend?:normal|multiply|screen|overlay|darken|lighten|add|softLight|hardLight,chroma?:{enabled,colorHex,similarity,smoothness,spill}}; envelope {id,points:[{at,volume}]}; keyframe {op:add|move|remove|clear|list,id,property:positionX|positionY|scale|rotation|opacity,value?,time?,easing?,keyframe?}; color {op:set|preset|clear|lut|lutoff,id,exposure?,contrast?,saturation?,warmth?,tint?,highlights?,shadows?,sharpen?,vignette?,lutIntensity?,name?,path?}; frame {at?,outPath?}; scopes {at?,maxSide?}; titlestyle {op:set|preset|clear,id,font?,weight?,size?,color?,strokeWidth?,strokeColor?,shadow?,background?,backgroundColor?,backgroundPadding?,alignment?,positionX?,positionY?,maxWidth?,safeArea?,name?,animation?:none|typewriter|slideUp|pop}; audionorm {id,targetDBFS?,targetLUFS?,off?}; loudness {op:set|get|clear,target?}; duck {id,amountDB?,attack?,release?,off?}; speedramp {id,to?,off?}; marker {op:add|remove|rename|list|export,at?,name?,id?,path?}; ripple {op:delete|trim,id,duration?}; smartcut {clip,mode?:preview|apply,ranges?,leadIn?,leadOut?,minKeep?,minSilence?,mergeGap?}; autoreframe {clip,canvas?:16:9|9:16|1:1,smoothing?,strength?,maxFrames?,minDelta?,maxSpeed?,mode?:preview|apply,confirmOverwrite?}; roll {left,delta}; slip {id,delta}; proxy {op:status|on|off|generate|remove|clear,path?}; exportpreset {op:list|save|delete|import|export|apply,name?,codec?,height?,frameRate?,videoBitrateKbps?,audioBitrateKbps?,id?,path?}; exportqueue {op:list|cancel,job?}; export {path,preset?,queue?,in?,out?}; exportsegments {name?,preset?,directory?,queue?}; recipe {op:list|apply|export,name?,path?}; transition {left,right,overlap?,type?:dissolve|dipToBlack|dipToWhite|wipeLeft|wipeRight|pushUp|pushDown|zoom}; track {op:add|mute|move|remove,...}; play {toggle?,seek?}; zoom {pps}; freeze {at?,duration?}; reverse {id}; canvas {op:get|set|clear,preset?:1080p|4k|vertical|square,width?,height?,frameRate?,background?}; undo; export {path,height?}; save {path}; load {path}; draft {op:status|save|restore|discard}; addsubtitles {path,track?,newTrack?,name?}; exportsubtitles {path,track?,bilingual?,format?:srt|vtt|ass}; subtitles {op:list|merge|split|retime|delete|rename,track?,index?,id?,start?,end?,name?}", params: ["action:string"], example: #"-d '{"action":"state"}'"#)
         ep("GET", "/video/state", "VideoPro editor state (tracks/clips/playhead/export)", example: "…/video/state")
         ep("GET", "/reading-list", "Reading list", example: "…/reading-list")
         ep("GET", "/workspaces", "Saved window workspaces (name/tabs/savedAt)", example: "…/workspaces")
@@ -963,6 +970,8 @@ final class AutomationServer {
         ep("POST", "/jobs/run", "Start an allowlisted CLI tool in the background (argv-only, no shell); returns a job id immediately", params: ["tool:string", "args?:string[]", "title?:string", "cwd?:string", "timeoutMinutes?:number", "report?:notify|resume|none", "conversationId?:uuid"], example: #"-d '{"tool":"python3","args":["-c","print(1)"],"title":"smoke"}'"#)
         ep("POST", "/jobs/watch", "Watch one or more jobs; one completion note/notification when ALL reach a terminal state", params: ["ids?:string[]", "kind?:string", "mode?:notify|resume|handle", "conversationId?:uuid", "condition?:terminal|failed|progress|logMatch|heartbeat|failureRate|stalled", "failureRate?:double", "stalledMinutes?:int"], example: #"-d '{"ids":["<uuid>"],"mode":"notify"}'"#)
         ep("POST", "/jobs/cancel", "Cancel background jobs (command/download/batch/export): one id or ids[] for a batch with per-job results", params: ["id?:uuid", "ids?:[uuid]"], example: #"-d '{"id":"<uuid>"}'"#)
+        ep("POST", "/jobs/pause", "Pause a running background command (SIGSTOP to its process group; timeout does not advance while paused) (v0.9.5)", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
+        ep("POST", "/jobs/resume", "Resume a paused background command (SIGCONT; same log, timeout continues) (v0.9.5)", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("POST", "/jobs/retry", "Retry a failed background command as a NEW job", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("GET", "/tools/batch", "Current batch-tool run: running/progress/detail/summary and per-file results", example: "…/tools/batch")
         ep("POST", "/tools/batch", "Run a pure file batch in the background: regexReplace | hash | encoding (sources are never modified; returns a job id)", params: ["action:string", "paths?:string[]", "path?:string", "pattern?:string", "template?:string", "algorithm?:string", "fromEncoding?:string", "toEncoding?:string", "textEncoding?:string", "outputDir?:string"], example: #"-d '{"action":"hash","paths":["/tmp/a.txt"],"algorithm":"sha256"}'"#)
@@ -1901,6 +1910,10 @@ case ("GET", "/state"):
                 return try Self.json(await Self.jobsRun(body))
             case ("POST", "/jobs/cancel"):
                 return try Self.json(Self.jobsCancel(body))
+            case ("POST", "/jobs/pause"):
+                return try Self.json(Self.jobsPauseResume(body, resume: false))
+            case ("POST", "/jobs/resume"):
+                return try Self.json(Self.jobsPauseResume(body, resume: true))
             case ("POST", "/jobs/retry"):
                 return try Self.json(await Self.jobsRetry(body))
             case ("GET", "/tools/batch"):
@@ -3367,6 +3380,15 @@ case ("GET", "/state"):
                     path: Self.string(body, "path"),
                     strategy: Self.string(body, "strategy") ?? "skipDuplicates",
                     dryRun: body["dryRun"] as? Bool ?? false))
+            case ("GET", "/bookmarks/duplicates"):
+                return try Self.json(Self.bookmarkDuplicates(
+                    crossFolder: (Self.string(query, "crossFolder") ?? "") == "1"))
+            case ("POST", "/bookmarks/dedupe"):
+                return try Self.json(Self.applyBookmarkDedupe(
+                    apply: body["apply"] as? Bool ?? true,
+                    crossFolder: body["crossFolder"] as? Bool ?? false))
+            case ("POST", "/bookmarks/dedupe/undo"):
+                return try Self.json(Self.undoBookmarkDedupe())
             case ("GET", "/bookmarks/health"):
                 let checker = BookmarkLinkChecker.shared
                 return try Self.json([
@@ -3812,6 +3834,16 @@ case ("GET", "/state"):
                     return try Self.json(["error": "no session or invalid message id"])
                 }
                 return try Self.json(["ok": session.undoRevision(for: id)])
+            case ("POST", "/forms/preview"):
+                return try await Self.json(Self.formsPreview(
+                    index: Self.index(body),
+                    suggestions: Self.formSuggestions(body["fields"] as? [[String: Any]] ?? [])))
+            case ("GET", "/forms/draft"):
+                return try Self.json(Self.formsDraft())
+            case ("POST", "/forms/apply"):
+                return try await Self.json(Self.formsApply(body))
+            case ("POST", "/forms/undo"):
+                return try await Self.json(Self.formsUndo(body))
             case ("POST", "/devtools/eval"):
                 return try await Self.json(Self.devToolsEval(js: Self.string(body, "js") ?? "", index: Self.index(body)))
             case ("POST", "/devtools/inspect"):
@@ -5813,8 +5845,16 @@ case ("GET", "/agent/messages"):
             return dict.mapValues { jsonSafe($0) }
         case let array as [Any]:
             return array.map { jsonSafe($0) }
-        default:
+        case is NSNull:
             return value
+        case let string as String:
+            return string
+        default:
+            // 非 JSON 值（struct/Result/URL/Date…）不能让 NSJSONSerialization 抛
+            // ObjC 异常把主 actor 钉死（2026-11-10 的 NaN 同类事故）。降级成字符串
+            // 并记类型，端点仍可读、问题当场可见。
+            Log.agent.error("automation json: unsupported value type=\(String(describing: type(of: value)), privacy: .public)")
+            return String(describing: value)
         }
     }
 
@@ -7979,6 +8019,176 @@ case ("GET", "/agent/messages"):
         }
         let entries = store.leafEntries.map { ["title": $0.title, "url": $0.url] }
         return ["entries": Array(entries)]
+    }
+
+    /// 书签库内重复扫描（v0.9.5）：只读预览，与面板 sheet 共用
+    /// `BookmarkDedupeCore.plan`。`crossFolder=1` 时同 URL 跨文件夹也归一组。
+    private static func bookmarkDuplicates(crossFolder: Bool) throws -> [String: Any] {
+        guard let store = AppState.live?.bookmarkStore else {
+            return ["error": "app state not ready"]
+        }
+        let plan = BookmarkDedupeCore.plan(store.bookmarks, crossFolder: crossFolder)
+        func entry(_ item: BookmarkDedupeCore.Entry) -> [String: Any] {
+            ["id": item.id.uuidString, "title": item.title, "url": item.url,
+             "tags": item.tags, "folder": item.folderPath]
+        }
+        let groups: [[String: Any]] = plan.groups.map { group in
+            [
+                "key": group.key,
+                "folder": group.folderPath,
+                "keep": entry(group.keep),
+                "duplicates": group.duplicates.map(entry),
+                "mergedTags": group.mergedTags,
+            ]
+        }
+        return [
+            "groups": groups,
+            "duplicateCount": plan.duplicateCount,
+            "leaves": plan.leaves,
+            "crossFolder": crossFolder,
+            "canUndo": store.canUndoDedupe,
+        ]
+    }
+
+    /// 执行（或仅预览）书签去重合并。apply=false 返回与扫描端点相同的计划。
+    private static func applyBookmarkDedupe(apply: Bool, crossFolder: Bool) throws -> [String: Any] {
+        guard let store = AppState.live?.bookmarkStore else {
+            return ["error": "app state not ready"]
+        }
+        if !apply { return try bookmarkDuplicates(crossFolder: crossFolder) }
+        let plan = BookmarkDedupeCore.plan(store.bookmarks, crossFolder: crossFolder)
+        let removed = store.applyDedupe(plan)
+        return ["ok": true, "removed": removed, "groups": plan.groups.count,
+                "canUndo": store.canUndoDedupe]
+    }
+
+    private static func undoBookmarkDedupe() throws -> [String: Any] {
+        guard let store = AppState.live?.bookmarkStore else {
+            return ["error": "app state not ready"]
+        }
+        return ["ok": store.undoDedupe(), "canUndo": store.canUndoDedupe]
+    }
+
+    // MARK: - 表单预览/应用/撤销（v0.9.5 件 3-1）
+
+    private static func formSuggestions(_ raw: [[String: Any]]) -> [FormFillPreviewCore.Suggestion] {
+        raw.compactMap { item in
+            let hint = (item["selector"] as? String)
+                ?? (item["label"] as? String)
+                ?? (item["name"] as? String)
+                ?? ""
+            guard !hint.isEmpty else { return nil }
+            return FormFillPreviewCore.Suggestion(
+                hint: hint,
+                value: item["value"] as? String ?? "",
+                checked: item["checked"] as? Bool)
+        }
+    }
+
+    private static func formsDraftJSON(_ draft: FormFillPreviewCore.Draft) -> [String: Any] {
+        let fields: [[String: Any]] = draft.rows.map { row in
+            var field: [String: Any] = [
+                "id": row.field.id,
+                "label": row.field.label,
+                "name": row.field.name,
+                "kind": row.field.kind.rawValue,
+                "value": row.field.value,
+                "checked": row.field.checked,
+                "enabled": row.enabled,
+                "suggestedValue": row.suggestedValue,
+                "sensitive": row.issue == .sensitive,
+                "disabled": row.issue == .disabled,
+                "fingerprint": row.field.fingerprint,
+            ]
+            if let checked = row.suggestedChecked { field["suggestedChecked"] = checked }
+            if let issue = row.issue { field["issue"] = issue.rawValue }
+            if !row.field.options.isEmpty {
+                field["options"] = row.field.options.map {
+                    ["value": $0.value, "label": $0.label]
+                }
+            }
+            return field
+        }
+        return [
+            "draftID": draft.id.uuidString,
+            "fingerprint": draft.fingerprint,
+            "tabID": draft.tabID.uuidString,
+            "pageURL": draft.pageURL,
+            "fields": fields,
+        ]
+    }
+
+    private static func formsDraft() -> [String: Any] {
+        guard let draft = FormFillPreviewStore.shared.draft else {
+            return ["draft": NSNull()]
+        }
+        var payload = formsDraftJSON(draft)
+        payload["applied"] = FormFillPreviewStore.shared.isApplied
+        return ["draft": payload]
+    }
+
+    private static func formsPreview(index: Int?,
+                                     suggestions: [FormFillPreviewCore.Suggestion]) async -> [String: Any] {
+        guard let tab = Self.shared.resolveIndex(index) else {
+            return ["error": "no such tab"]
+        }
+        let capture = await BrowserToolProvider().callAsync(
+            tab.browser.webView, function: "__desireFormCapture", args: [:], world: .page)
+        let outcome = FormFillPreviewStore.shared.begin(
+            webView: tab.browser.webView, captureJSON: capture, suggestions: suggestions)
+        guard outcome.ok, let draft = FormFillPreviewStore.shared.draft else {
+            return ["error": outcome.message]
+        }
+        var payload = formsDraftJSON(draft)
+        payload["ok"] = true
+        payload["message"] = outcome.message
+        return payload
+    }
+
+    private static func formsApply(_ body: [String: Any]) async -> [String: Any] {
+        let address = Self.string(body, "draftID") ?? Self.addressOf(draft: FormFillPreviewStore.shared.draft)
+        if let address, let id = UUID(uuidString: address) {
+            if FormFillPreviewStore.shared.draft?.id != id {
+                return ["error": "draftID does not match the current draft"]
+            }
+        } else {
+            return ["error": "draftID required"]
+        }
+        guard let fingerprint = Self.string(body, "fingerprint"), !fingerprint.isEmpty else {
+            return ["error": "fingerprint required"]
+        }
+        var edits: [FormFillPreviewCore.Edit] = []
+        for item in body["fields"] as? [[String: Any]] ?? [] {
+            guard let id = item["id"] as? String else { continue }
+            edits.append(FormFillPreviewCore.Edit(
+                id: id,
+                enabled: item["enabled"] as? Bool ?? true,
+                value: item["value"] as? String ?? "",
+                checked: item["checked"] as? Bool))
+        }
+        let outcome = await FormFillPreviewStore.shared.apply(
+            edits: edits, expectFingerprint: fingerprint)
+        return [
+            "ok": outcome.ok,
+            "applied": outcome.applied,
+            "rejected": outcome.rejected,
+            "canUndo": FormFillPreviewStore.shared.isApplied,
+            "message": outcome.message,
+        ]
+    }
+
+    private static func formsUndo(_ body: [String: Any]) async -> [String: Any] {
+        if let address = Self.string(body, "draftID"), let id = UUID(uuidString: address),
+           FormFillPreviewStore.shared.draft?.id != id {
+            return ["error": "draftID does not match the current draft"]
+        }
+        let outcome = await FormFillPreviewStore.shared.undo()
+        return ["ok": outcome.ok, "canUndo": FormFillPreviewStore.shared.isApplied,
+                "message": outcome.message]
+    }
+
+    private static func addressOf(draft: FormFillPreviewCore.Draft?) -> String? {
+        draft?.id.uuidString
     }
 
     /// Drives any parameterless `BrowserCommand` (the same values the menu
@@ -12096,7 +12306,21 @@ case ("GET", "/agent/messages"):
         }
         switch JobControl.cancel(id) {
         case .success(let message): return ["ok": true, "id": raw, "message": message]
-        case .failure(let message): return ["error": message]
+        case .failure(let message): return ["error": message.message]
+        }
+    }
+
+    private static func jobsPauseResume(_ body: [String: Any], resume: Bool) -> [String: Any] {
+        guard let raw = string(body, "id"), let id = UUID(uuidString: raw) else {
+            return ["error": "missing or invalid id"]
+        }
+        let result = resume ? JobControl.resume(id) : JobControl.pause(id)
+        switch result {
+        case .success(let message):
+            return ["ok": true, "id": raw, "state": resume ? "running" : "paused",
+                    "message": message]
+        case .failure(let message):
+            return ["error": message.message]
         }
     }
 
@@ -12108,7 +12332,7 @@ case ("GET", "/agent/messages"):
         case .success(let newID):
             return ["ok": true, "jobID": newID.uuidString, "retryOf": raw]
         case .failure(let message):
-            return ["error": message]
+            return ["error": message.message]
         }
     }
 

@@ -866,6 +866,82 @@
           "timeout": 240
         }
       ]
+    },
+    "bookmark-dedupe": {
+      "what": "书签库内去重（v0.9.5 件 1）：预览分组/同夹合并/墓碑/撤销/跨夹标签并集",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/bookmark-dedupe-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "form-fill-preview": {
+      "what": "表单填写预览/应用/撤销（v0.9.5 件 3-1）：只读预览、逐项确认、敏感/禁用锁定、fingerprint/导航拒绝、整批撤销",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/form-fill-preview-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "pptx-edit": {
+      "what": "PPTX 文字就地编辑（v0.9.5 件 7-1）：段落/备注写回、首 run 格式、其余部件逐字节保留、组合/表格只读、.bak + 动作账本",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/pptx-edit-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
+    "perspective": {
+      "what": "四角透视校正（v0.9.5 件 6-1）：四色块内收校正、任意角序归一化、凹/越界拒绝、一次 undo",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/imagepro-e2e.py",
+            "--section",
+            "perspective",
+            "--allow-inactive"
+          ],
+          "instance": "self",
+          "timeout": 600
+        }
+      ]
+    },
+    "chroma-key": {
+      "what": "绿幕抠像（v0.9.5 件 5-1）：绿幕+红块 fixture 开 key 后背景黑/前景红、导出同源、undo/关闭恢复、非法颜色拒绝",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/chroma-key-e2e.py"
+          ],
+          "timeout": 600
+        }
+      ]
+    },
+    "job-pause": {
+      "what": "后台命令暂停/恢复（v0.9.5 件 4-1）：pause 后日志停止、resume 续跑、暂停不计超时、暂停中可取消、排队拒绝暂停",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/job-pause-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

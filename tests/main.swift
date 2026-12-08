@@ -3827,6 +3827,117 @@ func testFormFillPlan() {
 }
 testFormFillPlan()
 
+func testFormFillPreviewCore() {
+    func rawField(_ id: String, kind: String = "text", label: String = "", name: String = "",
+                  value: String = "", checked: Bool = false, sensitive: Bool = false,
+                  disabled: Bool = false, options: [[String: Any]] = []) -> [String: Any] {
+        var dict: [String: Any] = [
+            "id": id, "kind": kind, "label": label, "name": name,
+            "value": value, "checked": checked, "sensitive": sensitive,
+            "disabled": disabled, "fingerprint": "\(id)|\(kind)|\(name)|\(value)",
+        ]
+        if !options.isEmpty { dict["options"] = options }
+        return dict
+    }
+
+    let raw: [[String: Any]] = [
+        rawField("f1", label: "Full name", name: "name", value: ""),
+        rawField("f2", kind: "sensitive", label: "Password", name: "password"),
+        rawField("f3", kind: "checkbox", label: "I agree", name: "terms", value: "false"),
+        rawField("f4", label: "Locked field", name: "locked", disabled: true),
+        rawField("f5", kind: "select", label: "Plan", name: "plan", value: "basic",
+                 options: [["value": "basic", "label": "Basic"],
+                           ["value": "pro", "label": "Pro"]]),
+        rawField("f6", label: "Untouched", name: "other"),
+    ]
+    let json = String(data: try! JSONSerialization.data(withJSONObject: ["fields": raw]),
+                      encoding: .utf8)!
+    let parsed = FormFillPreviewCore.captureFields(fromJSON: json) ?? []
+    check("表单预览：解析采集字段", parsed.count == 6)
+    check("表单预览：选项解析", parsed.first { $0.id == "f5" }?.options.count == 2)
+    check("表单预览：坏 JSON 返回 nil",
+          FormFillPreviewCore.captureFields(fromJSON: "not json") == nil)
+
+    let suggestions = [
+        FormFillPreviewCore.Suggestion(hint: "#f1", value: "Ada"),
+        FormFillPreviewCore.Suggestion(hint: "input[name=password]", value: "hunter2"),
+        FormFillPreviewCore.Suggestion(hint: "I agree", value: "", checked: true),
+        FormFillPreviewCore.Suggestion(hint: "#f4", value: "nope"),
+        FormFillPreviewCore.Suggestion(hint: "#f5", value: "pro"),
+        FormFillPreviewCore.Suggestion(hint: "#f1", value: String(repeating: "x", count: 700)),
+    ]
+    let rows = FormFillPreviewCore.rows(from: parsed, suggestions: suggestions)
+    let byID = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
+    check("表单预览：建议值生效", byID["f1"]?.suggestedValue == "Ada" && byID["f1"]?.enabled == true)
+    check("表单预览：密码字段锁定", byID["f2"]?.issue == .sensitive && byID["f2"]?.enabled == false)
+    check("表单预览：禁用字段锁定", byID["f4"]?.issue == .disabled && byID["f4"]?.enabled == false)
+    check("表单预览：勾选框建议", byID["f3"]?.suggestedChecked == true && byID["f3"]?.enabled == true)
+    check("表单预览：下拉建议", byID["f5"]?.suggestedValue == "pro")
+    check("表单预览：无建议不勾选", byID["f6"]?.enabled == false)
+
+    let longSuggestion = FormFillPreviewCore.rows(
+        from: [try! FormFillPreviewCore.CaptureField(dictionary: rawField("f7"))!],
+        suggestions: [FormFillPreviewCore.Suggestion(hint: "#f7",
+                                                     value: String(repeating: "y", count: 700))])
+    check("表单预览：建议值截断 500",
+          longSuggestion.first?.suggestedValue.count == FormFillPreviewCore.maxValueLength)
+
+    let many = (0..<45).map { rawField("m\($0)") }.compactMap(FormFillPreviewCore.CaptureField.init(dictionary:))
+    check("表单预览：字段上限 40",
+          FormFillPreviewCore.rows(from: many, suggestions: []).count == 40)
+
+    let draft = FormFillPreviewCore.draft(tabID: UUID(), pageURL: "https://a.test/form", rows: rows)
+    let plan = FormFillPreviewCore.applyPlan(draft: draft, edits: [
+        FormFillPreviewCore.Edit(id: "f1", enabled: true, value: "Ada Lovelace"),
+        FormFillPreviewCore.Edit(id: "f2", enabled: true, value: "x"),
+        FormFillPreviewCore.Edit(id: "f3", enabled: true, value: "", checked: true),
+        FormFillPreviewCore.Edit(id: "f4", enabled: true, value: "x"),
+        FormFillPreviewCore.Edit(id: "f5", enabled: true, value: "basic"),
+        FormFillPreviewCore.Edit(id: "f6", enabled: true, value: String(repeating: "z", count: 501)),
+    ])
+    let changeIDs = Set(plan.changes.map(\.id))
+    check("表单预览：只生成真实变更", changeIDs == ["f1", "f3"])
+    check("表单预览：勾选框变更带 checked",
+          plan.changes.first { $0.id == "f3" }?.checked == true)
+    check("表单预览：敏感字段拒绝",
+          plan.rejected.contains { $0.id == "f2" && $0.issue == .sensitive })
+    check("表单预览：禁用字段拒绝",
+          plan.rejected.contains { $0.id == "f4" && $0.issue == .disabled })
+    check("表单预览：超长值拒绝",
+          plan.rejected.contains { $0.id == "f6" && $0.issue == .tooLong })
+
+    // 关掉一项就不写；指纹随页面 URL/字段值变化。
+    let singleRow = FormFillPreviewCore.Row(field: parsed[0], suggestedValue: "Ada",
+                                            suggestedChecked: nil, enabled: true, issue: nil)
+    let singleDraft = FormFillPreviewCore.draft(tabID: draft.tabID, pageURL: draft.pageURL,
+                                                rows: [singleRow])
+    let off = FormFillPreviewCore.applyPlan(draft: singleDraft, edits: [
+        FormFillPreviewCore.Edit(id: "f1", enabled: false, value: "Ada"),
+    ])
+    check("表单预览：关掉的行不写", off.changes.isEmpty && off.rejected.isEmpty)
+    check("表单预览：指纹匹配",
+          FormFillPreviewCore.fingerprintMatches(draft.fingerprint, draft: draft))
+    let moved = FormFillPreviewCore.draft(tabID: draft.tabID, pageURL: "https://a.test/other",
+                                          rows: rows)
+    check("表单预览：URL 变化指纹不同", moved.fingerprint != draft.fingerprint)
+    var changedRows = rows
+    changedRows[0].field.value = "changed"
+    changedRows[0].field.fingerprint += "|changed"
+    let changedDraft = FormFillPreviewCore.draft(tabID: draft.tabID, pageURL: draft.pageURL,
+                                                 rows: changedRows)
+    check("表单预览：字段变化指纹不同", changedDraft.fingerprint != draft.fingerprint)
+    check("表单预览：指纹失配拒绝",
+          !FormFillPreviewCore.fingerprintMatches(draft.fingerprint, draft: changedDraft))
+
+    check("表单预览：提示归一 #id", FormFillPreviewCore.normalizedHint(" #Name ") == "name")
+    check("表单预览：提示归一 input[name]",
+          FormFillPreviewCore.normalizedHint("input[name=\"email\"]") == "email")
+    check("表单预览：提示归一裸名", FormFillPreviewCore.normalizedHint("Full Name") == "full name")
+    check("表单预览：工具为只读风险级",
+          ToolRisk.classify("previewFormFill") == .readonly)
+}
+testFormFillPreviewCore()
+
 
 // ---------- 运营同步 LWW 合并（v0.9.0） ----------
 
@@ -4623,6 +4734,40 @@ func testXLSXWriter() {
     check("xlsx 公式：无 calcPr 时插入",
           SpreadsheetXLSXWriter.workbookXMLWithRecalc("<workbook><sheets/></workbook>")
               .contains("<calcPr fullCalcOnLoad=\"1\"/>"))
+
+    // v0.9.5：按格补丁不得重建成"已载入的行"——截断缓冲外（5000 行后）的
+    // 行、公式与样式必须原样保留；新增行/单元格才插入。
+    let large = """
+    <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>\
+    <row r="1" ht="20"><c r="A1"><v>1</v></c><c r="B1" s="3"><f>SUM(A1:A3)</f><v>6</v></c></row>\
+    <row r="2"><c r="A2" s="1"><v>2</v></c></row>\
+    <row r="6000"><c r="A6000" s="2"><f>A2*2</f><v>4</v></c><c r="B6000" t="s"><v>7</v></c></row>\
+    </sheetData></worksheet>
+    """
+    let partial = SpreadsheetXLSXWriter.patchSheetXML(
+        original: large,
+        rows: [["9", "6"], ["2"]],                  // 只载入前两行（查看器上限）
+        originalRows: [["1", "6"], ["2"]])
+    check("xlsx 保真：只改 A1", partial.contains("<c r=\"A1\"><v>9</v></c>"))
+    check("xlsx 保真：未载入的第 6000 行原样保留",
+          partial.contains("<row r=\"6000\"><c r=\"A6000\" s=\"2\"><f>A2*2</f><v>4</v></c><c r=\"B6000\" t=\"s\"><v>7</v></c></row>"))
+    check("xlsx 保真：原公式与样式未被截断",
+          partial.contains("<c r=\"B1\" s=\"3\"><f>SUM(A1:A3)</f><v>6</v></c>"))
+    check("xlsx 保真：无改动时原样返回",
+          SpreadsheetXLSXWriter.patchSheetXML(original: large,
+                                              rows: [["1", "6"], ["2"]],
+                                              originalRows: [["1", "6"], ["2"]]) == large)
+    let extended = SpreadsheetXLSXWriter.patchSheetXML(
+        original: large,
+        rows: [["1", "6"], ["2"], [], ["new"]],
+        originalRows: [["1", "6"], ["2"]])
+    check("xlsx 保真：新增第 4 行", extended.contains("<row r=\"4\"><c r=\"A4\" t=\"inlineStr\"><is><t xml:space=\"preserve\">new</t></is></c></row>"))
+    let cleared = SpreadsheetXLSXWriter.patchSheetXML(
+        original: large,
+        rows: [["1", "6"], [""]],
+        originalRows: [["1", "6"], ["2"]])
+    check("xlsx 保真：清空保留原样式", cleared.contains("<c r=\"A2\" s=\"1\"/>"))
 }
 
 func testDocxParagraphCore() {
@@ -4674,6 +4819,98 @@ func testVideoScopeCore() {
 
 testDocxParagraphCore()
 testVideoScopeCore()
+
+func testVideoChromaCore() {
+    check("绿幕：key 解析", VideoChromaCore.Key(hex: "#00FF00")?.green == 1)
+    check("绿幕：非法 key 拒绝", VideoChromaCore.Key(hex: "green") == nil)
+    let settings = VideoChromaCore.Settings(hex: "#00FF00", similarity: 0.4,
+                                            smoothness: 0.2, spill: 0.5)
+    check("绿幕：settings 构造", settings != nil)
+    guard let settings else { return }
+    check("绿幕：纯 key 色透明",
+          VideoChromaCore.alpha(settings: settings, red: 0, green: 1, blue: 0) <= 0.01)
+    check("绿幕：远离 key 不透明",
+          VideoChromaCore.alpha(settings: settings, red: 1, green: 0, blue: 0) >= 0.99)
+    check("绿幕：亮度不影响判定（暗绿仍透明）",
+          VideoChromaCore.alpha(settings: settings, red: 0, green: 0.6, blue: 0) <= 0.01)
+
+    let cube = VideoChromaCore.cube(settings)
+    check("绿幕：立方体尺寸", cube.total == 32 * 32 * 32
+          && cube.data.count == cube.total * MemoryLayout<Float>.size * 4)
+    check("绿幕：有透明与不透明区", cube.transparent > 0 && cube.opaque > 0)
+    check("绿幕：纯绿格点 alpha≈0",
+          VideoChromaCore.latticeAlpha(cube, red: 0, green: 31, blue: 0) <= 0.01)
+    check("绿幕：纯红格点 alpha≈1",
+          VideoChromaCore.latticeAlpha(cube, red: 31, green: 0, blue: 0) >= 0.99)
+
+    let spilled = VideoChromaCore.suppressSpill(r: 0.2, g: 0.9, blue: 0.2,
+                                                dominant: 1, strength: 0.5)
+    check("绿幕：溢色抑制向其余通道收敛",
+          abs(spilled.g - 0.55) < 0.0001 && spilled.r == 0.2 && spilled.b == 0.2)
+    let untouched = VideoChromaCore.suppressSpill(r: 0.9, g: 0.2, blue: 0.2,
+                                                  dominant: 1, strength: 0.5)
+    check("绿幕：非主色不误压", untouched.g == 0.2)
+
+    var keyed = TimelineCore.Clip(start: 0, duration: 1)
+    keyed.chromaKey = TimelineCore.ChromaKey(colorHex: "bogus")
+    check("绿幕：非法颜色归一为绿", keyed.chromaKey?.clamped().colorHex == "#00FF00")
+    let encoded = (try? JSONEncoder().encode(keyed)) ?? Data()
+    var dict = (try? JSONSerialization.jsonObject(with: encoded)) as? [String: Any] ?? [:]
+    dict.removeValue(forKey: "chromaKey")
+    let legacy = try? JSONDecoder().decode(
+        TimelineCore.Clip.self,
+        from: JSONSerialization.data(withJSONObject: dict))
+    check("绿幕：旧工程缺键解码为 nil", legacy != nil && legacy?.chromaKey == nil)
+}
+testVideoChromaCore()
+
+func testPptxTextCore() {
+    let xml = """
+    <p:sld xmlns:a="a" xmlns:p="p"><p:cSld><p:spTree>\
+    <p:sp><p:nvSpPr><p:cNvPr id="2" name="Title 1"/><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr>\
+    <p:txBody><a:bodyPr/><a:p><a:r><a:rPr lang="zh-CN"/><a:t xml:space="preserve">旧标题</a:t></a:r></a:p></p:txBody></p:sp>\
+    <p:sp><p:nvSpPr><p:cNvPr id="3" name="Content 2"/><p:nvPr><p:ph type="body"/></p:nvPr></p:nvSpPr>\
+    <p:txBody><a:bodyPr/><a:p><a:pPr lvl="0"/><a:r><a:rPr b="1"/><a:t>第一段</a:t></a:r><a:r><a:rPr i="1"/><a:t>第二段</a:t></a:r></a:p>\
+    <a:p><a:endParaRPr lang="en-US"/></a:p></p:txBody></p:sp>\
+    <p:grpSp><p:nvGrpSpPr><p:cNvPr id="4" name="Group 4"/></p:nvGrpSpPr><p:grpSpPr/>\
+    <p:sp><p:nvSpPr><p:cNvPr id="5" name="Grouped"/><p:nvPr/></p:nvSpPr>\
+    <p:txBody><a:bodyPr/><a:p><a:r><a:t>组内文字</a:t></a:r></a:p></p:txBody></p:sp></p:grpSp>\
+    </p:spTree></p:cSld></p:sld>
+    """
+    let parsed = PptxTextCore.paragraphs(inPartXML: xml)
+    check("pptx：段落数", parsed.count == 4)
+    check("pptx：标题角色", parsed.first?.role == .title && parsed.first?.shapeName == "Title 1")
+    check("pptx：正文角色", parsed[1].role == .body && parsed[1].text == "第一段第二段")
+    check("pptx：空段落也在清单", parsed[2].text.isEmpty && parsed[2].role == .body)
+    check("pptx：组合形状只读",
+          parsed[3].text == "组内文字" && !parsed[3].editable && parsed[3].reason == "group")
+    check("pptx：偏移落在原文",
+          (xml as NSString).substring(with: NSRange(location: parsed[0].location,
+                                                    length: parsed[0].length))
+              .contains("旧标题"))
+
+    let title = PptxTextCore.replacing(paragraphXML: parsed[0].xml, with: "New & <Title>")
+    check("pptx：保留首 run 格式", title.contains(#"<a:rPr lang="zh-CN"/>"#))
+    check("pptx：保留 a:t 属性", title.contains(#"<a:t xml:space="preserve">"#))
+    check("pptx：XML 转义", title.contains("New &amp; &lt;Title&gt;"))
+
+    let body = PptxTextCore.replacing(paragraphXML: parsed[1].xml, with: "替换")
+    check("pptx：首 run 格式保留", body.contains(#"<a:rPr b="1"/>"#))
+    check("pptx：只写首 run 文本",
+          body.contains("<a:t>替换</a:t>") && body.contains("<a:t></a:t>"))
+    check("pptx：保留段落属性", body.contains(#"<a:pPr lvl="0"/>"#))
+
+    let empty = PptxTextCore.replacing(paragraphXML: parsed[2].xml, with: "新增")
+    check("pptx：空段落插入 run",
+          empty.contains("<a:r><a:t>新增</a:t></a:r>"))
+    check("pptx：插入在 endParaRPr 之前",
+          (empty as NSString).range(of: "<a:r><a:t>新增</a:t></a:r>").location
+            < (empty as NSString).range(of: "<a:endParaRPr").location)
+
+    check("pptx：实体往返", PptxTextCore.unescape(PptxTextCore.escape("a & b < c > d"))
+          == "a & b < c > d")
+}
+testPptxTextCore()
 
 func testSelectionEditCore() {
     let anchor = SelectionEditAnchor(
@@ -6482,6 +6719,45 @@ func testBookmarkImportDedupe() {
                                      existingURLs: []).hasDuplicates)
 }
 testBookmarkImportDedupe()
+
+func testBookmarkDedupeCore() {
+    // 同文件夹：结构等价（大小写/尾斜杠/fragment）归一组，首条保留、标签并集保序
+    let first = Bookmark.leaf(title: "A", url: "https://Dup.test/a/", tags: ["work"])
+    let second = Bookmark.leaf(title: "A2", url: "https://dup.test/a#x", tags: ["read", "work"])
+    let third = Bookmark.leaf(title: "A3", url: "https://DUP.test/a", tags: ["later"])
+    let other = Bookmark.leaf(title: "Sub", url: "https://dup.test/a/b")
+    let folder = Bookmark.folder(title: "Work", children: [first, second, other, third])
+    let plan = BookmarkDedupeCore.plan([folder], crossFolder: false)
+    check("去重核心：同夹重复成一组", plan.groups.count == 1)
+    check("去重核心：保留首条", plan.groups.first?.keep.id == first.id)
+    check("去重核心：重复计数", plan.duplicateCount == 2 && plan.groups.first?.duplicates.count == 2)
+    check("去重核心：标签并集保序", plan.groups.first?.mergedTags == ["work", "read", "later"])
+    check("去重核心：文件夹路径可读", plan.groups.first?.folderPath == "Bookmarks / Work")
+    check("去重核心：不同路径不合并",
+          !(plan.groups.first?.duplicates.contains { $0.id == other.id } ?? true))
+    check("去重核心：叶子总数", plan.leaves == 4)
+
+    // 跨文件夹：默认只并同夹；crossFolder 把同 URL 跨夹也并掉（保留遍历首条）
+    let rootLeaf = Bookmark.leaf(title: "X", url: "https://same.test/p")
+    let nested = Bookmark.leaf(title: "Y", url: "https://same.test/p/")
+    let tree = [rootLeaf, Bookmark.folder(title: "F", children: [nested])]
+    check("去重核心：默认跨夹不合并",
+          !BookmarkDedupeCore.plan(tree, crossFolder: false).hasDuplicates)
+    let cross = BookmarkDedupeCore.plan(tree, crossFolder: true)
+    check("去重核心：crossFolder 跨夹合并", cross.duplicateCount == 1)
+    check("去重核心：跨夹保留遍历首条与根路径",
+          cross.groups.first?.keep.id == rootLeaf.id
+            && cross.groups.first?.folderPath == "Bookmarks")
+
+    // 无重复：空计划（不误报根层的不同 URL）
+    let clean = [Bookmark.leaf(title: "z", url: "https://z.test/"),
+                 Bookmark.folder(title: "G", children: [
+                     Bookmark.leaf(title: "z2", url: "https://z.test/other"),
+                 ])]
+    check("去重核心：无重复时 hasDuplicates=false",
+          !BookmarkDedupeCore.plan(clean, crossFolder: true).hasDuplicates)
+}
+testBookmarkDedupeCore()
 testBookmarkBarTree()
 
 func testBookmarkHTMLParser() {
@@ -19591,6 +19867,47 @@ func testImageStraighten() {
 }
 
 testImageStraighten()
+
+func testPerspectiveCore() {
+    let ordered = PerspectiveCore.order([
+        CGPoint(x: 10, y: 100), CGPoint(x: 0, y: 0),
+        CGPoint(x: 110, y: 100), CGPoint(x: 100, y: 0),
+    ])
+    check("透视：任意顺序归一化",
+          ordered == [CGPoint(x: 0, y: 0), CGPoint(x: 100, y: 0),
+                      CGPoint(x: 10, y: 100), CGPoint(x: 110, y: 100)])
+    check("透视：点数不足返回 nil", PerspectiveCore.order([.zero, .zero, .zero]) == nil)
+
+    let size = CGSize(width: 200, height: 100)
+    let valid = [CGPoint(x: 20, y: 10), CGPoint(x: 180, y: 5),
+                 CGPoint(x: 10, y: 90), CGPoint(x: 190, y: 95)]
+    check("透视：合法四边形通过", PerspectiveCore.issue(corners: valid, size: size) == nil)
+    check("透视：越界拒绝",
+          PerspectiveCore.issue(corners: [CGPoint(x: -5, y: 0), CGPoint(x: 100, y: 0),
+                                          CGPoint(x: 0, y: 100), CGPoint(x: 100, y: 100)],
+                                size: size) == .outOfBounds)
+    let concave = [CGPoint(x: 0, y: 0), CGPoint(x: 100, y: 0),
+                   CGPoint(x: 0, y: 100), CGPoint(x: 30, y: 20)]
+    check("透视：凹四边形拒绝",
+          PerspectiveCore.issue(corners: concave, size: size) == .concave)
+    let collinear = [CGPoint(x: 0, y: 0), CGPoint(x: 50, y: 0),
+                     CGPoint(x: 100, y: 0), CGPoint(x: 50, y: 0)]
+    check("透视：共线/重合拒绝",
+          PerspectiveCore.issue(corners: collinear, size: size) == .degenerate)
+    check("透视：边过短拒绝",
+          PerspectiveCore.issue(corners: [CGPoint(x: 0, y: 0), CGPoint(x: 0.5, y: 0),
+                                          CGPoint(x: 0, y: 100), CGPoint(x: 100, y: 100)],
+                                size: size) == .degenerate)
+
+    let vision = PerspectiveCore.fromVision(
+        normalized: [CGPoint(x: 0.25, y: 0.75), CGPoint(x: 0.75, y: 0.5),
+                     CGPoint(x: 0.25, y: 0.25), CGPoint(x: 0.75, y: 0.0)],
+        size: CGSize(width: 200, height: 100))
+    check("透视：Vision 坐标翻转",
+          vision == [CGPoint(x: 50, y: 25), CGPoint(x: 150, y: 50),
+                     CGPoint(x: 50, y: 75), CGPoint(x: 150, y: 100)])
+}
+testPerspectiveCore()
 
 func testConversationTrashPolicy() {
     let now = Date(timeIntervalSince1970: 1_800_000_000)

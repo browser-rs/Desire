@@ -317,9 +317,6 @@ struct ContentView: View {
     @ViewBuilder
     var mainStack: some View {
         VStack(spacing: 0) {
-            // 更新横幅（v0.8.94 件 3）：此前 `UpdateBannerView` 写了但从未接线，
-            // 更新入口只剩系统通知与设置页一行。
-            UpdateBannerView(checker: updateChecker)
             if let tab = tabManager.selectedTab {
                 // 只有**站点自己发起的整屏**（视频/元素全屏）与本地视频
                 // 「播放模式」（IINA 式）才收掉标签栏与工具栏——前者是
@@ -329,6 +326,13 @@ struct ContentView: View {
                     PlayerImmersiveGate(tab: tab) { tab in
                         tabBarSection(for: tab)
                     }
+                }
+                // 更新横幅（v0.8.94 件 3）：放在标签栏**之后**。此前它在最前面，
+                // 于是每次出现都把标签栏往下推、自己还压在红绿灯上（用户截图
+                // "更新条打乱顶部布局"）。放在标签栏下方：标签栏锚点不动，横幅
+                // 只占内容区上方一行；站点整屏时随 chrome 一起隐藏。
+                if !isSiteFullScreen {
+                    UpdateBannerView(checker: updateChecker)
                 }
                 SelectedTabContent(
                     tab: tab, content: self, actions: b,

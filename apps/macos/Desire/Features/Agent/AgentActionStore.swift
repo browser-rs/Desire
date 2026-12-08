@@ -41,9 +41,10 @@ final class AgentActionStore: ObservableObject {
     }
 
     /// 文件写入/编辑成功后调用。`before` = 动作前内容（nil = 新文件）。
+    /// `kind` 允许 Office 写回用 officeEdit；nil 时保留旧映射。
     @discardableResult
-    func recordFileMutation(tool: String, path: String,
-                            before: Data?, after: Data) -> AgentActionRecord {
+    func recordFileMutation(tool: String, kind: AgentActionRecord.Kind? = nil,
+                            path: String, before: Data?, after: Data) -> AgentActionRecord {
         let id = UUID()
         var backupPath: String?
         var undoable = true
@@ -63,7 +64,7 @@ final class AgentActionStore: ObservableObject {
         let record = AgentActionRecord(
             id: id,
             tool: tool,
-            kind: tool == "editFile" ? .fileEdit : .fileWrite,
+            kind: kind ?? (tool == "editFile" ? .fileEdit : .fileWrite),
             host: nil,
             summary: "\(tool): \(path)",
             path: path,

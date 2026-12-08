@@ -82,6 +82,7 @@ SOURCES=(
   apps/macos/Desire/Features/ImagePro/ImageEditorBlend.swift
   apps/macos/Desire/Features/ImagePro/ImageProFilter.swift
   apps/macos/Desire/Features/ImagePro/ImageTransforms.swift
+  apps/macos/Desire/Features/ImagePro/PerspectiveCore.swift
   apps/macos/Desire/Features/ImagePro/ImageEditorTool.swift
   apps/macos/Desire/Features/ImagePro/ImageMaskRefinement.swift
   apps/macos/Desire/Features/ImagePro/PSDLayerParser.swift
@@ -154,6 +155,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/FileOrganizerPlan.swift
   apps/macos/Desire/Features/Promotion/CampaignAssetPlan.swift
   apps/macos/Desire/Features/Agent/FormFillPlan.swift
+  apps/macos/Desire/Features/Agent/FormFillPreviewCore.swift
   apps/macos/Desire/Features/Sync/SyncPromotion.swift
   apps/macos/Desire/Features/AddressBar/InlineCalculator.swift
   apps/macos/Desire/Features/Settings/PermissionRule.swift
@@ -170,6 +172,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/PageRangeParser.swift
   apps/macos/Desire/Features/Agent/SpreadsheetXLSXWriter.swift
   apps/macos/Desire/Features/Office/DocxParagraphCore.swift
+  apps/macos/Desire/Features/Office/PptxTextCore.swift
   apps/macos/Desire/Features/Agent/ArtifactPaths.swift
   apps/macos/Desire/Features/Excerpts/Excerpt.swift
   apps/macos/Desire/Features/Agent/SkillGallery.swift
@@ -230,6 +233,7 @@ SOURCES=(
   apps/macos/Desire/Features/Bookmarks/Bookmark.swift
   apps/macos/Desire/Features/Bookmarks/BookmarkBarTree.swift
   apps/macos/Desire/Features/Bookmarks/BookmarkBatchEdit.swift
+  apps/macos/Desire/Features/Bookmarks/BookmarkDedupeCore.swift
   apps/macos/Desire/Features/Browsing/MediaResource.swift
   apps/macos/Desire/Features/Downloads/BatchMedia.swift
   apps/macos/Desire/Features/Downloads/DownloadHistory.swift
@@ -420,6 +424,7 @@ SOURCES=(
   apps/macos/Desire/Features/Tools/ToolboxPipeline.swift
   apps/macos/Desire/Features/Tools/ToolboxPipelineCore.swift
   apps/macos/Desire/Features/VideoPro/TimelineCore.swift
+  apps/macos/Desire/Features/VideoPro/VideoChromaCore.swift
   apps/macos/Desire/Features/VideoPro/SmartCutCore.swift
   apps/macos/Desire/Features/VideoPro/AutoReframeCore.swift
   apps/macos/Desire/Features/VideoPro/VideoScopeCore.swift

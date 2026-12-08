@@ -159,6 +159,23 @@ def main() -> int:
            and 'name="Calc"' in workbook_xml)
         ok("xlsx .bak 已生成", (folder / "book.xlsx.bak").exists())
 
+        # 1b) v0.9.5：按名称/序号编辑第二张表，第一张表不动。
+        sheet1_before = zip_entry(xlsx, "xl/worksheets/sheet1.xml")
+        resp = call("POST", "/diag/tool-chain", {"steps": [{
+            "tool": "editDocument",
+            "args": {"path": rel_xlsx, "sheet": "Calc", "edits": [
+                {"cell": "A2", "value": "changed-calc"},
+            ]},
+        }]})
+        calc_text = resp.get("text") or ""
+        ok("xlsx 第二张表按名称编辑", "Edited" in calc_text and "sheet 2" in calc_text,
+           calc_text[:240])
+        calc_xml = zip_entry(xlsx, "xl/worksheets/sheet2.xml")
+        ok("xlsx 第二张表写入新值", "changed-calc" in calc_xml, calc_xml[:240])
+        ok("xlsx 第二张表公式保留", "<f>1+1</f>" in calc_xml, calc_xml[:240])
+        ok("xlsx 第一张表未被第二次编辑改动",
+           zip_entry(xlsx, "xl/worksheets/sheet1.xml") == sheet1_before)
+
         # 2) .tsv：编辑后必须仍是制表符分隔（不能写 CSV）。
         resp = call("POST", "/diag/tool-chain", {"steps": [{
             "tool": "editDocument",

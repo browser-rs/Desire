@@ -73,6 +73,7 @@ impl Extension for Document {
       .and_then(|ext| ext.to_str())
       .unwrap_or("")
       .to_ascii_lowercase();
+    let mut attachments: Option<Vec<EmailAttachment>> = None;
     let (kind, text, sheets, slide_count) = match extension.as_str() {
       "xlsx" | "xlsm" | "xlsb" | "xls" | "ods" => {
         let (text, sheets) = spreadsheet(file, max_rows, max_cols)?;
@@ -86,8 +87,16 @@ impl Extension for Document {
       "csv" | "tsv" => ("table", table(file, max_rows, max_cols)?, None, 0),
       "odt" => ("odt", odt(file)?, None, 0),
       "epub" => ("epub", epub(file)?, None, 0),
-      "eml" => ("email", eml(file)?, None, 0),
-      "msg" => ("email", outlook_msg(file)?, None, 0),
+      "eml" => {
+        let (text, list) = eml_parts(file)?;
+        attachments = Some(list);
+        ("email", text, None, 0)
+      }
+      "msg" => {
+        let (text, list) = outlook_msg_parts(file)?;
+        attachments = Some(list);
+        ("email", text, None, 0)
+      }
       other => {
         return Err(ExtError::Usage(format!(
           "unsupported document type '{other}' (xlsx/xlsb/xls/ods, docx, pptx, odt, epub, eml, msg, csv, tsv)"
@@ -102,12 +111,21 @@ impl Extension for Document {
     if slide_count > 0 {
       result["slideCount"] = json!(slide_count);
     }
+    if let Some(attachments) = attachments {
+      result["attachments"] = serde_json::to_value(attachments).unwrap_or(Value::Array(vec![]));
+    }
     Ok(result)
   }
 }
 
-fn truncate_chars(text: &str, max_chars: usize) -> (String, bool) {
-  if text.chars().count() <= max_chars {
+/// 邮件附件清单（v0.9.5 件 ⑫）：只列名与字节大小，不解码落盘。
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+struct EmailAttachment {
+  name: String,
+  size: u64,
+}
+
+fn truncate_chars(text: &str, max_chars: usize) -> (String, bool) {  if text.chars().count() <= max_chars {
     return (text.to_string(), false);
   }
   (text.chars().take(max_chars).collect(), true)
@@ -1094,6 +1112,144 @@ fn header_param(value: &str, name: &str) -> Option<String> {
   None
 }
 
+/// 取 `filename` / `filename*` / `name` / `name*`：扩展形式（RFC 2231）优先。
+fn header_param_any(value: &str, names: &[&str]) -> Option<String> {
+  let mut plain: Option<String> = None;
+  let mut extended: Option<String> = None;
+  for part in value.split(';').skip(1) {
+    let Some((key, raw)) = part.split_once('=') else {
+      continue;
+    };
+    let key = key.trim().to_ascii_lowercase();
+    let raw = raw.trim().trim_matches('"').to_string();
+    if let Some(base) = key.strip_suffix('*') {
+      if names.contains(&base) {
+        extended = Some(raw);
+      }
+    } else if names.contains(&key.as_str()) {
+      plain = Some(raw);
+    }
+  }
+  extended.or(plain)
+}
+
+/// RFC 2231：`UTF-8''%E6%8A%A5%E5%91%8A.pdf` → 解码后的名字。
+fn decode_rfc2231(raw: &str) -> String {
+  let mut pieces = raw.splitn(3, '\'');
+  let charset = pieces.next().unwrap_or("utf-8").to_ascii_lowercase();
+  let _language = pieces.next();
+  let encoded = pieces.next().unwrap_or(raw);
+  let bytes = percent_decode(encoded);
+  if charset.contains("utf-8") || charset.is_empty() {
+    String::from_utf8_lossy(&bytes).to_string()
+  } else {
+    decode_charset(&bytes, &charset)
+  }
+}
+
+fn percent_decode(raw: &str) -> Vec<u8> {
+  let bytes = raw.as_bytes();
+  let mut out = Vec::with_capacity(bytes.len());
+  let mut index = 0;
+  while index < bytes.len() {
+    if bytes[index] == b'%'
+      && index + 2 < bytes.len()
+      && let (Some(high), Some(low)) = (hex_value(bytes[index + 1]), hex_value(bytes[index + 2]))
+    {
+      out.push(high * 16 + low);
+      index += 3;
+      continue;
+    }
+    out.push(bytes[index]);
+    index += 1;
+  }
+  out
+}
+
+fn hex_value(byte: u8) -> Option<u8> {
+  match byte {
+    b'0'..=b'9' => Some(byte - b'0'),
+    b'a'..=b'f' => Some(byte - b'a' + 10),
+    b'A'..=b'F' => Some(byte - b'A' + 10),
+    _ => None,
+  }
+}
+
+/// 附件清单（上限 50）：只认 `Content-Disposition: attachment`。
+fn collect_eml_attachments(
+  headers: &[(String, String)],
+  body: &[u8],
+  depth: usize,
+  out: &mut Vec<EmailAttachment>,
+) {
+  if depth > 6 || out.len() >= 50 {
+    return;
+  }
+  let content_type = header_value(headers, "content-type").unwrap_or("text/plain");
+  if content_type.to_ascii_lowercase().starts_with("multipart/") {
+    let Some(boundary) = header_param(content_type, "boundary") else {
+      return;
+    };
+    let text = String::from_utf8_lossy(body);
+    let marker = format!("--{boundary}");
+    let mut current: Vec<&str> = Vec::new();
+    let mut in_part = false;
+    let flush = |lines: &mut Vec<&str>, out: &mut Vec<EmailAttachment>| {
+      if lines.is_empty() || out.len() >= 50 {
+        lines.clear();
+        return;
+      }
+      let joined = lines.join("\n");
+      let part = joined.as_bytes();
+      let (raw_headers, raw_body) = split_headers_body(part);
+      let part_headers = parse_headers(raw_headers);
+      collect_eml_attachments(&part_headers, raw_body, depth + 1, out);
+      lines.clear();
+    };
+    for line in text.lines() {
+      if line.starts_with(&marker) {
+        if !in_part {
+          in_part = true;
+          current.clear();
+          continue;
+        }
+        flush(&mut current, out);
+        if line.starts_with(&format!("{marker}--")) {
+          break;
+        }
+        continue;
+      }
+      if in_part {
+        current.push(line);
+      }
+    }
+    if in_part && !current.is_empty() {
+      flush(&mut current, out);
+    }
+    return;
+  }
+  let disposition = header_value(headers, "content-disposition").unwrap_or("");
+  if !disposition
+    .trim_start()
+    .to_ascii_lowercase()
+    .starts_with("attachment")
+  {
+    return;
+  }
+  let raw_name = header_param_any(disposition, &["filename", "name"])
+    .or_else(|| header_param_any(content_type, &["name"]));
+  let name = raw_name
+    .map(|raw| decode_header(&decode_rfc2231(&raw)))
+    .filter(|name| !name.trim().is_empty())
+    .unwrap_or_else(|| format!("attachment-{}", out.len() + 1));
+  let transfer = header_value(headers, "content-transfer-encoding").unwrap_or("8bit");
+  let size = decode_transfer(body, transfer).len() as u64;
+  out.push(EmailAttachment {
+    name: name.trim().to_string(),
+    size,
+  });
+}
+
 /// 从 MIME 部件里挑正文：优先 text/plain，退而 text/html（去标签）。
 fn email_body(headers: &[(String, String)], body: &[u8], depth: usize) -> Option<String> {
   if depth > 6 {
@@ -1177,7 +1333,7 @@ fn email_part_text(headers: &[(String, String)], body: &[u8]) -> String {
   decode_charset(&decoded, &charset)
 }
 
-fn eml(path: &Path) -> Result<String, ExtError> {
+fn eml_parts(path: &Path) -> Result<(String, Vec<EmailAttachment>), ExtError> {
   let bytes =
     std::fs::read(path).map_err(|error| ExtError::Failed(format!("read eml: {error}")))?;
   let (raw_headers, body) = split_headers_body(&bytes);
@@ -1187,7 +1343,14 @@ fn eml(path: &Path) -> Result<String, ExtError> {
   let to = decode_header(header_value(&headers, "to").unwrap_or(""));
   let date = decode_header(header_value(&headers, "date").unwrap_or(""));
   let body = email_body(&headers, body, 0).unwrap_or_default();
-  Ok(email_markdown(&subject, &from, &to, &date, &body))
+  let mut attachments = Vec::new();
+  collect_eml_attachments(&headers, split_headers_body(&bytes).1, 0, &mut attachments);
+  Ok((email_markdown(&subject, &from, &to, &date, &body), attachments))
+}
+
+#[cfg(test)]
+fn eml(path: &Path) -> Result<String, ExtError> {
+  eml_parts(path).map(|(text, _)| text)
 }
 
 fn utf16_le(bytes: &[u8]) -> String {
@@ -1228,7 +1391,7 @@ fn msg_text(compound: &mut cfb::CompoundFile<std::fs::File>, tag: &str) -> Strin
   }
 }
 
-fn outlook_msg(path: &Path) -> Result<String, ExtError> {
+fn outlook_msg_parts(path: &Path) -> Result<(String, Vec<EmailAttachment>), ExtError> {
   let file =
     std::fs::File::open(path).map_err(|error| ExtError::Failed(format!("open msg: {error}")))?;
   let mut compound = cfb::CompoundFile::open(file)
@@ -1261,7 +1424,112 @@ fn outlook_msg(path: &Path) -> Result<String, ExtError> {
         .unwrap_or_default()
     })
     .unwrap_or_default();
-  Ok(email_markdown(&subject, &from, &to, &date, &body))
+  let attachments = collect_msg_attachments(&mut compound);
+  Ok((email_markdown(&subject, &from, &to, &date, &body), attachments))
+}
+
+#[cfg(test)]
+fn outlook_msg(path: &Path) -> Result<String, ExtError> {
+  outlook_msg_parts(path).map(|(text, _)| text)
+}
+
+/// MSG 附件（v0.9.5 件 ⑫）：附件属性存于 `__attach_version1.0_#…` 存储里。
+/// 名字优先级 3707（长名）> 370E > 3001（显示名）> 3704（短名）；大小 0E20。
+fn collect_msg_attachments(compound: &mut cfb::CompoundFile<std::fs::File>) -> Vec<EmailAttachment> {
+  use std::collections::BTreeMap;
+  struct Group {
+    name: Option<(u8, String)>,
+    size: Option<String>,
+  }
+  let paths: Vec<String> = compound
+    .walk()
+    .filter(|entry| entry.is_stream())
+    .map(|entry| entry.path().to_string_lossy().into_owned())
+    .collect();
+  let mut groups: BTreeMap<String, Group> = BTreeMap::new();
+  for path in &paths {
+    let name = path.rsplit('/').next().unwrap_or("");
+    if !name.starts_with("__substg1.0_") || name.len() < 20 {
+      continue;
+    }
+    let tag = &name[12..16];
+    let parent = path.rsplit_once('/').map(|(head, _)| head).unwrap_or("").to_string();
+    let group = groups.entry(parent).or_insert(Group {
+      name: None,
+      size: None,
+    });
+    let priority = match tag {
+      "3707" => Some(0),
+      "370E" => Some(1),
+      "3001" => Some(2),
+      "3704" => Some(3),
+      _ => None,
+    };
+    if let Some(priority) = priority
+      && group
+        .name
+        .as_ref()
+        .is_none_or(|(existing, _)| priority < *existing)
+    {
+      group.name = Some((priority, path.clone()));
+    }
+    if tag.eq_ignore_ascii_case("0E20") {
+      group.size = Some(path.clone());
+    }
+  }
+  let mut out: Vec<EmailAttachment> = Vec::new();
+  for group in groups.into_values() {
+    if out.len() >= 50 {
+      break;
+    }
+    let Some((_, name_path)) = group.name else {
+      continue;
+    };
+    let name = msg_text_path(compound, &name_path);
+    if name.trim().is_empty() {
+      continue;
+    }
+    let size = group
+      .size
+      .as_deref()
+      .and_then(|path| msg_stream_path(compound, path))
+      .map(|bytes| {
+        if bytes.len() >= 8 {
+          u64::from_le_bytes(bytes[..8].try_into().unwrap())
+        } else if bytes.len() >= 4 {
+          u32::from_le_bytes(bytes[..4].try_into().unwrap()) as u64
+        } else {
+          0
+        }
+      })
+      .unwrap_or(0);
+    out.push(EmailAttachment {
+      name: name.trim().to_string(),
+      size,
+    });
+  }
+  out
+}
+
+fn msg_stream_path(
+  compound: &mut cfb::CompoundFile<std::fs::File>,
+  path: &str,
+) -> Option<Vec<u8>> {
+  let mut stream = compound.open_stream(path).ok()?;
+  let mut bytes = Vec::new();
+  stream.read_to_end(&mut bytes).ok()?;
+  Some(bytes)
+}
+
+fn msg_text_path(compound: &mut cfb::CompoundFile<std::fs::File>, path: &str) -> String {
+  let Some(bytes) = msg_stream_path(compound, path) else {
+    return String::new();
+  };
+  if path.ends_with("001F") {
+    utf16_le(&bytes)
+  } else {
+    decode_charset(&bytes, "windows-1252")
+  }
 }
 
 #[cfg(test)]
@@ -1563,30 +1831,84 @@ Content-Type: text/html; charset=utf-8\r\n\
   }
 
   #[test]
+  fn eml_lists_attachments_names_and_sizes() {
+    let path = temp_path("eml");
+    let raw = "Subject: Files\r\n\
+MIME-Version: 1.0\r\n\
+Content-Type: multipart/mixed; boundary=\"mix\"\r\n\
+\r\n\
+--mix\r\n\
+Content-Type: text/plain; charset=utf-8\r\n\
+\r\n\
+hello\r\n\
+--mix\r\n\
+Content-Type: application/pdf; name=\"fallback.pdf\"\r\n\
+Content-Disposition: attachment; filename=\"report.pdf\"\r\n\
+Content-Transfer-Encoding: base64\r\n\
+\r\n\
+SEVMTE8=\r\n\
+--mix\r\n\
+Content-Type: text/plain\r\n\
+Content-Disposition: attachment; filename*=UTF-8''%E6%8A%A5%E5%91%8A.txt\r\n\
+Content-Transfer-Encoding: quoted-printable\r\n\
+\r\n\
+abc=0Adef\r\n\
+--mix--\r\n";
+    std::fs::write(&path, raw).unwrap();
+    let (text, attachments) = eml_parts(&path).unwrap();
+    assert!(text.contains("hello"), "{text}");
+    assert_eq!(attachments.len(), 2, "{attachments:?}");
+    assert_eq!(attachments[0].name, "report.pdf");
+    assert_eq!(attachments[0].size, 5);
+    assert_eq!(attachments[1].name, "报告.txt");
+    assert_eq!(attachments[1].size, 7);
+    let _ = std::fs::remove_file(&path);
+  }
+
+  #[test]
   fn msg_extracts_unicode_streams() {
     let path = temp_path("msg");
     {
       let mut compound = cfb::create(&path).unwrap();
-      let mut write = |name: &str, value: &str| {
-        let mut stream = compound.create_stream(name).unwrap();
-        let mut bytes: Vec<u8> = value
-          .encode_utf16()
-          .flat_map(|unit| unit.to_le_bytes())
-          .collect();
-        bytes.extend_from_slice(&[0, 0]);
-        stream.write_all(&bytes).unwrap();
-      };
-      write("/__substg1.0_0037001F", "Outlook subject");
-      write("/__substg1.0_0C1A001F", "Alice");
-      write("/__substg1.0_0C1F001F", "alice@example.com");
-      write("/__substg1.0_0E04001F", "bob@example.com");
-      write("/__substg1.0_1000001F", "Body line one\r\nBody line two");
+      compound
+        .create_storage("/__attach_version1.0_#00000000")
+        .unwrap();
+      {
+        let mut write = |name: &str, value: &str| {
+          let mut stream = compound.create_stream(name).unwrap();
+          let mut bytes: Vec<u8> = value
+            .encode_utf16()
+            .flat_map(|unit| unit.to_le_bytes())
+            .collect();
+          bytes.extend_from_slice(&[0, 0]);
+          stream.write_all(&bytes).unwrap();
+        };
+        write("/__substg1.0_0037001F", "Outlook subject");
+        write("/__substg1.0_0C1A001F", "Alice");
+        write("/__substg1.0_0C1F001F", "alice@example.com");
+        write("/__substg1.0_0E04001F", "bob@example.com");
+        write("/__substg1.0_1000001F", "Body line one\r\nBody line two");
+        write(
+          "/__attach_version1.0_#00000000/__substg1.0_3707001F",
+          "quarterly.xlsx",
+        );
+      }
+      {
+        let mut size = compound
+          .create_stream("/__attach_version1.0_#00000000/__substg1.0_0E200003")
+          .unwrap();
+        size.write_all(&42u32.to_le_bytes()).unwrap();
+      }
     }
     let text = outlook_msg(&path).unwrap();
     assert!(text.contains("# Outlook subject"), "{text}");
     assert!(text.contains("Alice <alice@example.com>"), "{text}");
     assert!(text.contains("bob@example.com"), "{text}");
     assert!(text.contains("Body line one\nBody line two"), "{text}");
+    let (_, attachments) = outlook_msg_parts(&path).unwrap();
+    assert_eq!(attachments.len(), 1, "{attachments:?}");
+    assert_eq!(attachments[0].name, "quarterly.xlsx");
+    assert_eq!(attachments[0].size, 42);
     let _ = std::fs::remove_file(&path);
   }
 }

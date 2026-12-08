@@ -22,6 +22,8 @@ nonisolated struct AgentActionRecord: Identifiable, Codable, Equatable {
     enum Kind: String, Codable, CaseIterable {
         case fileWrite
         case fileEdit
+        /// v0.9.5：editDocument（docx/xlsx/pptx）写回；整文件快照可撤销。
+        case officeEdit
         case workflowRun
         case download
         case approval

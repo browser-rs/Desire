@@ -25,6 +25,9 @@ struct ImageCanvasView: View {
     /// 与徒手模式（拖拽）共存于同一工具。
     @State private var lassoVertexMode = false
     @State private var cropRect: CGRect?
+    /// 四角透视（v0.9.5 件 6-1）：base 像素坐标 TL/TR/BL/BR。
+    @State private var perspectiveCorners: [CGPoint]?
+    @State private var perspectiveDragIndex: Int?
     /// 裁剪拉直角度（v0.9.4 件 6-1，±45°）。
     @State private var cropAngle: Double = 0
     @State private var cropDrag: CropDrag?
@@ -123,6 +126,9 @@ struct ImageCanvasView: View {
                 if session.tool == .crop, let rect = cropRect {
                     cropBar(rect: rect)
                 }
+                if session.tool == .perspective, perspectiveCorners != nil {
+                    perspectiveBar
+                }
             }
             .clipped()
             .onDrop(of: [.fileURL], isTargeted: nil) { providers in
@@ -154,6 +160,12 @@ struct ImageCanvasView: View {
                 if session.tool != .crop {
                     cropRect = nil
                     cropAngle = 0
+                }
+                if session.tool == .perspective {
+                    if perspectiveCorners == nil { resetPerspectiveCorners() }
+                } else {
+                    perspectiveCorners = nil
+                    perspectiveDragIndex = nil
                 }
                 if session.tool != .lasso {
                     lassoPoints = []
@@ -249,6 +261,7 @@ struct ImageCanvasView: View {
             strokePreview(t)
             guideOverlay(t)
             cropOverlay(t)
+            perspectiveOverlay(t)
             cloneSampleMarker(t)
             brushCursor(t)
         }
@@ -443,7 +456,17 @@ struct ImageCanvasView: View {
                 applyCrop()
                 return true
             }
+            if session.tool == .perspective, perspectiveCorners != nil {
+                applyPerspective()
+                return true
+            }
             return false
+        }
+        if key == "\u{1b}", session.tool == .perspective {
+            perspectiveCorners = nil
+            perspectiveDragIndex = nil
+            session.tool = .move
+            return true
         }
         return session.handleKey(key)
     }
@@ -697,6 +720,152 @@ struct ImageCanvasView: View {
         .padding(12)
     }
 
+    // MARK: - 四角透视（v0.9.5 件 6-1）
+
+    @ViewBuilder
+    private func perspectiveOverlay(_ t: ImageCanvasTransform) -> some View {
+        if session.tool == .perspective, let corners = perspectiveCorners, corners.count == 4 {
+            let points = corners.map { t.canvasPoint(fromBasePixel: $0) }
+            Path { path in
+                guard let first = points.first else { return }
+                path.move(to: first)
+                for point in points.dropFirst() { path.addLine(to: point) }
+                path.closeSubpath()
+            }
+            .stroke(Color.white.opacity(0.95), lineWidth: 1.5)
+            .background(
+                Path { path in
+                    guard let first = points.first else { return }
+                    path.move(to: first)
+                    for point in points.dropFirst() { path.addLine(to: point) }
+                    path.closeSubpath()
+                }
+                .fill(Color.black.opacity(0.08))
+            )
+            ForEach(Array(points.enumerated()), id: \.offset) { _, point in
+                Circle()
+                    .fill(Color.white)
+                    .overlay(Circle().stroke(Color.black.opacity(0.7), lineWidth: 1))
+                    .frame(width: 11, height: 11)
+                    .position(point)
+            }
+        }
+    }
+
+    private var perspectiveBar: some View {
+        HStack(spacing: 8) {
+            Text(String(localized: "Drag the four corners to the document edges"))
+                .font(.system(size: 10.5))
+                .foregroundStyle(.secondary)
+            Button(String(localized: "Auto Detect")) { autoDetectPerspective() }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            Button(String(localized: "Reset")) { resetPerspectiveCorners() }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            Button(String(localized: "Apply")) { applyPerspective() }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+            Button(String(localized: "Cancel")) {
+                perspectiveCorners = nil
+                perspectiveDragIndex = nil
+                session.tool = .move
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+        }
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 8).fill(.regularMaterial))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+        .padding(12)
+    }
+
+    private func resetPerspectiveCorners() {
+        let size = document.canvasSize
+        perspectiveCorners = [
+            .zero,
+            CGPoint(x: size.width, y: 0),
+            CGPoint(x: 0, y: size.height),
+            CGPoint(x: size.width, y: size.height),
+        ]
+        perspectiveDragIndex = nil
+    }
+
+    private func downPerspective(_ base: CGPoint, _ t: ImageCanvasTransform) {
+        if perspectiveCorners == nil { resetPerspectiveCorners() }
+        guard let corners = perspectiveCorners else { return }
+        let radius = max(t.baseLength(14), 3)
+        let hit = corners.enumerated().min { lhs, rhs in
+            hypot(lhs.element.x - base.x, lhs.element.y - base.y)
+                < hypot(rhs.element.x - base.x, rhs.element.y - base.y)
+        }
+        if let hit,
+           hypot(hit.element.x - base.x, hit.element.y - base.y) <= radius {
+            perspectiveDragIndex = hit.offset
+        } else {
+            perspectiveDragIndex = nil
+        }
+    }
+
+    private func dragPerspective(_ base: CGPoint) {
+        guard let index = perspectiveDragIndex, var corners = perspectiveCorners,
+              corners.indices.contains(index) else { return }
+        let size = document.canvasSize
+        corners[index] = CGPoint(x: min(max(0, base.x), size.width),
+                                 y: min(max(0, base.y), size.height))
+        perspectiveCorners = corners
+    }
+
+    private func applyPerspective() {
+        guard let corners = perspectiveCorners else { return }
+        let ordered = PerspectiveCore.order(corners) ?? corners
+        if let issue = PerspectiveCore.issue(corners: ordered, size: document.canvasSize) {
+            switch issue {
+            case .concave:
+                session.flash(String(localized: "The four corners must form a convex quadrilateral"))
+            case .outOfBounds:
+                session.flash(String(localized: "Corners must stay inside the image"))
+            case .degenerate:
+                session.flash(String(localized: "Corners are too close together"))
+            case .count:
+                session.flash(String(localized: "Four corners are required"))
+            }
+            return
+        }
+        Task { @MainActor in
+            let body: [String: Any] = [
+                "action": "perspective",
+                "corners": ordered.map { [Double($0.x), Double($0.y)] },
+            ]
+            let result = await ImageEditorCommands.apply(body, session: session)
+            guard result["error"] == nil else {
+                session.flash(result["error"] as? String
+                              ?? String(localized: "Perspective correction failed"))
+                return
+            }
+            perspectiveCorners = nil
+            perspectiveDragIndex = nil
+            session.tool = .move
+            session.flash(String(localized: "Perspective corrected"))
+            syncContainer(canvas.containerSize)
+        }
+    }
+
+    private func autoDetectPerspective() {
+        guard let image = document.composite() else { return }
+        session.flash(String(localized: "Detecting document edges…"))
+        Task { @MainActor in
+            let detected = await Task.detached { PerspectiveDetector.detect(in: image) }.value
+            guard let detected else {
+                session.flash(String(localized: "No rectangle found — drag the corners manually"))
+                return
+            }
+            perspectiveCorners = detected
+            perspectiveDragIndex = nil
+            session.flash(String(localized: "Detected document edges"))
+        }
+    }
+
     // MARK: - 事件
 
     private func handlePoint(_ kind: ImageEventCatcher.Kind,
@@ -795,6 +964,8 @@ struct ImageCanvasView: View {
             dragCurrent = base
         case .crop:
             downCrop(point)
+        case .perspective:
+            downPerspective(base, t)
         case .lasso:
             #if DEBUG
             ImageEditorDebug.lastStamp["lassoVertexMode"] = lassoVertexMode
@@ -875,6 +1046,8 @@ struct ImageCanvasView: View {
             dragCurrent = base
         case .crop:
             dragCrop(point)
+        case .perspective:
+            dragPerspective(base)
         case .lasso:
             // 徒手模式才沿途收点；顶点链的拖拽只是把鼠标挪到下一个顶点。
             if lassoVertexMode == false,
@@ -939,6 +1112,8 @@ struct ImageCanvasView: View {
             commitGradient()
         case .crop:
             upCrop()
+        case .perspective:
+            perspectiveDragIndex = nil
         case .retouch:
             if [.blur, .sharpen].contains(session.retouchMode) {
                 applyDeferredRetouch(at: base)

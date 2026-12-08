@@ -22,6 +22,26 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.5", highlights: [
+            .init(icon: "checklist",
+                  title: String(localized: "Forms you approve before they fill"),
+                  detail: String(localized: "previewFormFill reads the page's fields and opens a review window with current and proposed values. Uncheck or edit any row, then Apply; passwords, payment fields and one-time codes stay locked. One undo restores the whole fill, and a field you edited yourself is never overwritten.")),
+            .init(icon: "rectangle.on.rectangle",
+                  title: String(localized: "Slides are editable, not just readable"),
+                  detail: String(localized: "Change title, body and speaker-note text in a .pptx from the presentation viewer or with editDocument. The first run's formatting is kept, group shapes stay read-only, tables and charts are untouched, and layout, theme and images keep their bytes.")),
+            .init(icon: "tablecells",
+                  title: String(localized: "Large sheets no longer lose their tail"),
+                  detail: String(localized: "Saving an edited .xlsx now patches only the cells you changed, so rows beyond the viewer's load limit, formulas, styles and shared strings survive. editDocument can also target any worksheet by name or index.")),
+            .init(icon: "pause.circle",
+                  title: String(localized: "Pause a long command, keep its place"),
+                  detail: String(localized: "Running background commands can be paused and resumed from the Jobs panel or the bridge. The whole process group stops, the timeout clock stops with it, output continues in the same log, and Cancel still works while paused.")),
+            .init(icon: "person.crop.rectangle",
+                  title: String(localized: "Green screens and crooked photos"),
+                  detail: String(localized: "VideoPro gains chroma keying with similarity, softness and spill suppression, previewed and exported through the same compositor. ImagePro gains a four-corner perspective tool with Vision auto-detect; the corrected document becomes the canvas in one undo step.")),
+            .init(icon: "doc.on.doc",
+                  title: String(localized: "A bookmark library without duplicates"),
+                  detail: String(localized: "Find structurally identical bookmarks across the library (or across folders), preview which copy is kept, merge tags and remove the rest with sync tombstones. The merge can be undone once from the panel.")),
+        ]),
         .init(version: "0.9.4", highlights: [
             .init(icon: "pencil.and.outline",
                   title: String(localized: "Rewrite it right where it is"),

@@ -2283,6 +2283,65 @@ def section_largeimage():
     print(f"  （应用 RSS 峰值 {peak['rss'] / 1024:.0f} MB，含 300MP 缩小副本解码）")
 
 
+def section_perspective():
+    S = "perspective"
+    fixture = make_fixture("pp_blocks.png", pattern="blocks")
+    original = make_fixture("pp_orig.png", pattern="blocks")
+    open_editor(fixture)
+    before = state_of(fixture)
+
+    # 1) 内收到四色块外框：输出 600×400，四色仍在对应角。
+    edit(fixture, action="perspective",
+         corners=[[100, 100], [700, 100], [100, 500], [700, 500]])
+    inset = state_of(fixture)
+    check(S, "透视内收后尺寸 600×400",
+          abs(inset.get("width", 0) - 600) <= 2 and abs(inset.get("height", 0) - 400) <= 2,
+          inset)
+    save(fixture)
+    samples = [pixel(fixture, 100, 75), pixel(fixture, 500, 75),
+               pixel(fixture, 100, 375), pixel(fixture, 500, 375)]
+    def near(rgba, target, tol=45):
+        return bool(rgba) and len(rgba) == 4 and all(abs(rgba[i] - target[i]) <= tol
+                                                     for i in range(3))
+    check(S, "透视后四色块对应",
+          near(samples[0], (255, 0, 0)) and near(samples[1], (0, 255, 0))
+          and near(samples[2], (0, 0, 255)) and near(samples[3], (128, 128, 128)),
+          str(samples))
+
+    # 2) 一次 undo 恢复尺寸。
+    edit(fixture, action="undo")
+    undone = state_of(fixture)
+    check(S, "一次 undo 恢复原尺寸",
+          (undone.get("width"), undone.get("height"))
+            == (before.get("width"), before.get("height")),
+          (before.get("width"), before.get("height"),
+           undone.get("width"), undone.get("height")))
+
+    # 3) 任意顺序的四角会被归一化（BR 先传 → 仍是四边）。
+    edit(fixture, action="perspective",
+         corners=[[800, 600], [0, 0], [800, 0], [0, 600]])
+    ordered = state_of(fixture)
+    check(S, "四角任意顺序归一化",
+          (ordered.get("width"), ordered.get("height"))
+            == (before.get("width"), before.get("height")), ordered)
+    save(fixture)
+    diff = diff_pixels(fixture, original, tol=8)
+    check(S, "四边校正保存后与原图一致", diff.get("ok") is True, diff)
+
+    # 4) 凹四边形 / 越界拒绝，状态不变。
+    concave = bridge("POST", "/image/edit",
+                     {"session": sid(fixture), "action": "perspective",
+                      "corners": [[0, 0], [800, 0], [0, 600], [120, 80]]})
+    check(S, "凹四边形拒绝", bool(concave.get("error")), concave)
+    outside = bridge("POST", "/image/edit",
+                     {"session": sid(fixture), "action": "perspective",
+                      "corners": [[-10, 0], [800, 0], [0, 600], [800, 600]]})
+    check(S, "越界四角拒绝", bool(outside.get("error")), outside)
+    check(S, "拒绝后尺寸不变",
+          (state_of(fixture).get("width"), state_of(fixture).get("height"))
+            == (before.get("width"), before.get("height")), state_of(fixture))
+
+
 def section_skip(name, when):
     RESULTS.append((name, f"（{when} 实现）", "skip", ""))
     print(f"- {name} 节：{when} 实现，本次跳过")
@@ -2302,6 +2361,7 @@ SECTIONS = {
     "refine": section_refine,
     "mask": section_mask,
     "cropangle": section_crop_angle,
+    "perspective": section_perspective,
     "text": section_text,
     "presets": section_presets,
     "batch": section_batch,

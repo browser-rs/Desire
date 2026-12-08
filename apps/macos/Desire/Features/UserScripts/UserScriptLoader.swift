@@ -79,6 +79,8 @@ enum UserScriptLoader {
                                      forMainFrameOnly: false, in: WebView.agentToolWorld))
         add("network-tools", at: .atDocumentStart)
         add("selection-edit", at: .atDocumentEnd, mainFrameOnly: true)
+        // 表单预览/应用/撤销（v0.9.5 件 3-1）：页面世界；只改值、绝不提交。
+        add("form-fill-edit", at: .atDocumentEnd, mainFrameOnly: true)
         add("selection-ai", at: .atDocumentEnd, mainFrameOnly: true)
         // v0.7.29：网页工作流录制（主框架；宿主翻 __desireWorkflowRecording 才生效）。
         add("workflow-recorder", at: .atDocumentStart, mainFrameOnly: true)

@@ -306,6 +306,17 @@ struct JobsPanel: View {
                 Button(String(localized: "Log")) { open(logFile) }
                     .controlSize(.small)
             }
+            if job.kind == .command && job.state == .running {
+                Button(String(localized: "Pause")) {
+                    _ = BackgroundCommandStore.shared.pause(job.id)
+                }
+                .controlSize(.small)
+            } else if job.kind == .command && job.state == .paused {
+                Button(String(localized: "Resume")) {
+                    _ = BackgroundCommandStore.shared.resume(job.id)
+                }
+                .controlSize(.small)
+            }
             if job.kind == .command && job.state.isActive {
                 Button(String(localized: "Cancel")) {
                     BackgroundCommandStore.shared.cancel(job.id)

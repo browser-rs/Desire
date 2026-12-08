@@ -44,8 +44,47 @@ enum JobControl {
             String(localized: "This kind of task cannot be cancelled from here (state: \(job.state.label))")))
     }
 
-    static func retry(_ id: UUID) async -> Result<UUID, CommandLaunchError> {
+    // MARK: - 暂停/恢复（v0.9.5 件 4-1）
+
+    static func pause(_ id: UUID) -> Result<String, CommandLaunchError> {
         guard let job = JobStore.shared.allJobs.first(where: { $0.id == id }) else {
+            return .failure(CommandLaunchError(String(localized: "No background task with that id")))
+        }
+        guard job.kind == .command else {
+            return .failure(CommandLaunchError(
+                String(localized: "Only background commands can be paused.")))
+        }
+        guard job.state == .running else {
+            return .failure(CommandLaunchError(
+                String(localized: "That command is not running (state: \(job.state.label))")))
+        }
+        guard BackgroundCommandStore.shared.pause(id) else {
+            return .failure(CommandLaunchError(
+                String(localized: "Could not pause that command (it may have just finished).")))
+        }
+        return .success(String(localized: "Paused \(job.title)."))
+    }
+
+    static func resume(_ id: UUID) -> Result<String, CommandLaunchError> {
+        guard let job = JobStore.shared.allJobs.first(where: { $0.id == id }) else {
+            return .failure(CommandLaunchError(String(localized: "No background task with that id")))
+        }
+        guard job.kind == .command else {
+            return .failure(CommandLaunchError(
+                String(localized: "Only background commands can be resumed.")))
+        }
+        guard job.state == .paused else {
+            return .failure(CommandLaunchError(
+                String(localized: "That command is not paused (state: \(job.state.label))")))
+        }
+        guard BackgroundCommandStore.shared.resume(id) else {
+            return .failure(CommandLaunchError(
+                String(localized: "Could not resume that command (it may have just finished).")))
+        }
+        return .success(String(localized: "Resumed \(job.title)."))
+    }
+
+    static func retry(_ id: UUID) async -> Result<UUID, CommandLaunchError> {        guard let job = JobStore.shared.allJobs.first(where: { $0.id == id }) else {
             return .failure(CommandLaunchError(String(localized: "No background task with that id")))
         }
         guard job.kind == .command else {

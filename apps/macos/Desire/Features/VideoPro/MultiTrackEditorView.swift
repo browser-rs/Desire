@@ -1,4 +1,5 @@
 import AVFoundation
+import AppKit
 import CoreGraphics
 import SwiftUI
 import UniformTypeIdentifiers
@@ -2631,6 +2632,31 @@ private struct ColorInspector: View {
         }
     }
 
+    private func chromaSlider(_ title: String, value: Double,
+                              key: TimelineCore.ChromaKey,
+                              keyPath: WritableKeyPath<TimelineCore.ChromaKey, Double>) -> some View {
+        HStack(spacing: 6) {
+            Text(title)
+                .font(.system(size: 9.5))
+                .foregroundStyle(.secondary)
+                .frame(width: 62, alignment: .leading)
+            Slider(value: Binding(
+                get: { (clip.chromaKey ?? key)[keyPath: keyPath] },
+                set: { newValue in
+                    var updated = clip.chromaKey ?? key
+                    updated[keyPath: keyPath] = newValue
+                    store.previewChromaKey(updated, on: clip.id)
+                }), in: 0...1, onEditingChanged: { editing in
+                    if editing { baseline = store.project } else { store.finishColorDrag(baseline: baseline); baseline = nil }
+                })
+            .controlSize(.mini)
+            Text(String(format: "%.2f", value))
+                .font(.system(size: 9, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .frame(width: 52, alignment: .trailing)
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 8) {
@@ -2720,6 +2746,58 @@ private struct ColorInspector: View {
                 Text(lutError)
                     .font(.system(size: 9.5))
                     .foregroundStyle(.red)
+            }
+            // 绿幕抠像（v0.9.5 件 5-1）：key 色 + 相似度/柔边/溢色抑制。
+            Divider().padding(.vertical, 2)
+            HStack(spacing: 8) {
+                Toggle(String(localized: "Chroma Key"), isOn: Binding(
+                    get: { clip.chromaKey != nil },
+                    set: { on in
+                        if on {
+                            var key = clip.chromaKey ?? TimelineCore.ChromaKey()
+                            key.enabled = true
+                            store.setChromaKey(key, on: clip.id)
+                        } else {
+                            store.setChromaKey(nil, on: clip.id)
+                        }
+                    }))
+                .toggleStyle(.checkbox)
+                .controlSize(.small)
+                if let key = clip.chromaKey {
+                    ColorPicker("", selection: Binding(
+                        get: { Color(nsColor: TitleRenderer.color(key.colorHex)) },
+                        set: { newColor in
+                            var updated = key
+                            updated.colorHex = TitleRenderer.hex(NSColor(newColor))
+                            store.previewChromaKey(updated, on: clip.id)
+                        }), supportsOpacity: false)
+                    .labelsHidden()
+                    .frame(width: 30)
+                    .help(String(localized: "Key color"))
+                    Text(key.colorHex)
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                    Button(String(localized: "Reset")) {
+                        store.setChromaKey(TimelineCore.ChromaKey(), on: clip.id)
+                    }
+                    .buttonStyle(.borderless)
+                    .font(.system(size: 10))
+                }
+                Spacer()
+            }
+            if let key = clip.chromaKey {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 12)],
+                          alignment: .leading, spacing: 4) {
+                    chromaSlider(String(localized: "Similarity"),
+                                 value: key.similarity, key: key,
+                                 keyPath: \TimelineCore.ChromaKey.similarity)
+                    chromaSlider(String(localized: "Softness"),
+                                 value: key.smoothness, key: key,
+                                 keyPath: \TimelineCore.ChromaKey.smoothness)
+                    chromaSlider(String(localized: "Spill"),
+                                 value: key.spill, key: key,
+                                 keyPath: \TimelineCore.ChromaKey.spill)
+                }
             }
             // 调色示波器（v0.9.4 件 5-1）：读当前帧的 luma/RGB 直方图与 clipping。
             if store.project.tracks.contains(where: { $0.clips.contains { $0.id == clip.id } }) {

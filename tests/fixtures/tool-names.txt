@@ -181,6 +181,7 @@ pinImage
 pinTab
 postComment
 pressKey
+previewFormFill
 printPage
 probeDownload
 promotionAccountMetrics

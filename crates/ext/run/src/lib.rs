@@ -14,7 +14,7 @@
 use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -126,6 +126,8 @@ impl Run {
 
 /// 宿主（desire-tools）被杀时带走整组：客户端超时/应用退出都不会留下孤儿。
 static CHILD_PGID: AtomicI32 = AtomicI32::new(0);
+/// 暂停标记：暂停期间看门狗不累计超时（v0.9.5 件 4-1）。
+static PAUSED: AtomicBool = AtomicBool::new(false);
 
 extern "C" fn forward_signal(_: libc::c_int) {
   let pid = CHILD_PGID.load(Ordering::SeqCst);
@@ -136,6 +138,28 @@ extern "C" fn forward_signal(_: libc::c_int) {
     }
   }
   unsafe { libc::_exit(143) }
+}
+
+/// SIGUSR1：暂停整个子进程组（可恢复，不推进超时）。
+extern "C" fn pause_signal(_: libc::c_int) {
+  PAUSED.store(true, Ordering::SeqCst);
+  let pid = CHILD_PGID.load(Ordering::SeqCst);
+  if pid > 0 {
+    unsafe {
+      libc::kill(-pid, libc::SIGSTOP);
+    }
+  }
+}
+
+/// SIGUSR2：恢复子进程组。
+extern "C" fn resume_signal(_: libc::c_int) {
+  PAUSED.store(false, Ordering::SeqCst);
+  let pid = CHILD_PGID.load(Ordering::SeqCst);
+  if pid > 0 {
+    unsafe {
+      libc::kill(-pid, libc::SIGCONT);
+    }
+  }
 }
 
 struct RunSpec<'a> {
@@ -207,6 +231,7 @@ fn supervise(spec: RunSpec<'_>, mut events: Option<&mut dyn EventSink>) -> Resul
   }
 
   let started = Instant::now();
+  PAUSED.store(false, Ordering::SeqCst);
   let mut child = command
     .spawn()
     .map_err(|error| ExtError::Failed(format!("spawn {program}: {error}")))?;
@@ -220,6 +245,14 @@ fn supervise(spec: RunSpec<'_>, mut events: Option<&mut dyn EventSink>) -> Resul
     libc::signal(
       libc::SIGINT,
       forward_signal as *const () as libc::sighandler_t,
+    );
+    libc::signal(
+      libc::SIGUSR1,
+      pause_signal as *const () as libc::sighandler_t,
+    );
+    libc::signal(
+      libc::SIGUSR2,
+      resume_signal as *const () as libc::sighandler_t,
     );
   }
   if let Some(sink) = events.as_deref_mut() {
@@ -248,13 +281,30 @@ fn supervise(spec: RunSpec<'_>, mut events: Option<&mut dyn EventSink>) -> Resul
   let timed_out = Arc::new(Mutex::new(false));
   let flag = timed_out.clone();
   let watchdog = std::thread::spawn(move || {
-    if let Err(RecvTimeoutError::Timeout) = done_rx.recv_timeout(timeout) {
-      if let Ok(mut flag) = flag.lock() {
-        *flag = true;
+    // 200ms tick + 暂停期间不累计（v0.9.5 件 4-1）：暂停可以很长，取消仍随时生效。
+    let mut remaining = timeout;
+    let mut last = Instant::now();
+    loop {
+      match done_rx.recv_timeout(Duration::from_millis(200)) {
+        Ok(()) => break,
+        Err(RecvTimeoutError::Timeout) => {
+          let now = Instant::now();
+          if !PAUSED.load(Ordering::SeqCst) {
+            remaining = remaining.saturating_sub(now.duration_since(last));
+          }
+          last = now;
+          if remaining.is_zero() {
+            if let Ok(mut flag) = flag.lock() {
+              *flag = true;
+            }
+            kill_group(pid, libc::SIGTERM);
+            std::thread::sleep(Duration::from_secs(1));
+            kill_group(pid, libc::SIGKILL);
+            break;
+          }
+        }
+        Err(RecvTimeoutError::Disconnected) => break,
       }
-      kill_group(pid, libc::SIGTERM);
-      std::thread::sleep(Duration::from_secs(1));
-      kill_group(pid, libc::SIGKILL);
     }
   });
 

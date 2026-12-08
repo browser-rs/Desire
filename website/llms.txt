@@ -22,7 +22,8 @@
 ## What it does
 
 - Built-in AI agent: 100+ browser tools (read text/HTML/DOM/screenshots/network
-  log; click, type, fill, scroll, upload; downloads and captures), plans, memory,
+  log; click, type, preview-and-apply form filling with undo, scroll, upload;
+  downloads and captures; background commands with pause/resume), plans, memory,
   skills, subagents, scheduled tasks, full traces with token usage and cost.
 - Approval policy: three access levels (confirm each side effect / auto-edit page
   actions while commands stay gated / full access) plus command allow-lists.
@@ -37,8 +38,12 @@
   context budget.
 - MCP server and client; a local automation bridge with 60+ endpoints.
 - Offline toolbox with 81 utilities (calculators, unit conversion, JSON/CSV,
-  regex, hashes, crypto, QR/barcodes, timestamps, Base64, video/audio editing,
-  image filters).
+  regex, hashes, crypto, QR/barcodes, timestamps, Base64, video/audio editing
+  with chroma key, image filters with four-corner perspective correction).
+- Office without Office: edit DOCX paragraphs, PPTX slide/notes text in place
+  (layout, images and animations untouched), and XLSX cells with cell-level
+  saves that preserve every untouched row/formula/style; PDF annotation; email
+  (EML/MSG) text plus attachment names and sizes.
 - Reading: reader mode, PDF viewer/annotation, ebook shelf and paginated reader
   (EPUB/TXT/Markdown/HTML/FB2/CBZ), bilingual chapter translation, read-aloud,
   excerpts.

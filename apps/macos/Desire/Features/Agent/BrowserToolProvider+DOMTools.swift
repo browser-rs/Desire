@@ -2208,6 +2208,26 @@ extension BrowserToolProvider {
             for path in generated { result += "\n  " + path }
             return result
 
+        case "previewFormFill":
+            // 只读采集 + 打开审查 sheet；真正写入发生在用户点 Apply（或桥 apply）。
+            var suggestions: [FormFillPreviewCore.Suggestion] = []
+            for raw in (args["fields"] as? [[String: Any]] ?? []) {
+                let hint = (raw["selector"] as? String)
+                    ?? (raw["label"] as? String)
+                    ?? (raw["name"] as? String)
+                    ?? ""
+                guard !hint.isEmpty else { continue }
+                suggestions.append(FormFillPreviewCore.Suggestion(
+                    hint: hint,
+                    value: raw["value"] as? String ?? "",
+                    checked: raw["checked"] as? Bool))
+            }
+            let capture = await callAsync(webView, function: "__desireFormCapture",
+                                          args: [:], world: .page)
+            let outcome = FormFillPreviewStore.shared.begin(
+                webView: webView, captureJSON: capture, suggestions: suggestions)
+            return outcome.ok ? outcome.message : Self.fail(outcome.message)
+
         case "fillForm":
             guard let fieldsRaw = args["fields"] as? [[String: Any]], !fieldsRaw.isEmpty else {
                 return Self.fail("Missing fields")
@@ -2368,6 +2388,9 @@ extension BrowserToolProvider {
                     errors.append("\(move.fileName): \(error.localizedDescription)")
                 }
             }
+            AgentActionStore.shared.record(
+                tool: "organizeFiles", kind: .other,
+                summary: "organizeFiles: moved \(moved)/\(plan.moves.count) in \(rawPath)")
             var result = String(localized: "Moved \(moved)/\(plan.moves.count) files.")
             if !errors.isEmpty {
                 result += "\nErrors:\n" + errors.prefix(5).joined(separator: "\n")
@@ -3547,6 +3570,7 @@ extension BrowserToolProvider {
                         "document", args: ["path": fileURL.path, "maxChars": docMax], timeout: 30),
                        let text = value["text"] as? String, !text.isEmpty {
                         return "Email text (\(ext), \(fileURL.lastPathComponent)):\n\(text)"
+                            + Self.emailAttachmentSummary(value)
                     }
                     return Self.fail("No text extracted from .\(ext) — the packaged document extractor failed or the file is not a valid e-mail")
                 }
@@ -3574,6 +3598,7 @@ extension BrowserToolProvider {
             guard let presPath = args["path"] as? String, !presPath.isEmpty else { return Self.fail("Missing path") }
             let maxSlides = max(1, (args["maxSlides"] as? Int) ?? 60)
             let includeNotes = (args["notes"] as? Bool) ?? true
+            let includeParagraphs = (args["paragraphs"] as? Bool) ?? false
             let charCap = max(500, (args["maxChars"] as? Int) ?? 40_000)
             switch AgentWorkspace.shared.resolve(presPath, write: false) {
             case .denied(let reason):
@@ -3589,7 +3614,13 @@ extension BrowserToolProvider {
                    let text = value["text"] as? String, !text.isEmpty {
                     let count = (value["slideCount"] as? Int) ?? 0
                     let header = "[presentation: \(count) slide(s), notes \(includeNotes ? "included" : "skipped")]"
-                    return header + "\n" + text
+                    var body = text
+                    if includeParagraphs,
+                       let parts = PptxTextPatcher.paragraphs(in: fileURL), !parts.isEmpty {
+                        body += "\n\nEditable paragraphs (editDocument: slide/notes/paragraph/value):\n"
+                            + PptxTextPatcher.listing(parts)
+                    }
+                    return header + "\n" + body
                 }
                 switch PresentationReader.read(url: fileURL, maxSlides: maxSlides,
                                                includeNotes: includeNotes) {
@@ -3603,6 +3634,11 @@ extension BrowserToolProvider {
                         markdown = String(markdown.prefix(charCap)) + "\n…[truncated]"
                     }
                     let header = "[presentation: \(document.slides.count) slide(s), notes \(includeNotes ? "included" : "skipped")]"
+                    if includeParagraphs,
+                       let parts = PptxTextPatcher.paragraphs(in: fileURL), !parts.isEmpty {
+                        markdown += "\n\nEditable paragraphs (editDocument: slide/notes/paragraph/value):\n"
+                            + PptxTextPatcher.listing(parts)
+                    }
                     return header + "\n" + markdown
                 }
             }
@@ -3747,6 +3783,9 @@ extension BrowserToolProvider {
                 return Self.fail("zip failed: \(message.suffix(200))")
             }
             RecentLocalFiles.record(url: outURL)   // 产文件入账（v0.8.13 基础件 14 同款）
+            AgentActionStore.shared.record(
+                tool: "zipFiles", kind: .other,
+                summary: "zipFiles: \(outURL.lastPathComponent) (\(resolved.count) item(s))")
             return "Created \(outURL.lastPathComponent) (\(resolved.count) item(s), \(ArchiveKit.sizeText((try? FileManager.default.attributesOfItem(atPath: outURL.path))?[.size] as? Int64 ?? 0)))"
 
         case "unzipArchive":
@@ -4425,6 +4464,8 @@ extension BrowserToolProvider {
                 return reason
             case .granted(let fileURL):
                 let ext = fileURL.pathExtension.lowercased()
+                // 动作账本（v0.9.5）：Office 写回也可一键撤销；在改文件前抓快照。
+                let beforeData = try? Data(contentsOf: fileURL)
                 // docx 段落纯文本编辑（v0.9.4 件 7-1）：edits = [{paragraph:N,value:""}]，
                 // 1-based 段落序号（含表格单元格）；保留首个 run 的格式，其余原样。
                 if ext == "docx" {
@@ -4444,23 +4485,79 @@ extension BrowserToolProvider {
                     guard let applied = DocxTextPatcher.update(file: fileURL, edits: paragraphEdits) else {
                         return Self.fail("Could not update this .docx in place (unknown layout); nothing changed")
                     }
+                    if let afterData = try? Data(contentsOf: fileURL) {
+                        AgentActionStore.shared.recordFileMutation(
+                            tool: "editDocument", kind: .officeEdit,
+                            path: fileURL.path, before: beforeData, after: afterData)
+                    }
                     let skipped = paragraphEdits.count - applied
                     return "Edited \(applied) paragraph(s) → \(fileURL.path)"
                         + (skipped > 0 ? " (skipped \(skipped): out of range, content control, field or tracked change)" : "")
                         + " · backup: .docx.bak"
                 }
+                // pptx 幻灯片文字（v0.9.5 件 7-1）：edits = [{slide, paragraph, value,
+                // notes?}]；只改普通文本框 run，组合形状/表格/图表跳过。
+                if ext == "pptx" {
+                    let slideEdits = edits.compactMap { edit -> PptxTextPatcher.Edit? in
+                        guard let slide = edit["slide"] as? Int,
+                              let paragraph = edit["paragraph"] as? Int,
+                              let text = edit["value"] as? String else { return nil }
+                        return PptxTextPatcher.Edit(slide: max(1, slide),
+                                                    notes: (edit["notes"] as? Bool) ?? false,
+                                                    paragraph: max(1, paragraph), text: text)
+                    }
+                    guard !slideEdits.isEmpty else {
+                        return Self.fail("pptx edits need [{slide: N, paragraph: N, value: \"...\"}] — use readPresentation with paragraphs:true to list indexes first")
+                    }
+                    let fm = FileManager.default
+                    let backup = fileURL.deletingPathExtension()
+                        .appendingPathExtension("pptx.bak")
+                    try? fm.removeItem(at: backup)
+                    try? fm.copyItem(at: fileURL, to: backup)
+                    guard let applied = PptxTextPatcher.update(file: fileURL,
+                                                               edits: slideEdits) else {
+                        return Self.fail("Could not update this .pptx in place (unreadable layout); nothing changed")
+                    }
+                    if applied > 0, let afterData = try? Data(contentsOf: fileURL) {
+                        AgentActionStore.shared.recordFileMutation(
+                            tool: "editDocument", kind: .officeEdit,
+                            path: fileURL.path, before: beforeData, after: afterData)
+                    }
+                    let skipped = slideEdits.count - applied
+                    return "Edited \(applied) slide paragraph(s) → \(fileURL.path)"
+                        + (skipped > 0 ? " (skipped \(skipped): group shape, table/chart or out of range)" : "")
+                        + " · backup: .pptx.bak"
+                }
                 guard BrowsingActions.tableExtensions.contains(ext) else {
                     return Self.fail("\(ext) is read-only for editDocument (writable: .docx paragraphs, .csv/.tsv/.xlsx cells)")
                 }
-                // v0.9.3：.xlsx 也支持值级单元格编辑（第一个工作表）；
+                // v0.9.3：.xlsx 值级单元格编辑；v0.9.5：可选工作表（序号或名称），
                 // 只替换该表 XML，其余工作表/公式/样式原样保留。
                 let isXLSX = ext == "xlsx"
+                let sheetIndex: Int = {
+                    if !isXLSX { return 1 }
+                    if let index = args["sheet"] as? Int { return max(1, index) }
+                    if let raw = args["sheet"] as? String {
+                        if let index = Int(raw) { return max(1, index) }
+                        if let match = SpreadsheetReader.sheetList(of: fileURL)
+                            .first(where: { $0.name == raw }) {
+                            return match.index
+                        }
+                    }
+                    return 1
+                }()
                 let sheet: SpreadsheetReader.Sheet? = isXLSX
-                    ? SpreadsheetReader.readXLSX(from: fileURL, sheetIndex: 1,
+                    ? SpreadsheetReader.readXLSX(from: fileURL, sheetIndex: sheetIndex,
                                                  maxRows: 100_000, maxCols: 500)
                     : SpreadsheetReader.readCSV(from: fileURL, maxRows: 100_000, maxCols: 500)
                 guard let sheet else {
                     return Self.fail("Could not read \(fileURL.lastPathComponent)")
+                }
+                if isXLSX {
+                    let names = SpreadsheetReader.sheetList(of: fileURL)
+                    guard names.indices.contains(sheetIndex - 1) else {
+                        return Self.fail("No worksheet \(sheetIndex) — available: \(names.map(\.name).joined(separator: ", "))")
+                    }
                 }
                 let originalRows = sheet.rows
                 var buffer = SpreadsheetBuffer(rows: sheet.rows)
@@ -4490,7 +4587,7 @@ extension BrowserToolProvider {
                     if isXLSX {
                         guard SpreadsheetXLSXWriter.update(
                             file: fileURL,
-                            sheets: [(index: 1, rows: buffer.rows,
+                            sheets: [(index: sheetIndex, rows: buffer.rows,
                                       originalRows: originalRows)]) else {
                             return Self.fail("Could not update this workbook in place (unknown layout) — export to CSV first")
                         }
@@ -4503,7 +4600,13 @@ extension BrowserToolProvider {
                 } catch {
                     return Self.fail("write failed: \(error.localizedDescription)")
                 }
-                return "Edited \(applied) cell(s) in \(fileURL.lastPathComponent) (.bak snapshot saved). Invalid cells skipped: \(failures.count)"
+                if let afterData = try? Data(contentsOf: fileURL) {
+                    AgentActionStore.shared.recordFileMutation(
+                        tool: "editDocument", kind: .officeEdit,
+                        path: fileURL.path, before: beforeData, after: afterData)
+                }
+                let sheetNote = isXLSX ? " [sheet \(sheetIndex): \(sheet.name)]" : ""
+                return "Edited \(applied) cell(s) in \(fileURL.lastPathComponent)\(sheetNote) (.bak snapshot saved). Invalid cells skipped: \(failures.count)"
             }
 
         case "readSpreadsheet":
@@ -5221,6 +5324,20 @@ extension BrowserToolProvider {
         default:
             return nil
         }
+    }
+
+    /// 邮件附件清单（v0.9.5 件 ⑫）：sidecar 的 `document` 对 eml/msg 返回
+    /// `attachments:[{name,size}]`；这里只做回执排版（最多 50 条）。
+    private static func emailAttachmentSummary(_ value: [String: Any]) -> String {
+        guard let list = value["attachments"] as? [[String: Any]], !list.isEmpty else {
+            return ""
+        }
+        let lines = list.prefix(50).map { item -> String in
+            let name = item["name"] as? String ?? String(localized: "attachment")
+            let size = (item["size"] as? NSNumber)?.intValue ?? 0
+            return "- \(name) (\(size) B)"
+        }
+        return "\n\nAttachments (\(list.count)):\n" + lines.joined(separator: "\n")
     }
 
     /// 表单字段截图垂直拼接（表单截图锚点，v0.8.15）：逐字段取矩形 →

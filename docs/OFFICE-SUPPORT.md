@@ -1,4 +1,4 @@
-# 办公文件支持矩阵（v0.9.4；2026-12-08 校正工具名与编辑边界）
+# 办公文件支持矩阵（v0.9.5；2026-12-09 校正编辑能力与大数据表边界）
 
 应用内直开（拖入 / 地址栏 / 最近本地文件）与 Agent 工具使用同一套端上管道，
 不依赖 Office、不上传文件。
@@ -8,9 +8,9 @@
 | PDF | PDF 工作台（大纲/缩略图/批注/搜索/表单） | 批注 + 文本表单字段（勾选/单选/签名只读） | → md/txt/docx/rtf/html | readPdf / pdfPageScreenshot / mergePDFs / splitPDF |
 | Word .docx/.doc | 文档查看器（textutil 保结构） | **.docx 段落纯文本编辑**（查看器「编辑段落」/ editDocument；保留首个 run 格式，内容控件/域/修订段落跳过，写 .bak）；`.doc` 只读 | → pdf | readDocument / editDocument / convertDocument |
 | RTF / ODT / HTML | 文档查看器 | 只读 | → pdf | readDocument |
-| 邮件 .eml / Outlook .msg | 不直接开（Agent 取文） | 只读 | — | readDocument（MIME/CFB 解析为标题 + From/To/Date + 正文） |
-| PowerPoint .pptx | 演示文稿查看器（标题/要点/备注） | 只读 | → md/txt/html/docx/rtf/pdf | readPresentation |
-| 表格 .xlsx/.csv/.tsv | 表格查看器（多工作表/排序/筛选/编辑） | 查看器内编辑；保存 .xlsx 只替换改动过的单元格（未编辑单元格的公式/样式/行高原样保留，`calcPr fullCalcOnLoad` 让 Excel 打开时重算，先留 `.bak`）；Agent `editDocument` 支持 xlsx（首表、值级）与 csv/tsv | → md/csv/tsv/xlsx（值级、单表） | readSpreadsheet / editDocument / tableExport |
+| 邮件 .eml / Outlook .msg | 不直接开（Agent 取文） | 只读 | — | readDocument（MIME/CFB 解析为标题 + From/To/Date + 正文 + 附件名/大小清单） |
+| PowerPoint .pptx | 演示文稿查看器（标题/要点/备注） | **文字就地编辑**（查看器「编辑文字」/ editDocument：普通文本框的标题/正文/备注，保留首个 run 格式；组合形状只读，表格/图表/SmartArt 不改；写 .pptx.bak） | → md/txt/html/docx/rtf/pdf | readPresentation（`paragraphs:true` 列可编辑段落）/ editDocument |
+| 表格 .xlsx/.csv/.tsv | 表格查看器（多工作表/排序/筛选/编辑） | 查看器内编辑；保存 .xlsx 只替换改动过的单元格（未编辑行/单元格的公式/样式/共享字符串/行高逐字节保留，`calcPr fullCalcOnLoad` 让 Excel 打开时重算，先留 `.bak`）；Agent `editDocument` 支持 xlsx（任意工作表、值级）与 csv/tsv | → md/csv/tsv/xlsx（值级） | readSpreadsheet / editDocument / tableExport |
 | 图片 png/jpg/heic/tiff/gif/webp | 图片编辑器（裁剪/旋转/调色/标注/OCR） | 编辑 + 历史 | → png/jpeg/heic/tiff；图片 → pdf | convertImage / ocrImage |
 | 压缩包 .zip | 压缩包查看器（条目列表/预览/多选解压） | — | 解压全部 / 解压所选；zipFiles 打包 | listArchive / unzipArchive / zipFiles |
 | JSON .json/.jsonl/.ndjson/.geojson | JSON 查看器（语法着色） | 格式化/压缩/键排序后保存（.bak） | → csv/xlsx/md/txt | formatJSON |
@@ -21,9 +21,15 @@
 保存会先把原文件复制为 `.bak`；导出 CSV/Excel 需要数组形态（对象数组 / 数组的数组）。
 
 **演示文稿**：只支持 .pptx（OOXML）。旧版二进制 .ppt 会提示另存为 .pptx。
-备注页来自 `ppt/notesSlides`，页码/页脚占位符会被过滤。
+备注页来自 `ppt/notesSlides`，页码/页脚占位符会被过滤。文字编辑只覆盖普通
+`p:sp` 文本框（含备注页），保留首个 run 的 `a:rPr`；组合形状只读，表格/图表/
+SmartArt 不在可编辑范围；输出尺寸/版式/主题/图片/动画不重排。
 
-**边界**：xlsx 编辑的单元格写值（原公式被字面值替换），未编辑单元格的公式/样式保留；
-整表另存仍可能按值级重写；pptx 读取不渲染版式/主题/图片（文本大纲）；
+**邮件**：`.eml`/`.msg` 用端上解析器取正文；附件只列文件名与解码后字节数
+（≤50 条，不解码/不落盘）。
+
+**边界**：xlsx 编辑的单元格写值（原公式被字面值替换），未编辑行的公式/样式保留；
+查看器与 Agent 的 xlsx 写回都按格补丁，不再按已载入行重建整表；pptx 读取不渲染
+版式/主题/图片（文本大纲）；
 查看器路由的压缩包只支持 .zip（`ArchiveKit` 解包支持更多格式，但查看器只挂 .zip）；
 HEIC 导出失败会回退 PNG。

@@ -174,16 +174,43 @@ enum ImageEditorCommands {
                 return liquify(points: points, body: body, session: session,
                                document: document)
             case "perspective":
-                // 透视校正（v0.8.54 批 8）：4 角（[x,y] 数组，TL/TR/BL/BR）
-                // → CIPerspectiveCorrection 拉直 → 裁剪到校正后范围。
-                guard let cornersRaw = body["corners"] as? [[Any]],
-                      cornersRaw.count == 4 else {
-                    return ["error": "perspective needs corners: [[x,y]×4] (TL/TR/BL/BR)"]
+                // 透视校正（v0.8.54 批 8；v0.9.5 补 autoDetect + 四角校验）：
+                // 4 角（[x,y]，任意顺序会被归一化为 TL/TR/BL/BR）→
+                // CIPerspectiveCorrection 拉直 → 裁剪到校正后范围。
+                let corners: [CGPoint]
+                if (body["autoDetect"] as? Bool) == true {
+                    guard let image = document.composite(),
+                          let detected = PerspectiveDetector.detect(in: image) else {
+                        return ["error": "No document rectangle detected — drag the corners manually"]
+                    }
+                    corners = detected
+                } else {
+                    guard let cornersRaw = body["corners"] as? [[Any]],
+                          cornersRaw.count == 4 else {
+                        return ["error": "perspective needs corners: [[x,y]×4] (TL/TR/BL/BR) or autoDetect:true"]
+                    }
+                    let rawCorners: [CGPoint] = cornersRaw.map { raw in
+                        let x = Self.number(raw.count > 0 ? raw[0] : nil).map { CGFloat($0) } ?? 0
+                        let y = Self.number(raw.count > 1 ? raw[1] : nil).map { CGFloat($0) } ?? 0
+                        return CGPoint(x: x, y: y)
+                    }
+                    guard let ordered = PerspectiveCore.order(rawCorners) else {
+                        return ["error": "perspective needs four corners"]
+                    }
+                    corners = ordered
                 }
-                let corners: [CGPoint] = cornersRaw.map { raw in
-                    let x = Self.number(raw.count > 0 ? raw[0] : nil).map { CGFloat($0) } ?? 0
-                    let y = Self.number(raw.count > 1 ? raw[1] : nil).map { CGFloat($0) } ?? 0
-                    return CGPoint(x: x, y: y)
+                if let issue = PerspectiveCore.issue(corners: corners,
+                                                     size: document.canvasSize) {
+                    switch issue {
+                    case .concave:
+                        return ["error": "corners must form a convex quadrilateral"]
+                    case .outOfBounds:
+                        return ["error": "corners must stay inside the image"]
+                    case .degenerate:
+                        return ["error": "corners are too close together or collinear"]
+                    case .count:
+                        return ["error": "perspective needs four corners"]
+                    }
                 }
                 document.bakeActiveLayerGeometry()
                 document.bakeActiveLayerEffects()
@@ -200,15 +227,14 @@ enum ImageEditorCommands {
                 filter.setValue(CIVector(cgPoint: corners[2]), forKey: "inputBottomLeft")
                 filter.setValue(CIVector(cgPoint: corners[3]), forKey: "inputBottomRight")
                 guard let output = filter.outputImage,
-                      let rendered = ImagePipelineRenderer.context.createCGImage(
-                        output.cropped(to: CGRect(x: 0, y: 0,
-                                                  width: bitmap.width,
-                                                  height: bitmap.height)),
-                        from: CGRect(x: 0, y: 0,
-                                     width: bitmap.width, height: bitmap.height)) else {
+                      let rectified = ImagePipelineRenderer.context.createCGImage(
+                        output, from: output.extent.integral),
+                      // CIPerspectiveCorrection 的输出原点在左下；CGImage 直接
+                      // 渲染出来是上下翻转的，先翻回左上原点（v0.9.5 实测）。
+                      let rendered = ImageTransforms.flipped(rectified, horizontal: false) else {
                     return ["error": "perspective correction failed"]
                 }
-                document.replaceActiveBitmap(rendered, title: "Perspective")
+                document.replaceActiveBitmapAndResizeCanvas(rendered, title: "Perspective")
                 let cornerText = corners.map { point in
                     "[\(Int(point.x)),\(Int(point.y))]"
                 }.joined(separator: " ")

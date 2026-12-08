@@ -1,4 +1,5 @@
 import AppKit
+import Dispatch
 import WebKit
 
 /// SwiftUI host for a tab's `WKWebView`.
@@ -50,6 +51,29 @@ final class WebViewContainer: NSView {
         super.layout()
         if webView.superview === self, webView.frame != bounds {
             webView.frame = bounds
+        }
+    }
+
+    /// 挂进窗口后补几轮布局（v0.9.4 白块修复）：会话恢复会先把窗口建成
+    /// 900×600、稍后再套用保存的大 frame；此时刚创建的 webview 容器可能还停在
+    /// 默认内容区，页面加载后左上角露出一块 900×558 纯白（用户截图）。这里在
+    /// webview 生命周期起点补布局并同步它的 frame；只处理普通窗口，元素全屏
+    /// 由 WebKit 接管几何时不碰。
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard let window else { return }
+        for delay in [0.0, 0.15, 0.6, 1.5] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, weak window] in
+                guard let self, let window, self.window === window,
+                      !window.styleMask.contains(.fullScreen) else { return }
+                window.contentView?.needsLayout = true
+                window.contentView?.layoutSubtreeIfNeeded()
+                self.needsLayout = true
+                self.layoutSubtreeIfNeeded()
+                if self.webView.superview === self, self.webView.frame != self.bounds {
+                    self.webView.frame = self.bounds
+                }
+            }
         }
     }
 }

@@ -650,6 +650,23 @@ final class VideoEditorStore: ObservableObject {
         commit(TimelineCore.setColorGrade(project, clipID: clipID, grade: grade))
     }
 
+    // MARK: - 绿幕（v0.9.5 件 5-1）
+
+    /// 整组写入绿幕参数（nil / enabled=false = 关闭）。
+    func setChromaKey(_ key: TimelineCore.ChromaKey?, on clipID: UUID) {
+        commit(TimelineCore.setChromaKey(project, clipID: clipID, key: key))
+    }
+
+    /// 滑杆拖动中的实时预览（不进撤销栈；松手用 finishColorDrag）。
+    func previewChromaKey(_ key: TimelineCore.ChromaKey?, on clipID: UUID) {
+        guard let next = TimelineCore.setChromaKey(project, clipID: clipID, key: key) else { return }
+        project = next
+        selectedClipID = selectedClipID.flatMap { id in
+            TimelineCore.clip(project, withID: id) != nil ? id : nil
+        }
+        rebuildPreview()
+    }
+
     /// 写单个分量（滑杆）；自动标成"自定义"预设。
     func slideColorGrade(_ keyPath: WritableKeyPath<TimelineCore.ColorGrade, Double>,
                          to value: Double, on clipID: UUID) {
@@ -1839,8 +1856,13 @@ final class VideoEditorStore: ObservableObject {
         }
         // 有片段带调色 → 自定义合成器（CI 逐层调色后再合成）；否则内置路径不变。
         // 调色或混合模式任一存在 → 自定义合成器（内置合成器只有 source-over）。
-        let graded = videoSorted.contains { $0.clip.colorGrade != nil || ($0.clip.blend ?? .normal) != .normal }
-            || textLayers.contains { $0.clip.colorGrade != nil || ($0.clip.blend ?? .normal) != .normal }
+        let graded = videoSorted.contains {
+            $0.clip.colorGrade != nil || ($0.clip.blend ?? .normal) != .normal
+                || ($0.clip.chromaKey?.enabled ?? false)
+        } || textLayers.contains {
+            $0.clip.colorGrade != nil || ($0.clip.blend ?? .normal) != .normal
+                || ($0.clip.chromaKey?.enabled ?? false)
+        }
         if graded {
             config.customVideoCompositorClass = GradedVideoCompositor.self
             // 自定义合成器自己铺底色（不读 config.backgroundColor）。
@@ -1919,6 +1941,14 @@ final class VideoEditorStore: ObservableObject {
         }
         let natural = track.naturalSize
         let cropRect = Self.cropRect(for: clip, natural: natural)
+        let chromaCube: Data? = {
+            guard let key = clip.chromaKey, key.enabled,
+                  let settings = VideoChromaCore.Settings(hex: key.colorHex,
+                                                          similarity: key.similarity,
+                                                          smoothness: key.smoothness,
+                                                          spill: key.spill) else { return nil }
+            return VideoChromaCore.cube(settings).data
+        }()
         return GradedCompositionInstruction.Layer(
             trackID: track.trackID,
             samples: layerSamples(natural: Self.effectiveSize(natural, cropRect: cropRect), clip: clip,
@@ -1928,6 +1958,7 @@ final class VideoEditorStore: ObservableObject {
             grade: clip.colorGrade, lut: lut,
             cropRect: cropRect.map { GradedCropRect(x: $0.minX, y: $0.minY,
                                                      width: $0.width, height: $0.height) },
+            chromaCube: chromaCube,
             blend: clip.blend ?? .normal)
     }
 

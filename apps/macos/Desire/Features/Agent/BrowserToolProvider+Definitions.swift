@@ -567,6 +567,12 @@ extension BrowserToolProvider {
                 ], required: ["campaignId", "sourcePath", "channelSlugs"]),
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "previewFormFill", description: "Preview a form fill BEFORE writing: captures visible fields and your proposed values, then opens a review sheet where the USER confirms, edits or unchecks each row. Nothing is written until they click Apply (and one Undo is available afterwards). Prefer this over fillForm whenever the user should see values first. Sensitive fields (password/payment/OTP/hidden/file) are locked. Never submits.",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "fields": AgentJSONSchemaValue(type: "array", description: "[{selector|label|name, value, checked?}] proposed values; selector accepts #id, input[name=\"x\"], name or visible label"),
+                ], required: ["fields"]),
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "fillForm", description: "Fill a web form on the current tab. Fields are filled sequentially; if submitSelector is provided the form is NOT submitted — the user presses Submit. Use pickElement or executeJS to get selectors first.",
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "fields": AgentJSONSchemaValue(type: "array", description: "[{selector, value, kind}] where kind = text|select|checkbox"),

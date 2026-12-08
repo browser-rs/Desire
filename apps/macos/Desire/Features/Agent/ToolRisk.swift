@@ -84,6 +84,9 @@ nonisolated enum ToolRisk: Int, Comparable {
         "extract", "findElements", "getPageLinks",
         // Comment / chat structured extraction (read-only)
         "getComments", "getConversation", "getFormFields",
+        // 表单填写先预览（v0.9.5）：只读采集 + 开审查 sheet；写入由用户点 Apply
+        // （桥 apply 需 draft id + 指纹），模型无法直接改页面。
+        "previewFormFill",
         // Media address extraction (read-only: network sniffer + DOM scan)
         "listPageVideos",
         // 批量读链接（v0.8.99）：只读网页。

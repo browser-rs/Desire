@@ -2634,3 +2634,13 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   `undoDedupe()` 只保留一次快照并在恢复时清掉本次墓碑；面板与桥
   （`/bookmarks/duplicates`、`/bookmarks/dedupe`、`/bookmarks/dedupe/undo`）共用同一
   plan，别在别处另写一套分组。
+- **表单填写是"预览草稿 → 用户应用 → 撤销一次"**（③-1）：纯逻辑在
+  `FormFillPreviewCore`（白名单 text/textarea/select/checkbox/radio + `sensitive`
+  占位、40 字段/500 字上限、建议值匹配、FNV 草稿指纹、逐行变更计划）；页面侧
+  `UserScripts/form-fill-edit.js`（页面世界、documentEnd）只改值、绝不提交。
+  规矩：① 敏感字段（password/支付/OTP/hidden/file）由 JS 与核心**双重**拒绝，
+  不能只在 UI 灰显；② apply 必须带 draft id + 指纹，且 store 还要核对 tab id 与
+  页面 URL（导航后拒绝）；每字段指纹在 JS 写前复核，"预览→用户手改"不会被覆盖；
+  ③ 单选组 apply 会把被顶掉的已选兄弟记进快照，否则 undo 后两个都不选；④ 应用后
+  180ms 复核受控输入回滚，回滚要单独提示；⑤ 工具 `previewFormFill` 是只读风险级
+  （只采集 + 开 sheet），真正写入只能由用户在 sheet 点 Apply 或桥 apply。

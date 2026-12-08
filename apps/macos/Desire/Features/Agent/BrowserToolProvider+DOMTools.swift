@@ -2208,6 +2208,26 @@ extension BrowserToolProvider {
             for path in generated { result += "\n  " + path }
             return result
 
+        case "previewFormFill":
+            // 只读采集 + 打开审查 sheet；真正写入发生在用户点 Apply（或桥 apply）。
+            var suggestions: [FormFillPreviewCore.Suggestion] = []
+            for raw in (args["fields"] as? [[String: Any]] ?? []) {
+                let hint = (raw["selector"] as? String)
+                    ?? (raw["label"] as? String)
+                    ?? (raw["name"] as? String)
+                    ?? ""
+                guard !hint.isEmpty else { continue }
+                suggestions.append(FormFillPreviewCore.Suggestion(
+                    hint: hint,
+                    value: raw["value"] as? String ?? "",
+                    checked: raw["checked"] as? Bool))
+            }
+            let capture = await callAsync(webView, function: "__desireFormCapture",
+                                          args: [:], world: .page)
+            let outcome = FormFillPreviewStore.shared.begin(
+                webView: webView, captureJSON: capture, suggestions: suggestions)
+            return outcome.ok ? outcome.message : Self.fail(outcome.message)
+
         case "fillForm":
             guard let fieldsRaw = args["fields"] as? [[String: Any]], !fieldsRaw.isEmpty else {
                 return Self.fail("Missing fields")

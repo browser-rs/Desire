@@ -504,6 +504,10 @@ final class AutomationServer {
         ep("POST", "/backup/export", "Write a full backup JSON (settings/bookmarks/history/reading list/quick dials/Agent memory; no keys)", params: ["path:string (file or directory)"], example: #"-d '{"path":"/tmp/desire-backup.json"}'"#)
         ep("POST", "/backup/import", "Restore a backup: mode=merge (add missing) | replace (overwrite); optional domains filter", params: ["path:string", "mode?:merge|replace", "domains?:[settings|bookmarks|history|readingList|quickDials|agentMemory|readerHighlights|workflows]"], example: #"-d '{"path":"/tmp/desire-backup.json","mode":"merge","domains":["bookmarks"]}'"#)
         ep("POST", "/backup/preview", "Preview a backup file: version/date/domain counts (no changes)", params: ["path:string"], example: #"-d '{"path":"/tmp/desire-backup.json"}'"#)
+        ep("POST", "/forms/preview", "Capture visible form fields + proposed values into a review draft (read-only; nothing is written) (v0.9.5)", params: ["fields?:[{selector|label|name, value, checked?}]", "index?:int"], example: #"-d '{"fields":[{"selector":"input[name=name]","value":"Ada"}]}'"#)
+        ep("GET", "/forms/draft", "Current form preview draft (fields, current values, proposed values, fingerprint)", example: "…/forms/draft")
+        ep("POST", "/forms/apply", "Apply a form preview draft: requires draftID + fingerprint; only checked rows are written, sensitive/disabled are refused (never submits)", params: ["draftID:uuid", "fingerprint:string", "fields?:[{id, enabled?, value?, checked?}]"], example: #"-d '{"draftID":"…","fingerprint":"…"}'"#)
+        ep("POST", "/forms/undo", "Undo the last completed form fill (refused if a field changed since)", params: ["draftID?:uuid"], example: "-d '{}'")
         ep("POST", "/devtools/eval", "Run JS in the console REPL path", params: ["js:string", "index?:int"], example: #"-d '{"js":"document.title"}'"#)
         ep("POST", "/devtools/inspect", "Fill the Element tab from a selector", params: ["selector:string", "index?:int"], example: #"-d '{"selector":"h1"}'"#)
         ep("GET", "/devtools", "DevTools panel state (scoped counters, tab list, totals)", example: "…/devtools")
@@ -3824,6 +3828,16 @@ case ("GET", "/state"):
                     return try Self.json(["error": "no session or invalid message id"])
                 }
                 return try Self.json(["ok": session.undoRevision(for: id)])
+            case ("POST", "/forms/preview"):
+                return try await Self.json(Self.formsPreview(
+                    index: Self.index(body),
+                    suggestions: Self.formSuggestions(body["fields"] as? [[String: Any]] ?? [])))
+            case ("GET", "/forms/draft"):
+                return try Self.json(Self.formsDraft())
+            case ("POST", "/forms/apply"):
+                return try await Self.json(Self.formsApply(body))
+            case ("POST", "/forms/undo"):
+                return try await Self.json(Self.formsUndo(body))
             case ("POST", "/devtools/eval"):
                 return try await Self.json(Self.devToolsEval(js: Self.string(body, "js") ?? "", index: Self.index(body)))
             case ("POST", "/devtools/inspect"):
@@ -8039,6 +8053,128 @@ case ("GET", "/agent/messages"):
             return ["error": "app state not ready"]
         }
         return ["ok": store.undoDedupe(), "canUndo": store.canUndoDedupe]
+    }
+
+    // MARK: - 表单预览/应用/撤销（v0.9.5 件 3-1）
+
+    private static func formSuggestions(_ raw: [[String: Any]]) -> [FormFillPreviewCore.Suggestion] {
+        raw.compactMap { item in
+            let hint = (item["selector"] as? String)
+                ?? (item["label"] as? String)
+                ?? (item["name"] as? String)
+                ?? ""
+            guard !hint.isEmpty else { return nil }
+            return FormFillPreviewCore.Suggestion(
+                hint: hint,
+                value: item["value"] as? String ?? "",
+                checked: item["checked"] as? Bool)
+        }
+    }
+
+    private static func formsDraftJSON(_ draft: FormFillPreviewCore.Draft) -> [String: Any] {
+        let fields: [[String: Any]] = draft.rows.map { row in
+            var field: [String: Any] = [
+                "id": row.field.id,
+                "label": row.field.label,
+                "name": row.field.name,
+                "kind": row.field.kind.rawValue,
+                "value": row.field.value,
+                "checked": row.field.checked,
+                "enabled": row.enabled,
+                "suggestedValue": row.suggestedValue,
+                "sensitive": row.issue == .sensitive,
+                "disabled": row.issue == .disabled,
+                "fingerprint": row.field.fingerprint,
+            ]
+            if let checked = row.suggestedChecked { field["suggestedChecked"] = checked }
+            if let issue = row.issue { field["issue"] = issue.rawValue }
+            if !row.field.options.isEmpty {
+                field["options"] = row.field.options.map {
+                    ["value": $0.value, "label": $0.label]
+                }
+            }
+            return field
+        }
+        return [
+            "draftID": draft.id.uuidString,
+            "fingerprint": draft.fingerprint,
+            "tabID": draft.tabID.uuidString,
+            "pageURL": draft.pageURL,
+            "fields": fields,
+        ]
+    }
+
+    private static func formsDraft() -> [String: Any] {
+        guard let draft = FormFillPreviewStore.shared.draft else {
+            return ["draft": NSNull()]
+        }
+        var payload = formsDraftJSON(draft)
+        payload["applied"] = FormFillPreviewStore.shared.isApplied
+        return ["draft": payload]
+    }
+
+    private static func formsPreview(index: Int?,
+                                     suggestions: [FormFillPreviewCore.Suggestion]) async -> [String: Any] {
+        guard let tab = Self.shared.resolveIndex(index) else {
+            return ["error": "no such tab"]
+        }
+        let capture = await BrowserToolProvider().callAsync(
+            tab.browser.webView, function: "__desireFormCapture", args: [:], world: .page)
+        let outcome = FormFillPreviewStore.shared.begin(
+            webView: tab.browser.webView, captureJSON: capture, suggestions: suggestions)
+        guard outcome.ok, let draft = FormFillPreviewStore.shared.draft else {
+            return ["error": outcome.message]
+        }
+        var payload = formsDraftJSON(draft)
+        payload["ok"] = true
+        payload["message"] = outcome.message
+        return payload
+    }
+
+    private static func formsApply(_ body: [String: Any]) async -> [String: Any] {
+        let address = Self.string(body, "draftID") ?? Self.addressOf(draft: FormFillPreviewStore.shared.draft)
+        if let address, let id = UUID(uuidString: address) {
+            if FormFillPreviewStore.shared.draft?.id != id {
+                return ["error": "draftID does not match the current draft"]
+            }
+        } else {
+            return ["error": "draftID required"]
+        }
+        guard let fingerprint = Self.string(body, "fingerprint"), !fingerprint.isEmpty else {
+            return ["error": "fingerprint required"]
+        }
+        var edits: [FormFillPreviewCore.Edit] = []
+        for item in body["fields"] as? [[String: Any]] ?? [] {
+            guard let id = item["id"] as? String else { continue }
+            edits.append(FormFillPreviewCore.Edit(
+                id: id,
+                enabled: item["enabled"] as? Bool ?? true,
+                value: item["value"] as? String ?? "",
+                checked: item["checked"] as? Bool))
+        }
+        let outcome = await FormFillPreviewStore.shared.apply(
+            edits: edits, expectFingerprint: fingerprint)
+        return [
+            "ok": outcome.ok,
+            "applied": outcome.applied,
+            "rejected": outcome.rejected,
+            "canUndo": FormFillPreviewStore.shared.isApplied,
+            "message": outcome.message,
+        ]
+    }
+
+    private static func formsUndo(_ body: [String: Any]) async -> [String: Any] {
+        if let address = Self.string(body, "draftID"), let id = UUID(uuidString: address),
+           FormFillPreviewStore.shared.draft?.id != id {
+            return ["error": "draftID does not match the current draft"]
+        }
+        let outcome = await FormFillPreviewStore.shared.undo()
+        return ["ok": outcome.ok, "canUndo": FormFillPreviewStore.shared.isApplied,
+                "message": outcome.message]
+    }
+
+    private static func addressOf(draft: FormFillPreviewCore.Draft?) -> String? {
+        draft?.id.uuidString
     }
 
     /// Drives any parameterless `BrowserCommand` (the same values the menu

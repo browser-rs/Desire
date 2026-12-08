@@ -3827,6 +3827,115 @@ func testFormFillPlan() {
 }
 testFormFillPlan()
 
+func testFormFillPreviewCore() {
+    func rawField(_ id: String, kind: String = "text", label: String = "", name: String = "",
+                  value: String = "", checked: Bool = false, sensitive: Bool = false,
+                  disabled: Bool = false, options: [[String: Any]] = []) -> [String: Any] {
+        var dict: [String: Any] = [
+            "id": id, "kind": kind, "label": label, "name": name,
+            "value": value, "checked": checked, "sensitive": sensitive,
+            "disabled": disabled, "fingerprint": "\(id)|\(kind)|\(name)|\(value)",
+        ]
+        if !options.isEmpty { dict["options"] = options }
+        return dict
+    }
+
+    let raw: [[String: Any]] = [
+        rawField("f1", label: "Full name", name: "name", value: ""),
+        rawField("f2", kind: "sensitive", label: "Password", name: "password"),
+        rawField("f3", kind: "checkbox", label: "I agree", name: "terms", value: "false"),
+        rawField("f4", label: "Locked field", name: "locked", disabled: true),
+        rawField("f5", kind: "select", label: "Plan", name: "plan", value: "basic",
+                 options: [["value": "basic", "label": "Basic"],
+                           ["value": "pro", "label": "Pro"]]),
+        rawField("f6", label: "Untouched", name: "other"),
+    ]
+    let json = String(data: try! JSONSerialization.data(withJSONObject: ["fields": raw]),
+                      encoding: .utf8)!
+    let parsed = FormFillPreviewCore.captureFields(fromJSON: json) ?? []
+    check("表单预览：解析采集字段", parsed.count == 6)
+    check("表单预览：选项解析", parsed.first { $0.id == "f5" }?.options.count == 2)
+    check("表单预览：坏 JSON 返回 nil",
+          FormFillPreviewCore.captureFields(fromJSON: "not json") == nil)
+
+    let suggestions = [
+        FormFillPreviewCore.Suggestion(hint: "#f1", value: "Ada"),
+        FormFillPreviewCore.Suggestion(hint: "input[name=password]", value: "hunter2"),
+        FormFillPreviewCore.Suggestion(hint: "I agree", value: "", checked: true),
+        FormFillPreviewCore.Suggestion(hint: "#f4", value: "nope"),
+        FormFillPreviewCore.Suggestion(hint: "#f5", value: "pro"),
+        FormFillPreviewCore.Suggestion(hint: "#f1", value: String(repeating: "x", count: 700)),
+    ]
+    let rows = FormFillPreviewCore.rows(from: parsed, suggestions: suggestions)
+    let byID = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
+    check("表单预览：建议值生效", byID["f1"]?.suggestedValue == "Ada" && byID["f1"]?.enabled == true)
+    check("表单预览：密码字段锁定", byID["f2"]?.issue == .sensitive && byID["f2"]?.enabled == false)
+    check("表单预览：禁用字段锁定", byID["f4"]?.issue == .disabled && byID["f4"]?.enabled == false)
+    check("表单预览：勾选框建议", byID["f3"]?.suggestedChecked == true && byID["f3"]?.enabled == true)
+    check("表单预览：下拉建议", byID["f5"]?.suggestedValue == "pro")
+    check("表单预览：无建议不勾选", byID["f6"]?.enabled == false)
+
+    let longSuggestion = FormFillPreviewCore.rows(
+        from: [try! FormFillPreviewCore.CaptureField(dictionary: rawField("f7"))!],
+        suggestions: [FormFillPreviewCore.Suggestion(hint: "#f7",
+                                                     value: String(repeating: "y", count: 700))])
+    check("表单预览：建议值截断 500",
+          longSuggestion.first?.suggestedValue.count == FormFillPreviewCore.maxValueLength)
+
+    let many = (0..<45).map { rawField("m\($0)") }.compactMap(FormFillPreviewCore.CaptureField.init(dictionary:))
+    check("表单预览：字段上限 40",
+          FormFillPreviewCore.rows(from: many, suggestions: []).count == 40)
+
+    let draft = FormFillPreviewCore.draft(tabID: UUID(), pageURL: "https://a.test/form", rows: rows)
+    let plan = FormFillPreviewCore.applyPlan(draft: draft, edits: [
+        FormFillPreviewCore.Edit(id: "f1", enabled: true, value: "Ada Lovelace"),
+        FormFillPreviewCore.Edit(id: "f2", enabled: true, value: "x"),
+        FormFillPreviewCore.Edit(id: "f3", enabled: true, value: "", checked: true),
+        FormFillPreviewCore.Edit(id: "f4", enabled: true, value: "x"),
+        FormFillPreviewCore.Edit(id: "f5", enabled: true, value: "basic"),
+        FormFillPreviewCore.Edit(id: "f6", enabled: true, value: String(repeating: "z", count: 501)),
+    ])
+    let changeIDs = Set(plan.changes.map(\.id))
+    check("表单预览：只生成真实变更", changeIDs == ["f1", "f3"])
+    check("表单预览：勾选框变更带 checked",
+          plan.changes.first { $0.id == "f3" }?.checked == true)
+    check("表单预览：敏感字段拒绝",
+          plan.rejected.contains { $0.id == "f2" && $0.issue == .sensitive })
+    check("表单预览：禁用字段拒绝",
+          plan.rejected.contains { $0.id == "f4" && $0.issue == .disabled })
+    check("表单预览：超长值拒绝",
+          plan.rejected.contains { $0.id == "f6" && $0.issue == .tooLong })
+
+    // 关掉一项就不写；指纹随页面 URL/字段值变化。
+    let singleRow = FormFillPreviewCore.Row(field: parsed[0], suggestedValue: "Ada",
+                                            suggestedChecked: nil, enabled: true, issue: nil)
+    let singleDraft = FormFillPreviewCore.draft(tabID: draft.tabID, pageURL: draft.pageURL,
+                                                rows: [singleRow])
+    let off = FormFillPreviewCore.applyPlan(draft: singleDraft, edits: [
+        FormFillPreviewCore.Edit(id: "f1", enabled: false, value: "Ada"),
+    ])
+    check("表单预览：关掉的行不写", off.changes.isEmpty && off.rejected.isEmpty)
+    check("表单预览：指纹匹配",
+          FormFillPreviewCore.fingerprintMatches(draft.fingerprint, draft: draft))
+    let moved = FormFillPreviewCore.draft(tabID: draft.tabID, pageURL: "https://a.test/other",
+                                          rows: rows)
+    check("表单预览：URL 变化指纹不同", moved.fingerprint != draft.fingerprint)
+    var changedRows = rows
+    changedRows[0].field.value = "changed"
+    changedRows[0].field.fingerprint += "|changed"
+    let changedDraft = FormFillPreviewCore.draft(tabID: draft.tabID, pageURL: draft.pageURL,
+                                                 rows: changedRows)
+    check("表单预览：字段变化指纹不同", changedDraft.fingerprint != draft.fingerprint)
+    check("表单预览：指纹失配拒绝",
+          !FormFillPreviewCore.fingerprintMatches(draft.fingerprint, draft: changedDraft))
+
+    check("表单预览：提示归一 #id", FormFillPreviewCore.normalizedHint(" #Name ") == "name")
+    check("表单预览：提示归一 input[name]",
+          FormFillPreviewCore.normalizedHint("input[name=\"email\"]") == "email")
+    check("表单预览：提示归一裸名", FormFillPreviewCore.normalizedHint("Full Name") == "full name")
+}
+testFormFillPreviewCore()
+
 
 // ---------- 运营同步 LWW 合并（v0.9.0） ----------
 

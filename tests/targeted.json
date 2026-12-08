@@ -878,6 +878,18 @@
           "timeout": 300
         }
       ]
+    },
+    "form-fill-preview": {
+      "what": "表单填写预览/应用/撤销（v0.9.5 件 3-1）：只读预览、逐项确认、敏感/禁用锁定、fingerprint/导航拒绝、整批撤销",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/form-fill-preview-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

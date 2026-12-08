@@ -154,6 +154,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/FileOrganizerPlan.swift
   apps/macos/Desire/Features/Promotion/CampaignAssetPlan.swift
   apps/macos/Desire/Features/Agent/FormFillPlan.swift
+  apps/macos/Desire/Features/Agent/FormFillPreviewCore.swift
   apps/macos/Desire/Features/Sync/SyncPromotion.swift
   apps/macos/Desire/Features/AddressBar/InlineCalculator.swift
   apps/macos/Desire/Features/Settings/PermissionRule.swift

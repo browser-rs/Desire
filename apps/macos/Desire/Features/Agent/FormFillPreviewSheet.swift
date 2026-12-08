@@ -1,0 +1,245 @@
+import SwiftUI
+
+/// 表单填写预览（v0.9.5 件 3-1）：逐项展示「字段 → 当前值 → 将写入值」，
+/// 可开关/改值；应用后原地可撤销一次。所有写入都在 Store 里完成，这里只渲染。
+struct FormFillPreviewSheet: View {
+    @ObservedObject var store: FormFillPreviewStore
+    @Environment(\.dismiss) private var dismiss
+
+    private struct RowState {
+        var enabled: Bool
+        var value: String
+        var checked: Bool
+    }
+
+    @State private var rowStates: [String: RowState] = [:]
+    @State private var status: String?
+    @State private var busy = false
+
+    private var draft: FormFillPreviewCore.Draft? { store.draft }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            header
+            Divider()
+            if let draft {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(draft.rows) { row in
+                            rowView(row)
+                        }
+                    }
+                }
+                .frame(maxHeight: 430)
+            } else {
+                Spacer()
+                Text("No form preview.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                Spacer()
+            }
+            Divider()
+            footer
+        }
+        .padding(16)
+        .frame(width: 720, height: 600)
+        .onAppear(perform: seedRows)
+        .onChange(of: draft?.id) { _, _ in seedRows() }
+    }
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "rectangle.and.pencil.and.ellipsis")
+                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Review Form Fill")
+                    .font(.system(size: 14, weight: .semibold))
+                Text(draft?.pageURL ?? "")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            Spacer()
+            Button("Close") {
+                store.dismiss()
+                dismiss()
+            }
+            .buttonStyle(.borderless)
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: 8) {
+            if let status {
+                Text(status)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+            Spacer()
+            if store.isApplied {
+                Button("Undo This Fill") {
+                    Task {
+                        busy = true
+                        let outcome = await store.undo()
+                        status = outcome.message
+                        busy = false
+                        if outcome.ok {
+                            seedRows()
+                        }
+                    }
+                }
+                .disabled(busy)
+            }
+            Button("Cancel") {
+                store.dismiss()
+                dismiss()
+            }
+            .disabled(busy)
+            Button("Apply") {
+                Task { await apply() }
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(busy || draft == nil)
+        }
+    }
+
+    private func rowView(_ row: FormFillPreviewCore.Row) -> some View {
+        let state = rowStates[row.id] ?? RowState(enabled: row.enabled,
+                                                  value: row.suggestedValue,
+                                                  checked: row.suggestedChecked ?? row.field.checked)
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 8) {
+                Toggle("", isOn: Binding(
+                    get: { rowStates[row.id]?.enabled ?? row.enabled },
+                    set: { setEnabled(row, $0) }
+                ))
+                .toggleStyle(.checkbox)
+                .labelsHidden()
+                .disabled(row.issue == .sensitive || row.issue == .disabled)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(row.field.label.isEmpty ? row.field.name : row.field.label)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .lineLimit(1)
+                    Text(currentText(row))
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 6)
+                if let issue = row.issue {
+                    Text(issueText(issue))
+                        .font(.system(size: 9))
+                        .foregroundStyle(issue == .sensitive ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                }
+            }
+            HStack(spacing: 8) {
+                if row.field.kind == .checkbox || row.field.kind == .radio {
+                    Toggle("Checked", isOn: Binding(
+                        get: { rowStates[row.id]?.checked ?? state.checked },
+                        set: { setChecked(row, $0) }
+                    ))
+                    .toggleStyle(.checkbox)
+                    .font(.system(size: 10.5))
+                    .disabled(row.issue != nil)
+                } else if row.issue == nil {
+                    TextField("New value", text: Binding(
+                        get: { rowStates[row.id]?.value ?? state.value },
+                        set: { setValue(row, $0) }
+                    ))
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 11))
+                }
+                if row.field.kind == .select, !row.field.options.isEmpty {
+                    Text(row.field.options.prefix(6)
+                        .map { $0.label.isEmpty ? $0.value : $0.label }
+                        .joined(separator: " · "))
+                        .font(.system(size: 9))
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                }
+            }
+            .padding(.leading, 24)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(RoundedRectangle(cornerRadius: 6)
+            .fill(row.issue == nil ? Color.primary.opacity(0.03) : Color.primary.opacity(0.015)))
+    }
+
+    private func currentText(_ row: FormFillPreviewCore.Row) -> String {
+        let current = (row.field.kind == .checkbox || row.field.kind == .radio)
+            ? (row.field.checked ? String(localized: "checked") : String(localized: "unchecked"))
+            : (row.field.value.isEmpty ? String(localized: "(empty)") : row.field.value)
+        return String(format: String(localized: "Current: %@"), current)
+    }
+
+    private func issueText(_ issue: FormFillPreviewCore.Issue) -> String {
+        switch issue {
+        case .sensitive: String(localized: "Locked — sensitive field")
+        case .disabled: String(localized: "Read-only")
+        case .tooLong: String(localized: "Too long")
+        case .fingerprintChanged, .pageChanged: String(localized: "Page changed")
+        case .rolledBack: String(localized: "Reverted by the page")
+        case .missing, .unsupported: String(localized: "Not supported")
+        }
+    }
+
+    private func seedRows() {
+        guard let draft else {
+            rowStates = [:]
+            return
+        }
+        var next: [String: RowState] = [:]
+        for row in draft.rows {
+            next[row.id] = RowState(enabled: row.enabled,
+                                    value: row.suggestedValue,
+                                    checked: row.suggestedChecked ?? row.field.checked)
+        }
+        rowStates = next
+        status = nil
+    }
+
+    private func setEnabled(_ row: FormFillPreviewCore.Row, _ enabled: Bool) {
+        var state = rowStates[row.id] ?? RowState(enabled: row.enabled,
+                                                  value: row.suggestedValue,
+                                                  checked: row.suggestedChecked ?? row.field.checked)
+        state.enabled = enabled
+        rowStates[row.id] = state
+    }
+
+    private func setValue(_ row: FormFillPreviewCore.Row, _ value: String) {
+        var state = rowStates[row.id] ?? RowState(enabled: row.enabled,
+                                                  value: row.suggestedValue,
+                                                  checked: row.suggestedChecked ?? row.field.checked)
+        state.value = value
+        if !value.isEmpty { state.enabled = true }
+        rowStates[row.id] = state
+    }
+
+    private func setChecked(_ row: FormFillPreviewCore.Row, _ checked: Bool) {
+        var state = rowStates[row.id] ?? RowState(enabled: row.enabled,
+                                                  value: row.suggestedValue,
+                                                  checked: row.suggestedChecked ?? row.field.checked)
+        state.checked = checked
+        state.enabled = true
+        rowStates[row.id] = state
+    }
+
+    private func apply() async {
+        guard let draft else { return }
+        let edits = draft.rows.map { row -> FormFillPreviewCore.Edit in
+            let state = rowStates[row.id] ?? RowState(enabled: row.enabled,
+                                                      value: row.suggestedValue,
+                                                      checked: row.suggestedChecked ?? row.field.checked)
+            return FormFillPreviewCore.Edit(id: row.id, enabled: state.enabled,
+                                            value: state.value, checked: state.checked)
+        }
+        busy = true
+        let outcome = await store.apply(edits: edits, expectFingerprint: draft.fingerprint)
+        status = outcome.message
+        busy = false
+    }
+}

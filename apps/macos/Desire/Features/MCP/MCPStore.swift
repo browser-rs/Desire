@@ -25,6 +25,22 @@ class MCPStore: ObservableObject {
     @Published private(set) var oauthRequiredServerIDs: Set<UUID> = []
     /// 服务器最近的 `notifications/message` 文本（UI/桥可读，截 200 字）。
     @Published private(set) var serverNotices: [UUID: String] = [:]
+    /// 每服务器日志环（v0.9.2 件 6）：notifications + stdio stderr，最近 100 行。
+    @Published private(set) var serverLogs: [UUID: [String]] = [:]
+
+    func appendServerLog(_ text: String, for id: UUID) {
+        var lines = serverLogs[id] ?? []
+        let stamp = Self.logTimeFormatter.string(from: Date())
+        lines.append("[\(stamp)] \(text)")
+        if lines.count > 100 { lines.removeFirst(lines.count - 100) }
+        serverLogs[id] = lines
+    }
+
+    private static let logTimeFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm:ss"
+        return f
+    }()
 
     private var connections: [UUID: MCPConnection] = [:]
     /// 各服务器声明的 prompts / resources（握手后拉取；`mcpPrompts`/
@@ -68,10 +84,16 @@ class MCPStore: ObservableObject {
     // MARK: - Configuration
 
     /// stdio 服务器：command 为空格分隔 argv（带引号的段作整体）。
-    func addStdioServer(name: String, command: String, envPairs: [String: String] = [:]) {
+    /// 返回新建服务器（重名/非法输入 → nil；v0.9.2 件 6 不再接受重名）。
+    @discardableResult
+    func addStdioServer(name: String, command: String,
+                        envPairs: [String: String] = [:]) -> MCPServer? {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let argv = Self.parseArgv(command)
-        guard !trimmedName.isEmpty, let executable = argv.first, !executable.isEmpty else { return }
+        guard !trimmedName.isEmpty, let executable = argv.first, !executable.isEmpty else { return nil }
+        guard !servers.contains(where: { $0.name.lowercased() == trimmedName.lowercased() }) else {
+            return nil
+        }
         let server = MCPServer(id: UUID(), name: trimmedName, url: "",
                                isEnabled: true, transport: "stdio",
                                command: argv,
@@ -80,6 +102,7 @@ class MCPStore: ObservableObject {
         servers.append(server)
         save()
         Task { await connect(server) }
+        return server
     }
 
     /// 切换 stdio 服务器是否继承应用环境（v0.8.97）：改完重连生效。
@@ -117,16 +140,54 @@ class MCPStore: ObservableObject {
         return argv
     }
 
-    func addServer(name: String, url: String) {
+    /// 远程 HTTP 服务器（重名 → nil）。
+    @discardableResult
+    func addServer(name: String, url: String) -> MCPServer? {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedURL = url.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedName.isEmpty, let _ = URL(string: trimmedURL), trimmedURL.hasPrefix("http") else { return }
+        guard !trimmedName.isEmpty, let _ = URL(string: trimmedURL), trimmedURL.hasPrefix("http") else { return nil }
+        guard !servers.contains(where: { $0.name.lowercased() == trimmedName.lowercased() }) else {
+            return nil
+        }
         let server = MCPServer(id: UUID(), name: trimmedName, url: trimmedURL)
         servers.append(server)
         save()
         if server.isEnabled {
             Task { await connect(server) }
         }
+        return server
+    }
+
+    /// 编辑现有服务器（v0.9.2 件 6）：名称不可撞其他服务器；stdio 改
+    /// command/env，HTTP 改 url。返回错误文本（nil = 成功）。
+    func updateServer(id: UUID, name: String, url: String, command: String,
+                      envPairs: [String: String]) -> String? {
+        guard let index = servers.firstIndex(where: { $0.id == id }) else { return "no such server" }
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty else { return "name is required" }
+        if servers.contains(where: {
+            $0.id != id && $0.name.lowercased() == trimmedName.lowercased()
+        }) {
+            return "duplicate name: \(trimmedName)"
+        }
+        servers[index].name = trimmedName
+        if servers[index].isStdio {
+            let argv = Self.parseArgv(command)
+            guard let executable = argv.first, !executable.isEmpty else {
+                return "command is required"
+            }
+            servers[index].command = argv
+            servers[index].env = envPairs.isEmpty ? nil : envPairs
+        } else {
+            let trimmedURL = url.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard URL(string: trimmedURL) != nil, trimmedURL.hasPrefix("http") else {
+                return "url must start with http"
+            }
+            servers[index].url = trimmedURL
+        }
+        save()
+        reconnect(id)
+        return nil
     }
 
     func removeServer(_ id: UUID) {
@@ -232,6 +293,7 @@ class MCPStore: ObservableObject {
             if let params = message["params"] as? [String: Any],
                let text = (params["data"] as? String) ?? (params["message"] as? String) {
                 serverNotices[server.id] = String(text.prefix(200))
+                appendServerLog("notice: \(text.prefix(400))", for: server.id)
             }
         default:
             break // 反向请求（sampling/elicitation）在 v0.8.100 件 6 接这里
@@ -652,6 +714,9 @@ class MCPStore: ObservableObject {
             let connection = try MCPStdioConnection(
                 serverName: server.name, argv: argv, env: server.env,
                 inheritEnvironment: server.inheritsAppEnvironment)
+            connection.onStderrLine = { [weak self] line in
+                self?.appendServerLog("stderr: \(line)", for: server.id)
+            }
             let tools = try await connection.connect()
             connection.onNotification = { [weak self] message in
                 self?.handleServerMessage(message, server: server)

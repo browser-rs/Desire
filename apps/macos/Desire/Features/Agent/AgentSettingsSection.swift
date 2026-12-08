@@ -1871,6 +1871,8 @@ private func mcpRiskLabel(_ risk: ToolRisk) -> String {
 struct MCPServersSection: View {
     @State private var catalogServerName: String?
     @State private var guardsServerID: UUID?
+    @State private var editingServerID: UUID?
+    @State private var logServerID: UUID?
     /// 应用强调色（见 AppAccent.swift：Color.accentColor 不可用）。
     @Environment(\.appAccent) private var appAccent: Color
     @ObservedObject var store = MCPStore.shared
@@ -1932,6 +1934,14 @@ struct MCPServersSection: View {
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
+                        Button(String(localized: "Edit…")) { editingServerID = server.id }
+                            .font(.caption2)
+                            .buttonStyle(.plain)
+                            .foregroundStyle(appAccent)
+                        Button(String(localized: "Logs…")) { logServerID = server.id }
+                            .font(.caption2)
+                            .buttonStyle(.plain)
+                            .foregroundStyle(appAccent)
                         Button {
                             store.reconnect(server.id)
                         } label: {
@@ -2286,6 +2296,24 @@ struct MCPServersSection: View {
                 MCPGuardsSheet(serverName: server.name, serverID: id)
             }
         }
+        .sheet(isPresented: Binding(
+            get: { editingServerID != nil },
+            set: { if !$0 { editingServerID = nil } }
+        )) {
+            if let id = editingServerID,
+               let server = store.servers.first(where: { $0.id == id }) {
+                MCPEditSheet(store: store, server: server) { editingServerID = nil }
+            }
+        }
+        .sheet(isPresented: Binding(
+            get: { logServerID != nil },
+            set: { if !$0 { logServerID = nil } }
+        )) {
+            if let id = logServerID,
+               let server = store.servers.first(where: { $0.id == id }) {
+                MCPLogSheet(store: store, server: server) { logServerID = nil }
+            }
+        }
     }
 }
 
@@ -2630,5 +2658,114 @@ private struct CostBudgetSection: View {
                 .padding(.vertical, 8)
             }
         }
+    }
+}
+
+// MARK: - MCP 编辑 / 日志（v0.9.2 件 6）
+
+private struct MCPEditSheet: View {
+    @ObservedObject var store: MCPStore
+    let server: MCPServer
+    let onClose: () -> Void
+
+    @State private var name: String
+    @State private var url: String
+    @State private var command: String
+    @State private var envText: String
+    @State private var failure: String?
+
+    init(store: MCPStore, server: MCPServer, onClose: @escaping () -> Void) {
+        self.store = store
+        self.server = server
+        self.onClose = onClose
+        _name = State(initialValue: server.name)
+        _url = State(initialValue: server.url)
+        _command = State(initialValue: (server.command ?? []).joined(separator: " "))
+        _envText = State(initialValue: (server.env ?? [:])
+            .sorted { $0.key < $1.key }
+            .map { "\($0.key)=\($0.value)" }
+            .joined(separator: "\n"))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(server.isStdio ? "Edit stdio server" : "Edit HTTP server")
+                .font(.headline)
+            TextField("Name", text: $name)
+                .textFieldStyle(.roundedBorder)
+            if server.isStdio {
+                TextField(String(localized: "Command + args (e.g. python3 /path/server.py)"), text: $command)
+                    .textFieldStyle(.roundedBorder)
+                Text("Environment (KEY=VALUE per line)")
+                    .font(.caption).foregroundStyle(.secondary)
+                TextEditor(text: $envText)
+                    .font(.system(size: 11, design: .monospaced))
+                    .frame(height: 80)
+                    .overlay(RoundedRectangle(cornerRadius: 6)
+                        .stroke(Color(nsColor: .separatorColor), lineWidth: 0.5))
+            } else {
+                TextField("Endpoint URL", text: $url)
+                    .textFieldStyle(.roundedBorder)
+            }
+            if let failure {
+                Text(failure).font(.caption).foregroundStyle(.red)
+            }
+            HStack {
+                Spacer()
+                Button(String(localized: "Cancel")) { onClose() }
+                    .keyboardShortcut(.cancelAction)
+                Button(String(localized: "Save")) {
+                    var env: [String: String] = [:]
+                    for line in envText.split(separator: "\n") {
+                        let parts = line.split(separator: "=", maxSplits: 1)
+                        if parts.count == 2 {
+                            env[String(parts[0]).trimmingCharacters(in: .whitespaces)] =
+                                String(parts[1])
+                        }
+                    }
+                    if let error = store.updateServer(
+                        id: server.id, name: name, url: url,
+                        command: command, envPairs: env) {
+                        failure = error
+                    } else {
+                        onClose()
+                    }
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(18)
+        .frame(width: 460)
+    }
+}
+
+private struct MCPLogSheet: View {
+    @ObservedObject var store: MCPStore
+    let server: MCPServer
+    let onClose: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(server.name).font(.headline)
+                Text(store.statuses[server.id] ?? "")
+                    .font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button(String(localized: "Cancel")) { onClose() }
+                    .keyboardShortcut(.cancelAction)
+            }
+            ScrollView {
+                Text((store.serverLogs[server.id] ?? []).joined(separator: "\n"))
+                    .font(.system(size: 10.5, design: .monospaced))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(height: 320)
+            .padding(8)
+            .background(RoundedRectangle(cornerRadius: 6)
+                .fill(Color(nsColor: .textBackgroundColor)))
+        }
+        .padding(18)
+        .frame(width: 560)
     }
 }

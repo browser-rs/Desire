@@ -130370,6 +130370,94 @@
           }
         }
       }
+    },
+    "Edit stdio server":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Edit stdio server"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"编辑 stdio 服务器"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"編輯 stdio 伺服器"
+          }
+        }
+      }
+    },
+    "Edit HTTP server":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Edit HTTP server"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"编辑 HTTP 服务器"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"編輯 HTTP 伺服器"
+          }
+        }
+      }
+    },
+    "Environment (KEY=VALUE per line)":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Environment (KEY=VALUE per line)"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"环境变量（每行 KEY=VALUE）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"環境變數（每行 KEY=VALUE）"
+          }
+        }
+      }
+    },
+    "Logs…":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Logs…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"日志…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"日誌…"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

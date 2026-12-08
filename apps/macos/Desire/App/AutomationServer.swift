@@ -1004,7 +1004,9 @@ final class AutomationServer {
         ep("POST", "/dpp/adapters/export", "Export an adapter as shareable JSON (local provenance and telemetry stripped); path defaults to Downloads", params: ["name:string", "path?:string"], example: #"-d '{"name":"demo","path":"/tmp/demo.json"}'"#)
         ep("GET", "/agent/approvals", "Pending tool approval (the card waiting in the panel) or a snapshot recovered after a restart", example: "…/agent/approvals")
         ep("POST", "/agent/approvals/resolve", "Resolve the pending approval from outside the panel (agent full-loop E2E without a human click); allowTurn batches the same tool + site + argument shape for the rest of this turn", params: ["decision:string(allowOnce|allowTurn|alwaysAllow|deny|recoveredAllow|recoveredDeny)"], example: #"-d '{"decision":"allowTurn"}'"#)
-        ep("POST", "/mcp/add", "Add an MCP server (omit command for HTTP url; command = stdio argv, space-separated with quotes)", params: ["name:string", "url?:string", "command?:string"], example: #"-d '{"name":"local","command":"python3 /tmp/mcp.py"}'"#)
+        ep("POST", "/mcp/add", "Add an MCP server (omit command for HTTP url; command = stdio argv, space-separated with quotes; duplicate names are rejected)", params: ["name:string", "url?:string", "command?:string"], example: #"-d '{"name":"local","command":"python3 /tmp/mcp.py"}'"#)
+        ep("POST", "/mcp/update", "Edit an MCP server by current name (url for HTTP, command/env for stdio) and reconnect", params: ["name:string", "newName?:string", "url?:string", "command?:string", "env?:object"], example: #"-d '{"name":"local","newName":"local-2","command":"python3 /tmp/mcp2.py"}'"#)
+        ep("GET", "/mcp/log", "Per-server log ring (last 100 notifications + stdio stderr lines) and status", params: ["server:string"], example: "…/mcp/log?server=local")
         ep("POST", "/responsive", "Toggle responsive design mode", params: ["enabled?:bool", "preset?:string", "index?:int", "pixelRatio?:number"], example: "-d '{\"enabled\":true,\"pixelRatio\":3}'")
         ep("GET", "/spawn-test", "Probe: spawn system binaries", example: "…/spawn-test")
         ep("GET", "/sidecar/info", "Rust helper handshake: available, path, protocol, version and command names (docs/RUST-TOOLS-DESIGN.md)", example: "…/sidecar/info")
@@ -4093,6 +4095,42 @@ case ("GET", "/state"):
                 ))
             case ("POST", "/mcp/remove"):
                 return try Self.json(Self.removeMCPServer(name: Self.string(body, "name") ?? ""))
+            case ("POST", "/mcp/update"):
+                guard let name = Self.string(body, "name"), !name.isEmpty,
+                      let server = MCPStore.shared.servers.first(where: {
+                          $0.name.lowercased() == name.lowercased()
+                      }) else {
+                    return try Self.json(["error": "no such server"])
+                }
+                var env: [String: String] = [:]
+                if let raw = body["env"] as? [String: Any] {
+                    for (key, value) in raw {
+                        env[key] = value is String ? (value as! String) : String(describing: value)
+                    }
+                }
+                if let error = MCPStore.shared.updateServer(
+                    id: server.id,
+                    name: Self.string(body, "newName") ?? server.name,
+                    url: Self.string(body, "url") ?? server.url,
+                    command: Self.string(body, "command") ?? (server.command ?? []).joined(separator: " "),
+                    envPairs: env) {
+                    return try Self.json(["error": error])
+                }
+                return try Self.json(["ok": true, "id": server.id.uuidString])
+            case ("GET", "/mcp/log"):
+                guard let name = Self.string(query, "server"), !name.isEmpty,
+                      let server = MCPStore.shared.servers.first(where: {
+                          $0.name.lowercased() == name.lowercased()
+                      }) else {
+                    return try Self.json(["error": "no such server"])
+                }
+                return try Self.json([
+                    "name": server.name,
+                    "status": MCPStore.shared.statuses[server.id] ?? "",
+                    "notice": MCPStore.shared.serverNotices[server.id] ?? "",
+                    "transport": server.isStdio ? "stdio" : "http",
+                    "log": MCPStore.shared.serverLogs[server.id] ?? [],
+                ])
             case ("POST", "/mcp/reconnect"):
                 return try Self.json(Self.reconnectMCPServer(name: Self.string(body, "name") ?? ""))
             case ("POST", "/mcp/tools"):
@@ -10818,17 +10856,18 @@ case ("GET", "/agent/messages"):
     }
 
     private static func addMCPStdioServer(name: String, command: String) throws -> [String: Any] {
-        MCPStore.shared.addStdioServer(name: name, command: command)
-        guard let server = MCPStore.shared.servers.first(where: { $0.command != nil }) else {
-            return ["error": "invalid name/command"]
+        guard let server = MCPStore.shared.addStdioServer(name: name, command: command) else {
+            return ["error": "invalid name/command, or duplicate name"]
         }
         return ["ok": true, "id": server.id.uuidString, "transport": "stdio"]
     }
 
     private static func addMCPServer(name: String, url: String) throws -> [String: Any] {
         guard !name.isEmpty, !url.isEmpty else { return ["error": "missing name or url"] }
-        MCPStore.shared.addServer(name: name, url: url)
-        return ["ok": true]
+        guard let server = MCPStore.shared.addServer(name: name, url: url) else {
+            return ["error": "invalid name/url, or duplicate name"]
+        }
+        return ["ok": true, "id": server.id.uuidString, "transport": "http"]
     }
 
     private static func reconnectMCPServer(name: String) throws -> [String: Any] {

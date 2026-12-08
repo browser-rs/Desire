@@ -24,6 +24,8 @@ final class MCPStdioConnection {
     /// 服务器通知（tools/prompts/resources list_changed 等）；由 MCPStore 注入。
     /// 反向请求（带 id 的 sampling/elicitation）在 v0.8.100 件 6 接同一回调。
     var onNotification: (([String: Any]) -> Void)?
+    /// stderr 行回调（v0.9.2 件 6：MCPStore 的每服务器日志环消费）。
+    var onStderrLine: ((String) -> Void)?
     private var exitStatus: Int32 = 0
 
     static let log = Log.ai
@@ -97,7 +99,9 @@ final class MCPStdioConnection {
             guard !data.isEmpty, let self else { return }
             Task { @MainActor in
                 if let line = String(data: data, encoding: .utf8) {
-                    self.stderrTail = (self.stderrTail + line.split(separator: "\n").map(String.init)).suffix(8)
+                    let lines = line.split(separator: "\n").map(String.init)
+                    self.stderrTail = (self.stderrTail + lines).suffix(8)
+                    lines.forEach { self.onStderrLine?($0) }
                     Self.log.debug("stdio MCP \(self.serverName, privacy: .public) stderr: \(line.prefix(200), privacy: .public)")
                 }
             }

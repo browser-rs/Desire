@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.9.5] - 2026-12-09
 ### Added
 
 - **书签库内去重（v0.9.5 件 1）**：书签面板新增“查找重复书签”，按结构等价 URL（大小写/尾斜杠/fragment 折叠）分组预览；合并保留每组首条、标签取并集、重复项按墓碑删除（同步语义），并可在面板上撤销一次。可选“跨文件夹合并”；桥新增 `GET /bookmarks/duplicates`、`POST /bookmarks/dedupe`、`POST /bookmarks/dedupe/undo`。

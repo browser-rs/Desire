@@ -151,6 +151,8 @@ enum VideoProCommands {
                 return try colorOp(body, store: store)
             case "frame":
                 return try await currentFrame(body, store: store)
+            case "scopes":
+                return try await scopesOp(body, store: store)
             case "titlestyle":
                 return try titleStyleOp(body, store: store)
             case "audionorm":
@@ -495,7 +497,7 @@ enum VideoProCommands {
     static let actionNames: [String] = [
         "state", "new", "addmedia", "addclip", "addtext", "split", "trim", "move",
         "delete", "select", "setclip", "envelope", "keyframe", "color", "frame",
-        "titlestyle", "audionorm", "duck", "speedramp", "marker", "ripple", "smartcut",
+        "titlestyle", "audionorm", "duck", "speedramp", "marker", "ripple", "smartcut", "scopes",
         "autoreframe",
         "roll", "slip", "proxy", "exportpreset", "exportqueue", "transition",
         "track", "play", "zoom", "undo", "export", "addsubtitles", "exportsubtitles",
@@ -1807,6 +1809,29 @@ enum VideoProCommands {
 
     /// 抽当前帧（v0.8.89）：预览同一条 compositor 渲染 PNG。`dataURI` 回给
     /// Agent 看；`outPath` 可选落盘（E2E 用它做「预览 vs 导出」对照）。
+    /// 调色示波器（v0.9.4 件 5-1）：当前帧（或 at）→ 缩略 → 直方图/矢量。
+    private static func scopesOp(_ body: [String: Any],
+                                 store: VideoEditorStore) async throws -> [String: Any] {
+        let at = Self.number(body["at"]) ?? store.playhead
+        let rendered: (data: Data, size: CGSize)
+        do {
+            rendered = try await VideoEditorStore.frameImage(project: store.project, at: at)
+        } catch {
+            throw VideoProError(message: "scopes render failed: \(error.localizedDescription)")
+        }
+        guard let result = VideoScopeSampler.analyze(png: rendered.data,
+                                                     maxSide: (body["maxSide"] as? Int) ?? 480)
+        else {
+            throw VideoProError(message: "scopes analysis failed")
+        }
+        return ["ok": true, "at": at, "samples": result.samples,
+                "luma": result.luma, "red": result.red,
+                "green": result.green, "blue": result.blue,
+                "vectorscope": result.vectorscope,
+                "clippedLuma": result.clippedLuma,
+                "clippedChannels": result.clippedChannels]
+    }
+
     private static func currentFrame(_ body: [String: Any],
                                      store: VideoEditorStore) async throws -> [String: Any] {
         let at = Self.number(body["at"]) ?? store.playhead

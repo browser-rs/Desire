@@ -2457,6 +2457,8 @@ private struct ColorInspector: View {
     let clip: TimelineCore.Clip
     @State private var baseline: TimelineCore.Project?
     @State private var lutError = ""
+    @State private var showScopes = false
+    @State private var scopeResult: VideoScopeCore.Result?
 
     private var grade: TimelineCore.ColorGrade { clip.colorGrade ?? TimelineCore.ColorGrade() }
 
@@ -2592,6 +2594,47 @@ private struct ColorInspector: View {
                     .font(.system(size: 9.5))
                     .foregroundStyle(.red)
             }
+            // 调色示波器（v0.9.4 件 5-1）：读当前帧的 luma/RGB 直方图与 clipping。
+            if store.project.tracks.contains(where: { $0.clips.contains { $0.id == clip.id } }) {
+                Divider().padding(.vertical, 2)
+                HStack(spacing: 8) {
+                    Toggle(String(localized: "Scopes"), isOn: $showScopes)
+                        .toggleStyle(.checkbox)
+                        .controlSize(.small)
+                    Spacer()
+                    if showScopes {
+                        Button(String(localized: "Refresh")) { refreshScopes() }
+                            .buttonStyle(.borderless)
+                            .font(.system(size: 10))
+                    }
+                }
+                if showScopes, let result = scopeResult {
+                    HStack(alignment: .top, spacing: 10) {
+                        ScopeBars(luma: result.luma, red: result.red,
+                                  green: result.green, blue: result.blue)
+                            .frame(height: 58)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(String(localized: "Clipped luma: \(result.clippedLuma)"))
+                            Text(String(localized: "Clipped channels: \(result.clippedChannels)"))
+                        }
+                        .font(.system(size: 9, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .onChange(of: showScopes) { _, enabled in
+            if enabled { refreshScopes() }
+        }
+    }
+
+    private func refreshScopes() {
+        let project = store.project
+        let at = store.playhead
+        Task { @MainActor in
+            guard let rendered = try? await VideoEditorStore.frameImage(project: project, at: at),
+                  let result = VideoScopeSampler.analyze(png: rendered.data) else { return }
+            scopeResult = result
         }
     }
 
@@ -2610,6 +2653,35 @@ private struct ColorInspector: View {
     }
 }
 
+
+/// 三条直方图（luma / R / G / B 叠画）——Canvas 轻量绘制，不引图表库。
+private struct ScopeBars: View {
+    let luma: [Int]
+    let red: [Int]
+    let green: [Int]
+    let blue: [Int]
+
+    var body: some View {
+        Canvas { context, size in
+            let maxValue = max(1, (luma + red + green + blue).max() ?? 1)
+            func draw(_ bins: [Int], color: Color, lineWidth: CGFloat) {
+                var path = Path()
+                for (index, value) in bins.enumerated() {
+                    let x = size.width * CGFloat(index) / CGFloat(max(1, bins.count - 1))
+                    let y = size.height * (1 - CGFloat(value) / CGFloat(maxValue))
+                    if index == 0 { path.move(to: CGPoint(x: x, y: y)) }
+                    else { path.addLine(to: CGPoint(x: x, y: y)) }
+                }
+                context.stroke(path, with: .color(color), lineWidth: lineWidth)
+            }
+            draw(luma, color: .white.opacity(0.85), lineWidth: 1.2)
+            draw(red, color: .red.opacity(0.7), lineWidth: 0.8)
+            draw(green, color: .green.opacity(0.7), lineWidth: 0.8)
+            draw(blue, color: .blue.opacity(0.8), lineWidth: 0.8)
+        }
+        .background(RoundedRectangle(cornerRadius: 4).fill(Color.black.opacity(0.65)))
+    }
+}
 
 /// 音量包络折线（片段块底部 1/3）：独立子视图——内联在 TimelineClipView
 /// body 里会触发 type-check 超时（本轮实测）。

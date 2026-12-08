@@ -210,6 +210,10 @@ def main():
         section_subtitles_style()
         close_created_tabs()
         return report()
+    if SECTION == "scopes":
+        section_scopes()
+        close_created_tabs()
+        return report()
     if SECTION == "freeze_reverse":
         section_freeze_reverse()
         close_created_tabs()
@@ -2258,6 +2262,26 @@ def section_autoreframe():
     check("autoreframe：无主体明确报错",
           "no subject" in str(failed.get("error", "")).lower(), failed)
 
+
+def section_scopes():
+    # 调色示波器（v0.9.4 件 5-1）：当前帧的直方图/矢量/clipping。
+    edit(action="new")
+    edit(action="addclip", path=os.path.join(TMP, "half.mp4"))
+    res = edit(action="scopes", at=1.0)
+    luma = res.get("luma") or []
+    red = res.get("red") or []
+    blue = res.get("blue") or []
+    scope = res.get("vectorscope") or []
+    check("scopes：返回直方图", res.get("ok") is True and len(luma) == 256
+          and len(red) == 256 and len(blue) == 256, str(res)[:160])
+    check("scopes：样本与矢量总量一致",
+          (res.get("samples") or 0) > 0 and len(scope) == 64 * 64
+          and sum(scope) == res.get("samples"), (res.get("samples"), sum(scope)))
+    check("scopes：红/蓝通道有峰值",
+          max(red) > 0 and max(blue) > 0 and max(luma) > 0,
+          (max(red), max(blue)))
+    check("scopes：clipping 计数非负",
+          (res.get("clippedLuma") or 0) >= 0 and (res.get("clippedChannels") or 0) >= 0, res)
 
 def section_subtitles_style():
     # 字幕样式导出（v0.9.4 件 5-2）：文字轨 TitleStyle → ASS 头；SRT/VTT 不变。

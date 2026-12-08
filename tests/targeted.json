@@ -804,6 +804,20 @@
           "timeout": 300
         }
       ]
+    },
+    "video-scopes": {
+      "what": "VideoPro 调色示波器（v0.9.4 件 5-1）：当前帧直方图/矢量/clipping",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-pro-e2e.py",
+            "scopes"
+          ],
+          "instance": "self",
+          "timeout": 600
+        }
+      ]
     }
   }
 }

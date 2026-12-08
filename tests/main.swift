@@ -4653,7 +4653,26 @@ func testDocxParagraphCore() {
     check("docx：越界拒绝", DocxParagraphCore.replacing(xml: xml, index: 9, text: "x") == nil)
 }
 
+func testVideoScopeCore() {
+    var rgba: [UInt8] = []
+    for pixel in [(255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 255)] {
+        rgba += [UInt8(pixel.0), UInt8(pixel.1), UInt8(pixel.2), 255]
+    }
+    let result = VideoScopeCore.analyze(rgba: rgba, width: 4, height: 1)
+    check("示波器：样本数", result.samples == 4)
+    check("示波器：R/G/B 峰值",
+          result.red[255] == 2 && result.green[255] == 2 && result.blue[255] == 2)
+    check("示波器：白点 luma 255", result.luma[255] == 1)
+    check("示波器：clipping 计数",
+          result.clippedChannels == 4 && result.clippedLuma == 1)
+    check("示波器：矢量图有密度",
+          result.vectorscope.reduce(0, +) == 4)
+    let empty = VideoScopeCore.analyze(rgba: [], width: 0, height: 0)
+    check("示波器：空输入", empty.samples == 0 && empty.luma.allSatisfy { $0 == 0 })
+}
+
 testDocxParagraphCore()
+testVideoScopeCore()
 
 testXLSXWriter()
 

@@ -55,8 +55,17 @@ struct ToolsPageView: View {
     }
 
     var body: some View {
-        // 原生 NSSplitView：拖动由 AppKit 处理，SwiftUI 不随每帧重建。
-        ToolboxSplitView(sidebar: sidebar, content: content)
+        Group {
+            // VideoPro 是编辑器而不是表单：独占标签内容区（不再套工具箱的
+            // 侧栏/标题卡/内边距），工具动作收进编辑器自己的可折叠侧栏。
+            if selected == .videoEditor, let videoProStore {
+                VideoEditorToolView(videoProStore: videoProStore,
+                                    onExit: { selected = nil })
+            } else {
+                // 原生 NSSplitView：拖动由 AppKit 处理，SwiftUI 不随每帧重建。
+                ToolboxSplitView(sidebar: sidebar, content: content)
+            }
+        }
         .onAppear {
             if let id = Self.match(initialTool) { select(id) }
         }

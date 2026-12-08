@@ -2594,6 +2594,13 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   `\.appAccent` 退回默认蓝；悬浮球因此一直拿不到设置的强调色（2×2 与全览的
   hover/「问本页」都是蓝的）。ContentView 现把 `.appAccent` 挂在 overlay **之后**；
   新加窗口级覆盖层/浮层时同样检查修饰符顺序，或直接在浮层根视图上挂一次。
+- **VideoPro 是独占内容区的全屏编辑器**（2026-12-08 用户要求）：ToolsPageView 在
+  `selected == .videoEditor` 时直接渲染 `VideoEditorToolView`——不要再套工具箱的
+  左右分栏/标题卡/ScrollView 内边距；返回按钮（顶栏「工具箱」）由 `onExit` 置
+  `selected=nil`。编辑动作统一进 `MultiTrackEditorView.toolSidebar`（Project /
+  Media / Subtitles / Edit 分组，`videoPro.sidebarCollapsed` 记忆折叠；别往顶栏
+  横排堆按钮）；预览用 `maxHeight: .infinity` 随窗口长高。悬浮球在该页 hidden
+  （会压住侧栏/预览），回工具箱后恢复。
 - **悬浮球全览的格子是"图标圆 + 标签"两段高**：52pt 格子里 46pt 圆 + 6 间距 +
   约 12pt 标签 = 64pt，`hubHeight` 必须按 `max(cellSize, 64 * hubScale)` 算行高，
   否则最后一行压到玻璃外；每簇 HStack 要 `.frame(maxWidth: .infinity,

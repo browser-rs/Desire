@@ -1,8 +1,12 @@
 ## [Unreleased]
+### Changed
+
+- **VideoPro now opens as a full-bleed editor** instead of a card inside the toolbox: it takes the whole tab content area (the toolbox sidebar, title card and scroll padding are gone while editing), the preview grows with the window, and the long horizontal action row became a collapsible left sidebar grouped into Project / Media / Subtitles / Edit (the toggle is in the editor header and the choice is remembered). The floating ball steps aside while the editor is open so it cannot cover the sidebar or preview; "Toolbox" in the top bar returns to the tool list.
+
 ### Fixed
 
 - Editing a sheet in place now keeps the formulas and styles of cells you did not touch (the old writer rewrote the whole sheet as plain values); edited cells become literals, row heights survive, and workbook.xml gets fullCalcOnLoad so Excel/LibreOffice recalculates on open. Untouched sheets and their formulas are unchanged.
-- **Floating ball's fully expanded grid** now lines every capability cluster up on one left-aligned column (short clusters and a cluster's last row no longer centre themselves), uses a row height that includes the icon disc plus label (the last row and the "back to hub" chip no longer spill below the glass), and scales the disc and type with the Hub Size setting so Compact no longer overlaps. The full grid also tints its cells with the configured accent colour at rest, and the overlay now actually receives that accent: the `.appAccent` environment modifier sat before `.overlay`, so the ball fell back to system blue for hover, "Ask this page" and the expanded grid regardless of the chosen theme colour.
+- **Floating ball's fully expanded grid** now lines every capability cluster up on one left-aligned column (short clusters and a cluster's last row no longer centre themselves), uses a row height that includes the icon disc plus label (the last row and the "back to hub" chip no longer spill below the glass), and scales the disc and type with the Hub Size setting so Compact no longer overlaps. The overlay now actually receives the configured accent colour (cells stay neutral; only hover and "Ask this page" use the accent): the `.appAccent` environment modifier sat before `.overlay`, so the ball fell back to system blue regardless of the chosen theme colour.
 
 
 ### Added

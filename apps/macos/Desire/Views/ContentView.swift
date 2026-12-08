@@ -352,8 +352,12 @@ struct ContentView: View {
         }
         .preferredColorScheme(settings.appearanceTheme == .system ? nil : settings.appearanceTheme == .dark ? .dark : .light)
         .overlay {
-            // 悬浮球：窗口内覆盖层（真液态玻璃；位置/展开状态自管理）
-            if ballPanel.isEnabled {
+            // 悬浮球：窗口内覆盖层（真液态玻璃；位置/展开状态自管理）。
+            // 全屏 VideoPro 里让位：球会压住编辑器侧栏/预览，编辑器本身已有
+            // 完整的工具侧栏（回到工具箱后可继续用球）。
+            let inVideoPro = tabManager.selectedTab?.isOnToolsPage == true
+                && tabManager.selectedTab?.toolsPageSelection?.lowercased() == "videoeditor"
+            if ballPanel.isEnabled, !inVideoPro {
                 AgentBallOverlay(state: ballPanel)
             }
         }

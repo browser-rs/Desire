@@ -28,13 +28,16 @@ struct MultiTrackEditorView: View {
     /// 正在改名的标记（v0.8.89）。
     @State private var renamingMarker: TimelineCore.Marker?
     @State private var markerNameDraft = ""
+    /// 工具侧栏折叠（全屏编辑器；折叠后编辑区铺满标签内容区）。
+    @AppStorage("videoPro.sidebarCollapsed", store: AppPrefs.defaults)
+    private var sidebarCollapsed = false
 
     static let laneHeights: [TimelineCore.TrackKind: CGFloat] = [.text: 30, .video: 56, .audio: 40]
     static let laneGap: CGFloat = 6
     static let rulerHeight: CGFloat = 22
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(spacing: 0) {
             if store.pendingDraftNotice {
                 HStack(spacing: 8) {
                     Image(systemName: "clock.arrow.circlepath")
@@ -52,30 +55,43 @@ struct MultiTrackEditorView: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 7)
                 .background(RoundedRectangle(cornerRadius: 6).fill(.quaternary))
+                .padding(.horizontal, 10)
+                .padding(.top, 8)
             }
-            toolbarRow
-            EditorPreview(store: store, accent: appAccent)
-                .frame(height: 240)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-                .onAppear {
-                    if !isActiveWired {
-                        isActiveWired = true
-                        store.activate()
-                    }
+            HStack(spacing: 0) {
+                if !sidebarCollapsed {
+                    toolSidebar
+                    Divider()
                 }
-            zoomRow
-            sourcePool
-            EditorTimeline(store: store, accent: appAccent,
-                           onRenameMarker: { marker in
-                               renamingMarker = marker
-                               markerNameDraft = marker.name
-                           })
-                .frame(height: timelineHeight)
-            if store.selectedClip != nil {
-                inspectorRow
+                VStack(spacing: 8) {
+                    mainHeader
+                    EditorPreview(store: store, accent: appAccent)
+                        .frame(minHeight: 180, maxHeight: .infinity)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .onAppear {
+                            if !isActiveWired {
+                                isActiveWired = true
+                                store.activate()
+                            }
+                        }
+                    zoomRow
+                    sourcePool
+                    EditorTimeline(store: store, accent: appAccent,
+                                   onRenameMarker: { marker in
+                                       renamingMarker = marker
+                                       markerNameDraft = marker.name
+                                   })
+                        .frame(height: timelineHeight)
+                    if store.selectedClip != nil {
+                        inspectorRow
+                    }
+                    exportRow
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
-            exportRow
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .sheet(item: $monitoring) { _ in
             sourceMonitor
         }
@@ -97,6 +113,32 @@ struct MultiTrackEditorView: View {
                 }
             }
             .padding(16)
+        }
+    }
+
+    /// 主编辑区顶栏：侧栏开合 + 项目画布菜单（画布是全书签设置，不塞窄侧栏）。
+    private var mainHeader: some View {
+        HStack(spacing: 8) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.18)) {
+                    sidebarCollapsed.toggle()
+                }
+            } label: {
+                Image(systemName: sidebarCollapsed ? "sidebar.left" : "sidebar.leading")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 24, height: 22)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(sidebarCollapsed
+                  ? String(localized: "Show tools")
+                  : String(localized: "Hide tools"))
+            Text(String(localized: "VideoPro"))
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 8)
+            CanvasMenu(store: store)
         }
     }
 
@@ -125,162 +167,247 @@ struct MultiTrackEditorView: View {
         return Self.rulerHeight + CGFloat(store.project.tracks.count) * Self.laneGap + lanes + 8
     }
 
-    // MARK: - 工具行
+    // MARK: - 工具侧栏（可折叠）
 
-    private var toolbarRow: some View {
+    /// 全屏编辑器的动作侧栏：项目 / 素材 / 字幕 / 编辑四组，窄屏可整体收起。
+    /// 原先是一整条横向按钮行，窗口一窄就挤成两行并压住预览。
+    private var toolSidebar: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 6) {
+                    Text(String(localized: "Tools"))
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                        .textCase(.uppercase)
+                    Spacer()
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.18)) {
+                            sidebarCollapsed = true
+                        }
+                    } label: {
+                        Image(systemName: "sidebar.leading")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help(String(localized: "Hide tools"))
+                }
+                .padding(.horizontal, 6)
+
+                sideSection(String(localized: "Project")) {
+                    sideButton(String(localized: "New Project"), icon: "doc.badge.plus") {
+                        store.newProject()
+                    }
+                    sideButton(String(localized: "Open Project…"), icon: "folder") {
+                        openProject()
+                    }
+                    sideButton(String(localized: "Save Project…"), icon: "square.and.arrow.down") {
+                        saveProject()
+                    }
+                }
+
+                sideSection(String(localized: "Media")) {
+                    sideButton(String(localized: "Add Media…"), icon: "plus.rectangle.on.rectangle") {
+                        addMedia()
+                    }
+                    sideButton(String(localized: "Add Text"), icon: "textformat") {
+                        store.addTextClip()
+                    }
+                }
+
+                sideSection(String(localized: "Subtitles")) {
+                    sideMenu(String(localized: "Import Subtitles…"), icon: "square.and.arrow.down",
+                             help: String(localized: "Create text clips from an SRT/VTT/ASS file")) {
+                        Button(String(localized: "Into the Current Track…")) {
+                            importSubtitles(newTrack: false)
+                        }
+                        Button(String(localized: "As a New Track…")) {
+                            importSubtitles(newTrack: true)
+                        }
+                    }
+                    sideButton(String(localized: "Generate Subtitles…"),
+                               icon: "waveform.badge.mic",
+                               help: String(localized: "Transcribe the first video clip on-device and add subtitle clips")) {
+                        generateSubtitles()
+                    }
+                    sideButton(String(localized: "Translate Subtitles…"),
+                               icon: "character.bubble",
+                               help: String(localized: "Translate the current subtitle track on-device into a new track")) {
+                        translateSubtitles()
+                    }
+                    sideMenu(String(localized: "Export Subtitles…"),
+                             icon: "square.and.arrow.up",
+                             help: String(localized: "Write subtitles as an SRT file")) {
+                        Button(String(localized: "Current Track (SRT)…")) {
+                            exportSubtitles(scope: .currentTrack, format: .srt)
+                        }
+                        Button(String(localized: "Current Track (VTT)…")) {
+                            exportSubtitles(scope: .currentTrack, format: .vtt)
+                        }
+                        Button(String(localized: "Current Track (ASS, styled)…")) {
+                            exportSubtitles(scope: .currentTrack, format: .ass)
+                        }
+                        Divider()
+                        Button(String(localized: "All Tracks (Merged, SRT)…")) {
+                            exportSubtitles(scope: .all, format: .srt)
+                        }
+                        Button(String(localized: "Bilingual (First Two Tracks, SRT)…")) {
+                            exportSubtitles(scope: .bilingual, format: .srt)
+                        }
+                    }
+                    if let job = subtitleJobs.activeJob {
+                        sideProgress(String(localized: "Translating subtitles"),
+                                     value: Double(job.done) / Double(max(1, job.total))) {
+                            subtitleJobs.cancel(id: job.id)
+                        }
+                    }
+                    if transcribeTask != nil {
+                        sideProgress(String(localized: "Transcribing"),
+                                     value: transcriber.progress) {
+                            transcribeTask?.cancel()
+                            transcribeTask = nil
+                        }
+                    }
+                }
+
+                sideSection(String(localized: "Edit")) {
+                    sideButton(String(localized: "Marker"), icon: "bookmark",
+                               help: String(localized: "Add a chapter marker at the playhead (M)")) {
+                        store.addMarkerAtPlayhead()
+                    }
+                    sideButton(String(localized: "Split"), icon: "scissors",
+                               disabled: store.selectedClip == nil && !store.playheadOverlapsClip) {
+                        store.splitAtPlayhead()
+                    }
+                    sideButton(String(localized: "Split All Tracks"), icon: "square.split.2x1",
+                               disabled: !store.playheadOverlapsClip,
+                               help: String(localized: "Split All Tracks at Playhead")) {
+                        store.splitAllTracks()
+                    }
+                    sideButton(String(localized: "Delete"), icon: "trash",
+                               disabled: store.selectedClip == nil && store.multiSelection.isEmpty,
+                               destructive: true) {
+                        store.deleteSelected()
+                    }
+                    if store.multiSelection.count > 1 {
+                        sideButton(String(localized: "Toggle Mute"),
+                                   icon: "speaker.slash") {
+                            store.toggleMuteSelection()
+                        }
+                        Text(String(localized: "\(store.multiSelection.count) selected"))
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(.secondary)
+                            .padding(.leading, 8)
+                    }
+                    sideMenu(String(localized: "Add Track"),
+                             icon: "plus.square.on.square") {
+                        Button(String(localized: "Video Track")) {
+                            store.commit(TimelineCore.addTrack(store.project, kind: .video))
+                        }
+                        Button(String(localized: "Audio Track")) {
+                            store.commit(TimelineCore.addTrack(store.project, kind: .audio))
+                        }
+                        Button(String(localized: "Text Track")) {
+                            store.commit(TimelineCore.addTrack(store.project, kind: .text))
+                        }
+                    }
+                    sideButton(String(localized: "Undo"), icon: "arrow.uturn.backward",
+                               disabled: !store.canUndo) {
+                        store.undo()
+                    }
+                    sideButton(String(localized: "History"), icon: "clock.arrow.circlepath",
+                               disabled: store.historyEntries.count < 2) {
+                        showHistory.toggle()
+                    }
+                    .popover(isPresented: $showHistory, arrowEdge: .trailing) {
+                        historyPanel
+                    }
+                }
+            }
+            .padding(12)
+        }
+        .frame(width: 214)
+        .background(Color(nsColor: .windowBackgroundColor).opacity(0.55))
+    }
+
+    @ViewBuilder
+    private func sideSection<Content: View>(_ title: String,
+                                           @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+                .font(.system(size: 9.5, weight: .semibold))
+                .foregroundStyle(.tertiary)
+                .textCase(.uppercase)
+                .padding(.horizontal, 8)
+            content()
+        }
+    }
+
+    private func sideLabel(_ title: String, icon: String) -> some View {
         HStack(spacing: 8) {
-            Button(String(localized: "Add Media…")) { addMedia() }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-            Button(String(localized: "Add Text")) { store.addTextClip() }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-            Menu("Import Subtitles…") {
-                Button("Into the Current Track…") { importSubtitles(newTrack: false) }
-                Button("As a New Track…") { importSubtitles(newTrack: true) }
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .help(String(localized: "Create text clips from an SRT/VTT/ASS file"))
-            Button(String(localized: "Generate Subtitles…")) { generateSubtitles() }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .help(String(localized: "Transcribe the first video clip on-device and add subtitle clips"))
-            Button(String(localized: "Translate Subtitles…")) { translateSubtitles() }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .help(String(localized: "Translate the current subtitle track on-device into a new track"))
-            if let job = subtitleJobs.activeJob {
-                ProgressView(value: Double(job.done), total: Double(max(1, job.total)))
-                    .frame(width: 70)
-                Button {
-                    subtitleJobs.cancel(id: job.id)
-                } label: {
-                    Image(systemName: "xmark.circle")
-                }
-                .buttonStyle(.borderless)
-                .help(String(localized: "Cancel subtitle translation"))
-            }
-            if transcribeTask != nil {
-                ProgressView(value: transcriber.progress)
-                    .frame(width: 70)
-                Button {
-                    transcribeTask?.cancel()
-                    transcribeTask = nil
-                } label: {
-                    Image(systemName: "xmark.circle")
-                }
-                .buttonStyle(.borderless)
-                .help(String(localized: "Cancel subtitle transcription"))
-            }
-            Menu("Export Subtitles…") {
-                Button("Current Track (SRT)…") { exportSubtitles(scope: .currentTrack, format: .srt) }
-                Button("Current Track (VTT)…") { exportSubtitles(scope: .currentTrack, format: .vtt) }
-                Button("Current Track (ASS, styled)…") { exportSubtitles(scope: .currentTrack, format: .ass) }
-                Divider()
-                Button("All Tracks (Merged, SRT)…") { exportSubtitles(scope: .all, format: .srt) }
-                Button("Bilingual (First Two Tracks, SRT)…") { exportSubtitles(scope: .bilingual, format: .srt) }
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .help(String(localized: "Write subtitles as an SRT file"))
-            CanvasMenu(store: store)
-            Button {
-                store.addMarkerAtPlayhead()
-            } label: {
-                Label(String(localized: "Marker"), systemImage: "bookmark")
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .help(String(localized: "Add a chapter marker at the playhead (M)"))
-            Divider().frame(height: 14)
-            Button {
-                store.splitAtPlayhead()
-            } label: {
-                Label(String(localized: "Split"), systemImage: "scissors")
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .disabled(store.selectedClip == nil && !store.playheadOverlapsClip)
-            Button(role: .destructive) {
-                store.deleteSelected()
-            } label: {
-                Label(String(localized: "Delete"), systemImage: "trash")
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .disabled(store.selectedClip == nil && store.multiSelection.isEmpty)
-            if store.multiSelection.count > 1 {
-                Button {
-                    store.toggleMuteSelection()
-                } label: {
-                    Label(String(localized: "Toggle Mute"), systemImage: "speaker.slash")
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                Text("\(store.multiSelection.count) selected")
+            Image(systemName: icon)
+                .font(.system(size: 11))
+                .frame(width: 15)
+            Text(title)
+                .font(.system(size: 11.5))
+                .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    private func sideButton(_ title: String, icon: String,
+                            disabled: Bool = false, destructive: Bool = false,
+                            help: String? = nil,
+                            action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            sideLabel(title, icon: icon)
+        }
+        .buttonStyle(.plain)
+        .disabled(disabled)
+        .foregroundStyle(destructive
+                         ? AnyShapeStyle(disabled ? Color.red.opacity(0.4) : Color.red)
+                         : AnyShapeStyle(disabled ? Color.secondary : Color.primary))
+        .help(help ?? title)
+    }
+
+    private func sideMenu<Content: View>(_ title: String, icon: String,
+                                         help: String? = nil,
+                                         @ViewBuilder content: () -> Content) -> some View {
+        Menu {
+            content()
+        } label: {
+            sideLabel(title, icon: icon)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .help(help ?? title)
+    }
+
+    private func sideProgress(_ title: String, value: Double,
+                              cancel: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text(title)
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
-            }
-            Button {
-                store.undo()
-            } label: {
-                Image(systemName: "arrow.uturn.backward")
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .disabled(!store.canUndo)
-            .help(String(localized: "Undo"))
-            Button {
-                showHistory.toggle()
-            } label: {
-                Image(systemName: "clock.arrow.circlepath")
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .disabled(store.historyEntries.count < 2)
-            .help(String(localized: "History"))
-            .popover(isPresented: $showHistory, arrowEdge: .bottom) {
-                historyPanel
-            }
-            Button {
-                store.splitAllTracks()
-            } label: {
-                Image(systemName: "square.split.2x1")
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .disabled(!store.playheadOverlapsClip)
-            .help(String(localized: "Split All Tracks at Playhead"))
-            Divider().frame(height: 14)
-            Menu {
-                Button(String(localized: "Video Track")) {
-                    store.commit(TimelineCore.addTrack(store.project, kind: .video))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Button(action: cancel) {
+                    Image(systemName: "xmark.circle")
+                        .font(.system(size: 10))
                 }
-                Button(String(localized: "Audio Track")) {
-                    store.commit(TimelineCore.addTrack(store.project, kind: .audio))
-                }
-                Button(String(localized: "Text Track")) {
-                    store.commit(TimelineCore.addTrack(store.project, kind: .text))
-                }
-            } label: {
-                Image(systemName: "plus.square.on.square")
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
             }
-            .menuStyle(.button)
-            .buttonStyle(.borderless)
-            .fixedSize()
-            .help(String(localized: "Add Track"))
-            Spacer()
-            Button(String(localized: "New Project")) { store.newProject() }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-            Button(String(localized: "Open Project…")) { openProject() }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-            Button(String(localized: "Save Project…")) { saveProject() }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+            ProgressView(value: min(max(value, 0), 1))
+                .controlSize(.mini)
         }
+        .padding(.horizontal, 8)
     }
 
     /// 撤销历史面板（对齐图片编辑器）：栈底在前，点任意步跳回。

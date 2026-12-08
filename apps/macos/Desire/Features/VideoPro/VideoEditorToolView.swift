@@ -7,6 +7,8 @@ import SwiftUI
 struct VideoEditorToolView: View {
     /// 编辑器会话（标签级；无标签上下文时由调用方提供兜底实例）。
     var videoProStore: VideoEditorStore
+    /// 全屏编辑器的退出口（回工具箱）；独立使用时为 nil。
+    var onExit: (() -> Void)? = nil
     @ObservedObject private var store = MediaEditStore.shared
     @ObservedObject private var handoff = ToolboxHandoff.shared
 
@@ -45,21 +47,39 @@ struct VideoEditorToolView: View {
     @State private var topMode: TopMode = .multiTrack
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Picker("", selection: $topMode) {
-                ForEach(TopMode.allCases) { mode in
-                    Text(mode.title).tag(mode)
+        VStack(spacing: 0) {
+            // 全屏编辑器的细顶栏：退出（回工具箱）+ 多轨/快速切换。
+            HStack(spacing: 10) {
+                if let onExit {
+                    Button(action: onExit) {
+                        Label(String(localized: "Toolbox"), systemImage: "chevron.left")
+                            .font(.system(size: 11.5, weight: .medium))
+                    }
+                    .buttonStyle(.borderless)
+                    .help(String(localized: "Back to the toolbox"))
                 }
+                Picker("", selection: $topMode) {
+                    ForEach(TopMode.allCases) { mode in
+                        Text(mode.title).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 220)
+                Spacer(minLength: 0)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(maxWidth: 200)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            Divider()
             if topMode == .multiTrack {
                 MultiTrackEditorView(store: videoProStore)
             } else {
-                quickContent
+                ScrollView {
+                    quickContent.padding(16)
+                }
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     /// 快速剪切（v0.8.27 媒体批）：单文件入出点剪切与拼接，保留作轻量路径。

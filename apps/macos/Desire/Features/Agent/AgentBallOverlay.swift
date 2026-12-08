@@ -633,9 +633,7 @@ private struct AgentBallHub: View {
                         HStack(alignment: .top, spacing: 6) {
                             Text(group.cluster.name)
                                 .font(.system(size: 9, weight: .semibold))
-                                .foregroundStyle(state.hubShowsAll
-                                                 ? AnyShapeStyle(appAccent.opacity(0.75))
-                                                 : AnyShapeStyle(.tertiary))
+                                .foregroundStyle(.tertiary)
                                 .lineLimit(1)
                                 .frame(width: AgentBallOverlay.hubGutter, alignment: .leading)
                                 // 与首行格子的圆心齐平。
@@ -756,10 +754,8 @@ private struct AgentBallHub: View {
                       recording: Bool = false,
                       action: @escaping () -> Void) -> some View {
         let hoveredCell = hovered == index && !recording
-        // 全览是 20 格的信息墙：静态态也用配置的强调色轻微着色（与「问本页」
-        // / 设置页预览同一口径），否则整片灰会像"主题色没生效"。2×2 主盘
-        // 保持 V3 定稿的中性玻璃格（强调色只出现在 hover）。
-        let tinted = state.hubShowsAll
+        // V3 定稿：格子静态态保持中性，强调色只出现在 hover（用户明确
+        // "只改 hover 颜色"，别把整片网格染成主题色）。
         let disc = min(46 * scale, cellSize - 4)
         let rowHeight = max(cellSize, 64 * scale)
         let titleFont = (cellSize < 60 ? 9.5 : 10.5) * scale
@@ -773,8 +769,6 @@ private struct AgentBallHub: View {
                               ? AnyShapeStyle(Color.red.opacity(0.16))
                               : hoveredCell
                               ? AnyShapeStyle(appAccent)
-                              : tinted
-                              ? AnyShapeStyle(appAccent.opacity(0.12))
                               : AnyShapeStyle(Color.primary.opacity(0.06)))
                     Image(systemName: icon)
                         .font(.system(size: 17 * scale, weight: .medium))
@@ -782,8 +776,6 @@ private struct AgentBallHub: View {
                                          ? AnyShapeStyle(Color.red)
                                          : hoveredCell
                                          ? AnyShapeStyle(.white)
-                                         : tinted
-                                         ? AnyShapeStyle(appAccent.opacity(0.9))
                                          : AnyShapeStyle(Color.primary.opacity(0.72)))
                 }
                 .frame(width: disc, height: disc)
@@ -794,8 +786,6 @@ private struct AgentBallHub: View {
                                      ? AnyShapeStyle(Color.red)
                                      : hoveredCell
                                      ? AnyShapeStyle(appAccent)
-                                     : tinted
-                                     ? AnyShapeStyle(appAccent.opacity(0.82))
                                      : AnyShapeStyle(Color.primary.opacity(0.6)))
                     .lineLimit(1)
             }

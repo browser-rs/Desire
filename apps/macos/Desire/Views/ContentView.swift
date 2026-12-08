@@ -351,13 +351,16 @@ struct ContentView: View {
             }
         }
         .preferredColorScheme(settings.appearanceTheme == .system ? nil : settings.appearanceTheme == .dark ? .dark : .light)
-        .appAccent(settings.accentColor.color)
         .overlay {
             // 悬浮球：窗口内覆盖层（真液态玻璃；位置/展开状态自管理）
             if ballPanel.isEnabled {
                 AgentBallOverlay(state: ballPanel)
             }
         }
+        // 必须挂在 `.overlay` **之后**：environment 修饰符只作用于它包住的
+        // 子树，挂在前面时 overlay 内容是兄弟节点，`\.appAccent` 拿不到设置值，
+        // 悬浮球会退回系统蓝（用户实测"全面展开颜色主题脱离配置偏好"）。
+        .appAccent(settings.accentColor.color)
         .ignoresSafeArea(.all, edges: .top)
         .background(WindowChromeGuard(onWindow: { hostingWindow = $0 }) {
             // This window just became key — record it as the

@@ -2589,3 +2589,14 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   120~150s）。`tests/execution-e2e.py` 的 `wait_turn_markers` 现在同时扫投递目标
   与最近 8 个会话文件；新增等待循环用它，并先确认"标记到底会写进哪个会话"。
   夹具首轮的回执标记也要与分支一致（MUSCLE17A 首轮是 `-OK` 不是 `-DONE`）。
+- **environment 修饰符不跨 `.overlay` 兄弟**（2026-12-08 用户实测悬浮球全览变系统蓝）：
+  `.appAccent(...)` 挂在 `.overlay { … }` **之前**时，overlay 内容不在它的子树里，
+  `\.appAccent` 退回默认蓝；悬浮球因此一直拿不到设置的强调色（2×2 与全览的
+  hover/「问本页」都是蓝的）。ContentView 现把 `.appAccent` 挂在 overlay **之后**；
+  新加窗口级覆盖层/浮层时同样检查修饰符顺序，或直接在浮层根视图上挂一次。
+- **悬浮球全览的格子是"图标圆 + 标签"两段高**：52pt 格子里 46pt 圆 + 6 间距 +
+  约 12pt 标签 = 64pt，`hubHeight` 必须按 `max(cellSize, 64 * hubScale)` 算行高，
+  否则最后一行压到玻璃外；每簇 HStack 要 `.frame(maxWidth: .infinity,
+  alignment: .leading)` 且行 VStack 用 `.leading`，否则短簇/末行各自居中，
+  簇标签与列会左右跳（用户报"布局混乱"）。图标圆/字号随 hubScale 缩放。
+

@@ -2,6 +2,8 @@
 ### Fixed
 
 - Editing a sheet in place now keeps the formulas and styles of cells you did not touch (the old writer rewrote the whole sheet as plain values); edited cells become literals, row heights survive, and workbook.xml gets fullCalcOnLoad so Excel/LibreOffice recalculates on open. Untouched sheets and their formulas are unchanged.
+- **Floating ball's fully expanded grid** now lines every capability cluster up on one left-aligned column (short clusters and a cluster's last row no longer centre themselves), uses a row height that includes the icon disc plus label (the last row and the "back to hub" chip no longer spill below the glass), and scales the disc and type with the Hub Size setting so Compact no longer overlaps. The full grid also tints its cells with the configured accent colour at rest, and the overlay now actually receives that accent: the `.appAccent` environment modifier sat before `.overlay`, so the ball fell back to system blue for hover, "Ask this page" and the expanded grid regardless of the chosen theme colour.
+
 
 ### Added
 

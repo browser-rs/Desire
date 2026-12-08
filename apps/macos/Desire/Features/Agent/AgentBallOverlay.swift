@@ -392,13 +392,19 @@ struct AgentBallOverlay: View {
                 + 8 * CGFloat(Self.hubColumns - 1)
             : hubPad * 2 + hubCell * 2 + hubGap
     }
+    /// 全量盘每行的实际高度（图标 46 + 6 间距 + 标签 ≈ 64，随触盘档位缩放）。
+    private var hubRowHeight: CGFloat { max(hubCellSmall, 64 * hubScale) }
     /// 盘的自然高度（内容撑出来的那个）。v7 把全量盘改成动态行数后这里仍按 4×2 算，
-    /// 位置判断一直是错的；v0.8.91 按真实行数算。
+    /// 位置判断一直是错的；v0.8.91 按真实行数算。v0.9.4：单元格真实高度是
+    /// `hubRowHeight`（52 的格子放 46 图标 + 标签会溢到 64），旧公式少算 12/行，
+    /// 全览盘最后一行会压到玻璃外。
     private var hubHeight: CGFloat {
         if state.hubShowsAll {
             let rows = hubGroups.reduce(0) { $0 + ($1.items.count + Self.hubColumns - 1) / Self.hubColumns }
-            // 菜单头 26 + 与网格的间距 10 + 行间距 10 + 底部「回到主盘」chip 22
-            return hubPad * 2 + 26 + 10 + CGFloat(rows) * (hubCellSmall + 10) - 10 + 22
+            // 菜单头 26 + chip 22 + 行间距（行数 + 1 个 10pt 间隙）。
+            return hubPad * 2 + 26 + 22
+                + CGFloat(rows + 1) * 10
+                + CGFloat(rows) * hubRowHeight
         }
         // +26 = 菜单头（favicon + 页面标题 + 问本页）；+16 = ⌄ chip 行（仅 2×2）
         var height = hubPad * 2 + hubCell * 2 + hubGap + 26 + 16
@@ -423,6 +429,7 @@ struct AgentBallOverlay: View {
         let halfW = hubWidth * fit / 2
         let hubX = min(max(c.x, halfW + 6), max(halfW + 6, size.width - halfW - 6))
         return AgentBallHub(state: state, cellSize: state.hubShowsAll ? hubCellSmall : hubCell,
+                            scale: hubScale,
                             appear: hubAppeared, animate: hubAnimation,
                             // 弹入方向 = 从球的一侧进入：盘在球上方时格子自下
                             // 而上浮入（+14），盘在下方时自上而下（-14）——
@@ -594,6 +601,9 @@ private struct AgentBallHub: View {
     @ObservedObject var state: AgentBallPanel
     @Environment(\.appAccent) private var appAccent: Color
     let cellSize: CGFloat
+    /// 触盘尺寸档位（紧凑 0.86 / 标准 1.0 / 宽松 1.14）——图标圆与字号跟着缩放，
+    /// 否则紧凑档 44.7pt 的格子里塞 46pt 圆会横向溢出。
+    let scale: CGFloat
     let appear: Bool
     /// 弹入动画总开关（v6 设置页可关）——false 时不加 stagger 延时，
     /// 格子直接落位（外层绽放/掠光同被关闭）。
@@ -623,21 +633,27 @@ private struct AgentBallHub: View {
                         HStack(alignment: .top, spacing: 6) {
                             Text(group.cluster.name)
                                 .font(.system(size: 9, weight: .semibold))
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(state.hubShowsAll
+                                                 ? AnyShapeStyle(appAccent.opacity(0.75))
+                                                 : AnyShapeStyle(.tertiary))
                                 .lineLimit(1)
                                 .frame(width: AgentBallOverlay.hubGutter, alignment: .leading)
                                 // 与首行格子的圆心齐平。
                                 .padding(.top, cellSize / 2 - 5)
-                            VStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 10) {
                                 ForEach(Array(rows.enumerated()), id: \.offset) { _, rowItems in
                                     HStack(spacing: 8) {
                                         ForEach(rowItems) { capability in
                                             hubCell(state.slots.firstIndex(of: capability) ?? 0, capability)
                                         }
                                     }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                                 }
                             }
                         }
+                        // 每个簇都从同一列起排：旧版没这个 frame，HStack 按内容
+                        // 宽度各自居中，簇标签与格子会左右跳（全览"布局混乱"）。
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     collapseChip
                         .transition(.opacity)
@@ -740,6 +756,13 @@ private struct AgentBallHub: View {
                       recording: Bool = false,
                       action: @escaping () -> Void) -> some View {
         let hoveredCell = hovered == index && !recording
+        // 全览是 20 格的信息墙：静态态也用配置的强调色轻微着色（与「问本页」
+        // / 设置页预览同一口径），否则整片灰会像"主题色没生效"。2×2 主盘
+        // 保持 V3 定稿的中性玻璃格（强调色只出现在 hover）。
+        let tinted = state.hubShowsAll
+        let disc = min(46 * scale, cellSize - 4)
+        let rowHeight = max(cellSize, 64 * scale)
+        let titleFont = (cellSize < 60 ? 9.5 : 10.5) * scale
         return Button {
             action()
         } label: {
@@ -750,27 +773,33 @@ private struct AgentBallHub: View {
                               ? AnyShapeStyle(Color.red.opacity(0.16))
                               : hoveredCell
                               ? AnyShapeStyle(appAccent)
+                              : tinted
+                              ? AnyShapeStyle(appAccent.opacity(0.12))
                               : AnyShapeStyle(Color.primary.opacity(0.06)))
                     Image(systemName: icon)
-                        .font(.system(size: 17, weight: .medium))
+                        .font(.system(size: 17 * scale, weight: .medium))
                         .foregroundStyle(recording
                                          ? AnyShapeStyle(Color.red)
                                          : hoveredCell
                                          ? AnyShapeStyle(.white)
+                                         : tinted
+                                         ? AnyShapeStyle(appAccent.opacity(0.9))
                                          : AnyShapeStyle(Color.primary.opacity(0.72)))
                 }
-                .frame(width: 46, height: 46)
+                .frame(width: disc, height: disc)
                 Text(title)
-                    .font(.system(size: cellSize < 60 ? 9.5 : 10.5, weight: .medium))
+                    .font(.system(size: titleFont, weight: .medium))
                     .minimumScaleFactor(cellSize < 60 ? 0.8 : 1)
                     .foregroundStyle(recording
                                      ? AnyShapeStyle(Color.red)
                                      : hoveredCell
                                      ? AnyShapeStyle(appAccent)
+                                     : tinted
+                                     ? AnyShapeStyle(appAccent.opacity(0.82))
                                      : AnyShapeStyle(Color.primary.opacity(0.6)))
                     .lineLimit(1)
             }
-            .frame(width: cellSize, height: cellSize)
+            .frame(width: cellSize, height: rowHeight)
             .contentShape(Circle())
         }
         .buttonStyle(.plain)

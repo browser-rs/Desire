@@ -46,7 +46,7 @@
 **范围守卫**（时间不够时按此顺序裁）：必做 = ⑦-1 表格写出（数据完整性，P0）、
 ⑤-1 Smart Cut、⑦-2 PPTX 写出（旗舰）；可裁剪 = ⑥-2 大图收口、⑦-3 Markdown、
 ⑤-2 Auto-reframe；四旧主题各一项不裁（框架要求）。本稿共 **11 项**（①1 ②1 ③1
-④1 ⑤2 ⑥2 ⑦3）+ 贯穿墙钟。任何一项落地前先确认
+④1 ⑤2 ⑥2 ⑦3）+ 贯穿墙钟 + 三条可选轨道各 1 项（可裁剪）。任何一项落地前先确认
 `tests/targeted.json` 有对应定向检查。
 
 **已拍板（2026-12-08 用户）**：
@@ -54,6 +54,56 @@
 2. **Markdown 先独立编辑器**：源码 + 实时预览 + 导出；统一电子书 md 渲染留后续。
 3. **表格保留**：未编辑的工作表原样保留（公式/样式不丢）；编辑过的表按值写出并在
    UI 明示 + `.bak` 兜底——不引入完整 xlsx 对象模型。
+
+---
+
+## 可选轨道（用户 2026-12-08 增补，不占七主题配额）
+
+三条持续轨道；v0.9.3 各取 1 项（均标"可裁剪"，容量不足时整轨顺延并在发版记录
+里注明）。
+
+### ⑩ DPP 持续完善
+
+**每版固定动作**：盘点适配器契约 / Studio / spec+SDK / 网站文档 / 桥端点 / 测试
+夹具，决定本版取 1 项还是"无变更"。
+
+**本版取**：**适配器更新检查**——适配器已记录 `sourceURL`/`installedAt`/
+`verifiedAt`（`DPPAdapter.swift:28-39`），设置页只有 Verify；新增
+`checkForUpdate(name:)`（拉取记录源、SHA-256 比对）+ 每行"检查更新 / 更新"
+（HTTPS-only、显式 Apply、保留启用态），桥 `/dpp/adapters/check-update|update`；
+与 Skills 的更新检查 UX 同构（`AgentSkillsView.swift:390-415`）。
+
+**后续池**：Studio 表单/预览增强、spec 版本化与一致性夹具、`website/dpp`
+适配器画廊、跨设备同步（服务端域白名单，未排）。
+
+### ⑪ Website 定期更新
+
+**发版日检查清单（每个 tag 必跑）**：① 版本号（`release.sh` 自动改
+`website/index.html`）；② 下载链接指向新 tag、SHASUMS 链接；③ What's New 亮点与
+截图；④ FAQ 可见块与 JSON-LD 同步（`tools/check_faq_sync.py`）；⑤ `sitemap.xml`
+lastmod；⑥ `website/dpp` 的 spec/sdk 版本；⑦ `gallery/skills` 索引；
+⑧ `llms.txt` 与 `404.html`；⑨ IndexNow 推送（`scripts/indexnow-ping.sh`）。
+
+**每季度**：截图与功能亮点刷新、SEO/性能/可访问性巡检、坏链检查。
+
+**本版取**：0.9.3 发版页——What's New 三条亮点 + 三张新截图（VideoPro Smart Cut、
+ImagePro 抠图工作台、办公 PPTX）。
+
+### ⑫ desire-tools（Rust 扩展）及时丰富
+
+**现状**：`crates/ext` 六个 crate（core/fetch/download/extract/proxy/run），随包
+`desire-tools` sidecar；`extract` 已覆盖 docx/pptx/xlsx/xls/xlsb/ods/csv；
+`sidecar-e2e.py` 覆盖握手/调用/兜底；协议版本在 `crates/ext/core/src/lib.rs`。
+
+**每版至少 1 个**：新提取器/工具 + `sidecar-e2e` 用例 + `tool-catalog-e2e` 登记；
+无则记录"本版无"。
+
+**本版取**：`extract` 新增 **odt 或 epub 之一**（文本/结构提取，带测试夹具）+
+sidecar 协议能力声明；顺带把 **release 的 Rust 闸门补 clippy**（与 CI 同口径，
+本轮就是因此漏了 4 条）。
+
+**后续池**：eml/msg、HTML 正文提取、下载器 DASH/断点续传增强、代理 WebSocket、
+`run` 超时/沙箱、协议版本化。
 
 ---
 
@@ -453,8 +503,12 @@ sheet 与桥 `/image/large/pending|answer`）；`upscale` 超过阈值时降采�
 
 每批独立提交、独立构建；每项落地即在 `tests/targeted.json` 登记定向检查。
 
-## 发版闸门（沿用）
+## 发版闸门（沿用 + 三条可选轨道）
 
 - harness 全绿；190 全量 191/191（墙钟达标）；agent-eval 全绿；Release clean
   零警告；perf-probe Release 7/7；release 冒烟；本地化三语；What's New
   `--require 0.9.3`；每项独立提交。
+- **DPP**：规划稿里有"本版 DPP 变更或明确无"的结论。
+- **Website**：发版日清单逐项过（版本/下载/SHASUMS/FAQ 同步/sitemap/What's New）。
+- **desire-tools**：Rust 改动过 `cargo fmt --check` + `clippy -D warnings` +
+  对应 crate 测试；推送后扫 `gh run list` 确认 CI 绿。

@@ -2643,7 +2643,11 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   页面 URL（导航后拒绝）；每字段指纹在 JS 写前复核，"预览→用户手改"不会被覆盖；
   ③ 单选组 apply 会把被顶掉的已选兄弟记进快照，否则 undo 后两个都不选；④ 应用后
   180ms 复核受控输入回滚，回滚要单独提示；⑤ 工具 `previewFormFill` 是只读风险级
-  （只采集 + 开 sheet），真正写入只能由用户在 sheet 点 Apply 或桥 apply。
+  （只采集 + 开非模态审查窗口），真正写入只能由用户点 Apply 或桥 apply。
+  ⑥ **审查界面是非模态 `NSWindow`（`FormFillPreviewWindowController`），不要改回
+  `.sheet`**：SwiftUI 模态 sheet 会让 AppKit 在 `terminate:` 前直接拒绝退出
+  （"App termination blocked by modal sheet"），预览开着时 ⌘Q/桥退出永久挂住，
+  且 `applicationShouldTerminate` 根本不会被调用（2026-12-09 实测）。
 - **PPTX 文字编辑只碰普通 `p:sp` 的 `a:p`**（⑦-1）：`PptxTextCore.paragraphs`
   按部件（slide / 对应 notesSlide，经 rels 解析，备注页编号≠幻灯片号时也对）给出
   1-based 段落与 UTF-16 偏移；`replacing` 只换 `a:t`，保留首个 run 的 `<a:rPr>` 与

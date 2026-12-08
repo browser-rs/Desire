@@ -586,6 +586,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         AppPrefs.defaults.set(true, forKey: "app.cleanExit")
+        // **模态 sheet 会阻塞 AppKit 终止**（日志 "App termination blocked by
+        // modal sheet"）：表单预览这类全局 sheet 开着时，⌘Q/桥退出会永久挂住
+        // （2026-12-09 实测）。退出前先收掉所有 attached sheet；表单预览的
+        // SwiftUI 状态同步置 false，避免 terminateLater 回复后它又弹回来。
+        FormFillPreviewStore.shared.dismiss()
+        if NSApp.modalWindow != nil {
+            NSApp.abortModal()
+        }
+        for window in NSApp.windows {
+            if let sheet = window.attachedSheet {
+                window.endSheet(sheet)
+            }
+        }
         // BUG-K diagnostics: the process occasionally hangs inside exit()
         // after termination is approved. Log everything still alive at the
         // moment we hand control back to AppKit, so a stuck run can be

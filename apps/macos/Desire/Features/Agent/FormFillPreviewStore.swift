@@ -44,6 +44,7 @@ final class FormFillPreviewStore: ObservableObject {
         draft = FormFillPreviewCore.draft(tabID: tabID, pageURL: pageURL, rows: rows)
         isApplied = false
         isPresented = true
+        FormFillPreviewWindowController.shared.present(store: self)
         let sensitive = rows.filter { $0.issue == .sensitive }.count
         var message = String(format: String(localized: "Preview ready — %lld field(s) to review."),
                              rows.filter(\.enabled).count)
@@ -182,8 +183,15 @@ final class FormFillPreviewStore: ObservableObject {
 
     func dismiss() {
         isPresented = false
+        FormFillPreviewWindowController.shared.close()
         draft = nil
         isApplied = false
+    }
+
+    /// 窗口被用户点红叉关闭：只结束"展示中"状态，草稿保留给桥的 undo/apply
+    /// （旧 sheet 行为一致；下一次 preview 会整体替换草稿）。
+    func windowDidClose() {
+        isPresented = false
     }
 
     // MARK: - 页面侧调用

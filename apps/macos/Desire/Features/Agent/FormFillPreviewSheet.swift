@@ -4,7 +4,6 @@ import SwiftUI
 /// 可开关/改值；应用后原地可撤销一次。所有写入都在 Store 里完成，这里只渲染。
 struct FormFillPreviewSheet: View {
     @ObservedObject var store: FormFillPreviewStore
-    @Environment(\.dismiss) private var dismiss
 
     private struct RowState {
         var enabled: Bool
@@ -63,7 +62,6 @@ struct FormFillPreviewSheet: View {
             Spacer()
             Button("Close") {
                 store.dismiss()
-                dismiss()
             }
             .buttonStyle(.borderless)
         }
@@ -94,7 +92,6 @@ struct FormFillPreviewSheet: View {
             }
             Button("Cancel") {
                 store.dismiss()
-                dismiss()
             }
             .disabled(busy)
             Button("Apply") {

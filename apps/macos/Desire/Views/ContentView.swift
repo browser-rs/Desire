@@ -39,8 +39,6 @@ struct ContentView: View {
     /// AgentBallPanel.shared——per-window 实例会状态分裂（isExpanded 卡展开
     /// 态拖不动，2026-10-12）。overlay 每窗口一个挂载，但状态只有一份。
     @ObservedObject var ballPanel = AgentBallPanel.shared
-    /// 表单填写预览（v0.9.5 件 3-1）：工具/桥建草稿后由这个窗口弹出审查 sheet。
-    @ObservedObject var formFillPreview = FormFillPreviewStore.shared
     /// Singleton observed so the TabBar's container menu stays current.
     @ObservedObject var containerStore = ContainerStore.shared
     /// Observed so the hidden shortcut buttons re-bind the moment a key is
@@ -493,9 +491,6 @@ struct ContentView: View {
         }
         .sheet(isPresented: $whatsNew.isPresented) {
             WhatsNewSheet(sync: appState.syncStore)
-        }
-        .sheet(isPresented: $formFillPreview.isPresented) {
-            FormFillPreviewSheet(store: formFillPreview)
         }
 
         .sheet(isPresented: $showRecentlyClosed) {

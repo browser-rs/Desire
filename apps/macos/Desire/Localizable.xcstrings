@@ -130524,6 +130524,270 @@
           }
         }
       }
+    },
+    "Jobs that no longer vanish":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Jobs that no longer vanish"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"作业不再无声消失"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"作業不再無聲消失"
+          }
+        }
+      }
+    },
+    "A job that finishes while the agent is busy keeps its one chance to report; queued commands start as soon as any kind of dependency finishes, and a restart marks every interrupted job instead of leaving it running forever.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"A job that finishes while the agent is busy keeps its one chance to report; queued commands start as soon as any kind of dependency finishes, and a restart marks every interrupted job instead of leaving it running forever."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"作业在 Agent 忙碌时完成，也不再白白丢掉唯一一次汇报机会；排队命令在任意类型的依赖完成后立即启动；重启后每个被中断的作业都会标为失败，而不再永远停在运行中。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"作業在 Agent 忙碌時完成，也不再白白丟掉唯一一次回報機會；排隊指令在任意類型的依賴完成後立即啟動；重新啟動後每個被中斷的作業都會標為失敗，而不再永遠停在執行中。"
+          }
+        }
+      }
+    },
+    "Downloads that tell the truth":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Downloads that tell the truth"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"下载状态说真话"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"下載狀態說真話"
+          }
+        }
+      }
+    },
+    "Items waiting for a free slot say Waiting for slot instead of pretending to be paused, Resume All no longer jumps the queue, and the speed-limit menu only appears for transfers that can honor it.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Items waiting for a free slot say Waiting for slot instead of pretending to be paused, Resume All no longer jumps the queue, and the speed-limit menu only appears for transfers that can honor it."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"排队中的项目会显示“等待空位”，不再伪装成已暂停；“全部恢复”不会越过队列；限速菜单只对真正支持的传输显示。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"排隊中的項目會顯示「等待空位」，不再偽裝成已暫停；「全部恢復」不會越過佇列；限速選單只對真正支援的傳輸顯示。"
+          }
+        }
+      }
+    },
+    "Tab groups survive a relaunch":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Tab groups survive a relaunch"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"标签组跨重启保留"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"分頁群組跨重新啟動保留"
+          }
+        }
+      }
+    },
+    "Group membership is saved with stable tab IDs, so groups come back after a restart; closing a tab also removes it from its group.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Group membership is saved with stable tab IDs, so groups come back after a restart; closing a tab also removes it from its group."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"组成员以稳定的标签 ID 保存，重启后组还在；关闭标签也会把它从组里移除。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"群組成員以穩定的分頁 ID 儲存，重新啟動後群組還在；關閉分頁也會把它從群組裡移除。"
+          }
+        }
+      }
+    },
+    "MCP servers you can manage":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"MCP servers you can manage"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"MCP 服务器可管可改"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"MCP 伺服器可管可改"
+          }
+        }
+      }
+    },
+    "Duplicate server names are rejected instead of silently shadowing tools, a server can be edited and reconnected in place, and each keeps a small log of notifications and stderr.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Duplicate server names are rejected instead of silently shadowing tools, a server can be edited and reconnected in place, and each keeps a small log of notifications and stderr."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"重名的服务器会被拒绝，不再悄悄遮蔽工具；服务器可以就地修改并重连；每台服务器都保留一小段通知与 stderr 日志。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"重名的伺服器會被拒絕，不再悄悄遮蔽工具；伺服器可以就地修改並重新連線；每台伺服器都保留一小段通知與 stderr 記錄。"
+          }
+        }
+      }
+    },
+    "Long conversations stay searchable":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Long conversations stay searchable"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"长对话仍然可查"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"長對話仍然可查"
+          }
+        }
+      }
+    },
+    "Find and Markdown export now include turns that compaction moved into the archive, and the capabilities page lists recent approval decisions with a deny-only filter.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Find and Markdown export now include turns that compaction moved into the archive, and the capabilities page lists recent approval decisions with a deny-only filter."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"查找与 Markdown 导出现在包含被压缩归档的回合；能力页会列出最近的审批决定，并可只看拒绝。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"尋找與 Markdown 匯出現在包含被壓縮封存的回合；能力頁會列出最近的審批決定，並可只看拒絕。"
+          }
+        }
+      }
+    },
+    "The lock tells the truth again":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"The lock tells the truth again"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"锁图标不再误报"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"鎖圖示不再誤報"
+          }
+        }
+      }
+    },
+    "The mixed-content warning no longer counts links a page never loads (canonical, preconnect, schema.org microdata), so a YouTube video restored after a restart keeps its normal lock.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"The mixed-content warning no longer counts links a page never loads (canonical, preconnect, schema.org microdata), so a YouTube video restored after a restart keeps its normal lock."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"混合内容警告不再把页面从不加载的链接（canonical、preconnect、schema.org 微数据）算进去——重启后恢复的 YouTube 视频页恢复显示正常的锁。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"混合內容警告不再把頁面從不載入的連結（canonical、preconnect、schema.org 微資料）算進去——重新啟動後恢復的 YouTube 影片頁恢復顯示正常的鎖。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

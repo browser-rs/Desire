@@ -22,6 +22,26 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.2", highlights: [
+            .init(icon: "checkmark.seal",
+                  title: String(localized: "Jobs that no longer vanish"),
+                  detail: String(localized: "A job that finishes while the agent is busy keeps its one chance to report; queued commands start as soon as any kind of dependency finishes, and a restart marks every interrupted job instead of leaving it running forever.")),
+            .init(icon: "arrow.down.circle",
+                  title: String(localized: "Downloads that tell the truth"),
+                  detail: String(localized: "Items waiting for a free slot say Waiting for slot instead of pretending to be paused, Resume All no longer jumps the queue, and the speed-limit menu only appears for transfers that can honor it.")),
+            .init(icon: "square.stack.3d.up",
+                  title: String(localized: "Tab groups survive a relaunch"),
+                  detail: String(localized: "Group membership is saved with stable tab IDs, so groups come back after a restart; closing a tab also removes it from its group.")),
+            .init(icon: "puzzlepiece.extension",
+                  title: String(localized: "MCP servers you can manage"),
+                  detail: String(localized: "Duplicate server names are rejected instead of silently shadowing tools, a server can be edited and reconnected in place, and each keeps a small log of notifications and stderr.")),
+            .init(icon: "text.magnifyingglass",
+                  title: String(localized: "Long conversations stay searchable"),
+                  detail: String(localized: "Find and Markdown export now include turns that compaction moved into the archive, and the capabilities page lists recent approval decisions with a deny-only filter.")),
+            .init(icon: "lock.shield",
+                  title: String(localized: "The lock tells the truth again"),
+                  detail: String(localized: "The mixed-content warning no longer counts links a page never loads (canonical, preconnect, schema.org microdata), so a YouTube video restored after a restart keeps its normal lock.")),
+        ]),
         .init(version: "0.9.1", highlights: [
             .init(icon: "text.magnifyingglass",
                   title: String(localized: "Find the sentence, not just the count"),

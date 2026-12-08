@@ -2664,3 +2664,12 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   **premultiplied** float32（CIColorCube 要求），每层每段时间一次构造；色键判定用
   通道占比而不是绝对 YCbCr（亮度会缩放 Cb/Cr，暗绿会被漏扣）。apply 顺序 =
   裁切 → 色键 → 调色；不要在色键前烘焙几何/调色。
+- **命令暂停是"信号控制 + 暂停感知超时"（④-1）**：`desire-tools run` 的
+  SIGUSR1/SIGUSR2 = 对**整个子进程组** SIGSTOP/SIGCONT；看门狗改成 200ms tick
+  并按 `PAUSED` 原子量跳过累计，所以暂停多久都不判超时，取消（SIGTERM/SIGKILL）
+  随时生效。app 侧 `SidecarClient.RunHandle` 保存宿主 PID，`BackgroundCommandStore`
+  的 `Running` 同时记 paused/sidecarHandle；内置 Process 兜底路径只在"进程自己是
+  组长"时 `kill(-pid)`，否则只停直接子进程（别把宿主自己的组停掉）。暂停不跨重启。
+  **桥的 `jsonSafe` 现在把未知类型降级成字符串并记类型**——`NSJSONSerialization`
+  遇到 struct（如 `CommandLaunchError`）抛的 ObjC 异常会把主 actor 钉成僵尸；
+  新增端点返回错误时变量一律取 `error.message`，不要把错误结构体塞进 dict。

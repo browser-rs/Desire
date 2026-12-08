@@ -110,6 +110,23 @@ struct JobDetailView: View {
                 }
 
                 HStack(spacing: 8) {
+                    if job.kind == .command && job.state == .running {
+                        Button(String(localized: "Pause")) {
+                            switch JobControl.pause(job.id) {
+                            case .success(let text): message = text
+                            case .failure(let error): message = error.message
+                            }
+                        }
+                        .controlSize(.small)
+                    } else if job.kind == .command && job.state == .paused {
+                        Button(String(localized: "Resume")) {
+                            switch JobControl.resume(job.id) {
+                            case .success(let text): message = text
+                            case .failure(let error): message = error.message
+                            }
+                        }
+                        .controlSize(.small)
+                    }
                     if job.state.isActive {
                         Button(String(localized: "Cancel")) {
                             switch JobControl.cancel(job.id) {

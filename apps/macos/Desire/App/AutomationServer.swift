@@ -970,6 +970,8 @@ final class AutomationServer {
         ep("POST", "/jobs/run", "Start an allowlisted CLI tool in the background (argv-only, no shell); returns a job id immediately", params: ["tool:string", "args?:string[]", "title?:string", "cwd?:string", "timeoutMinutes?:number", "report?:notify|resume|none", "conversationId?:uuid"], example: #"-d '{"tool":"python3","args":["-c","print(1)"],"title":"smoke"}'"#)
         ep("POST", "/jobs/watch", "Watch one or more jobs; one completion note/notification when ALL reach a terminal state", params: ["ids?:string[]", "kind?:string", "mode?:notify|resume|handle", "conversationId?:uuid", "condition?:terminal|failed|progress|logMatch|heartbeat|failureRate|stalled", "failureRate?:double", "stalledMinutes?:int"], example: #"-d '{"ids":["<uuid>"],"mode":"notify"}'"#)
         ep("POST", "/jobs/cancel", "Cancel background jobs (command/download/batch/export): one id or ids[] for a batch with per-job results", params: ["id?:uuid", "ids?:[uuid]"], example: #"-d '{"id":"<uuid>"}'"#)
+        ep("POST", "/jobs/pause", "Pause a running background command (SIGSTOP to its process group; timeout does not advance while paused) (v0.9.5)", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
+        ep("POST", "/jobs/resume", "Resume a paused background command (SIGCONT; same log, timeout continues) (v0.9.5)", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("POST", "/jobs/retry", "Retry a failed background command as a NEW job", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("GET", "/tools/batch", "Current batch-tool run: running/progress/detail/summary and per-file results", example: "…/tools/batch")
         ep("POST", "/tools/batch", "Run a pure file batch in the background: regexReplace | hash | encoding (sources are never modified; returns a job id)", params: ["action:string", "paths?:string[]", "path?:string", "pattern?:string", "template?:string", "algorithm?:string", "fromEncoding?:string", "toEncoding?:string", "textEncoding?:string", "outputDir?:string"], example: #"-d '{"action":"hash","paths":["/tmp/a.txt"],"algorithm":"sha256"}'"#)
@@ -1908,6 +1910,10 @@ case ("GET", "/state"):
                 return try Self.json(await Self.jobsRun(body))
             case ("POST", "/jobs/cancel"):
                 return try Self.json(Self.jobsCancel(body))
+            case ("POST", "/jobs/pause"):
+                return try Self.json(Self.jobsPauseResume(body, resume: false))
+            case ("POST", "/jobs/resume"):
+                return try Self.json(Self.jobsPauseResume(body, resume: true))
             case ("POST", "/jobs/retry"):
                 return try Self.json(await Self.jobsRetry(body))
             case ("GET", "/tools/batch"):
@@ -5839,8 +5845,16 @@ case ("GET", "/agent/messages"):
             return dict.mapValues { jsonSafe($0) }
         case let array as [Any]:
             return array.map { jsonSafe($0) }
-        default:
+        case is NSNull:
             return value
+        case let string as String:
+            return string
+        default:
+            // 非 JSON 值（struct/Result/URL/Date…）不能让 NSJSONSerialization 抛
+            // ObjC 异常把主 actor 钉死（2026-11-10 的 NaN 同类事故）。降级成字符串
+            // 并记类型，端点仍可读、问题当场可见。
+            Log.agent.error("automation json: unsupported value type=\(String(describing: type(of: value)), privacy: .public)")
+            return String(describing: value)
         }
     }
 
@@ -12292,7 +12306,21 @@ case ("GET", "/agent/messages"):
         }
         switch JobControl.cancel(id) {
         case .success(let message): return ["ok": true, "id": raw, "message": message]
-        case .failure(let message): return ["error": message]
+        case .failure(let message): return ["error": message.message]
+        }
+    }
+
+    private static func jobsPauseResume(_ body: [String: Any], resume: Bool) -> [String: Any] {
+        guard let raw = string(body, "id"), let id = UUID(uuidString: raw) else {
+            return ["error": "missing or invalid id"]
+        }
+        let result = resume ? JobControl.resume(id) : JobControl.pause(id)
+        switch result {
+        case .success(let message):
+            return ["ok": true, "id": raw, "state": resume ? "running" : "paused",
+                    "message": message]
+        case .failure(let message):
+            return ["error": message.message]
         }
     }
 
@@ -12304,7 +12332,7 @@ case ("GET", "/agent/messages"):
         case .success(let newID):
             return ["ok": true, "jobID": newID.uuidString, "retryOf": raw]
         case .failure(let message):
-            return ["error": message]
+            return ["error": message.message]
         }
     }
 

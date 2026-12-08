@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// 随包的 Rust 扩展宿主 `desire-tools` 的调用层。
@@ -135,11 +136,43 @@ enum SidecarClient {
         cachedInfo = nil
     }
 
+    /// 运行中的 `run` 宿主句柄（v0.9.5 件 4-1）：暂停/恢复通过 SIGUSR1/2 交给
+    /// sidecar 转发给整个子进程组。进程退出后自动失效（kill 返回 -1）。
+    final class RunHandle: @unchecked Sendable {
+        private let lock = NSLock()
+        private var pid: pid_t?
+
+        func attach(_ pid: pid_t) {
+            lock.lock(); self.pid = pid; lock.unlock()
+        }
+
+        func detach() {
+            lock.lock(); pid = nil; lock.unlock()
+        }
+
+        var processID: pid_t? {
+            lock.lock(); defer { lock.unlock() }
+            return pid
+        }
+
+        @discardableResult
+        func pause() -> Bool { sendSignal(SIGUSR1) }
+
+        @discardableResult
+        func resume() -> Bool { sendSignal(SIGUSR2) }
+
+        private func sendSignal(_ number: Int32) -> Bool {
+            guard let pid else { return false }
+            return kill(pid, number) == 0
+        }
+    }
+
     /// 流式调用：边跑边把输出块交给 `onOutput`（**在后台线程同步调用**，回调必须
     /// 线程安全），返回最终结果。取消这个 Task 会终止宿主，由它的 SIGTERM 处理
-    /// 带走整个子进程组。
+    /// 带走整个子进程组。`handle` 非空时可在运行期间暂停/恢复。
     static func runStreaming(
         _ command: String, args: [String: Any], timeout: TimeInterval,
+        handle: RunHandle? = nil,
         onOutput: @escaping @Sendable (_ stream: String, _ chunk: String) -> Void
     ) async throws -> [String: Any] {
         guard let binary = binaryURL else {
@@ -178,6 +211,7 @@ enum SidecarClient {
                     continuation.resume(throwing: Failure.launch(error.localizedDescription))
                     return
                 }
+                handle?.attach(process.processIdentifier)
                 try? input.fileHandleForWriting.write(contentsOf: payload + Data("\n".utf8))
                 try? input.fileHandleForWriting.close()
 
@@ -211,6 +245,7 @@ enum SidecarClient {
                         }
                     }
                     process.waitUntilExit()
+                    handle?.detach()
                     if let result {
                         if result["ok"] as? Bool == true {
                             continuation.resume(returning: (result["result"] as? [String: Any]) ?? [:])

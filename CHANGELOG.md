@@ -6,6 +6,8 @@
 - **PPTX 幻灯片文字就地编辑（v0.9.5 件 7-1）**：演示文稿查看器新增“编辑文字”，按 slide / 备注页列出普通文本框段落（标题/正文/其他，1-based 序号），只改文字并保留首个 run 的格式；组合形状只读，表格/图表/SmartArt 不改，其余主题/版式/图片部件逐字节保留。`editDocument` 接受 `.pptx`（`{slide, paragraph, value, notes?}`），`readPresentation` 新增 `paragraphs:true` 输出可编辑段落索引；写前生成 `.pptx.bak`，写回进入 Agent Actions 可撤销。
 - **ImagePro 四角透视校正工具（v0.9.5 件 6-1）**：工具面板新增 Perspective——四个角手柄直接拖到文档/白板/照片的角上，「自动检测」用 Vision 找最大矩形，「应用」调用既有 `perspective` 命令并作为一步历史可撤销；四角任意顺序自动归一化为 TL/TR/BL/BR，凹四边形/共线/越界拒绝。修正透视输出上下翻转与透明留边：现在按拉直后的文档矩形输出并同步画布尺寸（整次一条历史）。命令/桥新增 `autoDetect:true`。
 - **VideoPro 绿幕抠像（v0.9.5 件 5-1）**：调色检查器新增 Chroma Key（开关、取色、相似度/柔边/溢色抑制滑杆）；`Clip.chromaKey` 为 Optional（旧工程缺键解码为 nil），启用后自动走自定义合成器（预览与导出同源）：32³ premultiplied `CIColorCube` 在调色/裁切之前生效，判定用亮度无关的通道占比（暗绿/亮绿都能扣），溢色抑制把主色通道压向其余通道最大值。命令/桥 `setclip` 接受 `chroma:{enabled,colorHex,similarity,smoothness,spill}`，`state` 回显；关闭/undo 恢复原画面。
+- **后台命令暂停/恢复（v0.9.5 件 4-1）**：作业面板/详情对运行中的命令提供暂停/恢复；随包 `desire-tools run` 安装 SIGUSR1/2，暂停时向整个子进程组发 SIGSTOP、恢复发 SIGCONT，看门狗 200ms tick 且暂停期间不累计超时（取消仍随时生效）。内置 Process 兜底路径同样支持 SIGSTOP/CONT 并把超时计时改成暂停感知；暂停不跨重启（重启标 interrupted）。桥新增 `POST /jobs/pause`、`/jobs/resume`。
+
 
 
 

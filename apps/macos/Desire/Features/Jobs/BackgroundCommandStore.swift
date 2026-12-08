@@ -1,4 +1,5 @@
 import Combine
+import Darwin
 import Foundation
 
 /// 后台命令（v0.8.39）：allowlisted binary + argv（无 shell），进程立即返回，
@@ -36,6 +37,9 @@ final class BackgroundCommandStore: ObservableObject {
         let startedAt: Date
         var timeoutTask: Task<Void, Never>?
         var sidecarTask: Task<Void, Never>?
+        /// 监督器句柄（v0.9.5 件 4-1）：暂停/恢复发 SIGUSR1/2。
+        var sidecarHandle: SidecarClient.RunHandle?
+        var paused: Bool = false
         var cancelledByUser: Bool = false
         var timedOut: Bool = false
     }
@@ -200,14 +204,25 @@ final class BackgroundCommandStore: ObservableObject {
         var entry = Running(process: process, spec: spec, sink: sink,
                             startedAt: Date())
         entry.timeoutTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(spec.timeoutMinutes * 60 * 1_000_000_000))
-            guard let self, let current = self.running[jobID],
-                  current.process?.isRunning == true || current.sidecarTask != nil else { return }
-            self.running[jobID]?.timedOut = true
-            JobStore.shared.update(
-                jobID,
-                detail: String(localized: "Timed out after \(Int(spec.timeoutMinutes)) min"))
-            self.terminate(jobID)
+            // 暂停感知的超时（v0.9.5 件 4-1）：250ms tick，只在非暂停时扣减剩余时间；
+            // sidecar 路径由它自己的看门狗计时，这里只服务内置 Process 兜底路径。
+            var remaining = spec.timeoutMinutes * 60
+            var last = Date()
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                guard let self, let current = self.running[jobID] else { return }
+                let now = Date()
+                let delta = now.timeIntervalSince(last)
+                last = now
+                if !current.paused { remaining -= delta }
+                guard remaining <= 0, !current.paused else { continue }
+                self.running[jobID]?.timedOut = true
+                JobStore.shared.update(
+                    jobID,
+                    detail: String(localized: "Timed out after \(Int(spec.timeoutMinutes)) min"))
+                self.terminate(jobID)
+                return
+            }
         }
         running[jobID] = entry
         runningIDs.insert(jobID)
@@ -244,10 +259,13 @@ final class BackgroundCommandStore: ObservableObject {
             payload["workspace"] = spec.cwd ?? AgentWorkspace.shared.directory.path
         }
         var entry = Running(process: nil, spec: spec, sink: sink, startedAt: Date())
+        let handle = SidecarClient.RunHandle()
+        entry.sidecarHandle = handle
         entry.sidecarTask = Task { @MainActor [weak self] in
             do {
                 let value = try await SidecarClient.runStreaming(
-                    "run", args: payload, timeout: spec.timeoutMinutes * 60
+                    "run", args: payload, timeout: spec.timeoutMinutes * 60,
+                    handle: handle
                 ) { _, chunk in
                     sink.append(Data(chunk.utf8))
                 }
@@ -274,11 +292,65 @@ final class BackgroundCommandStore: ObservableObject {
     private func finishSupervised(jobID: UUID, exit: Int32, timedOut: Bool,
                                   errorDetail: String? = nil) {
         guard let entry = running.removeValue(forKey: jobID) else { return }
+        entry.sidecarHandle?.detach()
         entry.timeoutTask?.cancel()
         runningIDs.remove(jobID)
         entry.sink.close()
         finish(jobID: jobID, entry: entry, exit: exit, timedOut: timedOut,
                errorDetail: errorDetail)
+    }
+
+    // MARK: - 暂停/恢复（v0.9.5 件 4-1）
+
+    /// 暂停一个正在运行的命令：sidecar 路径发 SIGUSR1（转发 SIGSTOP 给整组并冻结
+    /// 超时计时）；内置 Process 兜底路径直接停进程组。暂停不跨重启。
+    @discardableResult
+    func pause(_ id: UUID) -> Bool {
+        guard let entry = running[id], !entry.paused,
+              entry.process?.isRunning == true || entry.sidecarTask != nil else { return false }
+        let sent: Bool
+        if let handle = entry.sidecarHandle {
+            sent = handle.pause()
+        } else if let process = entry.process {
+            sent = Self.stopResume(process, stop: true)
+        } else {
+            sent = false
+        }
+        guard sent else { return false }
+        running[id]?.paused = true
+        JobStore.shared.update(id, state: .paused, detail: String(localized: "Paused"))
+        return true
+    }
+
+    @discardableResult
+    func resume(_ id: UUID) -> Bool {
+        guard let entry = running[id], entry.paused,
+              entry.process?.isRunning == true || entry.sidecarTask != nil else { return false }
+        let sent: Bool
+        if let handle = entry.sidecarHandle {
+            sent = handle.resume()
+        } else if let process = entry.process {
+            sent = Self.stopResume(process, stop: false)
+        } else {
+            sent = false
+        }
+        guard sent else { return false }
+        running[id]?.paused = false
+        JobStore.shared.update(id, state: .running, detail: String(localized: "Running"))
+        return true
+    }
+
+    func isPaused(_ id: UUID) -> Bool { running[id]?.paused ?? false }
+
+    /// 兜底路径：进程自己是组长才停整组（否则 `kill(-pid)` 会打到我们自己的组）。
+    private static func stopResume(_ process: Process, stop: Bool) -> Bool {
+        let pid = process.processIdentifier
+        guard pid > 0, process.isRunning else { return false }
+        let signal = stop ? SIGSTOP : SIGCONT
+        if getpgid(pid) == pid {
+            return kill(-pid, signal) == 0
+        }
+        return kill(pid, signal) == 0
     }
 
     // MARK: - 队列 / 依赖

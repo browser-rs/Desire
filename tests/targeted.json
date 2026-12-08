@@ -930,6 +930,18 @@
           "timeout": 600
         }
       ]
+    },
+    "job-pause": {
+      "what": "后台命令暂停/恢复（v0.9.5 件 4-1）：pause 后日志停止、resume 续跑、暂停不计超时、暂停中可取消、排队拒绝暂停",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/job-pause-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

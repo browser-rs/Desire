@@ -13,6 +13,8 @@
 - Website Data management is scope-aware: settings can inspect and clear the Default store, a named profile, a container or a web app, and the lock icon's Clear Site Data now targets the current tab's own data store instead of always the Default one, so clearing on a profile/container tab no longer touches the wrong library; the bridge exposes /sitedata and /sitedata/remove with the same scopes.
 - Word .docx files can be edited in place at paragraph level: the document viewer gains an Edit Paragraphs sheet and editDocument accepts {paragraph, value} edits, replacing only the paragraph's text while keeping the first run's formatting and leaving tables, images, headers, fields, content controls and tracked changes untouched; saving writes a .docx.bak and the packaged readDocument reflects the change.
 - VideoPro's grade inspector has color scopes: a luma histogram plus RGB channel traces and clipped-pixel counts for the current frame (and a `scopes` command/bridge action returning the same arrays with a 64×64 vectorscope and BT.601 U/V density), so exposure and LUT choices can be judged by numbers instead of by eye.
+- **作业面板可搜索与批量取消**：头部搜索框按标题/详情/错误/回执过滤，活动命令行作业带勾选框，Cancel Selected 批量取消并逐条回执；桥新增 `GET /jobs?q=` 与 `POST /jobs/cancel {ids:[…]}`（单 id 保持旧回执）。
+
 
 
 

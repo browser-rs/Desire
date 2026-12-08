@@ -953,11 +953,11 @@ final class AutomationServer {
         ep("GET", "/excerpts", "Excerpt library (id/kind/title/source/createdAt)", params: ["limit?:int"], example: "…/excerpts")
         ep("POST", "/excerpts/delete", "Delete one excerpt", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("POST", "/video/batch", "Batch trim/concat videos in a folder (mp4/mov/m4v). trim writes <name>-trimmed.mp4 into Trimmed/, concat joins name order into Merged/merged.mp4. Returns a job id; poll GET /jobs for progress/results", params: ["folder:string", "start?:number", "end?:number", "concat?:bool", "recursive?:bool", "height?:number", "audioOnly?:bool"], example: #"-d '{"folder":"~/Movies/clips","start":3,"end":42}'"#)
-        ep("GET", "/jobs", "Unified job ledger (publish/mention scan/campaign…) with states, artifacts and receipts", params: ["limit?:int"], example: "…/jobs")
+        ep("GET", "/jobs", "Unified job ledger (publish/mention scan/campaign…) with states, artifacts and receipts", params: ["limit?:int", "q?:string"], example: "…/jobs?q=export")
         ep("GET", "/artifacts", "Artifact index derived from the job ledger (deduped by path, newest wins)", params: ["kind?:string (folder|image|video|audio|pdf|document|archive|data|other)", "days?:int (0=all)"], example: "…/artifacts?kind=folder&days=7")
         ep("POST", "/jobs/run", "Start an allowlisted CLI tool in the background (argv-only, no shell); returns a job id immediately", params: ["tool:string", "args?:string[]", "title?:string", "cwd?:string", "timeoutMinutes?:number", "report?:notify|resume|none", "conversationId?:uuid"], example: #"-d '{"tool":"python3","args":["-c","print(1)"],"title":"smoke"}'"#)
         ep("POST", "/jobs/watch", "Watch one or more jobs; one completion note/notification when ALL reach a terminal state", params: ["ids?:string[]", "kind?:string", "mode?:notify|resume|handle", "conversationId?:uuid", "condition?:terminal|failed|progress|logMatch|heartbeat|failureRate|stalled", "failureRate?:double", "stalledMinutes?:int"], example: #"-d '{"ids":["<uuid>"],"mode":"notify"}'"#)
-        ep("POST", "/jobs/cancel", "Cancel a running background job (command/download/batch/export)", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
+        ep("POST", "/jobs/cancel", "Cancel background jobs (command/download/batch/export): one id or ids[] for a batch with per-job results", params: ["id?:uuid", "ids?:[uuid]"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("POST", "/jobs/retry", "Retry a failed background command as a NEW job", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("GET", "/tools/batch", "Current batch-tool run: running/progress/detail/summary and per-file results", example: "…/tools/batch")
         ep("POST", "/tools/batch", "Run a pure file batch in the background: regexReplace | hash | encoding (sources are never modified; returns a job id)", params: ["action:string", "paths?:string[]", "path?:string", "pattern?:string", "template?:string", "algorithm?:string", "fromEncoding?:string", "toEncoding?:string", "textEncoding?:string", "outputDir?:string"], example: #"-d '{"action":"hash","paths":["/tmp/a.txt"],"algorithm":"sha256"}'"#)
@@ -1856,7 +1856,8 @@ case ("GET", "/state"):
                 return try Self.json(Self.excerptsDelete(body))
             case ("GET", "/jobs"):
                 return try Self.json(Self.jobsList(
-                    limit: Int(Self.string(query, "limit") ?? "") ?? 100))
+                    limit: Int(Self.string(query, "limit") ?? "") ?? 100,
+                    query: Self.string(query, "q")))
             case ("GET", "/artifacts"):
                 // 产物中心（v0.8.57 批 1）：ArtifactIndex 从 Job 台账派生。
                 let kindRaw = Self.string(query, "kind") ?? ""
@@ -11736,9 +11737,16 @@ case ("GET", "/agent/messages"):
         return ["ok": true, "deletedFiles": deleteFiles]
     }
 
-    private static func jobsList(limit: Int) -> [String: Any] {
+    private static func jobsList(limit: Int, query rawQuery: String? = nil) -> [String: Any] {
         let store = JobStore.shared
-        let all = store.allJobs
+        var all = store.allJobs
+        let needle = (rawQuery ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if !needle.isEmpty {
+            all = all.filter { job in
+                [job.title, job.detail, job.error ?? "", job.receipt ?? ""]
+                    .contains { $0.lowercased().contains(needle) }
+            }
+        }
         let capped = all.prefix(max(1, min(limit, 300)))
         return [
             "jobs": capped.map(jobJSON),
@@ -12046,6 +12054,23 @@ case ("GET", "/agent/messages"):
     }
 
     private static func jobsCancel(_ body: [String: Any]) -> [String: Any] {
+        // 批量（v0.9.4 件 4-1）：ids 数组 → 逐条结果；单条保持旧回执。
+        if let many = body["ids"] as? [String] {
+            let ids = many.compactMap(UUID.init(uuidString:))
+            guard !ids.isEmpty else { return ["error": "ids required"] }
+            var results: [[String: Any]] = []
+            for id in ids {
+                switch JobControl.cancel(id) {
+                case .success(let message):
+                    results.append(["id": id.uuidString, "ok": true, "message": message])
+                case .failure(let error):
+                    results.append(["id": id.uuidString, "ok": false, "error": error.message])
+                }
+            }
+            return ["ok": true,
+                    "cancelled": results.filter { $0["ok"] as? Bool == true }.count,
+                    "results": results]
+        }
         guard let raw = string(body, "id"), let id = UUID(uuidString: raw) else {
             return ["error": "missing or invalid id"]
         }

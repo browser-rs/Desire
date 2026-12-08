@@ -21,10 +21,22 @@ struct JobsPanel: View {
     /// 命令模板面板（v0.8.40）。
     @State private var showTemplates = false
     @State private var detailJobID: UUID?
+    /// 搜索与批量取消（v0.9.4 件 4-1）。
+    @State private var searchText = ""
+    @State private var selected = Set<UUID>()
+    @State private var batchNote: String?
 
     private func filtered(_ jobs: [JobRecord]) -> [JobRecord] {
-        guard let kindFilter else { return jobs }
-        return jobs.filter { $0.kind == kindFilter }
+        var rows = jobs
+        if let kindFilter { rows = rows.filter { $0.kind == kindFilter } }
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if !query.isEmpty {
+            rows = rows.filter { job in
+                [job.title, job.detail, job.error ?? "", job.receipt ?? ""]
+                    .contains { $0.lowercased().contains(query) }
+            }
+        }
+        return rows
     }
 
     private var queuedOnly: [JobRecord] { filtered(store.active.filter { $0.state == .queued }) }
@@ -118,6 +130,18 @@ struct JobsPanel: View {
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
+                HStack(spacing: 4) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.tertiary)
+                    TextField(String(localized: "Search jobs"), text: $searchText)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 11))
+                        .frame(width: 150)
+                }
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.06)))
                 Button(String(localized: "Templates")) {
                     showTemplates = true
                 }
@@ -132,6 +156,23 @@ struct JobsPanel: View {
                 Button(String(localized: "Close")) { dismiss() }
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
+            }
+
+            if !selected.isEmpty {
+                HStack(spacing: 8) {
+                    Text("\(selected.count) selected")
+                        .font(.system(size: 11, weight: .medium))
+                    if let batchNote {
+                        Text(batchNote).font(.system(size: 10)).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button(String(localized: "Cancel Selected")) { cancelSelected() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                    Button(String(localized: "Clear Selection")) { selected.removeAll(); batchNote = nil }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                }
             }
 
             if store.allJobs.isEmpty {
@@ -192,8 +233,36 @@ struct JobsPanel: View {
         }
     }
 
+    private func cancelSelected() {
+        let activeCommands = store.allJobs.filter {
+            selected.contains($0.id) && $0.kind == .command && $0.state.isActive
+        }
+        for job in activeCommands {
+            BackgroundCommandStore.shared.cancel(job.id)
+        }
+        let skipped = selected.count - activeCommands.count
+        batchNote = String(format: String(localized: "Cancelled %lld"), activeCommands.count)
+            + (skipped > 0
+               ? " · " + String(format: String(localized: "%lld not cancellable"), skipped)
+               : "")
+        selected.removeAll()
+    }
+
     private func row(_ job: JobRecord) -> some View {
         HStack(alignment: .top, spacing: 10) {
+            if job.kind == .command, job.state.isActive {
+                Button {
+                    if selected.contains(job.id) { selected.remove(job.id) }
+                    else { selected.insert(job.id) }
+                } label: {
+                    Image(systemName: selected.contains(job.id)
+                          ? "checkmark.square.fill" : "square")
+                        .font(.system(size: 12))
+                        .foregroundStyle(selected.contains(job.id) ? appAccent : Color.secondary)
+                }
+                .buttonStyle(.plain)
+                .help(String(localized: "Select for batch cancel"))
+            }
             Image(systemName: job.state.icon)
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(color(for: job.state))

@@ -818,6 +818,18 @@
           "timeout": 600
         }
       ]
+    },
+    "jobs-panel": {
+      "what": "作业面板搜索/批量取消（v0.9.4 件 4-1）：/jobs?q、ids 批量逐条回执、已取消/不存在项说明",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/jobs-panel-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

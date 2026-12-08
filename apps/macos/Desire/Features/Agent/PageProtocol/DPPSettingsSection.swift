@@ -19,6 +19,8 @@ struct DPPSettingsSection: View {
     @State private var verifyReports: [String: DPPAdapterVerifier.Report] = [:]
     @State private var verifyShown: String?
     @State private var verifying: String?
+    /// 逐动作放行清单（v0.9.2 件 13）：设置页可查/可吊销。
+    @State private var actionApprovalRules: [DPPActionApprovals.Rule] = []
 
     var body: some View {
         SettingsSection(
@@ -82,7 +84,9 @@ struct DPPSettingsSection: View {
                 }
             }
             adaptersBlock
+            actionApprovalsBlock
         }
+        .onAppear { actionApprovalRules = DPPActionApprovals.shared.all() }
         .alert(
             String(localized: "Import failed"),
             isPresented: Binding(
@@ -173,6 +177,36 @@ struct DPPSettingsSection: View {
                     .padding(.vertical, 6)
                     if file != adapters.loadErrors.keys.sorted().last {
                         SettingsRowDivider()
+                    }
+                }
+            }
+        }
+    }
+
+    /// 逐动作放行清单（v0.9.2 件 13）：用户点过「本站始终允许」的动作，
+    /// 在这里能看见并吊销（吊销后下次重新弹审批）。
+    @ViewBuilder
+    private var actionApprovalsBlock: some View {
+        if !actionApprovalRules.isEmpty {
+            SettingsRowDivider()
+            VStack(spacing: 0) {
+                SettingsRow(
+                    String(localized: "Action Approvals"),
+                    subtitle: String(localized: "Actions you chose to always allow on a site. Revoke one to ask again next time.")
+                ) {
+                    EmptyView()
+                }
+                ForEach(actionApprovalRules) { rule in
+                    SettingsRowDivider()
+                    SettingsRow(
+                        "\(rule.host) · \(rule.actionName)",
+                        subtitle: rule.frameHost.map { String(localized: "Declared by frame: \($0)") } ?? ""
+                    ) {
+                        Button(String(localized: "Revoke")) {
+                            DPPActionApprovals.shared.revoke(ruleID: rule.id)
+                            actionApprovalRules = DPPActionApprovals.shared.all()
+                        }
+                        .controlSize(.small)
                     }
                 }
             }

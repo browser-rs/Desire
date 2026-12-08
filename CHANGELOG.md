@@ -2,6 +2,8 @@
 ### Added
 
 - Job details now follow the log tail while a job is running (refreshed every second, with a final read when it finishes), instead of requiring the Refresh button.
+- DPP settings list the per-site actions you chose to always allow — with the declaring frame host and a Revoke button that makes the next call ask again.
+
 
 ### Fixed
 

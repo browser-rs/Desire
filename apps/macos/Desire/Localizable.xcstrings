@@ -130458,6 +130458,72 @@
           }
         }
       }
+    },
+    "Action Approvals":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Action Approvals"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"逐动作放行"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"逐動作放行"
+          }
+        }
+      }
+    },
+    "Actions you chose to always allow on a site. Revoke one to ask again next time.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Actions you chose to always allow on a site. Revoke one to ask again next time."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"你选择“本站始终允许”的动作。吊销后下次会重新询问。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"你選擇「本站始終允許」的動作。吊銷後下次會重新詢問。"
+          }
+        }
+      }
+    },
+    "Declared by frame: %@":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Declared by frame: %@"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"由框架声明：%@"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"由框架宣告：%@"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

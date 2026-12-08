@@ -38,6 +38,7 @@ struct AgentHistoryListView: View {
     /// 更新事务里会卡住主循环（用户实测"全选→取消几条→删除→卡死"）。
     @State private var pendingDeleteIDs: Set<UUID> = []
     @State private var showDeleteConfirmation = false
+    @State private var showTrash = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -74,19 +75,22 @@ struct AgentHistoryListView: View {
         } message: {
             Text(deleteConfirmationMessage)
         }
+        .sheet(isPresented: $showTrash) {
+            ConversationTrashSheet(conversationStore: conversationStore)
+        }
     }
 
     private var deleteConfirmationTitle: LocalizedStringKey {
-        pendingDeleteIDs.count == 1 ? "Delete Conversation" : "Delete Conversations"
+        pendingDeleteIDs.count == 1 ? "Move Conversation to Trash" : "Move Conversations to Trash"
     }
 
     private var deleteConfirmationMessage: String {
         if pendingDeleteIDs.count == 1, let id = pendingDeleteIDs.first,
            let conv = conversationStore.conversations.first(where: { $0.id == id }) {
-            return String(format: String(localized: "Are you sure you want to delete \"%@\"? This cannot be undone."),
+            return String(format: String(localized: "Move \"%@\" to Trash? You can restore it within 30 days."),
                           conv.title)
         }
-        return String(localized: "This cannot be undone.")
+        return String(localized: "Moved conversations stay in Trash for 30 days.")
     }
 
     // MARK: - Header
@@ -118,6 +122,13 @@ struct AgentHistoryListView: View {
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 6)
+            Button { showTrash = true } label: {
+                Image(systemName: "trash")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .help(String(localized: "Trash"))
                 .padding(.vertical, 2)
                 .background(Capsule().fill(Color(nsColor: .controlBackgroundColor).opacity(0.6)))
         }
@@ -352,7 +363,7 @@ struct AgentHistoryListView: View {
         selection.removeAll()
         isSelectionMode = false
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-            conversationStore.delete(deleting)
+            conversationStore.trash(deleting)
             sessionStore.handleConversationsDeleted(deleting)
         }
     }

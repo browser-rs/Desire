@@ -205,14 +205,14 @@ struct AgentWindowSidebar: View {
     private func confirmBatchDelete() {
         guard !selectedIDs.isEmpty else { return }
         let alert = NSAlert()
-        alert.messageText = String(localized: "Delete \(selectedIDs.count) Conversations")
-        alert.informativeText = String(localized: "This cannot be undone.")
+        alert.messageText = String(localized: "Move \(selectedIDs.count) Conversations to Trash")
+        alert.informativeText = String(localized: "Moved conversations stay in Trash for 30 days.")
         alert.alertStyle = .warning
         alert.addButton(withTitle: String(localized: "Delete"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         if alert.runModal() == .alertFirstButtonReturn {
             let ids = selectedIDs
-            conversationStore.delete(ids)
+            conversationStore.trash(ids)
             sessionStore.handleConversationsDeleted(ids)
             exitMultiSelect()
         }
@@ -339,13 +339,13 @@ struct AgentWindowSidebar: View {
 
     private func confirmDelete(_ conv: Conversation) {
         let alert = NSAlert()
-        alert.messageText = String(localized: "Delete Conversation")
-        alert.informativeText = "Are you sure you want to delete \"\(conv.title)\"? This cannot be undone."
+        alert.messageText = String(localized: "Move Conversation to Trash")
+        alert.informativeText = "Move \"\(conv.title)\" to Trash? You can restore it within 30 days."
         alert.alertStyle = .warning
         alert.addButton(withTitle: String(localized: "Delete"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         if alert.runModal() == .alertFirstButtonReturn {
-            conversationStore.delete([conv.id])
+            conversationStore.trash([conv.id])
             // 删的是面板正在显示的会话 → 面板重置回空态（防止残留下回合写回复活）。
             sessionStore.handleConversationsDeleted([conv.id])
         }

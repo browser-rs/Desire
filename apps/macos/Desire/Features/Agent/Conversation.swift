@@ -8,6 +8,9 @@ struct Conversation: Identifiable, Codable {
     /// 置顶时间（v0.8.96 件 7）：nil = 未置顶；历史列表按它倒序排在最上面。
     /// 可选 + 合成 Codable：旧会话文件缺键解码为 nil，不丢数据。
     var pinnedAt: Date?
+    /// 回收站时间（v0.9.4 件 2-1）：非 nil = 已软删除，不出现在列表/搜索；
+    /// 30 天后启动时清理。旧文件缺键解码为 nil。
+    var deletedAt: Date?
     var messages: [AgentMessage]
     /// 本对话的输入历史（面板输入框 ↑/↓ 翻阅）。最新在末尾，可选字段——
     /// 旧会话文件没有它也能解码。
@@ -31,4 +34,15 @@ struct Conversation: Identifiable, Codable {
     /// 回合中排队待发的消息（v0.8.80 批 6，锁屏/重启后仍在）。只存文本——
     /// 图片附件不落盘（体积与隐私）。
     var queuedMessages: [String]?
+}
+
+
+/// 会话回收站保留策略（v0.9.4 件 2-1）：纯逻辑，harness 覆盖边界。
+nonisolated enum ConversationTrashPolicy {
+    static let retentionDays = 30
+    static let retentionSeconds: TimeInterval = TimeInterval(retentionDays) * 86_400
+
+    static func expired(deletedAt: Date, now: Date = Date()) -> Bool {
+        now.timeIntervalSince(deletedAt) >= retentionSeconds
+    }
 }

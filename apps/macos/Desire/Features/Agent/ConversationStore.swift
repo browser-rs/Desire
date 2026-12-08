@@ -20,6 +20,7 @@ class ConversationStore: ObservableObject {
     /// every conversation file on every save, which used to stall the AI
     /// agent loop as conversations accumulated).
     func loadAll() {
+        trashedCache = [:]
         var result: [Conversation] = []
         let fm = FileManager.default
 
@@ -31,6 +32,11 @@ class ConversationStore: ObservableObject {
                 guard name.hasPrefix("conversation-"),
                       let data = try? Data(contentsOf: file),
                       let conv = try? JSONDecoder().decode(Conversation.self, from: data) else { continue }
+                // 回收站项不进活跃列表（v0.9.4 件 2-1）；过期项在 loadAll 末尾清理。
+                if conv.deletedAt != nil {
+                    trashedCache[conv.id] = conv
+                    continue
+                }
                 result.append(conv)
             }
         }
@@ -45,6 +51,7 @@ class ConversationStore: ObservableObject {
 
         result.sort { $0.updatedAt > $1.updatedAt }
         conversations = result
+        purgeExpiredTrash()
     }
 
     /// Saves `conversation` via the debounced off-main `DiskStore`, then upserts
@@ -104,6 +111,10 @@ class ConversationStore: ObservableObject {
     /// 空结果不缓存，避免压缩刚发生时的短暂空档被长期记住。
     private var archiveCache: [UUID: (loadedAt: Date, messages: [AgentMessage])] = [:]
     private static let archiveCacheTTL: TimeInterval = 10
+
+    /// 回收站内存表（v0.9.4 件 2-1）：DiskStore 是 500ms 防抖写，trash/restore
+    /// 后立刻查回收站/列表时盘上还没变化——内存表保证同一会话内一致。
+    private var trashedCache: [UUID: Conversation] = [:]
 
     /// 读会话的伴生归档（`conversation-<id>.archive.json`）；无归档返回空数组。
     func archivedMessages(for id: UUID) -> [AgentMessage] {
@@ -200,6 +211,50 @@ class ConversationStore: ObservableObject {
         return lines.joined(separator: "\n\n")
     }
 
+    // MARK: - 回收站（v0.9.4 件 2-1）
+
+    /// 软删除：写 deletedAt 并移出活跃列表；活档与归档都保留。
+    func trash(_ ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        for id in ids {
+            guard var conv = conversation(for: id) else { continue }
+            conv.deletedAt = Date()
+            trashedCache[id] = conv
+            save(conv)
+            conversations.removeAll { $0.id == id }
+        }
+    }
+
+    /// 恢复：清 deletedAt 并放回活跃列表（归档原样保留）。
+    func restore(_ ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        for id in ids {
+            guard var conv = trashedCache[id]
+                    ?? DiskStore.load(Conversation.self, key: "conversation-\(id.uuidString)"),
+                  conv.deletedAt != nil else { continue }
+            conv.deletedAt = nil
+            trashedCache[id] = nil
+            save(conv)
+        }
+    }
+
+    /// 回收站列表（按删除时间倒序；每次读盘，仅回收站视图/桥调用）。
+    func trashed() -> [Conversation] {
+        trashedCache.values
+            .sorted { ($0.deletedAt ?? .distantPast) > ($1.deletedAt ?? .distantPast) }
+    }
+
+    /// 启动清理：删除超过 30 天的回收站项（活档 + 归档）。
+    func purgeExpiredTrash(now: Date = Date()) {
+        let expired = trashedCache.values.compactMap { conv -> UUID? in
+            guard let deletedAt = conv.deletedAt,
+                  ConversationTrashPolicy.expired(deletedAt: deletedAt, now: now) else { return nil }
+            return conv.id
+        }
+        guard !expired.isEmpty else { return }
+        delete(Set(expired))
+    }
+
     func delete(_ id: UUID) {
         delete([id])
     }
@@ -213,6 +268,7 @@ class ConversationStore: ObservableObject {
             // 留孤儿归档，占盘且不可达。
             DiskStore.remove(key: "conversation-\(id.uuidString).archive")
             archiveCache[id] = nil
+            trashedCache[id] = nil
         }
         conversations.removeAll { ids.contains($0.id) }
     }

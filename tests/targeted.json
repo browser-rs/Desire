@@ -762,11 +762,22 @@
         {
           "run": [
             "python3",
-            "tools/dpp_consistency.py",
-            "--check-gallery"
+            "tests/dpp-consistency-e2e.py"
           ],
           "instance": "self",
           "timeout": 120
+        }
+      ]
+    },
+    "conversation-trash": {
+      "what": "会话回收站（v0.9.4 件 2-1）：软删/恢复/永久删除、归档保留、30 天过期清理",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/conversation-trash-e2e.py"
+          ],
+          "timeout": 300
         }
       ]
     }

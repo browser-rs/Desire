@@ -399,6 +399,10 @@ final class AutomationServer {
         ep("GET", "/conversations/search", "Search saved agent conversations (same code path as the searchConversations tool)", params: ["q:string", "limit?:int", "mode?:literal|semantic"], example: "…/conversations/search?q=github")
         ep("POST", "/agent/pin", "Pin or unpin a conversation (pinned ones sort first in the history list; v0.8.96)", params: ["id:uuid", "pinned?:bool (default true)"], example: #"-d '{"id":"<uuid>","pinned":true}'"#)
         ep("POST", "/conversations/delete", "Delete conversations (cleanup after tests, batch)", params: ["ids:[uuid]", "id?:uuid"], example: #"-d '{"ids":["…"]}'"#)
+        ep("GET", "/conversations/trash", "Conversations in the recycle bin (deletedAt, title, message count) — 30-day retention", example: "…/conversations/trash")
+        ep("POST", "/conversations/trash", "Move conversations to the recycle bin (soft delete; live file and archive kept)", params: ["ids:[uuid]", "id?:uuid"], example: #"-d '{"ids":["…"]}'"#)
+        ep("POST", "/conversations/restore", "Restore conversations from the recycle bin", params: ["ids:[uuid]", "id?:uuid"], example: #"-d '{"ids":["…"]}'"#)
+        ep("POST", "/conversations/purge", "Permanently delete recycle-bin conversations (same as /conversations/delete)", params: ["ids:[uuid]", "id?:uuid"], example: #"-d '{"ids":["…"]}'"#)
         ep("GET", "/agent/trace", "Conversation trace as JSONL — one line per turn (goal, steps with per-tool ms, answer, critique, verification, feedback)", params: ["conversation?:uuid (default: live)", "limit?:int"], example: "…/agent/trace?limit=3")
         ep("GET", "/agent/undo", "Agent write-undo groups (bookmark/reading-list changes by recent turns)", example: "…/agent/undo")
         ep("POST", "/agent/undo/revert", "Revert one write-undo group (restores snapshots, removes adds)", params: ["id:uuid"], example: #"-d '{"id":"…"}'"#)
@@ -5430,6 +5434,14 @@ case ("GET", "/agent/messages"):
                 return try Self.json(["ok": ok, "id": uuid.uuidString, "pinned": pinned])
             case ("POST", "/conversations/delete"):
                 return try Self.json(Self.deleteConversations(body))
+            case ("GET", "/conversations/trash"):
+                return try Self.json(Self.listTrashedConversations())
+            case ("POST", "/conversations/trash"):
+                return try Self.json(Self.trashConversations(body))
+            case ("POST", "/conversations/restore"):
+                return try Self.json(Self.restoreConversations(body))
+            case ("POST", "/conversations/purge"):
+                return try Self.json(Self.purgeConversations(body))
             case ("POST", "/agent/feedback"):
                 return try Self.json(Self.setAgentFeedback(
                     messageId: Self.string(body, "messageId") ?? "",
@@ -10125,6 +10137,55 @@ case ("GET", "/agent/messages"):
     /// **写操作必须走 UI 持有的那份 store**（[[AGENTS]] 端点扩展模式）：用新实例删只会
     /// 删掉盘上的文件，正在显示的列表还留着那一行，"删除"看起来没生效。
     @MainActor
+    private static func conversationIDs(_ body: [String: Any]) -> Set<UUID> {
+        var raw: [String] = []
+        if let single = body["id"] as? String { raw.append(single) }
+        if let many = body["ids"] as? [String] { raw.append(contentsOf: many) }
+        return Set(raw.compactMap { UUID(uuidString: $0) })
+    }
+
+    @MainActor
+    private static func purgeConversations(_ body: [String: Any]) -> [String: Any] {
+        let ids = conversationIDs(body)
+        guard !ids.isEmpty else { return ["error": "pass id or ids (UUID strings)"] }
+        let store = AgentScheduler.shared.deliveryTarget?.conversationStore
+            ?? AppState.live?.conversationStore ?? ConversationStore()
+        // 回收站项不在活跃列表里——不能走 deleteConversations 的 known 交集过滤。
+        store.delete(ids)
+        return ["ok": true, "purged": ids.count]
+    }
+
+    @MainActor
+    private static func listTrashedConversations() -> [String: Any] {
+        let store = AppState.live?.conversationStore ?? ConversationStore()
+        let iso = ISO8601DateFormatter()
+        return ["trash": store.trashed().map { conv in
+            ["id": conv.id.uuidString, "title": conv.title,
+             "messages": conv.messages.count,
+             "deletedAt": conv.deletedAt.map { iso.string(from: $0) } ?? ""] as [String: Any]
+        }]
+    }
+
+    @MainActor
+    private static func trashConversations(_ body: [String: Any]) -> [String: Any] {
+        let ids = conversationIDs(body)
+        guard !ids.isEmpty else { return ["error": "pass id or ids (UUID strings)"] }
+        let store = AgentScheduler.shared.deliveryTarget?.conversationStore
+            ?? AppState.live?.conversationStore ?? ConversationStore()
+        store.trash(ids)
+        return ["ok": true, "trashed": ids.count]
+    }
+
+    @MainActor
+    private static func restoreConversations(_ body: [String: Any]) -> [String: Any] {
+        let ids = conversationIDs(body)
+        guard !ids.isEmpty else { return ["error": "pass id or ids (UUID strings)"] }
+        let store = AgentScheduler.shared.deliveryTarget?.conversationStore
+            ?? AppState.live?.conversationStore ?? ConversationStore()
+        store.restore(ids)
+        return ["ok": true, "restored": ids.count]
+    }
+
     private static func deleteConversations(_ body: [String: Any]) -> [String: Any] {
         var raw: [String] = []
         if let single = body["id"] as? String { raw.append(single) }

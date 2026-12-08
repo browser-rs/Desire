@@ -19295,6 +19295,20 @@ func testImageStraighten() {
 
 testImageStraighten()
 
+func testConversationTrashPolicy() {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let day: TimeInterval = 86_400
+    check("回收站：29 天未过期",
+          !ConversationTrashPolicy.expired(deletedAt: now.addingTimeInterval(-29 * day), now: now))
+    check("回收站：30 天过期",
+          ConversationTrashPolicy.expired(deletedAt: now.addingTimeInterval(-30 * day), now: now))
+    check("回收站：31 天过期",
+          ConversationTrashPolicy.expired(deletedAt: now.addingTimeInterval(-31 * day), now: now))
+    check("回收站：保留期 30 天", ConversationTrashPolicy.retentionDays == 30)
+}
+
+testConversationTrashPolicy()
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")

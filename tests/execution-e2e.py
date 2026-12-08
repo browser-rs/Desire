@@ -1839,8 +1839,13 @@ def main():
         deadline17 = time.time() + 150
         while time.time() < deadline17:
             st17 = bridge_retry("GET", "/agent/messages")
-            if not st17.get("busy") and any("MUSCLE17A-DONE" in (m.get("content") or "")
-                                            for m in st17.get("messages", [])):
+            # 夹具首轮（n==0）按设计回 MUSCLE17A-OK（带 usage 400+60）；
+            # MUSCLE17A-DONE 只在有工具续跑时出现——别只等 DONE，否则每轮
+            # 白等满 150s（v0.9.4 墙钟实测 12:12 → 修后 ~9:4x）。
+            if not st17.get("busy") and any(
+                ("MUSCLE17A-OK" in (m.get("content") or "")
+                 or "MUSCLE17A-DONE" in (m.get("content") or ""))
+                for m in st17.get("messages", [])):
                 break
             time.sleep(0.25)
         # usage 落账可能晚于回合完成——轮询到 460/warning（v0.8.82 修时序）。

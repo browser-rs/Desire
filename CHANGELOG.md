@@ -8,6 +8,8 @@
 ### Fixed
 
 - Saving an .xlsx from the table viewer no longer writes CSV bytes into the workbook: CSV/TSV/XLSX each save in their own format, sheet switches keep unsaved edits, and an xlsx save replaces only the edited sheets (untouched sheets keep their formulas and styles, with a .bak snapshot first).
+- Queued downloads keep their "waiting for slot" state across a relaunch instead of coming back as user-paused rows that Resume All could start past the concurrency limit; the queue marker is persisted as soon as a download is parked.
+
 
 
 ## [v0.9.2] - 2026-12-08

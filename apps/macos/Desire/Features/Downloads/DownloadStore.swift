@@ -678,6 +678,8 @@ class DownloadStore: ObservableObject {
         guard let i = downloads.firstIndex(where: { $0.id == id }) else { return }
         downloads[i].isQueued = true
         downloads[i].isWaitingForWindow = waitingForWindow
+        // 立即落盘：quit/崩溃紧跟排队时不能丢标记（pause 可能因已暂停而早退）。
+        saveHistory()
     }
 
     func markUnqueued(id: UUID) {
@@ -951,7 +953,11 @@ class DownloadStore: ObservableObject {
         // Paused downloads must survive quit too — the partial file is on
         // disk and the user expects the row back on relaunch. Incognito
         // downloads are excluded: they must leave no trace on disk.
-        let finished = downloads.filter { !$0.isPrivate && ($0.state != .inProgress || $0.isPaused) }
+        // 排队行即使还没落成"暂停"也要持久化（v0.9.3 件 1-1）：否则重启后
+        // 丢失排队标记，行会以假活/用户暂停的形态回来。
+        let finished = downloads.filter {
+            !$0.isPrivate && ($0.state != .inProgress || $0.isPaused || $0.isQueued)
+        }
         let items = finished.map { HistoryItem($0) }
         DiskStore.save(items, key: historyKey)
         syncDockBadge()
@@ -1675,6 +1681,11 @@ private struct HistoryItem: Codable {
     var portableResume: Bool = false
     /// 自身限速（v0.8.99；旧存档没有这个键 = 不限）。
     var speedLimit: Int?
+    /// 排队标记（v0.9.3 件 1-1）：此前只在内存里，重启后排队行会伪装成
+    /// 用户暂停，`Resume All` 还能绕过并发闸门；持久化后仍按"等待空位"恢复。
+    var queued: Bool = false
+    /// 排队原因：true = 等下载时段窗口（旧存档没有该键）。
+    var waitingForWindow: Bool?
 
     init(_ item: DownloadItem) {
         id = item.id
@@ -1690,6 +1701,8 @@ private struct HistoryItem: Codable {
         isPaused = item.isPaused
         portableResume = item.portableResume
         speedLimit = item.speedLimit
+        queued = item.isQueued
+        waitingForWindow = item.isWaitingForWindow
     }
 
     init(from decoder: Decoder) throws {
@@ -1708,6 +1721,8 @@ private struct HistoryItem: Codable {
         isPaused = try container.decodeIfPresent(Bool.self, forKey: .isPaused) ?? false
         portableResume = try container.decodeIfPresent(Bool.self, forKey: .portableResume) ?? false
         speedLimit = try container.decodeIfPresent(Int.self, forKey: .speedLimit)
+        queued = try container.decodeIfPresent(Bool.self, forKey: .queued) ?? false
+        waitingForWindow = try container.decodeIfPresent(Bool.self, forKey: .waitingForWindow)
     }
 
     func toDownloadItem() -> DownloadItem {
@@ -1722,6 +1737,8 @@ private struct HistoryItem: Codable {
         item.isPaused = isPaused && state == DownloadItem.State.inProgress.rawValue
         item.portableResume = portableResume
         item.speedLimit = speedLimit ?? 0
+        item.isQueued = queued
+        item.isWaitingForWindow = waitingForWindow
         return item
     }
 }

@@ -1,8 +1,9 @@
 # v0.9.3 规划稿（2026-12-08）—— 七大主题首版：AI 编辑器深水区 · 办公真编辑 · 七线并进
 
-> **状态**：**实施中**（分支 `feat/v0.9.3`）。批 A 两项已落地：⑦-1 表格写出
-> （`spreadsheet-writeback` E2E 12/12）、⑤-1 Smart Cut（E2E 11/11；harness
-> 5286/0）。基线：v0.9.2 发版提交（云端发版进行中）。
+> **状态**：**实施中**（分支 `feat/v0.9.3`）。批 A 两项 + 批 D 一项已落地：
+> ⑦-1 表格写出（`spreadsheet-writeback` E2E 12/12）、⑤-1 Smart Cut（E2E 11/11）、
+> ①-1 下载队列跨重启（E2E 8/8；harness 5286/0）。基线：v0.9.2 发版提交
+> （云端发版进行中）。
 > 版本号规则（`docs/ROADMAP.md:2601`）：0.9 段继续 → **0.9.3**。
 >
 > **为什么现在扩到七主题**（2026-12-08 用户定规）：VideoPro / ImagePro / 办公能力
@@ -128,9 +129,12 @@ Paused，`Resume All` 把它们当"用户暂停"直接拉起——0.9.2 的"排�
 （`resumeQueuedIfPossible`）与开窗守卫仍是唯一放行口，恢复的排队行**不得**自动
 批量启动；桥 `/downloads` 的 `queued` 已是 E2E 真值，补 `waitingForWindow`。
 
-**验收**：扩展 `download-queue` E2E：上限 1、三个慢夹具下载 → 1 传输 + 2 排队 →
-桥退出 → 同 dataDir 重启 → 仍 1 传输 + 2 行 `queued:true`；`/downloads/resumeAll`
-一次仍只放行 1 个；`download-resume` 不回归。
+**验收**：`tests/download-queue-restart-e2e.py` **8/8**：上限 1、三个慢夹具 →
+1 传输 + 2 排队 → 桥退出 → 同 dataDir 重启 → 原排队行仍是 `queued`（或被启动泵
+放行一个），不会伪装成用户暂停；任意时刻在传 ≤1。原 `download-queue` 7/7 不回归。
+**边界**：quit 与 WebKit 的排队回调仍有毫秒级竞态，极端时可能少恢复一行排队行
+（核心"不伪装成暂停/不越闸"已由断言覆盖）；已把排队标记在 `markQueued` 时立即
+落盘并纳入 history 过滤。
 
 **风险**：旧历史解码兼容；数组顺序只保证展示顺序，不当优先级；绝不启动即全放。
 

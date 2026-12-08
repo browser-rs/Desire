@@ -442,6 +442,8 @@ struct WhiteboardPanelView: View {
             .help("去向：图片编辑器 / VideoPro / 贴到屏幕 / 另存…")
             CapsuleButton(systemName: "doc.richtext", action: { exportPDF() })
                 .help("导出 PDF（A4 分页，适合打印/归档）")
+            CapsuleButton(systemName: "rectangle.on.rectangle", action: { exportPPTX() })
+                .help("导出 PPTX（逐块成页，可编辑演示稿）")
             Menu {
                 Button("便签") { addBlock(WhiteboardBlock.Kind.note, "## 新便签\n- ") }
                 Button("Mermaid 导图/流程图") { addBlock(WhiteboardBlock.Kind.mermaid, "graph TD\n    A[节点] --> B[节点]") }
@@ -607,6 +609,30 @@ struct WhiteboardPanelView: View {
                 exportStatus = "已存到下载目录 ✓（\(result.pages) 页）"
             } catch {
                 exportStatus = "导出失败：\(error.localizedDescription)"
+            }
+        }
+    }
+
+    /// 白板 → 可编辑演示稿（v0.9.3 件 7-2）：文本块成文本页，图表/导图逐块
+    /// 离屏渲染成图片页，写出走最小 OOXML（PresentationWriter）。
+    private func exportPPTX() {
+        let spec = store.board(for: session.conversationId?.uuidString)
+        guard !spec.blocks.isEmpty else {
+            exportStatus = "白板是空的"
+            return
+        }
+        let panel = NSSavePanel()
+        if let type = UTType(filenameExtension: "pptx") { panel.allowedContentTypes = [type] }
+        panel.nameFieldStringValue = "\(spec.title).pptx"
+            .replacingOccurrences(of: "/", with: "-")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        exportStatus = "正在导出 PPTX…"
+        Task { @MainActor in
+            let deck = await WhiteboardPPTXExport.deck(board: spec)
+            if PresentationWriter.write(deck, to: url) {
+                exportStatus = "已导出 ✓（\(deck.slides.count) 页）"
+            } else {
+                exportStatus = "写入失败"
             }
         }
     }

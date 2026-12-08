@@ -67,6 +67,7 @@ exportDocument
 exportPageAsPDF
 exportPageAsWebArchive
 exportPageAudio
+exportPresentation
 extract
 fill
 fillForm

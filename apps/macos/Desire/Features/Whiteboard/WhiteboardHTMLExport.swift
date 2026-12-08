@@ -41,6 +41,63 @@ enum WhiteboardHTMLExport {
         return out
     }
 
+    /// mindmap 缩进文本 → 嵌套列表（两空格一级，`- ` 前缀可省）。
+    static func mindmapHTML(_ content: String) -> String {
+        final class Node {
+            let text: String
+            var children: [Node] = []
+            init(_ text: String) { self.text = text }
+        }
+        var roots: [Node] = []
+        var stack: [(indent: Int, node: Node)] = []
+        for raw in content.components(separatedBy: "\n") {
+            let trimmed = raw.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.isEmpty else { continue }
+            var text = trimmed
+            if text.hasPrefix("- ") { text = String(text.dropFirst(2)) }
+            let indent = raw.prefix { $0 == " " }.count / 2
+            let node = Node(text)
+            while let last = stack.last, indent <= last.indent { stack.removeLast() }
+            if let parent = stack.last { parent.node.children.append(node) } else { roots.append(node) }
+            stack.append((indent, node))
+        }
+        func render(_ nodes: [Node]) -> String {
+            "<ul>" + nodes.map { node in
+                "<li>\(esc(node.text))\(node.children.isEmpty ? "" : render(node.children))</li>"
+            }.joined() + "</ul>"
+        }
+        return roots.isEmpty ? "" : render(roots)
+    }
+
+    /// flow 节点图 JSON → 节点清单 + 边清单（解析失败退回源码块）。
+    static func flowHTML(_ content: String) -> String {
+        guard let data = content.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let nodes = json["nodes"] as? [[String: Any]], !nodes.isEmpty else {
+            return "<pre class='src'>\(esc(content))</pre>"
+        }
+        var labels: [String: String] = [:]
+        var nodeItems = ""
+        for node in nodes {
+            let id = (node["id"] as? String) ?? ""
+            let label = (node["label"] as? String) ?? id
+            if !id.isEmpty { labels[id] = label }
+            let shape = (node["shape"] as? String) ?? "process"
+            nodeItems += "<li><span class='flow-shape'>\(esc(shape))</span>\(esc(label))</li>"
+        }
+        var edges = ""
+        for edge in (json["edges"] as? [[String: Any]] ?? []) {
+            let from = labels[(edge["from"] as? String) ?? ""] ?? (edge["from"] as? String) ?? "?"
+            let to = labels[(edge["to"] as? String) ?? ""] ?? (edge["to"] as? String) ?? "?"
+            let label = (edge["label"] as? String).map { " <em>\(esc($0))</em>" } ?? ""
+            edges += "<li>\(esc(from)) → \(esc(to))\(label)</li>"
+        }
+        let direction = (json["direction"] as? String) ?? "LR"
+        return "<div class='flow'><p class='flow-dir'>\(esc(direction))</p>"
+            + "<ul class='flow-nodes'>\(nodeItems)</ul>"
+            + (edges.isEmpty ? "" : "<ul class='flow-edges'>\(edges)</ul>") + "</div>"
+    }
+
     /// 单块 → HTML 片段。
     static func blockHTML(_ block: WhiteboardBlock) -> String {
         var out = "<section class='block'>"
@@ -56,6 +113,10 @@ enum WhiteboardHTMLExport {
             out += markdownTableHTML(block.content)
         case WhiteboardBlock.Kind.image:
             out += "<img src='\(block.content)' alt='board image'>"
+        case WhiteboardBlock.Kind.flow:
+            out += flowHTML(block.content)
+        case WhiteboardBlock.Kind.mindmap:
+            out += mindmapHTML(block.content)
         default: // note
             out += "<p class='note'>\(esc(block.content))</p>"
         }
@@ -93,6 +154,12 @@ enum WhiteboardHTMLExport {
           table { border-collapse: collapse; width: 100%; font-size: 13px; }
           th, td { border: 1px solid #d8cfba; padding: 4px 8px; text-align: left; }
           th { background: #eee7d7; }
+          .flow-dir { font-size: 10px; letter-spacing: 1px; color: #8a7f6f; margin: 0 0 6px; }
+          .flow-nodes, .flow-edges { margin: 0 0 8px; padding-left: 18px; font-size: 13px; }
+          .flow-shape { display: inline-block; font-size: 9px; text-transform: uppercase;
+                        background: #eee7d7; border-radius: 3px; padding: 0 4px; margin-right: 6px; }
+          .flow-edges em { color: #8a7f6f; font-style: normal; font-size: 11px; }
+          ul ul { margin: 4px 0 4px 6px; }
           .empty { color: #8a7f6f; }
         </style>
         </head><body>

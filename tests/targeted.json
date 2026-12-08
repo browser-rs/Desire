@@ -642,6 +642,18 @@
         }
       ]
     },
+    "pptx-export": {
+      "what": "PPTX 写出（v0.9.3 件 7-2）：桥/工具 outline→pptx→回读、同名不覆盖、白板 mixed board 逐块成页",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/pptx-export-e2e.py"
+          ],
+          "timeout": 420
+        }
+      ]
+    },
     "dataset-diff": {
       "what": "数据集快照差异（v0.9.3 件 4-1）：命名规格两次采集 → +added/-removed，差异端点与规格管理",
       "checks": [

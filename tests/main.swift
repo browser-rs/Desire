@@ -2432,6 +2432,16 @@ func testWhiteboardSpec() {
     check("白板：HTML image 内联", html.contains("data:image/png;base64,AAAA"))
     check("白板：HTML 空板占位", WhiteboardHTMLExport.document(for: WhiteboardSpec()).contains("白板为空"))
     check("白板：HTML 表格解析", WhiteboardHTMLExport.markdownTableHTML("| a | b |").contains("<th>a</th><th>b</th>"))
+    // flow / mindmap 分支（v0.9.3 件 7-2）：此前都落到 note 段落里显示原始 JSON/文本。
+    let flowHTML = WhiteboardHTMLExport.flowHTML(
+        #"{"direction":"TB","nodes":[{"id":"a","label":"开始","shape":"start"},{"id":"b","label":"审批"}],"edges":[{"from":"a","to":"b","label":"提交"}]}"#)
+    check("白板：flow 节点", flowHTML.contains("开始") && flowHTML.contains("审批"))
+    check("白板：flow 边与方向", flowHTML.contains("开始 → 审批") && flowHTML.contains("提交") && flowHTML.contains(">TB<"))
+    check("白板：flow 解析失败退回源码",
+          WhiteboardHTMLExport.flowHTML("not json").contains("<pre class='src'>not json</pre>"))
+    let mindHTML = WhiteboardHTMLExport.mindmapHTML("主题\n  分支 A\n    叶子\n  分支 B")
+    check("白板：mindmap 嵌套", mindHTML.contains("<li>主题<ul><li>分支 A<ul><li>叶子</li></ul></li><li>分支 B</li></ul></li>"))
+    check("白板：mindmap 空输入", WhiteboardHTMLExport.mindmapHTML(" \n ").isEmpty)
     // markdownExport
     let mdSpec = WhiteboardSpec(title: "导出板", blocks: [
         WhiteboardBlock(type: "mermaid", title: "图", content: "graph TD; A-->B"),
@@ -4663,6 +4673,106 @@ func testDatasetDiff() {
 }
 
 testDatasetDiff()
+
+func testPresentationWriter() {
+    func zipEntries(_ path: String) -> [String] {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
+        process.arguments = ["-Z1", path]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        try? process.run()
+        process.waitUntilExit()
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        return String(decoding: data, as: UTF8.self)
+            .split(separator: "\n").map(String.init)
+    }
+    // 1x1 PNG（透明）。
+    guard let png = Data(base64Encoded:
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+    else { check("pptx：PNG 夹具", false); return }
+    let deck = PresentationDeck(title: "季度汇报", slides: [
+        PresentationDeck.Slide(
+            title: "概览",
+            bullets: [.init(level: 0, text: "收入 +12%"),
+                      .init(level: 1, text: "新客 300")],
+            notes: ["讲收入", "再讲新客"],
+            imageData: nil, imageExtension: nil, imageWidth: nil, imageHeight: nil),
+        PresentationDeck.Slide(
+            title: "趋势图", bullets: [], notes: [],
+            imageData: png, imageExtension: "png", imageWidth: 1, imageHeight: 1),
+    ])
+    let tmp = FileManager.default.temporaryDirectory
+        .appendingPathComponent("pptx-writer-\(UUID().uuidString).pptx")
+    defer { try? FileManager.default.removeItem(at: tmp) }
+    guard PresentationWriter.write(deck, to: tmp) else {
+        check("pptx：写出失败", false)
+        return
+    }
+    let entries = zipEntries(tmp.path)
+    check("pptx：包内有 presentation", entries.contains("ppt/presentation.xml"))
+    check("pptx：包内有 2 页", entries.contains("ppt/slides/slide1.xml")
+          && entries.contains("ppt/slides/slide2.xml"))
+    check("pptx：包内有备注页", entries.contains("ppt/notesSlides/notesSlide1.xml"))
+    check("pptx：包内有图片", entries.contains("ppt/media/image1.png"))
+    check("pptx：包内有 master/layout/theme",
+          entries.contains("ppt/slideMasters/slideMaster1.xml")
+          && entries.contains("ppt/slideLayouts/slideLayout1.xml")
+          && entries.contains("ppt/theme/theme1.xml")
+          && entries.contains("ppt/notesMasters/notesMaster1.xml"))
+
+    switch PresentationReader.read(url: tmp, includeNotes: true) {
+    case .failure(let error):
+        check("pptx：reader 回读失败 — \(error.message)", false)
+    case .success(let document):
+        check("pptx：文档标题", document.title == "季度汇报")
+        check("pptx：页数", document.slides.count == 2)
+        check("pptx：第一页标题", document.slides.first?.title == "概览")
+        check("pptx：要点文本",
+              document.slides.first?.bullets.map(\.text) == ["收入 +12%", "新客 300"])
+        check("pptx：要点层级",
+              document.slides.first?.bullets.map(\.level) == [0, 1])
+        check("pptx：备注", document.slides.first?.notes == ["讲收入", "再讲新客"])
+        check("pptx：图片页标题", document.slides.last?.title == "趋势图")
+    }
+    // 图片画框：1x1 图按最大边等比缩放到画布内。
+    let frame = PresentationWriter.imageFrame(width: 1920, height: 1080)
+    check("pptx：图片画框保比例", frame.cx > 0 && frame.cy > 0
+          && Double(frame.cx) / Double(frame.cy) > 1.7
+          && Double(frame.cx) / Double(frame.cy) < 1.8)
+    let noSize = PresentationWriter.imageFrame(width: nil, height: nil)
+    check("pptx：无尺寸用满区域", noSize.cx == PresentationWriter.slideWidth - 838_200 * 2)
+
+    // outline 解析：标题 / 页序 / 层级 / 备注 / 容错。
+    let outline = """
+    # 年度复盘
+    开场白
+
+    ## 收入
+    - 增长 12%
+      - 新客贡献 300
+    1. 复购率 41%
+    > 先讲增长
+    Notes: 再讲结构
+
+    ## 风险
+    - 供应链
+    ## 下一步
+    - 扩招
+    """
+    let parsed = PresentationDeck.fromMarkdownOutline(outline)
+    check("pptx outline：deck 标题", parsed.title == "年度复盘")
+    check("pptx outline：页数", parsed.slides.count == 4)
+    check("pptx outline：开场页", parsed.slides.first?.bullets.first?.text == "开场白")
+    check("pptx outline：页序", parsed.slides.map(\.title) == ["", "收入", "风险", "下一步"])
+    check("pptx outline：要点层级",
+          parsed.slides[1].bullets.map { "\($0.level):\($0.text)" }
+          == ["0:增长 12%", "1:新客贡献 300", "0:复购率 41%"])
+    check("pptx outline：备注收集", parsed.slides[1].notes == ["先讲增长", "再讲结构"])
+    check("pptx outline：空 outline", PresentationDeck.fromMarkdownOutline("").slides.isEmpty)
+}
+
+testPresentationWriter()
 
 func testArtifactPaths() {
     let receipt = "pdf → md (123 chars) → /Users/ming/work/report.md\nAlso wrote /tmp/x.temp.pdf"

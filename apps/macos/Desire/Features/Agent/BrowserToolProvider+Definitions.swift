@@ -1694,6 +1694,15 @@ extension BrowserToolProvider {
                 ], required: ["path"])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "exportPresentation",
+                description: "Write a real PowerPoint .pptx from a Markdown outline (title, bullets, speaker notes). Outline: '# Deck title' (first line, optional), '## Slide title' starts each slide, '- bullet' lines (2-space indent = sub-level), '> note' or 'Notes: …' for speaker notes. Minimal OOXML subset: no theme editing or animations; image pages come from the whiteboard export. Refuses to overwrite an existing file.",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "outline": AgentJSONSchemaValue(type: "string", description: "Markdown outline (# deck title, ## slides, - bullets, > notes)"),
+                    "path": AgentJSONSchemaValue(type: "string", description: "Output path (.pptx; must not already exist)"),
+                    "title": AgentJSONSchemaValue(type: "string", description: "Fallback deck title when the outline has no '# ' heading"),
+                ], required: ["outline", "path"])
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
         name: "exportDocument",
         description: "Produce a real office document from text/Markdown/HTML content: docx (Word), rtf or html. Use for deliverables — weekly reports, meeting notes, research write-ups. Writes to the whitelisted path (workspace-relative OK). Markdown headings and lists are preserved as document structure.",
         parameters: AgentJSONSchema(type: "object", properties: [

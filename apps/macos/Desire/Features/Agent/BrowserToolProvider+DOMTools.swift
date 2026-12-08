@@ -3664,6 +3664,34 @@ extension BrowserToolProvider {
                 return "Exported \(format) → \(dest.path)"
             }
 
+        case "exportPresentation":
+            // 最小 PPTX 写出（v0.9.3 件 7-2）：Markdown outline → .pptx。
+            guard let outline = args["outline"] as? String, !outline.isEmpty else {
+                return Self.fail("Missing outline (use '# deck title' / '## slide title' / '- bullet' / '> note')")
+            }
+            guard let outPath = args["path"] as? String, !outPath.isEmpty else { return Self.fail("Missing path") }
+            let deck = PresentationDeck.fromMarkdownOutline(outline,
+                                                           title: (args["title"] as? String) ?? "")
+            guard !deck.slides.isEmpty else {
+                return Self.fail("Outline produced no slides — add '## Slide title' headings")
+            }
+            switch AgentWorkspace.shared.resolve(outPath, write: true) {
+            case .denied(let reason):
+                return reason
+            case .granted(let dest):
+                guard dest.pathExtension.lowercased() == "pptx" else {
+                    return Self.fail("path must end with .pptx")
+                }
+                guard !FileManager.default.fileExists(atPath: dest.path) else {
+                    return Self.fail("\(dest.path) already exists — choose a new file name")
+                }
+                guard PresentationWriter.write(deck, to: dest) else {
+                    return Self.fail("pptx write failed (check the destination folder is writable)")
+                }
+                RecentLocalFiles.record(url: dest)
+                return "Exported \(deck.slides.count) slide(s) → \(dest.path)"
+            }
+
         case "zipFiles":
             // 压缩创建（v0.8.13 基础件 8）：白名单内多路径 → 单 zip（ditto -c -k）。
             guard let paths = args["paths"] as? [String], !paths.isEmpty else { return Self.fail("Missing paths") }

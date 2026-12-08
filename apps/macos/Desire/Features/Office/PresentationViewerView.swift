@@ -81,6 +81,10 @@ struct PresentationViewerView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .disabled(document == nil)
+            Button(String(localized: "Export PPTX…")) { exportPPTX() }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(document == nil || exporting)
             Button(String(localized: "Export PDF…")) { exportPDF() }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
@@ -204,6 +208,22 @@ struct PresentationViewerView: View {
             flash(String(localized: "Export failed: \(error.localizedDescription)"))
         }
         _ = document
+    }
+
+    private func exportPPTX() {
+        guard let document else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = fileURL.deletingPathExtension().lastPathComponent + ".pptx"
+        if let type = UTType(filenameExtension: "pptx") { panel.allowedContentTypes = [type] }
+        guard panel.runModal() == .OK, let dest = panel.url else { return }
+        let deck = PresentationDeck.from(slides: document.slides, title: document.title)
+        exporting = true
+        Task { @MainActor in
+            let ok = await Task.detached { PresentationWriter.write(deck, to: dest) }.value
+            exporting = false
+            flash(ok ? String(localized: "Exported → \(dest.lastPathComponent)")
+                     : String(localized: "PPTX export failed"))
+        }
     }
 
     private func exportPDF() {

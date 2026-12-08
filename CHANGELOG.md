@@ -4,6 +4,8 @@
 - The table viewer exports every worksheet at once, and the agent's editDocument tool can now edit .xlsx cells (first sheet, value level) — other sheets, formulas and styles stay intact; .tsv edits keep tab delimiters.
 - VideoPro can smart-cut a clip from its subtitle cues: silence gaps around the speech are removed with lead-in/out, subtitle and audio clips on every track shift with the cut, and the whole pass is one undo step (clip context menu "Smart Cut (subtitles)", `smartcut` command and bridge action).
 - Named dataset collections now report what changed since the previous snapshot (+added/−removed) in the scheduled-task receipt and notification, `GET /dataset/diff`, and bridge-managed named specs (`/dataset/specs`); row reordering is not counted as a change.
+- PowerPoint export now works end to end: the agent's exportPresentation tool, the presentation viewer's "Export PPTX…" and whiteboard → PPTX all write a real .pptx (deck title, multi-level bullets, speaker notes, and one image page per diagram block). The writer covers a minimal OOXML subset — no theme editing or animations — refuses to overwrite an existing file, and round-trips through the built-in reader.
+
 
 
 
@@ -11,6 +13,8 @@
 
 - Saving an .xlsx from the table viewer no longer writes CSV bytes into the workbook: CSV/TSV/XLSX each save in their own format, sheet switches keep unsaved edits, and an xlsx save replaces only the edited sheets (untouched sheets keep their formulas and styles, with a .bak snapshot first).
 - Queued downloads keep their "waiting for slot" state across a relaunch instead of coming back as user-paused rows that Resume All could start past the concurrency limit; the queue marker is persisted as soon as a download is parked.
+- Whiteboard HTML export renders flow and mindmap blocks as a node/edge list and a nested outline instead of dumping raw JSON or indented text into a paragraph.
+
 
 
 

@@ -566,6 +566,7 @@ final class AutomationServer {
         ep("POST", "/json/format", "Format/minify/sort/validate JSON text with the built-in JSON engine (same code path as the viewer and formatJSON tool)", params: ["text:string", "indent?:2|4", "sortKeys?:bool", "minify?:bool", "jsonl?:bool"], example: #"-d '{"text":"{\"a\":1}","sortKeys":true}'"#)
         ep("POST", "/json/validate", "Validate JSON/JSONL text; returns line/column on failure", params: ["text:string", "jsonl?:bool"], example: #"-d '{"text":"{\"a\":}"}'"#)
         ep("POST", "/documents/presentation", "Read a .pptx into a Markdown outline (slides, bullets, notes) — same reader as the presentation viewer", params: ["path:string", "maxSlides?:int", "notes?:bool"], example: #"-d '{"path":"/tmp/deck.pptx"}'"#)
+        ep("POST", "/documents/presentation/export", "Write a minimal .pptx from a Markdown outline (# deck title / ## slide title / - bullet / > note) — same writer as the exportPresentation tool; refuses to overwrite", params: ["outline:string", "path:string", "title?:string"], example: #"-d '{"outline":"概览\n- 要点","path":"/tmp/deck.pptx"}'"#)
         ep("POST", "/reading-list/summarize", "Batch-summarize saved pages in the background (readURL + bypass model call; summaries land on the items)", params: ["limit?:int", "force?:bool", "urls?:[string]"], example: #"-d '{"limit":5}'"#)
         ep("GET", "/system/integrations", "OS integration permission state (reminders / calendar: granted|denied|restricted|notDetermined) — read-only, never prompts", example: "…/system/integrations")
         ep("GET", "/speech", "Text-to-speech state (speaking/paused) — reader TTS, also driven by the readAloud tool", example: "…/speech")
@@ -994,7 +995,7 @@ final class AutomationServer {
         ep("POST", "/dpp/mode", "Set the DPP event automation mode for a host", params: ["host:string", "mode:string(off|draft|auto)"], example: #"-d '{"host":"example.com","mode":"draft"}'"#)
         ep("GET", "/whiteboard", "Current conversation's whiteboard blocks (type/title/contentLength/200-char preview; ?conversationId= override; ?format=readout|markdown|png — png returns the share-card image as base64)", example: "…/whiteboard")
         ep("POST", "/whiteboard", "Drive the whiteboard: action=render (replace) | append | insert (with index) | clear | get (read back) | undo/redo | edit/delete/move (single block by 1-based index) | comment/comment-resolve/comment-delete (v0.7.24); blocks = [{type: mermaid|chart|note|table|image, title?, content}]", params: ["action?:string", "title?:string", "blocks?:array", "index?:int", "includeContent?:bool (get 时带完整内容与 sha256)", "delta?:int", "content?:any", "text?:string (comment)", "blockIndex?:int (comment target, 1-based; omit = whole board)", "commentId?:string", "conversationId?:string"], example: #"-d '{"action":"append","blocks":[{"type":"note","title":"备注","content":"hi"}]}'"#)
-        ep("POST", "/whiteboard/export", "Export the current conversation's whiteboard as PNG files (v0.8.91 item 10): whole board (share card) or one file per block — the same files the Send To menu uses", params: ["format:png", "perBlock?:bool", "width?:int (default 1280)", "dir?:string (default Downloads)", "conversationId?:string"], example: #"-d '{"format":"png","perBlock":true,"dir":"/tmp"}'"#)
+        ep("POST", "/whiteboard/export", "Export the current conversation's whiteboard as PNG files or a minimal PPTX (format=pptx: note/table → text slides, diagrams → one image slide per block): whole board (share card) or one file per block — the same files the Send To menu uses", params: ["format:png|pptx", "perBlock?:bool", "width?:int (default 1280)", "dir?:string (default Downloads)", "conversationId?:string"], example: #"-d '{"format":"png","perBlock":true,"dir":"/tmp"}'"#)
         ep("POST", "/creative/handoff", "Creative handoff (v0.8.91 item 10) — the same code path as the Send To menus: send an image file / the clipboard image / the current whiteboard to the image editor, the whiteboard, VideoPro or a pin", params: ["source:file|clipboard|whiteboard", "destination:imagePro|whiteboard|videoPro|pin|phone", "path?:string (source=file)", "url?:string (http(s) address — enables phone)", "title?:string", "mode?:whole|perBlock (whiteboard → VideoPro)", "motion?:bool (default true)", "dir?:string"], example: #"-d '{"source":"file","path":"/tmp/a.png","destination":"pin"}'"#)
         ep("GET", "/dpp/config", "Agent-side DPP config (enabled / promptHints / defaultEventMode / siteModes)", example: "…/dpp/config")
         ep("POST", "/dpp/config", "Set agent-side DPP config (omit fields to keep)", params: ["enabled?:bool", "promptHints?:bool", "defaultEventMode?:string(off|draft|auto)"], example: #"-d '{"enabled":true,"defaultEventMode":"auto"}'"#)
@@ -3433,6 +3434,8 @@ case ("GET", "/state"):
                 return try Self.json(Self.jsonValidate(body))
             case ("POST", "/documents/presentation"):
                 return try Self.json(Self.readPresentationEndpoint(body))
+            case ("POST", "/documents/presentation/export"):
+                return try Self.json(Self.exportPresentationEndpoint(body))
             case ("GET", "/workspaces"):
                 return try Self.json(Self.workspacesList())
             case ("POST", "/inbox/dismiss"):
@@ -7037,12 +7040,28 @@ case ("GET", "/agent/messages"):
     }
 
     private static func whiteboardExport(body: [String: Any]) async -> [String: Any] {
-        guard (Self.string(body, "format") ?? "png").lowercased() == "png" else {
-            return ["error": "format must be png"]
+        let format = (Self.string(body, "format") ?? "png").lowercased()
+        let board = handoffBoard(body)
+        if format == "pptx" {
+            // 白板 → 可编辑演示稿（v0.9.3 件 7-2），与面板导出同一 writer。
+            guard !board.blocks.isEmpty else { return ["error": "whiteboard is empty"] }
+            let deck = await WhiteboardPPTXExport.deck(board: board)
+            let dir = handoffDirectory(body) ?? StorageRoot.requiredDownloadsDirectory
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let stamp = ISO8601DateFormatter().string(from: Date())
+                .replacingOccurrences(of: ":", with: "-")
+            let url = dir.appendingPathComponent("白板-\(stamp).pptx")
+            guard PresentationWriter.write(deck, to: url) else { return ["error": "pptx write failed"] }
+            return ["ok": true, "format": "pptx", "folder": dir.path,
+                    "count": 1, "slides": deck.slides.count,
+                    "files": [["index": 1, "path": url.path, "name": url.lastPathComponent,
+                               "block": "board"]]]
+        }
+        guard format == "png" else {
+            return ["error": "format must be png | pptx"]
         }
         let perBlock = (body["perBlock"] as? NSNumber)?.boolValue ?? false
         let width = CGFloat((body["width"] as? NSNumber)?.doubleValue ?? 1280)
-        let board = handoffBoard(body)
         do {
             let files = try await CreativeHandoffActions.exportBoardPNGs(
                 board: board, width: width, perBlock: perBlock, directory: handoffDirectory(body))
@@ -10626,6 +10645,33 @@ case ("GET", "/agent/messages"):
                     "slides": document.slides.count,
                     "markdown": String(markdown.prefix(40_000))]
         }
+    }
+
+    /// `POST /documents/presentation/export`：Markdown outline → .pptx（件 7-2）。
+    private static func exportPresentationEndpoint(_ body: [String: Any]) throws -> [String: Any] {
+        guard let outline = Self.string(body, "outline"), !outline.isEmpty else {
+            return ["ok": false, "error": "outline required"]
+        }
+        guard let path = Self.string(body, "path"), !path.isEmpty else {
+            return ["ok": false, "error": "path required"]
+        }
+        let deck = PresentationDeck.fromMarkdownOutline(outline, title: Self.string(body, "title") ?? "")
+        guard !deck.slides.isEmpty else {
+            return ["ok": false, "error": "outline produced no slides (add '## Slide title')"]
+        }
+        let url = URL(fileURLWithPath: path)
+        guard url.pathExtension.lowercased() == "pptx" else {
+            return ["ok": false, "error": "path must end with .pptx"]
+        }
+        guard !FileManager.default.fileExists(atPath: url.path) else {
+            return ["ok": false, "error": "destination exists — choose a new path"]
+        }
+        guard PresentationWriter.write(deck, to: url) else {
+            return ["ok": false, "error": "pptx write failed"]
+        }
+        RecentLocalFiles.record(url: url)
+        return ["ok": true, "path": url.path, "slides": deck.slides.count,
+                "bytes": (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0]
     }
 
     private static func readingList() throws -> [String: Any] {

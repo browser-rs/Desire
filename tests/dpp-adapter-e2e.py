@@ -147,6 +147,19 @@ def main():
             ok("往返：重新导入记下来源", installed.get("sourceURL", "").endswith(
                 os.path.basename(export_path)) and "installedAt" in installed)
 
+        # 更新检查（v0.9.3 可选轨道 ①）：文件来源不是 http(s) → 如实失败；
+        # 更新端点要求 HTTPS，file:// 来源必须被拒（供应链校验，不静默安装）。
+        update_check = br(base, "POST", "/dpp/adapters/check-update", {"name": name})
+        result = (update_check.get("results") or [{}])[0]
+        ok("更新检查：非 http(s) 来源如实失败",
+           result.get("status") == "failed"
+           and ("source" in (result.get("message") or "").lower()
+                or "来源" in (result.get("message") or "")),
+           str(update_check))
+        update = br(base, "POST", "/dpp/adapters/update", {"name": name})
+        ok("更新安装：非 HTTPS 来源被拒",
+           "error" in update and "https" in (update.get("error") or "").lower(), str(update))
+
         snapshot = br(base, "GET", "/panel/snapshot?name=dppstudio", timeout=60)
         path = snapshot.get("path") or ""
         ok("Studio 快照拍出下载规则表单",

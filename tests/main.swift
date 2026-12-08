@@ -2145,6 +2145,27 @@ func testDPPAdapter() {
         DPPAdapter(name: "alpha", hosts: ["x.com"], pathPrefixes: [], protocolBody: DesireProtocol(), notes: ""),
     ]
     check("adapter：同 host 择名字典序最小", candidates.min { $0.name < $1.name }?.name == "alpha")
+
+    // 更新检查（v0.9.3 可选轨道 ①）：SHA-256 比较规范化 JSON。
+    var installed = a
+    installed.installedAt = Date()
+    installed.verifiedAt = Date()
+    installed.sourceURL = "https://example.com/adapter.json"
+    check("adapter 更新：摘要忽略安装/核对/来源字段",
+          DPPAdapterUpdateCore.digest(a) == DPPAdapterUpdateCore.digest(installed))
+    check("adapter 更新：同内容无更新",
+          !DPPAdapterUpdateCore.hasUpdate(local: installed, remote: a))
+    var changed = DPPAdapterUpdateCore.normalized(a)
+    changed.notes = "renamed selectors"
+    check("adapter 更新：内容变化报更新",
+          DPPAdapterUpdateCore.hasUpdate(local: installed, remote: changed))
+    var changedHosts = DPPAdapterUpdateCore.normalized(a)
+    changedHosts.hosts = ["other.example"]
+    check("adapter 更新：hosts 变化报更新",
+          DPPAdapterUpdateCore.hasUpdate(local: installed, remote: changedHosts))
+    check("adapter 更新：摘要稳定非空",
+          DPPAdapterUpdateCore.digest(a).count == 64
+          && DPPAdapterUpdateCore.digest(a) == DPPAdapterUpdateCore.digest(a))
 }
 testDPPAdapter()
 

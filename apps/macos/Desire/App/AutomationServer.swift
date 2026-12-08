@@ -1003,6 +1003,8 @@ final class AutomationServer {
         ep("POST", "/dpp/context-toggle", "Disable/enable site-authored context injection for a host (design review #6)", params: ["host:string", "disabled?:bool"], example: #"-d '{"host":"example.com","disabled":true}'"#)
         ep("GET", "/dpp/adapters", "Third-party DPP adapter packages (list + enabled + loadErrors)", example: "…/dpp/adapters")
         ep("POST", "/dpp/adapters/verify", "Live-verify adapter packs against open matching tabs — reports per-view element counts (rot detection, design review #8)", example: "-d '{}'")
+        ep("POST", "/dpp/adapters/check-update", "Re-download each adapter's recorded sourceURL and compare the package by SHA-256 of its normalized JSON (hosts/path prefixes/protocol body/download rules)", params: ["name?:string (omit = all adapters)"], example: "-d '{}'")
+        ep("POST", "/dpp/adapters/update", "Install the latest package from an adapter's recorded HTTPS source (same store as /dpp/adapters/install; enable state is preserved)", params: ["name:string"], example: #"-d '{"name":"juejin"}'"#)
         ep("POST", "/dpp/adapters/import", "Import an adapter JSON file by absolute path (same-name = overwrite)", params: ["path:string"], example: #"-d '{"path":"/tmp/juejin.json"}'"#)
         ep("POST", "/dpp/adapters/draft", "Validate and save a DPP adapter as a DISABLED draft (ops/1 safety contract enforced); enabled=true enables it immediately", params: ["name:string", "hosts:[string]", "pathPrefixes?:[string]", "notes?:string", "protocolBody:object", "enabled?:bool"], example: #"-d '{"name":"demo-ops","hosts":["example.com"],"protocolBody":{"profile":"ops","views":{}},"enabled":false}'"#)
         ep("POST", "/dpp/adapters/install", "Install an adapter JSON from an http(s) URL (community distribution)", params: ["url:string"], example: #"-d '{"url":"https://…/juejin.json"}'"#)
@@ -2529,6 +2531,34 @@ case ("GET", "/state"):
                 } catch {
                     return try Self.json(["error": error.localizedDescription])
                 }
+            case ("POST", "/dpp/adapters/update"):
+                // 显式更新（HTTPS-only，与 install 同一落盘路径；启用态不变）。
+                guard let name = Self.string(body, "name"), !name.isEmpty,
+                      let adapter = DPPAdapterStore.shared.adapters.first(where: {
+                          $0.name.caseInsensitiveCompare(name) == .orderedSame
+                      }), let source = adapter.sourceURL, !source.isEmpty else {
+                    return try Self.json(["error": "no adapter with a recorded source URL"])
+                }
+                do {
+                    let installed = try await DPPAdapterStore.shared.installFromURL(source)
+                    return try Self.json(["ok": true, "name": installed.name,
+                                          "enabled": DPPAdapterStore.shared.isEnabled(installed)])
+                } catch {
+                    return try Self.json(["error": error.localizedDescription])
+                }
+            case ("POST", "/dpp/adapters/check-update"):
+                // 更新检查（v0.9.3 可选轨道 ①）：按 sourceURL 重新下载并比较包体。
+                let wanted = Self.string(body, "name")
+                var results: [[String: Any]] = []
+                for adapter in DPPAdapterStore.shared.adapters {
+                    if let wanted, !wanted.isEmpty,
+                       adapter.name.caseInsensitiveCompare(wanted) != .orderedSame { continue }
+                    let result = await DPPAdapterUpdateChecker.check(adapter)
+                    results.append(["name": result.name,
+                                    "status": result.status.rawValue,
+                                    "message": result.message])
+                }
+                return try Self.json(["ok": true, "results": results])
             case ("POST", "/dpp/adapters/verify"):
                 // 存活度核对（设计评审 #8 补全；v0.9.0 件 9 起与设置页"验证"按钮
                 // 共用 DPPAdapterVerifier）：对每个启用的适配包，找当前打开的

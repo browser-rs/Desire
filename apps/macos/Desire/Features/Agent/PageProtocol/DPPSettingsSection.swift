@@ -19,6 +19,10 @@ struct DPPSettingsSection: View {
     @State private var verifyReports: [String: DPPAdapterVerifier.Report] = [:]
     @State private var verifyShown: String?
     @State private var verifying: String?
+    /// 适配器更新检查（v0.9.3 可选轨道 ①）。
+    @State private var updateReports: [String: DPPAdapterUpdateChecker.Result] = [:]
+    @State private var updateShown: String?
+    @State private var updating: String?
     /// 逐动作放行清单（v0.9.2 件 13）：设置页可查/可吊销。
     @State private var actionApprovalRules: [DPPActionApprovals.Rule] = []
 
@@ -313,6 +317,30 @@ struct DPPSettingsSection: View {
                     adapterVerifyReport(adapter.name)
                 }
                 Button {
+                    Task { @MainActor in
+                        updating = adapter.name
+                        let report = await DPPAdapterUpdateChecker.check(adapter)
+                        updateReports[adapter.name] = report
+                        updating = nil
+                        updateShown = adapter.name
+                    }
+                } label: {
+                    Image(systemName: updating == adapter.name
+                          ? "hourglass" : "arrow.triangle.2.circlepath")
+                        .font(.system(size: 12))
+                        .foregroundStyle(updateReports[adapter.name]?.status == .updateAvailable
+                                         ? Color.orange : Color.secondary)
+                }
+                .buttonStyle(.plain)
+                .disabled(updating != nil || adapter.sourceURL == nil)
+                .help(String(localized: "Check the recorded source URL for a newer package"))
+                .popover(isPresented: Binding(
+                    get: { updateShown == adapter.name },
+                    set: { if !$0 { updateShown = nil } }
+                )) {
+                    adapterUpdateReport(adapter)
+                }
+                Button {
                     exportAdapter(adapter)
                 } label: {
                     Image(systemName: "square.and.arrow.up")
@@ -378,6 +406,56 @@ struct DPPSettingsSection: View {
         }
         .padding(10)
         .frame(width: 280)
+    }
+
+    private func adapterUpdateReport(_ adapter: DPPAdapter) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let report = updateReports[adapter.name] {
+                Text(report.status == .upToDate
+                     ? String(localized: "Up to date")
+                     : (report.status == .updateAvailable
+                        ? String(localized: "Update available")
+                        : String(localized: "Check failed")))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(report.status == .updateAvailable ? Color.orange : Color.secondary)
+                Text(report.message)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if report.status == .updateAvailable, let source = adapter.sourceURL,
+                   !source.isEmpty {
+                    Button(String(localized: "Install Update")) {
+                        Task { @MainActor in
+                            updating = adapter.name
+                            do {
+                                let installed = try await DPPAdapterStore.shared.installFromURL(source)
+                                updateReports[adapter.name] = .init(
+                                    name: installed.name, status: .upToDate,
+                                    message: String(localized: "Installed the latest package"))
+                            } catch {
+                                updateReports[adapter.name] = .init(
+                                    name: adapter.name, status: .failed,
+                                    message: error.localizedDescription)
+                            }
+                            updating = nil
+                        }
+                    }
+                    .controlSize(.small)
+                    .disabled(updating != nil)
+                }
+            } else {
+                Text("Checking…").font(.system(size: 11))
+            }
+            if let source = adapter.sourceURL, !source.isEmpty {
+                Text(source)
+                    .font(.system(size: 9, design: .monospaced))
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+        }
+        .padding(10)
+        .frame(width: 300)
     }
 
     /// 导出可分享的包（v0.8.79 批 3）：实测画像与修订史留在本机，包里只有

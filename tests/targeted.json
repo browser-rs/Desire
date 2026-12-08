@@ -701,6 +701,18 @@
           "timeout": 300
         }
       ]
+    },
+    "dpp-adapter": {
+      "what": "DPP 适配包往返与更新检查（可选轨道 ①）：导入/导出脱敏/重导、非 http(s) 来源如实失败、HTTPS-only 更新",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/dpp-adapter-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
     }
   }
 }

@@ -23,7 +23,12 @@
 > **190 首跑（2026-12-09，屏幕已锁定）**：186/191。失败 5 项均为环境：
 > 4 个 EventKit 提醒/日历（`/system/integrations` 两项 `notDetermined`——ad-hoc
 > 重签名后 TCC 要用户点一次）与 MUSCLE12（借前台需解锁）。解锁后复测这 5 项再发版。
-> **最终二进制复跑（2026-12-09）**：同样 186/191、同样 5 项环境失败；其余全部通过。
+> **最终二进制复跑（2026-12-09）**：补上 TCC 授权后 **191/191 全过**。
+> 过程记录：首跑/复跑均为 186/191，5 项为环境（提醒/日历 `notDetermined` +
+> MUSCLE12 锁屏借不到前台）；用户在场后先后点允许提醒、日历，M4/M12 补齐，
+> 随后同一签名上完整 190 得到 191/191。另：本地 ad-hoc 重签必须带工程
+> `Desire.entitlements`（`calendars` + `apple-events`），只加
+> `disable-library-validation` 会让日历被 TCC 直接拒绝且不弹窗。
 > 收尾修复 `85d222ce`：表单审查改为非模态 NSWindow（SwiftUI 模态 sheet 会让
 > AppKit 在 terminate 前直接拒绝退出），预览开着时 ⌘Q/桥退出的挂起已消除。
 

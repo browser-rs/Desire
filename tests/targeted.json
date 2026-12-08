@@ -792,6 +792,18 @@
           "timeout": 300
         }
       ]
+    },
+    "docx-edit": {
+      "what": "docx 段落编辑（v0.9.4 件 7-1）：文字替换、首 run 格式/表格/图片保留、只读段落跳过、.bak",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/docx-edit-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

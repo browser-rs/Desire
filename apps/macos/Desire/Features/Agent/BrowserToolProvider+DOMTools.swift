@@ -4412,8 +4412,32 @@ extension BrowserToolProvider {
                 return reason
             case .granted(let fileURL):
                 let ext = fileURL.pathExtension.lowercased()
+                // docx 段落纯文本编辑（v0.9.4 件 7-1）：edits = [{paragraph:N,value:""}]，
+                // 1-based 段落序号（含表格单元格）；保留首个 run 的格式，其余原样。
+                if ext == "docx" {
+                    let paragraphEdits = edits.compactMap { edit -> (paragraph: Int, text: String)? in
+                        guard let paragraph = edit["paragraph"] as? Int,
+                              let text = edit["value"] as? String else { return nil }
+                        return (paragraph, text)
+                    }
+                    guard !paragraphEdits.isEmpty else {
+                        return Self.fail("docx edits need [{paragraph: N, value: \"...\"}] — use readDocument to list paragraph indexes first")
+                    }
+                    let fm = FileManager.default
+                    let backup = fileURL.deletingPathExtension()
+                        .appendingPathExtension("docx.bak")
+                    try? fm.removeItem(at: backup)
+                    try? fm.copyItem(at: fileURL, to: backup)
+                    guard let applied = DocxTextPatcher.update(file: fileURL, edits: paragraphEdits) else {
+                        return Self.fail("Could not update this .docx in place (unknown layout); nothing changed")
+                    }
+                    let skipped = paragraphEdits.count - applied
+                    return "Edited \(applied) paragraph(s) → \(fileURL.path)"
+                        + (skipped > 0 ? " (skipped \(skipped): out of range, content control, field or tracked change)" : "")
+                        + " · backup: .docx.bak"
+                }
                 guard BrowsingActions.tableExtensions.contains(ext) else {
-                    return Self.fail("\(ext) is read-only for editDocument (only .csv/.tsv/.xlsx cells are writable)")
+                    return Self.fail("\(ext) is read-only for editDocument (writable: .docx paragraphs, .csv/.tsv/.xlsx cells)")
                 }
                 // v0.9.3：.xlsx 也支持值级单元格编辑（第一个工作表）；
                 // 只替换该表 XML，其余工作表/公式/样式原样保留。

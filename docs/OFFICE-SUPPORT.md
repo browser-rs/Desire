@@ -6,7 +6,7 @@
 | 类型 | 直接查看 | 编辑 | 转换 / 导出 | Agent 工具 |
 |---|---|---|---|---|
 | PDF | PDF 工作台（大纲/缩略图/批注/搜索/表单） | 批注 + 文本表单字段（勾选/单选/签名只读） | → md/txt/docx/rtf/html | readPdf / pdfPageScreenshot / mergePDFs / splitPDF |
-| Word .docx/.doc | 文档查看器（textutil 保结构） | 只读（可导出 CSV 表格数据） | → pdf | readDocument / convertDocument |
+| Word .docx/.doc | 文档查看器（textutil 保结构） | **.docx 段落纯文本编辑**（查看器「编辑段落」/ editDocument；保留首个 run 格式，内容控件/域/修订段落跳过，写 .bak）；`.doc` 只读 | → pdf | readDocument / editDocument / convertDocument |
 | RTF / ODT / HTML | 文档查看器 | 只读 | → pdf | readDocument |
 | PowerPoint .pptx | 演示文稿查看器（标题/要点/备注） | 只读 | → md/txt/html/docx/rtf/pdf | readPresentation |
 | 表格 .xlsx/.csv/.tsv | 表格查看器（多工作表/排序/筛选/编辑） | 查看器内可改缓存值；**保存 .xlsx 当前会把文件写坏（v0.9.3 P0 修复，先留 .bak）**；Agent 编辑只支持 csv/tsv | → md/csv/tsv/xlsx（值级、单表） | readSpreadsheet / editDocument / tableExport |

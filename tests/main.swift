@@ -4624,6 +4624,37 @@ func testXLSXWriter() {
               .contains("<calcPr fullCalcOnLoad=\"1\"/>"))
 }
 
+func testDocxParagraphCore() {
+    let xml = """
+    <w:document xmlns:w="w"><w:body>\
+    <w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Hello </w:t></w:r><w:r><w:t>World</w:t></w:r></w:p>\
+    <w:p><w:r><w:t>Second &amp; more</w:t></w:r></w:p>\
+    <w:p><w:sdt><w:sdtContent><w:r><w:t>locked</w:t></w:r></w:sdtContent></w:sdt></w:p>\
+    <w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:t>field</w:t></w:r></w:p>\
+    </w:body></w:document>
+    """
+    let parsed = DocxParagraphCore.paragraphs(in: xml)
+    check("docx：段落数", parsed.count == 4)
+    check("docx：多 run 文本拼接", parsed.first?.text == "Hello World")
+    check("docx：实体解码", parsed[1].text == "Second & more")
+    check("docx：内容控件只读", !parsed[2].editable && parsed[2].reason == "content control")
+    check("docx：域只读", !parsed[3].editable && parsed[3].reason == "field")
+    guard let edited = DocxParagraphCore.replacing(xml: xml, index: 1, text: "New <text>") else {
+        check("docx：替换返回 nil", false)
+        return
+    }
+    let after = DocxParagraphCore.paragraphs(in: edited)
+    check("docx：替换后文本", after.first?.text == "New <text>")
+    check("docx：保留首 run 格式", edited.contains("<w:rPr><w:b/></w:rPr>"))
+    check("docx：第二段落未动", after[1].text == "Second & more")
+    check("docx：转义写回", edited.contains("New &lt;text&gt;"))
+    check("docx：只读段落拒绝替换",
+          DocxParagraphCore.replacing(xml: xml, index: 3, text: "x") == nil)
+    check("docx：越界拒绝", DocxParagraphCore.replacing(xml: xml, index: 9, text: "x") == nil)
+}
+
+testDocxParagraphCore()
+
 testXLSXWriter()
 
 func testSmartCut() {

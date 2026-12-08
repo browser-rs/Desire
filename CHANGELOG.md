@@ -11,6 +11,8 @@
 - DPP distribution gets a consistency gate and a generated adapter gallery: a CI job validates every docs/dpp-adapters package (unique names, hosts, desire/1 declarations) and the explicit spec/schema/SDK/website version mapping, while tools/gen-dpp-gallery.py builds website/dpp/adapters/ from the same JSON so the gallery lists each package's hosts, notes and raw install link without manual edits.
 - Deleted conversations go to a 30-day Trash instead of vanishing: history and sidebar delete now soft-delete (live file and compacted archive kept), a Trash sheet lists them with Restore and Delete Permanently/Empty Trash, list/search/semantic sources exclude trashed chats, and startup purges items older than 30 days; bridge adds /conversations/trash|restore|purge while the existing /conversations/delete stays permanent for cleanup.
 - Website Data management is scope-aware: settings can inspect and clear the Default store, a named profile, a container or a web app, and the lock icon's Clear Site Data now targets the current tab's own data store instead of always the Default one, so clearing on a profile/container tab no longer touches the wrong library; the bridge exposes /sitedata and /sitedata/remove with the same scopes.
+- Word .docx files can be edited in place at paragraph level: the document viewer gains an Edit Paragraphs sheet and editDocument accepts {paragraph, value} edits, replacing only the paragraph's text while keeping the first run's formatting and leaving tables, images, headers, fields, content controls and tracked changes untouched; saving writes a .docx.bak and the packaged readDocument reflects the change.
+
 
 
 

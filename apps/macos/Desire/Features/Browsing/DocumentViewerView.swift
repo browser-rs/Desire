@@ -19,6 +19,7 @@ struct DocumentViewerView: View {
     @State private var findCount = 0
     @State private var webViewRef: WKWebView?
     @State private var flashNote: String?
+    @State private var showParagraphEditor = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -49,6 +50,9 @@ struct DocumentViewerView: View {
         }
         .background(Color(nsColor: .controlBackgroundColor))
         .onAppear(perform: load)
+        .sheet(isPresented: $showParagraphEditor) {
+            DocxParagraphEditorView(fileURL: fileURL) { load() }
+        }
     }
 
     private var header: some View {
@@ -65,6 +69,14 @@ struct DocumentViewerView: View {
                 .truncationMode(.middle)
                 .foregroundStyle(.secondary)
             Spacer(minLength: 8)
+            if fileURL.pathExtension.lowercased() == "docx" {
+                Button { showParagraphEditor = true } label: {
+                    Image(systemName: "pencil.line")
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .help(String(localized: "Edit paragraph text (docx)"))
+            }
             // 打印 / 导出 PDF（v0.8.13 基础件 4）。
             Button {
                 if let webView = webViewRef {

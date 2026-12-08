@@ -1875,12 +1875,13 @@ extension BrowserToolProvider {
     )),
     AgentToolDef(type: "function", function: AgentToolFunctionDef(
         name: "editDocument",
-        description: "Edit cells of a local .csv/.tsv/.xlsx file (A1-style cell refs). For .xlsx the FIRST worksheet is edited at value level; other worksheets, formulas and styles are preserved untouched. Writes a .bak snapshot before saving. Rich-text documents are read-only.",
+        description: "Edit a document in place: .docx paragraphs (1-based paragraph index, plain text — the first run's formatting is kept; content controls, fields and tracked changes are skipped), or cells of a local .csv/.tsv/.xlsx file (A1-style refs; for .xlsx the FIRST worksheet is edited at value level and untouched formulas/styles are preserved). Writes a .bak snapshot before saving.",
         parameters: AgentJSONSchema(type: "object", properties: [
             "path": AgentJSONSchemaValue(type: "string", description: "File path (workspace-relative or absolute within the whitelist)"),
-            "edits": AgentJSONSchemaValue(type: "array", description: "Cell edits", items: JSONSchemaItemBox(value: AgentJSONSchemaValue(type: "object", properties: [
-                "cell": AgentJSONSchemaValue(type: "string", description: "A1-style cell reference, e.g. B3"),
-                "value": AgentJSONSchemaValue(type: "string", description: "New cell value (string; numbers as plain digits)"),
+            "edits": AgentJSONSchemaValue(type: "array", description: "Cell edits (csv/tsv/xlsx) or paragraph edits (docx)", items: JSONSchemaItemBox(value: AgentJSONSchemaValue(type: "object", properties: [
+                "cell": AgentJSONSchemaValue(type: "string", description: "A1-style cell reference, e.g. B3 (csv/tsv/xlsx)"),
+                "paragraph": AgentJSONSchemaValue(type: "number", description: "1-based paragraph index from readDocument's paragraph list (docx)"),
+                "value": AgentJSONSchemaValue(type: "string", description: "New cell value (string; numbers as plain digits) or new paragraph text"),
             ]))),
         ], required: ["path", "edits"])
     )),

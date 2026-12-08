@@ -8,6 +8,8 @@ nonisolated enum ProcessTimeout {
     struct Output {
         let status: Int32
         let stderr: String
+        /// 仅 `captureStdout: true` 时非空（小输出用；大输出请重定向到文件）。
+        let stdout: Data
     }
 
     struct Failure: LocalizedError {
@@ -18,12 +20,15 @@ nonisolated enum ProcessTimeout {
     static func run(executable: URL, arguments: [String],
                     timeout: TimeInterval = 30,
                     workingDirectory: URL? = nil,
-                    discardStdout: Bool = false) throws -> Output {
+                    discardStdout: Bool = false,
+                    captureStdout: Bool = false) throws -> Output {
         let process = Process()
         process.executableURL = executable
         process.arguments = arguments
         process.currentDirectoryURL = workingDirectory
         if discardStdout { process.standardOutput = FileHandle.nullDevice }
+        let outPipe = captureStdout ? Pipe() : nil
+        if let outPipe { process.standardOutput = outPipe }
         let errPipe = Pipe()
         process.standardError = errPipe
 
@@ -47,6 +52,7 @@ nonisolated enum ProcessTimeout {
 
         let data = errPipe.fileHandleForReading.readDataToEndOfFile()
         let stderr = String(decoding: data, as: UTF8.self)
-        return Output(status: process.terminationStatus, stderr: stderr)
+        let stdout = outPipe?.fileHandleForReading.readDataToEndOfFile() ?? Data()
+        return Output(status: process.terminationStatus, stderr: stderr, stdout: stdout)
     }
 }

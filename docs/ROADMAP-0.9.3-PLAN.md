@@ -24,7 +24,10 @@
 >
 > **不做**：passkey（Apple 账号未续费）、MCP server 工具面补齐、Remote/iOS 新能力、
 > 插件商店、生成式图像/视频模型（本机扩散 1–2GB，v0.8.86 已拍板否决；本版继续用
-> Vision + Core Image + 端上转写）。
+> Vision + Core Image + 端上转写）。**任何"新增同步域"的候选本版都不做**（DPP 适配器
+> 同步、审批规则同步、定时任务同步）：服务端域白名单只有 19 个
+> （`crates/api/src/modules/sync/sync_model.rs:23-43`），加域要服务端部署，且 DPP
+> 同步在 v0.9.2 已明确顺延。
 
 ---
 
@@ -32,10 +35,10 @@
 
 | # | 主题 | 现状成熟度 | 本版落点 | 下一版候补 |
 |---|---|---|---|---|
-| ① | 浏览器基础 | 高（下载/标签组/隐私/媒体/WebApps 均成体系） | 地址栏候补下拉（唯一明显缺口） | 阅读器 2.0、代理按站规则 |
-| ② | Agent 基础 | 高（304 工具、MCP 双向、记忆/技能/调度/成本） | 审批规则作用域与跨设备一致 | MCP server 工具面、子代理模型档位 |
-| ③ | 融合 | 高（DPP 事件/断点/页面观察/工作流） | DPP 适配器跨设备同步 | 页面协议市场、跨设备页面观察 |
-| ④ | 替人干活 | 高（定时/链/crew/后台作业/研究/内容运营） | 定时任务与任务链跨设备同步 | 长期 mission、跨设备作业视图 |
+| ① | 浏览器基础 | 高（下载/标签组/隐私/媒体/WebApps 均成体系） | 下载队列跨重启（0.9.2 回归面） | 地址栏候补下拉、Site Data 跨档案作用域 |
+| ② | Agent 基础 | 高（304 工具、MCP 双向、记忆/技能/调度/成本） | 跨会话归档检索与读取 | 语义索引补 reading list/eBook、会话回收站 |
+| ③ | 融合 | 高（DPP 事件/断点/页面观察/工作流） | 离屏工作继承 profile/container（账号安全） | 就地改写选区、DPP 适配器更新检查 |
+| ④ | 替人干活 | 高（定时/链/crew/后台作业/研究/内容运营） | 数据集快照差异 | crew 账本与中断续跑、mission 模式 |
 | ⑤ | VideoPro | 专业剪辑 45 动作，**AI 只到转写** | Smart Cut（文本驱动剪辑）+ Auto-reframe | 场景切分、自动调色匹配、多机位 |
 | ⑥ | ImagePro | 专业修图 57 动作，AI 只到 Vision 选区 | 抠图/蒙版工作台 + 大图安全收口 | 对象移除 2.0、持久历史、RAW |
 | ⑦ | 办公 | 查看/转换强，写出弱且有数据 bug | 表格写出 P0 + PPTX 写出/编辑 + Markdown 编辑器 | docx 段落编辑、PDF 签名/扁平化、公式引擎 |
@@ -56,104 +59,108 @@
 
 ## 一、浏览器基础能力
 
-### 1. 地址栏候补下拉（P2）
+### 1. 下载队列跨重启（P1 · 回归修复）
 
-**用户场景**：在地址栏输入半截网址/关键词，期望像 Safari/Chrome 一样看到候选
-（历史、书签、搜索建议、计算器），↑/↓ 选择、Tab 补全、回车打开。
+**用户场景**：并发上限内排着队的下载，重启浏览器后仍在"等待空位"，而不是变成
+"已暂停"被"全部恢复"一次性拉起（绕过 v0.9.2 刚立的并发闸门）。
 
-**现状依据**：`Toolbar` 已经持有 `AddressSuggestionsModel`，回车取第 0 行
-（`Toolbar.swift:506-507`）、↑/↓ 与 Tab 也接了（`:531-543`），但**列表视图没有挂到
-工具栏**——候选只能在看不见的地方被选中；新标签页的搜索框才挂了
-`AddressSuggestionsView`（AGENTS「地址栏没有候选下拉」条目，2026-09-23 修过"选中
-看不见的条目"）。
+**现状依据**：`isQueued` / `isWaitingForWindow` 是**内存态**（`DownloadItem.swift:33-38`
+明确注释不入 `HistoryItem`）；`HistoryItem` 只存 id/文件名/字节/状态/`isPaused`/
+`portableResume`/限速（`DownloadStore.swift:1660-1694`），`toDownloadItem()` 不恢复
+队列标记（`:1713-1726`）。于是重启后排队行变成 `isPaused && !isQueued`：渲染成
+Paused，`Resume All` 把它们当"用户暂停"直接拉起——0.9.2 的"排队≠暂停"在重启后
+失效（`DownloadStore.swift:478-482`）。
 
-**设计契约**：`AddressSuggestionsView` 以 `.popover`/overlay 挂在 `urlBarGroup`
-下方，锚点用已有的 `urlFieldFrame`（全局 frame 已在量，`Toolbar.swift:590-600`）；
-宽度与输入胶囊一致；Esc/失焦关闭；选中行高亮与键盘选择共用 `suggestionModel`。
+**设计契约**：`HistoryItem` 增 optional `isQueued` / `isWaitingForWindow`
+（`decodeIfPresent`，旧 blob 默认 false/nil），`toDownloadItem()` 恢复；启动泵
+（`resumeQueuedIfPossible`）与开窗守卫仍是唯一放行口，恢复的排队行**不得**自动
+批量启动；桥 `/downloads` 的 `queued` 已是 E2E 真值，补 `waitingForWindow`。
 
-**实现拆解**：Toolbar 挂列表视图（不改模型）；行内展示 favicon/标题/URL/来源徽标
-（历史/书签/搜索/计算器）；`onMoveSelection` 已有，补"列表可见"状态与 AX 标签；
-快照 E2E：输入 → 断言候选数 → ↓↓ → 回车 → 断言落到的 URL。
+**验收**：扩展 `download-queue` E2E：上限 1、三个慢夹具下载 → 1 传输 + 2 排队 →
+桥退出 → 同 dataDir 重启 → 仍 1 传输 + 2 行 `queued:true`；`/downloads/resumeAll`
+一次仍只放行 1 个；`download-resume` 不回归。
 
-**验收**：桥/合成输入注入文本 + 方向键，断言最终导航 URL 与候选第 N 行一致；
-输入法组合期不打断；AX 树里候选行可读；190 的地址栏/新标签页块不回归。
-
-**风险**：浮层与 URL 胶囊的层级/裁切（主窗口 ignoresSafeArea 顶部）；用已有
-`urlFieldFrame` 坐标，勿另算。
+**风险**：旧历史解码兼容；数组顺序只保证展示顺序，不当优先级；绝不启动即全放。
 
 ## 二、Agent 基础能力
 
-### 1. 审批规则的作用域与跨设备一致（P2）
+### 1. 跨会话的归档检索与读取（P1）
 
-**用户场景**：常用工具/站点在每台机器上都要重新点一次"始终允许"；或者反过来，
-在某台临时机器上点的"始终允许"不该悄悄跟到自己的主力机。
+**用户场景**：三个月前一段长会话被压缩归档，现在要"上次那个方案在哪"——会话
+列表搜索、`readConversation`、语义检索都应能找到归档里的原话，而不是只说
+"No matches"。
 
-**现状依据**：审批规则是本地 `DiskStore`（`ApprovalPolicyStore.swift:25,110`，
-规则 + 200 条历史），`SyncModels` 的 16+ 域里**没有审批域**；v0.9.2 刚把审批历史
-做成可查面板，但规则本身仍只在本机。已核实会话分支（v0.8.20）、记忆同步
-（`agent_memory`）、自动路由（`.routing`）均存在，不作为候选。
+**现状依据**：当前会话内的查找已含归档（0.9.2 件 4，
+`AgentPanel.swift:944-950`，归档读取 `AgentSessionStore.swift:1087-1093`）；但
+`ConversationStore.search` 与摘要只扫 `conv.messages`、`transcript(id:)` 只遍历活
+消息（`ConversationStore.swift:89-150`）；Agent 工具与桥都走这条路
+（`BrowserToolProvider+PageTools.swift:1267-1287`、`/conversations/search`）；语义
+会话索引也只有最近 200 × 40 条活消息（`SemanticIndexSources.swift:24-59`）。
 
-**设计契约**：规则增加 `scope: thisDevice | allDevices`（默认本机）；`allDevices`
-的规则进入新 sync 域 `agent_approvals`（opt-in、LWW + tombstone，只同步规则不
-同步历史）；设置页/能力页可批量改作用域、导出/导入规则，审批历史标注来源设备；
-桥 `/approvals/rules` 增 `scope` 字段。
+**设计契约**：`ConversationStore` 的搜索/摘要/转写合并
+`conversation-<id>.archive`（按会话缓存、限量、按消息 id 去重），命中标记
+`archived`；`transcript(id:)` 带归档段与 `archived` 标记；`.conversation` 语义源
+索引归档回合（沿用隐私开关）；桥与工具输出带 `archivedCount`/`archived`。无归档
+时输出与今天逐字节一致。
 
-**验收**：双实例 sync E2E：A 建 allDevices 规则 → B 收到并在审批时生效；
-thisDevice 规则不跨端；A 吊销 → B 收敛；历史不出站（payload 里无 history）；
-harness：作用域合并/冲突纯逻辑。
+**验收**：harness：归档合并/去重/摘要纯逻辑（挨着现有 `AgentMessageSearch`/
+`AgentConversationExport` 用例）；E2E：极小预算压出归档 → 独有标记不在活消息 →
+`/conversations/search?q=` 命中且带 `archived` → `readConversation` 含原话 →
+语义重建后也能搜到。无付费模型调用。
 
-**风险**："始终允许"是安全决策——默认本机、跨端要显式勾选并二次确认；
-凭据类工具不参与同步（沿用凭据域红线）。
+**风险**：每次搜索读归档要缓存并限量；ArchiveGC 截断后"找不到"必须如实；
+已删会话的归档不得泄露。
 
 ## 三、浏览器 + Agent 融合能力
 
-### 1. DPP 适配器跨设备同步（P2）
+### 1. 离屏页面工作继承 profile / container（P1 · 账号安全）
 
-**用户场景**：在一台机器上调好的页面协议适配器（选择器/字段映射/下载规则），
-换机后不用重导；团队共用一套适配器。
+**用户场景**：定时工作流、页面监视、数据集采集在后台跑时，应当用**用户当前
+档案/容器的登录态**；不能在默认档案里抓（抓不到登录页，甚至用错账号）。
 
-**现状依据**：`DPPAdapterStore` 持久化本地适配器；`SyncStore` 的域列表没有 DPP
-（`SyncModels.swift:15` 起 16+ 域，无 dpp；grep `Features/Sync` 无 DPPAdapter 引用）。
-v0.9.2 规划明确把"DPP 适配器跨设备同步"列为**不做**，本版接回。
+**现状依据**：定时工作流固定 `WKWebsiteDataStore.default()`
+（`WorkflowScheduledRunner.swift:4-6,21-23`）；数据集采集同（`DatasetCollector.swift:35-38`）；
+Page Watch 的离屏 webview 用默认 `WKWebView(frame:)`（`PageWatchStore.swift:294-299`）；
+四类持久模型（`Workflow`/`PageWatch`/`DatasetSpec`/`ScheduledTask`）都没有
+`profileID`/`containerID`（各文件一览，grep 0）；而窗口/标签的档案上下文早已存在
+（`TabManager.swift:438,1128-1130`、`ProfileStore.swift:91-103`）。
 
-**设计契约**：新增 sync 域 `dpp_adapters`（按适配器 id 的 LWW + tombstone，与
-skills 域同构）；只同步适配器文档（选择器/字段/动作/下载规则），**不同步**运行
-统计与健康计数；远端缺少必需字段的版本拒绝应用（保留本地并在同步健康页提示）。
+**设计契约**：四个模型增 optional `profileID`（数据集/监视再带 `containerID`），
+创建/记录/排程时从创建窗口捕获，nil = 维持 Default；离屏 webview 按
+`ProfileStore/ContainerStore` 的 data store 构造；档案被删 → 回落 Default 并在
+行上/作业详情明示（不静默）；桥 payload 带档案名。
 
-**实现拆解**：`SyncModels` 加域 + `SyncStore` 收集/应用/清 tombstone；
-`DPPAdapterStore` 加 `replaceAllForSync` 与变更通知；同步健康页显示该域条数；
-桥 `GET /sync/domains` 自动带上。
+**验收**：新 E2E：夹具按档案种一个可区分 cookie；窗口切到 Work 档案 → 建监视/
+工作流/数据集 → 跑离屏 → 夹具收到 Work cookie；Default 档案跑同一任务不带该
+cookie（无跨档案泄漏）。harness：运行上下文解析优先级（存储档案 > 目标窗口 >
+Default）。
 
-**验收**：双实例 sync E2E（照 `sync-skills` 模式）：A 建适配器 → 推 → B 拉 →
-字段逐项相等；A 删 → B tombstone 收敛；B 本地有更新 → LWW 取新；桥健康页计数。
-harness：适配器文档的合并/校验纯逻辑。
-
-**风险**：适配器里可能含站点凭据？当前模型只有选择器/规则（无 secret）；若未来
-加认证字段，必须走 secret 通道而非该域。
+**风险**：跑错档案 = 账号错配——UI/作业详情必须显式标档案；旧 nil 行保持现状；
+档案删除的回落要有提示。
 
 ## 四、浏览器替人干活的能力
 
-### 1. 定时任务与任务链跨设备同步（P2）
+### 1. 数据集快照差异（P2）
 
-**用户场景**：每天 9 点的简报、每周的运营采集、任务链模板，在一台机器上配好，
-换机后不用重配；运行结果仍各自留本地。
+**用户场景**：每天采集同一份榜单/价格表，回执要直接说"新增 3、下架 1"，而不是
+只有一个总行数。
 
-**现状依据**：`AgentScheduler` 的任务定义存本地；`SyncModels` 有 `jobs` 域
-（后台作业）但**没有定时任务/任务链域**（grep `ScheduledTask` 在 `Features/Sync`
-零命中）；备份包含定时任务，但备份 ≠ 同步。
+**现状依据**：定时数据集采集已经写**带时间戳的多份快照**
+（`AgentScheduler.swift:1144-1166`、`DatasetCollector.swift:107-127`），但回执/
+`lastResult` 只报行数（`:122-126`）；`DatasetSpecStore` 只存 spec 不存快照元数据；
+`Features/Datasets` 无 diff 逻辑（grep 0）；`DatasetSpec` 已有 `dedupeKey` 与去重
+助手（`DatasetSpec.swift:28-37`）可做身份。
 
-**设计契约**：新 sync 域 `agent_schedules`（opt-in）：同步任务定义
-（名称/提示词/递归/模型/预算/链关系/模板引用），**不同步**运行历史与产物；
-冲突 LWW + tombstone；"错过补跑"语义按本机时区与开关各自判定（同步定义里带
-时区，避免跨时区误补）；设置页显示"来自另一台设备"与最近同步时间；桥
-`/agent/tasks` 增 `originDevice`/`syncedAt`。
+**设计契约**：每次命名 spec 采集后持久化"上次快照路径/行数/时间 + 有界键集"
+（dedupeKey，无则整行哈希）；与上次比较，回执/任务 `lastResult`/通知/数据集行
+显示 `+N added / -M removed`；首跑显示"无基线"；桥 `/dataset/diff?name=`；
+键集有上限（如 5000 行）。
 
-**验收**：双实例 E2E：A 建每日任务 → B 出现且按 B 的时区/开关调度；A 改提示词 →
-B 收敛；A 删 → B tombstone 收敛；运行历史不出站；链关系的依赖 id 跨设备稳定
-（用 UUID，不按名字）。harness：定义合并/时区判定纯逻辑。
+**验收**：harness：`DatasetDiff` 纯逻辑（无基线、新增/移除、重排不算差异、
+无 dedupeKey、schema 变化）；E2E：本地可变夹具采集两次 → 第二次回执 `+1/-1` 且
+路径正确；定时任务触发后 `lastResult` 含 diff。
 
-**风险**：跨时区补跑——只在定义带时区且本机开关允许时补；任务里若含站点凭据
-（DPP/登录）不同步，落地时按现有 secret 通道规则处理。
+**风险**：dedupeKey 变化 → 退整行身份并文档化；重排不得产生假差异；大表截断。
 
 ## 五、VideoPro（专业 AI 视频编辑器）
 
@@ -382,6 +389,23 @@ sheet 与桥 `/image/large/pending|answer`）；`upscale` 超过阈值时降采�
 重开断言；转 docx 回读标题/表格；电子书 md 阅读与聊天气泡表格不回归；10k 行
 输入主线程探针无卡顿。
 
+## 候补池（已核实，未排期）
+
+以下条目来自本轮四路审计，证据充分但未进 0.9.3 的 11 项；下一版按容量取用：
+
+| 主题 | 候补 | 一句话依据 |
+|---|---|---|
+| ① | 地址栏候补下拉 | `Toolbar` 已有 `AddressSuggestionsModel` 与键盘选择，但列表视图没挂上去（`Toolbar.swift:506-543`；AGENTS 同条） |
+| ① | Site Data 跨档案/容器/网页应用 | `SiteDataManager` 已支持任意 store（`SiteDataManager.swift:16-57`），设置页写死 Default（`PrivacySettingsSection.swift:365-367`） |
+| ① | 分屏配对跨重启 | `splitPartnerID` 只在运行时（`TabManager.swift:373-375`），`SavedTab` 无字段 |
+| ② | 语义索引补 reading list / eBook 高亮 | `SemanticSource` 只有 5 源（`SemanticIndexCore.swift:17-22`），阅读列表/电子书零命中 |
+| ② | 会话回收站（30 天） | 删除即刻删活档与归档（`ConversationStore.swift:152-166`），UI 明说不可撤销 |
+| ③ | 就地改写选区（AI 改文案） | 选区只有解释/翻译/词典（`SelectionAssistMode.swift:5-8`），无 Range 句柄/apply/undo |
+| ③ | DPP 适配器更新检查 | 适配器记录 `sourceURL`（`DPPAdapter.swift:28-39`），设置页只有 Verify，无 check-update |
+| ④ | crew 账本 + 中断续跑 | crew 是内存单例、非 Codable（`AgentCrewStore.swift:17-60`），重启即丢；workers 只读，续跑风险可控 |
+| ④ | 作业面板搜索/批量/暂停 | 日志跟随已做，仍无文本搜索/批量取消/命令暂停（`JobsPanel.swift`） |
+| ④ | mission 模式 | 无 Mission/游标概念；产品语义与副作用去重大，明确**不进** 0.9.3 |
+
 ## 八、贯穿（可靠性与质量）
 
 - **发版日墙钟 ≤10 分钟**（第三次承接）：190 当前 **11:52**（v0.9.2 基线）；本轮
@@ -409,10 +433,10 @@ sheet 与桥 `/image/large/pending|answer`）；`upscale` 超过阈值时降采�
 | ⑦-1 表格写出 | 多 sheet/TSV/部件保留 | 改两表→保存→重开 | `editDocument` xlsx | CSV/批量回归 |
 | ⑦-2 PPTX | writer↔reader 回读 | Agent 生成→回读；白板导出 | `exportPresentation` | 20 页 ≤2s；手工打开 |
 | ⑦-3 Markdown | 表格/图片渲染 | 编辑/保存/转 docx | 写 md | 10k 行输入 |
-| ①-1 地址栏下拉 | — | 注入输入+方向键→URL | — | 190 地址栏块 |
-| ③-1 DPP 同步 | 合并/校验 | 双实例 sync | — | 同步健康页 |
-| ②-1 审批作用域 | 作用域合并 | 双实例 sync + 审批生效 | 审批路径 | 历史不出站 |
-| ④-1 定时任务同步 | 时区/合并 | 双实例 sync + 调度 | — | 运行历史不出站 |
+| ①-1 下载队列持久化 | 历史编解码 | 退出/重启 + 队列闸门 | — | download-resume |
+| ②-1 归档检索 | 合并/去重 | 压缩→搜索/读取/语义 | 工具路径 | 无归档逐字节一致 |
+| ③-1 离屏 profile | 解析优先级 | 档案 cookie 三入口 | — | 无跨档案泄漏 |
+| ④-1 数据集差异 | DatasetDiff | 两次采集 + 定时回执 | — | 重排不误报 |
 
 ## 批次与依赖（草案）
 
@@ -421,8 +445,8 @@ sheet 与桥 `/image/large/pending|answer`）；`upscale` 超过阈值时降采�
 2. **批 B（办公写出）**：⑦-2 PPTX 写出/编辑 → 白板导出 PPTX（复用 writer）。
    依赖 ⑦-1 的 zip 打包经验，但代码不耦合。
 3. **批 C（图片 AI）**：⑥-1 抠图/蒙版工作台 → ⑥-2 大图收口。
-4. **批 D（旧主题 + 竖屏）**：①-1 地址栏下拉、②-1 审批规则作用域、
-   ③-1 DPP 适配器同步、④-1 定时任务同步、⑤-2 Auto-reframe（可裁剪）。
+4. **批 D（旧主题 + 竖屏）**：①-1 下载队列跨重启、②-1 归档检索、
+   ③-1 离屏 profile 继承、④-1 数据集差异、⑤-2 Auto-reframe（可裁剪）。
 5. **批 E（文档面）**：⑦-3 Markdown 工作台（可裁剪）。
 6. **贯穿**：墙钟独立双跑（不与其他批混）。
 7. **收口**：CHANGELOG、What's New 0.9.3、本地化、AGENTS、全量闸门 + 发版。

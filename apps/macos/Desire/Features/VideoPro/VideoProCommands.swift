@@ -202,6 +202,8 @@ enum VideoProCommands {
                 return try rippleOp(body, store: store)
             case "smartcut":
                 return try smartCutOp(body, store: store)
+            case "autoreframe":
+                return try await autoReframeOp(body, store: store)
             case "roll":
                 return try rollOp(body, store: store)
             case "slip":
@@ -490,6 +492,7 @@ enum VideoProCommands {
         "state", "new", "addmedia", "addclip", "addtext", "split", "trim", "move",
         "delete", "select", "setclip", "envelope", "keyframe", "color", "frame",
         "titlestyle", "audionorm", "duck", "speedramp", "marker", "ripple", "smartcut",
+        "autoreframe",
         "roll", "slip", "proxy", "exportpreset", "exportqueue", "transition",
         "track", "play", "zoom", "undo", "export", "addsubtitles", "exportsubtitles",
         "subtitles",
@@ -1320,6 +1323,124 @@ enum VideoProCommands {
         return ["ok": true, "mode": "apply", "cuts": result.cuts,
                 "saved": result.saved, "deletions": deletions,
                 "duration": TimelineCore.projectDuration(store.project)]
+    }
+
+    /// 自动重构（v0.9.3 件 5-2）：采样片段帧 → Vision 主体框 → AutoReframeCore →
+    /// positionX/Y/scale 关键帧，并把工程画布切到目标比例。整次一个 undo 步。
+    private static func autoReframeOp(_ body: [String: Any],
+                                      store: VideoEditorStore) async throws -> [String: Any] {
+        guard let clipID = Self.uuid(body["clip"]) else {
+            return ["error": "autoreframe needs clip (uuid)"]
+        }
+        guard let (track, clip) = TimelineCore.clip(store.project, withID: clipID) else {
+            return ["error": "clip not found"]
+        }
+        guard let sourceURL = clip.sourceURL else {
+            return ["error": "autoreframe needs a video clip with a source file"]
+        }
+        let canvasName = (body["canvas"] as? String ?? "9:16").lowercased()
+        let target: TimelineCore.Canvas
+        switch canvasName {
+        case "9:16", "vertical", "portrait": target = .vertical
+        case "1:1", "square": target = .square
+        case "16:9", "1080p", "hd": target = .hd1080
+        default:
+            return ["error": "canvas must be 16:9|9:16|1:1"]
+        }
+        let tracked: Set<TimelineCore.Keyframe.Property> = [.positionX, .positionY, .scale]
+        let existing = (clip.keyframes ?? []).filter { tracked.contains($0.property) }
+        if !existing.isEmpty, (body["confirmOverwrite"] as? Bool) != true {
+            return ["error": "clip already has position/scale keyframes — pass confirmOverwrite=true to replace them"]
+        }
+
+        let started = Date()
+        let asset = AVURLAsset(url: sourceURL)
+        guard let videoTrack = try await asset.loadTracks(withMediaType: .video).first else {
+            return ["error": "source has no video track"]
+        }
+        let natural = try await videoTrack.load(.naturalSize)
+        let transform = try await videoTrack.load(.preferredTransform)
+        let orientedRect = CGRect(origin: .zero, size: natural).applying(transform)
+        let sourceSize = CGSize(width: abs(orientedRect.width), height: abs(orientedRect.height))
+        guard sourceSize.width > 0, sourceSize.height > 0 else {
+            return ["error": "could not read the video size"]
+        }
+
+        // 采样：约 1 帧/秒，最多 60 帧（60s 素材 ≤ 8s 的目标）。
+        let maxFrames = min(60, max(4, (body["maxFrames"] as? Int) ?? 48))
+        let frameCount = min(maxFrames, max(4, Int(ceil(clip.duration))))
+        let sourceSpan = clip.duration * max(0.05, clip.speed)
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.requestedTimeToleranceBefore = CMTime(seconds: 0.25, preferredTimescale: 600)
+        generator.requestedTimeToleranceAfter = CMTime(seconds: 0.25, preferredTimescale: 600)
+        generator.maximumSize = CGSize(width: 960, height: 960)
+        var samples: [AutoReframeCore.Sample] = []
+        for index in 0..<frameCount {
+            let fraction = Double(index) / Double(max(1, frameCount - 1))
+            let offset = fraction * clip.duration
+            let sourceTime = clip.sourceStart + fraction * sourceSpan
+            var box: CGRect?
+            if let frame = try? await generator.image(
+                at: CMTime(seconds: sourceTime, preferredTimescale: 600)).image,
+               let mask = await ImageAICore.subjectMask(frame),
+               let bounds = ImageEditorRaster.maskBounds(mask),
+               bounds.width >= 4, bounds.height >= 4 {
+                box = CGRect(x: bounds.minX / CGFloat(frame.width),
+                             y: bounds.minY / CGFloat(frame.height),
+                             width: bounds.width / CGFloat(frame.width),
+                             height: bounds.height / CGFloat(frame.height))
+            }
+            samples.append(AutoReframeCore.Sample(time: offset, box: box))
+        }
+        let options = AutoReframeCore.Options(
+            smoothing: min(30, max(1, (body["smoothing"] as? Int) ?? 8)),
+            minDelta: Self.number(body["minDelta"]) ?? 0.015,
+            maxSpeed: Self.number(body["maxSpeed"]) ?? 0.5,
+            strength: Self.number(body["strength"]) ?? 1)
+        let plan = AutoReframeCore.plan(samples: samples, duration: clip.duration,
+                                        sourceSize: sourceSize,
+                                        canvasSize: CGSize(width: target.width,
+                                                           height: target.height),
+                                        options: options)
+        guard plan.hasSubject, !plan.frames.isEmpty else {
+            return ["error": "No subject found — nothing to reframe"]
+        }
+        if (body["mode"] as? String)?.lowercased() == "preview" {
+            return ["ok": true, "mode": "preview", "frames": plan.frames.count,
+                    "lost": plan.lostFrames, "sampled": plan.sampledFrames,
+                    "scale": plan.frames.first?.scale ?? 1]
+        }
+
+        // 应用：换画布 → 清旧的位置/缩放关键帧 → 按计划逐帧写入。
+        var project = store.project
+        project.canvas = target
+        var updated = clip
+        updated.keyframes = (clip.keyframes ?? []).filter { !tracked.contains($0.property) }
+        updated.fit = .fit
+        guard var next = TimelineCore.upsertClip(project, trackID: track.id, clip: updated) else {
+            return ["error": "could not update the clip"]
+        }
+        for frame in plan.frames {
+            let entries: [(TimelineCore.Keyframe.Property, Double)] = [
+                (.positionX, frame.positionX),
+                (.positionY, frame.positionY),
+                (.scale, frame.scale),
+            ]
+            for (property, value) in entries {
+                next = TimelineCore.setKeyframe(
+                    next, clipID: clipID,
+                    keyframe: TimelineCore.Keyframe(time: frame.time, property: property,
+                                                    value: property.clamped(value),
+                                                    easing: .linear)) ?? next
+            }
+        }
+        store.commit(next)
+        return ["ok": true, "mode": "apply", "frames": plan.frames.count,
+                "keyframes": plan.frames.count * 3, "lost": plan.lostFrames,
+                "sampled": plan.sampledFrames, "scale": plan.frames.first?.scale ?? 1,
+                "canvas": "\(target.width)x\(target.height)",
+                "elapsedMs": Int(Date().timeIntervalSince(started) * 1000)]
     }
 
     private static func rippleOp(_ body: [String: Any],

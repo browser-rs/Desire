@@ -1611,6 +1611,10 @@ private struct TimelineClipView: View {
             if track.kind == .video {
                 Button(String(localized: "Smart Cut (subtitles)")) { smartCut(clip) }
                     .help(String(localized: "Delete silence gaps around the subtitle cues and ripple every track (one undo step)"))
+                if clip.sourceURL != nil {
+                    Button(String(localized: "Auto-Reframe to 9:16")) { autoReframe(clip) }
+                        .help(String(localized: "Track the subject with Vision and write position/scale keyframes for a vertical canvas (one undo step)"))
+                }
             }
             Button(track.kind == .video
                    ? String(localized: "Cross Dissolve")
@@ -1677,6 +1681,32 @@ private struct TimelineClipView: View {
             return
         }
         _ = result
+    }
+
+    /// 自动重构（v0.9.3 件 5-2）：已有位置/缩放关键帧时先确认覆盖，再走同一条命令。
+    private func autoReframe(_ clip: TimelineCore.Clip) {
+        let tracked: Set<TimelineCore.Keyframe.Property> = [.positionX, .positionY, .scale]
+        let existing = (clip.keyframes ?? []).filter { tracked.contains($0.property) }
+        if !existing.isEmpty {
+            let alert = NSAlert()
+            alert.messageText = String(localized: "Replace existing position/scale keyframes?")
+            alert.informativeText = String(localized: "Auto-Reframe writes its own position and scale keyframes. The clip already has some; continuing replaces them (one undo step restores both the keyframes and the canvas).")
+            alert.addButton(withTitle: String(localized: "Replace"))
+            alert.addButton(withTitle: String(localized: "Cancel"))
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
+        Task { @MainActor in
+            let result = await VideoProCommands.apply([
+                "action": "autoreframe", "clip": clip.id.uuidString,
+                "canvas": "9:16", "confirmOverwrite": true,
+            ], store: store)
+            if let error = result["error"] as? String {
+                let alert = NSAlert()
+                alert.messageText = String(localized: "Auto-Reframe failed")
+                alert.informativeText = error
+                alert.runModal()
+            }
+        }
     }
 
     private func trimHandle(direction: CGFloat) -> some View {

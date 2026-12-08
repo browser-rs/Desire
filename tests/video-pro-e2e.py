@@ -202,6 +202,10 @@ def main():
         section_smartcut()
         close_created_tabs()
         return report()
+    if SECTION == "autoreframe":
+        section_autoreframe()
+        close_created_tabs()
+        return report()
     if SECTION == "freeze_reverse":
         section_freeze_reverse()
         close_created_tabs()
@@ -2130,6 +2134,126 @@ def section_smartcut():
               "error" in failed and "speech" in str(failed.get("error", "")).lower(), failed)
     else:
         check("smartcut：无字幕工程可见", False)
+
+def write_person_png(path, w=600, h=800):
+    """合成人形剪影 PNG（Vision 前景检测在真实照片式画面上才有效）。"""
+    import struct
+    import zlib
+    bg = (217, 235, 255, 255)
+    fg = (38, 51, 77, 255)
+
+    def inside(x, y):
+        if (x - 300) ** 2 + (y - 110) ** 2 <= 60 * 60:
+            return True
+        for x0, x1, y0, y1 in ((200, 400, 180, 580), (130, 200, 220, 480),
+                               (400, 470, 220, 480), (230, 290, 580, 760),
+                               (310, 370, 580, 760)):
+            if x0 <= x < x1 and y0 <= y < y1:
+                return True
+        return False
+
+    rows = bytearray()
+    for y in range(h):
+        rows.append(0)
+        for x in range(w):
+            rows += bytes(fg if inside(x, y) else bg)
+
+    def chunk(tag, data):
+        return (struct.pack(">I", len(data)) + tag + data
+                + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff))
+
+    png = (b"\x89PNG\r\n\x1a\n"
+           + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+           + chunk(b"IDAT", zlib.compress(bytes(rows), 9))
+           + chunk(b"IEND", b""))
+    with open(path, "wb") as fh:
+        fh.write(png)
+
+
+def moving_subject_clip():
+    """6s 横屏素材：人形剪影从左向右匀速移动（≈150 px/s）。"""
+    out = os.path.join(TMP, "moving.mp4")
+    if not os.path.exists(out):
+        png = os.path.join(TMP, "subject.png")
+        write_person_png(png)
+        subprocess.run([
+            "ffmpeg", "-v", "error",
+            "-f", "lavfi", "-i", "color=c=0x9FD0F0:s=1920x1080:d=6:r=24",
+            "-loop", "1", "-i", png,
+            "-filter_complex",
+            "[1:v]scale=360:-1[p];[0:v][p]overlay=x=300+150*t:y=200:format=auto,format=yuv420p",
+            "-c:v", "libx264", "-t", "6", "-y", out,
+        ], check=True)
+    return out
+
+
+def section_autoreframe():
+    # 自动重构（v0.9.3 件 5-2）：Vision 跟踪主体 → 竖屏关键帧；preview 不落盘、
+    # apply 一步撤销、已有帧需确认、无主体明确报错。
+    moving = moving_subject_clip()
+    edit(action="new")
+    edit(action="addclip", path=moving)
+    s = state()
+    clip = next((c for c in s["clips"] if c.get("kind") == "video"), None)
+    check("autoreframe：有视频片段", clip is not None, s.get("clips"))
+    if not clip:
+        return
+
+    preview = edit(action="autoreframe", clip=clip["id"], canvas="9:16", mode="preview")
+    check("autoreframe：preview 成功", preview.get("ok") is True, preview)
+    check("autoreframe：preview 有帧且检出主体",
+          (preview.get("frames") or 0) >= 3
+          and (preview.get("lost") or 0) < (preview.get("sampled") or 1), preview)
+    check("autoreframe：竖屏 cover 缩放",
+          3.0 < (preview.get("scale") or 0) < 3.3, preview.get("scale"))
+    check("autoreframe：preview 不写关键帧",
+          not any(f.get("property") in ("positionX", "positionY", "scale")
+                  for c in state()["clips"] if c["id"] == clip["id"]
+                  for f in (c.get("keyframes") or [])))
+
+    applied = edit(action="autoreframe", clip=clip["id"], canvas="9:16")
+    check("autoreframe：apply 成功", applied.get("ok") is True, applied)
+    check("autoreframe：画布切竖屏", applied.get("canvas") == "1080x1920", applied)
+    after = next(c for c in state()["clips"] if c["id"] == clip["id"])
+    frames = after.get("keyframes") or []
+    xs = [f["value"] for f in frames if f.get("property") == "positionX"]
+    scales = [f["value"] for f in frames if f.get("property") == "scale"]
+    check("autoreframe：写了位置关键帧", len(xs) >= 3, len(xs))
+    check("autoreframe：位置随主体变化", (max(xs) - min(xs)) > 150 if xs else False,
+          (min(xs) if xs else None, max(xs) if xs else None))
+    check("autoreframe：缩放恒定 ≈ cover",
+          bool(scales) and all(abs(v - 3.16) < 0.05 for v in scales), scales[:4])
+
+    # 已有关键帧 → 必须显式确认覆盖。
+    guarded = edit(action="autoreframe", clip=clip["id"], canvas="9:16")
+    check("autoreframe：已有帧要求确认",
+          "confirmOverwrite" in str(guarded.get("error", "")), guarded)
+
+    edit(action="undo")
+    undone = next(c for c in state()["clips"] if c["id"] == clip["id"])
+    check("autoreframe：undo 清掉位置关键帧",
+          not any(f.get("property") == "positionX" for f in (undone.get("keyframes") or [])))
+
+    # 重新应用并导出竖屏，抽帧验证尺寸。
+    edit(action="autoreframe", clip=clip["id"], canvas="9:16")
+    out = os.path.join(TMP, "autoreframe.mp4")
+    if os.path.exists(out):
+        os.remove(out)
+    exported = edit(action="export", path=out)
+    check("autoreframe：导出成功", exported.get("ok") is True and os.path.exists(out), exported)
+    probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0",
+                            "-show_entries", "stream=width,height", "-of", "csv=p=0", out],
+                           capture_output=True, text=True).stdout.strip()
+    check("autoreframe：导出为竖屏", probe == "1080,1920", probe)
+
+    # 无主体（纯灰）→ 明确报错，不写关键帧。
+    edit(action="new")
+    edit(action="addclip", path=os.path.join(TMP, "gray.mp4"))
+    bare = next(c for c in state()["clips"] if c.get("kind") == "video")
+    failed = edit(action="autoreframe", clip=bare["id"], canvas="9:16")
+    check("autoreframe：无主体明确报错",
+          "no subject" in str(failed.get("error", "")).lower(), failed)
+
 
 def section_freeze_reverse():
     """定格 · 倒放 · 缓动扩展（v0.8.90）：亮度斜坡素材 bright.mp4（0→255/3s）。"""

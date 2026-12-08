@@ -4640,6 +4640,81 @@ func testSmartCut() {
 
 testSmartCut()
 
+func testAutoReframe() {
+    let source = CGSize(width: 1920, height: 1080)
+    let canvas = CGSize(width: 1080, height: 1920)
+    func samples(_ centers: [(Double, Double)]) -> [AutoReframeCore.Sample] {
+        centers.enumerated().map { index, item in
+            AutoReframeCore.Sample(
+                time: Double(index) * 0.5,
+                box: CGRect(x: item.0 - 0.1, y: item.1 - 0.1, width: 0.2, height: 0.2))
+        }
+    }
+    // 静态居中主体：位置 0，scale = cover 比例（16:9 → 9:16 ≈ 3.16）。
+    let centered = AutoReframeCore.plan(
+        samples: samples(Array(repeating: (0.5, 0.5), count: 9)),
+        duration: 4, sourceSize: source, canvasSize: canvas)
+    check("autoreframe：有主体", centered.hasSubject)
+    check("autoreframe：居中位置为 0",
+          centered.frames.allSatisfy { abs($0.positionX) < 0.001 && abs($0.positionY) < 0.001 })
+    check("autoreframe：竖屏 cover 缩放 ≈3.16",
+          abs((centered.frames.first?.scale ?? 0) - 3.1605) < 0.01)
+    check("autoreframe：strength=0 不缩放",
+          AutoReframeCore.plan(samples: samples([(0.5, 0.5)]), duration: 1,
+                               sourceSize: source, canvasSize: canvas,
+                               options: .init(strength: 0)).frames.allSatisfy {
+              abs($0.scale - 1) < 0.001
+          })
+
+    // 左上主体：左 → positionX 为正（把画面右移把它带回中心）；上 → positionY 为负。
+    let offset = AutoReframeCore.plan(samples: samples([(0.1, 0.1)]), duration: 1,
+                                      sourceSize: source, canvasSize: canvas)
+    check("autoreframe：左上主体位移方向",
+          (offset.frames.first?.positionX ?? 0) > 1
+          && (offset.frames.first?.positionY ?? 0) < -1)
+
+    // 平滑：抖动 (0.4/0.6) 经窗口平均后范围显著收窄。
+    var jitter: [(Double, Double)] = []
+    for index in 0..<12 { jitter.append((index % 2 == 0 ? 0.4 : 0.6, 0.5)) }
+    let smoothed = AutoReframeCore.plan(samples: samples(jitter), duration: 6,
+                                        sourceSize: source, canvasSize: canvas,
+                                        options: .init(smoothing: 7, minDelta: 0, maxSpeed: 10))
+    let xs = smoothed.frames.map(\.positionX)
+    let spread = (xs.max() ?? 0) - (xs.min() ?? 0)
+    check("autoreframe：平滑收窄抖动范围", spread < 200)
+
+    // 速度限制：1 秒内从 0.2 跳到 0.8，maxSpeed=0.2 → 单步位移受限。
+    let jump = AutoReframeCore.plan(
+        samples: [.init(time: 0, box: CGRect(x: 0.1, y: 0.4, width: 0.2, height: 0.2)),
+                  .init(time: 1, box: CGRect(x: 0.7, y: 0.4, width: 0.2, height: 0.2))],
+        duration: 2, sourceSize: source, canvasSize: canvas,
+        options: .init(smoothing: 1, minDelta: 0, maxSpeed: 0.2))
+    let jumpDelta = abs((jump.frames.last?.positionX ?? 0) - (jump.frames.first?.positionX ?? 0))
+    let freeDelta = 0.6 * 1080 * 3.16
+    check("autoreframe：速度限制压制跳变", jumpDelta < freeDelta * 0.5)
+
+    // 丢帧沿用上一帧；全程无主体 → 不产关键帧。
+    let lostStart = AutoReframeCore.plan(
+        samples: [.init(time: 0, box: nil),
+                  .init(time: 0.5, box: CGRect(x: 0.4, y: 0.4, width: 0.2, height: 0.2))],
+        duration: 2, sourceSize: source, canvasSize: canvas)
+    check("autoreframe：丢帧计数", lostStart.lostFrames == 1 && lostStart.hasSubject)
+    check("autoreframe：首个有效帧从 0.5 起",
+          abs((lostStart.frames.first?.time ?? 0) - 0.5) < 0.001)
+    let none = AutoReframeCore.plan(samples: [], duration: 2,
+                                    sourceSize: source, canvasSize: canvas)
+    check("autoreframe：无主体不写关键帧", !none.hasSubject && none.frames.isEmpty)
+
+    // 时间钳到片段时长。
+    let clamped = AutoReframeCore.plan(
+        samples: [.init(time: 10, box: CGRect(x: 0.4, y: 0.4, width: 0.2, height: 0.2))],
+        duration: 3, sourceSize: source, canvasSize: canvas)
+    check("autoreframe：时间钳到片段时长",
+          clamped.frames.allSatisfy { $0.time <= 3 })
+}
+
+testAutoReframe()
+
 func testDatasetDiff() {
     let headers = ["name", "price"]
     check("datasetdiff：身份=dedupe 列",

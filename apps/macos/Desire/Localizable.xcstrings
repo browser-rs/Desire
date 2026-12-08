@@ -73433,6 +73433,7 @@
       }
     },
     "Replace":{
+      "extractionState":"manual",
       "localizations":{
         "en":{
           "stringUnit":{
@@ -130923,6 +130924,121 @@
           "stringUnit":{
             "state":"translated",
             "value":"已自動增強"
+          }
+        }
+      }
+    },
+    "Auto-Reframe to 9:16":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Auto-Reframe to 9:16"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"自动重构为 9:16"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"自動重構為 9:16"
+          }
+        }
+      }
+    },
+    "Track the subject with Vision and write position/scale keyframes for a vertical canvas (one undo step)":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Track the subject with Vision and write position/scale keyframes for a vertical canvas (one undo step)"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"用 Vision 跟踪主体，为竖屏画布写入位置/缩放关键帧（单步撤销）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"用 Vision 追蹤主體，為直式畫布寫入位置/縮放關鍵影格（單步復原）"
+          }
+        }
+      }
+    },
+    "Replace existing position/scale keyframes?":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Replace existing position/scale keyframes?"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"替换已有的位置/缩放关键帧？"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"取代現有的位置/縮放關鍵影格？"
+          }
+        }
+      }
+    },
+    "Auto-Reframe writes its own position and scale keyframes. The clip already has some; continuing replaces them (one undo step restores both the keyframes and the canvas).":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Auto-Reframe writes its own position and scale keyframes. The clip already has some; continuing replaces them (one undo step restores both the keyframes and the canvas)."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"自动重构会写入自己的位置与缩放关键帧。该片段已有同类关键帧；继续将替换它们（一次撤销同时恢复关键帧与画布）。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"自動重構會寫入自己的位置與縮放關鍵影格。該片段已有同類關鍵影格；繼續將取代它們（一次復原同時還原關鍵影格與畫布）。"
+          }
+        }
+      }
+    },
+    "Auto-Reframe failed":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Auto-Reframe failed"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"自动重构失败"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"自動重構失敗"
           }
         }
       }

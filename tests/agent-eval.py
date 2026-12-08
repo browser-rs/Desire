@@ -2436,7 +2436,7 @@ def case_bypass_routing():
             stats = bridge("GET", "/agent/stats")
             if any(m.get("model") == "fake-bypass" for m in stats.get("models", [])):
                 break
-            time.sleep(1)
+            time.sleep(0.25)
         check("E7 统计含旁路 token", (stats.get("bypassTokens") or 0) > 0)
         check("E7 统计分模型含 fake-bypass（按实际跑的模型归账）", any(
             m.get("model") == "fake-bypass" for m in stats.get("models", [])))
@@ -3013,7 +3013,7 @@ def case_system_translation():
             state = bridge("GET", "/translate/state")
             if not state.get("running"):
                 break
-            time.sleep(1)
+            time.sleep(0.25)
         check("E49 翻译完成（done=total）",
               state.get("done", 0) > 0 and state.get("done") == state.get("total"))
         check("E49 无翻译错误", not (state.get("error") or ""))
@@ -3517,7 +3517,7 @@ def case_translation_cache():
     bridge("POST", "/bilingual", body={"on": True})
     second_deadline = time.time() + 60
     while time.time() < second_deadline:
-        time.sleep(1)
+        time.sleep(0.25)
         st = bridge("GET", "/bilingual")
         if not st.get("running"):
             break
@@ -3959,7 +3959,7 @@ def case_notification_actions():
             run = next((r for r in data.get("runs", []) if r.get("task") == retry_name), None)
             if run:
                 break
-            time.sleep(1)
+            time.sleep(0.25)
         check("E39 Retry 真的重投了任务", run is not None)
 
         ignore_payload = bridge("POST", "/notifications/simulate",
@@ -4007,7 +4007,7 @@ def case_chain_failure():
             if (first_run and first_run.get("status") == "success"
                     and second_run and second_run.get("status") in ("success", "failed")):
                 break
-            time.sleep(1)
+            time.sleep(0.25)
 
         check("E40 第一步成功", first_run is not None and first_run.get("status") == "success")
         check("E40 第二步失败", second_run is not None and second_run.get("status") == "failed")
@@ -4027,7 +4027,7 @@ def case_chain_failure():
                             if r.get("task") == second and r.get("status") == "success"), None)
             if retried:
                 break
-            time.sleep(1)
+            time.sleep(0.25)
         check("E40 Continue 后第二步成功", retried is not None)
         if retried:
             check("E40 重跑仍带上游输出", "CHAINOK-ANSWER" in (retried.get("prompt") or ""))

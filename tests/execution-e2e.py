@@ -1022,7 +1022,7 @@ def main():
             if fresh and not st.get("busy") and "MUSCLE-DONE" in (fresh[-1].get("content") or ""):
                 final = fresh[-1]["content"]
                 break
-            time.sleep(1)
+            time.sleep(0.25)
         assert final, "回合未在 180s 内完成"
 
         # 断言从盘上会话文件读全量（suffix(12) 会截断长回合）。
@@ -1140,7 +1140,7 @@ def main():
             if not st2.get("busy") and any("MUSCLE2-DONE" in (m.get("content") or "")
                                            for m in st2.get("messages", [])):
                 break
-            time.sleep(1)
+            time.sleep(0.25)
         time.sleep(1)
         conv2_id = current_conversation_id()
         conv2 = read_conversation(conv2_id)
@@ -1160,7 +1160,7 @@ def main():
             if not st3.get("busy") and any("MUSCLE3-DONE" in (m.get("content") or "")
                                            for m in st3.get("messages", [])):
                 break
-            time.sleep(1)
+            time.sleep(0.25)
         time.sleep(1)
         conv3_id = current_conversation_id()
         conv3 = read_conversation(conv3_id)
@@ -1189,7 +1189,7 @@ def main():
             if not st4.get("busy") and any("MUSCLE4-DONE" in (m.get("content") or "")
                                            for m in st4.get("messages", [])):
                 break
-            time.sleep(1)
+            time.sleep(0.25)
         time.sleep(1)
         conv4_id = current_conversation_id()
         conv4 = read_conversation(conv4_id)
@@ -1219,7 +1219,7 @@ def main():
             if not st5.get("busy") and any("MUSCLE5-DONE" in (m.get("content") or "")
                                            for m in st5.get("messages", [])):
                 break
-            time.sleep(1)
+            time.sleep(0.25)
         time.sleep(1)
         conv5_id = current_conversation_id()
         conv5 = read_conversation(conv5_id)
@@ -1244,7 +1244,7 @@ def main():
             if not st6.get("busy") and any("MUSCLE6-DONE" in (m.get("content") or "")
                                            for m in st6.get("messages", [])):
                 break
-            time.sleep(1)
+            time.sleep(0.25)
         time.sleep(1)
         conv6_id = current_conversation_id()
         conv6 = read_conversation(conv6_id)
@@ -1277,7 +1277,7 @@ def main():
             if not st7.get("busy") and any("MUSCLE7-DONE" in (m.get("content") or "")
                                            for m in st7.get("messages", [])):
                 break
-            time.sleep(1)
+            time.sleep(0.25)
         time.sleep(1)
         conv7_id = current_conversation_id()
         conv7 = read_conversation(conv7_id)
@@ -1331,7 +1331,7 @@ def main():
             if not stA.get("busy") and any("MUSCLE8A-DONE" in (m.get("content") or "")
                                            for m in stA.get("messages", [])):
                 break
-            time.sleep(1)
+            time.sleep(0.25)
         time.sleep(2)   # 等 deliveryTarget 落到新窗口会话
         convA_id = next((w.get("conversationId") or "" for w in windows_live()
                          if w["id"] == old_session_id), "")
@@ -1365,7 +1365,7 @@ def main():
             # "Deleted workspace" 出现即可（后续 closeWindow 不影响断言）。
             if any("Deleted workspace" in (m.get("content") or "") for m in msgsB):
                 break
-            time.sleep(1)
+            time.sleep(0.25)
         time.sleep(2)   # 等 closeWindow 落地 + 会话文件 flush
         # **按新窗口会话 id 读盘**：回合 B 的最后一步是 closeWindow——
 
@@ -1449,7 +1449,7 @@ def main():
             if not st9b.get("busy") and any("MUSCLE9-DONE" in (m.get("content") or "")
                                             for m in st9b.get("messages", [])):
                 break
-            time.sleep(1)
+            time.sleep(0.25)
         time.sleep(1)
         conv9_id = current_conversation_id()
         conv9 = read_conversation(conv9_id)
@@ -1499,7 +1499,7 @@ def main():
             if not st10b.get("busy") and any("MUSCLE10-DONE" in (m.get("content") or "")
                                              for m in st10b.get("messages", [])):
                 break
-            time.sleep(1)
+            time.sleep(0.25)
         time.sleep(1)
         conv10_id = current_conversation_id()
         conv10 = read_conversation(conv10_id)
@@ -1566,7 +1566,7 @@ def main():
                 if not st11.get("busy") and any("MUSCLE11-DONE" in (m.get("content") or "")
                                                 for m in st11.get("messages", [])):
                     break
-                time.sleep(1)
+                time.sleep(0.25)
             time.sleep(1.5)
             inbox3 = bridge("GET", "/inbox")
             held_rows = [it for sec in inbox3.get("sections", []) for it in sec.get("items", [])
@@ -1625,7 +1625,7 @@ def main():
                 if not stA12.get("busy") and any("MUSCLE12A-DONE" in (m.get("content") or "")
                                                  for m in stA12.get("messages", [])):
                     break
-                time.sleep(1)
+                time.sleep(0.25)
             # 新窗口由 SwiftUI openWindow 异步创建（机器负载高时可 >2s），轮询等到
             # 出现且不是旧窗口——固定 sleep 会偶发假失败（2026-11-27 全量实测）。
             # 不按 windowVisible 筛：不带 URL 的新窗口展示原生新标签页（无 webview），
@@ -1653,7 +1653,7 @@ def main():
                 if not st12.get("busy") and any("MUSCLE12-DONE" in (m.get("content") or "")
                                                 for m in st12.get("messages", [])):
                     break
-                time.sleep(1)
+                time.sleep(0.25)
             time.sleep(2)
             conv12_id = next((w.get("conversationId") or ""
                               for w in bridge("GET", "/agent/windows").get("windows", [])
@@ -1693,7 +1693,7 @@ def main():
             if not st13b.get("busy") and any("MUSCLE13-DONE" in (m.get("content") or "")
                                              for m in st13b.get("messages", [])):
                 break
-            time.sleep(1)
+            time.sleep(0.25)
         time.sleep(1)
         conv13_id = current_conversation_id()
         conv13 = read_conversation(conv13_id)
@@ -1722,7 +1722,7 @@ def main():
             if not st14.get("busy") and any("MUSCLE14-DONE" in (m.get("content") or "")
                                             for m in st14.get("messages", [])):
                 break
-            time.sleep(1)
+            time.sleep(0.25)
         time.sleep(1)
         conv14_id = current_conversation_id()
         conv14 = read_conversation(conv14_id)
@@ -1768,7 +1768,7 @@ def main():
             if not st15.get("busy") and any("MUSCLE15-DONE" in (m.get("content") or "")
                                             for m in st15.get("messages", [])):
                 break
-            time.sleep(1)
+            time.sleep(0.25)
         time.sleep(1)
         conv15_id = current_conversation_id()
         conv15 = read_conversation(conv15_id)
@@ -1794,7 +1794,7 @@ def main():
             if not st16.get("busy") and any("MUSCLE16A-DONE" in (m.get("content") or "")
                                             for m in st16.get("messages", [])):
                 break
-            time.sleep(1)
+            time.sleep(0.25)
         conv16_id = current_conversation_id()
         conv16 = read_conversation(conv16_id)
         tools16 = [m.get("content") or "" for m in conv16.get("messages", []) if m.get("role") == "tool"]
@@ -1808,7 +1808,7 @@ def main():
             if not st16b.get("busy") and any("MUSCLE16B-DONE" in (m.get("content") or "")
                                              for m in st16b.get("messages", [])):
                 break
-            time.sleep(1)
+            time.sleep(0.25)
         ok("stopSpeaking 后停住（/speech speaking=false）",
            bridge("GET", "/speech").get("speaking") is False)
         # 无 text：从当前页提取正文朗读（/article fixture；标题进回执）
@@ -1820,7 +1820,7 @@ def main():
             if not st16c.get("busy") and any("MUSCLE16C-DONE" in (m.get("content") or "")
                                              for m in st16c.get("messages", [])):
                 break
-            time.sleep(1)
+            time.sleep(0.25)
         conv16c_id = current_conversation_id()
         conv16c = read_conversation(conv16c_id)
         tools16c = [m.get("content") or "" for m in conv16c.get("messages", []) if m.get("role") == "tool"]
@@ -1842,7 +1842,7 @@ def main():
             if not st17.get("busy") and any("MUSCLE17A-DONE" in (m.get("content") or "")
                                             for m in st17.get("messages", [])):
                 break
-            time.sleep(1)
+            time.sleep(0.25)
         # usage 落账可能晚于回合完成——轮询到 460/warning（v0.8.82 修时序）。
         b17 = {}
         for _ in range(20):
@@ -1859,7 +1859,7 @@ def main():
             if not st17b.get("busy") and any("预算已用尽" in (m.get("content") or "")
                                              for m in st17b.get("messages", [])):
                 break
-            time.sleep(1)
+            time.sleep(0.25)
         conv17_id = current_conversation_id()
         conv17 = read_conversation(conv17_id, marker="预算已用尽")
         msgs17 = conv17.get("messages", [])
@@ -1901,7 +1901,7 @@ def main():
             if not st18.get("busy") and any("MUSCLE18-DONE" in (m.get("content") or "")
                                             for m in st18.get("messages", [])):
                 break
-            time.sleep(1)
+            time.sleep(0.25)
         conv18_id = current_conversation_id()
         conv18 = read_conversation(conv18_id)
         tools18 = [m.get("content") or "" for m in conv18.get("messages", []) if m.get("role") == "tool"]
@@ -1933,7 +1933,7 @@ def main():
             got19 = items19
             if got19.get(page19a) and got19.get(page19b):
                 break
-            time.sleep(1)
+            time.sleep(0.25)
         ok("摘要：两条摘要落回条目", bool(got19.get(page19a)) and bool(got19.get(page19b)))
         ok("摘要：内容来自页面实读（回显标记）",
            "MUSCLE19P1" in got19.get(page19a, "") and "MUSCLE19P2" in got19.get(page19b, ""))
@@ -1951,7 +1951,7 @@ def main():
             if not st20.get("busy") and any("MUSCLE20-DONE" in (m.get("content") or "")
                                             for m in st20.get("messages", [])):
                 break
-            time.sleep(1)
+            time.sleep(0.25)
         conv20_id = current_conversation_id()
         conv20 = read_conversation(conv20_id)
         tools20 = [m.get("content") or "" for m in conv20.get("messages", []) if m.get("role") == "tool"]
@@ -2047,7 +2047,7 @@ def main():
             final23 = bridge("GET", "/bilingual")
             if not final23.get("running") and final23.get("total", 0) > 0:
                 break
-            time.sleep(1)
+            time.sleep(0.25)
         ok("双语对照：流水线收尾、全部段落翻完（done==total≥3）",
            final23.get("done") == final23.get("total") and final23.get("total", 0) >= 3
            and final23.get("error") in (None, "null"))
@@ -2083,7 +2083,7 @@ def main():
             if not st24.get("busy") and any("MUSCLE24-DONE" in (m.get("content") or "")
                                             for m in st24.get("messages", [])):
                 break
-            time.sleep(1)
+            time.sleep(0.25)
 
         def palette24(q):
             r = bridge("GET", "/palette?q=" + urllib.parse.quote(q))
@@ -2103,7 +2103,7 @@ def main():
             conv24 = palette24("MUSCLE24 面板检索标记")
             if conv24.get("conversation", {}).get("total", 0) >= 1:
                 break
-            time.sleep(1)
+            time.sleep(0.25)
         ok("面板：会话源命中（首条消息文本）", conv24.get("conversation", {}).get("total", 0) >= 1)
         cmd24 = palette24("book")
         ok("面板：命令源前缀优先（Bookmarks Panel 首行）",
@@ -2150,7 +2150,7 @@ def main():
         restored25 = None
         deadline_pr = time.time() + 12
         while time.time() < deadline_pr:
-            time.sleep(1)
+            time.sleep(0.25)
             restored25 = bridge("POST", "/execute", {"js": (
                 "(function(){var d=document.documentElement;var m=d.scrollHeight-window.innerHeight;"
                 "return m<=40?0:(window.scrollY||d.scrollTop||0)/m;})()")}).get("result")
@@ -2171,7 +2171,7 @@ def main():
             if not st26.get("busy") and any("MUSCLE26-DONE" in (m.get("content") or "")
                                             for m in st26.get("messages", [])):
                 break
-            time.sleep(1)
+            time.sleep(0.25)
         f26 = bridge("GET", "/agent/find?q=" + urllib.parse.quote("会话内查找标记"))
         ok("会话查找：命中含标记的消息（count≥1 且 ids 齐）",
            f26.get("count", 0) >= 1 and len(f26.get("ids", [])) == f26.get("count"))
@@ -2193,7 +2193,7 @@ def main():
             final27 = bridge("GET", "/bookmarks/health")
             if not final27.get("running") and final27.get("lastReportAt", 0) > 0:
                 break
-            time.sleep(1)
+            time.sleep(0.25)
         dead27 = [d.get("url") for d in final27.get("dead", [])]
         ok("死链校验：只命中真 404、好链零误伤", dead27 == [BH_DEAD])
         cl = bridge("POST", "/bookmarks/health/cleanup", {"urls": [BH_DEAD]})
@@ -2213,7 +2213,7 @@ def main():
             if not st28.get("busy") and any("MUSCLE28-DONE" in (m.get("content") or "")
                                             for m in st28.get("messages", [])):
                 break
-            time.sleep(1)
+            time.sleep(0.25)
         d28 = bridge("POST", "/skills/distill", {})
         ok("提炼：草稿三字段 + 默认不落盘",
            d28.get("ok") and d28.get("name") == "价格巡检流程"
@@ -2273,14 +2273,14 @@ def main():
             if not st30.get("busy") and any("MUSCLE30-DONE" in (m.get("content") or "")
                                             for m in st30.get("messages", [])):
                 break
-            time.sleep(1)
+            time.sleep(0.25)
         r30 = {}
         deadline30b = time.time() + 15
         while time.time() < deadline30b:
             r30 = bridge("GET", "/agent/rule-draft")
             if r30.get("drafts"):
                 break
-            time.sleep(1)
+            time.sleep(0.25)
         ok("复盘卡：草稿含 errored/readFile",
            any(d.get("kind") == "errored" and d.get("tool") == "readFile"
                for d in r30.get("drafts", [])))
@@ -2360,7 +2360,7 @@ def main():
             if not st33.get("busy") and any("MUSCLE33-DONE" in (m.get("content") or "")
                                             for m in st33.get("messages", [])):
                 break
-            time.sleep(1)
+            time.sleep(0.25)
         msgs33 = bridge_retry("GET", "/agent/messages").get("messages", [])
         last33 = next((m for m in reversed(msgs33)
                        if m.get("role") == "assistant" and (m.get("content") or "").strip()), None)
@@ -2455,7 +2455,7 @@ def main():
                     if not msgs4c.get("busy") and any("MUSCLE4CLEAN-DONE" in (m.get("content") or "")
                                                       for m in msgs4c.get("messages", [])):
                         break
-                    time.sleep(1)
+                    time.sleep(0.25)
         except Exception:
             pass
         # 评估集兜底（MUSCLE33）：删掉可能的导出残留。

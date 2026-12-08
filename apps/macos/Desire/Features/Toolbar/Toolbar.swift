@@ -360,7 +360,17 @@ struct Toolbar: View {
         .padding(.horizontal, 10)
         .frame(height: 30)
         .background(
-            Capsule().fill(Color(nsColor: .controlBackgroundColor))
+            // 导航组要"有边界"（v0.9.2 件 16）：旧版用 controlBackgroundColor，
+            // 在 `.bar` 材质上与底色完全相同（深色下都是 0.146），胶囊看不见，
+            // 左边的视觉边界退化成第一个图标（距窗口 28pt），而右侧最后一个
+            // 按钮的图标距右边只有 ~13pt——用户报"前进后退左边距和右边距不一致"。
+            // 与地址栏（v0.8.95 同款修法）统一：浅填充 + 细描边，左缘落在 12pt。
+            Capsule()
+                .fill(Color.primary.opacity(0.06))
+                .overlay(
+                    Capsule()
+                        .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
+                )
         )
     }
 

@@ -1,3 +1,13 @@
+## [Unreleased]
+### Added
+
+- The table viewer exports every worksheet at once, and the agent's editDocument tool can now edit .xlsx cells (first sheet, value level) — other sheets, formulas and styles stay intact; .tsv edits keep tab delimiters.
+
+### Fixed
+
+- Saving an .xlsx from the table viewer no longer writes CSV bytes into the workbook: CSV/TSV/XLSX each save in their own format, sheet switches keep unsaved edits, and an xlsx save replaces only the edited sheets (untouched sheets keep their formulas and styles, with a .bak snapshot first).
+
+
 ## [v0.9.2] - 2026-12-08
 ### Added
 

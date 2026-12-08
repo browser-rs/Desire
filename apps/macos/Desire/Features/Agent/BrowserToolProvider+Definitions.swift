@@ -1865,7 +1865,7 @@ extension BrowserToolProvider {
     )),
     AgentToolDef(type: "function", function: AgentToolFunctionDef(
         name: "editDocument",
-        description: "Edit cells of a local .csv/.tsv file (A1-style cell refs). Writes a .bak snapshot next to the file before saving. .xlsx cached-value editing is NOT supported (no formula recalculation) and rich-text documents are read-only — say so and offer export-to-CSV instead.",
+        description: "Edit cells of a local .csv/.tsv/.xlsx file (A1-style cell refs). For .xlsx the FIRST worksheet is edited at value level; other worksheets, formulas and styles are preserved untouched. Writes a .bak snapshot before saving. Rich-text documents are read-only.",
         parameters: AgentJSONSchema(type: "object", properties: [
             "path": AgentJSONSchemaValue(type: "string", description: "File path (workspace-relative or absolute within the whitelist)"),
             "edits": AgentJSONSchemaValue(type: "array", description: "Cell edits", items: JSONSchemaItemBox(value: AgentJSONSchemaValue(type: "object", properties: [

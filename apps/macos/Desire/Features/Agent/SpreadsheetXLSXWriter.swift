@@ -64,31 +64,40 @@ nonisolated enum SpreadsheetXLSXWriter {
         return nil
     }
 
-    // MARK: - 打包（IO）
+    /// 工作表名清洗：Excel 禁用 `: \ / ? * [ ]`、≤31 字符；空名回落。
+    nonisolated static func sanitizedName(_ raw: String, fallback: String) -> String {
+        let banned = CharacterSet(charactersIn: ":\\/?*[]")
+        var name = raw.components(separatedBy: banned).joined(separator: "-")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        name = String(name.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) })
+        if name.isEmpty { name = fallback }
+        return String(name.prefix(31))
+    }
 
-    /// 行数组 → xlsx 文件（temp 目录摆 parts → ditto 封 zip）。
-    @discardableResult
-    static func write(rows: [[String]], sheetName: String, to url: URL) -> Bool {
-        let fm = FileManager.default
-        let dir = fm.temporaryDirectory.appendingPathComponent("xlsx-write-\(UUID().uuidString)")
-        let xl = dir.appendingPathComponent("xl", isDirectory: true)
-        let rels = dir.appendingPathComponent("_rels", isDirectory: true)
-        let xlRels = xl.appendingPathComponent("_rels", isDirectory: true)
-        let ws = xl.appendingPathComponent("worksheets", isDirectory: true)
-        for d in [dir, xl, rels, xlRels, ws] {
-            try? fm.createDirectory(at: d, withIntermediateDirectories: true)
+    /// 新工作簿的 OOXML 部件（纯逻辑）：多工作表、值级、无共享字符串。
+    /// `sheetN.xml` 序号 1-based，顺序 = 数组顺序。
+    nonisolated static func parts(
+        sheets: [(name: String, rows: [[String]])]
+    ) -> [(path: String, content: String)] {
+        let names = sheets.enumerated().map { index, sheet in
+            sanitizedName(sheet.name, fallback: "Sheet\(index + 1)")
         }
-        let safeSheet = sheetName.replacingOccurrences(of: ":", with: "-")
-            .replacingOccurrences(of: "/", with: "-")
-        let parts: [(String, String)] = [
-            ("[Content_Types].xml",
-             "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
-                 + "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
-                 + "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
-                 + "<Default Extension=\"xml\" ContentType=\"application/xml\"/>"
-                 + "<Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>"
-                 + "<Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>"
-                 + "</Types>"),
+        var contentTypes = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+            + "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
+            + "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
+            + "<Default Extension=\"xml\" ContentType=\"application/xml\"/>"
+            + "<Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>"
+        var sheetEntries = ""
+        var relEntries = ""
+        for (offset, name) in names.enumerated() {
+            let n = offset + 1
+            contentTypes += "<Override PartName=\"/xl/worksheets/sheet\(n).xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>"
+            sheetEntries += "<sheet name=\"\(escapeXML(name))\" sheetId=\"\(n)\" r:id=\"rId\(n)\"/>"
+            relEntries += "<Relationship Id=\"rId\(n)\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet\(n).xml\"/>"
+        }
+        contentTypes += "</Types>"
+        var out: [(String, String)] = [
+            ("[Content_Types].xml", contentTypes),
             ("_rels/.rels",
              "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
                  + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
@@ -98,41 +107,109 @@ nonisolated enum SpreadsheetXLSXWriter {
              "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
                  + "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\""
                  + " xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">"
-                 + "<sheets><sheet name=\"\(escapeXML(safeSheet))\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>"),
+                 + "<sheets>\(sheetEntries)</sheets></workbook>"),
             ("xl/_rels/workbook.xml.rels",
              "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
                  + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
-                 + "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/>"
-                 + "</Relationships>"),
-            ("xl/worksheets/sheet1.xml", sheetXML(rows: rows)),
+                 + "\(relEntries)</Relationships>"),
         ]
-        for (relative, content) in parts {
+        for (offset, sheet) in sheets.enumerated() {
+            out.append(("xl/worksheets/sheet\(offset + 1).xml", sheetXML(rows: sheet.rows)))
+        }
+        return out
+    }
+
+    /// 多工作表 → 新 xlsx 文件（temp 目录摆 parts → zip 封包）。
+    @discardableResult
+    static func write(sheets: [(name: String, rows: [[String]])], to url: URL) -> Bool {
+        guard !sheets.isEmpty else { return false }
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("xlsx-write-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: dir) }
+        guard (try? fm.createDirectory(at: dir, withIntermediateDirectories: true)) != nil else {
+            return false
+        }
+        for part in parts(sheets: sheets) {
+            let target = dir.appendingPathComponent(part.path)
             do {
-                try content.write(to: dir.appendingPathComponent(relative),
-                                  atomically: true, encoding: .utf8)
+                try fm.createDirectory(at: target.deletingLastPathComponent(),
+                                       withIntermediateDirectories: true)
+                try part.content.write(to: target, atomically: true, encoding: .utf8)
             } catch {
-                try? fm.removeItem(at: dir)
                 return false
             }
         }
-        // 先删目标（zip 追加语义会并进旧包）；cwd=临时目录、传相对路径。
-        // 注：ditto -c -k 多源会报 "Can't archive multiple sources"——这里用
-        // /usr/bin/zip（系统自带；读侧 /usr/bin/unzip 对称）。
         try? fm.removeItem(at: url)
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
-        process.currentDirectoryURL = dir
-        process.arguments = ["-q", "-r", url.path, "[Content_Types].xml", "_rels", "xl"]
-        process.standardError = Pipe()
-        do {
-            try process.run()
-            process.waitUntilExit()
-        } catch {
-            try? fm.removeItem(at: dir)
+        let entries = ["[Content_Types].xml", "_rels", "xl"]
+        guard let zip = try? ProcessTimeout.run(
+            executable: URL(fileURLWithPath: "/usr/bin/zip"),
+            arguments: ["-q", "-r", url.path] + entries,
+            timeout: 30, workingDirectory: dir), zip.status == 0,
+            fm.fileExists(atPath: url.path) else { return false }
+        return true
+    }
+
+    /// 行数组 → 单表 xlsx（既有调用方兼容层）。
+    @discardableResult
+    static func write(rows: [[String]], sheetName: String, to url: URL) -> Bool {
+        write(sheets: [(name: sheetName, rows: rows)], to: url)
+    }
+
+    /// 在既有 .xlsx 上写回若干工作表的**值**：解包 → 只替换编辑过的
+    /// `xl/worksheets/sheetN.xml` → 重新封包。其余 zip 部件（未编辑的表、
+    /// 公式、样式、共享字符串）原样保留；任何一步失败返回 false 且**不碰原文件**。
+    /// 调用方负责 .bak 快照。
+    @discardableResult
+    static func update(file: URL, sheets: [(index: Int, rows: [[String]])]) -> Bool {
+        guard !sheets.isEmpty else { return true }
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("xlsx-update-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: dir) }
+        guard (try? fm.createDirectory(at: dir, withIntermediateDirectories: true)) != nil else {
             return false
         }
-        try? fm.removeItem(at: dir)
-        guard process.terminationStatus == 0, fm.fileExists(atPath: url.path) else { return false }
+        guard let unzip = try? ProcessTimeout.run(
+            executable: URL(fileURLWithPath: "/usr/bin/unzip"),
+            arguments: ["-q", "-o", file.path, "-d", dir.path],
+            timeout: 30), unzip.status == 0 else { return false }
+        for sheet in sheets {
+            let part = dir.appendingPathComponent("xl/worksheets/sheet\(sheet.index).xml")
+            // 未知布局（部件名不是 sheetN.xml）→ 拒绝，绝不写坏。
+            guard fm.fileExists(atPath: part.path) else { return false }
+            do {
+                try sheetXML(rows: sheet.rows).write(to: part, atomically: true, encoding: .utf8)
+            } catch {
+                return false
+            }
+        }
+        let out = fm.temporaryDirectory.appendingPathComponent("xlsx-out-\(UUID().uuidString).xlsx")
+        defer { try? fm.removeItem(at: out) }
+        let entries = ((try? fm.contentsOfDirectory(atPath: dir.path)) ?? [])
+            .filter { !$0.hasPrefix(".") && $0 != "__MACOSX" }
+            .sorted()
+        guard !entries.isEmpty,
+              let zip = try? ProcessTimeout.run(
+                executable: URL(fileURLWithPath: "/usr/bin/zip"),
+                arguments: ["-q", "-r", out.path] + entries,
+                timeout: 30, workingDirectory: dir), zip.status == 0,
+              let test = try? ProcessTimeout.run(
+                executable: URL(fileURLWithPath: "/usr/bin/unzip"),
+                arguments: ["-t", "-q", out.path],
+                timeout: 30, discardStdout: true), test.status == 0 else { return false }
+        do {
+            if fm.fileExists(atPath: file.path) {
+                _ = try fm.replaceItemAt(file, withItemAt: out)
+            } else {
+                try fm.copyItem(at: out, to: file)
+            }
+        } catch {
+            do {
+                if fm.fileExists(atPath: file.path) { try fm.removeItem(at: file) }
+                try fm.copyItem(at: out, to: file)
+            } catch {
+                return false
+            }
+        }
         return true
     }
 }

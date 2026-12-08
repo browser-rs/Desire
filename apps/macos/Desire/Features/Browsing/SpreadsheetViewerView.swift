@@ -32,6 +32,10 @@ struct SpreadsheetViewerView: View {
     /// xlsx 多工作表（v0.8.13）：清单 + 当前选中 index（1-based）。
     @State private var sheets: [(index: Int, name: String)] = []
     @State private var activeSheetIndex = 1
+    /// 每表各自的编辑缓冲（v0.9.3 表格写出）：切表不丢未保存编辑；
+    /// 保存 .xlsx 时只写脏表、其余表原样保留。
+    @State private var sheetBuffers: [Int: SpreadsheetBuffer] = [:]
+    @State private var dirtySheets: Set<Int> = []
     /// 选区（v0.8.14 融合）：锚点格 + ⇧点扩展的终点（nil = 单格选区）。
     @State private var selectionAnchor: SpreadsheetBuffer.CellRef?
     @State private var selectionEnd: SpreadsheetBuffer.CellRef?
@@ -75,7 +79,13 @@ struct SpreadsheetViewerView: View {
         }
         .background(Color(nsColor: .controlBackgroundColor))
         .onAppear(perform: load)
-        .onChange(of: fileURL) { _, _ in load() }
+        .onChange(of: fileURL) { _, _ in
+            sheetBuffers = [:]
+            dirtySheets = []
+            activeSheetIndex = 1
+            hasUnsavedChanges = false
+            load()
+        }
     }
 
     // MARK: - 加载
@@ -88,6 +98,16 @@ struct SpreadsheetViewerView: View {
             sheets = SpreadsheetReader.sheetList(of: fileURL)
         } else {
             sheets = []
+        }
+        // 本次会话里加载/编辑过的表直接用缓存——切工作表不丢未保存编辑。
+        if let cached = sheetBuffers[activeSheetIndex] {
+            buffer = cached
+            canUndo = !cached.undoStack.isEmpty
+            canRedo = !cached.redoStack.isEmpty
+            selectionAnchor = nil
+            selectionEnd = nil
+            loadColumnWidths()
+            return
         }
         DispatchQueue.global(qos: .userInitiated).async {
             let sheet: SpreadsheetReader.Sheet?
@@ -102,7 +122,9 @@ struct SpreadsheetViewerView: View {
                     loadError = String(localized: "Could not read this table.")
                     return
                 }
-                buffer = SpreadsheetBuffer(rows: sheet.rows)
+                let loaded = SpreadsheetBuffer(rows: sheet.rows)
+                buffer = loaded
+                sheetBuffers[activeSheetIndex] = loaded
                 canUndo = false
                 canRedo = false
                 selectionAnchor = nil
@@ -116,7 +138,8 @@ struct SpreadsheetViewerView: View {
 
     private func save() {
         guard let buffer else { return }
-        let text = SpreadsheetBuffer.csvText(rows: buffer.rows)
+        sheetBuffers[activeSheetIndex] = buffer
+        let ext = fileURL.pathExtension.lowercased()
         do {
             let fm = FileManager.default
             if fm.fileExists(atPath: fileURL.path) {
@@ -125,9 +148,30 @@ struct SpreadsheetViewerView: View {
                 try? fm.removeItem(at: backup)
                 try fm.copyItem(at: fileURL, to: backup)
             }
-            try text.write(to: fileURL, atomically: true, encoding: .utf8)
+            switch ext {
+            case "xlsx":
+                let edited = dirtySheets.compactMap { index -> (index: Int, rows: [[String]])? in
+                    guard let sheet = sheetBuffers[index] else { return nil }
+                    return (index, sheet.rows)
+                }
+                guard !edited.isEmpty else {
+                    flash(String(localized: "No changes to save"))
+                    return
+                }
+                guard SpreadsheetXLSXWriter.update(file: fileURL, sheets: edited) else {
+                    flash(String(localized: "Save failed: this workbook could not be updated in place. Use Export as xlsx (values only)."))
+                    return
+                }
+            case "tsv":
+                try SpreadsheetBuffer.tsvText(rows: buffer.rows)
+                    .write(to: fileURL, atomically: true, encoding: .utf8)
+            default:
+                try SpreadsheetBuffer.csvText(rows: buffer.rows)
+                    .write(to: fileURL, atomically: true, encoding: .utf8)
+            }
             hasUnsavedChanges = false
-            flash(String(localized: "Saved (backup: .\(fileURL.pathExtension).bak)"))
+            dirtySheets.removeAll()
+            flash(String(localized: "Saved (backup: .\(ext).bak)"))
         } catch {
             flash(String(localized: "Save failed: \(error.localizedDescription)"))
         }
@@ -136,13 +180,32 @@ struct SpreadsheetViewerView: View {
     /// 另存为 xlsx（v0.8.16 基础件 3）：SpreadsheetXLSXWriter 管道（只写值）。
     private func exportXLSX() {
         guard let buffer else { return }
+        sheetBuffers[activeSheetIndex] = buffer
         let panel = NSSavePanel()
         panel.nameFieldStringValue =
             ((fileName as NSString).deletingPathExtension) + ".xlsx"
         panel.allowedContentTypes = [.init(filenameExtension: "xlsx") ?? .data]
         guard panel.runModal() == .OK, let dest = panel.url else { return }
-        let name = sheets.first(where: { $0.index == activeSheetIndex })?.name ?? "Sheet1"
-        let ok = SpreadsheetXLSXWriter.write(rows: buffer.rows, sheetName: name, to: dest)
+        // 导出全部工作表（已加载的用编辑缓冲，未加载的现读；值级、单次 5k 行上限）。
+        let list = sheets.isEmpty ? [(index: 1, name: "Sheet1")] : sheets
+        var payload: [(name: String, rows: [[String]])] = []
+        for sheet in list {
+            if let cached = sheetBuffers[sheet.index] {
+                payload.append((sheet.name, cached.rows))
+            } else if isXLSX,
+                      let read = SpreadsheetReader.readXLSX(from: fileURL, sheetIndex: sheet.index,
+                                                            maxRows: 5_000, maxCols: 100) {
+                payload.append((sheet.name, read.rows))
+            } else if !isXLSX,
+                      let read = SpreadsheetReader.readCSV(from: fileURL, maxRows: 5_000, maxCols: 100) {
+                payload.append((sheet.name, read.rows))
+            }
+        }
+        guard !payload.isEmpty else {
+            flash(String(localized: "Export failed"))
+            return
+        }
+        let ok = SpreadsheetXLSXWriter.write(sheets: payload, to: dest)
         flash(ok
             ? String(localized: "Exported → \(dest.lastPathComponent)")
             : String(localized: "Export failed"))
@@ -337,6 +400,8 @@ struct SpreadsheetViewerView: View {
             ForEach(sheets, id: \.index) { sheet in
                 Button(sheet.name) {
                     guard activeSheetIndex != sheet.index else { return }
+                    // 切表前把当前表的编辑收进缓存；未保存标记不清。
+                    if let buffer { sheetBuffers[activeSheetIndex] = buffer }
                     activeSheetIndex = sheet.index
                     sortColumn = nil
                     filterText = ""
@@ -344,7 +409,6 @@ struct SpreadsheetViewerView: View {
                     selectionAnchor = nil
                     selectionEnd = nil
                     editingCell = nil
-                    hasUnsavedChanges = false
                     load()
                 }
                 .font(.system(size: 10.5, weight: activeSheetIndex == sheet.index ? .semibold : .regular))
@@ -485,6 +549,8 @@ struct SpreadsheetViewerView: View {
         guard var b = buffer else { return }
         b.set(row: row, col: col, value: editingDraft)
         buffer = b
+        sheetBuffers[activeSheetIndex] = b
+        dirtySheets.insert(activeSheetIndex)
         canUndo = !b.undoStack.isEmpty
         canRedo = !b.redoStack.isEmpty
         hasUnsavedChanges = true
@@ -494,6 +560,8 @@ struct SpreadsheetViewerView: View {
     private func doUndo() {
         guard var b = buffer, b.undo() else { return }
         buffer = b
+        sheetBuffers[activeSheetIndex] = b
+        dirtySheets.insert(activeSheetIndex)
         canUndo = !b.undoStack.isEmpty
         canRedo = !b.redoStack.isEmpty
         hasUnsavedChanges = true
@@ -502,6 +570,8 @@ struct SpreadsheetViewerView: View {
     private func doRedo() {
         guard var b = buffer, b.redo() else { return }
         buffer = b
+        sheetBuffers[activeSheetIndex] = b
+        dirtySheets.insert(activeSheetIndex)
         canUndo = !b.undoStack.isEmpty
         canRedo = !b.redoStack.isEmpty
         hasUnsavedChanges = true

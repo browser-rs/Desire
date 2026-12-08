@@ -98,19 +98,36 @@ nonisolated struct SpreadsheetBuffer: Equatable {
 
     // MARK: - 序列化（保存）
 
-    /// CSV 行序列化：含逗号/引号/换行的字段加引号转义（RFC 4180）。
-    nonisolated static func csvLine(_ fields: [String]) -> String {
+    /// 按分隔符序列化一行：含分隔符/引号/换行的字段加引号转义
+    /// （RFC 4180 风格；TSV 用制表符作分隔符）。
+    nonisolated static func delimitedLine(_ fields: [String], delimiter: Character) -> String {
         fields.map { field in
-            guard field.contains(",") || field.contains("\"") || field.contains("\n") else {
+            guard field.contains(delimiter) || field.contains("\"")
+                    || field.contains("\n") || field.contains("\r") else {
                 return field
             }
             return "\"" + field.replacingOccurrences(of: "\"", with: "\"\"") + "\""
         }
-        .joined(separator: ",")
+        .joined(separator: String(delimiter))
+    }
+
+    /// CSV 行序列化（逗号）。
+    nonisolated static func csvLine(_ fields: [String]) -> String {
+        delimitedLine(fields, delimiter: ",")
+    }
+
+    /// 任意分隔符的整表序列化（行尾统一 \n）。
+    static func text(rows: [[String]], delimiter: Character) -> String {
+        rows.map { delimitedLine($0, delimiter: delimiter) }.joined(separator: "\n") + "\n"
     }
 
     static func csvText(rows: [[String]]) -> String {
-        rows.map { csvLine($0) }.joined(separator: "\n") + "\n"
+        text(rows: rows, delimiter: ",")
+    }
+
+    /// TSV 整表序列化（制表符分隔——保存 .tsv 必须用它，不能写 CSV）。
+    static func tsvText(rows: [[String]]) -> String {
+        text(rows: rows, delimiter: "\t")
     }
 
     /// A1 语法 → (row, col)（"B3" → row=2, col=1）；解析失败 nil。

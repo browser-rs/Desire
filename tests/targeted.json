@@ -622,6 +622,18 @@
           "timeout": 300
         }
       ]
+    },
+    "spreadsheet-writeback": {
+      "what": "表格写回（v0.9.3 办公 P0）：xlsx 原地更新只替换编辑表、其余表公式保留；tsv 保持制表符；.bak",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/spreadsheet-writeback-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

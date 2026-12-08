@@ -4510,6 +4510,34 @@ func testXLSXWriter() {
     check("xlsx：roundtrip 读回", sheet?.rows == rows)
     let names = SpreadsheetReader.sheetList(of: tmp)
     check("xlsx：roundtrip 表名", names.first?.name == "数据")
+
+    // v0.9.3：分隔符序列化（保存 .tsv 必须用制表符，不能写 CSV）。
+    check("tsv：制表符", SpreadsheetBuffer.tsvText(rows: [["a", "b"], ["1", "2"]]) == "a\tb\n1\t2\n")
+    check("tsv：含制表符字段加引号", SpreadsheetBuffer.tsvText(rows: [["a\tb"]]) == "\"a\tb\"\n")
+    check("csv：逗号不变", SpreadsheetBuffer.csvText(rows: [["a,b"]]) == "\"a,b\"\n")
+    check("xlsx：表名清洗", SpreadsheetXLSXWriter.sanitizedName("a/b:c*?", fallback: "S") == "a-b-c--")
+
+    // v0.9.3：多工作表写出 + 原地更新只替换编辑表、其余表保留。
+    let multi = FileManager.default.temporaryDirectory
+        .appendingPathComponent("xlsx-multi-\(UUID().uuidString).xlsx")
+    defer { try? FileManager.default.removeItem(at: multi) }
+    guard SpreadsheetXLSXWriter.write(sheets: [
+        (name: "一", rows: [["h"], ["old"]]),
+        (name: "二", rows: [["x"], ["keep"]]),
+    ], to: multi) else {
+        check("xlsx：多表写失败", false)
+        return
+    }
+    let multiNames = SpreadsheetReader.sheetList(of: multi)
+    check("xlsx：多表表名与顺序", multiNames.map(\.name) == ["一", "二"])
+    check("xlsx：多表表 2 读回", SpreadsheetReader.readXLSX(from: multi, sheetIndex: 2, maxRows: 10, maxCols: 5)?.rows == [["x"], ["keep"]])
+    guard SpreadsheetXLSXWriter.update(file: multi, sheets: [(index: 1, rows: [["h"], ["new"]])]) else {
+        check("xlsx：原地更新失败", false)
+        return
+    }
+    check("xlsx：更新后表 1", SpreadsheetReader.readXLSX(from: multi, sheetIndex: 1, maxRows: 10, maxCols: 5)?.rows == [["h"], ["new"]])
+    check("xlsx：更新后表 2 原样保留", SpreadsheetReader.readXLSX(from: multi, sheetIndex: 2, maxRows: 10, maxCols: 5)?.rows == [["x"], ["keep"]])
+    check("xlsx：更新后表名不变", SpreadsheetReader.sheetList(of: multi).map(\.name) == ["一", "二"])
 }
 
 testXLSXWriter()

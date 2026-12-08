@@ -16,10 +16,14 @@ nonisolated enum ProcessTimeout {
     }
 
     static func run(executable: URL, arguments: [String],
-                    timeout: TimeInterval = 30) throws -> Output {
+                    timeout: TimeInterval = 30,
+                    workingDirectory: URL? = nil,
+                    discardStdout: Bool = false) throws -> Output {
         let process = Process()
         process.executableURL = executable
         process.arguments = arguments
+        process.currentDirectoryURL = workingDirectory
+        if discardStdout { process.standardOutput = FileHandle.nullDevice }
         let errPipe = Pipe()
         process.standardError = errPipe
 

@@ -4372,12 +4372,16 @@ extension BrowserToolProvider {
             case .granted(let fileURL):
                 let ext = fileURL.pathExtension.lowercased()
                 guard BrowsingActions.tableExtensions.contains(ext) else {
-                    if ext == "xlsx" {
-                        return Self.fail("Editing .xlsx cached values is not supported (no formula recalculation) — ask the user to edit in Excel, or export to CSV first")
-                    }
-                    return Self.fail("\(ext) is read-only for editDocument (only .csv/.tsv cells are writable)")
+                    return Self.fail("\(ext) is read-only for editDocument (only .csv/.tsv/.xlsx cells are writable)")
                 }
-                guard let sheet = SpreadsheetReader.readCSV(from: fileURL, maxRows: 100_000, maxCols: 500) else {
+                // v0.9.3：.xlsx 也支持值级单元格编辑（第一个工作表）；
+                // 只替换该表 XML，其余工作表/公式/样式原样保留。
+                let isXLSX = ext == "xlsx"
+                let sheet: SpreadsheetReader.Sheet? = isXLSX
+                    ? SpreadsheetReader.readXLSX(from: fileURL, sheetIndex: 1,
+                                                 maxRows: 100_000, maxCols: 500)
+                    : SpreadsheetReader.readCSV(from: fileURL, maxRows: 100_000, maxCols: 500)
+                guard let sheet else {
                     return Self.fail("Could not read \(fileURL.lastPathComponent)")
                 }
                 var buffer = SpreadsheetBuffer(rows: sheet.rows)
@@ -4404,8 +4408,17 @@ extension BrowserToolProvider {
                         try? fm.removeItem(at: backup)
                         try fm.copyItem(at: fileURL, to: backup)
                     }
-                    try SpreadsheetBuffer.csvText(rows: buffer.rows)
-                        .write(to: fileURL, atomically: true, encoding: .utf8)
+                    if isXLSX {
+                        guard SpreadsheetXLSXWriter.update(
+                            file: fileURL, sheets: [(index: 1, rows: buffer.rows)]) else {
+                            return Self.fail("Could not update this workbook in place (unknown layout) — export to CSV first")
+                        }
+                    } else {
+                        let text = ext == "tsv"
+                            ? SpreadsheetBuffer.tsvText(rows: buffer.rows)
+                            : SpreadsheetBuffer.csvText(rows: buffer.rows)
+                        try text.write(to: fileURL, atomically: true, encoding: .utf8)
+                    }
                 } catch {
                     return Self.fail("write failed: \(error.localizedDescription)")
                 }

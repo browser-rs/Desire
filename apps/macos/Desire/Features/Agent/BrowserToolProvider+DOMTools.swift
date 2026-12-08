@@ -3570,6 +3570,7 @@ extension BrowserToolProvider {
                         "document", args: ["path": fileURL.path, "maxChars": docMax], timeout: 30),
                        let text = value["text"] as? String, !text.isEmpty {
                         return "Email text (\(ext), \(fileURL.lastPathComponent)):\n\(text)"
+                            + Self.emailAttachmentSummary(value)
                     }
                     return Self.fail("No text extracted from .\(ext) — the packaged document extractor failed or the file is not a valid e-mail")
                 }
@@ -5323,6 +5324,20 @@ extension BrowserToolProvider {
         default:
             return nil
         }
+    }
+
+    /// 邮件附件清单（v0.9.5 件 ⑫）：sidecar 的 `document` 对 eml/msg 返回
+    /// `attachments:[{name,size}]`；这里只做回执排版（最多 50 条）。
+    private static func emailAttachmentSummary(_ value: [String: Any]) -> String {
+        guard let list = value["attachments"] as? [[String: Any]], !list.isEmpty else {
+            return ""
+        }
+        let lines = list.prefix(50).map { item -> String in
+            let name = item["name"] as? String ?? String(localized: "attachment")
+            let size = (item["size"] as? NSNumber)?.intValue ?? 0
+            return "- \(name) (\(size) B)"
+        }
+        return "\n\nAttachments (\(list.count)):\n" + lines.joined(separator: "\n")
     }
 
     /// 表单字段截图垂直拼接（表单截图锚点，v0.8.15）：逐字段取矩形 →

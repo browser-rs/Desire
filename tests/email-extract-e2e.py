@@ -35,6 +35,12 @@ Content-Transfer-Encoding: base64
 Content-Type: text/html; charset=utf-8
 
 <p>HTML body ignored</p>
+--b1
+Content-Type: application/pdf
+Content-Disposition: attachment; filename="report.pdf"
+Content-Transfer-Encoding: base64
+
+SEVMTE8=
 --b1--
 """
 
@@ -75,6 +81,8 @@ def main() -> int:
         ok("Q 编码发件人解码", "Ada Lovelace <ada@example.com>" in text, text[:240])
         ok("base64 正文解码", "你好，这是正文。" in text, text[:240])
         ok("HTML 备选部分未混入", "HTML body ignored" not in text, text[:240])
+        ok("附件清单带文件名", "report.pdf" in text and "Attachments (1)" in text, text[-240:])
+        ok("附件大小按解码后字节", "(5 B)" in text, text[-240:])
     finally:
         import shutil
         shutil.rmtree(folder, ignore_errors=True)

@@ -7,6 +7,8 @@
 - **ImagePro 四角透视校正工具（v0.9.5 件 6-1）**：工具面板新增 Perspective——四个角手柄直接拖到文档/白板/照片的角上，「自动检测」用 Vision 找最大矩形，「应用」调用既有 `perspective` 命令并作为一步历史可撤销；四角任意顺序自动归一化为 TL/TR/BL/BR，凹四边形/共线/越界拒绝。修正透视输出上下翻转与透明留边：现在按拉直后的文档矩形输出并同步画布尺寸（整次一条历史）。命令/桥新增 `autoDetect:true`。
 - **VideoPro 绿幕抠像（v0.9.5 件 5-1）**：调色检查器新增 Chroma Key（开关、取色、相似度/柔边/溢色抑制滑杆）；`Clip.chromaKey` 为 Optional（旧工程缺键解码为 nil），启用后自动走自定义合成器（预览与导出同源）：32³ premultiplied `CIColorCube` 在调色/裁切之前生效，判定用亮度无关的通道占比（暗绿/亮绿都能扣），溢色抑制把主色通道压向其余通道最大值。命令/桥 `setclip` 接受 `chroma:{enabled,colorHex,similarity,smoothness,spill}`，`state` 回显；关闭/undo 恢复原画面。
 - **后台命令暂停/恢复（v0.9.5 件 4-1）**：作业面板/详情对运行中的命令提供暂停/恢复；随包 `desire-tools run` 安装 SIGUSR1/2，暂停时向整个子进程组发 SIGSTOP、恢复发 SIGCONT，看门狗 200ms tick 且暂停期间不累计超时（取消仍随时生效）。内置 Process 兜底路径同样支持 SIGSTOP/CONT 并把超时计时改成暂停感知；暂停不跨重启（重启标 interrupted）。桥新增 `POST /jobs/pause`、`/jobs/resume`。
+- **邮件附件清单（v0.9.5 件 ⑫）**：`readDocument` 读 `.eml`/`.msg` 时在正文后附 `Attachments (N)` 清单（只列文件名与解码后字节数，不解码内容、不落盘，上限 50 条）。EML 读 `Content-Disposition: attachment` 的 filename/name（支持 RFC 2047 与 RFC 2231 编码）；MSG 读 CFB `__attach_version1.0_#…` 里的 3707/370E/3001/3704 名称与 0E20 大小。坏文件仍按错误返回，不崩。
+
 
 
 

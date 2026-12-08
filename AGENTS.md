@@ -2673,3 +2673,9 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   **桥的 `jsonSafe` 现在把未知类型降级成字符串并记类型**——`NSJSONSerialization`
   遇到 struct（如 `CommandLaunchError`）抛的 ObjC 异常会把主 actor 钉成僵尸；
   新增端点返回错误时变量一律取 `error.message`，不要把错误结构体塞进 dict。
+- **邮件附件只列名与大小（⑫）**：Rust `document` 的 eml/msg 结果新增
+  `attachments:[{name,size}]`（≤50、不解码落盘）；EML 只认
+  `Content-Disposition: attachment`，名字支持 RFC 2047/RFC 2231；MSG 按
+  `__attach_version1.0_#…` 存储分组，名称优先级 3707 > 370E > 3001 > 3704、
+  大小 0E20（4 字节 LE）。App 侧 `readDocument` 只做回执排版；
+  别把附件内容写进 Markdown 正文，也别跳过 50 条上限。

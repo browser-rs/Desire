@@ -293,6 +293,7 @@ extension BrowserState {
         documentViewerURL = nil
         jsonViewerURL = nil
         presentationViewerURL = nil
+        markdownViewerURL = nil
         internalPage = nil
         ebookViewerBookID = nil
         ebookViewerFileURL = nil

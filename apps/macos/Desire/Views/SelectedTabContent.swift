@@ -560,6 +560,12 @@ struct SelectedTabContent: View {
                     fileName: tab.browser.jsonViewerFileName,
                     onBack: { tab.browser.jsonViewerURL = nil })
 
+            } else if let markdownURL = tab.browser.markdownViewerURL {
+                MarkdownDocumentView(
+                    fileURL: markdownURL,
+                    fileName: tab.browser.markdownViewerFileName,
+                    onBack: { tab.browser.markdownViewerURL = nil })
+
             } else if let presentationURL = tab.browser.presentationViewerURL {
                 PresentationViewerView(
                     fileURL: presentationURL,

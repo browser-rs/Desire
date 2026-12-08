@@ -689,6 +689,18 @@
           "timeout": 300
         }
       ]
+    },
+    "markdown": {
+      "what": "Markdown 工作台（v0.9.3 件 7-3）：.md 路由、保存 .bak、重开、md→docx 表格回读、10k 行时延",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/markdown-workspace-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

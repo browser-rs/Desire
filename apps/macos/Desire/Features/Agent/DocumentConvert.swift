@@ -46,8 +46,40 @@ enum DocumentConvert {
             return await convertPresentation(primary, format: fmt, to: dest)
         case "json", "jsonl", "ndjson":
             return convertJSON(primary, format: fmt, to: dest)
+        case "md", "markdown":
+            // Markdown 工作台（v0.9.3 件 7-3）：md → docx/rtf/html/pdf/txt。
+            return await convertMarkdown(primary, format: fmt, to: dest)
         default:
             return Outcome(ok: false, message: "unsupported source type .\(primary.pathExtension)")
+        }
+    }
+
+    // MARK: - Markdown（v0.9.3 件 7-3）
+
+    /// md 源：docx/rtf/html 走 textutil 正向转换；pdf 经预览 HTML 渲染。
+    private static func convertMarkdown(_ src: URL, format: String,
+                                        to dest: URL) async -> Outcome {
+        guard let text = try? String(contentsOf: src, encoding: .utf8) else {
+            return Outcome(ok: false, message: "could not read the Markdown file")
+        }
+        switch format {
+        case "txt":
+            do {
+                try text.write(to: dest, atomically: true, encoding: .utf8)
+                return Outcome(ok: true, message: "md → txt")
+            } catch {
+                return Outcome(ok: false, message: "write failed: \(error.localizedDescription)")
+            }
+        case "docx", "rtf", "html":
+            guard DocumentText.exportDocument(content: text, format: format, to: dest) else {
+                return Outcome(ok: false, message: "md → \(format) conversion failed")
+            }
+            return Outcome(ok: true, message: "md → \(format)")
+        case "pdf":
+            let ok = await renderHTMLToPDF(MarkdownPreviewHTML.document(markdown: text), to: dest)
+            return Outcome(ok: ok, message: ok ? "md → pdf" : "md → pdf rendering failed")
+        default:
+            return Outcome(ok: false, message: "md converts to docx/rtf/html/pdf/txt")
         }
     }
 

@@ -9570,6 +9570,34 @@ func testToolboxBatch2Cores() {
     check("MD：转义", html.contains("&lt;tag&gt;"))
     let linked = MarkdownHTMLCore.html("[x](https://a.com)")
     check("MD：链接", linked.contains("<a href=\"https://a.com\">x</a>"))
+    // 表格 + 图片（v0.9.3 件 7-3，Markdown 工作台）
+    let table = MarkdownHTMLCore.html("| 名称 | 值 |\n| --- | :---: |\n| a | **1** |")
+    check("MD：表格结构", table.contains("<table><thead><tr><th>名称</th><th>值</th></tr></thead>"))
+    check("MD：表格单元格行内样式", table.contains("<td>a</td><td><strong>1</strong></td>"))
+    check("MD：无表体也合法",
+          MarkdownHTMLCore.html("| 只有 | 表头 |\n| --- | --- |")
+            .contains("<table><thead>") == true
+          && !MarkdownHTMLCore.html("| 只有 | 表头 |\n| --- | --- |").contains("<tbody>"))
+    let image = MarkdownHTMLCore.html("![图](images/a.png)")
+    check("MD：图片", image.contains("<img src=\"images/a.png\" alt=\"图\">"))
+    let tableEscape = MarkdownHTMLCore.html("| 单元 |\n| --- |\n| <b> |")
+    check("MD：表格内转义", tableEscape.contains("&lt;b&gt;"))
+    let preview = MarkdownPreviewHTML.document(markdown: "| a |\n| --- |\n| 1 |")
+    check("MD 预览：文档骨架与表格",
+          preview.contains("<!DOCTYPE html>") && preview.contains("<table>")
+          && preview.contains("<td>1</td>"))
+    // Markdown 工作台保存：.bak 保留旧内容、原子写 UTF-8。
+    let mdDir = FileManager.default.temporaryDirectory
+        .appendingPathComponent("md-io-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: mdDir, withIntermediateDirectories: true)
+    let mdFile = mdDir.appendingPathComponent("note.md")
+    check("MD 保存：首次写入", MarkdownDocumentIO.save("# old\n", to: mdFile))
+    check("MD 保存：二次写入", MarkdownDocumentIO.save("# new\n表格\n", to: mdFile))
+    check("MD 保存：内容更新", MarkdownDocumentIO.load(mdFile) == "# new\n表格\n")
+    let bak = mdFile.appendingPathExtension("bak")
+    check("MD 保存：.bak 保留旧内容",
+          (try? String(contentsOf: bak, encoding: .utf8)) == "# old\n")
+    try? FileManager.default.removeItem(at: mdDir)
 
     // 条码
     check("条码：规范表", BarcodeCore.validatePatterns())

@@ -567,6 +567,7 @@ final class AutomationServer {
         ep("POST", "/json/validate", "Validate JSON/JSONL text; returns line/column on failure", params: ["text:string", "jsonl?:bool"], example: #"-d '{"text":"{\"a\":}"}'"#)
         ep("POST", "/documents/presentation", "Read a .pptx into a Markdown outline (slides, bullets, notes) — same reader as the presentation viewer", params: ["path:string", "maxSlides?:int", "notes?:bool"], example: #"-d '{"path":"/tmp/deck.pptx"}'"#)
         ep("POST", "/documents/presentation/export", "Write a minimal .pptx from a Markdown outline (# deck title / ## slide title / - bullet / > note) — same writer as the exportPresentation tool; refuses to overwrite", params: ["outline:string", "path:string", "title?:string"], example: #"-d '{"outline":"概览\n- 要点","path":"/tmp/deck.pptx"}'"#)
+        ep("POST", "/markdown/save", "Save a Markdown file through the Markdown workspace writer (atomic UTF-8, previous contents kept as <name>.md.bak) — same path as the editor's Save button", params: ["path:string", "content:string"], example: #"-d '{"path":"/tmp/note.md","content":"hi"}'"#)
         ep("POST", "/reading-list/summarize", "Batch-summarize saved pages in the background (readURL + bypass model call; summaries land on the items)", params: ["limit?:int", "force?:bool", "urls?:[string]"], example: #"-d '{"limit":5}'"#)
         ep("GET", "/system/integrations", "OS integration permission state (reminders / calendar: granted|denied|restricted|notDetermined) — read-only, never prompts", example: "…/system/integrations")
         ep("GET", "/speech", "Text-to-speech state (speaking/paused) — reader TTS, also driven by the readAloud tool", example: "…/speech")
@@ -3439,6 +3440,8 @@ case ("GET", "/state"):
                 return try Self.json(Self.readPresentationEndpoint(body))
             case ("POST", "/documents/presentation/export"):
                 return try Self.json(Self.exportPresentationEndpoint(body))
+            case ("POST", "/markdown/save"):
+                return try Self.json(Self.markdownSaveEndpoint(body))
             case ("GET", "/workspaces"):
                 return try Self.json(Self.workspacesList())
             case ("POST", "/inbox/dismiss"):
@@ -10650,6 +10653,23 @@ case ("GET", "/agent/messages"):
                     "slides": document.slides.count,
                     "markdown": String(markdown.prefix(40_000))]
         }
+    }
+
+    /// `POST /markdown/save`：Markdown 工作台的保存路径（.bak + 原子写，件 7-3）。
+    private static func markdownSaveEndpoint(_ body: [String: Any]) throws -> [String: Any] {
+        guard let path = Self.string(body, "path"), !path.isEmpty else {
+            return ["ok": false, "error": "path required"]
+        }
+        guard let content = body["content"] as? String else {
+            return ["ok": false, "error": "content required"]
+        }
+        let url = URL(fileURLWithPath: path)
+        let existed = FileManager.default.fileExists(atPath: url.path)
+        guard MarkdownDocumentIO.save(content, to: url) else {
+            return ["ok": false, "error": "write failed"]
+        }
+        return ["ok": true, "path": url.path,
+                "backup": existed ? url.appendingPathExtension("bak").path : ""]
     }
 
     /// `POST /documents/presentation/export`：Markdown outline → .pptx（件 7-2）。

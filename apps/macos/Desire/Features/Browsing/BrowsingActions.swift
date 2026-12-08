@@ -195,7 +195,13 @@ extension BrowsingActions {
     static func routeLocalFile(_ url: URL, to tab: Tab) -> Bool {
         clearViewers(for: tab)
         let ext = url.pathExtension.lowercased()
-        if ["epub", "txt", "cbz", "mobi", "azw3", "md", "markdown", "fb2"].contains(ext) {
+        // Markdown 工作台（v0.9.3 件 7-3）：.md 不再进只读阅读器。
+        if ["md", "markdown"].contains(ext) {
+            tab.browser.markdownViewerFileName = url.lastPathComponent
+            tab.browser.markdownViewerURL = url
+            return true
+        }
+        if ["epub", "txt", "cbz", "mobi", "azw3", "fb2"].contains(ext) {
             tab.browser.ebookViewerFileName = url.lastPathComponent
             tab.browser.ebookViewerFileURL = url
             return true

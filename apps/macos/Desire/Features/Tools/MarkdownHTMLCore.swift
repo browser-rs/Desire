@@ -72,6 +72,30 @@ nonisolated enum MarkdownHTMLCore {
                 out.append("<ol>" + ordered.joined() + "</ol>")
                 continue
             }
+            else if line.hasPrefix("|") {
+                // GFM 表格（v0.9.3 件 7-3）：连续以 | 开头的行；第二行是
+                // `| --- | :---: |` 分隔线（跳过）。单元格走 inline（转义/图片/链接）。
+                var rows: [[String]] = []
+                while index < lines.count {
+                    let candidate = lines[index].trimmingCharacters(in: .whitespaces)
+                    guard candidate.hasPrefix("|") else { break }
+                    rows.append(tableCells(candidate))
+                    index += 1
+                }
+                let body = rows.filter { !isTableSeparator($0) }
+                if !body.isEmpty {
+                    let header = body[0].map { inline($0) }
+                    var table = "<table><thead><tr>"
+                        + header.map { "<th>\($0)</th>" }.joined() + "</tr></thead>"
+                    if body.count > 1 {
+                        table += "<tbody>" + body.dropFirst().map { row in
+                            "<tr>" + row.map { "<td>\(inline($0))</td>" }.joined() + "</tr>"
+                        }.joined() + "</tbody>"
+                    }
+                    out.append(table + "</table>")
+                }
+                continue
+            }
             else if line.isEmpty {
                 out.append("")
             }
@@ -87,6 +111,26 @@ nonisolated enum MarkdownHTMLCore {
         let digits = line.prefix { $0.isNumber }
         guard !digits.isEmpty else { return nil }
         return Int(digits)
+    }
+
+    /// 表格行 → 单元格（去掉首尾管道，保留中间空单元格）。
+    private static func tableCells(_ line: String) -> [String] {
+        var body = line
+        if body.hasPrefix("|") { body.removeFirst() }
+        if body.hasSuffix("|") { body.removeLast() }
+        return body.split(separator: "|", omittingEmptySubsequences: false)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+    }
+
+    /// `| --- | :---: |` 分隔线：去空白与管道后只剩 - 和 :。
+    private static func isTableSeparator(_ cells: [String]) -> Bool {
+        guard !cells.isEmpty else { return false }
+        return cells.allSatisfy { cell in
+            let stripped = cell.filter { !$0.isWhitespace }
+            return !stripped.isEmpty
+                && stripped.allSatisfy { $0 == "-" || $0 == ":" }
+                && stripped.contains("-")
+        }
     }
 
     private static func escape(_ text: String) -> String {
@@ -123,5 +167,67 @@ nonisolated enum MarkdownHTMLCore {
             with: "<a href=\"$2\">$1</a>",
             options: .regularExpression)
         return escaped
+    }
+}
+
+/// Markdown 预览 HTML 文档（纯逻辑，harness 可测）：正文由 `MarkdownHTMLCore`
+/// 渲染，外面套一层阅读样式（表格/图片/代码块）。
+nonisolated enum MarkdownPreviewHTML {
+    static func document(markdown: String) -> String {
+        """
+        <!DOCTYPE html>
+        <html lang="zh-Hans">
+        <head><meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <style>
+          body { font-family: -apple-system, "PingFang SC", sans-serif; max-width: 780px;
+                 margin: 0 auto; padding: 24px 20px 60px; color: #1f2328; line-height: 1.65;
+                 background: #ffffff; }
+          h1, h2, h3, h4 { line-height: 1.3; margin: 1.2em 0 0.5em; }
+          h1 { font-size: 26px; border-bottom: 1px solid #d8dee4; padding-bottom: 6px; }
+          h2 { font-size: 21px; border-bottom: 1px solid #eaeef2; padding-bottom: 4px; }
+          h3 { font-size: 17px; }
+          p { margin: 0.6em 0; }
+          img { max-width: 100%; border-radius: 6px; }
+          code { background: #f3f4f6; border-radius: 4px; padding: 1px 4px; font-size: 0.9em; }
+          pre { background: #f6f8fa; border-radius: 8px; padding: 12px 14px; overflow-x: auto; }
+          pre code { background: transparent; padding: 0; }
+          blockquote { margin: 0.8em 0; padding: 2px 14px; border-left: 3px solid #d0d7de;
+                       color: #57606a; }
+          table { border-collapse: collapse; width: 100%; margin: 0.8em 0; font-size: 13.5px; }
+          th, td { border: 1px solid #d8dee4; padding: 5px 9px; text-align: left; vertical-align: top; }
+          th { background: #f6f8fa; }
+          a { color: #0969da; }
+          hr { border: none; border-top: 1px solid #d8dee4; margin: 1.4em 0; }
+        </style>
+        </head><body>
+        \(MarkdownHTMLCore.html(markdown))
+        </body></html>
+        """
+    }
+}
+
+
+/// Markdown 文档读写（v0.9.3 件 7-3）：保存前把旧文件复制成 `.bak`，
+/// 原子写 UTF-8。纯 Foundation——harness 覆盖 .bak 与往返。
+nonisolated enum MarkdownDocumentIO {
+    static func load(_ url: URL) -> String? {
+        try? String(contentsOf: url, encoding: .utf8)
+    }
+
+    @discardableResult
+    static func save(_ text: String, to url: URL) -> Bool {
+        let fm = FileManager.default
+        if fm.fileExists(atPath: url.path) {
+            let backup = url.appendingPathExtension("bak")
+            try? fm.removeItem(at: backup)
+            try? fm.copyItem(at: url, to: backup)
+        }
+        do {
+            try text.write(to: url, atomically: true, encoding: .utf8)
+            return true
+        } catch {
+            return false
+        }
     }
 }

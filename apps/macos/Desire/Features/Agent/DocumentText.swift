@@ -72,6 +72,10 @@ enum DocumentText {
         var html: String
         if content.contains("<h") || content.contains("<p>") || content.contains("<ul") {
             html = content   // 已是 html
+        } else if content.contains("\n|") || content.hasPrefix("|") {
+            // Markdown 表格（v0.9.3 件 7-3）：行级转换会把表格摊平成段落，
+            // 表格源改走 MarkdownHTMLCore（保留 table 结构，textutil 再转 docx）。
+            html = MarkdownPreviewHTML.document(markdown: content)
         } else {
             let escaped = content
                 .replacingOccurrences(of: "&", with: "&amp;")

@@ -1714,7 +1714,7 @@ extension BrowserToolProvider {
     )),
     AgentToolDef(type: "function", function: AgentToolFunctionDef(
         name: "convertDocument",
-        description: "Convert a file between formats, all on-device. Routing by source type: pdf → md/txt/docx/rtf/html (text layer; scanned PDFs fail — OCR first); docx/doc/rtf/odt/html → pdf (A4 paginated); images png/jpg/heic/tiff/gif/webp → pdf (pass multiple comma-separated src to merge into one PDF, in order); csv/tsv/xlsx → md/csv/tsv/xlsx (xlsx output is values-only, no formulas); pptx → md/txt/html/docx/rtf/pdf (slide outline); json/jsonl → md/txt/csv/xlsx (arrays of objects/arrays become a table). Writes a new file, never touches the source.",
+        description: "Convert a file between formats, all on-device. Routing by source type: pdf → md/txt/docx/rtf/html (text layer; scanned PDFs fail — OCR first); docx/doc/rtf/odt/html → pdf (A4 paginated); md → docx/rtf/html/pdf/txt (Markdown tables survive into Word tables); images png/jpg/heic/tiff/gif/webp → pdf (pass multiple comma-separated src to merge into one PDF, in order); csv/tsv/xlsx → md/csv/tsv/xlsx (xlsx output is values-only, no formulas); pptx → md/txt/html/docx/rtf/pdf (slide outline); json/jsonl → md/txt/csv/xlsx (arrays of objects/arrays become a table). Writes a new file, never touches the source.",
         parameters: AgentJSONSchema(type: "object", properties: [
             "src": AgentJSONSchemaValue(type: "string", description: "Source path; comma-separated multiple images merge into one PDF"),
             "format": AgentJSONSchemaValue(type: "string", description: "Target format: md/txt/docx/rtf/html/pdf/csv/tsv (valid set depends on source type)"),

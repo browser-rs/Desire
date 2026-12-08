@@ -311,6 +311,9 @@ class BrowserState: ObservableObject {
     @Published var ebookViewerInitialChapter: Int?
     /// 全库搜索跳转时要高亮的关键词（v0.8.36）。
     @Published var ebookViewerInitialQuery: String?
+    /// Markdown 工作台（v0.9.3 件 7-3）：非 nil = 该标签渲染可编辑 .md 视图。
+    @Published var markdownViewerURL: URL?
+    @Published var markdownViewerFileName = ""
     /// JSON 查看器（v0.8.26 办公增强）：非 nil = 该标签渲染 JSONViewer。
     @Published var jsonViewerURL: URL?
     @Published var jsonViewerFileName = ""

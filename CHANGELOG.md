@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.9.4] - 2026-12-08
 ### Changed
 
 - **VideoPro now opens as a full-bleed editor** instead of a card inside the toolbox: it takes the whole tab content area (the toolbox sidebar, title card and scroll padding are gone while editing), the preview grows with the window, and the long horizontal action row became a collapsible left sidebar grouped into Project / Media / Subtitles / Edit (the toggle is in the editor header and the choice is remembered). The floating ball steps aside while the editor is open so it cannot cover the sidebar or preview; "Toolbox" in the top bar returns to the tool list.

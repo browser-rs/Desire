@@ -1197,6 +1197,88 @@ def section_mask():
     raw = bridge("POST", "/image/edit", {"session": sid(fixture), "action": "mask", "source": "selection"})
     check(S, "空选区 → 明确错误", "selection" in (raw.get("error") or "").lower(), raw)
 
+    # 5) 批量抠图（v0.9.3 件 6-1）：person 剪影 ×2 → 透明 PNG。
+    import re
+    import shutil
+    ws = pathlib.Path((bridge("GET", "/state").get("agentWorkspace") or ""))
+    folder = ws / f"mask-batch-{int(time.time())}"
+    folder.mkdir(parents=True, exist_ok=True)
+    for name in ("p1.png", "p2.png"):
+        probe("make", str(folder / name), "--pattern", "person", "--w", "600", "--h", "800")
+    try:
+        chain = bridge("POST", "/diag/tool-chain", {"steps": [{
+            "tool": "batchEditImages",
+            "args": {"folder": folder.name, "format": "png", "cutout": True},
+        }]})
+        text = chain.get("text") or ""
+        check(S, "批量抠图任务启动",
+              chain.get("ok") is True and "1 succeeded" in text
+              and "batchEditImages" in text, text[:240])
+        job_id = next((m.group(0) for m in re.finditer(
+            r"[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}",
+            text)), "")
+        deadline = time.time() + 120
+        state = {}
+        while time.time() < deadline:
+            jobs = bridge("GET", "/jobs").get("jobs") or []
+            state = next((j for j in jobs
+                          if str(j.get("id", "")).lower() == job_id.lower()), {})
+            if state.get("state") in ("done", "failed", "cancelled"):
+                break
+            time.sleep(0.5)
+        check(S, "批量抠图任务完成", state.get("state") == "done", str(state)[:300])
+        outputs = sorted((folder / "Edited").glob("*.png"))
+        check(S, "批量抠图产出 2 张透明 PNG", len(outputs) == 2, str(outputs))
+        if len(outputs) == 2:
+            samples = probe("read", str(outputs[0]), "--points", "10,10;300,400")
+            rgba = [s.get("rgba") for s in (samples.get("samples") or [])]
+            ok_alpha = (len(rgba) == 2 and rgba[0] and len(rgba[0]) == 4
+                        and rgba[0][3] == 0 and rgba[1] and rgba[1][3] == 255)
+            check(S, "抠图 alpha：背景 0 / 主体 255", ok_alpha, str(rgba))
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+    # 6) enhance op=auto（v0.9.3 件 6-1）：扫描件阴影 → 自动色阶拉伸。
+    auto_fixture = make_fixture("m_auto.png", pattern="doc")
+    open_editor(auto_fixture)
+    before_px = pixel(auto_fixture, 400, 200)
+    edit(auto_fixture, action="enhance", op="auto")
+    save(auto_fixture)
+    after_px = pixel(auto_fixture, 400, 200)
+    check(S, "enhance op=auto 生效", before_px != after_px, f"{before_px} -> {after_px}")
+
+    # 7) 预设库统一：编辑器保存的预设可直接用于批量。
+    preset_name = f"m-preset-{int(time.time())}"
+    edit(auto_fixture, action="preset", op="save", name=preset_name, brightness=0.2)
+    preset_folder = ws / f"mask-preset-{int(time.time())}"
+    preset_folder.mkdir(parents=True, exist_ok=True)
+    probe("make", str(preset_folder / "g.png"), "--pattern", "doc")
+    try:
+        chain = bridge("POST", "/diag/tool-chain", {"steps": [{
+            "tool": "batchEditImages",
+            "args": {"folder": preset_folder.name, "format": "png", "preset": preset_name},
+        }]})
+        text = chain.get("text") or ""
+        check(S, "批量读取编辑器预设启动", "1 succeeded" in text, text[:240])
+        job_id = next((m.group(0) for m in re.finditer(
+            r"[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}",
+            text)), "")
+        deadline = time.time() + 60
+        state = {}
+        while time.time() < deadline:
+            jobs = bridge("GET", "/jobs").get("jobs") or []
+            state = next((j for j in jobs
+                          if str(j.get("id", "")).lower() == job_id.lower()), {})
+            if state.get("state") in ("done", "failed", "cancelled"):
+                break
+            time.sleep(0.4)
+        outputs = sorted((preset_folder / "Edited").glob("*.png"))
+        check(S, "预设批量完成且产物存在",
+              state.get("state") == "done" and len(outputs) == 1, str(state)[:200])
+    finally:
+        edit(auto_fixture, action="preset", op="delete", name=preset_name)
+        shutil.rmtree(preset_folder, ignore_errors=True)
+
 
 # ── refine 节（v0.8.88 批 1：选区/蒙版精修）─────────────────
 

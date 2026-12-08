@@ -13,17 +13,28 @@ final class ImageBatchEditStore: ObservableObject {
     func start(folder: URL, format: String, quality: Double,
                longEdge: Int?, recursive: Bool,
                presetName: String?, inlineAdjust: ImageAdjustParams? = nil,
+               cutout: Bool = false,
                conversationID: UUID?) -> Result<UUID, CommandLaunchError> {
         let fmt = format.lowercased()
         if let error = ImageBatchEditCore.validationError(folder: folder, format: fmt) {
             return .failure(CommandLaunchError(error))
         }
+        // 抠图输出透明背景：只有 PNG 能表达 alpha（JPEG/HEIC 会被压成实底）。
+        if cutout && fmt != "png" {
+            return .failure(CommandLaunchError(
+                String(localized: "Batch cutout writes transparent PNG — set format to png")))
+        }
         // 参数优先级：内联 adjust（AI 看样张定参）> 保存的 preset。
-        let params = inlineAdjust ?? presetName.flatMap { name -> ImageAdjustParams? in
+        // 预设库统一（v0.9.3 件 6-1）：编辑器的 ImageAdjustPresetStore 优先，
+        // 旧的批量专用库继续兼容读取（无生产写入方）。
+        let editorPreset = presetName.flatMap { ImageAdjustPresetStore.shared.preset(named: $0) }
+        let legacyPreset = presetName.flatMap { name -> ImageAdjustParams? in
             ImageEditPresetStore.shared.presets
                 .first { $0.name.caseInsensitiveCompare(name) == .orderedSame }?
                 .params
         }
+        let params = inlineAdjust ?? editorPreset?.params ?? legacyPreset
+        let filterRaw = inlineAdjust == nil ? editorPreset?.filterRaw : nil
         let jobID = JobStore.shared.start(
             title: String(localized: "Batch edit \(folder.lastPathComponent)"),
             kind: .office,
@@ -33,14 +44,16 @@ final class ImageBatchEditStore: ObservableObject {
         Task { @MainActor [weak self] in
             await self?.run(jobID: jobID, folder: folder, format: fmt,
                             quality: quality, longEdge: longEdge,
-                            recursive: recursive, params: params)
+                            recursive: recursive, params: params,
+                            filterRaw: filterRaw, cutout: cutout)
         }
         return .success(jobID)
     }
 
     private func run(jobID: UUID, folder: URL, format: String,
                      quality: Double, longEdge: Int?, recursive: Bool,
-                     params: ImageAdjustParams?) async {
+                     params: ImageAdjustParams?, filterRaw: String?,
+                     cutout: Bool) async {
         let files = ImageBatchEditCore.inputFiles(in: folder, recursive: recursive)
         guard !files.isEmpty else {
             JobStore.shared.finish(
@@ -72,6 +85,10 @@ final class ImageBatchEditStore: ObservableObject {
                 if let params {
                     _ = pipeline.append(.adjust(params))
                 }
+                if let filterRaw, ImageFilterPreset(rawValue: filterRaw) != nil,
+                   filterRaw != ImageFilterPreset.none.rawValue {
+                    _ = pipeline.append(.filter(filterRaw))
+                }
                 return pipeline
             }()) ?? original
             // 长边缩放
@@ -84,6 +101,21 @@ final class ImageBatchEditStore: ObservableObject {
                     output = ImageTransforms.resized(output, width: width,
                                                      height: height) ?? output
                 }
+            }
+            // 批量抠图（v0.9.3 件 6-1）：主体 → 透明背景；单文件失败不拖累其他。
+            if cutout {
+                guard let mask = await ImageAICore.subjectMask(output),
+                      let bounds = ImageEditorRaster.maskBounds(mask),
+                      bounds.width >= 4, bounds.height >= 4 else {
+                    failures.append("\(file.lastPathComponent): no subject found")
+                    continue
+                }
+                guard let cut = ImageAICore.cutout(image: output, mask: mask,
+                                                   background: nil) else {
+                    failures.append("\(file.lastPathComponent): cutout failed")
+                    continue
+                }
+                output = cut
             }
             let dest = ImageBatchEditCore.outputURL(for: file, in: outputDir, format: format)
             do {

@@ -276,6 +276,18 @@ struct ImageEditorView: View {
                         }
                     }
                 }
+                Button(String(localized: "Auto Enhance")) {
+                    Task { @MainActor in
+                        let result = await ImageEditorCommands.apply(
+                            ["action": "enhance", "op": "auto"],
+                            session: session)
+                        if let error = result["error"] as? String {
+                            session.flash(error)
+                        } else {
+                            session.flash(String(localized: "Auto enhance applied"))
+                        }
+                    }
+                }
                 Button(String(localized: "Select and Mask…")) {
                     if session.isRefineActive == false { session.beginRefine() }
                     if inspectors.contains(.refine) == false { inspectors.append(.refine) }

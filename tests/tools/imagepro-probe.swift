@@ -102,6 +102,24 @@ func drawPattern(_ ctx: CGContext, w: CGFloat, h: CGFloat, space: CGColorSpace,
                                 locations: [0, 1])!
         ctx.drawLinearGradient(shadow, start: CGPoint(x: 0, y: h / 2),
                                end: CGPoint(x: w, y: h / 2), options: [])
+    case "person":
+        // 人形剪影（v0.9.3 件 6-1）：Vision 前景实例检测在真实照片上才有意义，
+        // 合成块图检不出主体——批量抠图 E2E 用这个可被识别的剪影。
+        ctx.setFillColor(CGColor(colorSpace: space, components: [0.85, 0.92, 1, 1])!)
+        ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        ctx.setFillColor(CGColor(colorSpace: space, components: [0.15, 0.2, 0.3, 1])!)
+        let shapes = [
+            CGRect(x: 240, y: 40, width: 120, height: 140),   // 头
+            CGRect(x: 200, y: 180, width: 200, height: 400),  // 躯干
+            CGRect(x: 130, y: 220, width: 70, height: 260),   // 手臂
+            CGRect(x: 400, y: 220, width: 70, height: 260),
+            CGRect(x: 230, y: 580, width: 60, height: 180),   // 腿
+            CGRect(x: 310, y: 580, width: 60, height: 180),
+        ]
+        ctx.fillEllipse(in: flipRect(shapes[0], h))
+        for rect in shapes.dropFirst() {
+            ctx.fill(flipRect(rect, h))
+        }
     default: // blocks：四色块（左上红 / 右上绿 / 左下蓝 / 右下灰），各 200×150
         let blocks: [(CGRect, String)] = [
             (CGRect(x: 100, y: 100, width: 200, height: 150), "#FF0000"),

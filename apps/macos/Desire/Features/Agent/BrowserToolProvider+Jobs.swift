@@ -387,7 +387,9 @@ extension BrowserToolProvider {
         case .denied(let reason): return reason
         }
         let presetName = args["preset"] as? String
+        // 预设库统一（v0.9.3 件 6-1）：编辑器预设优先，旧批量库兼容。
         if let presetName, !presetName.isEmpty,
+           ImageAdjustPresetStore.shared.preset(named: presetName) == nil,
            ImageEditPresetStore.shared.presets.first(where: {
                $0.name.caseInsensitiveCompare(presetName) == .orderedSame
            }) == nil {
@@ -412,6 +414,7 @@ extension BrowserToolProvider {
             recursive: (args["recursive"] as? Bool) ?? true,
             presetName: presetName?.isEmpty == false ? presetName : nil,
             inlineAdjust: inlineAdjust,
+            cutout: (args["cutout"] as? Bool) ?? false,
             conversationID: conversationID)
         switch result {
         case .success(let id):

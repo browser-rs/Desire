@@ -130788,6 +130788,144 @@
           }
         }
       }
+    },
+    "Batch cutout writes transparent PNG — set format to png":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Batch cutout writes transparent PNG — set format to png"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"批量抠图输出透明 PNG——请把格式设为 png"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"批次去背輸出透明 PNG——請將格式設為 png"
+          }
+        }
+      }
+    },
+    "Profile deleted · Default":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Profile deleted · Default"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"档案已删除 · Default"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"檔案已刪除 · Default"
+          }
+        }
+      }
+    },
+    "Profile: %@":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Profile: %@"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"档案：%@"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"檔案：%@"
+          }
+        }
+      }
+    },
+    "The profile this task was created under was deleted — off-screen runs fall back to Default":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"The profile this task was created under was deleted — off-screen runs fall back to Default"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"创建该任务时的档案已删除——离屏运行回落到 Default"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"建立此任務時的檔案已刪除——離屏執行回退到 Default"
+          }
+        }
+      }
+    },
+    "Off-screen runs use this profile's login state":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Off-screen runs use this profile's login state"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"离屏运行使用该档案的登录状态"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"離屏執行使用此檔案的登入狀態"
+          }
+        }
+      }
+    },
+    "Auto enhance applied":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Auto enhance applied"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已自动增强"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已自動增強"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

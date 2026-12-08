@@ -958,8 +958,14 @@ enum ImageEditorCommands {
                     } else {
                         result = nil
                     }
+                case "auto":
+                    // 自动增强（v0.9.3 件 6-1）：自动色阶 + 轻微饱和/清晰/锐化。
+                    let params = ImageAICore.autoEnhance(composite)
+                    var pipeline = ImageEditPipeline()
+                    _ = pipeline.append(.adjust(params))
+                    result = ImagePipelineRenderer.render(base: composite, pipeline: pipeline)
                 default:
-                    return ["error": "enhance op must be upscale|document"]
+                    return ["error": "enhance op must be auto|upscale|document"]
                 }
                 guard let enhanced = result else { return ["error": "enhance failed"] }
                 if (body["mode"] as? String)?.lowercased() == "layer" {

@@ -854,6 +854,18 @@
           "timeout": 300
         }
       ]
+    },
+    "email-extract": {
+      "what": "邮件取文（v0.9.4 可选轨道 ⑫）：.eml MIME 折叠头/encoded-word/base64 正文，经随包 Rust 提取器",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/email-extract-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

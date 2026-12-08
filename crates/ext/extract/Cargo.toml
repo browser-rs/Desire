@@ -13,5 +13,7 @@ calamine = "0.39"
 quick-xml = "0.42"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 csv = "1"
+base64 = { workspace = true }
+cfb = "0.17"
 encoding_rs = "0.8"
 chrono = { workspace = true }

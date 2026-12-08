@@ -8,6 +8,8 @@
 
 use std::collections::HashMap;
 use std::io::Read;
+
+use base64::Engine as _;
 use std::path::Path;
 
 use desire_ext::{Context, Effect, ExtError, Extension, Spec};
@@ -19,7 +21,7 @@ impl Extension for Document {
   fn spec(&self) -> Spec {
     Spec {
       name: "document",
-      summary: "Extract text from a spreadsheet (xlsx/xlsb/xls/ods), Word (docx), PowerPoint (pptx), OpenDocument text (odt), EPUB (epub) or CSV/TSV file as Markdown.",
+      summary: "Extract text from a spreadsheet (xlsx/xlsb/xls/ods), Word (docx), PowerPoint (pptx), OpenDocument text (odt), EPUB (epub), e-mail (eml/msg) or CSV/TSV file as Markdown.",
       params: json!({
         "type": "object",
         "properties": {
@@ -84,9 +86,11 @@ impl Extension for Document {
       "csv" | "tsv" => ("table", table(file, max_rows, max_cols)?, None, 0),
       "odt" => ("odt", odt(file)?, None, 0),
       "epub" => ("epub", epub(file)?, None, 0),
+      "eml" => ("email", eml(file)?, None, 0),
+      "msg" => ("email", outlook_msg(file)?, None, 0),
       other => {
         return Err(ExtError::Usage(format!(
-          "unsupported document type '{other}' (xlsx/xlsb/xls/ods, docx, pptx, odt, epub, csv, tsv)"
+          "unsupported document type '{other}' (xlsx/xlsb/xls/ods, docx, pptx, odt, epub, eml, msg, csv, tsv)"
         )));
       }
     };
@@ -874,6 +878,392 @@ fn rels_target(rels: &str, kind_suffix: &str) -> Option<String> {
   }
 }
 
+// MARK: - 邮件（EML / Outlook MSG）
+
+fn email_markdown(subject: &str, from: &str, to: &str, date: &str, body: &str) -> String {
+  let subject = if subject.trim().is_empty() {
+    "(no subject)"
+  } else {
+    subject.trim()
+  };
+  let mut out = format!("# {subject}\n\n");
+  if !from.trim().is_empty() {
+    out.push_str(&format!("- From: {}\n", from.trim()));
+  }
+  if !to.trim().is_empty() {
+    out.push_str(&format!("- To: {}\n", to.trim()));
+  }
+  if !date.trim().is_empty() {
+    out.push_str(&format!("- Date: {}\n", date.trim()));
+  }
+  out.push('\n');
+  let normalized = body.trim().replace("\r\n", "\n").replace('\r', "\n");
+  out.push_str(&normalized);
+  out.push('\n');
+  out
+}
+
+fn decode_charset(bytes: &[u8], charset: &str) -> String {
+  let encoding =
+    encoding_rs::Encoding::for_label(charset.trim().as_bytes()).unwrap_or(encoding_rs::UTF_8);
+  let (text, _, _) = encoding.decode(bytes);
+  text.into_owned()
+}
+
+fn decode_quoted_printable(input: &str) -> Vec<u8> {
+  let bytes = input.as_bytes();
+  let mut out = Vec::with_capacity(bytes.len());
+  let mut index = 0;
+  while index < bytes.len() {
+    match bytes[index] {
+      b'=' if index + 2 < bytes.len() && bytes[index + 1] == b'\r' => {
+        index += 3;
+      }
+      b'=' if index + 1 < bytes.len() && bytes[index + 1] == b'\n' => {
+        index += 2;
+      }
+      b'=' if index + 2 < bytes.len() => {
+        let hex = &bytes[index + 1..index + 3];
+        if let Ok(text) = std::str::from_utf8(hex)
+          && let Ok(value) = u8::from_str_radix(text, 16)
+        {
+          out.push(value);
+          index += 3;
+          continue;
+        }
+        out.push(b'=');
+        index += 1;
+      }
+      byte => {
+        out.push(byte);
+        index += 1;
+      }
+    }
+  }
+  out
+}
+
+fn decode_transfer(body: &[u8], encoding: &str) -> Vec<u8> {
+  match encoding.trim().to_ascii_lowercase().as_str() {
+    "base64" => {
+      let compact: String = String::from_utf8_lossy(body)
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+      base64::engine::general_purpose::STANDARD
+        .decode(compact.as_bytes())
+        .or_else(|_| base64::engine::general_purpose::STANDARD_NO_PAD.decode(compact.as_bytes()))
+        .unwrap_or_else(|_| body.to_vec())
+    }
+    "quoted-printable" => decode_quoted_printable(&String::from_utf8_lossy(body)),
+    _ => body.to_vec(),
+  }
+}
+
+/// RFC 2047 encoded-word（Subject/From 常见）：`=?utf-8?B?…?=` / `=?gbk?Q?…?=`。
+fn decode_header(value: &str) -> String {
+  let mut out = String::new();
+  let mut rest = value;
+  while let Some(start) = rest.find("=?") {
+    out.push_str(&rest[..start]);
+    let after = &rest[start + 2..];
+    let Some(end) = after.find("?=") else {
+      out.push_str(&rest[start..]);
+      return out;
+    };
+    let token = &after[..end];
+    let pieces: Vec<&str> = token.splitn(3, '?').collect();
+    if pieces.len() == 3 {
+      let charset = pieces[0];
+      let encoding = pieces[1].to_ascii_uppercase();
+      let payload = pieces[2];
+      let decoded = match encoding.as_str() {
+        "B" => base64::engine::general_purpose::STANDARD
+          .decode(payload.as_bytes())
+          .map(|bytes| decode_charset(&bytes, charset))
+          .unwrap_or_else(|_| payload.to_string()),
+        "Q" => {
+          let raw = payload.replace('_', " ");
+          let bytes = decode_quoted_printable(&raw);
+          decode_charset(&bytes, charset)
+        }
+        _ => payload.to_string(),
+      };
+      out.push_str(&decoded);
+    } else {
+      out.push_str(&rest[start..start + 2 + end + 2]);
+    }
+    rest = &after[end + 2..];
+  }
+  out.push_str(rest);
+  out.trim().to_string()
+}
+
+fn html_to_text(html: &str) -> String {
+  let mut text = String::new();
+  let mut in_tag = false;
+  let mut tag = String::new();
+  for character in html.chars() {
+    if in_tag {
+      if character == '>' {
+        in_tag = false;
+        let name = tag
+          .trim_start_matches('/')
+          .split_whitespace()
+          .next()
+          .unwrap_or("")
+          .to_ascii_lowercase();
+        if ["p", "div", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "li"].contains(&name.as_str()) {
+          text.push('\n');
+          if name == "li" {
+            text.push_str("- ");
+          }
+        } else if name == "br" {
+          text.push('\n');
+        }
+        tag.clear();
+      } else {
+        tag.push(character);
+      }
+    } else if character == '<' {
+      in_tag = true;
+    } else {
+      text.push(character);
+    }
+  }
+  let decoded = text
+    .replace("&nbsp;", " ")
+    .replace("&amp;", "&")
+    .replace("&lt;", "<")
+    .replace("&gt;", ">")
+    .replace("&quot;", "\"")
+    .replace("&#39;", "'")
+    .replace("&apos;", "'");
+  decoded
+    .lines()
+    .map(str::trim)
+    .filter(|line| !line.is_empty())
+    .collect::<Vec<_>>()
+    .join("\n")
+}
+
+fn split_headers_body(bytes: &[u8]) -> (&[u8], &[u8]) {
+  if let Some(position) = bytes.windows(4).position(|window| window == b"\r\n\r\n") {
+    return (&bytes[..position], &bytes[position + 4..]);
+  }
+  if let Some(position) = bytes.windows(2).position(|window| window == b"\n\n") {
+    return (&bytes[..position], &bytes[position + 2..]);
+  }
+  (bytes, &[])
+}
+
+fn parse_headers(raw: &[u8]) -> Vec<(String, String)> {
+  let text = String::from_utf8_lossy(raw);
+  let mut headers: Vec<(String, String)> = Vec::new();
+  for line in text.lines() {
+    if line.starts_with(' ') || line.starts_with('\t') {
+      if let Some(last) = headers.last_mut() {
+        last.1.push(' ');
+        last.1.push_str(line.trim());
+      }
+      continue;
+    }
+    if let Some((name, value)) = line.split_once(':') {
+      headers.push((name.trim().to_ascii_lowercase(), value.trim().to_string()));
+    }
+  }
+  headers
+}
+
+fn header_value<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str> {
+  headers
+    .iter()
+    .find(|(key, _)| key == name)
+    .map(|(_, value)| value.as_str())
+}
+
+fn header_param(value: &str, name: &str) -> Option<String> {
+  for part in value.split(';').skip(1) {
+    let part = part.trim();
+    if let Some((key, raw)) = part.split_once('=')
+      && key.trim().eq_ignore_ascii_case(name)
+    {
+      return Some(raw.trim().trim_matches('"').to_string());
+    }
+  }
+  None
+}
+
+/// 从 MIME 部件里挑正文：优先 text/plain，退而 text/html（去标签）。
+fn email_body(headers: &[(String, String)], body: &[u8], depth: usize) -> Option<String> {
+  if depth > 6 {
+    return None;
+  }
+  let content_type = header_value(headers, "content-type").unwrap_or("text/plain");
+  let lower = content_type.to_ascii_lowercase();
+  if lower.starts_with("multipart/") {
+    let boundary = header_param(content_type, "boundary")?;
+    let text = String::from_utf8_lossy(body);
+    let marker = format!("--{boundary}");
+    let mut plain: Option<String> = None;
+    let mut html: Option<String> = None;
+    let mut current: Vec<&str> = Vec::new();
+    let mut in_part = false;
+    let flush = |lines: &mut Vec<&str>, plain: &mut Option<String>, html: &mut Option<String>| {
+      if lines.is_empty() {
+        return;
+      }
+      let joined = lines.join("\n");
+      let part = joined.as_bytes();
+      let (raw_headers, raw_body) = split_headers_body(part);
+      let part_headers = parse_headers(raw_headers);
+      let part_type = header_value(&part_headers, "content-type")
+        .unwrap_or("text/plain")
+        .to_ascii_lowercase();
+      if part_type.starts_with("multipart/") {
+        if let Some(nested) = email_body(&part_headers, raw_body, depth + 1) {
+          if plain.is_none() {
+            *plain = Some(nested.clone());
+          }
+          html.get_or_insert(nested);
+        }
+      } else if part_type.starts_with("text/plain") {
+        if plain.is_none() {
+          *plain = Some(email_part_text(&part_headers, raw_body));
+        }
+      } else if part_type.starts_with("text/html") && html.is_none() {
+        *html = Some(email_part_text(&part_headers, raw_body));
+      }
+      lines.clear();
+    };
+    for line in text.lines() {
+      if line.starts_with(&marker) {
+        if !in_part {
+          in_part = true;
+          current.clear();
+          continue;
+        }
+        flush(&mut current, &mut plain, &mut html);
+        current.clear();
+        if line.starts_with(&format!("{marker}--")) {
+          break;
+        }
+        continue;
+      }
+      if in_part {
+        current.push(line);
+      }
+    }
+    if in_part && !current.is_empty() {
+      flush(&mut current, &mut plain, &mut html);
+    }
+    return plain.or(html);
+  }
+  let text = email_part_text(headers, body);
+  if lower.starts_with("text/html") {
+    return Some(html_to_text(&text));
+  }
+  Some(text)
+}
+
+fn email_part_text(headers: &[(String, String)], body: &[u8]) -> String {
+  let transfer = header_value(headers, "content-transfer-encoding").unwrap_or("8bit");
+  let decoded = decode_transfer(body, transfer);
+  let charset = header_param(
+    header_value(headers, "content-type").unwrap_or("text/plain"),
+    "charset",
+  )
+  .unwrap_or_else(|| "utf-8".to_string());
+  decode_charset(&decoded, &charset)
+}
+
+fn eml(path: &Path) -> Result<String, ExtError> {
+  let bytes =
+    std::fs::read(path).map_err(|error| ExtError::Failed(format!("read eml: {error}")))?;
+  let (raw_headers, body) = split_headers_body(&bytes);
+  let headers = parse_headers(raw_headers);
+  let subject = decode_header(header_value(&headers, "subject").unwrap_or(""));
+  let from = decode_header(header_value(&headers, "from").unwrap_or(""));
+  let to = decode_header(header_value(&headers, "to").unwrap_or(""));
+  let date = decode_header(header_value(&headers, "date").unwrap_or(""));
+  let body = email_body(&headers, body, 0).unwrap_or_default();
+  Ok(email_markdown(&subject, &from, &to, &date, &body))
+}
+
+fn utf16_le(bytes: &[u8]) -> String {
+  let units: Vec<u16> = bytes
+    .as_chunks::<2>()
+    .0
+    .iter()
+    .map(|pair| u16::from_le_bytes(*pair))
+    .take_while(|unit| *unit != 0)
+    .collect();
+  String::from_utf16_lossy(&units)
+}
+
+fn msg_stream(compound: &mut cfb::CompoundFile<std::fs::File>, tag: &str) -> Option<Vec<u8>> {
+  for suffix in ["001F", "001E"] {
+    let name = format!("/__substg1.0_{tag}{suffix}");
+    if let Ok(mut stream) = compound.open_stream(&name) {
+      let mut bytes = Vec::new();
+      if stream.read_to_end(&mut bytes).is_ok() {
+        return Some(bytes);
+      }
+    }
+  }
+  None
+}
+
+fn msg_text(compound: &mut cfb::CompoundFile<std::fs::File>, tag: &str) -> String {
+  let Some(bytes) = msg_stream(compound, tag) else {
+    return String::new();
+  };
+  let unicode = compound
+    .open_stream(format!("/__substg1.0_{tag}001F"))
+    .is_ok();
+  if unicode {
+    utf16_le(&bytes)
+  } else {
+    decode_charset(&bytes, "windows-1252")
+  }
+}
+
+fn outlook_msg(path: &Path) -> Result<String, ExtError> {
+  let file =
+    std::fs::File::open(path).map_err(|error| ExtError::Failed(format!("open msg: {error}")))?;
+  let mut compound = cfb::CompoundFile::open(file)
+    .map_err(|error| ExtError::Failed(format!("read msg compound file: {error}")))?;
+  let subject = msg_text(&mut compound, "0037");
+  let sender = msg_text(&mut compound, "0C1A");
+  let sender_email = msg_text(&mut compound, "0C1F");
+  let to = msg_text(&mut compound, "0E04");
+  let mut body = msg_text(&mut compound, "1000");
+  if body.trim().is_empty() {
+    let html = msg_text(&mut compound, "1013");
+    if !html.trim().is_empty() {
+      body = html_to_text(&html);
+    }
+  }
+  let from = if sender_email.is_empty() {
+    sender
+  } else if sender.is_empty() {
+    sender_email
+  } else {
+    format!("{sender} <{sender_email}>")
+  };
+  let date = msg_stream(&mut compound, "0039")
+    .filter(|bytes| bytes.len() >= 8)
+    .map(|bytes| {
+      let ticks = u64::from_le_bytes(bytes[..8].try_into().unwrap());
+      let seconds = (ticks / 10_000_000) as i64 - 11_644_473_600;
+      chrono::DateTime::from_timestamp(seconds, 0)
+        .map(|value| value.to_rfc3339())
+        .unwrap_or_default()
+    })
+    .unwrap_or_default();
+  Ok(email_markdown(&subject, &from, &to, &date, &body))
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;
@@ -1114,5 +1504,89 @@ mod odt_epub_tests {
       "OEBPS/images/a.png"
     );
     assert_eq!(resolve_href("", "ch.xhtml"), "ch.xhtml");
+  }
+}
+
+#[cfg(test)]
+mod email_tests {
+  use super::*;
+  use std::io::Write;
+
+  fn temp_path(extension: &str) -> std::path::PathBuf {
+    std::env::temp_dir().join(format!(
+      "desire-email-test-{}.{extension}",
+      std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos()
+    ))
+  }
+
+  #[test]
+  fn eml_extracts_folded_encoded_headers_and_plain_body() {
+    let path = temp_path("eml");
+    let raw = "Subject: =?utf-8?B?5a2j5bqm5oql5ZGKLg==?=\r\n\
+From: =?utf-8?Q?Ada_Lovelace?= <ada@example.com>\r\n\
+To: bob@example.com\r\n\
+Date: Tue, 8 Dec 2026 10:00:00 +0800\r\n\
+MIME-Version: 1.0\r\n\
+Content-Type: multipart/alternative; boundary=\"b1\"\r\n\
+\r\n\
+--b1\r\n\
+Content-Type: text/plain; charset=utf-8\r\n\
+Content-Transfer-Encoding: base64\r\n\
+\r\n\
+5L2g5aW977yM6L+Z5piv5q2j5paH44CC\r\n\
+--b1\r\n\
+Content-Type: text/html; charset=utf-8\r\n\
+\r\n\
+<p>HTML <b>body</b> ignored</p>\r\n\
+--b1--\r\n";
+    std::fs::write(&path, raw).unwrap();
+    let text = eml(&path).unwrap();
+    assert!(text.contains("# 季度报告"), "{text}");
+    assert!(text.contains("Ada Lovelace <ada@example.com>"), "{text}");
+    assert!(text.contains("你好，这是正文。"), "{text}");
+    assert!(!text.contains("HTML body ignored"), "{text}");
+    let _ = std::fs::remove_file(&path);
+  }
+
+  #[test]
+  fn eml_falls_back_to_html_without_plain_part() {
+    let path = temp_path("eml");
+    let raw = "Subject: HTML only\r\nContent-Type: text/html; charset=utf-8\r\n\r\n\
+<html><body><p>First&nbsp;line</p><p>Second</p></body></html>";
+    std::fs::write(&path, raw).unwrap();
+    let text = eml(&path).unwrap();
+    assert!(text.contains("First line\nSecond"), "{text}");
+    let _ = std::fs::remove_file(&path);
+  }
+
+  #[test]
+  fn msg_extracts_unicode_streams() {
+    let path = temp_path("msg");
+    {
+      let mut compound = cfb::create(&path).unwrap();
+      let mut write = |name: &str, value: &str| {
+        let mut stream = compound.create_stream(name).unwrap();
+        let mut bytes: Vec<u8> = value
+          .encode_utf16()
+          .flat_map(|unit| unit.to_le_bytes())
+          .collect();
+        bytes.extend_from_slice(&[0, 0]);
+        stream.write_all(&bytes).unwrap();
+      };
+      write("/__substg1.0_0037001F", "Outlook subject");
+      write("/__substg1.0_0C1A001F", "Alice");
+      write("/__substg1.0_0C1F001F", "alice@example.com");
+      write("/__substg1.0_0E04001F", "bob@example.com");
+      write("/__substg1.0_1000001F", "Body line one\r\nBody line two");
+    }
+    let text = outlook_msg(&path).unwrap();
+    assert!(text.contains("# Outlook subject"), "{text}");
+    assert!(text.contains("Alice <alice@example.com>"), "{text}");
+    assert!(text.contains("bob@example.com"), "{text}");
+    assert!(text.contains("Body line one\nBody line two"), "{text}");
+    let _ = std::fs::remove_file(&path);
   }
 }

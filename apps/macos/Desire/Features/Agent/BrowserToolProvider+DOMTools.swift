@@ -3537,6 +3537,19 @@ extension BrowserToolProvider {
                     }
                     return Self.fail("No text extracted from EPUB — the packaged document extractor failed or the file is not a valid EPUB")
                 }
+                // 邮件（v0.9.4 可选轨道 ⑫）：EML 是 MIME；MSG 是 Outlook 复合文档。
+                // textutil 都不认，只走随包 Rust 提取器。
+                if ext == "eml" || ext == "msg" {
+                    guard FileManager.default.fileExists(atPath: fileURL.path) else {
+                        return Self.fail("File not found: \(fileURL.path)")
+                    }
+                    if let value = try? await SidecarClient.run(
+                        "document", args: ["path": fileURL.path, "maxChars": docMax], timeout: 30),
+                       let text = value["text"] as? String, !text.isEmpty {
+                        return "Email text (\(ext), \(fileURL.lastPathComponent)):\n\(text)"
+                    }
+                    return Self.fail("No text extracted from .\(ext) — the packaged document extractor failed or the file is not a valid e-mail")
+                }
                 guard DocumentText.supportedExtensions.contains(ext) else {
                     return Self.fail("Unsupported document type .\(ext) — readDocument handles \(DocumentText.supportedExtensions.sorted().joined(separator: "/")); PDF → readPdf, images → ocrImage, tables → readSpreadsheet")
                 }

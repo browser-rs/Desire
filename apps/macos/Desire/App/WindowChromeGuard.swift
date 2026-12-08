@@ -99,6 +99,27 @@ struct WindowChromeGuard: NSViewRepresentable {
 
             applyChrome(window)
 
+            // 窗口尺寸变化后给 hosting view 补一轮布局（v0.9.2 件 15）：窗口
+            // 还原/缩放与 SwiftUI 首轮布局的时序会让标签的 WKWebView 停在启动
+            // 时的默认 900×558，页面还没画出来时露出一块纯白、四周是窗口底色
+            // （用户截图实证）。SwiftUI 自己的 resize 布局大多数时候够用，这里
+            // 只做幂等兜底：标脏 + 立即布局，不动任何 frame。
+            let nudgeContentLayout: (Bool) -> Void = { [weak window] force in
+                guard let content = window?.contentView else { return }
+                content.needsLayout = true
+                // 连续 resize 事件只标脏（AppKit 下一轮自然会布局）；收尾与
+                // 启动后的两次兜底同步跑一轮，确保 representable 拿到新尺寸。
+                if force { content.layoutSubtreeIfNeeded() }
+            }
+            fullscreenObservers.append(center.addObserver(
+                forName: NSWindow.didResizeNotification, object: window, queue: .main
+            ) { _ in nudgeContentLayout(false) })
+            fullscreenObservers.append(center.addObserver(
+                forName: NSWindow.didEndLiveResizeNotification, object: window, queue: .main
+            ) { _ in nudgeContentLayout(true) })
+            DispatchQueue.main.async { nudgeContentLayout(true) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { nudgeContentLayout(true) }
+
             observations.append(
                 window.observe(\.titlebarAppearsTransparent, options: [.new]) { [weak self] wv, _ in
                     DispatchQueue.main.async { self?.applyChrome(wv) }

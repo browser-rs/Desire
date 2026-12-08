@@ -76,6 +76,15 @@ class BrowserWKWebView: WKWebView {
         return true
     }
 
+    /// 空白期底色（v0.9.2 件 15）：WebKit 默认在页面画出来之前铺白底。
+    /// 深色界面下这等于在窗口里闪一块白（用户实测：窗口变大后网页未加载
+    /// 完，内容区左上 900×558 的白块）。`underPageBackgroundColor` 是
+    /// "页面内容背后的颜色"，跟随系统深浅色；页面背景一旦绘制就覆盖它。
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        underPageBackgroundColor = .underPageBackgroundColor
+    }
+
     /// 把拖入的字符串解析成 http(s) URL（裸域名补 https）；不是链接返回 nil。
     private static func webURL(from raw: String) -> URL? {
         if let url = URL(string: raw), let scheme = url.scheme?.lowercased(),

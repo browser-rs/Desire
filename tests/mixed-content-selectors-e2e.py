@@ -130,6 +130,16 @@ def wait_loaded(index, path, timeout=12):
     return False
 
 
+def goto(index, path):
+    """导航到夹具页；若上一页还在加载，重发一次（导航可能被前一次吞掉）。"""
+    url = f"http://127.0.0.1:{PORT}{path}"
+    call("POST", "/navigate", {"url": url})
+    if wait_loaded(index, path, timeout=6):
+        return True
+    call("POST", "/navigate", {"url": url})
+    return wait_loaded(index, path)
+
+
 def scan(index, snippet):
     wrapper = (
         "(function(){var mixed={total:-1,scripts:-1};"
@@ -154,8 +164,7 @@ def main() -> int:
         index = state.get("selected", 0)
 
         # 1) 资源页：主动/被动分档与新增的 poster/track/input[type=image]。
-        call("POST", "/navigate", {"url": f"http://127.0.0.1:{PORT}/resources"})
-        ok("资源夹具已加载", wait_loaded(index, "/resources"))
+        ok("资源夹具已加载", goto(index, "/resources"))
         got = scan(index, snippet)
         # active = script + iframe + object + embed + stylesheet
         ok("主动档计数 5", got.get("scripts") == 5, got)
@@ -164,8 +173,7 @@ def main() -> int:
         ok("总数 13", got.get("total") == 13, got)
 
         # 2) 只有不加载的 link（含 YouTube 微数据）：必须零计数。
-        call("POST", "/navigate", {"url": f"http://127.0.0.1:{PORT}/links-only"})
-        ok("links-only 夹具已加载", wait_loaded(index, "/links-only"))
+        ok("links-only 夹具已加载", goto(index, "/links-only"))
         raw_links = js(index, "document.querySelectorAll('link[href^=\"http:\"]').length")
         ok("夹具里确实有 8 条 http link", raw_links == 8, raw_links)
         got = scan(index, snippet)

@@ -22,6 +22,26 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.3", highlights: [
+            .init(icon: "viewfinder.circle",
+                  title: String(localized: "The subject stays in frame"),
+                  detail: String(localized: "Auto-Reframe samples a clip with Vision and writes position and scale keyframes that keep the subject centered when you switch a horizontal project to 9:16, 1:1 or 16:9 — smoothed, speed-limited, and one undo step.")),
+            .init(icon: "person.crop.rectangle",
+                  title: String(localized: "Cutouts and masks in one step"),
+                  detail: String(localized: "Turn a selection or a subject, color-range or luminance mask into the active layer's mask or a new masked layer, and batch-remove backgrounds from a whole folder to transparent PNG.")),
+            .init(icon: "rectangle.on.rectangle",
+                  title: String(localized: "Presentations and Markdown, writable"),
+                  detail: String(localized: "Export a real .pptx from the agent, the presentation viewer or a whiteboard, and edit Markdown in a workspace with live preview, .bak saves and Word or PDF export.")),
+            .init(icon: "archivebox",
+                  title: String(localized: "Old conversations still answer"),
+                  detail: String(localized: "Search and read turns that automatic compaction moved into the archive, and let the opt-in semantic index include them too.")),
+            .init(icon: "person.badge.key",
+                  title: String(localized: "Background work uses the right login"),
+                  detail: String(localized: "Scheduled workflows, page watches and dataset collection now run in the profile or container they were created under, so the same cookies apply and nothing leaks across profiles.")),
+            .init(icon: "arrow.triangle.2.circlepath",
+                  title: String(localized: "Smaller upgrades that add up"),
+                  detail: String(localized: "DPP adapters can check their recorded source for updates, the packaged extractor reads ODT and EPUB, and xlsx writes replace only the sheets you edited.")),
+        ]),
         .init(version: "0.9.2", highlights: [
             .init(icon: "checkmark.seal",
                   title: String(localized: "Jobs that no longer vanish"),

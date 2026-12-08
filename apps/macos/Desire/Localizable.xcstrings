@@ -131341,6 +131341,282 @@
           }
         }
       }
+    },
+    "The subject stays in frame":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"The subject stays in frame"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"主体始终留在画面里"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"主體始終留在畫面裡"
+          }
+        }
+      }
+    },
+    "Auto-Reframe samples a clip with Vision and writes position and scale keyframes that keep the subject centered when you switch a horizontal project to 9:16, 1:1 or 16:9 — smoothed, speed-limited, and one undo step.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Auto-Reframe samples a clip with Vision and writes position and scale keyframes that keep the subject centered when you switch a horizontal project to 9:16, 1:1 or 16:9 — smoothed, speed-limited, and one undo step."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"自动重构用 Vision 采样片段，切到 9:16 / 1:1 / 16:9 时写入位置与缩放关键帧，让主体保持在画面中心——带平滑与限速，整次一个撤销步。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"自動重構用 Vision 取樣片段，切到 9:16 / 1:1 / 16:9 時寫入位置與縮放關鍵影格，讓主體保持在畫面中央——帶平滑與限速，整次一個復原步。"
+          }
+        }
+      }
+    },
+    "Cutouts and masks in one step":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Cutouts and masks in one step"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"一步完成抠图与蒙版"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"一步完成去背與遮罩"
+          }
+        }
+      }
+    },
+    "Turn a selection or a subject, color-range or luminance mask into the active layer's mask or a new masked layer, and batch-remove backgrounds from a whole folder to transparent PNG.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Turn a selection or a subject, color-range or luminance mask into the active layer's mask or a new masked layer, and batch-remove backgrounds from a whole folder to transparent PNG."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"把选区或主体/色彩范围/亮度蒙版一步变成活动层蒙版或新蒙版图层；整个文件夹的图片还能批量去背景成透明 PNG。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"把選取區或主體/色彩範圍/亮度遮罩一步變成作用中圖層的遮罩或新遮罩圖層；整個資料夾的圖片還能批次去背成透明 PNG。"
+          }
+        }
+      }
+    },
+    "Presentations and Markdown, writable":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Presentations and Markdown, writable"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"演示稿与 Markdown 都能写了"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"簡報與 Markdown 都能寫了"
+          }
+        }
+      }
+    },
+    "Export a real .pptx from the agent, the presentation viewer or a whiteboard, and edit Markdown in a workspace with live preview, .bak saves and Word or PDF export.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Export a real .pptx from the agent, the presentation viewer or a whiteboard, and edit Markdown in a workspace with live preview, .bak saves and Word or PDF export."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"从 Agent、演示查看器或白板导出真正的 .pptx；Markdown 有了带实时预览、.bak 保存与 Word/PDF 导出的工作台。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"從 Agent、簡報檢視器或白板匯出真正的 .pptx；Markdown 有了帶即時預覽、.bak 儲存與 Word/PDF 匯出的工作台。"
+          }
+        }
+      }
+    },
+    "Old conversations still answer":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Old conversations still answer"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"旧会话依然找得到"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"舊對話依然找得到"
+          }
+        }
+      }
+    },
+    "Search and read turns that automatic compaction moved into the archive, and let the opt-in semantic index include them too.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Search and read turns that automatic compaction moved into the archive, and let the opt-in semantic index include them too."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"自动压缩挪进归档的回合也能搜索和读取，选择开启的语义索引同样收录它们。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"自動壓縮移進封存的回合也能搜尋和讀取，選擇開啟的語意索引同樣收錄它們。"
+          }
+        }
+      }
+    },
+    "Background work uses the right login":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Background work uses the right login"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"后台任务用对登录态"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"背景任務用對登入狀態"
+          }
+        }
+      }
+    },
+    "Scheduled workflows, page watches and dataset collection now run in the profile or container they were created under, so the same cookies apply and nothing leaks across profiles.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Scheduled workflows, page watches and dataset collection now run in the profile or container they were created under, so the same cookies apply and nothing leaks across profiles."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"定时工作流、页面监视与数据集采集现在在创建时所在的档案/容器里运行，Cookie 对得上，也不会跨档案泄漏。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"排程工作流、頁面監視與資料集採集現在在建立時所在的設定檔/容器裡執行，Cookie 對得上，也不會跨設定檔洩漏。"
+          }
+        }
+      }
+    },
+    "Smaller upgrades that add up":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Smaller upgrades that add up"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"小升级，叠加起来"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"小升級，疊加起來"
+          }
+        }
+      }
+    },
+    "DPP adapters can check their recorded source for updates, the packaged extractor reads ODT and EPUB, and xlsx writes replace only the sheets you edited.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"DPP adapters can check their recorded source for updates, the packaged extractor reads ODT and EPUB, and xlsx writes replace only the sheets you edited."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"DPP 适配器能检查来源更新，随包提取器支持 ODT/EPUB，xlsx 写回只替换编辑过的表。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"DPP 轉接器能檢查來源更新，隨包擷取器支援 ODT/EPUB，xlsx 寫回只取代編輯過的工作表。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

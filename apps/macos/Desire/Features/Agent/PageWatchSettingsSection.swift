@@ -116,6 +116,8 @@ struct PageWatchSettingsSection: View {
                 .buttonStyle(.plain)
                 .help(String(localized: "Delete watch"))
             }
+        } footer: {
+            OffscreenProfileBadge(profileID: watch.profileID, containerID: watch.containerID)
         }
         SettingsRowDivider(leading: 14)
         SettingsRow(

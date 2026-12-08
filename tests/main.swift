@@ -505,7 +505,8 @@ do {
           SelectionAssistMode.userPrompt(for: "x", mode: .translate).contains("只输出译文"))
     check("划词卡：词典系统提示含例句要求",
           SelectionAssistMode.systemPrompt(for: .dictionary).contains("example"))
-    check("划词卡：三模式标题齐", SelectionAssistMode.allCases.map(\.title) == ["解释", "翻译", "词典"])
+    check("划词卡：四模式标题齐",
+          SelectionAssistMode.allCases.map(\.title) == ["解释", "翻译", "词典", "改写"])
 }
 
 // ---------- 每日简报（v0.7.25）----------
@@ -4673,6 +4674,80 @@ func testVideoScopeCore() {
 
 testDocxParagraphCore()
 testVideoScopeCore()
+
+func testSelectionEditCore() {
+    let anchor = SelectionEditAnchor(
+        elementID: "dse-1", kind: .contenteditable, nodeIndex: 0,
+        start: 4, end: 9, selectedText: "brown",
+        fingerprintBefore: "The ", fingerprintAfter: " fox")
+    check("就地改写：锚点可往返字典",
+          SelectionEditAnchor(dictionary: anchor.dictionary) == anchor)
+    check("就地改写：缺字段拒绝", SelectionEditAnchor(dictionary: ["id": "x"]) == nil)
+
+    eq("就地改写：指纹完全匹配",
+       SelectionEditCore.staleReason(anchor, currentValue: "The brown fox"), nil)
+    eq("就地改写：选中文本变了",
+       SelectionEditCore.staleReason(anchor, currentValue: "The green fox"),
+       "selection-changed")
+    eq("就地改写：前文变了",
+       SelectionEditCore.staleReason(anchor, currentValue: "Thx brown fox"),
+       "context-changed")
+    eq("就地改写：后文变了",
+       SelectionEditCore.staleReason(anchor, currentValue: "The brown cat"),
+       "context-changed")
+    let head = SelectionEditAnchor(elementID: "dse-2", kind: .textarea, nodeIndex: nil,
+                                   start: 0, end: 5, selectedText: "Hello",
+                                   fingerprintBefore: "", fingerprintAfter: " world")
+    eq("就地改写：起点无前指纹也通过",
+       SelectionEditCore.staleReason(head, currentValue: "Hello world"), nil)
+    let tail = SelectionEditAnchor(elementID: "dse-3", kind: .input, nodeIndex: nil,
+                                   start: 6, end: 11, selectedText: "world",
+                                   fingerprintBefore: "Hello ", fingerprintAfter: "")
+    eq("就地改写：结尾无后指纹也通过",
+       SelectionEditCore.staleReason(tail, currentValue: "Hello world"), nil)
+    // UTF-16 口径：emoji 占两个码元，偏移与 JS slice 一致。
+    let emoji = SelectionEditAnchor(elementID: "dse-4", kind: .contenteditable, nodeIndex: 0,
+                                    start: 2, end: 4, selectedText: "😀",
+                                    fingerprintBefore: "a ", fingerprintAfter: " b")
+    eq("就地改写：UTF-16 偏移",
+       SelectionEditCore.staleReason(emoji, currentValue: "a 😀 b"), nil)
+
+    check("敏感字段：password", SelectionEditCore.isSensitiveField(
+        type: "password", autocomplete: nil, hints: []))
+    check("敏感字段：email type", SelectionEditCore.isSensitiveField(
+        type: "email", autocomplete: nil, hints: []))
+    check("敏感字段：autocomplete cc-number", SelectionEditCore.isSensitiveField(
+        type: "text", autocomplete: "cc-number", hints: []))
+    check("敏感字段：one-time-code", SelectionEditCore.isSensitiveField(
+        type: "text", autocomplete: "one-time-code", hints: []))
+    check("敏感字段：otp 字段名", SelectionEditCore.isSensitiveField(
+        type: "text", autocomplete: "", hints: ["login", "otp"]))
+    check("普通文本不敏感", !SelectionEditCore.isSensitiveField(
+        type: "text", autocomplete: "off", hints: ["comment", "note"]))
+    check("搜索框不参与就地改写（type 限制）", SelectionEditCore.isSensitiveField(
+        type: "search", autocomplete: nil, hints: []))
+
+    var session = SelectionRewriteSession()
+    check("状态机：初始 preview", session.status == .preview)
+    check("状态机：preview 不可撤销", !session.undo())
+    check("状态机：preview → applied", session.apply() && session.status == .applied)
+    check("状态机：重复应用拒绝", !session.apply())
+    check("状态机：applied → undone", session.undo() && session.status == .undone)
+    var rejected = SelectionRewriteSession()
+    rejected.reject("not-editable")
+    check("状态机：拒绝带原因",
+          rejected.status == .rejected && rejected.reason == "not-editable")
+    check("状态机：拒绝后不能应用", !rejected.apply())
+
+    let prompt = SelectionEditCore.userPrompt(text: "The quick fox",
+                                              instruction: "Make it shorter")
+    check("改写提示词：含要求与原意",
+          prompt.contains("Make it shorter") && prompt.contains("The quick fox"))
+    check("改写系统提示：只输出改写文本",
+          SelectionEditCore.systemPrompt().contains("Output only the rewritten text"))
+}
+
+testSelectionEditCore()
 
 testXLSXWriter()
 

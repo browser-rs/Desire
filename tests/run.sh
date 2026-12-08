@@ -218,6 +218,7 @@ SOURCES=(
   apps/macos/Desire/Features/Whiteboard/WhiteboardPDFLayout.swift
   apps/macos/Desire/Features/Screenshot/OCRTableDetector.swift
   apps/macos/Desire/Features/Agent/LoginWallAdvisory.swift
+  apps/macos/Desire/Features/Agent/SelectionEditCore.swift
   apps/macos/Desire/Features/Agent/SelectionAssistMode.swift
   apps/macos/Desire/Features/Agent/DailyBrief.swift
   apps/macos/Desire/Features/ShareCard/PageShareCardLayout.swift

@@ -608,6 +608,8 @@ final class AutomationServer {
         ep("POST", "/ai/routing", "Enable/disable cost-aware routing (existing RoutingProvider: simple text turns prefer on-device/Ollama)", params: ["enabled:bool"], example: "-d '{\"enabled\":true}'")
         ep("POST", "/agent/daily-brief", "Run the daily brief now (today's conversations/usage/inbox/memory → session note + routine notification; toBoard=true also puts it on the whiteboard)", params: ["toBoard?:bool"], example: "-d '{}'")
         ep("POST", "/selection/assist", "Run the selection in-place card once (side-model streaming; no conversation messages created)", params: ["text:string", "mode?:auto|explain|translate|dictionary"], example: #"-d '{"text":"serendipity"}'"#)
+        ep("POST", "/selection/rewrite", "Rewrite the current editable selection and optionally write it back (contenteditable / textarea / input[type=text] only; password, payment, OTP and read-only targets are rejected)", params: ["instruction?:string", "preset?:shorter|formal|casual|polish", "applyText?:string (skip the model; automation)", "apply?:bool", "anchor?:object (reuse a preview anchor)", "index?:int"], example: #"-d '{"preset":"shorter","apply":true}'"#)
+        ep("POST", "/selection/undo", "Undo the last in-place rewrite on the current tab (rejected after navigation or if the page changed the text)", params: ["index?:int"], example: "-d '{}'")
         ep("GET", "/board/gallery", "Whiteboard template gallery index (community)", params: ["baseURL?:string (default https://desire.mankong.icu/gallery/; E2E uses a fixture)"], example: "…/board/gallery")
         ep("POST", "/board/gallery/import", "Import a community template into the whiteboard", params: ["id:string", "mode?:auto|append|replace (auto = set when empty else append)", "baseURL?:string", "conversationId?:uuid"], example: #"-d '{"id":"swot"}'"#)
         ep("GET", "/remote/status", "E2E/automation: remote state incl. active pairing code + session key + this Mac's device id (LOCAL DEV BRIDGE ONLY — never expose beyond localhost)", example: "…/remote/status")
@@ -3669,6 +3671,11 @@ case ("GET", "/state"):
                 return try Self.json(await Self.selectionAssist(
                     text: Self.string(body, "text") ?? "",
                     mode: Self.string(body, "mode") ?? "auto"))
+            case ("POST", "/selection/rewrite"):
+                return try Self.json(await Self.selectionRewrite(body,
+                    index: Self.index(body)))
+            case ("POST", "/selection/undo"):
+                return try Self.json(await Self.selectionUndo(index: Self.index(body)))
             case ("GET", "/board/gallery"):
                 return try Self.json(await Self.boardGalleryList(base: Self.string(query, "baseURL")))
             case ("POST", "/board/gallery/import"):
@@ -14309,6 +14316,145 @@ case ("GET", "/agent/messages"):
         } catch {
             return ["error": error.localizedDescription]
         }
+    }
+
+    // MARK: - 就地改写（v0.9.4 件 3-1）
+
+    private static func selectionEditWebView(index: Int?) -> WKWebView? {
+        guard let manager = TabSessionCoordinator.shared.activeTabManager else { return nil }
+        if let index, manager.tabs.indices.contains(index) {
+            return manager.tabs[index].browser.webView
+        }
+        return manager.selectedTab?.browser.webView
+    }
+
+    /// 页面侧脚本的返回值统一包成字典；异常文本走 WKJavaScriptExceptionMessage
+    /// （与 executeJS 的教训一致，evaluateJavaScript 拿不到）。
+    private static func selectionEditEval(_ webView: WKWebView, _ body: String,
+                                          arguments: [String: Any] = [:]) async -> [String: Any] {
+        do {
+            let value = try await webView.callAsyncJavaScript(
+                body, arguments: arguments, in: nil, contentWorld: .page)
+            // 统一包一层，避免"脚本返回对象"与"错误信封"两种形状混淆。
+            return ["value": value ?? NSNull()]
+        } catch {
+            let message = (error as NSError).userInfo["WKJavaScriptExceptionMessage"] as? String
+                ?? error.localizedDescription
+            return ["error": message]
+        }
+    }
+
+    private static func selectionRewrite(_ body: [String: Any], index: Int?) async -> [String: Any] {
+        guard let webView = selectionEditWebView(index: index) else {
+            return ["ok": false, "status": "rejected", "reason": "no-tab",
+                    "message": String(localized: "No browser tab is open.")]
+        }
+        var anchor: SelectionEditAnchor?
+        if let raw = body["anchor"] as? [String: Any] {
+            anchor = SelectionEditAnchor(dictionary: raw)
+        } else {
+            let current = await selectionEditEval(
+                webView,
+                "return window.__desireSelectionEditAnchor ? window.__desireSelectionEditAnchor() : null;")
+            if let dict = current["value"] as? [String: Any] {
+                anchor = SelectionEditAnchor(dictionary: dict)
+            }
+        }
+        guard let anchor else {
+            return ["ok": false, "status": "rejected", "reason": "not-editable",
+                    "message": SelectionEditCore.rejectionMessage("not-editable")]
+        }
+
+        var replacement = (body["applyText"] as? String) ?? ""
+        var usedModel = false
+        if replacement.isEmpty {
+            let instruction = (body["instruction"] as? String) ?? ""
+            let preset = (body["preset"] as? String)
+                .flatMap(SelectionRewritePreset.init(rawValue:)) ?? .polish
+            let goal = instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? preset.instruction : instruction
+            do {
+                replacement = try await SelectionAssistService.stream(
+                    text: anchor.selectedText,
+                    systemPrompt: SelectionEditCore.systemPrompt(),
+                    userPrompt: SelectionEditCore.userPrompt(text: anchor.selectedText,
+                                                            instruction: goal),
+                    onDelta: { _ in },
+                    onUsage: { prompt, completion, model in
+                        AgentScheduler.shared.deliveryTarget?.attributeAssistantBypassUsage(
+                            kind: "selectionRewrite", prompt: prompt,
+                            completion: completion, model: model)
+                    })
+                usedModel = true
+            } catch {
+                return ["ok": false, "status": "rejected", "reason": "model",
+                        "error": error.localizedDescription]
+            }
+        }
+        guard !replacement.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return ["ok": false, "status": "rejected", "reason": "empty",
+                    "message": SelectionEditCore.rejectionMessage("empty"),
+                    "anchor": anchor.dictionary]
+        }
+        guard body["apply"] as? Bool == true else {
+            return ["ok": true, "status": "preview", "preview": replacement,
+                    "usedModel": usedModel, "anchor": anchor.dictionary,
+                    "chars": replacement.count]
+        }
+        let applied = await selectionEditEval(webView, """
+            return window.__desireEditApply({
+                id: editID, kind: kind, nodeIndex: nodeIndex,
+                start: start, end: end, text: expectedText,
+                before: fpBefore, after: fpAfter, replacement: replacement
+            });
+            """, arguments: [
+                "editID": anchor.elementID,
+                "kind": anchor.kind.rawValue,
+                "nodeIndex": anchor.nodeIndex ?? -1,
+                "start": anchor.start,
+                "end": anchor.end,
+                "expectedText": anchor.selectedText,
+                "fpBefore": anchor.fingerprintBefore,
+                "fpAfter": anchor.fingerprintAfter,
+                "replacement": replacement,
+            ])
+        if let error = applied["error"] as? String {
+            return ["ok": false, "status": "rejected", "reason": "script", "error": error,
+                    "anchor": anchor.dictionary]
+        }
+        let payload = applied["value"] as? [String: Any] ?? [:]
+        let status = payload["status"] as? String ?? "rejected"
+        var out: [String: Any] = [
+            "ok": status == "applied", "status": status,
+            "preview": replacement, "usedModel": usedModel,
+            "anchor": anchor.dictionary,
+        ]
+        if let value = payload["value"] as? String { out["value"] = value }
+        if let reason = payload["reason"] as? String {
+            out["reason"] = reason
+            out["message"] = SelectionEditCore.rejectionMessage(reason)
+        }
+        return out
+    }
+
+    private static func selectionUndo(index: Int?) async -> [String: Any] {
+        guard let webView = selectionEditWebView(index: index) else {
+            return ["ok": false, "status": "rejected", "reason": "no-tab",
+                    "message": String(localized: "No browser tab is open.")]
+        }
+        let undone = await selectionEditEval(webView, "return window.__desireEditUndo();")
+        if let error = undone["error"] as? String {
+            return ["ok": false, "status": "rejected", "reason": "script", "error": error]
+        }
+        let payload = undone["value"] as? [String: Any] ?? [:]
+        let status = payload["status"] as? String ?? "rejected"
+        var out: [String: Any] = ["ok": status == "undone", "status": status]
+        if let value = payload["value"] as? String { out["value"] = value }
+        if let reason = payload["reason"] as? String {
+            out["reason"] = reason
+            out["message"] = SelectionEditCore.rejectionMessage(reason)
+        }
+        return out
     }
 
     /// 社区模板列表/导入（v0.7.24，桥 = 服务同源；E2E 用 baseURL 指 fixture）。

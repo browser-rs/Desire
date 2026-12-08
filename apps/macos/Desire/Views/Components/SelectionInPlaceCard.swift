@@ -12,12 +12,16 @@ struct SelectionInPlaceCard: View {
     let onToWhiteboard: (String) -> Void
     let onFindRelated: (String) -> Void
     let onAsk: (String) -> Void
+    /// 就地改写（v0.9.4 件 3-1）：应用到原选区 / 撤销这次改写。
+    var onApplyRewrite: ((String) -> Void)? = nil
+    var onUndoRewrite: (() -> Void)? = nil
 
     private var modeIcon: String {
         switch model.mode {
         case .explain: "text.bubble"
         case .translate: "character.bubble"
         case .dictionary: "character.book.closed"
+        case .rewrite: "pencil.and.outline"
         }
     }
 
@@ -40,6 +44,9 @@ struct SelectionInPlaceCard: View {
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
+            }
+            if model.mode == .rewrite {
+                rewriteControls
             }
             Group {
                 switch model.phase {
@@ -74,13 +81,18 @@ struct SelectionInPlaceCard: View {
                     }
                 }
             }
+            if model.mode == .rewrite {
+                rewriteFooter
+            }
             HStack(spacing: 6) {
                 if model.phase == .streaming {
                     ProgressView()
                         .controlSize(.small)
                 }
                 Spacer()
-                cardButton("本机翻译", "bolt") { model.runLocal(model.sourceText) }
+                if model.mode != .rewrite {
+                    cardButton("本机翻译", "bolt") { model.runLocal(model.sourceText) }
+                }
                 if !model.text.isEmpty {
                     cardButton("相关内容", "text.magnifyingglass") { onFindRelated(model.sourceText) }
                     cardButton("复制", "doc.on.doc") { onCopy(model.text) }
@@ -100,6 +112,82 @@ struct SelectionInPlaceCard: View {
                 .fill(Color(nsColor: .windowBackgroundColor))
                 .shadow(radius: 4)
         )
+    }
+
+    /// 改写预设 + 自由要求：换预设/回车都重新预览。
+    private var rewriteControls: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Picker("Rewrite presets", selection: Binding(
+                    get: { model.rewritePreset },
+                    set: { model.setRewritePreset($0) })) {
+                    ForEach(SelectionRewritePreset.allCases) { preset in
+                        Text(preset.title).tag(preset)
+                    }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .controlSize(.small)
+                TextField(String(localized: "Extra instruction (optional)"),
+                          text: $model.rewriteInstruction)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 11))
+                    .onSubmit { model.runRewrite(model.sourceText) }
+            }
+        }
+    }
+
+    /// 只在预览完成后出现应用入口；应用后同一位置换成撤销。
+    @ViewBuilder
+    private var rewriteFooter: some View {
+        switch model.applyState {
+        case .applied:
+            HStack(spacing: 6) {
+                Label(String(localized: "Applied to the page"), systemImage: "checkmark.circle.fill")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.green)
+                Spacer()
+                if let onUndoRewrite {
+                    cardButton(String(localized: "Undo"), "arrow.uturn.backward", action: onUndoRewrite)
+                }
+            }
+        case .undone:
+            HStack(spacing: 6) {
+                Label(String(localized: "Undone"), systemImage: "arrow.uturn.backward.circle")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                if model.phase == .done, let onApplyRewrite {
+                    applyButton(onApplyRewrite)
+                }
+            }
+        case .rejected(let reason):
+            HStack(spacing: 6) {
+                Label(reason, systemImage: "exclamationmark.triangle.fill")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.orange)
+                    .lineLimit(2)
+                Spacer()
+            }
+        case .idle:
+            if model.phase == .done, !model.text.isEmpty, let onApplyRewrite {
+                HStack(spacing: 6) {
+                    Spacer()
+                    applyButton(onApplyRewrite)
+                }
+            }
+        }
+    }
+
+    private func applyButton(_ action: @escaping (String) -> Void) -> some View {
+        Button {
+            action(model.text)
+        } label: {
+            Label(String(localized: "Apply to page"), systemImage: "arrow.down.doc")
+                .font(.system(size: 10.5, weight: .semibold))
+        }
+        .buttonStyle(.borderedProminent)
+        .controlSize(.small)
     }
 
     private func cardButton(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {

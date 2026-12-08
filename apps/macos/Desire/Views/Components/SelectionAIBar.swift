@@ -14,6 +14,8 @@ struct SelectionAIBar: View {
     var onSearch: (() -> Void)? = nil
     /// 划选高亮（0.3.7）：色板下标回调（AnnotationStore.palette）。
     var onHighlight: ((Int) -> Void)? = nil
+    /// 就地改写（v0.9.4 件 3-1）：仅当选区落在可编辑元素里时出现。
+    var onRewrite: (() -> Void)? = nil
     private let highlightColors = ["#ffe066", "#b2f2bb", "#a5d8ff", "#fcc2d7"]
 
     var body: some View {
@@ -29,6 +31,9 @@ struct SelectionAIBar: View {
             }
             barButton("解释", icon: "text.bubble", action: onExplain)
             barButton("翻译", icon: "character.bubble", action: onTranslate)
+            if let onRewrite {
+                barButton(String(localized: "Rewrite"), icon: "pencil.and.outline", action: onRewrite)
+            }
             barButton("问 Agent", icon: "wand.and.stars", action: onAsk)
             if let onHighlight {
                 Divider().frame(height: 14)

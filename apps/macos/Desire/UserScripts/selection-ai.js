@@ -17,12 +17,21 @@
             }
             var rect = sel.getRangeAt(0).getBoundingClientRect();
             if (!rect || (rect.width < 2 && rect.height < 2)) { return; }
-            window.webkit.messageHandlers.selectionAI.postMessage({
+            var payload = {
                 text: text.substring(0, 4000),
                 x: rect.left,
                 y: rect.top,
                 h: rect.height
-            });
+            };
+            // 就地改写（v0.9.4 件 3-1）：选区落在可编辑元素里时附带锚点，
+            // 由 selection-edit.js 采集；不可编辑则不出现改写入口。
+            try {
+                if (typeof window.__desireSelectionEditAnchor === 'function') {
+                    var edit = window.__desireSelectionEditAnchor();
+                    if (edit) { payload.edit = edit; }
+                }
+            } catch (error) {}
+            window.webkit.messageHandlers.selectionAI.postMessage(payload);
         }, 250);
     });
 })();

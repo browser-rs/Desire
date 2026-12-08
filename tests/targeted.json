@@ -830,6 +830,18 @@
           "timeout": 240
         }
       ]
+    },
+    "selection-rewrite": {
+      "what": "就地改写选区（v0.9.4 件 3-1）：contenteditable/textarea 写回+撤销、敏感/只读/禁改拒绝、锚点过期与导航后撤销",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/selection-rewrite-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

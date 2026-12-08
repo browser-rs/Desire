@@ -81,6 +81,19 @@ final class SelectionAssistCardModel: ObservableObject {
     @Published private(set) var mode: SelectionAssistMode = .explain
     @Published private(set) var sourceText = ""
 
+    /// 就地改写（v0.9.4 件 3-1）：预览 → 应用 → 撤销 的卡片状态。
+    enum ApplyState: Equatable {
+        case idle
+        case applied
+        case undone
+        case rejected(String)
+    }
+
+    @Published private(set) var applyState: ApplyState = .idle
+    @Published private(set) var rewritePreset: SelectionRewritePreset = .polish
+    @Published var rewriteInstruction = ""
+    private var rewriteTask: Task<Void, Never>?
+
     private var task: Task<Void, Never>?
 
     /// 本机翻译（v0.8.87）：由卡片的 .translationTask 驱动；零 token。
@@ -209,13 +222,69 @@ final class SelectionAssistCardModel: ObservableObject {
     func cancel() {
         task?.cancel()
         task = nil
+        rewriteTask?.cancel()
+        rewriteTask = nil
         if phase == .streaming { phase = .idle }
     }
+
+    /// 就地改写：与解释/翻译共用旁路流；提示词带预设/自由要求。
+    /// 换预设或改要求都重新预览，已经应用过的内容不回滚（撤销走 onUndo）。
+    func runRewrite(_ source: String, preset: SelectionRewritePreset? = nil,
+                    instruction: String? = nil) {
+        let trimmed = source.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if let preset { rewritePreset = preset }
+        if let instruction { rewriteInstruction = instruction }
+        task?.cancel()
+        rewriteTask?.cancel()
+        sourceText = trimmed
+        mode = .rewrite
+        text = ""
+        phase = .streaming
+        applyState = .idle
+        let goal = rewriteInstruction.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedInstruction = goal.isEmpty ? rewritePreset.instruction : goal
+        rewriteTask = Task { @MainActor [weak self] in
+            do {
+                let final = try await SelectionAssistService.stream(
+                    text: trimmed,
+                    systemPrompt: SelectionEditCore.systemPrompt(),
+                    userPrompt: SelectionEditCore.userPrompt(text: trimmed,
+                                                            instruction: resolvedInstruction),
+                    onDelta: { partial in self?.text = partial },
+                    onUsage: { prompt, completion, model in
+                        AgentScheduler.shared.deliveryTarget?.attributeAssistantBypassUsage(
+                            kind: "selectionRewrite", prompt: prompt,
+                            completion: completion, model: model)
+                    })
+                guard let self, !Task.isCancelled else { return }
+                self.text = final
+                self.phase = .done
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                if (error as? URLError)?.code == .cancelled { return }
+                self.phase = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    func setRewritePreset(_ preset: SelectionRewritePreset) {
+        guard preset != rewritePreset else { return }
+        rewritePreset = preset
+        runRewrite(sourceText)
+    }
+
+    func markRewriteApplied() { applyState = .applied }
+    func markRewriteUndone() { applyState = .undone }
+    func markRewriteRejected(_ reason: String) { applyState = .rejected(reason) }
+    func clearRewriteResult() { applyState = .idle }
 
     func reset() {
         cancel()
         phase = .idle
         text = ""
         sourceText = ""
+        applyState = .idle
+        rewriteInstruction = ""
     }
 }

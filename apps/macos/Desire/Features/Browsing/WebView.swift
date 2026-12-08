@@ -9,10 +9,12 @@ import WebKit
 
 /// A non-empty text selection reported by `selection-ai.js`, with the
 /// selection rect in viewport CSS pixels (for positioning the AI bar).
+/// `edit` 非空表示选区落在可编辑元素里（就地改写，v0.9.4 件 3-1）。
 struct SelectionAIInfo: Equatable {
     let text: String
     let viewportX: CGFloat
     let viewportY: CGFloat
+    var edit: SelectionEditAnchor? = nil
 }
 
 /// A pending `beforeunload` confirmation: the page has registered a
@@ -1969,7 +1971,8 @@ try {
                     parent.state.selectionAI = nil
                 } else if let x = (dict["x"] as? NSNumber)?.doubleValue,
                           let y = (dict["y"] as? NSNumber)?.doubleValue {
-                    parent.state.selectionAI = SelectionAIInfo(text: text, viewportX: x, viewportY: y)
+                    let edit = (dict["edit"] as? [String: Any]).flatMap(SelectionEditAnchor.init(dictionary:))
+                    parent.state.selectionAI = SelectionAIInfo(text: text, viewportX: x, viewportY: y, edit: edit)
                 }
             } else if message.name == "vimAction", let dict = message.body as? [String: String],
                       let action = dict["action"] {

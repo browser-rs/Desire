@@ -14,6 +14,8 @@
 - Word .docx files can be edited in place at paragraph level: the document viewer gains an Edit Paragraphs sheet and editDocument accepts {paragraph, value} edits, replacing only the paragraph's text while keeping the first run's formatting and leaving tables, images, headers, fields, content controls and tracked changes untouched; saving writes a .docx.bak and the packaged readDocument reflects the change.
 - VideoPro's grade inspector has color scopes: a luma histogram plus RGB channel traces and clipped-pixel counts for the current frame (and a `scopes` command/bridge action returning the same arrays with a 64×64 vectorscope and BT.601 U/V density), so exposure and LUT choices can be judged by numbers instead of by eye.
 - **作业面板可搜索与批量取消**：头部搜索框按标题/详情/错误/回执过滤，活动命令行作业带勾选框，Cancel Selected 批量取消并逐条回执；桥新增 `GET /jobs?q=` 与 `POST /jobs/cancel {ids:[…]}`（单 id 保持旧回执）。
+- **选区改写可以直接写回页面**：在 contenteditable、textarea 或文本输入框里选中一段文字，划词条多出「改写」——预设（更短/更正式/更口语/润色）或自由要求流式预览，点“应用到页面”才以纯文本替换原片段，卡片可一键撤销（同一页面会话内）。密码/邮箱/支付/验证码/只读/`data-desire-no-edit` 一律拒绝，应用与撤销前都会复核元素、选中文本与前后指纹，页面脚本改动过就放弃；React 等受控输入把值还原时会提示该页不支持。桥新增 `/selection/rewrite`（可 `applyText` 直通、`anchor` 复用预览锚点）与 `/selection/undo`。
+
 
 
 

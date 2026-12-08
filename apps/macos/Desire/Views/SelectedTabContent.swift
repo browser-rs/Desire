@@ -300,6 +300,8 @@ struct SelectedTabContent: View {
     /// 划词就地卡（v0.7.25 旗舰）：状态 + 锚点（selection 的 viewport 坐标）。
     @State private var assistModel = SelectionAssistCardModel()
     @State private var assistAnchor: CGPoint?
+    /// 就地改写（v0.9.4 件 3-1）：选区落在可编辑元素里时的 DOM 锚点。
+    @State private var assistEditAnchor: SelectionEditAnchor?
 
     /// 划词工具条构造（0.6.5 拆出——闭包加到 6 个后 body 内 type-check 超时）。
     /// 划词就地结果卡（v0.7.25）：闭包束单拆方法——内联在 body 里会让
@@ -310,6 +312,7 @@ struct SelectedTabContent: View {
             model: assistModel,
             onClose: {
                 assistAnchor = nil
+                assistEditAnchor = nil
                 assistModel.reset()
             },
             onCopy: { text in
@@ -342,6 +345,12 @@ struct SelectedTabContent: View {
                 showAgentPanel = true
                 AgentPanelVisibilityStore.shared.record(key: content.tabManager.sessionKey, shown: true)
                 assistAnchor = nil
+            },
+            onApplyRewrite: { replacement in
+                applySelectionRewrite(replacement)
+            },
+            onUndoRewrite: {
+                undoSelectionRewrite()
             }
         )
     }
@@ -392,8 +401,94 @@ struct SelectedTabContent: View {
                     in: nil, in: WebView.agentToolWorld,
                     completionHandler: nil)
                 tab.browser.selectionAI = nil
+            },
+            onRewrite: selection.edit.map { anchor in
+                {
+                    // 就地改写（v0.9.4 件 3-1）：锚点留在本视图，卡片内预览，
+                    // 用户点"应用"才写回页面。
+                    assistEditAnchor = anchor
+                    assistModel.runRewrite(selection.text)
+                    assistAnchor = CGPoint(x: selection.viewportX, y: selection.viewportY)
+                    tab.browser.selectionAI = nil
+                }
             }
         )
+    }
+
+    /// 把改写结果写回选区（纯文本）。校验全部在页面侧做：元素还在、仍是
+    /// 可编辑、选中文本与前后指纹没变；失败原因映射成本地化文案。
+    private func applySelectionRewrite(_ replacement: String) {
+        guard let anchor = assistEditAnchor else {
+            assistModel.markRewriteRejected(SelectionEditCore.rejectionMessage("element-gone"))
+            return
+        }
+        let webView = tab.browser.webView
+        Task { @MainActor in
+            do {
+                let value = try await webView.callAsyncJavaScript("""
+                    return window.__desireEditApply({
+                        id: editID, kind: kind, nodeIndex: nodeIndex,
+                        start: start, end: end, text: expectedText,
+                        before: fpBefore, after: fpAfter, replacement: replacement
+                    });
+                    """, arguments: [
+                        "editID": anchor.elementID,
+                        "kind": anchor.kind.rawValue,
+                        "nodeIndex": anchor.nodeIndex ?? -1,
+                        "start": anchor.start,
+                        "end": anchor.end,
+                        "expectedText": anchor.selectedText,
+                        "fpBefore": anchor.fingerprintBefore,
+                        "fpAfter": anchor.fingerprintAfter,
+                        "replacement": replacement,
+                    ], in: nil, contentWorld: .page)
+                let result = value as? [String: Any] ?? [:]
+                guard (result["status"] as? String) == "applied" else {
+                    let reason = result["reason"] as? String ?? "unknown"
+                    assistModel.markRewriteRejected(SelectionEditCore.rejectionMessage(reason))
+                    return
+                }
+                assistModel.markRewriteApplied()
+                // 受控输入（React/Vue）可能把值还原：稍等一拍再读回确认。
+                try? await Task.sleep(for: .milliseconds(150))
+                let current = try? await webView.callAsyncJavaScript(
+                    "return window.__desireEditValue(editID);",
+                    arguments: ["editID": anchor.elementID],
+                    in: nil, contentWorld: .page)
+                if let current = current as? String,
+                   let expected = result["value"] as? String,
+                   current != expected {
+                    assistModel.markRewriteRejected(
+                        SelectionEditCore.rejectionMessage("reverted"))
+                }
+            } catch {
+                assistModel.markRewriteRejected(
+                    (error as NSError).userInfo["WKJavaScriptExceptionMessage"] as? String
+                    ?? SelectionEditCore.rejectionMessage("unknown"))
+            }
+        }
+    }
+
+    private func undoSelectionRewrite() {
+        let webView = tab.browser.webView
+        Task { @MainActor in
+            do {
+                let value = try await webView.callAsyncJavaScript(
+                    "return window.__desireEditUndo();",
+                    arguments: [:], in: nil, contentWorld: .page)
+                let result = value as? [String: Any] ?? [:]
+                if (result["status"] as? String) == "undone" {
+                    assistModel.markRewriteUndone()
+                } else {
+                    let reason = result["reason"] as? String ?? "unknown"
+                    assistModel.markRewriteRejected(SelectionEditCore.rejectionMessage(reason))
+                }
+            } catch {
+                assistModel.markRewriteRejected(
+                    (error as NSError).userInfo["WKJavaScriptExceptionMessage"] as? String
+                    ?? SelectionEditCore.rejectionMessage("unknown"))
+            }
+        }
     }
 
     /// 划词"搜索"（0.6.5）：与右键"搜索…"同管线——URL 形文本直达，其余走默认引擎；

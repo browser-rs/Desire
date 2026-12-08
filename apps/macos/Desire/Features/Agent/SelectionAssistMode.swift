@@ -6,12 +6,14 @@ nonisolated enum SelectionAssistMode: String, CaseIterable {
     case explain
     case translate
     case dictionary
+    case rewrite
 
     var title: String {
         switch self {
         case .explain: "解释"
         case .translate: "翻译"
         case .dictionary: "词典"
+        case .rewrite: "改写"
         }
     }
 
@@ -37,6 +39,8 @@ nonisolated enum SelectionAssistMode: String, CaseIterable {
             "You are a translator. Output only the translation in the user's language; no notes, no quotes."
         case .dictionary:
             "You are a concise dictionary. Give pronunciation, part of speech, a one-line definition and one example sentence. Plain text, no greetings."
+        case .rewrite:
+            SelectionEditCore.systemPrompt()
         }
     }
 
@@ -48,6 +52,8 @@ nonisolated enum SelectionAssistMode: String, CaseIterable {
             "将以下内容翻译成中文（若原文已是中文则翻译成英文），只输出译文：\n\n\(text)"
         case .dictionary:
             "给出这个词的读音、词性、简明释义与一个例句（中文说明）：\n\n\(text)"
+        case .rewrite:
+            SelectionEditCore.userPrompt(text: text, instruction: "")
         }
     }
 }

@@ -544,6 +544,12 @@ Features/Bookmarks/
 - **逐动作放行清单**：`DPPActionApprovals`（host × frameHost × action）在 DPP 设置段
   可查可吊销，与桥 `GET /dpp/action-approvals` 同一 store；新增入口时别绕过
   `allow/revoke(host:frameHost:actionName:)`。
+- **设置行尾部别堆控件**（用户实测：诊断行按钮被压成竖排单字）：`SettingsRow` 的
+  尾部是"宽度可压缩"的槽位，塞 5 个状态胶囊 + 3 个文字按钮后，窄窗会把每个控件压到
+  ~40pt、文字逐字换行。规矩：尾部只放 1–2 个控件（多个动作改图标按钮 + help/AX label）；
+  多枚状态胶囊放 `SettingsRow` 的 **footer** 槽（副标题下方，`FlowRow` 换行）。
+  标题列有 120pt 下限、`StatusPill`/`SettingsCapsuleButton` 固定横排——验证用 AX 树
+  量矩形（`tools/axdump.swift` + AXSize），竖排的特征是宽 < 20 且高 > 60。
 - **v0.9.2 其余回归点**：作业队列（`jobs-recovery`/`jobwatch-busy`）、DPP 自动停用
   恢复（`dpp-recovery`）、下载队列（`download-queue`）、标签组（`tab-groups`）、
   MCP（`mcp-edit`）、审批历史/归档回合（harness 5256/0）。

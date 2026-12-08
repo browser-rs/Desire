@@ -3597,6 +3597,7 @@ extension BrowserToolProvider {
             guard let presPath = args["path"] as? String, !presPath.isEmpty else { return Self.fail("Missing path") }
             let maxSlides = max(1, (args["maxSlides"] as? Int) ?? 60)
             let includeNotes = (args["notes"] as? Bool) ?? true
+            let includeParagraphs = (args["paragraphs"] as? Bool) ?? false
             let charCap = max(500, (args["maxChars"] as? Int) ?? 40_000)
             switch AgentWorkspace.shared.resolve(presPath, write: false) {
             case .denied(let reason):
@@ -3612,7 +3613,13 @@ extension BrowserToolProvider {
                    let text = value["text"] as? String, !text.isEmpty {
                     let count = (value["slideCount"] as? Int) ?? 0
                     let header = "[presentation: \(count) slide(s), notes \(includeNotes ? "included" : "skipped")]"
-                    return header + "\n" + text
+                    var body = text
+                    if includeParagraphs,
+                       let parts = PptxTextPatcher.paragraphs(in: fileURL), !parts.isEmpty {
+                        body += "\n\nEditable paragraphs (editDocument: slide/notes/paragraph/value):\n"
+                            + PptxTextPatcher.listing(parts)
+                    }
+                    return header + "\n" + body
                 }
                 switch PresentationReader.read(url: fileURL, maxSlides: maxSlides,
                                                includeNotes: includeNotes) {
@@ -3626,6 +3633,11 @@ extension BrowserToolProvider {
                         markdown = String(markdown.prefix(charCap)) + "\n…[truncated]"
                     }
                     let header = "[presentation: \(document.slides.count) slide(s), notes \(includeNotes ? "included" : "skipped")]"
+                    if includeParagraphs,
+                       let parts = PptxTextPatcher.paragraphs(in: fileURL), !parts.isEmpty {
+                        markdown += "\n\nEditable paragraphs (editDocument: slide/notes/paragraph/value):\n"
+                            + PptxTextPatcher.listing(parts)
+                    }
                     return header + "\n" + markdown
                 }
             }
@@ -4481,6 +4493,39 @@ extension BrowserToolProvider {
                     return "Edited \(applied) paragraph(s) → \(fileURL.path)"
                         + (skipped > 0 ? " (skipped \(skipped): out of range, content control, field or tracked change)" : "")
                         + " · backup: .docx.bak"
+                }
+                // pptx 幻灯片文字（v0.9.5 件 7-1）：edits = [{slide, paragraph, value,
+                // notes?}]；只改普通文本框 run，组合形状/表格/图表跳过。
+                if ext == "pptx" {
+                    let slideEdits = edits.compactMap { edit -> PptxTextPatcher.Edit? in
+                        guard let slide = edit["slide"] as? Int,
+                              let paragraph = edit["paragraph"] as? Int,
+                              let text = edit["value"] as? String else { return nil }
+                        return PptxTextPatcher.Edit(slide: max(1, slide),
+                                                    notes: (edit["notes"] as? Bool) ?? false,
+                                                    paragraph: max(1, paragraph), text: text)
+                    }
+                    guard !slideEdits.isEmpty else {
+                        return Self.fail("pptx edits need [{slide: N, paragraph: N, value: \"...\"}] — use readPresentation with paragraphs:true to list indexes first")
+                    }
+                    let fm = FileManager.default
+                    let backup = fileURL.deletingPathExtension()
+                        .appendingPathExtension("pptx.bak")
+                    try? fm.removeItem(at: backup)
+                    try? fm.copyItem(at: fileURL, to: backup)
+                    guard let applied = PptxTextPatcher.update(file: fileURL,
+                                                               edits: slideEdits) else {
+                        return Self.fail("Could not update this .pptx in place (unreadable layout); nothing changed")
+                    }
+                    if applied > 0, let afterData = try? Data(contentsOf: fileURL) {
+                        AgentActionStore.shared.recordFileMutation(
+                            tool: "editDocument", kind: .officeEdit,
+                            path: fileURL.path, before: beforeData, after: afterData)
+                    }
+                    let skipped = slideEdits.count - applied
+                    return "Edited \(applied) slide paragraph(s) → \(fileURL.path)"
+                        + (skipped > 0 ? " (skipped \(skipped): group shape, table/chart or out of range)" : "")
+                        + " · backup: .pptx.bak"
                 }
                 guard BrowsingActions.tableExtensions.contains(ext) else {
                     return Self.fail("\(ext) is read-only for editDocument (writable: .docx paragraphs, .csv/.tsv/.xlsx cells)")

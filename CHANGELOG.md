@@ -3,6 +3,8 @@
 
 - **书签库内去重（v0.9.5 件 1）**：书签面板新增“查找重复书签”，按结构等价 URL（大小写/尾斜杠/fragment 折叠）分组预览；合并保留每组首条、标签取并集、重复项按墓碑删除（同步语义），并可在面板上撤销一次。可选“跨文件夹合并”；桥新增 `GET /bookmarks/duplicates`、`POST /bookmarks/dedupe`、`POST /bookmarks/dedupe/undo`。
 - **表单填写先预览、再应用、可撤销（v0.9.5 件 3-1）**：新增 `previewFormFill` 工具：只读采集当前页可见表单字段（text/textarea/select/checkbox/radio）与建议值，弹出审查 sheet；用户可逐项开关、改值，点“应用”才写页面，应用后可整体撤销一次（含单选组被顶掉的兄弟项）。密码/支付/OTP/hidden/file 等敏感字段灰显不可选，只读/禁用字段拒绝；每字段带指纹，预览后页面或字段变化、或已导航则拒绝应用/撤销；绝不点击提交。桥新增 `POST /forms/preview`、`GET /forms/draft`、`POST /forms/apply`（需 draftID + 指纹）、`POST /forms/undo`。
+- **PPTX 幻灯片文字就地编辑（v0.9.5 件 7-1）**：演示文稿查看器新增“编辑文字”，按 slide / 备注页列出普通文本框段落（标题/正文/其他，1-based 序号），只改文字并保留首个 run 的格式；组合形状只读，表格/图表/SmartArt 不改，其余主题/版式/图片部件逐字节保留。`editDocument` 接受 `.pptx`（`{slide, paragraph, value, notes?}`），`readPresentation` 新增 `paragraphs:true` 输出可编辑段落索引；写前生成 `.pptx.bak`，写回进入 Agent Actions 可撤销。
+
 
 
 ### Changed

@@ -2644,3 +2644,11 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   ③ 单选组 apply 会把被顶掉的已选兄弟记进快照，否则 undo 后两个都不选；④ 应用后
   180ms 复核受控输入回滚，回滚要单独提示；⑤ 工具 `previewFormFill` 是只读风险级
   （只采集 + 开 sheet），真正写入只能由用户在 sheet 点 Apply 或桥 apply。
+- **PPTX 文字编辑只碰普通 `p:sp` 的 `a:p`**（⑦-1）：`PptxTextCore.paragraphs`
+  按部件（slide / 对应 notesSlide，经 rels 解析，备注页编号≠幻灯片号时也对）给出
+  1-based 段落与 UTF-16 偏移；`replacing` 只换 `a:t`，保留首个 run 的 `<a:rPr>` 与
+  `<a:t>` 属性、其余 run 清空，空段落插在 `endParaRPr` 前。**组合形状**
+  （`p:grpSp` 内）只列只读；表格/图表/SmartArt 是 `p:graphicFrame`，不会进清单。
+  `PptxTextPatcher.update` 只重写有编辑的部件，其余 zip 成员逐字节保留，重打包后
+  必须 `unzip -t` 再原子替换；`.pptx.bak` 与动作账本只在 `applied > 0` 时记录
+  （全跳过的调用不要再生成一条"不可撤销"账本）。

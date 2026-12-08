@@ -171,6 +171,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/PageRangeParser.swift
   apps/macos/Desire/Features/Agent/SpreadsheetXLSXWriter.swift
   apps/macos/Desire/Features/Office/DocxParagraphCore.swift
+  apps/macos/Desire/Features/Office/PptxTextCore.swift
   apps/macos/Desire/Features/Agent/ArtifactPaths.swift
   apps/macos/Desire/Features/Excerpts/Excerpt.swift
   apps/macos/Desire/Features/Agent/SkillGallery.swift

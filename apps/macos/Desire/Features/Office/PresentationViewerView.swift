@@ -17,6 +17,8 @@ struct PresentationViewerView: View {
     @State private var includeNotes = true
     @State private var flashNote: String?
     @State private var exporting = false
+    /// 幻灯片文字编辑（v0.9.5 件 7-1）：只对 .pptx 开放。
+    @State private var showTextEditor = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -54,6 +56,12 @@ struct PresentationViewerView: View {
         }
         .background(Color(nsColor: .controlBackgroundColor))
         .onAppear(perform: load)
+        .sheet(isPresented: $showTextEditor) {
+            PresentationTextEditorSheet(fileURL: fileURL) {
+                load()
+                flash(String(localized: "Slide text saved · backup: .pptx.bak"))
+            }
+        }
     }
 
     private var header: some View {
@@ -73,6 +81,12 @@ struct PresentationViewerView: View {
             Toggle(String(localized: "Show Notes"), isOn: $includeNotes)
                 .toggleStyle(.checkbox)
                 .controlSize(.small)
+            if fileURL.pathExtension.lowercased() == "pptx" {
+                Button(String(localized: "Edit Text…")) { showTextEditor = true }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(document == nil)
+            }
             Button(String(localized: "Copy Markdown")) { copyMarkdown() }
                 .buttonStyle(.bordered)
                 .controlSize(.small)

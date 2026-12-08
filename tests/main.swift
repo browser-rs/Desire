@@ -4818,6 +4818,54 @@ func testVideoScopeCore() {
 testDocxParagraphCore()
 testVideoScopeCore()
 
+func testPptxTextCore() {
+    let xml = """
+    <p:sld xmlns:a="a" xmlns:p="p"><p:cSld><p:spTree>\
+    <p:sp><p:nvSpPr><p:cNvPr id="2" name="Title 1"/><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr>\
+    <p:txBody><a:bodyPr/><a:p><a:r><a:rPr lang="zh-CN"/><a:t xml:space="preserve">旧标题</a:t></a:r></a:p></p:txBody></p:sp>\
+    <p:sp><p:nvSpPr><p:cNvPr id="3" name="Content 2"/><p:nvPr><p:ph type="body"/></p:nvPr></p:nvSpPr>\
+    <p:txBody><a:bodyPr/><a:p><a:pPr lvl="0"/><a:r><a:rPr b="1"/><a:t>第一段</a:t></a:r><a:r><a:rPr i="1"/><a:t>第二段</a:t></a:r></a:p>\
+    <a:p><a:endParaRPr lang="en-US"/></a:p></p:txBody></p:sp>\
+    <p:grpSp><p:nvGrpSpPr><p:cNvPr id="4" name="Group 4"/></p:nvGrpSpPr><p:grpSpPr/>\
+    <p:sp><p:nvSpPr><p:cNvPr id="5" name="Grouped"/><p:nvPr/></p:nvSpPr>\
+    <p:txBody><a:bodyPr/><a:p><a:r><a:t>组内文字</a:t></a:r></a:p></p:txBody></p:sp></p:grpSp>\
+    </p:spTree></p:cSld></p:sld>
+    """
+    let parsed = PptxTextCore.paragraphs(inPartXML: xml)
+    check("pptx：段落数", parsed.count == 4)
+    check("pptx：标题角色", parsed.first?.role == .title && parsed.first?.shapeName == "Title 1")
+    check("pptx：正文角色", parsed[1].role == .body && parsed[1].text == "第一段第二段")
+    check("pptx：空段落也在清单", parsed[2].text.isEmpty && parsed[2].role == .body)
+    check("pptx：组合形状只读",
+          parsed[3].text == "组内文字" && !parsed[3].editable && parsed[3].reason == "group")
+    check("pptx：偏移落在原文",
+          (xml as NSString).substring(with: NSRange(location: parsed[0].location,
+                                                    length: parsed[0].length))
+              .contains("旧标题"))
+
+    let title = PptxTextCore.replacing(paragraphXML: parsed[0].xml, with: "New & <Title>")
+    check("pptx：保留首 run 格式", title.contains(#"<a:rPr lang="zh-CN"/>"#))
+    check("pptx：保留 a:t 属性", title.contains(#"<a:t xml:space="preserve">"#))
+    check("pptx：XML 转义", title.contains("New &amp; &lt;Title&gt;"))
+
+    let body = PptxTextCore.replacing(paragraphXML: parsed[1].xml, with: "替换")
+    check("pptx：首 run 格式保留", body.contains(#"<a:rPr b="1"/>"#))
+    check("pptx：只写首 run 文本",
+          body.contains("<a:t>替换</a:t>") && body.contains("<a:t></a:t>"))
+    check("pptx：保留段落属性", body.contains(#"<a:pPr lvl="0"/>"#))
+
+    let empty = PptxTextCore.replacing(paragraphXML: parsed[2].xml, with: "新增")
+    check("pptx：空段落插入 run",
+          empty.contains("<a:r><a:t>新增</a:t></a:r>"))
+    check("pptx：插入在 endParaRPr 之前",
+          (empty as NSString).range(of: "<a:r><a:t>新增</a:t></a:r>").location
+            < (empty as NSString).range(of: "<a:endParaRPr").location)
+
+    check("pptx：实体往返", PptxTextCore.unescape(PptxTextCore.escape("a & b < c > d"))
+          == "a & b < c > d")
+}
+testPptxTextCore()
+
 func testSelectionEditCore() {
     let anchor = SelectionEditAnchor(
         elementID: "dse-1", kind: .contenteditable, nodeIndex: 0,

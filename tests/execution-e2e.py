@@ -386,6 +386,44 @@ def read_conversation(conv_id, marker=None, timeout=10):
     return last or {}
 
 
+def wait_turn_markers(markers, timeout=120):
+    """等任意一个回合标记出现在投递目标或最近落盘的会话文件里。
+
+    新窗口成为 key 之前 `/agent/messages` 还指向旧会话，而回合其实已经
+    写进新会话的 conversation-*.json——只读投递目标会白等满 timeout
+    （2026-12-08 实测 MUSCLE12/15/17 共白等 ~7 分钟，190 墙钟 12:12）。
+    返回值是最后一次 /agent/messages 响应（调用方只当同步屏障用）。
+    """
+    if isinstance(markers, str):
+        markers = [markers]
+    deadline = time.time() + timeout
+    last = {}
+    storage = storage_root() / "storage"
+    while time.time() < deadline:
+        try:
+            last = bridge_retry("GET", "/agent/messages")
+            msgs = last.get("messages", []) if isinstance(last, dict) else []
+            if not last.get("busy") and any(
+                any(marker in (m.get("content") or "") for marker in markers)
+                for m in msgs):
+                return last
+        except Exception:
+            pass
+        try:
+            files = sorted(storage.glob("conversation-*.json"),
+                           key=lambda path: path.stat().st_mtime, reverse=True)[:8]
+            for path in files:
+                data = json.loads(path.read_text())
+                msgs = data.get("messages", [])
+                if any(any(marker in (m.get("content") or "") for marker in markers)
+                       for m in msgs):
+                    return last
+        except Exception:
+            pass
+        time.sleep(0.25)
+    return last
+
+
 def sse(wfile, model, delta, finish):
     chunk = {"id": "chatcmpl-m", "object": "chat.completion.chunk", "created": int(time.time()),
              "model": model, "choices": [{"index": 0, "delta": delta, "finish_reason": None}]}
@@ -1325,13 +1363,7 @@ def main():
         assert old_session_id, "找不到当前窗口的会话 id"
         bridge("POST", "/agent/new", {})
         bridge("POST", "/agent/send", {"text": "MUSCLE8A 新窗口"})
-        deadlineA = time.time() + 60
-        while time.time() < deadlineA:
-            stA = bridge_retry("GET", "/agent/messages")
-            if not stA.get("busy") and any("MUSCLE8A-DONE" in (m.get("content") or "")
-                                           for m in stA.get("messages", [])):
-                break
-            time.sleep(0.25)
+        wait_turn_markers("MUSCLE8A-DONE", timeout=60)
         time.sleep(2)   # 等 deliveryTarget 落到新窗口会话
         convA_id = next((w.get("conversationId") or "" for w in windows_live()
                          if w["id"] == old_session_id), "")
@@ -1355,17 +1387,9 @@ def main():
         # 回合 B：新窗口的会话里做工作区闭环
         bridge("POST", "/agent/new", {})
         bridge("POST", "/agent/send", {"text": "MUSCLE8B 工作区闭环"})
-        deadlineB = time.time() + 120
-        while time.time() < deadlineB:
-            stB = bridge_retry("GET", "/agent/messages")
-            msgsB = stB.get("messages", []) if isinstance(stB, dict) else []
-            if any("MUSCLE8-DONE" in (m.get("content") or "") for m in msgsB):
-                break
-            # closeWindow 是最后一步：窗口一关就没有最终消息了，等
-            # "Deleted workspace" 出现即可（后续 closeWindow 不影响断言）。
-            if any("Deleted workspace" in (m.get("content") or "") for m in msgsB):
-                break
-            time.sleep(0.25)
+        # closeWindow 是最后一步：窗口一关就没有最终消息了，等
+        # "Deleted workspace" 出现即可（后续 closeWindow 不影响断言）。
+        wait_turn_markers(["MUSCLE8-DONE", "Deleted workspace"], timeout=120)
         time.sleep(2)   # 等 closeWindow 落地 + 会话文件 flush
         # **按新窗口会话 id 读盘**：回合 B 的最后一步是 closeWindow——
 
@@ -1619,13 +1643,7 @@ def main():
             wins_before12 = len(wins12())
             bridge("POST", "/agent/new", {})
             bridge("POST", "/agent/send", {"text": "MUSCLE12A 开窗"})
-            deadlineA12 = time.time() + 60
-            while time.time() < deadlineA12:
-                stA12 = bridge_retry("GET", "/agent/messages")
-                if not stA12.get("busy") and any("MUSCLE12A-DONE" in (m.get("content") or "")
-                                                 for m in stA12.get("messages", [])):
-                    break
-                time.sleep(0.25)
+            wait_turn_markers("MUSCLE12A-DONE", timeout=60)
             # 新窗口由 SwiftUI openWindow 异步创建（机器负载高时可 >2s），轮询等到
             # 出现且不是旧窗口——固定 sleep 会偶发假失败（2026-11-27 全量实测）。
             # 不按 windowVisible 筛：不带 URL 的新窗口展示原生新标签页（无 webview），
@@ -1647,26 +1665,9 @@ def main():
                 f"windows={[(str(w.get('id'))[:8], w.get('isNewest'), w.get('label')) for w in all12]}")
             bridge("POST", "/agent/new", {})
             bridge("POST", "/agent/send", {"text": "MUSCLE12 归档恢复"})
-            deadline12 = time.time() + 120
-            conv12_id = ""
-            while time.time() < deadline12:
-                # 新窗口成为 key 后投递目标才切过去；`/agent/messages` 在切换前
-                # 读到的还是旧会话（2026-12-08 实测：记录已落盘、DONE 已在
-                # 新窗口会话里，这里却白等满 120s）。直接按新窗口的
-                # conversationId 轮询落盘文件，投递目标准没准都能收敛。
-                row12 = next((w for w in bridge("GET", "/agent/windows").get("windows", [])
-                              if w.get("id") == new12), {})
-                conv12_id = row12.get("conversationId") or conv12_id
-                if conv12_id:
-                    data12 = read_conversation(conv12_id, timeout=0.2)
-                    msgs12 = data12.get("messages", []) if isinstance(data12, dict) else []
-                    if any("MUSCLE12-DONE" in (m.get("content") or "") for m in msgs12):
-                        break
-                st12 = bridge_retry("GET", "/agent/messages")
-                if not st12.get("busy") and any("MUSCLE12-DONE" in (m.get("content") or "")
-                                                for m in st12.get("messages", [])):
-                    break
-                time.sleep(0.25)
+            # 新窗口成为 key 前投递目标仍指旧会话；等标记时同时扫最近落盘的
+            # 会话文件（2026-12-08 实测记录已在新会话里，只读投递目标白等 120s）。
+            wait_turn_markers("MUSCLE12-DONE", timeout=120)
             time.sleep(2)
             conv12_id = next((w.get("conversationId") or ""
                               for w in bridge("GET", "/agent/windows").get("windows", [])
@@ -1775,13 +1776,7 @@ def main():
         # ── MUSCLE15：每站缩放记忆（工具/菜单改的缩放下次导航不再被压回去）──
         bridge("POST", "/agent/new", {})
         bridge("POST", "/agent/send", {"text": "MUSCLE15 每站缩放记忆"})
-        deadline15 = time.time() + 150
-        while time.time() < deadline15:
-            st15 = bridge_retry("GET", "/agent/messages")
-            if not st15.get("busy") and any("MUSCLE15-DONE" in (m.get("content") or "")
-                                            for m in st15.get("messages", [])):
-                break
-            time.sleep(0.25)
+        wait_turn_markers("MUSCLE15-DONE", timeout=150)
         time.sleep(1)
         conv15_id = current_conversation_id()
         conv15 = read_conversation(conv15_id)
@@ -1849,18 +1844,9 @@ def main():
         bridge("POST", "/agent/budget", {"tokens": 500})
         bridge("POST", "/agent/new", {})
         bridge("POST", "/agent/send", {"text": "MUSCLE17A 预算预警"})
-        deadline17 = time.time() + 150
-        while time.time() < deadline17:
-            st17 = bridge_retry("GET", "/agent/messages")
-            # 夹具首轮（n==0）按设计回 MUSCLE17A-OK（带 usage 400+60）；
-            # MUSCLE17A-DONE 只在有工具续跑时出现——别只等 DONE，否则每轮
-            # 白等满 150s（v0.9.4 墙钟实测 12:12 → 修后 ~9:4x）。
-            if not st17.get("busy") and any(
-                ("MUSCLE17A-OK" in (m.get("content") or "")
-                 or "MUSCLE17A-DONE" in (m.get("content") or ""))
-                for m in st17.get("messages", [])):
-                break
-            time.sleep(0.25)
+        # 夹具首轮（n==0）按设计回 MUSCLE17A-OK（带 usage 400+60）；
+        # MUSCLE17A-DONE 只在有工具续跑时出现。
+        wait_turn_markers(["MUSCLE17A-OK", "MUSCLE17A-DONE"], timeout=150)
         # usage 落账可能晚于回合完成——轮询到 460/warning（v0.8.82 修时序）。
         b17 = {}
         for _ in range(20):
@@ -1871,13 +1857,7 @@ def main():
         ok("预算：首轮用满 460/500 → state=warning",
            b17.get("state") == "warning" and b17.get("used", 0) >= 460 and b17.get("percent", 0) >= 92)
         bridge("POST", "/agent/send", {"text": "MUSCLE17B 续跑"})
-        deadline17b = time.time() + 150
-        while time.time() < deadline17b:
-            st17b = bridge_retry("GET", "/agent/messages")
-            if not st17b.get("busy") and any("预算已用尽" in (m.get("content") or "")
-                                             for m in st17b.get("messages", [])):
-                break
-            time.sleep(0.25)
+        wait_turn_markers("预算已用尽", timeout=150)
         conv17_id = current_conversation_id()
         conv17 = read_conversation(conv17_id, marker="预算已用尽")
         msgs17 = conv17.get("messages", [])

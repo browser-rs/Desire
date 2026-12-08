@@ -16,9 +16,13 @@
 > - ⑤-1 绿幕抠像：`9684c1c1`（chroma-key 16/16）
 > - ④-1 Job 暂停/恢复：`2c51866e`（job-pause 14/14；cargo test/clippy）
 > - ⑫ EML/MSG 附件：`a6d76272`（cargo 14/14 + email-extract 7/7）
+> - ⑪ Website：`e0ef6654`（亮点/llms 已补 v0.9.5 能力；版本号由 release.sh 同步）
 >
 > 说明：开发期按定向检查推进，未跑 190；本版改了浏览器/Agent 运行路径
 > （表单填写、Job 暂停），发版前按贯穿约定跑一次 190。
+> **190 首跑（2026-12-09，屏幕已锁定）**：186/191。失败 5 项均为环境：
+> 4 个 EventKit 提醒/日历（`/system/integrations` 两项 `notDetermined`——ad-hoc
+> 重签名后 TCC 要用户点一次）与 MUSCLE12（借前台需解锁）。解锁后复测这 5 项再发版。
 
 > **主题分布**：①1 ②1 ③1 ④1 ⑤1 ⑥1 ⑦2 = **8 项**；另贯穿可靠性与可发现性。
 > 可选轨道：⑩ DPP 盘点（本版建议无新增）、⑫ EML/MSG 附件清单（S）、⑪ Website

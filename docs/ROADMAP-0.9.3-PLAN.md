@@ -11,7 +11,9 @@
 > 发版 clippy 门禁；Website 0.9.3 发版页按发版日清单执行（待发版）。
 > **已跑闸门**：harness **5361/0**、tools 74/74、release 冒烟 **39/39**、
 > Release clean **零警告**、cargo fmt/clippy 零警告、本地化 **6100 键**三语齐全；
-> **待跑**：190 全量、agent-eval、perf-probe（发版前全量闸门）。
+> **190 全量**：**190/191**（唯一失败 = MUSCLE12 借用前台；运行时会话已锁屏、
+> 前台是 `com.apple.loginwindow`，属环境项，解锁后复测）。**待跑**：agent-eval、
+> perf-probe（都依赖激活/前台，锁屏期间不跑；发版日复测）。
 > **已知边界**：upscale 超 250MP 是拒绝而非分块放大（验收允许"拒绝或降采样"）；
 > Vision 主体路径无合成 E2E（批量抠图用可检出的人形剪影覆盖）；聊天/电子书
 > 的 Markdown 渲染器保持原样（本版只统一了 `MarkdownHTMLCore` 的表格/图片）。

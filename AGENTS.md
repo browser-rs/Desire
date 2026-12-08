@@ -560,12 +560,17 @@ Features/Bookmarks/
   标题列有 120pt 下限、`StatusPill`/`SettingsCapsuleButton` 固定横排——验证用 AX 树
   量矩形（`tools/axdump.swift` + AXSize），竖排的特征是宽 < 20 且高 > 60。
 - **加载空白期的白块**（用户实测：大窗口里一块 900×558 纯白 = 默认窗口内容区）：
-  webview 停在启动时的默认尺寸、页面又还没画出来。现状是两道兜底——
+  webview 停在启动时的默认尺寸、页面又还没画出来。现状是四道兜底——
   `underPageBackgroundColor`（跟随深浅色的"页面背后颜色"）+
   `WindowChromeGuard` 在窗口出现/resize 后给 hosting view 补布局（`needsLayout`
-  + live resize 结束强制一轮）。**排查**：先量 `/diag/geometry` 的
+  + live resize 结束强制一轮）+ `WindowFrameRestorer.nudgeContentLayout`（窗口
+  从默认 900×600 还原到大 frame 后再补 0/0.12/0.45/1.0s 四轮）+
+  `WebViewContainer.viewDidMoveToWindow`（webview 挂进窗口时 0/0.15/0.6/1.5s
+  补布局并同步 webview frame）。**排查**：先量 `/diag/geometry` 的
   `webViewFrame` 与 `windows[].contentLayout` 是否相等（三条路径：加载中 /
-  新标签 / 缩放）；开发实例不恢复窗口 frame，别拿它当复现环境。
+  新标签 / 缩放）。复现大窗启动：先在大窗里正常退出一次让会话存下 frame，再用
+  同一 data-dir 重启——`WindowFrameRestorer` 会把 frame 还原，这正是白块出现的
+  时序；开发实例只拦 NSWindow 自动保存，不拦这套会话 frame。
 - **v0.9.2 其余回归点**：作业队列（`jobs-recovery`/`jobwatch-busy`）、DPP 自动停用
   恢复（`dpp-recovery`）、下载队列（`download-queue`）、标签组（`tab-groups`）、
   MCP（`mcp-edit`）、审批历史/归档回合（harness 5256/0）。

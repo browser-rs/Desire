@@ -1337,7 +1337,8 @@ class AgentSessionStore: ObservableObject {
                 appendLocalAssistant(String(localized: "Nothing to export yet."))
                 return
             }
-            let markdown = AgentConversationExport.markdown(messages)
+            let markdown = AgentConversationExport.markdown(
+                messages, archived: archivedMessages() ?? [])
             let panel = NSSavePanel()
             panel.title = String(localized: "Export Conversation")
             panel.nameFieldStringValue = "\(conversationTitle ?? "conversation").md"

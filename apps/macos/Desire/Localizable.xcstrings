@@ -130326,6 +130326,28 @@
           }
         }
       }
+    },
+    "Archived matches":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Archived matches"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"归档命中"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"歸檔命中"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

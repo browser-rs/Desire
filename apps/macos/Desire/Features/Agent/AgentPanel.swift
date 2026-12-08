@@ -52,6 +52,8 @@ struct AgentPanel: View {
     @State private var showFind = false
     @State private var findText = ""
     @State private var findMatches: [UUID] = []
+    /// 归档回合里的命中（v0.9.2 件 4）：只展示预览，不参与滚动定位。
+    @State private var archivedFindHits: [AgentMessage] = []
     @State private var findIndex = 0
     /// 集中搜索的"跳到命中轮"（v0.8.6）：载入会话后滚动到该消息并开查找框。
     @State private var pendingJumpMessageID: UUID?
@@ -941,6 +943,10 @@ struct AgentPanel: View {
 
     private func recomputeFind(reset: Bool) {
         findMatches = AgentMessageSearch.matches(messages: store.messages, query: findText)
+        archivedFindHits = AgentMessageSearch.archivedMatches(
+            messages: store.archivedMessages() ?? [],
+            query: findText,
+            excluding: Set(store.messages.map(\.id)))
         if reset { findIndex = 0 }
         findIndex = min(max(0, findIndex), max(0, findMatches.count - 1))
         jumpToCurrentMatch()
@@ -959,6 +965,34 @@ struct AgentPanel: View {
 
     private func isCurrentFindMatch(_ id: UUID) -> Bool {
         showFind && findMatches.indices.contains(findIndex) && findMatches[findIndex] == id
+    }
+
+    /// 归档命中预览（v0.9.2 件 4）：这些消息已不在当前列表，不能滚动定位，
+    /// 但"找那句话"要能看见它们在哪里。
+    private var archivedFindSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "archivebox")
+                    .font(.system(size: 10, weight: .medium))
+                Text("Archived matches")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Text("\(archivedFindHits.count)")
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(.tertiary)
+            }
+            ForEach(archivedFindHits.prefix(5)) { message in
+                Text((message.content ?? "").prefix(220))
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .textSelection(.enabled)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 8)
+            .fill(Color.secondary.opacity(0.07)))
     }
 
     private var messageScrollView: some View {
@@ -983,6 +1017,9 @@ struct AgentPanel: View {
                             toolDurations: toolDurations,
                             latestBoardCardID: latestBoardCardID
                         )
+                    }
+                    if showFind, !archivedFindHits.isEmpty {
+                        archivedFindSection
                     }
                     Color.clear
                         .frame(height: 1)
@@ -1273,7 +1310,8 @@ struct AgentPanel: View {
 
     private func exportMarkdown() {
         // 渲染收口在 AgentConversationExport（slash /export 与这里共用一份）。
-        let lines = AgentConversationExport.markdown(store.messages)
+        let lines = AgentConversationExport.markdown(
+            store.messages, archived: store.archivedMessages() ?? [])
 
         let panel = NSSavePanel()
         panel.title = "Export Conversation"

@@ -2867,6 +2867,17 @@ func testConversationExport() {
     check("export：助手段", md.contains("## 🤖 Agent") && md.contains("这一页讲的是…"))
     check("export：工具结果截断", md.contains("tool result:") && !md.contains(String(repeating: "x", count: 700)))
     check("export：分隔线", md.contains("---"))
+    // v0.9.2 件 4：归档回合进导出（去重、归档在前），无归档时逐字节不变。
+    check("export：无归档输出不变",
+          AgentConversationExport.markdown(messages, archived: []) == md)
+    let archived = AgentMessage(role: .assistant, content: "ARCHIVED-ONLY 旧回合")
+    let merged = AgentConversationExport.markdown(messages, archived: [archived, messages[0]])
+    check("export：归档正文进文件", merged.contains("ARCHIVED-ONLY"))
+    check("export：归档头部标注", merged.contains("archived turn(s)"))
+    check("export：同 id 不重复", merged.components(separatedBy: "帮我总结这一页").count - 1 == 1)
+    check("export：归档排在活消息前",
+          (merged.range(of: "ARCHIVED-ONLY")?.lowerBound ?? merged.startIndex)
+            < (merged.range(of: "帮我总结这一页")?.lowerBound ?? merged.endIndex))
 }
 testSlashParsing()
 testConversationExport()
@@ -6034,6 +6045,17 @@ func testAgentMessageSearch() {
           AgentMessageSearch.matches(messages: [c], query: "tool").isEmpty)
     check("会话查找：无命中为空", AgentMessageSearch.matches(messages: [a, b], query: "zzz").isEmpty)
     check("会话查找：空白查询为空", AgentMessageSearch.matches(messages: [a, b], query: "   ").isEmpty)
+    // v0.9.2 件 4：归档消息可命中，且不重复返回仍活跃的 id。
+    let archived = AgentMessage(role: .assistant, content: "ARCHIVED 旧回合里的那句话")
+    let archivedHits = AgentMessageSearch.archivedMatches(
+        messages: [archived, a], query: "archived", excluding: [a.id])
+    check("会话查找：归档命中", archivedHits.map(\.id) == [archived.id])
+    check("会话查找：排除活跃 id",
+          AgentMessageSearch.archivedMatches(messages: [archived, a], query: "archived",
+                                             excluding: [a.id, archived.id]).isEmpty)
+    check("会话查找：归档空查询为空",
+          AgentMessageSearch.archivedMatches(messages: [archived], query: "",
+                                             excluding: []).isEmpty)
 }
 testAgentMessageSearch()
 

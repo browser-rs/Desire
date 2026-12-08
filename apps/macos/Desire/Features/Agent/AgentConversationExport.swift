@@ -4,7 +4,17 @@ import Foundation
 /// slash `/export` 共用同一份渲染，保证两条路导出的文件一字不差。
 /// Foundation-only：进 tests/run.sh。
 nonisolated enum AgentConversationExport {
-    static func markdown(_ messages: [AgentMessage]) -> String {
+    /// v0.9.2 件 4：压缩归档的回合也要进导出（按 id 去重，归档在前）。
+    /// 没有归档时输出与旧实现逐字节一致。
+    static func markdown(_ messages: [AgentMessage], archived: [AgentMessage] = []) -> String {
+        let liveIDs = Set(messages.map(\.id))
+        let extra = archived.filter { !liveIDs.contains($0.id) }
+        guard !extra.isEmpty else { return render(messages) }
+        let header = "> Includes \(extra.count) archived turn(s) kept by compaction.\n\n"
+        return header + render(extra + messages)
+    }
+
+    private static func render(_ messages: [AgentMessage]) -> String {
         messages.map { message -> String in
             switch message.role {
             case .user:

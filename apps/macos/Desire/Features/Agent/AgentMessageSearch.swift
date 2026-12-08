@@ -17,4 +17,18 @@ nonisolated enum AgentMessageSearch {
             return message.id
         }
     }
+
+    /// 归档回合里的命中（v0.9.2 件 4）：压缩后旧消息不在 `messages` 里，
+    /// 但"找那句话"仍应能找到。排除仍活跃的 id，避免同一条显示两次。
+    static func archivedMatches(messages: [AgentMessage], query: String,
+                                excluding liveIDs: Set<UUID>) -> [AgentMessage] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return [] }
+        return messages.filter { message in
+            guard !liveIDs.contains(message.id),
+                  let content = message.content,
+                  !content.isEmpty else { return false }
+            return content.lowercased().contains(q)
+        }
+    }
 }

@@ -2583,3 +2583,9 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   没有暂停控制通道；直接 SIGSTOP 还会被 sidecar 自己的墙钟超时杀掉。当前 UI 不放
   假按钮、桥不提供 pause/resume（4-1 只做了搜索 + 批量取消，已记入规划稿差异与
   候补池；做之前先给 `run` 加控制协议与"暂停时长不计超时"）。
+- **190 墙钟的两处测试侧空等（2026-12-08 实测 12:12 → 9:20）**：等模型回合的
+  DONE 时，别只看 `/agent/messages`——新窗口成为 key 之前投递目标还在旧会话，
+  而记录早已落进新窗口的 `conversation-<id>.json`（MUSCLE12 曾白等 120s，现按
+  `/agent/windows` 的 conversationId 轮询落盘文件）；同理夹具首轮的回执标记要
+  与分支一致（MUSCLE17A 首轮是 `-OK` 不是 `-DONE`，错误条件白等 150s）。新增
+  等待循环先确认"到底哪个会话/文件里会出现这个标记"。

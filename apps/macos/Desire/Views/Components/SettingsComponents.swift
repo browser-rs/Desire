@@ -143,23 +143,32 @@ struct SettingsSection<Content: View>: View {
 // MARK: - Settings Row
 
 /// A horizontal row inside a `SettingsSection` with optional leading icon,
-/// title, subtitle, and a trailing control.
-struct SettingsRow<Trailing: View>: View {
+/// title, subtitle, a footer under the text (status chips / hints), and a
+/// trailing control.
+///
+/// `trailing` 与标题列的最小宽度（v0.9.2 件 14）：此前二者都按"可压缩"分配
+/// 宽度，窗口一窄就把尾部胶囊按钮的文字压成竖排单字（设置 → 诊断 实测；
+/// 状态胶囊现在放 footer 用 `FlowRow` 换行）。标题列保底 120pt，尾部
+/// 按钮自身也不许压缩（`SettingsCapsuleButton` / `StatusPill` 固定横排）。
+struct SettingsRow<Trailing: View, Footer: View>: View {
     let title: String
     let subtitle: String?
     let systemImage: String?
     @ViewBuilder let trailing: Trailing
+    @ViewBuilder let footer: Footer
 
     init(
         _ title: String,
         subtitle: String? = nil,
         systemImage: String? = nil,
-        @ViewBuilder trailing: () -> Trailing
+        @ViewBuilder trailing: () -> Trailing,
+        @ViewBuilder footer: () -> Footer
     ) {
         self.title = title
         self.subtitle = subtitle
         self.systemImage = systemImage
         self.trailing = trailing()
+        self.footer = footer()
     }
 
     var body: some View {
@@ -185,14 +194,29 @@ struct SettingsRow<Trailing: View>: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                footer
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            // 标题列留一个下限：尾部再宽也不能把标题压成竖排单字；
+            // 空间不够时先让尾部里可截断的文本（路径等）让步。
+            .frame(minWidth: 120, maxWidth: .infinity, alignment: .leading)
 
             trailing
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .frame(minHeight: 44)
+    }
+}
+
+extension SettingsRow where Footer == EmptyView {
+    init(
+        _ title: String,
+        subtitle: String? = nil,
+        systemImage: String? = nil,
+        @ViewBuilder trailing: () -> Trailing
+    ) {
+        self.init(title, subtitle: subtitle, systemImage: systemImage,
+                  trailing: trailing, footer: { EmptyView() })
     }
 }
 
@@ -406,7 +430,9 @@ struct SettingsCapsuleButton: View {
                 }
                 Text(localizedSettingText(title))
                     .font(.system(size: 12, weight: .medium))
+                    .lineLimit(1)
             }
+            .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, 12)
             .padding(.vertical, 5)
             .background(Capsule().fill(fill))
@@ -462,6 +488,9 @@ struct StatusPill: View {
         .foregroundStyle(kind.color)
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
+        // 胶囊只许横向生长：空间不够时换行由容器（FlowRow）负责，
+        // 绝不把文字压成竖排单字（设置 → 诊断 实测过）。
+        .fixedSize(horizontal: true, vertical: false)
         .background(
             Capsule()
                 .fill(kind.color.opacity(0.12))

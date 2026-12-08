@@ -8,6 +8,8 @@
 ### Fixed
 
 - The mixed-content indicator now only counts resources a page actually loads as subresources: schema.org microdata links, `canonical`/`alternate`, `preconnect`/`dns-prefetch` hints and icons no longer raise a false warning triangle. A YouTube watch page restored after restart keeps the normal lock (`link[itemprop=url]` used to be counted).
+- Settings rows no longer squeeze their trailing controls into vertical one-character columns when the window is narrow: the Diagnostics status chips moved under the subtitle and wrap, capsule buttons keep their labels on one line, and the title column keeps a 120 pt minimum.
+
 
 
 ## [v0.9.1] - 2026-12-08

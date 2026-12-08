@@ -1355,57 +1355,78 @@ private struct DiagnosticsRow: View {
             subtitle: "Crash and performance reports collected via MetricKit.",
             systemImage: "stethoscope"
         ) {
-            HStack(spacing: 6) {
-                // 启动性能（v0.8.56 批 3）：首窗可交互 ms vs 700ms 预算——
-                // "这版启动慢"从此可自查（分段明细走 /diag/startup 或统一日志
-                // "launch audit" 行）。
-                if let ms = StartupMetric.firstWindowMs {
-                    let over = Double(ms) > LaunchAudit.budgetMs
-                    StatusPill(text: String(localized: "Launch \(ms) ms"),
-                               kind: over ? .warning : .neutral)
-                        .help(String(localized: "First-window interactive time; budget \(Int(LaunchAudit.budgetMs)) ms. Per-phase breakdown: unified log 'launch audit' or GET /diag/startup."))
-                }
-                if browserDiagnostics.totalCrashes > 0 {
-                    StatusPill(text: "\(browserDiagnostics.totalCrashes) content crash(es)",
-                               kind: .warning)
-                        .help(lastCrashHelp)
-                }
-                // 运行健康（v0.8.61）：主线程 stall 历史 + 协作池水位。
-                // 0 停滞/无积压时不显示（确定性文案走 GET /diag/health）。
-                if let stall = RuntimeHealthMonitor.lastStall() {
-                    StatusPill(text: String(format: String(localized: "Stall %.1fs"), stall.record.seconds),
-                               kind: .warning)
-                        .help(String(localized: "Last detected main-thread stall (see health/last-stall.json; samples may exist)"))
-                }
-                let pool = CooperativePool.stats()
-                if let p95 = pool.p95, pool.sampleCount >= 4 {
-                    let ms = Int(p95 * 1000)
-                    StatusPill(text: String(localized: "Pool p95 \(ms) ms"),
-                               kind: ms > 2000 ? .warning : .neutral)
-                        .help(String(localized: "Cooperative-pool scheduling latency (12-min window) — high values mean background tasks are starving"))
-                }
-                if hasReports {
-                    StatusPill(text: "\(reportCount)", kind: .neutral)
-                }
+            // 尾部只留紧凑图标按钮（v0.9.2 件 14）：状态胶囊移到标题下方，
+            // 否则窄窗口会把"导出…/内存快照"压成竖排单字（用户截图实测）。
+            HStack(spacing: 2) {
                 CapsuleButton(
                     systemName: "folder",
                     action: { MetricsManager.shared.revealDiagnosticsFolder() },
-                    help: "Show in Finder"
-                )
+                    help: String(localized: "Show in Finder"))
+                    .accessibilityLabel(Text("Show in Finder"))
                 if hasReports {
-                    SettingsCapsuleButton("Export…") {
-                        if let archive = MetricsManager.shared.exportDiagnosticsArchive() {
-                            NSWorkspace.shared.activateFileViewerSelecting([archive])
-                        }
-                    }
+                    CapsuleButton(
+                        systemName: "square.and.arrow.up",
+                        action: exportArchive,
+                        help: String(localized: "Export…"))
+                        .accessibilityLabel(Text("Export…"))
                 }
-                SettingsCapsuleButton("Memory Snapshot") {
-                    Self.logMemorySnapshot()
-                }
-                .help("Log this process's memory plus per-window tab and webview counts (for regression comparison)")
+                CapsuleButton(
+                    systemName: "memorychip",
+                    action: { Self.logMemorySnapshot() },
+                    help: String(localized: "Memory Snapshot"))
+                    .accessibilityLabel(Text("Memory Snapshot"))
             }
+            .fixedSize()
+        } footer: {
+            statusChips
+                .padding(.top, 4)
         }
         .onAppear { reportCount = MetricsManager.shared.reportCount }
+    }
+
+    /// 状态胶囊：启动耗时 / 内容进程崩溃 / 主线程停滞 / 协作池水位 / 报告数。
+    /// 放在标题下方（footer）而不是尾部，`FlowRow` 负责换行——胶囊文字
+    /// 永远是横排（v0.9.2 件 14）。
+    private var statusChips: some View {
+        FlowRow(spacing: 6) {
+            // 启动性能（v0.8.56 批 3）：首窗可交互 ms vs 700ms 预算——
+            // "这版启动慢"从此可自查（分段明细走 /diag/startup 或统一日志
+            // "launch audit" 行）。
+            if let ms = StartupMetric.firstWindowMs {
+                let over = Double(ms) > LaunchAudit.budgetMs
+                StatusPill(text: String(localized: "Launch \(ms) ms"),
+                           kind: over ? .warning : .neutral)
+                    .help(String(localized: "First-window interactive time; budget \(Int(LaunchAudit.budgetMs)) ms. Per-phase breakdown: unified log 'launch audit' or GET /diag/startup."))
+            }
+            if browserDiagnostics.totalCrashes > 0 {
+                StatusPill(text: "\(browserDiagnostics.totalCrashes) content crash(es)",
+                           kind: .warning)
+                    .help(lastCrashHelp)
+            }
+            // 运行健康（v0.8.61）：主线程 stall 历史 + 协作池水位。
+            // 0 停滞/无积压时不显示（确定性文案走 GET /diag/health）。
+            if let stall = RuntimeHealthMonitor.lastStall() {
+                StatusPill(text: String(format: String(localized: "Stall %.1fs"), stall.record.seconds),
+                           kind: .warning)
+                    .help(String(localized: "Last detected main-thread stall (see health/last-stall.json; samples may exist)"))
+            }
+            let pool = CooperativePool.stats()
+            if let p95 = pool.p95, pool.sampleCount >= 4 {
+                let ms = Int(p95 * 1000)
+                StatusPill(text: String(localized: "Pool p95 \(ms) ms"),
+                           kind: ms > 2000 ? .warning : .neutral)
+                    .help(String(localized: "Cooperative-pool scheduling latency (12-min window) — high values mean background tasks are starving"))
+            }
+            if hasReports {
+                StatusPill(text: "\(reportCount)", kind: .neutral)
+            }
+        }
+    }
+
+    private func exportArchive() {
+        if let archive = MetricsManager.shared.exportDiagnosticsArchive() {
+            NSWorkspace.shared.activateFileViewerSelecting([archive])
+        }
     }
 
     /// 内存快照（v0.8.6 可靠性）：本进程 phys_footprint/resident + 各窗口

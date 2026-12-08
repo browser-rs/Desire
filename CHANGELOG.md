@@ -3,6 +3,11 @@
 
 - Job details now follow the log tail while a job is running (refreshed every second, with a final read when it finishes), instead of requiring the Refresh button.
 - DPP settings list the per-site actions you chose to always allow — with the declaring frame host and a Revoke button that makes the next call ask again.
+- Tab groups keep their members across a relaunch (tab IDs are saved with the session), and closing a tab removes it from its group.
+- The Agent capabilities page shows recent approval decisions (tool, site, allow/deny, source) with a deny-only filter and a clear action.
+- Find and Markdown export now include turns that context compaction moved into the archived transcript, with the archived count exposed over the bridge.
+- MCP servers can be edited and reconnected in place, duplicate server names are rejected instead of silently shadowing tools, and each server keeps a small log of notifications and stderr with a log sheet and bridge endpoint.
+
 
 
 ### Fixed
@@ -11,6 +16,11 @@
 - Settings rows no longer squeeze their trailing controls into vertical one-character columns when the window is narrow: the Diagnostics status chips moved under the subtitle and wrap, capsule buttons keep their labels on one line, and the title column keeps a 120 pt minimum.
 - A loading page no longer leaves a white block that doesn't match the window background: the web view's under-page backdrop follows the system appearance, and the window forces SwiftUI to re-lay out its content after launch and on resize, so a web view that started at the default window size catches up with the real one.
 - The back/forward group is a visible pill again, using the same fill and hairline as the address bar: its left edge now sits at the toolbar's 12 pt margin instead of collapsing into the first bare icon, so the left and right toolbar margins read the same.
+- A job that finishes while the agent is busy no longer consumes its only resume chance; queued commands start as soon as a dependency of any job kind finishes, and a restart marks every interrupted job instead of leaving it running forever.
+- DPP adapters that were auto-disabled after repeated failures can be re-enabled or verified again, instead of requiring a delete and re-import.
+- Downloads waiting for a free slot say "Waiting for slot" instead of pretending to be paused; Resume All no longer jumps the queue, and the speed-limit menu only appears for transfers that can enforce it.
+- Background scheduled runs no longer add their conversation to the normal chat list; when a fallback profile also fails, the error reports both the primary and fallback reasons; and a cost budget warns once per day/month when a call cannot be priced instead of silently skipping.
+
 
 
 

@@ -1271,7 +1271,8 @@ extension BrowserToolProvider {
             let iso = ISO8601DateFormatter()
             let payload = hits.map { hit -> [String: Any] in
                 ["id": hit.id.uuidString, "title": hit.title, "updatedAt": iso.string(from: hit.updatedAt),
-                 "messages": hit.messageCount, "matchedIn": hit.matchedIn, "snippet": hit.snippet]
+                 "messages": hit.messageCount, "matchedIn": hit.matchedIn, "snippet": hit.snippet,
+                 "archivedCount": hit.archivedCount, "archived": hit.matchedIn == "archive"]
             }
             return (try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted]))
                 .flatMap { String(data: $0, encoding: .utf8) } ?? "search failed"

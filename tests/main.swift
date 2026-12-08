@@ -6316,6 +6316,16 @@ func testAgentMessageSearch() {
     check("会话查找：归档空查询为空",
           AgentMessageSearch.archivedMatches(messages: [archived], query: "",
                                              excluding: []).isEmpty)
+    // v0.9.3 件 2-1：归档 + 活消息合并（归档在前、按 id 去重）。
+    let merged = AgentMessageSearch.merged(archived: [archived, a], live: [a, b])
+    check("会话合并：归档在前", merged.map(\.message.id) == [archived.id, a.id, b.id])
+    check("会话合并：归档标记", merged.map(\.archived) == [true, false, false])
+    let deduped = AgentMessageSearch.merged(archived: [a], live: [a])
+    check("会话合并：同 id 只留一次且来自活消息",
+          deduped.count == 1 && deduped[0].message.id == a.id && deduped[0].archived == false)
+    check("会话合并：无归档原样", AgentMessageSearch.merged(archived: [], live: [a, b])
+          .map(\.message.id) == [a.id, b.id])
+    check("会话合并：空输入为空", AgentMessageSearch.merged(archived: [], live: []).isEmpty)
 }
 testAgentMessageSearch()
 

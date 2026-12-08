@@ -28,6 +28,7 @@ enum SemanticIndexSources {
 
     /// 会话：最近 200 个会话 × 每个会话最后 40 条有正文的 user/assistant
     /// 消息。过短的消息（"好的"）不入索引——它们没有检索价值，还占向量。
+    /// v0.9.3 件 2-1：压缩归档里的同角色消息也取最后 40 条（无归档时与原来一致）。
     private static func conversationItems() -> [SemanticItem] {
         guard let store = AppState.live?.conversationStore else { return [] }
         let conversations = store.conversations
@@ -35,17 +36,21 @@ enum SemanticIndexSources {
             .prefix(200)
         var items: [SemanticItem] = []
         for conversation in conversations {
-            let messages = conversation.messages
-                .filter { ($0.role == .user || $0.role == .assistant) }
-                .suffix(40)
-            for message in messages {
-                guard let raw = message.content else { continue }
+            let liveSelected = Array(conversation.messages
+                .filter { $0.role == .user || $0.role == .assistant }
+                .suffix(40))
+            let archivedSelected = Array(store.archivedMessages(for: conversation.id)
+                .filter { $0.role == .user || $0.role == .assistant }
+                .suffix(40))
+            let messages = AgentMessageSearch.merged(archived: archivedSelected, live: liveSelected)
+            for entry in messages {
+                guard let raw = entry.message.content else { continue }
                 let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard text.count >= 8 else { continue }
                 let lead = SemanticText.clip(SemanticText.collapseWhitespace(text), max: 100)
                 items.append(SemanticItem(
                     source: .conversation,
-                    externalID: "\(conversation.id.uuidString):\(message.id.uuidString)",
+                    externalID: "\(conversation.id.uuidString):\(entry.message.id.uuidString)",
                     title: lead,
                     subtitle: conversation.title,
                     body: text,

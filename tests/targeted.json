@@ -654,6 +654,18 @@
         }
       ]
     },
+    "archive-search": {
+      "what": "跨会话归档检索（v0.9.3 件 2-1）：归档正文可搜/可读、archived 标记、语义源含归档",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/conversation-archive-search-e2e.py"
+          ],
+          "timeout": 420
+        }
+      ]
+    },
     "dataset-diff": {
       "what": "数据集快照差异（v0.9.3 件 4-1）：命名规格两次采集 → +added/-removed，差异端点与规格管理",
       "checks": [

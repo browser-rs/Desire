@@ -5,6 +5,8 @@
 - VideoPro can smart-cut a clip from its subtitle cues: silence gaps around the speech are removed with lead-in/out, subtitle and audio clips on every track shift with the cut, and the whole pass is one undo step (clip context menu "Smart Cut (subtitles)", `smartcut` command and bridge action).
 - Named dataset collections now report what changed since the previous snapshot (+added/−removed) in the scheduled-task receipt and notification, `GET /dataset/diff`, and bridge-managed named specs (`/dataset/specs`); row reordering is not counted as a change.
 - PowerPoint export now works end to end: the agent's exportPresentation tool, the presentation viewer's "Export PPTX…" and whiteboard → PPTX all write a real .pptx (deck title, multi-level bullets, speaker notes, and one image page per diagram block). The writer covers a minimal OOXML subset — no theme editing or animations — refuses to overwrite an existing file, and round-trips through the built-in reader.
+- Searching saved conversations now finds turns that automatic compaction moved into the archived transcript: searchConversations and /conversations/search mark archive-only hits with archivedCount/archived (matchedIn=archive), readConversation restores the archived segment with [archived] lines, and the opt-in conversation semantic index includes archived turns. Conversations without an archive behave exactly as before.
+
 
 
 

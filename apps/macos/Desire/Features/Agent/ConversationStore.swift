@@ -82,35 +82,79 @@ class ConversationStore: ObservableObject {
         /// 命中处前后的一小段原文（给模型足够上下文，但不撑爆它的窗口）。
         let snippet: String
         let matchedIn: String
+        /// 该会话归档里的消息数（0 = 无归档；v0.9.3 件 2-1）。
+        let archivedCount: Int
+
+        init(id: UUID, title: String, updatedAt: Date, messageCount: Int,
+             snippet: String, matchedIn: String, archivedCount: Int = 0) {
+            self.id = id
+            self.title = title
+            self.updatedAt = updatedAt
+            self.messageCount = messageCount
+            self.snippet = snippet
+            self.matchedIn = matchedIn
+            self.archivedCount = archivedCount
+        }
+    }
+
+    // MARK: - 归档（v0.9.3 件 2-1）
+
+    /// 归档消息缓存：搜索/转写会反复读同一批伴生归档。10 秒 TTL——
+    /// 归档由 AgentSessionStore 经 DiskStore（500ms 防抖）异步落盘，
+    /// 空结果不缓存，避免压缩刚发生时的短暂空档被长期记住。
+    private var archiveCache: [UUID: (loadedAt: Date, messages: [AgentMessage])] = [:]
+    private static let archiveCacheTTL: TimeInterval = 10
+
+    /// 读会话的伴生归档（`conversation-<id>.archive.json`）；无归档返回空数组。
+    func archivedMessages(for id: UUID) -> [AgentMessage] {
+        if let cached = archiveCache[id],
+           Date().timeIntervalSince(cached.loadedAt) < Self.archiveCacheTTL {
+            return cached.messages
+        }
+        let messages = DiskStore.load([AgentMessage].self,
+                                      key: "conversation-\(id.uuidString).archive") ?? []
+        if !messages.isEmpty {
+            archiveCache[id] = (Date(), messages)
+        }
+        return messages
     }
 
     /// 关键词检索历史对话（标题 + 正文，大小写不敏感）——与历史面板里的搜索同一口径。
     /// 供 Agent 工具与桥端点共用；`excluding` 用来排除当前对话（它已在模型上下文里）。
+    /// 正文命中含压缩归档（v0.9.3 件 2-1），`matchedIn` = "archive" 表示只在归档里命中。
     func search(_ query: String, limit: Int = 5, excluding excludedID: UUID? = nil) -> [SearchHit] {
         let key = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard key.count >= 2 else { return [] }
         var hits: [SearchHit] = []
         for conv in conversations where conv.id != excludedID {
+            let archived = archivedMessages(for: conv.id)
             let titleHit = conv.title.localizedCaseInsensitiveContains(key)
-            let bodyHit = conv.messages.contains { $0.content?.localizedCaseInsensitiveContains(key) == true }
-            guard titleHit || bodyHit else { continue }
+            let liveHit = conv.messages.contains { $0.content?.localizedCaseInsensitiveContains(key) == true }
+            let archivedHit = !liveHit && archived.contains {
+                $0.content?.localizedCaseInsensitiveContains(key) == true
+            }
+            guard titleHit || liveHit || archivedHit else { continue }
             hits.append(SearchHit(
                 id: conv.id,
                 title: conv.title,
                 updatedAt: conv.updatedAt,
                 messageCount: conv.messages.count,
-                snippet: snippet(in: conv, key: key),
-                matchedIn: titleHit ? "title" : "message"
+                snippet: snippet(in: conv, archived: archived, key: key),
+                matchedIn: titleHit ? "title" : (liveHit ? "message" : "archive"),
+                archivedCount: archived.count
             ))
             if hits.count >= limit { break }
         }
         return hits
     }
 
-    /// 命中处前后各留 `radius` 个字符。
-    private func snippet(in conv: Conversation, key: String, radius: Int = 140) -> String {
-        guard let message = conv.messages.first(where: { $0.content?.localizedCaseInsensitiveContains(key) == true }),
-              let text = message.content,
+    /// 命中处前后各留 `radius` 个字符（归档在前，活消息在后）。
+    private func snippet(in conv: Conversation, archived: [AgentMessage],
+                         key: String, radius: Int = 140) -> String {
+        let merged = AgentMessageSearch.merged(archived: archived, live: conv.messages)
+        guard let text = merged.first(where: {
+                  $0.message.content?.localizedCaseInsensitiveContains(key) == true
+              })?.message.content,
               let range = text.range(of: key, options: .caseInsensitive) else {
             return String(conv.title.prefix(120))
         }
@@ -122,11 +166,18 @@ class ConversationStore: ObservableObject {
     }
 
     /// 把一条对话序列化成紧凑的、带角色标记的文本（长对话按 `maxChars` 截断）。
+    /// 有归档时把归档段排在前面，并给这些行加 `[archived]` 标记（v0.9.3 件 2-1）。
     func transcript(id: UUID, maxChars: Int = 12_000) -> String? {
         guard let conv = conversations.first(where: { $0.id == id }) else { return nil }
+        let archived = archivedMessages(for: conv.id)
         var lines: [String] = ["# \(conv.title)"]
+        if !archived.isEmpty {
+            lines.append("… (\(archived.count) earlier message(s) restored from archive)")
+        }
         var used = 0
-        for message in conv.messages {
+        let merged = AgentMessageSearch.merged(archived: archived, live: conv.messages)
+        for entry in merged {
+            let message = entry.message
             let role: String
             switch message.role {
             case .user: role = "User"
@@ -140,11 +191,11 @@ class ConversationStore: ObservableObject {
             }
             guard !body.isEmpty else { continue }
             if used + body.count > maxChars {
-                lines.append("… (\(conv.messages.count) messages total, truncated)")
+                lines.append("… (\(merged.count) messages total, truncated)")
                 break
             }
             used += body.count
-            lines.append("\(role): \(body)")
+            lines.append("\(role)\(entry.archived ? " [archived]" : ""): \(body)")
         }
         return lines.joined(separator: "\n\n")
     }
@@ -161,6 +212,7 @@ class ConversationStore: ObservableObject {
             // 持久化压缩的归档伴生文件一并清（2026-11-15）——否则删会话
             // 留孤儿归档，占盘且不可达。
             DiskStore.remove(key: "conversation-\(id.uuidString).archive")
+            archiveCache[id] = nil
         }
         conversations.removeAll { ids.contains($0.id) }
     }

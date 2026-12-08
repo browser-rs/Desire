@@ -31,4 +31,17 @@ nonisolated enum AgentMessageSearch {
             return content.lowercased().contains(q)
         }
     }
+
+    /// 归档 + 活消息合并（v0.9.3 件 2-1）：归档在前（更早），按消息 id 去重，
+    /// 活消息里同 id 的版本优先（它才是最新）。无归档时输出与只传活消息一致。
+    static func merged(archived: [AgentMessage], live: [AgentMessage])
+        -> [(message: AgentMessage, archived: Bool)] {
+        var seen = Set<UUID>(live.map(\.id))
+        var out: [(message: AgentMessage, archived: Bool)] = []
+        for message in archived where seen.insert(message.id).inserted {
+            out.append((message, true))
+        }
+        out.append(contentsOf: live.map { ($0, false) })
+        return out
+    }
 }

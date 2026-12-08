@@ -9956,7 +9956,8 @@ case ("GET", "/agent/messages"):
         return ["query": query, "count": hits.count, "hits": hits.map { hit in
             ["id": hit.id.uuidString, "title": hit.title,
              "updatedAt": ISO.string(from: hit.updatedAt),
-             "messages": hit.messageCount, "matchedIn": hit.matchedIn, "snippet": hit.snippet]
+             "messages": hit.messageCount, "matchedIn": hit.matchedIn, "snippet": hit.snippet,
+             "archivedCount": hit.archivedCount, "archived": hit.matchedIn == "archive"]
         }]
     }
 
@@ -10075,6 +10076,7 @@ case ("GET", "/agent/messages"):
                 "title": conversation.title,
                 "updatedAt": ISO.string(from: conversation.updatedAt),
                 "messages": conversation.messages.count,
+                "archivedCount": store.archivedMessages(for: conversationID).count,
                 "matchedIn": "semantic",
                 "score": Double(hit.score),
                 "snippet": hit.snippet,

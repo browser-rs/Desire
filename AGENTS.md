@@ -526,6 +526,28 @@ Features/Bookmarks/
   `vars/tools/triggers`；空记忆库曾禁用导入。这些均已修，回归点见
   `tests/main.swift` 与 `tests/pagewatch-history-e2e.py`。
 
+## v0.9.2 增补（2026-12-08）
+
+- **混合内容警告只数"真正会发请求的子资源"**（用户实测：YouTube 视频页重启恢复后
+  地址栏常亮橙色三角）。根因是 YouTube 视频页的 schema.org 微数据
+  `<link itemprop="url" href="http://www.youtube.com/@jawed">`——它从不加载，
+  而旧的被动档 `link[href^="http:"]` 一把抓。**别再用"所有带 http 属性的元素"当
+  判据**：`WebView.mixedContentScanInlineJS` 的 link 只认 rel 白名单
+  （stylesheet/preload/modulepreload/prefetch/manifest），canonical/alternate/
+  preconnect/dns-prefetch/微数据/图标都不算；补了 `video[poster]`、`track[src]`、
+  `input[type=image]`。回归：`tests/mixed-content-selectors-e2e.py`（把源码里的
+  扫描段原样取出，在夹具 DOM 上执行；**改选择器要同步改夹具期望值**）。
+- **重启恢复的"假警告"类问题先看页面微数据/旁挂属性**：这类链接是元数据，不是
+  资源；只有"真正 `src`/`href` 被浏览器请求"的元素才该进安全指示器。
+- **作业详情跟日志**：`JobDetailView` 的 `.task(id:)` 每秒读尾部、终态退出后再补读
+  一次（最后一秒写入的行不能漏）；不要改回"只靠 Refresh"。
+- **逐动作放行清单**：`DPPActionApprovals`（host × frameHost × action）在 DPP 设置段
+  可查可吊销，与桥 `GET /dpp/action-approvals` 同一 store；新增入口时别绕过
+  `allow/revoke(host:frameHost:actionName:)`。
+- **v0.9.2 其余回归点**：作业队列（`jobs-recovery`/`jobwatch-busy`）、DPP 自动停用
+  恢复（`dpp-recovery`）、下载队列（`download-queue`）、标签组（`tab-groups`）、
+  MCP（`mcp-edit`）、审批历史/归档回合（harness 5256/0）。
+
 ## 已知半成品 / 未支持完整的功能
 
 修功能前先查此清单，避免重复踩坑或误判"这是新 bug"：

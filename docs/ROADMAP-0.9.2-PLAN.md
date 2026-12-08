@@ -6,6 +6,8 @@
 > 件 4 归档回合可搜索/导出（harness 5256/0）、件 6 MCP 生命周期（6/6）、
 > 件 9 审计余项三件；件 8 墙钟只完成**轮询间隔**一档（190 从 12:10 降到
 > **11:52**，191/191），固定 sleep 与长等待仍高于 ≤10 分钟目标，列为部分完成。
+> **增补 3 项（同日下午）**：件 11 作业详情日志跟随、件 12 混合内容扫描收口
+> （用户实测 YouTube 假警告）、件 13 DPP 逐动作放行清单 UI——详见文末「增补」。
 > 基线 `ea961603`（v0.9.1 发版提交；tag 由云端工作流全绿后创建）。
 > 本稿 **10 项**：① 2 项、② 2 项、③ 2 项、④ 1 项，贯穿 2 项 + 外部闸门 1 项。
 >
@@ -276,6 +278,48 @@ harness 覆盖错误拼接与提示去重；190/agent-eval 不回归。
 
 **现状依据**：`PASSKEYS.md:3` 仍为"暂不支持（等待 Apple 授权）"；账号未续费。
 本版不写 passkey 代码；续费后单独开版按配方实现。
+
+## 增补（2026-12-08 下午，用户实测驱动）
+
+### 11. 作业详情日志跟随（P2）
+
+**现状依据**：`JobDetailView` 只在打开时与点 Refresh 时读日志尾部（`BackgroundCommandStore.readTail`），
+长作业要反复手点。
+
+**增量**：`.task(id: jobID)` 在作业 active 期间每秒读一次尾部；终态退出循环后**再补读一次**
+（最后一秒写入的行不漏）。其余字段仍随 `JobStore` 的发布刷新。
+
+**验收**：运行中日志自动增长、无需 Refresh；作业结束后尾部含最后一行；构建零警告（已过）。
+UI 动态外观留给用户过目。
+
+### 12. 混合内容扫描收口（P2 · 用户报的假警告）
+
+**现状依据**（用户实测："YouTube 重启浏览器的时候经常这样"，截图 = 地址栏橙色警告三角）：
+复现出混合内容计数 1，枚举命中元素为 YouTube 视频页的 schema.org 微数据
+`<link itemprop="url" href="http://www.youtube.com/@jawed">`——它**从不作为子资源加载**；
+首页没有这条微数据，所以只有播放过视频的标签（重启恢复）才常亮三角。旧被动档
+`link[href^="http:"]` 一把抓，把 canonical / alternate / preconnect / dns-prefetch /
+微数据 / 图标全算进去了。
+
+**增量**：被动档 link 改为 **rel 白名单**（preload / modulepreload / prefetch / manifest；
+stylesheet 仍在主动档）；补上原本漏掉的 `video[poster]` / `track[src]` / `input[type=image]`；
+微数据与无 rel 的 link 一律不算。
+
+**验收**：`tests/mixed-content-selectors-e2e.py` **7/7**（把产品源码里的
+`mixedContentScanInlineJS` 原样取出，在真实 DOM 上执行：微数据等 8 条不加载的 link →
+0；真实子资源 → 主动 5 / 被动 8 / 总 13）。真页回归：YouTube watch 页
+`link[href^="http:"]=1`（微数据仍在）而 `mixedContent=0`，**重启恢复同一页仍为 0**。
+
+### 13. DPP 逐动作放行清单 UI（P2）
+
+**现状依据**：`DPPActionApprovals`（host × frame host × action）只有桥
+`GET /dpp/action-approvals` 可查，"本站始终允许"之后应用内没有入口查看/吊销。
+
+**增量**：DPP 设置段末尾列出全部规则（`host · action`，副标题带声明来源 frame host），
+每行 Revoke（与桥同一 store 入口）。三语条目随 `Localizable.xcstrings`。
+
+**验收**：桥数据路径实测 allow → 列表出现 → 按 id revoke → 列表清空；构建零警告。
+设置页行的视觉与点击留给用户过目。
 
 ## 批次与顺序
 

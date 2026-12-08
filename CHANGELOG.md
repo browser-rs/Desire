@@ -1,3 +1,9 @@
+## [Unreleased]
+### Fixed
+
+- The mixed-content indicator now only counts resources a page actually loads as subresources: schema.org microdata links, `canonical`/`alternate`, `preconnect`/`dns-prefetch` hints and icons no longer raise a false warning triangle. A YouTube watch page restored after restart keeps the normal lock (`link[itemprop=url]` used to be counted).
+
+
 ## [v0.9.1] - 2026-12-08
 ### Added
 

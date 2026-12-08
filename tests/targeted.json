@@ -610,6 +610,18 @@
           "timeout": 120
         }
       ]
+    },
+    "mixed-content": {
+      "what": "混合内容扫描选择器（v0.9.2 件 12）：微数据/canonical/preconnect 等不加载的 link 不再误报（YouTube 重启恢复假警告），真实子资源仍计数",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/mixed-content-selectors-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

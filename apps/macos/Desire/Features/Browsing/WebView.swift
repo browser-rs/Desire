@@ -1068,10 +1068,18 @@ struct WebView: NSViewRepresentable {
     /// 混合内容扫描的**内联段**（v0.8.84 批 2 第 5 件）：didFinish 的 Feed
     /// 发现与混合内容扫描合并为一次往返，这里是嵌进合并探针的扫描语句
     /// （赋值给外层已声明的 `mixed` 变量，自带 try 兜底）。不再是独立 IIFE。
+    ///
+    /// **只认真正作为子资源发请求的 link**（v0.9.2 件 12）：旧版被动档用
+    /// `link[href^="http:"]` 一把抓，把 YouTube 视频页里 schema.org 微数据的
+    /// `<link itemprop="url" href="http://www.youtube.com/@jawed">`（从不加载）
+    /// 也算成"不安全资源"——播放过视频的标签重启恢复后，地址栏常亮警告三角
+    /// （用户实测"重启浏览器时 YouTube 经常这样"）。微数据 / canonical /
+    /// alternate / preconnect / dns-prefetch 都不是子资源；link 按 rel 白名单
+    /// 收口。另补上原清单漏掉的 poster / track / input[type=image]。
     static let mixedContentScanInlineJS = """
     try {
-        var active = document.querySelectorAll('script[src^="http:"], iframe[src^="http:"], object[data^="http:"], embed[src^="http:"], link[rel="stylesheet"][href^="http:"]');
-        var passive = document.querySelectorAll('img[src^="http:"], source[src^="http:"], video[src^="http:"], audio[src^="http:"], link[href^="http:"]');
+        var active = document.querySelectorAll('script[src^="http:"], iframe[src^="http:"], object[data^="http:"], embed[src^="http:"], link[rel~="stylesheet"][href^="http:"]');
+        var passive = document.querySelectorAll('img[src^="http:"], source[src^="http:"], video[src^="http:"], video[poster^="http:"], audio[src^="http:"], track[src^="http:"], input[type="image"][src^="http:"], link[rel~="preload"][href^="http:"], link[rel~="modulepreload"][href^="http:"], link[rel~="prefetch"][href^="http:"], link[rel~="manifest"][href^="http:"]');
         mixed = { total: active.length + passive.length, scripts: active.length };
     } catch (e) {}
     """

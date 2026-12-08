@@ -77,6 +77,9 @@ enum ImageActionReplay {
             return true
         case "canvassize":
             guard let w = number("width"), let h = number("height") else { return false }
+            // 回放是无人值守路径：超限直接跳过（不弹窗）。
+            if LargeImagePolicy.decide(pixels: Int(max(1, w.rounded())) * Int(max(1, h.rounded())))
+                != .normal { return false }
             document.resizeCanvas(to: CGSize(width: w, height: h))
             return true
         case "resize":
@@ -84,6 +87,9 @@ enum ImageActionReplay {
             let current = document.canvasSize
             let targetW = number("width") ?? current.width * ((number("height") ?? current.height) / current.height)
             let targetH = number("height") ?? current.height * ((number("width") ?? current.width) / current.width)
+            let targetPixels = Int(max(1, targetW.rounded())) * Int(max(1, targetH.rounded()))
+            if targetPixels > Int(current.width * current.height),
+               LargeImagePolicy.decide(pixels: targetPixels) != .normal { return false }
             document.resize(to: CGSize(width: targetW, height: targetH))
             return true
         case "rotate":

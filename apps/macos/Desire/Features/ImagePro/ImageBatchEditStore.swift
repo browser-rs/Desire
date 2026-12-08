@@ -75,6 +75,13 @@ final class ImageBatchEditStore: ObservableObject {
                 jobID,
                 detail: "\(index + 1)/\(files.count) · \(file.lastPathComponent)",
                 progress: Double(index) / Double(files.count))
+            // 大图护栏（v0.9.3 件 6-2）：批量按文件头预检，超限跳过并记 manifest
+            // （无人值守不能弹确认框；要处理请先在编辑器里确认打开）。
+            if let size = LargeImageGuard.pixelSize(of: file),
+               LargeImagePolicy.decide(pixels: size.width * size.height) != .normal {
+                failures.append("\(file.lastPathComponent): \(size.width)×\(size.height) is over the large-image limit — open it in the editor to confirm")
+                continue
+            }
             guard let original = ImageTransforms.load(from: file) else {
                 failures.append("\(file.lastPathComponent): load failed")
                 continue

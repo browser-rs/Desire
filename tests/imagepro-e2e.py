@@ -1279,6 +1279,40 @@ def section_mask():
         edit(auto_fixture, action="preset", op="delete", name=preset_name)
         shutil.rmtree(preset_folder, ignore_errors=True)
 
+    # 8) 大图护栏入口（v0.9.3 件 6-2）：300MP 的 resize / canvassize 被拒。
+    import threading
+    guard_fixture = make_fixture("m_guard.png", pattern="blocks")
+    open_editor(guard_fixture)
+
+    def cancelled(body):
+        box = {}
+
+        def worker():
+            box.update(bridge("POST", "/image/edit",
+                              {"session": sid(guard_fixture), **body}, timeout=60))
+
+        thread = threading.Thread(target=worker)
+        thread.start()
+        deadline = time.time() + 15
+        pending = {}
+        while time.time() < deadline:
+            pending = bridge("GET", "/image/large/pending")
+            if pending.get("pending") is True:
+                break
+            time.sleep(0.2)
+        bridge("POST", "/image/large/answer", {"choice": "cancel"})
+        thread.join(timeout=30)
+        return box
+
+    resized = cancelled({"action": "resize", "width": 20000, "height": 15000})
+    check(S, "300MP resize 被护栏拦下",
+          "guard" in str(resized.get("error", "")).lower(), resized)
+    canvas_big = cancelled({"action": "canvassize", "width": 20000, "height": 15000})
+    check(S, "300MP canvassize 被护栏拦下",
+          "guard" in str(canvas_big.get("error", "")).lower(), canvas_big)
+    check(S, "大图被拒后画布未变",
+          state_of(guard_fixture).get("width") == 800, state_of(guard_fixture).get("width"))
+
 
 # ── refine 节（v0.8.88 批 1：选区/蒙版精修）─────────────────
 

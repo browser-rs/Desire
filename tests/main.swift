@@ -18448,6 +18448,22 @@ do {
     check("大图护栏：刚过 250MP 拒绝",
           LargeImagePolicy.decide(pixels: reject + 1)
               == .reject(LargeImagePolicy.estimate(pixels: reject + 1, layers: 1)))
+    // v0.9.3 件 6-2：入口 × 阈值矩阵（resize / canvassize / upscale 都走同一判定）。
+    check("大图矩阵：resize 300MP 拒绝",
+          LargeImagePolicy.decide(pixels: 300_000_000) == .reject(
+              LargeImagePolicy.estimate(pixels: 300_000_000, layers: 1)))
+    check("大图矩阵：canvassize 120MP 确认",
+          LargeImagePolicy.decide(pixels: 120_000_000) == .confirm(
+              LargeImagePolicy.estimate(pixels: 120_000_000, layers: 1)))
+    check("大图矩阵：upscale 80MP×4 拒绝",
+          LargeImagePolicy.decide(pixels: 80_000_000 * 4 * 4) == .reject(
+              LargeImagePolicy.estimate(pixels: 1_280_000_000, layers: 1)))
+    check("大图矩阵：upscale 40MP×2 确认",
+          LargeImagePolicy.decide(pixels: 40_000_000 * 2 * 2) == .confirm(
+              LargeImagePolicy.estimate(pixels: 160_000_000, layers: 1)))
+    check("大图矩阵：缩小不触发护栏",
+          LargeImagePolicy.decide(pixels: 30_000_000) == .normal
+          && LargeImagePolicy.decide(pixels: 30_000_000) == .normal)
     // 预计常驻内存 = 像素 × 4B × 图层数 × 常驻份数：200MP 单层 8.8GB
     //（v0.8.88 实测 RSS 峰值 8.7GB）。
     let estimate = LargeImagePolicy.estimate(pixels: 200_000_000, layers: 1)

@@ -499,6 +499,11 @@ enum ImageEditorCommands {
                       let h = Self.number(body["height"]) else {
                     return ["error": "canvassize needs width and height"]
                 }
+                // 大图护栏（v0.9.3 件 6-2）：改画布与打开/新建走同一道确认。
+                let targetPixels = Int(max(1, w.rounded())) * Int(max(1, h.rounded()))
+                guard await LargeImageGuard.allowsCanvas(pixels: targetPixels) else {
+                    return ["error": "canvas size cancelled by the large-image guard"]
+                }
                 document.resizeCanvas(to: CGSize(width: w, height: h))
                 return ["ok": true, "width": Int(document.canvasSize.width),
                         "height": Int(document.canvasSize.height)]
@@ -516,6 +521,13 @@ enum ImageEditorCommands {
                 let current = document.canvasSize
                 let targetW = w ?? current.width * ((h ?? current.height) / current.height)
                 let targetH = h ?? current.height * ((w ?? current.width) / current.width)
+                // 放大才需要护栏（缩小不会增加常驻内存）；同一确认档/拒绝档。
+                let targetPixels = Int(max(1, targetW.rounded())) * Int(max(1, targetH.rounded()))
+                if targetPixels > Int(current.width * current.height) {
+                    guard await LargeImageGuard.allowsCanvas(pixels: targetPixels) else {
+                        return ["error": "resize cancelled by the large-image guard"]
+                    }
+                }
                 document.resize(to: CGSize(width: targetW.rounded(), height: targetH.rounded()))
                 return ["ok": true, "width": Int(document.canvasSize.width),
                         "height": Int(document.canvasSize.height)]
@@ -943,6 +955,20 @@ enum ImageEditorCommands {
                 case "upscale":
                     let scale = min(4, max(1.5, Self.number(body["scale"]) ?? 2))
                     let engine = (body["engine"] as? String)?.lowercased() ?? "edge"
+                    // 大图护栏（v0.9.3 件 6-2）：放大后的像素量先过阈值；
+                    // 拒绝档直接报错（不拼一张注定 OOM 的位图），确认档问一次。
+                    let targetPixels = Int(Double(composite.width * composite.height)
+                                           * scale * scale)
+                    switch LargeImagePolicy.decide(pixels: targetPixels) {
+                    case .normal:
+                        break
+                    case .reject(let estimate):
+                        return ["error": "upscale to \(estimate.megapixelsText)MP exceeds the large-image limit — export at a smaller scale"]
+                    case .confirm(let estimate):
+                        guard await LargeImageGuard.allowsCanvas(pixels: targetPixels) else {
+                            return ["error": "upscale to \(estimate.megapixelsText)MP cancelled by the large-image guard"]
+                        }
+                    }
                     result = Self.upsampled(composite, scale: scale, engine: engine)
                 case "document":
                     let amount = min(1, max(0.05, Self.number(body["amount"]) ?? 0.5))

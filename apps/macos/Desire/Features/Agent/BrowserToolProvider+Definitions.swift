@@ -1678,7 +1678,7 @@ extension BrowserToolProvider {
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "readDocument",
-                description: "Read a rich-text document as plain text via the on-device text pipeline: Word .docx / legacy .doc, .rtf, .odt, .html/.htm. Use readPdf for PDFs, ocrImage for scans/screenshots, readSpreadsheet for .xlsx/.csv, readFile for plain text.",
+                description: "Read a rich-text document as plain text via the on-device text pipeline: Word .docx / legacy .doc, .rtf, OpenDocument .odt, EPUB .epub, .html/.htm. Use readPdf for PDFs, ocrImage for scans/screenshots, readSpreadsheet for .xlsx/.csv, readFile for plain text.",
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "path": AgentJSONSchemaValue(type: "string", description: "Document path (workspace / user folders)"),
                     "maxChars": AgentJSONSchemaValue(type: "number", description: "Cap on returned characters (default 60000)"),

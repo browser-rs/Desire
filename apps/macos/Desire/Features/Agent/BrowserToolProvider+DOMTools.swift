@@ -3524,14 +3524,27 @@ extension BrowserToolProvider {
                 return reason
             case .granted(let fileURL):
                 let ext = fileURL.pathExtension.lowercased()
+                // EPUB（v0.9.3 可选轨道 ③）：zip + OPF spine + XHTML 取文，只走
+                // 随包 Rust 提取器（textutil 不支持 epub）。
+                if ext == "epub" {
+                    guard FileManager.default.fileExists(atPath: fileURL.path) else {
+                        return Self.fail("File not found: \(fileURL.path)")
+                    }
+                    if let value = try? await SidecarClient.run(
+                        "document", args: ["path": fileURL.path, "maxChars": docMax], timeout: 30),
+                       let text = value["text"] as? String, !text.isEmpty {
+                        return "Document text (epub, \(fileURL.lastPathComponent)):\n\(text)"
+                    }
+                    return Self.fail("No text extracted from EPUB — the packaged document extractor failed or the file is not a valid EPUB")
+                }
                 guard DocumentText.supportedExtensions.contains(ext) else {
                     return Self.fail("Unsupported document type .\(ext) — readDocument handles \(DocumentText.supportedExtensions.sorted().joined(separator: "/")); PDF → readPdf, images → ocrImage, tables → readSpreadsheet")
                 }
                 guard FileManager.default.fileExists(atPath: fileURL.path) else {
                     return Self.fail("File not found: \(fileURL.path)")
                 }
-                // docx 走 Rust 扩展（quick-xml：标题 / 表格 / 批注）；失败回退 textutil。
-                if ext == "docx",
+                // docx / odt 走 Rust 扩展（quick-xml / ODF）；失败回退 textutil。
+                if ext == "docx" || ext == "odt",
                    let value = try? await SidecarClient.run(
                        "document", args: ["path": fileURL.path, "maxChars": docMax], timeout: 30),
                    let text = value["text"] as? String, !text.isEmpty {

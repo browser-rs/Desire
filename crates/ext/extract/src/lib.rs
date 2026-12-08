@@ -6,6 +6,7 @@
 //!
 //! 只读：不写任何文件。
 
+use std::collections::HashMap;
 use std::io::Read;
 use std::path::Path;
 
@@ -18,7 +19,7 @@ impl Extension for Document {
   fn spec(&self) -> Spec {
     Spec {
       name: "document",
-      summary: "Extract text from a spreadsheet (xlsx/xlsb/xls/ods), Word (docx), PowerPoint (pptx) or CSV/TSV file as Markdown.",
+      summary: "Extract text from a spreadsheet (xlsx/xlsb/xls/ods), Word (docx), PowerPoint (pptx), OpenDocument text (odt), EPUB (epub) or CSV/TSV file as Markdown.",
       params: json!({
         "type": "object",
         "properties": {
@@ -81,9 +82,11 @@ impl Extension for Document {
         ("pptx", text, None, count)
       }
       "csv" | "tsv" => ("table", table(file, max_rows, max_cols)?, None, 0),
+      "odt" => ("odt", odt(file)?, None, 0),
+      "epub" => ("epub", epub(file)?, None, 0),
       other => {
         return Err(ExtError::Usage(format!(
-          "unsupported document type '{other}' (xlsx/xlsb/xls/ods, docx, pptx, csv, tsv)"
+          "unsupported document type '{other}' (xlsx/xlsb/xls/ods, docx, pptx, odt, epub, csv, tsv)"
         )));
       }
     };
@@ -224,6 +227,240 @@ fn excel_datetime(serial: f64) -> String {
     }
     _ => date.format("%Y-%m-%d").to_string(),
   }
+}
+
+// MARK: - ODT
+
+fn odt(path: &Path) -> Result<String, ExtError> {
+  let xml = zip_entry(path, "content.xml")?;
+  let mut reader = quick_xml::Reader::from_str(&xml);
+  let mut out = String::new();
+  let mut in_paragraph = false;
+  let mut in_cell = false;
+  let mut cell_open = false;
+  loop {
+    match reader.read_event() {
+      Ok(quick_xml::events::Event::Start(event)) | Ok(quick_xml::events::Event::Empty(event)) => {
+        match local_name(event.name().as_ref()).as_str() {
+          "p" | "h" => in_paragraph = true,
+          "table-cell" => {
+            in_cell = true;
+            if cell_open {
+              out.push_str(" | ");
+            }
+            cell_open = true;
+          }
+          "line-break" if in_paragraph => out.push('\n'),
+          "tab" if in_paragraph => out.push('\t'),
+          "s" if in_paragraph && !out.ends_with([' ', '\n', '\t']) => out.push(' '),
+          _ => {}
+        }
+      }
+      Ok(quick_xml::events::Event::End(event)) => {
+        match local_name(event.name().as_ref()).as_str() {
+          "p" | "h" => {
+            if in_paragraph {
+              // 单元格里的段落不另起一行——表格行的分隔由 table-cell/row 负责。
+              if !in_cell {
+                out.push('\n');
+              }
+              in_paragraph = false;
+            }
+          }
+          "table-cell" => in_cell = false,
+          "table-row" => {
+            out.push('\n');
+            cell_open = false;
+          }
+          _ => {}
+        }
+      }
+      Ok(quick_xml::events::Event::Text(event)) if in_paragraph || in_cell => {
+        out.push_str(&event_text(&event));
+      }
+      Ok(quick_xml::events::Event::Eof) => break,
+      Err(error) => return Err(ExtError::Failed(format!("odt xml: {error}"))),
+      _ => {}
+    }
+  }
+  Ok(collapse_blank_lines(&out))
+}
+
+// MARK: - EPUB
+
+fn epub(path: &Path) -> Result<String, ExtError> {
+  let container = zip_entry(path, "META-INF/container.xml")?;
+  let mut opf_path = String::new();
+  let mut reader = quick_xml::Reader::from_str(&container);
+  loop {
+    match reader.read_event() {
+      Ok(quick_xml::events::Event::Start(event)) | Ok(quick_xml::events::Event::Empty(event)) => {
+        if local_name(event.name().as_ref()) == "rootfile"
+          && let Some(full_path) = attribute(&event, "full-path")
+        {
+          opf_path = full_path;
+          break;
+        }
+      }
+      Ok(quick_xml::events::Event::Eof) | Err(_) => break,
+      _ => {}
+    }
+  }
+  if opf_path.is_empty() {
+    return Err(ExtError::Failed(
+      "epub has no rootfile in META-INF/container.xml".into(),
+    ));
+  }
+  let opf = zip_entry(path, &opf_path)?;
+  let mut items: HashMap<String, (String, String)> = HashMap::new();
+  let mut spine: Vec<String> = Vec::new();
+  let mut reader = quick_xml::Reader::from_str(&opf);
+  loop {
+    match reader.read_event() {
+      Ok(quick_xml::events::Event::Start(event)) | Ok(quick_xml::events::Event::Empty(event)) => {
+        match local_name(event.name().as_ref()).as_str() {
+          "item" => {
+            if let (Some(id), Some(href)) = (attribute(&event, "id"), attribute(&event, "href")) {
+              let media = attribute(&event, "media-type").unwrap_or_default();
+              items.insert(id, (href, media));
+            }
+          }
+          "itemref" => {
+            if let Some(idref) = attribute(&event, "idref") {
+              spine.push(idref);
+            }
+          }
+          _ => {}
+        }
+      }
+      Ok(quick_xml::events::Event::Eof) => break,
+      Err(error) => return Err(ExtError::Failed(format!("epub opf: {error}"))),
+      _ => {}
+    }
+  }
+  let base_dir = opf_path
+    .rsplit_once('/')
+    .map(|(dir, _)| dir.to_string())
+    .unwrap_or_default();
+  let mut out = String::new();
+  for idref in spine {
+    let Some((href, media)) = items.get(&idref) else {
+      continue;
+    };
+    if !(media.contains("xhtml") || href.ends_with(".xhtml") || href.ends_with(".html")) {
+      continue;
+    }
+    let full = resolve_href(&base_dir, href);
+    if let Ok(chapter) = zip_entry(path, &full) {
+      let text = xhtml_text(&chapter);
+      if !text.trim().is_empty() {
+        out.push_str(text.trim());
+        out.push_str("\n\n");
+      }
+    }
+  }
+  if out.trim().is_empty() {
+    // 没有 spine 信息时的兜底：按文件名顺序抓所有 XHTML。
+    for name in zip_names(path).unwrap_or_default() {
+      if (name.ends_with(".xhtml") || name.ends_with(".html"))
+        && name != opf_path
+        && let Ok(chapter) = zip_entry(path, &name)
+      {
+        let text = xhtml_text(&chapter);
+        if !text.trim().is_empty() {
+          out.push_str(text.trim());
+          out.push_str("\n\n");
+        }
+      }
+    }
+  }
+  if out.trim().is_empty() {
+    return Err(ExtError::Failed(
+      "epub contains no readable XHTML text".into(),
+    ));
+  }
+  Ok(collapse_blank_lines(&out))
+}
+
+fn resolve_href(base_dir: &str, href: &str) -> String {
+  let mut parts: Vec<&str> = if base_dir.is_empty() {
+    Vec::new()
+  } else {
+    base_dir.split('/').collect()
+  };
+  for segment in href.split('/') {
+    match segment {
+      "" | "." => {}
+      ".." => {
+        parts.pop();
+      }
+      other => parts.push(other),
+    }
+  }
+  parts.join("/")
+}
+
+fn xhtml_text(xml: &str) -> String {
+  let mut reader = quick_xml::Reader::from_str(xml);
+  let mut out = String::new();
+  let mut skip_depth = 0usize;
+  let mut heading = 0usize;
+  loop {
+    match reader.read_event() {
+      Ok(quick_xml::events::Event::Start(event)) | Ok(quick_xml::events::Event::Empty(event)) => {
+        match local_name(event.name().as_ref()).as_str() {
+          "script" | "style" => skip_depth += 1,
+          "p" | "div" | "section" | "article" | "tr" => out.push('\n'),
+          "br" => out.push('\n'),
+          "li" => {
+            out.push_str("\n- ");
+          }
+          "td" | "th" => out.push_str(" | "),
+          name if name.len() == 2 && name.starts_with('h') => {
+            heading = name[1..].parse().unwrap_or(0).min(6);
+            out.push('\n');
+            out.push_str(&"#".repeat(heading.max(1)));
+            out.push(' ');
+          }
+          _ => {}
+        }
+      }
+      Ok(quick_xml::events::Event::End(event)) => {
+        match local_name(event.name().as_ref()).as_str() {
+          "script" | "style" => skip_depth = skip_depth.saturating_sub(1),
+          name if name.len() == 2 && name.starts_with('h') => {
+            heading = 0;
+            out.push('\n');
+          }
+          "p" | "div" | "section" | "article" | "tr" => out.push('\n'),
+          _ => {}
+        }
+      }
+      Ok(quick_xml::events::Event::Text(event)) if skip_depth == 0 => {
+        // 标题内文本也落在事件流里；heading 仅用于结束换行。
+        let _ = heading;
+        out.push_str(&event_text(&event));
+      }
+      Ok(quick_xml::events::Event::Eof) => break,
+      _ => {}
+    }
+  }
+  collapse_blank_lines(&out)
+}
+
+fn collapse_blank_lines(text: &str) -> String {
+  let mut lines: Vec<String> = Vec::new();
+  let mut last_blank = false;
+  for raw in text.lines() {
+    let trimmed = raw.trim_end();
+    let blank = trimmed.trim().is_empty();
+    if blank && last_blank {
+      continue;
+    }
+    lines.push(trimmed.trim_start().to_string());
+    last_blank = blank;
+  }
+  lines.join("\n").trim().to_string()
 }
 
 // MARK: - CSV / TSV
@@ -769,5 +1006,113 @@ mod tests {
     let (text, truncated) = truncate_chars("中文中文", 2);
     assert_eq!(text, "中文");
     assert!(truncated);
+  }
+}
+
+#[cfg(test)]
+mod odt_epub_tests {
+  use super::*;
+  use std::io::Write;
+
+  fn write_zip(files: &[(&str, &str)]) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!(
+      "desire-extract-test-{}.zip",
+      std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos()
+    ));
+    let file = std::fs::File::create(&path).unwrap();
+    let mut writer = zip::ZipWriter::new(file);
+    for (name, body) in files {
+      writer
+        .start_file(*name, zip::write::SimpleFileOptions::default())
+        .unwrap();
+      writer.write_all(body.as_bytes()).unwrap();
+    }
+    writer.finish().unwrap();
+    path
+  }
+
+  #[test]
+  fn odt_extracts_paragraphs_headings_and_table_cells() {
+    let path = write_zip(&[(
+      "content.xml",
+      r#"<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis" xmlns:text="urn:oasis:text" xmlns:table="urn:oasis:table">
+  <office:body><office:text>
+    <text:h text:outline-level="1">季度报告</text:h>
+    <text:p>第一段 <text:s/>续写</text:p>
+    <table:table><table:table-row>
+      <table:table-cell><text:p>名称</text:p></table:table-cell>
+      <table:table-cell><text:p>数值</text:p></table:table-cell>
+    </table:table-row><table:table-row>
+      <table:table-cell><text:p>收入</text:p></table:table-cell>
+      <table:table-cell><text:p>42</text:p></table:table-cell>
+    </table:table-row></table:table>
+  </office:text></office:body>
+</office:document-content>"#,
+    )]);
+    let text = odt(&path).unwrap();
+    let _ = std::fs::remove_file(&path);
+    assert!(text.contains("季度报告"), "{text}");
+    assert!(text.contains("第一段 续写"), "{text}");
+    assert!(text.contains("名称 | 数值"), "{text}");
+    assert!(text.contains("收入 | 42"), "{text}");
+  }
+
+  #[test]
+  fn epub_follows_spine_order_and_skips_scripts() {
+    let path = write_zip(&[
+      (
+        "META-INF/container.xml",
+        r#"<?xml version="1.0"?>
+<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0">
+ <rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
+</container>"#,
+      ),
+      (
+        "OEBPS/content.opf",
+        r#"<?xml version="1.0"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="2.0">
+ <manifest>
+  <item id="ch1" href="text/ch1.xhtml" media-type="application/xhtml+xml"/>
+  <item id="ch2" href="text/ch2.xhtml" media-type="application/xhtml+xml"/>
+  <item id="css" href="style.css" media-type="text/css"/>
+ </manifest>
+ <spine><itemref idref="ch2"/><itemref idref="ch1"/></spine>
+</package>"#,
+      ),
+      (
+        "OEBPS/text/ch1.xhtml",
+        r#"<html><body><h2>第一章</h2><p>alpha</p><script>ignore()</script></body></html>"#,
+      ),
+      (
+        "OEBPS/text/ch2.xhtml",
+        r#"<html><body><h2>第二章</h2><p>beta</p><ul><li>item one</li><li>item two</li></ul></body></html>"#,
+      ),
+    ]);
+    let text = epub(&path).unwrap();
+    let _ = std::fs::remove_file(&path);
+    let second = text.find("第二章").expect("chapter 2");
+    let first = text.find("第一章").expect("chapter 1");
+    assert!(second < first, "spine order should win: {text}");
+    assert!(text.contains("## 第二章"), "{text}");
+    assert!(text.contains("beta"), "{text}");
+    assert!(text.contains("- item one"), "{text}");
+    assert!(!text.contains("ignore()"), "{text}");
+  }
+
+  #[test]
+  fn resolve_href_normalizes_dot_segments() {
+    assert_eq!(
+      resolve_href("OEBPS", "text/ch1.xhtml"),
+      "OEBPS/text/ch1.xhtml"
+    );
+    assert_eq!(
+      resolve_href("OEBPS/text", "../images/a.png"),
+      "OEBPS/images/a.png"
+    );
+    assert_eq!(resolve_href("", "ch.xhtml"), "ch.xhtml");
   }
 }

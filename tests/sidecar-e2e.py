@@ -239,6 +239,53 @@ def main():
               (r, rows[:2]))
         check("document xlsx 输出 Markdown 表", "| 姓名 | 城市 |" in text, text[:200])
 
+    # odt / epub（v0.9.3 可选轨道 ③）：zip + ODF/OPF/XHTML 取文
+    with tempfile.TemporaryDirectory() as tmp:
+        odt = os.path.join(tmp, "sample.odt")
+        with zipfile.ZipFile(odt, "w") as archive:
+            archive.writestr(
+                "content.xml",
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<office:document-content xmlns:office="urn:oasis" '
+                'xmlns:text="urn:oasis:text" xmlns:table="urn:oasis:table">'
+                '<office:body><office:text>'
+                '<text:h text:outline-level="1">ODT 标题</text:h>'
+                '<text:p>ODT 正文</text:p>'
+                '<table:table><table:table-row>'
+                '<table:table-cell><text:p>列一</text:p></table:table-cell>'
+                '<table:table-cell><text:p>列二</text:p></table:table-cell>'
+                '</table:table-row></table:table>'
+                '</office:text></office:body></office:document-content>')
+        r = call("/sidecar/run", {"command": "document", "args": {"path": odt}}, timeout=30)
+        text = ((r.get("result") or {}).get("text") or "")
+        check("document 读 odt 标题/段落/表格行",
+              r.get("ok") is True and "ODT 标题" in text and "ODT 正文" in text
+              and "列一 | 列二" in text, text[:240])
+
+        epub = os.path.join(tmp, "sample.epub")
+        with zipfile.ZipFile(epub, "w") as archive:
+            archive.writestr(
+                "META-INF/container.xml",
+                '<?xml version="1.0"?>'
+                '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0">'
+                '<rootfiles><rootfile full-path="OEBPS/content.opf" '
+                'media-type="application/oebps-package+xml"/></rootfiles></container>')
+            archive.writestr(
+                "OEBPS/content.opf",
+                '<?xml version="1.0"?>'
+                '<package xmlns="http://www.idpf.org/2007/opf" version="2.0">'
+                '<manifest><item id="ch1" href="text/ch1.xhtml" media-type="application/xhtml+xml"/>'
+                '</manifest><spine><itemref idref="ch1"/></spine></package>')
+            archive.writestr(
+                "OEBPS/text/ch1.xhtml",
+                '<html><body><h2>EPUB 章节</h2><p>第一段正文</p>'
+                '<script>ignore()</script></body></html>')
+        r = call("/sidecar/run", {"command": "document", "args": {"path": epub}}, timeout=30)
+        text = ((r.get("result") or {}).get("text") or "")
+        check("document 读 epub 章节（含标题、跳过脚本）",
+              r.get("ok") is True and "EPUB 章节" in text and "第一段正文" in text
+              and "ignore()" not in text, text[:240])
+
     # run：超时整组击杀 / 大输出留尾 / 沙箱两档（目标放在临时目录之外）
     marker = "/var/tmp/desire-run-marker-%d.txt" % os.getpid()
     if os.path.exists(marker):

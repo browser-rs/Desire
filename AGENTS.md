@@ -2652,3 +2652,9 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   `PptxTextPatcher.update` 只重写有编辑的部件，其余 zip 成员逐字节保留，重打包后
   必须 `unzip -t` 再原子替换；`.pptx.bak` 与动作账本只在 `applied > 0` 时记录
   （全跳过的调用不要再生成一条"不可撤销"账本）。
+- **透视校正的三个坑（⑥-1）**：① `CIPerspectiveCorrection` 的输出原点在左下，
+  `createCGImage` 直接拿到的图是**上下翻转**的——必须 `ImageTransforms.flipped`
+  翻回左上（E2E 四色块抓到的）；② 输出自然尺寸 = 拉直后的文档矩形，保持原画布
+  会把内容挤在左上并留透明边，所以走 `replaceActiveBitmapAndResizeCanvas`
+  （一次历史内改位图 + 裁其余层 + 改画布）；③ 四角用 `PerspectiveCore.order`
+  归一化后再校验凸性/共线/越界，UI 与命令/桥共用同一套判据。

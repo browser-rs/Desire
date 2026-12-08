@@ -902,6 +902,22 @@
           "timeout": 300
         }
       ]
+    },
+    "perspective": {
+      "what": "四角透视校正（v0.9.5 件 6-1）：四色块内收校正、任意角序归一化、凹/越界拒绝、一次 undo",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/imagepro-e2e.py",
+            "--section",
+            "perspective",
+            "--allow-inactive"
+          ],
+          "instance": "self",
+          "timeout": 600
+        }
+      ]
     }
   }
 }

@@ -1217,6 +1217,30 @@ final class ImageEditorDocument: ObservableObject {
         replaceBitmap(activeLayerID, with: image, title: title, dirtyRect: dirtyRect)
     }
 
+    /// 透视校正用（v0.9.5 件 6-1）：替换活动层并**把画布改成校正后的尺寸**
+    /// （其余层按左上为原点裁切），整次只进一条历史。透视输出的自然尺寸就是
+    /// 拉直后的文档矩形，保持原画布会把内容挤在左上并留下透明边。
+    func replaceActiveBitmapAndResizeCanvas(_ image: CGImage, title: String) {
+        let target = CGSize(width: image.width, height: image.height)
+        pushHistory(title)
+        bakeOffsets()
+        if canvasSize != target {
+            let rect = CGRect(origin: .zero, size: target)
+            for (id, bitmap) in bitmaps {
+                bitmaps[id] = ImageTransforms.cropped(bitmap, rect: rect) ?? bitmap
+            }
+        }
+        bitmaps[activeLayerID] = image
+        if let index = layers.firstIndex(where: { $0.id == activeLayerID }) {
+            layers[index].textSpec = nil
+            layers[index].shapeSpec = nil
+        }
+        canvasSize = target
+        selection = ImageEditorSelection()
+        compositeCache = nil
+        commit()
+    }
+
     /// 直接改位图但不进历史（画笔拖动中的中间帧；调用方在起始处 push 一次）。
     func setBitmapLive(_ id: UUID, _ image: CGImage) {
         guard bitmaps[id] != nil else { return }

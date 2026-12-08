@@ -8,6 +8,7 @@ nonisolated enum ImageEditorTool: String, CaseIterable, Sendable {
     case lasso
     case wand
     case crop
+    case perspective  // 四角透视校正（v0.9.5 件 6-1）
     case brush
     case eraser
     case text
@@ -26,6 +27,7 @@ nonisolated enum ImageEditorTool: String, CaseIterable, Sendable {
         case .lasso: return "l"
         case .wand: return "w"
         case .crop: return "c"
+        case .perspective: return nil
         case .brush: return "b"
         case .eraser: return "e"
         case .text: return "t"
@@ -46,6 +48,7 @@ nonisolated enum ImageEditorTool: String, CaseIterable, Sendable {
         case .lasso: return String(localized: "Lasso Tool")
         case .wand: return String(localized: "Magic Wand Tool")
         case .crop: return String(localized: "Crop")
+        case .perspective: return String(localized: "Perspective")
         case .brush: return String(localized: "Brush")
         case .eraser: return String(localized: "Eraser")
         case .text: return String(localized: "Text Tool")
@@ -66,6 +69,7 @@ nonisolated enum ImageEditorTool: String, CaseIterable, Sendable {
         case .lasso: return "lasso"
         case .wand: return "wand.and.stars"
         case .crop: return "crop"
+        case .perspective: return "perspective"
         case .brush: return "paintbrush.pointed"
         case .eraser: return "eraser"
         case .text: return "character.textbox"

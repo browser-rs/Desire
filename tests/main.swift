@@ -19822,6 +19822,47 @@ func testImageStraighten() {
 
 testImageStraighten()
 
+func testPerspectiveCore() {
+    let ordered = PerspectiveCore.order([
+        CGPoint(x: 10, y: 100), CGPoint(x: 0, y: 0),
+        CGPoint(x: 110, y: 100), CGPoint(x: 100, y: 0),
+    ])
+    check("透视：任意顺序归一化",
+          ordered == [CGPoint(x: 0, y: 0), CGPoint(x: 100, y: 0),
+                      CGPoint(x: 10, y: 100), CGPoint(x: 110, y: 100)])
+    check("透视：点数不足返回 nil", PerspectiveCore.order([.zero, .zero, .zero]) == nil)
+
+    let size = CGSize(width: 200, height: 100)
+    let valid = [CGPoint(x: 20, y: 10), CGPoint(x: 180, y: 5),
+                 CGPoint(x: 10, y: 90), CGPoint(x: 190, y: 95)]
+    check("透视：合法四边形通过", PerspectiveCore.issue(corners: valid, size: size) == nil)
+    check("透视：越界拒绝",
+          PerspectiveCore.issue(corners: [CGPoint(x: -5, y: 0), CGPoint(x: 100, y: 0),
+                                          CGPoint(x: 0, y: 100), CGPoint(x: 100, y: 100)],
+                                size: size) == .outOfBounds)
+    let concave = [CGPoint(x: 0, y: 0), CGPoint(x: 100, y: 0),
+                   CGPoint(x: 0, y: 100), CGPoint(x: 30, y: 20)]
+    check("透视：凹四边形拒绝",
+          PerspectiveCore.issue(corners: concave, size: size) == .concave)
+    let collinear = [CGPoint(x: 0, y: 0), CGPoint(x: 50, y: 0),
+                     CGPoint(x: 100, y: 0), CGPoint(x: 50, y: 0)]
+    check("透视：共线/重合拒绝",
+          PerspectiveCore.issue(corners: collinear, size: size) == .degenerate)
+    check("透视：边过短拒绝",
+          PerspectiveCore.issue(corners: [CGPoint(x: 0, y: 0), CGPoint(x: 0.5, y: 0),
+                                          CGPoint(x: 0, y: 100), CGPoint(x: 100, y: 100)],
+                                size: size) == .degenerate)
+
+    let vision = PerspectiveCore.fromVision(
+        normalized: [CGPoint(x: 0.25, y: 0.75), CGPoint(x: 0.75, y: 0.5),
+                     CGPoint(x: 0.25, y: 0.25), CGPoint(x: 0.75, y: 0.0)],
+        size: CGSize(width: 200, height: 100))
+    check("透视：Vision 坐标翻转",
+          vision == [CGPoint(x: 50, y: 25), CGPoint(x: 150, y: 50),
+                     CGPoint(x: 50, y: 75), CGPoint(x: 150, y: 100)])
+}
+testPerspectiveCore()
+
 func testConversationTrashPolicy() {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
     let day: TimeInterval = 86_400

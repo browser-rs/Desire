@@ -1146,6 +1146,58 @@ def section_select():
           isinstance(p1, int) and p1 > p0, f"before={p0} after={p1}")
 
 
+# ── mask 节（v0.9.3 件 6-1：选区/主体/色彩 → 层蒙版/新图层）────
+
+def section_mask():
+    S = "mask"
+    fixture = make_fixture("m_blocks.png", pattern="blocks")
+    open_editor(fixture)
+    red = [100, 100, 200, 150]
+
+    def near(box, target=red, tol=6):
+        return (box is not None and len(box) == 4
+                and all(abs(a - b) <= tol for a, b in zip(box, target)))
+
+    # 1) 色彩范围选区 → 活动层蒙版（无羽化）：bbox 对齐红块。
+    edit(fixture, action="select", kind="color", color="#FF0000", tolerance=10)
+    selection_box = mask_bounds(fixture, "m_selection.png")
+    check(S, "选区 bbox 对齐红块", near(selection_box), str(selection_box))
+    edit(fixture, action="mask", source="selection", target="layerMask", feather=0)
+    layer_box = mask_bounds(fixture, "m_layermask.png")
+    check(S, "selection→layerMask 蒙版 bbox 对齐", near(layer_box), str(layer_box))
+
+    # 2) 色彩范围直接 → 新图层（带羽化）：新层数 +1、蒙版仍对齐（羽化略扩边）。
+    before = len(state_of(fixture).get("layers") or [])
+    res = edit(fixture, action="mask", source="color", color="#FF0000",
+               tolerance=10, target="newLayer", feather=6)
+    after = len(state_of(fixture).get("layers") or [])
+    check(S, "color→newLayer 新增图层", after == before + 1, f"{before}->{after}")
+    check(S, "mask 回执标记 refined", res.get("refined") is True and res.get("feather") == 6, res)
+    soft_box = mask_bounds(fixture, "m_softmask.png")
+    check(S, "羽化蒙版 bbox 仍对齐（±12）", near(soft_box, tol=12), str(soft_box))
+
+    # 3) lookImage mask 的 bbox 与 dumpmask 一致（模型自检看得见蒙版）。
+    look = edit(fixture, action="lookImage", mode="mask", maxSide=1024)
+    uri = look.get("visionImage") or ""
+    if "," in uri:
+        import base64 as _b64
+        target = WORK / "m_lookmask.png"
+        target.write_bytes(_b64.b64decode(uri.split(",", 1)[1]))
+        b = probe("bbox", str(target))
+        if not b.get("empty"):
+            scale = 800 / max(1, look.get("width") or 800)
+            look_box = [round(b["x"] * scale), round(b["y"] * scale),
+                        round(b["w"] * scale), round(b["h"] * scale)]
+        check(S, "lookImage mask 可回读且 bbox 对齐", near(look_box, tol=10), str(look_box))
+    else:
+        check(S, "lookImage mask 返回图像", False, str(look)[:200])
+
+    # 4) 空选区调用报明确错误（不写空蒙版）。
+    edit(fixture, action="select", kind="clear")
+    raw = bridge("POST", "/image/edit", {"session": sid(fixture), "action": "mask", "source": "selection"})
+    check(S, "空选区 → 明确错误", "selection" in (raw.get("error") or "").lower(), raw)
+
+
 # ── refine 节（v0.8.88 批 1：选区/蒙版精修）─────────────────
 
 def section_refine():
@@ -2062,6 +2114,7 @@ SECTIONS = {
     "retouch": section_retouch,
     "select": section_select,
     "refine": section_refine,
+    "mask": section_mask,
     "text": section_text,
     "presets": section_presets,
     "batch": section_batch,

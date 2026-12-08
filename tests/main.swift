@@ -17396,6 +17396,16 @@ do {
               midCount(soft.mask) > midCount(base.mask) + 20)
         check("精修核：无参数时输出尺寸不变",
               base.mask?.width == 64 && base.mask?.height == 64)
+        // v0.9.3 件 6-1：mask 命令把蒙版对齐到画布（层蒙版要求同尺寸）。
+        let scaled = ImageMaskRefinement.refine(mask: mask, guide: nil,
+                                                parameters: .init(feather: 2),
+                                                previewMaxSide: 1536,
+                                                outputSize: CGSize(width: 128, height: 96))
+        check("精修核：输出按画布尺寸缩放",
+              scaled.mask?.width == 128 && scaled.mask?.height == 96)
+        check("精修核：缩放后仍有羽化过渡", midCount(scaled.mask) > 20)
+        let upscaled = ImageMaskRefinement.upscaled(mask, width: 128, height: 96)
+        check("蒙版缩放：目标尺寸", upscaled?.width == 128 && upscaled?.height == 96)
     } else {
         check("精修核：CG fixture 创建", false)
     }

@@ -328,6 +328,121 @@ enum ImageEditorCommands {
                     document.replaceActiveBitmap(cut, title: "Remove Background")
                 }
                 return ["ok": true, "mode": mode]
+            case "mask":
+                // 蒙版工作台（v0.9.3 件 6-1）：选区/主体/色彩范围/亮度范围 →
+                // 活动层蒙版或新图层，支持羽化与精修。蒙版源与 select 共用。
+                let source = (body["source"] as? String ?? "selection").lowercased()
+                let target = (body["target"] as? String ?? "layerMask").lowercased()
+                guard ["selection", "subject", "color", "luminance"].contains(source) else {
+                    return ["error": "mask source must be selection|subject|color|luminance"]
+                }
+                guard ["layermask", "newlayer"].contains(target) else {
+                    return ["error": "mask target must be layerMask|newLayer"]
+                }
+                document.bakeActiveLayerGeometry()
+                document.bakeActiveLayerEffects()
+                let canvasSize = document.canvasSize
+                var sourceMask: CGImage?
+                switch source {
+                case "selection":
+                    sourceMask = document.selectionMaskImage()
+                    if sourceMask == nil {
+                        return ["error": "mask source=selection needs an active selection"]
+                    }
+                case "subject":
+                    guard let composite = document.composite(),
+                          let mask = await ImageAICore.subjectMask(composite) else {
+                        return ["error": "No subject found (subject lifting returned no mask)"]
+                    }
+                    sourceMask = mask
+                case "color":
+                    guard let composite = document.composite() else {
+                        return ["error": "No image to sample"]
+                    }
+                    var targetColor: CGColor?
+                    if let hex = body["color"] as? String {
+                        targetColor = ImageEditorRaster.color(from: hex)
+                    } else if let at = Self.point(body["at"]) {
+                        targetColor = ImageEditorRaster.sampleColor(composite, at: at)
+                    }
+                    guard let color = targetColor else {
+                        return ["error": "mask source=color needs color hex or at:[x,y]"]
+                    }
+                    let ns = NSColor(cgColor: color)?.usingColorSpace(.sRGB) ?? .black
+                    let tolerance = (Self.number(body["tolerance"]) ?? 32) / 255
+                    guard let mask = ImageSelectionRange.colorRangeMask(
+                        image: composite,
+                        target: (Double(ns.redComponent), Double(ns.greenComponent),
+                                 Double(ns.blueComponent)),
+                        tolerance: tolerance) else {
+                        return ["error": "color range failed"]
+                    }
+                    sourceMask = mask
+                default: // luminance
+                    guard let composite = document.composite() else {
+                        return ["error": "No image to scan"]
+                    }
+                    let band = (body["band"] as? String) ?? "midtones"
+                    guard let bounds = ImageSelectionRange.luminanceBounds(band: band) else {
+                        return ["error": "luminance band must be shadows|midtones|highlights"]
+                    }
+                    let low = Self.number(body["low"]).map { $0 / 255 } ?? bounds.low
+                    let high = Self.number(body["high"]).map { $0 / 255 } ?? bounds.high
+                    guard let mask = ImageSelectionRange.luminanceMask(
+                        image: composite, low: low, high: high) else {
+                        return ["error": "luminance range failed"]
+                    }
+                    sourceMask = mask
+                }
+                guard var mask = sourceMask else {
+                    return ["error": "mask source produced no mask"]
+                }
+                guard let bounds = ImageEditorRaster.maskBounds(mask),
+                      bounds.width >= 2, bounds.height >= 2 else {
+                    return ["error": "mask is empty — nothing to apply"]
+                }
+                var parameters = ImageMaskRefinement.Parameters()
+                parameters.feather = min(20, max(0, Self.number(body["feather"]) ?? 0))
+                parameters.radius = min(40, max(0, Self.number(body["radius"]) ?? 0))
+                parameters.smooth = min(10, max(0, Self.number(body["smooth"]) ?? 0))
+                parameters.contrast = min(1, max(-1, Self.number(body["contrast"]) ?? 0))
+                parameters.shift = min(1, max(-1, Self.number(body["shift"]) ?? 0))
+                let outputW = Int(canvasSize.width.rounded())
+                let outputH = Int(canvasSize.height.rounded())
+                if parameters.isActive {
+                    let result = ImageMaskRefinement.refine(
+                        mask: mask, guide: document.composite(), parameters: parameters,
+                        previewMaxSide: 1536,
+                        outputSize: CGSize(width: outputW, height: outputH))
+                    guard let refined = result.mask else { return ["error": "mask refine failed"] }
+                    mask = refined
+                }
+                if mask.width != outputW || mask.height != outputH {
+                    guard let scaled = ImageMaskRefinement.upscaled(mask, width: outputW,
+                                                                    height: outputH) else {
+                        return ["error": "mask resize failed"]
+                    }
+                    mask = scaled
+                }
+                if target == "layermask" {
+                    guard document.applyRefinedLayerMask(mask) else {
+                        return ["error": "Active layer must match the canvas to take a mask — use target=newLayer"]
+                    }
+                } else {
+                    guard let image = document.composite() else {
+                        return ["error": "Could not render the layer"]
+                    }
+                    guard document.addRefinedLayer(bitmap: image, mask: mask,
+                                                   name: "Masked") != nil else {
+                        return ["error": "Could not add the masked layer"]
+                    }
+                }
+                document.clearSelection()
+                return ["ok": true, "source": source,
+                        "target": target == "layermask" ? "layerMask" : "newLayer",
+                        "feather": parameters.feather, "refined": parameters.isActive,
+                        "bounds": [Double(bounds.minX), Double(bounds.minY),
+                                   Double(bounds.width), Double(bounds.height)]]
             case "extractframe":
                 guard let path = body["path"] as? String else {
                     return ["error": "extractframe needs path"]
@@ -925,9 +1040,10 @@ enum ImageEditorCommands {
                 return ["ok": true, "path": path,
                         "width": bitmap.width, "height": bitmap.height]
             case "dumpmask":
-                // DEBUG 排障：把当前选区蒙版写成 PNG（检查 y 方向约定）。
+                // DEBUG 排障：把当前选区蒙版（无选区则活动层蒙版）写成 PNG。
                 guard let path = body["path"] as? String,
-                      let mask = document.selectionMaskImage(),
+                      let mask = document.selectionMaskImage()
+                        ?? document.mask(for: document.activeLayerID),
                       let data = NSBitmapImageRep(cgImage: mask)
                         .representation(using: .png, properties: [:]) else {
                     return ["error": "no mask"]
@@ -1794,7 +1910,7 @@ enum ImageEditorCommands {
     static let capabilityActions: [String] = [
         "state", "settool", "brush", "eraser", "liquify", "perspective",
         "shape", "text", "fill", "mosaic", "setclonesample", "gradient",
-        "retouch", "dumpsubject", "cutout", "extractframe", "place",
+        "retouch", "dumpsubject", "cutout", "mask", "extractframe", "place",
         "template", "newdoc", "canvassize", "crop", "resize", "rotate",
         "move", "flip", "select", "preview", "cancelpreview", "adjust",
         "filter", "layer", "undo", "redo", "save", "draft", "revert",

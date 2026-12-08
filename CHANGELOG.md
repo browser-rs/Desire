@@ -7,6 +7,8 @@
 - PowerPoint export now works end to end: the agent's exportPresentation tool, the presentation viewer's "Export PPTX…" and whiteboard → PPTX all write a real .pptx (deck title, multi-level bullets, speaker notes, and one image page per diagram block). The writer covers a minimal OOXML subset — no theme editing or animations — refuses to overwrite an existing file, and round-trips through the built-in reader.
 - Searching saved conversations now finds turns that automatic compaction moved into the archived transcript: searchConversations and /conversations/search mark archive-only hits with archivedCount/archived (matchedIn=archive), readConversation restores the archived segment with [archived] lines, and the opt-in conversation semantic index includes archived turns. Conversations without an archive behave exactly as before.
 - Scheduled workflows, page watches and dataset collection now run off-screen in the profile (or container) they were created under instead of always the Default profile, so background work sees the same login state and no cross-profile cookies leak. Rows show a profile badge (orange with "Profile deleted · Default" when the profile is gone), and the bridge exposes profileID/profileName/profileMissing on watches, datasets, workflows and tasks; /watches/check also returns a short text preview for diagnostics.
+- ImagePro can turn a selection or a subject/color-range/luminance mask into a layer mask or a new masked layer in one command (`mask` with source selection|subject|color|luminance, target layerMask|newLayer, plus feather/radius/smooth/contrast/shift), with the mask aligned to the canvas and targeted empty masks rejected; dumpmask now falls back to the active layer's mask and lookImage mask shows it for self-check.
+
 
 
 

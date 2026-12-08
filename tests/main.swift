@@ -4092,6 +4092,31 @@ func testSubtitleTiming() {
 }
 testSubtitleTiming()
 
+// ---------- 字幕样式导出（v0.9.4 件 5-2） ----------
+
+func testSubtitleASSStyle() {
+    let cues = [SubtitleCore.Cue(start: 1, end: 2, text: "你好, world"),
+                SubtitleCore.Cue(start: 2, end: 3, text: "line1\nline2")]
+    let plain = SubtitleCore.encode(cues, as: .ass)
+    check("ASS：默认样式逐字节口径", plain.contains(
+        "Style: Default,Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,0,2,10,10,10,1"))
+    let style = SubtitleCore.ASSStyle(
+        fontName: "PingFang SC", fontSize: 60,
+        primaryColor: "#FF0000", outlineColor: "#00FF00",
+        outlineWidth: 3, shadowDepth: 1, bold: true, alignment: 3,
+        playResX: 1080, playResY: 1920)
+    let styled = SubtitleCore.encode(cues, as: .ass, assStyle: style)
+    check("ASS：PlayRes 写入", styled.contains("PlayResX: 1080") && styled.contains("PlayResY: 1920"))
+    check("ASS：字体/字号", styled.contains("Default,PingFang SC,60.0,"))
+    check("ASS：颜色 BGR 转换", styled.contains("&H000000FF,&H000000FF,&H0000FF00,"))
+    check("ASS：描边/阴影/粗体/对齐", styled.contains(",1,3.0,1.0,3,10,10,10,1"))
+    check("ASS：文本转义与换行", styled.contains("你好, world") && styled.contains("line1\\Nline2"))
+    let vtt = SubtitleCore.encode(cues, as: .vtt, assStyle: style)
+    check("ASS 样式不影响 VTT", vtt.hasPrefix("WEBVTT") && !vtt.contains("PlayResX"))
+}
+
+testSubtitleASSStyle()
+
 // ---------- 历史列表分组（v0.8.96 件 7） ----------
 
 func testAgentHistoryBucketing() {

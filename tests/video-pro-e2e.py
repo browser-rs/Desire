@@ -206,6 +206,10 @@ def main():
         section_autoreframe()
         close_created_tabs()
         return report()
+    if SECTION == "subtitles_style":
+        section_subtitles_style()
+        close_created_tabs()
+        return report()
     if SECTION == "freeze_reverse":
         section_freeze_reverse()
         close_created_tabs()
@@ -2254,6 +2258,42 @@ def section_autoreframe():
     check("autoreframe：无主体明确报错",
           "no subject" in str(failed.get("error", "")).lower(), failed)
 
+
+def section_subtitles_style():
+    # 字幕样式导出（v0.9.4 件 5-2）：文字轨 TitleStyle → ASS 头；SRT/VTT 不变。
+    edit(action="new")
+    edit(action="addtext", text="第一句", at=0, duration=2)
+    s = state()
+    clip = next((c for c in s["clips"] if c.get("text") == "第一句"), None)
+    check("substyle：文字片段就位", clip is not None, s.get("clips"))
+    if not clip:
+        return
+    edit(action="titlestyle", op="set", id=clip["id"],
+         font="PingFang SC", size=0.06, color="#FF0000",
+         strokeWidth=-6, strokeColor="#00FF00", shadow=0.5,
+         weight=3, alignment="trailing")
+    import tempfile
+    tmp = tempfile.mkdtemp(prefix="desire-substyle-")
+    ass_path = os.path.join(tmp, "out.ass")
+    ass = edit(action="exportsubtitles", path=ass_path, format="ass")
+    check("substyle：ASS 导出成功", ass.get("ok") is True and os.path.exists(ass_path), ass)
+    text = open(ass_path, encoding="utf-8").read() if os.path.exists(ass_path) else ""
+    check("substyle：ASS 写 PlayRes", "PlayResX: 1920" in text and "PlayResY: 1080" in text, text[:200])
+    check("substyle：ASS 字体与字号", "Default,PingFang SC,64.8," in text, text[:200])
+    check("substyle：ASS 颜色", "&H000000FF" in text, text[:200])
+    check("substyle：ASS 描边/阴影/对齐",
+          ",1,3.9,1.0,3,10,10,10,1" in text, text[:240])
+    srt_path = os.path.join(tmp, "out.srt")
+    srt = edit(action="exportsubtitles", path=srt_path, format="srt")
+    srt_text = open(srt_path, encoding="utf-8").read() if os.path.exists(srt_path) else ""
+    check("substyle：SRT 默认不带样式头",
+          srt.get("ok") is True and "PlayResX" not in srt_text and "第一句" in srt_text, srt_text[:160])
+    vtt_path = os.path.join(tmp, "out.vtt")
+    vtt = edit(action="exportsubtitles", path=vtt_path, format="vtt")
+    vtt_text = open(vtt_path, encoding="utf-8").read() if os.path.exists(vtt_path) else ""
+    check("substyle：VTT 输出", vtt.get("ok") is True and vtt_text.startswith("WEBVTT"), vtt_text[:120])
+    import shutil
+    shutil.rmtree(tmp, ignore_errors=True)
 
 def section_freeze_reverse():
     """定格 · 倒放 · 缓动扩展（v0.8.90）：亮度斜坡素材 bright.mp4（0→255/3s）。"""

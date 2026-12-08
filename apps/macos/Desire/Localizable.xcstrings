@@ -131617,6 +131617,144 @@
           }
         }
       }
+    },
+    "Straighten the image before cropping (±45°); Shift for fine steps":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Straighten the image before cropping (±45°); Shift for fine steps"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"裁剪前先拉直图像（±45°）；按住 Shift 微调"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"裁剪前先拉直影像（±45°）；按住 Shift 微調"
+          }
+        }
+      }
+    },
+    "Current Track (SRT)…":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Current Track (SRT)…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"当前轨道（SRT）…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"目前軌道（SRT）…"
+          }
+        }
+      }
+    },
+    "Current Track (VTT)…":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Current Track (VTT)…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"当前轨道（VTT）…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"目前軌道（VTT）…"
+          }
+        }
+      }
+    },
+    "Current Track (ASS, styled)…":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Current Track (ASS, styled)…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"当前轨道（ASS，带样式）…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"目前軌道（ASS，帶樣式）…"
+          }
+        }
+      }
+    },
+    "All Tracks (Merged, SRT)…":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"All Tracks (Merged, SRT)…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"全部轨道（合并，SRT）…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"全部軌道（合併，SRT）…"
+          }
+        }
+      }
+    },
+    "Bilingual (First Two Tracks, SRT)…":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Bilingual (First Two Tracks, SRT)…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"双语（前两条轨道，SRT）…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"雙語（前兩條軌道，SRT）…"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

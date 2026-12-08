@@ -174,9 +174,12 @@ struct MultiTrackEditorView: View {
                 .help(String(localized: "Cancel subtitle transcription"))
             }
             Menu("Export Subtitles…") {
-                Button("Current Track…") { exportSubtitles(scope: .currentTrack) }
-                Button("All Tracks (Merged)…") { exportSubtitles(scope: .all) }
-                Button("Bilingual (First Two Tracks)…") { exportSubtitles(scope: .bilingual) }
+                Button("Current Track (SRT)…") { exportSubtitles(scope: .currentTrack, format: .srt) }
+                Button("Current Track (VTT)…") { exportSubtitles(scope: .currentTrack, format: .vtt) }
+                Button("Current Track (ASS, styled)…") { exportSubtitles(scope: .currentTrack, format: .ass) }
+                Divider()
+                Button("All Tracks (Merged, SRT)…") { exportSubtitles(scope: .all, format: .srt) }
+                Button("Bilingual (First Two Tracks, SRT)…") { exportSubtitles(scope: .bilingual, format: .srt) }
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
@@ -1055,18 +1058,19 @@ struct MultiTrackEditorView: View {
         _ = store.importSubtitles(from: url, target: target)
     }
 
-    private func exportSubtitles(scope: SubtitleExportScope) {
+    private func exportSubtitles(scope: SubtitleExportScope, format: SubtitleCore.Format) {
+        let ext = format == .ass ? "ass" : (format == .vtt ? "vtt" : "srt")
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "\(store.project.title).srt"
-        if let type = UTType(filenameExtension: "srt") { panel.allowedContentTypes = [type] }
+        panel.nameFieldStringValue = "\(store.project.title).\(ext)"
+        if let type = UTType(filenameExtension: ext) { panel.allowedContentTypes = [type] }
         guard panel.runModal() == .OK, let url = panel.url else { return }
         switch scope {
         case .currentTrack:
-            _ = store.exportSubtitles(to: url, trackID: currentTextTrackID)
+            _ = store.exportSubtitles(to: url, trackID: currentTextTrackID, format: format)
         case .all:
-            _ = store.exportSubtitles(to: url)
+            _ = store.exportSubtitles(to: url, format: format)
         case .bilingual:
-            _ = store.exportSubtitles(to: url, bilingual: true)
+            _ = store.exportSubtitles(to: url, bilingual: true, format: format)
         }
     }
 

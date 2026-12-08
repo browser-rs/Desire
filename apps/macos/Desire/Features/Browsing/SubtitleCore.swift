@@ -18,6 +18,22 @@ nonisolated enum SubtitleCore {
         let text: String
     }
 
+    /// ASS 导出样式（v0.9.4 件 5-2）：由 VideoPro 把文字轨的 TitleStyle 映射过来；
+    /// nil = 保持旧的 Arial 20 输出（逐字节不变）。
+    struct ASSStyle: Equatable {
+        var fontName: String = "Arial"
+        var fontSize: Double = 20
+        var primaryColor: String = "#FFFFFF"
+        var outlineColor: String = "#000000"
+        var outlineWidth: Double = 0
+        var shadowDepth: Double = 0
+        var bold: Bool = false
+        /// ASS 小键盘对齐（1/2/3 = 底左/底中/底右，7/8/9 = 顶）。
+        var alignment: Int = 2
+        var playResX: Int = 0
+        var playResY: Int = 0
+    }
+
     // MARK: - 入口
 
     /// 按内容嗅探格式解析（不信任扩展名）；识别不了返回 nil。
@@ -184,11 +200,12 @@ extension SubtitleCore {
 
     // MARK: 编码
 
-    static func encode(_ cues: [Cue], as format: Format) -> String {
+    static func encode(_ cues: [Cue], as format: Format,
+                       assStyle: ASSStyle? = nil) -> String {
         switch format {
         case .srt: return encodeSRT(cues)
         case .vtt: return encodeVTT(cues)
-        case .ass: return encodeASS(cues)
+        case .ass: return encodeASS(cues, style: assStyle)
         }
     }
 
@@ -208,19 +225,46 @@ extension SubtitleCore {
         return blocks.joined(separator: "\n\n") + "\n"
     }
 
-    private static func encodeASS(_ cues: [Cue]) -> String {
-        let header = """
-        [Script Info]
-        Title: Desire Subtitle
-        ScriptType: v4.00+
+    private static func encodeASS(_ cues: [Cue], style: ASSStyle?) -> String {
+        let header: String
+        if let style {
+            let font = style.fontName.replacingOccurrences(of: ",", with: " ")
+            let size = max(6, style.fontSize)
+            let primary = assColor(style.primaryColor)
+            let outline = assColor(style.outlineColor)
+            let bold = style.bold ? -1 : 0
+            let align = min(9, max(1, style.alignment))
+            var info = """
+            [Script Info]
+            Title: Desire Subtitle
+            ScriptType: v4.00+
+            """
+            if style.playResX > 0, style.playResY > 0 {
+                info += "\nPlayResX: \(style.playResX)\nPlayResY: \(style.playResY)"
+            }
+            header = info + """
 
-        [V4+ Styles]
-        Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-        Style: Default,Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,0,2,10,10,10,1
+            [V4+ Styles]
+            Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+            Style: Default,\(font),\(String(format: "%.1f", size)),\(primary),&H000000FF,\(outline),&H00000000,\(bold),0,0,0,100,100,0,0,1,\(String(format: "%.1f", max(0, style.outlineWidth))),\(String(format: "%.1f", max(0, style.shadowDepth))),\(align),10,10,10,1
 
-        [Events]
-        Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
-        """
+            [Events]
+            Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+            """
+        } else {
+            header = """
+            [Script Info]
+            Title: Desire Subtitle
+            ScriptType: v4.00+
+
+            [V4+ Styles]
+            Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+            Style: Default,Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,0,2,10,10,10,1
+
+            [Events]
+            Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+            """
+        }
         let lines = cues.map { cue -> String in
             let text = cue.text
                 .replacingOccurrences(of: "\\", with: "\\\\")
@@ -228,6 +272,18 @@ extension SubtitleCore {
             return "Dialogue: 0,\(assTimestamp(cue.start)),\(assTimestamp(cue.end)),Default,,0,0,0,,\(text)"
         }
         return ([header] + lines).joined(separator: "\n") + "\n"
+    }
+
+    /// #RRGGBB → ASS 的 &HAABBGGRR（alpha 00 = 不透明）。
+    private static func assColor(_ hex: String) -> String {
+        let cleaned = hex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+        guard cleaned.count == 6, let value = UInt32(cleaned, radix: 16) else {
+            return "&H00FFFFFF"
+        }
+        let r = (value >> 16) & 0xFF
+        let g = (value >> 8) & 0xFF
+        let b = value & 0xFF
+        return String(format: "&H00%02X%02X%02X", b, g, r)
     }
 
     // MARK: 时间戳格式化

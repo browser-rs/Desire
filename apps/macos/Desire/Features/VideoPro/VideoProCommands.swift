@@ -291,12 +291,16 @@ enum VideoProCommands {
                 }
                 let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
                 let trackID = Self.textTrackID(body["track"], store: store)
+                let format = SubtitleCore.Format(rawValue:
+                    (body["format"] as? String ?? "srt").lowercased()) ?? .srt
                 guard let count = store.exportSubtitles(
                     to: url, trackID: trackID,
-                    bilingual: body["bilingual"] as? Bool ?? false) else {
+                    bilingual: body["bilingual"] as? Bool ?? false,
+                    format: format) else {
                     return ["error": "No text clips to export"]
                 }
-                return ["ok": true, "path": url.path, "count": count]
+                return ["ok": true, "path": url.path, "count": count,
+                        "format": format.rawValue]
             case "subtitles":
                 return try Self.subtitlesOp(body, store: store)
             case "draft":

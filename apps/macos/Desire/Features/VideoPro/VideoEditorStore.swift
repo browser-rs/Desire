@@ -1109,24 +1109,52 @@ final class VideoEditorStore: ObservableObject {
     /// - `bilingual`：把前两条有内容的文字轨按时间重叠合成双语（原文在上、译文在下）。
     /// - 都不给：所有文字轨按起点合并（既有行为）。
     @discardableResult
-    func exportSubtitles(to url: URL, trackID: UUID? = nil, bilingual: Bool = false) -> Int? {
+    func exportSubtitles(to url: URL, trackID: UUID? = nil, bilingual: Bool = false,
+                         format: SubtitleCore.Format = .srt) -> Int? {
         let textTracks = project.tracks.filter { $0.kind == .text }
         var cues: [SubtitleCore.Cue] = []
+        var styleTrack: TimelineCore.Track?
         if let trackID {
             guard let track = textTracks.first(where: { $0.id == trackID }) else { return nil }
             cues = subtitleCues(in: track)
+            styleTrack = track
         } else if bilingual {
             let withContent = textTracks.filter { !subtitleCues(in: $0).isEmpty }
             guard withContent.count >= 2 else { return nil }
             cues = SubtitleCore.mergeBilingual(primary: subtitleCues(in: withContent[0]),
                                                secondary: subtitleCues(in: withContent[1]))
+            styleTrack = withContent[0]
         } else {
             cues = textTracks.flatMap { subtitleCues(in: $0) }.sorted { $0.start < $1.start }
+            styleTrack = textTracks.first
         }
         guard !cues.isEmpty else { return nil }
-        let srt = SubtitleCore.encode(cues, as: .srt)
-        guard (try? srt.write(to: url, atomically: true, encoding: .utf8)) != nil else { return nil }
+        let assStyle = format == .ass ? assStyle(for: styleTrack) : nil
+        let text = SubtitleCore.encode(cues, as: format, assStyle: assStyle)
+        guard (try? text.write(to: url, atomically: true, encoding: .utf8)) != nil else { return nil }
         return cues.count
+    }
+
+    /// 文字轨的 TitleStyle → ASS 样式（v0.9.4 件 5-2）。字号按画布高度换算；
+    /// 描边 CT 百分比 → ASS 像素；颜色转 &HAABBGGRR。
+    private func assStyle(for track: TimelineCore.Track?) -> SubtitleCore.ASSStyle {
+        let style = track?.clips.compactMap(\.titleStyle).first ?? TimelineCore.TitleStyle()
+        let canvas = project.canvas
+        let width = canvas?.width ?? 1920
+        let height = canvas?.height ?? 1080
+        let fontSize = max(8, style.size * Double(height))
+        return SubtitleCore.ASSStyle(
+            fontName: style.font.isEmpty ? "PingFang SC" : style.font,
+            fontSize: fontSize,
+            primaryColor: style.color,
+            outlineColor: style.strokeColor,
+            outlineWidth: abs(style.strokeWidth) / 100 * fontSize,
+            shadowDepth: style.shadow > 0.02 ? 1 : 0,
+            bold: style.weight >= 2,
+            alignment: style.alignment == .leading ? 1
+                : (style.alignment == .trailing ? 3 : 2),
+            playResX: width,
+            playResY: height)
     }
 
     private func subtitleCues(in track: TimelineCore.Track) -> [SubtitleCore.Cue] {

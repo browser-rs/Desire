@@ -741,6 +741,20 @@
           "timeout": 600
         }
       ]
+    },
+    "subtitles-style": {
+      "what": "字幕样式导出（v0.9.4 件 5-2）：ASS 样式映射/PlayRes/颜色，SRT/VTT 不变",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-pro-e2e.py",
+            "subtitles_style"
+          ],
+          "instance": "self",
+          "timeout": 600
+        }
+      ]
     }
   }
 }

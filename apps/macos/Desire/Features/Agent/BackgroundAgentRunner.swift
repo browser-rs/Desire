@@ -183,6 +183,12 @@ final class BackgroundAgentRunner: ObservableObject {
             JobStore.shared.finish(jobID, state: .failed,
                                    error: outcome.error ?? "background run failed")
         }
+        // 后台会话是 Jobs 的隐藏执行体，不是用户聊天记录（v0.9.2 件 9）：
+        // 清空后把这次运行自己创建的会话文件也删掉，避免污染正常会话列表。
+        let hiddenConversationID = run.session.conversationId
         run.session.clear(summarizeMemory: false)
+        if let hiddenConversationID, let app = AppState.live {
+            app.conversationStore.delete(hiddenConversationID)
+        }
     }
 }

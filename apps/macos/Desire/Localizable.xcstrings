@@ -130348,6 +130348,28 @@
           }
         }
       }
+    },
+    "Cost is unknown — add a price for this model in AI settings to enable the budget.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Cost is unknown — add a price for this model in AI settings to enable the budget."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"成本未知——请在 AI 设置里为该模型填写单价，预算才能生效。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"成本未知——請在 AI 設定裡為該模型填寫單價，預算才能生效。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

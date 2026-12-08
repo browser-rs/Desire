@@ -3294,7 +3294,14 @@ class AgentSessionStore: ObservableObject {
                     do {
                         try await runStream(prefsOverride: fallbackPrefs)
                     } catch {
-                        fail(retryError)
+                        // 两边都失败：别只报主服务的错误——备用服务的错误同样
+                        // 是用户排查依据（v0.9.2 件 9）。
+                        let combined = NSError(
+                            domain: "me.siwi.Desire.agent",
+                            code: 1,
+                            userInfo: [NSLocalizedDescriptionKey:
+                                "\(retryError.localizedDescription)\nFallback: \(error.localizedDescription)"])
+                        fail(combined)
                         return
                     }
                 } catch {

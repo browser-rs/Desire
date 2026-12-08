@@ -26,20 +26,22 @@ enum CostBudgetMonitor {
 
     /// 当日/当月成本（从已存盘会话派生；与统计页同一来源——
     /// stats.days 的按日成本为 0.8.19 新增字段，无单价日 = nil 走 ≥ 语义）。
-    static func currentCosts() -> (day: Double?, month: Double?)? {
+    static func currentCosts() -> (day: Double?, month: Double?,
+                                   hasToday: Bool, hasMonth: Bool)? {
         guard let app = AppState.live else { return nil }
         let stats = UsageStats.derive(
             from: app.conversationStore.conversations,
             price: { model in app.aiPreference.usagePrice(for: model) })
         let today = Calendar.current.startOfDay(for: Date())
-        let day = stats.days.first { Calendar.current.isDate($0.id, inSameDayAs: today) }?.cost
+        let todayEntry = stats.days.first { Calendar.current.isDate($0.id, inSameDayAs: today) }
+        let day = todayEntry?.cost
         let monthPrefix = dayStamp(Date()).prefix(7)
         let monthDays = stats.days.filter { dayStamp($0.id).hasPrefix(monthPrefix) }
         // 当月任一日无单价 → 月度成本不可知（nil）。
         let month: Double? = monthDays.contains { $0.cost == nil }
             ? nil
             : monthDays.reduce(0) { $0 + ($1.cost ?? 0) }
-        return (day, month)
+        return (day, month, todayEntry != nil, !monthDays.isEmpty)
     }
 
     /// 节流（v0.8.21）：derive 要扫全部会话消息——60s 内不重复跑。
@@ -53,20 +55,41 @@ enum CostBudgetMonitor {
         lastCheck = Date()
         guard let costs = currentCosts() else { return }
         let dayKey = dayStamp(Date())
-        if budget.daily > 0, let spent = costs.day {
-            let level: Level = spent >= budget.daily ? .full
-                : (spent >= budget.daily * 0.8 ? .eighty : .none)
-            notifyIfNeeded(level: level, spent: spent, budget: budget.daily,
-                           scope: "daily-\(dayKey)",
-                           title: String(localized: "Daily cost budget"))
+        if budget.daily > 0 {
+            if costs.hasToday, costs.day == nil {
+                notifyCostUnknown(scope: "daily-\(dayKey)",
+                                  title: String(localized: "Daily cost budget"))
+            } else if let spent = costs.day {
+                let level: Level = spent >= budget.daily ? .full
+                    : (spent >= budget.daily * 0.8 ? .eighty : .none)
+                notifyIfNeeded(level: level, spent: spent, budget: budget.daily,
+                               scope: "daily-\(dayKey)",
+                               title: String(localized: "Daily cost budget"))
+            }
         }
-        if budget.monthly > 0, let spent = costs.month {
-            let level: Level = spent >= budget.monthly ? .full
-                : (spent >= budget.monthly * 0.8 ? .eighty : .none)
-            notifyIfNeeded(level: level, spent: spent, budget: budget.monthly,
-                           scope: "monthly-\(monthStamp(Date()))",
-                           title: String(localized: "Monthly cost budget"))
+        if budget.monthly > 0 {
+            if costs.hasMonth, costs.month == nil {
+                notifyCostUnknown(scope: "monthly-\(monthStamp(Date()))",
+                                  title: String(localized: "Monthly cost budget"))
+            } else if let spent = costs.month {
+                let level: Level = spent >= budget.monthly ? .full
+                    : (spent >= budget.monthly * 0.8 ? .eighty : .none)
+                notifyIfNeeded(level: level, spent: spent, budget: budget.monthly,
+                               scope: "monthly-\(monthStamp(Date()))",
+                               title: String(localized: "Monthly cost budget"))
+            }
         }
+    }
+
+    /// 有调用但成本不可知：提示一次（每天/每月各一次），别让护栏静默失效。
+    private static func notifyCostUnknown(scope: String, title: String) {
+        let key = "costAlert.\(scope).unknown"
+        guard !AppPrefs.defaults.bool(forKey: key) else { return }
+        AppPrefs.defaults.set(true, forKey: key)
+        ProactiveNotificationStore.shared.deliver(
+            title: title,
+            body: String(localized: "Cost is unknown — add a price for this model in AI settings to enable the budget."),
+            tier: .routine)
     }
 
     private static func notifyIfNeeded(level: Level, spent: Double, budget: Double,

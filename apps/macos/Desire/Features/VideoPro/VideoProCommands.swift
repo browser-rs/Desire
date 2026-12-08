@@ -200,6 +200,8 @@ enum VideoProCommands {
                 return try markerOp(body, store: store)
             case "ripple":
                 return try rippleOp(body, store: store)
+            case "smartcut":
+                return try smartCutOp(body, store: store)
             case "roll":
                 return try rollOp(body, store: store)
             case "slip":
@@ -487,7 +489,7 @@ enum VideoProCommands {
     static let actionNames: [String] = [
         "state", "new", "addmedia", "addclip", "addtext", "split", "trim", "move",
         "delete", "select", "setclip", "envelope", "keyframe", "color", "frame",
-        "titlestyle", "audionorm", "duck", "speedramp", "marker", "ripple",
+        "titlestyle", "audionorm", "duck", "speedramp", "marker", "ripple", "smartcut",
         "roll", "slip", "proxy", "exportpreset", "exportqueue", "transition",
         "track", "play", "zoom", "undo", "export", "addsubtitles", "exportsubtitles",
         "subtitles",
@@ -1256,6 +1258,70 @@ enum VideoProCommands {
     }
 
     /// 精剪（v0.8.89）：ripple {op: delete|trim, id, duration?}。
+    /// 智能剪辑（v0.9.3 件 5-1）：按字幕轨（text clips）或显式 ranges 计算
+    /// 保留/删除区间；`mode=preview` 只看，`apply` 走 store（整次一个 undo 步）。
+    private static func smartCutOp(_ body: [String: Any],
+                                   store: VideoEditorStore) throws -> [String: Any] {
+        guard let clipID = Self.uuid(body["clip"]) else {
+            return ["error": "smartcut needs clip (uuid)"]
+        }
+        guard let (_, clip) = TimelineCore.clip(store.project, withID: clipID) else {
+            return ["error": "clip not found"]
+        }
+        let options = SmartCutCore.Options(
+            leadIn: Self.number(body["leadIn"]) ?? 0.12,
+            leadOut: Self.number(body["leadOut"]) ?? 0.12,
+            minKeep: Self.number(body["minKeep"]) ?? 0.4,
+            minSilence: Self.number(body["minSilence"]) ?? 0.35,
+            mergeGap: Self.number(body["mergeGap"]) ?? 0.25)
+        var speech: [ClosedRange<Double>] = []
+        if let raw = body["ranges"] as? [[String: Any]] {
+            speech = raw.compactMap { item in
+                guard let start = Self.number(item["start"]),
+                      let end = Self.number(item["end"]), end > start else { return nil }
+                return start...end
+            }
+        } else if let raw = body["ranges"] as? [[Double]] {
+            speech = raw.compactMap { pair in
+                guard pair.count == 2, pair[1] > pair[0] else { return nil }
+                return pair[0]...pair[1]
+            }
+        }
+        if speech.isEmpty {
+            // 默认：与目标片段重叠的字幕轨（text）片段就是说话区间。
+            let textTrack = store.project.tracks.first(where: { $0.kind == .text })
+            speech = (textTrack?.clips ?? []).compactMap { cue in
+                let start = max(cue.start, clip.start)
+                let end = min(cue.end, clip.end)
+                return end - start > 0.01 ? start...end : nil
+            }
+        }
+        guard !speech.isEmpty else {
+            return ["error": "No speech ranges found — transcribe the clip first (subtitles on the text track) or pass ranges"]
+        }
+        let plan = SmartCutCore.plan(speech: speech,
+                                     clip: clip.start...clip.end, options: options)
+        guard plan.hasSpeech, !plan.deletions.isEmpty else {
+            return ["error": "Nothing to cut — no silence gap reaches minSilence"]
+        }
+        let mode = (body["mode"] as? String)?.lowercased() ?? "apply"
+        let deletions = plan.deletions.map {
+            ["start": $0.lowerBound, "end": $0.upperBound]
+        }
+        if mode == "preview" {
+            return ["ok": true, "mode": "preview", "cuts": plan.deletions.count,
+                    "saved": plan.savedDuration, "deletions": deletions,
+                    "keeps": plan.keeps.map { ["start": $0.lowerBound, "end": $0.upperBound] }]
+        }
+        guard mode == "apply" else { return ["error": "mode must be preview|apply"] }
+        guard let result = store.smartCut(clipID: clipID, deletions: plan.deletions) else {
+            return ["error": "Smart cut failed (clip too short or layout changed)"]
+        }
+        return ["ok": true, "mode": "apply", "cuts": result.cuts,
+                "saved": result.saved, "deletions": deletions,
+                "duration": TimelineCore.projectDuration(store.project)]
+    }
+
     private static func rippleOp(_ body: [String: Any],
                                  store: VideoEditorStore) throws -> [String: Any] {
         guard let id = Self.uuid(body["id"]) else {

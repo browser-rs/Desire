@@ -198,6 +198,10 @@ def main():
         section_transitions()
         close_created_tabs()
         return report()
+    if SECTION == "smartcut":
+        section_smartcut()
+        close_created_tabs()
+        return report()
     if SECTION == "freeze_reverse":
         section_freeze_reverse()
         close_created_tabs()
@@ -2070,6 +2074,62 @@ def luma_at(path, t):
                           "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True).stdout
     return sum(out) / len(out) if out else -1
 
+
+def section_smartcut():
+    # 文本驱动智能剪辑（v0.9.3 件 5-1）：字幕轨当说话区间，preview 只看，
+    # apply 删除静音并 ripple 字幕轨，undo 一步恢复。
+    edit(action="new")
+    edit(action="addclip", path=os.path.join(TMP, "a.mp4"))
+    s = state()
+    clip = next((c for c in s["clips"] if c.get("kind") == "video"), None)
+    check("smartcut：有视频片段", clip is not None, s.get("clips"))
+    if not clip:
+        return
+    edit(action="addtext", text="第一段", at=0.3, duration=0.7)
+    edit(action="addtext", text="第二段", at=1.8, duration=0.8)
+    before = state()
+    dur_before = before.get("duration", 0)
+    cue_before = next((c for c in before["clips"] if c.get("text") == "第二段"), None)
+    check("smartcut：字幕就位", cue_before is not None, before.get("clips"))
+
+    preview = edit(action="smartcut", clip=clip["id"], mode="preview")
+    check("smartcut：preview 成功", preview.get("ok") is True, preview)
+    check("smartcut：preview 有删除段", (preview.get("cuts") or 0) >= 1, preview)
+    check("smartcut：preview 不动物料",
+          abs(state().get("duration", 0) - dur_before) < 1e-6, state().get("duration"))
+
+    applied = edit(action="smartcut", clip=clip["id"], mode="apply")
+    check("smartcut：apply 成功", applied.get("ok") is True, applied)
+    after = state()
+    check("smartcut：时长变短", after.get("duration", 0) < dur_before - 0.2,
+          (dur_before, after.get("duration")))
+    cue_after = next((c for c in after["clips"] if c.get("text") == "第二段"), None)
+    check("smartcut：字幕跟随左移",
+          cue_after is not None and cue_before is not None
+          and cue_after.get("start", 99) < cue_before.get("start", 0) - 0.05,
+          (cue_before and cue_before.get("start"), cue_after and cue_after.get("start")))
+
+    edit(action="undo")
+    restored = state()
+    check("smartcut：undo 恢复时长",
+          abs(restored.get("duration", 0) - dur_before) < 1e-6,
+          (dur_before, restored.get("duration")))
+    cue_restored = next((c for c in restored["clips"] if c.get("text") == "第二段"), None)
+    check("smartcut：undo 恢复字幕位置",
+          cue_restored is not None and cue_before is not None
+          and abs(cue_restored.get("start", 0) - cue_before.get("start", 0)) < 1e-6,
+          (cue_before and cue_before.get("start"), cue_restored and cue_restored.get("start")))
+
+    # 无字幕 → 明确报错（不删光、不静默）。
+    edit(action="new")
+    edit(action="addclip", path=os.path.join(TMP, "a.mp4"))
+    bare = next((c for c in state()["clips"] if c.get("kind") == "video"), None)
+    if bare:
+        failed = edit(action="smartcut", clip=bare["id"], mode="preview")
+        check("smartcut：无语音明确报错",
+              "error" in failed and "speech" in str(failed.get("error", "")).lower(), failed)
+    else:
+        check("smartcut：无字幕工程可见", False)
 
 def section_freeze_reverse():
     """定格 · 倒放 · 缓动扩展（v0.8.90）：亮度斜坡素材 bright.mp4（0→255/3s）。"""

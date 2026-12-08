@@ -1608,6 +1608,10 @@ private struct TimelineClipView: View {
             if track.kind == .video, clip.sourceURL != nil {
                 Button(String(localized: "Detach Audio")) { store.detachAudio(of: clip.id) }
             }
+            if track.kind == .video {
+                Button(String(localized: "Smart Cut (subtitles)")) { smartCut(clip) }
+                    .help(String(localized: "Delete silence gaps around the subtitle cues and ripple every track (one undo step)"))
+            }
             Button(track.kind == .video
                    ? String(localized: "Cross Dissolve")
                    : String(localized: "Toggle Mute")) {
@@ -1633,6 +1637,46 @@ private struct TimelineClipView: View {
             }
         }
         .gesture(moveGesture)
+    }
+
+    /// 智能剪辑（v0.9.3 件 5-1）：字幕轨当说话区间 → 确认 → 删静音 + 全轨 ripple。
+    private func smartCut(_ clip: TimelineCore.Clip) {
+        let textTrack = store.project.tracks.first(where: { $0.kind == .text })
+        let speech: [ClosedRange<Double>] = (textTrack?.clips ?? []).compactMap { cue in
+            let start = max(cue.start, clip.start)
+            let end = min(cue.end, clip.end)
+            return end - start > 0.01 ? start...end : nil
+        }
+        guard !speech.isEmpty else {
+            let alert = NSAlert()
+            alert.messageText = String(localized: "Smart Cut needs subtitle cues")
+            alert.informativeText = String(localized: "Transcribe the clip first (the subtitle cues on the text track define what to keep), or call the smartcut command with ranges.")
+            alert.runModal()
+            return
+        }
+        let plan = SmartCutCore.plan(speech: speech, clip: clip.start...clip.end)
+        guard plan.hasSpeech, !plan.deletions.isEmpty else {
+            let alert = NSAlert()
+            alert.messageText = String(localized: "Nothing to cut")
+            alert.informativeText = String(localized: "No silence gap reaches the threshold. Adjust minSilence/minKeep through the smartcut command if you need a more aggressive cut.")
+            alert.runModal()
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Smart Cut")
+        alert.informativeText = String(format: String(localized: "Remove %lld silence gap(s) and save %.1f s? Subtitle and audio clips on other tracks shift with the cut."),
+                                       plan.deletions.count, plan.savedDuration)
+        alert.addButton(withTitle: String(localized: "Cut"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard let result = store.smartCut(clipID: clip.id, deletions: plan.deletions) else {
+            let failure = NSAlert()
+            failure.messageText = String(localized: "Smart Cut failed")
+            failure.informativeText = String(localized: "The clip was too short or the timeline changed. Nothing was modified.")
+            failure.runModal()
+            return
+        }
+        _ = result
     }
 
     private func trimHandle(direction: CGFloat) -> some View {

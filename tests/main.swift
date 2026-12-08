@@ -4542,6 +4542,94 @@ func testXLSXWriter() {
 
 testXLSXWriter()
 
+func testSmartCut() {
+    // 计划层：默认参数下头/段间/尾静音都删，保留段前后各留 0.12s。
+    let plan = SmartCutCore.plan(speech: [2...4, 6...10, 12...13.5], clip: 0...30)
+    check("smartcut：有语音", plan.hasSpeech)
+    eq("smartcut：删除段数", plan.deletions.count, 4)
+    if let head = plan.deletions.first, let keep = plan.keeps.first {
+        check("smartcut：头删 0..1.88", abs(head.lowerBound - 0) < 1e-6
+              && abs(head.upperBound - 1.88) < 1e-6)
+        check("smartcut：首保留起点", abs(keep.lowerBound - 1.88) < 1e-6)
+    } else {
+        check("smartcut：头删存在", false)
+    }
+    check("smartcut：节省时长", abs(plan.savedDuration - 21.78) < 1e-6)
+
+    // 短于 minSilence 的停顿不切。
+    let shortGap = SmartCutCore.plan(speech: [0...2, 2.2...4], clip: 0...4,
+                                     options: .init(mergeGap: 0.1))
+    check("smartcut：短停顿不切", shortGap.hasSpeech && shortGap.deletions.isEmpty)
+
+    // 短于 minKeep 的语音段被丢弃 → 无语音（调用方报错，不删光）。
+    let tiny = SmartCutCore.plan(speech: [5...5.2], clip: 0...10,
+                                 options: .init(minKeep: 0.6))
+    check("smartcut：过短语音丢弃", !tiny.hasSpeech && tiny.deletions.isEmpty)
+
+    // 贴片头的语音不产生越界删除。
+    let edges = SmartCutCore.plan(speech: [0...2, 8...10], clip: 0...10)
+    eq("smartcut：贴边只剩段间删除", edges.deletions.count, 1)
+    check("smartcut：删除区间不越界", edges.deletions.allSatisfy {
+        $0.lowerBound >= -1e-6 && $0.upperBound <= 10 + 1e-6
+    })
+
+    // 工程层：中间删除 2..4 → 左 0..2 + 右 2..8（入点 4），总时长 8。
+    var project = TimelineCore.Project()
+    let track = project.tracks.first { $0.kind == .video }!
+    let clip = TimelineCore.Clip(start: 0, duration: 10,
+                                 sourceURL: URL(fileURLWithPath: "/tmp/a.mp4"), label: "a")
+    if let updated = TimelineCore.upsertClip(project, trackID: track.id, clip: clip) {
+        project = updated
+    }
+    guard let middle = TimelineCore.smartCutDelete(project, clipID: clip.id, range: 2...4) else {
+        check("smartcut：中间删除成功", false)
+        return
+    }
+    let middleClips = middle.tracks.first { $0.id == track.id }?.clips ?? []
+    eq("smartcut：中间删除段数", middleClips.count, 2)
+    check("smartcut：左段 0..2", abs((middleClips.first?.duration ?? -1) - 2) < 1e-6)
+    check("smartcut：右段起点 2", abs((middleClips.last?.start ?? -1) - 2) < 1e-6)
+    check("smartcut：右段入点 4", abs((middleClips.last?.sourceStart ?? -1) - 4) < 1e-6)
+    check("smartcut：总时长 8", abs(TimelineCore.projectDuration(middle) - 8) < 1e-6)
+
+    // 其他轨道跟随 ripple：字幕 5..6 在删除 2..4 后应左移到 3..4。
+    var withText = project
+    if let textTrack = withText.tracks.first(where: { $0.kind == .text }) {
+        let cue = TimelineCore.Clip(start: 5, duration: 1, label: "cue", text: "hello")
+        if let updated = TimelineCore.upsertClip(withText, trackID: textTrack.id, clip: cue) {
+            withText = updated
+        }
+        if let shifted = TimelineCore.smartCutDelete(withText, clipID: clip.id, range: 2...4) {
+            let cues = shifted.tracks.first { $0.id == textTrack.id }?.clips ?? []
+            eq("smartcut：字幕轨跟随左移", cues.count, 1)
+            check("smartcut：字幕新起点 3", abs((cues.first?.start ?? -1) - 3) < 1e-6)
+        } else {
+            check("smartcut：字幕轨 ripple 成功", false)
+        }
+    }
+
+    // 头删除 0..2 → 单段 0..8，入点 2。
+    guard let headCut = TimelineCore.smartCutDelete(project, clipID: clip.id, range: 0...2) else {
+        check("smartcut：头删除成功", false)
+        return
+    }
+    let headClips = headCut.tracks.first { $0.id == track.id }?.clips ?? []
+    eq("smartcut：头删除段数", headClips.count, 1)
+    check("smartcut：头删除入点 2", abs((headClips.first?.sourceStart ?? -1) - 2) < 1e-6)
+    check("smartcut：头删除时长 8", abs((headClips.first?.duration ?? -1) - 8) < 1e-6)
+
+    // 尾删除 8..10 → 单段 0..8。
+    guard let tailCut = TimelineCore.smartCutDelete(project, clipID: clip.id, range: 8...10) else {
+        check("smartcut：尾删除成功", false)
+        return
+    }
+    let tailClips = tailCut.tracks.first { $0.id == track.id }?.clips ?? []
+    eq("smartcut：尾删除段数", tailClips.count, 1)
+    check("smartcut：尾删除时长 8", abs((tailClips.first?.duration ?? -1) - 8) < 1e-6)
+}
+
+testSmartCut()
+
 func testArtifactPaths() {
     let receipt = "pdf → md (123 chars) → /Users/ming/work/report.md\nAlso wrote /tmp/x.temp.pdf"
     let paths = ArtifactPaths.paths(in: receipt)

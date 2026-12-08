@@ -969,6 +969,104 @@ nonisolated enum TimelineCore {
         return updated
     }
 
+    /// 从任意轨道移除一个时间线区间（`exceptTrackID` 不动）：区间后的片段
+    /// 左移、区间内的片段裁掉或拆开。智能剪辑用它让字幕/音频轨跟随视频 ripple。
+    static func removeTimelineRange(_ project: Project, range: ClosedRange<Double>,
+                                    exceptTrackID: UUID?) -> Project {
+        let a = range.lowerBound
+        let b = range.upperBound
+        guard b > a else { return project }
+        let epsilon = 1e-6
+        var updated = project
+        for ti in updated.tracks.indices where updated.tracks[ti].id != exceptTrackID {
+            var out: [Clip] = []
+            for clip in updated.tracks[ti].clips {
+                let start = clip.start
+                let end = clip.end
+                if end <= a + epsilon { out.append(clip); continue }
+                if start >= b - epsilon {
+                    var shifted = clip
+                    shifted.start = max(0, start - (b - a))
+                    out.append(shifted)
+                    continue
+                }
+                if start >= a - epsilon && end <= b + epsilon { continue }
+                if start < a - epsilon && end > b + epsilon {
+                    // 跨删除区：左段保留，右段接到 a（源内入点跳过删除时长）。
+                    var left = clip
+                    left.duration = a - start
+                    left.keyframes = rebased(left.keyframes, by: 0, duration: left.duration)
+                    out.append(left)
+                    var right = clip
+                    right.id = UUID()
+                    right.start = a
+                    right.sourceStart = clip.sourceStart + (b - start)
+                    right.duration = end - b
+                    right.keyframes = rebased(clip.keyframes, by: b - start,
+                                              duration: right.duration)
+                    out.append(right)
+                    continue
+                }
+                if start < a - epsilon {
+                    var trimmed = clip
+                    trimmed.duration = a - start
+                    trimmed.keyframes = rebased(trimmed.keyframes, by: 0,
+                                                duration: trimmed.duration)
+                    out.append(trimmed)
+                    continue
+                }
+                // 起点在删除区内、尾部在区间后：左端收到 a，源内入点跳过删除段。
+                var shifted = clip
+                let delta = b - start
+                shifted.start = a
+                shifted.sourceStart = clip.sourceStart + delta
+                shifted.duration = end - b
+                shifted.keyframes = rebased(clip.keyframes, by: delta,
+                                            duration: shifted.duration)
+                out.append(shifted)
+            }
+            updated.tracks[ti].clips = out.sorted { $0.start < $1.start }
+        }
+        return updated
+    }
+
+    /// 智能剪辑的单段删除（v0.9.3 件 5-1）：把 `range` 从指定片段上切掉并
+    /// ripple。头段 / 尾段 / 中间段三种情况都走 split + rippleDelete；
+    /// 区间贴边不足一个最短片段、或拆分失败返回 nil。
+    static func smartCutDelete(_ project: Project, clipID: UUID,
+                               range: ClosedRange<Double>) -> Project? {
+        guard let (track, clip) = clip(project, withID: clipID) else { return nil }
+        let a = range.lowerBound
+        let b = range.upperBound
+        guard b - a > minClipDuration else { return nil }
+        let epsilon = 1e-6
+        if a <= clip.start + epsilon {
+            // 头：切掉 [clip.start, b]（左段 = 原 id），ripple 后右段顶到片头。
+            guard b < clip.end - minClipDuration,
+                  let split = splitClip(project, clipID: clipID, at: b),
+                  let ripped = rippleDelete(split, clipID: clipID) else { return nil }
+            return removeTimelineRange(ripped, range: range, exceptTrackID: track.id)
+        }
+        if b >= clip.end - epsilon {
+            // 尾：切掉 [a, clip.end]（右段是新 id）。
+            guard a > clip.start + minClipDuration,
+                  let split = splitClip(project, clipID: clipID, at: a),
+                  let right = split.tracks.first(where: { $0.id == track.id })?
+                    .clips.first(where: { abs($0.start - a) < epsilon && $0.id != clipID }),
+                  let ripped = rippleDelete(split, clipID: right.id)
+            else { return nil }
+            return removeTimelineRange(ripped, range: range, exceptTrackID: track.id)
+        }
+        // 中间：先切 b 再切 a，删中间段。
+        guard let splitB = splitClip(project, clipID: clipID, at: b),
+              let splitA = splitClip(splitB, clipID: clipID, at: a),
+              let middle = splitA.tracks.first(where: { $0.id == track.id })?
+                .clips.first(where: { abs($0.start - a) < epsilon && $0.id != clipID }),
+              let ripped = rippleDelete(splitA, clipID: middle.id)
+        else { return nil }
+        return removeTimelineRange(ripped, range: range, exceptTrackID: track.id)
+    }
+
     /// 尾部裁切 + 后续同轨片段跟着位移（ripple trim）。
     static func rippleTrim(_ project: Project, clipID: UUID, newDuration: Double) -> Project? {
         guard let (track, clip) = clip(project, withID: clipID),

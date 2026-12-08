@@ -290,6 +290,31 @@ final class VideoEditorStore: ObservableObject {
         commit(next)
     }
 
+    /// 智能剪辑（v0.9.3 件 5-1）：对 clipID 依次删除多个区间（内部按
+    /// 右→左处理），整次操作只占**一个 undo 步**。返回 (删除段数, 节省秒数)；
+    /// 没有可删区间返回 nil（调用方报错，不静默）。
+    @discardableResult
+    func smartCut(clipID: UUID, deletions: [ClosedRange<Double>]) -> (cuts: Int, saved: Double)? {
+        guard TimelineCore.clip(project, withID: clipID) != nil else { return nil }
+        let ranges = deletions
+            .filter { $0.upperBound - $0.lowerBound > 0 }
+            .sorted { $0.lowerBound > $1.lowerBound }
+        var updated = project
+        var cuts = 0
+        var saved = 0.0
+        for range in ranges {
+            guard let next = TimelineCore.smartCutDelete(updated, clipID: clipID, range: range) else {
+                continue
+            }
+            updated = next
+            cuts += 1
+            saved += range.upperBound - range.lowerBound
+        }
+        guard cuts > 0 else { return nil }
+        commit(updated)
+        return (cuts, saved)
+    }
+
     var selectedClip: (TimelineCore.Track, TimelineCore.Clip)? {
         guard let selectedClipID else { return nil }
         return TimelineCore.clip(project, withID: selectedClipID)

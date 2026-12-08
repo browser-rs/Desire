@@ -38,6 +38,10 @@ struct SpreadsheetViewerView: View {
     /// 打开时的行快照（v0.9.4 件 7-2）：保存时用来保留未编辑格的公式/样式。
     @State private var originalBuffers: [Int: SpreadsheetBuffer] = [:]
     @State private var dirtySheets: Set<Int> = []
+    /// 载入上限命中（v0.9.5）：xlsx 保存按格补丁会保留未载入部分；CSV/TSV
+    /// 没有原 XML 可保，保存会被阻止，避免把 5000 行后的内容写没。
+    @State private var rowCapHit = false
+    @State private var columnCapHit = false
     /// 选区（v0.8.14 融合）：锚点格 + ⇧点扩展的终点（nil = 单格选区）。
     @State private var selectionAnchor: SpreadsheetBuffer.CellRef?
     @State private var selectionEnd: SpreadsheetBuffer.CellRef?
@@ -84,6 +88,9 @@ struct SpreadsheetViewerView: View {
         .onChange(of: fileURL) { _, _ in
             sheetBuffers = [:]
             dirtySheets = []
+            originalBuffers = [:]
+            rowCapHit = false
+            columnCapHit = false
             activeSheetIndex = 1
             hasUnsavedChanges = false
             load()
@@ -128,6 +135,8 @@ struct SpreadsheetViewerView: View {
                 buffer = loaded
                 sheetBuffers[activeSheetIndex] = loaded
                 originalBuffers[activeSheetIndex] = loaded
+                rowCapHit = sheet.rows.count >= 5_000
+                columnCapHit = (sheet.rows.first?.count ?? 0) >= 100
                 canUndo = false
                 canRedo = false
                 selectionAnchor = nil
@@ -143,6 +152,12 @@ struct SpreadsheetViewerView: View {
         guard let buffer else { return }
         sheetBuffers[activeSheetIndex] = buffer
         let ext = fileURL.pathExtension.lowercased()
+        // CSV/TSV 没有原始 XML 可做"只改编辑格"的补丁；超过查看上限时整表
+        // 重写会把未载入的行/列写没。xlsx 走按格补丁，未载入部分原样保留。
+        if !isXLSX, rowCapHit || columnCapHit {
+            flash(String(localized: "This table is larger than the editable view; saving is blocked to avoid data loss."))
+            return
+        }
         do {
             let fm = FileManager.default
             if fm.fileExists(atPath: fileURL.path) {
@@ -719,6 +734,14 @@ struct SpreadsheetViewerView: View {
             if let buffer {
                 Text("\(buffer.rowCount - 1) rows × \(buffer.columnCount) cols")
                     .font(.system(size: 10, design: .monospaced))
+                if rowCapHit || columnCapHit {
+                    Text(isXLSX
+                         ? String(localized: "Showing the first rows/columns; the rest is preserved on save")
+                         : String(localized: "Showing the first rows/columns; editing is read-only for this file"))
+                        .font(.system(size: 10))
+                        .foregroundStyle(.orange)
+                        .lineLimit(1)
+                }
             }
             Spacer()
             if let statusNote {

@@ -2612,3 +2612,13 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   alignment: .leading)` 且行 VStack 用 `.leading`，否则短簇/末行各自居中，
   簇标签与列会左右跳（用户报"布局混乱"）。图标圆/字号随 hubScale 缩放。
 
+
+## v0.9.5 增补（2026-12-09）
+
+- **xlsx 写回按格补丁，绝不按"已载入行"重建整表**：`SpreadsheetXLSXWriter.patchSheetXML`
+  在 `originalRows != nil` 时只替换与基线不同的 `<c>`，未编辑的 `<row>`/`<c>`
+  （公式、样式、共享字符串、行高）原样保留；查看器只载入 5000 行也不会丢后面的行。
+  `originalRows == nil` 是显式"行数组完整"的旧契约（全表重建），别把查看器/Agent
+  路径改成 nil。CSV/TSV 没有原 XML 可保，超过查看上限时保存必须继续被阻止。
+  `editDocument` 的 `.xlsx` 现在可用 `sheet`（1-based 序号或名称）选表，写回调用
+  `SpreadsheetXLSXWriter.update(index:)`；新增行/列要同步 `<dimension>`。

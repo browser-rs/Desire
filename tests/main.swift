@@ -4623,6 +4623,40 @@ func testXLSXWriter() {
     check("xlsx 公式：无 calcPr 时插入",
           SpreadsheetXLSXWriter.workbookXMLWithRecalc("<workbook><sheets/></workbook>")
               .contains("<calcPr fullCalcOnLoad=\"1\"/>"))
+
+    // v0.9.5：按格补丁不得重建成"已载入的行"——截断缓冲外（5000 行后）的
+    // 行、公式与样式必须原样保留；新增行/单元格才插入。
+    let large = """
+    <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>\
+    <row r="1" ht="20"><c r="A1"><v>1</v></c><c r="B1" s="3"><f>SUM(A1:A3)</f><v>6</v></c></row>\
+    <row r="2"><c r="A2" s="1"><v>2</v></c></row>\
+    <row r="6000"><c r="A6000" s="2"><f>A2*2</f><v>4</v></c><c r="B6000" t="s"><v>7</v></c></row>\
+    </sheetData></worksheet>
+    """
+    let partial = SpreadsheetXLSXWriter.patchSheetXML(
+        original: large,
+        rows: [["9", "6"], ["2"]],                  // 只载入前两行（查看器上限）
+        originalRows: [["1", "6"], ["2"]])
+    check("xlsx 保真：只改 A1", partial.contains("<c r=\"A1\"><v>9</v></c>"))
+    check("xlsx 保真：未载入的第 6000 行原样保留",
+          partial.contains("<row r=\"6000\"><c r=\"A6000\" s=\"2\"><f>A2*2</f><v>4</v></c><c r=\"B6000\" t=\"s\"><v>7</v></c></row>"))
+    check("xlsx 保真：原公式与样式未被截断",
+          partial.contains("<c r=\"B1\" s=\"3\"><f>SUM(A1:A3)</f><v>6</v></c>"))
+    check("xlsx 保真：无改动时原样返回",
+          SpreadsheetXLSXWriter.patchSheetXML(original: large,
+                                              rows: [["1", "6"], ["2"]],
+                                              originalRows: [["1", "6"], ["2"]]) == large)
+    let extended = SpreadsheetXLSXWriter.patchSheetXML(
+        original: large,
+        rows: [["1", "6"], ["2"], [], ["new"]],
+        originalRows: [["1", "6"], ["2"]])
+    check("xlsx 保真：新增第 4 行", extended.contains("<row r=\"4\"><c r=\"A4\" t=\"inlineStr\"><is><t xml:space=\"preserve\">new</t></is></c></row>"))
+    let cleared = SpreadsheetXLSXWriter.patchSheetXML(
+        original: large,
+        rows: [["1", "6"], [""]],
+        originalRows: [["1", "6"], ["2"]])
+    check("xlsx 保真：清空保留原样式", cleared.contains("<c r=\"A2\" s=\"1\"/>"))
 }
 
 func testDocxParagraphCore() {

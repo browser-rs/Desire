@@ -1875,9 +1875,10 @@ extension BrowserToolProvider {
     )),
     AgentToolDef(type: "function", function: AgentToolFunctionDef(
         name: "editDocument",
-        description: "Edit a document in place: .docx paragraphs (1-based paragraph index, plain text — the first run's formatting is kept; content controls, fields and tracked changes are skipped), or cells of a local .csv/.tsv/.xlsx file (A1-style refs; for .xlsx the FIRST worksheet is edited at value level and untouched formulas/styles are preserved). Writes a .bak snapshot before saving.",
+        description: "Edit a document in place: .docx paragraphs (1-based paragraph index, plain text — the first run's formatting is kept; content controls, fields and tracked changes are skipped), or cells of a local .csv/.tsv/.xlsx file (A1-style refs; for .xlsx pick the worksheet with sheet (1-based index or name), default the first; untouched formulas/styles and rows outside the edited area are preserved). Writes a .bak snapshot before saving.",
         parameters: AgentJSONSchema(type: "object", properties: [
             "path": AgentJSONSchemaValue(type: "string", description: "File path (workspace-relative or absolute within the whitelist)"),
+            "sheet": AgentJSONSchemaValue(type: "number", description: ".xlsx worksheet (1-based index; name also accepted), default 1"),
             "edits": AgentJSONSchemaValue(type: "array", description: "Cell edits (csv/tsv/xlsx) or paragraph edits (docx)", items: JSONSchemaItemBox(value: AgentJSONSchemaValue(type: "object", properties: [
                 "cell": AgentJSONSchemaValue(type: "string", description: "A1-style cell reference, e.g. B3 (csv/tsv/xlsx)"),
                 "paragraph": AgentJSONSchemaValue(type: "number", description: "1-based paragraph index from readDocument's paragraph list (docx)"),

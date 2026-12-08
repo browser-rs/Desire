@@ -4452,15 +4452,33 @@ extension BrowserToolProvider {
                 guard BrowsingActions.tableExtensions.contains(ext) else {
                     return Self.fail("\(ext) is read-only for editDocument (writable: .docx paragraphs, .csv/.tsv/.xlsx cells)")
                 }
-                // v0.9.3：.xlsx 也支持值级单元格编辑（第一个工作表）；
+                // v0.9.3：.xlsx 值级单元格编辑；v0.9.5：可选工作表（序号或名称），
                 // 只替换该表 XML，其余工作表/公式/样式原样保留。
                 let isXLSX = ext == "xlsx"
+                let sheetIndex: Int = {
+                    if !isXLSX { return 1 }
+                    if let index = args["sheet"] as? Int { return max(1, index) }
+                    if let raw = args["sheet"] as? String {
+                        if let index = Int(raw) { return max(1, index) }
+                        if let match = SpreadsheetReader.sheetList(of: fileURL)
+                            .first(where: { $0.name == raw }) {
+                            return match.index
+                        }
+                    }
+                    return 1
+                }()
                 let sheet: SpreadsheetReader.Sheet? = isXLSX
-                    ? SpreadsheetReader.readXLSX(from: fileURL, sheetIndex: 1,
+                    ? SpreadsheetReader.readXLSX(from: fileURL, sheetIndex: sheetIndex,
                                                  maxRows: 100_000, maxCols: 500)
                     : SpreadsheetReader.readCSV(from: fileURL, maxRows: 100_000, maxCols: 500)
                 guard let sheet else {
                     return Self.fail("Could not read \(fileURL.lastPathComponent)")
+                }
+                if isXLSX {
+                    let names = SpreadsheetReader.sheetList(of: fileURL)
+                    guard names.indices.contains(sheetIndex - 1) else {
+                        return Self.fail("No worksheet \(sheetIndex) — available: \(names.map(\.name).joined(separator: ", "))")
+                    }
                 }
                 let originalRows = sheet.rows
                 var buffer = SpreadsheetBuffer(rows: sheet.rows)
@@ -4490,7 +4508,7 @@ extension BrowserToolProvider {
                     if isXLSX {
                         guard SpreadsheetXLSXWriter.update(
                             file: fileURL,
-                            sheets: [(index: 1, rows: buffer.rows,
+                            sheets: [(index: sheetIndex, rows: buffer.rows,
                                       originalRows: originalRows)]) else {
                             return Self.fail("Could not update this workbook in place (unknown layout) — export to CSV first")
                         }
@@ -4503,7 +4521,8 @@ extension BrowserToolProvider {
                 } catch {
                     return Self.fail("write failed: \(error.localizedDescription)")
                 }
-                return "Edited \(applied) cell(s) in \(fileURL.lastPathComponent) (.bak snapshot saved). Invalid cells skipped: \(failures.count)"
+                let sheetNote = isXLSX ? " [sheet \(sheetIndex): \(sheet.name)]" : ""
+                return "Edited \(applied) cell(s) in \(fileURL.lastPathComponent)\(sheetNote) (.bak snapshot saved). Invalid cells skipped: \(failures.count)"
             }
 
         case "readSpreadsheet":

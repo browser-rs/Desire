@@ -155,18 +155,38 @@ nonisolated enum SpreadsheetXLSXWriter {
         write(sheets: [(name: sheetName, rows: rows)], to: url)
     }
 
-    /// 编辑表的值级补丁（v0.9.4 件 7-2）：未编辑的单元格保留原始 XML
-    /// （公式 `<f>`、样式 `s`、共享字符串索引都不动），编辑过的格写成字面值。
-    /// `originalRows` = 打开时读到的行（用于判断"这格没变"）；nil = 全部当编辑过
-    /// （旧行为）。row 级属性（高度/自定义格式）原样保留。
+    /// 编辑表的值级补丁（v0.9.4 件 7-2；v0.9.5 按格更新）：
+    /// `originalRows == nil` 走旧的全表重建（调用方声明行数组完整）；否则
+    /// **只改与基线不同的单元格**，原 `<row>` 块、未编辑格的 `<f>`/样式/
+    /// 共享字符串原样保留——查看器只载入 5000 行时，后面的行不会再被丢掉。
     nonisolated static func patchSheetXML(original: String,
                                           rows: [[String]],
                                           originalRows: [[String]]?) -> String {
+        guard let originalRows else {
+            return legacyRebuildSheetXML(original: original, rows: rows)
+        }
+        var changes: [Int: [Int: String]] = [:]
+        for (r, row) in rows.enumerated() {
+            for (c, field) in row.enumerated() {
+                let old = r < originalRows.count && c < originalRows[r].count
+                    ? originalRows[r][c] : ""
+                if old != field {
+                    changes[r + 1, default: [:]][c + 1] = field
+                }
+            }
+        }
+        guard !changes.isEmpty else { return original }
+        return applyCellChanges(original: original, changes: changes)
+    }
+
+    /// 旧行为：把 rows 当作完整表重建 `<sheetData>`（`originalRows == nil`
+    /// 的显式调用约定；查看器/Agent 都传基线，不走这里）。
+    private nonisolated static func legacyRebuildSheetXML(original: String,
+                                                          rows: [[String]]) -> String {
         func regex(_ pattern: String) -> NSRegularExpression? {
             try? NSRegularExpression(pattern: pattern,
                                      options: [.dotMatchesLineSeparators])
         }
-        // 原单元格：attrs + 完整 XML。
         var originalCells: [String: String] = [:]
         if let cellRegex = regex(#"<c\b([^>]*?)(?:/>|>(.*?)</c>)"#) {
             let ns = original as NSString
@@ -181,7 +201,6 @@ nonisolated enum SpreadsheetXLSXWriter {
                 originalCells[ref] = ns.substring(with: match.range)
             }
         }
-        // 原 row 属性（保留 r 之外的 ht/customHeight 等）。
         var rowAttrs: [Int: String] = [:]
         if let rowRegex = regex(#"<row\b([^>]*?)>"#) {
             let ns = original as NSString
@@ -203,12 +222,7 @@ nonisolated enum SpreadsheetXLSXWriter {
             var cells = ""
             for (c, field) in row.enumerated() {
                 let ref = cellRef(row: rowNumber, col: c + 1)
-                let old = originalRows.flatMap { rows in
-                    r < rows.count && c < rows[r].count ? rows[r][c] : nil
-                }
-                if old == field, let kept = originalCells[ref] {
-                    cells += kept
-                } else if let number = numericValue(field) {
+                if let number = numericValue(field) {
                     cells += "<c r=\"\(ref)\"><v>\(number)</v></c>"
                 } else {
                     cells += "<c r=\"\(ref)\" t=\"inlineStr\"><is><t xml:space=\"preserve\">\(escapeXML(field))</t></is></c>"
@@ -228,7 +242,166 @@ nonisolated enum SpreadsheetXLSXWriter {
         return ns.replacingCharacters(in: match.range, with: replacement)
     }
 
-    /// workbook.xml 设 fullCalcOnLoad="1"（v0.9.4 件 7-2）：编辑格写的是字面值，
+    /// 只改指定单元格：未编辑的行保持原 XML 块；被改的行走"原 cell XML +
+    /// 变更"重建；新增行按行号插入。`changes[row][col] = 新值`（row/col 1-based）。
+    private nonisolated static func applyCellChanges(
+        original: String, changes: [Int: [Int: String]]
+    ) -> String {
+        func regex(_ pattern: String) -> NSRegularExpression? {
+            try? NSRegularExpression(pattern: pattern,
+                                     options: [.dotMatchesLineSeparators])
+        }
+        let ns = original as NSString
+        let fullRange = NSRange(location: 0, length: ns.length)
+        guard let dataRegex = regex(#"(<sheetData\s*/>|<sheetData[^>]*>)(.*?)(</sheetData>)"#),
+              let dataMatch = dataRegex.firstMatch(in: original, range: fullRange),
+              let rowRegex = regex(#"<row\b([^>]*?)(?:/>|>(.*?)</row>)"#)
+        else { return original }
+        let open = ns.substring(with: dataMatch.range(at: 1))
+            .replacingOccurrences(of: "/>", with: ">")
+        let inner = ns.substring(with: dataMatch.range(at: 2))
+
+        struct RowBlock {
+            var number: Int
+            var attrs: String
+            var xml: String
+            var inner: String
+        }
+        var rows: [RowBlock] = []
+        let innerNS = inner as NSString
+        for match in rowRegex.matches(in: inner, range: NSRange(location: 0, length: innerNS.length)) {
+            let attrs = innerNS.substring(with: match.range(at: 1))
+            guard let rRange = attrs.range(of: #"\br="([0-9]+)""#,
+                                           options: .regularExpression) else { continue }
+            let number = Int(attrs[rRange]
+                .replacingOccurrences(of: "r=\"", with: "")
+                .replacingOccurrences(of: "\"", with: "")) ?? 0
+            guard number > 0 else { continue }
+            let innerXML = match.range(at: 2).location == NSNotFound ? ""
+                : innerNS.substring(with: match.range(at: 2))
+            rows.append(RowBlock(number: number, attrs: attrs,
+                                 xml: innerNS.substring(with: match.range),
+                                 inner: innerXML))
+        }
+
+        var existing = Dictionary(uniqueKeysWithValues: rows.map { ($0.number, $0) })
+        for (rowNumber, cells) in changes {
+            if var block = existing[rowNumber] {
+                block.inner = rebuiltRowInner(block.inner, rowNumber: rowNumber,
+                                              changes: cells)
+                block.xml = "<row\(block.attrs)>\(block.inner)</row>"
+                existing[rowNumber] = block
+            } else {
+                let innerXML = rebuiltRowInner("", rowNumber: rowNumber, changes: cells)
+                existing[rowNumber] = RowBlock(number: rowNumber,
+                                               attrs: " r=\"\(rowNumber)\"",
+                                               xml: "<row r=\"\(rowNumber)\">\(innerXML)</row>",
+                                               inner: innerXML)
+            }
+        }
+        let merged = existing.values.sorted { $0.number < $1.number }
+            .map(\.xml).joined()
+        var patched = ns.replacingCharacters(in: dataMatch.range,
+                                             with: "\(open)\(merged)</sheetData>")
+        patched = expandDimension(in: patched, changes: changes)
+        return patched
+    }
+
+    private nonisolated static func rebuiltRowInner(_ inner: String, rowNumber: Int,
+                                                    changes: [Int: String]) -> String {
+        func regex(_ pattern: String) -> NSRegularExpression? {
+            try? NSRegularExpression(pattern: pattern,
+                                     options: [.dotMatchesLineSeparators])
+        }
+        var cells: [Int: String] = [:]
+        if let cellRegex = regex(#"<c\b([^>]*?)(?:/>|>(.*?)</c>)"#) {
+            let ns = inner as NSString
+            for match in cellRegex.matches(in: inner,
+                                           range: NSRange(location: 0, length: ns.length)) {
+                let attrs = ns.substring(with: match.range(at: 1))
+                guard let refRange = attrs.range(of: #"\br="([A-Z]+)([0-9]+)""#,
+                                                 options: .regularExpression) else { continue }
+                let ref = attrs[refRange]
+                    .replacingOccurrences(of: "r=\"", with: "")
+                    .replacingOccurrences(of: "\"", with: "")
+                guard let col = columnNumber(from: ref) else { continue }
+                cells[col] = ns.substring(with: match.range)
+            }
+        }
+        for (col, value) in changes {
+            let ref = cellRef(row: rowNumber, col: col)
+            if value.isEmpty {
+                if let existing = cells[col],
+                   let attrs = cellAttributes(existing), !attrs.isEmpty {
+                    cells[col] = "<c r=\"\(ref)\" \(attrs)/>"
+                } else {
+                    cells[col] = nil
+                }
+            } else {
+                let attrs = cells[col].flatMap(cellAttributes) ?? ""
+                let suffix = attrs.isEmpty ? "" : " \(attrs)"
+                if let number = numericValue(value) {
+                    cells[col] = "<c r=\"\(ref)\"\(suffix)><v>\(number)</v></c>"
+                } else {
+                    cells[col] = "<c r=\"\(ref)\"\(suffix) t=\"inlineStr\"><is><t xml:space=\"preserve\">\(escapeXML(value))</t></is></c>"
+                }
+            }
+        }
+        return cells.keys.sorted().compactMap { cells[$0] }.joined()
+    }
+
+    /// cell XML 的属性（去掉 r/t，保留样式等）；空 = 无属性。
+    private nonisolated static func cellAttributes(_ cellXML: String) -> String? {
+        guard let openEnd = cellXML.firstIndex(of: ">") else { return nil }
+        let head = String(cellXML[cellXML.startIndex..<cellXML.index(after: openEnd)])
+        guard head.hasPrefix("<c") else { return nil }
+        var attrs = String(head.dropFirst(2))
+        attrs = attrs.replacingOccurrences(of: "/>", with: "")
+            .replacingOccurrences(of: ">", with: "")
+        attrs = attrs.replacingOccurrences(of: #"\s+r="[^"]*""#,
+                                           with: "", options: .regularExpression)
+        attrs = attrs.replacingOccurrences(of: #"\s+t="[^"]*""#,
+                                           with: "", options: .regularExpression)
+        return attrs.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private nonisolated static func columnNumber(from ref: String) -> Int? {
+        var value = 0
+        for scalar in ref.uppercased().unicodeScalars {
+            guard (65...90).contains(scalar.value) else { break }
+            value = value * 26 + Int(scalar.value - 64)
+        }
+        return value > 0 ? value : nil
+    }
+
+    private nonisolated static func expandDimension(in xml: String,
+                                                    changes: [Int: [Int: String]]) -> String {
+        guard let regex = try? NSRegularExpression(pattern: #"<dimension\b[^>]*ref="([^"]+)""#),
+              let match = regex.firstMatch(in: xml,
+                                           range: NSRange(location: 0, length: (xml as NSString).length))
+        else { return xml }
+        let ns = xml as NSString
+        let current = ns.substring(with: match.range(at: 1))
+        let parts = current.split(separator: ":", maxSplits: 1).map(String.init)
+        guard let start = parts.first else { return xml }
+        let end = parts.count > 1 ? parts[1] : start
+        var maxRow = rowNumber(from: end) ?? 1
+        var maxCol = columnNumber(from: end) ?? 1
+        for (row, cells) in changes {
+            maxRow = max(maxRow, row)
+            maxCol = max(maxCol, cells.keys.max() ?? 1)
+        }
+        let expanded = "\(start):\(cellRef(row: maxRow, col: maxCol))"
+        guard expanded != current else { return xml }
+        return ns.replacingCharacters(in: match.range(at: 1), with: expanded)
+    }
+
+    private nonisolated static func rowNumber(from ref: String) -> Int? {
+        let digits = ref.drop { !$0.isNumber }
+        return Int(digits)
+    }
+
+    /// workbook.xml 设 fullCalcOnLoad="1"    /// workbook.xml 设 fullCalcOnLoad="1"（v0.9.4 件 7-2）：编辑格写的是字面值，
     /// 打开时让 Excel/LibreOffice 重算其余公式的缓存值。
     nonisolated static func workbookXMLWithRecalc(_ original: String) -> String {
         let pattern = #"<calcPr\b[^>]*?/>"#

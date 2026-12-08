@@ -3,6 +3,8 @@
 
 - **The update banner no longer rearranges the browser chrome**: it used to sit above the tab strip, pushing the tabs down and drawing its text over the traffic lights; it now appears below the tab strip (and disappears with the chrome in site fullscreen), so the tabs stay put and the window controls are never covered.
 - **The startup white block is gone for restored large windows**: a window restored from a saved 900×600-sized session to its real (large) frame could leave the web view — and its first paint — at the default content size, showing a 900×558 white rectangle in the page's top-left corner. The frame restorer now applies the saved frame immediately (the old 300 ms wait let the tab build its web view at the default size first) and nudges layout after it settles; each web view container also re-syncs its frame and the window layout when it enters the window (four short passes). Verified with a saved large-window relaunch: no default-sized patch in the first captured frame and webViewFrame == content area.
+- **Large spreadsheets no longer lose rows when saved**: the xlsx writer now patches only the cells that changed and leaves every other `<row>`/`<c>` block untouched, so editing a sheet that the viewer only loaded partially (5,000 rows / 100 columns) preserves the rows and columns beyond the view, including their formulas and styles; `editDocument` can target an `.xlsx` worksheet by 1-based index or name instead of always using the first sheet. CSV/TSV files that exceed the editable view now block Save with an explanation instead of rewriting a truncated table.
+
 
 
 ## [v0.9.4] - 2026-12-08

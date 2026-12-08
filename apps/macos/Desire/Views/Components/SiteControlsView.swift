@@ -1,4 +1,5 @@
 import SwiftUI
+import WebKit
 
 /// 站点控制中心（v0.7.21）：锁图标弹层里的"本站所有覆盖"一站式管理——
 /// 缩放 / 暗色 / 自动播放 / 页面字体 / 元素拦截，外加"清除本站覆盖"。
@@ -31,6 +32,9 @@ struct SiteControlsView: View {
     }
 
     let host: String
+    /// 当前标签的 data store（v0.9.4 件 1-1）：档案/容器/网页应用标签上清除
+    /// 本站数据必须命中自己的库；nil = 默认库。
+    var dataStore: WKWebsiteDataStore? = nil
     @ObservedObject var store: SiteSettingsStore
     /// 站点权限（v0.8.80）：位置 / 摄像头 / 麦克风 / 弹窗 / 剪贴板读取——与隐私
     /// 面板矩阵同源。面板例外：直接观察 store。
@@ -378,7 +382,7 @@ struct SiteControlsView: View {
                         .font(.system(size: 11))
                     Button("Delete") {
                         confirmingClearData = false
-                        Task { _ = await SiteDataManager.removeAll(forHost: host) }
+                        Task { _ = await SiteDataManager.removeAll(forHost: host, in: dataStore) }
                     }
                     .buttonStyle(.plain)
                     .font(.system(size: 11, weight: .medium))

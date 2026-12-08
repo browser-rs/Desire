@@ -365,6 +365,8 @@ private struct CookieManageButton: View {
 private struct SiteDataSection: View {
     @State private var records: [WKWebsiteDataRecord] = []
     @State private var isLoading = true
+    /// 存储作用域（v0.9.4 件 1-1）：默认 / 档案 / 容器 / 网页应用。
+    @State private var scope: SiteDataScope = .defaultStore
 
     var body: some View {
         SettingsSection(
@@ -373,6 +375,19 @@ private struct SiteDataSection: View {
             icon: "externaldrive"
         ) {
             VStack(spacing: 0) {
+                SettingsRow(
+                    String(localized: "Scope"),
+                    subtitle: String(localized: "Which browser store to inspect and clear")
+                ) {
+                    Picker("", selection: $scope) {
+                        ForEach(SiteDataScope.allScopes(), id: \.self) { item in
+                            Text(item.title).tag(item)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(maxWidth: 220)
+                }
+                SettingsRowDivider()
                 if isLoading {
                     HStack(spacing: 8) {
                         ProgressView().scaleEffect(0.5)
@@ -399,6 +414,7 @@ private struct SiteDataSection: View {
             }
         }
         .onAppear(perform: loadRecords)
+        .onChange(of: scope) { _, _ in loadRecords() }
     }
 
     private func siteRow(_ record: WKWebsiteDataRecord) -> some View {
@@ -462,7 +478,8 @@ private struct SiteDataSection: View {
         Task {
             _ = await SiteDataManager.remove(
                 record.displayName,
-                types: types?.map { SiteDataManager.shortName($0) })
+                types: types?.map { SiteDataManager.shortName($0) },
+                in: scope.dataStore)
             loadRecords()
         }
     }
@@ -471,7 +488,7 @@ private struct SiteDataSection: View {
         isLoading = true
         let types: Set = [WKWebsiteDataTypeCookies, WKWebsiteDataTypeLocalStorage, WKWebsiteDataTypeSessionStorage,
                           WKWebsiteDataTypeIndexedDBDatabases, WKWebsiteDataTypeWebSQLDatabases]
-        WKWebsiteDataStore.default().fetchDataRecords(ofTypes: types) { records in
+        scope.dataStore.fetchDataRecords(ofTypes: types) { records in
             self.records = records.sorted { $0.displayName < $1.displayName }
             self.isLoading = false
         }

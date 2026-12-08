@@ -436,6 +436,7 @@ struct Toolbar: View {
                         Divider()
                         SiteControlsView(
                             host: host,
+                            dataStore: tab.browser.webView.configuration.websiteDataStore,
                             store: siteSettingsStore,
                             permissionStore: permissionStore,
                             autofillStore: formAutofillStore,

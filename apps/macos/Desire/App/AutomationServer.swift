@@ -749,6 +749,8 @@ final class AutomationServer {
         ep("POST", "/profiles/add", "Create profile", params: ["name:string"], example: "-d '{\"name\":\"Work\"}'")
         ep("POST", "/profiles/remove", "Delete profile", params: ["name:string"], example: "-d '{\"name\":\"Work\"}'")
         ep("GET", "/profiles/active", "Active profile data store of this window", example: "…/profiles/active")
+        ep("GET", "/sitedata", "Website data records for a scope (default|profile:<uuid>|container:<uuid>|webapp:<uuid>)", params: ["scope?:string"], example: "…/sitedata?scope=profile:…")
+        ep("POST", "/sitedata/remove", "Clear all site data for a host in one scope (same path as the lock icon)", params: ["scope?:string", "host:string"], example: #"-d '{"host":"example.com","scope":"profile:…"}'"#)
         ep("POST", "/profiles/active", "Switch this window's profile (empty = default)", params: ["name:string"], example: "-d '{\"name\":\"Work\"}'")
         ep("GET", "/annotations", "Highlights of a tab's page (Agent/export)", params: ["index?:int"], example: "…/annotations?index=0")
         ep("GET", "/shortcuts", "Shortcut mappings + live NSMenu accelerators", example: "…/shortcuts")
@@ -4757,6 +4759,21 @@ case ("GET", "/state"):
             case ("GET", "/profiles/active"):
                 let tm = try? tabManager
                 return try Self.json(["profileDataStore": tm?.profileDataStore != nil ? "custom" : "default"])
+            case ("GET", "/sitedata"):
+                let scope = SiteDataScope.parse(Self.string(query, "scope") ?? "default") ?? .defaultStore
+                let records = await SiteDataManager.records(in: scope.dataStore)
+                return try Self.json(["scope": scope.id,
+                                      "records": records.map {
+                                          ["displayName": $0.displayName, "types": $0.types]
+                                      }])
+            case ("POST", "/sitedata/remove"):
+                let scope = SiteDataScope.parse(Self.string(body, "scope") ?? "default") ?? .defaultStore
+                guard let host = Self.string(body, "host"), !host.isEmpty else {
+                    return try Self.json(["error": "host required"])
+                }
+                let removed = await SiteDataManager.removeAll(forHost: host,
+                                                              in: scope.dataStore)
+                return try Self.json(["ok": true, "scope": scope.id, "removed": removed])
             case ("POST", "/profiles/active"):
                 return try Self.json(setActiveProfile(name: Self.string(body, "name") ?? ""))
             case ("POST", "/profiles/remove"):

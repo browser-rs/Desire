@@ -11,6 +11,81 @@ nonisolated struct SiteDataRecord: Sendable, Equatable {
     var types: [String]
 }
 
+/// 站点数据的存储作用域（v0.9.4 件 1-1）：默认 / 档案 / 容器 / 网页应用。
+/// 设置页与锁图标都按它取 store——此前一律 `.default()`，在档案/容器标签上
+/// "清除本站数据"会清错库。
+@MainActor
+enum SiteDataScope: Hashable, Identifiable {
+    case defaultStore
+    case profile(UUID)
+    case container(UUID)
+    case webApp(UUID)
+
+    var id: String {
+        switch self {
+        case .defaultStore: return "default"
+        case .profile(let id): return "profile:\(id.uuidString)"
+        case .container(let id): return "container:\(id.uuidString)"
+        case .webApp(let id): return "webapp:\(id.uuidString)"
+        }
+    }
+
+    /// 桥/偏好里的字符串形态；解析失败返回 nil。
+    static func parse(_ raw: String) -> SiteDataScope? {
+        let parts = raw.split(separator: ":", maxSplits: 1).map(String.init)
+        guard !parts.isEmpty else { return nil }
+        if parts[0] == "default" { return .defaultStore }
+        guard parts.count == 2, let id = UUID(uuidString: parts[1]) else { return nil }
+        switch parts[0] {
+        case "profile": return .profile(id)
+        case "container": return .container(id)
+        case "webapp": return .webApp(id)
+        default: return nil
+        }
+    }
+
+    var dataStore: WKWebsiteDataStore {
+        switch self {
+        case .defaultStore:
+            return .default()
+        case .profile(let id):
+            return ProfileStore.shared.dataStore(for: id)
+        case .container(let id):
+            return ContainerStore.shared.dataStore(for: id) ?? .default()
+        case .webApp(let id):
+            guard let app = WebAppStore.shared.apps.first(where: { $0.id == id }) else {
+                return .default()
+            }
+            return WebAppStore.shared.dataStore(for: app)
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .defaultStore:
+            return String(localized: "Default")
+        case .profile(let id):
+            return ProfileStore.shared.profiles.first(where: { $0.id == id })?.name
+                ?? String(localized: "Profile deleted · Default")
+        case .container(let id):
+            return ContainerStore.shared.containers.first(where: { $0.id == id })?.name
+                ?? String(localized: "Container deleted · Default")
+        case .webApp(let id):
+            return WebAppStore.shared.apps.first(where: { $0.id == id })?.name
+                ?? String(localized: "Web app deleted · Default")
+        }
+    }
+
+    /// 设置页的作用域列表：默认 + 所有档案/容器/网页应用。
+    static func allScopes() -> [SiteDataScope] {
+        var scopes: [SiteDataScope] = [.defaultStore]
+        scopes += ProfileStore.shared.profiles.map { .profile($0.id) }
+        scopes += ContainerStore.shared.containers.map { .container($0.id) }
+        scopes += WebAppStore.shared.apps.map { .webApp($0.id) }
+        return scopes
+    }
+}
+
 @MainActor
 enum SiteDataManager {
     static func records(in store: WKWebsiteDataStore? = nil) async -> [SiteDataRecord] {
@@ -57,8 +132,9 @@ enum SiteDataManager {
 
     /// 清除某个 host（含子域与父域）的**全部**站点数据（v0.8.80 锁弹层的
     /// "Clear Site Data"）。返回清掉的站点记录数（0 = 没找到）。
-    static func removeAll(forHost host: String) async -> Int {
-        let store = WKWebsiteDataStore.default()
+    static func removeAll(forHost host: String,
+                          in store: WKWebsiteDataStore? = nil) async -> Int {
+        let store = store ?? .default()
         let all = WKWebsiteDataStore.allWebsiteDataTypes()
         let raw = await withCheckedContinuation { continuation in
             store.fetchDataRecords(ofTypes: all) { records in

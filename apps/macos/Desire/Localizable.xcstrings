@@ -132038,6 +132038,75 @@
           }
         }
       }
+    },
+    "Which browser store to inspect and clear":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Which browser store to inspect and clear"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"要查看/清除哪个浏览器存储"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"要檢視/清除哪個瀏覽器儲存"
+          }
+        }
+      }
+    },
+    "Container deleted · Default":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Container deleted · Default"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"容器已删除 · Default"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"容器已刪除 · Default"
+          }
+        }
+      }
+    },
+    "Web app deleted · Default":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Web app deleted · Default"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"网页应用已删除 · Default"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"網頁應用已刪除 · Default"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

@@ -780,6 +780,18 @@
           "timeout": 300
         }
       ]
+    },
+    "sitedata-scope": {
+      "what": "Site Data 作用域（v0.9.4 件 1-1）：档案库/默认库各自列出与清除，不串库",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/sitedata-scope-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

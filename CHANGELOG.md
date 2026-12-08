@@ -10,6 +10,8 @@
 - VideoPro subtitle export offers SRT, VTT and a styled ASS: the ASS header now carries the subtitle track's title style (font, size, fill/outline colors, outline width, shadow, bold, alignment) with the project canvas as PlayRes, while SRT/VTT output stays byte-identical and the default ASS header is unchanged when no style is given; the bridge exportsubtitles command accepts format.
 - DPP distribution gets a consistency gate and a generated adapter gallery: a CI job validates every docs/dpp-adapters package (unique names, hosts, desire/1 declarations) and the explicit spec/schema/SDK/website version mapping, while tools/gen-dpp-gallery.py builds website/dpp/adapters/ from the same JSON so the gallery lists each package's hosts, notes and raw install link without manual edits.
 - Deleted conversations go to a 30-day Trash instead of vanishing: history and sidebar delete now soft-delete (live file and compacted archive kept), a Trash sheet lists them with Restore and Delete Permanently/Empty Trash, list/search/semantic sources exclude trashed chats, and startup purges items older than 30 days; bridge adds /conversations/trash|restore|purge while the existing /conversations/delete stays permanent for cleanup.
+- Website Data management is scope-aware: settings can inspect and clear the Default store, a named profile, a container or a web app, and the lock icon's Clear Site Data now targets the current tab's own data store instead of always the Default one, so clearing on a profile/container tab no longer touches the wrong library; the bridge exposes /sitedata and /sitedata/remove with the same scopes.
+
 
 
 

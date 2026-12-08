@@ -866,6 +866,18 @@
           "timeout": 240
         }
       ]
+    },
+    "bookmark-dedupe": {
+      "what": "书签库内去重（v0.9.5 件 1）：预览分组/同夹合并/墓碑/撤销/跨夹标签并集",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/bookmark-dedupe-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

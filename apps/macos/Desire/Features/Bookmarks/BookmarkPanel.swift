@@ -33,6 +33,8 @@ struct BookmarkPanel: View {
     @State private var relatedRequest: SemanticRelatedRequest?
     /// 批量标签编辑 sheet（v0.8.25）。
     @State private var showBatchTags = false
+    /// 库内重复扫描/合并（v0.9.5）。
+    @State private var showDedupe = false
 
     /// 可选的目标文件夹（缩进层级；根单独一项）。
     private var folderChoices: [(Bookmark, Int)] {
@@ -104,6 +106,20 @@ struct BookmarkPanel: View {
                     .buttonStyle(.plain)
                     .help("Check for Dead Links…")
                     .accessibilityLabel(Text("Check for Dead Links…"))
+                Button("", systemImage: "doc.on.doc") { showDedupe = true }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.plain)
+                    .help("Find Duplicate Bookmarks…")
+                    .accessibilityLabel(Text("Find Duplicate Bookmarks…"))
+                if store.canUndoDedupe {
+                    Button("", systemImage: "arrow.uturn.backward") {
+                        _ = store.undoDedupe()
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.plain)
+                    .help("Undo Duplicate Merge")
+                    .accessibilityLabel(Text("Undo Duplicate Merge"))
+                }
                 Menu {
                     Button("HTML") { store.exportToHTML() }
                     Button("JSON") { store.exportJSON() }
@@ -240,6 +256,9 @@ struct BookmarkPanel: View {
                 store.saveImported(keepDuplicates ? pending.original : pending.plan.filtered)
                 pendingImport = nil
             }
+        }
+        .sheet(isPresented: $showDedupe) {
+            BookmarkDedupeSheet(store: store)
         }
         .sheet(isPresented: $showBatchTags) {
             BookmarkBatchTagsSheet(store: store, ids: selectedIDs)

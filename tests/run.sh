@@ -230,6 +230,7 @@ SOURCES=(
   apps/macos/Desire/Features/Bookmarks/Bookmark.swift
   apps/macos/Desire/Features/Bookmarks/BookmarkBarTree.swift
   apps/macos/Desire/Features/Bookmarks/BookmarkBatchEdit.swift
+  apps/macos/Desire/Features/Bookmarks/BookmarkDedupeCore.swift
   apps/macos/Desire/Features/Browsing/MediaResource.swift
   apps/macos/Desire/Features/Downloads/BatchMedia.swift
   apps/macos/Desire/Features/Downloads/DownloadHistory.swift

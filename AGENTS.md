@@ -2626,3 +2626,11 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   `recordFileMutation(tool:"editDocument", kind:.officeEdit, path:, before:, after:)`，
   before 在改文件前抓；超过 8MB 快照上限记不可撤销但仍有审计。`organizeFiles`/
   `zipFiles` 属多文件/产物，只 `record(kind:.other)` 审计，不要宣称可撤销。
+- **书签库内去重（①-1）是"预览 → 合并 → 撤销一次"**：纯逻辑在
+  `BookmarkDedupeCore.plan`（复用 `BookmarkImportDedupe.normalize` 的保守归一化，
+  只折叠大小写/尾斜杠/fragment/默认端口，不同路径与查询绝不合并）。`crossFolder=false`
+  只在同一父文件夹内成组，true 才跨夹；保留组内遍历首条并把标签取并集。删除必须走
+  `BookmarkStore.applyDedupe`（同一批记子树墓碑 + rebuildURLIndex + save），
+  `undoDedupe()` 只保留一次快照并在恢复时清掉本次墓碑；面板与桥
+  （`/bookmarks/duplicates`、`/bookmarks/dedupe`、`/bookmarks/dedupe/undo`）共用同一
+  plan，别在别处另写一套分组。

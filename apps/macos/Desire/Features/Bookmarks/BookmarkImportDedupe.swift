@@ -39,7 +39,8 @@ enum BookmarkImportDedupe {
     }
 
     /// 结构折叠：scheme/host 小写、去 fragment、去尾斜杠、去默认端口。
-    static func normalize(_ raw: String) -> String {
+    /// `nonisolated`：书签去重核心（nonisolated）也调它，纯函数无需主线程。
+    nonisolated static func normalize(_ raw: String) -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard var comps = URLComponents(string: trimmed) else {
             return trimmed.lowercased()

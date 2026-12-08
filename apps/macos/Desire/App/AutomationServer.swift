@@ -524,6 +524,9 @@ final class AutomationServer {
         ep("POST", "/bookmarks/remove", "Remove by URL or id (folder id removes its subtree)", params: ["url?:string", "id?:uuid"], example: "-d '{\"url\":\"https://a.b\"}'")
         ep("POST", "/bookmarks/update", "Edit bookmark title/url/tags by id (stamps LWW for sync)", params: ["id:uuid", "title?:string", "url?:string", "tags?:[string]"], example: #"-d '{"id":"…","title":"New"}'"#)
         ep("POST", "/bookmarks/import", "Import Netscape-format bookmarks (html= or path=); duplicate plan + import; dryRun plans only, strategy=skipDuplicates|keepAll", params: ["html?/path?", "dryRun?", "strategy?"], example: #"-d '{"path":"/tmp/bm.html","dryRun":true}'"#)
+        ep("GET", "/bookmarks/duplicates", "Scan the bookmark library for duplicate URLs (same folder; ?crossFolder=1 merges across folders). Preview only (v0.9.5)", params: ["crossFolder?:0|1"], example: "…/bookmarks/duplicates?crossFolder=1")
+        ep("POST", "/bookmarks/dedupe", "Apply (or preview with apply=false) a duplicate merge: keep first per group, union tags, tombstone the rest", params: ["apply?:bool", "crossFolder?:bool"], example: #"-d '{"apply":true,"crossFolder":true}'"#)
+        ep("POST", "/bookmarks/dedupe/undo", "Undo the last duplicate merge (restores the pre-merge tree, clears its tombstones)", example: "-d '{}'")
         ep("GET", "/bookmarks/health", "Bookmark link check state (running/progress/dead/redirected)", example: "…/bookmarks/health")
         ep("POST", "/bookmarks/health/cleanup", "Remove bookmarked dead links after review (wizard equivalent; tombstones)", params: ["urls:[string]"], example: #"-d '{"urls":["https://dead.example"]}'"#)
         ep("POST", "/bookmarks/health/check", "Start a background bookmark link check (nothing deleted automatically)", params: ["urls?:[string]", "limit?:int"], example: #"-d '{"limit":100}'"#)
@@ -3367,6 +3370,15 @@ case ("GET", "/state"):
                     path: Self.string(body, "path"),
                     strategy: Self.string(body, "strategy") ?? "skipDuplicates",
                     dryRun: body["dryRun"] as? Bool ?? false))
+            case ("GET", "/bookmarks/duplicates"):
+                return try Self.json(Self.bookmarkDuplicates(
+                    crossFolder: (Self.string(query, "crossFolder") ?? "") == "1"))
+            case ("POST", "/bookmarks/dedupe"):
+                return try Self.json(Self.applyBookmarkDedupe(
+                    apply: body["apply"] as? Bool ?? true,
+                    crossFolder: body["crossFolder"] as? Bool ?? false))
+            case ("POST", "/bookmarks/dedupe/undo"):
+                return try Self.json(Self.undoBookmarkDedupe())
             case ("GET", "/bookmarks/health"):
                 let checker = BookmarkLinkChecker.shared
                 return try Self.json([
@@ -7979,6 +7991,54 @@ case ("GET", "/agent/messages"):
         }
         let entries = store.leafEntries.map { ["title": $0.title, "url": $0.url] }
         return ["entries": Array(entries)]
+    }
+
+    /// 书签库内重复扫描（v0.9.5）：只读预览，与面板 sheet 共用
+    /// `BookmarkDedupeCore.plan`。`crossFolder=1` 时同 URL 跨文件夹也归一组。
+    private static func bookmarkDuplicates(crossFolder: Bool) throws -> [String: Any] {
+        guard let store = AppState.live?.bookmarkStore else {
+            return ["error": "app state not ready"]
+        }
+        let plan = BookmarkDedupeCore.plan(store.bookmarks, crossFolder: crossFolder)
+        func entry(_ item: BookmarkDedupeCore.Entry) -> [String: Any] {
+            ["id": item.id.uuidString, "title": item.title, "url": item.url,
+             "tags": item.tags, "folder": item.folderPath]
+        }
+        let groups: [[String: Any]] = plan.groups.map { group in
+            [
+                "key": group.key,
+                "folder": group.folderPath,
+                "keep": entry(group.keep),
+                "duplicates": group.duplicates.map(entry),
+                "mergedTags": group.mergedTags,
+            ]
+        }
+        return [
+            "groups": groups,
+            "duplicateCount": plan.duplicateCount,
+            "leaves": plan.leaves,
+            "crossFolder": crossFolder,
+            "canUndo": store.canUndoDedupe,
+        ]
+    }
+
+    /// 执行（或仅预览）书签去重合并。apply=false 返回与扫描端点相同的计划。
+    private static func applyBookmarkDedupe(apply: Bool, crossFolder: Bool) throws -> [String: Any] {
+        guard let store = AppState.live?.bookmarkStore else {
+            return ["error": "app state not ready"]
+        }
+        if !apply { return try bookmarkDuplicates(crossFolder: crossFolder) }
+        let plan = BookmarkDedupeCore.plan(store.bookmarks, crossFolder: crossFolder)
+        let removed = store.applyDedupe(plan)
+        return ["ok": true, "removed": removed, "groups": plan.groups.count,
+                "canUndo": store.canUndoDedupe]
+    }
+
+    private static func undoBookmarkDedupe() throws -> [String: Any] {
+        guard let store = AppState.live?.bookmarkStore else {
+            return ["error": "app state not ready"]
+        }
+        return ["ok": store.undoDedupe(), "canUndo": store.canUndoDedupe]
     }
 
     /// Drives any parameterless `BrowserCommand` (the same values the menu

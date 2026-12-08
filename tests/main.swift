@@ -6516,6 +6516,45 @@ func testBookmarkImportDedupe() {
                                      existingURLs: []).hasDuplicates)
 }
 testBookmarkImportDedupe()
+
+func testBookmarkDedupeCore() {
+    // 同文件夹：结构等价（大小写/尾斜杠/fragment）归一组，首条保留、标签并集保序
+    let first = Bookmark.leaf(title: "A", url: "https://Dup.test/a/", tags: ["work"])
+    let second = Bookmark.leaf(title: "A2", url: "https://dup.test/a#x", tags: ["read", "work"])
+    let third = Bookmark.leaf(title: "A3", url: "https://DUP.test/a", tags: ["later"])
+    let other = Bookmark.leaf(title: "Sub", url: "https://dup.test/a/b")
+    let folder = Bookmark.folder(title: "Work", children: [first, second, other, third])
+    let plan = BookmarkDedupeCore.plan([folder], crossFolder: false)
+    check("去重核心：同夹重复成一组", plan.groups.count == 1)
+    check("去重核心：保留首条", plan.groups.first?.keep.id == first.id)
+    check("去重核心：重复计数", plan.duplicateCount == 2 && plan.groups.first?.duplicates.count == 2)
+    check("去重核心：标签并集保序", plan.groups.first?.mergedTags == ["work", "read", "later"])
+    check("去重核心：文件夹路径可读", plan.groups.first?.folderPath == "Bookmarks / Work")
+    check("去重核心：不同路径不合并",
+          !(plan.groups.first?.duplicates.contains { $0.id == other.id } ?? true))
+    check("去重核心：叶子总数", plan.leaves == 4)
+
+    // 跨文件夹：默认只并同夹；crossFolder 把同 URL 跨夹也并掉（保留遍历首条）
+    let rootLeaf = Bookmark.leaf(title: "X", url: "https://same.test/p")
+    let nested = Bookmark.leaf(title: "Y", url: "https://same.test/p/")
+    let tree = [rootLeaf, Bookmark.folder(title: "F", children: [nested])]
+    check("去重核心：默认跨夹不合并",
+          !BookmarkDedupeCore.plan(tree, crossFolder: false).hasDuplicates)
+    let cross = BookmarkDedupeCore.plan(tree, crossFolder: true)
+    check("去重核心：crossFolder 跨夹合并", cross.duplicateCount == 1)
+    check("去重核心：跨夹保留遍历首条与根路径",
+          cross.groups.first?.keep.id == rootLeaf.id
+            && cross.groups.first?.folderPath == "Bookmarks")
+
+    // 无重复：空计划（不误报根层的不同 URL）
+    let clean = [Bookmark.leaf(title: "z", url: "https://z.test/"),
+                 Bookmark.folder(title: "G", children: [
+                     Bookmark.leaf(title: "z2", url: "https://z.test/other"),
+                 ])]
+    check("去重核心：无重复时 hasDuplicates=false",
+          !BookmarkDedupeCore.plan(clean, crossFolder: true).hasDuplicates)
+}
+testBookmarkDedupeCore()
 testBookmarkBarTree()
 
 func testBookmarkHTMLParser() {

@@ -104,6 +104,7 @@ struct AgentActionsPanel: View {
         switch kind {
         case .fileWrite: "doc.badge.plus"
         case .fileEdit: "pencil.line"
+        case .officeEdit: "doc.text.magnifyingglass"
         case .workflowRun: "wand.and.stars"
         case .download: "arrow.down.circle"
         case .approval: "checkmark.shield"

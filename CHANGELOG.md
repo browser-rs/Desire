@@ -1,4 +1,8 @@
 ## [Unreleased]
+### Changed
+
+- **Agent file-edit history now covers Office edits**: `editDocument` (docx/xlsx/csv/tsv) records a whole-file before/after snapshot in Agent Actions and can be undone with the existing hash guard (files over the 8 MB snapshot cap are recorded as non-reversible); `organizeFiles` and `zipFiles` now appear in the audit log too, explicitly marked non-reversible.
+
 ### Fixed
 
 - **The update banner no longer rearranges the browser chrome**: it used to sit above the tab strip, pushing the tabs down and drawing its text over the traffic lights; it now appears below the tab strip (and disappears with the chrome in site fullscreen), so the tabs stay put and the window controls are never covered.

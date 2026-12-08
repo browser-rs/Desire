@@ -2622,3 +2622,7 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   路径改成 nil。CSV/TSV 没有原 XML 可保，超过查看上限时保存必须继续被阻止。
   `editDocument` 的 `.xlsx` 现在可用 `sheet`（1-based 序号或名称）选表，写回调用
   `SpreadsheetXLSXWriter.update(index:)`；新增行/列要同步 `<dimension>`。
+- **Office 写回进 Agent Actions**：`editDocument` 成功写回后必须
+  `recordFileMutation(tool:"editDocument", kind:.officeEdit, path:, before:, after:)`，
+  before 在改文件前抓；超过 8MB 快照上限记不可撤销但仍有审计。`organizeFiles`/
+  `zipFiles` 属多文件/产物，只 `record(kind:.other)` 审计，不要宣称可撤销。

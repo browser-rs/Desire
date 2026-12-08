@@ -110,6 +110,19 @@ def main() -> int:
         }]})
         read_text = read.get("text") or ""
         ok("readDocument 回读新文本", "新正文" in read_text, read_text[:240])
+
+        # v0.9.5 动作账本：Office 写回也可撤销（整文件快照 + hash 守卫）。
+        actions = call("GET", "/agent/actions?limit=50").get("actions") or []
+        record = next((a for a in actions
+                       if a.get("path") == str(doc) and a.get("kind") == "officeEdit"), None)
+        ok("docx 写回进入动作账本", record is not None and record.get("canUndo") is True,
+           actions[:2])
+        if record:
+            undone = call("POST", "/agent/actions/undo", {"id": record["id"]})
+            ok("docx 动作账本可撤销", undone.get("ok") is True, undone)
+            with zipfile.ZipFile(doc) as z:
+                restored = z.read("word/document.xml").decode("utf-8")
+            ok("撤销恢复旧正文", "旧正文" in restored and "新正文" not in restored)
     finally:
         import shutil
         shutil.rmtree(folder, ignore_errors=True)

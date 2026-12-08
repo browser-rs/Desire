@@ -2368,6 +2368,9 @@ extension BrowserToolProvider {
                     errors.append("\(move.fileName): \(error.localizedDescription)")
                 }
             }
+            AgentActionStore.shared.record(
+                tool: "organizeFiles", kind: .other,
+                summary: "organizeFiles: moved \(moved)/\(plan.moves.count) in \(rawPath)")
             var result = String(localized: "Moved \(moved)/\(plan.moves.count) files.")
             if !errors.isEmpty {
                 result += "\nErrors:\n" + errors.prefix(5).joined(separator: "\n")
@@ -3747,6 +3750,9 @@ extension BrowserToolProvider {
                 return Self.fail("zip failed: \(message.suffix(200))")
             }
             RecentLocalFiles.record(url: outURL)   // 产文件入账（v0.8.13 基础件 14 同款）
+            AgentActionStore.shared.record(
+                tool: "zipFiles", kind: .other,
+                summary: "zipFiles: \(outURL.lastPathComponent) (\(resolved.count) item(s))")
             return "Created \(outURL.lastPathComponent) (\(resolved.count) item(s), \(ArchiveKit.sizeText((try? FileManager.default.attributesOfItem(atPath: outURL.path))?[.size] as? Int64 ?? 0)))"
 
         case "unzipArchive":
@@ -4425,6 +4431,8 @@ extension BrowserToolProvider {
                 return reason
             case .granted(let fileURL):
                 let ext = fileURL.pathExtension.lowercased()
+                // 动作账本（v0.9.5）：Office 写回也可一键撤销；在改文件前抓快照。
+                let beforeData = try? Data(contentsOf: fileURL)
                 // docx 段落纯文本编辑（v0.9.4 件 7-1）：edits = [{paragraph:N,value:""}]，
                 // 1-based 段落序号（含表格单元格）；保留首个 run 的格式，其余原样。
                 if ext == "docx" {
@@ -4443,6 +4451,11 @@ extension BrowserToolProvider {
                     try? fm.copyItem(at: fileURL, to: backup)
                     guard let applied = DocxTextPatcher.update(file: fileURL, edits: paragraphEdits) else {
                         return Self.fail("Could not update this .docx in place (unknown layout); nothing changed")
+                    }
+                    if let afterData = try? Data(contentsOf: fileURL) {
+                        AgentActionStore.shared.recordFileMutation(
+                            tool: "editDocument", kind: .officeEdit,
+                            path: fileURL.path, before: beforeData, after: afterData)
                     }
                     let skipped = paragraphEdits.count - applied
                     return "Edited \(applied) paragraph(s) → \(fileURL.path)"
@@ -4520,6 +4533,11 @@ extension BrowserToolProvider {
                     }
                 } catch {
                     return Self.fail("write failed: \(error.localizedDescription)")
+                }
+                if let afterData = try? Data(contentsOf: fileURL) {
+                    AgentActionStore.shared.recordFileMutation(
+                        tool: "editDocument", kind: .officeEdit,
+                        path: fileURL.path, before: beforeData, after: afterData)
                 }
                 let sheetNote = isXLSX ? " [sheet \(sheetIndex): \(sheet.name)]" : ""
                 return "Edited \(applied) cell(s) in \(fileURL.lastPathComponent)\(sheetNote) (.bak snapshot saved). Invalid cells skipped: \(failures.count)"

@@ -35,6 +35,8 @@ struct SpreadsheetViewerView: View {
     /// 每表各自的编辑缓冲（v0.9.3 表格写出）：切表不丢未保存编辑；
     /// 保存 .xlsx 时只写脏表、其余表原样保留。
     @State private var sheetBuffers: [Int: SpreadsheetBuffer] = [:]
+    /// 打开时的行快照（v0.9.4 件 7-2）：保存时用来保留未编辑格的公式/样式。
+    @State private var originalBuffers: [Int: SpreadsheetBuffer] = [:]
     @State private var dirtySheets: Set<Int> = []
     /// 选区（v0.8.14 融合）：锚点格 + ⇧点扩展的终点（nil = 单格选区）。
     @State private var selectionAnchor: SpreadsheetBuffer.CellRef?
@@ -125,6 +127,7 @@ struct SpreadsheetViewerView: View {
                 let loaded = SpreadsheetBuffer(rows: sheet.rows)
                 buffer = loaded
                 sheetBuffers[activeSheetIndex] = loaded
+                originalBuffers[activeSheetIndex] = loaded
                 canUndo = false
                 canRedo = false
                 selectionAnchor = nil
@@ -150,9 +153,10 @@ struct SpreadsheetViewerView: View {
             }
             switch ext {
             case "xlsx":
-                let edited = dirtySheets.compactMap { index -> (index: Int, rows: [[String]])? in
+                let edited = dirtySheets.compactMap {
+                    index -> (index: Int, rows: [[String]], originalRows: [[String]]?)? in
                     guard let sheet = sheetBuffers[index] else { return nil }
-                    return (index, sheet.rows)
+                    return (index, sheet.rows, originalBuffers[index]?.rows)
                 }
                 guard !edited.isEmpty else {
                     flash(String(localized: "No changes to save"))
@@ -171,6 +175,7 @@ struct SpreadsheetViewerView: View {
             }
             hasUnsavedChanges = false
             dirtySheets.removeAll()
+            originalBuffers = sheetBuffers
             flash(String(localized: "Saved (backup: .\(ext).bak)"))
         } catch {
             flash(String(localized: "Save failed: \(error.localizedDescription)"))
@@ -361,7 +366,7 @@ struct SpreadsheetViewerView: View {
                     .onSubmit { jump() }
             }
             if isXLSX {
-                Text(String(localized: "XLSX: cached values are edited; formulas recompute in Excel"))
+                Text(String(localized: "XLSX: edits replace those cell values; other formulas and styles are kept and recalculate when opened"))
                     .font(.system(size: 9.5))
                     .foregroundStyle(.orange)
                     .lineLimit(1)

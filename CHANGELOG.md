@@ -1,4 +1,8 @@
 ## [Unreleased]
+### Fixed
+
+- Editing a sheet in place now keeps the formulas and styles of cells you did not touch (the old writer rewrote the whole sheet as plain values); edited cells become literals, row heights survive, and workbook.xml gets fullCalcOnLoad so Excel/LibreOffice recalculates on open. Untouched sheets and their formulas are unchanged.
+
 ### Added
 
 - Split view now survives a relaunch: the window session stores its split partner tab ID and restores the pair only when both tabs come back (old sessions without the field decode unchanged; a missing or incognito partner silently falls back to a single pane).

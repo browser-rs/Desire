@@ -100986,22 +100986,6 @@
         }
       }
     },
-    "XLSX: cached values are edited; formulas recompute in Excel":{
-      "localizations":{
-        "zh-Hans":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"XLSX：编辑的是缓存值；公式在 Excel 中重新计算"
-          }
-        },
-        "zh-Hant":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"XLSX：編輯的是緩存值；公式在 Excel 中重新計算"
-          }
-        }
-      }
-    },
     "XML":{
       "localizations":{
         "en":{
@@ -132028,6 +132012,29 @@
           "stringUnit":{
             "state":"translated",
             "value":"永久刪除？"
+          }
+        }
+      }
+    },
+    "XLSX: edits replace those cell values; other formulas and styles are kept and recalculate when opened":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"XLSX: edits replace those cell values; other formulas and styles are kept and recalculate when opened"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"XLSX：编辑格会替换为值；其他格公式与样式保留，打开时重新计算"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"XLSX：編輯格會取代為值；其他格公式與樣式保留，開啟時重新計算"
           }
         }
       }

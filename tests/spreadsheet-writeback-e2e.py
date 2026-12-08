@@ -79,6 +79,7 @@ def write_fixture_xlsx(path: pathlib.Path):
         '<row r="1"><c r="A1" t="inlineStr"><is><t>name</t></is></c>'
         '<c r="B1" t="inlineStr"><is><t>qty</t></is></c></row>'
         '<row r="2"><c r="A2" t="inlineStr"><is><t>apple</t></is></c><c r="B2"><v>1</v></c></row>'
+        '<row r="3"><c r="A3" s="5"><v>1</v></c><c r="B3"><f>SUM(B2:B2)</f><v>1</v></c></row>'
         "</sheetData></worksheet>"
     )
     # sheet2 带公式（<f>1+1</f>）——编辑 sheet1 后必须原样保留。
@@ -146,6 +147,13 @@ def main() -> int:
         ok("xlsx 编辑表写入新值", "banana" in sheet1_xml and ">9<" in sheet1_xml, sheet1_xml[:200])
         ok("xlsx 旧值已替换", ">apple<" not in sheet1_xml, sheet1_xml[:200])
         ok("xlsx 未编辑表公式保留", "<f>1+1</f>" in sheet2_xml, sheet2_xml[:200])
+        # v0.9.4 件 7-2：编辑表内未编辑格保留公式/样式，workbook 打开重算。
+        sheet1_xml = zip_entry(xlsx, "xl/worksheets/sheet1.xml")
+        ok("xlsx 编辑表内公式保留", "<f>SUM(B2:B2)</f>" in sheet1_xml, sheet1_xml[:300])
+        ok("xlsx 编辑表内样式保留", 'r="A3" s="5"' in sheet1_xml, sheet1_xml[:300])
+        ok("xlsx 编辑格已更新", "banana" in sheet1_xml)
+        ok("xlsx workbook 打开重算",
+           "fullCalcOnLoad=\"1\"" in zip_entry(xlsx, "xl/workbook.xml"))
         workbook_xml = zip_entry(xlsx, "xl/workbook.xml")
         ok("xlsx 工作表名与顺序不变", 'name="Data"' in workbook_xml
            and 'name="Calc"' in workbook_xml)

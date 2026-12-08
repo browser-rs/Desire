@@ -4425,6 +4425,7 @@ extension BrowserToolProvider {
                 guard let sheet else {
                     return Self.fail("Could not read \(fileURL.lastPathComponent)")
                 }
+                let originalRows = sheet.rows
                 var buffer = SpreadsheetBuffer(rows: sheet.rows)
                 var applied = 0
                 var failures: [String] = []
@@ -4451,7 +4452,9 @@ extension BrowserToolProvider {
                     }
                     if isXLSX {
                         guard SpreadsheetXLSXWriter.update(
-                            file: fileURL, sheets: [(index: 1, rows: buffer.rows)]) else {
+                            file: fileURL,
+                            sheets: [(index: 1, rows: buffer.rows,
+                                      originalRows: originalRows)]) else {
                             return Self.fail("Could not update this workbook in place (unknown layout) — export to CSV first")
                         }
                     } else {

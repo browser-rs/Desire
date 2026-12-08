@@ -155,12 +155,110 @@ nonisolated enum SpreadsheetXLSXWriter {
         write(sheets: [(name: sheetName, rows: rows)], to: url)
     }
 
+    /// 编辑表的值级补丁（v0.9.4 件 7-2）：未编辑的单元格保留原始 XML
+    /// （公式 `<f>`、样式 `s`、共享字符串索引都不动），编辑过的格写成字面值。
+    /// `originalRows` = 打开时读到的行（用于判断"这格没变"）；nil = 全部当编辑过
+    /// （旧行为）。row 级属性（高度/自定义格式）原样保留。
+    nonisolated static func patchSheetXML(original: String,
+                                          rows: [[String]],
+                                          originalRows: [[String]]?) -> String {
+        func regex(_ pattern: String) -> NSRegularExpression? {
+            try? NSRegularExpression(pattern: pattern,
+                                     options: [.dotMatchesLineSeparators])
+        }
+        // 原单元格：attrs + 完整 XML。
+        var originalCells: [String: String] = [:]
+        if let cellRegex = regex(#"<c\b([^>]*?)(?:/>|>(.*?)</c>)"#) {
+            let ns = original as NSString
+            for match in cellRegex.matches(in: original,
+                                           range: NSRange(location: 0, length: ns.length)) {
+                let attrs = ns.substring(with: match.range(at: 1))
+                guard let refRange = attrs.range(of: #"\br="([A-Z]+[0-9]+)""#,
+                                                 options: .regularExpression) else { continue }
+                let ref = attrs[refRange]
+                    .replacingOccurrences(of: "r=\"", with: "")
+                    .replacingOccurrences(of: "\"", with: "")
+                originalCells[ref] = ns.substring(with: match.range)
+            }
+        }
+        // 原 row 属性（保留 r 之外的 ht/customHeight 等）。
+        var rowAttrs: [Int: String] = [:]
+        if let rowRegex = regex(#"<row\b([^>]*?)>"#) {
+            let ns = original as NSString
+            for match in rowRegex.matches(in: original,
+                                          range: NSRange(location: 0, length: ns.length)) {
+                let attrs = ns.substring(with: match.range(at: 1))
+                guard let rRange = attrs.range(of: #"\br="([0-9]+)""#,
+                                               options: .regularExpression) else { continue }
+                let r = Int(attrs[rRange]
+                    .replacingOccurrences(of: "r=\"", with: "")
+                    .replacingOccurrences(of: "\"", with: "")) ?? 0
+                if r > 0 { rowAttrs[r] = attrs }
+            }
+        }
+        var body = ""
+        for (r, row) in rows.enumerated() {
+            let rowNumber = r + 1
+            let attrs = rowAttrs[rowNumber] ?? " r=\"\(rowNumber)\""
+            var cells = ""
+            for (c, field) in row.enumerated() {
+                let ref = cellRef(row: rowNumber, col: c + 1)
+                let old = originalRows.flatMap { rows in
+                    r < rows.count && c < rows[r].count ? rows[r][c] : nil
+                }
+                if old == field, let kept = originalCells[ref] {
+                    cells += kept
+                } else if let number = numericValue(field) {
+                    cells += "<c r=\"\(ref)\"><v>\(number)</v></c>"
+                } else {
+                    cells += "<c r=\"\(ref)\" t=\"inlineStr\"><is><t xml:space=\"preserve\">\(escapeXML(field))</t></is></c>"
+                }
+            }
+            body += "<row\(attrs)>\(cells)</row>"
+        }
+        guard let dataRegex = regex(#"(<sheetData\s*/>|<sheetData[^>]*>).*?(</sheetData>)"#) else {
+            return original
+        }
+        let ns = original as NSString
+        let range = NSRange(location: 0, length: ns.length)
+        guard let match = dataRegex.firstMatch(in: original, range: range) else { return original }
+        let open = ns.substring(with: match.range(at: 1))
+            .replacingOccurrences(of: "/>", with: ">")
+        let replacement = "\(open)\(body)</sheetData>"
+        return ns.replacingCharacters(in: match.range, with: replacement)
+    }
+
+    /// workbook.xml 设 fullCalcOnLoad="1"（v0.9.4 件 7-2）：编辑格写的是字面值，
+    /// 打开时让 Excel/LibreOffice 重算其余公式的缓存值。
+    nonisolated static func workbookXMLWithRecalc(_ original: String) -> String {
+        let pattern = #"<calcPr\b[^>]*?/>"#
+        if let regex = try? NSRegularExpression(pattern: pattern),
+           let match = regex.firstMatch(in: original,
+                                        range: NSRange(location: 0, length: (original as NSString).length)) {
+            let ns = original as NSString
+            let tag = ns.substring(with: match.range)
+            let updated: String
+            if tag.contains("fullCalcOnLoad=") {
+                updated = tag.replacingOccurrences(
+                    of: #"fullCalcOnLoad="[^"]*""#, with: #"fullCalcOnLoad="1""#,
+                    options: .regularExpression)
+            } else {
+                updated = tag.replacingOccurrences(of: "/>", with: " fullCalcOnLoad=\"1\"/>")
+            }
+            return ns.replacingCharacters(in: match.range, with: updated)
+        }
+        guard let closing = original.range(of: "</workbook>") else { return original }
+        return original.replacingCharacters(in: closing,
+                                            with: "<calcPr fullCalcOnLoad=\"1\"/></workbook>")
+    }
+
     /// 在既有 .xlsx 上写回若干工作表的**值**：解包 → 只替换编辑过的
     /// `xl/worksheets/sheetN.xml` → 重新封包。其余 zip 部件（未编辑的表、
     /// 公式、样式、共享字符串）原样保留；任何一步失败返回 false 且**不碰原文件**。
-    /// 调用方负责 .bak 快照。
+    /// 调用方负责 .bak 快照。`originalRows` 用于保留未编辑格的公式/样式。
     @discardableResult
-    static func update(file: URL, sheets: [(index: Int, rows: [[String]])]) -> Bool {
+    static func update(file: URL,
+                       sheets: [(index: Int, rows: [[String]], originalRows: [[String]]?)]) -> Bool {
         guard !sheets.isEmpty else { return true }
         let fm = FileManager.default
         let dir = fm.temporaryDirectory.appendingPathComponent("xlsx-update-\(UUID().uuidString)")
@@ -177,10 +275,18 @@ nonisolated enum SpreadsheetXLSXWriter {
             // 未知布局（部件名不是 sheetN.xml）→ 拒绝，绝不写坏。
             guard fm.fileExists(atPath: part.path) else { return false }
             do {
-                try sheetXML(rows: sheet.rows).write(to: part, atomically: true, encoding: .utf8)
+                let original = (try? String(contentsOf: part, encoding: .utf8)) ?? ""
+                let patched = patchSheetXML(original: original, rows: sheet.rows,
+                                            originalRows: sheet.originalRows)
+                try patched.write(to: part, atomically: true, encoding: .utf8)
             } catch {
                 return false
             }
+        }
+        // 让打开方重算公式缓存值（编辑格是字面值）。
+        let workbook = dir.appendingPathComponent("xl/workbook.xml")
+        if let xml = try? String(contentsOf: workbook, encoding: .utf8) {
+            try? workbookXMLWithRecalc(xml).write(to: workbook, atomically: true, encoding: .utf8)
         }
         let out = fm.temporaryDirectory.appendingPathComponent("xlsx-out-\(UUID().uuidString).xlsx")
         defer { try? fm.removeItem(at: out) }

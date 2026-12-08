@@ -4587,13 +4587,41 @@ func testXLSXWriter() {
     let multiNames = SpreadsheetReader.sheetList(of: multi)
     check("xlsx：多表表名与顺序", multiNames.map(\.name) == ["一", "二"])
     check("xlsx：多表表 2 读回", SpreadsheetReader.readXLSX(from: multi, sheetIndex: 2, maxRows: 10, maxCols: 5)?.rows == [["x"], ["keep"]])
-    guard SpreadsheetXLSXWriter.update(file: multi, sheets: [(index: 1, rows: [["h"], ["new"]])]) else {
+    guard SpreadsheetXLSXWriter.update(
+        file: multi, sheets: [(index: 1, rows: [["h"], ["new"]], originalRows: nil)]) else {
         check("xlsx：原地更新失败", false)
         return
     }
     check("xlsx：更新后表 1", SpreadsheetReader.readXLSX(from: multi, sheetIndex: 1, maxRows: 10, maxCols: 5)?.rows == [["h"], ["new"]])
     check("xlsx：更新后表 2 原样保留", SpreadsheetReader.readXLSX(from: multi, sheetIndex: 2, maxRows: 10, maxCols: 5)?.rows == [["x"], ["keep"]])
     check("xlsx：更新后表名不变", SpreadsheetReader.sheetList(of: multi).map(\.name) == ["一", "二"])
+
+    // v0.9.4 件 7-2：编辑表内的公式/样式保留（未编辑格原样，编辑格字面值）。
+    let original = """
+    <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>\
+    <row r="1" ht="20" customHeight="1"><c r="A1"><v>1</v></c><c r="B1" s="3"><f>SUM(A1:A3)</f><v>6</v></c></row>\
+    <row r="2"><c r="A2" s="1"><v>2</v></c><c r="B2"><v>3</v></c></row>\
+    </sheetData></worksheet>
+    """
+    let patched = SpreadsheetXLSXWriter.patchSheetXML(
+        original: original, rows: [["2", "6"], ["2", "3"]],
+        originalRows: [["1", "6"], ["2", "3"]])
+    check("xlsx 公式：未编辑格保留 <f>", patched.contains("<f>SUM(A1:A3)</f>"))
+    check("xlsx 公式：未编辑格保留样式", patched.contains("<c r=\"B1\" s=\"3\">"))
+    check("xlsx 公式：编辑格写成字面值", patched.contains("<c r=\"A1\"><v>2</v></c>"))
+    check("xlsx 公式：row 高度保留", patched.contains("ht=\"20\""))
+    check("xlsx 公式：nil 基线全部重写",
+          !SpreadsheetXLSXWriter.patchSheetXML(original: original,
+                                               rows: [["3", "6"], ["2", "3"]],
+                                               originalRows: nil)
+              .contains("<f>"))
+    let wb = "<workbook><calcPr calcId=\"1\"/></workbook>"
+    check("xlsx 公式：calcPr 打开重算",
+          SpreadsheetXLSXWriter.workbookXMLWithRecalc(wb).contains("fullCalcOnLoad=\"1\""))
+    check("xlsx 公式：无 calcPr 时插入",
+          SpreadsheetXLSXWriter.workbookXMLWithRecalc("<workbook><sheets/></workbook>")
+              .contains("<calcPr fullCalcOnLoad=\"1\"/>"))
 }
 
 testXLSXWriter()

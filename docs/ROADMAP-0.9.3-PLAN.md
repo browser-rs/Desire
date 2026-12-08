@@ -46,13 +46,11 @@
 ④1 ⑤2 ⑥2 ⑦3）+ 贯穿墙钟。任何一项落地前先确认
 `tests/targeted.json` 有对应定向检查。
 
-**开放问题**（需要你拍板，不阻塞开工）：
-1. PPTX 写出子集：只做"标题/要点/备注/图片页"（最小可用），还是本期就上表格页与
-   主题色？建议先最小子集，PowerPoint 能打开为验收线。
-2. Markdown 编辑器：本期只做"源码 + 实时预览 + 导出"，还是同时替换电子书阅读器
-   的 md 渲染（大一统）？建议先独立视图，渲染器统一放下一版。
-3. 表格写出：编辑过的表按值写出会丢该表公式/样式；是否接受"未编辑表原样保留、
-   编辑表值级写出 + UI 明示"？（这是不引入完整 xlsx 对象模型的最低风险解。）
+**已拍板（2026-12-08 用户）**：
+1. **PPTX 先最小可用**：本期只做标题/要点/备注/图片页；表格页与主题色后续。
+2. **Markdown 先独立编辑器**：源码 + 实时预览 + 导出；统一电子书 md 渲染留后续。
+3. **表格保留**：未编辑的工作表原样保留（公式/样式不丢）；编辑过的表按值写出并在
+   UI 明示 + `.bak` 兜底——不引入完整 xlsx 对象模型。
 
 ---
 
@@ -345,8 +343,9 @@ sheet 与桥 `/image/large/pending|answer`）；`upscale` 超过阈值时降采�
 `SpreadsheetXLSXWriter`/`EbookEPUBExporter`）。
 
 **设计契约**
-- 纯逻辑 `PresentationWriter`（OOXML 最小子集：幻灯片顺序/标题/多级要点/备注；
-  Foundation-only 核心进 harness）；打包用临时目录 + `/usr/bin/zip`。
+- 纯逻辑 `PresentationWriter`（**最小可用子集**：幻灯片顺序/标题/多级要点/备注/
+  图片页；表格页与主题色后续；Foundation-only 核心进 harness）；打包用临时目录 +
+  `/usr/bin/zip`。
 - 编辑器：幻灯片列表 + 标题/要点/备注编辑 + 新增/删除/排序 + 导出 .pptx；
   用自家 `PresentationReader` 回读互验。
 - Agent 工具 `exportPresentation`（Markdown outline / slide spec → pptx）+
@@ -374,10 +373,10 @@ sheet 与桥 `/image/large/pending|answer`）；`upscale` 超过阈值时降采�
 `MarkdownRendererView` 有表格无图片；无编辑器类型（全仓无
 `MarkdownEditor`/`MarkdownPreview`）。
 
-**设计契约**：独立 `.md` 文档视图（源码编辑 + 实时预览 + 撤销 + 保存/.bak）；
-统一渲染（表格与图片都支持，电子书阅读器同引擎）；`convertDocument` 支持 md 源
-与 `md ↔ docx`（docx→md 用 Rust extractor，md→docx 用 `DocumentText`）；
-Agent `writeFile/editFile` 可写 md。
+**设计契约**：独立 `.md` 文档视图（源码编辑 + 实时预览 + 撤销 + 保存/.bak）——
+**独立编辑器先行**；渲染器统一（表格与图片都支持、电子书阅读器同引擎）留后续。
+`convertDocument` 支持 md 源与 `md ↔ docx`（docx→md 用 Rust extractor，md→docx
+用 `DocumentText`）；Agent `writeFile/editFile` 可写 md。
 
 **验收**：harness 表格/图片渲染与转义；E2E 打开含表格+图片的 .md → 编辑 → 保存 →
 重开断言；转 docx 回读标题/表格；电子书 md 阅读与聊天气泡表格不回归；10k 行

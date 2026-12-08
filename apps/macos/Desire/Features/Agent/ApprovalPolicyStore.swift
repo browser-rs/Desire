@@ -100,6 +100,12 @@ final class ApprovalPolicyStore: ObservableObject {
         DiskStore.save(history, key: Self.historyKey)
     }
 
+    /// 清空审批历史（v0.9.2 件 3；规则不动）。
+    func clearHistory() {
+        history.removeAll()
+        saveHistory()
+    }
+
     private func saveRules() {
         DiskStore.save(rules, key: Self.rulesKey)
     }

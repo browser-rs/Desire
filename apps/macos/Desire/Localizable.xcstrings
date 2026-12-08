@@ -130260,6 +130260,72 @@
           }
         }
       }
+    },
+    "Recent decisions":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Recent decisions"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"最近审批决定"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"最近審批決定"
+          }
+        }
+      }
+    },
+    "Denied only":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Denied only"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"只看拒绝"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"只看拒絕"
+          }
+        }
+      }
+    },
+    "Clear approval history? Rules are kept.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Clear approval history? Rules are kept."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"清空审批历史？规则不会删除。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"清空審批歷史？規則不會刪除。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

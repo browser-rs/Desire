@@ -16,6 +16,8 @@ struct AgentCapabilitiesView: View {
     /// 审批沉淀规则（v0.8.18）。
     @ObservedObject private var approvalStore = ApprovalPolicyStore.shared
     @State private var showApprovalClearConfirm = false
+    @State private var historyDeniedOnly = false
+    @State private var showHistoryClearConfirm = false
 
     /// 工具使用徽标（v0.8.6）：30 天窗口的调用次数/失败率。init 即读盘
     /// （离屏快照可拍——.task 在离屏宿主不触发）。
@@ -47,6 +49,7 @@ struct AgentCapabilitiesView: View {
                     abilitiesSection
                     toolsSection
                     approvalRulesSection
+                    approvalHistorySection
                 }
                 .padding(.horizontal, 12)
                 .padding(.bottom, 20)
@@ -331,6 +334,75 @@ struct AgentCapabilitiesView: View {
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
                         if rule.id != approvalStore.rules.last?.id {
+                            Divider().padding(.leading, 10)
+                        }
+                    }
+                }
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .controlBackgroundColor).opacity(0.6)))
+            }
+        }
+    }
+
+    /// 最近审批决定（v0.9.2 件 3）：历史本来只在桥/盘上，应用内可查、可过滤
+    /// 拒绝、可清空（清空不动规则）。
+    @ViewBuilder
+    private var approvalHistorySection: some View {
+        if !approvalStore.history.isEmpty {
+            let rows = approvalStore.history.filter {
+                !historyDeniedOnly || $0.decision.lowercased().contains("deny")
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Text("Recent decisions")
+                        .font(.system(size: 13, weight: .semibold))
+                    Text("\(approvalStore.history.count)")
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundStyle(.tertiary)
+                    Toggle(String(localized: "Denied only"), isOn: $historyDeniedOnly)
+                        .toggleStyle(.checkbox)
+                        .font(.system(size: 10.5))
+                    Spacer()
+                    Button(String(localized: "Clear")) { showHistoryClearConfirm = true }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.red)
+                        .confirmationDialog(
+                            String(localized: "Clear approval history? Rules are kept."),
+                            isPresented: $showHistoryClearConfirm, titleVisibility: .visible) {
+                            Button(String(localized: "Clear"), role: .destructive) {
+                                approvalStore.clearHistory()
+                            }
+                        }
+                }
+                VStack(spacing: 0) {
+                    ForEach(rows.prefix(20)) { entry in
+                        let denied = entry.decision.lowercased().contains("deny")
+                        HStack(spacing: 8) {
+                            Image(systemName: denied ? "hand.raised.fill" : "hand.thumbsup.fill")
+                                .font(.system(size: 10))
+                                .foregroundStyle(denied ? Color.red : Color.green)
+                            Text(entry.toolName)
+                                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                            Text(entry.host ?? String(localized: "All sites"))
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Text(verbatim: entry.decision)
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(.tertiary)
+                                .lineLimit(1)
+                            Spacer()
+                            Text(entry.source)
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(.tertiary)
+                            Text(entry.createdAt.formatted(.relative(presentation: .named)))
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        if entry.id != rows.prefix(20).last?.id {
                             Divider().padding(.leading, 10)
                         }
                     }

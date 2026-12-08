@@ -119,7 +119,27 @@ if [ -f website/index.html ]; then
               s/下载 Desire <span class=\"ver\">v[0-9.]*<\/span>/下载 Desire <span class=\"ver\">v$V<\/span>/; \
               s/当前版本 <b>v[0-9.]*<\/b>/当前版本 <b>v$V<\/b>/; \
               s/Desire-v[0-9.]*-macos-arm64\.zip，双击解压即可。/Desire-v$V-macos-arm64.zip，双击解压即可。/" website/index.html
-  echo "website 版本号已同步"
+  # 英文页同源同步（2026-12-08：en 页曾停在 0.8.51，只有中文页被 release.sh 改）。
+  if [ -f website/en/index.html ]; then
+    sed -i '' "s/\"softwareVersion\": \"[0-9.]*\"/\"softwareVersion\": \"$V\"/; \
+                s/Download for macOS <span>v[0-9.]*<\/span>/Download for macOS <span>v$V<\/span>/; \
+                s/Latest version: v[0-9.]*/Latest version: v$V/" website/en/index.html
+  fi
+  echo "website 版本号已同步（zh + en）"
+fi
+if [ -f website/llms.txt ]; then
+  sed -i '' "s/Current version: [0-9.]*[^)]*)/Current version: $V (${TODAY:-$(date +%-d %B %Y)})/" website/llms.txt
+fi
+if [ -f website/sitemap.xml ]; then
+  python3 - "website/sitemap.xml" "$(date +%F)" <<'PY'
+import pathlib, re, sys
+path = pathlib.Path(sys.argv[1])
+text = path.read_text()
+# 只刷新首页与 /en/ 的 lastmod，其余页面（dpp/gallery）各自维护。
+text = re.sub(r"(<loc>https://desire\.mankong\.icu/(?:en/)?</loc>\s*<lastmod>)[^<]+(</lastmod>)",
+              lambda m: m.group(1) + sys.argv[2] + m.group(2), text)
+path.write_text(text)
+PY
 fi
 
 # ── 3. 纯逻辑单测（40 秒）──────────────────────────────────
@@ -128,9 +148,9 @@ bash tests/run.sh || die "单测未过——别把本地 40 秒能发现的问�
 
 # ── 4. 提交 + 推送 ─────────────────────────────────────────
 log "提交并推送"
-git add -- CHANGELOG.md website/index.html "$PBX"
+git add -- CHANGELOG.md website/index.html website/en/index.html website/llms.txt website/sitemap.xml "$PBX"
 UNEXPECTED=$(git diff --cached --name-only | while IFS= read -r p; do
-  if [[ "$p" != "CHANGELOG.md" && "$p" != "website/index.html" && "$p" != "$PBX" ]]; then
+  if [[ "$p" != "CHANGELOG.md" && "$p" != "website/index.html" && "$p" != "website/en/index.html" && "$p" != "website/llms.txt" && "$p" != "website/sitemap.xml" && "$p" != "$PBX" ]]; then
     printf '%s\n' "$p"
   fi
 done)

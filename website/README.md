@@ -120,8 +120,13 @@ key 文件与 favicon 可访问、IndexNow 提交返回 202。待办：GSC/Bing 
 
 ## 改版注意
 
-- 版本号出现在四处（中文英雄区 CTA、中文下载区、英文英雄区、英文下载区），
-  发新版时一起改；下载按钮指向 `releases/latest`。
+- 版本号出现在中文英雄区 CTA、中文下载区、英文英雄区、英文下载区；
+  **`scripts/release.sh` 发版时会自动同步这四处 + `llms.txt` 的 Current version
+  + `sitemap.xml` 首页两处 lastmod**（2026-12-08 起；此前只改中文页，英文页曾停在
+  0.8.51）。手工改版时仍需自己保持四语一致；下载按钮指向 `releases/latest`。
+- 发版日仍需人工做的：What's New 亮点/截图、FAQ 可见块与 JSON-LD、
+  `dpp/` 的 spec/sdk 版本、`gallery/skills` 索引（见
+  `docs/VERSION-PLANNING.md` 的网站清单）。
 - **新增文件的常驻清单**（导出 App 图标时别漏）：`favicon.ico`、
   `favicon-16/32/48/96/192.png`、`apple-touch-icon.png`；`404.html` 配合
   nginx `error_page` 使用。

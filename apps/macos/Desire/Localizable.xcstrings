@@ -132579,6 +132579,70 @@
           }
         }
       }
+    },
+    "Last crew: %@":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"上次 crew：%@"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"上次 crew：%@"
+          }
+        }
+      }
+    },
+    "%lld/%lld done · %lld unfinished":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%lld/%lld 已完成 · %lld 项未完成"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%lld/%lld 已完成 · %lld 項未完成"
+          }
+        }
+      }
+    },
+    "Resume this crew?":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"续跑上次 crew？"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"續跑上次 crew？"
+          }
+        }
+      }
+    },
+    "Only unfinished tasks will run. Completed tasks are never rerun.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"只会重跑未完成的任务，已完成的任务绝不重跑。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"只會重跑未完成的任務，已完成的任務絕不重跑。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

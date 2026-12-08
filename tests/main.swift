@@ -4749,6 +4749,71 @@ func testSelectionEditCore() {
 
 testSelectionEditCore()
 
+func testCrewLedgerCore() {
+    func task(_ index: Int, _ state: String, dependsOn: Int? = nil,
+              result: String? = nil) -> CrewSnapshot.Task {
+        CrewSnapshot.Task(index: index, instruction: "task \(index)", url: nil,
+                          dependsOn: dependsOn, state: state, resultSummary: result,
+                          startedAt: nil, finishedAt: nil, model: nil,
+                          promptTokens: 0, completionTokens: 0)
+    }
+    var snapshot = CrewSnapshot(
+        id: UUID(), objective: "demo", mode: .tab, compare: false,
+        createdAt: Date(), finishedAt: nil,
+        tasks: [task(0, "done", result: "ok"), task(1, "pending"),
+                task(2, "pending", dependsOn: 1), task(3, "failed"),
+                task(4, "pending", dependsOn: 3), task(5, "running"),
+                task(6, "pending", dependsOn: 5)])
+    check("crew 账本：Codable 往返",
+          (try? JSONDecoder().decode(CrewSnapshot.self,
+              from: JSONEncoder().encode(snapshot))) == snapshot)
+    var marked = [snapshot]
+    check("crew 账本：running 标 interrupted", CrewLedgerCore.markInterrupted(&marked))
+    snapshot = marked[0]
+    check("crew 账本：标完没有 running",
+          snapshot.tasks.first { $0.index == 5 }?.state == "interrupted")
+    check("crew 账本：重复标记无改动", !CrewLedgerCore.markInterrupted(&marked))
+
+    let plan = CrewLedgerCore.resumePlan(snapshot)
+    eq("crew 续跑：只选未完成且依赖就绪", plan.runnable, [1, 2, 5, 6])
+    eq("crew 续跑：failed 不重跑", plan.skipped[3] != nil, true)
+    eq("crew 续跑：failed 后继级联跳过", plan.skipped[4] != nil, true)
+    check("crew 续跑：已完成任务永不出现", !plan.runnable.contains(0))
+
+    let forward = CrewSnapshot(
+        id: UUID(), objective: "bad", mode: .tab, compare: false,
+        createdAt: Date(), finishedAt: nil,
+        tasks: [task(0, "pending", dependsOn: 1), task(1, "pending")])
+    let forwardPlan = CrewLedgerCore.resumePlan(forward)
+    check("crew 续跑：前向依赖拒绝",
+          forwardPlan.skipped[0] != nil && forwardPlan.runnable == [1])
+
+    let empty = CrewSnapshot(id: UUID(), objective: "done", mode: .tab, compare: false,
+                             createdAt: Date(), finishedAt: Date(),
+                             tasks: [task(0, "done")])
+    check("crew 续跑：全完成无候选", !CrewLedgerCore.resumePlan(empty).resumable)
+
+    let older = CrewSnapshot(id: UUID(), objective: "old", mode: .tab, compare: false,
+                             createdAt: Date(timeIntervalSince1970: 100), finishedAt: nil,
+                             tasks: [task(0, "pending")])
+    let newer = CrewSnapshot(id: older.id, objective: "new", mode: .tab, compare: false,
+                             createdAt: Date(timeIntervalSince1970: 200), finishedAt: nil,
+                             tasks: [task(0, "pending")])
+    let normalized = CrewLedgerCore.normalized([older, newer], cap: 5)
+    eq("crew 账本：同 id 留最新", normalized.count, 1)
+    eq("crew 账本：保留最新内容", normalized.first?.objective, "new")
+    let many = (0..<8).map { index in
+        CrewSnapshot(id: UUID(), objective: "run \(index)", mode: .tab, compare: false,
+                     createdAt: Date(timeIntervalSince1970: Double(index)), finishedAt: nil,
+                     tasks: [task(0, "pending")])
+    }
+    let capped = CrewLedgerCore.normalized(many, cap: 5)
+    eq("crew 账本：最多 5 次", capped.count, 5)
+    eq("crew 账本：按新→旧保留", capped.first?.objective, "run 7")
+}
+
+testCrewLedgerCore()
+
 testXLSXWriter()
 
 func testSmartCut() {

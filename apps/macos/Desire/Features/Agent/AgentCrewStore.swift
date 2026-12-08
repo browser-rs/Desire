@@ -17,6 +17,16 @@ final class AgentCrewStore: ObservableObject {
     /// 进行中的作业组（v1：全局一个活跃组）。
     @Published private(set) var crew: Crew?
 
+    /// 运行账本（v0.9.4 件 2-2）：最近几次 crew 的落盘快照（最多 5 次）。
+    /// 进程退出时还在 running 的任务在下次启动标成 interrupted，可从这里续跑。
+    @Published private(set) var history: [CrewSnapshot] = []
+    /// 用户点过 Dismiss 的那次快照 id（只隐藏卡片，账本仍可从桥查看）。
+    @Published private(set) var dismissedHistoryID: UUID?
+    private static let ledgerKey = "agent-crew"
+    private static let dismissedKey = "crew.dismissedHistoryID"
+    /// 当前/最近一次派发模式：续跑统一回到标签模式。
+    private var currentRunMode: CrewSnapshot.Mode = .tab
+
     /// 本次 crew 的 token 用量累计（worker 跑在各自标签页里，此前**无处记账**）。
     /// 落定时由会话写成一条带 token 字段的系统备注 —— 成本与统计才把 crew 算进去。
     struct TokenUsage {
@@ -33,7 +43,7 @@ final class AgentCrewStore: ObservableObject {
     func resetUsage() { usage = TokenUsage() }
 
     struct Crew: Identifiable {
-        let id = UUID()
+        var id = UUID()
         var objective: String
         var tasks: [WorkerTask]
         var createdAt = Date()
@@ -118,7 +128,61 @@ final class AgentCrewStore: ObservableObject {
     }
 
     /// 终态/取消这类一次性变化立即发布（不等节流，避免面板停在 running）。
-    private func publishNow() { objectWillChange.send() }
+    private func publishNow() {
+        persistLedger()
+        objectWillChange.send()
+    }
+
+    // MARK: - 运行账本（v0.9.4 件 2-2）
+
+    private func snapshot(of crew: Crew) -> CrewSnapshot {
+        CrewSnapshot(
+            id: crew.id, objective: crew.objective, mode: currentRunMode,
+            compare: wantsComparison, createdAt: crew.createdAt, finishedAt: crew.finishedAt,
+            tasks: crew.tasks.map { task in
+                CrewSnapshot.Task(
+                    index: task.index, instruction: task.instruction, url: task.url,
+                    dependsOn: task.dependsOn, state: task.state.rawValue,
+                    resultSummary: task.result.map {
+                        String($0.prefix(CrewLedgerCore.resultSummaryLimit))
+                    },
+                    startedAt: task.startedAt, finishedAt: task.finishedAt,
+                    model: task.model, promptTokens: task.promptTokens,
+                    completionTokens: task.completionTokens)
+            })
+    }
+
+    /// 每次状态跳变把当前 crew 的整份快照 upsert 进账本（DiskStore 自身
+    /// 500ms 防抖；token 级进度走 publishProgress，不落盘）。
+    private func persistLedger() {
+        guard let crew else { return }
+        var rows = history.filter { $0.id != crew.id }
+        rows.insert(snapshot(of: crew), at: 0)
+        history = CrewLedgerCore.normalized(rows)
+        DiskStore.save(history, key: Self.ledgerKey)
+    }
+
+    /// 最近一次可以续跑的记录（无进行中 crew、不是用户 Dismiss 过的那次、
+    /// 且确实有 pending/interrupted 任务）。
+    var resumeCandidate: CrewSnapshot? {
+        guard crew == nil || crew?.isSettled == true else { return nil }
+        for snapshot in history where snapshot.id != dismissedHistoryID {
+            if CrewLedgerCore.resumePlan(snapshot).resumable { return snapshot }
+        }
+        return nil
+    }
+
+    func dismissHistoryCard(_ id: UUID) {
+        dismissedHistoryID = id
+        AppPrefs.defaults.set(id.uuidString, forKey: Self.dismissedKey)
+    }
+
+    /// 诊断/E2E 注入一条账本记录（不经模型；桥端点在 #if DEBUG 下暴露）。
+    func importHistorySnapshot(_ snapshot: CrewSnapshot) {
+        history = CrewLedgerCore.normalized([snapshot] + history)
+        DiskStore.save(history, key: Self.ledgerKey)
+        objectWillChange.send()
+    }
 
     /// worker 允许的工具（只读研究子集——不给 click/fill/下载/写入）。
     private static let workerToolNames: Set<String> = [
@@ -169,7 +233,18 @@ final class AgentCrewStore: ObservableObject {
         return (2...10).contains(raw) ? raw : 6
     }
 
-    private init() {}
+    private init() {
+        history = CrewLedgerCore.normalized(
+            DiskStore.load([CrewSnapshot].self, key: Self.ledgerKey) ?? [])
+        // 上次进程退出时还在跑的 worker：标成 interrupted，不自动重跑——
+        // 续跑必须由用户/桥显式发起。
+        if CrewLedgerCore.markInterrupted(&history) {
+            DiskStore.save(history, key: Self.ledgerKey)
+        }
+        if let raw = AppPrefs.defaults.string(forKey: Self.dismissedKey) {
+            dismissedHistoryID = UUID(uuidString: raw)
+        }
+    }
 
     // MARK: - Dispatch (crewDispatch tool)
 
@@ -230,8 +305,12 @@ final class AgentCrewStore: ObservableObject {
             workers.append(worker)
         }
         wantsComparison = compare
+        currentRunMode = .tab
+        dismissedHistoryID = nil
+        AppPrefs.defaults.removeObject(forKey: Self.dismissedKey)
         let c = Crew(objective: objective, tasks: workers)
         crew = c
+        persistLedger()
         BridgeEventBus.shared.publish("crewStarted", [
             "objective": objective, "tasks": workers.count,
         ])
@@ -279,6 +358,10 @@ final class AgentCrewStore: ObservableObject {
         }
         let c = Crew(objective: objective, tasks: workers)
         crew = c
+        currentRunMode = .window
+        dismissedHistoryID = nil
+        AppPrefs.defaults.removeObject(forKey: Self.dismissedKey)
+        persistLedger()
         BridgeEventBus.shared.publish("crewStarted", [
             "objective": objective, "tasks": workers.count, "mode": "windows",
         ])
@@ -560,6 +643,7 @@ final class AgentCrewStore: ObservableObject {
         guard var c = crew, c.isSettled else { return }
         c.finishedAt = Date()
         crew = c
+        persistLedger()
         BridgeEventBus.shared.publish("crewSettled", [
             "objective": c.objective,
             "done": c.completedCount,
@@ -696,6 +780,80 @@ final class AgentCrewStore: ObservableObject {
             Log.agent.error("crew report write failed: \(error.localizedDescription, privacy: .public)")
             return nil
         }
+    }
+
+    // MARK: - 续跑（v0.9.4 件 2-2）
+
+    /// 从账本续跑一次 crew：只重跑 pending / interrupted，已完成的任务保留
+    /// 原结果不重跑；failed/cancelled 及其后继跳过并注明。恢复仍走原 worker
+    /// 工具面与审批链（这里不绕过任何确认）。
+    @discardableResult
+    func resume(snapshotID: UUID, surface: BrowserToolSurface) -> String {
+        guard crew == nil || crew?.isSettled == true else {
+            return "A crew is already running. Use crewStatus to poll or crewCancel first."
+        }
+        guard let snapshot = history.first(where: { $0.id == snapshotID }) else {
+            return "No such crew run"
+        }
+        guard let manager = surface.tabManager else { return "No tab manager" }
+        let plan = CrewLedgerCore.resumePlan(snapshot)
+        guard plan.resumable else {
+            return "Nothing to resume: this run has no unfinished tasks"
+        }
+        let jsEnabled = surface.settings.isJavaScriptEnabled
+        usage = TokenUsage()
+        var workers: [WorkerTask] = []
+        for task in snapshot.tasks.sorted(by: { $0.index < $1.index }) {
+            let willRun = plan.runnable.contains(task.index)
+            var tabID: UUID?
+            if willRun {
+                manager.addTab(url: task.url, javaScriptEnabled: jsEnabled,
+                               contentBlocker: surface.contentBlocker,
+                               videoAdBlocker: surface.videoAdBlocker,
+                               autoPlayPolicy: .never, newTabPosition: .end,
+                               containerID: nil)
+                tabID = manager.tabs.last?.id
+            }
+            let worker = WorkerTask(index: task.index, instruction: task.instruction,
+                                    url: task.url, tabID: tabID)
+            worker.dependsOn = task.dependsOn
+            worker.model = task.model
+            worker.promptTokens = task.promptTokens
+            worker.completionTokens = task.completionTokens
+            if !willRun {
+                if task.state == "done" {
+                    worker.state = .done
+                    worker.result = task.resultSummary
+                    worker.finishedAt = task.finishedAt
+                } else {
+                    worker.state = .cancelled
+                    let reason = plan.skipped[task.index] ?? "task \(task.index) is \(task.state)"
+                    worker.result = "skipped on resume: \(reason)"
+                    worker.finishedAt = Date()
+                }
+            }
+            workers.append(worker)
+        }
+        wantsComparison = snapshot.compare
+        currentRunMode = .tab
+        dismissedHistoryID = nil
+        AppPrefs.defaults.removeObject(forKey: Self.dismissedKey)
+        let c = Crew(objective: snapshot.objective, tasks: workers)
+        crew = c
+        persistLedger()
+        BridgeEventBus.shared.publish("crewStarted", [
+            "objective": snapshot.objective, "tasks": plan.runnable.count,
+            "resumed": true, "runnable": plan.runnable,
+        ])
+        Task { [weak self] in
+            for worker in c.tasks where worker.state == .pending {
+                guard let self, !Task.isCancelled else { return }
+                if self.shouldSkipDependent(worker) { continue }
+                await self.runWorker(worker, surface: surface)
+            }
+        }
+        return "Resumed crew \"\(snapshot.objective)\": \(plan.runnable.count) unfinished task(s), "
+            + "\(snapshot.doneCount) completed kept, \(plan.skipped.count) skipped."
     }
 
     func statusReport() -> String {

@@ -334,6 +334,17 @@ struct AgentPanel: View {
                 CrewProgressStrip(crew: crew,
                                   price: store.preference.usagePrice(for:),
                                   onCancelAll: { crewStore.cancelAll() })
+            } else if let snapshot = crewStore.resumeCandidate {
+                // 上次 crew 被退出/崩溃中断（或还有没开始的任务）：给一条
+                // 可续跑提示，不自动重跑（v0.9.4 件 2-2）。
+                CrewHistoryStrip(
+                    snapshot: snapshot,
+                    canResume: AgentScheduler.shared.deliveryTarget?.toolSurface != nil,
+                    onResume: {
+                        guard let surface = AgentScheduler.shared.deliveryTarget?.toolSurface else { return }
+                        _ = crewStore.resume(snapshotID: snapshot.id, surface: surface)
+                    },
+                    onDismiss: { crewStore.dismissHistoryCard(snapshot.id) })
             }
 
             if let context = store.contextLabel {
@@ -1565,6 +1576,55 @@ struct CrewProgressStrip: View {
     }
 }
 
+
+/// 上次 crew 的续跑提示（v0.9.4 件 2-2）：只在没有进行中 crew、且账本里
+/// 确实有未完成任务时出现；Resume 需要二次确认，避免误触重跑。
+private struct CrewHistoryStrip: View {
+    let snapshot: CrewSnapshot
+    let canResume: Bool
+    let onResume: () -> Void
+    let onDismiss: () -> Void
+    @Environment(\.appAccent) private var appAccent: Color
+    @State private var confirming = false
+
+    private var runnable: Int {
+        CrewLedgerCore.resumePlan(snapshot).runnable.count
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "person.3.sequence")
+                .font(.system(size: 10))
+                .foregroundStyle(appAccent)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(String(localized: "Last crew: \(snapshot.objective)"))
+                    .font(.caption2.weight(.medium))
+                    .lineLimit(1)
+                Text(String(localized: "\(snapshot.doneCount)/\(snapshot.tasks.count) done · \(runnable) unfinished"))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            Button(String(localized: "Resume")) { confirming = true }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+                .disabled(!canResume)
+            Button(String(localized: "Dismiss"), action: onDismiss)
+                .buttonStyle(.plain)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 5)
+        .background(appAccent.opacity(0.06))
+        .alert(String(localized: "Resume this crew?"), isPresented: $confirming) {
+            Button(String(localized: "Resume"), role: .destructive, action: onResume)
+            Button(String(localized: "Cancel"), role: .cancel) {}
+        } message: {
+            Text(String(localized: "Only unfinished tasks will run. Completed tasks are never rerun."))
+        }
+    }
+}
 
 extension Notification.Name {
     /// 集中搜索命中会话正文后请求跳转：userInfo 带 conversationID/messageID/query。

@@ -842,6 +842,18 @@
           "timeout": 300
         }
       ]
+    },
+    "crew-ledger": {
+      "what": "Crew 账本与续跑（v0.9.4 件 2-2）：跨重启落盘/interrupted 标记/只跑未完成/跳过 failed 后继/最多 5 次",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/crew-ledger-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

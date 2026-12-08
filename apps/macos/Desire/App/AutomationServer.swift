@@ -554,6 +554,9 @@ final class AutomationServer {
         ep("POST", "/agent/eval-fixture/delete", "Delete one eval fixture (only fixtures-*.json)", params: ["path:string"], example: #"-d '{"path":"/…"}'"#)
         ep("GET", "/crew", "Tab-crew observation: per-worker state/currentStep/elapsed/toolCalls + tokens", example: "…/crew")
         ep("POST", "/crew", "Crew control: action=clear (dismiss settled strip) | cancel (cancel running workers)", params: ["action"], example: #"-d '{"action":"clear"}'"#)
+        ep("GET", "/crew/history", "Recent crew runs from the persisted ledger (mode, done/failed, interrupted tasks, resume plan)", example: "…/crew/history")
+        ep("POST", "/crew/resume", "Resume an interrupted crew run: only pending/interrupted tasks run; completed tasks are never rerun", params: ["id:uuid"], example: #"-d '{"id":"…"}'"#)
+        ep("POST", "/diag/crew/seed", "DEBUG-only: inject a crew ledger snapshot (simulate an interrupted run without a model)", params: ["objective:string", "tasks:array [{instruction,url?,dependsOn?,state?,result?}]"], example: #"-d '{"objective":"demo","tasks":[{"instruction":"a","state":"done","result":"ok"},{"instruction":"b","state":"pending"}]}'"#)
         ep("POST", "/inbox/dismiss", "Hide inbox items: action=ignore (permanent) | snooze (hours? or until epoch)", params: ["ids:[string]", "action", "hours?/until?"], example: #"-d '{"ids":["…"],"action":"snooze","hours":2}'"#)
         ep("POST", "/inbox/batch", "Batch inbox actions: retry failed scheduled tasks | ignore | snooze", params: ["action: retry|ignore|snooze", "ids:[string]", "hours?/until?"], example: #"-d '{"action":"retry","ids":["run-daily-1800000000"]}'"#)
         ep("POST", "/inbox/restore", "Restore hidden inbox items (ids omitted = all)", params: ["ids?:[string]"], example: "-d '{}'")
@@ -3505,6 +3508,10 @@ case ("GET", "/state"):
                 return try Self.json(Self.crewState())
             case ("POST", "/crew"):
                 return try Self.json(Self.crewAction(Self.string(body, "action") ?? "clear"))
+            case ("GET", "/crew/history"):
+                return try Self.json(Self.crewHistory())
+            case ("POST", "/crew/resume"):
+                return try Self.json(Self.crewResume(body))
             case ("GET", "/inbox"):
                 return try Self.json(Self.agentInbox())
             case ("GET", "/speech"):
@@ -4839,6 +4846,12 @@ case ("GET", "/state"):
                                       "elapsed": Date().timeIntervalSince(started)])
                 #else
                 return try Self.json(["error": "timeout probe is debug-only"])
+                #endif
+            case ("POST", "/diag/crew/seed"):
+                #if DEBUG
+                return try Self.json(Self.crewSeed(body))
+                #else
+                return try Self.json(["error": "crew seed is debug-only"])
                 #endif
             case ("POST", "/diag/tool-chain"):
                 #if DEBUG
@@ -14155,6 +14168,81 @@ case ("GET", "/agent/messages"):
     }
 
     /// Tab Crew 运行观察（面板条子的桥等价；进度字段见 AgentCrewStore.noteProgress）。
+    /// Crew 运行账本（v0.9.4 件 2-2）：最近 5 次的快照 + 续跑计划。
+    private static func crewHistory() -> [String: Any] {
+        let store = AgentCrewStore.shared
+        let runs: [[String: Any]] = store.history.map { snapshot in
+            let plan = CrewLedgerCore.resumePlan(snapshot)
+            var skipped: [String: String] = [:]
+            for (index, reason) in plan.skipped { skipped[String(index)] = reason }
+            return [
+                "id": snapshot.id.uuidString,
+                "objective": snapshot.objective,
+                "mode": snapshot.mode.rawValue,
+                "createdAt": ISO.string(from: snapshot.createdAt),
+                "finishedAt": snapshot.finishedAt.map { ISO.string(from: $0) } ?? "",
+                "interrupted": snapshot.wasInterrupted,
+                "done": snapshot.doneCount,
+                "failed": snapshot.failedCount,
+                "total": snapshot.tasks.count,
+                "runnable": plan.runnable,
+                "skipped": skipped,
+                "tasks": snapshot.tasks.map { task -> [String: Any] in
+                    var row: [String: Any] = [
+                        "index": task.index, "instruction": task.instruction,
+                        "state": task.state, "promptTokens": task.promptTokens,
+                        "completionTokens": task.completionTokens,
+                    ]
+                    if let dependency = task.dependsOn { row["dependsOn"] = dependency }
+                    if let url = task.url { row["url"] = url }
+                    if let result = task.resultSummary { row["result"] = result }
+                    return row
+                },
+            ]
+        }
+        var out: [String: Any] = ["ok": true, "runs": runs]
+        if let candidate = store.resumeCandidate {
+            out["candidate"] = candidate.id.uuidString
+        }
+        return out
+    }
+
+    private static func crewResume(_ body: [String: Any]) -> [String: Any] {
+        guard let raw = Self.string(body, "id"), let id = UUID(uuidString: raw) else {
+            return ["error": "missing or invalid id"]
+        }
+        guard let surface = AgentScheduler.shared.deliveryTarget?.toolSurface else {
+            return ["error": "no live agent session"]
+        }
+        let message = AgentCrewStore.shared.resume(snapshotID: id, surface: surface)
+        return ["ok": message.hasPrefix("Resumed"), "message": message, "crew": crewState()]
+    }
+
+    /// DEBUG：注入一条账本快照（模拟"跑到一半退出"的现场，E2E 用）。
+    private static func crewSeed(_ body: [String: Any]) -> [String: Any] {
+        guard let objective = Self.string(body, "objective"), !objective.isEmpty else {
+            return ["error": "missing objective"]
+        }
+        let rawTasks = body["tasks"] as? [[String: Any]] ?? []
+        guard !rawTasks.isEmpty else { return ["error": "tasks required"] }
+        let tasks: [CrewSnapshot.Task] = rawTasks.enumerated().map { index, row in
+            CrewSnapshot.Task(
+                index: index,
+                instruction: Self.string(row, "instruction") ?? "task \(index)",
+                url: Self.string(row, "url"),
+                dependsOn: (row["dependsOn"] as? NSNumber)?.intValue,
+                state: Self.string(row, "state") ?? "pending",
+                resultSummary: Self.string(row, "result"),
+                startedAt: nil, finishedAt: nil, model: nil,
+                promptTokens: 0, completionTokens: 0)
+        }
+        let snapshot = CrewSnapshot(
+            id: UUID(), objective: objective, mode: .tab, compare: false,
+            createdAt: Date(), finishedAt: nil, tasks: tasks)
+        AgentCrewStore.shared.importHistorySnapshot(snapshot)
+        return ["ok": true, "id": snapshot.id.uuidString, "history": crewHistory()]
+    }
+
     private static func crewState() -> [String: Any] {
         let store = AgentCrewStore.shared
         guard let crew = store.crew else { return ["ok": true, "crew": false] }

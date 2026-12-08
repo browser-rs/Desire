@@ -22,6 +22,26 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.4", highlights: [
+            .init(icon: "pencil.and.outline",
+                  title: String(localized: "Rewrite it right where it is"),
+                  detail: String(localized: "Select text in an editable field or on a page, pick Shorter, More formal, Casual or Polish (or type your own instruction), preview the rewrite, then apply it in place with one-click undo. Passwords, payment fields, one-time codes and read-only targets are refused.")),
+            .init(icon: "doc.text.magnifyingglass",
+                  title: String(localized: "Word files are editable, not just viewable"),
+                  detail: String(localized: "Edit paragraph text in a .docx from the viewer or with editDocument: the first run's formatting, tables, images and headers stay intact, locked content is skipped, and a .docx.bak is written first.")),
+            .init(icon: "person.3.sequence",
+                  title: String(localized: "A crew you can pick up again"),
+                  detail: String(localized: "Crew runs are saved with every task's state, dependencies and usage. After a crash or quit the next launch marks unfinished tasks interrupted and offers Resume, which runs only what was not finished.")),
+            .init(icon: "trash.slash",
+                  title: String(localized: "Deleted chats get a second chance"),
+                  detail: String(localized: "Deleting a conversation moves it to a 30-day Trash instead of destroying it; restore it or empty the trash from the sidebar.")),
+            .init(icon: "tablecells",
+                  title: String(localized: "Spreadsheets keep their formulas"),
+                  detail: String(localized: "Saving an edited sheet now replaces only the cells you changed: formulas, styles and row heights of untouched cells survive, and Excel recalculates on open.")),
+            .init(icon: "camera.filters",
+                  title: String(localized: "Scopes, path text and scoped site data"),
+                  detail: String(localized: "VideoPro's grade inspector gains luma/RGB scopes and a vectorscope, ImagePro can attach text to an ellipse or rounded rectangle, and website data is cleared per profile, container or web app.")),
+        ]),
         .init(version: "0.9.3", highlights: [
             .init(icon: "viewfinder.circle",
                   title: String(localized: "The subject stays in frame"),

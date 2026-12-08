@@ -132771,6 +132771,198 @@
           }
         }
       }
+    },
+    "Rewrite it right where it is":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"在原处改写"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"在原處改寫"
+          }
+        }
+      }
+    },
+    "Select text in an editable field or on a page, pick Shorter, More formal, Casual or Polish (or type your own instruction), preview the rewrite, then apply it in place with one-click undo. Passwords, payment fields, one-time codes and read-only targets are refused.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"在可编辑输入框或网页里选中一段文字，选“更短/更正式/更口语/润色”（或自己写要求），先看预览，确认后直接写回原处，并可一键撤销。密码、支付字段、一次性验证码与只读目标一律拒绝。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"在可編輯輸入框或網頁裡選取一段文字，選「更短/更正式/更口語/潤色」（或自己寫要求），先看預覽，確認後直接寫回原處，並可一鍵復原。密碼、支付欄位、一次性驗證碼與唯讀目標一律拒絕。"
+          }
+        }
+      }
+    },
+    "Word files are editable, not just viewable":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Word 文档可以直接改字"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Word 文件可以直接改字"
+          }
+        }
+      }
+    },
+    "Edit paragraph text in a .docx from the viewer or with editDocument: the first run's formatting, tables, images and headers stay intact, locked content is skipped, and a .docx.bak is written first.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"在查看器里或通过 editDocument 修改 .docx 的段落文字：首个 run 的格式、表格、图片与页眉都保留，锁定内容跳过，写回前先生成 .docx.bak。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"在檢視器裡或透過 editDocument 修改 .docx 的段落文字：首個 run 的格式、表格、圖片與頁首都保留，鎖定內容跳過，寫回前先產生 .docx.bak。"
+          }
+        }
+      }
+    },
+    "A crew you can pick up again":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"中断的 crew 可以接着跑"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"中斷的 crew 可以接著跑"
+          }
+        }
+      }
+    },
+    "Crew runs are saved with every task's state, dependencies and usage. After a crash or quit the next launch marks unfinished tasks interrupted and offers Resume, which runs only what was not finished.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"每次 crew 的目标、子任务状态/依赖/用量都会落盘。崩溃或退出后，下次启动把未完成任务标成 interrupted，并提供 Resume——只重跑没跑完的部分，已完成任务绝不重跑。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"每次 crew 的目標、子任務狀態/相依/用量都會落盤。崩潰或退出後，下次啟動把未完成任務標成 interrupted，並提供 Resume——只重跑沒跑完的部分，已完成任務絕不重跑。"
+          }
+        }
+      }
+    },
+    "Deleted chats get a second chance":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"删掉的会话还有后悔药"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"刪掉的會話還有後悔藥"
+          }
+        }
+      }
+    },
+    "Deleting a conversation moves it to a 30-day Trash instead of destroying it; restore it or empty the trash from the sidebar.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"删除会话改为移入 30 天回收站，而不是直接销毁；可从侧边栏恢复或清空回收站。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"刪除會話改為移入 30 天回收站，而不是直接銷毀；可從側邊欄復原或清空回收站。"
+          }
+        }
+      }
+    },
+    "Spreadsheets keep their formulas":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"表格保留原有公式"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"表格保留原有公式"
+          }
+        }
+      }
+    },
+    "Saving an edited sheet now replaces only the cells you changed: formulas, styles and row heights of untouched cells survive, and Excel recalculates on open.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"保存编辑过的表只替换你改过的单元格：未改动单元格的公式、样式与行高都保留，Excel 打开时会自动重算。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"儲存編輯過的表只替換你改過的儲存格：未改動儲存格的公式、樣式與列高都保留，Excel 開啟時會自動重算。"
+          }
+        }
+      }
+    },
+    "Scopes, path text and scoped site data":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"示波器、路径文字与分库网站数据"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"示波器、路徑文字與分庫網站資料"
+          }
+        }
+      }
+    },
+    "VideoPro's grade inspector gains luma/RGB scopes and a vectorscope, ImagePro can attach text to an ellipse or rounded rectangle, and website data is cleared per profile, container or web app.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"VideoPro 调色检查器新增亮度/RGB 直方图与矢量示波器；ImagePro 可把文字附着到椭圆或圆角矩形；网站数据可按档案、容器或网页应用分别清理。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"VideoPro 調色檢查器新增亮度/RGB 直方圖與向量示波器；ImagePro 可把文字附加到橢圓或圓角矩形；網站資料可按設定檔、容器或網頁應用分別清理。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

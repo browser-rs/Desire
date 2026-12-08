@@ -15,11 +15,30 @@ final class DatasetSpecStore: ObservableObject {
     static let shared = DatasetSpecStore()
 
     private static let storeKey = "dataset-named-specs"
+    private static let snapshotKey = "dataset-snapshots"
 
     @Published private(set) var specs: [NamedSpec] = []   // 新在前
+    /// 每个命名规格上一次采集的身份集合与差异（v0.9.3 件 4-1）。
+    @Published private(set) var snapshots: [String: DatasetDiffCore.Snapshot] = [:]
 
     private init() {
         specs = DiskStore.load([NamedSpec].self, key: Self.storeKey) ?? []
+        snapshots = DiskStore.load([String: DatasetDiffCore.Snapshot].self,
+                                   key: Self.snapshotKey) ?? [:]
+    }
+
+    func snapshot(for id: UUID) -> DatasetDiffCore.Snapshot? {
+        snapshots[id.uuidString]
+    }
+
+    func record(_ snapshot: DatasetDiffCore.Snapshot, for id: UUID) {
+        snapshots[id.uuidString] = snapshot
+        DiskStore.save(snapshots, key: Self.snapshotKey)
+    }
+
+    func clearSnapshot(for id: UUID) {
+        guard snapshots.removeValue(forKey: id.uuidString) != nil else { return }
+        DiskStore.save(snapshots, key: Self.snapshotKey)
     }
 
     private func save() {
@@ -45,6 +64,7 @@ final class DatasetSpecStore: ObservableObject {
 
     func remove(id: UUID) {
         specs.removeAll { $0.id == id }
+        clearSnapshot(for: id)
         save()
     }
 

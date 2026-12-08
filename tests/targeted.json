@@ -641,6 +641,18 @@
           "timeout": 300
         }
       ]
+    },
+    "dataset-diff": {
+      "what": "数据集快照差异（v0.9.3 件 4-1）：命名规格两次采集 → +added/-removed，差异端点与规格管理",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/dataset-diff-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

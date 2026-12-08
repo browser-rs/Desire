@@ -965,6 +965,11 @@ final class AutomationServer {
         ep("POST", "/playbooks/run", "Compose a playbook with values and send it to the live agent session (no auto-publish)", params: ["id:uuid", "values?:object"], example: #"-d '{"id":"<uuid>","values":{"focus":"pricing"}}'"#)
         ep("POST", "/playbooks/schedule", "Schedule a playbook with its default parameter values (dailyAt or everyMinutes) / remove it", params: ["id:uuid", "action?:schedule|remove", "dailyAt?:HH:MM", "everyMinutes?:int"], example: #"-d '{"id":"<uuid>","dailyAt":"09:00"}'"#)
         ep("POST", "/dataset/collect", "Deterministic list→CSV collection (row selector + field selectors + pagination); writes to Downloads, creates a Job", params: ["url:string", "rowSelector:string", "fields:[{key,selector}]|fieldsText:string", "pagination?:none|next|url|scroll", "nextSelector?:string", "urlTemplate?:string", "maxPages?:int", "maxRows?:int", "dedupeKey?:string", "fileName?:string"], example: #"-d '{"url":"https://…","rowSelector":".item","fieldsText":"title=.title\nprice=.price"}'"#)
+        ep("POST", "/dataset/collect", "Named-spec variant: {name} runs the saved spec and diffs against its previous snapshot (+added/-removed)", params: ["name:string"], example: #"-d '{"name":"prices"}'"#)
+        ep("GET", "/dataset/specs", "Saved dataset specs (name, URL, field count, dedupe key)", example: "…/dataset/specs")
+        ep("POST", "/dataset/specs", "Save a named dataset spec (same params as /dataset/collect + name)", params: ["name:string", "url:string", "rowSelector:string", "fieldsText:string"], example: #"-d '{"name":"prices","url":"https://…","rowSelector":".item","fieldsText":"name=.name\nprice=.price","dedupeKey":"name"}'"#)
+        ep("POST", "/dataset/specs/remove", "Delete a named dataset spec and its snapshot", params: ["name?:string", "id?:uuid"], example: #"-d '{"name":"prices"}'"#)
+        ep("GET", "/dataset/diff", "Last snapshot diff for a named spec (added/removed/at/truncated)", params: ["name:string"], example: "…/dataset/diff?name=prices")
         ep("POST", "/promotion/goal", "Add a promotion goal", params: ["title:string", "objective?:string", "platforms?:array", "targetPosts?:int", "dueDate?:string(yyyy-MM-dd|ISO8601)"], example: #"-d '{"title":"v0.7.15 发布宣传","platforms":["掘金"],"targetPosts":2}'"#)
         ep("POST", "/promotion/goal/active", "Activate or deactivate a promotion goal (v0.8.95: the change now syncs via updatedAt)", params: ["id:string", "active:bool"], example: #"-d '{"id":"<uuid>","active":false}'"#)
         ep("POST", "/promotion/goal/remove", "Remove a promotion goal by id (posts keep their history, link cleared)", params: ["id:string"], example: #"-d '{"id":"<uuid>"}'"#)
@@ -1907,6 +1912,46 @@ case ("GET", "/state"):
                 return try Self.json(Self.playbookSchedule(body))
             case ("POST", "/dataset/collect"):
                 return try Self.json(await Self.datasetCollect(body))
+            case ("GET", "/dataset/specs"):
+                return try Self.json(["specs": DatasetSpecStore.shared.specs.map { named -> [String: Any] in
+                    ["id": named.id.uuidString, "name": named.name,
+                     "url": named.spec.startURL, "fields": named.spec.fields.count,
+                     "dedupeKey": named.spec.dedupeKey ?? ""]
+                }])
+            case ("POST", "/dataset/specs"):
+                guard let name = Self.string(body, "name"), !name.isEmpty,
+                      let spec = Self.datasetSpec(from: body) else {
+                    return try Self.json(["error": "name, url, rowSelector and fields are required"])
+                }
+                let named = DatasetSpecStore.shared.save(name: name, spec: spec)
+                return try Self.json(["ok": true, "id": named.id.uuidString,
+                                      "name": named.name])
+            case ("POST", "/dataset/specs/remove"):
+                if let name = Self.string(body, "name"), !name.isEmpty {
+                    guard let named = DatasetSpecStore.shared.specs.first(where: { $0.name == name }) else {
+                        return try Self.json(["error": "no such dataset spec"])
+                    }
+                    DatasetSpecStore.shared.remove(id: named.id)
+                    return try Self.json(["ok": true])
+                }
+                if let id = Self.string(body, "id").flatMap(UUID.init) {
+                    DatasetSpecStore.shared.remove(id: id)
+                    return try Self.json(["ok": true])
+                }
+                return try Self.json(["error": "name or id required"])
+            case ("GET", "/dataset/diff"):
+                let name = Self.string(query, "name") ?? ""
+                guard !name.isEmpty,
+                      let named = DatasetSpecStore.shared.specs.first(where: { $0.name == name }),
+                      let snap = DatasetSpecStore.shared.snapshot(for: named.id) else {
+                    return try Self.json(["error": "no snapshot for that spec"])
+                }
+                return try Self.json([
+                    "name": named.name, "path": snap.path, "rows": snap.rowCount,
+                    "at": snap.at.timeIntervalSince1970,
+                    "added": snap.added ?? NSNull(), "removed": snap.removed ?? NSNull(),
+                    "truncated": snap.truncated, "keys": snap.keys.count,
+                ])
             case ("POST", "/promotion/goal"):
                 return try Self.json(Self.promotionGoalAdd(body))
             case ("POST", "/promotion/goal/active"):
@@ -11956,10 +12001,11 @@ case ("GET", "/agent/messages"):
                 "task": PlaybookStore.shared.taskName(for: playbook)]
     }
 
-    private static func datasetCollect(_ body: [String: Any]) async -> [String: Any] {
+    /// 请求体 → DatasetSpec（`/dataset/collect` 与 `/dataset/specs` 共用）。
+    private static func datasetSpec(from body: [String: Any]) -> DatasetSpec? {
         guard let url = string(body, "url"), !url.isEmpty,
               let rowSelector = string(body, "rowSelector"), !rowSelector.isEmpty else {
-            return ["error": "missing url or rowSelector"]
+            return nil
         }
         var fields: [DatasetSpec.Field] = []
         if let raw = body["fields"] as? [[String: String]] {
@@ -11971,25 +12017,68 @@ case ("GET", "/agent/messages"):
         } else if let text = string(body, "fieldsText") {
             fields = DatasetSpec.parseFields(text)
         }
-        guard !fields.isEmpty else { return ["error": "missing fields"] }
-        let pagination = DatasetSpec.parsePagination(string(body, "pagination") ?? "none")
-        let spec = DatasetSpec(
+        guard !fields.isEmpty else { return nil }
+        return DatasetSpec(
             startURL: url,
             rowSelector: rowSelector,
             fields: fields,
-            pagination: pagination,
+            pagination: DatasetSpec.parsePagination(string(body, "pagination") ?? "none"),
             nextSelector: string(body, "nextSelector"),
             urlTemplate: string(body, "urlTemplate"),
             maxPages: (body["maxPages"] as? Int) ?? 10,
             maxRows: (body["maxRows"] as? Int) ?? 2000,
             dedupeKey: string(body, "dedupeKey"))
+    }
+
+    private static func datasetPayload(_ result: DatasetCollector.Result) -> [String: Any] {
+        ["ok": result.ok,
+         "rows": result.rowCount,
+         "pages": result.pageCount,
+         "path": result.path ?? "",
+         "errors": result.errors,
+         "jobID": result.jobID.uuidString]
+    }
+
+    /// 命名规格采集（v0.9.3 件 4-1）：采完与上一份快照比较，记差异与基线。
+    private static func collectNamedDataset(_ named: DatasetSpecStore.NamedSpec,
+                                            fileName: String?) async -> [String: Any] {
+        let result = await DatasetCollector.collect(named.spec, fileName: fileName)
+        var payload = datasetPayload(result)
+        guard result.ok else { return payload }
+        let previous = DatasetSpecStore.shared.snapshot(for: named.id)
+        var snapshot = DatasetDiffCore.Snapshot(
+            path: result.path ?? "", rowCount: result.rowCount, at: Date(),
+            keys: result.identities, truncated: result.identitiesTruncated,
+            added: nil, removed: nil)
+        if let previous, !previous.truncated, !result.identitiesTruncated {
+            let diff = DatasetDiffCore.diff(previous: previous.keys,
+                                            current: result.identities)
+            snapshot.added = diff.added
+            snapshot.removed = diff.removed
+            payload["added"] = diff.added
+            payload["removed"] = diff.removed
+        } else if previous == nil {
+            payload["baseline"] = true
+        } else {
+            payload["diffUnavailable"] = true
+        }
+        DatasetSpecStore.shared.record(snapshot, for: named.id)
+        return payload
+    }
+
+    private static func datasetCollect(_ body: [String: Any]) async -> [String: Any] {
+        // 命名规格：直接跑保存的 spec 并做快照差异。
+        if let name = string(body, "name"), !name.isEmpty {
+            guard let named = DatasetSpecStore.shared.specs.first(where: { $0.name == name }) else {
+                return ["error": "no such dataset spec"]
+            }
+            return await collectNamedDataset(named, fileName: string(body, "fileName"))
+        }
+        guard let spec = datasetSpec(from: body) else {
+            return ["error": "missing url, rowSelector or fields"]
+        }
         let result = await DatasetCollector.collect(spec, fileName: string(body, "fileName"))
-        return ["ok": result.ok,
-                "rows": result.rowCount,
-                "pages": result.pageCount,
-                "path": result.path ?? "",
-                "errors": result.errors,
-                "jobID": result.jobID.uuidString]
+        return datasetPayload(result)
     }
 
     private static func promotionGoalAdd(_ body: [String: Any]) -> [String: Any] {

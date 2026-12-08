@@ -4630,6 +4630,40 @@ func testSmartCut() {
 
 testSmartCut()
 
+func testDatasetDiff() {
+    let headers = ["name", "price"]
+    check("datasetdiff：身份=dedupe 列",
+          DatasetDiffCore.identity(row: ["a", "1"], headers: headers, dedupeKey: "name") == "a")
+    check("datasetdiff：dedupeKey 不在表头退整行",
+          DatasetDiffCore.identity(row: ["a", "1"], headers: headers, dedupeKey: "missing")
+          == "a\u{1F}1")
+    let (keys, truncated) = DatasetDiffCore.identities(
+        rows: [["a", "1"], ["b", "2"], ["a", "3"]], headers: headers, dedupeKey: "name")
+    check("datasetdiff：身份去重且保序", keys == ["a", "b"] && !truncated)
+    let many = (0..<10).map { ["row\($0)", "1"] }
+    let (limited, limitedFlag) = DatasetDiffCore.identities(
+        rows: many, headers: headers, dedupeKey: "name", limit: 3)
+    check("datasetdiff：键集上限截断", limited.count == 3 && limitedFlag)
+    let d1 = DatasetDiffCore.diff(previous: ["a", "b"], current: ["b", "c"])
+    check("datasetdiff：+1/-1", d1.added == 1 && d1.removed == 1)
+    let d2 = DatasetDiffCore.diff(previous: ["a", "b"], current: ["b", "a"])
+    check("datasetdiff：重排不算差异", d2.added == 0 && d2.removed == 0)
+    let d3 = DatasetDiffCore.diff(previous: [], current: [])
+    check("datasetdiff：空集", d3.added == 0 && d3.removed == 0)
+    let snap = DatasetDiffCore.Snapshot(
+        path: "p", rowCount: 1, at: Date(timeIntervalSince1970: 0),
+        keys: ["a"], truncated: false, added: nil, removed: nil)
+    check("datasetdiff：无基线", DatasetDiffCore.summary(
+        previous: nil, currentKeys: ["a"], currentTruncated: false) == "no baseline")
+    check("datasetdiff：摘要", DatasetDiffCore.summary(
+        previous: snap, currentKeys: ["a", "b"], currentTruncated: false) == "+1/-0")
+    check("datasetdiff：截断不报差异", DatasetDiffCore.summary(
+        previous: snap, currentKeys: ["a"], currentTruncated: true)
+        == "diff unavailable (too large)")
+}
+
+testDatasetDiff()
+
 func testArtifactPaths() {
     let receipt = "pdf → md (123 chars) → /Users/ming/work/report.md\nAlso wrote /tmp/x.temp.pdf"
     let paths = ArtifactPaths.paths(in: receipt)

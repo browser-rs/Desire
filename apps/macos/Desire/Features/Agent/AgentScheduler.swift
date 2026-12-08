@@ -1160,15 +1160,35 @@ final class AgentScheduler: ObservableObject {
                     $0.finishedAt = Date()
                     $0.error = result.ok ? nil : result.errors.first
                 }
+                var diffText = "dataset: failed"
+                if result.ok {
+                    let previous = DatasetSpecStore.shared.snapshot(for: named.id)
+                    var snapshot = DatasetDiffCore.Snapshot(
+                        path: result.path ?? "", rowCount: result.rowCount, at: Date(),
+                        keys: result.identities, truncated: result.identitiesTruncated,
+                        added: nil, removed: nil)
+                    if let previous, !previous.truncated, !result.identitiesTruncated {
+                        let diff = DatasetDiffCore.diff(previous: previous.keys,
+                                                        current: result.identities)
+                        snapshot.added = diff.added
+                        snapshot.removed = diff.removed
+                        diffText = "+\(diff.added)/-\(diff.removed)"
+                    } else if previous == nil {
+                        diffText = "baseline saved"
+                    } else {
+                        diffText = "diff unavailable (too large)"
+                    }
+                    DatasetSpecStore.shared.record(snapshot, for: named.id)
+                }
                 if let i = self?.tasks.firstIndex(where: { $0.id == task.id }) {
                     self?.tasks[i].lastResult = result.ok
-                        ? String(localized: "dataset: \(result.rowCount) row(s) · \(result.pageCount) page(s)")
+                        ? "dataset: \(result.rowCount) row(s) · \(result.pageCount) page(s) · \(diffText)"
                         : "dataset: failed"
                 }
                 if result.ok {
                     ProactiveNotificationStore.shared.deliver(
                         title: String(localized: "Dataset collected: \(named.name)"),
-                        body: String(localized: "\(result.rowCount) row(s) · \(result.pageCount) page(s) — snapshot in your files"),
+                        body: "\(result.rowCount) row(s) · \(result.pageCount) page(s) · \(diffText) — snapshot in your files",
                         tier: .routine)
                 }
             }

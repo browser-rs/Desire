@@ -12,6 +12,9 @@ enum DatasetCollector {
         let path: String?
         let errors: [String]
         let jobID: UUID
+        /// 行身份集合（v0.9.3 件 4-1；≤DatasetDiffCore.maxKeys），供快照差异。
+        var identities: [String] = []
+        var identitiesTruncated: Bool = false
     }
 
     static func collect(_ spec: DatasetSpec, fileName: String? = nil) async -> Result {
@@ -123,8 +126,13 @@ enum DatasetCollector {
             + (errors.isEmpty ? "" : " · \(errors.count) issue(s)")
         JobStore.shared.finish(jobID, state: .done, receipt: receipt,
                                artifactURL: target.path)
+        let identity = DatasetDiffCore.identities(
+            rows: capped.map { row in spec.fields.map { row[$0.key] ?? "" } },
+            headers: spec.fields.map(\.key),
+            dedupeKey: spec.dedupeKey)
         return Result(ok: true, rowCount: capped.count, pageCount: pages,
-                      path: target.path, errors: errors, jobID: jobID)
+                      path: target.path, errors: errors, jobID: jobID,
+                      identities: identity.keys, identitiesTruncated: identity.truncated)
     }
 
     // MARK: - JS

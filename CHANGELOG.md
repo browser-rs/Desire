@@ -1,4 +1,8 @@
 ## [Unreleased]
+### Added
+
+- Job details now follow the log tail while a job is running (refreshed every second, with a final read when it finishes), instead of requiring the Refresh button.
+
 ### Fixed
 
 - The mixed-content indicator now only counts resources a page actually loads as subresources: schema.org microdata links, `canonical`/`alternate`, `preconnect`/`dns-prefetch` hints and icons no longer raise a false warning triangle. A YouTube watch page restored after restart keeps the normal lock (`link[itemprop=url]` used to be counted).

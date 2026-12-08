@@ -156,7 +156,18 @@ struct JobDetailView: View {
         }
         .padding(18)
         .frame(width: 640, height: 560)
-        .onAppear(perform: reloadLog)
+        // 运行中的作业自动跟日志（v0.9.2 件 11）：每秒读一次尾部，终态即停。
+        // 终态后再补读一次——最后一秒内写入的行不能因为退出循环而漏掉。
+        .task(id: jobID) {
+            reloadLog()
+            while !Task.isCancelled {
+                guard let job, job.state.isActive else { break }
+                try? await Task.sleep(for: .seconds(1))
+                if Task.isCancelled { break }
+                reloadLog()
+            }
+            reloadLog()
+        }
     }
 
     private func reloadLog() {

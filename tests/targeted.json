@@ -725,6 +725,22 @@
           "timeout": 300
         }
       ]
+    },
+    "crop-straighten": {
+      "what": "裁剪拉直（v0.9.4 件 6-1）：角度+矩形一次 undo、无透明角、0° 走原路径",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/imagepro-e2e.py",
+            "--section",
+            "cropangle",
+            "--allow-inactive"
+          ],
+          "instance": "self",
+          "timeout": 600
+        }
+      ]
     }
   }
 }

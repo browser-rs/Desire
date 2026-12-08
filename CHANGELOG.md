@@ -2,6 +2,8 @@
 ### Added
 
 - Split view now survives a relaunch: the window session stores its split partner tab ID and restores the pair only when both tabs come back (old sessions without the field decode unchanged; a missing or incognito partner silently falls back to a single pane).
+- ImagePro's crop tool can straighten: an angle slider (±45°, reset) rotates and scales the image to cover the frame before cropping, with no transparent corners, one undo step for the whole straighten+crop, the same guarded path for Agent/replay via crop {rect, angle}, and the existing 0° crop behavior unchanged.
+
 
 
 ## [v0.9.3] - 2026-12-08

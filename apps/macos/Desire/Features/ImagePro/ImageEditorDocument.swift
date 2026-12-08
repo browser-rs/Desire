@@ -1503,6 +1503,34 @@ final class ImageEditorDocument: ObservableObject {
         commit()
     }
 
+    /// 拉直 + 裁剪（v0.9.4 件 6-1）：先把每层位图/蒙版按角度拉直（覆盖原框、
+    /// 无透明角），再按用户选定的矩形裁切；整次一个 undo 步。
+    @discardableResult
+    func straightenAndCrop(degrees: Double, to rect: CGRect) -> Bool {
+        let clamped = rect.intersection(CGRect(origin: .zero, size: canvasSize)).integral
+        guard clamped.width >= 1, clamped.height >= 1,
+              clamped.size != canvasSize else { return false }
+        guard abs(degrees) > 0.01 else {
+            crop(to: clamped)
+            return true
+        }
+        pushHistory("Straighten & Crop")
+        bakeOffsets()
+        for (id, bitmap) in bitmaps {
+            let straightened = ImageTransforms.straightened(bitmap, degrees: degrees) ?? bitmap
+            bitmaps[id] = ImageTransforms.cropped(straightened, rect: clamped) ?? straightened
+        }
+        for (id, mask) in masks {
+            let straightened = ImageTransforms.straightened(mask, degrees: degrees) ?? mask
+            masks[id] = ImageTransforms.cropped(straightened, rect: clamped) ?? straightened
+        }
+        canvasSize = clamped.size
+        selection = ImageEditorSelection()
+        compositeCache = nil
+        commit()
+        return true
+    }
+
     /// 改画布尺寸（不缩放内容，内容按中心平移；负空间透明）。
     func resizeCanvas(to size: CGSize) {
         let w = max(1, size.width.rounded())

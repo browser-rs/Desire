@@ -19228,6 +19228,48 @@ do {
           && LinkDownloadPlan.filename(for: URL(string: "https://a.test/a/b.pdf")!, index: 0) == "b.pdf")
 }
 
+func testImageStraighten() {
+    func makeImage(_ w: Int, _ h: Int) -> CGImage? {
+        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8,
+                                  bytesPerRow: w * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        ctx.setFillColor(CGColor(red: 0.8, green: 0.2, blue: 0.1, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        return ctx.makeImage()
+    }
+    func alpha(_ image: CGImage, _ x: Int, _ y: Int) -> Int {
+        guard let ctx = CGContext(data: nil, width: image.width, height: image.height,
+                                  bitsPerComponent: 8, bytesPerRow: image.width * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return -1 }
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let p = ctx.data!.assumingMemoryBound(to: UInt8.self)
+        return Int(p[(y * image.width + x) * 4 + 3])
+    }
+    guard let source = makeImage(200, 100) else {
+        check("拉直：fixture 创建", false)
+        return
+    }
+    for angle in [30.0, -45.0, 90.0] {
+        guard let straight = ImageTransforms.straightened(source, degrees: angle) else {
+            check("拉直：角度 \(angle) 输出", false)
+            continue
+        }
+        check("拉直：角度 \(angle) 尺寸不变",
+              straight.width == 200 && straight.height == 100)
+        // 缩放覆盖原框：四角必须是不透明（不能出现透明角）。
+        let corners = [alpha(straight, 1, 1), alpha(straight, 198, 1),
+                       alpha(straight, 1, 98), alpha(straight, 198, 98)]
+        check("拉直：角度 \(angle) 四角不透明", corners.allSatisfy { $0 == 255 })
+        check("拉直：角度 \(angle) 中心不透明", alpha(straight, 100, 50) == 255)
+    }
+}
+
+testImageStraighten()
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")

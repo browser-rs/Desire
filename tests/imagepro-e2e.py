@@ -1146,6 +1146,32 @@ def section_select():
           isinstance(p1, int) and p1 > p0, f"before={p0} after={p1}")
 
 
+# ── crop-angle 节（v0.9.4 件 6-1：裁剪拉直）──────────────
+
+def section_crop_angle():
+    S = "crop-angle"
+    fixture = make_fixture("ca_blocks.png", pattern="blocks")
+    open_editor(fixture)
+    before = state_of(fixture)
+    edit(fixture, action="crop", rect=[100, 100, 300, 200], angle=15)
+    after = state_of(fixture)
+    check(S, "拉直裁剪后尺寸 300×200",
+          after.get("width") == 300 and after.get("height") == 200, after)
+    save(fixture)
+    samples = probe("read", str(fixture), "--points", "1,1;298,1;1,198;298,198;150,100")
+    rgba = [s.get("rgba") for s in (samples.get("samples") or [])]
+    check(S, "拉直裁剪无透明角",
+          len(rgba) == 5 and all(c and len(c) == 4 and c[3] == 255 for c in rgba), str(rgba))
+    edit(fixture, action="undo")
+    undone = state_of(fixture)
+    check(S, "一次 undo 恢复原尺寸",
+          undone.get("width") == before.get("width")
+          and undone.get("height") == before.get("height"),
+          (before.get("width"), before.get("height"), undone.get("width"), undone.get("height")))
+    # 0° 走原 crop 路径（不改变行为）
+    edit(fixture, action="crop", rect=[0, 0, 400, 300])
+    check(S, "0° 裁剪仍走原路径", state_of(fixture).get("width") == 400)
+
 # ── mask 节（v0.9.3 件 6-1：选区/主体/色彩 → 层蒙版/新图层）────
 
 def section_mask():
@@ -2231,6 +2257,7 @@ SECTIONS = {
     "select": section_select,
     "refine": section_refine,
     "mask": section_mask,
+    "cropangle": section_crop_angle,
     "text": section_text,
     "presets": section_presets,
     "batch": section_batch,

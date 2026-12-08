@@ -25,6 +25,8 @@ struct ImageCanvasView: View {
     /// 与徒手模式（拖拽）共存于同一工具。
     @State private var lassoVertexMode = false
     @State private var cropRect: CGRect?
+    /// 裁剪拉直角度（v0.9.4 件 6-1，±45°）。
+    @State private var cropAngle: Double = 0
     @State private var cropDrag: CropDrag?
     @State private var lastCropClick = Date.distantPast
     @State private var combineMode: ImageEditorRaster.SelectionCombine = .replace
@@ -149,7 +151,10 @@ struct ImageCanvasView: View {
             .onChange(of: canvas.pan) { _, _ in syncProbe() }
             .onChange(of: canvas.containerSize) { _, _ in syncProbe() }
             .onChange(of: session.tool) { _, _ in
-                if session.tool != .crop { cropRect = nil }
+                if session.tool != .crop {
+                    cropRect = nil
+                    cropAngle = 0
+                }
                 if session.tool != .lasso {
                     lassoPoints = []
                     lassoVertexMode = false
@@ -660,11 +665,27 @@ struct ImageCanvasView: View {
             Text(verbatim: "\(Int(rect.width)) × \(Int(rect.height))")
                 .font(.system(size: 11, design: .monospaced))
                 .foregroundStyle(.secondary)
+            Text(String(localized: "Angle"))
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+            Slider(value: $cropAngle, in: -45...45, step: 0.1)
+                .controlSize(.mini)
+                .frame(width: 130)
+                .help(String(localized: "Straighten the image before cropping (±45°); Shift for fine steps"))
+            Text(verbatim: String(format: "%+.1f°", cropAngle))
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundStyle(abs(cropAngle) > 0.05 ? Color.orange : Color.secondary)
+                .frame(width: 52, alignment: .trailing)
+            Button(String(localized: "Reset")) { cropAngle = 0 }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(abs(cropAngle) < 0.05)
             Button(String(localized: "Apply")) { applyCrop() }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
             Button(String(localized: "Cancel")) {
                 cropRect = nil
+                cropAngle = 0
                 session.tool = .move
             }
             .buttonStyle(.bordered)
@@ -1593,14 +1614,34 @@ struct ImageCanvasView: View {
     }
     private func applyCrop() {
         guard let rect = cropRect else { return }
-        document.crop(to: rect)
-        document.recordReplay(action: "crop",
-                              params: ["rect": [Double(rect.minX), Double(rect.minY),
-                                                Double(rect.width), Double(rect.height)]])
-        cropRect = nil
-        session.tool = .move
-        session.flash(String(localized: "Cropped"))
-        syncContainer(canvas.containerSize)
+        let angle = cropAngle
+        guard abs(angle) > 0.01 else {
+            document.crop(to: rect)
+            document.recordReplay(action: "crop",
+                                  params: ["rect": [Double(rect.minX), Double(rect.minY),
+                                                    Double(rect.width), Double(rect.height)]])
+            cropRect = nil
+            cropAngle = 0
+            session.tool = .move
+            session.flash(String(localized: "Cropped"))
+            syncContainer(canvas.containerSize)
+            return
+        }
+        // 拉直会临时多占一份位图：大图先过护栏（无人值守路径不会走到这里）。
+        let pixels = Int(document.canvasSize.width * document.canvasSize.height)
+        Task { @MainActor in
+            guard await LargeImageGuard.allowsCanvas(pixels: pixels) else { return }
+            guard document.straightenAndCrop(degrees: angle, to: rect) else { return }
+            document.recordReplay(action: "crop",
+                                  params: ["rect": [Double(rect.minX), Double(rect.minY),
+                                                    Double(rect.width), Double(rect.height)],
+                                           "angle": angle])
+            cropRect = nil
+            cropAngle = 0
+            session.tool = .move
+            session.flash(String(localized: "Cropped"))
+            syncContainer(canvas.containerSize)
+        }
     }
 
     /// ⇧ = 加选，⌥ = 减选，⇧⌥ = 交叉。

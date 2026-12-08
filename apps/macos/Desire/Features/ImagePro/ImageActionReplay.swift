@@ -73,6 +73,10 @@ enum ImageActionReplay {
         switch action {
         case "crop":
             guard let value = rect("rect") else { return false }
+            let angle = min(45, max(-45, number("angle") ?? 0))
+            if abs(angle) > 0.01 {
+                return document.straightenAndCrop(degrees: angle, to: value)
+            }
             document.crop(to: value)
             return true
         case "canvassize":

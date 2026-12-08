@@ -511,7 +511,15 @@ enum ImageEditorCommands {
                 guard let rect = Self.rect(body["rect"]) else {
                     return ["error": "crop needs rect: [x, y, width, height]"]
                 }
-                document.crop(to: rect)
+                // 拉直角度（v0.9.4 件 6-1）：与裁剪同一次 undo。
+                let angle = min(45, max(-45, Self.number(body["angle"]) ?? 0))
+                if abs(angle) > 0.01 {
+                    guard document.straightenAndCrop(degrees: angle, to: rect) else {
+                        return ["error": "straighten + crop failed (empty rect?)"]
+                    }
+                } else {
+                    document.crop(to: rect)
+                }
                 return ["ok": true, "width": Int(document.canvasSize.width),
                         "height": Int(document.canvasSize.height)]
             case "resize":

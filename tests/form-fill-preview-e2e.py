@@ -191,6 +191,44 @@ def main() -> int:
         # 2) 预览不写 DOM。
         ok("预览不改 DOM", snapshot() == baseline, snapshot())
 
+        # 2b) 工具链：previewFormFill 建草稿 → 应用 → 撤销（模型可走的真实路径）。
+        chain = call("POST", "/diag/tool-chain", {"steps": [{
+            "tool": "previewFormFill",
+            "args": {"fields": [{"selector": "#name", "value": "Tool Ada"}]},
+        }]})
+        ok("工具 previewFormFill 成功",
+           chain.get("ok") is True and "Preview ready" in (chain.get("text") or ""),
+           chain)
+        tool_draft = call("GET", "/forms/draft").get("draft") or {}
+        tool_name = next((f for f in tool_draft.get("fields", [])
+                          if f.get("name") == "name"), None)
+        ok("工具草稿带建议值", tool_name and tool_name.get("suggestedValue") == "Tool Ada",
+           tool_name)
+        tool_apply = call("POST", "/forms/apply", {
+            "draftID": tool_draft.get("draftID"),
+            "fingerprint": tool_draft.get("fingerprint"),
+        })
+        ok("工具草稿可应用", tool_apply.get("ok") is True
+           and tool_apply.get("applied") == 1, tool_apply)
+        ok("工具填写生效", snapshot().get("name") == "Tool Ada", snapshot())
+        tool_undo = call("POST", "/forms/undo", {"draftID": tool_draft.get("draftID")})
+        ok("工具填写可撤销", tool_undo.get("ok") is True and snapshot().get("name") == "",
+           (tool_undo, snapshot()))
+
+        # 工具路径替换了草稿：重开主预览，后面按新 draft/fingerprint 应用。
+        preview = call("POST", "/forms/preview", {"fields": [
+            {"selector": "#name", "value": "Ada"},
+            {"selector": "#bio", "value": "new bio"},
+            {"selector": "input[name=plan]", "value": "pro"},
+            {"label": "I agree", "value": "", "checked": True},
+            {"label": "M", "value": "", "checked": True},
+            {"selector": "#password", "value": "hunter2"},
+            {"label": "OTP", "value": "123456"},
+        ]})
+        ok("重开主预览", preview.get("ok") is True, preview)
+        draft_id = preview.get("draftID")
+        fingerprint = preview.get("fingerprint")
+
         # 3) 应用：关掉 bio、改 name、其余沿用建议；密码无法写入。
         applied = call("POST", "/forms/apply", {
             "draftID": draft_id,

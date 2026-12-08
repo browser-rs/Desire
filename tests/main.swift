@@ -3933,6 +3933,8 @@ func testFormFillPreviewCore() {
     check("表单预览：提示归一 input[name]",
           FormFillPreviewCore.normalizedHint("input[name=\"email\"]") == "email")
     check("表单预览：提示归一裸名", FormFillPreviewCore.normalizedHint("Full Name") == "full name")
+    check("表单预览：工具为只读风险级",
+          ToolRisk.classify("previewFormFill") == .readonly)
 }
 testFormFillPreviewCore()
 

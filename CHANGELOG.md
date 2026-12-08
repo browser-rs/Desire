@@ -6,6 +6,8 @@
 - Named dataset collections now report what changed since the previous snapshot (+added/−removed) in the scheduled-task receipt and notification, `GET /dataset/diff`, and bridge-managed named specs (`/dataset/specs`); row reordering is not counted as a change.
 - PowerPoint export now works end to end: the agent's exportPresentation tool, the presentation viewer's "Export PPTX…" and whiteboard → PPTX all write a real .pptx (deck title, multi-level bullets, speaker notes, and one image page per diagram block). The writer covers a minimal OOXML subset — no theme editing or animations — refuses to overwrite an existing file, and round-trips through the built-in reader.
 - Searching saved conversations now finds turns that automatic compaction moved into the archived transcript: searchConversations and /conversations/search mark archive-only hits with archivedCount/archived (matchedIn=archive), readConversation restores the archived segment with [archived] lines, and the opt-in conversation semantic index includes archived turns. Conversations without an archive behave exactly as before.
+- Scheduled workflows, page watches and dataset collection now run off-screen in the profile (or container) they were created under instead of always the Default profile, so background work sees the same login state and no cross-profile cookies leak. Rows show a profile badge (orange with "Profile deleted · Default" when the profile is gone), and the bridge exposes profileID/profileName/profileMissing on watches, datasets, workflows and tasks; /watches/check also returns a short text preview for diagnostics.
+
 
 
 
@@ -16,6 +18,8 @@
 - Saving an .xlsx from the table viewer no longer writes CSV bytes into the workbook: CSV/TSV/XLSX each save in their own format, sheet switches keep unsaved edits, and an xlsx save replaces only the edited sheets (untouched sheets keep their formulas and styles, with a .bak snapshot first).
 - Queued downloads keep their "waiting for slot" state across a relaunch instead of coming back as user-paused rows that Resume All could start past the concurrency limit; the queue marker is persisted as soon as a download is parked.
 - Whiteboard HTML export renders flow and mindmap blocks as a node/edge list and a nested outline instead of dumping raw JSON or indented text into a paragraph.
+- Switching a window's profile over the bridge now also updates the window's profile ID (not just its data store), so profile-scoped tabs and newly captured off-screen contexts follow the switch.
+
 
 
 

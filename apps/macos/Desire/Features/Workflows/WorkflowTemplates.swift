@@ -43,8 +43,10 @@ nonisolated enum WorkflowTemplates {
     ]
 
     /// 生成只作用于该站点的工作流。host/startURL 来自当前页。
+    /// `profileID`/`containerID` 由调用方从创建窗口捕获（v0.9.3 件 3-1）。
     static func make(_ template: Template, host: String, startURL: String,
-                     now: Date = Date()) -> Workflow {
+                     now: Date = Date(), profileID: UUID? = nil,
+                     containerID: UUID? = nil) -> Workflow {
         let step = Workflow.Step(kind: .click,
                                  selectors: template.clickSelectors,
                                  note: template.name)
@@ -54,6 +56,8 @@ nonisolated enum WorkflowTemplates {
                         createdAt: now,
                         updatedAt: now,
                         steps: [step],
-                        offerOnVisit: false)
+                        offerOnVisit: false,
+                        profileID: profileID,
+                        containerID: containerID)
     }
 }

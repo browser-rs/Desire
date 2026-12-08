@@ -19,7 +19,9 @@ enum WorkflowScheduledRunner {
                     message: "scheduled runs cannot fill sensitive steps — run it manually")])
         }
         let config = WKWebViewConfiguration()
-        config.websiteDataStore = .default()
+        // v0.9.3 件 3-1：用录制时所在档案/容器，而不是一律 Default。
+        config.websiteDataStore = OffscreenProfileContext.dataStore(
+            profileID: workflow.profileID, containerID: workflow.containerID)
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.customUserAgent = BrowserState._desktopSafariUA
         return await WorkflowPlayer.run(workflow, values: [:], in: webView)

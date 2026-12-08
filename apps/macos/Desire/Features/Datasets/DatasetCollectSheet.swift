@@ -153,6 +153,7 @@ struct DatasetCollectSheet: View {
     /// 保存命名规格 + 挂 builtin 调度（v0.8.20 融合 12）。
     private func scheduleSpec(_ recurrence: AgentScheduler.ScheduledTask.Recurrence) {
         let fields = DatasetSpec.parseFields(fieldsText)
+        let context = OffscreenProfileContext.current()
         let spec = DatasetSpec(
             startURL: url.trimmingCharacters(in: .whitespacesAndNewlines),
             rowSelector: rowSelector.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -161,7 +162,9 @@ struct DatasetCollectSheet: View {
             nextSelector: nextSelector.trimmingCharacters(in: .whitespaces).isEmpty ? nil : nextSelector,
             urlTemplate: urlTemplate.trimmingCharacters(in: .whitespaces).isEmpty ? nil : urlTemplate,
             maxPages: maxPages,
-            maxRows: 2000)
+            maxRows: 2000,
+            profileID: context.profileID,
+            containerID: context.containerID)
         let name = fileName.trimmingCharacters(in: .whitespaces).isEmpty
             ? (URL(string: spec.startURL)?.host ?? "dataset")
             : fileName.trimmingCharacters(in: .whitespaces)
@@ -182,6 +185,7 @@ struct DatasetCollectSheet: View {
 
     private func start() {
         let fields = DatasetSpec.parseFields(fieldsText)
+        let context = OffscreenProfileContext.current()
         let spec = DatasetSpec(
             startURL: url.trimmingCharacters(in: .whitespacesAndNewlines),
             rowSelector: rowSelector.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -190,7 +194,9 @@ struct DatasetCollectSheet: View {
             nextSelector: nextSelector.trimmingCharacters(in: .whitespaces).isEmpty ? nil : nextSelector,
             urlTemplate: urlTemplate.trimmingCharacters(in: .whitespaces).isEmpty ? nil : urlTemplate,
             maxPages: maxPages,
-            maxRows: 2000)
+            maxRows: 2000,
+            profileID: context.profileID,
+            containerID: context.containerID)
         running = true
         resultText = nil
         resultPath = nil

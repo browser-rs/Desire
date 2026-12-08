@@ -1915,9 +1915,12 @@ case ("GET", "/state"):
                 return try Self.json(await Self.datasetCollect(body))
             case ("GET", "/dataset/specs"):
                 return try Self.json(["specs": DatasetSpecStore.shared.specs.map { named -> [String: Any] in
-                    ["id": named.id.uuidString, "name": named.name,
-                     "url": named.spec.startURL, "fields": named.spec.fields.count,
-                     "dedupeKey": named.spec.dedupeKey ?? ""]
+                    var row: [String: Any] = ["id": named.id.uuidString, "name": named.name,
+                                              "url": named.spec.startURL, "fields": named.spec.fields.count,
+                                              "dedupeKey": named.spec.dedupeKey ?? ""]
+                    row.merge(OffscreenProfileContext.payload(profileID: named.spec.profileID,
+                                                              containerID: named.spec.containerID)) { _, new in new }
+                    return row
                 }])
             case ("POST", "/dataset/specs"):
                 guard let name = Self.string(body, "name"), !name.isEmpty,
@@ -12066,6 +12069,7 @@ case ("GET", "/agent/messages"):
             fields = DatasetSpec.parseFields(text)
         }
         guard !fields.isEmpty else { return nil }
+        let context = OffscreenProfileContext.current()
         return DatasetSpec(
             startURL: url,
             rowSelector: rowSelector,
@@ -12075,7 +12079,9 @@ case ("GET", "/agent/messages"):
             urlTemplate: string(body, "urlTemplate"),
             maxPages: (body["maxPages"] as? Int) ?? 10,
             maxRows: (body["maxRows"] as? Int) ?? 2000,
-            dedupeKey: string(body, "dedupeKey"))
+            dedupeKey: string(body, "dedupeKey"),
+            profileID: context.profileID,
+            containerID: context.containerID)
     }
 
     private static func datasetPayload(_ result: DatasetCollector.Result) -> [String: Any] {
@@ -13198,6 +13204,8 @@ case ("GET", "/agent/messages"):
             row["todayTokens"] = today.totalTokens
             row["monthTokens"] = month.totalTokens
             row["monthRuns"] = month.runs
+            row.merge(OffscreenProfileContext.payload(profileID: t.profileID,
+                                                      containerID: t.containerID)) { _, new in new }
             if let preference = AppState.live?.aiPreference,
                let cost = TaskSpend.cost(rows: AgentScheduler.shared.spendRows,
                                          taskName: t.name,
@@ -13398,6 +13406,7 @@ case ("GET", "/agent/messages"):
         guard let tm = try tabManager else { return ["error": "no tab manager"] }
         if name.isEmpty || name.lowercased() == "default" {
             tm.profileDataStore = nil
+            tm.profileID = nil
             app.applyProfile(nil)
             return ["ok": true, "profile": "default"]
         }
@@ -13405,6 +13414,9 @@ case ("GET", "/agent/messages"):
             return ["error": "no such profile"]
         }
         tm.profileDataStore = ProfileStore.shared.dataStore(for: profile.id)
+        // v0.9.3 件 3-1：离屏任务从窗口捕获档案，桥切档必须与 UI 切档一样
+        // 同步 profileID（此前只换了 data store，捕获会拿到旧值/nil）。
+        tm.profileID = profile.id
         app.applyProfile(profile.id)
         return ["ok": true, "profile": profile.name]
     }
@@ -13457,6 +13469,8 @@ case ("GET", "/agent/messages"):
                 "changeCount": w.changeCount, "lastError": w.lastError ?? "",
                 "aiAnalysis": w.wantsAIAnalysis, "lastAnalysis": w.lastAnalysis ?? "",
             ]
+            row.merge(OffscreenProfileContext.payload(profileID: w.profileID,
+                                                      containerID: w.containerID)) { _, new in new }
             if let numericSelector = w.numericSelector {
                 row["numericSelector"] = numericSelector
                 row["valueCount"] = w.valueHistory?.count ?? 0
@@ -13530,6 +13544,11 @@ case ("GET", "/agent/messages"):
             if let latest = updated.latestValue { result["latestValue"] = latest }
             if let alert = updated.lastAlert { result["lastAlert"] = alert }
             if let err = updated.lastError { result["lastError"] = err }
+            // 诊断/回归：抓到的归一化文本头（不含全量，避免桥输出过大）。
+            if let text = updated.previousText {
+                result["textLength"] = text.count
+                result["preview"] = String(text.prefix(200))
+            }
         }
         return result
     }
@@ -13888,7 +13907,7 @@ case ("GET", "/agent/messages"):
     }
 
     private static func workflowSummary(_ workflow: Workflow) -> [String: Any] {
-        ["id": workflow.id.uuidString,
+        var row: [String: Any] = ["id": workflow.id.uuidString,
          "name": workflow.name,
          "host": workflow.host,
          "startURL": workflow.startURL,
@@ -13905,6 +13924,9 @@ case ("GET", "/agent/messages"):
              if let url = step.url { row["url"] = url }
              return row
          }]
+        row.merge(OffscreenProfileContext.payload(profileID: workflow.profileID,
+                                                  containerID: workflow.containerID)) { _, new in new }
+        return row
     }
 
     private static func workflowRun(body: [String: Any]) async throws -> [String: Any] {

@@ -707,7 +707,11 @@ private struct WorkflowSaveSheet: View {
     private func save() {
         var copy = draft
         copy.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        WorkflowStore.shared.merge([WorkflowDistill.workflow(from: copy)])
+        var workflow = WorkflowDistill.workflow(from: copy)
+        let context = OffscreenProfileContext.current()
+        workflow.profileID = context.profileID
+        workflow.containerID = context.containerID
+        WorkflowStore.shared.merge([workflow])
         dismiss()
     }
 }

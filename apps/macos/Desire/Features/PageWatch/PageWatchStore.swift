@@ -29,7 +29,8 @@ final class PageWatchStore: ObservableObject {
     private static let lastDigestDayKey = "pageWatch.digest.lastDay"
 
     private var clock: Timer?
-    private var offscreenWebView: WKWebView?
+    /// 按 "profile|container" 键缓存（v0.9.3 件 3-1）。
+    private var offscreenWebViews: [String: WKWebView] = [:]
     private static let log = Log.agent
     private static let storageKey = "page-watches"
     private static let maxTextLength = 20_000
@@ -60,12 +61,14 @@ final class PageWatchStore: ObservableObject {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedURL = url.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty, !trimmedURL.isEmpty, let parsed = URL(string: trimmedURL) else { return nil }
+        let context = OffscreenProfileContext.current()
         var watch = PageWatch(
             id: UUID(), name: trimmedName, url: parsed.absoluteString,
             selector: selector?.isEmpty == true ? nil : selector,
             intervalMinutes: max(5, minutes), isEnabled: true, createdAt: Date(),
             lastCheckedAt: nil, lastChangedAt: nil, previousText: nil,
-            changeCount: 0, lastError: nil, aiAnalysis: aiAnalysis
+            changeCount: 0, lastError: nil, aiAnalysis: aiAnalysis,
+            profileID: context.profileID, containerID: context.containerID
         )
         let trimmedNumeric = numericSelector?.trimmingCharacters(in: .whitespaces)
         watch.numericSelector = (trimmedNumeric?.isEmpty == true) ? nil : trimmedNumeric
@@ -186,7 +189,9 @@ final class PageWatchStore: ObservableObject {
         do {
             let pair = try await fetchTexts(url: URL(string: watch.url)!,
                                             selector: watch.selector,
-                                            numericSelector: watch.numericSelector)
+                                            numericSelector: watch.numericSelector,
+                                            profileID: watch.profileID,
+                                            containerID: watch.containerID)
             let text = pair.text
             let normalized = normalize(text)
             guard let cur = watches.firstIndex(where: { $0.id == watchID }) else {
@@ -291,23 +296,31 @@ final class PageWatchStore: ObservableObject {
 
     // MARK: - Offscreen fetch
 
-    private func offscreenWebview() -> WKWebView {
-        if let offscreenWebView { return offscreenWebView }
-        let webview = WKWebView(frame: .zero)
-        self.offscreenWebView = webview
+    /// 离屏 webview 按档案/容器键缓存（v0.9.3 件 3-1）：同一实例里可能同时有
+    /// 不同档案的监视，不能共用一个 Default webview（那会把登录态混在一起）。
+    private func offscreenWebview(profileID: UUID?, containerID: UUID?) -> WKWebView {
+        let key = "\(profileID?.uuidString ?? "-")|\(containerID?.uuidString ?? "-")"
+        if let cached = offscreenWebViews[key] { return cached }
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = OffscreenProfileContext.dataStore(profileID: profileID,
+                                                                    containerID: containerID)
+        let webview = WKWebView(frame: .zero, configuration: config)
+        offscreenWebViews[key] = webview
         return webview
     }
 
     private func fetchText(url: URL, selector: String?) async throws -> String {
-        let pair = try await fetchTexts(url: url, selector: selector, numericSelector: nil)
+        let pair = try await fetchTexts(url: url, selector: selector, numericSelector: nil,
+                                        profileID: nil, containerID: nil)
         return pair.text
     }
 
     /// 一把加载、两路取文（v0.7.18 数值盯梢：diff 文本 + 数值文本共用一次
     /// 离屏装载，别为盯一个价格把页面加载两遍）。数值选择器未命中返回
     /// numeric=nil（不炸整次检查；调用侧记 lastError）。
-    private func fetchTexts(url: URL, selector: String?, numericSelector: String?) async throws -> (text: String, numeric: String?) {
-        let webview = offscreenWebview()
+    private func fetchTexts(url: URL, selector: String?, numericSelector: String?,
+                            profileID: UUID?, containerID: UUID?) async throws -> (text: String, numeric: String?) {
+        let webview = offscreenWebview(profileID: profileID, containerID: containerID)
         webview.load(URLRequest(url: url))
         // Poll isLoading: up to 12 s.
         for _ in 0..<120 {

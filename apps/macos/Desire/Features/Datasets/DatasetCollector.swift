@@ -36,7 +36,9 @@ enum DatasetCollector {
         }
 
         let config = WKWebViewConfiguration()
-        config.websiteDataStore = .default()
+        // v0.9.3 件 3-1：用建规格时所在档案/容器，而不是一律 Default。
+        config.websiteDataStore = OffscreenProfileContext.dataStore(
+            profileID: spec.profileID, containerID: spec.containerID)
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.customUserAgent = BrowserState._desktopSafariUA
 

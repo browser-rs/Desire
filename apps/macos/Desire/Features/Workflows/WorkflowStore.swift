@@ -86,12 +86,15 @@ final class WorkflowStore: ObservableObject {
         guard isRecording, let host = recordingHost,
               let startURL = recordingStartURL, !pendingSteps.isEmpty else { return nil }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let context = OffscreenProfileContext.current()
         let workflow = Workflow(name: trimmed.isEmpty ? "Workflow \(workflows.count + 1)" : trimmed,
                                 host: host,
                                 startURL: startURL,
                                 createdAt: now,
                                 updatedAt: now,
-                                steps: pendingSteps)
+                                steps: pendingSteps,
+                                profileID: context.profileID,
+                                containerID: context.containerID)
         workflows.insert(workflow, at: 0)
         save()
         return workflow
@@ -112,8 +115,11 @@ final class WorkflowStore: ObservableObject {
     func addTemplate(_ template: WorkflowTemplates.Template, url: String,
                      now: Date = Date()) -> Workflow? {
         guard let host = WorkflowLogic.host(of: url) else { return nil }
+        let context = OffscreenProfileContext.current()
         var workflow = WorkflowTemplates.make(template, host: host,
-                                              startURL: url, now: now)
+                                              startURL: url, now: now,
+                                              profileID: context.profileID,
+                                              containerID: context.containerID)
         let base = workflow.name
         var suffix = 2
         while workflows.contains(where: { $0.name == workflow.name }) {

@@ -666,6 +666,18 @@
         }
       ]
     },
+    "profile-offscreen": {
+      "what": "离屏工作的档案继承（v0.9.3 件 3-1）：监视/数据集拿到 Work cookie、默认档案无泄漏，四模型桥行带档案名",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/profile-offscreen-e2e.py"
+          ],
+          "timeout": 420
+        }
+      ]
+    },
     "dataset-diff": {
       "what": "数据集快照差异（v0.9.3 件 4-1）：命名规格两次采集 → +added/-removed，差异端点与规格管理",
       "checks": [

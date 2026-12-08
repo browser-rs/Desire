@@ -17,6 +17,10 @@ nonisolated struct Workflow: Codable, Identifiable, Equatable {
     var steps: [Step]
     /// 访问匹配站点时是否提示运行（v0.8.0）。Optional：旧文件缺键解码为 nil。
     var offerOnVisit: Bool? = nil
+    /// 创建时所在档案/容器（v0.9.3 件 3-1）：定时回放沿用同一登录态。
+    /// nil = Default（旧文件缺键）。
+    var profileID: UUID? = nil
+    var containerID: UUID? = nil
 
     struct Step: Codable, Identifiable, Equatable {
         var id: UUID
@@ -51,7 +55,7 @@ nonisolated struct Workflow: Codable, Identifiable, Equatable {
 
     init(id: UUID = UUID(), name: String, host: String, startURL: String,
          createdAt: Date = Date(), updatedAt: Date = Date(), steps: [Step],
-         offerOnVisit: Bool? = nil) {
+         offerOnVisit: Bool? = nil, profileID: UUID? = nil, containerID: UUID? = nil) {
         self.id = id
         self.name = name
         self.host = host
@@ -60,6 +64,8 @@ nonisolated struct Workflow: Codable, Identifiable, Equatable {
         self.updatedAt = updatedAt
         self.steps = steps
         self.offerOnVisit = offerOnVisit
+        self.profileID = profileID
+        self.containerID = containerID
     }
 }
 

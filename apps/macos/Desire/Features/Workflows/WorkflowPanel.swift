@@ -138,6 +138,8 @@ struct WorkflowPanel: View {
                 Text("\(workflow.host) · \(workflow.steps.count) step(s)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                OffscreenProfileBadge(profileID: workflow.profileID,
+                                      containerID: workflow.containerID)
             }
             Spacer()
             Toggle("Offer", isOn: Binding(

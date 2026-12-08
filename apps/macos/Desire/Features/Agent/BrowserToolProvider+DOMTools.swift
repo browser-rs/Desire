@@ -4527,6 +4527,7 @@ extension BrowserToolProvider {
                 return Self.fail("Missing fields — pass fields [{key,selector}] or fieldsText \"key=selector\" lines")
             }
             let pagination = DatasetSpec.parsePagination(args["pagination"] as? String ?? "none")
+            let context = OffscreenProfileContext.current()
             let spec = DatasetSpec(
                 startURL: datasetURL,
                 rowSelector: rowSelector,
@@ -4536,7 +4537,9 @@ extension BrowserToolProvider {
                 urlTemplate: args["urlTemplate"] as? String,
                 maxPages: (args["maxPages"] as? Int) ?? 10,
                 maxRows: (args["maxRows"] as? Int) ?? 2000,
-                dedupeKey: args["dedupeKey"] as? String)
+                dedupeKey: args["dedupeKey"] as? String,
+                profileID: context.profileID,
+                containerID: context.containerID)
             let result = await DatasetCollector.collect(spec, fileName: args["fileName"] as? String)
             if !result.ok {
                 return Self.fail("Collection failed: " + result.errors.joined(separator: "; "))

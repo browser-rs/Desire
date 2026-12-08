@@ -2542,6 +2542,7 @@ private struct ScheduledTaskRow: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 targetLine
+                OffscreenProfileBadge(profileID: task.profileID, containerID: task.containerID)
                 if let result = task.lastResult {
                     Text(result)
                         .font(.caption2)

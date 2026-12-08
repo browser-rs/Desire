@@ -35,11 +35,15 @@ nonisolated struct DatasetSpec: Codable, Equatable {
     var maxRows: Int
     /// 用哪个字段去重（nil = 整行去重）。
     var dedupeKey: String?
+    /// 创建时所在档案/容器（v0.9.3 件 3-1）：离屏采集沿用同一登录态。
+    /// nil = Default（旧文件缺键）。
+    var profileID: UUID?
+    var containerID: UUID?
 
     init(startURL: String, rowSelector: String, fields: [Field],
          pagination: Pagination = .none, nextSelector: String? = nil,
          urlTemplate: String? = nil, maxPages: Int = 10, maxRows: Int = 2000,
-         dedupeKey: String? = nil) {
+         dedupeKey: String? = nil, profileID: UUID? = nil, containerID: UUID? = nil) {
         self.startURL = startURL
         self.rowSelector = rowSelector
         self.fields = fields
@@ -49,6 +53,8 @@ nonisolated struct DatasetSpec: Codable, Equatable {
         self.maxPages = max(1, min(maxPages, 50))
         self.maxRows = max(1, min(maxRows, 20_000))
         self.dedupeKey = dedupeKey
+        self.profileID = profileID
+        self.containerID = containerID
     }
 
     /// 解析外部传入的翻页模式（桥/工具用短名 none|next|url|scroll）。

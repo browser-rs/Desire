@@ -57,6 +57,10 @@ final class AgentScheduler: ObservableObject {
         var dailyTokenBudget: Int? = nil
         /// 预算提示的去重键（yyyy-MM-dd）：同一任务每天只提醒一次。
         var lastBudgetNoticeDay: String? = nil
+        /// 创建时所在档案/容器（v0.9.3 件 3-1）：任务详情/桥可显示，供同窗口
+        /// 工作追溯登录态。nil = Default（旧文件缺键）。
+        var profileID: UUID? = nil
+        var containerID: UUID? = nil
 
         var recurrenceText: String {
             switch recurrence {
@@ -209,6 +213,7 @@ final class AgentScheduler: ObservableObject {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedPrompt = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty, !trimmedPrompt.isEmpty else { return nil }
+        let context = OffscreenProfileContext.current()
         let task = ScheduledTask(
             id: UUID(),
             name: trimmedName,
@@ -219,7 +224,9 @@ final class AgentScheduler: ObservableObject {
             lastFiredAt: lastFiredAt ?? Date(),
             lastResult: nil,
             targetSessionID: targetSessionID,
-            retryLimit: retryLimit.map { TaskRetryPolicy.resolvedLimit(taskValue: $0, global: 0) }
+            retryLimit: retryLimit.map { TaskRetryPolicy.resolvedLimit(taskValue: $0, global: 0) },
+            profileID: context.profileID,
+            containerID: context.containerID
         )
         tasks.append(task)
         save()
@@ -238,7 +245,9 @@ final class AgentScheduler: ObservableObject {
             id: UUID(), name: trimmed, prompt: "Run template: \(templateName)",
             recurrence: recurrence, isEnabled: true, createdAt: Date(),
             lastFiredAt: Date(), lastResult: nil,
-            targetSessionID: nil, jobTemplate: templateName)
+            targetSessionID: nil, jobTemplate: templateName,
+            profileID: OffscreenProfileContext.current().profileID,
+            containerID: OffscreenProfileContext.current().containerID)
         tasks.append(task)
         save()
         return task
@@ -370,7 +379,9 @@ final class AgentScheduler: ObservableObject {
             createdAt: Date(),
             lastFiredAt: Date(),
             lastResult: nil,
-            targetSessionID: targetSessionID
+            targetSessionID: targetSessionID,
+            profileID: OffscreenProfileContext.current().profileID,
+            containerID: OffscreenProfileContext.current().containerID
         )
         tasks.append(task)
         save()

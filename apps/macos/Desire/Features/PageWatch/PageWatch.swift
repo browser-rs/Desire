@@ -27,6 +27,10 @@ nonisolated struct PageWatch: Codable, Identifiable, Equatable {
     var lastAnalysis: String?
     /// 变化/告警写回哪个 Agent 会话（v0.8.40；nil = 只发通知）。
     var conversationID: UUID? = nil
+    /// 创建时所在档案/容器（v0.9.3 件 3-1）：离屏抓取沿用同一登录态。
+    /// nil = Default（旧文件缺键）。
+    var profileID: UUID? = nil
+    var containerID: UUID? = nil
 
     // MARK: - 数值盯梢（v0.7.18）
 

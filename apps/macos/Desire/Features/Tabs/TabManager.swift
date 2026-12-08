@@ -6,7 +6,7 @@ import WebKit
 
 @MainActor
 class Tab: ObservableObject {
-    let id = UUID()
+    let id: UUID
     let browser: BrowserState
     let isIncognito: Bool
     /// Container this tab belongs to (nil = default store). Fixed at tab
@@ -212,7 +212,8 @@ class Tab: ObservableObject {
         browser.isPlayingAudio
     }
 
-    init(url: String? = nil, incognito: Bool = false, javaScriptEnabled: Bool = true, contentBlocker: ContentBlockerStore? = nil, videoAdBlocker: VideoAdBlocker? = nil, autoPlayPolicy: AutoPlayPolicy = .requireUserAction, containerID: UUID? = nil, profileDataStore: WKWebsiteDataStore? = nil, loadsPage: Bool = true) {
+    init(id: UUID = UUID(), url: String? = nil, incognito: Bool = false, javaScriptEnabled: Bool = true, contentBlocker: ContentBlockerStore? = nil, videoAdBlocker: VideoAdBlocker? = nil, autoPlayPolicy: AutoPlayPolicy = .requireUserAction, containerID: UUID? = nil, profileDataStore: WKWebsiteDataStore? = nil, loadsPage: Bool = true) {
+        self.id = id
         self.isIncognito = incognito
         self.containerID = containerID
         // Profile data store takes precedence over container (profile is a
@@ -952,6 +953,9 @@ class TabManager: ObservableObject {
     /// promptly under tab churn. Without this the webview is only freed
     /// when the `Tab` itself deinits, which can lag behind close.
     private func tearDown(_ tab: Tab) {
+        // 关标签（含关其他/左右）同步清标签组成员（v0.9.2 件 2）：此前只有
+        // 跨窗口移动会摘除，关掉的标签继续计入组内。
+        AppState.live?.tabGroupStore.removeTabFromAll(tab.id)
         // 懒建挂起标签（批 1B）没有 webview——无媒体可停、无页面可清，
         // 直接跳过（否则关闭动作反而会触发一次创建）。
         guard tab.browser.hasLiveWebView else { return }
@@ -1147,7 +1151,7 @@ class TabManager: ObservableObject {
         for (i, saved) in session.tabs.enumerated() {
             let url = saved.isOnNewTabPage ? nil : saved.url
             let isSelected = i == selectedIdx
-            let tab = Tab(url: url, javaScriptEnabled: javaScriptEnabled, contentBlocker: contentBlocker, videoAdBlocker: videoAdBlocker, containerID: saved.containerID, profileDataStore: profileDataStore, loadsPage: isSelected)
+            let tab = Tab(id: saved.tabID, url: url, javaScriptEnabled: javaScriptEnabled, contentBlocker: contentBlocker, videoAdBlocker: videoAdBlocker, containerID: saved.containerID, profileDataStore: profileDataStore, loadsPage: isSelected)
             tab.isPinned = saved.isPinned
 
             if isSelected {
@@ -1211,9 +1215,8 @@ class TabManager: ObservableObject {
 }
 
 struct SavedTab: Codable {
-    /// In-memory only: maps the ACTIVE window's selected tab to its position
-    /// in the merged multi-window list. Deliberately excluded from Codable —
-    /// the on-disk shape is unchanged (old session files still decode).
+    /// 标签稳定身份（v0.9.2 件 2：随会话落盘，标签组成员跨重启可对上）。
+    /// 旧文件缺这个键时解码成新 UUID，向后兼容。
     let tabID: UUID
     let url: String?
     let isOnNewTabPage: Bool
@@ -1231,12 +1234,14 @@ struct SavedTab: Codable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case url, isOnNewTabPage, isPinned, sessionState, containerID
+        // v0.9.2 件 2：tabID 随会话落盘（旧文件缺键 → 新 UUID），标签组
+        // 成员才能跨重启对上。in-memory-only 的旧注释已作废。
+        case tabID, url, isOnNewTabPage, isPinned, sessionState, containerID
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        tabID = UUID()
+        tabID = try container.decodeIfPresent(UUID.self, forKey: .tabID) ?? UUID()
         url = try container.decodeIfPresent(String.self, forKey: .url)
         isOnNewTabPage = try container.decode(Bool.self, forKey: .isOnNewTabPage)
         isPinned = try container.decodeIfPresent(Bool.self, forKey: .isPinned) ?? false

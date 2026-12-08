@@ -586,6 +586,18 @@
           "timeout": 180
         }
       ]
+    },
+    "tab-groups": {
+      "what": "标签组跨重启持久化（v0.9.2 件 2）：稳定 tabID + 关标签清成员",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/tab-group-persistence-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

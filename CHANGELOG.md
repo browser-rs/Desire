@@ -4,6 +4,8 @@
 - Split view now survives a relaunch: the window session stores its split partner tab ID and restores the pair only when both tabs come back (old sessions without the field decode unchanged; a missing or incognito partner silently falls back to a single pane).
 - ImagePro's crop tool can straighten: an angle slider (±45°, reset) rotates and scales the image to cover the frame before cropping, with no transparent corners, one undo step for the whole straighten+crop, the same guarded path for Agent/replay via crop {rect, angle}, and the existing 0° crop behavior unchanged.
 - VideoPro subtitle export offers SRT, VTT and a styled ASS: the ASS header now carries the subtitle track's title style (font, size, fill/outline colors, outline width, shadow, bold, alignment) with the project canvas as PlayRes, while SRT/VTT output stays byte-identical and the default ASS header is unchanged when no style is given; the bridge exportsubtitles command accepts format.
+- DPP distribution gets a consistency gate and a generated adapter gallery: a CI job validates every docs/dpp-adapters package (unique names, hosts, desire/1 declarations) and the explicit spec/schema/SDK/website version mapping, while tools/gen-dpp-gallery.py builds website/dpp/adapters/ from the same JSON so the gallery lists each package's hosts, notes and raw install link without manual edits.
+
 
 
 

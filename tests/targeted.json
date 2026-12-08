@@ -755,6 +755,20 @@
           "timeout": 600
         }
       ]
+    },
+    "dpp-consistency": {
+      "what": "DPP 一致性与画廊（v0.9.4 可选轨道）：13 个适配包、版本映射、生成物不漂移",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tools/dpp_consistency.py",
+            "--check-gallery"
+          ],
+          "instance": "self",
+          "timeout": 120
+        }
+      ]
     }
   }
 }

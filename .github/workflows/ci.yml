@@ -77,6 +77,14 @@ jobs:
   # 镜像能构建、能跑（不推送）。api 镜像先在空库上起：dev 启动自迁移靠的是打进
   # 镜像的 /app/migrations——数量对得上就证明迁移目录真的在镜像里；migrate 镜像
   # 随后跑一遍是幂等复核（与部署顺序"先 migrate 再 api"是同一组镜像）。
+  dpp:
+    name: DPP consistency (adapters, version mapping, gallery)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate adapters and version mapping
+        run: python3 tools/dpp_consistency.py --check-gallery
+
   image:
     name: API images build and run (no push)
     runs-on: ubuntu-latest

@@ -47,6 +47,8 @@ final class GradedCompositionInstruction: NSObject, AVVideoCompositionInstructio
         let lut: TimelineCore.ColorLUT?
         /// 裁切（nil = 不裁）；采样按裁切后的有效尺寸计算。
         var cropRect: GradedCropRect? = nil
+        /// 绿幕抠像立方体（32³ premultiplied RGBA；nil = 不抠）。
+        var chromaCube: Data? = nil
         /// 混合模式（normal = source-over）。
         var blend: TimelineCore.BlendMode = .normal
     }
@@ -156,6 +158,14 @@ final class GradedVideoCompositor: NSObject, AVVideoCompositing {
                                         width: crop.width, height: crop.height)
                     image = image.cropped(to: ciRect)
                         .transformed(by: CGAffineTransform(translationX: -ciRect.minX, y: -ciRect.minY))
+                }
+                if let cube = layer.chromaCube {
+                    // 色键在调色之前（按原始像素判定），裁切之后（坐标已归零）。
+                    let key = CIFilter.colorCube()
+                    key.inputImage = image
+                    key.cubeDimension = Float(VideoChromaCore.dimension)
+                    key.cubeData = cube
+                    image = key.outputImage ?? image
                 }
                 if let grade = layer.grade {
                     image = ColorGrading.apply(grade, lut: layer.lut, to: image)

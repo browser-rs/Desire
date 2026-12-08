@@ -5,6 +5,8 @@
 - **表单填写先预览、再应用、可撤销（v0.9.5 件 3-1）**：新增 `previewFormFill` 工具：只读采集当前页可见表单字段（text/textarea/select/checkbox/radio）与建议值，弹出审查 sheet；用户可逐项开关、改值，点“应用”才写页面，应用后可整体撤销一次（含单选组被顶掉的兄弟项）。密码/支付/OTP/hidden/file 等敏感字段灰显不可选，只读/禁用字段拒绝；每字段带指纹，预览后页面或字段变化、或已导航则拒绝应用/撤销；绝不点击提交。桥新增 `POST /forms/preview`、`GET /forms/draft`、`POST /forms/apply`（需 draftID + 指纹）、`POST /forms/undo`。
 - **PPTX 幻灯片文字就地编辑（v0.9.5 件 7-1）**：演示文稿查看器新增“编辑文字”，按 slide / 备注页列出普通文本框段落（标题/正文/其他，1-based 序号），只改文字并保留首个 run 的格式；组合形状只读，表格/图表/SmartArt 不改，其余主题/版式/图片部件逐字节保留。`editDocument` 接受 `.pptx`（`{slide, paragraph, value, notes?}`），`readPresentation` 新增 `paragraphs:true` 输出可编辑段落索引；写前生成 `.pptx.bak`，写回进入 Agent Actions 可撤销。
 - **ImagePro 四角透视校正工具（v0.9.5 件 6-1）**：工具面板新增 Perspective——四个角手柄直接拖到文档/白板/照片的角上，「自动检测」用 Vision 找最大矩形，「应用」调用既有 `perspective` 命令并作为一步历史可撤销；四角任意顺序自动归一化为 TL/TR/BL/BR，凹四边形/共线/越界拒绝。修正透视输出上下翻转与透明留边：现在按拉直后的文档矩形输出并同步画布尺寸（整次一条历史）。命令/桥新增 `autoDetect:true`。
+- **VideoPro 绿幕抠像（v0.9.5 件 5-1）**：调色检查器新增 Chroma Key（开关、取色、相似度/柔边/溢色抑制滑杆）；`Clip.chromaKey` 为 Optional（旧工程缺键解码为 nil），启用后自动走自定义合成器（预览与导出同源）：32³ premultiplied `CIColorCube` 在调色/裁切之前生效，判定用亮度无关的通道占比（暗绿/亮绿都能扣），溢色抑制把主色通道压向其余通道最大值。命令/桥 `setclip` 接受 `chroma:{enabled,colorHex,similarity,smoothness,spill}`，`state` 回显；关闭/undo 恢复原画面。
+
 
 
 

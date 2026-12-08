@@ -47,6 +47,8 @@ nonisolated enum TimelineCore {
         var keyframes: [Keyframe]?
         /// 调色（v0.8.89）：可选；nil = 不调色（走内置合成器）。中性参数一律归一为 nil。
         var colorGrade: ColorGrade?
+        /// 绿幕抠像（v0.9.5 件 5-1）：nil = 不抠。参与自定义合成器判定。
+        var chromaKey: ChromaKey?
         /// 标题样式（v0.8.89）：文字片段专用；nil = 默认样式（旧工程不变）。
         var titleStyle: TitleStyle?
         /// 音频归一化目标（dBFS；nil = 不归一化）。构建混音时按源峰值算增益。
@@ -1394,6 +1396,35 @@ nonisolated enum TimelineCore {
     }
 
     /// 片段级调色：全部是"相对中性值的偏移"（0 = 不变），范围统一 ±1（曝光为 EV ±3）。
+    /// 绿幕抠像参数（v0.9.5 件 5-1）：key 颜色 + 相似度/柔边/溢色抑制。
+    /// Optional 存放（`Clip.chromaKey`），旧工程缺键解码为 nil。
+    struct ChromaKey: Codable, Equatable, Sendable {
+        var enabled: Bool = true
+        /// key 颜色（#RRGGBB）。
+        var colorHex: String = "#00FF00"
+        /// 0…1：色度距离 ≤ similarity×0.5 完全透明。
+        var similarity: Double = 0.4
+        /// 0…1：透明→不透明的柔边宽度。
+        var smoothness: Double = 0.1
+        /// 0…1：主色通道溢色抑制强度。
+        var spill: Double = 0.5
+
+        func clamped() -> ChromaKey {
+            var key = self
+            key.similarity = min(1, max(0, similarity))
+            key.smoothness = min(1, max(0, smoothness))
+            key.spill = min(1, max(0, spill))
+            if VideoChromaCore.Key(hex: colorHex) == nil { key.colorHex = "#00FF00" }
+            return key
+        }
+
+        /// 纹理参数未变时预览/导出结果一致（缓存键）。
+        var cacheKey: String {
+            "\(colorHex.lowercased())|\(String(format: "%.3f", similarity))|"
+                + "\(String(format: "%.3f", smoothness))|\(String(format: "%.3f", spill))"
+        }
+    }
+
     struct ColorGrade: Codable, Equatable, Sendable {
         /// 曝光（EV，−3…3）。
         var exposure: Double = 0
@@ -1626,6 +1657,26 @@ nonisolated enum TimelineCore {
         return upsertClip(project, trackID: track.id, clip: updated)
     }
 
+    /// 写绿幕参数；enabled=false / nil 都从自定义合成器里退出。
+    static func setChromaKey(_ project: Project, clipID: UUID,
+                             key: ChromaKey?) -> Project? {
+        guard let (track, clip) = clip(project, withID: clipID) else { return nil }
+        var updated = clip
+        if let key, key.enabled {
+            updated.chromaKey = key.clamped()
+        } else {
+            updated.chromaKey = nil
+        }
+        return upsertClip(project, trackID: track.id, clip: updated)
+    }
+
+    /// 有画面片段启用绿幕（决定走自定义合成器）。
+    static func hasChromaKeys(_ project: Project) -> Bool {
+        project.tracks.filter { $0.kind != .audio }
+            .flatMap(\.clips)
+            .contains { ($0.chromaKey?.enabled ?? false) }
+    }
+
     /// 工程里是否有任何画面片段带调色（决定走自定义合成器）。
     static func hasColorGrades(_ project: Project) -> Bool {
         project.tracks.filter { $0.kind != .audio }
@@ -1640,9 +1691,9 @@ nonisolated enum TimelineCore {
             .contains { ($0.blend ?? .normal) != .normal }
     }
 
-    /// 是否必须走自定义合成器：调色或混合模式任一存在。
+    /// 是否必须走自定义合成器：调色、混合模式或绿幕任一存在。
     static func needsCustomCompositor(_ project: Project) -> Bool {
-        hasColorGrades(project) || hasBlendModes(project)
+        hasColorGrades(project) || hasBlendModes(project) || hasChromaKeys(project)
     }
 
     // MARK: - 标题设计器（v0.8.89）

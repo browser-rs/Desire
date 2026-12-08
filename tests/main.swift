@@ -4818,6 +4818,50 @@ func testVideoScopeCore() {
 testDocxParagraphCore()
 testVideoScopeCore()
 
+func testVideoChromaCore() {
+    check("绿幕：key 解析", VideoChromaCore.Key(hex: "#00FF00")?.green == 1)
+    check("绿幕：非法 key 拒绝", VideoChromaCore.Key(hex: "green") == nil)
+    let settings = VideoChromaCore.Settings(hex: "#00FF00", similarity: 0.4,
+                                            smoothness: 0.2, spill: 0.5)
+    check("绿幕：settings 构造", settings != nil)
+    guard let settings else { return }
+    check("绿幕：纯 key 色透明",
+          VideoChromaCore.alpha(settings: settings, red: 0, green: 1, blue: 0) <= 0.01)
+    check("绿幕：远离 key 不透明",
+          VideoChromaCore.alpha(settings: settings, red: 1, green: 0, blue: 0) >= 0.99)
+    check("绿幕：亮度不影响判定（暗绿仍透明）",
+          VideoChromaCore.alpha(settings: settings, red: 0, green: 0.6, blue: 0) <= 0.01)
+
+    let cube = VideoChromaCore.cube(settings)
+    check("绿幕：立方体尺寸", cube.total == 32 * 32 * 32
+          && cube.data.count == cube.total * MemoryLayout<Float>.size * 4)
+    check("绿幕：有透明与不透明区", cube.transparent > 0 && cube.opaque > 0)
+    check("绿幕：纯绿格点 alpha≈0",
+          VideoChromaCore.latticeAlpha(cube, red: 0, green: 31, blue: 0) <= 0.01)
+    check("绿幕：纯红格点 alpha≈1",
+          VideoChromaCore.latticeAlpha(cube, red: 31, green: 0, blue: 0) >= 0.99)
+
+    let spilled = VideoChromaCore.suppressSpill(r: 0.2, g: 0.9, blue: 0.2,
+                                                dominant: 1, strength: 0.5)
+    check("绿幕：溢色抑制向其余通道收敛",
+          abs(spilled.g - 0.55) < 0.0001 && spilled.r == 0.2 && spilled.b == 0.2)
+    let untouched = VideoChromaCore.suppressSpill(r: 0.9, g: 0.2, blue: 0.2,
+                                                  dominant: 1, strength: 0.5)
+    check("绿幕：非主色不误压", untouched.g == 0.2)
+
+    var keyed = TimelineCore.Clip(start: 0, duration: 1)
+    keyed.chromaKey = TimelineCore.ChromaKey(colorHex: "bogus")
+    check("绿幕：非法颜色归一为绿", keyed.chromaKey?.clamped().colorHex == "#00FF00")
+    let encoded = (try? JSONEncoder().encode(keyed)) ?? Data()
+    var dict = (try? JSONSerialization.jsonObject(with: encoded)) as? [String: Any] ?? [:]
+    dict.removeValue(forKey: "chromaKey")
+    let legacy = try? JSONDecoder().decode(
+        TimelineCore.Clip.self,
+        from: JSONSerialization.data(withJSONObject: dict))
+    check("绿幕：旧工程缺键解码为 nil", legacy != nil && legacy?.chromaKey == nil)
+}
+testVideoChromaCore()
+
 func testPptxTextCore() {
     let xml = """
     <p:sld xmlns:a="a" xmlns:p="p"><p:cSld><p:spTree>\

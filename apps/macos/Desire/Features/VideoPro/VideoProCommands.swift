@@ -407,6 +407,7 @@ enum VideoProCommands {
                  "envelope": clip.volumeEnvelope.count,
                  "keyframes": keyframeDicts(clip),
                  "color": colorDict(clip.colorGrade),
+                 "chroma": chromaDict(clip.chromaKey),
                  "title": titleStyleDict(clip.titleStyle),
                  "normalizeDBFS": clip.normalizeDBFS ?? NSNull(),
                  "loudnessTarget": clip.loudnessTarget ?? NSNull(),
@@ -517,9 +518,16 @@ enum VideoProCommands {
                 "lut": grade.lutPath, "lutIntensity": grade.lutIntensity]
     }
 
+    /// 绿幕参数的 JSON 形态（state 用）。
+    private static func chromaDict(_ key: TimelineCore.ChromaKey?) -> Any {
+        guard let key else { return NSNull() }
+        return ["enabled": key.enabled, "colorHex": key.colorHex,
+                "similarity": key.similarity, "smoothness": key.smoothness,
+                "spill": key.spill]
+    }
+
     /// 闪避参数的 JSON 形态（state 用）。
-    private static func duckingDict(_ ducking: TimelineCore.Clip.Ducking?) -> Any {
-        guard let ducking else { return NSNull() }
+    private static func duckingDict(_ ducking: TimelineCore.Clip.Ducking?) -> Any {        guard let ducking else { return NSNull() }
         return ["amountDB": ducking.amountDB, "attack": ducking.attack, "release": ducking.release]
     }
 
@@ -702,7 +710,7 @@ enum VideoProCommands {
         }
         // 构图（v0.8.90）：fit / flipH / flipV / crop 任意组合，一次提交。
         if body["fit"] != nil || body["flipH"] != nil || body["flipV"] != nil || body["crop"] != nil
-            || body["blend"] != nil {
+            || body["blend"] != nil || body["chroma"] != nil {
             guard let (trackID, original) = clipPair(in: store.project, id: id) else {
                 throw VideoProError(message: "clip not found")
             }
@@ -738,6 +746,26 @@ enum VideoProCommands {
                     clip.crop = edges.isEmpty ? nil : edges
                 } else {
                     throw VideoProError(message: "crop must be an object {left,top,right,bottom} or null")
+                }
+            }
+            if let raw = body["chroma"] {
+                if raw is NSNull {
+                    clip.chromaKey = nil
+                } else if let dict = raw as? [String: Any] {
+                    var key = clip.chromaKey ?? TimelineCore.ChromaKey()
+                    if let enabled = dict["enabled"] as? Bool { key.enabled = enabled }
+                    if let hex = (dict["colorHex"] as? String) ?? (dict["color"] as? String) {
+                        guard VideoChromaCore.Key(hex: hex) != nil else {
+                            throw VideoProError(message: "chroma colorHex must be #RRGGBB")
+                        }
+                        key.colorHex = hex
+                    }
+                    if let value = Self.number(dict["similarity"]) { key.similarity = value }
+                    if let value = Self.number(dict["smoothness"]) { key.smoothness = value }
+                    if let value = Self.number(dict["spill"]) { key.spill = value }
+                    clip.chromaKey = key.enabled ? key.clamped() : nil
+                } else {
+                    throw VideoProError(message: "chroma must be an object {enabled,colorHex,similarity,smoothness,spill} or null")
                 }
             }
             guard let next = TimelineCore.upsertClip(store.project, trackID: trackID, clip: clip) else {

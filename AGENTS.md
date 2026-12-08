@@ -2658,3 +2658,9 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   会把内容挤在左上并留透明边，所以走 `replaceActiveBitmapAndResizeCanvas`
   （一次历史内改位图 + 裁其余层 + 改画布）；③ 四角用 `PerspectiveCore.order`
   归一化后再校验凸性/共线/越界，UI 与命令/桥共用同一套判据。
+- **绿幕的合成器边界（⑤-1）**：`Clip.chromaKey` 是 Optional（旧工程缺键安全）；
+  `needsCustomCompositor` 与 `VideoEditorStore` 的 `graded` 判定都必须包含
+  `chromaKey.enabled`，只加一处会出现"预览不抠、导出抠"或反之。立方体是 32³
+  **premultiplied** float32（CIColorCube 要求），每层每段时间一次构造；色键判定用
+  通道占比而不是绝对 YCbCr（亮度会缩放 Cb/Cr，暗绿会被漏扣）。apply 顺序 =
+  裁切 → 色键 → 调色；不要在色键前烘焙几何/调色。

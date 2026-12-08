@@ -918,6 +918,18 @@
           "timeout": 600
         }
       ]
+    },
+    "chroma-key": {
+      "what": "绿幕抠像（v0.9.5 件 5-1）：绿幕+红块 fixture 开 key 后背景黑/前景红、导出同源、undo/关闭恢复、非法颜色拒绝",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/chroma-key-e2e.py"
+          ],
+          "timeout": 600
+        }
+      ]
     }
   }
 }

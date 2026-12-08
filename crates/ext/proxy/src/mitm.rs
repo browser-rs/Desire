@@ -564,181 +564,181 @@ pub(crate) fn handle(
     // 不支持（请求体原样转发，事件里没有预览）。
     let mut held_request_body: Option<Vec<u8>> = None;
     let mut response_body_override: Option<String> = None;
-    if let Some(runtime) = breakpoints {
-      if mitm.config.breakpoint_matches(&url, &method) {
-        let mut body_preview = String::new();
-        let mut body_preview_truncated = false;
-        if !upgrade {
-          let shape = RequestBody::from_headers(&headers);
-          eprintln!(
-            "[dbg] bp pre-read shape={}",
-            match shape {
-              RequestBody::None => "none",
-              RequestBody::Fixed(_) => "fixed",
-              RequestBody::Chunked => "chunked",
-            }
-          );
+    if let Some(runtime) = breakpoints
+      && mitm.config.breakpoint_matches(&url, &method)
+    {
+      let mut body_preview = String::new();
+      let mut body_preview_truncated = false;
+      if !upgrade {
+        let shape = RequestBody::from_headers(&headers);
+        eprintln!(
+          "[dbg] bp pre-read shape={}",
           match shape {
-            RequestBody::None => {
-              held_request_body = Some(Vec::new());
-            }
-            RequestBody::Fixed(length) if length <= BREAKPOINT_BODY_LIMIT as u64 => {
-              let mut buffer = vec![0u8; length as usize];
-              let mut filled = 0usize;
-              while filled < buffer.len() {
-                let read = tls.read(&mut buffer[filled..])?;
-                if read == 0 {
-                  break;
-                }
-                filled += read;
-              }
-              buffer.truncate(filled);
-              let lossy = String::from_utf8_lossy(&buffer);
-              let (text, truncated) = clip(&lossy, BODY_CAPTURE_LIMIT);
-              body_preview = text.to_string();
-              body_preview_truncated = truncated;
-              held_request_body = Some(buffer);
-            }
-            // chunked / 超大体：不预读、不支持改写。
-            _ => {}
+            RequestBody::None => "none",
+            RequestBody::Fixed(_) => "fixed",
+            RequestBody::Chunked => "chunked",
           }
+        );
+        match shape {
+          RequestBody::None => {
+            held_request_body = Some(Vec::new());
+          }
+          RequestBody::Fixed(length) if length <= BREAKPOINT_BODY_LIMIT as u64 => {
+            let mut buffer = vec![0u8; length as usize];
+            let mut filled = 0usize;
+            while filled < buffer.len() {
+              let read = tls.read(&mut buffer[filled..])?;
+              if read == 0 {
+                break;
+              }
+              filled += read;
+            }
+            buffer.truncate(filled);
+            let lossy = String::from_utf8_lossy(&buffer);
+            let (text, truncated) = clip(&lossy, BODY_CAPTURE_LIMIT);
+            body_preview = text.to_string();
+            body_preview_truncated = truncated;
+            held_request_body = Some(buffer);
+          }
+          // chunked / 超大体：不预读、不支持改写。
+          _ => {}
         }
-        match runtime.wait(
-          host,
-          &method,
-          &url,
-          headers_clipped,
-          &body_preview,
-          body_preview_truncated,
-        ) {
-          BreakpointDecision::Allow => {}
-          BreakpointDecision::Modify {
-            headers: overrides,
-            request_body,
-            response_body,
-          } => {
-            for (name, value) in overrides {
-              if let Some(existing) = headers
-                .iter_mut()
-                .find(|(key, _)| key.eq_ignore_ascii_case(&name))
-              {
-                existing.1 = value;
-              } else {
-                headers.push((name, value));
-              }
-            }
-            if let Some(replacement) = request_body {
-              // 只有预读成功的请求才可换体（chunked/超大忽略替换，原样转发）。
-              if held_request_body.is_some() {
-                let bytes = replacement.into_bytes();
-                headers.retain(|(name, _)| {
-                  !name.eq_ignore_ascii_case("content-length")
-                    && !name.eq_ignore_ascii_case("transfer-encoding")
-                });
-                headers.push(("Content-Length".to_string(), bytes.len().to_string()));
-                held_request_body = Some(bytes);
-              }
-            }
-            response_body_override = response_body;
-          }
-          BreakpointDecision::Block => {
-            let body = "Blocked by a breakpoint.";
-            let mut discard = BodyCapture::new();
-            let body_bytes = if let Some(held) = held_request_body.as_deref() {
-              discard.append(held);
-              held.len() as u64
+      }
+      match runtime.wait(
+        host,
+        &method,
+        &url,
+        headers_clipped,
+        &body_preview,
+        body_preview_truncated,
+      ) {
+        BreakpointDecision::Allow => {}
+        BreakpointDecision::Modify {
+          headers: overrides,
+          request_body,
+          response_body,
+        } => {
+          for (name, value) in overrides {
+            if let Some(existing) = headers
+              .iter_mut()
+              .find(|(key, _)| key.eq_ignore_ascii_case(&name))
+            {
+              existing.1 = value;
             } else {
-              forward_request_body(
-                &mut tls,
-                &mut std::io::sink(),
-                RequestBody::from_headers(&headers),
-                limiter.as_ref(),
-                &mut discard,
-              )?
-            };
-            let response = format!(
-              "HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: {}\r\n\r\n",
-              body.len(),
-              if client_close { "close" } else { "keep-alive" }
-            );
-            tls.write_all(response.as_bytes())?;
-            tls.write_all(body.as_bytes())?;
-            tls.flush()?;
-            let response_bytes = response.len() as u64 + body.len() as u64;
-            bytes_in += request_head_bytes + body_bytes;
-            bytes_out += response_bytes;
-            record(
-              &method,
-              &url,
-              403,
-              request_head_bytes + body_bytes,
-              response_bytes,
-              request_started.elapsed().as_millis() as u64,
-              false,
-              Some(headers_clipped),
-              discard.preview().as_deref(),
-              Some(body),
-              headers_truncated || discard.truncated,
-            );
-            if client_close {
-              break;
+              headers.push((name, value));
             }
-            continue;
           }
-          BreakpointDecision::Mock {
+          if let Some(replacement) = request_body {
+            // 只有预读成功的请求才可换体（chunked/超大忽略替换，原样转发）。
+            if held_request_body.is_some() {
+              let bytes = replacement.into_bytes();
+              headers.retain(|(name, _)| {
+                !name.eq_ignore_ascii_case("content-length")
+                  && !name.eq_ignore_ascii_case("transfer-encoding")
+              });
+              headers.push(("Content-Length".to_string(), bytes.len().to_string()));
+              held_request_body = Some(bytes);
+            }
+          }
+          response_body_override = response_body;
+        }
+        BreakpointDecision::Block => {
+          let body = "Blocked by a breakpoint.";
+          let mut discard = BodyCapture::new();
+          let body_bytes = if let Some(held) = held_request_body.as_deref() {
+            discard.append(held);
+            held.len() as u64
+          } else {
+            forward_request_body(
+              &mut tls,
+              &mut std::io::sink(),
+              RequestBody::from_headers(&headers),
+              limiter.as_ref(),
+              &mut discard,
+            )?
+          };
+          let response = format!(
+            "HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: {}\r\n\r\n",
+            body.len(),
+            if client_close { "close" } else { "keep-alive" }
+          );
+          tls.write_all(response.as_bytes())?;
+          tls.write_all(body.as_bytes())?;
+          tls.flush()?;
+          let response_bytes = response.len() as u64 + body.len() as u64;
+          bytes_in += request_head_bytes + body_bytes;
+          bytes_out += response_bytes;
+          record(
+            &method,
+            &url,
+            403,
+            request_head_bytes + body_bytes,
+            response_bytes,
+            request_started.elapsed().as_millis() as u64,
+            false,
+            Some(headers_clipped),
+            discard.preview().as_deref(),
+            Some(body),
+            headers_truncated || discard.truncated,
+          );
+          if client_close {
+            break;
+          }
+          continue;
+        }
+        BreakpointDecision::Mock {
+          status,
+          content_type,
+          body,
+        } => {
+          let mut discard = BodyCapture::new();
+          let body_bytes = if let Some(held) = held_request_body.as_deref() {
+            discard.append(held);
+            held.len() as u64
+          } else {
+            forward_request_body(
+              &mut tls,
+              &mut std::io::sink(),
+              RequestBody::from_headers(&headers),
+              limiter.as_ref(),
+              &mut discard,
+            )?
+          };
+          let payload = body.as_bytes();
+          let response = format!(
+            "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: {}\r\n\r\n",
             status,
+            status_text(status),
             content_type,
-            body,
-          } => {
-            let mut discard = BodyCapture::new();
-            let body_bytes = if let Some(held) = held_request_body.as_deref() {
-              discard.append(held);
-              held.len() as u64
-            } else {
-              forward_request_body(
-                &mut tls,
-                &mut std::io::sink(),
-                RequestBody::from_headers(&headers),
-                limiter.as_ref(),
-                &mut discard,
-              )?
-            };
-            let payload = body.as_bytes();
-            let response = format!(
-              "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: {}\r\n\r\n",
-              status,
-              status_text(status),
-              content_type,
-              payload.len(),
-              if client_close { "close" } else { "keep-alive" }
-            );
-            tls.write_all(response.as_bytes())?;
-            if let Some(limiter) = &limiter {
-              limiter.wait(payload.len());
-            }
-            tls.write_all(payload)?;
-            tls.flush()?;
-            let response_bytes = response.len() as u64 + payload.len() as u64;
-            bytes_in += request_head_bytes + body_bytes;
-            bytes_out += response_bytes;
-            record(
-              &method,
-              &url,
-              status,
-              request_head_bytes + body_bytes,
-              response_bytes,
-              request_started.elapsed().as_millis() as u64,
-              false,
-              Some(headers_clipped),
-              discard.preview().as_deref(),
-              Some(body.as_str()),
-              headers_truncated || discard.truncated,
-            );
-            if client_close {
-              break;
-            }
-            continue;
+            payload.len(),
+            if client_close { "close" } else { "keep-alive" }
+          );
+          tls.write_all(response.as_bytes())?;
+          if let Some(limiter) = &limiter {
+            limiter.wait(payload.len());
           }
+          tls.write_all(payload)?;
+          tls.flush()?;
+          let response_bytes = response.len() as u64 + payload.len() as u64;
+          bytes_in += request_head_bytes + body_bytes;
+          bytes_out += response_bytes;
+          record(
+            &method,
+            &url,
+            status,
+            request_head_bytes + body_bytes,
+            response_bytes,
+            request_started.elapsed().as_millis() as u64,
+            false,
+            Some(headers_clipped),
+            discard.preview().as_deref(),
+            Some(body.as_str()),
+            headers_truncated || discard.truncated,
+          );
+          if client_close {
+            break;
+          }
+          continue;
         }
       }
     }
@@ -1812,7 +1812,6 @@ mod tests {
   }
 
   #[test]
-  #[test]
   fn excluded_hosts_are_tunneled_without_url_logging() {
     let (ca_cert, ca_key) = generate_ca().expect("ca");
     let origin_config = issue_server_config(&ca_cert, &ca_key, "127.0.0.1").expect("origin cfg");
@@ -1891,10 +1890,10 @@ mod tests {
     let head = read_head(client).expect("response head");
     let mut length = 0usize;
     for line in head.split("\r\n").skip(1) {
-      if let Some((name, value)) = line.split_once(':') {
-        if name.eq_ignore_ascii_case("content-length") {
-          length = value.trim().parse().unwrap_or(0);
-        }
+      if let Some((name, value)) = line.split_once(':')
+        && name.eq_ignore_ascii_case("content-length")
+      {
+        length = value.trim().parse().unwrap_or(0);
       }
     }
     let mut body = vec![0u8; length];
@@ -1935,8 +1934,7 @@ mod tests {
               body = buffer;
             }
           } else if lower.contains("transfer-encoding: chunked") {
-            loop {
-              let Ok(line) = read_line(&mut tls) else { break };
+            while let Ok(line) = read_line(&mut tls) {
               let size = usize::from_str_radix(line.split(';').next().unwrap_or("0").trim(), 16)
                 .unwrap_or(0);
               if size == 0 {

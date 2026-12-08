@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.9.2] - 2026-12-08
 ### Added
 
 - Job details now follow the log tail while a job is running (refreshed every second, with a final read when it finishes), instead of requiring the Refresh button.

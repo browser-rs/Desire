@@ -570,6 +570,39 @@ Features/Bookmarks/
   恢复（`dpp-recovery`）、下载队列（`download-queue`）、标签组（`tab-groups`）、
   MCP（`mcp-edit`）、审批历史/归档回合（harness 5256/0）。
 
+## v0.9.3 增补（2026-12-08）
+
+- **Smart Cut 的留白语义**：`SmartCutCore.plan` 的 leadIn/leadOut 是"语音前后各留
+  多少"，minSilence 才决定哪些空隙算静音；删完必须走 `TimelineCore.smartCutDelete`
+  （头/尾/中间三种切法 + 字幕/音频轨 ripple），**整次一个 undo**。UI 只做确认，
+  真正的区间计算在纯逻辑里（harness）——别再在 UI 里另算一套。
+- **Auto-reframe**：`AutoReframeCore` 只做归一化框 → 平滑/限速/cover 缩放 → 关键帧
+  （positionX/Y 单位=目标画布像素，y 顶部原点归一化，positionY 正负别猜，harness 有
+  符号断言）。`autoreframe` 命令负责 AVAssetImageGenerator 采样（~1fps、≤60 帧）+
+  Vision；丢帧沿用上一帧框，全程无主体必须 `No subject found` 且不写帧；已有
+  position/scale 关键帧时必须 `confirmOverwrite`；换画布与写帧同属一个 commit。
+- **PPTX 是最小 OOXML 子集**，别把它当通用写出器：标题/多级要点/备注/单图页；
+  不含主题编辑/动画/表格页；`PresentationWriter.write` 不负责"同名不覆盖"（工具/
+  桥在调用前查存在）；白板导出是 note/table 文本页 + 图块逐页 PNG（BoardRenderService）。
+- **xlsx 写回只替换编辑过的表**：`SpreadsheetXLSXWriter.update` 解压→换 sheetN.xml
+  →重打包→`unzip -t`；未编辑表的公式/样式必须原样保留（E2E 断言 sheet2 公式）。
+  `.bak` 在任何原地写之前生成。
+- **Markdown 工作台的保存路径是 `MarkdownDocumentIO`**（原子写 + `<name>.md.bak`），
+  桥 `/markdown/save` 与编辑器按钮共用；`.md/.markdown` 现在路由到
+  `MarkdownDocumentView`（不再是电子书只读阅读器）。表格渲染统一在
+  `MarkdownHTMLCore`（聊天/电子书的 `MarkdownRendererView` 仍是两套之一，未合并）。
+- **离屏任务的档案继承**：Workflow/PageWatch/DatasetSpec/ScheduledTask 的
+  `profileID/containerID` 是"创建时从窗口捕获"的 Optional；运行时解析优先级
+  "有效档案 > 容器 > Default"，档案被删回落 Default 并显示橙色徽标。桥切档案必须
+  同时写 `tabManager.profileID` 与 `profileDataStore`（只写后者时捕获拿到旧值）；
+  已打开的标签保留旧 data store 是产品语义，要新登录态请开新标签。
+- **大图护栏覆盖所有改分辨率的入口**（resize/canvassize/upscale + 批量/回放的头部
+  预检）；无人值守路径（批量、回放）**不弹确认**，超限直接跳过并记失败原因。
+  **upscale 超 250MP 是拒绝，不是分块放大**（TiledCanvas 原型未集成）——别在文档
+  里宣称"自动分块"。
+- **任务/监视/数据集行上的档案徽标**只在捕获过档案时出现；`OffscreenProfileContext
+  .payload` 是桥字段的唯一来源（profileID/profileName/profileMissing/containerID）。
+
 ## 已知半成品 / 未支持完整的功能
 
 修功能前先查此清单，避免重复踩坑或误判"这是新 bug"：

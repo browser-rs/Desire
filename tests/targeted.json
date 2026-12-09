@@ -1063,6 +1063,18 @@
           "timeout": 300
         }
       ]
+    },
+    "mail-compose": {
+      "what": "系统邮件撰写（v0.9.7 件 ④-1）：dryRun 只预览不打开邮件应用、mailto 编码、头注入/空正文/缺失/超大附件拒绝、Agent 工具同路径",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/mail-compose-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

@@ -2824,3 +2824,13 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   插件窗口所有 sheet 走**单个** `activeSheet` enum（同一视图挂多个 `.sheet`
   在 SwiftUI 里只生效一个）。E2E：`bash tests/run-targeted.sh plugin-permissions`
   （16 项；含随包目录安装与真实注入、校验和拒绝、未确认更新拒绝、用户目录覆盖）。
+- **邮件只打开草稿、绝不发送（④-1）**：`composeEmail` / `POST /mail/compose` 的
+  全部路径都只建可见草稿——**不要**加 send/SMTP/API 调用。默认客户端是 Mail 时
+  走 `MailBridge`（AppleScript，30s 超时，TCC「自动化」懒请求，-1743 归类未授权；
+  `NotesBridge` 同款纪律），Mail 预填 to/cc/bcc/subject/body/附件；非 Mail 客户端
+  无附件走 `mailto:`，有附件且无 Cc/Bcc 走 `NSSharingService(.composeEmail)`
+  （可设 `recipients`/`subject`），其余退回 mailto 并提示手动附件。收件人/主题的
+  换行是头注入，`ComposeEmailCore.plan` 直接拒绝；附件必须经 `AgentWorkspace.resolve`，
+  最多 20 个、总量 ≤25MB。`dryRun: true` 只校验并返回 mailto——E2E 一律用它
+  （真开 Mail 会弹 TCC/占前台）。E2E：`bash tests/run-targeted.sh mail-compose`
+  （11 项；真实打开路径需用户点自动化授权，未纳入自动验证）。

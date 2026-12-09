@@ -716,6 +716,7 @@ final class AutomationServer {
         ep("POST", "/plugins/install-msex", "Install a .msex package (manifest v3 subset: content_scripts + popup)", params: ["path:string", "sha256?:string(expected package hash)", "trust?:bool(default true; false = reject changed updates without signature)", "source?:string"], example: "-d '{\"path\":\"/tmp/demo.msex\"}'")
         ep("GET", "/plugins/catalog", "Extension catalog (user catalog in <data-dir>/Plugins/catalog.json, else bundled)", example: "…/plugins/catalog")
         ep("POST", "/plugins/catalog/install", "Install a catalog entry by name+version (verifies checksum; remote entries must be signed)", params: ["name:string", "version?:string"], example: "-d '{\"name\":\"Page Word Count\"}'")
+        ep("POST", "/mail/compose", "Open a system mail draft (never sends): recipients/subject/body/attachments; dryRun previews the mailto link", params: ["to?:string", "cc?:string", "bcc?:string", "subject?:string", "body:string", "attachments?:array|string", "dryRun?:bool"], example: "-d '{\"to\":\"a@example.com\",\"subject\":\"Hi\",\"body\":\"Hello\",\"dryRun\":true}'")
         ep("POST", "/plugins/remove", "Remove a plugin", params: ["id:string"], example: "-d '{\"id\":\"<uuid>\"}'")
         ep("GET", "/passwords", "Password metadata + pendingSave (never secrets)", example: "…/passwords")
         ep("POST", "/passwords/add", "Seed a credential (domain/username/password)", params: ["domain:string", "username:string", "password:string"], example: "-d '{\"domain\":\"example.com\",\"username\":\"u\",\"password\":\"p\"}'")
@@ -1731,6 +1732,8 @@ case ("GET", "/state"):
                 } catch {
                     return try Self.json(["error": error.localizedDescription])
                 }
+            case ("POST", "/mail/compose"):
+                return try Self.json(await Self.mailCompose(body))
             case ("GET", "/plugins/context-menus"):
                 let app = AppState.live
                 let enabled = Set(app?.pluginStore.plugins.filter { $0.isEnabled && $0.backgroundCode != nil }.map(\.id) ?? [])
@@ -9612,6 +9615,58 @@ case ("GET", "/agent/messages"):
     private static func pluginList() throws -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         return ["plugins": app.pluginStore.plugins.map { pluginSummary($0) }]
+    }
+
+    /// 系统邮件草稿（v0.9.7 件 ④-1）：与 Agent 工具共用 ComposeEmailCore /
+    /// ComposeEmailComposer。**永不发送**；dryRun 不打开任何应用。
+    private static func mailCompose(_ body: [String: Any]) async -> [String: Any] {
+        var rawPaths: [String] = []
+        if let list = body["attachments"] as? [String] {
+            rawPaths = list
+        } else if let raw = Self.string(body, "attachments"), !raw.isEmpty {
+            rawPaths = raw.split(separator: ",").map(String.init)
+        }
+        var attachments: [ComposeEmailCore.Attachment] = []
+        for rawPath in rawPaths {
+            let trimmed = rawPath.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { continue }
+            switch AgentWorkspace.shared.resolve(trimmed, write: false) {
+            case .denied(let reason):
+                return ["error": reason]
+            case .granted(let fileURL):
+                let values = try? fileURL.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
+                attachments.append(ComposeEmailCore.Attachment(
+                    path: fileURL.path,
+                    exists: FileManager.default.fileExists(atPath: fileURL.path),
+                    isDirectory: values?.isDirectory == true,
+                    sizeBytes: values?.fileSize ?? 0))
+            }
+        }
+        do {
+            let plan = try ComposeEmailCore.plan(
+                to: Self.string(body, "to") ?? "",
+                cc: Self.string(body, "cc") ?? "",
+                bcc: Self.string(body, "bcc") ?? "",
+                subject: Self.string(body, "subject") ?? "",
+                body: Self.string(body, "body") ?? "",
+                attachments: attachments)
+            let result = await ComposeEmailComposer.open(
+                plan, dryRun: body["dryRun"] as? Bool ?? false)
+            return [
+                "ok": true,
+                "composerOpened": result.composerOpened,
+                "method": result.method,
+                "note": result.note,
+                "warnings": result.warnings,
+                "mailto": plan.mailtoURL,
+                "to": plan.draft.to,
+                "cc": plan.draft.cc,
+                "bcc": plan.draft.bcc,
+                "attachmentCount": plan.draft.attachments.count,
+            ]
+        } catch {
+            return ["error": error.localizedDescription]
+        }
     }
 
     /// 插件摘要（v0.9.7 件 ①-2 扩充）：权限/风险/来源/完整性。列表与安装

@@ -1694,6 +1694,19 @@ extension BrowserToolProvider {
                 ], required: ["path"])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "composeEmail",
+                description: "Open a draft in the user's mail app (Mail, or the default client via the system compose service) with recipients, subject, body and attachments. This NEVER sends: the user reviews the draft and presses Send. Cc/Bcc are supported; attachments must be workspace files and total ≤25MB. Use dryRun=true to validate and preview the mailto link without opening any app. If composing fails, the result includes a mailto: link the user can open manually.",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "to": AgentJSONSchemaValue(type: "string", description: "Recipients, comma/semicolon separated (may be empty — the user fills them in)"),
+                    "cc": AgentJSONSchemaValue(type: "string", description: "Cc recipients, comma/semicolon separated"),
+                    "bcc": AgentJSONSchemaValue(type: "string", description: "Bcc recipients, comma/semicolon separated"),
+                    "subject": AgentJSONSchemaValue(type: "string", description: "Subject line"),
+                    "body": AgentJSONSchemaValue(type: "string", description: "Plain-text body (required)"),
+                    "attachments": AgentJSONSchemaValue(type: "array", description: "Workspace file paths (max 20, total ≤25MB)"),
+                    "dryRun": AgentJSONSchemaValue(type: "boolean", description: "Validate only; do not open any app (default false)"),
+                ], required: ["body"])
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "readPresentation",
                 description: "Read a PowerPoint .pptx as a Markdown outline: slides in presentation order with title, bullet points (indentation preserved) and speaker notes. Legacy .ppt (binary) is not supported — ask the user to save as .pptx. Use readDocument for Word/RTF, readSpreadsheet for tables.",
                 parameters: AgentJSONSchema(type: "object", properties: [

@@ -3574,6 +3574,11 @@ extension BrowserToolProvider {
                 return uri
             }
 
+        case "composeEmail":
+            // 系统邮件草稿（v0.9.7 件 ④-1）：只打开撰写窗口，绝不发送。
+            // 审批走默认 sideEffect；dryRun 只预览 mailto 与校验结果。
+            return await composeEmailTool(args: args)
+
         case "readDocument":
             // Word/RTF 富文本取文（textutil）。表格/PDF/扫描件各有专门工具。
             guard let docPath = args["path"] as? String, !docPath.isEmpty else { return Self.fail("Missing path") }

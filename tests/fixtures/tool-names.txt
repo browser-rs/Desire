@@ -37,6 +37,7 @@ closeWindow
 collapseTabGroup
 collectDataset
 completeReminder
+composeEmail
 convertDocument
 convertImage
 copyImageToClipboard

@@ -4070,6 +4070,91 @@ testCookiePolicyCore()
 
 testPluginPackageCore()
 
+testComposeEmailCore()
+
+func testComposeEmailCore() {
+    func throwsError(_ body: () throws -> Void) -> Bool {
+        do { try body(); return false } catch { return true }
+    }
+    check("邮件：地址分隔与去重",
+          (try? ComposeEmailCore.parseAddresses("a@b.com, c@d.com; a@b.com e@f.co"))
+            == ["a@b.com", "c@d.com", "e@f.co"])
+    check("邮件：非法地址拒绝",
+          throwsError { _ = try ComposeEmailCore.parseAddresses("not-an-email") }
+            && throwsError { _ = try ComposeEmailCore.parseAddresses("a@b") }
+            && throwsError { _ = try ComposeEmailCore.parseAddresses("@b.com") })
+    check("邮件：头注入拒绝",
+          throwsError {
+            _ = try ComposeEmailCore.plan(to: "a@b.com", cc: "", bcc: "",
+                                          subject: "Hi\nBcc: evil@x.com", body: "x",
+                                          attachments: [])
+          }
+            && throwsError {
+              _ = try ComposeEmailCore.plan(to: "a@b.com\r\nBcc: e@x.com", cc: "", bcc: "",
+                                            subject: "Hi", body: "x", attachments: [])
+            })
+    check("邮件：空正文拒绝",
+          throwsError {
+            _ = try ComposeEmailCore.plan(to: "", cc: "", bcc: "",
+                                          subject: "Hi", body: "   \n ", attachments: [])
+          })
+
+    let plan = try? ComposeEmailCore.plan(
+        to: "a@b.com, c@d.com", cc: "cc@d.com", bcc: "bcc@d.com",
+        subject: "Hello & 世界", body: "line1\nline2 &= x", attachments: [])
+    let components = plan.flatMap { URLComponents(string: $0.mailtoURL) }
+    let query = Dictionary(uniqueKeysWithValues: (components?.queryItems ?? []).map { ($0.name, $0.value ?? "") })
+    check("邮件：mailto 收件人/主题/正文编码",
+          plan != nil && components?.scheme == "mailto"
+            && components?.path == "a@b.com,c@d.com"
+            && query["cc"] == "cc@d.com" && query["bcc"] == "bcc@d.com"
+            && query["subject"] == "Hello & 世界"
+            && query["body"] == "line1\nline2 &= x")
+    check("邮件：无收件人也可起草",
+          (try? ComposeEmailCore.plan(to: "", cc: "", bcc: "", subject: "s",
+                                      body: "b", attachments: [])) != nil)
+
+    let attachment = ComposeEmailCore.Attachment(path: "/tmp/a.pdf", sizeBytes: 1024)
+    check("邮件：附件正常通过",
+          (try? ComposeEmailCore.plan(to: "", cc: "", bcc: "", subject: "s",
+                                      body: "b", attachments: [attachment]))?.draft.attachments
+            == ["/tmp/a.pdf"])
+    check("邮件：缺失附件拒绝",
+          throwsError {
+            _ = try ComposeEmailCore.plan(
+              to: "", cc: "", bcc: "", subject: "s", body: "b",
+              attachments: [.init(path: "/tmp/missing", exists: false)])
+          })
+    check("邮件：目录附件拒绝",
+          throwsError {
+            _ = try ComposeEmailCore.plan(
+              to: "", cc: "", bcc: "", subject: "s", body: "b",
+              attachments: [.init(path: "/tmp", isDirectory: true, sizeBytes: 1)])
+          })
+    check("邮件：附件总量上限",
+          (try? ComposeEmailCore.plan(
+            to: "", cc: "", bcc: "", subject: "s", body: "b",
+            attachments: [.init(path: "/tmp/a", sizeBytes: ComposeEmailCore.attachmentLimitBytes)])) != nil
+            && throwsError {
+              _ = try ComposeEmailCore.plan(
+                to: "", cc: "", bcc: "", subject: "s", body: "b",
+                attachments: [.init(path: "/tmp/a",
+                                    sizeBytes: ComposeEmailCore.attachmentLimitBytes + 1)])
+            })
+    check("邮件：附件个数上限",
+          throwsError {
+            let many = (0...ComposeEmailCore.maxAttachments).map {
+              ComposeEmailCore.Attachment(path: "/tmp/\($0)", sizeBytes: 1)
+            }
+            _ = try ComposeEmailCore.plan(to: "", cc: "", bcc: "", subject: "s",
+                                          body: "b", attachments: many)
+          })
+    let long = String(repeating: "x", count: ComposeEmailCore.mailtoWarnLength + 100)
+    check("邮件：超长 mailto 给警告",
+          (try? ComposeEmailCore.plan(to: "", cc: "", bcc: "", subject: "s",
+                                      body: long, attachments: []))?.warnings.isEmpty == false)
+}
+
 func testFormFillMemoryCore() {
     func field(_ id: String, kind: String = "text", label: String = "", name: String = "",
                value: String = "", optionValue: String = "", checked: Bool = false,

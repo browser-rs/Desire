@@ -33,15 +33,9 @@ nonisolated enum UpdateVersion {
     }
 
     /// `tag` 是否比 `installed` 新。任一解析失败 → false（不提示更新）。
+    /// 预发布顺序交给 `UpdateChannelCore`（`beta.2 > beta.1`；预发布 < 同版正式）。
     static func isNewer(_ tag: String, than installed: String) -> Bool {
-        guard let a = components(tag), let b = components(installed) else { return false }
-        let count = max(a.count, b.count)
-        for i in 0..<count {
-            let x = i < a.count ? a[i] : 0
-            let y = i < b.count ? b[i] : 0
-            if x != y { return x > y }
-        }
-        return false
+        UpdateChannelCore.isNewer(tag, than: installed)
     }
 
     /// 当前安装版本（Info.plist `CFBundleShortVersionString`）。

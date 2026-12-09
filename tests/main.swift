@@ -20823,7 +20823,7 @@ check("更新版本：旧版不算新（不提示降级）", !UpdateVersion.isNe
 check("更新版本：段数补齐（1.0 == 1.0.0）", !UpdateVersion.isNewer("v1.0", than: "1.0.0"))
 check("更新版本：段数补齐（1.0.1 > 1.0）", UpdateVersion.isNewer("v1.0.1", than: "1.0"))
 check("更新版本：按数值不比字典序（0.10 > 0.9.9）", UpdateVersion.isNewer("v0.10.0", than: "0.9.9"))
-check("更新版本：预发布后缀不参与", UpdateVersion.isNewer("v0.9.0-beta.2", than: "0.8.9"))
+check("更新版本：预发布可高于旧正式版", UpdateVersion.isNewer("v0.9.0-beta.2", than: "0.8.9"))
 check("更新版本：同一版带后缀不算更新", !UpdateVersion.isNewer("v0.8.93-rc1", than: "0.8.93"))
 check("更新版本：标签解析失败不更新", !UpdateVersion.isNewer("nightly", than: "0.8.93"))
 check("更新版本：空段解析失败不更新", !UpdateVersion.isNewer("v0..1", than: "0.8.93"))
@@ -20831,6 +20831,33 @@ check("更新版本：安装版本为空不更新", !UpdateVersion.isNewer("v9.9
 eq("更新版本：解析 v 前缀", UpdateVersion.components("v0.8.94"), [0, 8, 94])
 eq("更新版本：解析构建后缀", UpdateVersion.components("0.8.94+12"), [0, 8, 94])
 check("更新版本：解析非数字", UpdateVersion.components("v1.x") == nil)
+
+// ---------- 更新渠道与 prerelease 排序（v0.9.9 R1）----------
+
+check("更新渠道：beta.2 > beta.1",
+      UpdateChannelCore.isNewer("v0.9.10-beta.2", than: "v0.9.10-beta.1")
+      && !UpdateChannelCore.isNewer("v0.9.10-beta.1", than: "v0.9.10-beta.2"))
+check("更新渠道：beta.10 按数值大于 beta.2",
+      UpdateChannelCore.isNewer("v0.9.10-beta.10", than: "v0.9.10-beta.2"))
+check("更新渠道：预发布 < 同版正式",
+      !UpdateChannelCore.isNewer("v0.9.10-beta.2", than: "v0.9.10")
+      && UpdateChannelCore.isNewer("v0.9.10", than: "v0.9.10-beta.2"))
+check("更新渠道：beta 可高于上一正式",
+      UpdateChannelCore.isNewer("v0.9.10-beta.1", than: "v0.9.9"))
+check("更新渠道：build 后缀不参与",
+      !UpdateChannelCore.isNewer("v0.9.10+12", than: "0.9.10"))
+check("更新渠道：预发布识别",
+      UpdateChannelCore.isPrerelease("v0.9.10-beta.1")
+      && !UpdateChannelCore.isPrerelease("v0.9.10"))
+check("更新渠道：坏标签不更新",
+      !UpdateChannelCore.isNewer("nightly", than: "0.9.9")
+      && !UpdateChannelCore.isNewer("v0..1", than: "0.9.9"))
+check("更新渠道：stable/beta 偏好解析",
+      UpdateChannelCore.channel("BETA") == .beta
+      && UpdateChannelCore.channel(nil) == .stable
+      && UpdateChannelCore.channel("nightly") == .stable)
+check("更新渠道：预发布段排序（alpha < beta）",
+      !UpdateChannelCore.isNewer("v0.9.10-alpha.9", than: "v0.9.10-beta.1"))
 
 // ---------- Web Inspector 可检查性（v0.8.94）----------
 

@@ -30,12 +30,18 @@ final class UpdateChecker: NSObject, ObservableObject {
     private override init() {
         super.init()
         dismissedTag = AppPrefs.defaults.string(forKey: Self.dismissedTagKey)
+        channel = UpdateChannelCore.channel(
+            AppPrefs.defaults.string(forKey: UpdateChannelCore.prefKey))
         refreshPreviousVersion()
     }
 
     @Published private(set) var latestTag: String?
     @Published private(set) var releasePageURL: URL?
     @Published private(set) var lastCheckResult: CheckResult?
+    /// 更新渠道（v0.9.9 件 R1）：stable 只看正式版，beta 可看预发布。
+    @Published private(set) var channel: UpdateChannel = .stable
+    /// 最近一次检查所用渠道；`betaAvailable` 与桥回显用它。
+    @Published private(set) var lastCheckChannel: UpdateChannel?
 
 
     // MARK: - 自更新（0.3.8）：下载 zip → SHA256 校验（SHASUMS256.txt
@@ -177,7 +183,20 @@ final class UpdateChecker: NSObject, ObservableObject {
     /// release 的资产清单（name → 下载地址）。SHASUMS 匹配用**资产名**而非 URL 尾段
     ///（镜像/短链的 URL 尾段与资产名不一致时旧写法静默 noChecksum）。
     private func releaseAssets() async throws -> [UpdateAsset] {
-        var request = URLRequest(url: Self.apiURL)
+        // 优先抓“这次发现的标签”对应的 release（beta 的检查端点是数组，
+        // 不能拿来取 assets）；E2E 的单 release 覆盖仍然优先。
+        let url: URL
+        if let raw = AppPrefs.defaults.string(forKey: "update.apiURL"),
+           !raw.isEmpty, let override = URL(string: raw) {
+            url = override
+        } else if let tag = latestTag,
+                  let tagged = URL(string:
+                    "https://api.github.com/repos/browser-rs/Desire/releases/tags/\(tag)") {
+            url = tagged
+        } else {
+            url = Self.releaseAPIURL(channel: .stable)!
+        }
+        var request = URLRequest(url: url)
         request.timeoutInterval = 15
         request.setValue("Desire-update", forHTTPHeaderField: "User-Agent")
         let (metaData, _) = try await ProxyEnvironment.session.data(for: request)
@@ -608,6 +627,9 @@ final class UpdateChecker: NSObject, ObservableObject {
             "canSelfUpdate": canSelfUpdate,
             "progress": downloadProgress,
             "arch": Self.assetArchToken,
+            "channel": channel.rawValue,
+            "lastCheckChannel": (lastCheckChannel ?? channel).rawValue,
+            "betaAvailable": (lastCheckChannel == .beta && hasUpdate),
         ]
         if let latestTag { state["latestTag"] = latestTag }
         switch lastCheckResult {
@@ -673,14 +695,24 @@ final class UpdateChecker: NSObject, ObservableObject {
     static let releasesURL = URL(string: "https://github.com/browser-rs/Desire/releases/latest")!
     /// E2E/调试：defaults write me.siwi.Desire update.apiURL <url> 覆盖
     /// （自动更新链路由此可离线验证；生产不设置 = GitHub 正式端点）。
-    private static let apiURL = URL(
-        string: AppPrefs.defaults.string(forKey: "update.apiURL")
-            ?? "https://api.github.com/repos/browser-rs/Desire/releases/latest")!
+    /// 覆盖值可返回单个 release 或 release 数组（beta 用数组）。
+    private static func releaseAPIURL(channel: UpdateChannel) -> URL? {
+        if let raw = AppPrefs.defaults.string(forKey: "update.apiURL"),
+           !raw.isEmpty, let url = URL(string: raw) {
+            return url
+        }
+        let path = channel == .beta
+            ? "https://api.github.com/repos/browser-rs/Desire/releases?per_page=20"
+            : "https://api.github.com/repos/browser-rs/Desire/releases/latest"
+        return URL(string: path)
+    }
 
     private static let log = Log.app
     private var checkTask: Task<Void, Never>?
     private var recheckTask: Task<Void, Never>?
     private var lastCheckAt: Date?
+    /// 渠道切换会取消旧检查；旧任务晚到的网络响应不能覆盖新渠道的结果。
+    private var checkGeneration = 0
 
     /// 常开时的复查间隔（v0.8.95 件 3，默认 6 小时；E2E 用
     /// `update.recheckSeconds` 调小）。
@@ -694,6 +726,21 @@ final class UpdateChecker: NSObject, ObservableObject {
         // 回 handleTap。启动查一次 + 常开期间定时复查（v0.8.95 件 3）。
         startCheck(force: false)
         startPeriodicRechecks()
+    }
+
+    /// 切换渠道并立即检查一次；旧任务取消，避免 beta/stable 结果互相覆盖。
+    func setChannel(_ next: UpdateChannel) {
+        guard next != channel else { return }
+        channel = next
+        AppPrefs.defaults.set(next.rawValue, forKey: UpdateChannelCore.prefKey)
+        lastCheckResult = nil
+        latestTag = nil
+        lastCheckAt = nil
+        checkGeneration += 1
+        checkTask?.cancel()
+        checkTask = nil
+        Self.log.info("update channel=\(next.rawValue, privacy: .public)")
+        startCheck(force: true)
     }
 
     private func startPeriodicRechecks() {
@@ -715,35 +762,48 @@ final class UpdateChecker: NSObject, ObservableObject {
         guard checkTask == nil else { return }
         if !force, let last = lastCheckAt, Date().timeIntervalSince(last) < 60 { return }
         lastCheckAt = Date()
+        checkGeneration += 1
+        let generation = checkGeneration
         checkTask = Task { [weak self] in
-            await self?.check()
+            await self?.check(generation: generation)
             await MainActor.run { [weak self] in
-                self?.checkTask = nil
+                guard let self, self.checkGeneration == generation else { return }
+                self.checkTask = nil
             }
         }
     }
 
     var isChecking: Bool { checkTask != nil }
 
-    private func check() async {
+    private func check(generation: Int? = nil) async {
+        if let generation, generation != checkGeneration { return }
+        let channel = self.channel
+        lastCheckChannel = channel
         // v0.9.0 追加项：API 失败（常见：共享出口 IP 触发 GitHub 403 限流，
         // payload 里没有 assets）→ releases.atom 回退（atom 不走 API 限流）。
-        guard let release = await Self.latestRelease() else {
-            Self.log.info("update check: no release info")
+        guard let release = await Self.latestRelease(channel: channel) else {
+            if let generation, generation != checkGeneration { return }
+            Self.log.info("update check: no release info (channel=\(channel.rawValue, privacy: .public))")
             lastCheckResult = .failed("Couldn't reach the update server — try again later")
             return
         }
+        if let generation, generation != checkGeneration { return }
         let tag = release.tag
         latestTag = tag
         if let url = release.htmlURL { releasePageURL = url }
 
-        // 版本判定（v0.8.94）：标签比已装版本新才算"有更新"。旧逻辑按
-        // "这个标签见过没有"判——重装同版、把更新的开发构建提示成降级、
-        // 检查一次之后更新入口消失，都是它。全新安装最新版时这里直接
-        // "已是最新"，不再需要"首次启动静默记下标签"那套。
+        // stable 忽略预发布（即使 feed 配错也不提示 beta）。
+        if channel == .stable, UpdateChannelCore.isPrerelease(tag) {
+            Self.log.info("update check: ignoring prerelease \(tag, privacy: .public) on stable")
+            lastCheckResult = .upToDate
+            return
+        }
+
+        // 版本判定（v0.9.9 R1）：预发布按 semver 排序（beta.2 > beta.1；
+        // 预发布 < 同版正式）。旧逻辑忽略预发布后缀，beta.1→beta.2 看不到。
         let installed = UpdateVersion.installedVersion()
-        guard UpdateVersion.isNewer(tag, than: installed) else {
-            Self.log.info("update check: \(tag, privacy: .public) not newer than \(installed, privacy: .public)")
+        guard UpdateChannelCore.isNewer(tag, than: installed) else {
+            Self.log.info("update check: \(tag, privacy: .public) not newer than \(installed, privacy: .public) (channel=\(channel.rawValue, privacy: .public))")
             lastCheckResult = .upToDate
             return
         }
@@ -781,23 +841,54 @@ final class UpdateChecker: NSObject, ObservableObject {
         let assets: [UpdateAsset]
     }
 
-    private static func latestRelease() async -> ReleaseInfo? {
-        var request = URLRequest(url: Self.apiURL)
+    private static func latestRelease(channel: UpdateChannel) async -> ReleaseInfo? {
+        guard let apiURL = Self.releaseAPIURL(channel: channel) else { return nil }
+        var request = URLRequest(url: apiURL)
         request.timeoutInterval = 10
         request.setValue("Desire-update-check", forHTTPHeaderField: "User-Agent")
         if let (data, response) = try? await ProxyEnvironment.session.data(for: request),
            (response as? HTTPURLResponse)?.statusCode == 200,
-           let payload = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-           let tag = payload["tag_name"] as? String, !tag.isEmpty {
-            let htmlURL = (payload["html_url"] as? String).flatMap { URL(string: $0) }
-            return ReleaseInfo(tag: tag, htmlURL: htmlURL, assets: Self.assets(from: payload))
+           let object = try? JSONSerialization.jsonObject(with: data) {
+            if let payload = object as? [String: Any],
+               let release = Self.releaseInfo(from: payload) {
+                return release
+            }
+            if let payloads = object as? [[String: Any]] {
+                let releases = payloads.compactMap { dict -> ReleaseInfo? in
+                    guard (dict["draft"] as? Bool) != true else { return nil }
+                    return Self.releaseInfo(from: dict)
+                }
+                let prereleases = releases.filter {
+                    UpdateChannelCore.isPrerelease($0.tag)
+                }
+                let stables = releases.filter {
+                    !UpdateChannelCore.isPrerelease($0.tag)
+                }
+                let pool = (channel == .beta && !prereleases.isEmpty)
+                    ? prereleases : stables
+                if let newest = pool.compactMap({ release -> (UpdateChannelCore.Version, ReleaseInfo)? in
+                    guard let version = UpdateChannelCore.parse(release.tag) else { return nil }
+                    return (version, release)
+                }).max(by: { $0.0 < $1.0 }) {
+                    return newest.1
+                }
+            }
         }
         Self.log.warning("update check: API unavailable — falling back to releases.atom")
         guard let tag = await Self.atomTag() else { return nil }
+        // stable 从 atom 也只接受正式版；beta 接受任何更新标签。
+        if channel == .stable, UpdateChannelCore.isPrerelease(tag) { return nil }
         return ReleaseInfo(
             tag: tag,
             htmlURL: URL(string: "https://github.com/browser-rs/Desire/releases/tag/\(tag)"),
             assets: Self.directAssets(forTag: tag))
+    }
+
+    private static func releaseInfo(from payload: [String: Any]) -> ReleaseInfo? {
+        guard let tag = payload["tag_name"] as? String, !tag.isEmpty else { return nil }
+        let htmlURL = (payload["html_url"] as? String).flatMap { URL(string: $0) }
+        return ReleaseInfo(tag: tag, htmlURL: htmlURL,
+                           assets: Self.assets(from: payload))
     }
 
     private static func atomTag() async -> String? {

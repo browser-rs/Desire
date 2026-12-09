@@ -906,7 +906,8 @@ final class AutomationServer {
         ep("POST", "/agent/actions/undo", "Undo an undoable file action (verifies the file hasn't changed since)", params: ["id:uuid"], example: "-d '{\"id\":\"<uuid>\"}'" )
         ep("POST", "/agent/actions/clear", "Clear the audit log and undo snapshots", example: "-d '{}'")
         ep("POST", "/agent/new", "Start a fresh agent conversation (old conversation file untouched)", example: "-d '{}'")
-        ep("GET", "/update", "Update state (installed / latestTag / updateAvailable / installState / installError / progress / arch)", example: "…/update")
+        ep("GET", "/update", "Update state (installed / latestTag / updateAvailable / installState / installError / progress / arch / channel / lastCheckChannel / betaAvailable)", example: "…/update")
+        ep("POST", "/update/channel", "Select the update channel: stable (formal releases only, default) or beta (prereleases such as v0.9.10-beta.1; stable never sees them); switching triggers a check", params: ["channel:stable|beta"], example: #"-d '{"channel":"beta"}'"#)
         ep("GET", "/update/launch-health", "Launch health: consecutive unclean exits, restore-offer threshold/eligibility (automation instances never actually offer)", example: "…/update/launch-health")
         ep("POST", "/update/launch-health/simulate", "E2E: set the unclean-exit counter (optional hasBackup) and re-evaluate the restore offer", params: ["count:int", "hasBackup?:bool"], example: #"-d '{"count":2,"hasBackup":true}'"#)
         ep("POST", "/update/dismiss", "Dismiss the update banner for the current tag (persisted across restarts, v0.8.95)", example: "-d '{}'")
@@ -5459,6 +5460,14 @@ case ("GET", "/agent/messages"):
             case ("POST", "/update/check"):
                 UpdateChecker.shared.startCheck()
                 return try Self.json(["ok": true, "checking": UpdateChecker.shared.isChecking])
+            case ("POST", "/update/channel"):
+                let raw = (Self.string(body, "channel") ?? "").lowercased()
+                guard let channel = UpdateChannel(rawValue: raw) else {
+                    return try Self.json(["error": "channel must be stable or beta"])
+                }
+                UpdateChecker.shared.setChannel(channel)
+                return try Self.json(["ok": true, "channel": channel.rawValue,
+                                      "checking": UpdateChecker.shared.isChecking])
             case ("POST", "/update/dismiss"):
                 UpdateChecker.shared.dismissBanner()
                 return try Self.json(["ok": true, "dismissedTag": UpdateChecker.shared.dismissedTag ?? ""])

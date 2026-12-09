@@ -179,6 +179,34 @@ struct CheckUpdatesRow: View {
     }
 }
 
+/// Settings ▸ System ▸「更新渠道」（v0.9.9 件 R1）：stable 默认，beta 显式选择。
+struct UpdateChannelRow: View {
+    @ObservedObject var checker: UpdateChecker
+
+    var body: some View {
+        SettingsRow("Update Channel", subtitle: subtitle,
+                    systemImage: "arrow.triangle.branch") {
+            Picker("", selection: Binding(
+                get: { checker.channel },
+                set: { checker.setChannel($0) })) {
+                Text("Stable").tag(UpdateChannel.stable)
+                Text("Beta").tag(UpdateChannel.beta)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(width: 150)
+            .help(String(localized: "Stable releases only; Beta includes prerelease builds."))
+            .accessibilityLabel(Text(String(localized: "Update Channel")))
+        }
+    }
+
+    private var subtitle: String {
+        checker.channel == .beta
+            ? String(localized: "Beta includes prerelease builds before they are promoted to stable.")
+            : String(localized: "Stable releases only.")
+    }
+}
+
 /// Settings ▸ System ▸「恢复上一版本」（v0.9.7 件 R2）。只在有备份时出现；
 /// 恢复前弹确认，恢复=替换当前 bundle 并重启（不自动回滚）。
 struct RestorePreviousVersionRow: View {

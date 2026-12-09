@@ -1271,6 +1271,15 @@
           "tests/pptx-table-e2e.py"
         ]
       ]
+    },
+    "update-beta": {
+      "what": "更新 beta 渠道（v0.9.9 R1）：stable 忽略 prerelease、beta 单/列表 feed 选 beta.2、切回 stable、非法渠道、渠道跨重启",
+      "checks": [
+        [
+          "python3",
+          "tests/update-beta-e2e.py"
+        ]
+      ]
     }
   }
 }

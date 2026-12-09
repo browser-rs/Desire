@@ -1397,6 +1397,8 @@ private struct SystemSection: View {
             }
             SettingsRowDivider()
             CheckUpdatesRow(checker: UpdateChecker.shared)
+            SettingsRowDivider()
+            UpdateChannelRow(checker: UpdateChecker.shared)
             RestorePreviousVersionRow(checker: UpdateChecker.shared)
             SettingsRowDivider()
             DiagnosticsRow()

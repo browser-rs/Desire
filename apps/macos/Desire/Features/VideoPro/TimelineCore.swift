@@ -393,24 +393,36 @@ nonisolated enum TimelineCore {
     /// 闪避（sidechain 区间，带进入/退出过渡）。断点采样后分段线性——乘积曲线在
     /// 过渡段用线性近似，听感无差。
     static func audioRamps(for clip: Clip, gain: Double = 1,
-                           duckIntervals: [(start: Double, end: Double)] = [])
+                           duckIntervals: [(start: Double, end: Double)] = [],
+                           crossfadeIn: Double = 0,
+                           crossfadeOut: Double = 0)
         -> [(start: Double, end: Double, from: Double, to: Double)] {
         let base = volumeRamps(for: clip)
         guard !base.isEmpty else { return [] }
+        // 转场自动交叉淡化（v0.9.6 件 ⑤）：入 0→1、出 1→0；判定（只有同轨相邻
+        // 交叠、无用户 envelope/淡变）在 autoCrossfade，这里只把它乘进曲线。
+        let fadeIn = min(max(0, crossfadeIn), clip.duration / 2)
+        let fadeOut = min(max(0, crossfadeOut), clip.duration / 2)
+        func transitionFactor(at t: Double) -> Double {
+            var factor = 1.0
+            if fadeIn > 0, t < clip.start + fadeIn {
+                factor *= min(1, max(0, (t - clip.start) / fadeIn))
+            }
+            if fadeOut > 0, t > clip.end - fadeOut {
+                factor *= min(1, max(0, (clip.end - t) / fadeOut))
+            }
+            return factor
+        }
         // 增益上限 64×（36 dB）：很轻的素材（−45 LUFS）归一到 −18 要 27 dB，旧的 16×
         // 上限会把它硬截在 −20.7（E63 实测）；仍保留上限防失控。
         let gain = min(64, max(0.05, gain))
-        guard let duck = clip.ducking else {
-            return base.map { (start: $0.start, end: $0.end, from: $0.from * gain, to: $0.to * gain) }
-        }
-        let clipped = duckIntervals.compactMap { interval -> (start: Double, end: Double)? in
-            let a = max(clip.start, interval.start)
-            let b = min(clip.end, interval.end)
-            return b > a + 1e-6 ? (a, b) : nil
-        }
-        guard !clipped.isEmpty else {
-            return base.map { (start: $0.start, end: $0.end, from: $0.from * gain, to: $0.to * gain) }
-        }
+        let duck = clip.ducking
+        let clipped: [(start: Double, end: Double)] = duck == nil ? [] :
+            duckIntervals.compactMap { interval -> (start: Double, end: Double)? in
+                let a = max(clip.start, interval.start)
+                let b = min(clip.end, interval.end)
+                return b > a + 1e-6 ? (a, b) : nil
+            }
         func baseVolume(at t: Double) -> Double {
             for ramp in base where t >= ramp.start - 1e-6 && t <= ramp.end + 1e-6 {
                 let span = max(1e-9, ramp.end - ramp.start)
@@ -419,8 +431,9 @@ nonisolated enum TimelineCore {
             }
             return base.first?.from ?? 1
         }
-        let factor = pow(10, min(0, duck.amountDB) / 20)
         func duckFactor(at t: Double) -> Double {
+            guard let duck, !clipped.isEmpty else { return 1 }
+            let factor = pow(10, min(0, duck.amountDB) / 20)
             var f = 1.0
             for interval in clipped {
                 if t <= interval.start - duck.attack || t >= interval.end + duck.release { continue }
@@ -441,11 +454,15 @@ nonisolated enum TimelineCore {
             times.insert(Int((min(max(t, clip.start), clip.end) * 1000).rounded()))
         }
         for ramp in base { add(ramp.start); add(ramp.end) }
-        for interval in clipped {
-            add(interval.start - duck.attack)
-            add(interval.start)
-            add(interval.end)
-            add(interval.end + duck.release)
+        if fadeIn > 0 { add(clip.start); add(clip.start + fadeIn) }
+        if fadeOut > 0 { add(clip.end - fadeOut); add(clip.end) }
+        if let duck {
+            for interval in clipped {
+                add(interval.start - duck.attack)
+                add(interval.start)
+                add(interval.end)
+                add(interval.end + duck.release)
+            }
         }
         let ticks = times.sorted()
         guard ticks.count >= 2 else { return [] }
@@ -455,7 +472,9 @@ nonisolated enum TimelineCore {
             let end = Double(ticks[index + 1]) / 1000
             guard end > start + 1e-6 else { continue }
             let from = baseVolume(at: start) * gain * duckFactor(at: start)
+                * transitionFactor(at: start)
             let to = baseVolume(at: end) * gain * duckFactor(at: end)
+                * transitionFactor(at: end)
             ramps.append((start, end, from, to))
         }
         return ramps
@@ -1363,6 +1382,46 @@ nonisolated enum TimelineCore {
                   .min(by: { $0.start < $1.start }),
               clip.end > next.start + 1e-6 else { return 0 }
         return min(clip.end - next.start, next.duration / 2)
+    }
+
+    static let minTransitionDuration = 0.1
+    static let maxTransitionDuration = 2.0
+
+    /// 转场时长钳制（v0.9.6 件 ⑤）：0.1s…2s，且不超过两侧片段各自一半
+    /// （`setCrossDissolve` 的合法性条件）。
+    static func clampedTransitionDuration(_ desired: Double,
+                                          left: Clip, right: Clip) -> Double {
+        min(max(minTransitionDuration, desired), maxTransitionDuration,
+            left.duration / 2, right.duration / 2)
+    }
+
+    /// 自动交叉淡化（v0.9.6 件 ⑤）：同轨相邻片段有交叠时，出片段尾 1→0、
+    /// 入片段头 0→1。只在**该侧没有用户自动化**时给：有 envelope 整体跳过，
+    /// 显式 fadeIn/fadeOut 各自跳过对应一侧。
+    static func autoCrossfade(for clip: Clip, in project: Project)
+        -> (incoming: Double, outgoing: Double) {
+        guard clip.volumeEnvelope.isEmpty,
+              let (track, _) = TimelineCore.clip(project, withID: clip.id),
+              track.kind == .video else { return (0, 0) }
+        let sorted = track.clips.sorted { $0.start < $1.start }
+        guard let index = sorted.firstIndex(where: { $0.id == clip.id }) else { return (0, 0) }
+        var incoming = 0.0
+        var outgoing = 0.0
+        if index > 0, clip.clampedFadeIn <= 0 {
+            let previous = sorted[index - 1]
+            let overlap = previous.end - clip.start
+            if overlap > 1e-3 {
+                incoming = min(overlap, clip.duration / 2)
+            }
+        }
+        if index + 1 < sorted.count, clip.clampedFadeOut <= 0 {
+            let next = sorted[index + 1]
+            let overlap = clip.end - next.start
+            if overlap > 1e-3 {
+                outgoing = min(overlap, clip.duration / 2)
+            }
+        }
+        return (incoming, outgoing)
     }
 
     /// 旋转：quarterTurns 顺时针步进（wrap 4）。

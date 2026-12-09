@@ -10860,6 +10860,50 @@ func testMediaEditCore() {
     if let p = TimelineCore.setCrossDissolve(tz, leftID: tzA.id, rightID: tzB.id, overlap: 0) { tz = p }
     eq("转场：移除推回", TimelineCore.clip(tz, withID: tzB.id)?.1.start ?? 0, 6)
     eq("转场：移除后查询零", TimelineCore.crossDissolve(after: tzA.id, in: tz), 0)
+    // 时长钳制 + 自动音频交叉淡化（v0.9.6 件 ⑤）
+    if let p = TimelineCore.setCrossDissolve(tz, leftID: tzA.id, rightID: tzB.id, overlap: 1.5) { tz = p }
+    let tzA2 = TimelineCore.clip(tz, withID: tzA.id)!.1
+    let tzB2 = TimelineCore.clip(tz, withID: tzB.id)!.1
+    eq("转场时长：下限 0.1",
+       TimelineCore.clampedTransitionDuration(0.01, left: tzA2, right: tzB2), 0.1)
+    eq("转场时长：上限 2",
+       TimelineCore.clampedTransitionDuration(9, left: tzA2, right: tzB2), 2)
+    let shortClip = TimelineCore.Clip(start: 0, duration: 0.6,
+                                      sourceURL: tzURL, label: "short")
+    eq("转场时长：钳到片段一半",
+       TimelineCore.clampedTransitionDuration(2, left: shortClip, right: shortClip), 0.3)
+    let fadeA = TimelineCore.autoCrossfade(for: tzA2, in: tz)
+    check("转场淡变：出片段尾淡出", abs(fadeA.outgoing - 1.5) < 1e-6
+          && fadeA.incoming == 0)
+    let fadeB = TimelineCore.autoCrossfade(for: tzB2, in: tz)
+    check("转场淡变：入片段头淡入", abs(fadeB.incoming - 1.5) < 1e-6
+          && fadeB.outgoing == 0)
+    var automated = tzA2
+    automated.volumeEnvelope = [TimelineCore.VolumePoint(offset: 0, volume: 1)]
+    check("转场淡变：用户包络不自动加",
+          TimelineCore.autoCrossfade(for: automated, in: tz) == (0, 0))
+    var explicitFade = tzA2
+    explicitFade.fadeOut = 1
+    check("转场淡变：显式 fadeOut 优先",
+          TimelineCore.autoCrossfade(for: explicitFade, in: tz).outgoing == 0)
+    let band = TimelineCore.Clip(start: 0, duration: 10,
+                                 sourceURL: tzURL, label: "band")
+    let bandRamps = TimelineCore.audioRamps(for: band, crossfadeIn: 2, crossfadeOut: 1)
+    func bandLevel(_ t: Double) -> Double {
+        for ramp in bandRamps where t >= ramp.start - 1e-6 && t <= ramp.end + 1e-6 {
+            let span = max(1e-9, ramp.end - ramp.start)
+            let f = min(1, max(0, (t - ramp.start) / span))
+            return ramp.from + (ramp.to - ramp.from) * f
+        }
+        return 0
+    }
+    check("转场淡变：入头 0", abs(bandLevel(0)) < 1e-6)
+    check("转场淡变：入半 0.5", abs(bandLevel(1) - 0.5) < 1e-3)
+    check("转场淡变：中段满音量", abs(bandLevel(5) - 1) < 1e-6)
+    check("转场淡变：出半 0.5", abs(bandLevel(9.5) - 0.5) < 1e-3)
+    check("转场淡变：出尾 0", abs(bandLevel(10)) < 1e-6)
+    // 还原成无交叠，后续旋转/分割用例按原假设走。
+    if let p = TimelineCore.setCrossDissolve(tz, leftID: tzA.id, rightID: tzB.id, overlap: 0) { tz = p }
     // 旋转
     if let p = TimelineCore.rotate(tz, clipID: tzA.id, turns: 1) { tz = p }
     eq("旋转：一步", TimelineCore.clip(tz, withID: tzA.id)?.1.quarterTurns ?? 0, 1)

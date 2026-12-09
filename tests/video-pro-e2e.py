@@ -1970,17 +1970,40 @@ def tr_px(buf, x, y, w=160):
     return (buf[i], buf[i + 1], buf[i + 2]) if buf and len(buf) >= i + 3 else None
 
 
+def mean_volume_db(path, start, duration=0.2):
+    """指定区间的平均音量（dB）；从 ffmpeg volumedetect 的 stderr 读。"""
+    out = subprocess.run(
+        ["ffmpeg", "-v", "info", "-ss", str(start), "-t", str(duration), "-i", path,
+         "-vn", "-af", "volumedetect", "-f", "null", "-"],
+        capture_output=True, text=True).stderr
+    match = re.search(r"mean_volume: (-?[\d.]+) dB", out)
+    return float(match.group(1)) if match else None
+
+
 def section_transitions():
-    """转场库（v0.8.90）：八种类型在交叠中点的像素；标题入场动画三帧。"""
+    """转场库（v0.8.90）：八种类型在交叠中点的像素；标题入场动画三帧。
+    v0.9.6 件 ⑤：交叠区音频自动交叉淡化（不叠成 +6dB），时长可调。"""
     # dissolve：中点紫（两层各半）
     r, videos = transition_project("dissolve")
     check("transition 回执带类型/交叠", r.get("ok") is True and r.get("type") == "dissolve"
           and abs(r.get("overlap", 0) - 1.0) < 1e-6, r)
+    # 时长可调（v0.9.6 件 ⑤）：命令面支持任意 overlap；1.5s 生效。
+    r15, _ = transition_project("dissolve", overlap=1.5)
+    check("转场时长 1.5s", r15.get("ok") is True
+          and abs(r15.get("overlap", 0) - 1.5) < 1e-6, r15)
+    r, videos = transition_project("dissolve")
     check("state：后片段带 incomingTransition",
           next(c for c in state()["clips"] if c["id"] == videos[1]["id"])["incomingTransition"] == "dissolve")
-    buf = tr_buf("tr_dissolve.mp4")
+    dissolve_path = canvas_export("tr_dissolve.mp4")
+    buf = frame_bytes(dissolve_path, 2.5, 160, 90)
     px = tr_px(buf, 80, 45)
     check("dissolve 中点 = 紫", px is not None and abs(px[0] - px[2]) < 45 and 90 < px[0] < 175, px)
+    # 音频交叉淡化：两条 440Hz 音轨在交叠区各自 ramp 到 0.5/0.5，不应比单层更响
+    #（没有 ramp 时同相叠加 ≈ +6dB）。
+    single_db = mean_volume_db(dissolve_path, 0.5)
+    overlap_db = mean_volume_db(dissolve_path, 2.45)
+    check("交叠区音频无叠加抬升", single_db is not None and overlap_db is not None
+          and overlap_db <= single_db + 3.0, (single_db, overlap_db))
     # dipToBlack：中点全黑；1/4 处红半透明、3/4 处蓝半透明
     transition_project("dipToBlack")
     dip = canvas_export("tr_dip_black.mp4")      # 导一次，多时刻取样（别重复导出）

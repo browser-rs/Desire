@@ -2747,3 +2747,12 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   敏感/只读字段默认不选且**不入协议**；保存仍走既有禁用草稿 + 校验。
   E2E：`bash tests/run-targeted.sh dpp-forms`（9 项，装 forms 适配器 → pageExtract
   实时值 → attr 属性值）。
+- **转场音频交叉淡化必须并进同一条音量曲线（⑤-1）**：`TimelineCore.audioRamps`
+  新增 `crossfadeIn/Out`，把 0→1 / 1→0 因子**乘进采样曲线**并在淡变边界补断点——
+  不要另加一段 ramp，重叠区间会让 `AVMutableAudioMix` 抛
+  “timeRange of a ramp must not overlap” 并钉死主 actor（v0.8.x 已踩过一次）。
+  `autoCrossfade(for:in:)` 只认同视频轨相邻交叠；该片段有 envelope 整体跳过，
+  显式 fadeIn/fadeOut 各自跳过一侧。时长校验用
+  `clampedTransitionDuration`（0.1–2s、≤两侧一半）；UI 滑杆拖动只改 `@State`，
+  松手一次 commit。E2E 判据：交叠区 `volumedetect` 不比单层高 3dB（回归在
+  `tests/video-pro-e2e.py` 的 transitions 段）。

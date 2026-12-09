@@ -526,6 +526,19 @@ final class VideoEditorStore: ObservableObject {
                                              overlap: existing > 0 ? 0 : 0.8))
     }
 
+    /// 改转场时长（v0.9.6 件 ⑤）：保留右侧片段类型，一次 commit/undo。
+    /// 0.1s…2s，且不超过两侧片段各自一半；没有转场时忽略。
+    func setTransitionDuration(after clipID: UUID, duration: Double) {
+        guard let (track, left) = TimelineCore.clip(project, withID: clipID),
+              let right = track.clips
+                  .filter({ $0.start > left.start + 1e-6 })
+                  .min(by: { $0.start < $1.start }) else { return }
+        guard left.end > right.start + 1e-6 else { return }
+        let clamped = TimelineCore.clampedTransitionDuration(duration, left: left, right: right)
+        commit(TimelineCore.setCrossDissolve(project, leftID: left.id, rightID: right.id,
+                                             overlap: clamped))
+    }
+
     /// 音量包络：以播放头在片段内的进度落点新增/更新；删点按 offset 最近。
     func addEnvelopePoint(on clipID: UUID) {
         guard let (_, clip) = TimelineCore.clip(project, withID: clipID),
@@ -1694,8 +1707,11 @@ final class VideoEditorStore: ObservableObject {
                         let duckIntervals = allAudioClips
                             .filter { $0.id != clip.id && $0.volume > 0 }
                             .map { (start: $0.start, end: $0.end) }
-                        for ramp in TimelineCore.audioRamps(for: clip, gain: gain,
-                                                            duckIntervals: duckIntervals) {
+                        let crossfade = TimelineCore.autoCrossfade(for: clip, in: project)
+                        for ramp in TimelineCore.audioRamps(
+                            for: clip, gain: gain, duckIntervals: duckIntervals,
+                            crossfadeIn: crossfade.incoming,
+                            crossfadeOut: crossfade.outgoing) {
                             Self.addVolumeRamp(ramp, to: mix, clampTo: mixTrack.timeRange)
                         }
                         mixParameters.append(mix)

@@ -29,6 +29,8 @@ struct MultiTrackEditorView: View {
     /// 正在改名的标记（v0.8.89）。
     @State private var renamingMarker: TimelineCore.Marker?
     @State private var markerNameDraft = ""
+    /// 转场时长滑杆的拖动草稿（v0.9.6 件 ⑤）：拖动中不写工程，松手一次 commit。
+    @State private var transitionDurationDraft: Double?
     /// 工具侧栏折叠（全屏编辑器；折叠后编辑区铺满标签内容区）。
     @AppStorage("videoPro.sidebarCollapsed", store: AppPrefs.defaults)
     private var sidebarCollapsed = false
@@ -882,6 +884,34 @@ struct MultiTrackEditorView: View {
                     .buttonStyle(.borderless)
                     .fixedSize()
                     .help(String(localized: "Transition type into the next clip"))
+                    // 转场时长（v0.9.6 件 ⑤）：0.1s…2s，拖动中只改草稿、松手提交一次。
+                    HStack(spacing: 5) {
+                        Text(String(localized: "Duration"))
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                        Slider(
+                            value: Binding(
+                                get: {
+                                    transitionDurationDraft
+                                        ?? TimelineCore.crossDissolve(after: clip.id,
+                                                                      in: store.project)
+                                },
+                                set: { transitionDurationDraft = $0 }),
+                            in: TimelineCore.minTransitionDuration...TimelineCore.maxTransitionDuration,
+                            onEditingChanged: { editing in
+                                guard !editing, let draft = transitionDurationDraft else { return }
+                                store.setTransitionDuration(after: clip.id, duration: draft)
+                                transitionDurationDraft = nil
+                            })
+                            .frame(width: 96)
+                        Text(String(format: "%.2fs",
+                                    transitionDurationDraft
+                                        ?? TimelineCore.crossDissolve(after: clip.id,
+                                                                      in: store.project)))
+                            .font(.system(size: 9.5, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                    }
+                    .help(String(localized: "Cross-dissolve length; audio fades out/in automatically when it has no manual envelope"))
                 }
             }
             // 速度（0.25×–4×；改完提交重定时）

@@ -133075,6 +133075,499 @@
           }
         }
       }
+    },
+    "%lld carried over from the previous step.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"有 %lld 項從上一步帶入。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"有 %lld 項從上一步帶入。"
+          }
+        }
+      }
+    },
+    "%lld field(s), %lld selectable.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%lld 個字段，%lld 個可選中。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%lld 個字段，%lld 個可選中。"
+          }
+        }
+      }
+    },
+    "Add to Protocol":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"加入協議"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"加入協議"
+          }
+        }
+      }
+    },
+    "Added %lld field(s) to “formFields”.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已向“formFields”添加 %lld 個字段。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已向“formFields”添加 %lld 個字段。"
+          }
+        }
+      }
+    },
+    "Capture This Page's Form":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"採集當前頁面表單"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"採集當前頁面表單"
+          }
+        }
+      }
+    },
+    "Capturing…":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"正在採集…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"正在採集…"
+          }
+        }
+      }
+    },
+    "Clipped to the layer below":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已剪貼到下方圖層"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已剪貼到下方圖層"
+          }
+        }
+      }
+    },
+    "Continue armed":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已允許繼續一次"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已允許繼續一次"
+          }
+        }
+      }
+    },
+    "Continue one turn":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"繼續一回合"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"繼續一回合"
+          }
+        }
+      }
+    },
+    "Create Clipping Mask":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"創建剪貼蒙版"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"創建剪貼蒙版"
+          }
+        }
+      }
+    },
+    "Cross-dissolve length; audio fades out/in automatically when it has no manual envelope":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"交叉溶解時長；沒有手動包絡時音頻自動淡出/淡入"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"交叉溶解時長；沒有手動包絡時音頻自動淡出/淡入"
+          }
+        }
+      }
+    },
+    "Duration":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"時長"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"時長"
+          }
+        }
+      }
+    },
+    "Follow System":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"跟隨系統"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"跟隨系統"
+          }
+        }
+      }
+    },
+    "Formula cannot be empty":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"公式不能為空"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"公式不能為空"
+          }
+        }
+      }
+    },
+    "Formulas":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"公式"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"公式"
+          }
+        }
+      }
+    },
+    "No fillable fields found.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"未找到可填寫的字段。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"未找到可填寫的字段。"
+          }
+        }
+      }
+    },
+    "Page watch action suggested":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"頁面監視建議動作"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"頁面監視建議動作"
+          }
+        }
+      }
+    },
+    "Release Clipping Mask":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"釋放剪貼蒙版"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"釋放剪貼蒙版"
+          }
+        }
+      }
+    },
+    "Select at least one field first.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"請先選擇至少一個字段。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"請先選擇至少一個字段。"
+          }
+        }
+      }
+    },
+    "Shared/array formulas are read-only":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"共享/數組公式為只讀"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"共享/數組公式為只讀"
+          }
+        }
+      }
+    },
+    "Shared/array formulas are read-only (%@); edit that cell in Excel.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"共享/數組公式為只讀（%@）；請在 Excel 中編輯該單元格。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"共享/數組公式為只讀（%@）；請在 Excel 中編輯該單元格。"
+          }
+        }
+      }
+    },
+    "Show formulas instead of cached results":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"顯示公式而不是緩存結果"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"顯示公式而不是緩存結果"
+          }
+        }
+      }
+    },
+    "Stop at budget":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"到預算即停"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"到預算即停"
+          }
+        }
+      }
+    },
+    "The page returned no fields.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"頁面沒有返回字段。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"頁面沒有返回字段。"
+          }
+        }
+      }
+    },
+    "When 100% is reached, the next turn stops at a step boundary. Unpriced models are never blocked.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"達到 100% 後，下一回合會在步驟邊界停止；未定價模型不會被攔截。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"達到 100% 後，下一回合會在步驟邊界停止；未定價模型不會被攔截。"
+          }
+        }
+      }
+    },
+    "XLSX: type = to write a formula; shared/array formulas are read-only":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"XLSX：輸入 = 開頭寫公式；共享/數組公式只讀"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"XLSX：輸入 = 開頭寫公式；共享/數組公式只讀"
+          }
+        }
+      }
+    },
+    "⚠️ %@ cost budget reached ($%.2f of $%.2f). The agent stopped before the next step. Raise the budget in Settings → Agent, turn off “Stop at budget”, or use “Continue one turn” to allow this turn only.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"⚠️ %@成本預算已達上限（$%.2f / $%.2f）。代理在下一步之前停止。可在設置 → Agent 中調大預算、關閉“到預算即停”，或使用“繼續一回合”僅放行本回合。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"⚠️ %@成本預算已達上限（$%.2f / $%.2f）。代理在下一步之前停止。可在設置 → Agent 中調大預算、關閉“到預算即停”，或使用“繼續一回合”僅放行本回合。"
+          }
+        }
+      }
+    },
+    "Page watch “%@” suggests %@: %@ (URL: %@)":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"頁面監視“%@”建議執行 %@：%@（URL：%@）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"頁面監視“%@”建議執行 %@：%@（URL：%@）"
+          }
+        }
+      }
+    },
+    "Action: %@ %@ — %@":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"動作：%@ %@ — %@"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"動作：%@ %@ — %@"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

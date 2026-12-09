@@ -1,4 +1,8 @@
 ## [Unreleased]
+### Changed
+
+- **发版前本地先跑 Rust 门（v0.9.6 R1）**：`scripts/release.sh` 在纯逻辑单测之后、提交/推送之前执行与 CI 相同的 `cargo fmt --check`、`cargo clippy --workspace --all-targets -D warnings`、`cargo test --workspace`，失败即退出——v0.9.5 首轮发版因 rustfmt 在云端才暴露的问题不再重演。
+
 ### Added
 
 - **xlsx 公式可见/可编辑（v0.9.6 件 7-1）**：表格查看器新增“Formulas”切换与 `fx` 徽标，公式格可看/改公式；输入以 `=` 开头的值会写成 `<f>`（不再当文本），不伪造缓存值，靠 `fullCalcOnLoad` 让 Excel 打开时重算。共享/数组公式首版只读（查看器禁用编辑、`editDocument` 明确拒绝且不改文件）。Agent `editDocument` 同样支持前导 `=` 写公式。
@@ -11,6 +15,8 @@
 - **VideoPro 转场时长 + 自动音频交叉淡化（v0.9.6 件 ⑤）**：转场检查器新增时长滑杆（0.1–2s，且不超过两侧片段一半；拖动中只改草稿、松手一次提交/撤销），类型保留。同轨相邻片段交叠时，出片段音频尾 1→0、入片段头 0→1 自动交叉淡化（预览/导出同源）；有手动音量包络或显式淡入/淡出的一侧不再自动加。
 - **ImagePro 图层剪贴蒙版（v0.9.6 件 ⑥）**：图层右键可「Create/Release Clipping Mask」，被剪贴层用同组下方可见像素层的 alpha 作蒙版（基底自身的位移/缩放/旋转、图层蒙版与样式都计入剪贴形状），行内显示链接图标；基底删除、隐藏、重排、换组或拼合时自动解除链接。命令 `layer op=clip|unclip`、状态回显 `clipped/clipBase`，`.desimage` 工程清单持久化（旧包缺键 = 未剪贴）。
 - **Reader 翻译遵守目标语言（v0.9.6 件 ①）**：阅读模式工具栏的翻译菜单新增目标选择（Follow System / 简体中文 / 繁體中文 / English / 日本語，持久化 `reader.translation.target`）；选择固定目标后不再只看系统语言，已翻译/翻译中的页面会按新目标重新翻译（缓存键含目标，不复用旧语言）。桥新增 `POST /reader/translate`，`GET /reader` 回显当前目标。
+- **预览窗退出回归探针（v0.9.6 R2）**：新的 `tests/preview-quit-e2e.py` 自起封闭实例，打开表单预览窗后经桥退出并计时，断言进程 5 秒内消失（防 v0.9.5 的模态 sheet 卡退出回归）；`bash tests/run-targeted.sh preview-quit`。
+
 
 
 

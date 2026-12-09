@@ -22,6 +22,26 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.6", highlights: [
+            .init(icon: "tablecells",
+                  title: String(localized: "Formulas you can see and change"),
+                  detail: String(localized: "The spreadsheet viewer can show the formula behind a cell and write a new one when you start with =. Shared and array formulas stay read-only with a clear message, and PDF forms now accept checkboxes, radio groups and drop-down choices alongside text.")),
+            .init(icon: "rectangle.and.pencil.and.ellipsis",
+                  title: String(localized: "Forms that remember the previous step"),
+                  detail: String(localized: "Values you applied on one page of a multi-step form are offered on the next page, marked “from previous step”. Sensitive fields never carry over, tool suggestions win, and Undo also forgets what that fill remembered.")),
+            .init(icon: "bell.badge",
+                  title: String(localized: "A watched page can do the work"),
+                  detail: String(localized: "Give a page watch an action — a prompt, a job template or a workflow — and choose whether it only suggests or actually runs. The first check builds a baseline, the same content only fires once, and cooldowns, a daily cap, quiet hours and the cost budget all apply before anything runs.")),
+            .init(icon: "dollarsign.circle",
+                  title: String(localized: "Budgets that actually stop"),
+                  detail: String(localized: "Daily and monthly cost budgets now reconcile after every turn and warn once at 80% and 100%. Turn on “Stop at budget” and the next turn stops before spending more; “Continue one turn” allows a single turn, and unpriced models are never blocked.")),
+            .init(icon: "film.stack",
+                  title: String(localized: "Transitions with sound and shapes that clip"),
+                  detail: String(localized: "Cross dissolves take any length from 0.1 to 2 seconds and automatically fade the outgoing and incoming audio so it no longer doubles. ImagePro layers can clip to the layer below, following its shape, mask and transforms wherever it moves.")),
+            .init(icon: "character.bubble",
+                  title: String(localized: "Reader speaks your chosen language"),
+                  detail: String(localized: "Reader translation now offers a target language menu (Follow System, Simplified or Traditional Chinese, English, Japanese) instead of always using the system language. Changing it re-translates, and DPP forms extraction reads live field values while DOCX reading now keeps footnotes, endnotes and hyperlinks.")),
+        ]),
         .init(version: "0.9.5", highlights: [
             .init(icon: "checklist",
                   title: String(localized: "Forms you approve before they fill"),

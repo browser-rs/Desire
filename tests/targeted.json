@@ -939,6 +939,19 @@
         }
       ]
     },
+    "preview-quit": {
+      "what": "预览窗退出回归（v0.9.6 R2）：开表单预览后经桥退出，进程 5 秒内消失（非模态窗口）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/preview-quit-e2e.py"
+          ],
+          "instance": "self",
+          "timeout": 180
+        }
+      ]
+    },
     "pptx-edit": {
       "what": "PPTX 文字就地编辑（v0.9.5 件 7-1）：段落/备注写回、首 run 格式、其余部件逐字节保留、组合/表格只读、.bak + 动作账本",
       "checks": [

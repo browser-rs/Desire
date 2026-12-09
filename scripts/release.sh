@@ -146,6 +146,16 @@ fi
 log "纯逻辑单测"
 bash tests/run.sh || die "单测未过——别把本地 40 秒能发现的问题带进发版"
 
+# ── 3b. Rust 质量门（R1，v0.9.6）────────────────────────────
+# v0.9.5 首轮发版红在 rustfmt：本地只跑 Swift 单测，云端 rust job 才发现。
+# 这里复用 CI 的同一套门（fmt/clippy/test），失败即退出、不推 main。
+log "Rust 质量门（fmt / clippy -D warnings / test）"
+export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
+command -v cargo >/dev/null 2>&1 \
+  || die "cargo 不可用——发版要求本地跑过与 CI 相同的 Rust 门"
+bash scripts/check-rust.sh \
+  || die "Rust 质量门未过（cargo fmt/clippy/test）——修完再发"
+
 # ── 4. 提交 + 推送 ─────────────────────────────────────────
 log "提交并推送"
 git add -- CHANGELOG.md website/index.html website/en/index.html website/llms.txt website/sitemap.xml "$PBX"

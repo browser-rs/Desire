@@ -2773,3 +2773,9 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   只接受白名单——别放任意 BCP-47 进偏好，Reader 会去等一个不存在的语言包。
   切目标时已译/翻译中要重新调用 `start`（缓存键含目标）；偏好持久化后下次打开
   Reader 直接生效。E2E：`bash tests/run-targeted.sh reader-target`（7 项，不占前台）。
+- **发版本地 Rust 门（R1）与预览退出探针（R2）**：`release.sh` 在 `tests/run.sh`
+  之后、提交之前跑 `scripts/check-rust.sh`（与 CI rust job 同一套 fmt/clippy/test），
+  失败不推 main；别把这道门挪回云端才跑（v0.9.5 的 rustfmt 红就是这么来的）。
+  `tests/preview-quit-e2e.py` 自管封闭实例，开 `/forms/preview` 后 `/app/quit`
+  并断言 5 秒内进程消失——以后任何“终止前弹窗”类改动先跑它；它经
+  `launch-hermetic.sh` 起实例，会先结束其它开发实例，属于自管型检查。

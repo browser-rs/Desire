@@ -2683,3 +2683,14 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   `__attach_version1.0_#…` 存储分组，名称优先级 3707 > 370E > 3001 > 3704、
   大小 0E20（4 字节 LE）。App 侧 `readDocument` 只做回执排版；
   别把附件内容写进 Markdown 正文，也别跳过 50 条上限。
+
+## v0.9.6 增补（2026-12-09）
+
+- **xlsx 公式写回的三条边界（⑦-1）**：① 前导 `=` 由
+  `SpreadsheetXLSXWriter.formulaText` 识别，写成 `<f>` 并保留样式属性；**不要
+  伪造 `<v>` 缓存值**，靠 `workbookXMLWithRecalc` 的 `fullCalcOnLoad` 让 Excel
+  重算（本地没有公式求值引擎）。② 共享/数组公式（`<f t="shared">`/`t="array"`）
+  首版只读：查看器双击拒绝、保存前用 `lockedFormulaCells` 预检，
+  `editDocument` 用 `changedRefs` 预检并明确报错——不要只靠 `update` 返回 false
+  （那样错误文案无法区分布局失败）。③ 编辑已有公式格时，双击预填的是
+  `=公式体` 而不是缓存值，避免用户改个显示值就把公式弄丢；普通格仍写字面量。

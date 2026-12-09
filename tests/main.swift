@@ -4768,6 +4768,53 @@ func testXLSXWriter() {
         rows: [["1", "6"], [""]],
         originalRows: [["1", "6"], ["2"]])
     check("xlsx 保真：清空保留原样式", cleared.contains("<c r=\"A2\" s=\"1\"/>"))
+
+    // v0.9.6 件 7-1：公式可见/可编辑；共享/数组公式只读。
+    check("xlsx 公式：前导 = 识别", SpreadsheetXLSXWriter.formulaText("=SUM(A1:A3)") == "SUM(A1:A3)")
+    check("xlsx 公式：空白修剪", SpreadsheetXLSXWriter.formulaText("  = 1+1  ") == "1+1")
+    check("xlsx 公式：空公式拒绝", SpreadsheetXLSXWriter.formulaText("=") == nil)
+    check("xlsx 公式：普通值不是公式", SpreadsheetXLSXWriter.formulaText("42") == nil)
+    let formulaSheet = SpreadsheetXLSXWriter.sheetXML(rows: [["=SUM(A1:A2)"]])
+    check("xlsx 公式：新表写 <f>", formulaSheet.contains("<f>SUM(A1:A2)</f>"))
+    check("xlsx 公式：新表不写字面值", !formulaSheet.contains("inlineStr"))
+    let formulaPatch = SpreadsheetXLSXWriter.patchSheetXML(
+        original: "<worksheet><sheetData><row r=\"1\"><c r=\"A1\" s=\"2\"><v>1</v></c></row></sheetData></worksheet>",
+        rows: [["=B1*2"]],
+        originalRows: [["1"]])
+    check("xlsx 公式：编辑格写公式并保留样式",
+          formulaPatch.contains("<c r=\"A1\" s=\"2\"><f>B1*2</f></c>"))
+
+    let formulaXML = """
+    <worksheet><sheetData>\
+    <row r="1"><c r="A1"><v>1</v></c><c r="B1"><f>SUM(A1:A3)</f><v>6</v></c></row>\
+    <row r="2"><c r="C2"><f t="shared" si="0">A2*2</f><v>4</v></c></row>\
+    <row r="3"><c r="D3"><f t="array">A1:A2</f><v>5</v></c></row>\
+    </sheetData></worksheet>
+    """
+    let formulaParsed = SpreadsheetReader.parseSheet(
+        xml: Data(formulaXML.utf8), sharedStrings: [], rowCap: 10)
+    check("xlsx 公式：读取 <f> 文本", formulaParsed.formulas["B1"]?.text == "SUM(A1:A3)")
+    check("xlsx 公式：普通公式非只读",
+          formulaParsed.formulas["B1"]?.shared == false
+            && formulaParsed.formulas["B1"]?.array == false)
+    check("xlsx 公式：共享公式标记", formulaParsed.formulas["C2"]?.shared == true)
+    check("xlsx 公式：数组公式标记", formulaParsed.formulas["D3"]?.array == true)
+    check("xlsx 公式：缓存值仍可读", formulaParsed.rows[0] == ["1", "6"])
+    check("xlsx 公式：共享/数组只读集合",
+          SpreadsheetXLSXWriter.lockedFormulaCells(in: formulaXML) == Set(["C2", "D3"]))
+    check("xlsx 公式：变更引用计算",
+          SpreadsheetXLSXWriter.changedRefs(rows: [["9", "6"]],
+                                            originalRows: [["1", "6"]]) == Set(["A1"]))
+    let formulaRT = FileManager.default.temporaryDirectory
+        .appendingPathComponent("xlsx-formula-\(UUID().uuidString).xlsx")
+    defer { try? FileManager.default.removeItem(at: formulaRT) }
+    if SpreadsheetXLSXWriter.write(rows: [["1"], ["=A1*2"]], sheetName: "F", to: formulaRT) {
+        let readBack = SpreadsheetReader.readXLSX(from: formulaRT, maxRows: 10, maxCols: 5)
+        check("xlsx 公式：写读往返保留公式", readBack?.formulas["A2"]?.text == "A1*2")
+        check("xlsx 公式：未求值时不造假缓存值", readBack?.rows[1].first == "")
+    } else {
+        check("xlsx 公式：往返写失败", false)
+    }
 }
 
 func testDocxParagraphCore() {

@@ -1,3 +1,9 @@
+## [Unreleased]
+### Added
+
+- **xlsx 公式可见/可编辑（v0.9.6 件 7-1）**：表格查看器新增“Formulas”切换与 `fx` 徽标，公式格可看/改公式；输入以 `=` 开头的值会写成 `<f>`（不再当文本），不伪造缓存值，靠 `fullCalcOnLoad` 让 Excel 打开时重算。共享/数组公式首版只读（查看器禁用编辑、`editDocument` 明确拒绝且不改文件）。Agent `editDocument` 同样支持前导 `=` 写公式。
+
+
 ## [v0.9.5] - 2026-12-09
 ### Added
 

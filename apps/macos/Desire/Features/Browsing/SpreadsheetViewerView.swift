@@ -37,6 +37,10 @@ struct SpreadsheetViewerView: View {
     @State private var sheetBuffers: [Int: SpreadsheetBuffer] = [:]
     /// 打开时的行快照（v0.9.4 件 7-2）：保存时用来保留未编辑格的公式/样式。
     @State private var originalBuffers: [Int: SpreadsheetBuffer] = [:]
+    /// 每表公式（v0.9.6 件 7-1）：key = 大写 A1 引用；值仍是缓存值。
+    @State private var sheetFormulas: [Int: [String: SpreadsheetReader.CellFormula]] = [:]
+    /// 用公式文本替代缓存值显示。
+    @State private var showFormulas = false
     @State private var dirtySheets: Set<Int> = []
     /// 载入上限命中（v0.9.5）：xlsx 保存按格补丁会保留未载入部分；CSV/TSV
     /// 没有原 XML 可保，保存会被阻止，避免把 5000 行后的内容写没。
@@ -89,6 +93,8 @@ struct SpreadsheetViewerView: View {
             sheetBuffers = [:]
             dirtySheets = []
             originalBuffers = [:]
+            sheetFormulas = [:]
+            showFormulas = false
             rowCapHit = false
             columnCapHit = false
             activeSheetIndex = 1
@@ -135,6 +141,7 @@ struct SpreadsheetViewerView: View {
                 buffer = loaded
                 sheetBuffers[activeSheetIndex] = loaded
                 originalBuffers[activeSheetIndex] = loaded
+                sheetFormulas[activeSheetIndex] = sheet.formulas
                 rowCapHit = sheet.rows.count >= 5_000
                 columnCapHit = (sheet.rows.first?.count ?? 0) >= 100
                 canUndo = false
@@ -157,6 +164,21 @@ struct SpreadsheetViewerView: View {
         if !isXLSX, rowCapHit || columnCapHit {
             flash(String(localized: "This table is larger than the editable view; saving is blocked to avoid data loss."))
             return
+        }
+        if isXLSX {
+            // 共享/数组公式首版只读：先给出具体格号，别让按格补丁写坏整组语义。
+            for index in dirtySheets {
+                guard let rows = sheetBuffers[index]?.rows,
+                      let original = originalBuffers[index]?.rows,
+                      let formulas = sheetFormulas[index] else { continue }
+                let changed = SpreadsheetXLSXWriter.changedRefs(rows: rows, originalRows: original)
+                if let locked = changed.first(where: {
+                    formulas[$0]?.shared == true || formulas[$0]?.array == true
+                }) {
+                    flash(String(localized: "Shared/array formulas are read-only (\(locked)); edit that cell in Excel."))
+                    return
+                }
+            }
         }
         do {
             let fm = FileManager.default
@@ -381,7 +403,16 @@ struct SpreadsheetViewerView: View {
                     .onSubmit { jump() }
             }
             if isXLSX {
-                Text(String(localized: "XLSX: edits replace those cell values; other formulas and styles are kept and recalculate when opened"))
+                Button {
+                    showFormulas.toggle()
+                } label: {
+                    Label(String(localized: "Formulas"), systemImage: "function")
+                        .font(.system(size: 10.5, weight: .medium))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(showFormulas ? appAccent : Color.secondary)
+                .help(String(localized: "Show formulas instead of cached results"))
+                Text(String(localized: "XLSX: type = to write a formula; shared/array formulas are read-only"))
                     .font(.system(size: 9.5))
                     .foregroundStyle(.orange)
                     .lineLimit(1)
@@ -536,6 +567,8 @@ struct SpreadsheetViewerView: View {
     @ViewBuilder
     private func cellView(_ buffer: SpreadsheetBuffer, row: Int, col: Int, value: String) -> some View {
         let isEditing = editingCell == .init(row: row, col: col)
+        let formula = formulaAt(row: row, col: col)
+        let display = showFormulas ? (formula.map { "=" + $0.text } ?? value) : value
         Group {
             if isEditing {
                 TextField("", text: $editingDraft)
@@ -544,10 +577,17 @@ struct SpreadsheetViewerView: View {
                     .onSubmit { commitEdit(row: row, col: col) }
                     .onExitCommand { editingCell = nil }
             } else {
-                Text(value)
-                    .font(.system(size: 11, design: .monospaced))
-                    .lineLimit(1)
-                    .textSelection(.enabled)
+                HStack(spacing: 4) {
+                    Text(display)
+                        .font(.system(size: 11, design: .monospaced))
+                        .lineLimit(1)
+                        .textSelection(.enabled)
+                    if formula != nil {
+                        Text("fx")
+                            .font(.system(size: 8, weight: .bold, design: .monospaced))
+                            .foregroundStyle(appAccent)
+                    }
+                }
             }
         }
         .padding(.horizontal, 8)
@@ -556,8 +596,12 @@ struct SpreadsheetViewerView: View {
         .background(isCellSelected(row: row, col: col) ? appAccent.opacity(0.18) : Color.clear)
         .contentShape(Rectangle())
         .onTapGesture(count: 2) {
+            if let formula, formula.shared || formula.array {
+                flash(String(localized: "Shared/array formulas are read-only"))
+                return
+            }
             editingCell = .init(row: row, col: col)
-            editingDraft = value
+            editingDraft = formula.map { "=" + $0.text } ?? value
         }
         .onTapGesture {
             selectedRow = row
@@ -565,8 +609,18 @@ struct SpreadsheetViewerView: View {
         }
     }
 
+    private func formulaAt(row: Int, col: Int) -> SpreadsheetReader.CellFormula? {
+        let ref = SpreadsheetXLSXWriter.cellRef(row: row + 1, col: col + 1).uppercased()
+        return sheetFormulas[activeSheetIndex]?[ref]
+    }
+
     private func commitEdit(row: Int, col: Int) {
         guard var b = buffer else { return }
+        if editingDraft.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("="),
+           SpreadsheetXLSXWriter.formulaText(editingDraft) == nil {
+            flash(String(localized: "Formula cannot be empty"))
+            return
+        }
         b.set(row: row, col: col, value: editingDraft)
         buffer = b
         sheetBuffers[activeSheetIndex] = b

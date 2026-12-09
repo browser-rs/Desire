@@ -1882,7 +1882,7 @@ extension BrowserToolProvider {
     )),
     AgentToolDef(type: "function", function: AgentToolFunctionDef(
         name: "editDocument",
-        description: "Edit a document in place: .docx paragraphs (1-based paragraph index, plain text — the first run's formatting is kept; content controls, fields and tracked changes are skipped), .pptx slide text (slide + paragraph index; optional notes page — first run's formatting kept; group shapes, tables and charts are read-only), or cells of a local .csv/.tsv/.xlsx file (A1-style refs; for .xlsx pick the worksheet with sheet (1-based index or name), default the first; untouched formulas/styles and rows outside the edited area are preserved). Writes a .bak snapshot before saving.",
+        description: "Edit a document in place: .docx paragraphs (1-based paragraph index, plain text — the first run's formatting is kept; content controls, fields and tracked changes are skipped), .pptx slide text (slide + paragraph index; optional notes page — first run's formatting kept; group shapes, tables and charts are read-only), or cells of a local .csv/.tsv/.xlsx file (A1-style refs; for .xlsx pick the worksheet with sheet (1-based index or name), default the first; a value starting with = is written as a formula, shared/array formulas are read-only; untouched formulas/styles and rows outside the edited area are preserved). Writes a .bak snapshot before saving.",
         parameters: AgentJSONSchema(type: "object", properties: [
             "path": AgentJSONSchemaValue(type: "string", description: "File path (workspace-relative or absolute within the whitelist)"),
             "sheet": AgentJSONSchemaValue(type: "number", description: ".xlsx worksheet (1-based index; name also accepted), default 1"),

@@ -87,7 +87,9 @@ def write_fixture_xlsx(path: pathlib.Path):
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
         '<row r="1"><c r="A1" t="inlineStr"><is><t>calc</t></is></c></row>'
-        '<row r="2"><c r="A2"><v>2</v></c><c r="B2"><f>1+1</f><v>2</v></c></row>'
+        '<row r="2"><c r="A2"><v>2</v></c><c r="B2"><f>1+1</f><v>2</v></c>'
+        '<c r="C2"><f t="shared" ref="C2:C3" si="0">A2*2</f><v>4</v></c>'
+        '<c r="D2"><f t="array" ref="D2">A2+1</f><v>3</v></c></row>'
         "</sheetData></worksheet>"
     )
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
@@ -175,6 +177,36 @@ def main() -> int:
         ok("xlsx 第二张表公式保留", "<f>1+1</f>" in calc_xml, calc_xml[:240])
         ok("xlsx 第一张表未被第二次编辑改动",
            zip_entry(xlsx, "xl/worksheets/sheet1.xml") == sheet1_before)
+
+        # 1c) v0.9.6：公式可编辑（前导 = 写成 <f>，不造假缓存值）。
+        resp = call("POST", "/diag/tool-chain", {"steps": [{
+            "tool": "editDocument",
+            "args": {"path": rel_xlsx, "edits": [
+                {"cell": "B3", "value": "=SUM(B2:B2)+1"},
+            ]},
+        }]})
+        formula_text = resp.get("text") or ""
+        ok("xlsx 公式编辑调用成功", "Edited" in formula_text, formula_text[:240])
+        sheet1_xml = zip_entry(xlsx, "xl/worksheets/sheet1.xml")
+        ok("xlsx 新公式写成 <f>", "<f>SUM(B2:B2)+1</f>" in sheet1_xml, sheet1_xml[:400])
+        ok("xlsx 新公式不写假缓存值",
+           "SUM(B2:B2)+1</f><v>" not in sheet1_xml, sheet1_xml[:400])
+        ok("xlsx 公式变更后仍要求重算",
+           "fullCalcOnLoad=\"1\"" in zip_entry(xlsx, "xl/workbook.xml"))
+
+        # 1d) 共享/数组公式只读：编辑被拒绝且文件不被改写。
+        sheet2_before = zip_entry(xlsx, "xl/worksheets/sheet2.xml")
+        for cell in ("C2", "D2"):
+            rejected = call("POST", "/diag/tool-chain", {"steps": [{
+                "tool": "editDocument",
+                "args": {"path": rel_xlsx, "sheet": "Calc",
+                         "edits": [{"cell": cell, "value": "99"}]},
+            }]})
+            rejected_text = rejected.get("text") or ""
+            ok(f"xlsx {cell} 共享/数组公式拒绝",
+               "shared/array formula" in rejected_text, rejected_text[:300])
+        ok("xlsx 拒绝后文件未被改写",
+           zip_entry(xlsx, "xl/worksheets/sheet2.xml") == sheet2_before)
 
         # 2) .tsv：编辑后必须仍是制表符分隔（不能写 CSV）。
         resp = call("POST", "/diag/tool-chain", {"steps": [{

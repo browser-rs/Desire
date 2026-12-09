@@ -35,7 +35,9 @@ nonisolated enum SpreadsheetXLSXWriter {
             var cells = ""
             for (c, field) in row.enumerated() {
                 let ref = cellRef(row: r + 1, col: c + 1)
-                if let number = numericValue(field) {
+                if let formula = formulaText(field) {
+                    cells += "<c r=\"\(ref)\"><f>\(escapeXML(formula))</f></c>"
+                } else if let number = numericValue(field) {
                     cells += "<c r=\"\(ref)\"><v>\(number)</v></c>"
                 } else {
                     cells += "<c r=\"\(ref)\" t=\"inlineStr\"><is><t xml:space=\"preserve\">\(escapeXML(field))</t></is></c>"
@@ -46,6 +48,14 @@ nonisolated enum SpreadsheetXLSXWriter {
         return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
             + "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
             + "<sheetData>\(body)</sheetData></worksheet>"
+    }
+
+    /// 前导 `=` = 公式（v0.9.6 件 7-1）：返回去掉 `=` 的公式体；空公式返回 nil。
+    nonisolated static func formulaText(_ field: String) -> String? {
+        let trimmed = field.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("=") else { return nil }
+        let body = String(trimmed.dropFirst()).trimmingCharacters(in: .whitespacesAndNewlines)
+        return body.isEmpty ? nil : body
     }
 
     /// 数值-looking → 按数值写（整数无前导零；小数含 `.`/`e`）；
@@ -155,6 +165,46 @@ nonisolated enum SpreadsheetXLSXWriter {
         write(sheets: [(name: sheetName, rows: rows)], to: url)
     }
 
+    /// 共享/数组公式单元格（v0.9.6）：首版只读，任何编辑都会破坏组语义。
+    nonisolated static func lockedFormulaCells(in sheetXML: String) -> Set<String> {
+        guard let cellRegex = try? NSRegularExpression(
+            pattern: #"<c\b([^>]*?)(?:/>|>(.*?)</c>)"#,
+            options: [.dotMatchesLineSeparators]) else { return [] }
+        let ns = sheetXML as NSString
+        var locked: Set<String> = []
+        for match in cellRegex.matches(in: sheetXML,
+                                       range: NSRange(location: 0, length: ns.length)) {
+            let attrs = ns.substring(with: match.range(at: 1))
+            guard let refRange = attrs.range(of: #"\br="([A-Z]+[0-9]+)""#,
+                                             options: .regularExpression),
+                  match.range(at: 2).location != NSNotFound else { continue }
+            let inner = ns.substring(with: match.range(at: 2))
+            guard inner.range(of: #"<f\b[^>]*\bt="(shared|array)""#,
+                              options: .regularExpression) != nil else { continue }
+            let ref = attrs[refRange]
+                .replacingOccurrences(of: "r=\"", with: "")
+                .replacingOccurrences(of: "\"", with: "")
+            locked.insert(ref.uppercased())
+        }
+        return locked
+    }
+
+    /// 与基线不同的单元格引用（大写 A1）。
+    nonisolated static func changedRefs(rows: [[String]],
+                                        originalRows: [[String]]) -> Set<String> {
+        var refs: Set<String> = []
+        for (r, row) in rows.enumerated() {
+            for (c, field) in row.enumerated() {
+                let old = r < originalRows.count && c < originalRows[r].count
+                    ? originalRows[r][c] : ""
+                if old != field {
+                    refs.insert(cellRef(row: r + 1, col: c + 1).uppercased())
+                }
+            }
+        }
+        return refs
+    }
+
     /// 编辑表的值级补丁（v0.9.4 件 7-2；v0.9.5 按格更新）：
     /// `originalRows == nil` 走旧的全表重建（调用方声明行数组完整）；否则
     /// **只改与基线不同的单元格**，原 `<row>` 块、未编辑格的 `<f>`/样式/
@@ -222,7 +272,9 @@ nonisolated enum SpreadsheetXLSXWriter {
             var cells = ""
             for (c, field) in row.enumerated() {
                 let ref = cellRef(row: rowNumber, col: c + 1)
-                if let number = numericValue(field) {
+                if let formula = formulaText(field) {
+                    cells += "<c r=\"\(ref)\"><f>\(escapeXML(formula))</f></c>"
+                } else if let number = numericValue(field) {
                     cells += "<c r=\"\(ref)\"><v>\(number)</v></c>"
                 } else {
                     cells += "<c r=\"\(ref)\" t=\"inlineStr\"><is><t xml:space=\"preserve\">\(escapeXML(field))</t></is></c>"
@@ -340,7 +392,9 @@ nonisolated enum SpreadsheetXLSXWriter {
             } else {
                 let attrs = cells[col].flatMap(cellAttributes) ?? ""
                 let suffix = attrs.isEmpty ? "" : " \(attrs)"
-                if let number = numericValue(value) {
+                if let formula = formulaText(value) {
+                    cells[col] = "<c r=\"\(ref)\"\(suffix)><f>\(escapeXML(formula))</f></c>"
+                } else if let number = numericValue(value) {
                     cells[col] = "<c r=\"\(ref)\"\(suffix)><v>\(number)</v></c>"
                 } else {
                     cells[col] = "<c r=\"\(ref)\"\(suffix) t=\"inlineStr\"><is><t xml:space=\"preserve\">\(escapeXML(value))</t></is></c>"
@@ -401,8 +455,8 @@ nonisolated enum SpreadsheetXLSXWriter {
         return Int(digits)
     }
 
-    /// workbook.xml 设 fullCalcOnLoad="1"    /// workbook.xml 设 fullCalcOnLoad="1"（v0.9.4 件 7-2）：编辑格写的是字面值，
-    /// 打开时让 Excel/LibreOffice 重算其余公式的缓存值。
+    /// workbook.xml 设 fullCalcOnLoad="1"（v0.9.4 件 7-2；v0.9.6 公式写回同样依赖）：
+    /// 打开时让 Excel/LibreOffice 重算公式缓存值。
     nonisolated static func workbookXMLWithRecalc(_ original: String) -> String {
         let pattern = #"<calcPr\b[^>]*?/>"#
         if let regex = try? NSRegularExpression(pattern: pattern),
@@ -449,6 +503,13 @@ nonisolated enum SpreadsheetXLSXWriter {
             guard fm.fileExists(atPath: part.path) else { return false }
             do {
                 let original = (try? String(contentsOf: part, encoding: .utf8)) ?? ""
+                if let originalRows = sheet.originalRows {
+                    let locked = lockedFormulaCells(in: original)
+                    if !locked.isDisjoint(with: changedRefs(rows: sheet.rows,
+                                                            originalRows: originalRows)) {
+                        return false
+                    }
+                }
                 let patched = patchSheetXML(original: original, rows: sheet.rows,
                                             originalRows: sheet.originalRows)
                 try patched.write(to: part, atomically: true, encoding: .utf8)

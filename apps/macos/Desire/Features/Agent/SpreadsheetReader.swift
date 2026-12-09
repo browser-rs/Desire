@@ -14,6 +14,15 @@ enum SpreadsheetReader {
         var rows: [[String]]
         /// 因上限被截掉的行数（0 = 全量）。
         var truncatedRows: Int = 0
+        /// 公式单元格（key = 大写 A1 引用，如 "B3"）。值仍是缓存值。
+        var formulas: [String: CellFormula] = [:]
+    }
+
+    /// 单元格公式（v0.9.6 件 7-1）：共享/数组公式首版只读，不尝试求值。
+    struct CellFormula: Equatable, Sendable {
+        var text: String
+        var shared: Bool = false
+        var array: Bool = false
     }
 
     // MARK: - 读取（IO）
@@ -48,10 +57,18 @@ enum SpreadsheetReader {
         let index = max(1, sheetIndex)
         let shared = unzipEntry(url, "xl/sharedStrings.xml").map(parseSharedStrings) ?? []
         guard let sheetXML = unzipEntry(url, "xl/worksheets/sheet\(index).xml") else { return nil }
-        let rows = parseSheetRows(xml: sheetXML, sharedStrings: shared)
+        let parsed = parseSheet(xml: sheetXML, sharedStrings: shared)
+        let rows = capped(parsed.rows, maxRows: maxRows, maxCols: maxCols)
         let names = unzipEntry(url, "xl/workbook.xml").map(parseSheetNames) ?? []
         let name = names.indices.contains(index - 1) ? names[index - 1] : "sheet\(index)"
-        return Sheet(name: name, rows: capped(rows, maxRows: maxRows, maxCols: maxCols))
+        // 只保留落在可见行列范围内的公式，避免大表把公式字典撑爆。
+        let visibleCols = maxCols
+        let visibleRows = maxRows
+        let formulas = parsed.formulas.filter { key, _ in
+            guard let coords = cellCoordinates(key) else { return false }
+            return coords.row <= visibleRows && coords.col <= visibleCols
+        }
+        return Sheet(name: name, rows: rows, formulas: formulas)
     }
 
     private static func capped(_ rows: [[String]], maxRows: Int, maxCols: Int) -> [[String]] {
@@ -232,11 +249,17 @@ enum SpreadsheetReader {
     /// xl/worksheets/sheetN.xml → 行数组（按单元格 r 引用补空位）。
     /// `rowCap` 兜底：超大表提前 abortParsing（已收的行仍然可用）。
     nonisolated static func parseSheetRows(xml: Data, sharedStrings: [String], rowCap: Int = 5_000) -> [[String]] {
+        parseSheet(xml: xml, sharedStrings: sharedStrings, rowCap: rowCap).rows
+    }
+
+    /// 行列 + 公式一起解析（v0.9.6 件 7-1）。
+    nonisolated static func parseSheet(xml: Data, sharedStrings: [String],
+                                       rowCap: Int = 5_000) -> (rows: [[String]], formulas: [String: CellFormula]) {
         let delegate = SheetDelegate(sharedStrings: sharedStrings, rowCap: rowCap)
         let parser = XMLParser(data: xml)
         parser.delegate = delegate
         parser.parse()
-        return delegate.rows
+        return (delegate.rows, delegate.formulas)
     }
 
     /// xl/workbook.xml → 工作表名（按出现顺序，与 sheetN 文件序号对应）。
@@ -286,12 +309,17 @@ enum SpreadsheetReader {
         let sharedStrings: [String]
         let rowCap: Int
         var rows: [[String]] = []
+        var formulas: [String: CellFormula] = [:]
         private var cells: [String] = []
         private var cellRef: String?
         private var cellType: String?
         private var cellValue: String?
         private var inlineText: String?
         private var inInline = false
+        private var cellFormula: String?
+        private var inFormula = false
+        private var formulaShared = false
+        private var formulaArray = false
 
         init(sharedStrings: [String], rowCap: Int) {
             self.sharedStrings = sharedStrings
@@ -308,6 +336,15 @@ enum SpreadsheetReader {
                 cellType = attributes["t"]
                 cellValue = nil
                 inlineText = nil
+                cellFormula = nil
+                formulaShared = false
+                formulaArray = false
+            case "f":
+                cellFormula = ""
+                inFormula = true
+                let type = attributes["t"] ?? ""
+                formulaShared = type == "shared"
+                formulaArray = type == "array"
             case "is":
                 inInline = true
                 inlineText = ""
@@ -318,15 +355,17 @@ enum SpreadsheetReader {
         }
 
         func parser(_ parser: XMLParser, foundCharacters string: String) {
-            if cellValue != nil, !inInline { cellValue? += string }
+            if inFormula { cellFormula? += string }
+            else if cellValue != nil, !inInline { cellValue? += string }
             else if inInline { inlineText? += string }
         }
 
         func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?,
                     qualifiedName: String?) {
             switch elementName {
-            case "c":
-                let raw = cellValue?.trimmingCharacters(in: .whitespacesAndNewlines)
+            case "f":
+                inFormula = false
+            case "c":                let raw = cellValue?.trimmingCharacters(in: .whitespacesAndNewlines)
                 let text: String
                 switch cellType {
                 case "s":
@@ -343,12 +382,20 @@ enum SpreadsheetReader {
                     let col = coords.col - 1
                     while cells.count < col { cells.append("") }
                     if cells.count == col { cells.append(text) } else { cells[col] = text }
+                    let formulaText = (cellFormula ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !formulaText.isEmpty || formulaShared || formulaArray {
+                        formulas[ref.uppercased()] = CellFormula(
+                            text: formulaText, shared: formulaShared, array: formulaArray)
+                    }
                 } else {
                     cells.append(text)
                 }
                 cellRef = nil
                 cellType = nil
                 cellValue = nil
+                cellFormula = nil
+                formulaShared = false
+                formulaArray = false
             case "is":
                 inInline = false
             case "row":

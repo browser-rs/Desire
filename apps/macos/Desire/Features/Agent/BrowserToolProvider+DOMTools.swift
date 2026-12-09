@@ -4576,6 +4576,15 @@ extension BrowserToolProvider {
                 guard applied > 0 else {
                     return Self.fail("No valid edits — cell must be A1-style (e.g. B3). Invalid: \(failures.joined(separator: ", "))")
                 }
+                if isXLSX {
+                    let changed = SpreadsheetXLSXWriter.changedRefs(rows: buffer.rows,
+                                                                   originalRows: originalRows)
+                    if let locked = changed.first(where: {
+                        sheet.formulas[$0]?.shared == true || sheet.formulas[$0]?.array == true
+                    }) {
+                        return Self.fail("Cell \(locked) is a shared/array formula and is read-only in this version — edit it in Excel and re-export")
+                    }
+                }
                 do {
                     let fm = FileManager.default
                     if fm.fileExists(atPath: fileURL.path) {

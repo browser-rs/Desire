@@ -901,6 +901,10 @@ final class AutomationServer {
         ep("POST", "/agent/prompt/answer", "Answer the pending question (free text; the asker interprets it)", params: ["text:string"], example: #"-d '{"text":"继续"}'"#)
         ep("POST", "/agent/send", "Prompt the live agent session", params: ["text:string", "recordHistory?:bool (default false)"], example: #"-d '{"text":"summarize this page"}'"#)
         ep("POST", "/agent/resume", "Checkpoint resume: continue a turn that was interrupted by a crash/force-quit (action=resume) or clear the marker (action=discard)", params: ["action:resume|discard", "window?:string"], example: #"-d '{"action":"resume"}'"#)
+        ep("GET", "/context/system", "Mac context snapshot/config (calendar/reminders/notes/mail summary) and per-source permission state", example: "…/context/system")
+        ep("POST", "/context/system/config", "Enable/disable Mac context and per-source switches (calendar/reminders/notes/mail)", params: ["enabled?:bool", "calendar?:bool", "reminders?:bool", "notes?:bool", "mail?:bool"], example: #"-d '{"enabled":true}'"#)
+        ep("POST", "/context/system/refresh", "Force a Mac context refresh now (cached snapshot is what the next agent turn sees)", example: "-d '{}'")
+        ep("POST", "/context/system/seed", "DEBUG-only: inject a fake Mac context snapshot for E2E", params: ["snapshot:object"], example: #"-d '{"snapshot":{"capturedAt":0,"notes":[{"title":"n"}]}}'"#)
         ep("GET", "/agent/tasks", "Scheduled agent tasks", example: "…/agent/tasks")
         ep("GET", "/agent/tasks/calendar", "Upcoming scheduled runs per task (from/to ISO-8601, default now..+7d)", params: ["from?:ISO-8601", "to?:ISO-8601", "count?:int (max 20)"], example: "…/agent/tasks/calendar")
         ep("POST", "/agent/handoff", "Hand the current delivery session's conversation to another window (target takes over; source returns to a fresh conversation)", params: ["window:string (live session id from GET /agent/windows)"], example: #"-d '{"window":"…"}'"#)
@@ -5792,6 +5796,33 @@ case ("GET", "/agent/messages"):
                 return try Self.json(Self.exportMemory())
             case ("POST", "/memory/decay"):
                 return try Self.json(Self.decayMemory(olderThanDays: body["days"] as? Int ?? 90))
+            case ("GET", "/context/system"):
+                return try Self.json(MacContextStore.shared.bridgeState())
+            case ("POST", "/context/system/config"):
+                MacContextStore.shared.update(
+                    enabled: body["enabled"] as? Bool,
+                    calendar: body["calendar"] as? Bool,
+                    reminders: body["reminders"] as? Bool,
+                    notes: body["notes"] as? Bool,
+                    mail: body["mail"] as? Bool)
+                return try Self.json(MacContextStore.shared.bridgeState())
+            case ("POST", "/context/system/refresh"):
+                await MacContextStore.shared.refreshNow()
+                return try Self.json(MacContextStore.shared.bridgeState())
+            case ("POST", "/context/system/seed"):
+                #if DEBUG
+                guard let snapshot = body["snapshot"],
+                      JSONSerialization.isValidJSONObject(snapshot),
+                      let data = try? JSONSerialization.data(withJSONObject: snapshot),
+                      let decoded = try? JSONDecoder().decode(MacContextCore.Snapshot.self,
+                                                             from: data) else {
+                    return try Self.json(["error": "invalid snapshot"])
+                }
+                MacContextStore.shared.seed(decoded)
+                return try Self.json(MacContextStore.shared.bridgeState())
+                #else
+                return try Self.json(["error": "seed is debug-only"])
+                #endif
             case ("GET", "/memory"):
                 return try Self.json(Self.memorySnapshot())
             case ("GET", "/memory/site"):

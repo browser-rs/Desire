@@ -135699,6 +135699,244 @@
           }
         }
       }
+    },
+    "Mac Context":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Mac 上下文"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Mac 內容"
+          }
+        }
+      }
+    },
+    "Add a small, local summary of today's calendar, open reminders, recent notes and (optionally) your inbox to each agent turn. Read on this Mac only; nothing is synced. Off by default.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"每回合给 Agent 附加一份本机摘要：今日日历、未完成提醒、最近笔记（可选收件箱）。只在本机读取，不同步；默认关闭。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"每回合給 Agent 附加一份本機摘要：今日行事曆、未完成提醒、最近筆記（可選收件匣）。只在本機讀取，不同步；預設關閉。"
+          }
+        }
+      }
+    },
+    "Include Mac Context":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"包含 Mac 上下文"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"包含 Mac 內容"
+          }
+        }
+      }
+    },
+    "When off, the agent only sees what you paste or the current page; existing list/add tools still work when called explicitly.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"关闭时 Agent 只看到你粘贴的内容或当前页面；原有的列表/新增工具仍可按需调用。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"關閉時 Agent 只看到你貼上的內容或目前頁面；原有的列表/新增工具仍可依需要呼叫。"
+          }
+        }
+      }
+    },
+    "Today and tomorrow's events (title, time, calendar, location).":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"今天与明天的日程（标题、时间、日历、地点）。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"今天與明天的行程（標題、時間、行事曆、地點）。"
+          }
+        }
+      }
+    },
+    "Reminders":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"提醒事项"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"提醒事項"
+          }
+        }
+      }
+    },
+    "Open reminders, earliest due first.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"未完成的提醒，按到期时间排序。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"未完成的提醒，依到期時間排序。"
+          }
+        }
+      }
+    },
+    "Recent Notes":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"最近笔记"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"最近筆記"
+          }
+        }
+      }
+    },
+    "Titles and short excerpts of your five most recent notes. Note text is treated as untrusted data.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"最近五条笔记的标题与短摘录。笔记内容按不可信数据处理。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"最近五則筆記的標題與短摘錄。筆記內容視為不可信資料。"
+          }
+        }
+      }
+    },
+    "Mail Inbox (read-only)":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"邮件收件箱（只读）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"郵件收件匣（唯讀）"
+          }
+        }
+      }
+    },
+    "Sender, subject and unread state of the ten most recent inbox messages. Never reads message bodies or sends mail; macOS asks for automation access the first time.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"最近十封收件箱邮件的发件人、主题与未读状态。不读正文、不发送；首次使用由 macOS 询问自动化权限。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"最近十封收件匣郵件的寄件人、主旨與未讀狀態。不讀內文、不傳送；首次使用由 macOS 詢問自動化權限。"
+          }
+        }
+      }
+    },
+    "Last refreshed: %@":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"上次刷新：%@"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"上次重新整理：%@"
+          }
+        }
+      }
+    },
+    "Not refreshed yet.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"尚未刷新。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"尚未重新整理。"
+          }
+        }
+      }
+    },
+    "Refresh Now":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"立即刷新"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"立即重新整理"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

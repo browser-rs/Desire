@@ -38,7 +38,7 @@ enum MailBridge {
             .replacingOccurrences(of: "\r", with: "") + "\""
     }
 
-    private static func run(_ script: String) async throws -> String {
+    static func runScript(_ script: String) async throws -> String {
         try await withCheckedThrowingContinuation { continuation in
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
@@ -115,7 +115,7 @@ enum MailBridge {
             return "ok"
         end tell
         """
-        _ = try await run(script)
+        _ = try await runScript(script)
         return "mail"
     }
 }

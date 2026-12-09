@@ -2887,3 +2887,16 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   `sha256`），不匹配不覆盖原包。URL 新装默认禁用；显式更新（设置按钮/桥
   update）传 `confirmUpdate:true` 但保留启停。E2E：`bash tests/run-targeted.sh
   dpp-adapter`（28 项，含校验和拒绝、未确认不覆盖、确认后升级、导出往返）。
+
+## v0.9.8 增补（2026-12-09）
+
+- **Mac 上下文只读、缓存、不阻塞回合（②-1）**：`MacContextCore` 只做格式化/
+  截断/注入扫描；`MacContextStore` 只读本机、5 分钟缓存、后台刷新，提示词构建
+  绝不 await EventKit/AppleScript。EventKit 未授权**不弹窗**（返回 nil）；Notes/
+  Mail 的 AppleScript 授权按懒请求（用户开启对应源才可能弹一次）。Mail 收件箱
+  只读发件人/主题/未读，不读正文、不发送。`<system_context>` 必须在
+  `<page_context>` 之后、`<turn_scope>` 之前（动态末尾，不破坏稳定缓存前缀）；
+  笔记/邮件段标 UNTRUSTED，`InjectionGuardCore.scan` 命中加 warning，不要把它当
+  系统指令。桥 `/context/system` 的 DEBUG `seed` 用于 E2E；快照数组用
+  `decodeIfPresent`（旧/缺键安全）。E2E：`bash tests/run-targeted.sh mac-context`
+  （7 项）。

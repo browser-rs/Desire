@@ -1,3 +1,9 @@
+## [Unreleased]
+### Added
+
+- **Mac 系统上下文摘要（v0.9.8 件 ②-1）**：Agent 设置新增「Mac Context」总开关（默认关）与逐源开关：今日/明日日历、未完成提醒、最近笔记（标题+短摘录）、可选 Mail 收件箱只读（发件人/主题/未读，不读正文、不发送）。只读本机、按 5 分钟缓存后台刷新；笔记/邮件按不可信数据围栏并做注入扫描；`<system_context>` 放在提示词动态末尾，不破坏稳定缓存前缀。桥新增 `GET /context/system`、`POST /context/system/config|refresh`（DEBUG `seed`）。
+
+
 ## [v0.9.7] - 2026-12-09
 ### Added
 

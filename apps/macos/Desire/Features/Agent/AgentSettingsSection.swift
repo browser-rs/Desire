@@ -51,6 +51,8 @@ struct AgentSettingsSection: View {
     @AppStorage("agent.weeklyReport.writeToNotes", store: AppPrefs.defaults) private var weeklyBoardToNotes = false
     /// 生命周期钩子（beforeToolCall / turnFinish 用户脚本）。
     @ObservedObject var hooks = AgentHooksStore.shared
+    /// Mac 系统上下文（v0.9.8 件 ②-1）。
+    @ObservedObject var macContext = MacContextStore.shared
 
     @State private var apiKey: String = ""
     @State private var showKey = false
@@ -574,6 +576,88 @@ struct AgentSettingsSection: View {
                     .buttonStyle(.plain)
                 }
                 .padding(12)
+            }
+
+            // MARK: - Mac context (v0.9.8 ②-1)
+
+            SettingsSection(
+                title: String(localized: "Mac Context"),
+                subtitle: String(localized: "Add a small, local summary of today's calendar, open reminders, recent notes and (optionally) your inbox to each agent turn. Read on this Mac only; nothing is synced. Off by default."),
+                icon: "calendar.badge.clock"
+            ) {
+                SettingsToggleRow(
+                    "Include Mac Context",
+                    subtitle: String(localized: "When off, the agent only sees what you paste or the current page; existing list/add tools still work when called explicitly."),
+                    systemImage: "sparkles",
+                    isOn: Binding(
+                        get: { macContext.enabled },
+                        set: { macContext.update(enabled: $0) })
+                )
+                if macContext.enabled {
+                    SettingsRowDivider()
+                    SettingsToggleRow(
+                        "Calendar",
+                        subtitle: String(localized: "Today and tomorrow's events (title, time, calendar, location)."),
+                        systemImage: "calendar",
+                        isOn: Binding(
+                            get: { macContext.calendarEnabled },
+                            set: { macContext.update(calendar: $0) })
+                    )
+                    SettingsRowDivider()
+                    SettingsToggleRow(
+                        "Reminders",
+                        subtitle: String(localized: "Open reminders, earliest due first."),
+                        systemImage: "checklist",
+                        isOn: Binding(
+                            get: { macContext.remindersEnabled },
+                            set: { macContext.update(reminders: $0) })
+                    )
+                    SettingsRowDivider()
+                    SettingsToggleRow(
+                        "Recent Notes",
+                        subtitle: String(localized: "Titles and short excerpts of your five most recent notes. Note text is treated as untrusted data."),
+                        systemImage: "note.text",
+                        isOn: Binding(
+                            get: { macContext.notesEnabled },
+                            set: { macContext.update(notes: $0) })
+                    )
+                    SettingsRowDivider()
+                    SettingsToggleRow(
+                        "Mail Inbox (read-only)",
+                        subtitle: String(localized: "Sender, subject and unread state of the ten most recent inbox messages. Never reads message bodies or sends mail; macOS asks for automation access the first time."),
+                        systemImage: "envelope",
+                        isOn: Binding(
+                            get: { macContext.mailEnabled },
+                            set: { macContext.update(mail: $0) })
+                    )
+                    SettingsRowDivider()
+                    SettingsRow(
+                        String(localized: "Refresh"),
+                        subtitle: macContext.refreshing
+                            ? String(localized: "Refreshing…")
+                            : (macContext.lastRefresh.map {
+                                String(format: String(localized: "Last refreshed: %@"),
+                                       $0.formatted(date: .abbreviated, time: .shortened))
+                            } ?? String(localized: "Not refreshed yet.")),
+                        systemImage: "arrow.clockwise"
+                    ) {
+                        Button(String(localized: "Refresh Now")) {
+                            Task { await macContext.refreshNow() }
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 11, weight: .medium))
+                        .disabled(macContext.refreshing)
+                    }
+                    if let error = macContext.lastError, !error.isEmpty {
+                        SettingsRowDivider()
+                        Text(error)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.orange)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
             }
 
             // MARK: - System access (CLI allowlist)

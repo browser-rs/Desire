@@ -2446,6 +2446,9 @@ class AgentSessionStore: ObservableObject {
         if let pageContext, !pageContext.isEmpty {
             registerInjectionHits(InjectionGuardCore.scan(pageContext))
         }
+        // Mac 系统上下文（v0.9.8 件 ②-1）：只读缓存；过期时后台刷新，不阻塞回合。
+        MacContextStore.shared.requestRefreshIfNeeded()
+        let systemContext = MacContextStore.shared.promptBlock
         let composed = AgentPromptBuilder.compose(.init(
             identity: identity,
             agentName: effectiveAgentName,
@@ -2463,6 +2466,7 @@ class AgentSessionStore: ObservableObject {
             ffmpegAvailable: FFmpegExporter.isAvailable,
             ffmpegPath: FFmpegExporter.locate()?.path,
             pageContext: pageContext,
+            systemContext: systemContext,
             currentBook: EbookReaderSession.shared.promptSummary,
             ownSessionID: registryID
         ))

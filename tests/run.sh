@@ -163,6 +163,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/FormFillMemoryCore.swift
   apps/macos/Desire/Features/Agent/CostBudgetCore.swift
   apps/macos/Desire/Features/Agent/InjectionGuardCore.swift
+  apps/macos/Desire/Features/Agent/MacContextCore.swift
   apps/macos/Desire/Features/Agent/ComposeEmailCore.swift
   apps/macos/Desire/Features/Media/NowPlayingCore.swift
   apps/macos/Desire/Features/UserScripts/Plugin.swift

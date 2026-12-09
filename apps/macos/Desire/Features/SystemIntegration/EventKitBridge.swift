@@ -362,6 +362,40 @@ enum EventKitBridge {
         return all.filter { !$0.isCompleted }
     }
 
+    // MARK: - 结构化快照（v0.9.8 件 ②-1，Mac Context）
+
+    /// 日历快照：**已授权**才返回；未授权/未决定返回 nil（后台刷新绝不弹授权）。
+    static func snapshotEvents(from: Date, to: Date, limit: Int = 40)
+        -> [MacContextCore.Event]? {
+        guard access(.event) == .granted, to > from else { return nil }
+        let predicate = store.predicateForEvents(withStart: from, end: to, calendars: nil)
+        return store.events(matching: predicate)
+            .sorted { $0.startDate < $1.startDate }
+            .prefix(max(1, limit))
+            .map { event in
+                MacContextCore.Event(
+                    title: event.title ?? "(untitled)",
+                    start: event.startDate,
+                    end: event.endDate,
+                    location: event.location?.isEmpty == false ? event.location : nil,
+                    calendar: event.calendar?.title)
+            }
+    }
+
+    /// 未完成提醒快照：**已授权**才返回；未授权返回 nil（不弹授权）。
+    static func snapshotOpenReminders(limit: Int = 40) async -> [MacContextCore.Reminder]? {
+        guard access(.reminder) == .granted else { return nil }
+        let open = await fetchOpenReminders()
+            .sorted { ($0.dueDateComponents?.date ?? .distantFuture)
+                < ($1.dueDateComponents?.date ?? .distantFuture) }
+        return open.prefix(max(1, limit)).map { reminder in
+            MacContextCore.Reminder(
+                title: reminder.title ?? "(untitled)",
+                due: reminder.dueDateComponents?.date,
+                list: reminder.calendar?.title)
+        }
+    }
+
     // MARK: - 列表匹配
 
     /// 按名称匹配提醒列表（title 大小写不敏感）；nil = 用默认列表。

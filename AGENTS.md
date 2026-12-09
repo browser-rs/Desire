@@ -2834,3 +2834,11 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   最多 20 个、总量 ≤25MB。`dryRun: true` 只校验并返回 mailto——E2E 一律用它
   （真开 Mail 会弹 TCC/占前台）。E2E：`bash tests/run-targeted.sh mail-compose`
   （11 项；真实打开路径需用户点自动化授权，未纳入自动验证）。
+- **Now Playing 单 owner（⑤-1）**：`NowPlayingController` 是全局单例，`owner` token
+  决定谁写得进系统中心——**旧播放器暂停/销毁时不能清掉新 owner 的元数据**；暂停
+  **不**清元数据（只把 rate 置 0 / playbackState=paused，媒体键才能继续播），清理
+  发生在播放器销毁、VideoPro 换合成 item（`rebuildPreview`）、自然播完。进度写入
+  1s 节流（VideoPro 0.2s / 媒体播放器 0.25s 周期观察者）。`deinit` 里不能直接调
+  MainActor 单例（Swift 6 报错），把 owner 值捕获进 `Task { @MainActor in … }`。
+  诊断/E2E：`GET /diag/nowplaying`（只读快照）；`bash tests/run-targeted.sh
+  nowplaying`（8 项，需 ffmpeg；不按真实媒体键，键位由用户手动验）。

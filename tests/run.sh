@@ -162,6 +162,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/CostBudgetCore.swift
   apps/macos/Desire/Features/Agent/InjectionGuardCore.swift
   apps/macos/Desire/Features/Agent/ComposeEmailCore.swift
+  apps/macos/Desire/Features/Media/NowPlayingCore.swift
   apps/macos/Desire/Features/UserScripts/Plugin.swift
   apps/macos/Desire/Features/UserScripts/PluginPackageCore.swift
   apps/macos/Desire/Features/UserScripts/PluginCatalog.swift

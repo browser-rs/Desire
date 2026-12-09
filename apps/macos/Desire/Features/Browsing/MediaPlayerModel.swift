@@ -50,6 +50,9 @@ final class MediaPlayerModel: ObservableObject {
     private var timeObserverToken: Any?
     private var cancellables = Set<AnyCancellable>()
     private var lastSavedBucket = 0
+    /// 系统「正在播放」归属（v0.9.7 件 ⑤-1）：只在该播放器是当前 owner 时更新。
+    private let nowPlayingOwner = UUID()
+    private var nowPlayingActive = false
 
     static let speeds: [Double] = [0.5, 0.75, 1, 1.25, 1.5, 2]
 
@@ -66,6 +69,8 @@ final class MediaPlayerModel: ObservableObject {
         if let timeObserverToken {
             player.removeTimeObserver(timeObserverToken)
         }
+        let owner = nowPlayingOwner
+        Task { @MainActor in NowPlayingController.shared.end(owner: owner) }
     }
 
     // MARK: - 观察接线
@@ -78,6 +83,12 @@ final class MediaPlayerModel: ObservableObject {
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     self.currentTime = time.seconds
+                    if self.nowPlayingActive {
+                        NowPlayingController.shared.update(
+                            owner: self.nowPlayingOwner, elapsed: time.seconds,
+                            duration: self.duration,
+                            rate: self.isPlaying ? Double(self.player.rate) : nil)
+                    }
                     if let a = self.loopA, let b = self.loopB,
                        b > a, time.seconds >= b - 0.05 {
                         self.seek(to: a, precise: false)
@@ -93,6 +104,7 @@ final class MediaPlayerModel: ObservableObject {
                 guard let self else { return }
                 self.isPlaying = status != .paused
                 self.isBuffering = status == .waitingToPlayAtSpecifiedRate
+                self.syncNowPlaying(playing: status != .paused)
             }
             .store(in: &cancellables)
         // 播放自然结束 → 播放队列按循环模式决定去留（autoAdvanceTo 由视图消费）。
@@ -103,6 +115,7 @@ final class MediaPlayerModel: ObservableObject {
                       let item = note.object as? AVPlayerItem,
                       item === self.player.currentItem else { return }
                 self.savePosition()
+                self.endNowPlaying()
                 if let next = MediaPlaylistStore.shared.handleEnded() {
                     MediaPlaylistStore.shared.autoAdvanceTo = next
                 }
@@ -223,6 +236,46 @@ final class MediaPlayerModel: ObservableObject {
         } else {
             play()
         }
+    }
+
+    // MARK: - Now Playing（v0.9.7 件 ⑤-1）
+
+    private func syncNowPlaying(playing: Bool) {
+        if playing {
+            if !nowPlayingActive {
+                nowPlayingActive = true
+                NowPlayingController.shared.begin(
+                    owner: nowPlayingOwner,
+                    metadata: NowPlayingCore.Metadata(
+                        title: fileURL.deletingPathExtension().lastPathComponent,
+                        artist: "Desire",
+                        duration: duration,
+                        elapsed: currentTime,
+                        rate: Double(player.rate),
+                        isVideo: hasVideo),
+                    callbacks: .init(
+                        play: { [weak self] in
+                            guard let self, !self.isPlaying else { return }
+                            self.play()
+                        },
+                        pause: { [weak self] in self?.pause() },
+                        toggle: { [weak self] in self?.togglePlay() },
+                        seek: { [weak self] position in self?.seek(to: position) }))
+            } else {
+                NowPlayingController.shared.setPlayback(
+                    owner: nowPlayingOwner, playing: true,
+                    elapsed: currentTime, rate: Double(player.rate))
+            }
+        } else if nowPlayingActive {
+            NowPlayingController.shared.setPlayback(
+                owner: nowPlayingOwner, playing: false, elapsed: currentTime, rate: 0)
+        }
+    }
+
+    private func endNowPlaying() {
+        guard nowPlayingActive else { return }
+        nowPlayingActive = false
+        NowPlayingController.shared.end(owner: nowPlayingOwner)
     }
 
     func play() {

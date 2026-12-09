@@ -5,6 +5,8 @@
 - **页面内容注入污点与敏感动作确认（v0.9.7 件 ③-1）**：页面/站点内容一律视为不可信数据——`getPageText`、`readTab`、`executeJS`、`pageExtract` 等工具结果标记 `provenance=untrustedPage`；回合内对页面文本做保守的指令模式扫描（“忽略以上指令”、外发文件/数据、转账、删除文件、`rm -rf`、`curl | sh` 等），命中后 Agent 面板显示橙色提示条，且危险/出站动作（`runCommand`、`fillLogin`、`composeEmail`、`pageAction` 及 danger 级工具）即使完全访问也要再确认一次。桥 `/agent/messages` 回显 `provenance`、`injectionTainted`、`injectionWarning` 与 `toolName`；新增 `tests/injection-guard-e2e.py`。
 - **扩展权限清单 + 包校验和/签名 + 内置目录（v0.9.7 件 ①-2）**：安装 `.msex`/Safari 包前先预检并展示权限（`permissions` / `host_permissions` / 可选权限，按高风险优先排序，Desire 未实现的能力标“不支持”）、风险档与包 SHA-256；本地包需勾选“我信任此包”才写入。`Plugin` 新增 `permissions/hostPermissions/optionalPermissions/packageHash/signatureVerified/sourceKind/sourceURL`（旧数据缺键安全）；包内容变化且无有效签名、用户未确认时拒绝更新。插件窗口新增“扩展目录”（随包 `catalog.json`，用户目录 `<data-dir>/Plugins/catalog.json` 可覆盖，条目必须带校验和；https 下载还必须带 Ed25519 签名与公钥），随包附带一个示例扩展。桥新增 `GET /plugins/catalog`、`POST /plugins/catalog/install`，`/plugins` 与 `/plugins/install-msex` 回显权限/哈希/来源，安装接口可传 `sha256`/`signature`/`publicKey`/`trust`/`source`。
 - **系统邮件撰写（v0.9.7 件 ④-1）**：Agent 新增 `composeEmail` 工具（收件人/抄送/密送/主题/正文/附件，附件限工作区文件、最多 20 个、总量 ≤25MB），在默认邮件应用里打开**草稿**——绝不发送、不存 SMTP 凭据；默认客户端是 Mail 时用 AppleScript 预填全部字段与附件，其他客户端走 `mailto:`（无附件）或系统分享撰写窗（正文+附件），失败时返回可复制的 `mailto:` 链接。桥新增 `POST /mail/compose`，支持 `dryRun` 只校验/预览（E2E 用，不打开任何应用）；收件人/主题拒绝换行（头注入），附件缺失/目录/超限直接报错。
+- **Now Playing + 媒体键（v0.9.7 件 ⑤-1）**：VideoPro 预览与本地媒体播放器播放时写入系统「正在播放」（标题/时长/进度/速率/播放状态），暂停保留元数据、媒体键与控制中心可继续播放/暂停/拖动进度；后开始的播放器接管，销毁或自然播完即清理。纯系统集成，不改音频引擎与导出。桥新增只读 `GET /diag/nowplaying` 供诊断与 E2E。
+
 
 
 

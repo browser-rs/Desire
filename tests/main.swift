@@ -4072,6 +4072,26 @@ testPluginPackageCore()
 
 testComposeEmailCore()
 
+testNowPlayingCore()
+
+func testNowPlayingCore() {
+    let clean = NowPlayingCore.sanitized(
+        .init(title: "  ", artist: " ", duration: 10, elapsed: 99, rate: -2),
+        fallbackTitle: "Video")
+    check("正在播放：空标题回退", clean.title == "Video")
+    check("正在播放：进度夹紧", clean.elapsed == 10 && clean.rate == 0)
+    check("正在播放：时长非负",
+          NowPlayingCore.sanitized(.init(title: "t", duration: -5, elapsed: 2),
+                                   fallbackTitle: "Video").duration == 0)
+    let playing = NowPlayingCore.sanitized(
+        .init(title: "clip.mp4", duration: 30, elapsed: 12.5, rate: 1.5),
+        fallbackTitle: "Video")
+    check("正在播放：正常元数据保留",
+          playing.title == "clip.mp4" && playing.elapsed == 12.5
+            && playing.rate == 1.5 && NowPlayingCore.isPlaying(rate: 1.5)
+            && !NowPlayingCore.isPlaying(rate: 0))
+}
+
 func testComposeEmailCore() {
     func throwsError(_ body: () throws -> Void) -> Bool {
         do { try body(); return false } catch { return true }

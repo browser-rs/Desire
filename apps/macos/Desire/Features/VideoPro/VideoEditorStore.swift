@@ -169,6 +169,8 @@ final class VideoEditorStore: ObservableObject {
     private var exportTask: Task<Void, Never>?
     /// 播放头由观察者推进时不再回写 seek（防回环）。
     private var isScrubbingProgrammatically = false
+    /// 是否已把本会话交给系统「正在播放」（媒体键/控制中心）。
+    private var nowPlayingActive = false
     /// 撤销快照栈（cap 50；redo 不做——剪辑场景撤销到头重做价值有限）。
     private var undoStack: [TimelineCore.Project] = []
 
@@ -188,11 +190,18 @@ final class VideoEditorStore: ObservableObject {
                 MainActor.assumeIsolated {
                     guard let self, !self.isScrubbingProgrammatically else { return }
                     self.playhead = max(0, time.seconds)
+                    if self.nowPlayingActive {
+                        NowPlayingController.shared.update(
+                            owner: self.sessionID, elapsed: self.playhead,
+                            duration: self.projectDuration,
+                            rate: self.isPlaying ? Double(self.player.rate) : nil)
+                    }
                 }
             }
         player.publisher(for: \.timeControlStatus)
             .sink { [weak self] status in
                 self?.isPlaying = status != .paused
+                self?.syncNowPlaying(playing: status != .paused)
             }
             .store(in: &cancellables)
         // 崩溃/强杀留下的未保存工程：不自动套用（可能不是用户想要的那个），
@@ -219,6 +228,8 @@ final class VideoEditorStore: ObservableObject {
         if let proxyObserver {
             NotificationCenter.default.removeObserver(proxyObserver)
         }
+        let owner = sessionID
+        Task { @MainActor in NowPlayingController.shared.end(owner: owner) }
     }
 
     var projectDuration: Double { TimelineCore.projectDuration(project) }
@@ -1006,6 +1017,48 @@ final class VideoEditorStore: ObservableObject {
         }
     }
 
+    // MARK: - Now Playing（v0.9.7 件 ⑤-1）
+
+    /// 播放态变化 → 接管/更新/保留系统「正在播放」。暂停不清元数据
+    /// （媒体键仍可继续播放）；清理发生在切片段/关闭编辑器（deinit）。
+    private func syncNowPlaying(playing: Bool) {
+        if playing {
+            if !nowPlayingActive {
+                nowPlayingActive = true
+                NowPlayingController.shared.begin(
+                    owner: sessionID,
+                    metadata: NowPlayingCore.Metadata(
+                        title: projectFileURL?.deletingPathExtension().lastPathComponent ?? "",
+                        artist: "Desire",
+                        duration: projectDuration,
+                        elapsed: playhead,
+                        rate: Double(player.rate),
+                        isVideo: !exportAudioOnly),
+                    callbacks: .init(
+                        play: { [weak self] in
+                            guard let self, !self.isPlaying else { return }
+                            self.togglePlay()
+                        },
+                        pause: { [weak self] in self?.player.pause() },
+                        toggle: { [weak self] in self?.togglePlay() },
+                        seek: { [weak self] position in self?.setPlayhead(position) }))
+            } else {
+                NowPlayingController.shared.setPlayback(
+                    owner: sessionID, playing: true,
+                    elapsed: playhead, rate: Double(player.rate))
+            }
+        } else if nowPlayingActive {
+            NowPlayingController.shared.setPlayback(
+                owner: sessionID, playing: false, elapsed: playhead, rate: 0)
+        }
+    }
+
+    private func endNowPlaying() {
+        guard nowPlayingActive else { return }
+        nowPlayingActive = false
+        NowPlayingController.shared.end(owner: sessionID)
+    }
+
     // MARK: - 素材池
 
     /// 静态图的默认片段时长（秒）。
@@ -1451,6 +1504,8 @@ final class VideoEditorStore: ObservableObject {
     // MARK: - 合成预览
 
     func rebuildPreview() {
+        // 合成要换 item：先摘掉系统「正在播放」，下次 play 再接管。
+        endNowPlaying()
         rebuildTask?.cancel()
         let snapshot = project
         let atPlayhead = playhead

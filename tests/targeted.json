@@ -1075,6 +1075,18 @@
           "timeout": 300
         }
       ]
+    },
+    "nowplaying": {
+      "what": "Now Playing / 媒体键（v0.9.7 件 ⑤-1）：VideoPro 播放写元数据、暂停保留、再播恢复；需要 ffmpeg",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/nowplaying-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

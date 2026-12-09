@@ -486,6 +486,7 @@ final class AutomationServer {
         ep("POST", "/diag/storage/retention", "Set conversation/archive retention in days (0 = keep forever)", params: ["conversationDays?:int", "archiveDays?:int"], example: #"-d '{"conversationDays":90}'"#)
         ep("GET", "/diag/health", "Runtime health: main-thread stall history + cooperative-pool scheduling latency (p50/p95 over a 12-min sliding window)", example: "…/diag/health")
         ep("GET", "/videopro/diag", "VideoPro playback baseline: preview build ms + render size, AVPlayer dropped frames/stalls, export queue, process footprint", example: "…/videopro/diag")
+        ep("GET", "/diag/nowplaying", "System Now Playing snapshot (title/duration/elapsed/rate/playbackState/commands)", example: "…/diag/nowplaying")
         ep("GET", "/diag/performance", "Aggregated performance snapshot (tabs/launch/guards/plugin hosts/resources) — same source as desire://performance", example: "…/diag/performance")
         ep("GET", "/diag/resource-governor", "Current resource-backoff state (memory pressure / thermal / low power -> background load)", example: "…/diag/resource-governor")
         ep("GET", "/activity", "Activity center: downloads/batch media/exports/scheduled runs/agent sessions/crew", example: "…/activity")
@@ -1428,6 +1429,8 @@ case ("GET", "/state"):
                     return try Self.json(["ok": false, "error": "No video editor is open"])
                 }
                 return try Self.json(store.diagnostics())
+            case ("GET", "/diag/nowplaying"):
+                return try Self.json(NowPlayingController.shared.debugState)
             case ("POST", "/diag/memory-pressure"):
                 let critical = (Self.string(body, "level") ?? "warning").lowercased() == "critical"
                 let managers = TabSessionCoordinator.shared.liveManagers()

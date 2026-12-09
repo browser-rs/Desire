@@ -8,6 +8,7 @@
 用法：python3 tests/dpp-adapter-e2e.py [--base http://127.0.0.1:8799]
 """
 import argparse
+import hashlib
 import json
 import os
 import time
@@ -62,10 +63,15 @@ def main():
     work = os.path.join(data_dir, "..")
     fixture_path = os.path.abspath(os.path.join(work, "adapter-fixture-%s.json" % tag))
     export_path = os.path.abspath(os.path.join(work, "adapter-exported-%s.json" % tag))
+    supply_name = name + "-supply"
+    supply_path = os.path.abspath(os.path.join(work, "adapter-supply-%s.json" % tag))
+    supply_tampered_path = os.path.abspath(os.path.join(work, "adapter-supply-bad-%s.json" % tag))
+    supply_v2_path = os.path.abspath(os.path.join(work, "adapter-supply-v2-%s.json" % tag))
 
     fixture = {
         "format": "desire/adapter-1",
         "name": name,
+        "version": 1,
         "hosts": ["demo.example"],
         "pathPrefixes": ["/videos/"],
         "protocolBody": {
@@ -101,6 +107,68 @@ def main():
         listing = br(base, "GET", "/dpp/adapters")
         row = next((a for a in listing.get("adapters", []) if a.get("name") == name), None)
         ok("适配器出现在清单里", row is not None and row.get("hosts") == ["demo.example"])
+        ok("清单带版本/校验和/来源",
+           row is not None and row.get("version") == 1
+           and len(row.get("packageHash") or "") == 64
+           and (row.get("sourceURL") or "").startswith("file://"), str(row))
+
+        # 供应链（v0.9.7 可选轨道 ⑩）：校验和、篡改拒绝、同名更新确认。
+        supply = dict(fixture)
+        supply["name"] = supply_name
+        supply["hosts"] = ["supply.example"]
+        with open(supply_path, "w", encoding="utf-8") as fh:
+            json.dump(supply, fh, ensure_ascii=False, indent=2)
+        supply_hash = hashlib.sha256(open(supply_path, "rb").read()).hexdigest()
+        supply_import = br(base, "POST", "/dpp/adapters/import",
+                           {"path": supply_path, "sha256": supply_hash})
+        ok("校验和匹配可导入",
+           supply_import.get("ok") is True and supply_import.get("version") == 1
+           and supply_import.get("packageHash") == supply_hash, str(supply_import))
+
+        tampered = dict(supply)
+        tampered["hosts"] = ["evil.example"]
+        with open(supply_tampered_path, "w", encoding="utf-8") as fh:
+            json.dump(tampered, fh, ensure_ascii=False, indent=2)
+        rejected = br(base, "POST", "/dpp/adapters/import",
+                      {"path": supply_tampered_path, "sha256": supply_hash})
+        ok("篡改包被校验和拒绝",
+           "checksum mismatch" in (rejected.get("error") or "").lower(), str(rejected))
+        supply_file = os.path.join(data_dir, "DPPAdapters", supply_name + ".json")
+        with open(supply_file, encoding="utf-8") as fh:
+            still_v1 = json.load(fh)
+        ok("拒绝后原包未覆盖",
+           still_v1.get("version") == 1 and still_v1.get("hosts") == ["supply.example"],
+           str(still_v1.get("hosts")))
+
+        v2 = dict(supply)
+        v2["version"] = 2
+        v2["hosts"] = ["supply.example", "www.supply.example"]
+        v2_body = json.loads(json.dumps(supply["protocolBody"]))
+        v2_body["actions"] = [{"name": "share"}]
+        v2["protocolBody"] = v2_body
+        with open(supply_v2_path, "w", encoding="utf-8") as fh:
+            json.dump(v2, fh, ensure_ascii=False, indent=2)
+        pending = br(base, "POST", "/dpp/adapters/import", {"path": supply_v2_path})
+        diff = pending.get("diff") or {}
+        ok("同名更新未确认被拦下",
+           pending.get("needsConfirmation") is True
+           and diff.get("addedHosts") == ["www.supply.example"]
+           and diff.get("addedActions") == ["share"]
+           and diff.get("versionRelation") == "newer", str(pending))
+        with open(supply_file, encoding="utf-8") as fh:
+            still_v1 = json.load(fh)
+        ok("未确认时文件不变", still_v1.get("version") == 1)
+        v2_hash = hashlib.sha256(open(supply_v2_path, "rb").read()).hexdigest()
+        confirmed = br(base, "POST", "/dpp/adapters/import",
+                       {"path": supply_v2_path, "confirmUpdate": True, "sha256": v2_hash})
+        ok("确认后更新成功",
+           confirmed.get("ok") is True and confirmed.get("version") == 2
+           and confirmed.get("packageHash") == v2_hash, str(confirmed))
+        supply_row = next((a for a in br(base, "GET", "/dpp/adapters").get("adapters", [])
+                           if a.get("name") == supply_name), {})
+        ok("更新后清单反映新版本与主机",
+           supply_row.get("version") == 2
+           and "www.supply.example" in (supply_row.get("hosts") or []), str(supply_row))
 
         exported = br(base, "POST", "/dpp/adapters/export", {"name": name, "path": export_path})
         ok("导出成功", exported.get("ok") is True and exported.get("bytes", 0) > 0, str(exported))
@@ -168,9 +236,11 @@ def main():
     finally:
         try:
             br(base, "POST", "/dpp/adapters/remove", {"name": name})
+            br(base, "POST", "/dpp/adapters/remove", {"name": supply_name})
         except Exception:
             pass
-        for path in (fixture_path, export_path):
+        for path in (fixture_path, export_path, supply_path,
+                     supply_tampered_path, supply_v2_path):
             try:
                 os.remove(path)
             except OSError:

@@ -10,6 +10,8 @@
 - **Markdown 大纲 / TOC（v0.9.7 件 ⑦-1）**：Markdown 工作台新增可折叠大纲（显示/隐藏持久化）：扫描 `#`～`######`，跳过代码围栏、去掉行内标记、同名锚点自动去重，点击跳到预览对应标题并高亮当前章节（滚动节流上报）；源码模式点击会自动切到分栏。预览 HTML 的标题现在带稳定 `id`（导出/打印不变）。桥新增 `POST /markdown/outline`（level/title/line/anchor）。
 - **更新回滚保险（v0.9.7 件 R2）**：自更新替换前把当前 `.app` 整包复制到 `<存储根>/updates/previous/Desire.app`（只留一份，记录版本/build/树哈希，复制后立即 `codesign --verify --deep --strict`；备份失败即中止更新）。设置 ▸ 系统新增「恢复上一版本」：显示备份版本与 build，确认后替换并重启，恢复前再次验签；不会自动回滚。桥 `GET /update` 回显 `rollback` 段，`POST /update/rollback` 支持 `dryRun` 只验签（更新 E2E 用）。
 - **Read Word 页眉/页脚（v0.9.7 可选轨道 ⑫）**：随包 `document` 提取器读 `.docx` 时按数字后缀合并 `word/headerN.xml` / `word/footerN.xml`，在正文后追加 `## Headers` / `## Footers`（跳过空段、单条 ≤4000 字符、各 ≤200 条，坏 part 不致命）。`readDocument` 的工具结果因此能看到页眉页脚；正文/脚注/超链接读取不变。
+- **DPP 适配包供应链（v0.9.7 可选轨道 ⑩）**：适配包新增可选 `version`（旧包缺键 = nil）与安装时的 `packageHash`（原始字节 SHA-256，仅本地审计）；导入/URL 安装可带 `sha256`（URL 也认 `?sha256=` / `#sha256=`），不匹配直接拒绝且不覆盖原包。同名包内容变化（hosts/actions/版本，忽略安装时间与来源）必须 `confirmUpdate`：设置页弹差异确认、桥返回 `needsConfirmation` + `diff`（新增/移除 hosts/actions、版本关系），确认后才写入。URL 新装默认禁用（显式启用才参与解析）；显式更新保留原启停状态。`GET /dpp/adapters` 回显 `version/packageHash`。
+
 
 
 

@@ -4080,6 +4080,51 @@ testMarkdownOutlineCore()
 
 testUpdateRollbackCore()
 
+testDPPAdapterSupplyCore()
+
+func testDPPAdapterSupplyCore() {
+    check("DPP 供应链：原始字节摘要",
+          DPPAdapterSupplyCore.rawDigest(Data("abc".utf8))
+            == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+    let checksum = String(repeating: "a", count: 64)
+    check("DPP 供应链：URL 查询/片段校验和",
+          DPPAdapterSupplyCore.expectedChecksum(
+            in: "https://x.test/a.json?sha256=\(checksum)") == checksum
+            && DPPAdapterSupplyCore.expectedChecksum(
+              in: "https://x.test/a.json#sha256=\(checksum)") == checksum
+            && DPPAdapterSupplyCore.expectedChecksum(in: "https://x.test/a.json") == nil)
+    check("DPP 供应链：版本关系",
+          DPPAdapterSupplyCore.versionRelation(local: 1, remote: 2) == .newer
+            && DPPAdapterSupplyCore.versionRelation(local: 2, remote: 2) == .same
+            && DPPAdapterSupplyCore.versionRelation(local: 2, remote: 1) == .older
+            && DPPAdapterSupplyCore.versionRelation(local: nil, remote: 2) == .unknown)
+
+    var localBody = DesireProtocol()
+    localBody.actions = [DesireProtocol.ProtocolAction(name: "buy")]
+    let local = DPPAdapter(name: "shop", hosts: ["shop.test"],
+                           protocolBody: localBody, version: 1)
+    var remoteBody = localBody
+    remoteBody.actions.append(DesireProtocol.ProtocolAction(name: "share"))
+    let remote = DPPAdapter(name: "shop", hosts: ["shop.test", "www.shop.test"],
+                            protocolBody: remoteBody, version: 2)
+    let diff = DPPAdapterSupplyCore.diff(local: local, remote: remote)
+    check("DPP 供应链：差异（hosts/actions）",
+          diff.addedHosts == ["www.shop.test"] && diff.removedHosts.isEmpty
+            && diff.addedActions == ["share"] && diff.removedActions.isEmpty
+            && diff.versionRelation == .newer)
+    check("DPP 供应链：内容变化检测",
+          DPPAdapterSupplyCore.contentChanged(local: local, remote: remote))
+    var metadataOnly = local
+    metadataOnly.sourceURL = "https://x"
+    metadataOnly.installedAt = Date()
+    check("DPP 供应链：忽略安装元数据",
+          !DPPAdapterSupplyCore.contentChanged(local: local, remote: metadataOnly))
+    var sameVersionDifferentHost = local
+    sameVersionDifferentHost.hosts = ["evil.test"]
+    check("DPP 供应链：同版本改 host 也算变化",
+          DPPAdapterSupplyCore.contentChanged(local: local, remote: sameVersionDifferentHost))
+}
+
 func testUpdateRollbackCore() {
     let root = URL(fileURLWithPath: "/tmp/desire-update-rollback-test")
     check("回滚：路径布局",

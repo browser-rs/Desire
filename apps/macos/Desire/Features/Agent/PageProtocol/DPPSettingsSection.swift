@@ -428,7 +428,8 @@ struct DPPSettingsSection: View {
                         Task { @MainActor in
                             updating = adapter.name
                             do {
-                                let installed = try await DPPAdapterStore.shared.installFromURL(source)
+                                let installed = try await DPPAdapterStore.shared.installFromURL(
+                                    source, confirmUpdate: true)
                                 updateReports[adapter.name] = .init(
                                     name: installed.name, status: .upToDate,
                                     message: String(localized: "Installed the latest package"))
@@ -488,10 +489,34 @@ struct DPPSettingsSection: View {
             guard response == .OK, let url = panel.url else { return }
             do {
                 _ = try adapters.importFile(at: url)
+            } catch let error as DPPAdapterStore.ImportError {
+                guard let preview = error.confirmationPreview,
+                      confirmAdapterUpdate(preview) else {
+                    importError = error.localizedDescription
+                    return
+                }
+                do {
+                    _ = try adapters.importFile(at: url, confirmUpdate: true)
+                } catch {
+                    importError = error.localizedDescription
+                }
             } catch {
                 importError = error.localizedDescription
             }
         }
+    }
+
+    /// 同名包内容变化时的确认（v0.9.7 可选轨道 ⑩）：把 hosts/actions 差异
+    /// 摆给用户看，确认后才覆盖。
+    private func confirmAdapterUpdate(_ preview: DPPAdapterStore.ImportPreview) -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "Update Adapter Package?")
+        let version = preview.adapter.version.map { "v\($0)" } ?? String(localized: "unversioned")
+        alert.informativeText = "\(preview.adapter.name) (\(version)) — \(preview.diff.summary)"
+        alert.addButton(withTitle: String(localized: "Update"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     /// URL 安装：系统弹窗输入直链（仓库 docs/dpp-adapters/ 的 GitHub raw
@@ -512,6 +537,17 @@ struct DPPSettingsSection: View {
             Task { @MainActor in
                 do {
                     _ = try await adapters.installFromURL(trimmed)
+                } catch let error as DPPAdapterStore.ImportError {
+                    guard let preview = error.confirmationPreview,
+                          confirmAdapterUpdate(preview) else {
+                        importError = error.localizedDescription
+                        return
+                    }
+                    do {
+                        _ = try await adapters.installFromURL(trimmed, confirmUpdate: true)
+                    } catch {
+                        importError = error.localizedDescription
+                    }
                 } catch {
                     importError = error.localizedDescription
                 }

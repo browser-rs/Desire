@@ -1043,9 +1043,9 @@ final class AutomationServer {
         ep("POST", "/dpp/adapters/verify", "Live-verify adapter packs against open matching tabs — reports per-view element counts (rot detection, design review #8)", example: "-d '{}'")
         ep("POST", "/dpp/adapters/check-update", "Re-download each adapter's recorded sourceURL and compare the package by SHA-256 of its normalized JSON (hosts/path prefixes/protocol body/download rules)", params: ["name?:string (omit = all adapters)"], example: "-d '{}'")
         ep("POST", "/dpp/adapters/update", "Install the latest package from an adapter's recorded HTTPS source (same store as /dpp/adapters/install; enable state is preserved)", params: ["name:string"], example: #"-d '{"name":"juejin"}'"#)
-        ep("POST", "/dpp/adapters/import", "Import an adapter JSON file by absolute path (same-name = overwrite)", params: ["path:string"], example: #"-d '{"path":"/tmp/juejin.json"}'"#)
+        ep("POST", "/dpp/adapters/import", "Import an adapter JSON file by absolute path (same-name = overwrite; optional sha256; content changes need confirmUpdate=true)", params: ["path:string", "sha256?:string", "confirmUpdate?:bool"], example: #"-d '{"path":"/tmp/juejin.json"}'"#)
         ep("POST", "/dpp/adapters/draft", "Validate and save a DPP adapter as a DISABLED draft (ops/1 safety contract enforced); enabled=true enables it immediately", params: ["name:string", "hosts:[string]", "pathPrefixes?:[string]", "notes?:string", "protocolBody:object", "enabled?:bool"], example: #"-d '{"name":"demo-ops","hosts":["example.com"],"protocolBody":{"profile":"ops","views":{}},"enabled":false}'"#)
-        ep("POST", "/dpp/adapters/install", "Install an adapter JSON from an http(s) URL (community distribution)", params: ["url:string"], example: #"-d '{"url":"https://…/juejin.json"}'"#)
+        ep("POST", "/dpp/adapters/install", "Install an adapter JSON from an http(s) URL (community distribution; optional sha256 checksum, same-name changes need confirmUpdate=true, new URL installs start disabled)", params: ["url:string", "sha256?:string", "confirmUpdate?:bool"], example: #"-d '{"url":"https://…/juejin.json"}'"#)
         ep("POST", "/dpp/adapters/toggle", "Enable/disable an adapter by name", params: ["name:string", "enabled:bool"], example: #"-d '{"name":"juejin","enabled":false}'"#)
         ep("POST", "/dpp/adapters/remove", "Delete an adapter package", params: ["name:string"], example: #"-d '{"name":"juejin"}'"#)
         ep("POST", "/dpp/adapters/export", "Export an adapter as shareable JSON (local provenance and telemetry stripped); path defaults to Downloads", params: ["name:string", "path?:string"], example: #"-d '{"name":"demo","path":"/tmp/demo.json"}'"#)
@@ -2552,6 +2552,8 @@ case ("GET", "/state"):
                          "failureCount": record?.failureCount ?? 0,
                          "successCount": record?.successCount ?? 0,
                          "opsVersion": a.opsVersion ?? 0,
+                         "version": a.version ?? 0,
+                         "packageHash": a.packageHash ?? "",
                          "verifiedAt": a.verifiedAt?.timeIntervalSince1970 ?? 0,
                          "capabilities": ops.orderedCapabilities.map(\.rawValue),
                          "opsErrors": ops.errors,
@@ -2567,10 +2569,16 @@ case ("GET", "/state"):
                     return try Self.json(["error": "missing path"])
                 }
                 do {
-                    let a = try DPPAdapterStore.shared.importFile(at: URL(fileURLWithPath: path))
-                    return try Self.json(["ok": true, "name": a.name, "hosts": a.hosts])
+                    let a = try DPPAdapterStore.shared.importFile(
+                        at: URL(fileURLWithPath: path),
+                        confirmUpdate: body["confirmUpdate"] as? Bool ?? false,
+                        expectedSHA256: Self.string(body, "sha256"))
+                    return try Self.json(["ok": true, "name": a.name, "hosts": a.hosts,
+                                          "version": a.version ?? 0,
+                                          "packageHash": a.packageHash ?? "",
+                                          "enabled": DPPAdapterStore.shared.isEnabled(a)])
                 } catch {
-                    return try Self.json(["error": error.localizedDescription])
+                    return try Self.json(Self.dppImportErrorPayload(error))
                 }
             case ("POST", "/dpp/adapters/draft"):
                 // Studio/自动化的落盘入口（v0.8.3）：校验 ops 契约后保存为
@@ -2621,10 +2629,16 @@ case ("GET", "/state"):
                     return try Self.json(["error": "missing url"])
                 }
                 do {
-                    let a = try await DPPAdapterStore.shared.installFromURL(source)
-                    return try Self.json(["ok": true, "name": a.name, "hosts": a.hosts])
+                    let a = try await DPPAdapterStore.shared.installFromURL(
+                        source,
+                        confirmUpdate: body["confirmUpdate"] as? Bool ?? false,
+                        expectedSHA256: Self.string(body, "sha256"))
+                    return try Self.json(["ok": true, "name": a.name, "hosts": a.hosts,
+                                          "version": a.version ?? 0,
+                                          "packageHash": a.packageHash ?? "",
+                                          "enabled": DPPAdapterStore.shared.isEnabled(a)])
                 } catch {
-                    return try Self.json(["error": error.localizedDescription])
+                    return try Self.json(Self.dppImportErrorPayload(error))
                 }
             case ("POST", "/dpp/adapters/toggle"):
                 guard let name = Self.string(body, "name"), let enabled = body["enabled"] as? Bool else {
@@ -2663,11 +2677,12 @@ case ("GET", "/state"):
                     return try Self.json(["error": "no adapter with a recorded source URL"])
                 }
                 do {
-                    let installed = try await DPPAdapterStore.shared.installFromURL(source)
+                    let installed = try await DPPAdapterStore.shared.installFromURL(
+                        source, confirmUpdate: true)
                     return try Self.json(["ok": true, "name": installed.name,
                                           "enabled": DPPAdapterStore.shared.isEnabled(installed)])
                 } catch {
-                    return try Self.json(["error": error.localizedDescription])
+                    return try Self.json(Self.dppImportErrorPayload(error))
                 }
             case ("POST", "/dpp/adapters/check-update"):
                 // 更新检查（v0.9.3 可选轨道 ①）：按 sourceURL 重新下载并比较包体。
@@ -9690,6 +9705,28 @@ case ("GET", "/agent/messages"):
         } catch {
             return ["error": error.localizedDescription]
         }
+    }
+
+    /// DPP 导入错误的桥响应（v0.9.7 ⑩）：同名更新待确认时带差异预览，调用方
+    /// 可展示确认后再带 `confirmUpdate:true` 重试。
+    private static func dppImportErrorPayload(_ error: Error) -> [String: Any] {
+        var payload: [String: Any] = ["error": error.localizedDescription]
+        if let importError = error as? DPPAdapterStore.ImportError,
+           let preview = importError.confirmationPreview {
+            payload["needsConfirmation"] = true
+            payload["name"] = preview.adapter.name
+            payload["version"] = preview.adapter.version ?? 0
+            payload["packageHash"] = preview.packageHash
+            payload["diff"] = [
+                "addedHosts": preview.diff.addedHosts,
+                "removedHosts": preview.diff.removedHosts,
+                "addedActions": preview.diff.addedActions,
+                "removedActions": preview.diff.removedActions,
+                "versionRelation": preview.diff.versionRelation.rawValue,
+                "summary": preview.diff.summary,
+            ]
+        }
+        return payload
     }
 
     /// 插件摘要（v0.9.7 件 ①-2 扩充）：权限/风险/来源/完整性。列表与安装

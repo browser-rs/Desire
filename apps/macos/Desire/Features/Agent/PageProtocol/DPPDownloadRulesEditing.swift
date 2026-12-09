@@ -158,6 +158,7 @@ extension DPPAdapter {
         out.sourceURL = nil
         out.installedAt = nil
         out.verifiedAt = nil
+        out.packageHash = nil
         if var rules = out.download {
             rules.measured = nil
             rules.lastMatchAt = nil

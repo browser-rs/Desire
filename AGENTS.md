@@ -2879,3 +2879,11 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   `## Footers`；只收 `<w:t>`、空段跳过、单条 4000 字符、各 200 条，坏 part 跳过
   不致命。改提取器要同时跑 `cargo test -p desire-ext-extract` 与
   `tests/sidecar-e2e.py`（fixture docx 里有 header1/footer2 断言）。
+- **DPP 包更新一律先确认（可选轨 ⑩）**：`DPPAdapterSupplyCore` 的归一化摘要
+  **必须清掉** `installedAt/verifiedAt/sourceURL/packageHash`（本地溯源不进内容
+  比较），`version` 进摘要；同名包内容变化（hosts/actions/版本）→
+  `ImportError.needsConfirmation` / 桥 `{needsConfirmation, diff}`，确认后带
+  `confirmUpdate:true` 重试。校验和覆盖**原始字节**（URL 查询/片段或显式
+  `sha256`），不匹配不覆盖原包。URL 新装默认禁用；显式更新（设置按钮/桥
+  update）传 `confirmUpdate:true` 但保留启停。E2E：`bash tests/run-targeted.sh
+  dpp-adapter`（28 项，含校验和拒绝、未确认不覆盖、确认后升级、导出往返）。

@@ -291,28 +291,78 @@ final class DPPAdapterStore: ObservableObject {
 
     // MARK: - 导入 / 删除
 
-    /// 导入一个适配包文件（拷进目录；同名 = 覆盖更新）。
-    /// 来源标记：URL 导入记 http(s) 链接，文件导入记 file 路径（供应链审计）。
-    func importFile(at source: URL) throws -> DPPAdapter {
-        let data = try Data(contentsOf: source)
+    /// 导入预检（v0.9.7 可选轨道 ⑩）：只解码与算差异，不写库。
+    struct ImportPreview {
+        var adapter: DPPAdapter
+        var packageHash: String
+        var isUpdate: Bool
+        var needsConfirmation: Bool
+        var diff: DPPAdapterSupplyCore.Diff
+    }
+
+    func inspect(_ data: Data) throws -> ImportPreview {
         let (adapter, error) = DPPAdapter.decode(data)
-        guard var adapter else {
+        guard let adapter else {
             throw ImportError.invalid(error ?? "invalid")
         }
-        adapter.sourceURL = source.absoluteString
+        let existing = adapters.first { $0.name == adapter.name }
+        let needsConfirmation = existing.map {
+            DPPAdapterSupplyCore.contentChanged(local: $0, remote: adapter)
+        } ?? false
+        return ImportPreview(
+            adapter: adapter,
+            packageHash: DPPAdapterSupplyCore.rawDigest(data),
+            isUpdate: existing != nil,
+            needsConfirmation: needsConfirmation,
+            diff: existing.map { DPPAdapterSupplyCore.diff(local: $0, remote: adapter) }
+                ?? DPPAdapterSupplyCore.Diff())
+    }
+
+    private func persist(_ preview: ImportPreview, source: String,
+                         disableIfNew: Bool) throws -> DPPAdapter {
+        var adapter = preview.adapter
+        adapter.sourceURL = source
         adapter.installedAt = Date()
+        adapter.packageHash = preview.packageHash
         let enriched = try JSONEncoder().encode(adapter)
         let target = Self.directory.appendingPathComponent("\(adapter.name).json")
         try enriched.write(to: target, options: .atomic)
+        if disableIfNew && !preview.isUpdate {
+            // URL 导入默认禁用（v0.9.7 ⑩）：远程包先过用户目，显式启用才参与解析。
+            disabled.insert(adapter.name)
+            AppPrefs.defaults.set(Array(disabled).sorted(), forKey: Self.disabledKey)
+        }
         reload()
         return adapter
+    }
+
+    /// 导入一个适配包文件（拷进目录；同名 = 覆盖更新）。
+    /// 来源标记：URL 导入记 http(s) 链接，文件导入记 file 路径（供应链审计）。
+    /// 同名且内容变化时必须 `confirmUpdate: true`（v0.9.7 ⑩），否则抛
+    /// `.needsConfirmation` 带差异预览。
+    func importFile(at source: URL, confirmUpdate: Bool = false,
+                    expectedSHA256: String? = nil) throws -> DPPAdapter {
+        let data = try Data(contentsOf: source)
+        let actualHash = DPPAdapterSupplyCore.rawDigest(data)
+        if let expected = expectedSHA256?.trimmingCharacters(in: .whitespaces).lowercased(),
+           !expected.isEmpty, expected != actualHash {
+            throw ImportError.checksumMismatch(expected: expected, actual: actualHash)
+        }
+        let preview = try inspect(data)
+        if preview.needsConfirmation && !confirmUpdate {
+            throw ImportError.needsConfirmation(preview)
+        }
+        return try persist(preview, source: source.absoluteString, disableIfNew: false)
     }
 
     /// 从 URL 安装社区适配包（http(s) 直链 JSON；同名 = 覆盖更新）。
     /// 社区分发的最小闭环：仓库 docs/dpp-adapters/ 的 GitHub raw 链接、
     /// 任何静态托管都能当包源。http 不落地（协议降级拒收）。
+    /// 校验和（v0.9.7 ⑩）：URL 可带 `?sha256=` / `#sha256=`，或显式传
+    /// `expectedSHA256`；给了就必须与原始字节一致。新包默认禁用。
     @discardableResult
-    func installFromURL(_ urlString: String) async throws -> DPPAdapter {
+    func installFromURL(_ urlString: String, confirmUpdate: Bool = false,
+                        expectedSHA256: String? = nil) async throws -> DPPAdapter {
         guard let url = URL(string: urlString), url.scheme == "https" else {
             throw ImportError.invalid("URL must be https (http is rejected — adapter packages control selectors and actions for a host)")
         }
@@ -323,18 +373,17 @@ final class DPPAdapterStore: ObservableObject {
         guard data.count < 2_000_000 else {
             throw ImportError.invalid("package over 2MB — not a declaration")
         }
-        let (adapter, error) = DPPAdapter.decode(data)
-        guard var adapter else {
-            throw ImportError.invalid(error ?? "invalid")
+        let actualHash = DPPAdapterSupplyCore.rawDigest(data)
+        if let expected = (expectedSHA256 ?? DPPAdapterSupplyCore.expectedChecksum(in: urlString))?
+            .trimmingCharacters(in: .whitespaces).lowercased(),
+           expected != actualHash {
+            throw ImportError.checksumMismatch(expected: expected, actual: actualHash)
         }
-        // 供应链记录：来源 URL + 安装时间随包落盘（设置页透出、换机不丢）。
-        adapter.sourceURL = urlString
-        adapter.installedAt = Date()
-        let enriched = try JSONEncoder().encode(adapter)
-        let target = Self.directory.appendingPathComponent("\(adapter.name).json")
-        try enriched.write(to: target, options: .atomic)
-        reload()
-        return adapter
+        let preview = try inspect(data)
+        if preview.needsConfirmation && !confirmUpdate {
+            throw ImportError.needsConfirmation(preview)
+        }
+        return try persist(preview, source: urlString, disableIfNew: true)
     }
 
     /// Studio / Agent 草稿落盘（v0.8.3）：写入后**默认禁用**——适配包会真实
@@ -394,11 +443,24 @@ final class DPPAdapterStore: ObservableObject {
     enum ImportError: LocalizedError {
         case invalid(String)
         case notFound(String)
+        case checksumMismatch(expected: String, actual: String)
+        case needsConfirmation(ImportPreview)
+
         var errorDescription: String? {
             switch self {
             case .invalid(let detail): "Invalid adapter package: \(detail)"
             case .notFound(let name): "No adapter named \(name)."
+            case .checksumMismatch(let expected, let actual):
+                "Package checksum mismatch (expected \(expected.prefix(12))…, got \(actual.prefix(12))…) — install rejected."
+            case .needsConfirmation(let preview):
+                "Adapter '\(preview.adapter.name)' is already installed and the new package changes \(preview.diff.summary). Confirm the update to replace it."
             }
+        }
+
+        /// 同名更新待确认时的差异（设置页/桥用来展示；其余错误为 nil）。
+        var confirmationPreview: ImportPreview? {
+            if case .needsConfirmation(let preview) = self { return preview }
+            return nil
         }
     }
 }

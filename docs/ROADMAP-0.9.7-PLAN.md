@@ -8,8 +8,8 @@
 > `scripts/check-rust.sh` 都已含 clippy（v0.9.6 已落地，无需再改）。R2 更新回滚
 > 完成（`0a4dfa34`）。可发现性完成：`desire://capabilities` 页/菜单入口、
 > onboarding 工具数改为实时计数、Tools>Plugins 重复快捷键与区域截图 ⌘⇧5
-> 冲突已修。可选轨 ⑫ DOCX 页眉/页脚完成（本批）。R3 的实际数字
-> （190/agent-eval/perf）在发版日记录。
+> 冲突已修。可选轨 ⑫ DOCX 页眉/页脚、⑩ DPP 适配包供应链均完成（本批）。
+> R3 的实际数字（190/agent-eval/perf）在发版日记录。
 > 基线：v0.9.6 发版提交 `b0119131`（构建 647；tag 已创建）。
 > 分支 `feat/v0.9.7`（从 `main` 切出）。
 > **版本号**：0.9 段继续 → **0.9.7**（0.9.6 已发，patch 顺延）。

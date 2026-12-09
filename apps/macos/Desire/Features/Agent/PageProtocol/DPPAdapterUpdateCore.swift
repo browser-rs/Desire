@@ -10,6 +10,7 @@ nonisolated enum DPPAdapterUpdateCore {
         copy.installedAt = nil
         copy.verifiedAt = nil
         copy.sourceURL = nil
+        copy.packageHash = nil
         return copy
     }
 

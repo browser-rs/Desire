@@ -40,6 +40,12 @@ nonisolated struct DPPAdapter: Codable, Equatable, Identifiable {
     /// **站点下载规则**（v0.8.77 批 2）：批量下载的隐藏解析器按它确定性提取正片；
     /// nil = 这个适配器不管下载。字段见 `DPPAdapter+Download.swift`。
     var download: DownloadRules? = nil
+    /// 包内容版本（v0.9.7 可选轨道 ⑩）：作者自增；旧包缺键 = nil。仅用于
+    /// 更新比较/展示，不参与匹配。
+    var version: Int? = nil
+    /// 安装时的原始字节 SHA-256（v0.9.7 可选轨道 ⑩，供应链审计）。本地重新
+    /// 编码后不再等于文件哈希——它记录"当初收的是什么"。
+    var packageHash: String? = nil
 
     var id: String { name }
 
@@ -49,7 +55,8 @@ nonisolated struct DPPAdapter: Codable, Equatable, Identifiable {
          protocolBody: DesireProtocol = DesireProtocol(), notes: String = "",
          sourceURL: String? = nil, installedAt: Date? = nil,
          opsVersion: Int? = nil, verifiedAt: Date? = nil,
-         loginURL: String? = nil, download: DownloadRules? = nil) {
+         loginURL: String? = nil, download: DownloadRules? = nil,
+         version: Int? = nil, packageHash: String? = nil) {
         self.format = "desire/adapter-1"
         self.name = name
         self.hosts = hosts
@@ -62,6 +69,8 @@ nonisolated struct DPPAdapter: Codable, Equatable, Identifiable {
         self.loginURL = loginURL
         self.verifiedAt = verifiedAt
         self.download = download
+        self.version = version
+        self.packageHash = packageHash
     }
 
     init(from decoder: Decoder) throws {
@@ -77,11 +86,13 @@ nonisolated struct DPPAdapter: Codable, Equatable, Identifiable {
         opsVersion = (try? c.decodeIfPresent(Int.self, forKey: .opsVersion)) ?? nil
         verifiedAt = (try? c.decodeIfPresent(Date.self, forKey: .verifiedAt)) ?? nil
         download = (try? c.decodeIfPresent(DownloadRules.self, forKey: .download)) ?? nil
+        version = (try? c.decodeIfPresent(Int.self, forKey: .version)) ?? nil
+        packageHash = (try? c.decodeIfPresent(String.self, forKey: .packageHash)) ?? nil
     }
 
     private enum CodingKeys: String, CodingKey {
         case format, name, hosts, pathPrefixes, protocolBody, notes, sourceURL, installedAt,
-             opsVersion, verifiedAt, download
+             opsVersion, verifiedAt, download, version, packageHash
     }
 
     func encode(to encoder: Encoder) throws {
@@ -97,6 +108,8 @@ nonisolated struct DPPAdapter: Codable, Equatable, Identifiable {
         try c.encodeIfPresent(opsVersion, forKey: .opsVersion)
         try c.encodeIfPresent(verifiedAt, forKey: .verifiedAt)
         try c.encodeIfPresent(download, forKey: .download)
+        try c.encodeIfPresent(version, forKey: .version)
+        try c.encodeIfPresent(packageHash, forKey: .packageHash)
     }
 
     // MARK: - Matching

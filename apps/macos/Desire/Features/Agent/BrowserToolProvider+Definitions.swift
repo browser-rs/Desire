@@ -2050,6 +2050,11 @@ extension BrowserToolProvider {
                 ], required: [])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "refreshMacContext",
+                description: "Force-refresh the cached Mac context (today's calendar, open reminders, recent notes, optional Mail inbox) that is included in the next turn. Read-only; respects the Mac Context switches in Settings › Agent. Use when the user asks for current local context or after they change something in Calendar/Reminders/Notes.",
+                parameters: AgentJSONSchema(type: "object", properties: [:], required: [])
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "addCalendarEvent",
                 description: "Create a calendar event (title + start; optional end / durationMinutes / location / notes / calendar name). start/end accept 'yyyy-MM-dd HH:mm' or ISO8601; without end the event lasts durationMinutes (default 60). First use shows the one-time calendar permission dialog.",
                 parameters: AgentJSONSchema(type: "object", properties: [

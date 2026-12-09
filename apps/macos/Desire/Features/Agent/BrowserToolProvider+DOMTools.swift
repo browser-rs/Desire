@@ -3249,6 +3249,15 @@ extension BrowserToolProvider {
                 return Self.fail(error.localizedDescription)
             }
 
+        case "refreshMacContext":
+            await MacContextStore.shared.refreshNow()
+            guard let context = MacContextStore.shared.snapshot else {
+                return "Mac Context is off or no sources are enabled. Turn it on in Settings › Agent › Mac Context."
+            }
+            return "Mac context refreshed: \(context.events.count) event(s), "
+                + "\(context.reminders.count) reminder(s), \(context.notes.count) note(s), "
+                + "\(context.mail.count) mail item(s)."
+
         case "searchNotes":
             guard let noteQuery = args["query"] as? String,
                   noteQuery.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2 else {

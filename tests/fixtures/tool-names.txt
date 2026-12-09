@@ -217,6 +217,7 @@ recallConversation
 recallMemory
 recordGIF
 reflect
+refreshMacContext
 releaseMemory
 remember
 removeBookmark

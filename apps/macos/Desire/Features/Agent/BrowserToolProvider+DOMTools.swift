@@ -2840,6 +2840,17 @@ extension BrowserToolProvider {
                 return Self.fail("Missing name / url")
             }
             let minutes = (args["intervalMinutes"] as? Int) ?? 30
+            var action: PageWatchAction?
+            if let kindRaw = args["actionKind"] as? String, !kindRaw.isEmpty {
+                guard let kind = PageWatchAction.Kind(rawValue: kindRaw) else {
+                    return Self.fail("actionKind must be prompt, jobTemplate or workflow")
+                }
+                let value = ((args["actionValue"] as? String) ?? "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !value.isEmpty else { return Self.fail("actionValue required with actionKind") }
+                let mode = PageWatchAction.Mode(rawValue: (args["actionMode"] as? String) ?? "suggest") ?? .suggest
+                action = PageWatchAction(kind: kind, value: value, mode: mode)
+            }
             guard let added = PageWatchStore.shared.add(
                 name: name, url: url,
                 selector: args["selector"] as? String,
@@ -2849,13 +2860,17 @@ extension BrowserToolProvider {
                 alertAbove: args["alertAbove"] as? Double,
                 alertBelow: args["alertBelow"] as? Double,
                 conversationID: (args["reportToConversation"] as? Bool) == true
-                    ? ownerSession?.conversationId : nil) else {
+                    ? ownerSession?.conversationId : nil,
+                action: action) else {
                 return Self.fail("Invalid name/url — check the URL and try again")
             }
             var note = "Added page watch «\(added.name)» (every \(added.intervalMinutes) min)"
             if added.conversationID != nil { note += " — changes will be written to this conversation" }
             if added.watchesNumbers {
                 note += " with number tracking on \(added.numericSelector ?? "")"
+            }
+            if let action = added.action {
+                note += " — on change: \(action.mode.rawValue) \(action.kind.rawValue)"
             }
             return note
 

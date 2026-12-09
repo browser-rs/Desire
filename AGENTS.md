@@ -2729,3 +2729,12 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   放行），要另算只读 blocked；④ 一次性放行是内存态、被 `gate()` 消费一次即失效，
   `setBudget` 会清掉它；E2E 用假单价 + `POST /agent/cost-budget/check` 驱动
   阈值，别依赖每回合的额外标题/记忆请求数（它们会让花费不是整数倍）。
+- **页面监视动作的触发与投递（④-1）**：判定全在 `PageWatchActionCore`（首检基线、
+  同一内容指纹、冷却 300s、日限 10、免打扰/预算），`PageWatchStore.maybeTriggerAction`
+  只做投递；**别把触发写进 changed 分支**——数值跨阈值可以在文本不变（或仅数字变）
+  时发生，所以放在数值处理之后统一判定。`suggest` 只通知/写备注，`run` 才执行；
+  jobTemplate 走 `BackgroundCommandStore.start`（不产生 Agent 回合），workflow 走
+  `WorkflowScheduledRunner.run`，prompt 走 `deliverScheduled`。监视动作同样受成本
+  预算约束，但用 `CostBudgetMonitor.budgetBlocked()`（只读，不消费一次性放行）。
+  桥 `POST /watches/add` 的 `actionKind/actionValue/actionMode` 与 `addPageWatch`
+  工具参数同源；E2E：`bash tests/run-targeted.sh pagewatch-action`（16 项）。

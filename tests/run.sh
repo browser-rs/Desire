@@ -262,6 +262,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/ReasoningEffortPolicy.swift
   apps/macos/Desire/Features/PageWatch/PageWatchDiff.swift
   apps/macos/Desire/Features/PageWatch/PageWatch.swift
+  apps/macos/Desire/Features/PageWatch/PageWatchActionCore.swift
   apps/macos/Desire/Features/NewTab/QuickDial.swift
   apps/macos/Desire/Features/Remote/RemotePhotoTransfer.swift
   apps/macos/Desire/Features/Remote/RemoteBlobTransfer.swift

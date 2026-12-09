@@ -95,6 +95,18 @@ struct PageWatchCenterSheet: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
+                    if let action = watch.action {
+                        Text("Action: \(action.mode.rawValue) \(action.kind.rawValue) — \(action.displayValue)")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        if let result = watch.lastActionResult, !result.isEmpty {
+                            Text(result)
+                                .font(.system(size: 10))
+                                .foregroundStyle(.tertiary)
+                                .lineLimit(1)
+                        }
+                    }
                     if let error = watch.lastError, !error.isEmpty {
                         Text(error)
                             .font(.system(size: 10.5))

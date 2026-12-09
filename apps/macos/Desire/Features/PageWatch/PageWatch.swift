@@ -32,6 +32,20 @@ nonisolated struct PageWatch: Codable, Identifiable, Equatable {
     var profileID: UUID? = nil
     var containerID: UUID? = nil
 
+    // MARK: - 变化 → Agent 动作（v0.9.6 件 ④-1）
+
+    /// 变化/跨线时执行的动作。Optional（旧 `page-watches` 文件缺键 = nil）。
+    var action: PageWatchAction? = nil
+    /// 最近一次动作触发时刻（冷却基准）。
+    var lastActionAt: Date? = nil
+    /// 当天已触发次数（配合 `actionDay`；跨日自动归零）。
+    var actionDay: String? = nil
+    var actionCount: Int? = nil
+    /// 上次触发时的内容指纹：同一内容只触发一次（A→B→A 不重复跑）。
+    var lastActionHash: String? = nil
+    /// 最近一次动作结果（面板/桥消费）。
+    var lastActionResult: String? = nil
+
     // MARK: - 数值盯梢（v0.7.18）
 
     struct ValuePoint: Codable, Equatable {
@@ -75,6 +89,35 @@ nonisolated struct PageWatch: Codable, Identifiable, Equatable {
     var latestValue: Double? { valueHistory?.last?.value }
 
     var wantsAIAnalysis: Bool { aiAnalysis == true }
+}
+
+/// 页面监视触发的工作（v0.9.6 件 ④-1）：由纯逻辑 `PageWatchActionCore` 判定
+/// 时机，Store 负责投递。`suggest` 只出建议（通知/会话备注），`run` 才真的跑。
+nonisolated struct PageWatchAction: Codable, Equatable {
+    enum Kind: String, Codable, CaseIterable {
+        case prompt
+        case jobTemplate
+        case workflow
+    }
+
+    enum Mode: String, Codable {
+        case suggest
+        case run
+    }
+
+    var kind: Kind
+    var value: String
+    var mode: Mode = .suggest
+
+    init(kind: Kind, value: String, mode: Mode = .suggest) {
+        self.kind = kind
+        self.value = value
+        self.mode = mode
+    }
+
+    var displayValue: String {
+        value.count > 120 ? "\(value.prefix(120))…" : value
+    }
 }
 
 /// 数值盯梢的纯逻辑（Foundation-only，进 tests/run.sh）：取数、跨线判定、

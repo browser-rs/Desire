@@ -6,6 +6,8 @@
 - **Word 脚注/尾注与超链接（v0.9.6 件 ⑫）**：`readDocument` 读 `.docx` 时在正文后附 `## Footnotes` / `## Endnotes`（跳过 separator/continuation 分隔项，单条 ≤4KB、各 200 条上限），正文里的外部超链接保留为 `[文字](URL)`（关系目标做 XML 反转义，内部锚点不展开），坏 part 不影响正文。
 - **多步表单值携带（v0.9.6 件 ③-1）**：`previewFormFill` 现在记住用户在同一标签页里**实际应用过**的非敏感值（按 name/label + 控件类型），下一页预览自动带出并标记 “from previous step”；工具建议优先，页面已预填的文本不覆盖，单选只点亮记忆的那个选项；密码/支付/OTP 永不记忆，新标签页不继承，30 分钟/每标签 100 条上限，撤销同一次应用会把对应的记忆一并移除。审查窗/GUI 与桥 `/forms/preview` 的草稿新增 `source` 字段。
 - **成本预算真正生效 + 可选硬停（v0.9.6 件 ②-1）**：正常回合收尾统一对账，日/月预算 ≥80% / ≥100% 各提醒一次（按当天/当月去重，重复回合不再刷）；设置页新增 “Stop at budget” 开关，命中 100% 后下一回合在步骤边界停住并给出可见说明，未定价模型永不硬停；“Continue one turn” 只放行一次。桥新增 `GET/POST /agent/cost-budget`、`POST /agent/cost-budget/override`、`POST /agent/cost-budget/check`。
+- **页面监视 → Agent 动作（v0.9.6 件 ④-1）**：监视可配动作 `prompt | jobTemplate | workflow` 与 `suggest | run` 模式；内容变化或数值跨线时按规则触发——首检只建基线、同一内容只触发一次、每 watch 冷却 5 分钟、每日上限 10 次，免打扰时段与成本预算硬停优先拦截。`run` 模式：prompt 投递到 Agent 会话、jobTemplate 起后台作业（不花 token）、workflow 离屏回放；`suggest` 只发通知/会话备注。`addPageWatch` 工具与 `POST /watches/add` 同步新参数，监视中心显示动作与最近结果。
+
 
 
 

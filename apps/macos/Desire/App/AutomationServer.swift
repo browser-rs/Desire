@@ -4870,7 +4870,10 @@ case ("GET", "/state"):
                     aiAnalysis: body["aiAnalysis"] as? Bool,
                     numericSelector: Self.string(body, "numericSelector"),
                     alertAbove: body["alertAbove"] as? Double,
-                    alertBelow: body["alertBelow"] as? Double
+                    alertBelow: body["alertBelow"] as? Double,
+                    actionKind: Self.string(body, "actionKind"),
+                    actionValue: Self.string(body, "actionValue"),
+                    actionMode: Self.string(body, "actionMode")
                 ))
             case ("POST", "/watches/remove"):
                 return try Self.json(Self.removeWatch(name: Self.string(body, "name") ?? ""))
@@ -13987,6 +13990,14 @@ case ("GET", "/agent/messages"):
                 if let alert = w.lastAlert { row["lastAlert"] = alert }
                 if let at = w.lastAlertAt { row["lastAlertAt"] = iso.string(from: at) }
             }
+            if let action = w.action {
+                row["actionKind"] = action.kind.rawValue
+                row["actionValue"] = String(action.value.prefix(500))
+                row["actionMode"] = action.mode.rawValue
+                if let at = w.lastActionAt { row["lastActionAt"] = iso.string(from: at) }
+                if let count = w.actionCount { row["actionCount"] = count }
+                if let result = w.lastActionResult { row["lastActionResult"] = result }
+            }
             return row
         }]
     }
@@ -14018,12 +14029,25 @@ case ("GET", "/agent/messages"):
 
     private static func addWatch(name: String, url: String, selector: String?, minutes: Int, aiAnalysis: Bool?,
                                  numericSelector: String? = nil, alertAbove: Double? = nil,
-                                 alertBelow: Double? = nil) throws -> [String: Any] {
+                                 alertBelow: Double? = nil,
+                                 actionKind: String? = nil, actionValue: String? = nil,
+                                 actionMode: String? = nil) throws -> [String: Any] {
+        var action: PageWatchAction?
+        if let actionKind, !actionKind.isEmpty {
+            guard let kind = PageWatchAction.Kind(rawValue: actionKind) else {
+                return ["error": "actionKind must be prompt|jobTemplate|workflow"]
+            }
+            let value = (actionValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !value.isEmpty else { return ["error": "actionValue required with actionKind"] }
+            let mode = PageWatchAction.Mode(rawValue: actionMode ?? "suggest") ?? .suggest
+            action = PageWatchAction(kind: kind, value: value, mode: mode)
+        }
         guard PageWatchStore.shared.add(name: name, url: url, selector: selector, minutes: minutes,
                                         aiAnalysis: aiAnalysis ?? false,
                                         numericSelector: numericSelector,
                                         alertAbove: alertAbove,
-                                        alertBelow: alertBelow) != nil else {
+                                        alertBelow: alertBelow,
+                                        action: action) != nil else {
             return ["error": "invalid name/url"]
         }
         return ["ok": true, "name": name]

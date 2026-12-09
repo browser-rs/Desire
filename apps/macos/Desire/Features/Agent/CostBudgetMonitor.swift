@@ -97,6 +97,17 @@ enum CostBudgetMonitor {
         return hit
     }
 
+    /// 只读判定（页面监视动作等旁路用）：到线且开了 enforce 时为 true，
+    /// **不消费**一次性放行。
+    static func budgetBlocked() -> Bool {
+        let budget = budget()
+        guard budget.enforce, budget.isConfigured else { return false }
+        guard let costs = currentCosts() else { return false }
+        return CostBudgetCore.blockedScope(
+            daySpent: costs.day, monthSpent: costs.month,
+            dailyLimit: budget.daily, monthlyLimit: budget.monthly) != nil
+    }
+
     static func stoppedText(_ hit: CostBudgetCore.Hit) -> String {
         let scope = hit.scope == .daily
             ? String(localized: "Daily") : String(localized: "Monthly")

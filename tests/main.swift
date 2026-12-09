@@ -8545,6 +8545,74 @@ func testPageWatchNoise() {
 }
 testPageWatchNoise()
 
+func testPageWatchActionCore() {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let action = PageWatchAction(kind: .prompt, value: "Summarize it", mode: .run)
+    func input(changed: Bool = true, hasBaseline: Bool = true,
+               numeric: Bool = false, action: PageWatchAction? = action,
+               lastAt: Date? = nil, count: Int = 0,
+               lastHash: String? = nil, hash: String = "abc",
+               quiet: Bool = false, budget: Bool = false) -> PageWatchActionCore.Input {
+        PageWatchActionCore.Input(hasBaseline: hasBaseline, changed: changed,
+                                  numericAlert: numeric, action: action,
+                                  lastActionAt: lastAt, actionCountToday: count,
+                                  lastActionHash: lastHash, currentHash: hash,
+                                  now: now, quietHours: quiet, budgetBlocked: budget)
+    }
+    func skip(_ decision: PageWatchActionCore.Decision,
+              _ reason: PageWatchActionCore.SkipReason) -> Bool {
+        decision.outcome == .skip(reason)
+    }
+
+    check("监视动作：无动作跳过",
+          skip(PageWatchActionCore.evaluate(input(action: nil)), .noAction))
+    check("监视动作：空值跳过",
+          skip(PageWatchActionCore.evaluate(input(action: PageWatchAction(kind: .prompt, value: ""))),
+               .noAction))
+    check("监视动作：首检不触发",
+          skip(PageWatchActionCore.evaluate(input(hasBaseline: false)), .baseline))
+    check("监视动作：无变化不触发",
+          skip(PageWatchActionCore.evaluate(input(changed: false)), .unchanged))
+    check("监视动作：数值跨线可触发",
+          PageWatchActionCore.evaluate(input(changed: false, numeric: true)).outcome == .run)
+    check("监视动作：suggest 模式",
+          PageWatchActionCore.evaluate(input(action: PageWatchAction(kind: .prompt,
+                                                                     value: "x"))).outcome == .suggest)
+    check("监视动作：同一内容只触发一次",
+          skip(PageWatchActionCore.evaluate(input(lastHash: "abc")), .duplicateContent))
+    check("监视动作：不同内容可再触发",
+          PageWatchActionCore.evaluate(input(lastHash: "old")).outcome == .run)
+    check("监视动作：免打扰拦截",
+          skip(PageWatchActionCore.evaluate(input(quiet: true)), .quietHours))
+    check("监视动作：预算拦截",
+          skip(PageWatchActionCore.evaluate(input(budget: true)), .budget))
+    check("监视动作：5 分钟内冷却",
+          skip(PageWatchActionCore.evaluate(input(lastAt: now.addingTimeInterval(-60))),
+               .cooldown))
+    check("监视动作：冷却结束放行",
+          PageWatchActionCore.evaluate(input(lastAt: now.addingTimeInterval(-301))).outcome == .run)
+    check("监视动作：每日上限 10",
+          skip(PageWatchActionCore.evaluate(input(count: 10)), .dailyCap)
+            && PageWatchActionCore.evaluate(input(count: 9)).outcome == .run)
+
+    check("监视动作：内容指纹稳定",
+          PageWatchActionCore.contentHash("abc") == PageWatchActionCore.contentHash("abc")
+            && PageWatchActionCore.contentHash("abc") != PageWatchActionCore.contentHash("abd"))
+    let long = String(repeating: "a", count: 20_000) + "tail-1"
+    let long2 = String(repeating: "a", count: 20_000) + "tail-2"
+    check("监视动作：指纹只看前 20k",
+          PageWatchActionCore.contentHash(long) == PageWatchActionCore.contentHash(long2))
+
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC")!
+    let today = PageWatchActionCore.dayKey(now, calendar: calendar)
+    check("监视动作：当天计数",
+          PageWatchActionCore.countToday(storedDay: today, storedCount: 3, now: now) == 3)
+    check("监视动作：跨日归零",
+          PageWatchActionCore.countToday(storedDay: "2000-01-01", storedCount: 9, now: now) == 0)
+}
+testPageWatchActionCore()
+
 func testWorkflowTemplates() {
     check("工作流模板：至少三条", WorkflowTemplates.all.count >= 3)
     guard let template = WorkflowTemplates.all.first else {

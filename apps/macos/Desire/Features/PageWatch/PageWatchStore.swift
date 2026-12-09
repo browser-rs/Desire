@@ -57,7 +57,8 @@ final class PageWatchStore: ObservableObject {
              aiAnalysis: Bool = false,
              numericSelector: String? = nil,
              alertAbove: Double? = nil, alertBelow: Double? = nil,
-             conversationID: UUID? = nil) -> PageWatch? {
+             conversationID: UUID? = nil,
+             action: PageWatchAction? = nil) -> PageWatch? {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedURL = url.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty, !trimmedURL.isEmpty, let parsed = URL(string: trimmedURL) else { return nil }
@@ -75,6 +76,7 @@ final class PageWatchStore: ObservableObject {
         watch.alertAbove = alertAbove
         watch.alertBelow = alertBelow
         watch.conversationID = conversationID
+        watch.action = action
         watches.append(watch)
         save()
         return watch
@@ -254,6 +256,7 @@ final class PageWatchStore: ObservableObject {
 
             // 数值盯梢（v0.7.18）：无论文本是否变化都记一笔（封顶 60）；
             // 跨阈值只在**穿越**那一刻告警一次（与 diff 通知同一分级管线）。
+            var numericAlertFired = false
             if watch.watchesNumbers {
                 if let value = parsedValue {
                     let point = PageWatch.ValuePoint(at: Date(), value: value)
@@ -262,6 +265,7 @@ final class PageWatchStore: ObservableObject {
                                                               above: watch.alertAbove, below: watch.alertBelow) {
                         watches[cur].lastAlert = NumericWatch.alertText(alert, value: value)
                         watches[cur].lastAlertAt = Date()
+                        numericAlertFired = true
                         notifyNumericAlert(watch: watches[cur], value: value)
                         BridgeEventBus.shared.publish("pageWatchNumericAlert", [
                             "name": watches[cur].name,
@@ -275,6 +279,12 @@ final class PageWatchStore: ObservableObject {
                     watches[cur].lastError = "numeric selector not found: \(numericSelector)"
                     save()
                 }
+            }
+            // 变化/跨线 → 配置的 Agent 动作（v0.9.6 件 ④-1）。判定在纯逻辑里，
+            // 这里只负责把命中结果投递出去（suggest 只通知，run 才执行）。
+            if let latest = watches.first(where: { $0.id == watchID }) {
+                maybeTriggerAction(watch: latest, text: normalized,
+                                   changed: changed, numericAlert: numericAlertFired)
             }
             return changed
         } catch {
@@ -445,6 +455,162 @@ final class PageWatchStore: ObservableObject {
         appendConversationNote(
             watch,
             text: String(localized: "Page watch “\(watch.name)” changed (\(diff)). URL: \(watch.url)"))
+    }
+
+    // MARK: - 变化 → 动作（v0.9.6 件 ④-1）
+
+    private func maybeTriggerAction(watch: PageWatch, text: String,
+                                    changed: Bool, numericAlert: Bool) {
+        guard let action = watch.action, !action.value.isEmpty else { return }
+        let now = Date()
+        let hash = PageWatchActionCore.contentHash(text)
+        let minutes = Calendar.current.component(.hour, from: now) * 60
+            + Calendar.current.component(.minute, from: now)
+        let input = PageWatchActionCore.Input(
+            hasBaseline: watch.previousText != nil,
+            changed: changed,
+            numericAlert: numericAlert,
+            action: action,
+            lastActionAt: watch.lastActionAt,
+            actionCountToday: PageWatchActionCore.countToday(
+                storedDay: watch.actionDay, storedCount: watch.actionCount, now: now),
+            lastActionHash: watch.lastActionHash,
+            currentHash: hash,
+            now: now,
+            quietHours: ProactiveNotificationStore.shared.policy
+                .isQuietTime(minutesSinceMidnight: minutes),
+            budgetBlocked: CostBudgetMonitor.budgetBlocked())
+        let decision = PageWatchActionCore.evaluate(input)
+        switch decision.outcome {
+        case .skip(let reason):
+            if [.quietHours, .budget, .cooldown, .dailyCap].contains(reason) {
+                Self.log.info("page watch '\(watch.name, privacy: .public)' action skipped: \(reason.rawValue, privacy: .public)")
+            }
+        case .suggest, .run:
+            guard let idx = watches.firstIndex(where: { $0.id == watch.id }) else { return }
+            watches[idx].lastActionAt = now
+            watches[idx].actionDay = PageWatchActionCore.dayKey(now)
+            watches[idx].actionCount = input.actionCountToday + 1
+            watches[idx].lastActionHash = hash
+            watches[idx].lastActionResult = decision.outcome == .run
+                ? "running \(action.kind.rawValue)" : "suggested"
+            save()
+            BridgeEventBus.shared.publish("pageWatchAction", [
+                "name": watches[idx].name,
+                "url": watches[idx].url,
+                "kind": action.kind.rawValue,
+                "mode": action.mode.rawValue,
+                "value": String(action.value.prefix(200)),
+            ])
+            deliver(action: action, watch: watches[idx], text: text)
+        }
+    }
+
+    private func deliver(action: PageWatchAction, watch: PageWatch, text: String) {
+        if action.mode == .suggest {
+            ProactiveNotificationStore.shared.deliver(
+                title: String(localized: "Page watch action suggested"),
+                body: "\(watch.name) — \(action.kind.rawValue): \(action.displayValue)",
+                tier: .routine)
+            appendConversationNote(
+                watch,
+                text: String(localized: "Page watch “\(watch.name)” suggests \(action.kind.rawValue): \(action.value) (URL: \(watch.url))"))
+            return
+        }
+        switch action.kind {
+        case .prompt:
+            deliverPromptAction(action, watch: watch, text: text)
+        case .jobTemplate:
+            startTemplateAction(action, watch: watch)
+        case .workflow:
+            runWorkflowAction(action, watch: watch)
+        }
+    }
+
+    private func deliverPromptAction(_ action: PageWatchAction, watch: PageWatch, text: String) {
+        guard let target = AgentScheduler.shared.deliveryTarget else {
+            updateActionResult(watchID: watch.id, text: "failed — no agent session")
+            return
+        }
+        let excerpt = watch.history?.last?.excerpt
+            ?? String(text.prefix(1200))
+        let clipped = excerpt.count > 1500 ? "\(excerpt.prefix(1500))…[truncated]" : excerpt
+        let prompt = """
+        页面监视「\(watch.name)」检测到变化（\(watch.url)）。
+
+        变化摘录：
+        \(clipped)
+
+        请执行这个动作：
+        \(action.value)
+        """
+        updateActionResult(watchID: watch.id, text: "running prompt")
+        target.deliverScheduled(prompt, from: "PageWatch · \(watch.name)") { [weak self] outcome in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if outcome.success {
+                    let answer = target.messages.last(where: { $0.role == .assistant })?.content ?? ""
+                    self.updateActionResult(
+                        watchID: watch.id,
+                        text: "done — \(answer.trimmingCharacters(in: .whitespacesAndNewlines).prefix(160))")
+                } else {
+                    self.updateActionResult(watchID: watch.id,
+                                            text: "failed — \(outcome.error ?? "unknown")")
+                }
+            }
+        }
+    }
+
+    private func startTemplateAction(_ action: PageWatchAction, watch: PageWatch) {
+        guard let template = JobTemplateStore.shared.template(named: action.value) else {
+            updateActionResult(watchID: watch.id, text: "failed — no template “\(action.value)”")
+            return
+        }
+        updateActionResult(watchID: watch.id, text: "running template “\(template.name)”")
+        Task { @MainActor [weak self] in
+            let result = await BackgroundCommandStore.shared.start(
+                tool: template.tool, args: template.args,
+                title: template.name, cwd: template.cwd,
+                timeoutMinutes: template.timeoutMinutes,
+                conversationID: nil, report: .notify,
+                maxAttempts: template.maxAttempts,
+                retryOn: template.retryOn, priority: template.priority,
+                completion: { [weak self] jobID, state in
+                    Task { @MainActor [weak self] in
+                        self?.updateActionResult(
+                            watchID: watch.id,
+                            text: "\(state.rawValue) — job \(jobID.uuidString.prefix(8))")
+                    }
+                })
+            if case .failure(let error) = result {
+                self?.updateActionResult(watchID: watch.id,
+                                         text: "failed — \(error.message)")
+            }
+        }
+    }
+
+    private func runWorkflowAction(_ action: PageWatchAction, watch: PageWatch) {
+        guard let workflow = WorkflowStore.shared.workflows
+            .first(where: { $0.name == action.value }) else {
+            updateActionResult(watchID: watch.id, text: "failed — no workflow “\(action.value)”")
+            return
+        }
+        updateActionResult(watchID: watch.id, text: "running workflow “\(workflow.name)”")
+        Task { @MainActor [weak self] in
+            let result = await WorkflowScheduledRunner.run(workflow)
+            let failed = result.results.first(where: { !$0.ok })
+            self?.updateActionResult(
+                watchID: watch.id,
+                text: result.ok
+                    ? "workflow ok (\(result.results.count) steps)"
+                    : "workflow failed — \(failed?.message ?? "unknown")")
+        }
+    }
+
+    private func updateActionResult(watchID: UUID, text: String) {
+        guard let idx = watches.firstIndex(where: { $0.id == watchID }) else { return }
+        watches[idx].lastActionResult = String(text.prefix(300))
+        save()
     }
 
     /// v0.8.40：监视结果写回绑定的 Agent 会话（只写摘要，不自动起回合）。

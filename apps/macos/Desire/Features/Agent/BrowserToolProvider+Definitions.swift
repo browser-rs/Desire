@@ -646,6 +646,9 @@ extension BrowserToolProvider {
                     "alertAbove": AgentJSONSchemaValue(type: "number", description: "Alert when the tracked number rises above this (optional)"),
                     "alertBelow": AgentJSONSchemaValue(type: "number", description: "Alert when the tracked number drops below this (optional)"),
                     "reportToConversation": AgentJSONSchemaValue(type: "boolean", description: "Write change/alert summaries into the current conversation (default false)"),
+                    "actionKind": AgentJSONSchemaValue(type: "string", description: "Action to take on a real change: prompt | jobTemplate | workflow (optional)"),
+                    "actionValue": AgentJSONSchemaValue(type: "string", description: "Prompt text, job-template name, or workflow name for actionKind"),
+                    "actionMode": AgentJSONSchemaValue(type: "string", description: "suggest (notify only, default) or run"),
                 ], required: ["name", "url"])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(

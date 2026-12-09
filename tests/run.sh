@@ -354,6 +354,7 @@ SOURCES=(
   apps/macos/Desire/Features/Whiteboard/WhiteboardExtract.swift
   apps/macos/Desire/Features/Whiteboard/WhiteboardTemplates.swift
   apps/macos/Desire/Storage/DiskStore.swift
+  apps/macos/Desire/Features/WebApps/WebAppManifestCore.swift
   apps/macos/Desire/Features/WebApps/WebApp.swift
   apps/macos/Desire/Features/WebApps/WebAppWindowFrame.swift
   apps/macos/Desire/Features/WebApps/WebAppLauncher.swift

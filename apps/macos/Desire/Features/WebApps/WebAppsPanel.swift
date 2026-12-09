@@ -44,10 +44,18 @@ struct WebAppsPanel: View {
 
     private func row(_ app: WebApp) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: "square.grid.2x2")
-                .font(.system(size: 14))
-                .foregroundStyle(.secondary)
-                .frame(width: 22)
+            Group {
+                if let icon = store.icon(for: app) {
+                    Image(nsImage: icon)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                } else {
+                    Image(systemName: "square.grid.2x2")
+                        .font(.system(size: 14))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(width: 22, height: 22)
             VStack(alignment: .leading, spacing: 1) {
                 Text(app.name)
                     .font(.system(size: 12.5, weight: .medium))

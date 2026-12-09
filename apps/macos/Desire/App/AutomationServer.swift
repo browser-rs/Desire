@@ -759,6 +759,8 @@ final class AutomationServer {
         ep("POST", "/import/run", "Import from a browser profile (bookmarks/history/settings booleans, default all). Password import stays CSV-only.", params: ["path:string", "bookmarks?:bool", "history?:bool", "settings?:bool"], example: "-d '{\"path\":\"…/Default\",\"bookmarks\":true,\"history\":true}'")
         ep("GET", "/webapps", "Installed web apps (App Mode) with id/name/url/shareSession", example: "…/webapps")
         ep("POST", "/webapps/add", "Install a URL as a Web App (no window opened via bridge)", params: ["url:string", "name?:string", "shareSession?:bool"], example: "-d '{\"url\":\"https://example.com\",\"name\":\"Example\"}'")
+        ep("GET", "/webapps/manifest", "Discover and parse the page's web app manifest (name/start_url/scope/display/colors/icons); optional url, defaults to the active tab", params: ["url?:string"], example: "…/webapps/manifest")
+        ep("POST", "/webapps/install", "Install a Web App from its manifest (name/start_url/scope/display/icon); no window opened via bridge", params: ["url?:string", "name?:string", "shareSession?:bool", "addToLaunchpad?:bool"], example: #"-d '{"url":"https://example.com/app"}'"#)
         ep("POST", "/webapps/delete", "Uninstall a Web App by id (clears its isolated data store)", params: ["id:uuid"], example: "-d '{\"id\":\"<uuid>\"}'")
         ep("POST", "/webapps/launcher", "Install or remove the Launchpad launcher .app for a web app (v0.8.95; hermetic instances write under <dataDir>/Launchers)", params: ["id:uuid", "action?:install|remove"], example: "-d '{\"id\":\"<uuid>\",\"action\":\"install\"}'")
         ep("GET", "/webapps/window", "Web app window state: open/url/title/frame (v0.8.96; the app window's webview is registered weakly)", params: ["id:uuid"], example: "…/webapps/window?id=<uuid>")
@@ -3328,6 +3330,11 @@ case ("GET", "/state"):
                 return try Self.json(Self.webApps())
             case ("POST", "/webapps/add"):
                 return try Self.json(Self.addWebApp(body: body))
+            case ("GET", "/webapps/manifest"):
+                return try Self.json(await Self.webAppManifest(
+                    url: Self.string(query, "url") ?? ""))
+            case ("POST", "/webapps/install"):
+                return try Self.json(await Self.installWebAppFromManifest(body: body))
             case ("POST", "/webapps/launcher"):
                 return try Self.json(await Self.webAppLauncher(body: body))
             case ("POST", "/webapps/open"):
@@ -9596,6 +9603,99 @@ case ("GET", "/agent/messages"):
         ["apps": WebAppStore.shared.apps.map(webAppDict)]
     }
 
+    private static func webAppManifest(url rawURL: String) async -> [String: Any] {
+        let pageURL: URL
+        if !rawURL.isEmpty {
+            guard let parsed = URL(string: rawURL),
+                  let scheme = parsed.scheme?.lowercased(),
+                  scheme == "http" || scheme == "https" else {
+                return ["found": false, "error": "url must be http(s)"]
+            }
+            pageURL = parsed
+        } else if let tab = TabSessionCoordinator.shared.activeTabManager?.selectedTab,
+                  let current = URL(string: tab.browser.webView.url?.absoluteString
+                                     ?? tab.urlString) {
+            pageURL = current
+        } else {
+            return ["found": false, "error": "url required (no active page)"]
+        }
+        let webView = TabSessionCoordinator.shared.activeTabManager?.tabs
+            .first(where: { tab in
+                tab.browser.hasLiveWebView
+                    && tab.browser.webView.url?.absoluteString == pageURL.absoluteString
+            })?.browser.webView
+        guard let manifest = await WebAppManifestService.fetch(pageURL: pageURL,
+                                                               webView: webView) else {
+            return ["found": false, "url": pageURL.absoluteString]
+        }
+        var payload: [String: Any] = [
+            "found": true,
+            "url": pageURL.absoluteString,
+            "name": manifest.name,
+            "startURL": manifest.startURL.absoluteString,
+            "scope": manifest.scope.absoluteString,
+            "display": manifest.display,
+            "warnings": manifest.warnings,
+            "icons": manifest.icons.map { $0.url.absoluteString },
+        ]
+        if let value = manifest.shortName { payload["shortName"] = value }
+        if let value = manifest.themeColor { payload["themeColor"] = value }
+        if let value = manifest.backgroundColor { payload["backgroundColor"] = value }
+        if let value = manifest.sourceURL { payload["sourceURL"] = value.absoluteString }
+        if let icon = WebAppManifestCore.bestIcon(manifest.icons) {
+            payload["icon"] = icon.absoluteString
+        }
+        return payload
+    }
+
+    private static func installWebAppFromManifest(body: [String: Any]) async -> [String: Any] {
+        let urlString = Self.string(body, "url") ?? ""
+        let pageURL: URL
+        if !urlString.isEmpty {
+            guard let parsed = URL(string: urlString),
+                  let scheme = parsed.scheme?.lowercased(),
+                  scheme == "http" || scheme == "https" else {
+                return ["error": "invalid url"]
+            }
+            pageURL = parsed
+        } else if let tab = TabSessionCoordinator.shared.activeTabManager?.selectedTab,
+                  let current = URL(string: tab.browser.webView.url?.absoluteString
+                                     ?? tab.urlString) {
+            pageURL = current
+        } else {
+            return ["error": "url required (no active page)"]
+        }
+        let webView = TabSessionCoordinator.shared.activeTabManager?.tabs
+            .first(where: { tab in
+                tab.browser.hasLiveWebView
+                    && tab.browser.webView.url?.absoluteString == pageURL.absoluteString
+            })?.browser.webView
+        guard let manifest = await WebAppManifestService.fetch(pageURL: pageURL,
+                                                               webView: webView) else {
+            return ["error": "no web app manifest found",
+                    "found": false, "url": pageURL.absoluteString]
+        }
+        guard let app = WebAppStore.shared.add(
+            manifest: manifest, pageURL: pageURL,
+            name: Self.string(body, "name"),
+            shareSession: body["shareSession"] as? Bool ?? false) else {
+            return ["error": "could not create web app"]
+        }
+        if body["addToLaunchpad"] as? Bool == true {
+            Task { @MainActor in
+                await WebAppStore.shared.installManifestIcon(for: app.id, manifest: manifest)
+                await WebAppStore.shared.installLauncher(for: app.id)
+            }
+        }
+        return ["ok": true, "app": webAppDict(app), "manifest": [
+            "name": manifest.name,
+            "startURL": manifest.startURL.absoluteString,
+            "scope": manifest.scope.absoluteString,
+            "display": manifest.display,
+            "warnings": manifest.warnings,
+        ]]
+    }
+
     private static func addWebApp(body: [String: Any]) throws -> [String: Any] {
         guard let raw = Self.string(body, "url"),
               let url = URL(string: raw),
@@ -9659,6 +9759,7 @@ case ("GET", "/agent/messages"):
         var row: [String: Any] = ["id": app.id.uuidString,
                                   "name": app.name,
                                   "url": app.startURL,
+                                  "startURL": app.startURL,
                                   "host": app.host,
                                   "shareSession": app.shareSession]
         if let lastURL = app.lastURL { row["lastURL"] = lastURL }
@@ -9669,6 +9770,13 @@ case ("GET", "/agent/messages"):
         row["launcherPath"] = app.launcherPath ?? ""
         row["launcherInstalled"] = WebAppStore.shared.launcherURL(for: app) != nil
         row["open"] = WebAppWindowRegistry.shared.open.contains(app.id)
+        row["manifestName"] = app.manifestName ?? ""
+        row["manifestScope"] = app.manifestScope ?? ""
+        row["manifestDisplay"] = app.manifestDisplay ?? ""
+        row["manifestSourceURL"] = app.manifestSourceURL ?? ""
+        row["themeColor"] = app.themeColor ?? ""
+        row["backgroundColor"] = app.backgroundColor ?? ""
+        row["iconPath"] = app.iconPath ?? ""
         if let frame = app.windowFrame {
             row["windowFrame"] = ["x": frame.x, "y": frame.y,
                                   "w": frame.width, "h": frame.height]

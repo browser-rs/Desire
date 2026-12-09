@@ -9198,6 +9198,55 @@ func testWebAppModel() {
     let decoded = try? JSONDecoder().decode(WebApp.self, from: Data(legacy.utf8))
     check("Web App：旧文件缺 lastURL 解码 nil",
           decoded != nil && decoded?.lastURL == nil && decoded?.lastVisitedAt == nil)
+
+    let manifestJSON = #"""
+    {"name":{"en":"Example App","zh-Hans":"示例"},"short_name":"Ex",
+     "start_url":"./start?x=1","scope":"./","display":"standalone",
+     "theme_color":"#abc","background_color":"#11223344",
+     "icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},
+              {"src":"/icon-512.png","sizes":"512x512","type":"image/png","purpose":"any"},
+              {"src":"mono.png","sizes":"512x512","type":"image/png","purpose":"monochrome"}]}
+    """#
+    let pageURL = URL(string: "https://example.com/app/")!
+    let manifest = WebAppManifestCore.parse(data: Data(manifestJSON.utf8), pageURL: pageURL)
+    check("PWA：解析名称/start_url/scope/display",
+          manifest?.name == "Example App" && manifest?.shortName == "Ex"
+            && manifest?.startURL.absoluteString == "https://example.com/app/start?x=1"
+            && manifest?.scope.absoluteString == "https://example.com/app/"
+            && manifest?.display == "standalone")
+    check("PWA：颜色规范化",
+          manifest?.themeColor == "#AABBCC" && manifest?.backgroundColor == "#11223344")
+    check("PWA：图标选择跳过 monochrome",
+          WebAppManifestCore.bestIcon(manifest?.icons ?? [])?.absoluteString
+            == "https://example.com/icon-512.png")
+    let crossOrigin = #"{"name":"Evil","start_url":"https://evil.test/x"}"#
+    check("PWA：跨源 start_url 拒绝",
+          WebAppManifestCore.parse(data: Data(crossOrigin.utf8), pageURL: pageURL) == nil)
+    let outsideScope = #"{"name":"X","start_url":"/app/start","scope":"/other/"}"#
+    check("PWA：start_url 不在 scope 拒绝",
+          WebAppManifestCore.parse(data: Data(outsideScope.utf8), pageURL: pageURL) == nil)
+    let fallback = #"{"name":"","display":"weird"}"#
+    let fallbackManifest = WebAppManifestCore.parse(
+        data: Data(fallback.utf8), pageURL: pageURL)
+    check("PWA：空名回退 host / 未知 display 回退 browser",
+          fallbackManifest?.name == "example.com"
+            && fallbackManifest?.display == "browser"
+            && fallbackManifest?.startURL == pageURL)
+    check("PWA：无图标警告", fallbackManifest?.warnings.contains {
+        $0.contains("no usable icons")
+    } == true)
+
+    guard let manifest, let pwa = WebApp.make(
+        manifest: manifest, pageURL: pageURL, name: nil, shareSession: false) else {
+        check("PWA：WebApp 快照", false)
+        return
+    }
+    check("PWA：WebApp 快照字段",
+          pwa.name == "Example App" && pwa.manifestScope == "https://example.com/app/"
+            && pwa.manifestDisplay == "standalone" && pwa.themeColor == "#AABBCC")
+    check("PWA：scope 内可恢复",
+          pwa.isInScope(URL(string: "https://example.com/app/thread/1")!)
+            && !pwa.isInScope(URL(string: "https://example.com/other")!))
 }
 testWebAppModel()
 

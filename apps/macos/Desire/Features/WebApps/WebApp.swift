@@ -21,15 +21,35 @@ nonisolated struct WebApp: Identifiable, Codable, Equatable {
     var launcherPath: String? = nil
     /// 窗口大小与位置（v0.8.96 件 2）：按应用记，重开恢复；旧文件缺键 = nil。
     var windowFrame: WebAppWindowFrame? = nil
+    /// PWA manifest 快照（v0.9.9 ①-1）：安装时定格，旧文件缺键 = nil。
+    var manifestName: String? = nil
+    var manifestScope: String? = nil
+    var manifestDisplay: String? = nil
+    var manifestSourceURL: String? = nil
+    var themeColor: String? = nil
+    var backgroundColor: String? = nil
+    /// manifest 图标缓存（PNG 路径）；失败回退 favicon。
+    var iconPath: String? = nil
 
-    /// 恢复地址：只接受**本应用域名（含子域）**的页面——登录跳到第三方
-    /// OAuth 页时不要把窗口恢复到那个一次性地址。
+    /// 恢复地址：有 manifest scope 时按 scope（同源 + 路径）校验；否则按
+    /// 本应用域名（含子域）——登录跳到第三方 OAuth 页时不要把窗口恢复到
+    /// 那个一次性地址。
     var resumeURL: String? {
-        guard let raw = lastURL, let url = URL(string: raw),
-              let lastHost = url.host?.lowercased(), !lastHost.isEmpty else { return nil }
-        let scope = host.lowercased()
-        guard lastHost == scope || lastHost.hasSuffix("." + scope) else { return nil }
+        guard let raw = lastURL, let url = URL(string: raw) else { return nil }
+        guard isInScope(url) else { return nil }
         return raw
+    }
+
+    /// 页面是否属于本 Web App（用于 lastURL/同站导航）。
+    func isInScope(_ url: URL) -> Bool {
+        if let rawScope = manifestScope,
+           let scope = URL(string: rawScope) {
+            return WebAppManifestCore.isSameOrigin(url, scope)
+                && WebAppManifestCore.path(scope: scope, contains: url)
+        }
+        guard let lastHost = url.host?.lowercased(), !lastHost.isEmpty else { return false }
+        let scope = host.lowercased()
+        return lastHost == scope || lastHost.hasSuffix("." + scope)
     }
 
     static func make(url: URL, name: String?, shareSession: Bool) -> WebApp? {
@@ -43,6 +63,29 @@ nonisolated struct WebApp: Identifiable, Codable, Equatable {
                       host: host,
                       shareSession: shareSession,
                       createdAt: Date())
+    }
+
+    /// 从 manifest 快照安装：start_url/scope/display/颜色/图标都来自 manifest；
+    /// name 仍允许用户覆盖。
+    static func make(manifest: WebAppManifestCore.Manifest,
+                     pageURL: URL,
+                     name: String?,
+                     shareSession: Bool) -> WebApp? {
+        guard let host = manifest.startURL.host, !host.isEmpty else { return nil }
+        let trimmed = (name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return WebApp(id: UUID(),
+                      name: trimmed.isEmpty ? manifest.name : trimmed,
+                      startURL: manifest.startURL.absoluteString,
+                      host: host,
+                      shareSession: shareSession,
+                      createdAt: Date(),
+                      manifestName: manifest.name,
+                      manifestScope: manifest.scope.absoluteString,
+                      manifestDisplay: manifest.display,
+                      manifestSourceURL: manifest.sourceURL?.absoluteString,
+                      themeColor: manifest.themeColor,
+                      backgroundColor: manifest.backgroundColor,
+                      iconPath: nil)
     }
 }
 

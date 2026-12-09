@@ -31,6 +31,8 @@ struct WebAppWindowView: View {
                 )
             }
             .frame(minWidth: 520, minHeight: 380)
+            .background(app.backgroundColor.map { Color(hex: $0) }
+                        ?? Color(nsColor: .windowBackgroundColor))
             .navigationTitle(app.name)
             .overlay {
                 if let warning = windows.warning(for: appID) {
@@ -296,9 +298,7 @@ private struct WebAppWebView: NSViewRepresentable {
 
         /// 与应用域名（含子域）同站？
         private func isSameSite(_ url: URL) -> Bool {
-            guard let host = url.host?.lowercased(), !host.isEmpty else { return false }
-            let scope = parent.app.host.lowercased()
-            return host == scope || host.hasSuffix("." + scope)
+            parent.app.isInScope(url)
         }
 
         // MARK: - 钓鱼防护（v0.8.96 件 2）

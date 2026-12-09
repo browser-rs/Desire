@@ -296,7 +296,8 @@ struct Toolbar: View {
         }
         .sheet(isPresented: $showWebAppInstall) {
             if let url = tab.browser.webView.url {
-                WebAppInstallSheet(url: url, suggestedName: tab.browser.pageTitle)
+                WebAppInstallSheet(url: url, suggestedName: tab.browser.pageTitle,
+                                   webView: tab.browser.webView)
             }
         }
         .alert(String(localized: "Open All in Tabs?"), isPresented: Binding(

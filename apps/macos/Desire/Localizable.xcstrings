@@ -136978,6 +136978,75 @@
           }
         }
       }
+    },
+    "Reading the site manifest…":{
+      "comment":"Web app manifest loading",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Reading the site manifest…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"正在读取站点 manifest…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"正在讀取網站 manifest…"
+          }
+        }
+      }
+    },
+    "No manifest found — installing by URL":{
+      "comment":"Web app manifest missing fallback",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"No manifest found — installing by URL"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"未找到 manifest——按 URL 安装"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"找不到 manifest——依 URL 安裝"
+          }
+        }
+      }
+    },
+    "Manifest found · %@":{
+      "comment":"Web app manifest found, with display mode",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Manifest found · %@"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已找到 manifest · %@"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已找到 manifest · %@"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

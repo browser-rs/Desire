@@ -1199,6 +1199,15 @@
           "tests/launch-health-e2e.py"
         ]
       ]
+    },
+    "webapp-manifest": {
+      "what": "PWA manifest 安装（v0.9.9 ①-1）：发现/解析 start_url/scope/display/图标 → 安装 → 独立窗口加载 start_url；无 manifest 明确回退",
+      "checks": [
+        [
+          "python3",
+          "tests/webapp-manifest-e2e.py"
+        ]
+      ]
     }
   }
 }

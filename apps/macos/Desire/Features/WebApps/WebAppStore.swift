@@ -1,6 +1,8 @@
+import AppKit
 import Combine
 import Foundation
 import WebKit
+import os
 
 /// Web Apps 列表 + 每个应用的独立数据仓（v0.8.0）。
 ///
@@ -32,9 +34,99 @@ final class WebAppStore: ObservableObject {
         return app
     }
 
+    /// PWA manifest 安装：start_url/scope/display/颜色先入表，图标异步下载
+    /// （失败回退 favicon，不影响安装）。同 startURL 的旧应用更新 manifest 快照。
+    @discardableResult
+    func add(manifest: WebAppManifestCore.Manifest, pageURL: URL,
+             name: String?, shareSession: Bool) -> WebApp? {
+        guard let app = WebApp.make(manifest: manifest, pageURL: pageURL,
+                                    name: name, shareSession: shareSession) else {
+            return nil
+        }
+        if let index = apps.firstIndex(where: { $0.startURL == app.startURL }) {
+            let previousShare = apps[index].shareSession
+            apps[index].name = app.name
+            apps[index].host = app.host
+            apps[index].shareSession = shareSession
+            apps[index].manifestName = app.manifestName
+            apps[index].manifestScope = app.manifestScope
+            apps[index].manifestDisplay = app.manifestDisplay
+            apps[index].manifestSourceURL = app.manifestSourceURL
+            apps[index].themeColor = app.themeColor
+            apps[index].backgroundColor = app.backgroundColor
+            if previousShare != shareSession {
+                apps[index].iconPath = nil
+                dataStores.removeValue(forKey: app.id)
+            }
+            save()
+            Task { await self.installManifestIcon(for: apps[index].id,
+                                                  manifest: manifest) }
+            return apps[index]
+        }
+        apps.append(app)
+        save()
+        Task { await self.installManifestIcon(for: app.id, manifest: manifest) }
+        return app
+    }
+
+    /// 下载 manifest 最佳图标并转 PNG；坏图/超时静默回退 favicon。
+    func installManifestIcon(for appID: UUID, manifest: WebAppManifestCore.Manifest) async {
+        guard let iconURL = WebAppManifestCore.bestIcon(manifest.icons) else {
+            Log.app.info("webapp manifest icon: no usable icon")
+            return
+        }
+        guard let data = await WebAppManifestService.fetchIcon(iconURL) else {
+            Log.app.error("webapp manifest icon fetch failed: \(iconURL.absoluteString, privacy: .public)")
+            return
+        }
+        // 已经是 PNG 就原样落盘（避免 1x1/特殊色彩类型的重编码失败）；
+        // 其它格式再转 PNG。
+        let png: Data
+        if data.starts(with: [0x89, 0x50, 0x4E, 0x47]) {
+            png = data
+        } else {
+            let bitmap: NSBitmapImageRep?
+            if let direct = NSBitmapImageRep(data: data) {
+                bitmap = direct
+            } else if let image = WebAppManifestService.image(from: data),
+                      let tiff = image.tiffRepresentation {
+                bitmap = NSBitmapImageRep(data: tiff)
+            } else {
+                bitmap = nil
+            }
+            guard let bitmap,
+                  let encoded = bitmap.representation(using: .png, properties: [:]) else {
+                Log.app.error("webapp manifest icon decode failed: \(iconURL.absoluteString, privacy: .public)")
+                return
+            }
+            png = encoded
+        }
+        let folder = StorageRoot.directory.appendingPathComponent("WebApps/icons", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let path = folder.appendingPathComponent("\(appID.uuidString).png")
+        do {
+            try png.write(to: path, options: .atomic)
+        } catch {
+            Log.app.error("webapp manifest icon write failed: \(error.localizedDescription, privacy: .public)")
+            return
+        }
+        guard let index = apps.firstIndex(where: { $0.id == appID }) else { return }
+        apps[index].iconPath = path.path
+        save()
+    }
+
+    func icon(for app: WebApp) -> NSImage? {
+        guard let path = app.iconPath,
+              let image = NSImage(contentsOfFile: path) else { return nil }
+        return image
+    }
+
     func remove(_ app: WebApp) {
         if let path = app.launcherPath {
             WebAppLauncherInstaller.remove(at: URL(fileURLWithPath: path))
+        }
+        if let iconPath = app.iconPath {
+            try? FileManager.default.removeItem(atPath: iconPath)
         }
         apps.removeAll { $0.id == app.id }
         save()
@@ -64,9 +156,7 @@ final class WebAppStore: ObservableObject {
     func recordVisit(id: UUID, url: String?) {
         guard let url, !url.isEmpty,
               let idx = apps.firstIndex(where: { $0.id == id }) else { return }
-        guard let host = URL(string: url)?.host?.lowercased(), !host.isEmpty else { return }
-        let scope = apps[idx].host.lowercased()
-        guard host == scope || host.hasSuffix("." + scope) else { return }
+        guard let page = URL(string: url), apps[idx].isInScope(page) else { return }
         apps[idx].lastVisitedAt = Date()
         if apps[idx].lastURL != url { apps[idx].lastURL = url }
         save()
@@ -114,7 +204,12 @@ final class WebAppStore: ObservableObject {
         guard let snapshot = apps.first(where: { $0.id == appID }) else { return nil }
         let root = launcherRoot
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        let icon = await FaviconStore.shared.favicon(for: snapshot.startURL)
+        let icon: NSImage?
+        if let manifestIcon = self.icon(for: snapshot) {
+            icon = manifestIcon
+        } else {
+            icon = await FaviconStore.shared.favicon(for: snapshot.startURL)
+        }
         guard let bundle = WebAppLauncherInstaller.install(
             app: snapshot, name: name ?? snapshot.name, root: root, icon: icon,
             replacing: snapshot.launcherPath.map { URL(fileURLWithPath: $0) }) else { return nil }
@@ -147,7 +242,12 @@ final class WebAppStore: ObservableObject {
                 }
                 continue
             }
-            let icon = await FaviconStore.shared.favicon(for: snapshot.startURL)
+            let icon: NSImage?
+            if let manifestIcon = self.icon(for: snapshot) {
+                icon = manifestIcon
+            } else {
+                icon = await FaviconStore.shared.favicon(for: snapshot.startURL)
+            }
             let name = old.deletingPathExtension().lastPathComponent
             if let bundle = WebAppLauncherInstaller.install(
                 app: snapshot, name: name, root: launcherRoot, icon: icon, replacing: old) {

@@ -2890,6 +2890,19 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
 
 ## v0.9.8 增补（2026-12-09）
 
+- **xlsx 数字格式只做显示（⑦-1）**：`SpreadsheetNumberFormatCore` 读
+  `xl/styles.xml` 的 `numFmts` + `cellXfs`，单元格 `s=` 是 **cellXfs 下标**，
+  必须先映射成 `numFmtId` 再格式化（直接当 numFmtId 会整列错位，实测把日期显示成
+  45678）。1900 日期系统 serial 60 是 Excel 虚构的 1900-02-29：基日取 2/28、偏移
+  从 60 起算再强制 day=29；1904 系统从 1904-01-01 起。未知/坏格式与 `@` 一律
+  回退原文，绝不报错；`General`/无格式不产生 `displayRows`。原始 `Sheet.rows`、
+  编辑预填、保存写回全部保持原值；查看器只把 `displayRows` 用于非编辑态，编辑后
+  该格显示原始输入、undo/redo 会清掉该表显示缓存（避免旧格式化值残留）。Agent
+  `readSpreadsheet` 的 Markdown 现在用 display 值；xlsx 优先本地 Reader 以获得
+  格式（xlsb/xls/ods 仍走 Rust calamine，无格式）。桥 `GET /spreadsheet` 返回
+  `rows`/`displayRows`/`hasDisplay`/`date1904`；「超过 1M 格不展开显示行」是内存
+  护栏，别在大表路径上绕过。定向：`bash tests/run-targeted.sh --no-activate
+  spreadsheet-format`（9 项）；写回回归 27/27。
 - **ImagePro 文字预设只存样式（⑥-1）**：`ImageTextPreset` 不含文字/锚点/图层
   id/路径附着；`ImageTextPresetCore.make/applying` 只碰样式字段，`applyTextPreset`
   总是先更新会话默认（下一段文字），再按显式 `layer` 或当前活动文字层改写

@@ -28,8 +28,14 @@ final class WindowBrowsingContext: ObservableObject {
         let resolvedWindowID = windowID ?? UUID()
         self.windowID = resolvedWindowID
         self.isGuest = WindowRoleRegistry.shared.consumeGuestWindow(resolvedWindowID)
-        Log.app.info("window context init guest=\(self.isGuest, privacy: .public) id=\(resolvedWindowID.uuidString, privacy: .public)")
-        let resolvedProfileID = isGuest ? nil : (profileID ?? ProfileStore.shared.activeProfileID)
+        let pendingProfile = isGuest ? nil : WindowRoleRegistry.shared.consumePendingProfile()
+        let pendingProfileID: UUID?
+        switch pendingProfile {
+        case .profile(let id): pendingProfileID = id
+        case .defaultProfile: pendingProfileID = nil
+        case nil: pendingProfileID = profileID ?? ProfileStore.shared.activeProfileID
+        }
+        let resolvedProfileID = isGuest ? nil : pendingProfileID
         self.profileID = resolvedProfileID
         let manager = TabManager()
         manager.profileID = resolvedProfileID

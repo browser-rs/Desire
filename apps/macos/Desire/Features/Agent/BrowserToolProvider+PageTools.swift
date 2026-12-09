@@ -667,6 +667,21 @@ extension BrowserToolProvider {
         case "newTab":
             let url = args["url"] as? String
             let jsEnabled = surface.settings.isJavaScriptEnabled
+            var profileTarget: ProfileTargetCore.Target?
+            if let rawProfile = args["profile"] as? String, !rawProfile.isEmpty {
+                switch ProfileTargetCore.resolve(rawProfile, entries: Self.profileTargetEntries()) {
+                case .failure(let message): return Self.fail(message)
+                case .target(let target): profileTarget = target
+                }
+                if let containerName = args["container"] as? String, !containerName.isEmpty {
+                    return Self.fail("profile and container cannot be combined")
+                }
+                let targetID = profileTarget.flatMap(ProfileTargetCore.id(of:))
+                if targetID != surface.tabManager?.profileID {
+                    return await openWindow(profileID: targetID, url: url,
+                                            surface: surface, reason: "profile")
+                }
+            }
             var containerID: UUID?
             var containerNote = ""
             if let containerName = args["container"] as? String, !containerName.isEmpty {
@@ -700,6 +715,36 @@ extension BrowserToolProvider {
             let containers = ContainerStore.shared.containers
             guard !containers.isEmpty else { return Self.fail("No containers configured") }
             return containers.map { "\($0.name) (\($0.colorName))" }.joined(separator: "\n")
+
+        case "listProfiles":
+            let active = surface.tabManager?.profileID
+            let rows = Self.profileTargetEntries().map { entry -> String in
+                let marker = entry.id == active ? " [active in this window]" : ""
+                return "\(entry.name) (\(entry.id.uuidString))\(marker)"
+            }
+            let defaultMarker = active == nil ? " [active in this window]" : ""
+            return (["Default" + defaultMarker] + rows).joined(separator: "\n")
+
+        case "switchProfile":
+            guard let rawProfile = args["profile"] as? String, !rawProfile.isEmpty else {
+                return Self.fail("switchProfile needs profile")
+            }
+            let target: ProfileTargetCore.Target
+            switch ProfileTargetCore.resolve(rawProfile, entries: Self.profileTargetEntries()) {
+            case .failure(let message): return Self.fail(message)
+            case .target(let resolved): target = resolved
+            }
+            let targetID = ProfileTargetCore.id(of: target)
+            NotificationCenter.default.post(name: .desireSwitchProfile, object: nil,
+                                            userInfo: [
+                                                "session": surface.tabManager?.sessionKey ?? "",
+                                                "profile": targetID?.uuidString ?? "default",
+                                            ])
+            surface.tabManager?.profileID = targetID
+            surface.tabManager?.profileDataStore = ProfileStore.shared.dataStore(for: targetID)
+            AppState.live?.applyProfile(targetID)
+            let key = surface.tabManager?.sessionKey ?? ""
+            return "Switched this window to \(ProfileTargetCore.name(of: target)) (session \(key))"
 
         case "closeTab":
             if let index = args["index"] as? Int, index >= 0, index < (surface.tabManager?.tabs.count ?? 0) {
@@ -1041,6 +1086,21 @@ extension BrowserToolProvider {
             // 注册（注册点在 TabManager.init）后在其中开标签。
             NSApp.activate(ignoringOtherApps: true)
             let beforeManagers = Set(TabSessionCoordinator.shared.liveManagers().map(ObjectIdentifier.init))
+            // v0.9.9 ②-1：目标档案先 stage，窗口 context init 消费（显式
+            // Default 也要 stage，否则会继承当前活动档）。
+            var targetProfileID: UUID?
+            var hasProfileArg = false
+            if let rawProfile = args["profile"] as? String, !rawProfile.isEmpty {
+                switch ProfileTargetCore.resolve(rawProfile, entries: Self.profileTargetEntries()) {
+                case .failure(let message): return Self.fail(message)
+                case .target(let target):
+                    targetProfileID = ProfileTargetCore.id(of: target)
+                    hasProfileArg = true
+                }
+            }
+            if hasProfileArg {
+                WindowRoleRegistry.shared.stageProfile(targetProfileID)
+            }
             // 走 NotificationCenter + **按会话点名**，不走 CommandBus：后者有
             // key-window 守卫，应用在后台时（keyWindow 为空）命令会被所有窗口
             // 丢掉——实测后台调 newWindow 3/3 失败（即使先 activate 也来不及）。
@@ -1064,6 +1124,10 @@ extension BrowserToolProvider {
             }
             guard let freshManager else {
                 return Self.fail("Couldn't open a new window (the command goes to the key window — focus a Desire browser window and retry)")
+            }
+            if hasProfileArg, freshManager.profileID != targetProfileID {
+                freshManager.profileID = targetProfileID
+                freshManager.profileDataStore = ProfileStore.shared.dataStore(for: targetProfileID)
             }
             if let windowURL = args["url"] as? String, !windowURL.isEmpty {
                 freshManager.addTab(url: windowURL,
@@ -2315,8 +2379,70 @@ extension BrowserToolProvider {
         }
         return cleaned
     }
+    // MARK: - Profile-targeted windows (v0.9.9 ②-1)
+
+    static func profileTargetEntries() -> [ProfileTargetCore.Entry] {
+        ProfileStore.shared.profiles.map {
+            ProfileTargetCore.Entry(id: $0.id, name: $0.name)
+        }
+    }
+
+    /// 打开一个指定档案的新窗口（newTab 跨档案复用同一路径）。先 stage
+    /// pending profile，再按会话点名发 openWindow 通知；窗口 context init 消费。
+    private func openWindow(profileID: UUID?,
+                            url: String?,
+                            surface: any BrowserToolSurface,
+                            reason: String) async -> String {
+        NSApp.activate(ignoringOtherApps: true)
+        WindowRoleRegistry.shared.stageProfile(profileID)
+        let beforeManagers = Set(TabSessionCoordinator.shared.liveManagers().map(ObjectIdentifier.init))
+        let windowsBefore = Set(NSApp.windows.map(ObjectIdentifier.init))
+        var request: [String: Any] = [:]
+        if let owner = ownerSession,
+           let entryID = AgentScheduler.shared.liveSessions()
+               .first(where: { $0.store === owner })?.id.uuidString {
+            request["session"] = entryID
+        }
+        NotificationCenter.default.post(name: .desireOpenNewWindow, object: nil,
+                                        userInfo: request.isEmpty ? nil : request)
+        var freshManager: TabManager?
+        for _ in 0..<26 {
+            try? await Task.sleep(for: .milliseconds(150))
+            if let fresh = TabSessionCoordinator.shared.liveManagers()
+                .first(where: { !beforeManagers.contains(ObjectIdentifier($0)) }) {
+                freshManager = fresh
+                break
+            }
+        }
+        guard let freshManager else {
+            return Self.fail("Couldn't open a profile window (focus a Desire browser window and retry)")
+        }
+        if freshManager.profileID != profileID {
+            freshManager.profileID = profileID
+            freshManager.profileDataStore = ProfileStore.shared.dataStore(for: profileID)
+        }
+        if let url, !url.isEmpty {
+            freshManager.addTab(url: url,
+                                javaScriptEnabled: surface.settings.isJavaScriptEnabled,
+                                contentBlocker: surface.contentBlocker,
+                                videoAdBlocker: surface.videoAdBlocker)
+        }
+        for _ in 0..<13 {
+            try? await Task.sleep(for: .milliseconds(150))
+            if let window = NSApp.windows.first(where: { !windowsBefore.contains(ObjectIdentifier($0)) }) {
+                window.makeKeyAndOrderFront(nil)
+                break
+            }
+        }
+        let name = profileID.flatMap { ProfileStore.shared.profile(for: $0)?.name } ?? "Default"
+        let suffix = url.map { " with \($0)" } ?? ""
+        return "Opened a new window in profile \(name)\(suffix) [\(reason)]"
+    }
 }
 
+extension Notification.Name {
+    static let desireSwitchProfile = Notification.Name("desire.switchProfile")
+}
 
 extension Notification.Name {
     /// 新窗口请求（v26）：由 newWindow 工具发出、按会话点名（userInfo["session"]）

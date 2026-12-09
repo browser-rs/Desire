@@ -1217,6 +1217,15 @@
           "tests/guest-window-e2e.py"
         ]
       ]
+    },
+    "profile-target": {
+      "what": "Agent 档案定向（v0.9.9 ②-1）：listProfiles/newTab profile/newWindow profile/switchProfile；原窗口档案不被改",
+      "checks": [
+        [
+          "python3",
+          "tests/profile-target-e2e.py"
+        ]
+      ]
     }
   }
 }

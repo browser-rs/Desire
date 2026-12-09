@@ -606,6 +606,16 @@ struct ContentView: View {
                   wanted == mine else { return }
             hostingWindow?.close()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .desireSwitchProfile)) { note in
+            guard let session = note.userInfo?["session"] as? String,
+                  session == tabManager.sessionKey,
+                  let raw = note.userInfo?["profile"] as? String else { return }
+            let target: UUID? = raw == "default" ? nil
+                : UUID(uuidString: raw).flatMap { id in
+                    ProfileStore.shared.profiles.contains(where: { $0.id == id }) ? id : nil
+                }
+            switchProfile(to: target)
+        }
         .onReceive(NotificationCenter.default.publisher(for: .desireOpenGuestWindow)) { _ in
             // 只有一个窗口认领：活动 manager 所属的窗口（桥/后台没有 key
             // window 时仍能开）。菜单命令走 CommandBus 的 key 守卫，独立。

@@ -9249,6 +9249,35 @@ func testWebAppModel() {
             && !pwa.isInScope(URL(string: "https://example.com/other")!))
 }
 testWebAppModel()
+testProfileTargetCore()
+
+func testProfileTargetCore() {
+    let workID = UUID()
+    let personalID = UUID()
+    let entries = [
+        ProfileTargetCore.Entry(id: workID, name: "Work"),
+        ProfileTargetCore.Entry(id: personalID, name: "Personal"),
+    ]
+    check("档案定向：名字大小写不敏感",
+          ProfileTargetCore.resolve("work", entries: entries)
+            == .target(.profile(entries[0])))
+    check("档案定向：UUID 解析",
+          ProfileTargetCore.resolve(workID.uuidString, entries: entries)
+            == .target(.profile(entries[0])))
+    check("档案定向：Default 显式",
+          ProfileTargetCore.resolve("Default", entries: entries) == .target(.defaultProfile))
+    if case .failure(let message) = ProfileTargetCore.resolve("Nope", entries: entries) {
+        check("档案定向：未知档案列出可用项",
+              message.contains("Nope") && message.contains("Work") && message.contains("Personal"))
+    } else {
+        check("档案定向：未知档案列出可用项", false)
+    }
+    check("档案定向：缺省失败",
+          ProfileTargetCore.resolve(nil, entries: entries) != .target(.defaultProfile))
+    check("档案定向：id/name 辅助",
+          ProfileTargetCore.id(of: .profile(entries[1])) == personalID
+            && ProfileTargetCore.name(of: .defaultProfile) == "Default")
+}
 
 func testHistoryContentSearch() {
     let cn = HistoryContentRecord(url: "https://cn.test", title: "校园",

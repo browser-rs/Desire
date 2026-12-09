@@ -130,6 +130,7 @@ listNotes
 listPageVideos
 listPageWatches
 listPlugins
+listProfiles
 listQuickDials
 listReadingList
 listRecentFiles
@@ -289,6 +290,7 @@ straightenImage
 subscribeFeed
 summarizeReadingList
 summarizeTabs
+switchProfile
 switchTab
 syncNow
 syncStatus

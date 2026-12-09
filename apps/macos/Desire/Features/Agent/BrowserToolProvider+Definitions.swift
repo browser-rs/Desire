@@ -998,15 +998,26 @@ extension BrowserToolProvider {
 
             // --- Tab management ---
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
-                name: "newTab", description: "Open a new tab, optionally navigated to a URL and optionally inside a named container (isolated cookies — see listContainers)",
+                name: "newTab", description: "Open a new tab, optionally navigated to a URL and optionally inside a named container (isolated cookies — see listContainers) or a named browsing profile (see listProfiles). A different profile opens a new window instead of mixing data stores in this window.",
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "url": AgentJSONSchemaValue(type: "string", description: "URL to load in the new tab (optional)"),
                     "container": AgentJSONSchemaValue(type: "string", description: "Container name for isolated cookies (optional, see listContainers)"),
+                    "profile": AgentJSONSchemaValue(type: "string", description: "Browsing profile name/id (optional; see listProfiles). Different from the current window opens a new window."),
                 ])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "listContainers", description: "List tab containers (isolated cookie/session profiles) usable as the newTab container argument",
                 parameters: AgentJSONSchema(type: "object", properties: [:])
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "listProfiles", description: "List browsing profiles (Work/Personal/…) with id, name and which one is active in this window. Profiles isolate cookies/history/bookmarks; use profile with newTab/newWindow/switchProfile.",
+                parameters: AgentJSONSchema(type: "object", properties: [:])
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "switchProfile", description: "Switch THIS window's browsing profile (new tabs use the profile's isolated data store). Existing tabs are not retroactively changed. Use 'Default' for the default profile.",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "profile": AgentJSONSchemaValue(type: "string", description: "Profile name/id, or 'Default'"),
+                ], required: ["profile"])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "closeTab", description: "Close the current or specified tab by index (0-based)",
@@ -1111,9 +1122,10 @@ extension BrowserToolProvider {
                 ], required: ["on"])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
-                name: "newWindow", description: "Open a new browser window, optionally loading a URL in it. Use listWindows to see existing windows.",
+                name: "newWindow", description: "Open a new browser window, optionally loading a URL and using a named browsing profile (isolated cookies/history). Use listWindows/listProfiles.",
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "url": AgentJSONSchemaValue(type: "string", description: "URL to load in the new window (optional)"),
+                    "profile": AgentJSONSchemaValue(type: "string", description: "Browsing profile name/id (optional; 'Default' for the default profile)"),
                 ])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(

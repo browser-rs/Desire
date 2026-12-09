@@ -6566,6 +6566,8 @@ case ("GET", "/agent/messages"):
                 "selected": manager.selectedIndex,
                 "url": selected?.browser.webView.url?.absoluteString ?? selected?.urlString ?? "",
                 "containerId": selected?.containerID?.uuidString ?? "",
+                "profileId": manager.profileID?.uuidString ?? "",
+                "profileName": ProfileStore.shared.profile(for: manager.profileID)?.name ?? "Default",
                 "title": windowTitle,
                 "isKey": isKey,
                 "windowNumber": hostWindow?.windowNumber ?? 0,

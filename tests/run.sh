@@ -169,6 +169,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/ContextPack.swift
   apps/macos/Desire/Features/Agent/ContextPackCore.swift
   apps/macos/Desire/Features/Jobs/JobResumeCore.swift
+  apps/macos/Desire/Features/Profile/ProfileTargetCore.swift
   apps/macos/Desire/Features/Settings/ResidentModeCore.swift
   apps/macos/Desire/App/LaunchHealthCore.swift
   apps/macos/Desire/Features/Notifications/WebNotificationCore.swift

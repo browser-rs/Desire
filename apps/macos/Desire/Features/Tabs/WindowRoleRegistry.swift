@@ -45,6 +45,12 @@ final class WindowRoleRegistry: ObservableObject {
     /// 内存标记，不写 `window-roles`。
     private var pendingGuestWindow: UUID?
     private var guestSessions: Set<String> = []
+    /// 新窗口的目标档案（v0.9.9 ②-1）：nil = 未指定；default = 显式 Default。
+    enum PendingProfile {
+        case defaultProfile
+        case profile(UUID)
+    }
+    private var pendingProfile: PendingProfile?
 
     private init() {
         if let loaded = DiskStore.load([WindowRoleRecord].self, key: Self.storeKey) {
@@ -76,6 +82,17 @@ final class WindowRoleRegistry: ObservableObject {
 
     func noteGuestSession(_ sessionKey: String) {
         guestSessions.insert(sessionKey)
+    }
+
+    // MARK: - 新窗口目标档案（v0.9.9 ②-1）
+
+    func stageProfile(_ profileID: UUID?) {
+        pendingProfile = profileID.map(PendingProfile.profile) ?? .defaultProfile
+    }
+
+    func consumePendingProfile() -> PendingProfile? {
+        defer { pendingProfile = nil }
+        return pendingProfile
     }
 
     func forgetGuestSession(_ sessionKey: String?) {

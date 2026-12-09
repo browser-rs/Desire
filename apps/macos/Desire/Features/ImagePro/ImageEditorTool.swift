@@ -252,6 +252,10 @@ nonisolated struct ImageEditorLayer: Identifiable, Equatable, Sendable {
     /// 填充不透明度（v0.8.85 批 2）：只作用于**内容**（样式之前），与
     /// opacity（整层）分离。
     var fillOpacity: Double = 1
+    /// 剪贴蒙版（v0.9.6 件 ⑥）：true = 用同组下一个可见像素层（基底）的 alpha
+    /// 作为蒙版；基底本身照常显示。Optional 保证旧工程/旧文档缺键解码安全。
+    var clipsToLayerBelow: Bool? = nil
+    var isClipped: Bool { clipsToLayerBelow == true }
 }
 
 

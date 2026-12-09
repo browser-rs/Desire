@@ -49,6 +49,8 @@ nonisolated struct ImageEditorProjectManifest: Codable, Equatable, Sendable {
         var filter: String?
         var proFilter: ImageProFilter?
         var style: ImageLayerStyle?
+        /// 剪贴蒙版（v0.9.6 件 ⑥）：true = 用同组下方可见像素层的 alpha。
+        var clipsToLayerBelow: Bool? = nil
         /// 该层是否有像素文件（调整图层没有）。
         var hasBitmap: Bool = true
     }
@@ -158,6 +160,7 @@ nonisolated extension ImageEditorProjectManifest.LayerRecord {
             ImageProFilter.self, forKey: AnyCodingKey("proFilter"))) ?? nil
         style = (try? raw.decodeIfPresent(
             ImageLayerStyle.self, forKey: AnyCodingKey("style"))) ?? nil
+        clipsToLayerBelow = bool("clipsToLayerBelow", false) ? true : nil
         hasBitmap = bool("hasBitmap", !isAdjustment)
     }
 }

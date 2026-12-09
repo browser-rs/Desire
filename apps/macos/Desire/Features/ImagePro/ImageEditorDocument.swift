@@ -583,11 +583,13 @@ final class ImageEditorDocument: ObservableObject {
                 ImageFilterPreset.allCases.first { $0.rawValue == raw } }
             layer.proFilter = record.proFilter
             layer.style = record.style
+            layer.clipsToLayerBelow = record.clipsToLayerBelow == true ? true : nil
             return layer
         }
         self.bitmaps = bitmaps
         self.masks = masks
         self.groups = groups
+        releaseOrphanedClipping()
         activeLayerID = manifest.activeLayerID
         selection = ImageEditorSelection()
         undoStack.removeAll()
@@ -762,6 +764,7 @@ final class ImageEditorDocument: ObservableObject {
         }
         let next = min(index, layers.count - 1)
         activeLayerID = layers[max(0, next)].id
+        releaseOrphanedClipping()
         compositeCache = nil
         commit()
     }
@@ -1012,6 +1015,7 @@ final class ImageEditorDocument: ObservableObject {
         guard layers.indices.contains(target) else { return }
         pushHistory(up ? "Raise Layer" : "Lower Layer")
         layers.swapAt(index, target)
+        releaseOrphanedClipping()
         compositeCache = nil
         commit()
     }
@@ -1035,6 +1039,7 @@ final class ImageEditorDocument: ObservableObject {
         guard newOrder.map(\.id) != layers.map(\.id) else { return }
         pushHistory("Reorder Layers")
         layers = newOrder
+        releaseOrphanedClipping()
         compositeCache = nil
         commit()
     }
@@ -1076,6 +1081,7 @@ final class ImageEditorDocument: ObservableObject {
         bitmaps[removed.id] = nil
         detachPathTextLayers(shapeID: removed.id)
         activeLayerID = layers[index - 1].id
+        releaseOrphanedClipping()
         compositeCache = nil
         commit()
     }
@@ -1145,8 +1151,58 @@ final class ImageEditorDocument: ObservableObject {
         guard let index = layers.firstIndex(where: { $0.id == id }) else { return }
         pushHistory(visible ? "Show Layer" : "Hide Layer")
         layers[index].isVisible = visible
+        releaseOrphanedClipping()
         compositeCache = nil
         commit()
+    }
+
+    // MARK: - 剪贴蒙版（v0.9.6 件 ⑥）
+
+    /// 基底 = 同组、可见、非调整层、位于其下的最近像素层；被剪贴层自己不能当
+    /// 别人的基底（首版不做链式剪贴）。
+    func clippingBaseID(for layerID: UUID) -> UUID? {
+        guard let index = layers.firstIndex(where: { $0.id == layerID }) else { return nil }
+        let group = layers[index].groupID
+        var cursor = index - 1
+        while cursor >= 0 {
+            let candidate = layers[cursor]
+            if candidate.groupID == group,
+               candidate.isVisible,
+               !candidate.isAdjustment,
+               !candidate.isClipped,
+               bitmaps[candidate.id] != nil {
+                return candidate.id
+            }
+            cursor -= 1
+        }
+        return nil
+    }
+
+    /// 建立/解除剪贴链接（一次历史）。基底不合法时返回 false 且不改状态。
+    @discardableResult
+    func setLayerClipped(_ id: UUID, clipped: Bool) -> Bool {
+        guard let index = layers.firstIndex(where: { $0.id == id }) else { return false }
+        if layers[index].isClipped == clipped { return true }
+        if clipped {
+            guard clippingBaseID(for: id) != nil else { return false }
+        }
+        pushHistory(clipped ? "Create Clipping Mask" : "Release Clipping Mask")
+        layers[index].clipsToLayerBelow = clipped ? true : nil
+        compositeCache = nil
+        commit()
+        return true
+    }
+
+    /// 结构变化（删除/重排/换组/隐藏基底）后清掉失效链接。
+    func releaseOrphanedClipping() {
+        var changed = false
+        for index in layers.indices where layers[index].isClipped {
+            if clippingBaseID(for: layers[index].id) == nil {
+                layers[index].clipsToLayerBelow = nil
+                changed = true
+            }
+        }
+        if changed { compositeCache = nil }
     }
 
     /// record=false = 滑杆拖动中的连续帧（调用方在交互开始时
@@ -1782,6 +1838,7 @@ final class ImageEditorDocument: ObservableObject {
               let idx = layers.firstIndex(where: { $0.id == layerID }) else { return }
         pushHistory("Add to Group")
         layers[idx].groupID = groupID
+        releaseOrphanedClipping()
         commit()
     }
 
@@ -1791,6 +1848,7 @@ final class ImageEditorDocument: ObservableObject {
               layers[idx].groupID != nil else { return }
         pushHistory("Remove from Group")
         layers[idx].groupID = nil
+        releaseOrphanedClipping()
         commit()
     }
 

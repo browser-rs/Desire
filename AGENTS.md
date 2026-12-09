@@ -2756,3 +2756,13 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   `clampedTransitionDuration`（0.1–2s、≤两侧一半）；UI 滑杆拖动只改 `@State`，
   松手一次 commit。E2E 判据：交叠区 `volumedetect` 不比单层高 3dB（回归在
   `tests/video-pro-e2e.py` 的 transitions 段）。
+- **图层剪贴蒙版在画布空间做 destinationIn（⑥-1）**：基底与内容各自按自身几何
+  渲染到独立透明画布（`standaloneLayerImage`，不透明度=1、混合 normal），再
+  `destinationIn` 相乘——**别在图层位图阶段乘基底 alpha**，那样基底/内容一有
+  offset/旋转就错位。基底选择用 `ImageEditorRaster.clippingBase`（同组、可见、
+  非调整层、未剪贴、位于其下）；`releaseOrphanedClipping()` 在删除/重排/换组/
+  隐藏/合并后清失效链接，`.desimage` 的 `LayerRecord.clipsToLayerBelow` 是
+  Optional（旧包缺键 = false），**自定义 init(from:) 必须显式解码它**（这层有
+  自定义解码器，合成编码却不会自动补字段——2026-12-09 往返测试逮到）。
+  E2E：`bash tests/run-targeted.sh imagepro`（40 项，含椭圆基底+满幅内容 → 裁贴/
+  解除/撤销/删基底）。

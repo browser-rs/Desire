@@ -158,38 +158,34 @@ nonisolated enum ImageEditorRaster {
                 continue
             }
             guard let rawBitmap = bitmaps[layer.id] else { continue }
-            var bitmap = rawBitmap
-            if renderScale < 1 {
-                bitmap = prescaled(bitmap, id: layer.id, maxSide: maxRenderSide!)
-            }
-            // 填充不透明度（v0.8.85 批 2）：作用于内容 alpha、在样式之前——
-            // 与 opacity（整层）分离。
-            if layer.fillOpacity < 0.999,
-               let scaled = scaleAlpha(bitmap, fill: layer.fillOpacity) {
-                bitmap = scaled
-            }
-            // 非破坏参数（预缩后应用：显示路径小尺寸 CI 更便宜，视觉等价）。
-            // 显示路径的 maxRenderSide 伴随更小的位图，effectCache 按位图身份
-            // 分键，全分辨率与显示路径互不踩。
-            if layer.adjust != nil || layer.filter != nil {
-                bitmap = effectApplied(bitmap, id: layer.id,
-                                       adjust: layer.adjust, filter: layer.filter)
-            }
-            if layer.style?.isActive == true {
-                bitmap = styled(bitmap, style: layer.style!) ?? bitmap
-            }
-            // 专业滤镜（v0.8.54 专项）：CI 创作滤镜族（模糊/扭曲/风格化等）。
-            if let proFilter = layer.proFilter {
-                let ciInput = CIImage(cgImage: bitmap)
-                let ciOutput = ImageProFilter.apply(ciInput, filter: proFilter)
-                if let rendered = pixelFormat.render(ciOutput, from: ciOutput.extent,
-                                                     using: sharedCIContext) {
-                    bitmap = rendered
+            let bitmap = preparedBitmap(for: layer, raw: rawBitmap,
+                                        renderScale: renderScale,
+                                        maxRenderSide: maxRenderSide,
+                                        masks: masks, pixelFormat: pixelFormat)
+            // 剪贴蒙版（v0.9.6 件 ⑥）：基底 = 同组下一个可见像素层的 alpha。
+            // 先在画布空间把两层各自渲染出来，再用 destinationIn 相乘——这样基底
+            // 的位移/缩放/旋转与自身的蒙版/样式都计入剪贴形状。
+            var clippedImage: CGImage?
+            if let base = clippingBase(for: layer, in: layers, bitmaps: bitmaps),
+               let baseRaw = bitmaps[base.id] {
+                let baseBitmap = preparedBitmap(for: base, raw: baseRaw,
+                                                renderScale: renderScale,
+                                                maxRenderSide: maxRenderSide,
+                                                masks: masks, pixelFormat: pixelFormat)
+                if let baseImage = standaloneLayerImage(bitmap: baseBitmap, layer: base,
+                                                        width: w, height: h,
+                                                        pixelFormat: pixelFormat,
+                                                        renderScale: renderScale),
+                   let layerImage = standaloneLayerImage(bitmap: bitmap, layer: layer,
+                                                         width: w, height: h,
+                                                         pixelFormat: pixelFormat,
+                                                         renderScale: renderScale),
+                   let ctx = pixelFormat.makeContext(width: w, height: h) {
+                    ctx.draw(layerImage, in: canvasRect)
+                    ctx.setBlendMode(.destinationIn)
+                    ctx.draw(baseImage, in: canvasRect)
+                    clippedImage = ctx.makeImage()
                 }
-            }
-            // 图层蒙版（v0.8.54 批 2）：灰度图亮度 × 图层 alpha——白显示/黑隐藏。
-            if layer.hasMask, let mask = masks?[layer.id] {
-                bitmap = maskApplied(bitmap, mask: mask, inverted: layer.maskInverted) ?? bitmap
             }
             // CI-only 混合模式（v0.8.85 批 1 件 7）：把当前累积物化，图层
             // 单独画进临时上下文，再用 CoreImage 合成滤镜混合，最后开新
@@ -197,8 +193,13 @@ nonisolated enum ImageEditorRaster {
             if layer.blend.usesCIBlend,
                let accumulated = currentContext.makeImage(),
                let layerContext = pixelFormat.makeContext(width: w, height: h) {
-                drawLayer(layerContext, bitmap: bitmap, layer: layer,
-                          renderScale: renderScale, canvasHeight: CGFloat(h))
+                if let clippedImage {
+                    layerContext.setAlpha(CGFloat(layer.opacity))
+                    layerContext.draw(clippedImage, in: canvasRect)
+                } else {
+                    drawLayer(layerContext, bitmap: bitmap, layer: layer,
+                              renderScale: renderScale, canvasHeight: CGFloat(h))
+                }
                 if let layerImage = layerContext.makeImage(),
                    let filterName = layer.blend.ciFilterName,
                    let filter = CIFilter(name: filterName) {
@@ -216,10 +217,95 @@ nonisolated enum ImageEditorRaster {
                     }
                 }
             }
-            drawLayer(currentContext, bitmap: bitmap, layer: layer,
-                      renderScale: renderScale, canvasHeight: CGFloat(h))
+            if let clippedImage {
+                currentContext.saveGState()
+                currentContext.setAlpha(CGFloat(layer.opacity))
+                currentContext.setBlendMode(layer.blend.cgBlendMode)
+                currentContext.draw(clippedImage, in: canvasRect)
+                currentContext.restoreGState()
+            } else {
+                drawLayer(currentContext, bitmap: bitmap, layer: layer,
+                          renderScale: renderScale, canvasHeight: CGFloat(h))
+            }
         }
         return currentContext.makeImage()
+    }
+
+    /// 图层内容处理（预缩/填充透明度/调整/滤镜/样式/内置滤镜/蒙版）单点出口。
+    /// `composite` 与剪贴蒙版的基底遮罩共用，保证两条路径看到同一份像素。
+    private static func preparedBitmap(for layer: ImageEditorLayer, raw: CGImage,
+                                       renderScale: CGFloat,
+                                       maxRenderSide: CGFloat?,
+                                       masks: [UUID: CGImage]?,
+                                       pixelFormat: ImagePixelFormat) -> CGImage {
+        var bitmap = raw
+        if renderScale < 1, let maxRenderSide {
+            bitmap = prescaled(bitmap, id: layer.id, maxSide: maxRenderSide)
+        }
+        // 填充不透明度（v0.8.85 批 2）：作用于内容 alpha、在样式之前。
+        if layer.fillOpacity < 0.999,
+           let scaled = scaleAlpha(bitmap, fill: layer.fillOpacity) {
+            bitmap = scaled
+        }
+        // 非破坏参数（预缩后应用：显示路径小尺寸 CI 更便宜，视觉等价）。
+        if layer.adjust != nil || layer.filter != nil {
+            bitmap = effectApplied(bitmap, id: layer.id,
+                                   adjust: layer.adjust, filter: layer.filter)
+        }
+        if layer.style?.isActive == true {
+            bitmap = styled(bitmap, style: layer.style!) ?? bitmap
+        }
+        if let proFilter = layer.proFilter {
+            let ciInput = CIImage(cgImage: bitmap)
+            let ciOutput = ImageProFilter.apply(ciInput, filter: proFilter)
+            if let rendered = pixelFormat.render(ciOutput, from: ciOutput.extent,
+                                                 using: sharedCIContext) {
+                bitmap = rendered
+            }
+        }
+        // 图层蒙版（v0.8.54 批 2）：灰度图亮度 × 图层 alpha。
+        if layer.hasMask, let mask = masks?[layer.id] {
+            bitmap = maskApplied(bitmap, mask: mask, inverted: layer.maskInverted) ?? bitmap
+        }
+        return bitmap
+    }
+
+    /// 剪贴基底：同组、可见、非调整层、位于其下的最近像素层；被剪贴层不能当
+    /// 别人的基底（首版不做链式剪贴）。
+    static func clippingBase(for layer: ImageEditorLayer,
+                             in layers: [ImageEditorLayer],
+                             bitmaps: [UUID: CGImage]) -> ImageEditorLayer? {
+        guard layer.isClipped,
+              let index = layers.firstIndex(where: { $0.id == layer.id }) else { return nil }
+        var cursor = index - 1
+        while cursor >= 0 {
+            let candidate = layers[cursor]
+            if candidate.groupID == layer.groupID,
+               candidate.isVisible,
+               !candidate.isAdjustment,
+               !candidate.isClipped,
+               bitmaps[candidate.id] != nil {
+                return candidate
+            }
+            cursor -= 1
+        }
+        return nil
+    }
+
+    /// 把一层按自身几何（不透明度=1、普通混合）画进独立透明画布——剪贴蒙版的
+    /// 基底/内容都走这里，再在画布空间做 `destinationIn`。
+    private static func standaloneLayerImage(bitmap: CGImage,
+                                             layer: ImageEditorLayer,
+                                             width: Int, height: Int,
+                                             pixelFormat: ImagePixelFormat,
+                                             renderScale: CGFloat) -> CGImage? {
+        guard let ctx = pixelFormat.makeContext(width: width, height: height) else { return nil }
+        var copy = layer
+        copy.opacity = 1
+        copy.blend = .normal
+        drawLayer(ctx, bitmap: bitmap, layer: copy,
+                  renderScale: renderScale, canvasHeight: CGFloat(height))
+        return ctx.makeImage()
     }
 
     /// 图层绘制（偏移/旋转/缩放/斜切 + 不透明度 + CG 混合）单点出口。

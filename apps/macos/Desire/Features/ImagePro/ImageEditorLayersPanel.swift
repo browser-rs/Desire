@@ -340,6 +340,13 @@ struct ImageEditorLayersPanel: View {
             .buttonStyle(.plain)
             .help(String(localized: "Show / Hide"))
 
+            if layer.isClipped {
+                Image(systemName: "arrow.turn.down.right")
+                    .font(.system(size: 9, weight: .medium))
+                    .foregroundStyle(appAccent.opacity(0.8))
+                    .help(String(localized: "Clipped to the layer below"))
+            }
+
             thumbnail(for: layer)
 
             Text(layer.name)
@@ -442,6 +449,20 @@ struct ImageEditorLayersPanel: View {
                 document.deleteActiveLayer()
             }
             .disabled(document.layers.count <= 1)
+            Divider()
+            // 剪贴蒙版（v0.9.6 件 ⑥）：基底必须是同组下方可见像素层。
+            if layer.isClipped {
+                Button(String(localized: "Release Clipping Mask")) {
+                    document.selectLayer(layer.id)
+                    _ = document.setLayerClipped(layer.id, clipped: false)
+                }
+            } else {
+                Button(String(localized: "Create Clipping Mask")) {
+                    document.selectLayer(layer.id)
+                    _ = document.setLayerClipped(layer.id, clipped: true)
+                }
+                .disabled(document.clippingBaseID(for: layer.id) == nil)
+            }
         }
     }
 

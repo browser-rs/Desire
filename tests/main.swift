@@ -9192,6 +9192,31 @@ func testImageEditPipelineCore() {
 }
 testImageEditPipelineCore()
 
+func testImageClippingLayerModel() {
+    var layer = ImageEditorLayer(id: UUID(), name: "Texture")
+    check("剪贴蒙版：默认未剪贴", !layer.isClipped && layer.clipsToLayerBelow == nil)
+    layer.clipsToLayerBelow = true
+    check("剪贴蒙版：开启后 isClipped", layer.isClipped)
+
+    var record = ImageEditorProjectManifest.LayerRecord(id: UUID(), name: "L")
+    record.clipsToLayerBelow = true
+    let recordData = try? JSONEncoder().encode(record)
+    let recordBack = recordData.flatMap {
+        try? JSONDecoder().decode(ImageEditorProjectManifest.LayerRecord.self, from: $0)
+    }
+    check("剪贴蒙版：工程图层记录往返", recordBack?.clipsToLayerBelow == true)
+
+    // 旧工程清单缺键 = nil（Optional 解码安全）。
+    let legacy = """
+    {"id":"\(UUID().uuidString)","name":"L"}
+    """
+    let legacyDecoded = try? JSONDecoder().decode(
+        ImageEditorProjectManifest.LayerRecord.self, from: Data(legacy.utf8))
+    check("剪贴蒙版：旧工程记录缺键为未剪贴",
+          legacyDecoded != nil && legacyDecoded?.clipsToLayerBelow == nil)
+}
+testImageClippingLayerModel()
+
 func testImagePathTextCore() {
     let circle = ImagePathGeometry(kind: "ellipse", x: 0, y: 0, width: 200, height: 200)
     let perimeter = ImagePathTextCore.perimeter(circle)

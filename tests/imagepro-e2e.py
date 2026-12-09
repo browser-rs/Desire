@@ -639,6 +639,61 @@ def section_tools():
     t2 = state_of(crop_synth)["tool"]
     check(S, "键盘：b→brush / v→move", t1 == "brush" and t2 == "move", f"{t1}/{t2}")
 
+    # 剪贴蒙版（v0.9.6 件 ⑥）：椭圆基底层 + 满幅蓝层 → clip 后只留椭圆内；
+    # unclip / undo / 删除基底各还原一次。
+    clip_seed = make_fixture("t_clipseed.png", w=200, h=200, pattern="solid",
+                             color="#FFFFFF")
+    open_editor(clip_seed)
+    edit(clip_seed, action="newdoc", width=200, height=200, name="clip")
+    edit(clip_seed, action="shape", kind="ellipse", **{"from": [50, 50]},
+         to=[150, 150], fill="#FF0000", stroke="#FF0000", width=1, asLayer=False)
+    edit(clip_seed, action="layer", op="add")
+    edit(clip_seed, action="fill", color="#0000FF")
+    base_layers = state_of(clip_seed)["layers"]
+    base_id = base_layers[0]["id"]
+    blue_id = base_layers[1]["id"]
+    clip_on = edit(clip_seed, action="layer", op="clip")
+    st = state_of(clip_seed)
+    blue = next(l for l in st["layers"] if l["id"] == blue_id)
+    check(S, "剪贴蒙版：命令回执 + 状态标记",
+          clip_on.get("clipped") is True and blue.get("clipped") is True
+          and blue.get("clipBase") == base_id, blue)
+
+    def clip_export(name):
+        out = WORK / name
+        edit(clip_seed, action="export", path=str(out), format="png")
+        return out
+
+    on = clip_export("clip_on.png")
+    inside = pixel(on, 100, 100)
+    outside = pixel(on, 20, 20)
+    check(S, "剪贴蒙版：椭圆内蓝、椭圆外透明",
+          inside and inside[2] > 200 and inside[3] > 240
+          and outside and outside[3] < 16, (inside, outside))
+
+    edit(clip_seed, action="layer", op="unclip")
+    off = clip_export("clip_off.png")
+    outside_off = pixel(off, 20, 20)
+    check(S, "解除剪贴：恢复满幅", outside_off and outside_off[2] > 200
+          and outside_off[3] > 240, outside_off)
+
+    edit(clip_seed, action="undo")
+    undone = clip_export("clip_undo.png")
+    outside_undo = pixel(undone, 20, 20)
+    check(S, "剪贴蒙版：撤销恢复剪贴", outside_undo and outside_undo[3] < 16,
+          outside_undo)
+
+    edit(clip_seed, action="layer", op="select", id=base_id)
+    edit(clip_seed, action="layer", op="delete")
+    st = state_of(clip_seed)
+    after = next(l for l in st["layers"] if l["id"] == blue_id)
+    check(S, "删除基底自动解除剪贴",
+          after.get("clipped") is False and after.get("clipBase") == "", after)
+    full = clip_export("clip_base_gone.png")
+    outside_full = pixel(full, 20, 20)
+    check(S, "删除基底后恢复满幅", outside_full and outside_full[2] > 200
+          and outside_full[3] > 240, outside_full)
+
 
 # ── color 节（件 1：先红后绿）──────────────────────────────
 

@@ -9,6 +9,8 @@
 - **页面监视 → Agent 动作（v0.9.6 件 ④-1）**：监视可配动作 `prompt | jobTemplate | workflow` 与 `suggest | run` 模式；内容变化或数值跨线时按规则触发——首检只建基线、同一内容只触发一次、每 watch 冷却 5 分钟、每日上限 10 次，免打扰时段与成本预算硬停优先拦截。`run` 模式：prompt 投递到 Agent 会话、jobTemplate 起后台作业（不花 token）、workflow 离屏回放；`suggest` 只发通知/会话备注。`addPageWatch` 工具与 `POST /watches/add` 同步新参数，监视中心显示动作与最近结果。
 - **DPP 表单实时值与 Studio 表单构建器（v0.9.6 件 ⑩）**：`pageExtract` 对 `input`/`textarea`/`select` 默认读**实时值**（勾选/单选读 `.checked`，选项读 `.selected`），新增 `{prop: value|checked|selected}` 显式指定（`selector@attr` 仍按属性读取）；schema/规范同步。DPP Studio 新增“Capture This Page's Form”：采集可见控件（敏感/只读默认排除并标原因），可改 key/selector 后一键写入 `views.formFields`，JSON 仍是唯一真相、保存仍默认禁用。`FieldSpec.prop` 随协议解码/编码往返保留。
 - **VideoPro 转场时长 + 自动音频交叉淡化（v0.9.6 件 ⑤）**：转场检查器新增时长滑杆（0.1–2s，且不超过两侧片段一半；拖动中只改草稿、松手一次提交/撤销），类型保留。同轨相邻片段交叠时，出片段音频尾 1→0、入片段头 0→1 自动交叉淡化（预览/导出同源）；有手动音量包络或显式淡入/淡出的一侧不再自动加。
+- **ImagePro 图层剪贴蒙版（v0.9.6 件 ⑥）**：图层右键可「Create/Release Clipping Mask」，被剪贴层用同组下方可见像素层的 alpha 作蒙版（基底自身的位移/缩放/旋转、图层蒙版与样式都计入剪贴形状），行内显示链接图标；基底删除、隐藏、重排、换组或拼合时自动解除链接。命令 `layer op=clip|unclip`、状态回显 `clipped/clipBase`，`.desimage` 工程清单持久化（旧包缺键 = 未剪贴）。
+
 
 
 

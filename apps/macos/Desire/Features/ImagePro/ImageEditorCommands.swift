@@ -1844,6 +1844,13 @@ enum ImageEditorCommands {
             }
             document.renameLayer(id, name: name)
             return ["ok": true]
+        case "clip", "unclip":
+            guard let id = document.activeLayer?.id else { return ["error": "No active layer"] }
+            let clipped = op == "clip" ? (body["clipped"] as? Bool ?? true) : false
+            guard document.setLayerClipped(id, clipped: clipped) else {
+                return ["error": "Clipping needs a visible pixel layer below in the same group"]
+            }
+            return ["ok": true, "clipped": clipped]
         default:
             return ["error": "Unknown layer op '\(op)'"]
         }
@@ -1871,6 +1878,10 @@ enum ImageEditorCommands {
                 "shape": layer.shapeSpec != nil,
                 "fillOpacity": layer.fillOpacity,
                 "mask": layer.hasMask,
+                "clipped": layer.isClipped,
+                "clipBase": layer.isClipped
+                    ? (document.clippingBaseID(for: layer.id)?.uuidString ?? "")
+                    : "",
             ]
         }
         return [

@@ -2890,6 +2890,14 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
 
 ## v0.9.8 增补（2026-12-09）
 
+- **字幕整轨样式只走纯逻辑、只清动画（⑤-1）**：`VideoSubtitleStyleCore` 接收
+  `TimelineCore.Project`，只对传入的 **text 轨**生效，复制源字幕的 `TitleStyle`
+  （nil 视为 `.legacy`）到该轨所有 `text != nil` 的片段，并清 `animation`；文字/
+  时间/轨道不动，一次 `commit` = 一步 undo（`VideoEditorStore.applySubtitleStyleToTrack`）。
+  注意**源片段自己的动画也会被清**（它也在“整轨”里）——确认文案已写明；没有逐条
+  撤销粒度，别在 UI 里逐条调用。ASS 导出仍取首条样式，整轨一致后才稳定。桥是
+  `/video/edit` 的 `subtitles op=style {from, track?}`（from = 源片段 id）；
+  `subtitles_style` 定向段现 12 项（含应用/计数/不动文字时间/一步 undo/ASS）。
 - **站点通知是“运行期页面桥”，不是 Web Push（①-1）**：`UserScripts/web-notifications.js`
   在 **page world、documentStart、仅主框架**替换 `window.Notification`
   （`permission/requestPermission/new Notification/close`），并 patch 页面上下文里的

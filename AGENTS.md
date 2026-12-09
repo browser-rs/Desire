@@ -2874,3 +2874,8 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   `.keyboardShortcut`（多余的会静默覆盖，Tools ▸ Plugins 曾同时挂 ⌘⇧P/⌘⇧E）；
   区域截图默认改为 ⌃⇧5（⌘⇧5 被系统截图占用），改默认值只影响未自定义的映射
   （`mergeOverDefaults` 只保留 `isCustomized`）。
+- **DOCX 页眉/页脚（可选轨 ⑫）**：`desire-ext-extract` 的 `docx()` 会枚举
+  `word/headerN.xml` / `footerN.xml`，**按数字后缀排序**后追加 `## Headers` /
+  `## Footers`；只收 `<w:t>`、空段跳过、单条 4000 字符、各 200 条，坏 part 跳过
+  不致命。改提取器要同时跑 `cargo test -p desire-ext-extract` 与
+  `tests/sidecar-e2e.py`（fixture docx 里有 header1/footer2 断言）。

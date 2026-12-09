@@ -209,6 +209,14 @@ def main():
                              '<w:endnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
                              '<w:endnote w:id="1"><w:p><w:r><w:t>尾注一</w:t></w:r></w:p></w:endnote>'
                              '</w:endnotes>')
+            archive.writestr("word/header1.xml",
+                             '<?xml version="1.0" encoding="UTF-8"?>'
+                             '<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                             '<w:p><w:r><w:t>机密页眉</w:t></w:r></w:p></w:hdr>')
+            archive.writestr("word/footer2.xml",
+                             '<?xml version="1.0" encoding="UTF-8"?>'
+                             '<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                             '<w:p><w:r><w:t>页脚二</w:t></w:r></w:p></w:ftr>')
         r = call("/sidecar/run", {"command": "document", "args": {"path": docx}}, timeout=30)
         text = ((r.get("result") or {}).get("text") or "")
         check("document 读 docx 标题与段落", r.get("ok") is True and "# 标题一" in text and "正文段落" in text, text[:200])
@@ -218,6 +226,9 @@ def main():
               "## Footnotes" in text and "[1] 脚注一" in text
               and "## Endnotes" in text and "[1] 尾注一" in text
               and "分隔" not in text, text[:600])
+        check("document 读 docx 页眉/页脚",
+              "## Headers" in text and "[header1] 机密页眉" in text
+              and "## Footers" in text and "[footer2] 页脚二" in text, text[:800])
 
         csv_path = os.path.join(tmp, "gb.csv")
         with open(csv_path, "w", encoding="gb18030") as handle:

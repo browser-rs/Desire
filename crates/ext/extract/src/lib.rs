@@ -627,7 +627,101 @@ fn docx(path: &Path) -> Result<String, ExtError> {
       out.push_str(&format!("- [{id}] {text}\n"));
     }
   }
+  // v0.9.7 可选轨道 ⑫：页眉/页脚（headerN.xml / footerN.xml，按数字后缀排序）。
+  for (prefix, title) in [("header", "Headers"), ("footer", "Footers")] {
+    let mut lines: Vec<String> = Vec::new();
+    for (id, name) in docx_header_footer_parts(path, prefix) {
+      let Ok(raw) = zip_entry(path, &name) else {
+        continue;
+      };
+      let text = docx_part_text(&raw);
+      if text.is_empty() {
+        continue;
+      }
+      let clipped: String = text.chars().take(4000).collect();
+      lines.push(format!("- [{id}] {}", clipped.replace('\n', " / ")));
+      if lines.len() >= 200 {
+        break;
+      }
+    }
+    if !lines.is_empty() {
+      out.push_str(&format!("\n## {title}\n"));
+      for line in lines {
+        out.push_str(&line);
+        out.push('\n');
+      }
+    }
+  }
   Ok(out)
+}
+
+/// 页眉/页脚 part 名（`word/header1.xml`…），按数字后缀升序。只认 `.xml`。
+fn docx_header_footer_parts(path: &Path, prefix: &str) -> Vec<(String, String)> {
+  let Ok(names) = zip_names(path) else {
+    return Vec::new();
+  };
+  let stem = format!("word/{prefix}");
+  let mut parts: Vec<(u32, String)> = names
+    .into_iter()
+    .filter_map(|name| {
+      let lower = name.to_ascii_lowercase();
+      let rest = lower.strip_prefix(&stem)?.strip_suffix(".xml")?;
+      let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+      if digits.is_empty() || digits.len() != rest.len() {
+        return None;
+      }
+      let index = digits.parse::<u32>().ok()?;
+      Some((index, name))
+    })
+    .collect();
+  parts.sort_by_key(|(index, _)| *index);
+  parts
+    .into_iter()
+    .map(|(index, name)| (format!("{prefix}{index}"), name))
+    .collect()
+}
+
+/// 页眉/页脚 part 的纯文本：逐段收 `<w:t>`，空段跳过（最多 200 段）。
+fn docx_part_text(xml: &str) -> String {
+  let mut reader = quick_xml::Reader::from_str(xml);
+  reader.config_mut().trim_text(false);
+  let mut paragraphs: Vec<String> = Vec::new();
+  let mut current = String::new();
+  let mut in_paragraph = false;
+  let mut in_text = false;
+  loop {
+    match reader.read_event() {
+      Ok(quick_xml::events::Event::Start(event)) => {
+        match local_name(event.name().as_ref()).as_str() {
+          "p" => {
+            in_paragraph = true;
+            current.clear();
+          }
+          "t" if in_paragraph => in_text = true,
+          _ => {}
+        }
+      }
+      Ok(quick_xml::events::Event::Text(event)) if in_text => {
+        current.push_str(&event_text(&event));
+      }
+      Ok(quick_xml::events::Event::End(event)) => {
+        match local_name(event.name().as_ref()).as_str() {
+          "t" => in_text = false,
+          "p" if in_paragraph => {
+            let trimmed = current.trim();
+            if !trimmed.is_empty() && paragraphs.len() < 200 {
+              paragraphs.push(trimmed.to_string());
+            }
+            in_paragraph = false;
+          }
+          _ => {}
+        }
+      }
+      Ok(quick_xml::events::Event::Eof) | Err(_) => break,
+      Ok(_) => {}
+    }
+  }
+  paragraphs.join("\n")
 }
 
 /// 外链关系：rId → target（只收 hyperlink + External）。
@@ -1727,6 +1821,22 @@ mod tests {
 <w:endnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
 <w:endnote w:id="1"><w:p><w:r><w:t>尾注一</w:t></w:r></w:p></w:endnote>
 </w:endnotes>"#;
+    let header1 = r#"<?xml version="1.0" encoding="UTF-8"?>
+<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:p><w:r><w:t>机密页眉</w:t></w:r></w:p>
+</w:hdr>"#;
+    let header2 = r#"<?xml version="1.0" encoding="UTF-8"?>
+<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:p><w:r><w:t>第二页眉</w:t></w:r></w:p>
+</w:hdr>"#;
+    let header3 = r#"<?xml version="1.0" encoding="UTF-8"?>
+<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:p></w:p>
+</w:hdr>"#;
+    let footer1 = r#"<?xml version="1.0" encoding="UTF-8"?>
+<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:p><w:r><w:t>页脚一</w:t></w:r></w:p>
+</w:ftr>"#;
     write_zip(
       &path,
       &[
@@ -1735,6 +1845,10 @@ mod tests {
         ("word/_rels/document.xml.rels", rels),
         ("word/footnotes.xml", footnotes),
         ("word/endnotes.xml", endnotes),
+        ("word/header2.xml", header2),
+        ("word/header1.xml", header1),
+        ("word/header3.xml", header3),
+        ("word/footer1.xml", footer1),
       ],
     );
     let text = docx(&path).expect("docx");
@@ -1752,6 +1866,17 @@ mod tests {
     assert!(!text.contains("分隔"), "{text}");
     assert!(text.contains("## Endnotes"), "{text}");
     assert!(text.contains("[1] 尾注一"), "{text}");
+    // v0.9.7 可选轨道 ⑫：页眉/页脚按数字排序、空 part 跳过。
+    assert!(text.contains("## Headers"), "{text}");
+    assert!(text.contains("[header1] 机密页眉"), "{text}");
+    assert!(text.contains("[header2] 第二页眉"), "{text}");
+    assert!(!text.contains("[header3]"), "{text}");
+    assert!(
+      text.find("[header1]").unwrap() < text.find("[header2]").unwrap(),
+      "{text}"
+    );
+    assert!(text.contains("## Footers"), "{text}");
+    assert!(text.contains("[footer1] 页脚一"), "{text}");
     let _ = std::fs::remove_dir_all(&root);
   }
 

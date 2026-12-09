@@ -1,10 +1,18 @@
 import Combine
 import Foundation
+import os
+
+extension Notification.Name {
+    /// 桥/后台请求打开访客窗口（由当前活动窗口的 ContentView 认领）。
+    static let desireOpenGuestWindow = Notification.Name("desire.guest.openWindow")
+}
 
 /// 窗口角色（v0.8.23）：user（用户的浏览窗口）/ agent（Agent 自己的窗口）。
 nonisolated enum WindowRole: String, Codable, Sendable {
     case user
     case agent
+    /// 访客窗口（v0.9.9 ①-2）：临时 store，不落会话/角色表；仅内存标记。
+    case guest
     /// 专注模式的内嵌浏览面板（不是窗口；同样不得被用户窗口收养/归档）。
     case agentPane
 }
@@ -33,6 +41,10 @@ final class WindowRoleRegistry: ObservableObject {
 
     /// 建窗时临时携带的角色（由 `openWindow` 前的调用方设置，SessionRestore 消费）。
     var pendingRole: WindowRole?
+    /// 访客窗口：按 sessionID 传递，Content/WindowBrowsingContext 消费后只留
+    /// 内存标记，不写 `window-roles`。
+    private var pendingGuestWindow: UUID?
+    private var guestSessions: Set<String> = []
 
     private init() {
         if let loaded = DiskStore.load([WindowRoleRecord].self, key: Self.storeKey) {
@@ -41,8 +53,34 @@ final class WindowRoleRegistry: ObservableObject {
     }
 
     func role(for sessionKey: String?) -> WindowRole {
-        guard let sessionKey, let record = roles[sessionKey] else { return .user }
+        guard let sessionKey else { return .user }
+        if guestSessions.contains(sessionKey) { return .guest }
+        guard let record = roles[sessionKey] else { return .user }
         return record.role
+    }
+
+    // MARK: - 访客窗口（v0.9.9 ①-2）
+
+    func stageGuestWindow(_ windowID: UUID) {
+        pendingGuestWindow = windowID
+        Log.app.info("guest window staged \(windowID.uuidString, privacy: .public)")
+    }
+
+    /// 只消费与 openWindow value 相同的那个 UUID，避免别的窗口抢走。
+    func consumeGuestWindow(_ windowID: UUID) -> Bool {
+        let matched = pendingGuestWindow == windowID
+        if matched { pendingGuestWindow = nil }
+        Log.app.info("guest window consume \(windowID.uuidString, privacy: .public) matched=\(matched, privacy: .public)")
+        return matched
+    }
+
+    func noteGuestSession(_ sessionKey: String) {
+        guestSessions.insert(sessionKey)
+    }
+
+    func forgetGuestSession(_ sessionKey: String?) {
+        guard let sessionKey else { return }
+        guestSessions.remove(sessionKey)
     }
 
     func register(sessionKey: String, role: WindowRole, containerID: UUID? = nil) {

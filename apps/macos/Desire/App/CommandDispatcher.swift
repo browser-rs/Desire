@@ -60,6 +60,7 @@ struct CommandDispatcher {
     }
 
     struct Actions {
+        var newGuestWindow: () -> Void
         var newWindow: () -> Void
         var toggleBookmark: () -> Void
         var toggleFullScreen: () -> Void
@@ -94,6 +95,9 @@ struct CommandDispatcher {
         switch command {
         case .newWindow:
             actions.newWindow()
+
+        case .newGuestWindow:
+            actions.newGuestWindow()
 
         case .newTab:
             tabManager.addTab(

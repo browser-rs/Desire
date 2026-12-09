@@ -9,6 +9,9 @@ class Tab: ObservableObject {
     let id: UUID
     let browser: BrowserState
     let isIncognito: Bool
+    /// 访客窗口标签（v0.9.9 ①-2）：共享窗口的非持久 store，但不写会话。
+    let isGuest: Bool
+    let guestDataStore: WKWebsiteDataStore?
     /// Container this tab belongs to (nil = default store). Fixed at tab
     /// creation — the data store is baked into the webview configuration.
     let containerID: UUID?
@@ -212,9 +215,11 @@ class Tab: ObservableObject {
         browser.isPlayingAudio
     }
 
-    init(id: UUID = UUID(), url: String? = nil, incognito: Bool = false, javaScriptEnabled: Bool = true, contentBlocker: ContentBlockerStore? = nil, videoAdBlocker: VideoAdBlocker? = nil, autoPlayPolicy: AutoPlayPolicy = .requireUserAction, containerID: UUID? = nil, profileDataStore: WKWebsiteDataStore? = nil, loadsPage: Bool = true) {
+    init(id: UUID = UUID(), url: String? = nil, incognito: Bool = false, javaScriptEnabled: Bool = true, contentBlocker: ContentBlockerStore? = nil, videoAdBlocker: VideoAdBlocker? = nil, autoPlayPolicy: AutoPlayPolicy = .requireUserAction, containerID: UUID? = nil, profileDataStore: WKWebsiteDataStore? = nil, loadsPage: Bool = true, isGuest: Bool = false, guestDataStore: WKWebsiteDataStore? = nil) {
         self.id = id
         self.isIncognito = incognito
+        self.isGuest = isGuest
+        self.guestDataStore = guestDataStore
         self.containerID = containerID
         // Profile data store takes precedence over container (profile is a
         // broader isolation boundary than per-tab containers).
@@ -236,7 +241,7 @@ class Tab: ObservableObject {
         }()
         // 批 1B：`loadsPage == false`（恢复期非选中标签）→ 懒建 WebView——
         // BrowserState 只存规格，配置与 webview 推迟到首次唤醒/访问。
-        browser = BrowserState(incognito: incognito, javaScriptEnabled: javaScriptEnabled, contentBlocker: contentBlocker, videoAdBlocker: videoAdBlocker, autoPlayPolicy: effectiveAutoPlay, containerDataStore: resolvedDataStore, deferWebView: !loadsPage, devToolsTabID: id)
+        browser = BrowserState(incognito: incognito, javaScriptEnabled: javaScriptEnabled, contentBlocker: contentBlocker, videoAdBlocker: videoAdBlocker, autoPlayPolicy: effectiveAutoPlay, containerDataStore: resolvedDataStore, deferWebView: !loadsPage, devToolsTabID: id, guestDataStore: guestDataStore)
         // 超级拖拽（0.7.13）：webview 侧链接上报 → MouseGestureStore 判定。
         if MouseGestureStore.shared.superDragEnabled {
             browser.superDragLinkHandler = { urlString in
@@ -435,6 +440,9 @@ class TabManager: ObservableObject {
     /// Window-level profile data store — new tabs in this window use it.
     /// Set by ContentView when the user switches profiles.
     var profileDataStore: WKWebsiteDataStore?
+    /// 访客窗口（v0.9.9 ①-2）：临时 store，所有标签共享；不写会话。
+    var isGuest = false
+    var guestDataStore: WKWebsiteDataStore?
     var profileID: UUID?
     /// Per-window session storage key (set by ContentView once the window's
     /// value-based session UUID is known). Nil until then: persistence and
@@ -795,7 +803,7 @@ class TabManager: ObservableObject {
         // Profile 的 cookie 隔离整条链路断在这里（切人物后登录态全进默认
         // store，跨档案串档）。
         let resolvedContainer = containerID ?? defaultContainerID
-        let tab = Tab(url: url, incognito: incognito, javaScriptEnabled: javaScriptEnabled, contentBlocker: contentBlocker, videoAdBlocker: videoAdBlocker, autoPlayPolicy: autoPlayPolicy, containerID: resolvedContainer, profileDataStore: profileDataStore ?? self.profileDataStore)
+        let tab = Tab(url: url, incognito: incognito || isGuest, javaScriptEnabled: javaScriptEnabled, contentBlocker: contentBlocker, videoAdBlocker: videoAdBlocker, autoPlayPolicy: autoPlayPolicy, containerID: resolvedContainer, profileDataStore: profileDataStore ?? self.profileDataStore, isGuest: isGuest, guestDataStore: isGuest ? guestDataStore : nil)
         defer {
             BridgeEventBus.shared.publish("tabOpened", ["index": tabs.firstIndex(where: { $0.id == tab.id }) ?? -1, "count": tabs.count])
             ExtensionEventHub.shared.fire("tabs.onCreated", tabID: tab.id, extra: ["url": url ?? "", "index": tabs.firstIndex(where: { $0.id == tab.id }) ?? -1])
@@ -1055,6 +1063,7 @@ class TabManager: ObservableObject {
     /// Persists THIS window's tabs under its own session key via
     /// `TabSessionCoordinator`. No-op until the window is keyed.
     func persistSession(force: Bool = false) {
+        guard !isGuest else { return }
         guard let sessionKey else { return }
         TabSessionCoordinator.shared.persistWindow(self, key: sessionKey, force: force)
     }
@@ -1064,6 +1073,7 @@ class TabManager: ObservableObject {
     /// because `SavedTab` is a private type co-located with the coordinator.
     func appendSessionTabs(into savedTabs: inout [SavedTab], force: Bool,
                            only: Set<UUID>? = nil) {
+        guard !isGuest else { return }
         for tab in tabs where !tab.isIncognito {
             if let only, !only.contains(tab.id) { continue }
             // For a suspended tab the live webview has been blanked, so use
@@ -1124,6 +1134,7 @@ class TabManager: ObservableObject {
     /// legacy adoption or a fresh tab.
     @discardableResult
     func restoreSession(forKey key: String, javaScriptEnabled: Bool, contentBlocker: ContentBlockerStore?, videoAdBlocker: VideoAdBlocker? = nil) -> Bool {
+        guard !isGuest else { return false }
         guard let session = DiskStore.load(SavedSession.self, key: key) else { return false }
         if let profileID = session.profileID {
             self.profileID = profileID

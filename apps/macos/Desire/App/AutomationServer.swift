@@ -770,6 +770,8 @@ final class AutomationServer {
         ep("POST", "/webapps/dialog", "Answer the app window's next JS dialogs automatically: policy ok|cancel|text (clear = back to sheets). E2E/debug only", params: ["id:uuid", "policy:string", "text?:string"], example: "-d '{\"id\":\"<uuid>\",\"policy\":\"ok\"}'")
         ep("POST", "/webapps/window/frame", "Set the app window frame (the move/resize observers persist it per app). E2E/debug only", params: ["id:uuid", "x:number", "y:number", "w:number", "h:number"], example: "-d '{\"id\":\"<uuid>\",\"x\":100,\"y\":100,\"w\":900,\"h\":600}'")
         ep("POST", "/webapps/warning", "Resolve the app window's phishing warning: action proceed|leave (same actions as the overlay)", params: ["id:uuid", "action:string"], example: "-d '{\"id\":\"<uuid>\",\"action\":\"leave\"}'")
+        ep("POST", "/guest/window", "Open a Guest window (temporary data store; no history/session/memory)", example: "-d '{}'")
+        ep("POST", "/guest/end", "Close the active Guest window and clear its temporary data store", example: "-d '{}'")
         ep("GET", "/split", "Split-view state (selected + partner tab index)", example: "…/split")
         ep("POST", "/split", "Set the split-view right pane to a tab index", params: ["index:int"], example: "-d '{\"index\":1}'")
         ep("POST", "/split/close", "Leave split view", example: "-d '{}'")
@@ -3357,6 +3359,22 @@ case ("GET", "/state"):
                 return try Self.json(Self.webAppWindowFrame(body: body))
             case ("POST", "/webapps/warning"):
                 return try Self.json(Self.webAppWarning(body: body))
+            case ("POST", "/guest/window"):
+                // 桥可能在后台、没有 key window：走活动窗口认领的通知，
+                // 不依赖 CommandBus 的 key-window 守卫。
+                if let manager = try? Self.shared.tabManager {
+                    TabSessionCoordinator.shared.setActive(manager)
+                }
+                NotificationCenter.default.post(name: .desireOpenGuestWindow,
+                                                object: nil)
+                return try Self.json(["ok": true])
+            case ("POST", "/guest/end"):
+                guard let manager = TabSessionCoordinator.shared.activeTabManager,
+                      manager.isGuest else {
+                    return try Self.json(["error": "active window is not a Guest window"])
+                }
+                WindowSurfaceRegistry.shared.window(for: manager.sessionKey)?.close()
+                return try Self.json(["ok": true])
             case ("GET", "/site-settings"):
                 return try Self.json(Self.siteSettings(host: Self.string(query, "host") ?? ""))
             case ("POST", "/site-settings/darkmode"):
@@ -6783,6 +6801,7 @@ case ("GET", "/agent/messages"):
         return [
             "tabs": tabs,
             "selected": tm?.selectedIndex ?? -1,
+            "guest": tm?.isGuest ?? false,
             "agentBusy": AgentScheduler.shared.deliveryTarget?.isProcessing ?? false,
             "isActive": NSApp.isActive,
             "hasKeyWindow": NSApp.keyWindow != nil,

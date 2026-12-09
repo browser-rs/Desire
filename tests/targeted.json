@@ -1208,6 +1208,15 @@
           "tests/webapp-manifest-e2e.py"
         ]
       ]
+    },
+    "guest-window": {
+      "what": "访客窗口（v0.9.9 ①-2）：临时 store、整窗 incognito、cookie/历史隔离、关窗清理",
+      "checks": [
+        [
+          "python3",
+          "tests/guest-window-e2e.py"
+        ]
+      ]
     }
   }
 }

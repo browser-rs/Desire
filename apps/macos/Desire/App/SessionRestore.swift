@@ -48,6 +48,17 @@ enum SessionRestore {
         let sessionKey = TabSessionCoordinator.shared.sessionKey(for: sessionID)
         manager.sessionKey = sessionKey
 
+        // 访客窗口（v0.9.9 ①-2）：不恢复/不注册/不归档；开一个共享临时
+        // store 的标签即可，SessionIndex 不写。
+        if manager.isGuest {
+            WindowRoleRegistry.shared.noteGuestSession(sessionKey)
+            manager.addTab(javaScriptEnabled: context.settings.isJavaScriptEnabled,
+                           contentBlocker: context.contentBlocker,
+                           videoAdBlocker: context.videoAdBlocker,
+                           makeActive: true)
+            return Result(sessionID: sessionID, sessionKey: sessionKey)
+        }
+
         // v0.8.23：建窗时携带的角色（混合模式由模式切换/桥发起）。
         if let role = WindowRoleRegistry.shared.pendingRole {
             WindowRoleRegistry.shared.pendingRole = nil

@@ -392,15 +392,17 @@ class BrowserState: ObservableObject {
     private let creationJavaScriptEnabled: Bool
     private let creationContentBlocker: ContentBlockerStore?
     private let creationContainerDataStore: WKWebsiteDataStore?
+    private let creationGuestDataStore: WKWebsiteDataStore?
     private let creationDevToolsTabID: UUID?
 
-    init(incognito: Bool = false, javaScriptEnabled: Bool = true, contentBlocker: ContentBlockerStore? = nil, videoAdBlocker: VideoAdBlocker? = nil, autoPlayPolicy: AutoPlayPolicy = .requireUserAction, containerDataStore: WKWebsiteDataStore? = nil, deferWebView: Bool = false, devToolsTabID: UUID? = nil) {
+    init(incognito: Bool = false, javaScriptEnabled: Bool = true, contentBlocker: ContentBlockerStore? = nil, videoAdBlocker: VideoAdBlocker? = nil, autoPlayPolicy: AutoPlayPolicy = .requireUserAction, containerDataStore: WKWebsiteDataStore? = nil, deferWebView: Bool = false, devToolsTabID: UUID? = nil, guestDataStore: WKWebsiteDataStore? = nil) {
         self.isIncognito = incognito
         self.videoAdBlocker = videoAdBlocker
         self.createdAutoPlayPolicy = autoPlayPolicy
         self.creationJavaScriptEnabled = javaScriptEnabled
         self.creationContentBlocker = contentBlocker
         self.creationContainerDataStore = containerDataStore
+        self.creationGuestDataStore = guestDataStore
         self.isDeferredWebView = deferWebView
         self.creationDevToolsTabID = devToolsTabID
         if deferWebView {
@@ -436,7 +438,12 @@ class BrowserState: ObservableObject {
             config.mediaTypesRequiringUserActionForPlayback = [.video, .audio]
             config.preferences.javaScriptCanOpenWindowsAutomatically = false
         }
-        if isIncognito {
+        if let guestDataStore = creationGuestDataStore {
+            // 访客窗口：窗口内所有标签共享同一个临时 store（不是每个标签各建
+            // 一个 nonPersistent，否则同窗口登录态不共享）。
+            config.websiteDataStore = guestDataStore
+            ProxyWebStores.register(guestDataStore)
+        } else if isIncognito {
             config.websiteDataStore = WKWebsiteDataStore.nonPersistent()
             ProxyWebStores.register(config.websiteDataStore)
         } else if let containerDataStore {

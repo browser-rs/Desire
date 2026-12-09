@@ -49,6 +49,7 @@ struct AppCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button("New Window") { postCommand(.newWindow) }
                 .keyboardShortcut(binding("newWindow", "n", .command))
+            Button("New Guest Window") { postCommand(.newGuestWindow) }
             Button("New Tab") { postCommand(.newTab) }
                 .keyboardShortcut(binding("newTab", "t", .command))
             Button("New Incognito Tab") { postCommand(.newIncognitoTab) }

@@ -189,7 +189,7 @@ struct DesireApp: App {
 }
 
 enum BrowserCommand {
-    case newWindow, newTab, newIncognitoTab, closeTab, previousTab, nextTab
+    case newWindow, newGuestWindow, newTab, newIncognitoTab, closeTab, previousTab, nextTab
     case reopenClosedTab, selectTab(Int)
     case showHistory, showBookmarks, showSettings, showDownloads, showWorkspaces
     /// v0.7.29：⌘K 直达设置分区（rawValue 来自 SettingsView.Section）。

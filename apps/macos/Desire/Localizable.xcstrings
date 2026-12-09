@@ -137047,6 +137047,98 @@
           }
         }
       }
+    },
+    "Guest":{
+      "comment":"Guest window badge",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Guest"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"访客"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"訪客"
+          }
+        }
+      }
+    },
+    "End Guest Session":{
+      "comment":"End guest window button",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"End Guest Session"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"结束访客会话"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"結束訪客工作階段"
+          }
+        }
+      }
+    },
+    "This window uses temporary data; closing it clears cookies and storage.":{
+      "comment":"Guest window help",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"This window uses temporary data; closing it clears cookies and storage."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"此窗口使用临时数据；关闭后会清空 Cookie 与站点存储。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"此視窗使用暫存資料；關閉後會清空 Cookie 與網站儲存。"
+          }
+        }
+      }
+    },
+    "Agent is disabled in Guest windows":{
+      "comment":"Guest window agent guard",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Agent is disabled in Guest windows"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"访客窗口已禁用 Agent"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"訪客視窗已停用 Agent"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

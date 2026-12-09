@@ -202,6 +202,12 @@ struct ContentView: View {
                 showTabOverview: $showTabOverview
             ),
             actions: .init(
+                newGuestWindow: {
+                    let id = UUID()
+                    Log.app.info("new guest window action \(id.uuidString, privacy: .public)")
+                    WindowRoleRegistry.shared.stageGuestWindow(id)
+                    openWindow(id: "main", value: id)
+                },
                 newWindow: {
                     // Open a native SwiftUI window via the id'd WindowGroup.
                     // Each window gets its own ContentView (and TabManager),
@@ -370,6 +376,30 @@ struct ContentView: View {
         // 悬浮球会退回系统蓝（用户实测"全面展开颜色主题脱离配置偏好"）。
         .appAccent(settings.accentColor.color)
         .ignoresSafeArea(.all, edges: .top)
+        .overlay(alignment: .topTrailing) {
+            if windowContext.isGuest {
+                HStack(spacing: 8) {
+                    Image(systemName: "person.crop.circle.badge.questionmark")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text(String(localized: "Guest"))
+                        .font(.system(size: 11.5, weight: .semibold))
+                    Button(String(localized: "End Guest Session")) {
+                        windowContext.endGuestSession()
+                        hostingWindow?.close()
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(appAccent)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(.bar))
+                .overlay(Capsule().strokeBorder(Color.orange.opacity(0.5), lineWidth: 0.5))
+                .padding(.top, 7)
+                .padding(.trailing, 14)
+                .help(String(localized: "This window uses temporary data; closing it clears cookies and storage."))
+            }
+        }
         .background(WindowChromeGuard(onWindow: { hostingWindow = $0 }) {
             // This window just became key — record it as the
             // session-persistence target. (AI tools do NOT depend on this;
@@ -575,6 +605,15 @@ struct ContentView: View {
                       .first(where: { $0.store === aiSession })?.id.uuidString,
                   wanted == mine else { return }
             hostingWindow?.close()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .desireOpenGuestWindow)) { _ in
+            // 只有一个窗口认领：活动 manager 所属的窗口（桥/后台没有 key
+            // window 时仍能开）。菜单命令走 CommandBus 的 key 守卫，独立。
+            guard !windowContext.isGuest,
+                  TabSessionCoordinator.shared.activeTabManager === tabManager else { return }
+            let id = UUID()
+            WindowRoleRegistry.shared.stageGuestWindow(id)
+            openWindow(id: "main", value: id)
         }
         .onReceive(NotificationCenter.default.publisher(for: .desireOpenNewWindow)) { note in
             // 只让**该会话所在的窗口**开新窗（工具按会话点名；应用后台也可用，
@@ -790,6 +829,14 @@ struct ContentView: View {
                 reconfigureAgentSurface(for: newMode)
             }
         }
+        .onChange(of: showAgentPanel) { _, shown in
+            if shown, windowContext.isGuest {
+                showAgentPanel = false
+                actionToast = StatusBarToast(
+                    icon: "person.crop.circle.badge.questionmark",
+                    text: String(localized: "Agent is disabled in Guest windows"))
+            }
+        }
         .onChange(of: aiSession.isProcessing) { _, processing in
             guard !processing, let pending = pendingSurfaceMode else { return }
             pendingSurfaceMode = nil
@@ -808,6 +855,9 @@ struct ContentView: View {
         }
         .translationTask(textTranslation.configuration) { session in
             await textTranslation.run(session: session)
+        }
+        .onDisappear {
+            windowContext.endGuestSession()
         }
     }
 

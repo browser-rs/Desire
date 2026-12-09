@@ -2318,7 +2318,41 @@ def section_subtitles_style():
     edit(action="titlestyle", op="set", id=clip["id"],
          font="PingFang SC", size=0.06, color="#FF0000",
          strokeWidth=-6, strokeColor="#00FF00", shadow=0.5,
-         weight=3, alignment="trailing")
+         weight=3, alignment="trailing", animation="pop")
+    # 整轨样式（v0.9.8 件 ⑤-1）：第二/三条先给不同样式与动画，再一键覆盖。
+    edit(action="addtext", text="第二句", at=2.5, duration=2)
+    edit(action="addtext", text="第三句", at=5, duration=2)
+    st = state()
+    second = next(c for c in st["clips"] if c.get("text") == "第二句")
+    edit(action="titlestyle", op="set", id=second["id"],
+         font="Avenir Next", size=0.03, color="#00FF00", animation="typewriter")
+    before = {c["text"]: (c["start"], c["duration"], c["track"])
+              for c in state()["clips"] if c.get("text") in ("第一句", "第二句", "第三句")}
+    applied = edit(**{"action": "subtitles", "op": "style", "from": clip["id"]})
+    check("substyle：整轨应用回执",
+          applied.get("ok") is True and applied.get("count") == 3
+          and (applied.get("title") or {}).get("font") == "PingFang SC", applied)
+    st = state()
+    cues = [c for c in st["clips"] if c.get("text") in ("第一句", "第二句", "第三句")]
+    check("substyle：整轨样式一致",
+          len(cues) == 3 and all(
+              (c.get("title") or {}).get("font") == "PingFang SC"
+              and (c.get("title") or {}).get("size") == 0.06
+              and (c.get("title") or {}).get("color") == "#FF0000"
+              and (c.get("title") or {}).get("animation") == "none"
+              for c in cues), [c.get("title") for c in cues])
+    check("substyle：整轨应用不动文字/时间",
+          {c["text"]: (c["start"], c["duration"], c["track"]) for c in cues} == before,
+          before)
+    edit(action="undo")
+    st = state()
+    restored = next(c for c in st["clips"] if c.get("text") == "第二句")
+    check("substyle：一步 undo 恢复逐条样式",
+          (restored.get("title") or {}).get("font") == "Avenir Next"
+          and (restored.get("title") or {}).get("size") == 0.03
+          and (restored.get("title") or {}).get("animation") == "typewriter",
+          restored.get("title"))
+    edit(**{"action": "subtitles", "op": "style", "from": clip["id"]})
     import tempfile
     tmp = tempfile.mkdtemp(prefix="desire-substyle-")
     ass_path = os.path.join(tmp, "out.ass")

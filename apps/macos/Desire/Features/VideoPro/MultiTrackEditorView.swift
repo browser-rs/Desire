@@ -713,7 +713,7 @@ struct MultiTrackEditorView: View {
                     // 标题设计器（v0.8.89）：文字片段
                     if clip.text != nil {
                         Divider()
-                        TitleInspector(store: store, clip: clip)
+                        TitleInspector(store: store, clip: clip, trackID: track.id)
                     }
                     // 关键帧检查器（v0.8.89）：视频/文字片段
                     if track.kind != .audio {
@@ -2337,9 +2337,16 @@ private struct KeyframeLane: View {
 private struct TitleInspector: View {
     @ObservedObject var store: VideoEditorStore
     let clip: TimelineCore.Clip
+    let trackID: UUID
     @State private var baseline: TimelineCore.Project?
+    @State private var confirmingApplyAll = false
 
     private var style: TimelineCore.TitleStyle { (clip.titleStyle ?? .legacy).clamped() }
+
+    /// 整轨可覆盖的字幕条数（只对 text 轨生效）。
+    private var applyAllCount: Int {
+        VideoSubtitleStyleCore.targetCount(in: store.project, trackID: trackID)
+    }
 
     private static let fonts = ["PingFang SC", "Helvetica Neue", "Avenir Next", "Georgia",
                                 "Futura", "Impact", "Menlo", "Songti SC", "STKaiti"]
@@ -2432,6 +2439,14 @@ private struct TitleInspector: View {
                     .labelsHidden()
                     .frame(width: 34)
                 Spacer()
+                if applyAllCount > 1 {
+                    Button(String(localized: "Apply to All Cues")) {
+                        confirmingApplyAll = true
+                    }
+                    .buttonStyle(.borderless)
+                    .font(.system(size: 10))
+                    .help(String(localized: "Copy this subtitle style to every cue on this track"))
+                }
                 Button(String(localized: "Reset")) { store.setTitleStyle(nil, on: clip.id) }
                     .buttonStyle(.borderless)
                     .font(.system(size: 10))
@@ -2525,6 +2540,15 @@ private struct TitleInspector: View {
                                  })
                     .frame(width: 120)
             }
+        }
+        .alert(String(localized: "Apply Style to All Cues?"), isPresented: $confirmingApplyAll) {
+            Button(String(localized: "Cancel"), role: .cancel) {}
+            Button(String(localized: "Apply")) {
+                store.applySubtitleStyleToTrack(from: clip.id, trackID: trackID)
+            }
+        } message: {
+            Text(String(format: String(localized: "This will overwrite the style of %lld cues on this track. Text and timing stay unchanged; entrance animations are removed."),
+                        Int64(applyAllCount)))
         }
     }
 

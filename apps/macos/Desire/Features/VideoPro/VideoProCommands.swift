@@ -1952,8 +1952,21 @@ enum VideoProCommands {
                 throw VideoProError(message: "no such track")
             }
             return ["ok": true]
+        case "style":
+            // 整轨样式（v0.9.8 件 ⑤-1）：from = 源字幕片段；一次 commit 一步 undo。
+            guard let from = Self.uuid(body["from"]) else {
+                throw VideoProError(message: "subtitles style needs from (source clip id)")
+            }
+            guard let count = store.applySubtitleStyleToTrack(from: from, trackID: trackID) else {
+                throw VideoProError(message: "subtitles style rejected (source/track must be text)")
+            }
+            let title = store.project.tracks
+                .first(where: { $0.id == trackID })?.clips
+                .first(where: { $0.text != nil })?.titleStyle
+            return ["ok": true, "track": trackID.uuidString, "count": count,
+                    "title": titleStyleDict(title ?? .legacy)]
         default:
-            throw VideoProError(message: "subtitles op must be list|merge|split|retime|delete|rename")
+            throw VideoProError(message: "subtitles op must be list|merge|split|retime|delete|rename|style")
         }
     }
 

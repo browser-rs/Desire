@@ -136426,6 +136426,98 @@
           }
         }
       }
+    },
+    "Apply to All Cues":{
+      "comment":"VideoPro subtitle inspector button",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Apply to All Cues"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"应用到所有字幕"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"套用到所有字幕"
+          }
+        }
+      }
+    },
+    "Copy this subtitle style to every cue on this track":{
+      "comment":"VideoPro apply-all button help",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Copy this subtitle style to every cue on this track"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"把这条字幕的样式复制到本轨每一条字幕"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"把這條字幕的樣式複製到本軌每一條字幕"
+          }
+        }
+      }
+    },
+    "Apply Style to All Cues?":{
+      "comment":"VideoPro apply-all confirmation title",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Apply Style to All Cues?"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"将样式应用到所有字幕？"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"將樣式套用到所有字幕？"
+          }
+        }
+      }
+    },
+    "This will overwrite the style of %lld cues on this track. Text and timing stay unchanged; entrance animations are removed.":{
+      "comment":"VideoPro apply-all confirmation message",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"This will overwrite the style of %lld cues on this track. Text and timing stay unchanged; entrance animations are removed."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"将覆盖本轨 %lld 条字幕的样式；文字与时间不变，入场动画会被清除。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"將覆蓋本軌 %lld 條字幕的樣式；文字與時間不變，入場動畫會被清除。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

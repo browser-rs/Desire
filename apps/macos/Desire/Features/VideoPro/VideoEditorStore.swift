@@ -822,6 +822,17 @@ final class VideoEditorStore: ObservableObject {
         rebuildPreview()
     }
 
+    /// 把一条字幕的样式应用到整轨（v0.9.8 件 ⑤-1）：一次 commit = 一步 undo。
+    /// 返回被覆盖的条数；源/目标不合法时为 nil。
+    @discardableResult
+    func applySubtitleStyleToTrack(from clipID: UUID, trackID: UUID) -> Int? {
+        guard let result = VideoSubtitleStyleCore.apply(from: clipID,
+                                                        trackID: trackID,
+                                                        in: project) else { return nil }
+        commit(result.project)
+        return result.count
+    }
+
     /// 套标题预设（下三分之一/字幕/标题/竖屏封面）。
     func applyTitlePreset(_ preset: TimelineCore.TitlePreset, on clipID: UUID) {
         guard let (_, clip) = TimelineCore.clip(project, withID: clipID) else { return }

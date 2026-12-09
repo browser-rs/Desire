@@ -451,6 +451,7 @@ SOURCES=(
   apps/macos/Desire/Features/VideoPro/SmartCutCore.swift
   apps/macos/Desire/Features/VideoPro/AutoReframeCore.swift
   apps/macos/Desire/Features/VideoPro/VideoScopeCore.swift
+  apps/macos/Desire/Features/VideoPro/VideoSubtitleStyleCore.swift
   apps/macos/Desire/Features/VideoPro/ExplainerStoryboard.swift
   apps/macos/Desire/Features/VideoPro/ExplainerBatch.swift
   apps/macos/Desire/Features/Creative/CreativeHandoff.swift

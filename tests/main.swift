@@ -5717,6 +5717,62 @@ func testVideoScopeCore() {
 testDocxParagraphCore()
 testVideoScopeCore()
 
+func testVideoSubtitleStyleCore() {
+    var sourceStyle = TimelineCore.TitleStyle()
+    sourceStyle.font = "Avenir Next"
+    sourceStyle.size = 0.08
+    sourceStyle.color = "#FF0000"
+    sourceStyle.shadow = 0.4
+    sourceStyle.animation = .pop
+    sourceStyle.preset = .custom
+    var secondStyle = TimelineCore.TitleStyle()
+    secondStyle.size = 0.03
+    secondStyle.animation = .typewriter
+
+    let source = TimelineCore.Clip(start: 0, duration: 2, label: "a", text: "A",
+                                   titleStyle: sourceStyle)
+    let second = TimelineCore.Clip(start: 3, duration: 2, label: "b", text: "B",
+                                   titleStyle: secondStyle)
+    let plain = TimelineCore.Clip(start: 6, duration: 2, label: "c", text: "C")
+    let textTrack = TimelineCore.Track(kind: .text, name: "字幕",
+                                       clips: [source, second, plain])
+    let video = TimelineCore.Clip(start: 0, duration: 4,
+                                  sourceURL: URL(fileURLWithPath: "/tmp/a.mp4"),
+                                  label: "v")
+    let videoTrack = TimelineCore.Track(kind: .video, name: "视频", clips: [video])
+    let project = TimelineCore.Project(tracks: [textTrack, videoTrack])
+
+    check("字幕整轨样式：目标计数只算文字片段",
+          VideoSubtitleStyleCore.targetCount(in: project, trackID: textTrack.id) == 3
+            && VideoSubtitleStyleCore.targetCount(in: project, trackID: videoTrack.id) == 0)
+    guard let result = VideoSubtitleStyleCore.apply(from: source.id,
+                                                    trackID: textTrack.id,
+                                                    in: project) else {
+        check("字幕整轨样式：应用成功", false)
+        return
+    }
+    check("字幕整轨样式：覆盖整轨文字片段", result.count == 3)
+    let styled = result.project.tracks[0].clips
+    check("字幕整轨样式：样式一致且去动画",
+          styled.allSatisfy { $0.titleStyle?.font == "Avenir Next"
+            && $0.titleStyle?.size == 0.08
+            && $0.titleStyle?.color == "#FF0000"
+            && $0.titleStyle?.animation == nil })
+    check("字幕整轨样式：文字/时间/位置不动",
+          styled.map(\.text) == ["A", "B", "C"]
+            && styled.map(\.start) == [0, 3, 6]
+            && styled.map(\.duration) == [2, 2, 2])
+    check("字幕整轨样式：视频轨不变",
+          result.project.tracks[1].clips == [video])
+    check("字幕整轨样式：非法来源/目标拒绝",
+          VideoSubtitleStyleCore.apply(from: source.id, trackID: videoTrack.id,
+                                       in: project) == nil
+            && VideoSubtitleStyleCore.apply(from: video.id, trackID: textTrack.id,
+                                            in: project) == nil
+            && VideoSubtitleStyleCore.apply(from: source.id, trackID: UUID(),
+                                            in: project) == nil)
+}
+
 func testVideoChromaCore() {
     check("绿幕：key 解析", VideoChromaCore.Key(hex: "#00FF00")?.green == 1)
     check("绿幕：非法 key 拒绝", VideoChromaCore.Key(hex: "green") == nil)
@@ -5760,6 +5816,7 @@ func testVideoChromaCore() {
     check("绿幕：旧工程缺键解码为 nil", legacy != nil && legacy?.chromaKey == nil)
 }
 testVideoChromaCore()
+testVideoSubtitleStyleCore()
 
 func testPptxTextCore() {
     let xml = """

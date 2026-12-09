@@ -39,7 +39,9 @@ class ContentBlockerStore: ObservableObject {
     init() {
         Self.live = self
         isBlockingEnabled = AppPrefs.defaults.bool(forKey: "contentBlockerEnabled")
-        isTrackingEnabled = AppPrefs.defaults.bool(forKey: "trackingProtectionEnabled")
+        // v0.9.7 件 ①-1：追踪保护新装默认开；显式关过的用户保持关。
+        isTrackingEnabled = CookiePolicyCore.trackingProtectionDefault(
+            stored: AppPrefs.defaults.object(forKey: "trackingProtectionEnabled"))
         videoAdRulesEnabled = VideoAdBlocker.resolvedEnabled
         if isBlockingEnabled || videoAdRulesEnabled { ensureCompiled(kind: .ads) }
         if isTrackingEnabled { ensureCompiled(kind: .tracking) }

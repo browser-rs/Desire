@@ -130,7 +130,7 @@
 | T1 | Passkeys / WebAuthn | MISSING | `docs/PASSKEYS.md:3` 明示暂不支持；Swift 侧 `passkey/webauthn/publicKeyCredential` 零命中；缺 Apple browser entitlement | 现代账号登录降级或失败（Google 等会报 partial passkey support） | **P0** |
 | T2 | Developer ID + 公证 | MISSING | `docs/SIGNING.md:16-17`：自签证书、未 notarize；安装需 `xattr -cr` | 首次安装被 Gatekeeper 拦、信任成本高 | **P0** |
 | T3 | 扩展生态：商店安装 / 原生消息 / MV3 覆盖 / 权限清单 | PARTIAL/MISSING | 只能本地文件导入；`chromewebstore`、`nativeMessaging`、`webRequestBlocking` 零命中；`MSExInstaller` 只解析 MV3 子集；manifest 的 `permissions` 未解析、安装前无权限确认、包无签名 | 从 Chrome 迁移直接丢扩展；恶意扩展安装无门槛 | **P0** |
-| T4 | 第三方 Cookie 隔离实际未独立生效 | PARTIAL | `PrivacyModeStore.swift:100-113` 把 `onlyFromMainDocumentDomain` 降为 `.allow`，依赖 Tracking Protection 的 `block-cookies` 规则；后者默认关闭 | 用户勾了「阻止第三方 Cookie」但未真正隔离（隐私承诺与实现不一致） | **P0**（诚实性/安全） |
+| T4 | Cookie 选项与引擎行为不一致 | PARTIAL | 实测 WebKit **默认阻止第三方 Cookie**：`.always` 下跨站 iframe 仍写不进 `document.cookie`；`PrivacyModeStore.swift:100-113` 的 `onlyFromMainDocumentDomain` 只能落成 `.allow`。设置页却让它看起来是可选的「阻止第三方」；追踪保护缺省 false（`ContentBlockerStore.swift:41-42`） | 用户以为开关在起作用/能放行第三方；信任问题 | **P1**（诚实性；v0.9.7 改为改名+说明，不假装可放行） |
 | T5 | Web Push / 站点通知 | MISSING | `webpush/pushsubscription/pushmanager` 零命中；`SiteControlsView.swift:173` 明说 WebKit 不提供站点通知授权 | IM、日历、协作类 Web App 静默不提醒 | **P0/P1** |
 | T6 | Safe Browsing 开箱即用 | PARTIAL | 默认关闭；仅 PhishTank 且需用户自备 key；无恶意软件源 | 普通用户实际没有钓鱼/恶意站保护 | **P1** |
 | T7 | 迁移完整性 | PARTIAL | 书签/历史有 Safari/Chrome/Firefox 导入；密码面板已支持 CSV/dpass 导入与加密导出；自动填充/支付卡无导入、无统一迁移入口 | 换浏览器仍有手工步骤 | **P2** |
@@ -262,11 +262,9 @@
    明确提示「该站 passkey 不可用，请用密码」。
 3. **扩展生态**（T3）：至少做「一键安装 + 权限清单 + 包签名 + 扩展目录」；
    不追 Chrome Web Store 全兼容，但要把「支持扩展」的边界说清。
-4. **第三方 Cookie 诚实性**（T4）：要么真正实现隔离（WebKit 限制下用规则/分区），
-   要么把选项文案改成「依赖追踪保护」并默认开启追踪保护。
-5. **常驻执行**（G1）：launchd/SMAppService 登录项 + 后台任务恢复 + 合盖/退出后的
+4. **常驻执行**（G1）：launchd/SMAppService 登录项 + 后台任务恢复 + 合盖/退出后的
    补跑；或明确「仅应用运行时执行」并在 UI 标注。
-6. **Agent 档案隔离**（G2）：记忆/会话/技能/偏好按 profile 分域；跨档案默认不共享。
+5. **Agent 档案隔离**（G2）：记忆/会话/技能/偏好按 profile 分域；跨档案默认不共享。
 
 ### P1 — 竞争 parity
 
@@ -285,6 +283,7 @@
 19. DPP 适配包供应链：版本/checksum/签名/diff、导入默认禁用（T21）
 20. 按站点关闭记忆/一键遗忘（G14）
 21. 第一方工作连接器：Gmail/Slack/Notion/Teams 开箱即用（G15）
+22. Cookie 选项诚实化：WebKit 默认已拦第三方；改名/说明 + 追踪保护默认开（T4）
 
 ### P2 — 打磨与可发现性
 

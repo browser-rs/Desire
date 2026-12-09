@@ -24,7 +24,7 @@
 
 | 主题 | 现状成熟度 | 本版落点 | 下一版候补 |
 |---|---|---|---|
-| ① 浏览器基础 | 高（标签/书签/密码/PDF/隐私/同步齐） | 第三方 Cookie 真实隔离、扩展权限/签名/目录 | Web Push、安全 DNS、Guest、语言扩展 |
+| ① 浏览器基础 | 高（标签/书签/密码/PDF/隐私/同步齐） | Cookie 选项诚实化、扩展权限/签名/目录 | Web Push、安全 DNS、Guest、语言扩展 |
 | ② Agent 基础 | 高（记忆/技能/审批/预算） | 记忆/会话按档案隔离 + 站点记忆开关 | 常驻执行（launchd）、成本预演 |
 | ③ 融合 | 高（DPP/页面观察/工作流） | 提示注入来源污点 + 敏感动作二次确认 | 跨源 iframe 通用读取、页面动作撤销 |
 | ④ 替人干活 | 高（定时/监视/crew/作业） | 系统邮件撰写（不直发） | 第一方连接器、消费授权、后台常驻 |
@@ -40,8 +40,8 @@
 
 ## 开放问题（实施前确认，默认按建议走）
 
-1. **第三方 Cookie 的 SSO 例外**：严格拦截会让部分 Google/Microsoft 登录失败。
-   建议保留「本网站允许第三方 Cookie」站点例外（复用 SiteSettings），默认无例外。
+1. **Cookie 选项不再提供「允许第三方」**：WebKit 默认拦截，UI 只能控制第一方/
+   全部；已按「诚实化」实现。若你希望保留一个仅供诊断的第三方开关，可在实施前提出。
 2. **记忆迁移**：旧全局 `agent-memory` 全部归 Default 档案；其它档案从空开始。
    若用户主要用非 Default 档案，会看到「记忆没了」——迁移时在 Agent 面板提示一次，
    并保留 `.bak`。是否接受？
@@ -56,48 +56,54 @@
 
 ## 一、浏览器基础能力
 
-### 1. 第三方 Cookie 真实隔离 + 追踪保护默认（P0 · S/M）
+### 1. Cookie 选项诚实化 + 追踪保护默认（P0 · S）
 
-**用户场景**：用户在设置里勾了「阻止第三方 Cookie」，又在隐私面板看到「已拦截 N 个
-追踪器」，以为跨站追踪被挡住了；实际 `WKHTTPCookieStore.CookiePolicy` 只有
-allow/disallow，选项被降级成 `.allow`，只靠追踪规则表里对已知追踪域的
-`block-cookies` 生效——未知追踪域照样写 Cookie。
+**用户场景**：用户在设置里选「阻止第三方 Cookie」，以为这是自己打开的隔离；选
+「Always Accept」，以为第三方 Cookie 会被放回。实测 WebKit **默认就拦第三方**：
+`.always` 下跨站 iframe 的 `document.cookie` 依然写不进去；`CookiePolicy` 只有
+allow/disallow，无法单独放行/阻止第三方。设置页卖的是一个引擎做不到的开关。
 
-**现状依据**：
-- `PrivacyModeStore.swift:100-113`：`onlyFromMainDocumentDomain` → `.allow`，注释写明
-  「rely on ContentBlockerStore's block-cookies rule」；
-- `ContentBlockerStore.swift:41-42`：`contentBlockerEnabled` / `trackingProtectionEnabled`
-  缺省 false（`bool(forKey:)` 无键即 false）；
-- `ContentBlockerTracking.json:156-166`：只对名单内域做 `block-cookies`；
-- 站点控制/隐私面板的文案却按「已隔离」呈现。
+**现状依据（实测 + 代码）**：
+- `PrivacyModeStore.swift:100-113`：`onlyFromMainDocumentDomain` → `.allow`，注释
+  依赖 ContentBlocker 的 `block-cookies`；但 `always` 也拦第三方（2026-12-09
+  E2E：localhost 主页面 + 127.0.0.1 iframe，`.always` 下 iframe 仍读不到自己写的
+  Cookie）。
+- `ContentBlockerStore.swift:41-42`：`trackingProtectionEnabled` 缺省 false
+  （`bool(forKey:)` 无键即 false）。
+- `CookieAcceptPolicy.displayName` 的「Always Accept / Block Third-Party Cookies」
+  文案与引擎行为不符。
+- `ContentBlockerTracking.json:156-166` 只对名单内已知追踪域做 `block-cookies`。
 
 **设计契约**：
-- 新增 Foundation-only `ThirdPartyCookieRuleCore`：生成 WebKit content blocker JSON
-  `[{"trigger":{"url-filter":".*","load-type":["third-party"]},"action":{"type":"block-cookies"}}]`；
-  提供 `identifier = "desire-third-party-cookies"`、`isEnabled(policy:)`。
-- `PrivacyModeStore`：选择「阻止第三方 Cookie」时编译并挂载该规则表；取消时移除。
-  规则表挂到所有活动 webview 的 `WKUserContentController`，与 `ContentBlockerStore`
-  的 attach/detach 路径同源（复用其遍历与重载）。
-- 设置文案改成「阻止第三方 Cookie（可能影响 SSO 登录）」；追踪保护**新装默认开**
-  （写入 `trackingProtectionEnabled=true` 的一次性迁移键，老用户保留现值）。
-- 站点控制/隐私面板的「已拦截」继续用 `AdBlockStatsStore`，但增加「第三方 Cookie
-  规则：开/关」状态，别让用户以为两个开关是同一件事。
+- **不再声明能单独控制第三方**：三个选项改名为
+  - `Allow Cookies`（允许第一方；第三方仍由 WebKit 拦截）
+  - `Block All Cookies`
+  - `Block Third-Party Cookies (WebKit default)`（默认；说明这是引擎行为）
+- 设置说明：「WebKit blocks third-party cookies by default; these options control
+  first-party/all cookies. Tracking Protection adds known-tracker rules.」
+- 追踪保护**缺省开**（`CookiePolicyCore.trackingProtectionDefault`：无键 = true，
+  显式 false 保留）。
+- 桥 `GET/POST /privacy/cookie-policy`：只回 `policy` +
+  `thirdPartyCookieBlocking = "webkit-default"` + `trackingProtection`；E2E 用它
+  验证 allow/block-all 对第一方的真实效果。
+- 删除「第三方 Cookie 规则表」原型：实测无法比引擎多拦、还可能在 ITP 例外场景
+  误伤 SSO；不保留无效复杂度。
 
-**实现拆解**：Core（JSON/策略）→ `PrivacyModeStore` 挂载/移除 + 迁移 → 设置文案 →
-fixture E2E（第一方 Cookie 保留、第三方被拒、关闭恢复）。
+**实现拆解**：Core（追踪保护默认值）→ 显示名/说明 → 桥端点 → fixture E2E
+（第三方在三种策略下都读不到；第一方 allow 可写、block-all 清站点后不可写）。
 
 **验收矩阵**：
 | 层 | 断言 |
 |---|---|
-| harness | 规则 JSON 稳定；policy→enabled 映射；迁移只写一次 |
-| 定向 E2E | iframe 第三方 `document.cookie` 写不进去；第一方 Cookie 正常；SSO 类白名单（若做）放行；关闭后第三方恢复 |
-| 回归 | 既有 ContentBlocker 列表/视频广告/元素屏蔽不变；隐私面板计数不变 |
+| harness | 追踪保护缺省/显式关闭；策略说明常量 |
+| 定向 E2E | 默认：第一方 fp=1、第三方无；allow：第一方有、第三方仍无；block-all：清站点后第一方无；恢复默认第一方恢复；非法策略拒绝 |
+| 回归 | ContentBlocker/追踪列表/隐私面板计数不变；SSO 登录不被新规则额外影响 |
 
-**风险与回退**：第三方 Cookie 是 SSO/支付常见依赖——选项默认关闭（只把追踪保护
-默认开），开启时明确「可能影响登录」；规则表编译失败走二分自愈/回退旧列表；提供
-「本网站允许第三方 Cookie」站点例外（复用 SiteSettings）。
+**风险与回退**：用户会问「为什么不能允许第三方」——设置说明与帮助页给出
+「WebKit 默认」；若未来 WebKit 暴露第三方 API，再升级为可选。本版不写规则表，
+无编译失败风险。
 
-**依赖**：`ContentBlockerStore` 的 attach/detach 路径；无外部依赖。
+**依赖**：`ContentBlockerStore` 默认值；无外部依赖。
 
 ### 2. 扩展权限清单 + 包签名/校验和 + 内置目录（P0 · M）
 
@@ -397,7 +403,7 @@ harness + 手动验证（E2E 无法点系统发送）。
 
 | 条目 | harness | 定向 E2E | 回归/性能 |
 |---|---|---|---|
-| ①-1 Cookie 隔离 | 规则 JSON/策略 | privacy-cookie | 现有 ContentBlocker/SSO |
+| ①-1 Cookie 策略 | 追踪默认/文案 | cookie-policy | 现有 ContentBlocker/SSO |
 | ①-2 扩展权限/签名/目录 | manifest/哈希/签名 | plugin-install | 现有插件/后台/popup |
 | ②-1 记忆档案隔离 | 键分区/迁移/站点过滤 | agent-memory-profile | 单档案/同步/记忆 UI |
 | ③-1 注入污点 | 模式/阈值/来源 | injection-guard | 审批/DPP/核验 |
@@ -411,7 +417,7 @@ harness + 手动验证（E2E 无法点系统发送）。
 
 ## 批次与依赖
 
-1. **批 A（信任三件套）**：①-1 Cookie、②-1 记忆档案、③-1 注入污点。
+1. **批 A（信任三件套）**：①-1 Cookie 诚实化、②-1 记忆档案、③-1 注入污点。
 2. **批 B（生态与出站）**：①-2 扩展、④-1 邮件、⑩-1 DPP 供应链（可裁剪）。
 3. **批 C（专业小项）**：⑤-1、⑥-1、⑦-1、⑫-1。
 4. **批 D（发版）**：R1/R2/R3、可发现性、定向回归、一次 190、Release clean、

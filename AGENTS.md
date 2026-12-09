@@ -2779,3 +2779,15 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   `tests/preview-quit-e2e.py` 自管封闭实例，开 `/forms/preview` 后 `/app/quit`
   并断言 5 秒内进程消失——以后任何“终止前弹窗”类改动先跑它；它经
   `launch-hermetic.sh` 起实例，会先结束其它开发实例，属于自管型检查。
+
+## v0.9.7 增补（2026-12-09）
+
+- **Cookie 设置的真实口径（①-1）**：实测 WKWebView **默认就拦第三方 Cookie**，
+  `WKHTTPCookieStore.CookiePolicy` 只有 allow/disallow，`.always` 也放不回第三方
+  （2026-12-09 E2E：`localhost` 主页面 + `127.0.0.1` iframe，`.always` 下 iframe
+  仍写不进/读不到 `document.cookie`）。**别再补「第三方规则表」或假开关**——那
+  只会多一层无效复杂度，还可能在 ITP 例外/SSO 场景误伤。设置页只控制第一方/全部，
+  文案明确「third-party blocked by WebKit」；追踪保护缺省开
+  （`CookiePolicyCore.trackingProtectionDefault`，显式 false 保留）。
+  E2E：`bash tests/run-targeted.sh cookie-policy`（17 项；主页面用 localhost、
+  iframe 用 127.0.0.1 才构成跨站，两个都用 127.0.0.1 会被当同站）。

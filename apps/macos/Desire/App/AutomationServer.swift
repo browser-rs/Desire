@@ -923,6 +923,8 @@ final class AutomationServer {
         ep("POST", "/privacy/clear", "Clear browsing data in a time range (range: pastHour|pastDay|pastWeek|allTime); each type defaults to true", params: ["range?:string", "cookies?:bool", "cache?:bool", "storage?:bool", "history?:bool"], example: #"-d '{"range":"pastDay","history":true}'"#)
         ep("POST", "/settings/https-only", "Toggle strict HTTPS-only mode (failed upgrades no longer fall back to HTTP); applies to new webviews", params: ["enabled:bool"], example: #"-d '{"enabled":true}'"#)
         ep("GET", "/privacy/site-data", "Website data records with their data types", example: "…/privacy/site-data")
+        ep("GET", "/privacy/cookie-policy", "Cookie policy + third-party cookie rule status (v0.9.7)", example: "…/privacy/cookie-policy")
+        ep("POST", "/privacy/cookie-policy", "Set cookie policy: always | never | onlyFromMainDocumentDomain (the latter compiles a real third-party block-cookies rule list)", params: ["policy:string"], example: #"-d '{"policy":"onlyFromMainDocumentDomain"}'"#)
         ep("GET", "/mcp", "MCP server configs + tools", example: "…/mcp")
         ep("POST", "/mcp/remove", "Remove an MCP server by name", params: ["name:string"], example: #"-d '{"name":"local"}'"#)
         ep("POST", "/mcp/tools", "Enable or disable one tool of an MCP server (disabled tools leave the tool list and the prompt)", params: ["name:string", "tool:string", "enabled:bool"], example: #"-d '{"name":"remote","tool":"deleteRepo","enabled":false}'"#)
@@ -4243,6 +4245,17 @@ case ("GET", "/state"):
                 return try Self.json(["ok": true, "records": records.map {
                     ["displayName": $0.displayName, "types": $0.types]
                 }])
+            case ("GET", "/privacy/cookie-policy"):
+                return try Self.json(Self.cookiePolicyState())
+            case ("POST", "/privacy/cookie-policy"):
+                guard let raw = Self.string(body, "policy"),
+                      let policy = CookieAcceptPolicy(rawValue: raw) else {
+                    return try Self.json([
+                        "error": "policy must be always|never|onlyFromMainDocumentDomain",
+                    ])
+                }
+                PrivacyModeStore.shared.cookieAcceptPolicy = policy
+                return try Self.json(Self.cookiePolicyState())
             case ("GET", "/settings"):
                 let st = Settings()
                 return try Self.json([
@@ -9171,6 +9184,18 @@ case ("GET", "/agent/messages"):
 
     /// Reader-mode extraction state for the selected tab (populated after
     /// window._desireReader() runs in the page).
+    /// Cookie 策略状态（v0.9.7 件 ①-1）：桥只读/诊断 + E2E 判据。
+    /// WebKit 默认阻止第三方 Cookie，`policy` 只控制第一方/全部。
+    private static func cookiePolicyState() -> [String: Any] {
+        let store = PrivacyModeStore.shared
+        return [
+            "ok": true,
+            "policy": store.cookieAcceptPolicy.rawValue,
+            "thirdPartyCookieBlocking": "webkit-default",
+            "trackingProtection": ContentBlockerStore.live?.isTrackingEnabled ?? false,
+        ]
+    }
+
     private static func readerState(index: Int?) throws -> [String: Any] {        guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
         let state = tab.browser
         return [

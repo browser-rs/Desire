@@ -3927,6 +3927,15 @@ func testCostBudgetCore() {
 }
 testCostBudgetCore()
 
+func testCookiePolicyCore() {
+    check("Cookie 策略：追踪保护缺省开",
+          CookiePolicyCore.trackingProtectionDefault(stored: nil) == true)
+    check("Cookie 策略：显式关闭保留",
+          CookiePolicyCore.trackingProtectionDefault(stored: false) == false
+            && CookiePolicyCore.trackingProtectionDefault(stored: true) == true)
+}
+testCookiePolicyCore()
+
 func testFormFillMemoryCore() {
     func field(_ id: String, kind: String = "text", label: String = "", name: String = "",
                value: String = "", optionValue: String = "", checked: Bool = false,

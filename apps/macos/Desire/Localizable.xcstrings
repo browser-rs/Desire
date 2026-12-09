@@ -22383,29 +22383,6 @@
         }
       }
     },
-    "Control which cookies are accepted by the browser.":{
-      "extractionState":"stale",
-      "localizations":{
-        "en":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"Control which cookies are accepted by the browser."
-          }
-        },
-        "zh-Hans":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"控制浏览器接受哪些 Cookie。"
-          }
-        },
-        "zh-Hant":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"控制瀏覽器接受哪些 Cookie。"
-          }
-        }
-      }
-    },
     "Conversation":{
       "localizations":{
         "en":{
@@ -133565,6 +133542,74 @@
           "stringUnit":{
             "state":"translated",
             "value":"動作：%@ %@ — %@"
+          }
+        }
+      }
+    },
+    "Allow Cookies":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"允许 Cookie"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"允許 Cookie"
+          }
+        }
+      }
+    },
+    "Block All Cookies":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"阻止全部 Cookie"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"阻止全部 Cookie"
+          }
+        }
+      }
+    },
+    "Block Third-Party Cookies (WebKit default)":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"阻止第三方 Cookie（WebKit 默认）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"阻止第三方 Cookie（WebKit 默認）"
+          }
+        }
+      }
+    },
+    "WebKit blocks third-party cookies by default; these options control first-party/all cookies. Tracking Protection adds known-tracker rules.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"WebKit 默认阻止第三方 Cookie；此选项只控制第一方/全部 Cookie。追踪保护会额外应用已知追踪器规则。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"WebKit 默認阻止第三方 Cookie；此選項只控制第一方/全部 Cookie。追蹤保護會額外應用已知追蹤器規則。"
           }
         }
       }

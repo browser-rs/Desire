@@ -161,7 +161,7 @@ struct PrivacySettingsStoreSection: View {
                 VStack(spacing: 0) {
                     SettingsPickerRow(
                         "Cookie Policy",
-                        subtitle: "Control which cookies are accepted by the browser.",
+                        subtitle: "WebKit blocks third-party cookies by default; these options control first-party/all cookies. Tracking Protection adds known-tracker rules.",
                         systemImage: "tray.full",
                         selection: $privacyModeStore.cookieAcceptPolicy,
                         options: CookieAcceptPolicy.allCases,

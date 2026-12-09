@@ -27,7 +27,6 @@ class PrivacyModeStore: ObservableObject {
     /// UserDefaults key for the one-time migration.
     private let stateKey = "privacyModeState"
     private var registeredWebViews: [WeakWebViewBox] = []
-
     init() {
         // Load saved state (DiskStore, with one-time legacy migration).
         if let savedState = DiskStore.load(PrivacyModeState.self, key: stateKey) {
@@ -71,6 +70,7 @@ class PrivacyModeStore: ObservableObject {
         // Apply cookie policy
         configuration.websiteDataStore.httpCookieStore.setCookiePolicy(cookiePolicyForWKWebView())
 
+
         // Apply tracking prevention
         if state.preventCrossSiteTracking {
             // This is handled by ContentBlockerStore's tracking rules
@@ -99,16 +99,16 @@ class PrivacyModeStore: ObservableObject {
 
     /// Convert CookieAcceptPolicy to WKHTTPCookieStore policy
     private func cookiePolicyForWKWebView() -> WKHTTPCookieStore.CookiePolicy {
-        // Note: WKHTTPCookieStore.CookiePolicy only has .allow and .disallow
-        // For third-party blocking, we need to use WKContentRuleList instead
+        // WKHTTPCookieStore.CookiePolicy 只有 allow/disallow；WebKit 本身默认
+        // 阻止第三方 Cookie，所以 `.onlyFromMainDocumentDomain` 与 `.always`
+        // 对第三方都不放行。设置页文案必须如实说明这一点。
         switch cookieAcceptPolicy {
         case .always:
             return .allow
         case .never:
             return .disallow
         case .onlyFromMainDocumentDomain:
-            // WKHTTPCookieStore doesn't support this directly on macOS
-            // We'll use .allow and rely on ContentBlockerStore's block-cookies rule
+            // 第三方由 WebKit 默认拦截；这里只允许第一方 Cookie。
             return .allow
         }
     }

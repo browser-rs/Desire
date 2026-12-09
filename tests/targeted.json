@@ -927,6 +927,18 @@
         }
       ]
     },
+    "cookie-policy": {
+      "what": "Cookie 策略诚实化（v0.9.7 件 ①-1）：WebKit 默认拦第三方；第一方 allow/block-all 生效；不再假开关",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/cookie-policy-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
     "reader-target": {
       "what": "Reader 翻译目标（v0.9.6 件 ①）：桥设置/回读、跟随系统、非法码拒绝",
       "checks": [

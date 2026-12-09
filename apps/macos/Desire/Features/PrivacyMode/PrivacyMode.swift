@@ -18,9 +18,9 @@ enum CookieAcceptPolicy: String, Codable, CaseIterable {
 
     var displayName: String {
         switch self {
-        case .always: return "Always Accept"
-        case .never: return "Never Accept"
-        case .onlyFromMainDocumentDomain: return "Block Third-Party Cookies"
+        case .always: return "Allow Cookies"
+        case .never: return "Block All Cookies"
+        case .onlyFromMainDocumentDomain: return "Block Third-Party Cookies (WebKit default)"
         }
     }
 }

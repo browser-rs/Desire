@@ -1262,6 +1262,15 @@
           "tests/image-brush-preset-e2e.py"
         ]
       ]
+    },
+    "pptx-table": {
+      "what": "PPTX 表格单元格编辑（v0.9.9 ⑦-1）：列出 2×2 表（合并/空 cell）→ 桥与 Agent 写回 → rPr/tcPr/其他部件保留 → 合并/越界拒绝 → .bak/unzip -t",
+      "checks": [
+        [
+          "python3",
+          "tests/pptx-table-e2e.py"
+        ]
+      ]
     }
   }
 }

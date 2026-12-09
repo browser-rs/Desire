@@ -137530,6 +137530,190 @@
           }
         }
       }
+    },
+    "Slide %lld — Table %lld":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Slide %lld — Table %lld"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"幻灯片 %lld — 表格 %lld"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"投影片 %lld — 表格 %lld"
+          }
+        }
+      }
+    },
+    "Slide %lld — Notes Table %lld":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Slide %lld — Notes Table %lld"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"幻灯片 %lld — 备注表格 %lld"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"投影片 %lld — 備註表格 %lld"
+          }
+        }
+      }
+    },
+    "Cell text":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Cell text"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"单元格文字"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"儲存格文字"
+          }
+        }
+      }
+    },
+    "Merged cells are read-only in this version":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Merged cells are read-only in this version"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"合并单元格在此版本中只读"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"合併儲存格在此版本中唯讀"
+          }
+        }
+      }
+    },
+    "Nested tables are read-only in this version":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Nested tables are read-only in this version"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"嵌套表格在此版本中只读"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"巢狀表格在此版本中唯讀"
+          }
+        }
+      }
+    },
+    "This cell has no editable text body":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"This cell has no editable text body"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"此单元格没有可编辑的文本主体"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"此儲存格沒有可編輯的文字主體"
+          }
+        }
+      }
+    },
+    "This cell is read-only":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"This cell is read-only"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"此单元格只读"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"此儲存格唯讀"
+          }
+        }
+      }
+    },
+    "Nothing was applied (read-only or out-of-range items are skipped).":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Nothing was applied (read-only or out-of-range items are skipped)."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"未应用任何更改（只读或越界项已跳过）。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"未套用任何變更（唯讀或越界項目已略過）。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

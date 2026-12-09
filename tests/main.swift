@@ -5950,6 +5950,78 @@ func testPptxTextCore() {
 }
 testPptxTextCore()
 
+func testPptxTableCore() {
+    let xml = """
+    <p:sld xmlns:a="a" xmlns:p="p"><p:cSld><p:spTree>\
+    <p:graphicFrame><a:graphic><a:graphicData uri="table"><a:tbl>\
+    <a:tblGrid><a:gridCol w="1"/><a:gridCol w="1"/></a:tblGrid>\
+    <a:tr h="1"><a:tc><a:txBody><a:bodyPr/><a:p><a:r><a:rPr b="1"/><a:t>A1</a:t></a:r><a:r><a:t>tail</a:t></a:r></a:p></a:txBody><a:tcPr><a:lnL w="1"/></a:tcPr></a:tc>\
+    <a:tc><a:txBody><a:bodyPr/><a:p><a:endParaRPr/></a:p></a:txBody><a:tcPr/></a:tc></a:tr>\
+    <a:tr h="1"><a:tc><a:txBody><a:bodyPr/><a:p><a:r><a:t>P1</a:t></a:r></a:p><a:p><a:r><a:t>P2</a:t></a:r></a:p></a:txBody><a:tcPr/></a:tc>\
+    <a:tc vMerge="1"><a:txBody><a:bodyPr/><a:p/></a:txBody><a:tcPr/></a:tc></a:tr>\
+    </a:tbl></a:graphicData></a:graphic></p:graphicFrame>\
+    <p:graphicFrame><a:graphic><a:graphicData uri="table"><a:tbl>\
+    <a:tblGrid><a:gridCol w="1"/><a:gridCol w="1"/></a:tblGrid>\
+    <a:tr><a:tc gridSpan="2"><a:txBody><a:bodyPr/><a:p><a:r><a:t>SPAN</a:t></a:r></a:p></a:txBody><a:tcPr/></a:tc></a:tr>\
+    </a:tbl></a:graphicData></a:graphic></p:graphicFrame>\
+    </p:spTree></p:cSld></p:sld>
+    """
+    let tables = PptxTableCore.tables(inPartXML: xml)
+    check("pptx 表格：两张表、行列数", tables.count == 2
+          && tables[0].rows == 2 && tables[0].cols == 2
+          && tables[1].rows == 1 && tables[1].cols == 2)
+    let first = tables[0]
+    let a1 = PptxTableCore.cell(in: first, row: 1, col: 1)
+    check("pptx 表格：单元格文本与位置",
+          a1?.text == "A1tail" && a1?.editable == true
+          && (xml as NSString).substring(with: NSRange(location: a1?.location ?? 0,
+                                                       length: a1?.length ?? 0))
+              .contains("A1"))
+    check("pptx 表格：空 cell 可写", PptxTableCore.cell(in: first, row: 1, col: 2)?.editable == true)
+    check("pptx 表格：vMerge 合并格只读",
+          PptxTableCore.cell(in: first, row: 2, col: 2)?.merged == true
+          && PptxTableCore.cell(in: first, row: 2, col: 2)?.reason == "merged")
+    check("pptx 表格：gridSpan 合并格只读",
+          PptxTableCore.cell(in: tables[1], row: 1, col: 1)?.merged == true)
+    check("pptx 表格：多段文本按行读取",
+          PptxTableCore.cell(in: first, row: 2, col: 1)?.text == "P1\nP2")
+
+    if let a1, let a1Cell = PptxTableCore.cell(in: first, row: 1, col: 1) {
+        let replaced = PptxTableCore.replacing(cellXML: a1Cell.xml, with: "New & <Cell>")
+        check("pptx 表格：首 run rPr/tcPr 保留、只写首 run",
+              replaced.contains(#"<a:rPr b="1"/>"#)
+              && replaced.contains(#"<a:lnL w="1"/>"#)
+              && replaced.contains("New &amp; &lt;Cell&gt;")
+              && replaced.contains("<a:t></a:t>")
+              && !replaced.contains("<a:t>A1</a:t>"))
+        _ = a1
+    }
+    if let empty = PptxTableCore.cell(in: first, row: 1, col: 2) {
+        let filled = PptxTableCore.replacing(cellXML: empty.xml, with: "Filled")
+        check("pptx 表格：空 cell 插入 run",
+              filled.contains("<a:r><a:t>Filled</a:t></a:r>"))
+    }
+    if let multi = PptxTableCore.cell(in: first, row: 2, col: 1) {
+        let replaced = PptxTableCore.replacing(cellXML: multi.xml, with: "X\nY")
+        check("pptx 表格：多行值映射到多段",
+              replaced.contains("<a:t>X</a:t>") && replaced.contains("<a:t>Y</a:t>"))
+    }
+    check("pptx 表格：坏 XML 不崩",
+          PptxTableCore.tables(inPartXML: "<a:tbl><a:tr>").isEmpty)
+    let nestedXML = """
+    <a:tbl><a:tblGrid><a:gridCol/></a:tblGrid><a:tr><a:tc>\
+    <a:txBody><a:bodyPr/><a:p><a:r><a:t>OUTER</a:t></a:r></a:p></a:txBody>\
+    <a:tbl><a:tblGrid><a:gridCol/></a:tblGrid><a:tr><a:tc><a:txBody><a:bodyPr/>\
+    <a:p><a:r><a:t>INNER</a:t></a:r></a:p></a:txBody><a:tcPr/></a:tc></a:tr></a:tbl>\
+    <a:tcPr/></a:tc></a:tr></a:tbl>
+    """
+    let nested = PptxTableCore.tables(inPartXML: nestedXML)
+    check("pptx 表格：嵌套表只读且不打乱行列",
+          nested.count == 1 && nested[0].rows == 1
+          && PptxTableCore.cell(in: nested[0], row: 1, col: 1)?.reason == "nested table")
+}
+testPptxTableCore()
+
 func testSelectionEditCore() {
     let anchor = SelectionEditAnchor(
         elementID: "dse-1", kind: .contenteditable, nodeIndex: 0,

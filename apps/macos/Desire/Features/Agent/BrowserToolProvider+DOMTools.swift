@@ -3686,6 +3686,11 @@ extension BrowserToolProvider {
                         body += "\n\nEditable paragraphs (editDocument: slide/notes/paragraph/value):\n"
                             + PptxTextPatcher.listing(parts)
                     }
+                    if includeParagraphs,
+                       let tables = PptxTextPatcher.tables(in: fileURL), !tables.isEmpty {
+                        body += "\n\nEditable table cells (editDocument: slide/table/row/col/value):\n"
+                            + PptxTextPatcher.listing(tables)
+                    }
                     return header + "\n" + body
                 }
                 switch PresentationReader.read(url: fileURL, maxSlides: maxSlides,
@@ -3704,6 +3709,11 @@ extension BrowserToolProvider {
                        let parts = PptxTextPatcher.paragraphs(in: fileURL), !parts.isEmpty {
                         markdown += "\n\nEditable paragraphs (editDocument: slide/notes/paragraph/value):\n"
                             + PptxTextPatcher.listing(parts)
+                    }
+                    if includeParagraphs,
+                       let tables = PptxTextPatcher.tables(in: fileURL), !tables.isEmpty {
+                        markdown += "\n\nEditable table cells (editDocument: slide/table/row/col/value):\n"
+                            + PptxTextPatcher.listing(tables)
                     }
                     return header + "\n" + markdown
                 }
@@ -4561,19 +4571,53 @@ extension BrowserToolProvider {
                         + (skipped > 0 ? " (skipped \(skipped): out of range, content control, field or tracked change)" : "")
                         + " · backup: .docx.bak"
                 }
-                // pptx 幻灯片文字（v0.9.5 件 7-1）：edits = [{slide, paragraph, value,
-                // notes?}]；只改普通文本框 run，组合形状/表格/图表跳过。
+                // pptx 幻灯片文字（v0.9.5 件 7-1）与表格单元格（v0.9.9 件 ⑦-1）：
+                // edits = [{slide, paragraph, value, notes?}] 或
+                // [{slide, table, row, col, value, notes?}]；只改普通文本框 run
+                // 与标准 a:tbl 单元格，组合形状/图表/合并格跳过。
                 if ext == "pptx" {
                     let slideEdits = edits.compactMap { edit -> PptxTextPatcher.Edit? in
-                        guard let slide = edit["slide"] as? Int,
+                        guard edit["table"] == nil,
+                              let slide = edit["slide"] as? Int,
                               let paragraph = edit["paragraph"] as? Int,
                               let text = edit["value"] as? String else { return nil }
                         return PptxTextPatcher.Edit(slide: max(1, slide),
                                                     notes: (edit["notes"] as? Bool) ?? false,
                                                     paragraph: max(1, paragraph), text: text)
                     }
-                    guard !slideEdits.isEmpty else {
-                        return Self.fail("pptx edits need [{slide: N, paragraph: N, value: \"...\"}] — use readPresentation with paragraphs:true to list indexes first")
+                    let tableEdits = edits.compactMap { edit -> PptxTextPatcher.TableEdit? in
+                        guard let slide = edit["slide"] as? Int,
+                              let table = edit["table"] as? Int,
+                              let row = edit["row"] as? Int,
+                              let col = edit["col"] as? Int,
+                              let text = edit["value"] as? String else { return nil }
+                        return PptxTextPatcher.TableEdit(
+                            slide: max(1, slide),
+                            notes: (edit["notes"] as? Bool) ?? false,
+                            table: max(1, table), row: max(1, row),
+                            col: max(1, col), text: text)
+                    }
+                    guard !slideEdits.isEmpty || !tableEdits.isEmpty else {
+                        return Self.fail("pptx edits need {slide, paragraph, value} or {slide, table, row, col, value} — use readPresentation to list indexes first")
+                    }
+                    if !tableEdits.isEmpty {
+                        guard let parts = PptxTextPatcher.tables(in: fileURL) else {
+                            return Self.fail("Could not read this .pptx table layout")
+                        }
+                        for edit in tableEdits {
+                            guard let part = parts.first(where: {
+                                $0.slide == edit.slide && $0.notes == edit.notes
+                            }), let table = part.tables.first(where: {
+                                $0.index == edit.table
+                            }), let cell = PptxTableCore.cell(in: table,
+                                                              row: edit.row,
+                                                              col: edit.col) else {
+                                return Self.fail("Table or cell not found (slide \(edit.slide), table \(edit.table), row \(edit.row), col \(edit.col))")
+                            }
+                            guard cell.editable else {
+                                return Self.fail("Cell is read-only (\(cell.reason ?? "unsupported"))")
+                            }
+                        }
                     }
                     let fm = FileManager.default
                     let backup = fileURL.deletingPathExtension()
@@ -4581,7 +4625,8 @@ extension BrowserToolProvider {
                     try? fm.removeItem(at: backup)
                     try? fm.copyItem(at: fileURL, to: backup)
                     guard let applied = PptxTextPatcher.update(file: fileURL,
-                                                               edits: slideEdits) else {
+                                                               edits: slideEdits,
+                                                               tableEdits: tableEdits) else {
                         return Self.fail("Could not update this .pptx in place (unreadable layout); nothing changed")
                     }
                     if applied > 0, let afterData = try? Data(contentsOf: fileURL) {
@@ -4589,9 +4634,17 @@ extension BrowserToolProvider {
                             tool: "editDocument", kind: .officeEdit,
                             path: fileURL.path, before: beforeData, after: afterData)
                     }
-                    let skipped = slideEdits.count - applied
-                    return "Edited \(applied) slide paragraph(s) → \(fileURL.path)"
-                        + (skipped > 0 ? " (skipped \(skipped): group shape, table/chart or out of range)" : "")
+                    let skipped = slideEdits.count + tableEdits.count - applied
+                    let noun: String
+                    if tableEdits.isEmpty {
+                        noun = "slide paragraph(s)"
+                    } else if slideEdits.isEmpty {
+                        noun = "table cell(s)"
+                    } else {
+                        noun = "text item(s)"
+                    }
+                    return "Edited \(applied) \(noun) → \(fileURL.path)"
+                        + (skipped > 0 ? " (skipped \(skipped): group shape, merged/read-only cell or out of range)" : "")
                         + " · backup: .pptx.bak"
                 }
                 guard BrowsingActions.tableExtensions.contains(ext) else {

@@ -8,7 +8,9 @@ struct PresentationTextEditorSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var parts: [PptxTextPatcher.PartParagraphs] = []
+    @State private var tableParts: [PptxTextPatcher.PartTables] = []
     @State private var values: [String: String] = [:]
+    @State private var tableValues: [String: String] = [:]
     @State private var loading = true
     @State private var saving = false
     @State private var status: String?
@@ -20,7 +22,7 @@ struct PresentationTextEditorSheet: View {
             if loading {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if parts.isEmpty {
+            } else if parts.isEmpty && tableParts.isEmpty {
                 Text("No editable text found in this presentation.")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
@@ -30,6 +32,11 @@ struct PresentationTextEditorSheet: View {
                     VStack(alignment: .leading, spacing: 12) {
                         ForEach(parts, id: \.key) { part in
                             partSection(part)
+                        }
+                        ForEach(tableParts, id: \.key) { part in
+                            ForEach(part.tables, id: \.index) { table in
+                                tableSection(part, table)
+                            }
                         }
                     }
                     .padding(.vertical, 2)
@@ -75,7 +82,7 @@ struct PresentationTextEditorSheet: View {
                 .disabled(saving)
             Button("Save") { Task { await save() } }
                 .buttonStyle(.borderedProminent)
-                .disabled(saving || loading || parts.isEmpty)
+                .disabled(saving || loading || (parts.isEmpty && tableParts.isEmpty))
         }
     }
 
@@ -133,10 +140,72 @@ struct PresentationTextEditorSheet: View {
         "\(part.slide)|\(part.notes ? 1 : 0)|\(paragraph.index)"
     }
 
+    private func tableSection(_ part: PptxTextPatcher.PartTables,
+                              _ table: PptxTableCore.Table) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            let format = part.notes
+                ? String(localized: "Slide %lld — Notes Table %lld")
+                : String(localized: "Slide %lld — Table %lld")
+            Text(String(format: format, part.slide, table.index))
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(.secondary)
+            ForEach(table.cells, id: \.cellKey) { cell in
+                tableCellRow(cell, part: part, table: table)
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.03)))
+    }
+
+    private func tableCellRow(_ cell: PptxTableCore.Cell,
+                              part: PptxTextPatcher.PartTables,
+                              table: PptxTableCore.Table) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text("R\(cell.row)C\(cell.col)")
+                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .frame(width: 44, alignment: .trailing)
+            if cell.editable {
+                TextField("Cell text", text: Binding(
+                    get: { tableValues[tableKey(part, table, cell)] ?? cell.text },
+                    set: { tableValues[tableKey(part, table, cell)] = $0 }))
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 11.5))
+            } else {
+                Text(cell.text)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+                Image(systemName: "lock")
+                    .font(.system(size: 9))
+                    .foregroundStyle(.tertiary)
+                    .help(tableReason(cell.reason))
+            }
+        }
+    }
+
+    private func tableKey(_ part: PptxTextPatcher.PartTables,
+                          _ table: PptxTableCore.Table,
+                          _ cell: PptxTableCore.Cell) -> String {
+        "\(part.slide)|\(part.notes ? 1 : 0)|\(table.index)|\(cell.row)|\(cell.col)"
+    }
+
+    private func tableReason(_ reason: String?) -> String {
+        switch reason {
+        case "merged": return String(localized: "Merged cells are read-only in this version")
+        case "nested table": return String(localized: "Nested tables are read-only in this version")
+        case "no text body": return String(localized: "This cell has no editable text body")
+        default: return String(localized: "This cell is read-only")
+        }
+    }
+
     private func load() async {
         let url = fileURL
-        let loaded = await Task.detached { PptxTextPatcher.paragraphs(in: url) }.value
-        parts = loaded ?? []
+        let loaded = await Task.detached {
+            (PptxTextPatcher.paragraphs(in: url), PptxTextPatcher.tables(in: url))
+        }.value
+        parts = loaded.0 ?? []
+        tableParts = loaded.1 ?? []
         var seed: [String: String] = [:]
         for part in parts {
             for paragraph in part.paragraphs {
@@ -144,6 +213,15 @@ struct PresentationTextEditorSheet: View {
             }
         }
         values = seed
+        var tableSeed: [String: String] = [:]
+        for part in tableParts {
+            for table in part.tables {
+                for cell in table.cells {
+                    tableSeed[tableKey(part, table, cell)] = cell.text
+                }
+            }
+        }
+        tableValues = tableSeed
         loading = false
     }
 
@@ -157,7 +235,19 @@ struct PresentationTextEditorSheet: View {
                                                   paragraph: paragraph.index, text: text))
             }
         }
-        guard !edits.isEmpty else {
+        var tableEdits: [PptxTextPatcher.TableEdit] = []
+        for part in tableParts {
+            for table in part.tables {
+                for cell in table.cells where cell.editable {
+                    let text = tableValues[tableKey(part, table, cell)] ?? cell.text
+                    guard text != cell.text else { continue }
+                    tableEdits.append(PptxTextPatcher.TableEdit(
+                        slide: part.slide, notes: part.notes, table: table.index,
+                        row: cell.row, col: cell.col, text: text))
+                }
+            }
+        }
+        guard !edits.isEmpty || !tableEdits.isEmpty else {
             status = String(localized: "No changes to save.")
             return
         }
@@ -168,7 +258,7 @@ struct PresentationTextEditorSheet: View {
         saving = true
         let url = fileURL
         let applied = await Task.detached {
-            PptxTextPatcher.update(file: url, edits: edits)
+            PptxTextPatcher.update(file: url, edits: edits, tableEdits: tableEdits)
         }.value
         saving = false
         guard let applied else {
@@ -176,7 +266,7 @@ struct PresentationTextEditorSheet: View {
             return
         }
         if applied == 0 {
-            status = String(localized: "Nothing was applied (group shapes and out-of-range paragraphs are skipped).")
+            status = String(localized: "Nothing was applied (read-only or out-of-range items are skipped).")
             return
         }
         onSaved()
@@ -186,4 +276,12 @@ struct PresentationTextEditorSheet: View {
 
 private extension PptxTextPatcher.PartParagraphs {
     var key: String { "\(slide)|\(notes ? 1 : 0)" }
+}
+
+private extension PptxTextPatcher.PartTables {
+    var key: String { "\(slide)|\(notes ? 1 : 0)" }
+}
+
+private extension PptxTableCore.Cell {
+    var cellKey: Int { row * 10_000 + col }
 }

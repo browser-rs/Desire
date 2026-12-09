@@ -1910,14 +1910,17 @@ extension BrowserToolProvider {
     )),
     AgentToolDef(type: "function", function: AgentToolFunctionDef(
         name: "editDocument",
-        description: "Edit a document in place: .docx paragraphs (1-based paragraph index, plain text — the first run's formatting is kept; content controls, fields and tracked changes are skipped), .pptx slide text (slide + paragraph index; optional notes page — first run's formatting kept; group shapes, tables and charts are read-only), or cells of a local .csv/.tsv/.xlsx file (A1-style refs; for .xlsx pick the worksheet with sheet (1-based index or name), default the first; a value starting with = is written as a formula, shared/array formulas are read-only; untouched formulas/styles and rows outside the edited area are preserved). Writes a .bak snapshot before saving.",
+        description: "Edit a document in place: .docx paragraphs (1-based paragraph index, plain text — the first run's formatting is kept; content controls, fields and tracked changes are skipped), .pptx slide text (slide + paragraph index; optional notes page — first run's formatting kept; group shapes and charts are read-only) or PPTX table cells (slide + table + row + col; standard a:tbl only, merged/nested cells stay read-only), or cells of a local .csv/.tsv/.xlsx file (A1-style refs; for .xlsx pick the worksheet with sheet (1-based index or name), default the first; a value starting with = is written as a formula, shared/array formulas are read-only; untouched formulas/styles and rows outside the edited area are preserved). Writes a .bak snapshot before saving.",
         parameters: AgentJSONSchema(type: "object", properties: [
             "path": AgentJSONSchemaValue(type: "string", description: "File path (workspace-relative or absolute within the whitelist)"),
             "sheet": AgentJSONSchemaValue(type: "number", description: ".xlsx worksheet (1-based index; name also accepted), default 1"),
-            "edits": AgentJSONSchemaValue(type: "array", description: "Cell edits (csv/tsv/xlsx), paragraph edits (docx) or slide text edits (pptx)", items: JSONSchemaItemBox(value: AgentJSONSchemaValue(type: "object", properties: [
+            "edits": AgentJSONSchemaValue(type: "array", description: "Cell edits (csv/tsv/xlsx), paragraph or table-cell edits (docx/pptx)", items: JSONSchemaItemBox(value: AgentJSONSchemaValue(type: "object", properties: [
                 "cell": AgentJSONSchemaValue(type: "string", description: "A1-style cell reference, e.g. B3 (csv/tsv/xlsx)"),
                 "paragraph": AgentJSONSchemaValue(type: "number", description: "1-based paragraph index from readDocument (docx) or readPresentation paragraphs:true (pptx)"),
                 "slide": AgentJSONSchemaValue(type: "number", description: "1-based slide number (pptx)"),
+                "table": AgentJSONSchemaValue(type: "number", description: "1-based table index on that slide (pptx; from readPresentation tables)"),
+                "row": AgentJSONSchemaValue(type: "number", description: "1-based table row (pptx table cell)"),
+                "col": AgentJSONSchemaValue(type: "number", description: "1-based table column (pptx table cell)"),
                 "notes": AgentJSONSchemaValue(type: "boolean", description: "true = edit that slide's speaker-notes page (pptx)"),
                 "value": AgentJSONSchemaValue(type: "string", description: "New cell value (string; numbers as plain digits) or new paragraph/text value"),
             ]))),

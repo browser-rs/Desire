@@ -16,10 +16,25 @@ nonisolated enum PptxTextPatcher {
         var paragraphs: [PptxTextCore.Paragraph]
     }
 
+    struct PartTables: Equatable, Sendable {
+        var slide: Int
+        var notes: Bool
+        var tables: [PptxTableCore.Table]
+    }
+
     struct Edit: Equatable, Sendable {
         var slide: Int
         var notes: Bool
         var paragraph: Int
+        var text: String
+    }
+
+    struct TableEdit: Equatable, Sendable {
+        var slide: Int
+        var notes: Bool
+        var table: Int
+        var row: Int
+        var col: Int
         var text: String
     }
 
@@ -48,9 +63,34 @@ nonisolated enum PptxTextPatcher {
         return out
     }
 
-    /// 应用编辑；返回成功应用的条数。不可编辑（组合形状）/越界的段落跳过。
-    static func update(file: URL, edits: [Edit]) -> Int? {
-        guard !edits.isEmpty else { return 0 }
+    /// 列出全部幻灯片/备注页的表格（按 slide 1..N，备注紧跟其幻灯片）。
+    static func tables(in file: URL) -> [PartTables]? {
+        guard let entries = zipEntries(file) else { return nil }
+        var out: [PartTables] = []
+        for slide in slideNumbers(in: entries) {
+            if let xml = partXML(file, path: "ppt/slides/slide\(slide).xml") {
+                let tables = PptxTableCore.tables(inPartXML: xml)
+                if !tables.isEmpty {
+                    out.append(PartTables(slide: slide, notes: false, tables: tables))
+                }
+            }
+            if let notesPath = notesPath(
+                slide: slide, entries: entries,
+                relsXML: partXML(file,
+                                 path: "ppt/slides/_rels/slide\(slide).xml.rels")),
+               let xml = partXML(file, path: notesPath) {
+                let tables = PptxTableCore.tables(inPartXML: xml)
+                if !tables.isEmpty {
+                    out.append(PartTables(slide: slide, notes: true, tables: tables))
+                }
+            }
+        }
+        return out
+    }
+
+    /// 应用编辑；返回成功应用的条数。不可编辑（组合形状/合并格）/越界的段落跳过。
+    static func update(file: URL, edits: [Edit], tableEdits: [TableEdit] = []) -> Int? {
+        guard !edits.isEmpty || !tableEdits.isEmpty else { return 0 }
         let fm = FileManager.default
         let dir = fm.temporaryDirectory.appendingPathComponent("pptx-edit-\(UUID().uuidString)")
         defer { try? fm.removeItem(at: dir) }
@@ -68,8 +108,12 @@ nonisolated enum PptxTextPatcher {
         for edit in edits {
             grouped[Part(slide: edit.slide, notes: edit.notes), default: []].append(edit)
         }
+        var groupedTables: [Part: [TableEdit]] = [:]
+        for edit in tableEdits {
+            groupedTables[Part(slide: edit.slide, notes: edit.notes), default: []].append(edit)
+        }
         var applied = 0
-        for (part, partEdits) in grouped {
+        for part in Set(grouped.keys).union(groupedTables.keys) {
             let path: String
             if part.notes {
                 guard let notes = notesPath(slide: part.slide, in: dir) else { continue }
@@ -81,7 +125,7 @@ nonisolated enum PptxTextPatcher {
             guard let data = try? Data(contentsOf: url),
                   let original = String(data: data, encoding: .utf8) else { continue }
             var xml = original
-            for edit in partEdits.sorted(by: { $0.paragraph > $1.paragraph }) {
+            for edit in (grouped[part] ?? []).sorted(by: { $0.paragraph > $1.paragraph }) {
                 let paragraphs = PptxTextCore.paragraphs(inPartXML: xml)
                 guard let paragraph = paragraphs.first(where: { $0.index == edit.paragraph }),
                       paragraph.editable else { continue }
@@ -90,6 +134,20 @@ nonisolated enum PptxTextPatcher {
                 let result = NSMutableString(string: xml)
                 result.replaceCharacters(in: NSRange(location: paragraph.location,
                                                      length: paragraph.length),
+                                         with: updated)
+                xml = result as String
+                applied += 1
+            }
+            for edit in groupedTables[part] ?? [] {
+                let tables = PptxTableCore.tables(inPartXML: xml)
+                guard let table = tables.first(where: { $0.index == edit.table }),
+                      let cell = PptxTableCore.cell(in: table,
+                                                    row: edit.row, col: edit.col),
+                      cell.editable else { continue }
+                let updated = PptxTableCore.replacing(cellXML: cell.xml, with: edit.text)
+                let result = NSMutableString(string: xml)
+                result.replaceCharacters(in: NSRange(location: cell.location,
+                                                     length: cell.length),
                                          with: updated)
                 xml = result as String
                 applied += 1
@@ -168,6 +226,27 @@ nonisolated enum PptxTextPatcher {
                     line += "  (read-only: \(paragraph.reason ?? "unsupported"))"
                 }
                 lines.append(line)
+            }
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// 给 Agent/查看器的表格单元格清单（slide/table/row/col 与只读原因）。
+    static func listing(_ parts: [PartTables]) -> String {
+        var lines: [String] = []
+        for part in parts {
+            for table in part.tables {
+                let whereText = part.notes
+                    ? "Slide \(part.slide) notes table \(table.index)"
+                    : "Slide \(part.slide) table \(table.index)"
+                lines.append("\(whereText) (\(table.rows)x\(table.cols))")
+                for cell in table.cells {
+                    var line = "  [row \(cell.row), col \(cell.col)] \(cell.text)"
+                    if !cell.editable {
+                        line += "  (read-only: \(cell.reason ?? "unsupported"))"
+                    }
+                    lines.append(line)
+                }
             }
         }
         return lines.joined(separator: "\n")

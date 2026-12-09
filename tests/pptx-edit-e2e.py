@@ -118,9 +118,13 @@ def main() -> int:
         ok("清单包含可编辑段落索引", "Editable paragraphs" in text and "[1] title" in text, text[:400])
         ok("清单列出备注页", "Slide 1 notes" in text, text[:500])
         ok("组合形状标注只读", "GROUPED-TEXT" in text and "read-only: group" in text, text[:600])
-        paragraph_listing = text.split("Editable paragraphs", 1)[-1]
+        paragraph_listing = text.split("Editable paragraphs", 1)[-1].split(
+            "Editable table cells", 1)[0]
         ok("表格文字不入段落清单", "TABLE-CELL-SHOULD-SKIP" not in paragraph_listing,
            paragraph_listing[:600])
+        table_listing = text.split("Editable table cells", 1)[-1]
+        ok("表格进入表格清单", "TABLE-CELL-SHOULD-SKIP" in table_listing,
+           table_listing[:400])
 
         # 3) 改标题/要点/备注各一段。
         edited = chain([{"tool": "editDocument", "args": {

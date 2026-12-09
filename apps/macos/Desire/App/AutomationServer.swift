@@ -587,6 +587,8 @@ final class AutomationServer {
         ep("POST", "/json/validate", "Validate JSON/JSONL text; returns line/column on failure", params: ["text:string", "jsonl?:bool"], example: #"-d '{"text":"{\"a\":}"}'"#)
         ep("POST", "/documents/presentation", "Read a .pptx into a Markdown outline (slides, bullets, notes) — same reader as the presentation viewer", params: ["path:string", "maxSlides?:int", "notes?:bool"], example: #"-d '{"path":"/tmp/deck.pptx"}'"#)
         ep("POST", "/documents/presentation/export", "Write a minimal .pptx from a Markdown outline (# deck title / ## slide title / - bullet / > note) — same writer as the exportPresentation tool; refuses to overwrite", params: ["outline:string", "path:string", "title?:string"], example: #"-d '{"outline":"概览\n- 要点","path":"/tmp/deck.pptx"}'"#)
+        ep("GET", "/presentation/tables", "List standard PPTX table cells (slide/table/row/col, merged and read-only reasons) — same parser as Edit Text…", params: ["path:string"], example: "…/presentation/tables?path=/tmp/deck.pptx")
+        ep("POST", "/presentation/tables/edit", "Edit PPTX table cell text in place: first run rPr and tcPr are kept, merged/nested cells rejected, .bak written before the zip is replaced", params: ["path:string", "edits?:[{slide,table,row,col,value,notes?}]", "slide?:int", "table?:int", "row?:int", "col?:int", "value?:string", "notes?:bool"], example: #"-d '{"path":"/tmp/deck.pptx","slide":1,"table":1,"row":1,"col":1,"value":"42"}'"#)
         ep("GET", "/pdf/form", "Form widgets of the PDF currently open in the workbench (kind/value/options/read-only)", example: "…/pdf/form")
         ep("POST", "/pdf/form", "Set a form widget in the open PDF: text/choice by value, checkbox/radio by checked (radio value may match its state name); save=true writes the file (v0.9.6)", params: ["name:string", "value?:string", "checked?:bool", "save?:bool"], example: #"-d '{"name":"agree","checked":true,"save":true}'"#)
         ep("POST", "/markdown/save", "Save a Markdown file through the Markdown workspace writer (atomic UTF-8, previous contents kept as <name>.md.bak) — same path as the editor's Save button", params: ["path:string", "content:string"], example: #"-d '{"path":"/tmp/note.md","content":"hi"}'"#)
@@ -3672,6 +3674,12 @@ case ("GET", "/state"):
                 return try Self.json(Self.readPresentationEndpoint(body))
             case ("POST", "/documents/presentation/export"):
                 return try Self.json(Self.exportPresentationEndpoint(body))
+            case ("GET", "/presentation/tables"):
+                var tableQuery = body
+                if let path = Self.string(query, "path") { tableQuery["path"] = path }
+                return try Self.json(Self.presentationTables(tableQuery))
+            case ("POST", "/presentation/tables/edit"):
+                return try Self.json(Self.presentationTableEdit(body))
             case ("GET", "/pdf/form"):
                 return try Self.json(Self.pdfFormState())
             case ("POST", "/pdf/form"):
@@ -11806,6 +11814,103 @@ case ("GET", "/agent/messages"):
                     "slides": document.slides.count,
                     "markdown": String(markdown.prefix(40_000))]
         }
+    }
+
+    /// `GET /presentation/tables`：标准 `a:tbl` 单元格清单（只读，不改文件）。
+    private static func presentationTables(_ body: [String: Any]) -> [String: Any] {
+        guard let path = Self.string(body, "path"), !path.isEmpty else {
+            return ["ok": false, "error": "path required"]
+        }
+        let url = URL(fileURLWithPath: path)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return ["ok": false, "error": "file not found"]
+        }
+        guard let parts = PptxTextPatcher.tables(in: url) else {
+            return ["ok": false, "error": "could not read this .pptx"]
+        }
+        var tables: [[String: Any]] = []
+        for part in parts {
+            for table in part.tables {
+                let cells: [[String: Any]] = table.cells.map { cell in
+                    ["row": cell.row, "col": cell.col, "text": cell.text,
+                     "paragraphs": cell.paragraphs, "merged": cell.merged,
+                     "editable": cell.editable,
+                     "reason": cell.reason ?? NSNull()]
+                }
+                tables.append(["slide": part.slide, "notes": part.notes,
+                               "table": table.index, "rows": table.rows,
+                               "cols": table.cols, "cells": cells])
+            }
+        }
+        return ["ok": true, "path": url.path, "count": tables.count,
+                "tables": tables]
+    }
+
+    /// `POST /presentation/tables/edit`：只改目标 `<a:t>`，合并/嵌套格拒绝。
+    private static func presentationTableEdit(_ body: [String: Any]) -> [String: Any] {
+        guard let path = Self.string(body, "path"), !path.isEmpty else {
+            return ["ok": false, "error": "path required"]
+        }
+        let url = URL(fileURLWithPath: path)
+        guard url.pathExtension.lowercased() == "pptx",
+              FileManager.default.fileExists(atPath: url.path) else {
+            return ["ok": false, "error": "path must be an existing .pptx"]
+        }
+        let raw = (body["edits"] as? [[String: Any]]) ?? [body]
+        var edits: [PptxTextPatcher.TableEdit] = []
+        for row in raw {
+            guard let slide = row["slide"] as? Int,
+                  let table = row["table"] as? Int,
+                  let cellRow = row["row"] as? Int,
+                  let col = row["col"] as? Int,
+                  let value = row["value"] as? String else {
+                return ["ok": false,
+                        "error": "each edit needs slide, table, row, col and value"]
+            }
+            edits.append(PptxTextPatcher.TableEdit(
+                slide: max(1, slide), notes: (row["notes"] as? Bool) ?? false,
+                table: max(1, table), row: max(1, cellRow), col: max(1, col),
+                text: value))
+        }
+        guard !edits.isEmpty else {
+            return ["ok": false, "error": "edits required"]
+        }
+        guard let parts = PptxTextPatcher.tables(in: url) else {
+            return ["ok": false, "error": "could not read this .pptx"]
+        }
+        for edit in edits {
+            guard let part = parts.first(where: {
+                $0.slide == edit.slide && $0.notes == edit.notes
+            }) else {
+                return ["ok": false, "error": "table not found (slide \(edit.slide))"]
+            }
+            guard let table = part.tables.first(where: { $0.index == edit.table }) else {
+                return ["ok": false,
+                        "error": "table not found (slide \(edit.slide) table \(edit.table))"]
+            }
+            guard let cell = PptxTableCore.cell(in: table,
+                                                row: edit.row, col: edit.col) else {
+                return ["ok": false,
+                        "error": "cell not found (row \(edit.row), col \(edit.col))"]
+            }
+            guard cell.editable else {
+                let reason = cell.reason ?? "unsupported"
+                return ["ok": false,
+                        "error": reason == "merged" ? "cell is merged"
+                            : "cell text is not editable (\(reason))"]
+            }
+        }
+        let fm = FileManager.default
+        let backup = url.deletingPathExtension().appendingPathExtension("pptx.bak")
+        try? fm.removeItem(at: backup)
+        try? fm.copyItem(at: url, to: backup)
+        guard let applied = PptxTextPatcher.update(file: url, edits: [],
+                                                   tableEdits: edits) else {
+            return ["ok": false,
+                    "error": "could not update this .pptx in place; nothing changed"]
+        }
+        return ["ok": true, "applied": applied, "path": url.path,
+                "backup": backup.path]
     }
 
     /// `POST /markdown/save`：Markdown 工作台的保存路径（.bak + 原子写，件 7-3）。

@@ -170,6 +170,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/ContextPackCore.swift
   apps/macos/Desire/Features/Jobs/JobResumeCore.swift
   apps/macos/Desire/Features/Settings/ResidentModeCore.swift
+  apps/macos/Desire/App/LaunchHealthCore.swift
   apps/macos/Desire/Features/Notifications/WebNotificationCore.swift
   apps/macos/Desire/Features/Agent/ComposeEmailCore.swift
   apps/macos/Desire/Features/Media/NowPlayingCore.swift
@@ -511,3 +512,4 @@ SOURCES=(
 )
 swiftc -o "$OUT" "${SOURCES[@]}"
 "$OUT"
+python3 tests/check-routes.py

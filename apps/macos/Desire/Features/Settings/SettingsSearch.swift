@@ -46,7 +46,7 @@ nonisolated enum SettingsSearch {
               subtitle: "Login item, menu-bar start, missed-run summary",
               keywords: ["后台", "常驻", "登录项", "开机启动", "菜单栏", "background", "login item", "open at login", "menu bar", "missed runs"]),
         .init(id: "general.updateRollback", section: "general", title: "Restore Previous Version",
-              keywords: ["回滚", "上一版本", "恢复", "更新", "rollback", "previous", "restore", "update"]),
+              keywords: ["回滚", "上一版本", "恢复", "更新", "异常退出", "崩溃", "rollback", "previous", "restore", "update", "crash", "unclean"]),
         .init(id: "general.diagnostics", section: "general", title: "Diagnostics",
               subtitle: "Crash reports and logs", keywords: ["诊断", "日志", "崩溃", "diagnostics", "log", "crash"]),
         .init(id: "general.backup", section: "general", title: "Backup & Restore",

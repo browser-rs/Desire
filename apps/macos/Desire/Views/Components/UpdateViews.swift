@@ -183,20 +183,38 @@ struct CheckUpdatesRow: View {
 /// 恢复前弹确认，恢复=替换当前 bundle 并重启（不自动回滚）。
 struct RestorePreviousVersionRow: View {
     @ObservedObject var checker: UpdateChecker
+    @ObservedObject private var launchHealth = LaunchHealthStore.shared
     @State private var confirming = false
 
     private var busy: Bool {
         checker.installState == .downloading || checker.installState == .installing
     }
 
+    private var subtitle: String {
+        guard let previous = checker.previousVersion else { return "" }
+        if launchHealth.offerRestore {
+            return String(format: String(localized: "Desire did not exit cleanly %lld times in a row. v%@ (build %@) is available as a verified backup."),
+                          Int64(launchHealth.consecutiveUnclean), previous.version, previous.build)
+        }
+        return "v\(previous.version) (build \(previous.build)) — \(String(localized: "kept from before the last update"))"
+    }
+
     var body: some View {
         if let previous = checker.previousVersion {
             SettingsRowDivider()
             SettingsRow("Restore Previous Version",
-                        subtitle: "v\(previous.version) (build \(previous.build)) — \(String(localized: "kept from before the last update"))",
-                        systemImage: "arrow.uturn.backward.circle") {
+                        subtitle: subtitle,
+                        systemImage: launchHealth.offerRestore
+                            ? "exclamationmark.arrow.circlepath"
+                            : "arrow.uturn.backward.circle") {
                 SettingsCapsuleButton("Restore", style: .secondary, isDisabled: busy) {
                     confirming = true
+                }
+            } footer: {
+                if launchHealth.offerRestore {
+                    StatusPill(text: String(localized: "Unstable startup"),
+                               kind: .warning)
+                        .help(String(localized: "Desire was closed unexpectedly several times. Restoring is manual — nothing changes until you confirm."))
                 }
             }
             .alert("Restore Previous Build?", isPresented: $confirming) {

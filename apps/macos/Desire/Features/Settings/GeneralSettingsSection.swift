@@ -1415,6 +1415,7 @@ private struct SystemSection: View {
 /// "在访达中显示"）——此前 Export 在没有报告时会静默变成"打开文件夹"，用户以为导出了。
 private struct DiagnosticsRow: View {
     @State private var reportCount = 0
+    @State private var emailMessage: String?
     /// 内容进程崩溃计数（v0.7.28）：此前只在日志里，用户/我们都没法看到。
     @ObservedObject private var browserDiagnostics = BrowserDiagnostics.shared
 
@@ -1448,6 +1449,11 @@ private struct DiagnosticsRow: View {
                         action: exportArchive,
                         help: String(localized: "Export…"))
                         .accessibilityLabel(Text("Export…"))
+                    CapsuleButton(
+                        systemName: "envelope",
+                        action: emailDiagnostics,
+                        help: String(localized: "Email Diagnostics…"))
+                        .accessibilityLabel(Text("Email Diagnostics…"))
                 }
                 CapsuleButton(
                     systemName: "memorychip",
@@ -1461,6 +1467,14 @@ private struct DiagnosticsRow: View {
                 .padding(.top, 4)
         }
         .onAppear { reportCount = MetricsManager.shared.reportCount }
+        .alert(String(localized: "Diagnostics Email"),
+               isPresented: Binding(
+                    get: { emailMessage != nil },
+                    set: { if !$0 { emailMessage = nil } })) {
+            Button(String(localized: "OK"), role: .cancel) { emailMessage = nil }
+        } message: {
+            Text(emailMessage ?? "")
+        }
     }
 
     /// 状态胶囊：启动耗时 / 内容进程崩溃 / 主线程停滞 / 协作池水位 / 报告数。
@@ -1505,6 +1519,22 @@ private struct DiagnosticsRow: View {
     private func exportArchive() {
         if let archive = MetricsManager.shared.exportDiagnosticsArchive() {
             NSWorkspace.shared.activateFileViewerSelecting([archive])
+        }
+    }
+
+    /// 诊断一键邮件（v0.9.8 R2）：生成/复制诊断包，打开草稿（收件人留空）。
+    /// 与 composeEmail 同一条路径——**永不自动发送**。
+    private func emailDiagnostics() {
+        Task { @MainActor in
+            switch DiagnosticsMailer.prepare() {
+            case .success(let prepared):
+                let result = await ComposeEmailComposer.open(prepared.plan, dryRun: false)
+                if !result.composerOpened {
+                    emailMessage = result.note
+                }
+            case .failure(let error):
+                emailMessage = error.localizedDescription
+            }
         }
     }
 

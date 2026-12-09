@@ -566,14 +566,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func noticeAbnormalPreviousExit() {
-        let key = "app.cleanExit"
-        let defaults = AppPrefs.defaults
-        let previous = defaults.object(forKey: key) as? Bool
-        defaults.set(false, forKey: key)
-        guard previous == false else { return }  // 首次启动（无标志）不算异常
-        // 提示交给 SessionRestore 的非阻塞 toast（带恢复的标签数）；这里只记日志。
-        // 旧实现是启动时弹 NSAlert（阻塞且硬编码中文），v0.8.49 批 4 移除。
-        Log.app.info("previous run did not exit cleanly — sessions restored, interrupted turns offer resume")
+        // v0.9.8 R1：消费上次 cleanExit 标记、累计连续异常，并在有备份时
+        // 给出「恢复上一版」设置行（不阻塞启动、不自动回滚）。
+        LaunchHealthStore.shared.recordLaunch(
+            hasBackup: UpdateChecker.shared.previousVersion != nil)
+        guard LaunchHealthStore.shared.consecutiveUnclean > 0 else { return }
+        Log.app.info("previous run did not exit cleanly (consecutive \(LaunchHealthStore.shared.consecutiveUnclean, privacy: .public)) — sessions restored, interrupted turns offer resume")
+        if LaunchHealthStore.shared.offerRestore {
+            Log.app.info("launch health: unreliable startup; restore-previous-version offer is visible in Settings")
+        }
     }
 
     /// 从主队列的块里发起退出（桥的 /app/quit、信号源、更新后重启）必须走这里：
@@ -593,6 +594,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         AppPrefs.defaults.set(true, forKey: "app.cleanExit")
+        LaunchHealthStore.shared.noteCleanExit()
         // **模态 sheet 会阻塞 AppKit 终止**（日志 "App termination blocked by
         // modal sheet"）：表单预览这类全局 sheet 开着时，⌘Q/桥退出会永久挂住
         // （2026-12-09 实测）。退出前先收掉所有 attached sheet；表单预览的

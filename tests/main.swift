@@ -4090,6 +4090,7 @@ testContextPackCore()
 testJobResumeCore()
 
 testResidentModeCore()
+testLaunchHealthCore()
 
 testWebNotificationCore()
 
@@ -4170,6 +4171,26 @@ func testMacContextCore() {
     }
     let hugeBlock = MacContextCore.promptBlock(huge) ?? ""
     check("Mac 上下文：总量截断", hugeBlock.count < 3_600 && hugeBlock.contains("truncated"))
+}
+
+func testLaunchHealthCore() {
+    check("启动健康：首次启动不算异常",
+          LaunchHealthCore.nextCount(previousCleanExit: nil, current: 5) == 0)
+    check("启动健康：正常退出清零",
+          LaunchHealthCore.nextCount(previousCleanExit: true, current: 4) == 0)
+    check("启动健康：异常退出累加",
+          LaunchHealthCore.nextCount(previousCleanExit: false, current: 0) == 1
+            && LaunchHealthCore.nextCount(previousCleanExit: false, current: 1) == 2)
+    check("启动健康：连续 2 次且有备份才提示",
+          LaunchHealthCore.shouldOffer(count: 2, hasBackup: true, isAutomation: false)
+            && !LaunchHealthCore.shouldOffer(count: 1, hasBackup: true, isAutomation: false)
+            && !LaunchHealthCore.shouldOffer(count: 2, hasBackup: false, isAutomation: false)
+            && !LaunchHealthCore.shouldOffer(count: 9, hasBackup: true, isAutomation: true)
+            && !LaunchHealthCore.shouldOffer(count: 2, hasBackup: true,
+                                             isAutomation: false, dismissedCount: 2))
+    let summary = LaunchHealthCore.summary(count: 2, previousVersion: "0.9.7")
+    check("启动健康：提示文案含次数与版本",
+          summary.contains("2") && summary.contains("0.9.7"))
 }
 
 func testResidentModeCore() {

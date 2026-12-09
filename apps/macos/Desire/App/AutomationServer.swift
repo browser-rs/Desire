@@ -439,7 +439,6 @@ final class AutomationServer {
         ep("POST", "/explainer/open", "Open the job's project.dtl in VideoPro for further editing", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
         // Panels & chrome
         ep("POST", "/panel", "Open/close an app panel (downloads, devtools+tab)", params: ["name:string", "show?:bool", "tab?:string"], example: #"-d '{"name":"devtools","tab":"network"}'"#)
-        ep("GET", "/windows", "On-screen Desire windows (number for `screencapture -l<number>`, title, frame, isKey)", example: "…/windows")
         ep("POST", "/app/focus", "Borrow the foreground (action=borrow: activate this instance and start timing) or give it back (action=release: re-activate the user's previous app and log how long it was held). A release without a borrow does nothing; /state.focus reports held / from / loans / lastLoanMs", params: ["action?:borrow|release (default borrow)"], example: #"-d '{"action":"borrow"}'"#)
         ep("POST", "/app/quit", "Graceful quit (same path as Cmd+Q: terminate → flush → exit)", example: "-d '{}'")
         ep("GET", "/app/resident", "Always-on state: login item status, menu-bar start, missed-run summary, honesty flag pausedWhileQuit", example: "…/app/resident")
@@ -467,8 +466,7 @@ final class AutomationServer {
         ep("POST", "/downloads/schedule", "Schedule a download: startAt (unix seconds) or inSeconds", params: ["url:string", "startAt?:double", "inSeconds?:double", "filename?:string"], example: "-d '{\"url\":\"https://a.b/f.zip\",\"inSeconds\":5}'")
         ep("POST", "/downloads/scheduled/cancel", "Cancel a scheduled download", params: ["id:uuid"], example: "-d '{\"id\":\"…\"}'")
         // Data stores
-        ep("GET", "/history", "History, newest first", params: ["count?:int"], example: "…/history?count=10")
-        ep("GET", "/history?grouped=1", "History aggregated by domain (panel site-grouping equivalent, same pure logic)", params: ["grouped:1"], example: "…/history?grouped=1")
+        ep("GET", "/history", "History, newest first; grouped=1 aggregates by domain (panel site-grouping equivalent)", params: ["count?:int", "grouped?:1"], example: "…/history?count=10")
         ep("POST", "/history/remove", "Remove one history entry by id (test hygiene)", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("GET", "/history/content", "Search locally indexed page text (opt-in). Returns url/title/snippet/score", params: ["q:string", "limit?:int"], example: "…/history/content?q=rust")
         ep("GET", "/history/content/stats", "Page-text index state (enabled/count)", example: "…/history/content/stats")
@@ -524,7 +522,6 @@ final class AutomationServer {
         ep("GET", "/devtools/console/ref", "Expand a console object handle (one level; handles come from console rows)", params: ["ref:string", "index?:int"], example: "…/devtools/console/ref?ref=c1")
         ep("GET", "/devtools/application", "Cookies + web storage of the active tab", params: ["index?:int"], example: "…/devtools/application")
         ep("POST", "/devtools/edit", "Edit inline style/attributes of an element", params: ["selector:string", "style?:json", "attributes?:json"], example: #"-d '{"selector":"h1","style":{"color":"red"}}'"#)
-        ep("POST", "/devtools/application/delete", "Delete a cookie/storage/IndexedDB/cache/service worker", params: ["kind:string (cookie|localStorage|sessionStorage|extension|indexedDB|cache|cacheAll|serviceWorker)", "key?:string", "ext?:uuid", "index?:int"], example: #"-d '{"kind":"indexedDB","key":"mydb"}'"#)
         ep("POST", "/devtools/application/set", "Write a cookie / localStorage / sessionStorage / extension key", params: ["kind:string", "key:string", "value:string", "domain?:string (cookies)", "ext?:uuid", "index?:int"], example: #"-d '{"kind":"localStorage","key":"foo","value":"bar"}'"#)
         ep("POST", "/devtools/application/delete", "Delete a cookie/storage/IndexedDB/cache/service worker (cookie 的 key = name@domain，面板行 id 同款)", params: ["kind:string", "key:string", "ext?:uuid", "index?:int"], example: #"-d '{"kind":"cookie","key":"name@domain"}'"#)
         ep("GET", "/rules", "Video ad-rule sources (builtin/local/remote)", example: "…/rules")
@@ -707,7 +704,6 @@ final class AutomationServer {
         ep("POST", "/tabgroups/delete", "Delete group (tabs survive)", params: ["name:string"], example: "-d '{\"name\":\"Work\"}'")
         ep("POST", "/tabgroups/organize", "Group ungrouped tabs of the active window by site (>=3 tabs/site)", example: "-d '{}'")
         ep("POST", "/tabgroups/undo", "Undo the last organize", example: "-d '{}'")
-        ep("POST", "/containers/remove", "Remove container by name", params: ["name:string"], example: "-d '{\"name\":\"Shop\"}'")
         ep("GET", "/downloads/dangerous", "Pending dangerous-download confirmation (bar)", example: "…/downloads/dangerous")
         ep("POST", "/downloads/dangerous/resolve", "Resolve the confirmation (allow=true reloads the URL as a download)", params: ["allow:bool"], example: "-d '{\"allow\":true}'")
         ep("GET", "/plugins", "User plugin (userscript) list", example: "…/plugins")
@@ -867,6 +863,7 @@ final class AutomationServer {
         ep("POST", "/notifications/site/test", "E2E: deliver a site notification through the same center (reports delivered/blocked)", params: ["host:string", "title?:string", "body?:string", "tag?:string"], example: #"-d '{"host":"example.com","title":"T"}'"#)
         ep("GET", "/notifications/recent", "Page notifications recorded by the web-notification bridge this run (runtime only; no Web Push)", example: "…/notifications/recent")
         ep("POST", "/notifications/clear", "Clear the page-notification recent list (also resets the rate window)", example: "-d '{}'")
+        ep("POST", "/diag/email", "Prepare a diagnostics-email draft with the generated zip attached; dryRun defaults true and nothing is ever sent", params: ["dryRun?:bool"], example: #"-d '{"dryRun":true}'"#)
         ep("GET", "/ads/stats", "Ad-blocking statistics (video-rule events only; see the stats panel)", example: "…/ads/stats")
         ep("POST", "/ads/stats/clear", "Reset ad-blocking statistics", example: "-d '{}'")
         ep("GET", "/media/batch", "Batch download progress (per-item states; needsHuman = waiting for a manual check in the popup window)", params: ["id?:uuid"], example: "…/media/batch")
@@ -901,11 +898,12 @@ final class AutomationServer {
         ep("POST", "/agent/actions/clear", "Clear the audit log and undo snapshots", example: "-d '{}'")
         ep("POST", "/agent/new", "Start a fresh agent conversation (old conversation file untouched)", example: "-d '{}'")
         ep("GET", "/update", "Update state (installed / latestTag / updateAvailable / installState / installError / progress / arch)", example: "…/update")
+        ep("GET", "/update/launch-health", "Launch health: consecutive unclean exits, restore-offer threshold/eligibility (automation instances never actually offer)", example: "…/update/launch-health")
+        ep("POST", "/update/launch-health/simulate", "E2E: set the unclean-exit counter (optional hasBackup) and re-evaluate the restore offer", params: ["count:int", "hasBackup?:bool"], example: #"-d '{"count":2,"hasBackup":true}'"#)
         ep("POST", "/update/dismiss", "Dismiss the update banner for the current tag (persisted across restarts, v0.8.95)", example: "-d '{}'")
         ep("POST", "/update/check", "Re-run the release check now (version-compared against the installed build)", example: "-d '{}'")
         ep("POST", "/update/install", "Self-update: check → download (arch-matched zip) → SHA256 → code-signature verify → replace bundle → relaunch (only when installed in /Applications, or update.allowAnyPath in tests)", example: "-d '{}'")
         ep("POST", "/update/rollback", "Restore the previous version backup (created before the last update); dryRun=true verifies without replacing/relaunching", params: ["dryRun?:bool"], example: "-d '{\"dryRun\":true}'")
-        ep("POST", "/agent/resume", "Re-run the trailing unanswered user prompt (mid-turn crash recovery)", example: "-d '{}'")
         ep("POST", "/agent/cancel", "Stop the running turn (same as Esc in the panel)", example: "-d '{}'")
         ep("GET", "/agent/prompt", "Pending user question (agent askUser / batch low-disk-space ask)", example: "…/agent/prompt")
         ep("POST", "/agent/prompt/answer", "Answer the pending question (free text; the asker interprets it)", params: ["text:string"], example: #"-d '{"text":"继续"}'"#)
@@ -1025,8 +1023,7 @@ final class AutomationServer {
         ep("GET", "/playbooks", "Operations playbooks (parameterized runnable prompts)", example: "…/playbooks")
         ep("POST", "/playbooks/run", "Compose a playbook with values and send it to the live agent session (no auto-publish)", params: ["id:uuid", "values?:object"], example: #"-d '{"id":"<uuid>","values":{"focus":"pricing"}}'"#)
         ep("POST", "/playbooks/schedule", "Schedule a playbook with its default parameter values (dailyAt or everyMinutes) / remove it", params: ["id:uuid", "action?:schedule|remove", "dailyAt?:HH:MM", "everyMinutes?:int"], example: #"-d '{"id":"<uuid>","dailyAt":"09:00"}'"#)
-        ep("POST", "/dataset/collect", "Deterministic list→CSV collection (row selector + field selectors + pagination); writes to Downloads, creates a Job", params: ["url:string", "rowSelector:string", "fields:[{key,selector}]|fieldsText:string", "pagination?:none|next|url|scroll", "nextSelector?:string", "urlTemplate?:string", "maxPages?:int", "maxRows?:int", "dedupeKey?:string", "fileName?:string"], example: #"-d '{"url":"https://…","rowSelector":".item","fieldsText":"title=.title\nprice=.price"}'"#)
-        ep("POST", "/dataset/collect", "Named-spec variant: {name} runs the saved spec and diffs against its previous snapshot (+added/-removed)", params: ["name:string"], example: #"-d '{"name":"prices"}'"#)
+        ep("POST", "/dataset/collect", "Deterministic list→CSV collection (row selector + field selectors + pagination) or {name} to run a saved spec and diff its snapshot; writes to Downloads, creates a Job", params: ["url:string", "rowSelector:string", "fields:[{key,selector}]|fieldsText:string", "pagination?:none|next|url|scroll", "nextSelector?:string", "urlTemplate?:string", "maxPages?:int", "maxRows?:int", "dedupeKey?:string", "fileName?:string"], example: #"-d '{"url":"https://…","rowSelector":".item","fieldsText":"title=.title\nprice=.price"}'"#)
         ep("GET", "/dataset/specs", "Saved dataset specs (name, URL, field count, dedupe key)", example: "…/dataset/specs")
         ep("POST", "/dataset/specs", "Save a named dataset spec (same params as /dataset/collect + name)", params: ["name:string", "url:string", "rowSelector:string", "fieldsText:string"], example: #"-d '{"name":"prices","url":"https://…","rowSelector":".item","fieldsText":"name=.name\nprice=.price","dedupeKey":"name"}'"#)
         ep("POST", "/dataset/specs/remove", "Delete a named dataset spec and its snapshot", params: ["name?:string", "id?:uuid"], example: #"-d '{"name":"prices"}'"#)
@@ -1404,13 +1401,6 @@ case ("GET", "/state"):
                     return try Self.json(Self.historyGrouped())
                 }
                 return try Self.json(Self.history(count: Int(query["count"] ?? "10") ?? 10))
-            case ("GET", "/windows"):
-                let windows = NSApp.windows.filter(\.isVisible).map { window -> [String: Any] in
-                    ["title": window.title, "width": window.frame.width, "height": window.frame.height,
-                     "isPopup": String(describing: type(of: window)).contains("Popup"),
-                     "isSheet": window.isSheet]
-                }
-                return try Self.json(["ok": true, "windows": windows])
             case ("GET", "/diag/geometry"):
                 return try Self.json(Self.geometry(index: Self.index(query)))
             case ("GET", "/diag/toolbar"):
@@ -3360,8 +3350,6 @@ case ("GET", "/state"):
                 return try Self.json(Self.webAppWindowFrame(body: body))
             case ("POST", "/webapps/warning"):
                 return try Self.json(Self.webAppWarning(body: body))
-            case ("POST", "/containers/remove"):
-                return try Self.json(Self.removeContainer(Self.string(body, "name") ?? ""))
             case ("GET", "/site-settings"):
                 return try Self.json(Self.siteSettings(host: Self.string(query, "host") ?? ""))
             case ("POST", "/site-settings/darkmode"):
@@ -5017,6 +5005,30 @@ case ("GET", "/state"):
             case ("POST", "/notifications/test-reset"):
                 ProactiveNotificationStore.shared.resetBudgetAndHeldForTesting()
                 return try Self.json(["ok": true])
+            case ("POST", "/diag/email"):
+                let dryRun = body["dryRun"] as? Bool ?? true
+                switch DiagnosticsMailer.prepare() {
+                case .failure(let error):
+                    return try Self.json(["error": error.localizedDescription])
+                case .success(let prepared):
+                    let composer = await ComposeEmailComposer.open(prepared.plan,
+                                                                  dryRun: dryRun)
+                    return try Self.json([
+                        "ok": true,
+                        "dryRun": dryRun,
+                        "archive": prepared.archiveURL.path,
+                        "attachment": prepared.attachmentURL.path,
+                        "sizeBytes": prepared.sizeBytes,
+                        "subject": prepared.plan.draft.subject,
+                        "body": prepared.plan.draft.body,
+                        "attachments": prepared.plan.draft.attachments,
+                        "recipients": prepared.plan.draft.to,
+                        "composerOpened": composer.composerOpened,
+                        "method": composer.method,
+                        "note": composer.note,
+                        "warnings": composer.warnings,
+                    ])
+                }
             case ("GET", "/ads/stats"):
                 return try Self.json(Self.adBlockStats())
             case ("POST", "/app/focus"):
@@ -5383,7 +5395,16 @@ case ("GET", "/agent/messages"):
             case ("POST", "/agent/report/export"):
                 return try Self.json(Self.exportWorkReport(path: Self.string(body, "path")))
             case ("GET", "/update"):
-                return try Self.json(UpdateChecker.shared.bridgeState())
+                var update = UpdateChecker.shared.bridgeState()
+                update["launchHealth"] = LaunchHealthStore.shared.bridgeState()
+                return try Self.json(update)
+            case ("GET", "/update/launch-health"):
+                return try Self.json(LaunchHealthStore.shared.bridgeState())
+            case ("POST", "/update/launch-health/simulate"):
+                let count = (body["count"] as? Int) ?? (body["count"] as? NSNumber)?.intValue ?? 0
+                LaunchHealthStore.shared.simulate(
+                    count: count, hasBackup: body["hasBackup"] as? Bool)
+                return try Self.json(LaunchHealthStore.shared.bridgeState())
             case ("POST", "/update/check"):
                 UpdateChecker.shared.startCheck()
                 return try Self.json(["ok": true, "checking": UpdateChecker.shared.isChecking])
@@ -11914,16 +11935,6 @@ case ("GET", "/agent/messages"):
         return ["ok": true]
     }
 
-    /// Removes a container by name (test cleanup). Write goes through
-    /// ContainerStore.shared — the UI's live instance.
-    private static func removeContainer(_ name: String) throws -> [String: Any] {
-        guard let container = ContainerStore.shared.containers.first(where: { $0.name == name }) else {
-            return ["error": "no such container"]
-        }
-        ContainerStore.shared.removeContainer(container.id)
-        return ["ok": true]
-    }
-
     /// Keyboard-shortcut bindings: drives the customize → live-menu pipeline
     /// end to end without touching the Settings UI. Also introspects the real
     /// NSMenu items, so a test can assert that a re-recording actually
@@ -13828,6 +13839,8 @@ case ("GET", "/agent/messages"):
                 ] as [String: Double],
                 "isKey": window.isKeyWindow,
                 "isFullScreen": window.styleMask.contains(.fullScreen),
+                "isPopup": String(describing: type(of: window)).contains("Popup"),
+                "isSheet": window.isSheet,
             ]
         }
         return ["count": windows.count, "windows": windows]

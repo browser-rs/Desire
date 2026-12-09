@@ -136633,6 +136633,121 @@
           }
         }
       }
+    },
+    "Desire did not exit cleanly %lld times in a row. v%@ (build %@) is available as a verified backup.":{
+      "comment":"Restore previous version subtitle after repeated unclean exits",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Desire did not exit cleanly %lld times in a row. v%@ (build %@) is available as a verified backup."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Desire 连续 %lld 次未正常退出；v%@（构建 %@）可作为已校验的备份恢复。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Desire 連續 %lld 次未正常結束；v%@（建置 %@）可作為已驗證的備份還原。"
+          }
+        }
+      }
+    },
+    "Unstable startup":{
+      "comment":"Status pill for repeated unclean exits",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Unstable startup"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"启动不稳定"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"啟動不穩定"
+          }
+        }
+      }
+    },
+    "Desire was closed unexpectedly several times. Restoring is manual — nothing changes until you confirm.":{
+      "comment":"Help for the unstable startup pill",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Desire was closed unexpectedly several times. Restoring is manual — nothing changes until you confirm."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Desire 多次意外关闭。恢复是手动操作——确认前不会改变任何内容。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Desire 多次意外關閉。還原是手動操作——確認前不會改變任何內容。"
+          }
+        }
+      }
+    },
+    "Email Diagnostics…":{
+      "comment":"Diagnostics settings button",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Email Diagnostics…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"邮件发送诊断…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"郵寄診斷…"
+          }
+        }
+      }
+    },
+    "Diagnostics Email":{
+      "comment":"Diagnostics email alert title",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Diagnostics Email"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"诊断邮件"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"診斷郵件"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

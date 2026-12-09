@@ -1181,6 +1181,24 @@
           "tests/spreadsheet-format-e2e.py"
         ]
       ]
+    },
+    "diagnostics-mail": {
+      "what": "诊断一键邮件（v0.9.8 R2）：zip 生成/附件复制/dryRun 草稿，永不自动发送",
+      "checks": [
+        [
+          "python3",
+          "tests/diagnostics-mail-e2e.py"
+        ]
+      ]
+    },
+    "launch-health": {
+      "what": "启动健康（v0.9.8 R1）：连续异常计数/阈值/备份资格；自动化实例不弹提示",
+      "checks": [
+        [
+          "python3",
+          "tests/launch-health-e2e.py"
+        ]
+      ]
     }
   }
 }

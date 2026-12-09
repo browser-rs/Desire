@@ -6,7 +6,8 @@
 > notifications E2E 17/17）；批 D 完成：⑤-1 字幕样式整轨（`c5f5d3f1`，
 > subtitles_style 12/12）、⑥-1 文字样式预设（`90883000`，text E2E 10/10）、
 > ⑦-1 xlsx 数字格式显示（`d38b8f1d`，spreadsheet-format E2E 9/9）；R1-R3
-> 可靠性（`89537889`，launch-health 6/6 + diagnostics-mail 7/7 + 路由清单 699/763）。
+> 可靠性（`89537889`，launch-health 6/6 + diagnostics-mail 7/7 + 路由清单 699/763）；
+> 可发现性：v0.9.8 What's New 5 条（`7cf6c058`）、SettingsSearch/AX/三语已补。
 > 基线：v0.9.7 已发版——tag `v0.9.7` → `a57d6be7`，构建 **648**，
 > 云端 run [48270953951](https://github.com/browser-rs/Desire/actions/runs/48270953951)
 > 四作业全绿；四个资产 SHA-256 核对通过（差量 arm64 7.05MB / x86_64 7.89MB）。

@@ -2613,11 +2613,14 @@ private struct ScheduledTaskRow: View {
     }
 }
 
-/// 成本预算设置节（v0.8.19）：日/月预算（美元/0=关），回合收尾对账——
-/// ≥80% routine 提醒、≥100% urgent（每档每天至多一次）。
+/// 成本预算设置节（v0.8.19；v0.9.6 件 ②-1 加硬停）：日/月预算（美元/0=关），
+/// 回合收尾对账——≥80% routine 提醒、≥100% urgent（每档每天至多一次）。
+/// 可选“到线停住”：下一回合在步骤边界被拒；“Continue one turn”只放行一次。
 private struct CostBudgetSection: View {
     @AppStorage("costBudget.daily", store: AppPrefs.defaults) private var daily = 0.0
     @AppStorage("costBudget.monthly", store: AppPrefs.defaults) private var monthly = 0.0
+    @AppStorage("costBudget.enforce", store: AppPrefs.defaults) private var enforce = false
+    @State private var armed = false
 
     var body: some View {
         SettingsSection(
@@ -2654,6 +2657,35 @@ private struct CostBudgetSection: View {
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 90)
                         .multilineTextAlignment(.trailing)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                SettingsRowDivider()
+                HStack(spacing: 10) {
+                    Image(systemName: "hand.raised")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 22)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(String(localized: "Stop at budget"))
+                            .font(.system(size: 12.5))
+                        Text(String(localized: "When 100% is reached, the next turn stops at a step boundary. Unpriced models are never blocked."))
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button(armed
+                           ? String(localized: "Continue armed")
+                           : String(localized: "Continue one turn")) {
+                        CostBudgetMonitor.armOverride()
+                        armed = true
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(!enforce)
+                    Toggle("", isOn: $enforce)
+                        .toggleStyle(.switch)
+                        .labelsHidden()
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)

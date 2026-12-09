@@ -2720,3 +2720,12 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   否则下一步同组两个 radio 都会被点亮（E2E 实测 applied 5、1 项被页面顶回）。
   ③ 全局只有**一个草稿**：`/forms/undo` 必须带当前草稿 id；测试里先做“新标签页
   不继承”再回原页重新预览/应用，顺序反了会得到 `draftID does not match`。
+- **成本预算的取数与硬停边界（②-1）**：① 提醒的“只一次”靠 `costAlert.<scope>.<80|full>`
+  偏好键（scope 已含日/月），**不是**内存标志——重复回合、重启都只提醒一次；
+  ② 硬停只在 `costBudget.enforce` 打开、且**有定价**的日/月成本 ≥ 限额时生效；
+  未定价（cost = nil）跳过该线，月预算某天无单价则整月不可知、不拦；③ `gate()`
+  在每次步骤边界调用，走 30 秒缓存（每步 derive 全部会话会拖慢回合），
+  `checkAfterTurn` 强制刷新；`snapshot()` **不能**调用 `gate()`（会消费一次性
+  放行），要另算只读 blocked；④ 一次性放行是内存态、被 `gate()` 消费一次即失效，
+  `setBudget` 会清掉它；E2E 用假单价 + `POST /agent/cost-budget/check` 驱动
+  阈值，别依赖每回合的额外标题/记忆请求数（它们会让花费不是整数倍）。

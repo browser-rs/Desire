@@ -591,6 +591,10 @@ final class AutomationServer {
         ep("POST", "/speech/stop", "Stop text-to-speech immediately (automation cleanup)", example: "-d '{}'")
         ep("GET", "/agent/budget", "Conversation token budget (budget/used/state off|within|warning|stopped/stopLevel/percent)", example: "…/agent/budget")
         ep("POST", "/agent/budget", "Set the conversation token budget (0 = off; resets the tier)", params: ["tokens:int"], example: #"-d '{"tokens":50000}'"#)
+        ep("GET", "/agent/cost-budget", "Daily/monthly USD budget state: spent, limits, level (ok|warn80|reached), enforce, overrideArmed, blocked, today's alert keys (v0.9.6)", example: "…/agent/cost-budget")
+        ep("POST", "/agent/cost-budget", "Set the USD cost budget and optional hard stop (0 = off; enforce defaults off)", params: ["daily?:number", "monthly?:number", "enforce?:bool"], example: #"-d '{"daily":5,"enforce":true}'"#)
+        ep("POST", "/agent/cost-budget/override", "Allow exactly one more turn past a reached budget (one-shot; consumed at the next gate)", example: "-d '{}'")
+        ep("POST", "/agent/cost-budget/check", "Re-run the turn-end reconciliation now (refresh costs + deliver 80/100% alerts if crossed)", example: "-d '{}'")
         ep("GET", "/sync/devices", "Account devices + per-device pull cursors (live fetch from the sync server)", example: "…/sync/devices")
         ep("GET", "/sync/conflicts", "Recent sync conflicts (entries where the server's LWW copy won; decrypted readable labels)", example: "…/sync/conflicts")
         ep("POST", "/sync/conflicts/resolve", "Resolve one conflict: useLocal=true pushes this Mac's copy again; false keeps the server winner", params: ["id:uuid", "useLocal:bool"], example: #"-d '{"id":"…","useLocal":true}"#)
@@ -3559,6 +3563,20 @@ case ("GET", "/state"):
                 }
                 session.setTokenBudget(tokens)
                 return try Self.json(session.budgetSnapshot())
+            case ("GET", "/agent/cost-budget"):
+                return try Self.json(CostBudgetMonitor.snapshot())
+            case ("POST", "/agent/cost-budget"):
+                let daily = (body["daily"] as? NSNumber)?.doubleValue
+                let monthly = (body["monthly"] as? NSNumber)?.doubleValue
+                CostBudgetMonitor.setBudget(daily: daily, monthly: monthly,
+                                            enforce: body["enforce"] as? Bool)
+                return try Self.json(CostBudgetMonitor.snapshot())
+            case ("POST", "/agent/cost-budget/override"):
+                CostBudgetMonitor.armOverride()
+                return try Self.json(["ok": true, "armed": true])
+            case ("POST", "/agent/cost-budget/check"):
+                CostBudgetMonitor.checkAfterTurn()
+                return try Self.json(CostBudgetMonitor.snapshot())
             case ("GET", "/session-archives"):
                 return try Self.json(Self.sessionArchivesList())
             case ("POST", "/session-archives/restore"):

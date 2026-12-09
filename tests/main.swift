@@ -3827,6 +3827,49 @@ func testFormFillPlan() {
 }
 testFormFillPlan()
 
+func testCostBudgetCore() {
+    let ok = CostBudgetCore.evaluate(spent: 3.9, limit: 5)
+    check("成本预算：80% 以下 ok", ok.level == .ok && abs(ok.percent - 78) < 0.01)
+    let warn = CostBudgetCore.evaluate(spent: 4, limit: 5)
+    check("成本预算：恰好 80% 警告", warn.level == .warn80)
+    let full = CostBudgetCore.evaluate(spent: 5, limit: 5)
+    check("成本预算：100% 到线", full.level == .reached)
+    let over = CostBudgetCore.evaluate(spent: 7.5, limit: 5)
+    check("成本预算：超出到线", over.level == .reached && abs(over.percent - 150) < 0.01)
+    check("成本预算：0 = 关", CostBudgetCore.evaluate(spent: 99, limit: 0).level == .ok)
+
+    let dayHit = CostBudgetCore.blockedScope(daySpent: 5, monthSpent: 9,
+                                             dailyLimit: 5, monthlyLimit: 20)
+    check("成本预算：日预算先拦", dayHit?.scope == .daily && dayHit?.spent == 5)
+    let monthHit = CostBudgetCore.blockedScope(daySpent: 1, monthSpent: 20,
+                                               dailyLimit: 5, monthlyLimit: 20)
+    check("成本预算：日未到看月", monthHit?.scope == .monthly)
+    check("成本预算：未定价(nil)不拦",
+          CostBudgetCore.blockedScope(daySpent: nil, monthSpent: nil,
+                                      dailyLimit: 5, monthlyLimit: 20) == nil)
+    check("成本预算：未定价只影响对应线",
+          CostBudgetCore.blockedScope(daySpent: nil, monthSpent: 21,
+                                      dailyLimit: 5, monthlyLimit: 20)?.scope == .monthly)
+    check("成本预算：限额 0 的线跳过",
+          CostBudgetCore.blockedScope(daySpent: 100, monthSpent: 100,
+                                      dailyLimit: 0, monthlyLimit: 0) == nil)
+
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC")!
+    let jan31 = Date(timeIntervalSince1970: 1_769_817_600) // 2026-01-31? (取值只用于跨日/跨月)
+    let nextDay = jan31.addingTimeInterval(86_400)
+    check("成本预算：日键稳定", CostBudgetCore.dayKey(jan31, calendar: calendar).count == 10)
+    check("成本预算：跨日键不同",
+          CostBudgetCore.dayKey(jan31, calendar: calendar)
+            != CostBudgetCore.dayKey(nextDay, calendar: calendar))
+    let feb1 = calendar.date(from: DateComponents(year: 2026, month: 2, day: 1))!
+    let jan15 = calendar.date(from: DateComponents(year: 2026, month: 1, day: 15))!
+    check("成本预算：跨月键不同",
+          CostBudgetCore.monthKey(jan15, calendar: calendar) == "2026-01"
+            && CostBudgetCore.monthKey(feb1, calendar: calendar) == "2026-02")
+}
+testCostBudgetCore()
+
 func testFormFillMemoryCore() {
     func field(_ id: String, kind: String = "text", label: String = "", name: String = "",
                value: String = "", optionValue: String = "", checked: Bool = false,

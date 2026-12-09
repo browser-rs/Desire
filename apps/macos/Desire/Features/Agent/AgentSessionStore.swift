@@ -2715,6 +2715,9 @@ class AgentSessionStore: ObservableObject {
         // 检查点：回合已定局（含取消）→ 清"进行中"标志，恢复提示不再出现。
         turnCheckpointActive = false
         saveCurrentConversation()
+        // 成本预算对账（v0.8.19；v0.9.6 件 ②-1 起正常回合也走）：80/100% 各提醒
+        // 一次，缓存刷新后下一步的硬停判定用同一份成本。
+        CostBudgetMonitor.checkAfterTurn()
 
         // **教训效果读数**（v0.8.75 批 2，聚合口径）：本回合注入过 correction
         // 事实 → 按回合结果计数。非归因——回合失败≠教训失败；清空在下一块。
@@ -2828,6 +2831,7 @@ class AgentSessionStore: ObservableObject {
         defer { AgentWriteUndoRecorder.shared.endGroup() }
         var hitIterationCap = false
         var hitBudgetStop = false
+        var hitCostStop: CostBudgetCore.Hit?
         // 检查点：回合开工即落盘"进行中"——此后任何一步都有断点可循。
         turnCheckpointActive = true
         lastStreamCheckpoint = Date()
@@ -2895,6 +2899,13 @@ class AgentSessionStore: ObservableObject {
             iterations += 1
             await waitWhilePaused()
             guard isCurrentTurn(turnID), !isCancelled else { return }
+
+            // 成本预算硬停（v0.9.6 件 ②-1）：日/月已到线且用户开了 enforce 时，
+            // 连第一步都不发；一次性放行（Continue one turn）由 Monitor 消费。
+            if let costHit = CostBudgetMonitor.gate() {
+                hitCostStop = costHit
+                break
+            }
 
             // 会话预算（v0.7.18）：已到当前档位还要求**续跑**（迭代 ≥2）时
             // 停住——首个来回永远放行（那是对用户输入的直接响应），停的是
@@ -3545,6 +3556,24 @@ class AgentSessionStore: ObservableObject {
             ])
             budgetStopLevel = AgentBudget.nextStopLevel(used: used, budget: budget)
             lastBudgetState = budgetState
+            saveCurrentConversation()
+        }
+
+        // 成本预算停机（v0.9.6 件 ②-1）：可见说明数字与恢复方式；桥/设置页可
+        // 只放行一次（override）或调大预算。
+        if isCurrentTurn(turnID), let hit = hitCostStop, !isCancelled {
+            turnFailed = true
+            lastTurnErrorText = "Cost budget reached."
+            messages.append(AgentMessage(
+                role: .assistant,
+                content: CostBudgetMonitor.stoppedText(hit)
+            ))
+            streamingVersion += 1
+            BridgeEventBus.shared.publish("agentCostBudgetStopped", [
+                "scope": hit.scope.rawValue,
+                "spent": hit.spent,
+                "limit": hit.limit,
+            ])
             saveCurrentConversation()
         }
     }

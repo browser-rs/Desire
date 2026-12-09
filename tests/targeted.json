@@ -891,6 +891,18 @@
         }
       ]
     },
+    "cost-budget": {
+      "what": "成本预算（v0.9.6 件 ②-1）：80/100% 各提醒一次、可选硬停、一次性放行、调大预算恢复、token 预算独立",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/cost-budget-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
     "pptx-edit": {
       "what": "PPTX 文字就地编辑（v0.9.5 件 7-1）：段落/备注写回、首 run 格式、其余部件逐字节保留、组合/表格只读、.bak + 动作账本",
       "checks": [

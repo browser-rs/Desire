@@ -1,3 +1,20 @@
+## [v0.9.9] - 2026-12-10
+### Added
+
+- **PWA manifest 安装（v0.9.9 件 ①-1）**：安装 Web App 时读取站点的 manifest（名称/图标/主题色/启动范围），按页面 URL 解析相对 scope；图标缓存到应用目录，启动与同站链接按 scope 判断窗口归属。manifest 缺失或跨源时回退原来的 URL 安装。桥新增 `GET /webapps/manifest`、`POST /webapps/install`，`GET /webapps` 回显 manifest 字段。
+- **访客窗口（v0.9.9 件 ①-2）**：File 菜单新增 New Guest Window；访客窗口使用共享的非持久化 `WKWebsiteDataStore`，标签强制无痕，不恢复/不保存会话，关闭后不留下 Cookie、存储或历史；访客会话内 Agent 面板禁用。桥新增 `POST /guest/window`、`POST /guest/end`，`/state` 与 `/diag/windows` 回显 guest 角色。
+- **Agent 档案定向（v0.9.9 件 ②-1）**：`newTab`/`newWindow` 接受 `profile`（id 或名字），跨档案开标签会落到独立窗口，`switchProfile` 返回实际窗口的 session key；新增 `listProfiles`。档案解析按 id 优先，未知档案明确报错并列出可用档案。桥 `/diag/windows` 回显 profileId/profileName。
+- **Agent 表单编辑撤销（v0.9.9 件 ③-1）**：`fillForm`/`type` 在页面世界记录编辑日志（LIFO 批次、冲突检测、导航清空、密码/支付/验证码跳过），新增 `undoPageEdit` 工具与 `POST /page/undo-edit`，按批次恢复文本/选择/勾选并触发原生事件。
+- **关闭后定时唤醒（v0.9.9 件 ④-1）**：设置 ▸ 通用 Background 新增「Wake for Scheduled Tasks」；启用后按定时任务/页面监视的下一次到期时间写入每用户 LaunchAgent，到期以 `--background --wake-due` 隐藏启动 Desire 执行一次。仅 `/Applications` 正式包注册系统 LaunchAgent，开发/封闭实例只计算与展示状态；睡眠或关机仍不保证执行。
+- **VideoPro 素材池持久化（v0.9.9 件 ⑤-1）**：工程新增 Optional `sources`，保存媒体池的路径/时长/分辨率/帧率等元数据；未上时间线的素材也会随工程恢复，缺失文件标 Missing 并支持 Relink（同步改写时间线引用）与 Remove。旧工程无 `sources` 时从片段去重重建。
+- **ImagePro 自定义画笔预设（v0.9.9 件 ⑥-1）**：画笔预设菜单分组「Built-in / My Brushes」，可保存当前整组画笔参数、同名覆盖（保留 id）、应用/删除；内置 8 个只读，用户预设上限 50，保留名/空名拒绝。桥 `/image/edit` 的 `brushpreset` 扩展 `op=save|list|apply|delete`，`/image/state` 回显 `userBrushPresets`。
+- **PPTX 表格单元格编辑（v0.9.9 件 ⑦-1）**：演示文稿 Edit Text… 新增 Tables 分组，可编辑标准 `a:tbl` 单元格文字；`editDocument` 与桥 `GET /presentation/tables`、`POST /presentation/tables/edit` 共用同一解析器。只替换目标 `<a:t>`，保留首个 run 的 `a:rPr` 与 `tcPr`/边框/行列结构；合并、嵌套、图表/SmartArt 只读并标原因，写前 `.bak`、写后 `unzip -t`。
+- **更新 beta 渠道（v0.9.9 R1）**：设置 ▸ 系统新增 Stable/Beta 选择（默认 Stable）；Beta 从 `releases?per_page=20` 选最高非 draft 预发布，支持 `beta.2 > beta.1`、预发布低于同版正式；Stable 永不提示预发布。切渠道立即检查并取消旧检查，渠道偏好跨重启保留；下载/验签/差量/回滚链路不变。桥新增 `POST /update/channel`，`GET /update` 回显 channel/lastCheckChannel/betaAvailable。
+
+### Changed
+
+- **可发现性（v0.9.9）**：设置搜索登记 PWA、Guest Window、Wake for Scheduled Tasks、Update Channel；What's New 增加 0.9.9 五条；新工具/桥端点同步进 `toolDefs`、`ep()` 与路由清单。
+
 ## [v0.9.8] - 2026-12-09
 ### Changed
 

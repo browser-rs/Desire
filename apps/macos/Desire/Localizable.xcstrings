@@ -137852,6 +137852,236 @@
           }
         }
       }
+    },
+    "Install sites as apps, browse as a guest":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Install sites as apps, browse as a guest"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"把网站装成应用，也能开访客窗口"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"把網站裝成應用程式，也能開訪客視窗"
+          }
+        }
+      }
+    },
+    "Install a site's web app manifest to give it its own window, icon and scope, and open temporary Guest windows that share one in-memory session and leave no cookies or history behind.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Install a site's web app manifest to give it its own window, icon and scope, and open temporary Guest windows that share one in-memory session and leave no cookies or history behind."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"安装站点的 Web App Manifest，给它独立窗口、图标和范围；访客窗口共享一份内存会话，关闭后不留下 Cookie 或历史记录。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"安裝網站的 Web App Manifest，給它獨立視窗、圖示和範圍；訪客視窗共用一份記憶體工作階段，關閉後不留下 Cookie 或歷史記錄。"
+          }
+        }
+      }
+    },
+    "The agent can target a profile — and undo its form edits":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"The agent can target a profile — and undo its form edits"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Agent 能定向档案，也能撤销表单编辑"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Agent 能指定檔案，也能復原表單編輯"
+          }
+        }
+      }
+    },
+    "newTab and newWindow accept a browsing profile, switching profiles returns the window it used, and fillForm/type now keep a page-world journal so undoPageEdit restores the previous values, skipping passwords and payment fields.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"newTab and newWindow accept a browsing profile, switching profiles returns the window it used, and fillForm/type now keep a page-world journal so undoPageEdit restores the previous values, skipping passwords and payment fields."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"newTab 与 newWindow 可指定浏览器档案，切换档案会返回所在窗口；fillForm/type 现在记录页面内编辑日志，undoPageEdit 可恢复原值，密码与支付字段跳过。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"newTab 與 newWindow 可指定瀏覽器檔案，切換檔案會傳回所在視窗；fillForm/type 現在記錄頁面內編輯日誌，undoPageEdit 可還原原值，密碼與付款欄位會略過。"
+          }
+        }
+      }
+    },
+    "Scheduled work can wake a closed Desire":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Scheduled work can wake a closed Desire"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"关闭 Desire 也能被定时任务唤醒"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"關閉 Desire 也能被排程工作喚醒"
+          }
+        }
+      }
+    },
+    "When a scheduled task or page watch comes due, a per-user LaunchAgent opens Desire hidden to run it. It is best-effort: a sleeping or powered-off Mac is still not guaranteed.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"When a scheduled task or page watch comes due, a per-user LaunchAgent opens Desire hidden to run it. It is best-effort: a sleeping or powered-off Mac is still not guaranteed."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"定时任务或页面监视到期时，用户级 LaunchAgent 会隐藏启动 Desire 执行它。这只是尽力而为：睡眠或关机的 Mac 仍不保证运行。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"定時任務或頁面監視到期時，使用者層級 LaunchAgent 會隱藏啟動 Desire 執行它。這只是盡力而為：睡眠或關機的 Mac 仍不保證執行。"
+          }
+        }
+      }
+    },
+    "Studio and office finish the set":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Studio and office finish the set"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"专业工具补齐最后一块"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"專業工具補齊最後一塊"
+          }
+        }
+      }
+    },
+    "VideoPro projects now save their media pool (missing files can be relinked), ImagePro saves custom brush presets, and PPTX table cells are editable from the presentation editor, editDocument and the bridge while merge styles and other parts stay intact.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"VideoPro projects now save their media pool (missing files can be relinked), ImagePro saves custom brush presets, and PPTX table cells are editable from the presentation editor, editDocument and the bridge while merge styles and other parts stay intact."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"VideoPro 工程现在保存素材池（缺失文件可重新关联），ImagePro 可保存自定义画笔预设，PPTX 表格单元格可在演示编辑器、editDocument 与桥中编辑，合并样式与其他部件保持不变。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"VideoPro 專案現在會儲存素材庫（遺失檔案可重新連結），ImagePro 可儲存自訂筆刷預設，PPTX 表格儲存格可在簡報編輯器、editDocument 與橋中編輯，合併樣式與其他部件維持不變。"
+          }
+        }
+      }
+    },
+    "Choose stable or beta updates":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Choose stable or beta updates"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"选择稳定版或测试版更新"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"選擇穩定版或測試版更新"
+          }
+        }
+      }
+    },
+    "Settings → System now offers a Stable/Beta channel. Beta understands prerelease versions such as v0.9.10-beta.2, stable never offers prereleases, and switching back keeps working until a newer stable release exists.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Settings → System now offers a Stable/Beta channel. Beta understands prerelease versions such as v0.9.10-beta.2, stable never offers prereleases, and switching back keeps working until a newer stable release exists."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"设置 ▸ 系统新增稳定版/测试版渠道。测试版能识别 v0.9.10-beta.2 这类预发布版本，稳定版永不提示预发布；切回稳定版后继续使用当前版本，直到出现更新的正式版。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"設定 ▸ 系統新增穩定版/測試版頻道。測試版能辨識 v0.9.10-beta.2 這類預先發佈版本，穩定版永不提示預先發佈；切回穩定版後繼續使用目前版本，直到出現更新的正式版。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

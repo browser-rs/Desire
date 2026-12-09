@@ -22,6 +22,23 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.9", highlights: [
+            .init(icon: "square.grid.2x2",
+                  title: String(localized: "Install sites as apps, browse as a guest"),
+                  detail: String(localized: "Install a site's web app manifest to give it its own window, icon and scope, and open temporary Guest windows that share one in-memory session and leave no cookies or history behind.")),
+            .init(icon: "person.crop.circle.badge.arrow.triangle",
+                  title: String(localized: "The agent can target a profile — and undo its form edits"),
+                  detail: String(localized: "newTab and newWindow accept a browsing profile, switching profiles returns the window it used, and fillForm/type now keep a page-world journal so undoPageEdit restores the previous values, skipping passwords and payment fields.")),
+            .init(icon: "clock.badge.checkmark",
+                  title: String(localized: "Scheduled work can wake a closed Desire"),
+                  detail: String(localized: "When a scheduled task or page watch comes due, a per-user LaunchAgent opens Desire hidden to run it. It is best-effort: a sleeping or powered-off Mac is still not guaranteed.")),
+            .init(icon: "film.stack",
+                  title: String(localized: "Studio and office finish the set"),
+                  detail: String(localized: "VideoPro projects now save their media pool (missing files can be relinked), ImagePro saves custom brush presets, and PPTX table cells are editable from the presentation editor, editDocument and the bridge while merge styles and other parts stay intact.")),
+            .init(icon: "arrow.triangle.branch",
+                  title: String(localized: "Choose stable or beta updates"),
+                  detail: String(localized: "Settings → System now offers a Stable/Beta channel. Beta understands prerelease versions such as v0.9.10-beta.2, stable never offers prereleases, and switching back keeps working until a newer stable release exists.")),
+        ]),
         .init(version: "0.9.8", highlights: [
             .init(icon: "bell.badge",
                   title: String(localized: "Site notifications while Desire is running"),

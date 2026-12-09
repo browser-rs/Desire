@@ -314,6 +314,7 @@ translateSubtitlesStatus
 translateText
 type
 unblockElement
+undoPageEdit
 unsplitView
 unsubscribeFeed
 unzipArchive

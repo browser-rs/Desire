@@ -1226,6 +1226,15 @@
           "tests/profile-target-e2e.py"
         ]
       ]
+    },
+    "page-edit-undo": {
+      "what": "Agent 表单编辑撤销（v0.9.9 ③-1）：fillForm/type journal、undo、conflict、导航清空、密码跳过",
+      "checks": [
+        [
+          "python3",
+          "tests/page-edit-undo-e2e.py"
+        ]
+      ]
     }
   }
 }

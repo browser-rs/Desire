@@ -2195,6 +2195,12 @@ extension BrowserToolProvider {
                 ], required: ["value"])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "undoPageEdit", description: "Undo the most recent Agent form edits (fillForm/type/select) in this tab. Text fields, selects and checkboxes are restored if the user has not changed them since; password/payment/OTP fields are never recorded. Navigation clears the journal.",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "steps": AgentJSONSchemaValue(type: "number", description: "How many edit batches to undo (default 1, max 10)"),
+                ])
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "setChecked", description: "Set a checkbox / radio / switch to a SPECIFIC state — idempotent (clicks only when the state differs), and it reads the state back. Use this instead of click whenever you need 'make sure X is checked' semantics; omit checked to just read the current state. getPageSnapshot shows each checkbox/radio's checked value.",
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "ref": AgentJSONSchemaValue(type: "string", description: "Element ref from the latest getPageSnapshot"),

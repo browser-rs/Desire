@@ -2266,6 +2266,7 @@ extension BrowserToolProvider {
                   let stepList = try? JSONSerialization.jsonObject(with: stepData) as? [[String: Any]] else {
                 return Self.fail("Failed to build fill steps")
             }
+            _ = try? await webView.evaluateJavaScript("__desirePageEditBegin()")
             var filled = 0
             var errors: [String] = []
             var filledSelectors: [String] = []
@@ -2275,6 +2276,8 @@ extension BrowserToolProvider {
                     switch (op, operand) {
                     case ("fill", let dict as [String: String]):
                         for (sel, val) in dict {
+                            _ = try? await webView.evaluateJavaScript(
+                                "__desirePageEditRecordBefore(\(JSString.literal(sel)))")
                             let js = """
                             (function(){
                               var el = document.querySelector(\(JSString.literal(sel)));
@@ -2299,6 +2302,8 @@ extension BrowserToolProvider {
                         }
                     case ("select", let dict as [String: String]):
                         for (sel, val) in dict {
+                            _ = try? await webView.evaluateJavaScript(
+                                "__desirePageEditRecordBefore(\(JSString.literal(sel)))")
                             let js = "document.querySelector(\(JSString.literal(sel))).value = \(JSString.literal(val)); document.querySelector(\(JSString.literal(sel))).dispatchEvent(new Event('change',{bubbles:true})); 'ok'"
                             let r = try await webView.evaluateJavaScript(js) as? String
                             if r == "ok" { filled += 1; filledSelectors.append(sel) }
@@ -2313,6 +2318,7 @@ extension BrowserToolProvider {
                     errors.append("\(op): \(error.localizedDescription)")
                 }
             }
+            _ = try? await webView.evaluateJavaScript("__desirePageEditEnd()")
             // 表单截图锚点（v0.8.15）：填过的字段逐个取矩形裁图、垂直拼一张
             // 附在回执上——模型视觉自检（值落对格没有）、用户回执卡看得见。
             // 上限 6 字段；截图失败静默（文本回执仍是主通道）。
@@ -2997,6 +3003,12 @@ extension BrowserToolProvider {
             return await callAsync(webView, function: "__desireSelect",
                                    args: ["selector": sel ?? "", "value": val, "ref": ref ?? ""])
 
+        case "undoPageEdit":
+            let undoSteps = max(1, min(10, (args["steps"] as? Int) ?? 1))
+            let raw = try? await webView.evaluateJavaScript(
+                "__desirePageEditUndo(\(undoSteps))")
+            return (raw as? String) ?? "Error: undo failed"
+
         case "setChecked":
             // 幂等勾选（只在与目标不符时点击）+ 读回状态；无参数 checked 时纯读。
             let cbSelector = args["selector"] as? String
@@ -3076,7 +3088,11 @@ extension BrowserToolProvider {
                 _ = await callAsync(webView, function: "__desireFocus",
                                     args: ["selector": "", "ref": ref])
             }
-            return await SyntheticInput.type(text, in: webView)
+            _ = try? await webView.evaluateJavaScript("__desirePageEditBegin()")
+            _ = try? await webView.evaluateJavaScript("__desirePageEditRecordActive()")
+            let typed = await SyntheticInput.type(text, in: webView)
+            _ = try? await webView.evaluateJavaScript("__desirePageEditEnd()")
+            return typed
 
         case "waitForSelector":
             guard let waitSelector = args["selector"] as? String, !waitSelector.isEmpty else {

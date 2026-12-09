@@ -948,6 +948,7 @@ final class AutomationServer {
         ep("GET", "/permissions", "Per-site permission rules (camera/mic/location/popups/clipboardRead/notifications) for the privacy dashboard", example: "…/permissions")
         ep("POST", "/permissions", "Set a per-site permission rule; decision allow|deny|ask (ask = remove the rule). Omit decision to cycle ask→allow→deny→ask", params: ["host:string", "type:string (camera|microphone|geolocation|popups|clipboardRead|notifications)", "decision?:string"], example: #"-d '{"host":"example.com","type":"popups","decision":"deny"}'"#)
         ep("POST", "/page/continue-insecure", "Equivalent of the error page's 'Continue to the HTTP address' button (HTTPS-only mode)", params: ["index?:int"], example: #"-d '{}'"#)
+        ep("POST", "/page/undo-edit", "Undo the most recent Agent form edits in a tab (fillForm/type/select); returns restored/skipped/conflicts", params: ["steps?:int", "index?:int"], example: "-d '{\"steps\":1}'")
         ep("POST", "/privacy/clear-site", "Delete all website data for one host (cookies, storage, cache; subdomains included)", params: ["host:string"], example: #"-d '{"host":"example.com"}'"#)
         ep("POST", "/privacy/clear", "Clear browsing data in a time range (range: pastHour|pastDay|pastWeek|allTime); each type defaults to true", params: ["range?:string", "cookies?:bool", "cache?:bool", "storage?:bool", "history?:bool"], example: #"-d '{"range":"pastDay","history":true}'"#)
         ep("POST", "/settings/https-only", "Toggle strict HTTPS-only mode (failed upgrades no longer fall back to HTTP); applies to new webviews", params: ["enabled:bool"], example: #"-d '{"enabled":true}'"#)
@@ -4339,6 +4340,10 @@ case ("GET", "/state"):
                     permissionStore.cycle(host: host, type: type)
                 }
                 return try Self.json(Self.permissionRules())
+            case ("POST", "/page/undo-edit"):
+                let undoSteps = max(1, min(10, (body["steps"] as? Int) ?? 1))
+                return try await Self.json(Self.pageUndoEdit(
+                    index: Self.index(body), steps: undoSteps))
             case ("POST", "/page/continue-insecure"):
                 // 错误页"继续访问 HTTP 地址"按钮的桥等价（v0.8.80 严格 HTTPS-only 的 E2E）。
                 guard let tab = Self.shared.resolveIndex(Self.index(body)),
@@ -8923,6 +8928,25 @@ case ("GET", "/agent/messages"):
 
     /// Runs JS in the page and returns the result. Synthetic-event driven
     /// tests (middle click, keyboard) go through here.
+    /// 表单编辑 journal 在 agentToolWorld（dom-tools 注入的世界）；不能用
+    /// /execute 的 main world 读。与 BrowserToolProvider.callAsync 同 world。
+    private static func pageUndoEdit(index: Int?, steps: Int) async -> [String: Any] {
+        guard let tab = Self.shared.resolveIndex(index) else {
+            return ["error": "no such tab"]
+        }
+        let webView = tab.browser.webView
+        do {
+            let value = try await webView.evaluateJavaScript(
+                "__desirePageEditUndo(\(steps))")
+            return ["result": (value as? String) ?? "\(value ?? "")"]
+        } catch {
+            let ns = error as NSError
+            let detail = ns.userInfo["WKJavaScriptExceptionMessage"] as? String
+                ?? error.localizedDescription
+            return ["error": detail]
+        }
+    }
+
     private static func execute(_ js: String, index: Int?,
                                 world: String = "main") async throws -> [String: Any] {
         guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }

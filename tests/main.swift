@@ -4076,6 +4076,52 @@ testNowPlayingCore()
 
 testImageEditorPasteCore()
 
+testMarkdownOutlineCore()
+
+func testMarkdownOutlineCore() {
+    let lines = [
+        "# 标题 A",
+        "## Duplicate",
+        "text `# not heading`",
+        "```swift",
+        "# inside fence",
+        "```",
+        "~~~",
+        "## tilde fence",
+        "~~~",
+        "## Duplicate",
+        "### **Bold** [link](https://x)",
+        "#### C# ##",
+    ]
+    let headings = MarkdownOutlineCore.outline(lines.joined(separator: "\n"))
+    check("大纲：数量与层级",
+          headings.count == 5
+            && headings.map(\.level) == [1, 2, 2, 3, 4])
+    check("大纲：标题去行内标记",
+          headings.map(\.title) == ["标题 A", "Duplicate", "Duplicate", "Bold link", "C#"])
+    check("大纲：锚点去重与 CJK",
+          headings.map(\.anchor) == ["标题-a", "duplicate", "duplicate-1",
+                                     "bold-link", "c"])
+    check("大纲：行号",
+          headings.map(\.line) == [0, 1, 9, 10, 11])
+    check("大纲：围栏内 # 不算",
+          !headings.contains { $0.title.contains("inside fence") || $0.title.contains("tilde fence") })
+    check("大纲：ATX 边界",
+          MarkdownOutlineCore.parseATX("#Hashtag") == nil
+            && MarkdownOutlineCore.parseATX("####### seven") == nil
+            && MarkdownOutlineCore.parseATX("# ")?.title == "")
+    check("大纲：空标题锚点回退",
+          MarkdownOutlineCore.parseATX("# ")?.title == ""
+            && {
+                var used = Set<String>()
+                return MarkdownOutlineCore.uniqueSlug("", used: &used) == "section"
+            }())
+    let html = MarkdownHTMLCore.html("# Same\n# Same")
+    check("大纲：HTML 标题 id 去重",
+          html.contains("<h1 id=\"same\">Same</h1>")
+            && html.contains("<h1 id=\"same-1\">Same</h1>"))
+}
+
 func testImageEditorPasteCore() {
     let normal = ImageEditorPasteCore.placement(width: 100, height: 50)
     check("粘贴：普通尺寸不缩放",
@@ -10834,7 +10880,7 @@ func testToolboxBatch2Cores() {
 
     // Markdown → HTML
     let html = MarkdownHTMLCore.html("# Title\n\n- a\n- b\n\n**bold** and `code` <tag>")
-    check("MD：标题", html.contains("<h1>Title</h1>"))
+    check("MD：标题", html.contains("<h1 id=\"title\">Title</h1>"))
     check("MD：列表", html.contains("<ul><li>a</li><li>b</li></ul>"))
     check("MD：粗体", html.contains("<strong>bold</strong>"))
     check("MD：代码", html.contains("<code>code</code>"))
@@ -13143,7 +13189,7 @@ func testEbookMarkdownCore() {
     check("MD HTML：图片", html.contains("<img src=\"assets/a.png\" alt=\"图\">"))
     check("MD HTML：引用", html.contains("<blockquote><p>引用一行</p></blockquote>"))
     check("MD HTML：有序列表", html.contains("<ol><li>一</li><li>二</li></ol>"))
-    check("MD HTML：h4", html.contains("<h4>小标题</h4>"))
+    check("MD HTML：h4", html.contains("<h4 id=\"小标题\">小标题</h4>"))
     check("MD HTML：代码块转义", html.contains("&lt;script&gt;") && !html.contains("<script>"))
 }
 

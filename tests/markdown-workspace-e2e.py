@@ -106,6 +106,21 @@ def main() -> int:
         ok("docx 回读标题", "发布说明" in doc, doc[:240])
         ok("docx 回读表格内容", "稳定性" in doc and "很高" in doc, doc[:300])
 
+        # 大纲/TOC（v0.9.7 件 ⑦-1）：围栏内 # 跳过、同名锚点去重、行内标记去掉。
+        outline_source = ("# 标题\n\n## Duplicate\n```\n# fence\n```\n"
+                          "## Duplicate\n### **粗体** [链接](https://x)\n")
+        outline = call("POST", "/markdown/outline", {"markdown": outline_source})
+        headings = outline.get("headings") or []
+        ok("大纲解析成功", outline.get("ok") is True and outline.get("count") == 4, outline)
+        ok("大纲层级与标题",
+           [h.get("level") for h in headings] == [1, 2, 2, 3]
+           and [h.get("title") for h in headings] == ["标题", "Duplicate", "Duplicate", "粗体 链接"],
+           headings)
+        ok("大纲锚点去重",
+           [h.get("anchor") for h in headings] == ["标题", "duplicate", "duplicate-1", "粗体-链接"],
+           headings)
+        ok("大纲行号", [h.get("line") for h in headings] == [0, 2, 6, 7], headings)
+
         # 10k 行保存与桥往返时延（主线程探针：桥还能及时响应）。
         big = folder / "big.md"
         big.write_text("\n".join(f"line {n}" for n in range(10_000)) + "\n", encoding="utf-8")

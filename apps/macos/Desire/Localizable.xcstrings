@@ -134922,6 +134922,57 @@
           }
         }
       }
+    },
+    "No headings":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"没有标题"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"沒有標題"
+          }
+        }
+      }
+    },
+    "Untitled section":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"未命名章节"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"未命名章節"
+          }
+        }
+      }
+    },
+    "Show or hide the outline":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"显示或隐藏大纲"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"顯示或隱藏大綱"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

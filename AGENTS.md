@@ -2850,3 +2850,11 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   用 `NSImage(pasteboard:)`（PNG/TIFF/文件 URL 都覆盖），E2E 不碰用户剪贴板——
   走 `base64`/`path`，⌘V 路径由用户手动验。E2E：`bash tests/run-targeted.sh
   image-paste`（10 项；ImagePro 要靠**导航到本地图片文件**打开，不是 tools 内页）。
+- **Markdown 大纲与标题 id 同源（⑦-1）**：`MarkdownOutlineCore` 是标题解析/锚点的
+  唯一来源，`MarkdownHTMLCore` 的 `<hN id=…>` 与大纲点击共用 `uniqueSlug`（同名
+  `-1`/`-2`）；**改锚点规则必须两边一起改**。大纲跳过 ```/~~~ 围栏（HTML 也同步
+  认 `~~~`），展示标题去掉链接/强调/行内代码。预览滚动高亮走 WKWebView
+  `section` message + rAF 节流；点击请求带 UUID token（同一锚点可重复触发）。
+  `showOutline` 持久化用 `AppPrefs.defaults`（hermetic 隔离），别换 @AppStorage。
+  E2E：`bash tests/run-targeted.sh markdown`（16 项，含大纲解析/围栏/去重/行号；
+  点击跳转与滚动高亮需手动验）。

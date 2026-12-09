@@ -9,9 +9,10 @@ nonisolated enum MarkdownHTMLCore {
         var index = 0
         var inCode = false
         var codeBuffer: [String] = []
+        var usedAnchors = Set<String>()
         while index < lines.count {
             let line = lines[index].trimmingCharacters(in: .whitespaces)
-            if line.hasPrefix("```") {
+            if line.hasPrefix("```") || line.hasPrefix("~~~") {
                 if inCode {
                     out.append("<pre><code>" + escape(codeBuffer.joined(separator: "\n")) + "</code></pre>")
                     codeBuffer = []
@@ -27,10 +28,13 @@ nonisolated enum MarkdownHTMLCore {
                 index += 1
                 continue
             }
-            if line.hasPrefix("#### ") { out.append("<h4>" + inline(String(line.dropFirst(5))) + "</h4>") }
-            else if line.hasPrefix("### ") { out.append("<h3>" + inline(String(line.dropFirst(4))) + "</h3>") }
-            else if line.hasPrefix("## ") { out.append("<h2>" + inline(String(line.dropFirst(3))) + "</h2>") }
-            else if line.hasPrefix("# ") { out.append("<h1>" + inline(String(line.dropFirst(2))) + "</h1>") }
+            if let heading = MarkdownOutlineCore.parseATX(line) {
+                // v0.9.7 件 ⑦-1：标题带稳定 id，Markdown 工作台大纲点击可跳转。
+                let anchor = MarkdownOutlineCore.uniqueSlug(heading.title, used: &usedAnchors)
+                out.append("<h\(heading.level) id=\"\(anchor)\">"
+                           + inline(heading.rawContent)
+                           + "</h\(heading.level)>")
+            }
             else if line == "---" || line == "***" || line == "___" { out.append("<hr>") }
             else if line.hasPrefix(">") {
                 var quoted: [String] = []

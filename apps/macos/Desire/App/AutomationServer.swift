@@ -586,6 +586,7 @@ final class AutomationServer {
         ep("GET", "/pdf/form", "Form widgets of the PDF currently open in the workbench (kind/value/options/read-only)", example: "…/pdf/form")
         ep("POST", "/pdf/form", "Set a form widget in the open PDF: text/choice by value, checkbox/radio by checked (radio value may match its state name); save=true writes the file (v0.9.6)", params: ["name:string", "value?:string", "checked?:bool", "save?:bool"], example: #"-d '{"name":"agree","checked":true,"save":true}'"#)
         ep("POST", "/markdown/save", "Save a Markdown file through the Markdown workspace writer (atomic UTF-8, previous contents kept as <name>.md.bak) — same path as the editor's Save button", params: ["path:string", "content:string"], example: #"-d '{"path":"/tmp/note.md","content":"hi"}'"#)
+        ep("POST", "/markdown/outline", "Parse ATX headings into an outline (level/title/line/anchor; code fences skipped, duplicate anchors suffixed)", params: ["markdown|text:string"], example: "-d '{\"markdown\":\"Title\"}'")
         ep("POST", "/reading-list/summarize", "Batch-summarize saved pages in the background (readURL + bypass model call; summaries land on the items)", params: ["limit?:int", "force?:bool", "urls?:[string]"], example: #"-d '{"limit":5}'"#)
         ep("GET", "/system/integrations", "OS integration permission state (reminders / calendar: granted|denied|restricted|notDetermined) — read-only, never prompts", example: "…/system/integrations")
         ep("GET", "/speech", "Text-to-speech state (speaking/paused) — reader TTS, also driven by the readAloud tool", example: "…/speech")
@@ -3606,6 +3607,17 @@ case ("GET", "/state"):
                 return try Self.json(Self.pdfFormSet(body))
             case ("POST", "/markdown/save"):
                 return try Self.json(Self.markdownSaveEndpoint(body))
+            case ("POST", "/markdown/outline"):
+                let markdown = Self.string(body, "markdown") ?? Self.string(body, "text") ?? ""
+                let headings = MarkdownOutlineCore.outline(markdown)
+                return try Self.json([
+                    "ok": true,
+                    "count": headings.count,
+                    "headings": headings.map {
+                        ["level": $0.level, "title": $0.title,
+                         "line": $0.line, "anchor": $0.anchor]
+                    },
+                ])
             case ("GET", "/workspaces"):
                 return try Self.json(Self.workspacesList())
             case ("POST", "/inbox/dismiss"):

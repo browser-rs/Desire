@@ -32,6 +32,11 @@ struct ImageEditorView: View {
     @ObservedObject private var textPresets = ImageTextPresetStore.shared
     @State private var showSaveTextPreset = false
     @State private var textPresetName = ""
+    @ObservedObject private var brushPresets = ImageBrushPresetStore.shared
+    @State private var showSaveBrushPreset = false
+    @State private var brushPresetName = ""
+    @State private var brushPresetToDelete: ImageBrushPreset?
+    @State private var showDeleteBrushPreset = false
     @State private var showCanvasSize = false
     @State private var showImageSize = false
     @State private var sizeWidth = ""
@@ -155,6 +160,36 @@ struct ImageEditorView: View {
             .disabled(textPresetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         } message: {
             Text(String(localized: "Stores font, size, color, spacing, stroke, shadow, background, alignment and box settings. Text content and position are not included."))
+        }
+        .alert(String(localized: "Save Brush Preset"), isPresented: $showSaveBrushPreset) {
+            TextField(String(localized: "Name"), text: $brushPresetName)
+            Button(String(localized: "Cancel"), role: .cancel) {}
+            Button(String(localized: "Save")) {
+                switch brushPresets.save(name: brushPresetName,
+                                         settings: session.brushSettings) {
+                case .saved:
+                    break
+                case .emptyName:
+                    session.flash(String(localized: "Brush preset name cannot be empty"))
+                case .reservedName:
+                    session.flash(String(localized: "That name is used by a built-in brush"))
+                case .limitReached:
+                    session.flash(String(localized: "Brush preset limit reached"))
+                }
+            }
+            .disabled(brushPresetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        } message: {
+            Text(String(localized: "Stores size, opacity, hardness, spacing, flow, roundness, angle, smoothing and pressure settings. Tool, color and layer are not included."))
+        }
+        .confirmationDialog(Text(String(localized: "Delete Brush Preset?")),
+                            isPresented: $showDeleteBrushPreset,
+                            presenting: brushPresetToDelete) { preset in
+            Button(String(localized: "Delete"), role: .destructive) {
+                brushPresets.delete(id: preset.id)
+            }
+            Button(String(localized: "Cancel"), role: .cancel) {}
+        } message: { preset in
+            Text(preset.name)
         }
         .onAppear { session.activate() }
         .onDisappear { session.removeKeyMonitor() }
@@ -550,12 +585,38 @@ struct ImageEditorView: View {
             Group {
                 switch session.tool {
                 case .brush, .eraser:
-                    // 画笔预设（v0.8.85 批 3）：笔尖形态一键切换。
+                    // 画笔预设（v0.8.85 批 3 / v0.9.9 件 ⑥-1）：内置只读 +
+                    // 用户保存的整组画笔参数。
                     Menu {
-                        ForEach(ImageBrushSettings.presets) { preset in
-                            Button(preset.localizedName) {
-                                session.applyBrushPreset(preset)
+                        Section(header: Text(String(localized: "Built-in"))) {
+                            ForEach(ImageBrushSettings.presets) { preset in
+                                Button(preset.localizedName) {
+                                    session.applyBrushPreset(preset)
+                                }
                             }
+                        }
+                        if !brushPresets.presets.isEmpty {
+                            Section(header: Text(String(localized: "My Brushes"))) {
+                                ForEach(brushPresets.presets) { preset in
+                                    Menu(preset.name) {
+                                        Button(String(localized: "Apply")) {
+                                            session.applyBrushSettings(preset.settings)
+                                        }
+                                        Button(String(localized: "Delete"),
+                                               role: .destructive) {
+                                            brushPresetToDelete = preset
+                                            showDeleteBrushPreset = true
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Divider()
+                        Button(String(localized: "Save Current Brush…")) {
+                            brushPresetName = String(
+                                format: String(localized: "Brush %lld"),
+                                Int64(brushPresets.presets.count + 1))
+                            showSaveBrushPreset = true
                         }
                     } label: {
                         Label(String(localized: "Brush Preset"), systemImage: "paintbrush.pointed")

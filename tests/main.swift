@@ -19263,6 +19263,68 @@ do {
           && ImageBrushSettings(roundness: 0).clamped.roundness == 0.2)
 }
 
+// 用户画笔预设（v0.9.9 件 ⑥-1）：命名/保留名/上限/同名覆盖/查找/删除/编解码。
+do {
+    let custom = ImageBrushSettings(size: 42, opacity: 0.6, hardness: 0.7,
+                                    spacing: 0.3, flow: 0.8, roundness: 0.9,
+                                    angle: 12, smoothing: 30,
+                                    pressureSize: false, pressureFlow: true)
+    var first = ImageBrushPreset(name: "", settings: custom)
+    var afterFirst: [ImageBrushPreset] = []
+    if case .saved(let preset, let next) =
+        ImageBrushPresetCore.save([], name: "  My Pencil  ", settings: custom) {
+        first = preset
+        afterFirst = next
+    } else {
+        check("画笔预设：首次保存", false)
+    }
+    check("画笔预设：首次保存（去空白 + 全字段）",
+          first.name == "My Pencil" && afterFirst.count == 1
+          && first.settings == custom.clamped)
+    check("画笔预设：空名/保留名拒绝",
+          ImageBrushPresetCore.save(afterFirst, name: "  ", settings: custom) == .emptyName
+          && ImageBrushPresetCore.save(afterFirst, name: "airbrush",
+                                       settings: custom) == .reservedName)
+
+    let changed = ImageBrushSettings(size: 99, opacity: 0.2, hardness: 1,
+                                     spacing: 0.1, flow: 0.5, roundness: 0.4,
+                                     angle: 45, smoothing: 0, pressureSize: true,
+                                     pressureFlow: false)
+    var second = ImageBrushPreset(name: "", settings: changed)
+    var afterSecond: [ImageBrushPreset] = []
+    if case .saved(let preset, let next) =
+        ImageBrushPresetCore.save(afterFirst, name: "my pencil", settings: changed) {
+        second = preset
+        afterSecond = next
+    } else {
+        check("画笔预设：同名覆盖", false)
+    }
+    check("画笔预设：同名覆盖保留 id、只改参数",
+          second.id == first.id && afterSecond.count == 1
+          && second.name == "my pencil" && second.settings.size == 99)
+
+    let many = (0..<ImageBrushPresetCore.maxCount).map {
+        ImageBrushPreset(name: "Brush \($0)", settings: custom)
+    }
+    check("画笔预设：上限拒绝新增、允许覆盖已有",
+          ImageBrushPresetCore.save(many, name: "overflow", settings: custom) == .limitReached
+          && { if case .saved = ImageBrushPresetCore.save(many, name: "Brush 0",
+                                                           settings: changed) {
+                  return true
+              }
+              return false }())
+
+    let byName = ImageBrushPresetCore.matching(afterSecond, query: "MY PENCIL")
+    let byID = ImageBrushPresetCore.matching(afterSecond, query: first.id.uuidString)
+    check("画笔预设：按名字/id 查找", byName?.id == first.id && byID?.id == first.id)
+    check("画笔预设：删除按 id",
+          ImageBrushPresetCore.deleting(afterSecond, id: first.id).isEmpty)
+
+    let encoded = try! JSONEncoder().encode(afterSecond)
+    let decoded = try! JSONDecoder().decode([ImageBrushPreset].self, from: encoded)
+    check("画笔预设：Codable 往返", decoded == afterSecond)
+}
+
 // 选区范围核（v0.8.86 批 1）：亮度公式/带界/色彩范围/亮度蒙版。
 do {
     check("选区：亮度公式与带界",

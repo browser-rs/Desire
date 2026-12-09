@@ -137323,6 +137323,213 @@
           }
         }
       }
+    },
+    "My Brushes":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"My Brushes"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"我的画笔"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"我的筆刷"
+          }
+        }
+      }
+    },
+    "Save Current Brush…":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Save Current Brush…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"保存当前画笔…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"儲存目前筆刷…"
+          }
+        }
+      }
+    },
+    "Save Brush Preset":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Save Brush Preset"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"保存画笔预设"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"儲存筆刷預設"
+          }
+        }
+      }
+    },
+    "Brush preset name cannot be empty":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Brush preset name cannot be empty"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"画笔预设名称不能为空"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"筆刷預設名稱不能為空"
+          }
+        }
+      }
+    },
+    "That name is used by a built-in brush":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"That name is used by a built-in brush"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"该名称已被内置画笔使用"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"該名稱已被內建筆刷使用"
+          }
+        }
+      }
+    },
+    "Brush preset limit reached":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Brush preset limit reached"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已达到画笔预设上限"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已達到筆刷預設上限"
+          }
+        }
+      }
+    },
+    "Stores size, opacity, hardness, spacing, flow, roundness, angle, smoothing and pressure settings. Tool, color and layer are not included.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Stores size, opacity, hardness, spacing, flow, roundness, angle, smoothing and pressure settings. Tool, color and layer are not included."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"保存尺寸、不透明度、硬度、间距、流量、圆度、角度、平滑与压感设置；不包含工具、颜色与图层。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"儲存尺寸、不透明度、硬度、間距、流量、圓度、角度、平滑與壓感設定；不包含工具、顏色與圖層。"
+          }
+        }
+      }
+    },
+    "Delete Brush Preset?":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Delete Brush Preset?"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"删除画笔预设？"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"刪除筆刷預設？"
+          }
+        }
+      }
+    },
+    "Brush %lld":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Brush %lld"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"画笔 %lld"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"筆刷 %lld"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

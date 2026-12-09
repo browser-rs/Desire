@@ -143,16 +143,7 @@ enum ImageEditorCommands {
                 session.tool = tool
                 return ["ok": true, "tool": tool.rawValue]
             case "brushpreset":
-                guard let name = (body["name"] as? String)?.lowercased(),
-                      let preset = ImageBrushSettings.presets.first(where: {
-                          $0.id.lowercased() == name || $0.name.lowercased() == name
-                      }) else {
-                    return ["error": "Unknown brush preset. Options: "
-                        + ImageBrushSettings.presets.map(\.id).joined(separator: ", ")]
-                }
-                session.applyBrushPreset(preset)
-                return ["ok": true, "preset": preset.id,
-                        "settings": session.brushSettings.dictionary]
+                return brushPreset(body, session: session)
             case "brush", "stroke":
                 guard let raw = body["points"] as? [[Any]],
                       let points = Self.points(raw) else {
@@ -1525,6 +1516,104 @@ enum ImageEditorCommands {
         return ["ok": true]
     }
 
+    /// 画笔预设（v0.9.9 件 ⑥-1）：内置 8 个只读；用户预设按 id/名字应用。
+    /// `save` 不给 settings 时从会话当前画笔捕获；`op` 缺省 = apply（兼容旧调用）。
+    private static func brushPreset(_ body: [String: Any],
+                                    session: ImageEditorSession) -> [String: Any] {
+        let op = (body["op"] as? String)?.lowercased() ?? "apply"
+        let store = ImageBrushPresetStore.shared
+        let query = (body["name"] as? String) ?? (body["id"] as? String)
+        switch op {
+        case "list":
+            return ["ok": true, "count": store.presets.count,
+                    "presets": store.presets.map(brushPresetDict)]
+        case "save":
+            guard let name = body["name"] as? String,
+                  !ImageBrushPresetCore.normalizedName(name).isEmpty else {
+                return ["error": "brushpreset save needs name"]
+            }
+            let settings = Self.brushSettings(from: body, base: session.brushSettings)
+            switch store.save(name: name, settings: settings) {
+            case .saved(let preset, _):
+                return ["ok": true, "preset": brushPresetDict(preset)]
+            case .emptyName:
+                return ["error": "brushpreset save needs name"]
+            case .reservedName:
+                return ["error": "brush preset name is reserved by a built-in preset"]
+            case .limitReached:
+                return ["error": "brush preset limit reached ("
+                    + "\(ImageBrushPresetCore.maxCount))"]
+            }
+        case "apply":
+            guard let query, !query.isEmpty else {
+                return ["error": "brushpreset apply needs name"]
+            }
+            if let builtin = builtinBrushPreset(query) {
+                session.applyBrushPreset(builtin)
+                return ["ok": true, "kind": "builtin", "preset": builtin.id,
+                        "name": builtin.name,
+                        "settings": session.brushSettings.dictionary]
+            }
+            guard let preset = store.matching(query) else {
+                return ["error": "Unknown brush preset. Options: "
+                    + ImageBrushSettings.presets.map(\.id).joined(separator: ", ")
+                    + (store.presets.isEmpty ? "" : ", "
+                        + store.presets.map(\.name).joined(separator: ", "))]
+            }
+            session.applyBrushSettings(preset.settings)
+            return ["ok": true, "kind": "user", "preset": preset.id.uuidString,
+                    "name": preset.name,
+                    "settings": session.brushSettings.dictionary]
+        case "delete":
+            guard let query, !query.isEmpty else {
+                return ["error": "brushpreset delete needs name or id"]
+            }
+            if builtinBrushPreset(query) != nil {
+                return ["error": "built-in brush presets are read-only"]
+            }
+            guard let preset = store.matching(query) else {
+                return ["error": "no such brush preset"]
+            }
+            store.delete(id: preset.id)
+            return ["ok": true, "deleted": preset.id.uuidString,
+                    "count": store.presets.count]
+        default:
+            return ["error": "brushpreset op must be save|list|apply|delete"]
+        }
+    }
+
+    private static func builtinBrushPreset(_ query: String) -> ImageBrushSettings.Preset? {
+        let wanted = query.lowercased()
+        return ImageBrushSettings.presets.first {
+            $0.id.lowercased() == wanted || $0.name.lowercased() == wanted
+        }
+    }
+
+    private static func brushPresetDict(_ preset: ImageBrushPreset) -> [String: Any] {
+        ["id": preset.id.uuidString, "name": preset.name,
+         "settings": preset.settings.dictionary]
+    }
+
+    /// 桥参数 → 画笔设置：`settings` 子字典优先，其次顶层同名字段；缺省继承
+    /// 当前画笔（所以 `save {name}` 就是“保存当前画笔”）。
+    private static func brushSettings(from body: [String: Any],
+                                      base: ImageBrushSettings) -> ImageBrushSettings {
+        let nested = body["settings"] as? [String: Any]
+        func value(_ key: String) -> Any? { nested?[key] ?? body[key] }
+        var settings = base
+        if let v = number(value("size")) { settings.size = v }
+        if let v = number(value("opacity")) { settings.opacity = v }
+        if let v = number(value("hardness")) { settings.hardness = v }
+        if let v = number(value("spacing")) { settings.spacing = v }
+        if let v = number(value("flow")) { settings.flow = v }
+        if let v = number(value("roundness")) { settings.roundness = v }
+        if let v = number(value("angle")) { settings.angle = v }
+        if let v = number(value("smoothing")) { settings.smoothing = v }
+        if let v = value("pressureSize") as? Bool { settings.pressureSize = v }
+        if let v = value("pressureFlow") as? Bool { settings.pressureFlow = v }
+        return settings.clamped
+    }
+
     /// 文字样式预设（v0.9.8 件 ⑥-1）：save 从层或会话当前样式抓取，apply 同时
     /// 更新会话默认（下一段文字）与目标文字层；delete/list 供 UI/Agent 管理。
     private static func textStyle(body: [String: Any], session: ImageEditorSession,
@@ -2020,6 +2109,8 @@ enum ImageEditorCommands {
                 "pressureSize": session.brushPressureSize,
                 "pressureFlow": session.brushPressureFlow,
             ] as [String: Any],
+            // 用户画笔预设（v0.9.9 件 ⑥-1）：内置 8 个仍只读，不在这里列。
+            "userBrushPresets": ImageBrushPresetStore.shared.presets.map(brushPresetDict),
             "layerOffset": [Double(document.activeLayerOffset.width),
                             Double(document.activeLayerOffset.height)],
             "layerScale": document.activeLayer?.scale ?? 1,

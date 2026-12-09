@@ -1253,6 +1253,15 @@
           "tests/video-media-pool-e2e.py"
         ]
       ]
+    },
+    "image-brush-preset": {
+      "what": "ImagePro 自定义画笔预设（v0.9.9 ⑥-1）：保存当前画笔 → state/list/落盘 → 整组套用 → 同名覆盖保留 id → 保留名/空名拒绝 → 删除后不可套用；内置 8 个不回归",
+      "checks": [
+        [
+          "python3",
+          "tests/image-brush-preset-e2e.py"
+        ]
+      ]
     }
   }
 }

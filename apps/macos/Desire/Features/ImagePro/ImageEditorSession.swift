@@ -825,7 +825,7 @@ final class ImageEditorSession: ObservableObject {
                            pressureFlow: brushPressureFlow).clamped
     }
 
-    /// 套用预设（大小保留——预设描述笔尖形态，不描述尺寸）。
+    /// 套用内置预设（大小保留——内置预设描述笔尖形态，不描述尺寸）。
     func applyBrushPreset(_ preset: ImageBrushSettings.Preset) {
         let s = preset.settings
         brushHardness = s.hardness
@@ -833,6 +833,21 @@ final class ImageEditorSession: ObservableObject {
         brushFlow = s.flow
         brushRoundness = s.roundness
         brushAngle = s.angle
+        brushPressureSize = s.pressureSize
+        brushPressureFlow = s.pressureFlow
+    }
+
+    /// 套用用户预设：保存的是整组画笔参数（含尺寸/不透明度/平滑），全部还原。
+    func applyBrushSettings(_ settings: ImageBrushSettings) {
+        let s = settings.clamped
+        brushSize = CGFloat(s.size)
+        brushOpacity = s.opacity
+        brushHardness = s.hardness
+        brushSpacing = s.spacing
+        brushFlow = s.flow
+        brushRoundness = s.roundness
+        brushAngle = s.angle
+        brushSmoothing = s.smoothing
         brushPressureSize = s.pressureSize
         brushPressureFlow = s.pressureFlow
     }

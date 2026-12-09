@@ -942,6 +942,18 @@
           "timeout": 300
         }
       ]
+    },
+    "pdf-form-controls": {
+      "what": "PDF 表单控件（v0.9.6 件 7-2）：勾选/单选/下拉/文本写入、保存后重开、签名只读/非法值拒绝",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/pdf-form-controls-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

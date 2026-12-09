@@ -2694,3 +2694,11 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   `editDocument` 用 `changedRefs` 预检并明确报错——不要只靠 `update` 返回 false
   （那样错误文案无法区分布局失败）。③ 编辑已有公式格时，双击预填的是
   `=公式体` 而不是缓存值，避免用户改个显示值就把公式弄丢；普通格仍写字面量。
+- **PDF 表单控件的分类与单选组（⑦-2）**：`widgetFieldType` 是带斜杠的 PDF
+  缩写（`/Tx` `/Ch` `/Sig` `/Btn`），分类前必须剥斜杠并小写；`/Btn` 再按
+  `widgetControlType.rawValue`（1=radio, 2=checkbox）细分。单选写回要**先**把同
+  `fieldName` 的兄弟置 off、**最后**给自己 on，否则 PDFKit 的 `radiosInUnison`
+  会把整组清掉。合成夹具没有 `/AP` 外观流时，PDFKit 重开可能读不回 radio 状态
+  （文件里的 `/AS` 是对的）——E2E 用原始字节断言，别用 PDFKit 回读当唯一判据。
+  桥 `GET/POST /pdf/form` 通过 `PDFWorkbenchRegistry` 找当前工作台；签名/按钮
+  只读，`save=true` 才落盘。

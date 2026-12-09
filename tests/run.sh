@@ -445,6 +445,7 @@ SOURCES=(
   apps/macos/Desire/Features/Ebooks/EbookSearchCore.swift
   apps/macos/Desire/Features/Ebooks/PDFTextCore.swift
   apps/macos/Desire/Features/Browsing/PDFBatchCore.swift
+  apps/macos/Desire/Features/Browsing/PDFFormFieldCore.swift
   apps/macos/Desire/Features/Feeds/Feed.swift
   apps/macos/Desire/Features/Feeds/FeedCore.swift
   apps/macos/Desire/Features/Feeds/FeedOPMLCore.swift

@@ -11527,6 +11527,28 @@ testEbookTranslationAndLibrarySearchCore()
 testReaderTranslationCore()
 testPDFTextCore()
 testPDFBatchCore()
+
+func testPDFFormFieldCore() {
+    check("PDF 表单：文本域", PDFFormFieldCore.classify(fieldType: "Tx", controlType: -1) == .text)
+    check("PDF 表单：下拉", PDFFormFieldCore.classify(fieldType: "Ch", controlType: -1) == .choice)
+    check("PDF 表单：签名", PDFFormFieldCore.classify(fieldType: "Sig", controlType: -1) == .signature)
+    check("PDF 表单：勾选", PDFFormFieldCore.classify(fieldType: "Btn", controlType: 2) == .checkbox)
+    check("PDF 表单：单选", PDFFormFieldCore.classify(fieldType: "Btn", controlType: 1) == .radio)
+    check("PDF 表单：普通按钮", PDFFormFieldCore.classify(fieldType: "Btn", controlType: 0) == .button)
+    check("PDF 表单：未知类型按只读按钮",
+          PDFFormFieldCore.classify(fieldType: "??", controlType: -1) == .button)
+    check("PDF 表单：大小写不敏感",
+          PDFFormFieldCore.classify(fieldType: "bTn", controlType: 2) == .checkbox)
+    check("PDF 表单：PDF 缩写带斜杠",
+          PDFFormFieldCore.classify(fieldType: "/Tx", controlType: -1) == .text
+            && PDFFormFieldCore.classify(fieldType: "/Ch", controlType: -1) == .choice
+            && PDFFormFieldCore.classify(fieldType: "/Sig", controlType: -1) == .signature
+            && PDFFormFieldCore.classify(fieldType: "/Btn", controlType: 2) == .checkbox)
+    check("PDF 表单：签名/按钮只读",
+          PDFFormFieldCore.isReadOnly(.signature) && PDFFormFieldCore.isReadOnly(.button)
+            && !PDFFormFieldCore.isReadOnly(.checkbox))
+}
+testPDFFormFieldCore()
 testFeedCore()
 testFeedSyncCore()
 testFeedOPMLCore()

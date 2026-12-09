@@ -11,7 +11,6 @@ import PDFKit
 /// View 层只渲染；PDFKit 操作全部收口在这里。
 @MainActor
 final class PDFWorkbenchModel: ObservableObject {
-
     let document: PDFDocument
 
     /// ⌘S 落点（另存面板默认名）。
@@ -148,7 +147,9 @@ final class PDFWorkbenchModel: ObservableObject {
         return nil
     }
 
-    // MARK: - AcroForm 表单字段（v0.8.16，spike 已验证往返无损）
+    // MARK: - AcroForm 表单字段（v0.8.16；v0.9.6 勾选/单选/下拉）
+
+    typealias FormFieldKind = PDFFormFieldCore.Kind
 
     struct FormFieldRef: Identifiable {
         let id = UUID()
@@ -156,7 +157,12 @@ final class PDFWorkbenchModel: ObservableObject {
         let pageIndex: Int
         let name: String
         let value: String
-        let isText: Bool   // v1 只可编辑文本字段；按钮/勾选只读展示
+        let kind: FormFieldKind
+        /// 下拉/列表选项（仅 choice）。
+        let options: [String]
+
+        var isText: Bool { kind == .text }
+        var isReadOnly: Bool { kind.isReadOnly || annotation.isReadOnly }
     }
 
     /// 全文档 widget 字段清单（type == "Widget" 是可靠标记）。
@@ -165,13 +171,25 @@ final class PDFWorkbenchModel: ObservableObject {
         for i in 0..<document.pageCount {
             guard let page = document.page(at: i) else { continue }
             for a in page.annotations where a.type == "Widget" {
-                let kind = a.widgetFieldType
+                let kind = PDFFormFieldCore.classify(
+                    fieldType: a.widgetFieldType.rawValue,
+                    controlType: a.widgetControlType.rawValue)
+                let value: String
+                switch kind {
+                case .text, .choice:
+                    value = a.widgetStringValue ?? ""
+                case .checkbox, .radio:
+                    value = a.buttonWidgetState == .onState ? "on" : "off"
+                case .signature, .button:
+                    value = kindLabel(a.widgetFieldType)
+                }
                 out.append(FormFieldRef(
                     annotation: a,
                     pageIndex: i,
                     name: a.fieldName ?? String(localized: "Untitled field"),
-                    value: kind == .text ? (a.widgetStringValue ?? "") : (a.fieldName == nil ? "" : kindLabel(kind)),
-                    isText: kind == .text))
+                    value: value,
+                    kind: kind,
+                    options: a.choices ?? []))
             }
         }
         return out
@@ -189,6 +207,32 @@ final class PDFWorkbenchModel: ObservableObject {
     /// 写文本字段值（TextField 每次变更调用）：只标脏、不重算批注数
     ///（v0.8.21：表单编辑不改批注数量，totalAnnotations 每键全页扫描是浪费）。
     func setFormValue(_ annotation: PDFAnnotation, value: String) {
+        annotation.widgetStringValue = value
+        hasUnsavedChanges = true
+    }
+
+    /// 勾选/单选（v0.9.6）：单选取同 fieldName 的兄弟项置 off，**最后**再置 on
+    ///（PDFKit 的 radiosInUnison 会让"先 on 再 off 兄弟"把整组清掉）。
+    func setFormButton(_ annotation: PDFAnnotation, on: Bool) {
+        if on, annotation.widgetControlType.rawValue == 1,
+           let name = annotation.fieldName {
+            for pageIndex in 0..<document.pageCount {
+                guard let page = document.page(at: pageIndex) else { continue }
+                for other in page.annotations
+                where other.type == "Widget" && other !== annotation
+                    && other.widgetFieldType == .button
+                    && other.widgetControlType.rawValue == 1
+                    && other.fieldName == name {
+                    other.buttonWidgetState = .offState
+                }
+            }
+        }
+        annotation.buttonWidgetState = on ? .onState : .offState
+        hasUnsavedChanges = true
+    }
+
+    /// 下拉/列表选项（v0.9.6）。
+    func setFormChoice(_ annotation: PDFAnnotation, value: String) {
         annotation.widgetStringValue = value
         hasUnsavedChanges = true
     }
@@ -577,4 +621,20 @@ final class SpeechCoordinator: NSObject, AVSpeechSynthesizerDelegate {
     func resume() { synthesizer.continueSpeaking() }
     func stop() { synthesizer.stopSpeaking(at: .immediate) }
 
+}
+
+/// 当前打开的 PDF 工作台（v0.9.6 件 7-2）：桥的 `/pdf/form` 用它驱动
+/// 勾选/单选/下拉并保存；只保留最近一个 viewer，窗口关闭后 weak 自动失效。
+@MainActor
+final class PDFWorkbenchRegistry {
+    static let shared = PDFWorkbenchRegistry()
+    private(set) weak var model: PDFWorkbenchModel?
+    private(set) var fileURL: URL?
+
+    private init() {}
+
+    func register(_ model: PDFWorkbenchModel, fileURL: URL) {
+        self.model = model
+        self.fileURL = fileURL
+    }
 }

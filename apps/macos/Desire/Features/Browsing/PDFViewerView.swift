@@ -141,6 +141,7 @@ struct PDFViewerView: View {
         }
         if let m = PDFWorkbenchModel.load(fileURL: cleanURL, fileName: fileName) {
             model = m
+            PDFWorkbenchRegistry.shared.register(m, fileURL: cleanURL)
             if m.isLocked { return }
             if let initialPage, initialPage < m.pageCount {
                 m.requestGoToPage(initialPage)
@@ -522,8 +523,8 @@ struct PDFViewerView: View {
         }
     }
 
-    /// AcroForm 字段面板（v0.8.16）：文本字段行内编辑（提交即写、⌘S 落盘）；
-    /// 按钮/勾选/签名只读展示。
+    /// AcroForm 字段面板（v0.8.16；v0.9.6 勾选/单选/下拉）：提交即写、⌘S 落盘；
+    /// 签名/按钮只读展示。
     private func formsPane(_ model: PDFWorkbenchModel) -> some View {
         let fields = model.formFields()
         return ScrollView {
@@ -536,13 +537,37 @@ struct PDFViewerView: View {
                 }
                 ForEach(fields) { field in
                     VStack(alignment: .leading, spacing: 3) {
-                        if field.isText {
+                        switch field.kind {
+                        case .text:
                             TextField(field.name, text: Binding(
                                 get: { field.annotation.widgetStringValue ?? "" },
                                 set: { model.setFormValue(field.annotation, value: $0) }))
                                 .textFieldStyle(.roundedBorder)
                                 .font(.system(size: 11))
-                        } else {
+                        case .checkbox, .radio:
+                            Toggle(field.name, isOn: Binding(
+                                get: { field.annotation.buttonWidgetState == .onState },
+                                set: { model.setFormButton(field.annotation, on: $0) }))
+                                .toggleStyle(.checkbox)
+                                .font(.system(size: 10.5))
+                                .disabled(field.isReadOnly)
+                        case .choice:
+                            if field.isReadOnly || field.options.isEmpty {
+                                Text(field.value.isEmpty ? field.name : field.value)
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                Picker(field.name, selection: Binding(
+                                    get: { field.annotation.widgetStringValue ?? field.options[0] },
+                                    set: { model.setFormChoice(field.annotation, value: $0) })) {
+                                    ForEach(field.options, id: \.self) { option in
+                                        Text(option).tag(option)
+                                    }
+                                }
+                                .labelsHidden()
+                                .font(.system(size: 10.5))
+                            }
+                        case .signature, .button:
                             Text(field.value)
                                 .font(.system(size: 10.5))
                                 .foregroundStyle(.secondary)

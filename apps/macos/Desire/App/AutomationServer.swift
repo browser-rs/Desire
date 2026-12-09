@@ -3,6 +3,7 @@ import AppKit
 import Foundation
 import SwiftUI
 import Network
+import PDFKit
 import os
 import ScreenCaptureKit
 import WebKit
@@ -581,6 +582,8 @@ final class AutomationServer {
         ep("POST", "/json/validate", "Validate JSON/JSONL text; returns line/column on failure", params: ["text:string", "jsonl?:bool"], example: #"-d '{"text":"{\"a\":}"}'"#)
         ep("POST", "/documents/presentation", "Read a .pptx into a Markdown outline (slides, bullets, notes) — same reader as the presentation viewer", params: ["path:string", "maxSlides?:int", "notes?:bool"], example: #"-d '{"path":"/tmp/deck.pptx"}'"#)
         ep("POST", "/documents/presentation/export", "Write a minimal .pptx from a Markdown outline (# deck title / ## slide title / - bullet / > note) — same writer as the exportPresentation tool; refuses to overwrite", params: ["outline:string", "path:string", "title?:string"], example: #"-d '{"outline":"概览\n- 要点","path":"/tmp/deck.pptx"}'"#)
+        ep("GET", "/pdf/form", "Form widgets of the PDF currently open in the workbench (kind/value/options/read-only)", example: "…/pdf/form")
+        ep("POST", "/pdf/form", "Set a form widget in the open PDF: text/choice by value, checkbox/radio by checked (radio value may match its state name); save=true writes the file (v0.9.6)", params: ["name:string", "value?:string", "checked?:bool", "save?:bool"], example: #"-d '{"name":"agree","checked":true,"save":true}'"#)
         ep("POST", "/markdown/save", "Save a Markdown file through the Markdown workspace writer (atomic UTF-8, previous contents kept as <name>.md.bak) — same path as the editor's Save button", params: ["path:string", "content:string"], example: #"-d '{"path":"/tmp/note.md","content":"hi"}'"#)
         ep("POST", "/reading-list/summarize", "Batch-summarize saved pages in the background (readURL + bypass model call; summaries land on the items)", params: ["limit?:int", "force?:bool", "urls?:[string]"], example: #"-d '{"limit":5}'"#)
         ep("GET", "/system/integrations", "OS integration permission state (reminders / calendar: granted|denied|restricted|notDetermined) — read-only, never prompts", example: "…/system/integrations")
@@ -3504,6 +3507,10 @@ case ("GET", "/state"):
                 return try Self.json(Self.readPresentationEndpoint(body))
             case ("POST", "/documents/presentation/export"):
                 return try Self.json(Self.exportPresentationEndpoint(body))
+            case ("GET", "/pdf/form"):
+                return try Self.json(Self.pdfFormState())
+            case ("POST", "/pdf/form"):
+                return try Self.json(Self.pdfFormSet(body))
             case ("POST", "/markdown/save"):
                 return try Self.json(Self.markdownSaveEndpoint(body))
             case ("GET", "/workspaces"):
@@ -8067,6 +8074,90 @@ case ("GET", "/agent/messages"):
             return ["error": "app state not ready"]
         }
         return ["ok": store.undoDedupe(), "canUndo": store.canUndoDedupe]
+    }
+
+    // MARK: - PDF 表单控件（v0.9.6 件 7-2）
+
+    private static func pdfFormFields(_ model: PDFWorkbenchModel) -> [[String: Any]] {
+        model.formFields().map { field in
+            [
+                "name": field.name,
+                "kind": field.kind.rawValue,
+                "value": field.value,
+                "page": field.pageIndex + 1,
+                "readOnly": field.isReadOnly,
+                "options": field.options,
+            ]
+        }
+    }
+
+    private static func pdfFormState() -> [String: Any] {
+        guard let model = PDFWorkbenchRegistry.shared.model else {
+            return ["error": "no PDF workbench is open"]
+        }
+        return [
+            "ok": true,
+            "file": PDFWorkbenchRegistry.shared.fileURL?.path ?? "",
+            "dirty": model.hasUnsavedChanges,
+            "fields": pdfFormFields(model),
+        ]
+    }
+
+    private static func pdfFormSet(_ body: [String: Any]) -> [String: Any] {
+        guard let model = PDFWorkbenchRegistry.shared.model else {
+            return ["error": "no PDF workbench is open"]
+        }
+        guard let name = string(body, "name"), !name.isEmpty else {
+            return ["error": "name required"]
+        }
+        let fields = model.formFields()
+        let matches = fields.filter { $0.name == name }
+        guard !matches.isEmpty else {
+            return ["error": "no form field named \(name)"]
+        }
+        let value = string(body, "value")
+        let checked = body["checked"] as? Bool
+        var applied = 0
+        for field in matches {
+            switch field.kind {
+            case .text:
+                guard let value else { return ["error": "text field needs value"] }
+                model.setFormValue(field.annotation, value: value)
+                applied += 1
+            case .choice:
+                guard let value else { return ["error": "choice field needs value"] }
+                guard field.options.isEmpty || field.options.contains(value) else {
+                    return ["error": "value must be one of: \(field.options.joined(separator: ", "))"]
+                }
+                model.setFormChoice(field.annotation, value: value)
+                applied += 1
+            case .checkbox:
+                let on = checked ?? ["on", "true", "1"].contains((value ?? "").lowercased())
+                model.setFormButton(field.annotation, on: on)
+                applied += 1
+            case .radio:
+                guard let value else {
+                    return ["error": "radio field needs value (state name) or checked"]
+                }
+                if field.annotation.buttonWidgetStateString == value {
+                    model.setFormButton(field.annotation, on: true)
+                    applied += 1
+                }
+            case .signature, .button:
+                return ["error": "\(field.kind.rawValue) fields are read-only"]
+            }
+        }
+        guard applied > 0 else {
+            return ["error": "no radio option named \(value ?? "")"]
+        }
+        var saved = false
+        if body["save"] as? Bool == true,
+           let url = PDFWorkbenchRegistry.shared.fileURL {
+            saved = model.save(to: url)
+            if !saved { return ["error": "could not save the PDF"] }
+        }
+        return ["ok": true, "applied": applied, "saved": saved,
+                "dirty": model.hasUnsavedChanges, "fields": pdfFormFields(model)]
     }
 
     // MARK: - 表单预览/应用/撤销（v0.9.5 件 3-1）

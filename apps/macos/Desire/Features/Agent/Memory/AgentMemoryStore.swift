@@ -24,6 +24,10 @@ final class AgentMemoryStore: ObservableObject {
     /// 模式同 BookmarkStore.pendingDeletions。
     @Published private(set) var pendingDeletions: [String: Date] = [:]
     private static let deletionsKey = "agent-memory.deletions"
+    private static let disabledSitesKey = "agent-memory.disabledSites"
+
+    /// 站点级「Agent 不记忆此站」（v0.9.7 件 ②-1）：归一化 host 集合。
+    @Published private(set) var disabledSites: Set<String> = []
 
     private init() {
         var loaded = DiskStore.load(MemoryArchive.self, key: Self.key) ?? MemoryArchive()
@@ -34,6 +38,8 @@ final class AgentMemoryStore: ObservableObject {
         archive = loaded
         pendingDeletions = SyncRetention.prune(
             DiskStore.load([String: Date].self, key: Self.deletionsKey) ?? [:], domain: SyncDomain.agentMemory.rawValue).kept
+        disabledSites = MemoryProfileCore.normalizedSites(
+            DiskStore.load([String].self, key: Self.disabledSitesKey) ?? [])
         if let data = AppPrefs.defaults.data(forKey: Self.pendingConflictsKey),
            let decoded = try? JSONDecoder().decode([PendingConflict].self, from: data) {
             pendingConflicts = decoded
@@ -96,14 +102,22 @@ final class AgentMemoryStore: ObservableObject {
         save()
     }
 
-    func addFact(content: String, category: String, scope: String = "global", source: String? = nil) {
+    func addFact(content: String, category: String, scope: String = "global",
+                 source: String? = nil, profileID: UUID? = nil) {
         let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count >= 4 else { return }
         // 近似重复（归一化 + bigram 相似度）：注释口径与实现此前不符（只做精确匹配），
         // 语义重复会堆积。已 pin 的事实同样参与去重，不会被绕过。
         let normalized = MemoryModels.normalizeFact(trimmed)
-        if archive.facts.contains(where: { MemoryModels.areNearDuplicates(MemoryModels.normalizeFact($0.content), normalized) }) { return }
-        archive.facts.insert(MemoryFact(content: trimmed, category: category, scope: scope, source: source), at: 0)
+        let sameProfile = archive.facts.filter {
+            MemoryProfileCore.matches(itemProfileID: $0.profileID, active: profileID)
+        }
+        if sameProfile.contains(where: {
+            MemoryModels.areNearDuplicates(MemoryModels.normalizeFact($0.content), normalized)
+        }) { return }
+        var fact = MemoryFact(content: trimmed, category: category, scope: scope, source: source)
+        fact.profileID = profileID
+        archive.facts.insert(fact, at: 0)
         archive.factsTotalLearned += 1
         if archive.facts.count > 200 {
             // Drop unpinned oldest first.
@@ -124,12 +138,19 @@ final class AgentMemoryStore: ObservableObject {
     /// 受预算约束），recall 管"模型确认要查"：不排除本会话来源；指定 scope
     /// 时该站点的事实排前、global 全局事实仍可见。待复核冲突的事实不返回
     /// （与 promptBlock 同口径）。
-    func recall(query: String, scope: String? = nil, limit: Int = 8) async -> [MemoryFact] {
+    func recall(query: String, scope: String? = nil, limit: Int = 8,
+                profileID: UUID? = nil) async -> [MemoryFact] {
         let trimmedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedQuery.isEmpty else { return [] }
         let normalizedScope = MemoryModels.normalizeScope(scope)
         let pendingIDs = Set(pendingConflicts.map(\.factID))
-        var pool = archive.facts.filter { !pendingIDs.contains($0.id) && !$0.content.isEmpty }
+        var pool = MemoryProfileCore.visibleFacts(archive.facts, profileID: profileID)
+            .filter { fact in
+                guard !pendingIDs.contains(fact.id), !fact.content.isEmpty else { return false }
+                // 站点记忆关闭后，该 host 的 scoped 事实不再被 recall 返回。
+                let scope = MemoryProfileCore.normalizedHost(fact.scope)
+                return scope.isEmpty || scope == "global" || !disabledSites.contains(scope)
+            }
         if normalizedScope != "global" {
             let site = pool.filter { $0.scope.lowercased() == normalizedScope }
             let rest = pool.filter { $0.scope.lowercased() != normalizedScope }
@@ -462,6 +483,23 @@ final class AgentMemoryStore: ObservableObject {
     /// Read accessors for the automation bridge (memory management surface).
     var profileSnapshot: UserProfile { archive.profile }
     var factsSnapshot: [MemoryFact] { archive.facts }
+
+    /// 当前档案可见的事实（v0.9.7 件 ②-1；nil = Default）。
+    func facts(for profileID: UUID?) -> [MemoryFact] {
+        MemoryProfileCore.visibleFacts(archive.facts, profileID: profileID)
+    }
+
+    /// 站点级「不记忆」开关；host 归一化后落盘。
+    func setSiteMemoryDisabled(_ disabled: Bool, host: String) {
+        let normalized = MemoryProfileCore.normalizedHost(host)
+        guard !normalized.isEmpty else { return }
+        if disabled { disabledSites.insert(normalized) } else { disabledSites.remove(normalized) }
+        DiskStore.save(Array(disabledSites).sorted(), key: Self.disabledSitesKey)
+    }
+
+    func isSiteMemoryDisabled(_ host: String) -> Bool {
+        MemoryProfileCore.isSiteDisabled(host, disabledSites: disabledSites)
+    }
     var summariesCount: Int { archive.summaries.count }
 
     func updateFactContent(_ id: UUID, content: String) {
@@ -486,14 +524,16 @@ final class AgentMemoryStore: ObservableObject {
 
     // MARK: - Summaries (L2)
 
-    func upsertSummary(conversationId: UUID, summary: String) {
+    func upsertSummary(conversationId: UUID, summary: String, profileID: UUID? = nil) {
         let trimmed = summary.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count >= 10 else { return }
         if let idx = archive.summaries.firstIndex(where: { $0.conversationId == conversationId }) {
             archive.summaries[idx].summary = trimmed
             archive.summaries[idx].createdAt = Date()
         } else {
-            archive.summaries.insert(ConversationSummary(conversationId: conversationId, summary: trimmed), at: 0)
+            var summaryEntry = ConversationSummary(conversationId: conversationId, summary: trimmed)
+            summaryEntry.profileID = profileID
+            archive.summaries.insert(summaryEntry, at: 0)
             if archive.summaries.count > 60 {
                 archive.summaries.removeLast(archive.summaries.count - 60)
             }
@@ -652,7 +692,8 @@ final class AgentMemoryStore: ObservableObject {
     ///   - query: 当前对话的检索查询（最近几条 user 消息拼接）。检索 = 向量
     ///     主排（BGEEmbedder 在场时）+ BM25 降级；nil/空 = 最近优先兜底。
     func promptBlock(excluding currentConversation: UUID?, currentHost: String? = nil,
-                     query: String? = nil) async -> (block: String?, factIDs: [UUID]) {
+                     query: String? = nil,
+                     profileID: UUID? = nil) async -> (block: String?, factIDs: [UUID]) {
         var lines: [String] = []
 
         let profile = archive.profile
@@ -672,9 +713,16 @@ final class AgentMemoryStore: ObservableObject {
         // 待复核冲突的新事实**不注入**（v0.7.27）：自动抽取先入库、用户还没确认
         // 哪条对——在那之前当成"不确定"处理，避免把矛盾内容带进系统提示。
         let pendingIDs = Set(pendingConflicts.map(\.factID))
-        let scoped = MemoryModels.injectableFacts(archive.facts, pendingIDs: pendingIDs)
+        let siteDisabled = isSiteMemoryDisabled(loweredHost)
+        let scoped = MemoryModels.injectableFacts(
+            MemoryProfileCore.visibleFacts(archive.facts, profileID: profileID),
+            pendingIDs: pendingIDs)
             .filter { fact in
                 let scope = fact.scope.lowercased()
+                if siteDisabled, !scope.isEmpty, scope != "global",
+                   loweredHost.contains(scope) || scope.hasSuffix("." + loweredHost) {
+                    return false
+                }
                 return scope.isEmpty || scope == "global"
                     || loweredHost.contains(scope)
                     || scope.hasSuffix("." + loweredHost)
@@ -687,7 +735,7 @@ final class AgentMemoryStore: ObservableObject {
             lines.append("- (\(fact.category))\(scopeTag) \(fact.content)")
         }
 
-        for summary in archive.summaries
+        for summary in MemoryProfileCore.visibleSummaries(archive.summaries, profileID: profileID)
             .filter({ $0.conversationId != currentConversation })
             .sorted(by: { $0.createdAt > $1.createdAt })
             .prefix(5) {

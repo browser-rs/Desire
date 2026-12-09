@@ -1027,6 +1027,18 @@
           "timeout": 300
         }
       ]
+    },
+    "memory-profile": {
+      "what": "Agent 记忆按浏览器档案隔离（v0.9.7 件 ②-1）：Work/Default 各写各查、站点记忆开关",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/memory-profile-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

@@ -168,31 +168,35 @@ allow/disallow，无法单独放行/阻止第三方。设置页卖的是一个�
 - 记忆事实有 `scope`（可到域名，`AgentMemoryView.swift:564`），但没有「这个站点
   不要记」的开关；`AgentMemoryStore` 的删除是逐条/清空。
 
-**设计契约**：
-- `AgentMemoryStore` 所有读写带 `profileID: UUID?`（nil = Default）；存储键
-  `agent-memory.<profileID|default>`，检索/注入只查当前档案；旧全局文件一次性迁移
-  到 Default（保留备份 `.bak`）。
-- `Conversation` 新增 Optional `profileID`；会话列表默认「当前档案」，可切「全部」；
-  旧会话归 Default；切换档案不重建会话，只过滤。
-- 同步：`agentMemory` 域的记录带 profile 前缀（key/value 仍是密文），服务器域不变；
-  冲突解决按既有本地/远端策略。
-- 站点记忆开关：`AgentMemoryStore.disabledSites: Set<String>`（持久化），站点控制
-  面板加「Agent 不记忆此站」；检索时过滤 `scope == host` 的事实，写入时跳过。
-- 不跨档案共享技能/人设？技能可全局（可复用），人设/记忆/会话按档案；文档写清。
+**设计契约（已按实现收敛）**：
+- 记忆**不拆文件**：`MemoryFact` / `ConversationSummary` 增加 Optional
+  `profileID`（nil = Default；旧数据/同步解码安全）。`AgentMemoryStore` 的
+  `addFact` / `recall` / `promptBlock` 接收 `profileID`，只返回同档案事实与摘要；
+  `facts(for:)` 供面板过滤。旧事实 nil = Default，不做破坏性迁移。
+- `Conversation` 增加 Optional `profileID`；新会话/加载时定归属（切档案不搬历史）；
+  历史列表默认「当前档案」，头部菜单可切「全部浏览器档案」。
+- 站点记忆开关：`AgentMemoryStore.disabledSites`（归一化 host，持久化），站点控制
+  面板「Remember This Site」；`promptBlock` 与 `recall` 都过滤该 host 的 scoped
+  事实（global 偏好仍可用）。
+- 同步：`agentMemory` 的 payload 随 `MemoryFact.profileID` 自然携带（服务端只存
+  密文，无域/协议改动）；旧远端记录 nil = Default。
+- 技能/人设保持全局；记忆/会话按档案。单档案用户（nil）行为与之前一致。
 
-**实现拆解**：Core（档案键/迁移/站点过滤）→ Store 读写参数 → 会话列表/站点控制 UI →
-E2E（切换档案、同步、站点开关）。
+**实现拆解**：Core（`MemoryProfileCore`：可见性/host 归一化/站点过滤）→ Store 参数
+（add/recall/promptBlock/facts/disabledSites）→ Session/工具/记忆面板/历史列表/站点
+控制 → E2E。
 
 **验收矩阵**：
 | 层 | 断言 |
 |---|---|
-| harness | 键分区；旧数据迁移幂等；站点过滤；空档案不读全局 |
-| 定向 E2E | 档案 A 存事实 → 切 B 检索不到；切回 A 能检索；站点关后不注入；同步往返 |
-| 回归 | 单档案用户行为不变；记忆编辑/冲突/使用反馈不变 |
+| harness | 同档案可见/跨档案不可见；nil 只归 Default；host 归一化；空站点不命中 |
+| 定向 E2E | Work 写/recall → 切 Default 查不到 → Default 写/recall → 切 Work 仍只看自己；会话 profileID 正确；站点关后 scoped 事实不被 recall |
+| 回归 | 单档案用户行为不变；记忆编辑/冲突/使用反馈/同步不变 |
 
-**风险与回退**：迁移丢数据（先备份 + 只在无新 key 时迁移）；会话列表默认过滤会让
-用户以为历史消失（空态提示「切到全部」）；同步域兼容（旧记录无 profile 前缀 →
-Default）。回退：保留 `agent-memory` 全局键只读，写入新键，确认无回归后清理。
+**风险与回退**：旧事实/会话归 Default，非 Default 档案首次升级看不到旧数据——
+需要一次「旧记忆在 Default 档案」提示；会话列表默认过滤可能让用户以为历史消失
+（空态提示可切「全部」）；同步 payload 增加字段由 Codable 自动兼容。回退：移除
+过滤参数即退回全局视图（数据仍在）。
 
 **依赖**：Profile 切换入口（`TabManager.profileID`）；Sync 域；无外部。
 

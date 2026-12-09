@@ -34,6 +34,8 @@ struct Conversation: Identifiable, Codable {
     /// 回合中排队待发的消息（v0.8.80 批 6，锁屏/重启后仍在）。只存文本——
     /// 图片附件不落盘（体积与隐私）。
     var queuedMessages: [String]?
+    /// 所属浏览器档案（v0.9.7 件 ②-1）：nil = Default；旧文件缺键安全。
+    var profileID: UUID? = nil
 }
 
 

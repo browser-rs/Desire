@@ -2658,14 +2658,16 @@ extension BrowserToolProvider {
             // 诚实回执：addFact 对近似重复是静默跳过——模型会误以为已保存。
             // 先查重，命中即如实回报"已在记忆里"。
             let normalized = MemoryModels.normalizeFact(trimmedFact)
-            let existing = AgentMemoryStore.shared.archive.facts.first {
+            let profileID = ownerSession?.profileID
+            let existing = AgentMemoryStore.shared.facts(for: profileID).first {
                 MemoryModels.areNearDuplicates(MemoryModels.normalizeFact($0.content), normalized)
             }
             if let existing {
                 return "Already in memory (no change): \(String(existing.content.prefix(100)))"
             }
             AgentMemoryStore.shared.addFact(content: trimmedFact, category: category,
-                                            scope: scope, source: "agent-tool")
+                                            scope: scope, source: "agent-tool",
+                                            profileID: profileID)
             let scopeNote = scope == "global" ? "" : " (applies on \(scope))"
             return "Remembered (\(category))\(scopeNote): \(String(trimmedFact.prefix(120)))" +
                 " — it will be injected into future conversations when relevant." +
@@ -2679,9 +2681,11 @@ extension BrowserToolProvider {
                   !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 return Self.fail("Missing query")
             }
+            let profileID = ownerSession?.profileID
             let facts = await AgentMemoryStore.shared.recall(
-                query: query, scope: args["scope"] as? String, limit: 8)
-            let total = AgentMemoryStore.shared.archive.facts.count
+                query: query, scope: args["scope"] as? String, limit: 8,
+                profileID: profileID)
+            let total = AgentMemoryStore.shared.facts(for: profileID).count
             guard !facts.isEmpty else {
                 return "No memory facts match \"\(String(query.prefix(80)))\". (store holds \(total) facts)"
             }

@@ -34,6 +34,8 @@ struct MemoryFact: Codable, Identifiable, Equatable {
     var usageCount: Int? = nil
     var negativeCount: Int? = nil
     var lastUsedAt: Date? = nil
+    /// 所属浏览器档案（v0.9.7 件 ②-1）：nil = Default；旧数据/同步解码安全。
+    var profileID: UUID? = nil
 
     init(content: String, category: String, pinned: Bool = false, scope: String = "global", source: String? = nil) {
         self.id = UUID()
@@ -193,6 +195,8 @@ struct ConversationSummary: Codable, Identifiable, Equatable {
     let conversationId: UUID
     var summary: String
     var createdAt: Date
+    /// 所属浏览器档案（v0.9.7 件 ②-1）：nil = Default。
+    var profileID: UUID? = nil
 
     init(conversationId: UUID, summary: String) {
         self.id = UUID()

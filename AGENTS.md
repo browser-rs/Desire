@@ -2791,3 +2791,11 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   （`CookiePolicyCore.trackingProtectionDefault`，显式 false 保留）。
   E2E：`bash tests/run-targeted.sh cookie-policy`（17 项；主页面用 localhost、
   iframe 用 127.0.0.1 才构成跨站，两个都用 127.0.0.1 会被当同站）。
+- **Agent 记忆按档案隔离（②-1）**：事实/摘要/会话加 Optional `profileID`
+  （nil = Default，旧数据天然归 Default），**不要拆存储文件**——过滤在读写入口
+  （`promptBlock`/`recall`/`addFact`/`facts(for:)`）与 UI 完成，同步 payload 随
+  Codable 自动带字段。会话归属在 `clear()`/`loadConversation` 时定下，切档案不搬
+  历史；历史列表默认当前档案、可切「全部」。站点开关
+  `agent-memory.disabledSites` 归一化 host，`promptBlock` 与 `recall` 都要过滤
+  scoped 事实（global 仍可用）。E2E：`bash tests/run-targeted.sh memory-profile`
+  （20 项，含 Work/Default 双向隔离、会话 profileID、站点开关）。

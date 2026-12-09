@@ -52,6 +52,8 @@ struct SiteControlsView: View {
     /// 站点级 Agent 偏好（v0.8.25）：允许自动操作 / 需要确认 / 始终隔离。
     /// 面板例外：直接观察 store（与 SiteSettingsStore 同规）。
     @ObservedObject private var agentPrefs = SiteAgentPreferenceStore.shared
+    /// 站点级「Agent 不记忆此站」（v0.9.7 件 ②-1）。
+    @ObservedObject private var agentMemory = AgentMemoryStore.shared
     /// 全局自动播放档（视频平台默认豁免的解析基准）。
     let globalAutoPlay: AutoPlayPolicy
     /// 当前页缩放（Tab.applyPageZoom 的真实值，1.0 = 100%）。
@@ -300,6 +302,11 @@ struct SiteControlsView: View {
                         isOn: Binding(
                             get: { agentPrefs.preference(for: host)?.alwaysIsolate ?? false },
                             set: { agentPrefs.update(host: host, alwaysIsolate: $0) }))
+            agentToggle("brain", "Remember This Site",
+                        help: "Off: the agent will not inject or learn site-scoped memory for this host",
+                        isOn: Binding(
+                            get: { !agentMemory.isSiteMemoryDisabled(host) },
+                            set: { agentMemory.setSiteMemoryDisabled(!$0, host: host) }))
 
             // 字体（摘要行 → 打开既有站点字体弹层）
             Button {

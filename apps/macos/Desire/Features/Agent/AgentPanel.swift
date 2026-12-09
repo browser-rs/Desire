@@ -126,7 +126,8 @@ struct AgentPanel: View {
                 // 三步首启引导（0.6.7）：模型/拦截/同步+个性化（取代旧单屏）。
                 OnboardingFlowView(onFinish: {})
             } else if showMemory {
-                AgentMemoryView(onBack: { showMemory = false })
+                AgentMemoryView(onBack: { showMemory = false },
+                               profileID: store.profileID)
             } else if showHistory {
                 AgentHistoryListView(
                     conversationStore: conversationStore,

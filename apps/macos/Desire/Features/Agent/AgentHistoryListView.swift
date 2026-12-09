@@ -38,6 +38,8 @@ struct AgentHistoryListView: View {
     /// 更新事务里会卡住主循环（用户实测"全选→取消几条→删除→卡死"）。
     @State private var pendingDeleteIDs: Set<UUID> = []
     @State private var showDeleteConfirmation = false
+    /// 档案过滤（v0.9.7 件 ②-1）：默认只看当前浏览器档案的会话；可切到全部。
+    @State private var showAllProfiles = false
     @State private var showTrash = false
 
     var body: some View {
@@ -118,10 +120,20 @@ struct AgentHistoryListView: View {
             }
             .buttonStyle(.plain)
             .help(isSelectionMode ? String(localized: "Done") : String(localized: "Select multiple conversations"))
-            Text("\(conversationStore.conversations.count)")
+            Text("\(scopedConversations.count)")
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 6)
+            Menu {
+                Toggle(String(localized: "All Browser Profiles"), isOn: $showAllProfiles)
+            } label: {
+                Image(systemName: "person.crop.circle")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help(String(localized: "Filter conversations by browser profile"))
             Button { showTrash = true } label: {
                 Image(systemName: "trash")
                     .font(.system(size: 12))
@@ -262,7 +274,7 @@ struct AgentHistoryListView: View {
 
     @ViewBuilder
     private var content: some View {
-        if conversationStore.conversations.isEmpty {
+        if scopedConversations.isEmpty {
             emptyState
         } else {
             let grouped = filteredGrouped
@@ -452,14 +464,15 @@ struct AgentHistoryListView: View {
 
     private var filteredGrouped: [AgentHistoryGroup] {
         // 搜索词变化 → 重置缓存;会话列表变化(count 或最新 updatedAt)→ 失效。
-        let stamp = "\(conversationStore.conversations.count)-\(conversationStore.conversations.first?.updatedAt.timeIntervalSince1970 ?? 0)"
+        let scoped = scopedConversations
+        let stamp = "\(scoped.count)-\(scoped.first?.updatedAt.timeIntervalSince1970 ?? 0)-\(showAllProfiles)"
         let key = debouncedQuery
         if filterCache.key != key || filterCache.stamp != stamp {
             let filtered: [Conversation]
             if key.isEmpty {
-                filtered = conversationStore.conversations
+                filtered = scoped
             } else {
-                filtered = conversationStore.conversations.filter { conv in
+                filtered = scoped.filter { conv in
                     if conv.title.localizedCaseInsensitiveContains(key) { return true }
                     return conv.messages.contains { message in
                         message.content?.localizedCaseInsensitiveContains(key) == true
@@ -471,6 +484,14 @@ struct AgentHistoryListView: View {
             filterCache.stamp = stamp
         }
         return AgentHistoryBucketing.buckets(filterCache.out)
+    }
+
+    /// 当前档案的会话（nil = Default）；「全部」用于迁移/排查。
+    private var scopedConversations: [Conversation] {
+        guard !showAllProfiles else { return conversationStore.conversations }
+        return conversationStore.conversations.filter {
+            $0.profileID == sessionStore.profileID
+        }
     }
 }
 

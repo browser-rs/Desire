@@ -1,4 +1,8 @@
 ## [Unreleased]
+### Added
+
+- **Agent 记忆/会话按浏览器档案隔离（v0.9.7 件 ②-1）**：记忆事实、会话摘要与会话记录新增 Optional `profileID`（nil = Default，旧数据自动归 Default）；prompt 注入、`recallMemory`、`remember` 与记忆面板只读写当前档案，会话历史默认只看当前档案、可切「全部浏览器档案」。站点控制新增「Remember This Site」开关（归一化 host，关闭后该站的 scoped 事实不再注入/召回）。桥新增 `GET/POST /memory/site`，`/memory` 与 `/conversations` 回显 `profileID`。
+
 ### Changed
 
 - **Cookie 选项诚实化（v0.9.7 件 ①-1）**：实测 WebKit 默认就阻止第三方 Cookie，`WKHTTPCookieStore.CookiePolicy` 无法单独放行/阻止第三方；设置页不再假装“阻止第三方”可切换，选项改为 Allow Cookies / Block All Cookies / Block Third-Party Cookies (WebKit default)，并说明第三方由引擎默认拦截；追踪保护首次/未设置时默认开启（显式关闭保留）。桥新增 `GET/POST /privacy/cookie-policy`。

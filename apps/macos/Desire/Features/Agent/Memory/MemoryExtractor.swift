@@ -21,6 +21,7 @@ enum MemoryExtractor {
         memory: AgentMemoryStore,
         messages: [AgentMessage],
         source: String? = nil,
+        profileID: UUID? = nil,
         onUsage: ((Int, Int, String?) -> Void)? = nil
     ) async {
         guard preference.memoryLearning else { return }
@@ -60,7 +61,8 @@ enum MemoryExtractor {
                 memory.addFact(
                     content: String(content.prefix(200)),
                     category: fact["category"] as? String ?? "fact",
-                    source: source
+                    source: source,
+                    profileID: profileID
                 )
                 // 自动路径不能打断回合——相关但非近似重复的候选进复核队列
                 // （记忆面板横幅→向导；口径=近似判定、不声称语义冲突）。
@@ -89,6 +91,7 @@ enum MemoryExtractor {
         memory: AgentMemoryStore,
         conversationId: UUID,
         messages: [AgentMessage],
+        profileID: UUID? = nil,
         onUsage: ((Int, Int, String?) -> Void)? = nil
     ) async {
         guard preference.memoryLearning else { return }
@@ -106,7 +109,9 @@ enum MemoryExtractor {
             user: transcript,
             onUsage: onUsage
         )
-        memory.upsertSummary(conversationId: conversationId, summary: String(text.prefix(600)))
+        memory.upsertSummary(conversationId: conversationId,
+                             summary: String(text.prefix(600)),
+                             profileID: profileID)
     }
 
     /// Generates a short conversation title in the user's language.

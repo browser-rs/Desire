@@ -3934,6 +3934,34 @@ func testCookiePolicyCore() {
           CookiePolicyCore.trackingProtectionDefault(stored: false) == false
             && CookiePolicyCore.trackingProtectionDefault(stored: true) == true)
 }
+func testMemoryProfileCore() {
+    let work = UUID()
+    let personal = UUID()
+    func fact(_ content: String, _ profile: UUID?) -> MemoryFact {
+        var fact = MemoryFact(content: content, category: "fact")
+        fact.profileID = profile
+        return fact
+    }
+    let facts = [fact("work fact", work), fact("personal fact", personal),
+                 fact("legacy fact", nil)]
+    check("记忆档案：只看本档案（work）",
+          MemoryProfileCore.visibleFacts(facts, profileID: work).map(\.content) == ["work fact"])
+    check("记忆档案：Default 只看 nil",
+          MemoryProfileCore.visibleFacts(facts, profileID: nil).map(\.content) == ["legacy fact"])
+    check("记忆档案：跨档案不匹配", !MemoryProfileCore.matches(itemProfileID: work, active: personal))
+
+    check("记忆档案：host 归一化",
+          MemoryProfileCore.normalizedHost(" WWW.Example.com:443 ") == "example.com"
+            && MemoryProfileCore.normalizedHost("https://a.b/c?q=1") == "a.b")
+    check("记忆档案：站点开关只命中同一 host",
+          MemoryProfileCore.isSiteDisabled("example.com", disabledSites: ["example.com"])
+            && !MemoryProfileCore.isSiteDisabled("other.com", disabledSites: ["example.com"]))
+    check("记忆档案：空站点点不命中一切",
+          MemoryProfileCore.normalizedSites(["", " "]).isEmpty
+            && !MemoryProfileCore.isSiteDisabled("example.com", disabledSites: []))
+}
+testMemoryProfileCore()
+
 testCookiePolicyCore()
 
 func testFormFillMemoryCore() {

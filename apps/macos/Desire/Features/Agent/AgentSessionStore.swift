@@ -70,6 +70,9 @@ enum AgentQuickAction: CaseIterable {
 class AgentSessionStore: ObservableObject {
     @Published var messages: [AgentMessage] = []
     @Published var isProcessing = false
+    /// 当前会话的档案归属（v0.9.7 件 ②-1）：创建/加载时定下，切档案不搬历史。
+    private var conversationProfileID: UUID? = nil
+    private var conversationProfileResolved = false
     @Published var currentAction: String?
     @Published var awaitingQuestion = false
     @Published var streamingVersion = 0
@@ -297,6 +300,9 @@ class AgentSessionStore: ObservableObject {
     var toolSurface: (any BrowserToolSurface)?
     /// 本会话绑定的窗口标签集（多窗口 Agent 的目标解析用；nil = 未配置）。
     var boundTabManager: TabManager? { toolSurface?.tabManager }
+
+    /// 当前会话所属浏览器档案（v0.9.7 件 ②-1）：nil = Default。
+    var profileID: UUID? { boundTabManager?.profileID }
     /// 所属窗口标题（configure 时快照；窗口标题随活动标签变——每次回合
     /// 开始由 promptBuilder 取最新值经 updateWindowTitle 刷新）。
     private(set) var windowTitle: String?
@@ -1914,6 +1920,8 @@ class AgentSessionStore: ObservableObject {
         messages.removeAll()
         conversationId = nil
         conversationTitle = nil
+        conversationProfileID = profileID
+        conversationProfileResolved = true
         activeDirective = nil
         inputHistory.removeAll()   // 新对话从空历史开始
         isProcessing = false
@@ -1999,6 +2007,8 @@ class AgentSessionStore: ObservableObject {
         guard let conv = conversationStore.conversation(for: id) else { return }
         messages = conv.messages
         conversationId = conv.id
+        conversationProfileID = conv.profileID
+        conversationProfileResolved = true
         conversationTitle = conv.title
         activeDirective = conv.directive
         inputHistory = conv.inputHistory ?? []   // 每个对话记自己的输入历史
@@ -2158,7 +2168,11 @@ class AgentSessionStore: ObservableObject {
         // 计划**保存时现读**计划 store（updatePlan 改完无需专门触发，
         // 回合收尾的常规保存自然带上）；无会话（conversationId=nil）读不到。
         let planSteps = AgentPlanStore.shared.steps(for: id.uuidString)
-        let conv = Conversation(id: id, title: title, createdAt: createdAt, updatedAt: Date(), messages: persistedMessages, inputHistory: inputHistory, planSteps: planSteps.isEmpty ? nil : planSteps, turnActive: turnCheckpointActive, budgetStopLevel: budgetStopLevel, pendingApproval: activeApprovalSnapshot, queuedMessages: queuedMessages.isEmpty ? nil : queuedMessages.map(\.text))
+        if !conversationProfileResolved {
+            conversationProfileID = profileID
+            conversationProfileResolved = true
+        }
+        let conv = Conversation(id: id, title: title, createdAt: createdAt, updatedAt: Date(), messages: persistedMessages, inputHistory: inputHistory, planSteps: planSteps.isEmpty ? nil : planSteps, turnActive: turnCheckpointActive, budgetStopLevel: budgetStopLevel, pendingApproval: activeApprovalSnapshot, queuedMessages: queuedMessages.isEmpty ? nil : queuedMessages.map(\.text), profileID: conversationProfileID)
         conversationStore.save(conv)
     }
 
@@ -2404,7 +2418,8 @@ class AgentSessionStore: ObservableObject {
         // 的输入（提示词/规则/档位/指令/记忆条数/MCP 连接数/当前 host/检索
         // 词），变了即失效——回合内导航换站、加记忆都会正确刷新。
         let fingerprint = promptStaticFingerprint(
-            identity: identity, currentHost: currentHost, retrievalQuery: retrievalQuery)
+            identity: identity, currentHost: currentHost, retrievalQuery: retrievalQuery,
+            profileID: profileID)
         let statics: PromptStaticLayers
         if promptStaticCache?.fingerprint == fingerprint {
             statics = promptStaticCache!.layers
@@ -2412,7 +2427,8 @@ class AgentSessionStore: ObservableObject {
             let (memoryBlock, injectedFactIDs) = await AgentMemoryStore.shared.promptBlock(
                 excluding: conversationId,
                 currentHost: currentHost,
-                query: retrievalQuery
+                query: retrievalQuery,
+                profileID: profileID
             )
             let skills = SkillStore.shared.skills.map { ($0.name, $0.description) }
             let tools = BrowserToolProvider.promptInventory(for: BrowserToolProvider.toolDefs + MCPStore.shared.toolDefs)
@@ -2506,7 +2522,8 @@ class AgentSessionStore: ObservableObject {
     /// 静态层指纹：任一会影响 memoryBlock/skills/tools 的输入变化都会改变
     /// 它（hashValue 仅用于本进程内的相等比较，不跨运行）。
     private func promptStaticFingerprint(identity: String, currentHost: String?,
-                                         retrievalQuery: String) -> String {
+                                         retrievalQuery: String,
+                                         profileID: UUID?) -> String {
         [
             String(identity.hashValue),
             String(preference.outputRules.joined(separator: "¦").hashValue),
@@ -2520,6 +2537,7 @@ class AgentSessionStore: ObservableObject {
             String(MCPStore.shared.toolDefs.count),
             currentHost ?? "",
             String(retrievalQuery.hashValue),
+            profileID?.uuidString ?? "default",
         ].joined(separator: "¦")
     }
 
@@ -4138,7 +4156,8 @@ class AgentSessionStore: ObservableObject {
         guard let lesson = LessonCore.sanitize(result ?? ""),
               lesson != "无法归因" else { return }
         AgentMemoryStore.shared.addFact(content: lesson, category: "correction",
-                                        scope: "global", source: "lesson")
+                                        scope: "global", source: "lesson",
+                                        profileID: profileID)
         Log.agent.info("lesson extracted: \(lesson.prefix(60), privacy: .public)")
     }
 
@@ -4450,6 +4469,7 @@ class AgentSessionStore: ObservableObject {
                 // 里的要点本来就是已学事实的回声，重复提取只会制造近似重复。
                 messages: Array(snapshot.suffix(14).filter { $0.role != .system }),
                 source: conversationId.flatMap { conversationStore.conversation(for: $0)?.title },
+                profileID: profileID,
                 onUsage: { [weak self] p, c, m in
                     self?.attributeBypassUsage("facts", p, c, model: m, to: tailID)
                 }
@@ -4467,6 +4487,7 @@ class AgentSessionStore: ObservableObject {
                 memory: AgentMemoryStore.shared,
                 conversationId: conversationId,
                 messages: Array(snapshot.suffix(40)),
+                profileID: profileID,
                 onUsage: { [weak self] p, c, m in
                     self?.attributeBypassUsage("summary", p, c, model: m, to: tailID)
                 }

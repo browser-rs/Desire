@@ -10,6 +10,8 @@ struct AgentMemoryView: View {
     /// 应用强调色（见 AppAccent.swift：Color.accentColor 不可用）。
     @Environment(\.appAccent) private var appAccent: Color
     var onBack: () -> Void
+    /// 当前浏览器档案（v0.9.7 件 ②-1）：nil = Default；面板按档案过滤。
+    var profileID: UUID? = nil
 
     @ObservedObject private var memory = AgentMemoryStore.shared
     @State private var newFact = ""
@@ -38,9 +40,19 @@ struct AgentMemoryView: View {
     private var filteredFacts: [MemoryFact] {
         let pendingIDs = Set(memory.pendingConflicts.map(\.factID))
         return MemoryModels.sortFacts(
-            MemoryModels.filterFacts(memory.archive.facts, query: factSearch,
+            MemoryModels.filterFacts(scopedFacts, query: factSearch,
                                      filter: factFilter, pendingIDs: pendingIDs),
             order: factSort)
+    }
+
+    /// 当前档案可见的事实/摘要（v0.9.7 件 ②-1）。
+    private var scopedFacts: [MemoryFact] {
+        memory.facts(for: profileID)
+    }
+
+    private var scopedSummaryCount: Int {
+        MemoryProfileCore.visibleSummaries(memory.archive.summaries,
+                                          profileID: profileID).count
     }
 
     var body: some View {
@@ -108,15 +120,16 @@ struct AgentMemoryView: View {
         }
         var added = 0
         for fact in facts {
-            let before = memory.factsSnapshot.count
+            let before = scopedFacts.count
             memory.addFact(content: fact.content, category: fact.category,
-                           scope: fact.scope, source: fact.source)
-            if memory.factsSnapshot.count > before {
+                           scope: fact.scope, source: fact.source,
+                           profileID: profileID)
+            if scopedFacts.count > before {
                 added += 1
                 // pin 恢复（v0.8.20 查缺补漏）：addFact 无 pinned 参数——
                 // 按内容找回刚入的那条再置位。
                 if fact.pinned,
-                   let inserted = memory.factsSnapshot.first(where: {
+                   let inserted = scopedFacts.first(where: {
                        $0.content == fact.content && $0.scope == fact.scope
                    }) {
                     memory.togglePin(inserted.id)
@@ -151,7 +164,7 @@ struct AgentMemoryView: View {
             Text("记忆")
                 .font(.system(size: 13, weight: .semibold))
             Spacer()
-            Text("\(memory.archive.facts.count) 条 · \(memory.archive.summaries.count) 份摘要")
+            Text("\(scopedFacts.count) 条 · \(scopedSummaryCount) 份摘要")
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 6)
@@ -200,7 +213,7 @@ struct AgentMemoryView: View {
             }
             .buttonStyle(.plain)
             .help("清空已学习的记忆（保留个人资料）")
-            .disabled(memory.archive.facts.isEmpty && memory.archive.summaries.isEmpty)
+            .disabled(scopedFacts.isEmpty && scopedSummaryCount == 0)
             .confirmationDialog(
                 "清空已学习的记忆？",
                 isPresented: $showClearConfirmation,
@@ -255,7 +268,7 @@ struct AgentMemoryView: View {
     // MARK: - Facts (L1)
 
     private var factsSection: some View {
-        sectionCard(title: "长期记忆 · \(memory.archive.facts.count)", icon: "brain") {
+        sectionCard(title: "长期记忆 · \(scopedFacts.count)", icon: "brain") {
             if !memory.pendingConflicts.isEmpty {
                 HStack(spacing: 6) {
                     Image(systemName: "exclamationmark.arrow.triangle.2.circlepath")
@@ -315,7 +328,7 @@ struct AgentMemoryView: View {
                 .padding(.top, 10)
                 .padding(.bottom, 6)
 
-                if !memory.archive.facts.isEmpty {
+                if !scopedFacts.isEmpty {
                     // 窄面板下"搜索框 + 三段式筛选"会横向溢出（用户实测截图：
                     // 右侧 "Pending review" 被窗口裁掉）。三段控件的最小宽度
                     // 由系统决定，ViewThatFits 也压不下去——改成紧凑筛选菜单：
@@ -353,7 +366,7 @@ struct AgentMemoryView: View {
                     .padding(.bottom, 6)
                 }
 
-                if memory.archive.facts.isEmpty {
+                if scopedFacts.isEmpty {
                     Text("还没有学到任何长期记忆。正常使用几轮后，Agent 会自动记录你的偏好和习惯。")
                         .font(.system(size: 11))
                         .foregroundStyle(.tertiary)

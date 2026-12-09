@@ -133613,6 +133613,74 @@
           }
         }
       }
+    },
+    "All Browser Profiles":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"全部浏览器档案"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"全部瀏覽器檔案"
+          }
+        }
+      }
+    },
+    "Filter conversations by browser profile":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"按浏览器档案筛选会话"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"按瀏覽器檔案篩選會話"
+          }
+        }
+      }
+    },
+    "Remember This Site":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"记住此站点"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"記住此站點"
+          }
+        }
+      }
+    },
+    "Off: the agent will not inject or learn site-scoped memory for this host":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"关闭后，Agent 不会在此站点注入或学习站点级记忆。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"關閉後，Agent 不會在此站點注入或學習站點級記憶。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

@@ -663,6 +663,8 @@ final class AutomationServer {
         ep("GET", "/agent/find", "Find messages in the live conversation (case-insensitive; content only)", params: ["q:string", "window?:string"], example: "…/agent/find?q=deploy")
         ep("POST", "/memory/checkup", "Run a memory checkup now: merge near-duplicates (0.9 threshold), retire stale facts, report pending conflicts. Removed originals archived", example: "-d '{}'")
         ep("GET", "/memory/conflicts", "Pending memory-conflict reviews (approximate relatedness; queue from auto-extraction)", example: "…/memory/conflicts")
+        ep("GET", "/memory/site", "Per-site agent-memory switch (v0.9.7): ?host=example.com", example: "…/memory/site?host=example.com")
+        ep("POST", "/memory/site", "Disable/enable agent memory for a host (site-scoped facts are not injected while off)", params: ["host:string", "disabled:bool"], example: #"-d '{"host":"example.com","disabled":true}'"#)
         ep("POST", "/memory/conflicts/resolve", "Resolve a conflict: resolution=keepNew|keepOld|keepBoth|merge; factID (review) or newText (manual)", params: ["factID?/newText?", "relatedIDs:[uuid]", "resolution", "mergedText?"], example: #"-d '{"newText":"…","relatedIDs":["…"],"resolution":"merge"}'"#)
         ep("GET", "/skills/candidates", "Skill candidate inbox: kind=draft (distilled from successful long runs) or kind=patch (targeted correction to an existing skill, with find/replace/reason); all waiting for user adoption", example: "…/skills/candidates")
         ep("GET", "/skills/scoped-tools", "Which tool definitions a direct-hit turn of this skill would send: declared/mentioned/history sources, the resulting set, and whether slimming applies", params: ["name:string"], example: "…/skills/scoped-tools?name=my-skill")
@@ -5685,6 +5687,18 @@ case ("GET", "/agent/messages"):
                 return try Self.json(Self.decayMemory(olderThanDays: body["days"] as? Int ?? 90))
             case ("GET", "/memory"):
                 return try Self.json(Self.memorySnapshot())
+            case ("GET", "/memory/site"):
+                let host = Self.string(query, "host") ?? ""
+                return try Self.json(["ok": true, "host": host,
+                                      "disabled": AgentMemoryStore.shared.isSiteMemoryDisabled(host)])
+            case ("POST", "/memory/site"):
+                guard let host = Self.string(body, "host"), !host.isEmpty else {
+                    return try Self.json(["error": "host required"])
+                }
+                AgentMemoryStore.shared.setSiteMemoryDisabled(
+                    body["disabled"] as? Bool ?? true, host: host)
+                return try Self.json(["ok": true, "host": host,
+                                      "disabled": AgentMemoryStore.shared.isSiteMemoryDisabled(host)])
             case ("GET", "/memory/conflicts"):
                 return try Self.json(Self.memoryConflicts())
             case ("POST", "/memory/conflicts/resolve"):
@@ -13364,6 +13378,7 @@ case ("GET", "/agent/messages"):
                 "updatedAt": ISO.string(from: conv.updatedAt),
                 "messages": conv.messages.count,
                 "firstMessage": String(first.prefix(80)),
+                "profileID": conv.profileID?.uuidString ?? "",
             ]
         }
         return ["count": rows.count, "conversations": Array(rows)]
@@ -14218,7 +14233,9 @@ case ("GET", "/agent/messages"):
             ],
             "facts": store.factsSnapshot.map { f -> [String: Any] in
                 ["id": f.id.uuidString, "content": f.content, "category": f.category,
-                 "pinned": f.pinned, "scope": f.scope, "updatedAt": ISO.string(from: f.updatedAt)]
+                 "pinned": f.pinned, "scope": f.scope,
+                 "profileID": f.profileID?.uuidString ?? "",
+                 "updatedAt": ISO.string(from: f.updatedAt)]
             },
             "summaries": store.summariesCount,
         ]

@@ -18444,6 +18444,26 @@ do {
     let followSystem = TranslationLanguageCore.target(
         sourceIdentifier: "en", systemPreferred: "zh-Hans-CN", fixed: nil)
     check("目标语言：跟随系统", followSystem.identifier == "zh-Hans-CN")
+    // Reader 工具栏目标（v0.9.6 件 ①）
+    check("Reader 目标：空/ system → 跟随系统",
+          TranslationLanguageCore.normalizedReaderTarget(nil) == ""
+            && TranslationLanguageCore.normalizedReaderTarget(" system ") == "")
+    check("Reader 目标：白名单原样",
+          TranslationLanguageCore.normalizedReaderTarget("ja") == "ja"
+            && TranslationLanguageCore.normalizedReaderTarget("zh-Hant") == "zh-Hant")
+    check("Reader 目标：非法码拒绝",
+          TranslationLanguageCore.normalizedReaderTarget("ja-JP") == nil
+            && TranslationLanguageCore.normalizedReaderTarget("fr") == nil)
+    let readerJA = TranslationLanguageCore.target(
+        sourceIdentifier: "en", systemPreferred: "zh-Hans-CN", fixed: "ja")
+    let readerZH = TranslationLanguageCore.target(
+        sourceIdentifier: "en", systemPreferred: "zh-Hans-CN", fixed: "zh-Hans")
+    check("Reader 目标：固定目标覆盖系统",
+          readerJA.identifier.hasPrefix("ja") && readerZH.identifier.hasPrefix("zh-Hans"))
+    check("Reader 目标：缓存键随目标变化", readerJA.cacheKey != readerZH.cacheKey)
+    let readerSame = TranslationLanguageCore.target(
+        sourceIdentifier: "ja-JP", systemPreferred: "en", fixed: "ja")
+    check("Reader 目标：源 == 目标 → 英文", readerSame.identifier == "en")
 }
 
 // v0.8.87：文档翻译分段

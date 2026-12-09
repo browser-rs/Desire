@@ -912,6 +912,7 @@ final class AutomationServer {
         ep("GET", "/beforeunload", "beforeunload guard state", params: ["index?:int"], example: "…/beforeunload")
         ep("POST", "/beforeunload/resolve", "Resolve guard (leave=true navigates)", params: ["leave:bool", "index?:int"], example: "-d '{\"leave\":false}'")
         ep("GET", "/reader", "Reader-mode extraction state", params: ["index?:int"], example: "…/reader")
+        ep("POST", "/reader/translate", "Set the Reader translation target (empty/system = follow system; zh-Hans/zh-Hant/en/ja)", params: ["target?:string"], example: #"-d '{"target":"ja"}'"#)
         ep("GET", "/console", "Console messages", params: ["count?:int"], example: "…/console?count=20")
         // Misc
         ep("GET", "/settings", "A couple of global settings", example: "…/settings")
@@ -1581,6 +1582,18 @@ case ("GET", "/state"):
                 return try Self.json(Self.whatsNewState())
             case ("GET", "/reader"):
                 return try Self.json(Self.readerState(index: Self.index(query)))
+            case ("POST", "/reader/translate"):
+                guard let target = TranslationLanguageCore.normalizedReaderTarget(
+                    Self.string(body, "target")) else {
+                    return try Self.json([
+                        "error": "target must be empty/system or one of "
+                            + TranslationLanguageCore.readerTargets.filter { !$0.isEmpty }
+                                .joined(separator: ", "),
+                    ])
+                }
+                AppPrefs.defaults.set(target, forKey: "reader.translation.target")
+                return try Self.json(["ok": true, "target": target,
+                                      "followSystem": target.isEmpty])
             case ("GET", "/console"):
                 return try Self.json(Self.console(count: Int(query["count"] ?? "20") ?? 20))
             case ("GET", "/plugins"):
@@ -9165,6 +9178,8 @@ case ("GET", "/agent/messages"):
             "loading": state.isReaderLoading,
             "title": state.readerTitle,
             "contentChars": state.readerContent.count,
+            "translationTarget": AppPrefs.defaults.string(
+                forKey: "reader.translation.target") ?? "",
         ]
     }
 

@@ -2766,3 +2766,10 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   自定义解码器，合成编码却不会自动补字段——2026-12-09 往返测试逮到）。
   E2E：`bash tests/run-targeted.sh imagepro`（40 项，含椭圆基底+满幅内容 → 裁贴/
   解除/撤销/删基底）。
+- **Reader 翻译目标（①）**：`ReaderTranslationModel.targetSpec(source:fixed:)` 的
+  `fixed` 来自 `reader.translation.target`（空 = 跟随系统）；规则仍只有
+  `TranslationLanguageCore` 一份（源 == 目标 → 英文、zh-Hans/zh-Hant 不同）。
+  工具栏白名单在 `TranslationLanguageCore.readerTargets`，桥 `POST /reader/translate`
+  只接受白名单——别放任意 BCP-47 进偏好，Reader 会去等一个不存在的语言包。
+  切目标时已译/翻译中要重新调用 `start`（缓存键含目标）；偏好持久化后下次打开
+  Reader 直接生效。E2E：`bash tests/run-targeted.sh reader-target`（7 项，不占前台）。

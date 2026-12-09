@@ -36,7 +36,9 @@ final class ReaderTranslationModel: ObservableObject {
     var isApplied: Bool { !appliedTranslations.isEmpty }
 
     /// 翻译入口。缓存命中直接回填（`apply` 落页）后返回，不触发翻译会话。
+    /// `fixed` = 工具栏选择的固定目标（空/nil = 跟随系统，v0.9.6 件 ①）。
     func start(pageURL: String, blocks: [ReaderTranslationBlock],
+               fixed: String? = nil,
                apply: ([Int: String]) async -> Void) async {
         guard !blocks.isEmpty else {
             phase = .failed(String(localized: "Nothing to translate"))
@@ -44,7 +46,7 @@ final class ReaderTranslationModel: ObservableObject {
         }
         let sample = blocks.prefix(3).map(\.text).joined(separator: " ")
         let source = Self.detectLanguage(sample)
-        let target = Self.targetSpec(source: source)
+        let target = Self.targetSpec(source: source, fixed: fixed)
         pendingPageURL = pageURL
         pendingLanguage = target.cacheKey
         pendingBlocks = blocks
@@ -135,14 +137,16 @@ final class ReaderTranslationModel: ObservableObject {
         return Locale.Language(identifier: identifier)
     }
 
-    /// 目标语言 = 系统偏好语言；正文已是该语言则翻成英文（v0.8.87 起与
-    /// 网页/电子书共用 `TranslationLanguageCore`，规则只有一份）。
-    static func targetSpec(source: Locale.Language?) -> (language: Locale.Language,
-                                                         cacheKey: String) {
+    /// 目标语言 = 工具栏固定目标（v0.9.6 件 ①）优先，否则系统偏好语言；
+    /// 正文已是该语言则翻成英文（与网页/电子书共用 `TranslationLanguageCore`）。
+    static func targetSpec(source: Locale.Language?,
+                           fixed: String? = nil) -> (language: Locale.Language,
+                                                      cacheKey: String) {
         let raw = Locale.preferredLanguages.first ?? "en"
         let spec = TranslationLanguageCore.target(
             sourceIdentifier: source?.maximalIdentifier,
-            systemPreferred: raw)
+            systemPreferred: raw,
+            fixed: fixed)
         return (Locale.Language(identifier: spec.identifier), spec.cacheKey)
     }
 }

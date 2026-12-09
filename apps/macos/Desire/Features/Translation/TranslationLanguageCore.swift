@@ -49,4 +49,17 @@ nonisolated enum TranslationLanguageCore {
         }
         return true
     }
+
+    // MARK: - Reader 工具栏目标（v0.9.6 件 ①）
+
+    /// 工具栏可选目标；"" = 跟随系统。只接受白名单，避免任意 BCP-47 写进偏好
+    /// 后 Reader 去等一个系统根本没有的翻译语言包。
+    static let readerTargets = ["", "zh-Hans", "zh-Hant", "en", "ja"]
+
+    /// 归一化 Reader 目标：nil/空/system → ""；白名单原样；其它 → nil（非法）。
+    static func normalizedReaderTarget(_ raw: String?) -> String? {
+        let trimmed = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty || trimmed.lowercased() == "system" { return "" }
+        return readerTargets.contains(trimmed) ? trimmed : nil
+    }
 }

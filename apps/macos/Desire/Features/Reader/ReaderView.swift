@@ -40,6 +40,9 @@ struct ReaderView: View {
     @State private var showSummary = false
     /// 整页翻译（v0.8.43）：端上 Translation.framework，段落级双语对照。
     @StateObject private var translationModel = ReaderTranslationModel()
+    /// Reader 翻译目标（v0.9.6 件 ①）：空 = 跟随系统；否则 BCP-47 标识。
+    @AppStorage("reader.translation.target", store: AppPrefs.defaults)
+    private var translationTargetCode = ""
 
     private var pageURLString: String { baseURL?.absoluteString ?? "" }
 
@@ -214,6 +217,22 @@ struct ReaderView: View {
                     } else if !translationModel.isActive {
                         Button(String(localized: "Translate")) {
                             startTranslation()
+                        }
+                    }
+                    Divider()
+                    // 翻译目标（v0.9.6 件 ①）：Web/划词翻译早已遵守全局目标；
+                    // Reader 此前只看系统语言。切换目标会重新翻译（缓存键含目标）。
+                    Menu(translationTargetTitle) {
+                        ForEach(Self.translationTargets, id: \.code) { option in
+                            Button {
+                                setTranslationTarget(option.code)
+                            } label: {
+                                if option.code == translationTargetCode {
+                                    Label(option.title, systemImage: "checkmark")
+                                } else {
+                                    Text(option.title)
+                                }
+                            }
                         }
                     }
                 } label: {
@@ -391,13 +410,38 @@ struct ReaderView: View {
 
     // MARK: 整页翻译（v0.8.43）
 
+    private static let translationTargets: [(code: String, title: String)] = [
+        ("", String(localized: "Follow System")),
+        ("zh-Hans", String(localized: "Simplified Chinese")),
+        ("zh-Hant", String(localized: "Traditional Chinese")),
+        ("en", "English"),
+        ("ja", "日本語"),
+    ]
+
+    private var translationTargetTitle: String {
+        let current = Self.translationTargets.first { $0.code == translationTargetCode }
+            ?? Self.translationTargets[0]
+        return String(localized: "Target: \(current.title)")
+    }
+
+    private func setTranslationTarget(_ code: String) {
+        guard code != translationTargetCode else { return }
+        translationTargetCode = code
+        // 已译/翻译中：立刻按新目标重来（旧目标缓存不复用）。
+        if translationModel.isApplied || translationModel.isActive {
+            startTranslation()
+        }
+    }
+
     private func startTranslation() {
         Task { @MainActor in
             let paragraphs = await readerController.tagParagraphs()
             let blocks = paragraphs.enumerated().map {
                 ReaderTranslationBlock(id: $0.offset, text: $0.element)
             }
-            await translationModel.start(pageURL: pageURLString, blocks: blocks) {
+            await translationModel.start(
+                pageURL: pageURLString, blocks: blocks,
+                fixed: translationTargetCode.isEmpty ? nil : translationTargetCode) {
                 translations in
                 await readerController.applyTranslations(translations)
             }

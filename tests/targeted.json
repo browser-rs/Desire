@@ -927,6 +927,18 @@
         }
       ]
     },
+    "reader-target": {
+      "what": "Reader 翻译目标（v0.9.6 件 ①）：桥设置/回读、跟随系统、非法码拒绝",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/reader-target-e2e.py"
+          ],
+          "timeout": 120
+        }
+      ]
+    },
     "pptx-edit": {
       "what": "PPTX 文字就地编辑（v0.9.5 件 7-1）：段落/备注写回、首 run 格式、其余部件逐字节保留、组合/表格只读、.bak + 动作账本",
       "checks": [

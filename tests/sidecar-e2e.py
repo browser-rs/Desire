@@ -185,13 +185,39 @@ def main():
         with zipfile.ZipFile(docx, "w") as archive:
             archive.writestr("word/document.xml",
                              '<?xml version="1.0" encoding="UTF-8"?>'
-                             '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                             '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+                             ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
                              '<w:body><w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>'
                              '<w:r><w:t>标题一</w:t></w:r></w:p>'
-                             '<w:p><w:r><w:t>正文段落</w:t></w:r></w:p></w:body></w:document>')
+                             '<w:p><w:r><w:t>正文段落</w:t></w:r>'
+                             '<w:hyperlink r:id="rId9"><w:r><w:t>文档</w:t></w:r></w:hyperlink></w:p>'
+                             '</w:body></w:document>')
+            archive.writestr("word/_rels/document.xml.rels",
+                             '<?xml version="1.0" encoding="UTF-8"?>'
+                             '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                             '<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink"'
+                             ' Target="https://example.com/a?x=1&amp;y=2" TargetMode="External"/>'
+                             '</Relationships>')
+            archive.writestr("word/footnotes.xml",
+                             '<?xml version="1.0" encoding="UTF-8"?>'
+                             '<w:footnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                             '<w:footnote w:type="separator" w:id="0"><w:p><w:r><w:t>分隔</w:t></w:r></w:p></w:footnote>'
+                             '<w:footnote w:id="1"><w:p><w:r><w:t>脚注一</w:t></w:r></w:p></w:footnote>'
+                             '</w:footnotes>')
+            archive.writestr("word/endnotes.xml",
+                             '<?xml version="1.0" encoding="UTF-8"?>'
+                             '<w:endnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                             '<w:endnote w:id="1"><w:p><w:r><w:t>尾注一</w:t></w:r></w:p></w:endnote>'
+                             '</w:endnotes>')
         r = call("/sidecar/run", {"command": "document", "args": {"path": docx}}, timeout=30)
         text = ((r.get("result") or {}).get("text") or "")
         check("document 读 docx 标题与段落", r.get("ok") is True and "# 标题一" in text and "正文段落" in text, text[:200])
+        check("document 读 docx 超链接（URL 反转义）",
+              "[文档](https://example.com/a?x=1&y=2)" in text, text[:400])
+        check("document 读 docx 脚注/尾注并跳过分隔符",
+              "## Footnotes" in text and "[1] 脚注一" in text
+              and "## Endnotes" in text and "[1] 尾注一" in text
+              and "分隔" not in text, text[:600])
 
         csv_path = os.path.join(tmp, "gb.csv")
         with open(csv_path, "w", encoding="gb18030") as handle:

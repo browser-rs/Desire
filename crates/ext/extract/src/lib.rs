@@ -581,7 +581,13 @@ fn event_text(event: &quick_xml::events::BytesText<'_>) -> String {
 fn attribute(event: &quick_xml::events::BytesStart<'_>, key: &str) -> Option<String> {
   for attr in event.attributes().flatten() {
     if local_name(attr.key.as_ref()) == key {
-      return Some(attr.value.to_string());
+      // 属性值是转义后的原文（URL 里的 &amp; 必须还原）。
+      let raw: &str = attr.value.as_ref();
+      return Some(
+        quick_xml::escape::unescape(raw)
+          .map(|text| text.into_owned())
+          .unwrap_or_else(|_| raw.to_string()),
+      );
     }
   }
   None
@@ -591,7 +597,10 @@ fn attribute(event: &quick_xml::events::BytesStart<'_>, key: &str) -> Option<Str
 
 fn docx(path: &Path) -> Result<String, ExtError> {
   let xml = zip_entry(path, "word/document.xml")?;
-  let mut out = docx_body(&xml)?;
+  let rels = zip_entry(path, "word/_rels/document.xml.rels")
+    .map(|raw| docx_rels(&raw))
+    .unwrap_or_default();
+  let mut out = docx_body(&xml, &rels)?;
   if let Ok(comments) = zip_entry(path, "word/comments.xml") {
     let list = docx_comments(&comments);
     if !list.is_empty() {
@@ -601,10 +610,109 @@ fn docx(path: &Path) -> Result<String, ExtError> {
       }
     }
   }
+  // v0.9.6 件 ⑫：脚注/尾注与正文一起给模型；坏 part 不致命。
+  for (part, tag, title) in [
+    ("word/footnotes.xml", "footnote", "Footnotes"),
+    ("word/endnotes.xml", "endnote", "Endnotes"),
+  ] {
+    let Ok(raw) = zip_entry(path, part) else {
+      continue;
+    };
+    let notes = docx_notes(&raw, tag);
+    if notes.is_empty() {
+      continue;
+    }
+    out.push_str(&format!("\n## {title}\n"));
+    for (id, text) in notes {
+      out.push_str(&format!("- [{id}] {text}\n"));
+    }
+  }
   Ok(out)
 }
 
-fn docx_body(xml: &str) -> Result<String, ExtError> {
+/// 外链关系：rId → target（只收 hyperlink + External）。
+fn docx_rels(xml: &str) -> std::collections::HashMap<String, String> {
+  let mut reader = quick_xml::Reader::from_str(xml);
+  let mut out = std::collections::HashMap::new();
+  loop {
+    match reader.read_event() {
+      Ok(quick_xml::events::Event::Start(event)) | Ok(quick_xml::events::Event::Empty(event)) => {
+        if local_name(event.name().as_ref()) != "Relationship" {
+          continue;
+        }
+        let kind = attribute(&event, "Type").unwrap_or_default();
+        let external = attribute(&event, "TargetMode")
+          .map(|mode| mode.eq_ignore_ascii_case("External"))
+          .unwrap_or(false);
+        if kind.ends_with("/hyperlink")
+          && external
+          && let (Some(id), Some(target)) = (attribute(&event, "Id"), attribute(&event, "Target"))
+        {
+          out.insert(id, target);
+        }
+      }
+      Ok(quick_xml::events::Event::Eof) | Err(_) => break,
+      Ok(_) => {}
+    }
+  }
+  out
+}
+
+/// 脚注/尾注：跳过 separator / continuationSeparator 与 id ≤ 0。
+fn docx_notes(xml: &str, tag: &str) -> Vec<(String, String)> {
+  let mut reader = quick_xml::Reader::from_str(xml);
+  let mut notes = Vec::new();
+  let mut id = String::new();
+  let mut kind = String::new();
+  let mut text = String::new();
+  let mut in_note = false;
+  let mut in_text = false;
+  loop {
+    match reader.read_event() {
+      Ok(quick_xml::events::Event::Start(event)) => {
+        match local_name(event.name().as_ref()).as_str() {
+          name if name == tag => {
+            in_note = true;
+            id = attribute(&event, "id").unwrap_or_default();
+            kind = attribute(&event, "type").unwrap_or_default();
+            text.clear();
+          }
+          "t" if in_note => in_text = true,
+          _ => {}
+        }
+      }
+      Ok(quick_xml::events::Event::Text(event)) if in_text => {
+        text.push_str(&event_text(&event));
+      }
+      Ok(quick_xml::events::Event::End(event)) => {
+        match local_name(event.name().as_ref()).as_str() {
+          "t" => in_text = false,
+          name if name == tag && in_note => {
+            let trimmed = text.trim();
+            let numeric = id.parse::<i64>().unwrap_or(0);
+            let skip = kind == "separator"
+              || kind == "continuationSeparator"
+              || kind == "continuationNotice"
+              || numeric <= 0;
+            if !skip && !trimmed.is_empty() && notes.len() < 200 {
+              notes.push((id.clone(), trimmed.to_string()));
+            }
+            in_note = false;
+          }
+          _ => {}
+        }
+      }
+      Ok(quick_xml::events::Event::Eof) | Err(_) => break,
+      Ok(_) => {}
+    }
+  }
+  notes
+}
+
+fn docx_body(
+  xml: &str,
+  rels: &std::collections::HashMap<String, String>,
+) -> Result<String, ExtError> {
   let mut reader = quick_xml::Reader::from_str(xml);
   reader.config_mut().trim_text(false);
   let mut out = String::new();
@@ -612,6 +720,9 @@ fn docx_body(xml: &str) -> Result<String, ExtError> {
   let mut in_paragraph = false;
   let mut heading = 0usize;
   let mut in_text = false;
+  let mut in_hyperlink = false;
+  let mut hyperlink_target: Option<String> = None;
+  let mut hyperlink_text = String::new();
   let mut in_table = false;
   let mut in_row = false;
   let mut in_cell = false;
@@ -636,6 +747,11 @@ fn docx_body(xml: &str) -> Result<String, ExtError> {
             }
           }
           "t" => in_text = true,
+          "hyperlink" => {
+            in_hyperlink = true;
+            hyperlink_text.clear();
+            hyperlink_target = attribute(&event, "id").and_then(|rid| rels.get(&rid).cloned());
+          }
           "tab" if in_paragraph => paragraph.push('\t'),
           "br" if in_paragraph => paragraph.push('\n'),
           "tbl" => in_table = true,
@@ -666,7 +782,9 @@ fn docx_body(xml: &str) -> Result<String, ExtError> {
       }
       Ok(quick_xml::events::Event::Text(event)) if in_text => {
         let text = event_text(&event);
-        if in_cell {
+        if in_hyperlink {
+          hyperlink_text.push_str(&text);
+        } else if in_cell {
           cell.push_str(&text);
         } else if in_paragraph {
           paragraph.push_str(&text);
@@ -675,6 +793,23 @@ fn docx_body(xml: &str) -> Result<String, ExtError> {
       Ok(quick_xml::events::Event::End(event)) => {
         match local_name(event.name().as_ref()).as_str() {
           "t" => in_text = false,
+          "hyperlink" if in_hyperlink => {
+            let text = hyperlink_text.trim();
+            if !text.is_empty() {
+              let rendered = hyperlink_target
+                .as_deref()
+                .map(|url| format!("[{text}]({url})"))
+                .unwrap_or_else(|| text.to_string());
+              if in_cell {
+                cell.push_str(&rendered);
+              } else if in_paragraph {
+                paragraph.push_str(&rendered);
+              }
+            }
+            in_hyperlink = false;
+            hyperlink_target = None;
+            hyperlink_text.clear();
+          }
           "p" => {
             if in_paragraph {
               let text = paragraph.trim();
@@ -1565,9 +1700,11 @@ mod tests {
     std::fs::create_dir_all(&root).expect("temp dir");
     let path = root.join("sample.docx");
     let document = r#"<?xml version="1.0" encoding="UTF-8"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>
 <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>标题一</w:t></w:r></w:p>
 <w:p><w:r><w:t>第一段</w:t></w:r><w:r><w:t xml:space="preserve"> 续写</w:t></w:r></w:p>
+<w:p><w:r><w:t>见 </w:t></w:r><w:hyperlink r:id="rId9"><w:r><w:t>文档</w:t></w:r></w:hyperlink><w:r><w:t>。</w:t></w:r></w:p>
 <w:tbl><w:tr><w:tc><w:p><w:r><w:t>甲</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>乙</w:t></w:r></w:p></w:tc></w:tr>
 <w:tr><w:tc><w:p><w:r><w:t>1</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>2</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
 <w:p><w:r><w:t>末尾段落</w:t></w:r></w:p>
@@ -1576,11 +1713,28 @@ mod tests {
 <w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
 <w:comment w:author="审阅人"><w:p><w:r><w:t>这里要改</w:t></w:r></w:p></w:comment>
 </w:comments>"#;
+    let rels = r#"<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink"
+ Target="https://example.com/a?x=1&amp;y=2" TargetMode="External"/>
+</Relationships>"#;
+    let footnotes = r#"<?xml version="1.0" encoding="UTF-8"?>
+<w:footnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:footnote w:type="separator" w:id="0"><w:p><w:r><w:t>分隔</w:t></w:r></w:p></w:footnote>
+<w:footnote w:id="1"><w:p><w:r><w:t>脚注一</w:t></w:r></w:p></w:footnote>
+</w:footnotes>"#;
+    let endnotes = r#"<?xml version="1.0" encoding="UTF-8"?>
+<w:endnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:endnote w:id="1"><w:p><w:r><w:t>尾注一</w:t></w:r></w:p></w:endnote>
+</w:endnotes>"#;
     write_zip(
       &path,
       &[
         ("word/document.xml", document),
         ("word/comments.xml", comments),
+        ("word/_rels/document.xml.rels", rels),
+        ("word/footnotes.xml", footnotes),
+        ("word/endnotes.xml", endnotes),
       ],
     );
     let text = docx(&path).expect("docx");
@@ -1589,6 +1743,15 @@ mod tests {
     assert!(text.contains("| 甲 | 乙 |"), "{text}");
     assert!(text.contains("末尾段落"), "{text}");
     assert!(text.contains("审阅人: 这里要改"), "{text}");
+    assert!(
+      text.contains("[文档](https://example.com/a?x=1&y=2)"),
+      "{text}"
+    );
+    assert!(text.contains("## Footnotes"), "{text}");
+    assert!(text.contains("[1] 脚注一"), "{text}");
+    assert!(!text.contains("分隔"), "{text}");
+    assert!(text.contains("## Endnotes"), "{text}");
+    assert!(text.contains("[1] 尾注一"), "{text}");
     let _ = std::fs::remove_dir_all(&root);
   }
 

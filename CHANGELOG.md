@@ -3,6 +3,8 @@
 
 - **xlsx 公式可见/可编辑（v0.9.6 件 7-1）**：表格查看器新增“Formulas”切换与 `fx` 徽标，公式格可看/改公式；输入以 `=` 开头的值会写成 `<f>`（不再当文本），不伪造缓存值，靠 `fullCalcOnLoad` 让 Excel 打开时重算。共享/数组公式首版只读（查看器禁用编辑、`editDocument` 明确拒绝且不改文件）。Agent `editDocument` 同样支持前导 `=` 写公式。
 - **PDF 表单控件（v0.9.6 件 7-2）**：PDF 工作台表单页现在可编辑勾选框、单选组与下拉/列表选项（文本域原有）；签名与普通按钮保持只读。单选按同 `fieldName` 分组、最后置 on 避免 PDFKit 把整组清掉；保存仍走 Save-as。桥新增 `GET/POST /pdf/form`（列出控件、按 name 写入、可选 save），供自动化与后续 Agent 使用。
+- **Word 脚注/尾注与超链接（v0.9.6 件 ⑫）**：`readDocument` 读 `.docx` 时在正文后附 `## Footnotes` / `## Endnotes`（跳过 separator/continuation 分隔项，单条 ≤4KB、各 200 条上限），正文里的外部超链接保留为 `[文字](URL)`（关系目标做 XML 反转义，内部锚点不展开），坏 part 不影响正文。
+
 
 
 

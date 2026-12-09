@@ -2702,3 +2702,12 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   （文件里的 `/AS` 是对的）——E2E 用原始字节断言，别用 PDFKit 回读当唯一判据。
   桥 `GET/POST /pdf/form` 通过 `PDFWorkbenchRegistry` 找当前工作台；签名/按钮
   只读，`save=true` 才落盘。
+- **DOCX 超链接/脚注/尾注（⑫）**：超链接解析在 `docx_body` 里跟 `w:hyperlink`
+  状态走，关系表只认 `TargetMode="External"` 且 Type 以 `/hyperlink` 结尾的条目
+  （`docx_rels`）；属性值是**转义后的原文**，`attribute()` 必须 `unescape`，否则
+  带 `&amp;` 的 URL 会把 HTML 实体漏给模型。脚注/尾注正文在独立 part
+  （`word/footnotes.xml` / `word/endnotes.xml`），
+  `w:type="separator|continuationSeparator"` 与 `w:id<=0` 要跳过（否则每条文档
+  末尾都多一行“分隔符”）；坏 part 只跳过、不让整篇读取失败。回归：
+  `cargo test -p desire-ext-extract` 的 docx 用例 + `tests/sidecar-e2e.py`
+  （经桥走一遍真实二进制）。

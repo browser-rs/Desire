@@ -2858,3 +2858,11 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   `showOutline` 持久化用 `AppPrefs.defaults`（hermetic 隔离），别换 @AppStorage。
   E2E：`bash tests/run-targeted.sh markdown`（16 项，含大纲解析/围栏/去重/行号；
   点击跳转与滚动高亮需手动验）。
+- **更新前必须留回滚备份（R2）**：`UpdateChecker.finishInstall` 的顺序是
+  **验新包签名 → 备份当前 app → 替换**；备份在 `<存储根>/updates/previous/`
+  （随手写 `updates/previous/backup.json`：版本/build/来源/树哈希），复制后立刻
+  `codesign --verify --deep --strict`，失败就删备份并**中止更新**。恢复只由用户
+  在设置里显式触发（确认框 → 再验签 → `replaceItemAt` → 重启），**绝不自动
+  回滚**；`/update/rollback` 的 `dryRun` 只验签不替换（E2E 用）。备份目录天然
+  跟随 `--data-dir`，封闭实例不会写用户真实存储。E2E：`python3 tests/update-e2e.py`
+  （47 项，含备份存在/版本/签名与 dryRun；真实恢复会重启，未纳入自动验证）。

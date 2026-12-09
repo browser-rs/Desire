@@ -4078,6 +4078,68 @@ testImageEditorPasteCore()
 
 testMarkdownOutlineCore()
 
+testUpdateRollbackCore()
+
+func testUpdateRollbackCore() {
+    let root = URL(fileURLWithPath: "/tmp/desire-update-rollback-test")
+    check("回滚：路径布局",
+          UpdateRollbackCore.backupAppURL(root: root).path
+            == "/tmp/desire-update-rollback-test/updates/previous/Desire.app"
+            && UpdateRollbackCore.recordURL(root: root).path
+            == "/tmp/desire-update-rollback-test/updates/previous/backup.json")
+
+    let dir = FileManager.default.temporaryDirectory
+        .appendingPathComponent("rollback-hash-\(UUID().uuidString)")
+    let bundle = dir.appendingPathComponent("Desire.app")
+    let contents = bundle.appendingPathComponent("Contents")
+    try? FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+    let plist: [String: Any] = ["CFBundleShortVersionString": "1.2.3",
+                                "CFBundleVersion": "456"]
+    if let data = try? PropertyListSerialization.data(fromPropertyList: plist,
+                                                      format: .xml, options: 0) {
+        try? data.write(to: contents.appendingPathComponent("Info.plist"))
+    }
+    try? FileManager.default.createDirectory(at: contents.appendingPathComponent("MacOS"),
+                                             withIntermediateDirectories: true)
+    try? Data("binary".utf8).write(to: bundle.appendingPathComponent("Contents/MacOS/Desire"))
+    let first = try? UpdateRollbackCore.treeHash(of: bundle)
+    let second = try? UpdateRollbackCore.treeHash(of: bundle)
+    try? Data("changed".utf8).write(to: bundle.appendingPathComponent("Contents/MacOS/Desire"))
+    let changed = try? UpdateRollbackCore.treeHash(of: bundle)
+    check("回滚：目录哈希稳定且随内容变化",
+          first != nil && first == second && changed != first)
+    try? FileManager.default.removeItem(at: dir)
+
+    let record = UpdateRollbackCore.BackupRecord(
+        version: "1.2.3", build: "456", createdAt: Date(timeIntervalSince1970: 0),
+        sourcePath: "/Applications/Desire.app", treeHash: "abc")
+    let encoded = try? UpdateRollbackCore.encode(record)
+    let decoded = encoded.flatMap { try? UpdateRollbackCore.decode($0) }
+    check("回滚：记录往返", decoded == record)
+
+    let tempRoot = FileManager.default.temporaryDirectory
+        .appendingPathComponent("rollback-validate-\(UUID().uuidString)")
+    let app = tempRoot.appendingPathComponent("Desire.app")
+    let appContents = app.appendingPathComponent("Contents")
+    try? FileManager.default.createDirectory(at: appContents, withIntermediateDirectories: true)
+    if let data = try? PropertyListSerialization.data(fromPropertyList: plist,
+                                                      format: .xml, options: 0) {
+        try? data.write(to: appContents.appendingPathComponent("Info.plist"))
+    }
+    try? FileManager.default.createDirectory(at: app.appendingPathComponent("Contents/MacOS"),
+                                             withIntermediateDirectories: true)
+    try? Data().write(to: app.appendingPathComponent("Contents/MacOS/Desire"))
+    let matching = UpdateRollbackCore.BackupRecord(
+        version: "1.2.3", build: "456", createdAt: Date(), sourcePath: "", treeHash: "")
+    var wrong = matching
+    wrong.version = "9.9.9"
+    check("回滚：备份版本校验",
+          UpdateRollbackCore.validate(backupApp: app, record: matching)
+            && !UpdateRollbackCore.validate(backupApp: app, record: wrong)
+            && !UpdateRollbackCore.validate(backupApp: app, record: nil))
+    try? FileManager.default.removeItem(at: tempRoot)
+}
+
 func testMarkdownOutlineCore() {
     let lines = [
         "# 标题 A",

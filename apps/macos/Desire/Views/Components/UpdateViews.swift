@@ -178,3 +178,35 @@ struct CheckUpdatesRow: View {
         }
     }
 }
+
+/// Settings ▸ System ▸「恢复上一版本」（v0.9.7 件 R2）。只在有备份时出现；
+/// 恢复前弹确认，恢复=替换当前 bundle 并重启（不自动回滚）。
+struct RestorePreviousVersionRow: View {
+    @ObservedObject var checker: UpdateChecker
+    @State private var confirming = false
+
+    private var busy: Bool {
+        checker.installState == .downloading || checker.installState == .installing
+    }
+
+    var body: some View {
+        if let previous = checker.previousVersion {
+            SettingsRowDivider()
+            SettingsRow("Restore Previous Version",
+                        subtitle: "v\(previous.version) (build \(previous.build)) — \(String(localized: "kept from before the last update"))",
+                        systemImage: "arrow.uturn.backward.circle") {
+                SettingsCapsuleButton("Restore", style: .secondary, isDisabled: busy) {
+                    confirming = true
+                }
+            }
+            .alert("Restore Previous Build?", isPresented: $confirming) {
+                Button("Cancel", role: .cancel) {}
+                Button("Restore and Relaunch") {
+                    Task { _ = await checker.restorePreviousVersion() }
+                }
+            } message: {
+                Text("Desire will replace the current build with v\(previous.version) and relaunch. You can update again later.")
+            }
+        }
+    }
+}

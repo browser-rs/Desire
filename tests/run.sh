@@ -404,6 +404,7 @@ SOURCES=(
   apps/macos/Desire/Features/Tools/Base58Core.swift
   apps/macos/Desire/Features/Tools/MarkdownHTMLCore.swift
   apps/macos/Desire/Features/Tools/MarkdownOutlineCore.swift
+  apps/macos/Desire/App/UpdateRollbackCore.swift
   apps/macos/Desire/Features/Tools/BarcodeCore.swift
   apps/macos/Desire/Features/Tools/ASCIIInfoCore.swift
   apps/macos/Desire/Features/Tools/HTTPHeadersCore.swift

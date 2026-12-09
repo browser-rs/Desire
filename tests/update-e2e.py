@@ -532,6 +532,25 @@ def main():
         ok("正常更新：没有残留临时目录", temp_update_dirs() == before_tmp,
            str(temp_update_dirs() - before_tmp))
 
+        # 6.5) 回滚保险（v0.9.7 件 R2）：更新前的版本整包留了一份；dryRun 只验签。
+        rollback = (update_state() or {}).get("rollback") or {}
+        backup_app = pathlib.Path(rollback.get("path") or "")
+        ok("回滚：更新后保留上一版备份",
+           rollback.get("available") is True and backup_app.is_dir(), str(rollback))
+        ok("回滚：备份版本 = 更新前版本",
+           rollback.get("version") == installed_version
+           and plist_value(backup_app, "CFBundleShortVersionString") == installed_version,
+           str(rollback))
+        ok("回滚：备份目录签名有效",
+           run(["codesign", "--verify", "--deep", "--strict", str(backup_app)],
+               check=False).returncode == 0)
+        dry_restore = bridge_json("/update/rollback", {"dryRun": True}, timeout=120)
+        ok("回滚：dryRun 验签通过且不替换",
+           dry_restore.get("ok") is True
+           and dry_restore.get("version") == installed_version
+           and plist_value(old_app, "CFBundleShortVersionString") == NEW_VERSION,
+           str(dry_restore))
+
         # 7) adhoc 口径：运行中的是开发构建 → 只做完整性校验（重启后的新进程
         #    从偏好里读回上一次的口径）。
         after = update_state() or {}

@@ -8,6 +8,8 @@
 - **Now Playing + 媒体键（v0.9.7 件 ⑤-1）**：VideoPro 预览与本地媒体播放器播放时写入系统「正在播放」（标题/时长/进度/速率/播放状态），暂停保留元数据、媒体键与控制中心可继续播放/暂停/拖动进度；后开始的播放器接管，销毁或自然播完即清理。纯系统集成，不改音频引擎与导出。桥新增只读 `GET /diag/nowplaying` 供诊断与 E2E。
 - **从剪贴板粘贴为图层（v0.9.7 件 ⑥-1）**：ImagePro 工具栏新增「Paste Image as Layer」（⌘V）：读系统剪贴板的 PNG/TIFF/图片文件 → 新图层，按画布等比 fit 并居中（不放大），一步历史 “Paste Layer”；超 100MP 的位图在内存里自动降采样后再置入（不弹模态）。桥 `/image/edit` 新增 `paste` 动作（`path` / `base64` / 缺省读剪贴板三选一），与 UI 共用同一条会话方法。
 - **Markdown 大纲 / TOC（v0.9.7 件 ⑦-1）**：Markdown 工作台新增可折叠大纲（显示/隐藏持久化）：扫描 `#`～`######`，跳过代码围栏、去掉行内标记、同名锚点自动去重，点击跳到预览对应标题并高亮当前章节（滚动节流上报）；源码模式点击会自动切到分栏。预览 HTML 的标题现在带稳定 `id`（导出/打印不变）。桥新增 `POST /markdown/outline`（level/title/line/anchor）。
+- **更新回滚保险（v0.9.7 件 R2）**：自更新替换前把当前 `.app` 整包复制到 `<存储根>/updates/previous/Desire.app`（只留一份，记录版本/build/树哈希，复制后立即 `codesign --verify --deep --strict`；备份失败即中止更新）。设置 ▸ 系统新增「恢复上一版本」：显示备份版本与 build，确认后替换并重启，恢复前再次验签；不会自动回滚。桥 `GET /update` 回显 `rollback` 段，`POST /update/rollback` 支持 `dryRun` 只验签（更新 E2E 用）。
+
 
 
 

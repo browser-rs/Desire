@@ -134973,6 +134973,91 @@
           }
         }
       }
+    },
+    "Restore Previous Version":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"恢复上一版本"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"恢復上一版本"
+          }
+        }
+      }
+    },
+    "Restore and Relaunch":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"恢复并重启"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"恢復並重新啟動"
+          }
+        }
+      }
+    },
+    "kept from before the last update":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"上次更新前的备份"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"上次更新前的備份"
+          }
+        }
+      }
+    },
+    "Desire will replace the current build with v%@ and relaunch. You can update again later.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Desire 会用 v%@ 替换当前版本并重启。之后仍可再次更新。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Desire 會用 v%@ 取代目前版本並重新啟動。之後仍可再次更新。"
+          }
+        }
+      }
+    },
+    "Restore Previous Build?":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"恢复上一版本？"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"恢復上一版本？"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

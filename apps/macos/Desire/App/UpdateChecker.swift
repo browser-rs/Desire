@@ -30,6 +30,7 @@ final class UpdateChecker: NSObject, ObservableObject {
     private override init() {
         super.init()
         dismissedTag = AppPrefs.defaults.string(forKey: Self.dismissedTagKey)
+        refreshPreviousVersion()
     }
 
     @Published private(set) var latestTag: String?
@@ -62,6 +63,17 @@ final class UpdateChecker: NSObject, ObservableObject {
     @Published private(set) var estimatedBytes: Int64?
     /// 用户关掉过哪个标签的横幅（按标签记，换新版重新出现）。
     @Published private(set) var dismissedTag: String?
+    /// 上一版备份（v0.9.7 件 R2）：替换前整包复制，供「恢复上一版本」。
+    @Published private(set) var previousVersion: PreviousVersionInfo?
+    @Published private(set) var rollbackMessage: String?
+
+    struct PreviousVersionInfo: Equatable {
+        var version: String
+        var build: String
+        var appURL: URL
+        var createdAt: Date
+        var treeHash: String
+    }
 
     /// 有可用更新（横幅与设置行共用）。
     var hasUpdate: Bool {
@@ -267,12 +279,16 @@ final class UpdateChecker: NSObject, ObservableObject {
         try finishInstall(newApp: newApp, tmp: tmp)
     }
 
-    /// 替换前的公共收尾：验签 → 替换 → 重启。
+    /// 替换前的公共收尾：验签 → **备份上一版** → 替换 → 重启。
     private func finishInstall(newApp: URL, tmp: URL) throws {
         // 验签（v0.8.94）：SHA256 与 zip 同源，只能证明"下载没坏"；这一步证明
         // "是我们发的"——新包必须由正在运行的这个 app 的同一张证书签发。
         Self.log.info("update install: verifying code signature")
         try verifyUpdateSignature(at: newApp)
+
+        // 回滚保险（v0.9.7 件 R2）：替换前把当前 app 整包留一份。备份失败就
+        // 中止更新——没有退路的替换比"这次没装成"更糟。
+        try backupCurrentInstall()
 
         downloadProgress = 1
         installState = .installing
@@ -286,6 +302,129 @@ final class UpdateChecker: NSObject, ObservableObject {
         installState = .readyToRelaunch
         Self.relaunchReplacing(destination)
         AppDelegate.requestTerminate()
+    }
+
+    // MARK: - 回滚（v0.9.7 件 R2）
+
+    /// 读备份记录并校验（Info.plist 版本/build + 目录存在）。不算签名。
+    private func refreshPreviousVersion() {
+        let root = StorageRoot.directory
+        let appURL = UpdateRollbackCore.backupAppURL(root: root)
+        guard let data = try? Data(contentsOf: UpdateRollbackCore.recordURL(root: root)),
+              let record = try? UpdateRollbackCore.decode(data),
+              UpdateRollbackCore.validate(backupApp: appURL, record: record) else {
+            previousVersion = nil
+            return
+        }
+        previousVersion = PreviousVersionInfo(
+            version: record.version, build: record.build, appURL: appURL,
+            createdAt: record.createdAt, treeHash: record.treeHash)
+    }
+
+    /// 替换前整包复制当前 app 到 `<存储根>/updates/previous/`，验签后写记录。
+    private func backupCurrentInstall() throws {
+        let fm = FileManager.default
+        let root = StorageRoot.directory
+        let previous = UpdateRollbackCore.previousDirectory(root: root)
+        let destination = UpdateRollbackCore.backupAppURL(root: root)
+        do {
+            try fm.createDirectory(at: previous, withIntermediateDirectories: true)
+            if fm.fileExists(atPath: destination.path) {
+                try fm.removeItem(at: destination)
+            }
+            try fm.copyItem(at: Bundle.main.bundleURL, to: destination)
+        } catch {
+            throw UpdateRollbackCore.RollbackError.backupFailed(error.localizedDescription)
+        }
+        do {
+            try verifyCodeSignature(at: destination)
+        } catch {
+            try? fm.removeItem(at: destination)
+            throw UpdateRollbackCore.RollbackError.backupFailed(error.localizedDescription)
+        }
+        let info = Bundle(url: destination)?.infoDictionary
+        let record = UpdateRollbackCore.BackupRecord(
+            version: info?["CFBundleShortVersionString"] as? String
+                ?? UpdateVersion.installedVersion(),
+            build: info?["CFBundleVersion"] as? String
+                ?? (Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""),
+            createdAt: Date(),
+            sourcePath: Bundle.main.bundleURL.path,
+            treeHash: (try? UpdateRollbackCore.treeHash(of: destination)) ?? "")
+        do {
+            let data = try UpdateRollbackCore.encode(record)
+            try data.write(to: UpdateRollbackCore.recordURL(root: root), options: .atomic)
+        } catch {
+            throw UpdateRollbackCore.RollbackError.backupFailed(error.localizedDescription)
+        }
+        refreshPreviousVersion()
+        Self.log.info("update backup: kept v\(record.version, privacy: .public) at \(destination.path, privacy: .public)")
+    }
+
+    struct RollbackOutcome {
+        var ok: Bool
+        var message: String
+        var version: String?
+    }
+
+    /// 用户显式触发的「恢复上一版本」。`dryRun` 只验签/校验，不替换不重启
+    /// （桥 E2E 用）。恢复后当前版本不会自动再回滚。
+    func restorePreviousVersion(dryRun: Bool = false) async -> RollbackOutcome {
+        refreshPreviousVersion()
+        guard canSelfUpdate else {
+            rollbackMessage = "Move Desire to /Applications to enable restoring a previous version"
+            return RollbackOutcome(ok: false, message: rollbackMessage ?? "", version: nil)
+        }
+        guard let previous = previousVersion else {
+            let message = UpdateRollbackCore.RollbackError.noBackup.localizedDescription
+            rollbackMessage = message
+            return RollbackOutcome(ok: false, message: message, version: nil)
+        }
+        do {
+            try verifyUpdateSignature(at: previous.appURL)
+        } catch {
+            let message = "The previous version backup failed verification — \(error.localizedDescription)"
+            rollbackMessage = message
+            Self.log.error("rollback: verify failed — \(error.localizedDescription, privacy: .public)")
+            return RollbackOutcome(ok: false, message: message, version: previous.version)
+        }
+        if dryRun {
+            rollbackMessage = "Previous version v\(previous.version) is verified and ready to restore."
+            return RollbackOutcome(ok: true, message: rollbackMessage ?? "", version: previous.version)
+        }
+        do {
+            let tmp = try makeTempDirectory()
+            let staged = tmp.appendingPathComponent("Desire.app")
+            try FileManager.default.copyItem(at: previous.appURL, to: staged)
+            try verifyCodeSignature(at: staged)
+            installState = .installing
+            Self.log.fault("rollback: restoring v\(previous.version, privacy: .public)")
+            _ = try FileManager.default.replaceItemAt(Bundle.main.bundleURL, withItemAt: staged)
+            try? FileManager.default.removeItem(at: tmp)
+            installState = .readyToRelaunch
+            Self.relaunchReplacing(Bundle.main.bundleURL)
+            AppDelegate.requestTerminate()
+            return RollbackOutcome(ok: true, message: "Restoring v\(previous.version)…",
+                                   version: previous.version)
+        } catch {
+            installState = .idle
+            rollbackMessage = "Restore failed — \(error.localizedDescription)"
+            Self.log.error("rollback failed: \(error.localizedDescription, privacy: .public)")
+            return RollbackOutcome(ok: false, message: rollbackMessage ?? "", version: previous.version)
+        }
+    }
+
+    /// 桥 /update 的回滚段。
+    private func rollbackBridgeState() -> [String: Any] {
+        var state: [String: Any] = ["available": previousVersion != nil]
+        if let previous = previousVersion {
+            state["version"] = previous.version
+            state["build"] = previous.build
+            state["path"] = previous.appURL.path
+            state["treeHash"] = previous.treeHash
+        }
+        if let rollbackMessage { state["message"] = rollbackMessage }
+        return state
     }
 
     private func makeTempDirectory() throws -> URL {
@@ -350,6 +489,28 @@ final class UpdateChecker: NSObject, ObservableObject {
     /// 实测，A 对自己都过不了）。改成直接比对**叶子证书 DER 的 SHA-256**——
     /// 不依赖信任链，语义也更清楚。
     private func verifyUpdateSignature(at appURL: URL) throws {
+        try verifyCodeSignature(at: appURL)
+
+        // 2) 身份绑定。运行中的包是 adhoc（本机开发构建）时没有证书，无法绑定
+        //    身份，只留完整性校验并如实记下口径。
+        guard let running = try Self.signingIdentity(of: try Self.runningStaticCode()) else {
+            recordIdentityBinding("adhoc")
+            Self.log.info("update install: signature ok (no identity binding: running app is ad-hoc)")
+            return
+        }
+        recordIdentityBinding("cert")
+        let incoming = try Self.signingIdentity(of: try Self.staticCode(at: appURL))
+        guard let incoming else {
+            throw UpdateError.signature("updated app is not signed with a certificate")
+        }
+        guard incoming.identifier == running.identifier, incoming.leaf == running.leaf else {
+            throw UpdateError.signature("updated app was signed by a different identity")
+        }
+        Self.log.info("update install: signature ok (identity bound to \(running.identifier, privacy: .public))")
+    }
+
+    /// 完整性校验（嵌套代码 + 资源）。备份/恢复与更新共用。
+    private func verifyCodeSignature(at appURL: URL) throws {
         // 1) 完整性：嵌套代码 + 资源（CLI 的 --deep --strict 比 Sec API 的
         //    默认校验严；交叉签名错误在这里暴露）。
         var args = ["--verify", "--deep", "--strict"]
@@ -375,23 +536,6 @@ final class UpdateChecker: NSObject, ObservableObject {
                 .map(String.init) ?? ""
             throw UpdateError.signature(detail.isEmpty ? "signature check failed" : detail)
         }
-
-        // 2) 身份绑定。运行中的包是 adhoc（本机开发构建）时没有证书，无法绑定
-        //    身份，只留完整性校验并如实记下口径。
-        guard let running = try Self.signingIdentity(of: try Self.runningStaticCode()) else {
-            recordIdentityBinding("adhoc")
-            Self.log.info("update install: signature ok (no identity binding: running app is ad-hoc)")
-            return
-        }
-        recordIdentityBinding("cert")
-        let incoming = try Self.signingIdentity(of: try Self.staticCode(at: appURL))
-        guard let incoming else {
-            throw UpdateError.signature("updated app is not signed with a certificate")
-        }
-        guard incoming.identifier == running.identifier, incoming.leaf == running.leaf else {
-            throw UpdateError.signature("updated app was signed by a different identity")
-        }
-        Self.log.info("update install: signature ok (identity bound to \(running.identifier, privacy: .public))")
     }
 
     /// 签名身份：(bundle identifier, 叶子证书 DER 的 SHA-256)。没有证书返回 nil。
@@ -487,6 +631,7 @@ final class UpdateChecker: NSObject, ObservableObject {
         }
         if let estimatedBytes { state["estimatedBytes"] = estimatedBytes }
         if let dismissedTag { state["dismissedTag"] = dismissedTag }
+        state["rollback"] = rollbackBridgeState()
         switch installState {
         case .idle: state["installState"] = "idle"
         case .downloading: state["installState"] = "downloading"

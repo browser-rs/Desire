@@ -894,6 +894,7 @@ final class AutomationServer {
         ep("POST", "/update/dismiss", "Dismiss the update banner for the current tag (persisted across restarts, v0.8.95)", example: "-d '{}'")
         ep("POST", "/update/check", "Re-run the release check now (version-compared against the installed build)", example: "-d '{}'")
         ep("POST", "/update/install", "Self-update: check → download (arch-matched zip) → SHA256 → code-signature verify → replace bundle → relaunch (only when installed in /Applications, or update.allowAnyPath in tests)", example: "-d '{}'")
+        ep("POST", "/update/rollback", "Restore the previous version backup (created before the last update); dryRun=true verifies without replacing/relaunching", params: ["dryRun?:bool"], example: "-d '{\"dryRun\":true}'")
         ep("POST", "/agent/resume", "Re-run the trailing unanswered user prompt (mid-turn crash recovery)", example: "-d '{}'")
         ep("POST", "/agent/cancel", "Stop the running turn (same as Esc in the panel)", example: "-d '{}'")
         ep("GET", "/agent/prompt", "Pending user question (agent askUser / batch low-disk-space ask)", example: "…/agent/prompt")
@@ -5254,6 +5255,13 @@ case ("GET", "/agent/messages"):
             case ("POST", "/update/install"):
                 UpdateChecker.shared.startCheckThenInstall()
                 return try Self.json(["ok": true, "started": true])
+            case ("POST", "/update/rollback"):
+                let outcome = await UpdateChecker.shared.restorePreviousVersion(
+                    dryRun: body["dryRun"] as? Bool ?? false)
+                var payload: [String: Any] = ["ok": outcome.ok, "message": outcome.message]
+                if let version = outcome.version { payload["version"] = version }
+                payload["rollback"] = UpdateChecker.shared.bridgeState()["rollback"] ?? [:]
+                return try Self.json(payload)
             case ("GET", "/agent/actions"):
                 return try Self.json(Self.agentActions(
                     limit: Int(Self.string(query, "limit") ?? "") ?? 50))

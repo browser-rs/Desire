@@ -133,7 +133,7 @@
 | T4 | 第三方 Cookie 隔离实际未独立生效 | PARTIAL | `PrivacyModeStore.swift:100-113` 把 `onlyFromMainDocumentDomain` 降为 `.allow`，依赖 Tracking Protection 的 `block-cookies` 规则；后者默认关闭 | 用户勾了「阻止第三方 Cookie」但未真正隔离（隐私承诺与实现不一致） | **P0**（诚实性/安全） |
 | T5 | Web Push / 站点通知 | MISSING | `webpush/pushsubscription/pushmanager` 零命中；`SiteControlsView.swift:173` 明说 WebKit 不提供站点通知授权 | IM、日历、协作类 Web App 静默不提醒 | **P0/P1** |
 | T6 | Safe Browsing 开箱即用 | PARTIAL | 默认关闭；仅 PhishTank 且需用户自备 key；无恶意软件源 | 普通用户实际没有钓鱼/恶意站保护 | **P1** |
-| T7 | 迁移完整性 | PARTIAL | 书签/历史有 Safari/Chrome/Firefox 导入；密码仅 CSV 桥导入、无迁移向导；自动填充/支付卡无导入 | 换浏览器成本高 | **P1** |
+| T7 | 迁移完整性 | PARTIAL | 书签/历史有 Safari/Chrome/Firefox 导入；密码面板已支持 CSV/dpass 导入与加密导出；自动填充/支付卡无导入、无统一迁移入口 | 换浏览器仍有手工步骤 | **P2** |
 | T8 | 同步开箱即用 | PARTIAL | 8+ 域 E2E 加密同步齐全，但服务端自托管（`OPS-SYNC-DEPLOY.md`） | 普通用户无法「登录即同步」 | **P1**（产品决策） |
 | T9 | 移动端 / 跨平台 | MISSING | iOS 仅 Remote（零 WKWebView）；Windows/Linux 无工程 | 手机不能独立浏览；非 macOS 用户不可用 | **P1**（定位取舍） |
 | T10 | 语言覆盖 | PARTIAL | 仅 en / zh-Hans / zh-Hant；日语仅 65 条且未进闸门 | 非三语用户门槛 | P2 |
@@ -217,7 +217,7 @@
 
 | # | 缺口 | 状态 | 证据 / 说明 | 影响 | 优先级 |
 |---|---|---|---|---|---|
-| G1 | **应用关闭/休眠后不能继续执行** | MISSING | `launchd/SMAppService/LoginItem` 零命中；`scheduleTask` 明说 "while the app is open"；后台命令退出后标记 interrupted | 定时/监视/长任务必须 Desir 常开；与「常驻 AI 代理」差距最大 | **P0** |
+| G1 | **应用关闭/休眠后不能继续执行** | MISSING | `launchd/SMAppService/LoginItem` 零命中；`scheduleTask` 明说 "while the app is open"；后台命令退出后标记 interrupted | 定时/监视/长任务必须 Desire 常开；与「常驻 AI 代理」差距最大 | **P0** |
 | G2 | **Agent 记忆/会话不按浏览器档案隔离** | MISSING | `profileID` 在 Memory/ConversationStore 零命中；记忆固定 key `agent-memory`；会话全局加载 | 工作/个人档案共享 Agent 记忆与历史——多档案隐私缺口 | **P0** |
 | G3 | **出站邮件/消息发送** | MISSING | `MFMailCompose/sendMail/composeMail` 零命中；只能读 .eml/.msg、只能系统分享 | 「替我写并发送」闭环缺一半 | **P1** |
 | G4 | **结账/消费授权** | MISSING | 无 checkout/purchase/pay 工具；支付字段被敏感锁定；成本预算只管 token | 购物/订票只能半自动，缺金额确认/商户白名单/消费上限 | **P1** |

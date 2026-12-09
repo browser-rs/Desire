@@ -36,6 +36,8 @@ struct Conversation: Identifiable, Codable {
     var queuedMessages: [String]?
     /// 所属浏览器档案（v0.9.7 件 ②-1）：nil = Default；旧文件缺键安全。
     var profileID: UUID? = nil
+    /// 本会话附着的 Context Pack（v0.9.8 件 ③-1）：旧文件缺键 = 未附着。
+    var contextPackIDs: [UUID]? = nil
 }
 
 

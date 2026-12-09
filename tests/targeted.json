@@ -1100,6 +1100,18 @@
         }
       ]
     },
+    "context-packs": {
+      "what": "Context Packs（v0.9.8 件 ③-1）：标签捕获/自动附着/假模型注入/定任务注入/detach 移除",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/context-packs-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
     "image-paste": {
       "what": "ImagePro 粘贴为图层（v0.9.7 件 ⑥-1）：base64/path 两条路、fit 居中不放大、一步历史 Paste Layer、坏数据拒绝",
       "checks": [

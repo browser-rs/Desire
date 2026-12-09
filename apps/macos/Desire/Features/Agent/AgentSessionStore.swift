@@ -70,6 +70,8 @@ enum AgentQuickAction: CaseIterable {
 class AgentSessionStore: ObservableObject {
     @Published var messages: [AgentMessage] = []
     @Published var isProcessing = false
+    /// 本会话附着的 Context Pack（v0.9.8 件 ③-1）；随会话落盘。
+    @Published private(set) var attachedPackIDs: [UUID] = []
     /// 本回合提示注入污点（v0.9.7 件 ③-1）：页面/工具内容命中可疑指令模式后，
     /// 危险/出站动作即使 fullAccess 也强制再确认一次；面板顶部显示警告。
     @Published private(set) var injectionWarning: String?
@@ -308,6 +310,24 @@ class AgentSessionStore: ObservableObject {
 
     /// 当前会话所属浏览器档案（v0.9.7 件 ②-1）：nil = Default。
     var profileID: UUID? { boundTabManager?.profileID }
+
+    // MARK: - Context Packs（v0.9.8 件 ③-1）
+
+    func attachPack(_ id: UUID) {
+        guard ContextPackStore.shared.pack(id: id, for: profileID) != nil,
+              !attachedPackIDs.contains(id) else { return }
+        attachedPackIDs.append(id)
+    }
+
+    func detachPack(_ id: UUID) {
+        attachedPackIDs.removeAll { $0 == id }
+    }
+
+    /// 当前档案可见的附着包（UI chip / 提示词共用）。
+    var attachedPacks: [ContextPack] {
+        let visible = ContextPackStore.shared.packs(for: profileID)
+        return attachedPackIDs.compactMap { id in visible.first { $0.id == id } }
+    }
     /// 所属窗口标题（configure 时快照；窗口标题随活动标签变——每次回合
     /// 开始由 promptBuilder 取最新值经 updateWindowTitle 刷新）。
     private(set) var windowTitle: String?
@@ -1925,6 +1945,7 @@ class AgentSessionStore: ObservableObject {
         messages.removeAll()
         conversationId = nil
         conversationTitle = nil
+        attachedPackIDs = []
         conversationProfileID = profileID
         conversationProfileResolved = true
         activeDirective = nil
@@ -2014,6 +2035,7 @@ class AgentSessionStore: ObservableObject {
         conversationId = conv.id
         conversationProfileID = conv.profileID
         conversationProfileResolved = true
+        attachedPackIDs = conv.contextPackIDs ?? []
         conversationTitle = conv.title
         activeDirective = conv.directive
         inputHistory = conv.inputHistory ?? []   // 每个对话记自己的输入历史
@@ -2177,7 +2199,7 @@ class AgentSessionStore: ObservableObject {
             conversationProfileID = profileID
             conversationProfileResolved = true
         }
-        let conv = Conversation(id: id, title: title, createdAt: createdAt, updatedAt: Date(), messages: persistedMessages, inputHistory: inputHistory, planSteps: planSteps.isEmpty ? nil : planSteps, turnActive: turnCheckpointActive, budgetStopLevel: budgetStopLevel, pendingApproval: activeApprovalSnapshot, queuedMessages: queuedMessages.isEmpty ? nil : queuedMessages.map(\.text), profileID: conversationProfileID)
+        let conv = Conversation(id: id, title: title, createdAt: createdAt, updatedAt: Date(), messages: persistedMessages, inputHistory: inputHistory, planSteps: planSteps.isEmpty ? nil : planSteps, turnActive: turnCheckpointActive, budgetStopLevel: budgetStopLevel, pendingApproval: activeApprovalSnapshot, queuedMessages: queuedMessages.isEmpty ? nil : queuedMessages.map(\.text), profileID: conversationProfileID, contextPackIDs: attachedPackIDs.isEmpty ? nil : attachedPackIDs)
         conversationStore.save(conv)
     }
 
@@ -2449,6 +2471,8 @@ class AgentSessionStore: ObservableObject {
         // Mac 系统上下文（v0.9.8 件 ②-1）：只读缓存；过期时后台刷新，不阻塞回合。
         MacContextStore.shared.requestRefreshIfNeeded()
         let systemContext = MacContextStore.shared.promptBlock
+        let contextPacksBlock = ContextPackStore.shared.promptBlock(
+            ids: attachedPackIDs, profileID: profileID)
         let composed = AgentPromptBuilder.compose(.init(
             identity: identity,
             agentName: effectiveAgentName,
@@ -2467,6 +2491,7 @@ class AgentSessionStore: ObservableObject {
             ffmpegPath: FFmpegExporter.locate()?.path,
             pageContext: pageContext,
             systemContext: systemContext,
+            contextPacks: contextPacksBlock,
             currentBook: EbookReaderSession.shared.promptSummary,
             ownSessionID: registryID
         ))

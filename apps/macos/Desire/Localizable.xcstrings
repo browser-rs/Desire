@@ -135937,6 +135937,125 @@
           }
         }
       }
+    },
+    "No saved packs":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"还没有保存的上下文包"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"還沒有儲存的內容包"
+          }
+        }
+      }
+    },
+    "Save Open Tabs as Pack…":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"把打开的标签存为上下文包…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"把開啟的分頁存為內容包…"
+          }
+        }
+      }
+    },
+    "Context Packs":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"上下文包"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"內容包"
+          }
+        }
+      }
+    },
+    "Attach saved tabs/files to this conversation":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"把保存的标签/文件附着到本会话"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"把儲存的分頁/檔案附著到本對話"
+          }
+        }
+      }
+    },
+    "Detach":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"取消附着"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"取消附著"
+          }
+        }
+      }
+    },
+    "Name Context Pack":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"命名上下文包"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"命名內容包"
+          }
+        }
+      }
+    },
+    "The current conversation will attach the captured tabs.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"当前会话会自动附着刚捕获的标签。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"目前對話會自動附著剛擷取的分頁。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

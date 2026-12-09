@@ -72,6 +72,10 @@ struct AgentPanel: View {
     /// 它们是动作不是导航）。浏览器内嵌面板不受影响（默认 false）。
     var hidesHeaderNavigation: Bool = false
     @ObservedObject private var memory = AgentMemoryStore.shared
+    /// Context Packs（v0.9.8 件 ③-1）。
+    @ObservedObject private var contextPacks = ContextPackStore.shared
+    @State private var showPackNamePrompt = false
+    @State private var packNameDraft = ""
     /// Image attachments (JPEG data URIs) awaiting the next send.
     @State private var pendingImages: [String] = []
     /// 编辑重发（v0.8.31）：正在编辑的用户消息 id（nil = 非编辑态）。
@@ -620,6 +624,7 @@ struct AgentPanel: View {
             }
 
             sessionDirectiveBar
+            contextPackBar
             AgentInputBar(
                 text: $inputText,
                 isProcessing: store.isProcessing,
@@ -787,6 +792,87 @@ struct AgentPanel: View {
     /// 会话级临时指令条（输入框上方）：活跃时显示，点文案编辑、✕ 清除。
     @State private var directiveEditing = false
     @State private var directiveDraft = ""
+
+    private var contextPackBar: some View {
+        HStack(spacing: 6) {
+            Menu {
+                let visible = contextPacks.packs(for: store.profileID)
+                if visible.isEmpty {
+                    Text(String(localized: "No saved packs"))
+                } else {
+                    ForEach(visible) { pack in
+                        Button {
+                            if store.attachedPackIDs.contains(pack.id) {
+                                store.detachPack(pack.id)
+                            } else {
+                                store.attachPack(pack.id)
+                            }
+                        } label: {
+                            Label(pack.name,
+                                  systemImage: store.attachedPackIDs.contains(pack.id)
+                                    ? "checkmark.circle.fill" : "circle")
+                        }
+                    }
+                }
+                Divider()
+                Button(String(localized: "Save Open Tabs as Pack…")) {
+                    packNameDraft = String(localized: "Context") + " " + Date()
+                        .formatted(date: .abbreviated, time: .shortened)
+                    showPackNamePrompt = true
+                }
+            } label: {
+                Label(String(localized: "Context Packs"), systemImage: "shippingbox")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help(String(localized: "Attach saved tabs/files to this conversation"))
+
+            ForEach(store.attachedPacks) { pack in
+                HStack(spacing: 3) {
+                    Image(systemName: "shippingbox.fill")
+                        .font(.system(size: 8.5))
+                    Text(pack.name)
+                        .font(.system(size: 10))
+                        .lineLimit(1)
+                    Button {
+                        store.detachPack(pack.id)
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 9))
+                    }
+                    .buttonStyle(.plain)
+                    .help(String(localized: "Detach"))
+                }
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(Capsule().fill(appAccent.opacity(0.12)))
+                .foregroundStyle(appAccent)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 3)
+        .alert(String(localized: "Name Context Pack"), isPresented: $showPackNamePrompt) {
+            TextField(String(localized: "Name"), text: $packNameDraft)
+            Button(String(localized: "Save")) { captureOpenTabsAsPack() }
+            Button(String(localized: "Cancel"), role: .cancel) {}
+        } message: {
+            Text(String(localized: "The current conversation will attach the captured tabs."))
+        }
+    }
+
+    private func captureOpenTabsAsPack() {
+        guard let tabs = store.boundTabManager?.tabs, !tabs.isEmpty else { return }
+        let name = packNameDraft
+        Task { @MainActor in
+            if let pack = await ContextPackStore.shared.captureTabs(
+                tabs, name: name, profileID: store.profileID) {
+                store.attachPack(pack.id)
+            }
+        }
+    }
 
     @ViewBuilder
     private var sessionDirectiveBar: some View {

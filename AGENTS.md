@@ -2900,3 +2900,12 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   系统指令。桥 `/context/system` 的 DEBUG `seed` 用于 E2E；快照数组用
   `decodeIfPresent`（旧/缺键安全）。E2E：`bash tests/run-targeted.sh mac-context`
   （7 项）。
+- **Context Packs 按档案复用（③-1）**：`ContextPack` 只存捕获时的标题/来源/
+  ≤4k 摘录，**不存整页快照**；`ContextPackCore` 做可见性（复用
+  `MemoryProfileCore`）、条目/总量截断与注入扫描，`ContextPackStore` 只负责
+  WebKit/文件捕获。会话 `contextPackIDs` 与任务 `contextPackIDs` 都是 Optional
+  （旧文件缺键安全）；会话提示词走 `<context_packs>`，任务在 `effectivePrompt`
+  开头拼同一块（会进 RunRecord.prompt，属本地记录）。捕获标签时**跳过空
+  urlString 的新标签**，且背景标签要等页面可读（E2E 用 `/switch-tab` + `/execute`
+  等 `readyState`，否则 innerText 可能是空）。E2E：`bash tests/run-targeted.sh
+  context-packs`（11 项，含捕获/附着/注入/detach/任务/档案隔离）。

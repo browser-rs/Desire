@@ -905,6 +905,11 @@ final class AutomationServer {
         ep("POST", "/context/system/config", "Enable/disable Mac context and per-source switches (calendar/reminders/notes/mail)", params: ["enabled?:bool", "calendar?:bool", "reminders?:bool", "notes?:bool", "mail?:bool"], example: #"-d '{"enabled":true}'"#)
         ep("POST", "/context/system/refresh", "Force a Mac context refresh now (cached snapshot is what the next agent turn sees)", example: "-d '{}'")
         ep("POST", "/context/system/seed", "DEBUG-only: inject a fake Mac context snapshot for E2E", params: ["snapshot:object"], example: #"-d '{"snapshot":{"capturedAt":0,"notes":[{"title":"n"}]}}'"#)
+        ep("GET", "/context/packs", "Context Packs visible to the live session (name/items + attached ids)", example: "…/context/packs")
+        ep("POST", "/context/packs", "Create a Context Pack from explicit items (kind/title/source/excerpt); profile follows the live session", params: ["name:string", "items:array"], example: #"-d '{"name":"Research","items":[{"kind":"text","title":"Note","source":"","excerpt":"..."}]}'"#)
+        ep("POST", "/context/packs/capture", "Capture the current window's tabs into a Context Pack (optional tabIDs subset) and attach it", params: ["name:string", "tabIDs?:array"], example: #"-d '{"name":"Research"}'"#)
+        ep("POST", "/context/packs/attach", "Attach/detach a Context Pack to the live conversation (or a target window)", params: ["id:uuid", "attached?:bool", "window?:uuid"], example: #"-d '{"id":"…","attached":true}'"#)
+        ep("POST", "/context/packs/remove", "Delete a Context Pack", params: ["id:uuid"], example: #"-d '{"id":"…"}'"#)
         ep("GET", "/agent/tasks", "Scheduled agent tasks", example: "…/agent/tasks")
         ep("GET", "/agent/tasks/calendar", "Upcoming scheduled runs per task (from/to ISO-8601, default now..+7d)", params: ["from?:ISO-8601", "to?:ISO-8601", "count?:int (max 20)"], example: "…/agent/tasks/calendar")
         ep("POST", "/agent/handoff", "Hand the current delivery session's conversation to another window (target takes over; source returns to a fresh conversation)", params: ["window:string (live session id from GET /agent/windows)"], example: #"-d '{"window":"…"}'"#)
@@ -5753,7 +5758,8 @@ case ("GET", "/agent/messages"):
                     window: Self.string(body, "window"),
                     jobTemplate: Self.string(body, "jobTemplate"),
                     builtin: Self.string(body, "builtin"),
-                    dailyTokenBudget: body["dailyTokenBudget"] as? Int
+                    dailyTokenBudget: body["dailyTokenBudget"] as? Int,
+                    contextPackIDs: body["contextPackIDs"] as? [String]
                 ))
             case ("POST", "/agent/tasks/remove"):
                 return try Self.json(Self.removeAgentTask(name: Self.string(body, "name") ?? ""))
@@ -5823,6 +5829,85 @@ case ("GET", "/agent/messages"):
                 #else
                 return try Self.json(["error": "seed is debug-only"])
                 #endif
+            case ("GET", "/context/packs"):
+                let session = Self.resolveSession(Self.string(query, "window"))
+                let profileID = session?.profileID
+                let packs = ContextPackStore.shared.packs(for: profileID).map { pack -> [String: Any] in
+                    [
+                        "id": pack.id.uuidString,
+                        "name": pack.name,
+                        "profileID": pack.profileID?.uuidString ?? "",
+                        "updatedAt": pack.updatedAt.timeIntervalSince1970,
+                        "items": pack.items.map {
+                            ["kind": $0.kind.rawValue, "title": $0.title,
+                             "source": $0.source, "excerpt": $0.excerpt]
+                        },
+                    ]
+                }
+                return try Self.json([
+                    "ok": true,
+                    "packs": packs,
+                    "attached": session?.attachedPackIDs.map { $0.uuidString } ?? [],
+                ])
+            case ("POST", "/context/packs"):
+                let session = Self.resolveSession(Self.string(body, "window"))
+                guard let name = Self.string(body, "name"), !name.isEmpty,
+                      let rawItems = body["items"] as? [[String: Any]] else {
+                    return try Self.json(["error": "name and items required"])
+                }
+                let items: [ContextPack.Item] = rawItems.compactMap { row in
+                    guard let title = row["title"] as? String else { return nil }
+                    let kind = ContextPack.Kind(rawValue: row["kind"] as? String ?? "text") ?? .text
+                    return ContextPack.Item(
+                        kind: kind, title: title,
+                        source: row["source"] as? String ?? "",
+                        excerpt: row["excerpt"] as? String ?? "")
+                }
+                guard let pack = ContextPackStore.shared.create(
+                    name: name, items: items, profileID: session?.profileID) else {
+                    return try Self.json(["error": "invalid pack"])
+                }
+                return try Self.json(["ok": true, "id": pack.id.uuidString,
+                                      "name": pack.name, "items": pack.items.count])
+            case ("POST", "/context/packs/capture"):
+                let session = Self.resolveSession(Self.string(body, "window"))
+                guard let name = Self.string(body, "name"), !name.isEmpty,
+                      let tabManager = session?.boundTabManager
+                        ?? TabSessionCoordinator.shared.activeTabManager else {
+                    return try Self.json(["error": "name and a live tab manager required"])
+                }
+                let wanted = Set((body["tabIDs"] as? [String] ?? []).compactMap { UUID(uuidString: $0) })
+                let tabs = wanted.isEmpty ? tabManager.tabs : tabManager.tabs.filter { wanted.contains($0.id) }
+                guard !tabs.isEmpty else { return try Self.json(["error": "no tabs to capture"]) }
+                let pack = await ContextPackStore.shared.captureTabs(
+                    tabs, name: name, profileID: session?.profileID)
+                if let pack { session?.attachPack(pack.id) }
+                return try Self.json(["ok": pack != nil,
+                                      "id": pack?.id.uuidString ?? "",
+                                      "name": pack?.name ?? "",
+                                      "items": pack?.items.count ?? 0])
+            case ("POST", "/context/packs/attach"):
+                let session = Self.resolveSession(Self.string(body, "window"))
+                guard let id = UUID(uuidString: Self.string(body, "id") ?? "") else {
+                    return try Self.json(["error": "invalid id"])
+                }
+                let attached = body["attached"] as? Bool ?? true
+                if attached {
+                    guard ContextPackStore.shared.pack(id: id, for: session?.profileID) != nil else {
+                        return try Self.json(["error": "pack not found for this profile"])
+                    }
+                    session?.attachPack(id)
+                } else {
+                    session?.detachPack(id)
+                }
+                return try Self.json(["ok": true,
+                                      "attached": session?.attachedPackIDs.map { $0.uuidString } ?? []])
+            case ("POST", "/context/packs/remove"):
+                guard let id = UUID(uuidString: Self.string(body, "id") ?? "") else {
+                    return try Self.json(["error": "invalid id"])
+                }
+                ContextPackStore.shared.remove(id: id)
+                return try Self.json(["ok": true])
             case ("GET", "/memory"):
                 return try Self.json(Self.memorySnapshot())
             case ("GET", "/memory/site"):
@@ -14036,7 +14121,7 @@ case ("GET", "/agent/messages"):
         return ["tasks": tasks, "runs": runs]
     }
 
-    private static func createAgentTask(name: String, prompt: String, minutes: Int?, hour: Int?, minute: Int?, weekday: Int?, lastFiredAt: String?, retries: Int?, window: String?, jobTemplate: String? = nil, builtin: String? = nil, dailyTokenBudget: Int? = nil) throws -> [String: Any] {
+    private static func createAgentTask(name: String, prompt: String, minutes: Int?, hour: Int?, minute: Int?, weekday: Int?, lastFiredAt: String?, retries: Int?, window: String?, jobTemplate: String? = nil, builtin: String? = nil, dailyTokenBudget: Int? = nil, contextPackIDs: [String]? = nil) throws -> [String: Any] {
         let recurrence: AgentScheduler.ScheduledTask.Recurrence
         if let minutes {
             recurrence = .everyMinutes(minutes)
@@ -14100,6 +14185,10 @@ case ("GET", "/agent/messages"):
         }
         if let dailyTokenBudget {
             AgentScheduler.shared.setDailyTokenBudget(dailyTokenBudget, for: task.id)
+        }
+        if let contextPackIDs {
+            AgentScheduler.shared.setContextPacks(
+                contextPackIDs.compactMap { UUID(uuidString: $0) }, for: task.id)
         }
         var payload: [String: Any] = ["ok": true, "name": name]
         if let targetID { payload["target"] = targetID.uuidString }

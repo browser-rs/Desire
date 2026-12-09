@@ -61,6 +61,8 @@ final class AgentScheduler: ObservableObject {
         /// 工作追溯登录态。nil = Default（旧文件缺键）。
         var profileID: UUID? = nil
         var containerID: UUID? = nil
+        /// 运行前附着的 Context Pack（v0.9.8 件 ③-1）；nil = 无。旧文件缺键安全。
+        var contextPackIDs: [UUID]? = nil
 
         var recurrenceText: String {
             switch recurrence {
@@ -765,6 +767,13 @@ final class AgentScheduler: ObservableObject {
         }
     }
 
+    /// 设置任务附着的 Context Pack（v0.9.8 件 ③-1）。
+    func setContextPacks(_ ids: [UUID], for id: UUID) {
+        guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
+        tasks[index].contextPackIDs = ids.isEmpty ? nil : ids
+        save()
+    }
+
     private func updateRun(id: UUID, mutate: (inout RunRecord) -> Void) {
         guard let idx = runs.firstIndex(where: { $0.id == id }) else { return }
         mutate(&runs[idx])
@@ -859,7 +868,13 @@ final class AgentScheduler: ObservableObject {
                          chainPreviousOutput: String? = nil,
                          catchUp: Bool = false, scheduledFor: Date? = nil) {
         let taskIndex = tasks.firstIndex(where: { $0.id == task.id })
-        let effectivePrompt = promptOverride ?? task.prompt
+        let basePrompt = promptOverride ?? task.prompt
+        let packsBlock = ContextPackStore.shared.promptBlock(
+            ids: task.contextPackIDs ?? [], profileID: task.profileID)
+        let effectivePrompt = [packsBlock, basePrompt]
+            .compactMap { $0 }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n\n")
         // 每日 token 预算（v0.9.1 件 2）：只约束真正花模型 token 的 prompt
         // 投递；内置流水线/命令模板不适用。到量跳过并只提示一次。
         if task.builtin == nil, task.jobTemplate == nil,

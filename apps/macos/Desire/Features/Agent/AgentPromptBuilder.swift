@@ -47,6 +47,9 @@ enum AgentPromptBuilder {
         /// 本机 Mac 上下文（v0.9.8 件 ②-1）：日历/提醒/笔记/收件箱摘要；
         /// 由 `MacContextStore` 缓存生成，空 = 不注入。
         var systemContext: String? = nil
+        /// 附着的 Context Packs（v0.9.8 件 ③-1）：已格式化的
+        /// `<context_packs>` 块；空 = 不注入。
+        var contextPacks: String? = nil
         /// 当前阅读中的电子书（v0.8.35）：书名/作者/章节/进度/书 id。
         var currentBook: String? = nil
         /// 本会话在 AgentScheduler 注册表中的 id（多窗口 Agent 的窗口清单
@@ -212,6 +215,9 @@ enum AgentPromptBuilder {
         // turn_scope 之前——不能进稳定缓存前缀。
         if let system = input.systemContext, !system.isEmpty {
             sections.append(system)
+        }
+        if let packs = input.contextPacks, !packs.isEmpty {
+            sections.append(packs)
         }
 
         // 本轮工具子集说明（v0.8.76 按任务精简工具）：**必须排在 system 末尾**。

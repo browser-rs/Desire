@@ -4,7 +4,8 @@
 > （`66ae7c73`）；批 B 完成：④-1 常驻执行 v1（`19aaac50`）、④-2 长任务恢复
 > （`3f4a67fd`）；批 C 完成：①-1 站点通知桥（`8bd73ec7`，18 项 harness、
 > notifications E2E 17/17）；批 D 进行中：⑤-1 字幕样式整轨（`c5f5d3f1`，
-> subtitles_style 12/12）。基线：v0.9.7 已发版——tag `v0.9.7` → `a57d6be7`，构建 **648**，
+> subtitles_style 12/12）、⑥-1 文字样式预设（`90883000`，text E2E 10/10）。
+> 基线：v0.9.7 已发版——tag `v0.9.7` → `a57d6be7`，构建 **648**，
 > 云端 run [48270953951](https://github.com/browser-rs/Desire/actions/runs/48270953951)
 > 四作业全绿；四个资产 SHA-256 核对通过（差量 arm64 7.05MB / x86_64 7.89MB）。
 > 分支 `feat/v0.9.8`（从 `main` 切出，已并入 v0.9.7 发版记录）。

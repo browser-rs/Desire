@@ -2890,6 +2890,14 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
 
 ## v0.9.8 增补（2026-12-09）
 
+- **ImagePro 文字预设只存样式（⑥-1）**：`ImageTextPreset` 不含文字/锚点/图层
+  id/路径附着；`ImageTextPresetCore.make/applying` 只碰样式字段，`applyTextPreset`
+  总是先更新会话默认（下一段文字），再按显式 `layer` 或当前活动文字层改写
+  （`updateTextLayer` = 一步 undo）。`textstyle` 是**独立动作**，不要和既有
+  `action=preset`（调色预设）混用；`state.layers[].textStyle` 是新加的只读摘要。
+  保存同名会覆盖并保留 id，空名字拒绝。E2E：
+  `python3 tests/imagepro-e2e.py --section text --allow-inactive`（10 项，含保存/
+  应用/一步 undo/成为下一段默认/删除）。
 - **字幕整轨样式只走纯逻辑、只清动画（⑤-1）**：`VideoSubtitleStyleCore` 接收
   `TimelineCore.Project`，只对传入的 **text 轨**生效，复制源字幕的 `TitleStyle`
   （nil 视为 `.legacy`）到该轨所有 `text != nil` 的片段，并清 `animation`；文字/

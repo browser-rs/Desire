@@ -2890,6 +2890,21 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
 
 ## v0.9.8 增补（2026-12-09）
 
+- **站点通知是“运行期页面桥”，不是 Web Push（①-1）**：`UserScripts/web-notifications.js`
+  在 **page world、documentStart、仅主框架**替换 `window.Notification`
+  （`permission/requestPermission/new Notification/close`），并 patch 页面上下文里的
+  `ServiceWorkerRegistration.prototype.showNotification`；**`PushManager` 不动**。
+  WKWebView 没有公开的通知权限/Web Push API，SW 不在页面上下文时没有投递路径——
+  不要在文档/UI 里承诺关掉 Desire 还能收推送。宿主 `WebNotificationBridge` 按
+  `PermissionType.notifications`（三态）与总开关 `webNotificationsEnabled` 判定；
+  `WebNotificationCore` 是 Foundation-only（harness 10 项）：每分钟 5 条/站点、
+  tag 替换、点击 tabID 优先→URL→新开。`new Notification` 只记 title/body/tag/url，
+  50 条 recent 在内存；封闭/`--automation` 实例只记录、不排系统通知，没预置规则时
+  `requestPermission` 直接 denied（否则 E2E 会挂在无人点的 sheet 上）。点击经
+  `NotificationRouter` 的 `WEB_NOTIFICATION` 分支切标签并回注
+  `window.__desireNotifyClick(id)`。**注意**：既有 `/notifications/test` 是主动通知
+  分级闸，站点通知的测试投递是 `/notifications/site/test`；`/notifications/clear`
+  会连同限流窗口一起清。E2E：`bash tests/run-targeted.sh notifications`（17 项）。
 - **Mac 上下文只读、缓存、不阻塞回合（②-1）**：`MacContextCore` 只做格式化/
   截断/注入扫描；`MacContextStore` 只读本机、5 分钟缓存、后台刷新，提示词构建
   绝不 await EventKit/AppleScript。EventKit 未授权**不弹窗**（返回 nil）；Notes/

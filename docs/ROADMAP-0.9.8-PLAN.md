@@ -2,7 +2,8 @@
 
 > **状态**：**实施中**。批 A 完成：②-1 Mac 上下文（`9c2a4743`）、③-1 Context Packs
 > （`66ae7c73`）；批 B 完成：④-1 常驻执行 v1（`19aaac50`）、④-2 长任务恢复
-> （`3f4a67fd`）。基线：v0.9.7 已发版——tag `v0.9.7` → `a57d6be7`，构建 **648**，
+> （`3f4a67fd`）；批 C 完成：①-1 站点通知桥（`8bd73ec7`，18 项 harness、
+> notifications E2E 17/17）。基线：v0.9.7 已发版——tag `v0.9.7` → `a57d6be7`，构建 **648**，
 > 云端 run [48270953951](https://github.com/browser-rs/Desire/actions/runs/48270953951)
 > 四作业全绿；四个资产 SHA-256 核对通过（差量 arm64 7.05MB / x86_64 7.89MB）。
 > 分支 `feat/v0.9.8`（从 `main` 切出，已并入 v0.9.7 发版记录）。
@@ -92,7 +93,8 @@
   限流；tag 相同的通知替换旧通知；点击经 `NotificationRouter` 定位 tab（tab 已关
   则按 URL 新开）。保存最近 50 条投递记录（内存）供 `/notifications/recent` 诊断。
 - 桥：`GET/POST /notifications/site {host, decision}`、`GET /notifications/recent`、
-  `POST /notifications/clear`、`POST /notifications/test {host,title,body}`（DEBUG）。
+  `POST /notifications/clear`、`POST /notifications/site/test {host,title,body}`（DEBUG；
+  既有 `/notifications/test` 属主动通知，不复用）。
 - UI：站点控制通知三态；设置 ▸ 隐私的权限矩阵列出各站点通知规则并可清除；
   设置 ▸ 通知总开关（关闭 = 一律拒绝并回注 denied）。
 

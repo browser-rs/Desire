@@ -209,6 +209,22 @@ struct AgentPanel: View {
                 onNewChat: { store.clear() }
             )
 
+            if let warning = store.injectionWarning {
+                HStack(alignment: .top, spacing: 6) {
+                    Image(systemName: "exclamationmark.shield")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.orange)
+                    Text(warning)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
+                .background(Color.orange.opacity(0.10))
+            }
+
             if distillRunning {
                 HStack(spacing: 6) {
                     ProgressView()

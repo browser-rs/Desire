@@ -160,6 +160,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/FormFillPreviewCore.swift
   apps/macos/Desire/Features/Agent/FormFillMemoryCore.swift
   apps/macos/Desire/Features/Agent/CostBudgetCore.swift
+  apps/macos/Desire/Features/Agent/InjectionGuardCore.swift
   apps/macos/Desire/Features/PrivacyMode/CookiePolicyCore.swift
   apps/macos/Desire/Features/Sync/SyncPromotion.swift
   apps/macos/Desire/Features/AddressBar/InlineCalculator.swift

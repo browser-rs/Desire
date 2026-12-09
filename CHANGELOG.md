@@ -2,6 +2,8 @@
 ### Added
 
 - **Agent 记忆/会话按浏览器档案隔离（v0.9.7 件 ②-1）**：记忆事实、会话摘要与会话记录新增 Optional `profileID`（nil = Default，旧数据自动归 Default）；prompt 注入、`recallMemory`、`remember` 与记忆面板只读写当前档案，会话历史默认只看当前档案、可切「全部浏览器档案」。站点控制新增「Remember This Site」开关（归一化 host，关闭后该站的 scoped 事实不再注入/召回）。桥新增 `GET/POST /memory/site`，`/memory` 与 `/conversations` 回显 `profileID`。
+- **页面内容注入污点与敏感动作确认（v0.9.7 件 ③-1）**：页面/站点内容一律视为不可信数据——`getPageText`、`readTab`、`executeJS`、`pageExtract` 等工具结果标记 `provenance=untrustedPage`；回合内对页面文本做保守的指令模式扫描（“忽略以上指令”、外发文件/数据、转账、删除文件、`rm -rf`、`curl | sh` 等），命中后 Agent 面板显示橙色提示条，且危险/出站动作（`runCommand`、`fillLogin`、`composeEmail`、`pageAction` 及 danger 级工具）即使完全访问也要再确认一次。桥 `/agent/messages` 回显 `provenance`、`injectionTainted`、`injectionWarning` 与 `toolName`；新增 `tests/injection-guard-e2e.py`。
+
 
 ### Changed
 

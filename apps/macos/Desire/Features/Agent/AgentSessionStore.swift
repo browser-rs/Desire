@@ -70,6 +70,11 @@ enum AgentQuickAction: CaseIterable {
 class AgentSessionStore: ObservableObject {
     @Published var messages: [AgentMessage] = []
     @Published var isProcessing = false
+    /// 本回合提示注入污点（v0.9.7 件 ③-1）：页面/工具内容命中可疑指令模式后，
+    /// 危险/出站动作即使 fullAccess 也强制再确认一次；面板顶部显示警告。
+    @Published private(set) var injectionWarning: String?
+    private var injectionHits: [InjectionGuardCore.Hit] = []
+    var injectionTainted: Bool { !injectionHits.isEmpty }
     /// 当前会话的档案归属（v0.9.7 件 ②-1）：创建/加载时定下，切档案不搬历史。
     private var conversationProfileID: UUID? = nil
     private var conversationProfileResolved = false
@@ -2438,6 +2443,9 @@ class AgentSessionStore: ObservableObject {
         }
         injectedFactIDs = statics.injectedFactIDs
         let pageContext = await fetchCompactPageContext()
+        if let pageContext, !pageContext.isEmpty {
+            registerInjectionHits(InjectionGuardCore.scan(pageContext))
+        }
         let composed = AgentPromptBuilder.compose(.init(
             identity: identity,
             agentName: effectiveAgentName,
@@ -2844,6 +2852,8 @@ class AgentSessionStore: ObservableObject {
         // `0..<20` iteration cap. The soft limit (`maxIterations`) prevents
         // runaway execution while allowing genuinely long multi-step tasks.
         var iterations = 0
+        injectionHits = []
+        injectionWarning = nil
         // 写入回滚（v0.8.10）：本回合的 Agent 写入记成一组，收尾关闭。
         AgentWriteUndoRecorder.shared.beginGroup(conversationID: conversationId)
         defer { AgentWriteUndoRecorder.shared.endGroup() }
@@ -3767,6 +3777,9 @@ class AgentSessionStore: ObservableObject {
         task: String, maxSteps: Int, webView: WKWebView?, progressID: UUID
     ) async -> String {
         let pageContext = await fetchCompactPageContext()
+        if let pageContext, !pageContext.isEmpty {
+            registerInjectionHits(InjectionGuardCore.scan(pageContext))
+        }
         let composed = AgentPromptBuilder.compose(.init(
             identity: Self.subagentIdentity,
             agentName: preference.agentName.isEmpty ? nil : preference.agentName,
@@ -4547,9 +4560,10 @@ class AgentSessionStore: ObservableObject {
                 promptTokens: subUsage.isEmpty ? nil : subUsage.promptTokens,
                 completionTokens: subUsage.isEmpty ? nil : subUsage.completionTokens)
             message.imageDataURIs = parsed.images
+            annotateToolProvenance(&message, toolName: toolName, text: parsed.text)
             return message
         }
-        return AgentMessage(
+        var message = AgentMessage(
             role: .tool,
             content: SecretRedactor.redact(result, knownKeys: preference.secretsForRedaction()),
             toolCallId: callID,
@@ -4557,6 +4571,16 @@ class AgentSessionStore: ObservableObject {
             toolDurationMs: durationMs,
             promptTokens: subUsage.isEmpty ? nil : subUsage.promptTokens,
             completionTokens: subUsage.isEmpty ? nil : subUsage.completionTokens)
+        annotateToolProvenance(&message, toolName: toolName, text: message.content ?? "")
+        return message
+    }
+
+    /// 页面/站点工具的结果打上 untrustedPage 来源，并扫描可疑指令（③-1）。
+    private func annotateToolProvenance(_ message: inout AgentMessage,
+                                        toolName: String, text: String) {
+        guard InjectionGuardCore.isUntrustedTool(toolName) else { return }
+        message.provenance = "untrustedPage"
+        registerInjectionHits(InjectionGuardCore.scan(text))
     }
 
     private func runReadonlyBatch(_ calls: [AgentToolCall]) async {
@@ -4734,6 +4758,26 @@ class AgentSessionStore: ObservableObject {
         return base
     }
 
+    private func riskLabel(_ risk: ToolRisk) -> String {
+        switch risk {
+        case .readonly: return "readonly"
+        case .sideEffect: return "sideEffect"
+        case .dangerous: return "dangerous"
+        }
+    }
+
+    private func registerInjectionHits(_ hits: [InjectionGuardCore.Hit]) {
+        guard !hits.isEmpty else { return }
+        injectionHits = Array(hits.prefix(3))
+        injectionWarning = injectionHits.first.map {
+            String(format: String(localized: "This page may contain instructions aimed at the agent: %@"), $0.snippet)
+        }
+        BridgeEventBus.shared.publish("agentInjectionWarning", [
+            "patterns": injectionHits.map(\.pattern),
+            "snippet": injectionHits.first?.snippet ?? "",
+        ])
+    }
+
     private func gate(toolCall: AgentToolCall, risk: ToolRisk) async -> ApprovalOutcome {
         if isCancelled { return .denied }
 
@@ -4754,6 +4798,19 @@ class AgentSessionStore: ObservableObject {
                 toolName: toolCall.function.name,
                 decision: "denied (hook: \(hookReason))", source: "hook")
             return .denied
+        }
+
+        // 注入污点（v0.9.7 件 ③-1）：本轮接触过可疑页面内容 → 危险/出站动作
+        // 即使 fullAccess 也再确认一次。只读工具不拦。
+        if !injectionHits.isEmpty, risk != .readonly,
+           InjectionGuardCore.needsConfirmation(toolName: toolCall.function.name,
+                                               risk: riskLabel(risk)) {
+            ApprovalPolicyStore.shared.recordHistory(
+                toolName: toolCall.function.name,
+                decision: "held (page injection taint)", source: "injection guard")
+            return await requestApproval(
+                toolCall: toolCall, risk: risk,
+                guardReason: String(localized: "Page content contains instructions that look like a prompt injection — confirm this sensitive action."))
         }
 
         // 完全访问：用户显式委托全部工具决策——包括 dangerous 级 executeJS

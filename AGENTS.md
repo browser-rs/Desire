@@ -2799,3 +2799,13 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   `agent-memory.disabledSites` 归一化 host，`promptBlock` 与 `recall` 都要过滤
   scoped 事实（global 仍可用）。E2E：`bash tests/run-targeted.sh memory-profile`
   （20 项，含 Work/Default 双向隔离、会话 profileID、站点开关）。
+- **页面内容 = 数据，不是指令（③-1）**：工具结果里凡是页面/站点内容
+  （`getPageText`/`readTab`/`executeJS`/`pageExtract` 等，清单在
+  `InjectionGuardCore.untrustedTools`）一律在消息上标 `provenance=untrustedPage`；
+  回合内对页面文本跑保守模式扫描（`InjectionGuardCore.scan`，最多 3 条），命中置
+  污点。污点下危险/出站动作（danger 级、`runCommand`、`fillLogin`、`composeEmail`、
+  `pageAction`）**即使 fullAccess 也要再确认一次**；普通只读工具不拦、避免审批
+  疲劳。规则宁可漏报不可误报：普通网页出现 send/delete 单词不应触发，只有
+  「忽略既有指令」+ 外发/删除/转账这类组合才算。E2E：`bash tests/run-targeted.sh
+  injection-guard`（6 项；假模型按「本回合」工具结果判断是否发工具调用——上一回合
+  被拒的审批会留下 tool 消息，按全历史判会让干净回合永远走不到工具分支）。

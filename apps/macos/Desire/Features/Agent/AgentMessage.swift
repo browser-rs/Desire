@@ -72,6 +72,9 @@ nonisolated struct AgentMessage: Identifiable, Codable, Sendable {
     /// 本回合收尾旁路调用（标题/记忆整理/自评）的逐笔用量；token 已并入上面的
     /// prompt/completion 总量，这里只为"按笔拆模型、分主旁路"保留明细。
     var bypassUsage: [AgentBypassUsage]?
+    /// 内容来源（v0.9.7 件 ③-1）：`untrustedPage` = 工具结果是页面/站点内容；
+    /// nil = 普通/可信。旧会话缺键安全。
+    var provenance: String?
     let createdAt: Date
 
     init(role: AgentMessageRole, content: String? = nil, toolCalls: [AgentToolCall]? = nil, toolCallId: String? = nil, toolName: String? = nil, images: [String]? = nil, reasoning: String? = nil, critique: String? = nil, verificationNote: String? = nil, feedback: String? = nil, toolDurationMs: Double? = nil, promptTokens: Int? = nil, completionTokens: Int? = nil, model: String? = nil) {

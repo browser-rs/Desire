@@ -133614,6 +133614,40 @@
         }
       }
     },
+    "This page may contain instructions aimed at the agent: %@":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"此页面可能包含针对 Agent 的指令：%@"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"此頁面可能包含針對 Agent 的指令：%@"
+          }
+        }
+      }
+    },
+    "Page content contains instructions that look like a prompt injection — confirm this sensitive action.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"页面内容包含疑似提示注入的指令——请确认这个敏感操作。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"頁面內容包含疑似提示注入的指令——請確認這個敏感操作。"
+          }
+        }
+      }
+    },
     "All Browser Profiles":{
       "extractionState":"manual",
       "localizations":{

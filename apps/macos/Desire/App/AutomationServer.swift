@@ -11665,6 +11665,7 @@ case ("GET", "/agent/messages"):
         let messages = session.messages.suffix(12).map { message -> [String: Any] in
             var item: [String: Any] = ["id": message.id.uuidString, "role": message.role.rawValue]
             if let content = message.content { item["content"] = String(content.prefix(2000)) }
+            if let toolName = message.toolName { item["toolName"] = toolName }
             if let reasoning = message.reasoning { item["reasoning"] = String(reasoning.prefix(600)) }
             if let critique = message.critique { item["critique"] = String(critique.prefix(600)) }
             if let note = message.verificationNote { item["verificationNote"] = String(note.prefix(600)) }
@@ -11690,6 +11691,7 @@ case ("GET", "/agent/messages"):
             if let reason = message.promptPrefixChanged { item["promptPrefixChanged"] = reason }
             if let revised = message.wasRevised { item["wasRevised"] = revised }
             if let original = message.originalAnswer { item["originalAnswerLength"] = original.count }
+            if let provenance = message.provenance { item["provenance"] = provenance }
             return item
         }
         return [
@@ -11698,6 +11700,8 @@ case ("GET", "/agent/messages"):
             "accessLevel": session.accessLevel.rawValue,
             "hasInterruptedTurn": session.hasInterruptedTurn,
             "directive": session.activeDirective ?? "",
+            "injectionTainted": session.injectionTainted,
+            "injectionWarning": session.injectionWarning ?? "",
             // 输入历史（按对话保存，面板 ↑/↓ 翻阅的那份）
             "inputHistory": Array(session.inputHistory.suffix(20)),
         ]

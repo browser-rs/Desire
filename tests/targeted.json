@@ -1039,6 +1039,18 @@
           "timeout": 300
         }
       ]
+    },
+    "injection-guard": {
+      "what": "提示注入污点（v0.9.7 件 ③-1）：页面注入让 fullAccess 下危险动作仍确认；干净页面放行；工具结果带来源",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/injection-guard-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

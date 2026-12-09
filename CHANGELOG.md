@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.9.8] - 2026-12-09
 ### Changed
 
 - **启动健康提示（v0.9.8 R1）**：连续 2 次异常退出且存在已校验的上一版备份时，「恢复上一版本」行显示异常次数与不稳定启动标记；正常退出清零，用户确认后才恢复，绝不自动回滚；开发/自动化实例不弹提示。桥新增 `GET /update/launch-health`、`POST /update/launch-health/simulate`，`GET /update` 回显该状态。

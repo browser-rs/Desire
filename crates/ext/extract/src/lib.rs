@@ -125,7 +125,8 @@ struct EmailAttachment {
   size: u64,
 }
 
-fn truncate_chars(text: &str, max_chars: usize) -> (String, bool) {  if text.chars().count() <= max_chars {
+fn truncate_chars(text: &str, max_chars: usize) -> (String, bool) {
+  if text.chars().count() <= max_chars {
     return (text.to_string(), false);
   }
   (text.chars().take(max_chars).collect(), true)
@@ -1345,7 +1346,10 @@ fn eml_parts(path: &Path) -> Result<(String, Vec<EmailAttachment>), ExtError> {
   let body = email_body(&headers, body, 0).unwrap_or_default();
   let mut attachments = Vec::new();
   collect_eml_attachments(&headers, split_headers_body(&bytes).1, 0, &mut attachments);
-  Ok((email_markdown(&subject, &from, &to, &date, &body), attachments))
+  Ok((
+    email_markdown(&subject, &from, &to, &date, &body),
+    attachments,
+  ))
 }
 
 #[cfg(test)]
@@ -1425,7 +1429,10 @@ fn outlook_msg_parts(path: &Path) -> Result<(String, Vec<EmailAttachment>), ExtE
     })
     .unwrap_or_default();
   let attachments = collect_msg_attachments(&mut compound);
-  Ok((email_markdown(&subject, &from, &to, &date, &body), attachments))
+  Ok((
+    email_markdown(&subject, &from, &to, &date, &body),
+    attachments,
+  ))
 }
 
 #[cfg(test)]
@@ -1435,7 +1442,9 @@ fn outlook_msg(path: &Path) -> Result<String, ExtError> {
 
 /// MSG 附件（v0.9.5 件 ⑫）：附件属性存于 `__attach_version1.0_#…` 存储里。
 /// 名字优先级 3707（长名）> 370E > 3001（显示名）> 3704（短名）；大小 0E20。
-fn collect_msg_attachments(compound: &mut cfb::CompoundFile<std::fs::File>) -> Vec<EmailAttachment> {
+fn collect_msg_attachments(
+  compound: &mut cfb::CompoundFile<std::fs::File>,
+) -> Vec<EmailAttachment> {
   use std::collections::BTreeMap;
   struct Group {
     name: Option<(u8, String)>,
@@ -1453,7 +1462,11 @@ fn collect_msg_attachments(compound: &mut cfb::CompoundFile<std::fs::File>) -> V
       continue;
     }
     let tag = &name[12..16];
-    let parent = path.rsplit_once('/').map(|(head, _)| head).unwrap_or("").to_string();
+    let parent = path
+      .rsplit_once('/')
+      .map(|(head, _)| head)
+      .unwrap_or("")
+      .to_string();
     let group = groups.entry(parent).or_insert(Group {
       name: None,
       size: None,
@@ -1511,10 +1524,7 @@ fn collect_msg_attachments(compound: &mut cfb::CompoundFile<std::fs::File>) -> V
   out
 }
 
-fn msg_stream_path(
-  compound: &mut cfb::CompoundFile<std::fs::File>,
-  path: &str,
-) -> Option<Vec<u8>> {
+fn msg_stream_path(compound: &mut cfb::CompoundFile<std::fs::File>, path: &str) -> Option<Vec<u8>> {
   let mut stream = compound.open_stream(path).ok()?;
   let mut bytes = Vec::new();
   stream.read_to_end(&mut bytes).ok()?;

@@ -1172,6 +1172,15 @@
           "timeout": 600
         }
       ]
+    },
+    "spreadsheet-format": {
+      "what": "xlsx 数字格式显示（v0.9.8 件 ⑦-1）：日期/百分比/货币/负数分段/内置/未知回退，value 与 display 并存",
+      "checks": [
+        [
+          "python3",
+          "tests/spreadsheet-format-e2e.py"
+        ]
+      ]
     }
   }
 }

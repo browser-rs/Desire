@@ -39,6 +39,8 @@ struct SpreadsheetViewerView: View {
     @State private var originalBuffers: [Int: SpreadsheetBuffer] = [:]
     /// 每表公式（v0.9.6 件 7-1）：key = 大写 A1 引用；值仍是缓存值。
     @State private var sheetFormulas: [Int: [String: SpreadsheetReader.CellFormula]] = [:]
+    /// 每表按数字格式渲染的显示值（v0.9.8 件 ⑦-1）；原始值仍在 buffer.rows。
+    @State private var sheetDisplayRows: [Int: [[String]]] = [:]
     /// 用公式文本替代缓存值显示。
     @State private var showFormulas = false
     @State private var dirtySheets: Set<Int> = []
@@ -94,6 +96,7 @@ struct SpreadsheetViewerView: View {
             dirtySheets = []
             originalBuffers = [:]
             sheetFormulas = [:]
+            sheetDisplayRows = [:]
             showFormulas = false
             rowCapHit = false
             columnCapHit = false
@@ -142,6 +145,11 @@ struct SpreadsheetViewerView: View {
                 sheetBuffers[activeSheetIndex] = loaded
                 originalBuffers[activeSheetIndex] = loaded
                 sheetFormulas[activeSheetIndex] = sheet.formulas
+                if let display = sheet.displayRows {
+                    sheetDisplayRows[activeSheetIndex] = display
+                } else {
+                    sheetDisplayRows.removeValue(forKey: activeSheetIndex)
+                }
                 rowCapHit = sheet.rows.count >= 5_000
                 columnCapHit = (sheet.rows.first?.count ?? 0) >= 100
                 canUndo = false
@@ -568,7 +576,9 @@ struct SpreadsheetViewerView: View {
     private func cellView(_ buffer: SpreadsheetBuffer, row: Int, col: Int, value: String) -> some View {
         let isEditing = editingCell == .init(row: row, col: col)
         let formula = formulaAt(row: row, col: col)
-        let display = showFormulas ? (formula.map { "=" + $0.text } ?? value) : value
+        let display = showFormulas
+            ? (formula.map { "=" + $0.text } ?? value)
+            : displayValue(row: row, col: col, raw: value)
         Group {
             if isEditing {
                 TextField("", text: $editingDraft)
@@ -614,6 +624,15 @@ struct SpreadsheetViewerView: View {
         return sheetFormulas[activeSheetIndex]?[ref]
     }
 
+    /// 显示值：有数字格式用格式化文本，编辑预填仍读 `value`（原始值）。
+    private func displayValue(row: Int, col: Int, raw: String) -> String {
+        guard let rows = sheetDisplayRows[activeSheetIndex],
+              rows.indices.contains(row), rows[row].indices.contains(col) else {
+            return raw
+        }
+        return rows[row][col]
+    }
+
     private func commitEdit(row: Int, col: Int) {
         guard var b = buffer else { return }
         if editingDraft.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("="),
@@ -624,6 +643,12 @@ struct SpreadsheetViewerView: View {
         b.set(row: row, col: col, value: editingDraft)
         buffer = b
         sheetBuffers[activeSheetIndex] = b
+        // 被编辑的格立即显示用户输入，不保留旧格式化的缓存。
+        if var rows = sheetDisplayRows[activeSheetIndex],
+           rows.indices.contains(row), rows[row].indices.contains(col) {
+            rows[row][col] = editingDraft
+            sheetDisplayRows[activeSheetIndex] = rows
+        }
         dirtySheets.insert(activeSheetIndex)
         canUndo = !b.undoStack.isEmpty
         canRedo = !b.redoStack.isEmpty
@@ -635,6 +660,7 @@ struct SpreadsheetViewerView: View {
         guard var b = buffer, b.undo() else { return }
         buffer = b
         sheetBuffers[activeSheetIndex] = b
+        sheetDisplayRows.removeValue(forKey: activeSheetIndex)
         dirtySheets.insert(activeSheetIndex)
         canUndo = !b.undoStack.isEmpty
         canRedo = !b.redoStack.isEmpty
@@ -645,6 +671,7 @@ struct SpreadsheetViewerView: View {
         guard var b = buffer, b.redo() else { return }
         buffer = b
         sheetBuffers[activeSheetIndex] = b
+        sheetDisplayRows.removeValue(forKey: activeSheetIndex)
         dirtySheets.insert(activeSheetIndex)
         canUndo = !b.undoStack.isEmpty
         canRedo = !b.redoStack.isEmpty

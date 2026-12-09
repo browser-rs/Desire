@@ -855,6 +855,7 @@ final class AutomationServer {
         ep("GET", "/settings/search", "Search the settings catalog (section/title/subtitle/keywords); returns section raw values", params: ["q:string", "limit?:int"], example: "…/settings/search?q=sync")
         ep("GET", "/research", "Ranked local research sources (current page/open tabs/page-text index/history/reading list/bookmarks) with citation numbers", params: ["q:string", "limit?:int", "scope?:all|tabs|history"], example: "…/research?q=quantum%20cookware")
         ep("GET", "/documents/research", "Cited passages across documents in a folder (default: agent workspace); supports docx/pdf/xlsx/csv/txt/html", params: ["q:string", "folder?:string", "limit?:int"], example: "…/documents/research?q=budget")
+        ep("GET", "/spreadsheet", "Read an .xlsx/.csv table for display: raw value rows plus number-formatted display rows (dates/percent/currency)", params: ["path:string", "sheet?:int", "maxRows?:int", "maxCols?:int"], example: "…/spreadsheet?path=/tmp/report.xlsx&sheet=1")
         ep("GET", "/notifications/policy", "Proactive notification policy (quiet hours / daily routine budget) + digest queue state", example: "…/notifications/policy")
         ep("POST", "/notifications/policy", "Update the notification policy (omit fields to keep)", params: ["quietHoursEnabled?:bool", "quietStart?:HH:mm", "quietEnd?:HH:mm", "dailyRoutineLimit?:int (0 = unlimited)"], example: #"-d '{"quietHoursEnabled":true,"quietStart":"23:00","quietEnd":"08:00"}'"#)
         ep("POST", "/notifications/test", "Push a test notification through the tiering gate (E2E): reports held vs delivered", params: ["tier:routine|urgent", "title?:string", "body?:string"], example: #"-d '{"tier":"routine","title":"T"}'"#)
@@ -4879,6 +4880,12 @@ case ("GET", "/state"):
                     query: Self.string(query, "q") ?? "",
                     folder: Self.string(query, "folder"),
                     limit: Int(Self.string(query, "limit") ?? "") ?? 8))
+            case ("GET", "/spreadsheet"):
+                return try Self.json(Self.spreadsheetRead(
+                    path: Self.string(query, "path") ?? "",
+                    sheetIndex: Int(Self.string(query, "sheet") ?? "") ?? 1,
+                    maxRows: Int(Self.string(query, "maxRows") ?? "") ?? 200,
+                    maxCols: Int(Self.string(query, "maxCols") ?? "") ?? 100))
             case ("GET", "/notifications/policy"):
                 let store = ProactiveNotificationStore.shared
                 return try Self.json([
@@ -11115,6 +11122,35 @@ case ("GET", "/agent/messages"):
 
     /// 隐私面板权限规则的只读快照（v0.8.6）：读写分离惯例——查询用新实例
     /// 读盘即可；矩阵写路径走 UI。
+    private static func spreadsheetRead(path: String, sheetIndex: Int,
+                                        maxRows: Int, maxCols: Int) -> [String: Any] {
+        guard !path.isEmpty else { return ["error": "path required"] }
+        let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return ["error": "file not found"]
+        }
+        let ext = url.pathExtension.lowercased()
+        let sheet: SpreadsheetReader.Sheet?
+        switch ext {
+        case "xlsx":
+            sheet = SpreadsheetReader.readXLSX(from: url, sheetIndex: sheetIndex,
+                                               maxRows: max(1, maxRows),
+                                               maxCols: max(1, maxCols))
+        case "csv", "tsv", "txt":
+            sheet = SpreadsheetReader.readCSV(from: url, maxRows: max(1, maxRows),
+                                              maxCols: max(1, maxCols))
+        default:
+            return ["error": "unsupported table type .\(ext)"]
+        }
+        guard let sheet else { return ["error": "could not read table"] }
+        let formulas = sheet.formulas.mapValues { $0.text }
+        return ["ok": true, "name": sheet.name, "rows": sheet.rows,
+                "displayRows": sheet.displayRows ?? sheet.rows,
+                "hasDisplay": sheet.displayRows != nil,
+                "date1904": sheet.date1904,
+                "formulas": formulas]
+    }
+
     private static func permissionRules() -> [String: Any] {
         // 共享实例（v0.8.80）：此前每次现建一个 PermissionStore——DiskStore 是防抖
         // 异步写，刚改的规则在桥里读不到（500ms 内为旧值）。与锁弹层/矩阵同源。

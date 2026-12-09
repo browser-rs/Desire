@@ -4675,10 +4675,13 @@ extension BrowserToolProvider {
                 let ext = fileURL.pathExtension.lowercased()
                 func paged(_ sheet: SpreadsheetReader.Sheet?) -> SpreadsheetReader.Sheet? {
                     // 分页（v0.8.14 基础件 8）：跳过 offset 行数据（保留表头），
-                    // 再截 maxRows——大表可逐页遍历全量。
+                    // 再截 maxRows——大表可逐页遍历全量。显示行同步分页。
                     guard var s = sheet, rowOffset > 0, s.rows.count > 1 else { return sheet }
                     let keep = s.rows[0]
                     s.rows = [keep] + Array(s.rows.dropFirst().dropFirst(rowOffset))
+                    if let display = s.displayRows, display.count > 1 {
+                        s.displayRows = [display[0]] + Array(display.dropFirst().dropFirst(rowOffset))
+                    }
                     return s
                 }
                 let sheet: SpreadsheetReader.Sheet?
@@ -4686,18 +4689,21 @@ extension BrowserToolProvider {
                 case "csv", "tsv", "txt":
                     sheet = paged(SpreadsheetReader.readCSV(from: fileURL, maxRows: rowOffset + rowCap))
                 case "xlsx", "xlsb", "xls", "ods":
-                    // Rust 扩展（calamine）：xlsx / xlsb / 旧版 xls / ods 都能读。
-                    // 行偏移（分页）仍走旧路径——扩展只按 maxRows 截断。
-                    if rowOffset == 0,
-                       let value = try? await SidecarClient.run(
-                           "document", args: ["path": fileURL.path, "maxRows": rowCap], timeout: 30),
-                       let sheets = value["sheets"] as? [[String: Any]],
-                       sheets.indices.contains(sheetIndex - 1),
-                       let name = sheets[sheetIndex - 1]["name"] as? String,
-                       let rows = sheets[sheetIndex - 1]["rows"] as? [[String]], !rows.isEmpty {
+                    // xlsx 优先本地解析（v0.9.8 件 ⑦-1：带数字格式显示行）；
+                    // xlsb/xls/ods 仍走 Rust 扩展（calamine）。行偏移（分页）走
+                    // 本地路径——扩展只按 maxRows 截断。
+                    if ext == "xlsx" {
+                        sheet = paged(SpreadsheetReader.readXLSX(
+                            from: fileURL, sheetIndex: sheetIndex,
+                            maxRows: rowOffset + rowCap))
+                    } else if rowOffset == 0,
+                              let value = try? await SidecarClient.run(
+                                  "document", args: ["path": fileURL.path, "maxRows": rowCap], timeout: 30),
+                              let sheets = value["sheets"] as? [[String: Any]],
+                              sheets.indices.contains(sheetIndex - 1),
+                              let name = sheets[sheetIndex - 1]["name"] as? String,
+                              let rows = sheets[sheetIndex - 1]["rows"] as? [[String]], !rows.isEmpty {
                         sheet = SpreadsheetReader.Sheet(name: name, rows: rows)
-                    } else if ext == "xlsx" {
-                        sheet = paged(SpreadsheetReader.readXLSX(from: fileURL, sheetIndex: sheetIndex, maxRows: rowOffset + rowCap))
                     } else {
                         return Self.fail("Paged reads of .\(ext) are not supported — drop offset, or re-save as .xlsx")
                     }

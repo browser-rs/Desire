@@ -16,6 +16,11 @@ enum SpreadsheetReader {
         var truncatedRows: Int = 0
         /// 公式单元格（key = 大写 A1 引用，如 "B3"）。值仍是缓存值。
         var formulas: [String: CellFormula] = [:]
+        /// 按单元格数字格式渲染的显示值（v0.9.8 件 ⑦-1；nil = 无格式/未计算）。
+        /// 与 `rows` 同形；编辑预填/保存仍用 `rows` 的原始值。
+        var displayRows: [[String]]? = nil
+        /// 工作簿日期系统（1904 = true）。
+        var date1904: Bool = false
     }
 
     /// 单元格公式（v0.9.6 件 7-1）：共享/数组公式首版只读，不尝试求值。
@@ -57,9 +62,10 @@ enum SpreadsheetReader {
         let index = max(1, sheetIndex)
         let shared = unzipEntry(url, "xl/sharedStrings.xml").map(parseSharedStrings) ?? []
         guard let sheetXML = unzipEntry(url, "xl/worksheets/sheet\(index).xml") else { return nil }
+        let workbookXML = unzipEntry(url, "xl/workbook.xml")
         let parsed = parseSheet(xml: sheetXML, sharedStrings: shared)
         let rows = capped(parsed.rows, maxRows: maxRows, maxCols: maxCols)
-        let names = unzipEntry(url, "xl/workbook.xml").map(parseSheetNames) ?? []
+        let names = workbookXML.map(parseSheetNames) ?? []
         let name = names.indices.contains(index - 1) ? names[index - 1] : "sheet\(index)"
         // 只保留落在可见行列范围内的公式，避免大表把公式字典撑爆。
         let visibleCols = maxCols
@@ -68,7 +74,19 @@ enum SpreadsheetReader {
             guard let coords = cellCoordinates(key) else { return false }
             return coords.row <= visibleRows && coords.col <= visibleCols
         }
-        return Sheet(name: name, rows: rows, formulas: formulas)
+        // 数字格式只算显示值；超大读取（工具/批量）不展开，避免内存翻倍。
+        let styles = unzipEntry(url, "xl/styles.xml").map(SpreadsheetNumberFormatCore.parseStyles)
+            ?? SpreadsheetNumberFormatCore.Styles()
+        let date1904 = workbookXML.map(SpreadsheetNumberFormatCore.parseDate1904) ?? false
+        let formats = parsed.formats.prefix(maxRows).map { Array($0.prefix(maxCols)) }
+        let hasFormatting = formats.contains { row in row.contains { $0 != nil } }
+        let cellCount = rows.reduce(0) { $0 + $1.count }
+        let displayRows: [[String]]? = hasFormatting && cellCount <= 1_000_000
+            ? SpreadsheetNumberFormatCore.displayRows(rows: rows, formats: formats,
+                                                       styles: styles, date1904: date1904)
+            : nil
+        return Sheet(name: name, rows: rows, formulas: formulas,
+                     displayRows: displayRows, date1904: date1904)
     }
 
     private static func capped(_ rows: [[String]], maxRows: Int, maxCols: Int) -> [[String]] {
@@ -103,7 +121,8 @@ enum SpreadsheetReader {
 
     /// Markdown 表（首行当表头）。总长封顶，截断处标注。
     nonisolated static func markdown(from sheet: Sheet, maxChars: Int = 40_000) -> String {
-        guard let header = sheet.rows.first else { return "(empty sheet)" }
+        let rows = sheet.displayRows ?? sheet.rows
+        guard let header = rows.first else { return "(empty sheet)" }
         func esc(_ cell: String) -> String {
             cell.replacingOccurrences(of: "|", with: "\\|")
                 .replacingOccurrences(of: "\n", with: " ")
@@ -115,10 +134,10 @@ enum SpreadsheetReader {
         ]
         var chars = lines.reduce(0) { $0 + $1.count }
         var droppedBody = 0
-        for row in sheet.rows.dropFirst() {
+        for row in rows.dropFirst() {
             let line = "| " + row.map(esc).joined(separator: " | ") + " |"
             if chars + line.count > maxChars {
-                droppedBody = sheet.rows.count - 1 - (lines.count - 2)
+                droppedBody = rows.count - 1 - (lines.count - 2)
                 break
             }
             lines.append(line)
@@ -254,12 +273,12 @@ enum SpreadsheetReader {
 
     /// 行列 + 公式一起解析（v0.9.6 件 7-1）。
     nonisolated static func parseSheet(xml: Data, sharedStrings: [String],
-                                       rowCap: Int = 5_000) -> (rows: [[String]], formulas: [String: CellFormula]) {
+                                       rowCap: Int = 5_000) -> (rows: [[String]], formulas: [String: CellFormula], formats: [[Int?]]) {
         let delegate = SheetDelegate(sharedStrings: sharedStrings, rowCap: rowCap)
         let parser = XMLParser(data: xml)
         parser.delegate = delegate
         parser.parse()
-        return (delegate.rows, delegate.formulas)
+        return (delegate.rows, delegate.formulas, delegate.formats)
     }
 
     /// xl/workbook.xml → 工作表名（按出现顺序，与 sheetN 文件序号对应）。
@@ -310,9 +329,12 @@ enum SpreadsheetReader {
         let rowCap: Int
         var rows: [[String]] = []
         var formulas: [String: CellFormula] = [:]
+        var formats: [[Int?]] = []
         private var cells: [String] = []
+        private var cellFormats: [Int?] = []
         private var cellRef: String?
         private var cellType: String?
+        private var cellStyleID: Int?
         private var cellValue: String?
         private var inlineText: String?
         private var inInline = false
@@ -331,9 +353,11 @@ enum SpreadsheetReader {
             switch elementName {
             case "row":
                 cells = []
+                cellFormats = []
             case "c":
                 cellRef = attributes["r"]
                 cellType = attributes["t"]
+                cellStyleID = Int(attributes["s"] ?? "")
                 cellValue = nil
                 inlineText = nil
                 cellFormula = nil
@@ -378,10 +402,23 @@ enum SpreadsheetReader {
                 default:
                     text = raw ?? ""
                 }
+                // 只有数字单元格应用数字格式；字符串/布尔/内联文本即使带 s= 也
+                // 不当数字（否则 "00123" 会被格式化）。
+                let numericKind = cellType == nil || cellType == "n"
+                let formatID = numericKind ? cellStyleID : nil
                 if let ref = cellRef, let coords = SpreadsheetReader.cellCoordinates(ref) {
                     let col = coords.col - 1
-                    while cells.count < col { cells.append("") }
-                    if cells.count == col { cells.append(text) } else { cells[col] = text }
+                    while cells.count < col {
+                        cells.append("")
+                        cellFormats.append(nil)
+                    }
+                    if cells.count == col {
+                        cells.append(text)
+                        cellFormats.append(formatID)
+                    } else {
+                        cells[col] = text
+                        cellFormats[col] = formatID
+                    }
                     let formulaText = (cellFormula ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                     if !formulaText.isEmpty || formulaShared || formulaArray {
                         formulas[ref.uppercased()] = CellFormula(
@@ -389,9 +426,11 @@ enum SpreadsheetReader {
                     }
                 } else {
                     cells.append(text)
+                    cellFormats.append(formatID)
                 }
                 cellRef = nil
                 cellType = nil
+                cellStyleID = nil
                 cellValue = nil
                 cellFormula = nil
                 formulaShared = false
@@ -400,6 +439,7 @@ enum SpreadsheetReader {
                 inInline = false
             case "row":
                 rows.append(cells)
+                formats.append(cellFormats)
                 if rows.count >= rowCap { parser.abortParsing() }
             default: break
             }

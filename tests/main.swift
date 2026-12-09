@@ -7212,6 +7212,91 @@ func testPromotionPreflight() {
 }
 testPromotionPreflight()
 
+func testSpreadsheetNumberFormatCore() {
+    check("数字格式：内置格式",
+          SpreadsheetNumberFormatCore.builtinFormat(14) == "yyyy-mm-dd"
+            && SpreadsheetNumberFormatCore.builtinFormat(9) == "0%"
+            && SpreadsheetNumberFormatCore.builtinFormat(4) == "#,##0.00"
+            && SpreadsheetNumberFormatCore.builtinFormat(49) == "@")
+    check("数字格式：日期 serial（1900）",
+          SpreadsheetNumberFormatCore.format(number: 45678, code: "yyyy-mm-dd") == "2025-01-21"
+            && SpreadsheetNumberFormatCore.format(number: 1, code: "yyyy-mm-dd") == "1900-01-01"
+            && SpreadsheetNumberFormatCore.format(number: 59, code: "yyyy-mm-dd") == "1900-02-28"
+            && SpreadsheetNumberFormatCore.format(number: 60, code: "yyyy-mm-dd") == "1900-02-29"
+            && SpreadsheetNumberFormatCore.format(number: 61, code: "yyyy-mm-dd") == "1900-03-01")
+    check("数字格式：日期 serial（1904）",
+          SpreadsheetNumberFormatCore.format(number: 45678, code: "yyyy-mm-dd",
+                                             date1904: true) == "2029-01-22")
+    check("数字格式：日期+时间",
+          SpreadsheetNumberFormatCore.format(number: 45678.5, code: "yyyy-mm-dd hh:mm")
+            == "2025-01-21 12:00")
+    check("数字格式：百分比",
+          SpreadsheetNumberFormatCore.format(number: 0.1234, code: "0.00%") == "12.34%")
+    check("数字格式：货币/千分位",
+          SpreadsheetNumberFormatCore.format(number: 1234.5, code: "$#,##0.00") == "$1,234.50"
+            && SpreadsheetNumberFormatCore.format(number: 1234.5, code: "#,##0.00") == "1,234.50")
+    check("数字格式：负数括号段",
+          SpreadsheetNumberFormatCore.format(number: -1234.5,
+                                             code: "$#,##0.00;($#,##0.00)") == "($1,234.50)"
+            && SpreadsheetNumberFormatCore.format(number: -1234.5,
+                                                  code: "#,##0.00;[Red](#,##0.00)") == "(1,234.50)")
+    check("数字格式：负号段",
+          SpreadsheetNumberFormatCore.format(number: -12.3, code: "0.00;[Red]-0.00") == "-12.30"
+            && SpreadsheetNumberFormatCore.format(number: -12.3, code: "0.00") == "-12.30")
+    check("数字格式：可选小数与整数",
+          SpreadsheetNumberFormatCore.format(number: 1.0, code: "0.##") == "1"
+            && SpreadsheetNumberFormatCore.format(number: 1.5, code: "0.##") == "1.5"
+            && SpreadsheetNumberFormatCore.format(number: 1234.5, code: "#,##0") == "1,235")
+    check("数字格式：文本/未知回退原文",
+          SpreadsheetNumberFormatCore.display(value: "abc", numFmtId: 9,
+                                              styles: SpreadsheetNumberFormatCore.Styles()) == "abc"
+            && SpreadsheetNumberFormatCore.display(value: "1.23", numFmtId: nil,
+                                                   styles: SpreadsheetNumberFormatCore.Styles()) == "1.23")
+
+    let stylesXML = #"""
+    <styleSheet><numFmts><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/></numFmts>
+    <cellStyleXfs><xf numFmtId="9"/></cellStyleXfs>
+    <cellXfs><xf numFmtId="0"/><xf numFmtId="164"/></cellXfs></styleSheet>
+    """#.data(using: .utf8) ?? Data()
+    let styles = SpreadsheetNumberFormatCore.parseStyles(xml: stylesXML)
+    check("数字格式：styles.xml 自定义/单元格格式",
+          styles.customFormats[164] == "yyyy-mm-dd"
+            && styles.cellFormats == [0, 164])
+    check("数字格式：date1904",
+          SpreadsheetNumberFormatCore.parseDate1904(
+            xml: #"<workbook><workbookPr date1904="1"/></workbook>"#.data(using: .utf8) ?? Data())
+            && !SpreadsheetNumberFormatCore.parseDate1904(
+                xml: #"<workbook><workbookPr date1904="0"/></workbook>"#.data(using: .utf8) ?? Data()))
+
+    let sheetXML = #"""
+    <worksheet><sheetData><row r="1">
+    <c r="A1" s="1"><v>0.5</v></c>
+    <c r="B1" t="s" s="1"><v>0</v></c>
+    <c r="C1"><v>3</v></c>
+    </row></sheetData></worksheet>
+    """#.data(using: .utf8) ?? Data()
+    let parsed = SpreadsheetReader.parseSheet(xml: sheetXML, sharedStrings: ["00123"])
+    check("数字格式：解析器只给数字格挂格式",
+          parsed.formats.count == 1 && parsed.formats[0] == [1, nil, nil])
+    var parsedStyles = styles
+    parsedStyles.cellFormats = [0, 1]
+    parsedStyles.customFormats[1] = "0.0"
+    let display = SpreadsheetNumberFormatCore.displayRows(
+        rows: parsed.rows, formats: parsed.formats, styles: parsedStyles, date1904: false)
+    check("数字格式：显示行应用格式",
+          display == [["0.5", "00123", "3"]])
+
+    let fixtureRows = [["日期", "百分比", "金额"], ["45678", "0.1234", "1234.5"]]
+    let fixtureFormats: [[Int?]] = [[nil, nil, nil], [1, 2, 3]]
+    var fixtureStyles = SpreadsheetNumberFormatCore.Styles()
+    fixtureStyles.cellFormats = [0, 164, 9, 166]
+    fixtureStyles.customFormats = [164: "yyyy-mm-dd", 166: "$#,##0.00"]
+    let formatted = SpreadsheetNumberFormatCore.displayRows(
+        rows: fixtureRows, formats: fixtureFormats, styles: fixtureStyles)
+    check("数字格式：整表显示值",
+          formatted == [["日期", "百分比", "金额"], ["2025-01-21", "12%", "$1,234.50"]])
+}
+
 func testSpreadsheetReader() {
     // ---- CSV/TSV 解析 ----
     let basic = SpreadsheetReader.parseDelimited("a,b,c\n1,2,3\n", delimiter: ",")
@@ -7605,6 +7690,7 @@ func testAgentBudget() {
 }
 
 testSpreadsheetReader()
+testSpreadsheetNumberFormatCore()
 testDiskStoreStaleOpGuard()
 testAgentInbox()
 testSessionArchive()

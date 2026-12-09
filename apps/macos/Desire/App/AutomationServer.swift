@@ -442,6 +442,10 @@ final class AutomationServer {
         ep("GET", "/windows", "On-screen Desire windows (number for `screencapture -l<number>`, title, frame, isKey)", example: "…/windows")
         ep("POST", "/app/focus", "Borrow the foreground (action=borrow: activate this instance and start timing) or give it back (action=release: re-activate the user's previous app and log how long it was held). A release without a borrow does nothing; /state.focus reports held / from / loans / lastLoanMs", params: ["action?:borrow|release (default borrow)"], example: #"-d '{"action":"borrow"}'"#)
         ep("POST", "/app/quit", "Graceful quit (same path as Cmd+Q: terminate → flush → exit)", example: "-d '{}'")
+        ep("GET", "/app/resident", "Always-on state: login item status, menu-bar start, missed-run summary, honesty flag pausedWhileQuit", example: "…/app/resident")
+        ep("POST", "/app/resident", "Set menu-bar start / missed-run notifications", params: ["startInMenuBar?:bool", "notifyMissedRuns?:bool"], example: #"-d '{"startInMenuBar":true}'"#)
+        ep("POST", "/app/resident/login-item", "Register/unregister the login item (only the /Applications build)", params: ["enabled:bool"], example: #"-d '{"enabled":true}'"#)
+        ep("POST", "/app/resident/summary", "Emit the missed-run catch-up summary now (E2E/debug helper)", example: "-d '{}'")
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
@@ -4939,6 +4943,19 @@ case ("GET", "/state"):
                 return try Self.json(Self.adBlockStats())
             case ("POST", "/app/focus"):
                 return try Self.json(FocusLoan.handle(Self.string(body, "action") ?? "borrow"))
+            case ("GET", "/app/resident"):
+                return try Self.json(ResidentModeStore.shared.bridgeState())
+            case ("POST", "/app/resident"):
+                ResidentModeStore.shared.update(
+                    startInMenuBar: body["startInMenuBar"] as? Bool,
+                    notifyMissedRuns: body["notifyMissedRuns"] as? Bool)
+                return try Self.json(ResidentModeStore.shared.bridgeState())
+            case ("POST", "/app/resident/login-item"):
+                ResidentModeStore.shared.setOpenAtLogin(body["enabled"] as? Bool ?? false)
+                return try Self.json(ResidentModeStore.shared.bridgeState())
+            case ("POST", "/app/resident/summary"):
+                ResidentModeStore.shared.postCatchUpSummaryIfNeeded(force: true)
+                return try Self.json(ResidentModeStore.shared.bridgeState())
             case ("POST", "/app/quit"):
                 // 优雅退出（与 Cmd+Q 同路径：applicationShouldTerminate → flush）。
                 // 测试收尾用，替代 shell 里的 pkill（强杀会丢防抖写盘窗口）。

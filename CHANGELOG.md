@@ -4,6 +4,8 @@
 - **Mac 系统上下文摘要（v0.9.8 件 ②-1）**：Agent 设置新增「Mac Context」总开关（默认关）与逐源开关：今日/明日日历、未完成提醒、最近笔记（标题+短摘录）、可选 Mail 收件箱只读（发件人/主题/未读，不读正文、不发送）。只读本机、按 5 分钟缓存后台刷新；笔记/邮件按不可信数据围栏并做注入扫描；`<system_context>` 放在提示词动态末尾，不破坏稳定缓存前缀。桥新增 `GET /context/system`、`POST /context/system/config|refresh`（DEBUG `seed`）。
 - **Context Packs（v0.9.8 件 ③-1）**：把当前窗口的标签页捕获成可复用的上下文包（标题/URL/正文短摘录，单条 ≤4k），按浏览器档案隔离；附着的包随会话落盘并在每回合以 `<context_packs>`（UNTRUSTED 数据 + 注入扫描）注入，可随时 detach；定时任务可带 `contextPackIDs`，运行前自动注入同一批资料。Agent 输入栏新增「Context Packs」菜单与 chip，支持「Save Open Tabs as Pack…」。桥新增 `/context/packs` 的列表/创建/捕获/附着/删除。
 - **中断长任务可见/可恢复（v0.9.8 件 ④-2）**：应用退出时仍在运行的后台作业不再一律当普通失败——启动恢复保留 `interrupted` 标记与 `resumable`（有持久化命令参数的可恢复），Jobs 面板新增「Interrupted」区与 Resume 按钮（起一个新作业），桥新增 `GET /jobs/interrupted`、`POST /jobs/interrupted/resume`；`/jobs` 回显这两个字段与计数。其它类型只提示、不自动重跑，避免重复副作用。
+- **常驻执行 v1（v0.9.8 件 ④-1）**：设置 ▸ 通用新增「Background」段：登录时打开（`SMAppService.mainApp`，仅 /Applications 正式包；开发/封闭实例不写系统登录项）、在菜单栏启动（可无主窗驻留，菜单栏 ✦ 图标唤回）、补跑提醒（启动后汇总关闭期间错过的定时任务运行）。定时任务/页面监视/长任务仍需 Desire 运行——关窗不退出、退出或睡眠期间不执行、下次启动补跑，UI 明说边界；未做独立后台助手。桥新增 `GET/POST /app/resident`、`POST /app/resident/login-item|summary`。
+
 
 
 

@@ -2915,3 +2915,13 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   提示、不自动重跑（避免重复副作用）。Resume 走 `JobControl.retry` 起新作业
   （`retryOf` 指向旧的），不是原地复活。E2E：`bash tests/run-targeted.sh
   job-resume`（7 项：起命令→优雅退出→重启→interrupted/resumable→Resume）。
+- **常驻 v1 的边界（④-1）**：只有 `/Applications` 正式包注册 `SMAppService.mainApp`
+  登录项；封闭实例/开发包 `canUseLoginItem=false`，桥调用返回原因，**不要**在测试里
+  真的注册系统登录项。`--background` 是显式后台启动（优先于 onboarding/automation
+  判定）；普通启动要 `startInMenuBar && onboardingDone && !automation && !--data-dir`
+  才藏窗。藏窗 = `NSApp.setActivationPolicy(.accessory)` + `orderOut` titled windows，
+  **不关窗**（保住 active tab manager/会话）；菜单栏动作先
+  `restoreRegularPresentation()` 再 activate。补跑汇总只算最近 1 小时内
+  `RunRecord.catchUp`，按 `resident.lastCatchUpAt` 去重；页面监视没有补跑概念。
+  E2E：`bash tests/run-targeted.sh resident`（6 项，含 --background 后 hasKeyWindow=false
+  且 tabs 仍在）。

@@ -31,6 +31,8 @@ struct GeneralSettingsSection: View {
 
     /// 菜单栏快速入口显隐（NSStatusItem 宿主的开关，见该类型头注释）。
     @ObservedObject private var menuBarQuickEntry = MenuBarQuickEntryController.shared
+    /// 常驻模式（v0.9.8 件 ④-1）。
+    @ObservedObject private var resident = ResidentModeStore.shared
     /// 鼠标手势/超级拖拽开关（v0.7.20 补设置入口——此前两项功能默认关
     /// 且无 UI，等于不可达）。
     @ObservedObject private var gestureStore = MouseGestureStore.shared
@@ -186,6 +188,72 @@ struct GeneralSettingsSection: View {
                             text: $settings.homePage,
                             width: 280
                         )
+                    }
+                }
+            }
+
+            // MARK: - Background (v0.9.8 ④-1)
+
+            SettingsSection(
+                title: "Background",
+                subtitle: "Desire must be running to run scheduled tasks, page watches and long jobs. Closing the window keeps it running; quitting or sleeping pauses web work, and missed tasks run at the next launch.",
+                icon: "moon.zzz"
+            ) {
+                VStack(spacing: 0) {
+                    SettingsToggleRow(
+                        "Open at Login",
+                        subtitle: resident.canUseLoginItem
+                            ? "Start Desire when you log in. macOS may ask you to approve it in Login Items."
+                            : String(localized: "Available in the /Applications build only."),
+                        systemImage: "power.circle",
+                        isOn: Binding(
+                            get: { resident.openAtLogin },
+                            set: { resident.setOpenAtLogin($0) }
+                        )
+                    )
+                    .disabled(!resident.canUseLoginItem)
+                    SettingsRowDivider()
+                    SettingsToggleRow(
+                        "Start in Menu Bar",
+                        subtitle: "Launch without showing the main window; use the menu bar ✦ icon to open a window or the agent.",
+                        systemImage: "menubar.rectangle",
+                        isOn: Binding(
+                            get: { resident.startInMenuBar },
+                            set: { resident.update(startInMenuBar: $0) }
+                        )
+                    )
+                    SettingsRowDivider()
+                    SettingsToggleRow(
+                        "Notify about Missed Runs",
+                        subtitle: "After launch, one summary of scheduled task runs that were missed while Desire was closed.",
+                        systemImage: "bell.badge",
+                        isOn: Binding(
+                            get: { resident.notifyMissedRuns },
+                            set: { resident.update(notifyMissedRuns: $0) }
+                        )
+                    )
+                    if resident.loginItemStatus == "requiresApproval" {
+                        SettingsRowDivider()
+                        SettingsRow(
+                            "Login Item Approval",
+                            subtitle: "macOS needs your approval in System Settings ▸ General ▸ Login Items.",
+                            systemImage: "exclamationmark.triangle"
+                        ) {
+                            Button(String(localized: "Open Login Items")) {
+                                resident.openLoginItemsSettings()
+                            }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 11, weight: .medium))
+                        }
+                    }
+                    if let error = resident.lastError, !error.isEmpty {
+                        SettingsRowDivider()
+                        Text(error)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.orange)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }

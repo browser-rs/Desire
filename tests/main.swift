@@ -4088,6 +4088,8 @@ testContextPackCore()
 
 testJobResumeCore()
 
+testResidentModeCore()
+
 func testDPPAdapterSupplyCore() {
     check("DPP 供应链：原始字节摘要",
           DPPAdapterSupplyCore.rawDigest(Data("abc".utf8))
@@ -4165,6 +4167,30 @@ func testMacContextCore() {
     }
     let hugeBlock = MacContextCore.promptBlock(huge) ?? ""
     check("Mac 上下文：总量截断", hugeBlock.count < 3_600 && hugeBlock.contains("truncated"))
+}
+
+func testResidentModeCore() {
+    check("常驻：登录项只在 /Applications 正式包",
+          ResidentModeCore.canUseLoginItem(bundlePath: "/Applications/Desire.app",
+                                           dataDirOverridden: false)
+            && !ResidentModeCore.canUseLoginItem(bundlePath: "/Applications/Desire.app",
+                                                 dataDirOverridden: true)
+            && !ResidentModeCore.canUseLoginItem(bundlePath: "/tmp/Desire.app",
+                                                 dataDirOverridden: false))
+    check("常驻：--background 优先，automation 不藏窗",
+          ResidentModeCore.shouldStartHidden(setting: false, explicitBackground: true,
+                                             automation: true, dataDirOverridden: true,
+                                             onboardingDone: false)
+            && !ResidentModeCore.shouldStartHidden(setting: true, explicitBackground: false,
+                                                   automation: true, dataDirOverridden: false,
+                                                   onboardingDone: true)
+            && ResidentModeCore.shouldStartHidden(setting: true, explicitBackground: false,
+                                                  automation: false, dataDirOverridden: false,
+                                                  onboardingDone: true))
+    check("常驻：补跑汇总文案",
+          (ResidentModeCore.catchUpSummary(taskRuns: 2, failed: 0) ?? "").contains("2")
+            && (ResidentModeCore.catchUpSummary(taskRuns: 2, failed: 1) ?? "").contains("1")
+            && ResidentModeCore.catchUpSummary(taskRuns: 0, failed: 0) == nil)
 }
 
 func testJobResumeCore() {

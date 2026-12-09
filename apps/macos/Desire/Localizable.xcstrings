@@ -136056,6 +136056,261 @@
           }
         }
       }
+    },
+    "Desire must be running to run scheduled tasks, page watches and long jobs. Closing the window keeps it running; quitting or sleeping pauses web work, and missed tasks run at the next launch.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Desire 必须保持运行才能执行定时任务、页面监视与长任务。关闭窗口不会退出；退出或睡眠期间暂停网页任务，错过的任务在下次启动时补跑。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Desire 必須保持執行才能執行定時任務、頁面監視與長任務。關閉視窗不會結束；結束或睡眠期間暫停網頁任務，錯過的任務在下次啟動時補跑。"
+          }
+        }
+      }
+    },
+    "Open at Login":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"登录时打开"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"登入時開啟"
+          }
+        }
+      }
+    },
+    "Start Desire when you log in. macOS may ask you to approve it in Login Items.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"登录时启动 Desire；macOS 可能要求在「登录项」中批准。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"登入時啟動 Desire；macOS 可能要求在「登入項目」中批准。"
+          }
+        }
+      }
+    },
+    "Available in the /Applications build only.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"仅 /Applications 中的正式版可用。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"僅 /Applications 中的正式版可用。"
+          }
+        }
+      }
+    },
+    "Start in Menu Bar":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"在菜单栏启动"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"在選單列啟動"
+          }
+        }
+      }
+    },
+    "Launch without showing the main window; use the menu bar ✦ icon to open a window or the agent.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"启动时不显示主窗口；用菜单栏 ✦ 图标打开窗口或 Agent。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"啟動時不顯示主視窗；用選單列 ✦ 圖示開啟視窗或 Agent。"
+          }
+        }
+      }
+    },
+    "Notify about Missed Runs":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"补跑提醒"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"補跑提醒"
+          }
+        }
+      }
+    },
+    "After launch, one summary of scheduled task runs that were missed while Desire was closed.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"启动后汇总一次关闭期间错过的定时任务运行。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"啟動後彙總一次關閉期間錯過的定時任務執行。"
+          }
+        }
+      }
+    },
+    "Login Item Approval":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"登录项批准"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"登入項目批准"
+          }
+        }
+      }
+    },
+    "macOS needs your approval in System Settings ▸ General ▸ Login Items.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"需要在系统设置 ▸ 通用 ▸ 登录项中批准。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"需要在系統設定 ▸ 一般 ▸ 登入項目中批准。"
+          }
+        }
+      }
+    },
+    "Open Login Items":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"打开登录项设置"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"開啟登入項目設定"
+          }
+        }
+      }
+    },
+    "Open at Login is available only for the app in /Applications.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"「登录时打开」仅对 /Applications 中的正式版可用。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"「登入時開啟」僅對 /Applications 中的正式版可用。"
+          }
+        }
+      }
+    },
+    "Desire caught up":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Desire 已补跑"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Desire 已補跑"
+          }
+        }
+      }
+    },
+    "Desire caught up %lld missed task run(s) while it was closed.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Desire 补跑了关闭期间错过的 %lld 次任务运行。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Desire 補跑了關閉期間錯過的 %lld 次任務執行。"
+          }
+        }
+      }
+    },
+    "Desire caught up %lld missed task run(s) — %lld failed. Open the Jobs panel for details.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Desire 补跑了 %lld 次错过的任务运行，其中 %lld 次失败。详情见任务面板。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Desire 補跑了 %lld 次錯過的任務執行，其中 %lld 次失敗。詳情見任務面板。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

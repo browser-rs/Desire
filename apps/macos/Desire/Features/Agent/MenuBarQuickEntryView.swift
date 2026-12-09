@@ -159,6 +159,7 @@ struct MenuBarQuickEntryView: View {
                 Spacer()
 
                 Button {
+                    ResidentModeStore.shared.restoreRegularPresentation()
                     NSApp.activate(ignoringOtherApps: true)
                 } label: {
                     Image(systemName: "macwindow")
@@ -275,6 +276,7 @@ struct MenuBarQuickEntryView: View {
     private func open(_ hit: SearchEverywhere.Hit) {
         guard !hit.url.isEmpty else { return }
         MenuBarQuickEntryController.shared.closePopover()
+        ResidentModeStore.shared.restoreRegularPresentation()
         NSApp.activate(ignoringOtherApps: true)
         if let manager = TabSessionCoordinator.shared.activeTabManager {
             manager.addTab(url: hit.url, makeActive: true)
@@ -313,6 +315,7 @@ struct MenuBarQuickEntryView: View {
     /// 一次通知（新窗的会话在 init 时就注册为投递目标，重投即可命中）。
     private func openAgentPanel() {
         MenuBarQuickEntryController.shared.closePopover()
+        ResidentModeStore.shared.restoreRegularPresentation()
         NSApp.activate(ignoringOtherApps: true)
         if AgentScheduler.shared.deliveryTarget == nil {
             Log.agent.info("menu bar quick entry: no delivery target — opening a main window, retrying")

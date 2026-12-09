@@ -489,6 +489,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // SwiftUI MenuBarExtra 的 isInserted 动态绑定会在本应用触发启动
         // 无限循环（见 MenuBarQuickEntryController 头注释）。
         MenuBarQuickEntryController.shared.install()
+        // 常驻模式（v0.9.8 件 ④-1）：登录项/后台驻留/补跑汇总。
+        ResidentModeStore.shared.applyStartupPresentation(
+            automation: CommandLine.arguments.contains("--automation"))
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(8))
+            ResidentModeStore.shared.postCatchUpSummaryIfNeeded()
+        }
         // 系统服务（v0.8.22 批四）：任意应用选中文本 → 收进摘录 / 打开链接。
         NSApp.servicesProvider = self
         noticeAbnormalPreviousExit()

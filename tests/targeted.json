@@ -1135,6 +1135,18 @@
           "timeout": 300
         }
       ]
+    },
+    "resident": {
+      "what": "常驻模式（v0.9.8 件 ④-1）：开发包不注册登录项、设置落盘、--background 后台驻留且桥/标签仍在",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/resident-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

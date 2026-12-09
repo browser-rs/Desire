@@ -8,6 +8,9 @@
 > ⑦-1 xlsx 数字格式显示（`d38b8f1d`，spreadsheet-format E2E 9/9）；R1-R3
 > 可靠性（`89537889`，launch-health 6/6 + diagnostics-mail 7/7 + 路由清单 699/763）；
 > 可发现性：v0.9.8 What's New 5 条（`7cf6c058`）、SettingsSearch/AX/三语已补。
+> **本地发版闸门预跑（2026-12-09）**：190 **191/191**（210s）、Release clean
+> 零警告、perf-probe Release **7/7**（首窗 380ms）、harness 5772/0、Rust
+> fmt/clippy/test 绿。发布动作等用户“发”（release.sh 会同步网站版本/CHANGELOG）。
 > 基线：v0.9.7 已发版——tag `v0.9.7` → `a57d6be7`，构建 **648**，
 > 云端 run [48270953951](https://github.com/browser-rs/Desire/actions/runs/48270953951)
 > 四作业全绿；四个资产 SHA-256 核对通过（差量 arm64 7.05MB / x86_64 7.89MB）。

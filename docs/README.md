@@ -60,7 +60,7 @@
 状态段，不改写结论。
 
 - 当前规划：[ROADMAP-0.9.8-PLAN.md](ROADMAP-0.9.8-PLAN.md)（v0.9.8，规划中）
-- 上一版：[ROADMAP-0.9.7-PLAN.md](ROADMAP-0.9.7-PLAN.md)（v0.9.7，发版中）
+- 上一版：[ROADMAP-0.9.7-PLAN.md](ROADMAP-0.9.7-PLAN.md)（v0.9.7，已发版）
 - 更早：[ROADMAP-0.9.6-PLAN.md](ROADMAP-0.9.6-PLAN.md)（v0.9.6，已发版）
 - 更早：[ROADMAP-0.9.5-PLAN.md](ROADMAP-0.9.5-PLAN.md)（v0.9.5，已发版）
 

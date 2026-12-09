@@ -3,7 +3,14 @@
 > **状态**：已拍板，实施中（2026-12-09 开始）。分支 `feat/v0.9.6`（从 `main` `0675a573` 切出）。
 > **实施进度**：⑦-1 `ab44fc51`、⑦-2 `4c2b2090`、⑫ `94b86382`、③-1 `415437cd`、
 > ②-1 `b2e75ea9`、④-1 `981f9a1e`、⑩ `6ad44461`、⑤-1 `cfaa8404`、⑥-1 `6a1a975f`、
-> ①-1 `f19080fe`；R1/R2 + What's New + 本地化本次提交。
+> ①-1 `f19080fe`；R1/R2 + What's New + 本地化 `ebcbf096`。
+> **实施记录（2026-12-09）**：8 个主题项 + 可选轨 ⑩/⑫ 全部落地；harness
+> **5647/0**；定向 E2E：sidecar 41/41、form-fill 58/58、cost-budget 25/25、
+> pagewatch-action 16/16、dpp-forms 9/9、reader-target 7/7、preview-quit 6/6、
+> videopro 202/202、imagepro 40/40、pdf-form 20/20。Rust 门
+> fmt/clippy/test 全绿；Release clean 构建零警告；本地化覆盖/格式与
+> What's New `--require 0.9.6` 闸通过。**未做（发版日）**：190 全量、
+> 网站 0.9.6 亮点/FAQ/sitemap/llms 与托管同步——等用户明确发版再做。
 > **基线**：v0.9.5 已发版——tag `v0.9.5` → `2057309f`，构建 **646**，云端 run
 > [48182401174](https://github.com/browser-rs/Desire/actions/runs/48182401174)
 > 四作业全绿；190 最终 191/191。tag 由云端全绿后创建。

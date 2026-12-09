@@ -60,6 +60,29 @@ PAGE = """<!DOCTYPE html>
 """
 
 
+PAGE2 = """<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Step two</title></head>
+<body>
+<form id="f2">
+  <label for="name">Full name</label>
+  <input id="name" name="name" type="text" value="">
+  <label for="email">Email</label>
+  <input id="email" name="email" type="text" value="">
+  <label for="plan">Plan</label>
+  <select id="plan" name="plan">
+    <option value="basic">Basic</option>
+    <option value="pro">Pro</option>
+  </select>
+  <label><input id="terms" name="terms" type="checkbox"> I agree</label>
+  <label><input id="size-s" type="radio" name="size" value="s"> S</label>
+  <label><input id="size-m" type="radio" name="size" value="m"> M</label>
+  <label for="password">Password</label>
+  <input id="password" name="password" type="password" value="">
+</form>
+</body></html>
+"""
+
+
 def ok(label, cond, detail=""):
     checks.append((label, bool(cond)))
     print(("✓ " if cond else "✗ ") + label + ("" if cond or not detail else f" — {detail}"))
@@ -121,6 +144,14 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith("/page"):
             body = PAGE.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if self.path.startswith("/step2"):
+            body = PAGE2.encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
@@ -298,6 +329,95 @@ def main() -> int:
             "fingerprint": "deadbeef",
         })
         ok("指纹不符拒绝", bad.get("ok") is False, bad)
+
+        # 8) 多步表单值携带（v0.9.6 件 ③-1）：第一步应用过的非敏感值在第二步
+        #    预览时自动带出并标记 source=memory；新标签页不继承；撤销后不再携带。
+        step1 = call("POST", "/forms/preview", {"fields": [
+            {"selector": "#name", "value": "Ada Lovelace"},
+            {"selector": "input[name=plan]", "value": "pro"},
+            {"label": "I agree", "value": "", "checked": True},
+            {"label": "M", "value": "", "checked": True},
+            {"selector": "#password", "value": "hunter2"},
+        ]})
+        ok("多步：第一步预览", step1.get("ok") is True, step1)
+        step1_apply = call("POST", "/forms/apply", {
+            "draftID": step1.get("draftID"),
+            "fingerprint": step1.get("fingerprint"),
+        })
+        ok("多步：第一步应用", step1_apply.get("ok") is True
+           and step1_apply.get("applied") == 4, step1_apply)
+
+        step2_url = f"http://127.0.0.1:{PORT}/step2"
+        call("POST", "/navigate", {"url": step2_url})
+        ok("多步：第二步就绪", wait_ready(), snapshot())
+        step2 = call("POST", "/forms/preview", {"fields": []})
+        step2_fields = step2.get("fields", [])
+        ok("多步：第二步预览成功", step2.get("ok") is True, step2)
+        s2_name = field_by(step2_fields, name="name")
+        s2_plan = field_by(step2_fields, name="plan")
+        s2_terms = field_by(step2_fields, name="terms")
+        s2_email = field_by(step2_fields, name="email")
+        s2_password = field_by(step2_fields, name="password")
+        radios = [f for f in step2_fields if f.get("kind") == "radio"]
+        radio_m = next((f for f in radios if f.get("suggestedChecked") is True), None)
+        ok("多步：文本值携带", s2_name and s2_name.get("suggestedValue") == "Ada Lovelace"
+           and s2_name.get("source") == "memory", s2_name)
+        ok("多步：下拉值携带", s2_plan and s2_plan.get("suggestedValue") == "pro"
+           and s2_plan.get("source") == "memory", s2_plan)
+        ok("多步：勾选状态携带", s2_terms and s2_terms.get("suggestedChecked") is True
+           and s2_terms.get("source") == "memory", s2_terms)
+        ok("多步：单选只带选中项", len(radios) == 2 and radio_m is not None
+           and sum(1 for f in radios if f.get("suggestedChecked") is True) == 1
+           and radio_m.get("source") == "memory", radios)
+        ok("多步：未应用字段不携带", s2_email and s2_email.get("enabled") is False
+           and s2_email.get("source") == "none", s2_email)
+        ok("多步：密码永不携带", s2_password and s2_password.get("sensitive") is True
+           and s2_password.get("enabled") is False, s2_password)
+
+        # 新标签页不继承记忆（tab 作用域）；它也会替换全局草稿，所以先做这一步。
+        call("POST", "/new-tab", {"url": step2_url})
+        ok("多步：新标签页就绪", wait_ready(), {})
+        fresh = call("POST", "/forms/preview", {"fields": []})
+        fresh_name = field_by(fresh.get("fields", []), name="name")
+        ok("多步：新标签页无记忆", fresh.get("ok") is True and fresh_name
+           and fresh_name.get("enabled") is False and fresh_name.get("source") == "none",
+           fresh_name)
+        call("POST", "/close-tab", {})
+        time.sleep(0.5)
+        ok("多步：回到第二步", wait_ready(), {})
+
+        # 回到原标签页重新预览（仍带记忆）并应用。
+        step2b = call("POST", "/forms/preview", {"fields": []})
+        ok("多步：重新预览仍携带",
+           (field_by(step2b.get("fields", []), name="name") or {}).get("source") == "memory",
+           step2b.get("fields"))
+        step2_apply = call("POST", "/forms/apply", {
+            "draftID": step2b.get("draftID"),
+            "fingerprint": step2b.get("fingerprint"),
+        })
+        ok("多步：第二步应用", step2_apply.get("ok") is True
+           and step2_apply.get("applied") == 4, step2_apply)
+        page2_state = js("""JSON.stringify({
+          name: document.querySelector('#name').value,
+          email: document.querySelector('#email').value,
+          plan: document.querySelector('#plan').value,
+          terms: document.querySelector('#terms').checked,
+          size: (document.querySelector('input[name=size]:checked') || {}).value || '',
+          password: document.querySelector('#password').value
+        })""")
+        s2 = json.loads(page2_state or "{}")
+        ok("多步：第二步值写入", s2.get("name") == "Ada Lovelace"
+           and s2.get("plan") == "pro" and s2.get("terms") is True
+           and s2.get("size") == "m" and s2.get("password") == "", s2)
+
+        # 撤销第二步后，这一步记下的值也被移除（下一步不再携带）。
+        undone2 = call("POST", "/forms/undo", {"draftID": step2b.get("draftID")})
+        ok("多步：第二步可撤销", undone2.get("ok") is True, undone2)
+        after_undo = call("POST", "/forms/preview", {"fields": []})
+        after_name = field_by(after_undo.get("fields", []), name="name")
+        ok("多步：撤销后不再携带", after_undo.get("ok") is True and after_name
+           and after_name.get("enabled") is False and after_name.get("source") == "none",
+           after_name)
     finally:
         server.shutdown()
         server.server_close()

@@ -46,6 +46,9 @@ nonisolated enum FormFillPreviewCore {
         var label: String
         var name: String
         var value: String
+        /// 单选的 DOM 选项值（`<input value="m">`）；`value` 对单选是 checked 的
+        /// "true"/"false"，跨步骤匹配选项时要用这个。
+        var optionValue: String
         var checked: Bool
         var options: [Option]
         var sensitive: Bool
@@ -61,6 +64,7 @@ nonisolated enum FormFillPreviewCore {
             self.label = dictionary["label"] as? String ?? ""
             self.name = dictionary["name"] as? String ?? ""
             self.value = dictionary["value"] as? String ?? ""
+            self.optionValue = dictionary["optionValue"] as? String ?? ""
             self.checked = dictionary["checked"] as? Bool ?? false
             self.options = (dictionary["options"] as? [[String: Any]] ?? [])
                 .compactMap(Option.init(dictionary:))
@@ -94,12 +98,21 @@ nonisolated enum FormFillPreviewCore {
         case rolledBack
     }
 
+    /// 建议值来自哪里：工具/桥显式给的（`.suggestion`）还是上一步的记忆
+    /// （`.memory`，审查窗标记 “from previous step”）。
+    enum RowSource: String, Equatable {
+        case none
+        case suggestion
+        case memory
+    }
+
     struct Row: Equatable, Identifiable {
         var field: CaptureField
         var suggestedValue: String
         var suggestedChecked: Bool?
         var enabled: Bool
         var issue: Issue?
+        var source: RowSource = .none
 
         var id: String { field.id }
     }
@@ -184,6 +197,7 @@ nonisolated enum FormFillPreviewCore {
                 row.suggestedValue = String(suggestion.value.prefix(maxValueLength))
             }
             row.enabled = true
+            row.source = .suggestion
             rows.append(row)
         }
         return rows

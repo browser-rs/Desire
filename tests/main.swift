@@ -3827,6 +3827,151 @@ func testFormFillPlan() {
 }
 testFormFillPlan()
 
+func testFormFillMemoryCore() {
+    func field(_ id: String, kind: String = "text", label: String = "", name: String = "",
+               value: String = "", optionValue: String = "", checked: Bool = false,
+               sensitive: Bool = false) -> FormFillPreviewCore.CaptureField {
+        FormFillPreviewCore.CaptureField(dictionary: [
+            "id": id, "kind": kind, "label": label, "name": name,
+            "value": value, "optionValue": optionValue, "checked": checked,
+            "sensitive": sensitive,
+            "disabled": false, "fingerprint": "\(id)|\(kind)|\(name)|\(value)",
+        ])!
+    }
+    func row(_ field: FormFillPreviewCore.CaptureField, value: String = "",
+             checked: Bool? = nil, enabled: Bool = false,
+             issue: FormFillPreviewCore.Issue? = nil) -> FormFillPreviewCore.Row {
+        FormFillPreviewCore.Row(field: field, suggestedValue: value,
+                                suggestedChecked: checked, enabled: enabled, issue: issue)
+    }
+
+    check("表单记忆：name 归一化",
+          FormFillMemoryCore.normalizedKey(name: " Full   Name ", label: "x") == "full name")
+    check("表单记忆：无 name 用 label 并去必填标记",
+          FormFillMemoryCore.normalizedKey(name: "", label: "Email Address *：") == "email address")
+    check("表单记忆：空键",
+          FormFillMemoryCore.normalizedKey(name: " ", label: "") == "")
+    check("表单记忆：跨 kind 不同键",
+          FormFillMemoryCore.key(name: "size", label: "", kind: .text)
+            != FormFillMemoryCore.key(name: "size", label: "", kind: .select))
+
+    let now = Date(timeIntervalSince1970: 1_000_000)
+    let nameRow = row(field("f1", label: "Full name", name: "name", value: ""))
+    let entries = FormFillMemoryCore.remember(
+        entries: [], rows: [nameRow],
+        changes: [FormFillPreviewCore.Change(id: "f1", kind: .text, value: "Ada",
+                                             checked: nil, fingerprint: "x")],
+        now: now)
+    check("表单记忆：记住应用过的值", entries.count == 1 && entries[0].value == "Ada")
+
+    let sameField = row(field("g1", label: "Full name", name: "name", value: ""))
+    let carried = FormFillMemoryCore.applyingMemory([sameField], entries: entries, now: now)
+    check("表单记忆：下一步携带",
+          carried[0].enabled && carried[0].suggestedValue == "Ada"
+            && carried[0].source == .memory)
+
+    let prefilled = FormFillMemoryCore.applyingMemory(
+        [row(field("g2", label: "Full name", name: "name", value: "Server value"))],
+        entries: entries, now: now)
+    check("表单记忆：不覆盖页面预填",
+          !prefilled[0].enabled && prefilled[0].suggestedValue.isEmpty)
+
+    let toolRow = row(field("g3", label: "Full name", name: "name", value: ""),
+                      value: "Grace", enabled: true)
+    var toolRowWithSource = toolRow
+    toolRowWithSource.source = .suggestion
+    let merged = FormFillMemoryCore.applyingMemory([toolRowWithSource],
+                                                    entries: entries, now: now)
+    check("表单记忆：工具建议优先",
+          merged[0].suggestedValue == "Grace" && merged[0].source == .suggestion)
+
+    let stale = FormFillMemoryCore.applyingMemory(
+        [sameField], entries: entries, now: now.addingTimeInterval(31 * 60))
+    check("表单记忆：超过 30 分钟不携带", !stale[0].enabled)
+
+    let passwordRow = row(field("f2", kind: "sensitive", label: "Password",
+                                name: "password", sensitive: true))
+    let secret = FormFillMemoryCore.remember(
+        entries: [], rows: [passwordRow],
+        changes: [FormFillPreviewCore.Change(id: "f2", kind: .sensitive, value: "hunter2",
+                                             checked: nil, fingerprint: "x")],
+        now: now)
+    check("表单记忆：敏感字段不入库", secret.isEmpty)
+
+    let selectRow = row(field("f3", kind: "select", label: "Plan", name: "plan",
+                              value: "basic"))
+    let selectEntries = FormFillMemoryCore.remember(
+        entries: [], rows: [selectRow],
+        changes: [FormFillPreviewCore.Change(id: "f3", kind: .select, value: "pro",
+                                             checked: nil, fingerprint: "x")],
+        now: now)
+    let selectCarried = FormFillMemoryCore.applyingMemory(
+        [row(field("g4", kind: "select", label: "Plan", name: "plan", value: "basic"))],
+        entries: selectEntries, now: now)
+    check("表单记忆：下拉默认选项仍可携带",
+          selectCarried[0].suggestedValue == "pro" && selectCarried[0].enabled)
+
+    let checkRow = row(field("f4", kind: "checkbox", label: "I agree", name: "terms",
+                             checked: false))
+    let checkEntries = FormFillMemoryCore.remember(
+        entries: [], rows: [checkRow],
+        changes: [FormFillPreviewCore.Change(id: "f4", kind: .checkbox, value: "",
+                                             checked: true, fingerprint: "x")],
+        now: now)
+    let checkCarried = FormFillMemoryCore.applyingMemory(
+        [row(field("g5", kind: "checkbox", label: "I agree", name: "terms",
+                   checked: false))],
+        entries: checkEntries, now: now)
+    check("表单记忆：勾选框携带",
+          checkCarried[0].suggestedChecked == true && checkCarried[0].enabled)
+
+    let radioRows = [
+        row(field("r1", kind: "radio", label: "S", name: "size",
+                  optionValue: "s", checked: true)),
+        row(field("r2", kind: "radio", label: "M", name: "size", optionValue: "m")),
+    ]
+    let radioEntries = [FormFillMemoryCore.Entry(
+        key: FormFillMemoryCore.key(name: "size", label: "", kind: .radio),
+        kind: .radio, value: "m", checked: true, savedAt: now)]
+    let radioCarried = FormFillMemoryCore.applyingMemory(radioRows, entries: radioEntries,
+                                                          now: now)
+    check("表单记忆：单选组已选中时不改选",
+          radioCarried[0].suggestedChecked == nil && radioCarried[1].suggestedChecked == nil)
+    let radioEmpty = [
+        row(field("r3", kind: "radio", label: "S", name: "size", optionValue: "s")),
+        row(field("r4", kind: "radio", label: "M", name: "size", optionValue: "m")),
+    ]
+    let radioPicked = FormFillMemoryCore.applyingMemory(radioEmpty, entries: radioEntries,
+                                                        now: now)
+    check("表单记忆：单选只点亮记忆的选项",
+          radioPicked[0].suggestedChecked == nil
+            && radioPicked[1].suggestedChecked == true)
+
+    var many: [FormFillMemoryCore.Entry] = []
+    for index in 0..<105 {
+        many.append(FormFillMemoryCore.Entry(
+            key: "text|field\(index)", kind: .text, value: "v\(index)",
+            checked: nil, savedAt: now))
+    }
+    let capped = FormFillMemoryCore.prune(many, now: now)
+    check("表单记忆：TTL 内保留全部", capped.count == 105)
+    let manyRow = row(field("f9", name: "field105"))
+    let cappedRemembered = FormFillMemoryCore.remember(
+        entries: many, rows: [manyRow],
+        changes: [FormFillPreviewCore.Change(id: "f9", kind: .text, value: "v105",
+                                             checked: nil, fingerprint: "x")],
+        now: now)
+    check("表单记忆：容量 100 丢最旧",
+          cappedRemembered.count == FormFillMemoryCore.capacity
+            && cappedRemembered.first?.key == "text|field6"
+            && cappedRemembered.last?.key == "text|field105")
+
+    let key = FormFillMemoryCore.key(name: "name", label: "", kind: .text)
+    let forgotten = FormFillMemoryCore.forgetting([key], from: entries)
+    check("表单记忆：撤销后删除键", forgotten.isEmpty)
+}
+testFormFillMemoryCore()
+
 func testFormFillPreviewCore() {
     func rawField(_ id: String, kind: String = "text", label: String = "", name: String = "",
                   value: String = "", checked: Bool = false, sensitive: Bool = false,

@@ -117,9 +117,19 @@ struct FormFillPreviewSheet: View {
                 .disabled(row.issue == .sensitive || row.issue == .disabled)
 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(row.field.label.isEmpty ? row.field.name : row.field.label)
-                        .font(.system(size: 11.5, weight: .medium))
-                        .lineLimit(1)
+                    HStack(spacing: 5) {
+                        Text(row.field.label.isEmpty ? row.field.name : row.field.label)
+                            .font(.system(size: 11.5, weight: .medium))
+                            .lineLimit(1)
+                        if row.source == .memory {
+                            Text("from previous step")
+                                .font(.system(size: 9))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 4)
+                                .padding(.vertical, 1)
+                                .background(Capsule().fill(Color.primary.opacity(0.07)))
+                        }
+                    }
                     Text(currentText(row))
                         .font(.system(size: 9.5))
                         .foregroundStyle(.secondary)

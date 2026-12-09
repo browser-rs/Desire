@@ -21,6 +21,12 @@ final class FormFillPreviewStore: ObservableObject {
     /// sheet 的显隐（工具与桥的 preview 都打开它）。
     @Published var isPresented = false
 
+    /// 多步表单记忆（v0.9.6 件 ③-1）：按 tab id 隔离，只存用户实际应用过的
+    /// 非敏感值；新标签页不会继承，窗口会话内 30 分钟有效。
+    private var memory: [UUID: [FormFillMemoryCore.Entry]] = [:]
+    /// 每次草稿应用时记下的记忆键，撤销时按草稿 id 精确回滚。
+    private var rememberedKeys: [UUID: Set<String>] = [:]
+
     private init() {}
 
     /// 用页面采集结果建草稿并打开 sheet。`captureJSON` = `__desireFormCapture()` 的返回。
@@ -35,7 +41,9 @@ final class FormFillPreviewStore: ObservableObject {
         guard let tabID = (webView as? BrowserWKWebView)?.devToolsTabID else {
             return Outcome(ok: false, message: String(localized: "Form preview needs a browser tab."))
         }
-        let rows = FormFillPreviewCore.rows(from: fields, suggestions: suggestions)
+        let baseRows = FormFillPreviewCore.rows(from: fields, suggestions: suggestions)
+        let rows = FormFillMemoryCore.applyingMemory(
+            baseRows, entries: memory[tabID] ?? [], now: Date())
         guard !rows.isEmpty else {
             return Outcome(ok: false,
                            message: String(localized: "No supported fields on this page (text, textarea, select, checkbox, radio)."))
@@ -48,6 +56,11 @@ final class FormFillPreviewStore: ObservableObject {
         let sensitive = rows.filter { $0.issue == .sensitive }.count
         var message = String(format: String(localized: "Preview ready — %lld field(s) to review."),
                              rows.filter(\.enabled).count)
+        let carried = rows.filter { $0.source == .memory }.count
+        if carried > 0 {
+            message += " " + String(format: String(localized: "%lld carried over from the previous step."),
+                                    carried)
+        }
         if sensitive > 0 {
             message += " " + String(format: String(localized: "%lld sensitive field(s) are locked."),
                                     sensitive)
@@ -108,12 +121,14 @@ final class FormFillPreviewStore: ObservableObject {
             return Outcome(ok: false, message: String(localized: "The page rejected the fill."))
         }
         let applied = result["applied"] as? Int ?? 0
-        let jsRejected = (result["rejected"] as? [[String: Any]])?.count ?? 0
+        let jsRejectedIDs = Set((result["rejected"] as? [[String: Any]] ?? [])
+            .compactMap { $0["id"] as? String })
+        let jsRejected = jsRejectedIDs.count
         isApplied = applied > 0
 
-        // 受控输入可能同步回滚：150ms 后复核，把回滚字段单独列出来。
+        // 受控输入可能同步回滚：180ms 后复核，把回滚字段单独列出来。
         try? await Task.sleep(for: .milliseconds(180))
-        var rolledBack = 0
+        var rolledBackIDs: Set<String> = []
         if applied > 0,
            let rawValues = try? await callPageFunction(
                 webView, body: "return await __desireFormValues(ids);",
@@ -123,9 +138,12 @@ final class FormFillPreviewStore: ObservableObject {
             for change in plan.changes {
                 guard let actual = values[change.id] else { continue }
                 let expected = change.checked.map { $0 ? "true" : "false" } ?? change.value
-                if actual != expected { rolledBack += 1 }
+                if actual != expected { rolledBackIDs.insert(change.id) }
             }
         }
+        let rolledBack = rolledBackIDs.count
+        rememberAppliedChanges(plan.changes, draft: draft,
+                               skipped: jsRejectedIDs.union(rolledBackIDs))
         var message = String(format: String(localized: "Applied %lld field(s)."), applied)
         let rejected = plan.rejected.count + jsRejected
         if rejected > 0 {
@@ -136,6 +154,23 @@ final class FormFillPreviewStore: ObservableObject {
                                     rolledBack)
         }
         return Outcome(ok: true, message: message, applied: applied, rejected: rejected)
+    }
+
+    /// 把确实写进页面的非敏感值记进本标签页记忆（供下一步 preview 携带）。
+    private func rememberAppliedChanges(_ changes: [FormFillPreviewCore.Change],
+                                        draft: FormFillPreviewCore.Draft,
+                                        skipped: Set<String>) {
+        let kept = changes.filter { !skipped.contains($0.id) }
+        guard !kept.isEmpty else { return }
+        memory[draft.tabID] = FormFillMemoryCore.remember(
+            entries: memory[draft.tabID] ?? [], rows: draft.rows,
+            changes: kept, now: Date())
+        rememberedKeys[draft.id] = Set(kept.compactMap { change in
+            guard let row = draft.rows.first(where: { $0.id == change.id }) else { return nil }
+            let key = FormFillMemoryCore.key(name: row.field.name, label: row.field.label,
+                                             kind: row.field.kind)
+            return key.isEmpty ? nil : key
+        })
     }
 
     /// 恢复最近一次应用前的整批值；页面/字段已被改动时拒绝。
@@ -166,6 +201,12 @@ final class FormFillPreviewStore: ObservableObject {
         switch result["status"] as? String {
         case "undone":
             isApplied = false
+            // 撤销后这一步记下的值也不该再带去下一步。
+            let keys = rememberedKeys.removeValue(forKey: draft.id) ?? []
+            if !keys.isEmpty {
+                memory[draft.tabID] = FormFillMemoryCore.forgetting(
+                    keys, from: memory[draft.tabID] ?? [])
+            }
             return Outcome(ok: true,
                            message: String(format: String(localized: "Restored %lld field(s)."),
                                            result["restored"] as? Int ?? 0))

@@ -8187,6 +8187,7 @@ case ("GET", "/agent/messages"):
                 "checked": row.field.checked,
                 "enabled": row.enabled,
                 "suggestedValue": row.suggestedValue,
+                "source": row.source.rawValue,
                 "sensitive": row.issue == .sensitive,
                 "disabled": row.issue == .disabled,
                 "fingerprint": row.field.fingerprint,

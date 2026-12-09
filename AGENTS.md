@@ -2711,3 +2711,12 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   末尾都多一行“分隔符”）；坏 part 只跳过、不让整篇读取失败。回归：
   `cargo test -p desire-ext-extract` 的 docx 用例 + `tests/sidecar-e2e.py`
   （经桥走一遍真实二进制）。
+- **多步表单记忆的三条边界（③-1）**：① 记忆只收用户**实际应用过**且没被页面
+  回滚的非敏感值（`FormFillPreviewStore.rememberAppliedChanges` 排除 JS rejected
+  与 180ms 复核回滚的 id）；按 `tabID` 存、按 `name`（无则 label）+ kind 索引，
+  工具建议优先，**只补页面为空的文本/下拉与未选中的勾选/单选**——不要无条件覆盖
+  服务器回显。② 单选不能只记 `checked`：`CaptureField.value` 对 radio 是
+  "true/false"，必须用 JS 新增的 `optionValue`（DOM `value`）记“选了哪个选项”，
+  否则下一步同组两个 radio 都会被点亮（E2E 实测 applied 5、1 项被页面顶回）。
+  ③ 全局只有**一个草稿**：`/forms/undo` 必须带当前草稿 id；测试里先做“新标签页
+  不继承”再回原页重新预览/应用，顺序反了会得到 `draftID does not match`。

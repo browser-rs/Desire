@@ -138,6 +138,7 @@
                 label: labelOf(el),
                 name: el.name || '',
                 value: valueOf(el, kind).substring(0, 500),
+                optionValue: kind === 'radio' ? String(el.value || '') : '',
                 checked: (kind === 'checkbox' || kind === 'radio') ? !!el.checked : false,
                 sensitive: sensitive(el),
                 disabled: !!el.disabled || !!el.readOnly

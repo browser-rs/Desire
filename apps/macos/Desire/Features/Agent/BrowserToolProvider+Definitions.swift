@@ -567,7 +567,7 @@ extension BrowserToolProvider {
                 ], required: ["campaignId", "sourcePath", "channelSlugs"]),
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
-                name: "previewFormFill", description: "Preview a form fill BEFORE writing: captures visible fields and your proposed values, then opens a review sheet where the USER confirms, edits or unchecks each row. Nothing is written until they click Apply (and one Undo is available afterwards). Prefer this over fillForm whenever the user should see values first. Sensitive fields (password/payment/OTP/hidden/file) are locked. Never submits.",
+                name: "previewFormFill", description: "Preview a form fill BEFORE writing: captures visible fields and your proposed values, then opens a review sheet where the USER confirms, edits or unchecks each row. Nothing is written until they click Apply (and one Undo is available afterwards). Values the user applied earlier in this tab are offered automatically on the next step of a multi-page form (marked 'from previous step'; sensitive fields never carry). Prefer this over fillForm whenever the user should see values first. Sensitive fields (password/payment/OTP/hidden/file) are locked. Never submits.",
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "fields": AgentJSONSchemaValue(type: "array", description: "[{selector|label|name, value, checked?}] proposed values; selector accepts #id, input[name=\"x\"], name or visible label"),
                 ], required: ["fields"]),

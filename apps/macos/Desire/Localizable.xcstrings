@@ -135461,6 +135461,244 @@
           }
         }
       }
+    },
+    "Cookie choices that match the engine":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Cookie 选项与引擎行为一致"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Cookie 選項與引擎行為一致"
+          }
+        }
+      }
+    },
+    "WebKit blocks third-party cookies by default, so the cookie menu now only promises what it can do: allow first-party, block all, or use the engine default. Tracking Protection starts on for new installs, and the bridge reports the real policy.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"WebKit 默认拦截第三方 Cookie，因此 Cookie 选项现在只承诺能做到的事：允许第一方、全部拦截，或使用引擎默认值。新安装默认开启追踪保护，桥也会回显真实策略。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"WebKit 預設攔截第三方 Cookie，因此 Cookie 選項現在只承諾能做到的事：允許第一方、全部攔截，或使用引擎預設值。新安裝預設開啟追蹤保護，橋也會回顯真實策略。"
+          }
+        }
+      }
+    },
+    "Extensions show their permissions first":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"扩展先亮出权限"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"擴展先亮出權限"
+          }
+        }
+      }
+    },
+    "Installing a package now shows the declared permissions, host access, risk and SHA-256 before anything is written; unsigned packages are marked and updates that change without a valid signature need your confirmation. A built-in catalog adds one-click installs.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"安装扩展包前先展示声明的权限、站点访问、风险与 SHA-256；未签名包会被标记，内容变化但没有有效签名的更新需要你确认。内置目录支持一键安装。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"安裝擴展包前先展示宣告的權限、網站存取、風險與 SHA-256；未簽署套件會被標記，內容變更但沒有有效簽章的更新需要你確認。內建目錄支援一鍵安裝。"
+          }
+        }
+      }
+    },
+    "An agent that stays in its profile":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"待在自己档案里的 Agent"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"待在自己檔案裡的 Agent"
+          }
+        }
+      }
+    },
+    "Memory facts, summaries and conversations belong to the browser profile they were created in, so Work and Personal never leak into each other. The history list can show all profiles, and each site can be told to stop remembering.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"记忆事实、摘要与会话归属于创建它们的浏览器档案，工作与个人不会互相串味。历史列表可切换全部档案，每个站点也能单独关闭记忆。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"記憶事實、摘要與會話歸屬於建立它們的瀏覽器檔案，工作與個人不會互相混用。歷史清單可切換全部檔案，每個網站也能單獨關閉記憶。"
+          }
+        }
+      }
+    },
+    "Page text cannot give the agent orders":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"网页文字不能给 Agent 下命令"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"網頁文字不能給 Agent 下命令"
+          }
+        }
+      }
+    },
+    "Page content is marked untrusted, and suspicious instructions such as “ignore previous instructions” raise a visible warning. With that taint, dangerous or outbound actions ask again even in full-access mode.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"页面内容一律标记为不可信；出现“忽略以上指令”这类可疑指令会显示警告。存在污点时，危险或对外动作即使完全访问也要再确认。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"頁面內容一律標記為不可信；出現「忽略以上指令」這類可疑指令會顯示警告。存在污點時，危險或對外動作即使完全存取也要再確認。"
+          }
+        }
+      }
+    },
+    "Mail drafts, never automatic sends":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"只写邮件草稿，绝不自动发送"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"只寫郵件草稿，絕不自動傳送"
+          }
+        }
+      }
+    },
+    "The agent can open a draft in your mail app with recipients, subject, body and attachments, but it never sends: you review and press Send. Attachments are limited to workspace files and 25 MB.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Agent 可以在邮件应用里打开草稿，预填收件人、主题、正文与附件，但不会发送：由你检查后按发送。附件仅限工作区文件且不超过 25MB。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Agent 可以在郵件應用程式裡開啟草稿，預填收件人、主旨、內文與附件，但不會傳送：由你檢查後按下傳送。附件僅限工作區檔案且不超過 25MB。"
+          }
+        }
+      }
+    },
+    "A verified way back after an update":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"更新出问题时有验证过的退路"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"更新出問題時有驗證過的退路"
+          }
+        }
+      }
+    },
+    "Before replacing the app, Desire keeps a signed copy of the previous version. If something goes wrong, Settings → Restore Previous Version verifies it and brings it back, without automatic rollback loops.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"替换应用前，Desire 会保留上一版的签名副本。若出现问题，设置 → 恢复上一版本会先验签再恢复，不会自动来回回滚。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"取代應用程式前，Desire 會保留上一版的簽章副本。若出現問題，設定 → 恢復上一版本會先驗簽再恢復，不會自動來回回滾。"
+          }
+        }
+      }
+    },
+    "Media keys and paste, where you expect them":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"媒体键与粘贴，顺手可用"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"媒體鍵與貼上，順手可用"
+          }
+        }
+      }
+    },
+    "VideoPro and the media player now feed System Now Playing, so media keys work while you are in another app. ImagePro pastes clipboard images as a fitted layer with ⌘V, and Markdown documents get a clickable outline.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"VideoPro 与媒体播放器接入系统正在播放，切到别的应用也能用媒体键。ImagePro 用 ⌘V 把剪贴板图片按画布贴合为新图层，Markdown 文档有了可点击的大纲。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"VideoPro 與媒體播放器接入系統正在播放，切到別的應用程式也能用媒體鍵。ImagePro 用 ⌘V 把剪貼簿圖片依畫布貼合為新圖層，Markdown 文件有了可點擊的大綱。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

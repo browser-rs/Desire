@@ -22,6 +22,29 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.7", highlights: [
+            .init(icon: "checkmark.shield",
+                  title: String(localized: "Cookie choices that match the engine"),
+                  detail: String(localized: "WebKit blocks third-party cookies by default, so the cookie menu now only promises what it can do: allow first-party, block all, or use the engine default. Tracking Protection starts on for new installs, and the bridge reports the real policy.")),
+            .init(icon: "puzzlepiece.extension",
+                  title: String(localized: "Extensions show their permissions first"),
+                  detail: String(localized: "Installing a package now shows the declared permissions, host access, risk and SHA-256 before anything is written; unsigned packages are marked and updates that change without a valid signature need your confirmation. A built-in catalog adds one-click installs.")),
+            .init(icon: "person.crop.circle.badge.checkmark",
+                  title: String(localized: "An agent that stays in its profile"),
+                  detail: String(localized: "Memory facts, summaries and conversations belong to the browser profile they were created in, so Work and Personal never leak into each other. The history list can show all profiles, and each site can be told to stop remembering.")),
+            .init(icon: "exclamationmark.shield",
+                  title: String(localized: "Page text cannot give the agent orders"),
+                  detail: String(localized: "Page content is marked untrusted, and suspicious instructions such as “ignore previous instructions” raise a visible warning. With that taint, dangerous or outbound actions ask again even in full-access mode.")),
+            .init(icon: "envelope",
+                  title: String(localized: "Mail drafts, never automatic sends"),
+                  detail: String(localized: "The agent can open a draft in your mail app with recipients, subject, body and attachments, but it never sends: you review and press Send. Attachments are limited to workspace files and 25 MB.")),
+            .init(icon: "arrow.uturn.backward.circle",
+                  title: String(localized: "A verified way back after an update"),
+                  detail: String(localized: "Before replacing the app, Desire keeps a signed copy of the previous version. If something goes wrong, Settings → Restore Previous Version verifies it and brings it back, without automatic rollback loops.")),
+            .init(icon: "play.rectangle",
+                  title: String(localized: "Media keys and paste, where you expect them"),
+                  detail: String(localized: "VideoPro and the media player now feed System Now Playing, so media keys work while you are in another app. ImagePro pastes clipboard images as a fitted layer with ⌘V, and Markdown documents get a clickable outline.")),
+        ]),
         .init(version: "0.9.6", highlights: [
             .init(icon: "tablecells",
                   title: String(localized: "Formulas you can see and change"),

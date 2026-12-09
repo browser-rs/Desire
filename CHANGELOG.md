@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.9.6] - 2026-12-09
 ### Changed
 
 - **发版前本地先跑 Rust 门（v0.9.6 R1）**：`scripts/release.sh` 在纯逻辑单测之后、提交/推送之前执行与 CI 相同的 `cargo fmt --check`、`cargo clippy --workspace --all-targets -D warnings`、`cargo test --workspace`，失败即退出——v0.9.5 首轮发版因 rustfmt 在云端才暴露的问题不再重演。

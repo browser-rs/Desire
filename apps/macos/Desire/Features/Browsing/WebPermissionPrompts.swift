@@ -52,6 +52,30 @@ enum WebPermissionPrompts {
         }
     }
 
+    /// 站点通知（v0.9.8 件 ①-1）：与摄像头/定位同一套 sheet 样式。
+    /// `completion(granted, remembered)`；没勾记住时由调用方决定临时状态。
+    static func notifications(host: String,
+                              window: NSWindow?,
+                              store: PermissionStore,
+                              completion: @escaping (_ granted: Bool, _ remembered: Bool) -> Void) {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "\(host) wants to send notifications")
+        alert.informativeText = String(localized: "Allow this website to show notifications while Desire is running? Background push is not supported.")
+        alert.addButton(withTitle: String(localized: "Allow"))
+        alert.addButton(withTitle: String(localized: "Deny"))
+        let checkbox = NSButton(checkboxWithTitle: String(localized: "Remember this decision"),
+                                target: nil, action: nil)
+        alert.accessoryView = checkbox
+        guard let window else {
+            completion(false, false)
+            return
+        }
+        alert.beginSheetModal(for: window) { response in
+            let granted = response == .alertFirstButtonReturn
+            completion(granted, checkbox.state == .on)
+        }
+    }
+
     /// 定位。
     static func geolocation(origin: WKSecurityOrigin,
                             window: NSWindow?,

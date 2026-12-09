@@ -1147,6 +1147,15 @@
           "timeout": 300
         }
       ]
+    },
+    "notifications": {
+      "what": "站点通知桥：按站点允许/拒绝、recent 记录、同 tag 覆盖、close（运行期，无 Web Push）",
+      "checks": [
+        [
+          "python3",
+          "tests/notifications-e2e.py"
+        ]
+      ]
     }
   }
 }

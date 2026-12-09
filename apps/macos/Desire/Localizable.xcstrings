@@ -136311,6 +136311,121 @@
           }
         }
       }
+    },
+    "Allow this site to show notifications while Desire is running. Background push is not supported.":{
+      "comment":"Site controls help (notifications)",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Allow this site to show notifications while Desire is running. Background push is not supported."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"允许本站点在 Desire 运行期间显示通知，不支持后台推送。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"允許本網站於 Desire 執行期間顯示通知，不支援背景推送。"
+          }
+        }
+      }
+    },
+    "Let pages show notifications while Desire is running. Off = every site is denied; background push is not supported.":{
+      "comment":"General settings subtitle (website notification master switch)",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Let pages show notifications while Desire is running. Off = every site is denied; background push is not supported."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"允许网页在 Desire 运行期间显示通知；关闭后所有站点一律拒绝，且不支持后台推送。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"允許網頁在 Desire 執行期間顯示通知；關閉後所有網站一律拒絕，且不支援背景推送。"
+          }
+        }
+      }
+    },
+    "Pages can ask per site from the lock menu. Notifications are delivered only while Desire is running; background push is not supported.":{
+      "comment":"Privacy settings subtitle (site notification boundary)",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Pages can ask per site from the lock menu. Notifications are delivered only while Desire is running; background push is not supported."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"网页可从锁图标菜单按站点申请通知权限；通知仅在 Desire 运行期间送达，不支持后台推送。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"網頁可從鎖定圖示選單依網站申請通知權限；通知僅在 Desire 執行期間送達，不支援背景推送。"
+          }
+        }
+      }
+    },
+    "%@ wants to send notifications":{
+      "comment":"Site notification permission prompt title",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%@ wants to send notifications"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%@ 想要发送通知"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%@ 想要傳送通知"
+          }
+        }
+      }
+    },
+    "Allow this website to show notifications while Desire is running? Background push is not supported.":{
+      "comment":"Site notification permission prompt explanation",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Allow this website to show notifications while Desire is running? Background push is not supported."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"允许本网站在 Desire 运行期间显示通知吗？不支持后台推送。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"允許本網站在 Desire 執行期間顯示通知嗎？不支援背景推送。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

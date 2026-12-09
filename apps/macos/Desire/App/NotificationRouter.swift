@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import UserNotifications
+import WebKit
 
 /// 系统通知的统一路由（每个 app 只能有一个 UNUserNotificationCenterDelegate）：
 /// - `desire.update.*`：转发 UpdateChecker（点击打开 release 页）。
@@ -77,6 +78,35 @@ final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate {
                 _ = AgentScheduler.shared.fireNow(named: taskName)
             } else {
                 Self.ensureAgentPanel()
+            }
+        } else if identifier.hasPrefix("desire.web.") || category == "WEB_NOTIFICATION" {
+            // 站点通知（v0.9.8 件 ①-1）：tabID 优先（标签还在），其次同 URL，
+            // 都没有则按 URL 新开。切过去后把点击回注给页面的 Notification 对象。
+            let urlString = userInfo["url"] as? String ?? ""
+            let tabID = userInfo["tabID"] as? String
+            let pageID = userInfo["pageID"] as? String ?? ""
+            guard let manager = TabSessionCoordinator.shared.activeTabManager else { return }
+            let refs = manager.tabs.map {
+                WebNotificationCore.TabRef(id: $0.id.uuidString, url: $0.urlString)
+            }
+            var selectedIndex: Int?
+            switch WebNotificationCore.clickTarget(tabID: tabID, url: urlString, tabs: refs) {
+            case .tab(let id):
+                if let index = manager.tabs.firstIndex(where: { $0.id.uuidString == id }) {
+                    manager.selectTab(at: index)
+                    selectedIndex = index
+                }
+            case .newTab(let url):
+                manager.addTab(url: url)
+                selectedIndex = manager.tabs.firstIndex(where: { $0.urlString == url })
+            case .none:
+                return
+            }
+            if let selectedIndex, !pageID.isEmpty,
+               manager.tabs.indices.contains(selectedIndex) {
+                manager.tabs[selectedIndex].browser.webView.evaluateJavaScript(
+                    "window.__desireNotifyClick && window.__desireNotifyClick(\(JSString.literal(pageID)))",
+                    completionHandler: nil)
             }
         } else if identifier.hasPrefix("desire.job.") || category == "JOB_COMPLETE" {
             let artifact = userInfo["artifact"] as? String ?? ""

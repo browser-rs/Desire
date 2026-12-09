@@ -18,6 +18,9 @@ struct GeneralSettingsSection: View {
     @ObservedObject var videoAdRules = VideoAdRulesStore.shared
     /// 主动通知分级（免打扰时段 / 每日例行预算）。
     @ObservedObject var notifications = ProactiveNotificationStore.shared
+    /// 站点通知总开关（v0.9.8 件 ①-1）：关闭 = 所有站点一律 denied。
+    @AppStorage("webNotificationsEnabled", store: AppPrefs.defaults)
+    private var webNotificationsEnabled = true
 
     /// AppleLanguages 覆盖（"system" = 不覆盖，跟随系统语言）。写入
     /// app 域 defaults，下次启动生效——菜单与界面语言在进程启动时
@@ -316,6 +319,13 @@ struct GeneralSettingsSection: View {
                 icon: "bell"
             ) {
                 VStack(spacing: 0) {
+                    SettingsToggleRow(
+                        "Website Notifications",
+                        subtitle: String(localized: "Let pages show notifications while Desire is running. Off = every site is denied; background push is not supported."),
+                        systemImage: "bell.badge",
+                        isOn: $webNotificationsEnabled
+                    )
+                    SettingsRowDivider()
                     SettingsToggleRow(
                         "Quiet Hours",
                         subtitle: String(localized: "During quiet hours, routine notifications (page watch, completion summaries) are held and delivered as one digest when quiet hours end. Urgent failures always come through."),

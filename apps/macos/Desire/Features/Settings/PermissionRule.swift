@@ -23,6 +23,9 @@ nonisolated enum PermissionType: String, Codable {
     /// deny 时注入页面脚本把 `navigator.clipboard.readText/read` 改为拒绝——
     /// 只能"拦截"，不能"强制允许"。
     case clipboardRead
+    /// 页面通知（v0.9.8 ①-1）：WebKit 没有系统通知权限 API，由宿主桥按站点
+    /// 三态规则决定页面 Notification 是否投递到本地通知。
+    case notifications
 }
 
 extension PermissionType {
@@ -35,6 +38,7 @@ extension PermissionType {
         case .geolocation: "location"
         case .popups: "arrow.up.forward.square"
         case .clipboardRead: "doc.on.clipboard"
+        case .notifications: "bell"
         }
     }
 
@@ -46,6 +50,7 @@ extension PermissionType {
         case .geolocation: String(localized: "Location")
         case .popups: String(localized: "Popups")
         case .clipboardRead: String(localized: "Clipboard Read")
+        case .notifications: String(localized: "Notifications")
         }
     }
 }

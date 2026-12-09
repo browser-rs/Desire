@@ -578,6 +578,13 @@ class BrowserState: ObservableObject {
             WeakScriptMessageProxy(state: self),
             contentWorld: .page,
             name: "beforeUnloadWatch")
+        // 页面通知桥（v0.9.8 件 ①-1）：page world 的 web-notifications.js 把
+        // Notification.requestPermission / new Notification 转给宿主；单例不强持有
+        // 标签，不存在 controller→handler→state 的释放环。
+        config.userContentController.add(
+            WebNotificationBridge.shared,
+            contentWorld: .page,
+            name: "desireNotify")
         return config
     }
 

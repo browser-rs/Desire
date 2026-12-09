@@ -861,6 +861,11 @@ final class AutomationServer {
         ep("POST", "/notifications/flush", "Deliver the held digest now (ignores quiet hours)", example: "-d '{}'")
         ep("POST", "/notifications/simulate", "E2E: build a scheduled-task-failure notification payload (category/userInfo/actions) without posting it", params: ["taskName:string"], example: #"-d '{"taskName":"eval"}'"#)
         ep("POST", "/notifications/action", "E2E: dispatch a notification action through the same router the system delegate uses", params: ["category:string", "action:string", "identifier?:string", "userInfo?:object"], example: #"-d '{"category":"SCHEDULED_TASK_FAILED","action":"RETRY_TASK","userInfo":{"taskName":"eval"}}'"#)
+        ep("GET", "/notifications/site", "Per-site notification rules (allow/deny/ask) + the global website-notification switch", params: ["host?:string"], example: "…/notifications/site")
+        ep("POST", "/notifications/site", "Set a per-site notification rule; decision allow|deny|ask (ask = remove)", params: ["host:string", "decision:string"], example: #"-d '{"host":"example.com","decision":"allow"}'"#)
+        ep("POST", "/notifications/site/test", "E2E: deliver a site notification through the same center (reports delivered/blocked)", params: ["host:string", "title?:string", "body?:string", "tag?:string"], example: #"-d '{"host":"example.com","title":"T"}'"#)
+        ep("GET", "/notifications/recent", "Page notifications recorded by the web-notification bridge this run (runtime only; no Web Push)", example: "…/notifications/recent")
+        ep("POST", "/notifications/clear", "Clear the page-notification recent list (also resets the rate window)", example: "-d '{}'")
         ep("GET", "/ads/stats", "Ad-blocking statistics (video-rule events only; see the stats panel)", example: "…/ads/stats")
         ep("POST", "/ads/stats/clear", "Reset ad-blocking statistics", example: "-d '{}'")
         ep("GET", "/media/batch", "Batch download progress (per-item states; needsHuman = waiting for a manual check in the popup window)", params: ["id?:uuid"], example: "…/media/batch")
@@ -937,8 +942,8 @@ final class AutomationServer {
         ep("GET", "/console", "Console messages", params: ["count?:int"], example: "…/console?count=20")
         // Misc
         ep("GET", "/settings", "A couple of global settings", example: "…/settings")
-        ep("GET", "/permissions", "Per-site permission rules (camera/mic/location/popups/clipboardRead) for the privacy dashboard", example: "…/permissions")
-        ep("POST", "/permissions", "Set a per-site permission rule; decision allow|deny|ask (ask = remove the rule). Omit decision to cycle ask→allow→deny→ask", params: ["host:string", "type:string (camera|microphone|geolocation|popups|clipboardRead)", "decision?:string"], example: #"-d '{"host":"example.com","type":"popups","decision":"deny"}'"#)
+        ep("GET", "/permissions", "Per-site permission rules (camera/mic/location/popups/clipboardRead/notifications) for the privacy dashboard", example: "…/permissions")
+        ep("POST", "/permissions", "Set a per-site permission rule; decision allow|deny|ask (ask = remove the rule). Omit decision to cycle ask→allow→deny→ask", params: ["host:string", "type:string (camera|microphone|geolocation|popups|clipboardRead|notifications)", "decision?:string"], example: #"-d '{"host":"example.com","type":"popups","decision":"deny"}'"#)
         ep("POST", "/page/continue-insecure", "Equivalent of the error page's 'Continue to the HTTP address' button (HTTPS-only mode)", params: ["index?:int"], example: #"-d '{}'"#)
         ep("POST", "/privacy/clear-site", "Delete all website data for one host (cookies, storage, cache; subdomains included)", params: ["host:string"], example: #"-d '{"host":"example.com"}'"#)
         ep("POST", "/privacy/clear", "Clear browsing data in a time range (range: pastHour|pastDay|pastWeek|allTime); each type defaults to true", params: ["range?:string", "cookies?:bool", "cache?:bool", "storage?:bool", "history?:bool"], example: #"-d '{"range":"pastDay","history":true}'"#)
@@ -4935,6 +4940,72 @@ case ("GET", "/state"):
                         ?? "desire.task.\(UUID().uuidString)",
                     userInfo: userInfo,
                     actionID: Self.string(body, "action") ?? "default")
+                return try Self.json(["ok": true])
+            case ("GET", "/notifications/site"):
+                let store = AppState.live?.privacy.permissionStore ?? PermissionStore()
+                let host = Self.string(query, "host") ?? ""
+                let sites = store.rules
+                    .filter { $0.type == .notifications }
+                    .map { ["host": $0.host, "decision": $0.decision.rawValue] }
+                var payload: [String: Any] = [
+                    "ok": true,
+                    "enabled": WebNotificationSettings.isEnabled,
+                    "sites": sites,
+                ]
+                if !host.isEmpty {
+                    payload["host"] = host
+                    payload["decision"] = store.decision(for: host, type: .notifications)?.rawValue ?? "ask"
+                    payload["effective"] = WebNotificationCore.permissionState(
+                        rule: store.decision(for: host, type: .notifications),
+                        enabled: WebNotificationSettings.isEnabled)
+                }
+                return try Self.json(payload)
+            case ("POST", "/notifications/site"):
+                guard let host = Self.string(body, "host"), !host.isEmpty,
+                      let raw = Self.string(body, "decision"),
+                      ["allow", "deny", "ask"].contains(raw) else {
+                    return try Self.json(["error": "host and decision (allow|deny|ask) are required"])
+                }
+                let store = AppState.live?.privacy.permissionStore ?? PermissionStore()
+                let decision: PermissionDecision? = raw == "allow" ? .allow
+                    : (raw == "deny" ? .deny : nil)
+                store.set(decision, host: host, type: .notifications)
+                return try Self.json([
+                    "ok": true,
+                    "host": host,
+                    "decision": raw,
+                    "effective": WebNotificationCore.permissionState(
+                        rule: decision,
+                        enabled: WebNotificationSettings.isEnabled),
+                ])
+            case ("POST", "/notifications/site/test"):
+                guard let host = Self.string(body, "host"), !host.isEmpty else {
+                    return try Self.json(["error": "host required"])
+                }
+                let store = AppState.live?.privacy.permissionStore ?? PermissionStore()
+                let state = WebNotificationCore.permissionState(
+                    rule: store.decision(for: host, type: .notifications),
+                    enabled: WebNotificationSettings.isEnabled)
+                guard state == "granted" else {
+                    return try Self.json(["ok": true, "delivered": false,
+                                          "reason": state])
+                }
+                let delivered = WebNotificationCenter.shared.show(
+                    host: host,
+                    title: Self.string(body, "title") ?? "Test notification",
+                    body: Self.string(body, "body") ?? "",
+                    tag: Self.string(body, "tag") ?? "",
+                    url: Self.string(body, "url") ?? "https://\(host)/",
+                    id: "test-\(UUID().uuidString)")
+                return try Self.json(["ok": true, "delivered": delivered,
+                                      "reason": delivered ? "delivered" : "rateLimited"])
+            case ("GET", "/notifications/recent"):
+                return try Self.json([
+                    "ok": true,
+                    "recent": WebNotificationCenter.shared.bridgeRows(),
+                ])
+            case ("POST", "/notifications/clear"):
+                WebNotificationCenter.shared.clear()
                 return try Self.json(["ok": true])
             case ("POST", "/notifications/test-reset"):
                 ProactiveNotificationStore.shared.resetBudgetAndHeldForTesting()

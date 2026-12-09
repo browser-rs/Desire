@@ -142,11 +142,11 @@ struct PrivacySettingsStoreSection: View {
                     )
                     SettingsRowDivider()
 
-                    // 站点通知权限的边界如实说明（WKWebView 无通知提示 API）。
+                    // 站点通知权限的边界如实说明（v0.9.8 件 ①-1：运行期通知桥）。
                     SettingsRow(
                         "Website Notifications",
-                        subtitle: "Web pages inside Desire cannot ask for notification permission; the system always denies it.",
-                        systemImage: "bell.slash"
+                        subtitle: "Pages can ask per site from the lock menu. Notifications are delivered only while Desire is running; background push is not supported.",
+                        systemImage: "bell"
                     ) { EmptyView() }
                 }
             }

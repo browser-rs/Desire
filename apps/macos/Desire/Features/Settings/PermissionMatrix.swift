@@ -9,6 +9,7 @@ nonisolated enum PermissionMatrix {
     /// v0.8.80 增弹窗 / 剪贴板读取两列。
     static let columns: [PermissionType] = [
         .camera, .microphone, .cameraAndMicrophone, .geolocation, .popups, .clipboardRead,
+        .notifications,
     ]
 
     struct Row: Equatable {

@@ -4090,6 +4090,8 @@ testJobResumeCore()
 
 testResidentModeCore()
 
+testWebNotificationCore()
+
 func testDPPAdapterSupplyCore() {
     check("DPP 供应链：原始字节摘要",
           DPPAdapterSupplyCore.rawDigest(Data("abc".utf8))
@@ -4191,6 +4193,58 @@ func testResidentModeCore() {
           (ResidentModeCore.catchUpSummary(taskRuns: 2, failed: 0) ?? "").contains("2")
             && (ResidentModeCore.catchUpSummary(taskRuns: 2, failed: 1) ?? "").contains("1")
             && ResidentModeCore.catchUpSummary(taskRuns: 0, failed: 0) == nil)
+}
+
+func testWebNotificationCore() {
+    check("站点通知：三态权限",
+          WebNotificationCore.permissionState(rule: .allow) == "granted"
+            && WebNotificationCore.permissionState(rule: .deny) == "denied"
+            && WebNotificationCore.permissionState(rule: nil) == "default")
+    check("站点通知：临时决定覆盖站点规则",
+          WebNotificationCore.permissionState(rule: .deny, transient: .allow) == "granted"
+            && WebNotificationCore.permissionState(rule: .allow, transient: .deny) == "denied")
+    check("站点通知：总开关关闭 = denied",
+          WebNotificationCore.permissionState(rule: .allow, enabled: false) == "denied")
+
+    let now = Date()
+    let recent = Array(repeating: now.addingTimeInterval(-10), count: 5)
+    check("站点通知：每分钟 5 条限流",
+          WebNotificationCore.allowedToShow(host: "a.test", rule: .allow,
+                                            deliveredAt: Array(recent.prefix(4)),
+                                            now: now)
+            && !WebNotificationCore.allowedToShow(host: "a.test", rule: .allow,
+                                                  deliveredAt: recent, now: now))
+    check("站点通知：限流窗口外放行",
+          WebNotificationCore.allowedToShow(
+            host: "a.test", rule: .allow,
+            deliveredAt: Array(repeating: now.addingTimeInterval(-61), count: 9),
+            now: now))
+    check("站点通知：未授权/总开关关闭不放行",
+          !WebNotificationCore.allowedToShow(host: "a.test", rule: nil,
+                                             deliveredAt: [], now: now)
+            && !WebNotificationCore.allowedToShow(host: "a.test", rule: .allow,
+                                                  enabled: false,
+                                                  deliveredAt: [], now: now))
+
+    check("站点通知：tag 去重键",
+          WebNotificationCore.tagKey(host: "a.test", tag: "x")
+            == WebNotificationCore.tagKey(host: "a.test", tag: "x")
+            && WebNotificationCore.tagKey(host: "a.test", tag: "x")
+                != WebNotificationCore.tagKey(host: "b.test", tag: "x")
+            && WebNotificationCore.tagKey(host: "a.test", tag: "") == nil)
+
+    let tabs = [WebNotificationCore.TabRef(id: "T1", url: "https://a.test/1"),
+                WebNotificationCore.TabRef(id: "T2", url: "https://b.test/2")]
+    check("站点通知：点击优先 tabID",
+          WebNotificationCore.clickTarget(tabID: "T2", url: "https://a.test/1",
+                                          tabs: tabs) == .tab("T2"))
+    check("站点通知：tabID 失效按 URL 回退",
+          WebNotificationCore.clickTarget(tabID: "gone", url: "https://b.test/2",
+                                          tabs: tabs) == .tab("T2"))
+    check("站点通知：都找不到则新开 / 空 URL 不动作",
+          WebNotificationCore.clickTarget(tabID: nil, url: "https://c.test/3",
+                                          tabs: tabs) == .newTab("https://c.test/3")
+            && WebNotificationCore.clickTarget(tabID: nil, url: "", tabs: tabs) == .none)
 }
 
 func testJobResumeCore() {
@@ -6622,7 +6676,7 @@ func testPermissionMatrix() {
     check("循环：允许→拒绝", PermissionMatrix.cycled(.allow) == .deny)
     check("循环：拒绝→未设置", PermissionMatrix.cycled(.deny) == nil)
     // v0.8.80：新增弹窗 / 剪贴板读取两列（通知在 WKWebView 无提示 API，不进矩阵）。
-    eq("循环：列清单（含弹窗/剪贴板）", PermissionMatrix.columns.count, 6)
+    eq("循环：列清单（含弹窗/剪贴板/通知）", PermissionMatrix.columns.count, 7)
     check("循环：列顺序保持既有四列在前",
           Array(PermissionMatrix.columns.prefix(4)) == [.camera, .microphone, .cameraAndMicrophone, .geolocation])
 

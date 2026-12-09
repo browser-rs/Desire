@@ -147,8 +147,8 @@ struct SiteControlsView: View {
             }
 
             // 站点权限（v0.8.80）：三态（询问/允许/拦截）用菜单，两类只能拦截的
-            // （弹窗/剪贴板读取）用开关。通知在 WKWebView 里没有系统提示
-            // （requestPermission 恒返回 denied），如实标注"不支持"，不做假开关。
+            // （弹窗/剪贴板读取）用开关。通知走宿主的页面通知桥（v0.9.8 件
+            // ①-1）：运行期可投递，但不支持 Web Push / 后台推送。
             Divider()
             Text("Permissions")
                 .font(.system(size: 12, weight: .semibold))
@@ -160,19 +160,8 @@ struct SiteControlsView: View {
                                   help: "Block windows this site opens with window.open or target=_blank")
             permissionBlockToggle(.clipboardRead,
                                   help: "Stop this site from reading your clipboard (WebKit already requires a user gesture)")
-            HStack(spacing: 8) {
-                Image(systemName: "bell.slash")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.tertiary)
-                    .frame(width: 16)
-                Text("Notifications")
-                    .font(.system(size: 12.5))
-                Spacer()
-                Text("Not Supported")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(.tertiary)
-            }
-            .help("WebKit gives web pages no notification permission prompt, so there is nothing to allow or block here.")
+            permissionMenu(.notifications)
+                .help("Allow this site to show notifications while Desire is running. Background push is not supported.")
 
             // 站点级静音（v0.8.80）：进入本站的页面自动静音（TabAudioControl 劫持式）。
             HStack(spacing: 8) {

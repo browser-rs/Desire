@@ -46,6 +46,9 @@ enum UserScriptLoader {
         add("beforeunload-watch", at: .atDocumentStart, mainFrameOnly: true)
         add("beforeunload-watch", at: .atDocumentEnd, mainFrameOnly: true)
         add("console-intercept", at: .atDocumentStart)
+        // 页面通知桥（v0.9.8 ①-1）：WKWebView 无公开通知权限 API，页面
+        // Notification 转发给宿主做按站点规则/本地通知（仅运行期）。
+        add("web-notifications", at: .atDocumentStart, mainFrameOnly: true)
         // GPC（v0.8.95 件 6）：默认关；开启后每个 frame 在文档起点声明
         // navigator.globalPrivacyControl = true（规范定义的 JS 属性）。
         if AppPrefs.defaults.bool(forKey: "sendGlobalPrivacyControl") {

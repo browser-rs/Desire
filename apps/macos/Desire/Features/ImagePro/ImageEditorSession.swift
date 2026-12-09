@@ -391,6 +391,77 @@ final class ImageEditorSession: ObservableObject {
         primaryColor = Color(nsColor: NSColor(cgColor: cg) ?? .red)
     }
 
+    // MARK: - 文字样式预设（v0.9.8 件 ⑥-1）
+
+    /// 会话里当前文字样式（新文字默认）。用于保存预设。
+    func textStyleSpec() -> ImageTextSpec {
+        var spec = ImageTextSpec(text: "", anchorX: 0, anchorY: 0)
+        spec.fontName = textFontFamily
+        spec.weight = textWeight
+        spec.fontSize = Double(fontSize)
+        spec.colorHex = ImageEditorRaster.hexString(from: primaryCGColor)
+        spec.alignment = textAlignment
+        spec.lineSpacing = textLineSpacing
+        spec.strokeWidth = Double(textStrokeWidth)
+        spec.strokeColorHex = ImageEditorRaster.hexString(
+            from: ImageEditorRaster.color(from: NSColor(textStrokeColor)))
+        spec.shadow = textShadow
+        spec.maxWidth = textMaxWidth
+        spec.tracking = textTracking
+        spec.vertical = textVertical
+        spec.pathLayerID = textPathLayerID
+        spec.pathStartAngle = textPathStartAngle
+        spec.pathClockwise = textPathClockwise
+        spec.pathOffset = textPathOffset
+        spec.pathRadiusPadding = textPathRadiusPadding
+        if textBackground {
+            spec.backgroundHex = ImageEditorRaster.hexString(
+                from: ImageEditorRaster.color(from: NSColor(textBackgroundColor)))
+        }
+        return spec
+    }
+
+    /// 把样式写回会话控件（新文字默认）。
+    func applyTextStyle(_ spec: ImageTextSpec) {
+        textFontFamily = spec.fontName
+        textWeight = spec.weight
+        fontSize = CGFloat(spec.fontSize)
+        if let c = ImageEditorRaster.color(from: spec.colorHex) {
+            primaryColor = Color(nsColor: NSColor(cgColor: c) ?? .white)
+        }
+        textAlignment = spec.alignment
+        textLineSpacing = spec.lineSpacing
+        textStrokeWidth = CGFloat(spec.strokeWidth)
+        if let c = ImageEditorRaster.color(from: spec.strokeColorHex) {
+            textStrokeColor = Color(nsColor: NSColor(cgColor: c) ?? .black)
+        }
+        textShadow = spec.shadow
+        textMaxWidth = spec.maxWidth
+        textTracking = spec.tracking
+        textVertical = spec.vertical
+        if let hex = spec.backgroundHex,
+           let c = ImageEditorRaster.color(from: hex) {
+            textBackground = true
+            textBackgroundColor = Color(nsColor: NSColor(cgColor: c) ?? .black)
+        } else {
+            textBackground = false
+        }
+    }
+
+    /// 套用预设：总是更新会话默认；若目标层（缺省 = 当前活动文字层）是文字层，
+    /// 同时改写它的样式（`updateTextLayer` 会记一步 undo）。返回被改写的层 id。
+    @discardableResult
+    func applyTextPreset(_ preset: ImageTextPreset, to layerID: UUID? = nil) -> UUID? {
+        let styled = ImageTextPresetCore.applying(preset, to: textStyleSpec())
+        applyTextStyle(styled)
+
+        let target = layerID ?? (document.textSpec(of: document.activeLayerID) != nil
+                                 ? document.activeLayerID : nil)
+        guard let target, let existing = document.textSpec(of: target) else { return nil }
+        let updated = ImageTextPresetCore.applying(preset, to: existing)
+        return document.updateTextLayer(target, spec: updated) ? target : nil
+    }
+
     // MARK: - 保存 / 导出
 
     @discardableResult

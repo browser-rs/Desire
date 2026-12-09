@@ -136518,6 +136518,121 @@
           }
         }
       }
+    },
+    "Save Text Preset":{
+      "comment":"ImagePro save text preset alert title",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Save Text Preset"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"保存文字预设"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"儲存文字預設"
+          }
+        }
+      }
+    },
+    "Stores font, size, color, spacing, stroke, shadow, background, alignment and box settings. Text content and position are not included.":{
+      "comment":"ImagePro save text preset alert message",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Stores font, size, color, spacing, stroke, shadow, background, alignment and box settings. Text content and position are not included."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"保存字体、字号、颜色、间距、描边、阴影、背景、对齐与文本框设置；不含文字内容与位置。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"儲存字型、字號、顏色、間距、描邊、陰影、背景、對齊與文字框設定；不含文字內容與位置。"
+          }
+        }
+      }
+    },
+    "Save Current Style…":{
+      "comment":"ImagePro text preset menu item",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Save Current Style…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"保存当前样式…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"儲存目前樣式…"
+          }
+        }
+      }
+    },
+    "Preset %lld":{
+      "comment":"ImagePro default text preset name",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Preset %lld"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"预设 %lld"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"預設 %lld"
+          }
+        }
+      }
+    },
+    "Save and reuse text styles":{
+      "comment":"ImagePro text preset menu help",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Save and reuse text styles"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"保存并复用文字样式"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"儲存並重複使用文字樣式"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

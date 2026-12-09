@@ -1156,6 +1156,22 @@
           "tests/notifications-e2e.py"
         ]
       ]
+    },
+    "text-presets": {
+      "what": "ImagePro 文字样式预设（v0.9.8 件 ⑥-1）：保存/列表/应用到层/一步 undo/成为下一段默认/删除",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/imagepro-e2e.py",
+            "--section",
+            "text",
+            "--allow-inactive"
+          ],
+          "instance": "self",
+          "timeout": 600
+        }
+      ]
     }
   }
 }

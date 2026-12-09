@@ -1932,6 +1932,73 @@ def section_text():
           res.get("ok") is True and bool(res.get("layer")),
           f"res={res} layers={len(st.get('layers') or [])}")
 
+    # 文字样式预设（v0.9.8 件 ⑥-1）：从一条字幕抓样式 → 应用到另一条 → 一步 undo
+    preset_fixture = make_fixture("tx_preset.png", pattern="solid", color="#FFFFFF")
+    open_editor(preset_fixture)
+    first = edit(preset_fixture, action="text", text="PRESET", at=[40, 60], size=48,
+                 font="Georgia", weight="bold", color="#112233", align="center",
+                 lineSpacing=1.4, strokeWidth=2, strokeColor="#445566", shadow=True,
+                 maxWidth=300, tracking=4)
+    first_id = first.get("layer")
+    saved = edit(preset_fixture, action="textstyle", op="save",
+                 name="E2E Text", layer=first_id)
+    preset = saved.get("preset") or {}
+    check(S, "文字预设：保存当前文字层样式",
+          saved.get("ok") is True and preset.get("fontName") == "Georgia"
+          and preset.get("fontSize") == 48 and preset.get("colorHex") == "#112233"
+          and preset.get("tracking") == 4 and preset.get("shadow") is True,
+          saved)
+    listed = edit(preset_fixture, action="textstyle", op="list")
+    check(S, "文字预设：列表包含",
+          any(p.get("name") == "E2E Text" for p in (listed.get("presets") or [])),
+          listed)
+
+    second = edit(preset_fixture, action="text", text="SECOND", at=[40, 200],
+                  size=20, color="#FF0000")
+    second_id = second.get("layer")
+    before_second = next(c for c in state_of(preset_fixture)["layers"]
+                         if c.get("id") == second_id)
+    applied = edit(preset_fixture, action="textstyle", op="apply",
+                   name="E2E Text", layer=second_id)
+    after_second = next(c for c in state_of(preset_fixture)["layers"]
+                        if c.get("id") == second_id)
+    check(S, "文字预设：应用到目标文字层",
+          applied.get("ok") is True and applied.get("layer") == second_id
+          and (after_second.get("textStyle") or {}).get("fontName") == "Georgia"
+          and (after_second.get("textStyle") or {}).get("fontSize") == 48
+          and (after_second.get("textStyle") or {}).get("colorHex") == "#112233"
+          and "SECOND" in (after_second.get("name") or ""),
+          f"applied={applied} before={before_second} after={after_second}")
+
+    edit(preset_fixture, action="undo")
+    restored = next(c for c in state_of(preset_fixture)["layers"]
+                    if c.get("id") == second_id)
+    check(S, "文字预设：一步 undo 恢复原样式",
+          (restored.get("textStyle") or {}).get("fontSize") == 20
+          and (restored.get("textStyle") or {}).get("colorHex") == "#FF0000"
+          and "SECOND" in (restored.get("name") or ""),
+          restored)
+
+    # 重新应用后，新文字（不传样式字段）使用同一套默认
+    edit(preset_fixture, action="textstyle", op="apply",
+         name="E2E Text", layer=second_id)
+    third = edit(preset_fixture, action="text", text="THIRD", at=[40, 320])
+    third_id = third.get("layer")
+    third_layer = next(c for c in state_of(preset_fixture)["layers"]
+                       if c.get("id") == third_id)
+    check(S, "文字预设：成为下一段文字默认",
+          (third_layer.get("textStyle") or {}).get("fontName") == "Georgia"
+          and (third_layer.get("textStyle") or {}).get("fontSize") == 48
+          and (third_layer.get("textStyle") or {}).get("tracking") == 4,
+          third_layer)
+
+    deleted = edit(preset_fixture, action="textstyle", op="delete", name="E2E Text")
+    remaining = edit(preset_fixture, action="textstyle", op="list")
+    check(S, "文字预设：删除",
+          deleted.get("ok") is True
+          and all(p.get("name") != "E2E Text"
+                  for p in (remaining.get("presets") or [])), remaining)
+
 
 # ── enhance 节（v0.8.86 批 1：超分/文档增强/输出锐化）──────
 

@@ -4075,6 +4075,7 @@ testComposeEmailCore()
 testNowPlayingCore()
 
 testImageEditorPasteCore()
+testImageTextPresetCore()
 
 testMarkdownOutlineCore()
 
@@ -4412,6 +4413,68 @@ func testMarkdownOutlineCore() {
     check("大纲：HTML 标题 id 去重",
           html.contains("<h1 id=\"same\">Same</h1>")
             && html.contains("<h1 id=\"same-1\">Same</h1>"))
+}
+
+func testImageTextPresetCore() {
+    var spec = ImageTextSpec(text: "Hello", anchorX: 12, anchorY: 34)
+    spec.fontName = "Georgia"
+    spec.weight = "bold"
+    spec.fontSize = 48
+    spec.colorHex = "#112233"
+    spec.alignment = "center"
+    spec.lineSpacing = 1.4
+    spec.strokeWidth = 3
+    spec.strokeColorHex = "#445566"
+    spec.shadow = true
+    spec.backgroundHex = "#778899"
+    spec.maxWidth = 320
+    spec.tracking = 4
+    spec.vertical = true
+
+    guard let preset = ImageTextPresetCore.make(name: "  Poster  ", from: spec) else {
+        check("文字预设：抓取成功", false)
+        return
+    }
+    check("文字预设：名字去空白且样式完整",
+          preset.name == "Poster" && preset.fontName == "Georgia"
+            && preset.weight == "bold" && preset.fontSize == 48
+            && preset.colorHex == "#112233" && preset.alignment == "center"
+            && preset.lineSpacing == 1.4 && preset.strokeWidth == 3
+            && preset.strokeColorHex == "#445566" && preset.shadow
+            && preset.backgroundHex == "#778899" && preset.maxWidth == 320
+            && preset.tracking == 4 && preset.vertical)
+    check("文字预设：空名字拒绝",
+          ImageTextPresetCore.make(name: "   ", from: spec) == nil)
+
+    var target = ImageTextSpec(text: "Target", anchorX: 90, anchorY: 91)
+    target.pathLayerID = UUID()
+    target.inkBoxX = 1
+    target.inkBoxY = 2
+    target.inkBoxW = 3
+    target.inkBoxH = 4
+    let pathID = target.pathLayerID
+    let applied = ImageTextPresetCore.applying(preset, to: target)
+    check("文字预设：套用只改样式",
+          applied.text == "Target" && applied.anchorX == 90 && applied.anchorY == 91
+            && applied.pathLayerID == pathID
+            && applied.inkBoxX == 1 && applied.inkBoxW == 3)
+    check("文字预设：套用样式一致",
+          applied.fontName == "Georgia" && applied.fontSize == 48
+            && applied.colorHex == "#112233" && applied.alignment == "center"
+            && applied.strokeWidth == 3 && applied.shadow
+            && applied.backgroundHex == "#778899" && applied.tracking == 4
+            && applied.vertical)
+
+    let encoded = (try? JSONEncoder().encode(preset)) ?? Data()
+    let decoded = try? JSONDecoder().decode(ImageTextPreset.self, from: encoded)
+    check("文字预设：编解码往返", decoded == preset)
+
+    let legacyJSON = #"{"text":"Old","anchorX":5,"anchorY":6}"#.data(using: .utf8) ?? Data()
+    let legacy = try? JSONDecoder().decode(ImageTextSpec.self, from: legacyJSON)
+    check("文字预设：旧文字规格解码后套用保留文字/锚点",
+          legacy != nil
+            && ImageTextPresetCore.applying(preset, to: legacy!).text == "Old"
+            && ImageTextPresetCore.applying(preset, to: legacy!).anchorY == 6)
 }
 
 func testImageEditorPasteCore() {

@@ -243,6 +243,8 @@ enum ImageEditorCommands {
                 return try shape(body: body, session: session, document: document)
             case "text":
                 return try text(body: body, session: session, document: document)
+            case "textstyle":
+                return textStyle(body: body, session: session, document: document)
             case "fill":
                 return try fill(body: body, document: document)
             case "mosaic":
@@ -1523,6 +1525,72 @@ enum ImageEditorCommands {
         return ["ok": true]
     }
 
+    /// 文字样式预设（v0.9.8 件 ⑥-1）：save 从层或会话当前样式抓取，apply 同时
+    /// 更新会话默认（下一段文字）与目标文字层；delete/list 供 UI/Agent 管理。
+    private static func textStyle(body: [String: Any], session: ImageEditorSession,
+                                  document: ImageEditorDocument) -> [String: Any] {
+        let op = (body["op"] as? String)?.lowercased() ?? "list"
+        let store = ImageTextPresetStore.shared
+        switch op {
+        case "list":
+            return ["ok": true, "count": store.presets.count,
+                    "presets": store.presets.map(textPresetDict)]
+        case "save":
+            guard let name = body["name"] as? String,
+                  !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return ["error": "textstyle save needs name"]
+            }
+            let spec: ImageTextSpec
+            if let layerID = (body["layer"] as? String).flatMap(UUID.init(uuidString:)) {
+                guard let stored = document.textSpec(of: layerID) else {
+                    return ["error": "layer is not a text layer"]
+                }
+                spec = stored
+            } else {
+                spec = session.textStyleSpec()
+            }
+            guard let preset = store.save(name: name, from: spec) else {
+                return ["error": "textstyle save rejected"]
+            }
+            return ["ok": true, "preset": textPresetDict(preset)]
+        case "apply":
+            guard let name = body["name"] as? String,
+                  let preset = store.preset(named: name) else {
+                return ["error": "no such text preset"]
+            }
+            let layerID = (body["layer"] as? String).flatMap(UUID.init(uuidString:))
+            if let layerID, document.textSpec(of: layerID) == nil {
+                return ["error": "layer is not a text layer"]
+            }
+            let applied = session.applyTextPreset(preset, to: layerID)
+            if layerID != nil, applied == nil {
+                return ["error": "text preset apply failed (locked layer?)"]
+            }
+            return ["ok": true, "preset": textPresetDict(preset),
+                    "layer": applied?.uuidString ?? NSNull(),
+                    "sessionUpdated": true]
+        case "delete":
+            guard let name = body["name"] as? String else {
+                return ["error": "textstyle delete needs name"]
+            }
+            store.delete(name: name)
+            return ["ok": true, "count": store.presets.count]
+        default:
+            return ["error": "textstyle op must be save|apply|list|delete"]
+        }
+    }
+
+    private static func textPresetDict(_ preset: ImageTextPreset) -> [String: Any] {
+        ["id": preset.id.uuidString, "name": preset.name,
+         "fontName": preset.fontName ?? "", "weight": preset.weight,
+         "fontSize": preset.fontSize, "colorHex": preset.colorHex,
+         "alignment": preset.alignment, "lineSpacing": preset.lineSpacing,
+         "strokeWidth": preset.strokeWidth, "strokeColorHex": preset.strokeColorHex,
+         "shadow": preset.shadow, "backgroundHex": preset.backgroundHex ?? NSNull(),
+         "maxWidth": preset.maxWidth, "tracking": preset.tracking,
+         "vertical": preset.vertical]
+    }
+
     /// 文字（可再编辑）：新建 = 自己的透明图层；`layer` = 重编辑该文字层
     /// （未给的字段继承原规格，锚点保留原位）。
     private static func text(body: [String: Any], session: ImageEditorSession,
@@ -1898,6 +1966,17 @@ enum ImageEditorCommands {
                 "blend": layer.blend.rawValue,
                 "active": layer.id == document.activeLayerID,
                 "text": layer.textSpec != nil,
+                "textStyle": layer.textSpec.map { spec -> [String: Any] in
+                    ["fontName": spec.fontName ?? "", "weight": spec.weight,
+                     "fontSize": spec.fontSize, "colorHex": spec.colorHex,
+                     "alignment": spec.alignment, "lineSpacing": spec.lineSpacing,
+                     "strokeWidth": spec.strokeWidth,
+                     "strokeColorHex": spec.strokeColorHex,
+                     "shadow": spec.shadow,
+                     "backgroundHex": spec.backgroundHex ?? NSNull(),
+                     "maxWidth": spec.maxWidth, "tracking": spec.tracking,
+                     "vertical": spec.vertical]
+                } ?? NSNull(),
                 "pathText": layer.textSpec?.pathGeometry != nil,
                 "style": layer.style?.isActive ?? false,
                 "adjust": layer.adjust?.isNeutral == false,
@@ -2040,6 +2119,7 @@ enum ImageEditorCommands {
         "export", "zoom", "project", "load", "transform", "transformmode",
         "portrait", "enhance", "brushpreset", "actions", "refineselect",
         "preset", "snapshot", "exportpreset", "print", "batchjob",
+        "textstyle",
     ]
 
     // MARK: - 解析

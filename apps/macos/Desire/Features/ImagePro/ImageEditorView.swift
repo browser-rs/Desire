@@ -29,6 +29,9 @@ struct ImageEditorView: View {
     @State private var showPrintSheet = false
     @State private var showAI = false
     @State private var showTextStyle = false
+    @ObservedObject private var textPresets = ImageTextPresetStore.shared
+    @State private var showSaveTextPreset = false
+    @State private var textPresetName = ""
     @State private var showCanvasSize = false
     @State private var showImageSize = false
     @State private var sizeWidth = ""
@@ -142,6 +145,16 @@ struct ImageEditorView: View {
                 if let template = pendingTemplate { newDocument(template) }
                 pendingTemplate = nil
             }
+        }
+        .alert(String(localized: "Save Text Preset"), isPresented: $showSaveTextPreset) {
+            TextField(String(localized: "Name"), text: $textPresetName)
+            Button(String(localized: "Cancel"), role: .cancel) {}
+            Button(String(localized: "Save")) {
+                textPresets.save(name: textPresetName, from: session.textStyleSpec())
+            }
+            .disabled(textPresetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        } message: {
+            Text(String(localized: "Stores font, size, color, spacing, stroke, shadow, background, alignment and box settings. Text content and position are not included."))
         }
         .onAppear { session.activate() }
         .onDisappear { session.removeKeyMonitor() }
@@ -905,8 +918,36 @@ struct ImageEditorView: View {
 
     private var textStyleEditor: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(String(localized: "Text Style"))
-                .font(.system(size: 11, weight: .semibold))
+            HStack {
+                Text(String(localized: "Text Style"))
+                    .font(.system(size: 11, weight: .semibold))
+                Spacer()
+                Menu {
+                    Button(String(localized: "Save Current Style…")) {
+                        textPresetName = String(format: String(localized: "Preset %lld"), Int64(textPresets.presets.count + 1))
+                        showSaveTextPreset = true
+                    }
+                    if !textPresets.presets.isEmpty {
+                        Divider()
+                        ForEach(textPresets.presets) { preset in
+                            Menu(preset.name) {
+                                Button(String(localized: "Apply")) {
+                                    session.applyTextPreset(preset)
+                                }
+                                Button(String(localized: "Delete"), role: .destructive) {
+                                    textPresets.delete(id: preset.id)
+                                }
+                            }
+                        }
+                    }
+                } label: {
+                    Label(String(localized: "Presets"), systemImage: "bookmark")
+                        .font(.system(size: 10.5))
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help(String(localized: "Save and reuse text styles"))
+            }
             HStack(spacing: 8) {
                 Text(String(localized: "Line Spacing"))
                     .font(.system(size: 10.5))

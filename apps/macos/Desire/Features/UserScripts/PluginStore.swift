@@ -38,7 +38,8 @@ class PluginStore: ObservableObject {
             urlPatterns: ["*"],
             runAt: .documentStart,
             isEnabled: legacyEnabled,
-            icon: "shield.lefthalf.filled"
+            icon: "shield.lefthalf.filled",
+            sourceKind: "builtin"
         ))
         save()
     }

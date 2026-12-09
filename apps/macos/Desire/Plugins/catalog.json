@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-09",
+  "entries": [
+    {
+      "name": "Page Word Count",
+      "version": "1.0.0",
+      "author": "Desire",
+      "description": "Adds a small word-count badge to pages. A bundled example of Desire's extension pipeline.",
+      "resource": "page-word-count.msex",
+      "sha256": "65c2e02a383816f081fcadc4492759d9e6adbd5e0845ddf37e092933a0b238ee",
+      "permissions": [],
+      "hostPermissions": ["http://*/*", "https://*/*"]
+    }
+  ]
+}

@@ -10,7 +10,7 @@ import Foundation
 /// Foundation-only：路径清洗进 tests/run.sh。
 enum PluginResources {
     /// 包拷贝总量上限：超过即拒绝安装（防超大目录拖垮安装路径）。
-    static let sizeCapBytes = 50 * 1024 * 1024
+    nonisolated static let sizeCapBytes = 50 * 1024 * 1024
 
     static var baseDirectory: URL {
         StorageRoot.directory.appendingPathComponent("PluginResources", isDirectory: true)

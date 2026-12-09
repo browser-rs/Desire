@@ -2809,3 +2809,18 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   「忽略既有指令」+ 外发/删除/转账这类组合才算。E2E：`bash tests/run-targeted.sh
   injection-guard`（6 项；假模型按「本回合」工具结果判断是否发工具调用——上一回合
   被拒的审批会留下 tool 消息，按全历史判会让干净回合永远走不到工具分支）。
+- **扩展权限与目录（①-2）**：权限声明**只做展示与风险提示，不做逐项强制**——
+  运行边界仍是插件独立 world + `urlPatterns` 匹配；`PluginPackageCore.supportedPermissions`
+  只列 webext-api.js/background runtime 真正有的能力，其余标 “Not supported by
+  Desire”，别在 UI 里假装已实现。包哈希 = zip 原始字节 / 目录确定性遍历
+  （相对路径排序 + 路径/内容累积），**改了随包 `Plugins/page-word-count.msex`
+  必须重算 `catalog.json` 的 sha256**，否则目录安装会被校验和拒绝。Xcode 把
+  `Desire/Plugins/*` 平铺到 Resources 根；`PluginCatalogStore.bundledResource`
+  同时试根目录与 `Plugins/` 子目录。目录发现顺序：用户
+  `<data-dir>/Plugins/catalog.json` > 随包 `catalog.json`；条目必须带 sha256，
+  https 源还必须带 Ed25519 `signature` + `publicKey`（签名消息 = sha256 摘要的
+  32 字节），`file://` 只在用户目录允许。本地未签名包可装、显示 Unsigned；更新时
+  包哈希变化且未签名、用户也未勾选信任 → 拒绝（`updateRequiresConfirmation`）。
+  插件窗口所有 sheet 走**单个** `activeSheet` enum（同一视图挂多个 `.sheet`
+  在 SwiftUI 里只生效一个）。E2E：`bash tests/run-targeted.sh plugin-permissions`
+  （16 项；含随包目录安装与真实注入、校验和拒绝、未确认更新拒绝、用户目录覆盖）。

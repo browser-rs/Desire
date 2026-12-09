@@ -1051,6 +1051,18 @@
           "timeout": 300
         }
       ]
+    },
+    "plugin-permissions": {
+      "what": "扩展权限/校验和/目录（v0.9.7 件 ①-2）：随包目录安装与注入、权限与不支持标记、校验和不匹配拒绝、未签名更新需确认、用户目录覆盖",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/plugin-permissions-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

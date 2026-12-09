@@ -3,6 +3,7 @@
 // 新增用例：往下加 `check("名称", 条件)` 即可；失败会列出并令脚本以非零码退出。
 
 import CoreGraphics
+import CryptoKit
 import Foundation
 import ImageIO
 
@@ -3934,6 +3935,91 @@ func testCookiePolicyCore() {
           CookiePolicyCore.trackingProtectionDefault(stored: false) == false
             && CookiePolicyCore.trackingProtectionDefault(stored: true) == true)
 }
+func testPluginPackageCore() {
+    let manifest: [String: Any] = [
+        "permissions": ["tabs", "https://example.com/*", "webRequestBlocking"],
+        "host_permissions": ["<all_urls>"],
+        "optional_permissions": ["cookies"],
+    ]
+    let parsed = PluginPackageCore.permissions(fromManifest: manifest)
+    check("插件权限：MV2 URL 归 host",
+          parsed.declared == ["tabs", "webRequestBlocking"]
+            && parsed.hosts.contains("https://example.com/*")
+            && parsed.hosts.contains("<all_urls>")
+            && parsed.optional == ["cookies"])
+    let summary = PluginPackageCore.summarize(parsed)
+    check("插件权限：全站 + 不支持 → 高风险",
+          summary.riskLevel == .high && summary.accessesAllSites
+            && summary.capabilities.contains { $0.id == "webRequestBlocking" && !$0.supported })
+    check("插件权限：未知权限保留 id",
+          PluginPackageCore.summarize(.init(declared: ["somethingNew"], hosts: [], optional: []))
+            .capabilities.first?.id == "somethingNew")
+    check("插件权限：可选权限单列",
+          summary.optionalCapabilities.map(\.id) == ["cookies"])
+
+    check("插件哈希：SHA-256 已知向量",
+          PluginPackageCore.sha256Hex(Data("abc".utf8))
+            == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+
+    let dir = FileManager.default.temporaryDirectory
+        .appendingPathComponent("plugin-hash-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    try? Data("one".utf8).write(to: dir.appendingPathComponent("b.js"))
+    try? Data("two".utf8).write(to: dir.appendingPathComponent("a.js"))
+    let first = try? PluginPackageCore.sha256Directory(dir)
+    let second = try? PluginPackageCore.sha256Directory(dir)
+    try? Data("three".utf8).write(to: dir.appendingPathComponent("a.js"))
+    let changed = try? PluginPackageCore.sha256Directory(dir)
+    check("插件哈希：目录稳定且随内容变化",
+          first != nil && first == second && changed != first)
+    try? FileManager.default.removeItem(at: dir)
+
+    let key = Curve25519.Signing.PrivateKey()
+    let digest = Data(SHA256.hash(data: Data("pkg".utf8)))
+    let hashHex = digest.map { String(format: "%02x", $0) }.joined()
+    let signature = (try? key.signature(for: digest))?.base64EncodedString() ?? ""
+    let publicKey = key.publicKey.rawRepresentation.base64EncodedString()
+    check("插件签名：Ed25519 通过",
+          PluginPackageCore.verifySignature(hashHex: hashHex,
+                                            signatureBase64: signature,
+                                            publicKeyBase64: publicKey))
+    check("插件签名：篡改拒绝",
+          !PluginPackageCore.verifySignature(
+            hashHex: String(repeating: "0", count: 64),
+            signatureBase64: signature, publicKeyBase64: publicKey))
+    check("插件签名：坏 base64 拒绝",
+          !PluginPackageCore.verifySignature(hashHex: hashHex,
+                                             signatureBase64: "not-base64!!!",
+                                             publicKeyBase64: publicKey))
+
+    let oldPlugin = """
+    {"id":"00000000-0000-0000-0000-000000000001","name":"Old","description":"",
+     "version":"1.0","author":"","urlPatterns":["*"],"excludePatterns":[],
+     "runAt":"document_end","jsCode":"","cssCode":"","isEnabled":true,"createdAt":0}
+    """
+    let decoded = try? JSONDecoder().decode(Plugin.self, from: Data(oldPlugin.utf8))
+    check("插件解码：旧数据缺新键安全",
+          decoded?.name == "Old" && decoded?.permissions == nil
+            && decoded?.packageHash == nil && decoded?.sourceKind == nil)
+
+    let catalogData = Data("""
+    {"version":1,"entries":[
+      {"name":"Bundled","version":"1.0","sha256":"abc","resource":"x.msex"},
+      {"name":"Remote","version":"1.0","sha256":"abc","downloadURL":"https://example.com/x.msex"},
+      {"name":"Local","version":"1.0","sha256":"abc","downloadURL":"file:///tmp/x.msex"}
+    ]}
+    """.utf8)
+    let catalog = try? JSONDecoder().decode(PluginCatalog.self, from: catalogData)
+    check("目录解码：随包条目可装", catalog?.entries.first?.isInstallable == true)
+    check("目录解码：远程无签名不可装",
+          catalog?.entries.count == 3
+            && catalog?.entries[1].isRemote == true
+            && catalog?.entries[1].hasRequiredSignature == false
+            && catalog?.entries[1].isInstallable == true)
+    check("目录解码：file URL 不算远程",
+          catalog?.entries[2].isRemote == false
+            && catalog?.entries[2].hasRequiredSignature == true)
+}
 func testMemoryProfileCore() {
     let work = UUID()
     let personal = UUID()
@@ -3981,6 +4067,8 @@ testInjectionGuardCore()
 testMemoryProfileCore()
 
 testCookiePolicyCore()
+
+testPluginPackageCore()
 
 func testFormFillMemoryCore() {
     func field(_ id: String, kind: String = "text", label: String = "", name: String = "",

@@ -713,7 +713,9 @@ final class AutomationServer {
         ep("POST", "/plugins/bg-eval", "Evaluate JS in a plugin's background webview (debugging/E2E)", params: ["id:string", "js:string"], example: "-d '{\"id\":\"<uuid>\",\"js\":\"window.__bgLog\"}'")
         ep("GET", "/plugins/dnr", "Plugin declarativeNetRequest diagnostics (rule counts per store + dropped rules)", params: ["id:string"], example: "…/plugins/dnr?id=<uuid>")
         ep("POST", "/plugins/setEnabled", "Enable/disable a plugin (hot-plugs its declarativeNetRequest rules and syncs the built-in ad guard to the settings layer)", params: ["id:string", "enabled:bool"], example: #"-d '{"id":"<uuid>","enabled":false}'"#)
-        ep("POST", "/plugins/install-msex", "Install a .msex package (manifest v3 subset: content_scripts + popup)", params: ["path:string"], example: "-d '{\"path\":\"/tmp/demo.msex\"}'")
+        ep("POST", "/plugins/install-msex", "Install a .msex package (manifest v3 subset: content_scripts + popup)", params: ["path:string", "sha256?:string(expected package hash)", "trust?:bool(default true; false = reject changed updates without signature)", "source?:string"], example: "-d '{\"path\":\"/tmp/demo.msex\"}'")
+        ep("GET", "/plugins/catalog", "Extension catalog (user catalog in <data-dir>/Plugins/catalog.json, else bundled)", example: "…/plugins/catalog")
+        ep("POST", "/plugins/catalog/install", "Install a catalog entry by name+version (verifies checksum; remote entries must be signed)", params: ["name:string", "version?:string"], example: "-d '{\"name\":\"Page Word Count\"}'")
         ep("POST", "/plugins/remove", "Remove a plugin", params: ["id:string"], example: "-d '{\"id\":\"<uuid>\"}'")
         ep("GET", "/passwords", "Password metadata + pendingSave (never secrets)", example: "…/passwords")
         ep("POST", "/passwords/add", "Seed a credential (domain/username/password)", params: ["domain:string", "username:string", "password:string"], example: "-d '{\"domain\":\"example.com\",\"username\":\"u\",\"password\":\"p\"}'")
@@ -1646,6 +1648,7 @@ case ("GET", "/state"):
             case ("POST", "/plugins/install-msex"):
                 guard let app = AppState.live else { return try Self.json(["error": "app state not ready"]) }
                 let path = Self.string(body, "path") ?? ""
+                let packageURL = URL(fileURLWithPath: path)
                 guard FileManager.default.fileExists(atPath: path) else {
                     return try Self.json(["error": "file not found: \(path)"])
                 }
@@ -1653,15 +1656,78 @@ case ("GET", "/state"):
                     // 目录 = 已解压扩展（Chrome 式"从文件夹加载"）→ Safari 包管线
                     var isDir: ObjCBool = false
                     let isDirectory = FileManager.default.fileExists(atPath: path, isDirectory: &isDir) && isDir.boolValue
+                    var signatureVerified = false
+                    if let signature = Self.string(body, "signature"),
+                       let publicKey = Self.string(body, "publicKey") {
+                        let hash = isDirectory
+                            ? try PluginPackageCore.sha256Directory(packageURL)
+                            : try PluginPackageCore.sha256File(packageURL)
+                        signatureVerified = PluginPackageCore.verifySignature(
+                            hashHex: hash, signatureBase64: signature,
+                            publicKeyBase64: publicKey)
+                    }
+                    let source = MSExInstaller.InstallSource(
+                        kind: Self.string(body, "source") ?? "local",
+                        url: path,
+                        expectedHash: Self.string(body, "sha256"),
+                        signatureVerified: signatureVerified,
+                        trustConfirmed: body["trust"] as? Bool ?? true)
                     let result = isDirectory
-                        ? try MSExInstaller.installSafariPackage(from: URL(fileURLWithPath: path), store: app.pluginStore)
-                        : try MSExInstaller.install(from: URL(fileURLWithPath: path), store: app.pluginStore)
-                    return try Self.json([
-                        "ok": true,
-                        "id": result.plugin.id.uuidString,
-                        "name": result.plugin.name,
-                        "hasPopup": result.plugin.popupHTML != nil,
-                    ])
+                        ? try MSExInstaller.installSafariPackage(from: packageURL, store: app.pluginStore, source: source)
+                        : try MSExInstaller.install(from: packageURL, store: app.pluginStore, source: source)
+                    var payload = Self.pluginSummary(result.plugin)
+                    payload["ok"] = true
+                    payload["hasPopup"] = result.plugin.popupHTML != nil
+                    return try Self.json(payload)
+                } catch {
+                    return try Self.json(["error": error.localizedDescription])
+                }
+            case ("GET", "/plugins/catalog"):
+                guard AppState.live != nil else { return try Self.json(["error": "app state not ready"]) }
+                let catalog = PluginCatalogStore()
+                let store = AppState.live!.pluginStore
+                return try Self.json([
+                    "source": catalog.source,
+                    "entries": catalog.entries.map { entry -> [String: Any] in
+                        let permissions = PluginPackageCore.Permissions(
+                            declared: entry.permissions ?? [],
+                            hosts: entry.hostPermissions ?? [],
+                            optional: entry.optionalPermissions ?? [])
+                        let summary = PluginPackageCore.summarize(permissions)
+                        var row: [String: Any] = [
+                            "id": entry.id,
+                            "name": entry.name,
+                            "version": entry.version,
+                            "author": entry.author ?? "",
+                            "description": entry.description ?? "",
+                            "sha256": entry.sha256,
+                            "remote": entry.isRemote,
+                            "installable": entry.isInstallable && entry.hasRequiredSignature,
+                            "installed": catalog.isInstalled(entry, in: store),
+                            "permissions": entry.permissions ?? [],
+                            "hostPermissions": entry.hostPermissions ?? [],
+                            "riskLevel": summary.riskLevel.rawValue,
+                        ]
+                        if let resource = entry.resource { row["resource"] = resource }
+                        if let url = entry.downloadURL { row["downloadURL"] = url }
+                        return row
+                    },
+                ])
+            case ("POST", "/plugins/catalog/install"):
+                guard let app = AppState.live else { return try Self.json(["error": "app state not ready"]) }
+                let name = Self.string(body, "name") ?? ""
+                let version = Self.string(body, "version")
+                let catalog = PluginCatalogStore()
+                guard let entry = catalog.entries.first(where: {
+                    $0.name == name && (version == nil || $0.version == version)
+                }) else {
+                    return try Self.json(["error": "no catalog entry named \(name)"])
+                }
+                do {
+                    let plugin = try await catalog.install(entry, into: app.pluginStore)
+                    var payload = Self.pluginSummary(plugin)
+                    payload["ok"] = true
+                    return try Self.json(payload)
                 } catch {
                     return try Self.json(["error": error.localizedDescription])
                 }
@@ -9545,17 +9611,37 @@ case ("GET", "/agent/messages"):
     /// User plugin (userscript) list — metadata only, not the code.
     private static func pluginList() throws -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
-        return ["plugins": app.pluginStore.plugins.map { p -> [String: Any] in
-            [
-                "id": p.id.uuidString,
-                "name": p.name,
-                "enabled": p.isEnabled,
-                "pinned": p.isPinned,
-                "icon": p.toolbarIcon,
-                "patterns": p.urlPatterns,
-                "runAt": p.runAt.rawValue,
-            ]
-        }]
+        return ["plugins": app.pluginStore.plugins.map { pluginSummary($0) }]
+    }
+
+    /// 插件摘要（v0.9.7 件 ①-2 扩充）：权限/风险/来源/完整性。列表与安装
+    /// 响应共用，E2E 只读断言。
+    private static func pluginSummary(_ p: Plugin) -> [String: Any] {
+        let permissions = PluginPackageCore.Permissions(
+            declared: p.permissions ?? [],
+            hosts: p.hostPermissions ?? [],
+            optional: p.optionalPermissions ?? [])
+        let summary = PluginPackageCore.summarize(permissions)
+        return [
+            "id": p.id.uuidString,
+            "name": p.name,
+            "version": p.version,
+            "author": p.author,
+            "description": p.description,
+            "enabled": p.isEnabled,
+            "pinned": p.isPinned,
+            "icon": p.toolbarIcon,
+            "patterns": p.urlPatterns,
+            "runAt": p.runAt.rawValue,
+            "permissions": p.permissions ?? [],
+            "hostPermissions": p.hostPermissions ?? [],
+            "optionalPermissions": p.optionalPermissions ?? [],
+            "unsupportedPermissions": summary.capabilities.filter { !$0.supported }.map(\.id),
+            "riskLevel": summary.riskLevel.rawValue,
+            "packageHash": p.packageHash ?? "",
+            "signatureVerified": p.signatureVerified ?? false,
+            "sourceKind": p.sourceKind ?? "manual",
+        ]
     }
 
     /// Creates a userscript plugin (E2E / Agent primitive). The code runs

@@ -15,8 +15,54 @@ enum MSExInstaller {
         let plugin: Plugin
     }
 
+    /// 安装来源与完整性上下文（v0.9.7 件 ①-2）。`trustConfirmed` = 用户已在
+    /// 权限确认页勾选「我信任此包」；目录/内置安装传 true。哈希变化且既无有效
+    /// 签名、又未确认的更新会被拒绝。
+    struct InstallSource {
+        var kind: String = "local"
+        var url: String?
+        var expectedHash: String?
+        var signatureVerified: Bool = false
+        var trustConfirmed: Bool = true
+
+        nonisolated init(kind: String = "local", url: String? = nil,
+                         expectedHash: String? = nil,
+                         signatureVerified: Bool = false,
+                         trustConfirmed: Bool = true) {
+            self.kind = kind
+            self.url = url
+            self.expectedHash = expectedHash
+            self.signatureVerified = signatureVerified
+            self.trustConfirmed = trustConfirmed
+        }
+    }
+
+    /// 安装前预检结果（权限确认页用；不写库）。
+    struct Inspection {
+        let name: String
+        let version: String
+        let author: String
+        let description: String
+        let permissions: [String]
+        let hostPermissions: [String]
+        let optionalPermissions: [String]
+        let summary: PluginPackageCore.Summary
+        let packageHash: String
+        let existingPlugin: Plugin?
+        let addedPermissions: [String]
+        let addedHostPermissions: [String]
+        let isDirectory: Bool
+
+        var isUpdate: Bool { existingPlugin != nil }
+        var permissionsExpanded: Bool {
+            !addedPermissions.isEmpty || !addedHostPermissions.isEmpty
+        }
+    }
+
     /// 解包 + 解析 + 构造 Plugin。失败抛可读错误（桥/面板直接展示）。
-    static func install(from packageURL: URL, store: PluginStore) throws -> InstallResult {
+    static func install(from packageURL: URL, store: PluginStore,
+                        source: InstallSource = InstallSource()) throws -> InstallResult {
+        let packageHash = try? PluginPackageCore.sha256File(packageURL)
         let fm = FileManager.default
         let extractDir = fm.temporaryDirectory
             .appendingPathComponent("msex-\(UUID().uuidString)", isDirectory: true)
@@ -38,14 +84,17 @@ enum MSExInstaller {
             throw MSExError.unpack(output.stderr.suffix(200).description)
         }
 
-        return try installManifestedPackage(at: extractDir, store: store)
+        return try installManifestedPackage(
+            at: extractDir, store: store, source: source,
+            packageHash: packageHash, sourceURL: packageURL.path)
     }
 
     /// **Safari 扩展包**装载（双系统归一，2026-09-28）：`.safariextension` 目录 /
     /// 任意含 manifest.json 的目录 / zip(crx/xpi) 均可——content_scripts 形状与
     /// Chrome MV3 相同，共享同一条解析管线。background 脚本无对应概念，忽略
     /// （在描述里注明）。
-    static func installSafariPackage(from url: URL, store: PluginStore) throws -> InstallResult {
+    static func installSafariPackage(from url: URL, store: PluginStore,
+                                     source: InstallSource = InstallSource()) throws -> InstallResult {
         let fm = FileManager.default
         var isDir: ObjCBool = false
         guard fm.fileExists(atPath: url.path, isDirectory: &isDir) else {
@@ -53,14 +102,86 @@ enum MSExInstaller {
         }
 
         if isDir.boolValue {
-            return try installManifestedPackage(at: url, store: store)
+            let hash = try? PluginPackageCore.sha256Directory(url)
+            return try installManifestedPackage(
+                at: url, store: store, source: source,
+                packageHash: hash, sourceURL: url.path)
         }
         // zip/crx/xpi 文件 → 解包后同管线
-        return try install(from: url, store: store)
+        return try install(from: url, store: store, source: source)
+    }
+
+    /// 安装前预检（权限确认页）：解包/读 manifest/算哈希，但**不写入**。
+    static func inspect(from url: URL, store: PluginStore) throws -> Inspection {
+        let fm = FileManager.default
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: url.path, isDirectory: &isDir) else {
+            throw MSExError.noManifest
+        }
+        let packageHash: String
+        let dir: URL
+        var temp: URL?
+        if isDir.boolValue {
+            packageHash = try PluginPackageCore.sha256Directory(url)
+            dir = url
+        } else {
+            packageHash = try PluginPackageCore.sha256File(url)
+            let extractDir = fm.temporaryDirectory
+                .appendingPathComponent("msex-inspect-\(UUID().uuidString)", isDirectory: true)
+            try fm.createDirectory(at: extractDir, withIntermediateDirectories: true)
+            temp = extractDir
+            do {
+                let output = try ProcessTimeout.run(
+                    executable: URL(fileURLWithPath: "/usr/bin/ditto"),
+                    arguments: ["-x", "-k", url.path, extractDir.path],
+                    timeout: 30)
+                guard output.status == 0 else {
+                    throw MSExError.unpack(output.stderr.suffix(200).description)
+                }
+            } catch let error as MSExError {
+                throw error
+            } catch {
+                throw MSExError.unpack(error.localizedDescription)
+            }
+            dir = extractDir
+        }
+        defer { if let temp { try? fm.removeItem(at: temp) } }
+
+        let manifestURL = dir.appendingPathComponent("manifest.json")
+        guard let manifestData = try? Data(contentsOf: manifestURL),
+              let manifest = try? JSONSerialization.jsonObject(with: manifestData) as? [String: Any] else {
+            throw MSExError.noManifest
+        }
+        guard let rawName = manifest["name"] as? String, !rawName.isEmpty else {
+            throw MSExError.noName
+        }
+        let i18nTable = Self.manifestMessages(
+            extractDir: dir, defaultLocale: manifest["default_locale"] as? String)
+        let name = Self.substituteManifest(rawName, table: i18nTable)
+        let version = manifest["version"] as? String ?? "1.0"
+        let author = manifest["author"] as? String ?? ""
+        let description = Self.substituteManifest(
+            manifest["description"] as? String ?? "", table: i18nTable)
+        let permissions = PluginPackageCore.permissions(fromManifest: manifest)
+        let existing = store.plugins.first { $0.name == name }
+        let existingPermissions = Set(existing?.permissions ?? [])
+        let existingHosts = Set(existing?.hostPermissions ?? [])
+        return Inspection(
+            name: name, version: version, author: author, description: description,
+            permissions: permissions.declared, hostPermissions: permissions.hosts,
+            optionalPermissions: permissions.optional,
+            summary: PluginPackageCore.summarize(permissions),
+            packageHash: packageHash, existingPlugin: existing,
+            addedPermissions: permissions.declared.filter { !existingPermissions.contains($0) },
+            addedHostPermissions: permissions.hosts.filter { !existingHosts.contains($0) },
+            isDirectory: isDir.boolValue)
     }
 
     /// 从**已就位的包目录**解析 manifest 并构造 Plugin（zip 与目录两路共用）。
-    private static func installManifestedPackage(at dir: URL, store: PluginStore) throws -> InstallResult {
+    private static func installManifestedPackage(
+        at dir: URL, store: PluginStore, source: InstallSource = InstallSource(),
+        packageHash: String? = nil, sourceURL: String? = nil
+    ) throws -> InstallResult {
         let extractDir = dir
         let manifestURL = extractDir.appendingPathComponent("manifest.json")
         guard let manifestData = try? Data(contentsOf: manifestURL),
@@ -71,6 +192,10 @@ enum MSExInstaller {
         guard let name = manifest["name"] as? String, !name.isEmpty else {
             throw MSExError.noName
         }
+        if let expected = source.expectedHash?.lowercased(),
+           let actual = packageHash?.lowercased(), expected != actual {
+            throw MSExError.hashMismatch(expected: expected, actual: actual)
+        }
         // manifest `__MSG_key__` 占位替换（真实扩展 name/description 全是
         // 占位，不替换装出来就是字面 "__MSG_extName__"）。表取 default_locale
         // 优先（Chrome 装载语义），fallback UI 语言/en/首个目录。
@@ -78,8 +203,12 @@ enum MSExInstaller {
             extractDir: extractDir, defaultLocale: manifest["default_locale"] as? String)
         let resolvedName = Self.substituteManifest(name, table: i18nTable)
         let version = manifest["version"] as? String ?? "1.0"
+        let author = manifest["author"] as? String ?? ""
         let description = manifest["description"] as? String ?? ""
         let resolvedDescription = Self.substituteManifest(description, table: i18nTable)
+        // 权限声明（v0.9.7 件 ①-2）：只记录与展示，运行边界仍由插件 world +
+        // URL 匹配决定；不支持的权限由面板标出，不假装实现。
+        let declaredPermissions = PluginPackageCore.permissions(fromManifest: manifest)
 
         // content_scripts 合并（多脚本块少见但合法）。
         var matches: [String] = []
@@ -187,6 +316,7 @@ enum MSExInstaller {
             name: name,
             description: effectiveDescription,
             version: version,
+            author: author,
             urlPatterns: matches.isEmpty ? ["*"] : matches,
             runAt: runAt,
             jsCode: jsChunks.joined(separator: "\n;\n"),
@@ -195,12 +325,26 @@ enum MSExInstaller {
             popupHTML: popupHTML,
             iconPNG: iconPNG,
             popupBaseOrigin: popupBaseOrigin,
-            backgroundCode: backgroundCode
+            backgroundCode: backgroundCode,
+            permissions: declaredPermissions.declared,
+            hostPermissions: declaredPermissions.hosts,
+            optionalPermissions: declaredPermissions.optional,
+            packageHash: packageHash,
+            signatureVerified: source.signatureVerified,
+            sourceKind: source.kind,
+            sourceURL: sourceURL ?? source.url
         )
         // 同名重装 = 更新（替换旧条目；沿用旧 id —— storage 按 id
         // 命名空间，换 id 会孤儿化已存数据）。
         var resultPlugin = plugin
         if let existing = store.plugins.first(where: { $0.name == resolvedName }) {
+            // 包内容变了、又没有有效签名、用户也没在确认页勾选信任 → 拒绝更新。
+            // 旧条目没有哈希（本版之前装的）不在此列，避免升级即锁死。
+            if let oldHash = existing.packageHash, let newHash = packageHash,
+               oldHash.lowercased() != newHash.lowercased(),
+               !source.signatureVerified, !source.trustConfirmed {
+                throw MSExError.updateRequiresConfirmation
+            }
             // 包资源目录随 uuid 复用——importPackage 先清旧再拷（= 更新）。
             let resourcesPath = try? PluginResources.importPackage(
                 from: extractDir, pluginID: existing.id)
@@ -214,7 +358,14 @@ enum MSExInstaller {
                 iconPNG: iconPNG ?? existing.iconPNG,
                 popupBaseOrigin: popupBaseOrigin ?? existing.popupBaseOrigin,
                 backgroundCode: backgroundCode ?? existing.backgroundCode,
-                resourcesPath: resourcesPath ?? existing.resourcesPath)
+                resourcesPath: resourcesPath ?? existing.resourcesPath,
+                permissions: plugin.permissions,
+                hostPermissions: plugin.hostPermissions,
+                optionalPermissions: plugin.optionalPermissions,
+                packageHash: packageHash ?? existing.packageHash,
+                signatureVerified: source.signatureVerified,
+                sourceKind: source.kind,
+                sourceURL: sourceURL ?? source.url ?? existing.sourceURL)
             store.update(updated)
             resultPlugin = updated
         } else {
@@ -381,6 +532,10 @@ enum MSExInstaller {
         case noManifest
         case noName
         case noContent
+        case hashMismatch(expected: String, actual: String)
+        case updateRequiresConfirmation
+        case unsignedCatalogEntry
+        case badCatalogSignature
 
         var errorDescription: String? {
             switch self {
@@ -388,6 +543,14 @@ enum MSExInstaller {
             case .noManifest: "manifest.json missing at package root"
             case .noName: "manifest.name missing"
             case .noContent: "No content scripts, css, or popup in the package"
+            case .hashMismatch(let expected, let actual):
+                "Package checksum mismatch (catalog \(expected.prefix(12))…, file \(actual.prefix(12))…)"
+            case .updateRequiresConfirmation:
+                "This update changes the package contents without a valid signature — install it again and confirm you trust it."
+            case .unsignedCatalogEntry:
+                "Catalog downloads must be signed (sha256 + signature + public key)."
+            case .badCatalogSignature:
+                "Package signature is invalid — the download may have been tampered with."
             }
         }
     }

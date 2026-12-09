@@ -16,15 +16,38 @@ import UniformTypeIdentifiers
 /// header. `PluginEditor` is presented as a sheet.
 struct PluginPanel: View {
     /// 应用强调色（见 AppAccent.swift：Color.accentColor 不可用）。
-    @Environment(\.appAccent) private var appAccent: Color
+    @Environment(\.appAccent) private var appAccent
     @ObservedObject var store: PluginStore
+    @StateObject private var catalog = PluginCatalogStore()
 
-    @State private var editingPlugin: Plugin?
     @State private var showImportPicker = false
     @State private var importError: String?
+    @State private var activeSheet: PluginSheet?
 
     private var enabledPlugins: [Plugin]  { store.plugins.filter { $0.isEnabled } }
     private var disabledPlugins: [Plugin] { store.plugins.filter { !$0.isEnabled } }
+
+    private struct PendingInstall: Identifiable {
+        let id = UUID()
+        let url: URL
+        let inspection: MSExInstaller.Inspection
+    }
+
+    private enum PluginSheet: Identifiable {
+        case install(PendingInstall)
+        case permissions(Plugin)
+        case editor(Plugin)
+        case catalog
+
+        var id: String {
+            switch self {
+            case .install(let pending): "install-\(pending.id.uuidString)"
+            case .permissions(let plugin): "permissions-\(plugin.id.uuidString)"
+            case .editor(let plugin): "editor-\(plugin.id.uuidString)"
+            case .catalog: "catalog"
+            }
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -56,8 +79,21 @@ struct PluginPanel: View {
             }
         }
         .frame(minWidth: 560, minHeight: 420)
-        .sheet(item: $editingPlugin) { plugin in
-            PluginEditor(plugin: plugin, store: store)
+        .sheet(item: $activeSheet) { sheet in
+            switch sheet {
+            case .install(let pending):
+                PluginInstallSheet(
+                    inspection: pending.inspection,
+                    onCancel: { activeSheet = nil },
+                    onInstall: { performInstall(pending) })
+            case .permissions(let plugin):
+                PluginPermissionSheet(plugin: plugin,
+                                      onClose: { activeSheet = nil })
+            case .editor(let plugin):
+                PluginEditor(plugin: plugin, store: store)
+            case .catalog:
+                PluginCatalogSheet(catalog: catalog, store: store)
+            }
         }
         .fileImporter(isPresented: $showImportPicker, allowedContentTypes: [.json, .desirePlugin]) { result in
             switch result {
@@ -95,7 +131,7 @@ struct PluginPanel: View {
                     jsCode: "// Plugin JavaScript code\nconsole.log('Desire plugin loaded');"
                 )
                 store.add(p)
-                editingPlugin = p
+                activeSheet = .editor(p)
             } label: {
                 Label("Add", systemImage: "plus")
             }
@@ -111,12 +147,23 @@ struct PluginPanel: View {
             } label: {
                 Label("Install Package", systemImage: "shippingbox")
             }
+            // 目录（v0.9.7 件 ①-2）：随包/用户本地目录，条目带校验和与权限。
+            Button {
+                activeSheet = .catalog
+            } label: {
+                Image(systemName: "square.grid.2x2")
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help("Extension Catalog")
+            .accessibilityLabel("Extension Catalog")
         }
         .padding()
     }
 
     /// 扩展包装载：.msex（Chrome MV3 子集）与 Safari 扩展包（目录 /
     /// .safariextension / zip·crx·xpi）共用 MSExInstaller 管线，落地为 Plugin。
+    /// v0.9.7 件 ①-2：先预检（权限/哈希）→ 确认页 → 才写库。
     private func installPackage() {
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
@@ -127,18 +174,30 @@ struct PluginPanel: View {
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
             do {
-                var isDir: ObjCBool = false
-                let isDirectory = FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) && isDir.boolValue
-                if isDirectory {
-                    _ = try MSExInstaller.installSafariPackage(from: url, store: self.store)
-                } else if url.pathExtension.lowercased() == "msex" {
-                    _ = try MSExInstaller.install(from: url, store: self.store)
-                } else {
-                    _ = try MSExInstaller.installSafariPackage(from: url, store: self.store)
-                }
+                let inspection = try MSExInstaller.inspect(from: url, store: self.store)
+                activeSheet = .install(PendingInstall(url: url, inspection: inspection))
             } catch {
                 importError = error.localizedDescription
             }
+        }
+    }
+
+    private func performInstall(_ pending: PendingInstall) {
+        activeSheet = nil
+        do {
+            let source = MSExInstaller.InstallSource(
+                kind: "local", url: pending.url.path,
+                expectedHash: pending.inspection.packageHash,
+                signatureVerified: false, trustConfirmed: true)
+            if pending.inspection.isDirectory {
+                _ = try MSExInstaller.installSafariPackage(
+                    from: pending.url, store: store, source: source)
+            } else {
+                _ = try MSExInstaller.install(
+                    from: pending.url, store: store, source: source)
+            }
+        } catch {
+            importError = error.localizedDescription
         }
     }
 
@@ -187,13 +246,33 @@ struct PluginPanel: View {
                             .foregroundStyle(.tertiary)
                             .lineLimit(1)
                     }
+                    if isUnsigned(plugin) {
+                        Text("Unsigned")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(Capsule().fill(Color.orange.opacity(0.14)))
+                            .foregroundStyle(.orange)
+                    }
                 }
             }
 
             Spacer()
 
+            if hasPermissions(plugin) {
+                Button {
+                    activeSheet = .permissions(plugin)
+                } label: {
+                    Image(systemName: "shield.lefthalf.filled")
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .help("Permissions")
+                .accessibilityLabel("Permissions")
+            }
+
             Button {
-                editingPlugin = plugin
+                activeSheet = .editor(plugin)
             } label: {
                 Image(systemName: "pencil")
             }
@@ -220,6 +299,15 @@ struct PluginPanel: View {
             .help("Delete")
         }
         .padding(.vertical, 4)
+    }
+
+    private func hasPermissions(_ plugin: Plugin) -> Bool {
+        !(plugin.permissions ?? []).isEmpty || !(plugin.hostPermissions ?? []).isEmpty
+    }
+
+    private func isUnsigned(_ plugin: Plugin) -> Bool {
+        guard plugin.packageHash != nil, plugin.signatureVerified != true else { return false }
+        return plugin.sourceKind != "bundled" && plugin.sourceKind != "builtin"
     }
 
     private func exportPlugin(_ plugin: Plugin) {

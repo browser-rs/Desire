@@ -1435,8 +1435,9 @@ final class ImageEditorDocument: ObservableObject {
 
     /// 置入图片为图层（超画布自动等比缩放到适合，居中）。
     @discardableResult
-    func placeImage(_ image: CGImage, name: String) -> UUID? {
-        pushHistory("Place Image")
+    func placeImage(_ image: CGImage, name: String,
+                    historyTitle: String = "Place Image") -> UUID? {
+        pushHistory(historyTitle)
         var source = image
         let cw = canvasSize.width, ch = canvasSize.height
         let iw = CGFloat(image.width), ih = CGFloat(image.height)

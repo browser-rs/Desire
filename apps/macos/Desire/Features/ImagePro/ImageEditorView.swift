@@ -192,6 +192,12 @@ struct ImageEditorView: View {
             .disabled(session.document.redoCount == 0)
             .keyboardShortcut("z", modifiers: [.command, .shift])
 
+            // 粘贴为图层（v0.9.7 件 ⑥-1）：剪贴板图片 → 新图层，fit 居中、不放大。
+            iconButton("doc.on.clipboard", help: String(localized: "Paste Image as Layer (⌘V)")) {
+                session.pasteImageFromClipboard()
+            }
+            .keyboardShortcut("v", modifiers: .command)
+
             Divider().frame(height: 16)
 
             // 缩放

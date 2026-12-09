@@ -4074,6 +4074,25 @@ testComposeEmailCore()
 
 testNowPlayingCore()
 
+testImageEditorPasteCore()
+
+func testImageEditorPasteCore() {
+    let normal = ImageEditorPasteCore.placement(width: 100, height: 50)
+    check("粘贴：普通尺寸不缩放",
+          normal.width == 100 && normal.height == 50 && !normal.downsampled)
+    let large = ImageEditorPasteCore.placement(width: 12_000, height: 9_000)
+    check("粘贴：超 100MP 自动降采样",
+          large.downsampled && large.pixels <= LargeImagePolicy.confirmPixels
+            && abs(Double(large.width) / Double(large.height) - 12000.0 / 9000.0) < 0.01)
+    let huge = ImageEditorPasteCore.placement(width: 50_000, height: 30_000)
+    check("粘贴：超 250MP 也只给降采样",
+          huge.downsampled && huge.pixels <= LargeImagePolicy.confirmPixels)
+    let empty = ImageEditorPasteCore.placement(width: 0, height: 10)
+    check("粘贴：空位图不可粘贴",
+          empty.pixels == 0 && !ImageEditorPasteCore.canPaste(width: 0, height: 10)
+            && ImageEditorPasteCore.canPaste(width: 1, height: 1))
+}
+
 func testNowPlayingCore() {
     let clean = NowPlayingCore.sanitized(
         .init(title: "  ", artist: " ", duration: 10, elapsed: 99, rate: -2),

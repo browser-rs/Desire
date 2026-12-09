@@ -1169,6 +1169,35 @@ enum ImageEditorCommands {
                 return contentFill(body: body, session: session, document: document)
             case "copy":
                 return ["ok": session.copyToClipboard()]
+            case "paste":
+                // 粘贴为图层（v0.9.7 件 ⑥-1）：path / base64 / 系统剪贴板三选一。
+                // 与 ⌘V 同一条会话方法（降采样、fit、一步历史）。
+                if let path = body["path"] as? String, !path.isEmpty {
+                    let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+                    guard let image = ImageTransforms.load(from: url) else {
+                        return ["error": "Couldn't load image: \(path)"]
+                    }
+                    guard let id = session.pasteImage(image, name: url.lastPathComponent) else {
+                        return ["error": "Paste failed"]
+                    }
+                    return ["ok": true, "layer": id.uuidString]
+                }
+                if let base64 = body["base64"] as? String, !base64.isEmpty {
+                    guard let data = Data(base64Encoded: base64,
+                                          options: .ignoreUnknownCharacters),
+                          let nsImage = NSImage(data: data),
+                          let image = nsImage.cgImage(forProposedRect: nil,
+                                                      context: nil, hints: nil),
+                          let id = session.pasteImage(
+                            image, name: String(localized: "Pasted Image")) else {
+                        return ["error": "Invalid base64 image data"]
+                    }
+                    return ["ok": true, "layer": id.uuidString]
+                }
+                guard let id = session.pasteImageFromClipboard() else {
+                    return ["error": "No image on the clipboard (or provide path/base64)"]
+                }
+                return ["ok": true, "layer": id.uuidString]
             case "export":
                 guard let path = body["path"] as? String, !path.isEmpty else {
                     return ["error": "export needs path"]
@@ -2007,7 +2036,7 @@ enum ImageEditorCommands {
         "template", "newdoc", "canvassize", "crop", "resize", "rotate",
         "move", "flip", "select", "preview", "cancelpreview", "adjust",
         "filter", "layer", "undo", "redo", "save", "draft", "revert",
-        "restoreall", "histogram", "lookimage", "contentfill", "copy",
+        "restoreall", "histogram", "lookimage", "contentfill", "copy", "paste",
         "export", "zoom", "project", "load", "transform", "transformmode",
         "portrait", "enhance", "brushpreset", "actions", "refineselect",
         "preset", "snapshot", "exportpreset", "print", "batchjob",

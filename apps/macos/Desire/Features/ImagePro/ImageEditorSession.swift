@@ -903,6 +903,52 @@ final class ImageEditorSession: ObservableObject {
         return true
     }
 
+    // MARK: - 粘贴为图层（v0.9.7 件 ⑥-1）
+
+    /// ⌘V / 工具栏：把剪贴板里的图片置入为新图层（一步历史 "Paste Layer"）。
+    /// 不改剪贴板内容；超 100MP 的位图在内存里降采样后再置入。
+    @discardableResult
+    func pasteImageFromClipboard() -> UUID? {
+        guard let image = Self.clipboardImage() else {
+            flash(String(localized: "No image on the clipboard"))
+            return nil
+        }
+        return pasteImage(image, name: String(localized: "Pasted Image"))
+    }
+
+    /// 置入一张位图（桥 base64/path 与剪贴板共用）。不放大：`placeImage` 只按
+    /// 画布 fit 并居中。
+    @discardableResult
+    func pasteImage(_ image: CGImage, name: String) -> UUID? {
+        let placement = ImageEditorPasteCore.placement(width: image.width, height: image.height)
+        guard placement.pixels > 0 else {
+            flash(String(localized: "No image on the clipboard"))
+            return nil
+        }
+        var source = image
+        if placement.downsampled,
+           let resized = ImageTransforms.resized(image, width: placement.width,
+                                                 height: placement.height) {
+            source = resized
+        }
+        guard let id = document.placeImage(source, name: name,
+                                           historyTitle: "Paste Layer") else { return nil }
+        if placement.downsampled {
+            flash(String(format: String(localized: "Pasted a downsampled copy (%ld × %ld → %ld × %ld)"),
+                         placement.originalWidth, placement.originalHeight,
+                         placement.width, placement.height))
+        } else {
+            flash(String(localized: "Pasted as a new layer"))
+        }
+        return id
+    }
+
+    /// 剪贴板里的图片（NSImage 覆盖 PNG/TIFF/文件 URL 等常见表示）。
+    static func clipboardImage() -> CGImage? {
+        guard let image = NSImage(pasteboard: .general) else { return nil }
+        return image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+    }
+
     func export(format: String, to url: URL, quality: Double = 0.92,
                 scale: Double = 1, options: ImageSaveOptions = .default) -> Bool {
         guard let composite = document.composite() else { return false }

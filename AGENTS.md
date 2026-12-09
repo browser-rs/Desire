@@ -2842,3 +2842,11 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   MainActor 单例（Swift 6 报错），把 owner 值捕获进 `Task { @MainActor in … }`。
   诊断/E2E：`GET /diag/nowplaying`（只读快照）；`bash tests/run-targeted.sh
   nowplaying`（8 项，需 ffmpeg；不按真实媒体键，键位由用户手动验）。
+- **粘贴为图层复用 placeImage（⑥-1）**：⌘V / 桥 `paste` **不要**另写一套置入
+  逻辑——`ImageEditorSession.pasteImage` → `document.placeImage(..., historyTitle:
+  "Paste Layer")`，fit/居中/不放大与文件置入完全一致。超 100MP 的剪贴板位图在
+  内存里按 `LargeImagePolicy.downsampledSize` 降采样（剪贴板没有文件路径可回退，
+  不弹模态；降采样尺寸纯逻辑在 `ImageEditorPasteCore`，harness 覆盖）。剪贴板读取
+  用 `NSImage(pasteboard:)`（PNG/TIFF/文件 URL 都覆盖），E2E 不碰用户剪贴板——
+  走 `base64`/`path`，⌘V 路径由用户手动验。E2E：`bash tests/run-targeted.sh
+  image-paste`（10 项；ImagePro 要靠**导航到本地图片文件**打开，不是 tools 内页）。

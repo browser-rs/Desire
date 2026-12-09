@@ -134837,6 +134837,91 @@
           }
         }
       }
+    },
+    "Paste Image as Layer (⌘V)":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"粘贴为图层（⌘V）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"貼上為圖層（⌘V）"
+          }
+        }
+      }
+    },
+    "Pasted Image":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"粘贴的图片"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"貼上的圖片"
+          }
+        }
+      }
+    },
+    "No image on the clipboard":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"剪贴板中没有图片"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"剪貼簿中沒有圖片"
+          }
+        }
+      }
+    },
+    "Pasted as a new layer":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已粘贴为新图层"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已貼上為新圖層"
+          }
+        }
+      }
+    },
+    "Pasted a downsampled copy (%ld × %ld → %ld × %ld)":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已粘贴降采样副本（%ld × %ld → %ld × %ld）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已貼上降取樣副本（%ld × %ld → %ld × %ld）"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

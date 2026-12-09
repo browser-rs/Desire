@@ -51,6 +51,7 @@
 - `*-DECISION.md`（决策稿，如 `DEVTOOLS2-DECISION.md`、`SAFEBROWSING-DECISION.md`）
 - `*-SPIKE.md`（技术探针，如 `DPP-CROSS-ORIGIN-SPIKE.md`、`VECTOR-MEMORY-SPIKE.md`）
 - `AGENT-BROWSER-LANDSCAPE.md`（竞品与能力面盘点）
+- [`BROWSER-GAP-ANALYSIS-2026-12.md`](BROWSER-GAP-ANALYSIS-2026-12.md)（v0.9.6 基线：传统/AI 浏览器缺口报告与后续版本建议）
 
 ## 按版规划归档
 

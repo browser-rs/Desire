@@ -1,20 +1,18 @@
 # v0.9.8 规划稿（2026-12-09）—— 上下文与常驻：让 Agent 知道得更多、活得更久
 
-> **状态**：**实施中**。批 A 完成：②-1 Mac 上下文（`9c2a4743`）、③-1 Context Packs
-> （`66ae7c73`）；批 B 完成：④-1 常驻执行 v1（`19aaac50`）、④-2 长任务恢复
-> （`3f4a67fd`）；批 C 完成：①-1 站点通知桥（`8bd73ec7`，18 项 harness、
-> notifications E2E 17/17）；批 D 完成：⑤-1 字幕样式整轨（`c5f5d3f1`，
-> subtitles_style 12/12）、⑥-1 文字样式预设（`90883000`，text E2E 10/10）、
-> ⑦-1 xlsx 数字格式显示（`d38b8f1d`，spreadsheet-format E2E 9/9）；R1-R3
-> 可靠性（`89537889`，launch-health 6/6 + diagnostics-mail 7/7 + 路由清单 699/763）；
-> 可发现性：v0.9.8 What's New 5 条（`7cf6c058`）、SettingsSearch/AX/三语已补。
-> **本地发版闸门预跑（2026-12-09）**：190 **191/191**（210s）、Release clean
-> 零警告、perf-probe Release **7/7**（首窗 380ms）、harness 5772/0、Rust
-> fmt/clippy/test 绿。发布动作等用户“发”（release.sh 会同步网站版本/CHANGELOG）。
-> 基线：v0.9.7 已发版——tag `v0.9.7` → `a57d6be7`，构建 **648**，
-> 云端 run [48270953951](https://github.com/browser-rs/Desire/actions/runs/48270953951)
-> 四作业全绿；四个资产 SHA-256 核对通过（差量 arm64 7.05MB / x86_64 7.89MB）。
-> 分支 `feat/v0.9.8`（从 `main` 切出，已并入 v0.9.7 发版记录）。
+> **状态**：**已发版**。tag `v0.9.8` → `46315019`，构建 **649**，云端 run
+> [48317338596](https://github.com/browser-rs/Desire/actions/runs/48317338596)
+> 四作业全绿（Rust gate / arm64 / x86_64 / Create tag and publish）。
+> 发版内容：①-1 站点通知桥、②-1 Mac 上下文、③-1 Context Packs、④-1 常驻 v1、
+> ④-2 长任务恢复、⑤-1 字幕样式整轨、⑥-1 文字预设、⑦-1 xlsx 数字格式显示；
+> R1 启动健康、R2 诊断邮件、R3 路由清单。
+> **最终闸门**：harness **5772/0**、190 全量 **191/191**（210s）、Release clean
+> 零警告、perf-probe Release **7/7**（首窗 380ms）、Rust fmt/clippy/test 绿、
+> What's New `--require 0.9.8` 通过。
+> **资产**：arm64 **60.44MB** / x86_64 **62.99MB**；真实差量（v0.9.7→v0.9.8）
+> arm64 **6.61MB** / x86_64 **7.30MB**；四个资产 SHA-256 全部核对通过。
+> website 版本号/下载文件名已由 release.sh 同步（生产托管需手动同步 `website/`）。
+> 分支 `feat/v0.9.8`（发版后合回 `feat/v0.9.9`）。
 > **版本号**：0.9 段继续 → **0.9.8**（0.9.7 已发，patch 顺延）。
 > **主题分布**：①1 ②1 ③1 ④2 ⑤1 ⑥1 ⑦1 = **8 项**；贯穿 ⑧可靠性（R1/R2/R3）、
 > ⑨可发现性；可选轨 ⑩ DPP（盘点后本版无契约变更）、⑫ desire-tools（本版无 Rust

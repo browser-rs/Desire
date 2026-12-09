@@ -44,8 +44,7 @@ enum VideoProCommands {
             case "state":
                 return state(store)
             case "new":
-                store.commit(TimelineCore.Project())
-                store.setPlayhead(0)
+                store.newProject()
                 store.noteProjectFile(nil)
                 // 明确开新工程 = 不恢复旧草稿：关掉提示但**不删**草稿文件
                 //（用户以后打开那个工程时还能恢复）。不关的话新工程的编辑
@@ -328,6 +327,7 @@ enum VideoProCommands {
                     return ["error": "save needs path (.dtl)"]
                 }
                 let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+                store.syncProjectSources()
                 let data = try JSONEncoder().encode(store.project)
                 try data.write(to: url)
                 let previousKey = store.draftSourceKey
@@ -340,16 +340,37 @@ enum VideoProCommands {
                 }
                 store.pendingDraftNotice = false
                 return ["ok": true, "path": url.path]
+            case "relink":
+                guard let from = body["from"] as? String, !from.isEmpty,
+                      let to = body["to"] as? String, !to.isEmpty else {
+                    return ["error": "relink needs from and to (paths)"]
+                }
+                guard let source = store.sources.first(where: { $0.url.path == from }) else {
+                    return ["error": "no source at \(from)"]
+                }
+                store.relinkSource(source, to: URL(fileURLWithPath: to))
+                return ["ok": true, "path": to]
+            case "removesource":
+                guard let path = body["path"] as? String, !path.isEmpty else {
+                    return ["error": "removesource needs path"]
+                }
+                guard let source = store.sources.first(where: { $0.url.path == path }) else {
+                    return ["error": "no source at \(path)"]
+                }
+                store.removeSource(source)
+                return ["ok": true, "sources": store.sources.count]
             case "load":
                 guard let path = body["path"] as? String, !path.isEmpty else {
                     return ["error": "load needs path (.dtl)"]
                 }
                 let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
-                let project = try JSONDecoder().decode(TimelineCore.Project.self, from: Data(contentsOf: url))
-                store.commit(project)
-                store.setPlayhead(0)
+                guard let decoded = try? JSONDecoder().decode(
+                    TimelineCore.Project.self, from: Data(contentsOf: url)) else {
+                    return ["error": "load failed"]
+                }
+                store.loadProject(from: url)
                 store.noteProjectFile(url)
-                return ["ok": true, "duration": TimelineCore.projectDuration(project)]
+                return ["ok": true, "duration": TimelineCore.projectDuration(decoded)]
             default:
                 return ["error": "Unknown action: \(action)"]
             }
@@ -460,6 +481,7 @@ enum VideoProCommands {
                     }
                     return ["path": source.url.path, "name": source.name,
                             "duration": source.duration,
+                            "missing": source.isMissing,
                             "width": Int(source.resolution?.width ?? 0),
                             "height": Int(source.resolution?.height ?? 0),
                             "proxy": proxy?.path ?? "", "proxyState": stateName]

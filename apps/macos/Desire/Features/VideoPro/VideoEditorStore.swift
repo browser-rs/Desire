@@ -89,6 +89,8 @@ final class VideoEditorStore: ObservableObject {
         var frameRate: Double = 0
         /// 静态图素材（v0.8.90）：duration 是默认片段时长，不参与代理。
         var isStill: Bool = false
+        /// 文件已被移动/删除（v0.9.9 ⑤-1）：不删引用，UI 提示 Relink。
+        var isMissing: Bool = false
         var name: String { url.lastPathComponent }
     }
 
@@ -1075,6 +1077,90 @@ final class VideoEditorStore: ObservableObject {
     /// 静态图的默认片段时长（秒）。
     static let defaultStillDuration: Double = 3
 
+    /// 把媒体池快照写进工程（草稿与 .dtl 都带 sources）。
+    func syncProjectSources() {
+        project.sources = sources.map { source in
+            TimelineCore.SourceRef(
+                path: source.url.path,
+                displayName: source.name,
+                duration: source.duration,
+                hasVideo: source.hasVideo,
+                width: source.resolution.map { Double($0.width) },
+                height: source.resolution.map { Double($0.height) },
+                displayWidth: source.displayResolution.map { Double($0.width) },
+                displayHeight: source.displayResolution.map { Double($0.height) },
+                frameRate: source.frameRate,
+                isStill: source.isStill,
+                addedAt: Date())
+        }
+    }
+
+    /// 重建媒体池（旧工程/加载）：保留工程里的顺序；缺失文件不丢。
+    func rebuildSources(from refs: [TimelineCore.SourceRef]) {
+        sources = refs.map { ref in
+            let url = URL(fileURLWithPath: ref.path)
+            let missing = !FileManager.default.fileExists(atPath: ref.path)
+            return SourceMedia(
+                url: url, duration: ref.duration, hasVideo: ref.hasVideo,
+                resolution: ref.width.flatMap { w in ref.height.map { CGSize(width: w, height: $0) } },
+                displayResolution: ref.displayWidth.flatMap { w in ref.displayHeight.map { CGSize(width: w, height: $0) } },
+                frameRate: ref.frameRate, isStill: ref.isStill, isMissing: missing)
+        }
+    }
+
+    /// 旧工程没有 sources：从时间线片段去重重建，再异步探测元数据。
+    private func rebuildSourcesFromClips() {
+        var seen = Set<String>()
+        var urls: [URL] = []
+        for track in project.tracks {
+            for clip in track.clips {
+                guard let url = clip.sourceURL else { continue }
+                if seen.insert(url.path).inserted { urls.append(url) }
+            }
+        }
+        guard !urls.isEmpty else { sources = []; return }
+        sources = []
+        var videoURLs: [URL] = []
+        for url in urls {
+            if Self.isImageURL(url), let size = Self.imageSize(at: url) {
+                sources.append(SourceMedia(
+                    url: url, duration: Self.defaultStillDuration, hasVideo: true,
+                    resolution: size, displayResolution: size,
+                    frameRate: 0, isStill: true,
+                    isMissing: !FileManager.default.fileExists(atPath: url.path)))
+            } else {
+                videoURLs.append(url)
+            }
+        }
+        if !videoURLs.isEmpty { addSourceFiles(videoURLs) }
+        syncProjectSources()
+    }
+
+    /// Relink 缺失素材：替换池项与所有引用该旧路径的片段 sourceURL。
+    func removeSource(_ source: SourceMedia) {
+        sources.removeAll { $0.id == source.id }
+        syncProjectSources()
+        scheduleDraftSave()
+    }
+
+    func relinkSource(_ source: SourceMedia, to newURL: URL) {
+        guard let index = sources.firstIndex(where: { $0.id == source.id }) else { return }
+        var updated = project
+        for ti in updated.tracks.indices {
+            for ci in updated.tracks[ti].clips.indices
+            where updated.tracks[ti].clips[ci].sourceURL?.path == source.url.path {
+                updated.tracks[ti].clips[ci].sourceURL = newURL
+            }
+        }
+        project = updated
+        sources[index] = SourceMedia(
+            url: newURL, duration: source.duration, hasVideo: source.hasVideo,
+            resolution: source.resolution, displayResolution: source.displayResolution,
+            frameRate: source.frameRate, isStill: source.isStill, isMissing: false)
+        syncProjectSources()
+        scheduleDraftSave()
+    }
+
     func addSourceFiles(_ urls: [URL]) {
         for url in urls where !sources.contains(where: { $0.url == url }) {
             if Self.isImageURL(url) {
@@ -1083,6 +1169,8 @@ final class VideoEditorStore: ObservableObject {
                 sources.append(SourceMedia(url: url, duration: Self.defaultStillDuration,
                                            hasVideo: true, resolution: size,
                                            displayResolution: size, frameRate: 0, isStill: true))
+                syncProjectSources()
+                scheduleDraftSave()
                 continue
             }
             Task { [weak self] in
@@ -1103,6 +1191,8 @@ final class VideoEditorStore: ObservableObject {
                                                     resolution: resolution,
                                                     displayResolution: geometry?.size,
                                                     frameRate: geometry?.frameRate ?? 0))
+                    self.syncProjectSources()
+                    self.scheduleDraftSave()
                     // 代理（v0.8.89）：>1080p 视频自动后台生成（可关；导出仍用原片）。
                     if videoTrack != nil, ProxyMediaStore.autoEnabled,
                        ProxyMediaStore.needsProxy(resolution: resolution) {
@@ -1482,6 +1572,7 @@ final class VideoEditorStore: ObservableObject {
     // MARK: - 工程存开
 
     func saveProject(to url: URL) {
+        syncProjectSources()
         if let data = try? JSONEncoder().encode(project) {
             try? data.write(to: url, options: .atomic)
         }
@@ -1492,6 +1583,11 @@ final class VideoEditorStore: ObservableObject {
               let loaded = try? JSONDecoder().decode(TimelineCore.Project.self, from: data) else { return }
         player.pause()
         project = loaded
+        if let refs = loaded.sources {
+            rebuildSources(from: refs)
+        } else {
+            rebuildSourcesFromClips()
+        }
         selectedClipID = nil
         multiSelection = []
         undoStack = []

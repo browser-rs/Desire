@@ -52799,7 +52799,7 @@
       }
     },
     "Missing":{
-      "extractionState":"manual",
+      "comment":"VideoPro missing media badge",
       "localizations":{
         "en":{
           "stringUnit":{
@@ -52810,13 +52810,13 @@
         "zh-Hans":{
           "stringUnit":{
             "state":"translated",
-            "value":"已丢失"
+            "value":"缺失"
           }
         },
         "zh-Hant":{
           "stringUnit":{
             "state":"translated",
-            "value":"已遺失"
+            "value":"缺失"
           }
         }
       }
@@ -137251,6 +137251,75 @@
           "stringUnit":{
             "state":"translated",
             "value":"喚醒排程"
+          }
+        }
+      }
+    },
+    "Relink…":{
+      "comment":"VideoPro relink media",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Relink…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"重新链接…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"重新連結…"
+          }
+        }
+      }
+    },
+    "Remove from Media Pool":{
+      "comment":"VideoPro remove source",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Remove from Media Pool"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"从素材池移除"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"從素材池移除"
+          }
+        }
+      }
+    },
+    "Choose the moved file":{
+      "comment":"VideoPro relink panel message",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Choose the moved file"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"选择移动后的文件"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"選擇移動後的檔案"
           }
         }
       }

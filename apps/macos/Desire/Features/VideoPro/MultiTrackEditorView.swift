@@ -506,6 +506,11 @@ struct MultiTrackEditorView: View {
                                     Text(MediaEditCore.formatClock(source.duration))
                                         .font(.system(size: 8.5, design: .monospaced))
                                         .foregroundStyle(.secondary)
+                                    if source.isMissing {
+                                        Text(String(localized: "Missing"))
+                                            .font(.system(size: 8.5, weight: .semibold))
+                                            .foregroundStyle(.red)
+                                    }
                                     if let resolution = source.resolution {
                                         Text("\(Int(resolution.width))×\(Int(resolution.height))")
                                             .font(.system(size: 8.5, design: .monospaced))
@@ -530,6 +535,13 @@ struct MultiTrackEditorView: View {
                                 .help(String(localized: "Insert at Playhead"))
                             }
                             .contextMenu {
+                                if source.isMissing {
+                                    Button(String(localized: "Relink…")) { relink(source) }
+                                }
+                                Button(String(localized: "Remove from Media Pool"), role: .destructive) {
+                                    store.removeSource(source)
+                                }
+                                Divider()
                                 Button(String(localized: "Generate Proxy")) {
                                     ProxyMediaStore.shared.ensureProxy(for: source.url)
                                 }
@@ -550,6 +562,17 @@ struct MultiTrackEditorView: View {
                     .padding(.horizontal, 2)
                 }
             }
+        }
+    }
+
+    private func relink(_ source: VideoEditorStore.SourceMedia) {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.message = String(localized: "Choose the moved file")
+        if panel.runModal() == .OK, let url = panel.url {
+            store.relinkSource(source, to: url)
         }
     }
 

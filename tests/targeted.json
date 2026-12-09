@@ -1244,6 +1244,15 @@
           "tests/wake-schedule-e2e.py"
         ]
       ]
+    },
+    "video-media-pool": {
+      "what": "VideoPro 素材池持久化（v0.9.9 ⑤-1）：save/load 恢复 sources、未上时间线素材、Missing/relink",
+      "checks": [
+        [
+          "python3",
+          "tests/video-media-pool-e2e.py"
+        ]
+      ]
     }
   }
 }

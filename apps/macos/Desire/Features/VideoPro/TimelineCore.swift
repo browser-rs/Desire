@@ -520,8 +520,26 @@ nonisolated enum TimelineCore {
         return ramps.map { (start: $0.0, end: $0.1, from: $0.2, to: $0.3) }
     }
 
+    /// 媒体池素材快照（v0.9.9 ⑤-1）：只存路径/元数据，不存像素。旧工程缺键
+    /// 时由 Store 从时间线片段重建。
+    struct SourceRef: Codable, Equatable, Sendable {
+        var path: String
+        var displayName: String
+        var duration: Double
+        var hasVideo: Bool
+        var width: Double?
+        var height: Double?
+        var displayWidth: Double?
+        var displayHeight: Double?
+        var frameRate: Double = 0
+        var isStill: Bool = false
+        var addedAt: Date = Date()
+    }
+
     struct Project: Codable, Equatable {
         var title: String = "未命名工程"
+        /// 媒体池（v0.9.9 ⑤-1）：nil = 旧工程，打开时从 clips 重建。
+        var sources: [SourceRef]? = nil
         /// 标记/章节（v0.8.89）：时间线位置（秒）+ 名字。
         var markers: [Marker] = []
         /// 工程画布（v0.8.90）：nil = **自动**（按首段视频素材，旧行为；旧工程

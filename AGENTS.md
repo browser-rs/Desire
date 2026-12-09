@@ -2890,6 +2890,28 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
 
 ## v0.9.8 增补（2026-12-09）
 
+- **启动健康只在“真有备份”时提示（R1）**：`LaunchHealthCore` 的计数规则 =
+  上次 `app.cleanExit` 为 false 才 +1、true/首启归零；`LaunchHealthStore` 在
+  `applicationDidFinishLaunching` **只消费一次**，并立刻把标记写回 false。
+  `shouldOffer` 要求 count≥2、有备份、非 automation/封闭实例、且 count 大于
+  dismissedCount；开发/测试里 `offerRestore=false`，桥用 `wouldOffer` 验证资格。
+  恢复仍是用户显式点「Restore Previous Version」（不自动回滚）；不要把它做成
+  启动阻塞弹窗。正常退出路径 `applicationShouldTerminate` 同时 `noteCleanExit()`。
+  桥：`GET /update/launch-health`、`POST /update/launch-health/simulate`（`/update`
+  内也带 `launchHealth`）。E2E：`bash tests/run-targeted.sh launch-health`（6 项）。
+- **诊断邮件只开草稿、永不发送（R2）**：`DiagnosticsMailer.prepare()` 生成 zip →
+  复制到 `<tmp>/desire-diagnostics-mail-<uuid>/` → `ComposeEmailCore.plan` 建草稿
+  （收件人留空）；`/diag/email` **默认 dryRun=true**，dryRun 只返回计划事实，不碰
+  邮件应用。附件 >25MB 或 ditto 失败返回可读错误，不静默。设置 ▸ System 的诊断行
+  有信封按钮；`ComposeEmailComposer` 的既有“不自动发送”边界不变。E2E：
+  `bash tests/run-targeted.sh diagnostics-mail`（7 项，会删自己生成的 zip/临时目录）。
+- **桥路由清单是静态闸门（R3）**：`tests/check-routes.py` 解析 `ep(...)` 与
+  `case ("METHOD","path")`；文档端点必须恰好一个 dispatch、同 method+path 不得
+  重复；**未文档化 dispatch 只打印不失败**（当前 64 个，逐步补）。Swift 对 tuple
+  字符串 case 的重复不报错——先匹配的会静默遮蔽后面的，本次就修出了
+  `/windows`、`/containers/remove` 两处真实遮蔽（后者原实现不 purge 数据）。
+  新增/合并端点后跑 `python3 tests/check-routes.py`（已进 tests/run.sh）。
+  `/history?grouped=1` 这类文档查询串按 path 归一，别为 query 单独登记 ep。
 - **xlsx 数字格式只做显示（⑦-1）**：`SpreadsheetNumberFormatCore` 读
   `xl/styles.xml` 的 `numFmts` + `cellXfs`，单元格 `s=` 是 **cellXfs 下标**，
   必须先映射成 `numFmtId` 再格式化（直接当 numFmtId 会整列错位，实测把日期显示成

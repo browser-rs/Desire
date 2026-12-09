@@ -1,10 +1,22 @@
 ## [Unreleased]
+### Changed
+
+- **启动健康提示（v0.9.8 R1）**：连续 2 次异常退出且存在已校验的上一版备份时，「恢复上一版本」行显示异常次数与不稳定启动标记；正常退出清零，用户确认后才恢复，绝不自动回滚；开发/自动化实例不弹提示。桥新增 `GET /update/launch-health`、`POST /update/launch-health/simulate`，`GET /update` 回显该状态。
+- **桥路由清单闸门（v0.9.8 R3）**：`tests/check-routes.py` 静态校验 `ep()` 文档与 dispatch 一一对应、拒绝重复路由，并列出未文档化端点（当前 64 个，逐步补）；并入 `tests/run.sh`。同时修掉两处被重复 case 静默遮蔽的真实路由（`/windows`、`/containers/remove`）。
+- **Mac Context 增加强制刷新工具（v0.9.8 件 ②-1）**：Agent 新增只读 `refreshMacContext`，立即刷新日历/提醒/笔记/可选邮件缓存并回报条数；仍遵守 Mac Context 总开关与逐源开关。
+
 ### Added
 
 - **Mac 系统上下文摘要（v0.9.8 件 ②-1）**：Agent 设置新增「Mac Context」总开关（默认关）与逐源开关：今日/明日日历、未完成提醒、最近笔记（标题+短摘录）、可选 Mail 收件箱只读（发件人/主题/未读，不读正文、不发送）。只读本机、按 5 分钟缓存后台刷新；笔记/邮件按不可信数据围栏并做注入扫描；`<system_context>` 放在提示词动态末尾，不破坏稳定缓存前缀。桥新增 `GET /context/system`、`POST /context/system/config|refresh`（DEBUG `seed`）。
 - **Context Packs（v0.9.8 件 ③-1）**：把当前窗口的标签页捕获成可复用的上下文包（标题/URL/正文短摘录，单条 ≤4k），按浏览器档案隔离；附着的包随会话落盘并在每回合以 `<context_packs>`（UNTRUSTED 数据 + 注入扫描）注入，可随时 detach；定时任务可带 `contextPackIDs`，运行前自动注入同一批资料。Agent 输入栏新增「Context Packs」菜单与 chip，支持「Save Open Tabs as Pack…」。桥新增 `/context/packs` 的列表/创建/捕获/附着/删除。
 - **中断长任务可见/可恢复（v0.9.8 件 ④-2）**：应用退出时仍在运行的后台作业不再一律当普通失败——启动恢复保留 `interrupted` 标记与 `resumable`（有持久化命令参数的可恢复），Jobs 面板新增「Interrupted」区与 Resume 按钮（起一个新作业），桥新增 `GET /jobs/interrupted`、`POST /jobs/interrupted/resume`；`/jobs` 回显这两个字段与计数。其它类型只提示、不自动重跑，避免重复副作用。
 - **常驻执行 v1（v0.9.8 件 ④-1）**：设置 ▸ 通用新增「Background」段：登录时打开（`SMAppService.mainApp`，仅 /Applications 正式包；开发/封闭实例不写系统登录项）、在菜单栏启动（可无主窗驻留，菜单栏 ✦ 图标唤回）、补跑提醒（启动后汇总关闭期间错过的定时任务运行）。定时任务/页面监视/长任务仍需 Desire 运行——关窗不退出、退出或睡眠期间不执行、下次启动补跑，UI 明说边界；未做独立后台助手。桥新增 `GET/POST /app/resident`、`POST /app/resident/login-item|summary`。
+- **站点通知桥（v0.9.8 件 ①-1）**：网页可用 `Notification.requestPermission()` / `new Notification()` 在 Desire 运行期间弹 macOS 通知；站点控制新增通知三态（询问/允许/拦截），隐私矩阵同步一列，设置 ▸ 通知新增总开关。按站点每分钟最多 5 条、同 tag 替换、点击通知切回对应标签（已关闭则按 URL 新开）；`close()` 可撤回。明确只做运行期，不承诺 Web Push/后台推送；封闭/自动化实例只记录不弹横幅。桥新增 `GET/POST /notifications/site`、`GET /notifications/recent`、`POST /notifications/clear` 与测试投递。
+- **字幕样式一键应用到整轨（v0.9.8 件 ⑤-1）**：VideoPro 字幕检查器新增「Apply to All Cues」，把当前字幕的字体/字号/颜色/描边/阴影/背景/对齐/安全区复制到同轨所有字幕，清除逐条入场动画；文字、时间与轨道位置不变，一次 undo 可回；ASS 导出取首条样式的口径在整轨一致后不再漂移。桥 `/video/edit` 新增 `subtitles op=style`。
+- **ImagePro 文字样式预设（v0.9.8 件 ⑥-1）**：文字样式面板新增 Presets 菜单，可保存当前字体/字号/颜色/间距/描边/阴影/背景/对齐/文本框设置，应用到当前文字层或作为下一段默认；不保存文字内容、位置、图层或路径附着。预设存 `imagepro.textPresets`；桥 `/image/edit` 新增 `textstyle` 动作。
+- **xlsx 数字格式显示（v0.9.8 件 ⑦-1）**：表格查看器与 `readSpreadsheet` 按单元格已有的数字格式显示日期/百分比/货币/千分位/负数括号（支持 1900/1904 日期系统与自定义 `numFmt`），原始值与文件内容不变，编辑预填仍用原值；未知/坏格式回退原文。桥新增 `GET /spreadsheet` 返回 `rows` 与 `displayRows`。
+- **诊断一键邮件（v0.9.8 R2）**：设置 ▸ 系统诊断行新增「Email Diagnostics…」：生成本地诊断 zip、复制到临时附件目录并打开一封收件人留空的草稿；正文列明包内内容与脱敏边界，**永不自动发送**。桥新增 `POST /diag/email`（默认 dryRun，只返回附件/正文事实）。
+
 
 
 

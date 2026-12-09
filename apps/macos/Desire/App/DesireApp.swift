@@ -499,6 +499,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 系统服务（v0.8.22 批四）：任意应用选中文本 → 收进摘录 / 打开链接。
         NSApp.servicesProvider = self
         noticeAbnormalPreviousExit()
+        ScheduledWakeController.shared.applicationDidLaunch()
+        if CommandLine.arguments.contains("--wake-due") {
+            ScheduledWakeController.shared.runDueNow()
+        }
         // 主线程健康监测 + 全局 ObjC 异常探针（v0.8.49 批 2）。
         RuntimeHealthMonitor.shared.start()
         installGlobalExceptionProbe()
@@ -595,6 +599,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         AppPrefs.defaults.set(true, forKey: "app.cleanExit")
         LaunchHealthStore.shared.noteCleanExit()
+        ScheduledWakeController.shared.refresh()
         // **模态 sheet 会阻塞 AppKit 终止**（日志 "App termination blocked by
         // modal sheet"）：表单预览这类全局 sheet 开着时，⌘Q/桥退出会永久挂住
         // （2026-12-09 实测）。退出前先收掉所有 attached sheet；表单预览的

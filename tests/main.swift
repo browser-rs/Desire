@@ -9251,6 +9251,67 @@ func testWebAppModel() {
 testWebAppModel()
 testProfileTargetCore()
 
+func testWakeScheduleCore() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+    let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 10,
+                                                 hour: 8, minute: 0))!
+    let nine = calendar.date(from: DateComponents(year: 2026, month: 12, day: 10,
+                                                  hour: 9, minute: 0))!
+    let daily = WakeScheduleCore.TaskSpec(
+        rule: .daily(hour: 9, minute: 0),
+        createdAt: now.addingTimeInterval(-86_400), lastFiredAt: nil,
+        enabled: true)
+    check("唤醒：每日任务取下次时刻",
+          WakeScheduleCore.nextFire(tasks: [daily], watches: [], now: now,
+                                    calendar: calendar) == nine)
+    let overdue = WakeScheduleCore.TaskSpec(
+        rule: .daily(hour: 7, minute: 0),
+        createdAt: now.addingTimeInterval(-86_400),
+        lastFiredAt: now.addingTimeInterval(-86_400), enabled: true)
+    let overdueNext = WakeScheduleCore.nextFire(tasks: [overdue], watches: [],
+                                                now: now, calendar: calendar)
+    check("唤醒：已 due 立即唤醒",
+          overdueNext != nil && overdueNext!.timeIntervalSince(now) <= 60)
+    let watchDue = WakeScheduleCore.WatchSpec(
+        createdAt: now.addingTimeInterval(-3_600),
+        lastCheckedAt: now.addingTimeInterval(-3_600),
+        intervalMinutes: 5, enabled: true)
+    let watchNext = WakeScheduleCore.nextFire(tasks: [], watches: [watchDue],
+                                              now: now, calendar: calendar)
+    check("唤醒：页面监视 due 立即唤醒",
+          watchNext != nil && watchNext!.timeIntervalSince(now) <= 60)
+    let watchLater = WakeScheduleCore.WatchSpec(
+        createdAt: now.addingTimeInterval(-3_600),
+        lastCheckedAt: now.addingTimeInterval(-60),
+        intervalMinutes: 10, enabled: true)
+    check("唤醒：监视按 interval 取下次",
+          WakeScheduleCore.nextFire(tasks: [], watches: [watchLater],
+                                    now: now, calendar: calendar)
+            == now.addingTimeInterval(540))
+    check("唤醒：无任务返回 nil",
+          WakeScheduleCore.nextFire(tasks: [], watches: [], now: now,
+                                    calendar: calendar) == nil)
+    check("唤醒：只接受 /Applications",
+          WakeScheduleCore.isEligibleBundlePath("/Applications/Desire.app")
+            && !WakeScheduleCore.isEligibleBundlePath("/tmp/Desire.app"))
+    if let data = WakeScheduleCore.plist(bundlePath: "/Applications/Desire.app",
+                                         fireAt: nine, calendar: calendar),
+       let dict = try? PropertyListSerialization.propertyList(
+           from: data, options: [], format: nil) as? [String: Any] {
+        check("唤醒：plist 含固定参数",
+              dict["Label"] as? String == WakeScheduleCore.label
+                && (dict["ProgramArguments"] as? [String])?.contains("--wake-due") == true
+                && (dict["ProgramArguments"] as? [String])?.contains("--background") == true
+                && dict["RunAtLoad"] as? Bool == false)
+    } else {
+        check("唤醒：plist 含固定参数", false)
+    }
+    check("唤醒：非正式路径不生成 plist",
+          WakeScheduleCore.plist(bundlePath: "/tmp/Desire.app", fireAt: nine,
+                                 calendar: calendar) == nil)
+}
+
 func testProfileTargetCore() {
     let workID = UUID()
     let personalID = UUID()
@@ -9278,6 +9339,8 @@ func testProfileTargetCore() {
           ProfileTargetCore.id(of: .profile(entries[1])) == personalID
             && ProfileTargetCore.name(of: .defaultProfile) == "Default")
 }
+
+testWakeScheduleCore()
 
 func testHistoryContentSearch() {
     let cn = HistoryContentRecord(url: "https://cn.test", title: "校园",

@@ -137139,6 +137139,121 @@
           }
         }
       }
+    },
+    "Wake for Scheduled Tasks":{
+      "comment":"Background wake toggle",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Wake for Scheduled Tasks"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"定时任务唤醒"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"排程任務喚醒"
+          }
+        }
+      }
+    },
+    "At the next due task/page watch, macOS starts Desire hidden to run it. Sleeping or powered-off Macs are not guaranteed; this is not a separate background process.":{
+      "comment":"Background wake subtitle",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"At the next due task/page watch, macOS starts Desire hidden to run it. Sleeping or powered-off Macs are not guaranteed; this is not a separate background process."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"下一次任务/页面监视到期时，macOS 会隐藏启动 Desire 来执行；睡眠或关机不保证；这不是独立后台进程。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"下一次任務/頁面監視到期時，macOS 會隱藏啟動 Desire 來執行；睡眠或關機不保證；這不是獨立背景程序。"
+          }
+        }
+      }
+    },
+    "Next Wake":{
+      "comment":"Background next wake row",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Next Wake"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"下次唤醒"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"下次喚醒"
+          }
+        }
+      }
+    },
+    "The launch agent will start Desire hidden at this time.":{
+      "comment":"Background next wake subtitle",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"The launch agent will start Desire hidden at this time."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"LaunchAgent 将在此时隐藏启动 Desire。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"LaunchAgent 將在此時隱藏啟動 Desire。"
+          }
+        }
+      }
+    },
+    "Wake Schedule":{
+      "comment":"Background wake error row",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Wake Schedule"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"唤醒计划"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"喚醒排程"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

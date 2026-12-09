@@ -1235,6 +1235,15 @@
           "tests/page-edit-undo-e2e.py"
         ]
       ]
+    },
+    "wake-schedule": {
+      "what": "定时唤醒（v0.9.9 ④-1）：下一次 due、开关、开发实例不写系统 LaunchAgent、run-due",
+      "checks": [
+        [
+          "python3",
+          "tests/wake-schedule-e2e.py"
+        ]
+      ]
     }
   }
 }

@@ -36,6 +36,7 @@ struct GeneralSettingsSection: View {
     @ObservedObject private var menuBarQuickEntry = MenuBarQuickEntryController.shared
     /// 常驻模式（v0.9.8 件 ④-1）。
     @ObservedObject private var resident = ResidentModeStore.shared
+    @ObservedObject private var wake = ScheduledWakeController.shared
     /// 鼠标手势/超级拖拽开关（v0.7.20 补设置入口——此前两项功能默认关
     /// 且无 UI，等于不可达）。
     @ObservedObject private var gestureStore = MouseGestureStore.shared
@@ -235,6 +236,37 @@ struct GeneralSettingsSection: View {
                             set: { resident.update(notifyMissedRuns: $0) }
                         )
                     )
+                    SettingsRowDivider()
+                    SettingsToggleRow(
+                        "Wake for Scheduled Tasks",
+                        subtitle: wake.eligible
+                            ? "At the next due task/page watch, macOS starts Desire hidden to run it. Sleeping or powered-off Macs are not guaranteed; this is not a separate background process."
+                            : String(localized: "Available in the /Applications build only."),
+                        systemImage: "alarm",
+                        isOn: Binding(
+                            get: { wake.enabled },
+                            set: { wake.setEnabled($0) }
+                        )
+                    )
+                    .disabled(!wake.eligible)
+                    if wake.enabled, let next = wake.nextFire {
+                        SettingsRowDivider()
+                        SettingsRow(
+                            "Next Wake",
+                            subtitle: "The launch agent will start Desire hidden at this time.",
+                            systemImage: "clock"
+                        ) {
+                            Text(next.formatted(date: .abbreviated, time: .shortened))
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    if let error = wake.lastError, !error.isEmpty {
+                        SettingsRowDivider()
+                        SettingsRow("Wake Schedule", subtitle: error, systemImage: "exclamationmark.triangle") {
+                            EmptyView()
+                        }
+                    }
                     if resident.loginItemStatus == "requiresApproval" {
                         SettingsRowDivider()
                         SettingsRow(

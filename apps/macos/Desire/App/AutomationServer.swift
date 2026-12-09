@@ -445,6 +445,9 @@ final class AutomationServer {
         ep("POST", "/app/resident", "Set menu-bar start / missed-run notifications", params: ["startInMenuBar?:bool", "notifyMissedRuns?:bool"], example: #"-d '{"startInMenuBar":true}'"#)
         ep("POST", "/app/resident/login-item", "Register/unregister the login item (only the /Applications build)", params: ["enabled:bool"], example: #"-d '{"enabled":true}'"#)
         ep("POST", "/app/resident/summary", "Emit the missed-run catch-up summary now (E2E/debug helper)", example: "-d '{}'")
+        ep("GET", "/app/wake", "Scheduled wake state: enabled/eligible/nextFire/lastWakeAt/lastError/agentLoaded", example: "…/app/wake")
+        ep("POST", "/app/wake", "Enable/disable the LaunchAgent that starts Desire hidden for due tasks", params: ["enabled:bool"], example: #"-d '{"enabled":true}'"#)
+        ep("POST", "/app/wake/run-due", "E2E: run due scheduled tasks/page watches now through the wake path (no launchctl)", example: "-d '{}'")
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
@@ -5076,6 +5079,16 @@ case ("GET", "/state"):
             case ("POST", "/app/resident/summary"):
                 ResidentModeStore.shared.postCatchUpSummaryIfNeeded(force: true)
                 return try Self.json(ResidentModeStore.shared.bridgeState())
+            case ("GET", "/app/wake"):
+                return try Self.json(ScheduledWakeController.shared.bridgeState())
+            case ("POST", "/app/wake"):
+                if let enabled = body["enabled"] as? Bool {
+                    ScheduledWakeController.shared.setEnabled(enabled)
+                }
+                return try Self.json(ScheduledWakeController.shared.bridgeState())
+            case ("POST", "/app/wake/run-due"):
+                ScheduledWakeController.shared.runDueNow()
+                return try Self.json(ScheduledWakeController.shared.bridgeState())
             case ("POST", "/app/quit"):
                 // 优雅退出（与 Cmd+Q 同路径：applicationShouldTerminate → flush）。
                 // 测试收尾用，替代 shell 里的 pkill（强杀会丢防抖写盘窗口）。

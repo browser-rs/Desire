@@ -170,6 +170,11 @@ final class PageWatchStore: ObservableObject {
         }
     }
 
+    /// 唤醒启动/桥：立即跑一轮 due 检查（与 20s 时钟同一入口）。
+    func checkDueNow() {
+        evaluate()
+    }
+
     /// Forces a check now. Returns whether the content CHANGED relative to
     /// the previous snapshot (first check establishes the baseline).
     @discardableResult

@@ -118,7 +118,7 @@ nonisolated enum SpreadsheetNumberFormatCore {
         let (section, negative, isText) = activeSection(raw, value: number)
         guard !isText else { return nil }
         let sanitized = sanitize(section)
-        if isDateFormat(sanitized) {
+        if isDateFormat(section) {
             guard number >= 0, number < 2_958_466 else { return nil }
             let body = formatDate(serial: number, code: sanitized, date1904: date1904)
             return negative && !body.hasPrefix("(") && !body.hasPrefix("-")
@@ -347,15 +347,52 @@ nonisolated enum SpreadsheetNumberFormatCore {
 
     // MARK: - 日期
 
+    /// 只认引号/转义之外的日期 token：`#,##0.00" USD"` 里的 S 是文字，
+    /// 不能把货币格式误判成日期（sanitize 之后引号已丢，必须看原文）。
     private static func isDateFormat(_ code: String) -> Bool {
-        let lower = code.lowercased()
-        if lower.contains("y") || lower.contains("d") || lower.contains("h") || lower.contains("s") {
-            return true
+        var hasY = false, hasD = false, hasH = false, hasS = false, hasM = false
+        var hasDigitPlaceholder = false
+        var index = code.startIndex
+        while index < code.endIndex {
+            let ch = code[index]
+            if ch == "\"" {
+                index = code.index(after: index)
+                while index < code.endIndex, code[index] != "\"" {
+                    index = code.index(after: index)
+                }
+                if index < code.endIndex { index = code.index(after: index) }
+                continue
+            }
+            if ch == "\\" {
+                index = code.index(after: index)
+                if index < code.endIndex { index = code.index(after: index) }
+                continue
+            }
+            if ch == "[" {
+                var content = ""
+                index = code.index(after: index)
+                while index < code.endIndex, code[index] != "]" {
+                    content.append(code[index]); index = code.index(after: index)
+                }
+                if index < code.endIndex { index = code.index(after: index) }
+                let lower = content.lowercased()
+                if lower.contains("h") { hasH = true }
+                if lower.contains("m") { hasM = true }
+                if lower.contains("s") { hasS = true }
+                continue
+            }
+            switch Character(String(ch).lowercased()) {
+            case "y": hasY = true
+            case "d": hasD = true
+            case "h": hasH = true
+            case "s": hasS = true
+            case "m": hasM = true
+            case "0", "#", "?": hasDigitPlaceholder = true
+            default: break
+            }
+            index = code.index(after: index)
         }
-        if lower.contains("m"), !lower.contains("0"), !lower.contains("#") {
-            return true
-        }
-        return false
+        return hasY || hasD || hasH || hasS || (hasM && !hasDigitPlaceholder)
     }
 
     private static func formatDate(serial: Double, code: String, date1904: Bool) -> String {

@@ -7256,6 +7256,9 @@ func testSpreadsheetNumberFormatCore() {
     check("数字格式：货币/千分位",
           SpreadsheetNumberFormatCore.format(number: 1234.5, code: "$#,##0.00") == "$1,234.50"
             && SpreadsheetNumberFormatCore.format(number: 1234.5, code: "#,##0.00") == "1,234.50")
+    check("数字格式：引号里的文字不被当成日期",
+          SpreadsheetNumberFormatCore.format(number: 1234.5,
+                                             code: #"#,##0.00" USD""#) == "1,234.50 USD")
     check("数字格式：负数括号段",
           SpreadsheetNumberFormatCore.format(number: -1234.5,
                                              code: "$#,##0.00;($#,##0.00)") == "($1,234.50)"

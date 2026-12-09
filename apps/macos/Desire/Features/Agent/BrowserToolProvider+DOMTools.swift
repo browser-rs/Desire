@@ -1785,7 +1785,8 @@ extension BrowserToolProvider {
                 if !tail.isEmpty { alternatives.append(tail) }
                 let entries: [String] = alternatives.map { alt in
                     func entry(_ s: String, _ a: String) -> String {
-                        "{\"s\":\(JSString.literal(s)),\"a\":\(JSString.literal(a))}"
+                        "{\"s\":\(JSString.literal(s)),\"a\":\(JSString.literal(a))," +
+                        "\"p\":\(JSString.literal(spec.prop ?? ""))}"
                     }
                     if alt.hasPrefix("@") { return entry("", String(alt.dropFirst())) }
                     if let at = alt.firstIndex(of: "@") {
@@ -1799,10 +1800,24 @@ extension BrowserToolProvider {
                 // 实测抽取结果带 \n 脏数据）；属性值保持原样。
                 // 两段式：先取原始字符串（候选回退），再按声明类型强转一次。
                 let coerce = spec.type.map { coerceJS(type: $0) } ?? "if(false){}"
+                // v0.9.6 件 ⑩：表单控件的实时值。`prop` 显式指定属性；未指定时
+                // input/textarea/select 读 `.value`（勾选/单选读 `.checked`），
+                // option 读 `.selected`——此前一律 textContent/getAttribute，
+                // 输入框只能拿到空文本或初始 value 属性。
                 return "(function(el){var alts=[\(entries.joined(separator: ","))];var v='';" +
+                    "function readCur(e,a,p){if(!e)return '';" +
+                    "if(p){try{var pv=e[p];return typeof pv==='boolean'?(pv?'true':'false'):String(pv==null?'':pv);}catch(err){return '';}}" +
+                    "if(a&&a!=='text')return e.getAttribute(a)||'';" +
+                    "var tag=e.tagName;" +
+                    "if(tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT'){" +
+                    "if(e.type==='checkbox'||e.type==='radio')return e.checked?'true':'false';" +
+                    "return String(e.value==null?'':e.value);}" +
+                    "if(tag==='OPTION')return e.selected?'true':'false';" +
+                    "if(a===''||a==='text')return (e.textContent||'').replace(/\\s+/g,' ').trim();" +
+                    "return e.getAttribute(a)||'';}" +
                     "for(var i=0;i<alts.length;i++){var t=alts[i];var cur='';" +
-                    "if(t.s===''){cur=(t.a===''||t.a==='text')?(el.textContent||'').replace(/\\s+/g,' ').trim():(el.getAttribute(t.a)||'');}" +
-                    "else{var e=__desireQueryOne(el,t.s);if(e){cur=(t.a===''||t.a==='text')?(e.textContent||'').replace(/\\s+/g,' ').trim():(e.getAttribute(t.a)||'');}}" +
+                    "if(t.s===''){cur=readCur(el,t.a,t.p);}" +
+                    "else{var e=__desireQueryOne(el,t.s);if(e){cur=readCur(e,t.a,t.p);}}" +
                     "if(cur){v=cur;break;}}" +
                     "\(coerce)return v;})(item)"
             }
@@ -2465,9 +2480,11 @@ extension BrowserToolProvider {
                         fields[fName] = DesireProtocol.FieldSpec(expression: expr)
                     } else if let fDict = fRaw as? [String: Any],
                               let expr = fDict["selector"] as? String {
-                        fields[fName] = DesireProtocol.FieldSpec(expression: expr, type: fDict["type"] as? String)
+                        fields[fName] = DesireProtocol.FieldSpec(
+                            expression: expr, type: fDict["type"] as? String,
+                            prop: fDict["prop"] as? String)
                     } else {
-                        return Self.fail("view '\(vName)' field '\(fName)' must be a selector string or {selector, type}")
+                        return Self.fail("view '\(vName)' field '\(fName)' must be a selector string or {selector, type, prop}")
                     }
                 }
                 views[vName] = DesireProtocol.ProtocolView(item: item, fields: fields)

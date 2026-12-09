@@ -35,6 +35,8 @@ struct DPPStudioSheet: View {
     @State private var warnings: [String] = []
     @State private var testView = ""
     @State private var testOutput: String?
+    @State private var captureRows: [DPPFormsCaptureCore.Row] = []
+    @State private var captureStatus: String?
     @State private var saveNote: String?
     @State private var enableAfterSave = false
     // 下载规则（v0.8.79 批 3）：JSON 是唯一真相，表单是受控字段的投影；
@@ -99,6 +101,7 @@ struct DPPStudioSheet: View {
                 )
             validationBlock
             testBlock
+            formsCaptureBlock
             downloadBlock
             footer
         }
@@ -209,6 +212,179 @@ struct DPPStudioSheet: View {
             }
         }
     }
+
+    /// 表单字段采集（v0.9.6 件 ⑩）：把页面可见表单控件收成 `formFields` 视图，
+    /// 敏感/禁用默认不选；JSON 仍是唯一真相（这里只改写 bodyText）。
+    private var formsCaptureBlock: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 8) {
+                Text(String(localized: "Form fields"))
+                    .font(.system(size: 10.5, weight: .medium))
+                Button(String(localized: "Capture This Page's Form")) { captureForm() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                Spacer()
+                if let captureStatus {
+                    Text(captureStatus)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            if captureRows.isEmpty {
+                Text(String(localized: "Reads visible inputs, selects and checkboxes into a “formFields” view. Sensitive and read-only fields stay off; values are read live by pageExtract."))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.tertiary)
+            } else {
+                ScrollView {
+                    VStack(spacing: 3) {
+                        ForEach($captureRows) { $row in
+                            HStack(spacing: 6) {
+                                Toggle("", isOn: $row.include)
+                                    .toggleStyle(.checkbox)
+                                    .labelsHidden()
+                                TextField("key", text: $row.key)
+                                    .textFieldStyle(.roundedBorder)
+                                    .frame(width: 110)
+                                TextField("selector", text: $row.selector)
+                                    .textFieldStyle(.roundedBorder)
+                                Text(row.kind)
+                                    .font(.system(size: 9.5, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 58, alignment: .leading)
+                                if let reason = row.excludedReason {
+                                    Text(reason)
+                                        .font(.system(size: 9))
+                                        .foregroundStyle(.orange)
+                                }
+                            }
+                            .font(.system(size: 10))
+                        }
+                    }
+                }
+                .frame(height: 108)
+                HStack {
+                    Spacer()
+                    Button(String(localized: "Add to Protocol")) { addCapturedFields() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                }
+            }
+        }
+        .padding(8)
+        .background(Color(nsColor: .textBackgroundColor).opacity(0.35))
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+    }
+
+    private func captureForm() {
+        guard let webView = TabSessionCoordinator.shared.activeTabManager?
+            .selectedTab?.browser.webView else {
+            captureStatus = String(localized: "No active browser tab.")
+            return
+        }
+        captureStatus = String(localized: "Capturing…")
+        webView.evaluateJavaScript(Self.captureScript) { value, error in
+            Task { @MainActor in
+                if let error {
+                    captureStatus = "JS error: \(error.localizedDescription)"
+                    return
+                }
+                guard let text = value as? String else {
+                    captureStatus = String(localized: "The page returned no fields.")
+                    return
+                }
+                let captured = DPPFormsCaptureCore.parse(text)
+                captureRows = DPPFormsCaptureCore.rows(from: captured)
+                let selectable = captureRows.filter(\.include).count
+                captureStatus = captureRows.isEmpty
+                    ? String(localized: "No fillable fields found.")
+                    : String(format: String(localized: "%lld field(s), %lld selectable."),
+                             captureRows.count, selectable)
+            }
+        }
+    }
+
+    private func addCapturedFields() {
+        guard let proto = tryDecode() else { return }
+        let entries = DPPFormsCaptureCore.fieldEntries(from: captureRows)
+        guard !entries.isEmpty else {
+            captureStatus = String(localized: "Select at least one field first.")
+            return
+        }
+        var fields: [String: DesireProtocol.FieldSpec] = [:]
+        for (key, entry) in entries {
+            fields[key] = DesireProtocol.FieldSpec(
+                expression: entry.selector, type: entry.type, prop: entry.prop)
+        }
+        var updated = proto
+        updated.views["formFields"] = DesireProtocol.ProtocolView(item: "form", fields: fields)
+        bodyText = prettyProtocol(updated)
+        testView = "formFields"
+        captureStatus = String(format: String(localized: "Added %lld field(s) to “formFields”."),
+                               entries.count)
+        validateNow()
+    }
+
+    /// 只读采集脚本：可见性/敏感词与 form-fill-edit.js 同口径；selector 优先 #id，
+    /// 否则从最近的 #id 祖先往下用 nth-of-type 拼。
+    private static let captureScript = """
+    (function(){
+      var WORDS = ['password','passwd','pwd','credit','card','cvv','cvc','otp',
+                   'one-time','verification','secret','token','captcha','pin'];
+      function sensitive(el){
+        var type=(el.getAttribute('type')||'text').toLowerCase();
+        if(type==='password'||type==='hidden'||type==='file'||type==='submit'
+           ||type==='button'||type==='reset'||type==='image') return true;
+        var auto=(el.getAttribute('autocomplete')||'').toLowerCase();
+        var tokens=auto.split(/[\\s,]+/);
+        for(var i=0;i<tokens.length;i++){
+          var t=tokens[i];
+          if(t==='cc-number'||t==='cc-csc'||t==='current-password'
+             ||t==='new-password'||t==='one-time-code') return true;
+        }
+        var hints=[el.name,el.id,el.getAttribute('placeholder')||'',
+                   el.getAttribute('aria-label')||''].join(' ').toLowerCase();
+        for(var w=0;w<WORDS.length;w++){ if(hints.indexOf(WORDS[w])>=0) return true; }
+        return false;
+      }
+      function labelOf(el){
+        var label='';
+        if(el.labels&&el.labels.length>0){label=el.labels[0].innerText||'';}
+        if(!label&&el.closest){var host=el.closest('label');if(host){label=host.innerText||'';}}
+        if(!label){label=el.getAttribute('aria-label')||el.getAttribute('placeholder')||'';}
+        return label.trim().replace(/\\s+/g,' ').substring(0,80);
+      }
+      function selectorOf(el){
+        if(el.id) return '#'+CSS.escape(el.id);
+        var parts=[]; var node=el;
+        while(node&&node.nodeType===1&&node!==document.body){
+          if(node.id){parts.unshift('#'+CSS.escape(node.id));break;}
+          var tag=node.tagName.toLowerCase();
+          var idx=1,sib=node;
+          while((sib=sib.previousElementSibling)){if(sib.tagName===node.tagName)idx++;}
+          parts.unshift(tag+':nth-of-type('+idx+')');
+          node=node.parentElement;
+        }
+        return parts.join(' > ');
+      }
+      var out=[];
+      var all=document.querySelectorAll('input,textarea,select');
+      for(var i=0;i<all.length&&out.length<60;i++){
+        var el=all[i];
+        var type=(el.getAttribute('type')||'text').toLowerCase();
+        if(['hidden','file','submit','button','reset','image'].indexOf(type)>=0) continue;
+        var rect=el.getBoundingClientRect();
+        if(rect.width<2||rect.height<2) continue;
+        var kind=el.tagName==='SELECT'?'select':
+          (el.tagName==='TEXTAREA'?'textarea':
+          (type==='checkbox'?'checkbox':(type==='radio'?'radio':'text')));
+        out.push({selector:selectorOf(el), name:(el.name||el.id||'').trim(),
+                  label:labelOf(el), kind:kind, sensitive:sensitive(el),
+                  disabled:!!el.disabled||!!el.readOnly});
+      }
+      return JSON.stringify({fields:out});
+    })()
+    """
 
     /// 下载规则（v0.8.79 批 3）：字段表单与 JSON 两个入口，JSON 为唯一真相。
     /// 只有"这个适配器管下载"时才展示；实测画像是只读的（引擎回写，不在这里改）。
@@ -561,11 +737,13 @@ struct DPPStudioSheet: View {
         return text
     }
 
-    /// 只读抽取脚本（item + 字段文本/属性；不支持 shadow DOM `>>>` 与类型强转——
-    /// 完整语义在启用后由 pageExtract 执行）。
+    /// 只读抽取脚本（item + 字段文本/属性；表单控件读实时值，见 `prop`）。
+    /// 不支持 shadow DOM `>>>` 与类型强转——完整语义在启用后由 pageExtract 执行。
     private func testScript(view: DesireProtocol.ProtocolView) -> String {
-        var fields: [String: String] = [:]
-        for (key, spec) in view.fields { fields[key] = spec.expression }
+        var fields: [String: [String: String]] = [:]
+        for (key, spec) in view.fields {
+            fields[key] = ["e": spec.expression, "p": spec.prop ?? ""]
+        }
         let payload: [String: Any] = ["item": view.item, "fields": fields]
         let json = (try? JSONSerialization.data(withJSONObject: payload))
             .flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
@@ -574,20 +752,30 @@ struct DPPStudioSheet: View {
           var v = \(json);
           var items = document.querySelectorAll(v.item);
           var rows = [];
+          function read(el, attr, prop){
+            if(!el) return '';
+            if(prop){ try { return String(el[prop] == null ? '' : el[prop]); } catch(e) { return ''; } }
+            var tag = el.tagName;
+            if(tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT'){
+              if(el.type==='checkbox'||el.type==='radio') return el.checked ? 'true' : 'false';
+              return String(el.value == null ? '' : el.value);
+            }
+            if(tag==='OPTION') return el.selected ? 'true' : 'false';
+            return attr ? (el.getAttribute(attr) || '') : (el.textContent || '');
+          }
           for (var i = 0; i < items.length && i < 5; i++) {
             var item = items[i];
             var row = {};
             for (var key in v.fields) {
-              var expr = v.fields[key] || '';
+              var spec = v.fields[key] || {};
+              var expr = spec.e || '';
               var sel = expr, attr = '';
               var at = expr.lastIndexOf('@');
               if (at > 0) { sel = expr.slice(0, at); attr = expr.slice(at + 1); }
               else if (expr.charAt(0) === '@') { sel = ''; attr = expr.slice(1); }
+              var el = sel ? item.querySelector(sel) : item;
               var val = '';
-              try {
-                if (!sel) { val = attr ? item.getAttribute(attr) : item.textContent; }
-                else { var el = item.querySelector(sel); if (el) { val = attr ? el.getAttribute(attr) : el.textContent; } }
-              } catch (e) {}
+              try { val = read(el, attr, spec.p || ''); } catch (e) {}
               row[key] = String(val == null ? '' : val).replace(/\\s+/g, ' ').trim().slice(0, 140);
             }
             rows.push(row);

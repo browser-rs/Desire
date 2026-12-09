@@ -216,6 +216,18 @@ Agent 直接拿到类型化数据（失败回退原始字符串，宁可不转�
 }
 ```
 
+**表单实时值（✅ 实装，v0.9.6）**——`input` / `textarea` / `select` 未指定 `@attr`
+时默认读**实时值**（勾选/单选读 `.checked`，选项读 `.selected`），不再退回
+`textContent`/初始 `value` 属性；也可用 `prop` 显式指定：
+
+```json
+"fields": {
+  "email": { "selector": "input[type=email]" },              // 实时 .value
+  "subscribe": { "selector": "#subscribe", "type": "bool" }, // 实时 .checked
+  "plan": { "selector": "#plan", "prop": "value" }           // 显式 prop
+}
+```
+
 `pagination.type`：
 - `"paged"`：有下一页按钮 → `pageExtract(all=true)` 自动翻页收集 ✅
 - `"infinite"`：无限滚动 → `pageExtract(all=true)` 滚动到底收集（序列化去重、连续两轮无新增即到底） ✅

@@ -3011,6 +3011,63 @@ func testDPPAdapterAuthoring() {
 }
 testDPPAdapterAuthoring()
 
+func testDPPFormsCaptureCore() {
+    let json = """
+    {"fields":[
+      {"selector":"#email","name":"email","label":"E-mail","kind":"text","sensitive":false,"disabled":false},
+      {"selector":"#password","name":"password","label":"Password","kind":"text","sensitive":true,"disabled":false},
+      {"selector":"#locked","name":"locked","label":"Locked","kind":"text","sensitive":false,"disabled":true},
+      {"selector":"#plan","name":"plan","label":"Plan","kind":"select","sensitive":false,"disabled":false},
+      {"selector":"#terms","name":"terms","label":"I agree","kind":"checkbox","sensitive":false,"disabled":false},
+      {"selector":"#email","name":"email2","label":"Dup","kind":"text","sensitive":false,"disabled":false},
+      {"selector":"div:nth-of-type(2) > input:nth-of-type(1)","name":"","label":"Full Name *","kind":"text","sensitive":false,"disabled":false},
+      {"selector":"#email2","name":"email","label":"Second email","kind":"text","sensitive":false,"disabled":false}
+    ]}
+    """
+    let captured = DPPFormsCaptureCore.parse(json)
+    check("DPP 表单：解析采集", captured.count == 8)
+
+    let rows = DPPFormsCaptureCore.rows(from: captured)
+    check("DPP 表单：重复 selector 只留一条", rows.count == 7)
+    let byKey = Dictionary(uniqueKeysWithValues: rows.map { ($0.key, $0) })
+    check("DPP 表单：敏感字段默认不选",
+          byKey["password"]?.include == false
+            && byKey["password"]?.excludedReason == "sensitive")
+    check("DPP 表单：禁用字段默认不选",
+          byKey["locked"]?.include == false
+            && byKey["locked"]?.excludedReason == "read-only")
+    check("DPP 表单：label 生成 key",
+          byKey["full_name"]?.selector == "div:nth-of-type(2) > input:nth-of-type(1)")
+    check("DPP 表单：重名 key 加后缀", byKey["email_2"] != nil)
+
+    let entries = DPPFormsCaptureCore.fieldEntries(from: rows)
+    check("DPP 表单：勾选读 checked",
+          entries["terms"]?.prop == "checked" && entries["terms"]?.type == "bool")
+    check("DPP 表单：下拉读 value", entries["plan"]?.prop == "value")
+    check("DPP 表单：文本用实时值默认", entries["email"]?.prop == nil)
+    check("DPP 表单：敏感/禁用不入协议",
+          entries["password"] == nil && entries["locked"] == nil)
+
+    let proto = """
+    {"protocolVersion":"desire/1","views":{"formFields":{"item":"form","fields":{
+      "email":{"selector":"#email","prop":"value"},
+      "terms":{"selector":"#terms","prop":"checked","type":"bool"}
+    }}}}
+    """
+    let decoded = try? JSONDecoder().decode(DesireProtocol.self,
+                                            from: Data(proto.utf8))
+    check("DPP 表单：prop 解码",
+          decoded?.views["formFields"]?.fields["terms"]?.prop == "checked"
+            && decoded?.views["formFields"]?.fields["email"]?.prop == "value")
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys]
+    let reencoded = decoded.flatMap { try? encoder.encode($0) }
+        .flatMap { String(data: $0, encoding: .utf8) } ?? ""
+    check("DPP 表单：prop 编码往返",
+          reencoded.contains("\"prop\":\"checked\"") && reencoded.contains("\"prop\":\"value\""))
+}
+testDPPFormsCaptureCore()
+
 // ---------- 视频广告拦截规则回归 ----------
 
 func repoFile(_ path: String) -> String {

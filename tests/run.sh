@@ -97,6 +97,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/PageProtocol/DPPAdapterUpdateCore.swift
   apps/macos/Desire/Features/Agent/PageProtocol/DPPDownloadRulesEditing.swift
   apps/macos/Desire/Features/Agent/PageProtocol/DPPAdapterAuthoring.swift
+  apps/macos/Desire/Features/Agent/PageProtocol/DPPFormsCaptureCore.swift
   apps/macos/Desire/Features/Agent/PageProtocol/DPPOpsContract.swift
   apps/macos/Desire/Features/Agent/PageEventPolicy.swift
   apps/macos/Desire/App/Log.swift

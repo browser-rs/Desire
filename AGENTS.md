@@ -2738,3 +2738,12 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   预算约束，但用 `CostBudgetMonitor.budgetBlocked()`（只读，不消费一次性放行）。
   桥 `POST /watches/add` 的 `actionKind/actionValue/actionMode` 与 `addPageWatch`
   工具参数同源；E2E：`bash tests/run-targeted.sh pagewatch-action`（16 项）。
+- **DPP 表单实时值的三条边界（⑩）**：① 默认实时值只对 `input/textarea/select/option`
+  生效；**显式 `selector@attr` 仍读属性**（想读实时值用 `{prop:"value"}`），
+  别把 attr 分支再改回“属性名命中 live”——那会让 `@value` 读不到初始属性；
+  ② `prop` 必须同时进 `ProtocolView` 的**解码与编码**（v0.8.79 的往返教训：
+  解码不透传、编码走合成形态都会丢字段）——harness 有 decode/encode 往返断言；
+  ③ Studio“Capture This Page's Form”只在 bodyText 上合入 `views.formFields`，
+  敏感/只读字段默认不选且**不入协议**；保存仍走既有禁用草稿 + 校验。
+  E2E：`bash tests/run-targeted.sh dpp-forms`（9 项，装 forms 适配器 → pageExtract
+  实时值 → attr 属性值）。

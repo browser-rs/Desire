@@ -93,6 +93,13 @@
                         "date",
                         "bool"
                       ]
+                    },
+                    "prop": {
+                      "enum": [
+                        "value",
+                        "checked",
+                        "selected"
+                      ]
                     }
                   }
                 }

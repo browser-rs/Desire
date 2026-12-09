@@ -182,7 +182,9 @@ nonisolated struct DesireProtocol: Codable, Equatable {
                         } else {
                             expression = selector
                         }
-                        fields[name] = FieldSpec(expression: expression, type: obj["type"]?.stringValue)
+                        fields[name] = FieldSpec(expression: expression,
+                                                 type: obj["type"]?.stringValue,
+                                                 prop: obj["prop"]?.stringValue)
                     default:
                         break
                     }
@@ -202,6 +204,12 @@ nonisolated struct DesireProtocol: Codable, Equatable {
                 if let type = spec.type, !type.isEmpty {
                     let split = Self.splitFieldExpression(spec.expression)
                     var obj: [String: DPPValue] = ["selector": .string(split.selector), "type": .string(type)]
+                    if let attr = split.attr { obj["attr"] = .string(attr) }
+                    if let prop = spec.prop, !prop.isEmpty { obj["prop"] = .string(prop) }
+                    raw[name] = .object(obj)
+                } else if let prop = spec.prop, !prop.isEmpty {
+                    let split = Self.splitFieldExpression(spec.expression)
+                    var obj: [String: DPPValue] = ["selector": .string(split.selector), "prop": .string(prop)]
                     if let attr = split.attr { obj["attr"] = .string(attr) }
                     raw[name] = .object(obj)
                 } else {
@@ -239,6 +247,9 @@ nonisolated struct DesireProtocol: Codable, Equatable {
     nonisolated struct FieldSpec: Codable, Equatable {
         var expression: String
         var type: String?
+        /// 表单控件的实时属性（v0.9.6 件 ⑩）：`value` / `checked` / `selected`。
+        /// 为空时表单控件也默认取实时值（见 pageExtract 的 readCur）。
+        var prop: String?
     }
 
     nonisolated struct Pagination: Codable, Equatable {

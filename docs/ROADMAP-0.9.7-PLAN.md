@@ -1,17 +1,20 @@
 # v0.9.7 规划稿（2026-12-09）—— 可信与兼容：先让人敢装、敢登、敢托付
 
-> **状态**：**实施完成，待发版**。批 A（信任三件套）完成：①-1 Cookie 诚实化
-> （`20c53f54`）、②-1 记忆/会话档案隔离（`584f0263`）、③-1 注入污点
-> （`7930fc56`）；批 B 完成 ①-2 扩展权限/校验和/目录（`eb3d33d8`）与
-> ④-1 系统邮件撰写（`43dbe452`）；批 C 完成：⑤-1 Now Playing（`844bc5df`）、
-> ⑥-1 粘贴图层（`bde0dcf1`）、⑦-1 Markdown 大纲（`b70bedf9`）。
-> R1 复核：`release.yml` 与 `scripts/check-rust.sh` 都已含 clippy（v0.9.6 已落地，
-> 无需再改）。R2 更新回滚完成（`0a4dfa34`）。可发现性完成（`84e2e657`）：
-> `desire://capabilities` 页/菜单入口、onboarding 工具数实时计数、
-> Tools>Plugins 重复快捷键与区域截图 ⌘⇧5 冲突已修。可选轨 ⑫ DOCX 页眉/页脚
-> （`4a0fd8f5`）、⑩ DPP 适配包供应链（`8d0cc7a7`）均完成。R3 的实际数字
-> （190/agent-eval/perf/Release 零警告）在发版日记录。基线：v0.9.6 发版提交
-> `b0119131`（构建 647；tag 已创建）。分支 `feat/v0.9.7`（从 `main` 切出）。
+> **状态**：**已发版（2026-12-09）**——tag `v0.9.7` → `a57d6be7`，构建 **648**，
+> 云端 run [48270953951](https://github.com/browser-rs/Desire/actions/runs/48270953951)
+> 四作业全绿（Rust 门 + arm64/x86_64 零警告构建 + 发布）；四个资产 SHA-256 全部
+> 核对通过。**真实差量** v0.9.6→v0.9.7 arm64 **7.05MB** / x86_64 **7.89MB**
+> （全量 63.11 / 65.75MB）。发版前 190 全量 **191/191**（214s）；harness
+> **5712/0**；Release clean **零警告**；定向 E2E 全部通过（cookie-policy 17、
+> memory-profile 20、injection-guard 6、plugin-permissions 16、mail-compose 11、
+> nowplaying 8、image-paste 10、markdown 16、sidecar 42、dpp-adapter 28、
+> update 47）。website 中英文/llms/版本号由 `release.sh` 同步（生产托管需手动
+> 同步 `website/`）。
+> **实施进度**：①-1 `20c53f54`、②-1 `584f0263`、③-1 `7930fc56`、①-2
+> `eb3d33d8`、④-1 `43dbe452`、⑤-1 `844bc5df`、⑥-1 `bde0dcf1`、⑦-1
+> `b70bedf9`、R2 `0a4dfa34`、可发现性 `84e2e657`、⑫ `4a0fd8f5`、⑩
+> `8d0cc7a7`、What's New `123db922`。基线：v0.9.6 发版提交 `b0119131`
+> （构建 647）。分支 `feat/v0.9.7`（从 `main` 切出，已并回 `main`）。
 > **版本号**：0.9 段继续 → **0.9.7**（0.9.6 已发，patch 顺延）。
 > **主题分布**：①2 ②1 ③1 ④1 ⑤1 ⑥1 ⑦1 = **8 项**；可选轨 ⑩1（DPP 适配包供应链）、
 > ⑫1（Rust DOCX 页眉页脚）；⑪ Website 发版日。

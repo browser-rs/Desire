@@ -22,6 +22,23 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.8", highlights: [
+            .init(icon: "bell.badge",
+                  title: String(localized: "Site notifications while Desire is running"),
+                  detail: String(localized: "Pages can ask per site from the lock menu, and allowed notifications arrive as normal macOS alerts while Desire runs. Scheduling, tags and a per-site block list work; background push is explicitly not promised because WebKit gives embedders no public push API.")),
+            .init(icon: "sparkles",
+                  title: String(localized: "Context for the work at hand"),
+                  detail: String(localized: "Mac Context can summarize today's calendar, due reminders and recent notes for each agent turn (Mail is optional and off by default). Context Packs capture the tabs or files you are using into reusable, profile-scoped packs for chats and scheduled tasks.")),
+            .init(icon: "menubar.rectangle",
+                  title: String(localized: "Desire stays ready"),
+                  detail: String(localized: "Open Desire at login, start it in the menu bar, and get one catch-up summary for scheduled runs missed while it was closed. Background commands interrupted by a restart now appear in Jobs with a Resume action instead of being marked failed.")),
+            .init(icon: "film",
+                  title: String(localized: "Studio polish"),
+                  detail: String(localized: "Apply one subtitle style to every cue on a track with a single undo, save and reuse ImagePro text presets, and read xlsx dates, percentages and currency as formatted values without changing the workbook.")),
+            .init(icon: "stethoscope",
+                  title: String(localized: "Recovery you can see"),
+                  detail: String(localized: "Repeated unclean exits now highlight Restore Previous Version with the count and the verified backup. Email Diagnostics attaches the local archive to a draft that never sends, and a new route-inventory check keeps bridge documentation honest.")),
+        ]),
         .init(version: "0.9.7", highlights: [
             .init(icon: "checkmark.shield",
                   title: String(localized: "Cookie choices that match the engine"),

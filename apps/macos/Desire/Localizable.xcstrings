@@ -136748,6 +136748,236 @@
           }
         }
       }
+    },
+    "Site notifications while Desire is running":{
+      "comment":"What's New 0.9.8",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Site notifications while Desire is running"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Desire 运行时的站点通知"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Desire 執行時的網站通知"
+          }
+        }
+      }
+    },
+    "Pages can ask per site from the lock menu, and allowed notifications arrive as normal macOS alerts while Desire runs. Scheduling, tags and a per-site block list work; background push is explicitly not promised because WebKit gives embedders no public push API.":{
+      "comment":"What's New 0.9.8 site notifications detail",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Pages can ask per site from the lock menu, and allowed notifications arrive as normal macOS alerts while Desire runs. Scheduling, tags and a per-site block list work; background push is explicitly not promised because WebKit gives embedders no public push API."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"网页可从锁图标菜单按站点申请通知；允许后，Desire 运行期间通知以普通 macOS 提醒送达。支持调度、标签和按站点拦截；由于 WebKit 不向嵌入方提供公开推送 API，明确不承诺后台推送。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"網頁可從鎖定圖示選單依網站申請通知；允許後，Desire 執行期間通知以一般 macOS 提醒送達。支援排程、標籤與依網站封鎖；由於 WebKit 不向嵌入方提供公開推送 API，明確不承諾背景推送。"
+          }
+        }
+      }
+    },
+    "Context for the work at hand":{
+      "comment":"What's New 0.9.8",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Context for the work at hand"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"手头工作的上下文"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"手邊工作的上下文"
+          }
+        }
+      }
+    },
+    "Mac Context can summarize today's calendar, due reminders and recent notes for each agent turn (Mail is optional and off by default). Context Packs capture the tabs or files you are using into reusable, profile-scoped packs for chats and scheduled tasks.":{
+      "comment":"What's New 0.9.8 context detail",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Mac Context can summarize today's calendar, due reminders and recent notes for each agent turn (Mail is optional and off by default). Context Packs capture the tabs or files you are using into reusable, profile-scoped packs for chats and scheduled tasks."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Mac 上下文可为每个 Agent 回合汇总今天的日历、到期提醒和最近笔记（Mail 可选、默认关闭）。Context Packs 把正在用的标签或文件保存为可复用的档案级资料包，供会话和定时任务使用。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Mac 情境可為每個 Agent 回合彙整今天的行事曆、到期提醒與最近筆記（Mail 可選、預設關閉）。Context Packs 把正在用的分頁或檔案儲存為可重複使用的設定檔層級資料包，供對話與排程任務使用。"
+          }
+        }
+      }
+    },
+    "Desire stays ready":{
+      "comment":"What's New 0.9.8",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Desire stays ready"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Desire 随时待命"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Desire 隨時待命"
+          }
+        }
+      }
+    },
+    "Open Desire at login, start it in the menu bar, and get one catch-up summary for scheduled runs missed while it was closed. Background commands interrupted by a restart now appear in Jobs with a Resume action instead of being marked failed.":{
+      "comment":"What's New 0.9.8 resident detail",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Open Desire at login, start it in the menu bar, and get one catch-up summary for scheduled runs missed while it was closed. Background commands interrupted by a restart now appear in Jobs with a Resume action instead of being marked failed."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"可登录时打开 Desire、从菜单栏启动，并在关闭期间错过的定时任务后收到一次补跑汇总。被重启打断的后台命令现在会出现在作业列表中并提供 Resume，而不是直接标为失败。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"可登入時開啟 Desire、從選單列啟動，並在關閉期間錯過的排程任務後收到一次補跑摘要。被重新啟動打斷的背景命令現在會出現在作業清單中並提供 Resume，而不是直接標為失敗。"
+          }
+        }
+      }
+    },
+    "Studio polish":{
+      "comment":"What's New 0.9.8",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Studio polish"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"工作室打磨"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"工作室打磨"
+          }
+        }
+      }
+    },
+    "Apply one subtitle style to every cue on a track with a single undo, save and reuse ImagePro text presets, and read xlsx dates, percentages and currency as formatted values without changing the workbook.":{
+      "comment":"What's New 0.9.8 studio detail",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Apply one subtitle style to every cue on a track with a single undo, save and reuse ImagePro text presets, and read xlsx dates, percentages and currency as formatted values without changing the workbook."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"一次撤销即可把一条字幕样式应用到整轨；可保存并复用 ImagePro 文字预设；xlsx 的日期、百分比和货币按格式显示，且不改动工作簿。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"一次復原即可把一條字幕樣式套用到整軌；可儲存並重複使用 ImagePro 文字預設；xlsx 的日期、百分比與貨幣依格式顯示，且不改動活頁簿。"
+          }
+        }
+      }
+    },
+    "Recovery you can see":{
+      "comment":"What's New 0.9.8",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Recovery you can see"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"看得见的恢复"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"看得見的復原"
+          }
+        }
+      }
+    },
+    "Repeated unclean exits now highlight Restore Previous Version with the count and the verified backup. Email Diagnostics attaches the local archive to a draft that never sends, and a new route-inventory check keeps bridge documentation honest.":{
+      "comment":"What's New 0.9.8 reliability detail",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Repeated unclean exits now highlight Restore Previous Version with the count and the verified backup. Email Diagnostics attaches the local archive to a draft that never sends, and a new route-inventory check keeps bridge documentation honest."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"连续异常退出时，「恢复上一版本」会显示次数和已校验的备份。诊断邮件把本地诊断包附到一封永不自动发送的草稿；新增的桥路由清单检查让文档与实现保持一致。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"連續異常結束時，「還原上一版本」會顯示次數與已驗證的備份。診斷郵件把本機診斷包附到一封永不自動傳送的草稿；新增的橋路由清單檢查讓文件與實作保持一致。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

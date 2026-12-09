@@ -2866,3 +2866,11 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   回滚**；`/update/rollback` 的 `dryRun` 只验签不替换（E2E 用）。备份目录天然
   跟随 `--data-dir`，封闭实例不会写用户真实存储。E2E：`python3 tests/update-e2e.py`
   （47 项，含备份存在/版本/签名与 dryRun；真实恢复会重启，未纳入自动验证）。
+- **能力清单只有一个来源（可发现性）**：`desire://capabilities` 复用
+  `AgentCapabilitiesView`（`toolDefs` + MCP + `AgentToolCatalog.classify` 实时分组），
+  不要再手写一份工具/能力清单；新增工具只要进 `toolDefs`，引导页计数
+  （`BrowserToolProvider.toolDefs.count`）与能力页自动跟上。新增/修改该页文案要
+  补三语（历史上这里曾是硬编码中文）。快捷键：菜单里**一个 Button 只能挂一个**
+  `.keyboardShortcut`（多余的会静默覆盖，Tools ▸ Plugins 曾同时挂 ⌘⇧P/⌘⇧E）；
+  区域截图默认改为 ⌃⇧5（⌘⇧5 被系统截图占用），改默认值只影响未自定义的映射
+  （`mergeOverDefaults` 只保留 `isCustomized`）。

@@ -27,17 +27,20 @@ enum InternalPageKind: String, CaseIterable, Sendable {
     case research
     case artifacts
     case performance
+    case capabilities
 
     /// 首页/索引里展示的顺序（fallback 不列）。
     static let all: [InternalPageKind] = [
         .tools, .books, .about, .newtab, .settings, .search, .agent,
         .history, .bookmarks, .downloads, .passwords, .plugins,
         .whiteboard, .whatsnew, .sync, .research, .artifacts, .performance,
+        .capabilities,
     ]
 
     var isRenderedInTab: Bool {
         switch self {
-        case .tools, .books, .about, .newtab, .fallback, .research, .performance: return true
+        case .tools, .books, .about, .newtab, .fallback, .research, .performance,
+             .capabilities: return true
         default: return false
         }
     }
@@ -62,6 +65,7 @@ enum InternalPageKind: String, CaseIterable, Sendable {
         case .research: return String(localized: "Research briefs")
         case .artifacts: return String(localized: "Artifacts")
         case .performance: return String(localized: "Performance")
+        case .capabilities: return String(localized: "Agent Capabilities")
         }
     }
 
@@ -85,6 +89,7 @@ enum InternalPageKind: String, CaseIterable, Sendable {
         case .research: return "doc.text.magnifyingglass"
         case .artifacts: return "shippingbox"
         case .performance: return "gauge.with.dots.needle.bottom.50percent"
+        case .capabilities: return "sparkles.rectangle.stack"
         }
     }
 }
@@ -153,6 +158,9 @@ enum InternalPages {
         case .performance:
             guard let tab else { return }
             showInTab(.performance, in: tab, urlString: destination.urlString)
+        case .capabilities:
+            guard let tab else { return }
+            showInTab(.capabilities, in: tab, urlString: destination.urlString)
         case .newtab:
             guard let tab else { return }
             tab.browser.closeAllViewers()

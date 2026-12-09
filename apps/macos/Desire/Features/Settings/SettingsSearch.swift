@@ -42,6 +42,8 @@ nonisolated enum SettingsSearch {
               keywords: ["默认浏览器", "default browser", "http", "https"]),
         .init(id: "general.updates", section: "general", title: "Check for Updates",
               keywords: ["更新", "升级", "update", "release"]),
+        .init(id: "general.updateRollback", section: "general", title: "Restore Previous Version",
+              keywords: ["回滚", "上一版本", "恢复", "更新", "rollback", "previous", "restore", "update"]),
         .init(id: "general.diagnostics", section: "general", title: "Diagnostics",
               subtitle: "Crash reports and logs", keywords: ["诊断", "日志", "崩溃", "diagnostics", "log", "crash"]),
         .init(id: "general.backup", section: "general", title: "Backup & Restore",

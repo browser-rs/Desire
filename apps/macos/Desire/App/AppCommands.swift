@@ -261,7 +261,7 @@ struct AppCommands: Commands {
         CommandMenu("Tools") {
             Button("Plugins") { postCommand(.showPlugins) }
                 .keyboardShortcut("p", modifiers: [.command, .shift])
-                .keyboardShortcut("e", modifiers: [.command, .shift])
+            Button("Agent Capabilities") { postCommand(.openURL("desire://capabilities")) }
             Button("Element Blocker") { postCommand(.showElementBlock) }
             Button("Password Manager") { postCommand(.showPasswordManager) }
             Button("Web Workflows…") { postCommand(.showWorkflows) }
@@ -281,7 +281,7 @@ struct AppCommands: Commands {
             Button("Print…") { postCommand(.printPage) }
                 .keyboardShortcut(binding("print", "p", .command))
             Button("Screenshot Region…") { postCommand(.screenshot) }
-                .keyboardShortcut(binding("screenshot", "5", [.command, .shift]))
+                .keyboardShortcut(binding("screenshot", "5", [.control, .shift]))
             Button("Screenshot Window…") { postCommand(.screenshotWindow) }
                 .keyboardShortcut(binding("screenshotWindow", "6", [.control, .command, .shift]))
             Button("Pin Clipboard Image") { postCommand(.pinClipboardImage) }

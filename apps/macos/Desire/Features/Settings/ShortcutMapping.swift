@@ -87,7 +87,7 @@ struct ShortcutMapping: Codable, Identifiable, Equatable {
             ShortcutMapping(id: "findNext", commandName: "Find Next", keyEquivalent: "g", modifierFlags: cmd, isCustomized: false, category: .tools),
             ShortcutMapping(id: "findPrevious", commandName: "Find Previous", keyEquivalent: "g", modifierFlags: cmd | shift, isCustomized: false, category: .tools),
             ShortcutMapping(id: "inspectElement", commandName: "Inspect Element", keyEquivalent: "i", modifierFlags: cmd | shift, isCustomized: false, category: .tools),
-            ShortcutMapping(id: "screenshot", commandName: "Screenshot Region", keyEquivalent: "5", modifierFlags: cmd | shift, isCustomized: false, category: .tools),
+            ShortcutMapping(id: "screenshot", commandName: "Screenshot Region", keyEquivalent: "5", modifierFlags: ctrl | shift, isCustomized: false, category: .tools),
             ShortcutMapping(id: "screenshotWindow", commandName: "Capture Window", keyEquivalent: "6", modifierFlags: ctrl | cmd | shift, isCustomized: false, category: .tools),
             ShortcutMapping(id: "pinClipboardImage", commandName: "Pin Clipboard Image", keyEquivalent: "v", modifierFlags: ctrl | opt | cmd, isCustomized: false, category: .tools),
             ShortcutMapping(id: "recordGIF", commandName: "Record GIF", keyEquivalent: "7", modifierFlags: ctrl | cmd | shift, isCustomized: false, category: .tools),

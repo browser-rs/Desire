@@ -66,10 +66,10 @@ struct AgentCapabilitiesView: View {
             Image(systemName: "sparkles.rectangle.stack")
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.secondary)
-            Text("Agent 能力")
+            Text("Agent Capabilities")
                 .font(.system(size: 13, weight: .semibold))
             Spacer()
-            Text("\(allTools.count) 个工具")
+            Text("\(allTools.count) tools")
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 6)
@@ -88,7 +88,7 @@ struct AgentCapabilitiesView: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
-            TextField("搜索工具", text: $searchText)
+            TextField("Search tools", text: $searchText)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12))
             if !searchText.isEmpty {
@@ -120,7 +120,7 @@ struct AgentCapabilitiesView: View {
 
     private var abilitiesSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("常驻能力")
+            Text("Always-on abilities")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .padding(.leading, 4)
@@ -165,12 +165,12 @@ struct AgentCapabilitiesView: View {
     private var toolsSection: some View {
         let filtered = filteredGroups
         VStack(alignment: .leading, spacing: 8) {
-            Text("浏览器工具")
+            Text("Browser tools")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .padding(.leading, 4)
             if filtered.isEmpty {
-                Text("没有匹配的工具")
+                Text("No matching tools")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .center)
@@ -268,15 +268,15 @@ struct AgentCapabilitiesView: View {
     }
 
     private static let abilities: [(icon: String, title: String, subtitle: String)] = [
-        ("mic.fill", "语音输入", "实时语音转文字，说完自动发送指令"),
-        ("eye", "视觉理解", "截图看屏 + 拖拽图片提问，视觉模型直接读图"),
-        ("doc.text.magnifyingglass", "自动页面上下文", "每轮请求自动携带当前页面摘要（设置中可关闭）"),
-        ("arrow.triangle.branch", "智能模型路由", "云端 / 端侧 / 本地模型按任务复杂度自动选择"),
-        ("brain.head.profile", "长期记忆", "自动提取用户偏好与习惯，跨会话生效，可在记忆页查看和删除"),
-        ("clock.arrow.circlepath", "会话记忆", "对话持久化保存，长对话自动生成摘要用于跨会话回忆"),
-        ("puzzlepiece.extension", "MCP 扩展工具", "接入外部工具服务器，动态扩充上方工具表"),
-        ("terminal", "系统命令执行", "运行 ffmpeg / brew / python3 等本地 CLI（白名单 + 每次批准）"),
-        ("books.vertical", "技能系统", "SKILL.md 技能库按需加载完整操作手册"),
+        ("mic.fill", "Voice input", "Live speech-to-text; send the instruction as soon as you stop."),
+        ("eye", "Vision", "Look at the screen with screenshots, or drag images in for vision models."),
+        ("doc.text.magnifyingglass", "Automatic page context", "Every turn carries a summary of the current page (can be turned off in Settings)."),
+        ("arrow.triangle.branch", "Smart model routing", "Cloud / on-device / local models picked by task complexity."),
+        ("brain.head.profile", "Long-term memory", "Learns preferences and habits across sessions; review or delete them in the memory page."),
+        ("clock.arrow.circlepath", "Conversation memory", "Conversations are saved; long ones get summaries for cross-session recall."),
+        ("puzzlepiece.extension", "MCP tools", "Connect external tool servers; they appear in the tool table above."),
+        ("terminal", "System commands", "Run local CLIs such as ffmpeg / brew / python3 (allowlist + approval each time)."),
+        ("books.vertical", "Skills", "SKILL.md skill library loads the full playbook on demand."),
     ]
     // MARK: - 审批沉淀规则（v0.8.18 基础件 7）
 
@@ -416,9 +416,9 @@ struct AgentCapabilitiesView: View {
 private extension ToolRisk {
     var label: String {
         switch self {
-        case .readonly: "安全"
-        case .sideEffect: "需批准"
-        case .dangerous: "每次确认"
+        case .readonly: String(localized: "Safe")
+        case .sideEffect: String(localized: "Needs approval")
+        case .dangerous: String(localized: "Confirm every time")
         }
     }
 

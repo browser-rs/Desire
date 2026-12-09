@@ -6,7 +6,10 @@
 > 批 C 完成：⑤-1 Now Playing（`844bc5df`）、⑥-1 粘贴图层（`bde0dcf1`）、
 > ⑦-1 Markdown 大纲（`b70bedf9`）。R1 复核：`release.yml` 与
 > `scripts/check-rust.sh` 都已含 clippy（v0.9.6 已落地，无需再改）。R2 更新回滚
-> 完成（本批）。基线：v0.9.6 发版提交 `b0119131`（构建 647；tag 已创建）。
+> 完成（`0a4dfa34`）。可发现性完成：`desire://capabilities` 页/菜单入口、
+> onboarding 工具数改为实时计数、Tools>Plugins 重复快捷键与区域截图 ⌘⇧5
+> 冲突已修。R3 的实际数字（190/agent-eval/perf）在发版日记录。
+> 基线：v0.9.6 发版提交 `b0119131`（构建 647；tag 已创建）。
 > 分支 `feat/v0.9.7`（从 `main` 切出）。
 > **版本号**：0.9 段继续 → **0.9.7**（0.9.6 已发，patch 顺延）。
 > **主题分布**：①2 ②1 ③1 ④1 ⑤1 ⑥1 ⑦1 = **8 项**；可选轨 ⑩1（DPP 适配包供应链）、

@@ -10142,28 +10142,6 @@
         }
       }
     },
-    "An AI-native browser: the app itself is an execution environment for agents — a localhost automation bridge, an MCP server, and a built-in Agent with 20+ tools.":{
-      "localizations":{
-        "en":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"An AI-native browser: the app itself is an execution environment for agents — a localhost automation bridge, an MCP server, and a built-in Agent with 20+ tools."
-          }
-        },
-        "zh-Hans":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"AI 原生浏览器:应用本身即 Agent 的执行环境——本地自动化桥接、MCP 服务器,以及内置 20+ 工具的 Agent。"
-          }
-        },
-        "zh-Hant":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"AI 原生瀏覽器:應用程式本身即 Agent 的執行環境——本機自動化橋接、MCP 伺服器,以及內建 20+ 工具的 Agent。"
-          }
-        }
-      }
-    },
     "Angle":{
       "extractionState":"manual",
       "localizations":{
@@ -135055,6 +135033,397 @@
           "stringUnit":{
             "state":"translated",
             "value":"恢復上一版本？"
+          }
+        }
+      }
+    },
+    "Agent Capabilities":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Agent 能力"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Agent 能力"
+          }
+        }
+      }
+    },
+    "Search tools":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"搜索工具"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"搜尋工具"
+          }
+        }
+      }
+    },
+    "Always-on abilities":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"常驻能力"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"常駐能力"
+          }
+        }
+      }
+    },
+    "Browser tools":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"浏览器工具"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"瀏覽器工具"
+          }
+        }
+      }
+    },
+    "Live speech-to-text; send the instruction as soon as you stop.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"实时语音转文字，说完自动发送指令"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"即時語音轉文字，說完自動送出指令"
+          }
+        }
+      }
+    },
+    "Vision":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"视觉理解"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"視覺理解"
+          }
+        }
+      }
+    },
+    "Look at the screen with screenshots, or drag images in for vision models.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"截图看屏 + 拖拽图片提问，视觉模型直接读图"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"截圖看畫面 + 拖曳圖片提問，視覺模型直接讀圖"
+          }
+        }
+      }
+    },
+    "Automatic page context":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"自动页面上下文"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"自動頁面內容"
+          }
+        }
+      }
+    },
+    "Every turn carries a summary of the current page (can be turned off in Settings).":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"每轮请求自动携带当前页面摘要（设置中可关闭）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"每輪請求自動附上目前頁面摘要（可在設定中關閉）"
+          }
+        }
+      }
+    },
+    "Smart model routing":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"智能模型路由"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"智慧模型路由"
+          }
+        }
+      }
+    },
+    "Cloud / on-device / local models picked by task complexity.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"云端 / 端侧 / 本地模型按任务复杂度自动选择"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"雲端 / 裝置端 / 本機模型依任務複雜度自動選擇"
+          }
+        }
+      }
+    },
+    "Long-term memory":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"长期记忆"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"長期記憶"
+          }
+        }
+      }
+    },
+    "Learns preferences and habits across sessions; review or delete them in the memory page.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"自动提取用户偏好与习惯，跨会话生效，可在记忆页查看和删除"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"自動擷取使用者偏好與習慣，跨工作階段生效，可在記憶頁檢視和刪除"
+          }
+        }
+      }
+    },
+    "Conversation memory":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"会话记忆"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"對話記憶"
+          }
+        }
+      }
+    },
+    "Conversations are saved; long ones get summaries for cross-session recall.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"对话持久化保存，长对话自动生成摘要用于跨会话回忆"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"對話持久保存，長對話自動產生摘要供跨工作階段回憶"
+          }
+        }
+      }
+    },
+    "MCP tools":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"MCP 扩展工具"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"MCP 擴展工具"
+          }
+        }
+      }
+    },
+    "Connect external tool servers; they appear in the tool table above.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"接入外部工具服务器，动态扩充上方工具表"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"接入外部工具伺服器，動態擴充上方工具表"
+          }
+        }
+      }
+    },
+    "System commands":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"系统命令执行"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"系統命令執行"
+          }
+        }
+      }
+    },
+    "Run local CLIs such as ffmpeg / brew / python3 (allowlist + approval each time).":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"运行 ffmpeg / brew / python3 等本地 CLI（白名单 + 每次批准）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"執行 ffmpeg / brew / python3 等本機 CLI（白名單 + 每次批准）"
+          }
+        }
+      }
+    },
+    "SKILL.md skill library loads the full playbook on demand.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"SKILL.md 技能库按需加载完整操作手册"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"SKILL.md 技能庫依需要載入完整操作手冊"
+          }
+        }
+      }
+    },
+    "Safe":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"安全"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"安全"
+          }
+        }
+      }
+    },
+    "Confirm every time":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"每次确认"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"每次確認"
+          }
+        }
+      }
+    },
+    "An AI-native browser: the app itself is an execution environment for agents — a localhost automation bridge, an MCP server, and a built-in Agent with %lld+ tools.":{
+      "extractionState":"manual",
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"AI 原生浏览器:应用本身即 Agent 的执行环境——本地自动化桥接、MCP 服务器,以及内置 %lld+ 工具的 Agent。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"AI 原生瀏覽器:應用程式本身即 Agent 的執行環境——本機自動化橋接、MCP 伺服器,以及內建 %lld+ 工具的 Agent。"
           }
         }
       }

@@ -20,6 +20,8 @@
 ### Changed
 
 - **Cookie 选项诚实化（v0.9.7 件 ①-1）**：实测 WebKit 默认就阻止第三方 Cookie，`WKHTTPCookieStore.CookiePolicy` 无法单独放行/阻止第三方；设置页不再假装“阻止第三方”可切换，选项改为 Allow Cookies / Block All Cookies / Block Third-Party Cookies (WebKit default)，并说明第三方由引擎默认拦截；追踪保护首次/未设置时默认开启（显式关闭保留）。桥新增 `GET/POST /privacy/cookie-policy`。
+- **可发现性（v0.9.7）**：新增 `desire://capabilities` 页面（Tools 菜单「Agent Capabilities」、内置页索引可直达），按实时代码注册表展示全部工具与常驻能力，页面文案补齐三语；引导页工具数改为从 `toolDefs` 实时计数（不再写死 “20+ tools”）；修 Tools ▸ Plugins 挂了两个快捷键（只保留 ⌘⇧P）与区域截图默认 ⌘⇧5 和系统截图冲突（改为 ⌃⇧5，可在设置改回）；设置搜索登记「恢复上一版本」。
+
 
 
 ## [v0.9.6] - 2026-12-09

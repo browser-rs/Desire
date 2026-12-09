@@ -579,6 +579,14 @@ struct SelectedTabContent: View {
                     tab.browser.ebookViewerInitialChapter = chapter
                     tab.browser.ebookViewerInitialQuery = query
                 })
+            } else if tab.browser.internalPage == .capabilities {
+                AgentCapabilitiesView(onBack: {
+                    tab.browser.closeAllViewers()
+                    tab.browser.internalPage = nil
+                    tab.isOnToolsPage = false
+                    tab.isOnNewTabPage = true
+                    tab.urlString = "desire://newtab"
+                })
             } else if tab.browser.internalPage == .performance {
                 PerformancePage()
             } else if tab.browser.internalPage == .research {

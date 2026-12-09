@@ -83,7 +83,7 @@ struct OnboardingView: View {
                 .foregroundStyle(appAccent)
             Text("Welcome to Desire")
                 .font(.system(size: 24, weight: .bold))
-            Text("An AI-native browser: the app itself is an execution environment for agents — a localhost automation bridge, an MCP server, and a built-in Agent with 20+ tools.")
+            Text(String(format: String(localized: "An AI-native browser: the app itself is an execution environment for agents — a localhost automation bridge, an MCP server, and a built-in Agent with %lld+ tools."), BrowserToolProvider.toolDefs.count))
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

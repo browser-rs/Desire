@@ -82,7 +82,10 @@ struct JobsPanel: View {
     }
 
     private var review: [JobRecord] { filtered(store.needsReview) }
-    private var failed: [JobRecord] { filtered(store.failed) }
+    private var interrupted: [JobRecord] { filtered(store.interrupted) }
+    private var failed: [JobRecord] {
+        filtered(store.failed.filter { $0.interrupted != true })
+    }
     private var finished: [JobRecord] { Array(filtered(store.finished).prefix(20)) }
 
     var body: some View {
@@ -197,6 +200,7 @@ struct JobsPanel: View {
                     LazyVStack(alignment: .leading, spacing: 14) {
                         section(String(localized: "Needs review"), jobs: review)
                         section(String(localized: "Running"), jobs: running)
+                        section(String(localized: "Interrupted"), jobs: interrupted)
                         section(String(localized: "Failed"), jobs: failed)
                         section(String(localized: "Finished"), jobs: finished)
                     }
@@ -317,7 +321,12 @@ struct JobsPanel: View {
                 }
                 .controlSize(.small)
             }
-            if job.kind == .command && job.state.isActive {
+            if job.interrupted == true && job.resumable == true {
+                Button(String(localized: "Resume")) {
+                    Task { _ = await JobControl.retry(job.id) }
+                }
+                .controlSize(.small)
+            } else if job.kind == .command && job.state.isActive {
                 Button(String(localized: "Cancel")) {
                     BackgroundCommandStore.shared.cancel(job.id)
                 }

@@ -166,6 +166,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/MacContextCore.swift
   apps/macos/Desire/Features/Agent/ContextPack.swift
   apps/macos/Desire/Features/Agent/ContextPackCore.swift
+  apps/macos/Desire/Features/Jobs/JobResumeCore.swift
   apps/macos/Desire/Features/Agent/ComposeEmailCore.swift
   apps/macos/Desire/Features/Media/NowPlayingCore.swift
   apps/macos/Desire/Features/UserScripts/Plugin.swift

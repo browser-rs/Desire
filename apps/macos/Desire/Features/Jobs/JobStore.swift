@@ -102,6 +102,25 @@ final class JobStore: ObservableObject {
         allJobs.filter { $0.state == .done || $0.state == .cancelled }
     }
 
+    /// 上次退出时被中断的作业（v0.9.8 件 ④-2）。
+    var interrupted: [JobRecord] {
+        allJobs.filter { $0.interrupted == true && $0.state == .failed }
+    }
+
+    /// 启动恢复：保留“被中断”标记与可恢复性，而不是一律当普通失败。
+    func markInterrupted(_ id: UUID, resumable: Bool, detail: String) {
+        guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
+        let now = Date()
+        jobs[index].state = .failed
+        jobs[index].detail = detail
+        jobs[index].error = String(localized: "Interrupted by app restart.")
+        jobs[index].interrupted = true
+        jobs[index].resumable = resumable
+        jobs[index].updatedAt = now
+        jobs[index].finishedAt = now
+        save()
+    }
+
     // MARK: - 写入
 
     @discardableResult

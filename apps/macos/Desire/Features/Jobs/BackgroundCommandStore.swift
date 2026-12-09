@@ -620,10 +620,11 @@ final class BackgroundCommandStore: ObservableObject {
     private func recoverInterrupted() {
         let runningJobs = JobStore.shared.jobs.filter { $0.state.isActive }
         for job in runningJobs {
-            JobStore.shared.finish(
-                job.id, state: .failed,
-                detail: "\(job.kind.rawValue) interrupted by app restart",
-                error: String(localized: "Interrupted by app restart."))
+            // v0.9.8 件 ④-2：保留"被中断"与可恢复性；命令有持久化 spec 才可 Resume。
+            JobStore.shared.markInterrupted(
+                job.id,
+                resumable: JobResumeCore.resumable(kind: job.kind, hasSpec: specs[job.id] != nil),
+                detail: "\(job.kind.rawValue) interrupted by app restart")
             // 这里不直接 recordTerminal：那会经 drainQueue 反向访问本单例，
             // 而 recoverInterrupted 还在 init 里。AppState 紧接着调
             // JobEventCenter.reconcileAtLaunch() 统一补交付。

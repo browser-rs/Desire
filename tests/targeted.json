@@ -1123,6 +1123,18 @@
           "timeout": 300
         }
       ]
+    },
+    "job-resume": {
+      "what": "长任务恢复（v0.9.8 件 ④-2）：运行中优雅退出→重启→interrupted/resumable→Resume 起新作业",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/job-resume-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

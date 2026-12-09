@@ -2909,3 +2909,9 @@ CI/release 会在"pinned Xcode missing"一步明确失败；此时退回**本地
   urlString 的新标签**，且背景标签要等页面可读（E2E 用 `/switch-tab` + `/execute`
   等 `readyState`，否则 innerText 可能是空）。E2E：`bash tests/run-targeted.sh
   context-packs`（11 项，含捕获/附着/注入/detach/任务/档案隔离）。
+- **中断作业保留可恢复语义（④-2）**：退出时 active 作业不再走 `JobStore.finish`
+  一律标 failed，而走 `markInterrupted`（`interrupted/resumable` 两个 Optional）；
+  本版只有**后台命令**（有 `BackgroundCommandStore.specs`）可 Resume，其它类型只
+  提示、不自动重跑（避免重复副作用）。Resume 走 `JobControl.retry` 起新作业
+  （`retryOf` 指向旧的），不是原地复活。E2E：`bash tests/run-targeted.sh
+  job-resume`（7 项：起命令→优雅退出→重启→interrupted/resumable→Resume）。

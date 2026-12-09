@@ -4086,6 +4086,8 @@ testMacContextCore()
 
 testContextPackCore()
 
+testJobResumeCore()
+
 func testDPPAdapterSupplyCore() {
     check("DPP 供应链：原始字节摘要",
           DPPAdapterSupplyCore.rawDigest(Data("abc".utf8))
@@ -4163,6 +4165,21 @@ func testMacContextCore() {
     }
     let hugeBlock = MacContextCore.promptBlock(huge) ?? ""
     check("Mac 上下文：总量截断", hugeBlock.count < 3_600 && hugeBlock.contains("truncated"))
+}
+
+func testJobResumeCore() {
+    check("作业恢复：只有命令 + spec 可恢复",
+          JobResumeCore.resumable(kind: .command, hasSpec: true)
+            && !JobResumeCore.resumable(kind: .command, hasSpec: false)
+            && !JobResumeCore.resumable(kind: .office, hasSpec: true))
+    let interrupted = [
+        JobRecord(title: "a", kind: .command, resumable: true),
+        JobRecord(title: "b", kind: .office, resumable: false),
+    ]
+    check("作业恢复：汇总包含可恢复数",
+          (JobResumeCore.summary(interrupted: interrupted) ?? "").contains("2")
+            && (JobResumeCore.summary(interrupted: interrupted) ?? "").contains("1"))
+    check("作业恢复：无中断不提示", JobResumeCore.summary(interrupted: []) == nil)
 }
 
 func testContextPackCore() {

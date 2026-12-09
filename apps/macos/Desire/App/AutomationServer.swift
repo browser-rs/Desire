@@ -993,6 +993,8 @@ final class AutomationServer {
         ep("POST", "/excerpts/delete", "Delete one excerpt", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("POST", "/video/batch", "Batch trim/concat videos in a folder (mp4/mov/m4v). trim writes <name>-trimmed.mp4 into Trimmed/, concat joins name order into Merged/merged.mp4. Returns a job id; poll GET /jobs for progress/results", params: ["folder:string", "start?:number", "end?:number", "concat?:bool", "recursive?:bool", "height?:number", "audioOnly?:bool"], example: #"-d '{"folder":"~/Movies/clips","start":3,"end":42}'"#)
         ep("GET", "/jobs", "Unified job ledger (publish/mention scan/campaign…) with states, artifacts and receipts", params: ["limit?:int", "q?:string"], example: "…/jobs?q=export")
+        ep("GET", "/jobs/interrupted", "Jobs interrupted by the last app exit (resumable flag included)", example: "…/jobs/interrupted")
+        ep("POST", "/jobs/interrupted/resume", "Resume a resumable interrupted job as a new job (currently background commands)", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("GET", "/artifacts", "Artifact index derived from the job ledger (deduped by path, newest wins)", params: ["kind?:string (folder|image|video|audio|pdf|document|archive|data|other)", "days?:int (0=all)"], example: "…/artifacts?kind=folder&days=7")
         ep("POST", "/jobs/run", "Start an allowlisted CLI tool in the background (argv-only, no shell); returns a job id immediately", params: ["tool:string", "args?:string[]", "title?:string", "cwd?:string", "timeoutMinutes?:number", "report?:notify|resume|none", "conversationId?:uuid"], example: #"-d '{"tool":"python3","args":["-c","print(1)"],"title":"smoke"}'"#)
         ep("POST", "/jobs/watch", "Watch one or more jobs; one completion note/notification when ALL reach a terminal state", params: ["ids?:string[]", "kind?:string", "mode?:notify|resume|handle", "conversationId?:uuid", "condition?:terminal|failed|progress|logMatch|heartbeat|failureRate|stalled", "failureRate?:double", "stalledMinutes?:int"], example: #"-d '{"ids":["<uuid>"],"mode":"notify"}'"#)
@@ -1979,6 +1981,23 @@ case ("GET", "/state"):
                 return try Self.json(Self.jobsList(
                     limit: Int(Self.string(query, "limit") ?? "") ?? 100,
                     query: Self.string(query, "q")))
+            case ("GET", "/jobs/interrupted"):
+                return try Self.json([
+                    "ok": true,
+                    "jobs": JobStore.shared.interrupted.map(Self.jobJSON),
+                ])
+            case ("POST", "/jobs/interrupted/resume"):
+                guard let id = UUID(uuidString: Self.string(body, "id") ?? ""),
+                      let job = JobStore.shared.job(id: id),
+                      job.resumable == true else {
+                    return try Self.json(["error": "no resumable interrupted job with that id"])
+                }
+                switch await JobControl.retry(id) {
+                case .success(let newID):
+                    return try Self.json(["ok": true, "id": newID.uuidString])
+                case .failure(let error):
+                    return try Self.json(["error": error.localizedDescription])
+                }
             case ("GET", "/artifacts"):
                 // 产物中心（v0.8.57 批 1）：ArtifactIndex 从 Job 台账派生。
                 let kindRaw = Self.string(query, "kind") ?? ""
@@ -12472,6 +12491,7 @@ case ("GET", "/agent/messages"):
                         "active": store.active.count,
                         "needsReview": store.needsReview.count,
                         "failed": store.failed.count,
+                        "interrupted": store.interrupted.count,
                         "finished": store.finished.count],
         ]
     }
@@ -12486,6 +12506,8 @@ case ("GET", "/agent/messages"):
             "createdAt": ISO.string(from: job.createdAt),
             "updatedAt": ISO.string(from: job.updatedAt),
         ]
+        if job.interrupted == true { out["interrupted"] = true }
+        if let resumable = job.resumable { out["resumable"] = resumable }
         if let progress = job.progress { out["progress"] = progress }
         if let artifact = job.artifactURL { out["artifactURL"] = artifact }
         if let receipt = job.receipt { out["receipt"] = receipt }

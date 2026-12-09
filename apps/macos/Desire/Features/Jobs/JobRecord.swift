@@ -141,6 +141,10 @@ nonisolated struct JobRecord: Identifiable, Codable, Equatable {
     let createdAt: Date
     var updatedAt: Date
     var finishedAt: Date?
+    /// 上次退出时被中断（v0.9.8 件 ④-2）：仍按 failed 展示，但可给出 Resume。
+    var interrupted: Bool? = nil
+    /// 有可恢复的执行参数（目前 = 有持久化 CommandSpec 的命令作业）。
+    var resumable: Bool? = nil
 
     init(id: UUID = UUID(), title: String, kind: Kind, state: State = .queued,
          detail: String = "", progress: Double? = nil, artifactURL: String? = nil,
@@ -148,7 +152,8 @@ nonisolated struct JobRecord: Identifiable, Codable, Equatable {
          externalID: String? = nil, conversationID: UUID? = nil,
          logFile: String? = nil, exitCode: Int32? = nil, retryOf: UUID? = nil,
          createdAt: Date = Date(),
-         updatedAt: Date = Date(), finishedAt: Date? = nil) {
+         updatedAt: Date = Date(), finishedAt: Date? = nil,
+         interrupted: Bool? = nil, resumable: Bool? = nil) {
         self.id = id
         self.title = title
         self.kind = kind
@@ -167,6 +172,8 @@ nonisolated struct JobRecord: Identifiable, Codable, Equatable {
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.finishedAt = finishedAt
+        self.interrupted = interrupted
+        self.resumable = resumable
     }
 
     var isTerminal: Bool { !state.isActive }

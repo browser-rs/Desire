@@ -34,6 +34,53 @@
 > `continuousSpellCheckingEnabled` 不适用），要做只能在 JS/NSSpellChecker
 > 上叠层，本版不做，留 spike。
 
+## 参考报告与审计依据
+
+本稿不是从空白开始：v0.9.7/v0.9.8 的缺口报告、按版规划与专业文档已经给出
+结论，0.9.9 只取其中**未被外部闸门挡住、且能独立验收**的部分。
+
+| 报告/文档 | 与本版相关的结论 | 本版如何采用 |
+|---|---|---|
+| `docs/BROWSER-GAP-ANALYSIS-2026-12.md` §5–§6 | P0 仍是签名/公证、Passkeys、扩展生态、常驻执行、Agent 档案隔离；P1 有档案定向开窗（G6）、通用页面动作撤销（G8）、跨源 iframe（G7）；P2 有 PWA（T11）、拼写检查（T12）、访客/指纹（T14）、DoH（T13） | v0.9.7/0.9.8 已交付 Cookie 诚实化、扩展权限/校验、档案隔离、注入污点、站点通知、常驻 v1；本版继续做**可独立落地的 P1/P2**：G6、G8（表单子集）、G1 的“退出后唤醒”、T11、T14 的访客隔离。签名/Passkeys/扩展商店仍是外部/生态闸门，不做假 UI |
+| `docs/ROADMAP-0.9.8-PLAN.md`「已验证 backlog」 | PWA manifest、Video 素材池、ImagePro 画笔预设、PPTX 表格、更新 beta 渠道、诊断上传、DoH 均被点名留候选 | 本版取前五项中用户拍板的 PWA/访客、素材池、画笔预设、PPTX 表格、beta 渠道；诊断上传/DoH 留 0.9.10 |
+| `docs/OFFICE-SUPPORT.md`（2026-12-09 校正） | PPTX 只改普通 `p:sp`，表格/图表/SmartArt 不在可编辑范围；DOCX 页眉页脚只读；xlsx 数字格式只显示 | ⑦-1 只扩到标准 `a:tbl` 单元格文字，不碰图表/合并布局；DOCX 页眉写回与 xlsx 求值仍不做 |
+| `docs/RUST-TOOLS-DESIGN.md` | Rust 是扩展宿主，只做没有现成工具的事；二进制进包、stdio、随父退出 | 本版无 Rust 变更；DoH 代理解析器/新格式留 0.9.10，避免为“可选轨”硬塞 |
+| `docs/DPP-PROTOCOL.md` + v0.9.7 供应链 | 适配包已有版本/校验和/同名确认；手动检查更新存在，`checkAll()` 无调用点 | ⑩ 只做自动检查（不自动安装），不改 DPP 契约 |
+| `docs/PASSKEYS.md` / `docs/SIGNING.md` | passkey 需 Apple entitlement，当前代码已移除；Release 仍 ad-hoc/固定自签，未公证 | 明确列入“不做/外部闸门”，不把“装不上/登不进”包装成已解决 |
+| `docs/ARCHITECTURE.md` + `AGENTS.md` | App Sandbox 有意关闭；窗口身份由 `WindowBrowsingContext` 承担；不启动独立 helper | ④-1 只唤醒隐藏应用，不引入 XPC/daemon；②-1 走窗口级 profile，不改全局活动档 |
+
+**从报告里继承的验收信号**（§7）：安装信任、登录兼容、扩展、Agent 信任、
+档案隔离、常驻、上下文、消费。本版重点量化：
+- 档案隔离：跨档案 cookie/记忆/会话泄漏 = 0；
+- 常驻：应用退出后定时任务触发成功率、睡眠恢复后补跑完成率、重复触发 = 0；
+- Agent 信任：表单撤销成功率/冲突率、敏感字段未入 journal；
+- 浏览器：PWA 安装成功率/回退率、访客清理失败率；
+- 专业：素材缺失/relink、PPTX 表格编辑后文件可打开率；
+- 更新：beta 用户升级成功率、回滚成功率。
+
+## 跨项设计原则
+
+1. **降级优先，不伪造能力**：manifest 抓不到 → 手工 URL 安装；LaunchAgent
+   写不进 → 保留应用内调度并报 `lastError`；prerelease 没有 → stable；PPTX
+   合并单元格 → 只读并说明；访客 store 清理失败 → 明确报错，不假装干净。
+2. **敏感数据不落盘**：表单编辑 journal 只在内存（密码/支付/OTP 字段不记录）；
+   访客会话不写 session/history；唤醒 plist 只含 bundle 路径与固定参数，不含
+   任务正文；PWA manifest 字符串先清洗再入库。
+3. **旧数据 Optional 解码**：`WebApp` 新字段、`Project.sources`、画笔预设文件、
+   `update.channel` 全部缺键安全；旧工程/旧 WebApp/旧更新偏好不改写。
+4. **单一真相**：WebApp 的 manifest 快照在安装时定格；素材池 = `Project.sources`；
+   档案解析按 id 优先；表单撤销按 tab journal；beta 渠道只影响检查源，不影响
+   验签/回滚。
+5. **窗口/身份边界**：跨档案不共享 `WKWebsiteDataStore`；访客窗口不继承活动
+   档案、不写长期记忆、不参与同步；唤醒只启动 /Applications 的正式包。
+6. **可观测**：每个新子系统有统一日志 category（`webapp`/`guest`/`profile`/
+   `pageedit`/`wake`/`video`/`image`/`pptx`/`update`）与桥状态字段；失败有
+   可读原因，不静默。
+7. **登记完整**：新设置进 `SettingsSearch`，新工具进 `toolDefs`，新桥端点进
+   `ep()` 与 `tests/check-routes.py`，新 UI 三语 + AX label + help。
+8. **不扩大攻击面**：`pageAction`/`runCommand` 的既有审批不因本版降低；manifest/
+   PPTX XML 都按不可信输入处理；LaunchAgent 不接受用户拼接的命令。
+
 ## 0. 主题地图与范围守卫
 
 | 主题 | 现状成熟度 | 本版落点 | 下一版候补 |
@@ -83,6 +130,22 @@ manifest 名称/图标/start_url/display。希望点安装时读取 manifest，�
 - 图标仍来自 favicon：`WebAppStore.swift:113-119`；启动器 `.icns` 写出
   `WebAppLauncherInstaller.swift:57-76`。
 - 结论：WebApp 壳 EXISTS，manifest 安装 MISSING。
+- **报告依据**：缺口报告 T11（P2，PARTIAL）明确“有 Web App 壳；不解析
+  manifest/start_url/display/theme_color”；v0.9.8 backlog 将其列为 0.9.9 候选。
+  本版不把 PWA 当“离线上帝”：Service Worker/Web Push/offline 仍由 WebKit
+  自身能力决定，Desire 只负责安装与窗口身份。
+- **交互补充**：
+  - 打开安装面板先显示 `Loading manifest…`；找到后显示图标/名称/start_url/
+    display 三个只读字段，名称仍可改；找不到显示 `No manifest found` 并保留
+    手工安装按钮。
+  - 同源但 `start_url` 指向登录跳转/第三方域时不安装（提示“manifest start_url
+    is outside this site”），避免把 OAuth 一次性地址固化成应用。
+  - `display: browser` 仍可安装，但 UI 标“Will open as a normal window”；
+    `fullscreen` 在独立窗口里按 standalone 处理并标注意外。
+  - 已有 WebApp 再次安装同 URL：提示“Replace existing app?”；替换保留原 id/
+    launcher/frame，更新 manifest 快照与图标。
+  - 图标下载失败不回滚安装（用 favicon），并在 `GET /webapps` 的 warnings 里
+    报 `iconFallback`。
 
 **设计契约**：
 - 新增 `WebAppManifestCore`（Foundation-only）：
@@ -141,6 +204,30 @@ manifest 变更不自动更新已装应用（首版只读安装时快照）。
   `Features/Containers/ContainerStore.swift:7,31-35`。
 - 全仓 `guest` 零命中（Swift/JS/xcstrings）；无访客窗口/整窗清理入口。
 - 结论：临时会话能力有底层，访客语义 UI/生命周期 MISSING。
+- **报告依据**：缺口报告 T14（P2）把 Guest 与指纹防护并列；本版只做**访客
+  隔离与清理**，不做 canvas/WebGL/navigator 指纹随机化（那会破坏站点兼容，
+  且难验证）。访客窗口不是“第二个无痕标签”，而是整窗身份：入口明确、退出
+  有提示、关窗即清。
+- **生命周期补充**：
+  - 打开：File ▸ New Guest Window；新窗不写 `window-roles`/session-index，
+    `WindowRoleRegistry` 只记内存态；`TabManager.sessionKey` 用一次性
+    `guest-<uuid>`，退出不落盘。
+  - 数据：每个访客窗口一个 `WKWebsiteDataStore.nonPersistent()`，窗口内所有
+    标签共享；不继承活动档案/容器；不加载用户插件与用户脚本（避免扩展把
+    访客数据写进持久桶）；内置内容拦截/视频规则可保留（无用户数据）。
+  - 记录：history/bookmarks/reading list 的写入口在访客上下文里拒绝并记录
+    debug 日志；同步域全部跳过；下载进 `<dataDir>/guest-downloads/<session>/`，
+    DownloadStore 只保留内存列表，窗口结束删目录。
+  - Agent：访客窗口默认禁用 Agent 面板（按钮禁用 + 说明“Guest windows do
+    not use agent memory or conversations”）；若后续要开，必须单独设计
+    “无记忆/不落盘”的会话，不在本版偷跑。
+  - 结束：关窗/菜单 End Guest Session → 取消进行中的下载 → `removeData(
+    ofTypes: .all)` → 删 guest 下载目录 → 移除窗口角色；失败时保留窗口并
+    显示 `Cleanup failed: …`，日志带 data store 标识。
+  - 崩溃/强杀：下次启动清理 `guest-downloads` 下无主目录；不恢复访客窗口。
+- **UI/桥**：窗口标题旁 “Guest” 胶囊；工具栏/菜单无“添加到书签/阅读列表”
+  或置灰；`/state` 每窗 `guest: true`；`POST /guest/window`、`/guest/end`
+  返回 `cleaned/removedBytes/errors`。
 
 **设计契约**：
 - 新增窗口角色 `WindowRole.guest`（不写入 `window-roles` 持久注册表，不参与
@@ -197,6 +284,25 @@ SyncStore/AgentMemoryStore。
 - 桥 `/profiles/active` 只能切全局活动档案：`App/AutomationServer.swift:780,14453-14472`；
   UI 切换 `Views/ContentView.swift:1015-1018`。
 - 结论：数据层 EXISTS，Agent 工具面 MISSING。
+- **报告依据**：缺口报告 G6（P1）明确“Agent 工具定义无 profile 参数；
+  `newTab` 只有 container/incognito，`newWindow` 只有 url”；§7 的验收信号
+  要求“按档案开窗任务成功率、跨档案记忆/会话泄漏 = 0”。
+- **语义补充（避免把档案混进一个窗口）**：
+  - `newTab {profile}`：目标档案 = 当前窗口档案 → 普通新标签；不同 → **新开
+    一个该档案的窗口**（返回 `window` 与 `tab`），不在同一窗口混 store。
+    这样窗口级 profile/会话/Agent 上下文仍只有一份真相。
+  - `newWindow {profile}`：创建新窗口并设 profile；活动档案不变。
+  - `switchProfile {name}`：只切**当前窗口**（与 UI 的切档一致）；不广播到
+    其他窗口；若窗口是访客/Agent 窗口则拒绝。
+  - `listProfiles` 只读；返回 `active` 是全局活动档，另带 `windowProfile`
+    表示当前窗口档案，避免 Agent 误判。
+  - `profile` 与 `container` 同时给 → 明确 `Error:`；找不到档案 → 列出可用
+    名称，不回退 Default。
+- **窗口创建时序**：`WindowBrowsingContext.pendingProfileID` 在 openWindow
+  前写入，窗口 init 消费一次；2 秒内未消费则清除并报错。创建完成后通过桥
+  `/profiles/open-window` 回读实际 profile，避免“看起来开了但落在 Default”。
+- **安全边界**：不同档案的 cookie/localStorage/IndexedDB 不共享；Agent 的
+  记忆/会话仍按当前活动档案（v0.9.7），不在跨档案窗口里读取另一档记忆。
 
 **设计契约**：
 - 新增工具：
@@ -253,6 +359,22 @@ off-screen/Agent 窗口里跨档案复用 cookie。
   click/submit/navigation 或 form 字段 journal。
 - 结论：preview 撤销 EXISTS；直接表单写入撤销 MISSING；点击/提交/导航的通用
   回滚不在本版（平台不可靠）。
+- **报告依据**：缺口报告 G8（P1）把它列为“通用页面动作撤销 PARTIAL”；本版
+  只承诺**表单字段级**撤销，避免宣称“Agent 点了删除也能回滚”。这是有意的
+  范围收缩：DOM 点击/提交/导航没有可靠 inverse，表单字段有确定的
+  value/checked 快照。
+- **交互补充**：
+  - Agent 每次 `fillForm`/`type`/`setValue`/`selectOption`/`setChecked` 成功
+    后，面板底部出现一次 “Undo form edits” 胶囊（只在本轮有可撤销项时）；
+    用户手动再改同一字段后，旧 journal 条目标记 conflict，不覆盖用户新值。
+  - 工具 `undoPageEdit {steps?}`：默认撤销最近一批；`steps` 可连续回退多批；
+    返回 `{restored, skipped, conflicts}`。没有可撤销项 → `Error: no page
+    edits to undo`（不静默成功）。
+  - 页面导航/主框架刷新/标签关闭 → journal 清空；不跨标签、不跨窗口。
+  - 页面脚本还原后触发 `input`/`change`/`blur`，让 React/Vue/表单校验器看到
+    变化；受控组件若拒绝还原，记录 selector 并计入 conflicts。
+- **敏感字段**：复用表单预览的敏感判定（password/payment/OTP/hidden），
+  不记录值；只记录“有编辑但不可撤销”的计数，UI 说明原因。
 
 **设计契约**：
 - 新增 `PageEditJournalCore`（Foundation-only）：
@@ -311,6 +433,36 @@ input/change 并做值校验，失败时报告具体字段；页面导航/刷新
 - 退出会中断在跑作业并标 interrupted：`Features/Jobs/JobStore.swift:106-117`；
   已有 `job-resume` 兜底。
 - 结论：关掉应用后的执行 MISSING。
+- **报告依据**：缺口报告 G1（P0）明确“关掉应用就停、Agent 记忆不按档案隔离、
+  不能发信/不能安全消费、Agent 不能指定档案开窗”；§7 的常驻验收信号是
+  “应用退出后定时任务补跑成功率；合盖恢复后任务完成率”。v0.9.8 只做到登录项/
+  菜单栏/启动补跑，并明确 `pausedWhileQuit: true`；本版把“退出后到点跑”补上，
+  但仍**不承诺睡眠/关机期间执行**。
+- **两级语义（必须在 UI 写清）**：
+  1. **Wake（本版）**：应用退出但 Mac 醒着 → LaunchAgent 到点 `open -gj`
+     隐藏启动应用，跑 due 任务后退出；成功/失败都记 RunRecord。
+  2. **Catch-up（既有）**：Mac 睡眠/关机/LaunchAgent 失败 → 下次正常启动时
+     按 `ScheduleDue` 补跑（v0.9.6/v0.9.8 已有）。两者不重复：同一 due 运行
+     先写 `scheduledFor`/RunRecord，补跑跳过已执行。
+- **安全/边界补充**：
+  - plist 只写固定 `/usr/bin/open -gj -a <bundle> --args --background
+    --wake-due --exit-after-tasks`；bundle 路径来自 `Bundle.main.bundleURL`，
+    必须 `hasPrefix("/Applications/")` 且存在，绝不拼接用户输入/任务正文。
+  - 用户级 `~/Library/LaunchAgents/me.siwi.Desire.wake.plist`，0644、原子写；
+    旧 plist 先 bootout 再写；关闭开关/无任务/移到非 /Applications 时删除。
+  - `launchctl bootstrap gui/<uid>` 失败（权限/已加载/旧版系统）→ 保留应用内
+    调度，`lastError` 可读，不阻塞应用启动。
+  - 唤醒启动走 `--background`，不激活、不建主窗、不弹 onboarding；若用户
+    正在使用应用，`open` 不夺前台，由应用内调度照常处理。
+  - 跑完 `--exit-after-tasks` 只在“本次由 wake 启动 + 无用户窗口 + 无新交互”
+    时退出；用户一旦点开窗口就保留。
+  - TCC/网络/AppleScript 授权在唤醒时可能弹窗或失败：只在任务需要时请求，
+    RunRecord 写 `wake` 原因与失败文本；不在后台静默重试无限次。
+- **观测**：`/app/wake` 返回 `{enabled, mode, nextFire, agentLoaded, plistPath,
+  lastError, lastWakeAt, lastRunCount}`；日志 category `wake` 记录
+  registered/fired/skipped/error；RunRecord 增加 `wake: true`（本地记录）。
+- **不承诺**：Mac 睡眠/关机期间准时执行；唤醒失败后的无限重试；独立进程
+  在浏览器不运行时执行任意任务（本版语义是“隐藏启动应用”）。
 
 **设计契约**：
 - 新增 `WakeScheduleCore`（Foundation-only）：
@@ -383,6 +535,26 @@ LaunchWindowHealer（隐藏启动不抢窗）。
 - 草稿同样只存 `Project`：`VideoEditorDraft.swift:27-35`。
 - 后果：重开 `.dtl` 时间线恢复但媒体池空/显示上一个工程的残留。
 - 结论：时间线持久化 EXISTS；素材池持久化 MISSING。
+- **报告依据**：v0.9.8 backlog 点名“VideoPro 媒体池持久化/素材箱（sources 只在
+  内存 `VideoEditorStore.swift:146`，`Project` 无 sources；S/M）”；本版把
+  “重开工程媒体池不丢”做成可验收项，不做跨工程共享库。
+- **数据/交互补充**：
+  - `ProjectSource` 用标准化绝对路径去重；若工程已保存到磁盘，额外存
+    `relativeToProject`（相对工程目录）用于同盘移动后自动修复；绝对路径仍是
+    主键。无沙盒，不需要 security-scoped bookmark。
+  - 旧工程 `sources=nil` → 从 `tracks[].clips[].sourceURL` 去重重建
+    （视频/音频/图片按扩展名判 kind）；只读旧工程不会写盘，首次保存才落
+    sources。
+  - 缺失文件：`isMissing` 在打开工程/刷新时探测；媒体池行显示红色 Missing
+    与 Relink；Relink 选择新文件后替换所有引用同旧路径的 clip `sourceURL`
+    （时间线/时长不变），并更新 `ProjectSource.path`。不自动猜测同名文件。
+  - 媒体池移除：只从池移除，不删文件；若仍有时间线引用 → 确认框；移除后
+    写草稿，undo 不覆盖媒体池（媒体池变更不进时间线 undo，单独 dirty 标记）。
+  - 新增素材通过拖拽/addmedia 后立即进 `Project.sources` 并 scheduleDraftSave；
+    关闭工程时若 sources 变更但未保存，纳入工程 dirty 提示。
+- **桥/测试补充**：`GET /video/state` 的 `sources` 带 `missing`；新增
+  `POST /video/source/relink|remove`；E2E 覆盖“只进池不上时间线”的素材、
+  外接路径缺失/relink、旧工程重建、draft。
 
 **设计契约**：
 - `Project` 新增 Optional `sources: [ProjectSource]?`（旧工程缺键 = nil）：
@@ -431,6 +603,22 @@ LaunchWindowHealer（隐藏启动不抢窗）。
 - 无用户预设 Store/Codable/导入导出/保存当前笔刷 UI；
   harness 只断言固定 8 个 `tests/main.swift:19099-19104`。
 - 结论：固定预设 EXISTS；自定义预设 MISSING。
+- **报告依据**：v0.9.8 backlog 点名“自定义画笔预设（固定列表
+  `ImageBrushSettings.swift:78-104`；S）”；本版只做参数预设，不做纹理/材质
+  导入。
+- **细节补充**：
+  - 预设字段与 `ImageBrushSettings` 全字段一致（size/hardness/spacing/flow/
+    roundness/angle/smoothing/pressureSize/pressureFlow 等）；不含前景色/
+    工具/图层，套用时只改画笔参数。
+  - 同名覆盖保留 id（UI ForEach 稳定）；内置 8 个只读，用户预设可改可删；
+    cap 50，超限拒绝并提示；空名/纯空白拒绝。
+  - 保存时从 session 当前画笔捕获（不是选中图层）；应用时写回 session 并
+    走 `applyBrushPreset` 同路径，保证绘制引擎参数一致。
+  - UI：画笔工具条 Presets 菜单分 “Built-in / My Brushes”；Save Current
+    Brush… 弹名称输入；Delete 需确认。桥 `brushpreset op=save|list|apply|
+    delete` 与固定 id 兼容（`id` 优先，用户预设名不覆盖内置 id）。
+  - 旧数据无 `imagepro.brushPresets` → 空列表；坏 JSON → 空列表 + 日志，
+    不崩溃。
 
 **设计契约**：
 - `ImageBrushPreset`（Codable：id/name + `ImageBrushSettings` 全字段，不含
@@ -476,6 +664,28 @@ LaunchWindowHealer（隐藏启动不抢窗）。
   MISSING；E2E 断言表格文字不在可编辑列表、文件中原样保留：
   `tests/pptx-edit-e2e.py:122,144`。
 - 结论：表格只读/保留 EXISTS；表格编辑 MISSING。
+- **报告依据**：`docs/OFFICE-SUPPORT.md` 明确“组合形状只读，表格/图表/
+  SmartArt 不改”；v0.9.8 backlog 点名“PPTX 表格单元格文字编辑
+  （`PptxTextCore.swift:40-85` 只扫 `p:sp`；表格编辑 M）”。本版只扩到标准
+  `a:tbl` 单元格文字，不碰图表/合并布局/样式。
+- **OOXML 细节**：
+  - 解析 `p:graphicFrame/p:graphic/a:graphicData/a:tbl` 的 `a:tr/a:tc`；
+    每个 cell 的 `a:txBody/a:p` 可有多段；记录 `gridSpan/rowSpan/hMerge/
+    vMerge` 与 `a:tcPr`。
+  - 可编辑条件：普通 cell、非合并、非空 `<a:t>` 可替换；合并 cell 标
+    `merged`，图表/SmartArt/嵌套表标 `unsupported`，只读并给原因。
+  - 替换只改目标 `a:t` 文本：保留首个 run 的 `a:rPr`，多余 run 清空；空
+    cell 插入一个 run；`a:tcPr`/边框/填充/对齐/列宽/行高原样。
+  - 表格/行列不增删、不重排；编辑后 zip 重打包，其他 part 逐字节保留；
+    写 `.pptx.bak` 后原子替换，`unzip -t` 校验。
+  - UI “Edit Text…” 增加 Tables 分组：slide/table/row/col + 文本；点击
+    编辑单格；只读格显示原因。Agent `editDocument` 增加
+    `pptxTable {slide,table,row,col,value}`。
+  - 错误：`table not found`、`cell is merged`、`cell text is not editable`
+    （图表/嵌套）。
+- **测试补充**：2×2 表 + 合并单元格 + 两段文本；改一格后 XML 断言只变目标
+  `<a:t>`；`a:rPr`/`tcPr`/其他 cell 不变；`.bak`/`unzip -t`；PowerPoint/
+  Keynote 可打开（结构校验）；`pptx-edit-e2e` 非表格路径不回归。
 
 **设计契约**：
 - 新增 `PptxTableCore`（Foundation-only）：
@@ -525,6 +735,25 @@ PresentationViewerView。
   解析 tag/assets `:784-801`；`UpdateVersion` 显式忽略 beta/build 后缀
   `App/UpdateVersion.swift:12-22`；全仓无 channel/prerelease/staged；回滚/验签
   已齐（`UpdateChecker.swift:328-413`、`UpdateRollbackCore.swift`）。
+- **报告依据**：v0.9.8 backlog 点名“更新 beta 渠道/灰度（审计 C：无
+  channel/staged；S/M）”；本版只做渠道，不做灰度比例。报告 §7 的“更新失败
+  回滚成功率”继续作为验收信号。
+- **渠道语义**：
+  - `stable`（默认）：现有 `releases/latest` 行为不变；忽略 prerelease。
+  - `beta`：GitHub `releases?per_page=20`，取非 draft 的最新 prerelease
+    （tag 形如 `v0.9.10-beta.1`）；若 prerelease 不比已装版本新，不提示。
+  - 切回 stable：只接受正式版；不会自动把 beta 降级到较旧 stable；提示
+    “继续使用当前 beta 直到下一个正式版”并保留手动回滚。
+  - 版本排序：semver `major.minor.patch` + prerelease 序列（`beta.2` >
+    `beta.1`；prerelease < 同版本正式版）；`v` 前缀、build 后缀忽略但记录。
+  - 资产：beta release 仍必须有相同 arch 资产 + SHASUMS + 验签；beta 不改变
+    `UpdateFeedCore` 的 URL 构造与回滚。
+  - 频率/限流：beta 检查沿用现有定时；GitHub API 失败回退 atom/stable，不
+    报“无更新”假成功。
+- **UI/桥**：设置 ▸ 系统更新行新增 Stable/Beta 选择 + 当前渠道/最近检查；
+  `GET /update` 回显 `channel/lastCheckChannel/betaAvailable`；
+  `POST /update/channel {channel}`；切渠道立即触发一次检查（可取消）。
+- **观测**：日志 `update channel=`；beta 安装失败/验签失败进既有诊断。
 - 契约：新增 `UpdateChannelCore`（Foundation-only）解析 semver + prerelease
   （`v0.9.10-beta.2` 的排序：beta.1 < beta.2 < 正式）；设置 ▸ 系统更新行新增
   Stable/Beta 选择（`update.channel`，默认 stable）；Beta 查
@@ -560,6 +789,88 @@ PresentationViewerView。
   窗口的区别」；sitemap/llms 同步。不做独立 changelog 页面（首版）。
 - **⑫ desire-tools**：本版无 Rust 变更。候选 DoH 解析器（代理层 M）、新格式
   提取器留 0.9.10；本版不占 Rust 轨。
+
+## 兼容与迁移矩阵
+
+| 旧数据/旧行为 | 本版处理 | 失败/回退 |
+|---|---|---|
+| 旧 `WebApp` JSON（无 manifest 字段） | 新字段全部 Optional；打开/列表按旧值工作 | 升级后首次安装同 URL 才写 manifest 快照；旧应用不重装 |
+| 旧 `.dtl` 工程（无 `sources`） | 打开时从 clips `sourceURL` 去重重建媒体池 | 保存前不写盘；缺失文件标 Missing，不删片段 |
+| 旧 `imagepro.brushPresets` 不存在/坏 JSON | 空用户预设列表 + 内置 8 个照常 | 日志记录坏文件，不阻塞编辑器 |
+| 旧 `update.channel` 不存在 | 默认 stable，行为与 v0.9.8 相同 | 用户手动切 beta 才变 |
+| 旧 `app.wakeAgentEnabled` 不存在 | 默认 false；不写 LaunchAgent | 用户开启才注册；关闭即删 |
+| 旧访客/无痕标签 | 访客窗口不参与会话恢复；普通无痕标签行为不变 | 强杀后只清 guest 临时目录，不碰普通会话 |
+| v0.9.8 已有启动补跑 | 保留；wake 与补跑按 RunRecord/scheduledFor 去重 | 唤醒失败回落补跑 |
+| 旧 PPTX 表格 | 仍只读/原样保留；进入 Tables 列表只读并标原因 | 合并/图表/嵌套不写，文件不变 |
+| 旧 WebApp 启动器/窗口 frame | 不改存储键/路径；manifest 安装复用同一 launcher | 图标下载失败回退 favicon，不破坏 launcher |
+
+## 观测与指标
+
+每项都要有“做没做成”的可观测面，不能只靠 UI 看起来对：
+
+| 子系统 | 桥/日志 | 指标 | 失败口径 |
+|---|---|---|---|
+| PWA | `GET /webapps/manifest`、`GET /webapps`、`POST /webapps/install`；`Log.webapp` | 安装尝试/成功/无 manifest 回退/跨源拒绝/图标回退 | 失败返回可读 `warnings`；不写半成品 WebApp |
+| 访客 | `/state.guest`、`/guest/window|end`；`Log.guest` | 开窗数/清理 removedBytes/cleanupFailed | 清理失败保留窗口并报错，不假报成功 |
+| 档案定向 | `/profiles/open-tab|window`、`/profiles`；`Log.profile` | 目标解析失败/新窗 pending 超时/跨档拒绝 | 不回退 Default；错误列出可用档案 |
+| 表单撤销 | `/page/undo-edit`、`/page/edits`；`Log.pageedit` | restored/skipped/conflicts/敏感字段跳过 | 无条目/受控组件拒绝要报 conflicts，不静默 |
+| 定时唤醒 | `/app/wake*`；`Log.wake`；RunRecord `wake` | registered/fired/skipped/error、nextFire、lastRun | launchctl 失败 → `lastError` + 应用内调度 |
+| 素材池 | `/video/state.sources`、`/video/source/*`；`Log.video` | sources 数/missing/relink 成功 | relink 失败不改时间线；缺失不删引用 |
+| 画笔预设 | `/image/state.userBrushPresets`、`/image/edit brushpreset`；`Log.image` | 保存/应用/删除/上限拒绝 | 坏文件空列表；同名覆盖保留 id |
+| PPTX 表格 | `/presentation/tables*`；`Log.pptx` | 表格数/可编辑格/合并拒绝/写回成功 | 合并/图表只读；写前 `.bak`、写后 `unzip -t` |
+| beta 渠道 | `/update.channel`、`/update`；`Log.update` | channel/lastCheckChannel/betaAvailable/失败原因 | API/资产失败回退 stable，不伪造“无更新” |
+
+统一日志 category 建议：`me.siwi.Desire` 下的 `webapp`/`guest`/`profile`/
+`pageedit`/`wake`/`video`/`image`/`pptx`/`update`；关键状态 info，失败 error，
+launchctl/文件清理失败 fault。桥状态只返回可序列化的摘要，不返回页面正文/
+表单值/任务正文。
+
+## 安全、隐私与失败边界
+
+- **App Sandbox 仍关闭**（有意）：本版不新增 entitlement、不重开沙盒；新增的
+  文件/LaunchAgent 写权限靠应用层路径校验。
+- **PWA manifest 是不可信输入**：名称/颜色/图标 URL 都清洗；manifest fetch
+  不带页面 cookie；图标只落 `WebApps/icons`；跨源 start_url/scope 拒绝。
+- **访客不做指纹伪装**：不注入 canvas/WebGL/navigator spoof；只保证数据隔离
+  与关闭清理，避免给用户“反指纹”的错误安全感。
+- **表单 journal 只存内存**：密码/支付/OTP/hidden 不记录值；不把 values 写
+  日志/桥响应；用户手动改过的字段不覆盖。
+- **唤醒不执行任意命令**：LaunchAgent 只启动 bundle 固定参数；不接受任务
+  正文/用户输入拼进 plist；仅 /Applications 正式包注册。
+- **PPTX XML 不可信**：只替换文本节点，不解析外部实体（XMLParser 默认）；
+  写前 `.bak`、写后 zip 校验；合并/图表不写。
+- **beta 不降低安全**：prerelease 仍走现有 SHA-256 + codesign 验签 + 同身份
+  校验；验签失败不安装、不自动回滚。
+- **失败边界**：每一项都有降级路径（见各条“风险与回退”），不允许“看起来
+  成功但实际没做”（PWA 图标失败、访客清理失败、唤醒注册失败、撤销冲突、
+  relink 失败都必须可见）。
+
+## 开关与默认值
+
+| 能力 | 默认 | 开关/存储 | 说明 |
+|---|---|---|---|
+| PWA manifest 安装 | 开（入口仍在） | 无新全局开关 | manifest 缺失自动回退手工安装 |
+| 访客窗口 | 入口可见，按需打开 | 无持久开关 | 不占普通窗口；关窗即清 |
+| Agent 档案定向 | 工具可用 | 无新开关 | 只在显式 `profile` 参数时生效 |
+| 表单撤销 | 开 | 无新开关 | 仅 Agent 表单编辑记录；无条目时不显示 Undo |
+| 定时唤醒 | **关** | `app.wakeAgentEnabled` + Background 设置 | 仅 /Applications；默认不写 LaunchAgent |
+| 素材池持久化 | 开 | 随工程 | 旧工程自动重建；不新增全局开关 |
+| 自定义画笔预设 | 开 | `imagepro.brushPresets` | 内置预设只读 |
+| PPTX 表格编辑 | 开 | 无新开关 | 合并/图表只读 |
+| beta 渠道 | **stable** | `update.channel` | 切 beta 需用户显式选择；可切回 |
+
+## 报告未覆盖、但本版必须守的回归
+
+- **分栏/全屏/窗口几何**：PWA 独立窗口/访客窗口不改变现有 `WebViewContainer`
+  全屏规则；不做 webview frame 手动改动（AGENTS.md 视频全屏禁令）。
+- **设置行窄窗**：新增更新渠道/唤醒开关放进现有 `SettingsRow` 的 footer/尾部
+  约束，不用 5 个胶囊压垮窄窗（v0.9.2 件 14）。
+- **本地化/AX**：所有新菜单/按钮/说明三语；图标按钮有 help + AX label；`SettingsSearch`
+  能搜到 PWA/Guest/Wake/Update Channel。
+- **桥/工具登记**：新端点必须进 `ep()` 与 `tests/check-routes.py`；新工具进
+  `toolDefs` 与 `tests/fixtures/tool-names.txt`；`check-targeted.py` 引用有效。
+- **用户数据**：测试夹具只写临时目录/dataDir；不按内容搜索删用户会话；访客/
+  唤醒测试不真注册系统登录项/LaunchAgent（用模拟端点/临时 plist 校验）。
 
 ## 统一验证矩阵
 

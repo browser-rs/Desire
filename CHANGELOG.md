@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.9.7] - 2026-12-09
 ### Added
 
 - **Agent 记忆/会话按浏览器档案隔离（v0.9.7 件 ②-1）**：记忆事实、会话摘要与会话记录新增 Optional `profileID`（nil = Default，旧数据自动归 Default）；prompt 注入、`recallMemory`、`remember` 与记忆面板只读写当前档案，会话历史默认只看当前档案、可切「全部浏览器档案」。站点控制新增「Remember This Site」开关（归一化 host，关闭后该站的 scoped 事实不再注入/召回）。桥新增 `GET/POST /memory/site`，`/memory` 与 `/conversations` 回显 `profileID`。

@@ -1374,7 +1374,14 @@
         [
           "python3",
           "tests/v0913-e2e.py"
-        ]
+        ],
+        {
+          "run": [
+            "python3",
+            "tests/v0913-download-e2e.py"
+          ],
+          "timeout": 300
+        }
       ]
     }
   }

@@ -3462,6 +3462,7 @@ try {
             item.resumeAction = { [weak self] data in
                 Task { await self?.resumeDownload(data, itemID: id) }
             }
+            item.engine = .webKit
             parent.downloadStore.add(item: item)
             // 并发上限（v0.7.19）：超限就**按既有暂停机制**把这条停成
             // resumeData 排队（挂住 decideDestination 赌 WebKit 等待窗口的

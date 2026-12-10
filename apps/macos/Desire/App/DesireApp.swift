@@ -602,6 +602,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         AppPrefs.defaults.set(true, forKey: "app.cleanExit")
         LaunchHealthStore.shared.noteCleanExit()
+        DownloadStore.live?.flushActiveHistory()
         ResidentJobCoordinator.shared.handoffAtQuit()
         ScheduledWakeController.shared.refresh()
         // **模态 sheet 会阻塞 AppKit 终止**（日志 "App termination blocked by

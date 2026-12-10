@@ -3,7 +3,7 @@ import Foundation
 /// DPP 事件层的可测纯逻辑（PageEventHub 的策略部分——hub 本体挂在
 /// AgentScheduler/UserDefaults 上，进不了纯逻辑单测 harness，见 tests/run.sh）。
 /// 新增事件策略先落这里 + tests/main.swift 用例，hub 只做接线。
-enum PageEventPolicy {
+nonisolated enum PageEventPolicy {
     /// 同 host + 同事件名的**默认**防抖间隔（事件声明 `debounce` 时按声明值
     /// 执行，0.5–60s 收敛——见 DPPEventCore）。
     static let debounceInterval: TimeInterval = 3.0

@@ -257,6 +257,11 @@ nonisolated enum ImageEditorRaster {
             bitmap = effectApplied(bitmap, id: layer.id,
                                    adjust: layer.adjust, filter: layer.filter)
         }
+        if layer.hasMask, let mask = masks?[layer.id] {
+            bitmap = maskApplied(bitmap, mask: mask, inverted: layer.maskInverted) ?? bitmap
+        }
+        // v0.9.14 ⑥-1：外效果在扩边画布上渲染（内容位置由 drawLayer 还原），
+        // 蒙版先应用，避免扩边后蒙版被拉伸。
         if layer.style?.isActive == true {
             bitmap = styled(bitmap, style: layer.style!, id: layer.id) ?? bitmap
         }
@@ -267,10 +272,6 @@ nonisolated enum ImageEditorRaster {
                                                  using: sharedCIContext) {
                 bitmap = rendered
             }
-        }
-        // 图层蒙版（v0.8.54 批 2）：灰度图亮度 × 图层 alpha。
-        if layer.hasMask, let mask = masks?[layer.id] {
-            bitmap = maskApplied(bitmap, mask: mask, inverted: layer.maskInverted) ?? bitmap
         }
         return bitmap
     }
@@ -321,10 +322,15 @@ nonisolated enum ImageEditorRaster {
         ctx.setAlpha(CGFloat(layer.opacity))
         ctx.setBlendMode(layer.blend.cgBlendMode)
         let bw = CGFloat(bitmap.width), bh = CGFloat(bitmap.height)
+        // 样式扩边：图像比内容大 2×pad；用内容尺寸定位，再把整张
+        // （含外效果）居中绘制，内容不会因扩边而移动。
+        let stylePad = layer.style?.isActive == true
+            ? LayerEffectCore.padding(layer.style!).rounded(.up) : 0
+        let cw = max(1, bw - stylePad * 2), ch = max(1, bh - stylePad * 2)
         let offset = CGSize(width: (layer.offset.width * renderScale).rounded(),
                             height: (layer.offset.height * renderScale).rounded())
-        let center = CGPoint(x: offset.width + bw / 2,
-                             y: canvasHeight - offset.height - bh / 2)
+        let center = CGPoint(x: offset.width + cw / 2,
+                             y: canvasHeight - offset.height - ch / 2)
         ctx.translateBy(x: center.x, y: center.y)
         if layer.rotation != 0 {
             // 文档顺时针 → CG 的 y-up 逆时针
@@ -1627,8 +1633,11 @@ nonisolated extension ImageEditorRaster {
             }
             styleLock.unlock()
         }
-        let w = bitmap.width, h = bitmap.height
-        let bounds = CGRect(x: 0, y: 0, width: w, height: h)
+        let pad = Int(LayerEffectCore.padding(style).rounded(.up))
+        let contentWidth = bitmap.width, contentHeight = bitmap.height
+        let w = contentWidth + pad * 2, h = contentHeight + pad * 2
+        let bounds = CGRect(x: pad, y: pad, width: contentWidth, height: contentHeight)
+        let fullBounds = CGRect(x: 0, y: 0, width: w, height: h)
         let format = ImagePixelFormat.of(bitmap)
         guard let ctx = format.makeContext(width: w, height: h),
               let mask = silhouette(bitmap) else { return bitmap }
@@ -1638,14 +1647,14 @@ nonisolated extension ImageEditorRaster {
             filter.setValue(CIImage(cgImage: image), forKey: kCIInputImageKey)
             filter.setValue(radius, forKey: kCIInputRadiusKey)
             guard let out = filter.outputImage else { return image }
-            return ImagePipelineRenderer.context.createCGImage(out, from: bounds)
+            return ImagePipelineRenderer.context.createCGImage(out, from: fullBounds)
         }
         func dilated(_ image: CGImage, radius: Double) -> CGImage? {
             guard radius > 0.1, let filter = CIFilter(name: "CIMorphologyMaximum") else { return image }
             filter.setValue(CIImage(cgImage: image), forKey: kCIInputImageKey)
             filter.setValue(radius, forKey: kCIInputRadiusKey)
             guard let out = filter.outputImage else { return image }
-            return ImagePipelineRenderer.context.createCGImage(out, from: bounds)
+            return ImagePipelineRenderer.context.createCGImage(out, from: fullBounds)
         }
         func drawImage(_ image: CGImage?, dx: Double = 0, dy: Double = 0) {
             guard let image else { return }

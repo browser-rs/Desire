@@ -599,6 +599,8 @@ final class AutomationServer {
         ep("POST", "/documents/docx/edit", "Edit DOCX paragraph text in an existing part (body/header/footer) or a table cell ({table,row,col,value}, 1-based); first run formatting is kept, .bak written, zip verified", params: ["path:string", "edits?:[{part?,paragraph,value}]", "part?:string", "paragraph?:int", "value?:string"], example: #"-d '{"path":"/tmp/report.docx","part":"header1","paragraph":1,"value":"ACME"}'"#)
         ep("GET", "/documents/docx/revisions", "List DOCX tracked changes (author/date/text/paragraph/simple) and comments (read-only)", params: ["path:string"], example: "…/documents/docx/revisions?path=/tmp/report.docx")
         ep("POST", "/documents/docx/revisions", "Accept/reject simple DOCX tracked changes (action=accept|reject, ids optional = all); .bak + zip check; complex revisions skipped", params: ["path:string", "action:string", "ids?:[string]"], example: #"-d '{"path":"/tmp/report.docx","action":"accept"}'"#)
+        ep("POST", "/documents/docx/comment", "Add a DOCX comment anchored to a body paragraph (0-based); writes comments.xml + rels/content types, .bak + zip check", params: ["path:string", "paragraph:int", "text:string", "author?:string"], example: #"-d '{"path":"/tmp/report.docx","paragraph":1,"text":"Check this"}'"#)
+        ep("POST", "/documents/docx/comment/delete", "Delete a DOCX comment and its body anchors by id; .bak + zip check", params: ["path:string", "id:int"], example: #"-d '{"path":"/tmp/report.docx","id":1}'"#)
         ep("POST", "/documents/docx/table/edit", "Edit a simple DOCX table structure: insertRow|deleteRow|insertColumn|deleteColumn|merge|split (1-based table/row/col); .bak + zip check, complex tables rejected", params: ["path:string", "table:int", "op:string", "row?:int", "col?:int", "span?:int"], example: #"-d '{\"path\":\"/tmp/report.docx\",\"table\":1,\"op\":\"insertRow\",\"row\":1}'"#)
         ep("GET", "/pdf/form", "Form widgets of the PDF currently open in the workbench (kind/value/options/read-only)", example: "…/pdf/form")
         ep("POST", "/pdf/form", "Set a form widget in the open PDF: text/choice by value, checkbox/radio by checked (radio value may match its state name); save=true writes the file (v0.9.6)", params: ["name:string", "value?:string", "checked?:bool", "save?:bool"], example: #"-d '{"name":"agree","checked":true,"save":true}'"#)
@@ -606,6 +608,7 @@ final class AutomationServer {
         ep("POST", "/pdf/annotations", "Add ink or update an annotation color/contents in the open PDF (action=addInk|update)", params: ["action:string", "page?:int", "points?:[[x,y]]", "index?:int", "color?:hex", "contents?:string"], example: #"-d '{"action":"update","index":0,"contents":"check"}'"#)
         ep("POST", "/pdf/flatten", "Export a rasterized flattened copy of the open PDF (annotations baked; text no longer searchable; forms/signatures not flattened). output must differ; confirm:true required", params: ["output:string", "confirm:bool"], example: #"-d '{"output":"/tmp/a-flattened.pdf","confirm":true}'"#)
         ep("POST", "/pdf/form/bulk", "Bulk-fill AcroForm fields from values/json/csv (atomic by default; skipErrors opt-in; no flatten/signature)", params: ["values?:object", "json?:string", "csv?:string", "skipErrors?:bool", "save?:bool"], example: #"-d '{"values":{"name":"Ada","agree":"on"},"save":false}'"#)
+        ep("POST", "/pdf/form/flatten", "Export a rasterized copy with form values baked in and widgets removed; encrypted/locked/signed PDFs refused", params: ["output:string", "confirm:bool"], example: #"-d '{"output":"/tmp/a-form-flattened.pdf","confirm":true}'"#)
         ep("POST", "/markdown/save", "Save a Markdown file through the Markdown workspace writer (atomic UTF-8, previous contents kept as <name>.md.bak) — same path as the editor's Save button", params: ["path:string", "content:string"], example: #"-d '{"path":"/tmp/note.md","content":"hi"}'"#)
         ep("POST", "/markdown/outline", "Parse ATX headings into an outline (level/title/line/anchor; code fences skipped, duplicate anchors suffixed)", params: ["markdown|text:string"], example: "-d '{\"markdown\":\"Title\"}'")
         ep("POST", "/reading-list/summarize", "Batch-summarize saved pages in the background (readURL + bypass model call; summaries land on the items)", params: ["limit?:int", "force?:bool", "urls?:[string]"], example: #"-d '{"limit":5}'"#)
@@ -3800,6 +3803,10 @@ case ("GET", "/state"):
                 return try Self.json(Self.docxRevisions(revQuery))
             case ("POST", "/documents/docx/revisions"):
                 return try Self.json(Self.docxEditRevisions(body))
+            case ("POST", "/documents/docx/comment"):
+                return try Self.json(Self.docxAddComment(body))
+            case ("POST", "/documents/docx/comment/delete"):
+                return try Self.json(Self.docxDeleteComment(body))
             case ("POST", "/documents/docx/table/edit"):
                 return try Self.json(Self.docxTableEdit(body))
             case ("GET", "/presentation/tables"):
@@ -3814,6 +3821,8 @@ case ("GET", "/state"):
                 return try Self.json(Self.pdfFormSet(body))
             case ("POST", "/pdf/form/bulk"):
                 return try Self.json(Self.pdfFormBulk(body))
+            case ("POST", "/pdf/form/flatten"):
+                return try Self.json(Self.pdfFormFlatten(body))
             case ("GET", "/pdf/annotations"):
                 return try Self.json(Self.pdfAnnotationList())
             case ("POST", "/pdf/annotations"):
@@ -8790,6 +8799,7 @@ case ("GET", "/agent/messages"):
         return [
             "ok": true,
             "file": PDFWorkbenchRegistry.shared.fileURL?.path ?? "",
+            "pageCount": model.pageCount,
             "dirty": model.hasUnsavedChanges,
             "fields": pdfFormFields(model),
         ]

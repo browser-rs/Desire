@@ -1738,6 +1738,19 @@ private struct TimelineClipView: View {
     @State private var fullWaveform: [WaveformCore.Column]?
     @State private var sourceDuration: Double = 0
     @State private var thumbnails: [CGImage] = []
+    /// 转场手柄拖动中的增量（秒）。
+    @State private var transitionDrag: Double = 0
+
+    private var transitionOverlap: Double {
+        TimelineCore.crossDissolve(after: clip.id, in: store.project)
+    }
+
+    private var nextClip: TimelineCore.Clip? {
+        let sorted = track.clips.sorted { $0.start < $1.start }
+        guard let index = sorted.firstIndex(where: { $0.id == clip.id }),
+              sorted.indices.contains(index + 1) else { return nil }
+        return sorted[index + 1]
+    }
 
     private var isSelected: Bool {
         store.selectedClipID == clip.id || store.multiSelection.contains(clip.id)
@@ -1813,6 +1826,12 @@ private struct TimelineClipView: View {
                 trimHandle(direction: 1)
             }
             .allowsHitTesting(true)
+            // 转场重叠区 + 拖动手柄（v0.9.14 ⑤-1）：拖动等价
+            // setTransitionDuration（同样钳制 0.1…2s、两侧各半）。
+            if track.kind == .video, isSelected, transitionOverlap > 0,
+               let incoming = nextClip {
+                transitionOverlay(width: width, incoming: incoming)
+            }
             // 音频波形（v0.8.30）：镜像振幅条，切源区间
             if track.kind == .audio, clip.sourceURL != nil,
                let fullWaveform, sourceDuration > 0 {
@@ -1895,6 +1914,41 @@ private struct TimelineClipView: View {
             }
         }
         .gesture(moveGesture)
+    }
+
+    /// 转场重叠区可视化 + 左手柄（拖动改时长）。
+    private func transitionOverlay(width: CGFloat,
+                                   incoming: TimelineCore.Clip) -> some View {
+        let pps = max(1, store.pixelsPerSecond)
+        let current = transitionOverlap
+        let preview = max(TimelineCore.minTransitionDuration, current + transitionDrag)
+        let overlapPx = min(width, preview * pps)
+        let type = incoming.incomingTransition ?? .dissolve
+        return ZStack(alignment: .leading) {
+            Rectangle()
+                .fill(accent.opacity(0.18))
+                .overlay(Rectangle().strokeBorder(accent.opacity(0.5), lineWidth: 0.8))
+                .frame(width: overlapPx)
+                .offset(x: max(0, width - overlapPx))
+            Circle()
+                .fill(accent)
+                .frame(width: 9, height: 9)
+                .overlay(Circle().strokeBorder(.white.opacity(0.9), lineWidth: 1))
+                .offset(x: max(0, width - overlapPx) - 4.5)
+                .contentShape(Circle().inset(by: -4))
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            transitionDrag = -value.translation.width / pps
+                        }
+                        .onEnded { _ in
+                            store.setTransitionDuration(
+                                after: clip.id, duration: current + transitionDrag)
+                            transitionDrag = 0
+                        })
+        }
+        .frame(width: width, height: laneHeight)
+        .help("\(MultiTrackEditorView.transitionTitle(type)) · \(String(format: "%.1fs", current)) — drag to change")
     }
 
     /// 智能剪辑（v0.9.3 件 5-1）：字幕轨当说话区间 → 确认 → 删静音 + 全轨 ripple。

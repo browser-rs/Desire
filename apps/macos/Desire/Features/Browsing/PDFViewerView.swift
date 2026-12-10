@@ -552,6 +552,11 @@ struct PDFViewerView: View {
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         .disabled(fields.isEmpty)
+                    Button(String(localized: "Flatten Copy…")) { flattenFormCopy(model) }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(fields.isEmpty)
+                        .help(String(localized: "Bake the current values into a new PDF and remove the form widgets. Text will no longer be searchable."))
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
@@ -754,6 +759,22 @@ struct PDFViewerView: View {
             Divider()
             Button(String(localized: "Delete page"), role: .destructive) { model.deletePage(index) }
                 .disabled(model.pageCount <= 1)
+        }
+    }
+
+    private func flattenFormCopy(_ model: PDFWorkbenchModel) {
+        if let refusal = model.formFlattenRefusal {
+            formBulkMessage = refusal.message
+            return
+        }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.pdf]
+        panel.nameFieldStringValue = PDFFormFlattenCore.outputName(model.suggestedName)
+        guard panel.runModal() == .OK, let dest = panel.url else { return }
+        if model.flattenForm(to: dest) != nil {
+            formBulkMessage = String(localized: "Form-flattened copy → \(dest.lastPathComponent). Widgets are removed and text is no longer searchable.")
+        } else {
+            formBulkMessage = String(localized: "Could not export a form-flattened copy")
         }
     }
 

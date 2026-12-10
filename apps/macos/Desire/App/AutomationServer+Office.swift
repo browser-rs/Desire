@@ -164,6 +164,63 @@ extension AutomationServer {
         }
     }
 
+    /// `POST /documents/docx/comment`：在第 N 个正文段落上新增批注（.bak + zip 校验）。
+    static func docxAddComment(_ body: [String: Any]) -> [String: Any] {
+        guard let path = Self.string(body, "path"), !path.isEmpty else {
+            return ["ok": false, "error": "path required"]
+        }
+        let url = URL(fileURLWithPath: path)
+        guard url.pathExtension.lowercased() == "docx",
+              FileManager.default.fileExists(atPath: url.path) else {
+            return ["ok": false, "error": "path must be an existing .docx"]
+        }
+        guard let paragraph = body["paragraph"] as? Int else {
+            return ["ok": false, "error": "paragraph is required (0-based, body)"]
+        }
+        guard let text = Self.string(body, "text"), !text.isEmpty else {
+            return ["ok": false, "error": "text is required"]
+        }
+        let author = Self.string(body, "author") ?? NSFullUserName()
+        let fm = FileManager.default
+        let backup = url.deletingPathExtension().appendingPathExtension("docx.bak")
+        try? fm.removeItem(at: backup)
+        try? fm.copyItem(at: url, to: backup)
+        switch DocxTextPatcher.addComment(file: url, paragraphIndex: paragraph,
+                                          author: author, text: text) {
+        case .success(let result):
+            return ["ok": true, "id": result.id, "paragraph": result.paragraphIndex,
+                    "path": url.path, "backup": backup.path]
+        case .failure(let error):
+            return ["ok": false, "error": error.localizedDescription]
+        }
+    }
+
+    /// `POST /documents/docx/comment/delete`：按 id 删除批注与正文锚点。
+    static func docxDeleteComment(_ body: [String: Any]) -> [String: Any] {
+        guard let path = Self.string(body, "path"), !path.isEmpty else {
+            return ["ok": false, "error": "path required"]
+        }
+        let url = URL(fileURLWithPath: path)
+        guard url.pathExtension.lowercased() == "docx",
+              FileManager.default.fileExists(atPath: url.path) else {
+            return ["ok": false, "error": "path must be an existing .docx"]
+        }
+        guard let id = body["id"] as? Int else {
+            return ["ok": false, "error": "id is required"]
+        }
+        let fm = FileManager.default
+        let backup = url.deletingPathExtension().appendingPathExtension("docx.bak")
+        try? fm.removeItem(at: backup)
+        try? fm.copyItem(at: url, to: backup)
+        switch DocxTextPatcher.deleteComment(file: url, id: id) {
+        case .success(let removed):
+            return ["ok": true, "removed": removed, "path": url.path,
+                    "backup": backup.path]
+        case .failure(let error):
+            return ["ok": false, "error": error.localizedDescription]
+        }
+    }
+
     /// `POST /documents/docx/table/edit`：简单表结构编辑（1-based 行列）。
     static func docxTableEdit(_ body: [String: Any]) -> [String: Any] {
         guard let path = Self.string(body, "path"), !path.isEmpty else {

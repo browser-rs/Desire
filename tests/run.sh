@@ -492,6 +492,7 @@ SOURCES=(
   apps/macos/Desire/Features/VideoPro/MulticamSyncCore.swift
   apps/macos/Desire/Features/VideoPro/KeyframeCurveCore.swift
   apps/macos/Desire/Features/VideoPro/MulticamDriftCore.swift
+  apps/macos/Desire/Features/VideoPro/MulticamTimecodeCore.swift
   apps/macos/Desire/Features/VideoPro/VideoChromaCore.swift
   apps/macos/Desire/Features/VideoPro/SmartCutCore.swift
   apps/macos/Desire/Features/VideoPro/AutoReframeCore.swift
@@ -515,6 +516,7 @@ SOURCES=(
   apps/macos/Desire/Features/Ebooks/PDFTextCore.swift
   apps/macos/Desire/Features/Browsing/PDFBatchCore.swift
   apps/macos/Desire/Features/Browsing/PDFFormFieldCore.swift
+  apps/macos/Desire/Features/Browsing/PDFFormFlattenCore.swift
   apps/macos/Desire/Features/Feeds/Feed.swift
   apps/macos/Desire/Features/Feeds/FeedCore.swift
   apps/macos/Desire/Features/Feeds/FeedOPMLCore.swift

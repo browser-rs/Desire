@@ -12997,6 +12997,20 @@ func testPDFFormFieldCore() {
             && !PDFFormFieldCore.isReadOnly(.checkbox))
 }
 testPDFFormFieldCore()
+
+func testPDFFormFlattenCore() {
+    eq("PDF flatten：正常可做",
+       PDFFormFlattenCore.refusal(encrypted: false, locked: false, hasSignatureField: false), nil)
+    eq("PDF flatten：加密拒绝",
+       PDFFormFlattenCore.refusal(encrypted: true, locked: false, hasSignatureField: false), .encrypted)
+    eq("PDF flatten：锁定拒绝",
+       PDFFormFlattenCore.refusal(encrypted: false, locked: true, hasSignatureField: false), .locked)
+    eq("PDF flatten：签名域拒绝",
+       PDFFormFlattenCore.refusal(encrypted: false, locked: false, hasSignatureField: true), .signed)
+    eq("PDF flatten：输出名", PDFFormFlattenCore.outputName("report"), "report-form-flattened.pdf")
+    eq("PDF flatten：空名兜底", PDFFormFlattenCore.outputName("  "), "document-form-flattened.pdf")
+}
+testPDFFormFlattenCore()
 testFeedCore()
 testFeedSyncCore()
 testFeedOPMLCore()
@@ -22878,6 +22892,34 @@ func testMulticamDriftCore() {
         check("多机位漂移：建议分段", false)
     }
 }
+
+func testMulticamTimecodeCore() {
+    func sample(frame: UInt32, scale: UInt32, duration: UInt32,
+                drop: Bool = false) -> Data {
+        var data = Data()
+        func be(_ value: UInt32) {
+            data.append(UInt8((value >> 24) & 0xFF))
+            data.append(UInt8((value >> 16) & 0xFF))
+            data.append(UInt8((value >> 8) & 0xFF))
+            data.append(UInt8(value & 0xFF))
+        }
+        be(frame); be(drop ? 1 : 0); be(scale); be(duration)
+        data.append(30); data.append(0)
+        return data
+    }
+    let a = MulticamTimecodeCore.parse(sample: sample(frame: 0, scale: 30_000,
+                                                      duration: 1001))!
+    let b = MulticamTimecodeCore.parse(sample: sample(frame: 150, scale: 30_000,
+                                                      duration: 1001, drop: true))!
+    check("时间码：解析帧号/帧率/丢帧", a.frameNumber == 0 && a.numberOfFrames == 30
+          && !a.dropFrame && b.dropFrame)
+    check("时间码：秒数换算", abs(a.seconds) < 1e-9
+          && abs(b.seconds - 150 * 1001.0 / 30_000.0) < 1e-9)
+    check("时间码：候选晚 5.005s → +5.005",
+          abs(MulticamTimecodeCore.offset(reference: a, candidate: b) - 5.005) < 1e-9)
+    check("时间码：短样本拒绝", MulticamTimecodeCore.parse(sample: Data([0, 1, 2])) == nil)
+}
+testMulticamTimecodeCore()
 
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。

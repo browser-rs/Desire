@@ -153,6 +153,170 @@ nonisolated enum DocxTextPatcher {
         return applied
     }
 
+    // MARK: - 批注写入（v0.9.14 ⑦-1）
+
+    struct CommentWriteResult: Equatable {
+        var id: Int
+        var paragraphIndex: Int
+    }
+
+    /// 在指定段落上新增批注：正文锚点 + `comments.xml` + rels/Content-Types。
+    /// 调用方负责 `.bak`；复杂修订/嵌套内容不拦（只插锚点）。
+    static func addComment(file: URL, paragraphIndex: Int,
+                           author: String, text: String) -> Result<CommentWriteResult, TableIOError> {
+        guard paragraphIndex >= 0, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return .failure(.editFailure("paragraph and comment text are required"))
+        }
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("docx-comment-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: dir) }
+        guard (try? fm.createDirectory(at: dir, withIntermediateDirectories: true)) != nil,
+              let unzip = try? ProcessTimeout.run(
+                executable: URL(fileURLWithPath: "/usr/bin/unzip"),
+                arguments: ["-q", "-o", file.path, "-d", dir.path], timeout: 30),
+              unzip.status == 0 else { return .failure(.ioFailure) }
+
+        let documentURL = dir.appendingPathComponent("word/document.xml")
+        let commentsURL = dir.appendingPathComponent("word/comments.xml")
+        guard let documentData = try? Data(contentsOf: documentURL),
+              let documentXML = String(data: documentData, encoding: .utf8) else {
+            return .failure(.ioFailure)
+        }
+        let existingComments = (try? String(contentsOf: commentsURL, encoding: .utf8))
+        let id = DocxCommentCore.nextID(inCommentsXML: existingComments)
+        guard let updatedDocument = DocxCommentCore.insertAnchors(
+            documentXML: documentXML, paragraphIndex: paragraphIndex, commentID: id) else {
+            return .failure(.editFailure("paragraph \(paragraphIndex) was not found or already has this comment"))
+        }
+        let draft = DocxCommentDraft(author: author, date: DocxCommentCore.dateString(),
+                                     text: text)
+        guard let updatedComments = DocxCommentCore.appending(
+            [(id: id, draft: draft)], toCommentsXML: existingComments) else {
+            return .failure(.editFailure("comments.xml is not a readable comments part"))
+        }
+        do {
+            try updatedDocument.write(to: documentURL, atomically: true, encoding: .utf8)
+            try updatedComments.write(to: commentsURL, atomically: true, encoding: .utf8)
+            try ensureCommentsRelationship(in: dir)
+            try ensureCommentsContentType(in: dir)
+        } catch {
+            return .failure(.ioFailure)
+        }
+        guard repack(dir: dir, to: file) else { return .failure(.ioFailure) }
+        return .success(CommentWriteResult(id: id, paragraphIndex: paragraphIndex))
+    }
+
+    /// 删除自己新增的批注（id 来自 `addComment`）。返回是否删掉了内容。
+    static func deleteComment(file: URL, id: Int) -> Result<Bool, TableIOError> {
+        guard id >= 0 else { return .failure(.editFailure("invalid comment id")) }
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("docx-comment-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: dir) }
+        guard (try? fm.createDirectory(at: dir, withIntermediateDirectories: true)) != nil,
+              let unzip = try? ProcessTimeout.run(
+                executable: URL(fileURLWithPath: "/usr/bin/unzip"),
+                arguments: ["-q", "-o", file.path, "-d", dir.path], timeout: 30),
+              unzip.status == 0 else { return .failure(.ioFailure) }
+
+        let documentURL = dir.appendingPathComponent("word/document.xml")
+        let commentsURL = dir.appendingPathComponent("word/comments.xml")
+        var changed = false
+        if let data = try? Data(contentsOf: documentURL),
+           let xml = String(data: data, encoding: .utf8) {
+            var updated = xml
+            for pattern in [
+                #"<w:commentRangeStart w:id="\#(id)"/>"#,
+                #"<w:commentRangeEnd w:id="\#(id)"/>"#,
+                #"<w:r>\s*<w:commentReference w:id="\#(id)"/>\s*</w:r>"#,
+                #"<w:commentReference w:id="\#(id)"/>"#,
+            ] {
+                updated = updated.replacingOccurrences(
+                    of: pattern, with: "", options: .regularExpression)
+            }
+            if updated != xml {
+                try? updated.write(to: documentURL, atomically: true, encoding: .utf8)
+                changed = true
+            }
+        }
+        if let data = try? Data(contentsOf: commentsURL),
+           let xml = String(data: data, encoding: .utf8) {
+            let pattern = #"(?s)<w:comment\b[^>]*w:id="\#(id)"[^>]*>.*?</w:comment>"#
+            let updated = xml.replacingOccurrences(
+                of: pattern, with: "", options: .regularExpression)
+            if updated != xml {
+                try? updated.write(to: commentsURL, atomically: true, encoding: .utf8)
+                changed = true
+            }
+        }
+        guard changed else { return .success(false) }
+        guard repack(dir: dir, to: file) else { return .failure(.ioFailure) }
+        return .success(true)
+    }
+
+    private static func ensureCommentsRelationship(in dir: URL) throws {
+        let relsURL = dir.appendingPathComponent("word/_rels/document.xml.rels")
+        var xml = (try? String(contentsOf: relsURL, encoding: .utf8)) ?? """
+            <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+            <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>
+            """
+        guard !xml.contains("relationships/comments") else { return }
+        let existing = try NSRegularExpression(pattern: #"Id="rId([0-9]+)""#)
+        let ns = xml as NSString
+        let maxID = existing.matches(in: xml, range: NSRange(location: 0, length: ns.length))
+            .compactMap { match -> Int? in
+                guard let range = Range(match.range(at: 1), in: xml) else { return nil }
+                return Int(xml[range])
+            }.max() ?? 0
+        let relationship = #"<Relationship Id="rId\#(maxID + 1)" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="comments.xml"/>"#
+        guard let close = xml.range(of: "</Relationships>") else {
+            throw TableIOError.ioFailure
+        }
+        xml.insert(contentsOf: relationship, at: close.lowerBound)
+        try xml.write(to: relsURL, atomically: true, encoding: .utf8)
+    }
+
+    private static func ensureCommentsContentType(in dir: URL) throws {
+        let typesURL = dir.appendingPathComponent("[Content_Types].xml")
+        guard var xml = try? String(contentsOf: typesURL, encoding: .utf8) else {
+            throw TableIOError.ioFailure
+        }
+        guard !xml.contains("/word/comments.xml") else { return }
+        let override = #"<Override PartName="/word/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/>"#
+        guard let close = xml.range(of: "</Types>") else {
+            throw TableIOError.ioFailure
+        }
+        xml.insert(contentsOf: override, at: close.lowerBound)
+        try xml.write(to: typesURL, atomically: true, encoding: .utf8)
+    }
+
+    private static func repack(dir: URL, to file: URL) -> Bool {
+        let fm = FileManager.default
+        let out = fm.temporaryDirectory.appendingPathComponent("docx-out-\(UUID().uuidString).docx")
+        defer { try? fm.removeItem(at: out) }
+        let entries = ((try? fm.contentsOfDirectory(atPath: dir.path)) ?? [])
+            .filter { !$0.hasPrefix(".") && $0 != "__MACOSX" }
+            .sorted()
+        guard !entries.isEmpty,
+              let zip = try? ProcessTimeout.run(
+                executable: URL(fileURLWithPath: "/usr/bin/zip"),
+                arguments: ["-q", "-r", out.path] + entries,
+                timeout: 30, workingDirectory: dir), zip.status == 0,
+              let test = try? ProcessTimeout.run(
+                executable: URL(fileURLWithPath: "/usr/bin/unzip"),
+                arguments: ["-t", "-q", out.path], timeout: 30, discardStdout: true),
+              test.status == 0 else { return false }
+        do {
+            if fm.fileExists(atPath: file.path) {
+                _ = try fm.replaceItemAt(file, withItemAt: out)
+            } else {
+                try fm.copyItem(at: out, to: file)
+            }
+            return true
+        } catch {
+            return false
+        }
+    }
+
     static func listing(_ parts: [PartParagraphs]) -> String {
         var lines: [String] = []
         for part in parts {

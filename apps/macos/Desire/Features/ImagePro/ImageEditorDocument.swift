@@ -1737,7 +1737,19 @@ final class ImageEditorDocument: ObservableObject {
                 bitmap, id: id, adjust: layer.adjust, filter: layer.filter)
         }
         if let style = layer.style, style.isActive {
-            rendered = ImageEditorRaster.styled(rendered, style: style) ?? rendered
+            let styled = ImageEditorRaster.styled(rendered, style: style) ?? rendered
+            // styled() 为外效果扩了边；合并进像素时按原内容裁回，保持图层
+            // 几何/蒙版尺寸不变（导出路径仍走扩边渲染）。
+            let pad = Int(LayerEffectCore.padding(style).rounded(.up))
+            if pad > 0, styled.width == rendered.width + pad * 2,
+               styled.height == rendered.height + pad * 2,
+               let cropped = styled.cropping(to: CGRect(x: pad, y: pad,
+                                                        width: rendered.width,
+                                                        height: rendered.height)) {
+                rendered = cropped
+            } else {
+                rendered = styled
+            }
         }
         if layer.hasMask, let mask = masks[id] {
             rendered = ImageEditorRaster.maskApplied(

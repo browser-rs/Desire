@@ -68,6 +68,32 @@ extension AutomationServer {
         return ["ok": false, "error": "action must be addInk or update"]
     }
 
+    /// `POST /pdf/form/flatten`：把当前表单值烘进栅格副本并移除 widget；源文件不变。
+    static func pdfFormFlatten(_ body: [String: Any]) -> [String: Any] {
+        guard let model = PDFWorkbenchRegistry.shared.model else {
+            return ["ok": false, "error": "no PDF is open"]
+        }
+        if let refusal = model.formFlattenRefusal {
+            return ["ok": false, "error": refusal.message, "refusal": refusal.rawValue]
+        }
+        guard let output = Self.string(body, "output"), !output.isEmpty else {
+            return ["ok": false, "error": "output path required"]
+        }
+        guard body["confirm"] as? Bool == true else {
+            return ["ok": false, "error": "confirm:true is required (rasterizes text and removes widgets)"]
+        }
+        let source = PDFWorkbenchRegistry.shared.fileURL?.path ?? ""
+        guard PDFAnnotationCore.outputIsDistinct(source: source, output: output) else {
+            return ["ok": false, "error": "output must differ from the source PDF"]
+        }
+        let url = URL(fileURLWithPath: output)
+        guard let pages = model.flattenForm(to: url) else {
+            return ["ok": false, "error": "could not write the flattened copy"]
+        }
+        return ["ok": true, "pages": pages, "output": url.path,
+                "note": "Rasterized form copy; widgets are removed and text is no longer searchable."]
+    }
+
     static func pdfFlatten(_ body: [String: Any]) -> [String: Any] {
         guard let model = PDFWorkbenchRegistry.shared.model else {
             return ["ok": false, "error": "no PDF is open"]

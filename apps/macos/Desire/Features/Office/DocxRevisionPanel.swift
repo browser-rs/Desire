@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 
 /// DOCX 修订/批注面板（v0.9.13 ⑦-1）。
@@ -11,6 +12,9 @@ struct DocxRevisionPanel: View {
     @State private var comments: [DocxComment] = []
     @State private var selected = Set<String>()
     @State private var errorText: String?
+    @State private var newCommentParagraph = "0"
+    @State private var newCommentText = ""
+    @State private var ownCommentIDs = Set<String>()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -33,6 +37,21 @@ struct DocxRevisionPanel: View {
             }
             Divider()
             List {
+                Section(String(localized: "Add Comment")) {
+                    HStack(spacing: 8) {
+                        TextField(String(localized: "Paragraph"), text: $newCommentParagraph)
+                            .frame(width: 80)
+                            .textFieldStyle(.roundedBorder)
+                        TextField(String(localized: "Comment"), text: $newCommentText)
+                            .textFieldStyle(.roundedBorder)
+                        Button(String(localized: "Add")) { addComment() }
+                            .controlSize(.small)
+                            .disabled(newCommentText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                    Text(String(localized: "Paragraph index is 0-based in the body (see the document outline)."))
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                }
                 if revisions.isEmpty {
                     Text("No tracked changes in the body.")
                         .font(.system(size: 12))
@@ -96,6 +115,11 @@ struct DocxRevisionPanel: View {
                                 Text(comment.text)
                                     .font(.system(size: 12))
                                     .lineLimit(4)
+                                if ownCommentIDs.contains(comment.id) {
+                                    Button(String(localized: "Delete")) { deleteComment(comment.id) }
+                                        .font(.system(size: 10))
+                                        .buttonStyle(.link)
+                                }
                             }
                         }
                     }
@@ -129,6 +153,46 @@ struct DocxRevisionPanel: View {
         revisions = DocxTextPatcher.revisions(in: fileURL)
         comments = DocxTextPatcher.comments(in: fileURL)
         selected = Set(revisions.filter(\.isSimple).map(\.id))
+    }
+
+    private func addComment() {
+        guard let paragraph = Int(newCommentParagraph.trimmingCharacters(in: .whitespaces)),
+              paragraph >= 0 else {
+            errorText = String(localized: "Paragraph must be a 0-based number.")
+            return
+        }
+        let text = newCommentText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        errorText = nil
+        writeBackup()
+        switch DocxTextPatcher.addComment(file: fileURL, paragraphIndex: paragraph,
+                                          author: NSFullUserName(), text: text) {
+        case .success(let result):
+            ownCommentIDs.insert(String(result.id))
+            newCommentText = ""
+            load()
+        case .failure(let error):
+            errorText = error.localizedDescription
+        }
+    }
+
+    private func deleteComment(_ id: String) {
+        guard let numeric = Int(id) else { return }
+        errorText = nil
+        writeBackup()
+        switch DocxTextPatcher.deleteComment(file: fileURL, id: numeric) {
+        case .success:
+            ownCommentIDs.remove(id)
+            load()
+        case .failure(let error):
+            errorText = error.localizedDescription
+        }
+    }
+
+    private func writeBackup() {
+        let backup = fileURL.deletingPathExtension().appendingPathExtension("docx.bak")
+        try? FileManager.default.removeItem(at: backup)
+        try? FileManager.default.copyItem(at: fileURL, to: backup)
     }
 
     private func apply(_ action: DocxTextPatcher.RevisionAction, ids: [String]?) {

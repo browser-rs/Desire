@@ -480,6 +480,24 @@ final class PDFWorkbenchModel: ObservableObject {
         markChanged()
     }
 
+    /// 表单 flatten 前的拒绝条件（加密/锁定/签名域）。
+    var formFlattenRefusal: PDFFormFlattenCore.Refusal? {
+        PDFFormFlattenCore.refusal(
+            encrypted: document.isEncrypted,
+            locked: document.isLocked,
+            hasSignatureField: formFields().contains { $0.kind == .signature })
+    }
+
+    /// 表单 flatten 副本（v0.9.14 ⑦-2）：复用带注释页缩略图的栅格化路径，
+    /// widget 值与外观烘进像素，输出不再有表单控件。
+    func flattenForm(to url: URL) -> Int? {
+        if let refusal = formFlattenRefusal {
+            flash(refusal.message)
+            return nil
+        }
+        return flattenAnnotations(to: url)
+    }
+
     /// 注释 flatten 副本（v0.9.13 ⑦-2）：逐页栅格化（含注释）后写成新 PDF；
     /// 表单 widget 不单独处理，签名/可编辑注释不保留。不覆盖源文件。
     func flattenAnnotations(to url: URL) -> Int? {

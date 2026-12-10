@@ -82,8 +82,10 @@ let text = widget(NSRect(x: 20, y: 160, width: 160, height: 24),
                   type: .text, control: -1, name: "name")
 text.widgetStringValue = "Ada"
 
-_ = widget(NSRect(x: 20, y: 80, width: 160, height: 30),
-           type: .signature, control: -1, name: "sig")
+if !args.contains("--no-signature") {
+    _ = widget(NSRect(x: 20, y: 80, width: 160, height: 30),
+               type: .signature, control: -1, name: "sig")
+}
 
 doc.write(to: URL(fileURLWithPath: path))
 print(path)

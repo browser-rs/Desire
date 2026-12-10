@@ -103,13 +103,20 @@ struct MulticamSheet: View {
             }
             let synced = outcomes.filter { $0.offset != nil }.count
             let failed = outcomes.count - synced
+            let usedTimecode = outcomes.contains { $0.offset != nil && $0.method == "timecode" }
             autoSyncNote = failed == 0
-                ? String(localized: "Auto synced \(synced) angle(s).")
-                : String(localized: "Auto synced \(synced) angle(s); \(failed) kept manual/unsynced.")
+                ? String(localized: "Auto synced \(synced) angle(s)\(usedTimecode ? " by timecode" : "").")
+                : String(localized: "Auto synced \(synced) angle(s)\(usedTimecode ? " by timecode" : ""); \(failed) kept manual/unsynced.")
             if failed > 0 {
                 let reasons = outcomes.filter { $0.offset == nil }
                     .compactMap(\.reason).prefix(2).joined(separator: " · ")
                 autoSyncNote = (autoSyncNote ?? "") + " " + reasons
+            }
+            let drift = await MulticamAudioSync.driftNotes(for: group.angles)
+            if !drift.isEmpty {
+                autoSyncNote = (autoSyncNote ?? "") + " "
+                    + String(localized: "Drift detected — apply manual offsets per section:")
+                    + " " + drift.joined(separator: " · ")
             }
         }
     }

@@ -59,8 +59,24 @@ def main() -> int:
         ok("plist 落在 dataDir/LaunchAgents",
            "LaunchAgents" in str(plist) and "desire-e2e" in str(plist), str(plist))
         ok("开发实例不写 plist", not plist.is_file(), str(plist))
+
+        request = pathlib.Path(instance_data_dir()) / "wake-request"
+        request.write_text(str(time.time()), encoding="utf-8")
+        deadline = time.time() + 8
+        wake = {}
+        while time.time() < deadline:
+            wake = call("GET", "/app/wake")
+            if wake.get("lastWakeReason") == "wake-request":
+                break
+            time.sleep(0.25)
+        ok("已有实例消费 wake-request", wake.get("lastWakeReason") == "wake-request", wake)
+        ok("wake-request 文件已删除", not request.exists())
+        ok("bridge 回显 pendingWakeRequest=false", wake.get("pendingWakeRequest") is False, wake)
+        ok("bridge 回显 exitAfterTasks=false", wake.get("exitAfterTasks") is False, wake)
+
         run_due = call("POST", "/app/wake/run-due", {})
         ok("run-due 入口可用", run_due.get("enabled") is True, run_due)
+        ok("run-due 记录 manual", run_due.get("lastWakeReason") == "manual", run_due)
         disabled = call("POST", "/app/wake", {"enabled": False})
         ok("关闭唤醒", disabled.get("enabled") is False, disabled)
     finally:

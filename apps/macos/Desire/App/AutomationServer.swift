@@ -730,6 +730,8 @@ final class AutomationServer {
         ep("GET", "/webext/debug", "ExtensionEventHub listener count + tab listener flags", example: "…/webext/debug")
         ep("POST", "/webext/fire", "Manually fire an extension tab event (diagnostics)", params: ["event:string"], example: "-d '{\"event\":\"tabs.onActivated\"}'")
         ep("POST", "/webext/eval", "Run JS in the ISOLATED extension world of the selected tab (sees browser.*; /execute cannot)", params: ["js:string"], example: "-d '{\"js\":\"typeof browser\"}'")
+        ep("GET", "/webext/native-hosts", "Discovered native messaging hosts (no executable paths)", example: "…/webext/native-hosts")
+        ep("POST", "/webext/native/install", "Register a local native host manifest (.json; absolute executable path)", params: ["path:string"], example: "-d '{\"path\":\"/tmp/host.json\"}'")
         ep("POST", "/plugins/add", "Create a userscript plugin (runs in the isolated extension world with browser.* API)", params: ["name:string", "js:string", "patterns?:array", "runAt?:string(document_start|document_end|document_idle)", "pinned?:bool", "icon?:string(sf-symbol)", "background?:string(background script source)"], example: "-d '{\"name\":\"t\",\"js\":\"console.log(1)\",\"patterns\":[\"*://127.0.0.1/*\"]}'")
         ep("POST", "/plugins/pin", "Pin/unpin a plugin to the toolbar", params: ["id:string", "pinned:bool"], example: "-d '{\"id\":\"<uuid>\",\"pinned\":true}'")
         ep("POST", "/plugins/bg-eval", "Evaluate JS in a plugin's background webview (debugging/E2E)", params: ["id:string", "js:string"], example: "-d '{\"id\":\"<uuid>\",\"js\":\"window.__bgLog\"}'")
@@ -1704,6 +1706,24 @@ case ("GET", "/state"):
                     }
                 }
                 return try Self.json(["result": result])
+            case ("GET", "/webext/native-hosts"):
+                NativeMessagingHostStore.shared.reload()
+                return try Self.json(NativeMessagingHostStore.shared.bridgeState())
+            case ("POST", "/webext/native/install"):
+                guard let path = Self.string(body, "path"), !path.isEmpty else {
+                    return try Self.json(["error": "path is required"])
+                }
+                let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+                do {
+                    let host = try NativeMessagingHostStore.shared.installManifest(from: url)
+                    return try Self.json([
+                        "ok": true,
+                        "name": host.name,
+                        "description": host.manifest.description ?? "",
+                    ])
+                } catch {
+                    return try Self.json(["error": error.localizedDescription])
+                }
             case ("POST", "/plugins/add"):
                 return try Self.json(Self.pluginAdd(
                     name: Self.string(body, "name") ?? "",

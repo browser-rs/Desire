@@ -38,6 +38,14 @@ nonisolated enum NativeMessagingCore {
         return (messages, buffer[(buffer.startIndex + offset)...])
     }
 
+    /// host 名会变成文件名：只允许字母/数字/点/下划线/连字符。
+    static func validHostName(_ name: String) -> Bool {
+        guard !name.isEmpty, name.count <= 128, !name.hasPrefix(".") else { return false }
+        return name.allSatisfy { ch in
+            ch.isLetter || ch.isNumber || ch == "." || ch == "_" || ch == "-"
+        }
+    }
+
     static func hostAllows(manifest: HostManifest, extensionID: UUID,
                           origin: String? = nil) -> Bool {
         let id = extensionID.uuidString.lowercased()

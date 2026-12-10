@@ -17,12 +17,14 @@ final class ScheduledWakeController: ObservableObject {
     @Published private(set) var eligible = false
     @Published private(set) var nextFire: Date?
     @Published private(set) var lastWakeAt: Date?
+    @Published private(set) var lastWakeReason: String?
     @Published private(set) var lastError: String?
     @Published private(set) var agentLoaded = false
 
     private let enabledKey = "app.wakeAgentEnabled"
     private var observation: AnyCancellable?
     private var refreshing = false
+    private var wakeRequestTimer: Timer?
 
     private init() {
         enabled = AppPrefs.defaults.object(forKey: enabledKey) as? Bool ?? false
@@ -46,9 +48,37 @@ final class ScheduledWakeController: ObservableObject {
         return root.appendingPathComponent("\(WakeScheduleCore.label).plist")
     }
 
+    var wakeRequestURL: URL {
+        StorageRoot.directory.appendingPathComponent("wake-request")
+    }
+
     /// 启动后调用一次（等任务/监视已加载）。
     func applicationDidLaunch() {
         refresh()
+        if CommandLine.arguments.contains("--wake-due") {
+            // launchd 已经通过 `--wake-due` 把 due 跑起来：消费掉请求文件，
+            // 避免前台轮询再跑一遍。
+            try? FileManager.default.removeItem(at: wakeRequestURL)
+            return
+        }
+        // N4：已有实例（没有 `--wake-due` 参数）轮询 launchd 落下的请求文件。
+        wakeRequestTimer?.invalidate()
+        wakeRequestTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.consumeWakeRequestIfNeeded()
+            }
+        }
+    }
+
+    /// 只消费一次；删除成功的那一方负责跑 due（两个实例同时看到也不会双跑）。
+    func consumeWakeRequestIfNeeded() {
+        guard FileManager.default.fileExists(atPath: wakeRequestURL.path) else { return }
+        do {
+            try FileManager.default.removeItem(at: wakeRequestURL)
+        } catch {
+            return
+        }
+        runDueNow(reason: "wake-request")
     }
 
     func setEnabled(_ value: Bool) {
@@ -89,7 +119,8 @@ final class ScheduledWakeController: ObservableObject {
             return
         }
         guard let data = WakeScheduleCore.plist(bundlePath: Bundle.main.bundlePath,
-                                                fireAt: next) else {
+                                                fireAt: next,
+                                                requestPath: wakeRequestURL.path) else {
             lastError = "Couldn't build the wake schedule."
             return
         }
@@ -108,9 +139,10 @@ final class ScheduledWakeController: ObservableObject {
         reloadAgent()
     }
 
-    /// 跑 due 任务（`--wake-due` 启动分支与桥模拟共用）。
-    func runDueNow() {
+    /// 跑 due 任务（`--wake-due` 启动分支、wake-request 与桥模拟共用）。
+    func runDueNow(reason: String = "manual") {
         lastWakeAt = Date()
+        lastWakeReason = reason
         AgentScheduler.shared.evaluate()
         PageWatchStore.shared.checkDueNow()
         Task { @MainActor in
@@ -140,6 +172,9 @@ final class ScheduledWakeController: ObservableObject {
             "eligible": eligible,
             "nextFire": nextFire.map { $0.timeIntervalSince1970 } ?? NSNull(),
             "lastWakeAt": lastWakeAt.map { $0.timeIntervalSince1970 } ?? NSNull(),
+            "lastWakeReason": lastWakeReason ?? "",
+            "exitAfterTasks": CommandLine.arguments.contains("--exit-after-tasks"),
+            "pendingWakeRequest": FileManager.default.fileExists(atPath: wakeRequestURL.path),
             "lastError": lastError ?? "",
             "agentLoaded": agentLoaded,
             "plistPath": plistURL.path,

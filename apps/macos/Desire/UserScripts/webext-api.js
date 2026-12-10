@@ -306,6 +306,21 @@
             });
             return makePort(name, portId);
         },
+        // native messaging（v0.9.14）：4 字节长度前缀帧由宿主持有；
+        // 未声明 nativeMessaging 权限的扩展在宿主侧被拒绝。
+        sendNativeMessage: function(application, msg) {
+            return rpc("native", "sendMessage",
+                       [application || "", msg === undefined ? null : msg]);
+        },
+        connectNative: function(application) {
+            var portId = "port-" + Date.now().toString(36) + "-" + (++seq);
+            var port = makePort(application || "", portId);
+            rpc("native", "connect", [portId, application || ""]).catch(function() {
+                // 让插件在同一个 tick 里先挂上 onDisconnect 监听。
+                setTimeout(function() { port._fireDisconnect(); }, 0);
+            });
+            return port;
+        },
         onConnect: {
             addListener: function(cb) {
                 window.webkit.messageHandlers.desireExt.postMessage({

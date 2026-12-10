@@ -148,6 +148,10 @@ private struct WebAppWebView: NSViewRepresentable {
         config.defaultWebpagePreferences = prefs
         config.mediaTypesRequiringUserActionForPlayback = []
         config.preferences.javaScriptCanOpenWindowsAutomatically = true
+        // 页面通知（v0.9.14 ①-3）：App Mode 与主 WebView 共用同一桥/站点权限；
+        // web-notifications.js 已随 builtinScripts 注入，这里补宿主 handler。
+        config.userContentController.add(WebNotificationBridge.shared,
+                                         contentWorld: .page, name: "desireNotify")
         AppState.live?.contentBlocker.apply(to: config)
         for script in UserScriptLoader.builtinScripts() {
             config.userContentController.addUserScript(script)

@@ -19,6 +19,7 @@ BASE = "http://127.0.0.1:8799"
 body = b"r" * (8 * 1024 * 1024)
 expected = hashlib.sha256(body).hexdigest()
 checks = []
+range_starts = []
 
 
 def call(path, payload=None, timeout=30):
@@ -51,10 +52,14 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             first, _, last = range_header[6:].partition("-")
             start = int(first)
             end = min(int(last), end) if last else end
+            range_starts.append(start)
         chunk = body[start:end + 1]
         self.send_response(206 if range_header else 200)
         if range_header:
             self.send_header("Content-Range", f"bytes {start}-{end}/{len(body)}")
+        self.send_header("ETag", '"v0913-download-e2e"')
+        self.send_header("Last-Modified", "Wed, 01 Jan 2025 00:00:00 GMT")
+        self.send_header("Accept-Ranges", "bytes")
         self.send_header("Content-Length", str(len(chunk)))
         self.end_headers()
         for offset in range(0, len(chunk), 16384):
@@ -128,6 +133,8 @@ def main():
         ok("文件完整", target.is_file() and target.stat().st_size == len(body)
            and hashlib.sha256(target.read_bytes()).hexdigest() == expected,
            {"path": str(target), "size": target.stat().st_size if target.exists() else 0})
+        ok("重启后从中途续传（Range 起点 > 0）",
+           any(start > 0 for start in range_starts), range_starts[:8])
     finally:
         server.shutdown()
     failed = [name for name, value in checks if not value]

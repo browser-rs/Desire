@@ -504,7 +504,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ScheduledWakeController.shared.applicationDidLaunch()
         ResidentJobCoordinator.shared.applicationDidLaunch()
         if CommandLine.arguments.contains("--wake-due") {
-            ScheduledWakeController.shared.runDueNow()
+            ScheduledWakeController.shared.runDueNow(reason: "launchd")
         }
         // 主线程健康监测 + 全局 ObjC 异常探针（v0.8.49 批 2）。
         RuntimeHealthMonitor.shared.start()
@@ -602,7 +602,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         AppPrefs.defaults.set(true, forKey: "app.cleanExit")
         LaunchHealthStore.shared.noteCleanExit()
-        DownloadStore.live?.flushActiveHistory()
+        DownloadStore.live?.prepareForTermination()
+        NativeMessagingHostStore.shared.shutdownAll()
         ResidentJobCoordinator.shared.handoffAtQuit()
         ScheduledWakeController.shared.refresh()
         // **模态 sheet 会阻塞 AppKit 终止**（日志 "App termination blocked by

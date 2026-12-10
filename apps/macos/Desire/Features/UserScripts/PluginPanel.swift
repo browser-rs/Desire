@@ -169,7 +169,7 @@ struct PluginPanel: View {
         panel.canChooseFiles = true
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
-        panel.message = String(localized: "Choose a .msex package or a Safari extension (.safariextension folder / zip / crx / xpi)")
+        panel.message = String(localized: "Choose a .msex package or an extension package containing manifest.json (folder / zip / crx / xpi)")
         // 非阻塞（PERF-6）：runModal 冻结整个 app（Agent 回合/远程全停）。
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }

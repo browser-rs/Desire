@@ -81,6 +81,8 @@ struct PluginCatalogSheet: View {
             optional: entry.optionalPermissions ?? [])
         let summary = PluginPackageCore.summarize(permissions)
         let installed = catalog.isInstalled(entry, in: store)
+        let existing = store.plugins.first { $0.name == entry.name }
+        let canUpdate = existing != nil && existing?.version != entry.version
         let installing = installingID == entry.id
         return HStack(alignment: .top, spacing: 10) {
             Image(systemName: "puzzlepiece.extension")
@@ -127,10 +129,13 @@ struct PluginCatalogSheet: View {
             } else if installing {
                 ProgressView().controlSize(.small)
             } else {
-                Button("Install") {
+                Button(canUpdate ? "Update" : "Install") {
                     install(entry)
                 }
                 .buttonStyle(.bordered)
+                .help(canUpdate
+                      ? String(localized: "Replace the installed version with \(entry.version).")
+                      : String(localized: "Install this extension."))
             }
         }
         .padding(.vertical, 4)

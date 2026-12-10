@@ -2,17 +2,17 @@
 """钓鱼防护（Safe Browsing，v0.8.92 件 5）E2E：决策稿 §6 的验收口径，全部走桥、不依赖网络。
 
 覆盖：
-  1) 默认关闭：`/diag/health` 的 `safeBrowsing == "off"`；没填 app key 就没有名单源；
-     关闭时名单在也不拦；打开但没名单时未就绪原因写明缺 key；
+  1) 默认开启：`/diag/health` 的 `safeBrowsing == "ready"`；没填 app key 时
+     只用随包本地高置信规则（仿冒品牌登录页）；
   2) 注入 fixture 名单 → ready；名单内的注册域及其子域被判警告，未列出的、
      后缀伪装的、非 http(s)、IP 字面量、本地主机一律放行；
   3) 真实导航到名单内主机：在决策点被取消（页面地址不变、不进入加载态）并挂上警告；
   4) "继续访问" = 7 天白名单 → 同一地址放行；"移除"后恢复拦截；
-  5) 名单 8 天未更新 → stale 且不拦；清掉名单 → notReady 且不拦；
-  6) 再关闭 → off。
+  5) 名单 8 天未更新 → stale 且不用名单拦截（本地规则仍生效）；清掉名单 → ready；
+  6) 关闭 → off，名单在也不拦。
 
 前置：**封闭实例**（开关与白名单写的是隔离偏好域）；名单源只有 PhishTank、要用户自己的
-app key——没填 key 就没有任何源，全程不发网络请求。
+app key——没填 key 就没有任何远端源，全程不发网络请求。
 第 3 段需要浏览器端点：不抢前台，按后台实例直接试（`--no-activate` 即可）；显示器休眠 /
 会话锁定时该段跳过——这不是产品失败，解锁后复测。
 用法：python3 tests/safebrowsing-e2e.py    （或 bash tests/run-targeted.sh --no-activate safebrowsing）
@@ -60,25 +60,45 @@ def main() -> int:
         print("✗ 需要封闭实例（--data-dir）：本脚本会改钓鱼防护的偏好")
         return 2
 
-    # ── 1. 默认关闭 ──
+    # ── 1. 默认开启 + 本地规则 ──
     health = call("GET", "/diag/health")
-    ok("默认关闭：/diag/health safeBrowsing == off", health.get("safeBrowsing") == "off", health.get("safeBrowsing"))
-    ok("默认关闭：enabled == false", call("GET", "/safebrowsing").get("enabled") is False)
-    # 名单源只有 PhishTank 且要用户自己的 app key：没填 key 就没有源、不会联网。
+    ok("默认开启：/diag/health safeBrowsing == ready", health.get("safeBrowsing") == "ready",
+       health.get("safeBrowsing"))
     base = call("GET", "/safebrowsing")
-    ok("没填 app key → 没有名单源", base.get("phishTankEnabled") is False and not base.get("sources"),
-       base.get("sources"))
-    sb("fixture", domains=[BAD])
-    ok("关闭时名单在也不拦", verdict(f"https://{BAD}/") == "allow")
-    ok("关闭时 /diag/health 仍是 off", call("GET", "/diag/health").get("safeBrowsing") == "off")
+    ok("默认开启：enabled == true", base.get("enabled") is True)
+    ok("默认开启：本地规则生效", base.get("localRules") is True)
+    # 名单源只有 PhishTank 且要用户自己的 app key：没填 key 就没有远端源、不会联网。
+    ok("没填 app key → 没有远端名单源", base.get("phishTankEnabled") is False, base.get("sources"))
+    deadline = time.time() + 20
+    while time.time() < deadline:
+        base = call("GET", "/safebrowsing")
+        if base.get("resolverReady"):
+            break
+        time.sleep(0.25)
+    ok("随包 Public Suffix List 解析完成（默认开启后）", base.get("resolverReady") is True)
+    local = sb("check", url="https://appleid-verify.com/signin")
+    ok("本地规则：品牌仿冒登录页 → 警告", local.get("verdict") == "warn", local.get("verdict"))
+    ok("本地规则：来源写明 Local rules", local.get("matchedSource") == "Local rules",
+       local.get("matchedSource"))
+    ok("本地规则：官方域子域放行", verdict("https://accounts.google.com/") == "allow")
+    ok("本地规则：只是含品牌词 → 放行", verdict("https://myapple.com/") == "allow")
+    ok("未注入名单时 fixture 域不拦", verdict(f"https://{BAD}/") == "allow")
 
-    # ── 2. 打开 → 注入名单 → 判定 ──
+    # 关闭后连本地规则也不拦。
+    sb("fixture", domains=[BAD])
+    ok("关闭前：名单内域名 → 警告", verdict(f"https://{BAD}/") == "warn")
+    s = sb("disable")
+    ok("关闭 → off", s.get("health") == "off", s.get("health"))
+    ok("关闭时名单在也不拦", verdict(f"https://{BAD}/") == "allow")
+    ok("关闭时本地规则也不拦", verdict("https://appleid-verify.com/") == "allow")
+    ok("关闭时 /diag/health → off", call("GET", "/diag/health").get("safeBrowsing") == "off")
+
+    # ── 2. 重新打开 → 注入名单 → 判定 ──
     sb("clearFixture")
     s = sb("enable")
-    ok("打开后没有名单源 → notReady", s.get("enabled") is True and s.get("health") == "notReady", s.get("health"))
-    ok("未就绪原因写明还缺 app key", "app key" in (s.get("stateDetail") or ""), s.get("stateDetail"))
-    ok("/diag/health → notReady", call("GET", "/diag/health").get("safeBrowsing") == "notReady")
-    ok("名单缺失 → 不拦", verdict(f"https://{BAD}/") == "allow")
+    ok("重新打开且没有远端名单 → ready（本地规则）",
+       s.get("enabled") is True and s.get("health") == "ready", s.get("health"))
+    ok("/diag/health → ready", call("GET", "/diag/health").get("safeBrowsing") == "ready")
 
     sb("fixture", domains=[BAD])
     deadline = time.time() + 20
@@ -87,7 +107,6 @@ def main() -> int:
         if s.get("resolverReady"):
             break
         time.sleep(0.25)
-    ok("随包 Public Suffix List 解析完成", s.get("resolverReady") is True)
     ok("注入名单后 ready", s.get("health") == "ready", s.get("health"))
     ok("/diag/health → ready", call("GET", "/diag/health").get("safeBrowsing") == "ready")
 
@@ -153,7 +172,7 @@ def main() -> int:
     ok("/diag/health → stale", call("GET", "/diag/health").get("safeBrowsing") == "stale")
     ok("名单过期 → 不拦", verdict(f"https://{BAD}/") == "allow")
     s = sb("clearFixture")
-    ok("清掉名单 → notReady", s.get("health") == "notReady", s.get("health"))
+    ok("清掉名单 → ready（只剩本地规则）", s.get("health") == "ready", s.get("health"))
 
     # ── 6. 再关闭 ──
     sb("fixture", domains=[BAD])

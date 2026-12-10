@@ -61,7 +61,11 @@ nonisolated enum WakeScheduleCore {
     }
 
     /// LaunchAgent plist（PropertyListSerialization，转义由系统处理）。
+    ///
+    /// `requestPath` 非 nil 时先由 `/bin/sh` 落一个 `wake-request` 文件再
+    /// `open`：已有前台实例会轮询并消费它，避免 `open --args` 被静默忽略。
     static func plist(bundlePath: String, fireAt: Date,
+                      requestPath: String? = nil,
                       calendar: Calendar = .current) -> Data? {
         guard isEligibleBundlePath(bundlePath) else { return nil }
         // Calendar 精确到分钟；秒归零。
@@ -73,17 +77,33 @@ nonisolated enum WakeScheduleCore {
         if let d = comps.day { interval["Day"] = d }
         if let h = comps.hour { interval["Hour"] = h }
         if let mi = comps.minute { interval["Minute"] = mi }
+        let arguments: [String]
+        if let requestPath {
+            let directory = (requestPath as NSString).deletingLastPathComponent
+            let script = "/bin/mkdir -p \(shellQuoted(directory))"
+                + " && /usr/bin/touch \(shellQuoted(requestPath))"
+                + " && /usr/bin/open -gj -a \(shellQuoted(bundlePath))"
+                + " --args --background --wake-due --exit-after-tasks"
+            arguments = ["/bin/sh", "-c", script]
+        } else {
+            arguments = ["/usr/bin/open", "-gj", "-a", bundlePath,
+                         "--args", "--background", "--wake-due",
+                         "--exit-after-tasks"]
+        }
         let payload: [String: Any] = [
             "Label": label,
-            "ProgramArguments": ["/usr/bin/open", "-gj", "-a", bundlePath,
-                                 "--args", "--background", "--wake-due",
-                                 "--exit-after-tasks"],
+            "ProgramArguments": arguments,
             "StartCalendarInterval": interval,
             "RunAtLoad": false,
             "ProcessType": "Background",
         ]
         return try? PropertyListSerialization.data(
             fromPropertyList: payload, format: .xml, options: 0)
+    }
+
+    /// sh 单引号参数：路径可能含空格（用户主目录不是我们能假设的）。
+    static func shellQuoted(_ value: String) -> String {
+        "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
     /// 把 fireAt 向上取整到下一分钟（launchd 的日历精度）。

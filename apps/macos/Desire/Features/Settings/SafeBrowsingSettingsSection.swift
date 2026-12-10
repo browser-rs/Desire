@@ -19,7 +19,7 @@ struct SafeBrowsingSettingsSection: View {
                         systemImage: "exclamationmark.shield",
                         isOn: $store.enabled
                     )
-                    Text("打开后，Desire 会定期（每 24 小时）用下面的 app key 从 PhishTank 下载已知的钓鱼站点名单，并在你打开这些站点之前显示警告页。名单只在本机匹配——浏览时不向任何一方发送你访问的网址。名单超过 7 天没更新时自动停止拦截。")
+                    Text("内置高置信规则默认开启：明显仿冒品牌登录页的地址会在打开前警告（例如把官方域名嵌进别人的注册域）。填入 app key 后，Desire 还会每 24 小时从 PhishTank 下载已知钓鱼站点名单；名单只在本机匹配——浏览时不向任何一方发送你访问的网址，名单超过 7 天没更新时自动停止用该名单拦截。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -35,7 +35,7 @@ struct SafeBrowsingSettingsSection: View {
                             .foregroundStyle(.secondary)
                         Text("PhishTank app key")
                         Spacer()
-                        TextField("留空 = 未就绪，不拦任何站", text: $store.phishTankKey)
+                        TextField("留空 = 只用内置规则", text: $store.phishTankKey)
                             .textFieldStyle(.roundedBorder)
                             .frame(width: 220)
                             .font(.callout)
@@ -100,6 +100,9 @@ struct SafeBrowsingSettingsSection: View {
         case .notReady(let reason):
             return "未就绪：\(reason)（名单缺失时不拦任何站）"
         case .ready(let date):
+            if store.enabledSources.isEmpty {
+                return "已保护 · 内置高置信规则（未填 PhishTank key，只用本地规则）"
+            }
             let count = store.enabledSources.reduce(0) { $0 + (store.snapshots[$1.rawValue]?.domains.count ?? 0) }
             return "已保护 · \(count) 个域名 · 名单更新于 \(date.formatted(date: .abbreviated, time: .shortened))"
         case .stale(let date):

@@ -17,6 +17,10 @@ struct SafeBrowsingWarningView: View {
         warning.source.components(separatedBy: " + ").compactMap { SafeBrowsingStore.Source.named($0) }
     }
 
+    private var isLocalRule: Bool {
+        warning.source == SafeBrowsingLocalRules.sourceName
+    }
+
     var body: some View {
         VStack(spacing: 16) {
             Image(systemName: "exclamationmark.shield.fill")
@@ -26,7 +30,9 @@ struct SafeBrowsingWarningView: View {
             Text("该站点疑似钓鱼")
                 .font(.title2)
 
-            Text("Desire 阻止了这次访问：这个站点出现在钓鱼名单中（来源：\(warning.source)，名单更新于 \(warning.listUpdated.formatted(date: .abbreviated, time: .shortened))）。在输入账号、密码或付款信息之前请三思——如果你确定这是误判，可以继续访问。")
+            Text(isLocalRule
+                 ? "Desire 阻止了这次访问：这个地址与常见品牌的登录页高度相似，但它的注册域名不属于该品牌（本地高置信规则）。在输入账号、密码或付款信息之前请三思——如果你确定这是误判，可以继续访问。"
+                 : "Desire 阻止了这次访问：这个站点出现在钓鱼名单中（来源：\(warning.source)，名单更新于 \(warning.listUpdated.formatted(date: .abbreviated, time: .shortened))）。在输入账号、密码或付款信息之前请三思——如果你确定这是误判，可以继续访问。")
                 .font(.body)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -58,7 +64,9 @@ struct SafeBrowsingWarningView: View {
                 }
             }
 
-            Text("名单由 PhishTank 社区维护，免费使用、允许商业项目接入，可能有误判或滞后。可以在设置 → 隐私里关闭钓鱼防护。")
+            Text(isLocalRule
+                 ? "本地规则随 Desire 更新，只拦非常明确的品牌仿冒，可能仍有误判。可以在设置 → 隐私里关闭钓鱼防护。"
+                 : "名单由 PhishTank 社区维护，免费使用、允许商业项目接入，可能有误判或滞后。可以在设置 → 隐私里关闭钓鱼防护。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

@@ -9382,6 +9382,24 @@ func testWakeScheduleCore() {
     check("唤醒：非正式路径不生成 plist",
           WakeScheduleCore.plist(bundlePath: "/tmp/Desire.app", fireAt: nine,
                                  calendar: calendar) == nil)
+    if let data = WakeScheduleCore.plist(
+        bundlePath: "/Applications/Desire App.app", fireAt: nine,
+        requestPath: "/Users/me/Library/Application Support/Desire/wake-request",
+        calendar: calendar),
+       let dict = try? PropertyListSerialization.propertyList(
+           from: data, options: [], format: nil) as? [String: Any],
+       let args = dict["ProgramArguments"] as? [String], let script = args.last {
+        check("唤醒：先落 wake-request 再 open",
+              args.first == "/bin/sh" && script.contains("touch")
+                && script.contains("wake-request") && script.contains("--wake-due")
+                && script.contains("--exit-after-tasks"))
+        check("唤醒：路径含空格也要安全引用",
+              script.contains("'/Applications/Desire App.app'"))
+    } else {
+        check("唤醒：先落 wake-request 再 open", false)
+    }
+    eq("唤醒：shell 单引号转义", WakeScheduleCore.shellQuoted("a'b"),
+       "'a'\\''b'")
 }
 
 func testProfileTargetCore() {
@@ -20811,6 +20829,21 @@ do {
     guard case .warn(let multi) = both else { check("判定：多源同时命中", false); throw NSError(domain: "verdict", code: 2) }
     // 来源名按字典序列出（大写在小写前），与名单传入顺序无关。
     eq("判定：多源命中时来源都写上", multi.source, "PhishTank + fixture")
+
+    // 本地高置信规则（v0.9.14）：品牌 + 动作标签 / 官方域名嵌进别家注册域。
+    func localBrand(_ host: String) -> String? {
+        SafeBrowsingLocalRules.matchedBrand(
+            host: host, registeredDomain: resolver.registeredDomain(of: host))
+    }
+    eq("本地规则：品牌+验证标签", localBrand("appleid-verify.com"), "apple")
+    eq("本地规则：品牌+登录标签", localBrand("paypal-secure-login.com"), "paypal")
+    eq("本地规则：官方域名嵌在别家域名里", localBrand("paypal.com.security-check.cn"), "paypal")
+    eq("本地规则：官方域子域放行", localBrand("accounts.google.com"), nil)
+    eq("本地规则：官方域本身放行", localBrand("www.microsoft.com"), nil)
+    eq("本地规则：只是含品牌词 → 放行", localBrand("myapple.com"), nil)
+    eq("本地规则：品牌是别站子域 → 放行", localBrand("apple.stackexchange.com"), nil)
+    eq("本地规则：无关域 → 放行", localBrand("example.com"), nil)
+    eq("本地规则：来源名", SafeBrowsingLocalRules.sourceName, "Local rules")
     eq("判定：7 天过期常量", SafeBrowsingPolicy.staleAfter, 7 * 86400)
     eq("判定：24 小时更新间隔常量", SafeBrowsingPolicy.updateInterval, 24 * 3600)
 }
@@ -22757,6 +22790,12 @@ func testNativeMessagingCore() {
     let manifest = NativeMessagingCore.HostManifest(
         name: "host", description: nil, path: "/tmp/host",
         type: "stdio", allowedOrigins: ["chrome-extension://\(id.uuidString.lowercased())/"])
+    check("native：host 名合法",
+          NativeMessagingCore.validHostName("com.desire.echo")
+          && NativeMessagingCore.validHostName("echo_host-1")
+          && !NativeMessagingCore.validHostName("../echo")
+          && !NativeMessagingCore.validHostName(".hidden")
+          && !NativeMessagingCore.validHostName("bad name"))
     check("native：允许列表", NativeMessagingCore.hostAllows(manifest: manifest, extensionID: id))
     check("native：别的扩展拒绝",
           !NativeMessagingCore.hostAllows(manifest: manifest, extensionID: UUID()))

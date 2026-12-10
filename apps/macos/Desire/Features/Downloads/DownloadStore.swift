@@ -38,7 +38,14 @@ class DownloadStore: ObservableObject {
         return dir
     }
     private static func resumeFile(_ id: UUID) -> URL {
-        resumeDirectory.appendingPathComponent("\(id.uuidString).resume")
+        resumeFileURL(id)
+    }
+    /// nonisolated：退出时 resumeData 由 URLSession 回调线程直接落盘，
+    /// 不能再 hop 回主线程（主线程正等在 DispatchGroup 上）。
+    nonisolated private static func resumeFileURL(_ id: UUID) -> URL {
+        let dir = StorageRoot.directory.appendingPathComponent("download-resume", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("\(id.uuidString).resume")
     }
     /// Rust 引擎的临时下载路径（跨重启稳定，续传依赖它）。
     private static func rustTempPath(_ id: UUID) -> URL {
@@ -362,6 +369,31 @@ class DownloadStore: ObservableObject {
     func flushActiveHistory() {
         lastActiveHistorySave = Date()
         saveHistory()
+    }
+
+    /// 退出前为 URLSession 在跑行补一份 resumeData（v0.9.14 ①-2）。
+    /// 崩溃无法保证，但正常退出/桥退出能带偏移续传；最多等 2 秒，
+    /// 服务器不给 resumeData 时下次启动走 Range/从头（`DownloadBoundaryCore`）。
+    func prepareForTermination() {
+        let group = DispatchGroup()
+        for item in downloads where item.state == .inProgress
+            && !item.isPaused && !item.isPrivate
+            && item.engine == .some(.directHTTP) {
+            guard let task = activeTasks[item.id] else { continue }
+            let id = item.id
+            let file = Self.resumeFileURL(id)
+            group.enter()
+            task.cancel(byProducingResumeData: { data in
+                if let data, !data.isEmpty {
+                    try? data.write(to: file, options: .atomic)
+                } else {
+                    try? FileManager.default.removeItem(at: file)
+                }
+                group.leave()
+            })
+        }
+        _ = group.wait(timeout: .now() + 2)
+        flushActiveHistory()
     }
 
     func pause(id: UUID) {

@@ -932,6 +932,13 @@ private struct DownloadRow: View {
                     Text("·").foregroundStyle(.tertiary)
                     Text(formatTimeRemaining(remaining)).foregroundStyle(.secondary).monospacedDigit()
                 }
+                if let engine = item.engine {
+                    Text("·").foregroundStyle(.tertiary)
+                    Text(engine == .webKit
+                         ? String(localized: "No resume after restart")
+                         : String(localized: "Resumes after restart"))
+                        .foregroundStyle(.secondary)
+                }
             }
             .font(.system(size: 11))
         case .failed:

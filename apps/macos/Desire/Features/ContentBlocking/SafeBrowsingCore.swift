@@ -215,6 +215,90 @@ nonisolated enum SafeBrowsingVerdict: Sendable, Equatable {
     case warn(PhishingWarning)
 }
 
+/// 随包的本地高置信规则（v0.9.14 ①-3）。
+///
+/// 不冒充信誉库：只拦两类非常明确的仿冒——品牌域名被嵌进别人的注册域
+/// （`paypal.com.evil.cn`），以及“品牌 + login/verify/secure…”连字符标签落在
+/// 非品牌注册域（`appleid-verify.com`）。官方注册域及其子域永远放行。
+nonisolated enum SafeBrowsingLocalRules {
+    static let sourceName = "Local rules"
+
+    /// 品牌 → 官方注册域。只放常用、仿冒价值高的品牌。
+    private static let brands: [String: Set<String>] = [
+        "apple": ["apple.com", "icloud.com"],
+        "icloud": ["icloud.com", "apple.com"],
+        "paypal": ["paypal.com"],
+        "microsoft": ["microsoft.com", "live.com", "outlook.com", "office.com"],
+        "google": ["google.com", "gmail.com"],
+        "amazon": ["amazon.com", "amazon.co.uk", "amazon.de", "amazon.co.jp"],
+        "netflix": ["netflix.com"],
+        "facebook": ["facebook.com"],
+        "instagram": ["instagram.com"],
+        "whatsapp": ["whatsapp.com"],
+        "binance": ["binance.com"],
+        "coinbase": ["coinbase.com"],
+        "chase": ["chase.com"],
+        "wellsfargo": ["wellsfargo.com"],
+        "bankofamerica": ["bankofamerica.com"],
+        "dhl": ["dhl.com"],
+        "fedex": ["fedex.com"],
+        "ups": ["ups.com"],
+        "usps": ["usps.com"],
+        "steam": ["steampowered.com", "steamcommunity.com"],
+        "epicgames": ["epicgames.com"],
+    ]
+
+    private static let triggers: Set<String> = [
+        "login", "signin", "verify", "verification", "secure", "security",
+        "account", "billing", "payment", "update", "confirm", "unlock",
+    ]
+
+    private static var officialDomains: Set<String> {
+        Set(brands.values.flatMap { $0 })
+    }
+
+    /// 命中返回品牌名（诊断/测试用），否则 nil。
+    static func matchedBrand(host rawHost: String, registeredDomain: String?) -> String? {
+        var host = rawHost.lowercased()
+        while host.hasSuffix(".") { host.removeLast() }
+        guard !host.isEmpty, !host.contains(":"),
+              let registered = registeredDomain?.lowercased(),
+              !registered.isEmpty else { return nil }
+        // 官方域及其子域不碰。
+        for official in officialDomains
+        where registered == official || host == official || host.hasSuffix("." + official) {
+            return nil
+        }
+        let labels = host.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
+        // 官方域名原样出现在非尾部（`paypal.com.evil.cn`）。
+        for (brand, domains) in brands {
+            for official in domains {
+                let parts = official.split(separator: ".").map(String.init)
+                guard parts.count <= labels.count else { continue }
+                for start in 0...(labels.count - parts.count) {
+                    guard Array(labels[start..<(start + parts.count)]) == parts else { continue }
+                    if start + parts.count < labels.count { return brand }
+                }
+            }
+        }
+        // 连字符标签：品牌 token + 敏感动作 token。
+        for label in labels {
+            let tokens = label.split(whereSeparator: { $0 == "-" || $0 == "_" }).map(String.init)
+            guard tokens.count >= 2 else { continue }
+            guard tokens.contains(where: { triggers.contains($0) }) else { continue }
+            for (brand, _) in brands {
+                if tokens.contains(where: { token in
+                    token == brand || token == brand + "id"
+                        || (token.hasPrefix(brand) && token.count <= brand.count + 4)
+                }) {
+                    return brand
+                }
+            }
+        }
+        return nil
+    }
+}
+
 /// 导航判定（决策稿 §4 / §5）：关闭、名单缺失、名单超过 7 天未更新 → 一律放行；
 /// 只看 http(s)、IP 字面量与非注册域主机放行；白名单放行。
 nonisolated enum SafeBrowsingPolicy {

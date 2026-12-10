@@ -125,7 +125,8 @@ final class SafeBrowsingStore: ObservableObject {
 
     init() {
         let defaults = AppPrefs.defaults
-        enabled = defaults.object(forKey: Self.enabledKey) as? Bool ?? false
+        // v0.9.14：内置高置信规则默认开；显式关过的用户保持关闭。
+        enabled = defaults.object(forKey: Self.enabledKey) as? Bool ?? true
         phishTankKey = defaults.string(forKey: Self.phishTankKeyKey) ?? ""
         whitelist = SafeBrowsingWhitelist()
         if let data = defaults.data(forKey: Self.whitelistKey),
@@ -173,11 +174,15 @@ final class SafeBrowsingStore: ObservableObject {
         if isUpdating { return .notReady("正在下载名单…") }
         let active = activeSnapshots(now: now)
         if active.isEmpty {
-            // 有过名单、但都超过 7 天：显示"已过期"并停止拦截。
+            // 有过名单、但都超过 7 天：显示"已过期"并停止用名单拦截。
             let known = candidateKeys.compactMap { snapshots[$0] }
                 .filter { !$0.domains.isEmpty && $0.updatedAt != .distantPast }
-            if let newest = known.map(\.updatedAt).max() { return .stale(newest) }
-            if enabledSources.isEmpty { return .notReady("尚未填写 PhishTank app key") }
+            if let newest = known.map(\.updatedAt).max(),
+               !enabledSources.isEmpty || snapshots[Self.fixtureKey] != nil {
+                return .stale(newest)
+            }
+            // 没有名单源 = 只用随包本地规则，仍算已保护。
+            if enabledSources.isEmpty { return .ready(now) }
             let errors = enabledSources.compactMap { snapshots[$0.rawValue]?.error }
             if !errors.isEmpty { return .notReady(errors.joined(separator: "；")) }
             return .notReady("尚未下载名单")
@@ -198,7 +203,18 @@ final class SafeBrowsingStore: ObservableObject {
     /// 导航决策点调用（主线程、同步）。关闭或 PSL 尚未就绪 → 立即放行。
     func verdict(for url: URL) -> SafeBrowsingVerdict {
         guard enabled, let resolver else { return .allow }
+        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = url.host,
+              let domain = resolver.registeredDomain(of: host) else { return .allow }
         let now = Date()
+        guard !whitelist.allows(domain, now: now) else { return .allow }
+        // 本地规则不依赖名单新鲜度：默认开、无 key 也能拦明显仿冒。
+        if SafeBrowsingLocalRules.matchedBrand(host: host, registeredDomain: domain) != nil {
+            return .warn(PhishingWarning(
+                url: url, domain: domain,
+                source: SafeBrowsingLocalRules.sourceName,
+                listUpdated: .distantPast))
+        }
         let active = activeSnapshots(now: now)
         let lists = active.map { key, snapshot in
             (key == Self.fixtureKey ? "fixture" : Source(rawValue: key)?.name ?? key, snapshot.domains)
@@ -320,6 +336,7 @@ final class SafeBrowsingStore: ObservableObject {
             "health": healthState,
             "isUpdating": isUpdating,
             "resolverReady": resolver != nil,
+            "localRules": true,
             "phishTankEnabled": !trimmedKey.isEmpty,
             "sources": sources,
             "whitelist": Dictionary(uniqueKeysWithValues:

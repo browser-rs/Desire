@@ -164,6 +164,7 @@ final class PluginBackgroundRuntime: NSObject {
         guard let host = hosts.removeValue(forKey: id) else { return }
         host.coordinator.teardown()
         closePorts(pluginID: id)
+        NativeMessagingHostStore.shared.disconnectAll(pluginID: id)
         backgroundEventListeners.removeValue(forKey: id)
         PluginContextMenuStore.shared.removeAll(pluginID: id)
         Log.userScripts.info("plugin background stopped: \(id.uuidString.prefix(8), privacy: .public)")
@@ -677,6 +678,9 @@ final class PluginBackgroundRuntime: NSObject {
             return permissions.contains("bookmarks")
         case "downloads":
             return permissions.contains("downloads")
+        case "native":
+            // nativeMessaging 必须是显式声明；旧安装包（nil）同样拒绝。
+            return permissions.contains("nativeMessaging")
         default:
             return true
         }
@@ -879,6 +883,33 @@ final class PluginBackgroundRuntime: NSObject {
                  "bytes": d.downloadedBytes] as [String: Any]
             } ?? []
             reply(rows, nil)
+        case ("native", "sendMessage"):
+            guard args.count >= 2, let hostName = args[0] as? String else {
+                reply(nil, "sendNativeMessage requires (application, message)")
+                return
+            }
+            NativeMessagingHostStore.shared.sendNativeMessage(
+                hostName: hostName, pluginID: pluginID,
+                message: args[1]) { payload, error in
+                reply(payload, error)
+            }
+        case ("native", "connect"):
+            guard args.count >= 2, let portId = args[0] as? String,
+                  let hostName = args[1] as? String else {
+                reply(nil, "connectNative requires (portId, application)")
+                return
+            }
+            guard let sourceWebView else {
+                reply(nil, "no webview")
+                return
+            }
+            if let error = NativeMessagingHostStore.shared.connect(
+                portId: portId, hostName: hostName, pluginID: pluginID,
+                webView: sourceWebView) {
+                reply(nil, error)
+            } else {
+                reply([:], nil)
+            }
         case ("port", "connect"):
             // background/popup 页发起（对端内容脚本尚未连接，仅登记）。
             if args.count >= 2, let bgPortId = args[0] as? String, let bgWeb = sourceWebView {
@@ -891,13 +922,27 @@ final class PluginBackgroundRuntime: NSObject {
                 reply(nil, "port.postMessage requires portId")
                 return
             }
+            // nativeMessaging 的端口由 host 进程持有，不进 page↔background 路由表。
+            if NativeMessagingHostStore.shared.isNativePort(msgPortId) {
+                if let error = NativeMessagingHostStore.shared.post(
+                    portId: msgPortId, message: args.count > 1 ? args[1] : NSNull()) {
+                    reply(nil, error)
+                } else {
+                    reply([:], nil)
+                }
+                return
+            }
             PluginBackgroundRuntime.shared.portMessage(
                 portId: msgPortId, from: fromWeb,
                 payload: args.count > 1 ? args[1] : NSNull())
             reply([:], nil)
         case ("port", "disconnect"):
             if let msgPortId = args.first as? String, let fromWeb = sourceWebView {
-                PluginBackgroundRuntime.shared.closePort(portId: msgPortId, from: fromWeb)
+                if NativeMessagingHostStore.shared.isNativePort(msgPortId) {
+                    NativeMessagingHostStore.shared.disconnect(portId: msgPortId)
+                } else {
+                    PluginBackgroundRuntime.shared.closePort(portId: msgPortId, from: fromWeb)
+                }
             }
             reply([:], nil)
         case ("declarativeNetRequest", "updateRules"):

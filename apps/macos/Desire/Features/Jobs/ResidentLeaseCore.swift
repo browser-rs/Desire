@@ -28,7 +28,7 @@ nonisolated enum ResidentLeaseCore {
         case busy(ownerPID: Int32)
     }
 
-    static let defaultTimeout: TimeInterval = 30
+    static let defaultTimeout: TimeInterval = 60
     static let heartbeatInterval: TimeInterval = 5
 
     static func claim(existing: ResidentJobLease?,

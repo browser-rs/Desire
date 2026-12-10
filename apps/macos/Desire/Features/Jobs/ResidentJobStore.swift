@@ -1,4 +1,5 @@
 import Combine
+import Darwin
 import Foundation
 
 /// 常驻作业的本地台账（v0.9.13 ②-1/⑧-1）。
@@ -72,12 +73,13 @@ final class ResidentJobStore: ObservableObject {
 
     func updateCheckpoint(_ checkpoint: JobCheckpoint) {
         checkpoints[checkpoint.jobID.uuidString] = checkpoint
-        persistCheckpoints()
+        // N1：检查点必须在工具执行前/后立刻落盘，不能等 DiskStore 的 500ms 防抖。
+        persistCheckpointsNow()
     }
 
     func appendLedger(_ entry: SideEffectLedgerEntry) {
         ledger = SideEffectLedgerCore.append(entry, to: ledger)
-        DiskStore.save(ledger, key: Self.ledgerKey)
+        persistLedgerNow()
     }
 
     func reconciledLedgerAtLaunch() {
@@ -138,12 +140,15 @@ final class ResidentJobStore: ObservableObject {
 
     func claimLease(for jobID: UUID, now: Date = Date()) -> Bool {
         let key = jobID.uuidString
+        // N3：跨进程 O_EXCL 租约文件——两个实例同时 claim 时只有一个能建文件。
+        guard crossProcessClaim(jobID: jobID, now: now) else { return false }
         switch ResidentLeaseCore.claim(existing: leases[key], jobID: jobID,
                                        ownerPID: ownerPID, bootID: bootID,
                                        now: now) {
         case .acquired(let lease), .renewed(let lease):
             leases[key] = lease
             persistLeases()
+            writeLeaseFile(lease)
             return true
         case .busy:
             return false
@@ -153,13 +158,59 @@ final class ResidentJobStore: ObservableObject {
     func heartbeatLease(for jobID: UUID, now: Date = Date()) {
         let key = jobID.uuidString
         guard let lease = leases[key], lease.ownerPID == ownerPID else { return }
-        leases[key] = ResidentLeaseCore.heartbeat(lease, now: now)
+        let next = ResidentLeaseCore.heartbeat(lease, now: now)
+        leases[key] = next
         persistLeases()
+        writeLeaseFile(next)
     }
 
     func releaseLease(for jobID: UUID) {
         leases.removeValue(forKey: jobID.uuidString)
         persistLeases()
+        try? FileManager.default.removeItem(at: leaseFile(jobID))
+    }
+
+    private func leaseDirectory() -> URL {
+        DiskStore.directory.appendingPathComponent("residentLeases", isDirectory: true)
+    }
+
+    private func leaseFile(_ jobID: UUID) -> URL {
+        leaseDirectory().appendingPathComponent("\(jobID.uuidString).json")
+    }
+
+    /// 用 O_CREAT|O_EXCL 原子建租约文件；已存在且 stale 才删除重试。
+    private func crossProcessClaim(jobID: UUID, now: Date) -> Bool {
+        let fm = FileManager.default
+        try? fm.createDirectory(at: leaseDirectory(), withIntermediateDirectories: true)
+        let path = leaseFile(jobID).path
+        for _ in 0..<2 {
+            let fd = open(path, O_CREAT | O_EXCL | O_WRONLY, 0o644)
+            if fd >= 0 {
+                close(fd)
+                return true
+            }
+            guard errno == EEXIST,
+                  let data = try? Data(contentsOf: leaseFile(jobID)),
+                  let existing = try? JSONDecoder().decode(ResidentJobLease.self, from: data) else {
+                return false
+            }
+            if existing.ownerPID == ownerPID, existing.bootID == bootID {
+                return true
+            }
+            guard ResidentLeaseCore.isStale(existing, now: now, bootID: bootID, timeout: 60) else {
+                return false
+            }
+            try? fm.removeItem(at: leaseFile(jobID))
+        }
+        return false
+    }
+
+    private func writeLeaseFile(_ lease: ResidentJobLease) {
+        try? FileManager.default.createDirectory(
+            at: leaseDirectory(), withIntermediateDirectories: true)
+        if let data = try? JSONEncoder().encode(lease) {
+            try? data.write(to: leaseFile(lease.jobID), options: .atomic)
+        }
     }
 
     func ownsLease(for jobID: UUID) -> Bool {
@@ -172,6 +223,20 @@ final class ResidentJobStore: ObservableObject {
 
     private func persistCheckpoints() {
         DiskStore.save(checkpoints, key: Self.checkpointsKey)
+    }
+
+    private func persistCheckpointsNow() {
+        let url = DiskStore.directory.appendingPathComponent("\(Self.checkpointsKey).json")
+        if let data = try? JSONEncoder().encode(checkpoints) {
+            try? data.write(to: url, options: .atomic)
+        }
+    }
+
+    private func persistLedgerNow() {
+        let url = DiskStore.directory.appendingPathComponent("\(Self.ledgerKey).json")
+        if let data = try? JSONEncoder().encode(ledger) {
+            try? data.write(to: url, options: .atomic)
+        }
     }
 
     private func persistLeases() {

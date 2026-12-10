@@ -22304,7 +22304,7 @@ func testResidentLeaseCore() {
        .busy(ownerPID: 10))
     guard case .acquired(let stale) = ResidentLeaseCore.claim(
         existing: first, jobID: job, ownerPID: 12, bootID: "boot",
-        now: now.addingTimeInterval(31)) else {
+        now: now.addingTimeInterval(61)) else {
         check("租约：心跳超时可抢", false)
         return
     }
@@ -22319,9 +22319,9 @@ func testResidentLeaseCore() {
     let beat = ResidentLeaseCore.heartbeat(first, now: now.addingTimeInterval(7))
     check("租约：心跳更新", beat.heartbeatAt == now.addingTimeInterval(7)
           && beat.startedAt == first.startedAt)
-    check("租约：stale 判定", ResidentLeaseCore.isStale(first, now: now.addingTimeInterval(31),
+    check("租约：stale 判定", ResidentLeaseCore.isStale(first, now: now.addingTimeInterval(61),
                                                       bootID: "boot")
-          && !ResidentLeaseCore.isStale(first, now: now.addingTimeInterval(29), bootID: "boot"))
+          && !ResidentLeaseCore.isStale(first, now: now.addingTimeInterval(59), bootID: "boot"))
 }
 testResidentLeaseCore()
 

@@ -115,6 +115,14 @@ class AgentSessionStore: ObservableObject {
     /// When non-nil, the agent loop is paused waiting for the user to approve
     /// (or deny) a tool call. The UI renders `ToolApprovalBar` from this.
     /// See `docs/ARCHITECTURE.md` (AgentRuntime v2, roadmap L3 stage 2).
+    /// 逐工具执行观察（v0.9.13 N1）：常驻 runner 用它写检查点/副作用账本；
+    /// 普通会话为 nil，零开销。
+    enum ToolExecutionEvent {
+        case started(AgentToolCall, ToolRisk)
+        case finished(AgentToolCall, String)
+    }
+    var toolExecutionObserver: ((ToolExecutionEvent) -> Void)?
+
     @Published var pendingApproval: PendingToolApproval?
     /// 重启后恢复的**待批快照**（v0.8.80 批 3）：原 continuation 已随进程结束，
     /// 面板据此重新给允许/拒绝，再续跑被打断的回合。
@@ -1505,11 +1513,12 @@ class AgentSessionStore: ObservableObject {
     /// 为**已有**的那条未回答提问直接开一轮：不重复 append、不重复记历史 ——
     /// 重发会让同一问题在对话里出现两次，模型看到的上下文也乱。
     @discardableResult
-    func resumeLastPrompt() -> Bool {
+    func resumeLastPrompt(origin: TurnOrigin = .user) -> Bool {
         guard !isProcessing, !isCancelled,
               let last = messages.last, last.role == .user,
               let text = last.content?.trimmingCharacters(in: .whitespacesAndNewlines),
               !text.isEmpty else { return false }
+        currentTurnOrigin = origin
         isProcessing = true
         isCancelled = false
         refreshContextLabel()
@@ -1525,8 +1534,9 @@ class AgentSessionStore: ObservableObject {
     /// "[interrupted]"——P0-F 机制），不重复追加用户消息，直接重启循环，
     /// 模型看到中断标记后自行续做或重做缺失的工具。
     @discardableResult
-    func resumeInterruptedTurn() -> Bool {
+    func resumeInterruptedTurn(origin: TurnOrigin = .user) -> Bool {
         guard !isProcessing, hasInterruptedTurn else { return false }
+        currentTurnOrigin = origin
         hasInterruptedTurn = false
         // 工具级续跑：找出尾部那批 tool_calls 里还没有结果的调用。
         let pending = Self.computePendingToolCalls(from: messages)
@@ -3654,6 +3664,7 @@ class AgentSessionStore: ObservableObject {
                 }
 
                 currentAction = tc.function.name
+                toolExecutionObserver?(.started(tc, risk))
                 let startedAt = Date()
                 let result: String
                 if tc.function.name == "spawnSubagent" {
@@ -3665,6 +3676,7 @@ class AgentSessionStore: ObservableObject {
                         tc, in: activeWebView ?? WKWebView())
                 }
                 guard isCurrentTurn(turnID), !isCancelled, !Task.isCancelled else { return }
+                toolExecutionObserver?(.finished(tc, result))
                 if let purchaseIntent {
                     PurchaseStore.shared.record(
                         intent: purchaseIntent,
@@ -4062,8 +4074,11 @@ class AgentSessionStore: ObservableObject {
                     break
                 }
                 currentAction = "subagent · \(tc.function.name)"
+                let subagentRisk = effectiveRisk(for: tc)
+                toolExecutionObserver?(.started(tc, subagentRisk))
                 let target = webView ?? activeWebView ?? WKWebView()
                 let result = await toolProvider.execute(tc, in: target)
+                toolExecutionObserver?(.finished(tc, result))
                 // 与主循环同款脱敏：子代理被委托的任务（cat 配置/curl -v）可能
                 // 带出凭据——原文发模型后可被复述进中间轮。
                 let redacted = SecretRedactor.redact(result)
@@ -5429,7 +5444,7 @@ class AgentSessionStore: ObservableObject {
     /// 重启后处理待批快照（v0.8.80 批 3）：允许/拒绝后**续跑被打断的回合**——
     /// 快照决定只对第一次匹配的同工具调用生效（危险级不绕过）。副作用调用
     /// 不会静默重放：模型看到 "[interrupted]" 后自行决定是否重试。
-    func resolveRecoveredApproval(allow: Bool) {
+    func resolveRecoveredApproval(allow: Bool, origin: TurnOrigin = .user) {
         guard let record = recoveredApproval else { return }
         recoveredApproval = nil
         activeApprovalSnapshot = nil
@@ -5443,7 +5458,7 @@ class AgentSessionStore: ObservableObject {
             source: "recovered", host: record.siteHost)
         saveCurrentConversation()
         if hasInterruptedTurn {
-            _ = resumeInterruptedTurn()
+            _ = resumeInterruptedTurn(origin: origin)
         }
     }
 

@@ -30,6 +30,7 @@ final class BackgroundAgentRunner: ObservableObject {
         var approvalWatch: AnyCancellable?
         var approvalTimeoutTask: Task<Void, Never>?
         var timeoutTask: Task<Void, Never>?
+        var leaseTask: Task<Void, Never>?
         var continuation: CheckedContinuation<AgentSessionStore.TurnOutcome, Never>?
         private var settled = false
 
@@ -105,7 +106,11 @@ final class BackgroundAgentRunner: ObservableObject {
                                        phase: .running, updatedAt: Date())
         ResidentJobStore.shared.upsert(spec)
         ResidentJobStore.shared.updateCheckpoint(checkpoint)
-        _ = ResidentJobStore.shared.claimLease(for: jobID)
+        guard ResidentJobStore.shared.claimLease(for: jobID) else {
+            currentJobID = nil
+            isBusy = false
+            return Outcome(ok: false, error: "another Desire instance owns this job", jobID: jobID)
+        }
 
         let manager = TabManager(headless: true)
         manager.addTab(url: "about:blank")
@@ -120,6 +125,8 @@ final class BackgroundAgentRunner: ObservableObject {
         let run = Run(jobID: jobID, spec: spec, checkpoint: checkpoint,
                       session: session, manager: manager)
         runs[jobID] = run
+        installToolObserver(on: session, run: run)
+        startLeaseHeartbeat(run: run)
 
         run.approvalWatch = session.$pendingApproval.sink { [weak self] pending in
             Task { @MainActor [weak self] in
@@ -129,6 +136,7 @@ final class BackgroundAgentRunner: ObservableObject {
         run.timeoutTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(self?.wallClockTimeout ?? 600))
             guard !Task.isCancelled, let self, let run = self.runs[jobID] else { return }
+            guard run.checkpoint.phase != .needsApproval else { return }
             run.session.cancel()
             run.settle(AgentSessionStore.TurnOutcome(success: false,
                                    error: "background run timed out"))
@@ -170,7 +178,11 @@ final class BackgroundAgentRunner: ObservableObject {
         isBusy = true
         JobStore.shared.update(jobID, state: .running,
                                detail: "resuming after interruption")
-        _ = ResidentJobStore.shared.claimLease(for: jobID)
+        guard ResidentJobStore.shared.claimLease(for: jobID) else {
+            currentJobID = nil
+            isBusy = false
+            return Outcome(ok: false, error: "another Desire instance owns this job", jobID: jobID)
+        }
 
         let manager = TabManager(headless: true)
         manager.addTab(url: "about:blank")
@@ -185,6 +197,8 @@ final class BackgroundAgentRunner: ObservableObject {
         let run = Run(jobID: jobID, spec: spec, checkpoint: stored,
                       session: session, manager: manager)
         runs[jobID] = run
+        installToolObserver(on: session, run: run)
+        startLeaseHeartbeat(run: run)
         run.approvalWatch = session.$pendingApproval.sink { [weak self] pending in
             Task { @MainActor [weak self] in
                 self?.handleApprovalChange(jobID: jobID, pending: pending)
@@ -193,6 +207,7 @@ final class BackgroundAgentRunner: ObservableObject {
         run.timeoutTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(self?.wallClockTimeout ?? 600))
             guard !Task.isCancelled, let self, let run = self.runs[jobID] else { return }
+            guard run.checkpoint.phase != .needsApproval else { return }
             run.session.cancel()
             run.settle(AgentSessionStore.TurnOutcome(success: false,
                                    error: "background resume timed out"))
@@ -204,8 +219,8 @@ final class BackgroundAgentRunner: ObservableObject {
                 run?.settle(turnOutcome)
             }
             let started = session.hasInterruptedTurn
-                ? session.resumeInterruptedTurn()
-                : session.resumeLastPrompt()
+                ? session.resumeInterruptedTurn(origin: .system)
+                : session.resumeLastPrompt(origin: .system)
             guard started else {
                 run.settle(AgentSessionStore.TurnOutcome(
                     success: false, error: "nothing to resume in the hidden conversation"))
@@ -216,16 +231,125 @@ final class BackgroundAgentRunner: ObservableObject {
         return Outcome(ok: outcome.success, error: outcome.error, jobID: jobID)
     }
 
+    /// 逐工具检查点/副作用账本（N1）：只在常驻 runner 的会话上安装。
+    private func installToolObserver(on session: AgentSessionStore, run: Run) {
+        session.toolExecutionObserver = { [weak run] event in
+            guard let run else { return }
+            switch event {
+            case .started(let call, let risk):
+                let pending = JobCheckpoint.PendingCall(
+                    id: call.id, name: call.function.name,
+                    argsDigest: SideEffectLedgerCore.argsHash(
+                        tool: call.function.name, args: call.function.arguments))
+                let checkpoint = JobCheckpointCore.started(run.checkpoint, call: pending)
+                run.checkpoint = checkpoint
+                ResidentJobStore.shared.updateCheckpoint(checkpoint)
+                let entry = SideEffectLedgerCore.started(
+                    callID: call.id, tool: call.function.name,
+                    args: call.function.arguments)
+                ResidentJobStore.shared.appendLedger(entry)
+                if risk != .readonly {
+                    // 副作用工具的 started 必须在真正执行前落盘（updateCheckpoint 是
+                    // 原子直写；见 ResidentJobStore）。
+                    ResidentJobStore.shared.updateCheckpoint(checkpoint)
+                }
+            case .finished(let call, let result):
+                let checkpoint = JobCheckpointCore.completed(
+                    run.checkpoint, callID: call.id,
+                    digest: String(OutboundCore.contentHash(
+                        recipients: [], subject: nil, body: result,
+                        actionName: call.function.name, host: nil).prefix(32)),
+                    sideEffect: ToolRisk.classify(call.function.name) != .readonly)
+                run.checkpoint = checkpoint
+                ResidentJobStore.shared.updateCheckpoint(checkpoint)
+                let entry = SideEffectLedgerEntry(
+                    callID: call.id, tool: call.function.name,
+                    argsHash: SideEffectLedgerCore.argsHash(
+                        tool: call.function.name, args: call.function.arguments),
+                    status: .completed)
+                ResidentJobStore.shared.appendLedger(entry)
+            }
+        }
+    }
+
+    private func startLeaseHeartbeat(run: Run) {
+        run.leaseTask = Task { @MainActor [weak self, weak run] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(5))
+                guard !Task.isCancelled, let self, let run, self.runs[run.jobID] != nil else { return }
+                ResidentJobStore.shared.heartbeatLease(for: run.jobID)
+            }
+        }
+    }
+
     /// Jobs 面板/桥批准或拒绝后台作业的审批。
     @discardableResult
     func resolveApproval(jobID: UUID, decision: ApprovalDecision) -> Bool {
-        guard let run = runs[jobID], run.session.pendingApproval != nil else { return false }
-        run.approvalTimeoutTask?.cancel()
-        run.approvalTimeoutTask = nil
-        run.session.resolveApproval(decision)
-        JobStore.shared.update(jobID, state: .running,
-                               detail: "approval \(decision == .deny ? "denied" : "granted") — continuing")
+        if let run = runs[jobID], run.session.pendingApproval != nil {
+            run.approvalTimeoutTask?.cancel()
+            run.approvalTimeoutTask = nil
+            run.session.resolveApproval(decision)
+            JobStore.shared.update(jobID, state: .running,
+                                   detail: "approval \(decision == .deny ? "denied" : "granted") — continuing")
+            return true
+        }
+        // N2：进程重启后没有内存 Run，但检查点/会话还在——从恢复的待批快照继续。
+        guard let spec = ResidentJobStore.shared.spec(for: jobID),
+              let checkpoint = ResidentJobStore.shared.checkpoint(for: jobID),
+              checkpoint.phase == .needsApproval,
+              spec.conversationID != nil else { return false }
+        Task { @MainActor [weak self] in
+            await self?.resumeAfterApproval(spec: spec, allow: decision != .deny)
+        }
         return true
+    }
+
+    /// 重启后继续一个 `.needsApproval` 作业：加载隐藏会话，应用恢复的审批快照，
+    /// 再从断点续跑（N2）。
+    private func resumeAfterApproval(spec: ResidentJobSpec, allow: Bool) async {
+        guard currentJobID == nil, let app = AppState.live,
+              let conversationID = spec.conversationID else { return }
+        let jobID = spec.id
+        currentJobID = jobID
+        isBusy = true
+        guard ResidentJobStore.shared.claimLease(for: jobID) else {
+            currentJobID = nil
+            isBusy = false
+            return
+        }
+        let manager = TabManager(headless: true)
+        manager.addTab(url: "about:blank")
+        let surface = WindowToolSurface(app: app, tabManager: manager)
+        let session = AgentSessionStore(preference: app.aiPreference,
+                                        conversationStore: app.conversationStore,
+                                        registerAsWindow: false)
+        session.configure(with: surface)
+        session.accessLevel = .confirmChanges
+        session.loadConversation(conversationID)
+        var checkpoint = ResidentJobStore.shared.checkpoint(for: jobID)
+            ?? JobCheckpoint(jobID: jobID, kind: .agent, phase: .running)
+        checkpoint.phase = .running
+        checkpoint.pendingCall = nil
+        checkpoint.updatedAt = Date()
+        ResidentJobStore.shared.updateCheckpoint(checkpoint)
+        let run = Run(jobID: jobID, spec: spec, checkpoint: checkpoint,
+                      session: session, manager: manager)
+        runs[jobID] = run
+        installToolObserver(on: session, run: run)
+        startLeaseHeartbeat(run: run)
+        let outcome: AgentSessionStore.TurnOutcome = await withCheckedContinuation { continuation in
+            run.continuation = continuation
+            session.addTurnFinishHandler { [weak run] turnOutcome in
+                run?.settle(turnOutcome)
+            }
+            guard session.recoveredApproval != nil else {
+                run.settle(AgentSessionStore.TurnOutcome(
+                    success: false, error: "no recovered approval snapshot"))
+                return
+            }
+            session.resolveRecoveredApproval(allow: allow, origin: .system)
+        }
+        cleanup(jobID, outcome: outcome)
     }
 
     var pendingApprovalJobIDs: [UUID] {
@@ -290,6 +414,8 @@ final class BackgroundAgentRunner: ObservableObject {
         run.approvalWatch?.cancel()
         run.approvalTimeoutTask?.cancel()
         run.timeoutTask?.cancel()
+        run.leaseTask?.cancel()
+        ResidentJobStore.shared.releaseLease(for: jobID)
         if currentJobID == jobID {
             currentJobID = nil
             isBusy = false

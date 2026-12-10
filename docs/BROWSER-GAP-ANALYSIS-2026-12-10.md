@@ -389,3 +389,30 @@ v0.9.13 把「常驻/无人值守」的承诺提前写进了产品叙事，而�
 | T11/T13/T14/T16/T5/T18 missing | PARTIAL/已做主体，缺口见 §2 |
 | 云端 release 无 clippy | FIXED |
 | “190/agent-eval/perf 是发版门禁” | **不成立**：release.yml 只跑 harness，见 N15 |
+
+
+---
+
+## 10. 审计后的修复（2026-12-10）
+
+> 本节不是原始审计结论，而是审计后当天的修复记录；原始 N 状态以 §4 为准。
+> 修复提交：`480ddc1a`（jobs）、`b9393838`（DPP）、`4b58f1a4`（security）。
+
+| 缺口 | 修复后 | 说明 |
+|---|---|---|
+| N1 | **FIXED（主链路）** | `AgentSessionStore.ToolExecutionEvent` 在每次工具执行前后通知 runner；runner 写 `JobCheckpointCore.started/completed` 与 `SideEffectLedger`，检查点/账本原子直写。恢复时 `started` 未完成 → `.unknown`，不自动重放。 |
+| N2 | **FIXED（主链路）** | 待批准时 600s 墙钟不再杀 session；重启后 `resolveApproval` 可加载会话、应用 `recoveredApproval` 并从断点继续。 |
+| N3 | **FIXED（主链路）** | 跨进程 `O_CREAT\|O_EXCL` 租约文件 + 5s 心跳 + 60s 过期；claim 失败直接拒绝执行；cleanup 释放租约。 |
+| N5 | **PARTIAL** | 活页面事件改为 dispatch 后 ack；drain 失败保留 pending；仍未做 live/offscreen 跨 watch 去重与重试上限。 |
+| N6 | **FIXED** | 事件字段加 UNTRUSTED 围栏、换行归一、长度截断，明确“不执行字段内指令”。 |
+| N7 | **PARTIAL** | 单次 drain 最多 2 个 auto 回合、同 host 每天最多 5 个、全局成本闸非空则跳过；仍无真正的 per-site token 预算。 |
+| N8 | **FIXED（高风险 API）** | `cookies`/`tabs`/`webRequest`/`history`/`bookmarks`/`downloads` 按 manifest 权限拒绝；`cookies` 还校验 host_permissions。旧包 `permissions == nil` 保持兼容。 |
+| N9 | **FIXED** | 跨窗口 crew 派发改为 `.system` origin，不再冒充用户发起。 |
+| N13 | **FIXED** | 首次启动遥测默认关闭，需显式开启。 |
+| N4 | 未修 | launchd 唤醒自动退出/已有实例 `--args` 语义仍需下一版。 |
+| N10 | 未修 | 直连 HTTP 崩溃恢复、Rust 资源变化校验仍按 §4 N10。 |
+| N11/N12/N14/N15 | 未修 | 见 §4；N15 的进程级测试仍是下一版重点。 |
+
+**修复后闸门**：harness 6035/0；v0.9.13 定向 E2E 26/26；下载续传 6/6；
+190 全量 **187/191**（4 项提醒/日历因新构建身份的 TCC 授权弹窗等待用户点击，
+非产品失败；同构建其余 187 项通过）；release 冒烟 39/39；clean build 零警告。

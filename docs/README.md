@@ -60,7 +60,7 @@
 新稿从 [`VERSION-PLANNING.md`](VERSION-PLANNING.md) §7 的骨架复制；历史稿只回填
 状态段，不改写结论。
 
-- 当前规划：[ROADMAP-0.9.13-PLAN.md](ROADMAP-0.9.13-PLAN.md)（v0.9.13，发版取消，待修复后重发）
+- 当前规划：[ROADMAP-0.9.13-PLAN.md](ROADMAP-0.9.13-PLAN.md)（v0.9.13，实施完成，待重发）
 - 上一版：[ROADMAP-0.9.12-PLAN.md](ROADMAP-0.9.12-PLAN.md)（v0.9.12，已发版）
 - 更早：[ROADMAP-0.9.8-PLAN.md](ROADMAP-0.9.8-PLAN.md)（v0.9.8，已发版）
 - 更早：[ROADMAP-0.9.7-PLAN.md](ROADMAP-0.9.7-PLAN.md)（v0.9.7，已发版）

@@ -31,6 +31,8 @@ struct MultiTrackEditorView: View {
     @State private var markerNameDraft = ""
     /// 转场时长滑杆的拖动草稿（v0.9.6 件 ⑤）：拖动中不写工程，松手一次 commit。
     @State private var transitionDurationDraft: Double?
+    /// 正在编辑 ducking 参数的片段（v0.9.10 ⑤-1）。
+    @State private var duckingEditor: UUID?
     /// 工具侧栏折叠（全屏编辑器；折叠后编辑区铺满标签内容区）。
     @AppStorage("videoPro.sidebarCollapsed", store: AppPrefs.defaults)
     private var sidebarCollapsed = false
@@ -859,14 +861,28 @@ struct MultiTrackEditorView: View {
                 .tint(clip.normalizeDBFS == nil ? nil : .accentColor)
                 .help(String(localized: "Normalize the clip to −1 dBFS using its measured peak"))
                 Button {
-                    store.setDucking(clip.ducking == nil ? .init() : nil, on: clip.id)
+                    if clip.ducking == nil {
+                        store.setDucking(.init(), on: clip.id)
+                    }
+                    duckingEditor = clip.id
                 } label: {
-                    Label(String(localized: "Duck"), systemImage: "waveform.path.ecg")
+                    Label(clip.ducking.map {
+                        String(format: String(localized: "Duck %@ dB"),
+                               String(format: "%.0f", $0.amountDB))
+                    } ?? String(localized: "Duck"),
+                          systemImage: "waveform.path.ecg")
                         .font(.system(size: 10))
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.mini)
-                .help(String(localized: "Duck this clip by −12 dB while other audio clips play"))
+                .tint(clip.ducking == nil ? nil : appAccent)
+                .help(String(localized: "Duck this clip while other audio plays; adjust amount/attack/release"))
+                .popover(isPresented: Binding(
+                    get: { duckingEditor == clip.id },
+                    set: { if !$0 && duckingEditor == clip.id { duckingEditor = nil } }
+                ), arrowEdge: .bottom) {
+                    DuckingEditor(store: store, clipID: clip.id)
+                }
             }
             // 转场（与后邻片段之间的交叉溶解）
             if track.kind == .video, store.hasSuccessor(of: clip.id) {
@@ -996,6 +1012,43 @@ struct MultiTrackEditorView: View {
 
     // MARK: - 导出行
 
+    private func importExportPresets() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let added = try exportPresets.importPresets(from: url)
+            if added == 0 {
+                let alert = NSAlert()
+                alert.messageText = String(localized: "No new export presets")
+                alert.informativeText = String(localized: "Every preset in that file already exists by name.")
+                alert.runModal()
+            }
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = String(localized: "Could not import export presets")
+            alert.informativeText = error.localizedDescription
+            alert.runModal()
+        }
+    }
+
+    private func exportExportPresets() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = "Desire Video Presets.json"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try exportPresets.exportPresets(to: url)
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = String(localized: "Could not export export presets")
+            alert.informativeText = error.localizedDescription
+            alert.runModal()
+        }
+    }
+
     @ViewBuilder
     private var exportRow: some View {
         HStack(spacing: 10) {
@@ -1030,6 +1083,13 @@ struct MultiTrackEditorView: View {
                         Button(preset.name) {
                             store.selectedExportPresetName = preset.name
                         }
+                    }
+                    Divider()
+                    Button(String(localized: "Import Presets…")) {
+                        importExportPresets()
+                    }
+                    Button(String(localized: "Export Presets…")) {
+                        exportExportPresets()
                     }
                 } label: {
                     Label(store.selectedExportPresetName.isEmpty
@@ -3093,5 +3153,82 @@ private struct VideoThumbnailStrip: View {
             / max(0.05, sourceDuration)
         let slot = min(images.count - 1, max(0, Int(fraction * Double(images.count))))
         return images[slot]
+    }
+}
+
+/// Ducking 参数弹层（v0.9.10 ⑤-1）：拖动中只改本地草稿，松手一次 commit。
+private struct DuckingEditor: View {
+    @ObservedObject var store: VideoEditorStore
+    let clipID: UUID
+    @State private var amount: Double
+    @State private var attack: Double
+    @State private var release: Double
+
+    init(store: VideoEditorStore, clipID: UUID) {
+        self.store = store
+        self.clipID = clipID
+        let duck = TimelineCore.clip(store.project, withID: clipID)?.1.ducking
+        _amount = State(initialValue: duck?.amountDB ?? -12)
+        _attack = State(initialValue: duck?.attack ?? 0.25)
+        _release = State(initialValue: duck?.release ?? 0.4)
+    }
+
+    private var clip: TimelineCore.Clip? {
+        TimelineCore.clip(store.project, withID: clipID)?.1
+    }
+
+    var body: some View {
+        let enabled = clip?.ducking != nil
+        VStack(alignment: .leading, spacing: 8) {
+            Toggle(String(localized: "Enabled"), isOn: Binding(
+                get: { clip?.ducking != nil },
+                set: { on in
+                    if on {
+                        store.setDucking(.init(amountDB: amount, attack: attack,
+                                               release: release), on: clipID)
+                    } else {
+                        store.setDucking(nil, on: clipID)
+                    }
+                }))
+                .toggleStyle(.switch)
+                .controlSize(.small)
+            if enabled {
+                row(String(localized: "Amount"), value: $amount, range: -30...0,
+                    suffix: String(format: "%.0f dB", amount)) { apply() }
+                row(String(localized: "Attack"), value: $attack, range: 0...2,
+                    suffix: String(format: "%.2f s", attack)) { apply() }
+                row(String(localized: "Release"), value: $release, range: 0...2,
+                    suffix: String(format: "%.2f s", release)) { apply() }
+                Text(String(localized: "Ducking lowers this clip while other audio plays."))
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(12)
+        .frame(width: 280)
+    }
+
+    private func row(_ title: String, value: Binding<Double>,
+                     range: ClosedRange<Double>, suffix: String,
+                     onCommit: @escaping () -> Void) -> some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.system(size: 10.5))
+                .foregroundStyle(.secondary)
+                .frame(width: 52, alignment: .leading)
+            Slider(value: value, in: range,
+                   onEditingChanged: { editing in if !editing { onCommit() } })
+                .controlSize(.mini)
+            Text(verbatim: suffix)
+                .font(.system(size: 9.5, design: .monospaced))
+                .foregroundStyle(.tertiary)
+                .frame(width: 54, alignment: .trailing)
+        }
+    }
+
+    private func apply() {
+        store.setDucking(.init(amountDB: amount, attack: attack, release: release),
+                         on: clipID)
     }
 }

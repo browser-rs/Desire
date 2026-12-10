@@ -65,12 +65,19 @@ final class ResidentJobCoordinator: ObservableObject {
         let pending = Array(DPPEventJournalStore.shared.pending().prefix(DPPEventResidentCore.maxBatch))
         guard !pending.isEmpty else { return }
         let now = Date()
+        var autoRuns = 0
         for record in pending {
             let mode = PageEventHub.shared.mode(for: record.host)
             let decision = DPPEventResidentCore.decide(
                 mode: mode, eventAge: now.timeIntervalSince(record.observedAt))
             switch decision {
             case .runUnattended:
+                // N7：单次唤醒最多 2 个自动回合；同一 host 每天最多 5 个。
+                guard autoRuns < 2, autoEventCountToday(host: record.host, now: now) < 5 else {
+                    continue
+                }
+                guard CostBudgetMonitor.gate() == nil else { continue }
+                autoRuns += 1
                 let detail = Dictionary(uniqueKeysWithValues: record.detail
                     .split(separator: "&").compactMap { pair -> (String, String)? in
                         let parts = pair.split(separator: "=", maxSplits: 1).map(String.init)
@@ -80,10 +87,16 @@ final class ResidentJobCoordinator: ObservableObject {
                 let prompt = PageEventPolicy.eventPrompt(
                     host: record.host, eventName: record.event, detail: detail,
                     timestamp: record.observedAt, mode: mode)
-                _ = await BackgroundAgentRunner.shared.run(
+                let outcome = await BackgroundAgentRunner.shared.run(
                     prompt: prompt, taskName: "DPP event \(record.event)",
                     origin: .event)
-                DPPEventJournalStore.shared.markDelivered([record.id])
+                // 失败不标 delivered：下一次唤醒可重试；成功或停在待批准才消费掉。
+                let checkpoint = outcome.jobID.flatMap {
+                    ResidentJobStore.shared.checkpoint(for: $0)
+                }
+                if outcome.ok || checkpoint?.phase == .needsApproval {
+                    DPPEventJournalStore.shared.markDelivered([record.id])
+                }
             case .queueDraft:
                 ProactiveNotificationStore.shared.deliverJob(
                     title: "DPP event ready",
@@ -94,6 +107,13 @@ final class ResidentJobCoordinator: ObservableObject {
                 DPPEventJournalStore.shared.markDelivered([record.id])
             }
         }
+    }
+
+    private func autoEventCountToday(host: String, now: Date) -> Int {
+        let calendar = Calendar.current
+        return DPPEventJournalStore.shared.records.filter {
+            $0.host == host && $0.deliveredAt.map { calendar.isDate($0, inSameDayAs: now) } == true
+        }.count
     }
 
     /// 退出前交接：把在跑检查点标 interrupted/unknown，并让 wake 重算。

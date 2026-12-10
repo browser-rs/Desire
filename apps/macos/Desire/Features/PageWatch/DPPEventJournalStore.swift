@@ -18,8 +18,9 @@ final class DPPEventJournalStore: ObservableObject {
         records = DPPEventJournalCore.prune(records)
     }
 
+    @discardableResult
     func append(watchID: UUID, host: String, event: String, detail: String,
-                delivered: Bool = false, now: Date = Date()) {
+                delivered: Bool = false, now: Date = Date()) -> UUID {
         let record = DPPEventJournalRecord(
             watchID: watchID, host: host, event: event,
             detail: detail, observedAt: now,
@@ -27,6 +28,7 @@ final class DPPEventJournalStore: ObservableObject {
         records = DPPEventJournalCore.append(record, to: records)
         records = DPPEventJournalCore.prune(records, now: now)
         persist()
+        return record.id
     }
 
     func pending() -> [DPPEventJournalRecord] {

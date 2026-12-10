@@ -151,9 +151,9 @@ final class PageEventHub: ObservableObject {
         recordDecision(host: host, name: eventName, outcome: "fired", detail: detail)
         let detailText = detail.sorted { $0.key < $1.key }
             .map { "\($0.key)=\($0.value)" }.joined(separator: "&")
-        DPPEventJournalStore.shared.append(
+        let journalID = DPPEventJournalStore.shared.append(
             watchID: DPPEventJournalStore.liveWatchID,
-            host: host, event: eventName, detail: detailText, delivered: true)
+            host: host, event: eventName, detail: detailText, delivered: false)
 
         let event = PendingEvent(host: host, eventName: eventName, detail: detail, timestamp: now)
         pendingEvents.append(event)
@@ -162,7 +162,9 @@ final class PageEventHub: ObservableObject {
             pendingEvents.removeFirst(pendingEvents.count - 100)
         }
         Self.log.info("DPP event: \(eventName, privacy: .public) on \(host, privacy: .public) (mode=\(mode, privacy: .public))")
-        triggerAgentTurn(for: event)
+        if triggerAgentTurn(for: event) {
+            DPPEventJournalStore.shared.markDelivered(Set([journalID]))
+        }
     }
 
     /// 决策流写入（最新在前，封顶 200）。
@@ -178,17 +180,19 @@ final class PageEventHub: ObservableObject {
     }
 
     /// 事件驱动回合：组装 DPP 上下文 + 策略 prompt → 发给 agent。
-    private func triggerAgentTurn(for event: PendingEvent) {
+    @discardableResult
+    private func triggerAgentTurn(for event: PendingEvent) -> Bool {
         guard let session = AgentScheduler.shared.deliveryTarget else {
             recordDecision(host: event.host, name: event.eventName,
                            outcome: "noDeliveryTarget", detail: event.detail)
             Self.log.info("DPP event trigger: no delivery target")
-            return
+            return false
         }
         Self.log.info("DPP event trigger: sending prompt to agent")
         let prompt = Self.buildEventPrompt(event: event, mode: mode(for: event.host),
                                            summary: Self.protocolSummary(for: session))
         session.sendMessage(prompt, recordHistory: false, origin: .system)
+        return true
     }
 
     /// 事件触发时把页面声明的视图/动作名带上——模型不必先探索就知道用

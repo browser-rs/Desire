@@ -44,6 +44,7 @@
 | `apps/macos/Desire/Features/Office/DocxTableCore.swift:5-8` | 只解析已有表格；不改结构 | ⑦-1 增加插/删行、列、合并/拆分（简单表） |
 | `apps/macos/Desire/Features/Browsing/PDFWorkbenchModel.swift:169-235` | 表单只支持逐字段写值 | ⑦-2 增加 JSON/CSV 批量填充、导出与保存新文件 |
 | `apps/macos/Desire/App/UpdateChecker.swift:26-42,699-706` | stable/beta 检查齐全；无灰度比例 | ⑧ 增加 release 资产 `rollout.json` 与确定性分桶 |
+| `apps/macos/Desire/Features/Remote/RemoteControlStore.swift:2016-2031` | 远程审批载荷只有 tool/risk/240 字 summary | ③ 增加 outbound/purchase 字段；iOS 未升级时对这两类关闭透传 |
 
 > **核实先于规划（2026-12-10）**：以上 PARTIAL/MISSING 已用类型名/API 名/
 > 字符串三种写法 grep 复核。特别校正两条旧说法：
@@ -51,6 +52,44 @@
 > 执行；0.9.12 不把“关闭应用后跑任意长任务”当作已完成。
 > ② `composeEmail` 的系统邮件草稿是**安全边界**，不是“发送功能”；本版新增
 > `sendEmail` 时不能顺手把 compose 改成发送。
+
+### 报告口径校正（2026-12-10）
+
+报告写于 2026-12，部分条目在 0.9.7–0.9.11 已补；不能拿旧状态当新缺口。下表
+按“剩余缺口”口径校正；本版只处理仍未解决且与出站/编辑器相关的部分。
+
+| 报告项 | 报告状态 | 当前实际 | 本版处理 |
+|---|---|---|---|
+| G2 记忆/会话按档案隔离 | MISSING | 0.9.7 已有 `MemoryProfileCore`/profileID，记忆与摘要按档案过滤 | 已补，不重复做 |
+| G6 Agent 按档案开窗/标签 | MISSING | 0.9.9 `newTab`/`newWindow`/`switchProfile` 已接 profile | 已补，不重复做 |
+| G9 提示注入来源污点 | PARTIAL | 0.9.7 已有页面注入扫描 + 敏感动作再确认；工具结果统一污点仍未完成 | 基础已补；本版不扩大 |
+| G14 站点级记忆开关 | PARTIAL | `/memory/site` + `MemoryProfileCore` 站点开关已交付 | 已补，不重复做 |
+| T4 Cookie 选项诚实化 | PARTIAL | 0.9.7 已按 WebKit 实际行为改名/说明 | 已校正 |
+| T5 站点通知/Web Push | MISSING | 0.9.8 有运行期站点通知；Web Push 仍无公开 WebKit API | 通知部分已补；Push 不做 |
+| T6 Safe Browsing | PARTIAL | `SafeBrowsingStore` 已有 PhishTank 源；默认关、需 key、无恶意软件源 | 本版不做，留信任基线 |
+| T7 迁移完整性 | PARTIAL | 密码 CSV/dpass 导入已有；自动填充/支付卡仍无导入 | 本版不做 |
+| T11 标准 PWA | PARTIAL | 0.9.9 已解析 manifest 装 Web App；标准 PWA 体验仍不完整 | 不做 |
+| T3 扩展生态 | PARTIAL/MISSING | 0.9.7 已有权限清单/签名/校验和/内置目录；商店、nativeMessaging、MV3 覆盖仍缺 | 本版不做，留 0.9.13+ |
+| T21 DPP 供应链 | PARTIAL | 0.9.7 起有 https/checksum/签名/更新检查；仍不是商店级供应链 | 本版不扩大 |
+| G1 关闭应用后执行 | MISSING | 0.9.9 LaunchAgent 只唤醒“到期的定时任务/页面监视”，不跑任意后台作业 | 本版不做；0.9.13 候选 |
+
+### 本版未纳入的 P0/P1 缺口（明确不做，不假装已解决）
+
+| 缺口 | 级别 | 为什么不在本版 | 下一步 |
+|---|---|---|---|
+| Passkeys / WebAuthn（T1） | P0 | 需要 Apple 签发 private-key-credential entitlement；当前账号/证书不具备 | 等 entitlement，不在代码层承诺 |
+| Developer ID / 公证（T2） | P0 | 需要 Apple Developer ID 证书与公证账号；本机只有自签/ad-hoc | 发布/运维决策 |
+| 任意后台作业执行（G1 剩余） | P0 | 0.9.9 只做 due 唤醒；任意长任务要持久队列、互斥、崩溃恢复，工作量独立 | 0.9.13 专题 |
+| 扩展商店 / nativeMessaging / MV3 全量（T3 剩余） | P0 | 需要商店协议、原生消息 host、manifest 覆盖；与出站无关 | 迁移/兼容专题 |
+| Web Push（T5 剩余） | P1 | WebKit embedder 无公开 push API；只能做运行期通知 | 不承诺 |
+| 自动填充/支付卡导入（T7 剩余） | P2 | 与支付授权、隐私相关，需单独审查；PDF 表单批量填充不等于支付卡导入 | 迁移专题 |
+| 跨源 iframe 通用读取（G7） | P1 | WebKit 跨源隔离；DPP 声明式提取是现有安全路径 | 不扩大到无声明页面 |
+| 任意 click 级页面回滚（G8 剩余） | P1 | 任意点击不可逆；只能在声明式/表单/DPP 层做 undo | 不承诺浏览器级回滚 |
+| 第一方 Gmail/Slack/Notion 连接器（G15） | P1 | 需要各家 OAuth/API 与合规；现有 MCP 是通用路径 | 0.9.13+ |
+| 通信录/地图/电话（G13） | P2 | 与出站邮件/消息不直接相关，权限面大 | 后续 |
+| 拼写检查/指纹防护/AirPlay/DevTools/下载信誉/WebRTC（T12/T14/T16/T17/T19/T22） | P2 | 长尾体验；不阻塞出站与编辑器的日常闭环 | 按报告优先级排 |
+| 日语 UI/DRM/Widevine/Windows/iOS 独立浏览器（T10/T15/T9） | P2 | 平台/许可/定位取舍 | 不在端上假装支持 |
+| 唤醒词/应用内评估器/团队 SSO（G10/G12/G16） | P2/战略 | 独立产品决策；本版不挤占出站安全预算 | 后续 |
 
 ## 跨条目原则
 
@@ -166,7 +205,14 @@
     - 其余 → `.requireApproval(reasons)`；**永远不返回 allow**。
   - 收件人地址只做基础语法校验 + 头注入拒绝（复用 `ComposeEmailCore`）；
     DPP 没有明确收件人时 `recipients=[]`，审批卡写“recipient not declared”。
-  - 限频只统计 `sent`；denied/failed 不占额度。
+  - 限频只统计 `sent`；denied/failed 不占额度；邮件与 DPP 出站**按渠道
+    分别计数**（默认各 20/小时、100/天），避免一个渠道吃掉另一个的额度。
+  - 同一渠道 + 收件人 + 主题/正文哈希 + action 在 30 秒内重复出现时，审批卡
+    增加 `duplicate in 30s` 警告（不硬拦；用户可确认这是两次有意发送）。
+  - 记录只保存 `contentHash`（SHA-256）用于审计重复，不保存正文；正文预览
+    只存在于审批卡/会话参数，不进入 outbound 账本。
+  - 收件人上限：邮件 20 个地址（To+Cc+Bcc 合计），超出明确失败；不从通讯录
+    自动补全、不猜测地址。
 - **sendEmail 工具**（危险级）：
   - 参数：`to`、`cc`、`bcc`、`subject`、`body`、`attachments`、`dryRun`。
   - 校验/附件走 `ComposeEmailCore.plan`（工作区文件、≤25MB、头注入拒绝）。
@@ -176,33 +222,54 @@
   - **只支持 Mail.app**：`MailBridge.send` 检查 Mail 是否可用/默认邮件
     客户端；不是 Mail 或不可用时返回明确失败，建议 `composeEmail` 草稿；
     不尝试 `mailto:` 发送，不存 SMTP。
-  - 发送失败不自动重试；账本记 `failed` + 错误摘要（不含正文）。
-  - 工具 defs 写清“never sends without interactive approval; Mail.app only”。
+  - **发件身份**：v1 使用 Mail.app 当前默认账户，`sendEmail` 不提供 `From`
+    选择；需要多账户/别名时用户先在 Mail 里切换，Desire 不静默改 From。
+  - **正文只支持纯文本**：不发送 HTML/远程图片/追踪像素；不自动生成日历
+    邀请；附件只接受工作区内文件（现有 `ComposeEmailCore` 校验）。
+  - 发送失败不自动重试；账本记 `failed` + 错误摘要（不含正文）。AppleScript
+    在 30 秒超时被杀时，邮件可能已经进入 Mail 发件箱：这种情况记 `unknown`
+    并提示用户检查 Sent，**绝不自动重发**。
+  - 工具 defs 写清“never sends without interactive approval; Mail.app only;
+    plain text; default account”。
+  - `MailBridge` 抽出可注入的 `MailSending` transport：生产走 AppleScript，
+    E2E 用 stub 断言“拒绝时 transport 零调用 / 批准时恰好一次”，测试永远
+    不发真实邮件。
 - **审批整合**：
   - `PendingToolApproval` 增加可选 `outbound: OutboundRequest?` +
-    `outboundNotes`；`PendingApprovalSnapshot` 同步 Optional。
+    `outboundNotes`；`PendingApprovalSnapshot` 同步 Optional，正文预览截断
+    2000 字符（恢复后仍可拒绝；不把完整正文写进快照）。
   - `AgentSessionStore` 在 gate 前为 `sendEmail`/DPP outbound 构建 request；
     `gate(forceApproval:)` 复用 0.9.11 的购买路径；完全访问也强制审批。
   - `ToolApprovalBar` 增加出站卡（与购买卡互斥）：渠道、收件人（最多 5 个）、
-    主题、正文预览、附件名、host；按钮 `Send Email` / `Cancel`；不显示
-    Always Allow / 站点级 / 批量。
+    主题、正文预览、附件名、host；按钮 `Send Email` / `Allow Send` / `Cancel`；
+    不显示 Always Allow / 站点级 / 批量。
+  - **远程审批不能盲批**（v0.9.11 的购买卡也有同样问题）：`RemoteControlStore`
+    的 approval 载荷增加 `outbound`（收件人/主题/正文预览/附件名/host）与
+    `purchase`（金额/币种/商户）；Desire Remote 必须展示这些字段。若 iOS
+    端尚未升级/载荷超预算，**对 outbound/purchase 关闭远程透传**，让 Mac
+    面板显示完整卡——不能让手机只凭 240 字摘要批准购买或发送。
+  - `/agent/approvals` 桥同样回显 outbound/purchase 字段，供 E2E 断言；
+    审批恢复、超时、拒绝都走同一条账本状态。审批 600 秒无人处理 → denied，
+    不补发、不自动重试；`resolveApproval` 的幂等保证双击/双端竞争只执行一次。
 - **账本/设置**：
   - `OutboundStore`（`@MainActor ObservableObject`）：本地 JSON，500 条上限；
-    记录渠道/收件人/主题/host/action/status/time；**不存正文或附件内容**。
+    记录渠道/收件人/主题/host/action/status/time/contentHash/errorCode；
+    **不存正文或附件内容**；导出 CSV 需用户显式操作。
   - 设置 ▸ Agent ▸ Outbound：启用限频、小时/日上限、收件人黑名单、域名
     黑名单、最近记录、导出 CSV、清空（二次确认）。
   - `outboundHistory` 只读工具（period/limit）返回汇总与记录，不含正文。
   - 桥：`GET /outbound`、`POST /outbound/policy`、`POST /outbound/check`；
     **不提供**直接发送端点（发送只能走 Agent 审批）。
-- **账本状态**：`sent` / `denied` / `blocked` / `failed`；失败记录错误码/摘要，
-  不记录完整响应。
+- **账本状态**：`sent` / `denied` / `blocked` / `failed` / `unknown`；失败/未知
+  记录错误码/摘要，不记录完整响应；`unknown` 明确提示检查 Mail 发件箱。
 
 **实现拆解**：
 1. `OutboundCore.swift`（模型/判定/账本汇总/CSV）+ harness。
 2. `OutboundStore` + 设置页 + `outboundHistory` + SettingsSearch。
 3. `MailBridge.send`（AppleScript send，仅 Mail） + `sendEmail` 工具 + defs。
-4. 审批卡/`forceApproval` 接线；拒绝/失败/成功记账。
-5. 桥 + fixture E2E（不真实发信，验证审批与拒绝路径）。
+4. 审批卡/`forceApproval` 接线；拒绝/失败/成功/unknown 记账。
+5. 远程审批载荷 + iOS 卡片（旧客户端回退禁透传）；桥 + fixture E2E
+   （不真实发信，stub transport 验证拒绝零调用/批准恰好一次）。
 
 **验收矩阵**：
 | 层 | 断言 |
@@ -244,6 +311,12 @@ Agent 调 `pageAction` 时，Desire 不只显示“pageAction / DANGER”，而�
   - `OutboundRequest` 从 action params + args 提取：收件人键
     `to/recipient/email/user`，正文键 `text/body/message/content`，其余参数
     以“参数名 + 截断值”预览；最多 5 行/600 字符。
+  - 敏感键（`password`/`passwd`/`card`/`cvv`/`otp`/`token`/`secret`/`cookie`）
+    只显示 `••••`，不显示值；DPP 不读表单 DOM、不把密码/支付字段带进审批卡。
+  - 跨源 frame 动作保留 `sourceFrame` host；卡片显示“声明自嵌入框架 X”，
+    但不尝试读取框架内容。
+  - `place-order` 即便 `effects=outbound` 也走购买卡，**不重复弹 outbound 卡**；
+    购买卡与出站卡只能出现一张。
 - 审批卡：
   - 标题“Outbound action”; 动作名、站点/frame host、effects；
   - 收件人（未声明则明确“recipient not declared”）；正文预览；
@@ -252,9 +325,14 @@ Agent 调 `pageAction` 时，Desire 不只显示“pageAction / DANGER”，而�
 - `AgentSessionStore` 的 gate 前构建 outbound request（同步，不读 DOM），
   `forceApproval` 覆盖完整访问；后台 origin 直接 deny，并写账本
   `blocked` + 工具消息。
-- 限频按 policy 的 hourly/daily（与邮件共用账本）；同一 host/action 只按
-  sent 计数。
+- 限频按 policy 的 hourly/daily；DPP 渠道单独计数（不与邮件混算），同一
+  host/action 只按 sent 计数；后台回合不占额度（直接 blocked）。
 - 执行成功写 `sent`；用户拒绝 `denied`；页面错误 `failed`；**不记录正文**。
+  页面步骤已执行但 success 信号未命中时，账本记 `unknown` 而不是假装 `sent`，
+  工具消息提示检查页面/服务端状态。
+- **远程审批**：`RemoteSnapshotFrame.ApprovalPayload` 增加 Optional 的
+  `outbound`/`purchase` 字段；Desire Remote 显示收件人/正文预览/金额后才允许
+  批准。iOS 旧版本缺少字段时 Mac 关闭这两类的远程透传，不能盲批。
 - 不改变 DPP 执行步骤；不自动重试；不绕过 DPP danger 规则。
 - 页面指示（①-1）：当前页 effectiveProtocol 有 outbound 动作时，地址栏显示
   `paperplane` 图标；popover 列出动作名与“发送需要确认”，明确“不是安全认证”。
@@ -322,14 +400,21 @@ Agent 调 `pageAction` 时，Desire 不只显示“pageAction / DANGER”，而�
   ```
   - 输入为单声道 RMS 包络（约 50 Hz，取前 60 秒）；归一化均值/方差，做
     ±maxLag 的互相关，取峰值；返回秒偏移 + 归一化置信度（0…1）。
-  - 低置信度/静音/时长为 0 → nil；不猜。
+  - **只估常数偏移**：不做时间拉伸/漂移校正；长素材若时钟漂移，置信度会
+    下降，结果提示“常数偏移，可能有漂移”，不假装采样级同步。
+  - 低置信度/静音/时长为 0 → nil；不猜。参考机位固定为分组第一个机位，
+    所有 offset 都是“相对参考源”的秒数；分组从素材池建立时各机位按时间线 0
+    开始，若素材本身有不同入点，用户需先裁剪/换源，不能靠同步猜入点。
 - `MulticamAudioSync`（app 侧，AVFoundation）：
   - 每个机位用 `AVAssetReader` 读前 60 秒单声道浮点，按 20ms 窗算 RMS；
-    复用/扩展现有音频读取逻辑，不复制 `AudioAnalysis` 的峰值实现。
+    多声道先 downmix，统一到固定包络采样率；复用/扩展现有音频读取逻辑，不
+    复制 `AudioAnalysis` 的峰值实现。长素材只读头部，避免整段进内存。
   - 以第一个机位为基准，返回每个机位的相对 offset；**只由 UI 的
     “Auto Sync” 按钮触发**，显示进度/取消；成功后一次 commit（一次 undo）。
-  - 置信度低于阈值/无音轨的机位保持手动值，并在结果里列原因；不覆盖用户
-    已设置的手动偏移（除非用户确认“Replace offsets”）。
+  - 置信度低于阈值/无音轨/超出 ±10s 的机位保持手动值，并在结果里列原因；
+    不覆盖用户已设置的手动偏移（除非用户确认“Replace offsets”）。自动同步
+    不改变切换点/拍平结果，只改 `syncOffset`。
+  - 分析在后台任务，UI 可取消；取消不写 offset；失败只提示，不阻塞编辑器。
 - UI：MulticamSheet 增加 `Auto Sync` 按钮；结果行显示 `±0.00s · 92%`；
   低置信度橙色；文案明确“自动同步只估偏移，不保证采样级对齐”。
 - 不改 `flatten`/手动偏移语义；自动同步只是写 `syncOffset`。
@@ -357,17 +442,23 @@ channel -2 蒙版（`PSDLayerParser.swift:6-7,162-169,271`）。0.9.11 已交付
 - `PSDWriterCore.Layer` 增加 `mask: [UInt8]?`（灰度，画布尺寸）与组标记
   entries；`Document.layers` 改为 `[Entry]`：
   - `.groupStart(name, visible)` / `.groupEnd` / `.layer(Layer)`；
-  - group start/end 记录 channel count 0，extra data 写 `lsct`（type 1/3）；
+  - group start/end 记录 channel count 0，extra data 写 `lsct`（type 1/3）
+    与 `luni` 名称；parser 读回 `isGroupStart/isGroupEnd/groupOpen`；
   - layer mask data 写 20 字节（top/left/bottom/right + default/flags），
-    channel -2 写画布尺寸灰度；parser 读回 maskRect/mask。
+    channel -2 写画布尺寸灰度；parser 读回 maskRect/mask；mask 不存在时
+    仍写 0 长度，保持 0.9.11 兼容。
 - `PSDWriter` 构建：
-  - 只对**成员连续**的组写 group start/end；成员不连续 → 拍平为
-    `Group/Layer` 名称并 warning（不伪造组结构）；
-  - 组可见性/名称保留；图层蒙版从 `document.masks` 写入；`maskInverted`
-    若不能无损表达则烘焙/警告；
-  - 调整层仍跳过并提示（不计入“完整 PSD”承诺）。
+  - 组只支持**一层**（`ImageEditorDocument.groups` 本身没有嵌套父组）；
+    成员不连续 → 拍平为 `Group/Layer` 名称并 warning（不伪造组结构）；
+  - 组可见性/名称保留；组只写 `lsct` 结构，不写组级 opacity（编辑器组
+    模型没有该字段）；组内层保持原顺序。
+  - 图层蒙版从 `document.masks` 写入；`maskInverted` 若不能无损表达则把
+    反相后的灰度写进蒙版并 warning（不写 PSD mask flags 的私有位）。
+  - 调整层仍跳过并提示（不计入“完整 PSD”承诺）；文字/形状仍栅格化；
+    clipping/剪贴蒙版保持 0.9.11 的烘焙语义。
 - 验收：导出 → `PSDLayerParser` 读回 group count/名称/可见性、mask 尺寸/
-  像素；ImagePro 重新打开显示组/蒙版；非连续组有 warning；旧 PSD 无影响。
+  像素；ImagePro 重新打开显示组/蒙版；非连续组有 warning；无蒙版层仍按
+  0.9.11 输出；旧 PSD 无影响。组名/Unicode 名、隐藏组、空组、多组也要覆盖。
 - 不做：调整层/文字层/智能对象/图层效果/CMYK/16-bit。
 
 **风险**：PSD 组/蒙版的二进制细节多；以自身 parser 往返 + ImageIO 读图为
@@ -388,13 +479,20 @@ channel -2 蒙版（`PSDLayerParser.swift:6-7,162-169,271`）。0.9.11 已交付
     `deleteColumn`、`mergeHorizontal(row:col:span:)`、`splitHorizontal`；
   - 仅支持**简单表**：无嵌套表、无 vMerge 复杂结构、无内容控件/域；否则
     `unsupported` 明确失败；
-  - 维护 `w:tblGrid/w:gridCol` 与 `w:tr/w:tc` 顺序；克隆行保留 `trPr/tcPr`
-    与段落格式；空单元格写空 `<w:p/>`。
-- `DocxTextPatcher` 增加 `tableOps`（一次解包/重打包）；写前 `.bak`、写后
-  `unzip -t`；不改其他 part。
+  - 维护 `w:tblGrid/w:gridCol` 与 `w:tr/w:tc` 顺序；克隆行保留 `tblPr`/
+    `trPr`/`tcPr` 与段落格式；空单元格写空 `<w:p/>`；
+  - 插入/删除列时同步 `w:gridCol` 宽度：新列克隆相邻列宽，删除列移除对应
+    `gridCol`；不重算自动布局/主题。
+  - 克隆行时剥离重复的 `w:bookmarkStart/End`、comment range、proofErr 等
+    id 引用（不能制造重复 bookmark/comment id）；含内容控件/域的单元格拒绝。
+  - 结构变更后段落索引会整体移动；所有返回/缓存索引在操作后重新解析，调用方
+    不得复用旧 `paragraphIndex`。
+- `DocxTextPatcher` 增加 `tableOps`（一次解包/重打包）；**所有 op 先整体
+  预检**，任一不支持则整次拒绝（不写半张表）；写前 `.bak`、写后 `unzip -t`；
+  不改其他 part。
 - UI：`DocxParagraphEditorView` 表格行菜单 Add/Delete Row/Column、Merge/Split
-  Cells；确认破坏性操作；只对简单表启用；合并/拆分只做水平（垂直合并首版
-  只读）。
+  Cells；破坏性操作二次确认；只对简单表启用；合并/拆分只做水平（垂直合并
+  首版只读）。保存后提示“重新载入以刷新段落索引”，避免旧索引误编辑。
 - Agent `editDocument` 增加 `tableOps: [{op,table,row,col,span?}]`；桥同步。
 - 不做：嵌套表、复杂垂直合并、跨页行高重排、样式主题重算。
 
@@ -412,11 +510,18 @@ channel -2 蒙版（`PSDLayerParser.swift:6-7,162-169,271`）。0.9.11 已交付
   - JSON `{values:{field:value}}` / CSV `field,value` 解析；
   - 字段名精确匹配；跳过签名/普通按钮/只读；checkbox/radio 接受
     `on/off/true/false/1/0`；choice 校验选项；未知字段/非法值收集为错误；
+  - 同名字段（radio group、跨页重复字段）按 `fieldName` 分组，radio 只允许
+    一个 on；未知/非法/只读字段不猜测；
+  - CSV 支持 UTF-8 BOM、引号、逗号/换行转义；JSON 值接受 string/number/
+    bool/null（null=清空文本字段）；
   - 输出 `FillPlan { assignments, skipped, errors }`，不直接碰 PDFKit。
 - `PDFWorkbenchModel.applyBulk(plan)`：写文本/勾选/下拉；保持现有单选兄弟
-  off 逻辑；标记 dirty；不覆盖只读；失败不写半套（先全部校验再应用）。
+  off 逻辑；标记 dirty；不覆盖只读；**默认原子**：任何 error 都不应用，
+  用户可显式勾选“跳过错误项”再应用。加密 PDF 必须先解锁；XFA/非 AcroForm
+  表单明确报“不支持”，不假装已填。
 - UI forms pane：Import Values…（JSON/CSV）、Export Values…、错误清单、
-  “Fill” 按钮；保存仍走现有另存流程（不 flatten、不签名）。
+  “Fill” 按钮；保存仍走现有另存流程（另存新文件，不 flatten、不签名），
+  不把导入值写进日志/诊断包。
 - 桥：`POST /pdf/form/bulk`（path + values/format + out?），`GET /pdf/form`
   回显字段；Agent 不新增工具（PDF 工具已有）。
 - 不做：PDF 签名、证书、flatten、自动识别字段语义/OCR。
@@ -436,15 +541,23 @@ channel -2 蒙版（`PSDLayerParser.swift:6-7,162-169,271`）。0.9.11 已交付
   ```json
   { "version": "0.9.12", "percent": 25, "notes": "staged rollout" }
   ```
-  缺失/非法 = 100%；资产随 release 更新，不重新构建。
+  缺失/非法/版本不匹配 = 100%；资产随 release 更新，不重新构建；上传失败
+  只告警，发布照常（客户端按 100% 处理）。`rollout.json` 不参与安装包校验，
+  只影响“是否提示”。
 - `UpdateRolloutCore`（Foundation-only）：
-  - 安装 ID（首次启动生成、存本地）做 SHA-256 → 0…99 桶；
-  - `percent` 0…100；`shouldOffer(bucket, percent)`；`percent=100` 恒 true；
-  - 手动 “Check Now” 绕过分桶；自动检查只对命中桶提示；不自动安装。
-  - 版本/渠道判定仍由 UpdateChecker 负责；rollout 只影响“是否提示”。
+  - 安装 ID（首次启动随机生成 UUID、存本地）做 SHA-256 → 0…99 桶；
+    **不使用硬件序列号/MAC/账号**，不离开本机；哈希前缀不写日志；
+  - `percent` 0…100；`shouldOffer(bucket, percent)`；`percent=100` 恒 true，
+    `0` 恒 false；非法/NaN 按 100；
+  - 只作用于 **stable** 渠道；beta 用户照旧看 beta，不受比例影响；
+  - 手动 “Check Now” 绕过分桶；自动检查只对命中桶提示；不自动安装；
+  - 版本/渠道判定仍由 UpdateChecker 负责；rollout 只影响“是否提示”，
+    下载/差量/SHA-256/回滚路径不变；旧客户端不认识资产 = 100%。
 - `UpdateChecker` 拉 release 资产列表时找 `rollout.json`（可选，≤4KB），
-  失败静默 100%；状态桥回显 `rolloutPercent/bucket/eligible`；设置页可显示
-  “staged rollout” 只读状态（不暴露安装 ID）。
+  只接受 `https` 资产 URL 且 `version == tag`；网络/限流/格式失败静默 100%，
+  不阻塞更新检查；状态桥回显 `rolloutPercent/bucket/eligible`；设置页可显示
+  “staged rollout” 只读状态（不暴露安装 ID）。已经是 `dismissedTag` 的版本
+  不重复提示；用户手动检查仍可见。
 - 不做：服务端实时调控、强制升级、分桶灰度安装（只影响提示；安装仍是
   用户点击 + 验签）。
 
@@ -460,7 +573,7 @@ rollout.json；未命中不提示但手动检查可见；缺失资产 100%；不
 |---|---|---|---|
 | A | `OutboundCore` + `OutboundStore` + harness | 无 | 纯逻辑/账本 |
 | B | `sendEmail` + `MailBridge.send` + 审批卡 + 强制确认 | A | ②-1 |
-| C | DPP outbound request/卡 + 后台禁发 + 页面指示 | A/B | ③-1/①-1/④-1 |
+| C | DPP outbound request/卡 + 后台禁发 + 页面指示 + 远程审批载荷/iOS 卡 | A/B | ③-1/①-1/④-1 |
 | D | `MulticamSyncCore` + 音频读取 + Sheet | 无 | ⑤-1 |
 | E | PSD 组/蒙版 writer + UI 提示 | 无 | ⑥-1 |
 | F | `DocxTableEditCore` + patcher + UI/桥 | 无 | ⑦-1 |
@@ -515,6 +628,11 @@ rollout.json；未命中不提示但手动检查可见；缺失资产 100%；不
 7. **PDF**：建议批量填值/导出/另存新文件，不 flatten、不签名。是否接受？
 8. **灰度**：建议 release 资产 `rollout.json` + 客户端分桶，只影响提示，
    不强制升级；手动 Check Now 绕过。是否接受？
+9. **远程审批**：0.9.12 的 outbound/purchase 预览要同步到 Desire Remote；
+   iOS 未升级时对这两类关闭远程透传。若不想动 iOS 工程，本版可暂时只让
+   Mac 批（拒绝手机盲批）。建议做后者兜底、前者完整实现。
+10. **发件账户**：建议 v1 只用 Mail.app 默认账户，不做 `From` 选择/多别名；
+    是否需要本版就支持指定账户？
 
 > 以上为建议默认值；用户确认后写入「已拍板」，实施中不反复询问。
 
@@ -529,6 +647,21 @@ rollout.json；未命中不提示但手动检查可见；缺失资产 100%；不
 - 多机位实时多画面/时间码同步/自动剪辑。
 - 诊断上传服务端/工单系统；XCTest target；扩展商店/nativeMessaging；
   Passkeys/公证；Web Push/DRM；日语 UI；xlsx 公式求值。
+
+---
+
+## 十三、补充 backlog（本版不做，留后续）
+
+- 出站：SMTP/第三方邮件 API、指定 From/别名、定时发送/撤回、邮件模板、
+  通讯录自动补全、附件 >25MB、团队发件策略。
+- DPP 出站：批量收件人目录、模板变量、跨页发送、按站点速率策略。
+- PSD：调整层/文字层/智能对象/图层效果/嵌套组/16-bit/CMYK。
+- DOCX：垂直合并、嵌套表、跨页行高重排、样式主题重算。
+- PDF：数字签名/证书、flatten、XFA、字段 OCR 识别。
+- 多机位：漂移校正/时间码同步/实时多画面/自动剪辑。
+- 可靠性：诊断上传服务端/工单、灰度服务端调控、XCTest target。
+- 其余报告缺口：G1 任意后台作业、T3 扩展商店/nativeMessaging、G7 跨源
+  iframe、G8 任意 click 回滚、G15 第一方连接器、T12/T14/T16/T17/T19/T22。
 
 ---
 

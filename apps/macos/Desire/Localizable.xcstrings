@@ -9037,13 +9037,13 @@
         "zh-Hans":{
           "stringUnit":{
             "state":"translated",
-            "value":"居中"
+            "value":"水平居中"
           }
         },
         "zh-Hant":{
           "stringUnit":{
             "state":"translated",
-            "value":"置中"
+            "value":"水平置中"
           }
         }
       }
@@ -9066,7 +9066,7 @@
         "zh-Hant":{
           "stringUnit":{
             "state":"translated",
-            "value":"左對齊"
+            "value":"靠左對齊"
           }
         }
       }
@@ -9089,7 +9089,7 @@
         "zh-Hant":{
           "stringUnit":{
             "state":"translated",
-            "value":"右對齊"
+            "value":"靠右對齊"
           }
         }
       }
@@ -138747,6 +138747,144 @@
           "stringUnit":{
             "state":"translated",
             "value":"無法匯出匯出預設"
+          }
+        }
+      }
+    },
+    "Align Top":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Align Top"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"顶部对齐"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"頂端對齊"
+          }
+        }
+      }
+    },
+    "Align Middle":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Align Middle"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"垂直居中"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"垂直置中"
+          }
+        }
+      }
+    },
+    "Align Bottom":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Align Bottom"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"底部对齐"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"底部對齊"
+          }
+        }
+      }
+    },
+    "Distribute Horizontally":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Distribute Horizontally"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"水平分布"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"水平分佈"
+          }
+        }
+      }
+    },
+    "Distribute Vertically":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Distribute Vertically"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"垂直分布"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"垂直分佈"
+          }
+        }
+      }
+    },
+    "Align or distribute selected layers":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Align or distribute selected layers"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"对齐或分布选中的图层"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"對齊或分佈選取的圖層"
           }
         }
       }

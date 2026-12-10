@@ -20908,6 +20908,54 @@ do {
           TaskCostForecastCore.median([4, 1, 3, 2]) == 2)
 }
 
+// ---------- 图层多选对齐/分布（v0.9.10 ⑥-1）----------
+do {
+    let a = UUID(), b = UUID(), c = UUID()
+    let frameA = ImageLayerAlignCore.frame(bitmapWidth: 100, bitmapHeight: 50,
+                                           offsetX: 10, offsetY: 20,
+                                           scale: 1, rotation: 0)
+    check("图层对齐：frame 由位图×scale+offset 得出",
+          frameA == ImageLayerAlignCore.Frame(x: 10, y: 20, width: 100, height: 50))
+    let rotated = ImageLayerAlignCore.frame(bitmapWidth: 100, bitmapHeight: 50,
+                                            offsetX: 10, offsetY: 20,
+                                            scale: 1, rotation: 90)
+    check("图层对齐：旋转 90° 用 AABB",
+          abs((rotated?.width ?? 0) - 50) < 0.001
+          && abs((rotated?.height ?? 0) - 100) < 0.001
+          && abs((rotated?.x ?? 0) - 35) < 0.001
+          && abs((rotated?.y ?? 0) + 5) < 0.001)
+    let frames: [UUID: ImageLayerAlignCore.Frame] = [
+        a: .init(x: 0, y: 0, width: 100, height: 50),
+        b: .init(x: 200, y: 100, width: 50, height: 50),
+    ]
+    let left = ImageLayerAlignCore.offsets(frames: frames, selected: [a, b],
+                                           canvasWidth: 500, canvasHeight: 500,
+                                           mode: .left)
+    check("图层对齐：左对齐到 union 左缘", left[b] == .init(dx: -200, dy: 0))
+    let right = ImageLayerAlignCore.offsets(frames: frames, selected: [a, b],
+                                            canvasWidth: 500, canvasHeight: 500,
+                                            mode: .right)
+    check("图层对齐：右对齐到 union 右缘", right[a] == .init(dx: 150, dy: 0))
+    let single = ImageLayerAlignCore.offsets(
+        frames: [a: .init(x: 10, y: 10, width: 100, height: 50)],
+        selected: [a], canvasWidth: 500, canvasHeight: 500, mode: .center)
+    check("图层对齐：单层相对画布居中", single[a] == .init(dx: 190, dy: 0))
+
+    let spread: [UUID: ImageLayerAlignCore.Frame] = [
+        a: .init(x: 0, y: 0, width: 100, height: 50),
+        b: .init(x: 250, y: 0, width: 100, height: 50),
+        c: .init(x: 650, y: 0, width: 100, height: 50),
+    ]
+    let distributed = ImageLayerAlignCore.distribution(
+        frames: spread, selected: [a, b, c], axis: .horizontal)
+    check("图层分布：中间层按中心等距",
+          distributed[b] == .init(dx: 75, dy: 0)
+          && distributed[a] == nil && distributed[c] == nil)
+    check("图层分布：少于 3 层不分布",
+          ImageLayerAlignCore.distribution(frames: frames, selected: [a, b],
+                                           axis: .horizontal).isEmpty)
+}
+
 // ---------- DPP 自动检查调度（v0.9.10 ③-1）----------
 do {
     let now = Date(timeIntervalSince1970: 1_800_000_000)

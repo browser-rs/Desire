@@ -31,6 +31,26 @@ struct ImageEditorLayersPanel: View {
                     document.deleteActiveLayer()
                 }
                 .disabled(document.layers.count <= 1)
+                Menu {
+                    ForEach(ImageLayerAlignCore.Align.allCases, id: \.rawValue) { mode in
+                        Button(alignTitle(mode)) { document.alignSelectedLayers(mode) }
+                    }
+                    Divider()
+                    Button(String(localized: "Distribute Horizontally")) {
+                        document.distributeSelectedLayers(.horizontal)
+                    }
+                    Button(String(localized: "Distribute Vertically")) {
+                        document.distributeSelectedLayers(.vertical)
+                    }
+                } label: {
+                    Image(systemName: "square.grid.3x3")
+                        .font(.system(size: 11))
+                        .frame(width: 22, height: 20)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .disabled(document.selectedLayerIDs.count < 2)
+                .help(String(localized: "Align or distribute selected layers"))
                 Spacer(minLength: 2)
                 iconButton("arrow.triangle.merge", help: String(localized: "Merge Down")) {
                     document.mergeDown()
@@ -253,6 +273,17 @@ struct ImageEditorLayersPanel: View {
         renamingID = nil
     }
 
+    private func alignTitle(_ mode: ImageLayerAlignCore.Align) -> String {
+        switch mode {
+        case .left: return String(localized: "Align Left")
+        case .center: return String(localized: "Align Center")
+        case .right: return String(localized: "Align Right")
+        case .top: return String(localized: "Align Top")
+        case .middle: return String(localized: "Align Middle")
+        case .bottom: return String(localized: "Align Bottom")
+        }
+    }
+
     private var horizontalFlipTitle: String { String(localized: "Flip Layer Horizontal") }
     private var verticalFlipTitle: String { String(localized: "Flip Layer Vertical") }
 
@@ -328,6 +359,7 @@ struct ImageEditorLayersPanel: View {
 
     private func row(_ layer: ImageEditorLayer) -> some View {
         let isActive = layer.id == document.activeLayerID
+        let isSelected = document.selectedLayerIDs.contains(layer.id)
         return HStack(spacing: 7) {
             Button {
                 document.setLayerVisible(layer.id, visible: !layer.isVisible)
@@ -380,9 +412,15 @@ struct ImageEditorLayersPanel: View {
         .padding(.vertical, 3)
         .background(RoundedRectangle(cornerRadius: 5)
             .fill(isActive ? AnyShapeStyle(appAccent.opacity(0.12))
-                           : AnyShapeStyle(Color.clear)))
+                           : (isSelected ? AnyShapeStyle(appAccent.opacity(0.06))
+                                         : AnyShapeStyle(Color.clear))))
         .contentShape(Rectangle())
-        .onTapGesture { document.selectLayer(layer.id) }
+        .onTapGesture {
+            let flags = NSEvent.modifierFlags
+            document.selectLayer(layer.id,
+                                 extending: flags.contains(.command),
+                                 range: flags.contains(.shift))
+        }
         .contextMenu {
             Button(String(localized: "Rename")) {
                 renameText = layer.name

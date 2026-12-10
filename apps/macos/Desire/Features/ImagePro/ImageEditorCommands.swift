@@ -1990,6 +1990,21 @@ enum ImageEditorCommands {
             document.moveActiveLayer(up: false)
             return ["ok": true]
         case "select":
+            if let ids = body["ids"] as? [String], !ids.isEmpty {
+                let resolved = ids.compactMap { query in
+                    document.layers.first(where: {
+                        $0.id.uuidString.lowercased() == query.lowercased()
+                            || $0.name.lowercased() == query.lowercased()
+                    })?.id
+                }
+                guard !resolved.isEmpty else { return ["error": "No layers matched ids"] }
+                document.selectLayer(resolved[0])
+                for id in resolved.dropFirst() {
+                    document.selectLayer(id, extending: true)
+                }
+                return ["ok": true, "selected": resolved.map(\.uuidString),
+                        "active": document.activeLayer?.name ?? ""]
+            }
             guard let idString = body["id"] as? String,
                   let id = document.layers.first(where: {
                       $0.id.uuidString.lowercased() == idString.lowercased()
@@ -1999,6 +2014,20 @@ enum ImageEditorCommands {
             }
             document.selectLayer(id)
             return ["ok": true, "active": document.activeLayer?.name ?? ""]
+        case "align":
+            guard let raw = (body["mode"] as? String)?.lowercased(),
+                  let mode = ImageLayerAlignCore.Align(rawValue: raw) else {
+                return ["error": "align needs mode left|center|right|top|middle|bottom"]
+            }
+            let moved = document.alignSelectedLayers(mode)
+            return ["ok": true, "moved": moved, "selected": document.selectedLayerIDs.count]
+        case "distribute":
+            guard let raw = (body["axis"] as? String)?.lowercased(),
+                  let axis = ImageLayerAlignCore.Axis(rawValue: raw) else {
+                return ["error": "distribute needs axis horizontal|vertical"]
+            }
+            let moved = document.distributeSelectedLayers(axis)
+            return ["ok": true, "moved": moved, "selected": document.selectedLayerIDs.count]
         case "visible":
             guard let id = document.activeLayer?.id else { return ["error": "No active layer"] }
             document.setLayerVisible(id, visible: body["visible"] as? Bool ?? true)
@@ -2053,7 +2082,13 @@ enum ImageEditorCommands {
                 "visible": layer.isVisible,
                 "opacity": layer.opacity,
                 "blend": layer.blend.rawValue,
+                "offsetX": Double(layer.offset.width),
+                "offsetY": Double(layer.offset.height),
+                "scale": layer.scale,
+                "rotation": layer.rotation,
+                "locked": layer.isLocked,
                 "active": layer.id == document.activeLayerID,
+                "selected": document.selectedLayerIDs.contains(layer.id),
                 "text": layer.textSpec != nil,
                 "textStyle": layer.textSpec.map { spec -> [String: Any] in
                     ["fontName": spec.fontName ?? "", "weight": spec.weight,

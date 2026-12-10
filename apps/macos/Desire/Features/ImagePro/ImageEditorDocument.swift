@@ -12,7 +12,15 @@ final class ImageEditorDocument: ObservableObject {
     // MARK: - 状态
 
     @Published private(set) var layers: [ImageEditorLayer] = []
-    @Published private(set) var activeLayerID: UUID
+    /// 多选集合（v0.9.10 ⑥-1）：不落盘、不进 undo；active 永远在其中。
+    @Published private(set) var selectedLayerIDs: Set<UUID> = []
+    @Published private(set) var activeLayerID: UUID {
+        didSet {
+            if !selectedLayerIDs.contains(activeLayerID) {
+                selectedLayerIDs = [activeLayerID]
+            }
+        }
+    }
     @Published private(set) var revision = 0
     @Published private(set) var historyTitles: [String] = []
     @Published private(set) var redoCount = 0
@@ -135,6 +143,7 @@ final class ImageEditorDocument: ObservableObject {
         let base = ImageEditorLayer(id: UUID(), name: name.isEmpty ? "Background" : name)
         layers = [base]
         activeLayerID = base.id
+        selectedLayerIDs = [base.id]
         bitmaps = [base.id: image]
         originalImage = image
         originalName = base.name
@@ -427,6 +436,7 @@ final class ImageEditorDocument: ObservableObject {
         masks = snapshot.masks
         groups = snapshot.groups
         activeLayerID = snapshot.activeLayerID
+        selectedLayerIDs = [snapshot.activeLayerID]
         selection = snapshot.selection
         canvasSize = snapshot.canvasSize
         compositeCache = nil
@@ -879,6 +889,7 @@ final class ImageEditorDocument: ObservableObject {
         canvasSize = snapshot.canvasSize
         pixelFormat = snapshot.pixelFormat
         activeLayerID = snapshot.activeLayerID
+        selectedLayerIDs = [snapshot.activeLayerID]
         groups = snapshot.groups
         compositeCache = nil
         commit()
@@ -1142,9 +1153,79 @@ final class ImageEditorDocument: ObservableObject {
         activeLayer?.isLocked ?? false
     }
 
-    func selectLayer(_ id: UUID) {
-        guard layers.contains(where: { $0.id == id }) else { return }
+    /// 单选 / ⌘切换 / Shift 范围（面板顺序 = layers 从下到上）。
+    func selectLayer(_ id: UUID, extending: Bool = false, range: Bool = false) {
+        guard let index = layers.firstIndex(where: { $0.id == id }) else { return }
+        if range, let anchor = layers.firstIndex(where: { $0.id == activeLayerID }) {
+            let selected = layers[min(index, anchor)...max(index, anchor)].map(\.id)
+            selectedLayerIDs.formUnion(selected)
+            activeLayerID = id
+            return
+        }
+        if extending {
+            if selectedLayerIDs.contains(id) {
+                selectedLayerIDs.remove(id)
+                if selectedLayerIDs.isEmpty {
+                    selectedLayerIDs = [id]
+                    activeLayerID = id
+                } else if activeLayerID == id {
+                    activeLayerID = selectedLayerIDs.first ?? id
+                }
+            } else {
+                selectedLayerIDs.insert(id)
+                activeLayerID = id
+            }
+            return
+        }
+        selectedLayerIDs = [id]
         activeLayerID = id
+    }
+
+    /// 对齐（v0.9.10 ⑥-1）：选中层一次 offset 调整 + 一步 undo。
+    @discardableResult
+    func alignSelectedLayers(_ mode: ImageLayerAlignCore.Align) -> Int {
+        let frames = layerFrames(selectedLayerIDs)
+        let deltas = ImageLayerAlignCore.offsets(
+            frames: frames, selected: selectedLayerIDs,
+            canvasWidth: Double(canvasSize.width), canvasHeight: Double(canvasSize.height),
+            mode: mode)
+        return applyLayerDeltas(deltas, title: "Align Layers")
+    }
+
+    /// 分布（v0.9.10 ⑥-1）：至少 3 层；按中心等距，首尾不动。
+    @discardableResult
+    func distributeSelectedLayers(_ axis: ImageLayerAlignCore.Axis) -> Int {
+        let deltas = ImageLayerAlignCore.distribution(
+            frames: layerFrames(selectedLayerIDs), selected: selectedLayerIDs, axis: axis)
+        return applyLayerDeltas(deltas, title: "Distribute Layers")
+    }
+
+    private func layerFrames(_ ids: Set<UUID>) -> [UUID: ImageLayerAlignCore.Frame] {
+        var out: [UUID: ImageLayerAlignCore.Frame] = [:]
+        for layer in layers where ids.contains(layer.id) && !layer.isLocked {
+            guard let bitmap = bitmaps[layer.id],
+                  let frame = ImageLayerAlignCore.frame(
+                    bitmapWidth: bitmap.width, bitmapHeight: bitmap.height,
+                    offsetX: Double(layer.offset.width), offsetY: Double(layer.offset.height),
+                    scale: layer.scale, rotation: layer.rotation) else { continue }
+            out[layer.id] = frame
+        }
+        return out
+    }
+
+    private func applyLayerDeltas(_ deltas: [UUID: ImageLayerAlignCore.Delta],
+                                  title: String) -> Int {
+        guard !deltas.isEmpty else { return 0 }
+        pushHistory(title)
+        for index in layers.indices {
+            guard let delta = deltas[layers[index].id] else { continue }
+            layers[index].offset = CGSize(
+                width: (layers[index].offset.width + delta.dx).rounded(),
+                height: (layers[index].offset.height + delta.dy).rounded())
+        }
+        compositeCache = nil
+        commit()
+        return deltas.count
     }
 
     func setLayerVisible(_ id: UUID, visible: Bool) {

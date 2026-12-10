@@ -91,6 +91,7 @@ SOURCES=(
   apps/macos/Desire/Features/ImagePro/ImageBrushSettings.swift
   apps/macos/Desire/Features/ImagePro/ImageBrushPreset.swift
   apps/macos/Desire/Features/ImagePro/ImageBrushPresetCore.swift
+  apps/macos/Desire/Features/ImagePro/ImageLayerAlignCore.swift
   apps/macos/Desire/Features/ImagePro/ImageSelectionRange.swift
   apps/macos/Desire/Features/ImagePro/LargeImagePolicy.swift
   apps/macos/Desire/Features/ImagePro/ImageEditorPasteCore.swift

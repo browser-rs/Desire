@@ -93,6 +93,16 @@
 5. **WKWebView 封装遵循 NSViewRepresentable 例外规则** — `BrowserWKWebView` + `BrowserState` + `WebView` + `Coordinator` 同文件，紧耦合合理。
 6. **AI 工具系统已成型** — `BrowserToolProvider` 暴露 48 个工具（页面读取/导航/标签/书签/历史/DOM 操作/PDF/截屏/JS 执行），这是 AI 浏览器的**核心护城河**。
 
+### 常驻作业（v0.9.13）
+
+后台 Agent 作业在启动前写 `ResidentJobSpec`，每个工具结果后写
+`JobCheckpoint`；进程退出/崩溃后由 LaunchAgent 唤醒隐藏实例，通过
+`ResidentJobLease` 竞争同一作业，从最后一个 completed 边界继续。
+`started` 未完成的调用标 `unknown`，有副作用工具不自动重试。交互回合退出后
+只提示“继续上次回合”，不自动跑；定时/事件/后台作业可自动续。DPP 事件写入
+`DPPEventJournal`（指纹去重），隐藏实例按站点档位 drain；事件回合按
+`.system` 来源处理，出站/购买不会自动放行。
+
 ### ⚠️ 架构债与风险（按优先级）
 
 | # | 问题 | 证据 | 影响 |

@@ -370,6 +370,12 @@ Desire 强制最终闸门；审批卡显示 `host · 动作名 · 描述 · [eff
 **事件载荷（宿主 → Agent 的回合提示）**：host、事件名、时间、detail 全部
 进入 prompt；Agent 侧典型响应 = pageExtract 取数 → 判定 → pageAction 处置。
 
+**事件常驻（v0.9.13）**：页面监视可开启 `dppEventsEnabled`，离屏检查额外注入
+`desire-protocol.js` 并观察 8 秒；事件写入本地 journal（host+event+detail 指纹，
+5 分钟去重窗口、7 天/1000 条上限），由隐藏实例按站点 `off/draft/auto` 档位 drain。
+`off` 只记录，`draft` 只通知，`auto` 才跑无人值守回合；**事件来源永远按无人值守
+处理**——出站/购买/危险动作不因站点 grant 自动放行，审批转待批准队列。
+
 ### 4.6 context — 语义上下文
 
 ```json

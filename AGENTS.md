@@ -608,6 +608,56 @@ Features/Bookmarks/
 - **任务/监视/数据集行上的档案徽标**只在捕获过档案时出现；`OffscreenProfileContext
   .payload` 是桥字段的唯一来源（profileID/profileName/profileMissing/containerID）。
 
+## v0.9.14 增补（2026-12-11）
+
+- **唤醒完成契约（N4）**：LaunchAgent 现在先用 `/bin/sh` 落
+  `<dataDir>/wake-request` 再 `open`；已运行实例每 2s 轮询、删除成功的那一方
+  才跑 due（两个实例同时看到也不会双跑）。`--wake-due --exit-after-tasks`
+  启动的实例跑完且**无可见 titled 窗口**时自行退出；用户打开窗口就保留。
+  `open --args` 对已运行实例不生效，别再把它当唯一通道。
+  回归：`tests/wake-exit-e2e.py`（4 项，会重启实例）、`tests/wake-schedule-e2e.py`。
+- **nativeMessaging（①-1）**：host 只从 `Desire/NativeMessagingHosts`、
+  用户 Chrome/Chromium 与 `/Library/Google/Chrome/...` 发现；manifest 名必须
+  等于文件名、`type=stdio`、path 可执行、`allowed_origins` 含扩展 UUID，
+  且扩展 manifest 必须显式声明 `nativeMessaging`（旧包 nil 也拒绝）。
+  `sendNativeMessage` 一问一答后结束进程；`connectNative` 常驻，host EOF →
+  `_portDisconnected`。native 端口的 `port.postMessage/disconnect` 不走
+  page↔background 端口表。日志只写 host 名，不写可执行文件路径；桥只提供
+  `GET /webext/native-hosts` / `POST /webext/native/install`，没有任意执行端点。
+  回归：`tests/native-messaging-e2e.py`（14 项，本地 echo host）。
+- **退出时下载续传（①-2）**：`DownloadStore.prepareForTermination()` 在
+  `applicationShouldTerminate` 里对直连 URLSession 在跑行
+  `cancel(byProducingResumeData:)`，最多等 2 秒，回调线程直接写
+  `<dataDir>/download-resume/<id>.resume`（`resumeFileURL` 必须保持
+  nonisolated——hop 回主线程会与等待的 DispatchGroup 死锁）。重启后
+  `autoResumeInterruptedRows` 用 resumeData 从 Range 偏移继续；WebKit 行
+  没有进程外断点，UI 明确写“重启后不会续传”。
+- **Safe Browsing 默认开（①-3）**：`safeBrowsing.enabled` 缺省 true（显式关过
+  的用户保持关闭）；`SafeBrowsingLocalRules` 只拦两类高置信仿冒——官方域名
+  序列嵌在别家注册域（`paypal.com.evil.cn`）与品牌+login/verify/secure…
+  连字符标签（`appleid-verify.com`），官方域及子域永远放行。本地规则不依赖
+  远端名单新鲜度；警告页来源写 “Local rules”，不冒充 PhishTank。回归：
+  `tests/safebrowsing-e2e.py`（44 项）。
+- **Web App 通知**：`WebAppWindowView` 的 configuration 必须注册
+  `desireNotify`（与主 WebView 同一个 `WebNotificationBridge`）；只注入
+  `web-notifications.js` 而不注册 handler，通知会被静默丢弃。
+- **DOCX 批注写入（⑦-1）**：`DocxTextPatcher.addComment/deleteComment` 负责
+  `comments.xml` + `word/_rels/document.xml.rels` + `[Content_Types].xml`；
+  新 id = 现有最大 id+1，锚点插在目标段落；删除只按 id 移除锚点与批注。
+  写前 `.bak`、写后 `unzip -t`。UI 只删除本次新增的 id（`ownCommentIDs`）。
+- **PDF 表单 flatten（⑦-2）**：`page.thumbnail` 会带注释/表单外观，输出是
+  纯位图页（widget 自然消失）；加密/锁定/带签名域直接拒绝，输出必须是新文件。
+  `PDFFormFlattenCore` 只做拒绝条件与输出名，真正写文件在
+  `PDFWorkbenchModel.flattenForm`。回归：`tests/pdf-form-flatten-e2e.py`。
+- **图片外效果扩边（⑥-1）**：`styled()` 现在输出 `pad` 扩边位图；
+  `drawLayer` 用 `bw - 2*pad` 作为内容尺寸重新定位，内容不会因扩边移动。
+  合并烘焙（`bakeForMerge`）要先把扩边裁回内容尺寸再写回，否则图层会变大。
+- **常驻规格必须立即落盘（N15 进程测试抓到）**：`ResidentJobStore.upsert`
+  只走 `DiskStore.save` 的 500ms 防抖，SIGKILL 后重启会出现“检查点还在、
+  作业规格没了”。现在 specs/leases 与 checkpoints 一样在 upsert/claim/
+  heartbeat/release 时原子直写；`tests/resident-e2e.py` 用 SIGKILL + 重启
+  断言规格/检查点仍在、恢复路径执行过。
+
 ## 已知半成品 / 未支持完整的功能
 
 修功能前先查此清单，避免重复踩坑或误判"这是新 bug"：

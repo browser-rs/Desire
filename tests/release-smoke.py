@@ -501,6 +501,25 @@ def main():
         except Exception as exc:
             ok("v0.8.80 探针", False, str(exc))
 
+        # v0.9.14 常驻/扩展/事件交付的发版证据（只读探针，不改状态）。
+        try:
+            resident = br("GET", "/resident/status")
+            ok("常驻 v2：规格/检查点/租约状态可读",
+               all(key in resident for key in ("specs", "checkpoints", "leases", "needsApproval")))
+            wake = br("GET", "/app/wake")
+            ok("唤醒契约：完成/退出/待请求字段",
+               all(key in wake for key in
+                   ("lastWakeReason", "exitAfterTasks", "pendingWakeRequest")))
+            native_hosts = br("GET", "/webext/native-hosts")
+            ok("native messaging：host 发现端点", isinstance(native_hosts.get("hosts"), list))
+            budget = br("GET", "/dpp/events/budget")
+            ok("事件预算：按天/站点可读",
+               bool(budget.get("day")) and isinstance(budget.get("hosts"), list))
+            journal = br("GET", "/dpp/events/journal")
+            ok("事件 journal：待交付状态可读", "pending" in journal)
+        except Exception as exc:
+            ok("v0.9.14 常驻/扩展探针", False, str(exc))
+
         # 启动诊断（0.8.49）：窗口/标签/异常退出标志可断言
         startup = br("GET", "/diag/startup")
         ok("启动诊断：可见窗口与标签",

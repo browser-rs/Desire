@@ -22,6 +22,20 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.14", highlights: [
+            .init(icon: "moon.stars",
+                  title: String(localized: "A resident that proves it is safe"),
+                  detail: String(localized: "Hidden wake instances exit when their work is done, a wake request reaches Desire even when it is already running, resident jobs keep the profile they were created in, failed page events get retries and a dead-letter list, and a daily event budget stops runaway loops.")),
+            .init(icon: "puzzlepiece.extension",
+                  title: String(localized: "Extensions that talk to Mac apps"),
+                  detail: String(localized: "Native messaging hosts are discovered from Desire and Chrome folders, can only be started by extensions that declare nativeMessaging, and the extension catalog now offers updates. If a host exits, the extension receives onDisconnect.")),
+            .init(icon: "shield.lefthalf.filled",
+                  title: String(localized: "Safer downloads and browsing"),
+                  detail: String(localized: "Direct downloads save resume data when you quit and continue from the same offset after relaunch. Phishing protection is on by default with bundled high-confidence brand-impersonation rules, and Web App windows now deliver page notifications through the same permission bridge as tabs.")),
+            .init(icon: "slider.horizontal.3",
+                  title: String(localized: "The last editor edges"),
+                  detail: String(localized: "Multicam prefers embedded timecode, reports segmented drift on long clips and lets you drag the transition overlap directly on the timeline. Image effects draw outside the layer bounds, DOCX comments can be added and deleted, and PDF forms flatten to a new copy while encrypted, locked or signed files are refused.")),
+        ]),
         .init(version: "0.9.13", highlights: [
             .init(icon: "moon.stars",
                   title: String(localized: "Keep going after you quit"),

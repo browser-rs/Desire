@@ -8,7 +8,9 @@
 """
 
 import json
+import os
 import pathlib
+import signal
 import subprocess
 import sys
 import time
@@ -57,6 +59,33 @@ def main() -> int:
         ok("常驻设置可写",
            configured.get("startInMenuBar") is True
            and configured.get("notifyMissedRuns") is False, configured)
+
+        # N15 进程级：检查点/规格在 SIGKILL 后仍存活；重启后能读回中断状态。
+        sim = call("POST", "/resident/simulate", {})
+        job_id = sim.get("id")
+        ok("模拟常驻作业已落盘", sim.get("ok") is True and bool(job_id), sim)
+        killed = False
+        for pid in guard.pids_with_data_dir(data_dir):
+            try:
+                os.kill(pid, signal.SIGKILL)
+                killed = True
+            except ProcessLookupError:
+                pass
+        ok("强杀开发实例", killed, guard.pids_with_data_dir(data_dir))
+        deadline = time.time() + 10
+        while time.time() < deadline and guard.pids_with_data_dir(data_dir):
+            time.sleep(0.2)
+        relaunched = guard.launch_dev_instance(bundle, data_dir)
+        ok("强杀后重启", bool(relaunched))
+        if relaunched:
+            status = call("GET", "/resident/status")
+            ok("重启后规格仍在", status.get("specs") == 1, status)
+            # 模拟作业没有真实会话，续跑会失败；关键是检查点没丢、恢复路径确实跑过。
+            ok("重启后检查点仍在且恢复路径已执行",
+               status.get("checkpoints") == 1 and status.get("lastResumeAt") is not None,
+               status)
+            if job_id:
+                call("POST", "/resident/clear", {"id": job_id})
 
         guard.quit_dev_instance()
         subprocess.run(["open", "-g", bundle, "--args", "--automation",

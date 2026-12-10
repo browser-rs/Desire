@@ -1,12 +1,15 @@
 # v0.9.14 规划稿（2026-12-10）—— 把常驻做成可证明安全
 
-> **状态**：**实施中（批 A 已完成）**（2026-12-10）。用户未回答四项选择；
-> 以下按 v0.9.13 缺口报告推荐默认，可随时调整。基线：v0.9.13 发版提交
-> `3fe947a1`（构建 654；tag `v0.9.13` 已发布，四资产 SHA-256 已核对）。
-> **批 A 实施记录**：`834b1caa` EventBudget/NativeMessaging/MemoryScope/
-> DownloadBoundary/MulticamDrift；`177b6107` ResidentProfile；
-> `3cadd496` DocxComment；harness **6076/0**。后续批 B（常驻/事件运行时）、
-> C（扩展/下载）、D（编辑器）、E（测试/文档）待落。
+> **状态**：**实现完成，待构建/回归确认**（2026-12-11）。用户未回答四项选择；
+> 以下按 v0.9.13 缺口报告推荐默认。基线：v0.9.13 发版提交 `3fe947a1`
+> （构建 654；tag `v0.9.13` 已发布，四资产 SHA-256 已核对）。
+> **实施记录**：批 A `834b1caa`/`177b6107`/`3cadd496`（七个纯逻辑核心，harness 6076/0）；
+> 批 B `50c9ce9e`（wake 退出、档案隔离、journal 重试/死信/预算、通知脱敏、Jobs UI）；
+> 批 C `a9c93dae`（native messaging、catalog update、退出续传、Safe Browsing 默认开、
+> Web App 通知、wake-request）；批 D `cfaf4b33`（时间码/漂移/转场手柄、图片外效果扩边、
+> DOCX 批注写入、PDF 表单 flatten）。harness **6104/0**；定向 E2E：native 14/14、
+> Safe Browsing 44/44、Web App 通知 8/8、wake 13/13、下载中途续传 7/7、
+> DOCX 批注 15/15、PDF flatten 15/15、常驻进程级 11/11。
 > **版本号**：0.9 段继续 → **0.9.14**。
 > **主题分布**：①3 ②2 ③2 ④2 ⑤1 ⑥1 ⑦2 = **13 项**（其中 ①-3、④-2
 > 为小项/可裁剪）；⑧可靠性 2 项（进程级测试 + 发版证据）；⑨可发现性贯穿；

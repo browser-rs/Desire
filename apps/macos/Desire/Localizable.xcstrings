@@ -143581,6 +143581,579 @@
           }
         }
       }
+    },
+    "No resume after restart":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"No resume after restart"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"重启后不会续传"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"重新啟動後不會續傳"
+          }
+        }
+      }
+    },
+
+    "Resumes after restart":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Resumes after restart"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"重启后继续"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"重新啟動後繼續"
+          }
+        }
+      }
+    },
+
+    "Flatten Copy…":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Flatten Copy…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"拍平副本…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"拍平副本…"
+          }
+        }
+      }
+    },
+
+    "Bake the current values into a new PDF and remove the form widgets. Text will no longer be searchable.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Bake the current values into a new PDF and remove the form widgets. Text will no longer be searchable."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"把当前值烘焙进新 PDF 并移除表单控件；文本将不再可搜索。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"把目前值烘焙進新 PDF 並移除表單控制項；文字將不再可搜尋。"
+          }
+        }
+      }
+    },
+
+    "Form-flattened copy → %@. Widgets are removed and text is no longer searchable.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Form-flattened copy → %@. Widgets are removed and text is no longer searchable."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"表单拍平副本 → %@。表单控件已移除，文本不再可搜索。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"表單拍平副本 → %@。表單控制項已移除，文字不再可搜尋。"
+          }
+        }
+      }
+    },
+
+    "Could not export a form-flattened copy":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Could not export a form-flattened copy"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"无法导出表单拍平副本"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"無法匯出表單拍平副本"
+          }
+        }
+      }
+    },
+
+    "Add Comment":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Add Comment"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"添加批注"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"新增註解"
+          }
+        }
+      }
+    },
+
+    "Paragraph":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Paragraph"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"段落"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"段落"
+          }
+        }
+      }
+    },
+
+    "Comment":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Comment"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"批注"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"註解"
+          }
+        }
+      }
+    },
+
+    "Paragraph index is 0-based in the body (see the document outline).":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Paragraph index is 0-based in the body (see the document outline)."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"段落索引从 0 开始（见文档大纲）。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"段落索引從 0 開始（見文件大綱）。"
+          }
+        }
+      }
+    },
+
+    "Paragraph must be a 0-based number.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Paragraph must be a 0-based number."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"段落必须是从 0 开始的数字。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"段落必須是從 0 開始的數字。"
+          }
+        }
+      }
+    },
+
+    "Drift detected — apply manual offsets per section:":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Drift detected — apply manual offsets per section:"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"检测到漂移——请按段手动调整偏移："
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"偵測到漂移——請按段手動調整偏移："
+          }
+        }
+      }
+    },
+
+    "Auto synced %lld angle(s) by timecode.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Auto synced %lld angle(s) by timecode."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已按时间码自动同步 %lld 个机位。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已依時間碼自動同步 %lld 個機位。"
+          }
+        }
+      }
+    },
+
+    "Auto synced %lld angle(s) by timecode; %lld kept manual/unsynced.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Auto synced %lld angle(s) by timecode; %lld kept manual/unsynced."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已按时间码自动同步 %lld 个机位；%lld 个保留手动/未同步。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已依時間碼自動同步 %lld 個機位；%lld 個保留手動/未同步。"
+          }
+        }
+      }
+    },
+
+    "Replace the installed version with %@.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Replace the installed version with %@."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"用 %@ 替换已安装版本。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"以 %@ 取代已安裝版本。"
+          }
+        }
+      }
+    },
+
+    "Install this extension.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Install this extension."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"安装此扩展。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"安裝此擴充功能。"
+          }
+        }
+      }
+    },
+
+    "Choose a .msex package or an extension package containing manifest.json (folder / zip / crx / xpi)":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Choose a .msex package or an extension package containing manifest.json (folder / zip / crx / xpi)"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"选择 .msex 包，或包含 manifest.json 的扩展包（目录 / zip / crx / xpi）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"選擇 .msex 套件，或包含 manifest.json 的擴充套件（資料夾 / zip / crx / xpi）"
+          }
+        }
+      }
+    },
+    "A resident that proves it is safe":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"A resident that proves it is safe"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"能自证安全的常驻"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"能自證安全的常駐"
+          }
+        }
+      }
+    },
+
+    "Hidden wake instances exit when their work is done, a wake request reaches Desire even when it is already running, resident jobs keep the profile they were created in, failed page events get retries and a dead-letter list, and a daily event budget stops runaway loops.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Hidden wake instances exit when their work is done, a wake request reaches Desire even when it is already running, resident jobs keep the profile they were created in, failed page events get retries and a dead-letter list, and a daily event budget stops runaway loops."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"隐藏唤醒实例跑完就退出；唤醒请求在 Desire 已运行时也能送达；常驻作业保留创建时的档案；失败页面事件可重试并进入死信列表；每日事件预算阻止失控循环。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"隱藏喚醒實例跑完就退出；喚醒請求在 Desire 已執行時也能送達；常駐作業保留建立時的設定檔；失敗頁面事件可重試並進入死信清單；每日事件預算阻止失控迴圈。"
+          }
+        }
+      }
+    },
+
+    "Extensions that talk to Mac apps":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Extensions that talk to Mac apps"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"扩展能与 Mac 应用通信"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"擴充功能能與 Mac 應用程式通訊"
+          }
+        }
+      }
+    },
+
+    "Native messaging hosts are discovered from Desire and Chrome folders, can only be started by extensions that declare nativeMessaging, and the extension catalog now offers updates. If a host exits, the extension receives onDisconnect.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Native messaging hosts are discovered from Desire and Chrome folders, can only be started by extensions that declare nativeMessaging, and the extension catalog now offers updates. If a host exits, the extension receives onDisconnect."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"从 Desire 与 Chrome 目录发现 native messaging host；只有声明 nativeMessaging 的扩展能启动它；扩展目录支持更新；host 退出时扩展会收到 onDisconnect。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"從 Desire 與 Chrome 目錄發現 native messaging host；只有宣告 nativeMessaging 的擴充功能能啟動它；擴充功能目錄支援更新；host 退出時擴充功能會收到 onDisconnect。"
+          }
+        }
+      }
+    },
+
+    "Safer downloads and browsing":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Safer downloads and browsing"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"更安全的下载与浏览"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"更安全的下載與瀏覽"
+          }
+        }
+      }
+    },
+
+    "Direct downloads save resume data when you quit and continue from the same offset after relaunch. Phishing protection is on by default with bundled high-confidence brand-impersonation rules, and Web App windows now deliver page notifications through the same permission bridge as tabs.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Direct downloads save resume data when you quit and continue from the same offset after relaunch. Phishing protection is on by default with bundled high-confidence brand-impersonation rules, and Web App windows now deliver page notifications through the same permission bridge as tabs."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"直连下载在退出时保存续传数据，重启后从同一偏移继续；钓鱼防护默认开启，内置高置信品牌仿冒规则；网页应用窗口与标签页共用同一套页面通知权限桥。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"直連下載在退出時儲存續傳資料，重新啟動後從同一偏移繼續；釣魚防護預設開啟，內建高信賴品牌仿冒規則；網頁應用程式視窗與標籤頁共用同一套頁面通知權限橋。"
+          }
+        }
+      }
+    },
+
+    "The last editor edges":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"The last editor edges"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"编辑器补上最后几处边缘"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"編輯器補上最後幾處邊緣"
+          }
+        }
+      }
+    },
+
+    "Multicam prefers embedded timecode, reports segmented drift on long clips and lets you drag the transition overlap directly on the timeline. Image effects draw outside the layer bounds, DOCX comments can be added and deleted, and PDF forms flatten to a new copy while encrypted, locked or signed files are refused.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Multicam prefers embedded timecode, reports segmented drift on long clips and lets you drag the transition overlap directly on the timeline. Image effects draw outside the layer bounds, DOCX comments can be added and deleted, and PDF forms flatten to a new copy while encrypted, locked or signed files are refused."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"多机位优先使用内嵌时间码，长素材分段报告漂移，时间线可直接拖动转场重叠；图片外效果不再被图层边界裁掉；DOCX 批注可新增/删除；PDF 表单可拍平为新副本，加密/锁定/签名文件拒绝。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"多機位優先使用內嵌時間碼，長素材分段回報漂移，時間軸可直接拖曳轉場重疊；圖片外效果不再被圖層邊界裁掉；DOCX 註解可新增/刪除；PDF 表單可拍平為新副本，加密/鎖定/簽名檔案拒絕。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

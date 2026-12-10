@@ -58,7 +58,7 @@ final class ResidentJobStore: ObservableObject {
             specs.append(next)
             if specs.count > 100 { specs.removeFirst(specs.count - 100) }
         }
-        persistSpecs()
+        persistSpecsNow()
         return next
     }
 
@@ -66,9 +66,9 @@ final class ResidentJobStore: ObservableObject {
         specs.removeAll { $0.id == id }
         checkpoints.removeValue(forKey: id.uuidString)
         leases.removeValue(forKey: id.uuidString)
-        persistSpecs()
-        persistCheckpoints()
-        persistLeases()
+        persistSpecsNow()
+        persistCheckpointsNow()
+        persistLeasesNow()
     }
 
     func updateCheckpoint(_ checkpoint: JobCheckpoint) {
@@ -122,7 +122,7 @@ final class ResidentJobStore: ObservableObject {
         }
         if changed { persistCheckpoints() }
         leases = leases.filter { $0.value.ownerPID != ownerPID }
-        persistLeases()
+        persistLeasesNow()
     }
 
     /// 续跑唤醒时刻：有可自动续的作业时返回 now+10s，否则 nil。
@@ -147,7 +147,7 @@ final class ResidentJobStore: ObservableObject {
                                        now: now) {
         case .acquired(let lease), .renewed(let lease):
             leases[key] = lease
-            persistLeases()
+            persistLeasesNow()
             writeLeaseFile(lease)
             return true
         case .busy:
@@ -160,13 +160,13 @@ final class ResidentJobStore: ObservableObject {
         guard let lease = leases[key], lease.ownerPID == ownerPID else { return }
         let next = ResidentLeaseCore.heartbeat(lease, now: now)
         leases[key] = next
-        persistLeases()
+        persistLeasesNow()
         writeLeaseFile(next)
     }
 
     func releaseLease(for jobID: UUID) {
         leases.removeValue(forKey: jobID.uuidString)
-        persistLeases()
+        persistLeasesNow()
         try? FileManager.default.removeItem(at: leaseFile(jobID))
     }
 
@@ -221,6 +221,14 @@ final class ResidentJobStore: ObservableObject {
         DiskStore.save(specs, key: Self.specsKey)
     }
 
+    /// N15：规格也必须先于运行可见——SIGKILL 后重启不能只剩检查点没有作业。
+    private func persistSpecsNow() {
+        let url = DiskStore.directory.appendingPathComponent("\(Self.specsKey).json")
+        if let data = try? JSONEncoder().encode(specs) {
+            try? data.write(to: url, options: .atomic)
+        }
+    }
+
     private func persistCheckpoints() {
         DiskStore.save(checkpoints, key: Self.checkpointsKey)
     }
@@ -241,5 +249,12 @@ final class ResidentJobStore: ObservableObject {
 
     private func persistLeases() {
         DiskStore.save(leases, key: Self.leasesKey)
+    }
+
+    private func persistLeasesNow() {
+        let url = DiskStore.directory.appendingPathComponent("\(Self.leasesKey).json")
+        if let data = try? JSONEncoder().encode(leases) {
+            try? data.write(to: url, options: .atomic)
+        }
     }
 }

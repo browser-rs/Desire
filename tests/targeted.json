@@ -1,6 +1,61 @@
 {
   "_doc": "「改动面 → 检查」登记表（v0.8.92 件 8）。bash tests/run-targeted.sh <area…> 只跑点名的检查；每个修复/新功能落地时把它的定向检查登记在这里。check 写法：[cmd, …] 或 {\"run\": [cmd, …], \"env\": {…}, \"instance\": \"hermetic\"|\"self\", \"timeout\": 秒}（默认 hermetic = 需要一个在跑的封闭实例，运行器负责起；self = 该检查自己起实例）。tests/check-targeted.py 校验引用。",
   "areas": {
+    "wake-exit": {
+      "what": "隐藏 wake 实例跑完自动退出 + 恢复普通实例",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/wake-exit-e2e.py"
+          ]
+        }
+      ]
+    },
+    "native-messaging": {
+      "what": "native messaging host 发现/权限/一问一答/长连接/退出断开",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/native-messaging-e2e.py"
+          ]
+        }
+      ]
+    },
+    "webapp-notifications": {
+      "what": "App Mode 页面通知桥（站点权限 granted + 通知进入 recent）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/webapp-notifications-e2e.py"
+          ]
+        }
+      ]
+    },
+    "docx-comment": {
+      "what": "DOCX 批注新增/读取/删除 + comments 部件/rels/Content-Types",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/docx-comment-e2e.py"
+          ]
+        }
+      ]
+    },
+    "pdf-form-flatten": {
+      "what": "PDF 表单 flatten 副本（widget 移除、源不变、签名拒绝）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/pdf-form-flatten-e2e.py"
+          ]
+        }
+      ]
+    },
     "release": {
       "what": "发版冒烟：阅读模式、备份导出、诊断包、收件箱、预算（每次发版必跑）",
       "checks": [

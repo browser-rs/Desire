@@ -370,7 +370,7 @@ final class PDFWorkbenchModel: ObservableObject {
     // MARK: - 批注
 
     enum AnnotationTool: String, CaseIterable {
-        case none, highlight, underline, note, arrow, rectangle
+        case none, highlight, underline, note, arrow, rectangle, ink
 
         var icon: String {
             switch self {
@@ -380,6 +380,7 @@ final class PDFWorkbenchModel: ObservableObject {
             case .note: return "text.bubble"
             case .arrow: return "arrow.up.right"
             case .rectangle: return "rectangle"
+            case .ink: return "scribble"
             }
         }
     }
@@ -445,6 +446,59 @@ final class PDFWorkbenchModel: ObservableObject {
         annotation.border = border
         page.addAnnotation(annotation)
         markChanged()
+    }
+
+    /// 墨迹批注（v0.9.13 ⑦-2）：点集简化后落成 PDF ink annotation。
+    func addInk(page: PDFPage, points: [CGPoint],
+                color: NSColor = .controlAccentColor) {
+        let simplified = PDFAnnotationCore.simplified(
+            points.map { PDFAnnotationCore.Point(x: $0.x, y: $0.y) })
+        guard simplified.count >= 2 else { return }
+        let pdfPoints = simplified.map { CGPoint(x: $0.x, y: $0.y) }
+        guard let bounds = PDFAnnotationCore.inkBounds(
+            simplified, lineWidth: 2) else { return }
+        let rect = CGRect(x: bounds.x, y: bounds.y,
+                          width: bounds.width, height: bounds.height)
+        let annotation = PDFAnnotation(bounds: rect, forType: .ink,
+                                       withProperties: nil)
+        let path = NSBezierPath()
+        path.move(to: pdfPoints[0])
+        for point in pdfPoints.dropFirst() { path.line(to: point) }
+        path.lineWidth = 2
+        annotation.add(path)
+        annotation.color = color
+        page.addAnnotation(annotation)
+        markChanged()
+    }
+
+    /// 编辑已有注释的颜色/备注（v0.9.13 ⑦-2）。
+    func updateAnnotation(_ annotation: PDFAnnotation,
+                          color: NSColor? = nil,
+                          contents: String? = nil) {
+        if let color { annotation.color = color }
+        if let contents { annotation.contents = contents }
+        markChanged()
+    }
+
+    /// 注释 flatten 副本（v0.9.13 ⑦-2）：逐页栅格化（含注释）后写成新 PDF；
+    /// 表单 widget 不单独处理，签名/可编辑注释不保留。不覆盖源文件。
+    func flattenAnnotations(to url: URL) -> Int? {
+        guard document.pageCount > 0 else { return nil }
+        let out = PDFDocument()
+        for index in 0..<document.pageCount {
+            guard let page = document.page(at: index) else { continue }
+            let box = page.bounds(for: .mediaBox)
+            let scale: CGFloat = 2
+            let image = page.thumbnail(of: CGSize(width: max(1, box.width * scale),
+                                                  height: max(1, box.height * scale)),
+                                       for: .mediaBox)
+            guard let flattened = PDFPage(image: image) else { continue }
+            flattened.setBounds(box, for: .mediaBox)
+            out.insert(flattened, at: out.pageCount)
+        }
+        guard out.pageCount > 0, out.write(to: url) else { return nil }
+        flash(String(localized: "Exported flattened copy → \(url.lastPathComponent)"))
+        return out.pageCount
     }
 
     /// 批注列表（跳过链接等系统注；带所在页码供跳转）。

@@ -445,6 +445,8 @@ final class AutomationServer {
         ep("POST", "/app/resident", "Set menu-bar start / missed-run notifications", params: ["startInMenuBar?:bool", "notifyMissedRuns?:bool"], example: #"-d '{"startInMenuBar":true}'"#)
         ep("POST", "/app/resident/login-item", "Register/unregister the login item (only the /Applications build)", params: ["enabled:bool"], example: #"-d '{"enabled":true}'"#)
         ep("POST", "/app/resident/summary", "Emit the missed-run catch-up summary now (E2E/debug helper)", example: "-d '{}'")
+        ep("GET", "/resident/status", "Resident v2 state: specs, checkpoints, leases, pending approvals", example: "…/resident/status")
+        ep("POST", "/resident/handoff", "Mark running jobs interrupted and recompute the wake schedule (E2E/debug)", example: "-d '{}'")
         ep("GET", "/app/wake", "Scheduled wake state: enabled/eligible/nextFire/lastWakeAt/lastError/agentLoaded", example: "…/app/wake")
         ep("POST", "/app/wake", "Enable/disable the LaunchAgent that starts Desire hidden for due tasks", params: ["enabled:bool"], example: #"-d '{"enabled":true}'"#)
         ep("POST", "/app/wake/run-due", "E2E: run due scheduled tasks/page watches now through the wake path (no launchctl)", example: "-d '{}'")
@@ -595,9 +597,14 @@ final class AutomationServer {
         ep("POST", "/presentation/tables/edit", "Edit PPTX table cell text in place: first run rPr and tcPr are kept, merged/nested cells rejected, .bak written before the zip is replaced", params: ["path:string", "edits?:[{slide,table,row,col,value,notes?}]", "slide?:int", "table?:int", "row?:int", "col?:int", "value?:string", "notes?:bool"], example: #"-d '{"path":"/tmp/deck.pptx","slide":1,"table":1,"row":1,"col":1,"value":"42"}'"#)
         ep("GET", "/documents/docx/parts", "List editable DOCX body/header/footer paragraphs and table cells with stable part ids (body|header1|footer1…) and read-only reasons", params: ["path:string"], example: "…/documents/docx/parts?path=/tmp/report.docx")
         ep("POST", "/documents/docx/edit", "Edit DOCX paragraph text in an existing part (body/header/footer) or a table cell ({table,row,col,value}, 1-based); first run formatting is kept, .bak written, zip verified", params: ["path:string", "edits?:[{part?,paragraph,value}]", "part?:string", "paragraph?:int", "value?:string"], example: #"-d '{"path":"/tmp/report.docx","part":"header1","paragraph":1,"value":"ACME"}'"#)
+        ep("GET", "/documents/docx/revisions", "List DOCX tracked changes (author/date/text/paragraph/simple) and comments (read-only)", params: ["path:string"], example: "…/documents/docx/revisions?path=/tmp/report.docx")
+        ep("POST", "/documents/docx/revisions", "Accept/reject simple DOCX tracked changes (action=accept|reject, ids optional = all); .bak + zip check; complex revisions skipped", params: ["path:string", "action:string", "ids?:[string]"], example: #"-d '{"path":"/tmp/report.docx","action":"accept"}'"#)
         ep("POST", "/documents/docx/table/edit", "Edit a simple DOCX table structure: insertRow|deleteRow|insertColumn|deleteColumn|merge|split (1-based table/row/col); .bak + zip check, complex tables rejected", params: ["path:string", "table:int", "op:string", "row?:int", "col?:int", "span?:int"], example: #"-d '{\"path\":\"/tmp/report.docx\",\"table\":1,\"op\":\"insertRow\",\"row\":1}'"#)
         ep("GET", "/pdf/form", "Form widgets of the PDF currently open in the workbench (kind/value/options/read-only)", example: "…/pdf/form")
         ep("POST", "/pdf/form", "Set a form widget in the open PDF: text/choice by value, checkbox/radio by checked (radio value may match its state name); save=true writes the file (v0.9.6)", params: ["name:string", "value?:string", "checked?:bool", "save?:bool"], example: #"-d '{"name":"agree","checked":true,"save":true}'"#)
+        ep("GET", "/pdf/annotations", "List annotations of the PDF open in the workbench (page/type/contents/color/bounds)", example: "…/pdf/annotations")
+        ep("POST", "/pdf/annotations", "Add ink or update an annotation color/contents in the open PDF (action=addInk|update)", params: ["action:string", "page?:int", "points?:[[x,y]]", "index?:int", "color?:hex", "contents?:string"], example: #"-d '{"action":"update","index":0,"contents":"check"}'"#)
+        ep("POST", "/pdf/flatten", "Export a rasterized flattened copy of the open PDF (annotations baked; text no longer searchable; forms/signatures not flattened). output must differ; confirm:true required", params: ["output:string", "confirm:bool"], example: #"-d '{"output":"/tmp/a-flattened.pdf","confirm":true}'"#)
         ep("POST", "/pdf/form/bulk", "Bulk-fill AcroForm fields from values/json/csv (atomic by default; skipErrors opt-in; no flatten/signature)", params: ["values?:object", "json?:string", "csv?:string", "skipErrors?:bool", "save?:bool"], example: #"-d '{"values":{"name":"Ada","agree":"on"},"save":false}'"#)
         ep("POST", "/markdown/save", "Save a Markdown file through the Markdown workspace writer (atomic UTF-8, previous contents kept as <name>.md.bak) — same path as the editor's Save button", params: ["path:string", "content:string"], example: #"-d '{"path":"/tmp/note.md","content":"hi"}'"#)
         ep("POST", "/markdown/outline", "Parse ATX headings into an outline (level/title/line/anchor; code fences skipped, duplicate anchors suffixed)", params: ["markdown|text:string"], example: "-d '{\"markdown\":\"Title\"}'")
@@ -1078,6 +1085,8 @@ final class AutomationServer {
         ep("POST", "/page/dpp-action", "Run a declared DPP action via the agent toolchain — local-effect actions only (persist/outbound go through the agent approval loop)", params: ["name:string", "args?:object"], example: #"-d '{"name":"fill-article-title","args":{"title":"hi"}}'"#)
         ep("GET", "/dpp/modes", "Per-site DPP event automation modes (off/draft/auto)", example: "…/dpp/modes")
         ep("GET", "/dpp/events/recent", "Recent DPP event decisions (fired/suppressedOff/debounced/rateLimited/noDeliveryTarget) with suppression reasons", params: ["host?:string"], example: "…/dpp/events/recent?host=example.com")
+        ep("GET", "/dpp/events/journal", "Persisted DPP event journal (pending/live) filtered by host", params: ["host?:string", "limit?:int"], example: "…/dpp/events/journal?limit=20")
+        ep("POST", "/dpp/events/drain", "Drain pending event journal through the resident policy (E2E/helper)", example: "-d '{}'")
         ep("POST", "/dpp/events/simulate", "Deliver a synthetic DPP event through the normal mode/debounce/rate/approval pipeline (debug a site's draft/auto setup)", params: ["host:string", "name:string", "detail?:object"], example: #"-d '{"host":"example.com","name":"price-drop","detail":{"price":"99"}}'"#)
         ep("POST", "/dpp/mode", "Set the DPP event automation mode for a host", params: ["host:string", "mode:string(off|draft|auto)"], example: #"-d '{"host":"example.com","mode":"draft"}'"#)
         ep("GET", "/whiteboard", "Current conversation's whiteboard blocks (type/title/contentLength/200-char preview; ?conversationId= override; ?format=readout|markdown|png — png returns the share-card image as base64)", example: "…/whiteboard")
@@ -2257,6 +2266,15 @@ case ("GET", "/state"):
                         return row
                     }
                 return try Self.json(["events": Array(rows)])
+            case ("GET", "/dpp/events/journal"):
+                return try Self.json(DPPEventJournalStore.shared.bridgeState(
+                    host: Self.string(query, "host"),
+                    limit: Int(query["limit"] ?? "100") ?? 100))
+            case ("POST", "/dpp/events/drain"):
+                Task { @MainActor in
+                    await ResidentJobCoordinator.shared.resumePending()
+                }
+                return try Self.json(["ok": true])
             case ("POST", "/dpp/events/simulate"):
                 guard let host = Self.string(body, "host"), !host.isEmpty,
                       let name = Self.string(body, "name"), !name.isEmpty else {
@@ -3748,6 +3766,12 @@ case ("GET", "/state"):
                 return try Self.json(Self.docxParts(docxQuery))
             case ("POST", "/documents/docx/edit"):
                 return try Self.json(Self.docxEdit(body))
+            case ("GET", "/documents/docx/revisions"):
+                var revQuery = body
+                if let path = Self.string(query, "path") { revQuery["path"] = path }
+                return try Self.json(Self.docxRevisions(revQuery))
+            case ("POST", "/documents/docx/revisions"):
+                return try Self.json(Self.docxEditRevisions(body))
             case ("POST", "/documents/docx/table/edit"):
                 return try Self.json(Self.docxTableEdit(body))
             case ("GET", "/presentation/tables"):
@@ -3762,6 +3786,12 @@ case ("GET", "/state"):
                 return try Self.json(Self.pdfFormSet(body))
             case ("POST", "/pdf/form/bulk"):
                 return try Self.json(Self.pdfFormBulk(body))
+            case ("GET", "/pdf/annotations"):
+                return try Self.json(Self.pdfAnnotationList())
+            case ("POST", "/pdf/annotations"):
+                return try Self.json(Self.pdfAnnotationEdit(body))
+            case ("POST", "/pdf/flatten"):
+                return try Self.json(Self.pdfFlatten(body))
             case ("POST", "/markdown/save"):
                 return try Self.json(Self.markdownSaveEndpoint(body))
             case ("POST", "/markdown/outline"):
@@ -5154,6 +5184,11 @@ case ("GET", "/state"):
                 return try Self.json(FocusLoan.handle(Self.string(body, "action") ?? "borrow"))
             case ("GET", "/app/resident"):
                 return try Self.json(ResidentModeStore.shared.bridgeState())
+            case ("GET", "/resident/status"):
+                return try Self.json(ResidentJobCoordinator.shared.bridgeState())
+            case ("POST", "/resident/handoff"):
+                ResidentJobCoordinator.shared.handoffAtQuit()
+                return try Self.json(ResidentJobCoordinator.shared.bridgeState())
             case ("POST", "/app/resident"):
                 ResidentModeStore.shared.update(
                     startInMenuBar: body["startInMenuBar"] as? Bool,

@@ -1,0 +1,109 @@
+import AppKit
+import Foundation
+import PDFKit
+
+/// PDF 注释/flatten 桥（v0.9.13 ⑦-2）。只操作当前工作台的 PDF；
+/// 不提供表单 flatten/签名，输出必须是新文件。
+extension AutomationServer {
+    static func pdfAnnotationList() -> [String: Any] {
+        guard let model = PDFWorkbenchRegistry.shared.model else {
+            return ["ok": false, "error": "no PDF is open"]
+        }
+        let rows = model.allAnnotations().map { item -> [String: Any] in
+            [
+                "page": item.pageIndex,
+                "type": item.annotation.type ?? "",
+                "contents": item.annotation.contents ?? "",
+                "color": hex(item.annotation.color),
+                "bounds": [
+                    "x": item.annotation.bounds.origin.x,
+                    "y": item.annotation.bounds.origin.y,
+                    "width": item.annotation.bounds.width,
+                    "height": item.annotation.bounds.height,
+                ],
+            ]
+        }
+        return ["ok": true,
+                "file": PDFWorkbenchRegistry.shared.fileURL?.path ?? "",
+                "count": rows.count,
+                "annotations": rows]
+    }
+
+    static func pdfAnnotationEdit(_ body: [String: Any]) -> [String: Any] {
+        guard let model = PDFWorkbenchRegistry.shared.model else {
+            return ["ok": false, "error": "no PDF is open"]
+        }
+        let action = (Self.string(body, "action") ?? "").lowercased()
+        if action == "addink" || action == "add-ink" {
+            guard let pageIndex = body["page"] as? Int,
+                  let page = model.document.page(at: pageIndex),
+                  let raw = body["points"] as? [[Double]] else {
+                return ["ok": false, "error": "page and points [[x,y]] required"]
+            }
+            let points = raw.compactMap { pair -> CGPoint? in
+                guard pair.count == 2 else { return nil }
+                return CGPoint(x: pair[0], y: pair[1])
+            }
+            guard points.count >= 2 else {
+                return ["ok": false, "error": "at least two points required"]
+            }
+            model.addInk(page: page, points: points,
+                         color: color(body["color"] as? String) ?? .controlAccentColor)
+            return ["ok": true, "added": 1]
+        }
+        if action == "update" {
+            guard let index = body["index"] as? Int else {
+                return ["ok": false, "error": "index required"]
+            }
+            let items = model.allAnnotations()
+            guard items.indices.contains(index) else {
+                return ["ok": false, "error": "annotation index out of range"]
+            }
+            model.updateAnnotation(
+                items[index].annotation,
+                color: color(body["color"] as? String),
+                contents: body["contents"] as? String)
+            return ["ok": true, "updated": 1]
+        }
+        return ["ok": false, "error": "action must be addInk or update"]
+    }
+
+    static func pdfFlatten(_ body: [String: Any]) -> [String: Any] {
+        guard let model = PDFWorkbenchRegistry.shared.model else {
+            return ["ok": false, "error": "no PDF is open"]
+        }
+        guard let output = Self.string(body, "output"), !output.isEmpty else {
+            return ["ok": false, "error": "output path required"]
+        }
+        guard body["confirm"] as? Bool == true else {
+            return ["ok": false, "error": "confirm:true is required (rasterizes text)"]
+        }
+        let source = PDFWorkbenchRegistry.shared.fileURL?.path ?? ""
+        guard PDFAnnotationCore.outputIsDistinct(source: source, output: output) else {
+            return ["ok": false, "error": "output must differ from the source PDF"]
+        }
+        let url = URL(fileURLWithPath: output)
+        guard let pages = model.flattenAnnotations(to: url) else {
+            return ["ok": false, "error": "could not write the flattened copy"]
+        }
+        return ["ok": true, "pages": pages, "output": url.path,
+                "note": "Rasterized copy; text is no longer searchable. Forms/signatures are not flattened."]
+    }
+
+    private static func hex(_ color: NSColor?) -> String {
+        guard let color = color?.usingColorSpace(.sRGB) else { return "" }
+        return String(format: "#%02X%02X%02X",
+                      Int(round(color.redComponent * 255)),
+                      Int(round(color.greenComponent * 255)),
+                      Int(round(color.blueComponent * 255)))
+    }
+
+    private static func color(_ raw: String?) -> NSColor? {
+        guard let raw, raw.hasPrefix("#"), raw.count == 7,
+              let value = Int(raw.dropFirst(), radix: 16) else { return nil }
+        return NSColor(srgbRed: CGFloat((value >> 16) & 0xFF) / 255,
+                       green: CGFloat((value >> 8) & 0xFF) / 255,
+                       blue: CGFloat(value & 0xFF) / 255,
+                       alpha: 1)
+    }
+}

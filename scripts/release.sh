@@ -128,7 +128,7 @@ if [ -f website/index.html ]; then
   echo "website 版本号已同步（zh + en）"
 fi
 if [ -f website/llms.txt ]; then
-  sed -i '' "s/Current version: [0-9.]*[^)]*)/Current version: $V (${TODAY:-$(date +%-d %B %Y)})/" website/llms.txt
+  sed -i '' "s/Current version: [0-9.]*[^)]*)/Current version: $V (${TODAY:-$(date '+%-d %B %Y')})/" website/llms.txt
 fi
 if [ -f website/sitemap.xml ]; then
   python3 - "website/sitemap.xml" "$(date +%F)" <<'PY'

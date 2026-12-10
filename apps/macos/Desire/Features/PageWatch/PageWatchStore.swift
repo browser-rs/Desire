@@ -58,7 +58,8 @@ final class PageWatchStore: ObservableObject {
              numericSelector: String? = nil,
              alertAbove: Double? = nil, alertBelow: Double? = nil,
              conversationID: UUID? = nil,
-             action: PageWatchAction? = nil) -> PageWatch? {
+             action: PageWatchAction? = nil,
+             dppEventsEnabled: Bool = false) -> PageWatch? {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedURL = url.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty, !trimmedURL.isEmpty, let parsed = URL(string: trimmedURL) else { return nil }
@@ -77,6 +78,7 @@ final class PageWatchStore: ObservableObject {
         watch.alertBelow = alertBelow
         watch.conversationID = conversationID
         watch.action = action
+        watch.dppEventsEnabled = dppEventsEnabled
         watches.append(watch)
         save()
         return watch
@@ -324,10 +326,18 @@ final class PageWatchStore: ObservableObject {
         }
         try? await Task.sleep(for: .milliseconds(300))
         let script = UserScriptLoader.load("desire-protocol")
-        if !script.isEmpty {
-            _ = try? await webview.callAsyncJavaScript(
-                script, arguments: ["hostExtraEvents": ""],
-                in: nil, contentWorld: .page)
+        if script.isEmpty {
+            Self.log.error("page watch dpp: desire-protocol.js is missing from the bundle")
+        } else {
+            do {
+                let result = try await webview.callAsyncJavaScript(
+                    script, arguments: ["hostExtraEvents": ""],
+                    in: nil, contentWorld: .page)
+                let raw = (result as? String) ?? ""
+                Self.log.info("page watch dpp: protocol script ran, result \(raw.count, privacy: .public) bytes")
+            } catch {
+                Self.log.error("page watch dpp: protocol script failed: \(error.localizedDescription, privacy: .public)")
+            }
         }
         // 观察窗：让 MutationObserver 看到检查期间的变化。
         try? await Task.sleep(for: .seconds(8))

@@ -5300,7 +5300,8 @@ case ("GET", "/state"):
                     alertBelow: body["alertBelow"] as? Double,
                     actionKind: Self.string(body, "actionKind"),
                     actionValue: Self.string(body, "actionValue"),
-                    actionMode: Self.string(body, "actionMode")
+                    actionMode: Self.string(body, "actionMode"),
+                    dppEventsEnabled: body["dppEventsEnabled"] as? Bool ?? false
                 ))
             case ("POST", "/watches/remove"):
                 return try Self.json(Self.removeWatch(name: Self.string(body, "name") ?? ""))

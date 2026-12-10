@@ -31,6 +31,38 @@
 > 适配包自己每天报更新，把三个专业编辑器最后几块日常面补上，并拆掉 16k 行
 > 自动化桥的内部债。
 
+## 报告证据地图
+
+| 报告/文档 | 结论 | 本版采用/校正 |
+|---|---|---|
+| `docs/BROWSER-GAP-ANALYSIS-2026-12.md` §3.2 T13 (`:142`) | 安全 DNS **MISSING/P2**，`dnsOverHTTPS/secureDns` 零命中，只有 Proxy 设置 | ① DoH 代理层；明确只覆盖经代理的公网流量 |
+| 同报告 §4.3 G5/G11 (`:224`,`:230`) | 无内置价目/运行前成本预演，无任务级成本预演 | ② 会话输入预演；④ 任务 forecast；**不新增内置价目表**（用户填价是既有设计） |
+| 同报告 §4.3 G4 (`:223`) | 结账/消费授权 MISSING（金额确认/商户白名单/限额） | **本版不做**；它需要拦截点与误报策略，留 0.10 代理式浏览 |
+| `docs/RUST-TOOLS-DESIGN.md:255-260` | 本地代理边界：回环/内网地址**不走** `proxyConfigurations`；MITM 默认关 | DoH 只覆盖经代理的公网流量；不宣称系统级 DNS |
+| `docs/ROADMAP-0.9.8-PLAN.md:559-570` | DoH 代理层可做；任务成本预演 S/M；Image 多选/Video ducking UI/DOCX 写回 backlog | ①/④/⑤/⑥/⑦ |
+| `docs/ROADMAP-0.9.9-PLAN.md:931-945` | DoH/自动检查/DOCX/Image 多选/Video UI 留 0.9.10 | ①/③/⑤/⑥/⑦ |
+| `docs/DPP-DESIGN-REVIEW-2026-10-11.md:35,56` | 适配包是最松的供应链面；要求 sourceURL/lastVerified/变更 diff | ③ 只检查、不自动安装；v0.9.7 的 https/checksum/diff 不绕过 |
+| `docs/CODEBASE-AUDIT-2026-09-27.md:199-202,312` | `AutomationServer` 3,964 行（当时）且 route 按域拆分是 ARCH-2 债 | ⑧ 机械拆域；现在已 16,269 行 |
+| `docs/OFFICE-SUPPORT.md:24-37` | 文档矩阵写“页眉页脚不抽取/只读” | ⑦ 校正为：Rust 读取已交付，Swift 写回/UI 本版补 |
+| `docs/AGENT-BROWSER-LANDSCAPE.md:20-21` | 竞品差距集中在运行边界、档案隔离、出站动作、消费授权 | 本版做成本可见性；消费授权仍不做 |
+
+> **核实先于规划（2026-12-10）**：以上每条 MISSING 都已用类型名/API 名/字符串
+> 三种写法 grep 复核；旧报告里“release 缺 clippy”已过时（`release.yml:37-41`
+> 已有 fmt/clippy/test）。规划不把“报告说了”当实现依据，落点都回到 file:line。
+
+## 跨条目原则
+
+1. **不伪造保证**：DoH 只覆盖代理流量；成本预演叫“估算”且只估输入；DPP 只
+   提示不安装；DOCX 只改已有 part；Image 对齐按层 frame 不承诺视觉边界。
+2. **一步可回**：Image 对齐/分布一次 undo；DOCX 写前 `.bak`、写后 `unzip -t`；
+   Video ducking 每次滑杆结束一次 undo；DPP 永不自动写包。
+3. **旧数据安全**：新增字段全部 Optional/默认值；不重写旧 `.dtl`/`.docx`/
+   `.pptx`；选择集合不落盘。
+4. **证据先于 UI**：每项先做 Foundation-only Core/harness，再接 Store/桥/UI；
+   桥端点同步 `ep()` 与路由清单，新工具同步 `toolDefs`。
+5. **可独立提交/回退**：每项一个 commit；⑧ 拆域最后做、按域提交；任何一项失败
+   不阻塞其它项发版（可裁剪顺序见 §0）。
+
 ## 0. 主题地图与范围守卫
 
 | # | 主题 | 现状 | 本版落点 | 下一版候补 |
@@ -77,6 +109,11 @@ AutomationServer 全量 XCTest target、日语 UI、DRM/Widevine、Windows/iOS
 - `docs/ROADMAP.md:208-210` 已写明诚实边界：应用内 DoH 只覆盖自身
   URLSession；网页级 DoH 需代理/NetworkExtension。0.9.8 backlog 点名代理层可做。
 - **结论**：DoH MISSING；代理层是唯一不引入系统扩展的实现面。
+
+> **报告依据**：`BROWSER-GAP-ANALYSIS-2026-12.md:142` 将 T13 标为 MISSING/P2；
+> `ROADMAP-0.9.8-PLAN.md:569` 明确“代理层可做，系统级需 NEDNSProxyProvider”；
+> `RUST-TOOLS-DESIGN.md:255-260` 实测回环/内网地址不走 `proxyConfigurations`，
+> 因此 DoH 只能覆盖经代理的公网流量。
 
 **设计契约**：
 - Rust `desire-tools proxy` 新增 `dns` 参数：
@@ -144,6 +181,11 @@ token/多少钱”，避免无意中烧掉预算。
 - 无 pre-run 估算/桥端点；输入栏没有成本提示。
 - 结论：事后成本 EXISTS；输入前成本预演 MISSING。
 
+> **报告依据**：`BROWSER-GAP-ANALYSIS-2026-12.md:224`（G5：无内置价目/成本
+> 预演）与 `:230`（G11：无任务级成本预演）；`ROADMAP-0.9.8-PLAN.md:559-570`
+> 把“任务级成本预演”列为 S/M backlog。**不新增内置价目表**——报告明确
+> `ModelPrice` 的“用户填价”口径是有意设计，错的价目比没有更糟。
+
 **设计契约**：
 - 新增 Foundation-only `CostPreflightCore`：
   ```swift
@@ -196,6 +238,10 @@ token/多少钱”，避免无意中烧掉预算。
 - `checkAll()` 全仓无调用点（grep 只命中定义）；无定时、无偏好、无桥状态。
 - 结论：手动检查 EXISTS；自动检查 MISSING。
 
+> **报告依据**：`docs/DPP-DESIGN-REVIEW-2026-10-11.md:56` 要求落盘 sourceURL/
+> lastVerified 并对陈旧包提示；v0.9.7 已补 https/checksum/diff，但自动检查仍
+> 无调用点（`DPPAdapterUpdates.swift:52`）。
+
 **设计契约**：
 - `DPPAdapterUpdateMonitor`（@MainActor ObservableObject，shared）：
   - 偏好 `dpp.autoUpdateCheck`（默认 **false**，显式开启）、
@@ -234,6 +280,10 @@ check/update/install 不回归。
 - 无“下一次预计成本/预计是否超预算”的预报；无桥字段。
 - 结论：历史花费 EXISTS；pre-run forecast MISSING。
 
+> **报告依据**：同 G11；`AgentScheduler`/`TaskSpend` 已有历史用量但无预报
+> （`BROWSER-GAP-ANALYSIS-2026-12.md:230`）。报告只要求“任务预计花多少”，
+> 不要求重跑模型或估算输出上限。
+
 **设计契约**：
 - `TaskCostForecastCore`（Foundation-only）：
   - 输入最近 N（默认 10）成功 `RunRecord` 的 prompt/completion tokens、当前
@@ -271,6 +321,10 @@ check/update/install 不回归。
   但导出菜单只列/选预设（`MultiTrackEditorView.swift:1026-1044`），无导入/导出。
 - 结论：ducking 引擎/preset store EXISTS；两个 UI 面 MISSING。
 
+> **报告依据**：`ROADMAP-0.9.8-PLAN.md:563-565` 点名 ducking UI 与导出预设
+> 分享；模型/桥已存在、UI 缺口已 grep 确认（`MultiTrackEditorView.swift:862`、
+> `:1026-1044`）。
+
 **设计契约**：
 - 音频片段上下文菜单增加 “Ducking…” popover：开关、Amount（−30…0 dB，
   默认 −12）、Attack（0…2s）、Release（0…2s），滑杆结束一次 undo；沿用
@@ -300,6 +354,9 @@ AX 检查菜单项；导入 JSON 后预设列表+1、同名不覆盖、坏 JSON 
   移动只改 `activeLayer` 的 offset（`setLayerOffset` `:1316`）。
 - 已有图层快照/一步历史、`setLayerOffset`、visible/lock/group；可复用。
 - 结论：单层编辑 EXISTS；多选/对齐/分布 MISSING。
+
+> **报告依据**：`ROADMAP-0.9.8-PLAN.md:565` 与 `ROADMAP-0.9.9-PLAN.md:931-945`
+> 均把图层多选/对齐分布列为“需多选架构，M/L”。本版补架构，不是只加按钮。
 
 **设计契约**：
 - `ImageEditorDocument` 新增 `@Published private(set) var selectedLayerIDs: Set<UUID>`
@@ -344,6 +401,10 @@ AX 检查菜单项；导入 JSON 后预设列表+1、同名不覆盖、坏 JSON 
   `paragraph`（`BrowserToolProvider+DOMTools.swift:4550` 附近）。
 - 结论：读取 EXISTS；写回/UI/编辑索引 MISSING。
 
+> **报告依据**：`docs/OFFICE-SUPPORT.md:24-37` 的矩阵仍写“页眉页脚不抽取/
+> 只读”，但 Rust v0.9.7 已实现读取（`crates/ext/extract/src/lib.rs:630-685`）；
+> 缺的是 Swift 写回/UI/编辑索引。本版同时更正文档。
+
 **设计契约**：
 - `DocxTextPatcher` 新增 part 概念：
   `enum Part { body, header(String), footer(String) }`；
@@ -387,6 +448,10 @@ AX 检查菜单项；导入 JSON 后预设列表+1、同名不覆盖、坏 JSON 
 - 旧报告说 release 缺 clippy 已过时：`release.yml:37-41` 已有 fmt/clippy/test。
 - 结论：路由文档/清单 EXISTS；按域拆分 MISSING（内部债）。
 
+> **报告依据**：`CODEBASE-AUDIT-2026-09-27.md:199-202,312` 已把
+> `AutomationServer` 按域拆分列为 ARCH-2；当时 3,964 行，现 16,269 行，增长
+> 4 倍——这是机械拆分而不是重写的直接理由。
+
 **设计契约（机械拆分，不改行为）**：
 - 保留 `AutomationServer.swift`：NWConnection/HTTP 解析/route switch/共享
   JSON/参数工具。
@@ -408,6 +473,59 @@ AX 检查菜单项；导入 JSON 后预设列表+1、同名不覆盖、坏 JSON 
 
 **风险**：机械搬移产生私有访问/初始化顺序问题；大 diff 冲突；必须最后做、
 按域提交、不夹带逻辑改动。回退：单文件 git revert 该域提交。
+
+## 设计边界、兼容与可观测
+
+### 失败边界（每项必须如实呈现）
+
+| 项 | 失败/边界 | 用户看到什么 | 不能宣称什么 |
+|---|---|---|---|
+| ① DoH | DoH 超时/证书错误 → 回退系统 DNS；回环/内网地址不经代理；代理关/预设 off 时不生效 | `/proxy/local` 的 mode/fallback/lastError；设置页“未生效” | “全系统 DNS 已加密” |
+| ② 成本预演 | 校准样本 <3、模型无价、首轮无 layers、缓存折扣未知 | token 估算 + `~`；无价只显示 token | “账单金额”/输出成本 |
+| ③ DPP 自动 | sourceURL 缺失/http/网络失败；不自动安装 | 最近检查/失败原因/橙色标记 | “已自动更新”/“已校验最新” |
+| ④ 任务预报 | 无历史成功运行/模型变更/预算未知 | `no history` 或中位数+样本数 | “保证不超预算” |
+| ⑤ Video | 导入同名/坏 JSON；ducking 参数越界 | 同名跳过/错误提示；滑杆钳制 | “覆盖同名预设” |
+| ⑥ Image | 透明边≠视觉边界；旋转 AABB；锁定层 | 偏移结果+跳过原因；状态回显 selected | “像素级对齐” |
+| ⑦ DOCX | 无页眉页脚/首末页/奇偶页关系；内容控件跳过 | 只列已有 part；只读原因 | “新增/重排页眉页脚” |
+| ⑧ 拆域 | 机械搬移可能引入访问级/初始化顺序问题 | 路由/响应不变；构建+路由清单 | “重构了协议” |
+
+### 兼容与迁移
+
+| 旧数据/旧行为 | 本版处理 | 失败/回退 |
+|---|---|---|
+| `LocalProxySettings` 旧 JSON 无 `secureDNS` | Optional 解码 → `.system`；payload 不写 dns | 保持旧系统 DNS |
+| 旧 DPP 偏好无 `dpp.autoUpdateCheck` | → false；不启动自动检查 | 手动检查照常 |
+| 旧 `.docx` 无 header/footer part | 不显示分组；只改正文 | 文件不变 |
+| 旧 ImagePro 工程/文档无选择集合 | 选择集合只在内存，默认单选 | 不影响打开/保存 |
+| 首轮/空会话无 `lastRequestLayers` | 走 `rough` 估算或只显示 token | 不阻塞发送 |
+| `Project.sources`/旧 `.dtl`（v0.9.9 已做） | 不改动本版字段 | — |
+
+### 安全、隐私与默认值
+
+- **DoH**：默认 `.system`；custom 必须 `https`（loopback 测试例外，仅
+  automation）；不记录查询域名；provider bootstrap 只用于连接 DoH 端点；
+  代理关闭时不偷偷启动。
+- **DPP 自动检查**：默认关；只访问用户已记录的 sourceURL；不下载/安装包；
+  失败不弹失败通知；通知走 `ProactiveNotificationStore` 的免打扰/预算。
+- **成本预演/任务预报**：只读本地消息/运行记录，不发网络请求；不把估算写账。
+- **DOCX**：纯本地读写；`.bak` 是用户可见回退；不碰图片/域/内容控件。
+- **Image**：选择集合不落盘、不进 undo；锁定层不被对齐移动。
+- **Video**：预设导入不覆盖同名；不自动应用导入预设。
+
+### 可观测性（桥/日志/状态）
+
+- ① `/proxy/local`：`secureDNS`、`dohActive`、`dohProvider`、`dohQueries`、
+  `dohFailures`、`dohFallbacks`、`dohLastError`；日志 `proxy dns mode=…`。
+- ② `/agent/cost-estimate`：`chars`、`promptTokens`、`ratio`、`basis`、
+  `inputUSD`（可 nil）；UI chip 同源。
+- ③ `/dpp/adapters/update-monitor`：`enabled`、`lastCheck`、`checking`、
+  `reports[{name,status,message}]`；`/dpp/adapters` 只加汇总。
+- ④ `/agent/tasks` + `/agent/tasks/forecast`：`estimatedUSDPerRun`、
+  `medianTokens`、`samples`、`remainingUSD`、`willExceedDailyBudget`。
+- ⑤ `state.ducking` 已有；预设导入/导出返回计数/错误。
+- ⑥ `state.layers[].selected`；`layer op=align` 返回 moved/skipped/locked。
+- ⑦ `/documents/docx/parts` 回显 part/paragraphs；写回返回 applied/skipped。
+- ⑧ 路由清单/代表端点响应不变；`wc -l` 记录主文件行数变化。
 
 ## 贯穿：可靠性、可发现性、性能、隐私
 
@@ -449,6 +567,57 @@ AX 检查菜单项；导入 JSON 后预设列表+1、同名不覆盖、坏 JSON 
 **发版级闸门**：harness 全绿；190 一次（改浏览器/Agent/办公路径）；agent-eval；
 Release clean 零警告；perf 7/7；三语/What's New `--require 0.9.10`；Rust
 fmt/clippy/test；DoH 定向；Website 清单；tag 由云端全绿创建。
+
+## 新增文件与测试基建
+
+| 项 | 纯逻辑 Core（进 tests/run.sh） | Store/UI/桥 | 定向检查（新增 tests/targeted.json 区） |
+|---|---|---|---|
+| ① DoH | `LocalProxySettings` 扩展（现有 SOURCES）；Rust `DnsConfig`（crate 测试） | `crates/ext/proxy`、`LocalProxy`、`LocalProxySettingsSection`、`/proxy/local` | `doh`（`tests/proxy-e2e.py` 扩展 + 本地 DoH mock） |
+| ② 成本预演 | `CostPreflightCore.swift` | `AgentPanel`/`AgentInputBar`、`/agent/cost-estimate` | `cost-preflight` |
+| ③ DPP 自动 | `DPPAdapterUpdateMonitor` 的 due/去重可抽 `DPPUpdateScheduleCore.swift` | `DPPSettingsSection`、`ProactiveNotificationStore`、`/dpp/adapters/update-monitor` | `dpp-update-monitor` |
+| ④ 任务预报 | `TaskCostForecastCore.swift` | `AgentTasksView`、`/agent/tasks`/`forecast` | `task-forecast`（可并入 `scheduler` 套件） |
+| ⑤ Video | 无新核心（ducking 已纯逻辑） | `MultiTrackEditorView`、`VideoExportPresetStore` 面板 | `video-pro-e2e` 的 duck/preset 段 |
+| ⑥ Image | `ImageLayerAlignCore.swift` | `ImageEditorDocument` selection、LayersPanel、`/image/edit layer` | `image-align` |
+| ⑦ DOCX | `DocxTextPatcher.Part`/`PartParagraphs`（Pure 解析可进 harness） | `DocxParagraphEditorView`、`editDocument`、`/documents/docx/*` | `docx-parts` |
+| ⑧ 拆域 | 无 | `AutomationServer+*.swift` | `check-routes` + 代表端点冒烟 |
+
+- 所有新桥端点同时进 `ep()` 与 `tests/check-routes.py` 清单；新工具进
+  `toolDefs`；新设置进 `SettingsSearch`。
+- 每个新 UI 文案三语（en/zh-Hans/zh-Hant）+ AX label/help；成本 chip/DoH
+  状态/DPP 开关/对齐按钮都要有可读标签。
+- 每个新定向区至少在 `tests/run-targeted.sh` 能单独跑；不要求开发期跑 190。
+
+## 容量与风险排序
+
+| 项 | 规模 | 主要风险 | 排序理由 |
+|---|---|---|---|
+| ① DoH | M/L | 新 Rust 依赖、bootstrap/回退、代理边界 | 构建最重，先做；失败可整项回退 |
+| ② 成本预演 | S/M | 估算口径/文案 | 纯本地，先做 Core |
+| ③ DPP 自动 | S | 启动网络/通知/去重 | 独立，小 |
+| ④ 任务预报 | S | 样本稀疏/模型变更 | 依赖 ② 的价格口径，随后 |
+| ⑤ Video | S | 弹出层/预设覆盖语义 | 独立，小 |
+| ⑥ Image | M/L | 多选架构/旋转 AABB/List 手势 | 专业项最大，先做 selection |
+| ⑦ DOCX | M | header/footer part 关系/格式保留 | 独立，但需 Rust 已读 side 对齐 |
+| ⑧ 拆域 | M | 机械搬移/冲突/访问级 | 最后做，避免冲突 |
+
+**容量不足时的裁剪顺序**：⑧ 只拆 helper 方法（不拆 route switch）→ ⑤ 只留
+桥（不做 UI）→ ③ 只做设置行/桥（不做通知）→ ⑥ 只做多选（不做分布）。
+**不裁**：DoH 的 scope 文案、成本预演不伪造成本、DOCX `.bak`/`unzip -t`、
+Image 一步 undo。
+
+## 报告未覆盖的盲区（本版必须诚实标注）
+
+- **DoH 的真实网络覆盖**：hermetic E2E 用本地 mock DoH 验证协议/回退；不把
+  “Cloudflare 公网成功”当 CI 断言；UI 只承诺“经代理的流量”。
+- **成本预演**：不能承诺与实际账单一致；缓存命中、工具结果、压缩都会改变
+  真实 prompt；只显示近似输入并标 `~`。
+- **DPP 自动检查**：社区 sourceURL 可能 404/改版；失败只显示状态，不把
+  “检查失败”写成“已是最新”。
+- **Image 对齐**：透明边/旋转层的 frame 近似；视觉验收需用户过目。
+- **DOCX**：Word/Keynote 的 section 继承/首末页关系远超首版；只保证已有
+  part 的文本节点与 zip 结构，不保证所有版式渲染一致。
+- **AutomationServer 拆域**：16k 行机械搬移的 diff 很大；以路由清单+代表
+  端点+190 为回归，不以“看起来更短”当完成。
 
 ## 批次与依赖
 

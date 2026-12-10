@@ -3,7 +3,7 @@
 > **状态**：**实施完成，待发版**（2026-12-10）。分支 `feat/v0.9.11` 从
 > v0.9.10 发版提交 `dbc0aa0c` 切出；v0.9.10 tag `v0.9.10` 已发布，四资产
 > SHA-256 校验通过，发版记录 `cd128229` 已合入 main。
-> **实施记录**：消费授权/账本 `PurchaseCore` + 审批卡 + 后台禁买；PSD
+> **实施记录**（提交 `26e94842`）：消费授权/账本 `PurchaseCore` + 审批卡 + 后台禁买；PSD
 > `PSDWriterCore`/`PSDWriter`；多机位 `MulticamCore` + Sheet + 桥；DOCX
 > `DocxTableCore` + 单元格编辑；DPP `DPPActionUndoCore` + `pageUndo`；诊断
 > `DiagnosticsUploadCore` + Store + Sheet + 桥。**验收**：harness 5902/0；

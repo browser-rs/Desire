@@ -123,6 +123,8 @@ final class VideoEditorStore: ObservableObject {
 
     @Published var project = TimelineCore.Project()
     @Published var playhead: Double = 0
+    /// 关键帧复制板（v0.9.13 ⑤-1）：只在本进程内，不落盘。
+    var keyframeClipboard: KeyframeCurveCore.Clipboard?
     @Published var selectedClipID: UUID?
     /// 多选（⌘ 点选累积；⇧ 区间；批量操作作用于全集）。
     @Published var multiSelection: Set<UUID> = []

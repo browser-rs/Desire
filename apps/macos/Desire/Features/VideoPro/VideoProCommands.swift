@@ -818,7 +818,16 @@ enum VideoProCommands {
                 guard let (_, clip) = clipPair(in: store.project, id: id) else {
                     throw VideoProError(message: "clip not found")
                 }
-                return ["ok": true, "id": id.uuidString, "keyframes": keyframeDicts(clip)]
+                let curves = TimelineCore.Keyframe.Property.allCases.map { property -> [String: Any] in
+                    let points = KeyframeCurveCore.points(from: clip.keyframes ?? [], property: property)
+                    return ["property": property.rawValue,
+                            "points": points.map {
+                                ["time": $0.time, "value": $0.value,
+                                 "easing": $0.easing.rawValue]
+                            }]
+                }.filter { !(($0["points"] as? [[String: Any]])?.isEmpty ?? true) }
+                return ["ok": true, "id": id.uuidString,
+                        "keyframes": keyframeDicts(clip), "curves": curves]
             }
             let all: [[String: Any]] = store.project.tracks.flatMap { track in
                 track.clips.map { ["id": $0.id.uuidString, "keyframes": keyframeDicts($0)] }
@@ -848,6 +857,38 @@ enum VideoProCommands {
                     "value": frame.value, "easing": frame.easing.rawValue]
         }
         switch op {
+        case "copy":
+            guard let property else {
+                throw VideoProError(message: "keyframe copy needs property")
+            }
+            guard let clipboard = KeyframeCurveCore.clipboard(
+                from: clip.keyframes ?? [], property: property) else {
+                throw VideoProError(message: "no keyframes for property \(property.rawValue)")
+            }
+            store.keyframeClipboard = clipboard
+            return ["ok": true, "property": property.rawValue,
+                    "points": clipboard.points.count]
+        case "paste":
+            guard let clipboard = store.keyframeClipboard else {
+                throw VideoProError(message: "keyframe clipboard is empty")
+            }
+            let propertyToPaste = property ?? clipboard.property
+            guard propertyToPaste == clipboard.property else {
+                throw VideoProError(message: "clipboard holds \(clipboard.property.rawValue), not \(propertyToPaste.rawValue)")
+            }
+            let start = min(max(0, offset()), clip.duration)
+            let pasted = KeyframeCurveCore.pasted(
+                clipboard, at: start,
+                into: (clip.keyframes ?? []).filter { $0.property != propertyToPaste })
+            var updated = clip
+            updated.keyframes = pasted.isEmpty ? nil : pasted
+            guard let next = TimelineCore.upsertClip(store.project, trackID: trackID,
+                                                     clip: updated) else {
+                throw VideoProError(message: "keyframe paste rejected")
+            }
+            store.commit(next)
+            return ["ok": true, "property": propertyToPaste.rawValue,
+                    "pasted": clipboard.points.count, "at": start]
         case "add", "set":
             guard let property else {
                 throw VideoProError(message: "keyframe property must be one of: "
@@ -920,7 +961,7 @@ enum VideoProCommands {
             store.commit(next)
             return ["ok": true, "removed": frames.count]
         default:
-            throw VideoProError(message: "keyframe op must be add|move|remove|clear|list")
+            throw VideoProError(message: "keyframe op must be add|move|remove|clear|list|copy|paste")
         }
     }
 

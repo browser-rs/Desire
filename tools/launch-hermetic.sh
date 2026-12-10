@@ -67,7 +67,7 @@ done
 DATA="${DATA:-/tmp/desire-e2e/data}"
 case "$DATA" in /*) ;; *) DATA="$PWD/$DATA" ;; esac
 
-APP="$(ls -d "$HOME"/Library/Developer/Xcode/DerivedData/Desire-*/Build/Products/$CONFIG/Desire.app 2>/dev/null | head -1 || true)"
+APP="$(ls -td "$HOME"/Library/Developer/Xcode/DerivedData/Desire-*/Build/Products/$CONFIG/Desire.app 2>/dev/null | head -1 || true)"
 if [ -z "$APP" ] || [ ! -d "$APP" ]; then
   echo "找不到 $CONFIG 构建产物；先执行 xcodebuild -project apps/macos/Desire.xcodeproj -scheme Desire -configuration $CONFIG build" >&2
   exit 1

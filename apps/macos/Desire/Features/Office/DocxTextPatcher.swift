@@ -1,16 +1,53 @@
 import Foundation
 
-/// docx 段落读写的 IO 层（v0.9.4 件 7-1）：解包 → 只替换 `word/document.xml`
-/// → 重打包；其余部件（样式/图片/页眉/表格）原样保留。调用方负责 .bak。
+/// docx 段落读写的 IO 层（v0.9.4 件 7-1；v0.9.10 ⑦-1 扩页眉页脚）：
+/// 解包 → 按 part 只替换目标段落 → 重打包；其余部件（样式/图片/表格）原样保留。
+/// 调用方负责 `.bak`。支持正文 + `word/headerN.xml` / `word/footerN.xml`；
+/// 只改已有 part 的文字，不新增/删除页眉页脚、不改 section 关系。
 nonisolated enum DocxTextPatcher {
+    /// 稳定 part id（Agent/桥/UI 共用）：body | header1 | footer1…
+    struct PartParagraphs: Equatable {
+        var part: String
+        var paragraphs: [DocxParagraphCore.Paragraph]
+
+        var label: String { DocxTextPatcher.label(for: part) }
+    }
+
+    struct PartEdit: Equatable {
+        var part: String
+        var paragraph: Int
+        var text: String
+    }
+
+    static func parts(in file: URL) -> [PartParagraphs]? {
+        guard let entries = zipEntries(file) else { return nil }
+        var ids: [String] = ["body"]
+        ids += partIDs(in: entries, prefix: "header")
+        ids += partIDs(in: entries, prefix: "footer")
+        var out: [PartParagraphs] = []
+        for id in ids {
+            guard let xml = partXML(file, path: path(for: id)) else { continue }
+            let paragraphs = DocxParagraphCore.paragraphs(in: xml)
+            out.append(PartParagraphs(part: id, paragraphs: paragraphs))
+        }
+        return out
+    }
+
+    /// 正文兼容入口（旧 UI/工具）：只改 `word/document.xml`。
     static func paragraphs(in file: URL) -> [DocxParagraphCore.Paragraph]? {
-        guard let xml = documentXML(in: file) else { return nil }
+        guard let xml = partXML(file, path: path(for: "body")) else { return nil }
         return DocxParagraphCore.paragraphs(in: xml)
     }
 
-    /// 应用若干段落替换；返回成功应用的条数（不可编辑/越界的段落跳过）。
     static func update(file: URL, edits: [(paragraph: Int, text: String)]) -> Int? {
-        guard !edits.isEmpty else { return 0 }
+        update(file: file, partEdits: edits.map {
+            PartEdit(part: "body", paragraph: $0.paragraph, text: $0.text)
+        })
+    }
+
+    /// 应用跨 part 的编辑；返回成功应用的条数。不可编辑/越界跳过。
+    static func update(file: URL, partEdits: [PartEdit]) -> Int? {
+        guard !partEdits.isEmpty else { return 0 }
         let fm = FileManager.default
         let dir = fm.temporaryDirectory.appendingPathComponent("docx-edit-\(UUID().uuidString)")
         defer { try? fm.removeItem(at: dir) }
@@ -21,25 +58,35 @@ nonisolated enum DocxTextPatcher {
             executable: URL(fileURLWithPath: "/usr/bin/unzip"),
             arguments: ["-q", "-o", file.path, "-d", dir.path], timeout: 30),
             unzip.status == 0 else { return nil }
-        let part = dir.appendingPathComponent("word/document.xml")
-        guard let data = try? Data(contentsOf: part),
-              let original = String(data: data, encoding: .utf8) else { return nil }
-        var xml = original
+
+        var grouped: [String: [PartEdit]] = [:]
+        for edit in partEdits {
+            grouped[edit.part, default: []].append(edit)
+        }
         var applied = 0
-        // 从后往前替换：段落在原 XML 中的偏移不受后面的编辑影响。
-        for edit in edits.sorted(by: { $0.paragraph > $1.paragraph }) {
-            if let updated = DocxParagraphCore.replacing(xml: xml, index: edit.paragraph,
-                                                         text: edit.text) {
-                xml = updated
-                applied += 1
+        for (part, edits) in grouped {
+            let url = dir.appendingPathComponent(path(for: part))
+            guard let data = try? Data(contentsOf: url),
+                  let original = String(data: data, encoding: .utf8) else { continue }
+            var xml = original
+            // 从后往前替换：前面的段落偏移不受后面编辑影响。
+            for edit in edits.sorted(by: { $0.paragraph > $1.paragraph }) {
+                if let updated = DocxParagraphCore.replacing(
+                    xml: xml, index: edit.paragraph, text: edit.text) {
+                    xml = updated
+                    applied += 1
+                }
+            }
+            if xml != original {
+                do {
+                    try xml.write(to: url, atomically: true, encoding: .utf8)
+                } catch {
+                    return nil
+                }
             }
         }
         guard applied > 0 else { return 0 }
-        do {
-            try xml.write(to: part, atomically: true, encoding: .utf8)
-        } catch {
-            return nil
-        }
+
         let out = fm.temporaryDirectory.appendingPathComponent("docx-out-\(UUID().uuidString).docx")
         defer { try? fm.removeItem(at: out) }
         let entries = ((try? fm.contentsOfDirectory(atPath: dir.path)) ?? [])
@@ -66,11 +113,70 @@ nonisolated enum DocxTextPatcher {
         return applied
     }
 
-    private static func documentXML(in file: URL) -> String? {
+    static func listing(_ parts: [PartParagraphs]) -> String {
+        var lines: [String] = []
+        for part in parts {
+            lines.append(part.label)
+            for paragraph in part.paragraphs {
+                var line = "  [\(paragraph.index)] \(paragraph.text)"
+                if !paragraph.editable {
+                    line += "  (read-only: \(paragraph.reason ?? "unsupported"))"
+                }
+                lines.append(line)
+            }
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    static func label(for part: String) -> String {
+        switch part {
+        case "body": return "Body"
+        case let value where value.hasPrefix("header"):
+            return "Header \(value.dropFirst("header".count))"
+        case let value where value.hasPrefix("footer"):
+            return "Footer \(value.dropFirst("footer".count))"
+        default: return part
+        }
+    }
+
+    static func path(for part: String) -> String {
+        switch part {
+        case "body": return "word/document.xml"
+        case let value where value.hasPrefix("header"),
+             let value where value.hasPrefix("footer"):
+            return "word/\(value).xml"
+        default: return part
+        }
+    }
+
+    // MARK: - zip 读取
+
+    private static func partIDs(in entries: [String], prefix: String) -> [String] {
+        entries.compactMap { entry -> (Int, String)? in
+            let name = "word/\(prefix)"
+            guard entry.hasPrefix(name), entry.hasSuffix(".xml"),
+                  !entry.contains("/_rels/") else { return nil }
+            let suffix = entry.dropFirst(name.count).dropLast(4)
+            guard let number = Int(suffix), number > 0 else { return nil }
+            return (number, "\(prefix)\(number)")
+        }
+        .sorted { $0.0 < $1.0 }
+        .map(\.1)
+    }
+
+    private static func zipEntries(_ file: URL) -> [String]? {
         guard let result = try? ProcessTimeout.run(
             executable: URL(fileURLWithPath: "/usr/bin/unzip"),
-            arguments: ["-p", file.path, "word/document.xml"], timeout: 30,
-            captureStdout: true),
+            arguments: ["-Z1", file.path], timeout: 30, captureStdout: true),
+            result.status == 0 else { return nil }
+        return String(data: result.stdout, encoding: .utf8)?
+            .split(separator: "\n").map(String.init)
+    }
+
+    private static func partXML(_ file: URL, path: String) -> String? {
+        guard let result = try? ProcessTimeout.run(
+            executable: URL(fileURLWithPath: "/usr/bin/unzip"),
+            arguments: ["-p", file.path, path], timeout: 30, captureStdout: true),
             result.status == 0 else { return nil }
         return String(data: result.stdout, encoding: .utf8)
     }

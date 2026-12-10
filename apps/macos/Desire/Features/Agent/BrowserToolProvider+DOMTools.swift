@@ -3651,7 +3651,13 @@ extension BrowserToolProvider {
                    let value = try? await SidecarClient.run(
                        "document", args: ["path": fileURL.path, "maxChars": docMax], timeout: 30),
                    let text = value["text"] as? String, !text.isEmpty {
-                    return "Document text (\(ext), \(fileURL.lastPathComponent)):\n\(text)"
+                    var out = "Document text (\(ext), \(fileURL.lastPathComponent)):\n\(text)"
+                    if ext == "docx", args["paragraphs"] as? Bool == true,
+                       let parts = DocxTextPatcher.parts(in: fileURL), !parts.isEmpty {
+                        out += "\n\nEditable paragraphs (editDocument: part/paragraph/value):\n"
+                            + DocxTextPatcher.listing(parts)
+                    }
+                    return out
                 }
                 guard let text = DocumentText.extractPlainText(from: fileURL, maxChars: docMax) else {
                     return "No text extracted from \(fileURL.lastPathComponent) — empty or unreadable document"
@@ -4545,20 +4551,22 @@ extension BrowserToolProvider {
                 // docx 段落纯文本编辑（v0.9.4 件 7-1）：edits = [{paragraph:N,value:""}]，
                 // 1-based 段落序号（含表格单元格）；保留首个 run 的格式，其余原样。
                 if ext == "docx" {
-                    let paragraphEdits = edits.compactMap { edit -> (paragraph: Int, text: String)? in
+                    let paragraphEdits = edits.compactMap { edit -> DocxTextPatcher.PartEdit? in
                         guard let paragraph = edit["paragraph"] as? Int,
                               let text = edit["value"] as? String else { return nil }
-                        return (paragraph, text)
+                        return DocxTextPatcher.PartEdit(
+                            part: (edit["part"] as? String) ?? "body",
+                            paragraph: paragraph, text: text)
                     }
                     guard !paragraphEdits.isEmpty else {
-                        return Self.fail("docx edits need [{paragraph: N, value: \"...\"}] — use readDocument to list paragraph indexes first")
+                        return Self.fail("docx edits need [{paragraph: N, value: \"...\"}] (optional part: body|header1|footer1) — use readDocument paragraphs:true to list indexes first")
                     }
                     let fm = FileManager.default
                     let backup = fileURL.deletingPathExtension()
                         .appendingPathExtension("docx.bak")
                     try? fm.removeItem(at: backup)
                     try? fm.copyItem(at: fileURL, to: backup)
-                    guard let applied = DocxTextPatcher.update(file: fileURL, edits: paragraphEdits) else {
+                    guard let applied = DocxTextPatcher.update(file: fileURL, partEdits: paragraphEdits) else {
                         return Self.fail("Could not update this .docx in place (unknown layout); nothing changed")
                     }
                     if let afterData = try? Data(contentsOf: fileURL) {

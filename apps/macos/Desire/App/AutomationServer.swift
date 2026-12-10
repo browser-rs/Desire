@@ -589,6 +589,8 @@ final class AutomationServer {
         ep("POST", "/documents/presentation/export", "Write a minimal .pptx from a Markdown outline (# deck title / ## slide title / - bullet / > note) — same writer as the exportPresentation tool; refuses to overwrite", params: ["outline:string", "path:string", "title?:string"], example: #"-d '{"outline":"概览\n- 要点","path":"/tmp/deck.pptx"}'"#)
         ep("GET", "/presentation/tables", "List standard PPTX table cells (slide/table/row/col, merged and read-only reasons) — same parser as Edit Text…", params: ["path:string"], example: "…/presentation/tables?path=/tmp/deck.pptx")
         ep("POST", "/presentation/tables/edit", "Edit PPTX table cell text in place: first run rPr and tcPr are kept, merged/nested cells rejected, .bak written before the zip is replaced", params: ["path:string", "edits?:[{slide,table,row,col,value,notes?}]", "slide?:int", "table?:int", "row?:int", "col?:int", "value?:string", "notes?:bool"], example: #"-d '{"path":"/tmp/deck.pptx","slide":1,"table":1,"row":1,"col":1,"value":"42"}'"#)
+        ep("GET", "/documents/docx/parts", "List editable DOCX body/header/footer paragraphs with stable part ids (body|header1|footer1…) and read-only reasons", params: ["path:string"], example: "…/documents/docx/parts?path=/tmp/report.docx")
+        ep("POST", "/documents/docx/edit", "Edit DOCX paragraph text in an existing part (body/header/footer); first run formatting is kept, .bak written, zip verified", params: ["path:string", "edits?:[{part?,paragraph,value}]", "part?:string", "paragraph?:int", "value?:string"], example: #"-d '{"path":"/tmp/report.docx","part":"header1","paragraph":1,"value":"ACME"}'"#)
         ep("GET", "/pdf/form", "Form widgets of the PDF currently open in the workbench (kind/value/options/read-only)", example: "…/pdf/form")
         ep("POST", "/pdf/form", "Set a form widget in the open PDF: text/choice by value, checkbox/radio by checked (radio value may match its state name); save=true writes the file (v0.9.6)", params: ["name:string", "value?:string", "checked?:bool", "save?:bool"], example: #"-d '{"name":"agree","checked":true,"save":true}'"#)
         ep("POST", "/markdown/save", "Save a Markdown file through the Markdown workspace writer (atomic UTF-8, previous contents kept as <name>.md.bak) — same path as the editor's Save button", params: ["path:string", "content:string"], example: #"-d '{"path":"/tmp/note.md","content":"hi"}'"#)
@@ -3707,6 +3709,12 @@ case ("GET", "/state"):
                 return try Self.json(Self.readPresentationEndpoint(body))
             case ("POST", "/documents/presentation/export"):
                 return try Self.json(Self.exportPresentationEndpoint(body))
+            case ("GET", "/documents/docx/parts"):
+                var docxQuery = body
+                if let path = Self.string(query, "path") { docxQuery["path"] = path }
+                return try Self.json(Self.docxParts(docxQuery))
+            case ("POST", "/documents/docx/edit"):
+                return try Self.json(Self.docxEdit(body))
             case ("GET", "/presentation/tables"):
                 var tableQuery = body
                 if let path = Self.string(query, "path") { tableQuery["path"] = path }
@@ -11884,6 +11892,59 @@ case ("GET", "/agent/messages"):
                     "slides": document.slides.count,
                     "markdown": String(markdown.prefix(40_000))]
         }
+    }
+
+    private static func docxParts(_ body: [String: Any]) -> [String: Any] {
+        guard let path = Self.string(body, "path"), !path.isEmpty else {
+            return ["ok": false, "error": "path required"]
+        }
+        let url = URL(fileURLWithPath: path)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return ["ok": false, "error": "file not found"]
+        }
+        guard let parts = DocxTextPatcher.parts(in: url) else {
+            return ["ok": false, "error": "could not read this .docx"]
+        }
+        return ["ok": true, "path": url.path,
+                "parts": parts.map { part -> [String: Any] in
+                    ["part": part.part, "label": part.label,
+                     "paragraphs": part.paragraphs.map {
+                         ["index": $0.index, "text": $0.text,
+                          "editable": $0.editable, "reason": $0.reason ?? NSNull()]
+                     }]
+                }]
+    }
+
+    private static func docxEdit(_ body: [String: Any]) -> [String: Any] {
+        guard let path = Self.string(body, "path"), !path.isEmpty else {
+            return ["ok": false, "error": "path required"]
+        }
+        let url = URL(fileURLWithPath: path)
+        guard url.pathExtension.lowercased() == "docx",
+              FileManager.default.fileExists(atPath: url.path) else {
+            return ["ok": false, "error": "path must be an existing .docx"]
+        }
+        let raw = (body["edits"] as? [[String: Any]]) ?? [body]
+        var edits: [DocxTextPatcher.PartEdit] = []
+        for row in raw {
+            guard let paragraph = row["paragraph"] as? Int,
+                  let value = row["value"] as? String else {
+                return ["ok": false, "error": "each edit needs paragraph and value"]
+            }
+            edits.append(DocxTextPatcher.PartEdit(
+                part: (row["part"] as? String) ?? "body",
+                paragraph: max(1, paragraph), text: value))
+        }
+        guard !edits.isEmpty else { return ["ok": false, "error": "edits required"] }
+        let fm = FileManager.default
+        let backup = url.deletingPathExtension().appendingPathExtension("docx.bak")
+        try? fm.removeItem(at: backup)
+        try? fm.copyItem(at: url, to: backup)
+        guard let applied = DocxTextPatcher.update(file: url, partEdits: edits) else {
+            return ["ok": false, "error": "could not update this .docx in place; nothing changed"]
+        }
+        return ["ok": true, "applied": applied, "path": url.path,
+                "backup": backup.path]
     }
 
     /// `GET /presentation/tables`：标准 `a:tbl` 单元格清单（只读，不改文件）。

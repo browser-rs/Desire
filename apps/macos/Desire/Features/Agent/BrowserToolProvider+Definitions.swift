@@ -1699,10 +1699,11 @@ extension BrowserToolProvider {
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "readDocument",
-                description: "Read a rich-text document as plain text via the on-device text pipeline: Word .docx / legacy .doc, .rtf, OpenDocument .odt, EPUB .epub, e-mail .eml / Outlook .msg, .html/.htm. Use readPdf for PDFs, ocrImage for scans/screenshots, readSpreadsheet for .xlsx/.csv, readFile for plain text.",
+                description: "Read a rich-text document as plain text via the on-device text pipeline: Word .docx / legacy .doc, .rtf, OpenDocument .odt, EPUB .epub, e-mail .eml / Outlook .msg, .html/.htm. For .docx, paragraphs:true also lists editable body/header/footer paragraph indexes for editDocument. Use readPdf for PDFs, ocrImage for scans/screenshots, readSpreadsheet for .xlsx/.csv, readFile for plain text.",
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "path": AgentJSONSchemaValue(type: "string", description: "Document path (workspace / user folders)"),
                     "maxChars": AgentJSONSchemaValue(type: "number", description: "Cap on returned characters (default 60000)"),
+                    "paragraphs": AgentJSONSchemaValue(type: "boolean", description: ".docx only: append editable body/header/footer paragraph indexes (part/paragraph/value)"),
                 ], required: ["path"])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
@@ -1916,6 +1917,7 @@ extension BrowserToolProvider {
             "sheet": AgentJSONSchemaValue(type: "number", description: ".xlsx worksheet (1-based index; name also accepted), default 1"),
             "edits": AgentJSONSchemaValue(type: "array", description: "Cell edits (csv/tsv/xlsx), paragraph or table-cell edits (docx/pptx)", items: JSONSchemaItemBox(value: AgentJSONSchemaValue(type: "object", properties: [
                 "cell": AgentJSONSchemaValue(type: "string", description: "A1-style cell reference, e.g. B3 (csv/tsv/xlsx)"),
+                "part": AgentJSONSchemaValue(type: "string", description: "docx part: body (default), header1, footer1, … from readDocument paragraphs:true"),
                 "paragraph": AgentJSONSchemaValue(type: "number", description: "1-based paragraph index from readDocument (docx) or readPresentation paragraphs:true (pptx)"),
                 "slide": AgentJSONSchemaValue(type: "number", description: "1-based slide number (pptx)"),
                 "table": AgentJSONSchemaValue(type: "number", description: "1-based table index on that slide (pptx; from readPresentation tables)"),

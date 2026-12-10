@@ -1263,6 +1263,15 @@
         ]
       ]
     },
+    "docx-parts": {
+      "what": "DOCX 页眉页脚写回（v0.9.10 ⑦-1）：body/header1/footer1 列表、桥与 Agent 写回、其他部件保留、.bak/unzip",
+      "checks": [
+        [
+          "python3",
+          "tests/docx-parts-e2e.py"
+        ]
+      ]
+    },
     "dpp-update-monitor": {
       "what": "DPP 适配包每日自动检查（v0.9.10 ③-1）：https sourceURL 的 updateAvailable、只标记不安装、列表摘要、可关闭；自动化不弹通知",
       "checks": [

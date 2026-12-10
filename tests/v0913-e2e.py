@@ -69,6 +69,14 @@ def test_resident():
     state = call("GET", "/resident/status")
     ok("常驻状态端点", state.get("specs") == 0 and state.get("leases") == 0
        and state.get("needsApproval") == 0, state)
+    sim = call("POST", "/resident/simulate", {})
+    ok("常驻模拟作业", sim.get("ok") is True
+       and (sim.get("state") or {}).get("specs") == 1, sim)
+    ok("续跑唤醒时刻", (sim.get("state") or {}).get("nextResume") is not None, sim)
+    handed = call("POST", "/resident/handoff", {})
+    ok("退出交接", (handed.get("interrupted") or 0) >= 1, handed)
+    if sim.get("id"):
+        call("POST", "/resident/clear", {"id": sim["id"]})
 
 
 def test_dpp_events():

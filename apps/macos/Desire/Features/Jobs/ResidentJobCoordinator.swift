@@ -119,6 +119,7 @@ final class ResidentJobCoordinator: ObservableObject {
             "interrupted": interrupted.count,
             "lastResumeAt": lastResumeAt?.timeIntervalSince1970 ?? NSNull(),
             "lastResumeError": lastResumeError ?? "",
+            "nextResume": ResidentJobStore.shared.nextResumeFire()?.timeIntervalSince1970 ?? NSNull(),
             "pendingApprovalJobIDs": BackgroundAgentRunner.shared.pendingApprovalJobIDs.map(\.uuidString),
         ]
     }

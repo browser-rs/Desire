@@ -5189,6 +5189,28 @@ case ("GET", "/state"):
             case ("POST", "/resident/handoff"):
                 ResidentJobCoordinator.shared.handoffAtQuit()
                 return try Self.json(ResidentJobCoordinator.shared.bridgeState())
+            #if DEBUG
+            case ("POST", "/resident/simulate"):
+                let id = UUID()
+                var spec = ResidentJobSpec(id: id, kind: .agent, origin: .scheduled,
+                                           title: "E2E resident job", prompt: "e2e")
+                spec.conversationID = UUID()
+                _ = ResidentJobStore.shared.upsert(spec)
+                ResidentJobStore.shared.updateCheckpoint(JobCheckpoint(
+                    jobID: id, kind: .agent, phase: .interrupted,
+                    completedSteps: 1, updatedAt: Date(),
+                    failureReason: "e2e"))
+                ScheduledWakeController.shared.refresh()
+                return try Self.json(["ok": true, "id": id.uuidString,
+                                      "state": ResidentJobCoordinator.shared.bridgeState()])
+            case ("POST", "/resident/clear"):
+                if let raw = Self.string(body, "id"), let id = UUID(uuidString: raw) {
+                    ResidentJobStore.shared.removeSpec(id)
+                }
+                ScheduledWakeController.shared.refresh()
+                return try Self.json(["ok": true,
+                                      "state": ResidentJobCoordinator.shared.bridgeState()])
+            #endif
             case ("POST", "/app/resident"):
                 ResidentModeStore.shared.update(
                     startInMenuBar: body["startInMenuBar"] as? Bool,

@@ -138888,6 +138888,190 @@
           }
         }
       }
+    },
+    "DNS over HTTPS for proxied traffic":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"DNS over HTTPS for proxied traffic"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"经代理流量使用 DoH"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"經代理流量使用 DoH"
+          }
+        }
+      }
+    },
+    "Secure DNS resolves hosts through Cloudflare, Quad9 or Google over HTTPS when traffic goes through Desire's local proxy. The setting says exactly what it covers: loopback/private hosts bypass the proxy, and direct pages still use system DNS; failed lookups fall back and are counted.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Secure DNS resolves hosts through Cloudflare, Quad9 or Google over HTTPS when traffic goes through Desire's local proxy. The setting says exactly what it covers: loopback/private hosts bypass the proxy, and direct pages still use system DNS; failed lookups fall back and are counted."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"安全 DNS 在流量经 Desire 本地代理时，通过 Cloudflare、Quad9 或 Google 的 HTTPS 解析主机。设置页明确覆盖范围：回环/内网地址绕过代理，直连页面仍用系统 DNS；失败会回退并计数。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"安全 DNS 在流量經 Desire 本機代理時，透過 Cloudflare、Quad9 或 Google 的 HTTPS 解析主機。設定頁明確涵蓋範圍：回送/內網位址繞過代理，直連頁面仍用系統 DNS；失敗會回退並計數。"
+          }
+        }
+      }
+    },
+    "See what the next turn costs":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"See what the next turn costs"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"看清下一回合的成本"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"看清下一回合的成本"
+          }
+        }
+      }
+    },
+    "The agent input bar estimates input tokens and cost from the last request's character account and the model's calibrated chars/token (output is not predicted). Scheduled tasks show a median cost per run from recent successful runs, plus whether the next run may cross today's token budget.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"The agent input bar estimates input tokens and cost from the last request's character account and the model's calibrated chars/token (output is not predicted). Scheduled tasks show a median cost per run from recent successful runs, plus whether the next run may cross today's token budget."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Agent 输入栏按上次请求的字符账与模型的校准字符/token 比估算输入 token 与费用（不预测输出）。定时任务显示最近成功运行的中位数单次成本，以及下一次是否可能越过今日 token 预算。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Agent 輸入列依上次請求的字元帳與模型的校正字元/token 比估算輸入 token 與費用（不預測輸出）。排程工作顯示最近成功執行的中位數單次成本，以及下一次是否可能越過今日 token 預算。"
+          }
+        }
+      }
+    },
+    "Adapters keep themselves current":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Adapters keep themselves current"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"适配包自动保持更新"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"適配包自動保持更新"
+          }
+        }
+      }
+    },
+    "Third-party DPP adapters with an https source URL can be checked about once a day. Updates are marked and notified but never installed automatically; manual checks still work, and nothing runs until you turn it on.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Third-party DPP adapters with an https source URL can be checked about once a day. Updates are marked and notified but never installed automatically; manual checks still work, and nothing runs until you turn it on."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"带 https 来源地址的第三方 DPP 适配包可约每天检查一次。更新只标记/通知，绝不自动安装；手动检查仍可用，开启前不会联网。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"帶 https 來源位址的第三方 DPP 適配包可約每天檢查一次。更新只標記/通知，絕不自動安裝；手動檢查仍可用，開啟前不會連網。"
+          }
+        }
+      }
+    },
+    "The last rough edges in the editors":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"The last rough edges in the editors"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"编辑器最后几块日常面"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"編輯器最後幾塊日常面"
+          }
+        }
+      }
+    },
+    "ImagePro layers can be multi-selected (⌘/Shift) and aligned or distributed in one undo; VideoPro ducking gets amount/attack/release controls and export presets can be imported/exported; DOCX headers and footers are editable alongside the body, with a .bak and zip check.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"ImagePro layers can be multi-selected (⌘/Shift) and aligned or distributed in one undo; VideoPro ducking gets amount/attack/release controls and export presets can be imported/exported; DOCX headers and footers are editable alongside the body, with a .bak and zip check."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"ImagePro 图层可多选（⌘/Shift）并对齐/分布，一步撤销；VideoPro 闪避新增幅度/进入/恢复参数，导出预设可导入/导出；DOCX 页眉页脚可与正文一起编辑，写前 .bak、写后校验 zip。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"ImagePro 圖層可多選（⌘/Shift）並對齊/分佈，一步復原；VideoPro 閃避新增幅度/進入/恢復參數，匯出預設可匯入/匯出；DOCX 頁首頁尾可與正文一起編輯，寫入前 .bak、寫入後驗證 zip。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

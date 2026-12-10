@@ -1,3 +1,19 @@
+## [v0.9.10] - 2026-12-10
+### Added
+
+- **Secure DNS / DoH（v0.9.10 ①-1）**：本地 Rust 代理新增 DNS over HTTPS；设置 ▸ 网络 ▸ Local Proxy 可选 System/Cloudflare/Quad9/Google/Custom（custom 必须 https），只覆盖经代理的公网流量，回环/内网地址与直连页面仍走系统 DNS；DoH 失败回退系统并计数。`GET /proxy/local` 回显 `secureDNS/dohActive/dnsQueries/dnsFallbacks/dohError`，`POST /proxy/local` 接受 `secureDNS/customDoHURL`。
+- **发送前成本预演（v0.9.10 ②-1）**：Agent 输入栏按上次请求的字符账与模型校准的 chars/token 估算输入 tokens/金额（只估输入；无单价只显示 token），不发请求、不写账。桥新增 `POST /agent/cost-estimate`。
+- **DPP 适配包每日自动检查（v0.9.10 ③-1）**：带 https sourceURL 的第三方适配包可每天检查一次；发现更新只标记/发送 routine 通知，绝不自动安装；默认关闭、手动检查保留。设置页新增开关/Check Now/最近检查；桥新增 `GET/POST /dpp/adapters/update-monitor`，`/dpp/adapters` 回显 autoUpdate 摘要。
+- **定时任务成本预演（v0.9.10 ④-1）**：任务卡显示最近成功运行的中位数 token/美元与今日预算剩余，下一次可能越过预算时橙色提示；只读 `RunRecord`，不改任务/预算。桥新增 `POST /agent/tasks/forecast`，`/agent/tasks` 回显预报字段。
+- **ImagePro 图层多选/对齐/分布（v0.9.10 ⑥-1）**：图层面板支持 ⌘切换 / Shift 范围选择，工具栏可按选中层 union bounds 做左/中/右/上/中/下对齐与水平/垂直等距分布；锁定层不移动，一步 undo，选择不落盘。桥 `/image/edit layer` 新增 `select ids`、`align`、`distribute`，`state.layers` 回显 `selected` 与几何。
+- **VideoPro ducking 参数与导出预设分享（v0.9.10 ⑤-1）**：音频片段 Duck 弹层可调 amount（−30…0 dB）/attack/release（一次滑杆一步 undo）；导出预设菜单新增 Import/Export Presets…（同名跳过、坏 JSON 报错；不自动应用）。
+- **DOCX 页眉页脚写回（v0.9.10 ⑦-1）**：正文编辑器与 `editDocument` 支持已有 `word/headerN.xml`/`footerN.xml` part 的段落文字（`part: body|header1|footer1…`），保留首个 run 格式、跳过控件/域/修订；写前 `.bak`、写后 `unzip -t`，其余 part 逐字节保留。桥新增 `GET /documents/docx/parts`、`POST /documents/docx/edit`，`readDocument paragraphs:true` 列出可编辑 part。
+- **AutomationServer 按域拆分（v0.9.10 ⑧-1）**：把 16,269 行的端点 helper 按 Office/Browser/Agent/Jobs/AgentData 拆到 `AutomationServer+*.swift`，主文件降至 **11,876 行**；只改访问级与文件位置，不改路由/响应；`check-routes` 与代表端点冒烟全绿。
+
+### Changed
+
+- **可发现性（v0.9.10）**：设置搜索登记 Secure DNS (DoH)；What's New 增加 0.9.10 四条；新桥端点进 `ep()` 与路由清单；OFFICE-SUPPORT 校正为 DOCX 页眉页脚可编辑、PPTX 表格单元格可编辑。
+
 ## [v0.9.9] - 2026-12-10
 ### Added
 

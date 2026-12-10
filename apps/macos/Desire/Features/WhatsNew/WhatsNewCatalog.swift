@@ -22,6 +22,20 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.10", highlights: [
+            .init(icon: "lock.shield",
+                  title: String(localized: "DNS over HTTPS for proxied traffic"),
+                  detail: String(localized: "Secure DNS resolves hosts through Cloudflare, Quad9 or Google over HTTPS when traffic goes through Desire's local proxy. The setting says exactly what it covers: loopback/private hosts bypass the proxy, and direct pages still use system DNS; failed lookups fall back and are counted.")),
+            .init(icon: "dollarsign.gauge",
+                  title: String(localized: "See what the next turn costs"),
+                  detail: String(localized: "The agent input bar estimates input tokens and cost from the last request's character account and the model's calibrated chars/token (output is not predicted). Scheduled tasks show a median cost per run from recent successful runs, plus whether the next run may cross today's token budget.")),
+            .init(icon: "arrow.triangle.2.circlepath",
+                  title: String(localized: "Adapters keep themselves current"),
+                  detail: String(localized: "Third-party DPP adapters with an https source URL can be checked about once a day. Updates are marked and notified but never installed automatically; manual checks still work, and nothing runs until you turn it on.")),
+            .init(icon: "rectangle.3.group",
+                  title: String(localized: "The last rough edges in the editors"),
+                  detail: String(localized: "ImagePro layers can be multi-selected (⌘/Shift) and aligned or distributed in one undo; VideoPro ducking gets amount/attack/release controls and export presets can be imported/exported; DOCX headers and footers are editable alongside the body, with a .bak and zip check.")),
+        ]),
         .init(version: "0.9.9", highlights: [
             .init(icon: "square.grid.2x2",
                   title: String(localized: "Install sites as apps, browse as a guest"),

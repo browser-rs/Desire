@@ -588,6 +588,7 @@ final class ImageEditorDocument: ObservableObject {
             layer.groupID = record.groupID
             layer.textSpec = record.textSpec
             layer.shapeSpec = record.shapeSpec
+            layer.source = record.source
             layer.adjust = record.adjust
             layer.filter = record.filter.flatMap { raw in
                 ImageFilterPreset.allCases.first { $0.rawValue == raw } }
@@ -1557,6 +1558,13 @@ final class ImageEditorDocument: ObservableObject {
         compositeCache = nil
         commit()
         return layer.id
+    }
+
+    /// 给图层挂/换智能对象来源（v0.9.13 ⑥-2）；不改像素，只换来源元数据。
+    func setLayerSource(_ id: UUID, source: LayerSource?) {
+        guard let index = layers.firstIndex(where: { $0.id == id }) else { return }
+        layers[index].source = source
+        commit()
     }
 
     /// 拖动中的平移（不进历史；起始处 beginContinuousEdit 一次）。

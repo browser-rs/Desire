@@ -612,6 +612,7 @@ final class ImageEditorSession: ObservableObject {
                 record.proFilter = layer.proFilter
                 record.style = layer.style
                 record.clipsToLayerBelow = layer.isClipped ? true : nil
+                record.source = layer.source
                 record.hasBitmap = !layer.isAdjustment
                     && document.bitmap(for: layer.id) != nil
                 return record

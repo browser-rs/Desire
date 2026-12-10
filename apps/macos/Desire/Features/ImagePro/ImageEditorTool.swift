@@ -355,6 +355,10 @@ nonisolated struct ImageEditorLayer: Identifiable, Equatable, Sendable {
     /// 作为蒙版；基底本身照常显示。Optional 保证旧工程/旧文档缺键解码安全。
     var clipsToLayerBelow: Bool? = nil
     var isClipped: Bool { clipsToLayerBelow == true }
+    /// 智能对象来源（v0.9.13 ⑥-2）：非 nil = 嵌入光栅源；替换源保留图层
+    /// 变换/效果/蒙版。Optional 保证旧工程/旧文档缺键解码安全。
+    var source: LayerSource? = nil
+    var isSmartObject: Bool { source != nil }
 }
 
 

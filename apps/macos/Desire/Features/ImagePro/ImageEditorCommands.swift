@@ -485,10 +485,20 @@ enum ImageEditorCommands {
                 }
                 let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
                 guard FileManager.default.fileExists(atPath: url.path) else { return ["error": "file not found"] }
-                guard await LargeImageGuard.place(from: url, into: document) != nil else {
+                guard let layerID = await LargeImageGuard.place(from: url, into: document) else {
                     return ["error": "place needs a readable image path", "cancelled": true]
                 }
-                return ["ok": true, "layers": document.layers.count]
+                if body["smart"] as? Bool == true,
+                   let data = try? Data(contentsOf: url),
+                   let image = NSImage(contentsOf: url),
+                   let source = LayerSourceCore.makeEmbedded(
+                    data: data, fileName: url.lastPathComponent,
+                    pixelWidth: Int(image.size.width),
+                    pixelHeight: Int(image.size.height)) {
+                    document.setLayerSource(layerID, source: source)
+                }
+                return ["ok": true, "layers": document.layers.count,
+                        "smart": document.layers.first(where: { $0.id == layerID })?.isSmartObject ?? false]
             case "template":
                 let name = (body["name"] as? String)?.lowercased() ?? ""
                 guard let template = ImageEditorTemplate.all.first(where: {
@@ -1961,8 +1971,54 @@ enum ImageEditorCommands {
             if let v = Self.number(body["glowRadius"]) { style.glowRadius = v }
             if let v = Self.number(body["glowOpacity"]) { style.glowOpacity = v }
             if let v = body["glowColor"] as? String { style.glowColor = v }
+            if let v = body["innerShadow"] as? Bool { style.innerShadowEnabled = v }
+            if let v = Self.number(body["innerShadowRadius"]) { style.innerShadowRadius = v }
+            if let v = Self.number(body["innerShadowOpacity"]) { style.innerShadowOpacity = v }
+            if let v = Self.number(body["innerShadowOffsetX"]) { style.innerShadowOffsetX = v }
+            if let v = Self.number(body["innerShadowOffsetY"]) { style.innerShadowOffsetY = v }
+            if let v = body["innerShadowColor"] as? String { style.innerShadowColor = v }
+            if let v = body["colorOverlay"] as? Bool { style.colorOverlayEnabled = v }
+            if let v = body["colorOverlayColor"] as? String { style.colorOverlayColor = v }
+            if let v = Self.number(body["colorOverlayOpacity"]) { style.colorOverlayOpacity = v }
+            if let v = body["bevel"] as? Bool { style.bevelEnabled = v }
+            if let v = Self.number(body["bevelSize"]) { style.bevelSize = v }
+            if let v = Self.number(body["bevelDepth"]) { style.bevelDepth = v }
+            if let v = body["bevelHighlightColor"] as? String { style.bevelHighlightColor = v }
+            if let v = body["bevelShadowColor"] as? String { style.bevelShadowColor = v }
             document.setLayerStyle(id, style: style)
-            return ["ok": true, "style": style.isActive]
+            return ["ok": true, "style": style.isActive,
+                    "innerShadow": style.innerShadowEnabled,
+                    "colorOverlay": style.colorOverlayEnabled,
+                    "bevel": style.bevelEnabled]
+        case "smart":
+            guard let id = document.activeLayer?.id else { return ["error": "No active layer"] }
+            let action = (body["action"] as? String)?.lowercased() ?? "replace"
+            if action == "clear" {
+                document.setLayerSource(id, source: nil)
+                return ["ok": true, "smart": false]
+            }
+            guard let path = body["path"] as? String else {
+                return ["error": "smart replace needs path"]
+            }
+            let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+            guard let image = ImageTransforms.load(from: url),
+                  let data = try? Data(contentsOf: url),
+                  let source = LayerSourceCore.makeEmbedded(
+                    data: data, fileName: url.lastPathComponent,
+                    pixelWidth: image.width, pixelHeight: image.height) else {
+                return ["error": "smart replace needs a readable image path"]
+            }
+            document.replaceBitmap(id, with: image, title: "Replace Smart Object")
+            document.setLayerSource(id, source: source)
+            return ["ok": true, "smart": true, "name": source.fileName]
+        case "smartsource":
+            guard let id = document.activeLayer?.id,
+                  let source = document.activeLayer?.source else {
+                return ["ok": true, "smart": false]
+            }
+            return ["ok": true, "smart": true, "name": source.fileName,
+                    "missing": source.kind == .missing,
+                    "kind": source.kind.rawValue]
         case "scale":
             guard let id = document.activeLayer?.id else { return ["error": "No active layer"] }
             document.setLayerScale(id, Self.number(body["scale"]) ?? 1)
@@ -2103,6 +2159,9 @@ enum ImageEditorCommands {
                 } ?? NSNull(),
                 "pathText": layer.textSpec?.pathGeometry != nil,
                 "style": layer.style?.isActive ?? false,
+                "smart": layer.isSmartObject,
+                "smartName": layer.source?.fileName ?? "",
+                "smartMissing": layer.source?.kind == .missing,
                 "adjust": layer.adjust?.isNeutral == false,
                 "filter": (layer.filter != nil && layer.filter != ImageFilterPreset.none)
                     ? layer.filter!.rawValue : "",

@@ -11,6 +11,7 @@ struct DPPSettingsSection: View {
     @ObservedObject private var hub = PageEventHub.shared
     /// 第三方适配包（2026-10-10）。
     @ObservedObject private var adapters = DPPAdapterStore.shared
+    @ObservedObject private var updateMonitor = DPPAdapterUpdateMonitor.shared
     @Environment(\.appAccent) private var appAccent: Color
     @State private var importError: String?
     @State private var exportError: String?
@@ -119,10 +120,46 @@ struct DPPSettingsSection: View {
         }
     }
 
+    private var autoUpdateSubtitle: String {
+        guard updateMonitor.enabled else {
+            return String(localized: "Off. Manual checks still work.")
+        }
+        guard let last = updateMonitor.lastCheck else {
+            return String(localized: "Runs about once a day for adapters with an https source URL; updates are marked, never installed automatically.")
+        }
+        let formatter = DateFormatter()
+        formatter.dateStyle = .short
+        formatter.timeStyle = .short
+        return String(format: String(localized: "Last checked %@. Updates are marked, never installed automatically."),
+                      formatter.string(from: last))
+    }
+
     /// 第三方适配包：站点没接入 DPP 时由社区声明（页面声明优先，适配器
     /// 只补空白）。导入 JSON / 逐包启停 / 删除。
     @ViewBuilder
     private var adaptersBlock: some View {
+        SettingsRowDivider()
+        SettingsRow(
+            String(localized: "Automatic Update Checks"),
+            subtitle: autoUpdateSubtitle
+        ) {
+            HStack(spacing: 8) {
+                Toggle("", isOn: Binding(
+                    get: { updateMonitor.enabled },
+                    set: { updateMonitor.setEnabled($0) }))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                if updateMonitor.checking {
+                    ProgressView().controlSize(.small)
+                } else {
+                    SettingsCapsuleButton("Check Now", style: .secondary) {
+                        Task { await updateMonitor.checkNow() }
+                    }
+                }
+            }
+            .help(String(localized: "Check adapter source URLs daily; updates are marked but never installed automatically"))
+        }
         SettingsRowDivider()
         SettingsRow(
             String(localized: "Third-Party Adapters"),
@@ -328,7 +365,8 @@ struct DPPSettingsSection: View {
                     Image(systemName: updating == adapter.name
                           ? "hourglass" : "arrow.triangle.2.circlepath")
                         .font(.system(size: 12))
-                        .foregroundStyle(updateReports[adapter.name]?.status == .updateAvailable
+                        .foregroundStyle((updateReports[adapter.name]?.status == .updateAvailable
+                                          || updateMonitor.reports[adapter.name]?.status == .updateAvailable)
                                          ? Color.orange : Color.secondary)
                 }
                 .buttonStyle(.plain)
@@ -410,7 +448,8 @@ struct DPPSettingsSection: View {
 
     private func adapterUpdateReport(_ adapter: DPPAdapter) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let report = updateReports[adapter.name] {
+            if let report = updateReports[adapter.name]
+                ?? updateMonitor.reports[adapter.name] {
                 Text(report.status == .upToDate
                      ? String(localized: "Up to date")
                      : (report.status == .updateAvailable

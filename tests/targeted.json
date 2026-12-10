@@ -1263,6 +1263,15 @@
         ]
       ]
     },
+    "dpp-update-monitor": {
+      "what": "DPP 适配包每日自动检查（v0.9.10 ③-1）：https sourceURL 的 updateAvailable、只标记不安装、列表摘要、可关闭；自动化不弹通知",
+      "checks": [
+        [
+          "python3",
+          "tests/dpp-update-monitor-e2e.py"
+        ]
+      ]
+    },
     "task-forecast": {
       "what": "定时任务成本预报（v0.9.10 ④-1）：最近成功 run 中位数 token/美元、今日预算剩余/越界、任务行内字段",
       "checks": [

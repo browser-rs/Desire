@@ -80,6 +80,8 @@ struct DesireApp: App {
         // GitHub Releases update check (silent when current; notification
         // click opens the release page).
         UpdateChecker.shared.checkIfNeeded()
+        // DPP 适配包每日自动检查（v0.9.10 ③-1）：默认关，开启后只提示不安装。
+        DPPAdapterUpdateMonitor.shared.startIfNeeded()
         // 启动台启动器（v0.8.95 件 2）：重写已存在的启动器（应用搬家 / 构建路径变化）。
         Task { @MainActor in await WebAppStore.shared.refreshLaunchers() }
         // 应用内代理（v0.8.95 件 9）：默认 store 在启动时就套上设置。

@@ -1073,6 +1073,8 @@ final class AutomationServer {
         ep("GET", "/dpp/adapters", "Third-party DPP adapter packages (list + enabled + loadErrors)", example: "…/dpp/adapters")
         ep("POST", "/dpp/adapters/verify", "Live-verify adapter packs against open matching tabs — reports per-view element counts (rot detection, design review #8)", example: "-d '{}'")
         ep("POST", "/dpp/adapters/check-update", "Re-download each adapter's recorded sourceURL and compare the package by SHA-256 of its normalized JSON (hosts/path prefixes/protocol body/download rules)", params: ["name?:string (omit = all adapters)"], example: "-d '{}'")
+        ep("GET", "/dpp/adapters/update-monitor", "Daily DPP adapter update monitor state: enabled, last check, per-adapter reports (upToDate/updateAvailable/failed); only https sourceURL adapters are checked", example: "…/dpp/adapters/update-monitor")
+        ep("POST", "/dpp/adapters/update-monitor", "Enable/disable the daily adapter update monitor or run it now; updates notify but are never auto-installed", params: ["enabled?:bool", "checkNow?:bool"], example: #"-d '{"enabled":true,"checkNow":true}'"#)
         ep("POST", "/dpp/adapters/update", "Install the latest package from an adapter's recorded HTTPS source (same store as /dpp/adapters/install; enable state is preserved)", params: ["name:string"], example: #"-d '{"name":"juejin"}'"#)
         ep("POST", "/dpp/adapters/import", "Import an adapter JSON file by absolute path (same-name = overwrite; optional sha256; content changes need confirmUpdate=true)", params: ["path:string", "sha256?:string", "confirmUpdate?:bool"], example: #"-d '{"path":"/tmp/juejin.json"}'"#)
         ep("POST", "/dpp/adapters/draft", "Validate and save a DPP adapter as a DISABLED draft (ops/1 safety contract enforced); enabled=true enables it immediately", params: ["name:string", "hosts:[string]", "pathPrefixes?:[string]", "notes?:string", "protocolBody:object", "enabled?:bool"], example: #"-d '{"name":"demo-ops","hosts":["example.com"],"protocolBody":{"profile":"ops","views":{}},"enabled":false}'"#)
@@ -2578,7 +2580,16 @@ case ("GET", "/state"):
             case ("GET", "/dpp/adapters"):
                 // 第三方适配包（2026-10-10）：列表 + 启停 + 坏包错误。
                 let store = DPPAdapterStore.shared
+                let monitor = DPPAdapterUpdateMonitor.shared
                 return try Self.json([
+                    "autoUpdate": [
+                        "enabled": monitor.enabled,
+                        "checking": monitor.checking,
+                        "lastCheck": monitor.lastCheck?.timeIntervalSince1970 ?? 0,
+                        "updates": monitor.reports.values
+                            .filter { $0.status == .updateAvailable }
+                            .map(\.name),
+                    ],
                     "adapters": store.adapters.map { a in
                         let ops = DPPOpsContract.report(for: a.protocolBody)
                         let record = store.healthRecord(for: a.name)
@@ -2725,6 +2736,18 @@ case ("GET", "/state"):
                 } catch {
                     return try Self.json(Self.dppImportErrorPayload(error))
                 }
+            case ("GET", "/dpp/adapters/update-monitor"):
+                return try Self.json(DPPAdapterUpdateMonitor.shared.payload())
+            case ("POST", "/dpp/adapters/update-monitor"):
+                if let enabled = body["enabled"] as? Bool {
+                    DPPAdapterUpdateMonitor.shared.setEnabled(enabled)
+                }
+                if body["checkNow"] as? Bool == true {
+                    await DPPAdapterUpdateMonitor.shared.checkNow()
+                }
+                var payload = DPPAdapterUpdateMonitor.shared.payload()
+                payload["ok"] = true
+                return try Self.json(payload)
             case ("POST", "/dpp/adapters/check-update"):
                 // 更新检查（v0.9.3 可选轨道 ①）：按 sourceURL 重新下载并比较包体。
                 let wanted = Self.string(body, "name")

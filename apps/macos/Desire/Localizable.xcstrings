@@ -138336,6 +138336,167 @@
           }
         }
       }
+    },
+    "Automatic Update Checks":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Automatic Update Checks"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"自动检查更新"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"自動檢查更新"
+          }
+        }
+      }
+    },
+    "Off. Manual checks still work.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Off. Manual checks still work."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"关闭；手动检查仍可用。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"關閉；手動檢查仍可用。"
+          }
+        }
+      }
+    },
+    "Runs about once a day for adapters with an https source URL; updates are marked, never installed automatically.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Runs about once a day for adapters with an https source URL; updates are marked, never installed automatically."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"对带 https 来源地址的适配包约每天检查一次；只标记更新，绝不自动安装。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"對帶 https 來源位址的適配包約每天檢查一次；只標記更新，絕不自動安裝。"
+          }
+        }
+      }
+    },
+    "Last checked %@. Updates are marked, never installed automatically.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Last checked %@. Updates are marked, never installed automatically."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"上次检查：%@。只标记更新，绝不自动安装。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"上次檢查：%@。只標記更新，絕不自動安裝。"
+          }
+        }
+      }
+    },
+    "%@: a newer package is available at its source.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%@: a newer package is available at its source."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%@：其来源有较新的适配包。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%@：其來源有較新的適配包。"
+          }
+        }
+      }
+    },
+    "DPP adapter update":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"DPP adapter update"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"DPP 适配包更新"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"DPP 適配包更新"
+          }
+        }
+      }
+    },
+    "Check adapter source URLs daily; updates are marked but never installed automatically":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Check adapter source URLs daily; updates are marked but never installed automatically"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"每天检查适配包来源；只标记更新，绝不自动安装"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"每天檢查適配包來源；只標記更新，絕不自動安裝"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

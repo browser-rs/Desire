@@ -237,6 +237,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/AgentUsage.swift
   apps/macos/Desire/Features/Agent/CostPreflightCore.swift
   apps/macos/Desire/Features/Agent/TaskCostForecastCore.swift
+  apps/macos/Desire/Features/Agent/PageProtocol/DPPUpdateScheduleCore.swift
   apps/macos/Desire/Features/Agent/UsageStats.swift
   apps/macos/Desire/Features/Agent/SecretRedactor.swift
   apps/macos/Desire/Features/Agent/EvalFixture.swift

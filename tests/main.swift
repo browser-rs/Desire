@@ -20908,6 +20908,24 @@ do {
           TaskCostForecastCore.median([4, 1, 3, 2]) == 2)
 }
 
+// ---------- DPP 自动检查调度（v0.9.10 ③-1）----------
+do {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    check("DPP 自动：无检查记录视为到期",
+          DPPUpdateScheduleCore.due(lastCheck: nil, now: now))
+    check("DPP 自动：24 小时内不重复",
+          !DPPUpdateScheduleCore.due(lastCheck: now.addingTimeInterval(-23 * 3600),
+                                     now: now))
+    check("DPP 自动：超过 24 小时到期",
+          DPPUpdateScheduleCore.due(lastCheck: now.addingTimeInterval(-25 * 3600),
+                                    now: now))
+    let day = DPPUpdateScheduleCore.dayKey(now, calendar: Calendar(identifier: .gregorian))
+    let key = DPPUpdateScheduleCore.notificationKey(name: "site", sourceURL: "https://x/a.json")
+    check("DPP 自动：同一天同包只通知一次",
+          DPPUpdateScheduleCore.shouldNotify(notified: [key: day], key: key, day: day) == false
+          && DPPUpdateScheduleCore.shouldNotify(notified: [:], key: key, day: day))
+}
+
 // ---------- 更新渠道与 prerelease 排序（v0.9.9 R1）----------
 
 check("更新渠道：beta.2 > beta.1",

@@ -52,6 +52,7 @@
 - `*-SPIKE.md`（技术探针，如 `DPP-CROSS-ORIGIN-SPIKE.md`、`VECTOR-MEMORY-SPIKE.md`）
 - `AGENT-BROWSER-LANDSCAPE.md`（竞品与能力面盘点）
 - [`BROWSER-GAP-ANALYSIS-2026-12.md`](BROWSER-GAP-ANALYSIS-2026-12.md)（v0.9.6 基线：传统/AI 浏览器缺口报告与后续版本建议）
+- [`BROWSER-GAP-ANALYSIS-2026-12-10.md`](BROWSER-GAP-ANALYSIS-2026-12-10.md)（v0.9.13 基线：复核 T1–T22/G1–G16；N1–N15 常驻/DPP/扩展风险；v0.9.13 发版取消说明）
 
 ## 按版规划归档
 
@@ -59,7 +60,7 @@
 新稿从 [`VERSION-PLANNING.md`](VERSION-PLANNING.md) §7 的骨架复制；历史稿只回填
 状态段，不改写结论。
 
-- 当前规划：[ROADMAP-0.9.13-PLAN.md](ROADMAP-0.9.13-PLAN.md)（v0.9.13，实施中）
+- 当前规划：[ROADMAP-0.9.13-PLAN.md](ROADMAP-0.9.13-PLAN.md)（v0.9.13，发版取消，待修复后重发）
 - 上一版：[ROADMAP-0.9.12-PLAN.md](ROADMAP-0.9.12-PLAN.md)（v0.9.12，已发版）
 - 更早：[ROADMAP-0.9.8-PLAN.md](ROADMAP-0.9.8-PLAN.md)（v0.9.8，已发版）
 - 更早：[ROADMAP-0.9.7-PLAN.md](ROADMAP-0.9.7-PLAN.md)（v0.9.7，已发版）

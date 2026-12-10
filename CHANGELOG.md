@@ -1,8 +1,8 @@
-## [v0.9.13] - 2026-12-10
+## [Unreleased]
 ### Added
 
-- **直连下载跨退出（v0.9.13 ①-1）**：直连/Rust 下载的在跑行会周期性落盘进度与断点，人工暂停/排队行不自动恢复；重启后自动续传，WebKit 行明确标“重新打开页面后可继续”（没有进程外断点）。
-- **常驻执行 v2（v0.9.13 ②/③/④/⑧）**：后台 Agent 作业写入持久化 spec/检查点，退出或崩溃后由隐藏实例按租约续跑；无在飞调用记 `interrupted` 自动续，在飞工具记 `unknown` 等用户确认；隐藏实例的审批不再 120 秒自动拒绝，转待批准队列并通知。PageWatch 可开启 `dppEventsEnabled`，离屏注入 DPP 协议并观察 8 秒，事件写入本地 journal（指纹去重、7 天/1000 条上限），隐藏实例按站点 off/draft/auto 档位 drain；事件回合统一按 `.system`/无人值守处理，出站/购买不会因事件来源自动放行。
+- **直连下载跨重启续传（v0.9.13 ①-1）**：直连/Rust 下载的在跑行会周期性落盘进度与断点，人工暂停/排队行不自动恢复；重启后自动续传，WebKit 行明确标“重新打开页面后可继续”（没有进程外断点）。这是“重启后继续”，不是关闭期间后台传输。
+- **常驻执行 v2（脚手架，安全接线未完成）**：后台 Agent 作业已有持久化 spec、检查点、租约和隐藏实例续跑入口；PageWatch 可开启 `dppEventsEnabled`，离屏注入 DPP 协议并观察 8 秒，事件写入本地 journal（指纹去重、7 天/1000 条上限），隐藏实例按站点 off/draft/auto 档位 drain。**注意**：逐工具检查点、副作用账本、租约强制与审批重启续跑尚未接线，v0.9.13 未发版；详见 `docs/BROWSER-GAP-ANALYSIS-2026-12-10.md` N1–N3。
 - **DOCX 修订/批注（v0.9.13 ⑦-1）**：读取 `w:ins/w:del` 的作者/日期/文本/段落与 `comments.xml` 锚点；简单、非嵌套修订可接受/拒绝（整段或按 id），嵌套/表格/域类跳过；批注只读。UI 新增 Tracked Changes 面板，桥新增 `GET/POST /documents/docx/revisions`；写前 `.bak`、写后 `unzip -t`。
 - **PDF 注释/flatten（v0.9.13 ⑦-2）**：新增墨迹注释、注释颜色/备注编辑；`POST /pdf/flatten` 导出注释已栅格化到页面的新副本（文本不再可搜索；表单/签名不 flatten，输出不能覆盖源文件）；桥 `save=true` 先写 `.pdf.bak`。
 - **Video 关键帧曲线（v0.9.13 ⑤-1）**：检查器新增曲线概览（只读 Canvas），支持按属性复制/粘贴到播放头；`editVideoPro keyframe` 新增 `copy/paste` 与 `curves` 回读，渲染仍走既有 8 种 easing。

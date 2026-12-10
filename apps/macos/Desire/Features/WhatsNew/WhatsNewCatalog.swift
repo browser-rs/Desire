@@ -22,6 +22,17 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.13", highlights: [
+            .init(icon: "moon.stars",
+                  title: String(localized: "Keep going after you quit"),
+                  detail: String(localized: "Background agent jobs write a checkpoint and can resume in a hidden instance; Page Watches can collect DPP events while Desire is closed, and anything sensitive waits for your approval instead of being approved blindly.")),
+            .init(icon: "checkmark.seal",
+                  title: String(localized: "Review changes, flatten what you see"),
+                  detail: String(localized: "DOCX tracked changes can be accepted or rejected with author and date, comments stay read-only with anchors, and PDF review gains ink plus a flattened copy that bakes annotations into the page.")),
+            .init(icon: "slider.horizontal.3",
+                  title: String(localized: "Curves and smart objects"),
+                  detail: String(localized: "VideoPro shows keyframe curves with copy/paste at the playhead, ImagePro adds inner shadow, color overlay and bevel, and embedded smart objects keep their transform, effects and mask when you replace the source.")),
+        ]),
         .init(version: "0.9.12", highlights: [
             .init(icon: "paperplane.fill",
                   title: String(localized: "Every send asks first"),

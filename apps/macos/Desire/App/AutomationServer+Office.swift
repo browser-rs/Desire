@@ -106,6 +106,64 @@ extension AutomationServer {
                 "backup": backup.path]
     }
 
+
+    /// `GET /documents/docx/revisions`：修订元数据 + 批注只读列表。
+    static func docxRevisions(_ body: [String: Any]) -> [String: Any] {
+        guard let path = Self.string(body, "path"), !path.isEmpty else {
+            return ["ok": false, "error": "path required"]
+        }
+        let url = URL(fileURLWithPath: path)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return ["ok": false, "error": "file not found"]
+        }
+        let revisions = DocxTextPatcher.revisions(in: url)
+        let comments = DocxTextPatcher.comments(in: url)
+        return ["ok": true, "path": url.path,
+                "revisions": revisions.map {
+                    ["id": $0.id, "kind": $0.kind.rawValue,
+                     "author": $0.author, "date": $0.date,
+                     "text": $0.text,
+                     "paragraph": $0.paragraphIndex,
+                     "simple": $0.isSimple]
+                },
+                "comments": comments.map {
+                    ["id": $0.id, "author": $0.author, "date": $0.date,
+                     "text": $0.text,
+                     "paragraph": $0.paragraphIndex.map { $0 as Any } ?? NSNull()]
+                }]
+    }
+
+    /// `POST /documents/docx/revisions`：接受/拒绝简单修订（ids 可选 = 全部）。
+    static func docxEditRevisions(_ body: [String: Any]) -> [String: Any] {
+        guard let path = Self.string(body, "path"), !path.isEmpty else {
+            return ["ok": false, "error": "path required"]
+        }
+        let url = URL(fileURLWithPath: path)
+        guard url.pathExtension.lowercased() == "docx",
+              FileManager.default.fileExists(atPath: url.path) else {
+            return ["ok": false, "error": "path must be an existing .docx"]
+        }
+        let action = (Self.string(body, "action") ?? "").lowercased()
+        guard action == "accept" || action == "reject" else {
+            return ["ok": false, "error": "action must be accept or reject"]
+        }
+        let ids = body["ids"] as? [String]
+        let fm = FileManager.default
+        let backup = url.deletingPathExtension().appendingPathExtension("docx.bak")
+        try? fm.removeItem(at: backup)
+        try? fm.copyItem(at: url, to: backup)
+        switch DocxTextPatcher.editRevisions(
+            file: url,
+            action: action == "accept" ? .accept : .reject,
+            ids: ids) {
+        case .success(let result):
+            return ["ok": true, "applied": result.applied, "skipped": result.skipped,
+                    "path": url.path, "backup": backup.path]
+        case .failure(let error):
+            return ["ok": false, "error": error.localizedDescription]
+        }
+    }
+
     /// `POST /documents/docx/table/edit`：简单表结构编辑（1-based 行列）。
     static func docxTableEdit(_ body: [String: Any]) -> [String: Any] {
         guard let path = Self.string(body, "path"), !path.isEmpty else {

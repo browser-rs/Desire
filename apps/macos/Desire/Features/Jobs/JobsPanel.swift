@@ -11,6 +11,7 @@ extension Notification.Name {
 struct JobsPanel: View {
     @ObservedObject private var store = JobStore.shared
     @ObservedObject private var watches = JobWatchStore.shared
+    @ObservedObject private var residentStore = ResidentJobStore.shared
     @Environment(\.dismiss) private var dismiss
     @Environment(\.appAccent) private var appAccent: Color
 
@@ -87,6 +88,47 @@ struct JobsPanel: View {
         filtered(store.failed.filter { $0.interrupted != true })
     }
     private var finished: [JobRecord] { Array(filtered(store.finished).prefix(20)) }
+
+    private var residentSpecs: [ResidentJobSpec] {
+        residentStore.specs.filter { spec in
+            guard let checkpoint = residentStore.checkpoint(for: spec.id) else { return false }
+            return !JobCheckpointCore.isTerminal(checkpoint)
+        }
+    }
+
+    @ViewBuilder
+    private var residentSection: some View {
+        if !residentSpecs.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Image(systemName: "moon.stars")
+                        .font(.system(size: 11))
+                        .foregroundStyle(appAccent)
+                    Text("Continues after quit")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    Text("\(residentSpecs.count)")
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(.tertiary)
+                }
+                ForEach(residentSpecs.prefix(3)) { spec in
+                    HStack(spacing: 6) {
+                        Text(spec.title)
+                            .font(.system(size: 11))
+                            .lineLimit(1)
+                        Text(residentStore.checkpoint(for: spec.id)?.phase.rawValue ?? "—")
+                            .font(.system(size: 9.5, design: .monospaced))
+                            .foregroundStyle(.tertiary)
+                        Spacer()
+                    }
+                }
+            }
+            .padding(8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 8)
+                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.35)))
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -198,6 +240,7 @@ struct JobsPanel: View {
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 14) {
+                        residentSection
                         section(String(localized: "Needs review"), jobs: review)
                         section(String(localized: "Running"), jobs: running)
                         section(String(localized: "Interrupted"), jobs: interrupted)

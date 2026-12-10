@@ -295,3 +295,74 @@ extension DocxTextPatcher {
         return .success(applied)
     }
 }
+
+extension DocxTextPatcher {
+    enum RevisionAction: String {
+        case accept
+        case reject
+    }
+
+    static func revisions(in file: URL) -> [DocxRevision] {
+        guard let xml = partXML(file, path: path(for: "body")) else { return [] }
+        return DocxRevisionCore.parseRevisions(xml)
+    }
+
+    static func comments(in file: URL) -> [DocxComment] {
+        guard let document = partXML(file, path: path(for: "body")) else { return [] }
+        let comments = partXML(file, path: "word/comments.xml") ?? ""
+        return DocxRevisionCore.parseComments(commentsXML: comments,
+                                              documentXML: document)
+    }
+
+    /// 接受/拒绝简单修订；调用方负责 `.bak`。一次解包/重打包，未编辑部件保留。
+    static func editRevisions(file: URL, action: RevisionAction,
+                              ids: [String]? = nil) -> Result<DocxRevisionCore.ApplyResult, TableIOError> {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("docx-rev-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: dir) }
+        guard (try? fm.createDirectory(at: dir, withIntermediateDirectories: true)) != nil,
+              let unzip = try? ProcessTimeout.run(
+                executable: URL(fileURLWithPath: "/usr/bin/unzip"),
+                arguments: ["-q", "-o", file.path, "-d", dir.path], timeout: 30),
+              unzip.status == 0 else { return .failure(.ioFailure) }
+        let bodyURL = dir.appendingPathComponent(path(for: "body"))
+        guard let data = try? Data(contentsOf: bodyURL),
+              let original = String(data: data, encoding: .utf8) else {
+            return .failure(.ioFailure)
+        }
+        let idSet = ids.map(Set.init)
+        let result = action == .accept
+            ? DocxRevisionCore.accept(original, ids: idSet)
+            : DocxRevisionCore.reject(original, ids: idSet)
+        guard result.applied > 0 else { return .success(result) }
+        do {
+            try result.xml.write(to: bodyURL, atomically: true, encoding: .utf8)
+        } catch {
+            return .failure(.ioFailure)
+        }
+        let out = fm.temporaryDirectory.appendingPathComponent("docx-rev-out-\(UUID().uuidString).docx")
+        defer { try? fm.removeItem(at: out) }
+        let entries = ((try? fm.contentsOfDirectory(atPath: dir.path)) ?? [])
+            .filter { !$0.hasPrefix(".") && $0 != "__MACOSX" }
+            .sorted()
+        guard !entries.isEmpty,
+              let zip = try? ProcessTimeout.run(
+                executable: URL(fileURLWithPath: "/usr/bin/zip"),
+                arguments: ["-q", "-r", out.path] + entries,
+                timeout: 30, workingDirectory: dir), zip.status == 0,
+              let test = try? ProcessTimeout.run(
+                executable: URL(fileURLWithPath: "/usr/bin/unzip"),
+                arguments: ["-t", "-q", out.path], timeout: 30, discardStdout: true),
+              test.status == 0 else { return .failure(.ioFailure) }
+        do {
+            if fm.fileExists(atPath: file.path) {
+                _ = try fm.replaceItemAt(file, withItemAt: out)
+            } else {
+                try fm.copyItem(at: out, to: file)
+            }
+        } catch {
+            return .failure(.ioFailure)
+        }
+        return .success(result)
+    }
+}

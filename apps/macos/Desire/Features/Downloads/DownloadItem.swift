@@ -30,6 +30,9 @@ struct DownloadItem: Identifiable {
     var speedLimit: Int = 0
     /// 该行由 Rust 下载引擎承载（v0.9.2 件 1）：内存态，创建/恢复检查点时置位。
     var usesRustEngine: Bool = false
+    /// 承载引擎（v0.9.13 ①-1）：用于退出后判断哪些行可自动续、哪些必须
+    /// 重新打开页面。旧存档缺键 = nil。
+    var engine: DownloadResidencyCore.Kind? = nil
     /// 并发上限排队中（v0.7.19）：有意**不动 State 枚举**——排队不是新生命周期
     /// 态（不进 HistoryItem/同步面），只是一个等待标记；传输名额空出即开始。
     var isQueued: Bool = false

@@ -295,6 +295,17 @@ struct PDFViewerView: View {
                 .disabled(!model.hasUnsavedChanges)
                 .help(String(localized: "Export annotated PDF (⌘S)"))
 
+                Menu {
+                    Button(String(localized: "Export Flattened Copy…")) {
+                        exportFlattened(model)
+                    }
+                } label: {
+                    Image(systemName: "square.on.square")
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help(String(localized: "Rasterize annotations into a new PDF"))
+
                 Button {
                     askAgentAboutPDF(model)
                 } label: {
@@ -506,6 +517,7 @@ struct PDFViewerView: View {
         case .note: return String(localized: "Click to place a text note")
         case .arrow: return String(localized: "Drag to draw an arrow")
         case .rectangle: return String(localized: "Drag to draw a rectangle")
+        case .ink: return String(localized: "Drag to draw freehand")
         }
     }
 
@@ -745,6 +757,18 @@ struct PDFViewerView: View {
         }
     }
 
+    private func exportFlattened(_ model: PDFWorkbenchModel) {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.pdf]
+        panel.nameFieldStringValue = "\(model.suggestedName)-flattened.pdf"
+        guard panel.runModal() == .OK, let dest = panel.url else { return }
+        if model.flattenAnnotations(to: dest) != nil {
+            model.statusNote = String(localized: "Flattened copy → \(dest.lastPathComponent)")
+        } else {
+            model.statusNote = String(localized: "Could not export a flattened copy")
+        }
+    }
+
     private func extractPage(_ model: PDFWorkbenchModel, index: Int) {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "\(model.suggestedName)-p\(index + 1).pdf"
@@ -960,8 +984,11 @@ final class PDFWorkbenchMouseView: PDFView {
     var onScaleChanged: (() -> Void)?
     var onPageChanged: (() -> Void)?
     var onShapeDrawn: ((PDFPage, CGPoint, CGPoint) -> Void)?
+    var onInkDrawn: ((PDFPage, [CGPoint]) -> Void)?
 
     private var dragStart: (page: PDFPage, point: CGPoint)?
+    private var inkPage: PDFPage?
+    private var inkPoints: [CGPoint] = []
     private var didDrag = false
 
     /// ⌘C 段落化复制（v0.8.18）：PDF 文本层按视觉行断行，原样复制满行
@@ -991,6 +1018,13 @@ final class PDFWorkbenchMouseView: PDFView {
                 didDrag = false
             }
             return
+        case .ink:
+            if let page = page(for: location, nearest: true) {
+                inkPage = page
+                inkPoints = [convert(location, to: page)]
+                didDrag = false
+            }
+            return
         case .none, .highlight, .underline:
             super.mouseDown(with: event)
         }
@@ -1001,10 +1035,25 @@ final class PDFWorkbenchMouseView: PDFView {
             didDrag = true
             return   // 绘制中不给 PDFView 做滚动
         }
+        if let page = inkPage {
+            didDrag = true
+            let location = convert(event.locationInWindow, from: nil)
+            inkPoints.append(convert(location, to: page))
+            return
+        }
         super.mouseDragged(with: event)
     }
 
     override func mouseUp(with event: NSEvent) {
+        if let page = inkPage {
+            inkPage = nil
+            let points = inkPoints
+            inkPoints = []
+            if didDrag, points.count >= 2 {
+                onInkDrawn?(page, points)
+            }
+            return
+        }
         if let start = dragStart {
             dragStart = nil
             let location = convert(event.locationInWindow, from: nil)
@@ -1056,6 +1105,9 @@ private struct PDFKitRepresentedView: NSViewRepresentable {
         }
         view.onShapeDrawn = { page, from, to in
             model.addShape(model.tool, page: page, from: from, to: to)
+        }
+        view.onInkDrawn = { page, points in
+            model.addInk(page: page, points: points)
         }
 
         // 缩放**双向**：按钮/代码写 scaleFactor；捏合/⌘滚轮经通知回写 @State。

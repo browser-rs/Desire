@@ -588,6 +588,7 @@ final class ImageEditorDocument: ObservableObject {
             layer.groupID = record.groupID
             layer.textSpec = record.textSpec
             layer.shapeSpec = record.shapeSpec
+            layer.source = record.source
             layer.adjust = record.adjust
             layer.filter = record.filter.flatMap { raw in
                 ImageFilterPreset.allCases.first { $0.rawValue == raw } }
@@ -1079,8 +1080,8 @@ final class ImageEditorDocument: ObservableObject {
         guard let index = layers.firstIndex(where: { $0.id == activeLayerID }),
               index > 0 else { return }
         // 合并前烘两层参数（合并产生新位图，参数必须落进去）
-        bakeLayerEffects(at: index)
-        bakeLayerEffects(at: index - 1)
+        bakeForMerge(at: index)
+        bakeForMerge(at: index - 1)
         guard let upper = bitmaps[layers[index].id],
               let lower = bitmaps[layers[index - 1].id] else { return }
         pushHistory("Merge Down")
@@ -1559,6 +1560,13 @@ final class ImageEditorDocument: ObservableObject {
         return layer.id
     }
 
+    /// 给图层挂/换智能对象来源（v0.9.13 ⑥-2）；不改像素，只换来源元数据。
+    func setLayerSource(_ id: UUID, source: LayerSource?) {
+        guard let index = layers.firstIndex(where: { $0.id == id }) else { return }
+        layers[index].source = source
+        commit()
+    }
+
     /// 拖动中的平移（不进历史；起始处 beginContinuousEdit 一次）。
     func translateActiveLayerLive(dx: CGFloat, dy: CGFloat) {
         guard let bitmap = bitmaps[activeLayerID],
@@ -1713,6 +1721,35 @@ final class ImageEditorDocument: ObservableObject {
         bitmaps[id] = rendered
         layers[index].adjust = nil
         layers[index].filter = nil
+        compositeCache = nil
+        revision += 1
+    }
+
+    /// 合并前把样式/蒙版也烘进像素（只用于结构操作，不影响普通像素编辑）。
+    private func bakeForMerge(at index: Int) {
+        guard index >= 0, index < layers.count,
+              let bitmap = bitmaps[layers[index].id] else { return }
+        let layer = layers[index]
+        let id = layer.id
+        var rendered = bitmap
+        if layer.adjust != nil || layer.filter != nil {
+            rendered = ImageEditorRaster.effectApplied(
+                bitmap, id: id, adjust: layer.adjust, filter: layer.filter)
+        }
+        if let style = layer.style, style.isActive {
+            rendered = ImageEditorRaster.styled(rendered, style: style) ?? rendered
+        }
+        if layer.hasMask, let mask = masks[id] {
+            rendered = ImageEditorRaster.maskApplied(
+                rendered, mask: mask, inverted: layer.maskInverted) ?? rendered
+        }
+        bitmaps[id] = rendered
+        layers[index].adjust = nil
+        layers[index].filter = nil
+        layers[index].style = nil
+        layers[index].hasMask = false
+        layers[index].maskInverted = false
+        masks[id] = nil
         compositeCache = nil
         revision += 1
     }

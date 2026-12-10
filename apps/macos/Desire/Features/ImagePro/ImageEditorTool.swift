@@ -116,7 +116,106 @@ nonisolated struct ImageLayerStyle: Codable, Equatable, Sendable {
     var glowRadius: Double = 14
     var glowOpacity: Double = 0.6
     var glowColor: String = "#FF4245"
-    var isActive: Bool { shadowEnabled || strokeEnabled || glowEnabled }
+    var innerShadowEnabled = false
+    var innerShadowRadius: Double = 8
+    var innerShadowOpacity: Double = 0.5
+    var innerShadowOffsetX: Double = 0
+    var innerShadowOffsetY: Double = 2
+    var innerShadowColor: String = "#000000"
+    var colorOverlayEnabled = false
+    var colorOverlayColor: String = "#FF4245"
+    var colorOverlayOpacity: Double = 0.5
+    var colorOverlayBlend: String = "normal"
+    var bevelEnabled = false
+    var bevelSize: Double = 6
+    var bevelDepth: Double = 3
+    var bevelAngle: Double = 45
+    var bevelHighlightColor: String = "#FFFFFF"
+    var bevelShadowColor: String = "#000000"
+
+    var isActive: Bool {
+        shadowEnabled || strokeEnabled || glowEnabled
+            || innerShadowEnabled || colorOverlayEnabled || bevelEnabled
+    }
+
+    init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case shadowEnabled, shadowRadius, shadowOpacity, shadowOffsetX, shadowOffsetY, shadowColor
+        case strokeEnabled, strokeWidth, strokeColor
+        case glowEnabled, glowRadius, glowOpacity, glowColor
+        case innerShadowEnabled, innerShadowRadius, innerShadowOpacity
+        case innerShadowOffsetX, innerShadowOffsetY, innerShadowColor
+        case colorOverlayEnabled, colorOverlayColor, colorOverlayOpacity, colorOverlayBlend
+        case bevelEnabled, bevelSize, bevelDepth, bevelAngle
+        case bevelHighlightColor, bevelShadowColor
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        shadowEnabled = try c.decodeIfPresent(Bool.self, forKey: .shadowEnabled) ?? false
+        shadowRadius = try c.decodeIfPresent(Double.self, forKey: .shadowRadius) ?? 10
+        shadowOpacity = try c.decodeIfPresent(Double.self, forKey: .shadowOpacity) ?? 0.6
+        shadowOffsetX = try c.decodeIfPresent(Double.self, forKey: .shadowOffsetX) ?? 0
+        shadowOffsetY = try c.decodeIfPresent(Double.self, forKey: .shadowOffsetY) ?? 6
+        shadowColor = try c.decodeIfPresent(String.self, forKey: .shadowColor) ?? "#000000"
+        strokeEnabled = try c.decodeIfPresent(Bool.self, forKey: .strokeEnabled) ?? false
+        strokeWidth = try c.decodeIfPresent(Double.self, forKey: .strokeWidth) ?? 2
+        strokeColor = try c.decodeIfPresent(String.self, forKey: .strokeColor) ?? "#FFFFFF"
+        glowEnabled = try c.decodeIfPresent(Bool.self, forKey: .glowEnabled) ?? false
+        glowRadius = try c.decodeIfPresent(Double.self, forKey: .glowRadius) ?? 14
+        glowOpacity = try c.decodeIfPresent(Double.self, forKey: .glowOpacity) ?? 0.6
+        glowColor = try c.decodeIfPresent(String.self, forKey: .glowColor) ?? "#FF4245"
+        innerShadowEnabled = try c.decodeIfPresent(Bool.self, forKey: .innerShadowEnabled) ?? false
+        innerShadowRadius = try c.decodeIfPresent(Double.self, forKey: .innerShadowRadius) ?? 8
+        innerShadowOpacity = try c.decodeIfPresent(Double.self, forKey: .innerShadowOpacity) ?? 0.5
+        innerShadowOffsetX = try c.decodeIfPresent(Double.self, forKey: .innerShadowOffsetX) ?? 0
+        innerShadowOffsetY = try c.decodeIfPresent(Double.self, forKey: .innerShadowOffsetY) ?? 2
+        innerShadowColor = try c.decodeIfPresent(String.self, forKey: .innerShadowColor) ?? "#000000"
+        colorOverlayEnabled = try c.decodeIfPresent(Bool.self, forKey: .colorOverlayEnabled) ?? false
+        colorOverlayColor = try c.decodeIfPresent(String.self, forKey: .colorOverlayColor) ?? "#FF4245"
+        colorOverlayOpacity = try c.decodeIfPresent(Double.self, forKey: .colorOverlayOpacity) ?? 0.5
+        colorOverlayBlend = try c.decodeIfPresent(String.self, forKey: .colorOverlayBlend) ?? "normal"
+        bevelEnabled = try c.decodeIfPresent(Bool.self, forKey: .bevelEnabled) ?? false
+        bevelSize = try c.decodeIfPresent(Double.self, forKey: .bevelSize) ?? 6
+        bevelDepth = try c.decodeIfPresent(Double.self, forKey: .bevelDepth) ?? 3
+        bevelAngle = try c.decodeIfPresent(Double.self, forKey: .bevelAngle) ?? 45
+        bevelHighlightColor = try c.decodeIfPresent(String.self, forKey: .bevelHighlightColor) ?? "#FFFFFF"
+        bevelShadowColor = try c.decodeIfPresent(String.self, forKey: .bevelShadowColor) ?? "#000000"
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(shadowEnabled, forKey: .shadowEnabled)
+        try c.encode(shadowRadius, forKey: .shadowRadius)
+        try c.encode(shadowOpacity, forKey: .shadowOpacity)
+        try c.encode(shadowOffsetX, forKey: .shadowOffsetX)
+        try c.encode(shadowOffsetY, forKey: .shadowOffsetY)
+        try c.encode(shadowColor, forKey: .shadowColor)
+        try c.encode(strokeEnabled, forKey: .strokeEnabled)
+        try c.encode(strokeWidth, forKey: .strokeWidth)
+        try c.encode(strokeColor, forKey: .strokeColor)
+        try c.encode(glowEnabled, forKey: .glowEnabled)
+        try c.encode(glowRadius, forKey: .glowRadius)
+        try c.encode(glowOpacity, forKey: .glowOpacity)
+        try c.encode(glowColor, forKey: .glowColor)
+        try c.encode(innerShadowEnabled, forKey: .innerShadowEnabled)
+        try c.encode(innerShadowRadius, forKey: .innerShadowRadius)
+        try c.encode(innerShadowOpacity, forKey: .innerShadowOpacity)
+        try c.encode(innerShadowOffsetX, forKey: .innerShadowOffsetX)
+        try c.encode(innerShadowOffsetY, forKey: .innerShadowOffsetY)
+        try c.encode(innerShadowColor, forKey: .innerShadowColor)
+        try c.encode(colorOverlayEnabled, forKey: .colorOverlayEnabled)
+        try c.encode(colorOverlayColor, forKey: .colorOverlayColor)
+        try c.encode(colorOverlayOpacity, forKey: .colorOverlayOpacity)
+        try c.encode(colorOverlayBlend, forKey: .colorOverlayBlend)
+        try c.encode(bevelEnabled, forKey: .bevelEnabled)
+        try c.encode(bevelSize, forKey: .bevelSize)
+        try c.encode(bevelDepth, forKey: .bevelDepth)
+        try c.encode(bevelAngle, forKey: .bevelAngle)
+        try c.encode(bevelHighlightColor, forKey: .bevelHighlightColor)
+        try c.encode(bevelShadowColor, forKey: .bevelShadowColor)
+    }
 }
 
 /// 文字规格（可再编辑）：文字提交为自己的图层，规格存图层上，文字工具
@@ -256,6 +355,10 @@ nonisolated struct ImageEditorLayer: Identifiable, Equatable, Sendable {
     /// 作为蒙版；基底本身照常显示。Optional 保证旧工程/旧文档缺键解码安全。
     var clipsToLayerBelow: Bool? = nil
     var isClipped: Bool { clipsToLayerBelow == true }
+    /// 智能对象来源（v0.9.13 ⑥-2）：非 nil = 嵌入光栅源；替换源保留图层
+    /// 变换/效果/蒙版。Optional 保证旧工程/旧文档缺键解码安全。
+    var source: LayerSource? = nil
+    var isSmartObject: Bool { source != nil }
 }
 
 

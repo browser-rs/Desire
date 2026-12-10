@@ -502,6 +502,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.servicesProvider = self
         noticeAbnormalPreviousExit()
         ScheduledWakeController.shared.applicationDidLaunch()
+        ResidentJobCoordinator.shared.applicationDidLaunch()
         if CommandLine.arguments.contains("--wake-due") {
             ScheduledWakeController.shared.runDueNow()
         }
@@ -601,6 +602,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         AppPrefs.defaults.set(true, forKey: "app.cleanExit")
         LaunchHealthStore.shared.noteCleanExit()
+        DownloadStore.live?.flushActiveHistory()
+        ResidentJobCoordinator.shared.handoffAtQuit()
         ScheduledWakeController.shared.refresh()
         // **模态 sheet 会阻塞 AppKit 终止**（日志 "App termination blocked by
         // modal sheet"）：表单预览这类全局 sheet 开着时，⌘Q/桥退出会永久挂住

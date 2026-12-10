@@ -82,6 +82,11 @@ nonisolated enum ImageEditorRaster {
     private static var effectCache: [UUID: (source: CGImage, adjust: ImageAdjustParams?,
                                             filter: ImageFilterPreset?, image: CGImage)] = [:]
     private static let effectLock = NSLock()
+    /// 图层样式结果缓存（v0.9.13 ⑥-1）：同一位图 + 同一 style 不重复跑
+    /// CoreImage 的模糊/形态学效果。
+    private static var styleCache: [UUID: (source: CGImage, style: ImageLayerStyle,
+                                           image: CGImage)] = [:]
+    private static let styleLock = NSLock()
 
     /// 参数化位图（带缓存）。Document 烘焙活动层参数时复用同一份渲染。
     static func effectApplied(_ bitmap: CGImage, id: UUID,
@@ -253,7 +258,7 @@ nonisolated enum ImageEditorRaster {
                                    adjust: layer.adjust, filter: layer.filter)
         }
         if layer.style?.isActive == true {
-            bitmap = styled(bitmap, style: layer.style!) ?? bitmap
+            bitmap = styled(bitmap, style: layer.style!, id: layer.id) ?? bitmap
         }
         if let proFilter = layer.proFilter {
             let ciInput = CIImage(cgImage: bitmap)
@@ -1611,8 +1616,17 @@ nonisolated extension ImageEditorRaster {
         return ctx.makeImage()
     }
 
-    static func styled(_ bitmap: CGImage, style: ImageLayerStyle) -> CGImage? {
+    static func styled(_ bitmap: CGImage, style: ImageLayerStyle,
+                       id: UUID? = nil) -> CGImage? {
         guard style.isActive else { return bitmap }
+        if let id {
+            styleLock.lock()
+            if let hit = styleCache[id], hit.source === bitmap, hit.style == style {
+                styleLock.unlock()
+                return hit.image
+            }
+            styleLock.unlock()
+        }
         let w = bitmap.width, h = bitmap.height
         let bounds = CGRect(x: 0, y: 0, width: w, height: h)
         let format = ImagePixelFormat.of(bitmap)
@@ -1652,7 +1666,48 @@ nonisolated extension ImageEditorRaster {
                                 color: color))
         }
         ctx.draw(bitmap, in: bounds)
-        return ctx.makeImage()
+
+        // v0.9.13 ⑥-1：颜色叠加 / 内阴影 / 斜面。效果仍在图层位图内，
+        // 外扩渲染留到后续（当前先保证参数可见、可导出）。
+        if style.colorOverlayEnabled, let color = color(from: style.colorOverlayColor) {
+            ctx.saveGState()
+            ctx.setAlpha(style.colorOverlayOpacity)
+            ctx.setBlendMode(.color)
+            ctx.draw(colorized(mask, color: color, format: format) ?? mask, in: bounds)
+            ctx.restoreGState()
+        }
+        if style.innerShadowEnabled, let color = color(from: style.innerShadowColor) {
+            ctx.saveGState()
+            ctx.clip(to: bounds, mask: mask)
+            ctx.setAlpha(style.innerShadowOpacity)
+            ctx.setBlendMode(.multiply)
+            drawImage(blurred(colorized(mask, color: color, format: format) ?? mask,
+                              radius: style.innerShadowRadius),
+                      dx: style.innerShadowOffsetX, dy: style.innerShadowOffsetY)
+            ctx.restoreGState()
+        }
+        if style.bevelEnabled,
+           let highlight = color(from: style.bevelHighlightColor),
+           let shadow = color(from: style.bevelShadowColor) {
+            ctx.saveGState()
+            ctx.clip(to: bounds, mask: mask)
+            ctx.setBlendMode(.softLight)
+            ctx.setAlpha(0.55)
+            drawImage(blurred(colorized(mask, color: highlight, format: format) ?? mask,
+                              radius: style.bevelSize),
+                      dx: -style.bevelDepth, dy: style.bevelDepth)
+            drawImage(blurred(colorized(mask, color: shadow, format: format) ?? mask,
+                              radius: style.bevelSize),
+                      dx: style.bevelDepth, dy: -style.bevelDepth)
+            ctx.restoreGState()
+        }
+        guard let image = ctx.makeImage() else { return nil }
+        if let id {
+            styleLock.lock()
+            styleCache[id] = (bitmap, style, image)
+            styleLock.unlock()
+        }
+        return image
     }
 }
 

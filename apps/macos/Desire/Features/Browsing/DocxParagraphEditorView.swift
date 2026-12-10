@@ -12,6 +12,7 @@ struct DocxParagraphEditorView: View {
     @State private var edits: [String: String] = [:]
     @State private var cellEdits: [String: String] = [:]
     @State private var errorText: String?
+    @State private var showRevisions = false
 
     private var changed: [DocxTextPatcher.PartEdit] {
         parts.flatMap { part in
@@ -50,6 +51,9 @@ struct DocxParagraphEditorView: View {
                 Text("Edit Paragraphs")
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
+                Button(String(localized: "Tracked Changes…")) { showRevisions = true }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                 Button(String(localized: "Cancel")) { dismiss() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
@@ -90,6 +94,9 @@ struct DocxParagraphEditorView: View {
             .listStyle(.inset)
         }
         .frame(width: 680, height: 620)
+        .sheet(isPresented: $showRevisions) {
+            DocxRevisionPanel(fileURL: fileURL) { load() }
+        }
         .onAppear(perform: load)
     }
 

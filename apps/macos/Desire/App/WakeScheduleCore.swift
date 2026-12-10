@@ -25,8 +25,10 @@ nonisolated enum WakeScheduleCore {
     /// 最近的唤醒时刻：已 due 的任务/监视返回 now+30s（立即唤醒），否则取
     /// 各自下一次。没有启用项返回 nil。
     static func nextFire(tasks: [TaskSpec], watches: [WatchSpec],
+                         resumeAt: Date? = nil,
                          now: Date, calendar: Calendar = .current) -> Date? {
         var candidates: [Date] = []
+        if let resumeAt { candidates.append(resumeAt) }
         for task in tasks where task.enabled {
             let decision = ScheduleDue.evaluate(
                 rule: task.rule, createdAt: task.createdAt,

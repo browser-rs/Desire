@@ -22185,6 +22185,456 @@ func testUpdateRolloutCore() {
 }
 testUpdateRolloutCore()
 
+// MARK: - v0.9.13 常驻执行/编辑器纯逻辑
+
+func testResidentJobCore() {
+    let base = Date(timeIntervalSince1970: 1_700_000_000)
+    let spec = ResidentJobSpec(kind: .agent, origin: .scheduled, title: "Research",
+                               prompt: "summarize", sessionID: UUID(uuidString: "11111111-1111-1111-1111-111111111111"),
+                               createdAt: base, updatedAt: base)
+    let same = ResidentJobSpec(kind: .agent, origin: .scheduled, title: "Research",
+                               prompt: "summarize", sessionID: UUID(uuidString: "11111111-1111-1111-1111-111111111111"))
+    check("常驻：幂等键稳定", spec.idempotencyKey == same.idempotencyKey)
+    let other = ResidentJobSpec(kind: .agent, origin: .event, title: "Research",
+                                prompt: "summarize", sessionID: spec.sessionID)
+    check("常驻：来源不同幂等键不同", spec.idempotencyKey != other.idempotencyKey)
+
+    var checkpoint = JobCheckpoint(jobID: spec.id, kind: .agent, phase: .running,
+                                   completedSteps: 2, updatedAt: base)
+    eq("常驻：定时作业自动续",
+       ResidentJobCore.resumeDecision(spec: spec, checkpoint: checkpoint, now: base.addingTimeInterval(60)),
+       .autoResume)
+    let interactive = ResidentJobSpec(kind: .agent, origin: .interactive, title: "Chat")
+    eq("常驻：交互回合等用户点",
+       ResidentJobCore.resumeDecision(spec: interactive, checkpoint: checkpoint, now: base.addingTimeInterval(60)),
+       .needsUserResume)
+    checkpoint.phase = .needsApproval
+    eq("常驻：审批边界等用户",
+       ResidentJobCore.resumeDecision(spec: spec, checkpoint: checkpoint, now: base.addingTimeInterval(60)),
+       .needsUserResume)
+    checkpoint.phase = .running
+    eq("常驻：过期检查点不续",
+       ResidentJobCore.resumeDecision(spec: spec, checkpoint: checkpoint,
+                                     now: base.addingTimeInterval(ResidentJobCore.defaultMaxAge + 1)),
+       .doNotResume("checkpoint older than \(Int(ResidentJobCore.defaultMaxAge))s"))
+    eq("常驻：无检查点不续",
+       ResidentJobCore.resumeDecision(spec: spec, checkpoint: nil, now: base),
+       .doNotResume("no checkpoint"))
+    check("常驻：出站/危险/购买不在后台自动放行",
+          !ResidentJobCore.allowsUnattended(tool: "sendEmail", isDangerous: false,
+                                            isOutbound: true, isPurchase: false)
+          && !ResidentJobCore.allowsUnattended(tool: "placeOrder", isDangerous: false,
+                                               isOutbound: false, isPurchase: true)
+          && !ResidentJobCore.allowsUnattended(tool: "deleteFile", isDangerous: true,
+                                               isOutbound: false, isPurchase: false)
+          && ResidentJobCore.allowsUnattended(tool: "readFile", isDangerous: false,
+                                              isOutbound: false, isPurchase: false))
+}
+testResidentJobCore()
+
+func testJobCheckpointCore() {
+    let job = UUID(uuidString: "22222222-2222-2222-2222-222222222222")!
+    let at = Date(timeIntervalSince1970: 1_700_000_100)
+    var checkpoint = JobCheckpoint(jobID: job, kind: .agent, updatedAt: at)
+    let call = JobCheckpoint.PendingCall(id: "c1", name: "getPageText", argsDigest: "abc")
+    checkpoint = JobCheckpointCore.started(checkpoint, call: call, now: at)
+    check("检查点：started 记 pending", checkpoint.phase == .running && checkpoint.pendingCall == call)
+    checkpoint = JobCheckpointCore.completed(checkpoint, callID: "c1",
+                                             digest: "d1", sideEffect: true, now: at)
+    check("检查点：完成推进", checkpoint.completedSteps == 1
+          && checkpoint.lastCompletedCallID == "c1"
+          && checkpoint.sideEffectCallIDs == ["c1"])
+    let data = try! JobCheckpointCore.encode(checkpoint)
+    let decoded = try! JobCheckpointCore.decode(data)
+    eq("检查点：编解码往返", decoded, checkpoint)
+    var badVersion = checkpoint
+    badVersion.version = 99
+    let badData = try! JobCheckpointCore.encode(badVersion)
+    do {
+        _ = try JobCheckpointCore.decode(badData)
+        check("检查点：未知版本拒绝", false)
+    } catch {
+        check("检查点：未知版本拒绝", error as? JobCheckpointCore.DecodeError == .unsupportedVersion(99))
+    }
+    do {
+        _ = try JobCheckpointCore.decode(Data("not json".utf8))
+        check("检查点：损坏拒绝", false)
+    } catch {
+        check("检查点：损坏拒绝", error as? JobCheckpointCore.DecodeError == .corrupt)
+    }
+    var dirty = checkpoint
+    dirty.completedSteps = -5
+    dirty.sideEffectCallIDs = ["b", "a", "b"]
+    let clean = JobCheckpointCore.sanitized(dirty)
+    check("检查点：清洗负数/去重", clean.completedSteps == 0
+          && clean.sideEffectCallIDs == ["a", "b"])
+    var pending = checkpoint
+    pending.phase = .running
+    pending.pendingCall = call
+    let reconciled = JobCheckpointCore.reconciledAtLaunch(pending, now: at)
+    check("检查点：在飞调用标 unknown",
+          reconciled.phase == .unknown && reconciled.pendingCall == call)
+    var done = checkpoint
+    done.phase = .completed
+    check("检查点：终态不再标 unknown",
+          JobCheckpointCore.reconciledAtLaunch(done, now: at).phase == .completed)
+    check("检查点：终端判定", JobCheckpointCore.isTerminal(done))
+}
+testJobCheckpointCore()
+
+func testResidentLeaseCore() {
+    let job = UUID()
+    let now = Date(timeIntervalSince1970: 1_700_000_200)
+    guard case .acquired(let first) = ResidentLeaseCore.claim(
+        existing: nil, jobID: job, ownerPID: 10, bootID: "boot", now: now) else {
+        check("租约：首次获取", false)
+        return
+    }
+    check("租约：首次获取", first.jobID == job && first.ownerPID == 10)
+    guard case .renewed(let renewed) = ResidentLeaseCore.claim(
+        existing: first, jobID: job, ownerPID: 10, bootID: "boot",
+        now: now.addingTimeInterval(5)) else {
+        check("租约：同属主续约", false)
+        return
+    }
+    check("租约：同属主续约", renewed.heartbeatAt > first.heartbeatAt)
+    eq("租约：别的进程忙",
+       ResidentLeaseCore.claim(existing: first, jobID: job, ownerPID: 11,
+                               bootID: "boot", now: now.addingTimeInterval(5)),
+       .busy(ownerPID: 10))
+    guard case .acquired(let stale) = ResidentLeaseCore.claim(
+        existing: first, jobID: job, ownerPID: 12, bootID: "boot",
+        now: now.addingTimeInterval(31)) else {
+        check("租约：心跳超时可抢", false)
+        return
+    }
+    check("租约：心跳超时可抢", stale.ownerPID == 12)
+    guard case .acquired(let reboot) = ResidentLeaseCore.claim(
+        existing: first, jobID: job, ownerPID: 13, bootID: "other-boot",
+        now: now.addingTimeInterval(1)) else {
+        check("租约：重启可抢", false)
+        return
+    }
+    check("租约：重启可抢", reboot.ownerPID == 13)
+    let beat = ResidentLeaseCore.heartbeat(first, now: now.addingTimeInterval(7))
+    check("租约：心跳更新", beat.heartbeatAt == now.addingTimeInterval(7)
+          && beat.startedAt == first.startedAt)
+    check("租约：stale 判定", ResidentLeaseCore.isStale(first, now: now.addingTimeInterval(31),
+                                                      bootID: "boot")
+          && !ResidentLeaseCore.isStale(first, now: now.addingTimeInterval(29), bootID: "boot"))
+}
+testResidentLeaseCore()
+
+func testSideEffectLedgerCore() {
+    let hashA = SideEffectLedgerCore.argsHash(tool: "sendEmail", args: #"{"to":"a"}"#)
+    let hashB = SideEffectLedgerCore.argsHash(tool: "sendEmail", args: #"{"to":"b"}"#)
+    check("副作用：哈希稳定/可区分",
+          hashA == SideEffectLedgerCore.argsHash(tool: "sendEmail", args: #"{"to":"a"}"#)
+          && hashA != hashB)
+    eq("副作用：无记录可执行",
+       SideEffectLedgerCore.verdict(callID: "c1", entries: []), .run)
+    var entry = SideEffectLedgerCore.started(callID: "c1", tool: "sendEmail",
+                                             args: #"{"to":"a"}"#)
+    eq("副作用：started 需确认",
+       SideEffectLedgerCore.verdict(callID: "c1", entries: [entry]), .needsConfirmation)
+    entry = SideEffectLedgerCore.completed(entry)
+    eq("副作用：completed 跳过",
+       SideEffectLedgerCore.verdict(callID: "c1", entries: [entry]), .skipCompleted)
+    entry = SideEffectLedgerCore.failed(entry)
+    eq("副作用：failed 可重试",
+       SideEffectLedgerCore.verdict(callID: "c1", entries: [entry]), .run)
+    let unknown = SideEffectLedgerCore.reconciledAtLaunch([
+        SideEffectLedgerCore.started(callID: "c2", tool: "click", args: "{}"),
+        SideEffectLedgerCore.completed(SideEffectLedgerCore.started(callID: "c3", tool: "read", args: "{}")),
+    ])
+    check("副作用：启动标记 unknown", unknown[0].status == .unknown && unknown[1].status == .completed)
+    var entries: [SideEffectLedgerEntry] = []
+    for index in 0..<505 {
+        entries = SideEffectLedgerCore.append(
+            SideEffectLedgerEntry(callID: "c\(index)", tool: "t", argsHash: "h",
+                                  status: .completed), to: entries)
+    }
+    check("副作用：账本上限", entries.count == SideEffectLedgerCore.cap)
+    let replaced = SideEffectLedgerCore.append(
+        SideEffectLedgerEntry(callID: "c504", tool: "t", argsHash: "other",
+                              status: .failed), to: entries)
+    check("副作用：同 callID 覆盖", replaced.last?.status == .failed)
+}
+testSideEffectLedgerCore()
+
+func testDownloadResidencyCore() {
+    func item(_ kind: DownloadResidencyCore.Kind,
+              _ intent: DownloadResidencyCore.Intent,
+              resume: Bool = false) -> DownloadResidencyCore.Item {
+        DownloadResidencyCore.Item(kind: kind, intent: intent, hasResumeData: resume)
+    }
+    eq("下载续传：直连中断恢复",
+       DownloadResidencyCore.action(for: item(.directHTTP, .interrupted)), .resumeBackground)
+    eq("下载续传：人工暂停不自动恢复",
+       DownloadResidencyCore.action(for: item(.directHTTP, .paused, resume: true)), .waitForUser)
+    eq("下载续传：WebKit 仅提示",
+       DownloadResidencyCore.action(for: item(.webKit, .active)), .markInterrupted)
+    eq("下载续传：WebKit 新入队明确不支持",
+       DownloadResidencyCore.action(for: item(.webKit, .active), atLaunch: false), .unsupported)
+    eq("下载续传：Rust 无断点等用户",
+       DownloadResidencyCore.action(for: item(.rust, .interrupted)), .waitForUser)
+    eq("下载续传：Rust 有断点恢复",
+       DownloadResidencyCore.action(for: item(.rust, .interrupted, resume: true)), .resumeBackground)
+    eq("下载续传：排队启动",
+       DownloadResidencyCore.action(for: item(.directHTTP, .queued)), .startBackground)
+    check("下载续传：活动行持久化",
+          DownloadResidencyCore.shouldPersistActive(.directHTTP)
+          && DownloadResidencyCore.shouldPersistActive(.rust)
+          && !DownloadResidencyCore.shouldPersistActive(.webKit))
+    check("下载续传：去重键", DownloadResidencyCore.dedupeKey(url: "u", destination: "d")
+          != DownloadResidencyCore.dedupeKey(url: "u", destination: "e"))
+}
+testDownloadResidencyCore()
+
+func testDPPEventJournalCore() {
+    let watch = UUID()
+    let now = Date(timeIntervalSince1970: 1_700_000_300)
+    let a = DPPEventJournalCore.fingerprint(host: "A.COM", event: "new", detail: " x ")
+    let b = DPPEventJournalCore.fingerprint(host: "a.com", event: "new", detail: "x")
+    check("事件日志：指纹大小写/空白归一", a == b)
+    check("事件日志：指纹区分事件",
+          a != DPPEventJournalCore.fingerprint(host: "a.com", event: "other", detail: "x"))
+    let record = DPPEventJournalRecord(watchID: watch, host: "a.com", event: "new",
+                                       detail: "x", observedAt: now)
+    var records = DPPEventJournalCore.append(record, to: [], cap: 2)
+    records = DPPEventJournalCore.append(record, to: records, cap: 2)
+    check("事件日志：窗口内去重", records.count == 1)
+    let later = DPPEventJournalRecord(watchID: watch, host: "a.com", event: "new",
+                                      detail: "x", observedAt: now.addingTimeInterval(301))
+    records = DPPEventJournalCore.append(later, to: records, cap: 2)
+    check("事件日志：窗口外可再记", records.count == 2)
+    let third = DPPEventJournalRecord(watchID: watch, host: "a.com", event: "three",
+                                      detail: "y", observedAt: now.addingTimeInterval(302))
+    records = DPPEventJournalCore.append(third, to: records, cap: 2)
+    check("事件日志：容量淘汰", records.count == 2 && records.last?.event == "three")
+    let pending = DPPEventJournalCore.pending(records)
+    check("事件日志：待交付排序", pending.count == 2)
+    let delivered = DPPEventJournalCore.markDelivered([pending[0].id], in: records, now: now)
+    check("事件日志：交付标记", delivered.filter { $0.deliveredAt != nil }.count == 1)
+    let pruned = DPPEventJournalCore.prune(records, now: now.addingTimeInterval(8 * 24 * 3600),
+                                           retention: DPPEventJournalCore.defaultRetention)
+    check("事件日志：过期清理", pruned.isEmpty)
+    check("事件日志：窗口包含判断",
+          DPPEventJournalCore.contains(a, watchID: watch, in: records,
+                                       within: 300, now: now.addingTimeInterval(1)))
+}
+testDPPEventJournalCore()
+
+func testDPPEventResidentCore() {
+    eq("事件常驻：off 只记录",
+       DPPEventResidentCore.decide(mode: "off", eventAge: 10), .recordOnly)
+    eq("事件常驻：draft 入草稿",
+       DPPEventResidentCore.decide(mode: "draft", eventAge: 10), .queueDraft)
+    eq("事件常驻：auto 无人值守",
+       DPPEventResidentCore.decide(mode: "auto", eventAge: 10), .runUnattended)
+    eq("事件常驻：非法档只记录",
+       DPPEventResidentCore.decide(mode: "wat", eventAge: 10), .recordOnly)
+    eq("事件常驻：过期丢弃",
+       DPPEventResidentCore.decide(mode: "auto", eventAge: 301), .drop("event too old"))
+    eq("事件常驻：批量上限",
+       DPPEventResidentCore.decide(mode: "auto", eventAge: 10, batchCount: 5),
+       .drop("batch limit"))
+    check("事件常驻：敏感工具不自动执行",
+          !DPPEventResidentCore.allowsAutomatic(tool: "sendEmail", isDangerous: false,
+                                                isOutbound: true, isPurchase: false)
+          && !DPPEventResidentCore.allowsAutomatic(tool: "placeOrder", isDangerous: false,
+                                                   isOutbound: false, isPurchase: true)
+          && DPPEventResidentCore.allowsAutomatic(tool: "pageExtract", isDangerous: false,
+                                                  isOutbound: false, isPurchase: false))
+    check("事件常驻：有事件才提前唤醒",
+          DPPEventResidentCore.shouldWake(eventWatchEnabled: true, pendingCount: 1)
+          && !DPPEventResidentCore.shouldWake(eventWatchEnabled: false, pendingCount: 1)
+          && !DPPEventResidentCore.shouldWake(eventWatchEnabled: true, pendingCount: 0))
+    check("事件常驻：auto 按无人值守处理",
+          DPPEventResidentCore.originIsUnattended(mode: "auto")
+          && !DPPEventResidentCore.originIsUnattended(mode: "draft"))
+}
+testDPPEventResidentCore()
+
+func testKeyframeCurveCore() {
+    let frames = [
+        TimelineCore.Keyframe(time: 2, property: .scale, value: 2, easing: .easeIn),
+        TimelineCore.Keyframe(time: 0, property: .scale, value: 1, easing: .linear),
+        TimelineCore.Keyframe(time: 1, property: .opacity, value: 0.5),
+    ]
+    let points = KeyframeCurveCore.points(from: frames, property: .scale)
+    eq("曲线：过滤并排序", points.map(\.time), [0, 2])
+    guard let clipboard = KeyframeCurveCore.clipboard(from: frames, property: .scale) else {
+        check("曲线：复制", false)
+        return
+    }
+    eq("曲线：复制相对时间", clipboard.points.map(\.relativeTime), [0, 2])
+    let pasted = KeyframeCurveCore.pasted(clipboard, at: 10, into: [])
+    eq("曲线：粘贴时间", pasted.map(\.time), [10, 12])
+    eq("曲线：粘贴缓动", pasted.map(\.easing), [.linear, .easeIn])
+    let clamped = KeyframeCurveCore.pasted(
+        KeyframeCurveCore.Clipboard(property: .scale,
+                                    points: [.init(relativeTime: 0, value: 100, easing: .linear)]),
+        at: 0, into: [])
+    check("曲线：粘贴值域钳制", clamped.first?.value == 8)
+    let existing = [TimelineCore.Keyframe(time: 10, property: .scale, value: 3)]
+    let overwritten = KeyframeCurveCore.pasted(clipboard, at: 10, into: existing)
+    check("曲线：同时间覆盖", overwritten.count == 2
+          && overwritten.first(where: { abs($0.time - 10) < 1e-4 })?.value == 1)
+    eq("曲线：吸附", KeyframeCurveCore.snapped(0.24, grid: 0.1), 0.2)
+    check("曲线：同值平线", KeyframeCurveCore.isFlat([
+        TimelineCore.Keyframe(time: 0, property: .opacity, value: 1),
+        TimelineCore.Keyframe(time: 1, property: .opacity, value: 1),
+    ]))
+    check("曲线：移动钳制", KeyframeCurveCore.moved(
+        TimelineCore.Keyframe(time: 0, property: .opacity, value: 0.5),
+        to: 0.24, value: 2, grid: 0.1).value == 1)
+}
+testKeyframeCurveCore()
+
+func testLayerEffectCore() {
+    var style = ImageLayerStyle()
+    check("图层效果：默认未启用", !style.isActive)
+    style.shadowEnabled = true
+    style.shadowRadius = -10
+    style.shadowOpacity = 2
+    style.shadowColor = "bad"
+    style.glowEnabled = true
+    style.glowRadius = 20
+    let clean = LayerEffectCore.sanitized(style)
+    check("图层效果：参数钳制", clean.shadowRadius == 0 && clean.shadowOpacity == 1
+          && clean.shadowColor == "#000000" && clean.glowRadius == 20)
+    check("图层效果：扩边", LayerEffectCore.padding(clean) >= 20)
+    let size = LayerEffectCore.renderSize(layerSize: CGSize(width: 100, height: 50), style: clean)
+    check("图层效果：渲染尺寸扩边", size.width > 100 && size.height > 50)
+    check("图层效果：新效果触发 active", {
+        var next = ImageLayerStyle()
+        next.colorOverlayEnabled = true
+        return next.isActive
+    }())
+    let keyA = LayerEffectCore.cacheKey(style: clean, revision: 1)
+    let keyB = LayerEffectCore.cacheKey(style: clean, revision: 2)
+    check("图层效果：缓存 key 带 revision", keyA != keyB)
+    var oldJSON = #"{"shadowEnabled":true,"shadowRadius":4}"#
+    let decoded = try! JSONDecoder().decode(ImageLayerStyle.self, from: Data(oldJSON.utf8))
+    check("图层效果：旧文件缺键可读", decoded.shadowEnabled && decoded.strokeEnabled == false
+          && decoded.innerShadowEnabled == false)
+    oldJSON = #"{"shadowEnabled":false,"bevelEnabled":true,"bevelSize":5}"#
+    let bevel = try! JSONDecoder().decode(ImageLayerStyle.self, from: Data(oldJSON.utf8))
+    check("图层效果：新键解码", bevel.bevelEnabled && bevel.bevelSize == 5)
+    check("图层效果：非法十六进制回退",
+          LayerEffectCore.normalizedHex("red", fallback: "#123456") == "#123456")
+}
+testLayerEffectCore()
+
+func testLayerSourceCore() {
+    let data = Data("png-bytes".utf8)
+    guard let source = LayerSourceCore.makeEmbedded(data: data, fileName: "logo.png",
+                                                    pixelWidth: 100, pixelHeight: 80) else {
+        check("智能对象：嵌入失败", false)
+        return
+    }
+    check("智能对象：嵌入与哈希", source.kind == .embedded
+          && source.sha256.count == 64 && source.pixelWidth == 100)
+    check("智能对象：空数据拒绝",
+          LayerSourceCore.makeEmbedded(data: Data(), fileName: "x",
+                                       pixelWidth: 1, pixelHeight: 1) == nil)
+    let missing = LayerSourceCore.missing(from: source)
+    check("智能对象：缺失状态", missing.kind == .missing && missing.embeddedPNG == nil)
+    check("智能对象：嵌入字节统计", LayerSourceCore.totalEmbeddedBytes([source, source])
+          == data.count * 2)
+    check("智能对象：工程上限", LayerSourceCore.projectWithinLimit([source]))
+    let replacement = LayerSourceCore.makeEmbedded(data: Data("new".utf8),
+                                                   fileName: "new.png",
+                                                   pixelWidth: 10, pixelHeight: 10)!
+    let replaced = LayerSourceCore.replacing(source, with: replacement)
+    check("智能对象：替换保留创建时间", replaced.createdAt == source.createdAt
+          && replaced.fileName == "new.png")
+}
+testLayerSourceCore()
+
+func testDocxRevisionCore() {
+    let document = """
+    <w:document xmlns:w="w"><w:body>\
+    <w:p><w:ins w:id="1" w:author="Ada" w:date="2026-01-01"><w:r><w:t>added</w:t></w:r></w:ins>\
+    <w:del w:id="2" w:author="Bob" w:date="2026-01-02"><w:r><w:delText>removed</w:delText></w:r></w:del></w:p>\
+    <w:p><w:r><w:t>plain</w:t></w:r></w:p>\
+    </w:body></w:document>
+    """
+    let revisions = DocxRevisionCore.parseRevisions(document)
+    check("DOCX 修订：解析两条", revisions.count == 2)
+    check("DOCX 修订：作者/日期/文本",
+          revisions[0].author == "Ada" && revisions[0].date == "2026-01-01"
+          && revisions[0].text == "added" && revisions[0].kind == .insertion)
+    check("DOCX 修订：删除文本", revisions[1].text == "removed" && revisions[1].kind == .deletion)
+    check("DOCX 修订：段落索引", revisions.allSatisfy { $0.paragraphIndex == 0 })
+    let accepted = DocxRevisionCore.accept(document)
+    check("DOCX 修订：接受插入/删除", accepted.applied == 2 && accepted.skipped == 0
+          && accepted.xml.contains("added") && !accepted.xml.contains("removed")
+          && !accepted.xml.contains("<w:ins") && !accepted.xml.contains("<w:del"))
+    let rejected = DocxRevisionCore.reject(document)
+    check("DOCX 修订：拒绝后恢复原文", rejected.xml.contains("removed")
+          && !rejected.xml.contains("added") && !rejected.xml.contains("<w:ins")
+          && !rejected.xml.contains("<w:del") && rejected.xml.contains("plain"))
+    let partial = DocxRevisionCore.accept(document, ids: ["1"])
+    check("DOCX 修订：按 id 接受", partial.applied == 1 && partial.skipped == 1
+          && partial.xml.contains("<w:del "))
+    check("DOCX 修订：检测修订/批注标记",
+          DocxRevisionCore.containsTrackedChanges(document)
+          && DocxRevisionCore.containsCommentMarkers(
+            #"<w:p><w:commentRangeStart w:id="7"/><w:r><w:t>x</w:t></w:r></w:p>"#))
+    let nested = #"<w:p><w:ins w:id="3"><w:del w:id="4"><w:r><w:t>x</w:t></w:r></w:del></w:ins></w:p>"#
+    check("DOCX 修订：嵌套标记为复杂",
+          DocxRevisionCore.parseRevisions(nested).contains { !$0.isSimple })
+    let commentsXML = """
+    <w:comments><w:comment w:id="7" w:author="Cara" w:date="2026-02-01">\
+    <w:p><w:r><w:t>Check this</w:t></w:r></w:p></w:comment></w:comments>
+    """
+    let commentsDoc = #"<w:p><w:commentRangeStart w:id="7"/><w:r><w:t>x</w:t></w:r></w:p>"#
+    let comments = DocxRevisionCore.parseComments(commentsXML: commentsXML, documentXML: commentsDoc)
+    check("DOCX 批注：作者/文本/锚点", comments.count == 1 && comments[0].author == "Cara"
+          && comments[0].text == "Check this" && comments[0].paragraphIndex == 0)
+}
+testDocxRevisionCore()
+
+func testPDFAnnotationCore() {
+    let highlight = PDFAnnotationCore.Annotation(
+        id: "h", page: 0, type: "highlight",
+        rect: .init(x: 0, y: 0, width: 10, height: 10))
+    let widget = PDFAnnotationCore.Annotation(
+        id: "w", page: 0, type: "widget",
+        rect: .init(x: 0, y: 0, width: 10, height: 10))
+    let ink = PDFAnnotationCore.Annotation(
+        id: "i", page: 1, type: "ink",
+        rect: .init(x: 0, y: 0, width: 10, height: 10))
+    let link = PDFAnnotationCore.Annotation(
+        id: "l", page: 1, type: "link",
+        rect: .init(x: 0, y: 0, width: 10, height: 10))
+    let plan = PDFAnnotationCore.flattenPlan(annotations: [highlight, widget, ink, link])
+    check("PDF 注释：flatten 跳过 widget/link",
+          plan.count == 2 && plan[0].annotationIDs == ["h"]
+          && plan[1].annotationIDs == ["i"])
+    let simplified = PDFAnnotationCore.simplified([
+        .init(x: 0, y: 0), .init(x: 0.5, y: 0),
+        .init(x: 3, y: 0), .init(x: 3, y: 3),
+    ], minDistance: 1.5)
+    eq("PDF 注释：墨迹点简化", simplified.map(\.x), [0, 3, 3])
+    let bounds = PDFAnnotationCore.inkBounds([
+        .init(x: 10, y: 20), .init(x: 30, y: 40),
+    ], lineWidth: 2)!
+    check("PDF 注释：墨迹边界", bounds.x == 8 && bounds.y == 18
+          && bounds.width == 24 && bounds.height == 24)
+    check("PDF 注释：颜色回退",
+          PDFAnnotationCore.normalizedHex("nope") == "#FFD400")
+    check("PDF 注释：输出不能覆盖源",
+          !PDFAnnotationCore.outputIsDistinct(source: "/tmp/a.pdf", output: "/tmp/a.pdf")
+          && PDFAnnotationCore.outputIsDistinct(source: "/tmp/a.pdf", output: "/tmp/a-flattened.pdf"))
+    eq("PDF 注释：建议文件名",
+       PDFAnnotationCore.suggestedOutputName(for: "/tmp/a.pdf"), "a-flattened.pdf")
+    check("PDF 注释：空矩形", PDFAnnotationCore.isEmpty(.init(x: 0, y: 0, width: 1, height: 0)))
+}
+testPDFAnnotationCore()
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")

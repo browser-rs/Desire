@@ -77,7 +77,9 @@ final class ScheduledWakeController: ObservableObject {
                 intervalMinutes: watch.intervalMinutes,
                 enabled: watch.isEnabled)
         }
-        let next = WakeScheduleCore.nextFire(tasks: tasks, watches: watches, now: Date())
+        let next = WakeScheduleCore.nextFire(
+            tasks: tasks, watches: watches,
+            resumeAt: ResidentJobStore.shared.nextResumeFire(), now: Date())
             .map { WakeScheduleCore.nextMinute(after: $0) }
         nextFire = next
 
@@ -110,7 +112,10 @@ final class ScheduledWakeController: ObservableObject {
         lastWakeAt = Date()
         AgentScheduler.shared.evaluate()
         PageWatchStore.shared.checkDueNow()
-        refresh()
+        Task { @MainActor in
+            await ResidentJobCoordinator.shared.resumePending()
+            refresh()
+        }
     }
 
     func bridgeState() -> [String: Any] {

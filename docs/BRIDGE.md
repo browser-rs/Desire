@@ -53,6 +53,14 @@ curl -s $B/agent/messages
 curl -s $B/approvals && curl -s -X POST $B/approvals/resolve -d '{"decision":"allow_once"}'
 curl -s -X POST $B/agent/tasks/create -d '{"name":"t","prompt":"…","minutes":30}'
 curl -s -X POST $B/agent/tasks/fire   -d '{"name":"t"}'
+curl -s $B/resident/status                              # 常驻 spec/checkpoint/lease/待批准
+curl -s -X POST $B/resident/handoff -d '{}'             # 模拟退出交接（测试）
+curl -s "$B/dpp/events/journal?limit=20"                # DPP 事件日志
+curl -s -X POST $B/dpp/events/drain -d '{}'             # 按站点档位 drain（测试）
+curl -s -G $B/documents/docx/revisions --data-urlencode path=/tmp/a.docx
+curl -s -X POST $B/documents/docx/revisions -d '{"path":"/tmp/a.docx","action":"accept"}'
+curl -s $B/pdf/annotations
+curl -s -X POST $B/pdf/flatten -d '{"output":"/tmp/a-flattened.pdf","confirm":true}'
 ```
 
 ## 表单保护（beforeunload）

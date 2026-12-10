@@ -123,6 +123,8 @@ final class VideoEditorStore: ObservableObject {
 
     @Published var project = TimelineCore.Project()
     @Published var playhead: Double = 0
+    /// 关键帧复制板（v0.9.13 ⑤-1）：只在本进程内，不落盘。
+    var keyframeClipboard: KeyframeCurveCore.Clipboard?
     @Published var selectedClipID: UUID?
     /// 多选（⌘ 点选累积；⇧ 区间；批量操作作用于全集）。
     @Published var multiSelection: Set<UUID> = []
@@ -667,6 +669,34 @@ final class VideoEditorStore: ObservableObject {
         var updated = clip
         updated.keyframes = nil
         commit(TimelineCore.upsertClip(project, trackID: track.id, clip: updated))
+    }
+
+    /// 复制/粘贴一条属性曲线（v0.9.13 ⑤-1）；整次粘贴一个 undo。
+    @discardableResult
+    func copyKeyframeCurve(on clipID: UUID,
+                           property: TimelineCore.Keyframe.Property) -> Int {
+        guard let (_, clip) = TimelineCore.clip(project, withID: clipID),
+              let clipboard = KeyframeCurveCore.clipboard(
+                from: clip.keyframes ?? [], property: property) else { return 0 }
+        keyframeClipboard = clipboard
+        return clipboard.points.count
+    }
+
+    @discardableResult
+    func pasteKeyframeCurve(on clipID: UUID, at time: Double) -> Int {
+        guard let clipboard = keyframeClipboard,
+              let (track, clip) = TimelineCore.clip(project, withID: clipID) else { return 0 }
+        let start = max(0, min(clip.duration, time))
+        let pasted = KeyframeCurveCore.pasted(
+            clipboard, at: start,
+            into: (clip.keyframes ?? []).filter { $0.property != clipboard.property })
+        var updated = clip
+        updated.keyframes = pasted.isEmpty ? nil : pasted
+        guard let next = TimelineCore.upsertClip(project, trackID: track.id, clip: updated) else {
+            return 0
+        }
+        commit(next)
+        return clipboard.points.count
     }
 
     // MARK: - 调色（v0.8.89）

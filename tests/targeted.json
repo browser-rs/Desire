@@ -1367,6 +1367,22 @@
           "timeout": 240
         }
       ]
+    },
+    "v0913": {
+      "what": "v0.9.13：常驻状态/DPP 事件日志/DOCX 修订/PDF 注释与 flatten/关键帧复制",
+      "checks": [
+        [
+          "python3",
+          "tests/v0913-e2e.py"
+        ],
+        {
+          "run": [
+            "python3",
+            "tests/v0913-download-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

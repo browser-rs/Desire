@@ -64558,7 +64558,6 @@
       }
     },
     "Overlay":{
-      "extractionState":"manual",
       "localizations":{
         "en":{
           "stringUnit":{
@@ -64575,7 +64574,7 @@
         "zh-Hant":{
           "stringUnit":{
             "state":"translated",
-            "value":"疊加"
+            "value":"覆蓋"
           }
         }
       }
@@ -142875,6 +142874,710 @@
           "stringUnit":{
             "state":"translated",
             "value":"release 可發佈 rollout.json 百分比；stable 自動檢查只向對應分桶提示更新。手動檢查繞過比例，beta 不受影響，下載/校驗/復原不變。"
+          }
+        }
+      }
+    },
+    "Keep going after you quit":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Keep going after you quit"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"退出后继续干"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"退出後繼續做"
+          }
+        }
+      }
+    },
+    "Review changes, flatten what you see":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Review changes, flatten what you see"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"看修订，也把看到的烧进副本"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"看修訂，也把看到的燒進副本"
+          }
+        }
+      }
+    },
+    "Curves and smart objects":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Curves and smart objects"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"曲线与智能对象"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"曲線與智慧物件"
+          }
+        }
+      }
+    },
+    "Background agent jobs write a checkpoint and can resume in a hidden instance; Page Watches can collect DPP events while Desire is closed, and anything sensitive waits for your approval instead of being approved blindly.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Background agent jobs write a checkpoint and can resume in a hidden instance; Page Watches can collect DPP events while Desire is closed, and anything sensitive waits for your approval instead of being approved blindly."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"后台 Agent 作业会写检查点，可在隐藏实例里续跑；页面监视在 Desire 关闭时也能收集 DPP 事件；敏感动作等你批准，不会在无人值守时盲批。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"背景 Agent 作業會寫檢查點，可在隱藏實例裡續跑；頁面監視在 Desire 關閉時也能收集 DPP 事件；敏感動作等你批准，不會在無人值守時盲批。"
+          }
+        }
+      }
+    },
+    "DOCX tracked changes can be accepted or rejected with author and date, comments stay read-only with anchors, and PDF review gains ink plus a flattened copy that bakes annotations into the page.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"DOCX tracked changes can be accepted or rejected with author and date, comments stay read-only with anchors, and PDF review gains ink plus a flattened copy that bakes annotations into the page."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"DOCX 修订可按作者/日期接受或拒绝，批注保持只读并显示锚点；PDF 审阅新增墨迹，并可导出把注释烧进页面的扁平化副本。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"DOCX 修訂可按作者/日期接受或拒絕，註解保持唯讀並顯示錨點；PDF 審閱新增墨跡，並可匯出把註解燒進頁面的扁平化副本。"
+          }
+        }
+      }
+    },
+    "VideoPro shows keyframe curves with copy/paste at the playhead, ImagePro adds inner shadow, color overlay and bevel, and embedded smart objects keep their transform, effects and mask when you replace the source.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"VideoPro shows keyframe curves with copy/paste at the playhead, ImagePro adds inner shadow, color overlay and bevel, and embedded smart objects keep their transform, effects and mask when you replace the source."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"VideoPro 显示关键帧曲线并支持粘贴到播放头；ImagePro 新增内阴影、颜色叠加与斜面；嵌入智能对象替换源图时保留变换、效果与蒙版。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"VideoPro 顯示關鍵影格曲線並支援貼到播放頭；ImagePro 新增內陰影、顏色覆蓋與斜角；嵌入智慧物件替換來源圖時保留變換、效果與遮罩。"
+          }
+        }
+      }
+    },
+    "Continues after quit":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Continues after quit"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"退出后继续"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"退出後繼續"
+          }
+        }
+      }
+    },
+    "Tracked Changes":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Tracked Changes"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"修订"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"修訂"
+          }
+        }
+      }
+    },
+    "Tracked Changes…":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Tracked Changes…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"修订…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"修訂…"
+          }
+        }
+      }
+    },
+    "No tracked changes in the body.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"No tracked changes in the body."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"正文没有修订。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"正文沒有修訂。"
+          }
+        }
+      }
+    },
+    "Inserted":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Inserted"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"插入"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"插入"
+          }
+        }
+      }
+    },
+    "Deleted":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Deleted"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"删除"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"刪除"
+          }
+        }
+      }
+    },
+    "Complex · read-only":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Complex · read-only"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"复杂 · 只读"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"複雜 · 唯讀"
+          }
+        }
+      }
+    },
+    "Comments (read-only)":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Comments (read-only)"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"批注（只读）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"註解（唯讀）"
+          }
+        }
+      }
+    },
+    "Accept Selected":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Accept Selected"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"接受所选"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"接受所選"
+          }
+        }
+      }
+    },
+    "Reject Selected":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Reject Selected"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"拒绝所选"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"拒絕所選"
+          }
+        }
+      }
+    },
+    "Nothing was changed.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Nothing was changed."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"没有改动。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"沒有改動。"
+          }
+        }
+      }
+    },
+    "Drag to draw freehand":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Drag to draw freehand"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"拖动自由绘制"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"拖曳自由繪製"
+          }
+        }
+      }
+    },
+    "Export Flattened Copy…":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Export Flattened Copy…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"导出扁平化副本…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"匯出扁平化副本…"
+          }
+        }
+      }
+    },
+    "Rasterize annotations into a new PDF":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Rasterize annotations into a new PDF"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"把注释栅格化到新 PDF"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"把註解點陣化到新 PDF"
+          }
+        }
+      }
+    },
+    "Could not export a flattened copy":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Could not export a flattened copy"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"无法导出扁平化副本"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"無法匯出扁平化副本"
+          }
+        }
+      }
+    },
+    "Inner Shadow":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Inner Shadow"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"内阴影"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"內陰影"
+          }
+        }
+      }
+    },
+    "Color Overlay":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Color Overlay"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"颜色叠加"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"顏色覆蓋"
+          }
+        }
+      }
+    },
+    "Bevel":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Bevel"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"斜面"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"斜角"
+          }
+        }
+      }
+    },
+    "Inner":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Inner"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"内"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"內"
+          }
+        }
+      }
+    },
+    "Keyframe Curve":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Keyframe Curve"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"关键帧曲线"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"關鍵影格曲線"
+          }
+        }
+      }
+    },
+    "Keyframe Curve…":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Keyframe Curve…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"关键帧曲线…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"關鍵影格曲線…"
+          }
+        }
+      }
+    },
+    "Copy Curve":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Copy Curve"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"复制曲线"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"複製曲線"
+          }
+        }
+      }
+    },
+    "Paste at Playhead":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Paste at Playhead"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"粘贴到播放头"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"貼到播放頭"
+          }
+        }
+      }
+    },
+    "No keyframes to copy.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"No keyframes to copy."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"没有可复制的关键帧。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"沒有可複製的關鍵影格。"
+          }
+        }
+      }
+    },
+    "Nothing to paste.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Nothing to paste."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"没有可粘贴的关键帧。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"沒有可貼上的關鍵影格。"
+          }
+        }
+      }
+    },
+    "Search jobs":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Search jobs"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"搜索作业"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"搜尋作業"
           }
         }
       }

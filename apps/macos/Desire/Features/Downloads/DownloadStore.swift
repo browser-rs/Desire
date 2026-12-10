@@ -56,6 +56,10 @@ class DownloadStore: ObservableObject {
     private var rustDownloads: [UUID: SidecarClient.Service] = [:]
     /// 引擎启动失败一次后，本进程不再尝试（回退 URLSession）。
     private var rustEngineDisabled = false
+    /// Rust 在跑行的检查点写盘节流（v0.9.13 ①-1）：重启后靠它续传。
+    private var lastRustCheckpointWrite: [UUID: Date] = [:]
+    /// 活动行台账落盘节流（v0.9.13 ①-1）：退出后要能恢复在跑行。
+    private var lastActiveHistorySave = Date.distantPast
     /// Store-owned session: the completion-handler download API only
     /// reports at the END of a transfer (restarted downloads sat frozen at
     /// 0 bytes), so progress flows through the delegate instead.
@@ -106,6 +110,12 @@ class DownloadStore: ObservableObject {
         }
         loadHistory()
         installPowerPolicy()
+        // v0.9.13 ①-1：上次退出时仍在跑的直连/Rust 行在启动后自动续；
+        // 人工暂停/排队行不动，WebKit 行明确标中断（没有进程外断点）。
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(800))
+            self?.autoResumeInterruptedRows()
+        }
         // 下载时段窗口（v0.8.81 批 5）：窗口一开就放行排队项；没有窗口时
         // resumeQueuedIfPossible 立刻返回（不产生额外网络/状态写）。
         Task { @MainActor [weak self] in
@@ -337,6 +347,21 @@ class DownloadStore: ObservableObject {
         downloads[i].downloadedBytes = downloadedBytes
         downloads[i].speed = max(0, newSpeed)
         downloads[i].lastUpdateTime = now
+        maybeSaveActiveHistory()
+    }
+
+    /// 活动行每 2 秒落一次台账（进度回调本来很密，不能每拍都写）。
+    private func maybeSaveActiveHistory() {
+        let now = Date()
+        guard now.timeIntervalSince(lastActiveHistorySave) >= 2 else { return }
+        lastActiveHistorySave = now
+        saveHistory()
+    }
+
+    /// 退出前强制落一次活动行（桥/⌘Q 同一路径）。
+    func flushActiveHistory() {
+        lastActiveHistorySave = Date()
+        saveHistory()
     }
 
     func pause(id: UUID) {
@@ -956,7 +981,12 @@ class DownloadStore: ObservableObject {
         // 排队行即使还没落成"暂停"也要持久化（v0.9.3 件 1-1）：否则重启后
         // 丢失排队标记，行会以假活/用户暂停的形态回来。
         let finished = downloads.filter {
-            !$0.isPrivate && ($0.state != .inProgress || $0.isPaused || $0.isQueued)
+            guard !$0.isPrivate else { return false }
+            if $0.state != .inProgress || $0.isPaused || $0.isQueued { return true }
+            // v0.9.13：直连/Rust 的在跑行也要落盘，重启后自动续传；
+            // WebKit 行没有进程外断点，保持原来的"不持久化在跑行"。
+            return $0.state == .inProgress
+                && ($0.engine == .some(.directHTTP) || $0.engine == .some(.rust))
         }
         let items = finished.map { HistoryItem($0) }
         DiskStore.save(items, key: historyKey)
@@ -985,14 +1015,17 @@ class DownloadStore: ObservableObject {
     /// 并清掉孤儿文件（行已不存在 / 已完成）。
     private func hydratePortableResume() {
         let fm = FileManager.default
-        for index in downloads.indices where downloads[index].portableResume && downloads[index].isPaused {
+        for index in downloads.indices where downloads[index].portableResume
+            && downloads[index].state == .inProgress
+            && (downloads[index].engine == .some(.directHTTP) || downloads[index].engine == nil) {
             let file = Self.resumeFile(downloads[index].id)
             if let data = try? Data(contentsOf: file), !data.isEmpty {
                 downloads[index].resumeData = data
             }
         }
         // Rust 引擎的暂停行：检查点里有临时路径/总大小/分段数，恢复时直接续传。
-        for index in downloads.indices where downloads[index].isPaused && downloads[index].state == .inProgress {
+        for index in downloads.indices where downloads[index].state == .inProgress
+            && (downloads[index].engine == .some(.rust) || downloads[index].usesRustEngine) {
             let file = Self.checkpointFile(downloads[index].id)
             if let data = try? Data(contentsOf: file),
                let checkpoint = try? JSONDecoder().decode(RustDownloadCheckpoint.self, from: data) {
@@ -1155,6 +1188,7 @@ class DownloadStore: ObservableObject {
                 cancel: nil,
                 sourceURL: sourceURL)
             queued.isPrivate = isPrivate
+            queued.engine = .some(.directHTTP)
             queued.portableResume = false
             queued.isPaused = true
             queued.isQueued = true
@@ -1190,6 +1224,7 @@ class DownloadStore: ObservableObject {
             sourceURL: sourceURL
         )
         item.isPrivate = isPrivate
+        item.engine = .some(.directHTTP)
         item.portableResume = true
         // 暂停 = cancel(byProducingResumeData:)：resumeData 落盘后重启还能续传
         // （suspend 的任务随进程消失，进度全丢——v0.8.80）。
@@ -1216,6 +1251,7 @@ class DownloadStore: ObservableObject {
             cancel: { [weak self] in self?.cancelRustDownload(id: itemId) },
             sourceURL: sourceURL)
         item.isPrivate = isPrivate
+        item.engine = .some(.rust)
         item.portableResume = false
         item.usesRustEngine = true
         item.pauseAction = { [weak self] in self?.pauseRustDownload(id: itemId) }
@@ -1289,9 +1325,11 @@ class DownloadStore: ObservableObject {
         case "meta":
             let received = (data["received"] as? NSNumber)?.int64Value ?? 0
             updateProgress(id: itemId, totalBytes: total, downloadedBytes: received)
+            persistRustCheckpoint(itemId: itemId, total: total)
         case "progress":
             let received = (data["received"] as? NSNumber)?.int64Value ?? 0
             updateProgress(id: itemId, totalBytes: total, downloadedBytes: received)
+            persistRustCheckpoint(itemId: itemId, total: total)
         case "paused":
             // 暂停的最终字节数以引擎为准（进度事件 150ms 节流会漏掉最后一拍），
             // 并且立刻落盘——重启后行上的进度要从这里恢复。
@@ -1305,6 +1343,29 @@ class DownloadStore: ObservableObject {
         default:
             break
         }
+    }
+
+    /// 运行中的 Rust 行每 2 秒落一次检查点，进程退出后能从分片边界续。
+    private func persistRustCheckpoint(itemId: UUID, total: Int64) {
+        guard let index = downloads.firstIndex(where: { $0.id == itemId }),
+              let url = downloads[index].sourceURL else { return }
+        let now = Date()
+        if let last = lastRustCheckpointWrite[itemId],
+           now.timeIntervalSince(last) < 2 {
+            return
+        }
+        lastRustCheckpointWrite[itemId] = now
+        let checkpoint = RustDownloadCheckpoint(
+            url: url.absoluteString,
+            path: Self.rustTempPath(itemId).path,
+            total: total > 0 ? total : downloads[index].totalBytes,
+            connections: downloads[index].rustConnections,
+            speedLimit: downloads[index].speedLimit)
+        downloads[index].rustCheckpoint = checkpoint
+        if let data = try? JSONEncoder().encode(checkpoint) {
+            try? data.write(to: Self.checkpointFile(itemId), options: .atomic)
+        }
+        maybeSaveActiveHistory()
     }
 
     private func finishRustDownload(itemId: UUID, ok: Bool,
@@ -1340,6 +1401,67 @@ class DownloadStore: ObservableObject {
             downloads[index].rustCheckpoint = checkpoint
         }
         rustDownloads[id]?.send(["control": "pause"])
+    }
+
+    /// 启动后自动续传（v0.9.13 ①-1）：只处理"进程退出导致的中断"，
+    /// 人工暂停/排队不动；WebKit 行标失败并提示重开页面。
+    private func autoResumeInterruptedRows() {
+        var resumed = 0
+        for index in downloads.indices {
+            guard downloads[index].state == .inProgress,
+                  !downloads[index].isPaused,
+                  !downloads[index].isQueued else { continue }
+            let id = downloads[index].id
+            switch downloads[index].engine {
+            case .some(.directHTTP):
+                guard activeTasks[id] == nil else { continue }
+                restartURLSessionDownload(at: index)
+                resumed += 1
+            case .some(.rust):
+                guard let checkpoint = downloads[index].rustCheckpoint else {
+                    downloads[index].state = .failed
+                    downloads[index].error = "Interrupted by app restart; resume from the original link."
+                    continue
+                }
+                startRustResume(itemId: id, checkpoint: checkpoint)
+                resumed += 1
+            case .some(.webKit), .none:
+                downloads[index].state = .failed
+                downloads[index].error = "Interrupted by app restart; open the page again to resume."
+            }
+        }
+        if resumed > 0 {
+            saveHistory()
+            Log.downloads.info("auto-resumed \(resumed) interrupted download(s)")
+        }
+    }
+
+    /// 用已持久化的 resumeData/sourceURL 重启一行 URLSession 下载。
+    private func restartURLSessionDownload(at index: Int) {
+        let id = downloads[index].id
+        guard let sourceURL = downloads[index].sourceURL else { return }
+        let task: URLSessionDownloadTask
+        if let data = downloads[index].resumeData, !data.isEmpty {
+            task = storeSession.downloadTask(withResumeData: data)
+        } else {
+            task = storeSession.downloadTask(with: sourceURL)
+        }
+        task.taskDescription = id.uuidString
+        activeTasks[id] = task
+        downloads[index].state = .inProgress
+        downloads[index].isPaused = false
+        downloads[index].error = nil
+        downloads[index].engine = .some(.directHTTP)
+        downloads[index].portableResume = true
+        downloads[index].cancel = { [weak task] in
+            task?.cancel(byProducingResumeData: { _ in })
+        }
+        downloads[index].pauseAction = { [weak self, weak task] in
+            task?.cancel(byProducingResumeData: { data in
+                Task { @MainActor in self?.storeResumeData(data, for: id, portable: true) }
+            })
+        }
+        task.resume()
     }
 
     private func resumeRustDownload(id: UUID) {
@@ -1686,6 +1808,8 @@ private struct HistoryItem: Codable {
     var queued: Bool = false
     /// 排队原因：true = 等下载时段窗口（旧存档没有该键）。
     var waitingForWindow: Bool?
+    /// 承载引擎（v0.9.13 ①-1；旧存档缺键 = nil）。
+    var engine: String?
 
     init(_ item: DownloadItem) {
         id = item.id
@@ -1703,6 +1827,7 @@ private struct HistoryItem: Codable {
         speedLimit = item.speedLimit
         queued = item.isQueued
         waitingForWindow = item.isWaitingForWindow
+        engine = item.engine?.rawValue
     }
 
     init(from decoder: Decoder) throws {
@@ -1723,6 +1848,7 @@ private struct HistoryItem: Codable {
         speedLimit = try container.decodeIfPresent(Int.self, forKey: .speedLimit)
         queued = try container.decodeIfPresent(Bool.self, forKey: .queued) ?? false
         waitingForWindow = try container.decodeIfPresent(Bool.self, forKey: .waitingForWindow)
+        engine = try container.decodeIfPresent(String.self, forKey: .engine)
     }
 
     func toDownloadItem() -> DownloadItem {
@@ -1739,6 +1865,7 @@ private struct HistoryItem: Codable {
         item.speedLimit = speedLimit ?? 0
         item.isQueued = queued
         item.isWaitingForWindow = waitingForWindow
+        item.engine = engine.flatMap(DownloadResidencyCore.Kind.init(rawValue:))
         return item
     }
 }

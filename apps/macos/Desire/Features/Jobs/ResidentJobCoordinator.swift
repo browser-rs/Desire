@@ -1,0 +1,126 @@
+import Combine
+import Foundation
+
+/// 常驻作业协调器（v0.9.13 ②-1/④-1）。
+///
+/// 只负责“启动时接管、退出时交接、隐藏实例里按序续跑”；
+/// 真正执行仍在 `BackgroundAgentRunner`，状态真相在 `ResidentJobStore`。
+@MainActor
+final class ResidentJobCoordinator: ObservableObject {
+    static let shared = ResidentJobCoordinator()
+
+    @Published private(set) var lastResumeError: String?
+    @Published private(set) var lastResumeAt: Date?
+    private var resuming = false
+
+    private init() {}
+
+    /// 启动后调用：清理租约/检查点，自动续可续作业；需要用户点的发通知。
+    func applicationDidLaunch() {
+        let candidates = ResidentJobStore.shared.reconcileAtLaunch()
+        for spec in candidates {
+            guard let checkpoint = ResidentJobStore.shared.checkpoint(for: spec.id) else { continue }
+            switch ResidentJobCore.resumeDecision(spec: spec, checkpoint: checkpoint) {
+            case .autoResume:
+                continue
+            case .needsUserResume:
+                ProactiveNotificationStore.shared.deliverJob(
+                    title: "Desire has work to resume",
+                    body: "\\(spec.title) was interrupted and needs your approval to continue.",
+                    tier: .urgent, jobID: spec.id, artifact: nil)
+            case .doNotResume:
+                continue
+            }
+        }
+        Task { await resumePending() }
+    }
+
+    /// 隐藏唤醒实例：按序接管可自动续的作业（一次一个）。
+    func resumePending() async {
+        guard !resuming else { return }
+        resuming = true
+        defer { resuming = false }
+
+        await drainEvents()
+
+        let specs = ResidentJobStore.shared.specs
+        for spec in specs {
+            guard let checkpoint = ResidentJobStore.shared.checkpoint(for: spec.id) else { continue }
+            guard case .autoResume = ResidentJobCore.resumeDecision(spec: spec, checkpoint: checkpoint) else {
+                continue
+            }
+            lastResumeAt = Date()
+            let outcome = await BackgroundAgentRunner.shared.resume(spec)
+            if !outcome.ok {
+                lastResumeError = outcome.error
+            }
+            // 一次唤醒只跑一个作业；其余留给下一轮/下次唤醒。
+            break
+        }
+    }
+
+    /// 隐藏实例 drain DPP 事件：off/draft 只记录/通知，auto 才跑无人值守回合；
+    /// 出站/购买由 runner 的 `.system` 来源直接拒绝。
+    private func drainEvents() async {
+        let pending = Array(DPPEventJournalStore.shared.pending().prefix(DPPEventResidentCore.maxBatch))
+        guard !pending.isEmpty else { return }
+        let now = Date()
+        for record in pending {
+            let mode = PageEventHub.shared.mode(for: record.host)
+            let decision = DPPEventResidentCore.decide(
+                mode: mode, eventAge: now.timeIntervalSince(record.observedAt))
+            switch decision {
+            case .runUnattended:
+                let detail = Dictionary(uniqueKeysWithValues: record.detail
+                    .split(separator: "&").compactMap { pair -> (String, String)? in
+                        let parts = pair.split(separator: "=", maxSplits: 1).map(String.init)
+                        guard parts.count == 2 else { return nil }
+                        return (parts[0], parts[1])
+                    })
+                let prompt = PageEventPolicy.eventPrompt(
+                    host: record.host, eventName: record.event, detail: detail,
+                    timestamp: record.observedAt, mode: mode)
+                _ = await BackgroundAgentRunner.shared.run(
+                    prompt: prompt, taskName: "DPP event \(record.event)",
+                    origin: .event)
+                DPPEventJournalStore.shared.markDelivered([record.id])
+            case .queueDraft:
+                ProactiveNotificationStore.shared.deliverJob(
+                    title: "DPP event ready",
+                    body: "\(record.event) on \(record.host) — open Desire to review.",
+                    tier: .routine, jobID: record.id, artifact: nil)
+                DPPEventJournalStore.shared.markDelivered([record.id])
+            case .recordOnly, .drop:
+                DPPEventJournalStore.shared.markDelivered([record.id])
+            }
+        }
+    }
+
+    /// 退出前交接：把在跑检查点标 interrupted/unknown，并让 wake 重算。
+    func handoffAtQuit() {
+        ResidentJobStore.shared.handoffAtQuit()
+        ScheduledWakeController.shared.refresh()
+    }
+
+    func bridgeState() -> [String: Any] {
+        let store = ResidentJobStore.shared
+        let specs = store.specs
+        let needsApproval = specs.filter {
+            store.checkpoint(for: $0.id)?.phase == .needsApproval
+        }
+        let interrupted = specs.filter {
+            store.checkpoint(for: $0.id)?.phase == .interrupted
+        }
+        return [
+            "specs": specs.count,
+            "checkpoints": store.checkpoints.count,
+            "leases": store.leases.count,
+            "needsApproval": needsApproval.count,
+            "interrupted": interrupted.count,
+            "lastResumeAt": lastResumeAt?.timeIntervalSince1970 ?? NSNull(),
+            "lastResumeError": lastResumeError ?? "",
+            "nextResume": ResidentJobStore.shared.nextResumeFire()?.timeIntervalSince1970 ?? NSNull(),
+            "pendingApprovalJobIDs": BackgroundAgentRunner.shared.pendingApprovalJobIDs.map(\.uuidString),
+        ]
+    }
+}

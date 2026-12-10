@@ -69,6 +69,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/SurveillanceWeek.swift
   apps/macos/Desire/Features/Tabs/SuspendPolicy.swift
   apps/macos/Desire/Features/Downloads/ResourceGovernor.swift
+  apps/macos/Desire/Features/Downloads/DownloadResidencyCore.swift
   apps/macos/Desire/Features/Agent/AnswerDiff.swift
   apps/macos/Desire/Features/Agent/AgentToolCatalog.swift
   apps/macos/Desire/Features/Agent/ToolChainCore.swift
@@ -85,6 +86,8 @@ SOURCES=(
   apps/macos/Desire/Features/ImagePro/ImageTransforms.swift
   apps/macos/Desire/Features/ImagePro/PerspectiveCore.swift
   apps/macos/Desire/Features/ImagePro/ImageEditorTool.swift
+  apps/macos/Desire/Features/ImagePro/LayerEffectCore.swift
+  apps/macos/Desire/Features/ImagePro/LayerSourceCore.swift
   apps/macos/Desire/Features/ImagePro/ImageMaskRefinement.swift
   apps/macos/Desire/Features/ImagePro/PSDLayerParser.swift
   apps/macos/Desire/Features/ImagePro/PSDWriterCore.swift
@@ -113,6 +116,8 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/Purchases/DPPCheckoutContract.swift
   apps/macos/Desire/Features/Agent/Outbound/OutboundCore.swift
   apps/macos/Desire/Features/Agent/PageEventPolicy.swift
+  apps/macos/Desire/Features/PageWatch/DPPEventJournalCore.swift
+  apps/macos/Desire/Features/PageWatch/DPPEventResidentCore.swift
   apps/macos/Desire/App/Log.swift
   apps/macos/Desire/App/HealthClock.swift
   apps/macos/Desire/Features/Agent/AgentPlanStep.swift
@@ -178,6 +183,10 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/ContextPack.swift
   apps/macos/Desire/Features/Agent/ContextPackCore.swift
   apps/macos/Desire/Features/Jobs/JobResumeCore.swift
+  apps/macos/Desire/Features/Jobs/ResidentJobCore.swift
+  apps/macos/Desire/Features/Jobs/JobCheckpointCore.swift
+  apps/macos/Desire/Features/Jobs/ResidentLeaseCore.swift
+  apps/macos/Desire/Features/Jobs/SideEffectLedgerCore.swift
   apps/macos/Desire/App/WakeScheduleCore.swift
   apps/macos/Desire/Features/Profile/ProfileTargetCore.swift
   apps/macos/Desire/Features/Settings/ResidentModeCore.swift
@@ -206,9 +215,11 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/PageRangeParser.swift
   apps/macos/Desire/Features/Agent/SpreadsheetXLSXWriter.swift
   apps/macos/Desire/Features/Office/DocxParagraphCore.swift
+  apps/macos/Desire/Features/Office/DocxRevisionCore.swift
   apps/macos/Desire/Features/Office/DocxTableCore.swift
   apps/macos/Desire/Features/Office/DocxTableEditCore.swift
   apps/macos/Desire/Features/Browsing/PDFFormBulkCore.swift
+  apps/macos/Desire/Features/Browsing/PDFAnnotationCore.swift
   apps/macos/Desire/Features/Office/PptxTextCore.swift
   apps/macos/Desire/Features/Office/PptxTableCore.swift
   apps/macos/Desire/Features/Agent/ArtifactPaths.swift
@@ -473,6 +484,7 @@ SOURCES=(
   apps/macos/Desire/Features/VideoPro/TimelineCore.swift
   apps/macos/Desire/Features/VideoPro/MulticamCore.swift
   apps/macos/Desire/Features/VideoPro/MulticamSyncCore.swift
+  apps/macos/Desire/Features/VideoPro/KeyframeCurveCore.swift
   apps/macos/Desire/Features/VideoPro/VideoChromaCore.swift
   apps/macos/Desire/Features/VideoPro/SmartCutCore.swift
   apps/macos/Desire/Features/VideoPro/AutoReframeCore.swift

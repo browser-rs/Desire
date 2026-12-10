@@ -53,6 +53,8 @@ nonisolated struct ImageEditorProjectManifest: Codable, Equatable, Sendable {
         var clipsToLayerBelow: Bool? = nil
         /// 该层是否有像素文件（调整图层没有）。
         var hasBitmap: Bool = true
+        /// 智能对象来源（v0.9.13 ⑥-2）：嵌入 PNG；旧工程缺键 = 普通位图。
+        var source: LayerSource? = nil
     }
 
     nonisolated struct GroupRecord: Codable, Equatable, Sendable {
@@ -162,6 +164,8 @@ nonisolated extension ImageEditorProjectManifest.LayerRecord {
             ImageLayerStyle.self, forKey: AnyCodingKey("style"))) ?? nil
         clipsToLayerBelow = bool("clipsToLayerBelow", false) ? true : nil
         hasBitmap = bool("hasBitmap", !isAdjustment)
+        source = (try? raw.decodeIfPresent(
+            LayerSource.self, forKey: AnyCodingKey("source"))) ?? nil
     }
 }
 

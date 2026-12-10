@@ -311,6 +311,7 @@ extension AutomationServer {
                 "minutes": w.intervalMinutes, "enabled": w.isEnabled,
                 "changeCount": w.changeCount, "lastError": w.lastError ?? "",
                 "aiAnalysis": w.wantsAIAnalysis, "lastAnalysis": w.lastAnalysis ?? "",
+                "dppEvents": w.dppEventsEnabled == true,
             ]
             row.merge(OffscreenProfileContext.payload(profileID: w.profileID,
                                                       containerID: w.containerID)) { _, new in new }
@@ -364,7 +365,8 @@ extension AutomationServer {
                                  numericSelector: String? = nil, alertAbove: Double? = nil,
                                  alertBelow: Double? = nil,
                                  actionKind: String? = nil, actionValue: String? = nil,
-                                 actionMode: String? = nil) throws -> [String: Any] {
+                                 actionMode: String? = nil,
+                                 dppEventsEnabled: Bool = false) throws -> [String: Any] {
         var action: PageWatchAction?
         if let actionKind, !actionKind.isEmpty {
             guard let kind = PageWatchAction.Kind(rawValue: actionKind) else {
@@ -380,7 +382,8 @@ extension AutomationServer {
                                         numericSelector: numericSelector,
                                         alertAbove: alertAbove,
                                         alertBelow: alertBelow,
-                                        action: action) != nil else {
+                                        action: action,
+                                        dppEventsEnabled: dppEventsEnabled) != nil else {
             return ["error": "invalid name/url"]
         }
         return ["ok": true, "name": name]

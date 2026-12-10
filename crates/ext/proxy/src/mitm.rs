@@ -511,6 +511,7 @@ fn clip(value: &str, max: usize) -> (&str, bool) {
   (&value[..end], true)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn handle(
   client: TcpStream,
   host: &str,
@@ -518,6 +519,7 @@ pub(crate) fn handle(
   mitm: &Mitm,
   limiter: Option<crate::SharedLimiter>,
   breakpoints: Option<&BreakpointRuntime>,
+  connect: &dyn Fn(&str, u16) -> io::Result<TcpStream>,
   record: RequestRecorder<'_>,
 ) -> io::Result<MitmResult> {
   let mut client = client;
@@ -829,7 +831,7 @@ pub(crate) fn handle(
       request.push_str("Connection: close\r\n\r\n");
     }
 
-    let upstream = TcpStream::connect((host, port))?;
+    let upstream = connect(host, port)?;
     let server_name = ServerName::try_from(host.to_string()).map_err(io::Error::other)?;
     let client_connection =
       ClientConnection::new(mitm.upstream_config(), server_name).map_err(io::Error::other)?;
@@ -1590,6 +1592,7 @@ mod tests {
       throttle: crate::Throttle::default(),
       rules: crate::Rules::default(),
       mitm: Some(mitm_config),
+      dns: None,
     };
     let mut proxy = crate::ProxyServer::start(config, event_tx).expect("proxy");
 
@@ -1722,6 +1725,7 @@ mod tests {
         throttle: crate::Throttle::default(),
         rules: crate::Rules::default(),
         mitm: Some(mitm_config(&ca_cert, &ca_key, Vec::new(), Vec::new())),
+        dns: None,
       },
       event_tx,
     )
@@ -1758,6 +1762,7 @@ mod tests {
         throttle: crate::Throttle::default(),
         rules: crate::Rules::default(),
         mitm: Some(mitm_config(&ca_cert, &ca_key, Vec::new(), Vec::new())),
+        dns: None,
       },
       event_tx,
     )
@@ -1829,6 +1834,7 @@ mod tests {
           Vec::new(),
           vec!["127.0.0.1".to_string()],
         )),
+        dns: None,
       },
       event_tx,
     )
@@ -1986,6 +1992,7 @@ mod tests {
         breakpoints,
         ..Default::default()
       }),
+      dns: None,
     };
     (
       crate::ProxyServer::start(config, event_tx).expect("proxy"),

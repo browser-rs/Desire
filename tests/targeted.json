@@ -1263,6 +1263,15 @@
         ]
       ]
     },
+    "doh": {
+      "what": "Secure DNS/DoH（v0.9.10 ①-1）：本地代理开 DoH → dnsQueries 增长无回退；custom 不可用回退系统 DNS；custom http 拒绝且代理不启动",
+      "checks": [
+        [
+          "python3",
+          "tests/doh-e2e.py"
+        ]
+      ]
+    },
     "pptx-table": {
       "what": "PPTX 表格单元格编辑（v0.9.9 ⑦-1）：列出 2×2 表（合并/空 cell）→ 桥与 Agent 写回 → rPr/tcPr/其他部件保留 → 合并/越界拒绝 → .bak/unzip -t",
       "checks": [

@@ -26583,28 +26583,6 @@
         }
       }
     },
-    "Custom…":{
-      "localizations":{
-        "en":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"Custom…"
-          }
-        },
-        "zh-Hans":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"自定义…"
-          }
-        },
-        "zh-Hant":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"自訂…"
-          }
-        }
-      }
-    },
     "Customize any binding. Click the current shortcut to record a new one. Re-recorded bindings apply on the next launch.":{
       "extractionState":"stale",
       "localizations":{
@@ -138079,6 +138057,167 @@
           "stringUnit":{
             "state":"translated",
             "value":"設定 ▸ 系統新增穩定版/測試版頻道。測試版能辨識 v0.9.10-beta.2 這類預先發佈版本，穩定版永不提示預先發佈；切回穩定版後繼續使用目前版本，直到出現更新的正式版。"
+          }
+        }
+      }
+    },
+    "Secure DNS":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Secure DNS"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"安全 DNS"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"安全 DNS"
+          }
+        }
+      }
+    },
+    "System DNS":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"System DNS"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"系统 DNS"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"系統 DNS"
+          }
+        }
+      }
+    },
+    "DoH via this local proxy. Only proxied traffic is covered; loopback/private hosts bypass the proxy and direct pages still use system DNS.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"DoH via this local proxy. Only proxied traffic is covered; loopback/private hosts bypass the proxy and direct pages still use system DNS."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"通过本地代理使用 DoH。只覆盖经代理的流量；回环/内网地址会绕过代理，直连页面仍使用系统 DNS。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"透過本機代理使用 DoH。只涵蓋經代理的流量；回送/內網位址會繞過代理，直連頁面仍使用系統 DNS。"
+          }
+        }
+      }
+    },
+    "DoH URL":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"DoH URL"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"DoH 地址"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"DoH 位址"
+          }
+        }
+      }
+    },
+    "Must be an https:// DoH endpoint; the host is resolved once at startup.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Must be an https:// DoH endpoint; the host is resolved once at startup."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"必须是 https:// 的 DoH 端点；主机名在启动时解析一次。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"必須是 https:// 的 DoH 端點；主機名稱在啟動時解析一次。"
+          }
+        }
+      }
+    },
+    "Choose the DNS resolver used for proxied traffic":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Choose the DNS resolver used for proxied traffic"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"选择经代理流量使用的 DNS 解析器"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"選擇經代理流量使用的 DNS 解析器"
+          }
+        }
+      }
+    },
+    "Custom DoH…":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Custom DoH…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"自定义 DoH…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"自訂 DoH…"
           }
         }
       }

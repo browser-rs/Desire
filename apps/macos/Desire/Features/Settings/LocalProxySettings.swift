@@ -5,6 +5,25 @@ import Foundation
 /// 只描述"要什么"；真正跑代理的是 Rust 扩展 `desire-tools proxy`（`LocalProxy` 控制）。
 /// 纯逻辑（不碰钥匙串 / Security），harness 可测。
 nonisolated struct LocalProxySettings: Codable, Equatable {
+    /// DNS over HTTPS（v0.9.10）：只对经本地代理的流量生效。
+    enum SecureDNS: String, Codable, CaseIterable {
+        case system
+        case cloudflare
+        case quad9
+        case google
+        case custom
+
+        var title: String {
+            switch self {
+            case .system: return String(localized: "System DNS")
+            case .cloudflare: return "Cloudflare"
+            case .quad9: return "Quad9"
+            case .google: return "Google"
+            case .custom: return String(localized: "Custom DoH…")
+            }
+        }
+    }
+
     enum Preset: String, Codable, CaseIterable {
         case off
         case slow3G
@@ -73,6 +92,10 @@ nonisolated struct LocalProxySettings: Codable, Equatable {
     var mocks: [MockRule] = []
     var requestHeaders: [HeaderRule] = []
     var breakpoints: [BreakpointRule] = []
+    /// DoH：默认系统 DNS；只有经本地代理的流量走 DoH。
+    var secureDNS: SecureDNS = .system
+    /// custom provider 的 DoH endpoint（必须 https）。
+    var customDoHURL: String = ""
 
     init(enabled: Bool = false,
          preset: Preset = .off,
@@ -86,7 +109,9 @@ nonisolated struct LocalProxySettings: Codable, Equatable {
          mitmExcludeHosts: [String] = [],
          mocks: [MockRule] = [],
          requestHeaders: [HeaderRule] = [],
-         breakpoints: [BreakpointRule] = []) {
+         breakpoints: [BreakpointRule] = [],
+         secureDNS: SecureDNS = .system,
+         customDoHURL: String = "") {
         self.enabled = enabled
         self.preset = preset
         self.customBytesPerSecond = customBytesPerSecond
@@ -100,6 +125,8 @@ nonisolated struct LocalProxySettings: Codable, Equatable {
         self.mocks = mocks
         self.requestHeaders = requestHeaders
         self.breakpoints = breakpoints
+        self.secureDNS = secureDNS
+        self.customDoHURL = customDoHURL
     }
 
     /// 旧版本存下的 JSON 没有 3b 的键——缺的键按默认值补，别让整份设置解码失败。
@@ -118,6 +145,8 @@ nonisolated struct LocalProxySettings: Codable, Equatable {
         mocks = try container.decodeIfPresent([MockRule].self, forKey: .mocks) ?? []
         requestHeaders = try container.decodeIfPresent([HeaderRule].self, forKey: .requestHeaders) ?? []
         breakpoints = try container.decodeIfPresent([BreakpointRule].self, forKey: .breakpoints) ?? []
+        secureDNS = try container.decodeIfPresent(SecureDNS.self, forKey: .secureDNS) ?? .system
+        customDoHURL = try container.decodeIfPresent(String.self, forKey: .customDoHURL) ?? ""
     }
 
     var bytesPerSecond: Int {
@@ -128,8 +157,19 @@ nonisolated struct LocalProxySettings: Codable, Equatable {
         preset == .custom ? max(0, customLatencyMs) : preset.latencyMs
     }
 
-    /// 要真的跑代理：开启且选了非 off 的档位。
-    var isActive: Bool { enabled && preset != .off }
+    /// DoH 配置是否完整（custom 必须有 https URL）。
+    var dohConfigured: Bool {
+        switch secureDNS {
+        case .system: return false
+        case .cloudflare, .quad9, .google: return true
+        case .custom:
+            let raw = customDoHURL.trimmingCharacters(in: .whitespacesAndNewlines)
+            return URL(string: raw)?.scheme?.lowercased() == "https"
+        }
+    }
+
+    /// 要真的跑代理：开启且选了非 off 的档位，或开了 DoH。
+    var isActive: Bool { enabled && (preset != .off || dohConfigured) }
 
     /// 传给 `desire-tools proxy` 的参数（不含上游与 MITM——那两项由调用方补）。
     var payload: [String: Any] {
@@ -140,6 +180,18 @@ nonisolated struct LocalProxySettings: Codable, Equatable {
         var payload: [String: Any] = ["throttle": throttle]
         if !blockHosts.isEmpty || !allowHosts.isEmpty {
             payload["rules"] = ["blockHosts": blockHosts, "allowHosts": allowHosts]
+        }
+        if dohConfigured {
+            var dns: [String: Any] = [
+                "mode": "doh",
+                "provider": secureDNS.rawValue,
+                "timeoutMs": 5_000,
+                "fallbackToSystem": true,
+            ]
+            if secureDNS == .custom {
+                dns["url"] = customDoHURL.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            payload["dns"] = dns
         }
         return payload
     }

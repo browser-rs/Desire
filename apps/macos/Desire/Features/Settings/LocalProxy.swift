@@ -45,6 +45,11 @@ final class LocalProxy: ObservableObject {
     @Published private(set) var events: [ProxyEvent] = []
     /// 命中断点、等待决策的请求（v0.8.100）。
     @Published private(set) var pendingBreakpoints: [PendingBreakpoint] = []
+    /// DoH 运行计数（v0.9.10）：不记录查询域名，只记回退/失败次数。
+    @Published private(set) var dnsQueries: Int = 0
+    @Published private(set) var dnsFallbacks: Int = 0
+    @Published private(set) var dnsFailures: Int = 0
+    @Published private(set) var dohLastError: String?
     private(set) var lastError: String?
 
     var isRunning: Bool { service != nil }
@@ -53,6 +58,7 @@ final class LocalProxy: ObservableObject {
     func reload() async {
         await stop()
         lastError = nil
+        dohLastError = nil
         let settings = LocalProxyStore.load()
         guard settings.isActive,
               await SidecarClient.info()?.supports("proxy") == true else { return }
@@ -162,10 +168,23 @@ final class LocalProxy: ObservableObject {
                 "mocks": settings.mocks.count,
                 "requestHeaders": settings.requestHeaders.count,
                 "breakpoints": settings.breakpoints.count,
+                "secureDNS": settings.secureDNS.rawValue,
+                "customDoHURL": settings.customDoHURL,
+                "dohConfigured": settings.dohConfigured,
             ],
+            "dohActive": settings.dohConfigured && isRunning,
+            "secureDNS": settings.secureDNS.rawValue,
+            "customDoHURL": settings.customDoHURL,
+            "dohConfigured": settings.dohConfigured,
+            "dnsQueries": dnsQueries,
+            "dnsFallbacks": dnsFallbacks,
+            "dnsFailures": dnsFailures,
         ]
         if let lastError {
             status["error"] = lastError
+        }
+        if let dohLastError {
+            status["dohError"] = dohLastError
         }
         return status
     }
@@ -191,6 +210,19 @@ final class LocalProxy: ObservableObject {
     }
 
     private func handle(event: String, data: [String: Any]) {
+        if event == "dns" {
+            let state = data["status"] as? String ?? ""
+            if state == "ok" {
+                dnsQueries += 1
+            } else if state == "fallback" {
+                dnsFallbacks += 1
+                dohLastError = "DoH failed; this request used system DNS."
+            } else if state == "failed" {
+                dnsFailures += 1
+                dohLastError = data["message"] as? String ?? "DoH lookup failed"
+            }
+            return
+        }
         if event == "breakpoint" {
             let id = (data["id"] as? NSNumber)?.intValue ?? 0
             guard id > 0 else { return }

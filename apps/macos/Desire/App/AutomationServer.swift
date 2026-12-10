@@ -1089,7 +1089,7 @@ final class AutomationServer {
         ep("POST", "/sidecar/run", "Run a helper command through the same client the tools use (test aid)", params: ["command:string", "args?:object", "timeoutMs?:number"], example: #"-d '{"command":"ping"}'"#)
         ep("POST", "/sidecar/override", "Point the helper client at another binary (tests; empty path restores the bundled one)", params: ["path:string"], example: #"-d '{"path":"/tmp/desire-tools"}'"#)
         ep("GET", "/proxy/local", "Local proxy status: running, port, requests/blocked counts, per-host byte ledger and the current throttle settings", example: "…/proxy/local")
-        ep("POST", "/proxy/local", "Enable/disable the local proxy and update throttling, host rules or HTTPS inspection (mocks and request-header overrides need a trusted local CA)", params: ["enabled?:bool", "preset?:off|slow3G|fast3G|wifi|custom", "bytesPerSecond?:int", "latencyMs?:int", "throttleHosts?:[string]", "blockHosts?:[string]", "allowHosts?:[string]", "httpsInspection?:bool", "mitmHosts?:[string]", "mitmExcludeHosts?:[string]", "mocks?:[{urlContains,status,contentType,body}]", "requestHeaders?:[{name,value}]"], example: #"-d '{"enabled":true,"preset":"slow3G"}'"#)
+        ep("POST", "/proxy/local", "Enable/disable the local proxy and update throttling, host rules, HTTPS inspection or Secure DNS (DoH only covers proxied traffic; mocks/header overrides need a trusted local CA)", params: ["enabled?:bool", "preset?:off|slow3G|fast3G|wifi|custom", "bytesPerSecond?:int", "latencyMs?:int", "throttleHosts?:[string]", "blockHosts?:[string]", "allowHosts?:[string]", "httpsInspection?:bool", "mitmHosts?:[string]", "mitmExcludeHosts?:[string]", "mocks?:[{urlContains,status,contentType,body}]", "requestHeaders?:[{name,value}]", "secureDNS?:system|cloudflare|quad9|google|custom", "customDoHURL?:string"], example: #"-d '{"enabled":true,"preset":"slow3G","secureDNS":"cloudflare"}'"#)
         ep("POST", "/proxy/local/reset", "Clear the local proxy counters, ledger and recent events", example: "-d '{}'")
         ep("GET", "/proxy/breakpoints", "Paused HTTPS requests and the current breakpoint rules", example: "…/proxy/breakpoints")
         ep("POST", "/proxy/breakpoints/rules", "Replace breakpoint rules ({pattern, methods?}); applies on restart", params: ["rules:array"], example: #"-d '{"rules":[{"pattern":"/api/","methods":["POST"]}]}'"#)
@@ -2960,6 +2960,13 @@ case ("GET", "/state"):
                             value: item["value"] as? String ?? ""
                         )
                     }
+                }
+                if let rawDNS = body["secureDNS"] as? String,
+                   let dns = LocalProxySettings.SecureDNS(rawValue: rawDNS.lowercased()) {
+                    settings.secureDNS = dns
+                }
+                if let url = body["customDoHURL"] as? String {
+                    settings.customDoHURL = url
                 }
                 await LocalProxy.shared.update(settings)
                 return try Self.json(LocalProxy.shared.status())

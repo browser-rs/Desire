@@ -12,7 +12,7 @@
 
 use std::collections::HashMap;
 use std::io::{self, Read, Write};
-use std::net::{Shutdown, TcpListener, TcpStream};
+use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, RwLock};
@@ -55,6 +55,17 @@ impl Extension for Proxy {
             "properties": {
               "blockHosts": {"type": "array", "items": {"type": "string"}},
               "allowHosts": {"type": "array", "items": {"type": "string"}}
+            }
+          },
+          "dns": {
+            "type": "object",
+            "description": "Optional DNS over HTTPS for proxied public traffic; loopback/private hosts bypass the proxy. provider presets use built-in bootstrap IPs; custom requires https://host[/path]",
+            "properties": {
+              "mode": {"type": "string", "description": "system (default) or doh"},
+              "provider": {"type": "string", "description": "cloudflare | quad9 | google | custom"},
+              "url": {"type": "string", "description": "custom https DoH endpoint"},
+              "timeoutMs": {"type": "integer", "description": "lookup timeout (1000-15000, default 5000)"},
+              "fallbackToSystem": {"type": "boolean", "description": "fall back to system DNS when DoH fails (default true)"}
             }
           },
           "mitm": {
@@ -220,6 +231,67 @@ struct Upstream {
   password: Option<String>,
 }
 
+#[derive(Clone, Debug)]
+struct DnsConfig {
+  provider: String,
+  custom_url: Option<String>,
+  timeout_ms: u64,
+  fallback_to_system: bool,
+}
+
+impl DnsConfig {
+  fn from_json(value: Option<&Value>) -> Result<Option<Self>, ExtError> {
+    let Some(value) = value else { return Ok(None) };
+    let mode = value
+      .get("mode")
+      .and_then(Value::as_str)
+      .unwrap_or("system")
+      .to_ascii_lowercase();
+    if mode == "system" {
+      return Ok(None);
+    }
+    if mode != "doh" {
+      return Err(ExtError::Usage("dns.mode must be system or doh".into()));
+    }
+    let provider = value
+      .get("provider")
+      .and_then(Value::as_str)
+      .unwrap_or("cloudflare")
+      .to_ascii_lowercase();
+    if !["cloudflare", "quad9", "google", "custom"].contains(&provider.as_str()) {
+      return Err(ExtError::Usage(format!(
+        "unsupported DoH provider '{provider}'"
+      )));
+    }
+    let custom_url = value
+      .get("url")
+      .and_then(Value::as_str)
+      .map(str::trim)
+      .filter(|value| !value.is_empty())
+      .map(str::to_string);
+    if provider == "custom" && custom_url.is_none() {
+      return Err(ExtError::Usage(
+        "dns.url is required for a custom DoH provider".into(),
+      ));
+    }
+    let timeout_ms = value
+      .get("timeoutMs")
+      .and_then(Value::as_u64)
+      .unwrap_or(5_000)
+      .clamp(1_000, 15_000);
+    let fallback_to_system = value
+      .get("fallbackToSystem")
+      .and_then(Value::as_bool)
+      .unwrap_or(true);
+    Ok(Some(Self {
+      provider,
+      custom_url,
+      timeout_ms,
+      fallback_to_system,
+    }))
+  }
+}
+
 #[derive(Clone, Debug, Default)]
 struct Throttle {
   bytes_per_second: u64,
@@ -271,6 +343,7 @@ struct Config {
   throttle: Throttle,
   rules: Rules,
   mitm: Option<mitm::MitmConfig>,
+  dns: Option<DnsConfig>,
 }
 
 impl Config {
@@ -324,6 +397,7 @@ impl Config {
       throttle,
       rules,
       mitm: args.get("mitm").and_then(mitm::MitmConfig::from_json),
+      dns: DnsConfig::from_json(args.get("dns"))?,
     })
   }
 }
@@ -342,6 +416,193 @@ fn string_list(value: Option<&Value>) -> Vec<String> {
 }
 
 // MARK: - 服务
+
+struct DohResolver {
+  runtime: tokio::runtime::Runtime,
+  resolver: hickory_resolver::TokioResolver,
+}
+
+impl DohResolver {
+  fn new(config: &DnsConfig) -> Result<Self, ExtError> {
+    let resolver_config = match config.provider.as_str() {
+      "cloudflare" => {
+        hickory_resolver::config::ResolverConfig::https(&hickory_resolver::config::CLOUDFLARE)
+      }
+      "quad9" => hickory_resolver::config::ResolverConfig::https(&hickory_resolver::config::QUAD9),
+      "google" => {
+        hickory_resolver::config::ResolverConfig::https(&hickory_resolver::config::GOOGLE)
+      }
+      "custom" => custom_doh_config(
+        config
+          .custom_url
+          .as_deref()
+          .ok_or_else(|| ExtError::Usage("missing custom DoH URL".into()))?,
+      )?,
+      other => {
+        return Err(ExtError::Usage(format!(
+          "unsupported DoH provider '{other}'"
+        )));
+      }
+    };
+    let mut opts = hickory_resolver::config::ResolverOpts::default();
+    opts.timeout = Duration::from_millis(config.timeout_ms);
+    opts.attempts = 1;
+    opts.cache_size = 512;
+    opts.use_hosts_file = hickory_resolver::config::ResolveHosts::Never;
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+      .worker_threads(2)
+      .enable_all()
+      .build()
+      .map_err(|error| ExtError::Failed(format!("DoH runtime: {error}")))?;
+    let resolver = hickory_resolver::Resolver::builder_with_config(
+      resolver_config,
+      hickory_resolver::net::runtime::TokioRuntimeProvider::default(),
+    )
+    .with_options(opts)
+    .build()
+    .map_err(|error| ExtError::Failed(format!("DoH resolver: {error}")))?;
+    Ok(Self { runtime, resolver })
+  }
+
+  fn resolve(&self, host: &str) -> Result<Vec<IpAddr>, ExtError> {
+    let lookup = self
+      .runtime
+      .block_on(self.resolver.lookup_ip(host))
+      .map_err(|error| ExtError::Failed(format!("DoH lookup {host}: {error}")))?;
+    Ok(lookup.iter().collect())
+  }
+}
+
+fn custom_doh_config(raw: &str) -> Result<hickory_resolver::config::ResolverConfig, ExtError> {
+  use std::net::ToSocketAddrs;
+  let rest = raw
+    .strip_prefix("https://")
+    .ok_or_else(|| ExtError::Usage("custom DoH URL must start with https://".into()))?;
+  let (authority, path) = match rest.find('/') {
+    Some(index) => (&rest[..index], &rest[index..]),
+    None => (rest, "/dns-query"),
+  };
+  if authority.is_empty() || authority.contains(':') {
+    return Err(ExtError::Usage(
+      "custom DoH URL must be https://host[/path] (port not supported)".into(),
+    ));
+  }
+  let path = if path.is_empty() { "/dns-query" } else { path };
+  let ip = if let Ok(ip) = authority.parse::<IpAddr>() {
+    ip
+  } else {
+    // 自定义 endpoint 的 host 需要一次系统解析；provider 预设使用内置
+    // bootstrap IP，不依赖系统 DNS。
+    (authority, 443u16)
+      .to_socket_addrs()
+      .map_err(|error| ExtError::Failed(format!("custom DoH host: {error}")))?
+      .next()
+      .ok_or_else(|| ExtError::Failed("custom DoH host resolved to no address".into()))?
+      .ip()
+  };
+  let server = hickory_resolver::config::NameServerConfig::https(
+    ip,
+    Arc::from(authority),
+    Some(Arc::from(path)),
+  );
+  Ok(hickory_resolver::config::ResolverConfig::from_name_servers(
+    vec![server],
+  ))
+}
+
+struct DnsRuntime {
+  resolver: Option<DohResolver>,
+  fallback_to_system: bool,
+  queries: AtomicU64,
+  failures: AtomicU64,
+  fallbacks: AtomicU64,
+}
+
+impl DnsRuntime {
+  fn from_config(config: Option<&DnsConfig>) -> Result<Self, ExtError> {
+    let Some(config) = config else {
+      return Ok(Self::system());
+    };
+    Ok(Self {
+      resolver: Some(DohResolver::new(config)?),
+      fallback_to_system: config.fallback_to_system,
+      queries: AtomicU64::new(0),
+      failures: AtomicU64::new(0),
+      fallbacks: AtomicU64::new(0),
+    })
+  }
+
+  fn system() -> Self {
+    Self {
+      resolver: None,
+      fallback_to_system: true,
+      queries: AtomicU64::new(0),
+      failures: AtomicU64::new(0),
+      fallbacks: AtomicU64::new(0),
+    }
+  }
+
+  fn connect(&self, host: &str, port: u16, events: &Sender<Value>) -> io::Result<TcpStream> {
+    let Some(resolver) = self.resolver.as_ref() else {
+      return TcpStream::connect((host, port));
+    };
+    if host.parse::<IpAddr>().is_ok() {
+      return TcpStream::connect((host, port));
+    }
+    match resolver.resolve(host) {
+      Ok(addresses) if !addresses.is_empty() => {
+        self.queries.fetch_add(1, Ordering::Relaxed);
+        let _ = events.send(json!({
+          "event": "dns",
+          "data": {"status": "ok"}
+        }));
+        let mut last: Option<io::Error> = None;
+        // IPv4 优先，并且给每个地址一个短超时：IPv6 不可达时不能把整条
+        // 请求拖到系统 connect 超时（v0.9.10 实测 example.com 20s 超时）。
+        let mut ordered = addresses;
+        ordered.sort_by_key(|address| !address.is_ipv4());
+        for address in ordered {
+          match TcpStream::connect_timeout(&SocketAddr::new(address, port), Duration::from_secs(4))
+          {
+            Ok(stream) => return Ok(stream),
+            Err(error) => last = Some(error),
+          }
+        }
+        Err(last.unwrap_or_else(|| io::Error::other("DoH returned no usable address")))
+      }
+      Ok(_) => {
+        self.failures.fetch_add(1, Ordering::Relaxed);
+        self.fallback(host, port, events, "empty")
+      }
+      Err(error) => {
+        self.failures.fetch_add(1, Ordering::Relaxed);
+        let _ = events.send(json!({
+          "event": "dns",
+          "data": {"status": "failed", "message": error.message()}
+        }));
+        self.fallback(host, port, events, "error")
+      }
+    }
+  }
+
+  fn fallback(
+    &self,
+    host: &str,
+    port: u16,
+    events: &Sender<Value>,
+    reason: &str,
+  ) -> io::Result<TcpStream> {
+    if !self.fallback_to_system {
+      return Err(io::Error::other(format!("DoH failed ({reason})")));
+    }
+    self.fallbacks.fetch_add(1, Ordering::Relaxed);
+    let _ = events.send(json!({
+      "event": "dns",
+      "data": {"status": "fallback", "reason": reason}
+    }));
+    TcpStream::connect((host, port))
+  }
+}
 
 pub struct ProxyServer {
   pub port: u16,
@@ -372,12 +633,14 @@ impl ProxyServer {
       .mitm
       .clone()
       .map(|value| Arc::new(mitm::Mitm::new(value)));
+    let dns_config = config.dns.clone();
     let config = Arc::new(RwLock::new(config));
     let ledger: Arc<Mutex<HashMap<String, u64>>> = Arc::new(Mutex::new(HashMap::new()));
     let connections = Arc::new(AtomicU64::new(0));
     let blocked = Arc::new(AtomicU64::new(0));
     let shutdown = Arc::new(AtomicBool::new(false));
     let breakpoints = Arc::new(mitm::BreakpointRuntime::new(events.clone()));
+    let dns = Arc::new(DnsRuntime::from_config(dns_config.as_ref())?);
     let shared = SharedLimiter::new(
       config
         .read()
@@ -395,6 +658,7 @@ impl ProxyServer {
       let events = events.clone();
       let shared = shared.clone();
       let breakpoints = breakpoints.clone();
+      let dns = dns.clone();
       std::thread::spawn(move || {
         while !shutdown.load(Ordering::SeqCst) {
           match listener.accept() {
@@ -413,6 +677,7 @@ impl ProxyServer {
               let shutdown = shutdown.clone();
               let shared = shared.clone();
               let breakpoints = breakpoints.clone();
+              let dns = dns.clone();
               std::thread::spawn(move || {
                 if let Err(error) = handle_connection(
                   stream,
@@ -425,6 +690,7 @@ impl ProxyServer {
                   shutdown,
                   shared,
                   breakpoints,
+                  dns,
                 ) {
                   let _ = error;
                 }
@@ -523,6 +789,7 @@ fn handle_connection(
   shutdown: Arc<AtomicBool>,
   shared: SharedLimiter,
   breakpoints: Arc<mitm::BreakpointRuntime>,
+  dns: Arc<DnsRuntime>,
 ) -> io::Result<()> {
   let started = Instant::now();
   let (throttle, rules, upstream) = {
@@ -613,7 +880,8 @@ fn handle_connection(
     Target::Plain { path, headers } => {
       let version = request_line.rsplit(' ').next().unwrap_or("HTTP/1.1");
       let payload = format!("{method} {path} {version}\r\n{headers}\r\n");
-      let mut upstream_stream = match connect_target(upstream.as_ref(), &host, port) {
+      let mut upstream_stream = match connect_target(upstream.as_ref(), &dns, &host, port, &events)
+      {
         Ok(stream) => stream,
         Err(error) => {
           write_status(&mut client, 502, &format!("Cannot reach {host}:{port}"))?;
@@ -692,6 +960,7 @@ fn handle_connection(
           &mitm,
           limiter,
           Some(breakpoints.as_ref()),
+          &|host, port| dns.connect(host, port, &events),
           &mut record_request,
         ) {
           Ok(_result) => {
@@ -715,7 +984,7 @@ fn handle_connection(
         }
         return Ok(());
       }
-      let upstream_stream = match connect_target(upstream.as_ref(), &host, port) {
+      let upstream_stream = match connect_target(upstream.as_ref(), &dns, &host, port, &events) {
         Ok(stream) => stream,
         Err(error) => {
           write_status(&mut client, 502, &format!("Cannot reach {host}:{port}"))?;
@@ -923,9 +1192,15 @@ fn parse_url_host(rest: &str) -> Option<(String, u16, String)> {
   Some((host.to_string(), port, path.to_string()))
 }
 
-fn connect_target(upstream: Option<&Upstream>, host: &str, port: u16) -> io::Result<TcpStream> {
+fn connect_target(
+  upstream: Option<&Upstream>,
+  dns: &DnsRuntime,
+  host: &str,
+  port: u16,
+  events: &Sender<Value>,
+) -> io::Result<TcpStream> {
   match upstream {
-    None => TcpStream::connect((host, port)),
+    None => dns.connect(host, port, events),
     Some(upstream) => {
       let mut stream = TcpStream::connect((upstream.host.as_str(), upstream.port))?;
       stream.set_read_timeout(Some(Duration::from_secs(15)))?;
@@ -1217,6 +1492,7 @@ mod tests {
       throttle,
       rules,
       mitm: None,
+      dns: None,
     }
   }
 
@@ -1552,7 +1828,10 @@ mod tests {
       username: Some("user".to_string()),
       password: Some("pass".to_string()),
     };
-    let _stream = connect_target(Some(&upstream), "example.com", 443).expect("connect");
+    let (events, _events_rx) = channel::<Value>();
+    let dns = DnsRuntime::system();
+    let _stream =
+      connect_target(Some(&upstream), &dns, "example.com", 443, &events).expect("connect");
     std::thread::sleep(Duration::from_millis(50));
     let head = seen.lock().unwrap().clone();
     assert!(
@@ -1616,9 +1895,39 @@ mod tests {
       username: Some("user".to_string()),
       password: Some("pass".to_string()),
     };
-    let _stream = connect_target(Some(&upstream), "example.com", 443).expect("connect");
+    let (events, _events_rx) = channel::<Value>();
+    let dns = DnsRuntime::system();
+    let _stream =
+      connect_target(Some(&upstream), &dns, "example.com", 443, &events).expect("connect");
     let (user, password) = seen.lock().unwrap().clone();
     assert_eq!(user, "user");
     assert_eq!(password, "pass");
+  }
+
+  #[test]
+  fn doh_config_validates_provider_and_url() {
+    let cloudflare = DnsConfig::from_json(Some(&json!({"mode": "doh"})))
+      .expect("cloudflare config")
+      .expect("doh");
+    assert_eq!(cloudflare.provider, "cloudflare");
+    assert_eq!(cloudflare.timeout_ms, 5_000);
+    assert!(cloudflare.fallback_to_system);
+
+    assert!(
+      DnsConfig::from_json(Some(&json!({"mode": "system"})))
+        .expect("system")
+        .is_none()
+    );
+    assert!(DnsConfig::from_json(Some(&json!({"mode": "doh", "provider": "bad"}))).is_err());
+    assert!(DnsConfig::from_json(Some(&json!({"mode": "doh", "provider": "custom"}))).is_err());
+    assert!(custom_doh_config("http://dns.example/dns-query").is_err());
+    assert!(custom_doh_config("https://127.0.0.1/dns-query").is_ok());
+
+    let capped = DnsConfig::from_json(Some(&json!({
+      "mode": "doh", "provider": "cloudflare", "timeoutMs": 99_999
+    })))
+    .expect("capped")
+    .expect("doh");
+    assert_eq!(capped.timeout_ms, 15_000);
   }
 }

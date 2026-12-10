@@ -14,3 +14,5 @@ rustls = { version = "0.23", default-features = false, features = ["std", "aws-l
 rustls-native-certs = "0.8"
 rustls-pemfile = "2"
 rcgen = { version = "0.14", features = ["pem", "x509-parser"] }
+hickory-resolver = { version = "0.26.4", default-features = false, features = ["tokio", "https-aws-lc-rs", "rustls-platform-verifier"] }
+tokio = { workspace = true, features = ["rt-multi-thread"] }

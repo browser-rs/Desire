@@ -21067,6 +21067,28 @@ do {
           (payload["throttle"] as? [String: Int])?["bytesPerSecond"] == 123_456
           && ((payload["rules"] as? [String: [String]])?["blockHosts"] ?? []).contains("ads.example.com"))
     check("本地代理：off 档不生效", !LocalProxySettings().isActive)
+    // DoH（v0.9.10）：system 不写 dns；cloudflare 可在 preset off 时单独启动代理。
+    var doh = LocalProxySettings(enabled: true, preset: .off, secureDNS: .cloudflare)
+    check("DoH：cloudflare 在 off 档也生效",
+          doh.isActive && doh.dohConfigured)
+    let dnsPayload = doh.payload["dns"] as? [String: Any] ?? [:]
+    check("DoH：payload 带 provider/回退",
+          dnsPayload["mode"] as? String == "doh"
+          && dnsPayload["provider"] as? String == "cloudflare"
+          && dnsPayload["fallbackToSystem"] as? Bool == true
+          && dnsPayload["timeoutMs"] as? Int == 5_000)
+    var customDoh = LocalProxySettings(enabled: true, preset: .off, secureDNS: .custom)
+    customDoh.customDoHURL = "http://dns.example/dns-query"
+    check("DoH：custom 非 https 不生效",
+          !customDoh.dohConfigured && !customDoh.isActive
+          && customDoh.payload["dns"] == nil)
+    customDoh.customDoHURL = "https://dns.example/dns-query"
+    check("DoH：custom https 带 url",
+          customDoh.dohConfigured
+          && (customDoh.payload["dns"] as? [String: Any])?["url"] as? String
+            == "https://dns.example/dns-query")
+    check("DoH：默认 system 不写 dns",
+          LocalProxySettings(enabled: true, preset: .slow3G).payload["dns"] == nil)
     let legacyJSON = #"{"enabled":true,"preset":"slow3G","customBytesPerSecond":500000,"customLatencyMs":100,"blockHosts":[],"allowHosts":[]}"#
     let migrated = try? JSONDecoder().decode(LocalProxySettings.self,
                                              from: Data(legacyJSON.utf8))

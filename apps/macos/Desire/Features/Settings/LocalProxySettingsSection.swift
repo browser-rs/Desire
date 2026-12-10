@@ -47,6 +47,33 @@ struct LocalProxySettingsSection: View {
                 .frame(width: 150)
             }
             SettingsRowDivider()
+            SettingsRow(
+                "Secure DNS",
+                subtitle: "DoH via this local proxy. Only proxied traffic is covered; loopback/private hosts bypass the proxy and direct pages still use system DNS."
+            ) {
+                Picker("", selection: Binding(
+                    get: { settings.secureDNS },
+                    set: { settings.secureDNS = $0; persist() })) {
+                    ForEach(LocalProxySettings.SecureDNS.allCases, id: \.rawValue) { dns in
+                        Text(dns.title).tag(dns)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 150)
+                .help(String(localized: "Choose the DNS resolver used for proxied traffic"))
+            }
+            if settings.secureDNS == .custom {
+                SettingsRowDivider()
+                SettingsRow("DoH URL", subtitle: "Must be an https:// DoH endpoint; the host is resolved once at startup.") {
+                    TextField("https://dns.example/dns-query", text: Binding(
+                        get: { settings.customDoHURL },
+                        set: { settings.customDoHURL = $0 }))
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 260)
+                        .onSubmit { persist() }
+                }
+            }
+            SettingsRowDivider()
             SettingsRow("Traffic Inspector", subtitle: "Requests, hosts, blocks and mocks.") {
                 SettingsCapsuleButton("Open…", style: .secondary) { showInspector = true }
             }

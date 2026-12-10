@@ -1263,6 +1263,15 @@
         ]
       ]
     },
+    "bridge-split": {
+      "what": "AutomationServer 按域拆分（v0.9.10 ⑧-1）：代表端点仍由路由接管、无 unknown route；路由清单/harness 同步",
+      "checks": [
+        [
+          "python3",
+          "tests/bridge-split-e2e.py"
+        ]
+      ]
+    },
     "image-align": {
       "what": "ImagePro 图层多选/对齐/分布（v0.9.10 ⑥-1）：bridge 多选、左对齐一步 undo、锁定层不移动、三层水平等距",
       "checks": [

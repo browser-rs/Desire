@@ -91,7 +91,7 @@ final class AutomationServer {
         start()
     }
 
-    private func start() {
+    func start() {
         let params = NWParameters.tcp
         // Fast relaunches (pkill → open) hit TIME_WAIT on the port;
         // without reuse the listener silently fails and the bridge dies.
@@ -135,7 +135,7 @@ final class AutomationServer {
         return nil
     }()
 
-    private static func isAuthorized(_ request: String) -> Bool {
+    static func isAuthorized(_ request: String) -> Bool {
         guard let requiredToken else { return true }
         guard let header = request
             .split(separator: "\r\n", omittingEmptySubsequences: false)
@@ -148,7 +148,7 @@ final class AutomationServer {
     }
 
     /// 请求头取值（大小写不敏感；唯一命中）。
-    private static func header(_ request: String, _ name: String) -> String? {
+    static func header(_ request: String, _ name: String) -> String? {
         request
             .split(separator: "\r\n", omittingEmptySubsequences: false)
             .first { $0.lowercased().hasPrefix("\(name.lowercased()):") }?
@@ -164,7 +164,7 @@ final class AutomationServer {
     ///    总会带 Origin（no-cors 也带，副作用照样发生：恶意页面能给
     ///    /agent/send 发指令）；curl / CI / MCP 客户端不带 Origin，不受影响。
     ///    `null`（file:// 源）同样拒绝——桥没有来自本地文件的合法调用方。
-    private static func passesOriginGuard(_ request: String) -> Bool {
+    static func passesOriginGuard(_ request: String) -> Bool {
         // Host 头无 scheme；Origin 头是 scheme://host[:port]——先剥 scheme 再取 host。
         func localHost(_ value: String, stripScheme: Bool) -> Bool {
             var v = value
@@ -217,7 +217,7 @@ final class AutomationServer {
     /// 桥的网络事件队列（串行）。见 start() 里的注释：绝不挂 .main。
     private nonisolated static let bridgeQueue = DispatchQueue(label: "me.siwi.Desire.automation-bridge")
 
-    private func handle(_ connection: NWConnection) {
+    func handle(_ connection: NWConnection) {
         connection.start(queue: Self.bridgeQueue)
         receiveRequest(connection, accumulated: Data())
     }
@@ -307,7 +307,7 @@ final class AutomationServer {
     private var eventStreamHeartbeats: [UUID: Task<Void, Never>] = [:]
 
     /// Continues draining an SSE connection (called on the main actor).
-    private func drainEvents(_ connection: NWConnection, id: UUID) {
+    func drainEvents(_ connection: NWConnection, id: UUID) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 16 * 1024) { _, _, _, error in
             Task { @MainActor in
                 if error == nil {
@@ -325,7 +325,7 @@ final class AutomationServer {
     /// `GET /events` — upgrade the connection to an SSE stream fed by
     /// BridgeEventBus. Kept open until the client goes away; every inbound
     /// byte from the client is drained so we notice disconnects.
-    private func startEventStream(_ connection: NWConnection) {
+    func startEventStream(_ connection: NWConnection) {
         let head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: keep-alive\r\n\r\n"
         connection.send(content: head.data(using: .utf8)!, completion: .contentProcessed { _ in })
         let id = BridgeEventBus.shared.subscribe { [weak connection] frame in
@@ -1106,7 +1106,7 @@ final class AutomationServer {
     }()
 
     /// Machine-readable driver documentation: endpoint catalog + SSE events.
-    private static func index() throws -> [String: Any] {
+    static func index() throws -> [String: Any] {
         let events: [[String: Any]] = [
             ["event": "pageReady", "payload": ["url", "title"], "when": "a tab finished loading"],
             ["event": "downloadStarted", "payload": ["id", "file", "source"]],
@@ -1155,7 +1155,7 @@ final class AutomationServer {
         return await route(request)
     }
 
-    private func route(_ request: String) async -> String {
+    func route(_ request: String) async -> String {
         let lines = request.split(separator: "\r\n", omittingEmptySubsequences: false)
         guard let requestLine = lines.first else { return Self.error("empty request") }
         let parts = requestLine.split(separator: " ")
@@ -6345,7 +6345,7 @@ case ("GET", "/agent/messages"):
         }
     }
 
-    private static func json(_ object: [String: Any]) throws -> String {
+    static func json(_ object: [String: Any]) throws -> String {
         // **NaN/Infinity 必须先清洗**：JSONSerialization 遇到非有限 Double 抛
         // NSInvalidArgumentException，这个 ObjC 异常穿过 async 帧会把主 actor
         // 钉成僵尸（窗口照常渲染、桥全超时，2026-11-10 实测——页面里
@@ -6358,7 +6358,7 @@ case ("GET", "/agent/messages"):
 
     /// 批量剪辑（v0.8.48 批 3）：Agent 工具与桥共用同一个 store/Jobs 台账。
     @MainActor
-    private static func videoBatch(_ body: [String: Any]) -> [String: Any] {
+    static func videoBatch(_ body: [String: Any]) -> [String: Any] {
         guard let folder = Self.string(body, "folder")?.trimmingCharacters(in: .whitespaces),
               !folder.isEmpty else {
             return ["error": "folder required"]
@@ -6390,7 +6390,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 把对象图里的非有限数换成 null（Bool 是 NSNumber 子类，先判 CFBoolean）。
-    private static func jsonSafe(_ value: Any) -> Any {
+    static func jsonSafe(_ value: Any) -> Any {
         switch value {
         case let number as NSNumber:
             if CFGetTypeID(number) == CFBooleanGetTypeID() { return number }
@@ -6415,7 +6415,7 @@ case ("GET", "/agent/messages"):
 
     /// 工具目录统计（v0.8.51 批 1）：压缩比的**精确**度量面（同一份清单两种渲染）。
     @MainActor
-    private static func toolCatalogStats() -> [String: Any] {
+    static func toolCatalogStats() -> [String: Any] {
         let defs = BrowserToolProvider.toolDefs + MCPStore.shared.toolDefs
         let mcpNames = Set(MCPStore.shared.toolDefs.map { $0.function.name })
         let inventory = BrowserToolProvider.promptInventory(for: defs)
@@ -6448,7 +6448,7 @@ case ("GET", "/agent/messages"):
 
     /// 按工具聚合的使用/健康（v0.8.51 批 3）：与统计页/能力页同源（ToolUsageStats）。
     @MainActor
-    private static func agentToolStats(_ query: [String: String]) -> [String: Any] {
+    static func agentToolStats(_ query: [String: String]) -> [String: Any] {
         let conversations = ConversationStore().conversations
         let samples = ToolUsageStats.samples(from: conversations)
         var since: Date?
@@ -6474,7 +6474,7 @@ case ("GET", "/agent/messages"):
     // MARK: - 研究简报（v0.8.50）
 
     @MainActor
-    private static func researchBriefStart(_ body: [String: Any]) -> [String: Any] {
+    static func researchBriefStart(_ body: [String: Any]) -> [String: Any] {
         guard let topic = Self.string(body, "topic")?.trimmingCharacters(in: .whitespacesAndNewlines),
               !topic.isEmpty else {
             return ["error": "topic required"]
@@ -6492,7 +6492,7 @@ case ("GET", "/agent/messages"):
     }
 
     @MainActor
-    private static func researchBriefList() -> [String: Any] {
+    static func researchBriefList() -> [String: Any] {
         let items = ResearchBriefStore.shared.briefs.map { document -> [String: Any] in
             ["id": document.id.uuidString,
              "topic": document.topic,
@@ -6505,7 +6505,7 @@ case ("GET", "/agent/messages"):
     }
 
     @MainActor
-    private static func researchBriefState(_ query: [String: String]) -> [String: Any] {
+    static func researchBriefState(_ query: [String: String]) -> [String: Any] {
         guard let raw = query["id"], let id = UUID(uuidString: raw),
               let document = ResearchBriefStore.shared.document(id: id) else {
             return ["error": "brief not found"]
@@ -6521,7 +6521,7 @@ case ("GET", "/agent/messages"):
     }
 
     @MainActor
-    private static func researchBriefCancel(_ body: [String: Any]) -> [String: Any] {
+    static func researchBriefCancel(_ body: [String: Any]) -> [String: Any] {
         guard let raw = Self.string(body, "id"), let id = UUID(uuidString: raw) else {
             return ["error": "id required"]
         }
@@ -6530,7 +6530,7 @@ case ("GET", "/agent/messages"):
     }
 
     @MainActor
-    private static func researchBriefExport(_ body: [String: Any]) -> [String: Any] {
+    static func researchBriefExport(_ body: [String: Any]) -> [String: Any] {
         guard let raw = Self.string(body, "id"), let id = UUID(uuidString: raw),
               let document = ResearchBriefStore.shared.document(id: id) else {
             return ["error": "brief not found"]
@@ -6542,7 +6542,7 @@ case ("GET", "/agent/messages"):
     }
 
     @MainActor
-    private static func researchBriefToExcerpts(_ body: [String: Any]) -> [String: Any] {
+    static func researchBriefToExcerpts(_ body: [String: Any]) -> [String: Any] {
         guard let raw = Self.string(body, "id"), let id = UUID(uuidString: raw),
               let document = ResearchBriefStore.shared.document(id: id) else {
             return ["error": "brief not found"]
@@ -6562,7 +6562,7 @@ case ("GET", "/agent/messages"):
     }
 
     @MainActor
-    private static func excerptsList(_ query: [String: String]) -> [String: Any] {
+    static func excerptsList(_ query: [String: String]) -> [String: Any] {
         let limit = Int(query["limit"] ?? "") ?? 200
         let items = ExcerptStore.shared.excerpts.prefix(max(1, limit)).map { excerpt -> [String: Any] in
             ["id": excerpt.id.uuidString,
@@ -6576,7 +6576,7 @@ case ("GET", "/agent/messages"):
     }
 
     @MainActor
-    private static func excerptsDelete(_ body: [String: Any]) -> [String: Any] {
+    static func excerptsDelete(_ body: [String: Any]) -> [String: Any] {
         guard let raw = Self.string(body, "id"), let id = UUID(uuidString: raw) else {
             return ["error": "id required"]
         }
@@ -6585,7 +6585,7 @@ case ("GET", "/agent/messages"):
     }
 
     @MainActor
-    private static func researchBriefDelete(_ body: [String: Any]) -> [String: Any] {
+    static func researchBriefDelete(_ body: [String: Any]) -> [String: Any] {
         guard let raw = Self.string(body, "id"), let id = UUID(uuidString: raw) else {
             return ["error": "id required"]
         }
@@ -6596,7 +6596,7 @@ case ("GET", "/agent/messages"):
 
     /// 启动诊断（v0.8.49 批 1）：无窗自愈与异常退出恢复的可断言面。
     @MainActor
-    private static func startupDiagnostics() -> [String: Any] {
+    static func startupDiagnostics() -> [String: Any] {
         let managers = TabSessionCoordinator.shared.liveManagers()
         let userManagers = managers.filter { manager in
             guard let key = manager.sessionKey else { return false }
@@ -6642,14 +6642,14 @@ case ("GET", "/agent/messages"):
                 "lastStallPreviousRun": RuntimeHealthMonitor.lastStall()?.isPreviousRun ?? false]
     }
 
-    private static func error(_ message: String) -> String {
+    static func error(_ message: String) -> String {
         (try? json(["error": message])) ?? "{\"error\":\"?\"}"
     }
 
     /// 窗口/角色/焦点探针（v0.8.23）：模式 E2E 断言"操作没落进用户窗口、
     /// key 没变"的机器读面。
     @MainActor
-    private static func diagWindows() -> [String: Any] {
+    static func diagWindows() -> [String: Any] {
         let keyTitle = NSApp.keyWindow?.title ?? ""
         let rows: [[String: Any]] = TabSessionCoordinator.shared.liveManagers().map { manager in
             let selected = manager.selectedTab
@@ -6708,7 +6708,7 @@ case ("GET", "/agent/messages"):
 
     /// 站点数据端点用的数据存储：按容器名，缺省 = 默认档案。
     @MainActor
-    private static func siteDataStore(named container: String?) -> WKWebsiteDataStore {
+    static func siteDataStore(named container: String?) -> WKWebsiteDataStore {
         guard let container, !container.isEmpty,
               let match = ContainerStore.shared.containers.first(where: { $0.name == container }),
               let store = ContainerStore.shared.dataStore(for: match.id) else {
@@ -6717,7 +6717,7 @@ case ("GET", "/agent/messages"):
         return store
     }
 
-    private static func activeTabURLsBridge() -> [String] {
+    static func activeTabURLsBridge() -> [String] {
         guard let manager = TabSessionCoordinator.shared.activeTabManager else { return [] }
         return manager.tabs.compactMap { tab in
             let url = tab.browser.webView.url?.absoluteString ?? tab.urlString
@@ -6725,7 +6725,7 @@ case ("GET", "/agent/messages"):
         }
     }
 
-    private static func tabDigestStatus() -> [String: Any] {
+    static func tabDigestStatus() -> [String: Any] {
         let store = TabDigestStore.shared
         return [
             "running": store.isRunning,
@@ -6737,12 +6737,12 @@ case ("GET", "/agent/messages"):
         ]
     }
 
-    private static func semanticSource(from raw: Any?) -> SemanticSource? {
+    static func semanticSource(from raw: Any?) -> SemanticSource? {
         guard let value = raw as? String, !value.isEmpty else { return nil }
         return SemanticSource(rawValue: value)
     }
 
-    private static func semanticSearch(query: String, limit: Int,
+    static func semanticSearch(query: String, limit: Int,
                                        source: SemanticSource?,
                                        minScore: Float?) -> [String: Any] {
         let store = SemanticIndexStore.shared
@@ -6766,12 +6766,12 @@ case ("GET", "/agent/messages"):
         ]
     }
 
-    private static func string(_ dict: [String: Any], _ key: String) -> String? {
+    static func string(_ dict: [String: Any], _ key: String) -> String? {
         (dict[key] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// 通知策略的桥 JSON 形态（GET/POST /notifications/policy 共用）。
-    private static func notificationPolicyJSON(_ policy: NotificationPolicy) -> [String: Any] {
+    static func notificationPolicyJSON(_ policy: NotificationPolicy) -> [String: Any] {
         [
             "quietHoursEnabled": policy.quietHoursEnabled,
             "quietStart": NotificationPolicy.hhmm(fromMinutes: policy.quietStartMinute),
@@ -6782,22 +6782,22 @@ case ("GET", "/agent/messages"):
 
     // MARK: - Accessors
 
-    private var tabManager: TabManager? {
+    var tabManager: TabManager? {
         get throws { TabSessionCoordinator.shared.activeTabManager }
     }
 
     /// 桥直驱 agent 工具链的取件：deliveryTarget 会话的 provider 与活 webview。
     /// pageExtract 只读；pageAction 走同一实现（persist/outbound 的授权语义
     /// 仍由 agent 审批链承担——桥只放行 local 效果动作的调用方自查）。
-    private static func dppToolProvider() -> BrowserToolProvider? {
+    static func dppToolProvider() -> BrowserToolProvider? {
         AgentScheduler.shared.deliveryTarget?.toolProvider
     }
 
-    private static func dppWebViewForTools() -> WKWebView? {
+    static func dppWebViewForTools() -> WKWebView? {
         AgentScheduler.shared.deliveryTarget?.toolSurface?.tabManager?.selectedTab?.browser.webView
     }
 
-    private static func toolArgsJSON(_ dict: [String: Any]) -> String {
+    static func toolArgsJSON(_ dict: [String: Any]) -> String {
         String(data: (try? JSONSerialization.data(withJSONObject: dict)) ?? Data("{}".utf8), encoding: .utf8) ?? "{}"
     }
 
@@ -6809,11 +6809,11 @@ case ("GET", "/agent/messages"):
         return tm.selectedTab
     }
 
-    private static func index(_ body: [String: Any]) -> Int? {
+    static func index(_ body: [String: Any]) -> Int? {
         body["index"] as? Int
     }
 
-    private static func index(_ query: [String: String]) -> Int? {
+    static func index(_ query: [String: String]) -> Int? {
         query["index"].flatMap(Int.init)
     }
 
@@ -6824,7 +6824,7 @@ case ("GET", "/agent/messages"):
     /// - `session-<uuid>`（`GET /diag/windows` 的 sessionKey，推荐）
     /// - 裸会话 UUID
     /// - 窗口号（`GET /windows` 的 number）
-    private static func windowManager(_ raw: String?) -> TabManager? {
+    static func windowManager(_ raw: String?) -> TabManager? {
         guard let raw = raw?.trimmingCharacters(in: .whitespaces), !raw.isEmpty else {
             return nil
         }
@@ -6848,7 +6848,7 @@ case ("GET", "/agent/messages"):
 
     /// 桥端点的标签解析：给了 window 就只在该窗口内取，绝不再回落到
     /// activeTabManager（回落=打到用户窗口）。
-    private static func tabTarget(index: Int?, window: String?) -> Tab? {
+    static func tabTarget(index: Int?, window: String?) -> Tab? {
         if let manager = windowManager(window) {
             if let index { return manager.tabs.indices.contains(index) ? manager.tabs[index] : nil }
             return manager.selectedTab
@@ -6858,7 +6858,7 @@ case ("GET", "/agent/messages"):
 
     // MARK: - Endpoint impls
 
-    private static func appState(window: String? = nil) throws -> [String: Any] {
+    static func appState(window: String? = nil) throws -> [String: Any] {
         let tm: TabManager?
         if let manager = Self.windowManager(window) {
             tm = manager
@@ -6942,7 +6942,7 @@ case ("GET", "/agent/messages"):
         ]
     }
 
-    private static func readerState(_ tab: Tab?) -> [String: Any] {
+    static func readerState(_ tab: Tab?) -> [String: Any] {
         guard let tab else { return ["active": false] }
         return [
             "active": tab.browser.isReadingMode,
@@ -6956,7 +6956,7 @@ case ("GET", "/agent/messages"):
     /// 编辑器交互测试钩子（DEBUG-only）：{action:"drag"|"click"|"key",
     /// x1,y1,x2,y2|key}——坐标为窗口基础坐标（左下原点），投递到活动标签
     /// 所在窗口（编辑器与 webview 同窗）。
-    private static func editorSynthetic(_ body: [String: Any]) async throws -> [String: Any] {
+    static func editorSynthetic(_ body: [String: Any]) async throws -> [String: Any] {
         // 目标窗口：优先 body.window（sessionKey / UUID / 窗口号）——自动化
         // 必须能打自己那扇窗；不传才退回 keyWindow（历史行为，单人测试用）。
         let windowNumber: Int
@@ -7098,7 +7098,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 目标窗号：优先 keyWindow（编辑器交互窗口），退化到主窗列表。
-    private static func frontDesireWindowNumber() -> Int? {
+    static func frontDesireWindowNumber() -> Int? {
         if let key = NSApp.keyWindow?.windowNumber, key != 0 {
             return key
         }
@@ -7106,7 +7106,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// Desire 主窗 windowNumber（on-screen、layer 0、宽 >500）。
-    private static func frontDesireWindowNumberFallback() -> Int? {
+    static func frontDesireWindowNumberFallback() -> Int? {
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly],
                                               kCGNullWindowID) as? [[String: Any]] ?? []
         for entry in list where (entry["kCGWindowOwnerName"] as? String) == "Desire"
@@ -7120,7 +7120,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 真实 NSEvent 合成（编辑器测试钩子专用）：NSApp.sendEvent 直喂事件循环。
-    private static func postSynthetic(_ type: NSEvent.EventType, at point: CGPoint,
+    static func postSynthetic(_ type: NSEvent.EventType, at point: CGPoint,
                                       windowNumber: Int, clickCount: Int = 1) {
         guard let event = NSEvent.mouseEvent(
             with: type, location: point, modifierFlags: [],
@@ -7139,7 +7139,7 @@ case ("GET", "/agent/messages"):
         }
     }
 
-    private static func navigate(_ rawURL: String?, index: Int?,
+    static func navigate(_ rawURL: String?, index: Int?,
                                  window: String? = nil) async throws -> [String: Any] {
         guard let rawURL, !rawURL.isEmpty else { return ["error": "missing url"] }
         guard let tab = Self.tabTarget(index: index, window: window) else {
@@ -7234,27 +7234,27 @@ case ("GET", "/agent/messages"):
         return ["ok": true, "navigatedTo": finalURL]
     }
 
-    private static func goBack(index: Int?) async throws -> [String: Any] {
+    static func goBack(index: Int?) async throws -> [String: Any] {
         guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
         guard tab.browser.webView.canGoBack else { return ["error": "cannot go back"] }
         tab.browser.webView.goBack()
         return ["ok": true]
     }
 
-    private static func goForward(index: Int?) async throws -> [String: Any] {
+    static func goForward(index: Int?) async throws -> [String: Any] {
         guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
         guard tab.browser.webView.canGoForward else { return ["error": "cannot go forward"] }
         tab.browser.webView.goForward()
         return ["ok": true]
     }
 
-    private static func reload(index: Int?) async throws -> [String: Any] {
+    static func reload(index: Int?) async throws -> [String: Any] {
         guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
         tab.browser.webView.reload()
         return ["ok": true]
     }
 
-    private static func newTab(url: String?, incognito: Bool, container: String?) async throws -> [String: Any] {
+    static func newTab(url: String?, incognito: Bool, container: String?) async throws -> [String: Any] {
         let tm = try shared.tabManager
         guard let tm else { return ["error": "no tab manager"] }
         var containerID: UUID?
@@ -7290,7 +7290,7 @@ case ("GET", "/agent/messages"):
                 "containerCreated": containerCreated]
     }
 
-    private static func closeTab(index: Int?) async throws -> [String: Any] {
+    static func closeTab(index: Int?) async throws -> [String: Any] {
         let tm = try shared.tabManager
         guard let tm else { return ["error": "no tab manager"] }
         let target = index ?? tm.selectedIndex
@@ -7298,7 +7298,7 @@ case ("GET", "/agent/messages"):
         return ["ok": true, "count": tm.tabs.count]
     }
 
-    private static func switchTab(index: Int) async throws -> [String: Any] {
+    static func switchTab(index: Int) async throws -> [String: Any] {
         let tm = try shared.tabManager
         guard let tm else { return ["error": "no tab manager"] }
         guard tm.tabs.indices.contains(index) else { return ["error": "index out of range"] }
@@ -7306,7 +7306,7 @@ case ("GET", "/agent/messages"):
         return ["ok": true, "selected": index]
     }
 
-    private static func pageText(index: Int?) async throws -> [String: Any] {
+    static func pageText(index: Int?) async throws -> [String: Any] {
         guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
         let text: String = await withCheckedContinuation { continuation in
             tab.browser.webView.evaluateJavaScript(
@@ -7318,7 +7318,7 @@ case ("GET", "/agent/messages"):
         return ["text": text]
     }
 
-    private static func pageMeta(index: Int?) async throws -> [String: Any] {
+    static func pageMeta(index: Int?) async throws -> [String: Any] {
         guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
         return [
             "url": tab.browser.webView.url?.absoluteString ?? tab.urlString,
@@ -7334,7 +7334,7 @@ case ("GET", "/agent/messages"):
 
     /// Full-page PDF of a tab → home directory, <dataDir>/Automation/ for hermetic instances (no save panel; the
     /// MCP/drive path). createPDF captures the whole scrollable content.
-    private static func fullPageScreenshot(index: Int?) async throws -> [String: Any] {
+    static func fullPageScreenshot(index: Int?) async throws -> [String: Any] {
         guard let tab = shared.resolveIndex(index), !tab.isOnNewTabPage else {
             return ["error": "no such tab"]
         }
@@ -7355,7 +7355,7 @@ case ("GET", "/agent/messages"):
     /// Full-page PNG long image(s) of a tab (v0.8.91). Body:
     /// `{index?, format:"png", dir?, base?, scale?}`; default output is
     /// same directory as the PDF (multi-segment: -01, -02…, top to bottom).
-    private static func fullPageScreenshotPNG(index: Int?, body: [String: Any]) async throws -> [String: Any] {
+    static func fullPageScreenshotPNG(index: Int?, body: [String: Any]) async throws -> [String: Any] {
         guard let tab = shared.resolveIndex(index), !tab.isOnNewTabPage else {
             return ["error": "no such tab"]
         }
@@ -7394,14 +7394,14 @@ case ("GET", "/agent/messages"):
     // MARK: - 窗口捕获（v0.8.91 件 3）
 
     /// 截图/捕获能力状态：屏幕录制权限 + 当前截图会话占用的窗口。
-    private static func captureStatus() -> [String: Any] {
+    static func captureStatus() -> [String: Any] {
         [
             "screenRecording": WindowCapture.hasPermission,
             "overlayWindowIDs": Array(ScreenshotSession.activeOverlayWindowIDs),
         ]
     }
 
-    private static func captureWindowJSON(_ window: SCWindow) -> [String: Any] {
+    static func captureWindowJSON(_ window: SCWindow) -> [String: Any] {
         [
             "id": window.windowID,
             "title": window.title ?? "",
@@ -7414,14 +7414,14 @@ case ("GET", "/agent/messages"):
     }
 
     /// 可截窗口列表（前→后；已排除截图面板自身）。无权限时 windows 为空。
-    private static func captureWindows() async -> [String: Any] {
+    static func captureWindows() async -> [String: Any] {
         let windows = await WindowCapture.shareableWindows(excluding: ScreenshotSession.activeOverlayWindowIDs)
         return ["screenRecording": WindowCapture.hasPermission,
                 "windows": windows.map(Self.captureWindowJSON)]
     }
 
     /// 某个全局屏幕坐标（左下原点）下会拾取到哪个窗口。
-    private static func capturePick(body: [String: Any]) async -> [String: Any] {
+    static func capturePick(body: [String: Any]) async -> [String: Any] {
         guard let x = body["x"] as? NSNumber, let y = body["y"] as? NSNumber else {
             return ["error": "x and y are required (global screen coordinates, origin bottom-left)"]
         }
@@ -7434,7 +7434,7 @@ case ("GET", "/agent/messages"):
 
     /// 截一个窗口：按标题子串（可再按 bundle 限定）或按屏幕坐标点选。
     /// 默认落主目录（封闭实例落 <dataDir>/Automation/）。
-    private static func screenshotWindow(body: [String: Any]) async -> [String: Any] {
+    static func screenshotWindow(body: [String: Any]) async -> [String: Any] {
         guard WindowCapture.hasPermission else {
             return ["error": "screen recording permission is required"]
         }
@@ -7474,7 +7474,7 @@ case ("GET", "/agent/messages"):
 
     // MARK: - 出声标签中心（v0.8.91 件 6）
 
-    private static func audioTabs() -> (tabs: [Tab], audible: [Int], target: Int?) {
+    static func audioTabs() -> (tabs: [Tab], audible: [Int], target: Int?) {
         guard let manager = TabSessionCoordinator.shared.activeTabManager else { return ([], [], nil) }
         let tabs = manager.tabs
         let rows = tabs.map {
@@ -7488,7 +7488,7 @@ case ("GET", "/agent/messages"):
                 AudioTabCenterCore.mediaTarget(rows).flatMap { indexOf($0.id) })
     }
 
-    private static func mediaAudio() -> [String: Any] {
+    static func mediaAudio() -> [String: Any] {
         let (tabs, audible, target) = audioTabs()
         var result: [String: Any] = [
             "count": audible.count,
@@ -7498,7 +7498,7 @@ case ("GET", "/agent/messages"):
         return result
     }
 
-    private static func mediaPause(body: [String: Any]) -> [String: Any] {
+    static func mediaPause(body: [String: Any]) -> [String: Any] {
         let (tabs, audible, target) = audioTabs()
         let targets: [Int]
         if body["all"] as? Bool == true {
@@ -7517,7 +7517,7 @@ case ("GET", "/agent/messages"):
     // MARK: - 右键菜单条目（v0.8.91 件 5）
 
     /// 右键菜单会给某个目标出哪些条目——与真实菜单同一个模型（条目 id + 当前语言文案）。
-    private static func contextMenuEntries(_ query: [String: String]) -> [String: Any] {
+    static func contextMenuEntries(_ query: [String: String]) -> [String: Any] {
         let info = PageContextMenuModel.Info(imageUrl: Self.string(query, "imageUrl") ?? "",
                                              linkUrl: Self.string(query, "linkUrl") ?? "",
                                              selection: Self.string(query, "selection") ?? "")
@@ -7529,22 +7529,22 @@ case ("GET", "/agent/messages"):
 
     // MARK: - 贴图（v0.8.91 件 2）
 
-    private static func pinID(_ body: [String: Any]) -> UUID? {
+    static func pinID(_ body: [String: Any]) -> UUID? {
         UUID(uuidString: Self.string(body, "id") ?? "")
     }
 
-    private static func point(_ body: [String: Any], x keyX: String, y keyY: String) -> CGPoint? {
+    static func point(_ body: [String: Any], x keyX: String, y keyY: String) -> CGPoint? {
         guard let x = body[keyX] as? NSNumber, let y = body[keyY] as? NSNumber else { return nil }
         return CGPoint(x: x.doubleValue, y: y.doubleValue)
     }
 
-    private static func pinFound(_ id: UUID) -> Bool {
+    static func pinFound(_ id: UUID) -> Bool {
         PinStore.shared.pins.contains { $0.id == id }
     }
 
     /// 贴图的创建 / 修改 / 关闭。create：给了 path 就贴文件，否则贴剪贴板里的图片。
     /// update 的 rotation 是相对角度（+90 = 顺时针转一格）。
-    private static func pinsCommand(body: [String: Any]) -> [String: Any] {
+    static func pinsCommand(body: [String: Any]) -> [String: Any] {
         let store = PinStore.shared
         switch Self.string(body, "action") ?? "" {
         case "create":
@@ -7589,7 +7589,7 @@ case ("GET", "/agent/messages"):
         }
     }
 
-    private static func pinOCR(body: [String: Any]) async -> [String: Any] {
+    static func pinOCR(body: [String: Any]) async -> [String: Any] {
         guard let id = pinID(body), pinFound(id) else { return ["error": "id of an existing pin is required"] }
         do {
             return ["ok": true, "text": try await PinStore.shared.ocr(id)]
@@ -7599,7 +7599,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 某个全局屏幕坐标处的像素颜色（"RRGGBB"）；点不在图上 → color 为空。
-    private static func pinColor(body: [String: Any]) -> [String: Any] {
+    static func pinColor(body: [String: Any]) -> [String: Any] {
         guard let id = pinID(body), pinFound(id) else { return ["error": "id of an existing pin is required"] }
         guard let at = point(body, x: "x", y: "y") else { return ["error": "x and y are required (global screen coordinates, origin bottom-left)"] }
         var result: [String: Any] = ["ok": true]
@@ -7609,7 +7609,7 @@ case ("GET", "/agent/messages"):
 
     // MARK: - GIF 录制（v0.8.91 件 4）
 
-    private static func gifDirectory(_ body: [String: Any]) -> URL {
+    static func gifDirectory(_ body: [String: Any]) -> URL {
         let custom = Self.string(body, "dir") ?? ""
         return custom.isEmpty
             ? StorageRoot.requiredDownloadsDirectory
@@ -7618,7 +7618,7 @@ case ("GET", "/agent/messages"):
 
     /// 录制目标：解析收口在 `GIFRecorder.resolveTarget`（Agent 工具 `recordGIF` 同一份）；
     /// 这里只把请求体拆成参数、把错误转成 `error` 文案。
-    private static func gifTarget(_ body: [String: Any]) async -> (target: GIFRecorder.Target?, error: String?) {
+    static func gifTarget(_ body: [String: Any]) async -> (target: GIFRecorder.Target?, error: String?) {
         var region: CGRect?
         if let rect = body["region"] as? [String: Any],
            let x = rect["x"] as? NSNumber, let y = rect["y"] as? NSNumber,
@@ -7639,14 +7639,14 @@ case ("GET", "/agent/messages"):
         }
     }
 
-    private static func gifJSON(_ output: GIFRecorder.Output) -> [String: Any] {
+    static func gifJSON(_ output: GIFRecorder.Output) -> [String: Any] {
         let attributes = try? FileManager.default.attributesOfItem(atPath: output.url.path)
         let bytes = (attributes?[.size] as? NSNumber)?.int64Value ?? 0
         return ["path": output.url.path, "frames": output.frames, "width": output.width,
                 "height": output.height, "bytes": bytes, "ffmpeg": output.usedFFmpeg]
     }
 
-    private static func gifStart(_ body: [String: Any]) async -> [String: Any] {
+    static func gifStart(_ body: [String: Any]) async -> [String: Any] {
         guard WindowCapture.hasPermission else { return ["error": "screen recording permission is required"] }
         guard !GIFRecorder.shared.isRecording, !GIFRecordingSession.isActive else {
             return ["error": "a recording is already in progress"]
@@ -7663,7 +7663,7 @@ case ("GET", "/agent/messages"):
         }
     }
 
-    private static func gifStop() async -> [String: Any] {
+    static func gifStop() async -> [String: Any] {
         do {
             var result = gifJSON(try await GIFRecorder.shared.stop())
             result["ok"] = true
@@ -7673,12 +7673,12 @@ case ("GET", "/agent/messages"):
         }
     }
 
-    private static func gifCancel() async -> [String: Any] {
+    static func gifCancel() async -> [String: Any] {
         await GIFRecorder.shared.cancel()
         return ["ok": true]
     }
 
-    private static func gifStatus() -> [String: Any] {
+    static func gifStatus() -> [String: Any] {
         let startedAt = GIFRecorder.shared.startedAt
         return ["recording": GIFRecorder.shared.isRecording,
                 "frames": GIFRecorder.shared.frameCount,
@@ -7688,7 +7688,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 一步到位：开始 → 等 `duration` 秒 → 停止并编码。
-    private static func gifRecord(body: [String: Any]) async -> [String: Any] {
+    static func gifRecord(body: [String: Any]) async -> [String: Any] {
         let started = await gifStart(body)
         guard started["ok"] as? Bool == true else { return started }
         let requested = (body["duration"] as? NSNumber)?.doubleValue ?? 3
@@ -7700,13 +7700,13 @@ case ("GET", "/agent/messages"):
     // MARK: - 素材互通（v0.8.91 件 10）
 
     /// 当前会话的白板——与 `POST /whiteboard` 同一解析（显式 conversationId，否则投递目标）。
-    private static func handoffBoard(_ body: [String: Any]) -> WhiteboardSpec {
+    static func handoffBoard(_ body: [String: Any]) -> WhiteboardSpec {
         WhiteboardStore.shared.board(
             for: Self.string(body, "conversationId")
                 ?? AgentScheduler.shared.deliveryTarget?.conversationId?.uuidString)
     }
 
-    private static func handoffDirectory(_ body: [String: Any]) -> URL? {
+    static func handoffDirectory(_ body: [String: Any]) -> URL? {
         Self.string(body, "dir").flatMap {
             $0.isEmpty ? nil : URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath, isDirectory: true)
         }
@@ -7714,7 +7714,7 @@ case ("GET", "/agent/messages"):
 
     /// 白板导出：面板"去向"菜单与 VideoPro 用的就是这一批文件。
     /// 素材互通的错误回执：失败类型给稳定英文码（`message` 另带本地化文案）。
-    private static func handoffError(_ error: any Error) -> [String: Any] {
+    static func handoffError(_ error: any Error) -> [String: Any] {
         guard let failure = error as? CreativeHandoffActions.Failure else {
             return ["error": error.localizedDescription]
         }
@@ -7723,7 +7723,7 @@ case ("GET", "/agent/messages"):
         return reply
     }
 
-    private static func whiteboardExport(body: [String: Any]) async -> [String: Any] {
+    static func whiteboardExport(body: [String: Any]) async -> [String: Any] {
         let format = (Self.string(body, "format") ?? "png").lowercased()
         let board = handoffBoard(body)
         if format == "pptx" {
@@ -7762,7 +7762,7 @@ case ("GET", "/agent/messages"):
         }
     }
 
-    private static func creativeHandoff(body: [String: Any]) async -> [String: Any] {
+    static func creativeHandoff(body: [String: Any]) async -> [String: Any] {
         guard let destination = CreativeHandoff.Destination(rawValue: Self.string(body, "destination") ?? "") else {
             return ["error": "destination must be imagePro | whiteboard | videoPro | pin | phone"]
         }
@@ -7786,7 +7786,7 @@ case ("GET", "/agent/messages"):
         }
     }
 
-    private static func handoffAsset(_ body: [String: Any]) throws -> CreativeHandoffActions.Asset {
+    static func handoffAsset(_ body: [String: Any]) throws -> CreativeHandoffActions.Asset {
         if let raw = Self.string(body, "path"), !raw.isEmpty {
             let url = URL(fileURLWithPath: (raw as NSString).expandingTildeInPath)
             return CreativeHandoffActions.Asset(title: Self.string(body, "title") ?? url.lastPathComponent,
@@ -7800,7 +7800,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 贴图的去向——与贴图右键菜单同一条路（CreativeHandoffActions.send）。
-    private static func pinHandoff(body: [String: Any]) async -> [String: Any] {
+    static func pinHandoff(body: [String: Any]) async -> [String: Any] {
         guard let id = pinID(body), pinFound(id) else { return ["error": "id of an existing pin is required"] }
         guard let destination = CreativeHandoff.Destination(rawValue: Self.string(body, "destination") ?? ""),
               destination != .saveAs else {
@@ -7816,7 +7816,7 @@ case ("GET", "/agent/messages"):
         }
     }
 
-    private static func handoffJSON(_ receipt: CreativeHandoffActions.Receipt) -> [String: Any] {
+    static func handoffJSON(_ receipt: CreativeHandoffActions.Receipt) -> [String: Any] {
         var out: [String: Any] = ["ok": true]
         if !receipt.message.isEmpty { out["message"] = receipt.message }
         if let session = receipt.imageSessionID { out["imageSession"] = session }
@@ -7833,7 +7833,7 @@ case ("GET", "/agent/messages"):
     /// 启动讲解视频：请求体 = Agent 工具 `makeExplainer` 的参数（storyboard / title /
     /// preset / language / length / canvas），画面取 `index` 指定（默认选中）标签页。
     /// `wait: true` 等到终态再回（E2E 用）；默认立刻回 id。
-    private static func explainerStart(body: [String: Any]) async -> [String: Any] {
+    static func explainerStart(body: [String: Any]) async -> [String: Any] {
         let tab = shared.resolveIndex(Self.index(body))
         switch ExplainerComposer.request(from: body, webView: tab?.browser.webView, conversationID: nil) {
         case .failure(let message):
@@ -7854,7 +7854,7 @@ case ("GET", "/agent/messages"):
         }
     }
 
-    private static func explainerWait(id: UUID, timeout: TimeInterval = 240) async -> [String: Any] {
+    static func explainerWait(id: UUID, timeout: TimeInterval = 240) async -> [String: Any] {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             if let status = ExplainerComposer.shared.status(id: id),
@@ -7866,7 +7866,7 @@ case ("GET", "/agent/messages"):
         return ["error": "timeout waiting for explainer \(id.uuidString)", "id": id.uuidString]
     }
 
-    private static func explainerStatus(id: String?) -> [String: Any] {
+    static func explainerStatus(id: String?) -> [String: Any] {
         guard let id, !id.isEmpty else { return ["jobs": ExplainerComposer.shared.list(limit: 20)] }
         guard let uuid = UUID(uuidString: id), let status = ExplainerComposer.shared.status(id: uuid) else {
             return ["error": "no explainer job with id \(id)"]
@@ -7874,13 +7874,13 @@ case ("GET", "/agent/messages"):
         return status
     }
 
-    private static func explainerCancel(id: String) -> [String: Any] {
+    static func explainerCancel(id: String) -> [String: Any] {
         guard let uuid = UUID(uuidString: id) else { return ["error": "bad id"] }
         ExplainerComposer.shared.cancel(uuid)
         return ["ok": true]
     }
 
-    private static func explainerOpen(id: String) -> [String: Any] {
+    static func explainerOpen(id: String) -> [String: Any] {
         guard let uuid = UUID(uuidString: id) else { return ["error": "bad id"] }
         guard ExplainerComposer.shared.openInVideoPro(id: uuid) else {
             return ["error": "no finished explainer job with id \(id)"]
@@ -7893,7 +7893,7 @@ case ("GET", "/agent/messages"):
     /// Viewport snapshot of any tab (default selected). `inline` returns the
     /// PNG base64-encoded in the response (MCP resources read it directly);
     /// otherwise the PNG lands in AutomationOutput.directory (home; hermetic instances keep it under the data dir).
-    private static func screenshot(index: Int?, inline: Bool) async throws -> [String: Any] {
+    static func screenshot(index: Int?, inline: Bool) async throws -> [String: Any] {
         guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
         let image: NSImage? = await withCheckedContinuation { continuation in
             tab.browser.webView.takeSnapshot(with: nil) { image, _ in
@@ -7926,7 +7926,7 @@ case ("GET", "/agent/messages"):
     /// the browser window, or SwiftUI re-laying-out a web view WebKit
     /// reparented into its fullscreen window) is visible without screen
     /// capture.
-    private static func geometry(index: Int?) throws -> [String: Any] {
+    static func geometry(index: Int?) throws -> [String: Any] {
         guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
         let webView = tab.browser.webView
 
@@ -7992,7 +7992,7 @@ case ("GET", "/agent/messages"):
     /// 调试面板的自动化入口：`/devtools/eval` 走控制台的 REPL 路径（执行 + 把
     /// 输入与结果写进日志），`/devtools/inspect` 用内置元素拾取器把某个选择器
     /// 的结果填进 Element 页签（无需真的点页面），`GET /devtools` 给出面板状态。
-    private static func devToolsEval(js: String, index: Int?) async throws -> [String: Any] {
+    static func devToolsEval(js: String, index: Int?) async throws -> [String: Any] {
         guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
         guard let store = AppState.live?.devToolsStore else { return ["error": "app state not ready"] }
         guard !js.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -8007,7 +8007,7 @@ case ("GET", "/agent/messages"):
         ]
     }
 
-    private static func devToolsInspect(selector: String, index: Int?) async throws -> [String: Any] {
+    static func devToolsInspect(selector: String, index: Int?) async throws -> [String: Any] {
         guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
         guard let store = AppState.live?.devToolsStore else { return ["error": "app state not ready"] }
         let trimmed = selector.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -8047,7 +8047,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 改元素的内联样式 / 属性（值为空串 = 删除）。等价于 Element 页签里的编辑。
-    private static func devToolsEdit(
+    static func devToolsEdit(
         selector: String,
         style: [String: String],
         attributes: [String: String],
@@ -8072,7 +8072,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 当前标签页数据存储里的 Cookie 与 Web 存储（Application 页签的数据源）。
-    private static func devToolsApplication(index: Int?) async throws -> [String: Any] {
+    static func devToolsApplication(index: Int?) async throws -> [String: Any] {
         guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
         guard let store = AppState.live?.devToolsStore else { return ["error": "app state not ready"] }
         let webView = tab.browser.webView
@@ -8125,7 +8125,7 @@ case ("GET", "/agent/messages"):
     /// 写一条存储项（`kind` = localStorage / sessionStorage / extension）；
     /// `ext` 为插件 UUID（插件存储走 `WebExtensionStore`，不是文件）。
     /// 空 value 允许（Chrome 里也有空值键），key 必须给。
-    private static func devToolsSetStorage(kind: String, key: String, value: String, extID: String?, domain: String?, index: Int?) async throws -> [String: Any] {
+    static func devToolsSetStorage(kind: String, key: String, value: String, extID: String?, domain: String?, index: Int?) async throws -> [String: Any] {
         guard !key.isEmpty else { return ["error": "key required"] }
         switch kind {
         case "cookie":
@@ -8163,7 +8163,7 @@ case ("GET", "/agent/messages"):
 
     /// 删除一条存储项（`kind` = cookie / localStorage / sessionStorage /
     /// extension / indexedDB / cache / serviceWorker）。
-    private static func devToolsDeleteStorage(kind: String, key: String?, extID: String?, index: Int?) async throws -> [String: Any] {
+    static func devToolsDeleteStorage(kind: String, key: String?, extID: String?, index: Int?) async throws -> [String: Any] {
         guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
         guard let store = AppState.live?.devToolsStore else { return ["error": "app state not ready"] }
         let webView = tab.browser.webView
@@ -8215,7 +8215,7 @@ case ("GET", "/agent/messages"):
     /// 展开一个控制台对象句柄（一层）：面板里点 chip 走的是同一条路径。
     /// 句柄由页面侧分配（`console-intercept.js` 的 `parts[].ref`），面板的
     /// 消息行文本里就能看到预览。
-    private static func devToolsConsoleRef(ref: String, index: Int?) async throws -> [String: Any] {
+    static func devToolsConsoleRef(ref: String, index: Int?) async throws -> [String: Any] {
         guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
         guard let store = AppState.live?.devToolsStore else { return ["error": "app state not ready"] }
         guard !ref.isEmpty else { return ["error": "ref required"] }
@@ -8232,7 +8232,7 @@ case ("GET", "/agent/messages"):
 
     /// Element 页签的 DOM 树（一层）：面板懒展开用的就是这条路径。
     /// `path` 是 nth-child 链（省略 = `<html>`）。
-    private static func devToolsTree(path: String, index: Int?) async throws -> [String: Any] {
+    static func devToolsTree(path: String, index: Int?) async throws -> [String: Any] {
         guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
         guard let store = AppState.live?.devToolsStore else { return ["error": "app state not ready"] }
         guard let node = await store.loadTreeChildren(path: path, in: tab.browser.webView) else {
@@ -8262,7 +8262,7 @@ case ("GET", "/agent/messages"):
 
     /// 重放一条已记录的请求（面板详情里的 ↻ 按钮走同一条路径）：在页面里用
     /// 同样的方法/头/体再发一次，结果与异常都写进控制台。
-    private static func devToolsReplay(url: String, index: Int?) async throws -> [String: Any] {
+    static func devToolsReplay(url: String, index: Int?) async throws -> [String: Any] {
         guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
         guard let store = AppState.live?.devToolsStore else { return ["error": "app state not ready"] }
         guard !url.isEmpty else { return ["error": "empty url"] }
@@ -8280,7 +8280,7 @@ case ("GET", "/agent/messages"):
 
     /// 取一个页面资源并落盘（面板里是内联预览，这里是它的可脚本化版本）：
     /// 走页面自己的 fetch（带 cookie），因此同源资源一定能拿到；跨域看 CORS。
-    private static func devToolsPreview(url: String, index: Int?) async throws -> [String: Any] {
+    static func devToolsPreview(url: String, index: Int?) async throws -> [String: Any] {
         guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
         guard let store = AppState.live?.devToolsStore else { return ["error": "app state not ready"] }
         guard !url.isEmpty else { return ["error": "empty url"] }
@@ -8311,7 +8311,7 @@ case ("GET", "/agent/messages"):
 
     /// 长连接摘要（拆成独立函数：整个字面量塞进 `devToolsState` 的字典里会让
     /// 类型检查超时——实测 "unable to type-check this expression in reasonable time"）。
-    private static func streamSummaries(_ requests: [NetworkRequest]) -> [[String: Any]] {
+    static func streamSummaries(_ requests: [NetworkRequest]) -> [[String: Any]] {
         requests
             .filter { $0.streaming || !$0.frames.isEmpty }
             .suffix(5)
@@ -8331,7 +8331,7 @@ case ("GET", "/agent/messages"):
             }
     }
 
-    private static func devToolsState() -> [String: Any] {
+    static func devToolsState() -> [String: Any] {
         guard let store = AppState.live?.devToolsStore else { return ["error": "app state not ready"] }
         // 计数与列表都按**当前作用域**给（面板看到的就是这里的数），另外附
         // 全量计数 `totals`，便于断言"过滤真的生效了"。
@@ -8387,7 +8387,7 @@ case ("GET", "/agent/messages"):
     /// 视频广告规则的解析状态：目录、远程源、每站来源（builtin/local/remote）、
     /// 最近错误。配合 `POST /rules/refresh`（本地重读 + 远程拉取）让整套"规则
     /// 热插拔"链路可被脚本化验证。
-    private static func videoAdRules() -> [String: Any] {
+    static func videoAdRules() -> [String: Any] {
         let store = VideoAdRulesStore.shared
         var perSite: [String: String] = [:]
         for site in VideoSite.allCases {
@@ -8408,7 +8408,7 @@ case ("GET", "/agent/messages"):
         ]
     }
 
-    private static func history(count: Int) throws -> [String: Any] {
+    static func history(count: Int) throws -> [String: Any] {
         // Fresh instance = read-only view of the persisted state; no shared
         // mutable state with the UI's own store instance. Entries are stored
         // newest-first (addEntry inserts at 0) — prefix is the most recent.
@@ -8422,7 +8422,7 @@ case ("GET", "/agent/messages"):
 
     /// 死链清理（向导"Remove Selected"的桥等价）：逐条 find → remove（走
     /// 既有删除路径：墓碑 + 落盘 + 同步），返回删掉的与没找到的。
-    private static func bookmarkHealthCleanup(urls: [String]) throws -> [String: Any] {
+    static func bookmarkHealthCleanup(urls: [String]) throws -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         guard !urls.isEmpty else { return ["error": "missing urls"] }
         var removed: [String] = []
@@ -8439,7 +8439,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 历史按域名聚合（面板"站点分组"的桥等价；同一纯逻辑 HistoryGrouping）。
-    private static func historyGrouped() throws -> [String: Any] {
+    static func historyGrouped() throws -> [String: Any] {
         let historyStore = HistoryStore()
         historyStore.applyScope(profileID: ProfileStore.shared.activeProfileID)
         let groups = HistoryGrouping.byDomain(historyStore.entries).map { group -> [String: Any] in
@@ -8454,7 +8454,7 @@ case ("GET", "/agent/messages"):
 
     // MARK: - History content index (v0.8.0)
 
-    private static func settingsSearch(query: String, limit: Int) -> [String: Any] {
+    static func settingsSearch(query: String, limit: Int) -> [String: Any] {
         let all = SettingsSearch.search(query)
         let capped = all.prefix(max(1, min(limit, 100)))
         let hits: [[String: Any]] = capped.map { hit in
@@ -8472,7 +8472,7 @@ case ("GET", "/agent/messages"):
     /// Bridge entry for the research assistant: runs the SAME `researchSources`
     /// tool a chat turn would call, against the active window's surface, and
     /// returns its citation block. Read-only, no model call.
-    private static func researchSources(query: String, limit: Int,
+    static func researchSources(query: String, limit: Int,
                                         scope: String) async -> [String: Any] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return ["error": "missing q"] }
@@ -8498,7 +8498,7 @@ case ("GET", "/agent/messages"):
 
     /// 文档研究工作台桥入口：与 `researchDocuments` 工具同一实现（本地取文 +
     /// 分段检索），纯只读、不调用模型。
-    private static func documentsResearch(query: String, folder: String?,
+    static func documentsResearch(query: String, folder: String?,
                                           limit: Int) -> [String: Any] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return ["error": "missing q"] }
@@ -8517,7 +8517,7 @@ case ("GET", "/agent/messages"):
                 "result": result.report]
     }
 
-    private static func historyContentSearch(query: String, limit: Int) throws -> [String: Any] {
+    static func historyContentSearch(query: String, limit: Int) throws -> [String: Any] {
         let hits = HistoryContentStore.shared.search(query: query,
                                                      limit: max(1, min(limit, 50)))
         return ["query": query,
@@ -8530,22 +8530,22 @@ case ("GET", "/agent/messages"):
                 }]
     }
 
-    private static func historyContentStats() throws -> [String: Any] {
+    static func historyContentStats() throws -> [String: Any] {
         ["enabled": HistoryContentStore.shared.isEnabled,
          "count": HistoryContentStore.shared.count]
     }
 
-    private static func historyContentSetEnabled(_ enabled: Bool) throws -> [String: Any] {
+    static func historyContentSetEnabled(_ enabled: Bool) throws -> [String: Any] {
         HistoryContentStore.shared.setEnabled(enabled)
         return try historyContentStats()
     }
 
-    private static func historyContentClear() throws -> [String: Any] {
+    static func historyContentClear() throws -> [String: Any] {
         HistoryContentStore.shared.clear()
         return try historyContentStats()
     }
 
-    private static func whatsNewState() throws -> [String: Any] {
+    static func whatsNewState() throws -> [String: Any] {
         let store = WhatsNewStore.shared
         return ["version": store.versionName,
                 "buildKey": store.currentKey,
@@ -8553,7 +8553,7 @@ case ("GET", "/agent/messages"):
                 "presented": store.isPresented]
     }
 
-    private static func bookmarks(tree: Bool = false) throws -> [String: Any] {
+    static func bookmarks(tree: Bool = false) throws -> [String: Any] {
         // 读 **live 窗口 store**（与 add/remove 同源）——0.3.5 的"新实例按活跃
         // 人物开桶"在现代多档案架构下读到的是活跃档案的空桶，桥返回的书签
         // 永远是空的（0.7.1 走查实测：live 7 条 / GET 0 条）。
@@ -8581,7 +8581,7 @@ case ("GET", "/agent/messages"):
 
     /// 书签库内重复扫描（v0.9.5）：只读预览，与面板 sheet 共用
     /// `BookmarkDedupeCore.plan`。`crossFolder=1` 时同 URL 跨文件夹也归一组。
-    private static func bookmarkDuplicates(crossFolder: Bool) throws -> [String: Any] {
+    static func bookmarkDuplicates(crossFolder: Bool) throws -> [String: Any] {
         guard let store = AppState.live?.bookmarkStore else {
             return ["error": "app state not ready"]
         }
@@ -8609,7 +8609,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 执行（或仅预览）书签去重合并。apply=false 返回与扫描端点相同的计划。
-    private static func applyBookmarkDedupe(apply: Bool, crossFolder: Bool) throws -> [String: Any] {
+    static func applyBookmarkDedupe(apply: Bool, crossFolder: Bool) throws -> [String: Any] {
         guard let store = AppState.live?.bookmarkStore else {
             return ["error": "app state not ready"]
         }
@@ -8620,7 +8620,7 @@ case ("GET", "/agent/messages"):
                 "canUndo": store.canUndoDedupe]
     }
 
-    private static func undoBookmarkDedupe() throws -> [String: Any] {
+    static func undoBookmarkDedupe() throws -> [String: Any] {
         guard let store = AppState.live?.bookmarkStore else {
             return ["error": "app state not ready"]
         }
@@ -8629,7 +8629,7 @@ case ("GET", "/agent/messages"):
 
     // MARK: - PDF 表单控件（v0.9.6 件 7-2）
 
-    private static func pdfFormFields(_ model: PDFWorkbenchModel) -> [[String: Any]] {
+    static func pdfFormFields(_ model: PDFWorkbenchModel) -> [[String: Any]] {
         model.formFields().map { field in
             [
                 "name": field.name,
@@ -8642,7 +8642,7 @@ case ("GET", "/agent/messages"):
         }
     }
 
-    private static func pdfFormState() -> [String: Any] {
+    static func pdfFormState() -> [String: Any] {
         guard let model = PDFWorkbenchRegistry.shared.model else {
             return ["error": "no PDF workbench is open"]
         }
@@ -8654,7 +8654,7 @@ case ("GET", "/agent/messages"):
         ]
     }
 
-    private static func pdfFormSet(_ body: [String: Any]) -> [String: Any] {
+    static func pdfFormSet(_ body: [String: Any]) -> [String: Any] {
         guard let model = PDFWorkbenchRegistry.shared.model else {
             return ["error": "no PDF workbench is open"]
         }
@@ -8713,7 +8713,7 @@ case ("GET", "/agent/messages"):
 
     // MARK: - 表单预览/应用/撤销（v0.9.5 件 3-1）
 
-    private static func formSuggestions(_ raw: [[String: Any]]) -> [FormFillPreviewCore.Suggestion] {
+    static func formSuggestions(_ raw: [[String: Any]]) -> [FormFillPreviewCore.Suggestion] {
         raw.compactMap { item in
             let hint = (item["selector"] as? String)
                 ?? (item["label"] as? String)
@@ -8727,7 +8727,7 @@ case ("GET", "/agent/messages"):
         }
     }
 
-    private static func formsDraftJSON(_ draft: FormFillPreviewCore.Draft) -> [String: Any] {
+    static func formsDraftJSON(_ draft: FormFillPreviewCore.Draft) -> [String: Any] {
         let fields: [[String: Any]] = draft.rows.map { row in
             var field: [String: Any] = [
                 "id": row.field.id,
@@ -8761,7 +8761,7 @@ case ("GET", "/agent/messages"):
         ]
     }
 
-    private static func formsDraft() -> [String: Any] {
+    static func formsDraft() -> [String: Any] {
         guard let draft = FormFillPreviewStore.shared.draft else {
             return ["draft": NSNull()]
         }
@@ -8770,7 +8770,7 @@ case ("GET", "/agent/messages"):
         return ["draft": payload]
     }
 
-    private static func formsPreview(index: Int?,
+    static func formsPreview(index: Int?,
                                      suggestions: [FormFillPreviewCore.Suggestion]) async -> [String: Any] {
         guard let tab = Self.shared.resolveIndex(index) else {
             return ["error": "no such tab"]
@@ -8788,7 +8788,7 @@ case ("GET", "/agent/messages"):
         return payload
     }
 
-    private static func formsApply(_ body: [String: Any]) async -> [String: Any] {
+    static func formsApply(_ body: [String: Any]) async -> [String: Any] {
         let address = Self.string(body, "draftID") ?? Self.addressOf(draft: FormFillPreviewStore.shared.draft)
         if let address, let id = UUID(uuidString: address) {
             if FormFillPreviewStore.shared.draft?.id != id {
@@ -8820,7 +8820,7 @@ case ("GET", "/agent/messages"):
         ]
     }
 
-    private static func formsUndo(_ body: [String: Any]) async -> [String: Any] {
+    static func formsUndo(_ body: [String: Any]) async -> [String: Any] {
         if let address = Self.string(body, "draftID"), let id = UUID(uuidString: address),
            FormFillPreviewStore.shared.draft?.id != id {
             return ["error": "draftID does not match the current draft"]
@@ -8830,7 +8830,7 @@ case ("GET", "/agent/messages"):
                 "message": outcome.message]
     }
 
-    private static func addressOf(draft: FormFillPreviewCore.Draft?) -> String? {
+    static func addressOf(draft: FormFillPreviewCore.Draft?) -> String? {
         draft?.id.uuidString
     }
 
@@ -8839,7 +8839,7 @@ case ("GET", "/agent/messages"):
     /// friends are testable without UI interaction. NOTE: delivery follows
     /// the key-window rule — the app must be active, or commands are dropped
     /// by design (multi-window correctness).
-    private static func sendCommand(name: String, index: Int?) throws -> [String: Any] {
+    static func sendCommand(name: String, index: Int?) throws -> [String: Any] {
         let command: BrowserCommand
         switch name {
         case "newWindow": command = .newWindow
@@ -8901,7 +8901,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 按站点聚合的下载记录（v0.8.79）：与设置页「下载记录」小节同源（`DownloadHistory`）。
-    private static func downloadHistoryReport() -> [String: Any] {
+    static func downloadHistoryReport() -> [String: Any] {
         let history = DownloadHistory.derive(from: BatchMediaExportStore.shared.batches)
         return [
             "ok": true,
@@ -8931,7 +8931,7 @@ case ("GET", "/agent/messages"):
         ]
     }
 
-    private static func downloads() throws -> [String: Any] {
+    static func downloads() throws -> [String: Any] {
         guard let store = DownloadStore.live else { return ["error": "store not ready"] }
         let items = store.downloads.map { item -> [String: Any] in
             [
@@ -8962,7 +8962,7 @@ case ("GET", "/agent/messages"):
 
     /// Drives the pause→resume path so external tests can reproduce the
     /// instant-resume race (resume pressed before the checkpoint data lands).
-    private static func pauseDownload(_ id: String?) throws -> [String: Any] {
+    static func pauseDownload(_ id: String?) throws -> [String: Any] {
         guard let store = DownloadStore.live else { return ["error": "store not ready"] }
         guard let uuid = id.flatMap(UUID.init(uuidString:)) ?? store.downloads.first(where: { $0.state == .inProgress })?.id else {
             return ["error": "no such download"]
@@ -8971,7 +8971,7 @@ case ("GET", "/agent/messages"):
         return ["ok": true, "id": uuid.uuidString, "paused": true]
     }
 
-    private static func resumeDownload(_ id: String?) throws -> [String: Any] {
+    static func resumeDownload(_ id: String?) throws -> [String: Any] {
         guard let store = DownloadStore.live else { return ["error": "store not ready"] }
         guard let uuid = id.flatMap(UUID.init(uuidString:)) ?? store.downloads.first(where: { $0.isPaused })?.id else {
             return ["error": "no paused download"]
@@ -8980,11 +8980,11 @@ case ("GET", "/agent/messages"):
         return ["ok": true, "id": uuid.uuidString, "paused": false]
     }
 
-    private static func scheduledDownloads() throws -> [String: Any] {
+    static func scheduledDownloads() throws -> [String: Any] {
         ["items": DownloadScheduler.shared.items.map(scheduledDict)]
     }
 
-    private static func scheduleDownload(body: [String: Any]) throws -> [String: Any] {
+    static func scheduleDownload(body: [String: Any]) throws -> [String: Any] {
         guard let raw = Self.string(body, "url"),
               let url = URL(string: raw),
               let scheme = url.scheme?.lowercased(),
@@ -9009,7 +9009,7 @@ case ("GET", "/agent/messages"):
         return ["ok": true, "item": scheduledDict(item)]
     }
 
-    private static func cancelScheduledDownload(id: String) throws -> [String: Any] {
+    static func cancelScheduledDownload(id: String) throws -> [String: Any] {
         guard let uuid = UUID(uuidString: id),
               DownloadScheduler.shared.items.contains(where: { $0.id == uuid }) else {
             return ["error": "no such scheduled download"]
@@ -9018,7 +9018,7 @@ case ("GET", "/agent/messages"):
         return ["ok": true]
     }
 
-    private static func scheduledDict(_ item: ScheduledDownload) -> [String: Any] {
+    static func scheduledDict(_ item: ScheduledDownload) -> [String: Any] {
         ["id": item.id.uuidString,
          "url": item.url,
          "filename": item.filename,
@@ -9029,7 +9029,7 @@ case ("GET", "/agent/messages"):
     /// tests (middle click, keyboard) go through here.
     /// 表单编辑 journal 在 agentToolWorld（dom-tools 注入的世界）；不能用
     /// /execute 的 main world 读。与 BrowserToolProvider.callAsync 同 world。
-    private static func pageUndoEdit(index: Int?, steps: Int) async -> [String: Any] {
+    static func pageUndoEdit(index: Int?, steps: Int) async -> [String: Any] {
         guard let tab = Self.shared.resolveIndex(index) else {
             return ["error": "no such tab"]
         }
@@ -9046,7 +9046,7 @@ case ("GET", "/agent/messages"):
         }
     }
 
-    private static func execute(_ js: String, index: Int?,
+    static func execute(_ js: String, index: Int?,
                                 world: String = "main") async throws -> [String: Any] {
         guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
         // 按站点禁用 JavaScript（v0.8.95 件 6）：与 Agent 的 executeJS 同一口径——
@@ -9098,7 +9098,7 @@ case ("GET", "/agent/messages"):
 
     /// Opens/closes app-shell panels so external drivers can screenshot
     /// SwiftUI chrome that /screenshot (webview-only) cannot see.
-    private static func panel(name: String, show: Bool?, tab: String? = nil) throws -> [String: Any] {
+    static func panel(name: String, show: Bool?, tab: String? = nil) throws -> [String: Any] {
         // 调试面板：`{"name":"devtools","tab":"network"}` —— 切页签并让面板可见，
         // 便于对真实窗口截图（`Table` 在进程内快照里渲染不出行）。
         if name == "devtools" {
@@ -9129,7 +9129,7 @@ case ("GET", "/agent/messages"):
     /// Renders an open panel's content view to PNG **in-process** via
     /// `dataWithPDF` — unlike `screencapture -l` this works while the
     /// display is occluded, on another Space, or capture-shielded.
-    private static func panelSnapshot(name: String, tab: String?, width: CGFloat?, height: CGFloat?) async throws -> [String: Any] {
+    static func panelSnapshot(name: String, tab: String?, width: CGFloat?, height: CGFloat?) async throws -> [String: Any] {
         // 调试面板：`?name=devtools&tab=console|network|element` —— 用当场渲染的
         // NSHostingView 拍照。面板不在 popover 里（主窗分栏），走 ImageRenderer 路径，
         // 且需要临时切一下 live store 的 activePanel（渲染完立刻还原）。
@@ -9456,7 +9456,7 @@ case ("GET", "/agent/messages"):
 
     /// Agent"使用统计"页的快照：面板在主窗分栏里（不是 popover），所以同样当场建
     /// NSHostingView 渲染。`w`/`h` 由调用方给——窄面板是最容易挤坏的情况。
-    private static func agentStatsSnapshot(width: CGFloat, height: CGFloat) async throws -> [String: Any] {
+    static func agentStatsSnapshot(width: CGFloat, height: CGFloat) async throws -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         let size = NSSize(width: max(240, width), height: max(320, height))
         let host = NSHostingView(
@@ -9494,7 +9494,7 @@ case ("GET", "/agent/messages"):
 
     /// 工作区面板快照（含「已归档会话」区块）。tabManager 用一次性实例——
     /// 这一页在快照里是纯展示（按钮不点）。
-    private static func workspacesSnapshot(width: CGFloat, height: CGFloat) async throws -> [String: Any] {
+    static func workspacesSnapshot(width: CGFloat, height: CGFloat) async throws -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         let size = NSSize(width: max(360, width), height: max(320, height))
         let host = NSHostingView(
@@ -9529,7 +9529,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 值守周视图快照（v0.8.83 批 4）：离屏宿主直拍，宽/窄两档验收 7 天网格。
-    private static func agentTasksSnapshot(width: CGFloat, height: CGFloat) async throws -> [String: Any] {
+    static func agentTasksSnapshot(width: CGFloat, height: CGFloat) async throws -> [String: Any] {
         guard AppState.live != nil else { return ["error": "app state not ready"] }
         let size = NSSize(width: max(320, width), height: max(400, height))
         let host = NSHostingView(
@@ -9557,7 +9557,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 收件箱页快照（与 agentstats 同款：当场建宿主渲染）。
-    private static func agentInboxSnapshot(width: CGFloat, height: CGFloat) async throws -> [String: Any] {
+    static func agentInboxSnapshot(width: CGFloat, height: CGFloat) async throws -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         let size = NSSize(width: max(240, width), height: max(320, height))
         let host = NSHostingView(
@@ -9586,7 +9586,7 @@ case ("GET", "/agent/messages"):
     /// 渲染调试面板某个页签的快照。面板在主窗的分栏里（不是 popover），所以
     /// 当场建一个 NSHostingView 渲染 `DevToolsPanel`；store 的 activePanel 需要
     /// 临时切换，渲染后立刻还原。
-    private static func devToolsSnapshot(tab: String?) async throws -> [String: Any] {
+    static func devToolsSnapshot(tab: String?) async throws -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         let store = app.devToolsStore
         let original = store.activePanel
@@ -9632,7 +9632,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// Starts a store-owned download from a raw URL (MCP/bridge driven).
-    private static func startDownload(_ url: String) throws -> [String: Any] {
+    static func startDownload(_ url: String) throws -> [String: Any] {
         guard let store = DownloadStore.live else { return ["error": "store not ready"] }
         guard !url.isEmpty, let sourceURL = URL(string: url), sourceURL.scheme != nil else {
             return ["error": "missing or invalid url"]
@@ -9642,7 +9642,7 @@ case ("GET", "/agent/messages"):
         return ["ok": true, "file": filename]
     }
 
-    private static func pendingApproval(window: String? = nil) throws -> [String: Any] {
+    static func pendingApproval(window: String? = nil) throws -> [String: Any] {
         guard let session = resolveSession(window) else {
             return ["error": "no live agent session"]
         }
@@ -9663,13 +9663,13 @@ case ("GET", "/agent/messages"):
 
     /// beforeunload 表单保护的程序化决策入口：GET /beforeunload 查询挂起
     /// 状态，POST /beforeunload/resolve {"leave":true|false} 替用户点击。
-    private static func beforeUnloadState(index: Int?) throws -> [String: Any] {
+    static func beforeUnloadState(index: Int?) throws -> [String: Any] {
         guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
         guard let pending = tab.browser.pendingBeforeUnload else { return ["pending": false] }
         return ["pending": true, "message": pending.message]
     }
 
-    private static func resolveBeforeUnload(index: Int?, leave: Bool) throws -> [String: Any] {
+    static func resolveBeforeUnload(index: Int?, leave: Bool) throws -> [String: Any] {
         guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
         guard let pending = tab.browser.pendingBeforeUnload else { return ["error": "no pending before-unload"] }
         pending.respond(leave: leave)
@@ -9678,7 +9678,7 @@ case ("GET", "/agent/messages"):
 
     /// Native find-in-page: returns whether the query matches and the
     /// total occurrence count (same count JS the FindBar uses).
-    private static func find(query: String, index: Int?, caseSensitive: Bool) async throws -> [String: Any] {
+    static func find(query: String, index: Int?, caseSensitive: Bool) async throws -> [String: Any] {
         guard let tab = shared.resolveIndex(index), !query.isEmpty else {
             return ["error": "no such tab or empty query"]
         }
@@ -9709,7 +9709,7 @@ case ("GET", "/agent/messages"):
     /// window._desireReader() runs in the page).
     /// Cookie 策略状态（v0.9.7 件 ①-1）：桥只读/诊断 + E2E 判据。
     /// WebKit 默认阻止第三方 Cookie，`policy` 只控制第一方/全部。
-    private static func cookiePolicyState() -> [String: Any] {
+    static func cookiePolicyState() -> [String: Any] {
         let store = PrivacyModeStore.shared
         return [
             "ok": true,
@@ -9719,7 +9719,7 @@ case ("GET", "/agent/messages"):
         ]
     }
 
-    private static func readerState(index: Int?) throws -> [String: Any] {        guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
+    static func readerState(index: Int?) throws -> [String: Any] {        guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
         let state = tab.browser
         return [
             "isReadingMode": state.isReadingMode,
@@ -9733,7 +9733,7 @@ case ("GET", "/agent/messages"):
 
     /// Console messages captured by console-intercept.js (all tabs funnel
     /// into the shared DevToolsStore).
-    private static func console(count: Int) throws -> [String: Any] {
+    static func console(count: Int) throws -> [String: Any] {
         let store = AppState.live?.system.devToolsStore
         let rows = (store?.consoleMessages ?? []).suffix(count).map { m -> [String: Any] in
             ["level": m.level.rawValue, "message": m.message]
@@ -9743,11 +9743,11 @@ case ("GET", "/agent/messages"):
 
     // MARK: - Web Apps (App Mode)
 
-    private static func webApps() throws -> [String: Any] {
+    static func webApps() throws -> [String: Any] {
         ["apps": WebAppStore.shared.apps.map(webAppDict)]
     }
 
-    private static func webAppManifest(url rawURL: String) async -> [String: Any] {
+    static func webAppManifest(url rawURL: String) async -> [String: Any] {
         let pageURL: URL
         if !rawURL.isEmpty {
             guard let parsed = URL(string: rawURL),
@@ -9792,7 +9792,7 @@ case ("GET", "/agent/messages"):
         return payload
     }
 
-    private static func installWebAppFromManifest(body: [String: Any]) async -> [String: Any] {
+    static func installWebAppFromManifest(body: [String: Any]) async -> [String: Any] {
         let urlString = Self.string(body, "url") ?? ""
         let pageURL: URL
         if !urlString.isEmpty {
@@ -9840,7 +9840,7 @@ case ("GET", "/agent/messages"):
         ]]
     }
 
-    private static func addWebApp(body: [String: Any]) throws -> [String: Any] {
+    static func addWebApp(body: [String: Any]) throws -> [String: Any] {
         guard let raw = Self.string(body, "url"),
               let url = URL(string: raw),
               let app = WebAppStore.shared.add(
@@ -9858,7 +9858,7 @@ case ("GET", "/agent/messages"):
         return ["ok": true, "app": webAppDict(app)]
     }
 
-    private static func webAppLauncher(body: [String: Any]) async throws -> [String: Any] {
+    static func webAppLauncher(body: [String: Any]) async throws -> [String: Any] {
         guard let raw = Self.string(body, "id"), let id = UUID(uuidString: raw),
               WebAppStore.shared.app(id: id) != nil else {
             return ["error": "no such web app"]
@@ -9878,7 +9878,7 @@ case ("GET", "/agent/messages"):
         }
     }
 
-    private static func openWebApp(id: String) throws -> [String: Any] {
+    static func openWebApp(id: String) throws -> [String: Any] {
         guard let uuid = UUID(uuidString: id),
               WebAppStore.shared.app(id: uuid) != nil else {
             return ["error": "no such web app"]
@@ -9888,7 +9888,7 @@ case ("GET", "/agent/messages"):
         return ["ok": true]
     }
 
-    private static func deleteWebApp(id: String) throws -> [String: Any] {
+    static func deleteWebApp(id: String) throws -> [String: Any] {
         guard let uuid = UUID(uuidString: id),
               let app = WebAppStore.shared.app(id: uuid) else {
             return ["error": "no such web app"]
@@ -9899,7 +9899,7 @@ case ("GET", "/agent/messages"):
         return ["ok": true]
     }
 
-    private static func webAppDict(_ app: WebApp) -> [String: Any] {
+    static func webAppDict(_ app: WebApp) -> [String: Any] {
         var row: [String: Any] = ["id": app.id.uuidString,
                                   "name": app.name,
                                   "url": app.startURL,
@@ -9930,13 +9930,13 @@ case ("GET", "/agent/messages"):
 
     /// 网页应用窗口状态（v0.8.96 件 1）：开着时给 url/title/frame，关着只有 open=false。
     /// RSS 订阅状态（v0.8.96 件 6：备份 E2E 断言用）。
-    private static func feedsState() -> [String: Any] {
+    static func feedsState() -> [String: Any] {
         let store = FeedStore.shared
         return ["feeds": store.feeds.map { ["url": $0.url, "title": $0.title] },
                 "items": store.items.count]
     }
 
-    private static func subscribeFeed(_ body: [String: Any]) -> [String: Any] {
+    static func subscribeFeed(_ body: [String: Any]) -> [String: Any] {
         guard let raw = Self.string(body, "url"), let url = URL(string: raw),
               let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
             return ["error": "url required (http/https)"]
@@ -9948,7 +9948,7 @@ case ("GET", "/agent/messages"):
         return ["ok": true, "feed": ["url": feed.url, "title": feed.title]]
     }
 
-    private static func webAppWindowInfo(id: String) -> [String: Any] {
+    static func webAppWindowInfo(id: String) -> [String: Any] {
         guard let uuid = UUID(uuidString: id) else { return ["error": "bad id"] }
         guard let webView = WebAppWindowRegistry.shared.webView(for: uuid) else {
             return ["open": false]
@@ -9980,7 +9980,7 @@ case ("GET", "/agent/messages"):
 
     /// 在网页应用窗口里跑脚本（v0.8.96 件 1，E2E / 排障用）。脚本是
     /// async function 的**函数体**（要返回值就写 `return`）。
-    private static func webAppEval(id: String, code: String) async -> [String: Any] {
+    static func webAppEval(id: String, code: String) async -> [String: Any] {
         guard let uuid = UUID(uuidString: id) else { return ["error": "bad id"] }
         guard let webView = WebAppWindowRegistry.shared.webView(for: uuid) else {
             return ["error": "web app window is not open"]
@@ -9998,7 +9998,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 关闭网页应用窗口（v0.8.96 件 2；应用本身保持安装）。
-    private static func closeWebApp(id: String) -> [String: Any] {
+    static func closeWebApp(id: String) -> [String: Any] {
         guard let uuid = UUID(uuidString: id), WebAppStore.shared.app(id: uuid) != nil else {
             return ["error": "no such web app"]
         }
@@ -10008,7 +10008,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// JS 对话框的自动化答案（v0.8.96 件 2；E2E 用——不答会卡住页面脚本）。
-    private static func webAppDialog(body: [String: Any]) -> [String: Any] {
+    static func webAppDialog(body: [String: Any]) -> [String: Any] {
         guard let uuid = Self.string(body, "id").flatMap(UUID.init(uuidString:)) else {
             return ["error": "bad id"]
         }
@@ -10027,7 +10027,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 设置应用窗 frame（v0.8.96 件 2；移动 / 缩放观察者会把结果写回 WebApp）。
-    private static func webAppWindowFrame(body: [String: Any]) -> [String: Any] {
+    static func webAppWindowFrame(body: [String: Any]) -> [String: Any] {
         guard let uuid = Self.string(body, "id").flatMap(UUID.init(uuidString:)) else {
             return ["error": "bad id"]
         }
@@ -10043,7 +10043,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 处理应用窗的钓鱼警告（与覆盖层上的两个按钮同一实现）。
-    private static func webAppWarning(body: [String: Any]) -> [String: Any] {
+    static func webAppWarning(body: [String: Any]) -> [String: Any] {
         guard let uuid = Self.string(body, "id").flatMap(UUID.init(uuidString:)) else {
             return ["error": "bad id"]
         }
@@ -10062,7 +10062,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// Arm / clear the upload intent (v0.8.96 件 1，setUploadFile 的桥形式；E2E 用）。
-    private static func uploadIntent(body: [String: Any]) -> [String: Any] {        if body["clear"] as? Bool == true {
+    static func uploadIntent(body: [String: Any]) -> [String: Any] {        if body["clear"] as? Bool == true {
             UploadIntent.shared.arm([])
             return ["ok": true, "armed": false]
         }
@@ -10078,7 +10078,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// Detected browser profiles for the import sheet / E2E.
-    private static func importBrowsers() throws -> [String: Any] {
+    static func importBrowsers() throws -> [String: Any] {
         let profiles = BrowserImportService.detectedProfiles().map { p -> [String: Any] in
             ["source": p.source.rawValue,
              "name": p.name,
@@ -10089,7 +10089,7 @@ case ("GET", "/agent/messages"):
         return ["profiles": profiles]
     }
 
-    private static func importPreview(path: String) throws -> [String: Any] {
+    static func importPreview(path: String) throws -> [String: Any] {
         guard !path.isEmpty,
               let profile = BrowserImportService.profile(atPath: path) else {
             return ["error": "unrecognized browser profile path"]
@@ -10105,7 +10105,7 @@ case ("GET", "/agent/messages"):
                 "warnings": preview.warnings]
     }
 
-    private static func importRun(body: [String: Any]) throws -> [String: Any] {
+    static func importRun(body: [String: Any]) throws -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         let path = Self.string(body, "path") ?? ""
         guard !path.isEmpty,
@@ -10136,7 +10136,7 @@ case ("GET", "/agent/messages"):
 
     /// Saved-password metadata + pending save-prompt state (never the
     /// secrets themselves).
-    private static func passwords() throws -> [String: Any] {
+    static func passwords() throws -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         let rows = app.passwordStore.entries.map { p -> [String: Any] in
             ["domain": p.domain, "username": p.username]
@@ -10153,14 +10153,14 @@ case ("GET", "/agent/messages"):
     }
 
     /// User plugin (userscript) list — metadata only, not the code.
-    private static func pluginList() throws -> [String: Any] {
+    static func pluginList() throws -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         return ["plugins": app.pluginStore.plugins.map { pluginSummary($0) }]
     }
 
     /// 系统邮件草稿（v0.9.7 件 ④-1）：与 Agent 工具共用 ComposeEmailCore /
     /// ComposeEmailComposer。**永不发送**；dryRun 不打开任何应用。
-    private static func mailCompose(_ body: [String: Any]) async -> [String: Any] {
+    static func mailCompose(_ body: [String: Any]) async -> [String: Any] {
         var rawPaths: [String] = []
         if let list = body["attachments"] as? [String] {
             rawPaths = list
@@ -10212,7 +10212,7 @@ case ("GET", "/agent/messages"):
 
     /// DPP 导入错误的桥响应（v0.9.7 ⑩）：同名更新待确认时带差异预览，调用方
     /// 可展示确认后再带 `confirmUpdate:true` 重试。
-    private static func dppImportErrorPayload(_ error: Error) -> [String: Any] {
+    static func dppImportErrorPayload(_ error: Error) -> [String: Any] {
         var payload: [String: Any] = ["error": error.localizedDescription]
         if let importError = error as? DPPAdapterStore.ImportError,
            let preview = importError.confirmationPreview {
@@ -10234,7 +10234,7 @@ case ("GET", "/agent/messages"):
 
     /// 插件摘要（v0.9.7 件 ①-2 扩充）：权限/风险/来源/完整性。列表与安装
     /// 响应共用，E2E 只读断言。
-    private static func pluginSummary(_ p: Plugin) -> [String: Any] {
+    static func pluginSummary(_ p: Plugin) -> [String: Any] {
         let permissions = PluginPackageCore.Permissions(
             declared: p.permissions ?? [],
             hosts: p.hostPermissions ?? [],
@@ -10264,7 +10264,7 @@ case ("GET", "/agent/messages"):
 
     /// Creates a userscript plugin (E2E / Agent primitive). The code runs
     /// in the isolated extension world with the browser.* API available.
-    private static func pluginAdd(name: String, js: String, patterns: [String], runAt: String, css: String, pinned: Bool, icon: String?, background: String?) throws -> [String: Any] {
+    static func pluginAdd(name: String, js: String, patterns: [String], runAt: String, css: String, pinned: Bool, icon: String?, background: String?) throws -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         guard !name.trimmingCharacters(in: .whitespaces).isEmpty else {
             return ["error": "missing name"]
@@ -10288,7 +10288,7 @@ case ("GET", "/agent/messages"):
         return ["ok": true, "id": plugin.id.uuidString]
     }
 
-    private static func pluginRemove(id: String) throws -> [String: Any] {
+    static func pluginRemove(id: String) throws -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         guard let uuid = UUID(uuidString: id) else { return ["error": "invalid id"] }
         guard let plugin = app.pluginStore.plugins.first(where: { $0.id == uuid }) else {
@@ -10300,7 +10300,7 @@ case ("GET", "/agent/messages"):
 
     /// Seeds one credential (test setup / Agent primitive). No secret in the
     /// response.
-    private static func addPassword(domain: String, username: String, password: String) throws -> [String: Any] {
+    static func addPassword(domain: String, username: String, password: String) throws -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         guard !domain.isEmpty, !username.isEmpty, !password.isEmpty else {
             return ["error": "missing domain/username/password"]
@@ -10312,7 +10312,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 编辑已有凭据（v0.8.80）：按 (domain, username) 定位；三项都可改。
-    private static func updatePassword(domain: String, username: String,
+    static func updatePassword(domain: String, username: String,
                                        newDomain: String?, newUsername: String?,
                                        newPassword: String?) throws -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
@@ -10337,7 +10337,7 @@ case ("GET", "/agent/messages"):
 
     /// 只回答"是否一致"（布尔）：调用方必须已经知道密码才问得出 true，端点本身
     /// 不泄露任何秘密。同步 E2E 用它断言密码本体到了另一台设备（v0.8.92 件 1）。
-    private static func verifyPassword(domain: String, username: String,
+    static func verifyPassword(domain: String, username: String,
                                        password: String) -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         guard let entry = app.passwordStore.entries.first(where: { $0.domain == domain && $0.username == username }) else {
@@ -10348,7 +10348,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 地址档案清单（不含任何密码类数据）。
-    private static func autofillProfiles() -> [String: Any] {
+    static func autofillProfiles() -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         let store = app.formAutofillStore
         func row(_ profile: FormAutofillProfile) -> [String: Any] {
@@ -10363,7 +10363,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 本地健康判定（读一次 Keychain；显式动作）。
-    private static func passwordHealth() -> [String: Any] {
+    static func passwordHealth() -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         app.passwordStore.loadAllSecrets()
         let report = PasswordHealth.assess(entries: app.passwordStore.entries)
@@ -10384,7 +10384,7 @@ case ("GET", "/agent/messages"):
 
     /// 泄露检查（HIBP k-匿名）：只发 SHA-1 前 5 位；返回 domain/username + 次数，
     /// 不回传任何密码或完整哈希。endpoint 仅供 E2E 注入。
-    private static func passwordBreachCheck(endpoint: URL?) async -> [String: Any] {
+    static func passwordBreachCheck(endpoint: URL?) async -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         app.passwordStore.loadAllSecrets()
         let items = app.passwordStore.entries.compactMap { entry -> (PasswordEntry, PasswordBreachService.Item)? in
@@ -10404,7 +10404,7 @@ case ("GET", "/agent/messages"):
 
     /// Imports a Chrome-format CSV. Reports counts only — the store never
     /// echoes secrets back over the bridge.
-    private static func importPasswordCSV(_ csv: String) throws -> [String: Any] {
+    static func importPasswordCSV(_ csv: String) throws -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         guard !csv.isEmpty else { return ["error": "missing csv"] }
         let count = app.passwordStore.importCSV(csv)
@@ -10412,7 +10412,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// Resolves the pending save-password prompt (the sheet's Save / Not Now).
-    private static func resolvePasswordSave(_ save: Bool) throws -> [String: Any] {
+    static func resolvePasswordSave(_ save: Bool) throws -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         guard let pending = app.passwordStore.pendingSave else {
             return ["error": "no pending password save"]
@@ -10423,7 +10423,7 @@ case ("GET", "/agent/messages"):
 
     /// Deletes saved credentials for a domain; optional username narrows it to
     /// one account (test cleanup and the password panel's per-row delete).
-    private static func deletePasswords(domain: String, username: String? = nil) throws -> [String: Any] {
+    static func deletePasswords(domain: String, username: String? = nil) throws -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         // 删除只需要 domain/username（元数据）；别为删除去读密码（会弹授权）。
         let victims = app.passwordStore.find(domain: domain, loadSecrets: false)
@@ -10435,7 +10435,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 会话内查找（面板 ⌘F 的桥等价；同一纯逻辑）。
-    private static func agentMessageFind(query: String, window: String?) throws -> [String: Any] {
+    static func agentMessageFind(query: String, window: String?) throws -> [String: Any] {
         guard let session = resolveSession(window) else {
             return ["error": "no live agent session"]
         }
@@ -10445,7 +10445,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 命令面板混合检索（与 UI 同一套纯逻辑 + 同一处快照构建）。
-    private static func palette(query: String) throws -> [String: Any] {
+    static func palette(query: String) throws -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         var rows = PaletteSnapshot.rows(
             tabManager: TabSessionCoordinator.shared.activeTabManager,
@@ -10470,7 +10470,7 @@ case ("GET", "/agent/messages"):
     /// 清除本站 UI 覆盖（站点控制中心"Clear Site Overrides"的桥等价，
     /// 与 BrowsingActions.clearSiteControls 同序：store 级清除 + 活动标签
     /// 就地还原暗色样式/缩放/字体注入）。
-    private static func clearSiteSettings(host: String) throws -> [String: Any] {
+    static func clearSiteSettings(host: String) throws -> [String: Any] {
         guard let app = AppState.live, !host.isEmpty else { return ["error": "missing host"] }
         let store = app.siteSettingsStore
         store.clearOverrides(for: host)
@@ -10493,7 +10493,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 双语对照状态（活动标签的口径；E2E 轮询直到 running=false）。
-    private static func bilingualState() throws -> [String: Any] {
+    static func bilingualState() throws -> [String: Any] {
         let service = BilingualReadingService.shared
         let tab = TabSessionCoordinator.shared.activeTabManager?.selectedTab
         return ["on": tab.map { service.isOn(tabID: $0.id) } ?? false,
@@ -10504,7 +10504,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 双语对照开/关（活动标签或指定 index 的标签）。
-    private static func setBilingual(on: Bool, index: Int?) throws -> [String: Any] {
+    static func setBilingual(on: Bool, index: Int?) throws -> [String: Any] {
         guard let manager = TabSessionCoordinator.shared.activeTabManager else {
             return ["error": "no active window"]
         }
@@ -10524,7 +10524,7 @@ case ("GET", "/agent/messages"):
 
     /// 双语成书（v0.8.64 批 2）：活动标签的已翻译对照对 → HTML 书落书架。
     /// 同步等待 importArticle 完成（纯本地写盘 + 图片定位，无网络）。
-    private static func saveBilingualBook(index: Int?) async throws -> [String: Any] {
+    static func saveBilingualBook(index: Int?) async throws -> [String: Any] {
         guard let manager = TabSessionCoordinator.shared.activeTabManager else {
             return ["error": "no active window"]
         }
@@ -10610,7 +10610,7 @@ case ("GET", "/agent/messages"):
 
     // MARK: Site settings / QuickDial / Element blocker
 
-    private static func siteSettings(host: String) throws -> [String: Any] {
+    static func siteSettings(host: String) throws -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         let store = app.siteSettingsStore
         guard !host.isEmpty else { return ["error": "missing host"] }
@@ -10651,7 +10651,7 @@ case ("GET", "/agent/messages"):
     /// 站点自动播放覆写。mode：allow / block / follow（清除覆写）。
     /// 生效点在 webview 创建期，因此注释里明确"下一个标签生效"——桥测试别
     /// 拿当前页断言播放策略。
-    private static func setSiteAutoPlay(body: [String: Any]) throws -> [String: Any] {
+    static func setSiteAutoPlay(body: [String: Any]) throws -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         let host = Self.string(body, "host") ?? ""
         guard !host.isEmpty else { return ["error": "missing host"] }
@@ -10676,7 +10676,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 语音语言包状态（v0.8.95 件 4）：installed / supported / unsupported / unavailable。
-    private static func videoSpeechPackStatus(_ query: [String: String]) async -> [String: Any] {
+    static func videoSpeechPackStatus(_ query: [String: String]) async -> [String: Any] {
         let locale = VideoTranscriber.preferredLocale(query["language"])
         guard let status = await VideoTranscriber.languageStatus(for: locale) else {
             return ["language": locale.identifier, "status": "unavailable"]
@@ -10694,7 +10694,7 @@ case ("GET", "/agent/messages"):
 
     /// 触发系统语言包下载（v0.8.95 件 4）：**系统弹窗要用户点同意**；这个请求会
     /// 一直等到下载完成（桥调用方给足超时）。
-    private static func prepareVideoSpeechPack(_ body: [String: Any]) async -> [String: Any] {
+    static func prepareVideoSpeechPack(_ body: [String: Any]) async -> [String: Any] {
         let locale = VideoTranscriber.preferredLocale(Self.string(body, "language"))
         do {
             try await VideoTranscriber.requestLanguagePack(for: locale)
@@ -10707,7 +10707,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 端上转写（v0.8.95 件 4）：长任务——立刻返回任务 id。
-    private static func startVideoTranscription(_ body: [String: Any]) -> [String: Any] {
+    static func startVideoTranscription(_ body: [String: Any]) -> [String: Any] {
         guard let path = Self.string(body, "path"), !path.isEmpty else {
             return ["error": "missing path"]
         }
@@ -10718,7 +10718,7 @@ case ("GET", "/agent/messages"):
         return ["ok": true, "id": id.uuidString]
     }
 
-    private static func videoTranscriptionStatus(_ query: [String: String]) -> [String: Any] {
+    static func videoTranscriptionStatus(_ query: [String: String]) -> [String: Any] {
         guard let raw = query["id"], let id = UUID(uuidString: raw) else {
             return ["error": "missing or invalid id"]
         }
@@ -10734,7 +10734,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 取消转写任务（v0.8.96 件 5）：取消落到 SpeechAnalyzer，任务终态 cancelled。
-    private static func cancelVideoTranscription(_ body: [String: Any]) -> [String: Any] {
+    static func cancelVideoTranscription(_ body: [String: Any]) -> [String: Any] {
         guard let raw = Self.string(body, "id"), let id = UUID(uuidString: raw) else {
             return ["error": "missing or invalid id"]
         }
@@ -10747,7 +10747,7 @@ case ("GET", "/agent/messages"):
 
     /// 测试钩子：不跑 Speech，把给定 segments 合成字幕条（可导入活动编辑器）。
     /// 字幕端上翻译（v0.8.96 件 4）：立刻返回任务 id；进度/结果查 status。
-    private static func translateVideoSubtitles(_ body: [String: Any]) -> [String: Any] {
+    static func translateVideoSubtitles(_ body: [String: Any]) -> [String: Any] {
         guard let store = VideoEditorStore.active else { return ["error": "no open video editor"] }
         let trackID: UUID? = Self.string(body, "track").flatMap { raw -> UUID? in
             if let id = UUID(uuidString: raw) { return id }
@@ -10760,7 +10760,7 @@ case ("GET", "/agent/messages"):
         return ["ok": true, "id": job.uuidString]
     }
 
-    private static func videoSubtitleTranslationStatus(_ query: [String: String]) -> [String: Any] {
+    static func videoSubtitleTranslationStatus(_ query: [String: String]) -> [String: Any] {
         guard let raw = query["id"], let id = UUID(uuidString: raw),
               let job = SubtitleTranslationJobs.shared.status(id: id) else {
             return ["error": "no such job"]
@@ -10772,7 +10772,7 @@ case ("GET", "/agent/messages"):
         return out
     }
 
-    private static func mockVideoTranscription(_ body: [String: Any]) throws -> [String: Any] {
+    static func mockVideoTranscription(_ body: [String: Any]) throws -> [String: Any] {
         let rows = body["segments"] as? [[String: Any]] ?? []
         let segments = rows.compactMap { row -> TranscriptionSegment? in
             guard let text = Self.string(row, "text"), !text.isEmpty else { return nil }
@@ -10795,14 +10795,14 @@ case ("GET", "/agent/messages"):
         return out
     }
 
-    private static func setSiteDarkMode(host: String, enabled: Bool) throws -> [String: Any] {
+    static func setSiteDarkMode(host: String, enabled: Bool) throws -> [String: Any] {
         guard let app = AppState.live, !host.isEmpty else { return ["error": "missing host"] }
         app.siteSettingsStore.setDarkMode(enabled, for: host)
         return ["ok": true, "darkMode": app.siteSettingsStore.darkModeEnabled(for: host)]
     }
 
     /// 应用内代理（v0.8.95 件 9）。
-    private static func proxyState() -> [String: Any] {
+    static func proxyState() -> [String: Any] {
         let settings = ProxyEnvironment.current
         return ["enabled": settings.enabled,
                 "kind": settings.kind.rawValue,
@@ -10814,7 +10814,7 @@ case ("GET", "/agent/messages"):
                 "webStores": ProxyWebStores.debugSummary]
     }
 
-    private static func setProxy(_ body: [String: Any]) throws -> [String: Any] {
+    static func setProxy(_ body: [String: Any]) throws -> [String: Any] {
         var settings = ProxyEnvironment.current
         if let enabled = body["enabled"] as? Bool { settings.enabled = enabled }
         if let kind = (Self.string(body, "kind")).flatMap(ProxySettings.Kind.init(rawValue:)) {
@@ -10837,7 +10837,7 @@ case ("GET", "/agent/messages"):
 
     /// 站点 JavaScript（v0.8.95 件 6）：`{host, enabled: bool}` 显式开关，
     /// `{host, follow: true}` 回到跟随全局。
-    private static func setSiteJavaScript(_ body: [String: Any]) throws -> [String: Any] {
+    static func setSiteJavaScript(_ body: [String: Any]) throws -> [String: Any] {
         guard let app = AppState.live, let host = Self.string(body, "host"), !host.isEmpty else {
             return ["error": "missing host"]
         }
@@ -10854,7 +10854,7 @@ case ("GET", "/agent/messages"):
         return ["ok": true, "follow": true]
     }
 
-    private static func setSiteZoom(host: String, zoom: Double) throws -> [String: Any] {
+    static func setSiteZoom(host: String, zoom: Double) throws -> [String: Any] {
         guard let app = AppState.live, !host.isEmpty else { return ["error": "missing host"] }
         app.siteSettingsStore.setZoom(zoom, for: host)
         return ["ok": true, "zoom": app.siteSettingsStore.zoom(for: host)]
@@ -10863,7 +10863,7 @@ case ("GET", "/agent/messages"):
     /// 站点字体（最小字号/字体族）。三态：键**缺失** = 不动；`null` = 跟随
     /// 默认；数值/字符串 = 显式值（0/空串 = 本站关闭）。改完对活动标签立即
     /// 重注入——桥驱动时页面当场变化，不用刷新。
-    private static func setSiteFont(body: [String: Any]) throws -> [String: Any] {
+    static func setSiteFont(body: [String: Any]) throws -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         let host = Self.string(body, "host") ?? ""
         guard !host.isEmpty else { return ["error": "missing host"] }
@@ -10898,14 +10898,14 @@ case ("GET", "/agent/messages"):
                 "siteFontFamily": own.family.map { $0 as Any } ?? NSNull()]
     }
 
-    private static func quickDial() throws -> [String: Any] {
+    static func quickDial() throws -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         return ["dials": app.quickDialStore.dials.map { ["title": $0.title, "url": $0.url] }]
     }
 
     // MARK: - 云同步
 
-    private static func syncStatus() -> [String: Any] {
+    static func syncStatus() -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         let store = app.syncStore
         let auth: String
@@ -10962,13 +10962,13 @@ case ("GET", "/agent/messages"):
         ]
     }
 
-    private static func syncNowBridge() async -> [String: Any] {
+    static func syncNowBridge() async -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         await app.syncStore.syncNow()
         return syncStatus()
     }
 
-    private static func syncAuth(_ body: [String: Any], register: Bool) async -> [String: Any] {
+    static func syncAuth(_ body: [String: Any], register: Bool) async -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         do {
             if register {
@@ -10989,13 +10989,13 @@ case ("GET", "/agent/messages"):
         }
     }
 
-    private static func syncLogout() -> [String: Any] {
+    static func syncLogout() -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         app.syncStore.logout()
         return syncStatus()
     }
 
-    private static func syncSetServer(_ baseURL: String) -> [String: Any] {
+    static func syncSetServer(_ baseURL: String) -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         guard !baseURL.isEmpty else { return ["error": "missing baseURL"] }
         app.syncStore.setServerBaseURL(baseURL)
@@ -11004,19 +11004,19 @@ case ("GET", "/agent/messages"):
 
     // MARK: - 远程控制（E2E/自动化辅助；status 含会话密钥，仅限本地桥）
 
-    private static func remoteToggle(_ enabled: Bool) -> [String: Any] {
+    static func remoteToggle(_ enabled: Bool) -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         app.remoteControlStore.setEnabled(enabled)
         return ["ok": true, "enabled": enabled]
     }
 
-    private static func remotePairStart() -> [String: Any] {
+    static func remotePairStart() -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         app.remoteControlStore.startPairing()
         return ["ok": true]
     }
 
-    private static func remoteStatus() -> [String: Any] {
+    static func remoteStatus() -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         let store = app.remoteControlStore
         var pairing: [String: Any] = [:]
@@ -11041,7 +11041,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 写一个可同步设置项（catalog 白名单内）；下个同步周期自然上推。
-    private static func syncSetSetting(_ body: [String: Any]) -> [String: Any] {
+    static func syncSetSetting(_ body: [String: Any]) -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         guard let key = Self.string(body, "key") else { return ["error": "missing key"] }
         let value: SettingsSyncValue
@@ -11061,7 +11061,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 开/关一个同步类目（即用户在设置 → Sync 里拨的开关）。
-    private static func syncSetDomain(_ body: [String: Any]) -> [String: Any] {
+    static func syncSetDomain(_ body: [String: Any]) -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         guard let raw = Self.string(body, "domain"), let domain = SyncDomain(rawValue: raw) else {
             return ["error": "missing or unknown domain"]
@@ -11071,13 +11071,13 @@ case ("GET", "/agent/messages"):
         return syncStatus()
     }
 
-    private static func addQuickDial(title: String, url: String) throws -> [String: Any] {
+    static func addQuickDial(title: String, url: String) throws -> [String: Any] {
         guard let app = AppState.live, !url.isEmpty else { return ["error": "missing url"] }
         app.quickDialStore.add(title: title.isEmpty ? url : title, url: url)
         return ["ok": true, "count": app.quickDialStore.dials.count]
     }
 
-    private static func deleteQuickDial(url: String) throws -> [String: Any] {
+    static func deleteQuickDial(url: String) throws -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         guard let dial = app.quickDialStore.dials.first(where: { $0.url == url }) else {
             return ["error": "no such dial"]
@@ -11086,14 +11086,14 @@ case ("GET", "/agent/messages"):
         return ["ok": true]
     }
 
-    private static func elementRules() throws -> [String: Any] {
+    static func elementRules() throws -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         return ["rules": app.elementBlockStore.rules.map { r -> [String: Any] in
             ["selector": r.cssSelector, "urlPattern": r.urlPattern]
         }]
     }
 
-    private static func addElementRule(selector: String, pattern: String) throws -> [String: Any] {
+    static func addElementRule(selector: String, pattern: String) throws -> [String: Any] {
         guard let app = AppState.live, !selector.isEmpty, !pattern.isEmpty else {
             return ["error": "missing selector or pattern"]
         }
@@ -11101,7 +11101,7 @@ case ("GET", "/agent/messages"):
         return ["ok": true, "count": app.elementBlockStore.rules.count]
     }
 
-    private static func removeElementRule(pattern: String, selector: String) throws -> [String: Any] {
+    static func removeElementRule(pattern: String, selector: String) throws -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         guard let rule = app.elementBlockStore.rules.first(where: {
             $0.urlPattern == pattern && $0.cssSelector == selector
@@ -11115,7 +11115,7 @@ case ("GET", "/agent/messages"):
     /// deliberately NOT awaited — they arrive async and hit the network.
     /// 历史对话检索（工具 `searchConversations` 与这个端点共用 ConversationStore 的实现）。
     @MainActor
-    private static func searchConversations(query: String, limit: Int) -> [String: Any] {
+    static func searchConversations(query: String, limit: Int) -> [String: Any] {
         // 查询用**新实例读盘**（与 `/bookmarks` 同一约定），不碰 UI 持有的那份。
         // R2-7：复用内存 store（此前每请求 new 一个 = 主 actor 全量读盘解码）。
         let store = AppState.live?.conversationStore ?? ConversationStore()
@@ -11130,7 +11130,7 @@ case ("GET", "/agent/messages"):
 
     /// 工作自述（v0.8.22）：取会话消息（显式 id > 实时会话 > 最新落盘）后派生。
     @MainActor
-    private static func workReportSource(conversation raw: String?)
+    static func workReportSource(conversation raw: String?)
         -> (messages: [AgentMessage], id: String, title: String)? {
         if let raw, !raw.isEmpty, let id = UUID(uuidString: raw) {
             guard let store = AppState.live?.conversationStore,
@@ -11148,7 +11148,7 @@ case ("GET", "/agent/messages"):
     }
 
     @MainActor
-    private static func agentWorkReport(conversation raw: String?, limit: Int) -> [String: Any] {
+    static func agentWorkReport(conversation raw: String?, limit: Int) -> [String: Any] {
         guard let source = workReportSource(conversation: raw) else {
             return ["error": "no conversation available"]
         }
@@ -11168,7 +11168,7 @@ case ("GET", "/agent/messages"):
 
     /// 导出 Markdown 工作自述：逐回合事实 + 能力缺口表（给编程工具直接读）。
     @MainActor
-    private static func exportWorkReport(path rawPath: String?) -> [String: Any] {
+    static func exportWorkReport(path rawPath: String?) -> [String: Any] {
         guard let source = workReportSource(conversation: nil) else {
             return ["error": "no conversation available"]
         }
@@ -11225,7 +11225,7 @@ case ("GET", "/agent/messages"):
 
     /// 会话语义检索（v0.8.22）：与工具同一路径，按会话聚合去重。
     @MainActor
-    private static func searchConversationsSemantic(query: String, limit: Int) async -> [String: Any] {
+    static func searchConversationsSemantic(query: String, limit: Int) async -> [String: Any] {
         let store = AppState.live?.conversationStore ?? ConversationStore()
         let hits = await SemanticIndexStore.shared.searchAsync(
             query: query, limit: min(20, max(1, limit)) * 3, source: .conversation)
@@ -11256,7 +11256,7 @@ case ("GET", "/agent/messages"):
     /// **写操作必须走 UI 持有的那份 store**（[[AGENTS]] 端点扩展模式）：用新实例删只会
     /// 删掉盘上的文件，正在显示的列表还留着那一行，"删除"看起来没生效。
     @MainActor
-    private static func conversationIDs(_ body: [String: Any]) -> Set<UUID> {
+    static func conversationIDs(_ body: [String: Any]) -> Set<UUID> {
         var raw: [String] = []
         if let single = body["id"] as? String { raw.append(single) }
         if let many = body["ids"] as? [String] { raw.append(contentsOf: many) }
@@ -11264,7 +11264,7 @@ case ("GET", "/agent/messages"):
     }
 
     @MainActor
-    private static func purgeConversations(_ body: [String: Any]) -> [String: Any] {
+    static func purgeConversations(_ body: [String: Any]) -> [String: Any] {
         let ids = conversationIDs(body)
         guard !ids.isEmpty else { return ["error": "pass id or ids (UUID strings)"] }
         let store = AgentScheduler.shared.deliveryTarget?.conversationStore
@@ -11275,7 +11275,7 @@ case ("GET", "/agent/messages"):
     }
 
     @MainActor
-    private static func listTrashedConversations() -> [String: Any] {
+    static func listTrashedConversations() -> [String: Any] {
         let store = AppState.live?.conversationStore ?? ConversationStore()
         let iso = ISO8601DateFormatter()
         return ["trash": store.trashed().map { conv in
@@ -11286,7 +11286,7 @@ case ("GET", "/agent/messages"):
     }
 
     @MainActor
-    private static func trashConversations(_ body: [String: Any]) -> [String: Any] {
+    static func trashConversations(_ body: [String: Any]) -> [String: Any] {
         let ids = conversationIDs(body)
         guard !ids.isEmpty else { return ["error": "pass id or ids (UUID strings)"] }
         let store = AgentScheduler.shared.deliveryTarget?.conversationStore
@@ -11296,7 +11296,7 @@ case ("GET", "/agent/messages"):
     }
 
     @MainActor
-    private static func restoreConversations(_ body: [String: Any]) -> [String: Any] {
+    static func restoreConversations(_ body: [String: Any]) -> [String: Any] {
         let ids = conversationIDs(body)
         guard !ids.isEmpty else { return ["error": "pass id or ids (UUID strings)"] }
         let store = AgentScheduler.shared.deliveryTarget?.conversationStore
@@ -11305,7 +11305,7 @@ case ("GET", "/agent/messages"):
         return ["ok": true, "restored": ids.count]
     }
 
-    private static func deleteConversations(_ body: [String: Any]) -> [String: Any] {
+    static func deleteConversations(_ body: [String: Any]) -> [String: Any] {
         var raw: [String] = []
         if let single = body["id"] as? String { raw.append(single) }
         if let many = body["ids"] as? [String] { raw.append(contentsOf: many) }
@@ -11334,7 +11334,7 @@ case ("GET", "/agent/messages"):
     /// Token 使用统计（面板的统计页与这里共用 `UsageStats` 派生，同一份会话数据）。
     /// `days=N` 时附带最近 N 天的逐日序列（画图/对账用）。
     @MainActor
-    private static func usageStats(days: Int?) -> [String: Any] {
+    static func usageStats(days: Int?) -> [String: Any] {
         // 查询用**读盘的新实例**（与 /conversations/search、/agent/trace 同一约定）。
         let store = AppState.live?.conversationStore ?? ConversationStore()
         let preference = AppState.live?.aiPreference
@@ -11378,7 +11378,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 存储健康（v0.8.80 批 6）：按域体量 + 保留策略 + 当前打开的会话（清理保护）。
-    private static func storageReport() -> [String: Any] {
+    static func storageReport() -> [String: Any] {
         let domains = StorageMaintenance.scan()
         return [
             "ok": true,
@@ -11395,7 +11395,7 @@ case ("GET", "/agent/messages"):
 
     /// 隐私面板权限规则的只读快照（v0.8.6）：读写分离惯例——查询用新实例
     /// 读盘即可；矩阵写路径走 UI。
-    private static func spreadsheetRead(path: String, sheetIndex: Int,
+    static func spreadsheetRead(path: String, sheetIndex: Int,
                                         maxRows: Int, maxCols: Int) -> [String: Any] {
         guard !path.isEmpty else { return ["error": "path required"] }
         let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
@@ -11424,7 +11424,7 @@ case ("GET", "/agent/messages"):
                 "formulas": formulas]
     }
 
-    private static func permissionRules() -> [String: Any] {
+    static func permissionRules() -> [String: Any] {
         // 共享实例（v0.8.80）：此前每次现建一个 PermissionStore——DiskStore 是防抖
         // 异步写，刚改的规则在桥里读不到（500ms 内为旧值）。与锁弹层/矩阵同源。
         let store = AppState.live?.privacy.permissionStore ?? PermissionStore()
@@ -11439,7 +11439,7 @@ case ("GET", "/agent/messages"):
         return ["rules": rules, "matrix": matrix, "popupBlocks": store.popupBlocks]
     }
 
-    private static func suggest(query: String) throws -> [String: Any] {
+    static func suggest(query: String) throws -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         let model = AddressSuggestionsModel()
         // 切换到标签（v0.8.6）：与 UI 同源——活动窗口的打开标签。
@@ -11466,14 +11466,14 @@ case ("GET", "/agent/messages"):
 
     /// Adds a bookmark (test seed for suggestion ranking). Write goes through
     /// the live AppState store.
-    private static func addBookmark(title: String, url: String) throws -> [String: Any] {
+    static func addBookmark(title: String, url: String) throws -> [String: Any] {
         guard let app = AppState.live, !url.isEmpty else { return ["error": "missing url"] }
         app.bookmarkStore.add(title: title.isEmpty ? url : title, url: url)
         return ["ok": true, "count": app.bookmarkStore.leafEntries.count]
     }
 
     /// 编辑书签（桥测试/自动化用）：只改传入的字段，store 负责盖 LWW 戳。
-    private static func updateBookmark(id: UUID, title: String?,
+    static func updateBookmark(id: UUID, title: String?,
                                        url: String?, tags: [String]?) -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         guard var node = app.bookmarkStore.find(id: id) else {
@@ -11489,7 +11489,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// Removes a bookmark by URL (test cleanup). Live store — write-safe.
-    private static func removeBookmark(id: UUID) throws -> [String: Any] {
+    static func removeBookmark(id: UUID) throws -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         guard app.bookmarkStore.remove(id: id) else {
             return ["error": "no such bookmark"]
@@ -11497,7 +11497,7 @@ case ("GET", "/agent/messages"):
         return ["ok": true]
     }
 
-    private static func removeBookmark(url: String) throws -> [String: Any] {
+    static func removeBookmark(url: String) throws -> [String: Any] {
         guard let app = AppState.live, !url.isEmpty else { return ["error": "missing url"] }
         guard let bookmark = app.bookmarkStore.find(url: url) else {
             return ["error": "no such bookmark"]
@@ -11510,7 +11510,7 @@ case ("GET", "/agent/messages"):
     /// `path` 二选一；`dryRun` 只回计划（向导同款统计 + 重复样例）；
     /// 落库时 `strategy` = skipDuplicates（默认，只进全新条目）/ keepAll。
     /// 面板向导走同一套 BookmarkImportDedupe 逻辑。
-    private static func importBookmarksBridge(
+    static func importBookmarksBridge(
         html: String?, path: String?, strategy: String, dryRun: Bool
     ) throws -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
@@ -11547,7 +11547,7 @@ case ("GET", "/agent/messages"):
 
     // MARK: Pins / reading list / search history
 
-    private static func setPin(index: Int?, pinned: Bool?) throws -> [String: Any] {
+    static func setPin(index: Int?, pinned: Bool?) throws -> [String: Any] {
         guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
         tab.isPinned = pinned ?? !tab.isPinned
         return ["ok": true, "index": index ?? -1, "pinned": tab.isPinned]
@@ -11555,7 +11555,7 @@ case ("GET", "/agent/messages"):
 
     // MARK: - 标签资源中心（v0.8.1）
 
-    private static func tabResourceItems(_ manager: TabManager) -> [TabResourceItem] {
+    static func tabResourceItems(_ manager: TabManager) -> [TabResourceItem] {
         manager.tabs.map { tab in
             let url = tab.browser.webView.url?.absoluteString ?? tab.urlString
             return TabResourceItem(
@@ -11569,7 +11569,7 @@ case ("GET", "/agent/messages"):
         }
     }
 
-    private static func tabResources() -> [String: Any] {
+    static func tabResources() -> [String: Any] {
         guard let manager = TabSessionCoordinator.shared.activeTabManager else {
             return ["error": "no active window"]
         }
@@ -11602,7 +11602,7 @@ case ("GET", "/agent/messages"):
                             "audio": items.filter(\.isPlayingAudio).count]]
     }
 
-    private static func tabResourceAction(body: [String: Any]) -> [String: Any] {
+    static func tabResourceAction(body: [String: Any]) -> [String: Any] {
         guard let manager = TabSessionCoordinator.shared.activeTabManager else {
             return ["error": "no active window"]
         }
@@ -11656,7 +11656,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 批量纯工具的当前状态（v0.8.51）：逐文件结果 + 进度摘要。
-    private static func batchToolStatus() -> [String: Any] {
+    static func batchToolStatus() -> [String: Any] {
         let store = BatchToolStore.shared
         return [
             "running": store.isRunning,
@@ -11675,7 +11675,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 启动批量纯工具（与 Agent 工具共用解析/执行）。
-    private static func startBatchTool(_ body: [String: Any]) -> [String: Any] {
+    static func startBatchTool(_ body: [String: Any]) -> [String: Any] {
         switch BatchToolCore.parseRequest(body) {
         case .failure(let error):
             return ["error": error.message]
@@ -11691,7 +11691,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 窗口聚焦（v0.8.52 批 3）：按窗口会话 id 前缀激活并设为活动窗口。
-    private static func windowsFocus(_ body: [String: Any]) -> [String: Any] {
+    static func windowsFocus(_ body: [String: Any]) -> [String: Any] {
         guard let raw = Self.string(body, "window"),
               let manager = TabWindowMove.resolve(raw) else {
             return ["error": "unknown window (see GET /diag/windows)"]
@@ -11702,7 +11702,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 跨窗口移动标签（v0.8.52 批 3）：与拖拽/菜单同一条路径。
-    private static func windowsMoveTab(_ body: [String: Any]) -> [String: Any] {
+    static func windowsMoveTab(_ body: [String: Any]) -> [String: Any] {
         guard let toRaw = Self.string(body, "to"),
               let target = TabWindowMove.resolve(toRaw) else {
             return ["error": "to required (target window id)"]
@@ -11733,7 +11733,7 @@ case ("GET", "/agent/messages"):
 
     /// 窗口整理（v0.8.52 批 3）：桥侧同源入口（splitBySite 需要该窗口有
     /// 绑定的 Agent 会话来创建新窗口）。
-    private static func windowsOrganize(_ body: [String: Any]) async -> [String: Any] {
+    static func windowsOrganize(_ body: [String: Any]) async -> [String: Any] {
         let modeRaw = (Self.string(body, "mode") ?? "").lowercased()
         let mode: WindowOrganizer.Mode
         switch modeRaw {
@@ -11785,7 +11785,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 整排标签的链接清单（v0.8.51）：与右键菜单共用 `TabLinkList`。
-    private static func tabLinks(format: String?) -> [String: Any] {        guard let manager = TabSessionCoordinator.shared.activeTabManager else {
+    static func tabLinks(format: String?) -> [String: Any] {        guard let manager = TabSessionCoordinator.shared.activeTabManager else {
             return ["error": "no active window"]
         }
         let markdown = (format ?? "markdown").lowercased() != "plain"
@@ -11803,7 +11803,7 @@ case ("GET", "/agent/messages"):
                 "text": TabLinkList.render(entries, markdown: markdown)]
     }
 
-    private static func closeTabIDs(_ ids: [UUID], in manager: TabManager) -> Int {
+    static func closeTabIDs(_ ids: [UUID], in manager: TabManager) -> Int {
         var closed = 0
         for id in ids {
             guard manager.tabs.count > 1,
@@ -11815,7 +11815,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 写阅读进度（E2E/自动化用；盖 LWW 戳随同步，与页内采集同一条路径）。
-    private static func setReadingProgress(url: String, ratio: Double) throws -> [String: Any] {
+    static func setReadingProgress(url: String, ratio: Double) throws -> [String: Any] {
         guard let app = AppState.live, !url.isEmpty else { return ["error": "missing url"] }
         guard app.readingListStore.items.contains(where: { $0.url == url }) else {
             return ["error": "no such reading-list item"]
@@ -11826,7 +11826,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// 整表替换阅读列表标签（v0.8.25）：`tags` 可为数组或逗号分隔字符串。
-    private static func setReadingTags(url: String, tags: [String]) throws -> [String: Any] {
+    static func setReadingTags(url: String, tags: [String]) throws -> [String: Any] {
         guard let app = AppState.live, !url.isEmpty else { return ["error": "missing url"] }
         guard let item = app.readingListStore.items.first(where: { $0.url == url }) else {
             return ["error": "no such reading-list item"]
@@ -11837,7 +11837,7 @@ case ("GET", "/agent/messages"):
     }
 
     /// JSON 工作台桥面（v0.8.26）：与查看器/Agent 工具同一 JSONFormatterCore。
-    private static func jsonFormat(_ body: [String: Any]) -> [String: Any] {
+    static func jsonFormat(_ body: [String: Any]) -> [String: Any] {
         let text = Self.string(body, "text") ?? ""
         guard !text.isEmpty else { return ["ok": false, "error": "text required"] }
         let indent = (body["indent"] as? Int) == 4 ? 4 : 2
@@ -11854,7 +11854,7 @@ case ("GET", "/agent/messages"):
         }
     }
 
-    private static func jsonValidate(_ body: [String: Any]) -> [String: Any] {
+    static func jsonValidate(_ body: [String: Any]) -> [String: Any] {
         let text = Self.string(body, "text") ?? ""
         guard !text.isEmpty else { return ["ok": false, "error": "text required"] }
         if body["jsonl"] as? Bool == true || JSONFormatterCore.looksLikeJSONL(text) {
@@ -11873,4541 +11873,4 @@ case ("GET", "/agent/messages"):
         return ["ok": true, "jsonl": false]
     }
 
-    private static func readPresentationEndpoint(_ body: [String: Any]) throws -> [String: Any] {
-        guard let path = Self.string(body, "path"), !path.isEmpty else {
-            return ["ok": false, "error": "path required"]
-        }
-        let maxSlides = max(1, (body["maxSlides"] as? Int) ?? 60)
-        let includeNotes = (body["notes"] as? Bool) ?? true
-        switch PresentationReader.read(url: URL(fileURLWithPath: path),
-                                       maxSlides: maxSlides, includeNotes: includeNotes) {
-        case .failure(let error):
-            return ["ok": false, "error": error.message]
-        case .success(let document):
-            let markdown = PresentationReaderCore.markdown(title: document.title,
-                                                           slides: document.slides,
-                                                           includeNotes: includeNotes)
-            return ["ok": true,
-                    "title": document.title,
-                    "slides": document.slides.count,
-                    "markdown": String(markdown.prefix(40_000))]
-        }
-    }
-
-    private static func docxParts(_ body: [String: Any]) -> [String: Any] {
-        guard let path = Self.string(body, "path"), !path.isEmpty else {
-            return ["ok": false, "error": "path required"]
-        }
-        let url = URL(fileURLWithPath: path)
-        guard FileManager.default.fileExists(atPath: url.path) else {
-            return ["ok": false, "error": "file not found"]
-        }
-        guard let parts = DocxTextPatcher.parts(in: url) else {
-            return ["ok": false, "error": "could not read this .docx"]
-        }
-        return ["ok": true, "path": url.path,
-                "parts": parts.map { part -> [String: Any] in
-                    ["part": part.part, "label": part.label,
-                     "paragraphs": part.paragraphs.map {
-                         ["index": $0.index, "text": $0.text,
-                          "editable": $0.editable, "reason": $0.reason ?? NSNull()]
-                     }]
-                }]
-    }
-
-    private static func docxEdit(_ body: [String: Any]) -> [String: Any] {
-        guard let path = Self.string(body, "path"), !path.isEmpty else {
-            return ["ok": false, "error": "path required"]
-        }
-        let url = URL(fileURLWithPath: path)
-        guard url.pathExtension.lowercased() == "docx",
-              FileManager.default.fileExists(atPath: url.path) else {
-            return ["ok": false, "error": "path must be an existing .docx"]
-        }
-        let raw = (body["edits"] as? [[String: Any]]) ?? [body]
-        var edits: [DocxTextPatcher.PartEdit] = []
-        for row in raw {
-            guard let paragraph = row["paragraph"] as? Int,
-                  let value = row["value"] as? String else {
-                return ["ok": false, "error": "each edit needs paragraph and value"]
-            }
-            edits.append(DocxTextPatcher.PartEdit(
-                part: (row["part"] as? String) ?? "body",
-                paragraph: max(1, paragraph), text: value))
-        }
-        guard !edits.isEmpty else { return ["ok": false, "error": "edits required"] }
-        let fm = FileManager.default
-        let backup = url.deletingPathExtension().appendingPathExtension("docx.bak")
-        try? fm.removeItem(at: backup)
-        try? fm.copyItem(at: url, to: backup)
-        guard let applied = DocxTextPatcher.update(file: url, partEdits: edits) else {
-            return ["ok": false, "error": "could not update this .docx in place; nothing changed"]
-        }
-        return ["ok": true, "applied": applied, "path": url.path,
-                "backup": backup.path]
-    }
-
-    /// `GET /presentation/tables`：标准 `a:tbl` 单元格清单（只读，不改文件）。
-    private static func presentationTables(_ body: [String: Any]) -> [String: Any] {
-        guard let path = Self.string(body, "path"), !path.isEmpty else {
-            return ["ok": false, "error": "path required"]
-        }
-        let url = URL(fileURLWithPath: path)
-        guard FileManager.default.fileExists(atPath: url.path) else {
-            return ["ok": false, "error": "file not found"]
-        }
-        guard let parts = PptxTextPatcher.tables(in: url) else {
-            return ["ok": false, "error": "could not read this .pptx"]
-        }
-        var tables: [[String: Any]] = []
-        for part in parts {
-            for table in part.tables {
-                let cells: [[String: Any]] = table.cells.map { cell in
-                    ["row": cell.row, "col": cell.col, "text": cell.text,
-                     "paragraphs": cell.paragraphs, "merged": cell.merged,
-                     "editable": cell.editable,
-                     "reason": cell.reason ?? NSNull()]
-                }
-                tables.append(["slide": part.slide, "notes": part.notes,
-                               "table": table.index, "rows": table.rows,
-                               "cols": table.cols, "cells": cells])
-            }
-        }
-        return ["ok": true, "path": url.path, "count": tables.count,
-                "tables": tables]
-    }
-
-    /// `POST /presentation/tables/edit`：只改目标 `<a:t>`，合并/嵌套格拒绝。
-    private static func presentationTableEdit(_ body: [String: Any]) -> [String: Any] {
-        guard let path = Self.string(body, "path"), !path.isEmpty else {
-            return ["ok": false, "error": "path required"]
-        }
-        let url = URL(fileURLWithPath: path)
-        guard url.pathExtension.lowercased() == "pptx",
-              FileManager.default.fileExists(atPath: url.path) else {
-            return ["ok": false, "error": "path must be an existing .pptx"]
-        }
-        let raw = (body["edits"] as? [[String: Any]]) ?? [body]
-        var edits: [PptxTextPatcher.TableEdit] = []
-        for row in raw {
-            guard let slide = row["slide"] as? Int,
-                  let table = row["table"] as? Int,
-                  let cellRow = row["row"] as? Int,
-                  let col = row["col"] as? Int,
-                  let value = row["value"] as? String else {
-                return ["ok": false,
-                        "error": "each edit needs slide, table, row, col and value"]
-            }
-            edits.append(PptxTextPatcher.TableEdit(
-                slide: max(1, slide), notes: (row["notes"] as? Bool) ?? false,
-                table: max(1, table), row: max(1, cellRow), col: max(1, col),
-                text: value))
-        }
-        guard !edits.isEmpty else {
-            return ["ok": false, "error": "edits required"]
-        }
-        guard let parts = PptxTextPatcher.tables(in: url) else {
-            return ["ok": false, "error": "could not read this .pptx"]
-        }
-        for edit in edits {
-            guard let part = parts.first(where: {
-                $0.slide == edit.slide && $0.notes == edit.notes
-            }) else {
-                return ["ok": false, "error": "table not found (slide \(edit.slide))"]
-            }
-            guard let table = part.tables.first(where: { $0.index == edit.table }) else {
-                return ["ok": false,
-                        "error": "table not found (slide \(edit.slide) table \(edit.table))"]
-            }
-            guard let cell = PptxTableCore.cell(in: table,
-                                                row: edit.row, col: edit.col) else {
-                return ["ok": false,
-                        "error": "cell not found (row \(edit.row), col \(edit.col))"]
-            }
-            guard cell.editable else {
-                let reason = cell.reason ?? "unsupported"
-                return ["ok": false,
-                        "error": reason == "merged" ? "cell is merged"
-                            : "cell text is not editable (\(reason))"]
-            }
-        }
-        let fm = FileManager.default
-        let backup = url.deletingPathExtension().appendingPathExtension("pptx.bak")
-        try? fm.removeItem(at: backup)
-        try? fm.copyItem(at: url, to: backup)
-        guard let applied = PptxTextPatcher.update(file: url, edits: [],
-                                                   tableEdits: edits) else {
-            return ["ok": false,
-                    "error": "could not update this .pptx in place; nothing changed"]
-        }
-        return ["ok": true, "applied": applied, "path": url.path,
-                "backup": backup.path]
-    }
-
-    /// `POST /markdown/save`：Markdown 工作台的保存路径（.bak + 原子写，件 7-3）。
-    private static func markdownSaveEndpoint(_ body: [String: Any]) throws -> [String: Any] {
-        guard let path = Self.string(body, "path"), !path.isEmpty else {
-            return ["ok": false, "error": "path required"]
-        }
-        guard let content = body["content"] as? String else {
-            return ["ok": false, "error": "content required"]
-        }
-        let url = URL(fileURLWithPath: path)
-        let existed = FileManager.default.fileExists(atPath: url.path)
-        guard MarkdownDocumentIO.save(content, to: url) else {
-            return ["ok": false, "error": "write failed"]
-        }
-        return ["ok": true, "path": url.path,
-                "backup": existed ? url.appendingPathExtension("bak").path : ""]
-    }
-
-    /// `POST /documents/presentation/export`：Markdown outline → .pptx（件 7-2）。
-    private static func exportPresentationEndpoint(_ body: [String: Any]) throws -> [String: Any] {
-        guard let outline = Self.string(body, "outline"), !outline.isEmpty else {
-            return ["ok": false, "error": "outline required"]
-        }
-        guard let path = Self.string(body, "path"), !path.isEmpty else {
-            return ["ok": false, "error": "path required"]
-        }
-        let deck = PresentationDeck.fromMarkdownOutline(outline, title: Self.string(body, "title") ?? "")
-        guard !deck.slides.isEmpty else {
-            return ["ok": false, "error": "outline produced no slides (add '## Slide title')"]
-        }
-        let url = URL(fileURLWithPath: path)
-        guard url.pathExtension.lowercased() == "pptx" else {
-            return ["ok": false, "error": "path must end with .pptx"]
-        }
-        guard !FileManager.default.fileExists(atPath: url.path) else {
-            return ["ok": false, "error": "destination exists — choose a new path"]
-        }
-        guard PresentationWriter.write(deck, to: url) else {
-            return ["ok": false, "error": "pptx write failed"]
-        }
-        RecentLocalFiles.record(url: url)
-        return ["ok": true, "path": url.path, "slides": deck.slides.count,
-                "bytes": (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0]
-    }
-
-    private static func readingList() throws -> [String: Any] {
-        guard let app = AppState.live else { return ["error": "app state not ready"] }
-        return ["items": app.readingListStore.items.map { i -> [String: Any] in
-            var row: [String: Any] = ["id": i.id.uuidString, "title": i.title, "url": i.url, "read": i.isRead]
-            if let cached = app.readingListStore.cacheURL(for: i.id) {
-                row["cached"] = true
-                row["cachedPath"] = cached.path
-            } else {
-                row["cached"] = false
-            }
-            if let summary = i.summary { row["summary"] = summary }
-            if let progress = i.progress { row["progress"] = progress }
-            if !i.tagList.isEmpty { row["tags"] = i.tagList }
-            return row
-        }]
-    }
-
-    /// 窗口级工作区（v22 桥面）：列表 + 按名删除——E2E 清理与外部驱动用。
-    private static func workspacesList() -> [String: Any] {
-        let items = WorkspaceStore.shared.workspaces.map { ws -> [String: Any] in
-            ["name": ws.name, "tabs": ws.session.tabs.count,
-             "savedAt": ISO8601DateFormatter().string(from: ws.savedAt)]
-        }
-        return ["ok": true, "workspaces": items]
-    }
-
-    /// 归档会话（v27 桥面）：列表 / 恢复到指定窗口 / 删除。
-    private static func sessionArchivesList() -> [String: Any] {
-        let entries = SessionArchive.list(in: TabSessionCoordinator.archiveDirectory)
-        let iso = ISO8601DateFormatter()
-        return ["ok": true, "archives": entries.map { e -> [String: Any] in
-            ["file": e.fileName, "savedAt": iso.string(from: e.savedAt),
-             "tabs": e.tabCount, "urls": e.topURLs]
-        }]
-    }
-
-    private static func sessionArchiveRestore(file: String, window: String?) -> [String: Any] {
-        guard let session = Self.resolveSession(window),
-              let manager = session.boundTabManager,
-              let app = AppState.live else {
-            return ["ok": false, "error": "no live window (pass window=<agent session id>?)"]
-        }
-        guard let tabs = TabSessionCoordinator.shared.restoreArchivedSession(
-            named: file, into: manager,
-            settings: app.settings, contentBlocker: app.contentBlocker,
-            videoAdBlocker: app.videoAdBlocker) else {
-            return ["ok": false, "error": "bad archive file: \(file)"]
-        }
-        return ["ok": true, "tabs": tabs,
-                "urls": manager.tabs.map { $0.urlString }.filter { !$0.isEmpty }]
-    }
-
-    private static func sessionArchiveDelete(file: String) -> [String: Any] {
-        let removed = TabSessionCoordinator.shared.removeArchivedSession(named: file)
-        return removed ? ["ok": true, "deleted": file] : ["ok": false, "error": "bad or missing file: \(file)"]
-    }
-
-    /// 朗读状态（v0.7.18）：自动化/E2E 观察端上 TTS（readAloud 与阅读模式共用）。
-    private static func speechState() -> [String: Any] {
-        ["speaking": ReaderSpeechService.shared.isSpeaking,
-         "paused": ReaderSpeechService.shared.isPaused]
-    }
-
-    /// 会话预算快照（v0.7.18，GET /agent/budget）——交付目标会话的口径。
-    private static func agentBudget(window: String?) -> [String: Any] {
-        guard let session = resolveSession(window) else { return ["error": "no live agent session"] }
-        return session.budgetSnapshot()
-    }
-
-    /// 收件箱（v26）：与 Agent 窗口收件箱页同一份构建逻辑；会话按"查询读盘"
-    /// 惯例走新实例（UI 用实时 store，两边语义一致、输入来源不同）。
-    private static func agentInbox() -> [String: Any] {
-        let dismissals = AgentInboxDismissalStore.shared
-        dismissals.purgeExpired()
-        let sections = AgentInbox.build(AgentInboxCollector.diskInputs(),
-                                        hidden: { dismissals.isHidden($0) })
-            .filter { !$0.items.isEmpty }
-        let json: [[String: Any]] = sections.map { section in
-            ["id": section.id, "title": section.title,
-             "items": section.items.map { item -> [String: Any] in
-                 var row: [String: Any] = [
-                     "id": item.id,
-                     "kind": item.kind.rawValue, "title": item.title, "detail": item.detail,
-                 ]
-                 if let cid = item.conversationID { row["conversationId"] = cid.uuidString }
-                 return row
-             }]
-        }
-        return [
-            "ok": true,
-            "sections": json,
-            "actionCount": AgentInbox.actionCount(sections),
-            "totalCount": sections.reduce(0) { $0 + $1.items.count },
-            "hiddenCount": dismissals.hiddenCount,
-        ]
-    }
-
-    /// 标签组（v23 桥面）：列表 + 按名删除——测试清理与外部驱动用。
-    /// 走 AppState.live 的实例（写操作必须落在 UI 持有的同一份状态上）。
-    private static func tabGroupsList() -> [String: Any] {
-        guard let store = AppState.live?.tabGroupStore else { return ["ok": false, "error": "app state not ready"] }
-        let items: [[String: Any]] = store.groups.map { g in
-            ["name": g.name, "colorIndex": g.colorIndex, "tabCount": g.tabIds.count,
-             "collapsed": g.isCollapsed]
-        }
-        return ["ok": true, "groups": items]
-    }
-
-    private static func setTabGroupColor(name: String, colorIndex: Int) -> [String: Any] {
-        guard !name.isEmpty else { return ["ok": false, "error": "missing name"] }
-        guard let store = AppState.live?.tabGroupStore,
-              let group = store.groups.first(where: { $0.name == name }) else {
-            return ["ok": false, "error": "no such group"]
-        }
-        store.setColor(group.id, colorIndex: colorIndex)
-        return ["ok": true, "name": name, "colorIndex": colorIndex]
-    }
-
-    private static func addTabToGroup(name: String, index: Int?) -> [String: Any] {
-        guard !name.isEmpty else { return ["ok": false, "error": "missing name"] }
-        guard let store = AppState.live?.tabGroupStore,
-              let group = store.groups.first(where: { $0.name == name }) else {
-            return ["ok": false, "error": "no such group"]
-        }
-        guard let tab = Self.shared.resolveIndex(index) else { return ["ok": false, "error": "no such tab"] }
-        store.addTab(tab.id, to: group.id)
-        return ["ok": true, "name": name, "tabCount": store.groups.first(where: { $0.id == group.id })?.tabIds.count ?? 0]
-    }
-
-    private static func tabGroupDelete(name: String) -> [String: Any] {
-        guard !name.isEmpty else { return ["ok": false, "error": "missing name"] }
-        guard let store = AppState.live?.tabGroupStore else { return ["ok": false, "error": "app state not ready"] }
-        guard let group = store.groups.first(where: { $0.name == name }) else {
-            return ["ok": false, "error": "not found: \(name)"]
-        }
-        store.delete(group.id)
-        return ["ok": true, "deleted": group.name]
-    }
-
-    private static func workspaceDelete(name: String) -> [String: Any] {
-        guard !name.isEmpty else { return ["ok": false, "error": "missing name"] }
-        guard let ws = WorkspaceStore.shared.workspace(named: name) else {
-            return ["ok": false, "error": "not found: \(name)"]
-        }
-        WorkspaceStore.shared.remove(ws.id)
-        return ["ok": true, "deleted": ws.name]
-    }
-
-    /// 阅读列表离线缓存（.webarchive）：页面已打开复用其 webview，否则后台加载。
-    private static func readingListCacheAsync(url: String) async -> [String: Any] {
-        guard let app = AppState.live, !url.isEmpty else { return ["error": "missing url"] }
-        guard let item = app.readingListStore.items.first(where: { $0.url == url }) else {
-            return ["error": "not in the reading list — POST /reading-list/add first"]
-        }
-        guard let outcome = await ReadingListCache.capture(url: url, itemID: item.id) else {
-            return ["error": "offline capture failed (page never finished loading?)"]
-        }
-        app.readingListStore.setCache(item.id, fileURL: outcome.fileURL)
-        return ["ok": true, "path": outcome.fileURL.path, "bytes": outcome.bytes,
-                "fromOpenTab": outcome.fromOpenTab, "title": item.title]
-    }
-
-    private static func addReadingItem(title: String, url: String) throws -> [String: Any] {
-        guard let app = AppState.live, !url.isEmpty else { return ["error": "missing url"] }
-        app.readingListStore.add(title: title.isEmpty ? url : title, url: url)
-        return ["ok": true, "count": app.readingListStore.items.count]
-    }
-
-    private static func removeReadingItem(url: String) throws -> [String: Any] {
-        guard let app = AppState.live else { return ["error": "app state not ready"] }
-        guard let item = app.readingListStore.items.first(where: { $0.url == url }) else {
-            return ["error": "no such item"]
-        }
-        app.readingListStore.remove(item.id)
-        return ["ok": true]
-    }
-
-    private static func searchHistory(count: Int) throws -> [String: Any] {
-        guard let app = AppState.live else { return ["error": "app state not ready"] }
-        return ["queries": app.searchHistoryStore.recentQueries(count: count)]
-    }
-
-    private static func addSearchHistory(query: String, engine: String) throws -> [String: Any] {
-        guard let app = AppState.live, !query.isEmpty else { return ["error": "missing query"] }
-        app.searchHistoryStore.add(query: query, engine: engine)
-        return ["ok": true]
-    }
-
-    private static func clearSearchHistory() throws -> [String: Any] {
-        guard let app = AppState.live else { return ["error": "app state not ready"] }
-        app.searchHistoryStore.clearAll()
-        return ["ok": true]
-    }
-
-    // MARK: Tab groups
-
-    private static func organizeTabGroups() throws -> [String: Any] {
-        guard let app = AppState.live,
-              let tm = TabSessionCoordinator.shared.activeTabManager else {
-            return ["error": "no active window"]
-        }
-        let count = TabOrganizer.shared.organize(tabs: tm.tabs, store: app.tabGroupStore)
-        return ["ok": true, "groups": count,
-                "canUndo": TabOrganizer.shared.canUndo]
-    }
-
-    private static func undoTabGroups() throws -> [String: Any] {
-        guard let app = AppState.live else { return ["error": "app state not ready"] }
-        TabOrganizer.shared.undo(store: app.tabGroupStore)
-        return ["ok": true]
-    }
-
-    private static func tabGroups() throws -> [String: Any] {
-        guard let app = AppState.live else { return ["error": "app state not ready"] }
-        return ["groups": app.tabGroupStore.groups.map { g -> [String: Any] in
-            ["name": g.name, "tabs": g.tabIds.count, "collapsed": g.isCollapsed,
-             "colorIndex": g.colorIndex]
-        }]
-    }
-
-    private static func createTabGroup(name: String, tabIndex: Int?) throws -> [String: Any] {
-        guard let app = AppState.live, let tm = try shared.tabManager, !name.isEmpty else {
-            return ["error": "missing name or no tab manager"]
-        }
-        let group = app.tabGroupStore.create(name: name)
-        if let index = tabIndex, tm.tabs.indices.contains(index) {
-            app.tabGroupStore.addTab(tm.tabs[index].id, to: group.id)
-        }
-        return ["ok": true, "name": group.name]
-    }
-
-    private static func collapseTabGroup(name: String, collapsed: Bool) throws -> [String: Any] {
-        guard let app = AppState.live else { return ["error": "app state not ready"] }
-        guard let group = app.tabGroupStore.groups.first(where: { $0.name == name }) else {
-            return ["error": "no such group"]
-        }
-        app.tabGroupStore.setCollapsed(group.id, collapsed)
-        return ["ok": true, "collapsed": collapsed]
-    }
-
-    private static func deleteTabGroup(name: String) throws -> [String: Any] {
-        guard let app = AppState.live else { return ["error": "app state not ready"] }
-        guard let group = app.tabGroupStore.groups.first(where: { $0.name == name }) else {
-            return ["error": "no such group"]
-        }
-        app.tabGroupStore.delete(group.id)
-        return ["ok": true]
-    }
-
-    /// Keyboard-shortcut bindings: drives the customize → live-menu pipeline
-    /// end to end without touching the Settings UI. Also introspects the real
-    /// NSMenu items, so a test can assert that a re-recording actually
-    /// re-bound the menu accelerator (what physical keypresses match against).
-    private static func removeMCPServer(name: String) throws -> [String: Any] {
-        let store = MCPStore.shared
-        guard let server = store.servers.first(where: { $0.name == name }) else {
-            return ["error": "no such server"]
-        }
-        store.removeServer(server.id)
-        return ["ok": true]
-    }
-
-    private static func addMCPStdioServer(name: String, command: String) throws -> [String: Any] {
-        guard let server = MCPStore.shared.addStdioServer(name: name, command: command) else {
-            return ["error": "invalid name/command, or duplicate name"]
-        }
-        return ["ok": true, "id": server.id.uuidString, "transport": "stdio"]
-    }
-
-    private static func addMCPServer(name: String, url: String) throws -> [String: Any] {
-        guard !name.isEmpty, !url.isEmpty else { return ["error": "missing name or url"] }
-        guard let server = MCPStore.shared.addServer(name: name, url: url) else {
-            return ["error": "invalid name/url, or duplicate name"]
-        }
-        return ["ok": true, "id": server.id.uuidString, "transport": "http"]
-    }
-
-    private static func reconnectMCPServer(name: String) throws -> [String: Any] {
-        guard let server = MCPStore.shared.servers.first(where: { $0.name == name }) else {
-            return ["error": "no such server"]
-        }
-        MCPStore.shared.reconnect(server.id)
-        return ["ok": true]
-    }
-
-    private static func shortcuts() throws -> [String: Any] {        guard let store = AppState.live?.system.keyboardShortcutStore else {
-            return ["error": "store not ready"]
-        }
-        let rows = store.shortcuts.map { m -> [String: Any] in
-            ["id": m.id, "key": m.keyEquivalent, "modifierFlags": m.modifierFlags,
-             "customized": m.isCustomized, "command": m.commandName]
-        }
-        var menu: [String: Any] = [:]
-        for item in NSApp.mainMenu?.items ?? [] {
-            for child in item.submenu?.items ?? [] where !child.keyEquivalent.isEmpty {
-                menu[child.title] = ["key": child.keyEquivalent,
-                                     "modifiers": child.keyEquivalentModifierMask.rawValue]
-            }
-        }
-        return ["shortcuts": rows, "menu": menu]
-    }
-
-    private static func updateShortcut(id: String, key: String, modifierFlags: UInt) throws -> [String: Any] {
-        guard let store = AppState.live?.system.keyboardShortcutStore else {
-            return ["error": "store not ready"]
-        }
-        guard var mapping = store.shortcuts.first(where: { $0.id == id }) else {
-            return ["error": "unknown shortcut id"]
-        }
-        mapping.keyEquivalent = key
-        mapping.modifierFlags = modifierFlags
-        if store.findConflicts(mapping: mapping).isEmpty {
-            store.update(mapping)
-            return ["ok": true, "id": id, "key": key, "modifierFlags": modifierFlags]
-        }
-        return ["error": "conflict", "conflicts": store.findConflicts(mapping: mapping).map(\.id)]
-    }
-
-    /// Resolves a pending approval: decision ∈ allow_once | allow_turn |
-    /// always_allow | deny (+ recovered_allow | recovered_deny for a snapshot
-    /// restored after a restart).
-    /// Lets external test drivers exercise the dangerous-tool path end to
-    /// end without a human click.
-    private static func resolvePendingApproval(_ decision: String, window: String? = nil,
-                                               siteGrant: Bool = false, batch: Bool = false) throws -> [String: Any] {
-        guard let session = resolveSession(window) else {
-            return ["error": "no pending approval"]
-        }
-        if decision == "recovered_allow" || decision == "recovered_deny" {
-            guard session.recoveredApproval != nil else { return ["error": "no recovered approval"] }
-            session.resolveRecoveredApproval(allow: decision == "recovered_allow")
-            return ["ok": true, "resolved": decision, "recovered": true]
-        }
-        guard session.pendingApproval != nil else {
-            return ["error": "no pending approval"]
-        }
-        guard let pending = session.pendingApproval else {
-            return ["error": "no pending approval"]
-        }
-        let outcome: ApprovalDecision
-        switch decision {
-        case "allow_once", "allow_turn": outcome = .allowOnce
-        case "always_allow": outcome = .alwaysAllow
-        case "deny": outcome = .deny
-        default: return ["error": "decision must be allow_once | allow_turn | always_allow | deny"]
-        }
-        ApprovalPolicyStore.shared.recordHistory(
-            toolName: pending.toolCall.function.name,
-            decision: decision, source: "bridge", host: pending.siteHost)
-        // siteGrant 必须**传下去**：站点级「始终允许/拒绝」由 store 的
-        // resolveApproval(siteGrant:) 落成规则——此前这里收了参数却没转发，
-        // 桥的显式站点授权静默退化成普通放行（2026-10-17 修，gate_e2e D 轮照出）。
-        session.resolveApproval(outcome, siteGrant: siteGrant,
-                                batch: batch || decision == "allow_turn")
-        return ["ok": true, "resolved": decision, "batch": batch || decision == "allow_turn",
-                "host": pending.siteHost ?? ""]
-    }
-
-    /// 轨迹导出：一行一个回合的 JSONL（从会话派生，含每个工具的耗时）。
-    @MainActor
-    private static func agentTrace(conversation: String?, limit: Int?) -> [String: Any] {
-        // R2-7：内存 store 优先；内存里没有（如按 id 找已落盘但未加载的）才
-        // 落盘新实例兜底。
-        let liveStore = AppState.live?.conversationStore
-        let store = liveStore ?? ConversationStore()
-        var target: Conversation?
-        if let conversation, let id = UUID(uuidString: conversation) {
-            target = store.conversations.first { $0.id == id }
-        } else if let id = AgentScheduler.shared.deliveryTarget?.conversationId {
-            target = store.conversations.first { $0.id == id }
-        }
-        if target == nil, let conversation, let id = UUID(uuidString: conversation) {
-            // 内存里没有 → 落盘兜底（可能已从会话列表删除但文件还在）。
-            let diskStore = ConversationStore()
-            target = diskStore.conversations.first { $0.id == id }
-        }
-        guard let target else {
-            return ["error": "no such conversation (pass ?conversation=<uuid> from /conversations/search)"]
-        }
-        // 成本：单价来自设置里的模型单价表；**没填价就只有 token、没有金额**。
-        let preference = AppState.live?.aiPreference
-        let price: (String?) -> ModelPrice? = { model in preference?.usagePrice(for: model) }
-        let turns = AgentTrace.turns(of: target, price: price)
-        let scoped = limit.map { $0 > 0 ? Array(turns.suffix($0)) : turns } ?? turns
-        let jsonl = scoped.compactMap { turn -> String? in
-            guard let data = try? JSONSerialization.data(withJSONObject: turn, options: [.sortedKeys]) else { return nil }
-            return String(data: data, encoding: .utf8)
-        }.joined(separator: "\n")
-        var payload: [String: Any] = ["conversation": target.id.uuidString, "title": target.title,
-                                      "turns": scoped.count, "stats": AgentTrace.stats(of: turns),
-                                      "jsonl": jsonl]
-        // 每条消息各自的用量（面板状态行同一套算法），方便脚本按消息对账。
-        let usage = AgentUsage.of(target.messages, price: price)
-        if !usage.isEmpty {
-            payload["usage"] = ["promptTokens": usage.promptTokens,
-                                "completionTokens": usage.completionTokens,
-                                "totalTokens": usage.totalTokens,
-                                "cost": usage.usd as Any,
-                                "costIncomplete": usage.hasUnpriced]
-        }
-        return payload
-    }
-
-    /// 给某条助手消息投票（👍/👎），用于自动化的评价采集。
-    @MainActor
-    private static func setAgentFeedback(messageId: String, vote: String) -> [String: Any] {
-        guard let session = AgentScheduler.shared.deliveryTarget else {
-            return ["error": "no live agent session"]
-        }
-        guard let id = UUID(uuidString: messageId) else {
-            return ["error": "messageId must be a UUID (see /agent/messages)"]
-        }
-        let normalized: String? = (vote == "up" || vote == "down") ? vote : nil
-        // 先在活动会话里找（UI 走的就是这条）；找不到就落到**已存盘的会话**——
-        // 否则对一个已关闭的会话投票会静默无效，而端点却报 ok。
-        if session.setFeedback(normalized, for: id) {
-            return ["ok": true, "messageId": messageId, "vote": normalized ?? "none", "scope": "live"]
-        }
-        let store = AppState.live?.conversationStore ?? ConversationStore()
-        guard let conversation = store.conversations.first(where: { conv in
-            conv.messages.contains { $0.id == id }
-        }) else {
-            return ["error": "no message with that id (live session or saved conversations)"]
-        }
-        var updated = conversation
-        guard let index = updated.messages.firstIndex(where: { $0.id == id }) else {
-            return ["error": "message vanished"]
-        }
-        updated.messages[index].feedback = normalized
-        store.save(updated)
-        return ["ok": true, "messageId": messageId, "vote": normalized ?? "none", "scope": "saved"]
-    }
-
-    /// 恢复：为会话末尾**未获回答的用户提问**直接开一轮（不重复入列）。
-    @MainActor
-    private static func agentResume(window: String?) -> [String: Any] {
-        guard let session = resolveSession(window) else { return ["error": "no live agent session"] }
-        guard !session.isProcessing else { return ["error": "a turn is already running"] }
-        let resumed = session.resumeLastPrompt()
-        return resumed ? ["ok": true, "resumed": true]
-                       : ["ok": false, "reason": "the trailing message is not an unanswered user prompt"]
-    }
-
-    private static func agentMessages(window: String? = nil) throws -> [String: Any] {
-        guard let session = resolveSession(window) else {
-            return ["error": "no live agent session"]
-        }
-        let messages = session.messages.suffix(12).map { message -> [String: Any] in
-            var item: [String: Any] = ["id": message.id.uuidString, "role": message.role.rawValue]
-            if let content = message.content { item["content"] = String(content.prefix(2000)) }
-            if let toolName = message.toolName { item["toolName"] = toolName }
-            if let reasoning = message.reasoning { item["reasoning"] = String(reasoning.prefix(600)) }
-            if let critique = message.critique { item["critique"] = String(critique.prefix(600)) }
-            if let note = message.verificationNote { item["verificationNote"] = String(note.prefix(600)) }
-            if let feedback = message.feedback { item["feedback"] = feedback }
-            if let calls = message.toolCalls { item["toolCalls"] = calls.map(\.function.name) }
-            // 成本/路由审计（v0.7.26）：模型、路由原因、token 用量都在消息上，
-            // 桥透传它们，成本与路由的 E2E 才能只读断言。
-            if let model = message.model { item["model"] = model }
-            if let route = message.routeReason { item["routeReason"] = route }
-            if let prompt = message.promptTokens { item["promptTokens"] = prompt }
-            if let completion = message.completionTokens { item["completionTokens"] = completion }
-            if let cached = message.cachedPromptTokens { item["cachedPromptTokens"] = cached }
-            // 旁路逐笔（v0.8.91 件 8）：kind/模型/token——旁路记账的 E2E（E68）按此只读断言。
-            if let bypass = message.bypassUsage, !bypass.isEmpty {
-                item["bypassUsage"] = bypass.map { record -> [String: Any] in
-                    var row: [String: Any] = ["kind": record.kind, "promptTokens": record.promptTokens,
-                                              "completionTokens": record.completionTokens]
-                    if let model = record.model { row["model"] = model }
-                    return row
-                }
-            }
-            if let prefix = message.promptPrefixHash { item["promptPrefixHash"] = prefix }
-            if let reason = message.promptPrefixChanged { item["promptPrefixChanged"] = reason }
-            if let revised = message.wasRevised { item["wasRevised"] = revised }
-            if let original = message.originalAnswer { item["originalAnswerLength"] = original.count }
-            if let provenance = message.provenance { item["provenance"] = provenance }
-            return item
-        }
-        return [
-            "messages": Array(messages),
-            "busy": session.isProcessing,
-            "accessLevel": session.accessLevel.rawValue,
-            "hasInterruptedTurn": session.hasInterruptedTurn,
-            "directive": session.activeDirective ?? "",
-            "injectionTainted": session.injectionTainted,
-            "injectionWarning": session.injectionWarning ?? "",
-            // 输入历史（按对话保存，面板 ↑/↓ 翻阅的那份）
-            "inputHistory": Array(session.inputHistory.suffix(20)),
-        ]
-    }
-
-    /// Resolves the target session: explicit `window` UUID wins, else the
-    /// newest registered session (scheduler delivery target).
-    private static func resolveSession(_ window: String?) -> AgentSessionStore? {
-        if let window, let id = UUID(uuidString: window) {
-            return AgentScheduler.shared.session(withID: id)
-        }
-        return AgentScheduler.shared.deliveryTarget
-    }
-
-    /// 会话接力（v0.7.25）：源（当前投递会话）先落盘 → 目标 loadConversation →
-    /// 投递目标切到目标 → 源 clear() 回空会话（不持有旧对话，避免退出时旧副本
-    /// 覆盖目标的新内容）。
-    private static func agentActions(limit: Int) -> [String: Any] {
-        let records = AgentActionStore.shared.records.prefix(max(1, min(limit, 200)))
-        let rows: [[String: Any]] = records.map { record in
-            var row: [String: Any] = [
-                "id": record.id.uuidString,
-                "tool": record.tool,
-                "kind": record.kind.rawValue,
-                "summary": record.summary,
-                "undoable": record.undoable,
-                "canUndo": record.canUndo,
-                "undone": record.isUndone,
-                "createdAt": record.createdAt.timeIntervalSince1970,
-            ]
-            if let host = record.host { row["host"] = host }
-            if let path = record.path { row["path"] = path }
-            if let undoneAt = record.undoneAt { row["undoneAt"] = undoneAt.timeIntervalSince1970 }
-            return row
-        }
-        return ["actions": rows]
-    }
-
-    private static func undoAgentAction(id: String) -> [String: Any] {
-        guard let uuid = UUID(uuidString: id) else { return ["error": "invalid id"] }
-        do {
-            let message = try AgentActionStore.shared.undo(uuid)
-            return ["ok": true, "message": message]
-        } catch {
-            return ["error": error.localizedDescription]
-        }
-    }
-
-    /// 写入回滚：改动组清单（可还原的才列）。
-    private static func writeUndoGroups() -> [String: Any] {
-        let recorder = AgentWriteUndoRecorder.shared
-        let groups = recorder.groups.filter(\.isRevertible).map { g -> [String: Any] in
-            ["id": g.id.uuidString,
-             "conversation": g.conversationID?.uuidString ?? "",
-             "startedAt": ISO8601DateFormatter().string(from: g.startedAt),
-             "changes": g.changes.count,
-             "targets": Array(Set(g.changes.map(\.target.rawValue)))]
-        }
-        return ["groups": groups]
-    }
-
-    private static func revertWriteUndo(id: String) -> [String: Any] {
-        guard let uuid = UUID(uuidString: id),
-              AgentWriteUndoRecorder.shared.groups.contains(where: { $0.id == uuid }) else {
-            return ["error": "no such undo group"]
-        }
-        guard let app = AppState.live else { return ["error": "app state not ready"] }
-        let reverted = AgentWriteUndoRecorder.shared.revert(
-            groupID: uuid,
-            bookmarks: app.bookmarkStore,
-            readingList: app.readingListStore) ?? 0
-        return ["ok": true, "reverted": reverted]
-    }
-
-    private static func agentHandoff(window: String?) -> [String: Any] {
-        guard let window, let targetID = UUID(uuidString: window),
-              let target = AgentScheduler.shared.session(withID: targetID) else {
-            return ["error": "handoff needs window=<live session id> (see GET /agent/windows)"]
-        }
-        guard let source = AgentScheduler.shared.deliveryTarget, source !== target else {
-            return ["error": "source session is missing or already the target"]
-        }
-        guard let conversation = source.conversationId else {
-            return ["error": "source session has no conversation to hand off"]
-        }
-        guard source.handOffConversation(to: target) else {
-            return ["error": "handoff unavailable — both windows must be idle (no running turn)"]
-        }
-        return ["ok": true, "conversation": conversation.uuidString,
-                "target": targetID.uuidString]
-    }
-
-    private static func agentWindows() throws -> [String: Any] {
-        let windows = AgentScheduler.shared.liveSessions().map { entry -> [String: Any] in
-            guard let session = entry.store else { return ["id": entry.id.uuidString] }
-            return [
-                "id": entry.id.uuidString,
-                "label": entry.windowTitle ?? entry.displayLabel,
-                "busy": session.isProcessing,
-                "pendingApproval": session.pendingApproval != nil,
-                "messages": session.messages.count,
-                "isNewest": AgentScheduler.shared.deliveryTarget === session,
-                // 宿主窗口是否真实可见（关掉的窗口会滞留为不可见窗口，会话
-                // 条目一时半会不消失——窗口活性要以这个为准）。**扫全部标签**：
-                // 挂起标签没有挂到窗口上的 webview，只看 selectedTab 会误报
-                // 不可见（实测把刚开出来的新窗口判成"没开"）。
-                "windowVisible": session.boundTabManager?.tabs.contains { tab in
-                    tab.browser.webView.window?.isVisible == true
-                } ?? false,
-                // 双窗口互不串台的断言面：每窗会话当前装载的对话
-                "conversationId": session.conversationId?.uuidString ?? "",
-                "conversationTitle": session.conversationTitle ?? "",
-                "model": session.modelProfileName ?? "",
-                "mode": session.effectiveMode.rawValue,
-                "hasInterruptedTurn": session.hasInterruptedTurn,
-            ]
-        }
-        return ["windows": windows]
-    }
-
-    /// 已保存的元素屏蔽规则（按 host 过滤可选）。
-    private static func adRules(host: String?) -> [String: Any] {
-        guard let app = AppState.live else { return ["error": "app state not ready"] }
-        let host = host?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let rules = app.elementBlockStore.rules.filter { rule in
-            guard let host, !host.isEmpty else { return true }
-            return rule.urlPattern == host
-        }
-        return [
-            "total": app.elementBlockStore.rules.count,
-            "rules": rules.map { ["id": $0.id.uuidString, "urlPattern": $0.urlPattern, "cssSelector": $0.cssSelector] },
-        ]
-    }
-
-    /// 撤掉某 host 的元素屏蔽规则（不传 host = 清空全部）。
-    private static func adRulesClear(host: String?) -> [String: Any] {
-        guard let app = AppState.live else { return ["error": "app state not ready"] }
-        let host = host?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let doomed = app.elementBlockStore.rules.filter { rule in
-            guard let host, !host.isEmpty else { return true }
-            return rule.urlPattern == host
-        }
-        for rule in doomed { app.elementBlockStore.remove(id: rule.id) }
-        return ["ok": true, "removed": doomed.count, "total": app.elementBlockStore.rules.count]
-    }
-
-    // MARK: - 运营工作台（0.7.15；与 Agent 工具、slash /promote 同源）
-
-    private static func promotionState() -> [String: Any] {
-        let store = PromotionStore.shared
-        let progress = PromotionSummary.progress(goals: store.goals, posts: store.posts)
-        return [
-            "goals": store.goals.map { goalJSON($0) },
-            "posts": store.posts.map { postJSON($0) },
-            "accounts": store.accounts.map { promotionAccountJSON($0) },
-            "lessons": store.lessons.map { promotionLessonJSON($0) },
-            "interactions": store.interactions.map { promotionInteractionJSON($0) },
-            "pendingInteractions": store.pendingInteractionCount,
-            "progress": progress.map { p -> [String: Any] in
-                [
-                    "goalID": p.goalID.uuidString, "title": p.title,
-                    "domain": p.domain.rawValue,
-                    "published": p.publishedCount, "drafts": p.draftCount,
-                    "target": p.target ?? 0, "isComplete": p.isComplete,
-                    "isOverdue": p.isOverdue,
-                ]
-            },
-            "digest": store.digest(),
-        ]
-    }
-
-    // MARK: - 运营战役（v0.8.2）
-
-    private static func promotionCampaigns() -> [String: Any] {
-        let store = PromotionStore.shared
-        return ["campaigns": store.campaigns.map { campaignJSON($0) }]
-    }
-
-    private static func campaignJSON(_ campaign: PromotionCampaign) -> [String: Any] {
-        let linked = PromotionStore.shared.posts(inCampaign: campaign.id)
-        let drafts = linked.filter { $0.status == .draft }
-        var out: [String: Any] = [
-            "id": campaign.id.uuidString,
-            "title": campaign.title,
-            "objective": campaign.objective,
-            "version": campaign.version ?? "",
-            "productURL": campaign.productURL,
-            "platforms": campaign.platforms,
-            "status": campaign.status.rawValue,
-            "assets": campaign.assets,
-            "brief": campaign.brief,
-            "totalPosts": linked.count,
-            "drafts": drafts.count,
-            "published": linked.filter { $0.status == .published }.count,
-            "createdAt": campaign.createdAt.timeIntervalSince1970,
-            "updatedAt": campaign.updatedAt.timeIntervalSince1970,
-        ]
-        if let goalID = campaign.goalID { out["goalID"] = goalID.uuidString }
-        if let starts = campaign.startsAt { out["startsAt"] = starts.timeIntervalSince1970 }
-        if let next = drafts.compactMap(\.plannedFor).min() {
-            out["nextPlannedFor"] = next.timeIntervalSince1970
-        }
-        return out
-    }
-
-    private static func promotionChannel(named raw: String) -> PromotionChannel {
-        if let preset = PromotionChannel.preset(platform: raw) { return preset }
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        let slug = trimmed.lowercased()
-            .filter { $0.isLetter || $0.isNumber }
-        return PromotionChannel(slug: slug.isEmpty ? "custom" : slug,
-                                platform: trimmed.isEmpty ? "Custom" : trimmed,
-                                voice: .technical,
-                                maxTitleLength: 80, maxBodyLength: 2000)
-    }
-
-    private static func promotionCampaignGenerate(_ body: [String: Any]) -> [String: Any] {
-        let version = (string(body, "version") ?? WhatsNewStore.shared.versionName)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !version.isEmpty else { return ["error": "missing version"] }
-        var highlights = (body["highlights"] as? [String]) ?? []
-        if highlights.isEmpty, let raw = string(body, "highlights") {
-            highlights = raw.split(separator: "\n").map(String.init)
-        }
-        highlights = highlights
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-        guard !highlights.isEmpty else { return ["error": "missing highlights"] }
-        let platforms = (body["platforms"] as? [String]) ?? []
-        let channels = platforms.isEmpty
-            ? PromotionChannel.presets
-            : platforms.map { promotionChannel(named: $0) }
-        let start = promotionDate(string(body, "startDate")) ?? Date()
-        let brief = PromotionCampaignBuilder.Brief(
-            version: version,
-            title: string(body, "title"),
-            objective: string(body, "objective") ?? "",
-            productURL: string(body, "productURL") ?? "https://desire.mankong.icu/",
-            highlights: highlights,
-            audience: string(body, "audience") ?? "macOS 用户、开发者、内容创作者",
-            cta: string(body, "cta") ?? "下载体验：",
-            startDate: start,
-            channels: channels,
-            goalText: string(body, "goal"))
-        guard let generation = PromotionStore.shared.generateCampaign(brief) else {
-            return ["error": "could not generate campaign (empty highlights?)"]
-        }
-        return ["ok": true,
-                "campaign": campaignJSON(generation.campaign),
-                "posts": generation.posts.map { postJSON($0) }]
-    }
-
-    private static func promotionCampaignStatus(_ body: [String: Any]) -> [String: Any] {
-        guard let raw = string(body, "id"), let id = UUID(uuidString: raw) else {
-            return ["error": "missing or invalid id"]
-        }
-        guard let statusRaw = string(body, "status"),
-              let status = PromotionCampaign.Status(rawValue: statusRaw.lowercased()) else {
-            return ["error": "status must be planning|drafting|scheduled|publishing|review|done|archived"]
-        }
-        guard PromotionStore.shared.updateCampaignStatus(id, status: status) else {
-            return ["error": "no campaign matches \(raw)"]
-        }
-        return ["ok": true, "id": id.uuidString, "status": status.rawValue]
-    }
-
-    private static func promotionCampaignRemove(_ body: [String: Any]) -> [String: Any] {
-        guard let raw = string(body, "id"), let id = UUID(uuidString: raw) else {
-            return ["error": "missing or invalid id"]
-        }
-        let existed = PromotionStore.shared.campaign(id: id) != nil
-        PromotionStore.shared.removeCampaign(id)
-        return ["ok": existed]
-    }
-
-    /// 发布准备（v0.8.2）：只填 composer，不点发布。测试可用 composerURL 覆盖。
-    private static func promotionPublishPrepare(_ body: [String: Any]) async -> [String: Any] {
-        guard let raw = string(body, "id"), let id = UUID(uuidString: raw),
-              let post = PromotionStore.shared.post(id: id) else {
-            return ["error": "no post matches id"]
-        }
-        let result = await PromotionPublishHelper.prepare(
-            post: post, composerURLOverride: string(body, "composerURL"))
-        return ["ok": result.ok, "message": result.message,
-                "tabURL": result.tabURL,
-                "jobID": result.jobID?.uuidString ?? "",
-                "filledTitle": result.filledTitle, "filledBody": result.filledBody]
-    }
-
-    private static func promotionMentionSources() -> [String: Any] {
-        let store = PromotionStore.shared
-        var out: [String: Any] = ["sources": store.mentionSources.map { source -> [String: Any] in
-            ["id": source.id.uuidString, "name": source.name,
-             "platform": source.platform, "searchURL": source.searchURL,
-             "enabled": source.isEnabled,
-             "createdAt": source.createdAt.timeIntervalSince1970]
-        }]
-        if let last = store.lastMentionScanAt {
-            out["lastScanAt"] = last.timeIntervalSince1970
-        }
-        return out
-    }
-
-    private static func promotionMentionSourceAction(_ body: [String: Any]) -> [String: Any] {
-        let action = (string(body, "action") ?? "add").lowercased()
-        let store = PromotionStore.shared
-        switch action {
-        case "add":
-            guard let name = string(body, "name"), !name.isEmpty,
-                  let searchURL = string(body, "searchURL"), !searchURL.isEmpty else {
-                return ["error": "missing name or searchURL"]
-            }
-            guard let source = store.addMentionSource(
-                name: name,
-                platform: string(body, "platform") ?? "Web",
-                searchURL: searchURL) else {
-                return ["error": "invalid searchURL"]
-            }
-            return ["ok": true, "id": source.id.uuidString]
-        case "remove":
-            guard let raw = string(body, "id"), let id = UUID(uuidString: raw) else {
-                return ["error": "missing or invalid id"]
-            }
-            store.removeMentionSource(id)
-            return ["ok": true]
-        case "toggle":
-            guard let raw = string(body, "id"), let id = UUID(uuidString: raw),
-                  let enabled = body["enabled"] as? Bool else {
-                return ["error": "missing id or enabled"]
-            }
-            store.setMentionSourceEnabled(id, enabled: enabled)
-            return ["ok": true, "enabled": enabled]
-        default:
-            return ["error": "action must be add | remove | toggle"]
-        }
-    }
-
-    private static func promotionMentionScan(_ body: [String: Any]) async -> [String: Any] {
-        guard let query = string(body, "query")?
-            .trimmingCharacters(in: .whitespacesAndNewlines), !query.isEmpty else {
-            return ["error": "missing query"]
-        }
-        let limit = min(30, max(1, (body["limit"] as? Int) ?? 15))
-        let store = PromotionStore.shared
-        guard !store.enabledMentionSources.isEmpty else {
-            return ["error": "no enabled mention sources"]
-        }
-        let result = await MentionRadarScanner.scan(
-            query: query, sources: store.mentionSources,
-            maxHitsPerSource: limit)
-        return ["ok": true, "query": query,
-                "scannedSources": result.scannedSources,
-                "added": result.added,
-                "errors": result.errors,
-                "jobID": result.jobID?.uuidString ?? "",
-                "pendingInteractions": store.pendingInteractionCount]
-    }
-
-    private static func promotionShare(_ body: [String: Any]) -> [String: Any] {
-        let channelName = string(body, "channel") ?? "X"
-        let version = string(body, "version") ?? WhatsNewStore.shared.versionName
-        let channel = PromotionChannel.preset(platform: channelName)
-            ?? PromotionShare.defaultChannel
-        return ["ok": true,
-                "channel": channel.platform,
-                "slug": channel.slug,
-                "url": PromotionShare.trackedURL(version: version, channel: channel.slug),
-                "caption": PromotionShare.caption(platform: channel.platform,
-                                                  version: version)]
-    }
-
-    // MARK: - Books (v0.8.35)
-
-    private static func booksList() -> [String: Any] {
-        let books = EbookLibraryStore.shared.books.map { book -> [String: Any] in
-            [
-                "id": book.id.uuidString,
-                "title": book.title,
-                "author": book.author,
-                "format": book.format.rawValue,
-                "progress": book.progress,
-                "chapterCount": book.chapterCount,
-                "favorite": book.favorite,
-                "collection": book.collectionName ?? "",
-                "highlights": EbookHighlightStore.load(book.id).count,
-                "fileName": book.fileName,
-            ]
-        }
-        let remote = EbookSyncStore.shared.orphanBooks.values.map { book -> [String: Any] in
-            [
-                "hash": book.hash,
-                "title": book.title,
-                "author": book.author,
-                "progress": book.progress,
-                "chapterCount": book.chapterCount,
-                "bookmarks": EbookSyncStore.shared.orphanBookmarks[
-                    book.hash.lowercased()]?.count ?? 0,
-            ]
-        }
-        return ["books": books, "count": books.count, "remote": remote]
-    }
-
-    private static func booksImportWeb(_ body: [String: Any]) async throws -> [String: Any] {
-        guard let html = string(body, "html"), !html.isEmpty else {
-            throw NSError(domain: "books", code: 1, userInfo: [
-                NSLocalizedDescriptionKey: "html is required",
-            ])
-        }
-        let title = string(body, "title") ?? ""
-        let baseURL = string(body, "url").flatMap { URL(string: $0) }
-        let result = try await EbookWebBookImporter.importArticle(
-            title: title, html: html, baseURL: baseURL)
-        return [
-            "book": [
-                "id": result.book.id.uuidString,
-                "title": result.book.title,
-                "chapterCount": result.book.chapterCount,
-            ],
-            "existed": result.existed,
-            "images": result.imageCount,
-            "failedImages": result.failedImages,
-        ]
-    }
-
-    private static func booksRemove(_ body: [String: Any]) -> [String: Any] {
-        guard let raw = string(body, "id"), let id = UUID(uuidString: raw) else {
-            return ["error": "id is required"]
-        }
-        guard EbookLibraryStore.shared.book(id: id) != nil else {
-            return ["error": "no such book"]
-        }
-        let deleteFiles = (body["deleteFiles"] as? Bool) ?? false
-        EbookLibraryStore.shared.remove(id, deleteFiles: deleteFiles)
-        return ["ok": true, "deletedFiles": deleteFiles]
-    }
-
-    private static func jobsList(limit: Int, query rawQuery: String? = nil) -> [String: Any] {
-        let store = JobStore.shared
-        var all = store.allJobs
-        let needle = (rawQuery ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if !needle.isEmpty {
-            all = all.filter { job in
-                [job.title, job.detail, job.error ?? "", job.receipt ?? ""]
-                    .contains { $0.lowercased().contains(needle) }
-            }
-        }
-        let capped = all.prefix(max(1, min(limit, 300)))
-        return [
-            "jobs": capped.map(jobJSON),
-            "summary": ["total": all.count,
-                        "active": store.active.count,
-                        "needsReview": store.needsReview.count,
-                        "failed": store.failed.count,
-                        "interrupted": store.interrupted.count,
-                        "finished": store.finished.count],
-        ]
-    }
-
-    private static func jobJSON(_ job: JobRecord) -> [String: Any] {
-        var out: [String: Any] = [
-            "id": job.id.uuidString,
-            "title": job.title,
-            "kind": job.kind.rawValue,
-            "state": job.state.rawValue,
-            "detail": job.detail,
-            "createdAt": ISO.string(from: job.createdAt),
-            "updatedAt": ISO.string(from: job.updatedAt),
-        ]
-        if job.interrupted == true { out["interrupted"] = true }
-        if let resumable = job.resumable { out["resumable"] = resumable }
-        if let progress = job.progress { out["progress"] = progress }
-        if let artifact = job.artifactURL { out["artifactURL"] = artifact }
-        if let receipt = job.receipt { out["receipt"] = receipt }
-        if let error = job.error { out["error"] = error }
-        if let source = job.source { out["source"] = source }
-        if let external = job.externalID { out["externalID"] = external }
-        if let conversation = job.conversationID { out["conversationID"] = conversation.uuidString }
-        if let logFile = job.logFile { out["logFile"] = logFile }
-        if let exitCode = job.exitCode { out["exitCode"] = exitCode }
-        if let retryOf = job.retryOf { out["retryOf"] = retryOf.uuidString }
-        if let finished = job.finishedAt { out["finishedAt"] = ISO.string(from: finished) }
-        return out
-    }
-
-    private static func jobsAction(_ body: [String: Any]) -> [String: Any] {
-        let action = (string(body, "action") ?? "").lowercased()
-        let store = JobStore.shared
-        switch action {
-        case "clearfinished":
-            let before = store.jobs.count
-            store.clearFinished()
-            return ["ok": true, "removed": before - store.jobs.count]
-        case "dismiss", "delete":
-            guard let raw = string(body, "id"), let id = UUID(uuidString: raw) else {
-                return ["error": "missing or invalid id"]
-            }
-            if action == "dismiss" { store.dismiss(id) } else { store.delete(id) }
-            return ["ok": true, "id": id.uuidString]
-        case "approve", "deny":
-            guard let raw = string(body, "id"), let id = UUID(uuidString: raw) else {
-                return ["error": "missing or invalid id"]
-            }
-            let decision: ApprovalDecision = action == "approve" ? .allowOnce : .deny
-            guard BackgroundAgentRunner.shared.resolveApproval(jobID: id,
-                                                                decision: decision) else {
-                return ["error": "job has no pending approval"]
-            }
-            return ["ok": true, "id": id.uuidString, "decision": action]
-        default:
-            return ["error": "action must be dismiss | delete | clearFinished | approve | deny"]
-        }
-    }
-
-    private static func jobsRun(_ body: [String: Any]) async -> [String: Any] {
-        guard let tool = string(body, "tool"), !tool.isEmpty else {
-            return ["error": "tool is required"]
-        }
-        let args = (body["args"] as? [String]) ?? []
-        let report: JobWatch.Mode? = {
-            switch (body["report"] as? String ?? "notify").lowercased() {
-            case "none": return nil
-            case "resume": return .resume
-            default: return .notify
-            }
-        }()
-        let conversationID = (body["conversationId"] as? String)
-            .flatMap(UUID.init(uuidString:))
-        let after = ((body["after"] as? [String]) ?? []).compactMap(UUID.init(uuidString:))
-        let result = await BackgroundCommandStore.shared.start(
-            tool: tool, args: args,
-            title: body["title"] as? String,
-            cwd: body["cwd"] as? String,
-            timeoutMinutes: body["timeoutMinutes"] as? Double ?? 60,
-            conversationID: conversationID,
-            report: report,
-            after: after,
-            maxAttempts: min(max(Int(body["maxAttempts"] as? Double ?? 1), 1), 5),
-            retryOn: (body["retryOn"] as? String ?? "nonZero"),
-            priority: (body["priority"] as? String ?? "normal"))
-        switch result {
-        case .success(let id):
-            return ["ok": true, "jobID": id.uuidString]
-        case .failure(let error):
-            return ["error": error.message]
-        }
-    }
-
-    private static func jobsWatch(_ body: [String: Any]) -> [String: Any] {
-        let rawIDs = (body["ids"] as? [String]) ?? []
-        let ids = rawIDs.compactMap(UUID.init(uuidString:))
-        if ids.count != rawIDs.count {
-            return ["error": "invalid job id"]
-        }
-        let kind = (body["kind"] as? String)?.lowercased()
-        let modeRaw = (body["mode"] as? String)?.lowercased() ?? "notify"
-        let mode: JobWatch.Mode
-        switch modeRaw {
-        case "resume": mode = .resume
-        case "handle": mode = .handle
-        default: mode = .notify
-        }
-        if let error = JobWatchCore.validationError(ids: ids, kind: kind, mode: mode) {
-            return ["error": error]
-        }
-        let targets = JobWatchCore.snapshot(ids: ids, kind: kind,
-                                            jobs: JobStore.shared.allJobs)
-        guard !targets.isEmpty else {
-            return ["error": "no matching jobs"]
-        }
-        let conversationID = (body["conversationId"] as? String)
-            .flatMap(UUID.init(uuidString:))
-        let conditionName = (body["condition"] as? String ?? "terminal").lowercased()
-        let condition: JobWatchCondition
-        switch conditionName {
-        case "terminal", "done", "finish":
-            condition = .terminal
-        case "failed", "failure":
-            condition = JobWatchCondition(kind: .failed)
-        case "progress":
-            let value = body["progress"] as? Double ?? 0.5
-            guard value > 0, value <= 1 else { return ["error": "progress must be 0-1"] }
-            condition = JobWatchCondition(kind: .progress, value: value)
-        case "logmatch", "log", "pattern":
-            guard let pattern = body["logPattern"] as? String, !pattern.isEmpty else {
-                return ["error": "logPattern is required"]
-            }
-            condition = JobWatchCondition(kind: .logMatch, pattern: pattern)
-        case "heartbeat", "progress-report":
-            let minutes = Int(body["heartbeatMinutes"] as? Double ?? 10)
-            guard minutes >= 1, minutes <= 120 else {
-                return ["error": "heartbeatMinutes must be 1-120"]
-            }
-            condition = JobWatchCondition(kind: .heartbeat, minutes: minutes)
-        case "failurerate", "failure-rate":
-            let value = body["failureRate"] as? Double ?? 0.3
-            guard value > 0, value <= 1 else { return ["error": "failureRate must be 0-1"] }
-            condition = JobWatchCondition(kind: .failureRate, value: value)
-        case "stalled":
-            let minutes = Int(body["stalledMinutes"] as? Double ?? 10)
-            guard minutes >= 1, minutes <= 240 else {
-                return ["error": "stalledMinutes must be 1-240"]
-            }
-            condition = JobWatchCondition(kind: .stalled, minutes: minutes)
-        default:
-            return ["error": "condition must be terminal|failed|progress|logMatch|heartbeat|failureRate|stalled"]
-        }
-        let watch = JobWatchStore.shared.register(
-            jobIDs: targets.map(\.id.uuidString),
-            conversationID: conversationID, mode: mode,
-            reason: body["reason"] as? String, condition: condition)
-        return ["ok": true,
-                "watchId": watch.id.uuidString,
-                "jobIDs": targets.map(\.id.uuidString),
-                "mode": mode.rawValue,
-                "condition": condition.kind.rawValue]
-    }
-
-    private static func officeBatch(_ body: [String: Any]) -> [String: Any] {
-        guard let folder = string(body, "folder"),
-              let format = string(body, "format") else {
-            return ["error": "folder and format are required"]
-        }
-        let result = OfficeBatchStore.shared.start(
-            folder: URL(fileURLWithPath: (folder as NSString).expandingTildeInPath),
-            format: format,
-            recursive: (body["recursive"] as? Bool) ?? true,
-            conversationID: nil,
-            report: nil)
-        switch result {
-        case .success(let id):
-            return ["ok": true, "jobID": id.uuidString]
-        case .failure(let error):
-            return ["error": error.message]
-        }
-    }
-
-    private static func jobsTemplateList() -> [String: Any] {
-        [
-            "templates": JobTemplateStore.shared.templates.map { template -> [String: Any] in
-                var row: [String: Any] = [
-                    "id": template.id.uuidString,
-                    "name": template.name,
-                    "tool": template.tool,
-                    "args": template.args,
-                    "timeoutMinutes": template.timeoutMinutes,
-                    "maxAttempts": template.maxAttempts,
-                    "retryOn": template.retryOn,
-                    "priority": template.priority,
-                    "createdAt": ISO.string(from: template.createdAt),
-                ]
-                if let cwd = template.cwd { row["cwd"] = cwd }
-                return row
-            },
-        ]
-    }
-
-    private static func jobsTemplateAction(_ body: [String: Any]) async -> [String: Any] {
-        let action = (string(body, "action") ?? "save").lowercased()
-        switch action {
-        case "delete":
-            if let raw = string(body, "id"), let id = UUID(uuidString: raw) {
-                JobTemplateStore.shared.delete(id)
-                return ["ok": true]
-            }
-            if let name = string(body, "name"),
-               let template = JobTemplateStore.shared.template(named: name) {
-                JobTemplateStore.shared.delete(template.id)
-                return ["ok": true]
-            }
-            return ["error": "missing id/name"]
-        case "run":
-            guard let name = string(body, "name"),
-                  let template = JobTemplateStore.shared.template(named: name) else {
-                return ["error": "no such template"]
-            }
-            let report: JobWatch.Mode? = {
-                switch (body["report"] as? String ?? "notify").lowercased() {
-                case "none": return nil
-                case "resume": return .resume
-                default: return .notify
-                }
-            }()
-            let conversationID = (body["conversationId"] as? String)
-                .flatMap(UUID.init(uuidString:))
-            // 作业链（v0.8.57 批 2）：steps 非空走链推进引擎。
-            if !(template.steps ?? []).isEmpty {
-                let chain = await JobChainRunner.shared.start(
-                    template: template, conversationID: conversationID)
-                switch chain {
-                case .success(let chainID):
-                    return ["ok": true, "chainID": chainID.uuidString,
-                            "steps": template.chainSteps.count]
-                case .failure(let error):
-                    return ["error": error.message]
-                }
-            }
-            let result = await BackgroundCommandStore.shared.start(
-                tool: template.tool, args: template.args, title: template.name,
-                cwd: template.cwd, timeoutMinutes: template.timeoutMinutes,
-                conversationID: conversationID, report: report,
-                maxAttempts: template.maxAttempts, retryOn: template.retryOn,
-                priority: template.priority)
-            switch result {
-            case .success(let id):
-                return ["ok": true, "jobID": id.uuidString]
-            case .failure(let error):
-                return ["error": error.message]
-            }
-        default:
-            // 作业链（v0.8.57 批 2）：steps 非空 = 链模板（tool 免填）。
-            let stepsRaw = body["steps"] as? [[String: Any]] ?? []
-            var chainSteps: [JobChainCore.Step] = []
-            for (index, raw) in stepsRaw.enumerated() {
-                let kindRaw = raw["kind"] as? String ?? "command"
-                guard let kind = JobChainCore.StepKind.parse(kindRaw) else {
-                    return ["error": "step \(index + 1): unknown kind \(kindRaw)"]
-                }
-                guard let params = raw["params"] as? [String: String] else {
-                    return ["error": "step \(index + 1): params must be string->string"]
-                }
-                chainSteps.append(JobChainCore.Step(kind: kind, params: params))
-            }
-            let name = string(body, "name")
-            let tool = string(body, "tool")
-            if chainSteps.isEmpty {
-                guard name != nil, tool != nil else {
-                    return ["error": "name and tool are required"]
-                }
-            } else {
-                guard name != nil else {
-                    return ["error": "name is required"]
-                }
-                if let error = JobChainCore.validationError(steps: chainSteps) {
-                    return ["error": error]
-                }
-            }
-            let args = (body["args"] as? [String]) ?? []
-            let existing = JobTemplateStore.shared.template(named: string(body, "name") ?? "")
-            let template = JobTemplate(
-                id: existing?.id ?? UUID(), name: string(body, "name") ?? "",
-                tool: tool ?? "true",
-                args: args, cwd: body["cwd"] as? String,
-                timeoutMinutes: body["timeoutMinutes"] as? Double ?? 60,
-                maxAttempts: Int(body["maxAttempts"] as? Double ?? 1),
-                retryOn: (body["retryOn"] as? String ?? "nonZero"),
-                priority: (body["priority"] as? String ?? "normal"),
-                createdAt: existing?.createdAt ?? Date(),
-                steps: chainSteps.isEmpty ? nil : chainSteps)
-            guard JobTemplateStore.shared.save(template) else {
-                return ["error": "invalid template"]
-            }
-            return ["ok": true, "id": template.id.uuidString]
-        }
-    }
-
-    private static func jobsCancel(_ body: [String: Any]) -> [String: Any] {
-        // 批量（v0.9.4 件 4-1）：ids 数组 → 逐条结果；单条保持旧回执。
-        if let many = body["ids"] as? [String] {
-            let ids = many.compactMap(UUID.init(uuidString:))
-            guard !ids.isEmpty else { return ["error": "ids required"] }
-            var results: [[String: Any]] = []
-            for id in ids {
-                switch JobControl.cancel(id) {
-                case .success(let message):
-                    results.append(["id": id.uuidString, "ok": true, "message": message])
-                case .failure(let error):
-                    results.append(["id": id.uuidString, "ok": false, "error": error.message])
-                }
-            }
-            return ["ok": true,
-                    "cancelled": results.filter { $0["ok"] as? Bool == true }.count,
-                    "results": results]
-        }
-        guard let raw = string(body, "id"), let id = UUID(uuidString: raw) else {
-            return ["error": "missing or invalid id"]
-        }
-        switch JobControl.cancel(id) {
-        case .success(let message): return ["ok": true, "id": raw, "message": message]
-        case .failure(let message): return ["error": message.message]
-        }
-    }
-
-    private static func jobsPauseResume(_ body: [String: Any], resume: Bool) -> [String: Any] {
-        guard let raw = string(body, "id"), let id = UUID(uuidString: raw) else {
-            return ["error": "missing or invalid id"]
-        }
-        let result = resume ? JobControl.resume(id) : JobControl.pause(id)
-        switch result {
-        case .success(let message):
-            return ["ok": true, "id": raw, "state": resume ? "running" : "paused",
-                    "message": message]
-        case .failure(let message):
-            return ["error": message.message]
-        }
-    }
-
-    private static func jobsRetry(_ body: [String: Any]) async -> [String: Any] {
-        guard let raw = string(body, "id"), let id = UUID(uuidString: raw) else {
-            return ["error": "missing or invalid id"]
-        }
-        switch await JobControl.retry(id) {
-        case .success(let newID):
-            return ["ok": true, "jobID": newID.uuidString, "retryOf": raw]
-        case .failure(let message):
-            return ["error": message.message]
-        }
-    }
-
-    private static func jobsLog(_ query: [String: String]) -> [String: Any] {
-        guard let raw = string(query, "id"), let id = UUID(uuidString: raw),
-              let job = JobStore.shared.job(id: id) else {
-            return ["error": "no such job"]
-        }
-        guard let path = job.logFile, !path.isEmpty else {
-            return ["error": "job has no log file"]
-        }
-        let lines = min(max(Int(string(query, "lines") ?? "") ?? 40, 1), 200)
-        return ["id": raw, "logFile": path,
-                "tail": BackgroundCommandStore.readTail(path: path, maxLines: lines)]
-    }
-
-    private static func jobsWatches() -> [String: Any] {
-        let watches = JobWatchStore.shared.watches
-        return [
-            "active": watches.filter { !$0.isDone }.count,
-            "watches": watches.prefix(50).map { watch -> [String: Any] in
-                var out: [String: Any] = [
-                    "id": watch.id.uuidString,
-                    "jobIDs": watch.jobIDs,
-                    "mode": watch.mode.rawValue,
-                    "createdAt": ISO.string(from: watch.createdAt),
-                    "resumeUsed": watch.resumeUsed,
-                    "condition": watch.effectiveCondition.kind.rawValue,
-                ]
-                if let conversation = watch.conversationID {
-                    out["conversationID"] = conversation.uuidString
-                }
-                if let delivered = watch.deliveredAt {
-                    out["deliveredAt"] = ISO.string(from: delivered)
-                }
-                if let reason = watch.reason { out["reason"] = reason }
-                if let triggered = watch.triggeredAt {
-                    out["triggeredAt"] = ISO.string(from: triggered)
-                }
-                if let fired = watch.firedConditionKinds { out["firedConditions"] = fired }
-                return out
-            },
-        ]
-    }
-
-    private static func playbooksList() -> [String: Any] {
-        let store = PlaybookStore.shared
-        return ["playbooks": store.playbooks.map { playbook -> [String: Any] in
-            var row: [String: Any] = [
-                "id": playbook.id.uuidString,
-                "name": playbook.name,
-                "summary": playbook.summary,
-                "output": playbook.output.rawValue,
-                "parameters": playbook.parameters.map { parameter -> [String: Any] in
-                    ["key": parameter.key, "label": parameter.label,
-                     "required": parameter.required,
-                     "default": parameter.defaultValue,
-                     "choices": parameter.choices]
-                },
-            ]
-            if let skill = playbook.skillName { row["skill"] = skill }
-            return row
-        }]
-    }
-
-    private static func playbookRun(_ body: [String: Any]) -> [String: Any] {
-        guard let raw = string(body, "id"), let id = UUID(uuidString: raw) else {
-            return ["error": "missing or invalid id"]
-        }
-        var values: [String: String] = [:]
-        if let dict = body["values"] as? [String: Any] {
-            for (key, value) in dict {
-                values[key] = String(describing: value)
-            }
-        }
-        guard let prompt = PlaybookStore.shared.compose(id: id, values: values) else {
-            return ["error": "unknown playbook or missing required parameters"]
-        }
-        guard let session = AgentScheduler.shared.deliveryTarget else {
-            return ["error": "no live agent session — open the Agent panel first"]
-        }
-        session.sendMessage(prompt, recordHistory: false)
-        return ["ok": true, "playbook": PlaybookStore.shared.playbook(id: id)?.name ?? "",
-                "prompt": prompt]
-    }
-
-    private static func playbookSchedule(_ body: [String: Any]) -> [String: Any] {
-        guard let raw = string(body, "id"), let id = UUID(uuidString: raw),
-              let playbook = PlaybookStore.shared.playbook(id: id) else {
-            return ["error": "unknown playbook id"]
-        }
-        if (string(body, "action") ?? "schedule").lowercased() == "remove" {
-            PlaybookStore.shared.unschedule(playbook)
-            return ["ok": true, "scheduled": false]
-        }
-        let recurrence: AgentScheduler.ScheduledTask.Recurrence
-        if let dailyAt = string(body, "dailyAt") {
-            let parts = dailyAt.split(separator: ":")
-            guard parts.count == 2, let hour = Int(parts[0]), let minute = Int(parts[1]),
-                  (0...23).contains(hour), (0...59).contains(minute) else {
-                return ["error": "invalid dailyAt — expected HH:MM"]
-            }
-            recurrence = .daily(hour: hour, minute: minute)
-        } else if let minutes = (body["everyMinutes"] as? Int)
-                    ?? (string(body, "everyMinutes")).flatMap(Int.init) {
-            recurrence = .everyMinutes(max(5, minutes))
-        } else {
-            return ["error": "provide dailyAt (HH:MM) or everyMinutes (>= 5)"]
-        }
-        guard PlaybookStore.shared.schedule(playbook, recurrence: recurrence) else {
-            return ["error": "playbook has required parameters without defaults — edit it first"]
-        }
-        return ["ok": true, "scheduled": true,
-                "task": PlaybookStore.shared.taskName(for: playbook)]
-    }
-
-    /// 请求体 → DatasetSpec（`/dataset/collect` 与 `/dataset/specs` 共用）。
-    private static func datasetSpec(from body: [String: Any]) -> DatasetSpec? {
-        guard let url = string(body, "url"), !url.isEmpty,
-              let rowSelector = string(body, "rowSelector"), !rowSelector.isEmpty else {
-            return nil
-        }
-        var fields: [DatasetSpec.Field] = []
-        if let raw = body["fields"] as? [[String: String]] {
-            fields = raw.compactMap { row in
-                guard let key = row["key"], let selector = row["selector"],
-                      !key.isEmpty, !selector.isEmpty else { return nil }
-                return DatasetSpec.Field(key: key, selector: selector)
-            }
-        } else if let text = string(body, "fieldsText") {
-            fields = DatasetSpec.parseFields(text)
-        }
-        guard !fields.isEmpty else { return nil }
-        let context = OffscreenProfileContext.current()
-        return DatasetSpec(
-            startURL: url,
-            rowSelector: rowSelector,
-            fields: fields,
-            pagination: DatasetSpec.parsePagination(string(body, "pagination") ?? "none"),
-            nextSelector: string(body, "nextSelector"),
-            urlTemplate: string(body, "urlTemplate"),
-            maxPages: (body["maxPages"] as? Int) ?? 10,
-            maxRows: (body["maxRows"] as? Int) ?? 2000,
-            dedupeKey: string(body, "dedupeKey"),
-            profileID: context.profileID,
-            containerID: context.containerID)
-    }
-
-    private static func datasetPayload(_ result: DatasetCollector.Result) -> [String: Any] {
-        ["ok": result.ok,
-         "rows": result.rowCount,
-         "pages": result.pageCount,
-         "path": result.path ?? "",
-         "errors": result.errors,
-         "jobID": result.jobID.uuidString]
-    }
-
-    /// 命名规格采集（v0.9.3 件 4-1）：采完与上一份快照比较，记差异与基线。
-    private static func collectNamedDataset(_ named: DatasetSpecStore.NamedSpec,
-                                            fileName: String?) async -> [String: Any] {
-        let result = await DatasetCollector.collect(named.spec, fileName: fileName)
-        var payload = datasetPayload(result)
-        guard result.ok else { return payload }
-        let previous = DatasetSpecStore.shared.snapshot(for: named.id)
-        var snapshot = DatasetDiffCore.Snapshot(
-            path: result.path ?? "", rowCount: result.rowCount, at: Date(),
-            keys: result.identities, truncated: result.identitiesTruncated,
-            added: nil, removed: nil)
-        if let previous, !previous.truncated, !result.identitiesTruncated {
-            let diff = DatasetDiffCore.diff(previous: previous.keys,
-                                            current: result.identities)
-            snapshot.added = diff.added
-            snapshot.removed = diff.removed
-            payload["added"] = diff.added
-            payload["removed"] = diff.removed
-        } else if previous == nil {
-            payload["baseline"] = true
-        } else {
-            payload["diffUnavailable"] = true
-        }
-        DatasetSpecStore.shared.record(snapshot, for: named.id)
-        return payload
-    }
-
-    private static func datasetCollect(_ body: [String: Any]) async -> [String: Any] {
-        // 命名规格：直接跑保存的 spec 并做快照差异。
-        if let name = string(body, "name"), !name.isEmpty {
-            guard let named = DatasetSpecStore.shared.specs.first(where: { $0.name == name }) else {
-                return ["error": "no such dataset spec"]
-            }
-            return await collectNamedDataset(named, fileName: string(body, "fileName"))
-        }
-        guard let spec = datasetSpec(from: body) else {
-            return ["error": "missing url, rowSelector or fields"]
-        }
-        let result = await DatasetCollector.collect(spec, fileName: string(body, "fileName"))
-        return datasetPayload(result)
-    }
-
-    private static func promotionGoalAdd(_ body: [String: Any]) -> [String: Any] {
-        guard let title = string(body, "title"), !title.isEmpty else { return ["error": "missing title"] }
-        let target = (body["targetPosts"] as? Int) ?? (body["targetPosts"] as? Double).map(Int.init)
-        let domain = (string(body, "domain")).flatMap { OperationDomain(rawValue: $0.lowercased()) } ?? .promotion
-        guard let goal = PromotionStore.shared.addGoal(
-            title: title,
-            objective: string(body, "objective") ?? "",
-            domain: domain,
-            platforms: (body["platforms"] as? [String]) ?? [],
-            targetPosts: target,
-            dueDate: promotionDate(string(body, "dueDate"))) else {
-            return ["error": "title is empty"]
-        }
-        return ["ok": true, "goal": goalJSON(goal)]
-    }
-
-    private static func promotionGoalSetActive(_ body: [String: Any]) -> [String: Any] {
-        guard let id = string(body, "id"), let uuid = UUID(uuidString: id) else {
-            return ["error": "missing or invalid id"]
-        }
-        let active = (body["active"] as? Bool) ?? ((body["active"] as? Int).map { $0 != 0 }) ?? true
-        guard PromotionStore.shared.goals.contains(where: { $0.id == uuid }) else {
-            return ["error": "no such goal"]
-        }
-        PromotionStore.shared.setGoalActive(uuid, active: active)
-        return ["ok": true, "active": active]
-    }
-
-    private static func promotionGoalRemove(_ body: [String: Any]) -> [String: Any] {
-        guard let id = string(body, "id"), let uuid = UUID(uuidString: id) else {
-            return ["error": "missing or invalid id"]
-        }
-        let existed = PromotionStore.shared.goals.contains { $0.id == uuid }
-        PromotionStore.shared.removeGoal(uuid)
-        return ["ok": existed]
-    }
-
-    private static func promotionPostSave(_ body: [String: Any]) -> [String: Any] {
-        let statusRaw = (string(body, "status") ?? "draft").lowercased()
-        guard let status = PromotionPost.Status(rawValue: statusRaw) else {
-            return ["error": "status must be idea, draft or published"]
-        }
-        var plannedFor: Date?? = nil
-        if let plannedRaw = body["plannedFor"] as? String {
-            if plannedRaw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                plannedFor = .some(nil)
-            } else if let parsed = promotionDate(plannedRaw) {
-                plannedFor = .some(parsed)
-            } else {
-                return ["error": "plannedFor must be yyyy-MM-dd (or ISO8601)"]
-            }
-        }
-        // 带 id = 更新既有帖子（选题→草稿、改排期、补 URL）。
-        let variantText = string(body, "variant")
-        if let idRaw = string(body, "id"), !idRaw.isEmpty {
-            guard let uuid = UUID(uuidString: idRaw) else { return ["error": "invalid id"] }
-            let goalText = string(body, "goal")
-            guard let updated = PromotionStore.shared.updatePost(
-                id: uuid,
-                goalText: goalText.map { Optional($0) },
-                platform: string(body, "platform"),
-                title: string(body, "title"),
-                body: string(body, "body"),
-                status: status,
-                url: string(body, "url"),
-                plannedFor: plannedFor,
-                variantLabel: variantText.map { Optional($0) }) else {
-                return ["error": "no post matches \(idRaw)"]
-            }
-            return ["ok": true, "id": updated.id.uuidString, "status": updated.status.rawValue,
-                    "post": postJSON(updated)]
-        }
-        guard let platform = string(body, "platform"), !platform.isEmpty else { return ["error": "missing platform"] }
-        guard let title = string(body, "title"), !title.isEmpty else { return ["error": "missing title"] }
-        let text = string(body, "body") ?? ""
-        if status != .idea, text.isEmpty { return ["error": "missing body (required for draft/published)"] }
-        let outcome = PromotionStore.shared.savePost(
-            goalText: string(body, "goal"), platform: platform, title: title,
-            body: text, status: status, url: string(body, "url"),
-            plannedFor: plannedFor.flatMap { $0 },
-            variantLabel: variantText)
-        var out: [String: Any] = [
-            "ok": true, "id": outcome.post.id.uuidString,
-            "status": outcome.post.status.rawValue, "post": postJSON(outcome.post),
-        ]
-        if let goal = outcome.matchedGoalTitle { out["goalTitle"] = goal }
-        if outcome.goalMissed { out["goalMissed"] = true }
-        return out
-    }
-
-    /// 运营周报（与 promotionReport 工具、面板复制同源）。
-    private static func promotionReport(_ query: [String: String]) -> [String: Any] {
-        let store = PromotionStore.shared
-        let days = Int(query["periodDays"] ?? "") ?? 7
-        let markdown = PromotionReport.markdown(
-            goals: store.goals, posts: store.posts,
-            accounts: store.accounts, lessons: store.lessons,
-            interactions: store.interactions,
-            experiments: store.experiments,
-            periodDays: max(1, days))
-        return ["markdown": markdown]
-    }
-
-    private static func promotionMetricsSave(_ body: [String: Any]) -> [String: Any] {
-        guard let idOrURL = string(body, "idOrURL"), !idOrURL.isEmpty else {
-            return ["error": "missing idOrURL"]
-        }
-        let views = (body["views"] as? Int) ?? (body["views"] as? Double).map(Int.init)
-        let likes = (body["likes"] as? Int) ?? (body["likes"] as? Double).map(Int.init)
-        let comments = (body["comments"] as? Int) ?? (body["comments"] as? Double).map(Int.init)
-        guard views != nil || likes != nil || comments != nil else {
-            return ["error": "provide at least one of views/likes/comments"]
-        }
-        guard let post = PromotionStore.shared.recordMetrics(
-            idOrURL: idOrURL, views: views, likes: likes, comments: comments) else {
-            return ["error": "no post matches \(idOrURL)"]
-        }
-        return ["ok": true, "post": postJSON(post)]
-    }
-
-    private static func promotionPostRemove(_ body: [String: Any]) -> [String: Any] {
-        guard let id = string(body, "id"), let uuid = UUID(uuidString: id) else {
-            return ["error": "missing or invalid id"]
-        }
-        let existed = PromotionStore.shared.posts.contains { $0.id == uuid }
-        PromotionStore.shared.removePost(uuid)
-        return ["ok": existed]
-    }
-
-    private static func promotionAccountSave(_ body: [String: Any]) -> [String: Any] {
-        guard let platform = string(body, "platform"), !platform.isEmpty else { return ["error": "missing platform"] }
-        guard let handle = string(body, "handle"), !handle.isEmpty else { return ["error": "missing handle"] }
-        let domain = (string(body, "domain")).flatMap { OperationDomain(rawValue: $0.lowercased()) } ?? .media
-        guard let account = PromotionStore.shared.saveAccount(
-            domain: domain, platform: platform, handle: handle,
-            url: string(body, "url"), note: string(body, "note") ?? "") else {
-            return ["error": "platform and handle must not be empty"]
-        }
-        return ["ok": true, "account": promotionAccountJSON(account)]
-    }
-
-    private static func promotionAccountMetricsSave(_ body: [String: Any]) -> [String: Any] {
-        guard let idOrHandle = string(body, "idOrHandle"), !idOrHandle.isEmpty else {
-            return ["error": "missing idOrHandle"]
-        }
-        let followers = (body["followers"] as? Int) ?? (body["followers"] as? Double).map(Int.init)
-        let views = (body["views"] as? Int) ?? (body["views"] as? Double).map(Int.init)
-        let likes = (body["likes"] as? Int) ?? (body["likes"] as? Double).map(Int.init)
-        guard followers != nil || views != nil || likes != nil else {
-            return ["error": "provide at least one of followers/views/likes"]
-        }
-        guard let account = PromotionStore.shared.recordAccountMetrics(
-            idOrHandle: idOrHandle, followers: followers, views: views, likes: likes) else {
-            return ["error": "no account matches \(idOrHandle)"]
-        }
-        return ["ok": true, "account": promotionAccountJSON(account)]
-    }
-
-    private static func promotionAccountRemove(_ body: [String: Any]) -> [String: Any] {
-        guard let id = string(body, "id"), let uuid = UUID(uuidString: id) else {
-            return ["error": "missing or invalid id"]
-        }
-        let existed = PromotionStore.shared.accounts.contains { $0.id == uuid }
-        PromotionStore.shared.removeAccount(uuid)
-        return ["ok": existed]
-    }
-
-    private static func promotionLessonAdd(_ body: [String: Any]) -> [String: Any] {
-        guard let text = string(body, "text"), !text.isEmpty else { return ["error": "missing text"] }
-        let domain = (string(body, "domain")).flatMap { OperationDomain(rawValue: $0.lowercased()) }
-        guard let lesson = PromotionStore.shared.addLesson(
-            text: text, domain: domain, platform: string(body, "platform"), source: .agent) else {
-            return ["ok": false, "skipped": "empty or duplicate"]
-        }
-        return ["ok": true, "lesson": promotionLessonJSON(lesson)]
-    }
-
-    private static func promotionLessonRemove(_ body: [String: Any]) -> [String: Any] {
-        guard let id = string(body, "id"), let uuid = UUID(uuidString: id) else {
-            return ["error": "missing or invalid id"]
-        }
-        let existed = PromotionStore.shared.lessons.contains { $0.id == uuid }
-        PromotionStore.shared.removeLesson(uuid)
-        return ["ok": existed]
-    }
-
-    /// 运营定时任务：kind=dailyCollect|weeklyReview（默认 weeklyReview），
-    /// action=schedule（默认，幂等重建）/ remove。名字与提示词走
-    /// PromotionAutomation 单一定义（面板同源）。
-    private static func promotionReview(_ body: [String: Any]) -> [String: Any] {
-        let kindRaw = string(body, "kind") ?? "weeklyReview"
-        guard let kind = PromotionAutomation.Kind(rawValue: kindRaw) else {
-            return ["error": "kind must be dailyCollect | weeklyReview | dailyTopics | mentionScan"]
-        }
-        if (string(body, "action") ?? "schedule") == "remove" {
-            PromotionAutomation.remove(kind)
-            return ["ok": true, "scheduled": false, "kind": kind.rawValue]
-        }
-        guard PromotionAutomation.schedule(kind) else {
-            return ["error": "failed to schedule"]
-        }
-        let task = AgentScheduler.shared.tasks.first { $0.name == kind.taskName }
-        return ["ok": true, "scheduled": true, "kind": kind.rawValue,
-                "task": kind.taskName, "recurrence": task?.recurrenceText ?? ""]
-    }
-
-    private static func promotionAccountJSON(_ account: PromotionAccount) -> [String: Any] {
-        var out: [String: Any] = [
-            "id": account.id.uuidString, "domain": account.domain.rawValue,
-            "platform": account.platform, "handle": account.handle,
-            "note": account.note, "isActive": account.isActive,
-            "createdAt": account.createdAt.timeIntervalSince1970,
-            "snapshots": account.snapshots.count,
-        ]
-        if let url = account.url { out["url"] = url }
-        if let latest = account.latest {
-            var latestJSON: [String: Any] = ["at": latest.at.timeIntervalSince1970]
-            if let f = latest.followers { latestJSON["followers"] = f }
-            if let v = latest.views { latestJSON["views"] = v }
-            if let l = latest.likes { latestJSON["likes"] = l }
-            out["latest"] = latestJSON
-        }
-        if let growth = account.followersGrowth { out["followersGrowth"] = growth }
-        return out
-    }
-
-    /// 互动登记：单条（顶层字段）或批量（items 数组）——批量是巡检主路径。
-    private static func promotionInteractionLog(_ body: [String: Any]) -> [String: Any] {
-        var drafts: [PromotionInteraction] = []
-        if let items = body["items"] as? [[String: Any]] {
-            for (idx, item) in items.prefix(50).enumerated() {
-                guard let platform = string(item, "platform"), !platform.isEmpty else {
-                    return ["error": "items[\(idx)] missing platform"]
-                }
-                guard let text = string(item, "text"), !text.isEmpty else {
-                    return ["error": "items[\(idx)] missing text"]
-                }
-                drafts.append(promotionInteractionDraft(item, platform: platform, text: text))
-            }
-        } else {
-            guard let platform = string(body, "platform"), !platform.isEmpty else {
-                return ["error": "missing platform (or items array)"]
-            }
-            guard let text = string(body, "text"), !text.isEmpty else {
-                return ["error": "missing text"]
-            }
-            drafts.append(promotionInteractionDraft(body, platform: platform, text: text))
-        }
-        let added = PromotionStore.shared.logInteractions(drafts)
-        return ["ok": true, "added": added, "skipped": drafts.count - added,
-                "pending": PromotionStore.shared.pendingInteractionCount]
-    }
-
-    private static func promotionInteractionDraft(_ item: [String: Any], platform: String,
-                                                  text: String) -> PromotionInteraction {
-        let kind = (string(item, "kind")).flatMap { PromotionInteraction.Kind(rawValue: $0.lowercased()) } ?? .comment
-        return PromotionInteraction(
-            kind: kind, platform: platform,
-            accountHandle: string(item, "accountHandle"),
-            postTitle: string(item, "postTitle"),
-            postURL: string(item, "postURL"),
-            author: string(item, "author") ?? "?",
-            text: text,
-            url: string(item, "url"))
-    }
-
-    private static func promotionInteractionReply(_ body: [String: Any]) -> [String: Any] {
-        guard let id = string(body, "id"), let uuid = UUID(uuidString: id) else {
-            return ["error": "missing or invalid id"]
-        }
-        var status: PromotionInteraction.Status?
-        if let statusRaw = string(body, "status") {
-            guard let parsed = PromotionInteraction.Status(rawValue: statusRaw.lowercased()) else {
-                return ["error": "status must be replied, ignored or pending"]
-            }
-            status = parsed
-        }
-        guard let updated = PromotionStore.shared.replyInteraction(
-            id: uuid, reply: string(body, "reply"), status: status) else {
-            return ["error": "no interaction matches \(id)"]
-        }
-        return ["ok": true, "interaction": promotionInteractionJSON(updated)]
-    }
-
-    private static func promotionInteractionRemove(_ body: [String: Any]) -> [String: Any] {
-        guard let id = string(body, "id"), let uuid = UUID(uuidString: id) else {
-            return ["error": "missing or invalid id"]
-        }
-        let existed = PromotionStore.shared.interactions.contains { $0.id == uuid }
-        PromotionStore.shared.removeInteraction(uuid)
-        return ["ok": existed]
-    }
-
-    private static func promotionInteractionJSON(_ item: PromotionInteraction) -> [String: Any] {
-        var out: [String: Any] = [
-            "id": item.id.uuidString, "kind": item.kind.rawValue,
-            "platform": item.platform, "author": item.author, "text": item.text,
-            "status": item.status.rawValue,
-            "createdAt": item.createdAt.timeIntervalSince1970,
-        ]
-        if let v = item.accountHandle { out["accountHandle"] = v }
-        if let v = item.postTitle { out["postTitle"] = v }
-        if let v = item.postURL { out["postURL"] = v }
-        if let v = item.url { out["url"] = v }
-        if let v = item.reply { out["reply"] = v }
-        if let v = item.repliedAt { out["repliedAt"] = v.timeIntervalSince1970 }
-        return out
-    }
-
-    private static func promotionLessonJSON(_ lesson: PromotionLesson) -> [String: Any] {
-        var out: [String: Any] = [
-            "id": lesson.id.uuidString, "text": lesson.text,
-            "source": lesson.source.rawValue,
-            "createdAt": lesson.createdAt.timeIntervalSince1970,
-        ]
-        if let domain = lesson.domain { out["domain"] = domain.rawValue }
-        if let platform = lesson.platform { out["platform"] = platform }
-        return out
-    }
-
-    private static func goalJSON(_ goal: PromotionGoal) -> [String: Any] {
-        var out: [String: Any] = [
-            "id": goal.id.uuidString, "title": goal.title, "objective": goal.objective,
-            "domain": goal.domain.rawValue,
-            "platforms": goal.platforms, "isActive": goal.isActive,
-            "createdAt": goal.createdAt.timeIntervalSince1970,
-        ]
-        if let target = goal.targetPosts { out["targetPosts"] = target }
-        if let due = goal.dueDate { out["dueDate"] = due.timeIntervalSince1970 }
-        return out
-    }
-
-    private static func postJSON(_ post: PromotionPost) -> [String: Any] {
-        var out: [String: Any] = [
-            "id": post.id.uuidString, "platform": post.platform, "title": post.title,
-            "status": post.status.rawValue, "createdAt": post.createdAt.timeIntervalSince1970,
-            // body 进 JSON（v0.7.18）：选题/草稿的正文（切入角度 + 来源链接）在
-            // 这里——桥端集成与 E2E 断言需要；面板读 store、不受影响。
-            "body": post.body,
-        ]
-        if let goalID = post.goalID { out["goalID"] = goalID.uuidString }
-        if let campaignID = post.campaignID { out["campaignID"] = campaignID.uuidString }
-        if let variant = post.variantLabel { out["variant"] = variant }
-        if let url = post.url { out["url"] = url }
-        if let published = post.publishedAt { out["publishedAt"] = published.timeIntervalSince1970 }
-        if let planned = post.plannedFor { out["plannedFor"] = planned.timeIntervalSince1970 }
-        if let m = post.metrics {
-            var metrics: [String: Any] = [:]
-            if let v = m.views { metrics["views"] = v }
-            if let l = m.likes { metrics["likes"] = l }
-            if let c = m.comments { metrics["comments"] = c }
-            if let at = m.collectedAt { metrics["collectedAt"] = at.timeIntervalSince1970 }
-            out["metrics"] = metrics
-        }
-        if !post.metricHistory.isEmpty {
-            out["metricHistory"] = post.metricHistory.map { snapshot -> [String: Any] in
-                var row: [String: Any] = ["at": snapshot.at.timeIntervalSince1970]
-                if let v = snapshot.views { row["views"] = v }
-                if let l = snapshot.likes { row["likes"] = l }
-                if let c = snapshot.comments { row["comments"] = c }
-                return row
-            }
-        }
-        if let growth = post.viewsGrowth { out["viewsGrowth"] = growth }
-        return out
-    }
-
-    /// dueDate 接受 ISO8601（"2026-11-01T00:00:00Z"）或 "yyyy-MM-dd"。
-    private static func promotionDate(_ raw: String?) -> Date? {
-        guard let raw, !raw.isEmpty else { return nil }
-        if let d = ISO8601DateFormatter().date(from: raw) { return d }
-        let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd"
-        f.locale = Locale(identifier: "en_US_POSIX")
-        return f.date(from: raw)
-    }
-
-    /// 广告候选（给 AI 识别广告用）：跑同一份 `ad-candidates.js`，
-    /// 面板/工具都没有额外逻辑，桥拿到的就是模型拿到的东西。
-    private static func adCandidates(index: Int?) async throws -> [String: Any] {
-        guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
-        let script = UserScriptLoader.load("ad-candidates")
-        guard !script.isEmpty else { return ["error": "ad-candidates script missing"] }
-        do {
-            let raw = try await tab.browser.webView.callAsyncJavaScript(
-                script,
-                arguments: ["maxItems": 25],
-                in: nil,
-                contentWorld: .page
-            ) as? String
-            guard let raw, let data = raw.data(using: .utf8),
-                  let payload = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                return ["error": "could not read candidates"]
-            }
-            return payload
-        } catch {
-            return ["error": error.localizedDescription]
-        }
-    }
-
-    /// 批量屏蔽元素（与 `blockElements` 工具同一条路径）：写 ElementBlockStore
-    /// 规则 + 立刻把隐藏 CSS 注进当前页面；`requests` 额外加网络拦截规则。
-    private static func adBlock(selectors: [String], urlPattern: String?, requests: [String], index: Int?) async throws -> [String: Any] {
-        guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
-        guard let app = AppState.live else { return ["error": "app state not ready"] }
-        guard !selectors.isEmpty else { return ["error": "selectors required"] }
-        let host = tab.browser.webView.url?.host ?? ""
-        let pattern = (urlPattern?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false ? urlPattern! : (host.isEmpty ? "*" : host))
-        var applied: [String] = []
-        for selector in selectors.prefix(40) {
-            let trimmed = selector.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { continue }
-            guard !app.elementBlockStore.rules.contains(where: { $0.cssSelector == trimmed && $0.urlPattern == pattern }) else { continue }
-            app.elementBlockStore.add(cssSelector: trimmed, urlPattern: pattern)
-            applied.append(trimmed)
-        }
-        if !applied.isEmpty {
-            let css = applied.map { "\($0) { display: none !important; }" }.joined()
-            let escaped = css
-                .replacingOccurrences(of: "\\", with: "\\\\")
-                .replacingOccurrences(of: "'", with: "\\'")
-                .replacingOccurrences(of: "\n", with: " ")
-            _ = try? await tab.browser.webView.callAsyncJavaScript("""
-            (function() {
-                var style = document.getElementById('desire-blocked-selectors') || document.createElement('style');
-                style.id = 'desire-blocked-selectors';
-                style.textContent = (style.textContent || '') + '\(escaped)';
-                if (!style.parentNode) document.head.appendChild(style);
-                return 'ok';
-            })();
-            """, arguments: [:], in: nil, contentWorld: .page)
-        }
-        var blocked: [String] = []
-        for filter in requests.prefix(20) where !filter.trimmingCharacters(in: .whitespaces).isEmpty {
-            InterceptStore.shared.add(urlFilter: filter, kind: .block, payload: nil)
-            blocked.append(filter)
-        }
-        return [
-            "ok": true,
-            "applied": applied,
-            "urlPattern": pattern,
-            "blockedRequests": blocked,
-            "rulesTotal": app.elementBlockStore.rules.count,
-        ]
-    }
-
-    /// Toolbox 可编程工具目录（与 runToolboxTool 同一个注册表）。
-    private static func toolboxCatalog() -> [String: Any] {
-        [
-            "count": ToolboxRuntimeCore.specs.count,
-            "tools": ToolboxRuntimeCore.specs.map { spec in
-                ["name": spec.name, "summary": spec.summary, "arguments": spec.arguments]
-            },
-        ]
-    }
-
-    /// 社区过滤列表（EasyList / EasyList China）的状态：开关、上次更新时间、
-    /// 规则数、以及**失败原因**（面板上那句"更新失败"背后的原始错误）。
-    private static func filterLists() -> [String: Any] {
-        let store = FilterListStore.shared
-        return [
-            "lists": store.lists.map { list -> [String: Any] in
-                var row: [String: Any] = [
-                    "id": list.id,
-                    "name": list.name,
-                    "enabled": list.isEnabled,
-                    "updating": list.isUpdating,
-                    "source": list.sourceURL.absoluteString,
-                ]
-                if let last = list.lastUpdated { row["lastUpdated"] = ISO.string(from: last) }
-                if let count = list.ruleCount { row["ruleCount"] = count }
-                if let error = list.errorText { row["error"] = error }
-                return row
-            },
-        ]
-    }
-
-    /// 直接编译若干条 url-filter 正则（隔离试验用：到底哪种构造 WebKit 不收）。
-    private static func filterProbeRegexes(_ regexes: [String]) async -> [String: Any] {
-        guard let store = WKContentRuleListStore.default() else { return ["error": "no store"] }
-        var results: [[String: Any]] = []
-        for (index, regex) in regexes.enumerated() {
-            let rule: [[String: Any]] = [["trigger": ["url-filter": regex], "action": ["type": "block"]]]
-            guard let data = try? JSONSerialization.data(withJSONObject: rule),
-                  let json = String(data: data, encoding: .utf8) else { continue }
-            let identifier = "probe-r-\(index)-" + UUID().uuidString.prefix(6)
-            var row: [String: Any] = ["regex": regex]
-            do {
-                _ = try await store.compileContentRuleList(forIdentifier: identifier, encodedContentRuleList: json)
-                row["ok"] = true
-            } catch {
-                row["ok"] = false
-                row["error"] = ((error as NSError).userInfo["NSHelpAnchor"] as? String) ?? error.localizedDescription
-            }
-            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                store.removeContentRuleList(forIdentifier: identifier) { _ in continuation.resume() }
-            }
-            results.append(row)
-        }
-        return ["results": results]
-    }
-
-    /// 把若干条 ABP 规则转成 content-blocker JSON 并真的交给 WebKit 编译，
-    /// 回report 每条的结果与错误。用来定位"哪条规则让整份列表编译失败"。
-    private static func filterProbe(abp: String, includeHiding: Bool) async -> [String: Any] {
-        let lines = abp.split(separator: "\n").map(String.init).filter { !$0.isEmpty }
-        guard !lines.isEmpty else { return ["error": "abp required"] }
-        guard let store = WKContentRuleListStore.default() else { return ["error": "no store"] }
-        var results: [[String: Any]] = []
-        for (index, line) in lines.enumerated() {
-            let converted = ABPRuleConverter.convert(line, includeHiding: includeHiding)
-            var row: [String: Any] = ["line": line, "rules": converted.ruleCount, "json": String(converted.json.prefix(300))]
-            let identifier = "probe-\(index)-" + UUID().uuidString.prefix(6)
-            do {
-                _ = try await store.compileContentRuleList(forIdentifier: identifier, encodedContentRuleList: converted.json)
-                row["ok"] = true
-            } catch {
-                row["ok"] = false
-                row["error"] = ((error as NSError).userInfo["NSHelpAnchor"] as? String) ?? error.localizedDescription
-            }
-            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                store.removeContentRuleList(forIdentifier: identifier) { _ in continuation.resume() }
-            }
-            results.append(row)
-        }
-        return ["results": results]
-    }
-
-    private static func filterListsRefresh(id: String?, force: Bool) -> [String: Any] {
-        let store = FilterListStore.shared
-        let targets = id.map { [$0] } ?? store.lists.map(\.id)
-        for target in targets {
-            store.refresh(id: target, force: force)
-        }
-        return ["ok": true, "refreshed": targets]
-    }
-
-    /// 后台媒体导出（downloadMedia）的任务列表与取消。
-    private static func mediaExports() -> [String: Any] {
-        let jobs = MediaExportStore.shared.jobs
-        return [
-            "active": MediaExportStore.shared.activeCount,
-            "jobs": jobs.suffix(20).map { job -> [String: Any] in
-                var row: [String: Any] = [
-                    "id": job.id.uuidString,
-                    "title": job.title,
-                    "state": job.state.rawValue,
-                    "url": job.url.absoluteString,
-                    "startedAt": ISO.string(from: job.startedAt),
-                ]
-                if let summary = job.summary { row["summary"] = summary }
-                if let finished = job.finishedAt { row["finishedAt"] = ISO.string(from: finished) }
-                // 研判与测速（v0.8.77 批 6）：为什么走这个引擎、连接数怎么定的。
-                if !job.plan.isEmpty { row["plan"] = job.plan }
-                return row
-            },
-        ]
-    }
-
-    /// 下载方式探测（v0.8.77 批 6，只读）：与智能体工具 `probeDownload` 同一份回执。
-    private static func mediaProbe(_ report: DownloadProbeReport) -> [String: Any] {
-        var out: [String: Any] = [
-            "text": report.text,
-            "facts": report.decision.facts,
-            "rule": report.decision.rule,
-            "method": report.decision.summary,
-        ]
-        if let speed = report.speed {
-            out["speed"] = ["singleBytesPerSecond": speed.singleBytesPerSecond,
-                            "parallelBytesPerSecond": speed.parallelBytesPerSecond,
-                            "gain": speed.gain,
-                            "connectionsTested": speed.connectionsTested]
-        }
-        if let bytes = report.estimatedBytes { out["estimatedBytes"] = bytes }
-        if let note = report.failure { out["note"] = note }
-        return out
-    }
-
-    private static func mediaExportCancel(id: String) -> [String: Any] {
-        guard let uuid = UUID(uuidString: id) else { return ["error": "bad id"] }
-        MediaExportStore.shared.cancel(id: uuid)
-        return ["ok": true]
-    }
-
-    // MARK: 批量视频下载（BatchMediaExportStore）
-
-    /// 启动批量下载。mode=page：当前（或 index 指定）标签页嗅探到的媒体
-    /// 全部入队；mode=list：`urls` 里的详情页逐个交给隐藏解析器。
-    private static func startMediaBatch(body: [String: Any]) throws -> [String: Any] {
-        let mode = Self.string(body, "mode") ?? "page"
-        let folderName = Self.string(body, "folderName")
-        let naming = Self.string(body, "naming")
-        let force = body["force"] as? Bool ?? false
-        let directory = Self.string(body, "directory")
-        let index = body["index"] as? Int
-        switch mode {
-        case "page":
-            guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
-            let media = tab.browser.detectedMedia
-            guard !media.isEmpty else {
-                return ["error": "no media sniffed on that tab (play the videos once, or use mode=list)"]
-            }
-            let batch = BatchMediaExportStore.shared.startPageBatch(
-                candidates: media.map { ($0.url, $0.kind.rawValue, $0.mime, $0.isBlob) },
-                referer: tab.browser.webView.url,
-                userAgent: tab.browser.webView.customUserAgent,
-                folderName: folderName,
-                naming: naming,
-                force: force,
-                directory: directory,
-                splitEvery: (body["splitEvery"] as? Int)
-            )
-            Self.applyBatchWindow(body: body, batchID: batch.id)
-            return ["ok": true, "batchId": batch.id.uuidString, "folder": batch.folderName,
-                    "queued": batch.items.filter { $0.state == .pending }.count,
-                    "skipped": batch.items.filter { $0.state == .skipped }.count]
-        case "list":
-            let urls = (body["urls"] as? [String]) ?? []
-            guard !urls.isEmpty else { return ["error": "missing urls"] }
-            guard urls.count <= BatchMediaExportStore.maxItemsPerBatch else {
-                return ["error": "too many urls (cap \(BatchMediaExportStore.maxItemsPerBatch))"]
-            }
-            // host 垫层只给默认流：显式 directory = 根目录直落，不嵌套
-            // （与工具层 downloadVideoList 同一规矩）。
-            let trimmedDir = directory?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let hasDirectory = trimmedDir != nil && !(trimmedDir!.isEmpty) && trimmedDir! != "/"
-            let hostFallback: String? = (folderName?.isEmpty == false)
-                ? folderName
-                : (hasDirectory ? nil : URL(string: urls[0])?.host)
-            let batch = BatchMediaExportStore.shared.startListBatch(
-                pageURLs: urls,
-                userAgent: nil,
-                folderName: hostFallback,
-                naming: naming,
-                force: force,
-                directory: directory,
-                splitEvery: (body["splitEvery"] as? Int)
-            )
-            Self.applyBatchWindow(body: body, batchID: batch.id)
-            return ["ok": true, "batchId": batch.id.uuidString, "folder": batch.folderName,
-                    "queued": batch.items.filter { $0.state == .pending }.count,
-                    "skipped": batch.items.filter { $0.state == .skipped }.count]
-        default:
-            return ["error": "mode must be page or list"]
-        }
-    }
-
-    /// 本应用在屏窗口清单。`number` 可直接喂给 `screencapture -l<number>`，
-    /// 替代此前"swift 脚本查 CGWindowList"的 shell 往返。
-    private static func windowsList() -> [String: Any] {
-        let windows = NSApp.windows.compactMap { window -> [String: Any]? in
-            guard window.isVisible else { return nil }
-            let frame = window.frame
-            return [
-                "number": window.windowNumber,
-                "title": window.title,
-                "frame": [
-                    "x": frame.origin.x, "y": frame.origin.y,
-                    "w": frame.width, "h": frame.height,
-                ] as [String: Double],
-                "isKey": window.isKeyWindow,
-                "isFullScreen": window.styleMask.contains(.fullScreen),
-                "isPopup": String(describing: type(of: window)).contains("Popup"),
-                "isSheet": window.isSheet,
-            ]
-        }
-        return ["count": windows.count, "windows": windows]
-    }
-
-    /// 会话清单（最新在前）：测试后清理的配套——id/title/首条摘要直接给，
-    /// 不用再翻盘上文件。配合 POST /conversations/delete 使用。
-    private static func conversationsList(limit: Int) -> [String: Any] {
-        let store = AppState.live?.conversationStore ?? ConversationStore()
-        let rows = store.conversations.prefix(max(1, limit)).map { conv -> [String: Any] in
-            let first = conv.messages.first(where: { $0.role == .user })?.content ?? ""
-            return [
-                "id": conv.id.uuidString,
-                "title": conv.title,
-                "updatedAt": ISO.string(from: conv.updatedAt),
-                "messages": conv.messages.count,
-                "firstMessage": String(first.prefix(80)),
-                "profileID": conv.profileID?.uuidString ?? "",
-            ]
-        }
-        return ["count": rows.count, "conversations": Array(rows)]
-    }
-
-    private static func logTime(_ date: Date) -> String {
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm:ss"
-        return f.string(from: date)
-    }
-
-    /// 批次管理（桥直达，不再必须经智能体工具）：pause/resume/cancel/skip。
-    /// batchId 支持 8 位短前缀（与 listBatchDownloads 展示一致）。
-    private static func batchManage(body: [String: Any]) -> [String: Any] {
-        let store = BatchMediaExportStore.shared
-        guard let rawID = Self.string(body, "batchId"), !rawID.isEmpty else {
-            return ["error": "missing batchId (see GET /media/batch)"]
-        }
-        let lowered = rawID.lowercased()
-        let hits = store.batches.filter {
-            $0.id.uuidString == rawID || $0.id.uuidString.lowercased().hasPrefix(lowered)
-        }
-        guard hits.count == 1, let batch = hits.first else {
-            return ["error": hits.isEmpty
-                ? "no batch matches '\(rawID)'"
-                : "'\(rawID)' matches \(hits.count) batches — use a longer prefix"]
-        }
-        let batchID = batch.id
-        guard let action = Self.string(body, "action")?.lowercased() else {
-            return ["error": "missing action (pause/resume/cancel/skip/remove)"]
-        }
-        switch action {
-        case "pause":
-            store.pause(batchID: batchID)
-            return ["ok": true, "action": "paused", "batch": batchID.uuidString]
-        case "resume":
-            store.resume(batchID: batchID)
-            return ["ok": true, "action": "resumed", "batch": batchID.uuidString]
-        case "cancel":
-            store.cancel(batchID: batchID)
-            return ["ok": true, "action": "cancelled", "batch": batchID.uuidString]
-        case "remove":
-            // 仅已结束批次：从面板列表移除（running 先 cancel）。
-            store.removeSettled(batchID: batchID)
-            return ["ok": true, "action": "removed", "batch": batchID.uuidString]
-        case "add":
-            // 追加任务的**最新参数同步进批次**（并发/分卷）——否则旧批次
-            // 的遗留参数（并发 1、分卷 2）绑架后续 12 部，模型只能逐项
-            // skip + 重建队列（用户实测的"骚操作"链）。
-            if let mc = body["maxConcurrent"] as? Int, (1...16).contains(mc) {
-                BatchMediaPreferences.maxConcurrent = mc
-            }
-            if let se = body["splitEvery"] as? Int {
-                store.setSplitEvery(batchID: batchID, se)
-            }
-            guard let urls = body["urls"] as? [String], !urls.isEmpty else {
-                return ["error": "add needs urls (array)"]
-            }
-            let result = store.addItems(
-                batchID: batchID,
-                pageURLs: batch.mode == .list ? urls : [],
-                mediaURLs: batch.mode == .page ? urls : [],
-                referer: nil
-            )
-            return ["ok": true, "added": result.added, "duplicates": result.duplicates,
-                    "maxConcurrent": BatchMediaPreferences.maxConcurrent,
-                    "splitEvery": batch.splitEvery ?? 0]
-        case "skip":
-            guard let rawItem = Self.string(body, "itemId") else {
-                return ["error": "skip needs itemId (from GET /media/batch items)"]
-            }
-            let itemHits = batch.items.filter {
-                $0.id.uuidString == rawItem || $0.id.uuidString.lowercased().hasPrefix(rawItem.lowercased())
-            }
-            guard itemHits.count == 1, let item = itemHits.first else {
-                return ["error": itemHits.isEmpty
-                    ? "no item matches '\(rawItem)'"
-                    : "'\(rawItem)' matches \(itemHits.count) items — use a longer prefix"]
-            }
-            store.skip(batchID: batchID, itemID: item.id)
-            return ["ok": true, "action": "skipped", "item": item.id.uuidString]
-        default:
-            return ["error": "unknown action '\(action)' (pause/resume/cancel/skip/remove)"]
-        }
-    }
-
-    /// 批次快照（全部或按 id）：批次级聚合（各状态计数、暂停/挂起态）+
-    /// 逐项进度（done/total/单位）。
-    private static func batchMediaSnapshot(id: String?) throws -> [String: Any] {
-        let store = BatchMediaExportStore.shared
-        var batches = store.batches
-        if let id, let uuid = UUID(uuidString: id) {
-            batches = batches.filter { $0.id == uuid }
-        }
-        return ["batches": batches.map { batch -> [String: Any] in
-            var counts: [String: Int] = [:]
-            for item in batch.items { counts[item.state.rawValue, default: 0] += 1 }
-            // 落点按批次真实 saveRoot 拼接（folder 空 = 目录直存）。
-            let dest = batch.saveRoot ?? BatchMediaPreferences.resolvedBaseDirectory
-            let leaf = batch.folderName.isEmpty ? "" : "/" + batch.folderName
-            var row: [String: Any] = [
-                "id": batch.id.uuidString,
-                "mode": batch.mode.rawValue,
-                "state": batch.state.rawValue,
-                "folder": batch.folderName,
-                "destination": dest + leaf,
-                "finished": batch.finishedCount,
-                "total": batch.items.count,
-                "counts": counts,
-                "createdAt": ISO.string(from: batch.createdAt),
-                "paused": store.isPaused(batch.id),
-            ]
-            if let split = batch.splitEvery, split > 0 { row["splitEvery"] = split }
-            if let window = batch.window {
-                row["window"] = ["start": window.startText, "end": window.endText,
-                                 "maxMinutes": window.maxDurationMinutes,
-                                 "maxConcurrent": window.maxConcurrent,
-                                 "summary": window.summary,
-                                 "open": window.isOpen(at: Date())]
-            }
-            if let reason = store.suspensionReason(batch.id) { row["suspended"] = reason }
-            row["items"] = batch.items.map { item -> [String: Any] in
-                var itemRow: [String: Any] = [
-                    "id": item.id.uuidString,
-                    "state": item.state.rawValue,
-                    "source": item.sourceURL.absoluteString,
-                    "attempts": item.attempts,
-                ]
-                if let media = item.mediaURL { itemRow["media"] = media.absoluteString }
-                if !item.title.isEmpty { itemRow["title"] = item.title }
-                if let summary = item.summary { itemRow["summary"] = summary }
-                if let progress = store.progress(for: item.id) {
-                    itemRow["progress"] = [
-                        "done": progress.done,
-                        "total": progress.total,
-                        "unit": progress.unit.rawValue,
-                    ]
-                }
-                return itemRow
-            }
-            return row
-        }]
-    }
-
-    /// 手动暂停 / 恢复整批。
-    private static func batchMediaPause(id: String, paused: Bool) -> [String: Any] {
-        guard let uuid = UUID(uuidString: id) else { return ["error": "bad id"] }
-        if paused {
-            BatchMediaExportStore.shared.pause(batchID: uuid)
-        } else {
-            BatchMediaExportStore.shared.resume(batchID: uuid)
-        }
-        return ["ok": true]
-    }
-
-    /// 创建批次时顺带设置窗口（v0.8.80 批 5；body 带 windowStart/windowEnd）。
-    private static func applyBatchWindow(body: [String: Any], batchID: UUID) {
-        let start = (Self.string(body, "windowStart") ?? "").trimmingCharacters(in: .whitespaces)
-        let end = (Self.string(body, "windowEnd") ?? "").trimmingCharacters(in: .whitespaces)
-        guard !start.isEmpty, !end.isEmpty,
-              let window = BatchDownloadWindow(
-                  start: start, end: end,
-                  maxDurationMinutes: body["maxMinutes"] as? Int ?? 0,
-                  maxConcurrent: body["maxConcurrent"] as? Int ?? 0) else { return }
-        BatchMediaExportStore.shared.setWindow(batchID: batchID, window: window)
-    }
-
-    /// 时段窗口（v0.8.80 批 5）：start/end 为空 = 清除。
-    private static func batchMediaWindow(body: [String: Any]) -> [String: Any] {
-        guard let id = Self.string(body, "id"), let uuid = UUID(uuidString: id) else {
-            return ["error": "bad id"]
-        }
-        let start = (Self.string(body, "start") ?? "").trimmingCharacters(in: .whitespaces)
-        let end = (Self.string(body, "end") ?? "").trimmingCharacters(in: .whitespaces)
-        if start.isEmpty || end.isEmpty {
-            BatchMediaExportStore.shared.setWindow(batchID: uuid, window: nil)
-            return ["ok": true, "window": NSNull()]
-        }
-        guard let window = BatchDownloadWindow(
-            start: start, end: end,
-            maxDurationMinutes: body["maxMinutes"] as? Int ?? 0,
-            maxConcurrent: body["maxConcurrent"] as? Int ?? 0) else {
-            return ["error": "start/end must be HH:mm"]
-        }
-        BatchMediaExportStore.shared.setWindow(batchID: uuid, window: window)
-        return ["ok": true, "window": ["start": window.startText, "end": window.endText,
-                                       "maxMinutes": window.maxDurationMinutes,
-                                       "maxConcurrent": window.maxConcurrent,
-                                       "summary": window.summary,
-                                       "open": window.isOpen(at: Date())]]
-    }
-
-    /// 向既有批次追加任务。kind=list（默认）→ urls 是详情页；kind=media →
-    /// urls 是媒体地址（仅 page 模式批次）。返回实际追加数与重复数。
-    private static func batchMediaAdd(id: String, urls: [String], kind: String, referer: String?) -> [String: Any] {
-        guard let uuid = UUID(uuidString: id), !urls.isEmpty else { return ["error": "bad id or missing urls"] }
-        guard urls.count <= BatchMediaExportStore.maxItemsPerBatch else {
-            return ["error": "too many urls (cap \(BatchMediaExportStore.maxItemsPerBatch))"]
-        }
-        let refererURL = referer.flatMap { URL(string: $0) }
-        let result = BatchMediaExportStore.shared.addItems(
-            batchID: uuid,
-            pageURLs: kind == "list" ? urls : [],
-            mediaURLs: kind == "media" ? urls : [],
-            referer: refererURL
-        )
-        return ["ok": true, "added": result.added, "duplicates": result.duplicates]
-    }
-
-    /// 已下载历史（索引的只读视图，最新在前）——供 Agent/外部回答
-    /// "之前下过什么"。
-    private static func downloadHistory() -> [String: Any] {
-        let entries = BatchDownloadedIndex.snapshot()
-            .sorted { $0.value.at > $1.value.at }
-            .prefix(200)
-        return ["history": entries.map { url, entry -> [String: Any] in
-            ["url": url, "file": entry.file, "at": ISO.string(from: entry.at)]
-        }]
-    }
-
-    /// 广告拦截统计（与面板同源 AdBlockStatsStore）。
-    private static func adBlockStats() -> [String: Any] {
-        let stats = AdBlockStatsStore.shared
-        return [
-            "total": stats.total,
-            "today": stats.todayCount,
-            "perDomain": stats.perDomain,
-            "recent": stats.recent.prefix(20).map { event in
-                [
-                    "at": event.at.timeIntervalSince1970,
-                    "site": event.site,
-                    "count": event.count,
-                    "action": event.action,
-                ] as [String: Any]
-            },
-        ]
-    }
-
-    /// 批量下载的人性化配置（预留空间 / 命名 / 保存位置）。
-    private static func batchMediaConfig() -> [String: Any] {
-        [
-            "reserveGB": BatchMediaPreferences.reserveGB,
-            "naming": BatchMediaPreferences.namingStyle.rawValue,
-            "baseDirectory": BatchMediaPreferences.baseDirectory ?? NSNull(),
-            "saveRoot": BatchMediaPreferences.resolvedBaseDirectory,
-            "skipDownloaded": BatchMediaPreferences.skipDownloaded,
-            "maxConcurrent": BatchMediaPreferences.maxConcurrent,
-            "splitEvery": BatchMediaPreferences.splitEvery ?? 0,
-            "exportTimeoutMinutes": BatchMediaPreferences.exportTimeoutMinutes,
-        ]
-    }
-
-    private static func setBatchMediaConfig(body: [String: Any]) -> [String: Any] {
-        if let reserve = body["reserveGB"] as? Int {
-            BatchMediaPreferences.reserveGB = reserve
-        }
-        if let split = body["splitEvery"] as? Int {
-            BatchMediaPreferences.splitEvery = split > 0 ? split : nil
-        }
-        if let timeout = body["exportTimeoutMinutes"] as? Int {
-            BatchMediaPreferences.exportTimeoutMinutes = timeout
-        }
-        if let naming = Self.string(body, "naming"),
-           let style = BatchMediaPlan.NamingStyle(rawValue: naming.lowercased()) {
-            BatchMediaPreferences.namingStyle = style
-        }
-        if body["baseDirectory"] is NSNull {
-            BatchMediaPreferences.baseDirectory = nil
-        } else if let base = Self.string(body, "baseDirectory") {
-            guard base.hasPrefix("/") else { return ["error": "baseDirectory must be an absolute path"] }
-            BatchMediaPreferences.baseDirectory = base
-        }
-        if let skip = body["skipDownloaded"] as? Bool {
-            BatchMediaPreferences.skipDownloaded = skip
-        }
-        if let concurrent = body["maxConcurrent"] as? Int {
-            BatchMediaPreferences.maxConcurrent = concurrent
-        }
-        return batchMediaConfig()
-    }
-
-    private static func batchMediaCancel(id: String) -> [String: Any] {
-        guard let uuid = UUID(uuidString: id) else { return ["error": "bad id"] }
-        BatchMediaExportStore.shared.cancel(batchID: uuid)
-        return ["ok": true]
-    }
-
-    private static func batchMediaSkip(id: String, itemID: String) -> [String: Any] {
-        guard let uuid = UUID(uuidString: id), let itemUUID = UUID(uuidString: itemID) else {
-            return ["error": "bad id"]
-        }
-        BatchMediaExportStore.shared.skip(batchID: uuid, itemID: itemUUID)
-        return ["ok": true]
-    }
-
-    private static func batchMediaRetry(id: String) -> [String: Any] {
-        guard let uuid = UUID(uuidString: id) else { return ["error": "bad id"] }
-        BatchMediaExportStore.shared.retryFailed(uuid)
-        return ["ok": true]
-    }
-
-    /// 往会话追加一条 system 备注（后台任务完成等）。面板不渲染 system 消息，
-    /// 但下一轮请求会把它并进开头的 system 提示（**不能留在对话中间**：OpenAI
-    /// 兼容服务要求 system 只能在开头）。
-    private static func agentNote(text: String, window: String?) throws -> [String: Any] {
-        guard !text.isEmpty else { return ["error": "missing text"] }
-        guard let session = resolveSession(window) else { return ["error": "no live agent session"] }
-        session.appendExternalNote(text)
-        return ["ok": true]
-    }
-
-    /// 当前挂起的提问（agent askUser / 批量下载低空间询问共用一个通道）。
-    private static func pendingPrompt() -> [String: Any] {
-        guard let pending = UserPromptCenter.shared.pending else {
-            return ["pending": false]
-        }
-        return [
-            "pending": true,
-            "id": pending.id.uuidString,
-            "question": pending.question,
-        ]
-    }
-
-    /// 回答挂起的提问（引擎的磁盘询问经这里驱动；answer 幂等保护在
-    /// PendingUserQuestion.resume 内部）。
-    private static func answerPendingPrompt(text: String) -> [String: Any] {
-        guard UserPromptCenter.shared.pending != nil else { return ["error": "no pending prompt"] }
-        UserPromptCenter.shared.answer(text)
-        return ["ok": true]
-    }
-
-    /// 停掉正在跑的一轮（等价于面板里的 Esc / Stop）。
-    private static func agentCancel(window: String?) throws -> [String: Any] {        guard let session = resolveSession(window) else {
-            return ["error": "no live agent session"]
-        }
-        let wasBusy = session.isProcessing
-        session.cancel()
-        return ["ok": true, "wasBusy": wasBusy, "window": window ?? "newest"]
-    }
-
-    private static func agentSend(_ text: String?, window: String?, recordHistory: Bool = false) throws -> [String: Any] {
-        guard let text, !text.isEmpty else { return ["error": "missing text"] }
-        guard let session = resolveSession(window) else {
-            return ["error": "no live agent session"]
-        }
-        session.sendMessage(text, recordHistory: recordHistory)
-        return ["ok": true, "window": window ?? "newest"]
-    }
-
-    // MARK: Scheduled agent tasks
-
-    private static func agentTasksCalendar(from: String?, to: String?, count: Int) -> [String: Any] {
-        let iso = ISO8601DateFormatter()
-        let start = from.flatMap { iso.date(from: $0) } ?? Date()
-        let end = to.flatMap { iso.date(from: $0) }
-            ?? Calendar.current.date(byAdding: .day, value: 7, to: start)
-            ?? start
-        let limit = max(1, min(count, 20))
-        let rows: [[String: Any]] = AgentScheduler.shared.tasks.filter(\.isEnabled).map { task in
-            let next = AgentScheduler.shared.upcomingRuns(for: task, after: start, count: limit)
-                .filter { $0 <= end }
-            let status = AgentScheduler.shared.chainStatus(startingAt: task.name)
-            var row: [String: Any] = [
-                "name": task.name,
-                "recurrence": task.recurrenceText,
-                "next": next.map { iso.string(from: $0) },
-                "chainPath": status.path,
-            ]
-            if let failed = status.failedStep { row["failedStep"] = failed }
-            return row
-        }
-        return ["from": iso.string(from: start), "to": iso.string(from: end),
-                "tasks": rows]
-    }
-
-    private static func forecastDict(_ forecast: TaskCostForecastCore.Forecast) -> [String: Any] {
-        var row: [String: Any] = [
-            "samples": forecast.samples,
-            "medianTokens": forecast.medianTokens,
-            "medianPromptTokens": forecast.medianPromptTokens,
-            "medianCompletionTokens": forecast.medianCompletionTokens,
-            "hasUnpriced": forecast.hasUnpriced,
-            "todayTokens": forecast.todayTokens,
-            "willExceedDailyBudget": forecast.willExceedDailyBudget,
-        ]
-        row["estimatedUSDPerRun"] = forecast.estimatedUSDPerRun ?? NSNull()
-        row["dailyBudget"] = forecast.dailyBudget ?? NSNull()
-        row["remainingTokens"] = forecast.remainingTokens ?? NSNull()
-        return row
-    }
-
-    private static func agentTasks() throws -> [String: Any] {
-        let tasks = AgentScheduler.shared.tasks.map { t -> [String: Any] in
-            var row: [String: Any] = ["name": t.name, "prompt": t.prompt, "enabled": t.isEnabled,
-                                      "recurrence": t.recurrenceText,
-                                      "lastResult": t.lastResult ?? ""]
-            row["chainTo"] = t.chainTo ?? NSNull()
-            row["chainPath"] = AgentScheduler.shared.chainPath(startingAt: t.name)
-            row["retries"] = t.retryLimit ?? NSNull()
-            row["builtin"] = t.builtin ?? NSNull()
-            row["dailyTokenBudget"] = t.dailyTokenBudget ?? NSNull()
-            let today = AgentScheduler.shared.spendToday(for: t.name)
-            let month = AgentScheduler.shared.spend(for: t.name)
-            row["todayTokens"] = today.totalTokens
-            row["monthTokens"] = month.totalTokens
-            row["monthRuns"] = month.runs
-            row.merge(OffscreenProfileContext.payload(profileID: t.profileID,
-                                                      containerID: t.containerID)) { _, new in new }
-            if let preference = AppState.live?.aiPreference,
-               let cost = TaskSpend.cost(rows: AgentScheduler.shared.spendRows,
-                                         taskName: t.name,
-                                         since: Date().addingTimeInterval(-30 * 86_400),
-                                         prices: preference.modelPrices) {
-                row["cost30d"] = cost
-            }
-            if let preference = AppState.live?.aiPreference,
-               let forecast = AgentScheduler.shared.forecast(
-                   for: t.name, prices: preference.modelPrices,
-                   budget: t.dailyTokenBudget) {
-                row.merge(Self.forecastDict(forecast)) { _, new in new }
-            }
-            return row
-        }
-        let format = ISO8601DateFormatter()
-        let runs: [[String: Any]] = AgentScheduler.shared.runs.prefix(20).map { run in
-            var row: [String: Any] = [
-                "task": run.taskName,
-                "firedAt": format.string(from: run.firedAt),
-                "status": run.status,
-                "attempts": run.attempts,
-                "catchUp": run.catchUp == true,
-            ]
-            if let scheduled = run.scheduledFor { row["scheduledFor"] = format.string(from: scheduled) }
-            if let prompt = run.prompt { row["prompt"] = String(prompt.prefix(600)) }
-            if let output = run.output { row["output"] = String(output.prefix(1200)) }
-            if let tokens = run.promptTokens { row["promptTokens"] = tokens }
-            if let tokens = run.completionTokens { row["completionTokens"] = tokens }
-            if let model = run.model { row["model"] = model }
-            return row
-        }
-        return ["tasks": tasks, "runs": runs]
-    }
-
-    private static func createAgentTask(name: String, prompt: String, minutes: Int?, hour: Int?, minute: Int?, weekday: Int?, lastFiredAt: String?, retries: Int?, window: String?, jobTemplate: String? = nil, builtin: String? = nil, dailyTokenBudget: Int? = nil, contextPackIDs: [String]? = nil) throws -> [String: Any] {
-        let recurrence: AgentScheduler.ScheduledTask.Recurrence
-        if let minutes {
-            recurrence = .everyMinutes(minutes)
-        } else if let hour, let minute, let weekday {
-            recurrence = .weekly(weekday: weekday, hour: hour, minute: minute)
-        } else if let hour, let minute {
-            recurrence = .daily(hour: hour, minute: minute)
-        } else {
-            return ["error": "need minutes, or hour+minute (weekly adds weekday)"]
-        }
-        // E2E 回填：把 lastFiredAt 锚到过去，验证补跑判定（正常调用不传）。
-        var seededLastFired: Date?
-        if let lastFiredAt, !lastFiredAt.isEmpty {
-            let formatter = ISO8601DateFormatter()
-            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-            seededLastFired = formatter.date(from: lastFiredAt)
-                ?? ISO8601DateFormatter().date(from: lastFiredAt)
-            guard seededLastFired != nil else {
-                return ["error": "lastFiredAt must be ISO-8601"]
-            }
-        }
-        if let jobTemplate {
-            guard JobTemplateStore.shared.template(named: jobTemplate) != nil else {
-                return ["error": "unknown jobTemplate: \(jobTemplate)"]
-            }
-            let targetID = resolveSession(window)?.registryID
-            guard let task = AgentScheduler.shared.addTemplate(
-                name: name, templateName: jobTemplate, recurrence: recurrence) else {
-                return ["error": "invalid name"]
-            }
-            if let targetID { AgentScheduler.shared.setTarget(targetID, for: task.id) }
-            if let retries { AgentScheduler.shared.setRetryLimit(retries, for: task.id) }
-            var payload: [String: Any] = ["ok": true, "name": name,
-                                          "jobTemplate": jobTemplate]
-            if let targetID { payload["target"] = targetID.uuidString }
-            return payload
-        }
-        if let builtin {
-            // 内置流水线任务（v0.7.24 起；v0.7.25 泛化）：weeklyReport | dailyBrief。
-            guard ["weeklyReport", "dailyBrief"].contains(builtin) else {
-                return ["error": "unknown builtin: \(builtin)"]
-            }
-            let targetID = resolveSession(window)?.registryID
-            guard AgentScheduler.shared.addBuiltin(
-                name: name, recurrence: recurrence, kind: builtin,
-                targetSessionID: targetID) != nil else {
-                return ["error": "invalid name"]
-            }
-            var payload: [String: Any] = ["ok": true, "name": name, "builtin": builtin]
-            if let targetID { payload["target"] = targetID.uuidString }
-            return payload
-        }
-        // 多窗口联动：window = 调度器注册 id（见 GET /agent/windows）；缺省 =
-        // 跟随最新注册的活会话。
-        let targetID = resolveSession(window)?.registryID
-        guard let task = AgentScheduler.shared.add(
-            name: name, prompt: prompt, recurrence: recurrence,
-            targetSessionID: targetID, lastFiredAt: seededLastFired,
-            retryLimit: retries) else {
-            return ["error": "invalid name or prompt"]
-        }
-        if let dailyTokenBudget {
-            AgentScheduler.shared.setDailyTokenBudget(dailyTokenBudget, for: task.id)
-        }
-        if let contextPackIDs {
-            AgentScheduler.shared.setContextPacks(
-                contextPackIDs.compactMap { UUID(uuidString: $0) }, for: task.id)
-        }
-        var payload: [String: Any] = ["ok": true, "name": name]
-        if let targetID { payload["target"] = targetID.uuidString }
-        return payload
-    }
-
-    private static func removeAgentTask(name: String) throws -> [String: Any] {
-        guard AgentScheduler.shared.remove(named: name) else {
-            return ["error": "no such task"]
-        }
-        return ["ok": true]
-    }
-
-    private static func fireAgentTask(name: String) throws -> [String: Any] {
-        guard AgentScheduler.shared.fireNow(named: name) else {
-            return ["error": "no such task"]
-        }
-        return ["ok": true]
-    }
-
-    // MARK: Media
-
-    /// Sniffed/on-page media resources of a tab (listPageVideos' data).
-    private static func detectedMedia(index: Int?) throws -> [String: Any] {
-        guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
-        return ["media": tab.browser.detectedMedia.map { m -> [String: Any] in
-            ["url": m.url, "kind": m.kind, "mime": m.mime, "source": m.source]
-        }]
-    }
-
-    /// Kicks off a MediaExporter download WITHOUT blocking the caller —
-    /// results land in ~/Downloads and the downloads flow. MCP clients must
-    /// not hang for 30-minute HLS exports.
-    private static func mediaVariants(url: String, referer: String?) async throws -> [String: Any] {
-        guard let sourceURL = URL(string: url), !url.isEmpty else { return ["error": "bad url"] }
-        let ref = referer.flatMap { URL(string: $0) }
-        let variants = try await MediaExporter.listVariants(url: sourceURL, referer: ref, userAgent: nil)
-        return ["variants": variants]
-    }
-
-    /// `directory` / `connections`（v0.8.77 批 3）：落点目录与每路分片并发——自动化
-    /// 把测试片下到隔离目录里，不写进用户真实的"下载"文件夹。
-    private static func downloadMedia(url: String, referer: String?, fileNameHint: String?, maxBandwidth: Int?,
-                                      directory: String? = nil, connections: Int? = nil,
-                                      method: DownloadRouting.EnginePreference? = nil) throws -> [String: Any] {
-        guard !url.isEmpty, let sourceURL = URL(string: url) else {
-            return ["error": "missing or invalid url"]
-        }
-        let refererURL = referer.flatMap { URL(string: $0) }
-        let trimmedDirectory = directory?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let baseDirectory = (trimmedDirectory?.isEmpty == false) ? trimmedDirectory : nil
-        // 站点规则（v0.8.79）：显式参数 > 适配器规则；实测画像跳过测速——与智能体工具同一套。
-        let site = DPPAdapterStore.shared.downloadRules(for: refererURL ?? sourceURL)
-        // 走 MediaExportStore（与 agent 工具同路径）：面板可见、/media/exports
-        // 可查完成回执（verified 分辨率/音轨 + 源变体清单）。此前裸调
-        // MediaExporter.download，回执只进日志、任务在任何列表里都不存在。
-        let id = MainActor.assumeIsolated {
-            MediaExportStore.shared.start(
-                url: sourceURL, referer: refererURL, userAgent: nil,
-                fileNameHint: fileNameHint, folderName: nil, baseDirectory: baseDirectory,
-                maxBandwidth: maxBandwidth, notify: false,
-                connections: connections ?? site?.rules.connections,
-                cachedSpeed: site?.rules.cachedEvidence(),
-                method: method ?? site?.rules.enginePreference,
-                completion: { outcome in
-                    guard case .finished(let result) = outcome,
-                          let evidence = result.speedEvidence,
-                          let adapter = site?.adapter else { return }
-                    DPPAdapterStore.shared.recordMeasured(adapterName: adapter.name, evidence: evidence)
-                })
-        }
-        Log.agent.info("media download started: \(url, privacy: .public) job=\(id.uuidString, privacy: .public)")
-        var response: [String: Any] = ["ok": true, "started": url, "id": id.uuidString]
-        if let site {
-            response["siteRule"] = site.adapter.name
-            if let engine = site.rules.enginePreference { response["method"] = engine.rawValue }
-            if let measured = site.rules.measured { response["measuredSamples"] = measured.samples }
-        }
-        return response
-    }
-
-    private static func batchDownload(urls: [String]) throws -> [String: Any] {
-        guard let store = DownloadStore.live else { return ["error": "store not ready"] }
-        var started = 0
-        for url in urls {
-            guard !url.isEmpty, let sourceURL = URL(string: url) else { continue }
-            let filename = sourceURL.lastPathComponent.isEmpty ? "download" : sourceURL.lastPathComponent
-            store.startURLSessionDownload(sourceURL: sourceURL, filename: filename)
-            started += 1
-        }
-        return ["ok": true, "started": started]
-    }
-
-    private static func startDownload(url: String) throws -> [String: Any] {
-        guard let store = DownloadStore.live, !url.isEmpty,
-              let sourceURL = URL(string: url) else { return ["error": "bad url"] }
-        let filename = sourceURL.lastPathComponent.isEmpty ? "download" : sourceURL.lastPathComponent
-        store.startURLSessionDownload(sourceURL: sourceURL, filename: filename)
-        return ["ok": true]
-    }
-
-
-    private func setActiveProfile(name: String) throws -> [String: Any] {
-        guard let app = AppState.live else { return ["error": "app state not ready"] }
-        guard let tm = try tabManager else { return ["error": "no tab manager"] }
-        if name.isEmpty || name.lowercased() == "default" {
-            tm.profileDataStore = nil
-            tm.profileID = nil
-            app.applyProfile(nil)
-            return ["ok": true, "profile": "default"]
-        }
-        guard let profile = ProfileStore.shared.profile(named: name) else {
-            return ["error": "no such profile"]
-        }
-        tm.profileDataStore = ProfileStore.shared.dataStore(for: profile.id)
-        // v0.9.3 件 3-1：离屏任务从窗口捕获档案，桥切档必须与 UI 切档一样
-        // 同步 profileID（此前只换了 data store，捕获会拿到旧值/nil）。
-        tm.profileID = profile.id
-        app.applyProfile(profile.id)
-        return ["ok": true, "profile": profile.name]
-    }
-
-    // MARK: Profiles (0.2.9)
-
-    private static func profiles() throws -> [String: Any] {
-        let store = ProfileStore.shared
-        return ["profiles": store.profiles.map { p -> [String: Any] in
-            ["id": p.id.uuidString, "name": p.name, "color": p.colorName]
-        }]
-    }
-
-    private static func addProfile(name: String) throws -> [String: Any] {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return ["error": "missing name"] }
-        let profile = ProfileStore.shared.addProfile(name: trimmed)
-        return ["ok": true, "id": profile.id.uuidString, "name": profile.name]
-    }
-
-    private static func removeProfile(name: String) throws -> [String: Any] {
-        guard let profile = ProfileStore.shared.profile(named: name) else {
-            return ["error": "no such profile"]
-        }
-        ProfileStore.shared.removeProfile(id: profile.id)
-        return ["ok": true]
-    }
-
-    // MARK: Page watches
-
-    private static func watchDigest() -> [String: Any] {
-        let store = PageWatchStore.shared
-        let summary = PageWatchDigest.make(watches: store.watches)
-        return ["text": summary.text,
-                "changed": summary.changed,
-                "errors": summary.errors,
-                "alerts": summary.alerts,
-                "digestEnabled": store.digestEnabled,
-                "digestHour": store.digestHour,
-                "lastDigestDay": AppPrefs.defaults.string(
-                    forKey: "pageWatch.digest.lastDay") ?? ""]
-    }
-
-    private static func listWatches() throws -> [String: Any] {        let store = PageWatchStore.shared
-        let iso = ISO8601DateFormatter()
-        return ["watches": store.watches.map { w -> [String: Any] in
-            var row: [String: Any] = [
-                "name": w.name, "url": w.url, "selector": w.selector ?? "",
-                "minutes": w.intervalMinutes, "enabled": w.isEnabled,
-                "changeCount": w.changeCount, "lastError": w.lastError ?? "",
-                "aiAnalysis": w.wantsAIAnalysis, "lastAnalysis": w.lastAnalysis ?? "",
-            ]
-            row.merge(OffscreenProfileContext.payload(profileID: w.profileID,
-                                                      containerID: w.containerID)) { _, new in new }
-            if let numericSelector = w.numericSelector {
-                row["numericSelector"] = numericSelector
-                row["valueCount"] = w.valueHistory?.count ?? 0
-                if let latest = w.latestValue { row["latestValue"] = latest }
-                if let above = w.alertAbove { row["alertAbove"] = above }
-                if let below = w.alertBelow { row["alertBelow"] = below }
-                if let alert = w.lastAlert { row["lastAlert"] = alert }
-                if let at = w.lastAlertAt { row["lastAlertAt"] = iso.string(from: at) }
-            }
-            if let action = w.action {
-                row["actionKind"] = action.kind.rawValue
-                row["actionValue"] = String(action.value.prefix(500))
-                row["actionMode"] = action.mode.rawValue
-                if let at = w.lastActionAt { row["lastActionAt"] = iso.string(from: at) }
-                if let count = w.actionCount { row["actionCount"] = count }
-                if let result = w.lastActionResult { row["lastActionResult"] = result }
-            }
-            return row
-        }]
-    }
-
-    /// 变更历史（v0.9.1 件 5）：单 watch 的最近 12 条增删摘要。
-    /// `GET /watches` 保持轻量，不把历史塞进每一行。
-    private static func watchHistory(name: String) -> [String: Any] {
-        guard !name.isEmpty, let watch = PageWatchStore.shared.find(named: name) else {
-            return ["error": "no such watch"]
-        }
-        let iso = ISO8601DateFormatter()
-        let rows = (watch.history ?? []).reversed().map { record -> [String: Any] in
-            var row: [String: Any] = [
-                "at": iso.string(from: record.at),
-                "addedLines": record.addedLines,
-                "removedLines": record.removedLines,
-                "addedChars": record.addedChars,
-                "removedChars": record.removedChars,
-                "excerpt": record.excerpt,
-            ]
-            if let value = record.value { row["value"] = value }
-            return row
-        }
-        return ["name": watch.name,
-                "url": watch.url,
-                "changeCount": watch.changeCount,
-                "history": Array(rows)]
-    }
-
-    private static func addWatch(name: String, url: String, selector: String?, minutes: Int, aiAnalysis: Bool?,
-                                 numericSelector: String? = nil, alertAbove: Double? = nil,
-                                 alertBelow: Double? = nil,
-                                 actionKind: String? = nil, actionValue: String? = nil,
-                                 actionMode: String? = nil) throws -> [String: Any] {
-        var action: PageWatchAction?
-        if let actionKind, !actionKind.isEmpty {
-            guard let kind = PageWatchAction.Kind(rawValue: actionKind) else {
-                return ["error": "actionKind must be prompt|jobTemplate|workflow"]
-            }
-            let value = (actionValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !value.isEmpty else { return ["error": "actionValue required with actionKind"] }
-            let mode = PageWatchAction.Mode(rawValue: actionMode ?? "suggest") ?? .suggest
-            action = PageWatchAction(kind: kind, value: value, mode: mode)
-        }
-        guard PageWatchStore.shared.add(name: name, url: url, selector: selector, minutes: minutes,
-                                        aiAnalysis: aiAnalysis ?? false,
-                                        numericSelector: numericSelector,
-                                        alertAbove: alertAbove,
-                                        alertBelow: alertBelow,
-                                        action: action) != nil else {
-            return ["error": "invalid name/url"]
-        }
-        return ["ok": true, "name": name]
-    }
-
-    private static func removeWatch(name: String) throws -> [String: Any] {
-        guard PageWatchStore.shared.remove(named: name) else { return ["error": "no such watch"] }
-        return ["ok": true]
-    }
-
-    private static func setWatchEnabled(name: String, enabled: Bool?) throws -> [String: Any] {
-        guard let watch = PageWatchStore.shared.find(named: name) else { return ["error": "no such watch"] }
-        PageWatchStore.shared.setEnabled(enabled ?? !watch.isEnabled, for: name)
-        return ["ok": true, "enabled": enabled ?? !watch.isEnabled]
-    }
-
-    /// Forces a watch check now (async — loads the page offscreen).
-    private static func checkWatch(name: String) async throws -> [String: Any] {
-        guard PageWatchStore.shared.find(named: name) != nil else {
-            return ["error": "no such watch"]
-        }
-        let changed = await PageWatchStore.shared.check(named: name)
-        var result: [String: Any] = ["ok": true, "name": name, "changed": changed]
-        if let updated = PageWatchStore.shared.find(named: name) {
-            if let latest = updated.latestValue { result["latestValue"] = latest }
-            if let alert = updated.lastAlert { result["lastAlert"] = alert }
-            if let err = updated.lastError { result["lastError"] = err }
-            // 诊断/回归：抓到的归一化文本头（不含全量，避免桥输出过大）。
-            if let text = updated.previousText {
-                result["textLength"] = text.count
-                result["preview"] = String(text.prefix(200))
-            }
-        }
-        return result
-    }
-
-    // MARK: Memory + skills management (0.1.15)
-
-    private static func searchMemory(query: String) throws -> [String: Any] {
-        let results = AgentMemoryStore.shared.searchFacts(query: query)
-        return ["results": results.map { f -> [String: Any] in
-            ["id": f.id.uuidString, "content": f.content, "category": f.category,
-             "pinned": f.pinned, "scope": f.scope, "updatedAt": ISO.string(from: f.updatedAt)]
-        }]
-    }
-
-    /// 端上句向量探针（0.7.1 阶段二链路验证）：单条文本 → 维度/范数/耗时。
-    private static func embedProbe(text: String) async -> [String: Any] {
-        guard BGEEmbedder.isAvailable else { return ["available": false] }
-        guard !text.isEmpty else { return ["available": true, "error": "missing text"] }
-        let start = Date()
-        let vector = await Task.detached(priority: .userInitiated) {
-            BGEEmbedder.embed(text)
-        }.value
-        let ms = Date().timeIntervalSince(start) * 1000
-        guard let vector else { return ["available": true, "embedded": false] }
-        return ["available": true, "dim": vector.count, "ms": ms,
-                "head": Array(vector.prefix(4))]
-    }
-
-    /// 向量检索回归（应用内 30×15 验收集跑法）：body 带
-    /// `facts: [{content, category}]` 与 `queries: [{q, expect}]`，
-    /// 返回逐查询的 top-5 位次与汇总命中率——与 tools/vector-spike 的
-    /// 离线探针同一套对照集、同一决策语义（rankWithVectors）。
-    private static func retrievalEval(body: [String: Any]) async -> [String: Any] {
-        guard BGEEmbedder.isAvailable else { return ["available": false] }
-        let factBody = body["facts"] as? [[String: Any]] ?? []
-        let queryBody = body["queries"] as? [[String: Any]] ?? []
-        guard !factBody.isEmpty, !queryBody.isEmpty else {
-            return ["available": true, "error": "missing facts/queries"]
-        }
-        let memFacts = factBody.map {
-            MemoryFact(content: $0["content"] as? String ?? "",
-                       category: $0["category"] as? String ?? "fact")
-        }
-        let evalQueries: [(String, Int)] = queryBody.compactMap {
-            guard let q = $0["q"] as? String else { return nil }
-            return (q, $0["expect"] as? Int ?? 0)
-        }
-        let indexByID = Dictionary(uniqueKeysWithValues:
-            memFacts.enumerated().map { ($1.id, $0) })
-        let vectors = await Task.detached(priority: .userInitiated) {
-            var result: [UUID: [Double]] = [:]
-            for fact in memFacts {
-                if let v = BGEEmbedder.embedFact(fact.content) {
-                    result[fact.id] = v
-                }
-            }
-            return result
-        }.value
-        var results: [[String: Any]] = []
-        var top1 = 0, top3 = 0
-        for (q, expect) in evalQueries {
-            let queryVector = await Task.detached(priority: .userInitiated) {
-                BGEEmbedder.embedQuery(q)
-            }.value
-            let ranked = MemoryRetrieval.rankWithVectors(
-                facts: memFacts, query: q, queryVector: queryVector, vectorsByFactID: vectors)
-            let order = ranked.compactMap { indexByID[$0.id] }
-            let pos = order.firstIndex(of: expect).map { $0 + 1 } ?? -1
-            if pos == 1 { top1 += 1 }
-            if pos >= 1 && pos <= 3 { top3 += 1 }
-            results.append(["q": q, "expect": expect, "rank": pos,
-                            "top5": Array(order.prefix(5))])
-        }
-        return ["available": true, "total": evalQueries.count, "top1": top1,
-                "top3": top3, "results": results]
-    }
-
-    private static func exportMemory() throws -> [String: Any] {
-        let json = AgentMemoryStore.shared.exportJSON()
-        let path = AutomationOutput.path("desire-memory-export.json")
-        try json.write(to: URL(fileURLWithPath: path), atomically: true, encoding: .utf8)
-        return ["path": path, "bytes": json.count]
-    }
-
-    private static func decayMemory(olderThanDays days: Int) throws -> [String: Any] {
-        let removed = AgentMemoryStore.shared.decayOldFacts(olderThanDays: days)
-        return ["ok": true, "removed": removed]
-    }
-
-    private static func memorySnapshot() -> [String: Any] {
-        let store = AgentMemoryStore.shared
-        return [
-            "profile": [
-                "name": store.profileSnapshot.name, "language": store.profileSnapshot.language,
-                "style": store.profileSnapshot.style, "customInstructions": store.profileSnapshot.customInstructions,
-            ],
-            "facts": store.factsSnapshot.map { f -> [String: Any] in
-                ["id": f.id.uuidString, "content": f.content, "category": f.category,
-                 "pinned": f.pinned, "scope": f.scope,
-                 "profileID": f.profileID?.uuidString ?? "",
-                 "updatedAt": ISO.string(from: f.updatedAt)]
-            },
-            "summaries": store.summariesCount,
-        ]
-    }
-
-    private static func addMemoryFact(content: String, category: String, scope: String) throws -> [String: Any] {
-        guard !content.isEmpty else { return ["error": "missing content"] }
-        AgentMemoryStore.shared.addFact(content: content, category: category, scope: scope)
-        return ["ok": true]
-    }
-
-    /// 评估集导出（v0.7.22）：👍 回合 → JSONL（复用 AgentTrace 派生）。
-    private static func evalExport(path: String?) throws -> [String: Any] {
-        guard let app = AppState.live else { return ["error": "app state not ready"] }
-        let directory = path.flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
-        do {
-            let result = try EvalExporter.export(conversationStore: app.conversationStore,
-                                                 price: app.aiPreference.usagePrice(for:),
-                                                 to: directory)
-            return ["ok": true, "path": result.url.path, "turns": result.count]
-        } catch {
-            return ["error": "export failed: \(error.localizedDescription)"]
-        }
-    }
-
-    /// 已有评估集导出（新→旧）。
-    private static func evalExportsList() throws -> [String: Any] {
-        let exports = EvalExporter.listExports().map { entry in
-            ["name": entry.url.lastPathComponent,
-             "path": entry.url.path,
-             "size": entry.size,
-             "modified": entry.modified.timeIntervalSince1970] as [String: Any]
-        }
-        return ["ok": true, "exports": exports]
-    }
-
-    private static func evalExportDelete(path: String) throws -> [String: Any] {
-        guard path.hasSuffix(".jsonl"),
-              URL(fileURLWithPath: path).lastPathComponent.hasPrefix("eval-thumbsup-") else {
-            return ["error": "仅允许删除 eval-thumbsup-*.jsonl"]
-        }
-        EvalExporter.delete(URL(fileURLWithPath: path))
-        return ["ok": true]
-    }
-
-    /// 登记为 agent-eval fixtures（v0.7.27）：JSONL → 脱敏 JSON。
-    private static func evalFixtureRegister(path: String?) throws -> [String: Any] {
-        guard let path, !path.isEmpty else { return ["error": "missing path"] }
-        do {
-            let result = try EvalExporter.registerAsFixture(from: URL(fileURLWithPath: path))
-            return ["ok": true, "path": result.url.path, "count": result.count]
-        } catch {
-            return ["error": "register failed: \(error.localizedDescription)"]
-        }
-    }
-
-    /// 已有 fixtures（新→旧）。
-    private static func evalFixturesList() throws -> [String: Any] {
-        let fixtures = EvalExporter.listFixtures().map { entry in
-            ["name": entry.url.lastPathComponent,
-             "path": entry.url.path,
-             "count": entry.count,
-             "modified": entry.modified.timeIntervalSince1970] as [String: Any]
-        }
-        return ["ok": true, "fixtures": fixtures,
-                "directory": EvalExporter.fixturesDirectory.path]
-    }
-
-    private static func evalFixtureDelete(path: String) throws -> [String: Any] {
-        let url = URL(fileURLWithPath: path)
-        guard url.lastPathComponent.hasPrefix("fixtures-"), url.pathExtension == "json" else {
-            return ["error": "仅允许删除 fixtures-*.json"]
-        }
-        EvalExporter.deleteFixture(url)
-        return ["ok": true]
-    }
-
-    /// 统一备份（v0.7.28）：path 是文件（.json）或目录（自动取默认文件名）。
-    private static func backupExport(body: [String: Any]) throws -> [String: Any] {
-        guard let path = Self.string(body, "path"), !path.isEmpty else {
-            return ["error": "missing path"]
-        }
-        let url = URL(fileURLWithPath: path)
-        let passphrase = Self.string(body, "passphrase")
-        do {
-            let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
-            let result: (url: URL, counts: [String: Int])
-            if isDirectory || !path.hasSuffix(".json") {
-                try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-                result = try BackupService.export(toDirectory: url, passphrase: passphrase)
-            } else {
-                result = try BackupService.export(to: url, passphrase: passphrase)
-            }
-            return ["ok": true, "path": result.url.path, "counts": result.counts]
-        } catch {
-            return ["error": "export failed: \(error.localizedDescription)"]
-        }
-    }
-
-    private static func backupImport(body: [String: Any]) throws -> [String: Any] {
-        guard let path = Self.string(body, "path"), !path.isEmpty else {
-            return ["error": "missing path"]
-        }
-        let mode = BackupService.Mode(rawValue: Self.string(body, "mode") ?? "merge") ?? .merge
-        let domains: Set<BackupArchive.Domain>? = (body["domains"] as? [String]).map { raw in
-            Set(raw.compactMap(BackupArchive.Domain.init(rawValue:)))
-        }
-        do {
-            let applied = try BackupService.importArchive(from: URL(fileURLWithPath: path),
-                                                          mode: mode,
-                                                          domains: domains,
-                                                          passphrase: Self.string(body, "passphrase"))
-            return ["ok": true, "mode": mode.rawValue, "applied": applied]
-        } catch {
-            return ["error": "import failed: \(error.localizedDescription)"]
-        }
-    }
-
-    // MARK: - Workflow recorder/replay（v0.7.29）
-
-    private static func workflowStart() throws -> [String: Any] {
-        guard let tm = try shared.tabManager, let tab = tm.selectedTab else {
-            return ["error": "no active tab"]
-        }
-        let url = tab.browser.webView.url?.absoluteString ?? tab.urlString
-        guard WorkflowLogic.host(of: url) != nil else {
-            return ["error": "the active tab has no site"]
-        }
-        WorkflowStore.shared.startRecording(url: url)
-        tab.browser.webView.evaluateJavaScript("window.__desireWorkflowRecording = true",
-                                               completionHandler: nil)
-        return ["ok": true, "host": WorkflowStore.shared.recordingHost ?? ""]
-    }
-
-    private static func workflowStop(name: String) throws -> [String: Any] {
-        guard let tm = try shared.tabManager, let tab = tm.selectedTab else {
-            return ["error": "no active tab"]
-        }
-        tab.browser.webView.evaluateJavaScript("window.__desireWorkflowRecording = false",
-                                               completionHandler: nil)
-        guard let workflow = WorkflowStore.shared.stopRecording(name: name) else {
-            return ["error": "nothing recorded"]
-        }
-        return workflowSummary(workflow)
-    }
-
-    private static func workflowOffer(body: [String: Any]) throws -> [String: Any] {
-        let workflows = WorkflowStore.shared.workflows
-        var workflow: Workflow?
-        if let raw = Self.string(body, "id"), let id = UUID(uuidString: raw) {
-            workflow = workflows.first { $0.id == id }
-        } else if let name = Self.string(body, "name"), !name.isEmpty {
-            workflow = workflows.first { $0.name == name }
-        }
-        guard let workflow else { return ["error": "workflow not found"] }
-        let offer = body["offer"] as? Bool ?? true
-        WorkflowStore.shared.setOfferOnVisit(workflow.id, offer)
-        return ["ok": true, "id": workflow.id.uuidString, "offer": offer]
-    }
-
-    private static func resolveWorkflow(_ body: [String: Any]) -> Workflow? {
-        let workflows = WorkflowStore.shared.workflows
-        if let raw = Self.string(body, "id"), let id = UUID(uuidString: raw) {
-            return workflows.first { $0.id == id }
-        }
-        if let name = Self.string(body, "name"), !name.isEmpty {
-            return workflows.first { $0.name == name }
-        }
-        return nil
-    }
-
-    private static func workflowSchedules() -> [String: Any] {
-        let formatter = ISO8601DateFormatter()
-        let rows: [[String: Any]] = AgentScheduler.shared.tasks.compactMap { task in
-            guard let builtin = task.builtin,
-                  let workflowID = AgentScheduler.workflowID(in: builtin) else { return nil }
-            var row: [String: Any] = [
-                "workflowID": workflowID.uuidString,
-                "name": task.name,
-                "recurrence": task.recurrenceText,
-                "enabled": task.isEnabled,
-            ]
-            if let last = task.lastFiredAt { row["lastFiredAt"] = formatter.string(from: last) }
-            if let result = task.lastResult { row["lastResult"] = result }
-            return row
-        }
-        return ["schedules": rows]
-    }
-
-    private static func workflowAddTemplate(body: [String: Any]) -> [String: Any] {
-        guard let templateID = Self.string(body, "template"),
-              let template = WorkflowTemplates.all.first(where: { $0.id == templateID }) else {
-            return ["error": "unknown template (use \(WorkflowTemplates.all.map(\.id).joined(separator: "|")))"]
-        }
-        let url = Self.string(body, "url")
-            ?? TabSessionCoordinator.shared.activeTabManager?.selectedTab?
-                .browser.webView.url?.absoluteString
-            ?? ""
-        guard let workflow = WorkflowStore.shared.addTemplate(template, url: url) else {
-            return ["error": "no page URL — pass url or open a page"]
-        }
-        return ["ok": true, "workflow": workflowSummary(workflow)]
-    }
-
-    private static func workflowSchedule(body: [String: Any]) -> [String: Any] {
-        guard let workflow = resolveWorkflow(body) else {
-            return ["error": "workflow not found"]
-        }
-        guard !workflow.steps.contains(where: { $0.sensitive }) else {
-            return ["error": "workflow has sensitive steps; scheduled runs can't fill values"]
-        }
-        let recurrence: AgentScheduler.ScheduledTask.Recurrence
-        if let dailyAt = Self.string(body, "dailyAt") {
-            let parts = dailyAt.split(separator: ":")
-            guard parts.count == 2, let hour = Int(parts[0]), let minute = Int(parts[1]),
-                  (0...23).contains(hour), (0...59).contains(minute) else {
-                return ["error": "invalid dailyAt — expected HH:MM"]
-            }
-            recurrence = .daily(hour: hour, minute: minute)
-        } else if let raw = Self.string(body, "everyMinutes"), let minutes = Int(raw) {
-            recurrence = .everyMinutes(max(5, minutes))
-        } else if let minutes = body["everyMinutes"] as? Int {
-            recurrence = .everyMinutes(max(5, minutes))
-        } else {
-            return ["error": "provide everyMinutes (>= 5) or dailyAt (HH:MM)"]
-        }
-        guard let task = AgentScheduler.shared.scheduleWorkflow(workflow, recurrence: recurrence) else {
-            return ["error": "could not schedule workflow"]
-        }
-        return ["ok": true, "workflowID": workflow.id.uuidString,
-                "name": task.name, "recurrence": task.recurrenceText]
-    }
-
-    private static func workflowUnschedule(body: [String: Any]) -> [String: Any] {
-        guard let workflow = resolveWorkflow(body) else {
-            return ["error": "workflow not found"]
-        }
-        AgentScheduler.shared.removeWorkflowSchedule(workflow.id)
-        return ["ok": true, "workflowID": workflow.id.uuidString]
-    }
-
-    private static func workflowRunOffscreen(body: [String: Any]) async -> [String: Any] {
-        guard let workflow = resolveWorkflow(body) else {
-            return ["error": "workflow not found"]
-        }
-        let result = await WorkflowScheduledRunner.run(workflow)
-        return ["ok": result.ok,
-                "workflow": workflow.name,
-                "steps": result.results.map { step -> [String: Any] in
-                    ["index": step.index, "kind": step.kind.rawValue,
-                     "ok": step.ok, "message": step.message]
-                }]
-    }
-
-    private static func workflowList() throws -> [String: Any] {
-        ["ok": true, "workflows": WorkflowStore.shared.workflows.map(workflowSummary)]
-    }
-
-    private static func workflowSummary(_ workflow: Workflow) -> [String: Any] {
-        var row: [String: Any] = ["id": workflow.id.uuidString,
-         "name": workflow.name,
-         "host": workflow.host,
-         "startURL": workflow.startURL,
-         "steps": workflow.steps.count,
-         "sensitive": workflow.steps.filter(\.sensitive).count,
-         "offerOnVisit": workflow.offerOnVisit ?? false,
-         "updatedAt": workflow.updatedAt.timeIntervalSince1970,
-         "stepDetails": workflow.steps.map { step -> [String: Any] in
-             var row: [String: Any] = ["id": step.id.uuidString,
-                                       "kind": step.kind.rawValue,
-                                       "selectors": step.selectors,
-                                       "sensitive": step.sensitive]
-             if let value = step.value { row["value"] = value }
-             if let url = step.url { row["url"] = url }
-             return row
-         }]
-        row.merge(OffscreenProfileContext.payload(profileID: workflow.profileID,
-                                                  containerID: workflow.containerID)) { _, new in new }
-        return row
-    }
-
-    private static func workflowRun(body: [String: Any]) async throws -> [String: Any] {
-        let workflows = WorkflowStore.shared.workflows
-        var workflow: Workflow?
-        if let rawID = Self.string(body, "id"), let id = UUID(uuidString: rawID) {
-            workflow = workflows.first { $0.id == id }
-        } else if let name = Self.string(body, "name"), !name.isEmpty {
-            workflow = workflows.first { $0.name == name }
-        }
-        guard let workflow else { return ["error": "workflow not found"] }
-        guard let tm = try shared.tabManager, let tab = tm.selectedTab else {
-            return ["error": "no active tab"]
-        }
-        var values: [UUID: String] = [:]
-        if let raw = body["values"] as? [String: Any] {
-            for (key, value) in raw {
-                if let id = UUID(uuidString: key), let text = value as? String {
-                    values[id] = text
-                }
-            }
-        }
-        let missing = WorkflowLogic.missingSensitiveValues(workflow, values: values)
-        guard missing.isEmpty else {
-            return ["error": "missing sensitive values", "missing": missing.map(\.uuidString)]
-        }
-        let result = await WorkflowPlayer.run(workflow, values: values, in: tab.browser.webView)
-        return ["ok": result.ok,
-                "results": result.results.map {
-                    ["index": $0.index,
-                     "kind": $0.kind.rawValue,
-                     "ok": $0.ok,
-                     "message": $0.message] as [String: Any]
-                }]
-    }
-
-    private static func workflowDelete(id: String) throws -> [String: Any] {
-        guard let uuid = UUID(uuidString: id) else { return ["error": "invalid id"] }
-        WorkflowStore.shared.delete(uuid)
-        return ["ok": true]
-    }
-
-    /// 诊断包（v0.7.28）：MetricKit 报告 + 崩溃计数 + 最近 30 分钟 OSLog。
-    private static func diagExport() throws -> [String: Any] {
-        guard let url = MetricsManager.shared.exportDiagnosticsArchive() else {
-            return ["error": "diagnostics export failed"]
-        }
-        return ["ok": true, "path": url.path]
-    }
-
-    private static func backupPreview(body: [String: Any]) throws -> [String: Any] {        guard let path = Self.string(body, "path"), !path.isEmpty else {
-            return ["error": "missing path"]
-        }
-        do {
-            let preview = try BackupService.preview(from: URL(fileURLWithPath: path))
-            return ["ok": true,
-                    "version": preview.version,
-                    "exportedAt": preview.exportedAt.timeIntervalSince1970,
-                    "appVersion": preview.appVersion,
-                    "counts": preview.counts,
-                    "supported": preview.supported,
-                    "encrypted": preview.encrypted]
-        } catch {
-            return ["error": "preview failed: \(error.localizedDescription)"]
-        }
-    }
-
-    /// Tab Crew 运行观察（面板条子的桥等价；进度字段见 AgentCrewStore.noteProgress）。
-    /// Crew 运行账本（v0.9.4 件 2-2）：最近 5 次的快照 + 续跑计划。
-    private static func crewHistory() -> [String: Any] {
-        let store = AgentCrewStore.shared
-        let runs: [[String: Any]] = store.history.map { snapshot in
-            let plan = CrewLedgerCore.resumePlan(snapshot)
-            var skipped: [String: String] = [:]
-            for (index, reason) in plan.skipped { skipped[String(index)] = reason }
-            return [
-                "id": snapshot.id.uuidString,
-                "objective": snapshot.objective,
-                "mode": snapshot.mode.rawValue,
-                "createdAt": ISO.string(from: snapshot.createdAt),
-                "finishedAt": snapshot.finishedAt.map { ISO.string(from: $0) } ?? "",
-                "interrupted": snapshot.wasInterrupted,
-                "done": snapshot.doneCount,
-                "failed": snapshot.failedCount,
-                "total": snapshot.tasks.count,
-                "runnable": plan.runnable,
-                "skipped": skipped,
-                "tasks": snapshot.tasks.map { task -> [String: Any] in
-                    var row: [String: Any] = [
-                        "index": task.index, "instruction": task.instruction,
-                        "state": task.state, "promptTokens": task.promptTokens,
-                        "completionTokens": task.completionTokens,
-                    ]
-                    if let dependency = task.dependsOn { row["dependsOn"] = dependency }
-                    if let url = task.url { row["url"] = url }
-                    if let result = task.resultSummary { row["result"] = result }
-                    return row
-                },
-            ]
-        }
-        var out: [String: Any] = ["ok": true, "runs": runs]
-        if let candidate = store.resumeCandidate {
-            out["candidate"] = candidate.id.uuidString
-        }
-        return out
-    }
-
-    private static func crewResume(_ body: [String: Any]) -> [String: Any] {
-        guard let raw = Self.string(body, "id"), let id = UUID(uuidString: raw) else {
-            return ["error": "missing or invalid id"]
-        }
-        guard let surface = AgentScheduler.shared.deliveryTarget?.toolSurface else {
-            return ["error": "no live agent session"]
-        }
-        let message = AgentCrewStore.shared.resume(snapshotID: id, surface: surface)
-        return ["ok": message.hasPrefix("Resumed"), "message": message, "crew": crewState()]
-    }
-
-    /// DEBUG：注入一条账本快照（模拟"跑到一半退出"的现场，E2E 用）。
-    private static func crewSeed(_ body: [String: Any]) -> [String: Any] {
-        guard let objective = Self.string(body, "objective"), !objective.isEmpty else {
-            return ["error": "missing objective"]
-        }
-        let rawTasks = body["tasks"] as? [[String: Any]] ?? []
-        guard !rawTasks.isEmpty else { return ["error": "tasks required"] }
-        let tasks: [CrewSnapshot.Task] = rawTasks.enumerated().map { index, row in
-            CrewSnapshot.Task(
-                index: index,
-                instruction: Self.string(row, "instruction") ?? "task \(index)",
-                url: Self.string(row, "url"),
-                dependsOn: (row["dependsOn"] as? NSNumber)?.intValue,
-                state: Self.string(row, "state") ?? "pending",
-                resultSummary: Self.string(row, "result"),
-                startedAt: nil, finishedAt: nil, model: nil,
-                promptTokens: 0, completionTokens: 0)
-        }
-        let snapshot = CrewSnapshot(
-            id: UUID(), objective: objective, mode: .tab, compare: false,
-            createdAt: Date(), finishedAt: nil, tasks: tasks)
-        AgentCrewStore.shared.importHistorySnapshot(snapshot)
-        return ["ok": true, "id": snapshot.id.uuidString, "history": crewHistory()]
-    }
-
-    private static func crewState() -> [String: Any] {
-        let store = AgentCrewStore.shared
-        guard let crew = store.crew else { return ["ok": true, "crew": false] }
-        let workers: [[String: Any]] = crew.tasks.map { t in
-            var row: [String: Any] = ["index": t.index, "state": t.state.rawValue,
-                                      "instruction": t.instruction,
-                                      "toolCalls": t.toolCallCount,
-                                      "promptTokens": t.promptTokens,
-                                      "completionTokens": t.completionTokens]
-            if let step = t.currentStep { row["currentStep"] = step }
-            if let model = t.model { row["model"] = model }
-            if let started = t.startedAt { row["elapsedSec"] = Date().timeIntervalSince(started) }
-            if let result = t.result { row["result"] = String(result.prefix(400)) }
-            return row
-        }
-        return ["ok": true, "crew": true,
-                "objective": crew.objective,
-                "settled": crew.isSettled,
-                "doneCount": crew.completedCount,
-                "failedCount": crew.failedCount,
-                "tokens": store.usage.promptTokens + store.usage.completionTokens,
-                "workers": workers]
-    }
-
-    /// Crew 控制：clear（落定后清条子）/ cancel（运行中全取消）。
-    private static func crewAction(_ action: String) throws -> [String: Any] {
-        let store = AgentCrewStore.shared
-        switch action {
-        case "clear":
-            store.clear()
-        case "cancel":
-            store.cancelAll()
-        default:
-            return ["error": "action must be clear | cancel"]
-        }
-        return crewState()
-    }
-
-    /// 收件箱批处理（v0.7.22）：忽略（永久隐藏）/ 稍后（定时回列表）。
-    private static func inboxDismiss(body: [String: Any]) throws -> [String: Any] {
-        let store = AgentInboxDismissalStore.shared
-        let ids = ((body["ids"] as? [Any]) ?? []).compactMap { $0 as? String }
-        guard !ids.isEmpty else { return ["error": "missing ids"] }
-        switch Self.string(body, "action") ?? "ignore" {
-        case "ignore":
-            store.ignore(ids)
-        case "snooze":
-            let until: Date
-            if let epoch = body["until"] as? Double {
-                until = Date(timeIntervalSince1970: epoch)
-            } else {
-                let hours = max(1, (body["hours"] as? Double) ?? 1)
-                until = Date().addingTimeInterval(hours * 3600)
-            }
-            store.snooze(ids, until: until)
-        default:
-            return ["error": "action must be ignore | snooze"]
-        }
-        return ["ok": true, "hiddenCount": store.hiddenCount]
-    }
-
-    /// 收件箱批量动作（v0.7.27）：retry = 重跑失败任务（并把旧失败条目稍后
-    /// 一小时隐藏，避免重跑期间仍在列表里）；ignore / snooze 与 dismiss 同源。
-    private static func inboxBatch(body: [String: Any]) throws -> [String: Any] {
-        let ids = ((body["ids"] as? [Any]) ?? []).compactMap { $0 as? String }
-        guard !ids.isEmpty else { return ["error": "missing ids"] }
-        switch Self.string(body, "action") ?? "retry" {
-        case "ignore", "snooze":
-            return try inboxDismiss(body: body)
-        case "retry":
-            var retried: [String] = []
-            var skipped: [String] = []
-            var retryIDs: [String] = []
-            for id in ids {
-                guard let name = AgentInbox.taskName(fromItemID: id),
-                      AgentScheduler.shared.fireNow(named: name) else {
-                    skipped.append(id)
-                    continue
-                }
-                retried.append(name)
-                retryIDs.append(id)
-            }
-            if !retryIDs.isEmpty {
-                AgentInboxDismissalStore.shared.snooze(retryIDs,
-                                                       until: Date().addingTimeInterval(3600))
-            }
-            return ["ok": true, "retried": retried, "skipped": skipped,
-                    "hiddenCount": AgentInboxDismissalStore.shared.hiddenCount]
-        default:
-            return ["error": "action must be retry | ignore | snooze"]
-        }
-    }
-
-    /// 恢复隐藏条目（ids 缺省/null = 全部）。
-    private static func inboxRestore(ids: [String]?) throws -> [String: Any] {
-        let store = AgentInboxDismissalStore.shared
-        let restored = store.restore(ids: ids)
-        return ["ok": true, "restored": restored, "hiddenCount": store.hiddenCount]
-    }
-
-    /// 会话列表帧（含未读接力字段）——与发给手机的 sessions 帧同构（同一
-    /// 构建函数），探针/E2E 断言用。
-    private static func remoteSessionsFrame() -> [String: Any] {
-        guard let raw = AppState.live?.remoteControlStore.debugSessionsFrame(),
-              let data = raw.data(using: .utf8),
-              let dict = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
-            return ["error": "no sessions frame"]
-        }
-        return dict
-    }
-
-    /// 当前会话白板的**快照载荷**（v0.7.23 跨端可读化）：与 RemoteControlStore
-    /// 发送的 board 帧同源同构建——探针/两端契约断言用。
-    /// 归档历史检索（v0.7.25，桥 = SyncStore 同源）。
-    private static func historyArchiveSearch(query: String, limit: Int) async -> [String: Any] {
-        guard let store = AppState.live?.syncStore else { return ["error": "app state not ready"] }
-        do {
-            let hits = try await store.searchArchivedHistory(query: query, limit: limit)
-            return ["ok": true, "count": hits.count,
-                    "hits": hits.map {
-                        ["title": $0.title, "url": $0.url,
-                         "timestamp": $0.timestamp.timeIntervalSince1970,
-                         "visitCount": $0.visitCount] as [String: Any]
-                    }]
-        } catch {
-            return ["error": error.localizedDescription]
-        }
-    }
-
-    /// 每日简报（v0.7.25，桥 = 服务同源）。
-    private static func dailyBriefRun(toBoard: Bool?) -> [String: Any] {
-        let text = DailyBriefService.runNow(toBoard: toBoard)
-        return ["ok": true, "text": text, "chars": text.count]
-    }
-
-    /// 划词就地卡（v0.7.25，桥 = 服务同源；同一 stream 路径）。
-    private static func selectionAssist(text: String, mode: String) async -> [String: Any] {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return ["error": "Missing text"] }
-        let requested: SelectionAssistMode?
-        switch mode {
-        case "auto": requested = nil
-        case "explain": requested = .explain
-        case "translate": requested = .translate
-        case "dictionary": requested = .dictionary
-        default: return ["error": "mode must be auto | explain | translate | dictionary"]
-        }
-        let effective = requested ?? SelectionAssistMode.detect(trimmed)
-        do {
-            let result = try await SelectionAssistService.stream(
-                text: trimmed, mode: effective, onDelta: { _ in },
-                onUsage: { prompt, completion, model in
-                    // 旁路归账（与 UI 卡片同路径）：划词成本并入会话内最近助手消息。
-                    AgentScheduler.shared.deliveryTarget?.attributeAssistantBypassUsage(
-                        kind: "selectionAssist", prompt: prompt,
-                        completion: completion, model: model)
-                })
-            return ["ok": true, "mode": effective.rawValue, "text": result, "chars": result.count]
-        } catch {
-            return ["error": error.localizedDescription]
-        }
-    }
-
-    // MARK: - 就地改写（v0.9.4 件 3-1）
-
-    private static func selectionEditWebView(index: Int?) -> WKWebView? {
-        guard let manager = TabSessionCoordinator.shared.activeTabManager else { return nil }
-        if let index, manager.tabs.indices.contains(index) {
-            return manager.tabs[index].browser.webView
-        }
-        return manager.selectedTab?.browser.webView
-    }
-
-    /// 页面侧脚本的返回值统一包成字典；异常文本走 WKJavaScriptExceptionMessage
-    /// （与 executeJS 的教训一致，evaluateJavaScript 拿不到）。
-    private static func selectionEditEval(_ webView: WKWebView, _ body: String,
-                                          arguments: [String: Any] = [:]) async -> [String: Any] {
-        do {
-            let value = try await webView.callAsyncJavaScript(
-                body, arguments: arguments, in: nil, contentWorld: .page)
-            // 统一包一层，避免"脚本返回对象"与"错误信封"两种形状混淆。
-            return ["value": value ?? NSNull()]
-        } catch {
-            let message = (error as NSError).userInfo["WKJavaScriptExceptionMessage"] as? String
-                ?? error.localizedDescription
-            return ["error": message]
-        }
-    }
-
-    private static func selectionRewrite(_ body: [String: Any], index: Int?) async -> [String: Any] {
-        guard let webView = selectionEditWebView(index: index) else {
-            return ["ok": false, "status": "rejected", "reason": "no-tab",
-                    "message": String(localized: "No browser tab is open.")]
-        }
-        var anchor: SelectionEditAnchor?
-        if let raw = body["anchor"] as? [String: Any] {
-            anchor = SelectionEditAnchor(dictionary: raw)
-        } else {
-            let current = await selectionEditEval(
-                webView,
-                "return window.__desireSelectionEditAnchor ? window.__desireSelectionEditAnchor() : null;")
-            if let dict = current["value"] as? [String: Any] {
-                anchor = SelectionEditAnchor(dictionary: dict)
-            }
-        }
-        guard let anchor else {
-            return ["ok": false, "status": "rejected", "reason": "not-editable",
-                    "message": SelectionEditCore.rejectionMessage("not-editable")]
-        }
-
-        var replacement = (body["applyText"] as? String) ?? ""
-        var usedModel = false
-        if replacement.isEmpty {
-            let instruction = (body["instruction"] as? String) ?? ""
-            let preset = (body["preset"] as? String)
-                .flatMap(SelectionRewritePreset.init(rawValue:)) ?? .polish
-            let goal = instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ? preset.instruction : instruction
-            do {
-                replacement = try await SelectionAssistService.stream(
-                    text: anchor.selectedText,
-                    systemPrompt: SelectionEditCore.systemPrompt(),
-                    userPrompt: SelectionEditCore.userPrompt(text: anchor.selectedText,
-                                                            instruction: goal),
-                    onDelta: { _ in },
-                    onUsage: { prompt, completion, model in
-                        AgentScheduler.shared.deliveryTarget?.attributeAssistantBypassUsage(
-                            kind: "selectionRewrite", prompt: prompt,
-                            completion: completion, model: model)
-                    })
-                usedModel = true
-            } catch {
-                return ["ok": false, "status": "rejected", "reason": "model",
-                        "error": error.localizedDescription]
-            }
-        }
-        guard !replacement.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return ["ok": false, "status": "rejected", "reason": "empty",
-                    "message": SelectionEditCore.rejectionMessage("empty"),
-                    "anchor": anchor.dictionary]
-        }
-        guard body["apply"] as? Bool == true else {
-            return ["ok": true, "status": "preview", "preview": replacement,
-                    "usedModel": usedModel, "anchor": anchor.dictionary,
-                    "chars": replacement.count]
-        }
-        let applied = await selectionEditEval(webView, """
-            return window.__desireEditApply({
-                id: editID, kind: kind, nodeIndex: nodeIndex,
-                start: start, end: end, text: expectedText,
-                before: fpBefore, after: fpAfter, replacement: replacement
-            });
-            """, arguments: [
-                "editID": anchor.elementID,
-                "kind": anchor.kind.rawValue,
-                "nodeIndex": anchor.nodeIndex ?? -1,
-                "start": anchor.start,
-                "end": anchor.end,
-                "expectedText": anchor.selectedText,
-                "fpBefore": anchor.fingerprintBefore,
-                "fpAfter": anchor.fingerprintAfter,
-                "replacement": replacement,
-            ])
-        if let error = applied["error"] as? String {
-            return ["ok": false, "status": "rejected", "reason": "script", "error": error,
-                    "anchor": anchor.dictionary]
-        }
-        let payload = applied["value"] as? [String: Any] ?? [:]
-        let status = payload["status"] as? String ?? "rejected"
-        var out: [String: Any] = [
-            "ok": status == "applied", "status": status,
-            "preview": replacement, "usedModel": usedModel,
-            "anchor": anchor.dictionary,
-        ]
-        if let value = payload["value"] as? String { out["value"] = value }
-        if let reason = payload["reason"] as? String {
-            out["reason"] = reason
-            out["message"] = SelectionEditCore.rejectionMessage(reason)
-        }
-        return out
-    }
-
-    private static func selectionUndo(index: Int?) async -> [String: Any] {
-        guard let webView = selectionEditWebView(index: index) else {
-            return ["ok": false, "status": "rejected", "reason": "no-tab",
-                    "message": String(localized: "No browser tab is open.")]
-        }
-        let undone = await selectionEditEval(webView, "return window.__desireEditUndo();")
-        if let error = undone["error"] as? String {
-            return ["ok": false, "status": "rejected", "reason": "script", "error": error]
-        }
-        let payload = undone["value"] as? [String: Any] ?? [:]
-        let status = payload["status"] as? String ?? "rejected"
-        var out: [String: Any] = ["ok": status == "undone", "status": status]
-        if let value = payload["value"] as? String { out["value"] = value }
-        if let reason = payload["reason"] as? String {
-            out["reason"] = reason
-            out["message"] = SelectionEditCore.rejectionMessage(reason)
-        }
-        return out
-    }
-
-    /// 社区模板列表/导入（v0.7.24，桥 = 服务同源；E2E 用 baseURL 指 fixture）。
-    private static func boardGalleryList(base: String?) async -> [String: Any] {
-        do {
-            let boards = try await BoardGalleryService.fetchIndex(base: base ?? BoardGallery.defaultBaseURL)
-            return ["ok": true, "count": boards.count,
-                    "boards": boards.map {
-                        ["id": $0.id, "name": $0.name, "description": $0.description,
-                         "file": $0.file, "blocks": $0.blocks ?? 0] as [String: Any]
-                    }]
-        } catch {
-            return ["error": error.localizedDescription]
-        }
-    }
-
-    private static func boardGalleryImport(id: String, mode: String, base: String?,
-                                           conversationId: String?) async -> [String: Any] {
-        let baseURL = base ?? BoardGallery.defaultBaseURL
-        do {
-            let boards = try await BoardGalleryService.fetchIndex(base: baseURL)
-            guard let board = boards.first(where: { $0.id == id }) else {
-                return ["error": "no such template: \(id)"]
-            }
-            let spec = try await BoardGalleryService.fetchBoard(board, base: baseURL)
-            let store = WhiteboardStore.shared
-            let conversation = conversationId
-                ?? AgentScheduler.shared.deliveryTarget?.conversationId?.uuidString
-            let current = store.board(for: conversation)
-            let effective = mode == "auto" ? (current.blocks.isEmpty ? "replace" : "append") : mode
-            switch effective {
-            case "replace":
-                store.set(WhiteboardSpec(title: spec.title, blocks: spec.blocks), conversationID: conversation)
-            case "append":
-                store.append(spec.blocks, title: spec.title, conversationID: conversation)
-            default:
-                return ["error": "mode must be auto | append | replace"]
-            }
-            let after = store.board(for: conversation)
-            return ["ok": true, "id": id, "title": spec.title,
-                    "importedBlocks": spec.blocks.count, "boardBlocks": after.blocks.count,
-                    "mode": effective]
-        } catch {
-            return ["error": error.localizedDescription]
-        }
-    }
-
-    /// 网页分享卡（v0.7.24，桥 = 服务同源）。
-    private static func pageShareCard(index: Int?, summarize: Bool) async -> [String: Any] {
-        do {
-            let outcome = try await PageShareCardService.generate(index: index, summarize: summarize)
-            return ["ok": true,
-                    "path": outcome.url.path,
-                    "title": outcome.title,
-                    "domain": outcome.domain,
-                    "summaryChars": outcome.summaryChars,
-                    "width": outcome.width,
-                    "height": outcome.height]
-        } catch {
-            return ["error": error.localizedDescription]
-        }
-    }
-
-    private static func remoteBoardPayload(conversationId: String?) -> [String: Any] {
-        let id = conversationId
-            ?? AgentScheduler.shared.deliveryTarget?.conversationId?.uuidString
-        guard let payload = RemoteControlStore.boardPayload(id) else {
-            return ["ok": true, "board": false]
-        }
-        let blocks: [[String: Any]] = payload.blocks.map { block in
-            var row: [String: Any] = ["type": block.type,
-                                      "preview": block.preview,
-                                      "contentLength": block.contentLength]
-            if let title = block.title { row["title"] = title }
-            if let text = block.text { row["text"] = text }
-            if let rows = block.rows { row["rows"] = rows }
-            if let thumb = block.imageThumb { row["imageThumb"] = thumb }
-            return row
-        }
-        var out: [String: Any] = ["ok": true, "board": true, "title": payload.title, "blocks": blocks,
-                                  "payloadBytes": RemoteBoardContent.encodedSize(payload.blocks)]
-        if let comments = payload.comments {
-            out["comments"] = comments.map {
-                ["text": $0.text, "author": $0.author, "target": $0.target,
-                 "resolved": $0.resolved] as [String: Any]
-            }
-        }
-        return out
-    }
-
-    /// 同步冲突明细（v0.7.23）：最近本机 LWW 输掉的条目（解密标签）。
-    private static func syncConflicts() -> [String: Any] {
-        guard let store = AppState.live?.syncStore else { return ["error": "app state not ready"] }
-        let notes = store.recentConflicts.map { note in
-            ["id": note.id.uuidString, "domain": note.domain,
-             "label": note.label, "at": note.at.timeIntervalSince1970,
-             "canUseLocal": store.canResolveLocally(note),
-             "hasLocal": note.local != nil] as [String: Any]
-        }
-        return ["ok": true, "count": notes.count, "conflicts": notes]
-    }
-
-    private static func syncConflictAudit() -> [String: Any] {
-        guard let store = AppState.live?.syncStore else { return ["error": "app state not ready"] }
-        let rows = store.conflictAudit.map { entry in
-            ["id": entry.id.uuidString, "at": entry.at.timeIntervalSince1970,
-             "domain": entry.domain, "label": entry.label,
-             "resolution": entry.resolution, "result": entry.result,
-             "deviceName": entry.deviceName] as [String: Any]
-        }
-        return ["ok": true, "count": rows.count, "audit": rows]
-    }
-
-    /// 周报状态（面板设置行的桥等价）。
-    private static func weeklyDigestState() -> [String: Any] {
-        let store = WeeklyDigestStore.shared
-        return ["ok": true,
-                "enabled": store.isEnabled,
-                "weekday": store.weekday,
-                "hour": store.hour,
-                "due": store.isDue(),
-                "lastDeliveredAt": store.lastDeliveredAt?.timeIntervalSince1970 ?? 0,
-                "lastText": store.lastDigestText ?? ""]
-    }
-
-    /// 周报动作：run-now（立即生成并投递）/ enable / disable。
-    private static func weeklyDigestAction(action: String, writeToNotes: Bool = false,
-                                           conversationId: String? = nil) async -> [String: Any] {
-        let store = WeeklyDigestStore.shared
-        switch action {
-        case "run-now":
-            let text = await store.runNow()
-            var state = weeklyDigestState()
-            state["text"] = text
-            return state
-        case "run-pipeline":
-            // 报告流水线（v0.7.24）：汇总 → 上板（周报模板）→ 可选备忘录。
-            // conversationId 显式指定时只碰那块板（探针用）。
-            let outcome = await WeeklyReportPipeline.run(
-                days: 7, writeToNotes: writeToNotes, conversationID: conversationId)
-            return ["ok": true,
-                    "digestChars": outcome.digestChars,
-                    "boardBlocks": outcome.boardBlocks,
-                    "seededBoard": outcome.seededBoard,
-                    "notes": outcome.notes]
-        case "enable":
-            store.isEnabled = true
-        case "disable":
-            store.isEnabled = false
-        default:
-            return ["error": "action must be run-now | run-pipeline | enable | disable"]
-        }
-        return weeklyDigestState()
-    }
-
-    /// 轨迹复盘卡（v0.7.22）：回合的失败/慢模式 → 输出规则草稿（模板化派生，不经模型）。
-    private static func agentRuleDraft(conversation: String?, turn: Int?) throws -> [String: Any] {
-        guard let store = AppState.live?.conversationStore else { return ["error": "app state not ready"] }
-        let conv = conversation.flatMap { UUID(uuidString: $0) }
-            .flatMap { store.conversation(for: $0) }
-            ?? AgentScheduler.shared.deliveryTarget?.conversationId
-                .flatMap { store.conversation(for: $0) }
-        guard let conv else { return ["error": "no conversation"] }
-        let price = AppState.live?.aiPreference.usagePrice(for:)
-        let turns = AgentTrace.turns(of: conv, price: price)
-        guard !turns.isEmpty else { return ["error": "no turns"] }
-        let index = turn.map { min(max(0, $0), turns.count - 1) } ?? (turns.count - 1)
-        let drafts = TurnReview.drafts(from: TurnReview.stepFacts(fromTurn: turns[index]))
-        return ["ok": true, "turn": index,
-                "drafts": drafts.map { draft in
-                    ["kind": draft.kind.rawValue, "tool": draft.tool,
-                     "avgMs": draft.avgMs ?? 0] as [String: Any]
-                },
-                "texts": drafts.map(TurnReview.ruleText(for:))]
-    }
-
-    /// 输出规则（<output_rules> 层）的增删查——轨迹复盘卡"一键写进"的桥等价。
-    private static func outputRulesList() throws -> [String: Any] {
-        ["ok": true, "rules": AppState.live?.aiPreference.outputRules ?? []]
-    }
-
-    private static func outputRulesAdd(text: String) throws -> [String: Any] {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return ["error": "missing text"] }
-        guard let preference = AppState.live?.aiPreference else { return ["error": "app state not ready"] }
-        if !preference.outputRules.contains(trimmed) {
-            preference.outputRules.append(trimmed)
-        }
-        return ["ok": true, "rules": preference.outputRules]
-    }
-
-    private static func outputRulesRemove(text: String) throws -> [String: Any] {
-        guard let preference = AppState.live?.aiPreference else { return ["error": "app state not ready"] }
-        preference.outputRules.removeAll { $0 == text }
-        return ["ok": true, "rules": preference.outputRules]
-    }
-
-    /// 冲突复核队列（近似判定口径；面板横幅的桥等价）。
-    private static func memoryConflicts() throws -> [String: Any] {
-        let store = AgentMemoryStore.shared
-        store.prunePendingConflicts()
-        let entries: [[String: Any]] = store.pendingConflicts.map { pending in
-            let fact = store.factsSnapshot.first { $0.id == pending.factID }
-            let related = pending.relatedIDs.compactMap { id in
-                store.factsSnapshot.first { $0.id == id }.map {
-                    ["id": $0.id.uuidString, "content": $0.content]
-                }
-            }
-            return ["factID": pending.factID.uuidString,
-                    "content": fact?.content ?? "",
-                    "related": related]
-        }
-        return ["ok": true, "count": entries.count, "conflicts": entries]
-    }
-
-    /// 复核决议（面板向导的桥等价）：resolution = keepNew|keepOld|keepBoth|merge。
-    /// `factID` 给复核态（已入库）；`newText` 给手动态（尚未入库）。
-    private static func resolveMemoryConflict(body: [String: Any]) throws -> [String: Any] {
-        let store = AgentMemoryStore.shared
-        guard let resolutionRaw = Self.string(body, "resolution"),
-              let resolution = AgentMemoryStore.ConflictResolution(rawValue: resolutionRaw) else {
-            return ["error": "resolution must be keepNew | keepOld | keepBoth | merge"]
-        }
-        // 逐元素容错：数组里混 null/非字符串时**不能整体退化**为空
-        //（`as? [String]` 遇 NSNull 会整组 nil——静默吞参，2026-10-18 探针照出）。
-        let relatedIDs = ((body["relatedIDs"] as? [Any]) ?? [])
-            .compactMap { $0 as? String }
-            .compactMap { UUID(uuidString: $0) }
-        let mergedText = Self.string(body, "mergedText")
-        if let factIDRaw = Self.string(body, "factID"), let factID = UUID(uuidString: factIDRaw) {
-            store.resolveReview(factID: factID, relatedIDs: relatedIDs,
-                                resolution: resolution, mergedText: mergedText)
-            return ["ok": true, "mode": "review"]
-        }
-        if let newText = Self.string(body, "newText"), !newText.isEmpty {
-            store.resolveConflict(newText: newText,
-                                  category: Self.string(body, "category") ?? "fact",
-                                  scope: Self.string(body, "scope") ?? "global",
-                                  resolution: resolution, relatedIDs: relatedIDs,
-                                  mergedText: mergedText)
-            return ["ok": true, "mode": "manual"]
-        }
-        return ["error": "need factID (review) or newText (manual)"]
-    }
-
-    private static func updateMemoryFact(id: String, content: String) throws -> [String: Any] {
-        guard let uuid = UUID(uuidString: id), !content.isEmpty else { return ["error": "bad id or content"] }
-        AgentMemoryStore.shared.updateFactContent(uuid, content: content)
-        return ["ok": true]
-    }
-
-    private static func deleteMemoryFact(id: String) throws -> [String: Any] {
-        guard let uuid = UUID(uuidString: id) else { return ["error": "bad id"] }
-        AgentMemoryStore.shared.removeFact(uuid)
-        return ["ok": true]
-    }
-
-    /// 导出技能为 .skill 包（v0.8.6 分发）：与 UI 右键导出同一 store 路径。
-    private static func exportSkill(name: String, to: String) -> [String: Any] {
-        guard !name.isEmpty, !to.isEmpty else { return ["error": "missing name/to"] }
-        do {
-            let dest = try SkillStore.shared.exportPackage(named: name, to: URL(fileURLWithPath: to))
-            return ["ok": true, "path": dest.path]
-        } catch {
-            return ["error": error.localizedDescription]
-        }
-    }
-
-    private static func listSkills() throws -> [String: Any] {
-        let skills = SkillStore.shared.skills.map { s -> [String: Any] in
-            var entry: [String: Any] = ["name": s.name, "description": s.description]
-            // 使用统计（v0.8.72 批 3）：成功率 = SkillHealth 同源语义（样本
-            // <5 不给 rate，如实标 insufficient）。
-            if let usage = SkillStore.shared.usage[s.name] {
-                entry["usage"] = ["count": usage.count,
-                                  "outcomes": usage.outcomes,
-                                  "lastUsedAt": usage.lastUsedAt.map { ISO8601DateFormatter().string(from: $0) } ?? NSNull(),
-                                  "health": healthName(SkillHealth.assess(count: usage.count, outcomes: usage.outcomes)),
-                                  // 触发样本与工具历史的规模（v0.8.76）："使用记录跨启动还在"要能直接断言。
-                                  "triggerSamples": usage.triggers?.count ?? 0,
-                                  "maxTriggerCount": usage.triggers?.map(\.count).max() ?? 0,
-                                  "toolNames": usage.toolNames ?? [:]]
-            }
-            return entry
-        }
-        return ["skills": skills]
-    }
-
-    private static func healthName(_ status: SkillHealth.Status) -> String {
-        switch status {
-        case .unused: return "unused"
-        case .insufficientSamples: return "insufficient-samples"
-        case .healthy(let rate): return "healthy\(Int((rate * 100).rounded()))"
-        case .failingStreak(let streak): return "failing-streak-\(streak)"
-        }
-    }
-
-    /// 技能候选收件箱（v0.8.72 批 2）：远程/自动化查看当前候选。补丁类
-    /// （v0.8.76 批 4）带 kind=patch 与 find/replace——调用方据此渲染改前/改后。
-    private static func listSkillCandidates() throws -> [String: Any] {
-        let candidates = SkillCandidateStore.shared.candidates.map { c -> [String: Any] in
-            var item: [String: Any] = [
-                "id": c.id.uuidString, "name": c.name, "description": c.description,
-                "kind": c.patch == nil ? "draft" : "patch",
-                "createdAt": ISO8601DateFormatter().string(from: c.createdAt),
-                "conversationId": c.conversationId?.uuidString ?? "",
-            ]
-            if let patch = c.patch {
-                item["find"] = patch.find
-                item["replace"] = patch.replace
-                item["reason"] = patch.reason
-            }
-            return item
-        }
-        return ["candidates": candidates]
-    }
-
-    /// 采纳 / 忽略候选——与技能页按钮走同一个 Store 方法（草稿写新技能；补丁
-    /// 定点覆盖 + 旧版备份，返回备份路径）。
-    private static func adoptSkillCandidate(id: String) -> [String: Any] {
-        guard let uuid = UUID(uuidString: id),
-              let candidate = SkillCandidateStore.shared.candidates.first(where: { $0.id == uuid }) else {
-            return ["error": "no such candidate"]
-        }
-        let outcome = SkillCandidateStore.shared.adoptDetailed(candidate)
-        var payload: [String: Any] = ["ok": outcome.ok, "name": candidate.name]
-        if let error = outcome.error { payload["error"] = error }
-        if let backup = outcome.backupPath { payload["backup"] = backup }
-        return payload
-    }
-
-    private static func discardSkillCandidate(id: String) -> [String: Any] {
-        guard let uuid = UUID(uuidString: id),
-              let candidate = SkillCandidateStore.shared.candidates.first(where: { $0.id == uuid }) else {
-            return ["error": "no such candidate"]
-        }
-        SkillCandidateStore.shared.discard(candidate)
-        return ["ok": true]
-    }
-
-    /// 按任务精简工具定义（v0.8.76 批 5）：某个技能的工具集推断结果。评估与技能页用。
-    private static func scopedToolsForSkill(name: String) -> [String: Any] {
-        guard let spec = SkillStore.shared.scopedToolSpec(for: name) else {
-            return ["error": "no such skill"]
-        }
-        var available = Set((BrowserToolProvider.toolDefs + MCPStore.shared.toolDefs).map(\.function.name))
-        available.insert("useTools")   // 与 beginToolScope 同口径（见那里的注释）
-        let set = ToolScopeCore.toolSet(for: spec, knownTools: available)
-        var payload: [String: Any] = [
-            "skill": name,
-            "declared": spec.declared ?? [],
-            "mentioned": ToolScopeCore.bodyMentions(spec.body, knownTools: available).sorted(),
-            "history": ToolScopeCore.topHistory(spec.history, knownTools: available).sorted(),
-            "totalTools": available.count,
-            "slimmed": set != nil,
-        ]
-        if let set { payload["set"] = set.sorted() }
-        return payload
-    }
-
-    private static func reloadSkills() throws -> [String: Any] {
-        SkillStore.shared.reload()
-        return ["ok": true, "count": SkillStore.shared.skills.count]
-    }
-
-    /// 技能目录下的全部文件（相对路径）：与技能同步的收集是同一份遍历。
-    private static func skillFilePaths() -> [String] {
-        SkillStore.syncFileRecords().map(\.path)
-    }
-
-    /// 读技能目录下的一个文件（相对路径）：文本给原文，其余给 base64。
-    private static func readSkillFile(path: String) -> [String: Any] {
-        guard SkillSync.isSafeRelativePath(path) else { return ["error": "unsafe or empty path"] }
-        guard let data = try? Data(contentsOf: SkillStore.directory.appendingPathComponent(path)) else {
-            return ["error": "no such file"]
-        }
-        if let text = String(data: data, encoding: .utf8) {
-            return ["ok": true, "path": path, "content": text]
-        }
-        return ["ok": true, "path": path, "dataBase64": data.base64EncodedString()]
-    }
-
-    /// 往技能目录写一个文本文件（多文件技能写成 `<name>/SKILL.md`），写完 reload。
-    /// 与设置页 / Agent 工具落盘是同一个目录，同步看到的就是它。
-    private static func writeSkillFile(path: String, content: String) -> [String: Any] {
-        let payload = SkillFileSyncPayload(path: path, text: content, dataBase64: nil)
-        guard SkillStore.writeSyncedFile(payload, modifiedAt: Date()) else {
-            return ["error": "unsafe path or write failed"]
-        }
-        SkillStore.shared.reload()
-        return ["ok": true, "path": path]
-    }
-
-    /// 从会话提炼技能草稿（v0.7.22 旗舰的桥等价；与面板路径同一服务）。
-    /// 默认只回草稿；save=true 时落盘（<name>.md、同名覆盖）并 reload。
-    private static func distillSkill(window: String?, save: Bool) async throws -> [String: Any] {
-        guard let session = resolveSession(window) else { return ["error": "no live agent session"] }
-        guard let preference = AppState.live?.aiPreference else { return ["error": "app state not ready"] }
-        guard let draft = await SkillDistiller.draft(from: session.messages, preference: preference) else {
-            return ["error": "distillation failed (conversation too short or model output unparsable)"]
-        }
-        var payload: [String: Any] = [
-            "ok": true, "saved": false,
-            "name": draft.name, "description": draft.description,
-            "instructions": draft.instructions,
-        ]
-        if save {
-            let url = SkillStore.directory
-                .appendingPathComponent(FilePathing.sanitizeFileName(draft.name) + ".md")
-            let markdown = SkillAuthoring.markdown(name: draft.name,
-                                                   description: draft.description,
-                                                   instructions: draft.instructions)
-            do {
-                try markdown.write(to: url, atomically: true, encoding: .utf8)
-            } catch {
-                return ["error": "write failed: \(error.localizedDescription)"]
-            }
-            SkillStore.shared.reload()
-            payload["saved"] = true
-            payload["path"] = url.path
-        }
-        return payload
-    }
-
-    private static func deleteSkill(name: String) throws -> [String: Any] {
-        guard let skill = SkillStore.shared.skills.first(where: { $0.name == name }) else {
-            return ["error": "no such skill"]
-        }
-        // 目录技能删整目录（只删 SKILL.md 会留 companion 文件残壳——
-        // E2E 实测 notes.txt 残留、目录名占位挡住重导入同名）。
-        if let dir = skill.directory {
-            try? FileManager.default.removeItem(at: dir)
-        } else {
-            try? FileManager.default.removeItem(at: skill.url)
-        }
-        SkillStore.shared.reload()
-        return ["ok": true]
-    }
-
-    /// Imports a skill from an HTTP(S) raw markdown URL. Blocks briefly
-    /// (single fetch) so the caller can assert the result.
-    private static func importSkill(name: String, url: String) async throws -> [String: Any] {
-        guard let url = URL(string: url), url.scheme == "http" || url.scheme == "https" else {
-            return ["error": "missing or invalid url"]
-        }
-        let (data, response) = try await ProxyEnvironment.session.data(from: url)
-        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
-              let text = String(data: data, encoding: .utf8), !text.isEmpty else {
-            return ["error": "fetch failed"]
-        }
-        let parsed = SkillStore.parse(text, url: SkillStore.directory.appendingPathComponent("imported.md"))
-        let finalName = name.isEmpty ? parsed.name : name
-        let file = SkillStore.directory.appendingPathComponent("\(finalName).md")
-        try text.write(to: file, atomically: true, encoding: .utf8)
-        SkillStore.shared.reload()
-        return ["ok": true, "name": finalName]
-    }
-
-    private static func setAgentTaskEnabled(name: String, enabled: Bool?) throws -> [String: Any] {
-        guard let task = AgentScheduler.shared.tasks.first(where: { $0.name.lowercased() == name.lowercased() }) else {
-            return ["error": "no such task"]
-        }
-        AgentScheduler.shared.setEnabled(enabled ?? !task.isEnabled, for: task.id)
-        return ["ok": true, "name": name, "enabled": enabled ?? !task.isEnabled]
-    }
-
-    private static func agentRuns(name: String?, count: Int) throws -> [String: Any] {
-        var runs = AgentScheduler.shared.runs
-        if let name, !name.isEmpty {
-            runs = runs.filter { $0.taskName.lowercased() == name.lowercased() }
-        }
-        let rows = runs.prefix(count).map { r -> [String: Any] in
-            [
-                "id": r.id.uuidString,
-                "task": r.taskName,
-                "firedAt": ISO.string(from: r.firedAt),
-                "finishedAt": r.finishedAt.map(ISO.string(from:)) ?? "",
-                "status": r.status,
-                "success": r.success ?? NSNull(),
-                "error": r.error ?? "",
-                "attempts": r.attempts,
-            ]
-        }
-        return ["runs": Array(rows)]
-    }
-
-    private static func approvalPolicies() throws -> [String: Any] {
-        ["rules": ApprovalPolicyStore.shared.rules.map { r -> [String: Any] in
-            ["tool": r.toolName, "decision": r.decision.rawValue,
-             "host": r.host ?? ""]
-        }]
-    }
-
-    private static func addApprovalPolicy(toolName: String, decision: String,
-                                          host: String? = nil) throws -> [String: Any] {
-        guard let d = ApprovalPolicy.Decision(rawValue: decision) else {
-            return ["error": "decision must be allow | deny"]
-        }
-        guard let rule = ApprovalPolicyStore.shared.addRule(
-            toolName: toolName, decision: d, host: host) else {
-            return ["error": "missing tool"]
-        }
-        return ["ok": true, "tool": rule.toolName, "decision": decision,
-                "host": rule.host ?? ""]
-    }
-
-    private static func removeApprovalPolicy(toolName: String,
-                                             host: String? = nil) throws -> [String: Any] {
-        guard ApprovalPolicyStore.shared.removeRules(toolName: toolName, host: host) else {
-            return ["error": "no such rule"]
-        }
-        return ["ok": true, "tool": toolName,
-                "host": ApprovalPolicy.normalizeHost(host) ?? ""]
-    }
-
-    private static func approvalHistory(count: Int) throws -> [String: Any] {
-        let rows = ApprovalPolicyStore.shared.history.prefix(count).map { h -> [String: Any] in
-            ["tool": h.toolName, "host": h.host ?? "",
-             "decision": h.decision, "source": h.source,
-             "at": ISO.string(from: h.createdAt)]
-        }
-        return ["history": Array(rows)]
-    }
-
-    /// Arms a real pending approval on the live session (plumbing E2E
-    /// without a model turn); resolve it via POST /approvals/resolve.
-    private static func simulateApproval(_ body: [String: Any]) throws -> [String: Any] {
-        guard let session = AgentScheduler.shared.deliveryTarget else {
-            return ["error": "no live agent session"]
-        }
-        let risk: ToolRisk
-        switch (Self.string(body, "risk") ?? "dangerous").lowercased() {
-        case "readonly": risk = .readonly
-        case "sideeffect", "side_effect", "side-effect": risk = .sideEffect
-        default: risk = .dangerous
-        }
-        session.simulateApprovalForTesting(
-            tool: Self.string(body, "tool") ?? "readClipboard",
-            arguments: Self.string(body, "arguments") ?? "{}",
-            risk: risk,
-            batchCandidates: body["batchCandidates"] as? Int ?? 0
-        )
-        return ["ok": true]
-    }
 }

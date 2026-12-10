@@ -1,0 +1,224 @@
+import AppKit
+import Foundation
+import os
+import WebKit
+
+/// `AutomationServer` 的Office/文档端点实现（v0.9.10 ⑧-1 按域拆分）。
+/// 仅搬移原 `AutomationServer.swift` 的同名方法；行为、路由和响应不变。
+extension AutomationServer {
+    static func readPresentationEndpoint(_ body: [String: Any]) throws -> [String: Any] {
+        guard let path = Self.string(body, "path"), !path.isEmpty else {
+            return ["ok": false, "error": "path required"]
+        }
+        let maxSlides = max(1, (body["maxSlides"] as? Int) ?? 60)
+        let includeNotes = (body["notes"] as? Bool) ?? true
+        switch PresentationReader.read(url: URL(fileURLWithPath: path),
+                                       maxSlides: maxSlides, includeNotes: includeNotes) {
+        case .failure(let error):
+            return ["ok": false, "error": error.message]
+        case .success(let document):
+            let markdown = PresentationReaderCore.markdown(title: document.title,
+                                                           slides: document.slides,
+                                                           includeNotes: includeNotes)
+            return ["ok": true,
+                    "title": document.title,
+                    "slides": document.slides.count,
+                    "markdown": String(markdown.prefix(40_000))]
+        }
+    }
+
+    static func docxParts(_ body: [String: Any]) -> [String: Any] {
+        guard let path = Self.string(body, "path"), !path.isEmpty else {
+            return ["ok": false, "error": "path required"]
+        }
+        let url = URL(fileURLWithPath: path)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return ["ok": false, "error": "file not found"]
+        }
+        guard let parts = DocxTextPatcher.parts(in: url) else {
+            return ["ok": false, "error": "could not read this .docx"]
+        }
+        return ["ok": true, "path": url.path,
+                "parts": parts.map { part -> [String: Any] in
+                    ["part": part.part, "label": part.label,
+                     "paragraphs": part.paragraphs.map {
+                         ["index": $0.index, "text": $0.text,
+                          "editable": $0.editable, "reason": $0.reason ?? NSNull()]
+                     }]
+                }]
+    }
+
+    static func docxEdit(_ body: [String: Any]) -> [String: Any] {
+        guard let path = Self.string(body, "path"), !path.isEmpty else {
+            return ["ok": false, "error": "path required"]
+        }
+        let url = URL(fileURLWithPath: path)
+        guard url.pathExtension.lowercased() == "docx",
+              FileManager.default.fileExists(atPath: url.path) else {
+            return ["ok": false, "error": "path must be an existing .docx"]
+        }
+        let raw = (body["edits"] as? [[String: Any]]) ?? [body]
+        var edits: [DocxTextPatcher.PartEdit] = []
+        for row in raw {
+            guard let paragraph = row["paragraph"] as? Int,
+                  let value = row["value"] as? String else {
+                return ["ok": false, "error": "each edit needs paragraph and value"]
+            }
+            edits.append(DocxTextPatcher.PartEdit(
+                part: (row["part"] as? String) ?? "body",
+                paragraph: max(1, paragraph), text: value))
+        }
+        guard !edits.isEmpty else { return ["ok": false, "error": "edits required"] }
+        let fm = FileManager.default
+        let backup = url.deletingPathExtension().appendingPathExtension("docx.bak")
+        try? fm.removeItem(at: backup)
+        try? fm.copyItem(at: url, to: backup)
+        guard let applied = DocxTextPatcher.update(file: url, partEdits: edits) else {
+            return ["ok": false, "error": "could not update this .docx in place; nothing changed"]
+        }
+        return ["ok": true, "applied": applied, "path": url.path,
+                "backup": backup.path]
+    }
+
+    /// `GET /presentation/tables`：标准 `a:tbl` 单元格清单（只读，不改文件）。
+    static func presentationTables(_ body: [String: Any]) -> [String: Any] {
+        guard let path = Self.string(body, "path"), !path.isEmpty else {
+            return ["ok": false, "error": "path required"]
+        }
+        let url = URL(fileURLWithPath: path)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return ["ok": false, "error": "file not found"]
+        }
+        guard let parts = PptxTextPatcher.tables(in: url) else {
+            return ["ok": false, "error": "could not read this .pptx"]
+        }
+        var tables: [[String: Any]] = []
+        for part in parts {
+            for table in part.tables {
+                let cells: [[String: Any]] = table.cells.map { cell in
+                    ["row": cell.row, "col": cell.col, "text": cell.text,
+                     "paragraphs": cell.paragraphs, "merged": cell.merged,
+                     "editable": cell.editable,
+                     "reason": cell.reason ?? NSNull()]
+                }
+                tables.append(["slide": part.slide, "notes": part.notes,
+                               "table": table.index, "rows": table.rows,
+                               "cols": table.cols, "cells": cells])
+            }
+        }
+        return ["ok": true, "path": url.path, "count": tables.count,
+                "tables": tables]
+    }
+
+    /// `POST /presentation/tables/edit`：只改目标 `<a:t>`，合并/嵌套格拒绝。
+    static func presentationTableEdit(_ body: [String: Any]) -> [String: Any] {
+        guard let path = Self.string(body, "path"), !path.isEmpty else {
+            return ["ok": false, "error": "path required"]
+        }
+        let url = URL(fileURLWithPath: path)
+        guard url.pathExtension.lowercased() == "pptx",
+              FileManager.default.fileExists(atPath: url.path) else {
+            return ["ok": false, "error": "path must be an existing .pptx"]
+        }
+        let raw = (body["edits"] as? [[String: Any]]) ?? [body]
+        var edits: [PptxTextPatcher.TableEdit] = []
+        for row in raw {
+            guard let slide = row["slide"] as? Int,
+                  let table = row["table"] as? Int,
+                  let cellRow = row["row"] as? Int,
+                  let col = row["col"] as? Int,
+                  let value = row["value"] as? String else {
+                return ["ok": false,
+                        "error": "each edit needs slide, table, row, col and value"]
+            }
+            edits.append(PptxTextPatcher.TableEdit(
+                slide: max(1, slide), notes: (row["notes"] as? Bool) ?? false,
+                table: max(1, table), row: max(1, cellRow), col: max(1, col),
+                text: value))
+        }
+        guard !edits.isEmpty else {
+            return ["ok": false, "error": "edits required"]
+        }
+        guard let parts = PptxTextPatcher.tables(in: url) else {
+            return ["ok": false, "error": "could not read this .pptx"]
+        }
+        for edit in edits {
+            guard let part = parts.first(where: {
+                $0.slide == edit.slide && $0.notes == edit.notes
+            }) else {
+                return ["ok": false, "error": "table not found (slide \(edit.slide))"]
+            }
+            guard let table = part.tables.first(where: { $0.index == edit.table }) else {
+                return ["ok": false,
+                        "error": "table not found (slide \(edit.slide) table \(edit.table))"]
+            }
+            guard let cell = PptxTableCore.cell(in: table,
+                                                row: edit.row, col: edit.col) else {
+                return ["ok": false,
+                        "error": "cell not found (row \(edit.row), col \(edit.col))"]
+            }
+            guard cell.editable else {
+                let reason = cell.reason ?? "unsupported"
+                return ["ok": false,
+                        "error": reason == "merged" ? "cell is merged"
+                            : "cell text is not editable (\(reason))"]
+            }
+        }
+        let fm = FileManager.default
+        let backup = url.deletingPathExtension().appendingPathExtension("pptx.bak")
+        try? fm.removeItem(at: backup)
+        try? fm.copyItem(at: url, to: backup)
+        guard let applied = PptxTextPatcher.update(file: url, edits: [],
+                                                   tableEdits: edits) else {
+            return ["ok": false,
+                    "error": "could not update this .pptx in place; nothing changed"]
+        }
+        return ["ok": true, "applied": applied, "path": url.path,
+                "backup": backup.path]
+    }
+
+    /// `POST /markdown/save`：Markdown 工作台的保存路径（.bak + 原子写，件 7-3）。
+    static func markdownSaveEndpoint(_ body: [String: Any]) throws -> [String: Any] {
+        guard let path = Self.string(body, "path"), !path.isEmpty else {
+            return ["ok": false, "error": "path required"]
+        }
+        guard let content = body["content"] as? String else {
+            return ["ok": false, "error": "content required"]
+        }
+        let url = URL(fileURLWithPath: path)
+        let existed = FileManager.default.fileExists(atPath: url.path)
+        guard MarkdownDocumentIO.save(content, to: url) else {
+            return ["ok": false, "error": "write failed"]
+        }
+        return ["ok": true, "path": url.path,
+                "backup": existed ? url.appendingPathExtension("bak").path : ""]
+    }
+
+    /// `POST /documents/presentation/export`：Markdown outline → .pptx（件 7-2）。
+    static func exportPresentationEndpoint(_ body: [String: Any]) throws -> [String: Any] {
+        guard let outline = Self.string(body, "outline"), !outline.isEmpty else {
+            return ["ok": false, "error": "outline required"]
+        }
+        guard let path = Self.string(body, "path"), !path.isEmpty else {
+            return ["ok": false, "error": "path required"]
+        }
+        let deck = PresentationDeck.fromMarkdownOutline(outline, title: Self.string(body, "title") ?? "")
+        guard !deck.slides.isEmpty else {
+            return ["ok": false, "error": "outline produced no slides (add '## Slide title')"]
+        }
+        let url = URL(fileURLWithPath: path)
+        guard url.pathExtension.lowercased() == "pptx" else {
+            return ["ok": false, "error": "path must end with .pptx"]
+        }
+        guard !FileManager.default.fileExists(atPath: url.path) else {
+            return ["ok": false, "error": "destination exists — choose a new path"]
+        }
+        guard PresentationWriter.write(deck, to: url) else {
+            return ["ok": false, "error": "pptx write failed"]
+        }
+        RecentLocalFiles.record(url: url)
+        return ["ok": true, "path": url.path, "slides": deck.slides.count,
+                "bytes": (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0]
+    }
+
+}

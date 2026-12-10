@@ -1,0 +1,1783 @@
+import AppKit
+import Foundation
+import os
+import WebKit
+
+/// `AutomationServer` 的Agent 记忆/技能/任务数据端点实现（v0.9.10 ⑧-1 按域拆分）。
+/// 仅搬移原 `AutomationServer.swift` 的同名方法；行为、路由和响应不变。
+extension AutomationServer {
+    static func forecastDict(_ forecast: TaskCostForecastCore.Forecast) -> [String: Any] {
+        var row: [String: Any] = [
+            "samples": forecast.samples,
+            "medianTokens": forecast.medianTokens,
+            "medianPromptTokens": forecast.medianPromptTokens,
+            "medianCompletionTokens": forecast.medianCompletionTokens,
+            "hasUnpriced": forecast.hasUnpriced,
+            "todayTokens": forecast.todayTokens,
+            "willExceedDailyBudget": forecast.willExceedDailyBudget,
+        ]
+        row["estimatedUSDPerRun"] = forecast.estimatedUSDPerRun ?? NSNull()
+        row["dailyBudget"] = forecast.dailyBudget ?? NSNull()
+        row["remainingTokens"] = forecast.remainingTokens ?? NSNull()
+        return row
+    }
+
+    static func agentTasks() throws -> [String: Any] {
+        let tasks = AgentScheduler.shared.tasks.map { t -> [String: Any] in
+            var row: [String: Any] = ["name": t.name, "prompt": t.prompt, "enabled": t.isEnabled,
+                                      "recurrence": t.recurrenceText,
+                                      "lastResult": t.lastResult ?? ""]
+            row["chainTo"] = t.chainTo ?? NSNull()
+            row["chainPath"] = AgentScheduler.shared.chainPath(startingAt: t.name)
+            row["retries"] = t.retryLimit ?? NSNull()
+            row["builtin"] = t.builtin ?? NSNull()
+            row["dailyTokenBudget"] = t.dailyTokenBudget ?? NSNull()
+            let today = AgentScheduler.shared.spendToday(for: t.name)
+            let month = AgentScheduler.shared.spend(for: t.name)
+            row["todayTokens"] = today.totalTokens
+            row["monthTokens"] = month.totalTokens
+            row["monthRuns"] = month.runs
+            row.merge(OffscreenProfileContext.payload(profileID: t.profileID,
+                                                      containerID: t.containerID)) { _, new in new }
+            if let preference = AppState.live?.aiPreference,
+               let cost = TaskSpend.cost(rows: AgentScheduler.shared.spendRows,
+                                         taskName: t.name,
+                                         since: Date().addingTimeInterval(-30 * 86_400),
+                                         prices: preference.modelPrices) {
+                row["cost30d"] = cost
+            }
+            if let preference = AppState.live?.aiPreference,
+               let forecast = AgentScheduler.shared.forecast(
+                   for: t.name, prices: preference.modelPrices,
+                   budget: t.dailyTokenBudget) {
+                row.merge(Self.forecastDict(forecast)) { _, new in new }
+            }
+            return row
+        }
+        let format = ISO8601DateFormatter()
+        let runs: [[String: Any]] = AgentScheduler.shared.runs.prefix(20).map { run in
+            var row: [String: Any] = [
+                "task": run.taskName,
+                "firedAt": format.string(from: run.firedAt),
+                "status": run.status,
+                "attempts": run.attempts,
+                "catchUp": run.catchUp == true,
+            ]
+            if let scheduled = run.scheduledFor { row["scheduledFor"] = format.string(from: scheduled) }
+            if let prompt = run.prompt { row["prompt"] = String(prompt.prefix(600)) }
+            if let output = run.output { row["output"] = String(output.prefix(1200)) }
+            if let tokens = run.promptTokens { row["promptTokens"] = tokens }
+            if let tokens = run.completionTokens { row["completionTokens"] = tokens }
+            if let model = run.model { row["model"] = model }
+            return row
+        }
+        return ["tasks": tasks, "runs": runs]
+    }
+
+    static func createAgentTask(name: String, prompt: String, minutes: Int?, hour: Int?, minute: Int?, weekday: Int?, lastFiredAt: String?, retries: Int?, window: String?, jobTemplate: String? = nil, builtin: String? = nil, dailyTokenBudget: Int? = nil, contextPackIDs: [String]? = nil) throws -> [String: Any] {
+        let recurrence: AgentScheduler.ScheduledTask.Recurrence
+        if let minutes {
+            recurrence = .everyMinutes(minutes)
+        } else if let hour, let minute, let weekday {
+            recurrence = .weekly(weekday: weekday, hour: hour, minute: minute)
+        } else if let hour, let minute {
+            recurrence = .daily(hour: hour, minute: minute)
+        } else {
+            return ["error": "need minutes, or hour+minute (weekly adds weekday)"]
+        }
+        // E2E 回填：把 lastFiredAt 锚到过去，验证补跑判定（正常调用不传）。
+        var seededLastFired: Date?
+        if let lastFiredAt, !lastFiredAt.isEmpty {
+            let formatter = ISO8601DateFormatter()
+            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            seededLastFired = formatter.date(from: lastFiredAt)
+                ?? ISO8601DateFormatter().date(from: lastFiredAt)
+            guard seededLastFired != nil else {
+                return ["error": "lastFiredAt must be ISO-8601"]
+            }
+        }
+        if let jobTemplate {
+            guard JobTemplateStore.shared.template(named: jobTemplate) != nil else {
+                return ["error": "unknown jobTemplate: \(jobTemplate)"]
+            }
+            let targetID = resolveSession(window)?.registryID
+            guard let task = AgentScheduler.shared.addTemplate(
+                name: name, templateName: jobTemplate, recurrence: recurrence) else {
+                return ["error": "invalid name"]
+            }
+            if let targetID { AgentScheduler.shared.setTarget(targetID, for: task.id) }
+            if let retries { AgentScheduler.shared.setRetryLimit(retries, for: task.id) }
+            var payload: [String: Any] = ["ok": true, "name": name,
+                                          "jobTemplate": jobTemplate]
+            if let targetID { payload["target"] = targetID.uuidString }
+            return payload
+        }
+        if let builtin {
+            // 内置流水线任务（v0.7.24 起；v0.7.25 泛化）：weeklyReport | dailyBrief。
+            guard ["weeklyReport", "dailyBrief"].contains(builtin) else {
+                return ["error": "unknown builtin: \(builtin)"]
+            }
+            let targetID = resolveSession(window)?.registryID
+            guard AgentScheduler.shared.addBuiltin(
+                name: name, recurrence: recurrence, kind: builtin,
+                targetSessionID: targetID) != nil else {
+                return ["error": "invalid name"]
+            }
+            var payload: [String: Any] = ["ok": true, "name": name, "builtin": builtin]
+            if let targetID { payload["target"] = targetID.uuidString }
+            return payload
+        }
+        // 多窗口联动：window = 调度器注册 id（见 GET /agent/windows）；缺省 =
+        // 跟随最新注册的活会话。
+        let targetID = resolveSession(window)?.registryID
+        guard let task = AgentScheduler.shared.add(
+            name: name, prompt: prompt, recurrence: recurrence,
+            targetSessionID: targetID, lastFiredAt: seededLastFired,
+            retryLimit: retries) else {
+            return ["error": "invalid name or prompt"]
+        }
+        if let dailyTokenBudget {
+            AgentScheduler.shared.setDailyTokenBudget(dailyTokenBudget, for: task.id)
+        }
+        if let contextPackIDs {
+            AgentScheduler.shared.setContextPacks(
+                contextPackIDs.compactMap { UUID(uuidString: $0) }, for: task.id)
+        }
+        var payload: [String: Any] = ["ok": true, "name": name]
+        if let targetID { payload["target"] = targetID.uuidString }
+        return payload
+    }
+
+    static func removeAgentTask(name: String) throws -> [String: Any] {
+        guard AgentScheduler.shared.remove(named: name) else {
+            return ["error": "no such task"]
+        }
+        return ["ok": true]
+    }
+
+    static func fireAgentTask(name: String) throws -> [String: Any] {
+        guard AgentScheduler.shared.fireNow(named: name) else {
+            return ["error": "no such task"]
+        }
+        return ["ok": true]
+    }
+
+    // MARK: Media
+
+    /// Sniffed/on-page media resources of a tab (listPageVideos' data).
+    static func detectedMedia(index: Int?) throws -> [String: Any] {
+        guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
+        return ["media": tab.browser.detectedMedia.map { m -> [String: Any] in
+            ["url": m.url, "kind": m.kind, "mime": m.mime, "source": m.source]
+        }]
+    }
+
+    /// Kicks off a MediaExporter download WITHOUT blocking the caller —
+    /// results land in ~/Downloads and the downloads flow. MCP clients must
+    /// not hang for 30-minute HLS exports.
+    static func mediaVariants(url: String, referer: String?) async throws -> [String: Any] {
+        guard let sourceURL = URL(string: url), !url.isEmpty else { return ["error": "bad url"] }
+        let ref = referer.flatMap { URL(string: $0) }
+        let variants = try await MediaExporter.listVariants(url: sourceURL, referer: ref, userAgent: nil)
+        return ["variants": variants]
+    }
+
+    /// `directory` / `connections`（v0.8.77 批 3）：落点目录与每路分片并发——自动化
+    /// 把测试片下到隔离目录里，不写进用户真实的"下载"文件夹。
+    static func downloadMedia(url: String, referer: String?, fileNameHint: String?, maxBandwidth: Int?,
+                                      directory: String? = nil, connections: Int? = nil,
+                                      method: DownloadRouting.EnginePreference? = nil) throws -> [String: Any] {
+        guard !url.isEmpty, let sourceURL = URL(string: url) else {
+            return ["error": "missing or invalid url"]
+        }
+        let refererURL = referer.flatMap { URL(string: $0) }
+        let trimmedDirectory = directory?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let baseDirectory = (trimmedDirectory?.isEmpty == false) ? trimmedDirectory : nil
+        // 站点规则（v0.8.79）：显式参数 > 适配器规则；实测画像跳过测速——与智能体工具同一套。
+        let site = DPPAdapterStore.shared.downloadRules(for: refererURL ?? sourceURL)
+        // 走 MediaExportStore（与 agent 工具同路径）：面板可见、/media/exports
+        // 可查完成回执（verified 分辨率/音轨 + 源变体清单）。此前裸调
+        // MediaExporter.download，回执只进日志、任务在任何列表里都不存在。
+        let id = MainActor.assumeIsolated {
+            MediaExportStore.shared.start(
+                url: sourceURL, referer: refererURL, userAgent: nil,
+                fileNameHint: fileNameHint, folderName: nil, baseDirectory: baseDirectory,
+                maxBandwidth: maxBandwidth, notify: false,
+                connections: connections ?? site?.rules.connections,
+                cachedSpeed: site?.rules.cachedEvidence(),
+                method: method ?? site?.rules.enginePreference,
+                completion: { outcome in
+                    guard case .finished(let result) = outcome,
+                          let evidence = result.speedEvidence,
+                          let adapter = site?.adapter else { return }
+                    DPPAdapterStore.shared.recordMeasured(adapterName: adapter.name, evidence: evidence)
+                })
+        }
+        Log.agent.info("media download started: \(url, privacy: .public) job=\(id.uuidString, privacy: .public)")
+        var response: [String: Any] = ["ok": true, "started": url, "id": id.uuidString]
+        if let site {
+            response["siteRule"] = site.adapter.name
+            if let engine = site.rules.enginePreference { response["method"] = engine.rawValue }
+            if let measured = site.rules.measured { response["measuredSamples"] = measured.samples }
+        }
+        return response
+    }
+
+    static func batchDownload(urls: [String]) throws -> [String: Any] {
+        guard let store = DownloadStore.live else { return ["error": "store not ready"] }
+        var started = 0
+        for url in urls {
+            guard !url.isEmpty, let sourceURL = URL(string: url) else { continue }
+            let filename = sourceURL.lastPathComponent.isEmpty ? "download" : sourceURL.lastPathComponent
+            store.startURLSessionDownload(sourceURL: sourceURL, filename: filename)
+            started += 1
+        }
+        return ["ok": true, "started": started]
+    }
+
+    static func startDownload(url: String) throws -> [String: Any] {
+        guard let store = DownloadStore.live, !url.isEmpty,
+              let sourceURL = URL(string: url) else { return ["error": "bad url"] }
+        let filename = sourceURL.lastPathComponent.isEmpty ? "download" : sourceURL.lastPathComponent
+        store.startURLSessionDownload(sourceURL: sourceURL, filename: filename)
+        return ["ok": true]
+    }
+
+
+    func setActiveProfile(name: String) throws -> [String: Any] {
+        guard let app = AppState.live else { return ["error": "app state not ready"] }
+        guard let tm = try tabManager else { return ["error": "no tab manager"] }
+        if name.isEmpty || name.lowercased() == "default" {
+            tm.profileDataStore = nil
+            tm.profileID = nil
+            app.applyProfile(nil)
+            return ["ok": true, "profile": "default"]
+        }
+        guard let profile = ProfileStore.shared.profile(named: name) else {
+            return ["error": "no such profile"]
+        }
+        tm.profileDataStore = ProfileStore.shared.dataStore(for: profile.id)
+        // v0.9.3 件 3-1：离屏任务从窗口捕获档案，桥切档必须与 UI 切档一样
+        // 同步 profileID（此前只换了 data store，捕获会拿到旧值/nil）。
+        tm.profileID = profile.id
+        app.applyProfile(profile.id)
+        return ["ok": true, "profile": profile.name]
+    }
+
+    // MARK: Profiles (0.2.9)
+
+    static func profiles() throws -> [String: Any] {
+        let store = ProfileStore.shared
+        return ["profiles": store.profiles.map { p -> [String: Any] in
+            ["id": p.id.uuidString, "name": p.name, "color": p.colorName]
+        }]
+    }
+
+    static func addProfile(name: String) throws -> [String: Any] {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return ["error": "missing name"] }
+        let profile = ProfileStore.shared.addProfile(name: trimmed)
+        return ["ok": true, "id": profile.id.uuidString, "name": profile.name]
+    }
+
+    static func removeProfile(name: String) throws -> [String: Any] {
+        guard let profile = ProfileStore.shared.profile(named: name) else {
+            return ["error": "no such profile"]
+        }
+        ProfileStore.shared.removeProfile(id: profile.id)
+        return ["ok": true]
+    }
+
+    // MARK: Page watches
+
+    static func watchDigest() -> [String: Any] {
+        let store = PageWatchStore.shared
+        let summary = PageWatchDigest.make(watches: store.watches)
+        return ["text": summary.text,
+                "changed": summary.changed,
+                "errors": summary.errors,
+                "alerts": summary.alerts,
+                "digestEnabled": store.digestEnabled,
+                "digestHour": store.digestHour,
+                "lastDigestDay": AppPrefs.defaults.string(
+                    forKey: "pageWatch.digest.lastDay") ?? ""]
+    }
+
+    static func listWatches() throws -> [String: Any] {        let store = PageWatchStore.shared
+        let iso = ISO8601DateFormatter()
+        return ["watches": store.watches.map { w -> [String: Any] in
+            var row: [String: Any] = [
+                "name": w.name, "url": w.url, "selector": w.selector ?? "",
+                "minutes": w.intervalMinutes, "enabled": w.isEnabled,
+                "changeCount": w.changeCount, "lastError": w.lastError ?? "",
+                "aiAnalysis": w.wantsAIAnalysis, "lastAnalysis": w.lastAnalysis ?? "",
+            ]
+            row.merge(OffscreenProfileContext.payload(profileID: w.profileID,
+                                                      containerID: w.containerID)) { _, new in new }
+            if let numericSelector = w.numericSelector {
+                row["numericSelector"] = numericSelector
+                row["valueCount"] = w.valueHistory?.count ?? 0
+                if let latest = w.latestValue { row["latestValue"] = latest }
+                if let above = w.alertAbove { row["alertAbove"] = above }
+                if let below = w.alertBelow { row["alertBelow"] = below }
+                if let alert = w.lastAlert { row["lastAlert"] = alert }
+                if let at = w.lastAlertAt { row["lastAlertAt"] = iso.string(from: at) }
+            }
+            if let action = w.action {
+                row["actionKind"] = action.kind.rawValue
+                row["actionValue"] = String(action.value.prefix(500))
+                row["actionMode"] = action.mode.rawValue
+                if let at = w.lastActionAt { row["lastActionAt"] = iso.string(from: at) }
+                if let count = w.actionCount { row["actionCount"] = count }
+                if let result = w.lastActionResult { row["lastActionResult"] = result }
+            }
+            return row
+        }]
+    }
+
+    /// 变更历史（v0.9.1 件 5）：单 watch 的最近 12 条增删摘要。
+    /// `GET /watches` 保持轻量，不把历史塞进每一行。
+    static func watchHistory(name: String) -> [String: Any] {
+        guard !name.isEmpty, let watch = PageWatchStore.shared.find(named: name) else {
+            return ["error": "no such watch"]
+        }
+        let iso = ISO8601DateFormatter()
+        let rows = (watch.history ?? []).reversed().map { record -> [String: Any] in
+            var row: [String: Any] = [
+                "at": iso.string(from: record.at),
+                "addedLines": record.addedLines,
+                "removedLines": record.removedLines,
+                "addedChars": record.addedChars,
+                "removedChars": record.removedChars,
+                "excerpt": record.excerpt,
+            ]
+            if let value = record.value { row["value"] = value }
+            return row
+        }
+        return ["name": watch.name,
+                "url": watch.url,
+                "changeCount": watch.changeCount,
+                "history": Array(rows)]
+    }
+
+    static func addWatch(name: String, url: String, selector: String?, minutes: Int, aiAnalysis: Bool?,
+                                 numericSelector: String? = nil, alertAbove: Double? = nil,
+                                 alertBelow: Double? = nil,
+                                 actionKind: String? = nil, actionValue: String? = nil,
+                                 actionMode: String? = nil) throws -> [String: Any] {
+        var action: PageWatchAction?
+        if let actionKind, !actionKind.isEmpty {
+            guard let kind = PageWatchAction.Kind(rawValue: actionKind) else {
+                return ["error": "actionKind must be prompt|jobTemplate|workflow"]
+            }
+            let value = (actionValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !value.isEmpty else { return ["error": "actionValue required with actionKind"] }
+            let mode = PageWatchAction.Mode(rawValue: actionMode ?? "suggest") ?? .suggest
+            action = PageWatchAction(kind: kind, value: value, mode: mode)
+        }
+        guard PageWatchStore.shared.add(name: name, url: url, selector: selector, minutes: minutes,
+                                        aiAnalysis: aiAnalysis ?? false,
+                                        numericSelector: numericSelector,
+                                        alertAbove: alertAbove,
+                                        alertBelow: alertBelow,
+                                        action: action) != nil else {
+            return ["error": "invalid name/url"]
+        }
+        return ["ok": true, "name": name]
+    }
+
+    static func removeWatch(name: String) throws -> [String: Any] {
+        guard PageWatchStore.shared.remove(named: name) else { return ["error": "no such watch"] }
+        return ["ok": true]
+    }
+
+    static func setWatchEnabled(name: String, enabled: Bool?) throws -> [String: Any] {
+        guard let watch = PageWatchStore.shared.find(named: name) else { return ["error": "no such watch"] }
+        PageWatchStore.shared.setEnabled(enabled ?? !watch.isEnabled, for: name)
+        return ["ok": true, "enabled": enabled ?? !watch.isEnabled]
+    }
+
+    /// Forces a watch check now (async — loads the page offscreen).
+    static func checkWatch(name: String) async throws -> [String: Any] {
+        guard PageWatchStore.shared.find(named: name) != nil else {
+            return ["error": "no such watch"]
+        }
+        let changed = await PageWatchStore.shared.check(named: name)
+        var result: [String: Any] = ["ok": true, "name": name, "changed": changed]
+        if let updated = PageWatchStore.shared.find(named: name) {
+            if let latest = updated.latestValue { result["latestValue"] = latest }
+            if let alert = updated.lastAlert { result["lastAlert"] = alert }
+            if let err = updated.lastError { result["lastError"] = err }
+            // 诊断/回归：抓到的归一化文本头（不含全量，避免桥输出过大）。
+            if let text = updated.previousText {
+                result["textLength"] = text.count
+                result["preview"] = String(text.prefix(200))
+            }
+        }
+        return result
+    }
+
+    // MARK: Memory + skills management (0.1.15)
+
+    static func searchMemory(query: String) throws -> [String: Any] {
+        let results = AgentMemoryStore.shared.searchFacts(query: query)
+        return ["results": results.map { f -> [String: Any] in
+            ["id": f.id.uuidString, "content": f.content, "category": f.category,
+             "pinned": f.pinned, "scope": f.scope, "updatedAt": ISO.string(from: f.updatedAt)]
+        }]
+    }
+
+    /// 端上句向量探针（0.7.1 阶段二链路验证）：单条文本 → 维度/范数/耗时。
+    static func embedProbe(text: String) async -> [String: Any] {
+        guard BGEEmbedder.isAvailable else { return ["available": false] }
+        guard !text.isEmpty else { return ["available": true, "error": "missing text"] }
+        let start = Date()
+        let vector = await Task.detached(priority: .userInitiated) {
+            BGEEmbedder.embed(text)
+        }.value
+        let ms = Date().timeIntervalSince(start) * 1000
+        guard let vector else { return ["available": true, "embedded": false] }
+        return ["available": true, "dim": vector.count, "ms": ms,
+                "head": Array(vector.prefix(4))]
+    }
+
+    /// 向量检索回归（应用内 30×15 验收集跑法）：body 带
+    /// `facts: [{content, category}]` 与 `queries: [{q, expect}]`，
+    /// 返回逐查询的 top-5 位次与汇总命中率——与 tools/vector-spike 的
+    /// 离线探针同一套对照集、同一决策语义（rankWithVectors）。
+    static func retrievalEval(body: [String: Any]) async -> [String: Any] {
+        guard BGEEmbedder.isAvailable else { return ["available": false] }
+        let factBody = body["facts"] as? [[String: Any]] ?? []
+        let queryBody = body["queries"] as? [[String: Any]] ?? []
+        guard !factBody.isEmpty, !queryBody.isEmpty else {
+            return ["available": true, "error": "missing facts/queries"]
+        }
+        let memFacts = factBody.map {
+            MemoryFact(content: $0["content"] as? String ?? "",
+                       category: $0["category"] as? String ?? "fact")
+        }
+        let evalQueries: [(String, Int)] = queryBody.compactMap {
+            guard let q = $0["q"] as? String else { return nil }
+            return (q, $0["expect"] as? Int ?? 0)
+        }
+        let indexByID = Dictionary(uniqueKeysWithValues:
+            memFacts.enumerated().map { ($1.id, $0) })
+        let vectors = await Task.detached(priority: .userInitiated) {
+            var result: [UUID: [Double]] = [:]
+            for fact in memFacts {
+                if let v = BGEEmbedder.embedFact(fact.content) {
+                    result[fact.id] = v
+                }
+            }
+            return result
+        }.value
+        var results: [[String: Any]] = []
+        var top1 = 0, top3 = 0
+        for (q, expect) in evalQueries {
+            let queryVector = await Task.detached(priority: .userInitiated) {
+                BGEEmbedder.embedQuery(q)
+            }.value
+            let ranked = MemoryRetrieval.rankWithVectors(
+                facts: memFacts, query: q, queryVector: queryVector, vectorsByFactID: vectors)
+            let order = ranked.compactMap { indexByID[$0.id] }
+            let pos = order.firstIndex(of: expect).map { $0 + 1 } ?? -1
+            if pos == 1 { top1 += 1 }
+            if pos >= 1 && pos <= 3 { top3 += 1 }
+            results.append(["q": q, "expect": expect, "rank": pos,
+                            "top5": Array(order.prefix(5))])
+        }
+        return ["available": true, "total": evalQueries.count, "top1": top1,
+                "top3": top3, "results": results]
+    }
+
+    static func exportMemory() throws -> [String: Any] {
+        let json = AgentMemoryStore.shared.exportJSON()
+        let path = AutomationOutput.path("desire-memory-export.json")
+        try json.write(to: URL(fileURLWithPath: path), atomically: true, encoding: .utf8)
+        return ["path": path, "bytes": json.count]
+    }
+
+    static func decayMemory(olderThanDays days: Int) throws -> [String: Any] {
+        let removed = AgentMemoryStore.shared.decayOldFacts(olderThanDays: days)
+        return ["ok": true, "removed": removed]
+    }
+
+    static func memorySnapshot() -> [String: Any] {
+        let store = AgentMemoryStore.shared
+        return [
+            "profile": [
+                "name": store.profileSnapshot.name, "language": store.profileSnapshot.language,
+                "style": store.profileSnapshot.style, "customInstructions": store.profileSnapshot.customInstructions,
+            ],
+            "facts": store.factsSnapshot.map { f -> [String: Any] in
+                ["id": f.id.uuidString, "content": f.content, "category": f.category,
+                 "pinned": f.pinned, "scope": f.scope,
+                 "profileID": f.profileID?.uuidString ?? "",
+                 "updatedAt": ISO.string(from: f.updatedAt)]
+            },
+            "summaries": store.summariesCount,
+        ]
+    }
+
+    static func addMemoryFact(content: String, category: String, scope: String) throws -> [String: Any] {
+        guard !content.isEmpty else { return ["error": "missing content"] }
+        AgentMemoryStore.shared.addFact(content: content, category: category, scope: scope)
+        return ["ok": true]
+    }
+
+    /// 评估集导出（v0.7.22）：👍 回合 → JSONL（复用 AgentTrace 派生）。
+    static func evalExport(path: String?) throws -> [String: Any] {
+        guard let app = AppState.live else { return ["error": "app state not ready"] }
+        let directory = path.flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
+        do {
+            let result = try EvalExporter.export(conversationStore: app.conversationStore,
+                                                 price: app.aiPreference.usagePrice(for:),
+                                                 to: directory)
+            return ["ok": true, "path": result.url.path, "turns": result.count]
+        } catch {
+            return ["error": "export failed: \(error.localizedDescription)"]
+        }
+    }
+
+    /// 已有评估集导出（新→旧）。
+    static func evalExportsList() throws -> [String: Any] {
+        let exports = EvalExporter.listExports().map { entry in
+            ["name": entry.url.lastPathComponent,
+             "path": entry.url.path,
+             "size": entry.size,
+             "modified": entry.modified.timeIntervalSince1970] as [String: Any]
+        }
+        return ["ok": true, "exports": exports]
+    }
+
+    static func evalExportDelete(path: String) throws -> [String: Any] {
+        guard path.hasSuffix(".jsonl"),
+              URL(fileURLWithPath: path).lastPathComponent.hasPrefix("eval-thumbsup-") else {
+            return ["error": "仅允许删除 eval-thumbsup-*.jsonl"]
+        }
+        EvalExporter.delete(URL(fileURLWithPath: path))
+        return ["ok": true]
+    }
+
+    /// 登记为 agent-eval fixtures（v0.7.27）：JSONL → 脱敏 JSON。
+    static func evalFixtureRegister(path: String?) throws -> [String: Any] {
+        guard let path, !path.isEmpty else { return ["error": "missing path"] }
+        do {
+            let result = try EvalExporter.registerAsFixture(from: URL(fileURLWithPath: path))
+            return ["ok": true, "path": result.url.path, "count": result.count]
+        } catch {
+            return ["error": "register failed: \(error.localizedDescription)"]
+        }
+    }
+
+    /// 已有 fixtures（新→旧）。
+    static func evalFixturesList() throws -> [String: Any] {
+        let fixtures = EvalExporter.listFixtures().map { entry in
+            ["name": entry.url.lastPathComponent,
+             "path": entry.url.path,
+             "count": entry.count,
+             "modified": entry.modified.timeIntervalSince1970] as [String: Any]
+        }
+        return ["ok": true, "fixtures": fixtures,
+                "directory": EvalExporter.fixturesDirectory.path]
+    }
+
+    static func evalFixtureDelete(path: String) throws -> [String: Any] {
+        let url = URL(fileURLWithPath: path)
+        guard url.lastPathComponent.hasPrefix("fixtures-"), url.pathExtension == "json" else {
+            return ["error": "仅允许删除 fixtures-*.json"]
+        }
+        EvalExporter.deleteFixture(url)
+        return ["ok": true]
+    }
+
+    /// 统一备份（v0.7.28）：path 是文件（.json）或目录（自动取默认文件名）。
+    static func backupExport(body: [String: Any]) throws -> [String: Any] {
+        guard let path = Self.string(body, "path"), !path.isEmpty else {
+            return ["error": "missing path"]
+        }
+        let url = URL(fileURLWithPath: path)
+        let passphrase = Self.string(body, "passphrase")
+        do {
+            let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+            let result: (url: URL, counts: [String: Int])
+            if isDirectory || !path.hasSuffix(".json") {
+                try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+                result = try BackupService.export(toDirectory: url, passphrase: passphrase)
+            } else {
+                result = try BackupService.export(to: url, passphrase: passphrase)
+            }
+            return ["ok": true, "path": result.url.path, "counts": result.counts]
+        } catch {
+            return ["error": "export failed: \(error.localizedDescription)"]
+        }
+    }
+
+    static func backupImport(body: [String: Any]) throws -> [String: Any] {
+        guard let path = Self.string(body, "path"), !path.isEmpty else {
+            return ["error": "missing path"]
+        }
+        let mode = BackupService.Mode(rawValue: Self.string(body, "mode") ?? "merge") ?? .merge
+        let domains: Set<BackupArchive.Domain>? = (body["domains"] as? [String]).map { raw in
+            Set(raw.compactMap(BackupArchive.Domain.init(rawValue:)))
+        }
+        do {
+            let applied = try BackupService.importArchive(from: URL(fileURLWithPath: path),
+                                                          mode: mode,
+                                                          domains: domains,
+                                                          passphrase: Self.string(body, "passphrase"))
+            return ["ok": true, "mode": mode.rawValue, "applied": applied]
+        } catch {
+            return ["error": "import failed: \(error.localizedDescription)"]
+        }
+    }
+
+    // MARK: - Workflow recorder/replay（v0.7.29）
+
+    static func workflowStart() throws -> [String: Any] {
+        guard let tm = try shared.tabManager, let tab = tm.selectedTab else {
+            return ["error": "no active tab"]
+        }
+        let url = tab.browser.webView.url?.absoluteString ?? tab.urlString
+        guard WorkflowLogic.host(of: url) != nil else {
+            return ["error": "the active tab has no site"]
+        }
+        WorkflowStore.shared.startRecording(url: url)
+        tab.browser.webView.evaluateJavaScript("window.__desireWorkflowRecording = true",
+                                               completionHandler: nil)
+        return ["ok": true, "host": WorkflowStore.shared.recordingHost ?? ""]
+    }
+
+    static func workflowStop(name: String) throws -> [String: Any] {
+        guard let tm = try shared.tabManager, let tab = tm.selectedTab else {
+            return ["error": "no active tab"]
+        }
+        tab.browser.webView.evaluateJavaScript("window.__desireWorkflowRecording = false",
+                                               completionHandler: nil)
+        guard let workflow = WorkflowStore.shared.stopRecording(name: name) else {
+            return ["error": "nothing recorded"]
+        }
+        return workflowSummary(workflow)
+    }
+
+    static func workflowOffer(body: [String: Any]) throws -> [String: Any] {
+        let workflows = WorkflowStore.shared.workflows
+        var workflow: Workflow?
+        if let raw = Self.string(body, "id"), let id = UUID(uuidString: raw) {
+            workflow = workflows.first { $0.id == id }
+        } else if let name = Self.string(body, "name"), !name.isEmpty {
+            workflow = workflows.first { $0.name == name }
+        }
+        guard let workflow else { return ["error": "workflow not found"] }
+        let offer = body["offer"] as? Bool ?? true
+        WorkflowStore.shared.setOfferOnVisit(workflow.id, offer)
+        return ["ok": true, "id": workflow.id.uuidString, "offer": offer]
+    }
+
+    static func resolveWorkflow(_ body: [String: Any]) -> Workflow? {
+        let workflows = WorkflowStore.shared.workflows
+        if let raw = Self.string(body, "id"), let id = UUID(uuidString: raw) {
+            return workflows.first { $0.id == id }
+        }
+        if let name = Self.string(body, "name"), !name.isEmpty {
+            return workflows.first { $0.name == name }
+        }
+        return nil
+    }
+
+    static func workflowSchedules() -> [String: Any] {
+        let formatter = ISO8601DateFormatter()
+        let rows: [[String: Any]] = AgentScheduler.shared.tasks.compactMap { task in
+            guard let builtin = task.builtin,
+                  let workflowID = AgentScheduler.workflowID(in: builtin) else { return nil }
+            var row: [String: Any] = [
+                "workflowID": workflowID.uuidString,
+                "name": task.name,
+                "recurrence": task.recurrenceText,
+                "enabled": task.isEnabled,
+            ]
+            if let last = task.lastFiredAt { row["lastFiredAt"] = formatter.string(from: last) }
+            if let result = task.lastResult { row["lastResult"] = result }
+            return row
+        }
+        return ["schedules": rows]
+    }
+
+    static func workflowAddTemplate(body: [String: Any]) -> [String: Any] {
+        guard let templateID = Self.string(body, "template"),
+              let template = WorkflowTemplates.all.first(where: { $0.id == templateID }) else {
+            return ["error": "unknown template (use \(WorkflowTemplates.all.map(\.id).joined(separator: "|")))"]
+        }
+        let url = Self.string(body, "url")
+            ?? TabSessionCoordinator.shared.activeTabManager?.selectedTab?
+                .browser.webView.url?.absoluteString
+            ?? ""
+        guard let workflow = WorkflowStore.shared.addTemplate(template, url: url) else {
+            return ["error": "no page URL — pass url or open a page"]
+        }
+        return ["ok": true, "workflow": workflowSummary(workflow)]
+    }
+
+    static func workflowSchedule(body: [String: Any]) -> [String: Any] {
+        guard let workflow = resolveWorkflow(body) else {
+            return ["error": "workflow not found"]
+        }
+        guard !workflow.steps.contains(where: { $0.sensitive }) else {
+            return ["error": "workflow has sensitive steps; scheduled runs can't fill values"]
+        }
+        let recurrence: AgentScheduler.ScheduledTask.Recurrence
+        if let dailyAt = Self.string(body, "dailyAt") {
+            let parts = dailyAt.split(separator: ":")
+            guard parts.count == 2, let hour = Int(parts[0]), let minute = Int(parts[1]),
+                  (0...23).contains(hour), (0...59).contains(minute) else {
+                return ["error": "invalid dailyAt — expected HH:MM"]
+            }
+            recurrence = .daily(hour: hour, minute: minute)
+        } else if let raw = Self.string(body, "everyMinutes"), let minutes = Int(raw) {
+            recurrence = .everyMinutes(max(5, minutes))
+        } else if let minutes = body["everyMinutes"] as? Int {
+            recurrence = .everyMinutes(max(5, minutes))
+        } else {
+            return ["error": "provide everyMinutes (>= 5) or dailyAt (HH:MM)"]
+        }
+        guard let task = AgentScheduler.shared.scheduleWorkflow(workflow, recurrence: recurrence) else {
+            return ["error": "could not schedule workflow"]
+        }
+        return ["ok": true, "workflowID": workflow.id.uuidString,
+                "name": task.name, "recurrence": task.recurrenceText]
+    }
+
+    static func workflowUnschedule(body: [String: Any]) -> [String: Any] {
+        guard let workflow = resolveWorkflow(body) else {
+            return ["error": "workflow not found"]
+        }
+        AgentScheduler.shared.removeWorkflowSchedule(workflow.id)
+        return ["ok": true, "workflowID": workflow.id.uuidString]
+    }
+
+    static func workflowRunOffscreen(body: [String: Any]) async -> [String: Any] {
+        guard let workflow = resolveWorkflow(body) else {
+            return ["error": "workflow not found"]
+        }
+        let result = await WorkflowScheduledRunner.run(workflow)
+        return ["ok": result.ok,
+                "workflow": workflow.name,
+                "steps": result.results.map { step -> [String: Any] in
+                    ["index": step.index, "kind": step.kind.rawValue,
+                     "ok": step.ok, "message": step.message]
+                }]
+    }
+
+    static func workflowList() throws -> [String: Any] {
+        ["ok": true, "workflows": WorkflowStore.shared.workflows.map(workflowSummary)]
+    }
+
+    static func workflowSummary(_ workflow: Workflow) -> [String: Any] {
+        var row: [String: Any] = ["id": workflow.id.uuidString,
+         "name": workflow.name,
+         "host": workflow.host,
+         "startURL": workflow.startURL,
+         "steps": workflow.steps.count,
+         "sensitive": workflow.steps.filter(\.sensitive).count,
+         "offerOnVisit": workflow.offerOnVisit ?? false,
+         "updatedAt": workflow.updatedAt.timeIntervalSince1970,
+         "stepDetails": workflow.steps.map { step -> [String: Any] in
+             var row: [String: Any] = ["id": step.id.uuidString,
+                                       "kind": step.kind.rawValue,
+                                       "selectors": step.selectors,
+                                       "sensitive": step.sensitive]
+             if let value = step.value { row["value"] = value }
+             if let url = step.url { row["url"] = url }
+             return row
+         }]
+        row.merge(OffscreenProfileContext.payload(profileID: workflow.profileID,
+                                                  containerID: workflow.containerID)) { _, new in new }
+        return row
+    }
+
+    static func workflowRun(body: [String: Any]) async throws -> [String: Any] {
+        let workflows = WorkflowStore.shared.workflows
+        var workflow: Workflow?
+        if let rawID = Self.string(body, "id"), let id = UUID(uuidString: rawID) {
+            workflow = workflows.first { $0.id == id }
+        } else if let name = Self.string(body, "name"), !name.isEmpty {
+            workflow = workflows.first { $0.name == name }
+        }
+        guard let workflow else { return ["error": "workflow not found"] }
+        guard let tm = try shared.tabManager, let tab = tm.selectedTab else {
+            return ["error": "no active tab"]
+        }
+        var values: [UUID: String] = [:]
+        if let raw = body["values"] as? [String: Any] {
+            for (key, value) in raw {
+                if let id = UUID(uuidString: key), let text = value as? String {
+                    values[id] = text
+                }
+            }
+        }
+        let missing = WorkflowLogic.missingSensitiveValues(workflow, values: values)
+        guard missing.isEmpty else {
+            return ["error": "missing sensitive values", "missing": missing.map(\.uuidString)]
+        }
+        let result = await WorkflowPlayer.run(workflow, values: values, in: tab.browser.webView)
+        return ["ok": result.ok,
+                "results": result.results.map {
+                    ["index": $0.index,
+                     "kind": $0.kind.rawValue,
+                     "ok": $0.ok,
+                     "message": $0.message] as [String: Any]
+                }]
+    }
+
+    static func workflowDelete(id: String) throws -> [String: Any] {
+        guard let uuid = UUID(uuidString: id) else { return ["error": "invalid id"] }
+        WorkflowStore.shared.delete(uuid)
+        return ["ok": true]
+    }
+
+    /// 诊断包（v0.7.28）：MetricKit 报告 + 崩溃计数 + 最近 30 分钟 OSLog。
+    static func diagExport() throws -> [String: Any] {
+        guard let url = MetricsManager.shared.exportDiagnosticsArchive() else {
+            return ["error": "diagnostics export failed"]
+        }
+        return ["ok": true, "path": url.path]
+    }
+
+    static func backupPreview(body: [String: Any]) throws -> [String: Any] {        guard let path = Self.string(body, "path"), !path.isEmpty else {
+            return ["error": "missing path"]
+        }
+        do {
+            let preview = try BackupService.preview(from: URL(fileURLWithPath: path))
+            return ["ok": true,
+                    "version": preview.version,
+                    "exportedAt": preview.exportedAt.timeIntervalSince1970,
+                    "appVersion": preview.appVersion,
+                    "counts": preview.counts,
+                    "supported": preview.supported,
+                    "encrypted": preview.encrypted]
+        } catch {
+            return ["error": "preview failed: \(error.localizedDescription)"]
+        }
+    }
+
+    /// Tab Crew 运行观察（面板条子的桥等价；进度字段见 AgentCrewStore.noteProgress）。
+    /// Crew 运行账本（v0.9.4 件 2-2）：最近 5 次的快照 + 续跑计划。
+    static func crewHistory() -> [String: Any] {
+        let store = AgentCrewStore.shared
+        let runs: [[String: Any]] = store.history.map { snapshot in
+            let plan = CrewLedgerCore.resumePlan(snapshot)
+            var skipped: [String: String] = [:]
+            for (index, reason) in plan.skipped { skipped[String(index)] = reason }
+            return [
+                "id": snapshot.id.uuidString,
+                "objective": snapshot.objective,
+                "mode": snapshot.mode.rawValue,
+                "createdAt": ISO.string(from: snapshot.createdAt),
+                "finishedAt": snapshot.finishedAt.map { ISO.string(from: $0) } ?? "",
+                "interrupted": snapshot.wasInterrupted,
+                "done": snapshot.doneCount,
+                "failed": snapshot.failedCount,
+                "total": snapshot.tasks.count,
+                "runnable": plan.runnable,
+                "skipped": skipped,
+                "tasks": snapshot.tasks.map { task -> [String: Any] in
+                    var row: [String: Any] = [
+                        "index": task.index, "instruction": task.instruction,
+                        "state": task.state, "promptTokens": task.promptTokens,
+                        "completionTokens": task.completionTokens,
+                    ]
+                    if let dependency = task.dependsOn { row["dependsOn"] = dependency }
+                    if let url = task.url { row["url"] = url }
+                    if let result = task.resultSummary { row["result"] = result }
+                    return row
+                },
+            ]
+        }
+        var out: [String: Any] = ["ok": true, "runs": runs]
+        if let candidate = store.resumeCandidate {
+            out["candidate"] = candidate.id.uuidString
+        }
+        return out
+    }
+
+    static func crewResume(_ body: [String: Any]) -> [String: Any] {
+        guard let raw = Self.string(body, "id"), let id = UUID(uuidString: raw) else {
+            return ["error": "missing or invalid id"]
+        }
+        guard let surface = AgentScheduler.shared.deliveryTarget?.toolSurface else {
+            return ["error": "no live agent session"]
+        }
+        let message = AgentCrewStore.shared.resume(snapshotID: id, surface: surface)
+        return ["ok": message.hasPrefix("Resumed"), "message": message, "crew": crewState()]
+    }
+
+    /// DEBUG：注入一条账本快照（模拟"跑到一半退出"的现场，E2E 用）。
+    static func crewSeed(_ body: [String: Any]) -> [String: Any] {
+        guard let objective = Self.string(body, "objective"), !objective.isEmpty else {
+            return ["error": "missing objective"]
+        }
+        let rawTasks = body["tasks"] as? [[String: Any]] ?? []
+        guard !rawTasks.isEmpty else { return ["error": "tasks required"] }
+        let tasks: [CrewSnapshot.Task] = rawTasks.enumerated().map { index, row in
+            CrewSnapshot.Task(
+                index: index,
+                instruction: Self.string(row, "instruction") ?? "task \(index)",
+                url: Self.string(row, "url"),
+                dependsOn: (row["dependsOn"] as? NSNumber)?.intValue,
+                state: Self.string(row, "state") ?? "pending",
+                resultSummary: Self.string(row, "result"),
+                startedAt: nil, finishedAt: nil, model: nil,
+                promptTokens: 0, completionTokens: 0)
+        }
+        let snapshot = CrewSnapshot(
+            id: UUID(), objective: objective, mode: .tab, compare: false,
+            createdAt: Date(), finishedAt: nil, tasks: tasks)
+        AgentCrewStore.shared.importHistorySnapshot(snapshot)
+        return ["ok": true, "id": snapshot.id.uuidString, "history": crewHistory()]
+    }
+
+    static func crewState() -> [String: Any] {
+        let store = AgentCrewStore.shared
+        guard let crew = store.crew else { return ["ok": true, "crew": false] }
+        let workers: [[String: Any]] = crew.tasks.map { t in
+            var row: [String: Any] = ["index": t.index, "state": t.state.rawValue,
+                                      "instruction": t.instruction,
+                                      "toolCalls": t.toolCallCount,
+                                      "promptTokens": t.promptTokens,
+                                      "completionTokens": t.completionTokens]
+            if let step = t.currentStep { row["currentStep"] = step }
+            if let model = t.model { row["model"] = model }
+            if let started = t.startedAt { row["elapsedSec"] = Date().timeIntervalSince(started) }
+            if let result = t.result { row["result"] = String(result.prefix(400)) }
+            return row
+        }
+        return ["ok": true, "crew": true,
+                "objective": crew.objective,
+                "settled": crew.isSettled,
+                "doneCount": crew.completedCount,
+                "failedCount": crew.failedCount,
+                "tokens": store.usage.promptTokens + store.usage.completionTokens,
+                "workers": workers]
+    }
+
+    /// Crew 控制：clear（落定后清条子）/ cancel（运行中全取消）。
+    static func crewAction(_ action: String) throws -> [String: Any] {
+        let store = AgentCrewStore.shared
+        switch action {
+        case "clear":
+            store.clear()
+        case "cancel":
+            store.cancelAll()
+        default:
+            return ["error": "action must be clear | cancel"]
+        }
+        return crewState()
+    }
+
+    /// 收件箱批处理（v0.7.22）：忽略（永久隐藏）/ 稍后（定时回列表）。
+    static func inboxDismiss(body: [String: Any]) throws -> [String: Any] {
+        let store = AgentInboxDismissalStore.shared
+        let ids = ((body["ids"] as? [Any]) ?? []).compactMap { $0 as? String }
+        guard !ids.isEmpty else { return ["error": "missing ids"] }
+        switch Self.string(body, "action") ?? "ignore" {
+        case "ignore":
+            store.ignore(ids)
+        case "snooze":
+            let until: Date
+            if let epoch = body["until"] as? Double {
+                until = Date(timeIntervalSince1970: epoch)
+            } else {
+                let hours = max(1, (body["hours"] as? Double) ?? 1)
+                until = Date().addingTimeInterval(hours * 3600)
+            }
+            store.snooze(ids, until: until)
+        default:
+            return ["error": "action must be ignore | snooze"]
+        }
+        return ["ok": true, "hiddenCount": store.hiddenCount]
+    }
+
+    /// 收件箱批量动作（v0.7.27）：retry = 重跑失败任务（并把旧失败条目稍后
+    /// 一小时隐藏，避免重跑期间仍在列表里）；ignore / snooze 与 dismiss 同源。
+    static func inboxBatch(body: [String: Any]) throws -> [String: Any] {
+        let ids = ((body["ids"] as? [Any]) ?? []).compactMap { $0 as? String }
+        guard !ids.isEmpty else { return ["error": "missing ids"] }
+        switch Self.string(body, "action") ?? "retry" {
+        case "ignore", "snooze":
+            return try inboxDismiss(body: body)
+        case "retry":
+            var retried: [String] = []
+            var skipped: [String] = []
+            var retryIDs: [String] = []
+            for id in ids {
+                guard let name = AgentInbox.taskName(fromItemID: id),
+                      AgentScheduler.shared.fireNow(named: name) else {
+                    skipped.append(id)
+                    continue
+                }
+                retried.append(name)
+                retryIDs.append(id)
+            }
+            if !retryIDs.isEmpty {
+                AgentInboxDismissalStore.shared.snooze(retryIDs,
+                                                       until: Date().addingTimeInterval(3600))
+            }
+            return ["ok": true, "retried": retried, "skipped": skipped,
+                    "hiddenCount": AgentInboxDismissalStore.shared.hiddenCount]
+        default:
+            return ["error": "action must be retry | ignore | snooze"]
+        }
+    }
+
+    /// 恢复隐藏条目（ids 缺省/null = 全部）。
+    static func inboxRestore(ids: [String]?) throws -> [String: Any] {
+        let store = AgentInboxDismissalStore.shared
+        let restored = store.restore(ids: ids)
+        return ["ok": true, "restored": restored, "hiddenCount": store.hiddenCount]
+    }
+
+    /// 会话列表帧（含未读接力字段）——与发给手机的 sessions 帧同构（同一
+    /// 构建函数），探针/E2E 断言用。
+    static func remoteSessionsFrame() -> [String: Any] {
+        guard let raw = AppState.live?.remoteControlStore.debugSessionsFrame(),
+              let data = raw.data(using: .utf8),
+              let dict = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            return ["error": "no sessions frame"]
+        }
+        return dict
+    }
+
+    /// 当前会话白板的**快照载荷**（v0.7.23 跨端可读化）：与 RemoteControlStore
+    /// 发送的 board 帧同源同构建——探针/两端契约断言用。
+    /// 归档历史检索（v0.7.25，桥 = SyncStore 同源）。
+    static func historyArchiveSearch(query: String, limit: Int) async -> [String: Any] {
+        guard let store = AppState.live?.syncStore else { return ["error": "app state not ready"] }
+        do {
+            let hits = try await store.searchArchivedHistory(query: query, limit: limit)
+            return ["ok": true, "count": hits.count,
+                    "hits": hits.map {
+                        ["title": $0.title, "url": $0.url,
+                         "timestamp": $0.timestamp.timeIntervalSince1970,
+                         "visitCount": $0.visitCount] as [String: Any]
+                    }]
+        } catch {
+            return ["error": error.localizedDescription]
+        }
+    }
+
+    /// 每日简报（v0.7.25，桥 = 服务同源）。
+    static func dailyBriefRun(toBoard: Bool?) -> [String: Any] {
+        let text = DailyBriefService.runNow(toBoard: toBoard)
+        return ["ok": true, "text": text, "chars": text.count]
+    }
+
+    /// 划词就地卡（v0.7.25，桥 = 服务同源；同一 stream 路径）。
+    static func selectionAssist(text: String, mode: String) async -> [String: Any] {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return ["error": "Missing text"] }
+        let requested: SelectionAssistMode?
+        switch mode {
+        case "auto": requested = nil
+        case "explain": requested = .explain
+        case "translate": requested = .translate
+        case "dictionary": requested = .dictionary
+        default: return ["error": "mode must be auto | explain | translate | dictionary"]
+        }
+        let effective = requested ?? SelectionAssistMode.detect(trimmed)
+        do {
+            let result = try await SelectionAssistService.stream(
+                text: trimmed, mode: effective, onDelta: { _ in },
+                onUsage: { prompt, completion, model in
+                    // 旁路归账（与 UI 卡片同路径）：划词成本并入会话内最近助手消息。
+                    AgentScheduler.shared.deliveryTarget?.attributeAssistantBypassUsage(
+                        kind: "selectionAssist", prompt: prompt,
+                        completion: completion, model: model)
+                })
+            return ["ok": true, "mode": effective.rawValue, "text": result, "chars": result.count]
+        } catch {
+            return ["error": error.localizedDescription]
+        }
+    }
+
+    // MARK: - 就地改写（v0.9.4 件 3-1）
+
+    static func selectionEditWebView(index: Int?) -> WKWebView? {
+        guard let manager = TabSessionCoordinator.shared.activeTabManager else { return nil }
+        if let index, manager.tabs.indices.contains(index) {
+            return manager.tabs[index].browser.webView
+        }
+        return manager.selectedTab?.browser.webView
+    }
+
+    /// 页面侧脚本的返回值统一包成字典；异常文本走 WKJavaScriptExceptionMessage
+    /// （与 executeJS 的教训一致，evaluateJavaScript 拿不到）。
+    static func selectionEditEval(_ webView: WKWebView, _ body: String,
+                                          arguments: [String: Any] = [:]) async -> [String: Any] {
+        do {
+            let value = try await webView.callAsyncJavaScript(
+                body, arguments: arguments, in: nil, contentWorld: .page)
+            // 统一包一层，避免"脚本返回对象"与"错误信封"两种形状混淆。
+            return ["value": value ?? NSNull()]
+        } catch {
+            let message = (error as NSError).userInfo["WKJavaScriptExceptionMessage"] as? String
+                ?? error.localizedDescription
+            return ["error": message]
+        }
+    }
+
+    static func selectionRewrite(_ body: [String: Any], index: Int?) async -> [String: Any] {
+        guard let webView = selectionEditWebView(index: index) else {
+            return ["ok": false, "status": "rejected", "reason": "no-tab",
+                    "message": String(localized: "No browser tab is open.")]
+        }
+        var anchor: SelectionEditAnchor?
+        if let raw = body["anchor"] as? [String: Any] {
+            anchor = SelectionEditAnchor(dictionary: raw)
+        } else {
+            let current = await selectionEditEval(
+                webView,
+                "return window.__desireSelectionEditAnchor ? window.__desireSelectionEditAnchor() : null;")
+            if let dict = current["value"] as? [String: Any] {
+                anchor = SelectionEditAnchor(dictionary: dict)
+            }
+        }
+        guard let anchor else {
+            return ["ok": false, "status": "rejected", "reason": "not-editable",
+                    "message": SelectionEditCore.rejectionMessage("not-editable")]
+        }
+
+        var replacement = (body["applyText"] as? String) ?? ""
+        var usedModel = false
+        if replacement.isEmpty {
+            let instruction = (body["instruction"] as? String) ?? ""
+            let preset = (body["preset"] as? String)
+                .flatMap(SelectionRewritePreset.init(rawValue:)) ?? .polish
+            let goal = instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? preset.instruction : instruction
+            do {
+                replacement = try await SelectionAssistService.stream(
+                    text: anchor.selectedText,
+                    systemPrompt: SelectionEditCore.systemPrompt(),
+                    userPrompt: SelectionEditCore.userPrompt(text: anchor.selectedText,
+                                                            instruction: goal),
+                    onDelta: { _ in },
+                    onUsage: { prompt, completion, model in
+                        AgentScheduler.shared.deliveryTarget?.attributeAssistantBypassUsage(
+                            kind: "selectionRewrite", prompt: prompt,
+                            completion: completion, model: model)
+                    })
+                usedModel = true
+            } catch {
+                return ["ok": false, "status": "rejected", "reason": "model",
+                        "error": error.localizedDescription]
+            }
+        }
+        guard !replacement.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return ["ok": false, "status": "rejected", "reason": "empty",
+                    "message": SelectionEditCore.rejectionMessage("empty"),
+                    "anchor": anchor.dictionary]
+        }
+        guard body["apply"] as? Bool == true else {
+            return ["ok": true, "status": "preview", "preview": replacement,
+                    "usedModel": usedModel, "anchor": anchor.dictionary,
+                    "chars": replacement.count]
+        }
+        let applied = await selectionEditEval(webView, """
+            return window.__desireEditApply({
+                id: editID, kind: kind, nodeIndex: nodeIndex,
+                start: start, end: end, text: expectedText,
+                before: fpBefore, after: fpAfter, replacement: replacement
+            });
+            """, arguments: [
+                "editID": anchor.elementID,
+                "kind": anchor.kind.rawValue,
+                "nodeIndex": anchor.nodeIndex ?? -1,
+                "start": anchor.start,
+                "end": anchor.end,
+                "expectedText": anchor.selectedText,
+                "fpBefore": anchor.fingerprintBefore,
+                "fpAfter": anchor.fingerprintAfter,
+                "replacement": replacement,
+            ])
+        if let error = applied["error"] as? String {
+            return ["ok": false, "status": "rejected", "reason": "script", "error": error,
+                    "anchor": anchor.dictionary]
+        }
+        let payload = applied["value"] as? [String: Any] ?? [:]
+        let status = payload["status"] as? String ?? "rejected"
+        var out: [String: Any] = [
+            "ok": status == "applied", "status": status,
+            "preview": replacement, "usedModel": usedModel,
+            "anchor": anchor.dictionary,
+        ]
+        if let value = payload["value"] as? String { out["value"] = value }
+        if let reason = payload["reason"] as? String {
+            out["reason"] = reason
+            out["message"] = SelectionEditCore.rejectionMessage(reason)
+        }
+        return out
+    }
+
+    static func selectionUndo(index: Int?) async -> [String: Any] {
+        guard let webView = selectionEditWebView(index: index) else {
+            return ["ok": false, "status": "rejected", "reason": "no-tab",
+                    "message": String(localized: "No browser tab is open.")]
+        }
+        let undone = await selectionEditEval(webView, "return window.__desireEditUndo();")
+        if let error = undone["error"] as? String {
+            return ["ok": false, "status": "rejected", "reason": "script", "error": error]
+        }
+        let payload = undone["value"] as? [String: Any] ?? [:]
+        let status = payload["status"] as? String ?? "rejected"
+        var out: [String: Any] = ["ok": status == "undone", "status": status]
+        if let value = payload["value"] as? String { out["value"] = value }
+        if let reason = payload["reason"] as? String {
+            out["reason"] = reason
+            out["message"] = SelectionEditCore.rejectionMessage(reason)
+        }
+        return out
+    }
+
+    /// 社区模板列表/导入（v0.7.24，桥 = 服务同源；E2E 用 baseURL 指 fixture）。
+    static func boardGalleryList(base: String?) async -> [String: Any] {
+        do {
+            let boards = try await BoardGalleryService.fetchIndex(base: base ?? BoardGallery.defaultBaseURL)
+            return ["ok": true, "count": boards.count,
+                    "boards": boards.map {
+                        ["id": $0.id, "name": $0.name, "description": $0.description,
+                         "file": $0.file, "blocks": $0.blocks ?? 0] as [String: Any]
+                    }]
+        } catch {
+            return ["error": error.localizedDescription]
+        }
+    }
+
+    static func boardGalleryImport(id: String, mode: String, base: String?,
+                                           conversationId: String?) async -> [String: Any] {
+        let baseURL = base ?? BoardGallery.defaultBaseURL
+        do {
+            let boards = try await BoardGalleryService.fetchIndex(base: baseURL)
+            guard let board = boards.first(where: { $0.id == id }) else {
+                return ["error": "no such template: \(id)"]
+            }
+            let spec = try await BoardGalleryService.fetchBoard(board, base: baseURL)
+            let store = WhiteboardStore.shared
+            let conversation = conversationId
+                ?? AgentScheduler.shared.deliveryTarget?.conversationId?.uuidString
+            let current = store.board(for: conversation)
+            let effective = mode == "auto" ? (current.blocks.isEmpty ? "replace" : "append") : mode
+            switch effective {
+            case "replace":
+                store.set(WhiteboardSpec(title: spec.title, blocks: spec.blocks), conversationID: conversation)
+            case "append":
+                store.append(spec.blocks, title: spec.title, conversationID: conversation)
+            default:
+                return ["error": "mode must be auto | append | replace"]
+            }
+            let after = store.board(for: conversation)
+            return ["ok": true, "id": id, "title": spec.title,
+                    "importedBlocks": spec.blocks.count, "boardBlocks": after.blocks.count,
+                    "mode": effective]
+        } catch {
+            return ["error": error.localizedDescription]
+        }
+    }
+
+    /// 网页分享卡（v0.7.24，桥 = 服务同源）。
+    static func pageShareCard(index: Int?, summarize: Bool) async -> [String: Any] {
+        do {
+            let outcome = try await PageShareCardService.generate(index: index, summarize: summarize)
+            return ["ok": true,
+                    "path": outcome.url.path,
+                    "title": outcome.title,
+                    "domain": outcome.domain,
+                    "summaryChars": outcome.summaryChars,
+                    "width": outcome.width,
+                    "height": outcome.height]
+        } catch {
+            return ["error": error.localizedDescription]
+        }
+    }
+
+    static func remoteBoardPayload(conversationId: String?) -> [String: Any] {
+        let id = conversationId
+            ?? AgentScheduler.shared.deliveryTarget?.conversationId?.uuidString
+        guard let payload = RemoteControlStore.boardPayload(id) else {
+            return ["ok": true, "board": false]
+        }
+        let blocks: [[String: Any]] = payload.blocks.map { block in
+            var row: [String: Any] = ["type": block.type,
+                                      "preview": block.preview,
+                                      "contentLength": block.contentLength]
+            if let title = block.title { row["title"] = title }
+            if let text = block.text { row["text"] = text }
+            if let rows = block.rows { row["rows"] = rows }
+            if let thumb = block.imageThumb { row["imageThumb"] = thumb }
+            return row
+        }
+        var out: [String: Any] = ["ok": true, "board": true, "title": payload.title, "blocks": blocks,
+                                  "payloadBytes": RemoteBoardContent.encodedSize(payload.blocks)]
+        if let comments = payload.comments {
+            out["comments"] = comments.map {
+                ["text": $0.text, "author": $0.author, "target": $0.target,
+                 "resolved": $0.resolved] as [String: Any]
+            }
+        }
+        return out
+    }
+
+    /// 同步冲突明细（v0.7.23）：最近本机 LWW 输掉的条目（解密标签）。
+    static func syncConflicts() -> [String: Any] {
+        guard let store = AppState.live?.syncStore else { return ["error": "app state not ready"] }
+        let notes = store.recentConflicts.map { note in
+            ["id": note.id.uuidString, "domain": note.domain,
+             "label": note.label, "at": note.at.timeIntervalSince1970,
+             "canUseLocal": store.canResolveLocally(note),
+             "hasLocal": note.local != nil] as [String: Any]
+        }
+        return ["ok": true, "count": notes.count, "conflicts": notes]
+    }
+
+    static func syncConflictAudit() -> [String: Any] {
+        guard let store = AppState.live?.syncStore else { return ["error": "app state not ready"] }
+        let rows = store.conflictAudit.map { entry in
+            ["id": entry.id.uuidString, "at": entry.at.timeIntervalSince1970,
+             "domain": entry.domain, "label": entry.label,
+             "resolution": entry.resolution, "result": entry.result,
+             "deviceName": entry.deviceName] as [String: Any]
+        }
+        return ["ok": true, "count": rows.count, "audit": rows]
+    }
+
+    /// 周报状态（面板设置行的桥等价）。
+    static func weeklyDigestState() -> [String: Any] {
+        let store = WeeklyDigestStore.shared
+        return ["ok": true,
+                "enabled": store.isEnabled,
+                "weekday": store.weekday,
+                "hour": store.hour,
+                "due": store.isDue(),
+                "lastDeliveredAt": store.lastDeliveredAt?.timeIntervalSince1970 ?? 0,
+                "lastText": store.lastDigestText ?? ""]
+    }
+
+    /// 周报动作：run-now（立即生成并投递）/ enable / disable。
+    static func weeklyDigestAction(action: String, writeToNotes: Bool = false,
+                                           conversationId: String? = nil) async -> [String: Any] {
+        let store = WeeklyDigestStore.shared
+        switch action {
+        case "run-now":
+            let text = await store.runNow()
+            var state = weeklyDigestState()
+            state["text"] = text
+            return state
+        case "run-pipeline":
+            // 报告流水线（v0.7.24）：汇总 → 上板（周报模板）→ 可选备忘录。
+            // conversationId 显式指定时只碰那块板（探针用）。
+            let outcome = await WeeklyReportPipeline.run(
+                days: 7, writeToNotes: writeToNotes, conversationID: conversationId)
+            return ["ok": true,
+                    "digestChars": outcome.digestChars,
+                    "boardBlocks": outcome.boardBlocks,
+                    "seededBoard": outcome.seededBoard,
+                    "notes": outcome.notes]
+        case "enable":
+            store.isEnabled = true
+        case "disable":
+            store.isEnabled = false
+        default:
+            return ["error": "action must be run-now | run-pipeline | enable | disable"]
+        }
+        return weeklyDigestState()
+    }
+
+    /// 轨迹复盘卡（v0.7.22）：回合的失败/慢模式 → 输出规则草稿（模板化派生，不经模型）。
+    static func agentRuleDraft(conversation: String?, turn: Int?) throws -> [String: Any] {
+        guard let store = AppState.live?.conversationStore else { return ["error": "app state not ready"] }
+        let conv = conversation.flatMap { UUID(uuidString: $0) }
+            .flatMap { store.conversation(for: $0) }
+            ?? AgentScheduler.shared.deliveryTarget?.conversationId
+                .flatMap { store.conversation(for: $0) }
+        guard let conv else { return ["error": "no conversation"] }
+        let price = AppState.live?.aiPreference.usagePrice(for:)
+        let turns = AgentTrace.turns(of: conv, price: price)
+        guard !turns.isEmpty else { return ["error": "no turns"] }
+        let index = turn.map { min(max(0, $0), turns.count - 1) } ?? (turns.count - 1)
+        let drafts = TurnReview.drafts(from: TurnReview.stepFacts(fromTurn: turns[index]))
+        return ["ok": true, "turn": index,
+                "drafts": drafts.map { draft in
+                    ["kind": draft.kind.rawValue, "tool": draft.tool,
+                     "avgMs": draft.avgMs ?? 0] as [String: Any]
+                },
+                "texts": drafts.map(TurnReview.ruleText(for:))]
+    }
+
+    /// 输出规则（<output_rules> 层）的增删查——轨迹复盘卡"一键写进"的桥等价。
+    static func outputRulesList() throws -> [String: Any] {
+        ["ok": true, "rules": AppState.live?.aiPreference.outputRules ?? []]
+    }
+
+    static func outputRulesAdd(text: String) throws -> [String: Any] {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return ["error": "missing text"] }
+        guard let preference = AppState.live?.aiPreference else { return ["error": "app state not ready"] }
+        if !preference.outputRules.contains(trimmed) {
+            preference.outputRules.append(trimmed)
+        }
+        return ["ok": true, "rules": preference.outputRules]
+    }
+
+    static func outputRulesRemove(text: String) throws -> [String: Any] {
+        guard let preference = AppState.live?.aiPreference else { return ["error": "app state not ready"] }
+        preference.outputRules.removeAll { $0 == text }
+        return ["ok": true, "rules": preference.outputRules]
+    }
+
+    /// 冲突复核队列（近似判定口径；面板横幅的桥等价）。
+    static func memoryConflicts() throws -> [String: Any] {
+        let store = AgentMemoryStore.shared
+        store.prunePendingConflicts()
+        let entries: [[String: Any]] = store.pendingConflicts.map { pending in
+            let fact = store.factsSnapshot.first { $0.id == pending.factID }
+            let related = pending.relatedIDs.compactMap { id in
+                store.factsSnapshot.first { $0.id == id }.map {
+                    ["id": $0.id.uuidString, "content": $0.content]
+                }
+            }
+            return ["factID": pending.factID.uuidString,
+                    "content": fact?.content ?? "",
+                    "related": related]
+        }
+        return ["ok": true, "count": entries.count, "conflicts": entries]
+    }
+
+    /// 复核决议（面板向导的桥等价）：resolution = keepNew|keepOld|keepBoth|merge。
+    /// `factID` 给复核态（已入库）；`newText` 给手动态（尚未入库）。
+    static func resolveMemoryConflict(body: [String: Any]) throws -> [String: Any] {
+        let store = AgentMemoryStore.shared
+        guard let resolutionRaw = Self.string(body, "resolution"),
+              let resolution = AgentMemoryStore.ConflictResolution(rawValue: resolutionRaw) else {
+            return ["error": "resolution must be keepNew | keepOld | keepBoth | merge"]
+        }
+        // 逐元素容错：数组里混 null/非字符串时**不能整体退化**为空
+        //（`as? [String]` 遇 NSNull 会整组 nil——静默吞参，2026-10-18 探针照出）。
+        let relatedIDs = ((body["relatedIDs"] as? [Any]) ?? [])
+            .compactMap { $0 as? String }
+            .compactMap { UUID(uuidString: $0) }
+        let mergedText = Self.string(body, "mergedText")
+        if let factIDRaw = Self.string(body, "factID"), let factID = UUID(uuidString: factIDRaw) {
+            store.resolveReview(factID: factID, relatedIDs: relatedIDs,
+                                resolution: resolution, mergedText: mergedText)
+            return ["ok": true, "mode": "review"]
+        }
+        if let newText = Self.string(body, "newText"), !newText.isEmpty {
+            store.resolveConflict(newText: newText,
+                                  category: Self.string(body, "category") ?? "fact",
+                                  scope: Self.string(body, "scope") ?? "global",
+                                  resolution: resolution, relatedIDs: relatedIDs,
+                                  mergedText: mergedText)
+            return ["ok": true, "mode": "manual"]
+        }
+        return ["error": "need factID (review) or newText (manual)"]
+    }
+
+    static func updateMemoryFact(id: String, content: String) throws -> [String: Any] {
+        guard let uuid = UUID(uuidString: id), !content.isEmpty else { return ["error": "bad id or content"] }
+        AgentMemoryStore.shared.updateFactContent(uuid, content: content)
+        return ["ok": true]
+    }
+
+    static func deleteMemoryFact(id: String) throws -> [String: Any] {
+        guard let uuid = UUID(uuidString: id) else { return ["error": "bad id"] }
+        AgentMemoryStore.shared.removeFact(uuid)
+        return ["ok": true]
+    }
+
+    /// 导出技能为 .skill 包（v0.8.6 分发）：与 UI 右键导出同一 store 路径。
+    static func exportSkill(name: String, to: String) -> [String: Any] {
+        guard !name.isEmpty, !to.isEmpty else { return ["error": "missing name/to"] }
+        do {
+            let dest = try SkillStore.shared.exportPackage(named: name, to: URL(fileURLWithPath: to))
+            return ["ok": true, "path": dest.path]
+        } catch {
+            return ["error": error.localizedDescription]
+        }
+    }
+
+    static func listSkills() throws -> [String: Any] {
+        let skills = SkillStore.shared.skills.map { s -> [String: Any] in
+            var entry: [String: Any] = ["name": s.name, "description": s.description]
+            // 使用统计（v0.8.72 批 3）：成功率 = SkillHealth 同源语义（样本
+            // <5 不给 rate，如实标 insufficient）。
+            if let usage = SkillStore.shared.usage[s.name] {
+                entry["usage"] = ["count": usage.count,
+                                  "outcomes": usage.outcomes,
+                                  "lastUsedAt": usage.lastUsedAt.map { ISO8601DateFormatter().string(from: $0) } ?? NSNull(),
+                                  "health": healthName(SkillHealth.assess(count: usage.count, outcomes: usage.outcomes)),
+                                  // 触发样本与工具历史的规模（v0.8.76）："使用记录跨启动还在"要能直接断言。
+                                  "triggerSamples": usage.triggers?.count ?? 0,
+                                  "maxTriggerCount": usage.triggers?.map(\.count).max() ?? 0,
+                                  "toolNames": usage.toolNames ?? [:]]
+            }
+            return entry
+        }
+        return ["skills": skills]
+    }
+
+    static func healthName(_ status: SkillHealth.Status) -> String {
+        switch status {
+        case .unused: return "unused"
+        case .insufficientSamples: return "insufficient-samples"
+        case .healthy(let rate): return "healthy\(Int((rate * 100).rounded()))"
+        case .failingStreak(let streak): return "failing-streak-\(streak)"
+        }
+    }
+
+    /// 技能候选收件箱（v0.8.72 批 2）：远程/自动化查看当前候选。补丁类
+    /// （v0.8.76 批 4）带 kind=patch 与 find/replace——调用方据此渲染改前/改后。
+    static func listSkillCandidates() throws -> [String: Any] {
+        let candidates = SkillCandidateStore.shared.candidates.map { c -> [String: Any] in
+            var item: [String: Any] = [
+                "id": c.id.uuidString, "name": c.name, "description": c.description,
+                "kind": c.patch == nil ? "draft" : "patch",
+                "createdAt": ISO8601DateFormatter().string(from: c.createdAt),
+                "conversationId": c.conversationId?.uuidString ?? "",
+            ]
+            if let patch = c.patch {
+                item["find"] = patch.find
+                item["replace"] = patch.replace
+                item["reason"] = patch.reason
+            }
+            return item
+        }
+        return ["candidates": candidates]
+    }
+
+    /// 采纳 / 忽略候选——与技能页按钮走同一个 Store 方法（草稿写新技能；补丁
+    /// 定点覆盖 + 旧版备份，返回备份路径）。
+    static func adoptSkillCandidate(id: String) -> [String: Any] {
+        guard let uuid = UUID(uuidString: id),
+              let candidate = SkillCandidateStore.shared.candidates.first(where: { $0.id == uuid }) else {
+            return ["error": "no such candidate"]
+        }
+        let outcome = SkillCandidateStore.shared.adoptDetailed(candidate)
+        var payload: [String: Any] = ["ok": outcome.ok, "name": candidate.name]
+        if let error = outcome.error { payload["error"] = error }
+        if let backup = outcome.backupPath { payload["backup"] = backup }
+        return payload
+    }
+
+    static func discardSkillCandidate(id: String) -> [String: Any] {
+        guard let uuid = UUID(uuidString: id),
+              let candidate = SkillCandidateStore.shared.candidates.first(where: { $0.id == uuid }) else {
+            return ["error": "no such candidate"]
+        }
+        SkillCandidateStore.shared.discard(candidate)
+        return ["ok": true]
+    }
+
+    /// 按任务精简工具定义（v0.8.76 批 5）：某个技能的工具集推断结果。评估与技能页用。
+    static func scopedToolsForSkill(name: String) -> [String: Any] {
+        guard let spec = SkillStore.shared.scopedToolSpec(for: name) else {
+            return ["error": "no such skill"]
+        }
+        var available = Set((BrowserToolProvider.toolDefs + MCPStore.shared.toolDefs).map(\.function.name))
+        available.insert("useTools")   // 与 beginToolScope 同口径（见那里的注释）
+        let set = ToolScopeCore.toolSet(for: spec, knownTools: available)
+        var payload: [String: Any] = [
+            "skill": name,
+            "declared": spec.declared ?? [],
+            "mentioned": ToolScopeCore.bodyMentions(spec.body, knownTools: available).sorted(),
+            "history": ToolScopeCore.topHistory(spec.history, knownTools: available).sorted(),
+            "totalTools": available.count,
+            "slimmed": set != nil,
+        ]
+        if let set { payload["set"] = set.sorted() }
+        return payload
+    }
+
+    static func reloadSkills() throws -> [String: Any] {
+        SkillStore.shared.reload()
+        return ["ok": true, "count": SkillStore.shared.skills.count]
+    }
+
+    /// 技能目录下的全部文件（相对路径）：与技能同步的收集是同一份遍历。
+    static func skillFilePaths() -> [String] {
+        SkillStore.syncFileRecords().map(\.path)
+    }
+
+    /// 读技能目录下的一个文件（相对路径）：文本给原文，其余给 base64。
+    static func readSkillFile(path: String) -> [String: Any] {
+        guard SkillSync.isSafeRelativePath(path) else { return ["error": "unsafe or empty path"] }
+        guard let data = try? Data(contentsOf: SkillStore.directory.appendingPathComponent(path)) else {
+            return ["error": "no such file"]
+        }
+        if let text = String(data: data, encoding: .utf8) {
+            return ["ok": true, "path": path, "content": text]
+        }
+        return ["ok": true, "path": path, "dataBase64": data.base64EncodedString()]
+    }
+
+    /// 往技能目录写一个文本文件（多文件技能写成 `<name>/SKILL.md`），写完 reload。
+    /// 与设置页 / Agent 工具落盘是同一个目录，同步看到的就是它。
+    static func writeSkillFile(path: String, content: String) -> [String: Any] {
+        let payload = SkillFileSyncPayload(path: path, text: content, dataBase64: nil)
+        guard SkillStore.writeSyncedFile(payload, modifiedAt: Date()) else {
+            return ["error": "unsafe path or write failed"]
+        }
+        SkillStore.shared.reload()
+        return ["ok": true, "path": path]
+    }
+
+    /// 从会话提炼技能草稿（v0.7.22 旗舰的桥等价；与面板路径同一服务）。
+    /// 默认只回草稿；save=true 时落盘（<name>.md、同名覆盖）并 reload。
+    static func distillSkill(window: String?, save: Bool) async throws -> [String: Any] {
+        guard let session = resolveSession(window) else { return ["error": "no live agent session"] }
+        guard let preference = AppState.live?.aiPreference else { return ["error": "app state not ready"] }
+        guard let draft = await SkillDistiller.draft(from: session.messages, preference: preference) else {
+            return ["error": "distillation failed (conversation too short or model output unparsable)"]
+        }
+        var payload: [String: Any] = [
+            "ok": true, "saved": false,
+            "name": draft.name, "description": draft.description,
+            "instructions": draft.instructions,
+        ]
+        if save {
+            let url = SkillStore.directory
+                .appendingPathComponent(FilePathing.sanitizeFileName(draft.name) + ".md")
+            let markdown = SkillAuthoring.markdown(name: draft.name,
+                                                   description: draft.description,
+                                                   instructions: draft.instructions)
+            do {
+                try markdown.write(to: url, atomically: true, encoding: .utf8)
+            } catch {
+                return ["error": "write failed: \(error.localizedDescription)"]
+            }
+            SkillStore.shared.reload()
+            payload["saved"] = true
+            payload["path"] = url.path
+        }
+        return payload
+    }
+
+    static func deleteSkill(name: String) throws -> [String: Any] {
+        guard let skill = SkillStore.shared.skills.first(where: { $0.name == name }) else {
+            return ["error": "no such skill"]
+        }
+        // 目录技能删整目录（只删 SKILL.md 会留 companion 文件残壳——
+        // E2E 实测 notes.txt 残留、目录名占位挡住重导入同名）。
+        if let dir = skill.directory {
+            try? FileManager.default.removeItem(at: dir)
+        } else {
+            try? FileManager.default.removeItem(at: skill.url)
+        }
+        SkillStore.shared.reload()
+        return ["ok": true]
+    }
+
+    /// Imports a skill from an HTTP(S) raw markdown URL. Blocks briefly
+    /// (single fetch) so the caller can assert the result.
+    static func importSkill(name: String, url: String) async throws -> [String: Any] {
+        guard let url = URL(string: url), url.scheme == "http" || url.scheme == "https" else {
+            return ["error": "missing or invalid url"]
+        }
+        let (data, response) = try await ProxyEnvironment.session.data(from: url)
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
+              let text = String(data: data, encoding: .utf8), !text.isEmpty else {
+            return ["error": "fetch failed"]
+        }
+        let parsed = SkillStore.parse(text, url: SkillStore.directory.appendingPathComponent("imported.md"))
+        let finalName = name.isEmpty ? parsed.name : name
+        let file = SkillStore.directory.appendingPathComponent("\(finalName).md")
+        try text.write(to: file, atomically: true, encoding: .utf8)
+        SkillStore.shared.reload()
+        return ["ok": true, "name": finalName]
+    }
+
+    static func setAgentTaskEnabled(name: String, enabled: Bool?) throws -> [String: Any] {
+        guard let task = AgentScheduler.shared.tasks.first(where: { $0.name.lowercased() == name.lowercased() }) else {
+            return ["error": "no such task"]
+        }
+        AgentScheduler.shared.setEnabled(enabled ?? !task.isEnabled, for: task.id)
+        return ["ok": true, "name": name, "enabled": enabled ?? !task.isEnabled]
+    }
+
+    static func agentRuns(name: String?, count: Int) throws -> [String: Any] {
+        var runs = AgentScheduler.shared.runs
+        if let name, !name.isEmpty {
+            runs = runs.filter { $0.taskName.lowercased() == name.lowercased() }
+        }
+        let rows = runs.prefix(count).map { r -> [String: Any] in
+            [
+                "id": r.id.uuidString,
+                "task": r.taskName,
+                "firedAt": ISO.string(from: r.firedAt),
+                "finishedAt": r.finishedAt.map(ISO.string(from:)) ?? "",
+                "status": r.status,
+                "success": r.success ?? NSNull(),
+                "error": r.error ?? "",
+                "attempts": r.attempts,
+            ]
+        }
+        return ["runs": Array(rows)]
+    }
+
+    static func approvalPolicies() throws -> [String: Any] {
+        ["rules": ApprovalPolicyStore.shared.rules.map { r -> [String: Any] in
+            ["tool": r.toolName, "decision": r.decision.rawValue,
+             "host": r.host ?? ""]
+        }]
+    }
+
+    static func addApprovalPolicy(toolName: String, decision: String,
+                                          host: String? = nil) throws -> [String: Any] {
+        guard let d = ApprovalPolicy.Decision(rawValue: decision) else {
+            return ["error": "decision must be allow | deny"]
+        }
+        guard let rule = ApprovalPolicyStore.shared.addRule(
+            toolName: toolName, decision: d, host: host) else {
+            return ["error": "missing tool"]
+        }
+        return ["ok": true, "tool": rule.toolName, "decision": decision,
+                "host": rule.host ?? ""]
+    }
+
+    static func removeApprovalPolicy(toolName: String,
+                                             host: String? = nil) throws -> [String: Any] {
+        guard ApprovalPolicyStore.shared.removeRules(toolName: toolName, host: host) else {
+            return ["error": "no such rule"]
+        }
+        return ["ok": true, "tool": toolName,
+                "host": ApprovalPolicy.normalizeHost(host) ?? ""]
+    }
+
+    static func approvalHistory(count: Int) throws -> [String: Any] {
+        let rows = ApprovalPolicyStore.shared.history.prefix(count).map { h -> [String: Any] in
+            ["tool": h.toolName, "host": h.host ?? "",
+             "decision": h.decision, "source": h.source,
+             "at": ISO.string(from: h.createdAt)]
+        }
+        return ["history": Array(rows)]
+    }
+
+    /// Arms a real pending approval on the live session (plumbing E2E
+    /// without a model turn); resolve it via POST /approvals/resolve.
+    static func simulateApproval(_ body: [String: Any]) throws -> [String: Any] {
+        guard let session = AgentScheduler.shared.deliveryTarget else {
+            return ["error": "no live agent session"]
+        }
+        let risk: ToolRisk
+        switch (Self.string(body, "risk") ?? "dangerous").lowercased() {
+        case "readonly": risk = .readonly
+        case "sideeffect", "side_effect", "side-effect": risk = .sideEffect
+        default: risk = .dangerous
+        }
+        session.simulateApprovalForTesting(
+            tool: Self.string(body, "tool") ?? "readClipboard",
+            arguments: Self.string(body, "arguments") ?? "{}",
+            risk: risk,
+            batchCandidates: body["batchCandidates"] as? Int ?? 0
+        )
+        return ["ok": true]
+    }
+}

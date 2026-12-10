@@ -59,6 +59,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/Memory/MemoryKB.swift
   apps/macos/Desire/Features/Agent/Memory/MemoryModels.swift
   apps/macos/Desire/Features/Agent/Memory/MemoryProfileCore.swift
+  apps/macos/Desire/Features/Agent/Memory/MemoryScopeCore.swift
   apps/macos/Desire/Features/Notifications/NotificationPolicy.swift
   apps/macos/Desire/Features/Agent/AgentToolSchema.swift
   apps/macos/Desire/Features/Agent/RequestMetering.swift
@@ -70,6 +71,7 @@ SOURCES=(
   apps/macos/Desire/Features/Tabs/SuspendPolicy.swift
   apps/macos/Desire/Features/Downloads/ResourceGovernor.swift
   apps/macos/Desire/Features/Downloads/DownloadResidencyCore.swift
+  apps/macos/Desire/Features/Downloads/DownloadBoundaryCore.swift
   apps/macos/Desire/Features/Agent/AnswerDiff.swift
   apps/macos/Desire/Features/Agent/AgentToolCatalog.swift
   apps/macos/Desire/Features/Agent/ToolChainCore.swift
@@ -118,6 +120,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/PageEventPolicy.swift
   apps/macos/Desire/Features/PageWatch/DPPEventJournalCore.swift
   apps/macos/Desire/Features/PageWatch/DPPEventResidentCore.swift
+  apps/macos/Desire/Features/PageWatch/EventBudgetCore.swift
   apps/macos/Desire/App/Log.swift
   apps/macos/Desire/App/HealthClock.swift
   apps/macos/Desire/Features/Agent/AgentPlanStep.swift
@@ -195,6 +198,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/ComposeEmailCore.swift
   apps/macos/Desire/Features/Media/NowPlayingCore.swift
   apps/macos/Desire/Features/UserScripts/Plugin.swift
+  apps/macos/Desire/Features/UserScripts/NativeMessagingCore.swift
   apps/macos/Desire/Features/UserScripts/PluginPackageCore.swift
   apps/macos/Desire/Features/UserScripts/PluginCatalog.swift
   apps/macos/Desire/Features/UserScripts/PluginCatalogEntry.swift
@@ -485,6 +489,7 @@ SOURCES=(
   apps/macos/Desire/Features/VideoPro/MulticamCore.swift
   apps/macos/Desire/Features/VideoPro/MulticamSyncCore.swift
   apps/macos/Desire/Features/VideoPro/KeyframeCurveCore.swift
+  apps/macos/Desire/Features/VideoPro/MulticamDriftCore.swift
   apps/macos/Desire/Features/VideoPro/VideoChromaCore.swift
   apps/macos/Desire/Features/VideoPro/SmartCutCore.swift
   apps/macos/Desire/Features/VideoPro/AutoReframeCore.swift

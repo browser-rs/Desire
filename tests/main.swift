@@ -22635,8 +22635,146 @@ func testPDFAnnotationCore() {
 }
 testPDFAnnotationCore()
 
+
+// MARK: - v0.9.14 常驻/扩展/下载/多机位纯逻辑
+
+func testEventBudgetCore() {
+    let cal = Calendar(identifier: .gregorian)
+    let now = Date(timeIntervalSince1970: 1_700_000_000)
+    let today = EventBudgetCore.dayKey(for: now, calendar: cal)
+    var budget = DPPEventBudget(dayKey: today)
+    eq("事件预算：新的一天可跑",
+       EventBudgetCore.decision(budget, today: today), .allow)
+    for _ in 0..<5 {
+        budget = EventBudgetCore.applied(budget, today: today, turnTokens: 1000)
+    }
+    eq("事件预算：回合上限",
+       EventBudgetCore.decision(budget, today: today), .deny("daily event turn limit reached"))
+    var tokenBudget = DPPEventBudget(dayKey: today, turns: 0,
+                                     promptTokens: 49_000, completionTokens: 2_000)
+    eq("事件预算：token 上限",
+       EventBudgetCore.decision(tokenBudget, today: today),
+       .deny("daily event token budget reached"))
+    let tomorrow = EventBudgetCore.dayKey(for: now.addingTimeInterval(86_400), calendar: cal)
+    eq("事件预算：跨日重置",
+       EventBudgetCore.decision(budget, today: tomorrow), .allow)
+    check("事件预算：剩余 token",
+          EventBudgetCore.remainingTokens(tokenBudget, today: today) == 0)
+}
+
+func testNativeMessagingCore() {
+    let payload = Data("hello".utf8)
+    let frame = try! NativeMessagingCore.encode(payload)
+    check("native：4 字节长度前缀", frame.count == 9
+          && frame[frame.startIndex] == 5
+          && frame[frame.startIndex + 1] == 0)
+    let decoded = try! NativeMessagingCore.decode(frame)
+    eq("native：往返", decoded.messages, [payload])
+    check("native：无剩余", decoded.remaining.isEmpty)
+    let split = try! NativeMessagingCore.decode(frame + Data([9, 0]))
+    check("native：半包保留", split.messages == [payload] && split.remaining == Data([9, 0]))
+    let tooLarge = Data([0xFF, 0xFF, 0xFF, 0x7F])
+    do {
+        _ = try NativeMessagingCore.decode(tooLarge)
+        check("native：超大拒绝", false)
+    } catch {
+        check("native：超大拒绝", error as? NativeMessagingCore.FrameError == .tooLarge)
+    }
+    let id = UUID()
+    let manifest = NativeMessagingCore.HostManifest(
+        name: "host", description: nil, path: "/tmp/host",
+        type: "stdio", allowedOrigins: ["chrome-extension://\(id.uuidString.lowercased())/"])
+    check("native：允许列表", NativeMessagingCore.hostAllows(manifest: manifest, extensionID: id))
+    check("native：别的扩展拒绝",
+          !NativeMessagingCore.hostAllows(manifest: manifest, extensionID: UUID()))
+}
+
+func testMemoryScopeCore() {
+    eq("记忆作用域：归一化", MemoryScopeCore.normalizedHost("WWW.Example.com:443/x"), "example.com")
+    check("记忆作用域：精确命中",
+          MemoryScopeCore.matches(scope: "example.com", host: "example.com"))
+    check("记忆作用域：子域命中",
+          MemoryScopeCore.matches(scope: "example.com", host: "a.example.com"))
+    check("记忆作用域：lookalike 不命中",
+          !MemoryScopeCore.matches(scope: "example.com", host: "myexample.com"))
+    eq("记忆作用域：无 scope 落站点",
+       MemoryScopeCore.writeScope(explicit: nil, pageHost: "a.example.com"), "a.example.com")
+    check("记忆作用域：global 不落站点",
+          MemoryScopeCore.writeScope(explicit: "global", pageHost: "a.com") == nil)
+    check("记忆作用域：forget 只删站点",
+          MemoryScopeCore.shouldForget(scope: "example.com", host: "a.example.com")
+          && !MemoryScopeCore.shouldForget(scope: nil, host: "a.example.com"))
+}
+
+func testDownloadBoundaryCore() {
+    eq("下载边界：WebKit 不支持",
+       DownloadBoundaryCore.plan(engine: .webKit, hasResumeData: false,
+                                 stored: nil, remote: nil), .unsupported)
+    eq("下载边界：resumeData 优先",
+       DownloadBoundaryCore.plan(engine: .directHTTP, hasResumeData: true,
+                                 stored: nil, remote: nil), .useResumeData)
+    let validator = DownloadBoundaryCore.Validator(etag: "abc", contentLength: 100)
+    eq("下载边界：ETag 一致可 Range",
+       DownloadBoundaryCore.plan(engine: .directHTTP, hasResumeData: false,
+                                 stored: validator, remote: validator), .rangeRequest)
+    eq("下载边界：资源变化重下",
+       DownloadBoundaryCore.plan(engine: .directHTTP, hasResumeData: false,
+                                 stored: validator,
+                                 remote: .init(etag: "def", contentLength: 100)),
+       .restart("resource changed"))
+    check("下载边界：活动行保留断点",
+          DownloadBoundaryCore.cleanupKeepsCheckpoint(state: "inProgress", engine: .rust)
+          && !DownloadBoundaryCore.cleanupKeepsCheckpoint(state: "completed", engine: .rust))
+    check("下载边界：代理下不用后台会话",
+          !DownloadBoundaryCore.canUseBackgroundSession(proxyActive: true)
+          && DownloadBoundaryCore.canUseBackgroundSession(proxyActive: false))
+}
+
+func testMulticamDriftCore() {
+    let rate = 50.0
+    var ref: [Float] = []
+    var cand: [Float] = []
+    for i in 0..<Int(rate * 30) {
+        let t = Double(i) / rate
+        let value = Float(sin(2 * Double.pi * 1.7 * t) * 1000
+                          + sin(2 * Double.pi * 0.7 * t) * 400)
+        ref.append(value)
+        cand.append(i >= 25 ? ref[i - 25] : 0)
+    }
+    let segments = MulticamDriftCore.segmentOffsets(
+        reference: .init(samples: ref, sampleRate: rate),
+        candidate: .init(samples: cand, sampleRate: rate),
+        windowSeconds: 6, stepSeconds: 3)
+    check("多机位漂移：分段估计非空", segments.count >= 3)
+    let laterSegments = Array(segments.dropFirst(2))
+    let stable = MulticamDriftCore.recommendation(laterSegments)
+    if case .stable(let offset) = stable {
+        check("多机位漂移：稳定偏移约 0.5s", abs(offset - 0.5) < 0.1)
+    } else {
+        check("多机位漂移：稳定偏移约 0.5s", false)
+    }
+    let drifted = [
+        MulticamDriftCore.SegmentOffset(start: 0, offset: 0.5, confidence: 0.9),
+        MulticamDriftCore.SegmentOffset(start: 6, offset: 0.6, confidence: 0.9),
+        MulticamDriftCore.SegmentOffset(start: 12, offset: 0.8, confidence: 0.9),
+    ]
+    check("多机位漂移：超帧容差分段",
+          MulticamDriftCore.exceedsFrameTolerance(drifted, fps: 30))
+    if case .segmented = MulticamDriftCore.recommendation(drifted) {
+        check("多机位漂移：建议分段", true)
+    } else {
+        check("多机位漂移：建议分段", false)
+    }
+}
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
+testEventBudgetCore()
+testNativeMessagingCore()
+testMemoryScopeCore()
+testDownloadBoundaryCore()
+testMulticamDriftCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

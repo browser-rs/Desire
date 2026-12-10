@@ -446,6 +446,7 @@ final class AutomationServer {
         ep("POST", "/app/resident/login-item", "Register/unregister the login item (only the /Applications build)", params: ["enabled:bool"], example: #"-d '{"enabled":true}'"#)
         ep("POST", "/app/resident/summary", "Emit the missed-run catch-up summary now (E2E/debug helper)", example: "-d '{}'")
         ep("GET", "/resident/status", "Resident v2 state: specs, checkpoints, leases, pending approvals", example: "…/resident/status")
+        ep("GET", "/resident/away-summary", "What ran while you were away: running/needs approval/completed/failed + dead letters; titles and tool digests only", example: "…/resident/away-summary")
         ep("POST", "/resident/handoff", "Mark running jobs interrupted and recompute the wake schedule (E2E/debug)", example: "-d '{}'")
         ep("GET", "/app/wake", "Scheduled wake state: enabled/eligible/nextFire/lastWakeAt/lastError/agentLoaded", example: "…/app/wake")
         ep("POST", "/app/wake", "Enable/disable the LaunchAgent that starts Desire hidden for due tasks", params: ["enabled:bool"], example: #"-d '{"enabled":true}'"#)
@@ -5223,6 +5224,8 @@ case ("GET", "/state"):
                 return try Self.json(ResidentModeStore.shared.bridgeState())
             case ("GET", "/resident/status"):
                 return try Self.json(ResidentJobCoordinator.shared.bridgeState())
+            case ("GET", "/resident/away-summary"):
+                return try Self.json(ResidentJobCoordinator.shared.awaySummary())
             case ("POST", "/resident/handoff"):
                 ResidentJobCoordinator.shared.handoffAtQuit()
                 return try Self.json(ResidentJobCoordinator.shared.bridgeState())

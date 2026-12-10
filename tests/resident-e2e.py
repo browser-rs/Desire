@@ -64,6 +64,15 @@ def main() -> int:
         sim = call("POST", "/resident/simulate", {})
         job_id = sim.get("id")
         ok("模拟常驻作业已落盘", sim.get("ok") is True and bool(job_id), sim)
+        away = call("GET", "/resident/away-summary")
+        ok("离开汇总包含阶段计数与脱敏标记",
+           all(key in away for key in
+               ("running", "needsApproval", "interrupted", "completed",
+                "failed", "deadLetters", "redacted"))
+           and away.get("redacted") is True, away)
+        ok("离开汇总列出模拟作业（不泄露提示词）",
+           any(row.get("id") == job_id and "prompt" not in row
+               for row in away.get("jobs", [])), away.get("jobs"))
         killed = False
         for pid in guard.pids_with_data_dir(data_dir):
             try:

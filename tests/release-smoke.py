@@ -506,6 +506,10 @@ def main():
             resident = br("GET", "/resident/status")
             ok("常驻 v2：规格/检查点/租约状态可读",
                all(key in resident for key in ("specs", "checkpoints", "leases", "needsApproval")))
+            away = br("GET", "/resident/away-summary")
+            ok("离开汇总：阶段计数与脱敏标记",
+               all(key in away for key in
+                   ("running", "needsApproval", "completed", "failed", "deadLetters", "redacted")))
             wake = br("GET", "/app/wake")
             ok("唤醒契约：完成/退出/待请求字段",
                all(key in wake for key in

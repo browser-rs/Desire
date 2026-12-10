@@ -1316,7 +1316,9 @@ class DownloadStore: ObservableObject {
         // v0.9.14 ①-2：续传前 HEAD 校验 ETag/Last-Modified/长度；资源变过就
         // 清掉分片从头开始。HEAD 失败/无验证器时退回引擎的 total 校验。
         var effectiveResume = resume
-        let remote = await Self.headValidator(url: sourceURL)
+        // 只有续传才需要等 HEAD（决定能不能用旧分片）；新下载并行探测，
+        // 不把用户的首字节拖在 HEAD 后面。
+        let remote = resume == nil ? nil : await Self.headValidator(url: sourceURL)
         if let stored = resume?.validator, let remote,
            Self.validatorsConflict(stored, remote) {
             Self.clearRustParts(path: resume?.path ?? Self.rustTempPath(itemId).path)
@@ -1334,6 +1336,14 @@ class DownloadStore: ObservableObject {
         } else if let stored = effectiveResume?.validator,
                   stored.etag != nil || stored.lastModified != nil {
             rustValidators[itemId] = stored
+        } else if effectiveResume == nil {
+            Task { @MainActor [weak self] in
+                guard let validator = await Self.headValidator(url: sourceURL) else { return }
+                guard self?.downloads.contains(where: {
+                    $0.id == itemId && $0.state == .inProgress
+                }) == true else { return }
+                self?.rustValidators[itemId] = validator
+            }
         }
         let temp = effectiveResume.map { URL(fileURLWithPath: $0.path) } ?? Self.rustTempPath(itemId)
         var connections = effectiveResume?.connections ?? 4
@@ -1713,7 +1723,7 @@ class DownloadStore: ObservableObject {
 
     /// HEAD 读资源验证器；失败/没有验证器时返回 nil（续传交给引擎 total 校验）。
     nonisolated private static func headValidator(url: URL) async -> DownloadBoundaryCore.Validator? {
-        var request = URLRequest(url: url, timeoutInterval: 12)
+        var request = URLRequest(url: url, timeoutInterval: 6)
         request.httpMethod = "HEAD"
         let config = URLSessionConfiguration.ephemeral
         ProxyEnvironment.apply(to: config)

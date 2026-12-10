@@ -616,6 +616,9 @@ Features/Bookmarks/
   启动的实例跑完且**无可见 titled 窗口**时自行退出；用户打开窗口就保留。
   `open --args` 对已运行实例不生效，别再把它当唯一通道。
   回归：`tests/wake-exit-e2e.py`（4 项，会重启实例）、`tests/wake-schedule-e2e.py`。
+- **离开汇总（④-1）**：`GET /resident/away-summary` 只从检查点阶段与 `pendingCall`
+  派生计数/行；不返回提示词、页面正文或完整参数（只有工具名 + argsDigest），
+  并带 `redacted`（通知策略默认脱敏）。UI/桥/通知都别再另算一套口径。
 - **nativeMessaging（①-1）**：host 只从 `Desire/NativeMessagingHosts`、
   用户 Chrome/Chromium 与 `/Library/Google/Chrome/...` 发现；manifest 名必须
   等于文件名、`type=stdio`、path 可执行、`allowed_origins` 含扩展 UUID，

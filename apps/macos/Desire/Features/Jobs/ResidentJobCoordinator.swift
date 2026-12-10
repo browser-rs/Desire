@@ -141,6 +141,43 @@ final class ResidentJobCoordinator: ObservableObject {
         ScheduledWakeController.shared.refresh()
     }
 
+    /// 离开期间汇总（v0.9.14 ④-1）：按检查点阶段分组，只给标题/工具摘要，
+    /// 不给提示词或页面正文。
+    func awaySummary() -> [String: Any] {
+        let store = ResidentJobStore.shared
+        var buckets: [String: Int] = [:]
+        var rows: [[String: Any]] = []
+        for spec in store.specs {
+            let checkpoint = store.checkpoint(for: spec.id)
+            let phase = checkpoint?.phase.rawValue ?? "none"
+            buckets[phase, default: 0] += 1
+            var row: [String: Any] = [
+                "id": spec.id.uuidString,
+                "title": spec.title,
+                "origin": spec.origin.rawValue,
+                "phase": phase,
+                "updatedAt": (checkpoint?.updatedAt ?? spec.updatedAt).timeIntervalSince1970,
+            ]
+            if let pending = checkpoint?.pendingCall {
+                row["pendingTool"] = pending.name
+                row["pendingArgsDigest"] = pending.argsDigest
+            }
+            rows.append(row)
+        }
+        rows.sort { ($0["updatedAt"] as? Double ?? 0) > ($1["updatedAt"] as? Double ?? 0) }
+        return [
+            "running": buckets["running", default: 0],
+            "needsApproval": buckets["needsApproval", default: 0],
+            "interrupted": buckets["interrupted", default: 0]
+                + buckets["unknown", default: 0],
+            "completed": buckets["completed", default: 0],
+            "failed": buckets["failed", default: 0],
+            "deadLetters": DPPEventJournalStore.shared.deadLetters().count,
+            "redacted": ProactiveNotificationStore.shared.policy.previewsRedacted,
+            "jobs": rows,
+        ]
+    }
+
     func bridgeState() -> [String: Any] {
         let store = ResidentJobStore.shared
         let specs = store.specs

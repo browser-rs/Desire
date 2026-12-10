@@ -1087,6 +1087,8 @@ final class AutomationServer {
         ep("GET", "/dpp/events/recent", "Recent DPP event decisions (fired/suppressedOff/debounced/rateLimited/noDeliveryTarget) with suppression reasons", params: ["host?:string"], example: "…/dpp/events/recent?host=example.com")
         ep("GET", "/dpp/events/journal", "Persisted DPP event journal (pending/live) filtered by host", params: ["host?:string", "limit?:int"], example: "…/dpp/events/journal?limit=20")
         ep("POST", "/dpp/events/drain", "Drain pending event journal through the resident policy (E2E/helper)", example: "-d '{}'")
+        ep("POST", "/dpp/events/retry", "Reset dead-letter DPP events so the next drain can retry", params: ["ids:[uuid]"], example: #"-d '{"ids":["<uuid>"]}'"#)
+        ep("GET", "/dpp/events/budget", "Per-host DPP event turn/token budget for today", example: "…/dpp/events/budget")
         ep("POST", "/dpp/events/simulate", "Deliver a synthetic DPP event through the normal mode/debounce/rate/approval pipeline (debug a site's draft/auto setup)", params: ["host:string", "name:string", "detail?:object"], example: #"-d '{"host":"example.com","name":"price-drop","detail":{"price":"99"}}'"#)
         ep("POST", "/dpp/mode", "Set the DPP event automation mode for a host", params: ["host:string", "mode:string(off|draft|auto)"], example: #"-d '{"host":"example.com","mode":"draft"}'"#)
         ep("GET", "/whiteboard", "Current conversation's whiteboard blocks (type/title/contentLength/200-char preview; ?conversationId= override; ?format=readout|markdown|png — png returns the share-card image as base64)", example: "…/whiteboard")
@@ -2275,6 +2277,12 @@ case ("GET", "/state"):
                     await ResidentJobCoordinator.shared.resumePending()
                 }
                 return try Self.json(["ok": true])
+            case ("POST", "/dpp/events/retry"):
+                let ids = (body["ids"] as? [String] ?? []).compactMap(UUID.init(uuidString:))
+                DPPEventJournalStore.shared.retry(ids: Set(ids))
+                return try Self.json(["ok": true, "retried": ids.count])
+            case ("GET", "/dpp/events/budget"):
+                return try Self.json(DPPEventBudgetStore.shared.bridgeState())
             case ("POST", "/dpp/events/simulate"):
                 guard let host = Self.string(body, "host"), !host.isEmpty,
                       let name = Self.string(body, "name"), !name.isEmpty else {

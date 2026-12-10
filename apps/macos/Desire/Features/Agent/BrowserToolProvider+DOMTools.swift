@@ -728,7 +728,8 @@ extension BrowserToolProvider {
                 // scope=站点 host：promptBlock 只在该站点命中时注入——
                 // 此前存 global 导致广告结构经验全站注入（占上下文且易误用）。
                 AgentMemoryStore.shared.addFact(
-                    content: profile, category: "fact", scope: urlPattern)
+                    content: profile, category: "fact", scope: urlPattern,
+                    profileID: ownerSession?.profileID)
             }
             return report
 

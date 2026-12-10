@@ -56,8 +56,10 @@ final class ProactiveNotificationStore: ObservableObject {
     // MARK: - 入口
 
     func deliver(title: String, body: String, tier: NotificationTier) {
-        admit(title: title, body: body, tier: tier) {
-            deliverNow(title: title, body: body)
+        let safeBody = policy.previewsRedacted
+            ? String(localized: "Open Desire for details.") : body
+        admit(title: title, body: safeBody, tier: tier) {
+            deliverNow(title: title, body: safeBody)
         }
     }
 
@@ -202,8 +204,10 @@ final class ProactiveNotificationStore: ObservableObject {
     /// 同一 job 用固定 identifier 覆盖，不堆叠。
     func deliverJob(title: String, body: String, tier: NotificationTier,
                     jobID: UUID, artifact: String?) {
-        admit(title: title, body: body, tier: tier) {
-            deliverJobNow(title: title, body: body, jobID: jobID, artifact: artifact)
+        let safeBody = policy.previewsRedacted
+            ? String(localized: "Open Desire for details.") : body
+        admit(title: title, body: safeBody, tier: tier) {
+            deliverJobNow(title: title, body: safeBody, jobID: jobID, artifact: artifact)
         }
     }
 
@@ -298,8 +302,10 @@ final class ProactiveNotificationStore: ObservableObject {
     /// 批量成片完成（v0.8.91 件 13）：带"打开文件夹 / Show in Finder"动作的通知，
     /// 走与 deliver 相同的闸（锁屏进摘要；routine 受专注模式与当日预算约束）。
     func deliverFolder(title: String, body: String, tier: NotificationTier, folder: String) {
-        admit(title: title, body: body, tier: tier) {
-            postWhenAuthorized { Self.postFolder(title: title, body: body, folder: folder) }
+        let safeBody = policy.previewsRedacted
+            ? String(localized: "Open Desire for details.") : body
+        admit(title: title, body: safeBody, tier: tier) {
+            postWhenAuthorized { Self.postFolder(title: title, body: safeBody, folder: folder) }
         }
     }
 

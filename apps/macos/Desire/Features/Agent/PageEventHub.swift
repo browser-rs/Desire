@@ -153,7 +153,8 @@ final class PageEventHub: ObservableObject {
             .map { "\($0.key)=\($0.value)" }.joined(separator: "&")
         let journalID = DPPEventJournalStore.shared.append(
             watchID: DPPEventJournalStore.liveWatchID,
-            host: host, event: eventName, detail: detailText, delivered: false)
+            host: host, event: eventName, detail: detailText,
+            delivered: false, source: "live")
 
         let event = PendingEvent(host: host, eventName: eventName, detail: detail, timestamp: now)
         pendingEvents.append(event)

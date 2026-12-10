@@ -25,7 +25,11 @@ nonisolated struct NotificationPolicy: Codable, Equatable {
     /// `dailyRoutineLimit × nightOwlBudgetFactor`——夜间跑的 crew/定时任务
     /// 产物照常通知（仍可合并），早晨一并看到。
     var nightOwlEnabled: Bool = false
+    /// 通知预览脱敏（v0.9.14 N14）：Optional 保证旧偏好缺键安全；默认开。
+    var redactPreviews: Bool? = nil
     static let nightOwlBudgetFactor = 3
+
+    var previewsRedacted: Bool { redactPreviews ?? true }
 
     /// start == end 视为"无免打扰时段"（避免 24h 与 0h 两种解读打架）。
     func isQuietTime(minutesSinceMidnight: Int) -> Bool {

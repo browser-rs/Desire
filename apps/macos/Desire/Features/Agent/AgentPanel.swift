@@ -811,7 +811,8 @@ struct AgentPanel: View {
         // （与失败教训同管道、同注入提权），不再裸 feedback fact。
         AgentMemoryStore.shared.addFact(
             content: String(localized: "User dislikes: \(trimmed)"),
-            category: "correction", source: "lesson")
+            category: "correction", source: "lesson",
+            profileID: store.profileID)
     }
 
     /// 会话级临时指令条（输入框上方）：活跃时显示，点文案编辑、✕ 清除。

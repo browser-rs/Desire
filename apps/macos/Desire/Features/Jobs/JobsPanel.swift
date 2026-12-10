@@ -12,6 +12,7 @@ struct JobsPanel: View {
     @ObservedObject private var store = JobStore.shared
     @ObservedObject private var watches = JobWatchStore.shared
     @ObservedObject private var residentStore = ResidentJobStore.shared
+    @ObservedObject private var eventJournal = DPPEventJournalStore.shared
     @Environment(\.dismiss) private var dismiss
     @Environment(\.appAccent) private var appAccent: Color
 
@@ -98,7 +99,7 @@ struct JobsPanel: View {
 
     @ViewBuilder
     private var residentSection: some View {
-        if !residentSpecs.isEmpty {
+        if !residentSpecs.isEmpty || !eventJournal.deadLetters().isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
                     Image(systemName: "moon.stars")
@@ -120,6 +121,18 @@ struct JobsPanel: View {
                             .font(.system(size: 9.5, design: .monospaced))
                             .foregroundStyle(.tertiary)
                         Spacer()
+                    }
+                }
+                if !eventJournal.deadLetters().isEmpty {
+                    HStack(spacing: 6) {
+                        Text("\(eventJournal.deadLetters().count) DPP event(s) failed")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.orange)
+                        Spacer()
+                        Button(String(localized: "Retry")) {
+                            eventJournal.retry(ids: Set(eventJournal.deadLetters().map(\.id)))
+                        }
+                        .controlSize(.small)
                     }
                 }
             }

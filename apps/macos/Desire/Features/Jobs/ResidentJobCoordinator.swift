@@ -13,6 +13,8 @@ final class ResidentJobCoordinator: ObservableObject {
     @Published private(set) var lastResumeAt: Date?
     private var resuming = false
 
+    var isWorking: Bool { resuming }
+
     private init() {}
 
     /// 启动后调用：清理租约/检查点，自动续可续作业；需要用户点的发通知。
@@ -72,11 +74,15 @@ final class ResidentJobCoordinator: ObservableObject {
                 mode: mode, eventAge: now.timeIntervalSince(record.observedAt))
             switch decision {
             case .runUnattended:
-                // N7：单次唤醒最多 2 个自动回合；同一 host 每天最多 5 个。
+                // N7：单次唤醒最多 2 个自动回合；同一 host 每天最多 5 个；
+                // token 预算按 host 持久化。
                 guard autoRuns < 2, autoEventCountToday(host: record.host, now: now) < 5 else {
                     continue
                 }
-                guard CostBudgetMonitor.gate() == nil else { continue }
+                guard CostBudgetMonitor.gate() == nil,
+                      case .allow = DPPEventBudgetStore.shared.decision(host: record.host) else {
+                    continue
+                }
                 autoRuns += 1
                 let detail = Dictionary(uniqueKeysWithValues: record.detail
                     .split(separator: "&").compactMap { pair -> (String, String)? in
@@ -90,12 +96,25 @@ final class ResidentJobCoordinator: ObservableObject {
                 let outcome = await BackgroundAgentRunner.shared.run(
                     prompt: prompt, taskName: "DPP event \(record.event)",
                     origin: .event)
-                // 失败不标 delivered：下一次唤醒可重试；成功或停在待批准才消费掉。
+                DPPEventBudgetStore.shared.record(
+                    host: record.host,
+                    prompt: outcome.promptTokens,
+                    completion: outcome.completionTokens,
+                    now: now)
+                // 失败不标 delivered：attempts 记录后下次唤醒可重试，超过上限进死信。
                 let checkpoint = outcome.jobID.flatMap {
                     ResidentJobStore.shared.checkpoint(for: $0)
                 }
                 if outcome.ok || checkpoint?.phase == .needsApproval {
                     DPPEventJournalStore.shared.markDelivered([record.id])
+                } else {
+                    DPPEventJournalStore.shared.markAttempt([record.id])
+                    if DPPEventJournalStore.shared.deadLetters().contains(where: { $0.id == record.id }) {
+                        ProactiveNotificationStore.shared.deliverJob(
+                            title: "DPP event delivery failed",
+                            body: "\(record.event) on \(record.host) failed 3 times; open the event journal to retry.",
+                            tier: .urgent, jobID: record.id, artifact: nil)
+                    }
                 }
             case .queueDraft:
                 ProactiveNotificationStore.shared.deliverJob(

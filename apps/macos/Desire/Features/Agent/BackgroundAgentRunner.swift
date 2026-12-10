@@ -1,4 +1,5 @@
 import Combine
+import os
 import Foundation
 
 /// 后台 Agent Runner（v0.8.2）：没有活窗口时，定时/Playbook 等 Agent 任务
@@ -19,6 +20,8 @@ final class BackgroundAgentRunner: ObservableObject {
         let ok: Bool
         let error: String?
         let jobID: UUID?
+        var promptTokens: Int = 0
+        var completionTokens: Int = 0
     }
 
     private final class Run {
@@ -112,8 +115,7 @@ final class BackgroundAgentRunner: ObservableObject {
             return Outcome(ok: false, error: "another Desire instance owns this job", jobID: jobID)
         }
 
-        let manager = TabManager(headless: true)
-        manager.addTab(url: "about:blank")
+        let manager = makeHeadlessManager(for: spec)
         let surface = WindowToolSurface(app: app, tabManager: manager)
         let session = AgentSessionStore(preference: app.aiPreference,
                                         conversationStore: app.conversationStore,
@@ -121,6 +123,8 @@ final class BackgroundAgentRunner: ObservableObject {
         session.configure(with: surface)
         // 后台永远从"变更前确认"开始；用户的全权档不适用于无人值守。
         session.accessLevel = .confirmChanges
+        let usageStartPrompt = session.usagePromptTokens
+        let usageStartCompletion = session.usageCompletionTokens
 
         let run = Run(jobID: jobID, spec: spec, checkpoint: checkpoint,
                       session: session, manager: manager)
@@ -151,8 +155,11 @@ final class BackgroundAgentRunner: ObservableObject {
             updated.conversationID = session.conversationId
             _ = ResidentJobStore.shared.upsert(updated)
         }
+        let promptTokens = max(0, session.usagePromptTokens - usageStartPrompt)
+        let completionTokens = max(0, session.usageCompletionTokens - usageStartCompletion)
         cleanup(jobID, outcome: outcome)
-        return Outcome(ok: outcome.success, error: outcome.error, jobID: jobID)
+        return Outcome(ok: outcome.success, error: outcome.error, jobID: jobID,
+                       promptTokens: promptTokens, completionTokens: completionTokens)
     }
 
     /// 从持久化 spec/检查点续跑（v0.9.13 ②-1）：加载隐藏会话，
@@ -184,8 +191,7 @@ final class BackgroundAgentRunner: ObservableObject {
             return Outcome(ok: false, error: "another Desire instance owns this job", jobID: jobID)
         }
 
-        let manager = TabManager(headless: true)
-        manager.addTab(url: "about:blank")
+        let manager = makeHeadlessManager(for: spec)
         let surface = WindowToolSurface(app: app, tabManager: manager)
         let session = AgentSessionStore(preference: app.aiPreference,
                                         conversationStore: app.conversationStore,
@@ -193,6 +199,8 @@ final class BackgroundAgentRunner: ObservableObject {
         session.configure(with: surface)
         session.accessLevel = .confirmChanges
         session.loadConversation(conversationID)
+        let usageStartPrompt = session.usagePromptTokens
+        let usageStartCompletion = session.usageCompletionTokens
 
         let run = Run(jobID: jobID, spec: spec, checkpoint: stored,
                       session: session, manager: manager)
@@ -227,8 +235,31 @@ final class BackgroundAgentRunner: ObservableObject {
                 return
             }
         }
+        let promptTokens = max(0, session.usagePromptTokens - usageStartPrompt)
+        let completionTokens = max(0, session.usageCompletionTokens - usageStartCompletion)
         cleanup(jobID, outcome: outcome)
-        return Outcome(ok: outcome.success, error: outcome.error, jobID: jobID)
+        return Outcome(ok: outcome.success, error: outcome.error, jobID: jobID,
+                       promptTokens: promptTokens, completionTokens: completionTokens)
+    }
+
+    /// 常驻 headless 管理器：沿用创建时捕获的档案/容器（G2）。
+    private func makeHeadlessManager(for spec: ResidentJobSpec) -> TabManager {
+        let knownProfiles = Set(ProfileStore.shared.profiles.map(\.id))
+        let knownContainers = Set(ContainerStore.shared.containers.map(\.id))
+        let resolution = ResidentProfileCore.resolve(
+            profileID: spec.profileID, containerID: spec.containerID,
+            knownProfiles: knownProfiles, knownContainers: knownContainers)
+        let manager = TabManager(headless: true)
+        manager.profileID = resolution.profileID
+        if let profileID = resolution.profileID {
+            manager.profileDataStore = ProfileStore.shared.dataStore(for: profileID)
+        }
+        manager.defaultContainerID = resolution.containerID
+        manager.addTab(url: "about:blank")
+        if resolution.isFallback {
+            Log.agent.warning("resident profile fallback: \(resolution.reason ?? "", privacy: .public) job=\(spec.id.uuidString.prefix(8), privacy: .public)")
+        }
+        return manager
     }
 
     /// 逐工具检查点/副作用账本（N1）：只在常驻 runner 的会话上安装。
@@ -317,8 +348,7 @@ final class BackgroundAgentRunner: ObservableObject {
             isBusy = false
             return
         }
-        let manager = TabManager(headless: true)
-        manager.addTab(url: "about:blank")
+        let manager = makeHeadlessManager(for: spec)
         let surface = WindowToolSurface(app: app, tabManager: manager)
         let session = AgentSessionStore(preference: app.aiPreference,
                                         conversationStore: app.conversationStore,

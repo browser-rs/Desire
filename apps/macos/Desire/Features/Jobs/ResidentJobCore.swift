@@ -29,6 +29,7 @@ nonisolated struct ResidentJobSpec: Identifiable, Codable, Equatable, Sendable {
     var prompt: String?
     var sessionID: UUID?
     var profileID: UUID?
+    var containerID: UUID?
     var conversationID: UUID?
     var checkpointID: UUID?
     var idempotencyKey: String
@@ -39,7 +40,7 @@ nonisolated struct ResidentJobSpec: Identifiable, Codable, Equatable, Sendable {
 
     init(id: UUID = UUID(), kind: JobRecord.Kind, origin: Origin, title: String,
          prompt: String? = nil, sessionID: UUID? = nil, profileID: UUID? = nil,
-         conversationID: UUID? = nil, checkpointID: UUID? = nil,
+         containerID: UUID? = nil, conversationID: UUID? = nil, checkpointID: UUID? = nil,
          idempotencyKey: String? = nil, allowedTools: [String]? = nil,
          createdAt: Date = Date(), updatedAt: Date = Date(),
          expiresAt: Date? = nil) {
@@ -50,6 +51,7 @@ nonisolated struct ResidentJobSpec: Identifiable, Codable, Equatable, Sendable {
         self.prompt = prompt
         self.sessionID = sessionID
         self.profileID = profileID
+        self.containerID = containerID
         self.conversationID = conversationID
         self.checkpointID = checkpointID ?? id
         self.idempotencyKey = idempotencyKey ?? Self.makeIdempotencyKey(

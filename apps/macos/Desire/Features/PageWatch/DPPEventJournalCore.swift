@@ -14,10 +14,17 @@ nonisolated struct DPPEventJournalRecord: Identifiable, Codable, Equatable, Send
     var observedAt: Date
     var fingerprint: String
     var deliveredAt: Date?
+    /// N5：投递失败次数、最近一次尝试、来源（live/offscreen）与死信标记。
+    var attempts: Int? = nil
+    var lastAttemptAt: Date? = nil
+    var source: String? = nil
+    var deadLetter: Bool? = nil
 
     init(id: UUID = UUID(), watchID: UUID, host: String, event: String,
          detail: String, observedAt: Date = Date(),
-         fingerprint: String? = nil, deliveredAt: Date? = nil) {
+         fingerprint: String? = nil, deliveredAt: Date? = nil,
+         attempts: Int? = nil, lastAttemptAt: Date? = nil,
+         source: String? = nil, deadLetter: Bool? = nil) {
         self.id = id
         self.watchID = watchID
         self.host = host
@@ -27,6 +34,10 @@ nonisolated struct DPPEventJournalRecord: Identifiable, Codable, Equatable, Send
         self.fingerprint = fingerprint ?? DPPEventJournalCore.fingerprint(
             host: host, event: event, detail: detail)
         self.deliveredAt = deliveredAt
+        self.attempts = attempts
+        self.lastAttemptAt = lastAttemptAt
+        self.source = source
+        self.deadLetter = deadLetter
     }
 }
 
@@ -34,6 +45,7 @@ nonisolated enum DPPEventJournalCore {
     static let defaultCap = 1000
     static let defaultRetention: TimeInterval = 7 * 24 * 3600
     static let defaultDedupeWindow: TimeInterval = 300
+    static let maxAttempts = 3
 
     static func fingerprint(host: String, event: String, detail: String) -> String {
         let normalized = detail.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -46,9 +58,9 @@ nonisolated enum DPPEventJournalCore {
                        to records: [DPPEventJournalRecord],
                        dedupeWindow: TimeInterval = defaultDedupeWindow,
                        cap: Int = defaultCap) -> [DPPEventJournalRecord] {
+        // N5：跨 watch 去重（live 与 offscreen 对同一事件只记一次）。
         let duplicate = records.contains { existing in
-            existing.watchID == record.watchID
-                && existing.fingerprint == record.fingerprint
+            existing.fingerprint == record.fingerprint
                 && abs(existing.observedAt.timeIntervalSince(record.observedAt)) <= dedupeWindow
         }
         guard !duplicate else { return records }
@@ -59,8 +71,31 @@ nonisolated enum DPPEventJournalCore {
     }
 
     static func pending(_ records: [DPPEventJournalRecord]) -> [DPPEventJournalRecord] {
-        records.filter { $0.deliveredAt == nil }
+        records.filter { $0.deliveredAt == nil && $0.deadLetter != true }
             .sorted { $0.observedAt < $1.observedAt }
+    }
+
+    /// 记录一次投递失败；达到上限标 deadLetter（不再自动重试）。
+    static func markAttempt(_ ids: Set<UUID>,
+                            in records: [DPPEventJournalRecord],
+                            now: Date = Date(),
+                            maxAttempts: Int = maxAttempts) -> [DPPEventJournalRecord] {
+        records.map { record in
+            guard ids.contains(record.id) else { return record }
+            var next = record
+            let attempts = (record.attempts ?? 0) + 1
+            next.attempts = attempts
+            next.lastAttemptAt = now
+            if attempts >= maxAttempts {
+                next.deadLetter = true
+                next.deliveredAt = now
+            }
+            return next
+        }
+    }
+
+    static func deadLetters(_ records: [DPPEventJournalRecord]) -> [DPPEventJournalRecord] {
+        records.filter { $0.deadLetter == true }
     }
 
     static func markDelivered(_ ids: Set<UUID>,

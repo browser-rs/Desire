@@ -22448,6 +22448,23 @@ func testDPPEventJournalCore() {
     check("事件日志：窗口包含判断",
           DPPEventJournalCore.contains(a, watchID: watch, in: records,
                                        within: 300, now: now.addingTimeInterval(1)))
+    let otherWatch = DPPEventJournalRecord(watchID: UUID(), host: "a.com", event: "new",
+                                           detail: "x", observedAt: now.addingTimeInterval(5))
+    check("事件日志：跨 watch 去重",
+          DPPEventJournalCore.append(otherWatch, to: [record]).count == 1)
+    var queue = [later]
+    queue = DPPEventJournalCore.markAttempt([later.id], in: queue, now: now)
+    check("事件日志：失败计数", queue.first?.attempts == 1)
+    queue = DPPEventJournalCore.markAttempt([later.id], in: queue, now: now)
+    queue = DPPEventJournalCore.markAttempt([later.id], in: queue, now: now)
+    check("事件日志：三次失败进死信",
+          queue.first?.deadLetter == true && queue.first?.attempts == 3)
+    check("事件日志：死信不再待交付",
+          DPPEventJournalCore.pending(queue).isEmpty
+          && DPPEventJournalCore.deadLetters(queue).count == 1)
+    check("事件日志：来源字段保留",
+          DPPEventJournalRecord(watchID: watch, host: "a.com", event: "e",
+                                detail: "d", source: "live").source == "live")
 }
 testDPPEventJournalCore()
 

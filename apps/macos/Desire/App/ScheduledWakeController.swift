@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import Foundation
 import os
@@ -115,6 +116,21 @@ final class ScheduledWakeController: ObservableObject {
         Task { @MainActor in
             await ResidentJobCoordinator.shared.resumePending()
             refresh()
+            guard CommandLine.arguments.contains("--exit-after-tasks") else { return }
+            // N4：wake 启动的隐藏实例在队列空、无用户窗口时退出；用户一旦
+            // 打开窗口或后台作业仍在跑就保留。
+            for _ in 0..<3600 {
+                try? await Task.sleep(for: .seconds(2))
+                let visibleWindow = NSApp.windows.contains {
+                    $0.isVisible && $0.styleMask.contains(.titled)
+                }
+                if visibleWindow { return }
+                if !BackgroundAgentRunner.shared.isBusy,
+                   !ResidentJobCoordinator.shared.isWorking {
+                    AppDelegate.requestTerminate()
+                    return
+                }
+            }
         }
     }
 

@@ -76,7 +76,8 @@ nonisolated enum WakeScheduleCore {
         let payload: [String: Any] = [
             "Label": label,
             "ProgramArguments": ["/usr/bin/open", "-gj", "-a", bundlePath,
-                                 "--args", "--background", "--wake-due"],
+                                 "--args", "--background", "--wake-due",
+                                 "--exit-after-tasks"],
             "StartCalendarInterval": interval,
             "RunAtLoad": false,
             "ProcessType": "Background",

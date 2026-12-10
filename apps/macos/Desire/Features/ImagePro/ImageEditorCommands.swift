@@ -1992,8 +1992,8 @@ enum ImageEditorCommands {
                     "bevel": style.bevelEnabled]
         case "smart":
             guard let id = document.activeLayer?.id else { return ["error": "No active layer"] }
-            let action = (body["action"] as? String)?.lowercased() ?? "replace"
-            if action == "clear" {
+            let mode = (body["mode"] as? String)?.lowercased() ?? "replace"
+            if mode == "clear" {
                 document.setLayerSource(id, source: nil)
                 return ["ok": true, "smart": false]
             }
@@ -2012,8 +2012,7 @@ enum ImageEditorCommands {
             document.setLayerSource(id, source: source)
             return ["ok": true, "smart": true, "name": source.fileName]
         case "smartsource":
-            guard let id = document.activeLayer?.id,
-                  let source = document.activeLayer?.source else {
+            guard let source = document.activeLayer?.source else {
                 return ["ok": true, "smart": false]
             }
             return ["ok": true, "smart": true, "name": source.fileName,

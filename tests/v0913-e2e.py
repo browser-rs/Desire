@@ -159,6 +159,41 @@ def test_pdf_annotations():
     ok("flatten 后无注释对象", flat.get("ok") is True and flat.get("count", -1) == 0, flat)
 
 
+def test_image_smart_object():
+    if not shutil.which("ffmpeg"):
+        print("（跳过智能对象：未安装 ffmpeg）")
+        return
+    first = TMP / "smart-red.png"
+    second = TMP / "smart-green.png"
+    for color, path in (("red", first), ("green", second)):
+        subprocess.run([
+            "ffmpeg", "-hide_banner", "-loglevel", "error",
+            "-f", "lavfi", "-i", f"color=c={color}:s=64x64:d=1",
+            "-frames:v", "1", "-y", str(path),
+        ], check=True)
+    opened = call("POST", "/creative/handoff", {
+        "source": "file", "path": str(first), "destination": "imagePro"})
+    ok("ImagePro 打开", opened.get("ok") is True, opened)
+    time.sleep(1)
+    placed = call("POST", "/image/edit", {
+        "action": "place", "path": str(first), "smart": True})
+    ok("智能对象置入", placed.get("ok") is True and placed.get("smart") is True, placed)
+    styled = call("POST", "/image/edit", {
+        "action": "layer", "op": "style",
+        "innerShadow": True, "colorOverlay": True, "bevel": True})
+    ok("图层效果开关", styled.get("ok") is True and styled.get("innerShadow") is True,
+       styled)
+    replaced = call("POST", "/image/edit", {
+        "action": "layer", "op": "smart", "mode": "replace", "path": str(second)})
+    ok("智能对象替换", replaced.get("ok") is True and replaced.get("smart") is True,
+       replaced)
+    from urllib.parse import quote
+    state = call("GET", f"/image/state?file={quote(str(first))}")
+    active = next((l for l in state.get("layers", [])
+                   if l.get("smartName") == "smart-green.png"), {})
+    ok("智能对象状态回读", active.get("smart") is True, active)
+
+
 def test_video_keyframes():
     if not shutil.which("ffmpeg"):
         print("（跳过关关键帧：未安装 ffmpeg）")
@@ -212,6 +247,7 @@ def main():
         test_dpp_events()
         test_docx_revisions()
         test_pdf_annotations()
+        test_image_smart_object()
         test_video_keyframes()
     finally:
         shutil.rmtree(TMP, ignore_errors=True)

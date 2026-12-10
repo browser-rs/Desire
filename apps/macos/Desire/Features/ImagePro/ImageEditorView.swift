@@ -1450,7 +1450,7 @@ struct ImageExportOptionsSheet: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             if format == "psd" {
-                Text(String(localized: "PSD: 8-bit RGB, layer names/visibility/opacity preserved; text and shapes are rasterized; adjustment layers are skipped and masks are baked into alpha."))
+                Text(String(localized: "PSD: 8-bit RGB, layer groups/masks, names/visibility/opacity preserved; text and shapes are rasterized; adjustment layers are skipped."))
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

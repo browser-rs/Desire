@@ -72,6 +72,9 @@ struct DocxParagraphEditorView: View {
                         ForEach(table.rows, id: \.index) { row in
                             ForEach(row.cells, id: \.column) { cell in
                                 tableCellRow(cell, table: table, row: row)
+                                    .contextMenu {
+                                        tableMenu(table: table, row: row, cell: cell)
+                                    }
                             }
                         }
                     }
@@ -153,6 +156,49 @@ struct DocxParagraphEditorView: View {
             }
         }
         .padding(.vertical, 2)
+    }
+
+    @ViewBuilder
+    private func tableMenu(table: DocxTableCore.Table,
+                           row: DocxTableCore.Row,
+                           cell: DocxTableCore.Cell) -> some View {
+        Button(String(localized: "Insert Row After")) {
+            applyTableOp(table, .insertRow(after: row.index))
+        }
+        Button(String(localized: "Insert Column After")) {
+            applyTableOp(table, .insertColumn(after: cell.column))
+        }
+        Button(String(localized: "Merge with Next Cell")) {
+            applyTableOp(table, .merge(row: row.index, column: cell.column, span: 2))
+        }
+        Button(String(localized: "Split Cell")) {
+            applyTableOp(table, .split(row: row.index, column: cell.column))
+        }
+        Divider()
+        Button(String(localized: "Delete Row"), role: .destructive) {
+            applyTableOp(table, .deleteRow(row.index))
+        }
+        Button(String(localized: "Delete Column"), role: .destructive) {
+            applyTableOp(table, .deleteColumn(cell.column))
+        }
+    }
+
+    private func applyTableOp(_ table: DocxTableCore.Table,
+                              _ operation: DocxTableEditCore.Operation) {
+        let fm = FileManager.default
+        let backup = fileURL.deletingPathExtension().appendingPathExtension("docx.bak")
+        try? fm.removeItem(at: backup)
+        try? fm.copyItem(at: fileURL, to: backup)
+        switch DocxTextPatcher.editTables(file: fileURL, tableIndex: table.index,
+                                           operations: [operation]) {
+        case .success(let applied):
+            if applied > 0 {
+                load()
+                errorText = String(localized: "Table updated. Paragraph indexes were reloaded.")
+            }
+        case .failure(let error):
+            errorText = error.localizedDescription
+        }
     }
 
     private func cellKey(_ table: DocxTableCore.Table,

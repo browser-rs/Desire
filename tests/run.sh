@@ -111,6 +111,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/PageProtocol/DPPActionUndoCore.swift
   apps/macos/Desire/Features/Agent/Purchases/PurchaseCore.swift
   apps/macos/Desire/Features/Agent/Purchases/DPPCheckoutContract.swift
+  apps/macos/Desire/Features/Agent/Outbound/OutboundCore.swift
   apps/macos/Desire/Features/Agent/PageEventPolicy.swift
   apps/macos/Desire/App/Log.swift
   apps/macos/Desire/App/HealthClock.swift
@@ -206,6 +207,8 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/SpreadsheetXLSXWriter.swift
   apps/macos/Desire/Features/Office/DocxParagraphCore.swift
   apps/macos/Desire/Features/Office/DocxTableCore.swift
+  apps/macos/Desire/Features/Office/DocxTableEditCore.swift
+  apps/macos/Desire/Features/Browsing/PDFFormBulkCore.swift
   apps/macos/Desire/Features/Office/PptxTextCore.swift
   apps/macos/Desire/Features/Office/PptxTableCore.swift
   apps/macos/Desire/Features/Agent/ArtifactPaths.swift
@@ -432,6 +435,7 @@ SOURCES=(
   apps/macos/Desire/Features/Tools/MarkdownHTMLCore.swift
   apps/macos/Desire/Features/Tools/MarkdownOutlineCore.swift
   apps/macos/Desire/App/UpdateRollbackCore.swift
+  apps/macos/Desire/App/UpdateRolloutCore.swift
   apps/macos/Desire/Features/Tools/BarcodeCore.swift
   apps/macos/Desire/Features/Tools/ASCIIInfoCore.swift
   apps/macos/Desire/Features/Tools/HTTPHeadersCore.swift
@@ -468,6 +472,7 @@ SOURCES=(
   apps/macos/Desire/Features/Tools/ToolboxPipelineCore.swift
   apps/macos/Desire/Features/VideoPro/TimelineCore.swift
   apps/macos/Desire/Features/VideoPro/MulticamCore.swift
+  apps/macos/Desire/Features/VideoPro/MulticamSyncCore.swift
   apps/macos/Desire/Features/VideoPro/VideoChromaCore.swift
   apps/macos/Desire/Features/VideoPro/SmartCutCore.swift
   apps/macos/Desire/Features/VideoPro/AutoReframeCore.swift

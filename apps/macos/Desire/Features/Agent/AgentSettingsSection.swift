@@ -258,6 +258,7 @@ struct AgentSettingsSection: View {
             MCPServersSection()
             DPPSettingsSection()
             PurchasesSettingsSection()
+            OutboundSettingsSection()
             CostBudgetSection()
             contextBudgetSection
             calibrationSection

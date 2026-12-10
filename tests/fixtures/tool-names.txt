@@ -173,6 +173,7 @@ openIncognitoTab
 openWebApp
 organizeFiles
 organizeWindows
+outboundHistory
 pageAction
 pageExtract
 pageProtocol
@@ -272,6 +273,7 @@ searchLibrary
 searchNotes
 searchPdf
 select
+sendEmail
 setChecked
 setImageWatermark
 setSearchEngine

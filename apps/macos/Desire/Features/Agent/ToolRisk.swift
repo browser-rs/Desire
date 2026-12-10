@@ -127,7 +127,7 @@ nonisolated enum ToolRisk: Int, Comparable {
         // Workspaces 查看（save/restore/delete 是写操作，走默认 sideEffect）
         "listWorkspaces",
         // Skills (read-only instruction loading)
-        "useSkill", "listSkills", "purchaseHistory",
+        "useSkill", "listSkills", "purchaseHistory", "outboundHistory",
         // 按需加载工具定义（v0.8.76 批 5）：只改下一请求的工具集，不改任何外部状态
         "useTools",
         // 浏览器取地址（v0.8.77 批 4）：隐藏解析器加载页面并列出正片，不下载、不改状态
@@ -177,6 +177,8 @@ nonisolated enum ToolRisk: Int, Comparable {
         // 日历事件删除（v0.7.20）：**不可逆**且无 Always-Allow 可接受——
         // 每次调用都必须让用户看见对象摘要再点头（确定性"删错比删不掉更糟"）。
         "deleteCalendarEvent",
+        // 出站发送（v0.9.12）：邮件永远需要显式确认，即使完全访问。
+        "sendEmail",
     ]
 
     /// A short, human-readable label for this tier, shown in the approval UI.

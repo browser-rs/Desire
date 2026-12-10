@@ -4558,7 +4558,10 @@ extension BrowserToolProvider {
             // 只读（textutil 无写回）→ 提示导出。
             guard let editPath = args["path"] as? String, !editPath.isEmpty else { return Self.fail("Missing path") }
             let edits = (args["edits"] as? [[String: Any]]) ?? []
-            guard !edits.isEmpty else { return Self.fail("Missing edits ([{cell: \"B3\", value: \"…\"}])") }
+            let tableOps = (args["tableOps"] as? [[String: Any]]) ?? []
+            guard !edits.isEmpty || !tableOps.isEmpty else {
+                return Self.fail("Missing edits ([{cell: \"B3\", value: \"…\"}]) or tableOps")
+            }
             switch AgentWorkspace.shared.resolve(editPath, write: true) {
             case .denied(let reason):
                 return reason
@@ -4569,6 +4572,53 @@ extension BrowserToolProvider {
                 // docx 段落纯文本编辑（v0.9.4 件 7-1）：edits = [{paragraph:N,value:""}]，
                 // 1-based 段落序号（含表格单元格）；保留首个 run 的格式，其余原样。
                 if ext == "docx" {
+                    if !tableOps.isEmpty {
+                        var tableIndex: Int?
+                        var operations: [DocxTableEditCore.Operation] = []
+                        for op in tableOps {
+                            guard let table = op["table"] as? Int, table > 0,
+                                  let name = (op["op"] as? String)?.lowercased() else {
+                                return Self.fail("tableOps need table (1-based) and op")
+                            }
+                            if let tableIndex, tableIndex != table - 1 {
+                                return Self.fail("One editDocument call can structure-edit one table; split calls by table.")
+                            }
+                            tableIndex = table - 1
+                            let row = max(1, (op["row"] as? Int) ?? 1) - 1
+                            let col = max(1, (op["col"] as? Int) ?? 1) - 1
+                            let span = max(2, (op["span"] as? Int) ?? 2)
+                            switch name {
+                            case "insertrow": operations.append(.insertRow(after: row))
+                            case "deleterow": operations.append(.deleteRow(row))
+                            case "insertcolumn": operations.append(.insertColumn(after: col))
+                            case "deletecolumn": operations.append(.deleteColumn(col))
+                            case "merge": operations.append(.merge(row: row, column: col, span: span))
+                            case "split": operations.append(.split(row: row, column: col))
+                            default:
+                                return Self.fail("Unknown tableOp '\(name)'; use insertRow|deleteRow|insertColumn|deleteColumn|merge|split")
+                            }
+                        }
+                        guard let tableIndex, !operations.isEmpty else {
+                            return Self.fail("tableOps need at least one operation")
+                        }
+                        let fm = FileManager.default
+                        let backup = fileURL.deletingPathExtension()
+                            .appendingPathExtension("docx.bak")
+                        try? fm.removeItem(at: backup)
+                        try? fm.copyItem(at: fileURL, to: backup)
+                        switch DocxTextPatcher.editTables(file: fileURL, tableIndex: tableIndex,
+                                                           operations: operations) {
+                        case .success(let applied):
+                            if let afterData = try? Data(contentsOf: fileURL) {
+                                AgentActionStore.shared.recordFileMutation(
+                                    tool: "editDocument", kind: .officeEdit,
+                                    path: fileURL.path, before: beforeData, after: afterData)
+                            }
+                            return "Applied \(applied) table structure op(s) → \(fileURL.path) · backup: .docx.bak"
+                        case .failure(let error):
+                            return Self.fail(error.localizedDescription)
+                        }
+                    }
                     let paragraphEdits = edits.compactMap { edit -> DocxTextPatcher.PartEdit? in
                         guard edit["table"] == nil,
                               let paragraph = edit["paragraph"] as? Int,

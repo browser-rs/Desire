@@ -1,3 +1,18 @@
+## [v0.9.12] - 2026-12-10
+### Added
+
+- **出站动作闭环（v0.9.12 ②/③/④）**：新增 `sendEmail`（危险级、Mail.app 默认账户、纯文本、工作区附件），发送前强制展示收件人/主题/正文预览/附件；完全访问档仍需确认，定时/后台回合直接拒绝。DPP `effects=outbound` 动作（send-message/submit/reply 等）增加同样的出站卡；`place-order` 仍走购买卡。新增本地出站账本/限频/收件人与域名黑名单、`outboundHistory`；桥新增 `GET /outbound`、`POST /outbound/policy|check|clear`，无直接发送端点。
+- **远程结构化审批（v0.9.12）**：`ApprovalPayload` 增加 outbound/purchase 字段；Desire Remote 展示金额/商户/收件人/正文预览；手机声明 `structuredApproval` 能力前不转发这两类审批，Mac 显示完整卡，防止盲批。
+- **Video 多机位自动同步（v0.9.12 ⑤-1）**：以第一机位为参考，读取前 60 秒音频 RMS 包络做 ±10s 互相关，置信度低于阈值不写；手动偏移优先，一次 commit/undo。桥新增 `POST /video/multicam/autosync`。
+- **PSD 组/蒙版（v0.9.12 ⑥-1）**：8-bit PSD 导出保留连续图层组（lsct）与图层蒙版（channel -2）；不连续组拍平并提示，调整层仍跳过；旧 0.9.11 扁平输出兼容。
+- **DOCX 表格结构（v0.9.12 ⑦-1）**：简单表支持插入/删除行、列与水平合并/拆分，同步 `w:tblGrid`；克隆行剥离 bookmark/comment id；嵌套/垂直合并/复杂表拒绝。UI 行菜单、`editDocument tableOps`、桥 `/documents/docx/table/edit` 共用核心，写前 `.bak`、写后 `unzip -t`。
+- **PDF 表单批量填充（v0.9.12 ⑦-2）**：JSON/CSV 导入、字段预检、原子应用/可选跳过错误；支持文本/勾选/单选/下拉，未知/只读/签名拒绝；导出当前值 JSON；保存仍是另存新文件，不 flatten/不签名。UI Forms 面板与桥 `POST /pdf/form/bulk`。
+- **灰度发布资产（v0.9.12 ⑧-1）**：release 上传可选 `rollout.json`（默认 100%），UpdateChecker 对 stable 自动检查做本地安装 ID 确定性分桶；手动 Check Now 绕过，beta 不受影响，缺失/非法/版本不符按 100%；下载/验签/回滚不变。
+
+### Changed
+
+- **可发现性（v0.9.12）**：设置搜索登记 Outbound；What's New 增加 0.9.12 四条；新增 65+ 条三语字符串；DPP/Office 文档补充出站与表格结构/批量表单；release workflow 上传 rollout.json。
+
 ## [v0.9.11] - 2026-12-10
 ### Added
 

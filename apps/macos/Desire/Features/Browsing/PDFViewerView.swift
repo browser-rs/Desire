@@ -34,6 +34,8 @@ struct PDFViewerView: View {
     @State private var unlockFailed = false
     /// 双页对开（v0.8.17 基础件 4）。
     @State private var isTwoUp = false
+    /// 表单批量填充提示（v0.9.12 ⑦-2）。
+    @State private var formBulkMessage: String?
 
     enum SidebarTab {
         case outline, thumbnails, annotations, forms
@@ -529,6 +531,18 @@ struct PDFViewerView: View {
         let fields = model.formFields()
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 8) {
+                    Button(String(localized: "Import Values…")) { importFormValues(model) }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(fields.isEmpty)
+                    Button(String(localized: "Export Values…")) { exportFormValues(model) }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(fields.isEmpty)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
                 if fields.isEmpty {
                     Text(String(localized: "No form fields in this PDF"))
                         .font(.system(size: 10.5))
@@ -586,6 +600,52 @@ struct PDFViewerView: View {
                 }
             }
             .padding(.vertical, 6)
+        }
+        .alert(String(localized: "PDF Form Values"), isPresented: Binding(
+            get: { formBulkMessage != nil },
+            set: { if !$0 { formBulkMessage = nil } })) {
+            Button(String(localized: "OK"), role: .cancel) { formBulkMessage = nil }
+        } message: {
+            Text(formBulkMessage ?? "")
+        }
+    }
+
+    private func importFormValues(_ model: PDFWorkbenchModel) {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json, .commaSeparatedText, .plainText]
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url,
+              let raw = try? String(contentsOf: url, encoding: .utf8) else { return }
+        do {
+            let values: [String: String]
+            if url.pathExtension.lowercased() == "csv" {
+                values = try PDFFormBulkCore.parseCSV(raw)
+            } else {
+                values = try PDFFormBulkCore.parseJSON(raw)
+            }
+            let plan = PDFFormBulkCore.plan(values: values, fields: model.bulkFields())
+            guard plan.isValid else {
+                formBulkMessage = plan.errors.joined(separator: "\n")
+                return
+            }
+            let applied = model.applyBulk(plan)
+            formBulkMessage = String(localized: "Filled \(applied) field(s). Save to write the PDF.")
+        } catch {
+            formBulkMessage = error.localizedDescription
+        }
+    }
+
+    private func exportFormValues(_ model: PDFWorkbenchModel) {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = "pdf-form-values.json"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try PDFFormBulkCore.exportJSON(model.formValues()).write(
+                to: url, atomically: true, encoding: .utf8)
+            formBulkMessage = String(localized: "Exported to \(url.path)")
+        } catch {
+            formBulkMessage = error.localizedDescription
         }
     }
 

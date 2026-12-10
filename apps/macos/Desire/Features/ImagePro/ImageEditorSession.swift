@@ -1047,6 +1047,12 @@ final class ImageEditorSession: ObservableObject {
                 if result.downgradedTo8Bit {
                     note += " · " + String(localized: "8-bit output")
                 }
+                if result.groups > 0 {
+                    note += " · " + String(localized: "\(result.groups) group(s)")
+                }
+                if result.flattenedGroups > 0 {
+                    note += " · " + String(localized: "\(result.flattenedGroups) non-contiguous group(s) flattened")
+                }
                 flash(note)
                 return true
             } catch {

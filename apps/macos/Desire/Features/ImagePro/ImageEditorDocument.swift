@@ -782,6 +782,11 @@ final class ImageEditorDocument: ObservableObject {
     /// PSD 导出用：把单层按画布渲染成 8-bit RGBA 图像。渲染副本把
     /// opacity 置 1、可见置 true、blend 置 normal——PSD 记录里另存这些
     /// 元数据，避免重复应用；调整层无内容像素，由调用方跳过。
+    /// PSD 导出用：图层蒙版（灰度）；不存在返回 nil。反相由 writer 处理。
+    func psdMask(for layer: ImageEditorLayer) -> CGImage? {
+        masks[layer.id]
+    }
+
     func renderedLayerForPSD(_ layer: ImageEditorLayer) -> CGImage? {
         guard !layer.isAdjustment, bitmaps[layer.id] != nil else { return nil }
         var copy = layer

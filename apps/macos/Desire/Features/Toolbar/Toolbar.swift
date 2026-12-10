@@ -163,6 +163,7 @@ struct Toolbar: View {
     @State private var showPasswords = false
     @State private var showMoreMenu = false
     @State private var showSecurityInfo = false
+    @State private var showOutboundInfo = false
     @State private var showExtensionsPanel = false
     @State private var showWebAppInstall = false
     @State private var showWebApps = false
@@ -416,6 +417,36 @@ struct Toolbar: View {
                     .imageScale(.small)
                     .help(String(localized: "Checkout page — orders require your confirmation. Amount and merchant come from the page's declared order summary; this is not a security certification."))
                     .accessibilityLabel(Text("Checkout page"))
+            }
+            let outboundActions = (tab.browser.effectiveProtocol?.actions ?? []).filter {
+                ($0.effects ?? "").lowercased() == "outbound" && $0.name != "place-order"
+            }
+            if !outboundActions.isEmpty {
+                Button { showOutboundInfo.toggle() } label: {
+                    Image(systemName: "paperplane.fill")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .imageScale(.small)
+                }
+                .buttonStyle(.plain)
+                .help(String(localized: "This page declares outbound actions — sending requires confirmation; this is not a security certification."))
+                .accessibilityLabel(Text("Outbound actions"))
+                .popover(isPresented: $showOutboundInfo, arrowEdge: .bottom) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(String(localized: "Outbound actions"))
+                            .font(.system(size: 12, weight: .semibold))
+                        Text(String(localized: "This page can send messages, submit forms or publish. Desire asks before every send."))
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        ForEach(outboundActions.map(\.name), id: \.self) { name in
+                            Text("• " + name)
+                                .font(.system(size: 10.5, design: .monospaced))
+                        }
+                    }
+                    .padding(12)
+                    .frame(width: 260, alignment: .leading)
+                }
             }
             Button {
                 showSecurityInfo.toggle()

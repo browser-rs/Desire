@@ -95,10 +95,21 @@ final class RemoteControlStore: ObservableObject {
     /// 手机关掉 = 两端照常各自呈现（旧行为）。连通判定含 connecting——
     /// 弹审批的瞬间恰在重连时按"在线"处理（宁可 Mac 不弹，不要两头弹）。
     @Published var approvalForwardingEnabled = true
+    /// 手机是否声明支持结构化审批（v0.9.12）：旧客户端不声明 → outbound/
+    /// purchase 不让手机盲批，Mac 显示完整卡。
+    @Published private(set) var remoteStructuredApprovals = false
 
     var isRemoteAttached: Bool {
-        approvalForwardingEnabled &&
-        (connection == .online || connection == .connecting)
+        guard approvalForwardingEnabled,
+              connection == .online || connection == .connecting else { return false }
+        // 结构化出站/购买审批必须展示收件人/金额；旧 iOS 载荷只有 summary。
+        // 在 iOS 能力协商落地前，宁可让 Mac 面板显示完整卡，也绝不让手机盲批。
+        if let pending = remoteSession?.pendingApproval,
+           pending.purchase != nil || pending.outbound != nil,
+           !remoteStructuredApprovals {
+            return false
+        }
+        return true
     }
     @Published private(set) var activePairing: ActivePairing?
     @Published private(set) var pairedDevices: [SyncAPIClient.RemotePairedDevice] = []
@@ -688,6 +699,9 @@ final class RemoteControlStore: ObservableObject {
                   let level = AgentSessionStore.AccessLevel(rawValue: raw),
                   let target = remoteSession else { return }
             target.accessLevel = level
+            pushSnapshot(force: true)
+        case "clientCapabilities":
+            remoteStructuredApprovals = inner.structuredApproval == true
             pushSnapshot(force: true)
         case "capabilities":
             // 只读回包：Agent 能用的工具（含风险分级）+ 技能库。
@@ -1776,6 +1790,27 @@ final class RemoteControlStore: ObservableObject {
             var summary: String
             /// dangerous 档不提供"始终允许"
             var dangerous: Bool
+            /// 结构化出站/购买（v0.9.12）；旧客户端忽略。
+            var outbound: OutboundPayload? = nil
+            var purchase: PurchasePayload? = nil
+        }
+
+        struct OutboundPayload: Codable {
+            var channel: String
+            var recipients: [String]
+            var subject: String?
+            var bodyPreview: String?
+            var attachmentNames: [String]
+            var host: String?
+            var actionName: String?
+        }
+
+        struct PurchasePayload: Codable {
+            var merchant: String
+            var amount: String?
+            var currency: String?
+            var orderID: String?
+            var host: String
         }
 
         struct QuestionPayload: Codable {
@@ -2023,12 +2058,32 @@ final class RemoteControlStore: ObservableObject {
         case .sideEffect: risk = "sideEffect"
         case .dangerous: risk = "dangerous"
         }
+        let outbound = approval.outbound.map {
+            RemoteSnapshotFrame.OutboundPayload(
+                channel: $0.channel.rawValue,
+                recipients: $0.recipients,
+                subject: $0.subject,
+                bodyPreview: $0.bodyPreview.map { String($0.prefix(600)) },
+                attachmentNames: $0.attachmentNames,
+                host: $0.host,
+                actionName: $0.actionName)
+        }
+        let purchase = approval.purchase.map {
+            RemoteSnapshotFrame.PurchasePayload(
+                merchant: $0.merchant,
+                amount: $0.amount.map { "\($0)" },
+                currency: $0.currency,
+                orderID: $0.orderID,
+                host: $0.host)
+        }
         return RemoteSnapshotFrame.ApprovalPayload(
             id: approval.id.uuidString,
             tool: approval.toolCall.function.name,
             risk: risk,
             summary: String(approval.argumentsSummary.prefix(240)),
-            dangerous: approval.risk == .dangerous)
+            dangerous: approval.risk == .dangerous,
+            outbound: outbound,
+            purchase: purchase)
     }
 
     /// Agent 反问（`UserPromptCenter` 是全局单例，不挂 session）→ 载荷。
@@ -3175,6 +3230,8 @@ nonisolated struct RemoteInnerFrame: Codable {
     var action: String?
     /// 布尔开关负载（setFullAccess 用）
     var flag: Bool?
+    /// 手机结构化审批能力（clientCapabilities，v0.9.12）
+    var structuredApproval: Bool?
     /// 模型 id（setModel 用）
     var model: String?
     /// 服务档案 id（setModel 用，切换服务；nil = 只改当前档案的模型）

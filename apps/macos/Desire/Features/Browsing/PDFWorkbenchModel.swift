@@ -204,6 +204,70 @@ final class PDFWorkbenchModel: ObservableObject {
         }
     }
 
+    /// 批量填充的字段元数据（v0.9.12 ⑦-2）：radio/checkbox 附状态名。
+    func bulkFields() -> [PDFFormBulkCore.Field] {
+        let fields = formFields()
+        return fields.map { field in
+            let states = fields.filter {
+                $0.name == field.name && ($0.kind == .radio || $0.kind == .checkbox)
+            }.compactMap { $0.annotation.buttonWidgetStateString }.filter { !$0.isEmpty }
+            return PDFFormBulkCore.Field(
+                name: field.name, kind: field.kind.rawValue,
+                options: field.options, readOnly: field.isReadOnly,
+                states: Array(Set(states)).sorted())
+        }
+    }
+
+    /// 应用批量 plan；调用方先检查 `isValid`（或显式跳过错误）。
+    @discardableResult
+    func applyBulk(_ plan: PDFFormBulkCore.Plan,
+                   skipErrors: Bool = false) -> Int {
+        guard plan.isValid || skipErrors else { return 0 }
+        let fields = formFields()
+        var applied = 0
+        for assignment in plan.assignments {
+            let matches = fields.filter { $0.name == assignment.name }
+            guard !matches.isEmpty else { continue }
+            for field in matches {
+                switch field.kind {
+                case .text:
+                    setFormValue(field.annotation, value: assignment.value)
+                    applied += 1
+                case .choice:
+                    if field.options.isEmpty || field.options.contains(assignment.value) {
+                        setFormChoice(field.annotation, value: assignment.value)
+                        applied += 1
+                    }
+                case .checkbox:
+                    if let checked = assignment.checked {
+                        setFormButton(field.annotation, on: checked)
+                        applied += 1
+                    }
+                case .radio:
+                    if let checked = assignment.checked {
+                        setFormButton(field.annotation, on: checked)
+                        applied += 1
+                    } else if field.annotation.buttonWidgetStateString == assignment.value {
+                        setFormButton(field.annotation, on: true)
+                        applied += 1
+                    }
+                case .signature, .button:
+                    break
+                }
+            }
+        }
+        return applied
+    }
+
+    /// 导出当前可编辑字段的值（JSON/CSV 由 UI/桥决定格式）。
+    func formValues() -> [String: String] {
+        var out: [String: String] = [:]
+        for field in formFields() where !field.isReadOnly {
+            out[field.name] = field.value
+        }
+        return out
+    }
+
     /// 写文本字段值（TextField 每次变更调用）：只标脏、不重算批注数
     ///（v0.8.21：表单编辑不改批注数量，totalAnnotations 每键全页扫描是浪费）。
     func setFormValue(_ annotation: PDFAnnotation, value: String) {

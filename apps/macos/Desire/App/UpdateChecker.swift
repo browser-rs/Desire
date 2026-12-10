@@ -40,6 +40,9 @@ final class UpdateChecker: NSObject, ObservableObject {
     @Published private(set) var lastCheckResult: CheckResult?
     /// 更新渠道（v0.9.9 件 R1）：stable 只看正式版，beta 可看预发布。
     @Published private(set) var channel: UpdateChannel = .stable
+    /// 灰度发布（v0.9.12 ⑧-1）：本次检查读到的百分比与本地分桶。
+    @Published private(set) var rolloutPercent = 100
+    @Published private(set) var rolloutBucket = 0
     /// 最近一次检查所用渠道；`betaAvailable` 与桥回显用它。
     @Published private(set) var lastCheckChannel: UpdateChannel?
 
@@ -630,6 +633,10 @@ final class UpdateChecker: NSObject, ObservableObject {
             "channel": channel.rawValue,
             "lastCheckChannel": (lastCheckChannel ?? channel).rawValue,
             "betaAvailable": (lastCheckChannel == .beta && hasUpdate),
+            "rolloutPercent": rolloutPercent,
+            "rolloutBucket": rolloutBucket,
+            "rolloutEligible": UpdateRolloutCore.eligible(bucket: rolloutBucket,
+                                                           percent: rolloutPercent),
         ]
         if let latestTag { state["latestTag"] = latestTag }
         switch lastCheckResult {
@@ -765,7 +772,7 @@ final class UpdateChecker: NSObject, ObservableObject {
         checkGeneration += 1
         let generation = checkGeneration
         checkTask = Task { [weak self] in
-            await self?.check(generation: generation)
+            await self?.check(generation: generation, force: force)
             await MainActor.run { [weak self] in
                 guard let self, self.checkGeneration == generation else { return }
                 self.checkTask = nil
@@ -775,7 +782,7 @@ final class UpdateChecker: NSObject, ObservableObject {
 
     var isChecking: Bool { checkTask != nil }
 
-    private func check(generation: Int? = nil) async {
+    private func check(generation: Int? = nil, force: Bool = false) async {
         if let generation, generation != checkGeneration { return }
         let channel = self.channel
         lastCheckChannel = channel
@@ -806,6 +813,24 @@ final class UpdateChecker: NSObject, ObservableObject {
             Self.log.info("update check: \(tag, privacy: .public) not newer than \(installed, privacy: .public) (channel=\(channel.rawValue, privacy: .public))")
             lastCheckResult = .upToDate
             return
+        }
+
+        // 灰度发布（v0.9.12）：stable 自动检查按 release 的 rollout.json 分桶；
+        // 手动 Check Now 绕过。缺失/非法/版本不符 = 100%，绝不阻塞更新。
+        if channel == .stable, !force {
+            let percent = await Self.rolloutPercent(assets: release.assets, tag: tag)
+            rolloutPercent = percent
+            rolloutBucket = UpdateRolloutCore.bucket(
+                installID: UpdateRolloutCore.installID(), tag: tag)
+            if !UpdateRolloutCore.eligible(bucket: rolloutBucket, percent: percent) {
+                Self.log.info("update check: deferred by rollout bucket=\(self.rolloutBucket) percent=\(percent) tag=\(tag, privacy: .public)")
+                lastCheckResult = .upToDate
+                return
+            }
+        } else {
+            rolloutPercent = 100
+            rolloutBucket = UpdateRolloutCore.bucket(
+                installID: UpdateRolloutCore.installID(), tag: tag)
         }
 
         // 预计下载大小（v0.8.94）：差量优先、没有差量就是全量包——横幅在点
@@ -839,6 +864,20 @@ final class UpdateChecker: NSObject, ObservableObject {
         let tag: String
         let htmlURL: URL?
         let assets: [UpdateAsset]
+    }
+
+    /// 拉 release 的可选 rollout.json；任何失败返回 100。
+    private static func rolloutPercent(assets: [UpdateAsset], tag: String) async -> Int {
+        guard let asset = assets.first(where: { $0.name == UpdateRolloutCore.assetName }),
+              asset.url.hasPrefix("https://"),
+              let url = URL(string: asset.url) else { return 100 }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 5
+        request.setValue("Desire-update-rollout", forHTTPHeaderField: "User-Agent")
+        guard let (data, response) = try? await ProxyEnvironment.session.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              data.count <= 4096 else { return 100 }
+        return UpdateRolloutCore.percent(from: data, tag: tag)
     }
 
     private static func latestRelease(channel: UpdateChannel) async -> ReleaseInfo? {

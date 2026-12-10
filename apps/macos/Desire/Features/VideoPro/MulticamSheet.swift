@@ -12,6 +12,9 @@ struct MulticamSheet: View {
     @State private var thumbs: [UUID: CGImage] = [:]
     @State private var offsetDrafts: [UUID: String] = [:]
     @State private var confirmBuild = false
+    @State private var confirmReplaceOffsets = false
+    @State private var autoSyncBusy = false
+    @State private var autoSyncNote: String?
     @State private var message: String?
 
     private var group: MulticamCore.Group? { store.multicamGroup }
@@ -63,6 +66,51 @@ struct MulticamSheet: View {
             Button(String(localized: "Cancel"), role: .cancel) {}
         } message: {
             Text("The first video track will be replaced by the angle cuts. This is one undo step.")
+        }
+        .confirmationDialog(String(localized: "Replace existing sync offsets?"),
+                            isPresented: $confirmReplaceOffsets) {
+            Button(String(localized: "Auto Sync and Replace"), role: .destructive) {
+                let group = store.multicamGroup
+                if let group { runAutoSync(group) }
+            }
+            Button(String(localized: "Cancel"), role: .cancel) {}
+        } message: {
+            Text("One or more angles already have manual offsets. Auto Sync can overwrite them.")
+        }
+    }
+
+    private func startAutoSync(_ group: MulticamCore.Group) {
+        if group.angles.contains(where: { abs($0.syncOffset) > 0.001 }) {
+            confirmReplaceOffsets = true
+        } else {
+            runAutoSync(group)
+        }
+    }
+
+    private func runAutoSync(_ group: MulticamCore.Group) {
+        guard !autoSyncBusy else { return }
+        autoSyncBusy = true
+        autoSyncNote = String(localized: "Analyzing the first 60 seconds of each angle…")
+        Task { @MainActor in
+            let outcomes = await MulticamAudioSync.offsets(for: group.angles)
+            defer { autoSyncBusy = false }
+            var offsets: [UUID: Double] = [:]
+            for outcome in outcomes {
+                if let offset = outcome.offset { offsets[outcome.angleID] = offset }
+            }
+            if !offsets.isEmpty {
+                _ = store.setMulticamOffsets(offsets)
+            }
+            let synced = outcomes.filter { $0.offset != nil }.count
+            let failed = outcomes.count - synced
+            autoSyncNote = failed == 0
+                ? String(localized: "Auto synced \(synced) angle(s).")
+                : String(localized: "Auto synced \(synced) angle(s); \(failed) kept manual/unsynced.")
+            if failed > 0 {
+                let reasons = outcomes.filter { $0.offset == nil }
+                    .compactMap(\.reason).prefix(2).joined(separator: " · ")
+                autoSyncNote = (autoSyncNote ?? "") + " " + reasons
+            }
         }
     }
 
@@ -140,6 +188,12 @@ struct MulticamSheet: View {
                     .font(.system(size: 10, design: .monospaced))
                     .foregroundStyle(.secondary)
                 Spacer()
+                Button(String(localized: "Auto Sync")) {
+                    startAutoSync(group)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(autoSyncBusy || group.angles.count < 2)
                 Button(String(localized: "Clear Multicam")) {
                     store.clearMulticam()
                     selection = []
@@ -152,6 +206,11 @@ struct MulticamSheet: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
+            }
+            if let autoSyncNote {
+                Text(autoSyncNote)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
@@ -223,7 +282,7 @@ struct MulticamSheet: View {
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                     }
-                    Text(String(localized: "Offsets are manual; auto audio sync is not included in this version."))
+                    Text(String(localized: "Auto Sync estimates a constant offset from the first 60 seconds; it is not sample-accurate."))
                         .font(.system(size: 9.5))
                         .foregroundStyle(.tertiary)
                 }

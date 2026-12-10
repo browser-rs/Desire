@@ -3528,6 +3528,21 @@ class AgentSessionStore: ObservableObject {
                     continue
                 }
 
+                // sendEmail dryRun 是纯预览：没有副作用，不弹审批、不记账。
+                if tc.function.name == "sendEmail",
+                   toolArguments(tc)["dryRun"] as? Bool == true {
+                    let startedAt = Date()
+                    let result = await executeWithReadonlyRetry(
+                        tc, in: activeWebView ?? WKWebView())
+                    guard isCurrentTurn(turnID), !isCancelled, !Task.isCancelled else { return }
+                    messages.append(makeToolMessage(
+                        result: result, callID: tc.id, toolName: tc.function.name,
+                        durationMs: Date().timeIntervalSince(startedAt) * 1000,
+                        subUsage: AgentUsage()))
+                    checkpointSave()
+                    continue
+                }
+
                 let risk = effectiveRisk(for: tc)
 
                 // 消费授权（v0.9.11 ③-1）：place-order 在审批前读一次页面声明的
@@ -3569,17 +3584,53 @@ class AgentSessionStore: ObservableObject {
                         purchaseIntent = nil
                     }
                 }
+                // 出站授权（v0.9.12 ②-1）：sendEmail 在审批前构建收件人/正文
+                // 预览并过限频/黑名单；后台回合直接拒绝。
+                var outboundRequest: OutboundCore.Request?
+                let candidate = tc.function.name == "sendEmail"
+                    ? outboundRequestForEmail(tc)
+                    : outboundRequestForDPP(tc)
+                if let request = candidate {
+                    let decision = OutboundCore.decide(
+                        request,
+                        policy: OutboundStore.shared.policy,
+                        records: OutboundStore.shared.records,
+                        origin: currentTurnOrigin == .user ? .user : .background)
+                    switch decision {
+                    case .deny(let reason):
+                        OutboundStore.shared.record(request, status: .blocked,
+                                                     errorCode: reason)
+                        messages.append(AgentMessage(
+                            role: .tool,
+                            content: "[Outbound blocked: \(reason)]",
+                            toolCallId: tc.id,
+                            toolName: tc.function.name))
+                        checkpointSave()
+                        continue
+                    case .requireApproval(let reasons):
+                        outboundRequest = request
+                        outboundNotesForApproval = reasons
+                    case .notApplicable:
+                        outboundRequest = nil
+                    }
+                }
                 pendingPurchaseForApproval = purchaseIntent
+                pendingOutboundForApproval = outboundRequest
                 let decision = await gate(toolCall: tc, risk: risk,
-                                           forceApproval: purchaseIntent != nil)
+                                           forceApproval: purchaseIntent != nil || outboundRequest != nil)
                 pendingPurchaseForApproval = nil
+                pendingOutboundForApproval = nil
                 purchaseNotesForApproval = []
+                outboundNotesForApproval = []
                 switch decision {
                 case .denied:
                     if let purchaseIntent {
                         PurchaseStore.shared.record(
                             intent: purchaseIntent, status: .denied,
                             conversationID: conversationId)
+                    }
+                    if let outboundRequest {
+                        OutboundStore.shared.record(outboundRequest, status: .denied)
                     }
                     // Tell the model the user declined, so it can adapt. 钩子
                     // 否决时带理由（模型知道规则内容才不会再撞）。
@@ -3619,6 +3670,17 @@ class AgentSessionStore: ObservableObject {
                         intent: purchaseIntent,
                         status: result.hasPrefix("Error:") ? .failed : .completed,
                         conversationID: conversationId)
+                }
+                if let outboundRequest {
+                    let status: OutboundCore.Status
+                    if result.hasPrefix("Error:") {
+                        status = result.lowercased().contains("outcome unknown") ? .unknown : .failed
+                    } else {
+                        status = .sent
+                    }
+                    OutboundStore.shared.record(
+                        outboundRequest, status: status,
+                        errorCode: result.hasPrefix("Error:") ? String(result.prefix(240)) : nil)
                 }
                 // 子代理刚跑完 → 认领它的用量（记在这条工具消息上，成本才算得全）。
                 // 并行 crew 时同期兄弟的用量会合并到先来的一条上：对话/回合总额是对的，
@@ -4774,6 +4836,8 @@ class AgentSessionStore: ObservableObject {
     /// requestApproval 读取后由 gate 清空。非购买动作保持 nil。
     private var pendingPurchaseForApproval: PurchaseCore.Intent?
     private var purchaseNotesForApproval: [String] = []
+    private var pendingOutboundForApproval: OutboundCore.Request?
+    private var outboundNotesForApproval: [String] = []
 
     func dppActionHost(for callID: String) -> String? {
         dppActionHostByCall.removeValue(forKey: callID)
@@ -4786,8 +4850,62 @@ class AgentSessionStore: ObservableObject {
 
     /// pageAction 的动作名（args.name）。
     private func dppActionName(for toolCall: AgentToolCall) -> String? {
-        (try? JSONSerialization.jsonObject(with: Data(toolCall.function.arguments.utf8)) as? [String: Any])
-            .flatMap { $0["name"] as? String }
+        toolArguments(toolCall)["name"] as? String
+    }
+
+    private func toolArguments(_ toolCall: AgentToolCall) -> [String: Any] {
+        (try? JSONSerialization.jsonObject(
+            with: Data(toolCall.function.arguments.utf8)) as? [String: Any]) ?? [:]
+    }
+
+    /// pageAction 的 DPP 出站预览：只认页面声明的 effects=outbound，
+    /// place-order 交给购买卡，避免双卡。
+    private func outboundRequestForDPP(_ toolCall: AgentToolCall) -> OutboundCore.Request? {
+        guard toolCall.function.name == "pageAction",
+              let actionName = dppActionName(for: toolCall),
+              actionName != "place-order",
+              let tab = toolProvider.surface?.tabManager?.selectedTab,
+              let proto = tab.browser.effectiveProtocol,
+              let action = proto.actions.first(where: { $0.name == actionName }),
+              (action.effects ?? "").lowercased() == "outbound" else { return nil }
+        let args = (toolArguments(toolCall)["args"] as? [String: Any]) ?? [:]
+        let host = tab.browser.webView.url?.host ?? ""
+        let pageURL = tab.browser.webView.url?.absoluteString ?? ""
+        return OutboundCore.dppRequest(
+            actionName: actionName, host: host, pageURL: pageURL,
+            effects: action.effects, args: args)
+    }
+
+    /// sendEmail 的审批预览（不验证附件；工具执行时再走 ComposeEmailCore）。
+    private func outboundRequestForEmail(_ toolCall: AgentToolCall) -> OutboundCore.Request? {
+        guard toolCall.function.name == "sendEmail" else { return nil }
+        let args = toolArguments(toolCall)
+        let to = (args["to"] as? String) ?? ""
+        let cc = (args["cc"] as? String) ?? ""
+        let bcc = (args["bcc"] as? String) ?? ""
+        let all = [to, cc, bcc].filter { !$0.isEmpty }.joined(separator: ",")
+        let recipients = (try? ComposeEmailCore.parseAddresses(all)) ?? []
+        let subject = (args["subject"] as? String) ?? ""
+        let body = (args["body"] as? String) ?? ""
+        var attachments: [String] = []
+        if let list = args["attachments"] as? [String] {
+            attachments = list
+        } else if let raw = args["attachments"] as? String, !raw.isEmpty {
+            attachments = raw.split(separator: ",").map(String.init)
+        }
+        let names = attachments.map { URL(fileURLWithPath: $0).lastPathComponent }
+        return OutboundCore.Request(
+            channel: .email,
+            recipients: recipients,
+            subject: subject,
+            bodyPreview: String(body.prefix(2000)),
+            attachmentNames: names,
+            host: nil,
+            actionName: "sendEmail",
+            pageURL: nil,
+            contentHash: OutboundCore.contentHash(
+                recipients: recipients, subject: subject, body: body,
+                actionName: "sendEmail", host: nil))
     }
 
     /// 动作是否含 mcp 步骤（宿主侧能力请求——不参与逐动作放行）。
@@ -5144,6 +5262,8 @@ class AgentSessionStore: ObservableObject {
                 batchArgumentKeys: estimate.keys,
                 purchase: pendingPurchaseForApproval,
                 purchaseNotes: purchaseNotesForApproval,
+                outbound: pendingOutboundForApproval,
+                outboundNotes: outboundNotesForApproval,
                 continuation: continuation
             )
             pendingApproval = approval
@@ -5156,7 +5276,9 @@ class AgentSessionStore: ObservableObject {
                 summary: summary,
                 siteHost: approval.siteHost,
                 purchase: approval.purchase,
-                purchaseNotes: approval.purchaseNotes)
+                purchaseNotes: approval.purchaseNotes,
+                outbound: approval.outbound,
+                outboundNotes: approval.outboundNotes)
             saveCurrentConversation()
             BridgeEventBus.shared.publish("approvalPending", [
                 "tool": toolCall.function.name,
@@ -5458,6 +5580,8 @@ final class PendingToolApproval: Identifiable {
     /// 购买审批的页面声明摘要（v0.9.11 ③-1）；nil = 非购买动作。
     let purchase: PurchaseCore.Intent?
     let purchaseNotes: [String]
+    let outbound: OutboundCore.Request?
+    let outboundNotes: [String]
     private var continuation: CheckedContinuation<ApprovalOutcome, Never>?
 
     init(toolCall: AgentToolCall, risk: ToolRisk, argumentsSummary: String,
@@ -5466,6 +5590,8 @@ final class PendingToolApproval: Identifiable {
          batchArgumentKeys: [String] = [],
          purchase: PurchaseCore.Intent? = nil,
          purchaseNotes: [String] = [],
+         outbound: OutboundCore.Request? = nil,
+         outboundNotes: [String] = [],
          continuation: CheckedContinuation<ApprovalOutcome, Never>) {
         self.toolCall = toolCall
         self.risk = risk
@@ -5475,6 +5601,8 @@ final class PendingToolApproval: Identifiable {
         self.batchArgumentKeys = batchArgumentKeys
         self.purchase = purchase
         self.purchaseNotes = purchaseNotes
+        self.outbound = outbound
+        self.outboundNotes = outboundNotes
         self.continuation = continuation
     }
 

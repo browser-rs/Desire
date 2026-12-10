@@ -32,8 +32,23 @@ struct ToolApprovalBar: View {
     /// 购买审批摘要（v0.9.11）：金额/商户/币种来自页面声明的 orderSummary。
     var purchase: PurchaseCore.Intent? = nil
     var purchaseNotes: [String] = []
+    /// 出站审批摘要（v0.9.12）：邮件/DPP send-message/submit/reply。
+    var outbound: OutboundCore.Request? = nil
+    var outboundNotes: [String] = []
 
     private var isPurchase: Bool { purchase != nil }
+    private var isOutbound: Bool { outbound != nil }
+    private var isRestrictedSend: Bool { isPurchase || isOutbound }
+
+    private var actionTitle: String {
+        if isPurchase { return String(localized: "Place Order") }
+        if let outbound {
+            return outbound.channel == .email
+                ? String(localized: "Send Email")
+                : String(localized: "Allow Send")
+        }
+        return "Allow Once"
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -58,6 +73,9 @@ struct ToolApprovalBar: View {
                 if let purchase {
                     purchaseCard(purchase)
                 }
+                if let outbound {
+                    outboundCard(outbound)
+                }
                 if let mcpServer = MCPToolRiskRegistry.serverName(
                     for: approval.toolCall.function.name) {
                     HStack(spacing: 4) {
@@ -74,15 +92,14 @@ struct ToolApprovalBar: View {
                         .foregroundStyle(.secondary)
                 }
                 // 批量放行预览（v0.8.81 批 3）：批之前先看到会放行几条/什么形状。
-                if onAllowRestOfTurn != nil, approval.risk != .dangerous, !isPurchase {
+                if onAllowRestOfTurn != nil, approval.risk != .dangerous, !isRestrictedSend {
                     batchPreview
                 }
                 HStack(spacing: 8) {
-                    Button(isPurchase ? String(localized: "Place Order") : "Allow Once",
-                           action: onAllowOnce)
+                    Button(actionTitle, action: onAllowOnce)
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
-                    if !isPurchase {
+                    if !isRestrictedSend {
                         Button("Always Allow", action: onAlwaysAllow)
                             .buttonStyle(.bordered)
                             .controlSize(.small)
@@ -105,7 +122,7 @@ struct ToolApprovalBar: View {
                             .buttonStyle(.bordered)
                             .controlSize(.small)
                     }
-                    Button(isPurchase ? String(localized: "Cancel") : "Deny",
+                    Button(isRestrictedSend ? String(localized: "Cancel") : "Deny",
                            role: .destructive, action: onDeny)
                         .buttonStyle(.bordered)
                         .controlSize(.small)
@@ -130,7 +147,7 @@ struct ToolApprovalBar: View {
                 // 站点维度的语义说明：授权/拒绝都只作用于「本工具 × 该站点」，
                 // 与 Always Allow（按工具名全局生效）是不同层。DPP 动作更细一层
                 // （站点 × 动作名）。
-                if !isPurchase, onAlwaysAllowOnSite != nil, let siteHost, !siteHost.isEmpty {
+                if !isRestrictedSend, onAlwaysAllowOnSite != nil, let siteHost, !siteHost.isEmpty {
                     Text("Site scope: these decisions apply only to \(approval.toolCall.function.name) on \(siteHost), not to other sites or tools. Revocable under Agent settings / the bridge.")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
@@ -183,6 +200,67 @@ struct ToolApprovalBar: View {
                     .foregroundStyle(.secondary)
             }
             Text(String(localized: "Amount and merchant come from this page's declared order summary — verify them on the page before approving."))
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+        }
+        .padding(8)
+        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 6))
+    }
+
+    // MARK: - Outbound card
+
+    /// 出站卡：收件人/主题/正文预览；正文不写账本。
+    private func outboundCard(_ request: OutboundCore.Request) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 6) {
+                Image(systemName: request.channel == .email ? "paperplane.fill" : "arrow.up.right.square")
+                    .font(.system(size: 10))
+                Text(String(localized: "Outbound action"))
+                    .font(.system(size: 11, weight: .semibold))
+                Spacer(minLength: 0)
+                if let host = request.host, !host.isEmpty {
+                    Text(host)
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            if request.recipients.isEmpty {
+                Text(String(localized: "Recipient not declared"))
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            } else {
+                Text(String(localized: "To: \(request.recipients.prefix(5).joined(separator: ", "))"))
+                    .font(.caption)
+                    .lineLimit(2)
+                if request.recipients.count > 5 {
+                    Text(String(localized: "+\(request.recipients.count - 5) more recipient(s)"))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            if let subject = request.subject, !subject.isEmpty {
+                Text(String(localized: "Subject: \(subject)"))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            if let body = request.bodyPreview, !body.isEmpty {
+                Text(body)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(4)
+            }
+            if !request.attachmentNames.isEmpty {
+                Text(String(localized: "Attachments: \(request.attachmentNames.prefix(4).joined(separator: ", "))"))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(Array(outboundNotes.prefix(3)), id: \.self) { note in
+                Text("• " + note)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            Text(String(localized: "Desire asks before every outbound action; nothing is sent automatically."))
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
         }

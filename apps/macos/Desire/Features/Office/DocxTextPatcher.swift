@@ -221,3 +221,77 @@ nonisolated enum DocxTextPatcher {
         return String(data: result.stdout, encoding: .utf8)
     }
 }
+
+extension DocxTextPatcher {
+    enum TableIOError: Error, LocalizedError {
+        case ioFailure
+        case editFailure(String)
+        var errorDescription: String? {
+            switch self {
+            case .ioFailure: return "Could not read/write this .docx."
+            case .editFailure(let reason): return reason
+            }
+        }
+    }
+
+    /// 对一个表连续应用结构操作；一次解包/重打包。调用方负责 `.bak`。
+    static func editTables(file: URL, tableIndex: Int,
+                           operations: [DocxTableEditCore.Operation]) -> Result<Int, TableIOError> {
+        guard !operations.isEmpty else { return .success(0) }
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("docx-table-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: dir) }
+        guard (try? fm.createDirectory(at: dir, withIntermediateDirectories: true)) != nil,
+              let unzip = try? ProcessTimeout.run(
+                executable: URL(fileURLWithPath: "/usr/bin/unzip"),
+                arguments: ["-q", "-o", file.path, "-d", dir.path], timeout: 30),
+              unzip.status == 0 else { return .failure(.ioFailure) }
+        let bodyURL = dir.appendingPathComponent(path(for: "body"))
+        guard let data = try? Data(contentsOf: bodyURL),
+              let original = String(data: data, encoding: .utf8) else {
+            return .failure(.ioFailure)
+        }
+        var xml = original
+        var applied = 0
+        for operation in operations {
+            switch DocxTableEditCore.apply(xml: xml, tableIndex: tableIndex,
+                                           operation: operation) {
+            case .success(let updated):
+                xml = updated
+                applied += 1
+            case .failure(let error):
+                return .failure(.editFailure(error.localizedDescription))
+            }
+        }
+        guard applied > 0 else { return .success(0) }
+        do {
+            try xml.write(to: bodyURL, atomically: true, encoding: .utf8)
+        } catch {
+            return .failure(.ioFailure)
+        }
+        let out = fm.temporaryDirectory.appendingPathComponent("docx-table-out-\(UUID().uuidString).docx")
+        defer { try? fm.removeItem(at: out) }
+        let entries = ((try? fm.contentsOfDirectory(atPath: dir.path)) ?? [])
+            .filter { !$0.hasPrefix(".") && $0 != "__MACOSX" }
+            .sorted()
+        guard !entries.isEmpty,
+              let zip = try? ProcessTimeout.run(
+                executable: URL(fileURLWithPath: "/usr/bin/zip"),
+                arguments: ["-q", "-r", out.path] + entries,
+                timeout: 30, workingDirectory: dir), zip.status == 0,
+              let test = try? ProcessTimeout.run(
+                executable: URL(fileURLWithPath: "/usr/bin/unzip"),
+                arguments: ["-t", "-q", out.path], timeout: 30, discardStdout: true),
+              test.status == 0 else { return .failure(.ioFailure) }
+        do {
+            if fm.fileExists(atPath: file.path) {
+                _ = try fm.replaceItemAt(file, withItemAt: out)
+            } else {
+                try fm.copyItem(at: out, to: file)
+            }
+        } catch {
+            return .failure(.ioFailure)
+        }
+        return .success(applied)
+    }
+}

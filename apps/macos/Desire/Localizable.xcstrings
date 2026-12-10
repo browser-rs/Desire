@@ -141272,6 +141272,1612 @@
           }
         }
       }
+    },
+    "Outbound":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Outbound"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"出站"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"出站"
+          }
+        }
+      }
+    },
+    "Email and page-declared sends always ask for confirmation. Rate limits only block; they never auto-send. Mail.app is the only send transport.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Email and page-declared sends always ask for confirmation. Rate limits only block; they never auto-send. Mail.app is the only send transport."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"邮件与页面声明的发送始终需要确认；限频只负责拒绝，绝不会自动发送。唯一发送通道是 Mail.app。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"郵件與頁面宣告的傳送始終需要確認；限頻只負責拒絕，絕不會自動傳送。唯一傳送通道是 Mail.app。"
+          }
+        }
+      }
+    },
+    "Rate Limits":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Rate Limits"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"限频"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"限頻"
+          }
+        }
+      }
+    },
+    "Counts only successful sends, separately for email and page actions.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Counts only successful sends, separately for email and page actions."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"只统计成功发送，邮件与页面动作分别计数。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"只統計成功傳送，郵件與頁面動作分別計數。"
+          }
+        }
+      }
+    },
+    "Enable outbound rate limits":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Enable outbound rate limits"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"启用出站限频"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"啟用出站限頻"
+          }
+        }
+      }
+    },
+    "Email per Hour":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Email per Hour"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"邮件每小时上限"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"郵件每小時上限"
+          }
+        }
+      }
+    },
+    "Successful emails in the last hour.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Successful emails in the last hour."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"最近一小时成功发送的邮件数。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"最近一小時成功傳送的郵件數。"
+          }
+        }
+      }
+    },
+    "Email hourly limit":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Email hourly limit"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"邮件小时限额"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"郵件小時限額"
+          }
+        }
+      }
+    },
+    "Email per Day":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Email per Day"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"邮件每日上限"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"郵件每日上限"
+          }
+        }
+      }
+    },
+    "Successful emails today.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Successful emails today."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"今日成功发送的邮件数。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"今日成功傳送的郵件數。"
+          }
+        }
+      }
+    },
+    "Email daily limit":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Email daily limit"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"邮件每日限额"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"郵件每日限額"
+          }
+        }
+      }
+    },
+    "Page Actions per Hour":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Page Actions per Hour"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"页面动作每小时上限"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"頁面動作每小時上限"
+          }
+        }
+      }
+    },
+    "Successful DPP outbound actions in the last hour.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Successful DPP outbound actions in the last hour."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"最近一小时成功的 DPP 出站动作数。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"最近一小時成功的 DPP 出站動作數。"
+          }
+        }
+      }
+    },
+    "Page action hourly limit":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Page action hourly limit"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"页面动作小时限额"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"頁面動作小時限額"
+          }
+        }
+      }
+    },
+    "Page Actions per Day":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Page Actions per Day"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"页面动作每日上限"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"頁面動作每日上限"
+          }
+        }
+      }
+    },
+    "Successful DPP outbound actions today.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Successful DPP outbound actions today."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"今日成功的 DPP 出站动作数。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"今日成功的 DPP 出站動作數。"
+          }
+        }
+      }
+    },
+    "Page action daily limit":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Page action daily limit"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"页面动作每日限额"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"頁面動作每日限額"
+          }
+        }
+      }
+    },
+    "Blocked Recipients":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Blocked Recipients"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"禁止的收件人"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"禁止的收件人"
+          }
+        }
+      }
+    },
+    "Comma-separated email addresses. A match blocks the send.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Comma-separated email addresses. A match blocks the send."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"逗号分隔的邮箱地址；命中即拒绝发送。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"逗號分隔的電子郵件地址；命中即拒絕傳送。"
+          }
+        }
+      }
+    },
+    "Blocked recipients":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Blocked recipients"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"禁止的收件人"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"禁止的收件人"
+          }
+        }
+      }
+    },
+    "Blocked Domains":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Blocked Domains"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"禁止的域名"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"禁止的網域"
+          }
+        }
+      }
+    },
+    "Comma-separated domains; subdomains are covered.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Comma-separated domains; subdomains are covered."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"逗号分隔的域名；包含子域名。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"逗號分隔的網域；包含子網域。"
+          }
+        }
+      }
+    },
+    "Blocked domains":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Blocked domains"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"禁止的域名"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"禁止的網域"
+          }
+        }
+      }
+    },
+    "Save Outbound Limits":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Save Outbound Limits"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"保存出站限额"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"儲存出站限額"
+          }
+        }
+      }
+    },
+    "Outbound History":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Outbound History"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"出站记录"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"出站記錄"
+          }
+        }
+      }
+    },
+    "Recipients, subjects and statuses are kept locally; message bodies are never stored.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Recipients, subjects and statuses are kept locally; message bodies are never stored."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"收件人、主题和状态保存在本地；绝不保存正文。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"收件人、主旨和狀態保存在本機；絕不保存正文。"
+          }
+        }
+      }
+    },
+    "Clear outbound history?":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Clear outbound history?"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"清空出站记录？"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"清除出站記錄？"
+          }
+        }
+      }
+    },
+    "This removes the local outbound ledger. It cannot recall anything already sent.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"This removes the local outbound ledger. It cannot recall anything already sent."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"这只会删除本地出站账本，无法撤回已经发出的内容。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"這只會刪除本機出站帳本，無法撤回已經發出的內容。"
+          }
+        }
+      }
+    },
+    "No outbound records":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"No outbound records"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"暂无出站记录"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"尚無出站記錄"
+          }
+        }
+      }
+    },
+    "Sends and denials will appear here.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Sends and denials will appear here."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"发送和拒绝会出现在这里。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"傳送和拒絕會出現在這裡。"
+          }
+        }
+      }
+    },
+    "%@ must be a positive whole number.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%@ must be a positive whole number."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%@ 必须是正整数。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%@ 必須是正整數。"
+          }
+        }
+      }
+    },
+    "Outbound action":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Outbound action"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"出站动作"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"出站動作"
+          }
+        }
+      }
+    },
+    "Recipient not declared":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Recipient not declared"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"收件人未声明"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"收件人未宣告"
+          }
+        }
+      }
+    },
+    "To: %@":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"To: %@"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"收件人：%@"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"收件人：%@"
+          }
+        }
+      }
+    },
+    "+%lld more recipient(s)":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"+%lld more recipient(s)"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"另有 %lld 个收件人"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"另有 %lld 個收件人"
+          }
+        }
+      }
+    },
+    "Subject: %@":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Subject: %@"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"主题：%@"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"主旨：%@"
+          }
+        }
+      }
+    },
+    "Attachments: %@":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Attachments: %@"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"附件：%@"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"附件：%@"
+          }
+        }
+      }
+    },
+    "Desire asks before every outbound action; nothing is sent automatically.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Desire asks before every outbound action; nothing is sent automatically."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"每次出站动作都会先询问；不会自动发送。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"每次出站動作都會先詢問；不會自動傳送。"
+          }
+        }
+      }
+    },
+    "Allow Send":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Allow Send"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"允许发送"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"允許傳送"
+          }
+        }
+      }
+    },
+    "Send Email":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Send Email"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"发送邮件"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"傳送郵件"
+          }
+        }
+      }
+    },
+    "Outbound actions":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Outbound actions"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"出站动作"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"出站動作"
+          }
+        }
+      }
+    },
+    "This page declares outbound actions — sending requires confirmation; this is not a security certification.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"This page declares outbound actions — sending requires confirmation; this is not a security certification."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本页声明了出站动作——发送需要确认；这不是安全认证。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本頁宣告了出站動作——傳送需要確認；這不是安全認證。"
+          }
+        }
+      }
+    },
+    "This page can send messages, submit forms or publish. Desire asks before every send.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"This page can send messages, submit forms or publish. Desire asks before every send."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本页可以发消息、提交表单或发布；Desire 每次发送前都会询问。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本頁可以傳訊息、提交表單或發佈；Desire 每次傳送前都會詢問。"
+          }
+        }
+      }
+    },
+    "Auto Sync":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Auto Sync"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"自动同步"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"自動同步"
+          }
+        }
+      }
+    },
+    "Auto Sync and Replace":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Auto Sync and Replace"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"自动同步并替换"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"自動同步並取代"
+          }
+        }
+      }
+    },
+    "Replace existing sync offsets?":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Replace existing sync offsets?"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"替换已有同步偏移？"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"取代已有同步偏移？"
+          }
+        }
+      }
+    },
+    "One or more angles already have manual offsets. Auto Sync can overwrite them.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"One or more angles already have manual offsets. Auto Sync can overwrite them."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"一个或多个机位已有手动偏移；自动同步会覆盖它们。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"一個或多個機位已有手動偏移；自動同步會覆寫它們。"
+          }
+        }
+      }
+    },
+    "Analyzing the first 60 seconds of each angle…":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Analyzing the first 60 seconds of each angle…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"正在分析每个机位的前 60 秒…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"正在分析每個機位的前 60 秒…"
+          }
+        }
+      }
+    },
+    "Auto synced %lld angle(s).":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Auto synced %lld angle(s)."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已自动同步 %lld 个机位。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已自動同步 %lld 個機位。"
+          }
+        }
+      }
+    },
+    "Auto synced %lld angle(s); %lld kept manual/unsynced.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Auto synced %lld angle(s); %lld kept manual/unsynced."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已自动同步 %lld 个机位；%lld 个保留手动/未同步。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已自動同步 %lld 個機位；%lld 個保留手動/未同步。"
+          }
+        }
+      }
+    },
+    "Auto Sync estimates a constant offset from the first 60 seconds; it is not sample-accurate.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Auto Sync estimates a constant offset from the first 60 seconds; it is not sample-accurate."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"自动同步只根据前 60 秒估算常数偏移，不保证采样级精确。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"自動同步只根據前 60 秒估算常數偏移，不保證取樣級精確。"
+          }
+        }
+      }
+    },
+    "%lld group(s)":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%lld group(s)"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%lld 个组"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%lld 個群組"
+          }
+        }
+      }
+    },
+    "%lld non-contiguous group(s) flattened":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%lld non-contiguous group(s) flattened"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%lld 个不连续组已拍平"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%lld 個不連續群組已拍平"
+          }
+        }
+      }
+    },
+    "PSD: 8-bit RGB, layer groups/masks, names/visibility/opacity preserved; text and shapes are rasterized; adjustment layers are skipped.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"PSD: 8-bit RGB, layer groups/masks, names/visibility/opacity preserved; text and shapes are rasterized; adjustment layers are skipped."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"PSD：8-bit RGB，保留图层组/蒙版、名称/可见性/不透明度；文字和形状会栅格化；调整层跳过。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"PSD：8-bit RGB，保留圖層群組/遮罩、名稱/可見性/不透明度；文字和形狀會點陣化；調整層略過。"
+          }
+        }
+      }
+    },
+    "Insert Row After":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Insert Row After"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"在下方插入行"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"在下方插入列"
+          }
+        }
+      }
+    },
+    "Insert Column After":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Insert Column After"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"在右侧插入列"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"在右側插入欄"
+          }
+        }
+      }
+    },
+    "Delete Row":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Delete Row"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"删除行"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"刪除列"
+          }
+        }
+      }
+    },
+    "Delete Column":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Delete Column"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"删除列"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"刪除欄"
+          }
+        }
+      }
+    },
+    "Merge with Next Cell":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Merge with Next Cell"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"与右侧单元格合并"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"與右側儲存格合併"
+          }
+        }
+      }
+    },
+    "Split Cell":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Split Cell"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"拆分单元格"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"分割儲存格"
+          }
+        }
+      }
+    },
+    "Table updated. Paragraph indexes were reloaded.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Table updated. Paragraph indexes were reloaded."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"表格已更新，段落索引已重新载入。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"表格已更新，段落索引已重新載入。"
+          }
+        }
+      }
+    },
+    "Import Values…":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Import Values…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"导入值…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"匯入值…"
+          }
+        }
+      }
+    },
+    "Export Values…":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Export Values…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"导出值…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"匯出值…"
+          }
+        }
+      }
+    },
+    "PDF Form Values":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"PDF Form Values"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"PDF 表单值"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"PDF 表單值"
+          }
+        }
+      }
+    },
+    "Filled %lld field(s). Save to write the PDF.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Filled %lld field(s). Save to write the PDF."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已填充 %lld 个字段；保存后写入 PDF。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已填入 %lld 個欄位；儲存後寫入 PDF。"
+          }
+        }
+      }
+    },
+    "Every send asks first":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Every send asks first"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"每次发送都先问你"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"每次傳送都先問你"
+          }
+        }
+      }
+    },
+    "sendEmail and DPP send-message/submit/reply now show recipients, subject, body preview and attachments before anything leaves. Full Access still asks, scheduled turns cannot send, and Mail.app is the only send transport — no SMTP credentials are stored.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"sendEmail and DPP send-message/submit/reply now show recipients, subject, body preview and attachments before anything leaves. Full Access still asks, scheduled turns cannot send, and Mail.app is the only send transport — no SMTP credentials are stored."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"sendEmail 与 DPP 的 send-message/submit/reply 在发出前会显示收件人、主题、正文预览和附件。完全访问仍需确认，定时回合不能发送；唯一发送通道是 Mail.app，不保存 SMTP 凭据。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"sendEmail 與 DPP 的 send-message/submit/reply 在送出前會顯示收件人、主旨、正文預覽和附件。完全存取仍需確認，定時回合不能傳送；唯一傳送通道是 Mail.app，不保存 SMTP 憑證。"
+          }
+        }
+      }
+    },
+    "The full story before you approve":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"The full story before you approve"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"批准前看到完整信息"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"批准前看到完整資訊"
+          }
+        }
+      }
+    },
+    "Structured purchase and outbound approvals now reach Desire Remote with amount, merchant, recipients and body preview. Older phones that cannot show those fields no longer receive these approvals — the Mac shows the complete card instead of letting a phone approve blind.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Structured purchase and outbound approvals now reach Desire Remote with amount, merchant, recipients and body preview. Older phones that cannot show those fields no longer receive these approvals — the Mac shows the complete card instead of letting a phone approve blind."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"购买与出站审批会把金额、商户、收件人和正文预览发到 Desire Remote。无法显示这些字段的旧手机会收不到这两类审批——由 Mac 显示完整卡，绝不让手机盲批。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"購買與出站審批會把金額、商家、收件人和正文預覽傳到 Desire Remote。無法顯示這些欄位的舊手機會收不到這兩類審批——由 Mac 顯示完整卡，絕不讓手機盲批。"
+          }
+        }
+      }
+    },
+    "Editor depth: sync, PSD, DOCX, PDF":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Editor depth: sync, PSD, DOCX, PDF"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"编辑器深度：同步、PSD、DOCX、PDF"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"編輯器深度：同步、PSD、DOCX、PDF"
+          }
+        }
+      }
+    },
+    "VideoPro estimates multicam offsets from audio, PSD export keeps contiguous layer groups and masks, DOCX tables support insert/delete rows and columns plus horizontal merge/split, and PDF forms can be bulk-filled from JSON or CSV without flattening or signing.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"VideoPro estimates multicam offsets from audio, PSD export keeps contiguous layer groups and masks, DOCX tables support insert/delete rows and columns plus horizontal merge/split, and PDF forms can be bulk-filled from JSON or CSV without flattening or signing."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"VideoPro 可从音频估算多机位偏移；PSD 导出保留连续图层组和蒙版；DOCX 表格支持插/删行、列与水平合并/拆分；PDF 表单可用 JSON/CSV 批量填充，不 flatten、不签名。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"VideoPro 可從音訊估算多機位偏移；PSD 匯出保留連續圖層群組和遮罩；DOCX 表格支援插入/刪除列、欄與水平合併/分割；PDF 表單可用 JSON/CSV 批量填入，不 flatten、不簽章。"
+          }
+        }
+      }
+    },
+    "Updates roll out in buckets":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Updates roll out in buckets"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"更新按分桶放量"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"更新按分桶放量"
+          }
+        }
+      }
+    },
+    "A release can publish a rollout.json percentage; stable auto-checks only offer the update to that bucket. Manual Check Now bypasses the bucket, beta is unaffected, and download, checksum and rollback stay unchanged.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"A release can publish a rollout.json percentage; stable auto-checks only offer the update to that bucket. Manual Check Now bypasses the bucket, beta is unaffected, and download, checksum and rollback stay unchanged."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"release 可发布 rollout.json 百分比；stable 自动检查只向对应分桶提示更新。手动检查绕过比例，beta 不受影响，下载/校验/回滚不变。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"release 可發佈 rollout.json 百分比；stable 自動檢查只向對應分桶提示更新。手動檢查繞過比例，beta 不受影響，下載/校驗/復原不變。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

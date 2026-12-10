@@ -35,9 +35,73 @@ struct RemoteApprovalBar: View {
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if let purchase = approval.purchase {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack {
+                        Text("购买授权")
+                            .font(.system(size: 11, weight: .semibold))
+                        Spacer()
+                        Text(purchase.amount.map { "\($0) \(purchase.currency ?? "")" }
+                            ?? "金额未声明")
+                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                    }
+                    Text("商户：\(purchase.merchant) · \(purchase.host)")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                    if let order = purchase.orderID, !order.isEmpty {
+                        Text("订单：\(order)")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.tertiary)
+                    }
+                    Text("金额与商户来自页面声明；批准前请在页面上核对。")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.tertiary)
+                }
+                .padding(8)
+                .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
+            }
+            if let outbound = approval.outbound {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack {
+                        Text("出站动作")
+                            .font(.system(size: 11, weight: .semibold))
+                        Spacer()
+                        if let host = outbound.host { Text(host).font(.system(size: 9.5, design: .monospaced)).foregroundStyle(.secondary) }
+                    }
+                    Text(outbound.recipients.isEmpty
+                         ? "收件人未声明"
+                         : "收件人：" + outbound.recipients.prefix(5).joined(separator: ", "))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                    if let subject = outbound.subject, !subject.isEmpty {
+                        Text("主题：\(subject)")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    if let body = outbound.bodyPreview, !body.isEmpty {
+                        Text(body)
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(4)
+                    }
+                    if !outbound.attachmentNames.isEmpty {
+                        Text("附件：" + outbound.attachmentNames.prefix(3).joined(separator: ", "))
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(.tertiary)
+                    }
+                    Text("每次出站都需要你确认，不会自动发送。")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.tertiary)
+                }
+                .padding(8)
+                .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
+            }
             HStack(spacing: 8) {
                 Button { onDecision(.allowOnce) } label: {
-                    Text("允许一次")
+                    Text(approval.purchase != nil ? "允许下单"
+                         : (approval.outbound != nil ? "允许发送" : "允许一次"))
                         .font(.system(size: 12, weight: .semibold))
                         .frame(maxWidth: .infinity)
                 }
@@ -50,7 +114,7 @@ struct RemoteApprovalBar: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
-                .disabled(approval.dangerous)
+                .disabled(approval.dangerous || approval.isStructuredSend)
 
                 Button { onDecision(.deny) } label: {
                     Text("拒绝")

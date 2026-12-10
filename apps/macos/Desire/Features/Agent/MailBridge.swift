@@ -1,3 +1,4 @@
+import AppKit
 import Dispatch
 import Foundation
 
@@ -85,9 +86,36 @@ enum MailBridge {
         }
     }
 
+    /// 默认邮件客户端是否 Mail.app。`sendEmail` 只在这条路径上工作；
+    /// 其他客户端没有可靠的“发送并返回结果”接口，明确失败而不是假装发送。
+    static func isDefaultMailApp() -> Bool {
+        guard let mailto = URL(string: "mailto:"),
+              let app = NSWorkspace.shared.urlForApplication(toOpen: mailto) else {
+            return false
+        }
+        return app.lastPathComponent == "Mail.app"
+            || Bundle(url: app)?.bundleIdentifier == "com.apple.mail"
+    }
+
     /// 建可见草稿（不发送）。附件路径按 AppleScript `POSIX file` 传。
     @discardableResult
     static func compose(_ draft: ComposeEmailCore.Draft) async throws -> String {
+        _ = try await runScript(outgoingScript(draft, visible: true, send: false))
+        return "mail"
+    }
+
+    /// 发送（v0.9.12）。**只能由 sendEmail 的显式确认路径调用**；不打开草稿、
+    /// 不重试。Mail.app 的 TCC 自动化提示/超时仍按 runScript 的错误归类。
+    static func send(_ draft: ComposeEmailCore.Draft) async throws -> String {
+        guard isDefaultMailApp() else {
+            throw MailError.mailUnavailable
+        }
+        _ = try await runScript(outgoingScript(draft, visible: false, send: true))
+        return "sent"
+    }
+
+    private static func outgoingScript(_ draft: ComposeEmailCore.Draft,
+                                       visible: Bool, send: Bool) -> String {
         var recipientLines: [String] = []
         for address in draft.to {
             recipientLines.append(
@@ -104,18 +132,16 @@ enum MailBridge {
         let attachments = draft.attachments.map { path in
             "make new attachment with properties {file name:POSIX file \(lit(path))} at after the last paragraph"
         }
-        let script = """
+        return """
         tell application "Mail"
-            set msg to make new outgoing message with properties {subject:\(lit(draft.subject)), content:\(lit(draft.body)), visible:true}
+            set msg to make new outgoing message with properties {subject:\(lit(draft.subject)), content:\(lit(draft.body)), visible:\(visible ? "true" : "false")}
             tell msg
                 \(recipientLines.joined(separator: "\n        "))
                 \(attachments.joined(separator: "\n        "))
             end tell
-            activate
+            \(send ? "send msg" : "activate")
             return "ok"
         end tell
         """
-        _ = try await runScript(script)
-        return "mail"
     }
 }

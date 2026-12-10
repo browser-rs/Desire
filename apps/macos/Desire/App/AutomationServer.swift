@@ -557,7 +557,8 @@ final class AutomationServer {
         ep("GET", "/videopro/subtitles/translate/status", "Subtitle translation job state (running/done/failed/cancelled + progress + new track id)", params: ["id:uuid"], example: "…/videopro/subtitles/translate/status?id=<uuid>")
         ep("POST", "/video/edit", "VideoPro command API (drive the open multi-track editor). Time values are SECONDS on the timeline. Target a specific editor with session=<uuid> or file=<project path> (omitted = active one; no match = error). Actions: state; new; addmedia {paths}; addclip {path,track:video|audio,trackID?,in?,duration?,at?,speed?,volume?}; addimage {path,at?,duration?}; addtext {text,at?,duration?}; split {at?}; trim {id,start?,duration?,sourceStart?}; move {id,track?,at}; delete {ids?}; select {id?}; setclip {id,speed?,volume?,fadeIn?,fadeOut?,rotate?,fit?:fit|fill|stretch,flipH?,flipV?,crop?:{left,top,right,bottom},blend?:normal|multiply|screen|overlay|darken|lighten|add|softLight|hardLight,chroma?:{enabled,colorHex,similarity,smoothness,spill}}; envelope {id,points:[{at,volume}]}; keyframe {op:add|move|remove|clear|list,id,property:positionX|positionY|scale|rotation|opacity,value?,time?,easing?,keyframe?}; color {op:set|preset|clear|lut|lutoff,id,exposure?,contrast?,saturation?,warmth?,tint?,highlights?,shadows?,sharpen?,vignette?,lutIntensity?,name?,path?}; frame {at?,outPath?}; scopes {at?,maxSide?}; titlestyle {op:set|preset|clear,id,font?,weight?,size?,color?,strokeWidth?,strokeColor?,shadow?,background?,backgroundColor?,backgroundPadding?,alignment?,positionX?,positionY?,maxWidth?,safeArea?,name?,animation?:none|typewriter|slideUp|pop}; audionorm {id,targetDBFS?,targetLUFS?,off?}; loudness {op:set|get|clear,target?}; duck {id,amountDB?,attack?,release?,off?}; speedramp {id,to?,off?}; marker {op:add|remove|rename|list|export,at?,name?,id?,path?}; ripple {op:delete|trim,id,duration?}; smartcut {clip,mode?:preview|apply,ranges?,leadIn?,leadOut?,minKeep?,minSilence?,mergeGap?}; autoreframe {clip,canvas?:16:9|9:16|1:1,smoothing?,strength?,maxFrames?,minDelta?,maxSpeed?,mode?:preview|apply,confirmOverwrite?}; roll {left,delta}; slip {id,delta}; proxy {op:status|on|off|generate|remove|clear,path?}; exportpreset {op:list|save|delete|import|export|apply,name?,codec?,height?,frameRate?,videoBitrateKbps?,audioBitrateKbps?,id?,path?}; exportqueue {op:list|cancel,job?}; export {path,preset?,queue?,in?,out?}; exportsegments {name?,preset?,directory?,queue?}; recipe {op:list|apply|export,name?,path?}; transition {left,right,overlap?,type?:dissolve|dipToBlack|dipToWhite|wipeLeft|wipeRight|pushUp|pushDown|zoom}; track {op:add|mute|move|remove,...}; play {toggle?,seek?}; zoom {pps}; freeze {at?,duration?}; reverse {id}; canvas {op:get|set|clear,preset?:1080p|4k|vertical|square,width?,height?,frameRate?,background?}; undo; export {path,height?}; save {path}; load {path}; relink {from,to}; removesource {path}; draft {op:status|save|restore|discard}; addsubtitles {path,track?,newTrack?,name?}; exportsubtitles {path,track?,bilingual?,format?:srt|vtt|ass}; subtitles {op:list|merge|split|retime|delete|rename|style,track?,index?,id?,start?,end?,name?,from?}", params: ["action:string"], example: #"-d '{"action":"state"}'"#)
         ep("GET", "/video/state", "VideoPro editor state (tracks/clips/playhead/export)", example: "…/video/state")
-        ep("POST", "/video/multicam", "Multicam: state|create {paths}|offset {angleID,offset}|cut {angleID,at}|removeCut {id}|build|clear (v0.9.11)", params: ["op:string", "paths?:array", "angleID?:uuid", "offset?:number", "at?:number", "id?:uuid"], example: #"-d '{"op":"state"}'"#)
+        ep("POST", "/video/multicam", "Multicam: state|create {paths}|offset {angleID,offset}|cut {angleID,at}|removeCut {id}|build|clear (v0.9.12)", params: ["op:string", "paths?:array", "angleID?:uuid", "offset?:number", "at?:number", "id?:uuid"], example: #"-d '{"op":"state"}'"#)
+        ep("POST", "/video/multicam/autosync", "Auto-sync the open multicam group from the first 60 seconds of audio; writes offsets once (one undo)", example: "-d '{}'")
         ep("GET", "/reading-list", "Reading list", example: "…/reading-list")
         ep("GET", "/workspaces", "Saved window workspaces (name/tabs/savedAt)", example: "…/workspaces")
         ep("POST", "/workspaces/delete", "Delete a saved workspace by name", params: ["name:string"], example: #"-d '{"name":"…"}'"#)
@@ -594,8 +595,10 @@ final class AutomationServer {
         ep("POST", "/presentation/tables/edit", "Edit PPTX table cell text in place: first run rPr and tcPr are kept, merged/nested cells rejected, .bak written before the zip is replaced", params: ["path:string", "edits?:[{slide,table,row,col,value,notes?}]", "slide?:int", "table?:int", "row?:int", "col?:int", "value?:string", "notes?:bool"], example: #"-d '{"path":"/tmp/deck.pptx","slide":1,"table":1,"row":1,"col":1,"value":"42"}'"#)
         ep("GET", "/documents/docx/parts", "List editable DOCX body/header/footer paragraphs and table cells with stable part ids (body|header1|footer1…) and read-only reasons", params: ["path:string"], example: "…/documents/docx/parts?path=/tmp/report.docx")
         ep("POST", "/documents/docx/edit", "Edit DOCX paragraph text in an existing part (body/header/footer) or a table cell ({table,row,col,value}, 1-based); first run formatting is kept, .bak written, zip verified", params: ["path:string", "edits?:[{part?,paragraph,value}]", "part?:string", "paragraph?:int", "value?:string"], example: #"-d '{"path":"/tmp/report.docx","part":"header1","paragraph":1,"value":"ACME"}'"#)
+        ep("POST", "/documents/docx/table/edit", "Edit a simple DOCX table structure: insertRow|deleteRow|insertColumn|deleteColumn|merge|split (1-based table/row/col); .bak + zip check, complex tables rejected", params: ["path:string", "table:int", "op:string", "row?:int", "col?:int", "span?:int"], example: #"-d '{\"path\":\"/tmp/report.docx\",\"table\":1,\"op\":\"insertRow\",\"row\":1}'"#)
         ep("GET", "/pdf/form", "Form widgets of the PDF currently open in the workbench (kind/value/options/read-only)", example: "…/pdf/form")
         ep("POST", "/pdf/form", "Set a form widget in the open PDF: text/choice by value, checkbox/radio by checked (radio value may match its state name); save=true writes the file (v0.9.6)", params: ["name:string", "value?:string", "checked?:bool", "save?:bool"], example: #"-d '{"name":"agree","checked":true,"save":true}'"#)
+        ep("POST", "/pdf/form/bulk", "Bulk-fill AcroForm fields from values/json/csv (atomic by default; skipErrors opt-in; no flatten/signature)", params: ["values?:object", "json?:string", "csv?:string", "skipErrors?:bool", "save?:bool"], example: #"-d '{"values":{"name":"Ada","agree":"on"},"save":false}'"#)
         ep("POST", "/markdown/save", "Save a Markdown file through the Markdown workspace writer (atomic UTF-8, previous contents kept as <name>.md.bak) — same path as the editor's Save button", params: ["path:string", "content:string"], example: #"-d '{"path":"/tmp/note.md","content":"hi"}'"#)
         ep("POST", "/markdown/outline", "Parse ATX headings into an outline (level/title/line/anchor; code fences skipped, duplicate anchors suffixed)", params: ["markdown|text:string"], example: "-d '{\"markdown\":\"Title\"}'")
         ep("POST", "/reading-list/summarize", "Batch-summarize saved pages in the background (readURL + bypass model call; summaries land on the items)", params: ["limit?:int", "force?:bool", "urls?:[string]"], example: #"-d '{"limit":5}'"#)
@@ -939,6 +942,10 @@ final class AutomationServer {
         ep("POST", "/purchases/policy", "Update purchase limits/merchant lists (limits only block; every order still asks for confirmation)", params: ["enabled?:bool", "currency?:string", "perPurchaseLimit?:number|null", "dailyLimit?:number|null", "monthlyLimit?:number|null", "blockedMerchants?:array", "trustedMerchants?:array"], example: #"-d '{"enabled":true,"currency":"CNY","perPurchaseLimit":500}'"#)
         ep("POST", "/purchases/check", "Read-only purchase-intent policy check (does not execute place-order)", params: ["merchant:string", "total?:number|string", "currency?:string", "host?:string", "pageURL?:string", "profile?:string", "actionName?:string", "origin?:user|background"], example: #"-d '{"merchant":"Demo","total":129,"currency":"CNY","host":"shop.example"}'"#)
         ep("POST", "/purchases/clear", "Clear the local purchase ledger (confirm:true required)", params: ["confirm:bool"], example: #"-d '{"confirm":true}'"#)
+        ep("GET", "/outbound", "Outbound policy, local ledger and send/deny counts (no message bodies)", example: "…/outbound")
+        ep("POST", "/outbound/policy", "Update outbound rate limits and blocked recipients/domains (limits only block; every send still asks)", params: ["enabled?:bool", "emailHourlyLimit?:int", "emailDailyLimit?:int", "dppHourlyLimit?:int", "dppDailyLimit?:int", "blockedRecipients?:array", "blockedDomains?:array"], example: #"-d '{"emailHourlyLimit":20,"emailDailyLimit":100}'"#)
+        ep("POST", "/outbound/check", "Read-only outbound policy check (never sends)", params: ["channel?:email|dppAction", "recipients?:array", "to?:string", "subject?:string", "body?:string", "host?:string", "actionName?:string", "origin?:user|background"], example: #"-d '{"to":"a@example.com","body":"hi"}'"#)
+        ep("POST", "/outbound/clear", "Clear the local outbound ledger (confirm:true required)", params: ["confirm:bool"], example: #"-d '{"confirm":true}'"#)
         ep("GET", "/agent/tasks", "Scheduled agent tasks (with per-task next-run token/cost forecast when history exists)", example: "…/agent/tasks")
         ep("POST", "/agent/tasks/forecast", "Read-only next-run forecast for one scheduled task: median tokens/USD from recent successful runs, today's remaining budget and whether the next run may exceed it", params: ["name:string"], example: #"-d '{"name":"daily digest"}'"#)
         ep("GET", "/agent/tasks/calendar", "Upcoming scheduled runs per task (from/to ISO-8601, default now..+7d)", params: ["from?:ISO-8601", "to?:ISO-8601", "count?:int (max 20)"], example: "…/agent/tasks/calendar")
@@ -1271,6 +1278,8 @@ case ("GET", "/state"):
                 return try Self.json(await VideoProCommands.apply(body))
             case ("POST", "/video/multicam"):
                 return try Self.json(Self.videoMulticam(body))
+            case ("POST", "/video/multicam/autosync"):
+                return try Self.json(await Self.videoMulticamAutoSync())
             case ("GET", "/video/state"):
                 return try Self.json(await VideoProCommands.apply(["action": "state"]))
             case ("POST", "/editor/synthetic"):
@@ -2863,6 +2872,8 @@ case ("GET", "/state"):
                     "siteHost": pending.siteHost ?? "",
                     "purchase": pending.purchase.map { Self.intentDict($0) } ?? NSNull(),
                     "purchaseNotes": pending.purchaseNotes,
+                    "outbound": pending.outbound.map { Self.outboundRequestDict($0) } ?? NSNull(),
+                    "outboundNotes": pending.outboundNotes,
                 ])
             case ("POST", "/agent/approvals/resolve"):
                 guard let decision = Self.string(body, "decision") else {
@@ -3737,6 +3748,8 @@ case ("GET", "/state"):
                 return try Self.json(Self.docxParts(docxQuery))
             case ("POST", "/documents/docx/edit"):
                 return try Self.json(Self.docxEdit(body))
+            case ("POST", "/documents/docx/table/edit"):
+                return try Self.json(Self.docxTableEdit(body))
             case ("GET", "/presentation/tables"):
                 var tableQuery = body
                 if let path = Self.string(query, "path") { tableQuery["path"] = path }
@@ -3747,6 +3760,8 @@ case ("GET", "/state"):
                 return try Self.json(Self.pdfFormState())
             case ("POST", "/pdf/form"):
                 return try Self.json(Self.pdfFormSet(body))
+            case ("POST", "/pdf/form/bulk"):
+                return try Self.json(Self.pdfFormBulk(body))
             case ("POST", "/markdown/save"):
                 return try Self.json(Self.markdownSaveEndpoint(body))
             case ("POST", "/markdown/outline"):
@@ -6016,6 +6031,14 @@ case ("GET", "/agent/messages"):
                 return try Self.json(Self.checkPurchase(body))
             case ("POST", "/purchases/clear"):
                 return try Self.json(Self.clearPurchases(body))
+            case ("GET", "/outbound"):
+                return try Self.json(Self.outboundPayload())
+            case ("POST", "/outbound/policy"):
+                return try Self.json(Self.updateOutboundPolicy(body))
+            case ("POST", "/outbound/check"):
+                return try Self.json(Self.checkOutbound(body))
+            case ("POST", "/outbound/clear"):
+                return try Self.json(Self.clearOutbound(body))
             case ("GET", "/agent/tasks"):
                 return try Self.json(Self.agentTasks())
             case ("POST", "/agent/tasks/forecast"):
@@ -8684,6 +8707,47 @@ case ("GET", "/agent/messages"):
             "dirty": model.hasUnsavedChanges,
             "fields": pdfFormFields(model),
         ]
+    }
+
+    static func pdfFormBulk(_ body: [String: Any]) -> [String: Any] {
+        guard let model = PDFWorkbenchRegistry.shared.model else {
+            return ["error": "no PDF workbench is open"]
+        }
+        let values: [String: String]
+        do {
+            if let dict = body["values"] as? [String: Any] {
+                var converted: [String: String] = [:]
+                for (key, value) in dict {
+                    converted[key] = value is NSNull ? "" : String(describing: value)
+                }
+                values = converted
+            } else if let json = string(body, "json") {
+                values = try PDFFormBulkCore.parseJSON(json)
+            } else if let csv = string(body, "csv") {
+                values = try PDFFormBulkCore.parseCSV(csv)
+            } else {
+                return ["error": "values / json / csv required"]
+            }
+        } catch {
+            return ["error": error.localizedDescription]
+        }
+        let plan = PDFFormBulkCore.plan(values: values, fields: model.bulkFields())
+        let skipErrors = body["skipErrors"] as? Bool == true
+        if !plan.isValid && !skipErrors {
+            return ["ok": false, "error": "validation failed",
+                    "errors": plan.errors, "skipped": plan.skipped]
+        }
+        let applied = model.applyBulk(plan, skipErrors: skipErrors)
+        var saved = false
+        if body["save"] as? Bool == true,
+           let url = PDFWorkbenchRegistry.shared.fileURL {
+            saved = model.save(to: url)
+            if !saved { return ["error": "could not save the PDF"] }
+        }
+        return ["ok": true, "applied": applied, "saved": saved,
+                "dirty": model.hasUnsavedChanges,
+                "errors": plan.errors, "skipped": plan.skipped,
+                "fields": pdfFormFields(model)]
     }
 
     static func pdfFormSet(_ body: [String: Any]) -> [String: Any] {

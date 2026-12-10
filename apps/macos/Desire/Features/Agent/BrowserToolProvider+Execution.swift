@@ -280,6 +280,12 @@ extension BrowserToolProvider {
         case "purchaseHistory":
             return purchaseHistoryTool(args)
 
+        case "outboundHistory":
+            return outboundHistoryTool(args)
+
+        case "sendEmail":
+            return await sendEmailTool(args: args)
+
         case "listWindows":
             return listBrowserWindows()
 

@@ -235,6 +235,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/CostBreakdown.swift
   apps/macos/Desire/Features/Agent/ModelPriceTable.swift
   apps/macos/Desire/Features/Agent/AgentUsage.swift
+  apps/macos/Desire/Features/Agent/CostPreflightCore.swift
   apps/macos/Desire/Features/Agent/UsageStats.swift
   apps/macos/Desire/Features/Agent/SecretRedactor.swift
   apps/macos/Desire/Features/Agent/EvalFixture.swift

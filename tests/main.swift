@@ -20832,6 +20832,41 @@ eq("更新版本：解析 v 前缀", UpdateVersion.components("v0.8.94"), [0, 8,
 eq("更新版本：解析构建后缀", UpdateVersion.components("0.8.94+12"), [0, 8, 94])
 check("更新版本：解析非数字", UpdateVersion.components("v1.x") == nil)
 
+// ---------- 发送前成本预演（v0.9.10 ②-1）----------
+do {
+    let rough = CostPreflightCore.estimate(
+        draftChars: 2_500, lastRequestChars: nil, historyChars: 0,
+        toolSchemaChars: 0, calibration: nil,
+        price: ModelPrice(inputPerMTok: 2, outputPerMTok: 8))
+    check("成本预演：首轮粗估 + 输入金额",
+          rough?.basis == "rough" && rough?.chars == 26_500
+          && rough?.promptTokens == 10_600
+          && abs((rough?.inputUSD ?? 0) - 0.0212) < 0.000001)
+    let measured = CostPreflightCore.estimate(
+        draftChars: 5_000, lastRequestChars: 100_000, historyChars: 20_000,
+        toolSchemaChars: 10_000, calibration: nil, price: nil)
+    check("成本预演：有分层账用实测基线、无价不伪造金额",
+          measured?.basis == "measured" && measured?.chars == 105_000
+          && measured?.promptTokens == 42_000 && measured?.inputUSD == nil)
+    let calibrated = CostPreflightCore.estimate(
+        draftChars: 1_000, lastRequestChars: 100_000, historyChars: 0,
+        toolSchemaChars: 0,
+        calibration: TokenCalibration.Entry(ratio: 3, samples: 5),
+        price: ModelPrice(inputPerMTok: 1, outputPerMTok: 2))
+    check("成本预演：使用校准比例",
+          calibrated?.ratio == 3 && calibrated?.promptTokens == 33_667)
+    check("成本预演：空草稿不显示",
+          CostPreflightCore.estimate(draftChars: 0, lastRequestChars: 100,
+                                     historyChars: 0, toolSchemaChars: 0,
+                                     calibration: nil, price: nil) == nil)
+    let clamped = CostPreflightCore.estimate(
+        draftChars: 1_000, lastRequestChars: 100_000, historyChars: 0,
+        toolSchemaChars: 0,
+        calibration: TokenCalibration.Entry(ratio: 99, samples: 5),
+        price: nil)
+    check("成本预演：校准比例夹逼", clamped?.ratio == TokenCalibration.ratioUpper)
+}
+
 // ---------- 更新渠道与 prerelease 排序（v0.9.9 R1）----------
 
 check("更新渠道：beta.2 > beta.1",

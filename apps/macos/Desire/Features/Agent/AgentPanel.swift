@@ -36,6 +36,15 @@ struct AgentPanel: View {
         let tokens = AgentUsage.formatTokens(usage.totalTokens)
         return usage.formattedUSD.map { "\(tokens) · \($0)" } ?? tokens
     }
+
+    /// 发送前预演：token 常显；金额只在输入单价已知时显示（只估输入）。
+    private func preflightText(_ estimate: CostPreflightCore.Estimate) -> String {
+        let tokens = AgentUsage.formatTokens(estimate.promptTokens)
+        if let usd = estimate.inputUSD {
+            return "≈ \(tokens) in · \(AgentUsage.formatUSD(usd))"
+        }
+        return "≈ \(tokens) in"
+    }
     @State private var showStats = false
     /// 输入历史翻阅位置（nil = 不在翻阅）。历史本身在 store 里、按对话保存。
     @State private var historyIndex: Int?
@@ -625,6 +634,22 @@ struct AgentPanel: View {
 
             sessionDirectiveBar
             contextPackBar
+            if let estimate = store.costPreflight(for: inputText) {
+                HStack(spacing: 4) {
+                    Image(systemName: "function")
+                        .font(.system(size: 9))
+                    Text(preflightText(estimate))
+                        .font(.caption2)
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(.secondary)
+                .contentColumnWidth(contentMaxWidth)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 12)
+                .padding(.top, 2)
+                .help(String(localized: "Estimated input only, based on character count and the model's calibrated chars/token; output tokens are not included."))
+                .accessibilityLabel(Text(String(localized: "Estimated input cost")))
+            }
             AgentInputBar(
                 text: $inputText,
                 isProcessing: store.isProcessing,

@@ -625,6 +625,21 @@ class AgentSessionStore: ObservableObject {
         AgentUsage.of(messages, price: preference.usagePrice(for:))
     }
 
+    /// 发送前成本预演（v0.9.10 ②-1）：只读本地字符账/校准，不发请求。
+    func costPreflight(for draft: String) -> CostPreflightCore.Estimate? {
+        guard !draft.isEmpty else { return nil }
+        let model = preference.model
+        let calibration = preference.modelCalibration[
+            TokenCalibration.key(forModel: model)]
+        return CostPreflightCore.estimate(
+            draftChars: draft.count,
+            lastRequestChars: lastRequestLayers?.total,
+            historyChars: RequestMetering.historyChars(messages),
+            toolSchemaChars: lastRequestLayers?.toolsSchema ?? 0,
+            calibration: calibration,
+            price: preference.usagePrice(for: model))
+    }
+
     // MARK: - 会话预算（v0.7.18）
 
     /// 当前预算档位（1 = 首个额度）。超档停机后前进到 `floor(used/budget)+1`

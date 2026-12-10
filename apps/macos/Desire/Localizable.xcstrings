@@ -138221,6 +138221,52 @@
           }
         }
       }
+    },
+    "Estimated input only, based on character count and the model's calibrated chars/token; output tokens are not included.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Estimated input only, based on character count and the model's calibrated chars/token; output tokens are not included."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"仅估算输入：按字符数与模型的校准字符/token 比换算，不含输出 token。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"僅估算輸入：依字元數與模型的校正字元/token 比換算，不含輸出 token。"
+          }
+        }
+      }
+    },
+    "Estimated input cost":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Estimated input cost"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"预估输入成本"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"預估輸入成本"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

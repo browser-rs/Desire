@@ -1263,6 +1263,15 @@
         ]
       ]
     },
+    "cost-preflight": {
+      "what": "发送前成本预演（v0.9.10 ②-1）：rough 基线/token/输入金额；无单价只回 token；空草稿 null；不发请求",
+      "checks": [
+        [
+          "python3",
+          "tests/cost-preflight-e2e.py"
+        ]
+      ]
+    },
     "doh": {
       "what": "Secure DNS/DoH（v0.9.10 ①-1）：本地代理开 DoH → dnsQueries 增长无回退；custom 不可用回退系统 DNS；custom http 拒绝且代理不启动",
       "checks": [

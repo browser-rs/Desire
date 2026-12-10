@@ -819,6 +819,7 @@ final class AutomationServer {
         ep("GET", "/diag/tools-section", "DEBUG-only: the exact <tools> block the prompt builder inserts, plus its size", example: "…/diag/tools-section")
         ep("POST", "/diag/tool-chain", "DEBUG-only: run runToolChain against the live session without an agent turn", params: ["steps:array", "onError?:stop|continue"], example: #"-d '{"steps":[{"tool":"listTools","args":{"group":"sync"}}]}'"#)
         ep("GET", "/agent/messages", "Live agent conversation + busy (+hasInterruptedTurn: 上回合被中断待继续)", example: "…/agent/messages")
+        ep("POST", "/agent/cost-estimate", "Read-only pre-run estimate for the live agent session: approximate input tokens/cost from the last request's layered character account and the model's calibrated chars/token; no request is sent and output tokens are not predicted", params: ["text:string", "window?:uuid"], example: #"-d '{"text":"summarize this page"}'"#)
         ep("POST", "/knowledge/weekly", "Cluster this week's excerpts into themes on-device and write a Markdown digest into the agent workspace", params: ["days?:int (default 7)", "path?:string (target directory)"], example: "-d '{}'")
         ep("GET", "/review/queue", "Spaced-repetition review queue (total/due + per-entry stage/dueAt/lapses)", example: "…/review/queue")
         ep("POST", "/review/grade", "Grade a review item: remembered=true advances a stage, false resets to stage 1", params: ["id:uuid", "remembered:bool"], example: "-d '{\"id\":\"…\",\"remembered\":true}'")
@@ -5317,6 +5318,17 @@ case ("GET", "/state"):
                 #endif
 case ("GET", "/agent/messages"):
                 return try Self.json(Self.agentMessages(window: Self.string(query, "window")))
+            case ("POST", "/agent/cost-estimate"):
+                guard let session = Self.resolveSession(Self.string(body, "window")) else {
+                    return try Self.json(["ok": false, "error": "no live agent session"])
+                }
+                let draft = Self.string(body, "text") ?? ""
+                guard let estimate = session.costPreflight(for: draft) else {
+                    return try Self.json(["ok": true, "estimate": NSNull()])
+                }
+                var payload = estimate.dictionary
+                payload["ok"] = true
+                return try Self.json(payload)
             case ("POST", "/knowledge/weekly"):
                 let days = min(365, max(1, (body["days"] as? Int) ?? 7))
                 let target = Self.string(body, "path").flatMap {

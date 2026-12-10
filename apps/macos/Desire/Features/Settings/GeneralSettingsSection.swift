@@ -1450,6 +1450,7 @@ private struct SystemSection: View {
 private struct DiagnosticsRow: View {
     @State private var reportCount = 0
     @State private var emailMessage: String?
+    @State private var showUpload = false
     /// 内容进程崩溃计数（v0.7.28）：此前只在日志里，用户/我们都没法看到。
     @ObservedObject private var browserDiagnostics = BrowserDiagnostics.shared
 
@@ -1501,6 +1502,9 @@ private struct DiagnosticsRow: View {
                 .padding(.top, 4)
         }
         .onAppear { reportCount = MetricsManager.shared.reportCount }
+        .sheet(isPresented: $showUpload) {
+            DiagnosticsUploadSheet()
+        }
         .alert(String(localized: "Diagnostics Email"),
                isPresented: Binding(
                     get: { emailMessage != nil },
@@ -1547,6 +1551,10 @@ private struct DiagnosticsRow: View {
             if hasReports {
                 StatusPill(text: "\(reportCount)", kind: .neutral)
             }
+            Button(String(localized: "Upload Diagnostics…")) { showUpload = true }
+                .buttonStyle(.link)
+                .font(.system(size: 10.5))
+                .accessibilityLabel(Text("Upload Diagnostics…"))
         }
     }
 

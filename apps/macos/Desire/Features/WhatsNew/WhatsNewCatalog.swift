@@ -22,6 +22,20 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.11", highlights: [
+            .init(icon: "cart.fill",
+                  title: String(localized: "Purchases ask before they happen"),
+                  detail: String(localized: "On a DPP checkout page, place-order now shows the merchant, total and currency read from the page's declared order summary before you approve. Your per-purchase, daily and monthly limits can block an order, the confirmation is required even in Full Access, and scheduled or background turns cannot buy at all.")),
+            .init(icon: "list.bullet.rectangle",
+                  title: String(localized: "A local purchase ledger"),
+                  detail: String(localized: "Completed, denied and failed orders are recorded locally with merchant, amount, currency and order id — never card numbers or payment passwords. The agent can read a summary with purchaseHistory, and you can export or clear the ledger from settings.")),
+            .init(icon: "square.stack.3d.forward.dottedline",
+                  title: String(localized: "PSD export and multicam cuts"),
+                  detail: String(localized: "ImagePro exports an 8-bit RGB PSD with layer names, visibility and opacity (text/shapes rasterized, adjustment layers reported); VideoPro adds a multicam panel with manual sync offsets, angle cuts and a one-undo flatten to the video track.")),
+            .init(icon: "arrow.uturn.backward.circle",
+                  title: String(localized: "Undo DPP actions, upload diagnostics"),
+                  detail: String(localized: "Adapters can declare a safe local undo for an action; pageUndo reverses the last one and refuses outbound/danger actions. Diagnostics can now be uploaded to your own HTTPS collector after an explicit confirmation — there is no built-in vendor endpoint and nothing uploads in the background.")),
+        ]),
         .init(version: "0.9.10", highlights: [
             .init(icon: "lock.shield",
                   title: String(localized: "DNS over HTTPS for proxied traffic"),

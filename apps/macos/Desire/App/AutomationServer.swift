@@ -496,6 +496,8 @@ final class AutomationServer {
         ep("GET", "/diag/resource-governor", "Current resource-backoff state (memory pressure / thermal / low power -> background load)", example: "…/diag/resource-governor")
         ep("GET", "/activity", "Activity center: downloads/batch media/exports/scheduled runs/agent sessions/crew", example: "…/activity")
         ep("POST", "/diag/export", "Export a diagnostics zip (MetricKit + crash counters + last 30 min OSLog)", example: "-d '{}'")
+        ep("GET", "/diag/upload", "Diagnostics upload config (enabled/configured/hasToken/last status; token never returned)", example: "…/diag/upload")
+        ep("POST", "/diag/upload", "Upload a diagnostics archive to the configured HTTPS endpoint; dryRun packages only, confirm:true is required for network", params: ["dryRun?:bool", "confirm?:bool"], example: #"-d '{"dryRun":true}'"#)
         ep("POST", "/workflow/start", "Start recording a web workflow on the active tab", example: "-d '{}'")
         ep("POST", "/workflow/stop", "Stop recording and save the workflow", params: ["name:string"], example: #"-d '{"name":"login flow"}'"#)
         ep("GET", "/workflow/list", "Saved web workflows (host/steps/sensitive count)", example: "…/workflow/list")
@@ -555,6 +557,7 @@ final class AutomationServer {
         ep("GET", "/videopro/subtitles/translate/status", "Subtitle translation job state (running/done/failed/cancelled + progress + new track id)", params: ["id:uuid"], example: "…/videopro/subtitles/translate/status?id=<uuid>")
         ep("POST", "/video/edit", "VideoPro command API (drive the open multi-track editor). Time values are SECONDS on the timeline. Target a specific editor with session=<uuid> or file=<project path> (omitted = active one; no match = error). Actions: state; new; addmedia {paths}; addclip {path,track:video|audio,trackID?,in?,duration?,at?,speed?,volume?}; addimage {path,at?,duration?}; addtext {text,at?,duration?}; split {at?}; trim {id,start?,duration?,sourceStart?}; move {id,track?,at}; delete {ids?}; select {id?}; setclip {id,speed?,volume?,fadeIn?,fadeOut?,rotate?,fit?:fit|fill|stretch,flipH?,flipV?,crop?:{left,top,right,bottom},blend?:normal|multiply|screen|overlay|darken|lighten|add|softLight|hardLight,chroma?:{enabled,colorHex,similarity,smoothness,spill}}; envelope {id,points:[{at,volume}]}; keyframe {op:add|move|remove|clear|list,id,property:positionX|positionY|scale|rotation|opacity,value?,time?,easing?,keyframe?}; color {op:set|preset|clear|lut|lutoff,id,exposure?,contrast?,saturation?,warmth?,tint?,highlights?,shadows?,sharpen?,vignette?,lutIntensity?,name?,path?}; frame {at?,outPath?}; scopes {at?,maxSide?}; titlestyle {op:set|preset|clear,id,font?,weight?,size?,color?,strokeWidth?,strokeColor?,shadow?,background?,backgroundColor?,backgroundPadding?,alignment?,positionX?,positionY?,maxWidth?,safeArea?,name?,animation?:none|typewriter|slideUp|pop}; audionorm {id,targetDBFS?,targetLUFS?,off?}; loudness {op:set|get|clear,target?}; duck {id,amountDB?,attack?,release?,off?}; speedramp {id,to?,off?}; marker {op:add|remove|rename|list|export,at?,name?,id?,path?}; ripple {op:delete|trim,id,duration?}; smartcut {clip,mode?:preview|apply,ranges?,leadIn?,leadOut?,minKeep?,minSilence?,mergeGap?}; autoreframe {clip,canvas?:16:9|9:16|1:1,smoothing?,strength?,maxFrames?,minDelta?,maxSpeed?,mode?:preview|apply,confirmOverwrite?}; roll {left,delta}; slip {id,delta}; proxy {op:status|on|off|generate|remove|clear,path?}; exportpreset {op:list|save|delete|import|export|apply,name?,codec?,height?,frameRate?,videoBitrateKbps?,audioBitrateKbps?,id?,path?}; exportqueue {op:list|cancel,job?}; export {path,preset?,queue?,in?,out?}; exportsegments {name?,preset?,directory?,queue?}; recipe {op:list|apply|export,name?,path?}; transition {left,right,overlap?,type?:dissolve|dipToBlack|dipToWhite|wipeLeft|wipeRight|pushUp|pushDown|zoom}; track {op:add|mute|move|remove,...}; play {toggle?,seek?}; zoom {pps}; freeze {at?,duration?}; reverse {id}; canvas {op:get|set|clear,preset?:1080p|4k|vertical|square,width?,height?,frameRate?,background?}; undo; export {path,height?}; save {path}; load {path}; relink {from,to}; removesource {path}; draft {op:status|save|restore|discard}; addsubtitles {path,track?,newTrack?,name?}; exportsubtitles {path,track?,bilingual?,format?:srt|vtt|ass}; subtitles {op:list|merge|split|retime|delete|rename|style,track?,index?,id?,start?,end?,name?,from?}", params: ["action:string"], example: #"-d '{"action":"state"}'"#)
         ep("GET", "/video/state", "VideoPro editor state (tracks/clips/playhead/export)", example: "…/video/state")
+        ep("POST", "/video/multicam", "Multicam: state|create {paths}|offset {angleID,offset}|cut {angleID,at}|removeCut {id}|build|clear (v0.9.11)", params: ["op:string", "paths?:array", "angleID?:uuid", "offset?:number", "at?:number", "id?:uuid"], example: #"-d '{"op":"state"}'"#)
         ep("GET", "/reading-list", "Reading list", example: "…/reading-list")
         ep("GET", "/workspaces", "Saved window workspaces (name/tabs/savedAt)", example: "…/workspaces")
         ep("POST", "/workspaces/delete", "Delete a saved workspace by name", params: ["name:string"], example: #"-d '{"name":"…"}'"#)
@@ -589,8 +592,8 @@ final class AutomationServer {
         ep("POST", "/documents/presentation/export", "Write a minimal .pptx from a Markdown outline (# deck title / ## slide title / - bullet / > note) — same writer as the exportPresentation tool; refuses to overwrite", params: ["outline:string", "path:string", "title?:string"], example: #"-d '{"outline":"概览\n- 要点","path":"/tmp/deck.pptx"}'"#)
         ep("GET", "/presentation/tables", "List standard PPTX table cells (slide/table/row/col, merged and read-only reasons) — same parser as Edit Text…", params: ["path:string"], example: "…/presentation/tables?path=/tmp/deck.pptx")
         ep("POST", "/presentation/tables/edit", "Edit PPTX table cell text in place: first run rPr and tcPr are kept, merged/nested cells rejected, .bak written before the zip is replaced", params: ["path:string", "edits?:[{slide,table,row,col,value,notes?}]", "slide?:int", "table?:int", "row?:int", "col?:int", "value?:string", "notes?:bool"], example: #"-d '{"path":"/tmp/deck.pptx","slide":1,"table":1,"row":1,"col":1,"value":"42"}'"#)
-        ep("GET", "/documents/docx/parts", "List editable DOCX body/header/footer paragraphs with stable part ids (body|header1|footer1…) and read-only reasons", params: ["path:string"], example: "…/documents/docx/parts?path=/tmp/report.docx")
-        ep("POST", "/documents/docx/edit", "Edit DOCX paragraph text in an existing part (body/header/footer); first run formatting is kept, .bak written, zip verified", params: ["path:string", "edits?:[{part?,paragraph,value}]", "part?:string", "paragraph?:int", "value?:string"], example: #"-d '{"path":"/tmp/report.docx","part":"header1","paragraph":1,"value":"ACME"}'"#)
+        ep("GET", "/documents/docx/parts", "List editable DOCX body/header/footer paragraphs and table cells with stable part ids (body|header1|footer1…) and read-only reasons", params: ["path:string"], example: "…/documents/docx/parts?path=/tmp/report.docx")
+        ep("POST", "/documents/docx/edit", "Edit DOCX paragraph text in an existing part (body/header/footer) or a table cell ({table,row,col,value}, 1-based); first run formatting is kept, .bak written, zip verified", params: ["path:string", "edits?:[{part?,paragraph,value}]", "part?:string", "paragraph?:int", "value?:string"], example: #"-d '{"path":"/tmp/report.docx","part":"header1","paragraph":1,"value":"ACME"}'"#)
         ep("GET", "/pdf/form", "Form widgets of the PDF currently open in the workbench (kind/value/options/read-only)", example: "…/pdf/form")
         ep("POST", "/pdf/form", "Set a form widget in the open PDF: text/choice by value, checkbox/radio by checked (radio value may match its state name); save=true writes the file (v0.9.6)", params: ["name:string", "value?:string", "checked?:bool", "save?:bool"], example: #"-d '{"name":"agree","checked":true,"save":true}'"#)
         ep("POST", "/markdown/save", "Save a Markdown file through the Markdown workspace writer (atomic UTF-8, previous contents kept as <name>.md.bak) — same path as the editor's Save button", params: ["path:string", "content:string"], example: #"-d '{"path":"/tmp/note.md","content":"hi"}'"#)
@@ -931,6 +934,11 @@ final class AutomationServer {
         ep("POST", "/context/packs/capture", "Capture the current window's tabs into a Context Pack (optional tabIDs subset) and attach it", params: ["name:string", "tabIDs?:array"], example: #"-d '{"name":"Research"}'"#)
         ep("POST", "/context/packs/attach", "Attach/detach a Context Pack to the live conversation (or a target window)", params: ["id:uuid", "attached?:bool", "window?:uuid"], example: #"-d '{"id":"…","attached":true}'"#)
         ep("POST", "/context/packs/remove", "Delete a Context Pack", params: ["id:uuid"], example: #"-d '{"id":"…"}'"#)
+        ep("GET", "/purchases", "Purchase policy, local ledger and today/month summary (DPP checkout only; no card data)", example: "…/purchases")
+        ep("GET", "/purchases/intent", "Read the current checkout page's declared orderSummary (read-only; does not place an order)", example: "…/purchases/intent")
+        ep("POST", "/purchases/policy", "Update purchase limits/merchant lists (limits only block; every order still asks for confirmation)", params: ["enabled?:bool", "currency?:string", "perPurchaseLimit?:number|null", "dailyLimit?:number|null", "monthlyLimit?:number|null", "blockedMerchants?:array", "trustedMerchants?:array"], example: #"-d '{"enabled":true,"currency":"CNY","perPurchaseLimit":500}'"#)
+        ep("POST", "/purchases/check", "Read-only purchase-intent policy check (does not execute place-order)", params: ["merchant:string", "total?:number|string", "currency?:string", "host?:string", "pageURL?:string", "profile?:string", "actionName?:string", "origin?:user|background"], example: #"-d '{"merchant":"Demo","total":129,"currency":"CNY","host":"shop.example"}'"#)
+        ep("POST", "/purchases/clear", "Clear the local purchase ledger (confirm:true required)", params: ["confirm:bool"], example: #"-d '{"confirm":true}'"#)
         ep("GET", "/agent/tasks", "Scheduled agent tasks (with per-task next-run token/cost forecast when history exists)", example: "…/agent/tasks")
         ep("POST", "/agent/tasks/forecast", "Read-only next-run forecast for one scheduled task: median tokens/USD from recent successful runs, today's remaining budget and whether the next run may exceed it", params: ["name:string"], example: #"-d '{"name":"daily digest"}'"#)
         ep("GET", "/agent/tasks/calendar", "Upcoming scheduled runs per task (from/to ISO-8601, default now..+7d)", params: ["from?:ISO-8601", "to?:ISO-8601", "count?:int (max 20)"], example: "…/agent/tasks/calendar")
@@ -1073,6 +1081,8 @@ final class AutomationServer {
         ep("POST", "/dpp/config", "Set agent-side DPP config (omit fields to keep)", params: ["enabled?:bool", "promptHints?:bool", "defaultEventMode?:string(off|draft|auto)"], example: #"-d '{"enabled":true,"defaultEventMode":"auto"}'"#)
         ep("POST", "/dpp/context-toggle", "Disable/enable site-authored context injection for a host (design review #6)", params: ["host:string", "disabled?:bool"], example: #"-d '{"host":"example.com","disabled":true}'"#)
         ep("GET", "/dpp/adapters", "Third-party DPP adapter packages (list + enabled + loadErrors)", example: "…/dpp/adapters")
+        ep("GET", "/dpp/undo", "Last DPP action undo state (whether the adapter declared a safe local undo)", example: "…/dpp/undo")
+        ep("POST", "/dpp/undo", "Undo the last DPP action when the adapter declared undo (local/persist only; never outbound/danger)", params: ["name?:string"], example: "-d '{}'")
         ep("POST", "/dpp/adapters/verify", "Live-verify adapter packs against open matching tabs — reports per-view element counts (rot detection, design review #8)", example: "-d '{}'")
         ep("POST", "/dpp/adapters/check-update", "Re-download each adapter's recorded sourceURL and compare the package by SHA-256 of its normalized JSON (hosts/path prefixes/protocol body/download rules)", params: ["name?:string (omit = all adapters)"], example: "-d '{}'")
         ep("GET", "/dpp/adapters/update-monitor", "Daily DPP adapter update monitor state: enabled, last check, per-adapter reports (upToDate/updateAvailable/failed); only https sourceURL adapters are checked", example: "…/dpp/adapters/update-monitor")
@@ -1259,6 +1269,8 @@ case ("GET", "/state"):
             case ("POST", "/video/edit"):
                 // VideoPro 命令 API（UI/Agent/桥共用）。时间 = 秒（时间线位置）。
                 return try Self.json(await VideoProCommands.apply(body))
+            case ("POST", "/video/multicam"):
+                return try Self.json(Self.videoMulticam(body))
             case ("GET", "/video/state"):
                 return try Self.json(await VideoProCommands.apply(["action": "state"]))
             case ("POST", "/editor/synthetic"):
@@ -1506,6 +1518,10 @@ case ("GET", "/state"):
                     ActivityCenter.build(ActivityCenterCollector.liveInputs())))
             case ("POST", "/diag/export"):
                 return try Self.json(Self.diagExport())
+            case ("GET", "/diag/upload"):
+                return try Self.json(Self.diagnosticsUploadState())
+            case ("POST", "/diag/upload"):
+                return try Self.json(await Self.diagnosticsUpload(body))
             case ("POST", "/workflow/start"):
                 return try Self.json(Self.workflowStart())
             case ("POST", "/workflow/stop"):
@@ -2579,6 +2595,10 @@ case ("GET", "/state"):
                 }
                 PageEventHub.shared.setMode(mode, for: host)
                 return try Self.json(["ok": true, "host": host, "mode": PageEventHub.shared.mode(for: host)])
+            case ("GET", "/dpp/undo"):
+                return try Self.json(Self.dppUndoState())
+            case ("POST", "/dpp/undo"):
+                return try Self.json(await Self.dppUndo(body))
             case ("GET", "/dpp/adapters"):
                 // 第三方适配包（2026-10-10）：列表 + 启停 + 坏包错误。
                 let store = DPPAdapterStore.shared
@@ -2841,6 +2861,8 @@ case ("GET", "/state"):
                     "arguments": pending.argumentsSummary,
                     "risk": pending.risk.displayName,
                     "siteHost": pending.siteHost ?? "",
+                    "purchase": pending.purchase.map { Self.intentDict($0) } ?? NSNull(),
+                    "purchaseNotes": pending.purchaseNotes,
                 ])
             case ("POST", "/agent/approvals/resolve"):
                 guard let decision = Self.string(body, "decision") else {
@@ -5984,6 +6006,16 @@ case ("GET", "/agent/messages"):
                 }
                 AgentCrewStore.shared.cancelAll()
                 return try Self.json(["ok": true])
+            case ("GET", "/purchases"):
+                return try Self.json(Self.purchasesPayload())
+            case ("GET", "/purchases/intent"):
+                return try Self.json(await Self.purchaseIntentPayload())
+            case ("POST", "/purchases/policy"):
+                return try Self.json(Self.updatePurchasePolicy(body))
+            case ("POST", "/purchases/check"):
+                return try Self.json(Self.checkPurchase(body))
+            case ("POST", "/purchases/clear"):
+                return try Self.json(Self.clearPurchases(body))
             case ("GET", "/agent/tasks"):
                 return try Self.json(Self.agentTasks())
             case ("POST", "/agent/tasks/forecast"):

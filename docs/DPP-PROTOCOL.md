@@ -501,19 +501,45 @@ Profile 在 core 原语之上定义**命名约定**（标准化的 view/action/e
 }
 ```
 
-### checkout profile（✅ 契约已定义；place-order 走 danger 强制审批）
+### checkout profile（✅ 契约已定义；place-order 走 danger + 消费授权）
 
 ```json
 {
   "profile": "checkout",
-  "views": { "cart": { … }, "orderSummary": { … } },
+  "views": {
+    "cart": { … },
+    "orderSummary": {
+      "item": "#order-summary",
+      "fields": {
+        "merchant": ".merchant",
+        "total": { "selector": ".grand-total", "type": "price" },
+        "currency": ".currency",
+        "orderId": ".order-id"
+      }
+    }
+  },
   "actions": [
     { "name": "place-order", "effects": "outbound", "danger": true, … },
-    { "name": "apply-coupon", … }
+    { "name": "apply-coupon", "effects": "local",
+      "run": [ … ],
+      "undo": "[{\"fill\":{\"#coupon\":\"\"}},{\"click\":\"#apply\"}]" }
   ],
   "steps": ["cart", "shipping", "payment", "confirm"]
 }
 ```
+
+**消费授权（v0.9.11）**：Desire 在 `place-order` 的 Agent 审批前读取
+`orderSummary` 的 `merchant` / `total` / `currency`（`total` 用 `type:
+"price"`），展示金额与商户并对照用户设置的单笔/日/月限额。缺字段**只告警**，
+执行时显示“金额未声明”；绝不从 DOM 猜金额。购买动作永远需要交互确认——
+即使 Agent 处于完全访问档；定时/后台回合直接拒绝购买，不弹无人看的审批卡。
+非 DPP 页面不使用这套金额保护，仍走普通危险审批。
+
+**动作撤销（v0.9.11）**：`effects=local|persist` 且非 `danger` 的动作可声明
+`undo`（与 `run` 同 DSL）。undo 步骤禁止 `navigate/open/upload/mcp`，也禁止
+提交类 `click`/`pressKey Enter`。`pageUndo` 只撤当前 tab 最近一次成功动作，
+导航/刷新后失效；outbound/danger 动作必须使用站点自己的取消/退款 action，
+不能自动反向。
 
 ### monitor profile（✅ 事件基建已实装）
 

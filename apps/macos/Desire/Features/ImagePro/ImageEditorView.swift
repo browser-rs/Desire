@@ -426,6 +426,7 @@ struct ImageEditorView: View {
                 Button(String(localized: "Export as WebP…")) { export(as: "webp") }
                 Button(String(localized: "Export as HEIF…")) { export(as: "heic") }
                 Button(String(localized: "Export as TIFF…")) { export(as: "tiff") }
+                Button(String(localized: "Export as PSD…")) { export(as: "psd") }
                 Divider()
                 Button(String(localized: "Export and Add to VideoPro")) { exportToVideoPro() }
                 Divider()
@@ -1444,9 +1445,16 @@ struct ImageExportOptionsSheet: View {
                 Text("WebP").tag("webp")
                 Text("HEIF").tag("heic")
                 Text("TIFF").tag("tiff")
+                Text("PSD").tag("psd")
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+            if format == "psd" {
+                Text(String(localized: "PSD: 8-bit RGB, layer names/visibility/opacity preserved; text and shapes are rasterized; adjustment layers are skipped and masks are baked into alpha."))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if format == "jpg" || format == "webp" || format == "heic" {
                 HStack {
                     Text(String(localized: "Quality"))

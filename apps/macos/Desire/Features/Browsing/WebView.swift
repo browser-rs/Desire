@@ -113,6 +113,9 @@ class BrowserState: ObservableObject {
     /// coordinator 解析缓存）。nil = 页面无协议。pageExtract/pageProtocol
     /// 工具与 page_context 增强消费。
     var pageProtocol: DesireProtocol? = nil
+    /// 最近一次成功 DPP 动作（v0.9.11 ⑧-1）：每 tab 一条，导航/刷新清空；
+    /// pageUndo 只认这一条。
+    var lastDPPAction: DPPActionUndoCore.Record? = nil
     /// 本页 DPP 解析**已经完成**（无论有没有协议）。与 pageProtocol 搭配
     /// 区分"还没解析完"和"解析了、无协议"——navigate 的 signals.ready 等
     /// 待靠它避免给每个普通页面白加延迟。
@@ -2115,6 +2118,7 @@ try {
             //（旧 host 的站点声明不能漏到新 host 的页面上）。
             parent.state.pageProtocol = nil
             parent.state.pageProtocolChecked = false
+            parent.state.lastDPPAction = nil
             parent.state.siteProtocol = nil
             parent.state.frameProtocols = []
             // 导航守卫眼线复位（批 2 第 3 件）：新文档的监听器登记由

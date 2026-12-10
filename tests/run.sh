@@ -87,6 +87,7 @@ SOURCES=(
   apps/macos/Desire/Features/ImagePro/ImageEditorTool.swift
   apps/macos/Desire/Features/ImagePro/ImageMaskRefinement.swift
   apps/macos/Desire/Features/ImagePro/PSDLayerParser.swift
+  apps/macos/Desire/Features/ImagePro/PSDWriterCore.swift
   apps/macos/Desire/Features/ImagePro/ImageEditorProject.swift
   apps/macos/Desire/Features/ImagePro/ImageBrushSettings.swift
   apps/macos/Desire/Features/ImagePro/ImageBrushPreset.swift
@@ -107,12 +108,16 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/PageProtocol/DPPAdapterAuthoring.swift
   apps/macos/Desire/Features/Agent/PageProtocol/DPPFormsCaptureCore.swift
   apps/macos/Desire/Features/Agent/PageProtocol/DPPOpsContract.swift
+  apps/macos/Desire/Features/Agent/PageProtocol/DPPActionUndoCore.swift
+  apps/macos/Desire/Features/Agent/Purchases/PurchaseCore.swift
+  apps/macos/Desire/Features/Agent/Purchases/DPPCheckoutContract.swift
   apps/macos/Desire/Features/Agent/PageEventPolicy.swift
   apps/macos/Desire/App/Log.swift
   apps/macos/Desire/App/HealthClock.swift
   apps/macos/Desire/Features/Agent/AgentPlanStep.swift
   apps/macos/Desire/App/JSString.swift
   apps/macos/Desire/App/ProcessTimeout.swift
+  apps/macos/Desire/App/DiagnosticsUploadCore.swift
   apps/macos/Desire/App/BearerAuthentication.swift
   apps/macos/Desire/Features/History/HistoryEntry.swift
   apps/macos/Desire/Features/History/HistoryClearRange.swift
@@ -200,6 +205,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/PageRangeParser.swift
   apps/macos/Desire/Features/Agent/SpreadsheetXLSXWriter.swift
   apps/macos/Desire/Features/Office/DocxParagraphCore.swift
+  apps/macos/Desire/Features/Office/DocxTableCore.swift
   apps/macos/Desire/Features/Office/PptxTextCore.swift
   apps/macos/Desire/Features/Office/PptxTableCore.swift
   apps/macos/Desire/Features/Agent/ArtifactPaths.swift
@@ -461,6 +467,7 @@ SOURCES=(
   apps/macos/Desire/Features/Tools/ToolboxPipeline.swift
   apps/macos/Desire/Features/Tools/ToolboxPipelineCore.swift
   apps/macos/Desire/Features/VideoPro/TimelineCore.swift
+  apps/macos/Desire/Features/VideoPro/MulticamCore.swift
   apps/macos/Desire/Features/VideoPro/VideoChromaCore.swift
   apps/macos/Desire/Features/VideoPro/SmartCutCore.swift
   apps/macos/Desire/Features/VideoPro/AutoReframeCore.swift

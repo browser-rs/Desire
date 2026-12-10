@@ -139072,6 +139072,2206 @@
           }
         }
       }
+    },
+    "Purchases":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Purchases"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"购买"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"購買"
+          }
+        }
+      }
+    },
+    "Purchase Limits":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Purchase Limits"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"购买限额"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"購買限額"
+          }
+        }
+      }
+    },
+    "When enabled, an order above a limit is blocked. Amounts come from the page's declared order summary.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"When enabled, an order above a limit is blocked. Amounts come from the page's declared order summary."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"启用后，超过限额的订单会被阻止。金额来自页面声明的订单摘要。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"啟用後，超過限額的訂單會被阻止。金額來自頁面宣告的訂單摘要。"
+          }
+        }
+      }
+    },
+    "Enable purchase limits":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Enable purchase limits"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"启用购买限额"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"啟用購買限額"
+          }
+        }
+      }
+    },
+    "Limit Currency":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Limit Currency"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"限额币种"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"限額幣種"
+          }
+        }
+      }
+    },
+    "Three-letter ISO code. Orders in another currency are not converted and do not use these limits.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Three-letter ISO code. Orders in another currency are not converted and do not use these limits."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"三字母 ISO 代码。其他币种的订单不会换算，也不套用这些限额。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"三字母 ISO 代碼。其他幣種的訂單不會換算，也不套用這些限額。"
+          }
+        }
+      }
+    },
+    "Limit currency":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Limit currency"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"限额币种"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"限額幣種"
+          }
+        }
+      }
+    },
+    "Per-purchase Limit":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Per-purchase Limit"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"单笔限额"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"單筆限額"
+          }
+        }
+      }
+    },
+    "Leave empty for no limit.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Leave empty for no limit."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"留空表示不限。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"留空表示不限。"
+          }
+        }
+      }
+    },
+    "Per-purchase limit":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Per-purchase limit"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"单笔限额"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"單筆限額"
+          }
+        }
+      }
+    },
+    "Daily Limit":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Daily Limit"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"每日限额"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"每日限額"
+          }
+        }
+      }
+    },
+    "Sum of completed purchases today in the limit currency.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Sum of completed purchases today in the limit currency."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"今日已完成的限额币种购买合计。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"今日已完成的限額幣種購買合計。"
+          }
+        }
+      }
+    },
+    "Daily limit":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Daily limit"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"每日限额"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"每日限額"
+          }
+        }
+      }
+    },
+    "Monthly Limit":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Monthly Limit"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"每月限额"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"每月限額"
+          }
+        }
+      }
+    },
+    "Sum of completed purchases this month in the limit currency.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Sum of completed purchases this month in the limit currency."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本月已完成的限额币种购买合计。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本月已完成的限額幣種購買合計。"
+          }
+        }
+      }
+    },
+    "Monthly limit":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Monthly limit"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"每月限额"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"每月限額"
+          }
+        }
+      }
+    },
+    "Blocked Merchants":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Blocked Merchants"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"禁止的商户"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"禁止的商家"
+          }
+        }
+      }
+    },
+    "Comma-separated names or fragments. A match blocks the order.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Comma-separated names or fragments. A match blocks the order."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"逗号分隔的名称或片段；命中即阻止订单。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"逗號分隔的名稱或片段；命中即阻止訂單。"
+          }
+        }
+      }
+    },
+    "Trusted Merchants":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Trusted Merchants"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"信任的商户"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"信任的商家"
+          }
+        }
+      }
+    },
+    "Removes the unknown-merchant note. It never auto-approves an order.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Removes the unknown-merchant note. It never auto-approves an order."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"只移除“陌生商户”提示，绝不会自动放行订单。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"只移除「陌生商家」提示，絕不會自動放行訂單。"
+          }
+        }
+      }
+    },
+    "Save Limits":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Save Limits"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"保存限额"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"儲存限額"
+          }
+        }
+      }
+    },
+    "Purchase History":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Purchase History"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"购买记录"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"購買記錄"
+          }
+        }
+      }
+    },
+    "Completed, denied and failed orders. Unknown amounts are counted but never treated as zero.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Completed, denied and failed orders. Unknown amounts are counted but never treated as zero."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已完成、已拒绝和失败的订单。未知金额会计数，但绝不会当成 0。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已完成、已拒絕和失敗的訂單。未知金額會計數，但絕不會當成 0。"
+          }
+        }
+      }
+    },
+    "Clear purchase history?":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Clear purchase history?"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"清空购买记录？"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"清除購買記錄？"
+          }
+        }
+      }
+    },
+    "This removes the local ledger. It does not affect any order on the website.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"This removes the local ledger. It does not affect any order on the website."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"这只会删除本地账本，不影响网站上的任何订单。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"這只會刪除本機帳本，不影響網站上的任何訂單。"
+          }
+        }
+      }
+    },
+    "No purchases recorded":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"No purchases recorded"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"暂无购买记录"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"尚無購買記錄"
+          }
+        }
+      }
+    },
+    "Orders will appear here after a place-order confirmation.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Orders will appear here after a place-order confirmation."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"确认下单后，订单会出现在这里。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"確認下單後，訂單會出現在這裡。"
+          }
+        }
+      }
+    },
+    "completed":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"completed"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已完成"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已完成"
+          }
+        }
+      }
+    },
+    "%@ is not a valid amount.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%@ is not a valid amount."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%@ 不是有效金额。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%@ 不是有效金額。"
+          }
+        }
+      }
+    },
+    "%lld with unknown amount (not counted)":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%lld with unknown amount (not counted)"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%lld 笔金额未知（未计入）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%lld 筆金額未知（未計入）"
+          }
+        }
+      }
+    },
+    "%lld in another currency (not merged)":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%lld in another currency (not merged)"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%lld 笔其他币种（未合并）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%lld 筆其他幣種（未合併）"
+          }
+        }
+      }
+    },
+    "comma, separated":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"comma, separated"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"逗号分隔"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"逗號分隔"
+          }
+        }
+      }
+    },
+    "Limit currency must be a three-letter ISO code.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Limit currency must be a three-letter ISO code."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"限额币种必须是三字母 ISO 代码。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"限額幣種必須是三字母 ISO 代碼。"
+          }
+        }
+      }
+    },
+    "No limit":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"No limit"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"不限"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"不限"
+          }
+        }
+      }
+    },
+    "Multicam":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Multicam"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"多机位"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"多機位"
+          }
+        }
+      }
+    },
+    "Manual sync offsets + angle cuts; thumbnails show the frame near the playhead.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Manual sync offsets + angle cuts; thumbnails show the frame near the playhead."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"手动同步偏移 + 机位切换点；缩略图显示播放头附近的画面。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"手動同步偏移 + 機位切換點；縮圖顯示播放頭附近的畫面。"
+          }
+        }
+      }
+    },
+    "Select 2–4 video sources for this multicam group.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Select 2–4 video sources for this multicam group."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"选择 2–4 个视频源作为多机位组。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"選擇 2–4 個影片來源作為多機位組。"
+          }
+        }
+      }
+    },
+    "Create Multicam":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Create Multicam"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"创建多机位"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"建立多機位"
+          }
+        }
+      }
+    },
+    "Angles":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Angles"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"机位"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"機位"
+          }
+        }
+      }
+    },
+    "Playhead %.2fs":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Playhead %.2fs"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"播放头 %.2fs"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"播放頭 %.2fs"
+          }
+        }
+      }
+    },
+    "Clear Multicam":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Clear Multicam"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"清除多机位"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"清除多機位"
+          }
+        }
+      }
+    },
+    "Build Timeline":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Build Timeline"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"生成时间线"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"產生時間軸"
+          }
+        }
+      }
+    },
+    "No cuts yet — the first angle plays to the end.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"No cuts yet — the first angle plays to the end."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"还没有切换点——首个机位会播放到结尾。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"還沒有切換點——首個機位會播放到結尾。"
+          }
+        }
+      }
+    },
+    "Cuts":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Cuts"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"切换点"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"切換點"
+          }
+        }
+      }
+    },
+    "Remove cut":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Remove cut"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"删除切换点"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"刪除切換點"
+          }
+        }
+      }
+    },
+    "Switch at Playhead":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Switch at Playhead"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"在播放头切换"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"在播放頭切換"
+          }
+        }
+      }
+    },
+    "Offsets are manual; auto audio sync is not included in this version.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Offsets are manual; auto audio sync is not included in this version."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"偏移需手动设置；本版不包含音频自动同步。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"偏移需手動設定；本版不包含音訊自動同步。"
+          }
+        }
+      }
+    },
+    "Replace the current video track?":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Replace the current video track?"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"替换当前视频轨？"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"取代目前視訊軌？"
+          }
+        }
+      }
+    },
+    "The first video track will be replaced by the angle cuts. This is one undo step.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"The first video track will be replaced by the angle cuts. This is one undo step."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"第一条视频轨将被机位切换点替换；这是一步撤销。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"第一條視訊軌將被機位切換點取代；這是一步復原。"
+          }
+        }
+      }
+    },
+    "Could not add the cut.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Could not add the cut."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"无法添加切换点。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"無法新增切換點。"
+          }
+        }
+      }
+    },
+    "Could not build the multicam timeline.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Could not build the multicam timeline."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"无法生成多机位时间线。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"無法產生多機位時間軸。"
+          }
+        }
+      }
+    },
+    "Select 2–4 video sources (not still images).":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Select 2–4 video sources (not still images)."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"请选择 2–4 个视频源（不含静态图）。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"請選擇 2–4 個影片來源（不含靜態圖）。"
+          }
+        }
+      }
+    },
+    "Multicam…":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Multicam…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"多机位…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"多機位…"
+          }
+        }
+      }
+    },
+    "Sync 2–4 angles and cut between them":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Sync 2–4 angles and cut between them"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"同步 2–4 个机位并在其间切换"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"同步 2–4 個機位並在其間切換"
+          }
+        }
+      }
+    },
+    "Upload Diagnostics":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Upload Diagnostics"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"上传诊断"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"上傳診斷"
+          }
+        }
+      }
+    },
+    "Desire never uploads diagnostics automatically. Configure an HTTPS collector you trust; the archive contains MetricKit reports, a 30-minute app-log excerpt, launch/health summaries and crash counters. Page contents, passwords and API keys are not intentionally included, but logs may contain URLs — review the archive before uploading.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Desire never uploads diagnostics automatically. Configure an HTTPS collector you trust; the archive contains MetricKit reports, a 30-minute app-log excerpt, launch/health summaries and crash counters. Page contents, passwords and API keys are not intentionally included, but logs may contain URLs — review the archive before uploading."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Desire 不会自动上传诊断。请配置你信任的 HTTPS 收集端点；诊断包包含 MetricKit 报告、最近 30 分钟本应用日志、启动/健康摘要与崩溃计数。页面内容、密码和 API Key 不会被有意包含，但日志可能含 URL——上传前请先检查诊断包。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Desire 不會自動上傳診斷。請設定你信任的 HTTPS 收集端點；診斷包包含 MetricKit 報告、最近 30 分鐘本應用程式日誌、啟動/健康摘要與崩潰計數。頁面內容、密碼和 API Key 不會被有意包含，但日誌可能含 URL——上傳前請先檢查診斷包。"
+          }
+        }
+      }
+    },
+    "Enable diagnostics upload":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Enable diagnostics upload"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"启用诊断上传"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"啟用診斷上傳"
+          }
+        }
+      }
+    },
+    "Save Token":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Save Token"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"保存令牌"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"儲存權杖"
+          }
+        }
+      }
+    },
+    "configured":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"configured"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已配置"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已設定"
+          }
+        }
+      }
+    },
+    "Last upload: %@":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Last upload: %@"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"上次上传：%@"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"上次上傳：%@"
+          }
+        }
+      }
+    },
+    "Upload Diagnostics…":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Upload Diagnostics…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"上传诊断…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"上傳診斷…"
+          }
+        }
+      }
+    },
+    "Upload this diagnostics archive?":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Upload this diagnostics archive?"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"上传这个诊断包？"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"上傳這個診斷包？"
+          }
+        }
+      }
+    },
+    "Upload":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Upload"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"上传"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"上傳"
+          }
+        }
+      }
+    },
+    "The archive will be sent once to %@. Nothing is uploaded in the background.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"The archive will be sent once to %@. Nothing is uploaded in the background."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"诊断包将发送一次到 %@；不会后台上传。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"診斷包將傳送一次到 %@；不會後台上傳。"
+          }
+        }
+      }
+    },
+    "Diagnostics endpoint":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Diagnostics endpoint"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"诊断上传端点"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"診斷上傳端點"
+          }
+        }
+      }
+    },
+    "Diagnostics upload is disabled.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Diagnostics upload is disabled."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"诊断上传已关闭。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"診斷上傳已關閉。"
+          }
+        }
+      }
+    },
+    "Configure an HTTPS diagnostics endpoint first (loopback HTTP is only allowed for automation).":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Configure an HTTPS diagnostics endpoint first (loopback HTTP is only allowed for automation)."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"请先配置 HTTPS 诊断端点（回环 HTTP 仅用于自动化）。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"請先設定 HTTPS 診斷端點（回環 HTTP 僅用於自動化）。"
+          }
+        }
+      }
+    },
+    "Could not create a diagnostics archive.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Could not create a diagnostics archive."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"无法生成诊断包。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"無法產生診斷包。"
+          }
+        }
+      }
+    },
+    "Purchase authorization":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Purchase authorization"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"购买授权"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"購買授權"
+          }
+        }
+      }
+    },
+    "Amount not declared":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Amount not declared"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"金额未声明"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"金額未宣告"
+          }
+        }
+      }
+    },
+    "Place Order":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Place Order"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"下单"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"下單"
+          }
+        }
+      }
+    },
+    "Amount and merchant come from this page's declared order summary — verify them on the page before approving.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Amount and merchant come from this page's declared order summary — verify them on the page before approving."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"金额与商户来自本页声明的订单摘要——批准前请在页面上核对。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"金額與商家來自本頁宣告的訂單摘要——批准前請在頁面上核對。"
+          }
+        }
+      }
+    },
+    "Order: %@":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Order: %@"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"订单：%@"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"訂單：%@"
+          }
+        }
+      }
+    },
+    "Merchant: %@":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Merchant: %@"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"商户：%@"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"商家：%@"
+          }
+        }
+      }
+    },
+    "Merchant: %@ (%@)":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Merchant: %@ (%@)"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"商户：%@（%@）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"商家：%@（%@）"
+          }
+        }
+      }
+    },
+    "PSD":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"PSD"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"PSD"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"PSD"
+          }
+        }
+      }
+    },
+    "Export as PSD…":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Export as PSD…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"导出为 PSD…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"匯出為 PSD…"
+          }
+        }
+      }
+    },
+    "PSD: 8-bit RGB, layer names/visibility/opacity preserved; text and shapes are rasterized; adjustment layers are skipped and masks are baked into alpha.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"PSD: 8-bit RGB, layer names/visibility/opacity preserved; text and shapes are rasterized; adjustment layers are skipped and masks are baked into alpha."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"PSD：8-bit RGB，保留图层名称/可见性/不透明度；文字和形状会栅格化；调整层跳过，蒙版烘焙进 alpha。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"PSD：8-bit RGB，保留圖層名稱/可見性/不透明度；文字和形狀會點陣化；調整層略過，遮罩烘焙進 alpha。"
+          }
+        }
+      }
+    },
+    "Exported PSD with %lld layer(s)":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Exported PSD with %lld layer(s)"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已导出 PSD，共 %lld 个图层"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已匯出 PSD，共 %lld 個圖層"
+          }
+        }
+      }
+    },
+    "%lld layer(s) skipped":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%lld layer(s) skipped"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"跳过 %lld 个图层"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"略過 %lld 個圖層"
+          }
+        }
+      }
+    },
+    "8-bit output":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"8-bit output"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"8 位输出"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"8 位元輸出"
+          }
+        }
+      }
+    },
+    "PSD export failed: %@":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"PSD export failed: %@"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"PSD 导出失败：%@"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"PSD 匯出失敗：%@"
+          }
+        }
+      }
+    },
+    "Table %lld":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Table %lld"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"表格 %lld"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"表格 %lld"
+          }
+        }
+      }
+    },
+    "R%lldC%lld":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"R%lldC%lld"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"R%lldC%lld"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"R%lldC%lld"
+          }
+        }
+      }
+    },
+    "multiple paragraphs — first paragraph only":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"multiple paragraphs — first paragraph only"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"多段落——仅编辑第一段"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"多段落——僅編輯第一段"
+          }
+        }
+      }
+    },
+    "merged cell":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"merged cell"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"合并单元格"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"合併儲存格"
+          }
+        }
+      }
+    },
+    "nested table":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"nested table"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"嵌套表格"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"巢狀表格"
+          }
+        }
+      }
+    },
+    "content control":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"content control"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"内容控件"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"內容控制項"
+          }
+        }
+      }
+    },
+    "field":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"field"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"域"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"欄位"
+          }
+        }
+      }
+    },
+    "tracked changes":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"tracked changes"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"修订"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"修訂"
+          }
+        }
+      }
+    },
+    "empty cell":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"empty cell"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"空单元格"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"空儲存格"
+          }
+        }
+      }
+    },
+    "read-only":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"read-only"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"只读"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"唯讀"
+          }
+        }
+      }
+    },
+    "Purchases ask before they happen":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Purchases ask before they happen"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"购买前先问你"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"購買前先問你"
+          }
+        }
+      }
+    },
+    "On a DPP checkout page, place-order now shows the merchant, total and currency read from the page's declared order summary before you approve. Your per-purchase, daily and monthly limits can block an order, the confirmation is required even in Full Access, and scheduled or background turns cannot buy at all.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"On a DPP checkout page, place-order now shows the merchant, total and currency read from the page's declared order summary before you approve. Your per-purchase, daily and monthly limits can block an order, the confirmation is required even in Full Access, and scheduled or background turns cannot buy at all."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"在 DPP 结算页，place-order 会先显示页面声明的商户、总额与币种，再请你确认。单笔/每日/每月限额可阻止订单；即使完全访问也需要确认；定时/后台回合完全不能购买。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"在 DPP 結帳頁，place-order 會先顯示頁面宣告的商家、總額與幣種，再請你確認。單筆/每日/每月限額可阻止訂單；即使完全存取也需要確認；定時/背景回合完全不能購買。"
+          }
+        }
+      }
+    },
+    "A local purchase ledger":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"A local purchase ledger"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本地购买账本"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"本機購買帳本"
+          }
+        }
+      }
+    },
+    "Completed, denied and failed orders are recorded locally with merchant, amount, currency and order id — never card numbers or payment passwords. The agent can read a summary with purchaseHistory, and you can export or clear the ledger from settings.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Completed, denied and failed orders are recorded locally with merchant, amount, currency and order id — never card numbers or payment passwords. The agent can read a summary with purchaseHistory, and you can export or clear the ledger from settings."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已完成、已拒绝和失败的订单会保存在本地，含商户、金额、币种和订单号——绝不保存卡号或支付密码。Agent 可用 purchaseHistory 读取汇总，你也可以在设置里导出或清空账本。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已完成、已拒絕和失敗的訂單會保存在本機，含商家、金額、幣種和訂單號——絕不保存卡號或支付密碼。Agent 可用 purchaseHistory 讀取摘要，你也可以在設定裡匯出或清除帳本。"
+          }
+        }
+      }
+    },
+    "PSD export and multicam cuts":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"PSD export and multicam cuts"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"PSD 导出与多机位切换"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"PSD 匯出與多機位切換"
+          }
+        }
+      }
+    },
+    "ImagePro exports an 8-bit RGB PSD with layer names, visibility and opacity (text/shapes rasterized, adjustment layers reported); VideoPro adds a multicam panel with manual sync offsets, angle cuts and a one-undo flatten to the video track.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"ImagePro exports an 8-bit RGB PSD with layer names, visibility and opacity (text/shapes rasterized, adjustment layers reported); VideoPro adds a multicam panel with manual sync offsets, angle cuts and a one-undo flatten to the video track."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"ImagePro 可导出 8-bit RGB PSD，保留图层名称/可见性/不透明度（文字/形状栅格化，调整层会提示）；VideoPro 新增多机位面板，支持手动同步偏移、机位切换点与一步撤销的拍平。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"ImagePro 可匯出 8-bit RGB PSD，保留圖層名稱/可見性/不透明度（文字/形狀點陣化，調整層會提示）；VideoPro 新增多機位面板，支援手動同步偏移、機位切換點與一步復原的拍平。"
+          }
+        }
+      }
+    },
+    "Undo DPP actions, upload diagnostics":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Undo DPP actions, upload diagnostics"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"撤销 DPP 动作、上传诊断"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"復原 DPP 動作、上傳診斷"
+          }
+        }
+      }
+    },
+    "Adapters can declare a safe local undo for an action; pageUndo reverses the last one and refuses outbound/danger actions. Diagnostics can now be uploaded to your own HTTPS collector after an explicit confirmation — there is no built-in vendor endpoint and nothing uploads in the background.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Adapters can declare a safe local undo for an action; pageUndo reverses the last one and refuses outbound/danger actions. Diagnostics can now be uploaded to your own HTTPS collector after an explicit confirmation — there is no built-in vendor endpoint and nothing uploads in the background."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"适配包可为动作声明安全的本地撤销；pageUndo 只撤销最近一次，并拒绝 outbound/danger 动作。诊断可在明确确认后上传到你自己的 HTTPS 收集端点——没有内置厂商端点，也不会后台上传。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"適配包可為動作宣告安全的本機復原；pageUndo 只復原最近一次，並拒絕 outbound/danger 動作。診斷可在明確確認後上傳到你自己的 HTTPS 收集端點——沒有內建廠商端點，也不會背景上傳。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

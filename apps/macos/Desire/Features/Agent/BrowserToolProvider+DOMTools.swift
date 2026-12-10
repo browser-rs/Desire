@@ -1309,6 +1309,9 @@ extension BrowserToolProvider {
         case "batchWatermarkImages":
             return Self.batchWatermarkImages(args, conversationID: ownerSession?.conversationId)
 
+        case "pageUndo":
+            return await performPageUndo(args)
+
         case "pageAction":
             // 协议缓存属 BrowserState，DOM 属**活 webview**——挂起的标签页
             // 是冻结骨架（innerText 还在、元素查不到），在它上面执行声明
@@ -1646,6 +1649,16 @@ extension BrowserToolProvider {
                     let preview = String(jsonLine.prefix(400))
                     postSnapshot = "\nPost-action snapshot of view '\(firstView.key)' (first items): \(preview)…"
                 }
+            }
+            if navNote.isEmpty, let actionURLBefore {
+                let argsJSON = (try? JSONSerialization.data(withJSONObject: actionArgs))
+                    .flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+                dppTab.browser.lastDPPAction = DPPActionUndoCore.Record(
+                    actionName: actionName,
+                    argsJSON: argsJSON,
+                    host: dppWebView.url?.host ?? "",
+                    pageURL: actionURLBefore,
+                    hasUndo: DPPActionUndoCore.steps(from: action) != nil)
             }
             return "Action '\(actionName)' completed: \(executed.joined(separator: " → "))\(busyNote)\(suffix)\(navNote)\(postSnapshot)"
 
@@ -3656,6 +3669,11 @@ extension BrowserToolProvider {
                        let parts = DocxTextPatcher.parts(in: fileURL), !parts.isEmpty {
                         out += "\n\nEditable paragraphs (editDocument: part/paragraph/value):\n"
                             + DocxTextPatcher.listing(parts)
+                        let tables = DocxTextPatcher.tables(in: fileURL)
+                        if !tables.isEmpty {
+                            out += "\n\nTables (editDocument: table/row/col/value, 1-based):\n"
+                                + DocxTableCore.listing(tables)
+                        }
                     }
                     return out
                 }
@@ -4552,21 +4570,48 @@ extension BrowserToolProvider {
                 // 1-based 段落序号（含表格单元格）；保留首个 run 的格式，其余原样。
                 if ext == "docx" {
                     let paragraphEdits = edits.compactMap { edit -> DocxTextPatcher.PartEdit? in
-                        guard let paragraph = edit["paragraph"] as? Int,
+                        guard edit["table"] == nil,
+                              let paragraph = edit["paragraph"] as? Int,
                               let text = edit["value"] as? String else { return nil }
                         return DocxTextPatcher.PartEdit(
                             part: (edit["part"] as? String) ?? "body",
                             paragraph: paragraph, text: text)
                     }
-                    guard !paragraphEdits.isEmpty else {
-                        return Self.fail("docx edits need [{paragraph: N, value: \"...\"}] (optional part: body|header1|footer1) — use readDocument paragraphs:true to list indexes first")
+                    let cellEdits = edits.compactMap { edit -> DocxTextPatcher.CellEdit? in
+                        guard let table = edit["table"] as? Int,
+                              let row = edit["row"] as? Int,
+                              let col = edit["col"] as? Int,
+                              let text = edit["value"] as? String else { return nil }
+                        return DocxTextPatcher.CellEdit(table: max(1, table) - 1,
+                                                         row: max(1, row) - 1,
+                                                         column: max(1, col) - 1,
+                                                         text: text)
+                    }
+                    guard !paragraphEdits.isEmpty || !cellEdits.isEmpty else {
+                        return Self.fail("docx edits need [{paragraph: N, value: \"...\"}] or [{table: 1, row: 1, col: 1, value: \"...\"}] (optional part: body|header1|footer1) — use readDocument paragraphs:true to list indexes first")
+                    }
+                    if !cellEdits.isEmpty {
+                        let tables = DocxTextPatcher.tables(in: fileURL)
+                        for edit in cellEdits {
+                            guard tables.indices.contains(edit.table),
+                                  tables[edit.table].rows.indices.contains(edit.row),
+                                  tables[edit.table].rows[edit.row].cells.indices.contains(edit.column) else {
+                                return Self.fail("Table or cell not found (table \(edit.table + 1), row \(edit.row + 1), col \(edit.column + 1))")
+                            }
+                            let cell = tables[edit.table].rows[edit.row].cells[edit.column]
+                            guard cell.editable else {
+                                return Self.fail("Cell is read-only (\(cell.reason ?? "unsupported"))")
+                            }
+                        }
                     }
                     let fm = FileManager.default
                     let backup = fileURL.deletingPathExtension()
                         .appendingPathExtension("docx.bak")
                     try? fm.removeItem(at: backup)
                     try? fm.copyItem(at: fileURL, to: backup)
-                    guard let applied = DocxTextPatcher.update(file: fileURL, partEdits: paragraphEdits) else {
+                    guard let applied = DocxTextPatcher.update(file: fileURL,
+                                                               partEdits: paragraphEdits,
+                                                               cellEdits: cellEdits) else {
                         return Self.fail("Could not update this .docx in place (unknown layout); nothing changed")
                     }
                     if let afterData = try? Data(contentsOf: fileURL) {
@@ -4574,9 +4619,9 @@ extension BrowserToolProvider {
                             tool: "editDocument", kind: .officeEdit,
                             path: fileURL.path, before: beforeData, after: afterData)
                     }
-                    let skipped = paragraphEdits.count - applied
-                    return "Edited \(applied) paragraph(s) → \(fileURL.path)"
-                        + (skipped > 0 ? " (skipped \(skipped): out of range, content control, field or tracked change)" : "")
+                    let skipped = paragraphEdits.count + cellEdits.count - applied
+                    return "Edited \(applied) docx item(s) → \(fileURL.path)"
+                        + (skipped > 0 ? " (skipped \(skipped): out of range, content control, field, tracked change or merged/read-only cell)" : "")
                         + " · backup: .docx.bak"
                 }
                 // pptx 幻灯片文字（v0.9.5 件 7-1）与表格单元格（v0.9.9 件 ⑦-1）：

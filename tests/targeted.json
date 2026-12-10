@@ -1343,6 +1343,18 @@
           "tests/update-beta-e2e.py"
         ]
       ]
+    },
+    "v0911": {
+      "what": "v0.9.11 消费授权/DPP 撤销/PSD/多机位/DOCX 表格/诊断 dry-run（封闭实例；不启动模型）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/v0911-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
     }
   }
 }

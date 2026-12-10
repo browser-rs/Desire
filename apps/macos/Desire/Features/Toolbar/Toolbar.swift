@@ -409,6 +409,14 @@ struct Toolbar: View {
     private var urlBarGroup: some View {
         HStack(spacing: 4) {
             if usageMode.mode != .browser { usageModeBadge }
+            if (tab.browser.effectiveProtocol?.profile ?? "").lowercased() == "checkout" {
+                Image(systemName: "cart.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .imageScale(.small)
+                    .help(String(localized: "Checkout page — orders require your confirmation. Amount and merchant come from the page's declared order summary; this is not a security certification."))
+                    .accessibilityLabel(Text("Checkout page"))
+            }
             Button {
                 showSecurityInfo.toggle()
             } label: {

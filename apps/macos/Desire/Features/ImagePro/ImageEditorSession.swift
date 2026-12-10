@@ -1037,6 +1037,23 @@ final class ImageEditorSession: ObservableObject {
 
     func export(format: String, to url: URL, quality: Double = 0.92,
                 scale: Double = 1, options: ImageSaveOptions = .default) -> Bool {
+        if format.lowercased() == "psd" {
+            do {
+                let result = try PSDWriter.export(document: document, to: url)
+                var note = String(localized: "Exported PSD with \(result.layers) layer(s)")
+                if result.skipped > 0 {
+                    note += " · " + String(localized: "\(result.skipped) layer(s) skipped")
+                }
+                if result.downgradedTo8Bit {
+                    note += " · " + String(localized: "8-bit output")
+                }
+                flash(note)
+                return true
+            } catch {
+                flash(String(localized: "PSD export failed: \(error.localizedDescription)"))
+                return false
+            }
+        }
         guard let composite = document.composite() else { return false }
         var source = composite
         if scale != 1, scale > 0.05 {

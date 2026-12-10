@@ -1,10 +1,16 @@
 # v0.9.11 规划稿（2026-12-10）—— 消费授权 · Agent 能买，但不由它做主
 
-> **状态**：**规划稿，待用户确认后开工**。分支 `feat/v0.9.11` 已从 v0.9.10
-> 发版提交 `dbc0aa0c` 切出（构建 651；云端 run
-> [48477905769](https://github.com/browser-rs/Desire/actions/runs/48477905769)
-> 双架构构建中，tag 待发布完成）。**v0.9.10 发版记录落盘后，本稿基线改为
-> 最终 tag 指向的提交并重跑一次 `git log -1` 核对。**
+> **状态**：**实施完成，待发版**（2026-12-10）。分支 `feat/v0.9.11` 从
+> v0.9.10 发版提交 `dbc0aa0c` 切出；v0.9.10 tag `v0.9.10` 已发布，四资产
+> SHA-256 校验通过，发版记录 `cd128229` 已合入 main。
+> **实施记录**：消费授权/账本 `PurchaseCore` + 审批卡 + 后台禁买；PSD
+> `PSDWriterCore`/`PSDWriter`；多机位 `MulticamCore` + Sheet + 桥；DOCX
+> `DocxTableCore` + 单元格编辑；DPP `DPPActionUndoCore` + `pageUndo`；诊断
+> `DiagnosticsUploadCore` + Store + Sheet + 桥。**验收**：harness 5902/0；
+> Debug clean build 零警告；v0.9.11 定向 E2E **22/22**；实际 Agent 购买流程
+> 手动验证（限额拒绝 / 完全访问仍强制确认 / 后台禁买 / 账本记录）；诊断
+> dry-run + 本地 HTTPS 端点上传；PSD 重新导入、多机位拍平+undo、DOCX 单元格
+> 写回均通过。
 > **版本号**：0.9 段继续 → **0.9.11**（0.9.10 已进入发版流程，patch 顺延）。
 > **主题分布**：①1 ②1 ③1 ④1 ⑤1 ⑥1 ⑦1 = **7 项**；⑧可靠性 2 项（DPP 动作
 > 撤销、诊断上传）；⑨可发现性贯穿；可选轨 ⑩ DPP（动作撤销，与 ⑧ 同一项）、

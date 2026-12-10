@@ -8,7 +8,9 @@ struct DocxParagraphEditorView: View {
     let onSaved: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var parts: [DocxTextPatcher.PartParagraphs] = []
+    @State private var tables: [DocxTableCore.Table] = []
     @State private var edits: [String: String] = [:]
+    @State private var cellEdits: [String: String] = [:]
     @State private var errorText: String?
 
     private var changed: [DocxTextPatcher.PartEdit] {
@@ -20,6 +22,22 @@ struct DocxParagraphEditorView: View {
                 return DocxTextPatcher.PartEdit(part: part.part,
                                                 paragraph: paragraph.index,
                                                 text: value)
+            }
+        }
+    }
+
+    private var changedCells: [DocxTextPatcher.CellEdit] {
+        tables.flatMap { table in
+            table.rows.flatMap { row in
+                row.cells.compactMap { cell in
+                    guard cell.editable,
+                          let value = cellEdits[cellKey(table, row, cell)],
+                          value != cell.text else { return nil }
+                    return DocxTextPatcher.CellEdit(table: table.index,
+                                                    row: row.index,
+                                                    column: cell.column,
+                                                    text: value)
+                }
             }
         }
     }
@@ -38,7 +56,7 @@ struct DocxParagraphEditorView: View {
                 Button(String(localized: "Save")) { save() }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
-                    .disabled(changed.isEmpty)
+                    .disabled(changed.isEmpty && changedCells.isEmpty)
             }
             .padding(12)
             if let errorText {
@@ -49,6 +67,15 @@ struct DocxParagraphEditorView: View {
             }
             Divider()
             List {
+                ForEach(tables, id: \.index) { table in
+                    Section(header: Text(String(localized: "Table \(table.index + 1)"))) {
+                        ForEach(table.rows, id: \.index) { row in
+                            ForEach(row.cells, id: \.column) { cell in
+                                tableCellRow(cell, table: table, row: row)
+                            }
+                        }
+                    }
+                }
                 ForEach(parts, id: \.part) { part in
                     Section(header: Text(part.label)) {
                         ForEach(part.paragraphs, id: \.index) { paragraph in
@@ -95,6 +122,45 @@ struct DocxParagraphEditorView: View {
         .padding(.vertical, 2)
     }
 
+    private func tableCellRow(_ cell: DocxTableCore.Cell,
+                              table: DocxTableCore.Table,
+                              row: DocxTableCore.Row) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text("R\(row.index + 1)C\(cell.column + 1)")
+                    .font(.system(size: 9, design: .monospaced))
+                    .foregroundStyle(.tertiary)
+                if !cell.editable, let reason = cell.reason {
+                    Text(reason)
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundStyle(.orange)
+                }
+            }
+            if cell.editable {
+                TextField(String(localized: "Cell text"),
+                          text: Binding(
+                            get: { cellEdits[cellKey(table, row, cell)] ?? cell.text },
+                            set: { cellEdits[cellKey(table, row, cell)] = $0 }),
+                          axis: .vertical)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 12))
+                    .lineLimit(1...6)
+            } else {
+                Text(cell.text.isEmpty ? "—" : cell.text)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func cellKey(_ table: DocxTableCore.Table,
+                         _ row: DocxTableCore.Row,
+                         _ cell: DocxTableCore.Cell) -> String {
+        "\(table.index)|\(row.index)|\(cell.column)"
+    }
+
     private func key(_ part: DocxTextPatcher.PartParagraphs,
                      _ paragraph: DocxParagraphCore.Paragraph) -> String {
         "\(part.part)|\(paragraph.index)"
@@ -102,20 +168,24 @@ struct DocxParagraphEditorView: View {
 
     private func load() {
         parts = DocxTextPatcher.parts(in: fileURL) ?? []
+        tables = DocxTextPatcher.tables(in: fileURL)
         edits = [:]
-        if parts.allSatisfy({ $0.paragraphs.isEmpty }) {
+        cellEdits = [:]
+        if parts.allSatisfy({ $0.paragraphs.isEmpty }) && tables.isEmpty {
             errorText = String(localized: "Could not read this .docx file.")
         }
     }
 
     private func save() {
         let list = changed
-        guard !list.isEmpty else { return }
+        let cells = changedCells
+        guard !list.isEmpty || !cells.isEmpty else { return }
         let fm = FileManager.default
         let backup = fileURL.deletingPathExtension().appendingPathExtension("docx.bak")
         try? fm.removeItem(at: backup)
         try? fm.copyItem(at: fileURL, to: backup)
-        guard let applied = DocxTextPatcher.update(file: fileURL, partEdits: list),
+        guard let applied = DocxTextPatcher.update(file: fileURL, partEdits: list,
+                                                    cellEdits: cells),
               applied > 0 else {
             errorText = String(localized: "Could not update this .docx in place; nothing changed.")
             return

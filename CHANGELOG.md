@@ -1,3 +1,17 @@
+## [v0.9.11] - 2026-12-10
+### Added
+
+- **消费授权（v0.9.11 ③-1/②-1）**：DPP checkout profile 的 `orderSummary` 现在读取商户/总额/币种（`total` 用 `type:"price"`），在 `place-order` 审批卡展示金额、商户、币种与限额状态。新增单笔/日/月限额、商户黑名单/信任名单与本地账本（completed/denied/failed；不存卡号、CVV、支付密码）。`place-order` 即使完全访问档也强制交互确认；定时/后台回合直接拒绝购买；非 DPP 页面仍走普通危险审批。桥新增 `GET /purchases`、`GET /purchases/intent`、`POST /purchases/policy`、`POST /purchases/check`、`POST /purchases/clear`；Agent 新增只读 `purchaseHistory`。
+- **PSD 导出（v0.9.11 ⑥-1）**：ImagePro 导出菜单/命令新增 PSD（8-bit RGB、raw channel），保留图层名称/可见性/不透明度/可映射的混合模式；文字/形状栅格化，调整层跳过并提示，蒙版烘焙进 alpha；覆盖前写 `.psd.bak`，尺寸/内存预检（30,000 px/边、100 MP、2 GB）。
+- **多机位（v0.9.11 ⑤-1）**：VideoPro 新增 Multicam 面板：2–4 个机位、手动同步偏移、播放头处切换、切点列表与“生成时间线”拍平到第一条视频轨（普通 Clip，一次 undo）；工程可选保存 `multicam`，旧 `.dtl` 解码不变。桥新增 `POST /video/multicam`（state/create/offset/cut/removeCut/build/clear）。
+- **DOCX 表格单元格（v0.9.11 ⑦-1）**：文档编辑器按表/行/列展示单元格，支持已有单元格纯文本编辑；合并/嵌套/内容控件/域/修订只读，多段落只改第一段；`editDocument` 支持 `{table,row,col,value}`，`readDocument paragraphs:true` 列出表格结构；写前 `.bak`、写后 `unzip -t`。桥 `/documents/docx/parts|edit` 同步扩展。
+- **DPP 动作撤销（v0.9.11 ⑧-1）**：动作可声明 `undo`（与 `run` 同 DSL）；只允许 `local|persist` 且非 danger，禁止导航/上传/MCP/提交类步骤。`pageUndo` 只撤当前 tab 最近一次成功动作，导航后失效；桥新增 `GET/POST /dpp/undo`。
+- **诊断上传（v0.9.11 ⑧-2）**：设置 ▸ 诊断新增“Upload Diagnostics…”：复用本地诊断 zip，multipart 上传到用户自建 HTTPS 端点（可选 Bearer Token 存 Keychain；loopback HTTP 仅自动化）；每次上传显式确认、100 MB 上限、不内置后端、不自动上传。桥新增 `GET/POST /diag/upload`（`dryRun` 只打包，`confirm:true` 才联网）。
+
+### Changed
+
+- **可发现性（v0.9.11）**：设置搜索登记 Purchases / Upload Diagnostics；新增 92 条三语字符串；What's New 增加 0.9.11 四条；DPP-PROTOCOL 增补消费授权与 undo 契约；OFFICE-SUPPORT 增补 DOCX 表格单元格；新桥端点进 `ep()` 与路由清单。
+
 ## [v0.9.10] - 2026-12-10
 ### Added
 

@@ -516,6 +516,13 @@ extension BrowserToolProvider {
                 parameters: AgentJSONSchema(type: "object", properties: [:])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "purchaseHistory", description: "Read the user's local purchase ledger (amounts, merchants, statuses) for today/week/month/all. Amounts are only those declared by checkout pages; unknown amounts are reported separately and never treated as zero. No card data or page query strings are returned.",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "period": AgentJSONSchemaValue(type: "string", description: "today | week | month | all (default month)"),
+                    "limit": AgentJSONSchemaValue(type: "integer", description: "Max recent records (1–100, default 20)"),
+                ])
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "listWorkflows", description: "List saved web workflows (recorded click/type/navigate sequences) with their site and step count. Replay with runWorkflow — it does not call the model.",
                 parameters: AgentJSONSchema(type: "object", properties: [:])
             )),
@@ -1703,7 +1710,7 @@ extension BrowserToolProvider {
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "path": AgentJSONSchemaValue(type: "string", description: "Document path (workspace / user folders)"),
                     "maxChars": AgentJSONSchemaValue(type: "number", description: "Cap on returned characters (default 60000)"),
-                    "paragraphs": AgentJSONSchemaValue(type: "boolean", description: ".docx only: append editable body/header/footer paragraph indexes (part/paragraph/value)"),
+                    "paragraphs": AgentJSONSchemaValue(type: "boolean", description: ".docx only: append editable body/header/footer paragraph indexes (part/paragraph/value) and table cells (table/row/col, 1-based)"),
                 ], required: ["path"])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
@@ -1915,7 +1922,7 @@ extension BrowserToolProvider {
         parameters: AgentJSONSchema(type: "object", properties: [
             "path": AgentJSONSchemaValue(type: "string", description: "File path (workspace-relative or absolute within the whitelist)"),
             "sheet": AgentJSONSchemaValue(type: "number", description: ".xlsx worksheet (1-based index; name also accepted), default 1"),
-            "edits": AgentJSONSchemaValue(type: "array", description: "Cell edits (csv/tsv/xlsx), paragraph or table-cell edits (docx/pptx)", items: JSONSchemaItemBox(value: AgentJSONSchemaValue(type: "object", properties: [
+            "edits": AgentJSONSchemaValue(type: "array", description: "Cell edits (csv/tsv/xlsx), paragraph or table-cell edits (docx/pptx). For docx cells use {table,row,col,value} (1-based; merged/nested cells read-only).", items: JSONSchemaItemBox(value: AgentJSONSchemaValue(type: "object", properties: [
                 "cell": AgentJSONSchemaValue(type: "string", description: "A1-style cell reference, e.g. B3 (csv/tsv/xlsx)"),
                 "part": AgentJSONSchemaValue(type: "string", description: "docx part: body (default), header1, footer1, … from readDocument paragraphs:true"),
                 "paragraph": AgentJSONSchemaValue(type: "number", description: "1-based paragraph index from readDocument (docx) or readPresentation paragraphs:true (pptx)"),
@@ -2313,6 +2320,12 @@ extension BrowserToolProvider {
             ),
 
             // --- DPP pageAction（2026-10-02 二期）---
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "pageUndo", description: "Undo the most recent successful DPP action on the current page when the adapter declared an undo. Only local/persist actions qualify; outbound/danger actions (orders, messages) are never auto-undone. One action per undo.",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "name": AgentJSONSchemaValue(type: "string", description: "Optional: expected last action name"),
+                ])
+            )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "pageAction",
                 description: "Execute a declared DPP action on the current page. Use pageProtocol to see available actions and their params. More reliable than building selectors yourself.",

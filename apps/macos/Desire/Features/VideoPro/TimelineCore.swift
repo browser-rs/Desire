@@ -548,6 +548,9 @@ nonisolated enum TimelineCore {
         /// 整条混音的响度目标（LUFS，v0.8.90；nil = 不启用）。导出时两遍：先测混音
         /// 再整体加增益（预览不应用）。
         var loudnessTarget: Double? = nil
+        /// 多机位组（v0.9.11 ⑤-1）：nil = 旧工程/未建组；拍平后仍保留，
+        /// 用户可改切点后重建。Optional 保证旧 `.dtl` 解码安全。
+        var multicam: MulticamCore.Group? = nil
         var tracks: [TimelineCore.Track] = [
             Track(kind: .text, name: "文字"),
             Track(kind: .video, name: "主视频"),

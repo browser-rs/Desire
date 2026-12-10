@@ -3530,9 +3530,57 @@ class AgentSessionStore: ObservableObject {
 
                 let risk = effectiveRisk(for: tc)
 
-                let decision = await gate(toolCall: tc, risk: risk)
+                // 消费授权（v0.9.11 ③-1）：place-order 在审批前读一次页面声明的
+                // orderSummary，先过政策；超限/后台回合直接拒绝，不弹审批。
+                var purchaseIntent: PurchaseCore.Intent?
+                if tc.function.name == "pageAction",
+                   dppActionName(for: tc) == "place-order",
+                   let tab = toolProvider.surface?.tabManager?.selectedTab,
+                   (tab.browser.effectiveProtocol?.profile ?? "").lowercased() == "checkout" {
+                    let host = tab.browser.webView.url?.host ?? ""
+                    let pageURL = tab.browser.webView.url?.absoluteString ?? ""
+                    let fallback = PurchaseCore.makeIntent(
+                        merchant: nil, total: nil, currency: nil, orderID: nil,
+                        host: host, pageURL: pageURL)
+                    let intent = await PurchaseIntentReader.read(from: tab) ?? fallback
+                    purchaseIntent = intent
+                    let decision = PurchaseCore.decide(
+                        intent: intent,
+                        profile: "checkout",
+                        actionName: "place-order",
+                        policy: PurchaseStore.shared.policy,
+                        records: PurchaseStore.shared.records,
+                        origin: currentTurnOrigin == .user ? .user : .background)
+                    switch decision {
+                    case .deny(let reason):
+                        PurchaseStore.shared.record(
+                            intent: intent, status: .denied,
+                            conversationID: conversationId)
+                        messages.append(AgentMessage(
+                            role: .tool,
+                            content: "[Purchase blocked: \(reason)]",
+                            toolCallId: tc.id,
+                            toolName: tc.function.name))
+                        checkpointSave()
+                        continue
+                    case .requireApproval(let reasons):
+                        purchaseNotesForApproval = reasons
+                    case .notApplicable:
+                        purchaseIntent = nil
+                    }
+                }
+                pendingPurchaseForApproval = purchaseIntent
+                let decision = await gate(toolCall: tc, risk: risk,
+                                           forceApproval: purchaseIntent != nil)
+                pendingPurchaseForApproval = nil
+                purchaseNotesForApproval = []
                 switch decision {
                 case .denied:
+                    if let purchaseIntent {
+                        PurchaseStore.shared.record(
+                            intent: purchaseIntent, status: .denied,
+                            conversationID: conversationId)
+                    }
                     // Tell the model the user declined, so it can adapt. 钩子
                     // 否决时带理由（模型知道规则内容才不会再撞）。
                     let deniedText: String
@@ -3566,6 +3614,12 @@ class AgentSessionStore: ObservableObject {
                         tc, in: activeWebView ?? WKWebView())
                 }
                 guard isCurrentTurn(turnID), !isCancelled, !Task.isCancelled else { return }
+                if let purchaseIntent {
+                    PurchaseStore.shared.record(
+                        intent: purchaseIntent,
+                        status: result.hasPrefix("Error:") ? .failed : .completed,
+                        conversationID: conversationId)
+                }
                 // 子代理刚跑完 → 认领它的用量（记在这条工具消息上，成本才算得全）。
                 // 并行 crew 时同期兄弟的用量会合并到先来的一条上：对话/回合总额是对的，
                 // 单条消息的归属可能合并（这点已知，见 CHANGELOG）。
@@ -4716,6 +4770,11 @@ class AgentSessionStore: ObservableObject {
     /// 同名动作会在别的页面上跑（TOCTOU）。
     private var dppActionHostByCall: [String: String] = [:]
 
+    /// 购买审批的页面声明摘要（v0.9.11）：只在 place-order 的 gate 期间有效，
+    /// requestApproval 读取后由 gate 清空。非购买动作保持 nil。
+    private var pendingPurchaseForApproval: PurchaseCore.Intent?
+    private var purchaseNotesForApproval: [String] = []
+
     func dppActionHost(for callID: String) -> String? {
         dppActionHostByCall.removeValue(forKey: callID)
     }
@@ -4822,7 +4881,8 @@ class AgentSessionStore: ObservableObject {
         ])
     }
 
-    private func gate(toolCall: AgentToolCall, risk: ToolRisk) async -> ApprovalOutcome {
+    private func gate(toolCall: AgentToolCall, risk: ToolRisk,
+                      forceApproval: Bool = false) async -> ApprovalOutcome {
         if isCancelled { return .denied }
 
         // One approval prompt at a time — parallel subagents queue here.
@@ -4855,6 +4915,15 @@ class AgentSessionStore: ObservableObject {
             return await requestApproval(
                 toolCall: toolCall, risk: risk,
                 guardReason: String(localized: "Page content contains instructions that look like a prompt injection — confirm this sensitive action."))
+        }
+
+        // 消费授权（v0.9.11 ③-1）：place-order 即使完全访问也强制交互确认。
+        // 不能复用 fullAccess 的静默路径——否则购买卡永远不会出现。
+        if forceApproval {
+            ApprovalPolicyStore.shared.recordHistory(
+                toolName: toolCall.function.name,
+                decision: "approval required (purchase)", source: "purchase guard")
+            return await requestApproval(toolCall: toolCall, risk: risk)
         }
 
         // 完全访问：用户显式委托全部工具决策——包括 dangerous 级 executeJS
@@ -5073,6 +5142,8 @@ class AgentSessionStore: ObservableObject {
                 siteHost: host,
                 batchCandidateCount: candidateCount,
                 batchArgumentKeys: estimate.keys,
+                purchase: pendingPurchaseForApproval,
+                purchaseNotes: purchaseNotesForApproval,
                 continuation: continuation
             )
             pendingApproval = approval
@@ -5083,7 +5154,9 @@ class AgentSessionStore: ObservableObject {
                 argumentsJSON: toolCall.function.arguments,
                 risk: risk.displayName,
                 summary: summary,
-                siteHost: approval.siteHost)
+                siteHost: approval.siteHost,
+                purchase: approval.purchase,
+                purchaseNotes: approval.purchaseNotes)
             saveCurrentConversation()
             BridgeEventBus.shared.publish("approvalPending", [
                 "tool": toolCall.function.name,
@@ -5382,12 +5455,17 @@ final class PendingToolApproval: Identifiable {
     let batchCandidateCount: Int
     /// 同类匹配所用的顶层参数键（审批卡展示"放行的是哪种形状"）。
     let batchArgumentKeys: [String]
+    /// 购买审批的页面声明摘要（v0.9.11 ③-1）；nil = 非购买动作。
+    let purchase: PurchaseCore.Intent?
+    let purchaseNotes: [String]
     private var continuation: CheckedContinuation<ApprovalOutcome, Never>?
 
     init(toolCall: AgentToolCall, risk: ToolRisk, argumentsSummary: String,
          siteHost: String? = nil,
          batchCandidateCount: Int = 0,
          batchArgumentKeys: [String] = [],
+         purchase: PurchaseCore.Intent? = nil,
+         purchaseNotes: [String] = [],
          continuation: CheckedContinuation<ApprovalOutcome, Never>) {
         self.toolCall = toolCall
         self.risk = risk
@@ -5395,6 +5473,8 @@ final class PendingToolApproval: Identifiable {
         self.siteHost = siteHost
         self.batchCandidateCount = batchCandidateCount
         self.batchArgumentKeys = batchArgumentKeys
+        self.purchase = purchase
+        self.purchaseNotes = purchaseNotes
         self.continuation = continuation
     }
 

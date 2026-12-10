@@ -38,12 +38,26 @@ extension AutomationServer {
         guard let parts = DocxTextPatcher.parts(in: url) else {
             return ["ok": false, "error": "could not read this .docx"]
         }
+        let tables = DocxTextPatcher.tables(in: url)
         return ["ok": true, "path": url.path,
                 "parts": parts.map { part -> [String: Any] in
                     ["part": part.part, "label": part.label,
                      "paragraphs": part.paragraphs.map {
                          ["index": $0.index, "text": $0.text,
                           "editable": $0.editable, "reason": $0.reason ?? NSNull()]
+                     }]
+                },
+                "tables": tables.map { table -> [String: Any] in
+                    ["table": table.index,
+                     "rows": table.rows.map { row -> [String: Any] in
+                         ["row": row.index,
+                          "cells": row.cells.map { cell -> [String: Any] in
+                              ["row": cell.row, "col": cell.column,
+                               "text": cell.text,
+                               "paragraph": cell.paragraphIndex ?? NSNull(),
+                               "editable": cell.editable,
+                               "reason": cell.reason ?? NSNull()]
+                          }]
                      }]
                 }]
     }
@@ -59,21 +73,33 @@ extension AutomationServer {
         }
         let raw = (body["edits"] as? [[String: Any]]) ?? [body]
         var edits: [DocxTextPatcher.PartEdit] = []
+        var cellEdits: [DocxTextPatcher.CellEdit] = []
         for row in raw {
+            if let table = row["table"] as? Int, let cellRow = row["row"] as? Int,
+               let col = row["col"] as? Int, let value = row["value"] as? String {
+                cellEdits.append(DocxTextPatcher.CellEdit(
+                    table: max(1, table) - 1,
+                    row: max(1, cellRow) - 1,
+                    column: max(1, col) - 1, text: value))
+                continue
+            }
             guard let paragraph = row["paragraph"] as? Int,
                   let value = row["value"] as? String else {
-                return ["ok": false, "error": "each edit needs paragraph and value"]
+                return ["ok": false, "error": "each edit needs paragraph/value or table/row/col/value"]
             }
             edits.append(DocxTextPatcher.PartEdit(
                 part: (row["part"] as? String) ?? "body",
                 paragraph: max(1, paragraph), text: value))
         }
-        guard !edits.isEmpty else { return ["ok": false, "error": "edits required"] }
+        guard !edits.isEmpty || !cellEdits.isEmpty else {
+            return ["ok": false, "error": "edits required"]
+        }
         let fm = FileManager.default
         let backup = url.deletingPathExtension().appendingPathExtension("docx.bak")
         try? fm.removeItem(at: backup)
         try? fm.copyItem(at: url, to: backup)
-        guard let applied = DocxTextPatcher.update(file: url, partEdits: edits) else {
+        guard let applied = DocxTextPatcher.update(file: url, partEdits: edits,
+                                                    cellEdits: cellEdits) else {
             return ["ok": false, "error": "could not update this .docx in place; nothing changed"]
         }
         return ["ok": true, "applied": applied, "path": url.path,

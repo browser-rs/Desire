@@ -779,6 +779,20 @@ final class ImageEditorDocument: ObservableObject {
         commit()
     }
 
+    /// PSD 导出用：把单层按画布渲染成 8-bit RGBA 图像。渲染副本把
+    /// opacity 置 1、可见置 true、blend 置 normal——PSD 记录里另存这些
+    /// 元数据，避免重复应用；调整层无内容像素，由调用方跳过。
+    func renderedLayerForPSD(_ layer: ImageEditorLayer) -> CGImage? {
+        guard !layer.isAdjustment, bitmaps[layer.id] != nil else { return nil }
+        var copy = layer
+        copy.opacity = 1
+        copy.isVisible = true
+        copy.blend = .normal
+        return ImageEditorRaster.composite(
+            layers: [copy], bitmaps: bitmaps, size: canvasSize,
+            masks: masks, format: ImagePixelFormat(space: pixelFormat.space, bitDepth: 8))
+    }
+
     // MARK: - PSD 图层导入（v0.8.88 批 3 件 9）
 
     /// 用解析出的 PSD 图层重建文档（只读子集；组按 lsct 分节恢复）。

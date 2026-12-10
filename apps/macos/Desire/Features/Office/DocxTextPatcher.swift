@@ -19,6 +19,13 @@ nonisolated enum DocxTextPatcher {
         var text: String
     }
 
+    struct CellEdit: Equatable {
+        var table: Int
+        var row: Int
+        var column: Int
+        var text: String
+    }
+
     static func parts(in file: URL) -> [PartParagraphs]? {
         guard let entries = zipEntries(file) else { return nil }
         var ids: [String] = ["body"]
@@ -31,6 +38,39 @@ nonisolated enum DocxTextPatcher {
             out.append(PartParagraphs(part: id, paragraphs: paragraphs))
         }
         return out
+    }
+
+    /// 正文表格结构（v0.9.11 ⑦-1）：只读解析；编辑走 `update(cellEdits:)`。
+    static func tables(in file: URL) -> [DocxTableCore.Table] {
+        guard let xml = partXML(file, path: path(for: "body")) else { return [] }
+        return DocxTableCore.tables(in: xml)
+    }
+
+    /// 应用正文单元格 + 段落编辑（一次解包/重打包；调用方负责 `.bak`）。
+    static func update(file: URL, partEdits: [PartEdit],
+                       cellEdits: [CellEdit]) -> Int? {
+        var all = partEdits
+        if !cellEdits.isEmpty,
+           let xml = partXML(file, path: path(for: "body")) {
+            let tables = DocxTableCore.tables(in: xml)
+            for edit in cellEdits {
+                guard tables.indices.contains(edit.table),
+                      tables[edit.table].rows.indices.contains(edit.row),
+                      tables[edit.table].rows[edit.row].cells.indices.contains(edit.column) else {
+                    continue
+                }
+                let cell = tables[edit.table].rows[edit.row].cells[edit.column]
+                guard cell.editable, let paragraph = cell.paragraphIndex else { continue }
+                all.append(PartEdit(part: "body", paragraph: paragraph, text: edit.text))
+            }
+        }
+        guard !all.isEmpty else { return 0 }
+        return update(file: file, partEdits: all)
+    }
+
+    /// 应用正文表格单元格编辑；单元格必须可编辑且有段落索引。
+    static func update(file: URL, cellEdits: [CellEdit]) -> Int? {
+        update(file: file, partEdits: [], cellEdits: cellEdits)
     }
 
     /// 正文兼容入口（旧 UI/工具）：只改 `word/document.xml`。

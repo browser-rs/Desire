@@ -29,6 +29,11 @@ struct ToolApprovalBar: View {
     var onShowLivePage: (() -> Void)? = nil
     /// 批准本轮剩余同类调用（v0.8.80 批 3）：同工具 + 同站点 + 同参数键集合。
     var onAllowRestOfTurn: (() -> Void)? = nil
+    /// 购买审批摘要（v0.9.11）：金额/商户/币种来自页面声明的 orderSummary。
+    var purchase: PurchaseCore.Intent? = nil
+    var purchaseNotes: [String] = []
+
+    private var isPurchase: Bool { purchase != nil }
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -50,6 +55,9 @@ struct ToolApprovalBar: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                 }
+                if let purchase {
+                    purchaseCard(purchase)
+                }
                 if let mcpServer = MCPToolRiskRegistry.serverName(
                     for: approval.toolCall.function.name) {
                     HStack(spacing: 4) {
@@ -66,35 +74,39 @@ struct ToolApprovalBar: View {
                         .foregroundStyle(.secondary)
                 }
                 // 批量放行预览（v0.8.81 批 3）：批之前先看到会放行几条/什么形状。
-                if onAllowRestOfTurn != nil, approval.risk != .dangerous {
+                if onAllowRestOfTurn != nil, approval.risk != .dangerous, !isPurchase {
                     batchPreview
                 }
                 HStack(spacing: 8) {
-                    Button("Allow Once", action: onAllowOnce)
+                    Button(isPurchase ? String(localized: "Place Order") : "Allow Once",
+                           action: onAllowOnce)
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
-                    Button("Always Allow", action: onAlwaysAllow)
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .disabled(approval.risk == .dangerous)
-                    if let onAllowRestOfTurn {
-                        Button(String(localized: "Allow Rest of Turn"), action: onAllowRestOfTurn)
+                    if !isPurchase {
+                        Button("Always Allow", action: onAlwaysAllow)
                             .buttonStyle(.bordered)
                             .controlSize(.small)
                             .disabled(approval.risk == .dangerous)
-                            .help("Approve the same tool with the same argument shape for the rest of this turn")
-                    }
-                    if let onAlwaysAllowOnSite {
-                        Button("Always on \(siteHost ?? "this site")", action: { onAlwaysAllowOnSite(siteHost ?? "") })
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
+                        if let onAllowRestOfTurn {
+                            Button(String(localized: "Allow Rest of Turn"), action: onAllowRestOfTurn)
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                                .disabled(approval.risk == .dangerous)
+                                .help("Approve the same tool with the same argument shape for the rest of this turn")
+                        }
+                        if let onAlwaysAllowOnSite {
+                            Button("Always on \(siteHost ?? "this site")", action: { onAlwaysAllowOnSite(siteHost ?? "") })
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                        }
                     }
                     if let onShowLivePage {
                         Button(String(localized: "Show Page"), action: onShowLivePage)
                             .buttonStyle(.bordered)
                             .controlSize(.small)
                     }
-                    Button("Deny", role: .destructive, action: onDeny)
+                    Button(isPurchase ? String(localized: "Cancel") : "Deny",
+                           role: .destructive, action: onDeny)
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                     if let onDenyOnSite, let siteHost, !siteHost.isEmpty {
@@ -118,7 +130,7 @@ struct ToolApprovalBar: View {
                 // 站点维度的语义说明：授权/拒绝都只作用于「本工具 × 该站点」，
                 // 与 Always Allow（按工具名全局生效）是不同层。DPP 动作更细一层
                 // （站点 × 动作名）。
-                if onAlwaysAllowOnSite != nil, let siteHost, !siteHost.isEmpty {
+                if !isPurchase, onAlwaysAllowOnSite != nil, let siteHost, !siteHost.isEmpty {
                     Text("Site scope: these decisions apply only to \(approval.toolCall.function.name) on \(siteHost), not to other sites or tools. Revocable under Agent settings / the bridge.")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
@@ -134,6 +146,48 @@ struct ToolApprovalBar: View {
         )
         .padding(.horizontal)
         .padding(.bottom, 8)
+    }
+
+    // MARK: - Purchase card
+
+    /// 购买卡：金额/商户来自页面声明；没有金额就明确写“未声明”，不当 0。
+    private func purchaseCard(_ purchase: PurchaseCore.Intent) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 6) {
+                Image(systemName: "cart.fill")
+                    .font(.system(size: 10))
+                Text(String(localized: "Purchase authorization"))
+                    .font(.system(size: 11, weight: .semibold))
+                Spacer(minLength: 0)
+                if let amount = purchase.amount, let currency = purchase.currency {
+                    Text(PurchaseCore.formatted(amount, currency: currency))
+                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                } else {
+                    Text(String(localized: "Amount not declared"))
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.orange)
+                }
+            }
+            Text(purchase.merchant == purchase.host
+                 ? String(localized: "Merchant: \(purchase.host)")
+                 : String(localized: "Merchant: \(purchase.merchant) (\(purchase.host))"))
+                .font(.caption)
+            if let orderID = purchase.orderID, !orderID.isEmpty {
+                Text(String(localized: "Order: \(orderID)"))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(Array(purchaseNotes.prefix(3)), id: \.self) { note in
+                Text("• " + note)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            Text(String(localized: "Amount and merchant come from this page's declared order summary — verify them on the page before approving."))
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+        }
+        .padding(8)
+        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 6))
     }
 
     // MARK: - Batch preview

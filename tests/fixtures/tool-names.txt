@@ -176,6 +176,7 @@ organizeWindows
 pageAction
 pageExtract
 pageProtocol
+pageUndo
 passwordHealth
 pdfPageScreenshot
 pickElement
@@ -199,6 +200,7 @@ promotionPostRemove
 promotionPreflight
 promotionReport
 promotionSave
+purchaseHistory
 readAloud
 readBook
 readClipboard

@@ -283,6 +283,9 @@ nonisolated struct DesireProtocol: Codable, Equatable {
         var danger: Bool?
         /// run 步骤 DSL 的原始 JSON 字符串（pageAction 执行时 parse）。
         var run: String?
+        /// 可选逆操作（v0.9.11 ⑧-1）：与 run 同 DSL；只允许 local/persist
+        /// 且非 danger 的动作。pageUndo 执行，一次动作只撤一次。
+        var undo: String?
         var success: String?
 
         /// 静态步骏述算风险下限（设计评审 P0#1）：页面对自己动作的 effects/danger
@@ -629,5 +632,15 @@ nonisolated extension DesireProtocol {
         // JS 解析器自身的降级备注并入（不覆盖 Swift 侧条目）。
         warnings += Self.optStringArray(c, .warnings)
         self.warnings = warnings
+        // checkout 字段级契约（v0.9.11）：缺 orderSummary 三件套只告警，
+        // 不阻止旧适配包保存/运行；执行时按“金额未声明”处理。
+        let checkoutWarnings = DPPCheckoutContract.warnings(for: self)
+        if !checkoutWarnings.isEmpty {
+            self.warnings += checkoutWarnings
+        }
+        let undoWarnings = DPPActionUndoCore.validationMessages(for: self)
+        if !undoWarnings.isEmpty {
+            self.warnings += undoWarnings
+        }
     }
 }

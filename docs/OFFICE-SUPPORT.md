@@ -6,7 +6,7 @@
 | 类型 | 直接查看 | 编辑 | 转换 / 导出 | Agent 工具 |
 |---|---|---|---|---|
 | PDF | PDF 工作台（大纲/缩略图/批注/搜索/表单） | 批注 + 表单字段（文本/勾选/单选/下拉；签名与普通按钮只读） | → md/txt/docx/rtf/html | readPdf / pdfPageScreenshot / mergePDFs / splitPDF |
-| Word .docx/.doc | 文档查看器（textutil 保结构） | **.docx 正文 + 页眉/页脚段落纯文本编辑**（查看器「编辑段落」/ editDocument；只改已有 part，保留首个 run 格式，内容控件/域/修订段落跳过，写 .bak）；`.doc` 只读 | → pdf | readDocument（正文 + 表格 + 批注 + 外部超链接 + 脚注/尾注）/ editDocument / convertDocument |
+| Word .docx/.doc | 文档查看器（textutil 保结构） | **.docx 正文 + 页眉/页脚段落 + 表格单元格纯文本编辑**（查看器「编辑段落」/ editDocument；只改已有 part，保留首个 run 格式，内容控件/域/修订/合并/嵌套单元格跳过，写 .bak）；`.doc` 只读 | → pdf | readDocument（正文 + 表格 + 批注 + 外部超链接 + 脚注/尾注）/ editDocument / convertDocument |
 | RTF / ODT / HTML | 文档查看器 | 只读 | → pdf | readDocument |
 | 邮件 .eml / Outlook .msg | 不直接开（Agent 取文） | 只读 | — | readDocument（MIME/CFB 解析为标题 + From/To/Date + 正文 + 附件名/大小清单） |
 | PowerPoint .pptx | 演示文稿查看器（标题/要点/备注） | **文字就地编辑**（查看器「编辑文字」/ editDocument：普通文本框的标题/正文/备注 + 标准 `a:tbl` 表格单元格，保留首个 run 格式；组合形状只读，合并/嵌套单元格只读，图表/SmartArt 不改；写 .pptx.bak） | → md/txt/html/docx/rtf/pdf | readPresentation（`paragraphs:true` 列可编辑段落）/ editDocument |
@@ -34,7 +34,7 @@ SmartArt 不在可编辑范围；输出尺寸/版式/主题/图片/动画不重�
 `fullCalcOnLoad` 重算；查看器与 Agent 的 xlsx 写回都按格补丁，不再按已载入行重建
 整表；PDF 表单只写 AcroForm 控件值，不 flatten、不签名，保存是另存；docx 正文
 抽取含段落/表格/批注/外部超链接与脚注/尾注（分隔项跳过、内部锚点不展开），
-页眉页脚读取已交付（v0.9.7）且 v0.9.10 起可编辑已有 part（图片/图表仍不抽取）；
+页眉页脚读取已交付（v0.9.7）且 v0.9.10 起可编辑已有 part（图片/图表仍不抽取）；v0.9.11 起表格单元格可编辑（合并/嵌套/多段落只改第一段，其他内容原样保留）；
 pptx 读取
 不渲染版式/主题/图片（文本大纲）；
 查看器路由的压缩包只支持 .zip（`ArchiveKit` 解包支持更多格式，但查看器只挂 .zip）；

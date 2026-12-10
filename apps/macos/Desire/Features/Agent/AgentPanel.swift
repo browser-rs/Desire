@@ -1389,7 +1389,9 @@ struct AgentPanel: View {
                     PeekCenter.shared.showForApproval(
                         reason: String(localized: "Review the page before approving"))
                 },
-                onAllowRestOfTurn: { store.resolveApproval(.allowOnce, batch: true) }
+                onAllowRestOfTurn: { store.resolveApproval(.allowOnce, batch: true) },
+                purchase: approval.purchase,
+                purchaseNotes: approval.purchaseNotes
             )
         }
     }

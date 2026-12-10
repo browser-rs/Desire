@@ -26,5 +26,8 @@ nonisolated struct PendingApprovalSnapshot: Codable, Equatable {
     var risk: String
     var summary: String
     var siteHost: String?
+    /// 购买审批的页面声明摘要（v0.9.11 ③-1）；nil = 非购买动作。
+    var purchase: PurchaseCore.Intent? = nil
+    var purchaseNotes: [String] = []
     var createdAt: Date = Date()
 }

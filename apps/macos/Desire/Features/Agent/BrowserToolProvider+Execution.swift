@@ -277,6 +277,9 @@ extension BrowserToolProvider {
         if let handled = await executeDOMAndSystemTools(call, args: args, surface: surface, in: webView) { return handled }
         switch call.function.name {
         // --- Utilities ---
+        case "purchaseHistory":
+            return purchaseHistoryTool(args)
+
         case "listWindows":
             return listBrowserWindows()
 

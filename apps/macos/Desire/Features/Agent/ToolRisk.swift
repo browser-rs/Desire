@@ -127,7 +127,7 @@ nonisolated enum ToolRisk: Int, Comparable {
         // Workspaces 查看（save/restore/delete 是写操作，走默认 sideEffect）
         "listWorkspaces",
         // Skills (read-only instruction loading)
-        "useSkill", "listSkills",
+        "useSkill", "listSkills", "purchaseHistory",
         // 按需加载工具定义（v0.8.76 批 5）：只改下一请求的工具集，不改任何外部状态
         "useTools",
         // 浏览器取地址（v0.8.77 批 4）：隐藏解析器加载页面并列出正片，不下载、不改状态

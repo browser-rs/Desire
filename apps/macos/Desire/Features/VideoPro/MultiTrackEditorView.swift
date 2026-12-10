@@ -26,6 +26,8 @@ struct MultiTrackEditorView: View {
     @State private var showHistory = false
     @State private var poolQuery = ""
     @State private var showShortcuts = false
+    /// 多机位面板（v0.9.11 ⑤-1）。
+    @State private var showMulticam = false
     /// 正在改名的标记（v0.8.89）。
     @State private var renamingMarker: TimelineCore.Marker?
     @State private var markerNameDraft = ""
@@ -99,6 +101,9 @@ struct MultiTrackEditorView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .sheet(item: $monitoring) { _ in
             sourceMonitor
+        }
+        .sheet(isPresented: $showMulticam) {
+            MulticamSheet(store: store)
         }
         .sheet(item: $renamingMarker) { marker in
             VStack(alignment: .leading, spacing: 12) {
@@ -217,6 +222,10 @@ struct MultiTrackEditorView: View {
                     }
                     sideButton(String(localized: "Add Text"), icon: "textformat") {
                         store.addTextClip()
+                    }
+                    sideButton(String(localized: "Multicam…"), icon: "rectangle.stack.badge.person.crop",
+                               help: String(localized: "Sync 2–4 angles and cut between them")) {
+                        showMulticam = true
                     }
                 }
 

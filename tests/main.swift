@@ -21695,6 +21695,294 @@ func testConversationTrashPolicy() {
 
 testConversationTrashPolicy()
 
+
+func testPurchaseCore() {
+    let amounts: [(String, String)] = [
+        ("¥1,299.00", "1299"),
+        ("$129.00", "129"),
+        ("1.299,00 €", "1299"),
+        ("1,29", "1.29"),
+        ("-10", "nil"),
+        ("1234567890", "nil"),
+        ("abc", "nil"),
+    ]
+    for (raw, expected) in amounts {
+        let parsed = PurchaseCore.parseAmountString(raw)
+        let text = parsed.map { "\($0)" } ?? "nil"
+        check("购买金额解析 \(raw) → \(expected)", text == expected)
+    }
+    check("币种归一", PurchaseCore.normalizeCurrency(" cny ") == "CNY"
+          && PurchaseCore.normalizeCurrency("RMB") == "RMB"
+          && PurchaseCore.normalizeCurrency("US") == nil)
+
+    let intent = PurchaseCore.makeIntent(
+        merchant: "Demo Store", total: 129, currency: "cny", orderID: "D-1",
+        host: "shop.example", pageURL: "https://shop.example/checkout")
+    check("购买意图字段", intent.merchant == "Demo Store" && intent.amount == 129
+          && intent.currency == "CNY" && intent.orderID == "D-1")
+    let missing = PurchaseCore.makeIntent(
+        merchant: nil, total: nil, currency: nil, orderID: nil,
+        host: "shop.example", pageURL: "https://shop.example/checkout")
+    check("购买意图缺金额/币种", missing.amount == nil && missing.currency == nil
+          && missing.merchant == "shop.example")
+
+    let basePolicy = PurchaseCore.Policy(enabled: false, currency: "CNY")
+    let user = PurchaseCore.Origin.user
+    let bg = PurchaseCore.Origin.background
+    check("非 checkout 不适用",
+          PurchaseCore.decide(intent: intent, profile: "catalog", actionName: "place-order",
+                              policy: basePolicy, records: [], origin: user) == .notApplicable)
+    check("后台回合禁买",
+          PurchaseCore.decide(intent: intent, profile: "checkout", actionName: "place-order",
+                              policy: basePolicy, records: [], origin: bg)
+          == .deny("Scheduled or background turns cannot place orders; ask the user to approve interactively."))
+    check("关闭政策仍要求审批",
+          PurchaseCore.decide(intent: intent, profile: "checkout", actionName: "place-order",
+                              policy: basePolicy, records: [], origin: user)
+          == .requireApproval(["Purchase limits are off.", "Merchant is not in your trusted list."]))
+
+    var policy = basePolicy
+    policy.enabled = true
+    policy.perPurchaseLimit = 100
+    check("超过单笔限额拒绝",
+          PurchaseCore.decide(intent: intent, profile: "checkout", actionName: "place-order",
+                              policy: policy, records: [], origin: user)
+          == .deny("Amount CNY 129.00 exceeds your per-purchase limit CNY 100.00."))
+
+    policy.perPurchaseLimit = 200
+    policy.dailyLimit = 200
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let old = PurchaseCore.Record(
+        createdAt: now.addingTimeInterval(-3600), merchant: "Demo Store",
+        host: "shop.example", amount: 150, currency: "CNY",
+        orderID: nil, status: .completed, conversationID: nil,
+        taskName: nil, pageURL: "https://shop.example/checkout")
+    check("超过日限额拒绝",
+          PurchaseCore.decide(intent: intent, profile: "checkout", actionName: "place-order",
+                              policy: policy, records: [old], origin: user, now: now,
+                              calendar: Calendar(identifier: .gregorian))
+          == .deny("This order would exceed your daily limit CNY 200.00 (already CNY 150.00 today)."))
+
+    policy.currency = "USD"
+    let mismatch = PurchaseCore.decide(intent: intent, profile: "checkout", actionName: "place-order",
+                                       policy: policy, records: [], origin: user)
+    if case .requireApproval(let reasons) = mismatch {
+        check("币种不匹配不套限额", reasons.contains { $0.contains("differ") })
+    } else {
+        check("币种不匹配不套限额", false)
+    }
+
+    policy.currency = "CNY"
+    policy.blockedMerchants = ["demo"]
+    check("商户黑名单拒绝",
+          PurchaseCore.decide(intent: intent, profile: "checkout", actionName: "place-order",
+                              policy: policy, records: [], origin: user)
+          == .deny("Merchant 'Demo Store' is on your blocked list."))
+
+    let summary = PurchaseCore.summary(records: [old], currency: "CNY",
+                                       now: now.addingTimeInterval(0),
+                                       calendar: Calendar(identifier: .gregorian))
+    check("账本汇总", summary.todayTotal == 150 && summary.todayCount == 1
+          && summary.monthTotal == 150 && summary.monthCount == 1)
+
+    let csv = PurchaseCore.csv([old])
+    check("账本 CSV", csv.contains("Demo Store") && csv.contains("\"https://shop.example/checkout\"")
+          == false && csv.hasPrefix("createdAt,merchant,host,amount,currency,orderID,status,pageURL"))
+}
+testPurchaseCore()
+
+
+func testPSDWriterCore() {
+    var rgba = [UInt8]()
+    for i in 0..<4 {
+        rgba += [UInt8(50 + i * 20), 10, 20, 255]
+    }
+    let layer = PSDWriterCore.Layer(name: "Layer A", width: 2, height: 2,
+                                    rgba: rgba, opacity: 200, visible: false,
+                                    blendKey: "multiply")
+    let doc = PSDWriterCore.Document(width: 2, height: 2,
+                                     compositeRGBA: rgba, layers: [layer])
+    let url = FileManager.default.temporaryDirectory
+        .appendingPathComponent("psd-writer-\(UUID().uuidString).psd")
+    defer { try? FileManager.default.removeItem(at: url) }
+    do {
+        try PSDWriterCore.write(doc, to: url)
+    } catch {
+        check("PSD 写出：成功", false)
+        return
+    }
+    guard let data = try? Data(contentsOf: url), data.count > 26 else {
+        check("PSD 写出：可读", false)
+        return
+    }
+    check("PSD 写出：8BPS 头", data.prefix(4) == Data([0x38, 0x42, 0x50, 0x53]))
+    check("PSD 写出：头长 26", data.count > 26)
+    guard let parsed = PSDLayerParser.parse(data: data) else {
+        check("PSD 写出：自家解析器可读", false)
+        return
+    }
+    check("PSD 写出：画布尺寸", parsed.width == 2 && parsed.height == 2)
+    check("PSD 写出：层数/名称", parsed.layers.count == 1
+          && parsed.layers.first?.name == "Layer A")
+    check("PSD 写出：可见性/不透明度",
+          parsed.layers.first?.visible == false
+          && abs((parsed.layers.first?.opacity ?? 0) - 200.0 / 255.0) < 0.01)
+    check("PSD 写出：混合 key",
+          parsed.layers.first?.blendKey.trimmingCharacters(in: .whitespaces) == "mul")
+    check("PSD 写出：超大拒绝",
+          (try? PSDWriterCore.write(
+            PSDWriterCore.Document(width: 30_001, height: 1,
+                                   compositeRGBA: [UInt8](repeating: 0, count: 4),
+                                   layers: []), to: url)) == nil)
+}
+testPSDWriterCore()
+
+
+func testMulticamCore() {
+    let a = MulticamCore.Angle(sourcePath: "/tmp/a.mov", label: "A")
+    var b = MulticamCore.Angle(sourcePath: "/tmp/b.mov", label: "B")
+    b.syncOffset = 0.5
+    var group = MulticamCore.Group(angles: [a, b], cuts: [])
+    let flat = MulticamCore.flatten(group, duration: 4)
+    check("多机位：无切点走首机位", flat.count == 1
+          && flat[0].angleID == a.id && flat[0].duration == 4)
+    group = MulticamCore.setCut(group, at: 2, angleID: b.id)!
+    let segments = MulticamCore.flatten(group, duration: 4)
+    check("多机位：切点拍平", segments.count == 2
+          && segments[0].angleID == a.id && segments[0].start == 0
+          && segments[1].angleID == b.id && segments[1].start == 2
+          && segments[1].sourceStart == 2.5 && segments[1].duration == 2)
+    check("多机位：活动机位", MulticamCore.activeAngleID(in: group, at: 1) == a.id
+          && MulticamCore.activeAngleID(in: group, at: 2) == b.id)
+    var noFirst = group
+    noFirst.cuts = [MulticamCore.Cut(start: 2, angleID: b.id)]
+    let normalized = MulticamCore.normalized(noFirst, duration: 4)
+    check("多机位：首段补 0", normalized?.cuts.first?.start == 0
+          && normalized?.cuts.first?.angleID == a.id)
+    var duplicate = group
+    duplicate.cuts = [MulticamCore.Cut(start: 0, angleID: a.id),
+                      MulticamCore.Cut(start: 2, angleID: a.id),
+                      MulticamCore.Cut(start: 2, angleID: b.id)]
+    let deduped = MulticamCore.normalized(duplicate, duration: 4)
+    check("多机位：同刻去重取后者", deduped?.cuts.count == 2
+          && deduped?.cuts.last?.angleID == b.id)
+    check("多机位：机位不足拒绝",
+          MulticamCore.normalized(MulticamCore.Group(angles: [a], cuts: []), duration: 4) == nil)
+    check("多机位：负偏移钳 0", {
+        var negative = b
+        negative.syncOffset = -2
+        var g = MulticamCore.Group(angles: [a, negative], cuts: [])
+        g = MulticamCore.setCut(g, at: 0, angleID: negative.id)!
+        return MulticamCore.flatten(g, duration: 4).first?.sourceStart == 0
+    }())
+}
+testMulticamCore()
+
+
+func testDocxTableCore() {
+    let xml = """
+    <w:document><w:body>
+      <w:p><w:r><w:t>Before</w:t></w:r></w:p>
+      <w:tbl>
+        <w:tr><w:tc><w:p><w:r><w:t>Name</w:t></w:r></w:p></w:tc>
+              <w:tc><w:p><w:r><w:t>Qty</w:t></w:r></w:p></w:tc></w:tr>
+        <w:tr><w:tc><w:p><w:r><w:t>Apple</w:t></w:r></w:p></w:tc>
+              <w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr><w:p><w:r><w:t>Merged</w:t></w:r></w:p></w:tc></w:tr>
+      </w:tbl>
+    </w:body></w:document>
+    """
+    let tables = DocxTableCore.tables(in: xml)
+    check("docx 表格：数量", tables.count == 1)
+    check("docx 表格：行列", tables.first?.rows.count == 2
+          && tables.first?.rows.first?.cells.count == 2)
+    check("docx 表格：文本", tables.first?.rows.first?.cells.first?.text == "Name")
+    check("docx 表格：段落索引映射",
+          tables.first?.rows.first?.cells.first?.paragraphIndex == 2)
+    let merged = tables.first?.rows.last?.cells.last
+    check("docx 表格：合并只读", merged?.editable == false
+          && merged?.reason == "merged cell")
+    check("docx 表格：空表", DocxTableCore.tables(in: "<w:document/>").isEmpty)
+    check("docx 表格：listing 含只读原因",
+          DocxTableCore.listing(tables).contains("read-only: merged cell"))
+}
+testDocxTableCore()
+
+
+func testDPPActionUndoCore() {
+    var proto = DesireProtocol()
+    var action = DesireProtocol.ProtocolAction(name: "apply-coupon")
+    action.effects = "local"
+    action.run = "[{\"fill\":{\"#coupon\":\"X\"}}]"
+    action.undo = "[{\"fill\":{\"#coupon\":\"\"}}]"
+    proto.actions = [action]
+    check("DPP undo：本地动作通过", DPPActionUndoCore.validationMessages(for: proto).isEmpty)
+    check("DPP undo：步骤可解析", DPPActionUndoCore.steps(from: action)?.count == 1)
+
+    var dangerous = action
+    dangerous.name = "place-order"
+    dangerous.effects = "outbound"
+    dangerous.danger = true
+    proto.actions = [dangerous]
+    check("DPP undo：outbound/danger 拒绝",
+          DPPActionUndoCore.validationMessages(for: proto).contains {
+              $0.contains("outbound/danger")
+          })
+
+    var navigating = action
+    navigating.name = "go"
+    navigating.undo = #"[{"navigate":"https://example.com"}]"#
+    proto.actions = [navigating]
+    check("DPP undo：导航步骤拒绝",
+          DPPActionUndoCore.validationMessages(for: proto).contains {
+              $0.contains("navigate")
+          })
+
+    var submitting = action
+    submitting.name = "submit"
+    submitting.undo = "[{\"click\":\"#submit\"}]"
+    proto.actions = [submitting]
+    check("DPP undo：提交 click 拒绝",
+          DPPActionUndoCore.validationMessages(for: proto).contains {
+              $0.contains("submit control")
+          })
+
+    let record = DPPActionUndoCore.Record(
+        actionName: "apply-coupon", argsJSON: "{}", host: "shop.example",
+        pageURL: "https://shop.example/cart", hasUndo: true)
+    check("DPP undo：同页可撤",
+          DPPActionUndoCore.canUndo(record, action: action,
+                                    currentHost: "shop.example",
+                                    currentURL: "https://shop.example/cart"))
+    check("DPP undo：导航后失效",
+          !DPPActionUndoCore.canUndo(record, action: action,
+                                     currentHost: "shop.example",
+                                     currentURL: "https://shop.example/other"))
+}
+testDPPActionUndoCore()
+
+
+func testDiagnosticsUploadCore() {
+    check("诊断上传：HTTPS 通过",
+          (try? DiagnosticsUploadCore.endpoint("https://collector.example/diag").get()) != nil)
+    check("诊断上传：HTTP 拒绝",
+          (try? DiagnosticsUploadCore.endpoint("http://collector.example/diag").get()) == nil)
+    check("诊断上传：loopback HTTP 仅自动化允许",
+          (try? DiagnosticsUploadCore.endpoint("http://127.0.0.1:8899/diag",
+                                               allowLoopbackHTTP: true).get()) != nil
+          && (try? DiagnosticsUploadCore.endpoint("http://127.0.0.1:8899/diag",
+                                                  allowLoopbackHTTP: false).get()) == nil)
+    check("诊断上传：空端点拒绝",
+          (try? DiagnosticsUploadCore.endpoint("").get()) == nil)
+    let body = DiagnosticsUploadCore.multipartBody(
+        boundary: "BOUND", archive: Data([0x50, 0x4b, 0x03, 0x04]),
+        filename: "diag.zip", manifest: ["version": "0.9.11"])
+    let text = String(decoding: body, as: UTF8.self)
+    check("诊断上传：multipart",
+          text.contains("--BOUND") && text.contains("filename=\"diag.zip\"")
+          && text.contains("application/zip") && text.contains("0.9.11"))
+}
+testDiagnosticsUploadCore()
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")

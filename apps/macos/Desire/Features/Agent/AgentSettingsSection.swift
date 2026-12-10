@@ -257,6 +257,7 @@ struct AgentSettingsSection: View {
             ScheduledTasksSection()
             MCPServersSection()
             DPPSettingsSection()
+            PurchasesSettingsSection()
             CostBudgetSection()
             contextBudgetSection
             calibrationSection

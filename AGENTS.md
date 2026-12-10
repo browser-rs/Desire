@@ -638,6 +638,9 @@ Features/Bookmarks/
   连字符标签（`appleid-verify.com`），官方域及子域永远放行。本地规则不依赖
   远端名单新鲜度；警告页来源写 “Local rules”，不冒充 PhishTank。回归：
   `tests/safebrowsing-e2e.py`（44 项）。
+- **站点记忆作用域**：注入/忘记本站必须走 `MemoryScopeCore.matches/shouldForget`
+  （精确 host 或 `.host` 子域）；自动抽取只把模型明确标 `scope:"site"` 的事实落
+  host，其余保持 global，别把“偏好中文”这类全局事实写成站点事实。
 - **Web App 通知**：`WebAppWindowView` 的 configuration 必须注册
   `desireNotify`（与主 WebView 同一个 `WebNotificationBridge`）；只注入
   `web-notifications.js` 而不注册 handler，通知会被静默丢弃。

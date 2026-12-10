@@ -4658,6 +4658,7 @@ class AgentSessionStore: ObservableObject {
                 messages: Array(snapshot.suffix(14).filter { $0.role != .system }),
                 source: conversationId.flatMap { conversationStore.conversation(for: $0)?.title },
                 profileID: profileID,
+                pageHost: toolProvider.surface?.tabManager?.selectedTab?.browser.webView.url?.host,
                 onUsage: { [weak self] p, c, m in
                     self?.attributeBypassUsage("facts", p, c, model: m, to: tailID)
                 }

@@ -1073,10 +1073,12 @@ class DownloadStore: ObservableObject {
                 continue
             }
             let keep: Bool
+            // v0.9.14 ①-2：活动行（退出时刚写下的断点）也必须保留——此前只
+            // 保留暂停行，启动加载完就删，下一次强杀会丢断点。
             if file.pathExtension == "resume" {
-                keep = downloads.contains { $0.id == id && $0.state == .inProgress && $0.isPaused && $0.portableResume }
+                keep = downloads.contains { $0.id == id && $0.state == .inProgress && $0.portableResume }
             } else {
-                keep = downloads.contains { $0.id == id && $0.state == .inProgress && $0.isPaused }
+                keep = downloads.contains { $0.id == id && $0.state == .inProgress }
             }
             if !keep {
                 try? fm.removeItem(at: file)

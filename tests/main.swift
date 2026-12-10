@@ -2631,6 +2631,10 @@ testAgentGuard()
 func testNotificationPolicy() {
     var p = NotificationPolicy()
     check("策略：默认关闭", !p.isQuietTime(minutesSinceMidnight: 23 * 60 + 30))
+    check("策略：默认脱敏预览", p.previewsRedacted)
+    p.redactPreviews = false
+    check("策略：显式关闭脱敏", !p.previewsRedacted)
+    p.redactPreviews = nil
     p.quietHoursEnabled = true
     check("策略：深夜在免打扰内", p.isQuietTime(minutesSinceMidnight: 23 * 60 + 30))
     check("策略：清晨在免打扰内", p.isQuietTime(minutesSinceMidnight: 7 * 60 + 59))

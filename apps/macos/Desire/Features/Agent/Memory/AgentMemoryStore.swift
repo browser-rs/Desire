@@ -718,14 +718,13 @@ final class AgentMemoryStore: ObservableObject {
             MemoryProfileCore.visibleFacts(archive.facts, profileID: profileID),
             pendingIDs: pendingIDs)
             .filter { fact in
-                let scope = fact.scope.lowercased()
-                if siteDisabled, !scope.isEmpty, scope != "global",
-                   loweredHost.contains(scope) || scope.hasSuffix("." + loweredHost) {
+                // v0.9.14 ④-2：精确 host 或 `.host` 子域才算命中；
+                // `example.com` 不再误匹配 `myexample.com`。
+                if siteDisabled,
+                   MemoryScopeCore.shouldForget(scope: fact.scope, host: loweredHost) {
                     return false
                 }
-                return scope.isEmpty || scope == "global"
-                    || loweredHost.contains(scope)
-                    || scope.hasSuffix("." + loweredHost)
+                return MemoryScopeCore.matches(scope: fact.scope, host: loweredHost)
             }
         let facts = await retrieveRanked(scoped: scoped, query: query ?? "")
         Log.agent.info("memory rank: query='\((query ?? "").prefix(60), privacy: .public)' scoped=\(scoped.count, privacy: .public) selected=\(facts.count, privacy: .public) via=\(BGEEmbedder.isAvailable ? "vector" : "bm25", privacy: .public) first='\(facts.first(where: { !$0.pinned })?.content.prefix(40) ?? "-", privacy: .public)'")

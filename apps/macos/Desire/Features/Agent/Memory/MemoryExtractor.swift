@@ -22,6 +22,7 @@ enum MemoryExtractor {
         messages: [AgentMessage],
         source: String? = nil,
         profileID: UUID? = nil,
+        pageHost: String? = nil,
         onUsage: ((Int, Int, String?) -> Void)? = nil
     ) async {
         guard preference.memoryLearning else { return }
@@ -33,16 +34,21 @@ enum MemoryExtractor {
         You are the memory subsystem of a browser agent. Extract DURABLE facts \
         about the USER (never page content, never one-off task state) from the \
         conversation. Reply with STRICT JSON only, no prose:
-        {"facts":[{"content":"...","category":"preference|habit|fact|correction"}],\
-        "profile":{"name":"","language":"","style":"","custom":""}}
+        {"facts":[{"content":"...","category":"preference|habit|fact|correction",\
+        "scope":"global|site"}],"profile":{"name":"","language":"","style":"","custom":""}}
         Rules: at most 5 facts; only lasting user traits (sites they frequent, \
         preferred reply style, language, how they want tasks done); skip \
         anything already in the existing list; use empty arrays/strings when \
-        nothing new.
+        nothing new. Use "site" only for facts about this specific website \
+        (account/layout/per-site setting); preferences and habits are "global".
         """
+        let hostLine = (pageHost ?? "").isEmpty ? "(none)" : (pageHost ?? "")
         let user = """
         Existing facts:
         - \(existing.isEmpty ? "(none)" : existing)
+
+        Current page host:
+        \(hostLine)
 
         Conversation:
         \(transcript)
@@ -58,9 +64,15 @@ enum MemoryExtractor {
         if let facts = obj["facts"] as? [[String: Any]] {
             for fact in facts.prefix(5) {
                 guard let content = fact["content"] as? String, !content.isEmpty else { continue }
+                // v0.9.14 ④-2：模型显式说 site 才落 host；其余保持全局。
+                let requested = (fact["scope"] as? String)?.lowercased()
+                let scope = requested == "site"
+                    ? (MemoryScopeCore.writeScope(explicit: nil, pageHost: pageHost) ?? "global")
+                    : "global"
                 memory.addFact(
                     content: String(content.prefix(200)),
                     category: fact["category"] as? String ?? "fact",
+                    scope: scope,
                     source: source,
                     profileID: profileID
                 )
@@ -69,7 +81,7 @@ enum MemoryExtractor {
                 memory.noteAutoConflictIfNeeded(
                     insertedFactContent: String(content.prefix(200)),
                     category: fact["category"] as? String ?? "fact",
-                    scope: "global")
+                    scope: scope)
             }
         }
         if let profile = obj["profile"] as? [String: Any] {

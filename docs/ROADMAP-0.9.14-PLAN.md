@@ -4,9 +4,10 @@
 > 可随时调整）。基线：v0.9.13 发版提交 `3fe947a1`（构建 654；tag 由云端
 > 双架构构建通过后创建；若本轮构建失败，以实际发版提交为准）。
 > **版本号**：0.9 段继续 → **0.9.14**。
-> **主题分布**：①2 ②1 ③2 ④1 ⑤1 ⑥1 ⑦2 = **10 项**；⑧可靠性 1 项
-> （进程级常驻测试）；⑨可发现性贯穿；可选轨 ⑩ DPP（事件交付契约）、
-> ⑪ Website（发版日清单 + 常驻边界说明）、⑫ Rust（本版不新增）。
+> **主题分布**：①3 ②2 ③2 ④2 ⑤1 ⑥1 ⑦2 = **13 项**（其中 ①-3、④-2
+> 为小项/可裁剪）；⑧可靠性 2 项（进程级测试 + 发版证据）；⑨可发现性贯穿；
+> 可选轨 ⑩ DPP（事件交付契约/适配包签名）、⑪ Website（发版日清单 +
+> 常驻边界说明）、⑫ Rust（本版不新增）。
 > **已拍板（建议默认，待用户确认）**：
 > - **主方向**：**常驻安全收口**。v0.9.13 已把逐工具检查点/副作用账本/
 >   跨进程租约/审批续跑接到主链路；本版补 N4 唤醒完成契约、N5 journal
@@ -24,24 +25,88 @@
 
 ---
 
+## 报告映射：T1–T22 / G1–G16 / N1–N15 → 本版决策
+
+> 依据：`docs/BROWSER-GAP-ANALYSIS-2026-12-10.md`（v0.9.13 基线）。
+> “不做”不等于不重要，而是外部/平台/定位约束或本版容量不允许；不写假 UI。
+
+| 报告项 | 报告结论 | 本版决策 | 说明 |
+|---|---|---|---|
+| T1 Passkeys | MISSING/平台 | 不做 | Apple entitlement；产品页写明 |
+| T2 Developer ID/公证 | MISSING/平台 | 不做（外部） | 有账号再评估；保持自签安装说明 |
+| T3 扩展商店/nativeMessaging | PARTIAL/P0 | **①-1** | 本地目录/更新 + nativeMessaging；不追 Web Store |
+| T4 Cookie 诚实性 | FIXED | 回归 | v0.9.7 已修 |
+| T5 Web Push | PARTIAL/平台 | 不做 | WKWebView 无公开 push API；运行期通知桥保留 |
+| T6 Safe Browsing 默认开 | PARTIAL/P1 | **①-3** | 默认开 + 无 key 本地源；商业许可源不硬塞 |
+| T7 迁移向导 | PARTIAL/P2 | 候补 | 支付卡/自动填充导入；本版容量不足 |
+| T8 托管同步 | FIXED | 回归 | 默认托管服务已上 |
+| T9 移动/跨平台 | MISSING/定位 | 不做 | macOS + iOS Remote |
+| T10 语言覆盖 | PARTIAL | 候补 | ja 未进闸门 |
+| T11 PWA display/theme | PARTIAL | 候补/①-3 小项 | 可放 ①-3 与通知一起 |
+| T12 拼写检查 | MISSING/P2 | 候补 | 小但独立 |
+| T13 DoH | PARTIAL | 回归 | 代理层已做；系统 DNS 平台限制 |
+| T14 Guest/指纹 | PARTIAL | 回归/不做指纹 | 访客已做；指纹随机化风险高 |
+| T15 DRM | 平台 | 不做 | Widevine 不可用；FairPlay 未验收 |
+| T16 AirPlay/Now Playing | PARTIAL | 回归/不做 AirPlay | Now Playing 已做 |
+| T17 DevTools Sources/Security | 平台 | 不做 | 私有 API；外部 Safari Inspector |
+| T18 Web App 通知 | PARTIAL/P2 | **①-3** | 接上 `desireNotify` handler |
+| T19 下载信誉 | PARTIAL/P2 | 候补 | 云端信誉/扫描成本高 |
+| T20 Safari 扩展文案 | PARTIAL/P2 | **①-1** | 改真话：需 manifest.json |
+| T21 DPP 适配包供应链 | PARTIAL/P1 | **⑩ 可选轨** | 强制签名/固定版本；与 ③ 同一轨 |
+| T22 WebRTC kill switch | PARTIAL/P2 | 候补 | iframe/worker + 网络层平台限制 |
+| G1 关闭/休眠执行 | PARTIAL | **②-1 + v0.9.13 修复** | 唤醒完成契约；仍不是 daemon |
+| G2 档案隔离 | PARTIAL/P1 | **②-2** | 常驻 runner 的 profileID/写入泄漏 |
+| G3 出站邮件/消息 | PARTIAL | 候补 | 只 Mail.app；非 DPP 网页发送识别风险高 |
+| G4 消费授权 | PARTIAL/P1 | 候补 | 非 DPP 商户金额/限额识别风险高 |
+| G5 内置价目/成本 | PARTIAL | 回归 | 预演已有；价目需人工维护 |
+| G6 按档案开窗 | FIXED | 回归 | v0.9.9 |
+| G7 跨源 iframe | PARTIAL/P2 | 候补 | 无通用 frame API |
+| G8 通用页面撤销 | PARTIAL/P2 | 候补 | 只表单/DPP |
+| G9 来源污点 | PARTIAL/P1 | **④-3 小项** | 事件已围栏；跨回合污点下一版 |
+| G10 免提语音 | MISSING/P3 | 不做 | — |
+| G11 任务级成本预演 | PARTIAL | 回归/①-3 | 定时任务已有；事件预算见 ③-2 |
+| G12 应用内 eval | MISSING/P3 | 不做 | 外部 eval 保留 |
+| G13 通讯录/地图/电话 | MISSING/P3 | 不做 | — |
+| G14 站点记忆关闭/遗忘 | PARTIAL/P3 | **④-2 小项** | 一键遗忘 + host 边界 |
+| G15 第一方连接器 | PARTIAL/P1 | 候补 | OAuth/外部服务成本 |
+| G16 团队/SSO | MISSING/P2 | 不做 | 战略项 |
+| N1 检查点/账本未接线 | P0 | **v0.9.13 已修** | 本版用进程级测试验证 |
+| N2 审批 600s/重启 | P0/P1 | **v0.9.13 已修** | ④-1 做 UI/通知 |
+| N3 租约 advisory | P1 | **v0.9.13 已修** | ⑧-1 做竞争测试 |
+| N4 唤醒无完成契约 | P2 | **②-1** | 退出/已有实例 wake-request |
+| N5 journal 丢/重复 | P1 | **③-1** | ack/attempts/deadLetter/去重 |
+| N6 事件 payload 绕过围栏 | P1 | **v0.9.13 已修** | 回归断言 |
+| N7 事件无预算 | P1 | **③-2** | per-site token/回合预算 |
+| N8 扩展权限只展示 | P1 | **v0.9.13 已修** | 回归断言 |
+| N9 crew origin 绕过 | P1 | **v0.9.13 已修** | 回归断言 |
+| N10 下载宣称大于实现 | P2 | **①-2** | HTTP 断点/ETag；不承诺后台 |
+| N11 记忆 host 子串/全局写 | P2 | **④-2** | 精确 host + 写入 profile |
+| N12 341 工具全量发送 | P2 | 候补 | 工具裁剪/动态 schema 下一版 |
+| N13 遥测默认开 | P2 | **v0.9.13 已修** | 回归断言 |
+| N14 通知无脱敏 | P2 | **④-1** | 默认脱敏，详情进面板 |
+| N15 发版证据不覆盖常驻 | P1 | **⑧-1/⑧-2** | 进程级 E2E + release gate |
+
+---
+
 ## 0. 主题地图与范围守卫
 
 | 主题 | 现状 | 本版条目 | 明确不做 |
 |---|---|---|---|
-| ① 浏览器基础 | 扩展权限/校验/目录已做；nativeMessaging/商店缺失；下载只有重启续传 | **①-1 扩展目录/nativeMessaging**；**①-2 下载边界收口（HTTP 断点/后台会话评估）** | 不追 Chrome Web Store 全兼容 |
-| ② Agent 基础 | 逐工具检查点/账本/租约/审批续跑已接线；唤醒无完成契约 | **②-1 唤醒完成契约（N4）与隐藏实例退出** | 不做独立 daemon |
+| ① 浏览器基础 | 扩展权限/校验/目录已做；nativeMessaging/商店缺失；下载只有重启续传；Safe Browsing 默认关 | **①-1 扩展目录/nativeMessaging**；**①-2 下载边界收口**；**①-3 Safe Browsing 默认开 + Web App 通知**（小项） | 不追 Chrome Web Store 全兼容 |
+| ② Agent 基础 | 逐工具检查点/账本/租约/审批续跑已接线；唤醒无完成契约；常驻不带 profile | **②-1 唤醒完成契约（N4）**；**②-2 常驻档案隔离（G2）** | 不做独立 daemon |
 | ③ 融合 | DPP journal 有 ack；去重/重试/预算仍不完整 | **③-1 journal ack/重试/去重（N5）**；**③-2 per-site 事件预算（N7）** | 不做服务端事件队列 |
-| ④ 替人干活 | JobsPanel 有常驻区；重启审批可续；通知无脱敏 | **④-1 待批准/离开后 UI + 通知脱敏（N14）** | 不做第二套任务系统 |
+| ④ 替人干活 | JobsPanel 有常驻区；重启审批可续；通知无脱敏；站点记忆边界有漏 | **④-1 待批准/离开后 UI + 通知脱敏（N14）**；**④-2 站点记忆 host 边界/一键遗忘（N11/G14）**（小项） | 不做第二套任务系统 |
+
 | ⑤ VideoPro | 多机位同步/关键帧曲线已有；漂移/时间码/转场手柄缺 | **⑤-1 多机位漂移/时间码 + 转场手柄** | 不做实时多画面/自动剪辑 |
 | ⑥ ImagePro | 嵌入光栅智能对象已有；链接文件/PSD SoLd/效果扩边缺 | **⑥-1 链接智能对象/PSD 语义 + 外效果扩边**（可裁剪） | 不做 PSD 效果层写回 |
 | ⑦ 办公 | DOCX 修订接受拒绝/批注只读；PDF 注释 flatten | **⑦-1 DOCX 批注写入/回复**；**⑦-2 PDF 表单 flatten** | 不做数字签名/证书 |
-| ⑧ 可靠性 | N1–N3 已修；无进程级测试 | **⑧-1 进程级 kill/restart/租约/审批测试** | 不要求 190 每次开发都跑 |
+| ⑧ 可靠性 | N1–N3 已修；无进程级测试；release gate 不覆盖常驻 | **⑧-1 进程级 kill/restart/租约/审批测试**；**⑧-2 release gate 纳入 resident E2E** | 不要求 190 每次开发都跑 |
 | ⑨ 可发现性 | 设置搜索/What's New 有登记 | 常驻边界、审批队列、扩展安装、隐私文案 | — |
 
-**必做**：②-1、③-1、③-2、④-1、⑧-1、①-1、⑦-1、⑦-2。
-**可裁剪（容量不足按序砍）**：⑥-1 → ⑤-1 → ①-2 → ①-1（砍①-1 时设置页
-明确“仅本地导入”）。
-**绝不砍**：②-1、③-1、④-1、⑧-1；这些是“无人值守可托付”的底线。
+**必做**：②-1、②-2、③-1、③-2、④-1、⑧-1、⑧-2、①-1、⑦-1、⑦-2。
+**可裁剪（容量不足按序砍）**：⑥-1 → ⑤-1 → ①-2 → ①-3 → ④-2 → ①-1
+（砍①-1 时设置页明确“仅本地导入”）。
+**绝不砍**：②-1、②-2、③-1、④-1、⑧-1；这些是“无人值守可托付”的底线。
 **不做**：签名/公证、Passkeys、Web Push、DRM、Windows/Linux、完整 iOS
 浏览器、Chrome Web Store 全兼容、表单签名、团队/SSO。
 
@@ -59,11 +124,11 @@
 | N8 扩展运行时权限 | 已修（cookies/tabs 等按 manifest 拒绝） | 回归断言 |
 | N9 crew origin | 已修（`.system`） | 回归断言 |
 | N10 下载跨退出 | 重启续传；HTTP 崩溃从零、无后台会话 | ①-2 |
-| N11 记忆 host 边界 | 仍缺：`contains` 子串匹配 | ⑧/① 小修（若容量） |
+| N11 记忆 host 边界 | 仍缺：`contains` 子串匹配 | ④-2 |
 | N12 341 工具全量发送 | 仍缺 | 候补，不挤本版 |
 | N13 遥测默认开 | 已修（默认关） | 回归断言 |
 | N14 通知脱敏 | 仍缺 | ④-1 |
-| N15 进程级测试 | 仍缺 | ⑧-1 |
+| N15 进程级测试 | 仍缺 | ⑧-1/⑧-2 |
 
 ---
 
@@ -140,6 +205,23 @@ UI 不再把“重启后续传”说成“关闭期间后台下载”。
 **风险**：退出时等待 resumeData 会拖慢 quit——上限 2s；服务器不支持 Range
 → 明确提示。
 
+### ①-3 Safe Browsing 默认开 + Web App 通知（P1/P2 · 小项）
+
+**现状依据**：Safe Browsing 仍默认关、只有 PhishTank 且需 key（T6）；Web App
+窗口注入了 `web-notifications.js`，但没有注册 `desireNotify` handler，
+通知被丢弃（T18；`WebAppWindowView.swift:135-158`、`WebView.swift:591-597`）。
+
+**设计契约**：
+- Safe Browsing：默认开；没有用户 key 时使用随包的本地域名/规则集（只做
+  “明显钓鱼”提示，不冒充完整信誉库）；有 key 时才启用 PhishTank 精确匹配。
+  商业许可不明的源不内置；关闭开关与“名单过期放行”语义保持。
+- Web App 通知：`WebAppWindowView` 的 configuration 注册与主 WebView 相同的
+  `desireNotify` handler + 站点权限检查；通知走 `WebNotificationCenter`。
+- 验收：新装默认开、无 key 可拦截 fixture 钓鱼域名；Web App 页面通知能到
+  系统通知；关闭时零动作。
+
+**风险**：本地规则集误报——只拦高置信度模式，警告页可继续；不引入不可商用源。
+
 ---
 
 ## 二、Agent 基础（②）
@@ -169,6 +251,26 @@ UI 不再把“重启后续传”说成“关闭期间后台下载”。
 | 定向 E2E | `--wake-due --exit-after-tasks` 隐藏启动 → 跑 due → 进程退出；有用户窗口 → 不退出；已有实例 → wake-request 被执行一次 |
 | 回归 | 正常启动/窗口恢复/菜单栏；wake-schedule 既有用例 |
 | 安全 | 只 `/Applications` 正式包注册；plist 不含用户输入 |
+
+### ②-2 常驻运行的档案隔离（G2 · P1）
+
+**现状依据**：`ResidentJobSpec.profileID` 存在，但 `BackgroundAgentRunner`
+用 `TabManager(headless: true)` 和默认会话构造（`:110,:175`），常驻作业在
+Default 档案里跑；`addFact` 仍有不带 profileID 的写入路径
+（`AgentPanel.swift:812-814`、`BrowserToolProvider+DOMTools.swift:730-732`）。
+
+**设计契约**：
+- 常驻 runner 解析 `spec.profileID`：
+  - `OffscreenProfileContext.dataStore`/container 与前台一致；TabManager
+    headless 使用该 data store；
+  - `AgentSessionStore` 的 conversation/memory/profileID 捕获实际档案；
+  - `addFact`/记忆抽取显式传 profileID；Default 只在无档案时使用。
+- 档案被删/缺失：回退 Default，并在 Jobs 行显示橙色徽标与原因。
+- 验收：工作/个人档案各跑一个常驻作业，Cookie/登录态/会话/记忆不串；
+  档案删除后回退可见；桥 `/state` 与 Jobs 行回显实际档案。
+
+**风险**：headless profile store 可能与前台窗口共享同一 data store（产品语义），
+测试要断言“同一档案”，不是“独立进程”。
 
 ---
 
@@ -237,6 +339,22 @@ UI 不再把“重启后续传”说成“关闭期间后台下载”。
 
 **验收矩阵**：E2E 离开期间完成/待批/失败各一条；通知无正文；面板快照/AX；
 回归通知策略/深链。
+
+### ④-2 站点记忆 host 边界与一键遗忘（N11/G14 · P2 · 小项）
+
+**现状依据**：注入用 `loweredHost.contains(scope)`，`example.com` 会命中
+`myexample.com`（`AgentMemoryStore.swift:723-727`）；“Remember This Site”
+只过滤 scoped facts，自动抽取仍写全局（`MemoryExtractor.swift:19-75`）。
+
+**设计契约**：
+- host 匹配改为“完全相等或 `.` 后缀”，不再 `contains`。
+- 站点记忆写入默认带 `scope=host`；全局事实需显式 `scope=global`。
+- 设置 ▸ 记忆新增“Forget this site”：删除该 host 的 scoped facts + 摘要，
+  保留全局；二次确认，显示条数。
+- 桥：`GET /memory/site?host=`、`POST /memory/site/forget`。
+
+**验收**：lookalike host 不命中；forget 只删该 host；自动抽取写入 scope；
+回归记忆检索/档案隔离。
 
 ---
 
@@ -325,6 +443,19 @@ UI 不再把“重启后续传”说成“关闭期间后台下载”。
 
 **验收矩阵**：见上；失败即不发版。
 
+### ⑧-2 发版证据纳入常驻路径（N15 · P1）
+
+**设计契约**：
+- `release.yml` 在现有 harness 之外增加：
+  - `tests/v0913-download-e2e.py`（重启续传，已存在）；
+  - `tests/resident-process-e2e.py`（⑧-1 新增）；
+  - 至少一个 DPP event ack/deadLetter 用例。
+- 这些用例失败即阻断 publish；不要求每次开发跑 190，但发版必须跑常驻路径。
+- 发版记录写明：跑了哪些、哪些因环境（锁屏/TCC）未跑。
+
+**验收**：故意让 resident-process E2E 失败时 publish job 不创建 tag；全绿
+才发布。
+
 ---
 
 ## 九、可发现性与文档
@@ -355,7 +486,7 @@ UI 不再把“重启后续传”说成“关闭期间后台下载”。
 |---|---|---|
 | harness | ResidentLease/Checkpoint/Budget/EventJournal/NativeHost/DownloadBoundary/DocxComment/PDFFormFlatten 纯逻辑 | 全绿；旧用例不回归；预计 +120–200 条 |
 | 进程级 E2E | kill/restart、租约竞争、审批续跑、副作用次数 | 全过；重复副作用 = 0 |
-| 定向 E2E | 扩展 nativeMessaging、事件 ack/deadLetter、预算、下载边界、Video 漂移、DOCX 批注、PDF 表单 flatten | 每项独立；不真实发信/下单 |
+| 定向 E2E | 扩展 nativeMessaging、事件 ack/deadLetter、预算、下载边界、常驻档案隔离、Video 漂移、DOCX 批注、PDF 表单 flatten、Safe Browsing/Web App 通知 | 每项独立；不真实发信/下单 |
 | 桥/路由 | `/webext/native-hosts`、`/dpp/events/retry|budget`、`/pdf/form/flatten` | `ep()` + 路由清单一致 |
 | 工具 | `sendNativeMessage`/`connectNative`、`editVideoPro` 漂移、`editDocument` 批注 | toolDefs ↔ 提示词索引零差异 |
 | UI | Jobs Away/approval、通知脱敏、扩展安装、预算显示 | 三语；AX；窄窗不竖排 |
@@ -371,12 +502,14 @@ UI 不再把“重启后续传”说成“关闭期间后台下载”。
 1. **批 A（纯逻辑）**：EventBudgetCore、Journal attempts/dedupe、
    NativeHostProtocol、DownloadBoundaryCore、MulticamDriftCore、
    DocxCommentCore、PDFFormFlattenCore + harness。
-2. **批 B（常驻/事件）**：wake completion/exit、journal ack/retry/deadLetter、
-   event budget、notification redaction、Jobs Away UI。
-3. **批 C（扩展/下载）**：nativeMessaging host、catalog install/update、
-   download handoff、T20 文案。
+2. **批 B（常驻/事件）**：wake completion/exit、resident profile isolation、
+   journal ack/retry/deadLetter、event budget、notification redaction、
+   Jobs Away UI。
+3. **批 C（扩展/下载/浏览器小项）**：nativeMessaging host、catalog install/update、
+   download handoff、T20 文案、Safe Browsing 默认开、Web App 通知。
 4. **批 D（编辑器）**：Video drift/timecode/transition handles；
-   Image linked smart object/padding；DOCX comments；PDF form flatten。
+   Image linked smart object/padding；DOCX comments；PDF form flatten；
+   memory host boundary/forget（小项）。
 5. **批 E（测试/文档）**：进程级 E2E、targeted 登记、三语/What's New/
    CHANGELOG/ARCHITECTURE/BRIDGE/DPP/OFFICE。
 
@@ -399,6 +532,14 @@ UI 不再把“重启后续传”说成“关闭期间后台下载”。
 8. **DOCX 批注**：建议新增/回复/删除自己新增的批注；外部批注只读。是否接受？
 9. **PDF 表单 flatten**：建议只做栅格化副本，文本不再可搜索；不碰签名。是否接受？
 10. **进程测试**：建议先做 Python E2E，不新开 XCTest target；是否接受？
+11. **Safe Browsing**：建议默认开 + 随包本地高置信规则；PhishTank 仅在用户填 key
+    时启用，不内置许可不明的源。是否接受？
+12. **Web App 通知**：建议接上 `desireNotify` handler 并复用站点权限；不做
+    Web Push/service worker push。是否接受？
+13. **常驻档案**：建议常驻作业沿用创建时的 profile data store（同一档案共享登录态），
+    不要求独立进程/独立 cookie jar。是否接受？
+14. **站点遗忘**：建议只删该 host 的 scoped facts/摘要，全局事实保留；二次确认。
+    是否接受？
 
 ---
 

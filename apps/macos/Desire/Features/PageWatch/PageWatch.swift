@@ -31,6 +31,9 @@ nonisolated struct PageWatch: Codable, Identifiable, Equatable {
     /// nil = Default（旧文件缺键）。
     var profileID: UUID? = nil
     var containerID: UUID? = nil
+    /// DPP 事件常驻（v0.9.13）：开启后离屏检查额外注入协议脚本并观察事件；
+    /// Optional 保证旧 `page-watches` 文件解码安全。
+    var dppEventsEnabled: Bool? = nil
 
     // MARK: - 变化 → Agent 动作（v0.9.6 件 ④-1）
 

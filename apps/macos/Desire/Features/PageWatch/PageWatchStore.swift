@@ -201,6 +201,7 @@ final class PageWatchStore: ObservableObject {
                                             containerID: watch.containerID)
             let text = pair.text
             let normalized = normalize(text)
+            await collectDPPEventsIfNeeded(watch: watch)
             guard let cur = watches.firstIndex(where: { $0.id == watchID }) else {
                 Self.log.info("page watch '\(watch.name, privacy: .public)' removed during check — discarding result")
                 return false
@@ -299,6 +300,47 @@ final class PageWatchStore: ObservableObject {
             save()
             Self.log.error("page watch '\(watch.name, privacy: .public)' failed: \(error.localizedDescription, privacy: .public)")
             return false
+        }
+    }
+
+    /// 事件型 watch：额外开一个带消息 handler 的离屏 webview，注入
+    /// desire-protocol.js 后观察 8 秒；事件写入 journal，由隐藏实例 drain。
+    /// 普通 watch 完全不走这条路径（零额外开销）。
+    private func collectDPPEventsIfNeeded(watch: PageWatch) async {
+        guard watch.dppEventsEnabled == true,
+              let url = URL(string: watch.url) else { return }
+        let collector = PageWatchEventCollector()
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = OffscreenProfileContext.dataStore(
+            profileID: watch.profileID, containerID: watch.containerID)
+        let controller = WKUserContentController()
+        controller.add(collector, name: "desireProtocolEvent")
+        config.userContentController = controller
+        let webview = WKWebView(frame: .zero, configuration: config)
+        webview.load(URLRequest(url: url))
+        for _ in 0..<120 {
+            if !webview.isLoading { break }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        try? await Task.sleep(for: .milliseconds(300))
+        let script = UserScriptLoader.load("desire-protocol")
+        if !script.isEmpty {
+            _ = try? await webview.callAsyncJavaScript(
+                script, arguments: ["hostExtraEvents": ""],
+                in: nil, contentWorld: .page)
+        }
+        // 观察窗：让 MutationObserver 看到检查期间的变化。
+        try? await Task.sleep(for: .seconds(8))
+        for event in collector.events {
+            let detail = event.detail.sorted { $0.key < $1.key }
+                .map { "\($0.key)=\($0.value)" }.joined(separator: "&")
+            DPPEventJournalStore.shared.append(
+                watchID: watch.id,
+                host: event.host.isEmpty ? (url.host ?? "") : event.host,
+                event: event.name, detail: detail, delivered: false)
+        }
+        if !collector.events.isEmpty {
+            Self.log.info("page watch '\(watch.name, privacy: .public)' collected \(collector.events.count, privacy: .public) DPP event(s)")
         }
     }
 

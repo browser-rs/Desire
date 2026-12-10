@@ -149,6 +149,11 @@ final class PageEventHub: ObservableObject {
             firedEvents.removeLast(firedEvents.count - Self.firedEventsCap)
         }
         recordDecision(host: host, name: eventName, outcome: "fired", detail: detail)
+        let detailText = detail.sorted { $0.key < $1.key }
+            .map { "\($0.key)=\($0.value)" }.joined(separator: "&")
+        DPPEventJournalStore.shared.append(
+            watchID: DPPEventJournalStore.liveWatchID,
+            host: host, event: eventName, detail: detailText, delivered: true)
 
         let event = PendingEvent(host: host, eventName: eventName, detail: detail, timestamp: now)
         pendingEvents.append(event)
@@ -183,7 +188,7 @@ final class PageEventHub: ObservableObject {
         Self.log.info("DPP event trigger: sending prompt to agent")
         let prompt = Self.buildEventPrompt(event: event, mode: mode(for: event.host),
                                            summary: Self.protocolSummary(for: session))
-        session.sendMessage(prompt, recordHistory: false)
+        session.sendMessage(prompt, recordHistory: false, origin: .system)
     }
 
     /// 事件触发时把页面声明的视图/动作名带上——模型不必先探索就知道用

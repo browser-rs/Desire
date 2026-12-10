@@ -32,12 +32,11 @@ nonisolated enum MulticamAudioSync {
 
         var channels = 1
         var sourceRate: Double = 48_000
-        if let desc = track.formatDescriptions.first {
-            let format = desc as! CMAudioFormatDescription
-            if let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(format)?.pointee {
-                channels = max(1, Int(asbd.mChannelsPerFrame))
-                sourceRate = max(1, asbd.mSampleRate)
-            }
+        let descriptions = (try? await track.load(.formatDescriptions)) ?? []
+        if let format = descriptions.first,
+           let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(format)?.pointee {
+            channels = max(1, Int(asbd.mChannelsPerFrame))
+            sourceRate = max(1, asbd.mSampleRate)
         }
         let framesPerWindow = max(1, Int(sourceRate / sampleRate))
         let windowCount = max(1, Int(maxSeconds * sampleRate))

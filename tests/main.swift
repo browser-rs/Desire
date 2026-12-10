@@ -22232,6 +22232,32 @@ func testResidentJobCore() {
 }
 testResidentJobCore()
 
+func testResidentProfileCore() {
+    let profile = UUID()
+    let container = UUID()
+    eq("常驻档案：有效档案",
+       ResidentProfileCore.resolve(profileID: profile, containerID: nil,
+                                   knownProfiles: [profile], knownContainers: []),
+       .init(profileID: profile, containerID: nil,
+             isFallback: false, reason: nil))
+    let missing = ResidentProfileCore.resolve(
+        profileID: profile, containerID: nil,
+        knownProfiles: [], knownContainers: [])
+    check("常驻档案：缺失回退 Default",
+          missing.profileID == nil && missing.isFallback
+          && missing.reason == "profile missing")
+    eq("常驻档案：容器回退",
+       ResidentProfileCore.resolve(profileID: nil, containerID: container,
+                                   knownProfiles: [], knownContainers: []),
+       .init(profileID: nil, containerID: nil,
+             isFallback: true, reason: "container missing"))
+    check("常驻档案：捕获优先档案",
+          ResidentProfileCore.captured(profileID: profile, containerID: container).profileID == profile)
+    check("常驻档案：无档案用容器",
+          ResidentProfileCore.captured(profileID: nil, containerID: container).containerID == container)
+}
+
+testResidentProfileCore()
 func testJobCheckpointCore() {
     let job = UUID(uuidString: "22222222-2222-2222-2222-222222222222")!
     let at = Date(timeIntervalSince1970: 1_700_000_100)

@@ -187,6 +187,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/ContextPackCore.swift
   apps/macos/Desire/Features/Jobs/JobResumeCore.swift
   apps/macos/Desire/Features/Jobs/ResidentJobCore.swift
+  apps/macos/Desire/Features/Jobs/ResidentProfileCore.swift
   apps/macos/Desire/Features/Jobs/JobCheckpointCore.swift
   apps/macos/Desire/Features/Jobs/ResidentLeaseCore.swift
   apps/macos/Desire/Features/Jobs/SideEffectLedgerCore.swift

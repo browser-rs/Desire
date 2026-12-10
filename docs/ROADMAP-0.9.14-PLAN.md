@@ -7,7 +7,7 @@
 > 批 B `50c9ce9e`（wake 退出、档案隔离、journal 重试/死信/预算、通知脱敏、Jobs UI）；
 > 批 C `a9c93dae`（native messaging、catalog update、退出续传、Safe Browsing 默认开、
 > Web App 通知、wake-request）；批 D `cfaf4b33`（时间码/漂移/转场手柄、图片外效果扩边、
-> DOCX 批注写入、PDF 表单 flatten）。harness **6104/0**；定向 E2E：native 14/14、
+> DOCX 批注写入、PDF 表单 flatten）。harness **6106/0**；定向 E2E：native 14/14、
 > Safe Browsing 44/44、Web App 通知 8/8、wake 13/13、下载中途续传 7/7、
 > DOCX 批注 15/15、PDF flatten 15/15、常驻进程级 11/11。
 > **版本号**：0.9 段继续 → **0.9.14**。

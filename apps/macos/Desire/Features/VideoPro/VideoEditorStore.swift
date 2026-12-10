@@ -671,6 +671,34 @@ final class VideoEditorStore: ObservableObject {
         commit(TimelineCore.upsertClip(project, trackID: track.id, clip: updated))
     }
 
+    /// 复制/粘贴一条属性曲线（v0.9.13 ⑤-1）；整次粘贴一个 undo。
+    @discardableResult
+    func copyKeyframeCurve(on clipID: UUID,
+                           property: TimelineCore.Keyframe.Property) -> Int {
+        guard let (_, clip) = TimelineCore.clip(project, withID: clipID),
+              let clipboard = KeyframeCurveCore.clipboard(
+                from: clip.keyframes ?? [], property: property) else { return 0 }
+        keyframeClipboard = clipboard
+        return clipboard.points.count
+    }
+
+    @discardableResult
+    func pasteKeyframeCurve(on clipID: UUID, at time: Double) -> Int {
+        guard let clipboard = keyframeClipboard,
+              let (track, clip) = TimelineCore.clip(project, withID: clipID) else { return 0 }
+        let start = max(0, min(clip.duration, time))
+        let pasted = KeyframeCurveCore.pasted(
+            clipboard, at: start,
+            into: (clip.keyframes ?? []).filter { $0.property != clipboard.property })
+        var updated = clip
+        updated.keyframes = pasted.isEmpty ? nil : pasted
+        guard let next = TimelineCore.upsertClip(project, trackID: track.id, clip: updated) else {
+            return 0
+        }
+        commit(next)
+        return clipboard.points.count
+    }
+
     // MARK: - 调色（v0.8.89）
 
     /// 整组写入调色（nil/中性 = 清除）。所有滑杆/预设/LUT 都收口到这里。

@@ -2109,7 +2109,7 @@ private struct SourceMonitorSheet: View {
 // MARK: - 关键帧（v0.8.89）
 
 /// 关键帧属性/缓动的界面元数据：名称、滑杆量程、值格式、时间线分色。
-private enum KeyframePropertyUI {
+enum KeyframePropertyUI {
     static func title(_ property: TimelineCore.Keyframe.Property) -> String {
         switch property {
         case .positionX: return String(localized: "Position X")
@@ -2185,6 +2185,7 @@ private struct KeyframeInspector: View {
     let accent: Color
     /// 拖值期间的本地值（松手才落帧，避免每 tick 重建合成）。
     @State private var dragValue: Double?
+    @State private var showCurveSheet = false
 
     private var property: TimelineCore.Keyframe.Property { store.keyframeProperty }
     private var playheadInside: Bool { store.playhead >= clip.start && store.playhead <= clip.end }
@@ -2218,6 +2219,15 @@ private struct KeyframeInspector: View {
                 .menuStyle(.button)
                 .buttonStyle(.borderless)
                 .fixedSize()
+                Button {
+                    showCurveSheet = true
+                } label: {
+                    Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
+                        .font(.system(size: 10))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .help(String(localized: "Keyframe Curve…"))
                 // 上一个 / 下一个关键帧
                 Button {
                     if let time = store.adjacentKeyframeTime(on: clip.id, property: property, forward: false) {
@@ -2337,6 +2347,9 @@ private struct KeyframeInspector: View {
                 .frame(height: 20)
                 .scrollIndicators(.hidden)
             }
+        }
+        .sheet(isPresented: $showCurveSheet) {
+            KeyframeCurveSheet(store: store, clip: clip)
         }
     }
 }

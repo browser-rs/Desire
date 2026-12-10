@@ -221,6 +221,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/SpreadsheetXLSXWriter.swift
   apps/macos/Desire/Features/Office/DocxParagraphCore.swift
   apps/macos/Desire/Features/Office/DocxRevisionCore.swift
+  apps/macos/Desire/Features/Office/DocxCommentCore.swift
   apps/macos/Desire/Features/Office/DocxTableCore.swift
   apps/macos/Desire/Features/Office/DocxTableEditCore.swift
   apps/macos/Desire/Features/Browsing/PDFFormBulkCore.swift

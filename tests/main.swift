@@ -22623,6 +22623,36 @@ func testDocxRevisionCore() {
 }
 testDocxRevisionCore()
 
+func testDocxCommentCore() {
+    let existing = #"<w:comments xmlns:w="w"><w:comment w:id="7" w:author="A"><w:p/></w:comment></w:comments>"#
+    eq("DOCX 批注：下一个 id", DocxCommentCore.nextID(inCommentsXML: existing), 8)
+    let draft = DocxCommentDraft(author: "Ada & Bob", initials: "AB",
+                                 date: "2026-12-10T00:00:00Z",
+                                 text: "Check <this> & that")
+    let appended = DocxCommentCore.appending([(8, draft)], toCommentsXML: existing)!
+    check("DOCX 批注：追加", appended.contains("w:id=\"8\"")
+          && appended.contains("Ada &amp; Bob")
+          && appended.contains("Check &lt;this&gt; &amp; that"))
+    let created = DocxCommentCore.appending([(1, draft)], toCommentsXML: nil)!
+    check("DOCX 批注：创建根", created.contains("<w:comments") && created.contains("</w:comments>"))
+    let document = #"<w:document><w:body><w:p><w:r><w:t>one</w:t></w:r></w:p><w:p><w:r><w:t>two</w:t></w:r></w:p></w:body></w:document>"#
+    let withAnchor = DocxCommentCore.insertAnchors(
+        documentXML: document, paragraphIndex: 1, commentID: 8)!
+    check("DOCX 批注：锚点插入",
+          withAnchor.contains("<w:commentRangeStart w:id=\"8\"/>")
+          && withAnchor.contains("<w:commentRangeEnd w:id=\"8\"/>")
+          && withAnchor.contains("<w:commentReference w:id=\"8\"/>"))
+    check("DOCX 批注：只插目标段落",
+          withAnchor.components(separatedBy: "commentRangeStart").count == 2)
+    check("DOCX 批注：重复插入拒绝",
+          DocxCommentCore.insertAnchors(documentXML: withAnchor,
+                                       paragraphIndex: 1, commentID: 8) == nil)
+    check("DOCX 批注：越界拒绝",
+          DocxCommentCore.insertAnchors(documentXML: document,
+                                       paragraphIndex: 9, commentID: 9) == nil)
+}
+
+testDocxCommentCore()
 func testPDFAnnotationCore() {
     let highlight = PDFAnnotationCore.Annotation(
         id: "h", page: 0, type: "highlight",

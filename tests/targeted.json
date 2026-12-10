@@ -1263,6 +1263,15 @@
         ]
       ]
     },
+    "task-forecast": {
+      "what": "定时任务成本预报（v0.9.10 ④-1）：最近成功 run 中位数 token/美元、今日预算剩余/越界、任务行内字段",
+      "checks": [
+        [
+          "python3",
+          "tests/task-forecast-e2e.py"
+        ]
+      ]
+    },
     "cost-preflight": {
       "what": "发送前成本预演（v0.9.10 ②-1）：rough 基线/token/输入金额；无单价只回 token；空草稿 null；不发请求",
       "checks": [

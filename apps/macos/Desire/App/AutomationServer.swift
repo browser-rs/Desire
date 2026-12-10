@@ -929,7 +929,8 @@ final class AutomationServer {
         ep("POST", "/context/packs/capture", "Capture the current window's tabs into a Context Pack (optional tabIDs subset) and attach it", params: ["name:string", "tabIDs?:array"], example: #"-d '{"name":"Research"}'"#)
         ep("POST", "/context/packs/attach", "Attach/detach a Context Pack to the live conversation (or a target window)", params: ["id:uuid", "attached?:bool", "window?:uuid"], example: #"-d '{"id":"…","attached":true}'"#)
         ep("POST", "/context/packs/remove", "Delete a Context Pack", params: ["id:uuid"], example: #"-d '{"id":"…"}'"#)
-        ep("GET", "/agent/tasks", "Scheduled agent tasks", example: "…/agent/tasks")
+        ep("GET", "/agent/tasks", "Scheduled agent tasks (with per-task next-run token/cost forecast when history exists)", example: "…/agent/tasks")
+        ep("POST", "/agent/tasks/forecast", "Read-only next-run forecast for one scheduled task: median tokens/USD from recent successful runs, today's remaining budget and whether the next run may exceed it", params: ["name:string"], example: #"-d '{"name":"daily digest"}'"#)
         ep("GET", "/agent/tasks/calendar", "Upcoming scheduled runs per task (from/to ISO-8601, default now..+7d)", params: ["from?:ISO-8601", "to?:ISO-8601", "count?:int (max 20)"], example: "…/agent/tasks/calendar")
         ep("POST", "/agent/handoff", "Hand the current delivery session's conversation to another window (target takes over; source returns to a fresh conversation)", params: ["window:string (live session id from GET /agent/windows)"], example: #"-d '{"window":"…"}'"#)
         ep("GET", "/agent/crew", "Tab Crew status (per-subtask progress + reports)", example: "…/agent/crew")
@@ -5954,6 +5955,24 @@ case ("GET", "/agent/messages"):
                 return try Self.json(["ok": true])
             case ("GET", "/agent/tasks"):
                 return try Self.json(Self.agentTasks())
+            case ("POST", "/agent/tasks/forecast"):
+                guard let name = Self.string(body, "name"),
+                      AgentScheduler.shared.tasks.contains(where: { $0.name == name }) else {
+                    return try Self.json(["ok": false, "error": "unknown task"])
+                }
+                guard let preference = AppState.live?.aiPreference else {
+                    return try Self.json(["ok": false, "error": "agent preferences not ready"])
+                }
+                let task = AgentScheduler.shared.tasks.first(where: { $0.name == name })
+                guard let forecast = AgentScheduler.shared.forecast(
+                    for: name, prices: preference.modelPrices,
+                    budget: task?.dailyTokenBudget) else {
+                    return try Self.json(["ok": true, "available": false])
+                }
+                var payload = Self.forecastDict(forecast)
+                payload["ok"] = true
+                payload["available"] = true
+                return try Self.json(payload)
             case ("GET", "/agent/tasks/calendar"):
                 return try Self.json(Self.agentTasksCalendar(
                     from: Self.string(query, "from"),
@@ -14533,6 +14552,22 @@ case ("GET", "/agent/messages"):
                 "tasks": rows]
     }
 
+    private static func forecastDict(_ forecast: TaskCostForecastCore.Forecast) -> [String: Any] {
+        var row: [String: Any] = [
+            "samples": forecast.samples,
+            "medianTokens": forecast.medianTokens,
+            "medianPromptTokens": forecast.medianPromptTokens,
+            "medianCompletionTokens": forecast.medianCompletionTokens,
+            "hasUnpriced": forecast.hasUnpriced,
+            "todayTokens": forecast.todayTokens,
+            "willExceedDailyBudget": forecast.willExceedDailyBudget,
+        ]
+        row["estimatedUSDPerRun"] = forecast.estimatedUSDPerRun ?? NSNull()
+        row["dailyBudget"] = forecast.dailyBudget ?? NSNull()
+        row["remainingTokens"] = forecast.remainingTokens ?? NSNull()
+        return row
+    }
+
     private static func agentTasks() throws -> [String: Any] {
         let tasks = AgentScheduler.shared.tasks.map { t -> [String: Any] in
             var row: [String: Any] = ["name": t.name, "prompt": t.prompt, "enabled": t.isEnabled,
@@ -14556,6 +14591,12 @@ case ("GET", "/agent/messages"):
                                          since: Date().addingTimeInterval(-30 * 86_400),
                                          prices: preference.modelPrices) {
                 row["cost30d"] = cost
+            }
+            if let preference = AppState.live?.aiPreference,
+               let forecast = AgentScheduler.shared.forecast(
+                   for: t.name, prices: preference.modelPrices,
+                   budget: t.dailyTokenBudget) {
+                row.merge(Self.forecastDict(forecast)) { _, new in new }
             }
             return row
         }

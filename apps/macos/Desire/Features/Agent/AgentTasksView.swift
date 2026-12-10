@@ -807,6 +807,14 @@ private struct AgentTaskCard: View {
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)
                 }
+                if let forecast {
+                    Label(forecastText(forecast), systemImage: "chart.line.uptrend.xyaxis")
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundStyle(forecast.willExceedDailyBudget
+                                         ? AnyShapeStyle(.orange) : AnyShapeStyle(.tertiary))
+                        .lineLimit(1)
+                        .help(String(localized: "Based on the median of recent successful runs; not a guarantee."))
+                }
                 Spacer(minLength: 0)
             }
         }
@@ -830,6 +838,25 @@ private struct AgentTaskCard: View {
                                      since: Date().addingTimeInterval(-30 * 86_400),
                                      prices: preference.modelPrices) {
             text += " · \(AgentUsage.formatUSD(cost))"
+        }
+        return text
+    }
+
+    /// 单次成本预报（v0.9.10 ④-1）：最近成功运行中位数；无历史不显示。
+    private var forecast: TaskCostForecastCore.Forecast? {
+        guard let preference else { return nil }
+        return store.forecast(for: task.name, prices: preference.modelPrices,
+                              budget: task.dailyTokenBudget)
+    }
+
+    private func forecastText(_ forecast: TaskCostForecastCore.Forecast) -> String {
+        var text = String(format: String(localized: "≈ %@/run"),
+                          AgentUsage.formatTokens(forecast.medianTokens))
+        if let usd = forecast.estimatedUSDPerRun {
+            text += " · \(AgentUsage.formatUSD(usd))"
+        }
+        if forecast.willExceedDailyBudget {
+            text += " · " + String(localized: "budget risk")
         }
         return text
     }

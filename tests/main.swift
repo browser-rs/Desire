@@ -20867,6 +20867,47 @@ do {
     check("成本预演：校准比例夹逼", clamped?.ratio == TokenCalibration.ratioUpper)
 }
 
+// ---------- 定时任务成本预报（v0.9.10 ④-1）----------
+do {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let samples = [
+        TaskCostForecastCore.Sample(promptTokens: 1_000, completionTokens: 100,
+                                    model: "m", firedAt: now.addingTimeInterval(-30)),
+        TaskCostForecastCore.Sample(promptTokens: 3_000, completionTokens: 300,
+                                    model: "m", firedAt: now.addingTimeInterval(-20)),
+        TaskCostForecastCore.Sample(promptTokens: 2_000, completionTokens: 200,
+                                    model: "m", firedAt: now.addingTimeInterval(-10)),
+    ]
+    let prices = ["m": ModelPrice(inputPerMTok: 1, outputPerMTok: 2)]
+    let forecast = TaskCostForecastCore.forecast(
+        samples: samples, todayTokens: 80_000, budget: 100_000, prices: prices)
+    check("任务预报：中位数与样本数",
+          forecast?.samples == 3 && forecast?.medianPromptTokens == 2_000
+          && forecast?.medianCompletionTokens == 200
+          && forecast?.medianTokens == 2_200 && forecast?.hasUnpriced == false)
+    check("任务预报：美元按各样本自己的模型定价",
+          abs((forecast?.estimatedUSDPerRun ?? 0) - 0.0024) < 1e-9)
+    check("任务预报：预算剩余与越界判定",
+          forecast?.remainingTokens == 20_000
+          && forecast?.willExceedDailyBudget == false)
+    let tight = TaskCostForecastCore.forecast(
+        samples: samples, todayTokens: 98_000, budget: 100_000, prices: prices)
+    check("任务预报：下一次会越过今日预算",
+          tight?.willExceedDailyBudget == true && tight?.remainingTokens == 2_000)
+    let unpriced = TaskCostForecastCore.forecast(
+        samples: samples, todayTokens: 0, budget: nil,
+        prices: ["other": ModelPrice(inputPerMTok: 1, outputPerMTok: 1)])
+    check("任务预报：缺价不伪造金额、无预算不报越界",
+          unpriced?.estimatedUSDPerRun == nil && unpriced?.hasUnpriced == true
+          && unpriced?.willExceedDailyBudget == false
+          && unpriced?.remainingTokens == nil)
+    check("任务预报：无样本不预报",
+          TaskCostForecastCore.forecast(samples: [], todayTokens: 0,
+                                        budget: 100, prices: prices) == nil)
+    check("任务预报：偶数样本取中位平均",
+          TaskCostForecastCore.median([4, 1, 3, 2]) == 2)
+}
+
 // ---------- 更新渠道与 prerelease 排序（v0.9.9 R1）----------
 
 check("更新渠道：beta.2 > beta.1",

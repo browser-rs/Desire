@@ -603,6 +603,25 @@ final class AgentScheduler: ObservableObject {
                          since: Calendar.current.startOfDay(for: now))
     }
 
+    /// 下一次运行的 token/美元预报（v0.9.10 ④-1）：最近成功/交付运行的中位数。
+    func forecast(for taskName: String, prices: [String: ModelPrice],
+                  budget: Int?, now: Date = Date()) -> TaskCostForecastCore.Forecast? {
+        let samples = runs.compactMap { run -> TaskCostForecastCore.Sample? in
+            guard run.taskName == taskName,
+                  run.success == true || run.status == "delivered" || run.status == "success",
+                  let prompt = run.promptTokens,
+                  let completion = run.completionTokens,
+                  prompt + completion > 0 else { return nil }
+            return TaskCostForecastCore.Sample(
+                promptTokens: prompt, completionTokens: completion,
+                model: run.model, firedAt: run.firedAt)
+        }
+        return TaskCostForecastCore.forecast(
+            samples: samples,
+            todayTokens: spendToday(for: taskName, now: now).totalTokens,
+            budget: budget, prices: prices)
+    }
+
     private static let runsKey = "agent-task-runs"
     private static let maxRuns = 100
 

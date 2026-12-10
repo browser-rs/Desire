@@ -138267,6 +138267,75 @@
           }
         }
       }
+    },
+    "≈ %@/run":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"≈ %@/run"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"≈ %@/次"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"≈ %@/次"
+          }
+        }
+      }
+    },
+    "budget risk":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"budget risk"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"预算风险"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"預算風險"
+          }
+        }
+      }
+    },
+    "Based on the median of recent successful runs; not a guarantee.":{
+      "extractionState":"manual",
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Based on the median of recent successful runs; not a guarantee."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"按最近成功运行的中位数估算，不构成保证。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"依最近成功執行的中位數估算，不構成保證。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

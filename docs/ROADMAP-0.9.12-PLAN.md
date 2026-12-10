@@ -1,8 +1,16 @@
 # v0.9.12 规划稿（2026-12-10）—— 出站闭环 · 说出去之前先让你看
 
-> **状态**：**规划稿，待用户确认后开工**。分支 `feat/v0.9.12` 从 v0.9.11
-> 发版提交 `10974989`（构建 652）切出；v0.9.11 tag 与资产仍由云端发布流程
-> 生成，**tag 落定后把本稿基线改为 tag 指向的提交并复核一次**。
+> **状态**：**实施完成，待发版**（2026-12-10）。分支 `feat/v0.9.12` 从
+> v0.9.11 发版提交 `10974989`（构建 652）切出；tag `v0.9.11` 已发布，
+> 四资产 SHA-256 校验通过，发版记录 `e70160e8` 已合入 main。
+> **实施记录**（提交 `0dc41c3c`，音频读取修正 `e795e99b`）：出站
+> `OutboundCore`/`OutboundStore` + `sendEmail`/`MailBridge.send` + DPP 出站卡 +
+> 后台禁发 + 本地限频/账本 + iOS 结构化审批；Video `MulticamSyncCore` + 音频
+> 包络自动同步；PSD 组/蒙版 writer；DOCX `DocxTableEditCore` + UI/桥/工具；
+> PDF `PDFFormBulkCore` + UI/桥；`UpdateRolloutCore` + release `rollout.json`。
+> **验收**：harness **5935/0**；v0.9.12 定向 E2E **16/16**；macOS Debug
+> clean build **零警告**、iOS DesireRemote build 成功；手动验证 sendEmail
+> 审批/完全访问强制确认/后台禁买、DPP send-message 审批与拒绝、诊断等回归。
 > **版本号**：0.9 段继续 → **0.9.12**（0.9.11 已进入发版流程，patch 顺延）。
 > **主题分布**：①1 ②1 ③1 ④1 ⑤1 ⑥1 ⑦2 = **8 项**；⑧可靠性 1 项（灰度发布）；
 > ⑨可发现性贯穿；可选轨 ⑩ DPP（出站契约/Studio，与 ③ 同一项）、⑪ Website

@@ -213,6 +213,21 @@ struct ImageEditorLayersPanel: View {
                     set: { var s = style; s.glowEnabled = $0
                         document.setLayerStyle(layer.id, style: s) }))
                     .toggleStyle(.checkbox)
+                Toggle(String(localized: "Inner Shadow"), isOn: Binding(
+                    get: { style.innerShadowEnabled },
+                    set: { var s = style; s.innerShadowEnabled = $0
+                        document.setLayerStyle(layer.id, style: s) }))
+                    .toggleStyle(.checkbox)
+                Toggle(String(localized: "Color Overlay"), isOn: Binding(
+                    get: { style.colorOverlayEnabled },
+                    set: { var s = style; s.colorOverlayEnabled = $0
+                        document.setLayerStyle(layer.id, style: s) }))
+                    .toggleStyle(.checkbox)
+                Toggle(String(localized: "Bevel"), isOn: Binding(
+                    get: { style.bevelEnabled },
+                    set: { var s = style; s.bevelEnabled = $0
+                        document.setLayerStyle(layer.id, style: s) }))
+                    .toggleStyle(.checkbox)
                 HStack(spacing: 6) {
                     Text(String(localized: "Shadow")).font(.system(size: 10))
                         .foregroundStyle(.secondary).frame(width: 46, alignment: .leading)
@@ -247,6 +262,36 @@ struct ImageEditorLayersPanel: View {
                         set: { var s = style; s.glowRadius = Double($0)
                             document.setLayerStyle(layer.id, style: s, record: false) }),
                        in: 0...40, onEditingChanged: { if $0 { document.beginContinuousEdit("Layer Style") } })
+                        .controlSize(.mini)
+                }
+                HStack(spacing: 6) {
+                    Text(String(localized: "Inner")).font(.system(size: 10))
+                        .foregroundStyle(.secondary).frame(width: 46, alignment: .leading)
+                    Slider(value: Binding(
+                        get: { CGFloat(style.innerShadowRadius) },
+                        set: { var s = style; s.innerShadowRadius = Double($0)
+                            document.setLayerStyle(layer.id, style: s, record: false) }),
+                       in: 0...40, onEditingChanged: { if $0 { document.beginContinuousEdit("Layer Style") } })
+                        .controlSize(.mini)
+                }
+                HStack(spacing: 6) {
+                    Text(String(localized: "Overlay")).font(.system(size: 10))
+                        .foregroundStyle(.secondary).frame(width: 46, alignment: .leading)
+                    Slider(value: Binding(
+                        get: { CGFloat(style.colorOverlayOpacity) },
+                        set: { var s = style; s.colorOverlayOpacity = Double($0)
+                            document.setLayerStyle(layer.id, style: s, record: false) }),
+                       in: 0...1, onEditingChanged: { if $0 { document.beginContinuousEdit("Layer Style") } })
+                        .controlSize(.mini)
+                }
+                HStack(spacing: 6) {
+                    Text(String(localized: "Bevel")).font(.system(size: 10))
+                        .foregroundStyle(.secondary).frame(width: 46, alignment: .leading)
+                    Slider(value: Binding(
+                        get: { CGFloat(style.bevelSize) },
+                        set: { var s = style; s.bevelSize = Double($0)
+                            document.setLayerStyle(layer.id, style: s, record: false) }),
+                       in: 0...30, onEditingChanged: { if $0 { document.beginContinuousEdit("Layer Style") } })
                         .controlSize(.mini)
                 }
             }

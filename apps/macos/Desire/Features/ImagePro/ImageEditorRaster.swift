@@ -1652,6 +1652,41 @@ nonisolated extension ImageEditorRaster {
                                 color: color))
         }
         ctx.draw(bitmap, in: bounds)
+
+        // v0.9.13 ⑥-1：颜色叠加 / 内阴影 / 斜面。效果仍在图层位图内，
+        // 外扩渲染留到后续（当前先保证参数可见、可导出）。
+        if style.colorOverlayEnabled, let color = color(from: style.colorOverlayColor) {
+            ctx.saveGState()
+            ctx.setAlpha(style.colorOverlayOpacity)
+            ctx.setBlendMode(.color)
+            ctx.draw(colorized(mask, color: color, format: format) ?? mask, in: bounds)
+            ctx.restoreGState()
+        }
+        if style.innerShadowEnabled, let color = color(from: style.innerShadowColor) {
+            ctx.saveGState()
+            ctx.clip(to: bounds, mask: mask)
+            ctx.setAlpha(style.innerShadowOpacity)
+            ctx.setBlendMode(.multiply)
+            drawImage(blurred(colorized(mask, color: color, format: format) ?? mask,
+                              radius: style.innerShadowRadius),
+                      dx: style.innerShadowOffsetX, dy: style.innerShadowOffsetY)
+            ctx.restoreGState()
+        }
+        if style.bevelEnabled,
+           let highlight = color(from: style.bevelHighlightColor),
+           let shadow = color(from: style.bevelShadowColor) {
+            ctx.saveGState()
+            ctx.clip(to: bounds, mask: mask)
+            ctx.setBlendMode(.softLight)
+            ctx.setAlpha(0.55)
+            drawImage(blurred(colorized(mask, color: highlight, format: format) ?? mask,
+                              radius: style.bevelSize),
+                      dx: -style.bevelDepth, dy: style.bevelDepth)
+            drawImage(blurred(colorized(mask, color: shadow, format: format) ?? mask,
+                              radius: style.bevelSize),
+                      dx: style.bevelDepth, dy: -style.bevelDepth)
+            ctx.restoreGState()
+        }
         return ctx.makeImage()
     }
 }

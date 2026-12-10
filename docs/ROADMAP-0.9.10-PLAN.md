@@ -7,7 +7,8 @@
 > ⑤-1 Video UI `27f876f3`（构建；既有 video-pro 套件覆盖桥）；⑥-1 Image 多选/
 > 对齐 `67836645`（8/8）；⑦-1 DOCX 页眉页脚 `effeeb3a`（9/9）；⑧-1 拆域
 > `67de93cd`（8/8）。harness **5850/0**；Debug clean build **零警告**；
-> 组合定向（doh/cost/task/image/docx/pptx-table/dpp/bridge-split）全绿。
+> 组合定向（doh/cost/task/image/docx/pptx-table/dpp/bridge-split）全绿；
+> **190 全量 191/191（209s）**。agent-eval / perf-probe 未跑（如实记录）。
 > **基线**：v0.9.9 —— 提交 `5dfcf855`，构建 **650**，云端 run
 > [48444804308](https://github.com/browser-rs/Desire/actions/runs/48444804308)
 > 四作业全绿；tag `v0.9.9` 已创建，四资产 SHA-256 校验通过。

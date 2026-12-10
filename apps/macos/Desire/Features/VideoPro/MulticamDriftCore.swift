@@ -65,6 +65,42 @@ nonisolated enum MulticamDriftCore {
         return spread(offsets) > 1.0 / fps + 1e-9
     }
 
+    /// 把分段建议变成可写回 Angle 的 offsetSegments（不自动时间拉伸）。
+    /// 只保留高置信度、去掉连续重复、首段补 0；超过上限按时长抽样。
+    static func appliedSegments(_ offsets: [SegmentOffset],
+                                minConfidence: Double = 0.45,
+                                maxSegments: Int = 24) -> [MulticamCore.OffsetSegment] {
+        let reliable = offsets
+            .filter { $0.confidence >= minConfidence && $0.start.isFinite && $0.offset.isFinite }
+            .sorted { $0.start < $1.start }
+        guard !reliable.isEmpty else { return [] }
+
+        var compact: [MulticamCore.OffsetSegment] = []
+        for item in reliable {
+            if let last = compact.last, abs(last.offset - item.offset) < 0.0001 {
+                continue
+            }
+            compact.append(MulticamCore.OffsetSegment(start: max(0, item.start),
+                                                      offset: item.offset))
+        }
+        guard !compact.isEmpty else { return [] }
+        if compact[0].start > 0 {
+            compact.insert(MulticamCore.OffsetSegment(start: 0,
+                                                      offset: compact[0].offset), at: 0)
+        }
+        guard compact.count > maxSegments else { return compact }
+        let step = Double(compact.count) / Double(maxSegments)
+        var sampled: [MulticamCore.OffsetSegment] = []
+        for index in 0..<maxSegments {
+            sampled.append(compact[min(compact.count - 1,
+                                       Int(Double(index) * step))])
+        }
+        if let last = compact.last, sampled.last != last {
+            sampled.append(last)
+        }
+        return sampled
+    }
+
     static func recommendation(_ offsets: [SegmentOffset],
                                fps: Double = 30,
                                minConfidence: Double = 0.45) -> Recommendation {

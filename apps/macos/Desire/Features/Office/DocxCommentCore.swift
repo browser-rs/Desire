@@ -33,11 +33,16 @@ nonisolated enum DocxCommentCore {
         return (ids.max() ?? 0) + 1
     }
 
-    static func commentXML(id: Int, draft: DocxCommentDraft) -> String {
+    static func commentXML(id: Int, draft: DocxCommentDraft,
+                           paraID: String? = nil) -> String {
         let text = escape(draft.text)
-        return """
-        <w:comment w:id="\(id)" w:author="\(escape(draft.author))" w:date="\(escape(draft.date))" w:initials="\(escape(draft.initials))"><w:p><w:r><w:t xml:space="preserve">\(text)</w:t></w:r></w:p></w:comment>
-        """
+        let paragraph: String
+        if let paraID {
+            paragraph = #"<w:p xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:paraId="\#(paraID)"><w:r><w:t xml:space="preserve">\#(text)</w:t></w:r></w:p>"#
+        } else {
+            paragraph = #"<w:p><w:r><w:t xml:space="preserve">\#(text)</w:t></w:r></w:p>"#
+        }
+        return #"<w:comment w:id="\#(id)" w:author="\#(escape(draft.author))" w:date="\#(escape(draft.date))" w:initials="\#(escape(draft.initials))">\#(paragraph)</w:comment>"#
     }
 
     /// 追加到已有 comments.xml；没有根节点时创建最小根。

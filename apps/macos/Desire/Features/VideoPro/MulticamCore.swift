@@ -5,12 +5,28 @@ import Foundation
 /// 只管“机位 + 同步偏移 + 切换点 → 段落”，不碰 AVFoundation。拍平产出
 /// 普通 `TimelineCore.Clip` 所需的段落数据；预览/导出仍走既有时间线。
 nonisolated enum MulticamCore {
+    struct OffsetSegment: Codable, Equatable, Sendable {
+        var start: Double
+        var offset: Double
+    }
+
     struct Angle: Codable, Equatable, Identifiable, Sendable {
         var id: UUID = UUID()
         var sourcePath: String
         var label: String
         /// timeline = source + offset（秒）；负偏移允许，sourceStart 会钳到 0。
         var syncOffset: Double = 0
+        /// v0.9.15 ⑤-1：长素材分段偏移；nil/空 = 继续用 syncOffset。
+        var offsetSegments: [OffsetSegment]? = nil
+
+        /// 在时间线 t 处使用的偏移：最后一个 start <= t 的段。
+        func offset(at time: Double) -> Double {
+            guard let segments = offsetSegments?
+                .filter({ $0.start <= time && $0.start.isFinite && $0.offset.isFinite })
+                .sorted(by: { $0.start < $1.start }),
+                let hit = segments.last else { return syncOffset }
+            return hit.offset
+        }
     }
 
     struct Cut: Codable, Equatable, Identifiable, Sendable {
@@ -120,7 +136,7 @@ nonisolated enum MulticamCore {
                 duration: span,
                 angleID: angle.id,
                 sourcePath: angle.sourcePath,
-                sourceStart: max(0, cut.start + angle.syncOffset)))
+                sourceStart: max(0, cut.start + angle.offset(at: cut.start))))
         }
         // 浮点累加兜底：最后一段贴到 duration。
         if var last = out.last {

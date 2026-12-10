@@ -1365,13 +1365,13 @@ nonisolated enum TimelineCore {
     static func setCrossDissolve(_ project: Project, leftID: UUID, rightID: UUID,
                                  overlap: Double) -> Project? {
         guard overlap >= 0.1 else {
-            // overlap 归零 = 移除转场：右片段推回贴住左片段尾部。
+            // overlap 归零 = 移除转场：右片段推回贴住左片段尾部，后续片段
+            // 随右片段一起移动（保持相对间隙，不留黑缝）。
             guard let (lt, left) = clip(project, withID: leftID),
                   let (rt, right) = clip(project, withID: rightID),
                   lt.id == rt.id else { return nil }
-            var moved = right
-            moved.start = left.end
-            return upsertClip(project, trackID: rt.id, clip: moved)
+            return shiftClipAndFollowers(project, trackID: rt.id, clip: right,
+                                         newStart: left.end)
         }
         guard let (lt, left) = clip(project, withID: leftID),
               let (rt, right) = clip(project, withID: rightID),
@@ -1383,16 +1383,44 @@ nonisolated enum TimelineCore {
         let newRightStart = left.end - overlap
         guard newRightStart >= left.start + overlap else { return nil }
         // 不走 upsertClip（它把与左片段的交叠当冲突拒绝——转场交叠是唯一
-        // 合法的重叠形态），直接改轨道并保证不与其他片段冲突。
+        // 合法的重叠形态），直接改轨道；后续片段随右片段 ripple，避免
+        // 中间片段后留下黑缝。
+        return shiftClipAndFollowers(project, trackID: rt.id, clip: right,
+                                     newStart: newRightStart,
+                                     allowedOverlapWith: leftID)
+    }
+
+    private static func shiftClipAndFollowers(
+        _ project: Project, trackID: UUID, clip: Clip,
+        newStart: Double, allowedOverlapWith: UUID? = nil
+    ) -> Project? {
+        guard newStart >= 0, newStart.isFinite,
+              let index = project.tracks.firstIndex(where: { $0.id == trackID })
+        else { return nil }
+        let delta = newStart - clip.start
+        var clips = project.tracks[index].clips
+        for i in clips.indices {
+            if clips[i].id == clip.id {
+                clips[i].start = newStart
+            } else if clips[i].start > clip.start + 1e-6 {
+                clips[i].start += delta
+                guard clips[i].start >= 0 else { return nil }
+            }
+        }
+        clips.sort { $0.start < $1.start }
+        for i in 0..<clips.count {
+            for j in (i + 1)..<clips.count {
+                let a = clips[i], b = clips[j]
+                if let allowed = allowedOverlapWith,
+                   (a.id == allowed && b.id == clip.id)
+                    || (b.id == allowed && a.id == clip.id) {
+                    continue
+                }
+                if isOverlapping(a, b) { return nil }
+            }
+        }
         var project = project
-        guard let index = project.tracks.firstIndex(where: { $0.id == rt.id }) else { return nil }
-        var shifted = right
-        shifted.start = newRightStart
-        let others = project.tracks[index].clips.filter { $0.id != rightID && $0.id != leftID }
-        guard !others.contains(where: { isOverlapping(shifted, $0) }) else { return nil }
-        project.tracks[index].clips.removeAll { $0.id == rightID }
-        project.tracks[index].clips.append(shifted)
-        project.tracks[index].clips.sort { $0.start < $1.start }
+        project.tracks[index].clips = clips
         return project
     }
 

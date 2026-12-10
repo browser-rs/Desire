@@ -22925,6 +22925,348 @@ func testMulticamTimecodeCore() {
 }
 testMulticamTimecodeCore()
 
+
+func testCSVTableCore() {
+    let text = "\u{FEFF}Number,Note\r\n\"4242,4242\",\"line1\nline2\"\r\n"
+    let table = try! CSVTableCore.parse(text)
+    eq("CSV：表头", table.headers, ["Number", "Note"])
+    eq("CSV：引号逗号", table.rows[0][0], "4242,4242")
+    check("CSV：引号内换行", table.rows[0][1].contains("\n"))
+    eq("CSV：表头归一化", CSVTableCore.normalizedHeader(" Card Number "), "cardnumber")
+    eq("CSV：别名找列", CSVTableCore.column(table, aliases: ["number"]), 0)
+    var bad = "a,b\n1\n"
+    check("CSV：列数不一致报错",
+          (try? CSVTableCore.parse(bad)) == nil)
+    bad = "a,b\n1,\"unterminated\n"
+    check("CSV：未闭合引号报错", (try? CSVTableCore.parse(bad)) == nil)
+}
+testCSVTableCore()
+
+func testPaymentCardImportCore() {
+    let csv = """
+    Number,Cardholder,Expiry,CVV,Label
+    4242424242424242,Ada Lovelace,12/30,123,Travel
+    4242424242424241,Grace Hopper,12/30,456,Bad luhn
+    4111111111111111,Alan Turing,01/20,789,Old
+    4242424242424242,Ada Lovelace,12/30,123,Duplicate
+    5555555555554444,Katherine Johnson,11/2031,111,Work
+    """
+    let table = try! CSVTableCore.parse(csv)
+    let preview = PaymentCardImportCore.preview(table,
+                                                now: Date(timeIntervalSince1970: 1_767_225_600))
+    eq("支付卡导入：有效行", preview.cards.count, 2)
+    check("支付卡导入：无效/过期/重复计数",
+          preview.issues.count == 2 && preview.duplicateCount == 1)
+    eq("支付卡导入：CVV 忽略计数", preview.ignoredCVVCount, 2)
+    check("支付卡导入：卡号脱敏", preview.cards.first?.redactedNumber == "•••• 4242"
+          && !preview.cards.first!.redactedNumber.contains("4242424242424242"))
+    eq("支付卡导入：品牌", preview.cards.first?.brand, "Visa")
+    eq("支付卡导入：两位年归一化", preview.cards.last?.year, 2031)
+    eq("支付卡导入：单列 expiry",
+       PaymentCardImportCore.parseExpiry(expiry: "9/29", month: "", year: "")?.month, 9)
+}
+testPaymentCardImportCore()
+
+func testAddressProfileImportCore() {
+    let csv = """
+    Label,First Name,Last Name,Email,Address,City,Zip,Country
+    Home,Ada,Lovelace,ada@example.com,1 Analytical Engine Way,London,SW1A 1AA,UK
+    Work,Grace,Hopper,not-an-email,2 Compiler Rd,Arlington,22201,US
+    Home,Ada,Lovelace,ada@example.com,1 Analytical Engine Way,London,SW1A 1AA,UK
+    """
+    let table = try! CSVTableCore.parse(csv)
+    let preview = AddressProfileImportCore.preview(table)
+    eq("地址导入：有效行", preview.records.count, 1)
+    eq("地址导入：非法邮箱", preview.issues.count, 1)
+    eq("地址导入：重复", preview.duplicateCount, 1)
+    eq("地址导入：字段映射", preview.records[0].city, "London")
+    check("地址导入：合法邮箱", AddressProfileImportCore.isPlausibleEmail("a@example.com"))
+    check("地址导入：非法邮箱拒绝", !AddressProfileImportCore.isPlausibleEmail("a@"))
+}
+testAddressProfileImportCore()
+
+func testPWADisplayCore() {
+    eq("PWA：browser 完整", PWADisplayCore.chromeMode(display: "browser"), .full)
+    eq("PWA：minimal-ui", PWADisplayCore.chromeMode(display: "minimal-ui"), .minimal)
+    eq("PWA：standalone 隐藏", PWADisplayCore.chromeMode(display: "standalone"), .hidden)
+    eq("PWA：fullscreen 隐藏", PWADisplayCore.chromeMode(display: "fullscreen"), .hidden)
+    eq("PWA：未知值回退 browser", PWADisplayCore.normalizedDisplay("wat"), "browser")
+    eq("PWA：hex 展开", PWADisplayCore.normalizedHex("#abc"), "#AABBCC")
+    eq("PWA：浅色背景黑字", PWADisplayCore.foregroundHex(forBackground: "#FFFFFF"), "#000000")
+    eq("PWA：深色背景白字", PWADisplayCore.foregroundHex(forBackground: "#111111"), "#FFFFFF")
+    eq("PWA：theme 优先", PWADisplayCore.backgroundColor(themeColor: "#123456",
+                                                       backgroundColor: "#FFFFFF"), "#123456")
+}
+testPWADisplayCore()
+
+func testSpellCheckCore() {
+    let text = "teh recieve teh https"
+    let findings = SpellCheckCore.check(
+        text: text,
+        isMisspelled: { $0 == "teh" || $0 == "recieve" },
+        suggestions: { $0 == "teh" ? ["the"] : ["receive"] })
+    eq("拼写：唯一错词数", findings.count, 2)
+    eq("拼写：teh 出现次数", findings.first?.occurrences, 2)
+    eq("拼写：建议", findings.first?.suggestions, ["the"])
+    check("拼写：URL 词不查", !SpellCheckCore.shouldCheck("https"))
+    let replaced = SpellCheckCore.replacing(
+        text: "teh cat", replacements: [(NSRange(location: 0, length: 3), "the")])
+    eq("拼写：替换", replaced, "the cat")
+}
+testSpellCheckCore()
+
+func testToolDisclosureCore() {
+    var known = ToolScopeCore.residentTools
+        .union(ToolScopeCore.browserBasics)
+        .union(["useTools", "readPdf", "searchPdf", "unusedToolA", "unusedToolB"])
+    for i in 0..<20 { known.insert("recentTool\(i)") }
+    for i in 0..<80 { known.insert("otherTool\(i)") }
+    let plan = ToolDisclosureCore.plan(.init(
+        knownTools: known,
+        recentTools: (0..<20).map { "recentTool\($0)" },
+        declaredTools: [],
+        pageKind: .pdf))
+    check("工具披露：会精简", plan.isSlimmed)
+    let initial = plan.initial ?? []
+    check("工具披露：常驻/基本功/useTools 必含",
+          initial.contains("useTools")
+          && initial.isSuperset(of: ToolScopeCore.browserBasics))
+    check("工具披露：最近工具/页面工具入选",
+          initial.contains("recentTool0") && initial.contains("readPdf"))
+    check("工具披露：不相关工具不入选", !initial.contains("unusedToolA"))
+    check("工具披露：上限", initial.count <= ToolDisclosureCore.maxTools)
+    check("工具披露：节省比例", plan.savings > 0.2)
+}
+testToolDisclosureCore()
+
+func testDPPAdapterSigningCore() {
+    let key = Curve25519.Signing.PrivateKey()
+    let payload: [String: Any] = ["name": "demo", "hosts": ["example.com"], "version": 1]
+    let canonical = DPPAdapterSigningCore.canonicalJSON(payload)!
+    let hash = DPPAdapterSigningCore.payloadHashHex(canonical)
+    let signature = try! key.signature(for: Data(hexString: hash)!)
+    let publicKey = key.publicKey.rawRepresentation.base64EncodedString()
+    let fingerprint = DPPAdapterSigningCore.fingerprint(publicKeyBase64: publicKey)!
+    let envelopeObject: [String: Any] = [
+        "payload": payload,
+        "signature": signature.base64EncodedString(),
+        "publicKey": publicKey,
+        "keyFingerprint": fingerprint,
+    ]
+    let envelopeData = try! JSONSerialization.data(withJSONObject: envelopeObject)
+    let envelope = DPPAdapterSigningCore.parseEnvelope(envelopeData)!
+    eq("DPP 签名：信任 key 通过",
+       DPPAdapterSigningCore.verify(envelope, trustedFingerprints: [fingerprint]),
+       .signed(fingerprint: fingerprint))
+    eq("DPP 签名：未知 key",
+       DPPAdapterSigningCore.verify(envelope, trustedFingerprints: []),
+       .unknownKey(fingerprint: fingerprint))
+    var tampered = payload
+    tampered["name"] = "evil"
+    let tamperedData = try! JSONSerialization.data(withJSONObject: [
+        "payload": tampered,
+        "signature": signature.base64EncodedString(),
+        "publicKey": publicKey,
+    ])
+    let tamperedEnvelope = DPPAdapterSigningCore.parseEnvelope(tamperedData)!
+    eq("DPP 签名：篡改拒绝",
+       DPPAdapterSigningCore.verify(tamperedEnvelope,
+                                    trustedFingerprints: [fingerprint]),
+       .invalidSignature)
+}
+testDPPAdapterSigningCore()
+
+func testTaintCore() {
+    var state = TaintCore.State()
+    let message = UUID()
+    TaintCore.register(&state, messageID: message, source: .page,
+                       tool: "getPageText", fingerprint: "f1", turn: 0)
+    check("污点：当回合命中", TaintCore.trigger(state, tool: "sendEmail",
+                                               risk: "outbound", turn: 0) != nil)
+    TaintCore.decay(&state, at: 3)
+    check("污点：3 回合内仍命中", TaintCore.trigger(state, tool: "sendEmail",
+                                                   risk: "outbound", turn: 3) != nil)
+    TaintCore.decay(&state, at: 4)
+    check("污点：超过窗口衰减", TaintCore.trigger(state, tool: "sendEmail",
+                                                  risk: "outbound", turn: 4) == nil)
+    TaintCore.register(&state, messageID: UUID(), source: .subagent,
+                       tool: "crewDispatch", fingerprint: "f2", turn: 4)
+    check("污点：普通 click 不额外确认",
+          TaintCore.trigger(state, tool: "click", risk: "normal", turn: 4) == nil)
+    check("污点：危险动作命中",
+          TaintCore.trigger(state, tool: "runCommand", risk: "dangerous", turn: 4) != nil)
+    TaintCore.clear(&state)
+    check("污点：清除", TaintCore.active(state, at: 4).isEmpty)
+}
+testTaintCore()
+
+func testResidentRunWatchdogCore() {
+    let start = Date(timeIntervalSince1970: 1000)
+    let config = ResidentRunWatchdogCore.Config(inactivitySeconds: 30, hardMaxSeconds: 100)
+    func input(last: TimeInterval, now: TimeInterval, approval: Bool = false)
+        -> ResidentRunWatchdogCore.Input {
+        ResidentRunWatchdogCore.Input(startedAt: start,
+                                      lastActivityAt: start.addingTimeInterval(last),
+                                      now: start.addingTimeInterval(now),
+                                      needsApproval: approval)
+    }
+    eq("看门狗：有进展继续",
+       ResidentRunWatchdogCore.evaluate(input(last: 25, now: 30), config: config),
+       .continueRun)
+    eq("看门狗：无进展失败",
+       ResidentRunWatchdogCore.evaluate(input(last: 0, now: 31), config: config),
+       .kill(reason: "no progress"))
+    eq("看门狗：待批准暂停",
+       ResidentRunWatchdogCore.evaluate(input(last: 0, now: 40, approval: true),
+                                        config: config), .waitForApproval)
+    eq("看门狗：硬上限",
+       ResidentRunWatchdogCore.evaluate(input(last: 95, now: 101), config: config),
+       .kill(reason: "hard timeout"))
+    check("看门狗：剩余时间", ResidentRunWatchdogCore.remainingIdle(
+        input(last: 10, now: 20), config: config) == 20)
+}
+testResidentRunWatchdogCore()
+
+func testMulticamOffsetSegments() {
+    var angle = MulticamCore.Angle(sourcePath: "/tmp/a.mp4", label: "A")
+    angle.offsetSegments = [
+        MulticamCore.OffsetSegment(start: 0, offset: 2),
+        MulticamCore.OffsetSegment(start: 10, offset: 4),
+    ]
+    eq("多机位分段：0 段", angle.offset(at: 0), 2)
+    eq("多机位分段：中间", angle.offset(at: 9), 2)
+    eq("多机位分段：第二段", angle.offset(at: 10), 4)
+    let other = MulticamCore.Angle(sourcePath: "/tmp/b.mp4", label: "B")
+    let group = MulticamCore.Group(
+        angles: [angle, other],
+        cuts: [MulticamCore.Cut(start: 0, angleID: angle.id),
+               MulticamCore.Cut(start: 10, angleID: angle.id)],
+        frameRate: 30)
+    let segments = MulticamCore.flatten(group, duration: 20)
+    eq("多机位分段：段落数", segments.count, 2)
+    check("多机位分段：首段源起点", abs((segments.first?.sourceStart ?? -1) - 2) < 1e-6)
+    check("多机位分段：第二段源起点", abs((segments.last?.sourceStart ?? -1) - 14) < 1e-6)
+    let applied = MulticamDriftCore.appliedSegments([
+        .init(start: 0, offset: 1, confidence: 0.9),
+        .init(start: 5, offset: 1, confidence: 0.8),
+        .init(start: 10, offset: 2, confidence: 0.9),
+    ])
+    eq("多机位分段：合并重复", applied.count, 2)
+    check("多机位分段：首段补 0", applied.first?.start == 0)
+}
+testMulticamOffsetSegments()
+
+func testTimelineTransitionRipple() {
+    var project = TimelineCore.Project()
+    let track = project.tracks.first { $0.kind == .video }!
+    let a = TimelineCore.Clip(start: 0, duration: 5, sourceStart: 0,
+                              sourceURL: URL(fileURLWithPath: "/tmp/a.mp4"), label: "a")
+    let b = TimelineCore.Clip(start: 5, duration: 5, sourceStart: 0,
+                              sourceURL: URL(fileURLWithPath: "/tmp/b.mp4"), label: "b")
+    let c = TimelineCore.Clip(start: 10, duration: 5, sourceStart: 0,
+                              sourceURL: URL(fileURLWithPath: "/tmp/c.mp4"), label: "c")
+    for clip in [a, b, c] {
+        project = TimelineCore.upsertClip(project, trackID: track.id, clip: clip)!
+    }
+    guard let transitioned = TimelineCore.setCrossDissolve(
+        project, leftID: a.id, rightID: b.id, overlap: 1) else {
+        check("转场 ripple：设置成功", false); return
+    }
+    var clips = transitioned.tracks.first { $0.id == track.id }!.clips
+        .sorted { $0.start < $1.start }
+    eq("转场 ripple：后续片段随动", clips.map(\.start), [0, 4, 9])
+    guard let removed = TimelineCore.setCrossDissolve(
+        transitioned, leftID: a.id, rightID: b.id, overlap: 0) else {
+        check("转场 ripple：移除成功", false); return
+    }
+    clips = removed.tracks.first { $0.id == track.id }!.clips
+        .sorted { $0.start < $1.start }
+    eq("转场 ripple：移除后回位", clips.map(\.start), [0, 5, 10])
+}
+testTimelineTransitionRipple()
+
+func testLinkedSourceCore() {
+    let dir = FileManager.default.temporaryDirectory
+        .appendingPathComponent("desire-link-\(UUID().uuidString)")
+    try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let file = dir.appendingPathComponent("source.png")
+    try! Data("v1".utf8).write(to: file)
+    guard let source = LayerSourceCore.link(url: file, pixelWidth: 10, pixelHeight: 10) else {
+        check("链接源：创建", false); return
+    }
+    eq("链接源：kind", source.kind, .linked)
+    eq("链接源：初始 unchanged", LayerSourceCore.status(source), .unchanged)
+    try! Data("v2".utf8).write(to: file)
+    if case .changed(let hash) = LayerSourceCore.status(source) {
+        check("链接源：改成 changed", hash == LayerSourceCore.hash(Data("v2".utf8)))
+    } else {
+        check("链接源：改成 changed", false)
+    }
+    try? FileManager.default.removeItem(at: file)
+    eq("链接源：文件删除 missing", LayerSourceCore.status(source), .missing)
+}
+testLinkedSourceCore()
+
+func testDocxCommentThreadCore() {
+    let comments = """
+    <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    <w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:comment w:id="1" w:author="Ada" w:date="2026-01-01"><w:p><w:r><w:t>Parent</w:t></w:r></w:p></w:comment><w:comment w:id="2" w:author="Bob" w:date="2026-01-02"><w:p xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:paraId="BBBBBBBB"><w:r><w:t>Reply</w:t></w:r></w:p></w:comment></w:comments>
+    """
+    let withParent = DocxCommentThreadCore.ensureParaID(
+        inCommentsXML: comments, commentID: 1, paraID: "AAAAAAAA")!
+    check("DOCX 线程：父批注补 paraId", withParent.contains("w14:paraId=\"AAAAAAAA\""))
+    let extended = DocxCommentThreadCore.appending(
+        [.init(paraID: "BBBBBBBB", parentID: "AAAAAAAA")],
+        toExtendedXML: nil)!
+    check("DOCX 线程：commentsExtended 根/关系",
+          extended.contains("w15:commentsEx")
+          && extended.contains("w15:paraIdParent=\"AAAAAAAA\""))
+    let parsedExtended = DocxCommentThreadCore.parseExtended(extended)
+    eq("DOCX 线程：解析 parent", parsedExtended["BBBBBBBB"], "AAAAAAAA")
+    let parsed = DocxRevisionCore.parseComments(
+        commentsXML: withParent,
+        documentXML: "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:p/></w:document>",
+        commentsExtendedXML: extended)
+    eq("DOCX 线程：回复 parentID", parsed.first { $0.id == "2" }?.parentID, "1")
+}
+testDocxCommentThreadCore()
+
+func testDocxRevisionSafety() {
+    let nested = """
+    <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:ins w:id="1" w:author="A"><w:ins w:id="2" w:author="A"><w:r><w:t>x</w:t></w:r></w:ins></w:ins></w:p></w:document>
+    """
+    let revisions = DocxRevisionCore.parseRevisions(nested)
+    check("DOCX 修订安全：嵌套全部标复杂", revisions.allSatisfy { !$0.isSimple })
+    let result = DocxRevisionCore.accept(nested)
+    eq("DOCX 修订安全：Accept 不碰嵌套", result.applied, 0)
+    check("DOCX 修订安全：计数 skipped", result.skipped >= 1)
+    let simple = """
+    <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:ins w:id="1" w:author="A"><w:r><w:t>x</w:t></w:r></w:ins></w:p></w:document>
+    """
+    let simpleResult = DocxRevisionCore.accept(simple)
+    eq("DOCX 修订安全：简单条目仍可接受", simpleResult.applied, 1)
+}
+testDocxRevisionSafety()
+
+func testPPTXImageCore() {
+    let rels = """
+    <Relationships><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image1.png"/></Relationships>
+    """
+    let slide = """
+    <p:sld xmlns:p="p" xmlns:a="a" xmlns:r="r"><p:cSld><p:spTree><p:pic><p:nvPicPr><p:cNvPr id="2" name="Picture" descr="Alt text"/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/></p:blipFill></p:pic></p:spTree></p:cSld></p:sld>
+    """
+    let images = PPTXImageCore.images(slideXML: slide, relsXML: rels)
+    eq("PPTX 图片：解析数量", images.count, 1)
+    eq("PPTX 图片：媒体路径", images.first?.mediaPath, "ppt/media/image1.png")
+    eq("PPTX 图片：alt", images.first?.altText, "Alt text")
+    eq("PPTX 图片：下一个媒体名",
+       PPTXImageCore.nextMediaPath(existing: ["ppt/media/image1.png"], fileExtension: "png"),
+       "ppt/media/image2.png")
+    eq("PPTX 图片：content type", PPTXImageCore.contentType(forExtension: "jpg"), "image/jpeg")
+}
+testPPTXImageCore()
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 testEventBudgetCore()

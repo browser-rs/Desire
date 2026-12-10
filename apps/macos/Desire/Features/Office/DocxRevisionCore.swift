@@ -25,6 +25,9 @@ nonisolated struct DocxComment: Identifiable, Equatable, Sendable {
     var date: String
     var text: String
     var paragraphIndex: Int?
+    /// commentsExtended 的 paraId；父批注也为 nil 时按平级显示。
+    var paraID: String? = nil
+    var parentID: String? = nil
 }
 
 nonisolated enum DocxRevisionCore {
@@ -38,6 +41,7 @@ nonisolated enum DocxRevisionCore {
         let paragraphs = matches(pattern: "<w:p\\b[^>]*>.*?</w:p>",
                                  in: documentXML,
                                  options: [.dotMatchesLineSeparators])
+        let complexIDs = nestedRevisionIDs(documentXML)
         var result: [DocxRevision] = []
         for (index, paragraph) in paragraphs.enumerated() {
             let xml = paragraph.full
@@ -52,8 +56,10 @@ nonisolated enum DocxRevisionCore {
                     let author = attribute("w:author", in: attrs) ?? ""
                     let date = attribute("w:date", in: attrs) ?? ""
                     let text = plainText(body, deletion: kind == .deletion)
-                    let nested = body.contains("<w:ins") || body.contains("<w:del")
-                    let simple = !nested && !xml.contains("<w:tbl")
+                    let nested = body.contains("<w:ins ") || body.contains("<w:ins>")
+                        || body.contains("<w:del ") || body.contains("<w:del>")
+                    let simple = !nested && !complexIDs.contains(id)
+                        && !xml.contains("<w:tbl")
                     result.append(DocxRevision(
                         id: id, kind: kind, author: author, date: date,
                         text: text, paragraphIndex: index, isSimple: simple))
@@ -64,22 +70,45 @@ nonisolated enum DocxRevisionCore {
     }
 
     static func parseComments(commentsXML: String,
-                              documentXML: String) -> [DocxComment] {
+                              documentXML: String,
+                              commentsExtendedXML: String? = nil) -> [DocxComment] {
         let anchors = commentAnchors(documentXML)
+        let extended = DocxCommentThreadCore.parseExtended(commentsExtendedXML)
         let comments = matches(pattern: "<w:comment\\b([^>]*)>(.*?)</w:comment>",
                                in: commentsXML,
                                options: [.dotMatchesLineSeparators])
-        return comments.map { match in
+        var rows: [DocxComment] = []
+        for match in comments {
             let attrs = match.groups.first ?? ""
             let body = match.groups.count > 1 ? match.groups[1] : ""
             let id = attribute("w:id", in: attrs) ?? ""
-            return DocxComment(
+            let paraID = firstParagraphParaID(body)
+            rows.append(DocxComment(
                 id: id,
                 author: attribute("w:author", in: attrs) ?? "",
                 date: attribute("w:date", in: attrs) ?? "",
                 text: plainText(body, deletion: false),
-                paragraphIndex: anchors[id])
+                paragraphIndex: anchors[id],
+                paraID: paraID))
         }
+        var idByPara: [String: String] = [:]
+        for row in rows where row.paraID != nil {
+            idByPara[row.paraID!.uppercased()] = row.id
+        }
+        for index in rows.indices {
+            guard let para = rows[index].paraID?.uppercased(),
+                  let parentPara = extended[para] else { continue }
+            rows[index].parentID = idByPara[parentPara.uppercased()]
+        }
+        return rows
+    }
+
+    private static func firstParagraphParaID(_ body: String) -> String? {
+        guard let regex = try? NSRegularExpression(pattern: #"<w:p\b([^>]*)>"#),
+              let match = regex.firstMatch(
+                in: body, range: NSRange(body.startIndex..., in: body)),
+              let range = Range(match.range(at: 1), in: body) else { return nil }
+        return attribute("w14:paraId", in: String(body[range]))
     }
 
     static func containsTrackedChanges(_ documentXML: String) -> Bool {
@@ -95,10 +124,11 @@ nonisolated enum DocxRevisionCore {
         var xml = documentXML
         var applied = 0
         var skipped = 0
+        let simpleIDs = Set(parseRevisions(documentXML).filter(\.isSimple).map(\.id))
         xml = replace(pattern: "<w:del\\b([^>]*)>(.*?)</w:del>",
                       in: xml, options: [.dotMatchesLineSeparators]) { match in
             let id = attribute("w:id", in: match.groups.first ?? "") ?? ""
-            guard ids == nil || ids!.contains(id) else {
+            guard simpleIDs.contains(id), ids == nil || ids!.contains(id) else {
                 skipped += 1
                 return match.full
             }
@@ -108,7 +138,7 @@ nonisolated enum DocxRevisionCore {
         xml = replace(pattern: "<w:ins\\b([^>]*)>(.*?)</w:ins>",
                       in: xml, options: [.dotMatchesLineSeparators]) { match in
             let id = attribute("w:id", in: match.groups.first ?? "") ?? ""
-            guard ids == nil || ids!.contains(id) else {
+            guard simpleIDs.contains(id), ids == nil || ids!.contains(id) else {
                 skipped += 1
                 return match.full
             }
@@ -123,10 +153,11 @@ nonisolated enum DocxRevisionCore {
         var xml = documentXML
         var applied = 0
         var skipped = 0
+        let simpleIDs = Set(parseRevisions(documentXML).filter(\.isSimple).map(\.id))
         xml = replace(pattern: "<w:ins\\b([^>]*)>(.*?)</w:ins>",
                       in: xml, options: [.dotMatchesLineSeparators]) { match in
             let id = attribute("w:id", in: match.groups.first ?? "") ?? ""
-            guard ids == nil || ids!.contains(id) else {
+            guard simpleIDs.contains(id), ids == nil || ids!.contains(id) else {
                 skipped += 1
                 return match.full
             }
@@ -136,7 +167,7 @@ nonisolated enum DocxRevisionCore {
         xml = replace(pattern: "<w:del\\b([^>]*)>(.*?)</w:del>",
                       in: xml, options: [.dotMatchesLineSeparators]) { match in
             let id = attribute("w:id", in: match.groups.first ?? "") ?? ""
-            guard ids == nil || ids!.contains(id) else {
+            guard simpleIDs.contains(id), ids == nil || ids!.contains(id) else {
                 skipped += 1
                 return match.full
             }
@@ -154,6 +185,32 @@ nonisolated enum DocxRevisionCore {
     private struct Match {
         var full: String
         var groups: [String]
+    }
+
+    /// 扫描 `<w:ins>`/`<w:del>` 的嵌套：栈非空时打开的新修订及其外层全部标复杂。
+    private static func nestedRevisionIDs(_ documentXML: String) -> Set<String> {
+        guard let regex = try? NSRegularExpression(
+            pattern: #"<w:(ins|del)\b([^>]*)>|</w:(ins|del)>"#) else { return [] }
+        let ns = documentXML as NSString
+        var stack: [(id: String, tag: String)] = []
+        var complex = Set<String>()
+        for match in regex.matches(in: documentXML,
+                                   range: NSRange(location: 0, length: ns.length)) {
+            let text = ns.substring(with: match.range)
+            if text.hasPrefix("</") {
+                guard let close = stack.popLast() else { continue }
+                if close.tag.isEmpty { continue }
+                continue
+            }
+            let tag = ns.substring(with: match.range(at: 1))
+            let id = attribute("w:id", in: ns.substring(with: match.range(at: 2))) ?? ""
+            if !stack.isEmpty {
+                complex.insert(id)
+                for entry in stack { complex.insert(entry.id) }
+            }
+            stack.append((id, tag))
+        }
+        return complex
     }
 
     private static func commentAnchors(_ documentXML: String) -> [String: Int] {

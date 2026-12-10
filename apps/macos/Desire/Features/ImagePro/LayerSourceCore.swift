@@ -19,11 +19,13 @@ nonisolated struct LayerSource: Codable, Equatable, Sendable {
     var sha256: String
     var embeddedPNG: Data?
     var bookmark: Data?
+    /// v0.9.15 ⑥-1：链接源路径（沙盒关闭时可直接重开；书签只作续期）。
+    var linkedPath: String? = nil
     var createdAt: Date
 
     init(kind: Kind, fileName: String, pixelWidth: Int, pixelHeight: Int,
          sha256: String, embeddedPNG: Data? = nil, bookmark: Data? = nil,
-         createdAt: Date = Date()) {
+         linkedPath: String? = nil, createdAt: Date = Date()) {
         self.kind = kind
         self.fileName = fileName
         self.pixelWidth = pixelWidth
@@ -31,6 +33,7 @@ nonisolated struct LayerSource: Codable, Equatable, Sendable {
         self.sha256 = sha256
         self.embeddedPNG = embeddedPNG
         self.bookmark = bookmark
+        self.linkedPath = linkedPath
         self.createdAt = createdAt
     }
 }
@@ -55,20 +58,60 @@ nonisolated enum LayerSourceCore {
 
     static func makeLinked(bookmark: Data, fileName: String,
                            pixelWidth: Int, pixelHeight: Int,
-                           dataHash: String) -> LayerSource {
+                           dataHash: String, linkedPath: String? = nil) -> LayerSource {
         LayerSource(kind: .linked, fileName: fileName,
                     pixelWidth: max(1, pixelWidth),
                     pixelHeight: max(1, pixelHeight),
-                    sha256: dataHash, bookmark: bookmark)
+                    sha256: dataHash, bookmark: bookmark,
+                    linkedPath: linkedPath)
     }
 
-    /// 源不可读/被删：保留元数据但标 Missing，不留悬空路径。
+    /// 从磁盘文件建链接源（书签 + 当前 hash）。失败返回 nil。
+    static func link(url: URL, fileName: String? = nil,
+                     pixelWidth: Int, pixelHeight: Int) -> LayerSource? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        let bookmark = try? url.bookmarkData(
+            options: [.withSecurityScope],
+            includingResourceValuesForKeys: nil, relativeTo: nil)
+        return makeLinked(bookmark: bookmark ?? Data(), fileName: fileName ?? url.lastPathComponent,
+                          pixelWidth: pixelWidth, pixelHeight: pixelHeight,
+                          dataHash: hash(data), linkedPath: url.path)
+    }
+
+    /// 源不可读/被删：保留元数据与路径（Relink 需要），标 Missing。
     static func missing(from source: LayerSource) -> LayerSource {
         var next = source
         next.kind = .missing
         next.embeddedPNG = nil
-        next.bookmark = nil
         return next
+    }
+
+    enum LinkStatus: Equatable, Sendable {
+        case unchanged
+        case changed(String)
+        case missing
+        case unreadable
+    }
+
+    static func resolveURL(_ source: LayerSource) -> URL? {
+        if let path = source.linkedPath, !path.isEmpty {
+            return URL(fileURLWithPath: path)
+        }
+        guard let bookmark = source.bookmark, !bookmark.isEmpty else { return nil }
+        var stale = false
+        return try? URL(resolvingBookmarkData: bookmark,
+                        options: [.withSecurityScope],
+                        relativeTo: nil, bookmarkDataIsStale: &stale)
+    }
+
+    static func status(_ source: LayerSource,
+                       fileManager: FileManager = .default) -> LinkStatus {
+        guard source.kind != .embedded else { return .unchanged }
+        guard let url = resolveURL(source) else { return .unreadable }
+        guard fileManager.fileExists(atPath: url.path) else { return .missing }
+        guard let data = try? Data(contentsOf: url) else { return .unreadable }
+        let current = hash(data)
+        return current == source.sha256 ? .unchanged : .changed(current)
     }
 
     static func isWithinObjectLimit(_ source: LayerSource) -> Bool {

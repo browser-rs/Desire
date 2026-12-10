@@ -109,6 +109,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/PageProtocol/DPPAdapter+Download.swift
   apps/macos/Desire/Features/Agent/PageProtocol/DPPAdapterUpdateCore.swift
   apps/macos/Desire/Features/Agent/PageProtocol/DPPAdapterSupplyCore.swift
+  apps/macos/Desire/Features/Agent/PageProtocol/DPPAdapterSigningCore.swift
   apps/macos/Desire/Features/Agent/PageProtocol/DPPDownloadRulesEditing.swift
   apps/macos/Desire/Features/Agent/PageProtocol/DPPAdapterAuthoring.swift
   apps/macos/Desire/Features/Agent/PageProtocol/DPPFormsCaptureCore.swift
@@ -175,6 +176,8 @@ SOURCES=(
   apps/macos/Desire/Features/Password/PasswordBreach.swift
   apps/macos/Desire/Features/Password/PasswordArchive.swift
   apps/macos/Desire/Features/FormAutofill/PaymentCard.swift
+  apps/macos/Desire/Features/FormAutofill/PaymentCardImportCore.swift
+  apps/macos/Desire/Features/FormAutofill/AddressProfileImportCore.swift
   apps/macos/Desire/Features/Agent/FileOrganizerPlan.swift
   apps/macos/Desire/Features/Promotion/CampaignAssetPlan.swift
   apps/macos/Desire/Features/Agent/FormFillPlan.swift
@@ -182,6 +185,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/FormFillMemoryCore.swift
   apps/macos/Desire/Features/Agent/CostBudgetCore.swift
   apps/macos/Desire/Features/Agent/InjectionGuardCore.swift
+  apps/macos/Desire/Features/Agent/TaintCore.swift
   apps/macos/Desire/Features/Agent/MacContextCore.swift
   apps/macos/Desire/Features/Agent/ContextPack.swift
   apps/macos/Desire/Features/Agent/ContextPackCore.swift
@@ -190,6 +194,7 @@ SOURCES=(
   apps/macos/Desire/Features/Jobs/ResidentProfileCore.swift
   apps/macos/Desire/Features/Jobs/JobCheckpointCore.swift
   apps/macos/Desire/Features/Jobs/ResidentLeaseCore.swift
+  apps/macos/Desire/Features/Jobs/ResidentRunWatchdogCore.swift
   apps/macos/Desire/Features/Jobs/SideEffectLedgerCore.swift
   apps/macos/Desire/App/WakeScheduleCore.swift
   apps/macos/Desire/Features/Profile/ProfileTargetCore.swift
@@ -222,6 +227,8 @@ SOURCES=(
   apps/macos/Desire/Features/Office/DocxParagraphCore.swift
   apps/macos/Desire/Features/Office/DocxRevisionCore.swift
   apps/macos/Desire/Features/Office/DocxCommentCore.swift
+  apps/macos/Desire/Features/Office/DocxCommentThreadCore.swift
+  apps/macos/Desire/Features/Office/PPTXImageCore.swift
   apps/macos/Desire/Features/Office/DocxTableCore.swift
   apps/macos/Desire/Features/Office/DocxTableEditCore.swift
   apps/macos/Desire/Features/Browsing/PDFFormBulkCore.swift
@@ -350,6 +357,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/SkillTrigger.swift
   apps/macos/Desire/Features/Agent/SkillCorrectionCore.swift
   apps/macos/Desire/Features/Agent/ToolScopeCore.swift
+  apps/macos/Desire/Features/Agent/ToolDisclosureCore.swift
   apps/macos/Desire/Features/Agent/SkillUsage.swift
   apps/macos/Desire/Features/Agent/FileEdit.swift
   apps/macos/Desire/Features/Agent/PDFPageSpec.swift
@@ -390,6 +398,7 @@ SOURCES=(
   apps/macos/Desire/Features/Whiteboard/WhiteboardTemplates.swift
   apps/macos/Desire/Storage/DiskStore.swift
   apps/macos/Desire/Features/WebApps/WebAppManifestCore.swift
+  apps/macos/Desire/Features/WebApps/PWADisplayCore.swift
   apps/macos/Desire/Features/WebApps/WebApp.swift
   apps/macos/Desire/Features/WebApps/WebAppWindowFrame.swift
   apps/macos/Desire/Features/WebApps/WebAppLauncher.swift
@@ -408,6 +417,7 @@ SOURCES=(
   apps/macos/Desire/Features/History/HistoryContentIndex.swift
   apps/macos/Desire/Features/History/HistoryInsights.swift
   apps/macos/Desire/Features/BrowserImport/BrowserImport.swift
+  apps/macos/Desire/Features/BrowserImport/CSVTableCore.swift
   apps/macos/Desire/Features/BrowserImport/ChromiumBookmarksParser.swift
   apps/macos/Desire/Features/BrowserImport/SafariBookmarksParser.swift
   apps/macos/Desire/Features/BrowserImport/BrowserHistoryParser.swift
@@ -517,6 +527,7 @@ SOURCES=(
   apps/macos/Desire/Features/Browsing/PDFBatchCore.swift
   apps/macos/Desire/Features/Browsing/PDFFormFieldCore.swift
   apps/macos/Desire/Features/Browsing/PDFFormFlattenCore.swift
+  apps/macos/Desire/Features/Browsing/SpellCheckCore.swift
   apps/macos/Desire/Features/Feeds/Feed.swift
   apps/macos/Desire/Features/Feeds/FeedCore.swift
   apps/macos/Desire/Features/Feeds/FeedOPMLCore.swift

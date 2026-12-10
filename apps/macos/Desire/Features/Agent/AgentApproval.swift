@@ -29,5 +29,8 @@ nonisolated struct PendingApprovalSnapshot: Codable, Equatable {
     /// 购买审批的页面声明摘要（v0.9.11 ③-1）；nil = 非购买动作。
     var purchase: PurchaseCore.Intent? = nil
     var purchaseNotes: [String] = []
+    /// 出站动作摘要（v0.9.12 ②/③）；nil = 非出站。
+    var outbound: OutboundCore.Request? = nil
+    var outboundNotes: [String] = []
     var createdAt: Date = Date()
 }

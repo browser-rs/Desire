@@ -59,6 +59,34 @@ extension AutomationServer {
         }
     }
 
+    /// 自动同步（v0.9.12 ⑤-1）：读前 60 秒音频，写一次 offset（一次 undo）。
+    static func videoMulticamAutoSync() async -> [String: Any] {
+        guard let store = VideoEditorStore.active,
+              let group = store.multicamGroup else {
+            return ["ok": false, "error": "no open multicam group"]
+        }
+        let outcomes = await MulticamAudioSync.offsets(for: group.angles)
+        var offsets: [UUID: Double] = [:]
+        for outcome in outcomes {
+            if let offset = outcome.offset { offsets[outcome.angleID] = offset }
+        }
+        let changed = store.setMulticamOffsets(offsets)
+        return [
+            "ok": true,
+            "changed": changed,
+            "outcomes": outcomes.map { outcome -> [String: Any] in
+                var row: [String: Any] = [
+                    "angleID": outcome.angleID.uuidString,
+                    "confidence": outcome.confidence,
+                ]
+                row["offset"] = outcome.offset ?? NSNull()
+                row["reason"] = outcome.reason ?? NSNull()
+                return row
+            },
+            "multicam": groupDict(store),
+        ]
+    }
+
     static func groupDict(_ store: VideoEditorStore) -> Any {
         guard let group = store.multicamGroup else { return NSNull() }
         let angles: [[String: Any]] = group.angles.map { angle in

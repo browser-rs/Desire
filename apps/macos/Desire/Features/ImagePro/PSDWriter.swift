@@ -9,6 +9,8 @@ enum PSDWriter {
         var layers: Int
         var skipped: Int
         var downgradedTo8Bit: Bool
+        var groups: Int = 0
+        var flattenedGroups: Int = 0
     }
 
     enum ExportError: LocalizedError {
@@ -34,32 +36,52 @@ enum PSDWriter {
               let compositeBytes = rgbaBytes(from: composite) else {
             throw ExportError.noImage
         }
-        var layers: [PSDWriterCore.Layer] = []
+        var entries: [PSDWriterCore.Entry] = []
         var skipped = 0
-        for layer in document.layers {
+        var groups = 0
+        var flattenedGroups = 0
+        var processedGroups = Set<UUID>()
+        var flattenedGroupIDs = Set<UUID>()
+        let all = document.layers
+        var index = 0
+        while index < all.count {
+            let layer = all[index]
             if layer.isAdjustment {
                 skipped += 1
+                index += 1
                 continue
             }
-            guard let image = document.renderedLayerForPSD(layer),
-                  let bytes = rgbaBytes(from: image) else {
-                skipped += 1
-                continue
+            if let groupID = layer.groupID, let group = document.groups[groupID],
+               !processedGroups.contains(groupID), !flattenedGroupIDs.contains(groupID) {
+                let memberIndices = all.indices.filter { all[$0].groupID == groupID }
+                let contiguous = !memberIndices.isEmpty
+                    && memberIndices == Array(memberIndices.first!...memberIndices.last!)
+                if contiguous, memberIndices.first == index {
+                    entries.append(.groupStart(PSDWriterCore.Group(
+                        name: group.name, visible: group.isVisible)))
+                    groups += 1
+                    for memberIndex in memberIndices {
+                        appendEntry(for: all[memberIndex], document: document,
+                                    namePrefix: nil, entries: &entries, skipped: &skipped)
+                    }
+                    entries.append(.groupEnd)
+                    processedGroups.insert(groupID)
+                    index = memberIndices.last! + 1
+                    continue
+                }
+                flattenedGroupIDs.insert(groupID)
+                flattenedGroups += 1
             }
-            let groupPrefix = layer.groupID.flatMap { document.groups[$0]?.name }
-            let groupVisible = layer.groupID.flatMap { document.groups[$0]?.isVisible } ?? true
-            layers.append(PSDWriterCore.Layer(
-                name: prefixed(groupPrefix, layer.name),
-                width: image.width,
-                height: image.height,
-                rgba: bytes,
-                opacity: UInt8((max(0, min(1, layer.opacity)) * 255).rounded()),
-                visible: layer.isVisible && groupVisible,
-                blendKey: layer.blend.rawValue))
+            let prefix = layer.groupID.flatMap { id in
+                flattenedGroupIDs.contains(id) ? document.groups[id]?.name : nil
+            }
+            appendEntry(for: layer, document: document, namePrefix: prefix,
+                        entries: &entries, skipped: &skipped)
+            index += 1
         }
         let doc = PSDWriterCore.Document(
             width: composite.width, height: composite.height,
-            compositeRGBA: compositeBytes, layers: layers)
+            compositeRGBA: compositeBytes, entries: entries)
         let backup = url.deletingPathExtension().appendingPathExtension("psd.bak")
         let fm = FileManager.default
         if fm.fileExists(atPath: url.path) {
@@ -73,13 +95,58 @@ enum PSDWriter {
         } catch {
             throw ExportError.writeFailed
         }
-        return Result(layers: layers.count, skipped: skipped,
-                      downgradedTo8Bit: document.pixelFormat.bitDepth > 8)
+        let layerCount = entries.reduce(0) { count, entry in
+            if case .layer = entry { return count + 1 }
+            return count
+        }
+        return Result(layers: layerCount,
+                      skipped: skipped,
+                      downgradedTo8Bit: document.pixelFormat.bitDepth > 8,
+                      groups: groups, flattenedGroups: flattenedGroups)
+    }
+
+    private static func appendEntry(for layer: ImageEditorLayer,
+                                    document: ImageEditorDocument,
+                                    namePrefix: String?,
+                                    entries: inout [PSDWriterCore.Entry],
+                                    skipped: inout Int) {
+        guard let image = document.renderedLayerForPSD(layer),
+              let bytes = rgbaBytes(from: image) else {
+            skipped += 1
+            return
+        }
+        var maskBytes: [UInt8]?
+        if layer.hasMask, let mask = document.psdMask(for: layer),
+           let gray = grayBytes(from: mask, width: image.width, height: image.height) {
+            maskBytes = layer.maskInverted ? gray.map { 255 - $0 } : gray
+        }
+        entries.append(.layer(PSDWriterCore.Layer(
+            name: prefixed(namePrefix, layer.name),
+            width: image.width,
+            height: image.height,
+            rgba: bytes,
+            opacity: UInt8((max(0, min(1, layer.opacity)) * 255).rounded()),
+            visible: layer.isVisible,
+            blendKey: layer.blend.rawValue,
+            mask: maskBytes)))
     }
 
     private static func prefixed(_ group: String?, _ name: String) -> String {
         guard let group, !group.isEmpty else { return name }
         return "\(group)/\(name)"
+    }
+
+    /// CGImage → 8-bit 灰度（PSD 蒙版 channel -2）。
+    static func grayBytes(from image: CGImage, width: Int, height: Int) -> [UInt8]? {
+        guard width > 0, height > 0 else { return nil }
+        var pixels = [UInt8](repeating: 0, count: width * height)
+        guard let ctx = CGContext(
+            data: &pixels, width: width, height: height,
+            bitsPerComponent: 8, bytesPerRow: width,
+            space: CGColorSpaceCreateDeviceGray(),
+            bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return pixels
     }
 
     /// CGImage → 直通 alpha 的 RGBA。CGContext 输出预乘 alpha；这里反乘，

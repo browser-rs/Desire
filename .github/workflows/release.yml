@@ -292,6 +292,11 @@ jobs:
             done
             [ "$OK" = yes ] || { echo "::error::failed to upload $f"; exit 1; }
           done
+          # 灰度发布（v0.9.12）：可选 rollout.json；发布后可在 release 页面把
+          # percent 改为 25 等。上传失败只告警，客户端按 100% 处理。
+          printf '{"version":"%s","percent":100}' "$TAG" > rollout.json
+          gh release upload "$TAG" rollout.json --repo "$GITHUB_REPOSITORY" --clobber \
+            || echo "::warning::rollout.json upload failed; clients treat rollout as 100%"
 
       - name: Verify remote assets (size + sha256 digest)
         env:

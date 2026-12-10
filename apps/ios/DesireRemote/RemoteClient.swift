@@ -861,6 +861,7 @@ final class RemoteClient: ObservableObject {
                 }
                 self.startPingLoop(task)
                 self.receiveLoop(task)
+                self.pushFrame(["t": "clientCapabilities", "structuredApproval": true], replace: false)
                 self.requestSync()
             } catch {
                 // 会话过期：sessionExpired() 已置回登录页；其余失败走重连
@@ -1766,7 +1767,10 @@ final class RemoteClient: ObservableObject {
 
     // MARK: - 只读信息（按需拉取；页面进入时请求一次 + 下拉刷新）
 
-    func requestCapabilities() { pushFrame(["t": "capabilities"], replace: false) }
+    func requestCapabilities() {
+        pushFrame(["t": "clientCapabilities", "structuredApproval": true], replace: false)
+        pushFrame(["t": "capabilities"], replace: false)
+    }
     func requestStats() { pushFrame(["t": "stats"], replace: false) }
     func requestTrace() { pushFrame(["t": "trace"], replace: false) }
     func requestModels() { pushFrame(["t": "models"], replace: false) }

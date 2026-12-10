@@ -541,6 +541,13 @@ Profile 在 core 原语之上定义**命名约定**（标准化的 view/action/e
 导航/刷新后失效；outbound/danger 动作必须使用站点自己的取消/退款 action，
 不能自动反向。
 
+**出站动作（v0.9.12）**：`effects=outbound` 的动作（`send-message`、`submit`、
+`reply` 等）在 Agent 审批前会生成收件人/正文/参数预览；参数中的密码、卡号、
+CVV、OTP、token 等只显示掩码。出站动作即使 Agent 处于完全访问档也强制交互
+确认，定时/后台回合直接拒绝；`place-order` 走购买卡，不重复弹出站卡。远程
+审批只有在手机声明 `structuredApproval` 能力后才转发这些结构化字段；旧手机
+收不到这两类审批，由 Mac 显示完整卡。
+
 ### monitor profile（✅ 事件基建已实装）
 
 ```json

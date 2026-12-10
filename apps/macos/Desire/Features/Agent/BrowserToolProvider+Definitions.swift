@@ -1727,6 +1727,27 @@ extension BrowserToolProvider {
                 ], required: ["body"])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "sendEmail",
+                description: "Send a plain-text email through the user's Mail.app default account after an explicit purchase-style confirmation. NEVER sends automatically: every call asks the user to review recipients, subject, body preview and attachment names; Full Access does not bypass it. Mail.app must be the default mail client. No SMTP credentials, HTML, remote images or From selection; use composeEmail if the user only wants a draft.",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "to": AgentJSONSchemaValue(type: "string", description: "Recipients, comma/semicolon separated (at least one required)"),
+                    "cc": AgentJSONSchemaValue(type: "string", description: "Cc recipients, comma/semicolon separated"),
+                    "bcc": AgentJSONSchemaValue(type: "string", description: "Bcc recipients, comma/semicolon separated"),
+                    "subject": AgentJSONSchemaValue(type: "string", description: "Subject line"),
+                    "body": AgentJSONSchemaValue(type: "string", description: "Plain-text body (required)"),
+                    "attachments": AgentJSONSchemaValue(type: "array", description: "Workspace file paths (max 20, total ≤25MB)"),
+                    "dryRun": AgentJSONSchemaValue(type: "boolean", description: "Validate and preview only; no approval, no Mail call, no ledger record"),
+                ], required: ["to", "body"])
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "outboundHistory",
+                description: "Read the local outbound ledger (email/DPP sends): counts and recent recipients/subjects/statuses. Never returns message bodies or attachment contents.",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "period": AgentJSONSchemaValue(type: "string", description: "today | week | month | all (default month)"),
+                    "limit": AgentJSONSchemaValue(type: "integer", description: "Max recent records (1–100, default 20)"),
+                ])
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "readPresentation",
                 description: "Read a PowerPoint .pptx as a Markdown outline: slides in presentation order with title, bullet points (indentation preserved) and speaker notes. Legacy .ppt (binary) is not supported — ask the user to save as .pptx. Use readDocument for Word/RTF, readSpreadsheet for tables.",
                 parameters: AgentJSONSchema(type: "object", properties: [
@@ -1918,7 +1939,7 @@ extension BrowserToolProvider {
     )),
     AgentToolDef(type: "function", function: AgentToolFunctionDef(
         name: "editDocument",
-        description: "Edit a document in place: .docx paragraphs (1-based paragraph index, plain text — the first run's formatting is kept; content controls, fields and tracked changes are skipped), .pptx slide text (slide + paragraph index; optional notes page — first run's formatting kept; group shapes and charts are read-only) or PPTX table cells (slide + table + row + col; standard a:tbl only, merged/nested cells stay read-only), or cells of a local .csv/.tsv/.xlsx file (A1-style refs; for .xlsx pick the worksheet with sheet (1-based index or name), default the first; a value starting with = is written as a formula, shared/array formulas are read-only; untouched formulas/styles and rows outside the edited area are preserved). Writes a .bak snapshot before saving.",
+        description: "Edit a document in place: .docx paragraphs (1-based paragraph index, plain text — the first run's formatting is kept; content controls, fields and tracked changes are skipped), .docx simple table structure (tableOps: insertRow|deleteRow|insertColumn|deleteColumn|merge|split), .pptx slide text (slide + paragraph index; optional notes page — first run's formatting kept; group shapes and charts are read-only) or PPTX table cells (slide + table + row + col; standard a:tbl only, merged/nested cells stay read-only), or cells of a local .csv/.tsv/.xlsx file (A1-style refs; for .xlsx pick the worksheet with sheet (1-based index or name), default the first; a value starting with = is written as a formula, shared/array formulas are read-only; untouched formulas/styles and rows outside the edited area are preserved). Writes a .bak snapshot before saving.",
         parameters: AgentJSONSchema(type: "object", properties: [
             "path": AgentJSONSchemaValue(type: "string", description: "File path (workspace-relative or absolute within the whitelist)"),
             "sheet": AgentJSONSchemaValue(type: "number", description: ".xlsx worksheet (1-based index; name also accepted), default 1"),
@@ -1933,7 +1954,14 @@ extension BrowserToolProvider {
                 "notes": AgentJSONSchemaValue(type: "boolean", description: "true = edit that slide's speaker-notes page (pptx)"),
                 "value": AgentJSONSchemaValue(type: "string", description: "New cell value (string; numbers as plain digits) or new paragraph/text value"),
             ]))),
-        ], required: ["path", "edits"])
+            "tableOps": AgentJSONSchemaValue(type: "array", description: ".docx simple table structure ops (1-based table/row/col): insertRow, deleteRow, insertColumn, deleteColumn, merge, split", items: JSONSchemaItemBox(value: AgentJSONSchemaValue(type: "object", properties: [
+                "op": AgentJSONSchemaValue(type: "string", description: "insertRow | deleteRow | insertColumn | deleteColumn | merge | split"),
+                "table": AgentJSONSchemaValue(type: "number", description: "1-based table index"),
+                "row": AgentJSONSchemaValue(type: "number", description: "1-based row"),
+                "col": AgentJSONSchemaValue(type: "number", description: "1-based column"),
+                "span": AgentJSONSchemaValue(type: "number", description: "merge span (>=2)"),
+            ]))),
+        ], required: ["path"])
     )),
 
             AgentToolDef(type: "function", function: AgentToolFunctionDef(

@@ -101,3 +101,23 @@ extension VideoEditorStore {
         commit(next)
     }
 }
+
+extension VideoEditorStore {
+    /// 自动同步/批量修改偏移：一次 commit（一次 undo）。
+    @discardableResult
+    func setMulticamOffsets(_ offsets: [UUID: Double]) -> Bool {
+        guard var group = project.multicam, !offsets.isEmpty else { return false }
+        var changed = false
+        for index in group.angles.indices {
+            guard let value = offsets[group.angles[index].id],
+                  abs(group.angles[index].syncOffset - value) > 0.0001 else { continue }
+            group.angles[index].syncOffset = value
+            changed = true
+        }
+        guard changed else { return false }
+        var next = project
+        next.multicam = group
+        commit(next)
+        return true
+    }
+}

@@ -133,6 +133,11 @@ struct RemoteApproval: Codable, Identifiable, Equatable {
     var summary: String
     /// dangerous 档不提供"始终允许"
     var dangerous: Bool
+    /// 结构化出站/购买（v0.9.12）；旧 Mac 不发，旧手机忽略。
+    var outbound: RemoteApprovalOutbound?
+    var purchase: RemoteApprovalPurchase?
+
+    var isStructuredSend: Bool { outbound != nil || purchase != nil }
 
     var riskDisplay: String {
         switch risk {
@@ -141,6 +146,24 @@ struct RemoteApproval: Codable, Identifiable, Equatable {
         default: "改变状态"
         }
     }
+}
+
+struct RemoteApprovalOutbound: Codable, Equatable {
+    var channel: String
+    var recipients: [String]
+    var subject: String?
+    var bodyPreview: String?
+    var attachmentNames: [String]
+    var host: String?
+    var actionName: String?
+}
+
+struct RemoteApprovalPurchase: Codable, Equatable {
+    var merchant: String
+    var amount: String?
+    var currency: String?
+    var orderID: String?
+    var host: String
 }
 
 struct RemoteQuestion: Codable, Identifiable, Equatable {

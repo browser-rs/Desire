@@ -21799,9 +21799,12 @@ func testPSDWriterCore() {
     }
     let layer = PSDWriterCore.Layer(name: "Layer A", width: 2, height: 2,
                                     rgba: rgba, opacity: 200, visible: false,
-                                    blendKey: "multiply")
-    let doc = PSDWriterCore.Document(width: 2, height: 2,
-                                     compositeRGBA: rgba, layers: [layer])
+                                    blendKey: "multiply",
+                                    mask: [255, 0, 255, 0])
+    let doc = PSDWriterCore.Document(
+        width: 2, height: 2, compositeRGBA: rgba,
+        entries: [.groupStart(PSDWriterCore.Group(name: "Group A", visible: false)),
+                  .layer(layer), .groupEnd])
     let url = FileManager.default.temporaryDirectory
         .appendingPathComponent("psd-writer-\(UUID().uuidString).psd")
     defer { try? FileManager.default.removeItem(at: url) }
@@ -21822,18 +21825,23 @@ func testPSDWriterCore() {
         return
     }
     check("PSD 写出：画布尺寸", parsed.width == 2 && parsed.height == 2)
-    check("PSD 写出：层数/名称", parsed.layers.count == 1
-          && parsed.layers.first?.name == "Layer A")
+    check("PSD 写出：组记录", parsed.layers.count == 3
+          && parsed.layers.first?.isGroupStart == true
+          && parsed.layers.first?.name == "Group A"
+          && parsed.layers.first?.visible == false
+          && parsed.layers.last?.isGroupEnd == true)
+    let layerRow = parsed.layers.first { $0.name == "Layer A" }
+    check("PSD 写出：层名/蒙版", layerRow != nil && layerRow?.mask != nil)
     check("PSD 写出：可见性/不透明度",
-          parsed.layers.first?.visible == false
-          && abs((parsed.layers.first?.opacity ?? 0) - 200.0 / 255.0) < 0.01)
+          layerRow?.visible == false
+          && abs((layerRow?.opacity ?? 0) - 200.0 / 255.0) < 0.01)
     check("PSD 写出：混合 key",
-          parsed.layers.first?.blendKey.trimmingCharacters(in: .whitespaces) == "mul")
+          layerRow?.blendKey.trimmingCharacters(in: .whitespaces) == "mul")
     check("PSD 写出：超大拒绝",
           (try? PSDWriterCore.write(
             PSDWriterCore.Document(width: 30_001, height: 1,
                                    compositeRGBA: [UInt8](repeating: 0, count: 4),
-                                   layers: []), to: url)) == nil)
+                                   entries: []), to: url)) == nil)
 }
 testPSDWriterCore()
 
@@ -21982,6 +21990,200 @@ func testDiagnosticsUploadCore() {
           && text.contains("application/zip") && text.contains("0.9.11"))
 }
 testDiagnosticsUploadCore()
+
+
+func testOutboundCore() {
+    let email = OutboundCore.Request(
+        channel: .email, recipients: ["a@example.com"], subject: "Hi",
+        bodyPreview: "hello", host: nil, actionName: "sendEmail",
+        contentHash: OutboundCore.contentHash(recipients: ["a@example.com"],
+                                              subject: "Hi", body: "hello",
+                                              actionName: "sendEmail", host: nil))
+    var policy = OutboundCore.Policy()
+    check("出站：后台禁发",
+          OutboundCore.decide(email, policy: policy, records: [], origin: .background)
+          == .deny("Scheduled or background turns cannot send outbound actions; ask the user to approve interactively."))
+    check("出站：永远要求审批",
+          OutboundCore.decide(email, policy: policy, records: [], origin: .user)
+          == .requireApproval([]))
+    policy.blockedDomains = ["example.com"]
+    if case .deny(let reason) = OutboundCore.decide(
+        email, policy: policy, records: [], origin: .user) {
+        check("出站：域名黑名单", reason.contains("block list"))
+    } else {
+        check("出站：域名黑名单", false)
+    }
+    policy = OutboundCore.Policy()
+    policy.emailHourlyLimit = 1
+    let sent = OutboundCore.Record(channel: .email, recipients: ["a@example.com"],
+                                   subject: "old", status: .sent,
+                                   contentHash: "other")
+    if case .deny(let reason) = OutboundCore.decide(
+        email, policy: policy, records: [sent], origin: .user) {
+        check("出站：小时限额", reason.contains("rate limit"))
+    } else {
+        check("出站：小时限额", false)
+    }
+    let duplicate = OutboundCore.Record(
+        channel: .email, recipients: ["a@example.com"], subject: "Hi",
+        status: .sent, contentHash: email.contentHash)
+    if case .requireApproval(let reasons) = OutboundCore.decide(
+        email, policy: OutboundCore.Policy(), records: [duplicate], origin: .user) {
+        check("出站：30 秒重复提示", reasons.contains { $0.contains("Duplicate") })
+    } else {
+        check("出站：30 秒重复提示", false)
+    }
+    let noRecipient = OutboundCore.Request(channel: .email, subject: "Hi")
+    if case .requireApproval(let reasons) = OutboundCore.decide(
+        noRecipient, policy: OutboundCore.Policy(), records: [], origin: .user) {
+        check("出站：缺收件人提示", reasons.contains { $0.contains("No recipient") })
+    } else {
+        check("出站：缺收件人提示", false)
+    }
+    let dpp = OutboundCore.dppRequest(
+        actionName: "send-message", host: "chat.example",
+        pageURL: "https://chat.example/t/1", effects: "outbound",
+        args: ["text": "hello", "to": "b@example.com",
+               "password": "s3cret", "card": "4111111111111111"])
+    check("出站：DPP 收件人/正文", dpp.recipients == ["b@example.com"]
+          && dpp.bodyPreview == "hello")
+    check("出站：DPP 敏感值掩码", dpp.bodyPreview?.contains("s3cret") == false
+          && dpp.contentHash.count == 64)
+    check("出站：hash 稳定",
+          OutboundCore.contentHash(recipients: ["A@example.com"], subject: "Hi",
+                                   body: "hello", actionName: "sendEmail", host: nil)
+          == email.contentHash)
+}
+testOutboundCore()
+
+
+func testMulticamSyncCore() {
+    let rate = 50.0
+    var ref = [Float](repeating: 0, count: 400)
+    ref[100] = 1; ref[160] = 0.8; ref[240] = 0.5; ref[300] = 0.3
+    var delayed = [Float](repeating: 0, count: 400)
+    for i in 25..<400 { delayed[i] = ref[i - 25] }
+    let a = MulticamSyncCore.Envelope(samples: ref, sampleRate: rate)
+    let b = MulticamSyncCore.Envelope(samples: delayed, sampleRate: rate)
+    let result = MulticamSyncCore.estimate(reference: a, candidate: b)
+    check("多机位同步：0.5s 偏移", result != nil
+          && abs((result?.seconds ?? 0) - 0.5) <= 0.03
+          && (result?.confidence ?? 0) > 0.9)
+    let same = MulticamSyncCore.estimate(reference: a, candidate: a)
+    check("多机位同步：同源零偏移", same != nil && abs(same?.seconds ?? 1) < 0.01)
+    let silence = MulticamSyncCore.Envelope(samples: [Float](repeating: 0, count: 400),
+                                            sampleRate: rate)
+    check("多机位同步：静音 nil",
+          MulticamSyncCore.estimate(reference: silence, candidate: silence) == nil)
+    var noise = [Float](repeating: 0, count: 400)
+    for i in 0..<noise.count { noise[i] = Float((i * 37 + 11) % 97) / 97 }
+    let random = MulticamSyncCore.Envelope(samples: noise, sampleRate: rate)
+    check("多机位同步：低置信度 nil",
+          MulticamSyncCore.estimate(reference: a, candidate: random,
+                                    minConfidence: 0.9) == nil)
+}
+testMulticamSyncCore()
+
+
+func testDocxTableEditCore() {
+    let table = """
+    <w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="1200"/><w:gridCol w:w="800"/></w:tblGrid>
+    <w:tr><w:tc><w:p><w:r><w:t>A</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>B</w:t></w:r></w:p></w:tc></w:tr>
+    <w:tr><w:tc><w:p><w:r><w:t>C</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>D</w:t></w:r></w:p></w:tc></w:tr>
+    </w:tbl>
+    """
+    let xml = "<w:document><w:body>\(table)</w:body></w:document>"
+    func rows(_ s: String) -> Int {
+        s.components(separatedBy: "<w:tr").count - 1
+    }
+    func cells(_ s: String) -> Int {
+        s.components(separatedBy: "<w:tc>").count - 1
+    }
+    let inserted = try? DocxTableEditCore.apply(xml: xml, tableIndex: 0,
+                                                operation: .insertRow(after: 0)).get()
+    check("DOCX 结构：插行", inserted != nil && rows(inserted!) == 3
+          && cells(inserted!.components(separatedBy: "<w:tr").last ?? "") == 2)
+    let deleted = try? DocxTableEditCore.apply(xml: xml, tableIndex: 0,
+                                               operation: .deleteRow(1)).get()
+    check("DOCX 结构：删行", deleted != nil && rows(deleted!) == 1)
+    let colIn = try? DocxTableEditCore.apply(xml: xml, tableIndex: 0,
+                                             operation: .insertColumn(after: 0)).get()
+    check("DOCX 结构：插列", colIn != nil
+          && colIn!.components(separatedBy: "<w:gridCol").count - 1 == 3
+          && cells(colIn!) == 6)
+    let colOut = try? DocxTableEditCore.apply(xml: xml, tableIndex: 0,
+                                              operation: .deleteColumn(1)).get()
+    check("DOCX 结构：删列", colOut != nil
+          && colOut!.components(separatedBy: "<w:gridCol").count - 1 == 1
+          && cells(colOut!) == 2)
+    let merged = try? DocxTableEditCore.apply(xml: xml, tableIndex: 0,
+                                              operation: .merge(row: 0, column: 0, span: 2)).get()
+    check("DOCX 结构：水平合并", merged != nil && merged!.contains("w:gridSpan")
+          && cells(merged!) == 3)
+    let split = merged.flatMap { try? DocxTableEditCore.apply(
+        xml: $0, tableIndex: 0, operation: .split(row: 0, column: 0)).get() }
+    check("DOCX 结构：拆分", split != nil && !split!.contains("w:gridSpan")
+          && cells(split!) == 4)
+    let mergedCell = "<w:tbl><w:tr><w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc></w:tr></w:tbl>"
+    let rejected = try? DocxTableEditCore.apply(xml: mergedCell, tableIndex: 0,
+                                                operation: .insertRow(after: 0)).get()
+    check("DOCX 结构：垂直合并拒绝", rejected == nil)
+}
+testDocxTableEditCore()
+
+
+func testPDFFormBulkCore() {
+    let json = #"{"values":{"name":"Ada","agree":true,"count":3,"note":null}}"#
+    let parsed = try? PDFFormBulkCore.parseJSON(json)
+    check("PDF 批量：JSON", parsed?["name"] == "Ada"
+          && parsed?["agree"] == "true" && parsed?["count"] == "3"
+          && parsed?["note"] == "")
+    let csv = "field,value\nname,\"Ada, Lovelace\"\nagree,on\n"
+    let rows = try? PDFFormBulkCore.parseCSV(csv)
+    check("PDF 批量：CSV 引号", rows?["name"] == "Ada, Lovelace"
+          && rows?["agree"] == "on")
+    let fields: [PDFFormBulkCore.Field] = [
+        .init(name: "name", kind: "text"),
+        .init(name: "agree", kind: "checkbox", states: ["on", "off"]),
+        .init(name: "plan", kind: "choice", options: ["free", "pro"]),
+        .init(name: "locked", kind: "text", readOnly: true),
+        .init(name: "sig", kind: "signature"),
+    ]
+    let plan = PDFFormBulkCore.plan(
+        values: ["name": "Ada", "agree": "on", "plan": "pro",
+                 "locked": "x", "missing": "y"], fields: fields)
+    check("PDF 批量：预检 assignment", plan.assignments.count == 3
+          && plan.skipped.contains { $0.contains("locked") }
+          && plan.errors.contains { $0.contains("missing") })
+    let badChoice = PDFFormBulkCore.plan(values: ["plan": "enterprise"], fields: fields)
+    check("PDF 批量：choice 校验", !badChoice.isValid)
+    let exported = PDFFormBulkCore.exportCSV(["b": "2", "a": "1"])
+    check("PDF 批量：导出 CSV", exported.hasPrefix("field,value")
+          && exported.contains("a,1") && exported.contains("b,2"))
+    check("PDF 批量：布尔值", PDFFormBulkCore.boolValue("on") == true
+          && PDFFormBulkCore.boolValue("off") == false
+          && PDFFormBulkCore.boolValue("maybe") == nil)
+}
+testPDFFormBulkCore()
+
+
+func testUpdateRolloutCore() {
+    let data = Data(#"{"version":"v0.9.12","percent":25}"#.utf8)
+    check("灰度：解析 25%", UpdateRolloutCore.percent(from: data, tag: "v0.9.12") == 25)
+    check("灰度：版本不符 100%",
+          UpdateRolloutCore.percent(from: data, tag: "v0.9.13") == 100)
+    check("灰度：非法 100%",
+          UpdateRolloutCore.percent(from: Data("not json".utf8), tag: "v0.9.12") == 100)
+    let bucket = UpdateRolloutCore.bucket(installID: "install-a", tag: "v0.9.12")
+    check("灰度：分桶确定性",
+          bucket == UpdateRolloutCore.bucket(installID: "install-a", tag: "v0.9.12")
+          && bucket >= 0 && bucket < 100)
+    check("灰度：100/0", UpdateRolloutCore.eligible(bucket: 99, percent: 100)
+          && !UpdateRolloutCore.eligible(bucket: 0, percent: 0))
+    check("灰度：边界", UpdateRolloutCore.eligible(bucket: 24, percent: 25)
+          && !UpdateRolloutCore.eligible(bucket: 25, percent: 25))
+}
+testUpdateRolloutCore()
 
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。

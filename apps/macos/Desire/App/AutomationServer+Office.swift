@@ -106,6 +106,48 @@ extension AutomationServer {
                 "backup": backup.path]
     }
 
+    /// `POST /documents/docx/table/edit`：简单表结构编辑（1-based 行列）。
+    static func docxTableEdit(_ body: [String: Any]) -> [String: Any] {
+        guard let path = Self.string(body, "path"), !path.isEmpty else {
+            return ["ok": false, "error": "path required"]
+        }
+        let url = URL(fileURLWithPath: path)
+        guard url.pathExtension.lowercased() == "docx",
+              FileManager.default.fileExists(atPath: url.path) else {
+            return ["ok": false, "error": "path must be an existing .docx"]
+        }
+        guard let table = body["table"] as? Int, table > 0 else {
+            return ["ok": false, "error": "table is required (1-based)"]
+        }
+        let op = (body["op"] as? String ?? "").lowercased()
+        let row = max(1, (body["row"] as? Int) ?? 1) - 1
+        let col = max(1, (body["col"] as? Int) ?? 1) - 1
+        let span = max(2, (body["span"] as? Int) ?? 2)
+        let operation: DocxTableEditCore.Operation
+        switch op {
+        case "insertrow": operation = .insertRow(after: row)
+        case "deleterow": operation = .deleteRow(row)
+        case "insertcolumn": operation = .insertColumn(after: col)
+        case "deletecolumn": operation = .deleteColumn(col)
+        case "merge": operation = .merge(row: row, column: col, span: span)
+        case "split": operation = .split(row: row, column: col)
+        default:
+            return ["ok": false, "error": "op must be insertRow|deleteRow|insertColumn|deleteColumn|merge|split"]
+        }
+        let fm = FileManager.default
+        let backup = url.deletingPathExtension().appendingPathExtension("docx.bak")
+        try? fm.removeItem(at: backup)
+        try? fm.copyItem(at: url, to: backup)
+        switch DocxTextPatcher.editTables(file: url, tableIndex: table - 1,
+                                           operations: [operation]) {
+        case .success(let applied):
+            return ["ok": true, "applied": applied, "path": url.path,
+                    "backup": backup.path]
+        case .failure(let error):
+            return ["ok": false, "error": error.localizedDescription]
+        }
+    }
+
     /// `GET /presentation/tables`：标准 `a:tbl` 单元格清单（只读，不改文件）。
     static func presentationTables(_ body: [String: Any]) -> [String: Any] {
         guard let path = Self.string(body, "path"), !path.isEmpty else {

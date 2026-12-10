@@ -22,6 +22,20 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.12", highlights: [
+            .init(icon: "paperplane.fill",
+                  title: String(localized: "Every send asks first"),
+                  detail: String(localized: "sendEmail and DPP send-message/submit/reply now show recipients, subject, body preview and attachments before anything leaves. Full Access still asks, scheduled turns cannot send, and Mail.app is the only send transport — no SMTP credentials are stored.")),
+            .init(icon: "iphone.gen3",
+                  title: String(localized: "The full story before you approve"),
+                  detail: String(localized: "Structured purchase and outbound approvals now reach Desire Remote with amount, merchant, recipients and body preview. Older phones that cannot show those fields no longer receive these approvals — the Mac shows the complete card instead of letting a phone approve blind.")),
+            .init(icon: "square.stack.3d.forward.dottedline",
+                  title: String(localized: "Editor depth: sync, PSD, DOCX, PDF"),
+                  detail: String(localized: "VideoPro estimates multicam offsets from audio, PSD export keeps contiguous layer groups and masks, DOCX tables support insert/delete rows and columns plus horizontal merge/split, and PDF forms can be bulk-filled from JSON or CSV without flattening or signing.")),
+            .init(icon: "arrow.triangle.2.circlepath",
+                  title: String(localized: "Updates roll out in buckets"),
+                  detail: String(localized: "A release can publish a rollout.json percentage; stable auto-checks only offer the update to that bucket. Manual Check Now bypasses the bucket, beta is unaffected, and download, checksum and rollback stay unchanged.")),
+        ]),
         .init(version: "0.9.11", highlights: [
             .init(icon: "cart.fill",
                   title: String(localized: "Purchases ask before they happen"),

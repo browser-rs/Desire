@@ -1,11 +1,10 @@
 import Foundation
 
-/// PSD 8-bit RGB 写出子集（v0.9.11 ⑥-1，Foundation-only）。
+/// PSD 8-bit RGB 写出子集（v0.9.11 起；v0.9.12 加组/蒙版，Foundation-only）。
 ///
-/// 只写：8BPS v1、RGB、8-bit、raw channel、像素层（名称/可见性/不透明度/
-/// 普通混合 key）、拼合预览。组拍平为名称前缀；蒙版由调用方烘焙进 alpha；
-/// 调整层不单独写。**不承诺 Photoshop 全兼容**，验收以自家解析器往返 +
-/// ImageIO 读取为下限。
+/// 写：8BPS v1、RGB、8-bit、raw channel、像素层、组（lsct）与图层蒙版
+/// （channel -2）、拼合预览。不写调整层/文字层/智能对象/图层效果/CMYK；
+/// 不承诺 Photoshop 全兼容，验收以 `PSDLayerParser` 往返 + ImageIO 为下限。
 nonisolated enum PSDWriterCore {
     struct Layer {
         var name: String
@@ -17,6 +16,19 @@ nonisolated enum PSDWriterCore {
         var visible: Bool = true
         /// PSD blend key（norm/mul/scrn/...）。
         var blendKey: String = "norm"
+        /// 图层蒙版灰度（0=隐藏/255=显示），画布尺寸；nil = 无蒙版。
+        var mask: [UInt8]? = nil
+    }
+
+    struct Group {
+        var name: String
+        var visible: Bool = true
+    }
+
+    enum Entry {
+        case layer(Layer)
+        case groupStart(Group)
+        case groupEnd
     }
 
     struct Document {
@@ -24,8 +36,8 @@ nonisolated enum PSDWriterCore {
         var height: Int
         /// 拼合图（直通 alpha）。
         var compositeRGBA: [UInt8]
-        /// 自下而上（与编辑器 layers 顺序一致）。
-        var layers: [Layer]
+        /// 自下而上（与编辑器 layers 顺序一致）；组需由调用方排成连续块。
+        var entries: [Entry]
     }
 
     enum WriteError: Error, Equatable {
@@ -41,7 +53,10 @@ nonisolated enum PSDWriterCore {
 
     static func estimatedBytes(_ doc: Document) -> Int {
         let base = doc.width * doc.height * 4
-        return base + doc.layers.reduce(0) { $0 + $1.width * $1.height * 4 * 2 + 512 }
+        return base + doc.entries.reduce(0) { sum, entry in
+            guard case .layer(let layer) = entry else { return sum + 256 }
+            return sum + layer.width * layer.height * 4 * 2 + 512
+        }
     }
 
     static func write(_ doc: Document, to url: URL) throws {
@@ -53,10 +68,14 @@ nonisolated enum PSDWriterCore {
         guard doc.compositeRGBA.count == doc.width * doc.height * 4 else {
             throw WriteError.invalidLayer
         }
-        for layer in doc.layers {
+        for entry in doc.entries {
+            guard case .layer(let layer) = entry else { continue }
             guard layer.width > 0, layer.height > 0,
                   layer.width <= maxSide, layer.height <= maxSide,
                   layer.rgba.count == layer.width * layer.height * 4 else {
+                throw WriteError.invalidLayer
+            }
+            if let mask = layer.mask, mask.count != layer.width * layer.height {
                 throw WriteError.invalidLayer
             }
         }
@@ -99,11 +118,22 @@ nonisolated enum PSDWriterCore {
 
     private static func appendLayerAndMask(to out: inout Data, doc: Document) {
         var info = Data()
-        appendU16(UInt16(doc.layers.count), to: &info)
+        appendU16(UInt16(doc.entries.count), to: &info)
         var channelData = Data()
-        for layer in doc.layers {
-            appendLayerRecord(layer, canvasWidth: doc.width, canvasHeight: doc.height, to: &info)
-            appendLayerChannels(layer, to: &channelData)
+        for entry in doc.entries {
+            switch entry {
+            case .layer(let layer):
+                appendLayerRecord(layer, canvasWidth: doc.width, canvasHeight: doc.height, to: &info)
+                appendLayerChannels(layer, to: &channelData)
+            case .groupStart(let group):
+                appendGroupRecord(name: group.name, visible: group.visible,
+                                  start: true, canvasWidth: doc.width,
+                                  canvasHeight: doc.height, to: &info)
+            case .groupEnd:
+                appendGroupRecord(name: "", visible: true, start: false,
+                                  canvasWidth: doc.width, canvasHeight: doc.height,
+                                  to: &info)
+            }
         }
         info.append(channelData)
         if info.count % 2 != 0 { info.append(0) }
@@ -115,13 +145,14 @@ nonisolated enum PSDWriterCore {
     private static func appendLayerRecord(_ layer: Layer,
                                           canvasWidth: Int, canvasHeight: Int,
                                           to out: inout Data) {
-        appendI32(0, to: &out)                 // top
-        appendI32(0, to: &out)                 // left
+        appendI32(0, to: &out)
+        appendI32(0, to: &out)
         appendI32(Int32(canvasHeight), to: &out)
         appendI32(Int32(canvasWidth), to: &out)
-        appendU16(4, to: &out)                 // channels: -1, 0, 1, 2
+        let channelIDs = layer.mask == nil ? [-1, 0, 1, 2] : [-2, -1, 0, 1, 2]
+        appendU16(UInt16(channelIDs.count), to: &out)
         let channelLength = UInt32(2 + layer.width * layer.height)
-        for id in [-1, 0, 1, 2] {
+        for id in channelIDs {
             appendI16(Int16(id), to: &out)
             appendU32(channelLength, to: &out)
         }
@@ -133,14 +164,57 @@ nonisolated enum PSDWriterCore {
         out.append(0)                          // filler
 
         var extra = Data()
-        appendU32(0, to: &extra)               // layer mask data
+        if layer.mask != nil {
+            appendU32(20, to: &extra)          // layer mask data
+            appendI32(0, to: &extra)
+            appendI32(0, to: &extra)
+            appendI32(Int32(canvasHeight), to: &extra)
+            appendI32(Int32(canvasWidth), to: &extra)
+            extra.append(0)                     // default color
+            extra.append(0)                     // flags
+            extra.append(contentsOf: [0, 0])    // padding to 20 bytes
+        } else {
+            appendU32(0, to: &extra)
+        }
         appendU32(0, to: &extra)               // blending ranges
-        let nameBytes = Array(layer.name.utf8.prefix(255))
-        extra.append(UInt8(nameBytes.count))
-        extra.append(contentsOf: nameBytes)
+        appendName(layer.name, to: &extra)
         while extra.count % 4 != 0 { extra.append(0) }
         appendU32(UInt32(extra.count), to: &out)
         out.append(extra)
+    }
+
+    private static func appendGroupRecord(name: String, visible: Bool, start: Bool,
+                                          canvasWidth: Int, canvasHeight: Int,
+                                          to out: inout Data) {
+        appendI32(0, to: &out)
+        appendI32(0, to: &out)
+        appendI32(Int32(canvasHeight), to: &out)
+        appendI32(Int32(canvasWidth), to: &out)
+        appendU16(0, to: &out)                 // group records have no channels
+        out.append(contentsOf: [0x38, 0x42, 0x49, 0x4d])   // 8BIM
+        out.append(contentsOf: Array("norm".utf8))
+        out.append(255)
+        out.append(0)
+        out.append(visible ? 0x02 : 0x00)
+        out.append(0)
+        var extra = Data()
+        appendU32(0, to: &extra)               // mask
+        appendU32(0, to: &extra)               // blending ranges
+        appendName(name, to: &extra)
+        while extra.count % 4 != 0 { extra.append(0) }
+        extra.append(contentsOf: [0x38, 0x42, 0x49, 0x4d])   // 8BIM
+        extra.append(contentsOf: Array("lsct".utf8))
+        appendU32(8, to: &extra)               // lsct length
+        appendU32(0, to: &extra)               // reserved/version
+        appendU32(start ? 1 : 3, to: &extra)   // 1 = open group, 3 = end
+        appendU32(UInt32(extra.count), to: &out)
+        out.append(extra)
+    }
+
+    private static func appendName(_ name: String, to out: inout Data) {
+        let bytes = Array(name.utf8.prefix(255))
+        out.append(UInt8(bytes.count))
+        out.append(contentsOf: bytes)
     }
 
     private static func appendLayerChannels(_ layer: Layer, to out: inout Data) {
@@ -153,8 +227,12 @@ nonisolated enum PSDWriterCore {
             planes[2][index] = layer.rgba[base + 2]
             planes[3][index] = layer.rgba[base + 3]
         }
+        if let mask = layer.mask {
+            appendU16(0, to: &out)
+            out.append(contentsOf: mask)
+        }
         for plane in [planes[3], planes[0], planes[1], planes[2]] {
-            appendU16(0, to: &out)             // raw
+            appendU16(0, to: &out)
             out.append(contentsOf: plane)
         }
     }
@@ -176,8 +254,6 @@ nonisolated enum PSDWriterCore {
     static func blendKeyBytes(_ raw: String) -> [UInt8] {
         let keys: [String: String] = [
             "normal": "norm", "darken": "dark", "multiply": "mul",
-            // colorBurn/colorDodge 的 PSD key 在自家解析器里没有安全映射；
-            // 写成 norm 而不是写一个会被误读成别的模式的 key。
             "lighten": "lite", "screen": "scrn",
             "overlay": "ovr", "softLight": "sLit",
             "hardLight": "hLit", "difference": "dif", "exclusion": "smud",

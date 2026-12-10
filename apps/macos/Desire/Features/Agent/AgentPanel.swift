@@ -1391,7 +1391,9 @@ struct AgentPanel: View {
                 },
                 onAllowRestOfTurn: { store.resolveApproval(.allowOnce, batch: true) },
                 purchase: approval.purchase,
-                purchaseNotes: approval.purchaseNotes
+                purchaseNotes: approval.purchaseNotes,
+                outbound: approval.outbound,
+                outboundNotes: approval.outboundNotes
             )
         }
     }

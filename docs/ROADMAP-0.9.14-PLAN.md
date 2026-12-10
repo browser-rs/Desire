@@ -2,7 +2,7 @@
 
 > **状态**：**实施中（批 A 已完成）**（2026-12-10）。用户未回答四项选择；
 > 以下按 v0.9.13 缺口报告推荐默认，可随时调整。基线：v0.9.13 发版提交
-> `3fe947a1`（构建 654；tag 由云端双架构构建通过后创建）。
+> `3fe947a1`（构建 654；tag `v0.9.13` 已发布，四资产 SHA-256 已核对）。
 > **批 A 实施记录**：`834b1caa` EventBudget/NativeMessaging/MemoryScope/
 > DownloadBoundary/MulticamDrift；`177b6107` ResidentProfile；
 > `3cadd496` DocxComment；harness **6076/0**。后续批 B（常驻/事件运行时）、

@@ -1971,8 +1971,11 @@ mod odt_epub_tests {
   use std::io::Write;
 
   fn write_zip(files: &[(&str, &str)]) -> std::path::PathBuf {
+    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let sequence = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let path = std::env::temp_dir().join(format!(
-      "desire-extract-test-{}.zip",
+      "desire-extract-test-{}-{}-{sequence}.zip",
+      std::process::id(),
       std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -2079,8 +2082,13 @@ mod email_tests {
   use std::io::Write;
 
   fn temp_path(extension: &str) -> std::path::PathBuf {
+    // 并行测试共用 /tmp；只用纳秒时间戳在 macOS 上仍可能撞名（两个 EML 用例
+    // 互相覆盖 fixture，v0.9.9 发版闸门实际踩到）。加上进程内原子序号。
+    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let sequence = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     std::env::temp_dir().join(format!(
-      "desire-email-test-{}.{extension}",
+      "desire-email-test-{}-{}-{sequence}.{extension}",
+      std::process::id(),
       std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()

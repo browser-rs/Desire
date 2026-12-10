@@ -619,9 +619,13 @@ mod tests {
 
   impl OutsideTemp {
     fn new(tag: &str) -> Self {
-      let dir = std::env::current_dir()
-        .expect("cwd")
-        .join(format!(".sandbox-test-{tag}-{}", std::process::id()));
+      // 不能按当前目录：从 /private/tmp 下的 worktree 跑发版时，profile 明确
+      // 放行 /private/tmp，测试反而会"写成功"（v0.9.9 发版闸门实际踩到）。
+      // 用固定临时根之外的位置；CI/本机都可写，测试结束即删。
+      let base = std::env::var_os("DESIRE_SANDBOX_TEST_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from("/private/var/tmp"));
+      let dir = base.join(format!(".sandbox-test-{tag}-{}", std::process::id()));
       let _ = std::fs::remove_dir_all(&dir);
       std::fs::create_dir_all(&dir).expect("sandbox test dir");
       Self { dir }

@@ -649,9 +649,58 @@ final class PluginBackgroundRuntime: NSObject {
     /// 与回程 world 语义不同）。
     /// - fallbackWebView：scripting/port 的默认目标（背景页/popup 自身）。
     /// - reply：回包求值进来源 webview 的 .page world（两处 coordinator 同款）。
+    /// manifest 权限闸门（N8）。`permissions == nil` = 旧版安装包，保持兼容；
+    /// 新安装包按声明拒绝未授权的高风险命名空间。
+    private static func pluginPermissionAllows(pluginID: UUID, ns: String,
+                                               fn: String, args: [Any]) -> Bool {
+        guard let plugin = AppState.live?.pluginStore.plugins.first(where: { $0.id == pluginID }),
+              let declared = plugin.permissions else { return true }
+        let permissions = Set(declared)
+        switch ns {
+        case "cookies":
+            guard permissions.contains("cookies") else { return false }
+            guard let hosts = plugin.hostPermissions, !hosts.isEmpty else { return false }
+            // cookies.getAll({url}) / get({url}) 时校验 URL 是否落在 host_permissions。
+            if let options = args.first as? [String: Any],
+               let raw = options["url"] as? String, let url = URL(string: raw) {
+                return hosts.contains { hostPattern($0, matches: url) }
+            }
+            return true
+        case "tabs":
+            return permissions.contains("tabs") || permissions.contains("activeTab")
+        case "webRequest":
+            return permissions.contains("webRequest")
+                || permissions.contains("webRequestBlocking")
+        case "history":
+            return permissions.contains("history")
+        case "bookmarks":
+            return permissions.contains("bookmarks")
+        case "downloads":
+            return permissions.contains("downloads")
+        default:
+            return true
+        }
+    }
+
+    private static func hostPattern(_ pattern: String, matches url: URL) -> Bool {
+        let host = url.host?.lowercased() ?? ""
+        var raw = pattern.lowercased()
+        if raw.hasPrefix("http://") { raw.removeFirst(7) }
+        if raw.hasPrefix("https://") { raw.removeFirst(8) }
+        if raw.hasPrefix("*.") { raw.removeFirst(2) }
+        let target = raw.split(separator: "/").first.map(String.init) ?? raw
+        if target.isEmpty { return false }
+        return host == target || host.hasSuffix("." + target)
+    }
+
     static func dispatchHostRPC(ns: String, fn: String, args: [Any], pluginID: UUID,
                                 sourceWebView: WKWebView?,
                                 reply: @escaping @MainActor (Any?, String?) -> Void) async {
+        // N8：manifest 权限必须是运行时闸门，而不是安装页展示。
+        guard pluginPermissionAllows(pluginID: pluginID, ns: ns, fn: fn, args: args) else {
+            reply(nil, "Extension did not declare the \(ns) permission")
+            return
+        }
         switch (ns, fn) {
         case ("storage", "get"):
             reply(WebExtensionStore.get(keys: args.first, ext: pluginID.uuidString), nil)

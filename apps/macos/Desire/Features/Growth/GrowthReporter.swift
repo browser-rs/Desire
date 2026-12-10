@@ -53,7 +53,7 @@ final class GrowthReporter {
     /// 默认开启；显式关掉后不再上报（产品页 beacon 有独立的 localStorage 关闭项）。
     var isEnabled: Bool {
         get {
-            guard AppPrefs.defaults.object(forKey: Self.enabledKey) != nil else { return true }
+            guard AppPrefs.defaults.object(forKey: Self.enabledKey) != nil else { return false }
             return AppPrefs.defaults.bool(forKey: Self.enabledKey)
         }
         set { AppPrefs.defaults.set(newValue, forKey: Self.enabledKey) }

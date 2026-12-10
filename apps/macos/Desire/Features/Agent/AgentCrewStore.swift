@@ -461,7 +461,7 @@ final class AgentCrewStore: ObservableObject {
         Work with the tools bound to THIS window, then end your turn with a concise factual report (key facts + source URLs).
         """
         noteProgress(worker, step: String(localized: "Dispatched to window session"))
-        store.sendMessage(prompt, recordHistory: false)
+        store.sendMessage(prompt, recordHistory: false, origin: .system)
         let deadline = Date().addingTimeInterval(6 * 60)
         while Date() < deadline {
             if Task.isCancelled || worker.state == .cancelled {

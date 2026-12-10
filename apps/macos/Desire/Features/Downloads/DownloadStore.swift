@@ -65,6 +65,10 @@ class DownloadStore: ObservableObject {
     private var rustEngineDisabled = false
     /// Rust 在跑行的检查点写盘节流（v0.9.13 ①-1）：重启后靠它续传。
     private var lastRustCheckpointWrite: [UUID: Date] = [:]
+    /// Rust 行的资源验证器（v0.9.14 ①-2）：HEAD 读一次，写进检查点。
+    private var rustValidators: [UUID: DownloadBoundaryCore.Validator] = [:]
+    /// 本进程新建的下载行（启动自动续扫必须跳过它们）。
+    private var startedThisSession = Set<UUID>()
     /// 活动行台账落盘节流（v0.9.13 ①-1）：退出后要能恢复在跑行。
     private var lastActiveHistorySave = Date.distantPast
     /// Store-owned session: the completion-handler download API only
@@ -297,6 +301,9 @@ class DownloadStore: ObservableObject {
     @discardableResult
     func add(item: DownloadItem) -> UUID {
         let id = item.id
+        // 本进程新建的行不能被启动恢复误判为“上次退出时的在跑行”——
+        // 800ms 自动续扫如果恰好落在新任务注册传输之前，会把它标失败。
+        startedThisSession.insert(id)
         // 磁盘空间卫士（v0.8.20 基础件 4）：剩余空间低于阈值 → 新任务
         // 直接标失败（条目仍入列表可见），防止写满卷。
         if let free = Self.freeDiskBytes(in: downloadFolder),
@@ -988,6 +995,7 @@ class DownloadStore: ObservableObject {
 
     func remove(id: UUID) {
         pendingResumeIDs.remove(id)
+        rustValidators[id] = nil
         try? FileManager.default.removeItem(at: Self.resumeFile(id))
         try? FileManager.default.removeItem(at: Self.checkpointFile(id))
         if let item = downloads.first(where: { $0.id == id }), item.state == .inProgress {
@@ -1305,29 +1313,51 @@ class DownloadStore: ObservableObject {
             attachURLSessionTask(itemID: itemId, sourceURL: sourceURL, resumeData: nil)
             return
         }
-        let temp = resume.map { URL(fileURLWithPath: $0.path) } ?? Self.rustTempPath(itemId)
-        var connections = resume?.connections ?? 4
+        // v0.9.14 ①-2：续传前 HEAD 校验 ETag/Last-Modified/长度；资源变过就
+        // 清掉分片从头开始。HEAD 失败/无验证器时退回引擎的 total 校验。
+        var effectiveResume = resume
+        let remote = await Self.headValidator(url: sourceURL)
+        if let stored = resume?.validator, let remote,
+           Self.validatorsConflict(stored, remote) {
+            Self.clearRustParts(path: resume?.path ?? Self.rustTempPath(itemId).path)
+            effectiveResume = nil
+            if let index = downloads.firstIndex(where: { $0.id == itemId }) {
+                downloads[index].downloadedBytes = 0
+                downloads[index].totalBytes = 0
+                downloads[index].rustCheckpoint = nil
+            }
+            try? FileManager.default.removeItem(at: Self.checkpointFile(itemId))
+            Log.downloads.info("rust resume validator mismatch; restarting item=\(itemId.uuidString, privacy: .public)")
+        }
+        if let remote {
+            rustValidators[itemId] = remote
+        } else if let stored = effectiveResume?.validator,
+                  stored.etag != nil || stored.lastModified != nil {
+            rustValidators[itemId] = stored
+        }
+        let temp = effectiveResume.map { URL(fileURLWithPath: $0.path) } ?? Self.rustTempPath(itemId)
+        var connections = effectiveResume?.connections ?? 4
         var args: [String: Any] = ["url": sourceURL.absoluteString, "path": temp.path]
         if let port = LocalProxyEndpoint.current {
             // 本地代理按连接计节流：走它时单连接，避免 N 段把带宽放大 N 倍。
             // 续传沿用检查点里的连接数（分片边界必须一致）。
             args["proxy"] = ["kind": "http", "host": "127.0.0.1", "port": port]
-            if resume == nil { connections = 1 }
+            if effectiveResume == nil { connections = 1 }
         } else if ProxyEnvironment.current.isValid {
             let proxy = ProxyEnvironment.current
             args["proxy"] = ["kind": proxy.kind.rawValue,
                              "host": proxy.trimmedHost, "port": proxy.port]
         }
         args["connections"] = connections
-        let speedLimit = resume?.speedLimit ?? downloads[index].speedLimit
+        let speedLimit = effectiveResume?.speedLimit ?? downloads[index].speedLimit
         if speedLimit > 0 {
             args["bytesPerSecond"] = speedLimit
         }
         downloads[index].rustConnections = connections
-        if let resume {
+        if let effectiveResume {
             args["keepPartial"] = true
-            if resume.total > 0 {
-                args["expectedTotal"] = resume.total
+            if effectiveResume.total > 0 {
+                args["expectedTotal"] = effectiveResume.total
             }
         }
         do {
@@ -1389,12 +1419,16 @@ class DownloadStore: ObservableObject {
             return
         }
         lastRustCheckpointWrite[itemId] = now
+        let validator = rustValidators[itemId]
         let checkpoint = RustDownloadCheckpoint(
             url: url.absoluteString,
             path: Self.rustTempPath(itemId).path,
             total: total > 0 ? total : downloads[index].totalBytes,
             connections: downloads[index].rustConnections,
-            speedLimit: downloads[index].speedLimit)
+            speedLimit: downloads[index].speedLimit,
+            etag: validator?.etag,
+            lastModified: validator?.lastModified,
+            contentLength: validator?.contentLength)
         downloads[index].rustCheckpoint = checkpoint
         if let data = try? JSONEncoder().encode(checkpoint) {
             try? data.write(to: Self.checkpointFile(itemId), options: .atomic)
@@ -1405,6 +1439,7 @@ class DownloadStore: ObservableObject {
     private func finishRustDownload(itemId: UUID, ok: Bool,
                                     result: [String: Any], error: String?) {
         rustDownloads[itemId] = nil
+        rustValidators[itemId] = nil
         try? FileManager.default.removeItem(at: Self.checkpointFile(itemId))
         if let index = downloads.firstIndex(where: { $0.id == itemId }) {
             downloads[index].rustCheckpoint = nil
@@ -1444,7 +1479,10 @@ class DownloadStore: ObservableObject {
         for index in downloads.indices {
             guard downloads[index].state == .inProgress,
                   !downloads[index].isPaused,
-                  !downloads[index].isQueued else { continue }
+                  !downloads[index].isQueued,
+                  !startedThisSession.contains(downloads[index].id),
+                  activeTasks[downloads[index].id] == nil,
+                  rustDownloads[downloads[index].id] == nil else { continue }
             let id = downloads[index].id
             switch downloads[index].engine {
             case .some(.directHTTP):
@@ -1529,6 +1567,7 @@ class DownloadStore: ObservableObject {
     private func cancelRustDownload(id: UUID) {
         rustDownloads[id]?.send(["control": "cancel"])
         rustDownloads[id] = nil
+        rustValidators[id] = nil
         try? FileManager.default.removeItem(at: Self.checkpointFile(id))
     }
 
@@ -1669,6 +1708,60 @@ class DownloadStore: ObservableObject {
             if pendingResumeIDs.remove(id) != nil {
                 restartFromSource(id: id)
             }
+        }
+    }
+
+    /// HEAD 读资源验证器；失败/没有验证器时返回 nil（续传交给引擎 total 校验）。
+    nonisolated private static func headValidator(url: URL) async -> DownloadBoundaryCore.Validator? {
+        var request = URLRequest(url: url, timeoutInterval: 12)
+        request.httpMethod = "HEAD"
+        let config = URLSessionConfiguration.ephemeral
+        ProxyEnvironment.apply(to: config)
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+        guard let (_, response) = try? await session.data(for: request),
+              let http = response as? HTTPURLResponse,
+              (200..<300).contains(http.statusCode) else { return nil }
+        let headers = http.allHeaderFields
+        func header(_ name: String) -> String? {
+            headers.first { ($0.key as? String)?.caseInsensitiveCompare(name) == .orderedSame }
+                .map { String(describing: $0.value) }
+        }
+        let validator = DownloadBoundaryCore.Validator(
+            etag: header("ETag"),
+            lastModified: header("Last-Modified"),
+            contentLength: http.expectedContentLength > 0 ? http.expectedContentLength : nil)
+        guard validator.etag != nil || validator.lastModified != nil
+                || validator.contentLength != nil else { return nil }
+        return validator
+    }
+
+    /// 至少一个强验证器相同才算同一资源；长度变化也算冲突。
+    nonisolated static func validatorsConflict(_ stored: DownloadBoundaryCore.Validator,
+                                               _ remote: DownloadBoundaryCore.Validator) -> Bool {
+        if let a = stored.etag, let b = remote.etag, !a.isEmpty, !b.isEmpty {
+            return a != b
+        }
+        if let a = stored.lastModified, let b = remote.lastModified, !a.isEmpty, !b.isEmpty {
+            return a != b
+        }
+        if let a = stored.contentLength, let b = remote.contentLength, a > 0, b > 0 {
+            return a != b
+        }
+        return false
+    }
+
+    /// 资源变了：删掉临时文件与全部分片，避免错位拼接。
+    nonisolated private static func clearRustParts(path: String) {
+        let fm = FileManager.default
+        let url = URL(fileURLWithPath: path)
+        let name = url.lastPathComponent
+        guard let files = try? fm.contentsOfDirectory(
+            at: url.deletingLastPathComponent(), includingPropertiesForKeys: nil) else { return }
+        for file in files {
+            let component = file.lastPathComponent
+            guard component == name || component.hasPrefix(name + ".part") else { continue }
+            try? fm.removeItem(at: file)
         }
     }
 

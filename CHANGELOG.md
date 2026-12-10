@@ -3,7 +3,7 @@
 
 - **常驻安全收口（v0.9.14 ②/③/④/⑧）**：唤醒实例带 `--exit-after-tasks`，跑完 due 且无用户窗口时自行退出；LaunchAgent 先落 `wake-request` 文件，已运行实例轮询消费（`open --args` 不再作为唯一通道），`/app/wake` 回显 `lastWakeReason/exitAfterTasks/pendingWakeRequest`。常驻作业按创建时档案/容器构造，档案缺失回退 Default 并记录原因。DPP 事件 journal 增加跨 watch 去重、失败计数/死信/手动重试与每日站内预算；通知策略默认脱敏预览；Jobs 面板可查看死信并重试。
 - **扩展目录与 nativeMessaging（v0.9.14 ①-1）**：发现 Desire/Chrome 的 `NativeMessagingHosts` manifest，按 `allowed_origins` 与扩展声明的 `nativeMessaging` 权限双重校验；支持 `runtime.sendNativeMessage` 一问一答与 `connectNative` 长连接（4 字节小端长度前缀、30s 单次超时、host 退出触发 onDisconnect）。扩展目录显示 Update；桥新增 `GET /webext/native-hosts` 与 `POST /webext/native/install`（只登记本地 manifest，不提供任意执行端点）。
-- **下载与浏览器小项（v0.9.14 ①-2/①-3）**：正常退出时对直连 URLSession 在跑行 `cancel(byProducingResumeData:)` 落盘（最多等 2 秒），重启后从中途 Range 续传；下载行明确“重启后继续 / 重启后不会续传”。钓鱼防护默认开启，无 PhishTank key 时使用随包高置信品牌仿冒规则（官方域嵌入别家注册域、品牌+登录/验证标签），加密/锁定/签名 PDF 拒绝 flatten；Web App 窗口补上 `desireNotify` handler，页面通知与主标签共用权限桥。
+- **下载与浏览器小项（v0.9.14 ①-2/①-3）**：正常退出时对直连 URLSession 在跑行 `cancel(byProducingResumeData:)` 落盘（最多等 2 秒），重启后从中途 Range 续传；Rust 检查点记录 ETag/Last-Modified/长度，续传前 HEAD 校验，资源变化就清分片从头；启动自动续扫跳过本进程新建的行。下载行明确“重启后继续 / 重启后不会续传”。钓鱼防护默认开启，无 PhishTank key 时使用随包高置信品牌仿冒规则（官方域嵌入别家注册域、品牌+登录/验证标签），加密/锁定/签名 PDF 拒绝 flatten；Web App 窗口补上 `desireNotify` handler，页面通知与主标签共用权限桥。
 - **站点记忆边界（v0.9.14 ④-2）**：注入与“忘记本站”改为精确 host 或 `.host` 子域（`example.com` 不再误命中 `myexample.com`）；自动抽取的 prompt 增加当前 host 与 per-fact `scope`，只有模型明确标 site 的事实才落站点，其余保持全局。
 - **编辑器边缘（v0.9.14 ⑤/⑥/⑦）**：多机位优先读取 `tmcd` 时间码，长素材分段互相关报告漂移（只报告，不自动时间拉伸）；视频时间线转场重叠区可直接拖手柄改时长（与 `setTransitionDuration` 同钳制）。图片外阴影/发光/描边/斜面在扩边位图上渲染后按内容尺寸还原位置；DOCX 批注支持新增/删除（comments.xml + rels + Content-Types，`.bak` + `unzip -t`）；PDF 表单 flatten 到新副本并移除 widget（加密/锁定/签名拒绝）。
 

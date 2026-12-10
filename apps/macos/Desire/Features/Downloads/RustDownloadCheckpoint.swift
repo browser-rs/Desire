@@ -12,4 +12,13 @@ nonisolated struct RustDownloadCheckpoint: Codable, Equatable {
     var connections: Int
     /// 自身限速（字节/秒；nil/0 = 不限；旧检查点没有这个键）。
     var speedLimit: Int? = nil
+    /// v0.9.14 ①-2：资源验证器；旧检查点没有这些键，续传退回 total 校验。
+    var etag: String? = nil
+    var lastModified: String? = nil
+    var contentLength: Int64? = nil
+
+    var validator: DownloadBoundaryCore.Validator {
+        DownloadBoundaryCore.Validator(etag: etag, lastModified: lastModified,
+                                       contentLength: contentLength)
+    }
 }

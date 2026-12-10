@@ -631,7 +631,11 @@ Features/Bookmarks/
   `<dataDir>/download-resume/<id>.resume`（`resumeFileURL` 必须保持
   nonisolated——hop 回主线程会与等待的 DispatchGroup 死锁）。重启后
   `autoResumeInterruptedRows` 用 resumeData 从 Range 偏移继续；WebKit 行
-  没有进程外断点，UI 明确写“重启后不会续传”。
+  没有进程外断点，UI 明确写“重启后不会续传”。启动自动续扫必须跳过
+  `startedThisSession` 与已有活传输的行——800ms 的扫描若落在新任务注册
+  传输之前，会把刚建的下载误标“Interrupted”（v0.9.14 E2E 抓到）。
+  Rust 检查点带 ETag/Last-Modified/长度，续传前 HEAD 比对；变了就
+  `clearRustParts` 后从头（回归 `tests/download-validator-e2e.py`）。
 - **Safe Browsing 默认开（①-3）**：`safeBrowsing.enabled` 缺省 true（显式关过
   的用户保持关闭）；`SafeBrowsingLocalRules` 只拦两类高置信仿冒——官方域名
   序列嵌在别家注册域（`paypal.com.evil.cn`）与品牌+login/verify/secure…

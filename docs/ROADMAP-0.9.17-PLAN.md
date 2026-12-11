@@ -7,7 +7,10 @@
 > ④-1 队列落盘 11/11 进程级、⑤-1 主体蒙版 7/7、⑦-1 XLSX 图表写入 11/11、
 > ①-1 下载检查 13/13、①-2 commands 9/9 + 媒体闸门 9/9、⑦-2 DOCX 修订 12/12、
 > ②-1 工具相关性（harness + 接线）、⑥-1 PSD SoLd（harness 往返）、⑫ Rust RTF
-> （5 个单测）。harness **6430/0**，Debug 零警告；新增 36+10 条三语字符串。
+> （5 个单测）。harness **6430/0**，Debug 零警告；合并定向 E2E **9 区全绿**
+> （ordinary-spend/destructive-fence/resident-queue/video-subject/xlsx-chart-write/
+> download-safety/extension-commands/webrtc-media/docx-revisions）；新增 36+10 条
+> 三语字符串。
 > **未做/未验**：①-1/⑦-1/①-2 的 UI 已补（下载 Inspect、插入图表、插件快捷键列），
 > 但没有 UI 级自动断言；②-1 无独立 E2E；⑥-1 无 E2E、Photoshop 真机未验；
 > ⑤-1 真实人物观感需手动验证；190/agent-eval/Release 闸门与 CHANGELOG/What's New

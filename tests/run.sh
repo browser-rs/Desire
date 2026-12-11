@@ -157,6 +157,7 @@ SOURCES=(
   apps/macos/Desire/Features/Jobs/CommandProgressParser.swift
   apps/macos/Desire/Features/Jobs/JobLogRedactor.swift
   apps/macos/Desire/Features/Jobs/JobTemplate.swift
+  apps/macos/Desire/Features/Jobs/JobTemplateShareCore.swift
   apps/macos/Desire/Features/Jobs/ArtifactIndex.swift
   apps/macos/Desire/Features/Jobs/JobChainCore.swift
   apps/macos/Desire/Features/Jobs/JobMetricsCore.swift

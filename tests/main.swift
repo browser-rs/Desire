@@ -13681,6 +13681,145 @@ func testJobChainCore() {
         check("chain：失败停链", false)
     }
 }
+func testJobTemplateShareCore() {
+    let base = JobTemplate(name: "Build", tool: "xcodebuild",
+                           args: ["-scheme", "Desire"], cwd: "/tmp",
+                           createdAt: Date(timeIntervalSince1970: 1_000))
+    let data = try! JobTemplateShareCore.encode([base])
+    let round = try! JobTemplateShareCore.decode(data)
+    eq("模板分享：往返只一条", round.templates.count, 1)
+    eq("模板分享：名称/工具/argv 保留", round.templates.first?.name, "Build")
+    eq("模板分享：工具小写归一", round.templates.first?.tool, "xcodebuild")
+    eq("模板分享：argv 保留", round.templates.first?.args, ["-scheme", "Desire"])
+    check("模板分享：导入件换新 id", round.templates.first?.id != base.id)
+
+    var envelope = try! JSONSerialization.jsonObject(with: data) as! [String: Any]
+    envelope["version"] = 2
+    let future = try! JSONSerialization.data(withJSONObject: envelope)
+    do {
+        _ = try JobTemplateShareCore.decode(future)
+        check("模板分享：未知版本拒绝", false)
+    } catch {
+        eq("模板分享：未知版本拒绝",
+           (error as? JobTemplateShareCore.ShareError), .unsupportedVersion(2))
+    }
+    do {
+        _ = try JobTemplateShareCore.decode(Data("{}".utf8))
+        check("模板分享：坏 JSON 拒绝", false)
+    } catch {
+        eq("模板分享：坏 JSON 拒绝",
+           (error as? JobTemplateShareCore.ShareError), .malformed)
+    }
+    do {
+        _ = try JobTemplateShareCore.encode([])
+        check("模板分享：空数组不导出", false)
+    } catch {
+        eq("模板分享：空数组不导出",
+           (error as? JobTemplateShareCore.ShareError), .empty)
+    }
+
+    var shell = base
+    shell.name = "Shell"
+    shell.tool = "/bin/bash"
+    let shellResult = try! JobTemplateShareCore.decode(
+        try! JobTemplateShareCore.encode([shell]))
+    check("模板分享：shell 工具跳过", shellResult.templates.isEmpty
+          && shellResult.skipped.first?.contains("shell") == true)
+
+    var longArgs = base
+    longArgs.name = "Long"
+    longArgs.args = Array(repeating: "x", count: 65)
+    let longResult = try! JobTemplateShareCore.decode(
+        try! JobTemplateShareCore.encode([longArgs]))
+    eq("模板分享：argv 过多跳过", longResult.templates.count, 0)
+
+    var control = base
+    control.name = "Bad\nName"
+    let controlResult = try! JobTemplateShareCore.decode(
+        try! JobTemplateShareCore.encode([control]))
+    eq("模板分享：控制字符名称跳过", controlResult.templates.count, 0)
+
+    var badAttempts = base
+    badAttempts.name = "Attempts"
+    badAttempts.maxAttempts = 9
+    eq("模板分享：重试次数越界跳过",
+       try! JobTemplateShareCore.decode(
+           try! JobTemplateShareCore.encode([badAttempts])).templates.count, 0)
+
+    var badTimeout = base
+    badTimeout.name = "Timeout"
+    badTimeout.timeoutMinutes = 0
+    eq("模板分享：超时非法跳过",
+       try! JobTemplateShareCore.decode(
+           try! JobTemplateShareCore.encode([badTimeout])).templates.count, 0)
+
+    var normalize = base
+    normalize.name = "Normalize"
+    normalize.retryOn = "ALWAYS"
+    normalize.priority = "HIGH"
+    let normalized = try! JobTemplateShareCore.decode(
+        try! JobTemplateShareCore.encode([normalize])).templates.first
+    eq("模板分享：retryOn 归一", normalized?.retryOn, "always")
+    eq("模板分享：priority 归一", normalized?.priority, "high")
+
+    var dupA = base
+    dupA.name = "Dup"
+    var dupB = dupA
+    dupB.args = ["-other"]
+    let dupResult = try! JobTemplateShareCore.decode(
+        try! JobTemplateShareCore.encode([dupA, dupB]))
+    eq("模板分享：文件内重名只留第一条", dupResult.templates.count, 1)
+    eq("模板分享：文件内重名记跳过", dupResult.skipped.count, 1)
+
+    let existing = [base]
+    let keep = try! JobTemplateShareCore.decode(data, existing: existing, mode: .keep)
+    eq("模板分享：keep 跳过同名", keep.templates.count, 0)
+    let both = try! JobTemplateShareCore.decode(data, existing: existing, mode: .both)
+    eq("模板分享：both 改名", both.templates.first?.name, "Build (2)")
+    let replace = try! JobTemplateShareCore.decode(data, existing: existing, mode: .replace)
+    eq("模板分享：replace 复用旧 id", replace.templates.first?.id, base.id)
+    eq("模板分享：replace 复用旧创建时间", replace.templates.first?.createdAt, base.createdAt)
+
+    var chain = base
+    chain.name = "Chain"
+    chain.tool = "true"
+    chain.steps = [
+        JobChainCore.Step(kind: .command, params: ["tool": "/bin/echo", "args": "[]"]),
+        JobChainCore.Step(kind: .officeBatch, params: ["folder": "{prev.artifactDir}"]),
+    ]
+    eq("模板分享：合法链通过",
+       try! JobTemplateShareCore.decode(
+           try! JobTemplateShareCore.encode([chain])).templates.count, 1)
+
+    var badChain = chain
+    badChain.name = "BadChain"
+    badChain.steps = [JobChainCore.Step(kind: .command,
+                                        params: ["tool": "/bin/echo", "args": "{prev.artifact}"])]
+    eq("模板分享：首步占位符链跳过",
+       try! JobTemplateShareCore.decode(
+           try! JobTemplateShareCore.encode([badChain])).templates.count, 0)
+
+    var tooManySteps = chain
+    tooManySteps.name = "TooManySteps"
+    tooManySteps.steps = Array(repeating: JobChainCore.Step(
+        kind: .command, params: ["tool": "/bin/echo"]), count: 21)
+    eq("模板分享：步骤上限跳过",
+       try! JobTemplateShareCore.decode(
+           try! JobTemplateShareCore.encode([tooManySteps])).templates.count, 0)
+
+    let fileTooMany = "{\"version\":1,\"exportedAt\":0,\"templates\":["
+        + (0..<51).map {
+            "{\"id\":\"\(UUID().uuidString)\",\"name\":\"T\($0)\",\"tool\":\"echo\",\"args\":[],\"timeoutMinutes\":60,\"maxAttempts\":1,\"retryOn\":\"nonZero\",\"priority\":\"normal\",\"createdAt\":0}"
+        }.joined(separator: ",") + "]}"
+    do {
+        _ = try JobTemplateShareCore.decode(Data(fileTooMany.utf8))
+        check("模板分享：单文件上限拒绝", false)
+    } catch {
+        eq("模板分享：单文件上限拒绝",
+           (error as? JobTemplateShareCore.ShareError), .tooMany(51))
+    }
+}
+
 func testArtifactIndex() {
     let now = Date()
     func job(_ id: UUID, _ title: String, artifact: String?, at: Date,
@@ -13819,6 +13958,7 @@ testScreenshotScaleNote()
 testPixelDiff()
 testArtifactIndex()
 testJobChainCore()
+testJobTemplateShareCore()
 
 
 // ---------- 文档批（v0.8.33）：PDF 页码/命名 + 字幕编码 ----------

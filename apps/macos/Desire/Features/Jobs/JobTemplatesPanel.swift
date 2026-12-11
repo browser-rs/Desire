@@ -1,4 +1,6 @@
+import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// 命令模板（v0.8.40）：保存常用的后台命令，一键运行。
 struct JobTemplatesPanel: View {
@@ -10,6 +12,9 @@ struct JobTemplatesPanel: View {
     @State private var tool = ""
     @State private var argsText = ""
     @State private var message: String?
+    @State private var pendingImportData: Data?
+    @State private var pendingImport: JobTemplateShareCore.Result?
+    @State private var showImportOptions = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -17,6 +22,11 @@ struct JobTemplatesPanel: View {
                 Text(String(localized: "Command Templates"))
                     .font(.system(size: 15, weight: .semibold))
                 Spacer()
+                Button(String(localized: "Export…")) { exportTemplates() }
+                    .buttonStyle(.borderless)
+                    .disabled(store.templates.isEmpty)
+                Button(String(localized: "Import…")) { importTemplates() }
+                    .buttonStyle(.borderless)
                 Button(String(localized: "Close")) { dismiss() }
                     .buttonStyle(.borderless)
             }
@@ -68,6 +78,110 @@ struct JobTemplatesPanel: View {
         }
         .padding(18)
         .frame(width: 560, height: 500)
+        .confirmationDialog(
+            String(localized: "Import \(pendingImport?.templates.count ?? 0) templates?"),
+            isPresented: $showImportOptions, titleVisibility: .visible
+        ) {
+            Button(String(localized: "Import — skip duplicates")) { applyImport(.keep) }
+            Button(String(localized: "Import — replace duplicates"), role: .destructive) {
+                applyImport(.replace)
+            }
+            Button(String(localized: "Import — keep both")) { applyImport(.both) }
+            Button(String(localized: "Cancel"), role: .cancel) { resetImport() }
+        } message: {
+            Text(importPreviewText)
+        }
+    }
+
+    private var importPreviewText: String {
+        guard let pendingImport else { return "" }
+        let names = pendingImport.templates.prefix(8).map(\.name).joined(separator: "、")
+        var text = names
+        if pendingImport.templates.count > 8 { text += "…" }
+        if !pendingImport.skipped.isEmpty {
+            text += "\n" + String(localized: "Skipped \(pendingImport.skipped.count) invalid entries.")
+        }
+        return text
+    }
+
+    /// 导出只写本地新文件；不覆盖已有文件（文件面板默认名重复时系统会提示）。
+    private func exportTemplates() {
+        guard !store.templates.isEmpty else {
+            message = String(localized: "No templates to export.")
+            return
+        }
+        let panel = NSSavePanel()
+        panel.title = String(localized: "Export Command Templates")
+        panel.nameFieldStringValue = "Desire-JobTemplates.json"
+        panel.allowedContentTypes = [.json]
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let data = try JobTemplateShareCore.encode(store.templates)
+            try data.write(to: url, options: .atomic)
+            message = String(localized: "Exported \(store.templates.count) templates.")
+        } catch {
+            message = (error as? LocalizedError)?.errorDescription
+                ?? error.localizedDescription
+        }
+    }
+
+    /// 导入先读文件、校验并预览；确认后才写入，绝不自动运行。
+    private func importTemplates() {
+        let panel = NSOpenPanel()
+        panel.title = String(localized: "Import Command Templates")
+        panel.allowedContentTypes = [.json]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let values = try? url.resourceValues(forKeys: [.fileSizeKey]),
+              let size = values.fileSize, size <= 5 * 1_024 * 1_024,
+              let data = try? Data(contentsOf: url) else {
+            message = String(localized: "Could not read that file.")
+            return
+        }
+        do {
+            let preview = try JobTemplateShareCore.decode(
+                data, existing: store.templates, mode: .replace)
+            guard !preview.templates.isEmpty else {
+                message = preview.skipped.first
+                    ?? String(localized: "No templates in that file.")
+                return
+            }
+            pendingImportData = data
+            pendingImport = preview
+            showImportOptions = true
+        } catch {
+            message = (error as? LocalizedError)?.errorDescription
+                ?? error.localizedDescription
+        }
+    }
+
+    private func applyImport(_ mode: JobTemplateShareCore.Mode) {
+        defer { resetImport() }
+        guard let data = pendingImportData else { return }
+        do {
+            let result = try JobTemplateShareCore.decode(
+                data, existing: store.templates, mode: mode)
+            var imported = 0
+            for template in result.templates where store.save(template) {
+                imported += 1
+            }
+            var text = String(localized: "Imported \(imported) templates.")
+            if !result.skipped.isEmpty {
+                text += " " + String(localized: "Skipped \(result.skipped.count).")
+            }
+            message = text
+        } catch {
+            message = (error as? LocalizedError)?.errorDescription
+                ?? error.localizedDescription
+        }
+    }
+
+    private func resetImport() {
+        pendingImportData = nil
+        pendingImport = nil
+        showImportOptions = false
     }
 
     private func row(_ template: JobTemplate) -> some View {

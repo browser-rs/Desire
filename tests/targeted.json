@@ -1741,6 +1741,18 @@
           "timeout": 180
         }
       ]
+    },
+    "job-template-share": {
+      "what": "任务模板导入/导出（版本化信封、校验/跳过、keep/both/replace、坏包与 shell 拒绝；纯逻辑在 tests/run.sh）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/job-template-share-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
     }
   }
 }

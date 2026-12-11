@@ -229,6 +229,63 @@ extension AutomationServer {
     static func jobsTemplateAction(_ body: [String: Any]) async -> [String: Any] {
         let action = (string(body, "action") ?? "save").lowercased()
         switch action {
+        case "export":
+            let templates = JobTemplateStore.shared.templates
+            let data: Data
+            do {
+                data = try JobTemplateShareCore.encode(templates)
+            } catch {
+                return ["error": (error as? LocalizedError)?.errorDescription ?? "\(error)"]
+            }
+            let url = exportURL(explicit: string(body, "path"))
+            guard !FileManager.default.fileExists(atPath: url.path) else {
+                return ["error": "output already exists: \(url.path)"]
+            }
+            do {
+                try data.write(to: url, options: .atomic)
+            } catch {
+                return ["error": "could not write: \(error.localizedDescription)"]
+            }
+            // 只回计数/名称，不回显 argv（可能含本机路径）。
+            return ["ok": true, "path": url.path, "count": templates.count,
+                    "names": templates.map(\.name)]
+        case "import":
+            guard let rawPath = string(body, "path") else {
+                return ["error": "path is required"]
+            }
+            let url = URL(fileURLWithPath:
+                (rawPath as NSString).expandingTildeInPath).standardizedFileURL
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                return ["error": "file not found"]
+            }
+            let values = try? url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+            guard values?.isRegularFile == true,
+                  let size = values?.fileSize, size <= 5 * 1_024 * 1_024 else {
+                return ["error": "not a regular JSON file (or larger than 5 MB)"]
+            }
+            guard let data = try? Data(contentsOf: url) else {
+                return ["error": "could not read the file"]
+            }
+            let mode = JobTemplateShareCore.Mode(
+                rawValue: (string(body, "mode") ?? "keep").lowercased()) ?? .keep
+            let decoded: JobTemplateShareCore.Result
+            do {
+                decoded = try JobTemplateShareCore.decode(
+                    data, existing: JobTemplateStore.shared.templates, mode: mode)
+            } catch {
+                return ["error": (error as? LocalizedError)?.errorDescription ?? "\(error)"]
+            }
+            var imported = 0
+            for template in decoded.templates
+            where JobTemplateStore.shared.save(template) {
+                imported += 1
+            }
+            return ["ok": true, "imported": imported,
+                    "skipped": decoded.skipped.count,
+                    "names": decoded.templates.map(\.name),
+                    "skippedDetails": decoded.skipped,
+                    "warnings": decoded.warnings,
+                    "mode": mode.rawValue]
         case "delete":
             if let raw = string(body, "id"), let id = UUID(uuidString: raw) {
                 JobTemplateStore.shared.delete(id)
@@ -323,6 +380,25 @@ extension AutomationServer {
             }
             return ["ok": true, "id": template.id.uuidString]
         }
+    }
+
+    /// 导出位置：显式路径优先；否则 Downloads（封闭实例放 Automation 目录）。
+    private static func exportURL(explicit: String?) -> URL {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyyMMdd-HHmm"
+        let name = "Desire-JobTemplates-\(formatter.string(from: Date())).json"
+        if let explicit, !explicit.trimmingCharacters(in: .whitespaces).isEmpty {
+            return URL(fileURLWithPath:
+                (explicit as NSString).expandingTildeInPath).standardizedFileURL
+        }
+        if StorageRoot.isOverridden {
+            return AutomationOutput.directory.appendingPathComponent(name)
+        }
+        let downloads = FileManager.default.urls(for: .downloadsDirectory,
+                                                 in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory())
+        return downloads.appendingPathComponent(name)
     }
 
     static func jobsCancel(_ body: [String: Any]) -> [String: Any] {

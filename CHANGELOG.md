@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.9.17] - 2026-12-11
 ### Added
 
 - **普通页面消费授权（v0.9.17 ③-1）**：非 DPP 结账页上识别“支付/购买/下单”按钮与页面标注的合计金额，强制走 `PurchaseCore` 的单笔/日/月限额与审批卡；后台回合直接拒绝。`OrdinaryCheckoutCore` 只从 total/合计/应付等标注行取金额、歧义回退，检测不到不猜；设置页可开关/按 host 跳过，桥新增 `GET/POST /purchases/ordinary` 与只读 `POST /purchases/detect`。

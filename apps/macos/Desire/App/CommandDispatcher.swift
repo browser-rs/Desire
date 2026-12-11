@@ -185,6 +185,9 @@ struct CommandDispatcher {
                 actions.showFindBar()
             }
 
+        case .checkSpelling:
+            NotificationCenter.default.post(name: .desireCheckSpelling, object: nil)
+
         case .tabSearch:
             bindings.showTabSwitcher.wrappedValue.toggle()
             if bindings.showTabSwitcher.wrappedValue {

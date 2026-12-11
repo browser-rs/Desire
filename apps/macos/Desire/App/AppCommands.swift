@@ -94,6 +94,8 @@ struct AppCommands: Commands {
                 Button("Find Previous") { postCommand(.findPrevious) }
                     .keyboardShortcut(binding("findPrevious", "g", [.command, .shift]))
             }
+            Button("Check Spelling…") { postCommand(.checkSpelling) }
+                .keyboardShortcut(";", modifiers: .command)
         }
 
         // MARK: - View

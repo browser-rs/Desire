@@ -237,7 +237,7 @@ enum BrowserCommand {
     case openLocation, openFile, closeWindow
     /// 整窗重开（v0.8.52）：⌘⇧T 在本窗标签队列空时也回退到这里。
     case reopenClosedWindow
-    case findNext, findPrevious, addToReadingList, askAgentAboutPage
+    case findNext, findPrevious, checkSpelling, addToReadingList, askAgentAboutPage
     case goBack, goForward
     case toggleTabOverview
     // 菜单补全三批：停止加载/查看源代码/动态菜单导航/容器标签。

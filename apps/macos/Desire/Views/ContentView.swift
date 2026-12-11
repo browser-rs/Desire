@@ -155,6 +155,50 @@ struct ContentView: View {
     var devToolsStore: DevToolsStore { appState.devToolsStore }
     var searchHistoryStore: SearchHistoryStore { appState.searchHistoryStore }
 
+    /// v0.9.15 ①-2：取当前 input/textarea 的文本与选区，交给拼写面板。
+    private func beginSpellCheck() {
+        guard let web = tabManager.selectedTab?.browser.webView else { return }
+        Task { @MainActor in
+            let script = """
+            const el = document.activeElement;
+            if (!el || (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA')) {
+                return {kind: 'none'};
+            }
+            const fields = Array.from(document.querySelectorAll('input,textarea'));
+            return {kind: 'field', text: String(el.value || ''),
+                    start: Number(el.selectionStart || 0),
+                    end: Number(el.selectionEnd || 0),
+                    index: fields.indexOf(el)};
+            """
+            let value = try? await web.callAsyncJavaScript(
+                script, arguments: [:], in: nil, contentWorld: .page)
+            guard let dict = value as? [String: Any],
+                  dict["kind"] as? String == "field",
+                  let text = dict["text"] as? String,
+                  let index = dict["index"] as? Int else {
+                spellCheckRequest = SpellCheckRequest(
+                    text: "", fieldIndex: nil, apply: { _, _ in })
+                return
+            }
+            spellCheckRequest = SpellCheckRequest(
+                text: text, fieldIndex: index,
+                apply: { range, replacement in
+                    let js = """
+                    var fields = document.querySelectorAll('input,textarea');
+                    var el = fields[\(index)];
+                    if (!el || el.value !== \(JSString.literal(text))) return false;
+                    el.setRangeText(\(JSString.literal(replacement)),
+                                    \(range.location), \(range.location + range.length), 'end');
+                    el.dispatchEvent(new Event('input', {bubbles: true}));
+                    return true;
+                    """
+                    web.callAsyncJavaScript(js, arguments: [:],
+                                            in: nil, in: .page,
+                                            completionHandler: nil)
+                })
+        }
+    }
+
     /// Rebuilt each render from current state. Cheap — it's a value type.
     /// Routes `BrowserCommand`s from the app menus. See `CommandDispatcher`
     /// and `docs/ARCHITECTURE.md` (L1-1).
@@ -317,6 +361,8 @@ struct ContentView: View {
     @State private var hostingWindow: NSWindow?
     @State var aiFloatingPanel: AgentFloatingPanel?
     @State var showDevToolsPanel = false
+    /// v0.9.15 ①-2：手动拼写检查请求。
+    @State private var spellCheckRequest: SpellCheckRequest?
 
     /// 主列（0.6.3）：原 body 的整列内容——垂直标签栏模式下作为 HSplitView
     /// 的右栏（见 body）。
@@ -522,6 +568,9 @@ struct ContentView: View {
         .sheet(isPresented: $whatsNew.isPresented) {
             WhatsNewSheet(sync: appState.syncStore)
         }
+        .sheet(item: $spellCheckRequest) { request in
+            SpellCheckPanel(request: request)
+        }
 
         .sheet(isPresented: $showRecentlyClosed) {
             RecentlyClosedPanel(
@@ -597,6 +646,10 @@ struct ContentView: View {
             // window, not in every open window at once.
             guard hostingWindow === NSApp.keyWindow else { return }
             commandDispatcher.handle(command)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .desireCheckSpelling)) { _ in
+            guard hostingWindow === NSApp.keyWindow else { return }
+            beginSpellCheck()
         }
         .onReceive(NotificationCenter.default.publisher(for: .desireCloseWindow)) { note in
             // 只关**该会话所在的窗口**（工具按会话点名；后台挂起窗口也能关）。
@@ -752,7 +805,9 @@ struct ContentView: View {
                   let count = note.userInfo?["count"] as? Int else { return }
             autoAdCleanToast = String(localized: "AI auto-blocked \(count) element(s) on \(host)")
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-                if autoAdCleanToast?.contains(host) == true { autoAdCleanToast = nil }
+                if let toast = autoAdCleanToast, toast.contains(host) {
+                    autoAdCleanToast = nil
+                }
             }
         }
         .overlay(alignment: .top) { dppEventToastOverlay }

@@ -23267,6 +23267,21 @@ func testPPTXImageCore() {
 }
 testPPTXImageCore()
 
+
+func testPSDLinkCore() {
+    var data = Data("SoLd".utf8)
+    data.append("/tmp/desire-smart.png".data(using: .utf16BigEndian)!)
+    guard let object = PSDLinkCore.parse(descriptor: data) else {
+        check("PSD 智能对象：解析", false); return
+    }
+    check("PSD 智能对象：linked", object.isLinked)
+    eq("PSD 智能对象：文件名", object.fileName, "desire-smart.png")
+    eq("PSD 智能对象：路径", object.path, "/tmp/desire-smart.png")
+    check("PSD 智能对象：普通块不误报",
+          PSDLinkCore.parse(descriptor: Data("luni".utf8)) == nil)
+}
+testPSDLinkCore()
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 testEventBudgetCore()

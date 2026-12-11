@@ -160,6 +160,9 @@ def main() -> int:
            and app.get("startURL") == f"{origin}/app/start"
            and app.get("manifestDisplay") == "standalone"
            and app.get("manifestScope") == f"{origin}/app/", installed)
+        ok("standalone 窗口隐藏 chrome", app.get("chromeMode") == "hidden"
+           and app.get("chromeVisible") is False, app)
+        ok("themeColor 前景可读", app.get("themeForeground") == "#FFFFFF", app)
 
         def icon_ready():
             rows = call("GET", "/webapps").get("apps") or []

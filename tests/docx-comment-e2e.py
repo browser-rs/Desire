@@ -121,6 +121,30 @@ def main() -> int:
                                      for c in listed.get("comments", [])),
            listed.get("comments"))
 
+        replied = call("POST", "/documents/docx/comment/reply", {
+            "path": str(file), "commentID": comment_id,
+            "author": "Desire Reply", "text": "Reply body",
+        })
+        ok("回复批注成功", replied.get("ok") is True, replied)
+        reply_id = replied.get("id")
+        after_reply = parts(file)
+        ok("commentsExtended 已创建",
+           "Reply body" in after_reply.get("word/comments.xml", "")
+           and "w15:paraIdParent" in after_reply.get("word/commentsExtended.xml", ""))
+        ok("commentsExtended rels/content-type",
+           "commentsExtended" in after_reply.get("word/_rels/document.xml.rels", "")
+           and "commentsExtended" in after_reply.get("[Content_Types].xml", ""))
+        threaded = call("GET", f"/documents/docx/revisions?path={urllib.parse.quote(str(file))}")
+        ok("revisions 读回线程 parentID",
+           any(str(c.get("parentID")) == str(comment_id) and c.get("text") == "Reply body"
+               for c in threaded.get("comments", [])), threaded.get("comments"))
+
+        if reply_id is not None:
+            removed_reply = call("POST", "/documents/docx/comment/delete",
+                                 {"path": str(file), "id": reply_id})
+            ok("删除回复", removed_reply.get("ok") is True and removed_reply.get("removed") is True,
+               removed_reply)
+
         deleted = call("POST", "/documents/docx/comment/delete",
                        {"path": str(file), "id": comment_id})
         ok("删除批注", deleted.get("ok") is True and deleted.get("removed") is True, deleted)

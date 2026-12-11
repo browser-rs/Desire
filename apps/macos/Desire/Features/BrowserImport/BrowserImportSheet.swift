@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// 浏览器数据导入（v0.8.0）：检测本机 Chrome/Edge/Brave/Arc/Safari 档案，
 /// 预览书签/历史计数，选择要导入的域，执行并显示报告。
@@ -18,6 +19,7 @@ struct BrowserImportSheet: View {
     @State private var includeHistory = true
     @State private var includeSettings = false
     @State private var errorText: String?
+    @State private var csvRequest: CSVImportSheet.Request?
 
     private var selectedProfile: BrowserImportProfile? {
         profiles.first { $0.id == selectedID }
@@ -62,6 +64,9 @@ struct BrowserImportSheet: View {
             profiles = BrowserImportService.detectedProfiles()
             if selectedID == nil { selectedID = profiles.first?.id }
         }
+        .sheet(item: $csvRequest) { request in
+            CSVImportSheet(request: request)
+        }
     }
 
     // MARK: - Profiles
@@ -73,6 +78,13 @@ struct BrowserImportSheet: View {
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
+                Menu(String(localized: "Import CSV…")) {
+                    Button(String(localized: "Addresses CSV…")) { chooseCSV(.addresses) }
+                    Button(String(localized: "Payment Cards CSV…")) { chooseCSV(.paymentCards) }
+                }
+                .menuStyle(.borderlessButton)
+                .font(.system(size: 11))
+                .fixedSize()
                 Button("Choose Folder…") { chooseFolder() }
                     .font(.system(size: 11))
                     .buttonStyle(.plain)
@@ -215,6 +227,19 @@ struct BrowserImportSheet: View {
             profiles.append(profile)
         }
         loadPreview(profile)
+    }
+
+    private func chooseCSV(_ kind: CSVImportSheet.Kind) {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = String(localized: "Choose")
+        if let type = UTType(filenameExtension: "csv") {
+            panel.allowedContentTypes = [type]
+        }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        csvRequest = CSVImportSheet.Request(kind: kind, url: url)
     }
 
     private func runImport(_ preview: BrowserImportPreview) {

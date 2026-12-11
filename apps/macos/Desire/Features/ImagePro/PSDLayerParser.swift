@@ -20,6 +20,8 @@ nonisolated enum PSDLayerParser {
         var isGroupStart = false
         var isGroupEnd = false
         var groupOpen = false
+        /// v0.9.15 ⑥-1：SoLd/SoLE 的最小元数据（不保证路径完整）。
+        var smartObject: PSDLinkCore.SmartObject? = nil
     }
 
     struct Result {
@@ -79,6 +81,7 @@ nonisolated enum PSDLayerParser {
         var isGroupEnd = false
         var groupOpen = false
         var pixels: [Int: [UInt8]] = [:]
+        var smartObject: PSDLinkCore.SmartObject? = nil
     }
 
     private static func parseLayerInfo(_ bytes: [UInt8], depth: Int,
@@ -169,6 +172,10 @@ nonisolated enum PSDLayerParser {
                         case 3: record.isGroupEnd = true
                         default: break
                         }
+                    }
+                } else if key == "SoLd" || key == "SoLE" {
+                    if let payload = r.take(Int(length)) {
+                        record.smartObject = PSDLinkCore.parse(descriptor: Data(payload))
                     }
                 }
                 // 块长度已含对齐（Photoshop/生成器都按 4 对齐），不再二次补齐。
@@ -274,7 +281,8 @@ nonisolated enum PSDLayerParser {
             }
             layers.append(Layer(name: name, rect: record.rect,
                                 opacity: record.opacity, blendKey: record.blendKey,
-                                visible: record.visible, bitmap: bitmap, mask: mask))
+                                visible: record.visible, bitmap: bitmap, mask: mask,
+                                smartObject: record.smartObject))
         }
         return layers
     }

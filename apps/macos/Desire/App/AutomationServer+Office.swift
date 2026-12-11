@@ -23,8 +23,50 @@ extension AutomationServer {
             return ["ok": true,
                     "title": document.title,
                     "slides": document.slides.count,
+                    "images": document.slides.reduce(0) { $0 + $1.images.count },
+                    "imageSlides": document.slides.filter { !$0.images.isEmpty }.map(\.index),
                     "markdown": String(markdown.prefix(40_000))]
         }
+    }
+
+    /// `POST /documents/presentation/reexport`：读入 PPTX → 保留图片 →
+    /// 写到新文件（E2E/自动化；不覆盖源）。
+    static func presentationReexport(_ body: [String: Any]) -> [String: Any] {
+        guard let source = Self.string(body, "path"), !source.isEmpty,
+              let output = Self.string(body, "output"), !output.isEmpty else {
+            return ["ok": false, "error": "path and output are required"]
+        }
+        let sourceURL = URL(fileURLWithPath: (source as NSString).expandingTildeInPath)
+        let outputURL = URL(fileURLWithPath: (output as NSString).expandingTildeInPath)
+        guard sourceURL.standardizedFileURL != outputURL.standardizedFileURL else {
+            return ["ok": false, "error": "output must differ from the source"]
+        }
+        guard !FileManager.default.fileExists(atPath: outputURL.path) else {
+            return ["ok": false, "error": "output already exists"]
+        }
+        guard case .success(let document) = PresentationReader.read(url: sourceURL) else {
+            return ["ok": false, "error": "could not read this .pptx"]
+        }
+        var deck = PresentationDeck.from(slides: document.slides, title: document.title)
+        for index in deck.slides.indices where index < document.slides.count {
+            guard let image = document.slides[index].images.first,
+                  let data = PresentationReader.mediaData(url: sourceURL,
+                                                          path: image.mediaPath) else { continue }
+            deck.slides[index].imageData = data
+            let lower = image.mediaPath.lowercased()
+            deck.slides[index].imageExtension =
+                lower.hasSuffix(".jpeg") || lower.hasSuffix(".jpg") ? "jpeg" : "png"
+            if let size = NSImage(data: data)?.size {
+                deck.slides[index].imageWidth = Int(size.width)
+                deck.slides[index].imageHeight = Int(size.height)
+            }
+        }
+        guard PresentationWriter.write(deck, to: outputURL) else {
+            return ["ok": false, "error": "could not write the presentation"]
+        }
+        return ["ok": true, "path": outputURL.path,
+                "slides": deck.slides.count,
+                "images": deck.slides.filter { $0.imageData != nil }.count]
     }
 
     static func docxParts(_ body: [String: Any]) -> [String: Any] {
@@ -129,7 +171,9 @@ extension AutomationServer {
                 "comments": comments.map {
                     ["id": $0.id, "author": $0.author, "date": $0.date,
                      "text": $0.text,
-                     "paragraph": $0.paragraphIndex.map { $0 as Any } ?? NSNull()]
+                     "paragraph": $0.paragraphIndex.map { $0 as Any } ?? NSNull(),
+                     "paraID": $0.paraID ?? "",
+                     "parentID": $0.parentID ?? ""]
                 }]
     }
 

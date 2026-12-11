@@ -837,6 +837,21 @@ final class ImageEditorDocument: ObservableObject {
                 masks[layer.id] = mask
                 layers[layers.count - 1].hasMask = true
             }
+            if let smart = item.smartObject {
+                let name = smart.fileName ?? item.name
+                if smart.isLinked, let path = smart.path,
+                   let linked = LayerSourceCore.link(
+                    url: URL(fileURLWithPath: path), fileName: name,
+                    pixelWidth: bitmap.width, pixelHeight: bitmap.height) {
+                    layers[layers.count - 1].source = linked
+                } else {
+                    layers[layers.count - 1].source = LayerSource(
+                        kind: smart.isLinked ? .missing : .embedded,
+                        fileName: name, pixelWidth: bitmap.width,
+                        pixelHeight: bitmap.height, sha256: "",
+                        linkedPath: smart.path)
+                }
+            }
         }
         if layers.isEmpty {
             let base = ImageEditorLayer(id: UUID(), name: "Layer 1")

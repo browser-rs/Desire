@@ -1,4 +1,4 @@
-## [v0.9.18] - 2026-12-12（待发版）
+## [v0.9.18] - 2026-12-12
 ### Added
 
 - **扩展后台事件唤醒队列（v0.9.18 ①-1）**：`ExtensionEventQueueCore` 提供 TTL 30s、每插件 50 条、单条 16KB 的有界 FIFO；`PluginBackgroundRuntime` 在宿主未就绪/重建窗口把 commands/contextMenus/alarms/storage 事件入队，监听重新注册后按序补投，500ms 兜底 flush；`/webext/pending-events` 只回计数，DEBUG `/webext/suspend-background` 可复现。

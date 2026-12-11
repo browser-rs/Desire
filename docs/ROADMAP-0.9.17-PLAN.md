@@ -146,6 +146,7 @@
 | T3 扩展生态 | nativeMessaging/options/WAR/内容脚本已做；无商店、MV3 仅 inline worker、无 commands | 顺延（① 候补：扩展 commands） |
 | T5 Web Push | WKWebView 无公开 push API | 平台 |
 | T6 Safe Browsing | 默认开 + 本地高置信规则；无恶意软件源 | 顺延（无许可源） |
+| T9 移动/跨平台 | 仅 iOS Remote；无 Win/Linux | 不做（定位） |
 | T10 语言 | ja 65 条未进闸门 | 顺延 |
 | T13 DoH | 代理层有；直连系统 DNS | 顺延 |
 | T14 指纹随机化 | 无 canvas/WebGL/audio 噪声 | 顺延（风险高） |
@@ -183,9 +184,10 @@
 
 已关闭：N1–N7、N9、N11–N14。
 
-**统计（v0.9.16 后）**：报告项已关闭 **28**；本版收口 **3**（T19/G4/G8 部分）；
-顺延 **9**；外部/平台/不做 **12**。收口后仍无“可在本版本内关闭”的外部项——
-passkey/公证/Web Push/DRM/连接器/SSO 都需要外部条件，不写成产品 bug。
+**统计（v0.9.16 后）**：报告项已关闭 **28**；本版覆盖 **5**（T19/G4/G8/G1/N15，
+其中 T19/G8/G1 为部分覆盖）；顺延 **11**；外部/平台/不做 **10**。收口后仍无
+“可在本版本内关闭”的外部项——passkey/公证/Web Push/DRM/连接器/SSO 都需要
+外部条件，不写成产品 bug。
 
 ---
 

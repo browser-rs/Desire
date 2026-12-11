@@ -237,6 +237,28 @@ struct GeneralSettingsSection: View {
                         )
                     )
                     SettingsRowDivider()
+                    SettingsRow(
+                        String(localized: "Background Jobs at Once"),
+                        subtitle: String(localized: "Resident and scheduled jobs that run while you are away. Extra jobs wait in a persisted queue and resume after a restart."),
+                        systemImage: "rectangle.stack"
+                    ) {
+                        Picker("", selection: Binding(
+                            get: { BackgroundAgentRunner.shared.maxConcurrent },
+                            set: { value in
+                                AppPrefs.defaults.set(
+                                    ResidentQueueCore.clampConcurrency(value),
+                                    forKey: "agent.background.maxConcurrent")
+                            })) {
+                            Text("1").tag(1)
+                            Text("2").tag(2)
+                            Text("3").tag(3)
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .frame(width: 110)
+                        .accessibilityLabel(Text("Background jobs at once"))
+                    }
+                    SettingsRowDivider()
                     SettingsToggleRow(
                         "Wake for Scheduled Tasks",
                         subtitle: wake.eligible

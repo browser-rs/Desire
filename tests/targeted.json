@@ -1630,6 +1630,17 @@
           ]
         }
       ]
+    },
+    "resident-queue": {
+      "what": "常驻等待队列落盘/重启接管/并发设置（SIGKILL）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/resident-queue-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

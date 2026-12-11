@@ -448,6 +448,8 @@ final class AutomationServer {
         ep("GET", "/resident/status", "Resident v2 state: specs, checkpoints, leases, pending approvals", example: "…/resident/status")
         ep("GET", "/resident/away-summary", "What ran while you were away: running/needs approval/completed/failed + dead letters; titles and tool digests only", example: "…/resident/away-summary")
         ep("POST", "/resident/handoff", "Mark running jobs interrupted and recompute the wake schedule (E2E/debug)", example: "-d '{}'")
+        ep("GET", "/resident/concurrency", "Background job concurrency (1–3, default 2)", example: "…/resident/concurrency")
+        ep("POST", "/resident/concurrency", "Set background job concurrency (clamped 1–3)", params: ["maxConcurrent:int"], example: #"-d '{"maxConcurrent":2}'"#)
         ep("GET", "/app/wake", "Scheduled wake state: enabled/eligible/nextFire/lastWakeAt/lastError/agentLoaded", example: "…/app/wake")
         ep("POST", "/app/wake", "Enable/disable the LaunchAgent that starts Desire hidden for due tasks", params: ["enabled:bool"], example: #"-d '{"enabled":true}'"#)
         ep("POST", "/app/wake/run-due", "E2E: run due scheduled tasks/page watches now through the wake path (no launchctl)", example: "-d '{}'")
@@ -5389,7 +5391,42 @@ case ("GET", "/state"):
             case ("POST", "/resident/handoff"):
                 ResidentJobCoordinator.shared.handoffAtQuit()
                 return try Self.json(ResidentJobCoordinator.shared.bridgeState())
+            case ("GET", "/resident/concurrency"):
+                return try Self.json([
+                    "ok": true,
+                    "maxConcurrent": BackgroundAgentRunner.shared.maxConcurrent,
+                ])
+            case ("POST", "/resident/concurrency"):
+                if let value = body["maxConcurrent"] as? Int {
+                    let clamped = ResidentQueueCore.clampConcurrency(value)
+                    AppPrefs.defaults.set(clamped, forKey: "agent.background.maxConcurrent")
+                }
+                return try Self.json([
+                    "ok": true,
+                    "maxConcurrent": BackgroundAgentRunner.shared.maxConcurrent,
+                ])
             #if DEBUG
+            case ("POST", "/resident/queue/simulate"):
+                guard let entries = body["entries"] as? [[String: Any]], !entries.isEmpty else {
+                    return try Self.json(["error": "entries:[{title,prompt,priority?}] required"])
+                }
+                var ids: [String] = []
+                for (index, entry) in entries.enumerated() {
+                    let id = ResidentQueueStore.shared.enqueue(
+                        title: (entry["title"] as? String) ?? "E2E queue \(index + 1)",
+                        prompt: (entry["prompt"] as? String) ?? "QUEUE-\(index + 1)",
+                        taskName: (entry["taskName"] as? String) ?? "E2E queue",
+                        origin: .background,
+                        priority: (entry["priority"] as? Int) ?? index,
+                        enqueuedAt: Date().addingTimeInterval(Double(index) * 0.001))
+                    ids.append(id.uuidString)
+                }
+                return try Self.json(["ok": true, "ids": ids,
+                                      "queue": ResidentQueueStore.shared.statusRows()])
+            case ("POST", "/resident/queue/clear"):
+                ResidentQueueStore.shared.clear()
+                return try Self.json(["ok": true,
+                                      "queue": ResidentQueueStore.shared.statusRows()])
             case ("POST", "/resident/simulate"):
                 let id = UUID()
                 var spec = ResidentJobSpec(id: id, kind: .agent, origin: .scheduled,

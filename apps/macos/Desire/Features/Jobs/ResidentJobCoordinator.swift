@@ -43,6 +43,7 @@ final class ResidentJobCoordinator: ObservableObject {
         resuming = true
         defer { resuming = false }
 
+        await adoptPersistedQueue()
         await drainEvents()
 
         let specs = ResidentJobStore.shared.specs
@@ -65,6 +66,31 @@ final class ResidentJobCoordinator: ObservableObject {
                     if !outcome.ok {
                         self?.lastResumeError = outcome.error
                     }
+                }
+            }
+            await group.waitForAll()
+        }
+    }
+
+    /// 接管上次退出时还在排队的回合（v0.9.17 ④-1）：按原优先级/入队时间重新交给
+    /// runner；runner 自己遵守并发上限并重新落盘等待项。先移除旧项再启动，避免
+    /// 二次 resume 重复执行。
+    private func adoptPersistedQueue() async {
+        guard BackgroundAgentRunner.shared.isEnabled else { return }
+        let entries = ResidentQueueStore.shared.ordered()
+        guard !entries.isEmpty else { return }
+        for entry in entries {
+            ResidentQueueStore.shared.remove(entry.id)
+        }
+        await withTaskGroup(of: Void.self) { group in
+            for entry in entries {
+                group.addTask { @MainActor [weak self] in
+                    let origin = ResidentJobSpec.Origin(rawValue: entry.originRaw) ?? .background
+                    _ = await BackgroundAgentRunner.shared.run(
+                        prompt: entry.prompt, taskName: entry.taskName,
+                        origin: origin, priority: entry.priority,
+                        enqueuedAt: entry.enqueuedAt)
+                    self?.lastResumeAt = Date()
                 }
             }
             await group.waitForAll()
@@ -212,6 +238,10 @@ final class ResidentJobCoordinator: ObservableObject {
             "lastResumeError": lastResumeError ?? "",
             "nextResume": ResidentJobStore.shared.nextResumeFire()?.timeIntervalSince1970 ?? NSNull(),
             "pendingApprovalJobIDs": BackgroundAgentRunner.shared.pendingApprovalJobIDs.map(\.uuidString),
+            "maxConcurrent": BackgroundAgentRunner.shared.maxConcurrent,
+            "running": BackgroundAgentRunner.shared.runningCount,
+            "queued": ResidentQueueStore.shared.entries.count,
+            "queue": ResidentQueueStore.shared.statusRows(),
         ]
     }
 }

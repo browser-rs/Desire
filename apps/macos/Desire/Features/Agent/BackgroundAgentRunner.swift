@@ -69,6 +69,9 @@ final class BackgroundAgentRunner: ObservableObject {
 
     private func refreshBusy() { isBusy = !runs.isEmpty }
 
+    /// 当前在跑作业数（v0.9.17 ④-1 桥/状态用）。
+    var runningCount: Int { runs.count }
+
     private var waiters: [CheckedContinuation<Void, Never>] = []
 
     /// 满槽时排队（v0.9.16 ④-1）：调用方 await 到有空位再继续。
@@ -115,7 +118,8 @@ final class BackgroundAgentRunner: ObservableObject {
     // MARK: - 运行
 
     func run(prompt: String, taskName: String,
-             origin: ResidentJobSpec.Origin = .scheduled) async -> Outcome {
+             origin: ResidentJobSpec.Origin = .scheduled,
+             priority: Int = 0, enqueuedAt: Date = Date()) async -> Outcome {
         let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             return Outcome(ok: false, error: "empty prompt", jobID: nil)
@@ -127,7 +131,15 @@ final class BackgroundAgentRunner: ObservableObject {
             return Outcome(ok: false, error: "app state not ready", jobID: nil)
         }
 
+        // 等待槽位的回合落盘（v0.9.17 ④-1）：拿到槽位即移除；运行中的作业由
+        // specs/checkpoints/租约恢复，不能留在队列里。
+        let queueID = ResidentQueueStore.shared.enqueue(
+            title: "Background: \(taskName)", prompt: trimmed,
+            taskName: taskName, origin: origin,
+            priority: priority, enqueuedAt: enqueuedAt)
+        defer { ResidentQueueStore.shared.remove(queueID) }
         await waitForSlot()
+        ResidentQueueStore.shared.remove(queueID)
         guard isEnabled else {
             return Outcome(ok: false, error: "background runner disabled", jobID: nil)
         }

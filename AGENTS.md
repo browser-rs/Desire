@@ -800,6 +800,47 @@ Features/Bookmarks/
   resident-queue video-subject xlsx-chart-write download-safety extension-commands
   webrtc-media docx-revisions`；页面撤销走 `page-edit-undo`；agent-eval 本版无新增。
 
+## v0.9.18 增补（2026-12-12）
+
+- **WebKit 下载的归属必须是进程级**：`WKDownloadDelegate`/`progress` 观察/完成回调
+  不能挂回标签页 Coordinator——切标签会拆视图、Coordinator 释放（delegate 是
+  weak），WebKit 仍写完文件，UI 永远停在最后进度（用户实测“文件已下好、UI 卡死”）。
+  现状：`WebKitDownloadRelay` 单例强持有 WKDownload 并统一收尾；回归
+  `bash tests/run-targeted.sh download-tab-switch`。
+- **Safe Browsing 官方域 + 国家后缀**：本地“官方域嵌在别家域”规则必须先用
+  PSL 的 `isPublicSuffix` 判断后缀——`google.com.hk`/`amazon.com.au` 放行，
+  `google.com.evil.cn` 仍拦。否则 Google 302 到 `.com.hk` 会被误判成钓鱼，
+  表现为“Google 打不开”。同形规则命中时品牌键优先于品牌域名集合（icloud
+  也含 apple.com，按域名遍历会把结果记成 icloud）。
+- **搜索引擎切换要立即生效、菜单要有 ✓**：引擎变化后已解析的建议列表必须
+  重建（地址栏 `onTextChange` + 新标签页 `.onChange(effectiveEngineName)`），
+  `NewTabPage.settings` 必须是 `@ObservedObject`。菜单项用 `Toggle`——`Button`
+  里的 HStack+SF Symbol 在 macOS 菜单中会被吞掉，看不到当前选中项。
+- **挂起进程退出不是崩溃**：`BrowserState.suspendedIntentionally` 在挂起/恢复
+  之间置位；挂起或空白页的 `webViewWebContentProcessDidTerminate` 不记
+  `BrowserDiagnostics`、不弹“已自动恢复”横幅。真实崩溃路径保持原自愈逻辑。
+- **roto/矢量路径的 Optional 解码纪律**：`ClipMaskCore.Mask.smoothPath` 这种新增
+  非 Optional 键必须手写 `init(from:)` 用 `decodeIfPresent` 兜默认；合成
+  Decodable 不会用属性默认值补缺键（旧工程会整份解不开）。路径点上限：Video 32、
+  Image 64；Image 路径坐标是图层位图的左上原点归一化。
+- **PSD 不写矢量蒙版**：`VectorMaskCore` 在 PSD 导出时拍平成灰度蒙版并与既有
+  栅格蒙版相乘，`PSDWriter.Result.flattenedVectorMasks` 进导出提示；不要宣称
+  vmsk/Photoshop 矢量蒙版往返。
+- **PPTX 替换既有图片只动 media/rels**：同扩展名原子覆盖原 media（copyItem 对
+  已存在目标会失败），异扩展名新增 media + 改 slide rels + Content-Types；
+  slide XML（xfrm/crop）逐字节保留。`PresentationImageInsert` 追加图片页前
+  必须先建 `ppt/media/`（纯文字 deck 解包后没有该目录）。
+- **HTML/MHTML 提取在 Rust `document` 工具**：`.html/.htm/.mhtml/.mht` 走
+  `html.rs` 容错标签扫描（跳过 script/style/nav/header/footer/aside/nosvg/
+  template），MHTML 复用邮件 MIME boundary/传输编码/charset。N15 契约为
+  `tests/process-contract.sh`（写入 → SIGKILL → 解码），已并入 `tests/run.sh`，
+  CI 可跑，但不冒充应用进程测试。
+- **v0.9.18 回归入口**：`bash tests/run-targeted.sh extension-event-queue
+  safe-browsing-homograph page-edit-undo pdf-form-create job-template-share
+  video-roto image-vector-mask pptx-image-replace download-tab-switch sidecar`；
+  `bash tests/run.sh`（6569 项 + 进程契约）；发版记录见
+  `docs/ROADMAP-0.9.18-PLAN.md`。
+
 ## 已知半成品 / 未支持完整的功能
 
 修功能前先查此清单，避免重复踩坑或误判"这是新 bug"：

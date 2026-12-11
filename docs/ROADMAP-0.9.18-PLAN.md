@@ -1,8 +1,8 @@
 # v0.9.18 规划稿（2026-12-11）—— 可逆的一步 · 写回的下一层
 
-> **状态**：**实现完成（2026-12-12，待发版）**。基线：v0.9.17 发版提交 `fbbfa151`
->（构建 **658**，云端 run `48792250424`；tag 由双架构全绿后创建）。开发分支
->`feat/v0.9.18`，最新实现提交 `4cea4f65`。版本号：0.9.18（0.9 段继续）。
+> **状态**：**已发版（2026-12-12）**。tag `v0.9.18` → `1f451990`（构建 **659**；
+> 云端 run `48853104901`，双架构零警告 + Rust gate + 发布全绿）。基线 v0.9.17
+> `fbbfa151`（构建 658）。开发分支 `feat/v0.9.18`（已合入 main）。
 > **主题**：① 扩展后台事件唤醒队列 + 本地同形域名规则；② 长会话关键事实保全；③ 页面编辑可逆 v2；
 > ④ 任务模板导入导出/分享；⑤ VideoPro 贝塞尔 rotoscoping 蒙版；⑥ ImagePro 矢量蒙版；
 > ⑦ PPTX 既有图片替换/主题色 + PDF 表单创建。可选轨 ⑫ Rust HTML/MHTML 提取器；
@@ -684,7 +684,7 @@ UI/命令 → 定向 E2E。
 
 ---
 
-## 实施记录（2026-12-12，待发版）
+## 实施记录（2026-12-12，已发版）
 
 - **范围**：①-1/①-2/②-1/③-1/④-1/⑤-1/⑥-1/⑦-1/⑦-2/⑫ 全部落地；可选轨 ⑩ DPP 无协议
   变更（现有 dpp-adapter-signing 保持），⑪ Website 待发版日清单。
@@ -698,8 +698,13 @@ UI/命令 → 定向 E2E。
   video-roto、image-vector-mask、pptx-image-replace、download-tab-switch、
   sidecar 46/46）；Debug clean build 零警告；Rust `cargo test -p
   desire-ext-extract` 23/23。
-- **未跑（按约定留到 `发`）**：190、agent-eval、Release clean、perf-probe、
-  release-smoke 与云端双架构。没有跑全量的原因见「定向测试」规范。
+- **发版门禁（2026-12-12）**：190 **191/191**（Reminders TCC 本轮未阻塞）；
+  agent-eval **190/190**；Release clean **零警告**；perf-probe **7/7**
+  （首窗 295ms）；release-smoke **48/48**；Rust fmt/clippy/test 全绿。
+- **云端**：run `48853104901` 全绿（arm64/x86_64 构建、Rust gate、tag+publish）。
+  tag `v0.9.18` → `1f451990`；资产 arm64 66,062,333B / x86_64 68,935,850B，
+  delta 6,746,485B / 7,673,509B；SHASUMS 四条全部校验通过；rollout 100%。
+- **未跑**：无（全量 190 已跑）。Chart/视觉像素类仍按既有定向 E2E 口径覆盖。
 
 ---
 

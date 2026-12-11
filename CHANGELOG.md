@@ -22,7 +22,7 @@
 
 ### Changed
 
-- **测试与文档（v0.9.18）**：新增 10 个定向区（extension-event-queue、safe-browsing-homograph、page-edit-undo、job-template-share、video-roto、image-vector-mask、pptx-image-replace、pdf-form-create、download-tab-switch、sidecar 扩展）；harness 增至 **6569 项**，`tests/process-contract.sh` 覆盖“写入 → SIGKILL → 解码”的 N15 契约；`tests/targeted.json` 150 个改动面。What's New 增加 0.9.18 五条（三语），clean Debug 零警告；发版闸门（190/agent-eval/Release/perf）待 `发` 后执行。
+- **测试与文档（v0.9.18）**：新增 10 个定向区（extension-event-queue、safe-browsing-homograph、page-edit-undo、job-template-share、video-roto、image-vector-mask、pptx-image-replace、pdf-form-create、download-tab-switch、sidecar 扩展）；harness 增至 **6569 项**，`tests/process-contract.sh` 覆盖“写入 → SIGKILL → 解码”的 N15 契约；`tests/targeted.json` 150 个改动面。What's New 增加 0.9.18 五条（三语），clean Debug 零警告；发版闸门 190 191/191、agent-eval 190/190、Release clean 零警告、perf 7/7、smoke 48/48 与云端双架构全绿。
 
 ## [v0.9.17] - 2026-12-11
 ### Added

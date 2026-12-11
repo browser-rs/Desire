@@ -1044,6 +1044,28 @@ def main():
                        check=True, capture_output=True)
     except Exception as exc:
         print("剪贴板设置失败（跳过该项断言）:", exc)
+
+    # 跨回合污点（v0.9.15）在 full access 下仍会为“上一回合读过页面”的敏感
+    # 动作弹一次确认——这是产品语义，套件按真实用户路径替它点 allow_once；
+    # 只认污点理由，其他审批不碰（MUSCLE4 的 deleteCalendarEvent 自己处理）。
+    taint_stop = threading.Event()
+    taint_approved = []
+
+    def resolve_taint_approvals():
+        while not taint_stop.is_set():
+            try:
+                ap = bridge("GET", "/approvals")
+                if ap.get("pending"):
+                    args = ap.get("arguments") or ""
+                    if "不可信内容" in args or "untrusted content" in args:
+                        bridge("POST", "/approvals/resolve",
+                               {"decision": "allow_once"})
+                        taint_approved.append(ap.get("tool"))
+            except Exception:
+                pass
+            taint_stop.wait(0.5)
+
+    threading.Thread(target=resolve_taint_approvals, daemon=True).start()
     try:
         # 独立前台标签装 fixture（/new-tab 用 activeTabManager；新标签即被选中）。
         bridge("POST", "/new-tab", {"url": f"http://127.0.0.1:{API_PORT}/fixture"})
@@ -2387,6 +2409,9 @@ def main():
                 sys.exit(1)
         print("\nexecution E2E ALL PASS（%d 项）" % len(checks))
     finally:
+        taint_stop.set()
+        if taint_approved:
+            print("跨回合污点审批已按用户路径放行:", len(taint_approved), "次")
         # 朗读兜底：万一 MUSCLE16 中途失败也别让机器一直念。
         try:
             bridge("POST", "/speech/stop", {})

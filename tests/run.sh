@@ -275,6 +275,8 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/ModelPriceTable.swift
   apps/macos/Desire/Features/Agent/AgentUsage.swift
   apps/macos/Desire/Features/Agent/CostPreflightCore.swift
+  apps/macos/Desire/Features/Agent/ModelPriceCatalogCore.swift
+  apps/macos/Desire/Features/Agent/AdHocCostForecastCore.swift
   apps/macos/Desire/Features/Agent/TaskCostForecastCore.swift
   apps/macos/Desire/Features/Agent/PageProtocol/DPPUpdateScheduleCore.swift
   apps/macos/Desire/Features/Agent/UsageStats.swift

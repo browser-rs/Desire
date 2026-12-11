@@ -4284,6 +4284,40 @@ func testPDFOCRCore() {
 }
 testPDFOCRCore()
 
+func testModelPriceCatalogCore() {
+    let dated = ModelPriceCatalogCore.lookup(
+        model: "openai/gpt-4o-2024-08-06", custom: [:])
+    eq("价目：日期后缀匹配", dated?.matchedID, "gpt-4o")
+    eq("价目：来源内置", dated?.source, .builtIn)
+    let custom = ["gpt-4o-2024-08-06": ModelPrice(inputPerMTok: 1, outputPerMTok: 2)]
+    let overridden = ModelPriceCatalogCore.lookup(
+        model: "gpt-4o-2024-08-06", custom: custom)
+    eq("价目：自定义优先", overridden?.source, .custom)
+    eq("价目：自定义价格", overridden?.price.inputPerMTok, 1)
+    check("价目：未知模型不猜",
+          ModelPriceCatalogCore.lookup(model: "o3-mini", custom: [:]) == nil)
+    check("价目：前缀/日期归一",
+          ModelPriceCatalogCore.normalize("anthropic/claude-3-5-sonnet-20241022")
+          == "claude-3-5-sonnet")
+
+    let price = ModelPrice(inputPerMTok: 2, outputPerMTok: 8)
+    let forecast = AdHocCostForecastCore.forecast(
+        promptChars: 4000, historyChars: 20000, toolSchemaChars: 10000,
+        calibrationRatio: 2.5, price: price, expectedSteps: 4)
+    check("预演：区间有效",
+          forecast != nil
+          && forecast!.promptTokensLow <= forecast!.promptTokensHigh
+          && forecast!.completionTokensLow <= forecast!.completionTokensHigh)
+    check("预演：有价目给美元区间",
+          (forecast?.usdLow ?? 0) > 0 && (forecast?.usdHigh ?? 0) >= (forecast?.usdLow ?? 0))
+    let tokenOnly = AdHocCostForecastCore.forecast(
+        promptChars: 4000, historyChars: 0, toolSchemaChars: 0,
+        calibrationRatio: 2.5, price: nil, expectedSteps: 2)
+    check("预演：无价目只给 token",
+          tokenOnly?.usdLow == nil && (tokenOnly?.promptTokensLow ?? 0) > 0)
+}
+testModelPriceCatalogCore()
+
 testComposeEmailCore()
 
 testNowPlayingCore()

@@ -71,6 +71,8 @@ nonisolated enum TimelineCore {
         var isFlippedV: Bool { flipV ?? false }
         /// 裁切（源画面比例）；nil/全零 = 不裁。
         var crop: CropEdges? = nil
+        /// 形状/主体蒙版（v0.9.16 ⑤-1）；nil = 无蒙版（旧工程缺键安全）。
+        var mask: ClipMaskCore.Mask? = nil
         /// 混合模式（叠在下方内容/画布底色上）；nil/normal = 普通叠加（source-over）。
         var blend: BlendMode? = nil
         /// 图片片段（v0.8.90）：sourceURL 指向静态图（PNG/JPEG/HEIC），按 duration

@@ -51,6 +51,8 @@ final class GradedCompositionInstruction: NSObject, AVVideoCompositionInstructio
         var chromaCube: Data? = nil
         /// 混合模式（normal = source-over）。
         var blend: TimelineCore.BlendMode = .normal
+        /// 形状/主体蒙版（v0.9.16 ⑤-1）；nil = 无蒙版。
+        var mask: ClipMaskCore.Mask? = nil
     }
 
     let timeRange: CMTimeRange
@@ -159,6 +161,9 @@ final class GradedVideoCompositor: NSObject, AVVideoCompositing {
                     image = image.cropped(to: ciRect)
                         .transformed(by: CGAffineTransform(translationX: -ciRect.minX, y: -ciRect.minY))
                 }
+                if let mask = layer.mask, mask.isActive {
+                    image = Self.masked(image, mask: mask, time: request.compositionTime.seconds)
+                }
                 if let cube = layer.chromaCube {
                     // 色键在调色之前（按原始像素判定），裁切之后（坐标已归零）。
                     let key = CIFilter.colorCube()
@@ -201,6 +206,44 @@ final class GradedVideoCompositor: NSObject, AVVideoCompositing {
                                 colorSpace: CGColorSpace(name: CGColorSpace.itur_709))
             request.finish(withComposedVideoFrame: output)
         }
+    }
+
+    /// 形状蒙版：白=保留、黑=透明；feather 用高斯模糊，invert 取反。
+    nonisolated private static func masked(_ image: CIImage,
+                                           mask: ClipMaskCore.Mask,
+                                           time: Double) -> CIImage {
+        let state = ClipMaskCore.at(mask, time: time)
+        guard state.isActive, image.extent.width > 0, image.extent.height > 0 else {
+            return image
+        }
+        let extent = image.extent
+        let rect = CGRect(
+            x: extent.minX + state.rect.minX * extent.width,
+            y: extent.minY + state.rect.minY * extent.height,
+            width: state.rect.width * extent.width,
+            height: state.rect.height * extent.height)
+        var maskImage = CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: 1))
+            .cropped(to: extent)
+        let white = CIImage(color: CIColor(red: 1, green: 1, blue: 1, alpha: 1))
+            .cropped(to: rect)
+        maskImage = white.composited(over: maskImage)
+        if state.feather > 0.1 {
+            let blur = CIFilter.gaussianBlur()
+            blur.inputImage = maskImage
+            blur.radius = Float(state.feather)
+            maskImage = blur.outputImage?.cropped(to: extent) ?? maskImage
+        }
+        if state.invert {
+            let invert = CIFilter.colorInvert()
+            invert.inputImage = maskImage
+            maskImage = invert.outputImage?.cropped(to: extent) ?? maskImage
+        }
+        let blend = CIFilter.blendWithMask()
+        blend.inputImage = image
+        blend.backgroundImage = CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: 0))
+            .cropped(to: extent)
+        blend.maskImage = maskImage
+        return blend.outputImage?.cropped(to: extent) ?? image
     }
 
     /// 把 `image`（上层）按 `mode` 混到 `background`（已合成内容）上。

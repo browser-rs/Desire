@@ -2167,7 +2167,8 @@ final class VideoEditorStore: ObservableObject {
             cropRect: cropRect.map { GradedCropRect(x: $0.minX, y: $0.minY,
                                                      width: $0.width, height: $0.height) },
             chromaCube: chromaCube,
-            blend: clip.blend ?? .normal)
+            blend: clip.blend ?? .normal,
+            mask: clip.mask)
     }
 
     /// 裁切矩形（源像素、AVF 坐标：左上原点）；不裁 → nil。

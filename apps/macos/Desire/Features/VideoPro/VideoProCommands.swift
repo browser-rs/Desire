@@ -127,6 +127,56 @@ enum VideoProCommands {
             case "setclip":
                 guard let id = Self.uuid(body["id"]) else { return ["error": "setclip needs id"] }
                 return try setClip(id, body, store: store)
+            case "mask":
+                guard let id = Self.uuid(body["id"]) else { return ["error": "mask needs id"] }
+                guard let (trackID, _) = clipPair(in: store.project, id: id) else {
+                    return ["error": "clip not found"]
+                }
+                let op = (body["op"] as? String ?? "set").lowercased()
+                var project = store.project
+                guard let trackIndex = project.tracks.firstIndex(where: { $0.id == trackID }),
+                      let index = project.tracks[trackIndex].clips.firstIndex(where: {
+                          $0.id == id
+                      }) else {
+                    return ["error": "track or clip not found"]
+                }
+                if op == "clear" {
+                    project.tracks[trackIndex].clips[index].mask = nil
+                    store.commit(project)
+                    return ["ok": true, "mask": NSNull()]
+                }
+                var mask = ClipMaskCore.Mask()
+                if let shape = body["shape"] as? String,
+                   let parsed = ClipMaskCore.Shape(rawValue: shape.lowercased()) {
+                    mask.shape = parsed
+                }
+                if let raw = body["rect"] as? [String: Any] {
+                    let x = (raw["x"] as? NSNumber)?.doubleValue ?? 0
+                    let y = (raw["y"] as? NSNumber)?.doubleValue ?? 0
+                    let w = (raw["width"] as? NSNumber)?.doubleValue ?? 0
+                    let h = (raw["height"] as? NSNumber)?.doubleValue ?? 0
+                    mask.rect = CGRect(x: x, y: y, width: w, height: h)
+                }
+                if let feather = (body["feather"] as? NSNumber)?.doubleValue {
+                    mask.feather = feather
+                }
+                if let invert = body["invert"] as? Bool { mask.invert = invert }
+                if let opacity = (body["opacity"] as? NSNumber)?.doubleValue {
+                    mask.opacity = opacity
+                }
+                if let subject = body["subject"] as? Bool { mask.subject = subject }
+                guard let sanitized = ClipMaskCore.sanitized(mask) else {
+                    return ["error": "mask rect has zero area"]
+                }
+                project.tracks[trackIndex].clips[index].mask = sanitized
+                store.commit(project)
+                return ["ok": true, "mask": [
+                    "shape": sanitized.shape.rawValue,
+                    "rect": ["x": sanitized.rect.minX, "y": sanitized.rect.minY,
+                             "width": sanitized.rect.width, "height": sanitized.rect.height],
+                    "feather": sanitized.feather, "invert": sanitized.invert,
+                    "opacity": sanitized.opacity, "subject": sanitized.subject,
+                ]]
             case "envelope":
                 guard let id = Self.uuid(body["id"]) else { return ["error": "envelope needs id"] }
                 let rawPoints = (body["points"] as? [[String: Any]]) ?? []
@@ -409,6 +459,16 @@ enum VideoProCommands {
         return nil
     }
 
+    private static func maskDict(_ mask: ClipMaskCore.Mask?) -> Any {
+        guard let mask else { return NSNull() }
+        return ["shape": mask.shape.rawValue,
+                "rect": ["x": mask.rect.minX, "y": mask.rect.minY,
+                         "width": mask.rect.width, "height": mask.rect.height],
+                "feather": mask.feather, "invert": mask.invert,
+                "opacity": mask.opacity, "subject": mask.subject,
+                "keyframes": mask.keyframes.count]
+    }
+
     private static func state(_ store: VideoEditorStore) -> [String: Any] {
         let project = store.project
         let tracks: [[String: Any]] = project.tracks.map { track in
@@ -429,6 +489,7 @@ enum VideoProCommands {
                  "keyframes": keyframeDicts(clip),
                  "color": colorDict(clip.colorGrade),
                  "chroma": chromaDict(clip.chromaKey),
+                 "mask": maskDict(clip.mask),
                  "title": titleStyleDict(clip.titleStyle),
                  "normalizeDBFS": clip.normalizeDBFS ?? NSNull(),
                  "loudnessTarget": clip.loudnessTarget ?? NSNull(),

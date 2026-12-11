@@ -19,6 +19,8 @@ struct PresentationViewerView: View {
     @State private var exporting = false
     /// 幻灯片文字编辑（v0.9.5 件 7-1）：只对 .pptx 开放。
     @State private var showTextEditor = false
+    /// 主题色板（v0.9.18 ⑦-1）：dk1/lt1/accent1-6。
+    @State private var themeColors: [PPTXImageReplaceCore.ThemeColor] = []
 
     var body: some View {
         VStack(spacing: 0) {
@@ -78,6 +80,18 @@ struct PresentationViewerView: View {
                 .truncationMode(.middle)
                 .foregroundStyle(.secondary)
             Spacer(minLength: 8)
+            if !themeColors.isEmpty {
+                HStack(spacing: 3) {
+                    ForEach(themeColors, id: \.name) { color in
+                        Circle()
+                            .fill(Self.color(hex: color.hex))
+                            .frame(width: 12, height: 12)
+                            .overlay(Circle().strokeBorder(.primary.opacity(0.18)))
+                            .help("\(color.name) #\(color.hex)")
+                    }
+                }
+                .accessibilityLabel(String(localized: "Theme colors"))
+            }
             Toggle(String(localized: "Show Notes"), isOn: $includeNotes)
                 .toggleStyle(.checkbox)
                 .controlSize(.small)
@@ -202,10 +216,21 @@ struct PresentationViewerView: View {
             switch result {
             case .success(let doc):
                 document = doc
+                themeColors = PresentationImageReplacer.theme(of: url)
             case .failure(let error):
                 loadError = error.message
             }
         }
+    }
+
+    private static func color(hex: String) -> Color {
+        let clean = hex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+        guard clean.count == 6, let value = UInt32(clean, radix: 16) else {
+            return .secondary
+        }
+        return Color(red: Double((value >> 16) & 0xFF) / 255,
+                     green: Double((value >> 8) & 0xFF) / 255,
+                     blue: Double(value & 0xFF) / 255)
     }
 
     private func markdown() -> String {

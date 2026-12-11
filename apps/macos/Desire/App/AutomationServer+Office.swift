@@ -80,6 +80,48 @@ extension AutomationServer {
         }
     }
 
+    /// `POST /documents/presentation/replace-image`：替换既有 slide 的一张
+    /// 图片，保留 `<p:pic>` 的 xfrm/crop；输出新文件（v0.9.18 ⑦-1）。
+    static func presentationReplaceImage(_ body: [String: Any]) -> [String: Any] {
+        guard let path = Self.string(body, "path"), !path.isEmpty,
+              let imagePath = Self.string(body, "imagePath"), !imagePath.isEmpty,
+              let output = Self.string(body, "output"), !output.isEmpty else {
+            return ["ok": false, "error": "path, imagePath and output are required"]
+        }
+        let sourceURL = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+        let imageURL = URL(fileURLWithPath: (imagePath as NSString).expandingTildeInPath)
+        let outputURL = URL(fileURLWithPath: (output as NSString).expandingTildeInPath)
+        let slide = Int((body["slide"] as? NSNumber)?.intValue ?? 1)
+        let picture = Int((body["picture"] as? NSNumber)?.intValue ?? 0)
+        do {
+            let result = try PresentationImageReplacer.replace(
+                from: sourceURL, image: imageURL, slideIndex: slide,
+                pictureIndex: picture, pictureName: Self.string(body, "name"),
+                to: outputURL)
+            return ["ok": true, "path": outputURL.path,
+                    "slide": result.slideIndex, "picture": result.pictureIndex,
+                    "mediaPath": result.mediaPath,
+                    "overwroteMedia": result.overwroteMedia,
+                    "slidePath": result.slidePath]
+        } catch {
+            return ["ok": false, "error": error.localizedDescription]
+        }
+    }
+
+    /// `GET /documents/presentation/theme?path=`：clrScheme 色板（不联网）。
+    static func presentationTheme(_ body: [String: Any]) -> [String: Any] {
+        guard let path = Self.string(body, "path"), !path.isEmpty else {
+            return ["ok": false, "error": "path required"]
+        }
+        let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return ["ok": false, "error": "file not found"]
+        }
+        let colors = PresentationImageReplacer.theme(of: url)
+        return ["ok": true, "path": url.path,
+                "colors": colors.map { ["name": $0.name, "hex": $0.hex] }]
+    }
+
     static func docxParts(_ body: [String: Any]) -> [String: Any] {
         guard let path = Self.string(body, "path"), !path.isEmpty else {
             return ["ok": false, "error": "path required"]

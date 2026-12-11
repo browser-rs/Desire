@@ -24683,6 +24683,72 @@ func testPPTXImageCore() {
 }
 testPPTXImageCore()
 
+func testPPTXImageReplaceCore() {
+    let rels = """
+    <Relationships><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image1.png"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image2.png"/></Relationships>
+    """
+    let slide = """
+    <p:sld xmlns:p="p" xmlns:a="a" xmlns:r="r"><p:cSld><p:spTree><p:pic><p:nvPicPr><p:cNvPr id="2" name="Logo" descr="Brand"/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/></p:blipFill></p:pic><p:pic><p:nvPicPr><p:cNvPr id="3" name="Photo" descr="Hero"/></p:nvPicPr><p:blipFill><a:blip r:embed="rId3"/></p:blipFill></p:pic></p:spTree></p:cSld></p:sld>
+    """
+    let same = PPTXImageReplaceCore.plan(
+        slideIndex: 2, pictureIndex: 0, pictureName: nil, imageExtension: "png",
+        slideXML: slide, relsXML: rels, existingPaths: ["ppt/media/image1.png"])
+    eq("PPTX 替换：同扩展名覆盖原 media", same?.overwrite, true)
+    eq("PPTX 替换：同扩展名 media 路径", same?.newMediaPath, "ppt/media/image1.png")
+    eq("PPTX 替换：关系 id", same?.relationshipID, "rId2")
+    eq("PPTX 替换：slide 路径", same?.slidePath, "ppt/slides/slide2.xml")
+    let different = PPTXImageReplaceCore.plan(
+        slideIndex: 1, pictureIndex: 1, pictureName: nil, imageExtension: "jpg",
+        slideXML: slide, relsXML: rels,
+        existingPaths: ["ppt/media/image1.png", "ppt/media/image1.jpeg",
+                        "ppt/media/image2.png"])
+    eq("PPTX 替换：异扩展名新增 media", different?.newMediaPath, "ppt/media/image2.jpeg")
+    eq("PPTX 替换：异扩展名不覆盖", different?.overwrite, false)
+    eq("PPTX 替换：jpg 归一为 jpeg", different?.newExtension, "jpeg")
+    let named = PPTXImageReplaceCore.plan(
+        slideIndex: 1, pictureIndex: 0, pictureName: "Photo", imageExtension: "png",
+        slideXML: slide, relsXML: rels, existingPaths: [])
+    eq("PPTX 替换：按名称选图", named?.relationshipID, "rId3")
+    eq("PPTX 替换：无匹配图片返回 nil",
+       PPTXImageReplaceCore.plan(
+           slideIndex: 1, pictureIndex: 9, pictureName: nil, imageExtension: "png",
+           slideXML: slide, relsXML: rels, existingPaths: []), nil)
+    eq("PPTX 替换：非法 slide 返回 nil",
+       PPTXImageReplaceCore.plan(
+           slideIndex: 0, pictureIndex: 0, pictureName: nil, imageExtension: "png",
+           slideXML: slide, relsXML: rels, existingPaths: []), nil)
+    eq("PPTX 替换：不支持的图片扩展名返回 nil",
+       PPTXImageReplaceCore.plan(
+           slideIndex: 1, pictureIndex: 0, pictureName: nil, imageExtension: "gif",
+           slideXML: slide, relsXML: rels, existingPaths: []), nil)
+
+    let newRels = PPTXImageReplaceCore.replacingTarget(
+        rels, relationshipID: "rId3", mediaPath: "ppt/media/image9.jpeg")
+    check("PPTX 替换：只改目标 Target",
+          newRels.contains("Id=\"rId3\"") && newRels.contains("../media/image9.jpeg")
+          && newRels.contains("../media/image1.png") && !newRels.contains("../media/image2.png"))
+
+    let types = """
+    <Types><Default Extension="xml" ContentType="application/xml"/></Types>
+    """
+    let added = PPTXImageReplaceCore.addingMediaContentType(types, extension: "jpeg")
+    check("PPTX 替换：补 jpeg Content-Type",
+          added.contains("Extension=\"jpeg\"") && added.contains("image/jpeg"))
+    eq("PPTX 替换：Content-Type 幂等",
+       PPTXImageReplaceCore.addingMediaContentType(added, extension: "jpeg"), added)
+
+    let theme = """
+    <a:theme xmlns:a="a"><a:themeElements><a:clrScheme name="Office"><a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1><a:lt1><a:sysClr val="window" lastClr="FFFFFF"/></a:lt1><a:accent1><a:srgbClr val="4472C4"/></a:accent1><a:accent2><a:srgbClr val="ED7D31"/></a:accent2><a:hlink><a:srgbClr val="0563C1"/></a:hlink></a:clrScheme></a:themeElements></a:theme>
+    """
+    let colors = PPTXImageReplaceCore.themeColors(themeXML: theme)
+    eq("PPTX 主题：解析颜色数", colors.count, 5)
+    eq("PPTX 主题：dk1 用 lastClr", colors.first?.hex, "000000")
+    eq("PPTX 主题：accent1", colors.first { $0.name == "accent1" }?.hex, "4472C4")
+    eq("PPTX 主题：hlink", colors.first { $0.name == "hlink" }?.hex, "0563C1")
+    eq("PPTX 主题：空 XML", PPTXImageReplaceCore.themeColors(themeXML: "").count, 0)
+}
+testPPTXImageReplaceCore()
+
 
 func testPSDLinkCore() {
     var data = Data("SoLd".utf8)

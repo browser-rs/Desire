@@ -109,7 +109,12 @@ nonisolated enum PresentationImageInsert {
         try write(newSlideXML, to: work.appendingPathComponent(slidePath))
         let relsPath = "ppt/slides/_rels/slide\(slideNumber).xml.rels"
         try write(newRelsXML, to: work.appendingPathComponent(relsPath))
-        try fm.copyItem(at: image, to: work.appendingPathComponent(mediaPath))
+        // 没有既有图片的 deck 解包后不存在 ppt/media/——先建目录再复制
+        //（否则 copyItem 直接失败：v0.9.18 E2E 用纯文字 deck 抓到）。
+        let mediaURL = work.appendingPathComponent(mediaPath)
+        try fm.createDirectory(at: mediaURL.deletingLastPathComponent(),
+                               withIntermediateDirectories: true)
+        try fm.copyItem(at: image, to: mediaURL)
         try write(updatedPresentation, to: presentationURL)
         try write(updatedRels, to: presentationRelsURL)
         try write(updatedTypes, to: contentTypesURL)

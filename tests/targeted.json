@@ -1789,6 +1789,18 @@
           "timeout": 180
         }
       ]
+    },
+    "pptx-image-replace": {
+      "what": "PPTX 既有图片替换 + 主题色（同/异扩展名、slide XML 不变、源不变、rels/content-types、坏输入；纯逻辑在 tests/run.sh）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/pptx-image-replace-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
     }
   }
 }

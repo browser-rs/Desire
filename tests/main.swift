@@ -21574,13 +21574,17 @@ do {
 
     // 本地高置信规则（v0.9.14）：品牌 + 动作标签 / 官方域名嵌进别家注册域。
     func localBrand(_ host: String) -> String? {
-        SafeBrowsingLocalRules.matchedBrand(
-            host: host, registeredDomain: resolver.registeredDomain(of: host))
+        SafeBrowsingLocalRules.matchedRule(
+            host: host, registeredDomain: resolver.registeredDomain(of: host),
+            resolver: resolver)?.brand
     }
     eq("本地规则：品牌+验证标签", localBrand("appleid-verify.com"), "apple")
     eq("本地规则：品牌+登录标签", localBrand("paypal-secure-login.com"), "paypal")
     eq("本地规则：官方域名嵌在别家域名里", localBrand("paypal.com.security-check.cn"), "paypal")
     eq("本地规则：官方域子域放行", localBrand("accounts.google.com"), nil)
+    eq("本地规则：官方域 + 国家公共后缀放行", localBrand("google.com.hk"), nil)
+    eq("本地规则：官方域 + 双段公共后缀放行", localBrand("amazon.com.au"), nil)
+    eq("本地规则：公共后缀后仍有注册标签才拦", localBrand("google.com.evil.cn"), "google")
     eq("本地规则：官方域本身放行", localBrand("www.microsoft.com"), nil)
     eq("本地规则：只是含品牌词 → 放行", localBrand("myapple.com"), nil)
     eq("本地规则：品牌是别站子域 → 放行", localBrand("apple.stackexchange.com"), nil)

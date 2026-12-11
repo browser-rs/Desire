@@ -210,7 +210,8 @@ final class SafeBrowsingStore: ObservableObject {
         if let domain = resolved, whitelist.allows(domain, now: now) { return .allow }
         // 本地规则不依赖名单新鲜度：默认开、无 key 也能拦明显仿冒。
         // IDN 同形（①-2）不要求 PSL 解析成功——punycode 主机也必须能命中。
-        if let hit = SafeBrowsingLocalRules.matchedRule(host: host, registeredDomain: resolved) {
+        if let hit = SafeBrowsingLocalRules.matchedRule(host: host, registeredDomain: resolved,
+                                               resolver: resolver) {
             return .warn(PhishingWarning(
                 url: url, domain: resolved ?? host,
                 source: SafeBrowsingLocalRules.sourceName,

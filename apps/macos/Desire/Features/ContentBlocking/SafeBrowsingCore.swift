@@ -76,6 +76,22 @@ nonisolated struct RegisteredDomainResolver: Sendable {
         return labels[(suffixStart - 1)...].joined(separator: ".")
     }
 
+    /// 某个后缀本身是否是公共后缀（`com`、`hk`、`co.uk`、`github.io`…）。
+    /// 用于区分 "google.com.hk"（官方域 + 国家/地区公共后缀）与
+    /// "paypal.com.evil.cn"（官方域嵌在别家注册域里）。
+    func isPublicSuffix(_ rawSuffix: String) -> Bool {
+        var suffix = rawSuffix.lowercased()
+        while suffix.hasSuffix(".") { suffix.removeLast() }
+        guard !suffix.isEmpty else { return false }
+        if exceptions.contains(suffix) { return false }   // 例外 = 可注册，不是后缀
+        if rules.contains(suffix) { return true }
+        if let dot = suffix.firstIndex(of: ".") {
+            let parent = String(suffix[suffix.index(after: dot)...])
+            if rules.contains("*." + parent) { return true }
+        }
+        return false
+    }
+
     /// 一条 PSL 规则转成 punycode 形态；转不了的（非域名文本）原样返回，等于匹配不上。
     private static func asciiRule(_ line: String) -> String {
         guard line.unicodeScalars.contains(where: { $0.value > 127 }) else { return line }
@@ -270,7 +286,8 @@ nonisolated enum SafeBrowsingLocalRules {
         matchedRule(host: rawHost, registeredDomain: registeredDomain)?.brand
     }
 
-    static func matchedRule(host rawHost: String, registeredDomain: String?) -> LocalRuleMatch? {
+    static func matchedRule(host rawHost: String, registeredDomain: String?,
+                            resolver: RegisteredDomainResolver? = nil) -> LocalRuleMatch? {
         var host = rawHost.lowercased()
         while host.hasSuffix(".") { host.removeLast() }
         guard !host.isEmpty, !host.contains(":") else { return nil }
@@ -295,6 +312,12 @@ nonisolated enum SafeBrowsingLocalRules {
                 for start in 0...(labels.count - parts.count) {
                     guard Array(labels[start..<(start + parts.count)]) == parts else { continue }
                     if start + parts.count < labels.count {
+                        // 官方域后面只剩公共后缀（google.com.hk / amazon.com.au）=
+                        // 品牌自己的国家/地区域，放行；后面还有可注册标签才是
+                        // "官方域嵌在别家注册域里"（paypal.com.evil.cn）。
+                        let suffix = labels[(start + parts.count)...]
+                            .joined(separator: ".")
+                        if resolver?.isPublicSuffix(suffix) == true { continue }
                         return LocalRuleMatch(brand: brand, isHomograph: false)
                     }
                 }

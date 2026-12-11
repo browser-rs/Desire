@@ -209,6 +209,7 @@ SOURCES=(
   apps/macos/Desire/Features/UserScripts/PluginPackageCore.swift
   apps/macos/Desire/Features/UserScripts/ExtensionManifestCore.swift
   apps/macos/Desire/Features/UserScripts/SafariExtensionCore.swift
+  apps/macos/Desire/Features/UserScripts/PluginContentScriptCore.swift
   apps/macos/Desire/Features/UserScripts/PluginCatalog.swift
   apps/macos/Desire/Features/UserScripts/PluginCatalogEntry.swift
   apps/macos/Desire/Features/PrivacyMode/CookiePolicyCore.swift

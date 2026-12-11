@@ -4156,6 +4156,53 @@ func testExtensionManifestCore() {
 }
 testExtensionManifestCore()
 
+func testPluginContentScriptCore() {
+    let mainOnly = ExtensionManifestCore.ContentScript(
+        matches: ["https://*.example.com/*"], excludeMatches: [],
+        runAt: .documentStart, allFrames: false,
+        js: ["main.js"], css: [])
+    let allFrames = ExtensionManifestCore.ContentScript(
+        matches: ["https://*.example.com/*"], excludeMatches: [],
+        runAt: .documentStart, allFrames: true,
+        js: ["frame.js"], css: [])
+    let idle = ExtensionManifestCore.ContentScript(
+        matches: ["<all_urls>"], excludeMatches: ["https://private.test/*"],
+        runAt: .documentIdle, allFrames: false,
+        js: ["idle.js"], css: [])
+    let scripts = [mainOnly, allFrames, idle]
+    let mainPlan = PluginContentScriptCore.plan(
+        scripts, url: "https://a.example.com/x", isMainFrame: true,
+        phase: .documentStart)
+    eq("内容脚本：主框架 start 计划数", mainPlan.count, 2)
+    let framePlan = PluginContentScriptCore.plan(
+        scripts, url: "https://a.example.com/x", isMainFrame: false,
+        phase: .documentStart)
+    eq("内容脚本：iframe 只取 all_frames", framePlan.count, 1)
+    eq("内容脚本：iframe 块名", framePlan.first?.js, ["frame.js"])
+    let idlePlan = PluginContentScriptCore.plan(
+        scripts, url: "https://private.test/x", isMainFrame: true,
+        phase: .documentIdle)
+    eq("内容脚本：exclude 生效", idlePlan.count, 0)
+
+    let legacy = PluginContentScriptCore.legacy(
+        urlPatterns: ["*"], excludePatterns: [], runAt: .documentStart,
+        js: "console.log(1)", css: "body{color:red}")
+    check("内容脚本：旧包迁移保留源码",
+          legacy?.js == "console.log(1)" && legacy?.css == "body{color:red}"
+          && legacy?.script.runAt == .documentStart)
+    let dispatcher = PluginContentScriptCore.dispatcherJS(
+        script: allFrames, source: "window.__sentinel = 1;")
+    check("内容脚本：dispatcher 带 all_frames 守卫",
+          dispatcher.contains("window.top !== window")
+          && dispatcher.contains("window.__sentinel = 1;"))
+    let style = PluginContentScriptCore.styleDispatcherJS(
+        script: mainOnly, css: "body{color:red}", pluginID: "test")
+    check("内容脚本：样式 dispatcher 带 CSS",
+          style.contains("body{color:red}")
+          && style.contains("data-desire-plugin"))
+}
+testPluginContentScriptCore()
+
 testComposeEmailCore()
 
 testNowPlayingCore()

@@ -50,4 +50,13 @@ nonisolated enum MemoryScopeCore {
         guard let scope = normalizedScope(scope) else { return false }
         return matches(scope: scope, host: host)
     }
+
+    /// 遗忘方向：在 `example.com` 点“Forget This Site”时，`example.com` 与
+    /// `sub.example.com` 的 facts 都算本站；父域/无关域不删。
+    static func forgetMatches(scope: String?, host: String) -> Bool {
+        guard let scope = normalizedScope(scope) else { return false }
+        let target = normalizedHost(host)
+        guard !target.isEmpty else { return false }
+        return scope == target || scope.hasSuffix("." + target)
+    }
 }

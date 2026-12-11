@@ -4318,6 +4318,41 @@ func testModelPriceCatalogCore() {
 }
 testModelPriceCatalogCore()
 
+func testMemoryWriteCore() {
+    let requested = UUID()
+    let session = UUID()
+    let active = UUID()
+    eq("记忆写入：请求优先",
+       MemoryWriteCore.resolveProfileID(requested: requested, session: session,
+                                        active: active), requested)
+    eq("记忆写入：会话次之",
+       MemoryWriteCore.resolveProfileID(requested: nil, session: session,
+                                        active: active), session)
+    eq("记忆写入：活动档案兜底",
+       MemoryWriteCore.resolveProfileID(requested: nil, session: nil,
+                                        active: active), active)
+    check("记忆写入：全空 = Default",
+          MemoryWriteCore.resolveProfileID(requested: nil, session: nil,
+                                           active: nil) == nil)
+
+    let global = MemoryWriteCore.FactRef(
+        id: UUID(), scope: "global", content: "prefers Chinese")
+    let exact = MemoryWriteCore.FactRef(
+        id: UUID(), scope: "example.com", content: "example fact")
+    let sub = MemoryWriteCore.FactRef(
+        id: UUID(), scope: "sub.example.com", content: "sub fact")
+    let other = MemoryWriteCore.FactRef(
+        id: UUID(), scope: "myexample.com", content: "other fact")
+    let plan = MemoryWriteCore.forgetPlan(
+        facts: [global, exact, sub, other], host: "example.com")
+    eq("记忆遗忘：命中精确+子域", plan.matchedCount, 2)
+    check("记忆遗忘：global 不删", plan.globalCount == 1)
+    check("记忆遗忘：不误伤 myexample.com",
+          !plan.matchedIDs.contains(other.id))
+    check("记忆遗忘：样本最多 5 条", plan.samples.count <= 5)
+}
+testMemoryWriteCore()
+
 testComposeEmailCore()
 
 testNowPlayingCore()

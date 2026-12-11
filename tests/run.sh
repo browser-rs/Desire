@@ -60,6 +60,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/Memory/MemoryModels.swift
   apps/macos/Desire/Features/Agent/Memory/MemoryProfileCore.swift
   apps/macos/Desire/Features/Agent/Memory/MemoryScopeCore.swift
+  apps/macos/Desire/Features/Agent/Memory/MemoryWriteCore.swift
   apps/macos/Desire/Features/Notifications/NotificationPolicy.swift
   apps/macos/Desire/Features/Agent/AgentToolSchema.swift
   apps/macos/Desire/Features/Agent/RequestMetering.swift

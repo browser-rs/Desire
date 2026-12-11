@@ -1685,6 +1685,17 @@
           ]
         }
       ]
+    },
+    "extension-commands": {
+      "what": "扩展 commands 解析/回显/派发（未声明/禁用拒绝）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/extension-commands-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

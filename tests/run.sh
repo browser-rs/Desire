@@ -216,6 +216,7 @@ SOURCES=(
   apps/macos/Desire/Features/UserScripts/NativeMessagingCore.swift
   apps/macos/Desire/Features/UserScripts/PluginPackageCore.swift
   apps/macos/Desire/Features/UserScripts/ExtensionManifestCore.swift
+  apps/macos/Desire/Features/UserScripts/ExtensionCommandsCore.swift
   apps/macos/Desire/Features/UserScripts/SafariExtensionCore.swift
   apps/macos/Desire/Features/UserScripts/PluginContentScriptCore.swift
   apps/macos/Desire/Features/UserScripts/PluginCatalog.swift

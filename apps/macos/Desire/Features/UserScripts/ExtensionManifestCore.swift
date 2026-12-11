@@ -36,6 +36,7 @@ nonisolated enum ExtensionManifestCore {
         var optionsUI: OptionsUI?
         var webAccessibleResources: [WAREntry]
         var contentScripts: [ContentScript]
+        var commands: [ExtensionCommandsCore.Command]
     }
 
     static func parse(_ raw: [String: Any]) -> Manifest {
@@ -84,8 +85,10 @@ nonisolated enum ExtensionManifestCore {
             }
         }
 
+        let commands = ExtensionCommandsCore.parse(manifest: raw)
         return Manifest(optionsPage: optionsPage, optionsUI: optionsUI,
-                        webAccessibleResources: war, contentScripts: scripts)
+                        webAccessibleResources: war, contentScripts: scripts,
+                        commands: commands)
     }
 
     /// 包内相对路径：去掉前导 `/`，拒绝空段/`.`/`..`/反斜杠。

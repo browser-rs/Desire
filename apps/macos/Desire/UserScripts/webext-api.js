@@ -350,6 +350,13 @@
         removeAll: function() { return rpc("contextMenus", "removeAll", []); },
         onClicked: eventAPI("contextMenus.onClicked")
     };
+    var commands = {
+        onCommand: eventAPI("commands.onCommand"),
+        getAll: function() {
+            return Promise.resolve(Array.isArray(window.__desireCommands)
+                ? window.__desireCommands : []);
+        }
+    };
     var notifications = {
         create: function(options) { return rpc("notifications", "create", [options || {}]); },
         clear: function(id) { return rpc("notifications", "clear", [id === undefined ? null : String(id)]); }
@@ -437,6 +444,7 @@
         storage: storage, tabs: tabs, runtime: runtime, notifications: notifications,
         contextMenus: contextMenus, alarms: alarms, action: action,
         windows: windows, downloads: downloads, i18n: i18n, scripting: scripting,
+        commands: commands,
         declarativeNetRequest: declarativeNetRequest, webRequest: webRequest,
         cookies: cookies,
         // 0.3.3：宿主注入的插件身份（只读镜像，调试/判重用）。
@@ -458,4 +466,5 @@
     if (!chrome.declarativeNetRequest) chrome.declarativeNetRequest = declarativeNetRequest;
     if (!chrome.webRequest) chrome.webRequest = webRequest;
     if (!chrome.cookies) chrome.cookies = cookies;
+    if (!chrome.commands) chrome.commands = commands;
 })();

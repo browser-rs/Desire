@@ -4156,6 +4156,35 @@ func testExtensionManifestCore() {
 }
 testExtensionManifestCore()
 
+func testExtensionCommandsCore() {
+    check("扩展命令：mac 键", ExtensionCommandsCore.normalizedKey("Command+Shift+Y") == "cmd+shift+y")
+    check("扩展命令：MacCtrl 键", ExtensionCommandsCore.normalizedKey("MacCtrl+Alt+1") == "ctrl+opt+1")
+    check("扩展命令：F12", ExtensionCommandsCore.normalizedKey("Ctrl+Shift+F12") == "ctrl+shift+f12")
+    check("扩展命令：非法键", ExtensionCommandsCore.normalizedKey("Shift") == nil)
+    check("扩展命令：显示 ⌘⇧Y",
+          ExtensionCommandsCore.display("cmd+shift+y") == "⌘⇧Y")
+    check("扩展命令：NSEvent 规范化",
+          ExtensionCommandsCore.canonicalKey(key: "Y",
+                                             modifiers: ["cmd", "shift"]) == "cmd+shift+y")
+
+    let manifest: [String: Any] = ["commands": [
+        "toggle": ["suggested_key": ["mac": "Command+Shift+Y",
+                                     "default": "Ctrl+Shift+Y"],
+                   "description": "Toggle panel"],
+        "broken": ["suggested_key": ["mac": "Shift"]],
+    ]]
+    let commands = ExtensionCommandsCore.parse(manifest: manifest)
+    check("扩展命令：解析数量", commands.count == 2)
+    let toggle = commands.first { $0.name == "toggle" }
+    let broken = commands.first { $0.name == "broken" }
+    check("扩展命令：名称/描述/键",
+          toggle?.description == "Toggle panel" && toggle?.key == "cmd+shift+y")
+    check("扩展命令：无可用键保留但 key=nil", broken != nil && broken?.key == nil)
+    check("扩展命令：global 默认 false", toggle?.global == false)
+}
+testExtensionCommandsCore()
+
+
 func testPluginContentScriptCore() {
     let mainOnly = ExtensionManifestCore.ContentScript(
         matches: ["https://*.example.com/*"], excludeMatches: [],

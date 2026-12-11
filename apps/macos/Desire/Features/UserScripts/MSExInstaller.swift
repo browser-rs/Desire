@@ -348,6 +348,7 @@ enum MSExInstaller {
             permissions: declaredPermissions.declared,
             hostPermissions: declaredPermissions.hosts,
             optionalPermissions: declaredPermissions.optional,
+            commands: manifestExtras.commands.isEmpty ? nil : manifestExtras.commands,
             packageHash: packageHash,
             signatureVerified: source.signatureVerified,
             sourceKind: source.kind,

@@ -56,6 +56,8 @@ struct Plugin: Identifiable, Codable {
     var hostPermissions: [String]?
     /// manifest `optional_permissions`（只展示，运行时不授予）。
     var optionalPermissions: [String]?
+    /// manifest `commands`（v0.9.17 ①-2）；nil = 旧数据/未声明。
+    var commands: [ExtensionCommandsCore.Command]?
     /// 安装时对**原始包**（zip 文件字节 / 目录确定性遍历）计算的 SHA-256。
     /// nil = 手写 JSON 插件或旧数据。
     var packageHash: String?
@@ -66,7 +68,7 @@ struct Plugin: Identifiable, Codable {
     /// 来源位置（本地路径或下载 URL，审计用）。
     var sourceURL: String?
 
-    init(id: UUID = UUID(), name: String, description: String = "", version: String = "1.0", author: String = "", urlPatterns: [String] = ["*"], excludePatterns: [String] = [], runAt: RunAt = .documentEnd, jsCode: String = "", cssCode: String = "", isEnabled: Bool = true, createdAt: Date = Date(), pinned: Bool? = nil, icon: String? = nil, popupHTML: String? = nil, iconPNG: Data? = nil, popupBaseOrigin: String? = nil, backgroundCode: String? = nil, resourcesPath: String? = nil, optionsPage: String? = nil, optionsOpenInTab: Bool? = nil, webAccessibleResources: [ExtensionManifestCore.WAREntry]? = nil, contentScripts: [ExtensionManifestCore.ContentScript]? = nil, permissions: [String]? = nil, hostPermissions: [String]? = nil, optionalPermissions: [String]? = nil, packageHash: String? = nil, signatureVerified: Bool? = nil, sourceKind: String? = nil, sourceURL: String? = nil) {
+    init(id: UUID = UUID(), name: String, description: String = "", version: String = "1.0", author: String = "", urlPatterns: [String] = ["*"], excludePatterns: [String] = [], runAt: RunAt = .documentEnd, jsCode: String = "", cssCode: String = "", isEnabled: Bool = true, createdAt: Date = Date(), pinned: Bool? = nil, icon: String? = nil, popupHTML: String? = nil, iconPNG: Data? = nil, popupBaseOrigin: String? = nil, backgroundCode: String? = nil, resourcesPath: String? = nil, optionsPage: String? = nil, optionsOpenInTab: Bool? = nil, webAccessibleResources: [ExtensionManifestCore.WAREntry]? = nil, contentScripts: [ExtensionManifestCore.ContentScript]? = nil, permissions: [String]? = nil, hostPermissions: [String]? = nil, optionalPermissions: [String]? = nil, commands: [ExtensionCommandsCore.Command]? = nil, packageHash: String? = nil, signatureVerified: Bool? = nil, sourceKind: String? = nil, sourceURL: String? = nil) {
         self.id = id
         self.name = name
         self.description = description
@@ -93,6 +95,7 @@ struct Plugin: Identifiable, Codable {
         self.permissions = permissions
         self.hostPermissions = hostPermissions
         self.optionalPermissions = optionalPermissions
+        self.commands = commands
         self.packageHash = packageHash
         self.signatureVerified = signatureVerified
         self.sourceKind = sourceKind

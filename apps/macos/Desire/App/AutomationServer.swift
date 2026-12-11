@@ -741,6 +741,7 @@ final class AutomationServer {
         ep("POST", "/downloads/dangerous/resolve", "Resolve the confirmation (allow=true reloads the URL as a download)", params: ["allow:bool"], example: "-d '{\"allow\":true}'")
         ep("GET", "/plugins", "User plugin (userscript) list", example: "…/plugins")
         ep("POST", "/plugins/options", "Open an extension's options page in its own window", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
+        ep("POST", "/plugins/command", "Dispatch a declared extension command to its background (commands.onCommand); only names in the manifest are accepted", params: ["id:uuid", "command:string"], example: #"-d '{"id":"<uuid>","command":"toggle"}'"#)
         ep("GET", "/webext/debug", "ExtensionEventHub listener count + tab listener flags", example: "…/webext/debug")
         ep("POST", "/webext/fire", "Manually fire an extension tab event (diagnostics)", params: ["event:string"], example: "-d '{\"event\":\"tabs.onActivated\"}'")
         ep("POST", "/webext/eval", "Run JS in the ISOLATED extension world of the selected tab (sees browser.*; /execute cannot)", params: ["js:string"], example: "-d '{\"js\":\"typeof browser\"}'")
@@ -1713,6 +1714,23 @@ case ("GET", "/state"):
                 }
                 ExtensionOptionsWindowController.shared.open(pluginID: id)
                 return try Self.json(["ok": true])
+            case ("POST", "/plugins/command"):
+                guard let raw = Self.string(body, "id"), let id = UUID(uuidString: raw),
+                      let name = Self.string(body, "command"), !name.isEmpty,
+                      let plugin = AppState.live?.pluginStore.plugins.first(where: {
+                          $0.id == id
+                      }) else {
+                    return try Self.json(["ok": false, "error": "plugin or command missing"])
+                }
+                guard plugin.isEnabled else {
+                    return try Self.json(["ok": false, "error": "plugin is disabled"])
+                }
+                guard (plugin.commands ?? []).contains(where: { $0.name == name }) else {
+                    return try Self.json(["ok": false,
+                                          "error": "command is not declared by this plugin"])
+                }
+                PluginBackgroundRuntime.shared.dispatchCommand(pluginID: id, name: name)
+                return try Self.json(["ok": true, "command": name])
             case ("GET", "/plugins/dnr"):
                 // DNR 诊断：三源规则数 + 编译丢弃清单。
                 guard let uuid = UUID(uuidString: Self.string(query, "id") ?? "") else {
@@ -10748,6 +10766,15 @@ case ("GET", "/state"):
             "optionsPage": p.optionsPage ?? "",
             "webAccessibleResources": p.webAccessibleResources?.count ?? 0,
             "contentScriptBlocks": p.contentScripts?.count ?? 0,
+            "commands": (p.commands ?? []).map { command -> [String: Any] in
+                [
+                    "name": command.name,
+                    "description": command.description,
+                    "key": command.key ?? "",
+                    "display": command.key.map(ExtensionCommandsCore.display) ?? "",
+                    "global": command.global,
+                ]
+            },
         ]
     }
 

@@ -503,6 +503,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         noticeAbnormalPreviousExit()
         ScheduledWakeController.shared.applicationDidLaunch()
         ResidentJobCoordinator.shared.applicationDidLaunch()
+        ExtensionCommandCenter.shared.install()
         if CommandLine.arguments.contains("--wake-due") {
             ScheduledWakeController.shared.runDueNow(reason: "launchd")
         }

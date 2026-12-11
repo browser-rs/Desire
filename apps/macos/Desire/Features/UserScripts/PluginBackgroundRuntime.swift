@@ -188,6 +188,16 @@ final class PluginBackgroundRuntime: NSObject {
         hosts[pluginID]?.webView
     }
 
+    /// 扩展命令 → 派发 `commands.onCommand` 给 background（v0.9.17 ①-2）。
+    func dispatchCommand(pluginID: UUID, name: String) {
+        ensureHost(pluginID)
+        guard let webView = backgroundWebview(for: pluginID) else { return }
+        let literal = JSString.literal(name)
+        webView.evaluateJavaScript(
+            "window.__desireExt && window.__desireExt._fire('commands.onCommand', \(literal));",
+            completionHandler: nil)
+    }
+
     /// 原生右键菜单点击 → 派发 contextMenus.onClicked 给所属插件的
     /// background webview。
     func contextMenuClick(pluginID: UUID, menuItemID: String,

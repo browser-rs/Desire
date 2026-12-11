@@ -4430,6 +4430,52 @@ func testClipMaskCore() {
 }
 testClipMaskCore()
 
+func testPSDAdjustmentCore() {
+    let curves = PSDAdjustmentCore.Adjustment.curves([
+        .init(input: 0, output: 10),
+        .init(input: 128, output: 140),
+        .init(input: 255, output: 250),
+    ])
+    if let data = PSDAdjustmentCore.encode(curves),
+       let decoded = PSDAdjustmentCore.decode(key: "curv", data: data) {
+        check("PSD 调整层：曲线往返", decoded == curves)
+    } else {
+        check("PSD 调整层：曲线往返", false)
+    }
+    let levels = PSDAdjustmentCore.Adjustment.levels(
+        .init(inputBlack: 5, inputWhite: 250, gamma: 1.8,
+              outputBlack: 2, outputWhite: 253))
+    if let data = PSDAdjustmentCore.encode(levels),
+       let decoded = PSDAdjustmentCore.decode(key: "levl", data: data) {
+        check("PSD 调整层：色阶往返",
+              decoded.levels?.inputBlack == 5 && decoded.levels?.inputWhite == 250
+              && abs((decoded.levels?.gamma ?? 0) - 1.8) < 0.01)
+    } else {
+        check("PSD 调整层：色阶往返", false)
+    }
+    let hue = PSDAdjustmentCore.Adjustment.hueSaturation(
+        .init(hue: -30, saturation: 20, lightness: -10, colorize: true))
+    if let data = PSDAdjustmentCore.encode(hue),
+       let decoded = PSDAdjustmentCore.decode(key: "hue2", data: data) {
+        check("PSD 调整层：色相往返", decoded == hue)
+    } else {
+        check("PSD 调整层：色相往返", false)
+    }
+    let brit = PSDAdjustmentCore.Adjustment.brightnessContrast(
+        .init(brightness: 12, contrast: -8))
+    if let data = PSDAdjustmentCore.encode(brit),
+       let decoded = PSDAdjustmentCore.decode(key: "brit", data: data) {
+        check("PSD 调整层：亮度对比度往返", decoded == brit)
+    } else {
+        check("PSD 调整层：亮度对比度往返", false)
+    }
+    check("PSD 调整层：未知键拒绝",
+          PSDAdjustmentCore.decode(key: "nope", data: Data([1, 2])) == nil)
+    check("PSD 调整层：坏数据拒绝",
+          PSDAdjustmentCore.decode(key: "curv", data: Data([0, 1])) == nil)
+}
+testPSDAdjustmentCore()
+
 testComposeEmailCore()
 
 testNowPlayingCore()

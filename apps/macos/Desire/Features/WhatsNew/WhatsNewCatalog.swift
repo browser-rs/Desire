@@ -22,6 +22,23 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.15", highlights: [
+            .init(icon: "arrow.triangle.2.circlepath",
+                  title: String(localized: "Moving in from another browser"),
+                  detail: String(localized: "Import saved addresses and payment cards from a CSV file: pick the columns, review a masked preview, then keep the rows that pass validation. Invalid card numbers, expired cards and duplicates are skipped, and CVV columns are ignored.")),
+            .init(icon: "macwindow",
+                  title: String(localized: "Web apps and spelling, finished"),
+                  detail: String(localized: "Installed web apps honor the manifest's display mode and theme color, so standalone windows drop the browser chrome and match their own background. Check Spelling (⌘;) reviews the field you are in and applies a suggestion in place.")),
+            .init(icon: "checkmark.seal",
+                  title: String(localized: "Signed adapters, remembered taint"),
+                  detail: String(localized: "Remote DPP adapters must arrive as Ed25519-signed envelopes; unknown keys are rejected and each adapter can be pinned to a version. A page that fed untrusted content into a conversation keeps raising the approval reason for a few turns, even after that turn ends.")),
+            .init(icon: "wrench.and.screwdriver",
+                  title: String(localized: "A leaner, safer agent loop"),
+                  detail: String(localized: "Each turn now sends only the tools that fit it — resident mode, the page kind, recent use — instead of the whole catalog. A long background run stops after five minutes without tool activity instead of hanging until the hard limit.")),
+            .init(icon: "slider.horizontal.3",
+                  title: String(localized: "The editors' last mile"),
+                  detail: String(localized: "Multicam applies drift corrections per segment and transitions keep following clips when durations change; ImagePro links smart objects to external files, including PSD links; DOCX comments gain replies with complex-revision safety; and PPTX export preserves image pages and their relationships.")),
+        ]),
         .init(version: "0.9.14", highlights: [
             .init(icon: "moon.stars",
                   title: String(localized: "A resident that proves it is safe"),

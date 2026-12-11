@@ -1,4 +1,4 @@
-# 办公文件支持矩阵（v0.9.5；2026-12-09 校正编辑能力与大数据表边界）
+# 办公文件支持矩阵（v0.9.15；2026-12-11 补 DOCX 批注线程与 PPTX 图片页）
 
 应用内直开（拖入 / 地址栏 / 最近本地文件）与 Agent 工具使用同一套端上管道，
 不依赖 Office、不上传文件。
@@ -6,10 +6,10 @@
 | 类型 | 直接查看 | 编辑 | 转换 / 导出 | Agent 工具 |
 |---|---|---|---|---|
 | PDF | PDF 工作台（大纲/缩略图/批注/搜索/表单） | 批注（高亮/下划线/便签/箭头/矩形/**墨迹**，可改颜色/备注）+ 表单字段（文本/勾选/单选/下拉；签名与普通按钮只读）；**注释 flatten 副本**（栅格化，文本不再可搜索）；**表单 flatten 副本**（v0.9.14：当前值烘进页面、widget 移除；加密/锁定/带签名域拒绝） | → md/txt/docx/rtf/html | readPdf / pdfPageScreenshot / mergePDFs / splitPDF |
-| Word .docx/.doc | 文档查看器（textutil 保结构） | **.docx 正文 + 页眉/页脚段落 + 表格单元格纯文本编辑**（查看器「编辑段落」/ editDocument；只改已有 part，保留首个 run 格式，内容控件/域/合并/嵌套单元格跳过，写 .bak）；**简单修订可接受/拒绝**（作者/日期/文本；嵌套/表格/域类跳过）；**批注可读写**（v0.9.14：新增/删除单段落批注，写 comments.xml + rels + Content-Types；外部批注可读）；`.doc` 只读 | → pdf | readDocument（正文 + 表格 + 批注 + 外部超链接 + 脚注/尾注）/ editDocument / convertDocument |
+| Word .docx/.doc | 文档查看器（textutil 保结构） | **.docx 正文 + 页眉/页脚段落 + 表格单元格纯文本编辑**（查看器「编辑段落」/ editDocument；只改已有 part，保留首个 run 格式，内容控件/域/合并/嵌套单元格跳过，写 .bak）；**简单修订可接受/拒绝**（作者/日期/文本；嵌套/表格/域类跳过）；**批注可读写**（v0.9.14：新增/删除单段落批注，写 comments.xml + rels + Content-Types；v0.9.15：回复形成线程，写 commentsExtended.xml，Accept All/Reject All 只处理简单修订、嵌套/移动修订原样保留；外部批注可读）；`.doc` 只读 | → pdf | readDocument（正文 + 表格 + 批注 + 外部超链接 + 脚注/尾注）/ editDocument / convertDocument |
 | RTF / ODT / HTML | 文档查看器 | 只读 | → pdf | readDocument |
 | 邮件 .eml / Outlook .msg | 不直接开（Agent 取文） | 只读 | — | readDocument（MIME/CFB 解析为标题 + From/To/Date + 正文 + 附件名/大小清单） |
-| PowerPoint .pptx | 演示文稿查看器（标题/要点/备注） | **文字就地编辑**（查看器「编辑文字」/ editDocument：普通文本框的标题/正文/备注 + 标准 `a:tbl` 表格单元格，保留首个 run 格式；组合形状只读，合并/嵌套单元格只读，图表/SmartArt 不改；写 .pptx.bak） | → md/txt/html/docx/rtf/pdf | readPresentation（`paragraphs:true` 列可编辑段落）/ editDocument |
+| PowerPoint .pptx | 演示文稿查看器（标题/要点/备注 + **图片页**，v0.9.15） | **文字就地编辑**（查看器「编辑文字」/ editDocument：普通文本框的标题/正文/备注 + 标准 `a:tbl` 表格单元格，保留首个 run 格式；组合形状只读，合并/嵌套单元格只读，图表/SmartArt 不改；写 .pptx.bak）；再导出保留 `p:pic`/rels/media，不重写未编辑 slide | → md/txt/html/docx/rtf/pdf；**.pptx 再导出保留图片** | readPresentation（`paragraphs:true` 列可编辑段落；回显 images/imageSlides）/ editDocument |
 | 表格 .xlsx/.csv/.tsv | 表格查看器（多工作表/排序/筛选/编辑；xlsx 按 `cellXfs`/`numFmt` 显示日期/百分比/货币/千分位，原始值不变） | 查看器内编辑；保存 .xlsx 只替换改动过的单元格（未编辑行/单元格的公式/样式/共享字符串/行高逐字节保留，`calcPr fullCalcOnLoad` 让 Excel 打开时重算，先留 `.bak`）；公式可见/可编辑（前导 `=` 写 `<f>`，共享/数组公式只读）；Agent `editDocument` 支持 xlsx（任意工作表、值级/公式）与 csv/tsv | → md/csv/tsv/xlsx（值级） | readSpreadsheet / editDocument / tableExport |
 | 图片 png/jpg/heic/tiff/gif/webp | 图片编辑器（裁剪/旋转/调色/标注/OCR） | 编辑 + 历史 | → png/jpeg/heic/tiff；图片 → pdf | convertImage / ocrImage |
 | 压缩包 .zip | 压缩包查看器（条目列表/预览/多选解压） | — | 解压全部 / 解压所选；zipFiles 打包 | listArchive / unzipArchive / zipFiles |
@@ -23,7 +23,10 @@
 **演示文稿**：只支持 .pptx（OOXML）。旧版二进制 .ppt 会提示另存为 .pptx。
 备注页来自 `ppt/notesSlides`，页码/页脚占位符会被过滤。文字编辑只覆盖普通
 `p:sp` 文本框（含备注页），保留首个 run 的 `a:rPr`；组合形状只读，表格/图表/
-SmartArt 不在可编辑范围；输出尺寸/版式/主题/图片/动画不重排。
+SmartArt 不在可编辑范围；输出尺寸/版式/主题/动画不重排。v0.9.15 起查看器
+解析并显示 slide 里的 `<p:pic>`（含 alt 与框），再导出原样复制、保留原
+slide XML、关系、`ppt/media` 与主题；**不做**图片裁剪/替换已有图，也暂不提供
+向既有 deck 插入单图页（新 deck 的单图页仍由 `PresentationWriter` 生成）。
 
 **邮件**：`.eml`/`.msg` 用端上解析器取正文；附件只列文件名与解码后字节数
 （≤50 条，不解码/不落盘）。
@@ -32,10 +35,10 @@ SmartArt 不在可编辑范围；输出尺寸/版式/主题/图片/动画不重�
 1900/1904 日期系统都支持），编辑预填仍是原始值，保存不新增/修改格式；xlsx 编辑的单元格写值或公式（前导 `=` 写 `<f>`；原公式被新内容替换），
 未编辑行的公式/样式保留；共享/数组公式首版只读，不本地求值，只靠 Excel 打开时
 `fullCalcOnLoad` 重算；查看器与 Agent 的 xlsx 写回都按格补丁，不再按已载入行重建
-整表；PDF 表单只写 AcroForm 控件值，v0.9.12 起支持 JSON/CSV 批量填充与导出（原子预检，未知/只读/签名字段拒绝）；v0.9.13 起注释可加墨迹/改颜色备注并导出**注释 flatten 副本**（逐页栅格化，文本不再可搜索；表单/签名仍不 flatten），不签名；v0.9.14 起表单可导出**表单 flatten 副本**（当前值烘进页面、widget 移除，加密/锁定/签名域拒绝），docx 修订可接受/拒绝简单 `w:ins/w:del`，批注可新增/删除；docx 正文
+整表；PDF 表单只写 AcroForm 控件值，v0.9.12 起支持 JSON/CSV 批量填充与导出（原子预检，未知/只读/签名字段拒绝）；v0.9.13 起注释可加墨迹/改颜色备注并导出**注释 flatten 副本**（逐页栅格化，文本不再可搜索；表单/签名仍不 flatten），不签名；v0.9.14 起表单可导出**表单 flatten 副本**（当前值烘进页面、widget 移除，加密/锁定/签名域拒绝），docx 修订可接受/拒绝简单 `w:ins/w:del`，批注可新增/删除；v0.9.15 起 docx 批注可回复（commentsExtended/paraId 线程，删除只删本次新增的回复），Accept All/Reject All 只处理简单修订、嵌套/移动修订跳过并计数；docx 正文
 抽取含段落/表格/批注/外部超链接与脚注/尾注（分隔项跳过、内部锚点不展开），
 页眉页脚读取已交付（v0.9.7）且 v0.9.10 起可编辑已有 part（图片/图表仍不抽取）；v0.9.11 起表格单元格可编辑（合并/嵌套/多段落只改第一段，其他内容原样保留）；v0.9.12 起简单表支持插/删行、列与水平合并/拆分（同步 tblGrid；嵌套/垂直合并/复杂表拒绝）；
 pptx 读取
-不渲染版式/主题/图片（文本大纲）；
+不渲染版式/主题（文本大纲 + 图片页，图片不裁剪/不替换）；
 查看器路由的压缩包只支持 .zip（`ArchiveKit` 解包支持更多格式，但查看器只挂 .zip）；
 HEIC 导出失败会回退 PNG。

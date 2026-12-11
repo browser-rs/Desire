@@ -61,6 +61,14 @@ curl -s -G $B/documents/docx/revisions --data-urlencode path=/tmp/a.docx
 curl -s -X POST $B/documents/docx/revisions -d '{"path":"/tmp/a.docx","action":"accept"}'
 curl -s $B/pdf/annotations
 curl -s -X POST $B/pdf/flatten -d '{"output":"/tmp/a-flattened.pdf","confirm":true}'
+curl -s $B/agent/taint                                  # 跨回合污点来源（无正文）
+curl -s -X POST $B/agent/taint/clear -d '{}'
+curl -s $B/dpp/adapter-trust                            # 已信任发布者指纹 + 版本钉
+curl -s -X POST $B/dpp/adapter-trust -d '{"action":"trust","fingerprint":"sha256:…"}'
+curl -s -X POST $B/spellcheck -d '{"text":"recieve"}'   # NSSpellChecker 手动检查
+curl -s -X POST $B/payment-cards/import-csv -d '{"path":"/tmp/cards.csv"}'
+curl -s -X POST $B/autofill/import-csv -d '{"path":"/tmp/addresses.csv"}'
+curl -s -X POST $B/documents/presentation/reexport -d '{"path":"/tmp/a.pptx","output":"/tmp/a-out.pptx"}'
 ```
 
 ## 表单保护（beforeunload）

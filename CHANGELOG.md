@@ -1,3 +1,21 @@
+## [v0.9.15] - 2026-12-11
+### Added
+
+- **迁移完整性（v0.9.15 ①-1）**：地址档案与支付卡支持 CSV 导入——`CSVTableCore`（引号/逗号/换行/BOM/CRLF）解析表头，`PaymentCardImportCore` / `AddressProfileImportCore` 做列别名、Luhn/品牌/有效期/重复校验，CVV/CVC 列忽略并警告。设置与浏览器导入面板共用 `CSVImportSheet`（卡号只显示 `•••• last4`，问题行标红），确认后才写入；卡号仍只进 Keychain。桥新增 `POST /payment-cards/import-csv`、`POST /autofill/import-csv`，响应只有计数与问题行，不含完整卡号/地址值。
+- **PWA display/theme + 手动拼写（v0.9.15 ①-2）**：`PWADisplayCore` 把 manifest 的 `display` 映射为完整/精简/隐藏 chrome，standalone/fullscreen 默认收起浏览器栏（顶部悬停临时显示），`themeColor`/`backgroundColor` 应用到窗口背景并自动选对比色前景。新增 `SpellCheckCore` + `SpellCheckService` + `SpellCheckPanel`：编辑菜单 “Check Spelling…”（⌘;）检查当前焦点输入框/文本域，跳过 URL/代码 token，给出建议并原地替换；密码/支付/OTP 字段拒绝，不做实时下划线。
+- **渐进工具披露默认化（v0.9.15 ②-1）**：`ToolDisclosureCore` 按常驻/浏览器基础/技能声明/本会话最近使用的工具/页面类型（PDF、表单、媒体）裁 schema，上限 64，推断不足 8 个或超限回退全量；`useTools` 永远在列；模型点名了未随请求发送的工具时恢复全量并**立即执行这次调用**（不再回一条假失败）。设置 `scopedTools` 默认开启（可关），轨迹记录初始/可用工具数与节省量，提示词 `<tools>` 索引仍列全部工具。
+- **DPP 适配器签名与版本钉住（v0.9.15 ③-1）**：远程/URL 适配包必须是 Ed25519 签名信封（规范化 JSON + keyId/fingerprint），未知公钥整包拒绝；`DPPAdapterTrustStore` 管理已信任指纹与 per-adapter 最低版本钉（只接受更高版本，降级/同版本换内容拒绝），`revoke`/`unpin` 即时生效。本地文件仍允许未签名（用户自担），更新照旧走 diff/确认。桥新增 `GET/POST /dpp/adapter-trust`。
+- **跨回合来源污点 v2（v0.9.15 ③-2）**：`TaintCore` 记录 page/toolResult/subagent/crew 来源，按 fingerprint 去重、3 回合衰减；回合结束不再清空，页面/子代理结果继续打 provenance。敏感动作（危险/出站/购买/登录/页面动作等）在审批卡标出来源与回合，Full Access 也再确认一次；普通点击/填写不触发。桥新增 `GET /agent/taint`、`POST /agent/taint/clear`；污点只在本次应用会话内，不落盘。
+- **长任务无进展看门狗（v0.9.15 ④-1）**：`ResidentRunWatchdogCore` 取代固定 600s 墙钟——工具/模型流/心跳刷新活动时间，默认 300s 无进展才失败（120–900 可调），硬上限默认 2h（0=关）；待批准暂停看门狗，用户取消立即生效。失败前保留检查点，不重复执行已开始工具；Jobs/桥回显最后活动与看门狗状态，`scheduleTask` 文案改为“运行时/常驻实例内执行，睡眠/关机不保证”。
+- **Video 多机位分段（v0.9.15 ⑤-1）**：`MulticamCore.Angle` 增加可选 `offsetSegments`，`offset(at:)` 取最后一段、flatten 按分段写 `sourceStart`（旧工程缺键=常数偏移）；`MulticamDriftCore.appliedSegments` 置信度过滤/合并相邻段/首段补 0，UI 与桥 `applySegments` 一次 commit/undo。逐机位时间码：有 `tmcd` 的机位优先 TC、无 TC 用音频对齐（行显示 TC/audio/manual）。转场增加右手柄，改动时长按差值 ripple 同轨后续片段并钳制。
+- **Image 链接智能对象（v0.9.15 ⑥-1）**：`LayerSource` 增加 `linkedPath` 与安全书签，`LayerSourceCore.link/status/refresh` 支持 unchanged/changed/missing；命令 `smart mode=link|relink|check|update`，UI 显示源状态徽标，Update 保留变换/效果/蒙版，missing 不丢旧像素。PSD 导入读取 `SoLd/SoLE` 的 `lnkD/lnk2/lnk3/plcL` 元数据（无路径标 linked/missing，可 Relink）。顺带修复 PSD 往返回读：clipping 字节不再丢弃、六个大小写混合 blend key 不再回读成 normal；Merge Down 保留外效果扩边（offset 同步左移/上移）。
+- **DOCX 批注线程（v0.9.15 ⑦-1）**：`DocxCommentThreadCore` 读写 `commentsExtended.xml` 的 `paraId/paraIdParent`，回复父批注时补稳定 8 位 hex paraId，必要时建 part/rels/Content-Types；删除只删本次新增的回复，写前 `.bak`、写后 `unzip -t`。Accept All/Reject All 先过滤简单修订，嵌套/移动/格式修订跳过并返回 `skipped`，桥与 UI 文案不再声称处理全部。
+- **PPTX 图片页保真（v0.9.15 ⑦-2）**：`PPTXImageCore` 解析 slide rels 的图片关系与 `<p:pic>`（r:embed/a:xfrm/alt），`PresentationReader` 回显 `images/imageSlides`，查看器渲染图片页。查看器 Export 与桥 `POST /documents/presentation/reexport` 改为原样复制，未编辑 slide 的图片、rels、media、主题与版式逐字节保留；新 deck 的单图页仍由 `PresentationWriter` 生成。
+
+### Changed
+
+- **测试与文档（v0.9.15）**：新增 migration-csv / spellcheck / dpp-adapter-signing / image-link / pptx-image 定向区与独立 E2E；agent-eval 增加 E73 离开汇总、E74 适配器信任、E75 拼写（桥端、无前台）；harness 覆盖 CSV/导入/PWA/拼写/工具披露/Ed25519/污点/看门狗/多机位/ripple/链接源/DOCX 线程/PPTX 图片/PSD 往返。What's New 增加 0.9.15 五条，新增约 30 条三语字符串。
+
 ## [v0.9.14] - 2026-12-11
 ### Added
 

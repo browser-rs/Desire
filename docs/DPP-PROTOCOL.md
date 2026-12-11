@@ -716,6 +716,13 @@ SDK `expose()` 同一套协议格式），由第三方为热门站点编写。�
 `GET /dpp/adapters`、`POST /dpp/adapters/install {url}`（http(s) 直链即包源——本仓库
 `docs/dpp-adapters/*.json` 的 GitHub raw 链接就是一个可用的社区源）。
 
+**签名（v0.9.15）**：URL/远程来源的适配包必须是 Ed25519 签名的信封——签名覆盖
+规范化 JSON（`payload`）与 `keyId`/`fingerprint`，公钥先经
+`POST /dpp/adapter-trust {"action":"trust","fingerprint":…}` 信任，未信任的密钥整包拒绝；
+可对单个适配器 `pin` 版本，升级超出钉住版本即拒绝。本地文件安装允许未签名（用户
+自担），但同样走版本 diff 与确认。信任列表与钉住记录见 `GET /dpp/adapter-trust`，
+`revoke`/`unpin` 随时可撤。
+
 **编写**：格式与守则见 [`docs/dpp-adapters/README.md`](dpp-adapters/README.md)
 （selectors 保守多候选、只声明核对过的动作、`ignore` 排噪音、`auth` 给登录态指引）；
 现成示例 `juejin.json`（文章页）与 `juejin-compose.json`（创作页），全部经真实页面核对。

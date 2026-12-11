@@ -446,13 +446,13 @@
         "zh-Hans":{
           "stringUnit":{
             "state":"translated",
-            "value":"…以及另外 %lld 条"
+            "value":"…还有 %lld 条"
           }
         },
         "zh-Hant":{
           "stringUnit":{
             "state":"translated",
-            "value":"…以及另外 %lld 條"
+            "value":"…還有 %lld 筆"
           }
         }
       }
@@ -143604,7 +143604,6 @@
         }
       }
     },
-
     "Resumes after restart":{
       "localizations":{
         "en":{
@@ -143627,7 +143626,6 @@
         }
       }
     },
-
     "Flatten Copy…":{
       "localizations":{
         "en":{
@@ -143650,7 +143648,6 @@
         }
       }
     },
-
     "Bake the current values into a new PDF and remove the form widgets. Text will no longer be searchable.":{
       "localizations":{
         "en":{
@@ -143673,7 +143670,6 @@
         }
       }
     },
-
     "Form-flattened copy → %@. Widgets are removed and text is no longer searchable.":{
       "localizations":{
         "en":{
@@ -143696,7 +143692,6 @@
         }
       }
     },
-
     "Could not export a form-flattened copy":{
       "localizations":{
         "en":{
@@ -143719,7 +143714,6 @@
         }
       }
     },
-
     "Add Comment":{
       "localizations":{
         "en":{
@@ -143742,7 +143736,6 @@
         }
       }
     },
-
     "Paragraph":{
       "localizations":{
         "en":{
@@ -143765,7 +143758,6 @@
         }
       }
     },
-
     "Comment":{
       "localizations":{
         "en":{
@@ -143788,7 +143780,6 @@
         }
       }
     },
-
     "Paragraph index is 0-based in the body (see the document outline).":{
       "localizations":{
         "en":{
@@ -143811,7 +143802,6 @@
         }
       }
     },
-
     "Paragraph must be a 0-based number.":{
       "localizations":{
         "en":{
@@ -143834,7 +143824,6 @@
         }
       }
     },
-
     "Drift detected — apply manual offsets per section:":{
       "localizations":{
         "en":{
@@ -143857,7 +143846,6 @@
         }
       }
     },
-
     "Auto synced %lld angle(s) by timecode.":{
       "localizations":{
         "en":{
@@ -143880,7 +143868,6 @@
         }
       }
     },
-
     "Auto synced %lld angle(s) by timecode; %lld kept manual/unsynced.":{
       "localizations":{
         "en":{
@@ -143903,7 +143890,6 @@
         }
       }
     },
-
     "Replace the installed version with %@.":{
       "localizations":{
         "en":{
@@ -143926,7 +143912,6 @@
         }
       }
     },
-
     "Install this extension.":{
       "localizations":{
         "en":{
@@ -143949,7 +143934,6 @@
         }
       }
     },
-
     "Choose a .msex package or an extension package containing manifest.json (folder / zip / crx / xpi)":{
       "localizations":{
         "en":{
@@ -143994,7 +143978,6 @@
         }
       }
     },
-
     "Hidden wake instances exit when their work is done, a wake request reaches Desire even when it is already running, resident jobs keep the profile they were created in, failed page events get retries and a dead-letter list, and a daily event budget stops runaway loops.":{
       "localizations":{
         "en":{
@@ -144017,7 +144000,6 @@
         }
       }
     },
-
     "Extensions that talk to Mac apps":{
       "localizations":{
         "en":{
@@ -144040,7 +144022,6 @@
         }
       }
     },
-
     "Native messaging hosts are discovered from Desire and Chrome folders, can only be started by extensions that declare nativeMessaging, and the extension catalog now offers updates. If a host exits, the extension receives onDisconnect.":{
       "localizations":{
         "en":{
@@ -144063,7 +144044,6 @@
         }
       }
     },
-
     "Safer downloads and browsing":{
       "localizations":{
         "en":{
@@ -144086,7 +144066,6 @@
         }
       }
     },
-
     "Direct downloads save resume data when you quit and continue from the same offset after relaunch. Phishing protection is on by default with bundled high-confidence brand-impersonation rules, and Web App windows now deliver page notifications through the same permission bridge as tabs.":{
       "localizations":{
         "en":{
@@ -144109,7 +144088,6 @@
         }
       }
     },
-
     "The last editor edges":{
       "localizations":{
         "en":{
@@ -144132,7 +144110,6 @@
         }
       }
     },
-
     "Multicam prefers embedded timecode, reports segmented drift on long clips and lets you drag the transition overlap directly on the timeline. Image effects draw outside the layer bounds, DOCX comments can be added and deleted, and PDF forms flatten to a new copy while encrypted, locked or signed files are refused.":{
       "localizations":{
         "en":{
@@ -144177,7 +144154,6 @@
         }
       }
     },
-
     "Addresses CSV…":{
       "localizations":{
         "en":{
@@ -144200,7 +144176,6 @@
         }
       }
     },
-
     "Payment Cards CSV…":{
       "localizations":{
         "en":{
@@ -144223,7 +144198,6 @@
         }
       }
     },
-
     "Import Addresses":{
       "localizations":{
         "en":{
@@ -144246,7 +144220,6 @@
         }
       }
     },
-
     "Import Payment Cards":{
       "localizations":{
         "en":{
@@ -144269,7 +144242,6 @@
         }
       }
     },
-
     "Check Spelling":{
       "localizations":{
         "en":{
@@ -144292,7 +144264,6 @@
         }
       }
     },
-
     "Check Spelling…":{
       "localizations":{
         "en":{
@@ -144315,7 +144286,6 @@
         }
       }
     },
-
     "No misspellings found.":{
       "localizations":{
         "en":{
@@ -144338,7 +144308,6 @@
         }
       }
     },
-
     "No suggestions":{
       "localizations":{
         "en":{
@@ -144361,7 +144330,6 @@
         }
       }
     },
-
     "Focus an input field or text area, then run Check Spelling again.":{
       "localizations":{
         "en":{
@@ -144384,7 +144352,6 @@
         }
       }
     },
-
     "Autofill is not ready.":{
       "localizations":{
         "en":{
@@ -144407,7 +144374,6 @@
         }
       }
     },
-
     "CVV columns were ignored.":{
       "localizations":{
         "en":{
@@ -144430,7 +144396,6 @@
         }
       }
     },
-
     "Skipped rows":{
       "localizations":{
         "en":{
@@ -144453,7 +144418,6 @@
         }
       }
     },
-
     "%lld valid card(s) · %lld duplicate(s)":{
       "localizations":{
         "en":{
@@ -144476,7 +144440,6 @@
         }
       }
     },
-
     "%lld valid profile(s) · %lld duplicate(s)":{
       "localizations":{
         "en":{
@@ -144499,30 +144462,6 @@
         }
       }
     },
-
-    "…and %lld more":{
-      "localizations":{
-        "en":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"…and %lld more"
-          }
-        },
-        "zh-Hans":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"…还有 %lld 条"
-          }
-        },
-        "zh-Hant":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"…還有 %lld 筆"
-          }
-        }
-      }
-    },
-
     "Apply segmented drift:":{
       "localizations":{
         "en":{
@@ -144545,7 +144484,6 @@
         }
       }
     },
-
     "Apply %@":{
       "localizations":{
         "en":{
@@ -144568,7 +144506,6 @@
         }
       }
     },
-
     "Applied segmented drift to %@.":{
       "localizations":{
         "en":{
@@ -144591,7 +144528,6 @@
         }
       }
     },
-
     "Use the detected per-section offsets; this is one undo step.":{
       "localizations":{
         "en":{
@@ -144614,7 +144550,6 @@
         }
       }
     },
-
     "%lld image(s)":{
       "localizations":{
         "en":{
@@ -144637,7 +144572,6 @@
         }
       }
     },
-
     "This action follows untrusted content from %@ (turn %d) — confirm it.":{
       "localizations":{
         "en":{
@@ -144656,6 +144590,226 @@
           "stringUnit":{
             "state":"translated",
             "value":"此操作緊隨來自 %@ 的不可信內容（第 %d 回合）——請確認。"
+          }
+        }
+      }
+    },
+    "Moving in from another browser":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Moving in from another browser"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"从其他浏览器搬过来"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"從其他瀏覽器搬過來"
+          }
+        }
+      }
+    },
+    "Import saved addresses and payment cards from a CSV file: pick the columns, review a masked preview, then keep the rows that pass validation. Invalid card numbers, expired cards and duplicates are skipped, and CVV columns are ignored.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Import saved addresses and payment cards from a CSV file: pick the columns, review a masked preview, then keep the rows that pass validation. Invalid card numbers, expired cards and duplicates are skipped, and CVV columns are ignored."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"用 CSV 导入地址档案和支付卡：先选列、看脱敏预览，再导入通过校验的行。卡号无效、已过期和重复的行会跳过，CVV 列直接忽略。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"用 CSV 匯入地址設定檔和付款卡：先選欄、看去識別化預覽，再匯入通過驗證的列。卡號無效、已過期和重複的列會略過，CVV 欄直接忽略。"
+          }
+        }
+      }
+    },
+    "Web apps and spelling, finished":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Web apps and spelling, finished"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Web App 与拼写检查收尾"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Web App 與拼字檢查收尾"
+          }
+        }
+      }
+    },
+    "Installed web apps honor the manifest's display mode and theme color, so standalone windows drop the browser chrome and match their own background. Check Spelling (⌘;) reviews the field you are in and applies a suggestion in place.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Installed web apps honor the manifest's display mode and theme color, so standalone windows drop the browser chrome and match their own background. Check Spelling (⌘;) reviews the field you are in and applies a suggestion in place."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已安装的 Web App 会遵循 manifest 的显示模式与主题色：独立窗口收起浏览器界面、背景跟随站点；拼写检查（⌘;）检查当前输入框并可就地应用建议。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已安裝的 Web App 會遵循 manifest 的顯示模式與主題色：獨立視窗收起瀏覽器介面、背景跟隨網站；拼字檢查（⌘;）檢查目前輸入框並可就地套用建議。"
+          }
+        }
+      }
+    },
+    "Signed adapters, remembered taint":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Signed adapters, remembered taint"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"签名适配器，污点记得住"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"簽章轉接器，污點記得住"
+          }
+        }
+      }
+    },
+    "Remote DPP adapters must arrive as Ed25519-signed envelopes; unknown keys are rejected and each adapter can be pinned to a version. A page that fed untrusted content into a conversation keeps raising the approval reason for a few turns, even after that turn ends.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Remote DPP adapters must arrive as Ed25519-signed envelopes; unknown keys are rejected and each adapter can be pinned to a version. A page that fed untrusted content into a conversation keeps raising the approval reason for a few turns, even after that turn ends."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"远程 DPP 适配包必须带 Ed25519 签名信封：未知公钥拒绝，适配器可钉住版本；页面把不可信内容带进对话后，接下来几轮审批都会说明来源，回合结束也不会丢。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"遠端 DPP 轉接包必須帶 Ed25519 簽章信封：未知公鑰拒絕，轉接器可釘住版本；頁面把不受信任內容帶進對話後，接下來幾輪審批都會說明來源，回合結束也不會丟。"
+          }
+        }
+      }
+    },
+    "A leaner, safer agent loop":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"A leaner, safer agent loop"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"更轻、更稳的 Agent 循环"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"更輕、更穩的 Agent 迴圈"
+          }
+        }
+      }
+    },
+    "Each turn now sends only the tools that fit it — resident mode, the page kind, recent use — instead of the whole catalog. A long background run stops after five minutes without tool activity instead of hanging until the hard limit.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Each turn now sends only the tools that fit it — resident mode, the page kind, recent use — instead of the whole catalog. A long background run stops after five minutes without tool activity instead of hanging until the hard limit."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Agent 只发送当前回合真正用得上的工具（常驻、页面类型、最近使用），不再全量塞入；后台长任务连续五分钟没有工具活动就停，不会一直挂到硬上限。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Agent 只傳送目前回合真正用得到的工具（常駐、頁面類型、最近使用），不再全量塞入；背景長任務連續五分鐘沒有工具活動就停，不會一直掛到硬上限。"
+          }
+        }
+      }
+    },
+    "The editors' last mile":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"The editors' last mile"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"编辑器的最后一公里"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"編輯器的最後一哩"
+          }
+        }
+      }
+    },
+    "Multicam applies drift corrections per segment and transitions keep following clips when durations change; ImagePro links smart objects to external files, including PSD links; DOCX comments gain replies with complex-revision safety; and PPTX export preserves image pages and their relationships.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Multicam applies drift corrections per segment and transitions keep following clips when durations change; ImagePro links smart objects to external files, including PSD links; DOCX comments gain replies with complex-revision safety; and PPTX export preserves image pages and their relationships."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"多机位按分段套用漂移校正，转场改时长时后续片段一起联动；ImagePro 智能对象可链接外部文件（含 PSD 链接）；DOCX 批注支持回复并避开复杂修订；PPTX 导出保留图片页及其关系。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"多機位按分段套用漂移校正，轉場改時長時後續片段一起聯動；ImagePro 智慧物件可連結外部檔案（含 PSD 連結）；DOCX 註解支援回覆並避開複雜修訂；PPTX 匯出保留圖片頁及其關係。"
           }
         }
       }

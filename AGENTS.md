@@ -668,6 +668,71 @@ Features/Bookmarks/
   heartbeat/release 时原子直写；`tests/resident-e2e.py` 用 SIGKILL + 重启
   断言规格/检查点仍在、恢复路径执行过。
 
+## v0.9.15 增补（2026-12-11）
+
+- **CSV 迁移只走已校验路径（①-1）**：`CSVTableCore.parse` 最大 500 行、只支持
+  带表头的 UTF-8（BOM/CRLF 已处理）；支付卡先全量校验（Luhn/品牌/有效期/
+  brand+last4+expiry 去重），通过后才逐张写 Keychain；CVV/CVC/security code
+  列**忽略并警告**，不落任何地方。桥 `/payment-cards/import-csv` 与
+  `/autofill/import-csv` 的响应只含计数/问题行，**不得**回显完整卡号或地址值。
+  回归：`bash tests/run-targeted.sh migration-csv`。
+- **PWA chrome 只对 standalone/fullscreen 收起（①-2）**：`PWADisplayCore`
+  是 display→chrome 的唯一映射；`browser`/`minimal-ui` 不要跟着隐藏，否则普通
+  Web App 找不到返回/刷新。隐藏态靠顶部 10pt 悬停条揭示，⌘[/⌘] 仍可用。
+  `themeColor` 前景色由 `PWADisplayCore.foreground` 按 WCAG 对比度选，别在
+  视图里另算。拼写检查只做手动入口（⌘;）：`SpellCheckCore` 跳过 URL/代码
+  token，密码/支付/OTP 字段拒绝，写回走 `setRangeText`；**不要**用私有 KVC
+  做实时下划线。回归：`bash tests/run-targeted.sh spellcheck`。
+- **工具披露默认开（②-1）**：`scopedTools` 缺省 true；`ToolDisclosureCore`
+  的上限 64、少于 8 个或超限回退全量、`useTools` 必含、未知工具恢复全量并
+  立即执行（`ToolScopeCore.unloadedReceipt` 只保留给旧调用/测试，别再拿它当
+  生产回执）——这几条是能力不丢的保险，别为了省 token 调窄。设置关闭后必须
+  回到全量 schema；
+  提示词 `<tools>` 索引永远列全部工具（可发现性不裁）。
+- **DPP 签名只信任已登记指纹（③-1）**：URL/远程适配包必须是 Ed25519 信封，
+  裸 JSON 仅本地文件放行；`DPPAdapterTrustStore` 只存指纹/标签/最低版本，
+  私钥永不入仓/日志。钉住语义是“只接受更高版本”（`version > pinned`），
+  不是“拒绝一切更新”；`revoke`/`unpin` 必须即时生效。回归：
+  `bash tests/run-targeted.sh dpp-adapter-signing`。
+- **污点跨回合但不落盘（③-2）**：`TaintCore` 只记录 messageID/source/tool/
+  turn/fingerprint，**不存页面正文**；3 回合衰减，新会话/显式清除才归零。
+  只有 `sensitiveTools`（sendEmail/composeEmail/placeOrder/pageAction/
+  fillLogin/runCommand/submitPayment/submitForm）在污点未衰减时追加一次确认；
+  普通 click/fill/scroll **不要**加，避免审批疲劳。审批原因只能带来源/工具/
+  回合，不能带正文。
+- **看门狗不是墙钟（④-1）**：`agent.background.timeoutSeconds` 是“无活动”
+  秒数（默认 300，不是总时长），`hardMaxSeconds` 默认 2h（0=关）。只有工具
+  开始/结束、模型流、结构化心跳能刷新 `lastActivityAt`——空 chunk 不算；
+  `needsApproval` 时看门狗必须暂停，不能把等审批的作业杀掉。失败前先写检查点，
+  已开始工具不重放。回归：`tests/resident-e2e.py`、`bash tests/run-targeted.sh
+  job-resume`。
+- **多机位分段偏移是可选键（⑤-1）**：`Angle.offsetSegments` 缺键 = 旧工程的
+  常数 `syncOffset`；`offset(at:)` 取最后一个 `start <= t`，flatten 按分段写
+  `sourceStart`。应用分段走一次 commit/undo，置信度低的不应用。转场改时长要
+  ripple 同轨后续片段（`shiftClipAndFollowers`），不能只改重叠区留下黑缝。
+- **图片外效果合并保留扩边（⑥-1，取代 v0.9.14 的“裁回内容”结论）**：
+  `bakeForMerge` 现在保留 `styled()` 的 pad 位图并把 `offset` 左移/上移 pad，
+  内容与阴影位置不变；蒙版必须先于样式应用（与 `preparedBitmap` 同序），
+  否则阴影会被蒙版边缘切掉。PSD 往返回读：clipping 字节必须写出/读回；
+  `blend(for:)` 已 lowercased，大小写混合 key（sLit/hLit/vLit/lLit/pLit/hMix）
+  用小写匹配，别再写回驼峰。链接源用 `LayerSource.linkedPath` + 书签，
+  不自动重载；missing 时保留旧像素等 Relink。回归：`bash tests/run-targeted.sh
+  image-link`。
+- **DOCX 线程与修订安全（⑦-1）**：回复写 `commentsExtended.xml` 的
+  `paraId/paraIdParent`（父批注缺 paraId 时生成稳定 8 位 hex），必要时补
+  rels/Content-Types；删除只删本次新增的 id。Accept All/Reject All 必须先过滤
+  `isSimple`——嵌套的 `<w:del>` 不能靠 `contains("<w:del")` 判断
+  （会命中 `<w:delText`）。桥返回 `skipped` 计数，UI 不要宣称“全部处理”。
+- **PPTX 图片保真靠原样复制（⑦-2）**：`PresentationReader` 只读解析
+  `<p:pic>`/rels/media；查看器 Export 与 `/documents/presentation/reexport`
+  直接复制源文件（`reexport` 不重建 deck），所以未编辑 slide 的图片、主题、
+  版式、动画全部保留。**不要**改回 `PresentationWriter` 重建既有 deck——
+  它只保留标题/要点/单图，会丢多图与布局。新 deck 的单图页仍走 writer。
+  回归：`bash tests/run-targeted.sh pptx-image`。
+- **v0.9.15 回归入口**：`bash tests/run-targeted.sh migration-csv spellcheck
+  dpp-adapter-signing image-link pptx-image`；agent-eval `--only
+  E73,E74,E75`（桥端，后台实例可跑）。
+
 ## 已知半成品 / 未支持完整的功能
 
 修功能前先查此清单，避免重复踩坑或误判"这是新 bug"：

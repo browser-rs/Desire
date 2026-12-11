@@ -1,6 +1,7 @@
 # v0.9.15 规划稿（2026-12-11）—— 信任与分发
 
-> **状态**：规划中（待用户过目）。基线：v0.9.14 发版提交 `c451a50c`（构建
+> **状态**：实现完成（2026-12-11，分支 `feat/v0.9.15`），待定向/构建验证与
+> 用户发版令。基线：v0.9.14 发版提交 `c451a50c`（构建
 > **655**；云端 run `48664564144`，tag 由双架构构建全绿后创建）。版本号：
 > **0.9.15**（0.9 段继续）。
 > **用户已拍板（2026-12-11）**：主方向 **信任与分发**；浏览器 + 融合取
@@ -248,6 +249,9 @@
   媒体：downloadMedia）；
   - 上限 64；推断不足 8 个或超过上限 → 全量（避免误裁）；
   - `useTools` 永远包含；未知工具调用保持现有“回退全量 + 回执”；
+    **实现备注（2026-12-11）**：改为恢复全量后立即执行这次调用——E72 的
+    `trafficLog` 是只读工具，旧回执让第一次调用白丢；生产路径不再发
+    `unloadedReceipt`（函数保留给 harness/旧日志）。
   - 提供 `savingsEstimate`（字符/工具数）用于日志与统计。
 - `beginToolScope` 扩展到所有回合；设置 `scopedTools` 默认 **true**，
   文案改为“渐进工具披露（可关）”；关闭/模型调用未知工具时行为与今天一致。
@@ -643,6 +647,14 @@ hex；解析失败降级 flat 只读，不阻断文档打开。
 - 桥：`POST /presentations/image-slide`（path + imagePath），
   `GET /presentations` 回显 imageCount。
 
+**实现备注（2026-12-11）**：
+- 已交付：`PPTXImageCore` 解析 slide rels/`<p:pic>`、Reader 回显
+  `images/imageSlides`、查看器图片页、再导出改为**原样复制**（未编辑 slide
+  的 XML/rels/media/theme 逐字节保留，比“重建 + 单图”更保真）。
+- **裁剪**：向既有 deck **插入单图页**（UI 菜单 + `POST /presentations/image-slide`）
+  未做——需要解包/改 presentation.xml/rels/Content-Types 再重打包，风险高且不影响
+  “图片不丢”的主场景；新 deck 的单图页仍由 `PresentationWriter` 生成。下版候选。
+
 **实现拆解**：
 1. `PPTXImageCore` 解析/生成 + harness（rels/媒体编号/XML escaping）；
 2. Reader/model/viewer 图片；
@@ -783,13 +795,19 @@ hex；解析失败降级 flat 只读，不阻断文档打开。
 
 ## 附：版本验收记录模板（发版后填）
 
-- 分支/提交：
-- 发版提交/构建号：
-- 云端 run：
-- tag/资产/SHA-256：
-- harness：
-- agent-eval/定向 E2E：
-- 190/冒烟/perf（如跑）：
-- clean build：
-- 未跑项与原因：
-- 裁剪项与原因：
+- 分支/提交：`feat/v0.9.15`（实现提交 `1b746ff1`，本轮文档/修复待提交）
+- 发版提交/构建号：待发版
+- 云端 run：待发版
+- tag/资产/SHA-256：待发版
+- harness：**6193/0**
+- agent-eval/定向 E2E：E31/E72/E73/E74/E75 **58/58**（后台实例、桥端）；
+  migration-csv 7/7、spellcheck 7/7、dpp-adapter-signing 9/9、image-link 8/8、
+  pptx-image 8/8、webapp-manifest 11/11、docx-comment 20/20
+- 190/冒烟/perf（如跑）：本版未跑全量 190/冒烟/Release perf（按定向验证策略）；
+  发版日按闸门补冒烟
+- clean build：Debug clean build **零警告**（`CODE_SIGNING_ALLOWED=NO`，证书撤销期）
+- 未跑项与原因：跨回合污点无端到端回合用例（TaintCore harness 覆盖衰减/触发，
+  AgentSessionStore 的审批接线走代码审阅；构造需页面读取 + 挂起审批，未纳入本版
+  定向）；190 全量/agent-eval 全量未跑（定向策略）
+- 裁剪项与原因：PPTX 向既有 deck **插入单图页**未做（读取/保真/原样再导出已交付；
+  插入需解包改 presentation.xml/rels/Content-Types，主场景不依赖，下版候选）

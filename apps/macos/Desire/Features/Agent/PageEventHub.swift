@@ -190,8 +190,15 @@ final class PageEventHub: ObservableObject {
             return false
         }
         Self.log.info("DPP event trigger: sending prompt to agent")
-        let prompt = Self.buildEventPrompt(event: event, mode: mode(for: event.host),
-                                           summary: Self.protocolSummary(for: session))
+        let fence = EventFenceCore.fence(host: event.host, event: event.eventName,
+                                        detail: event.detail)
+        Self.log.info("DPP event fence: hits=\(fence.hits.count, privacy: .public) draft=\(fence.shouldDraft, privacy: .public)")
+        session.registerEventTaint(fence, host: event.host, event: event.eventName)
+        let effectiveMode = fence.shouldDraft
+            ? PageEventPolicy.modeDraft : mode(for: event.host)
+        let prompt = Self.buildEventPrompt(event: event, mode: effectiveMode,
+                                           summary: Self.protocolSummary(for: session),
+                                           warning: fence.warning)
         session.sendMessage(prompt, recordHistory: false, origin: .system)
         return true
     }
@@ -210,9 +217,11 @@ final class PageEventHub: ObservableObject {
         return parts.isEmpty ? nil : parts.joined(separator: "; ") + " — use pageExtract/pageAction to respond"
     }
 
-    static func buildEventPrompt(event: PendingEvent, mode: String, summary: String? = nil) -> String {
+    static func buildEventPrompt(event: PendingEvent, mode: String,
+                                 summary: String? = nil,
+                                 warning: String? = nil) -> String {
         PageEventPolicy.eventPrompt(host: event.host, eventName: event.eventName,
                                     detail: event.detail, timestamp: event.timestamp, mode: mode,
-                                    protocolSummary: summary)
+                                    protocolSummary: summary, warning: warning)
     }
 }

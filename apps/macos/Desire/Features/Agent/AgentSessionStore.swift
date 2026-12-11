@@ -86,6 +86,17 @@ class AgentSessionStore: ObservableObject {
         injectionHits = []
         injectionWarning = nil
     }
+
+    /// DPP 事件载荷围栏（v0.9.16 ③-1）：事件 detail 命中注入模式时登记来源，
+    /// 后续回合的敏感动作会带污点确认；正文不进审批/日志。
+    func registerEventTaint(_ fence: EventFenceCore.Fence, host: String,
+                            event: String) {
+        guard !fence.hits.isEmpty else { return }
+        TaintCore.register(&taintState, messageID: UUID(), source: .page,
+                           tool: "dppEvent", fingerprint: fence.fingerprint)
+        injectionHits.append(contentsOf: fence.hits)
+        injectionWarning = fence.warning
+    }
     /// 当前会话的档案归属（v0.9.7 件 ②-1）：创建/加载时定下，切档案不搬历史。
     private var conversationProfileID: UUID? = nil
     private var conversationProfileResolved = false
@@ -5635,9 +5646,20 @@ class AgentSessionStore: ObservableObject {
                 if let desc = action.description, !desc.isEmpty { line += " — \(desc)" }
                 // run 步骤原文（description 也是页面写的——审批时必须能看到
                 // 声明的动作实际会对页面做什么）
-                if let runData = action.run?.data(using: .utf8),
-                   let steps = (try? JSONSerialization.jsonObject(with: runData)) as? [[String: Any]],
-                   !steps.isEmpty {
+                let callArgs = (dict["args"] as? [String: Any]) ?? [:]
+                let previewArgs = callArgs.compactMapValues { "\($0)" }
+                let rows = PageActionPreviewCore.preview(
+                    runJSON: action.run ?? "", arguments: previewArgs)
+                if !rows.isEmpty {
+                    let stepTexts = rows.map { row -> String in
+                        var text = "\(row.action) \(row.target)"
+                        if let value = row.value { text += " ← \(value)" }
+                        return text
+                    }
+                    line += "  steps: \(stepTexts.joined(separator: " → "))"
+                } else if let runData = action.run?.data(using: .utf8),
+                          let steps = (try? JSONSerialization.jsonObject(with: runData)) as? [[String: Any]],
+                          !steps.isEmpty {
                     let stepTexts: [String] = steps.compactMap { step in
                         guard let op = step.keys.first else { return nil }
                         let operand = step[op]

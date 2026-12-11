@@ -90,9 +90,14 @@ final class ResidentJobCoordinator: ObservableObject {
                         guard parts.count == 2 else { return nil }
                         return (parts[0], parts[1])
                     })
+                let fence = EventFenceCore.fence(host: record.host,
+                                                event: record.event, detail: detail)
+                let effectiveMode = fence.shouldDraft
+                    ? PageEventPolicy.modeDraft : mode
                 let prompt = PageEventPolicy.eventPrompt(
                     host: record.host, eventName: record.event, detail: detail,
-                    timestamp: record.observedAt, mode: mode)
+                    timestamp: record.observedAt, mode: effectiveMode,
+                    warning: fence.warning)
                 let outcome = await BackgroundAgentRunner.shared.run(
                     prompt: prompt, taskName: "DPP event \(record.event)",
                     origin: .event)

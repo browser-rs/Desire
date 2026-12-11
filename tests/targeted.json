@@ -1,6 +1,17 @@
 {
   "_doc": "「改动面 → 检查」登记表（v0.8.92 件 8）。bash tests/run-targeted.sh <area…> 只跑点名的检查；每个修复/新功能落地时把它的定向检查登记在这里。check 写法：[cmd, …] 或 {\"run\": [cmd, …], \"env\": {…}, \"instance\": \"hermetic\"|\"self\", \"timeout\": 秒}（默认 hermetic = 需要一个在跑的封闭实例，运行器负责起；self = 该检查自己起实例）。tests/check-targeted.py 校验引用。",
   "areas": {
+    "dpp-event-fence": {
+      "what": "DPP 事件载荷注入扫描/污点/auto→draft",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/dpp-event-fence-e2e.py"
+          ]
+        }
+      ]
+    },
     "agent-cost": {
       "what": "内置模型价目（日期后缀/自定义优先）与成本解析",
       "checks": [

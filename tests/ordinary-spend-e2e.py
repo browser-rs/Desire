@@ -249,18 +249,26 @@ def main() -> int:
         state["tag"] = f"{tag_base}-off"
         state["tool_sent"] = False
         call("POST", "/agent/send", {"text": state["tag"]})
+        pending_off = wait_approval(timeout=10)
+        ok("关闭购买守卫后不再弹购买审批（仍有破坏性确认）",
+           pending_off.get("pending") is True
+           and pending_off.get("purchase") is None
+           and bool(pending_off.get("actionNotes")), str(pending_off)[:300])
+        call("POST", "/agent/approvals/resolve", {"decision": "deny"})
         wait_turn(state["tag"])
-        ok("关闭守卫后不再弹购买审批",
-           not call("GET", "/agent/approvals").get("pending"))
 
         # 4. allow-list → 跳过识别
         call("POST", "/purchases/ordinary", {"enabled": True, "allowHosts": ["127.0.0.1"]})
         state["tag"] = f"{tag_base}-allow"
         state["tool_sent"] = False
         call("POST", "/agent/send", {"text": state["tag"]})
+        pending_allow = wait_approval(timeout=10)
+        ok("allow-list 站点跳过购买审批（仍有破坏性确认）",
+           pending_allow.get("pending") is True
+           and pending_allow.get("purchase") is None
+           and bool(pending_allow.get("actionNotes")), str(pending_allow)[:300])
+        call("POST", "/agent/approvals/resolve", {"decision": "deny"})
         wait_turn(state["tag"])
-        ok("allow-list 站点跳过购买审批",
-           not call("GET", "/agent/approvals").get("pending"))
 
         trace = call("GET", "/agent/trace")
         if trace.get("conversation"):

@@ -240,6 +240,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/SpreadsheetXLSXWriter.swift
   apps/macos/Desire/Features/Office/DocxParagraphCore.swift
   apps/macos/Desire/Features/Office/DocxRevisionCore.swift
+  apps/macos/Desire/Features/Office/DocxTrackChangesCore.swift
   apps/macos/Desire/Features/Office/DocxCommentCore.swift
   apps/macos/Desire/Features/Office/DocxCommentThreadCore.swift
   apps/macos/Desire/Features/Office/PPTXImageCore.swift

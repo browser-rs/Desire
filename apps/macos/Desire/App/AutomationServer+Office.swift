@@ -151,12 +151,17 @@ extension AutomationServer {
         let backup = url.deletingPathExtension().appendingPathExtension("docx.bak")
         try? fm.removeItem(at: backup)
         try? fm.copyItem(at: url, to: backup)
-        guard let applied = DocxTextPatcher.update(file: url, partEdits: edits,
-                                                    cellEdits: cellEdits) else {
+        let trackChanges = body["trackChanges"] as? Bool ?? false
+        let author = Self.string(body, "author") ?? "Desire"
+        let skippedCells = trackChanges ? cellEdits.count : 0
+        guard let applied = DocxTextPatcher.update(
+            file: url, partEdits: edits, cellEdits: cellEdits,
+            trackChanges: trackChanges, author: author) else {
             return ["ok": false, "error": "could not update this .docx in place; nothing changed"]
         }
         return ["ok": true, "applied": applied, "path": url.path,
-                "backup": backup.path]
+                "backup": backup.path, "trackChanges": trackChanges,
+                "skippedCells": skippedCells]
     }
 
 

@@ -22544,6 +22544,47 @@ func testSubjectTrackCore() {
 testSubjectTrackCore()
 
 
+func testDocxTrackChangesCore() {
+    let xml = """
+    <w:document><w:body>
+    <w:p><w:pPr><w:jc w:val="left"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t>Old text</w:t></w:r></w:p>
+    <w:p><w:r><w:t>Second</w:t></w:r></w:p>
+    </w:body></w:document>
+    """
+    let result = DocxTrackChangesCore.trackedReplacement(
+        xml: xml, index: 1, text: "New text", author: "Tester",
+        date: Date(timeIntervalSince1970: 1_800_000_000))
+    guard let result else {
+        check("DOCX 修订：生成成功", false); return
+    }
+    check("DOCX 修订：含删除", result.xml.contains("<w:del w:id="))
+    check("DOCX 修订：删除文本", result.xml.contains("<w:delText>Old text</w:delText>"))
+    check("DOCX 修订：含插入", result.xml.contains("<w:ins w:id="))
+    check("DOCX 修订：插入文本",
+          result.xml.contains("<w:t xml:space=\"preserve\">New text</w:t>"))
+    check("DOCX 修订：保留粗体", result.xml.contains("<w:rPr><w:b/></w:rPr>"))
+    check("DOCX 修订：插入/删除 ID 不同",
+          result.insertedID != nil && !result.deletedIDs.contains(result.insertedID!))
+    let revisions = DocxRevisionCore.parseRevisions(result.xml)
+    check("DOCX 修订：解析两条", revisions.count == 2)
+    check("DOCX 修订：作者", revisions.allSatisfy { $0.author == "Tester" })
+    check("DOCX 修订：类型",
+          revisions.contains { $0.kind == .insertion && $0.text == "New text" }
+          && revisions.contains { $0.kind == .deletion && $0.text == "Old text" })
+    let second = DocxTrackChangesCore.trackedReplacement(
+        xml: xml, index: 2, text: "Changed", author: "Tester")
+    check("DOCX 修订：第二段", second?.xml.contains("Changed") == true)
+    let already = DocxTrackChangesCore.trackedReplacement(
+        xml: result.xml, index: 1, text: "Again", author: "Tester")
+    check("DOCX 修订：已有修订拒绝", already == nil)
+    let cleared = DocxTrackChangesCore.trackedReplacement(
+        xml: xml, index: 1, text: "", author: "Tester")
+    check("DOCX 修订：清空只删除",
+          cleared?.insertedID == nil && (cleared?.deletedIDs.isEmpty == false))
+}
+testDocxTrackChangesCore()
+
+
 func testPSDWriterCore() {
     var rgba = [UInt8]()
     for i in 0..<4 {

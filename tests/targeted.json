@@ -1696,6 +1696,17 @@
           ]
         }
       ]
+    },
+    "docx-revisions": {
+      "what": "DOCX 作者侧修订写入（w:ins/w:del、accept/reject、.bak）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/docx-revisions-write-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

@@ -48,9 +48,11 @@ nonisolated enum DocxTextPatcher {
 
     /// 应用正文单元格 + 段落编辑（一次解包/重打包；调用方负责 `.bak`）。
     static func update(file: URL, partEdits: [PartEdit],
-                       cellEdits: [CellEdit]) -> Int? {
+                       cellEdits: [CellEdit],
+                       trackChanges: Bool = false,
+                       author: String = "Desire") -> Int? {
         var all = partEdits
-        if !cellEdits.isEmpty,
+        if !cellEdits.isEmpty, !trackChanges,
            let xml = partXML(file, path: path(for: "body")) {
             let tables = DocxTableCore.tables(in: xml)
             for edit in cellEdits {
@@ -65,7 +67,8 @@ nonisolated enum DocxTextPatcher {
             }
         }
         guard !all.isEmpty else { return 0 }
-        return update(file: file, partEdits: all)
+        return update(file: file, partEdits: all,
+                      trackChanges: trackChanges, author: author)
     }
 
     /// 应用正文表格单元格编辑；单元格必须可编辑且有段落索引。
@@ -86,7 +89,9 @@ nonisolated enum DocxTextPatcher {
     }
 
     /// 应用跨 part 的编辑；返回成功应用的条数。不可编辑/越界跳过。
-    static func update(file: URL, partEdits: [PartEdit]) -> Int? {
+    static func update(file: URL, partEdits: [PartEdit],
+                       trackChanges: Bool = false,
+                       author: String = "Desire") -> Int? {
         guard !partEdits.isEmpty else { return 0 }
         let fm = FileManager.default
         let dir = fm.temporaryDirectory.appendingPathComponent("docx-edit-\(UUID().uuidString)")
@@ -110,11 +115,25 @@ nonisolated enum DocxTextPatcher {
                   let original = String(data: data, encoding: .utf8) else { continue }
             var xml = original
             // 从后往前替换：前面的段落偏移不受后面编辑影响。
-            for edit in edits.sorted(by: { $0.paragraph > $1.paragraph }) {
-                if let updated = DocxParagraphCore.replacing(
-                    xml: xml, index: edit.paragraph, text: edit.text) {
-                    xml = updated
-                    applied += 1
+            if trackChanges {
+                var nextID = DocxTrackChangesCore.nextRevisionID(in: xml)
+                for edit in edits.sorted(by: { $0.paragraph > $1.paragraph }) {
+                    if let result = DocxTrackChangesCore.trackedReplacement(
+                        xml: xml, index: edit.paragraph, text: edit.text,
+                        author: author, startID: nextID) {
+                        xml = result.xml
+                        nextID = max(nextID,
+                                     (result.insertedID ?? nextID - 1) + 1)
+                        applied += 1
+                    }
+                }
+            } else {
+                for edit in edits.sorted(by: { $0.paragraph > $1.paragraph }) {
+                    if let updated = DocxParagraphCore.replacing(
+                        xml: xml, index: edit.paragraph, text: edit.text) {
+                        xml = updated
+                        applied += 1
+                    }
                 }
             }
             if xml != original {

@@ -772,6 +772,34 @@ Features/Bookmarks/
   agent-cost memory-scope dpp-event-fence webrtc-toggle xlsx-chart video-mask`；
   agent-eval 本版无新增用例；`tests/targeted.json` 已登记。
 
+## v0.9.17 增补（2026-12-11）
+
+- **`JSONSerialization` 编码标量必须带 `.fragmentsAllowed`**：桥/扩展事件把
+  `String` 当 payload 传给 `JSONSerialization.data(withJSONObject:options:)` 时，
+  不带该选项会抛 **NSInvalidArgumentException**（不是 Swift error，`try?` 接不住），
+  整个桥请求直接挂死、后续所有端点无响应（v0.9.18 ①-1 实测）。标量 payload
+  （commands.onCommand）一律 `.fragmentsAllowed`。
+- **PDFKit 新建 widget 的字段名要在 `withProperties` 里给**：只设
+  `annotation.fieldName` 不会写 `/T`，`document.write` 后 PDFKit 自动命名成
+  `textN`；必须传 `["/T": name, "/FT": "/Tx"|"/Btn", "/V": …]`，复选框再加
+  `/AS` + `widgetControlType=.checkBoxControl`。复选框枚举是
+  `PDFWidgetCellState.onState/offState`。
+- **contentEditable 撤销的快照边界**：`page-edit-journal.js` 对 contentEditable
+  存 innerHTML（≤8KB），超限降级 innerText 并标记 text-only；恢复前用同一模式
+  比较 `after`，用户改过即 conflict 不覆盖；密码/支付/OTP 仍不记录。
+- **WebRTC 媒体桩要在 `Navigator.prototype.mediaDevices` getter 上打补丁**：
+  主框架 documentStart/documentEnd 时 `navigator.mediaDevices` 可能还没挂载，
+  直接 `Object.defineProperty(navigator.mediaDevices, …)` 会静默漏掉；在 getter
+  里对每次取到的对象补 `getUserMedia/getDisplayMedia/enumerateDevices`
+  （不可配置）。仍只是 JS 层。
+- **扩展后台事件队**：`PluginBackgroundRuntime.fire` 统一走“宿主就绪且有监听
+  → 立即；否则入队 + 重建 + 监听注册/500ms 兜底补投”；队列 TTL 30s/每插件 50 条；
+  强制 suspend（DEBUG `/webext/suspend-background`）必须保留监听登记，否则重建
+  后无法判断何时 flush。`/webext/pending-events` 只回计数。
+- **v0.9.17 回归入口**：`bash tests/run-targeted.sh ordinary-spend destructive-fence
+  resident-queue video-subject xlsx-chart-write download-safety extension-commands
+  webrtc-media docx-revisions`；页面撤销走 `page-edit-undo`；agent-eval 本版无新增。
+
 ## 已知半成品 / 未支持完整的功能
 
 修功能前先查此清单，避免重复踩坑或误判"这是新 bug"：

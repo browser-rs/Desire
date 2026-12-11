@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Agent 表单编辑撤销 E2E（v0.9.9 ③-1）。
+"""Agent 页面编辑撤销 E2E（v0.9.9 ③-1 / v0.9.18 ③-1）。
 
-fillForm/type 写入前后由页面 journal 记录；undoPageEdit 还原（值/select），
-用户改过的字段跳过为 conflict，导航后 journal 清空，密码字段不记录。
+fillForm/type 与 contentEditable 写入前后由页面 journal 记录；undoPageEdit
+还原（值/select/HTML 快照），用户改过的跳过为 conflict，导航后 journal 清空，
+密码字段不记录；contentEditable 超 8KB 降级为 text-only。
 
 前置：封闭实例（run-targeted --fresh）。
 用法：python3 tests/page-edit-undo-e2e.py
@@ -28,7 +29,8 @@ PAGE = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>form fixture</
 <input id="name" name="name" value="old">
 <select id="color" name="color"><option value="a">A</option><option value="b">B</option></select>
 <input id="pw" name="password" type="password" value="secret">
-</form><h1>form</h1></body></html>"""
+</form><div id="editor" contenteditable="true">Original</div>
+<h1>form</h1></body></html>"""
 
 
 def ok(label, cond, detail=""):
@@ -114,6 +116,47 @@ def main() -> int:
         ok("密码字段不进入 journal（保持写入值）",
            execute("document.querySelector('#pw').value") == "changed",
            undone.get("text"))
+
+        # contentEditable（v0.9.18 ③-1）：HTML 快照 + 冲突。
+        execute("""
+        __desirePageEditBegin();
+        __desirePageEditRecordBefore('#editor');
+        document.querySelector('#editor').innerHTML = 'Changed<div>2</div>';
+        __desirePageEditEnd();
+        """)
+        editable_undo = call("POST", "/page/undo-edit", {"steps": 1})
+        ok("contentEditable 撤销", "restored" in (editable_undo.get("result") or "")
+           and "Original" in (execute("document.querySelector('#editor').innerHTML") or ""),
+           editable_undo)
+
+        execute("""
+        __desirePageEditBegin();
+        __desirePageEditRecordBefore('#editor');
+        document.querySelector('#editor').innerHTML = 'Agent';
+        __desirePageEditEnd();
+        document.querySelector('#editor').innerHTML = 'User';
+        """)
+        editable_conflict = call("POST", "/page/undo-edit", {"steps": 1})
+        ok("contentEditable 冲突不覆盖",
+           "conflicts" in (editable_conflict.get("result") or "")
+           and execute("document.querySelector('#editor').innerHTML") == "User",
+           editable_conflict)
+
+        execute("""
+        (function(){
+          var editor = document.querySelector('#editor');
+          editor.innerHTML = new Array(9001).join('x');
+          __desirePageEditBegin();
+          __desirePageEditRecordBefore('#editor');
+          editor.innerHTML = 'short';
+          __desirePageEditEnd();
+        })()
+        """)
+        large_undo = call("POST", "/page/undo-edit", {"steps": 1})
+        ok("contentEditable 超 8KB 降级文本",
+           "restored" in (large_undo.get("result") or "")
+           and str(execute("document.querySelector('#editor').textContent.length")) == "9000",
+           large_undo)
 
         # 用户改过字段 → 只还原未冲突的字段，并报告 conflict。
         chain([{"tool": "fillForm", "args": {"fields": [

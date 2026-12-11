@@ -2235,7 +2235,7 @@ extension BrowserToolProvider {
                 ], required: ["value"])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
-                name: "undoPageEdit", description: "Undo the most recent Agent form edits (fillForm/type/select) in this tab. Text fields, selects and checkboxes are restored if the user has not changed them since; password/payment/OTP fields are never recorded. Navigation clears the journal.",
+                name: "undoPageEdit", description: "Undo the most recent Agent page edits in this tab: form fields (fillForm/type/select) and contentEditable text (HTML snapshot up to 8KB, otherwise text-only). Values are restored only if the user has not changed them since; password/payment/OTP fields are never recorded. Navigation clears the journal. Arbitrary DOM changes made with executeJS are not undoable.",
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "steps": AgentJSONSchemaValue(type: "number", description: "How many edit batches to undo (default 1, max 10)"),
                 ])

@@ -41,6 +41,7 @@
   }
 
   function kind(el) {
+    if (el.isContentEditable) return 'editable';
     if (el.tagName === 'SELECT') return 'select';
     if (el.tagName === 'INPUT' && (el.type === 'checkbox' || el.type === 'radio')) return 'check';
     return 'text';
@@ -51,12 +52,25 @@
     return el.value;
   }
 
+  // contentEditable 快照（v0.9.18 ③-1）：≤8KB 存 innerHTML（保留结构），
+  // 超限降级为 innerText 并标记 text-only；恢复前用同一模式比较冲突。
+  function editableSnapshot(el) {
+    var html = el.innerHTML || '';
+    if (html.length <= 8192) return { mode: 'html', value: html };
+    return { mode: 'text', value: el.innerText || '' };
+  }
+
   function record(el) {
     if (!el || sensitive(el) || !current) return false;
-    if (el.isContentEditable) return false;
     var k = kind(el);
     var sel = selector(el);
     if (!sel) return false;
+    if (k === 'editable') {
+      var snap = editableSnapshot(el);
+      current.push({ selector: sel, kind: k, mode: snap.mode,
+                     before: snap.value, after: null });
+      return true;
+    }
     current.push({ selector: sel, kind: k, before: value(el, k), after: null });
     return true;
   }
@@ -80,7 +94,12 @@
       for (var i = 0; i < current.length; i++) {
         var e = current[i];
         var el = document.querySelector(e.selector);
-        if (el) e.after = value(el, e.kind);
+        if (!el) continue;
+        if (e.kind === 'editable') {
+          e.after = editableSnapshot(el).value;
+        } else {
+          e.after = value(el, e.kind);
+        }
       }
       batches.push(current);
       if (batches.length > 10) batches.shift();
@@ -98,9 +117,21 @@
         var e = batch[i];
         var el = document.querySelector(e.selector);
         if (!el || sensitive(el)) { skipped++; continue; }
-        var now = value(el, e.kind);
-        if (e.after !== null && now !== e.after) { conflicts++; continue; }
-        if (e.kind === 'check') {
+        if (e.kind !== 'editable') {
+          var now = value(el, e.kind);
+          if (e.after !== null && now !== e.after) { conflicts++; continue; }
+        }
+        if (e.kind === 'editable') {
+          var nowEditable = editableSnapshot(el);
+          if (e.after !== null && nowEditable.value !== e.after) { conflicts++; continue; }
+          if (e.mode === 'html') {
+            el.innerHTML = e.before;
+          } else {
+            el.innerText = e.before;
+          }
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (e.kind === 'check') {
           if (value(el, 'check') !== e.before) el.click();
         } else if (e.kind === 'select') {
           var sd = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');

@@ -1453,7 +1453,7 @@
       ]
     },
     "page-edit-undo": {
-      "what": "Agent 表单编辑撤销（v0.9.9 ③-1）：fillForm/type journal、undo、conflict、导航清空、密码跳过",
+      "what": "页面编辑撤销（表单 + contentEditable 快照/冲突/8KB 降级）",
       "checks": [
         [
           "python3",

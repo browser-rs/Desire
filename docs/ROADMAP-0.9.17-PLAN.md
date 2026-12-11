@@ -10,6 +10,7 @@
 > ⑪ Website 发版日清单 + 2026 Q4 季度巡检。
 > **核实先于规划**：已按 file:line 剔除“看起来缺、实际已存在”的候选，清单见 §0.3。
 > **不做**：passkey/公证/Web Push/DRM/跨平台（外部/定位）；Chrome Web Store；
+> MV3 完整 service worker；
 > 通用跨源 iframe；指纹随机化；应用内 eval；第一方连接器；团队/SSO；
 > WebRTC 网络层 kill switch；云端下载信誉/在线扫描；DOCX 表格/域内修订；
 > Video 手动 rotoscoping/嵌套序列/音频 EQ；PPTX 主题/版式编辑。
@@ -333,9 +334,9 @@ N10）；外部/平台/不做 **10**（T1/T2/T5/T9/T15/T17/G10/G13/G15/G16）。
   违反既有红线；manifest `global:true` 只记录并在 UI 标注“仅应用内”。
 - 权限一致性：只对声明了 commands 的扩展暴露 `chrome.commands`；`getAll()` 返回
   声明列表；未声明 → `undefined`（延续 N8 的“未声明 API 拒绝”）。
-- WebRTC 媒体捕获：同一注入脚本追加
-  `navigator.mediaDevices.getUserMedia/getDisplayMedia` → `Promise.reject(
-  NotAllowedError)`；`enumerateDevices` → `Promise.resolve([])`；
+- WebRTC 媒体捕获：同一注入脚本追加（`Object.defineProperty`，`configurable:false`、
+  `writable:false`，页面删不掉）`navigator.mediaDevices.getUserMedia/getDisplayMedia`
+  → `Promise.reject(NotAllowedError)`；`enumerateDevices` → `Promise.resolve([])`；
   `navigator.getUserMedia`（legacy）→ `NotAllowedError`；保留 peer/data 置空。
   UI/桥文案改为“阻止点对点连接与摄像头/麦克风/屏幕捕获；仅新标签生效，已开标签
   需刷新；不是网络层 kill switch”。

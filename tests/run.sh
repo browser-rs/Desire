@@ -532,6 +532,7 @@ SOURCES=(
   apps/macos/Desire/Features/Browsing/PDFBatchCore.swift
   apps/macos/Desire/Features/Browsing/PDFFormFieldCore.swift
   apps/macos/Desire/Features/Browsing/PDFFormFlattenCore.swift
+  apps/macos/Desire/Features/Browsing/PDFOCRCore.swift
   apps/macos/Desire/Features/Browsing/SpellCheckCore.swift
   apps/macos/Desire/Features/Feeds/Feed.swift
   apps/macos/Desire/Features/Feeds/FeedCore.swift

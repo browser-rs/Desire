@@ -4240,6 +4240,50 @@ func testResidentQueueCore() {
 }
 testResidentQueueCore()
 
+func testPDFOCRCore() {
+    let rect = PDFOCRCore.pageRect(
+        CGRect(x: 0.1, y: 0.2, width: 0.3, height: 0.1),
+        width: 1000, height: 800)
+    check("PDF OCR：归一化映射",
+          abs(rect.minX - 100) < 0.01 && abs(rect.minY - 160) < 0.01
+          && abs(rect.width - 300) < 0.01 && abs(rect.height - 80) < 0.01)
+    let clamped = PDFOCRCore.pageRect(
+        CGRect(x: -0.2, y: 0.9, width: 2, height: 2),
+        width: 100, height: 100)
+    check("PDF OCR：越界钳制",
+          clamped.minX == 0 && clamped.minY == 90
+          && clamped.maxX <= 100 && clamped.maxY <= 100)
+    let font = PDFOCRCore.fontSize(
+        for: "Hello world", in: CGRect(x: 0, y: 0, width: 200, height: 20))
+    check("PDF OCR：字号在 4–72", font >= 4 && font <= 72)
+    let cjkFont = PDFOCRCore.fontSize(
+        for: "中文合同", in: CGRect(x: 0, y: 0, width: 80, height: 20))
+    check("PDF OCR：CJK 字号不超框高", cjkFont <= 20)
+    let lines = [
+        PDFOCRCore.OCRLine(text: "bottom", confidence: 0.9,
+                           box: CGRect(x: 0.1, y: 0.1, width: 0.2, height: 0.05)),
+        PDFOCRCore.OCRLine(text: "top", confidence: 0.9,
+                           box: CGRect(x: 0.1, y: 0.8, width: 0.2, height: 0.05)),
+        PDFOCRCore.OCRLine(text: "low", confidence: 0.1,
+                           box: CGRect(x: 0.1, y: 0.5, width: 0.2, height: 0.05)),
+        PDFOCRCore.OCRLine(text: "  ", confidence: 0.9,
+                           box: CGRect(x: 0.1, y: 0.5, width: 0.2, height: 0.05)),
+    ]
+    let plan = PDFOCRCore.plan(pageIndex: 0, width: 600, height: 800, lines: lines)
+    eq("PDF OCR：低置信/空行被丢", plan.lines.map(\.text), ["top", "bottom"])
+    eq("PDF OCR：阅读顺序从上到下", plan.lines.first?.text, "top")
+    check("PDF OCR：加密拒绝",
+          PDFOCRCore.refusal(encrypted: true, locked: false,
+                             hasSignature: false) != nil)
+    check("PDF OCR：签名拒绝",
+          PDFOCRCore.refusal(encrypted: false, locked: false,
+                             hasSignature: true) != nil)
+    check("PDF OCR：正常可写",
+          PDFOCRCore.refusal(encrypted: false, locked: false,
+                             hasSignature: false) == nil)
+}
+testPDFOCRCore()
+
 testComposeEmailCore()
 
 testNowPlayingCore()

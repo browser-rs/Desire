@@ -4399,6 +4399,37 @@ func testEventFenceCore() {
 }
 testEventFenceCore()
 
+func testClipMaskCore() {
+    var mask = ClipMaskCore.Mask()
+    mask.rect = CGRect(x: -0.2, y: 0.8, width: 1.5, height: 0.5)
+    mask.feather = 500
+    mask.opacity = 2
+    let sanitized = ClipMaskCore.sanitized(mask)
+    check("蒙版：矩形钳制",
+          sanitized?.rect.minX == 0 && sanitized?.rect.minY == 0.8
+          && sanitized!.rect.maxX <= 1 && sanitized!.rect.maxY <= 1)
+    eq("蒙版：羽化上限", sanitized?.feather, 200)
+    eq("蒙版：透明度上限", sanitized?.opacity, 1)
+    var keyed = ClipMaskCore.Mask()
+    keyed.keyframes = [
+        .init(time: 0, rect: CGRect(x: 0, y: 0, width: 0.2, height: 0.2),
+              feather: 10),
+        .init(time: 2, rect: CGRect(x: 0.6, y: 0.6, width: 0.2, height: 0.2),
+              feather: 30),
+    ]
+    let mid = ClipMaskCore.at(keyed, time: 1)
+    check("蒙版：关键帧插值",
+          abs(mid.rect.minX - 0.3) < 1e-6 && abs(mid.rect.minY - 0.3) < 1e-6
+          && abs(mid.feather - 20) < 1e-6)
+    let before = ClipMaskCore.at(keyed, time: -1)
+    check("蒙版：首帧前取首帧", before.rect.minX == 0 && before.feather == 10)
+    let after = ClipMaskCore.at(keyed, time: 9)
+    check("蒙版：末帧后取末帧", after.rect.minX == 0.6 && after.feather == 30)
+    let empty = ClipMaskCore.Mask(rect: .zero)
+    check("蒙版：零面积无效", ClipMaskCore.sanitized(empty) == nil)
+}
+testClipMaskCore()
+
 testComposeEmailCore()
 
 testNowPlayingCore()

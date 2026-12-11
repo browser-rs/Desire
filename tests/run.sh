@@ -509,6 +509,7 @@ SOURCES=(
   apps/macos/Desire/Features/Tools/ToolboxPipelineCore.swift
   apps/macos/Desire/Features/VideoPro/TimelineCore.swift
   apps/macos/Desire/Features/VideoPro/MulticamCore.swift
+  apps/macos/Desire/Features/VideoPro/ClipMaskCore.swift
   apps/macos/Desire/Features/VideoPro/MulticamSyncCore.swift
   apps/macos/Desire/Features/VideoPro/KeyframeCurveCore.swift
   apps/macos/Desire/Features/VideoPro/MulticamDriftCore.swift

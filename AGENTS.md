@@ -699,7 +699,10 @@ Features/Bookmarks/
   只有 `sensitiveTools`（sendEmail/composeEmail/placeOrder/pageAction/
   fillLogin/runCommand/submitPayment/submitForm）在污点未衰减时追加一次确认；
   普通 click/fill/scroll **不要**加，避免审批疲劳。审批原因只能带来源/工具/
-  回合，不能带正文。
+  回合，不能带正文。子代理/crew 报告也要 register（`untrustedSubagent`
+  provenance）；回归 `bash tests/run-targeted.sh taint`（E76：读页面 →
+  runCommand 审批理由含 getPageText → clear）。E76 是本地专属（浏览器 + 挂起
+  审批），冷实例首回合要 150s 超时。
 - **看门狗不是墙钟（④-1）**：`agent.background.timeoutSeconds` 是“无活动”
   秒数（默认 300，不是总时长），`hardMaxSeconds` 默认 2h（0=关）。只有工具
   开始/结束、模型流、结构化心跳能刷新 `lastActivityAt`——空 chunk 不算；
@@ -734,8 +737,9 @@ Features/Bookmarks/
   **输出必须是新文件**，不原地改源。新 deck 的单图页仍走 writer。
   回归：`bash tests/run-targeted.sh pptx-image`。
 - **v0.9.15 回归入口**：`bash tests/run-targeted.sh migration-csv spellcheck
-  dpp-adapter-signing image-link pptx-image`；agent-eval `--only
-  E73,E74,E75`（桥端，后台实例可跑）。
+  dpp-adapter-signing taint image-link pptx-image`；agent-eval `--only
+  E73,E74,E75`（桥端，后台实例可跑）；E76 需 `EVAL_E76=1`（浏览器 +
+  挂起审批，后台实例可跑，冷启动放宽到 150s）。
 
 ## 已知半成品 / 未支持完整的功能
 

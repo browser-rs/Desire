@@ -694,6 +694,9 @@ hex；解析失败降级 flat 只读，不阻断文档打开。
 - `tests/targeted.json` 登记新项；`check-targeted.py` 在 harness 里校验。
 - 发版记录必须写：190/agent-eval/定向的实际数字、未跑项原因；不再用
   “harness 全绿”替代进程级证据。
+- **实现备注（2026-12-11）**：实际落地 E73 离开汇总、E74 适配器信任、E75 拼写
+  （桥端）与 E76 跨回合污点（本地专属，浏览器 + 挂起审批）；`targeted.json`
+  新增 `taint` 区，`check-eval-registry` 通过（E1–E76）。
 
 ### ⑨-1 可发现性
 
@@ -802,13 +805,14 @@ hex；解析失败降级 flat 只读，不阻断文档打开。
 - tag/资产/SHA-256：待发版
 - harness：**6203/0**
 - agent-eval/定向 E2E：E31/E72/E73/E74/E75 **58/58**（后台实例、桥端）；
-  migration-csv 7/7、spellcheck 7/7、dpp-adapter-signing 9/9、image-link 8/8、
-  pptx-image **17/17**（含插入单图页）、webapp-manifest 11/11、docx-comment 20/20
+  E76 跨回合污点 **49/49**（本地专属，EVAL_E76=1；读页面 → runCommand 审批理由带
+  getPageText → clear）；migration-csv 7/7、spellcheck 7/7、
+  dpp-adapter-signing 9/9、image-link 8/8、pptx-image **17/17**（含插入单图页）、
+  webapp-manifest 11/11、docx-comment 20/20
 - 190/冒烟/perf（如跑）：本版未跑全量 190/冒烟/Release perf（按定向验证策略）；
   发版日按闸门补冒烟
 - clean build：Debug clean build **零警告**（`CODE_SIGNING_ALLOWED=NO`，证书撤销期）
-- 未跑项与原因：跨回合污点无端到端回合用例（TaintCore harness 覆盖衰减/触发，
-  AgentSessionStore 的审批接线走代码审阅；构造需页面读取 + 挂起审批，未纳入本版
-  定向）；190 全量/agent-eval 全量未跑（定向策略）
+- 未跑项与原因：190 全量/agent-eval 全量/Release perf 未跑（定向策略；发版日补
+  冒烟）。跨回合污点已由 E76 覆盖（本地专属，浏览器 + 挂起审批）。
 - 裁剪项与原因：无（原 PPTX 插入单图页的裁剪已补：查看器菜单 +
   `POST /documents/presentation/image-slide`，输出新文件）

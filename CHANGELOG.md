@@ -14,7 +14,7 @@
 
 ### Changed
 
-- **测试与文档（v0.9.15）**：新增 migration-csv / spellcheck / dpp-adapter-signing / image-link / pptx-image 定向区与独立 E2E；agent-eval 增加 E73 离开汇总、E74 适配器信任、E75 拼写（桥端、无前台）；harness 覆盖 CSV/导入/PWA/拼写/工具披露/Ed25519/污点/看门狗/多机位/ripple/链接源/DOCX 线程/PPTX 图片/PSD 往返。What's New 增加 0.9.15 五条，新增约 30 条三语字符串。
+- **测试与文档（v0.9.15）**：新增 migration-csv / spellcheck / dpp-adapter-signing / image-link / pptx-image 定向区与独立 E2E；agent-eval 增加 E73 离开汇总、E74 适配器信任、E75 拼写（桥端、无前台）、E76 跨回合污点（本地专属：读页面 → runCommand 审批理由 → clear）；harness 覆盖 CSV/导入/PWA/拼写/工具披露/Ed25519/污点/看门狗/多机位/ripple/链接源/DOCX 线程/PPTX 图片/PSD 往返。What's New 增加 0.9.15 五条，新增约 30 条三语字符串。
 
 ## [v0.9.14] - 2026-12-11
 ### Added

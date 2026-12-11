@@ -60,7 +60,29 @@ final class BackgroundAgentRunner: ObservableObject {
 
     @Published private(set) var isBusy = false
     private var runs: [UUID: Run] = [:]
-    private var currentJobID: UUID?
+
+    /// 常驻并发上限（v0.9.16 ④-1）：默认 2，范围 1–3。
+    var maxConcurrent: Int {
+        ResidentQueueCore.clampConcurrency(
+            AppPrefs.defaults.object(forKey: "agent.background.maxConcurrent") as? Int)
+    }
+
+    private func refreshBusy() { isBusy = !runs.isEmpty }
+
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    /// 满槽时排队（v0.9.16 ④-1）：调用方 await 到有空位再继续。
+    private func waitForSlot() async {
+        while runs.count >= maxConcurrent {
+            await withCheckedContinuation { waiters.append($0) }
+        }
+    }
+
+    private func releaseSlot() {
+        guard !waiters.isEmpty else { return }
+        let next = waiters.removeFirst()
+        next.resume()
+    }
 
     private init() {}
 
@@ -101,19 +123,19 @@ final class BackgroundAgentRunner: ObservableObject {
         guard isEnabled else {
             return Outcome(ok: false, error: "background runner disabled", jobID: nil)
         }
-        guard currentJobID == nil else {
-            return Outcome(ok: false, error: "another background job is running", jobID: nil)
-        }
         guard let app = AppState.live else {
             return Outcome(ok: false, error: "app state not ready", jobID: nil)
         }
 
+        await waitForSlot()
+        guard isEnabled else {
+            return Outcome(ok: false, error: "background runner disabled", jobID: nil)
+        }
         let jobID = JobStore.shared.start(
             title: "Background: \(taskName)",
             kind: .scheduled,
             detail: String(trimmed.prefix(140)),
             source: "background")
-        currentJobID = jobID
         isBusy = true
 
         let spec = ResidentJobSpec(id: jobID, kind: .agent, origin: origin,
@@ -124,8 +146,7 @@ final class BackgroundAgentRunner: ObservableObject {
         ResidentJobStore.shared.upsert(spec)
         ResidentJobStore.shared.updateCheckpoint(checkpoint)
         guard ResidentJobStore.shared.claimLease(for: jobID) else {
-            currentJobID = nil
-            isBusy = false
+            refreshBusy()
             return Outcome(ok: false, error: "another Desire instance owns this job", jobID: jobID)
         }
 
@@ -175,26 +196,22 @@ final class BackgroundAgentRunner: ObservableObject {
         guard isEnabled else {
             return Outcome(ok: false, error: "background runner disabled", jobID: spec.id)
         }
-        guard currentJobID == nil else {
-            return Outcome(ok: false, error: "another background job is running", jobID: spec.id)
-        }
         guard let app = AppState.live else {
             return Outcome(ok: false, error: "app state not ready", jobID: spec.id)
         }
         guard let conversationID = spec.conversationID else {
             return Outcome(ok: false, error: "no persisted conversation", jobID: spec.id)
         }
+        await waitForSlot()
         guard let stored = ResidentJobStore.shared.checkpoint(for: spec.id) else {
             return Outcome(ok: false, error: "no checkpoint", jobID: spec.id)
         }
         let jobID = spec.id
-        currentJobID = jobID
         isBusy = true
         JobStore.shared.update(jobID, state: .running,
                                detail: "resuming after interruption")
         guard ResidentJobStore.shared.claimLease(for: jobID) else {
-            currentJobID = nil
-            isBusy = false
+            refreshBusy()
             return Outcome(ok: false, error: "another Desire instance owns this job", jobID: jobID)
         }
 
@@ -365,14 +382,13 @@ final class BackgroundAgentRunner: ObservableObject {
     /// 重启后继续一个 `.needsApproval` 作业：加载隐藏会话，应用恢复的审批快照，
     /// 再从断点续跑（N2）。
     private func resumeAfterApproval(spec: ResidentJobSpec, allow: Bool) async {
-        guard currentJobID == nil, let app = AppState.live,
+        guard let app = AppState.live,
               let conversationID = spec.conversationID else { return }
+        await waitForSlot()
         let jobID = spec.id
-        currentJobID = jobID
         isBusy = true
         guard ResidentJobStore.shared.claimLease(for: jobID) else {
-            currentJobID = nil
-            isBusy = false
+            refreshBusy()
             return
         }
         let manager = makeHeadlessManager(for: spec)
@@ -475,10 +491,8 @@ final class BackgroundAgentRunner: ObservableObject {
         run.timeoutTask?.cancel()
         run.leaseTask?.cancel()
         ResidentJobStore.shared.releaseLease(for: jobID)
-        if currentJobID == jobID {
-            currentJobID = nil
-            isBusy = false
-        }
+        refreshBusy()
+        releaseSlot()
         var checkpoint = run.checkpoint
         if outcome.success {
             checkpoint = JobCheckpointCore.completed(checkpoint)

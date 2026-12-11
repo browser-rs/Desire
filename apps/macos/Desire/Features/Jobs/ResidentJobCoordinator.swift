@@ -46,18 +46,28 @@ final class ResidentJobCoordinator: ObservableObject {
         await drainEvents()
 
         let specs = ResidentJobStore.shared.specs
-        for spec in specs {
-            guard let checkpoint = ResidentJobStore.shared.checkpoint(for: spec.id) else { continue }
-            guard case .autoResume = ResidentJobCore.resumeDecision(spec: spec, checkpoint: checkpoint) else {
-                continue
+        let autoSpecs = specs.filter { spec in
+            guard let checkpoint = ResidentJobStore.shared.checkpoint(for: spec.id) else {
+                return false
             }
-            lastResumeAt = Date()
-            let outcome = await BackgroundAgentRunner.shared.resume(spec)
-            if !outcome.ok {
-                lastResumeError = outcome.error
+            if case .autoResume = ResidentJobCore.resumeDecision(
+                spec: spec, checkpoint: checkpoint) {
+                return true
             }
-            // 一次唤醒只跑一个作业；其余留给下一轮/下次唤醒。
-            break
+            return false
+        }
+        let limit = BackgroundAgentRunner.shared.maxConcurrent
+        await withTaskGroup(of: Void.self) { group in
+            for spec in autoSpecs.prefix(limit) {
+                group.addTask { @MainActor [weak self] in
+                    self?.lastResumeAt = Date()
+                    let outcome = await BackgroundAgentRunner.shared.resume(spec)
+                    if !outcome.ok {
+                        self?.lastResumeError = outcome.error
+                    }
+                }
+            }
+            await group.waitForAll()
         }
     }
 

@@ -3,7 +3,7 @@
 > **状态**：规划中（待用户过目）。基线：v0.9.16 发版提交 `53347c8c`（构建 657，
 > tag `v0.9.16` 由云端双架构全绿后创建）。当前开发分支从 `main@53347c8c` 起。
 > 版本号规则：0.9 段 patch 递增（0.9.16 → 0.9.17）。
-> **主题**：七个产品主题全部落点——① 下载安全检查；② 动态工具选择 v2；
+> **主题**：七个产品主题全部落点——① 下载安全检查 + 扩展 commands/媒体捕获闸门；② 动态工具选择 v2；
 > ③ 普通页面消费授权 + 破坏性动作围栏；④ 常驻队列落盘与并发设置；
 > ⑤ Video 主体蒙版渲染与跟踪；⑥ PSD 链接智能对象写回；⑦ XLSX 图表写入 +
 > DOCX 修订写入。可选轨道：⑫ Rust RTF 提取器；⑩ DPP 本版无协议变更（只盘点）；
@@ -22,7 +22,7 @@
 
 | 主题 | 现状（v0.9.16 后） | 本版落点 | 下一版候补 |
 |---|---|---|---|
-| ① 浏览器基础 | 标签/书签/历史/下载/PDF/阅读/同步/手势/PWA/扩展运行时成熟；下载只有“下载前按扩展名二次确认”，下载后无签名/隔离/内容检查 | ①-1 下载安全检查（本地 codesign/spctl/quarantine/压缩包内容） | Chrome Web Store、MV3 完整 service worker、扩展 commands、指纹随机化 |
+| ① 浏览器基础 | 标签/书签/历史/下载/PDF/阅读/同步/手势/PWA/扩展运行时成熟；下载后无签名/隔离/内容检查；扩展无 commands；WebRTC 开关只置空 peer/data，不拦摄像头/麦克风/屏幕捕获 | ①-1 下载安全检查（本地 codesign/spctl/quarantine/压缩包内容）；①-2 扩展 commands + WebRTC 媒体捕获闸门 | Chrome Web Store、MV3 完整 service worker、指纹随机化、同形域名规则 |
 | ② Agent 基础 | 341 工具、渐进披露（静态）、记忆/冲突复核/技能/审批/预算/轨迹/fallback 完整；工具选择只看常驻/最近/页面类型，不看本回合语义 | ②-1 动态工具选择 v2（回合文本 + 页面 + 失败历史） | 上下文压缩 v2（现有 digest 已够）、应用内 eval、连接器 |
 | ③ 融合 | DPP 事件/签名/污点/审批完整；消费授权只覆盖 DPP checkout；普通页面 pay/delete/publish 只有“一次点击白名单” | ③-1 普通页面消费授权；③-2 破坏性动作围栏 | 通用 iframe、完整页面撤销、出站动作扩展 |
 | ④ 替人干活 | 常驻 v2、并发 1–3、审批续跑/检查点/租约/看门狗完整；队列只在内存（waiters），重启丢排队，无并发设置 UI | ④-1 队列落盘 + 并发设置 + Jobs 排队视图 | 跨设备接力、任务模板市场 |
@@ -37,15 +37,17 @@
   - ④-1 常驻队列落盘（v0.9.16 明确遗留的可靠性缺口）；
   - ⑤-1 `subject` 蒙版渲染修复（v0.9.16 已存字段未生效，属实现缺陷）。
 - **应做（P1）**：③-2 破坏性动作围栏；⑦-1 XLSX 图表写入；②-1 动态工具选择 v2；
-  ①-1 下载安全检查；⑦-2 DOCX 修订写入；⑥-1 PSD SoLd 写回（实验）。
+  ①-1 下载安全检查；①-2 扩展 commands + WebRTC 媒体捕获；⑦-2 DOCX 修订写入；
+  ⑥-1 PSD SoLd 写回（实验）。
 - **可裁剪（按此顺序）**：
   1. ⑦-2 DOCX 修订写入（保留只读接受/拒绝；写入顺延）；
   2. ⑥-1 PSD SoLd 写回（保留读取；写入顺延）；
   3. ①-1 下载安全检查降级为“风险标签 + 官方工具提示”，不做压缩包内容清单；
-  4. ②-1 动态工具选择 v2 回退现有静态披露（保留遥测）；
-  5. ⑦-1 XLSX 图表写入先只做柱状/折线（饼图顺延）；
-  6. ⑤-1 主体跟踪先只做单帧主体分割（跨帧跟踪顺延，形状蒙版仍在）；
-  7. ④-1 并发设置 UI 先只读（`/resident/status` 回显，设置页顺延）。
+  4. ①-2 扩展 commands 先只做解析/展示，快捷键分发顺延；WebRTC 媒体捕获桩保留；
+  5. ②-1 动态工具选择 v2 回退现有静态披露（保留遥测）；
+  6. ⑦-1 XLSX 图表写入先只做柱状/折线（饼图顺延）；
+  7. ⑤-1 主体跟踪先只做单帧主体分割（跨帧跟踪顺延，形状蒙版仍在）；
+  8. ④-1 并发设置 UI 先只读（`/resident/status` 回显，设置页顺延）。
 - **绝不**：
   - 为普通页面消费授权放宽 DPP 的限额/审批；检测不到金额时猜金额；
   - 破坏性动作“一律自动放行”或把确认做成可永久白名单；
@@ -93,12 +95,17 @@
 8. **DPP 本版是否只盘点？** 默认无协议变更，只做适配器契约/文档盘点。
 9. **XLSX 图表类型？** 默认柱状/折线/饼图；3D/组合图不支持并明确提示。
 10. **语言覆盖？** 维持 en/zh-Hans/zh-Hant；ja 仍顺延（65 条未进闸门）。
+11. **扩展 commands 只做应用内快捷键？** 默认是；manifest `global:true` 只记录并标注
+    “仅应用内”，不注册系统级 global hotkey（需事件 tap/辅助功能，违反红线）。
+12. **WebRTC 媒体捕获随开关一起拦？** 默认是；新标签生效，已开标签需刷新；
+    明确“JS 层，不是网络 kill switch”。
 
 ### 0.5 交付清单（规划）
 
 | 项 | 定向检查 | 规划断言数 |
 |---|---|---:|
 | ①-1 下载安全检查 | `download-safety` | ~20 |
+| ①-2 扩展 commands + WebRTC 媒体捕获 | `extension-commands`、`webrtc-media` | ~24 |
 | ②-1 动态工具选择 v2 | `tool-selection` | ~18 |
 | ③-1 普通页面消费授权 | `ordinary-spend` | ~30 |
 | ③-2 破坏性动作围栏 | `destructive-fence` | ~24 |
@@ -122,6 +129,8 @@
 ⑦-1 XLSX 图表 ─> 复用 XLSXChartCore 读取语义 + SpreadsheetXLSXWriter 打包
 ⑦-2 DOCX 修订 ─> 复用 DocxRevisionCore 解析 + DocxTextPatcher 写回
 ①-1 下载检查 ──> 复用 ProcessTimeout + DownloadStore 行模型
+①-2 扩展命令 ──> 复用 ExtensionManifestCore/PluginStore + KeyboardShortcutStore
+①-2 媒体闸门 ──> 复用 PrivacyModeStore 注入脚本（RTCPeerConnection 同路径）
 ②-1 工具选择 ──> 复用 ToolDisclosureCore/ToolScopeCore 回退
 ⑫ Rust RTF ────> 复用 crates/ext/extract 分发与 sidecar-e2e
 ```
@@ -133,63 +142,105 @@
 
 ## 0.7 报告缺陷收口矩阵（v0.9.16 基线）
 
-> 口径：**已关闭** = v0.9.14–16 已交付并有测试；**本版收口** = 本文条目覆盖；
-> **顺延** = 本版不做、下版候选；**外部/平台** = entitlement/账号/公开 API；
-> **不做** = 定位/风险取舍。T/G/N 编号沿用 `BROWSER-GAP-ANALYSIS-2026-12-10.md`。
+> 口径：**已关闭** = v0.9.14–16 已交付并有测试/生产调用点；**本版收口** = 本文条目
+> 覆盖；**顺延** = 本版不做、下版候选；**外部/平台** = entitlement/账号/公开 API；
+> **不做** = 定位/风险取舍。编号沿用 `BROWSER-GAP-ANALYSIS-2026-12-10.md`；
+> 状态以生产调用点为准，不把“有类型/有 UI”当完成（报告 §8）。
 
-### T1–T22（传统浏览器）剩余处置
+### T1–T22（传统浏览器）
 
-| ID | v0.9.16 后现状 | v0.9.17 处置 |
+| ID | 报告结论（2026-12-10） | v0.9.16 后状态与证据 | v0.9.17 处置 |
+|---|---|---|---|
+| T1 Passkeys | MISSING（平台） | Swift 零命中；entitlements 无 web-browser key | 外部（Apple entitlement） |
+| T2 Developer ID/公证 | MISSING（平台） | `scripts/sign-app.sh` 仍自签；无 notarytool/stapler | 外部（Apple 账号） |
+| T3 扩展生态 | PARTIAL | v0.9.14 nativeMessaging；v0.9.16 options/WAR/content scripts/Safari（`ExtensionManifestCore.swift:42-69`）；**无 commands**（全栈 grep 零命中）；无商店、MV3 仅 inline worker | **本版 ①-2** 补 commands；商店/MV3 完整 service worker 顺延 |
+| T4 Cookie 诚实性 | FIXED | 设置文案 + 追踪保护默认开 | 已关闭 |
+| T5 Web Push | PARTIAL/平台 | 运行期通知桥；WKWebView 无公开 push API | 平台 |
+| T6 Safe Browsing | PARTIAL | 默认开 + 本地品牌仿冒规则（`SafeBrowsingCore.swift:227-294`）；无恶意软件源 | 顺延（无许可源）；容量富余可补混合脚本/同形域名规则 |
+| T7 迁移完整性 | PARTIAL | v0.9.15 CSV 地址/支付卡 + 书签/历史导入与统一预览 | 已关闭 |
+| T8 托管同步 | FIXED | 默认托管服务 + 登录/注册 | 已关闭 |
+| T9 移动/跨平台 | MISSING（定位） | 仅 iOS Remote | 不做（定位） |
+| T10 语言覆盖 | PARTIAL | en/zh-Hans/zh-Hant；ja 65 条未进闸门 | 顺延 |
+| T11 PWA display/theme | PARTIAL | v0.9.15 已应用 display/theme | 已关闭 |
+| T12 拼写检查 | MISSING | v0.9.15 手动检查（⌘;） | 已关闭 |
+| T13 DoH | PARTIAL | 代理层 DoH；直连系统 DNS | 顺延（系统 DNS） |
+| T14 指纹随机化 | PARTIAL | 访客已做；无 canvas/WebGL/audio 噪声 | 顺延（风险高） |
+| T15 DRM | 平台 | 无 Widevine/PlayReady | 平台 |
+| T16 AirPlay/Now Playing | PARTIAL | Now Playing + v0.9.16 本地 AVPlayer AirPlay（网页视频不承诺） | 已关闭（本地范围） |
+| T17 DevTools Sources/Security | PARTIAL/平台 | 只有 Console/Network/DOM/Perf/Recorder | 不做（私有 API） |
+| T18 Web App 通知 | PARTIAL | v0.9.14 注册 `desireNotify` handler | 已关闭 |
+| T19 下载信誉 | PARTIAL | `DownloadStore.swift:190-210` 只有下载前扩展名/MIME 二次确认；无签名/隔离/内容检查 | **本版 ①-1**（本地检查；云信誉仍顺延） |
+| T20 Safari 旧扩展 | PARTIAL | v0.9.16 Info.plist → Plugin 映射 | 已关闭 |
+| T21 DPP 适配包供应链 | PARTIAL | v0.9.15 Ed25519 签名/信任/版本钉 | 已关闭 |
+| T22 WebRTC kill switch | PARTIAL | v0.9.16 JS 层置空 peer/data，`forMainFrameOnly:false`；**未拦 getUserMedia/getDisplayMedia/mediaDevices**（`PrivacyModeStore.swift:80-96`） | **本版 ①-2** 补媒体捕获桩；网络层 kill switch 顺延 |
+
+### G1–G16（AI 浏览器）
+
+| ID | 报告结论（2026-12-10） | v0.9.16 后状态与证据 | v0.9.17 处置 |
+|---|---|---|---|
+| G1 关闭/休眠后执行 | PARTIAL | 常驻 v2 + v0.9.16 并发 1–3/多恢复；队列只在内存（`BackgroundAgentRunner.swift:62,72-83`）；非 daemon | **本版 ④-1** 队列落盘；平台限制记录 |
+| G2 记忆/会话按档案 | PARTIAL | v0.9.16 写入优先级/站点遗忘 | 已关闭 |
+| G3 出站邮件/消息 | PARTIAL | 仅 Mail.app；无 SMTP/iMessage；普通 type+click 不算 outbound | 顺延（渠道/合规） |
+| G4 普通商户消费授权 | PARTIAL | `PurchaseIntentReader.swift:10-13` 只读 DPP checkout；`AgentSessionStore.swift:3640-3672` 只对 pageAction place-order；click 为一次白名单（`ToolRisk.swift:24-30`） | **本版 ③-1** |
+| G5 内置价目/成本 | PARTIAL | v0.9.16 内置价目 + ad-hoc 预演 | 已关闭 |
+| G6 按档案开窗/标签 | FIXED | 工具面完整 | 已关闭 |
+| G7 跨源 iframe | PARTIAL | 只有 DPP 声明 iframe；公开 API 不足 | 不做/顺延 |
+| G8 通用页面撤销 | PARTIAL | `page-edit-journal.js:92` 只撤表单编辑；普通 click/提交不可逆 | **本版 ③-2** 破坏性确认 + 动作账本（不做通用 undo） |
+| G9 来源污点 | PARTIAL | v0.9.15 跨回合污点 + 子代理来源 | 已关闭 |
+| G10 免提语音 | MISSING | 无 wake word | 不做（定位） |
+| G11 任务级成本预演 | PARTIAL | v0.9.16 ad-hoc 多步预演 | 已关闭 |
+| G12 应用内 eval | MISSING | 只有导出外部 Python | 顺延 |
+| G13 通讯录/地图/电话 | MISSING | 零命中 | 不做（定位） |
+| G14 站点记忆遗忘 | PARTIAL | v0.9.16 Forget This Site | 已关闭 |
+| G15 第一方连接器 | PARTIAL | 无 Gmail/Slack/Notion/Teams | 外部（OAuth/服务） |
+| G16 团队/SSO | MISSING | 无 SSO/SAML/OIDC | 外部/战略 |
+
+### N1–N15（v0.9.13 新缺口）
+
+| ID | 报告结论（2026-12-10） | v0.9.16 后状态与证据 | v0.9.17 处置 |
+|---|---|---|---|
+| N1 检查点/账本未接线 | P0 SCAFFOLD | v0.9.13 重发版已接；v0.9.14 进程测试 | 已关闭 |
+| N2 待批准被 600s 杀 | P0/P1 | v0.9.14 看门狗待批暂停 + 审批续跑 | 已关闭 |
+| N3 顾问式租约 | P1 | v0.9.13 原子 claim/heartbeat/过期 | 已关闭 |
+| N4 唤醒无完成契约 | P2 | v0.9.14 wake-request/exit-after-tasks | 已关闭 |
+| N5 DPP journal 丢/重 | P1 | v0.9.14 重试/死信/去重/预算 | 已关闭 |
+| N6 事件载荷绕过围栏 | P1 | v0.9.16 事件扫描/污点/auto→draft | 已关闭 |
+| N7 事件无 per-site 预算 | P1 | v0.9.14 每日站内预算 + per-host 上限 | 已关闭 |
+| N8 扩展权限只是展示 | P1 | `PluginBackgroundRuntime.swift:653-683` 高风险 API/contextMenus/native 已闸门；commands 未实现 | **本版 ①-2** 补 commands 分发；其余已关闭 |
+| N9 跨窗口 crew origin | P1 | v0.9.13 改 `.system` origin | 已关闭 |
+| N10 下载跨退出 | P2 | v0.9.14 优雅退出续传 + Rust ETag；崩溃仍从头（URLSession 无崩溃断点） | 顺延（需自定义下载器/周期性 cancel-resume，风险高） |
+| N11 站点记忆子串匹配 | P2 | v0.9.14 精确 host/`.host`；v0.9.16 写入 profile | 已关闭 |
+| N12 每回合 341 工具 | P2 | v0.9.15 渐进披露默认开；静态选择 | 已关闭（②-1 再优化） |
+| N13 遥测默认开 | P2 | 默认 false | 已关闭 |
+| N14 通知暴露内容 | P2 | v0.9.14 默认脱敏 preview | 已关闭 |
+| N15 发版证据不覆盖高风险 | P1 | v0.9.16 本地跑 190/agent-eval/冒烟/perf；CI 仍只 harness；无 XCTest target | 本版维持本地闸门 + ④-1 进程级；CI 进程测试仍不引入（CI 无法激活应用） |
+
+**统计（v0.9.16 后）**：报告项已关闭 **28**；本版覆盖 **8**（T3/T19/T22/G1/G4/G8/
+N8/N15，其中 T3/T19/T22/G1 为部分覆盖）；顺延 **8**（T6/T10/T13/T14/G3/G7/G12/
+N10）；外部/平台/不做 **10**（T1/T2/T5/T9/T15/T17/G10/G13/G15/G16）。
+
+### 0.7.1 报告 §7 验收信号 → 本版证据
+
+| 报告信号 | 本版证据 | 缺口/说明 |
 |---|---|---|
-| T1 Passkeys | 仍需 Apple entitlement | 外部 |
-| T2 Developer ID/公证 | 仍自签 | 外部 |
-| T3 扩展生态 | nativeMessaging/options/WAR/内容脚本已做；无商店、MV3 仅 inline worker、无 commands | 顺延（① 候补：扩展 commands） |
-| T5 Web Push | WKWebView 无公开 push API | 平台 |
-| T6 Safe Browsing | 默认开 + 本地高置信规则；无恶意软件源 | 顺延（无许可源） |
-| T9 移动/跨平台 | 仅 iOS Remote；无 Win/Linux | 不做（定位） |
-| T10 语言 | ja 65 条未进闸门 | 顺延 |
-| T13 DoH | 代理层有；直连系统 DNS | 顺延 |
-| T14 指纹随机化 | 无 canvas/WebGL/audio 噪声 | 顺延（风险高） |
-| T15 DRM | 无 Widevine/PlayReady | 平台 |
-| T17 DevTools Sources/Security | 依赖私有 API | 不做 |
-| T19 下载信誉 | 只有下载前扩展名/MIME 二次确认 | **本版 ①-1** 本地签名/隔离/内容检查（仍无云信誉） |
-| T22 WebRTC | JS 层开关已落地（主框架 + iframe documentStart） | 网络层顺延 |
+| 常驻安全：kill -9/重启重复副作用 = 0 | ④-1 进程 E2E：并发 1 → 排队 → SIGKILL → 重启顺序保留、账本/租约不重放；v0.9.14 `resident-e2e` 回归 | 真实后台任务仍需用户环境复测 |
+| 审批：待批重启可继续、锁屏不丢 | ③-1/③-2 审批卡每次确认；既有 v0.9.14 审批续跑回归 | 锁屏下的通知投递属环境（E38–E40 记录） |
+| 事件：ack/retry、重复 = 0、per-site 预算 | v0.9.14/16 已交付；本版只回归 `dpp-event-fence` | 本版无 DPP 协议变更 |
+| 档案：常驻 profile、跨档案泄漏 = 0 | v0.9.14/16 已交付；本版回归 `memory-scope`/`resident` | 无新增 |
+| 扩展：未声明 API 被拒、篡改包被拒 | v0.9.14 native/权限 + v0.9.15 签名；①-2 commands 只对声明者开放 | Chrome Store/MV3 完整 worker 仍顺延 |
+| 下载：崩溃/重启续传、WebKit 明确不支持 | ①-1 本地检查 + v0.9.14 退出续传；N10 崩溃续传仍顺延并写清 | 不宣称“崩溃后续传” |
+| 传统：未 xattr 安装、迁移后登录/填充 | v0.9.15 迁移；T2 公证外部 | 安装路径仍写“需 xattr -cr” |
+| 质量：release gate 覆盖进程级 | 本版 190/agent-eval/冒烟/perf + ④-1 进程级；CI 只 harness | N15：CI 无法激活应用，不引入 XCTest target（待用户拍板） |
 
-已关闭（v0.9.16 后）：T4/T7/T8/T11/T12/T16/T18/T20/T21。
+### 0.7.2 报告 §8 非目标与本版对齐
 
-### G1–G16（AI 浏览器）剩余处置
-
-| ID | v0.9.16 后现状 | v0.9.17 处置 |
-|---|---|---|
-| G1 关闭/休眠执行 | 常驻 v2 + 并发/多恢复；非 daemon | 本版 ④-1 队列落盘（平台限制记录） |
-| G3 出站邮件/消息 | 仅 Mail.app；无 SMTP/iMessage | 顺延（渠道/合规） |
-| G4 普通商户消费授权 | 只有 DPP checkout；普通 click 一次白名单 | **本版 ③-1** |
-| G7 通用跨源 iframe | 只有 DPP 声明 iframe | 不做/顺延（公开 API 不足） |
-| G8 通用页面撤销 | 表单编辑可撤销；普通 click/提交不可逆 | **本版 ③-2** 破坏性确认 + 动作账本（不做通用 undo） |
-| G10 免提语音 | 无 wake word | 不做（定位） |
-| G12 应用内 eval | 只有导出外部 Python | 顺延 |
-| G13 通讯录/地图/电话 | 零命中 | 不做（定位） |
-| G15 第一方连接器 | 无 Gmail/Slack/Notion/Teams | 外部（OAuth/服务） |
-| G16 团队/SSO | 无 SSO/SAML/OIDC | 外部/战略 |
-
-已关闭（v0.9.16 后）：G2/G5/G6/G9/G11/G14。
-
-### N1–N15（v0.9.13 新缺口）剩余处置
-
-| ID | v0.9.16 后现状 | v0.9.17 处置 |
-|---|---|---|
-| N8 扩展权限闸门 | 高风险 API + contextMenus 已闸门；commands/native 权限仍待补 | 顺延（① 候补） |
-| N10 下载跨退出 | 优雅退出续传；崩溃仍从头（URLSession 无崩溃断点） | 顺延（需自定义下载器，风险高） |
-| N15 发版证据 | v0.9.16 本地跑 190/agent-eval/冒烟/perf；CI 仍只 harness | 本版维持本地闸门，记录未跑项 |
-
-已关闭：N1–N7、N9、N11–N14。
-
-**统计（v0.9.16 后）**：报告项已关闭 **28**；本版覆盖 **5**（T19/G4/G8/G1/N15，
-其中 T19/G8/G1 为部分覆盖）；顺延 **11**；外部/平台/不做 **10**。收口后仍无
-“可在本版本内关闭”的外部项——passkey/公证/Web Push/DRM/连接器/SSO 都需要
-外部条件，不写成产品 bug。
-
----
+- **不把 T1/T2/T5 写成“努力就能做”**：本版继续标外部/平台，产品页不承诺。
+- **不把“有类型/有 UI”当完成**：每个条目验收都写生产调用点/进程行为（④-1/⑤-1
+  尤其：`subject` 只存不渲染就是反例）。
+- **不为常驻安全开 App Sandbox**：Agent shell/文件能力是产品核心，边界仍在审批/origin。
+- **不追 Chrome 全量扩展**：只补 commands；商店/MV3 完整 worker 不做。
+- **不在没有进程级测试前宣传“无人值守”**：④-1 的 SIGKILL 重启是发版必过项，
+  失败就不发版。
 
 ## 一、浏览器基础能力
 
@@ -244,6 +295,78 @@
 **依赖与顺序**：①-1 独立；`ProcessTimeout` 复用；无跨项硬依赖。
 
 ---
+
+### ①-2 扩展 commands 与媒体捕获闸门（P1 · 运行时边界收口）
+
+**用户场景**：扩展作者在 manifest 声明 `commands`（如 `toggle-panel`:
+`Command+Shift+Y`），用户按下快捷键时扩展后台应收到 `chrome.commands.onCommand`；
+当前声明被完全忽略，扩展快捷键不工作。另一个场景：用户打开“阻止 WebRTC”后，
+不仅希望点对点连接被禁，也希望摄像头/麦克风/屏幕共享被拒绝；当前只置空
+`RTCPeerConnection`/`RTCDataChannel`，`getUserMedia` 仍可弹授权并取流。
+
+**现状依据（MISSING / PARTIAL）**：
+- MISSING commands：`Features/UserScripts/ExtensionManifestCore.swift:42-69` 只解析
+  options/WAR/content_scripts；全扩展栈 grep `commands` 零命中；`Plugin`/
+  `PluginStore` 无 commands 字段；`PluginPanel` 无快捷键 UI；`webext-api.js` 无
+  `chrome.commands`；
+- EXISTS 权限闸门：`PluginBackgroundRuntime.swift:653-683` 对 cookies/tabs/
+  webRequest/history/bookmarks/downloads/nativeMessaging 按 manifest 拒绝；
+  v0.9.16 补 contextMenus；commands 本身不是 manifest permission，声明即授权；
+- PARTIAL WebRTC：`Features/PrivacyMode/PrivacyModeStore.swift:80-96` 只置空
+  `RTCPeerConnection`/`webkitRTCPeerConnection`/`RTCDataChannel`，
+  `forMainFrameOnly:false`；未拦 `navigator.mediaDevices.getUserMedia/
+  getDisplayMedia/enumerateDevices`；桥文档写“applies to new tabs”。
+
+**设计契约**：
+- 纯逻辑 `ExtensionCommandsCore`（Foundation-only）：
+  `parse(manifest:) -> [Command]`；`Command { name, description, key, global, scope }`；
+  `suggested_key` 读 `mac`/`default`，把 Chrome 的 `Command/Ctrl/Alt/Shift/MacCtrl`
+  映射到 ⌘/⌃/⌥/⇧；只接受单字符 A–Z/0–9/F1–F12；非法/冲突丢弃并 warning；
+  `normalize` 输出 `KeyEquivalent` 描述（字符 + modifiers）供本地监视器匹配。
+- `Plugin` 增加 `commands`（Codable，Optional 兼容旧包）；`MSExInstaller` 写入；
+  `PluginStore` 校验同名/重复键；`PluginPanel` 列出快捷键与冲突。
+- 分发：`ExtensionCommandCenter` 在应用 key 时用
+  `NSEvent.addLocalMonitorForEvents(matching: .keyDown)` 匹配已启用扩展的键，
+  调 `PluginBackgroundRuntime.dispatchCommand(extID, name)` → `webext-api.js` 的
+  `chrome.commands.onCommand`（`{type:"commands.onCommand", command}`）。
+  **不做系统级 global hotkey**：Chrome 的 global 需要事件 tap/辅助功能授权，
+  违反既有红线；manifest `global:true` 只记录并在 UI 标注“仅应用内”。
+- 权限一致性：只对声明了 commands 的扩展暴露 `chrome.commands`；`getAll()` 返回
+  声明列表；未声明 → `undefined`（延续 N8 的“未声明 API 拒绝”）。
+- WebRTC 媒体捕获：同一注入脚本追加
+  `navigator.mediaDevices.getUserMedia/getDisplayMedia` → `Promise.reject(
+  NotAllowedError)`；`enumerateDevices` → `Promise.resolve([])`；
+  `navigator.getUserMedia`（legacy）→ `NotAllowedError`；保留 peer/data 置空。
+  UI/桥文案改为“阻止点对点连接与摄像头/麦克风/屏幕捕获；仅新标签生效，已开标签
+  需刷新；不是网络层 kill switch”。
+- 桥：`GET /plugins` 回显 commands；`POST /plugins/command {"id","command"}`
+  仅测试/调试分发（command 必须在该扩展声明列表内，不新增任意执行面）；
+  `/privacy/webrtc` 回显增加 `mediaCaptureBlocked:true`。
+- 发现性：插件面板快捷键列 + help/AX；三语。
+
+**实现拆解**：`ExtensionCommandsCore.swift`（纯逻辑 + harness）→
+`Plugin`/`MSExInstaller`/`PluginStore` → `ExtensionCommandCenter`（本地监视器）→
+`webext-api.js` commands API → `PluginPanel` UI → `PrivacyModeStore` 媒体桩 →
+定向 E2E。
+
+**验收矩阵**：
+- harness（~14）：manifest mac/default/global、修饰键映射、单键校验、非法丢弃、
+  冲突检测、旧包无 commands、编码往返；
+- 定向 E2E `extension-commands`（~6）：安装带 commands 的 .msex → `/plugins` 回显；
+  `POST /plugins/command` 分发 → 后台收到 onCommand（bg-eval 查标记）；
+  未声明扩展调用被拒；禁用扩展后分发被拒；
+- 定向 E2E `webrtc-media`（~4）：开关开 → 新标签 `getUserMedia/getDisplayMedia`
+  拒绝、`enumerateDevices` 空、`RTCPeerConnection` undefined；开关关 → 恢复存在；
+  后台实例可跑；
+- 桥错误路径：`/plugins/command` 未知 id/未声明 command → `Error:`；
+  不执行任意 JS。
+
+**风险与回退**：快捷键冲突（应用/系统/扩展之间）→ 解析期丢弃 + UI 冲突提示；
+本地监视器只在应用 key 时生效，不抢系统全局；扩展禁用/卸载即注销；媒体桩是
+JS 层，明确不冒充网络 kill switch；回退 = 关闭 commands 分发/媒体桩（保留 peer 桩）。
+
+**依赖与顺序**：复用 `ExtensionManifestCore/PluginStore/PrivacyModeStore`；
+与 ①-1 无依赖；批 A 核心 / 批 B 运行时。
 
 ## 二、Agent 基础能力
 
@@ -681,8 +804,8 @@ Word 修订（作者/时间/插入/删除），对方在 Word 里能接受/拒�
 
 | 层 | 入口 | 覆盖 |
 |---|---|---|
-| harness | `bash tests/run.sh` | 下载风险分类、checkout 检测/限额、动作词表/账本、工具相关性、队列编解码、跟踪平滑、PSD 链接块、chart XML、DOCX 修订 XML |
-| 定向 E2E | `bash tests/run-targeted.sh <area>` | download-safety、tool-selection、ordinary-spend、destructive-fence、resident-queue、video-subject、psd-linked、xlsx-chart-write、docx-revisions |
+| harness | `bash tests/run.sh` | 下载风险分类、扩展 commands 解析/键映射、checkout 检测/限额、动作词表/账本、工具相关性、队列编解码、跟踪平滑、PSD 链接块、chart XML、DOCX 修订 XML |
+| 定向 E2E | `bash tests/run-targeted.sh <area>` | download-safety、extension-commands、webrtc-media、tool-selection、ordinary-spend、destructive-fence、resident-queue、video-subject、psd-linked、xlsx-chart-write、docx-revisions |
 | agent-eval | `python3 tests/agent-eval.py` | 既有 187；本地专属 E80 普通消费（`EVAL_E80=1`）；桥端只读用例（download-inspect/xlsx/docx） |
 | 190 | 本版改了 Agent 点击/审批与常驻恢复 → 跑一次 | 目标 191；锁屏环境失败单列 |
 | Release 冒烟 | `python3 tests/release-smoke.py` | 新端点/字段 |
@@ -697,11 +820,14 @@ Word 修订（作者/时间/插入/删除），对方在 Word 里能接受/拒�
 
 ## 批次与依赖
 
-1. **批 A（纯逻辑）**：`DownloadRiskCore`、`OrdinaryCheckoutCore`、`ActionIntentCore`、
-   `ToolRelevanceCore`、`SubjectTrackCore`、`PSDLinkedObjectCore`、
-   `XLSXChartWriterCore`、`DocxTrackChangesCore` + harness。
-2. **批 B（普通页面信任）**：`CheckoutDetector`、`PurchaseStore` 接线、审批卡、
-   `PageActionLedger`、设置/桥、`ordinary-spend`/`destructive-fence` E2E。
+1. **批 A（纯逻辑）**：`DownloadRiskCore`、`ExtensionCommandsCore`、
+   `OrdinaryCheckoutCore`、`ActionIntentCore`、`ToolRelevanceCore`、
+   `SubjectTrackCore`、`PSDLinkedObjectCore`、`XLSXChartWriterCore`、
+   `DocxTrackChangesCore` + harness。
+2. **批 B（浏览器运行时 + 普通页面信任）**：`CheckoutDetector`、`PurchaseStore`
+   接线、审批卡、`PageActionLedger`、设置/桥、`ordinary-spend`/`destructive-fence`
+   E2E；`ExtensionCommandCenter`/`webext-api.js` commands/媒体桩、
+   `extension-commands`/`webrtc-media` E2E。
 3. **批 C（常驻队列）**：`ResidentQueueStore`、runner/coordinator 接线、Jobs UI、
    `/resident/concurrency`、进程级 E2E。
 4. **批 D（编辑器）**：Video subject 渲染/跟踪、PSD SoLd 写回、XLSX 图表写入、

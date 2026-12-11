@@ -310,7 +310,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/CrewLedgerCore.swift
   apps/macos/Desire/Features/Agent/DailyBrief.swift
   apps/macos/Desire/Features/ShareCard/PageShareCardLayout.swift
-  apps/macos/Desire/Features/Whiteboard/WhiteboardHTMLExport.swift apps/macos/Desire/Features/Agent/ContextCompaction.swift
+  apps/macos/Desire/Features/Whiteboard/WhiteboardHTMLExport.swift apps/macos/Desire/Features/Agent/ContextCompaction.swift apps/macos/Desire/Features/Agent/CompactionRetentionCore.swift
   apps/macos/Desire/Features/Agent/AgentTrace.swift
   apps/macos/Desire/App/FilePathing.swift
   apps/macos/Desire/Features/Agent/AgentTextSanitizer.swift

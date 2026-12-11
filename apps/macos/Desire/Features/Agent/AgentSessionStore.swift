@@ -585,6 +585,8 @@ class AgentSessionStore: ObservableObject {
     @Published private(set) var contextFraction: Double = 0
     /// 压缩已生效：落盘历史超预算、最老轮次被裁进摘要（发送侧 ≤ 预算）。
     @Published private(set) var contextCompacted = false
+    /// 最近一次压缩保留的可复用工件条数（v0.9.18 ②-1；只回计数，不回显原文）。
+    @Published private(set) var lastRetentionCount = 0
     /// 超预算且没有可裁轮次（单轮巨型会话）——瞬态：回合结束后自动压缩
     /// 就有新块可裁了（2026-11-15 持久化压缩）。
     @Published private(set) var contextOverStuck = false
@@ -1055,7 +1057,12 @@ class AgentSessionStore: ObservableObject {
         if let semantic = await generateSemanticDigest(dropped: dropped) {
             digest = semantic
         }
-        let parts = carried + [digest]
+        // 保留工件（v0.9.18 ②-1）：路径/URL/ID 独立于摘要附在末尾；语义摘要
+        // 可能漏掉它们，机械摘要从来不提。只回计数到 UI/桥，原文随摘要进请求。
+        let retention = ContextCompaction.retentionSection(from: dropped)
+        lastRetentionCount = retention.isEmpty
+            ? 0 : ContextCompaction.retainedArtifacts(from: dropped).count
+        let parts = carried + [digest, retention].filter { !$0.isEmpty }
         let body = parts.joined(separator: "\n")
         return body.isEmpty ? nil : body
     }
@@ -1155,6 +1162,9 @@ class AgentSessionStore: ObservableObject {
             lines.append(String(localized: "Last request") + ": \(lastPromptTokens) / \(resolved) tokens（\(Int((Double(lastPromptTokens) / Double(resolved) * 100).rounded()))%）")
         } else {
             lines.append(String(localized: "Sent this turn") + ": \(estimate.total) chars（\(Int((Double(estimate.total) / Double(max(effectiveContextBudget, 1)) * 100).rounded()))%）")
+        }
+        if lastRetentionCount > 0 {
+            lines.append("Retained artifacts (last compaction): \(lastRetentionCount)")
         }
         if estimate.dropped { lines.append(String(localized: "Compaction active — older turns summarized & archived")) }
         if estimate.stuck { lines.append(String(localized: "Single-turn overload — nothing to drop, consider /new")) }
@@ -2045,6 +2055,7 @@ class AgentSessionStore: ObservableObject {
         messages.removeAll()
         conversationId = nil
         conversationTitle = nil
+        lastRetentionCount = 0
         attachedPackIDs = []
         conversationProfileID = profileID
         conversationProfileResolved = true

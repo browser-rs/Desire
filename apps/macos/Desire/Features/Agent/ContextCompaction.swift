@@ -296,6 +296,28 @@ nonisolated enum ContextCompaction {
         return (out, collapsed, saved)
     }
 
+    /// **压缩保留工件**（v0.9.18 ②-1）：被裁轮次的工具结果/参数里可直接复用的
+    /// 路径、URL、UUID、订单/任务编号——机械摘要只留"目标｜结论"，这些数据点
+    /// 是模型最常回查却最容易丢的。只取高置信形态、URL 去 query，总量有硬上限。
+    static func retainedArtifacts(from dropped: [AgentMessage]) -> [String] {
+        var texts: [String] = []
+        for message in dropped where message.role != .system {
+            if let content = message.content, !content.isEmpty { texts.append(content) }
+            for call in message.toolCalls ?? [] {
+                texts.append(call.function.arguments)
+            }
+        }
+        return CompactionRetentionCore.extract(from: texts)
+    }
+
+    /// 摘要用的保留段（没有工件时为空串）。
+    static func retentionSection(from dropped: [AgentMessage]) -> String {
+        let items = retainedArtifacts(from: dropped)
+        guard !items.isEmpty else { return "" }
+        return "【保留工件（压缩时从被裁轮次提取，URL 已去 query）】\n"
+            + items.map { "- \($0)" }.joined(separator: "\n")
+    }
+
     /// 语义摘要输入的**钉住段**（v0.8.71 批 C）：从被裁轮次确定性抽取路径
     /// 与 URL——它们是模型最常回查的数据点，却常落在摘要输入头尾截断的
     /// 中段。先全部抽出（体积小）钉进输入头部，再截断散文。去重、每条

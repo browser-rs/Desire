@@ -892,6 +892,69 @@ let hasCalls = kept.contains { !($0.toolCalls ?? []).isEmpty }
 let toolMsgs = kept.filter { $0.role == .tool }
 check("压缩：工具配对不被拆散", !hasCalls || toolMsgs.count == 1)
 
+// ---------- CompactionRetentionCore（v0.9.18 ②-1）----------
+
+eq("保留：URL 去 query/fragment",
+   CompactionRetentionCore.extract(from: ["下载 https://example.com/a/b.zip?token=SECRET#x 完成"]),
+   ["https://example.com/a/b.zip"])
+eq("保留：带 user/password 的 URL 整条丢弃",
+   CompactionRetentionCore.extract(from: ["https://user:pass@example.com/x"]), [])
+eq("保留：绝对路径",
+   CompactionRetentionCore.extract(from: ["写到 /Users/me/out/report.pdf 里"]),
+   ["/Users/me/out/report.pdf"])
+eq("保留：家目录路径",
+   CompactionRetentionCore.extract(from: ["~/Downloads/video.mp4"]),
+   ["~/Downloads/video.mp4"])
+eq("保留：相对路径",
+   CompactionRetentionCore.extract(from: ["./build/app.dmg"]),
+   ["./build/app.dmg"])
+eq("保留：UUID 小写",
+   CompactionRetentionCore.extract(from: ["id E3B0C442-98FC-1C14-9AFB-F4C8996FB924"]),
+   ["e3b0c442-98fc-1c14-9afb-f4c8996fb924"])
+eq("保留：订单编号",
+   CompactionRetentionCore.extract(from: ["下单 ORDER-1234 成功"]),
+   ["ORDER-1234"])
+eq("保留：任务编号",
+   CompactionRetentionCore.extract(from: ["job-77 失败"]),
+   ["job-77"])
+eq("保留：重复只留一次",
+   CompactionRetentionCore.extract(from: ["/a/b/c 与 /a/b/c", "https://x.dev/p 和 https://x.dev/p"]),
+   ["https://x.dev/p", "/a/b/c"])
+eq("保留：稳定顺序 url → path → uuid → ticket",
+   CompactionRetentionCore.extract(from: ["ORDER-9 /z/y https://a.dev/q"]),
+   ["https://a.dev/q", "/z/y", "ORDER-9"])
+eq("保留：每类最多 4 条",
+   CompactionRetentionCore.extract(from: ["/a/1 /a/2 /a/3 /a/4 /a/5"]).count, 4)
+let manyTexts = [["https://e.com/1", "https://e.com/2", "https://e.com/3", "https://e.com/4",
+                  "https://e.com/5"].joined(separator: " ")
+                 + " " + ["/a/1", "/a/2", "/a/3", "/a/4"].joined(separator: " ")
+                 + " " + ["11111111-1111-1111-1111-111111111111",
+                          "22222222-2222-2222-2222-222222222222"].joined(separator: " ")
+                 + " ORDER-1 ORDER-2"]
+eq("保留：总量最多 12 行", CompactionRetentionCore.extract(from: manyTexts).count, 12)
+eq("保留：空输入", CompactionRetentionCore.extract(from: []), [])
+eq("保留：日期分数不算路径",
+   CompactionRetentionCore.extract(from: ["12/25/2024 1/2 3/4"]), [])
+eq("保留：超长文本只扫前缀",
+   CompactionRetentionCore.extract(from: [String(repeating: "x ", count: 40_000)
+                                          + " https://late.example/path"]), [])
+var retentionAssistant = AgentMessage(role: .assistant, content: "")
+retentionAssistant.toolCalls = [AgentToolCall(
+    id: "call_r", type: "function",
+    function: .init(name: "download", arguments: "{\"out\":\"/tmp/x/y.zip\"}"))]
+let retentionMessages: [AgentMessage] = [
+    msg(.user, "看看 ~/Docs/a.txt"),
+    retentionAssistant,
+    msg(.tool, "saved https://e.com/f?token=x", toolCallId: "call_r", toolName: "download"),
+]
+eq("保留：从被裁消息提取（含工具参数）",
+   ContextCompaction.retainedArtifacts(from: retentionMessages),
+   ["https://e.com/f", "~/Docs/a.txt", "/tmp/x/y.zip"])
+check("保留：section 带表头",
+      (CompactionRetentionCore.section(from: ["/a/b/c"]) ?? "").contains("保留工件"))
+eq("保留：没有工件时 section 为 nil",
+   CompactionRetentionCore.section(from: ["普通文本"]), nil)
+
 // ---------- AgentTrace ----------
 
 let traceMessages: [AgentMessage] = [

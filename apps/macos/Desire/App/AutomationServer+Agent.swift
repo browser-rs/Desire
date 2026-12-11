@@ -172,6 +172,7 @@ extension AutomationServer {
             "busy": session.isProcessing,
             "accessLevel": session.accessLevel.rawValue,
             "hasInterruptedTurn": session.hasInterruptedTurn,
+            "retentionCount": session.lastRetentionCount,
             "directive": session.activeDirective ?? "",
             "injectionTainted": session.injectionTainted,
             "injectionWarning": session.injectionWarning ?? "",
@@ -290,6 +291,7 @@ extension AutomationServer {
                 "model": session.modelProfileName ?? "",
                 "mode": session.effectiveMode.rawValue,
                 "hasInterruptedTurn": session.hasInterruptedTurn,
+            "retentionCount": session.lastRetentionCount,
             ]
         }
         return ["windows": windows]

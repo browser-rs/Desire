@@ -145165,6 +145165,226 @@
           }
         }
       }
+    },
+    "Extensions that behave like extensions":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Extensions that behave like extensions"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"像扩展该有的样子"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"像擴充功能該有的樣子"
+          }
+        }
+      }
+    },
+    "Manifest options pages open in their own window, runtime.getURL and web-accessible resources work, content scripts run at document start or end per block, and legacy .safariextension packages import as plugins.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Manifest options pages open in their own window, runtime.getURL and web-accessible resources work, content scripts run at document start or end per block, and legacy .safariextension packages import as plugins."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"扩展的选项页在独立窗口打开，runtime.getURL 与 web-accessible 资源可用，内容脚本按块在文档开始或结束时运行，旧版 .safariextension 包也能导入为插件。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"擴充功能的選項頁在獨立視窗開啟，runtime.getURL 與 web-accessible 資源可用，內容腳本按區塊在文件開始或結束時執行，舊版 .safariextension 套件也能匯入為外掛。"
+          }
+        }
+      }
+    },
+    "AirPlay out, WebRTC off":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"AirPlay out, WebRTC off"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"AirPlay 送出，WebRTC 关闭"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"AirPlay 送出，WebRTC 關閉"
+          }
+        }
+      }
+    },
+    "Send local video to an AirPlay device from the media viewer or VideoPro, and switch off WebRTC in Settings so pages cannot create peer connections or data channels.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Send local video to an AirPlay device from the media viewer or VideoPro, and switch off WebRTC in Settings so pages cannot create peer connections or data channels."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"在媒体查看器或 VideoPro 里把本地视频投到 AirPlay 设备；在设置中关闭 WebRTC 后，页面无法建立点对点连接或数据通道。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"在媒體檢視器或 VideoPro 裡把本機影片投到 AirPlay 裝置；在設定中關閉 WebRTC 後，頁面無法建立點對點連線或資料通道。"
+          }
+        }
+      }
+    },
+    "Know the cost, keep memory in its lane":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Know the cost, keep memory in its lane"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"先看成本，记忆各归其位"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"先看成本，記憶各歸其位"
+          }
+        }
+      }
+    },
+    "The model menu shows built-in prices and forecasts a multi-step run before it starts; memories written from a profile stay in that profile, and Forget This Site removes only that host's facts after a preview.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"The model menu shows built-in prices and forecasts a multi-step run before it starts; memories written from a profile stay in that profile, and Forget This Site removes only that host's facts after a preview."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"模型菜单内置价目表，多步任务开始前给出成本区间；从某个档案写入的记忆留在该档案，忘记本站只删除该 host 的事实，且先给你预览。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"模型選單內建價目表，多步任務開始前給出成本區間；從某個檔案寫入的記憶留在該檔案，忘記本站只刪除該 host 的事實，且先給你預覽。"
+          }
+        }
+      }
+    },
+    "A fence around what pages can trigger":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"A fence around what pages can trigger"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"给页面能触发的事围上栏杆"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"為頁面能觸發的事圍上欄杆"
+          }
+        }
+      }
+    },
+    "pageAction calls preview their rows with passwords and card numbers masked, page events that carry injection-shaped payloads drop from auto to draft and register as tainted, and up to three resident jobs can run at once.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"pageAction calls preview their rows with passwords and card numbers masked, page events that carry injection-shaped payloads drop from auto to draft and register as tainted, and up to three resident jobs can run at once."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"pageAction 预览会遮住密码与卡号；带注入形态载荷的页面事件从自动降为草稿并登记为污点；常驻作业最多可同时跑三个。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"pageAction 預覽會遮住密碼與卡號；帶注入形態載荷的頁面事件從自動降為草稿並登記為汙點；常駐作業最多可同時跑三個。"
+          }
+        }
+      }
+    },
+    "Editors and office, round two":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Editors and office, round two"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"编辑器与办公，第二轮"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"編輯器與辦公，第二輪"
+          }
+        }
+      }
+    },
+    "Video clips take rectangle or ellipse masks with feather and invert, PSD adjustment layers survive import and export, spreadsheets show native charts, and PDF OCR writes a new searchable copy.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Video clips take rectangle or ellipse masks with feather and invert, PSD adjustment layers survive import and export, spreadsheets show native charts, and PDF OCR writes a new searchable copy."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"视频片段支持矩形/椭圆蒙版（羽化与反转），PSD 调整层可导入导出往返，表格显示原生图表，PDF OCR 另存为可搜索副本。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"影片片段支援矩形/橢圓遮罩（羽化與反轉），PSD 調整層可匯入匯出往返，試算表顯示原生圖表，PDF OCR 另存為可搜尋副本。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

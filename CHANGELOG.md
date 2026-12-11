@@ -1,3 +1,22 @@
+## [Unreleased]
+### Added
+
+- **扩展配置页与资源 URL（v0.9.16 ①-1）**：扩展 manifest 的 `options_page`/`options_ui` 在独立窗口打开（`ExtensionOptionsWindow`），`runtime.getURL`/`openOptionsPage` 可用；`web_accessible_resources`（字符串与对象两种写法）经 `desire-war://` 只对白名单路径放行，扩展页走 `desire-extension://` 全量访问。无 manifest 的 `.safariextension` 包按 Info.plist 导入为 Plugin（不执行 `safari.*` 私有 API）。桥新增 `POST /plugins/options`，`GET /plugins` 回显 options/WAR/contentScripts。
+- **content script 生命周期保真（v0.9.16 ①-2）**：manifest 的 `content_scripts` 按块解析 `matches`/`exclude_matches`/`run_at`/`all_frames`/`js`/`css`，支持 Chrome 匹配模式；`document_start`/`document_end` 分别注入，旧包在 `document_end` 迁移，`document_idle` 回退到 finish 后注入。
+- **AirPlay 输出与 WebRTC 开关（v0.9.16 ①-3）**：媒体查看器与 VideoPro 接入 `AVRoutePickerView`（只承诺本地 AVPlayer，不承诺网页视频）；设置新增 WebRTC 开关，开启时在 `documentStart` 全框架把 `RTCPeerConnection`/`webkitRTCPeerConnection`/`RTCDataChannel` 置为 undefined，桥 `GET/POST /privacy/webrtc` 回显状态；明确是 JS 层开关，不是网络层 kill switch。
+- **内置价目表与 ad-hoc 成本预演（v0.9.16 ②-1）**：`ModelPriceCatalogCore` 随包内置常见模型单价（按 provider/日期后缀归一），用户自定义价目优先；未知模型返回 nil 而不是猜价。`AdHocCostForecastCore` 按消息步数与工具轨迹给出多步 token/成本区间，面板成本 chip 与 `GET /ai/prices`（`resolvedSource`/`resolved`）同源。
+- **记忆档案隔离与站点遗忘（v0.9.16 ②-2）**：`MemoryWriteCore` 写入优先级为显式档案 > 会话档案 > 活动档案；手动添加与桥 `POST /memory/facts/add` 都带 `profileID`，不再落到 Default。新增 `POST /memory/forget-site`（preview/confirm）与记忆页 “Forget This Site…”：只删除该 host 及 `.host` 子域的 scoped facts，global 事实保留，确认前给出样本预览。
+- **pageAction 预览与事件载荷围栏（v0.9.16 ③-1）**：`PageActionPreviewCore` 把 pageAction DSL 解析成可预览行并做模板替换，密码/卡号字段打码；`EventFenceCore` 对 DPP 事件载荷跑 `InjectionGuardCore` 扫描，命中时记 FNV 指纹、把 auto 档降为 draft 并登记污点，普通事件仍 auto；常驻协调器同样执行降级。
+- **常驻多作业并发（v0.9.16 ④-1）**：`ResidentQueueCore` 把并发钳制在 1–3（默认 2），FIFO 等待/恢复；`BackgroundAgentRunner` 用 continuation 等待槽位，`ResidentJobCoordinator` 以 `withTaskGroup` 同时恢复多个作业，超出并发的排队而不是失败。
+- **Video 形状蒙版（v0.9.16 ⑤-1）**：`ClipMaskCore` 增加归一化矩形/椭圆蒙版（羽化/反转），时间线 `Clip.mask` 可选编码；合成器 `blendWithMask` 按蒙版混合，`editVideoPro mask set|clear` 与状态回显可用；本版不做手动贝塞尔/主体跟踪。
+- **PSD 调整层往返（v0.9.16 ⑥-1）**：`PSDAdjustmentCore` 读写 8BIM `curv`/`levl`/`hue2`/`brit` 块，导入时识别无像素的调整层，导出写零通道图层并保留调整块；`.desimage` 持久化调整参数，往返后图层顺序/名称/可见性不变。
+- **XLSX 图表读取/预览（v0.9.16 ⑦-1）**：`XLSXChartCore` 解析 `xl/charts/*.xml` 与 rels，读取图表类型、标题、系列名与缓存值；查看器用 Canvas 卡片渲染，桥 `GET /spreadsheet/charts` 回显；本版只读，不写图表。
+- **PDF OCR 可搜索导出（v0.9.16 ⑦-2）**：`PDFOCRCore` 把页面渲染后交 Vision OCR，再用 `CGPDFContext` 叠加不可见文本层，输出新 PDF（不覆盖源）；加密/锁定/带签名域直接拒绝；PDF 查看器 “Make Searchable Copy…” 与 `POST /pdf/ocr-searchable` 共用同一实现。
+
+### Changed
+
+- **测试与文档（v0.9.16）**：新增 extension-options / pdf-ocr / agent-cost / memory-scope / dpp-event-fence / webrtc-toggle / xlsx-chart / video-mask 定向区与独立 E2E；harness 增至 6304 项（扩展 manifest/WAR/内容脚本、价目/预演、pageAction、事件扫描、记忆、队列、蒙版、PSD 调整层、图表、OCR 坐标）；agent-eval 既有用例保持（本版功能由定向 E2E 覆盖，未新增评估用例）。What's New 增加 0.9.16 五条，新增约 10 条三语字符串。
+
 ## [v0.9.15] - 2026-12-11
 ### Added
 

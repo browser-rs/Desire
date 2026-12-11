@@ -861,7 +861,7 @@ is running”，要等下一次唤醒；用户回来发现少了一半工作。
 |---|---|---|
 | harness | `bash tests/run.sh` | manifest/WAR/内容脚本匹配、Safari Info.plist、价目/预演、pageAction 预览、事件扫描、记忆 profile/遗忘、队列/并发、蒙版、PSD adjustment、chart XML、OCR 坐标 |
 | 定向 E2E | `bash tests/run-targeted.sh <area>` | extension-options、extension-content-scripts、media-airplay、webrtc-toggle、agent-cost、memory-scope、page-action-preview、dpp-event-fence、resident-concurrency、video-mask、psd-adjustment、xlsx-chart、pdf-ocr |
-| agent-eval | `python3 tests/agent-eval.py` | 新增 E77 扩展配置/getURL、E78 并发队列、E79 事件围栏（桥端）；既有 187 |
+| agent-eval | `python3 tests/agent-eval.py` | 既有 187（本版未新增评估用例；扩展/并发/围栏由定向 E2E 覆盖） |
 | 190 | 本版改了浏览器/Agent 运行路径 → 跑一次 | 目标 191；锁屏环境失败单列 |
 | Release 冒烟 | `python3 tests/release-smoke.py` | 新端点/字段 |
 | Release clean | `xcodebuild -configuration Release clean build` | 零警告 |

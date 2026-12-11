@@ -22,6 +22,23 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.16", highlights: [
+            .init(icon: "puzzlepiece.extension",
+                  title: String(localized: "Extensions that behave like extensions"),
+                  detail: String(localized: "Manifest options pages open in their own window, runtime.getURL and web-accessible resources work, content scripts run at document start or end per block, and legacy .safariextension packages import as plugins.")),
+            .init(icon: "airplayvideo",
+                  title: String(localized: "AirPlay out, WebRTC off"),
+                  detail: String(localized: "Send local video to an AirPlay device from the media viewer or VideoPro, and switch off WebRTC in Settings so pages cannot create peer connections or data channels.")),
+            .init(icon: "dollarsign.circle",
+                  title: String(localized: "Know the cost, keep memory in its lane"),
+                  detail: String(localized: "The model menu shows built-in prices and forecasts a multi-step run before it starts; memories written from a profile stay in that profile, and Forget This Site removes only that host's facts after a preview.")),
+            .init(icon: "shield.lefthalf.filled",
+                  title: String(localized: "A fence around what pages can trigger"),
+                  detail: String(localized: "pageAction calls preview their rows with passwords and card numbers masked, page events that carry injection-shaped payloads drop from auto to draft and register as tainted, and up to three resident jobs can run at once.")),
+            .init(icon: "slider.horizontal.3",
+                  title: String(localized: "Editors and office, round two"),
+                  detail: String(localized: "Video clips take rectangle or ellipse masks with feather and invert, PSD adjustment layers survive import and export, spreadsheets show native charts, and PDF OCR writes a new searchable copy.")),
+        ]),
         .init(version: "0.9.15", highlights: [
             .init(icon: "arrow.triangle.2.circlepath",
                   title: String(localized: "Moving in from another browser"),

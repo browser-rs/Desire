@@ -618,6 +618,7 @@ final class AutomationServer {
         ep("POST", "/pdf/ocr-searchable", "OCR a scanned PDF into a new searchable copy (invisible text layer; encrypted/locked/signed refused; never overwrites)", params: ["path:string", "output:string"], example: #"-d '{"path":"/tmp/scan.pdf","output":"/tmp/scan-searchable.pdf"}'"#)
         ep("POST", "/pdf/form/bulk", "Bulk-fill AcroForm fields from values/json/csv (atomic by default; skipErrors opt-in; no flatten/signature)", params: ["values?:object", "json?:string", "csv?:string", "skipErrors?:bool", "save?:bool"], example: #"-d '{"values":{"name":"Ada","agree":"on"},"save":false}'"#)
         ep("POST", "/pdf/form/flatten", "Export a rasterized copy with form values baked in and widgets removed; encrypted/locked/signed PDFs refused", params: ["output:string", "confirm:bool"], example: #"-d '{"output":"/tmp/a-form-flattened.pdf","confirm":true}'"#)
+        ep("POST", "/pdf/form/create", "Add text/checkbox fields to a PDF (new file; rect is 0-1 top-left; encrypted/locked/signed refused)", params: ["path:string", "fields:[{name,type:text|checkbox,page,rect:{x,y,width,height},defaultValue?,checked?}]", "outPath?:string"], example: #"-d '{"path":"/tmp/form.pdf","fields":[{"name":"fullName","type":"text","page":1,"rect":{"x":0.1,"y":0.1,"width":0.4,"height":0.05}}],"outPath":"/tmp/form-filled.pdf"}'"#)
         ep("POST", "/markdown/save", "Save a Markdown file through the Markdown workspace writer (atomic UTF-8, previous contents kept as <name>.md.bak) — same path as the editor's Save button", params: ["path:string", "content:string"], example: #"-d '{"path":"/tmp/note.md","content":"hi"}'"#)
         ep("POST", "/markdown/outline", "Parse ATX headings into an outline (level/title/line/anchor; code fences skipped, duplicate anchors suffixed)", params: ["markdown|text:string"], example: "-d '{\"markdown\":\"Title\"}'")
         ep("POST", "/reading-list/summarize", "Batch-summarize saved pages in the background (readURL + bypass model call; summaries land on the items)", params: ["limit?:int", "force?:bool", "urls?:[string]"], example: #"-d '{"limit":5}'"#)
@@ -3976,6 +3977,8 @@ case ("GET", "/state"):
                 return try Self.json(Self.pdfFormBulk(body))
             case ("POST", "/pdf/form/flatten"):
                 return try Self.json(Self.pdfFormFlatten(body))
+            case ("POST", "/pdf/form/create"):
+                return try Self.json(Self.pdfFormCreate(body))
             case ("GET", "/pdf/annotations"):
                 return try Self.json(Self.pdfAnnotationList())
             case ("POST", "/pdf/annotations"):

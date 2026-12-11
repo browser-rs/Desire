@@ -69,6 +69,56 @@ extension AutomationServer {
     }
 
     /// `POST /pdf/form/flatten`：把当前表单值烘进栅格副本并移除 widget；源文件不变。
+    /// `POST /pdf/form/create`：添加文本/复选框字段（v0.9.18 ⑦-2）。
+    static func pdfFormCreate(_ body: [String: Any]) -> [String: Any] {
+        guard let path = Self.string(body, "path"), !path.isEmpty else {
+            return ["ok": false, "error": "path required"]
+        }
+        guard let rows = body["fields"] as? [[String: Any]], !rows.isEmpty else {
+            return ["ok": false, "error": "fields required"]
+        }
+        let source = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+        guard FileManager.default.fileExists(atPath: source.path) else {
+            return ["ok": false, "error": "file not found"]
+        }
+        let output: URL
+        if let raw = Self.string(body, "outPath"), !raw.isEmpty {
+            output = URL(fileURLWithPath: (raw as NSString).expandingTildeInPath)
+        } else {
+            let base = source.deletingPathExtension()
+            output = URL(fileURLWithPath: base.path + "-fields.pdf")
+        }
+        var fields: [PDFFormCreateCore.Field] = []
+        for row in rows {
+            guard let name = row["name"] as? String,
+                  let typeRaw = (row["type"] as? String)?.lowercased(),
+                  let type = PDFFormCreateCore.FieldType(rawValue: typeRaw),
+                  let page = row["page"] as? Int,
+                  let rect = row["rect"] as? [String: Any] else {
+                return ["ok": false, "error": "each field needs name/type/page/rect"]
+            }
+            let x = (rect["x"] as? NSNumber)?.doubleValue ?? 0
+            let y = (rect["y"] as? NSNumber)?.doubleValue ?? 0
+            let width = (rect["width"] as? NSNumber)?.doubleValue ?? 0
+            let height = (rect["height"] as? NSNumber)?.doubleValue ?? 0
+            fields.append(PDFFormCreateCore.Field(
+                name: name, type: type, page: page,
+                rect: CGRect(x: x, y: y, width: width, height: height),
+                defaultValue: row["defaultValue"] as? String,
+                checked: row["checked"] as? Bool))
+        }
+        do {
+            let result = try PDFFormCreator.create(
+                from: source, fields: fields, to: output)
+            return ["ok": true, "output": result.output.path,
+                    "pageCount": result.pageCount,
+                    "fieldCount": result.fieldCount,
+                    "added": result.addedNames]
+        } catch {
+            return ["ok": false, "error": error.localizedDescription]
+        }
+    }
+
     static func pdfFormFlatten(_ body: [String: Any]) -> [String: Any] {
         guard let model = PDFWorkbenchRegistry.shared.model else {
             return ["ok": false, "error": "no PDF is open"]

@@ -1718,6 +1718,17 @@
           ]
         }
       ]
+    },
+    "pdf-form-create": {
+      "what": "PDF 表单创建（文本/复选框、新文件、签名/覆盖拒绝、可填值）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/pdf-form-create-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

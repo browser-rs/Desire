@@ -248,6 +248,7 @@ SOURCES=(
   apps/macos/Desire/Features/Office/DocxTableCore.swift
   apps/macos/Desire/Features/Office/DocxTableEditCore.swift
   apps/macos/Desire/Features/Browsing/PDFFormBulkCore.swift
+  apps/macos/Desire/Features/Browsing/PDFFormCreateCore.swift
   apps/macos/Desire/Features/Browsing/PDFAnnotationCore.swift
   apps/macos/Desire/Features/Office/PptxTextCore.swift
   apps/macos/Desire/Features/Office/PptxTableCore.swift

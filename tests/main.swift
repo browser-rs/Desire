@@ -23047,6 +23047,65 @@ func testPDFFormBulkCore() {
 }
 testPDFFormBulkCore()
 
+func testPDFFormCreateCore() {
+    let rect = CGRect(x: 0.1, y: 0.1, width: 0.3, height: 0.05)
+    let fields: [PDFFormCreateCore.Field] = [
+        .init(name: "fullName", type: .text, page: 1, rect: rect,
+              defaultValue: "Ada"),
+        .init(name: "agree", type: .checkbox, page: 1, rect: rect,
+              checked: true),
+    ]
+    if case .success(let valid) = PDFFormCreateCore.validate(fields, pageCount: 2) {
+        check("PDF 创建：合法字段", valid.count == 2)
+    } else {
+        check("PDF 创建：合法字段", false)
+    }
+    check("PDF 创建：空拒绝",
+          PDFFormCreateCore.validate([], pageCount: 1) == .failure(.empty))
+    check("PDF 创建：重名拒绝",
+          PDFFormCreateCore.validate([fields[0], fields[0]], pageCount: 1)
+          == .failure(.duplicateName("fullName")))
+    check("PDF 创建：越界页拒绝",
+          PDFFormCreateCore.validate([fields[0]], pageCount: 0)
+          == .failure(.pageOutOfRange("fullName", 1, 0)))
+    let tiny = PDFFormCreateCore.Field(name: "tiny", type: .text, page: 1,
+                                       rect: CGRect(x: 0, y: 0, width: 0.001,
+                                                    height: 0.05))
+    check("PDF 创建：过小 rect 拒绝",
+          PDFFormCreateCore.validate([tiny], pageCount: 1)
+          == .failure(.invalidRect("tiny")))
+    let outside = PDFFormCreateCore.Field(name: "out", type: .text, page: 1,
+                                          rect: CGRect(x: 0.9, y: 0.9,
+                                                       width: 0.3, height: 0.2))
+    check("PDF 创建：出界 rect 拒绝",
+          PDFFormCreateCore.validate([outside], pageCount: 1)
+          == .failure(.invalidRect("out")))
+    let badName = PDFFormCreateCore.Field(name: "bad\u{0007}", type: .text,
+                                          page: 1, rect: rect)
+    check("PDF 创建：控制字符名拒绝",
+          PDFFormCreateCore.validate([badName], pageCount: 1)
+          == .failure(.invalidName("bad\u{0007}")))
+    let badValue = PDFFormCreateCore.Field(name: "v", type: .text, page: 1,
+                                           rect: rect, defaultValue: "x\u{0000}y")
+    check("PDF 创建：控制字符默认值拒绝",
+          PDFFormCreateCore.validate([badValue], pageCount: 1)
+          == .failure(.invalidValue("v")))
+    let many = (0..<101).map { index in
+        PDFFormCreateCore.Field(name: "f\(index)", type: .text, page: 1, rect: rect)
+    }
+    check("PDF 创建：上限 100",
+          PDFFormCreateCore.validate(many, pageCount: 1) == .failure(.tooMany(101)))
+    let pageRect = PDFFormCreateCore.pageRect(rect,
+                                              pageBounds: CGRect(x: 0, y: 0,
+                                                                 width: 200, height: 100))
+    check("PDF 创建：左上归一化翻页坐标",
+          abs(pageRect.minX - 20) < 1e-9
+          && abs(pageRect.minY - 85) < 1e-9
+          && abs(pageRect.width - 60) < 1e-9
+          && abs(pageRect.height - 5) < 1e-9)
+}
+testPDFFormCreateCore()
+
 
 func testUpdateRolloutCore() {
     let data = Data(#"{"version":"v0.9.12","percent":25}"#.utf8)

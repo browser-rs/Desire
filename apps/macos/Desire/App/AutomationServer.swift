@@ -1739,6 +1739,19 @@ case ("GET", "/state"):
                 return try Self.json(PluginDNRStore.shared.diagnostics(pluginID: uuid))
             case ("GET", "/webext/debug"):
                 return try Self.json(ExtensionEventHub.shared.debugInfo())
+            case ("GET", "/webext/pending-events"):
+                let counts = PluginBackgroundRuntime.shared.pendingEventCounts()
+                return try Self.json(["pending": Dictionary(uniqueKeysWithValues:
+                    counts.map { ($0.key.uuidString, $0.value) })])
+            #if DEBUG
+            case ("POST", "/webext/suspend-background"):
+                guard let raw = Self.string(body, "id"),
+                      let id = UUID(uuidString: raw) else {
+                    return try Self.json(["ok": false, "error": "valid id required"])
+                }
+                PluginBackgroundRuntime.shared.suspendForTesting(pluginID: id)
+                return try Self.json(["ok": true])
+            #endif
             case ("POST", "/webext/fire"):
                 let tm = try tabManager
                 guard let tab = tm?.selectedTab else { return try Self.json(["error": "no selected tab"]) }

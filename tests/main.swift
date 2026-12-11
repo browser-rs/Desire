@@ -22544,6 +22544,64 @@ func testSubjectTrackCore() {
 testSubjectTrackCore()
 
 
+func testExtensionEventQueueCore() {
+    let plugin = UUID()
+    let other = UUID()
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    var queue: [ExtensionEventQueueCore.Entry] = []
+    let config = ExtensionEventQueueCore.Config(ttl: 30, capPerPlugin: 3,
+                                                maxPayloadBytes: 32)
+    check("扩展事件：入队", ExtensionEventQueueCore.enqueue(
+        &queue, pluginID: plugin, event: "commands.onCommand",
+        payloadJSON: "\"a\"", now: now, config: config).accepted)
+    _ = ExtensionEventQueueCore.enqueue(
+        &queue, pluginID: plugin, event: "commands.onCommand",
+        payloadJSON: "\"b\"", now: now, config: config)
+    let taken = ExtensionEventQueueCore.take(
+        &queue, pluginID: plugin, event: "commands.onCommand",
+        now: now, config: config)
+    check("扩展事件：FIFO", taken.map(\.payloadJSON) == ["\"a\"", "\"b\""])
+    check("扩展事件：取后清空", queue.isEmpty)
+    _ = ExtensionEventQueueCore.enqueue(
+        &queue, pluginID: plugin, event: "alarms.onAlarm",
+        payloadJSON: "\"x\"", now: now, config: config)
+    check("扩展事件：按事件过滤", ExtensionEventQueueCore.take(
+        &queue, pluginID: plugin, event: "commands.onCommand",
+        now: now, config: config).isEmpty && queue.count == 1)
+    check("扩展事件：过期丢弃", ExtensionEventQueueCore.take(
+        &queue, pluginID: plugin, event: "alarms.onAlarm",
+        now: now.addingTimeInterval(31), config: config).isEmpty && queue.isEmpty)
+
+    var capQueue: [ExtensionEventQueueCore.Entry] = []
+    for index in 0..<5 {
+        _ = ExtensionEventQueueCore.enqueue(
+            &capQueue, pluginID: plugin, event: "e", payloadJSON: "\(index)",
+            now: now, config: config)
+    }
+    check("扩展事件：每插件上限", capQueue.count == 3
+          && capQueue.map(\.payloadJSON) == ["2", "3", "4"])
+    let isolated = ExtensionEventQueueCore.pendingCounts(capQueue, now: now, config: config)
+    check("扩展事件：按插件计数", isolated[plugin] == 3 && isolated[other] == nil)
+    let rejected = ExtensionEventQueueCore.enqueue(
+        &capQueue, pluginID: plugin, event: "e",
+        payloadJSON: String(repeating: "x", count: 64), now: now, config: config)
+    check("扩展事件：超长 payload 拒绝", !rejected.accepted)
+    let empty = ExtensionEventQueueCore.enqueue(
+        &capQueue, pluginID: plugin, event: "  ", payloadJSON: "1",
+        now: now, config: config)
+    check("扩展事件：空事件拒绝", !empty.accepted)
+    _ = ExtensionEventQueueCore.enqueue(
+        &capQueue, pluginID: other, event: "e", payloadJSON: "o",
+        now: now, config: config)
+    let all = ExtensionEventQueueCore.takeAll(
+        &capQueue, pluginID: plugin, now: now, config: config)
+    check("扩展事件：takeAll 只取本插件", all.count == 3
+          && ExtensionEventQueueCore.pendingCount(capQueue, pluginID: other,
+                                                  now: now, config: config) == 1)
+}
+testExtensionEventQueueCore()
+
+
 func testDocxTrackChangesCore() {
     let xml = """
     <w:document><w:body>

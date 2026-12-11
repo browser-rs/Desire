@@ -1707,6 +1707,17 @@
           ]
         }
       ]
+    },
+    "extension-event-queue": {
+      "what": "扩展后台休眠/重建窗口事件补投（强制 suspend → 命令到达）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/extension-event-queue-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

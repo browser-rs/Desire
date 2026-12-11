@@ -44,6 +44,9 @@ final class PluginBackgroundRuntime: NSObject {
         let coordinator: Coordinator
         /// 最后一次活动（消息/端口/事件）时间——闲置休眠（批 3 第 8 件）用。
         var lastActivity = Date()
+        /// 重建后插件代码已重新注册过 listener（或 500ms 兜底已过）才允许
+        /// “立即投递”；否则先入队，避免打空。
+        var readyForEvents = false
     }
 
     private var hosts: [UUID: Host] = [:]
@@ -155,6 +158,7 @@ final class PluginBackgroundRuntime: NSObject {
         web.loadHTMLString("<html><body></body></html>", baseURL: base)
         hosts[plugin.id] = Host(plugin: plugin, webView: web, coordinator: coordinator)
         startIdleSweepIfNeeded()
+        scheduleFlush(pluginID: plugin.id)
         // onInstalled 的派发移到 Coordinator 收到 addListener("runtime.onInstalled")
         // 的那一刻（确定性）；插件不注册监听器就无需派发——无消费者的
         // evaluate 只是丢进空页。
@@ -166,6 +170,7 @@ final class PluginBackgroundRuntime: NSObject {
         closePorts(pluginID: id)
         NativeMessagingHostStore.shared.disconnectAll(pluginID: id)
         backgroundEventListeners.removeValue(forKey: id)
+        pendingEventQueue.removeAll { $0.pluginID == id }
         PluginContextMenuStore.shared.removeAll(pluginID: id)
         Log.userScripts.info("plugin background stopped: \(id.uuidString.prefix(8), privacy: .public)")
     }
@@ -190,19 +195,13 @@ final class PluginBackgroundRuntime: NSObject {
 
     /// 扩展命令 → 派发 `commands.onCommand` 给 background（v0.9.17 ①-2）。
     func dispatchCommand(pluginID: UUID, name: String) {
-        ensureHost(pluginID)
-        guard let webView = backgroundWebview(for: pluginID) else { return }
-        let literal = JSString.literal(name)
-        webView.evaluateJavaScript(
-            "window.__desireExt && window.__desireExt._fire('commands.onCommand', \(literal));",
-            completionHandler: nil)
+        fire(pluginID: pluginID, event: "commands.onCommand", payload: name)
     }
 
     /// 原生右键菜单点击 → 派发 contextMenus.onClicked 给所属插件的
     /// background webview。
     func contextMenuClick(pluginID: UUID, menuItemID: String,
                           pageURL: URL?, linkURL: URL?, srcURL: URL?, selectionText: String?) {
-        ensureHost(pluginID)
         let payload: [String: Any?] = [
             "menuItemId": menuItemID,
             "pageUrl": pageURL?.absoluteString,
@@ -214,26 +213,81 @@ final class PluginBackgroundRuntime: NSObject {
         Log.userScripts.info("contextMenus.onClicked dispatched: \(menuItemID, privacy: .public)")
     }
 
-    /// 向某插件的 background webview 派发事件（payload 任意 JSON 形状——
-    /// Chrome 多参事件传数组，`_fire` 按位展开；字典/标量单参）。
+    /// 统一投递（v0.9.18 ①-1）：宿主就绪且有监听 → 立即；否则入队 + 确保
+    /// 宿主重建，监听注册后补投（500ms 兜底）。payload 任意 JSON 形状——
+    /// Chrome 多参事件传数组，`_fire` 按位展开。
     func fire(pluginID: UUID, event: String, payload: Any) {
-        guard let host = hosts[pluginID] else { return }
-        guard let data = try? JSONSerialization.data(withJSONObject: payload, options: []),
+        // commands.onCommand 的 payload 是字符串：JSONSerialization 默认只接受
+        // 数组/字典，否则抛 NSInvalidArgumentException；.fragmentsAllowed 才能
+        // 编码标量（v0.9.18 ①-1 实测：不带它会让桥上请求直接挂死）。
+        guard let data = try? JSONSerialization.data(
+                withJSONObject: payload, options: [.fragmentsAllowed]),
               let json = String(data: data, encoding: .utf8) else { return }
+        let name = event.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        if let host = hosts[pluginID], host.readyForEvents,
+           backgroundEventListeners[pluginID]?.contains(name) == true {
+            fireNow(pluginID: pluginID, event: name, payloadJSON: json)
+            return
+        }
+        let result = ExtensionEventQueueCore.enqueue(
+            &pendingEventQueue, pluginID: pluginID, event: name,
+            payloadJSON: json)
+        guard result.accepted else {
+            Log.userScripts.info("plugin event dropped (payload too large): \(name, privacy: .public)")
+            return
+        }
+        if result.dropped > 0 {
+            Log.userScripts.info("plugin event queue evicted \(result.dropped) oldest for \(pluginID.uuidString.prefix(8), privacy: .public)")
+        }
+        ensureHost(pluginID)
+        if hosts[pluginID] != nil {
+            scheduleFlush(pluginID: pluginID)
+        }
+    }
+
+    /// 立即投递到当前宿主（不做就绪判断）。
+    private func fireNow(pluginID: UUID, event: String, payloadJSON: String) {
+        guard let host = hosts[pluginID] else { return }
+        hosts[pluginID]?.lastActivity = Date()
         host.webView.evaluateJavaScript(
-            "window.__desireExt && window.__desireExt._fire(\(Self.quoted(event)), \(json));",
+            "window.__desireExt && window.__desireExt._fire(\(Self.quoted(event)), \(payloadJSON));",
             in: nil, in: .page, completionHandler: nil)
+    }
+
+    /// 监听注册后 flush；500ms 兜底也走这里（all=true）。
+    private func flushPending(pluginID: UUID, event: String? = nil) {
+        let entries: [ExtensionEventQueueCore.Entry]
+        if let event {
+            entries = ExtensionEventQueueCore.take(
+                &pendingEventQueue, pluginID: pluginID, event: event)
+        } else {
+            entries = ExtensionEventQueueCore.takeAll(
+                &pendingEventQueue, pluginID: pluginID)
+        }
+        for entry in entries {
+            fireNow(pluginID: pluginID, event: entry.event,
+                    payloadJSON: entry.payloadJSON)
+        }
+    }
+
+    /// 重建后 500ms 兜底：插件在异步回调里注册监听也能收到；之后标记就绪。
+    private func scheduleFlush(pluginID: UUID) {
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            guard let self, var host = self.hosts[pluginID] else { return }
+            host.readyForEvents = true
+            self.hosts[pluginID] = host
+            self.flushPending(pluginID: pluginID)
+        }
     }
 
     /// 广播事件给全部 background 页（tabs.onUpdated 这类全局事件）。
     /// **只投给注册过该事件的插件**——webRequest.onBeforeRequest 每请求
     /// 一发，无差别广播是性能事故；未登记监听的事件 evaluate 进去也无人消费。
     func fireAll(event: String, payload: Any) {
-        for id in suspendedHosts.keys where backgroundEventListeners[id]?.contains(event) == true {
-            ensureHost(id)
-        }
-        for id in hosts.keys where backgroundEventListeners[id]?.contains(event) == true {
-            touchActivity(id)
+        let ids = Set(hosts.keys).union(suspendedHosts.keys)
+        for id in ids where backgroundEventListeners[id]?.contains(event) == true {
             fire(pluginID: id, event: event, payload: payload)
         }
     }
@@ -245,9 +299,34 @@ final class PluginBackgroundRuntime: NSObject {
 
     /// 背景页登记过的事件名（events/addListener 时记，供 fireAll 过滤）。
     private var backgroundEventListeners: [UUID: Set<String>] = [:]
+    /// 待投递事件（v0.9.18 ①-1）：休眠/重建窗口内不丢；有界 TTL/条数。
+    private var pendingEventQueue: [ExtensionEventQueueCore.Entry] = []
+
+    /// 只读：各插件待投递事件数（桥/诊断）。
+    func pendingEventCounts() -> [UUID: Int] {
+        ExtensionEventQueueCore.pendingCounts(pendingEventQueue)
+    }
+
+    /// DEBUG/E2E：强制拆除某插件的 background（模拟闲置休眠），保留监听登记，
+    /// 下一次投递按需重建。
+    func suspendForTesting(pluginID: UUID) {
+        guard let host = hosts[pluginID] else { return }
+        let plugin = host.plugin
+        hosts.removeValue(forKey: pluginID)
+        host.coordinator.teardown()
+        closePorts(pluginID: pluginID)
+        suspendedHosts[pluginID] = plugin
+        Log.userScripts.info("plugin background suspended for test: \(pluginID.uuidString.prefix(8), privacy: .public)")
+    }
 
     func recordEventListener(_ name: String, pluginID: UUID) {
         backgroundEventListeners[pluginID, default: []].insert(name)
+        if var host = hosts[pluginID] {
+            host.readyForEvents = true
+            hosts[pluginID] = host
+        }
+        // 重建后插件重新注册监听：补投该事件的积压（v0.9.18 ①-1）。
+        flushPending(pluginID: pluginID, event: name)
     }
 
     /// storage.onChanged 派发（WebExtensionStore.notifyChange 经观察者进来）。

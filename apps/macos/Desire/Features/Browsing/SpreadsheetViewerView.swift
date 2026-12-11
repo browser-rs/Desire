@@ -591,6 +591,20 @@ struct SpreadsheetViewerView: View {
             .foregroundStyle(appAccent)
             .disabled(selectionAnchor == nil)
             .help(String(localized: "Send the selected cells to the Agent for a whiteboard chart"))
+            if isXLSX {
+                Menu {
+                    Button(String(localized: "Bar Chart")) { insertNativeChart("bar") }
+                    Button(String(localized: "Line Chart")) { insertNativeChart("line") }
+                    Button(String(localized: "Pie Chart")) { insertNativeChart("pie") }
+                } label: {
+                    Label(String(localized: "Insert Chart"), systemImage: "chart.bar.doc.horizontal")
+                        .font(.system(size: 10.5, weight: .medium))
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .disabled(selectionAnchor == nil)
+                .help(String(localized: "Write a native Excel chart from the selected cells into a new copy of this file"))
+            }
             if let sortColumn {
                 Button {
                     self.sortColumn = nil
@@ -882,6 +896,37 @@ struct SpreadsheetViewerView: View {
         session.sendMessage(prompt, recordHistory: true)
         NotificationCenter.default.post(name: .desireShowAgentPanel, object: nil)
         flash(String(localized: "Selection sent to the Agent"))
+    }
+
+    /// v0.9.17 ⑦-1：选中区域 → 原生 XLSX 图表（输出新文件，不覆盖源）。
+    private func insertNativeChart(_ type: String) {
+        guard let a = selectionAnchor else {
+            flash(String(localized: "Select the cells to chart first"))
+            return
+        }
+        let b = selectionEnd ?? a
+        let row1 = min(a.row, b.row) + 1
+        let row2 = max(a.row, b.row) + 1
+        let col1 = min(a.col, b.col) + 1
+        let col2 = max(a.col, b.col) + 1
+        guard row2 - row1 >= 1, col2 - col1 >= 1 else {
+            flash(String(localized: "Select at least 2 rows and 2 columns (first row = headers)"))
+            return
+        }
+        let range = "\(SpreadsheetXLSXWriter.cellRef(row: row1, col: col1)):\(SpreadsheetXLSXWriter.cellRef(row: row2, col: col2))"
+        let sheetName = sheets.first { $0.index == activeSheetIndex }?.name
+            ?? "Sheet\(activeSheetIndex)"
+        let base = fileURL.deletingPathExtension()
+        let stamp = Int(Date().timeIntervalSince1970)
+        let output = URL(fileURLWithPath: base.path + "-chart-\(type)-\(stamp).xlsx")
+        do {
+            let result = try SpreadsheetChartWriter.insertChart(
+                from: fileURL, to: output, sheetName: sheetName,
+                range: range, type: type, title: nil)
+            flash(String(localized: "Chart saved to \(output.lastPathComponent) (\(result.chartCount) chart)"))
+        } catch {
+            flash(error.localizedDescription)
+        }
     }
 
     // MARK: - 列宽调整与记忆（v0.8.14 基础件：按文件路径哈希 + 工作表）

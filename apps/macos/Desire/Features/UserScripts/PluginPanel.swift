@@ -246,6 +246,14 @@ struct PluginPanel: View {
                             .foregroundStyle(.tertiary)
                             .lineLimit(1)
                     }
+                    if let commands = plugin.commands, !commands.isEmpty {
+                        ForEach(commands.filter { $0.key != nil }, id: \.name) { command in
+                            Text("\(command.description) · \(ExtensionCommandsCore.display(command.key ?? ""))")
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                                .lineLimit(1)
+                        }
+                    }
                     if isUnsigned(plugin) {
                         Text("Unsigned")
                             .font(.system(size: 9.5, weight: .semibold))

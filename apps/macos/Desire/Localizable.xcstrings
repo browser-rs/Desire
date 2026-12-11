@@ -145385,6 +145385,798 @@
           }
         }
       }
+    },
+    "Ordinary Checkout":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Ordinary Checkout"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"普通页面结账"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"普通頁面結帳"
+          }
+        }
+      }
+    },
+    "On pages that are not DPP checkout, a pay/buy/place-order button with a visible total still asks for confirmation; the amount and merchant are read from the page on a best-effort basis. Card numbers and passwords are never read.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"On pages that are not DPP checkout, a pay/buy/place-order button with a visible total still asks for confirmation; the amount and merchant are read from the page on a best-effort basis. Card numbers and passwords are never read."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"非 DPP 结账页上，带可见总额的支付/购买/下单按钮仍会要求确认；金额与商户按页面尽力读取。卡号与密码永不读取。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"非 DPP 结账页上，带可见总额的支付/购买/下单按钮仍会要求确认；金额与商户按页面尽力读取。卡号与密码永不读取。"
+          }
+        }
+      }
+    },
+    "Protect Ordinary Checkout Pages":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Protect Ordinary Checkout Pages"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"保护普通结账页"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"保護普通結帳頁"
+          }
+        }
+      }
+    },
+    "The guard never guesses: if no labeled total is found, the click proceeds through the normal approval.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"The guard never guesses: if no labeled total is found, the click proceeds through the normal approval."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"守卫不猜：找不到标注的总额时，点击走普通审批。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"守卫不猜：找不到标注的总额时，点击走普通审批。"
+          }
+        }
+      }
+    },
+    "Protect ordinary checkout pages":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Protect ordinary checkout pages"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"保护普通结账页"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"保护普通结账页"
+          }
+        }
+      }
+    },
+    "Skip These Sites":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Skip These Sites"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"跳过这些站点"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"跳過這些站點"
+          }
+        }
+      }
+    },
+    "Comma-separated hosts (subdomains included). Skipped sites still use the normal click approval.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Comma-separated hosts (subdomains included). Skipped sites still use the normal click approval."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"逗号分隔的 host（含子域）。跳过的站点仍走普通点击审批。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"逗号分隔的 host（含子域）。跳过的站点仍走普通点击审批。"
+          }
+        }
+      }
+    },
+    "Ordinary checkout allow list":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Ordinary checkout allow list"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"普通结账允许清单"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"普通结账允许清单"
+          }
+        }
+      }
+    },
+    "Destructive action: “%@” — this click can delete, publish or send. Confirm each time.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Destructive action: “%@” — this click can delete, publish or send. Confirm each time."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"破坏性动作：“%@”——这次点击可能删除、发布或发送，每次都需要确认。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"破坏性动作：“%@”——这次点击可能删除、发布或发送，每次都需要确认。"
+          }
+        }
+      }
+    },
+    "Detected on this page (best effort) — confirm the merchant and amount.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Detected on this page (best effort) — confirm the merchant and amount."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"在页面上检测到（尽力而为）——请确认商户与金额。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"在页面上检测到（尽力而为）——请确认商户与金额。"
+          }
+        }
+      }
+    },
+    "Background Jobs at Once":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Background Jobs at Once"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"同时运行的常驻作业"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"同時執行的常駐作業"
+          }
+        }
+      }
+    },
+    "Resident and scheduled jobs that run while you are away. Extra jobs wait in a persisted queue and resume after a restart.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Resident and scheduled jobs that run while you are away. Extra jobs wait in a persisted queue and resume after a restart."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"你不在时运行的常驻/定时作业。多出的作业会进入持久队列，重启后继续。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"你不在时运行的常驻/定时作业。多出的作业会进入持久队列，重启后继续。"
+          }
+        }
+      }
+    },
+    "Background jobs at once":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Background jobs at once"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"同时运行的常驻作业"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"同时运行的常驻作业"
+          }
+        }
+      }
+    },
+    "Insert Chart":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Insert Chart"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"插入图表"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"插入圖表"
+          }
+        }
+      }
+    },
+    "Bar Chart":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Bar Chart"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"柱状图"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"柱狀圖"
+          }
+        }
+      }
+    },
+    "Line Chart":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Line Chart"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"折线图"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"折線圖"
+          }
+        }
+      }
+    },
+    "Pie Chart":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Pie Chart"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"饼图"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"餅圖"
+          }
+        }
+      }
+    },
+    "Select the cells to chart first":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Select the cells to chart first"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"先选择要制表的数据"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"先選擇要製表的資料"
+          }
+        }
+      }
+    },
+    "Select at least 2 rows and 2 columns (first row = headers)":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Select at least 2 rows and 2 columns (first row = headers)"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"至少选择 2 行 2 列（首行为表头）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"至少選擇 2 行 2 欄（首列為表頭）"
+          }
+        }
+      }
+    },
+    "Chart saved to %@ (%d chart)":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Chart saved to %@ (%d chart)"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"图表已保存到 %@（%d 张）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"圖表已儲存到 %@（%d 張）"
+          }
+        }
+      }
+    },
+    "Write a native Excel chart from the selected cells into a new copy of this file":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Write a native Excel chart from the selected cells into a new copy of this file"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"用选中单元格在一个新副本中写入原生 Excel 图表"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"用选中单元格在一个新副本中写入原生 Excel 图表"
+          }
+        }
+      }
+    },
+    "Inspect…":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Inspect…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"检查…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"檢查…"
+          }
+        }
+      }
+    },
+    "Could not inspect this file":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Could not inspect this file"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"无法检查此文件"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"無法檢查此檔案"
+          }
+        }
+      }
+    },
+    "High risk":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"High risk"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"高风险"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"高風險"
+          }
+        }
+      }
+    },
+    "Medium risk":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Medium risk"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"中风险"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"中風險"
+          }
+        }
+      }
+    },
+    "Low risk":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Low risk"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"低风险"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"低風險"
+          }
+        }
+      }
+    },
+    "Unknown risk":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Unknown risk"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"未知风险"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"未知風險"
+          }
+        }
+      }
+    },
+    "Quarantine":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Quarantine"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"隔离标记"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"隔離標記"
+          }
+        }
+      }
+    },
+    "Not marked":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Not marked"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"未标记"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"未標記"
+          }
+        }
+      }
+    },
+    "Signer":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Signer"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"签名者"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"簽名者"
+          }
+        }
+      }
+    },
+    "Findings":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Findings"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"发现"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"發現"
+          }
+        }
+      }
+    },
+    "Archive members (%d)":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Archive members (%d)"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"压缩包成员（%d）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"壓縮檔成員（%d）"
+          }
+        }
+      }
+    },
+    "Could not be inspected":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Could not be inspected"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"无法检查"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"無法檢查"
+          }
+        }
+      }
+    },
+    "Signed and notarized":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Signed and notarized"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已签名并公证"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已簽名並公證"
+          }
+        }
+      }
+    },
+    "Ad-hoc signature":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Ad-hoc signature"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Ad-hoc 签名"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Ad-hoc 簽名"
+          }
+        }
+      }
+    },
+    "Remove RTCPeerConnection and block camera, microphone and screen capture in the main page and iframes. May break web calls; applies to new tabs. This is a JavaScript-level block, not a network kill switch.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Remove RTCPeerConnection and block camera, microphone and screen capture in the main page and iframes. May break web calls; applies to new tabs. This is a JavaScript-level block, not a network kill switch."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"在主页面与 iframe 中移除 RTCPeerConnection，并拦截摄像头、麦克风与屏幕捕获。可能影响网页通话；仅对新标签生效。这是 JavaScript 层拦截，不是网络层 kill switch。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"在主页面与 iframe 中移除 RTCPeerConnection，并拦截摄像头、麦克风与屏幕捕获。可能影响网页通话；仅对新标签生效。这是 JavaScript 层拦截，不是网络层 kill switch。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

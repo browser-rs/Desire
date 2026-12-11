@@ -745,6 +745,8 @@ private struct DownloadRow: View {
     var selection: Binding<Bool>? = nil
 
     @State private var isHovering = false
+    /// 本地检查 sheet（v0.9.17 ①-1）。
+    @State private var inspectRequest: InspectionRequest?
 
     var body: some View {
         HStack(alignment: .top, spacing: 11) {
@@ -803,6 +805,9 @@ private struct DownloadRow: View {
             }
         }
         .contextMenu { rowMenu }
+        .sheet(item: $inspectRequest) { request in
+            DownloadInspectionSheet(url: request.url)
+        }
     }
 
     /// 另存为（v0.8.11）：NSSavePanel 选落点（默认同名），移动文件；
@@ -1066,6 +1071,9 @@ private struct DownloadRow: View {
             }
             if let url = item.fileURL, FileManager.default.fileExists(atPath: url.path) {
                 Button("Preview") { onPreview(url) }
+                Button(String(localized: "Inspect…")) {
+                    inspectRequest = InspectionRequest(url: url)
+                }
                 Button("Copy Path") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(url.path, forType: .string)
@@ -1192,4 +1200,10 @@ private struct CompletedFileDraggable: ViewModifier {
             content
         }
     }
+}
+
+/// 本地检查 sheet 的 Identifiable 包装（URL 本身不是 Identifiable）。
+private struct InspectionRequest: Identifiable {
+    let id = UUID()
+    let url: URL
 }

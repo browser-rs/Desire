@@ -259,6 +259,18 @@ struct PluginPanel: View {
 
             Spacer()
 
+            if plugin.optionsPage != nil {
+                Button {
+                    ExtensionOptionsWindowController.shared.open(pluginID: plugin.id)
+                } label: {
+                    Image(systemName: "gearshape")
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .help(String(localized: "Options"))
+                .accessibilityLabel(String(localized: "Options"))
+            }
+
             if hasPermissions(plugin) {
                 Button {
                     activeSheet = .permissions(plugin)

@@ -6,18 +6,18 @@ import Foundation
 /// 逐块 content_scripts（matches/exclude/run_at/all_frames）。安装器负责把
 /// 文件读进来，这里不碰磁盘。
 nonisolated enum ExtensionManifestCore {
-    struct OptionsUI: Equatable, Sendable {
+    struct OptionsUI: Codable, Equatable, Sendable {
         var page: String
         var openInTab: Bool
     }
 
-    struct WAREntry: Equatable, Sendable {
+    struct WAREntry: Codable, Equatable, Sendable {
         var resources: [String]
         var matches: [String]
     }
 
-    struct ContentScript: Equatable, Sendable {
-        enum RunAt: String, Equatable, Sendable {
+    struct ContentScript: Codable, Equatable, Sendable {
+        enum RunAt: String, Codable, Equatable, Sendable {
             case documentStart = "document_start"
             case documentEnd = "document_end"
             case documentIdle = "document_idle"

@@ -20,6 +20,14 @@ struct ExtensionPopupWebView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
+        if let resourcesPath = plugin.resourcesPath {
+            config.setURLSchemeHandler(
+                ExtensionResourceSchemeHandler(
+                    resources: [plugin.id: resourcesPath],
+                    war: [plugin.id: plugin.webAccessibleResources ?? []],
+                    restrictedTo: plugin.id),
+                forURLScheme: "desire-extension")
+        }
         let content = config.userContentController
         // ⚠️ 运行时必须注入**页面世界**（.page）——popup 的内联 <script>
         // （装载时已把 popup.js 内联进 HTML）跑在页面世界，若把 chrome.*
@@ -33,7 +41,9 @@ struct ExtensionPopupWebView: NSViewRepresentable {
         if !runtime.isEmpty {
             content.addUserScript(WKUserScript(
                 source: PluginI18N.prologue(resourcesPath: plugin.resourcesPath)
-                    + runtime + "\nwindow.__desireExtID = '\(plugin.id.uuidString)';",
+                    + runtime
+                    + "\nwindow.__desireExtID = '\(plugin.id.uuidString)';"
+                    + "\nwindow.__desireURLScheme = 'desire-extension';",
                 injectionTime: .atDocumentStart,
                 forMainFrameOnly: true,
                 in: .page))

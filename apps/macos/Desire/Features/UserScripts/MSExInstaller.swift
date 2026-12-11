@@ -184,6 +184,16 @@ enum MSExInstaller {
     ) throws -> InstallResult {
         let extractDir = dir
         let manifestURL = extractDir.appendingPathComponent("manifest.json")
+        if !FileManager.default.fileExists(atPath: manifestURL.path) {
+            // Safari 旧包没有 manifest.json；有 Info.plist 时走旧包映射。
+            let plistURL = extractDir.appendingPathComponent("Info.plist")
+            if FileManager.default.fileExists(atPath: plistURL.path) {
+                return try installSafariInfoPlist(
+                    at: extractDir, store: store, source: source,
+                    packageHash: packageHash, sourceURL: sourceURL)
+            }
+            throw MSExError.noManifest
+        }
         guard let manifestData = try? Data(contentsOf: manifestURL),
               let manifest = try? JSONSerialization.jsonObject(with: manifestData) as? [String: Any] else {
             throw MSExError.noManifest
@@ -281,8 +291,11 @@ enum MSExInstaller {
                 }
             }
         }
+        let manifestExtras = ExtensionManifestCore.parse(manifest)
         guard !jsChunks.isEmpty || !cssChunks.isEmpty || popupHTML != nil
-              || backgroundCode != nil || !dnrStaticRules.isEmpty else {
+              || backgroundCode != nil || !dnrStaticRules.isEmpty
+              || manifestExtras.optionsPage != nil
+              || !manifestExtras.contentScripts.isEmpty else {
             throw MSExError.noContent
         }
 
@@ -326,6 +339,12 @@ enum MSExInstaller {
             iconPNG: iconPNG,
             popupBaseOrigin: popupBaseOrigin,
             backgroundCode: backgroundCode,
+            optionsPage: manifestExtras.optionsPage,
+            optionsOpenInTab: manifestExtras.optionsUI?.openInTab,
+            webAccessibleResources: manifestExtras.webAccessibleResources.isEmpty
+                ? nil : manifestExtras.webAccessibleResources,
+            contentScripts: manifestExtras.contentScripts.isEmpty
+                ? nil : manifestExtras.contentScripts,
             permissions: declaredPermissions.declared,
             hostPermissions: declaredPermissions.hosts,
             optionalPermissions: declaredPermissions.optional,
@@ -359,6 +378,10 @@ enum MSExInstaller {
                 popupBaseOrigin: popupBaseOrigin ?? existing.popupBaseOrigin,
                 backgroundCode: backgroundCode ?? existing.backgroundCode,
                 resourcesPath: resourcesPath ?? existing.resourcesPath,
+                optionsPage: plugin.optionsPage,
+                optionsOpenInTab: plugin.optionsOpenInTab,
+                webAccessibleResources: plugin.webAccessibleResources,
+                contentScripts: plugin.contentScripts,
                 permissions: plugin.permissions,
                 hostPermissions: plugin.hostPermissions,
                 optionalPermissions: plugin.optionalPermissions,
@@ -525,6 +548,114 @@ enum MSExInstaller {
               match.range(at: 1).location != NSNotFound,
               let range = Range(match.range(at: 1), in: tag) else { return nil }
         return String(tag[range])
+    }
+
+    /// Safari `.safariextension`（只有 Info.plist）→ Plugin（v0.9.16 ①-1）。
+    private static func installSafariInfoPlist(
+        at dir: URL, store: PluginStore, source: InstallSource,
+        packageHash: String?, sourceURL: String?
+    ) throws -> InstallResult {
+        let plistURL = dir.appendingPathComponent("Info.plist")
+        guard let data = try? Data(contentsOf: plistURL),
+              let pkg = SafariExtensionCore.parse(infoPlist: data) else {
+            throw MSExError.noManifest
+        }
+        var blocks: [ExtensionManifestCore.ContentScript] = []
+        var allJS: [String] = []
+        var allCSS: [String] = []
+        for script in pkg.scripts {
+            let sourceText = (try? String(
+                contentsOf: dir.appendingPathComponent(script.path),
+                encoding: .utf8)) ?? ""
+            if !sourceText.isEmpty { allJS.append(sourceText) }
+            let matches = script.matches.filter { !$0.isEmpty }
+            blocks.append(ExtensionManifestCore.ContentScript(
+                matches: matches.isEmpty ? ["*"] : matches,
+                excludeMatches: script.excludeMatches,
+                runAt: script.runAt == .documentStart ? .documentStart : .documentEnd,
+                allFrames: false,
+                js: [script.path], css: []))
+        }
+        for style in pkg.styles {
+            if let text = try? String(contentsOf: dir.appendingPathComponent(style),
+                                      encoding: .utf8) {
+                allCSS.append(text)
+                blocks.append(ExtensionManifestCore.ContentScript(
+                    matches: ["*"], excludeMatches: [], runAt: .documentEnd,
+                    allFrames: false, js: [], css: [style]))
+            }
+        }
+        guard !blocks.isEmpty || pkg.popupPath != nil else {
+            throw MSExError.noContent
+        }
+        var popupHTML: String?
+        if let popup = pkg.popupPath {
+            let url = dir.appendingPathComponent(popup)
+            popupHTML = (try? String(contentsOf: url, encoding: .utf8)).map {
+                Self.inlinePopupResources(html: $0,
+                                          baseDir: url.deletingLastPathComponent())
+            }
+        }
+        var iconPNG: Data?
+        if let icon = pkg.iconPath,
+           icon.lowercased().hasSuffix(".png") {
+            iconPNG = try? Data(contentsOf: dir.appendingPathComponent(icon))
+        }
+        let firstMatches = blocks.first?.matches ?? ["*"]
+        let firstRunAt: RunAt = blocks.first?.runAt == .documentStart
+            ? .documentStart : .documentEnd
+        let base = Plugin(
+            name: pkg.name,
+            description: pkg.description,
+            version: pkg.version,
+            author: pkg.author,
+            urlPatterns: firstMatches,
+            runAt: firstRunAt,
+            jsCode: allJS.joined(separator: "\n;\n"),
+            cssCode: allCSS.joined(separator: "\n"),
+            popupHTML: popupHTML,
+            iconPNG: iconPNG,
+            contentScripts: blocks,
+            packageHash: packageHash,
+            signatureVerified: source.signatureVerified,
+            sourceKind: source.kind,
+            sourceURL: sourceURL ?? source.url)
+        var result = base
+        if let existing = store.plugins.first(where: { $0.name == pkg.name }) {
+            let resourcesPath = try? PluginResources.importPackage(
+                from: dir, pluginID: existing.id)
+            let updated = Plugin(
+                id: existing.id, name: base.name, description: base.description,
+                version: base.version, author: base.author,
+                urlPatterns: base.urlPatterns, excludePatterns: base.excludePatterns,
+                runAt: base.runAt, jsCode: base.jsCode, cssCode: base.cssCode,
+                isEnabled: existing.isEnabled, createdAt: existing.createdAt,
+                pinned: existing.pinned, icon: base.icon,
+                popupHTML: base.popupHTML, iconPNG: iconPNG ?? existing.iconPNG,
+                popupBaseOrigin: existing.popupBaseOrigin,
+                backgroundCode: existing.backgroundCode,
+                resourcesPath: resourcesPath ?? existing.resourcesPath,
+                optionsPage: nil, optionsOpenInTab: nil,
+                webAccessibleResources: nil,
+                contentScripts: base.contentScripts,
+                permissions: existing.permissions,
+                hostPermissions: existing.hostPermissions,
+                optionalPermissions: existing.optionalPermissions,
+                packageHash: packageHash ?? existing.packageHash,
+                signatureVerified: source.signatureVerified,
+                sourceKind: source.kind,
+                sourceURL: sourceURL ?? source.url ?? existing.sourceURL)
+            store.update(updated)
+            result = updated
+        } else {
+            var fresh = base
+            fresh.resourcesPath = try? PluginResources.importPackage(
+                from: dir, pluginID: fresh.id)
+            store.add(fresh)
+            result = fresh
+        }
+        Log.userScripts.info("safari package installed: \(pkg.name, privacy: .public)")
+        return InstallResult(plugin: result)
     }
 
     enum MSExError: LocalizedError {

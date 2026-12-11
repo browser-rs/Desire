@@ -706,6 +706,16 @@ final class PluginBackgroundRuntime: NSObject {
             return
         }
         switch (ns, fn) {
+        case ("runtime", "openOptionsPage"):
+            guard let plugins = AppState.live?.pluginStore.plugins,
+                  let plugin = plugins.first(where: {
+                      $0.id == pluginID && $0.isEnabled
+                  }), plugin.optionsPage != nil else {
+                reply(nil, "this extension has no options page")
+                return
+            }
+            ExtensionOptionsWindowController.shared.open(pluginID: pluginID)
+            reply([:], nil)
         case ("storage", "get"):
             reply(WebExtensionStore.get(keys: args.first, ext: pluginID.uuidString), nil)
         case ("storage", "set"):

@@ -144879,6 +144879,28 @@
           }
         }
       }
+    },
+    "Options":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Options"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"选项"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"選項"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

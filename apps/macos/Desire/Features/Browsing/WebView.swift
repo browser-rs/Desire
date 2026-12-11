@@ -422,6 +422,28 @@ class BrowserState: ObservableObject {
         let containerDataStore = creationContainerDataStore
         let contentBlocker = creationContentBlocker
         let config = WKWebViewConfiguration()
+        // 扩展 WAR 资源（v0.9.16 ①-1）：页面/内容脚本只能读清单内路径。
+        var warByPlugin: [UUID: [ExtensionManifestCore.WAREntry]] = [:]
+        var resourcesByPlugin: [UUID: String] = [:]
+        for plugin in AppState.live?.pluginStore.plugins ?? [] where plugin.isEnabled {
+            if let entries = plugin.webAccessibleResources, !entries.isEmpty {
+                warByPlugin[plugin.id] = entries
+            }
+            if let path = plugin.resourcesPath {
+                resourcesByPlugin[plugin.id] = path
+            }
+        }
+        if !warByPlugin.isEmpty {
+            config.setURLSchemeHandler(
+                ExtensionResourceSchemeHandler(resources: resourcesByPlugin,
+                                               war: warByPlugin),
+                forURLScheme: "desire-war")
+        }
+        if let store = AppState.live?.pluginStore {
+            for script in store.contentScriptUserScripts() {
+                config.userContentController.addUserScript(script)
+            }
+        }
         config.preferences.setValue(true, forKey: "developerExtrasEnabled")
         let webpagePrefs = WKWebpagePreferences()
         webpagePrefs.allowsContentJavaScript = javaScriptEnabled

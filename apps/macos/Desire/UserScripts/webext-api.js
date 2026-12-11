@@ -288,7 +288,21 @@
     var runtime = {
         id: "desire.webext",
         getManifest: function() {
-            return { name: "Desire Extension Runtime", version: "1.0", manifest_version: 3 };
+            return window.__desireManifest || {
+                name: "Desire Extension Runtime", version: "1.0", manifest_version: 3
+            };
+        },
+        // 扩展包内资源 URL（v0.9.16 ①-1）：内容脚本走 desire-war（只读 WAR），
+        // popup/options 走 desire-extension（可读整包）。宿主在 prologue 注入
+        // __desireURLScheme；未注入时退回 war，避免页面脚本拿到全量 scheme。
+        getURL: function(path) {
+            var clean = String(path === undefined || path === null ? "" : path)
+                .replace(/^\/+/, "");
+            var scheme = window.__desireURLScheme || "desire-war";
+            return scheme + "://" + (window.__desireExtID || "") + "/" + clean;
+        },
+        openOptionsPage: function() {
+            return rpc("runtime", "openOptionsPage", []);
         },
         onInstalled: eventAPI("runtime.onInstalled"),
         // 发消息给本插件的 background 页（promise 回复）。

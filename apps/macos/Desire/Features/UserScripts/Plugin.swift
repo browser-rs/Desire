@@ -38,6 +38,16 @@ struct Plugin: Identifiable, Codable {
     /// manifest 包装载时整包拷入；chrome.scripting files[] / insertCSS 从这里
     /// 读文件。手写 JSON 插件为 nil。Optional = 旧数据解码安全。
     var resourcesPath: String?
+    // MARK: - 扩展配置/资源（v0.9.16 ①-1）
+
+    /// manifest `options_page` / `options_ui.page`（包内相对路径）。
+    var optionsPage: String?
+    /// `options_ui.open_in_tab`；nil = 默认 true（独立标签页）。
+    var optionsOpenInTab: Bool?
+    /// `web_accessible_resources`（页面/内容脚本可访问的包内路径）。
+    var webAccessibleResources: [ExtensionManifestCore.WAREntry]?
+    /// 逐块 content_scripts（旧包为 nil，仍用合并字段）。
+    var contentScripts: [ExtensionManifestCore.ContentScript]?
     // MARK: - 包声明与来源（v0.9.7 件 ①-2）
 
     /// manifest `permissions`（不含 host 条目）。
@@ -56,7 +66,7 @@ struct Plugin: Identifiable, Codable {
     /// 来源位置（本地路径或下载 URL，审计用）。
     var sourceURL: String?
 
-    init(id: UUID = UUID(), name: String, description: String = "", version: String = "1.0", author: String = "", urlPatterns: [String] = ["*"], excludePatterns: [String] = [], runAt: RunAt = .documentEnd, jsCode: String = "", cssCode: String = "", isEnabled: Bool = true, createdAt: Date = Date(), pinned: Bool? = nil, icon: String? = nil, popupHTML: String? = nil, iconPNG: Data? = nil, popupBaseOrigin: String? = nil, backgroundCode: String? = nil, resourcesPath: String? = nil, permissions: [String]? = nil, hostPermissions: [String]? = nil, optionalPermissions: [String]? = nil, packageHash: String? = nil, signatureVerified: Bool? = nil, sourceKind: String? = nil, sourceURL: String? = nil) {
+    init(id: UUID = UUID(), name: String, description: String = "", version: String = "1.0", author: String = "", urlPatterns: [String] = ["*"], excludePatterns: [String] = [], runAt: RunAt = .documentEnd, jsCode: String = "", cssCode: String = "", isEnabled: Bool = true, createdAt: Date = Date(), pinned: Bool? = nil, icon: String? = nil, popupHTML: String? = nil, iconPNG: Data? = nil, popupBaseOrigin: String? = nil, backgroundCode: String? = nil, resourcesPath: String? = nil, optionsPage: String? = nil, optionsOpenInTab: Bool? = nil, webAccessibleResources: [ExtensionManifestCore.WAREntry]? = nil, contentScripts: [ExtensionManifestCore.ContentScript]? = nil, permissions: [String]? = nil, hostPermissions: [String]? = nil, optionalPermissions: [String]? = nil, packageHash: String? = nil, signatureVerified: Bool? = nil, sourceKind: String? = nil, sourceURL: String? = nil) {
         self.id = id
         self.name = name
         self.description = description
@@ -76,6 +86,10 @@ struct Plugin: Identifiable, Codable {
         self.popupBaseOrigin = popupBaseOrigin
         self.backgroundCode = backgroundCode
         self.resourcesPath = resourcesPath
+        self.optionsPage = optionsPage
+        self.optionsOpenInTab = optionsOpenInTab
+        self.webAccessibleResources = webAccessibleResources
+        self.contentScripts = contentScripts
         self.permissions = permissions
         self.hostPermissions = hostPermissions
         self.optionalPermissions = optionalPermissions

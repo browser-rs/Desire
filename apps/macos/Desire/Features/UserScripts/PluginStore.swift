@@ -158,10 +158,64 @@ class PluginStore: ObservableObject {
     }
 
     func injectionCode(for url: URL) -> (js: [(plugin: Plugin, code: String, runAt: RunAt)], css: [(plugin: Plugin, code: String)]) {
+        // 新包（有逐块 contentScripts）走 WKUserScript 的 documentStart/End；
+        // 旧包（contentScripts nil）仍走 finish 后的合并注入。
         let matched = matchingPlugins(for: url)
+            .filter { ($0.contentScripts ?? []).isEmpty }
         let js = matched.filter { !$0.jsCode.isEmpty }.map { ($0, $0.jsCode, $0.runAt) }
         let css = matched.filter { !$0.cssCode.isEmpty }.map { ($0, $0.cssCode) }
         return (js, css)
+    }
+
+    /// 新包 content_scripts 的 documentStart/End 注入（v0.9.16 ①-2）。
+    /// 每个块一个 WKUserScript，dispatcher 自己按 location/frame 判断；
+    /// 旧包（contentScripts nil）不在这里，继续走 `inject(into:for:)`。
+    func contentScriptUserScripts() -> [WKUserScript] {
+        let runtime = UserScriptLoader.load("webext-api")
+        var out: [WKUserScript] = []
+        for plugin in plugins where plugin.isEnabled {
+            guard let blocks = plugin.contentScripts, !blocks.isEmpty,
+                  let resourcesPath = plugin.resourcesPath else { continue }
+            let prologue = PluginI18N.prologue(resourcesPath: resourcesPath)
+                + (runtime.isEmpty ? "" : runtime + "\n")
+                + "window.__desireExtID = '\(plugin.id.uuidString)';\n"
+                + "window.__desireURLScheme = 'desire-war';\n"
+            for block in blocks {
+                let jsSources = block.js.compactMap {
+                    try? PluginResources.readTextFile(resourcesPath: resourcesPath,
+                                                     relativePath: $0)
+                }
+                if !jsSources.isEmpty {
+                    let source = prologue + jsSources.map {
+                        PluginContentScriptCore.dispatcherJS(script: block, source: $0)
+                    }.joined(separator: "\n")
+                    out.append(WKUserScript(
+                        source: source,
+                        injectionTime: block.runAt == .documentStart
+                            ? .atDocumentStart : .atDocumentEnd,
+                        forMainFrameOnly: false,
+                        in: WebView.pluginWorld(plugin.id)))
+                }
+                let cssSources = block.css.compactMap {
+                    try? PluginResources.readTextFile(resourcesPath: resourcesPath,
+                                                     relativePath: $0)
+                }
+                if !cssSources.isEmpty {
+                    let source = prologue + cssSources.map {
+                        PluginContentScriptCore.styleDispatcherJS(
+                            script: block, css: $0,
+                            pluginID: plugin.id.uuidString)
+                    }.joined(separator: "\n")
+                    out.append(WKUserScript(
+                        source: source,
+                        injectionTime: block.runAt == .documentStart
+                            ? .atDocumentStart : .atDocumentEnd,
+                        forMainFrameOnly: false,
+                        in: WebView.pluginWorld(plugin.id)))
+                }
+            }
+        }
+        return out
     }
 
     func inject(into webView: WKWebView, for url: URL, tabID: UUID? = nil) {
@@ -192,6 +246,7 @@ class PluginStore: ObservableObject {
             let prologue = PluginI18N.prologue(resourcesPath: plugin.resourcesPath)
                 + (runtime.isEmpty ? "" : runtime + "\n")
                 + "window.__desireExtID = '\(plugin.id.uuidString)';\n"
+                + "window.__desireURLScheme = 'desire-war';\n"
             if delay > 0 {
                 // ⚠️ 这里是**函数体**位置，不是字符串字面量——做过一段时间的
                 // `\'` 转义会把任何含单引号的插件代码变成 SyntaxError（函数体里

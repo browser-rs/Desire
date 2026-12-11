@@ -735,6 +735,7 @@ final class AutomationServer {
         ep("GET", "/downloads/dangerous", "Pending dangerous-download confirmation (bar)", example: "…/downloads/dangerous")
         ep("POST", "/downloads/dangerous/resolve", "Resolve the confirmation (allow=true reloads the URL as a download)", params: ["allow:bool"], example: "-d '{\"allow\":true}'")
         ep("GET", "/plugins", "User plugin (userscript) list", example: "…/plugins")
+        ep("POST", "/plugins/options", "Open an extension's options page in its own window", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("GET", "/webext/debug", "ExtensionEventHub listener count + tab listener flags", example: "…/webext/debug")
         ep("POST", "/webext/fire", "Manually fire an extension tab event (diagnostics)", params: ["event:string"], example: "-d '{\"event\":\"tabs.onActivated\"}'")
         ep("POST", "/webext/eval", "Run JS in the ISOLATED extension world of the selected tab (sees browser.*; /execute cannot)", params: ["js:string"], example: "-d '{\"js\":\"typeof browser\"}'")
@@ -1690,6 +1691,15 @@ case ("GET", "/state"):
                 return try Self.json(Self.console(count: Int(query["count"] ?? "20") ?? 20))
             case ("GET", "/plugins"):
                 return try Self.json(Self.pluginList())
+            case ("POST", "/plugins/options"):
+                guard let raw = Self.string(body, "id"), let id = UUID(uuidString: raw),
+                      let plugin = AppState.live?.pluginStore.plugins.first(where: {
+                          $0.id == id
+                      }), plugin.optionsPage != nil else {
+                    return try Self.json(["ok": false, "error": "no options page"])
+                }
+                ExtensionOptionsWindowController.shared.open(pluginID: id)
+                return try Self.json(["ok": true])
             case ("GET", "/plugins/dnr"):
                 // DNR 诊断：三源规则数 + 编译丢弃清单。
                 guard let uuid = UUID(uuidString: Self.string(query, "id") ?? "") else {
@@ -10568,6 +10578,10 @@ case ("GET", "/state"):
             "packageHash": p.packageHash ?? "",
             "signatureVerified": p.signatureVerified ?? false,
             "sourceKind": p.sourceKind ?? "manual",
+            "hasOptionsPage": p.optionsPage != nil,
+            "optionsPage": p.optionsPage ?? "",
+            "webAccessibleResources": p.webAccessibleResources?.count ?? 0,
+            "contentScriptBlocks": p.contentScripts?.count ?? 0,
         ]
     }
 

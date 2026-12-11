@@ -1,3 +1,22 @@
+## [Unreleased]
+### Added
+
+- **普通页面消费授权（v0.9.17 ③-1）**：非 DPP 结账页上识别“支付/购买/下单”按钮与页面标注的合计金额，强制走 `PurchaseCore` 的单笔/日/月限额与审批卡；后台回合直接拒绝。`OrdinaryCheckoutCore` 只从 total/合计/应付等标注行取金额、歧义回退，检测不到不猜；设置页可开关/按 host 跳过，桥新增 `GET/POST /purchases/ordinary` 与只读 `POST /purchases/detect`。
+- **破坏性动作围栏（v0.9.17 ③-2）**：`ActionIntentCore` 识别删除/发布/发送/提交/支付等按钮，Agent 的 click/clickAt 每次弹出确认（不提供 Always Allow/站点放行），审批卡显示命中词；`PageActionLedger` 记录 allowed/denied（内存 100 条），桥新增 `GET /agent/action-ledger`。普通保存/下一步/查看更多不拦。
+- **常驻队列落盘与并发设置（v0.9.17 ④-1）**：等待槽位的后台回合写入 `jobs.residentQueue.json`（原子直写），重启/唤醒后 `ResidentJobCoordinator` 按原优先级/入队时间接管，运行中的作业仍由规格/检查点/租约恢复；设置页新增“同时运行的常驻作业”1–3，`/resident/status` 增加 maxConcurrent/running/queued/queue，桥新增 `GET/POST /resident/concurrency`。
+- **Video 主体蒙版与跟踪（v0.9.17 ⑤-1）**：修复 `ClipMaskCore.Mask.subject` 只存不渲染——合成器现在按时间桶生成/缓存 Vision 前景蒙版（无主体回退形状蒙版）；新增 `format(rect...)` 人物跟踪（4 fps、≤60s、≤240 帧、EMA 平滑），`editVideoPro mask track` 写入关键帧，无人视频明确报 “No subject found” 且不写假帧。
+- **XLSX 原生图表写入（v0.9.17 ⑦-1）**：`XLSXChartWriterCore`/`SpreadsheetChartWriter` 向既有工作簿插入 bar/line/pie 图表（chart/drawing/rels/Content-Types），输出新文件、保留未编辑 sheet 与公式；查看器新增 “Insert Chart” 菜单，桥新增 `POST /spreadsheet/chart`；3D/组合类型明确拒绝。
+- **DOCX 作者侧修订（v0.9.17 ⑦-2）**：`DocxTrackChangesCore` 把简单纯文本段落写成 `<w:del>`/`<w:ins>`（作者/日期/唯一 id，保留首个 run 的 rPr），既有 accept/reject 可接受/拒绝；`POST /documents/docx/edit` 增加 `trackChanges`/`author`，表格单元格修订跳过（返回 `skippedCells`），写前 `.bak`、写后 `unzip -t`。
+- **下载本地检查（v0.9.17 ①-1）**：`DownloadRiskCore`/`DownloadInspector` 读取 SHA-256、codesign、spctl 公证、quarantine 与 zip 成员，按扩展名/签名/隔离/伪装双扩展名分级（high/medium/low/unknown），不联网、不自动打开；下载行右键 “Inspect…” sheet，桥新增 `POST /downloads/inspect`。
+- **扩展 commands 与媒体捕获闸门（v0.9.17 ①-2）**：解析 manifest `commands`（mac/default、修饰键归一、冲突丢弃），应用内快捷键派发 `commands.onCommand` 到扩展 background，插件面板显示快捷键；`chrome.commands` 只对声明者开放。WebRTC 开关在原有 peer/data 置空之外拦截 `getUserMedia/getDisplayMedia/enumerateDevices`（主框架 + iframe、不可配置），明确仍是 JS 层。
+- **动态工具选择 v2（v0.9.17 ②-1）**：`ToolRelevanceCore` 按本回合用户文本做中英关键词→工具相关性排序，叠加页面类型/最近使用/最近失败；无命中回退 v0.9.15 静态披露，`useTools` 全量回退保留。
+- **PSD 链接智能对象写回（v0.9.17 ⑥-1）**：`PSDLinkedObjectCore` 为带 `linkedPath` 的图层写 SoLd/lnkD 载荷（默认关的实验开关 `imagepro.psdLinkedMetadata`），自家 parser 可读回路径/文件名；Photoshop 真机兼容未验证。
+- **Rust RTF 提取器（v0.9.17 ⑫）**：`document` 工具新增 `.rtf`，跳过 fonttbl/colortbl/info/pict 等组，处理段落/制表/`\uN`/`\'hh`（按 `\ansicpgN` 用 GBK/Big5/Shift_JIS/EUC-KR/Windows-125x 解码）；5 个 Rust 单测。
+
+### Changed
+
+- **测试与文档（v0.9.17）**：新增 ordinary-spend、destructive-fence、resident-queue、video-subject、xlsx-chart-write、download-safety、extension-commands、webrtc-media、docx-revisions-write 九个定向 E2E；harness 增至 **6430 项**；`tests/targeted.json` 142 个改动面。新增约 36 条三语字符串；XLSX/下载/扩展面板补 UI 入口。agent-eval 本版未新增用例；190/agent-eval/Release 闸门待发版前跑。
+
 ## [v0.9.16] - 2026-12-11
 ### Added
 

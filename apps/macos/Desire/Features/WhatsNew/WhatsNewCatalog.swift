@@ -22,6 +22,23 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.17", highlights: [
+            .init(icon: "creditcard",
+                  title: String(localized: "Ordinary pages, same trust"),
+                  detail: String(localized: "A pay, buy or place-order button with a visible total now asks for confirmation even on pages that do not use DPP checkout, and applies your purchase limits. Delete, publish, send and submit clicks ask every time and leave an action ledger entry.")),
+            .init(icon: "rectangle.stack",
+                  title: String(localized: "A queue that survives restarts"),
+                  detail: String(localized: "Background jobs waiting for a slot are saved to disk, resume in their original order after a restart, and the number that run at once is now a setting (1–3).")),
+            .init(icon: "person.crop.rectangle",
+                  title: String(localized: "Masks that follow the subject"),
+                  detail: String(localized: "The subject checkbox on a video clip now renders a real Vision person mask, and Track Subject samples the clip into smoothed keyframes. Clips without a person report No subject found instead of writing fake frames.")),
+            .init(icon: "shield.checkered",
+                  title: String(localized: "Check the file before you open it"),
+                  detail: String(localized: "Inspect a download locally for its signature, notarization, quarantine flag and archive contents. Extensions can declare commands with in-app shortcuts, and the WebRTC toggle now also blocks camera, microphone and screen capture.")),
+            .init(icon: "slider.horizontal.3",
+                  title: String(localized: "Editors and office write back"),
+                  detail: String(localized: "Insert native bar, line or pie charts into an existing spreadsheet, author tracked changes in DOCX with your name and accept or reject them, and export PSD files with linked smart-object metadata (experimental).")),
+        ]),
         .init(version: "0.9.16", highlights: [
             .init(icon: "puzzlepiece.extension",
                   title: String(localized: "Extensions that behave like extensions"),

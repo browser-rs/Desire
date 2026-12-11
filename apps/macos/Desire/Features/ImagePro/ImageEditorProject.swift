@@ -42,6 +42,8 @@ nonisolated struct ImageEditorProjectManifest: Codable, Equatable, Sendable {
         var isAdjustment: Bool = false
         var hasMask: Bool = false
         var maskInverted: Bool = false
+        /// 矢量路径蒙版（v0.9.18 ⑥-1）；旧工程缺键 = nil。
+        var vectorMask: VectorMaskCore.Mask? = nil
         var groupID: UUID?
         var textSpec: ImageTextSpec?
         var shapeSpec: ImageShapeSpec?

@@ -462,6 +462,46 @@ enum ImageEditorCommands {
                         "feather": parameters.feather, "refined": parameters.isActive,
                         "bounds": [Double(bounds.minX), Double(bounds.minY),
                                    Double(bounds.width), Double(bounds.height)]]
+            case "vectormask":
+                // 矢量路径蒙版（v0.9.18 ⑥-1）：归一化闭合路径（左上原点）。
+                guard let layer = document.activeLayer else {
+                    return ["error": "vectormask needs an active layer"]
+                }
+                if body["clear"] as? Bool == true || body["points"] == nil {
+                    guard document.setVectorMask(nil, for: layer.id) else {
+                        return ["error": "layer not found"]
+                    }
+                    return ["ok": true, "vectorMask": NSNull()]
+                }
+                guard let raw = body["points"] as? [Any] else {
+                    return ["error": "points must be an array of {x,y}"]
+                }
+                var points: [CGPoint] = []
+                for item in raw {
+                    if let dict = item as? [String: Any],
+                       let x = (dict["x"] as? NSNumber)?.doubleValue,
+                       let y = (dict["y"] as? NSNumber)?.doubleValue {
+                        points.append(CGPoint(x: x, y: y))
+                    } else if let pair = item as? [Any], pair.count == 2,
+                              let x = (pair[0] as? NSNumber)?.doubleValue,
+                              let y = (pair[1] as? NSNumber)?.doubleValue {
+                        points.append(CGPoint(x: x, y: y))
+                    } else {
+                        return ["error": "each point needs numeric x and y"]
+                    }
+                }
+                let mask = VectorMaskCore.Mask(
+                    points: points,
+                    feather: min(200, max(0, Self.number(body["feather"]) ?? 0)),
+                    inverted: body["invert"] as? Bool ?? false)
+                guard document.setVectorMask(mask, for: layer.id) else {
+                    return ["error": "invalid path (3–64 finite points, non-zero area)"]
+                }
+                let saved = document.activeLayer?.vectorMask
+                return ["ok": true, "vectorMask": saved.map {
+                    ["points": $0.points.count, "feather": $0.feather,
+                     "inverted": $0.inverted] as [String: Any]
+                } ?? NSNull()]
             case "extractframe":
                 guard let path = body["path"] as? String else {
                     return ["error": "extractframe needs path"]
@@ -2204,6 +2244,10 @@ enum ImageEditorCommands {
                 "shape": layer.shapeSpec != nil,
                 "fillOpacity": layer.fillOpacity,
                 "mask": layer.hasMask,
+                "vectorMask": layer.vectorMask.map {
+                    ["points": $0.points.count, "feather": $0.feather,
+                     "inverted": $0.inverted] as [String: Any]
+                } ?? NSNull(),
                 "clipped": layer.isClipped,
                 "clipBase": layer.isClipped
                     ? (document.clippingBaseID(for: layer.id)?.uuidString ?? "")
@@ -2331,7 +2375,8 @@ enum ImageEditorCommands {
     static let capabilityActions: [String] = [
         "state", "settool", "brush", "eraser", "liquify", "perspective",
         "shape", "text", "fill", "mosaic", "setclonesample", "gradient",
-        "retouch", "dumpsubject", "cutout", "mask", "extractframe", "place",
+        "retouch", "dumpsubject", "cutout", "mask", "vectormask",
+        "extractframe", "place",
         "template", "newdoc", "canvassize", "crop", "resize", "rotate",
         "move", "flip", "select", "preview", "cancelpreview", "adjust",
         "filter", "layer", "undo", "redo", "save", "draft", "revert",

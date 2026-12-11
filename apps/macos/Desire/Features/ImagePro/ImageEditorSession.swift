@@ -604,6 +604,7 @@ final class ImageEditorSession: ObservableObject {
                 record.isAdjustment = layer.isAdjustment
                 record.hasMask = layer.hasMask
                 record.maskInverted = layer.maskInverted
+                record.vectorMask = layer.vectorMask
                 record.groupID = layer.groupID
                 record.textSpec = layer.textSpec
                 record.shapeSpec = layer.shapeSpec
@@ -1054,6 +1055,9 @@ final class ImageEditorSession: ObservableObject {
                 }
                 if result.flattenedGroups > 0 {
                     note += " · " + String(localized: "\(result.flattenedGroups) non-contiguous group(s) flattened")
+                }
+                if result.flattenedVectorMasks > 0 {
+                    note += " · " + String(localized: "\(result.flattenedVectorMasks) vector mask(s) flattened to raster")
                 }
                 flash(note)
                 return true

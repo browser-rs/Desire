@@ -11,6 +11,8 @@ enum PSDWriter {
         var downgradedTo8Bit: Bool
         var groups: Int = 0
         var flattenedGroups: Int = 0
+        /// 矢量蒙版被拍平成栅格蒙版的数量（PSD 不写 vmsk）。
+        var flattenedVectorMasks: Int = 0
     }
 
     enum ExportError: LocalizedError {
@@ -40,6 +42,7 @@ enum PSDWriter {
         var skipped = 0
         var groups = 0
         var flattenedGroups = 0
+        var flattenedVectorMasks = 0
         var processedGroups = Set<UUID>()
         var flattenedGroupIDs = Set<UUID>()
         let all = document.layers
@@ -57,7 +60,8 @@ enum PSDWriter {
                     groups += 1
                     for memberIndex in memberIndices {
                         appendEntry(for: all[memberIndex], document: document,
-                                    namePrefix: nil, entries: &entries, skipped: &skipped)
+                                    namePrefix: nil, entries: &entries, skipped: &skipped,
+                                    flattenedVectorMasks: &flattenedVectorMasks)
                     }
                     entries.append(.groupEnd)
                     processedGroups.insert(groupID)
@@ -71,7 +75,8 @@ enum PSDWriter {
                 flattenedGroupIDs.contains(id) ? document.groups[id]?.name : nil
             }
             appendEntry(for: layer, document: document, namePrefix: prefix,
-                        entries: &entries, skipped: &skipped)
+                        entries: &entries, skipped: &skipped,
+                        flattenedVectorMasks: &flattenedVectorMasks)
             index += 1
         }
         let doc = PSDWriterCore.Document(
@@ -97,14 +102,16 @@ enum PSDWriter {
         return Result(layers: layerCount,
                       skipped: skipped,
                       downgradedTo8Bit: document.pixelFormat.bitDepth > 8,
-                      groups: groups, flattenedGroups: flattenedGroups)
+                      groups: groups, flattenedGroups: flattenedGroups,
+                      flattenedVectorMasks: flattenedVectorMasks)
     }
 
     private static func appendEntry(for layer: ImageEditorLayer,
                                     document: ImageEditorDocument,
                                     namePrefix: String?,
                                     entries: inout [PSDWriterCore.Entry],
-                                    skipped: inout Int) {
+                                    skipped: inout Int,
+                                    flattenedVectorMasks: inout Int) {
         if layer.isAdjustment, layer.psdAdjustment == nil {
             skipped += 1
             return
@@ -133,6 +140,22 @@ enum PSDWriter {
         if layer.hasMask, let mask = document.psdMask(for: layer),
            let gray = grayBytes(from: mask, width: image.width, height: image.height) {
             maskBytes = layer.maskInverted ? gray.map { 255 - $0 } : gray
+        }
+        // 矢量蒙版（v0.9.18 ⑥-1）：PSD 不写 vmsk——拍平成灰度蒙版并与既有
+        // 栅格蒙版相乘；计数进导出提示，避免"看起来导出成功但边缘不同"。
+        if let vector = layer.vectorMask,
+           let raster = VectorMaskCore.rasterize(
+               vector, width: image.width, height: image.height),
+           let vectorGray = grayBytes(from: raster,
+                                      width: image.width, height: image.height) {
+            flattenedVectorMasks += 1
+            if let existing = maskBytes {
+                maskBytes = zip(existing, vectorGray).map {
+                    UInt8(Int($0) * Int($1) / 255)
+                }
+            } else {
+                maskBytes = vectorGray
+            }
         }
         entries.append(.layer(PSDWriterCore.Layer(
             name: prefixed(namePrefix, layer.name),

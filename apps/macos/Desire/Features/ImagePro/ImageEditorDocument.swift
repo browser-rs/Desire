@@ -551,6 +551,22 @@ final class ImageEditorDocument: ObservableObject {
     }
 
     /// 填充不透明度（0…1）：只作用于内容（样式之前），与 opacity 分离。
+    /// 矢量路径蒙版（v0.9.18 ⑥-1）：nil = 移除；非法路径不写入。
+    @discardableResult
+    func setVectorMask(_ mask: VectorMaskCore.Mask?, for id: UUID,
+                       record: Bool = true) -> Bool {
+        guard let index = layers.firstIndex(where: { $0.id == id }) else { return false }
+        let clean = mask.flatMap { VectorMaskCore.sanitized($0) }
+        if mask != nil, clean == nil { return false }
+        if record {
+            pushHistory(clean == nil ? "Remove Vector Mask" : "Vector Mask")
+        }
+        layers[index].vectorMask = clean
+        compositeCache = nil
+        commit()
+        return true
+    }
+
     func setLayerFill(_ id: UUID, fill: Double, record: Bool = true) {
         guard let index = layers.firstIndex(where: { $0.id == id }) else { return }
         if record { pushHistory("Fill Layer") }
@@ -585,6 +601,7 @@ final class ImageEditorDocument: ObservableObject {
             layer.isAdjustment = record.isAdjustment
             layer.hasMask = record.hasMask
             layer.maskInverted = record.maskInverted
+            layer.vectorMask = record.vectorMask
             layer.groupID = record.groupID
             layer.textSpec = record.textSpec
             layer.shapeSpec = record.shapeSpec
@@ -1765,6 +1782,13 @@ final class ImageEditorDocument: ObservableObject {
             rendered = ImageEditorRaster.effectApplied(
                 bitmap, id: id, adjust: layer.adjust, filter: layer.filter)
         }
+        // 矢量路径蒙版先于栅格蒙版/样式（与 preparedBitmap 同序）。
+        if let vector = layer.vectorMask,
+           let vectorMask = VectorMaskCore.rasterize(
+               vector, width: rendered.width, height: rendered.height) {
+            rendered = ImageEditorRaster.maskApplied(
+                rendered, mask: vectorMask, inverted: false) ?? rendered
+        }
         // 蒙版先于样式（与 ImageEditorRaster.preparedBitmap 同序），否则合并后
         // 外阴影/发光会被蒙版边缘切掉。
         if layer.hasMask, let mask = masks[id] {
@@ -1790,6 +1814,7 @@ final class ImageEditorDocument: ObservableObject {
         layers[index].style = nil
         layers[index].hasMask = false
         layers[index].maskInverted = false
+        layers[index].vectorMask = nil
         masks[id] = nil
         compositeCache = nil
         revision += 1

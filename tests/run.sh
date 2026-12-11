@@ -90,6 +90,7 @@ SOURCES=(
   apps/macos/Desire/Features/ImagePro/ImageTransforms.swift
   apps/macos/Desire/Features/ImagePro/PerspectiveCore.swift
   apps/macos/Desire/Features/ImagePro/ImageEditorTool.swift
+  apps/macos/Desire/Features/ImagePro/VectorMaskCore.swift
   apps/macos/Desire/Features/ImagePro/LayerEffectCore.swift
   apps/macos/Desire/Features/ImagePro/LayerSourceCore.swift
   apps/macos/Desire/Features/ImagePro/PSDLinkCore.swift

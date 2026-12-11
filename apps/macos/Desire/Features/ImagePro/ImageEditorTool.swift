@@ -335,6 +335,9 @@ nonisolated struct ImageEditorLayer: Identifiable, Equatable, Sendable {
     /// 非破坏——画笔在蒙版上画黑/白不碰内容位图。
     var hasMask: Bool = false
     var maskInverted: Bool = false
+    /// 矢量路径蒙版（v0.9.18 ⑥-1）：非 nil = 按路径裁剪（可再编辑）。
+    /// Optional 保证旧文档缺键解码安全。
+    var vectorMask: VectorMaskCore.Mask? = nil
     /// 斜切角度（度）：X 斜切 = 水平倾斜，Y 斜切 = 垂直倾斜（v0.8.54 变换增强）。
     var skewX: Double = 0
     var skewY: Double = 0

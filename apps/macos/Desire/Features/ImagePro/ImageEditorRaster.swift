@@ -257,6 +257,13 @@ nonisolated enum ImageEditorRaster {
             bitmap = effectApplied(bitmap, id: layer.id,
                                    adjust: layer.adjust, filter: layer.filter)
         }
+        // 矢量路径蒙版（v0.9.18 ⑥-1）先于栅格蒙版：路径栅格成灰度后再走
+        // 同一条 maskApplied（抗锯齿由 CG 绘制给出）。
+        if let vector = layer.vectorMask,
+           let mask = VectorMaskCore.rasterize(
+               vector, width: bitmap.width, height: bitmap.height) {
+            bitmap = maskApplied(bitmap, mask: mask, inverted: false) ?? bitmap
+        }
         if layer.hasMask, let mask = masks?[layer.id] {
             bitmap = maskApplied(bitmap, mask: mask, inverted: layer.maskInverted) ?? bitmap
         }

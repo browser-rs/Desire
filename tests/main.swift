@@ -4621,6 +4621,85 @@ func testRotoMaskCore() {
 }
 testRotoMaskCore()
 
+func testVectorMaskCore() {
+    let triangle = [CGPoint(x: 0.2, y: 0.2), CGPoint(x: 0.8, y: 0.2),
+                    CGPoint(x: 0.5, y: 0.8)]
+    let mask = VectorMaskCore.Mask(points: triangle)
+    eq("vectorMask：合法三角形通过", VectorMaskCore.sanitized(mask)?.points.count, 3)
+    eq("vectorMask：少于 3 点拒绝",
+       VectorMaskCore.sanitized(VectorMaskCore.Mask(points: [triangle[0], triangle[1]])), nil)
+    eq("vectorMask：超过 64 点拒绝",
+       VectorMaskCore.sanitized(VectorMaskCore.Mask(
+           points: Array(repeating: triangle[0], count: 65))), nil)
+    eq("vectorMask：非有限点拒绝",
+       VectorMaskCore.sanitized(VectorMaskCore.Mask(
+           points: [triangle[0], triangle[1], CGPoint(x: .nan, y: 0.2)])), nil)
+    let clamped = VectorMaskCore.sanitized(VectorMaskCore.Mask(points: [
+        CGPoint(x: -1, y: -1), CGPoint(x: 2, y: -1), CGPoint(x: 2, y: 2)]))
+    check("vectorMask：坐标钳制到 0–1",
+          clamped?.points.allSatisfy {
+              $0.x >= 0 && $0.x <= 1 && $0.y >= 0 && $0.y <= 1
+          } == true)
+    eq("vectorMask：相邻重复点去掉",
+       VectorMaskCore.sanitized(VectorMaskCore.Mask(
+           points: [triangle[0], triangle[0], triangle[1], triangle[2]]))?.points.count, 3)
+    eq("vectorMask：闭合重复末点去掉",
+       VectorMaskCore.sanitized(VectorMaskCore.Mask(
+           points: [triangle[0], triangle[1], triangle[2], triangle[0]]))?.points.count, 3)
+    eq("vectorMask：共线零面积拒绝",
+       VectorMaskCore.sanitized(VectorMaskCore.Mask(points: [
+           CGPoint(x: 0, y: 0), CGPoint(x: 0.5, y: 0), CGPoint(x: 1, y: 0)])), nil)
+    check("vectorMask：三角形面积",
+          abs(VectorMaskCore.polygonArea(triangle) - 0.18) < 1e-9)
+    eq("vectorMask：羽化钳制",
+       VectorMaskCore.sanitized(VectorMaskCore.Mask(points: triangle, feather: 999))?.feather,
+       200)
+    eq("vectorMask：反转保留",
+       VectorMaskCore.sanitized(VectorMaskCore.Mask(points: triangle, inverted: true))?.inverted,
+       true)
+
+    let path = VectorMaskCore.cgPath(points: triangle,
+                                     in: CGSize(width: 100, height: 100))
+    var elements = 0
+    path.applyWithBlock { _ in elements += 1 }
+    check("vectorMask：CGPath 闭合", !path.isEmpty && elements >= 4)
+
+    func sample(_ image: CGImage, _ x: Int, _ y: Int) -> Int? {
+        guard let data = image.dataProvider?.data else { return nil }
+        let bytes = CFDataGetBytePtr(data)!
+        let bpp = max(1, image.bitsPerPixel / 8)
+        return Int(bytes[y * image.bytesPerRow + x * bpp])
+    }
+    if let raster = VectorMaskCore.rasterize(mask, width: 100, height: 100) {
+        eq("vectorMask：栅格内部为白", sample(raster, 50, 30), 255)
+        eq("vectorMask：栅格外为黑", sample(raster, 5, 95), 0)
+        if let inverted = VectorMaskCore.rasterize(
+            VectorMaskCore.Mask(points: triangle, inverted: true),
+            width: 100, height: 100) {
+            eq("vectorMask：反转后外部为白", sample(inverted, 5, 95), 255)
+            eq("vectorMask：反转后内部为黑", sample(inverted, 50, 30), 0)
+        } else {
+            check("vectorMask：反转栅格", false)
+        }
+        if let feathered = VectorMaskCore.rasterize(
+            VectorMaskCore.Mask(points: triangle, feather: 8),
+            width: 100, height: 100) {
+            let edge = sample(feathered, 50, 30) ?? 0
+            let outside = sample(feathered, 50, 90) ?? 0
+            check("vectorMask：羽化边缘出现灰度", edge > 0 && outside < 255)
+        } else {
+            check("vectorMask：羽化栅格", false)
+        }
+    } else {
+        check("vectorMask：栅格化", false)
+    }
+
+    let encoded = try! JSONEncoder().encode(mask)
+    let decoded = try! JSONDecoder().decode(VectorMaskCore.Mask.self, from: encoded)
+    eq("vectorMask：编码往返", decoded, mask)
+}
+testVectorMaskCore()
+
 func testPSDAdjustmentCore() {
     let curves = PSDAdjustmentCore.Adjustment.curves([
         .init(input: 0, output: 10),

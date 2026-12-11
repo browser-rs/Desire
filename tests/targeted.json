@@ -1777,6 +1777,18 @@
           "timeout": 240
         }
       ]
+    },
+    "image-vector-mask": {
+      "what": "ImagePro 矢量路径蒙版（路径校验/栅格化、合成裁剪、state 回读、导出像素、PSD 拍平警告；纯逻辑在 tests/run.sh）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/image-vector-mask-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
     }
   }
 }

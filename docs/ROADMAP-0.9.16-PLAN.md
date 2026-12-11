@@ -1,15 +1,21 @@
 # v0.9.16 规划稿（2026-12-11）—— 扩展兼容与日常收口
 
-> **状态**：**实施完成，待发版验证**（2026-12-11，分支 `feat/v0.9.16`）。
-> 11/11 运行时已接：扩展 options/WAR/content scripts + Safari 旧包（E2E 13/13）、
+> **状态**：**已发版**（2026-12-11；`main@53347c8c`，构建 **657**，tag `v0.9.16`）。
+> 云端 run [48743977715](https://github.com/browser-rs/Desire/actions/runs/48743977715)
+> 四作业全绿（Rust 门 + 双架构零警告 + tag/发布），17:37Z 发布。
+> 11/11 运行时已交付：扩展 options/WAR/content scripts + Safari 旧包（E2E 13/13）、
 > AirPlay + WebRTC（4/4）、内置价目/预演（5/5）、记忆档案/遗忘桥+sheet（9/9）、
 > pageAction 预览/事件围栏（4/4）、常驻并发（resident 13/13）、视频形状蒙版
 > （8/8）、PSD 调整层往返（harness）、XLSX 图表（8/8）、PDF OCR（9/9）。
-> harness **6304/0**；Debug build 零警告；合并定向 E2E 8 区全绿。
-> **未做/未验**：视频主体跟踪（形状蒙版已交付）、常驻队列落盘与并发设置 UI
-> （内存排队已接，上限 1–3）、PSD 调整层 Photoshop 真机往返（自家 parser/
-> ImageIO 为下限）、AirPlay 真机投送（无 Apple TV）。190/agent-eval/Release
-> 闸门尚未跑。
+> 发版闸门：harness **6304/0**；190 **190/191**（MUSCLE12 锁屏借前台）；
+> agent-eval **180/187**（E38/E39/E40 锁屏 defer）；Release 冒烟 **48/48**；
+> perf **7/7**（冷启动 535ms）；Release clean 零警告（`CODE_SIGNING_ALLOWED=NO`）；
+> Rust fmt/clippy/test 全过。资产：全量 arm64 65,738,334 / x86_64 68,597,388；
+> 增量 6,745,469 / 7,714,256；SHASUMS 四行与 GitHub digest 一致；rollout 100%。
+> **未做/未验**：视频主体跟踪（形状蒙版已交付；`mask.subject` 只存不渲染，
+> v0.9.17 修）、常驻队列落盘与并发设置 UI（内存排队已接，上限 1–3）、
+> PSD 调整层 Photoshop 真机往返（自家 parser/ImageIO 为下限）、AirPlay 真机投送
+> （无 Apple TV）。
 > 基线：v0.9.15 发版提交 `87fb57d8`（构建 **656**；云端 run `48702782887`
 > 四作业全绿；tag `v0.9.15` → `87fb57d8`）。版本号：**0.9.16**（0.9 段继续）。
 > **主题分布**：①3 ②2 ③1 ④1 ⑤1 ⑥1 ⑦2 = **11 项**；⑧可靠性、⑨可发现性
@@ -948,13 +954,13 @@ is running”，要等下一次唤醒；用户回来发现少了一半工作。
 
 ## 附：版本验收记录模板（发版后填）
 
-- 分支/提交：
-- 发版提交/构建号：
-- 云端 run：
-- tag/资产/SHA-256：
-- harness：
-- agent-eval/定向 E2E：
-- 190/冒烟/perf（如跑）：
-- clean build：
-- 未跑项与原因：
-- 裁剪项与原因：
+- 分支/提交：feat/v0.9.16 → main；运行时 HEAD `d7161687`，发版提交 `53347c8c`
+- 发版提交/构建号：`53347c8c` / **657**
+- 云端 run：[48743977715](https://github.com/browser-rs/Desire/actions/runs/48743977715)（四作业全绿，2026-12-11 17:37Z）
+- tag/资产/SHA-256：tag `v0.9.16` → `53347c8c`；arm64 65,738,334（`7d9c17df…`）、x86_64 68,597,388（`3946cb89…`）、delta arm64 6,745,469（`0717ebda…`）、delta x86_64 7,714,256（`8215416c…`）；SHASUMS 四行与 GitHub asset digest 一致；rollout 100%
+- harness：**6304/0**
+- agent-eval/定向 E2E：agent-eval **180/187**（E38/E39/E40 锁屏 defer）；8 区定向 E2E 全绿（extension-options 13/13、pdf-ocr 9/9、agent-cost 5/5、memory-scope 9/9、dpp-event-fence 4/4、webrtc-toggle 4/4、xlsx-chart 8/8、video-mask 8/8）；resident 13/13
+- 190/冒烟/perf（如跑）：190 **190/191**（MUSCLE12 锁屏借前台）；Release 冒烟 **48/48**；perf **7/7**（冷启动 535ms）
+- clean build：Release clean 零警告（Xcode 27.2 / `CODE_SIGNING_ALLOWED=NO`）
+- 未跑项与原因：E38/E39/E40 与 MUSCLE12 需解锁后复测；视频主体跟踪/队列落盘/PSD Photoshop/AirPlay 真机未验（见状态头）
+- 裁剪项与原因：主体跟踪、队列落盘/并发 UI、PSD SoLd 写入等转 v0.9.17（已入规划）

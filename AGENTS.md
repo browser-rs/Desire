@@ -744,6 +744,34 @@ Features/Bookmarks/
   E73,E74,E75`（桥端，后台实例可跑）；E76 需 `EVAL_E76=1`（浏览器 +
   挂起审批，后台实例可跑，冷启动放宽到 150s）。
 
+## v0.9.16 增补（2026-12-11）
+
+- **扩展 WAR 的路径纪律**：`desire-war://` 只放 web_accessible_resources 白名单
+  路径，`desire-extension://` 才是扩展页全量；scheme handler 传给
+  `PluginResources.sanitizedRelativePath` 前**必须先剥前导 `/`**（它把绝对路径当
+  非法，直接 404）。WebKit scheme handler 拿不到 initiator，WAR 按路径白名单放行
+  （比 Chrome 严）。
+- **PDF OCR 的 MediaBox**：`CGPDFContext` 的 media box 必须用**首页 bounds**；
+  传 `.zero` 会写出 `/MediaBox [0 0 0 0]`——pdftotext 能读、PDFKit 搜不到。
+  不可见文本用 `setTextDrawingMode(.invisible)`；加密/锁定/带签名拒绝，输出新文件。
+- **PSD 调整层写回的字节序**：写 additional layer info 前必须把图层名（Pascal
+  串）**补齐到 4 字节**，再写 8BIM 块；少这一步 parser 会把块首字节当 padding，
+  往返后调整层消失。调整层是零通道 + `curv/levl/hue2/brit`。
+- **Video 蒙版的已知缺陷**：`ClipMaskCore.Mask.subject` 会被保存/回显/持久化，但
+  `GradedVideoCompositor.masked()` **没有读它**——勾选“主体”画面不变。形状蒙版
+  （矩形/椭圆 + feather/invert）正常；主体渲染/跟踪是 v0.9.17 ⑤-1。
+- **WebRTC 开关只到 JS 层**：置空 `RTCPeerConnection`/`webkitRTCPeerConnection`/
+  `RTCDataChannel`（`forMainFrameOnly:false`），**没有拦** `getUserMedia/
+  getDisplayMedia/enumerateDevices`，也不是网络层 kill switch；v0.9.17 ①-2 补
+  媒体捕获桩。
+- **常驻队列仍是内存**：`BackgroundAgentRunner.waiters` 只在进程内；
+  `ResidentQueueCore.encode/decode` 尚无调用点，重启丢排队。v0.9.17 ④-1 落盘。
+- **XLSX chart 读取的正则必须有捕获组**：`firstMatch/allMatches` 取 group 1；
+  模式漏写括号会永远 nil（v0.9.16 实踩）。
+- **v0.9.16 回归入口**：`bash tests/run-targeted.sh extension-options pdf-ocr
+  agent-cost memory-scope dpp-event-fence webrtc-toggle xlsx-chart video-mask`；
+  agent-eval 本版无新增用例；`tests/targeted.json` 已登记。
+
 ## 已知半成品 / 未支持完整的功能
 
 修功能前先查此清单，避免重复踩坑或误判"这是新 bug"：

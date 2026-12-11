@@ -1,20 +1,22 @@
 # v0.9.17 规划稿（2026-12-11）—— 普通网页也守得住 · 写回再进一步
 
-> **状态**：**实施完成，待发版验证**（2026-12-11，分支 `feat/v0.9.17`）。
-> 基线：v0.9.16 发版提交 `53347c8c`（构建 657，tag `v0.9.16` → `53347c8c`，
-> 云端 run 48743977715 四作业全绿）。版本号：0.9.16 → 0.9.17。
+> **状态**：**已发版**（2026-12-11；`main@fbbfa151`，构建 **658**，tag `v0.9.17`）。
+> 云端 run [48792250424](https://github.com/browser-rs/Desire/actions/runs/48792250424)
+> 四作业全绿，14:39Z 发布。基线：v0.9.16 发版提交 `53347c8c`（构建 657，
+> tag `v0.9.16` → `53347c8c`）。版本号：0.9.16 → 0.9.17。
 > **交付（10/10 + 可选轨）**：③-1 普通消费 10/10 E2E、③-2 破坏性围栏 12/12、
 > ④-1 队列落盘 11/11 进程级、⑤-1 主体蒙版 7/7、⑦-1 XLSX 图表写入 11/11、
 > ①-1 下载检查 13/13、①-2 commands 9/9 + 媒体闸门 9/9、⑦-2 DOCX 修订 12/12、
 > ②-1 工具相关性（harness + 接线）、⑥-1 PSD SoLd（harness 往返）、⑫ Rust RTF
-> （5 个单测）。harness **6430/0**，Debug 零警告；合并定向 E2E **9 区全绿**
-> （ordinary-spend/destructive-fence/resident-queue/video-subject/xlsx-chart-write/
-> download-safety/extension-commands/webrtc-media/docx-revisions）；新增 36+10 条
-> 三语字符串。
-> **未做/未验**：①-1/⑦-1/①-2 的 UI 已补（下载 Inspect、插入图表、插件快捷键列），
-> 但没有 UI 级自动断言；②-1 无独立 E2E；⑥-1 无 E2E、Photoshop 真机未验；
-> ⑤-1 真实人物观感需手动验证；190/agent-eval/Release 闸门与 CHANGELOG/What's New
-> 闸门在发版前跑（CHANGELOG/What's New 已写入待冻结）。
+> （5 个单测）。harness **6430/0**，Debug 零警告；合并定向 E2E **9 区全绿**。
+> **发版闸门**：190 **189/191**（提醒创建/完成闭环两条 EventKit TCC 授权窗，
+> 环境项；MUSCLE12 前台借用通过）；agent-eval **190/190**；Release 冒烟 **48/48**
+> （冷启首跑 40/48，二次复跑全绿）；perf **7/7**（冷启动 216ms）；Release clean
+> 零警告；Rust fmt/clippy/test 全过；本地化 6834 键、What's New 0.9.17 通过。
+> **资产**：全量 arm64 65,926,424 / x86_64 68,782,103；增量 6,721,049 / 7,671,851；
+> SHASUMS 四行与 GitHub digest 一致；rollout 100%。
+> **未做/未验**：②-1 无独立 E2E；⑥-1 无 E2E、Photoshop 真机未验；⑤-1 真实人物
+> 观感需手动验证。
 > **主题**：七个产品主题全部落点——① 下载安全检查 + 扩展 commands/媒体捕获闸门；② 动态工具选择 v2；
 > ③ 普通页面消费授权 + 破坏性动作围栏；④ 常驻队列落盘与并发设置；
 > ⑤ Video 主体蒙版渲染与跟踪；⑥ PSD 链接智能对象写回；⑦ XLSX 图表写入 +
@@ -870,13 +872,13 @@ Word 修订（作者/时间/插入/删除），对方在 Word 里能接受/拒�
 
 ## 附：版本验收记录模板（发版后填）
 
-- 分支/提交：
-- 发版提交/构建号：
-- 云端 run：
-- tag/资产/SHA-256：
-- harness：
-- agent-eval/定向 E2E：
-- 190/冒烟/perf（如跑）：
-- clean build：
-- 未跑项与原因：
-- 裁剪项与原因：
+- 分支/提交：feat/v0.9.17 → main；运行时 HEAD `fe1daae2`，发版提交 `fbbfa151`
+- 发版提交/构建号：`fbbfa151` / **658**
+- 云端 run：[48792250424](https://github.com/browser-rs/Desire/actions/runs/48792250424)（四作业全绿，2026-12-11 14:39Z）
+- tag/资产/SHA-256：tag `v0.9.17` → `fbbfa151`；arm64 65,926,424（`53243403…`）、x86_64 68,782,103（`6b9b033d…`）、delta arm64 6,721,049（`2ed1159e…`）、delta x86_64 7,671,851（`ca1350fc…`）；SHASUMS 四行与 GitHub asset digest 一致；rollout 100%
+- harness：**6430/0**
+- agent-eval/定向 E2E：agent-eval **190/190**；合并定向 E2E 9 区全绿（ordinary-spend 10/10、destructive-fence 12/12、resident-queue 11/11、video-subject 7/7、xlsx-chart-write 11/11、download-safety 13/13、extension-commands 9/9、webrtc-media 9/9、docx-revisions 12/12）
+- 190/冒烟/perf（如跑）：190 **189/191**（提醒 TCC 授权窗环境项）；Release 冒烟 **48/48**（冷启首跑 40/48，复跑全绿）；perf **7/7**（冷启动 216ms）
+- clean build：Release clean 零警告（Xcode 27.2 / `CODE_SIGNING_ALLOWED=NO`）
+- 未跑项与原因：②-1 无独立 E2E；⑥-1 无 E2E、Photoshop 真机未验；⑤-1 真实人物观感需手动
+- 裁剪项与原因：无（10 项 + RTF 全部交付）

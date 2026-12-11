@@ -108,7 +108,9 @@ def main() -> int:
     exported = folder / "masked.png"
     try:
         canvas.write_bytes(png_rgb(200, 200, (30, 60, 200)))
-        call("POST", "/navigate", {"url": f"file://{canvas}"})
+        opened = call("POST", "/new-tab", {"url": "about:blank"})
+        tab_index = opened.get("index")
+        call("POST", "/navigate", {"url": f"file://{canvas}", "index": tab_index})
         ready = False
         for _ in range(40):
             state = edit(action="state")
@@ -149,6 +151,8 @@ def main() -> int:
                                                 {"x": 0.2, "y": 0.2}])
         ok("非法路径拒绝", bad.get("ok") is not True and bool(bad.get("error")), bad)
     finally:
+        if 'tab_index' in locals() and tab_index is not None:
+            call("POST", "/close-tab", {"index": tab_index})
         try:
             canvas.unlink()
         except FileNotFoundError:

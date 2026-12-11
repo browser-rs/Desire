@@ -15,13 +15,12 @@ pub fn to_markdown(html: &str) -> String {
   let mut list_item = false;
   let mut in_pre = false;
   let mut pre_text = String::new();
-  let mut in_table = false;
   let mut rows: Vec<Vec<String>> = Vec::new();
   let mut row: Vec<String> = Vec::new();
   let mut cell = String::new();
   let mut in_cell = false;
 
-  let mut push_text = |target: &mut String, text: &str, preserve: bool| {
+  let push_text = |target: &mut String, text: &str, preserve: bool| {
     if preserve {
       target.push_str(text);
       return;
@@ -172,11 +171,9 @@ pub fn to_markdown(html: &str) -> String {
       }
       (false, "table") => {
         flush_paragraph(&mut out, &mut paragraph, false);
-        in_table = true;
         rows.clear();
       }
       (true, "table") => {
-        in_table = false;
         if !rows.is_empty() {
           out.push(md_table(&rows));
         }

@@ -596,6 +596,7 @@ final class AutomationServer {
         ep("POST", "/documents/presentation", "Read a .pptx into a Markdown outline (slides, bullets, notes) — same reader as the presentation viewer", params: ["path:string", "maxSlides?:int", "notes?:bool"], example: #"-d '{"path":"/tmp/deck.pptx"}'"#)
         ep("POST", "/documents/presentation/export", "Write a minimal .pptx from a Markdown outline (# deck title / ## slide title / - bullet / > note) — same writer as the exportPresentation tool; refuses to overwrite", params: ["outline:string", "path:string", "title?:string"], example: #"-d '{"outline":"概览\n- 要点","path":"/tmp/deck.pptx"}'"#)
         ep("POST", "/documents/presentation/reexport", "Re-export a .pptx preserving slide images to a new file (never overwrites)", params: ["path:string", "output:string"], example: #"-d '{"path":"/tmp/deck.pptx","output":"/tmp/deck-out.pptx"}'"#)
+        ep("POST", "/documents/presentation/image-slide", "Append a full-slide PNG/JPEG to a new copy of an existing .pptx; other parts stay byte-identical (never overwrites)", params: ["path:string", "imagePath:string", "output:string"], example: #"-d '{"path":"/tmp/deck.pptx","imagePath":"/tmp/photo.png","output":"/tmp/deck-plus.pptx"}'"#)
         ep("GET", "/presentation/tables", "List standard PPTX table cells (slide/table/row/col, merged and read-only reasons) — same parser as Edit Text…", params: ["path:string"], example: "…/presentation/tables?path=/tmp/deck.pptx")
         ep("POST", "/presentation/tables/edit", "Edit PPTX table cell text in place: first run rPr and tcPr are kept, merged/nested cells rejected, .bak written before the zip is replaced", params: ["path:string", "edits?:[{slide,table,row,col,value,notes?}]", "slide?:int", "table?:int", "row?:int", "col?:int", "value?:string", "notes?:bool"], example: #"-d '{"path":"/tmp/deck.pptx","slide":1,"table":1,"row":1,"col":1,"value":"42"}'"#)
         ep("GET", "/documents/docx/parts", "List editable DOCX body/header/footer paragraphs and table cells with stable part ids (body|header1|footer1…) and read-only reasons", params: ["path:string"], example: "…/documents/docx/parts?path=/tmp/report.docx")
@@ -3873,6 +3874,8 @@ case ("GET", "/state"):
                 return try Self.json(Self.exportPresentationEndpoint(body))
             case ("POST", "/documents/presentation/reexport"):
                 return try Self.json(Self.presentationReexport(body))
+            case ("POST", "/documents/presentation/image-slide"):
+                return try Self.json(Self.presentationInsertImage(body))
             case ("GET", "/documents/docx/parts"):
                 var docxQuery = body
                 if let path = Self.string(query, "path") { docxQuery["path"] = path }

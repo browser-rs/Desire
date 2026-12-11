@@ -58,6 +58,28 @@ extension AutomationServer {
                 "images": document.slides.reduce(0) { $0 + $1.images.count }]
     }
 
+    /// `POST /documents/presentation/image-slide`：向现有 PPTX 追加一页全屏
+    /// 图片，输出到新文件（v0.9.15 ⑦-2）。
+    static func presentationInsertImage(_ body: [String: Any]) -> [String: Any] {
+        guard let path = Self.string(body, "path"), !path.isEmpty,
+              let imagePath = Self.string(body, "imagePath"), !imagePath.isEmpty,
+              let output = Self.string(body, "output"), !output.isEmpty else {
+            return ["ok": false, "error": "path, imagePath and output are required"]
+        }
+        let sourceURL = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+        let imageURL = URL(fileURLWithPath: (imagePath as NSString).expandingTildeInPath)
+        let outputURL = URL(fileURLWithPath: (output as NSString).expandingTildeInPath)
+        do {
+            let result = try PresentationImageInsert.insert(
+                from: sourceURL, image: imageURL, to: outputURL)
+            return ["ok": true, "path": outputURL.path,
+                    "slides": result.slides, "images": result.images,
+                    "slidePath": result.slidePath, "mediaPath": result.mediaPath]
+        } catch {
+            return ["ok": false, "error": error.localizedDescription]
+        }
+    }
+
     static func docxParts(_ body: [String: Any]) -> [String: Any] {
         guard let path = Self.string(body, "path"), !path.isEmpty else {
             return ["ok": false, "error": "path required"]

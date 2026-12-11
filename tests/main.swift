@@ -23272,6 +23272,56 @@ func testPPTXImageCore() {
        PPTXImageCore.nextMediaPath(existing: ["ppt/media/image1.png"], fileExtension: "png"),
        "ppt/media/image2.png")
     eq("PPTX 图片：content type", PPTXImageCore.contentType(forExtension: "jpg"), "image/jpeg")
+
+    // 插入单图页（v0.9.15 ⑦-2）
+    eq("PPTX 插入：下一个 slide 路径",
+       PPTXImageCore.nextSlidePath(existing: ["ppt/slides/slide1.xml",
+                                               "ppt/slides/slide2.xml"]),
+       "ppt/slides/slide3.xml")
+    let presentationRels = """
+    <Relationships><Relationship Id="rId1" Type="master" Target="slideMasters/slideMaster1.xml"/><Relationship Id="rId5" Type="slide" Target="slides/slide1.xml"/></Relationships>
+    """
+    eq("PPTX 插入：下一个关系 id",
+       PPTXImageCore.nextRelationshipID(presentationRelsXML: presentationRels), "rId6")
+    let presentation = """
+    <p:presentation xmlns:p="p" xmlns:r="r"><p:sldIdLst><p:sldId id="256" r:id="rId2"/><p:sldId id="257" r:id="rId3"/></p:sldIdLst><p:sldSz cx="12192000" cy="6858000"/></p:presentation>
+    """
+    eq("PPTX 插入：下一个 slide id", PPTXImageCore.nextSlideID(presentationXML: presentation), 258)
+    let size = PPTXImageCore.slideSize(presentationXML: presentation)
+    eq("PPTX 插入：画布尺寸", "\(size.width)x\(size.height)", "12192000x6858000")
+    let withSlide = PPTXImageCore.appendingSlideID(
+        presentation, slideID: 258, relationshipID: "rId6")
+    check("PPTX 插入：sldId 追加且旧页保留",
+          withSlide.contains("id=\"256\"") && withSlide.contains("id=\"257\"")
+          && withSlide.contains("id=\"258\" r:id=\"rId6\""))
+    let withRel = PPTXImageCore.appendingSlideRelationship(
+        presentationRels, relationshipID: "rId6", slidePath: "ppt/slides/slide2.xml")
+    check("PPTX 插入：关系追加且 target 相对",
+          withRel.contains("Id=\"rId6\"") && withRel.contains("Target=\"slides/slide2.xml\"")
+          && withRel.contains("Id=\"rId1\""))
+    let types = """
+    <Types><Default Extension="xml" ContentType="application/xml"/></Types>
+    """
+    let addedTypes = PPTXImageCore.addingSlideContentType(
+        types, slidePath: "ppt/slides/slide2.xml", mediaExtension: "png")
+    check("PPTX 插入：Content-Types 加 slide 与 png",
+          addedTypes.contains("PartName=\"/ppt/slides/slide2.xml\"")
+          && addedTypes.contains("Extension=\"png\""))
+    eq("PPTX 插入：Content-Types 幂等",
+       PPTXImageCore.addingSlideContentType(
+        addedTypes, slidePath: "ppt/slides/slide2.xml", mediaExtension: "png"),
+       addedTypes)
+    let newSlide = PPTXImageCore.imageSlideXML(
+        relationshipID: "rId2", imageName: "Photo", imageWidth: 400, imageHeight: 300,
+        canvasWidth: 12192000, canvasHeight: 6858000)
+    check("PPTX 插入：slide 引用图片关系",
+          newSlide.contains("r:embed=\"rId2\"") && newSlide.contains("name=\"Photo\""))
+    let newRels = PPTXImageCore.imageSlideRelsXML(
+        layoutPath: "ppt/slideLayouts/slideLayout1.xml",
+        mediaPath: "ppt/media/image2.png")
+    check("PPTX 插入：slide rels 指向 layout 与 media",
+          newRels.contains("../slideLayouts/slideLayout1.xml")
+          && newRels.contains("../media/image2.png"))
 }
 testPPTXImageCore()
 

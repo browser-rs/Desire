@@ -86,6 +86,10 @@ struct PresentationViewerView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .disabled(document == nil)
+                Button(String(localized: "Insert Image Slide…")) { insertImageSlide() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(document == nil || exporting)
             }
             Button(String(localized: "Copy Markdown")) { copyMarkdown() }
                 .buttonStyle(.bordered)
@@ -249,6 +253,38 @@ struct PresentationViewerView: View {
         } catch {
             exporting = false
             flash(String(localized: "PPTX export failed"))
+        }
+    }
+
+    /// 追加一页全屏图片（v0.9.15 ⑦-2）：选图 → 另存新 .pptx，原文件不动。
+    private func insertImageSlide() {
+        let open = NSOpenPanel()
+        open.canChooseFiles = true
+        open.canChooseDirectories = false
+        open.allowsMultipleSelection = false
+        open.allowedContentTypes = [.png, .jpeg]
+        guard open.runModal() == .OK, let image = open.url else { return }
+
+        let save = NSSavePanel()
+        save.nameFieldStringValue = fileURL.deletingPathExtension().lastPathComponent
+            + "-with-image.pptx"
+        if let type = UTType(filenameExtension: "pptx") {
+            save.allowedContentTypes = [type]
+        }
+        guard save.runModal() == .OK, let dest = save.url else { return }
+        exporting = true
+        Task { @MainActor in
+            let outcome = await Task.detached {
+                Result { try PresentationImageInsert.insert(
+                    from: fileURL, image: image, to: dest) }
+            }.value
+            exporting = false
+            switch outcome {
+            case .success(let result):
+                flash(String(localized: "Image slide added → \(dest.lastPathComponent) (\(result.slides) slides)"))
+            case .failure(let error):
+                flash(String(localized: "Could not insert the image slide: \(error.localizedDescription)"))
+            }
         }
     }
 

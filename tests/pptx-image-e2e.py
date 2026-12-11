@@ -9,6 +9,7 @@
 用法：python3 tests/pptx-image-e2e.py
 """
 
+import base64
 import json
 import pathlib
 import shutil
@@ -106,6 +107,34 @@ def main() -> int:
         same = call("POST", "/documents/presentation/reexport",
                     {"path": str(deck), "output": str(deck)})
         ok("不允许覆盖源文件", same.get("ok") is not True, same)
+
+        # 插入单图页（v0.9.15 ⑦-2 补全）
+        image = folder / "insert.png"
+        image.write_bytes(base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMB/axKm4sAAAAASUVORK5CYII="))
+        plus = folder / "plus.pptx"
+        inserted = call("POST", "/documents/presentation/image-slide",
+                        {"path": str(deck), "imagePath": str(image),
+                         "output": str(plus)})
+        ok("插入图片页成功", inserted.get("ok") is True, inserted)
+        ok("插入后页数 +1", inserted.get("slides") == 2, inserted)
+        ok("插入后图片数 +1", inserted.get("images") == 2, inserted)
+        zip_test = subprocess.run(["/usr/bin/unzip", "-t", "-q", str(plus)],
+                                  capture_output=True, text=True, check=False)
+        ok("插入后 zip 完整", zip_test.returncode == 0, zip_test.stderr[-200:])
+        names = entries(plus)
+        ok("插入后新增 slide2", "ppt/slides/slide2.xml" in names, names)
+        ok("插入后新增 slide2 rels", "ppt/slides/_rels/slide2.xml.rels" in names, names)
+        media = [e for e in names if e.startswith("ppt/media/") and not e.endswith("/")]
+        ok("插入后 media 两件", len(media) == 2, media)
+        reread_plus = call("POST", "/documents/presentation", {"path": str(plus)})
+        ok("插入后回读两页两图",
+           reread_plus.get("slides") == 2 and reread_plus.get("images") == 2
+           and reread_plus.get("imageSlides") == [1, 2], reread_plus)
+        again = call("POST", "/documents/presentation/image-slide",
+                     {"path": str(deck), "imagePath": str(image),
+                      "output": str(plus)})
+        ok("插入不覆盖已有输出", again.get("ok") is not True, again)
     finally:
         shutil.rmtree(folder, ignore_errors=True)
 

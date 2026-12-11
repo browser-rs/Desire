@@ -144813,6 +144813,72 @@
           }
         }
       }
+    },
+    "Insert Image Slide…":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Insert Image Slide…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"插入图片页…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"插入圖片頁…"
+          }
+        }
+      }
+    },
+    "Image slide added → %@ (%lld slides)":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Image slide added → %@ (%lld slides)"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已添加图片页 → %@（共 %lld 页）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"已新增圖片頁 → %@（共 %lld 頁）"
+          }
+        }
+      }
+    },
+    "Could not insert the image slide: %@":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Could not insert the image slide: %@"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"无法插入图片页：%@"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"無法插入圖片頁：%@"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

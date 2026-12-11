@@ -828,6 +828,7 @@ final class ImageEditorDocument: ObservableObject {
                                          name: item.name.isEmpty ? "Layer" : item.name)
             layer.opacity = item.opacity
             layer.blend = PSDLayerParser.blend(for: item.blendKey)
+            layer.clipsToLayerBelow = item.clipping > 0 ? true : nil
             layer.isVisible = item.visible
             layer.offset = CGSize(width: item.rect.minX, height: item.rect.minY)
             layer.groupID = stack.last
@@ -1751,24 +1752,24 @@ final class ImageEditorDocument: ObservableObject {
             rendered = ImageEditorRaster.effectApplied(
                 bitmap, id: id, adjust: layer.adjust, filter: layer.filter)
         }
-        if let style = layer.style, style.isActive {
-            let styled = ImageEditorRaster.styled(rendered, style: style) ?? rendered
-            // styled() 为外效果扩了边；合并进像素时按原内容裁回，保持图层
-            // 几何/蒙版尺寸不变（导出路径仍走扩边渲染）。
-            let pad = Int(LayerEffectCore.padding(style).rounded(.up))
-            if pad > 0, styled.width == rendered.width + pad * 2,
-               styled.height == rendered.height + pad * 2,
-               let cropped = styled.cropping(to: CGRect(x: pad, y: pad,
-                                                        width: rendered.width,
-                                                        height: rendered.height)) {
-                rendered = cropped
-            } else {
-                rendered = styled
-            }
-        }
+        // 蒙版先于样式（与 ImageEditorRaster.preparedBitmap 同序），否则合并后
+        // 外阴影/发光会被蒙版边缘切掉。
         if layer.hasMask, let mask = masks[id] {
             rendered = ImageEditorRaster.maskApplied(
                 rendered, mask: mask, inverted: layer.maskInverted) ?? rendered
+        }
+        if let style = layer.style, style.isActive {
+            let styled = ImageEditorRaster.styled(rendered, style: style) ?? rendered
+            // v0.9.15 ⑥-1：合并保留扩边（不再裁掉外阴影/发光）。位图变大后
+            // 把 offset 左移/上移 pad，内容与效果在画布上的位置不变；
+            // 图层尺寸随之变大，这是保留外效果的代价。
+            let pad = Int(LayerEffectCore.padding(style).rounded(.up))
+            if pad > 0, styled.width == rendered.width + pad * 2,
+               styled.height == rendered.height + pad * 2 {
+                layers[index].offset.width -= CGFloat(pad)
+                layers[index].offset.height -= CGFloat(pad)
+            }
+            rendered = styled
         }
         bitmaps[id] = rendered
         layers[index].adjust = nil

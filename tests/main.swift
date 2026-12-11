@@ -21850,7 +21850,7 @@ func testPSDWriterCore() {
     }
     let layer = PSDWriterCore.Layer(name: "Layer A", width: 2, height: 2,
                                     rgba: rgba, opacity: 200, visible: false,
-                                    blendKey: "multiply",
+                                    blendKey: "multiply", clipping: 1,
                                     mask: [255, 0, 255, 0])
     let doc = PSDWriterCore.Document(
         width: 2, height: 2, compositeRGBA: rgba,
@@ -21888,6 +21888,14 @@ func testPSDWriterCore() {
           && abs((layerRow?.opacity ?? 0) - 200.0 / 255.0) < 0.01)
     check("PSD 写出：混合 key",
           layerRow?.blendKey.trimmingCharacters(in: .whitespaces) == "mul")
+    check("PSD 写出：clipping 往返", layerRow?.clipping == 1)
+    check("PSD 混合：大小写 key 回读",
+          PSDLayerParser.blend(for: "sLit").rawValue == "softLight"
+          && PSDLayerParser.blend(for: "hLit").rawValue == "hardLight"
+          && PSDLayerParser.blend(for: "vLit").rawValue == "vividLight"
+          && PSDLayerParser.blend(for: "lLit").rawValue == "linearLight"
+          && PSDLayerParser.blend(for: "pLit").rawValue == "pinLight"
+          && PSDLayerParser.blend(for: "hMix").rawValue == "hardMix")
     check("PSD 写出：超大拒绝",
           (try? PSDWriterCore.write(
             PSDWriterCore.Document(width: 30_001, height: 1,

@@ -16,6 +16,8 @@ nonisolated enum PSDWriterCore {
         var visible: Bool = true
         /// PSD blend key（norm/mul/scrn/...）。
         var blendKey: String = "norm"
+        /// v0.9.15 ⑥-1：Clipping 字节（1 = 剪贴到下方图层）。
+        var clipping: UInt8 = 0
         /// 图层蒙版灰度（0=隐藏/255=显示），画布尺寸；nil = 无蒙版。
         var mask: [UInt8]? = nil
     }
@@ -159,7 +161,7 @@ nonisolated enum PSDWriterCore {
         out.append(contentsOf: [0x38, 0x42, 0x49, 0x4d])   // 8BIM
         out.append(contentsOf: blendKeyBytes(layer.blendKey))
         out.append(layer.opacity)
-        out.append(0)                          // clipping
+        out.append(layer.clipping)             // clipping（v0.9.15：保留剪贴）
         out.append(layer.visible ? 0x02 : 0x00)
         out.append(0)                          // filler
 

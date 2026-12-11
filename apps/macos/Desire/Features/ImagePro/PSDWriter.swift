@@ -128,6 +128,7 @@ enum PSDWriter {
             opacity: UInt8((max(0, min(1, layer.opacity)) * 255).rounded()),
             visible: layer.isVisible,
             blendKey: layer.blend.rawValue,
+            clipping: layer.isClipped ? 1 : 0,
             mask: maskBytes)))
     }
 

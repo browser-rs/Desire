@@ -14,6 +14,8 @@ nonisolated enum PSDLayerParser {
         var rect: CGRect
         var opacity: Double
         var blendKey: String
+        /// v0.9.15 ⑥-1：1 = 剪贴到下方图层（写回时保留）。
+        var clipping: UInt8 = 0
         var visible: Bool
         var bitmap: CGImage?
         var mask: CGImage?
@@ -75,6 +77,8 @@ nonisolated enum PSDLayerParser {
         var channels: [ChannelInfo] = []
         var opacity = 1.0
         var blendKey = "norm"
+        /// v0.9.15 ⑥-1：Clipping 字节（1 = 剪贴到下方图层）。
+        var clipping: UInt8 = 0
         var visible = true
         var maskRect: CGRect?
         var isGroupStart = false
@@ -112,13 +116,14 @@ nonisolated enum PSDLayerParser {
                     ChannelInfo(id: Int(Int16(bitPattern: id)), length: Int(length)))
             }
             guard r.take(4) != nil, let blend = r.take(4),
-                  let opacity = r.u8(), r.skip(1),
+                  let opacity = r.u8(), let clipping = r.u8(),
                   let flags = r.u8(), r.skip(1),
                   let extraLength = r.u32() else {
                 return nil
             }
             record.blendKey = (String(data: Data(blend), encoding: .ascii) ?? "norm")
                 .trimmingCharacters(in: .whitespaces)
+            record.clipping = clipping
             record.opacity = Double(opacity) / 255
             record.visible = (flags & 0x02) != 0
             let extraEnd = r.offset + Int(extraLength)
@@ -247,6 +252,7 @@ nonisolated enum PSDLayerParser {
             if record.isGroupEnd {
                 layers.append(Layer(name: name, rect: record.rect,
                                     opacity: record.opacity, blendKey: record.blendKey,
+                                    clipping: record.clipping,
                                     visible: record.visible, bitmap: nil, mask: nil,
                                     isGroupStart: false, isGroupEnd: true))
                 continue
@@ -254,6 +260,7 @@ nonisolated enum PSDLayerParser {
             if record.isGroupStart {
                 layers.append(Layer(name: name, rect: record.rect,
                                     opacity: record.opacity, blendKey: record.blendKey,
+                                    clipping: record.clipping,
                                     visible: record.visible, bitmap: nil, mask: nil,
                                     isGroupStart: true, isGroupEnd: false,
                                     groupOpen: record.groupOpen))
@@ -281,6 +288,7 @@ nonisolated enum PSDLayerParser {
             }
             layers.append(Layer(name: name, rect: record.rect,
                                 opacity: record.opacity, blendKey: record.blendKey,
+                                clipping: record.clipping,
                                 visible: record.visible, bitmap: bitmap, mask: mask,
                                 smartObject: record.smartObject))
         }
@@ -295,12 +303,14 @@ nonisolated enum PSDLayerParser {
         case "dark": return .darken
         case "lite": return .lighten
         case "ovr": return .overlay
-        case "sLit": return .softLight
-        case "hLit": return .hardLight
-        case "vLit": return .vividLight
-        case "lLit": return .linearLight
-        case "pLit": return .pinLight
-        case "hMix": return .hardMix
+        // key 已经 lowercased()：这里必须用小写，否则六个混合模式
+        // （soft/hard/vivid/linear/pin light、hard mix）永远回读为 normal。
+        case "slit": return .softLight
+        case "hlit": return .hardLight
+        case "vlit": return .vividLight
+        case "llit": return .linearLight
+        case "plit": return .pinLight
+        case "hmix": return .hardMix
         case "dif": return .difference
         case "smud": return .exclusion
         case "hue": return .hue

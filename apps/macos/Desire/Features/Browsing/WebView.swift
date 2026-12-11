@@ -193,6 +193,9 @@ class BrowserState: ObservableObject {
     /// 由 TabManager 装配（MouseGestureStore 开启时才有实现）。
     var superDragLinkHandler: ((String?) -> Void)?
     @Published var isMuted: Bool = false
+    /// 本标签刚被**主动挂起**（blank 掉页面）。WebKit 随后回收该 WebContent
+    /// 进程是预期行为，不能再记成"渲染进程崩溃"（用户切回来会看到误报横幅）。
+    var suspendedIntentionally = false
     /// 渲染进程崩溃自愈中（0.6.4）：自动重载完成（didCommit）即清除。
     @Published var contentProcessCrashed = false
     /// 防崩溃循环命中（v0.7.28）：10s 内二次崩溃时不再自动重载——横幅要
@@ -2088,6 +2091,16 @@ try {
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
             let now = Date()
             let crashedURL = webView.url?.absoluteString ?? ""
+            // 主动挂起会把页面 blank 掉，WebKit 随后回收进程是省内存的预期
+            // 路径；把它当崩溃会记录假数据并在切回标签时弹"已自动恢复"横幅。
+            // 挂起标签恢复时会重新加载，这里直接忽略。
+            if parent.state.suspendedIntentionally
+                || crashedURL.isEmpty || crashedURL == "about:blank" {
+                Log.tabs.debug("WebContent exited for a suspended/blank page (expected)")
+                parent.state.contentProcessCrashed = false
+                parent.state.crashAutoReloadSuppressed = false
+                return
+            }
             if let last = lastCrashReloadAt, now.timeIntervalSince(last) < 10 {
                 Log.app.error("WebContent process crashed again within 10s — skipping auto-reload (crash loop guard)")
                 parent.state.contentProcessCrashed = true

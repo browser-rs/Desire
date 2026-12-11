@@ -80,6 +80,7 @@ class Tab: ObservableObject {
     /// Capture the current page state so it can survive suspension.
     /// Must be called *before* the page is blanked.
     func captureSuspendedState() {
+        browser.suspendedIntentionally = true
         suspendedURL = browser.webView.url
         suspendedTitle = browser.webView.title
         suspendedScrollY = browser.lastScrollY
@@ -118,6 +119,9 @@ class Tab: ObservableObject {
     /// scroll position, form input, JS state, and back/forward history); falls
     /// back to a plain URL reload if no snapshot was captured.
     func restoreSuspendedState() {
+        browser.suspendedIntentionally = false
+        browser.contentProcessCrashed = false
+        browser.crashAutoReloadSuppressed = false
         // 唤醒入口（批 1B）：unsuspend / SuspendedTabView.reload / 桥自动
         // 唤醒都汇到这里——懒建 webview 的首次创建从此处开始不计"意外建"。
         browser.isWebViewWakeExpected = true

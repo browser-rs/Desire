@@ -3696,6 +3696,14 @@ class AgentSessionStore: ObservableObject {
                         purchaseIntent = nil
                     }
                 }
+                // 破坏性动作围栏（v0.9.17 ③-2）：命中删除/发布/发送/提交/支付等词，
+                // 每次强制审批；购买卡已覆盖的动作不重复弹。
+                var actionNotes: [String] = []
+                if purchaseIntent == nil,
+                   let note = await destructiveActionNote(for: tc) {
+                    actionNotes = [note]
+                }
+
                 // 出站授权（v0.9.12 ②-1）：sendEmail 在审批前构建收件人/正文
                 // 预览并过限频/黑名单；后台回合直接拒绝。
                 var outboundRequest: OutboundCore.Request?
@@ -3729,11 +3737,26 @@ class AgentSessionStore: ObservableObject {
                 pendingPurchaseForApproval = purchaseIntent
                 pendingOutboundForApproval = outboundRequest
                 let decision = await gate(toolCall: tc, risk: risk,
-                                           forceApproval: purchaseIntent != nil || outboundRequest != nil)
+                                           forceApproval: purchaseIntent != nil
+                                               || outboundRequest != nil
+                                               || !actionNotes.isEmpty,
+                                           actionNotes: actionNotes)
                 pendingPurchaseForApproval = nil
                 pendingOutboundForApproval = nil
                 purchaseNotesForApproval = []
                 outboundNotesForApproval = []
+                if !actionNotes.isEmpty {
+                    let ledgerDecision: String
+                    switch decision {
+                    case .denied: ledgerDecision = "denied"
+                    default: ledgerDecision = "allowed"
+                    }
+                    PageActionLedger.shared.record(
+                        tool: tc.function.name,
+                        target: destructiveTarget(for: tc),
+                        phrase: actionNotes.first ?? "",
+                        decision: ledgerDecision)
+                }
                 switch decision {
                 case .denied:
                     if let purchaseIntent {
@@ -5097,6 +5120,48 @@ class AgentSessionStore: ObservableObject {
             actionName: toolCall.function.name)
     }
 
+    /// 破坏性动作提示（v0.9.17 ③-2）：按钮文字优先，选择器提示词兜底；
+    /// 都没有时读一次页面目标文字（clickAt/ref 场景）。读不到就不拦（走普通审批）。
+    private func destructiveActionNote(for toolCall: AgentToolCall) async -> String? {
+        guard toolCall.function.name == "click" || toolCall.function.name == "clickAt" else {
+            return nil
+        }
+        let args = toolArguments(toolCall)
+        let selector = args["selector"] as? String
+        var text = (args["text"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if text.isEmpty, let selector,
+           let match = ActionIntentCore.classify(text: "", selector: selector) {
+            return guardNote(match)
+        }
+        if text.isEmpty,
+           let tab = toolProvider.surface?.tabManager?.selectedTab,
+           let raw = await CheckoutDetector.readRaw(
+               tab: tab, selector: selector,
+               ref: args["ref"] as? String, text: nil,
+               x: args["x"] as? Double, y: args["y"] as? Double),
+           let data = raw.data(using: .utf8),
+           let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            text = (object["buttonText"] as? String) ?? ""
+        }
+        guard let match = ActionIntentCore.classify(text: text, selector: selector) else {
+            return nil
+        }
+        return guardNote(match)
+    }
+
+    private func guardNote(_ match: ActionIntentCore.Match) -> String {
+        String(format: String(localized: "Destructive action: “%@” — this click can delete, publish or send. Confirm each time."),
+               match.phrase)
+    }
+
+    private func destructiveTarget(for toolCall: AgentToolCall) -> String {
+        let args = toolArguments(toolCall)
+        return (args["selector"] as? String)
+            ?? (args["text"] as? String)
+            ?? "click"
+    }
+
     private func effectiveRisk(for toolCall: AgentToolCall) -> ToolRisk {
         let base = ToolRisk.classify(toolCall.function.name)
         guard toolCall.function.name == "pageAction",
@@ -5168,7 +5233,8 @@ class AgentSessionStore: ObservableObject {
     }
 
     private func gate(toolCall: AgentToolCall, risk: ToolRisk,
-                      forceApproval: Bool = false) async -> ApprovalOutcome {
+                      forceApproval: Bool = false,
+                      actionNotes: [String] = []) async -> ApprovalOutcome {
         if isCancelled { return .denied }
 
         // One approval prompt at a time — parallel subagents queue here.
@@ -5223,10 +5289,12 @@ class AgentSessionStore: ObservableObject {
         // 消费授权（v0.9.11 ③-1）：place-order 即使完全访问也强制交互确认。
         // 不能复用 fullAccess 的静默路径——否则购买卡永远不会出现。
         if forceApproval {
+            let source = actionNotes.isEmpty ? "purchase guard" : "destructive guard"
             ApprovalPolicyStore.shared.recordHistory(
                 toolName: toolCall.function.name,
-                decision: "approval required (purchase)", source: "purchase guard")
-            return await requestApproval(toolCall: toolCall, risk: risk)
+                decision: "approval required (\(source))", source: source)
+            return await requestApproval(toolCall: toolCall, risk: risk,
+                                         actionNotes: actionNotes)
         }
 
         // 完全访问：用户显式委托全部工具决策——包括 dangerous 级 executeJS
@@ -5428,7 +5496,8 @@ class AgentSessionStore: ObservableObject {
     /// `guardReason`：AI 动作复查的 FLAG 理由——展示在审批卡参数摘要的顶部，
     /// 用户能看到"为什么这次被拦下来"。
     private func requestApproval(toolCall: AgentToolCall, risk: ToolRisk,
-                                 guardReason: String? = nil) async -> ApprovalOutcome {
+                                 guardReason: String? = nil,
+                                 actionNotes: [String] = []) async -> ApprovalOutcome {
         await withCheckedContinuation { (continuation: CheckedContinuation<ApprovalOutcome, Never>) in
             var summary = summarizeArguments(toolCall)
             if let guardReason {
@@ -5449,6 +5518,7 @@ class AgentSessionStore: ObservableObject {
                 purchaseNotes: purchaseNotesForApproval,
                 outbound: pendingOutboundForApproval,
                 outboundNotes: outboundNotesForApproval,
+                actionNotes: actionNotes,
                 continuation: continuation
             )
             pendingApproval = approval
@@ -5463,7 +5533,8 @@ class AgentSessionStore: ObservableObject {
                 purchase: approval.purchase,
                 purchaseNotes: approval.purchaseNotes,
                 outbound: approval.outbound,
-                outboundNotes: approval.outboundNotes)
+                outboundNotes: approval.outboundNotes,
+                actionNotes: approval.actionNotes.isEmpty ? nil : approval.actionNotes)
             saveCurrentConversation()
             BridgeEventBus.shared.publish("approvalPending", [
                 "tool": toolCall.function.name,
@@ -5778,6 +5849,8 @@ final class PendingToolApproval: Identifiable {
     let purchaseNotes: [String]
     let outbound: OutboundCore.Request?
     let outboundNotes: [String]
+    /// 破坏性动作提示（v0.9.17 ③-2）；空 = 非破坏性动作。
+    let actionNotes: [String]
     private var continuation: CheckedContinuation<ApprovalOutcome, Never>?
 
     init(toolCall: AgentToolCall, risk: ToolRisk, argumentsSummary: String,
@@ -5788,6 +5861,7 @@ final class PendingToolApproval: Identifiable {
          purchaseNotes: [String] = [],
          outbound: OutboundCore.Request? = nil,
          outboundNotes: [String] = [],
+         actionNotes: [String] = [],
          continuation: CheckedContinuation<ApprovalOutcome, Never>) {
         self.toolCall = toolCall
         self.risk = risk
@@ -5799,6 +5873,7 @@ final class PendingToolApproval: Identifiable {
         self.purchaseNotes = purchaseNotes
         self.outbound = outbound
         self.outboundNotes = outboundNotes
+        self.actionNotes = actionNotes
         self.continuation = continuation
     }
 

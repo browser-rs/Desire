@@ -32,5 +32,7 @@ nonisolated struct PendingApprovalSnapshot: Codable, Equatable {
     /// 出站动作摘要（v0.9.12 ②/③）；nil = 非出站。
     var outbound: OutboundCore.Request? = nil
     var outboundNotes: [String] = []
+    /// 破坏性动作提示（v0.9.17 ③-2）；nil/空 = 非破坏性动作。Optional = 旧快照解码安全。
+    var actionNotes: [String]? = nil
     var createdAt: Date = Date()
 }

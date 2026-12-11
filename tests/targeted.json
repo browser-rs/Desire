@@ -1619,6 +1619,17 @@
           ]
         }
       ]
+    },
+    "destructive-fence": {
+      "what": "破坏性点击每次确认（不提供 Always Allow）+ 动作账本",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/destructive-fence-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

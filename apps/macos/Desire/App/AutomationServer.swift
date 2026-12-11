@@ -1139,6 +1139,7 @@ final class AutomationServer {
         ep("POST", "/dpp/adapters/export", "Export an adapter as shareable JSON (local provenance and telemetry stripped); path defaults to Downloads", params: ["name:string", "path?:string"], example: #"-d '{"name":"demo","path":"/tmp/demo.json"}'"#)
         ep("GET", "/agent/approvals", "Pending tool approval (the card waiting in the panel) or a snapshot recovered after a restart", example: "…/agent/approvals")
         ep("POST", "/agent/approvals/resolve", "Resolve the pending approval from outside the panel (agent full-loop E2E without a human click); allowTurn batches the same tool + site + argument shape for the rest of this turn", params: ["decision:string(allowOnce|allowTurn|alwaysAllow|deny|recoveredAllow|recoveredDeny)"], example: #"-d '{"decision":"allowTurn"}'"#)
+        ep("GET", "/agent/action-ledger", "Recent destructive click confirmations (time/tool/target/phrase/decision; memory only, no page text)", example: "…/agent/action-ledger")
         ep("POST", "/mcp/add", "Add an MCP server (omit command for HTTP url; command = stdio argv, space-separated with quotes; duplicate names are rejected)", params: ["name:string", "url?:string", "command?:string"], example: #"-d '{"name":"local","command":"python3 /tmp/mcp.py"}'"#)
         ep("POST", "/mcp/update", "Edit an MCP server by current name (url for HTTP, command/env for stdio) and reconnect", params: ["name:string", "newName?:string", "url?:string", "command?:string", "env?:object"], example: #"-d '{"name":"local","newName":"local-2","command":"python3 /tmp/mcp2.py"}'"#)
         ep("GET", "/mcp/log", "Per-server log ring (last 100 notifications + stdio stderr lines) and status", params: ["server:string"], example: "…/mcp/log?server=local")
@@ -2985,7 +2986,19 @@ case ("GET", "/state"):
                     "purchaseNotes": pending.purchaseNotes,
                     "outbound": pending.outbound.map { Self.outboundRequestDict($0) } ?? NSNull(),
                     "outboundNotes": pending.outboundNotes,
+                    "actionNotes": pending.actionNotes,
                 ])
+            case ("GET", "/agent/action-ledger"):
+                let iso = ISO8601DateFormatter()
+                return try Self.json(["rows": PageActionLedger.shared.rows.map { row in
+                    [
+                        "at": iso.string(from: row.at),
+                        "tool": row.tool,
+                        "target": row.target,
+                        "phrase": row.phrase,
+                        "decision": row.decision,
+                    ]
+                }])
             case ("POST", "/agent/approvals/resolve"):
                 guard let decision = Self.string(body, "decision") else {
                     return try Self.json(["error": "missing decision"])

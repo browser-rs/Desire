@@ -22378,6 +22378,37 @@ func testOrdinaryCheckoutCore() {
 }
 testOrdinaryCheckoutCore()
 
+func testActionIntentCore() {
+    check("破坏性词：删除", ActionIntentCore.classify(text: "删除")?.phrase == "删除")
+    check("破坏性词：删除账号", ActionIntentCore.classify(text: "删除账号") != nil)
+    check("破坏性词：立即支付", ActionIntentCore.classify(text: "立即支付") != nil)
+    check("破坏性词：提交订单", ActionIntentCore.classify(text: "提交订单") != nil)
+    check("破坏性词：取消订单（不被 Cancel 放行词吞掉）",
+          ActionIntentCore.classify(text: "取消订单")?.phrase == "取消订单")
+    check("破坏性词：Delete", ActionIntentCore.classify(text: "Delete")?.phrase == "delete")
+    check("破坏性词：Delete account", ActionIntentCore.classify(text: "Delete account") != nil)
+    check("破坏性词：Publish", ActionIntentCore.classify(text: "Publish") != nil)
+    check("破坏性词：Send message", ActionIntentCore.classify(text: "Send message") != nil)
+    check("破坏性词：Place order", ActionIntentCore.classify(text: "Place order") != nil)
+    check("破坏性词：Cancel order", ActionIntentCore.classify(text: "Cancel order") != nil)
+    check("放行词：清除筛选", ActionIntentCore.classify(text: "清除筛选") == nil)
+    check("放行词：Clear filters", ActionIntentCore.classify(text: "Clear filters") == nil)
+    check("放行词：查看更多", ActionIntentCore.classify(text: "查看更多") == nil)
+    check("放行词：Save", ActionIntentCore.classify(text: "Save") == nil)
+    check("放行词：Cancel", ActionIntentCore.classify(text: "Cancel") == nil)
+    check("放行词：Close", ActionIntentCore.classify(text: "Close") == nil)
+    check("选择器提示：#delete-btn",
+          ActionIntentCore.classify(text: "", selector: "#delete-btn")?.source == "selector")
+    check("选择器提示：#pay",
+          ActionIntentCore.classify(text: "", selector: "#pay")?.phrase == "pay")
+    check("选择器提示：.publish-btn",
+          ActionIntentCore.classify(text: "", selector: ".publish-btn") != nil)
+    check("选择器提示：#search 不命中",
+          ActionIntentCore.classify(text: "", selector: "#search") == nil)
+    check("空目标不命中", ActionIntentCore.classify(text: "") == nil)
+}
+testActionIntentCore()
+
 
 func testPSDWriterCore() {
     var rgba = [UInt8]()

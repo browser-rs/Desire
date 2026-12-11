@@ -1422,7 +1422,8 @@ struct AgentPanel: View {
                 purchase: approval.purchase,
                 purchaseNotes: approval.purchaseNotes,
                 outbound: approval.outbound,
-                outboundNotes: approval.outboundNotes
+                outboundNotes: approval.outboundNotes,
+                actionNotes: approval.actionNotes
             )
         }
     }
@@ -1444,6 +1445,13 @@ struct AgentPanel: View {
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
+                }
+                if let notes = record.actionNotes, !notes.isEmpty {
+                    ForEach(Array(notes.prefix(3)), id: \.self) { note in
+                        Label(note, systemImage: "exclamationmark.triangle")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.orange)
+                    }
                 }
                 HStack(spacing: 8) {
                     Button(String(localized: "Allow and Resume")) {

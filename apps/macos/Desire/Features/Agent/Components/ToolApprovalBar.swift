@@ -35,10 +35,13 @@ struct ToolApprovalBar: View {
     /// 出站审批摘要（v0.9.12）：邮件/DPP send-message/submit/reply。
     var outbound: OutboundCore.Request? = nil
     var outboundNotes: [String] = []
+    /// 破坏性动作提示（v0.9.17 ③-2）：非空时隐藏 Always Allow / 站点放行 / 批量放行。
+    var actionNotes: [String] = []
 
     private var isPurchase: Bool { purchase != nil }
     private var isOutbound: Bool { outbound != nil }
-    private var isRestrictedSend: Bool { isPurchase || isOutbound }
+    private var isDestructive: Bool { !actionNotes.isEmpty }
+    private var isRestrictedSend: Bool { isPurchase || isOutbound || isDestructive }
 
     private var actionTitle: String {
         if isPurchase { return String(localized: "Place Order") }
@@ -75,6 +78,15 @@ struct ToolApprovalBar: View {
                 }
                 if let outbound {
                     outboundCard(outbound)
+                }
+                if isDestructive {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(Array(actionNotes.prefix(3)), id: \.self) { note in
+                            Label(note, systemImage: "exclamationmark.triangle")
+                                .font(.caption2)
+                                .foregroundStyle(.orange)
+                        }
+                    }
                 }
                 if let mcpServer = MCPToolRiskRegistry.serverName(
                     for: approval.toolCall.function.name) {

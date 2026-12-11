@@ -197,6 +197,15 @@ nonisolated enum PurchaseCore {
         guard profileName == "checkout", actionName == "place-order" else {
             return .notApplicable
         }
+        return decideLimits(intent: intent, policy: policy, records: records,
+                            origin: origin, now: now, calendar: calendar)
+    }
+
+    /// 限额/商户/来源判定（v0.9.17 ③-1 抽出）：DPP checkout 与普通页面消费共用。
+    /// 不检查 profile/action；调用方负责场景门槛（DPP 或普通支付按钮）。
+    static func decideLimits(intent: Intent?, policy: Policy, records: [Record],
+                             origin: Origin, now: Date = Date(),
+                             calendar: Calendar = .current) -> Decision {
         guard origin == .user else {
             return .deny("Scheduled or background turns cannot place orders; ask the user to approve interactively.")
         }

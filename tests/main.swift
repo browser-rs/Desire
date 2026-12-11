@@ -22278,6 +22278,106 @@ func testPurchaseCore() {
 }
 testPurchaseCore()
 
+func testOrdinaryCheckoutCore() {
+    check("普通支付按钮：立即支付", OrdinaryCheckoutCore.isCheckoutButton("立即支付"))
+    check("普通支付按钮：Buy now", OrdinaryCheckoutCore.isCheckoutButton("Buy now"))
+    check("普通支付按钮：Place order", OrdinaryCheckoutCore.isCheckoutButton("Place order"))
+    check("普通支付按钮：Subscribe", OrdinaryCheckoutCore.isCheckoutButton("Subscribe"))
+    check("普通支付按钮：PayPal 不命中", !OrdinaryCheckoutCore.isCheckoutButton("PayPal"))
+    check("普通支付按钮：查看更多不命中", !OrdinaryCheckoutCore.isCheckoutButton("查看更多"))
+    check("普通支付按钮：空文本不命中", !OrdinaryCheckoutCore.isCheckoutButton("   "))
+
+    check("普通消费币种：￥→CNY", OrdinaryCheckoutCore.currency(in: "合计 ￥129.00") == "CNY")
+    check("普通消费币种：$→USD", OrdinaryCheckoutCore.currency(in: "Total $99.00") == "USD")
+    check("普通消费币种：€→EUR", OrdinaryCheckoutCore.currency(in: "Total 1.299,00 €") == "EUR")
+    check("普通消费币种：无符号→nil", OrdinaryCheckoutCore.currency(in: "Total 99.00") == nil)
+
+    let totals = [
+        OrdinaryCheckoutCore.Total(label: "order-total", text: "合计 ¥1,299.00"),
+        OrdinaryCheckoutCore.Total(label: "shipping", text: "运费 ¥10.00"),
+    ]
+    let total = OrdinaryCheckoutCore.orderTotal(from: totals)
+    check("普通消费总额：标注合计 → 1299 CNY",
+          total?.amount == 1299 && total?.currency == "CNY")
+    check("普通消费总额：无标注 → nil",
+          OrdinaryCheckoutCore.orderTotal(from: [
+            OrdinaryCheckoutCore.Total(label: "price", text: "¥99.00")
+          ]) == nil)
+    check("普通消费总额：两个不同合计 → nil（不猜）",
+          OrdinaryCheckoutCore.orderTotal(from: [
+            OrdinaryCheckoutCore.Total(label: "total", text: "¥99.00"),
+            OrdinaryCheckoutCore.Total(label: "grand-total", text: "¥109.00"),
+          ]) == nil)
+    check("普通消费总额：Subtotal 不命中 total",
+          OrdinaryCheckoutCore.orderTotal(from: [
+            OrdinaryCheckoutCore.Total(label: "order total", text: "合计 ¥1,299.00"),
+            OrdinaryCheckoutCore.Total(label: "summary", text: "Subtotal ¥1,199.00"),
+          ])?.amount == 1299)
+
+    let candidate = OrdinaryCheckoutCore.detect(
+        buttonText: "立即支付", pageTitle: "Demo Shop - Checkout",
+        siteName: "Demo Shop", host: "shop.example", totals: totals)
+    check("普通消费识别：商户/金额/币种",
+          candidate?.merchant == "Demo Shop" && candidate?.amount == 1299
+          && candidate?.currency == "CNY" && (candidate?.confidence ?? 0) >= 0.9)
+    check("普通消费识别：证据含按钮与合计",
+          candidate?.evidence.contains("立即支付") == true
+          && candidate?.evidence.contains("合计") == true)
+    check("普通消费识别：非支付按钮 → nil",
+          OrdinaryCheckoutCore.detect(
+            buttonText: "查看更多", pageTitle: "Demo", siteName: "Demo",
+            host: "shop.example", totals: totals) == nil)
+    check("普通消费识别：无合计 → nil",
+          OrdinaryCheckoutCore.detect(
+            buttonText: "Buy now", pageTitle: "Demo", siteName: "Demo",
+            host: "shop.example", totals: []) == nil)
+
+    let titleOnly = OrdinaryCheckoutCore.detect(
+        buttonText: "Buy now", pageTitle: "Example Store | Cart",
+        siteName: nil, host: "shop.example", totals: totals)
+    check("普通消费识别：标题回退商户", titleOnly?.merchant == "Example Store")
+    let hostOnly = OrdinaryCheckoutCore.detect(
+        buttonText: "Buy now", pageTitle: nil, siteName: nil,
+        host: "shop.example", totals: totals)
+    check("普通消费识别：host 回退商户", hostOnly?.merchant == "shop.example")
+
+    check("普通消费允许清单：精确", OrdinaryCheckoutCore.hostAllowed(
+        "shop.example", allow: ["shop.example"]))
+    check("普通消费允许清单：子域", OrdinaryCheckoutCore.hostAllowed(
+        "pay.shop.example", allow: ["shop.example"]))
+    check("普通消费允许清单：不误伤 myexample.com",
+          !OrdinaryCheckoutCore.hostAllowed("myexample.com", allow: ["example.com"]))
+
+    if let candidate {
+        let intent = OrdinaryCheckoutCore.intent(
+            candidate, host: "shop.example",
+            pageURL: "https://shop.example/pay", actionName: "click")
+        check("普通消费意图字段", intent.merchant == "Demo Shop" && intent.amount == 1299
+              && intent.currency == "CNY" && intent.actionName == "click")
+        let policy = PurchaseCore.Policy(enabled: false, currency: "CNY")
+        check("普通消费：后台回合拒绝",
+              PurchaseCore.decideLimits(intent: intent, policy: policy, records: [],
+                  origin: .background)
+              == .deny("Scheduled or background turns cannot place orders; ask the user to approve interactively."))
+        check("普通消费：关闭限额仍要求审批",
+              PurchaseCore.decideLimits(intent: intent, policy: policy, records: [],
+                  origin: .user)
+              == .requireApproval(["Purchase limits are off.",
+                                   "Merchant is not in your trusted list."]))
+        var limited = policy
+        limited.enabled = true
+        limited.perPurchaseLimit = 100
+        if case .deny(let reason) = PurchaseCore.decideLimits(
+            intent: intent, policy: limited, records: [], origin: .user) {
+            check("普通消费：超单笔限额拒绝",
+                  reason.contains("exceeds your per-purchase limit"))
+        } else {
+            check("普通消费：超单笔限额拒绝", false)
+        }
+    }
+}
+testOrdinaryCheckoutCore()
+
 
 func testPSDWriterCore() {
     var rgba = [UInt8]()

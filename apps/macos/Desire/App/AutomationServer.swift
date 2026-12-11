@@ -967,6 +967,9 @@ final class AutomationServer {
         ep("POST", "/purchases/policy", "Update purchase limits/merchant lists (limits only block; every order still asks for confirmation)", params: ["enabled?:bool", "currency?:string", "perPurchaseLimit?:number|null", "dailyLimit?:number|null", "monthlyLimit?:number|null", "blockedMerchants?:array", "trustedMerchants?:array"], example: #"-d '{"enabled":true,"currency":"CNY","perPurchaseLimit":500}'"#)
         ep("POST", "/purchases/check", "Read-only purchase-intent policy check (does not execute place-order)", params: ["merchant:string", "total?:number|string", "currency?:string", "host?:string", "pageURL?:string", "profile?:string", "actionName?:string", "origin?:user|background"], example: #"-d '{"merchant":"Demo","total":129,"currency":"CNY","host":"shop.example"}'"#)
         ep("POST", "/purchases/clear", "Clear the local purchase ledger (confirm:true required)", params: ["confirm:bool"], example: #"-d '{"confirm":true}'"#)
+        ep("GET", "/purchases/ordinary", "Ordinary-page checkout guard state (enabled + allow-list; DPP checkout unaffected)", example: "…/purchases/ordinary")
+        ep("POST", "/purchases/ordinary", "Enable/disable the ordinary-page checkout guard or replace its allow-list", params: ["enabled?:bool", "allowHosts?:array"], example: #"-d '{"enabled":true,"allowHosts":["shop.example"]}'"#)
+        ep("POST", "/purchases/detect", "Read-only ordinary checkout detection on the selected tab (button text + labeled total; never reads inputs or clicks)", params: ["selector?:string", "ref?:string", "text?:string", "x?:double", "y?:double", "debug?:bool (include raw features)"], example: #"-d '{"text":"Buy now"}'"#)
         ep("GET", "/outbound", "Outbound policy, local ledger and send/deny counts (no message bodies)", example: "…/outbound")
         ep("POST", "/outbound/policy", "Update outbound rate limits and blocked recipients/domains (limits only block; every send still asks)", params: ["enabled?:bool", "emailHourlyLimit?:int", "emailDailyLimit?:int", "dppHourlyLimit?:int", "dppDailyLimit?:int", "blockedRecipients?:array", "blockedDomains?:array"], example: #"-d '{"emailHourlyLimit":20,"emailDailyLimit":100}'"#)
         ep("POST", "/outbound/check", "Read-only outbound policy check (never sends)", params: ["channel?:email|dppAction", "recipients?:array", "to?:string", "subject?:string", "body?:string", "host?:string", "actionName?:string", "origin?:user|background"], example: #"-d '{"to":"a@example.com","body":"hi"}'"#)
@@ -6284,6 +6287,12 @@ case ("GET", "/state"):
                 return try Self.json(Self.checkPurchase(body))
             case ("POST", "/purchases/clear"):
                 return try Self.json(Self.clearPurchases(body))
+            case ("GET", "/purchases/ordinary"):
+                return try Self.json(Self.ordinaryCheckoutPayload())
+            case ("POST", "/purchases/ordinary"):
+                return try Self.json(Self.updateOrdinaryCheckout(body))
+            case ("POST", "/purchases/detect"):
+                return try Self.json(await Self.detectOrdinaryCheckout(body))
             case ("GET", "/outbound"):
                 return try Self.json(Self.outboundPayload())
             case ("POST", "/outbound/policy"):

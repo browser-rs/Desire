@@ -84,6 +84,60 @@ extension AutomationServer {
         return ["ok": true]
     }
 
+    // MARK: - Ordinary checkout (v0.9.17 ③-1)
+
+    static func ordinaryCheckoutPayload() -> [String: Any] {
+        [
+            "ok": true,
+            "enabled": OrdinaryCheckoutSettings.enabled,
+            "allowHosts": OrdinaryCheckoutSettings.allowHosts,
+        ]
+    }
+
+    static func updateOrdinaryCheckout(_ body: [String: Any]) -> [String: Any] {
+        if let enabled = body["enabled"] as? Bool {
+            OrdinaryCheckoutSettings.setEnabled(enabled)
+        }
+        if let hosts = body["allowHosts"] as? [String] {
+            OrdinaryCheckoutSettings.setAllowHosts(hosts)
+        }
+        return ordinaryCheckoutPayload()
+    }
+
+    static func detectOrdinaryCheckout(_ body: [String: Any]) async -> [String: Any] {
+        guard let tab = TabSessionCoordinator.shared.activeTabManager?.selectedTab else {
+            return ["ok": false, "error": "no selected tab"]
+        }
+        let selector = Self.string(body, "selector")
+        let ref = Self.string(body, "ref")
+        let text = Self.string(body, "text")
+        let x = body["x"] as? Double
+        let y = body["y"] as? Double
+        guard let candidate = await CheckoutDetector.read(
+            tab: tab, selector: selector, ref: ref, text: text, x: x, y: y) else {
+            var out: [String: Any] = [
+                "ok": true, "detected": false,
+                "reason": "no checkout button with a labeled total",
+            ]
+            if body["debug"] as? Bool == true,
+               let raw = await CheckoutDetector.readRaw(
+                   tab: tab, selector: selector, ref: ref, text: text, x: x, y: y) {
+                out["raw"] = raw
+            }
+            return out
+        }
+        var out: [String: Any] = [
+            "detected": true,
+            "merchant": candidate.merchant,
+            "buttonText": candidate.buttonText,
+            "evidence": candidate.evidence,
+            "confidence": candidate.confidence,
+        ]
+        out["amount"] = "\(candidate.amount)"
+        out["currency"] = candidate.currency ?? NSNull()
+        return ["ok": true, "candidate": out]
+    }
+
     // MARK: - Encoding
 
     static func policyDict(_ policy: PurchaseCore.Policy) -> [String: Any] {

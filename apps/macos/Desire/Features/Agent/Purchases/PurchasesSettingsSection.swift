@@ -18,6 +18,7 @@ struct PurchasesSettingsSection: View {
     @State private var errorText: String?
     @State private var confirmClear = false
     @State private var exportMessage: String?
+    @State private var ordinaryAllowDraft = ""
 
     var body: some View {
         SettingsSection(
@@ -100,6 +101,48 @@ struct PurchasesSettingsSection: View {
                         .disabled(errorText != nil)
                 }
                 .padding(14)
+            }
+        }
+
+        SettingsSection(
+            title: String(localized: "Ordinary Checkout"),
+            subtitle: String(localized: "On pages that are not DPP checkout, a pay/buy/place-order button with a visible total still asks for confirmation; the amount and merchant are read from the page on a best-effort basis. Card numbers and passwords are never read."),
+            icon: "creditcard"
+        ) {
+            VStack(spacing: 0) {
+                SettingsRow(
+                    String(localized: "Protect Ordinary Checkout Pages"),
+                    subtitle: String(localized: "The guard never guesses: if no labeled total is found, the click proceeds through the normal approval."),
+                    systemImage: "checkmark.shield"
+                ) {
+                    Toggle("", isOn: Binding(
+                        get: { OrdinaryCheckoutSettings.enabled },
+                        set: { OrdinaryCheckoutSettings.setEnabled($0) }))
+                        .labelsHidden()
+                        .tint(appAccent)
+                        .accessibilityLabel(Text("Protect ordinary checkout pages"))
+                }
+                SettingsRowDivider()
+                SettingsRow(
+                    String(localized: "Skip These Sites"),
+                    subtitle: String(localized: "Comma-separated hosts (subdomains included). Skipped sites still use the normal click approval."),
+                    systemImage: "list.bullet"
+                ) {
+                    HStack(spacing: 8) {
+                        SettingsTextField(placeholder: "shop.example.com",
+                                          text: $ordinaryAllowDraft, width: 210)
+                            .accessibilityLabel(Text("Ordinary checkout allow list"))
+                        Button(String(localized: "Save")) {
+                            OrdinaryCheckoutSettings.setAllowHosts(
+                                ordinaryAllowDraft.split(separator: ",").map(String.init))
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+                }
+            }
+            .onAppear {
+                ordinaryAllowDraft = OrdinaryCheckoutSettings.allowHosts.joined(separator: ", ")
             }
         }
 

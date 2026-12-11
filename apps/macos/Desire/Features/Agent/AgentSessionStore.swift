@@ -3630,6 +3630,36 @@ class AgentSessionStore: ObservableObject {
                 // 消费授权（v0.9.11 ③-1）：place-order 在审批前读一次页面声明的
                 // orderSummary，先过政策；超限/后台回合直接拒绝，不弹审批。
                 var purchaseIntent: PurchaseCore.Intent?
+
+                // 普通页面消费授权（v0.9.17 ③-1）：非 DPP 购物页点支付按钮前，
+                // 从页面标注的 total/合计 识别金额与商户，强制审批并套用限额。
+                if let ordinaryIntent = await ordinaryCheckoutIntent(for: tc) {
+                    let decision = PurchaseCore.decideLimits(
+                        intent: ordinaryIntent,
+                        policy: PurchaseStore.shared.policy,
+                        records: PurchaseStore.shared.records,
+                        origin: currentTurnOrigin == .user ? .user : .background)
+                    switch decision {
+                    case .deny(let reason):
+                        PurchaseStore.shared.record(
+                            intent: ordinaryIntent, status: .denied,
+                            conversationID: conversationId)
+                        messages.append(AgentMessage(
+                            role: .tool,
+                            content: "[Purchase blocked: \(reason)]",
+                            toolCallId: tc.id,
+                            toolName: tc.function.name))
+                        checkpointSave()
+                        continue
+                    case .requireApproval(let reasons):
+                        purchaseIntent = ordinaryIntent
+                        purchaseNotesForApproval = reasons + [
+                            "Detected on this page (best effort) — confirm the merchant and amount."
+                        ]
+                    case .notApplicable:
+                        break
+                    }
+                }
                 if tc.function.name == "pageAction",
                    dppActionName(for: tc) == "place-order",
                    let tab = toolProvider.surface?.tabManager?.selectedTab,
@@ -5037,6 +5067,34 @@ class AgentSessionStore: ObservableObject {
     /// 该工具 call 的声明来源 frame host（nil = 页面级声明）。
     func dppActionFrameHost(for callID: String) -> String? {
         dppActionFrameHostByCall[callID]
+    }
+
+    /// 普通页面消费识别（v0.9.17 ③-1）：只对 click/clickAt 生效；DPP checkout
+    /// 页面交给既有 place-order 卡，allow-list 站点直接跳过。
+    private func ordinaryCheckoutIntent(for toolCall: AgentToolCall) async -> PurchaseCore.Intent? {
+        guard OrdinaryCheckoutSettings.enabled else { return nil }
+        guard toolCall.function.name == "click" || toolCall.function.name == "clickAt" else {
+            return nil
+        }
+        guard let tab = toolProvider.surface?.tabManager?.selectedTab,
+              !tab.isSuspended else { return nil }
+        let profile = (tab.browser.effectiveProtocol?.profile ?? "").lowercased()
+        guard profile != "checkout" else { return nil }
+        let host = tab.browser.webView.url?.host ?? ""
+        guard !host.isEmpty, !OrdinaryCheckoutSettings.hostAllowed(host) else { return nil }
+        let args = toolArguments(toolCall)
+        let candidate = await CheckoutDetector.read(
+            tab: tab,
+            selector: args["selector"] as? String,
+            ref: args["ref"] as? String,
+            text: args["text"] as? String,
+            x: args["x"] as? Double,
+            y: args["y"] as? Double)
+        guard let candidate else { return nil }
+        return OrdinaryCheckoutCore.intent(
+            candidate, host: host,
+            pageURL: tab.browser.webView.url?.absoluteString ?? "",
+            actionName: toolCall.function.name)
     }
 
     private func effectiveRisk(for toolCall: AgentToolCall) -> ToolRisk {

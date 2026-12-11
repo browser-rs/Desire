@@ -119,6 +119,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/PageProtocol/DPPOpsContract.swift
   apps/macos/Desire/Features/Agent/PageProtocol/DPPActionUndoCore.swift
   apps/macos/Desire/Features/Agent/Purchases/PurchaseCore.swift
+  apps/macos/Desire/Features/Agent/Purchases/OrdinaryCheckoutCore.swift
   apps/macos/Desire/Features/Agent/Purchases/DPPCheckoutContract.swift
   apps/macos/Desire/Features/Agent/Outbound/OutboundCore.swift
   apps/macos/Desire/Features/Agent/PageEventPolicy.swift

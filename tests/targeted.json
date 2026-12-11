@@ -1608,6 +1608,17 @@
           "timeout": 300
         }
       ]
+    },
+    "ordinary-spend": {
+      "what": "普通页面消费授权（识别/限额/强制审批/allow-list）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/ordinary-spend-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

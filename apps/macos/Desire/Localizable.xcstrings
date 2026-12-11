@@ -146397,6 +146397,226 @@
           }
         }
       }
+    },
+    "Edits you can take back":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Edits you can take back"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"可撤销的编辑"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"可撤銷的編輯"
+          }
+        }
+      }
+    },
+    "Rich-text editors and form fields share one undo journal: Agent fills and contentEditable edits can be taken back in a batch, fields you changed are reported as conflicts instead of overwritten, and the journal resets when you navigate away.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Rich-text editors and form fields share one undo journal: Agent fills and contentEditable edits can be taken back in a batch, fields you changed are reported as conflicts instead of overwritten, and the journal resets when you navigate away."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"富文本编辑器和表单字段共用一本撤销账本：Agent 的填写与 contentEditable 改动可以一批撤回；你自己改过的字段会报冲突而不是被覆盖；离开页面后账本清空。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"富文字編輯器與表單欄位共用一本復原帳本：Agent 的填寫與 contentEditable 改動可以一批復原；你自己改過的欄位會回報衝突而不是被覆蓋；離開頁面後帳本清空。"
+          }
+        }
+      }
+    },
+    "Lookalike domains, caught locally":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Lookalike domains, caught locally"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"同形域名，本地就拦"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"同形網域，本地就攔"
+          }
+        }
+      }
+    },
+    "IDN homograph domains — punycode spellings that imitate apple or paypal — are flagged by local rules with no network lookup, while genuine country domains such as google.com.hk stay allowed.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"IDN homograph domains — punycode spellings that imitate apple or paypal — are flagged by local rules with no network lookup, while genuine country domains such as google.com.hk stay allowed."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"IDN 同形域名（用 punycode 拼成 apple、paypal 的仿冒地址）由本地规则拦截，不需要联网；google.com.hk 这类真实的国家域名照常放行。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"IDN 同形網域（用 punycode 拼成 apple、paypal 的仿冒位址）由本地規則攔截，不需要連網；google.com.hk 這類真實的國家網域照常放行。"
+          }
+        }
+      }
+    },
+    "Masks drawn as paths":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Masks drawn as paths"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"用路径画蒙版"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"用路徑畫遮罩"
+          }
+        }
+      }
+    },
+    "Draw keyframed quadratic-bezier roto paths in VideoPro and non-destructive vector masks in ImagePro. Both stay editable, support feathering and inversion, and render clean edges at any size.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Draw keyframed quadratic-bezier roto paths in VideoPro and non-destructive vector masks in ImagePro. Both stay editable, support feathering and inversion, and render clean edges at any size."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"在 VideoPro 里手绘带关键帧的二次贝塞尔 roto 路径，在 ImagePro 里使用非破坏矢量蒙版；两者都能再次编辑，支持羽化与反转，缩放到任何尺寸边缘依旧干净。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"在 VideoPro 裡手繪帶關鍵影格的二次貝茲 roto 路徑，在 ImagePro 裡使用非破壞向量遮罩；兩者都能再次編輯，支援羽化與反轉，縮放到任何尺寸邊緣依舊乾淨。"
+          }
+        }
+      }
+    },
+    "Office files that keep their layout":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Office files that keep their layout"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"版式不动的 Office 写回"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"版式不動的 Office 寫回"
+          }
+        }
+      }
+    },
+    "Replace an existing picture in a PPTX while its position, crop and slide XML stay untouched, read the deck theme colors in the viewer, add fillable text and checkbox fields to a PDF in a new file, and extract HTML or MHTML as Markdown.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Replace an existing picture in a PPTX while its position, crop and slide XML stay untouched, read the deck theme colors in the viewer, add fillable text and checkbox fields to a PDF in a new file, and extract HTML or MHTML as Markdown."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"替换 PPTX 里已有的图片，位置、裁切与 slide XML 原样保留；查看器显示主题色板；给 PDF 在新文件里加可填写的文本/复选框字段；HTML/MHTML 可直接提取成 Markdown。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"替換 PPTX 裡既有的圖片，位置、裁切與 slide XML 原樣保留；檢視器顯示主題色板；替 PDF 在新檔案裡加可填寫的文字/核取方塊欄位；HTML/MHTML 可直接擷取成 Markdown。"
+          }
+        }
+      }
+    },
+    "Long sessions keep the details":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Long sessions keep the details"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"长会话不丢关键细节"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"長會話不丟關鍵細節"
+          }
+        }
+      }
+    },
+    "When older turns are compacted, file paths, URLs, IDs and order numbers are retained with the summary; reusable job templates export and import as a checked file; extension events wait in a bounded queue while the background is asleep.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"When older turns are compacted, file paths, URLs, IDs and order numbers are retained with the summary; reusable job templates export and import as a checked file; extension events wait in a bounded queue while the background is asleep."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"旧轮次被压缩时，文件路径、URL、ID 和订单号会随摘要保留；常用任务模板可导出/导入为经过校验的文件；扩展后台休眠期间，事件在有界队列里等待而不丢失。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"舊輪次被壓縮時，檔案路徑、URL、ID 和訂單號會隨摘要保留；常用任務範本可匯出/匯入為經過校驗的檔案；擴充功能背景休眠期間，事件在有界佇列裡等待而不遺失。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

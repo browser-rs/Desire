@@ -1,3 +1,29 @@
+## [v0.9.18] - 2026-12-12（待发版）
+### Added
+
+- **扩展后台事件唤醒队列（v0.9.18 ①-1）**：`ExtensionEventQueueCore` 提供 TTL 30s、每插件 50 条、单条 16KB 的有界 FIFO；`PluginBackgroundRuntime` 在宿主未就绪/重建窗口把 commands/contextMenus/alarms/storage 事件入队，监听重新注册后按序补投，500ms 兜底 flush；`/webext/pending-events` 只回计数，DEBUG `/webext/suspend-background` 可复现。
+- **本地同形域名规则（v0.9.18 ①-2）**：`HomographCore` 按 RFC 3492 解码 punycode、折叠西里尔/希腊混淆字符；Safe Browsing 本地规则在官方域放行后命中 `xn--80ak6aa92e.com` 这类仿冒并给出 `lookalike of apple` 诊断，合法 IDN 放行。官方域 + 国家公共后缀（`google.com.hk`、`amazon.com.au`）经 PSL 判定放行，`google.com.evil.cn` 仍拦。
+- **长会话关键事实保全（v0.9.18 ②-1）**：`CompactionRetentionCore` 从被裁工具结果/参数提取路径、URL（去 query）、UUID、订单/任务编号，每类 4 条、总 12 行、去重；压缩摘要追加保留段，`/agent/messages` 回显 `retentionCount`，上下文芯片显示条数而不回显原文。
+- **页面编辑可逆 v2（v0.9.18 ③-1）**：`page-edit-journal.js` 记录 contentEditable 的 innerHTML 快照（≤8KB，超限降级 text-only 并标记），与表单共用批次；恢复前比较当前快照，用户改过即 conflict 不覆盖；密码/支付/OTP 字段不记录，导航清空。
+- **任务模板导入导出（v0.9.18 ④-1）**：`JobTemplateShareCore` 版本化信封 `{version:1,templates}`，校验名称/工具/argv/步骤上限（20）、拒绝 shell 工具；keep/both/replace 三种同名策略；桥 `POST /jobs/templates/export|import` 只回计数/名称，模板面板 “Export…/Import…” 预览后确认，导入不自动运行。
+- **VideoPro 贝塞尔 rotoscoping（v0.9.18 ⑤-1）**：`RotoMaskCore` 支持 3–32 点闭合路径、最多 240 帧、同点数线性插值/不同点数按周长重采样，`smooth` 用二次贝塞尔；`ClipMaskCore.Mask.pathKeyframes` 可选编码；命令 `editVideoPro mask op:set|keyframe` 与合成器路径栅格化，`frame` 可渲染验证。
+- **ImagePro 矢量蒙版（v0.9.18 ⑥-1）**：`VectorMaskCore` 归一化路径（3–64 点、左上原点）、羽化/反转、栅格化灰度蒙版；`ImageEditorLayer.vectorMask` 非破坏、`.desimage` 持久化；合成前先按路径裁剪再走栅格蒙版/效果；PSD 导出拍平为栅格蒙版并提示，不写 vmsk。
+- **PPTX 图片替换与主题色（v0.9.18 ⑦-1）**：`PPTXImageReplaceCore`/`PresentationImageReplacer` 替换既有 slide 图片，同扩展名覆盖 media、异扩展名新增 media 并改 rels/Content-Types；slide XML（xfrm/crop）逐字节不动，输出新文件；`GET /documents/presentation/theme` 读取 clrScheme，查看器显示主题色板。
+- **PDF 表单创建（v0.9.18 ⑦-2）**：`PDFFormCreateCore` 校验文本/复选框字段（重名/rect/页数/上限 100），`PDFFormCreator` 用 PDFKit widget 写新文件并回读校验；加密/锁定/带签名域拒绝，源文件不变。
+- **Rust HTML/MHTML 提取器（v0.9.18 ⑫）**：`document` 工具新增 `.html/.htm/.mhtml/.mht`，容错标签扫描输出标题/段落/列表/链接/表格/代码块，跳过脚本/导航噪声；MHTML 复用 MIME boundary/传输编码/charset 解码。
+
+### Fixed
+
+- **下载卡死（用户实测）**：WKDownload 的 delegate/进度/完成回调原挂在标签页 Coordinator 上，切标签后释放导致文件已下好但 UI 停在最后进度；新增进程级 `WebKitDownloadRelay` 强持有 WKDownload 并统一收尾，下载跨标签继续完成（定向 E2E 7/7）。
+- **Google 打不开（用户实测）**：Safe Browsing 误把 `google.com.hk` 当“官方域嵌在别家域”拦截；改为 PSL 判定公共后缀后放行，Google 首页/搜索结果恢复。
+- **搜索引擎切换要重启（用户实测）**：引擎变化后建议列表仍用旧 URL，新标签页的 `settings` 未观察；现在切引擎立即重建建议、`NewTabPage` 观察 Settings，菜单改用原生 Toggle 显示当前引擎 ✓。
+- **渲染进程误报**：主动挂起 blank 页面后 WebKit 回收进程被记成崩溃，切回标签会弹“已自动恢复”；挂起期间/空白页的退出现在忽略，恢复时清横幅。
+- **PPTX 追加图片页到无媒体目录的 deck 失败**：解包后先建 `ppt/media/` 再复制。
+
+### Changed
+
+- **测试与文档（v0.9.18）**：新增 10 个定向区（extension-event-queue、safe-browsing-homograph、page-edit-undo、job-template-share、video-roto、image-vector-mask、pptx-image-replace、pdf-form-create、download-tab-switch、sidecar 扩展）；harness 增至 **6569 项**，`tests/process-contract.sh` 覆盖“写入 → SIGKILL → 解码”的 N15 契约；`tests/targeted.json` 150 个改动面。What's New 增加 0.9.18 五条（三语），clean Debug 零警告；发版闸门（190/agent-eval/Release/perf）待 `发` 后执行。
+
 ## [v0.9.17] - 2026-12-11
 ### Added
 

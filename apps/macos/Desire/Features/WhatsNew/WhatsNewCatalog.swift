@@ -22,6 +22,23 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.18", highlights: [
+            .init(icon: "arrow.uturn.backward",
+                  title: String(localized: "Edits you can take back"),
+                  detail: String(localized: "Rich-text editors and form fields share one undo journal: Agent fills and contentEditable edits can be taken back in a batch, fields you changed are reported as conflicts instead of overwritten, and the journal resets when you navigate away.")),
+            .init(icon: "shield.lefthalf.filled",
+                  title: String(localized: "Lookalike domains, caught locally"),
+                  detail: String(localized: "IDN homograph domains — punycode spellings that imitate apple or paypal — are flagged by local rules with no network lookup, while genuine country domains such as google.com.hk stay allowed.")),
+            .init(icon: "rectangle.dashed",
+                  title: String(localized: "Masks drawn as paths"),
+                  detail: String(localized: "Draw keyframed quadratic-bezier roto paths in VideoPro and non-destructive vector masks in ImagePro. Both stay editable, support feathering and inversion, and render clean edges at any size.")),
+            .init(icon: "shippingbox",
+                  title: String(localized: "Office files that keep their layout"),
+                  detail: String(localized: "Replace an existing picture in a PPTX while its position, crop and slide XML stay untouched, read the deck theme colors in the viewer, add fillable text and checkbox fields to a PDF in a new file, and extract HTML or MHTML as Markdown.")),
+            .init(icon: "tray.full",
+                  title: String(localized: "Long sessions keep the details"),
+                  detail: String(localized: "When older turns are compacted, file paths, URLs, IDs and order numbers are retained with the summary; reusable job templates export and import as a checked file; extension events wait in a bounded queue while the background is asleep.")),
+        ]),
         .init(version: "0.9.17", highlights: [
             .init(icon: "creditcard",
                   title: String(localized: "Ordinary pages, same trust"),

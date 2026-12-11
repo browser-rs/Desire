@@ -1,8 +1,8 @@
 # v0.9.18 规划稿（2026-12-11）—— 可逆的一步 · 写回的下一层
 
-> **状态**：规划中（待用户过目）。基线：v0.9.17 发版提交 `fbbfa151`（构建 **658**，
-> 云端 run `48792250424`；tag 由双架构全绿后创建）。开发分支从 `main@fbbfa151` 起。
-> 版本号：0.9.18（0.9 段继续）。
+> **状态**：**实现完成（2026-12-12，待发版）**。基线：v0.9.17 发版提交 `fbbfa151`
+>（构建 **658**，云端 run `48792250424`；tag 由双架构全绿后创建）。开发分支
+>`feat/v0.9.18`，最新实现提交 `4cea4f65`。版本号：0.9.18（0.9 段继续）。
 > **主题**：① 扩展后台事件唤醒队列 + 本地同形域名规则；② 长会话关键事实保全；③ 页面编辑可逆 v2；
 > ④ 任务模板导入导出/分享；⑤ VideoPro 贝塞尔 rotoscoping 蒙版；⑥ ImagePro 矢量蒙版；
 > ⑦ PPTX 既有图片替换/主题色 + PDF 表单创建。可选轨 ⑫ Rust HTML/MHTML 提取器；
@@ -681,6 +681,25 @@ UI/命令 → 定向 E2E。
 - 本地化/What's New/结构/CI 契约测试；
 - 可选轨：DPP 盘点、Website 清单、Rust clippy/test + CI；
 - 发版后回填 `docs/ROADMAP.md` + 本稿状态段 + tag/资产/SHA。
+
+---
+
+## 实施记录（2026-12-12，待发版）
+
+- **范围**：①-1/①-2/②-1/③-1/④-1/⑤-1/⑥-1/⑦-1/⑦-2/⑫ 全部落地；可选轨 ⑩ DPP 无协议
+  变更（现有 dpp-adapter-signing 保持），⑪ Website 待发版日清单。
+- **修复（用户实测）**：下载跨标签卡死（`WebKitDownloadRelay`）、Google 被
+  `google.com.hk` 误拦（PSL 公共后缀判定）、搜索引擎切换需重启/无选中标识
+  （建议重建 + `@ObservedObject` + 原生 Toggle ✓）、挂起进程退出被误报为
+  渲染进程崩溃。
+- **验证**：`bash tests/run.sh` **6569 项 0 失败**（含 N15
+  `tests/process-contract.sh`）；定向 10 区全绿（extension-event-queue、
+  safe-browsing-homograph、page-edit-undo、pdf-form-create、job-template-share、
+  video-roto、image-vector-mask、pptx-image-replace、download-tab-switch、
+  sidecar 46/46）；Debug clean build 零警告；Rust `cargo test -p
+  desire-ext-extract` 23/23。
+- **未跑（按约定留到 `发`）**：190、agent-eval、Release clean、perf-probe、
+  release-smoke 与云端双架构。没有跑全量的原因见「定向测试」规范。
 
 ---
 

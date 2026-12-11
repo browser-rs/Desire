@@ -4476,6 +4476,40 @@ func testPSDAdjustmentCore() {
 }
 testPSDAdjustmentCore()
 
+func testXLSXChartCore() {
+    let chartXML = """
+    <c:chartSpace xmlns:c="c" xmlns:a="a"><c:chart><c:title><c:tx><c:rich><a:p><a:r><a:t>Sales 2026</a:t></a:r></a:p></c:rich></c:tx></c:title>
+    <c:barChart><c:barDir val="col"/><c:ser><c:tx><c:strRef><c:f>Sheet1!$B$1</c:f></c:strRef></c:tx><c:cat><c:strRef><c:f>Sheet1!$A$2:$A$4</c:f></c:strRef></c:cat><c:val><c:numRef><c:f>Sheet1!$B$2:$B$4</c:f></c:numRef></c:val></c:ser></c:barChart>
+    </c:chart></c:chartSpace>
+    """
+    let parsed = XLSXChartCore.parseChartXML(chartXML)
+    eq("XLSX 图表：类型", parsed.chart?.type, .bar)
+    eq("XLSX 图表：标题", parsed.chart?.title, "Sales 2026")
+    eq("XLSX 图表：系列数", parsed.chart?.series.count, 1)
+    eq("XLSX 图表：值引用",
+       parsed.chart?.series.first?.valuesRef, "Sheet1!$B$2:$B$4")
+    let refs = XLSXChartCore.parseRangeRef("'My Sheet'!$A$1:$A$5")
+    eq("XLSX 图表：sheet 引用", refs?.sheet, "My Sheet")
+    eq("XLSX 图表：range 引用", refs?.range, "$A$1:$A$5")
+    eq("XLSX 图表：target 归一",
+       XLSXChartCore.normalizeTarget("../charts/chart1.xml"),
+       "xl/charts/chart1.xml")
+    let rels = """
+    <Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart1.xml"/></Relationships>
+    """
+    let map = XLSXChartCore.chartRelationships(rels)
+    eq("XLSX 图表：关系映射", map["rId1"], "xl/charts/chart1.xml")
+    let drawing = #"<xdr:wsDr><xdr:twoCellAnchor><c:chart r:id="rId1"/></xdr:twoCellAnchor></xdr:wsDr>"#
+    let chartRefs = XLSXChartCore.chartRefs(inDrawingXML: drawing,
+                                           relationships: map)
+    eq("XLSX 图表：drawing 引用", chartRefs.first?.chartPath,
+       "xl/charts/chart1.xml")
+    let unsupported = XLSXChartCore.parseChartXML("<c:bar3DChart></c:bar3DChart>")
+    check("XLSX 图表：3D 不支持", unsupported.chart == nil
+          && unsupported.unsupported != nil)
+}
+testXLSXChartCore()
+
 testComposeEmailCore()
 
 testNowPlayingCore()

@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.9.16] - 2026-12-11
 ### Added
 
 - **扩展配置页与资源 URL（v0.9.16 ①-1）**：扩展 manifest 的 `options_page`/`options_ui` 在独立窗口打开（`ExtensionOptionsWindow`），`runtime.getURL`/`openOptionsPage` 可用；`web_accessible_resources`（字符串与对象两种写法）经 `desire-war://` 只对白名单路径放行，扩展页走 `desire-extension://` 全量访问。无 manifest 的 `.safariextension` 包按 Info.plist 导入为 Plugin（不执行 `safari.*` 私有 API）。桥新增 `POST /plugins/options`，`GET /plugins` 回显 options/WAR/contentScripts。

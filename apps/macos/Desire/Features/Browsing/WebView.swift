@@ -1186,7 +1186,7 @@ struct WebView: NSViewRepresentable {
         coordinator.stopObserving()
     }
 
-    class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandler {
+    class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
         /// 上次渲染进程崩溃自动重载的时间（防循环节流）。
         var lastCrashReloadAt: Date?
         var parent: WebView
@@ -1194,21 +1194,12 @@ struct WebView: NSViewRepresentable {
         /// 站点触发的工作流提示去重（同一 URL 只提示一次，导航后重置）。
         var lastWorkflowSuggestionKey: String?
         private var observations: [NSKeyValueObservation] = []
-        private var activeDownloads: [ObjectIdentifier: DownloadInfo] = [:]
         /// 并发上限（v0.7.19）：名额空出通知的观察句柄（一次安装）。
         private var slotObserver: NSObjectProtocol?
         /// 适配器清单变化的观察（v0.8.77 修 7）：导入/编辑适配器后重解析当前页。
         private var dppAdaptersObserver: NSObjectProtocol?
-        /// Partial destination file for in-flight RESUMED downloads, keyed by
-        /// the new WKDownload object (cleared once decideDestination runs).
-        private var resumeDestinations: [ObjectIdentifier: URL] = [:]
         private var pendingUpgrades: [String: URL] = [:]
         private var fallbackInProgress: Set<String> = []
-
-        private struct DownloadInfo {
-            let id: UUID
-            let progressObservation: NSKeyValueObservation
-        }
 
         private var loadTimeoutTask: Task<Void, Never>?
 
@@ -3442,7 +3433,6 @@ try {
         }
 
         private func adoptWebDownload(_ download: WKDownload) {
-            download.delegate = self
             // 主框架导航转下载时 WebKit 会以 frame-load-interrupted 收尾这次
             // 导航——那是下载的正常形态，不是页面错误。置 suppress 让随后的
             // didFail(Provisional) 静默（此前错误页盖住当前页，用户实测
@@ -3494,36 +3484,10 @@ try {
                 parent.downloadStore.pauseForQueue(id: id)
                 installSlotObserverIfNeeded()
             }
-            let observation = download.progress.observe(\.fractionCompleted) { [weak self] progress, _ in
-                Task { @MainActor [weak self] in
-                    self?.parent.downloadStore.updateProgress(
-                        id: id,
-                        totalBytes: progress.totalUnitCount,
-                        downloadedBytes: progress.completedUnitCount
-                    )
-                }
-            }
-            activeDownloads[ObjectIdentifier(download)] = DownloadInfo(id: id, progressObservation: observation)
-        }
-
-        func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
-            let destination: URL
-            if let partial = resumeDestinations[ObjectIdentifier(download)] {
-                // Resumed download — continue into the SAME partial file.
-                destination = partial
-            } else {
-                destination = parent.downloadStore.uniqueURL(for: suggestedFilename)
-            }
-            resumeDestinations.removeValue(forKey: ObjectIdentifier(download))
-            if let info = activeDownloads[ObjectIdentifier(download)] {
-                parent.downloadStore.setDestination(
-                    id: info.id,
-                    filename: suggestedFilename,
-                    fileURL: destination,
-                    totalBytes: response.expectedContentLength
-                )
-            }
-            completionHandler(destination)
+            // 下载不再由标签页 Coordinator 持有（v0.9.18 卡死修复）：代理、
+            // 进度观察与完成回调都在进程级 WebKitDownloadRelay，切标签不丢。
+            WebKitDownloadRelay.shared.adopt(
+                download, itemID: id, store: parent.downloadStore)
         }
 
         /// 名额空出的回泵（v0.7.19 并发上限）：放行排队项（走既有 resume 路径，
@@ -3561,43 +3525,16 @@ try {
             }
         }
 
-        func downloadDidFinish(_ download: WKDownload) {
-            if let info = activeDownloads.removeValue(forKey: ObjectIdentifier(download)) {
-                parent.downloadStore.complete(id: info.id)
-            }
-        }
-
-        func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
-            guard let info = activeDownloads.removeValue(forKey: ObjectIdentifier(download)) else { return }
-            // Pausing a webview download surfaces here as a cancel — keep the
-            // item paused with its resume data instead of failing it. Capture
-            // the flag BEFORE storeResumeData: a parked resume request fires
-            // inside it and clears isPaused.
-            let wasPaused = parent.downloadStore.downloads.first(where: { $0.id == info.id })?.isPaused == true
-            parent.downloadStore.storeResumeData(resumeData, for: info.id)
-            if wasPaused { return }
-            parent.downloadStore.fail(id: info.id, message: DownloadStore.DownloadFailure.describe(error))
-        }
-
         /// Restores a paused/failed webview download from its resume data,
         /// keeping the SAME item id and (when known) the SAME partial
         /// destination file so progress and completion land on the original row.
         func resumeDownload(_ resumeData: Data?, itemID: UUID) async {
             guard let resumeData, !resumeData.isEmpty else { return }
             let download = await parent.state.webView.resumeDownload(fromResumeData: resumeData)
-            download.delegate = self
             let destination = parent.downloadStore.downloads.first(where: { $0.id == itemID })?.fileURL
-            resumeDestinations[ObjectIdentifier(download)] = destination
-            let observation = download.progress.observe(\.fractionCompleted) { [weak self] progress, _ in
-                Task { @MainActor [weak self] in
-                    self?.parent.downloadStore.updateProgress(
-                        id: itemID,
-                        totalBytes: progress.totalUnitCount,
-                        downloadedBytes: progress.completedUnitCount
-                    )
-                }
-            }
-            activeDownloads[ObjectIdentifier(download)] = DownloadInfo(id: itemID, progressObservation: observation)
+            WebKitDownloadRelay.shared.attachResumed(
+                download, itemID: itemID, store: parent.downloadStore,
+                partialDestination: destination)
         }
     }
 }

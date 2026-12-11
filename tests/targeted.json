@@ -1753,6 +1753,18 @@
           "timeout": 180
         }
       ]
+    },
+    "download-tab-switch": {
+      "what": "WebKit 下载跨标签页存活（附件下载中切标签，进度/完成回调不丢，文件完整；回归 v0.9.18 下载卡死）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/download-tab-switch-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
     }
   }
 }

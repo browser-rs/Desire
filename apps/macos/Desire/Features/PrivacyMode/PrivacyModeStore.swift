@@ -82,16 +82,17 @@ class PrivacyModeStore: ObservableObject {
             let script = WKUserScript(
                 source: """
                 (function() {
-                    if (window.RTCPeerConnection) {
-                        window.RTCPeerConnection = undefined;
-                    }
-                    if (window.webkitRTCPeerConnection) {
-                        window.webkitRTCPeerConnection = undefined;
-                    }
+                    ["RTCPeerConnection", "webkitRTCPeerConnection",
+                     "RTCDataChannel"].forEach(function(name) {
+                        try { Object.defineProperty(window, name,
+                              { value: undefined, configurable: false }); }
+                        catch (e) { window[name] = undefined; }
+                    });
                 })();
                 """,
                 injectionTime: .atDocumentStart,
-                forMainFrameOnly: true
+                // v0.9.16 ①-3：iframe 也要覆盖（主框架单注可绕过）。
+                forMainFrameOnly: false
             )
             configuration.userContentController.addUserScript(script)
         }

@@ -102,6 +102,15 @@ struct PrivacySettingsStoreSection: View {
                         isOn: $settings.sendGlobalPrivacyControl
                     )
                     SettingsRowDivider()
+                    SettingsToggleRow(
+                        "Disable WebRTC",
+                        subtitle: "Remove RTCPeerConnection in the main page and iframes so pages cannot probe your local/real IP. May break web calls; applies to new tabs. This is a JavaScript-level block, not a network kill switch.",
+                        systemImage: "video.slash",
+                        isOn: Binding(
+                            get: { privacyModeStore.state.disableWebRTC },
+                            set: { privacyModeStore.state.disableWebRTC = $0 })
+                    )
+                    SettingsRowDivider()
 
                     // Cookie 弹窗自动处理（0.6.5）：分段三档，默认关。
                     VStack(alignment: .leading, spacing: 6) {

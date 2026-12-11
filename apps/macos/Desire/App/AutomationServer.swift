@@ -1004,6 +1004,8 @@ final class AutomationServer {
         ep("GET", "/privacy/site-data", "Website data records with their data types", example: "…/privacy/site-data")
         ep("GET", "/privacy/cookie-policy", "Cookie policy + third-party cookie rule status (v0.9.7)", example: "…/privacy/cookie-policy")
         ep("POST", "/privacy/cookie-policy", "Set cookie policy: always | never | onlyFromMainDocumentDomain (the latter compiles a real third-party block-cookies rule list)", params: ["policy:string"], example: #"-d '{"policy":"onlyFromMainDocumentDomain"}'"#)
+        ep("GET", "/privacy/webrtc", "WebRTC JavaScript block state (applies to new tabs; not a network kill switch)", example: "…/privacy/webrtc")
+        ep("POST", "/privacy/webrtc", "Enable/disable the WebRTC JavaScript block for new tabs", params: ["enabled:bool"], example: #"-d '{"enabled":true}'"#)
         ep("GET", "/mcp", "MCP server configs + tools", example: "…/mcp")
         ep("POST", "/mcp/remove", "Remove an MCP server by name", params: ["name:string"], example: #"-d '{"name":"local"}'"#)
         ep("POST", "/mcp/tools", "Enable or disable one tool of an MCP server (disabled tools leave the tool list and the prompt)", params: ["name:string", "tool:string", "enabled:bool"], example: #"-d '{"name":"remote","tool":"deleteRepo","enabled":false}'"#)
@@ -4671,6 +4673,15 @@ case ("GET", "/state"):
                 }
                 PrivacyModeStore.shared.cookieAcceptPolicy = policy
                 return try Self.json(Self.cookiePolicyState())
+            case ("GET", "/privacy/webrtc"):
+                return try Self.json([
+                    "ok": true,
+                    "enabled": PrivacyModeStore.shared.state.disableWebRTC,
+                ])
+            case ("POST", "/privacy/webrtc"):
+                let enabled = body["enabled"] as? Bool ?? true
+                PrivacyModeStore.shared.state.disableWebRTC = enabled
+                return try Self.json(["ok": true, "enabled": enabled])
             case ("GET", "/settings"):
                 let st = Settings()
                 return try Self.json([

@@ -275,6 +275,8 @@ struct MediaViewerView: View {
                 if model.hasVideo {
                     loopButton
                     pipButton
+                    AirPlayRouteView(player: model.player)
+                        .frame(width: 22, height: 22)
                     windowSizeMenu
                 }
                 modeButton
@@ -967,5 +969,23 @@ private struct PlayerSurface: NSViewRepresentable {
         view.onClick = onClick
         view.onKey = onKey
         view.onWindowGone = onWindowGone
+    }
+}
+
+/// AirPlay 输出选择（v0.9.16 ①-3）：只作用于本地 AVPlayer；网页视频由
+/// WebKit 自己的控件决定，不在这里承诺。
+private struct AirPlayRouteView: NSViewRepresentable {
+    let player: AVPlayer
+
+    func makeNSView(context: Context) -> AVRoutePickerView {
+        let view = AVRoutePickerView()
+        view.player = player
+        view.setRoutePickerButtonColor(
+            NSColor.white.withAlphaComponent(0.9), for: .normal)
+        return view
+    }
+
+    func updateNSView(_ view: AVRoutePickerView, context: Context) {
+        view.player = player
     }
 }

@@ -140,6 +140,28 @@ enum VideoProCommands {
                       }) else {
                     return ["error": "track or clip not found"]
                 }
+                if op == "track" {
+                    let clip = project.tracks[trackIndex].clips[index]
+                    guard let source = clip.sourceURL else {
+                        return ["error": "clip has no source file"]
+                    }
+                    let frames = await SubjectTracker.track(
+                        url: source, sourceStart: clip.sourceStart,
+                        duration: clip.duration)
+                    guard !frames.isEmpty else {
+                        return ["error": "No subject found"]
+                    }
+                    var mask = clip.mask ?? ClipMaskCore.Mask()
+                    mask.subject = true
+                    mask.keyframes = frames
+                    guard let sanitized = ClipMaskCore.sanitized(mask) else {
+                        return ["error": "mask rect has zero area"]
+                    }
+                    project.tracks[trackIndex].clips[index].mask = sanitized
+                    store.commit(project)
+                    return ["ok": true, "tracked": frames.count,
+                            "mask": Self.maskDict(sanitized)]
+                }
                 if op == "clear" {
                     project.tracks[trackIndex].clips[index].mask = nil
                     store.commit(project)

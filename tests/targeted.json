@@ -1641,6 +1641,17 @@
           ]
         }
       ]
+    },
+    "video-subject": {
+      "what": "VideoPro 主体蒙版渲染（subject 真渲染）与无人视频 track 拒绝",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-subject-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

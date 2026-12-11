@@ -22409,6 +22409,55 @@ func testActionIntentCore() {
 }
 testActionIntentCore()
 
+func testSubjectTrackCore() {
+    let config = SubjectTrackCore.Config(minConfidence: 0.3, smoothing: 0.5,
+                                         maxKeyframes: 240, minInterval: 0.05)
+    let frames = SubjectTrackCore.keyframes(from: [
+        .init(time: 0.00, rect: CGRect(x: 0.1, y: 0.1, width: 0.2, height: 0.2),
+              confidence: 0.9),
+        .init(time: 0.25, rect: CGRect(x: 0.3, y: 0.1, width: 0.2, height: 0.2),
+              confidence: 0.9),
+    ], config: config)
+    check("主体跟踪：两帧", frames.count == 2)
+    check("主体跟踪：首帧不平滑", abs(frames[0].rect.minX - 0.1) < 1e-9)
+    check("主体跟踪：次帧 EMA 0.5", abs(frames[1].rect.minX - 0.2) < 1e-9)
+
+    let dropped = SubjectTrackCore.keyframes(from: [
+        .init(time: 0.0, rect: CGRect(x: 0, y: 0, width: 0.5, height: 0.5),
+              confidence: 0.1),
+        .init(time: 0.1, rect: CGRect(x: 0.2, y: 0.2, width: 0.4, height: 0.4),
+              confidence: 0.8),
+    ], config: config)
+    check("主体跟踪：低置信丢弃", dropped.count == 1 && dropped[0].rect.minX == 0.2)
+
+    let sorted = SubjectTrackCore.keyframes(from: [
+        .init(time: 0.5, rect: CGRect(x: 0.4, y: 0.4, width: 0.2, height: 0.2),
+              confidence: 0.9),
+        .init(time: 0.1, rect: CGRect(x: 0.1, y: 0.1, width: 0.2, height: 0.2),
+              confidence: 0.9),
+    ], config: config)
+    check("主体跟踪：按时间排序", sorted.first?.time == 0.1 && sorted.last?.time == 0.5)
+
+    let clamped = SubjectTrackCore.keyframes(from: [
+        .init(time: 0.0, rect: CGRect(x: 0.9, y: -0.2, width: 0.5, height: 2),
+              confidence: 0.9),
+    ], config: config)
+    check("主体跟踪：归一化钳制", clamped.count == 1
+          && clamped[0].rect.minX <= 1 && clamped[0].rect.minY >= 0
+          && clamped[0].rect.maxX <= 1 && clamped[0].rect.maxY <= 1)
+
+    let capped = SubjectTrackCore.keyframes(from: (0..<300).map { index in
+        SubjectTrackCore.Observation(
+            time: Double(index) * 0.1,
+            rect: CGRect(x: 0.1, y: 0.1, width: 0.2, height: 0.2),
+            confidence: 0.9)
+    }, config: SubjectTrackCore.Config(minConfidence: 0.3, smoothing: 0.0,
+                                       maxKeyframes: 240, minInterval: 0.05))
+    check("主体跟踪：240 帧上限", capped.count == 240)
+    check("主体跟踪：空输入", SubjectTrackCore.keyframes(from: [], config: config).isEmpty)
+}
+testSubjectTrackCore()
+
 
 func testPSDWriterCore() {
     var rgba = [UInt8]()

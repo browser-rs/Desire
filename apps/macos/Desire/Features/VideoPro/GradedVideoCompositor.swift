@@ -162,7 +162,9 @@ final class GradedVideoCompositor: NSObject, AVVideoCompositing {
                         .transformed(by: CGAffineTransform(translationX: -ciRect.minX, y: -ciRect.minY))
                 }
                 if let mask = layer.mask, mask.isActive {
-                    image = Self.masked(image, mask: mask, time: request.compositionTime.seconds)
+                    image = Self.masked(image, mask: mask,
+                                        time: request.compositionTime.seconds,
+                                        cacheKey: "track-\(layer.trackID)")
                 }
                 if let cube = layer.chromaCube {
                     // 色键在调色之前（按原始像素判定），裁切之后（坐标已归零）。
@@ -211,22 +213,30 @@ final class GradedVideoCompositor: NSObject, AVVideoCompositing {
     /// 形状蒙版：白=保留、黑=透明；feather 用高斯模糊，invert 取反。
     nonisolated private static func masked(_ image: CIImage,
                                            mask: ClipMaskCore.Mask,
-                                           time: Double) -> CIImage {
+                                           time: Double,
+                                           cacheKey: String) -> CIImage {
         let state = ClipMaskCore.at(mask, time: time)
         guard state.isActive, image.extent.width > 0, image.extent.height > 0 else {
             return image
         }
         let extent = image.extent
-        let rect = CGRect(
-            x: extent.minX + state.rect.minX * extent.width,
-            y: extent.minY + state.rect.minY * extent.height,
-            width: state.rect.width * extent.width,
-            height: state.rect.height * extent.height)
-        var maskImage = CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: 1))
-            .cropped(to: extent)
-        let white = CIImage(color: CIColor(red: 1, green: 1, blue: 1, alpha: 1))
-            .cropped(to: rect)
-        maskImage = white.composited(over: maskImage)
+        var maskImage: CIImage
+        if state.subject,
+           let subject = SubjectMaskProvider.mask(for: image, key: cacheKey, time: time) {
+            // 主体分割（v0.9.17 ⑤-1）：白 = 前景；feather/invert 仍在其后生效。
+            maskImage = subject
+        } else {
+            let rect = CGRect(
+                x: extent.minX + state.rect.minX * extent.width,
+                y: extent.minY + state.rect.minY * extent.height,
+                width: state.rect.width * extent.width,
+                height: state.rect.height * extent.height)
+            maskImage = CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: 1))
+                .cropped(to: extent)
+            let white = CIImage(color: CIColor(red: 1, green: 1, blue: 1, alpha: 1))
+                .cropped(to: rect)
+            maskImage = white.composited(over: maskImage)
+        }
         if state.feather > 0.1 {
             let blur = CIFilter.gaussianBlur()
             blur.inputImage = maskImage

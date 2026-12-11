@@ -237,6 +237,41 @@ def main():
         text = ((r.get("result") or {}).get("text") or "")
         check("document 读 GB18030 表格", r.get("ok") is True and "| 姓名 | 城市 |" in text, text[:200])
 
+    # HTML / MHTML（v0.9.18 ⑫）：取文 + 链接 + 表格，跳过脚本/导航。
+    with tempfile.TemporaryDirectory() as tmp:
+        html_path = os.path.join(tmp, "page.html")
+        with open(html_path, "w", encoding="utf-8") as handle:
+            handle.write("<!doctype html><html><head><title>本地文章</title></head>"
+                         "<body><nav>导航噪声</nav><h1>正文</h1>"
+                         "<p>段落一，带 <a href=\"/ref\">参考链接</a>。</p>"
+                         "<table><tr><th>名称</th><th>值</th></tr>"
+                         "<tr><td>A</td><td>1</td></tr></table>"
+                         "<script>alert(1)</script></body></html>")
+        r = call("/sidecar/run", {"command": "document", "args": {"path": html_path}}, timeout=30)
+        text = ((r.get("result") or {}).get("text") or "")
+        check("document 读 HTML 标题/段落",
+              r.get("ok") is True and text.startswith("# 本地文章")
+              and "# 正文" in text and "段落一" in text, text[:240])
+        check("document 读 HTML 链接与表格",
+              "[参考链接](/ref)" in text and "| 名称 | 值 |" in text, text[:400])
+        check("document 跳过 HTML 脚本/导航",
+              "导航噪声" not in text and "alert(1)" not in text, text[:400])
+
+        mhtml_path = os.path.join(tmp, "saved.mhtml")
+        with open(mhtml_path, "w", encoding="utf-8") as handle:
+            handle.write("MIME-Version: 1.0\r\n"
+                         "Content-Type: multipart/related; boundary=\"BOUND\"\r\n\r\n"
+                         "--BOUND\r\nContent-Type: text/html; charset=utf-8\r\n"
+                         "Content-Transfer-Encoding: quoted-printable\r\n\r\n"
+                         "<html><head><title>保存的页面</title></head><body>"
+                         "<h1>标题</h1><p>Hello =E4=B8=96=E7=95=8C</p>"
+                         "</body></html>\r\n--BOUND--\r\n")
+        r = call("/sidecar/run", {"command": "document", "args": {"path": mhtml_path}}, timeout=30)
+        text = ((r.get("result") or {}).get("text") or "")
+        check("document 读 MHTML 内嵌 HTML",
+              r.get("ok") is True and text.startswith("# 保存的页面")
+              and "# 标题" in text and "Hello 世界" in text, text[:240])
+
     # xlsx：最小工作簿（inlineStr），验证 calamine 路径
     with tempfile.TemporaryDirectory() as tmp:
         xlsx = os.path.join(tmp, "sample.xlsx")

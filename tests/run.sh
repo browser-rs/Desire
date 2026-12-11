@@ -597,4 +597,5 @@ SOURCES=(
 )
 swiftc -o "$OUT" "${SOURCES[@]}"
 "$OUT"
+bash tests/process-contract.sh
 python3 tests/check-routes.py

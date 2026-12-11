@@ -6,7 +6,7 @@ import Foundation
 /// 等事件不能丢；这里只保存事件名与序列化 payload，TTL 30s、每插件 50 条、
 /// 单条 payload 16KB。过期/超限只记计数，不阻塞调用方。
 nonisolated enum ExtensionEventQueueCore {
-    struct Entry: Equatable, Sendable {
+    struct Entry: Codable, Equatable, Sendable {
         var id: UUID
         var pluginID: UUID
         var event: String

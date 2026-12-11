@@ -14,6 +14,7 @@ use std::path::Path;
 
 use desire_ext::{Context, Effect, ExtError, Extension, Spec};
 
+mod html;
 mod rtf;
 use serde_json::{Value, json};
 
@@ -23,7 +24,7 @@ impl Extension for Document {
   fn spec(&self) -> Spec {
     Spec {
       name: "document",
-      summary: "Extract text from a spreadsheet (xlsx/xlsb/xls/ods), Word (docx), PowerPoint (pptx), OpenDocument text (odt), EPUB (epub), RTF, e-mail (eml/msg) or CSV/TSV file as Markdown.",
+      summary: "Extract text from a spreadsheet (xlsx/xlsb/xls/ods), Word (docx), PowerPoint (pptx), OpenDocument text (odt), EPUB (epub), RTF, HTML, MHTML, e-mail (eml/msg) or CSV/TSV file as Markdown.",
       params: json!({
         "type": "object",
         "properties": {
@@ -86,6 +87,8 @@ impl Extension for Document {
         let (text, count) = pptx(file, max_slides, include_notes)?;
         ("pptx", text, None, count)
       }
+      "html" | "htm" => ("html", html_document(file)?, None, 0),
+      "mhtml" | "mht" => ("mhtml", mhtml_document(file)?, None, 0),
       "csv" | "tsv" => ("table", table(file, max_rows, max_cols)?, None, 0),
       "odt" => ("odt", odt(file)?, None, 0),
       "rtf" => ("rtf", rtf_document(file)?, None, 0),
@@ -102,7 +105,7 @@ impl Extension for Document {
       }
       other => {
         return Err(ExtError::Usage(format!(
-          "unsupported document type '{other}' (xlsx/xlsb/xls/ods, docx, pptx, odt, epub, rtf, eml, msg, csv, tsv)"
+          "unsupported document type '{other}' (xlsx/xlsb/xls/ods, docx, pptx, odt, epub, rtf, html, mhtml, eml, msg, csv, tsv)"
         )));
       }
     };
@@ -126,6 +129,120 @@ impl Extension for Document {
 struct EmailAttachment {
   name: String,
   size: u64,
+}
+
+/// HTML 取文（v0.9.18 ⑫）：容错标签扫描，跳过脚本/导航噪声，输出 Markdown。
+fn html_document(path: &Path) -> Result<String, ExtError> {
+  let bytes = std::fs::read(path)
+    .map_err(|error| ExtError::Failed(format!("could not read html: {error}")))?;
+  Ok(html::to_markdown(&decode_html_bytes(&bytes)))
+}
+
+fn decode_html_bytes(bytes: &[u8]) -> String {
+  if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) {
+    return String::from_utf8_lossy(&bytes[3..]).into_owned();
+  }
+  if bytes.starts_with(&[0xFF, 0xFE]) {
+    let units: Vec<u16> = bytes[2..]
+      .as_chunks::<2>()
+      .0
+      .iter()
+      .map(|pair| u16::from_le_bytes(*pair))
+      .collect();
+    return String::from_utf16_lossy(&units);
+  }
+  let head_len = bytes.len().min(4096);
+  let head = String::from_utf8_lossy(&bytes[..head_len]).to_ascii_lowercase();
+  let label = ["charset=", "encoding="].iter().find_map(|needle| {
+    let start = head.find(needle)? + needle.len();
+    let rest = &head[start..];
+    let rest = rest.trim_start_matches(['"', '\'']);
+    let end = rest
+      .find(|c: char| c == '"' || c == '\'' || c == '>' || c == ';' || c.is_whitespace())
+      .unwrap_or(rest.len());
+    Some(rest[..end].to_string())
+  });
+  let encoding = label
+    .as_deref()
+    .and_then(|label| encoding_rs::Encoding::for_label(label.as_bytes()))
+    .unwrap_or(encoding_rs::UTF_8);
+  let (text, _, _) = encoding.decode(bytes);
+  text.into_owned()
+}
+
+/// MHTML 取文（v0.9.18 ⑫）：multipart/related 里挑 text/html（退 text/plain），
+/// 复用邮件那套 boundary/传输编码/charset 解码。
+fn mhtml_document(path: &Path) -> Result<String, ExtError> {
+  let bytes = std::fs::read(path)
+    .map_err(|error| ExtError::Failed(format!("could not read mhtml: {error}")))?;
+  let (raw_headers, body) = split_headers_body(&bytes);
+  let headers = parse_headers(raw_headers);
+  let part = mhtml_html_part(&headers, body, 0).unwrap_or_default();
+  Ok(html::to_markdown(&part))
+}
+
+fn mhtml_html_part(headers: &[(String, String)], body: &[u8], depth: usize) -> Option<String> {
+  if depth > 6 {
+    return None;
+  }
+  let content_type = header_value(headers, "content-type").unwrap_or("text/html");
+  let lower = content_type.to_ascii_lowercase();
+  if lower.starts_with("multipart/") {
+    let boundary = header_param(content_type, "boundary")?;
+    let text = String::from_utf8_lossy(body);
+    let marker = format!("--{boundary}");
+    let mut html: Option<String> = None;
+    let mut plain: Option<String> = None;
+    let mut current: Vec<&str> = Vec::new();
+    let mut in_part = false;
+    let flush = |lines: &mut Vec<&str>, html: &mut Option<String>, plain: &mut Option<String>| {
+      if lines.is_empty() {
+        return;
+      }
+      let joined = lines.join("\n");
+      let part = joined.as_bytes();
+      let (raw_headers, raw_body) = split_headers_body(part);
+      let part_headers = parse_headers(raw_headers);
+      let part_type = header_value(&part_headers, "content-type")
+        .unwrap_or("text/plain")
+        .to_ascii_lowercase();
+      if part_type.starts_with("multipart/") {
+        if let Some(nested) = mhtml_html_part(&part_headers, raw_body, depth + 1) {
+          html.get_or_insert(nested);
+        }
+      } else if part_type.starts_with("text/html") {
+        if html.is_none() {
+          *html = Some(email_part_text(&part_headers, raw_body));
+        }
+      } else if part_type.starts_with("text/plain") && plain.is_none() {
+        *plain = Some(email_part_text(&part_headers, raw_body));
+      }
+      lines.clear();
+    };
+    for line in text.lines() {
+      if line.starts_with(&marker) {
+        if !in_part {
+          in_part = true;
+          current.clear();
+          continue;
+        }
+        flush(&mut current, &mut html, &mut plain);
+        current.clear();
+        if line.starts_with(&format!("{marker}--")) {
+          break;
+        }
+        continue;
+      }
+      if in_part {
+        current.push(line);
+      }
+    }
+    if in_part && !current.is_empty() {
+      flush(&mut current, &mut html, &mut plain);
+    }
+    return html.or(plain);
+  }
+  Some(email_part_text(headers, body))
 }
 
 /// RTF 取文（v0.9.17 ⑫）：只读，编码按 \ansicpgN 解码。
@@ -2226,5 +2343,32 @@ abc=0Adef\r\n\
     assert_eq!(attachments[0].name, "quarterly.xlsx");
     assert_eq!(attachments[0].size, 42);
     let _ = std::fs::remove_file(&path);
+  }
+  #[test]
+  fn html_and_mhtml_files() {
+    let dir = std::env::temp_dir().join(format!("desire-extract-html-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let html_path = dir.join("page.html");
+    std::fs::write(
+      &html_path,
+      "<html><head><title>Local</title></head><body><h1>Head</h1><p>See <a href=\"/x\">link</a></p></body></html>",
+    )
+    .unwrap();
+    let text = html_document(&html_path).unwrap();
+    assert!(text.starts_with("# Local"), "{text}");
+    assert!(text.contains("# Head"), "{text}");
+    assert!(text.contains("[link](/x)"), "{text}");
+
+    let mhtml_path = dir.join("saved.mhtml");
+    std::fs::write(
+      &mhtml_path,
+      "MIME-Version: 1.0\r\nContent-Type: multipart/related; boundary=\"BOUND\"\r\n\r\n--BOUND\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<html><head><title>Saved</title></head><body><h1>Title</h1><p>Hello =E4=B8=96=E7=95=8C</p></body></html>\r\n--BOUND--\r\n",
+    )
+    .unwrap();
+    let text = mhtml_document(&mhtml_path).unwrap();
+    assert!(text.starts_with("# Saved"), "{text}");
+    assert!(text.contains("# Title"), "{text}");
+    assert!(text.contains("Hello 世界"), "{text}");
+    let _ = std::fs::remove_dir_all(&dir);
   }
 }

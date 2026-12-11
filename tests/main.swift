@@ -23777,6 +23777,27 @@ func testSpellCheckCore() {
 }
 testSpellCheckCore()
 
+func testToolRelevanceCore() {
+    let sheet = ToolRelevanceCore.select(turnText: "把这张表格导出成 CSV")
+    check("工具相关性：表格命中 readSpreadsheet", sheet.contains("readSpreadsheet"))
+    check("工具相关性：表格命中 tableExport", sheet.contains("tableExport"))
+    check("工具相关性：表格命中 convertDocument", sheet.contains("convertDocument"))
+    let video = ToolRelevanceCore.select(turnText: "下载这个页面的视频")
+    check("工具相关性：视频命中 downloadMedia", video.contains("downloadMedia"))
+    check("工具相关性：视频命中 editVideoPro", video.contains("editVideoPro"))
+    let pdf = ToolRelevanceCore.select(turnText: "读一下这个 PDF 并总结")
+    check("工具相关性：PDF 命中 readPdf", pdf.contains("readPdf"))
+    check("工具相关性：无关文本为空", ToolRelevanceCore.select(turnText: "你好").isEmpty)
+    let page = ToolRelevanceCore.select(turnText: "你好", pageTools: ["searchPdf"])
+    check("工具相关性：页面工具保留", page.contains("searchPdf"))
+    let failed = ToolRelevanceCore.select(turnText: "你好", recentErrors: ["readSpreadsheet"])
+    check("工具相关性：失败工具补回", failed.contains("readSpreadsheet"))
+    let recent = ToolRelevanceCore.select(turnText: "再看一下表格",
+                                          recentTools: ["tableExport"])
+    check("工具相关性：最近使用排前", recent.first == "tableExport")
+}
+testToolRelevanceCore()
+
 func testToolDisclosureCore() {
     var known = ToolScopeCore.residentTools
         .union(ToolScopeCore.browserBasics)

@@ -1884,7 +1884,8 @@ class AgentSessionStore: ObservableObject {
             knownTools: available,
             recentTools: recentToolNames,
             declaredTools: [],
-            pageKind: currentToolDisclosurePageKind))
+            pageKind: currentToolDisclosurePageKind,
+            turnText: messages.last(where: { $0.role == .user })?.content ?? ""))
         guard let initial = plan.initial else {
             Log.agent.info("tool disclosure: full \(available.count) tools — \(plan.reason, privacy: .public)")
             return

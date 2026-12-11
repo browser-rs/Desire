@@ -18,13 +18,20 @@ nonisolated enum ToolDisclosureCore {
         var recentTools: [String]
         var declaredTools: [String]
         var pageKind: PageKind
+        /// v0.9.17 ②-1：本回合用户文本（语义相关性；空 = 只走静态披露）。
+        var turnText: String
+        /// 最近失败过的工具（下一回合优先补回）。
+        var recentErrors: [String]
 
         init(knownTools: Set<String>, recentTools: [String] = [],
-             declaredTools: [String] = [], pageKind: PageKind = .web) {
+             declaredTools: [String] = [], pageKind: PageKind = .web,
+             turnText: String = "", recentErrors: [String] = []) {
             self.knownTools = knownTools
             self.recentTools = recentTools
             self.declaredTools = declaredTools
             self.pageKind = pageKind
+            self.turnText = turnText
+            self.recentErrors = recentErrors
         }
     }
 
@@ -66,9 +73,15 @@ nonisolated enum ToolDisclosureCore {
             return Plan(initial: nil, reason: "no resident tools", savings: 0)
         }
         let declared = input.declaredTools.filter { input.knownTools.contains($0) }
+        let page = pageTools(input.pageKind)
+        let relevant = ToolRelevanceCore.select(
+            turnText: input.turnText,
+            pageTools: Set(page),
+            recentTools: Set(input.recentTools),
+            recentErrors: Set(input.recentErrors))
         var optional: [String] = []
         var seen = required
-        for name in declared + input.recentTools + pageTools(input.pageKind)
+        for name in relevant + declared + input.recentTools + page
         where input.knownTools.contains(name) && seen.insert(name).inserted {
             optional.append(name)
         }

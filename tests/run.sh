@@ -373,6 +373,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/SkillCorrectionCore.swift
   apps/macos/Desire/Features/Agent/ToolScopeCore.swift
   apps/macos/Desire/Features/Agent/ToolDisclosureCore.swift
+  apps/macos/Desire/Features/Agent/ToolRelevanceCore.swift
   apps/macos/Desire/Features/Agent/SkillUsage.swift
   apps/macos/Desire/Features/Agent/FileEdit.swift
   apps/macos/Desire/Features/Agent/PDFPageSpec.swift

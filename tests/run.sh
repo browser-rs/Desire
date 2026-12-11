@@ -189,6 +189,8 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/CostBudgetCore.swift
   apps/macos/Desire/Features/Agent/InjectionGuardCore.swift
   apps/macos/Desire/Features/Agent/TaintCore.swift
+  apps/macos/Desire/Features/Agent/PageActionPreviewCore.swift
+  apps/macos/Desire/Features/Agent/EventFenceCore.swift
   apps/macos/Desire/Features/Agent/MacContextCore.swift
   apps/macos/Desire/Features/Agent/ContextPack.swift
   apps/macos/Desire/Features/Agent/ContextPackCore.swift

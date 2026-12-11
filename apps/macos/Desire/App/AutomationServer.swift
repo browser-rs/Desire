@@ -697,6 +697,7 @@ final class AutomationServer {
         ep("GET", "/memory/conflicts", "Pending memory-conflict reviews (approximate relatedness; queue from auto-extraction)", example: "…/memory/conflicts")
         ep("GET", "/memory/site", "Per-site agent-memory switch (v0.9.7): ?host=example.com", example: "…/memory/site?host=example.com")
         ep("POST", "/memory/site", "Disable/enable agent memory for a host (site-scoped facts are not injected while off)", params: ["host:string", "disabled:bool"], example: #"-d '{"host":"example.com","disabled":true}'"#)
+        ep("POST", "/memory/forget-site", "Preview or delete site-scoped memory for a host (global facts untouched); confirm:true required to delete", params: ["host:string", "confirm?:bool"], example: #"-d '{"host":"example.com","confirm":false}'"#)
         ep("POST", "/memory/conflicts/resolve", "Resolve a conflict: resolution=keepNew|keepOld|keepBoth|merge; factID (review) or newText (manual)", params: ["factID?/newText?", "relatedIDs:[uuid]", "resolution", "mergedText?"], example: #"-d '{"newText":"…","relatedIDs":["…"],"resolution":"merge"}'"#)
         ep("GET", "/skills/candidates", "Skill candidate inbox: kind=draft (distilled from successful long runs) or kind=patch (targeted correction to an existing skill, with find/replace/reason); all waiting for user adoption", example: "…/skills/candidates")
         ep("GET", "/skills/scoped-tools", "Which tool definitions a direct-hit turn of this skill would send: declared/mentioned/history sources, the resulting set, and whether slimming applies", params: ["name:string"], example: "…/skills/scoped-tools?name=my-skill")
@@ -6463,6 +6464,12 @@ case ("GET", "/state"):
                     body["disabled"] as? Bool ?? true, host: host)
                 return try Self.json(["ok": true, "host": host,
                                       "disabled": AgentMemoryStore.shared.isSiteMemoryDisabled(host)])
+            case ("POST", "/memory/forget-site"):
+                guard let host = Self.string(body, "host"), !host.isEmpty else {
+                    return try Self.json(["error": "host required"])
+                }
+                return try Self.json(Self.forgetMemorySite(
+                    host: host, confirm: body["confirm"] as? Bool ?? false))
             case ("GET", "/memory/conflicts"):
                 return try Self.json(Self.memoryConflicts())
             case ("POST", "/memory/conflicts/resolve"):
@@ -6484,7 +6491,8 @@ case ("GET", "/state"):
                 return try Self.json(Self.addMemoryFact(
                     content: Self.string(body, "content") ?? "",
                     category: Self.string(body, "category") ?? "fact",
-                    scope: Self.string(body, "scope") ?? "global"
+                    scope: Self.string(body, "scope") ?? "global",
+                    profileID: UUID(uuidString: Self.string(body, "profileID") ?? "")
                 ))
             case ("POST", "/memory/facts/update"):
                 return try Self.json(Self.updateMemoryFact(

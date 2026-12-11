@@ -1,6 +1,17 @@
 {
   "_doc": "「改动面 → 检查」登记表（v0.8.92 件 8）。bash tests/run-targeted.sh <area…> 只跑点名的检查；每个修复/新功能落地时把它的定向检查登记在这里。check 写法：[cmd, …] 或 {\"run\": [cmd, …], \"env\": {…}, \"instance\": \"hermetic\"|\"self\", \"timeout\": 秒}（默认 hermetic = 需要一个在跑的封闭实例，运行器负责起；self = 该检查自己起实例）。tests/check-targeted.py 校验引用。",
   "areas": {
+    "memory-scope": {
+      "what": "站点记忆遗忘（host/子域，global 不删）与写入档案回显",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/memory-scope-e2e.py"
+          ]
+        }
+      ]
+    },
     "dpp-event-fence": {
       "what": "DPP 事件载荷注入扫描/污点/auto→draft",
       "checks": [

@@ -624,7 +624,7 @@ struct AgentMemoryView: View {
             conflictSheet = ConflictSheetPayload(mode: .manual(newText: content, category: "fact", scope: "global"))
             return
         }
-        memory.addFact(content: content, category: "fact")
+        memory.addFact(content: content, category: "fact", profileID: profileID)
         newFact = ""
     }
 

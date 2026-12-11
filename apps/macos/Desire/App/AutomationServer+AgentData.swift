@@ -522,10 +522,32 @@ extension AutomationServer {
         ]
     }
 
-    static func addMemoryFact(content: String, category: String, scope: String) throws -> [String: Any] {
+    static func addMemoryFact(content: String, category: String, scope: String,
+                              profileID: UUID? = nil) throws -> [String: Any] {
         guard !content.isEmpty else { return ["error": "missing content"] }
-        AgentMemoryStore.shared.addFact(content: content, category: category, scope: scope)
-        return ["ok": true]
+        let resolved = MemoryWriteCore.resolveProfileID(
+            requested: profileID, session: nil,
+            active: AppState.live?.aiPreference.activeProfile?.id)
+        AgentMemoryStore.shared.addFact(content: content, category: category,
+                                        scope: scope, profileID: resolved)
+        return ["ok": true, "profileID": resolved?.uuidString ?? ""]
+    }
+
+    /// 站点记忆遗忘：先预览计数，confirm=true 才删；global 永不参与。
+    static func forgetMemorySite(host: String, confirm: Bool) -> [String: Any] {
+        let facts = AgentMemoryStore.shared.factsSnapshot.map {
+            MemoryWriteCore.FactRef(id: $0.id, scope: $0.scope,
+                                    content: $0.content)
+        }
+        let plan = MemoryWriteCore.forgetPlan(facts: facts, host: host)
+        if confirm {
+            for id in plan.matchedIDs {
+                AgentMemoryStore.shared.removeFact(id)
+            }
+        }
+        return ["ok": true, "host": host, "confirmed": confirm,
+                "matched": plan.matchedCount, "global": plan.globalCount,
+                "samples": plan.samples]
     }
 
     /// 评估集导出（v0.7.22）：👍 回合 → JSONL（复用 AgentTrace 派生）。

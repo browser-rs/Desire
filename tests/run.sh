@@ -455,6 +455,7 @@ SOURCES=(
   apps/macos/Desire/Features/Office/PresentationReader.swift
   apps/macos/Desire/Features/Office/PresentationWriter.swift
   apps/macos/Desire/Features/Office/XLSXChartCore.swift
+  apps/macos/Desire/Features/Office/XLSXChartWriterCore.swift
   apps/macos/Desire/Features/Office/ImageConvertCore.swift
   apps/macos/Desire/Features/Tools/ToolboxCore.swift
   apps/macos/Desire/Features/Tools/DiffCore.swift

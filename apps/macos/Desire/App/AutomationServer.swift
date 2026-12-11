@@ -897,6 +897,7 @@ final class AutomationServer {
         ep("GET", "/documents/research", "Cited passages across documents in a folder (default: agent workspace); supports docx/pdf/xlsx/csv/txt/html", params: ["q:string", "folder?:string", "limit?:int"], example: "…/documents/research?q=budget")
         ep("GET", "/spreadsheet", "Read an .xlsx/.csv table for display: raw value rows plus number-formatted display rows (dates/percent/currency)", params: ["path:string", "sheet?:int", "maxRows?:int", "maxCols?:int"], example: "…/spreadsheet?path=/tmp/report.xlsx&sheet=1")
         ep("GET", "/spreadsheet/charts", "Native XLSX charts: type/title/sheet and cached series values (read-only; unsupported types skipped)", params: ["path:string"], example: "…/spreadsheet/charts?path=/tmp/report.xlsx")
+        ep("POST", "/spreadsheet/chart", "Insert a native bar/line/pie chart into an existing .xlsx (new output file; sheet must not already contain a drawing)", params: ["path:string", "range:string (A1:B4, header row + at least 2 data rows)", "sheet?:string", "type?:bar|line|pie", "title?:string", "outPath?:string"], example: #"-d '{"path":"/tmp/report.xlsx","range":"A1:B4","type":"bar","title":"Sales","outPath":"/tmp/report-chart.xlsx"}'"#)
         ep("GET", "/notifications/policy", "Proactive notification policy (quiet hours / daily routine budget) + digest queue state", example: "…/notifications/policy")
         ep("POST", "/notifications/policy", "Update the notification policy (omit fields to keep)", params: ["quietHoursEnabled?:bool", "quietStart?:HH:mm", "quietEnd?:HH:mm", "dailyRoutineLimit?:int (0 = unlimited)"], example: #"-d '{"quietHoursEnabled":true,"quietStart":"23:00","quietEnd":"08:00"}'"#)
         ep("POST", "/notifications/test", "Push a test notification through the tiering gate (E2E): reports held vs delivered", params: ["tier:routine|urgent", "title?:string", "body?:string"], example: #"-d '{"tier":"routine","title":"T"}'"#)
@@ -5205,6 +5206,38 @@ case ("GET", "/state"):
                     sheetIndex: Int(Self.string(query, "sheet") ?? "") ?? 1,
                     maxRows: Int(Self.string(query, "maxRows") ?? "") ?? 200,
                     maxCols: Int(Self.string(query, "maxCols") ?? "") ?? 100))
+            case ("POST", "/spreadsheet/chart"):
+                guard let path = Self.string(body, "path"), !path.isEmpty,
+                      let range = Self.string(body, "range"), !range.isEmpty else {
+                    return try Self.json(["ok": false, "error": "path and range required"])
+                }
+                let source = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+                let output: URL
+                if let raw = Self.string(body, "outPath"), !raw.isEmpty {
+                    output = URL(fileURLWithPath: (raw as NSString).expandingTildeInPath)
+                } else {
+                    let base = source.deletingPathExtension()
+                    output = URL(fileURLWithPath: base.path + "-chart.xlsx")
+                }
+                do {
+                    let result = try SpreadsheetChartWriter.insertChart(
+                        from: source, to: output,
+                        sheetName: Self.string(body, "sheet"),
+                        range: range,
+                        type: Self.string(body, "type") ?? "bar",
+                        title: Self.string(body, "title"))
+                    return try Self.json([
+                        "ok": true,
+                        "output": output.path,
+                        "sheet": result.sheetName,
+                        "chartPath": result.chartPath,
+                        "drawingPath": result.drawingPath,
+                        "charts": result.chartCount,
+                    ])
+                } catch {
+                    return try Self.json(["ok": false,
+                                          "error": error.localizedDescription])
+                }
             case ("GET", "/spreadsheet/charts"):
                 let path = Self.string(query, "path") ?? ""
                 guard !path.isEmpty else {

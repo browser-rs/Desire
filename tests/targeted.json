@@ -1652,6 +1652,17 @@
           ]
         }
       ]
+    },
+    "xlsx-chart-write": {
+      "what": "XLSX 原生图表写入（bar/pie/line、新文件、sheet 保留、3D 拒绝）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/xlsx-chart-write-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

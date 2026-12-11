@@ -4510,6 +4510,62 @@ func testXLSXChartCore() {
 }
 testXLSXChartCore()
 
+func testXLSXChartWriterCore() {
+    guard let range = XLSXChartWriterCore.parseRange("Sheet1!A1:B4",
+                                                     fallbackSheet: "Sheet1") else {
+        check("XLSX 写入：range 解析", false); return
+    }
+    eq("XLSX 写入：sheet", range.sheet, "Sheet1")
+    eq("XLSX 写入：起始列", range.firstColumn, 1)
+    eq("XLSX 写入：结束列", range.lastColumn, 2)
+    eq("XLSX 写入：起始行", range.firstRow, 1)
+    eq("XLSX 写入：结束行", range.lastRow, 4)
+    eq("XLSX 写入：列名 28", XLSXChartWriterCore.columnName(28), "AB")
+    eq("XLSX 写入：列索引 AB", XLSXChartWriterCore.columnIndex("AB"), 28)
+    check("XLSX 写入：单单元格拒绝",
+          XLSXChartWriterCore.parseRange("A1", fallbackSheet: "Sheet1") == nil)
+    check("XLSX 写入：反向范围拒绝",
+          XLSXChartWriterCore.parseRange("B4:A1", fallbackSheet: "Sheet1") == nil)
+
+    let bar = XLSXChartWriterCore.chartXML(type: "bar",
+                                           title: "Sales & <2026>",
+                                           range: range) ?? ""
+    check("XLSX 写入：barChart", bar.contains("<c:barChart>"))
+    check("XLSX 写入：分类引用", bar.contains("'Sheet1'!$A$2:$A$4"))
+    check("XLSX 写入：数值引用", bar.contains("'Sheet1'!$B$2:$B$4"))
+    check("XLSX 写入：序列名引用", bar.contains("'Sheet1'!$B$1"))
+    check("XLSX 写入：标题转义", bar.contains("Sales &amp; &lt;2026&gt;"))
+    let pie = XLSXChartWriterCore.chartXML(type: "pie", title: nil,
+                                           range: range) ?? ""
+    check("XLSX 写入：pieChart", pie.contains("<c:pieChart>"))
+    check("XLSX 写入：饼图无坐标轴", !pie.contains("<c:catAx"))
+    check("XLSX 写入：lineChart",
+          (XLSXChartWriterCore.chartXML(type: "line", title: nil,
+                                        range: range) ?? "").contains("<c:lineChart>"))
+    check("XLSX 写入：3D 拒绝",
+          XLSXChartWriterCore.chartXML(type: "bar3D", title: nil, range: range) == nil)
+    check("XLSX 写入：drawing 引用",
+          XLSXChartWriterCore.drawingXML(chartRelationshipID: "rId1",
+                                         fromColumn: 3, fromRow: 0,
+                                         toColumn: 10, toRow: 15)
+          .contains("<c:chart r:id=\"rId1\"/>"))
+    check("XLSX 写入：sheet 关系新建",
+          XLSXChartWriterCore.sheetRelsXML(existing: nil, relationshipID: "rId2",
+                                           drawingPath: "drawing1.xml")
+          .contains("Id=\"rId2\""))
+    check("XLSX 写入：sheet 关系追加",
+          XLSXChartWriterCore.sheetRelsXML(
+            existing: "<Relationships></Relationships>",
+            relationshipID: "rId2", drawingPath: "drawing1.xml")
+          .contains("Id=\"rId2\""))
+    let types = XLSXChartWriterCore.contentTypesXML(
+        existing: "<Types></Types>", chartPath: "chart1.xml",
+        drawingPath: "drawing1.xml")
+    check("XLSX 写入：Content-Types 图表", types.contains("charts/chart1.xml"))
+    check("XLSX 写入：Content-Types 绘图", types.contains("drawings/drawing1.xml"))
+}
+testXLSXChartWriterCore()
+
 testComposeEmailCore()
 
 testNowPlayingCore()

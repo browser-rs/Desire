@@ -4074,6 +4074,88 @@ testCookiePolicyCore()
 
 testPluginPackageCore()
 
+func testExtensionManifestCore() {
+    let manifest: [String: Any] = [
+        "options_page": "/options.html",
+        "web_accessible_resources": [
+            "icons/*.png",
+            ["resources": ["fonts/*.woff2", "wasm/*.wasm"],
+             "matches": ["https://*.example.com/*"]],
+        ],
+        "content_scripts": [
+            ["matches": ["https://*.example.com/*"],
+             "exclude_matches": ["https://private.example.com/*"],
+             "run_at": "document_start", "all_frames": true,
+             "js": ["a.js"], "css": ["a.css"]],
+            ["matches": ["<all_urls>"], "run_at": "document_idle",
+             "js": ["b.js"]],
+        ],
+    ]
+    let parsed = ExtensionManifestCore.parse(manifest)
+    eq("扩展 manifest：options_page", parsed.optionsPage, "options.html")
+    eq("扩展 manifest：WAR 组数", parsed.webAccessibleResources.count, 2)
+    eq("扩展 manifest：WAR 默认 all_urls",
+       parsed.webAccessibleResources.first?.matches, ["<all_urls>"])
+    eq("扩展 manifest：内容脚本块数", parsed.contentScripts.count, 2)
+    eq("扩展 manifest：首块 run_at", parsed.contentScripts.first?.runAt,
+       .documentStart)
+    check("扩展 manifest：首块 all_frames",
+          parsed.contentScripts.first?.allFrames == true)
+    eq("扩展 manifest：次块 run_at", parsed.contentScripts.last?.runAt,
+       .documentIdle)
+
+    check("扩展 manifest：路径穿越拒绝",
+          ExtensionManifestCore.normalizePath("../a.js") == nil)
+    eq("扩展 manifest：前导斜杠归一",
+       ExtensionManifestCore.normalizePath("/a/b.js"), "a/b.js")
+    check("扩展 manifest：子域 match",
+          ExtensionManifestCore.matches(url: "https://a.example.com/x",
+                                        pattern: "https://*.example.com/*"))
+    check("扩展 manifest：exclude 命中",
+          ExtensionManifestCore.isExcluded(
+            url: "https://private.example.com/x",
+            patterns: ["https://private.example.com/*"]))
+    check("扩展 manifest：WAR 命中",
+          ExtensionManifestCore.isWebAccessible(
+            path: "icons/a.png", pageURL: "https://example.com/",
+            entries: parsed.webAccessibleResources))
+    check("扩展 manifest：WAR 非白名单拒绝",
+          !ExtensionManifestCore.isWebAccessible(
+            path: "secret.txt", pageURL: "https://example.com/",
+            entries: parsed.webAccessibleResources))
+    check("扩展 manifest：WAR matches 限制",
+          !ExtensionManifestCore.isWebAccessible(
+            path: "fonts/a.woff2", pageURL: "https://other.test/",
+            entries: parsed.webAccessibleResources))
+
+    let safariPlist: [String: Any] = [
+        "CFBundleName": "Safari Fixture",
+        "CFBundleIdentifier": "test.safari.fixture",
+        "CFBundleShortVersionString": "2.1",
+        "Content": [
+            "Scripts": [
+                ["Path": "scripts/start.js",
+                 "Whitelist": ["https://*.example.com/*"],
+                 "RunAt": "document_start"],
+                ["Path": "scripts/end.js"],
+            ],
+            "Styles": [["Path": "styles/a.css"]],
+        ],
+        "Toolbar": ["Items": [["Popover": "popup.html", "Image": "icon.png"]]],
+    ]
+    let plistData = try? PropertyListSerialization.data(
+        fromPropertyList: safariPlist, format: .xml, options: 0)
+    let safari = plistData.flatMap(SafariExtensionCore.parse(infoPlist:))
+    check("Safari 旧包：Info.plist 可解析", safari != nil)
+    eq("Safari 旧包：名称", safari?.name, "Safari Fixture")
+    eq("Safari 旧包：脚本数", safari?.scripts.count, 2)
+    eq("Safari 旧包：白名单",
+       safari?.scripts.first?.matches, ["https://*.example.com/*"])
+    eq("Safari 旧包：popup", safari?.popupPath, "popup.html")
+    eq("Safari 旧包：样式", safari?.styles, ["styles/a.css"])
+}
+testExtensionManifestCore()
+
 testComposeEmailCore()
 
 testNowPlayingCore()

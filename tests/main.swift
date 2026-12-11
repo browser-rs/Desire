@@ -4522,6 +4522,105 @@ func testClipMaskCore() {
 }
 testClipMaskCore()
 
+func testRotoMaskCore() {
+    let triangle = [CGPoint(x: 0.2, y: 0.2), CGPoint(x: 0.8, y: 0.2),
+                    CGPoint(x: 0.5, y: 0.8)]
+    eq("roto：合法三角形通过", RotoMaskCore.sanitizedPath(triangle)?.count, 3)
+    eq("roto：少于 3 点拒绝", RotoMaskCore.sanitizedPath([triangle[0], triangle[1]]), nil)
+    eq("roto：超过 32 点拒绝",
+       RotoMaskCore.sanitizedPath(Array(repeating: triangle[0], count: 33)), nil)
+    eq("roto：非有限点拒绝",
+       RotoMaskCore.sanitizedPath([triangle[0], triangle[1],
+                                   CGPoint(x: .nan, y: 0.2)]), nil)
+    let clamped = RotoMaskCore.sanitizedPath([
+        CGPoint(x: -1, y: -1), CGPoint(x: 2, y: -1), CGPoint(x: 2, y: 2)])
+    check("roto：坐标钳制到 0–1",
+          clamped?.allSatisfy { $0.x >= 0 && $0.x <= 1 && $0.y >= 0 && $0.y <= 1 } == true)
+    eq("roto：相邻重复点去掉",
+       RotoMaskCore.sanitizedPath([triangle[0], triangle[0], triangle[1],
+                                   triangle[2]])?.count, 3)
+    eq("roto：闭合重复末点去掉",
+       RotoMaskCore.sanitizedPath([triangle[0], triangle[1], triangle[2],
+                                   triangle[0]])?.count, 3)
+    eq("roto：共线零面积拒绝",
+       RotoMaskCore.sanitizedPath([CGPoint(x: 0, y: 0), CGPoint(x: 0.5, y: 0),
+                                   CGPoint(x: 1, y: 0)]), nil)
+    check("roto：三角形面积", abs(RotoMaskCore.polygonArea(triangle) - 0.18) < 1e-9)
+
+    let shifted = triangle.map { CGPoint(x: min(1, $0.x + 0.1), y: $0.y) }
+    let frames = [
+        ClipMaskCore.PathKeyframe(time: 2, points: shifted),
+        ClipMaskCore.PathKeyframe(time: 0, points: triangle),
+    ]
+    let sorted = RotoMaskCore.sanitizedKeyframes(frames)
+    eq("roto：关键帧排序", sorted.map(\.time), [0, 2])
+    let replaced = RotoMaskCore.sanitizedKeyframes([
+        ClipMaskCore.PathKeyframe(time: 0, points: triangle),
+        ClipMaskCore.PathKeyframe(time: 0, points: shifted),
+    ])
+    eq("roto：同一时刻保留最后一帧", replaced.count, 1)
+    eq("roto：同一时刻内容为后者", replaced.first?.points.first?.x, shifted.first?.x)
+    let many = (0..<245).map {
+        ClipMaskCore.PathKeyframe(time: Double($0), points: triangle)
+    }
+    eq("roto：关键帧上限 240", RotoMaskCore.sanitizedKeyframes(many).count, 240)
+
+    eq("roto：首帧前取首帧", RotoMaskCore.at(frames, time: -1)?.first?.x,
+       triangle.first?.x)
+    eq("roto：末帧后取末帧", RotoMaskCore.at(frames, time: 9)?.first?.x,
+       shifted.first?.x)
+    let mid = RotoMaskCore.at(sorted, time: 1)
+    check("roto：同点数线性插值",
+          abs((mid?.first?.x ?? 0) - 0.25) < 1e-6)
+
+    let quad = [CGPoint(x: 0.5, y: 0.5), CGPoint(x: 0.6, y: 0.5),
+                CGPoint(x: 0.6, y: 0.6), CGPoint(x: 0.5, y: 0.6)]
+    let mixed = RotoMaskCore.at([
+        ClipMaskCore.PathKeyframe(time: 0, points: triangle),
+        ClipMaskCore.PathKeyframe(time: 1, points: quad),
+    ], time: 0.5)
+    eq("roto：点数不同先重采样再插值", mixed?.count, 4)
+    eq("roto：重采样点数正确", RotoMaskCore.resample(triangle, count: 8).count, 8)
+    eq("roto：重采样首点对齐", RotoMaskCore.resample(triangle, count: 8).first,
+       triangle.first)
+
+    let linePath = RotoMaskCore.cgPath(points: triangle, smooth: false,
+                                       in: CGRect(x: 0, y: 0, width: 100, height: 100))
+    var lineCount = 0
+    linePath.applyWithBlock { _ in lineCount += 1 }
+    check("roto：折线路径闭合", !linePath.isEmpty && lineCount >= 4)
+    let smoothPath = RotoMaskCore.cgPath(points: triangle, smooth: true,
+                                         in: CGRect(x: 0, y: 0, width: 100, height: 100))
+    var quadCurves = 0
+    smoothPath.applyWithBlock { element in
+        if element.pointee.type == .addQuadCurveToPoint { quadCurves += 1 }
+    }
+    eq("roto：平滑路径用二次贝塞尔", quadCurves, 3)
+
+    var pathMask = ClipMaskCore.Mask(rect: .zero)
+    pathMask.pathKeyframes = [
+        ClipMaskCore.PathKeyframe(time: 0, points: triangle),
+        ClipMaskCore.PathKeyframe(time: 2, points: shifted),
+    ]
+    check("roto：零矩形但有效路径仍生效",
+          ClipMaskCore.sanitized(pathMask)?.hasRotoPath == true)
+    let atOne = ClipMaskCore.at(pathMask, time: 1)
+    eq("roto：mask.at 快照路径", atOne.pathKeyframes?.count, 1)
+    check("roto：mask.at 路径已插值",
+          abs((atOne.pathKeyframes?.first?.points.first?.x ?? 0) - 0.25) < 1e-6)
+
+    var legacyDict = try! JSONSerialization.jsonObject(
+        with: try! JSONEncoder().encode(ClipMaskCore.Mask())) as! [String: Any]
+    legacyDict.removeValue(forKey: "pathKeyframes")
+    legacyDict.removeValue(forKey: "smoothPath")
+    let legacyMask = try! JSONDecoder().decode(
+        ClipMaskCore.Mask.self,
+        from: try! JSONSerialization.data(withJSONObject: legacyDict))
+    check("roto：旧工程缺键兼容",
+          legacyMask.pathKeyframes == nil && legacyMask.smoothPath == false)
+}
+testRotoMaskCore()
+
 func testPSDAdjustmentCore() {
     let curves = PSDAdjustmentCore.Adjustment.curves([
         .init(input: 0, output: 10),

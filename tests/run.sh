@@ -524,6 +524,7 @@ SOURCES=(
   apps/macos/Desire/Features/VideoPro/TimelineCore.swift
   apps/macos/Desire/Features/VideoPro/MulticamCore.swift
   apps/macos/Desire/Features/VideoPro/ClipMaskCore.swift
+  apps/macos/Desire/Features/VideoPro/RotoMaskCore.swift
   apps/macos/Desire/Features/VideoPro/SubjectTrackCore.swift
   apps/macos/Desire/Features/VideoPro/MulticamSyncCore.swift
   apps/macos/Desire/Features/VideoPro/KeyframeCurveCore.swift

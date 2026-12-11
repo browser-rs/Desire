@@ -1765,6 +1765,18 @@
           "timeout": 180
         }
       ]
+    },
+    "video-roto": {
+      "what": "VideoPro 手绘贝塞尔路径蒙版（路径/关键帧/插值/平滑、渲染帧、非法路径拒绝；纯逻辑在 tests/run.sh）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-roto-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

@@ -221,7 +221,13 @@ final class GradedVideoCompositor: NSObject, AVVideoCompositing {
         }
         let extent = image.extent
         var maskImage: CIImage
-        if state.subject,
+        if let points = state.pathKeyframes?.first?.points,
+           points.count >= RotoMaskCore.minPoints,
+           let roto = rasterizedRotoMask(points: points, smooth: state.smoothPath,
+                                         extent: extent) {
+            // 手绘路径（v0.9.18 ⑤-1）：白 = 保留；feather/invert 仍在其后生效。
+            maskImage = roto
+        } else if state.subject,
            let subject = SubjectMaskProvider.mask(for: image, key: cacheKey, time: time) {
             // 主体分割（v0.9.17 ⑤-1）：白 = 前景；feather/invert 仍在其后生效。
             maskImage = subject
@@ -254,6 +260,33 @@ final class GradedVideoCompositor: NSObject, AVVideoCompositing {
             .cropped(to: extent)
         blend.maskImage = maskImage
         return blend.outputImage?.cropped(to: extent) ?? image
+    }
+
+    /// 手绘路径 → 灰度位图（白=保留）：CGPath 栅格化，交给 CI 做 feather/invert。
+    nonisolated private static func rasterizedRotoMask(points: [CGPoint],
+                                                       smooth: Bool,
+                                                       extent: CGRect) -> CIImage? {
+        let width = Int(extent.width.rounded())
+        let height = Int(extent.height.rounded())
+        guard width > 0, height > 0, width <= 8_192, height <= 8_192 else { return nil }
+        guard let context = CGContext(
+            data: nil, width: width, height: height,
+            bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceGray(),
+            bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
+        let bounds = CGRect(x: 0, y: 0, width: width, height: height)
+        context.setFillColor(gray: 0, alpha: 1)
+        context.fill(bounds)
+        context.addPath(RotoMaskCore.cgPath(points: points, smooth: smooth, in: bounds))
+        context.setFillColor(gray: 1, alpha: 1)
+        context.fillPath()
+        guard let cgImage = context.makeImage() else { return nil }
+        var mask = CIImage(cgImage: cgImage)
+        if extent.origin != .zero {
+            mask = mask.transformed(by: CGAffineTransform(
+                translationX: extent.origin.x, y: extent.origin.y))
+        }
+        return mask.cropped(to: extent)
     }
 
     /// 把 `image`（上层）按 `mode` 混到 `background`（已合成内容）上。

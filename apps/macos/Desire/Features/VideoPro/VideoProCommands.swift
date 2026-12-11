@@ -167,6 +167,58 @@ enum VideoProCommands {
                     store.commit(project)
                     return ["ok": true, "mask": NSNull()]
                 }
+                // 手绘贝塞尔路径（v0.9.18 ⑤-1）：op=set 设置整条路径；
+                // op=keyframe 追加/替换某时刻的关键帧。路径优先于形状/主体。
+                if op == "set" || op == "keyframe", body["path"] != nil {
+                    guard let rawPoints = body["path"] as? [Any] else {
+                        return ["error": "path must be an array of {x,y} points"]
+                    }
+                    var points: [CGPoint] = []
+                    for raw in rawPoints {
+                        if let dict = raw as? [String: Any],
+                           let x = (dict["x"] as? NSNumber)?.doubleValue,
+                           let y = (dict["y"] as? NSNumber)?.doubleValue {
+                            points.append(CGPoint(x: x, y: y))
+                        } else if let pair = raw as? [Any], pair.count == 2,
+                                  let x = (pair[0] as? NSNumber)?.doubleValue,
+                                  let y = (pair[1] as? NSNumber)?.doubleValue {
+                            points.append(CGPoint(x: x, y: y))
+                        } else {
+                            return ["error": "each path point needs numeric x and y"]
+                        }
+                    }
+                    guard let cleaned = RotoMaskCore.sanitizedPath(points) else {
+                        return ["error": "invalid path (3–32 finite points, non-zero area)"]
+                    }
+                    let time = max(0, (body["at"] as? NSNumber)?.doubleValue ?? 0)
+                    var mask = project.tracks[trackIndex].clips[index].mask
+                        ?? ClipMaskCore.Mask()
+                    if op == "set" {
+                        mask.pathKeyframes = [ClipMaskCore.PathKeyframe(
+                            time: time, points: cleaned)]
+                    } else {
+                        var frames = mask.pathKeyframes ?? []
+                        frames.removeAll { abs($0.time - time) < 0.0001 }
+                        frames.append(ClipMaskCore.PathKeyframe(time: time,
+                                                               points: cleaned))
+                        mask.pathKeyframes = frames
+                    }
+                    if let smooth = body["smooth"] as? Bool {
+                        mask.smoothPath = smooth
+                    }
+                    mask.subject = false
+                    guard let sanitized = ClipMaskCore.sanitized(mask) else {
+                        return ["error": "mask path has zero area"]
+                    }
+                    project.tracks[trackIndex].clips[index].mask = sanitized
+                    store.commit(project)
+                    return ["ok": true, "points": cleaned.count,
+                            "keyframes": sanitized.pathKeyframes?.count ?? 0,
+                            "mask": Self.maskDict(sanitized)]
+                }
+                if op == "keyframe" {
+                    return ["error": "keyframe needs path points"]
+                }
                 var mask = ClipMaskCore.Mask()
                 if let shape = body["shape"] as? String,
                    let parsed = ClipMaskCore.Shape(rawValue: shape.lowercased()) {
@@ -488,7 +540,10 @@ enum VideoProCommands {
                          "width": mask.rect.width, "height": mask.rect.height],
                 "feather": mask.feather, "invert": mask.invert,
                 "opacity": mask.opacity, "subject": mask.subject,
-                "keyframes": mask.keyframes.count]
+                "keyframes": mask.keyframes.count,
+                "pathKeyframes": mask.pathKeyframes?.count ?? 0,
+                "pathPoints": mask.pathKeyframes?.last?.points.count ?? 0,
+                "smoothPath": mask.smoothPath]
     }
 
     private static func state(_ store: VideoEditorStore) -> [String: Any] {

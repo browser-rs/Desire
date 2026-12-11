@@ -29,6 +29,20 @@ extension AutomationServer {
                 return ["ok": false, "error": "angle not found or unchanged"]
             }
             return ["ok": true, "multicam": groupDict(store)]
+        case "applysegments":
+            guard let rawID = body["angleID"] as? String, let id = UUID(uuidString: rawID),
+                  let raw = body["segments"] as? [[String: Any]] else {
+                return ["ok": false, "error": "applySegments needs angleID and segments"]
+            }
+            let segments = raw.compactMap { item -> MulticamCore.OffsetSegment? in
+                guard let start = item["start"] as? Double,
+                      let offset = item["offset"] as? Double else { return nil }
+                return .init(start: start, offset: offset)
+            }
+            guard store.applyMulticamSegments(angleID: id, segments: segments) else {
+                return ["ok": false, "error": "angle not found or unchanged"]
+            }
+            return ["ok": true, "multicam": groupDict(store)]
         case "cut":
             guard let rawID = body["angleID"] as? String, let id = UUID(uuidString: rawID),
                   let at = body["at"] as? Double else {
@@ -55,7 +69,7 @@ extension AutomationServer {
             store.clearMulticam()
             return ["ok": true]
         default:
-            return ["ok": false, "error": "op must be state|create|offset|cut|removeCut|build|clear"]
+            return ["ok": false, "error": "op must be state|create|offset|applySegments|cut|removeCut|build|clear"]
         }
     }
 
@@ -90,8 +104,14 @@ extension AutomationServer {
     static func groupDict(_ store: VideoEditorStore) -> Any {
         guard let group = store.multicamGroup else { return NSNull() }
         let angles: [[String: Any]] = group.angles.map { angle in
-            ["id": angle.id.uuidString, "label": angle.label,
-             "sourcePath": angle.sourcePath, "syncOffset": angle.syncOffset]
+            var row: [String: Any] = [
+                "id": angle.id.uuidString, "label": angle.label,
+                "sourcePath": angle.sourcePath, "syncOffset": angle.syncOffset,
+            ]
+            row["offsetSegments"] = (angle.offsetSegments ?? []).map {
+                ["start": $0.start, "offset": $0.offset] as [String: Any]
+            }
+            return row
         }
         let cuts: [[String: Any]] = group.cuts.map { cut in
             ["id": cut.id.uuidString, "start": cut.start,

@@ -5880,6 +5880,65 @@ def case_network_tools():
             pass
 
 
+def case_resident_away():
+    """E73 resident away-summary：simulate → 阶段计数/脱敏 → 清理（桥端，无模型）。"""
+    sim = bridge("POST", "/resident/simulate", body={})
+    job_id = sim.get("id")
+    if not job_id:
+        raise AssertionError(f"simulate failed: {sim}")
+    try:
+        away = bridge("GET", "/resident/away-summary")
+        for key in ("running", "needsApproval", "interrupted", "completed",
+                    "failed", "deadLetters", "redacted", "jobs"):
+            if key not in away:
+                raise AssertionError(f"away-summary missing {key}: {away}")
+        row = next((r for r in away.get("jobs", []) if r.get("id") == job_id), None)
+        if row is None:
+            raise AssertionError(f"simulated job missing from away summary: {away}")
+        if "prompt" in row:
+            raise AssertionError("away summary leaked prompt text")
+        if away.get("redacted") is not True:
+            raise AssertionError("redacted flag should default true")
+    finally:
+        bridge("POST", "/resident/clear", body={"id": job_id})
+
+
+def case_adapter_trust():
+    """E74 DPP adapter trust：trust → pin → list → revoke/unpin（桥端）。"""
+    fingerprint = "sha256:e2e-v0915"
+    name = "e2e-trust-adapter"
+    try:
+        trust = bridge("POST", "/dpp/adapter-trust",
+                       body={"action": "trust", "fingerprint": fingerprint,
+                             "label": "E2E"})
+        keys = [k.get("fingerprint") for k in trust.get("keys", [])]
+        if fingerprint not in keys:
+            raise AssertionError(f"trust did not persist: {trust}")
+        pin = bridge("POST", "/dpp/adapter-trust",
+                     body={"action": "pin", "name": name, "version": 2})
+        if pin.get("pins", {}).get(name) != 2:
+            raise AssertionError(f"pin did not persist: {pin}")
+    finally:
+        bridge("POST", "/dpp/adapter-trust",
+               body={"action": "unpin", "name": name})
+        bridge("POST", "/dpp/adapter-trust",
+               body={"action": "revoke", "fingerprint": fingerprint})
+
+
+def case_spellcheck_bridge():
+    """E75 spellcheck：NSSpellChecker 错词/建议/URL 跳过（桥端）。"""
+    result = bridge("POST", "/spellcheck", body={"text": "recieve recieve https"})
+    findings = {f.get("word"): f for f in result.get("findings", [])}
+    if "recieve" not in findings:
+        raise AssertionError(f"misspelling not found: {result}")
+    if findings["recieve"].get("occurrences") != 2:
+        raise AssertionError(f"occurrence count wrong: {findings['recieve']}")
+    if not findings["recieve"].get("suggestions"):
+        raise AssertionError("no suggestions")
+    if "https" in findings:
+        raise AssertionError("URL token should be ignored")
+
+
 CASES = [("E1 plain-echo", case_plain_echo),
          ("E2 fail-convention", case_fail_convention),
          ("E3 redaction", case_redaction),
@@ -5950,6 +6009,9 @@ CASES = [("E1 plain-echo", case_plain_echo),
          ("E71 explainer-batch（本地专属，EVAL_E71=1 开启；离屏页面 + TTS + 导出）", case_explainer_batch),
          ("E70 creative-handoff（本地专属，EVAL_E70=1 开启；浏览器 + VideoPro 导出）", case_creative_handoff),
          ("E72 network-tools", case_network_tools),
+         ("E73 resident-away", case_resident_away),
+         ("E74 adapter-trust", case_adapter_trust),
+         ("E75 spellcheck", case_spellcheck_bridge),
          # E44 必须排在最后：桥模拟的压力标志是单向的（governor 停在 paused）。
          ("E44 memory-pressure-sweep（本地专属，EVAL_E44=1 开启；必须最后跑）",
           case_memory_pressure_sweep)]

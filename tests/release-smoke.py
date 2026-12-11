@@ -516,6 +516,13 @@ def main():
                    ("lastWakeReason", "exitAfterTasks", "pendingWakeRequest")))
             native_hosts = br("GET", "/webext/native-hosts")
             ok("native messaging：host 发现端点", isinstance(native_hosts.get("hosts"), list))
+            taint = br("GET", "/agent/taint")
+            ok("跨回合污点：状态可读", "taint" in taint and "active" in taint.get("taint", {}), taint)
+            trust = br("GET", "/dpp/adapter-trust")
+            ok("DPP 适配器信任表可读", isinstance(trust.get("keys"), list), trust)
+            spell = br("POST", "/spellcheck", {"text": "recieve"})
+            ok("拼写检查端点可用", spell.get("ok") is True
+               and isinstance(spell.get("findings"), list), spell)
             budget = br("GET", "/dpp/events/budget")
             ok("事件预算：按天/站点可读",
                bool(budget.get("day")) and isinstance(budget.get("hosts"), list))

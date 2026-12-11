@@ -1,6 +1,61 @@
 {
   "_doc": "「改动面 → 检查」登记表（v0.8.92 件 8）。bash tests/run-targeted.sh <area…> 只跑点名的检查；每个修复/新功能落地时把它的定向检查登记在这里。check 写法：[cmd, …] 或 {\"run\": [cmd, …], \"env\": {…}, \"instance\": \"hermetic\"|\"self\", \"timeout\": 秒}（默认 hermetic = 需要一个在跑的封闭实例，运行器负责起；self = 该检查自己起实例）。tests/check-targeted.py 校验引用。",
   "areas": {
+    "image-link": {
+      "what": "ImagePro 链接智能对象 link/update/relink/missing",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/image-link-e2e.py"
+          ]
+        }
+      ]
+    },
+    "migration-csv": {
+      "what": "地址档案/支付卡 CSV 导入（脱敏预览、Luhn/过期/重复）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/migration-csv-e2e.py"
+          ]
+        }
+      ]
+    },
+    "spellcheck": {
+      "what": "NSSpellChecker 手动检查（错词/建议/URL 跳过）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/spellcheck-e2e.py"
+          ]
+        }
+      ]
+    },
+    "dpp-adapter-signing": {
+      "what": "DPP 适配包 Ed25519 签名/信任/版本钉住",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/dpp-adapter-signing-e2e.py"
+          ]
+        }
+      ]
+    },
+    "pptx-image": {
+      "what": "PPTX 图片页读取/再导出保留/单图页",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/pptx-image-e2e.py"
+          ]
+        }
+      ]
+    },
     "download-validator": {
       "what": "Rust 下载续传前 HEAD ETag 校验（资源变化→清分片重下）",
       "checks": [

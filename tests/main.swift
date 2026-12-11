@@ -4203,6 +4203,43 @@ func testPluginContentScriptCore() {
 }
 testPluginContentScriptCore()
 
+func testResidentQueueCore() {
+    eq("常驻队列：缺省并发 2", ResidentQueueCore.clampConcurrency(nil), 2)
+    eq("常驻队列：下限 1", ResidentQueueCore.clampConcurrency(0), 1)
+    eq("常驻队列：上限 3", ResidentQueueCore.clampConcurrency(9), 3)
+    let base = Date(timeIntervalSince1970: 1000)
+    let a = ResidentQueueCore.Entry(name: "a", priority: 1, enqueuedAt: base)
+    let b = ResidentQueueCore.Entry(name: "b", priority: 0, enqueuedAt: base.addingTimeInterval(1))
+    let c = ResidentQueueCore.Entry(name: "c", priority: 1, enqueuedAt: base.addingTimeInterval(2))
+    let drained = ResidentQueueCore.drain(
+        running: 0, maxConcurrent: 2, pending: [a, b, c], now: base.addingTimeInterval(3))
+    eq("常驻队列：按空槽启动两个", drained.start.map(\.name), ["b", "a"])
+    eq("常驻队列：剩余一个", drained.remaining.map(\.name), ["c"])
+    let full = ResidentQueueCore.drain(
+        running: 2, maxConcurrent: 2, pending: [a], now: base)
+    check("常驻队列：满槽不启动", full.start.isEmpty && full.remaining.count == 1)
+    let resumeA = ResidentQueueCore.Entry(
+        name: "ra", enqueuedAt: base,
+        resumeAt: base.addingTimeInterval(20))
+    let resumeB = ResidentQueueCore.Entry(
+        name: "rb", enqueuedAt: base,
+        resumeAt: base.addingTimeInterval(10))
+    let selected = ResidentQueueCore.resumeSelection(
+        candidates: [resumeA, resumeB], running: 0, maxConcurrent: 1,
+        now: base.addingTimeInterval(30))
+    eq("常驻队列：恢复选最早到期", selected.map(\.name), ["rb"])
+    eq("常驻队列：下一次唤醒",
+       ResidentQueueCore.nextWake(candidates: [resumeA, resumeB], now: base),
+       base.addingTimeInterval(10))
+    if let data = ResidentQueueCore.encode([a, b]),
+       let decoded = ResidentQueueCore.decode(data) {
+        check("常驻队列：编解码往返", decoded == [a, b])
+    } else {
+        check("常驻队列：编解码往返", false)
+    }
+}
+testResidentQueueCore()
+
 testComposeEmailCore()
 
 testNowPlayingCore()

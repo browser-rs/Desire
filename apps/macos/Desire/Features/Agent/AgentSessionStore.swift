@@ -3562,16 +3562,12 @@ class AgentSessionStore: ObservableObject {
                 }
                 if let scope = turnToolScope, !scope.includes(head.function.name),
                    !effectiveMode.excludedTools.contains(head.function.name) {
-                    ti += 1
+                    // v0.9.15 ②-1：模型按 `<tools>` 索引点名了一个 schema 未随
+                    // 本请求发送的工具。恢复全量后**直接执行这次调用**——动作
+                    // 已经由模型决定，回一条“没加载”的假失败只会多耗一轮，
+                    // 还会让只读工具（如 trafficLog）的结果白丢。
                     turnToolScope?.noteUnloadedCall(head.function.name)
-                    messages.append(AgentMessage(
-                        role: .tool,
-                        content: ToolScopeCore.unloadedReceipt(head.function.name),
-                        toolCallId: head.id,
-                        toolName: head.function.name))
-                    Log.agent.info("tool scope: unloaded call \(head.function.name, privacy: .public) — full tool set restored")
-                    checkpointSave()
-                    continue
+                    Log.agent.info("tool scope: unloaded call \(head.function.name, privacy: .public) — full tool set restored, executing")
                 }
                 let tc = tcs[ti]
                 ti += 1
@@ -3754,10 +3750,23 @@ class AgentSessionStore: ObservableObject {
                 // **入会话之前**先脱敏：工具最容易把凭据带出来（cat 配置、curl -v 打印
                 // 请求头…），一旦进了对话就会被落盘、还会被发往模型服务。模型看不到，
                 // 也就无从复述。耗时与子代理用量都记在这条工具消息上。
-                messages.append(makeToolMessage(
+                var toolMessage = makeToolMessage(
                     result: result, callID: tc.id, toolName: tc.function.name,
                     durationMs: Date().timeIntervalSince(startedAt) * 1000,
-                    subUsage: subUsage))
+                    subUsage: subUsage)
+                if tc.function.name == "spawnSubagent", !result.hasPrefix("Error:") {
+                    // 子代理/crew 的报告同样是不可信来源（v0.9.15 ③-2）：
+                    // 后续回合的敏感动作要能说明“内容来自子代理”。
+                    let args = (try? JSONSerialization.jsonObject(
+                        with: Data(tc.function.arguments.utf8))) as? [String: Any]
+                    let crew = args?["tasks"] != nil
+                    toolMessage.provenance = "untrustedSubagent"
+                    TaintCore.register(
+                        &taintState, messageID: toolMessage.id,
+                        source: crew ? .crew : .subagent, tool: "spawnSubagent",
+                        fingerprint: "subagent|\(crew)|\(result.count)|\(result.prefix(80).hashValue)")
+                }
+                messages.append(toolMessage)
                 checkpointSave()
             }
             currentAction = nil

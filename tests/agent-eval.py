@@ -3718,8 +3718,9 @@ def case_correction_patch():
 
 
 def case_scoped_tools():
-    """E31 按任务精简工具定义（v0.8.76 批 5）：直通回合只发技能工具集；调用未加载的
-    工具被拦截且恢复全量；关掉开关后直通回合照旧全量。"""
+    """E31 按任务精简工具定义（v0.8.76 批 5；v0.9.15 改为立即执行）：
+    直通回合只发技能工具集；调用未加载的工具会恢复全量并立即执行（不再回
+    假失败）；关掉开关后直通回合照旧全量。"""
     body = ("## 流程\n1. 用 listDetectedMedia 找出页面上的视频。\n"
             "2. 用 downloadVideoList 建立下载清单；条数多时用 manageBatchDownloads 排队。\n"
             "3. 用 listBatchDownloads 核对结果，用 analyzeMedia 抽查。\n"
@@ -3739,13 +3740,14 @@ def case_scoped_tools():
         check("E31 直通回合：精简请求（工具 < 60、带 useTools、有 SCOPED 说明）",
               bool(first.get("scoped")) and first.get("tools", 999) < 60 and bool(first.get("has_useTools")))
         check("E31 直通回合：工具定义字符 ≤ 9 万", first.get("chars", 10 ** 9) <= 90_000)
-        check("E31 未加载的工具被拦截（回执 + 不执行）",
-              any("Error: tool 'listDownloads' is not loaded" in (m.get("content") or "") for m in msgs))
+        check("E31 未加载的工具恢复全量并立即执行（无假失败回执）",
+              any("EVAL-SCOPE-EXECUTED" in (m.get("content") or "") for m in msgs)
+              and not any("is not loaded" in (m.get("content") or "") for m in msgs))
         # 只看带工具定义的主请求：收尾的旁路调用（标题/记忆整理）tools=0，
         # 也会进 /requests，别拿它们当"恢复全量"的证据。
         full = [r for r in reqs if r.get("tools", 0) > 0 and not r.get("scoped")]
-        check("E31 拦截后本回合恢复全量", bool(full) and full[-1].get("tools", 0) > 250)
-        check("E31 回合正常结束", any("EVAL-SCOPE-FALLBACK" in (m.get("content") or "") for m in msgs))
+        check("E31 未加载调用后本回合恢复全量", bool(full) and full[-1].get("tools", 0) > 250)
+        check("E31 回合正常结束", any("EVAL-SCOPE-EXECUTED" in (m.get("content") or "") for m in msgs))
         bridge("POST", "/ai/scoped-tools", body={"enabled": False})
         new_agent_conversation()
         before = len(result_requests())

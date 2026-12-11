@@ -88,7 +88,11 @@ nonisolated enum TaintCore {
                         turn: Int? = nil,
                         window: Int = defaultWindowTurns) -> Record? {
         let now = turn ?? state.currentTurn
+        // **只认之前回合**（v0.9.15 190 实测）：同回合读页面再 executeJS 是
+        // 普通工作流，已由 InjectionGuardCore 的同回合扫描负责；跨回合污点
+        // 若把同回合也算进来，full access 下每个“读页面 → 执行”都会弹审批。
         let records = active(state, at: now, window: window)
+            .filter { $0.turn < now }
         guard !records.isEmpty else { return nil }
         let risky = risk == "dangerous" || risk == "outbound" || risk == "purchase"
             || sensitiveTools.contains(tool)

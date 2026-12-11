@@ -696,6 +696,9 @@ Features/Bookmarks/
   `bash tests/run-targeted.sh dpp-adapter-signing`。
 - **污点跨回合但不落盘（③-2）**：`TaintCore` 只记录 messageID/source/tool/
   turn/fingerprint，**不存页面正文**；3 回合衰减，新会话/显式清除才归零。
+  **只认之前回合**（`record.turn < now`）：同回合“读页面 → executeJS/click”
+  是普通工作流，交给 InjectionGuardCore 的同回合扫描；把同回合也算进来会让
+  full access 每个回合都弹审批（v0.9.15 190 实测卡死 MUSCLE）。
   只有 `sensitiveTools`（sendEmail/composeEmail/placeOrder/pageAction/
   fillLogin/runCommand/submitPayment/submitForm）在污点未衰减时追加一次确认；
   普通 click/fill/scroll **不要**加，避免审批疲劳。审批原因只能带来源/工具/

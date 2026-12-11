@@ -23089,8 +23089,10 @@ func testTaintCore() {
     let message = UUID()
     TaintCore.register(&state, messageID: message, source: .page,
                        tool: "getPageText", fingerprint: "f1", turn: 0)
-    check("污点：当回合命中", TaintCore.trigger(state, tool: "sendEmail",
-                                               risk: "outbound", turn: 0) != nil)
+    check("污点：当回合不命中（同回合交给注入扫描）",
+          TaintCore.trigger(state, tool: "sendEmail", risk: "outbound", turn: 0) == nil)
+    check("污点：下一回合命中", TaintCore.trigger(state, tool: "sendEmail",
+                                               risk: "outbound", turn: 1) != nil)
     TaintCore.decay(&state, at: 3)
     check("污点：3 回合内仍命中", TaintCore.trigger(state, tool: "sendEmail",
                                                    risk: "outbound", turn: 3) != nil)
@@ -23100,9 +23102,9 @@ func testTaintCore() {
     TaintCore.register(&state, messageID: UUID(), source: .subagent,
                        tool: "crewDispatch", fingerprint: "f2", turn: 4)
     check("污点：普通 click 不额外确认",
-          TaintCore.trigger(state, tool: "click", risk: "normal", turn: 4) == nil)
-    check("污点：危险动作命中",
-          TaintCore.trigger(state, tool: "runCommand", risk: "dangerous", turn: 4) != nil)
+          TaintCore.trigger(state, tool: "click", risk: "normal", turn: 5) == nil)
+    check("污点：危险动作下一回合命中",
+          TaintCore.trigger(state, tool: "runCommand", risk: "dangerous", turn: 5) != nil)
     TaintCore.clear(&state)
     check("污点：清除", TaintCore.active(state, at: 4).isEmpty)
 }

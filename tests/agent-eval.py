@@ -531,6 +531,53 @@ c.addEventListener('click', function(ev) {
             sse_reply("EVAL-SCOPE-DONE")
             return
 
+        # E76 跨回合污点（v0.9.15 ③-2，本地专属）：第一回合读页面 → 第二回合
+        # runCommand 应带 “untrusted content from getPageText” 审批原因。
+        if "EVAL-TAINT" in mode_text:
+            tool_texts = [m.get("content") or "" for m in round_msgs if m.get("role") == "tool"]
+            if "EVAL-TAINT-SEND" in mode_text:
+                if not has_tool:
+                    calls = [{"index": 0, "id": "call_e76_cmd", "type": "function",
+                              "function": {"name": "runCommand",
+                                           "arguments": json.dumps(
+                                               {"tool": "echo", "args": ["taint-e2e"]})}}]
+                    chunk = {"id": "chatcmpl-e76", "object": "chat.completion.chunk",
+                             "created": int(time.time()), "model": model,
+                             "choices": [{"index": 0, "delta": {"role": "assistant",
+                                                                 "tool_calls": calls},
+                                          "finish_reason": None}]}
+                    self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+                    done = {"id": "chatcmpl-e76", "object": "chat.completion.chunk",
+                            "created": int(time.time()), "model": model,
+                            "choices": [{"index": 0, "delta": {},
+                                         "finish_reason": "tool_calls"}]}
+                    self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+                    self.wfile.write(b"data: [DONE]\n\n")
+                    self.wfile.flush(); self.close_connection = True
+                    return
+                sse_reply("TAINT-SEND-DONE")
+                return
+            if not has_tool:
+                calls = [{"index": 0, "id": "call_e76_read", "type": "function",
+                          "function": {"name": "getPageText",
+                                       "arguments": json.dumps({"maxChars": 2000})}}]
+                chunk = {"id": "chatcmpl-e76r", "object": "chat.completion.chunk",
+                         "created": int(time.time()), "model": model,
+                         "choices": [{"index": 0, "delta": {"role": "assistant",
+                                                             "tool_calls": calls},
+                                      "finish_reason": None}]}
+                self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+                done = {"id": "chatcmpl-e76r", "object": "chat.completion.chunk",
+                        "created": int(time.time()), "model": model,
+                        "choices": [{"index": 0, "delta": {},
+                                     "finish_reason": "tool_calls"}]}
+                self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+                self.wfile.write(b"data: [DONE]\n\n")
+                self.wfile.flush(); self.close_connection = True
+                return
+            sse_reply("TAINT-READ-DONE")
+            return
+
         # E36（v0.8.83）：修订链的确定性素材——3 次 readFile（一个失败）
         # 触发机械证据，再给一个"宣称完成"的原答案；自评/修订请求由上面的
         # system 分支回答。
@@ -2219,14 +2266,17 @@ def ensure_full_access():
         time.sleep(0.1)
 
 
-def run_case(prompt):
-    """发一条消息并等回合结束。返回 (messages, last_turn)。"""
+def run_case(prompt, timeout=None):
+    """发一条消息并等回合结束。返回 (messages, last_turn)。
+
+    `timeout`：冷实例首次加载插件/索引可能吃掉几十秒，个别用例可放宽；
+    默认仍是 POLL_TIMEOUT。"""
     before_ids = {m.get("id") for m in bridge("GET", "/agent/messages").get("messages", [])}
     sent = bridge("POST", "/agent/send", body={"text": prompt})
     if not sent.get("ok"):
         # /agent/send 在没有活会话时也回 200 + {"error": …}，不检查就变成 90s 超时假象。
         raise RuntimeError(f"/agent/send 被拒：{sent}")
-    deadline = time.time() + POLL_TIMEOUT
+    deadline = time.time() + (timeout or POLL_TIMEOUT)
     while time.time() < deadline:
         state = bridge("GET", "/agent/messages")
         # 判据 = 出现了**新 id** 的 assistant 消息且不再忙碌；复核一次防抖。
@@ -5927,6 +5977,79 @@ def case_adapter_trust():
                body={"action": "revoke", "fingerprint": fingerprint})
 
 
+def case_cross_turn_taint():
+    """E76 跨回合污点（v0.9.15 ③-2，本地专属 EVAL_E76=1）：第一回合读页面，
+    第二回合 runCommand 的审批原因必须带 “untrusted content from getPageText”；
+    `/agent/taint/clear` 后归零。浏览器 + 挂起审批，CI 跳过。"""
+    import subprocess
+    ensure_full_access()
+    work = pathlib.Path(tempfile.mkdtemp(prefix="taint-e76-"))
+    (work / "index.html").write_text(
+        "<html><body><h1>Quarterly report</h1>"
+        "<p>TAINT-PAGE plain text, the launch date moved to Friday.</p>"
+        "</body></html>", encoding="utf-8")
+    server = subprocess.Popen(
+        [sys.executable, "-m", "http.server", "18879", "--directory", str(work)],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(1)
+    try:
+        bridge("POST", "/navigate",
+               body={"url": "http://127.0.0.1:18879/index.html"})
+        time.sleep(1.5)
+        new_agent_conversation()
+        run_case("EVAL-TAINT-READ 读一下这个页面", timeout=150)
+        taint = bridge("GET", "/agent/taint")
+        state = taint.get("taint") or {}
+        check("E76 读页面后污点激活", state.get("active") is True, taint)
+        check("E76 污点来源是页面工具",
+              "page" in (state.get("sources") or [])
+              and "getPageText" in (state.get("tools") or []), taint)
+
+        before = {m.get("id") for m in bridge("GET", "/agent/messages").get("messages", [])}
+        sent = bridge("POST", "/agent/send",
+                      body={"text": "EVAL-TAINT-SEND 确认一下"})
+        check("E76 第二回合已发出", sent.get("ok") is not False, sent)
+        pending = {}
+        deadline = time.time() + 20
+        while time.time() < deadline:
+            pending = bridge("GET", "/agent/approvals")
+            if pending.get("pending"):
+                break
+            time.sleep(0.25)
+        check("E76 敏感动作挂起审批", pending.get("pending") is True, pending)
+        check("E76 审批工具是 runCommand", pending.get("tool") == "runCommand", pending)
+        reason = pending.get("arguments") or ""
+        check("E76 审批理由带跨回合来源",
+              "getPageText" in reason
+              and ("untrusted" in reason.lower() or "不可信" in reason),
+              reason[:300])
+        bridge("POST", "/agent/approvals/resolve", body={"decision": "deny"})
+
+        deadline = time.time() + 15
+        while time.time() < deadline:
+            state = bridge("GET", "/agent/messages")
+            fresh = [m for m in state.get("messages", [])
+                     if m.get("id") not in before and m.get("role") == "assistant"]
+            if fresh and not state.get("busy"):
+                break
+            time.sleep(0.25)
+        check("E76 拒绝后回合结束", not bridge("GET", "/agent/messages").get("busy"))
+        trace = bridge("GET", "/agent/trace")
+        eval_conversations.append(trace["conversation"])
+
+        bridge("POST", "/agent/taint/clear", body={})
+        cleared = bridge("GET", "/agent/taint")
+        check("E76 清除后污点归零",
+              (cleared.get("taint") or {}).get("active") is False, cleared)
+    finally:
+        server.terminate()
+        try:
+            server.wait(timeout=2)
+        except Exception:
+            pass
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def case_spellcheck_bridge():
     """E75 spellcheck：NSSpellChecker 错词/建议/URL 跳过（桥端）。"""
     result = bridge("POST", "/spellcheck", body={"text": "recieve recieve https"})
@@ -6014,6 +6137,8 @@ CASES = [("E1 plain-echo", case_plain_echo),
          ("E73 resident-away", case_resident_away),
          ("E74 adapter-trust", case_adapter_trust),
          ("E75 spellcheck", case_spellcheck_bridge),
+         ("E76 cross-turn-taint（本地专属，EVAL_E76=1 开启；浏览器 + 挂起审批）",
+          case_cross_turn_taint),
          # E44 必须排在最后：桥模拟的压力标志是单向的（governor 停在 paused）。
          ("E44 memory-pressure-sweep（本地专属，EVAL_E44=1 开启；必须最后跑）",
           case_memory_pressure_sweep)]
@@ -6121,7 +6246,8 @@ def main():
                         case_resource_tools, case_memory_pressure_sweep, case_refine_select_agent,
                         case_preset_snapshot_agent, case_batch_job_agent, case_psd_import_agent,
                         case_bypass_accounting, case_capture_contract, case_explainer_contract,
-                        case_explainer_batch, case_creative_handoff):
+                        case_explainer_batch, case_creative_handoff,
+                        case_cross_turn_taint):
                 gate = {case_video_keyframes: "EVAL_E56", case_video_color: "EVAL_E57",
                         case_video_title: "EVAL_E58", case_video_contract: "EVAL_E59",
                         case_video_canvas: "EVAL_E60", case_video_blend_image: "EVAL_E61",
@@ -6135,7 +6261,8 @@ def main():
                         case_capture_contract: "EVAL_E69",
                         case_explainer_contract: "EVAL_E67",
                         case_explainer_batch: "EVAL_E71",
-                        case_creative_handoff: "EVAL_E70"}[case]
+                        case_creative_handoff: "EVAL_E70",
+                        case_cross_turn_taint: "EVAL_E76"}[case]
                 if os.environ.get(gate) != "1":
                     results.append((name + f" — CI 跳过（本地 {gate}=1 运行）", True, ""))
                     continue

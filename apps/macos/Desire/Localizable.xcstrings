@@ -144901,6 +144901,72 @@
           }
         }
       }
+    },
+    "Make Searchable Copy…":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Make Searchable Copy…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"生成可搜索副本…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"產生可搜尋副本…"
+          }
+        }
+      }
+    },
+    "Running OCR…":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Running OCR…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"正在 OCR…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"正在 OCR…"
+          }
+        }
+      }
+    },
+    "Searchable copy → %@ (%lld pages)":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Searchable copy → %@ (%lld pages)"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"可搜索副本 → %@（%lld 页）"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"可搜尋副本 → %@（%lld 頁）"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

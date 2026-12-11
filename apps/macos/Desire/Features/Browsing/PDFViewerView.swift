@@ -299,6 +299,9 @@ struct PDFViewerView: View {
                     Button(String(localized: "Export Flattened Copy…")) {
                         exportFlattened(model)
                     }
+                    Button(String(localized: "Make Searchable Copy…")) {
+                        exportSearchable(model)
+                    }
                 } label: {
                     Image(systemName: "square.on.square")
                 }
@@ -787,6 +790,28 @@ struct PDFViewerView: View {
             model.statusNote = String(localized: "Flattened copy → \(dest.lastPathComponent)")
         } else {
             model.statusNote = String(localized: "Could not export a flattened copy")
+        }
+    }
+
+    private func exportSearchable(_ model: PDFWorkbenchModel) {
+        guard let source = PDFWorkbenchRegistry.shared.fileURL else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.pdf]
+        panel.nameFieldStringValue = "\(model.suggestedName)-searchable.pdf"
+        guard panel.runModal() == .OK, let dest = panel.url else { return }
+        model.statusNote = String(localized: "Running OCR…")
+        Task { @MainActor in
+            let outcome = await Task.detached {
+                Result { try SearchablePDFWriter.makeSearchable(
+                    from: source, to: dest) }
+            }.value
+            switch outcome {
+            case .success(let result):
+                model.statusNote = String(localized:
+                    "Searchable copy → \(dest.lastPathComponent) (\(result.pages) pages)")
+            case .failure(let error):
+                model.statusNote = error.localizedDescription
+            }
         }
     }
 

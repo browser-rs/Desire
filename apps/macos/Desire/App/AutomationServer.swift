@@ -612,6 +612,7 @@ final class AutomationServer {
         ep("GET", "/pdf/annotations", "List annotations of the PDF open in the workbench (page/type/contents/color/bounds)", example: "…/pdf/annotations")
         ep("POST", "/pdf/annotations", "Add ink or update an annotation color/contents in the open PDF (action=addInk|update)", params: ["action:string", "page?:int", "points?:[[x,y]]", "index?:int", "color?:hex", "contents?:string"], example: #"-d '{"action":"update","index":0,"contents":"check"}'"#)
         ep("POST", "/pdf/flatten", "Export a rasterized flattened copy of the open PDF (annotations baked; text no longer searchable; forms/signatures not flattened). output must differ; confirm:true required", params: ["output:string", "confirm:bool"], example: #"-d '{"output":"/tmp/a-flattened.pdf","confirm":true}'"#)
+        ep("POST", "/pdf/ocr-searchable", "OCR a scanned PDF into a new searchable copy (invisible text layer; encrypted/locked/signed refused; never overwrites)", params: ["path:string", "output:string"], example: #"-d '{"path":"/tmp/scan.pdf","output":"/tmp/scan-searchable.pdf"}'"#)
         ep("POST", "/pdf/form/bulk", "Bulk-fill AcroForm fields from values/json/csv (atomic by default; skipErrors opt-in; no flatten/signature)", params: ["values?:object", "json?:string", "csv?:string", "skipErrors?:bool", "save?:bool"], example: #"-d '{"values":{"name":"Ada","agree":"on"},"save":false}'"#)
         ep("POST", "/pdf/form/flatten", "Export a rasterized copy with form values baked in and widgets removed; encrypted/locked/signed PDFs refused", params: ["output:string", "confirm:bool"], example: #"-d '{"output":"/tmp/a-form-flattened.pdf","confirm":true}'"#)
         ep("POST", "/markdown/save", "Save a Markdown file through the Markdown workspace writer (atomic UTF-8, previous contents kept as <name>.md.bak) — same path as the editor's Save button", params: ["path:string", "content:string"], example: #"-d '{"path":"/tmp/note.md","content":"hi"}'"#)
@@ -3926,6 +3927,8 @@ case ("GET", "/state"):
                 return try Self.json(Self.pdfAnnotationEdit(body))
             case ("POST", "/pdf/flatten"):
                 return try Self.json(Self.pdfFlatten(body))
+            case ("POST", "/pdf/ocr-searchable"):
+                return try Self.json(Self.pdfOCRSearchable(body))
             case ("POST", "/markdown/save"):
                 return try Self.json(Self.markdownSaveEndpoint(body))
             case ("POST", "/markdown/outline"):

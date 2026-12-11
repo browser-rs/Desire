@@ -116,6 +116,24 @@ extension AutomationServer {
                 "note": "Rasterized copy; text is no longer searchable. Forms/signatures are not flattened."]
     }
 
+    /// `POST /pdf/ocr-searchable`：扫描件 OCR → 带不可见文本层的新副本。
+    static func pdfOCRSearchable(_ body: [String: Any]) -> [String: Any] {
+        guard let path = Self.string(body, "path"), !path.isEmpty,
+              let output = Self.string(body, "output"), !output.isEmpty else {
+            return ["ok": false, "error": "path and output are required"]
+        }
+        let source = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+        let target = URL(fileURLWithPath: (output as NSString).expandingTildeInPath)
+        do {
+            let result = try SearchablePDFWriter.makeSearchable(
+                from: source, to: target)
+            return ["ok": true, "pages": result.pages,
+                    "textBlocks": result.textBlocks, "output": result.output.path]
+        } catch {
+            return ["ok": false, "error": error.localizedDescription]
+        }
+    }
+
     private static func hex(_ color: NSColor?) -> String {
         guard let color = color?.usingColorSpace(.sRGB) else { return "" }
         return String(format: "#%02X%02X%02X",

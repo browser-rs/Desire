@@ -120,7 +120,8 @@ enum PSDWriter {
                 blendKey: layer.blend.rawValue,
                 clipping: layer.isClipped ? 1 : 0,
                 mask: nil,
-                adjustment: adjustment)))
+                adjustment: adjustment,
+                linkedPath: linkedPath(for: layer))))
             return
         }
         guard let image = document.renderedLayerForPSD(layer),
@@ -142,7 +143,15 @@ enum PSDWriter {
             visible: layer.isVisible,
             blendKey: layer.blend.rawValue,
             clipping: layer.isClipped ? 1 : 0,
-            mask: maskBytes)))
+            mask: maskBytes,
+            linkedPath: linkedPath(for: layer))))
+    }
+
+    /// SoLd 写回默认关（实验；Photoshop 兼容未验）。
+    private static func linkedPath(for layer: ImageEditorLayer) -> String? {
+        guard AppPrefs.defaults.object(forKey: "imagepro.psdLinkedMetadata") as? Bool == true
+        else { return nil }
+        return layer.source?.linkedPath
     }
 
     private static func prefixed(_ group: String?, _ name: String) -> String {

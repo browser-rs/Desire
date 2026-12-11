@@ -22,6 +22,8 @@ nonisolated enum PSDWriterCore {
         var mask: [UInt8]? = nil
         /// 调整层参数（v0.9.16 ⑥-1）：有值时 rgba 必须为空、channel 数 0。
         var adjustment: PSDAdjustmentCore.Adjustment? = nil
+        /// 链接智能对象路径（v0.9.17 ⑥-1）：非 nil 时写 SoLd（实验，默认关）。
+        var linkedPath: String? = nil
     }
 
     struct Group {
@@ -197,6 +199,15 @@ nonisolated enum PSDWriterCore {
             extra.append(contentsOf: Array(encoded.key.utf8.prefix(4)))
             appendU32(UInt32(encoded.data.count), to: &extra)
             extra.append(encoded.data)
+        }
+        if let linkedPath = layer.linkedPath {
+            var payload = PSDLinkedObjectCore.payload(
+                path: linkedPath, name: layer.name)
+            while payload.count % 4 != 0 { payload.append(0) }
+            extra.append(contentsOf: [0x38, 0x42, 0x49, 0x4d])   // 8BIM
+            extra.append(contentsOf: Array("SoLd".utf8))
+            appendU32(UInt32(payload.count), to: &extra)
+            extra.append(payload)
         }
         while extra.count % 4 != 0 { extra.append(0) }
         appendU32(UInt32(extra.count), to: &out)

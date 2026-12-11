@@ -96,6 +96,7 @@ SOURCES=(
   apps/macos/Desire/Features/ImagePro/ImageMaskRefinement.swift
   apps/macos/Desire/Features/ImagePro/PSDLayerParser.swift
   apps/macos/Desire/Features/ImagePro/PSDWriterCore.swift
+  apps/macos/Desire/Features/ImagePro/PSDLinkedObjectCore.swift
   apps/macos/Desire/Features/ImagePro/PSDAdjustmentCore.swift
   apps/macos/Desire/Features/ImagePro/ImageEditorProject.swift
   apps/macos/Desire/Features/ImagePro/ImageBrushSettings.swift

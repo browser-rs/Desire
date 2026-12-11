@@ -22560,10 +22560,14 @@ func testPSDWriterCore() {
     let adjustmentLayer = PSDWriterCore.Layer(
         name: "Curves", width: 2, height: 2, rgba: [],
         adjustment: curves)
+    let linkedLayer = PSDWriterCore.Layer(
+        name: "Linked", width: 2, height: 2, rgba: rgba,
+        linkedPath: "/tmp/linked.png")
     let doc = PSDWriterCore.Document(
         width: 2, height: 2, compositeRGBA: rgba,
         entries: [.groupStart(PSDWriterCore.Group(name: "Group A", visible: false)),
-                  .layer(layer), .layer(adjustmentLayer), .groupEnd])
+                  .layer(layer), .layer(adjustmentLayer), .layer(linkedLayer),
+                  .groupEnd])
     let url = FileManager.default.temporaryDirectory
         .appendingPathComponent("psd-writer-\(UUID().uuidString).psd")
     defer { try? FileManager.default.removeItem(at: url) }
@@ -22584,7 +22588,7 @@ func testPSDWriterCore() {
         return
     }
     check("PSD 写出：画布尺寸", parsed.width == 2 && parsed.height == 2)
-    check("PSD 写出：组记录", parsed.layers.count == 4
+    check("PSD 写出：组记录", parsed.layers.count == 5
           && parsed.layers.first?.isGroupStart == true
           && parsed.layers.first?.name == "Group A"
           && parsed.layers.first?.visible == false
@@ -22603,6 +22607,11 @@ func testPSDWriterCore() {
           && adjustmentRow?.adjustment?.kind == .curves)
     check("PSD 调整层：曲线点往返",
           adjustmentRow?.adjustment?.curve?.count == 2)
+    let linkedRow = parsed.layers.first { $0.name == "Linked" }
+    check("PSD 链接层：SoLd 往返",
+          linkedRow?.smartObject?.isLinked == true
+          && linkedRow?.smartObject?.fileName == "linked.png"
+          && linkedRow?.smartObject?.path == "/tmp/linked.png")
     check("PSD 混合：大小写 key 回读",
           PSDLayerParser.blend(for: "sLit").rawValue == "softLight"
           && PSDLayerParser.blend(for: "hLit").rawValue == "hardLight"

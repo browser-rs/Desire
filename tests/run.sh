@@ -73,6 +73,7 @@ SOURCES=(
   apps/macos/Desire/Features/Downloads/ResourceGovernor.swift
   apps/macos/Desire/Features/Downloads/DownloadResidencyCore.swift
   apps/macos/Desire/Features/Downloads/DownloadBoundaryCore.swift
+  apps/macos/Desire/Features/Downloads/DownloadRiskCore.swift
   apps/macos/Desire/Features/Agent/AnswerDiff.swift
   apps/macos/Desire/Features/Agent/AgentToolCatalog.swift
   apps/macos/Desire/Features/Agent/ToolChainCore.swift

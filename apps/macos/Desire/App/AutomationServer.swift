@@ -461,6 +461,7 @@ final class AutomationServer {
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
         ep("GET", "/downloads", "Rows: id/file/state/paused/bytes/total/private", example: "…/downloads")
+        ep("POST", "/downloads/inspect", "Inspect a downloaded file locally: size/SHA-256, codesign, notarization, quarantine and zip members; never uploads or opens it", params: ["path:string"], example: #"-d '{"path":"/tmp/installer.dmg"}'"#)
         ep("GET", "/downloads/history", "Per-site download history derived from persisted batches (success/failure, bytes, average speed, engines)", example: "…/downloads/history")
         ep("POST", "/downloads/remove", "Remove a row from the list (file on disk untouched)", params: ["id:uuid"], example: #"-d '{"id":"…"}'"#)
         ep("POST", "/downloads/limit", "Set a per-download speed limit in bytes/s (0 = unlimited; applies live to engine downloads)", params: ["id:uuid", "bytesPerSecond:int"], example: #"-d '{"id":"…","bytesPerSecond":100000}'"#)
@@ -4976,6 +4977,38 @@ case ("GET", "/state"):
                 return try Self.json(["servers": servers, "tools": store.toolDefs.map(\.function.name), "prompts": store.allPrompts().count, "resources": store.allResources().count])
             case ("GET", "/downloads"):
                 return try Self.json(Self.downloads())
+            case ("POST", "/downloads/inspect"):
+                guard let path = Self.string(body, "path"), !path.isEmpty else {
+                    return try Self.json(["ok": false, "error": "path required"])
+                }
+                do {
+                    let inspection = try DownloadInspector.inspect(path: path)
+                    let signature = inspection.signature
+                    return try Self.json([
+                        "ok": true,
+                        "path": inspection.path,
+                        "fileName": inspection.fileName,
+                        "size": inspection.size,
+                        "sha256": inspection.sha256,
+                        "quarantine": inspection.quarantine ?? NSNull(),
+                        "level": inspection.verdict.level.rawValue,
+                        "reasons": inspection.verdict.reasons,
+                        "flags": inspection.verdict.flags,
+                        "signature": [
+                            "checked": signature.checked,
+                            "signed": signature.signed,
+                            "adHoc": signature.adHoc,
+                            "notarized": signature.notarized,
+                            "authority": signature.authority ?? NSNull(),
+                            "identifier": signature.identifier ?? NSNull(),
+                        ] as [String: Any],
+                        "archiveEntries": Array(inspection.archiveEntries.prefix(20)),
+                        "archiveEntryCount": inspection.archiveEntries.count,
+                    ])
+                } catch {
+                    return try Self.json(["ok": false,
+                                          "error": error.localizedDescription])
+                }
             case ("GET", "/downloads/history"):
                 return try Self.json(Self.downloadHistoryReport())
             case ("GET", "/downloads/rules"):

@@ -23553,6 +23553,46 @@ func testDownloadBoundaryCore() {
           && DownloadBoundaryCore.canUseBackgroundSession(proxyActive: false))
 }
 
+func testDownloadRiskCore() {
+    check("下载风险：dmg 是危险类型", DownloadRiskCore.isDangerousExtension("a.dmg"))
+    check("下载风险：pdf 不是危险类型", !DownloadRiskCore.isDangerousExtension("a.pdf"))
+    check("下载风险：伪装双扩展名", DownloadRiskCore.looksDisguised("invoice.pdf.app"))
+    check("下载风险：正常 pdf 不伪装", !DownloadRiskCore.looksDisguised("invoice.pdf"))
+    check("下载风险：压缩包危险成员",
+          DownloadRiskCore.dangerousEntries(["a.txt", "installer.app", "run.sh"]).count == 2)
+
+    let unsigned = DownloadRiskCore.Signature(checked: true, signed: false,
+                                              adHoc: false, notarized: false)
+    let adhoc = DownloadRiskCore.Signature(checked: true, signed: false,
+                                           adHoc: true, notarized: false)
+    let trusted = DownloadRiskCore.Signature(checked: true, signed: true,
+                                             adHoc: false, notarized: true)
+    let unchecked = DownloadRiskCore.Signature(checked: false)
+    check("下载风险：脚本无签名 → high",
+          DownloadRiskCore.classify(fileName: "run.sh", signature: unsigned,
+                                    quarantine: nil, archiveEntries: []).level == .high)
+    check("下载风险：脚本 adhoc → high",
+          DownloadRiskCore.classify(fileName: "run.sh", signature: adhoc,
+                                    quarantine: "q", archiveEntries: []).level == .high)
+    check("下载风险：脚本已签名公证 → medium",
+          DownloadRiskCore.classify(fileName: "setup.pkg", signature: trusted,
+                                    quarantine: "q", archiveEntries: []).level == .medium)
+    check("下载风险：普通文本无签名 → low",
+          DownloadRiskCore.classify(fileName: "notes.txt", signature: unsigned,
+                                    quarantine: "q", archiveEntries: []).level == .low)
+    check("下载风险：zip 含 app 无签名 → high",
+          DownloadRiskCore.classify(fileName: "bundle.zip", signature: unsigned,
+                                    quarantine: nil,
+                                    archiveEntries: ["installer.app"]).level == .high)
+    check("下载风险：工具缺失 → unknown",
+          DownloadRiskCore.classify(fileName: "run.sh", signature: unchecked,
+                                    quarantine: nil, archiveEntries: []).level == .unknown)
+    check("下载风险：伪装文件 → high",
+          DownloadRiskCore.classify(fileName: "invoice.pdf.app", signature: trusted,
+                                    quarantine: "q", archiveEntries: []).level == .high)
+}
+testDownloadRiskCore()
+
 func testMulticamDriftCore() {
     let rate = 50.0
     var ref: [Float] = []

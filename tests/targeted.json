@@ -1663,6 +1663,17 @@
           ]
         }
       ]
+    },
+    "download-safety": {
+      "what": "下载文件本地检查（SHA-256/codesign/spctl/quarantine/zip 成员/风险分级）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/download-safety-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

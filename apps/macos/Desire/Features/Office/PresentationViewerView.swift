@@ -232,32 +232,23 @@ struct PresentationViewerView: View {
     }
 
     private func exportPPTX() {
-        guard let document else { return }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = fileURL.deletingPathExtension().lastPathComponent + ".pptx"
         if let type = UTType(filenameExtension: "pptx") { panel.allowedContentTypes = [type] }
         guard panel.runModal() == .OK, let dest = panel.url else { return }
-        var deck = PresentationDeck.from(slides: document.slides, title: document.title)
-        // v0.9.15 ⑦-2：保留原 slide 图片（此前再导出会丢）。
-        for index in deck.slides.indices where index < document.slides.count {
-            guard let image = document.slides[index].images.first,
-                  let data = PresentationReader.mediaData(url: fileURL,
-                                                          path: image.mediaPath) else { continue }
-            deck.slides[index].imageData = data
-            let lower = image.mediaPath.lowercased()
-            deck.slides[index].imageExtension =
-                lower.hasSuffix(".jpeg") || lower.hasSuffix(".jpg") ? "jpeg" : "png"
-            if let size = NSImage(data: data)?.size {
-                deck.slides[index].imageWidth = Int(size.width)
-                deck.slides[index].imageHeight = Int(size.height)
-            }
-        }
+        // v0.9.15 ⑦-2：查看器不持有可编辑的 deck；原样复制才能保留未编辑
+        // slide 的图片、关系、主题与版式（此前重建 deck 会丢图和布局）。
         exporting = true
-        Task { @MainActor in
-            let ok = await Task.detached { PresentationWriter.write(deck, to: dest) }.value
+        do {
+            if FileManager.default.fileExists(atPath: dest.path) {
+                try FileManager.default.removeItem(at: dest)
+            }
+            try FileManager.default.copyItem(at: fileURL, to: dest)
             exporting = false
-            flash(ok ? String(localized: "Exported → \(dest.lastPathComponent)")
-                     : String(localized: "PPTX export failed"))
+            flash(String(localized: "Exported → \(dest.lastPathComponent)"))
+        } catch {
+            exporting = false
+            flash(String(localized: "PPTX export failed"))
         }
     }
 

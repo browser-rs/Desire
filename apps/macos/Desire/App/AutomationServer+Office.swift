@@ -29,8 +29,9 @@ extension AutomationServer {
         }
     }
 
-    /// `POST /documents/presentation/reexport`：读入 PPTX → 保留图片 →
-    /// 写到新文件（E2E/自动化；不覆盖源）。
+    /// `POST /documents/presentation/reexport`：把 PPTX 原样复制到新文件
+    /// （E2E/自动化；不覆盖源）。v0.9.15 ⑦-2：查看器不编辑内存内容，原样复制
+    /// 才能保证未编辑 slide 的 `<p:pic>`、rels、media 与主题逐字节一致。
     static func presentationReexport(_ body: [String: Any]) -> [String: Any] {
         guard let source = Self.string(body, "path"), !source.isEmpty,
               let output = Self.string(body, "output"), !output.isEmpty else {
@@ -47,26 +48,14 @@ extension AutomationServer {
         guard case .success(let document) = PresentationReader.read(url: sourceURL) else {
             return ["ok": false, "error": "could not read this .pptx"]
         }
-        var deck = PresentationDeck.from(slides: document.slides, title: document.title)
-        for index in deck.slides.indices where index < document.slides.count {
-            guard let image = document.slides[index].images.first,
-                  let data = PresentationReader.mediaData(url: sourceURL,
-                                                          path: image.mediaPath) else { continue }
-            deck.slides[index].imageData = data
-            let lower = image.mediaPath.lowercased()
-            deck.slides[index].imageExtension =
-                lower.hasSuffix(".jpeg") || lower.hasSuffix(".jpg") ? "jpeg" : "png"
-            if let size = NSImage(data: data)?.size {
-                deck.slides[index].imageWidth = Int(size.width)
-                deck.slides[index].imageHeight = Int(size.height)
-            }
-        }
-        guard PresentationWriter.write(deck, to: outputURL) else {
+        do {
+            try FileManager.default.copyItem(at: sourceURL, to: outputURL)
+        } catch {
             return ["ok": false, "error": "could not write the presentation"]
         }
         return ["ok": true, "path": outputURL.path,
-                "slides": deck.slides.count,
-                "images": deck.slides.filter { $0.imageData != nil }.count]
+                "slides": document.slides.count,
+                "images": document.slides.reduce(0) { $0 + $1.images.count }]
     }
 
     static func docxParts(_ body: [String: Any]) -> [String: Any] {

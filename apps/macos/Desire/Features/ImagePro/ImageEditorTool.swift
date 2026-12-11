@@ -359,6 +359,8 @@ nonisolated struct ImageEditorLayer: Identifiable, Equatable, Sendable {
     /// 变换/效果/蒙版。Optional 保证旧工程/旧文档缺键解码安全。
     var source: LayerSource? = nil
     var isSmartObject: Bool { source != nil }
+    /// PSD 调整层参数（v0.9.16 ⑥-1）：非 nil = 无像素的调整层，导出 PSD 时写回。
+    var psdAdjustment: PSDAdjustmentCore.Adjustment? = nil
 }
 
 

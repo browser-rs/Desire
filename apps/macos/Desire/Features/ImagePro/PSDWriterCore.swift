@@ -20,6 +20,8 @@ nonisolated enum PSDWriterCore {
         var clipping: UInt8 = 0
         /// 图层蒙版灰度（0=隐藏/255=显示），画布尺寸；nil = 无蒙版。
         var mask: [UInt8]? = nil
+        /// 调整层参数（v0.9.16 ⑥-1）：有值时 rgba 必须为空、channel 数 0。
+        var adjustment: PSDAdjustmentCore.Adjustment? = nil
     }
 
     struct Group {
@@ -73,8 +75,11 @@ nonisolated enum PSDWriterCore {
         for entry in doc.entries {
             guard case .layer(let layer) = entry else { continue }
             guard layer.width > 0, layer.height > 0,
-                  layer.width <= maxSide, layer.height <= maxSide,
-                  layer.rgba.count == layer.width * layer.height * 4 else {
+                  layer.width <= maxSide, layer.height <= maxSide else {
+                throw WriteError.invalidLayer
+            }
+            if layer.adjustment == nil,
+               layer.rgba.count != layer.width * layer.height * 4 {
                 throw WriteError.invalidLayer
             }
             if let mask = layer.mask, mask.count != layer.width * layer.height {
@@ -151,7 +156,12 @@ nonisolated enum PSDWriterCore {
         appendI32(0, to: &out)
         appendI32(Int32(canvasHeight), to: &out)
         appendI32(Int32(canvasWidth), to: &out)
-        let channelIDs = layer.mask == nil ? [-1, 0, 1, 2] : [-2, -1, 0, 1, 2]
+        let channelIDs: [Int]
+        if layer.adjustment != nil {
+            channelIDs = []
+        } else {
+            channelIDs = layer.mask == nil ? [-1, 0, 1, 2] : [-2, -1, 0, 1, 2]
+        }
         appendU16(UInt16(channelIDs.count), to: &out)
         let channelLength = UInt32(2 + layer.width * layer.height)
         for id in channelIDs {
@@ -180,6 +190,14 @@ nonisolated enum PSDWriterCore {
         }
         appendU32(0, to: &extra)               // blending ranges
         appendName(layer.name, to: &extra)
+        while extra.count % 4 != 0 { extra.append(0) }
+        if let adjustment = layer.adjustment,
+           let encoded = PSDAdjustmentCore.encodedKeyValue(adjustment) {
+            extra.append(contentsOf: [0x38, 0x42, 0x49, 0x4d])   // 8BIM
+            extra.append(contentsOf: Array(encoded.key.utf8.prefix(4)))
+            appendU32(UInt32(encoded.data.count), to: &extra)
+            extra.append(encoded.data)
+        }
         while extra.count % 4 != 0 { extra.append(0) }
         appendU32(UInt32(extra.count), to: &out)
         out.append(extra)
@@ -220,6 +238,7 @@ nonisolated enum PSDWriterCore {
     }
 
     private static func appendLayerChannels(_ layer: Layer, to out: inout Data) {
+        guard layer.adjustment == nil else { return }
         let count = layer.width * layer.height
         var planes = [[UInt8]](repeating: [UInt8](repeating: 0, count: count), count: 4)
         for index in 0..<count {

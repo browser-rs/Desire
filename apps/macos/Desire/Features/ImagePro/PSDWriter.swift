@@ -46,11 +46,6 @@ enum PSDWriter {
         var index = 0
         while index < all.count {
             let layer = all[index]
-            if layer.isAdjustment {
-                skipped += 1
-                index += 1
-                continue
-            }
             if let groupID = layer.groupID, let group = document.groups[groupID],
                !processedGroups.contains(groupID), !flattenedGroupIDs.contains(groupID) {
                 let memberIndices = all.indices.filter { all[$0].groupID == groupID }
@@ -110,6 +105,24 @@ enum PSDWriter {
                                     namePrefix: String?,
                                     entries: inout [PSDWriterCore.Entry],
                                     skipped: inout Int) {
+        if layer.isAdjustment, layer.psdAdjustment == nil {
+            skipped += 1
+            return
+        }
+        if let adjustment = layer.psdAdjustment {
+            let width = max(1, Int(document.canvasSize.width))
+            let height = max(1, Int(document.canvasSize.height))
+            entries.append(.layer(PSDWriterCore.Layer(
+                name: prefixed(namePrefix, layer.name),
+                width: width, height: height, rgba: [],
+                opacity: UInt8((max(0, min(1, layer.opacity)) * 255).rounded()),
+                visible: layer.isVisible,
+                blendKey: layer.blend.rawValue,
+                clipping: layer.isClipped ? 1 : 0,
+                mask: nil,
+                adjustment: adjustment)))
+            return
+        }
         guard let image = document.renderedLayerForPSD(layer),
               let bytes = rgbaBytes(from: image) else {
             skipped += 1

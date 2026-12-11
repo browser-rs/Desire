@@ -22288,10 +22288,17 @@ func testPSDWriterCore() {
                                     rgba: rgba, opacity: 200, visible: false,
                                     blendKey: "multiply", clipping: 1,
                                     mask: [255, 0, 255, 0])
+    let curves = PSDAdjustmentCore.Adjustment.curves([
+        .init(input: 0, output: 8),
+        .init(input: 255, output: 247),
+    ])
+    let adjustmentLayer = PSDWriterCore.Layer(
+        name: "Curves", width: 2, height: 2, rgba: [],
+        adjustment: curves)
     let doc = PSDWriterCore.Document(
         width: 2, height: 2, compositeRGBA: rgba,
         entries: [.groupStart(PSDWriterCore.Group(name: "Group A", visible: false)),
-                  .layer(layer), .groupEnd])
+                  .layer(layer), .layer(adjustmentLayer), .groupEnd])
     let url = FileManager.default.temporaryDirectory
         .appendingPathComponent("psd-writer-\(UUID().uuidString).psd")
     defer { try? FileManager.default.removeItem(at: url) }
@@ -22312,7 +22319,7 @@ func testPSDWriterCore() {
         return
     }
     check("PSD 写出：画布尺寸", parsed.width == 2 && parsed.height == 2)
-    check("PSD 写出：组记录", parsed.layers.count == 3
+    check("PSD 写出：组记录", parsed.layers.count == 4
           && parsed.layers.first?.isGroupStart == true
           && parsed.layers.first?.name == "Group A"
           && parsed.layers.first?.visible == false
@@ -22325,6 +22332,12 @@ func testPSDWriterCore() {
     check("PSD 写出：混合 key",
           layerRow?.blendKey.trimmingCharacters(in: .whitespaces) == "mul")
     check("PSD 写出：clipping 往返", layerRow?.clipping == 1)
+    let adjustmentRow = parsed.layers.first { $0.name == "Curves" }
+    check("PSD 调整层：无像素但有参数",
+          adjustmentRow != nil && adjustmentRow?.bitmap == nil
+          && adjustmentRow?.adjustment?.kind == .curves)
+    check("PSD 调整层：曲线点往返",
+          adjustmentRow?.adjustment?.curve?.count == 2)
     check("PSD 混合：大小写 key 回读",
           PSDLayerParser.blend(for: "sLit").rawValue == "softLight"
           && PSDLayerParser.blend(for: "hLit").rawValue == "hardLight"

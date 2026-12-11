@@ -589,6 +589,7 @@ final class ImageEditorDocument: ObservableObject {
             layer.textSpec = record.textSpec
             layer.shapeSpec = record.shapeSpec
             layer.source = record.source
+            layer.psdAdjustment = record.psdAdjustment
             layer.adjust = record.adjust
             layer.filter = record.filter.flatMap { raw in
                 ImageFilterPreset.allCases.first { $0.rawValue == raw } }
@@ -821,6 +822,18 @@ final class ImageEditorDocument: ObservableObject {
                 groups[gid] = LayerGroup(id: gid,
                                          name: item.name.isEmpty ? "Group" : item.name)
                 stack.append(gid)
+                continue
+            }
+            if item.bitmap == nil, let adjustment = item.adjustment {
+                var layer = ImageEditorLayer(
+                    id: UUID(), name: item.name.isEmpty ? "Adjustment" : item.name)
+                layer.isAdjustment = true
+                layer.psdAdjustment = adjustment
+                layer.opacity = item.opacity
+                layer.blend = PSDLayerParser.blend(for: item.blendKey)
+                layer.isVisible = item.visible
+                layer.groupID = stack.last
+                layers.append(layer)
                 continue
             }
             guard let bitmap = item.bitmap else { continue }

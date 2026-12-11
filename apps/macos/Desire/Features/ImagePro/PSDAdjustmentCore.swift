@@ -6,7 +6,7 @@ import Foundation
 /// 结构，读取端只认自己写的版本。Photoshop 兼容以真机往返为最终验收，
 /// 解析失败时调用方保持拍平，不阻断导出。
 nonisolated enum PSDAdjustmentCore {
-    enum Kind: String, CaseIterable, Sendable {
+    enum Kind: String, CaseIterable, Codable, Sendable {
         case curves
         case levels
         case hueSaturation
@@ -32,13 +32,13 @@ nonisolated enum PSDAdjustmentCore {
         }
     }
 
-    struct CurvePoint: Equatable, Sendable {
+    struct CurvePoint: Codable, Equatable, Sendable {
         /// 0–255。
         var input: Int
         var output: Int
     }
 
-    struct Levels: Equatable, Sendable {
+    struct Levels: Codable, Equatable, Sendable {
         var inputBlack: Int = 0
         var inputWhite: Int = 255
         /// 1.0 = 100（PSD 存 100 表示 1.0）。
@@ -47,19 +47,19 @@ nonisolated enum PSDAdjustmentCore {
         var outputWhite: Int = 255
     }
 
-    struct HueSaturation: Equatable, Sendable {
+    struct HueSaturation: Codable, Equatable, Sendable {
         var hue: Int = 0          // -180...180
         var saturation: Int = 0   // -100...100
         var lightness: Int = 0    // -100...100
         var colorize: Bool = false
     }
 
-    struct BrightnessContrast: Equatable, Sendable {
+    struct BrightnessContrast: Codable, Equatable, Sendable {
         var brightness: Int = 0   // -100...100
         var contrast: Int = 0     // -100...100
     }
 
-    struct Adjustment: Equatable, Sendable {
+    struct Adjustment: Codable, Equatable, Sendable {
         var kind: Kind
         var curve: [CurvePoint]?
         var levels: Levels?

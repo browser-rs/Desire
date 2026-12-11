@@ -24,6 +24,7 @@ nonisolated enum PSDLayerParser {
         var groupOpen = false
         /// v0.9.15 ⑥-1：SoLd/SoLE 的最小元数据（不保证路径完整）。
         var smartObject: PSDLinkCore.SmartObject? = nil
+        var adjustment: PSDAdjustmentCore.Adjustment? = nil
     }
 
     struct Result {
@@ -86,6 +87,7 @@ nonisolated enum PSDLayerParser {
         var groupOpen = false
         var pixels: [Int: [UInt8]] = [:]
         var smartObject: PSDLinkCore.SmartObject? = nil
+        var adjustment: PSDAdjustmentCore.Adjustment? = nil
     }
 
     private static func parseLayerInfo(_ bytes: [UInt8], depth: Int,
@@ -182,6 +184,11 @@ nonisolated enum PSDLayerParser {
                     if let payload = r.take(Int(length)) {
                         record.smartObject = PSDLinkCore.parse(descriptor: Data(payload))
                     }
+                } else if PSDAdjustmentCore.Kind.fromKey(key) != nil {
+                    if let payload = r.take(Int(length)) {
+                        record.adjustment = PSDAdjustmentCore.decode(
+                            key: key, data: Data(payload))
+                    }
                 }
                 // 块长度已含对齐（Photoshop/生成器都按 4 对齐），不再二次补齐。
                 r.offset = dataStart + Int(length)
@@ -268,6 +275,14 @@ nonisolated enum PSDLayerParser {
             }
             let width = Int(record.rect.width.rounded())
             let height = Int(record.rect.height.rounded())
+            if record.pixels[0] == nil, let adjustment = record.adjustment {
+                layers.append(Layer(name: name, rect: record.rect,
+                                    opacity: record.opacity, blendKey: record.blendKey,
+                                    clipping: record.clipping,
+                                    visible: record.visible, bitmap: nil, mask: nil,
+                                    adjustment: adjustment))
+                continue
+            }
             guard width > 0, height > 0,
                   let red = record.pixels[0], let green = record.pixels[1],
                   let blue = record.pixels[2] else {

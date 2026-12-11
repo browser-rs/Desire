@@ -55,6 +55,8 @@ nonisolated struct ImageEditorProjectManifest: Codable, Equatable, Sendable {
         var hasBitmap: Bool = true
         /// 智能对象来源（v0.9.13 ⑥-2）：嵌入 PNG；旧工程缺键 = 普通位图。
         var source: LayerSource? = nil
+        /// PSD 调整层参数（v0.9.16 ⑥-1）；旧工程缺键 = nil。
+        var psdAdjustment: PSDAdjustmentCore.Adjustment? = nil
     }
 
     nonisolated struct GroupRecord: Codable, Equatable, Sendable {

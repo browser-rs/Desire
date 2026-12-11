@@ -727,7 +727,11 @@ Features/Bookmarks/
   `<p:pic>`/rels/media；查看器 Export 与 `/documents/presentation/reexport`
   直接复制源文件（`reexport` 不重建 deck），所以未编辑 slide 的图片、主题、
   版式、动画全部保留。**不要**改回 `PresentationWriter` 重建既有 deck——
-  它只保留标题/要点/单图，会丢多图与布局。新 deck 的单图页仍走 writer。
+  它只保留标题/要点/单图，会丢多图与布局。插入单图页走
+  `PresentationImageInsert.insert`：解包 → 只新增 `ppt/media/imageN`、
+  `ppt/slides/slideN.xml` + rels、`presentation.xml`/`.rels` 与
+  `[Content_Types].xml` 条目 → `/usr/bin/zip` 重打包 + `unzip -t`；
+  **输出必须是新文件**，不原地改源。新 deck 的单图页仍走 writer。
   回归：`bash tests/run-targeted.sh pptx-image`。
 - **v0.9.15 回归入口**：`bash tests/run-targeted.sh migration-csv spellcheck
   dpp-adapter-signing image-link pptx-image`；agent-eval `--only

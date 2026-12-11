@@ -9,7 +9,7 @@
 | Word .docx/.doc | 文档查看器（textutil 保结构） | **.docx 正文 + 页眉/页脚段落 + 表格单元格纯文本编辑**（查看器「编辑段落」/ editDocument；只改已有 part，保留首个 run 格式，内容控件/域/合并/嵌套单元格跳过，写 .bak）；**简单修订可接受/拒绝**（作者/日期/文本；嵌套/表格/域类跳过）；**批注可读写**（v0.9.14：新增/删除单段落批注，写 comments.xml + rels + Content-Types；v0.9.15：回复形成线程，写 commentsExtended.xml，Accept All/Reject All 只处理简单修订、嵌套/移动修订原样保留；外部批注可读）；`.doc` 只读 | → pdf | readDocument（正文 + 表格 + 批注 + 外部超链接 + 脚注/尾注）/ editDocument / convertDocument |
 | RTF / ODT / HTML | 文档查看器 | 只读 | → pdf | readDocument |
 | 邮件 .eml / Outlook .msg | 不直接开（Agent 取文） | 只读 | — | readDocument（MIME/CFB 解析为标题 + From/To/Date + 正文 + 附件名/大小清单） |
-| PowerPoint .pptx | 演示文稿查看器（标题/要点/备注 + **图片页**，v0.9.15） | **文字就地编辑**（查看器「编辑文字」/ editDocument：普通文本框的标题/正文/备注 + 标准 `a:tbl` 表格单元格，保留首个 run 格式；组合形状只读，合并/嵌套单元格只读，图表/SmartArt 不改；写 .pptx.bak）；再导出保留 `p:pic`/rels/media，不重写未编辑 slide | → md/txt/html/docx/rtf/pdf；**.pptx 再导出保留图片** | readPresentation（`paragraphs:true` 列可编辑段落；回显 images/imageSlides）/ editDocument |
+| PowerPoint .pptx | 演示文稿查看器（标题/要点/备注 + **图片页**，v0.9.15） | **文字就地编辑**（查看器「编辑文字」/ editDocument：普通文本框的标题/正文/备注 + 标准 `a:tbl` 表格单元格，保留首个 run 格式；组合形状只读，合并/嵌套单元格只读，图表/SmartArt 不改；写 .pptx.bak）；再导出保留 `p:pic`/rels/media，不重写未编辑 slide；**插入全屏图片页**（PNG/JPEG，另存新文件） | → md/txt/html/docx/rtf/pdf；**.pptx 再导出保留图片** | readPresentation（`paragraphs:true` 列可编辑段落；回显 images/imageSlides）/ editDocument |
 | 表格 .xlsx/.csv/.tsv | 表格查看器（多工作表/排序/筛选/编辑；xlsx 按 `cellXfs`/`numFmt` 显示日期/百分比/货币/千分位，原始值不变） | 查看器内编辑；保存 .xlsx 只替换改动过的单元格（未编辑行/单元格的公式/样式/共享字符串/行高逐字节保留，`calcPr fullCalcOnLoad` 让 Excel 打开时重算，先留 `.bak`）；公式可见/可编辑（前导 `=` 写 `<f>`，共享/数组公式只读）；Agent `editDocument` 支持 xlsx（任意工作表、值级/公式）与 csv/tsv | → md/csv/tsv/xlsx（值级） | readSpreadsheet / editDocument / tableExport |
 | 图片 png/jpg/heic/tiff/gif/webp | 图片编辑器（裁剪/旋转/调色/标注/OCR） | 编辑 + 历史 | → png/jpeg/heic/tiff；图片 → pdf | convertImage / ocrImage |
 | 压缩包 .zip | 压缩包查看器（条目列表/预览/多选解压） | — | 解压全部 / 解压所选；zipFiles 打包 | listArchive / unzipArchive / zipFiles |
@@ -25,8 +25,9 @@
 `p:sp` 文本框（含备注页），保留首个 run 的 `a:rPr`；组合形状只读，表格/图表/
 SmartArt 不在可编辑范围；输出尺寸/版式/主题/动画不重排。v0.9.15 起查看器
 解析并显示 slide 里的 `<p:pic>`（含 alt 与框），再导出原样复制、保留原
-slide XML、关系、`ppt/media` 与主题；**不做**图片裁剪/替换已有图，也暂不提供
-向既有 deck 插入单图页（新 deck 的单图页仍由 `PresentationWriter` 生成）。
+slide XML、关系、`ppt/media` 与主题；「Insert Image Slide…」可向既有 deck
+追加一页全屏 PNG/JPEG，输出到新文件（原文件不动，其余部件逐字节保留）。
+**不做**图片裁剪/替换已有图。
 
 **邮件**：`.eml`/`.msg` 用端上解析器取正文；附件只列文件名与解码后字节数
 （≤50 条，不解码/不落盘）。

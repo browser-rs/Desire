@@ -69,6 +69,7 @@ curl -s -X POST $B/spellcheck -d '{"text":"recieve"}'   # NSSpellChecker 手动�
 curl -s -X POST $B/payment-cards/import-csv -d '{"path":"/tmp/cards.csv"}'
 curl -s -X POST $B/autofill/import-csv -d '{"path":"/tmp/addresses.csv"}'
 curl -s -X POST $B/documents/presentation/reexport -d '{"path":"/tmp/a.pptx","output":"/tmp/a-out.pptx"}'
+curl -s -X POST $B/documents/presentation/image-slide -d '{"path":"/tmp/a.pptx","imagePath":"/tmp/photo.png","output":"/tmp/a-plus.pptx"}'
 ```
 
 ## 表单保护（beforeunload）

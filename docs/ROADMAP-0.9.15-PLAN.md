@@ -651,9 +651,10 @@ hex；解析失败降级 flat 只读，不阻断文档打开。
 - 已交付：`PPTXImageCore` 解析 slide rels/`<p:pic>`、Reader 回显
   `images/imageSlides`、查看器图片页、再导出改为**原样复制**（未编辑 slide
   的 XML/rels/media/theme 逐字节保留，比“重建 + 单图”更保真）。
-- **裁剪**：向既有 deck **插入单图页**（UI 菜单 + `POST /presentations/image-slide`）
-  未做——需要解包/改 presentation.xml/rels/Content-Types 再重打包，风险高且不影响
-  “图片不丢”的主场景；新 deck 的单图页仍由 `PresentationWriter` 生成。下版候选。
+- **插入单图页已补（同日）**：查看器「Insert Image Slide…」与
+  `POST /documents/presentation/image-slide`；`PresentationImageInsert` 解包后只
+  新增 media/slide/rels 与 presentation、Content-Types 条目，重打包 + `unzip -t`，
+  输出到新文件（不覆盖源）。既有 slide 逐字节保留。
 
 **实现拆解**：
 1. `PPTXImageCore` 解析/生成 + harness（rels/媒体编号/XML escaping）；
@@ -799,15 +800,15 @@ hex；解析失败降级 flat 只读，不阻断文档打开。
 - 发版提交/构建号：待发版
 - 云端 run：待发版
 - tag/资产/SHA-256：待发版
-- harness：**6193/0**
+- harness：**6203/0**
 - agent-eval/定向 E2E：E31/E72/E73/E74/E75 **58/58**（后台实例、桥端）；
   migration-csv 7/7、spellcheck 7/7、dpp-adapter-signing 9/9、image-link 8/8、
-  pptx-image 8/8、webapp-manifest 11/11、docx-comment 20/20
+  pptx-image **17/17**（含插入单图页）、webapp-manifest 11/11、docx-comment 20/20
 - 190/冒烟/perf（如跑）：本版未跑全量 190/冒烟/Release perf（按定向验证策略）；
   发版日按闸门补冒烟
 - clean build：Debug clean build **零警告**（`CODE_SIGNING_ALLOWED=NO`，证书撤销期）
 - 未跑项与原因：跨回合污点无端到端回合用例（TaintCore harness 覆盖衰减/触发，
   AgentSessionStore 的审批接线走代码审阅；构造需页面读取 + 挂起审批，未纳入本版
   定向）；190 全量/agent-eval 全量未跑（定向策略）
-- 裁剪项与原因：PPTX 向既有 deck **插入单图页**未做（读取/保真/原样再导出已交付；
-  插入需解包改 presentation.xml/rels/Content-Types，主场景不依赖，下版候选）
+- 裁剪项与原因：无（原 PPTX 插入单图页的裁剪已补：查看器菜单 +
+  `POST /documents/presentation/image-slide`，输出新文件）

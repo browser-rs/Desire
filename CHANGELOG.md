@@ -10,7 +10,7 @@
 - **Video 多机位分段（v0.9.15 ⑤-1）**：`MulticamCore.Angle` 增加可选 `offsetSegments`，`offset(at:)` 取最后一段、flatten 按分段写 `sourceStart`（旧工程缺键=常数偏移）；`MulticamDriftCore.appliedSegments` 置信度过滤/合并相邻段/首段补 0，UI 与桥 `applySegments` 一次 commit/undo。逐机位时间码：有 `tmcd` 的机位优先 TC、无 TC 用音频对齐（行显示 TC/audio/manual）。转场增加右手柄，改动时长按差值 ripple 同轨后续片段并钳制。
 - **Image 链接智能对象（v0.9.15 ⑥-1）**：`LayerSource` 增加 `linkedPath` 与安全书签，`LayerSourceCore.link/status/refresh` 支持 unchanged/changed/missing；命令 `smart mode=link|relink|check|update`，UI 显示源状态徽标，Update 保留变换/效果/蒙版，missing 不丢旧像素。PSD 导入读取 `SoLd/SoLE` 的 `lnkD/lnk2/lnk3/plcL` 元数据（无路径标 linked/missing，可 Relink）。顺带修复 PSD 往返回读：clipping 字节不再丢弃、六个大小写混合 blend key 不再回读成 normal；Merge Down 保留外效果扩边（offset 同步左移/上移）。
 - **DOCX 批注线程（v0.9.15 ⑦-1）**：`DocxCommentThreadCore` 读写 `commentsExtended.xml` 的 `paraId/paraIdParent`，回复父批注时补稳定 8 位 hex paraId，必要时建 part/rels/Content-Types；删除只删本次新增的回复，写前 `.bak`、写后 `unzip -t`。Accept All/Reject All 先过滤简单修订，嵌套/移动/格式修订跳过并返回 `skipped`，桥与 UI 文案不再声称处理全部。
-- **PPTX 图片页保真（v0.9.15 ⑦-2）**：`PPTXImageCore` 解析 slide rels 的图片关系与 `<p:pic>`（r:embed/a:xfrm/alt），`PresentationReader` 回显 `images/imageSlides`，查看器渲染图片页。查看器 Export 与桥 `POST /documents/presentation/reexport` 改为原样复制，未编辑 slide 的图片、rels、media、主题与版式逐字节保留；新 deck 的单图页仍由 `PresentationWriter` 生成。
+- **PPTX 图片页保真（v0.9.15 ⑦-2）**：`PPTXImageCore` 解析 slide rels 的图片关系与 `<p:pic>`（r:embed/a:xfrm/alt），`PresentationReader` 回显 `images/imageSlides`，查看器渲染图片页。查看器 Export 与桥 `POST /documents/presentation/reexport` 改为原样复制，未编辑 slide 的图片、rels、media、主题与版式逐字节保留。「Insert Image Slide…」/ `POST /documents/presentation/image-slide` 可向既有 deck 追加一页全屏 PNG/JPEG：解包后只新增 media/slide/rels 与 presentation、Content-Types 条目，输出到新文件（不覆盖源），`unzip -t` 校验。
 
 ### Changed
 

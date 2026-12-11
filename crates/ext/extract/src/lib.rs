@@ -13,6 +13,8 @@ use base64::Engine as _;
 use std::path::Path;
 
 use desire_ext::{Context, Effect, ExtError, Extension, Spec};
+
+mod rtf;
 use serde_json::{Value, json};
 
 pub struct Document;
@@ -21,7 +23,7 @@ impl Extension for Document {
   fn spec(&self) -> Spec {
     Spec {
       name: "document",
-      summary: "Extract text from a spreadsheet (xlsx/xlsb/xls/ods), Word (docx), PowerPoint (pptx), OpenDocument text (odt), EPUB (epub), e-mail (eml/msg) or CSV/TSV file as Markdown.",
+      summary: "Extract text from a spreadsheet (xlsx/xlsb/xls/ods), Word (docx), PowerPoint (pptx), OpenDocument text (odt), EPUB (epub), RTF, e-mail (eml/msg) or CSV/TSV file as Markdown.",
       params: json!({
         "type": "object",
         "properties": {
@@ -86,6 +88,7 @@ impl Extension for Document {
       }
       "csv" | "tsv" => ("table", table(file, max_rows, max_cols)?, None, 0),
       "odt" => ("odt", odt(file)?, None, 0),
+      "rtf" => ("rtf", rtf_document(file)?, None, 0),
       "epub" => ("epub", epub(file)?, None, 0),
       "eml" => {
         let (text, list) = eml_parts(file)?;
@@ -99,7 +102,7 @@ impl Extension for Document {
       }
       other => {
         return Err(ExtError::Usage(format!(
-          "unsupported document type '{other}' (xlsx/xlsb/xls/ods, docx, pptx, odt, epub, eml, msg, csv, tsv)"
+          "unsupported document type '{other}' (xlsx/xlsb/xls/ods, docx, pptx, odt, epub, rtf, eml, msg, csv, tsv)"
         )));
       }
     };
@@ -123,6 +126,13 @@ impl Extension for Document {
 struct EmailAttachment {
   name: String,
   size: u64,
+}
+
+/// RTF 取文（v0.9.17 ⑫）：只读，编码按 \ansicpgN 解码。
+fn rtf_document(path: &Path) -> Result<String, ExtError> {
+  let bytes = std::fs::read(path)
+    .map_err(|error| ExtError::Failed(format!("could not read rtf: {error}")))?;
+  Ok(rtf::extract(&bytes))
 }
 
 fn truncate_chars(text: &str, max_chars: usize) -> (String, bool) {

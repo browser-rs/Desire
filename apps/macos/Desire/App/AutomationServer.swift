@@ -1012,7 +1012,7 @@ final class AutomationServer {
         ep("GET", "/privacy/site-data", "Website data records with their data types", example: "…/privacy/site-data")
         ep("GET", "/privacy/cookie-policy", "Cookie policy + third-party cookie rule status (v0.9.7)", example: "…/privacy/cookie-policy")
         ep("POST", "/privacy/cookie-policy", "Set cookie policy: always | never | onlyFromMainDocumentDomain (the latter compiles a real third-party block-cookies rule list)", params: ["policy:string"], example: #"-d '{"policy":"onlyFromMainDocumentDomain"}'"#)
-        ep("GET", "/privacy/webrtc", "WebRTC JavaScript block state (applies to new tabs; not a network kill switch)", example: "…/privacy/webrtc")
+        ep("GET", "/privacy/webrtc", "WebRTC JavaScript block state (peer connections + camera/mic/screen capture; applies to new tabs; not a network kill switch)", example: "…/privacy/webrtc")
         ep("POST", "/privacy/webrtc", "Enable/disable the WebRTC JavaScript block for new tabs", params: ["enabled:bool"], example: #"-d '{"enabled":true}'"#)
         ep("GET", "/mcp", "MCP server configs + tools", example: "…/mcp")
         ep("POST", "/mcp/remove", "Remove an MCP server by name", params: ["name:string"], example: #"-d '{"name":"local"}'"#)

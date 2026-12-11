@@ -104,7 +104,7 @@ struct PrivacySettingsStoreSection: View {
                     SettingsRowDivider()
                     SettingsToggleRow(
                         "Disable WebRTC",
-                        subtitle: "Remove RTCPeerConnection in the main page and iframes so pages cannot probe your local/real IP. May break web calls; applies to new tabs. This is a JavaScript-level block, not a network kill switch.",
+                        subtitle: "Remove RTCPeerConnection and block camera, microphone and screen capture in the main page and iframes. May break web calls; applies to new tabs. This is a JavaScript-level block, not a network kill switch.",
                         systemImage: "video.slash",
                         isOn: Binding(
                             get: { privacyModeStore.state.disableWebRTC },

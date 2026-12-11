@@ -88,6 +88,61 @@ class PrivacyModeStore: ObservableObject {
                               { value: undefined, configurable: false }); }
                         catch (e) { window[name] = undefined; }
                     });
+                    // v0.9.17 ①-2：媒体捕获也拦（摄像头/麦克风/屏幕共享）。
+                    // 顶层框架的 navigator.mediaDevices 可能在脚本执行时还没挂载，
+                    // 且可能是按访问新建的对象；在 Navigator.prototype 的 getter 上
+                    // 补丁每次取到的对象（不可配置，页面删不掉）。仍是 JS 层，
+                    // 不是网络层 kill switch。
+                    function denied() {
+                        return Promise.reject(new DOMException(
+                            "WebRTC is disabled in Desire", "NotAllowedError"));
+                    }
+                    function patchDevices(devices) {
+                        if (!devices) return;
+                        ["getUserMedia", "getDisplayMedia"].forEach(function(name) {
+                            try {
+                                if (!Object.prototype.hasOwnProperty.call(devices, name)) {
+                                    Object.defineProperty(devices, name, {
+                                        value: denied, configurable: false, writable: false
+                                    });
+                                }
+                            } catch (e) {}
+                        });
+                        try {
+                            if (!Object.prototype.hasOwnProperty.call(devices, "enumerateDevices")) {
+                                Object.defineProperty(devices, "enumerateDevices", {
+                                    value: function () { return Promise.resolve([]); },
+                                    configurable: false, writable: false
+                                });
+                            }
+                        } catch (e) {}
+                    }
+                    try {
+                        var proto = Object.getPrototypeOf(navigator);
+                        var desc = Object.getOwnPropertyDescriptor(proto, "mediaDevices");
+                        if (desc && desc.get) {
+                            Object.defineProperty(proto, "mediaDevices", {
+                                configurable: false,
+                                get: function () {
+                                    var devices = desc.get.call(this);
+                                    patchDevices(devices);
+                                    return devices;
+                                }
+                            });
+                        }
+                    } catch (e) {}
+                    try { patchDevices(navigator.mediaDevices); } catch (e) {}
+                    try {
+                        if (navigator.getUserMedia) {
+                            Object.defineProperty(navigator, "getUserMedia", {
+                                value: function (constraints, success, error) {
+                                    if (error) error(new DOMException(
+                                        "WebRTC is disabled in Desire", "NotAllowedError"));
+                                },
+                                configurable: false, writable: false
+                            });
+                        }
+                    } catch (e) {}
                 })();
                 """,
                 injectionTime: .atDocumentStart,
@@ -95,6 +150,12 @@ class PrivacyModeStore: ObservableObject {
                 forMainFrameOnly: false
             )
             configuration.userContentController.addUserScript(script)
+            // v0.9.17 ①-2：主框架在 documentStart 时 navigator.mediaDevices 可能
+            // 尚未挂载（实测主框架漏拦、iframe 拦到）；文档结束时再补一次。
+            configuration.userContentController.addUserScript(WKUserScript(
+                source: script.source,
+                injectionTime: .atDocumentEnd,
+                forMainFrameOnly: false))
         }
     }
 

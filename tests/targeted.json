@@ -1674,6 +1674,17 @@
           ]
         }
       ]
+    },
+    "webrtc-media": {
+      "what": "WebRTC 开关拦摄像头/麦克风/屏幕共享（主框架+iframe，原生不可配置）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/webrtc-media-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

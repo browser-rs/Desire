@@ -15,7 +15,9 @@ struct NewTabPage: View {
     @ObservedObject var bookmarkStore: BookmarkStore
     @ObservedObject var historyStore: HistoryStore
     @ObservedObject private var jobs = JobStore.shared
-    var settings: Settings
+    /// Observed (v0.9.18)：引擎切换后本页的引擎名与建议必须立即更新，
+    /// 此前是普通 var，视图不重绘，看起来像"要重启才生效"。
+    @ObservedObject var settings: Settings
     @State private var searchText = ""
     @State private var editingDial: QuickDial?
     @State private var editTitle = ""
@@ -183,6 +185,12 @@ struct NewTabPage: View {
                     } else {
                         suggestionModel.build(query: newValue, settings: settings, bookmarks: bookmarkStore, history: historyStore)
                     }
+                }
+                .onChange(of: settings.effectiveEngineName) { _, _ in
+                    let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !query.isEmpty else { return }
+                    suggestionModel.build(query: query, settings: settings,
+                                          bookmarks: bookmarkStore, history: historyStore)
                 }
                 .onChange(of: searchFocused) { _, focused in
                     if !focused { suggestionModel.reset() }

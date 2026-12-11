@@ -323,6 +323,12 @@ struct Toolbar: View {
         } message: {
             Text(topicOrganizeNote ?? "")
         }
+        .onChange(of: searchEngineState.currentEngine) { _, _ in
+            refreshSuggestionsForEngineChange()
+        }
+        .onChange(of: searchEngineState.selectedCustomEngineId) { _, _ in
+            refreshSuggestionsForEngineChange()
+        }
         .onChange(of: isUrlFocused) { _, focused in
             // **聚焦时不要播种缓冲**：未聚焦期间 `.onChange(of: displayedURL)` 已经把它
             // 同步成当前 URL，所以播种本来是多余的；而聚焦通知是**晚一帧**到的
@@ -651,33 +657,39 @@ struct Toolbar: View {
         .layoutPriority(1)
     }
 
+    /// 引擎切了但输入框里已经有查询词时，建议列表还是旧引擎解析出的 URL；
+    /// 直接回车会打开旧引擎。重跑一次 onTextChange（用当前 Settings）把
+    /// 第 0 行换成新引擎——不需要等重启/重输。
+    private func refreshSuggestionsForEngineChange() {
+        guard isUrlFocused else { return }
+        let query = editingURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return }
+        onTextChange(editingURL)
+    }
+
     private var searchEngineButton: some View {
         let state = searchEngineState
         return Menu {
+            // Native Toggle in a menu gets the system checkmark. A Button with
+            // an HStack + SF Symbol silently drops the image in macOS menus —
+            // that is why the current engine had no visible selection.
             ForEach(SearchEngine.allCases, id: \.self) { engine in
-                Button {
-                    state.onSelectEngine(engine)
-                } label: {
-                    HStack {
-                        Text(engine.rawValue)
-                        if state.currentEngine == engine {
-                            Image(systemName: "checkmark")
-                        }
-                    }
-                }
+                Toggle(engine.rawValue, isOn: Binding(
+                    get: {
+                        state.selectedCustomEngineId == nil
+                            && state.currentEngine == engine
+                    },
+                    set: { selected in
+                        if selected { state.onSelectEngine(engine) }
+                    }))
             }
             Divider()
             ForEach(state.customEngines) { engine in
-                Button {
-                    state.onSelectCustom(engine.id)
-                } label: {
-                    HStack {
-                        Text(engine.name)
-                        if state.selectedCustomEngineId == engine.id {
-                            Image(systemName: "checkmark")
-                        }
-                    }
-                }
+                Toggle(engine.name, isOn: Binding(
+                    get: { state.selectedCustomEngineId == engine.id },
+                    set: { selected in
+                        if selected { state.onSelectCustom(engine.id) }
+                    }))
             }
             if state.customEngines.isEmpty {
                 Text("No custom engines")

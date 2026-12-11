@@ -5,7 +5,7 @@ import Foundation
 /// 只读：chart XML + drawing rels + sheet 引用。支持 2D bar/line/pie/area/
 /// scatter；3D/组合/股票等返回 unsupported 原因，查看器隐藏图表但不阻断表格。
 nonisolated enum XLSXChartCore {
-    enum ChartType: String, Sendable {
+    enum ChartType: String, Equatable, Sendable {
         case bar
         case line
         case pie

@@ -32,6 +32,9 @@ struct SpreadsheetViewerView: View {
     /// xlsx 多工作表（v0.8.13）：清单 + 当前选中 index（1-based）。
     @State private var sheets: [(index: Int, name: String)] = []
     @State private var activeSheetIndex = 1
+    /// 原生图表（v0.9.16 ⑦-1）：只读预览，不参与编辑/保存。
+    @State private var chartCards: [XLSXChartReader.Card] = []
+    @State private var chartsLoadedFor: URL?
     /// 每表各自的编辑缓冲（v0.9.3 表格写出）：切表不丢未保存编辑；
     /// 保存 .xlsx 时只写脏表、其余表原样保留。
     @State private var sheetBuffers: [Int: SpreadsheetBuffer] = [:]
@@ -79,6 +82,9 @@ struct SpreadsheetViewerView: View {
             if sheets.count > 1 {
                 sheetTabs
             }
+            if !chartCards.isEmpty {
+                chartsStrip
+            }
             if let buffer {
                 grid(buffer)
             } else if let loadError {
@@ -114,8 +120,21 @@ struct SpreadsheetViewerView: View {
         isXLSX = ext == "xlsx"
         if isXLSX {
             sheets = SpreadsheetReader.sheetList(of: fileURL)
+            if chartsLoadedFor != fileURL {
+                chartsLoadedFor = fileURL
+                let url = fileURL
+                DispatchQueue.global(qos: .utility).async {
+                    let cards = XLSXChartReader.cards(for: url)
+                    DispatchQueue.main.async {
+                        guard chartsLoadedFor == url else { return }
+                        chartCards = cards
+                    }
+                }
+            }
         } else {
             sheets = []
+            chartCards = []
+            chartsLoadedFor = nil
         }
         // 本次会话里加载/编辑过的表直接用缓存——切工作表不丢未保存编辑。
         if let cached = sheetBuffers[activeSheetIndex] {
@@ -269,6 +288,142 @@ struct SpreadsheetViewerView: View {
     }
 
     // MARK: - 子视图
+
+    // MARK: - 原生图表（v0.9.16 ⑦-1）
+
+    private var chartsStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                ForEach(chartCards) { card in
+                    chartCard(card)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+        }
+        .background(Color(nsColor: .controlBackgroundColor).opacity(0.7))
+        .overlay(alignment: .bottom) { Divider() }
+    }
+
+    private func chartCard(_ card: XLSXChartReader.Card) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text(card.title)
+                    .font(.system(size: 11, weight: .semibold))
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Text(chartTypeLabel(card.type))
+                    .font(.system(size: 9, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+            Text(card.sheetName)
+                .font(.system(size: 9))
+                .foregroundStyle(.tertiary)
+                .lineLimit(1)
+            Canvas { context, size in
+                drawChart(card, context: &context, size: size)
+            }
+            .frame(width: 220, height: 104)
+            HStack(spacing: 8) {
+                ForEach(card.series.prefix(3)) { series in
+                    HStack(spacing: 3) {
+                        Circle().fill(chartColor(for: series))
+                            .frame(width: 5, height: 5)
+                        Text(series.name)
+                            .font(.system(size: 8.5))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+            }
+        }
+        .padding(8)
+        .frame(width: 236, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 8)
+            .fill(Color(nsColor: .windowBackgroundColor)))
+        .overlay(RoundedRectangle(cornerRadius: 8)
+            .stroke(Color.secondary.opacity(0.12), lineWidth: 1))
+    }
+
+    private func chartTypeLabel(_ type: XLSXChartCore.ChartType) -> String {
+        switch type {
+        case .bar: "Bar"
+        case .line: "Line"
+        case .pie: "Pie"
+        case .area: "Area"
+        case .scatter: "Scatter"
+        }
+    }
+
+    private func chartColor(for series: XLSXChartReader.Series) -> Color {
+        let colors: [Color] = [appAccent, .orange, .green, .purple, .pink, .teal]
+        let index = chartCards.flatMap(\.series).firstIndex(of: series) ?? 0
+        return colors[index % colors.count]
+    }
+
+    private func drawChart(_ card: XLSXChartReader.Card,
+                           context: inout GraphicsContext,
+                           size: CGSize) {
+        let inset: CGFloat = 8
+        let bounds = CGRect(x: inset, y: inset,
+                            width: max(1, size.width - inset * 2),
+                            height: max(1, size.height - inset * 2))
+        let allValues = card.series.flatMap(\.values)
+        let maxValue = max(1, allValues.max() ?? 1)
+        let minValue = min(0, allValues.min() ?? 0)
+        let span = max(1, maxValue - minValue)
+        let count = max(1, card.series.map(\.values.count).max() ?? 1)
+        let colors: [Color] = [appAccent, .orange, .green, .purple, .pink, .teal]
+        switch card.type {
+        case .pie:
+            let values = card.series.first?.values ?? []
+            let total = max(1, values.reduce(0) { $0 + max(0, $1) })
+            var start = Angle.degrees(-90)
+            let center = CGPoint(x: bounds.midX, y: bounds.midY)
+            let radius = min(bounds.width, bounds.height) / 2
+            for (index, value) in values.prefix(12).enumerated() {
+                let sweep = Angle.degrees(360 * max(0, value) / total)
+                var path = Path()
+                path.move(to: center)
+                path.addArc(center: center, radius: radius,
+                            startAngle: start, endAngle: start + sweep,
+                            clockwise: false)
+                path.closeSubpath()
+                context.fill(path, with: .color(colors[index % colors.count]))
+                start += sweep
+            }
+        case .bar, .area:
+            let groupWidth = bounds.width / CGFloat(count)
+            let barWidth = max(1, groupWidth / CGFloat(max(1, card.series.count) + 1))
+            for (seriesIndex, series) in card.series.prefix(6).enumerated() {
+                for (index, value) in series.values.prefix(count).enumerated() {
+                    let height = bounds.height * CGFloat((value - minValue) / span)
+                    let rect = CGRect(
+                        x: bounds.minX + CGFloat(index) * groupWidth
+                            + CGFloat(seriesIndex) * barWidth,
+                        y: bounds.maxY - height,
+                        width: barWidth * 0.9, height: max(0.5, height))
+                    context.fill(Path(rect),
+                                 with: .color(colors[seriesIndex % colors.count]))
+                }
+            }
+        case .line, .scatter:
+            for (seriesIndex, series) in card.series.prefix(6).enumerated() {
+                var path = Path()
+                for (index, value) in series.values.prefix(count).enumerated() {
+                    let x = bounds.minX
+                        + bounds.width * CGFloat(index) / CGFloat(max(1, count - 1))
+                    let y = bounds.maxY - bounds.height
+                        * CGFloat((value - minValue) / span)
+                    if index == 0 { path.move(to: CGPoint(x: x, y: y)) }
+                    else { path.addLine(to: CGPoint(x: x, y: y)) }
+                }
+                context.stroke(path,
+                               with: .color(colors[seriesIndex % colors.count]),
+                               lineWidth: 1.5)
+            }
+        }
+    }
 
     private var header: some View {
         HStack(spacing: 10) {

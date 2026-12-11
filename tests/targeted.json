@@ -1729,6 +1729,18 @@
           ]
         }
       ]
+    },
+    "safe-browsing-homograph": {
+      "what": "本地同形域名规则（punycode 解码/混淆折叠、Local rules 命中与 reason、官方域与合法 IDN 放行、白名单；纯逻辑在 tests/run.sh）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/safe-browsing-homograph-e2e.py"
+          ],
+          "timeout": 180
+        }
+      ]
     }
   }
 }

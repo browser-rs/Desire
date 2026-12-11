@@ -355,6 +355,7 @@ SOURCES=(
   apps/macos/Desire/Features/UserScripts/DNRRule.swift
   apps/macos/Desire/Features/UserScripts/DNRConverter.swift
   apps/macos/Desire/Features/ContentBlocking/SafeBrowsingCore.swift
+  apps/macos/Desire/Features/ContentBlocking/HomographCore.swift
   apps/macos/Desire/Features/UserScripts/PluginI18N.swift
   apps/macos/Desire/Features/ReadingList/ReadingListItem.swift
   apps/macos/Desire/Features/ReadingList/ReadingListFilter.swift

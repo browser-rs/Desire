@@ -21383,6 +21383,35 @@ do {
     eq("本地规则：品牌是别站子域 → 放行", localBrand("apple.stackexchange.com"), nil)
     eq("本地规则：无关域 → 放行", localBrand("example.com"), nil)
     eq("本地规则：来源名", SafeBrowsingLocalRules.sourceName, "Local rules")
+    // IDN 同形（v0.9.18 ①-2）
+    eq("同形：punycode bücher", HomographCore.decodePunycodeLabel("xn--bcher-kva"), "bücher")
+    eq("同形：punycode аррӏе", HomographCore.decodePunycodeLabel("xn--80ak6aa92e"), "аррӏе")
+    eq("同形：混淆折叠", HomographCore.foldConfusables("аррӏе"), "apple")
+    let homographBrands = ["apple": Set(["apple.com"])]
+    eq("同形：品牌同形命中",
+       HomographCore.brandLookalike(host: "xn--80ak6aa92e.com", brands: homographBrands),
+       "apple")
+    eq("同形：合法 IDN 放行",
+       HomographCore.brandLookalike(host: "xn--bcher-kva.com", brands: homographBrands),
+       nil)
+    eq("同形：官方 ASCII 放行",
+       HomographCore.brandLookalike(host: "apple.com", brands: homographBrands), nil)
+    check("同形：非法 punycode 返回 nil",
+          HomographCore.decodePunycodeLabel("xn--") == nil
+          && HomographCore.decodePunycodeLabel("plain.com") == nil)
+    eq("本地规则：IDN 同形命中", localBrand("xn--80ak6aa92e.com"), "apple")
+    eq("同形：规则标记为同形",
+       SafeBrowsingLocalRules.matchedRule(
+           host: "xn--80ak6aa92e.com",
+           registeredDomain: "xn--80ak6aa92e.com")?.isHomograph, true)
+    eq("同形：品牌键优先于品牌域名（icloud 也含 apple.com）",
+       SafeBrowsingLocalRules.matchedRule(
+           host: "xn--80ak6aa92e.com",
+           registeredDomain: "xn--80ak6aa92e.com")?.brand, "apple")
+    eq("ASCII 连字符规则不算同形",
+       SafeBrowsingLocalRules.matchedRule(
+           host: "appleid-verify.com",
+           registeredDomain: "appleid-verify.com")?.isHomograph, false)
     eq("判定：7 天过期常量", SafeBrowsingPolicy.staleAfter, 7 * 86400)
     eq("判定：24 小时更新间隔常量", SafeBrowsingPolicy.updateInterval, 24 * 3600)
 }

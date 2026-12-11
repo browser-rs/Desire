@@ -38,6 +38,7 @@ extension AutomationServer {
                     status["verdict"] = "warn"
                     status["matchedDomain"] = warning.domain
                     status["matchedSource"] = warning.source
+                    if let reason = warning.reason { status["reason"] = reason }
                 } else {
                     status["verdict"] = "allow"
                 }

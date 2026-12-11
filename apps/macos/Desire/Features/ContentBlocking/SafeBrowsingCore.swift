@@ -8,6 +8,8 @@ nonisolated struct PhishingWarning: Error, Sendable, Equatable {
     /// 命中的名单源名字（"PhishTank"、"fixture"…），警告页如实写明来源。
     let source: String
     let listUpdated: Date
+    /// 诊断用（v0.9.18 ①-2）：本地规则命中时写明依据，例如 "lookalike of apple"。
+    var reason: String? = nil
 }
 
 // MARK: - 注册域（eTLD+1）
@@ -257,12 +259,27 @@ nonisolated enum SafeBrowsingLocalRules {
         Set(brands.values.flatMap { $0 })
     }
 
+    struct LocalRuleMatch: Equatable, Sendable {
+        var brand: String
+        /// 命中来自 IDN 同形折叠（而不是 ASCII 品牌/连字符规则）。
+        var isHomograph: Bool
+    }
+
     /// 命中返回品牌名（诊断/测试用），否则 nil。
     static func matchedBrand(host rawHost: String, registeredDomain: String?) -> String? {
+        matchedRule(host: rawHost, registeredDomain: registeredDomain)?.brand
+    }
+
+    static func matchedRule(host rawHost: String, registeredDomain: String?) -> LocalRuleMatch? {
         var host = rawHost.lowercased()
         while host.hasSuffix(".") { host.removeLast() }
-        guard !host.isEmpty, !host.contains(":"),
-              let registered = registeredDomain?.lowercased(),
+        guard !host.isEmpty, !host.contains(":") else { return nil }
+        // IDN 同形（v0.9.18 ①-2）：不依赖注册域解析（punycode 域可能拿不到
+        // PSL 结果），先做混淆折叠；官方 ASCII 域不可能是 xn--，不会误伤。
+        if let brand = HomographCore.brandLookalike(host: host, brands: brands) {
+            return LocalRuleMatch(brand: brand, isHomograph: true)
+        }
+        guard let registered = registeredDomain?.lowercased(),
               !registered.isEmpty else { return nil }
         // 官方域及其子域不碰。
         for official in officialDomains
@@ -277,7 +294,9 @@ nonisolated enum SafeBrowsingLocalRules {
                 guard parts.count <= labels.count else { continue }
                 for start in 0...(labels.count - parts.count) {
                     guard Array(labels[start..<(start + parts.count)]) == parts else { continue }
-                    if start + parts.count < labels.count { return brand }
+                    if start + parts.count < labels.count {
+                        return LocalRuleMatch(brand: brand, isHomograph: false)
+                    }
                 }
             }
         }
@@ -291,7 +310,7 @@ nonisolated enum SafeBrowsingLocalRules {
                     token == brand || token == brand + "id"
                         || (token.hasPrefix(brand) && token.count <= brand.count + 4)
                 }) {
-                    return brand
+                    return LocalRuleMatch(brand: brand, isHomograph: false)
                 }
             }
         }

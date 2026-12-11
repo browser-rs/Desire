@@ -202,19 +202,22 @@ final class SafeBrowsingStore: ObservableObject {
 
     /// 导航决策点调用（主线程、同步）。关闭或 PSL 尚未就绪 → 立即放行。
     func verdict(for url: URL) -> SafeBrowsingVerdict {
-        guard enabled, let resolver else { return .allow }
+        guard enabled else { return .allow }
         guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
-              let host = url.host,
-              let domain = resolver.registeredDomain(of: host) else { return .allow }
+              let host = url.host else { return .allow }
+        let resolved = resolver?.registeredDomain(of: host)
         let now = Date()
-        guard !whitelist.allows(domain, now: now) else { return .allow }
+        if let domain = resolved, whitelist.allows(domain, now: now) { return .allow }
         // 本地规则不依赖名单新鲜度：默认开、无 key 也能拦明显仿冒。
-        if SafeBrowsingLocalRules.matchedBrand(host: host, registeredDomain: domain) != nil {
+        // IDN 同形（①-2）不要求 PSL 解析成功——punycode 主机也必须能命中。
+        if let hit = SafeBrowsingLocalRules.matchedRule(host: host, registeredDomain: resolved) {
             return .warn(PhishingWarning(
-                url: url, domain: domain,
+                url: url, domain: resolved ?? host,
                 source: SafeBrowsingLocalRules.sourceName,
-                listUpdated: .distantPast))
+                listUpdated: .distantPast,
+                reason: hit.isHomograph ? "lookalike of \(hit.brand)" : nil))
         }
+        guard let resolver else { return .allow }
         let active = activeSnapshots(now: now)
         let lists = active.map { key, snapshot in
             (key == Self.fixtureKey ? "fixture" : Source(rawValue: key)?.name ?? key, snapshot.domains)
@@ -351,9 +354,12 @@ final class SafeBrowsingStore: ObservableObject {
             status["stateDetail"] = ""
         }
         if let warning = lastWarning {
-            status["lastWarning"] = ["url": warning.url.absoluteString, "domain": warning.domain,
-                                     "source": warning.source,
-                                     "listUpdated": warning.listUpdated.timeIntervalSince1970]
+            var last: [String: Any] = ["url": warning.url.absoluteString,
+                                       "domain": warning.domain,
+                                       "source": warning.source,
+                                       "listUpdated": warning.listUpdated.timeIntervalSince1970]
+            if let reason = warning.reason { last["reason"] = reason }
+            status["lastWarning"] = last
         }
         return status
     }

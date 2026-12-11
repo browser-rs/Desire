@@ -3,7 +3,7 @@
 > **状态**：规划中（待用户过目）。基线：v0.9.17 发版提交 `fbbfa151`（构建 **658**，
 > 云端 run `48792250424`；tag 由双架构全绿后创建）。开发分支从 `main@fbbfa151` 起。
 > 版本号：0.9.18（0.9 段继续）。
-> **主题**：① 扩展后台事件唤醒队列；② 长会话关键事实保全；③ 页面编辑可逆 v2；
+> **主题**：① 扩展后台事件唤醒队列 + 本地同形域名规则；② 长会话关键事实保全；③ 页面编辑可逆 v2；
 > ④ 任务模板导入导出/分享；⑤ VideoPro 贝塞尔 rotoscoping 蒙版；⑥ ImagePro 矢量蒙版；
 > ⑦ PPTX 既有图片替换/主题色 + PDF 表单创建。可选轨 ⑫ Rust HTML/MHTML 提取器；
 > ⑩ DPP 本版无协议变更（契约盘点）；⑪ Website 发版日清单。
@@ -21,7 +21,7 @@
 
 | 主题 | 现状（v0.9.17 后） | 本版落点 | 下一版候补 |
 |---|---|---|---|
-| ① 浏览器基础 | 标签/下载/PDF/阅读/同步/PWA/扩展 options/WAR/内容脚本/commands 完整；扩展 background 有 10 分钟闲置休眠与按需重建，但**休眠期间事件会直接丢弃**，重建后监听尚未注册时的投递也丢 | ①-1 扩展后台事件唤醒队列（事件/命令/闹钟排队，监听注册后补投，TTL/上限/丢弃日志） | Chrome Web Store、MV3 完整 worker 语义、指纹随机化、同形域名规则 |
+| ① 浏览器基础 | 标签/下载/PDF/阅读/同步/PWA/扩展 options/WAR/内容脚本/commands 完整；扩展 background 有 10 分钟闲置休眠与按需重建，但**休眠期间事件会直接丢弃**；Safe Browsing 只有品牌域名/连字符规则，**无 IDN 同形域名** | ①-1 扩展后台事件唤醒队列；①-2 本地同形域名/混合脚本规则（punycode 解码 + 混淆字符折叠） | Chrome Web Store、MV3 完整 worker 语义、指纹随机化、恶意软件源 |
 | ② Agent 基础 | 341 工具、动态披露、记忆/技能/审批/预算/轨迹/路由完整；长会话压缩保留机械 digest + 被裁归档，但**文件路径/URL/ID 等关键工件随旧工具结果被裁掉** | ②-1 长会话关键事实保全（从被裁工具结果提取路径/URL/ID，压缩后仍随请求发送） | 应用内 eval、连接器、更语义化的摘要 |
 | ③ 融合 | DPP 事件/签名/污点/消费授权/破坏性围栏/动作账本完整；表单编辑可撤销仅覆盖 input/select/checkbox，**contentEditable 编辑从不记录**，导航即清空 | ③-1 页面编辑可逆 v2（contentEditable 文本快照、批次撤销、冲突检测；明确不承诺 executeJS/DOM 结构撤销） | 通用 iframe、出站动作扩展、跨导航历史 |
 | ④ 替人干活 | 常驻 v2/并发/队列落盘/审批续跑/作业链/模板完整；模板只能本机保存，**没有导出/导入/分享** | ④-1 任务模板导入导出（版本化 JSON、校验、去重、UI/桥） | 跨设备接力（需服务端域白名单）、模板市场 |
@@ -36,15 +36,17 @@
   - ①-1 扩展后台事件唤醒队列（事件在休眠/重建窗口被静默丢弃，属正确性）；
   - ⑦-2 PDF 表单创建（办公写回主缺口，先做文本/复选框）。
 - **应做（P1）**：⑦-1 PPTX 图片替换/主题色；⑤-1 rotoscoping；②-1 压缩关键事实保全。
-- **可选（P2）**：④-1 任务模板导入导出；⑥-1 矢量蒙版；⑫ Rust HTML/MHTML 提取器。
+- **可选（P2）**：①-2 同形域名规则；④-1 任务模板导入导出；⑥-1 矢量蒙版；
+  ⑫ Rust HTML/MHTML 提取器。
 - **可裁剪（按此顺序）**：
   1. ⑥-1 矢量蒙版（保留栅格蒙版；路径蒙版顺延）；
   2. ⑫ HTML/MHTML 提取器（整轨顺延并记录）；
-  3. ④-1 模板分享（保留桥导出，UI 顺延）；
-  4. ⑤-1 rotoscoping 先只做命令/关键帧（UI 钢笔后置）；
-  5. ②-1 只保留路径/URL（ID 提取顺延）；
-  6. ⑦-2 PDF 表单先只做文本框（复选框顺延）；
-  7. ⑦-1 先只做图片替换（主题色读取顺延）。
+  3. ①-2 同形域名规则（保留现有品牌/连字符本地规则）；
+  4. ④-1 模板分享（保留桥导出，UI 顺延）；
+  5. ⑤-1 rotoscoping 先只做命令/关键帧（UI 钢笔后置）；
+  6. ②-1 只保留路径/URL（ID 提取顺延）；
+  7. ⑦-2 PDF 表单先只做文本框（复选框顺延）；
+  8. ⑦-1 先只做图片替换（主题色读取顺延）。
 - **绝不**：
   - 宣称“MV3 完整 service worker”——只做事件唤醒队列，不伪造 terminate/keepalive 全语义；
   - 承诺 executeJS/任意 DOM 结构变更可撤销；页面撤销只覆盖已记录的输入/可编辑文本；
@@ -89,12 +91,15 @@
    远程签名分享顺延。
 9. **Rust 提取器？** 默认 HTML + 基础 MHTML（multipart/related），不做 CSS 布局还原。
 10. **DPP？** 默认无协议变更，只做契约盘点与文档。
+11. **N15 的 CI 增量？** 默认新增 `tests/process-contract.sh` 只测队列/事件的
+    文件原子写与 SIGKILL 后可解码，不冒充应用进程测试；CI 仍只跑 harness。
 
 ### 0.5 交付清单（规划）
 
 | 项 | 定向检查 | 规划断言数 |
 |---|---|---:|
 | ①-1 扩展后台事件唤醒队列 | `extension-event-queue` | ~20 |
+| ①-2 同形域名/混合脚本规则 | `safe-browsing-homograph` | ~18 |
 | ②-1 长会话关键事实保全 | `compaction-retention` | ~16 |
 | ③-1 页面编辑可逆 v2 | `page-edit-undo` | ~22 |
 | ④-1 任务模板导入导出 | `job-template-share` | ~18 |
@@ -108,6 +113,7 @@
 
 ```text
 ①-1 事件队列 ──> 复用 PluginBackgroundRuntime/backgroundEventListeners/webext events
+①-2 同形域名 ──> 复用 SafeBrowsingLocalRules/SafeBrowsingStore 的本地规则入口
 ③-1 页面撤销 ──> 扩展 page-edit-journal.js + BrowserToolProvider undoPageEdit
 ②-1 压缩保留 ──> 扩展 ContextCompaction（digest 旁路）+ AgentSessionStore 请求装配
 ④-1 模板分享 ──> 复用 JobTemplate/JobTemplateValidation + 桥/UI
@@ -122,36 +128,99 @@
 
 ---
 
-## 0.7 报告剩余项处置（v0.9.17 后）
+## 0.7 报告缺陷收口矩阵（v0.9.17 基线）
 
-> 报告编号沿用 `BROWSER-GAP-ANALYSIS-2026-12-10.md`。v0.9.17 已关闭 T19（本地检查）、
-> G4、G8（部分）、T3 commands、T22 媒体层、N8 剩余项；本表只列仍有余量的项。
+> 口径：**已关闭** = v0.9.14–17 已交付并有测试/生产调用点；**本版覆盖** = 本文条目；
+> **顺延** = 本版不做、下版候选；**外部/平台** = entitlement/账号/公开 API；
+> **不做** = 定位/风险取舍。编号沿用 `BROWSER-GAP-ANALYSIS-2026-12-10.md`；
+> 状态以生产调用点为准，不把“有类型/有 UI”当完成。
 
-| ID | v0.9.17 后现状 | v0.9.18 处置 |
+### T1–T22（传统浏览器）
+
+| ID | v0.9.17 后状态与证据 | v0.9.18 处置 |
 |---|---|---|
-| T1/T2/T5/T15/T17 | 平台/外部（passkey、公证、Web Push、DRM、私有 API） | 不做 |
-| T3 扩展生态 | commands/options/WAR/内容脚本已做；无商店，MV3 仅常驻 webview + 闲置休眠 | **本版 ①-1** 事件唤醒队列；完整 MV3 worker 仍顺延 |
-| T6 Safe Browsing | 默认开 + 本地品牌规则；无恶意软件源 | 顺延 |
-| T9/T10/T13/T14 | 定位/日语/直连 DoH/指纹随机化 | 不做/顺延 |
-| T19 下载信誉 | 本地签名/隔离/zip 检查已做；无云信誉 | 已关闭（本地范围）；云信誉顺延 |
-| T22 WebRTC | JS 层 peer + 媒体捕获已拦；网络层不可得 | 已关闭（JS 范围） |
-| G3 出站 | 仅 Mail.app；无 SMTP/iMessage | 顺延（渠道/合规） |
-| G7 通用 iframe | 公开 API 不足 | 不做 |
-| G8 通用页面撤销 | 表单可撤；contentEditable 未记录 | **本版 ③-1**（范围见 §0.4） |
-| G12 应用内 eval | 只有导出外部 Python | 顺延 |
-| G15/G16 | 连接器/SSO | 外部 |
-| N10 下载崩溃续传 | 优雅退出续传；崩溃仍从头 | 顺延（自定义下载器风险） |
-| N15 发版证据 | 本地 190/agent-eval/冒烟/perf；CI 只 harness | 本版维持本地闸门 |
+| T1 Passkeys | 仍需 Apple private-key-credential entitlement | 外部 |
+| T2 Developer ID/公证 | `scripts/sign-app.sh` 仍自签；无 notarytool/stapler | 外部 |
+| T3 扩展生态 | v0.9.14 nativeMessaging；v0.9.16 options/WAR/content scripts/Safari；v0.9.17 commands；background 有闲置休眠/按需重建（`PluginBackgroundRuntime.swift:88-115`），但休眠窗口事件会被 `fire` 丢弃（`:219-224`） | **本版 ①-1** 事件唤醒队列；商店/完整 MV3 worker 顺延 |
+| T4 Cookie 诚实性 | 设置文案 + 追踪保护默认开 | 已关闭 |
+| T5 Web Push | WKWebView 无公开 push API | 平台 |
+| T6 Safe Browsing | 默认开 + 本地品牌仿冒规则（`SafeBrowsingCore.swift:227-294`：品牌域名嵌入、品牌+login/verify 连字符）；无 IDN/同形域名（punycode）检测，无恶意软件源 | **本版 ①-2** 同形域名/混合脚本本地规则；恶意软件源顺延（无许可源） |
+| T7 迁移完整性 | v0.9.15 CSV 地址/支付卡 + 书签/历史导入 | 已关闭 |
+| T8 托管同步 | 默认托管服务 + 登录/注册 | 已关闭 |
+| T9 移动/跨平台 | 仅 iOS Remote | 不做（定位） |
+| T10 语言覆盖 | en/zh-Hans/zh-Hant；ja 65 条未进闸门 | 顺延 |
+| T11 PWA display/theme | v0.9.15 已应用 display/theme | 已关闭 |
+| T12 拼写检查 | v0.9.15 手动检查（⌘;） | 已关闭 |
+| T13 DoH | 代理层 DoH；直连系统 DNS | 顺延（系统 DNS） |
+| T14 指纹随机化 | 访客已做；无 canvas/WebGL/audio 噪声 | 顺延（风险高） |
+| T15 DRM | 无 Widevine/PlayReady | 平台 |
+| T16 AirPlay | v0.9.16 本地 AVPlayer AirPlay（网页视频不承诺） | 已关闭（本地范围） |
+| T17 DevTools Sources/Security | 依赖私有 API | 不做 |
+| T18 Web App 通知 | v0.9.14 desireNotify handler | 已关闭 |
+| T19 下载信誉 | v0.9.17 本地 SHA-256/签名/公证/隔离/zip 检查；无云信誉 | 已关闭（本地范围）；云信誉顺延（无商用许可源） |
+| T20 Safari 旧扩展 | v0.9.16 Info.plist → Plugin 映射 | 已关闭 |
+| T21 DPP 适配包供应链 | v0.9.15 Ed25519 签名/信任/版本钉 | 已关闭 |
+| T22 WebRTC | v0.9.17 JS 层 peer + `getUserMedia/getDisplayMedia/enumerateDevices`（主框架/iframe）；网络层 kill switch 不可得 | 已关闭（JS 范围） |
 
-**验收信号映射**：
-- 扩展事件：休眠/重建窗口内事件不丢（强制 suspend → 派发 → 后台收到）；
-- 页面撤销：contentEditable 改写后 undo 恢复原文，用户已改过则 conflict 不覆盖；
-- PPTX/PDF：输出新文件、源不变、zip/PDFKit 校验通过；
-- roto/矢量蒙版：命令回显 + 合成器/渲染像素或帧输出；
-- 压缩保留：被裁工具结果中的路径/URL 仍出现在下一请求；
-- 模板分享：导出→导入往返、非法包拒绝、重复去重。
+### G1–G16（AI 浏览器）
 
----
+| ID | v0.9.17 后状态与证据 | v0.9.18 处置 |
+|---|---|---|
+| G1 关闭/休眠后执行 | 常驻 v2 + 并发 1–3 + 队列落盘（v0.9.17）；非 daemon，睡眠/关机不保证 | 已关闭（平台边界记录） |
+| G2 记忆/会话按档案 | v0.9.16 写入优先级/站点遗忘 | 已关闭 |
+| G3 出站邮件/消息 | 仅 Mail.app；无 SMTP/iMessage；普通 type+click 不算 outbound | 顺延（渠道/合规/TCC） |
+| G4 普通商户消费授权 | v0.9.17 非 DPP 支付按钮识别/限额/强制审批 | 已关闭 |
+| G5 内置价目/成本 | v0.9.16 内置价目 + ad-hoc 预演 | 已关闭 |
+| G6 按档案开窗/标签 | 工具面完整 | 已关闭 |
+| G7 跨源 iframe | 只有 DPP 声明 iframe；公开 API 不足 | 不做/顺延 |
+| G8 通用页面撤销 | 表单/选择/勾选可撤（`page-edit-journal.js:40-140`）；**contentEditable 被显式跳过**（`:63-64`），导航清空 | **本版 ③-1**（contentEditable + 冲突保护；不承诺 executeJS/DOM 结构撤销） |
+| G9 来源污点 | v0.9.15 跨回合污点 + 子代理来源 | 已关闭 |
+| G10 免提语音 | 无 wake word | 不做（定位） |
+| G11 任务级成本预演 | v0.9.16 ad-hoc 多步预演 | 已关闭 |
+| G12 应用内 eval | 只有导出外部 Python | 顺延（评估管线独立；本版不加） |
+| G13 通讯录/地图/电话 | 零命中 | 不做（定位） |
+| G14 站点记忆遗忘 | v0.9.16 Forget This Site | 已关闭 |
+| G15 第一方连接器 | 无 Gmail/Slack/Notion/Teams | 外部（OAuth/服务） |
+| G16 团队/SSO | 无 SSO/SAML/OIDC | 外部/战略 |
+
+### N1–N15（v0.9.13 新缺口）
+
+| ID | v0.9.17 后状态与证据 | v0.9.18 处置 |
+|---|---|---|
+| N1 检查点/账本未接线 | v0.9.13 重发版已接；v0.9.14 进程测试 | 已关闭 |
+| N2 待批准被 600s 杀 | v0.9.14 看门狗待批暂停 + 审批续跑 | 已关闭 |
+| N3 顾问式租约 | v0.9.13 原子 claim/heartbeat/过期 | 已关闭 |
+| N4 唤醒无完成契约 | v0.9.14 wake-request/exit-after-tasks | 已关闭 |
+| N5 DPP journal 丢/重 | v0.9.14 重试/死信/去重/预算 | 已关闭 |
+| N6 事件载荷绕过围栏 | v0.9.16 事件扫描/污点/auto→draft | 已关闭 |
+| N7 事件无 per-site 预算 | v0.9.14 每日站内预算 + per-host 上限 | 已关闭 |
+| N8 扩展权限只是展示 | v0.9.14 高风险 API/contextMenus/native 闸门；v0.9.17 commands 只对声明者开放 | 已关闭 |
+| N9 跨窗口 crew origin | v0.9.13 改 `.system` origin | 已关闭 |
+| N10 下载跨退出 | v0.9.14 优雅退出续传；崩溃仍从头（URLSession 无崩溃断点） | 顺延（需自定义下载器/周期性 cancel-resume，风险高） |
+| N11 站点记忆子串匹配 | v0.9.14 精确 host/`.host`；v0.9.16 写入 profile | 已关闭 |
+| N12 每回合 341 工具 | v0.9.15 渐进披露；v0.9.17 回合语义排序 | 已关闭 |
+| N13 遥测默认开 | 默认 false | 已关闭 |
+| N14 通知暴露内容 | v0.9.14 默认脱敏 preview | 已关闭 |
+| N15 发版证据不覆盖高风险 | v0.9.16/17 本地跑 190/agent-eval/冒烟/perf；CI 只 harness；无 XCTest | 本版维持本地闸门 + 新增 **CI 可跑文件/队约契约测试**（不冒充应用进程测试） |
+
+### 0.7.1 报告 §7 验收信号 → 本版证据
+
+| 报告信号 | 本版证据 | 缺口/说明 |
+|---|---|---|
+| 扩展：未声明 API 被拒、篡改包被拒 | v0.9.14 native/权限 + v0.9.15 签名；①-1 唤醒队列保证休眠不丢事件 | 完整 MV3 worker/商店仍顺延 |
+| 传统：仿冒拦截 | ①-2 punycode/同形域名本地规则；官方域与已知合法 IDN 放行 | 无恶意软件源 |
+| 页面可逆 | ③-1 contentEditable 快照/冲突保护；表单沿用 v0.9.9 | 不承诺 executeJS/DOM 结构撤销 |
+| 常驻/审批/事件/档案/下载 | v0.9.14–17 已交付；本版只回归（resident/DPP/download） | 本版不改这些主链路 |
+| 办公写回 | ⑦-1 PPTX 替换/主题、⑦-2 PDF 表单创建；输出新文件 | Photoshop/Acrobat 真机需手测 |
+| 质量：release gate 覆盖进程级 | 本地 190/agent-eval/冒烟/perf；CI 契约测试覆盖队列文件/原子写 | CI 无法激活应用，不宣称覆盖应用进程 |
+
+### 0.7.2 报告 §8 非目标与本版对齐
+
+- **不把 T1/T2/T5/T15 写成“努力就能做”**：继续标外部/平台。
+- **不把“有类型/有 UI”当完成**：①-1 以“休眠后事件仍到达”为验收，不看类型存在。
+- **不为常驻安全开 App Sandbox**：边界仍在审批/origin。
+- **不追 Chrome 全量扩展**：只补事件唤醒队列，不伪造完整 MV3 worker。
+- **不在没有进程级测试前宣传“无人值守更安全”**：本版不改常驻主链路，沿用 v0.9.14–17 证据。
 
 ## 一、浏览器基础能力
 
@@ -202,6 +271,54 @@ DEBUG 桥端点 → 定向 E2E。
 **依赖与顺序**：复用 `PluginBackgroundRuntime`；与 ①-2 无关；批 A 核心 / 批 B 运行时。
 
 ---
+
+### ①-2 本地同形域名/混合脚本规则（P2 · T6）
+
+**用户场景**：钓鱼站用 IDN 同形字冒充银行/支付品牌（如 `xn--80ak6aa92e.com`
+解码为西里尔字母的 “аррӏе”），地址栏显示成接近官方域；现有本地规则只看 ASCII
+品牌串/连字符，直接放行。
+
+**现状依据（PARTIAL）**：
+- EXISTS：`Features/ContentBlocking/SafeBrowsingCore.swift:227-294` 的本地规则
+  拦“官方域名嵌在别家注册域”和“品牌+login/verify 连字符”；
+  `SafeBrowsingStore.swift:212` 在名单判定前先跑本地规则，默认开；
+- MISSING：`URL.host` 给的是 punycode（`xn--…`），全仓无 punycode 解码/混淆字符
+  折叠/混合脚本检测（`HomographCore` 零命中），IDN 仿冒不会命中；
+- EXISTS：PSL resolver 可给注册域；`verdict`/warning 页 source 可标 “Local rules”。
+
+**设计契约**：
+- 纯逻辑 `HomographCore`（Foundation-only）：
+  - `decodePunycodeLabel(_:) -> String?`（RFC 3492，`xn--` 标签）；
+  - `foldConfusables(_:)`：常见西里尔/希腊→拉丁映射（а→a、е→e、о→o、р→p、
+    с→c、у→y、х→x、і→i、ј→j、ѕ→s、Α→A、Β→B、Ε→E、Ο→O、Ρ→P、Τ→T、Χ→X…）；
+  - `brandLookalike(host:brands:) -> String?`：逐标签解码+折叠，仅当折叠结果
+    等于品牌 token/官方域首标签**且原标签不是该 ASCII 形式**时命中；
+  - 混合脚本（Latin+Cyrillic/Greek）只作证据，不单独拦截；
+- `SafeBrowsingLocalRules.matchedBrand` 在现有 ASCII 规则之后调用
+  `HomographCore.brandLookalike`；官方域及子域仍先放行；合法 IDN（折叠不命中
+  任何品牌，如 `xn--bcher-kva.com`）放行；
+- 警告页 source 仍为 “Local rules”，reason 增加 “lookalike of <brand>”（诊断用），
+  不联网、不新增名单源。
+
+**实现拆解**：`HomographCore.swift`（纯逻辑 + harness）→
+`SafeBrowsingLocalRules` 接线 → 定向 E2E。
+
+**验收矩阵**：
+- harness（~18）：RFC 3492 解码（`xn--bcher-kva`→bücher、
+  `xn--80ak6aa92e`→аррӏе）、折叠、混合脚本、品牌命中/官方域放行/合法 IDN 放行、
+  非法 punycode 返回 nil、大小写/尾部点；
+- 定向 E2E `safe-browsing-homograph`（~8）：桥 `/safebrowsing check`
+  对 `xn--80ak6aa92e.com` warn（Local rules）、`apple.com` allow、
+  `xn--bcher-kva.com` allow、`paypal.com.evil.cn` 仍 warn、`appleid-verify.com`
+  仍 warn、白名单放行；
+- 诊断：warning 页 reason 带品牌，不下发名单内容。
+
+**风险与回退**：punycode 解码错误 → 单元测试覆盖已知向量，失败即不拦截；
+混淆表覆盖有限 → 只做高置信常见字符，避免误伤；合法 IDN → 只有折叠命中品牌
+才拦；回退 = 关闭 `HomographCore` 接线，保留现有品牌/连字符规则。
+
+**依赖与顺序**：复用 `SafeBrowsingLocalRules`/`SafeBrowsingStore`；批 A 核心 /
+批 B 接线；与 ①-1 无依赖。
 
 ## 二、Agent 基础能力
 
@@ -503,6 +620,9 @@ UI/命令 → 定向 E2E。
   - 页面撤销冲突不覆盖用户新输入；敏感字段永不入账本；
   - 模板导入只接受校验过的本地 JSON，不自动运行；
   - 每项独立提交、独立构建；开发期只跑定向，发版前按改动面决定 190。
+  - N15：新增 CI 可跑的 `tests/process-contract.sh`（Foundation-only 队列/事件核：
+    写入 → SIGKILL → 解码），只证明文件/编解码契约，不冒充应用进程测试；
+    CI 仍无法激活应用。
 - **可发现性（⑨）**：
   - 新工具/字段进 `toolDefs`、桥 `ep(...)`、`desire://capabilities`；
   - 新 UI 三语 + AX 标签；
@@ -519,8 +639,8 @@ UI/命令 → 定向 E2E。
 
 | 层 | 入口 | 覆盖 |
 |---|---|---|
-| harness | `bash tests/run.sh` | 事件队列、压缩保留、页面快照/冲突、模板信封、roto 路径、矢量蒙版、PPTX 替换/主题、PDF 字段校验、HTML 提取（Rust 侧另有单测） |
-| 定向 E2E | `bash tests/run-targeted.sh <area>` | extension-event-queue、compaction-retention、page-edit-undo、job-template-share、video-roto、image-vector-mask、pptx-image-replace、pdf-form-create |
+| harness | `bash tests/run.sh` | 事件队列、punycode 解码/同形折叠、压缩保留、页面快照/冲突、模板信封、roto 路径、矢量蒙版、PPTX 替换/主题、PDF 字段校验、HTML 提取（Rust 侧另有单测） |
+| 定向 E2E | `bash tests/run-targeted.sh <area>` | extension-event-queue、safe-browsing-homograph、compaction-retention、page-edit-undo、job-template-share、video-roto、image-vector-mask、pptx-image-replace、pdf-form-create |
 | agent-eval | `python3 tests/agent-eval.py` | 既有 190；不新增模型用例（本版不改回合循环核心） |
 | 190 | 本版改了扩展后台/页面编辑/Agent 压缩 → 跑一次 | 目标 191；环境失败单列 |
 | Release 冒烟 | `python3 tests/release-smoke.py` | 新端点/字段 |
@@ -529,17 +649,18 @@ UI/命令 → 定向 E2E。
 | 本地化 | `check-localization-coverage.py` | 三语、无死键 |
 | What's New | `check-whatsnew.py --require 0.9.18` | ≥3 条 |
 | 结构 | `check-routes.py` / `check-conventions.py` / `check-targeted.py` | 路由/约定/登记 |
+| 契约测试（CI） | `bash tests/process-contract.sh` | 队列/事件文件原子写、SIGKILL 后可解码；不覆盖应用接线 |
 | Rust（可选） | `cargo fmt --check` + `clippy -D warnings` + `cargo test` | 全过；CI 绿 |
 
 ---
 
 ## 批次与依赖
 
-1. **批 A（纯逻辑）**：`ExtensionEventQueueCore`、`CompactionRetentionCore`、
+1. **批 A（纯逻辑）**：`ExtensionEventQueueCore`、`HomographCore`、`CompactionRetentionCore`、
    `PageEditUndoCore`、`JobTemplateShareCore`、`RotoMaskCore`、`VectorMaskCore`、
    `PPTXImageReplaceCore`、`PPTXThemeCore`、`PDFFormCreateCore` + harness。
-2. **批 B（扩展事件）**：`PluginBackgroundRuntime` 统一投递/flush、webext addListener
-   握手、DEBUG suspend/peding 桥、E2E。
+2. **批 B（扩展事件/仿冒）**：`PluginBackgroundRuntime` 统一投递/flush、webext addListener
+   握手、DEBUG suspend/pending 桥、E2E；`HomographCore` 接入 `SafeBrowsingLocalRules`。
 3. **批 C（页面撤销）**：`page-edit-journal.js` contentEditable、工具文案/桥、E2E。
 4. **批 D（办公）**：PPTX 替换/主题、PDF 表单创建、UI/桥、E2E。
 5. **批 E（编辑器）**：roto 路径/合成器、矢量蒙版/渲染、命令/UI、E2E。
@@ -557,7 +678,7 @@ UI/命令 → 定向 E2E。
 - `python3 tests/release-smoke.py`（当前 48/48）；
 - Release clean 零警告（`CODE_SIGNING_ALLOWED=NO`）；
 - `python3 tests/perf-probe.py` 7/7；
-- 本地化/What's New/结构；
+- 本地化/What's New/结构/CI 契约测试；
 - 可选轨：DPP 盘点、Website 清单、Rust clippy/test + CI；
 - 发版后回填 `docs/ROADMAP.md` + 本稿状态段 + tag/资产/SHA。
 

@@ -45,6 +45,18 @@ struct AgentPanel: View {
         }
         return "≈ \(tokens) in"
     }
+
+    /// 多步任务区间：token 常显，金额只在价目已知时显示。
+    private func adHocForecastText(_ forecast: AdHocCostForecastCore.Forecast) -> String {
+        let low = AgentUsage.formatTokens(forecast.promptTokensLow)
+        let high = AgentUsage.formatTokens(forecast.promptTokensHigh)
+        let tokens = String(localized: "≈ \(low)–\(high) in · \(forecast.steps) steps")
+        if let lowUSD = forecast.usdLow, let highUSD = forecast.usdHigh {
+            return tokens + String(localized:
+                " · \(AgentUsage.formatUSD(lowUSD))–\(AgentUsage.formatUSD(highUSD))")
+        }
+        return tokens
+    }
     @State private var showStats = false
     /// 输入历史翻阅位置（nil = 不在翻阅）。历史本身在 store 里、按对话保存。
     @State private var historyIndex: Int?
@@ -649,6 +661,22 @@ struct AgentPanel: View {
                 .padding(.top, 2)
                 .help(String(localized: "Estimated input only, based on character count and the model's calibrated chars/token; output tokens are not included."))
                 .accessibilityLabel(Text(String(localized: "Estimated input cost")))
+            }
+            if let forecast = store.adHocForecast(for: inputText) {
+                HStack(spacing: 4) {
+                    Image(systemName: "chart.line.uptrend.xyaxis")
+                        .font(.system(size: 9))
+                    Text(adHocForecastText(forecast))
+                        .font(.caption2)
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(.secondary)
+                .contentColumnWidth(contentMaxWidth)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 12)
+                .padding(.top, 2)
+                .help(String(localized: "Rough range for a multi-step run; output and tool results are estimates, not a bill."))
+                .accessibilityLabel(Text(String(localized: "Estimated multi-step cost")))
             }
             AgentInputBar(
                 text: $inputText,

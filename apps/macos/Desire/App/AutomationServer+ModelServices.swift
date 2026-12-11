@@ -167,7 +167,17 @@ extension AutomationServer {
     static func aiPriceList() -> [String: Any] {
         guard let app = AppState.live else { return ["error": "app state not ready"] }
         let store = app.aiPreference
-        return ["prices": aiPriceRows(store), "models": store.priceableModels]
+        let lookup = ModelPriceCatalogCore.lookup(
+            model: store.model, custom: store.modelPrices)
+        return ["prices": aiPriceRows(store),
+                "models": store.priceableModels,
+                "resolvedModel": store.model,
+                "resolvedSource": lookup?.source.rawValue ?? "unknown",
+                "resolved": lookup.map {
+                    ["input": $0.price.inputPerMTok,
+                     "output": $0.price.outputPerMTok,
+                     "known": $0.price.isKnown] as [String: Any]
+                } ?? NSNull()]
     }
 
     private static func aiPriceRows(_ store: AgentPreferenceStore) -> [[String: Any]] {

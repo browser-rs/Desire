@@ -144967,6 +144967,94 @@
           }
         }
       }
+    },
+    "≈ %@–%@ in · %lld steps":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"≈ %@–%@ in · %lld steps"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"≈ %@–%@ 输入 · %lld 步"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"≈ %@–%@ 輸入 · %lld 步"
+          }
+        }
+      }
+    },
+    " · %@–%@":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":" · %@–%@"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":" · %@–%@"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":" · %@–%@"
+          }
+        }
+      }
+    },
+    "Rough range for a multi-step run; output and tool results are estimates, not a bill.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Rough range for a multi-step run; output and tool results are estimates, not a bill."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"多步任务的粗略区间；输出与工具结果都是估算，不是账单。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"多步任務的粗略區間；輸出與工具結果都是估算，不是帳單。"
+          }
+        }
+      }
+    },
+    "Estimated multi-step cost":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Estimated multi-step cost"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"多步成本估算"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"多步成本估算"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

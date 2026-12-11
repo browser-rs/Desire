@@ -659,6 +659,22 @@ class AgentSessionStore: ObservableObject {
             price: preference.usagePrice(for: model))
     }
 
+    /// 临时多步任务的粗略成本区间（v0.9.16 ②-1）：只在草稿较长时显示，
+    /// 不写账本、不阻塞发送。
+    func adHocForecast(for draft: String) -> AdHocCostForecastCore.Forecast? {
+        guard draft.count >= 240 else { return nil }
+        let model = preference.model
+        let calibration = preference.modelCalibration[
+            TokenCalibration.key(forModel: model)]
+        return AdHocCostForecastCore.forecast(
+            promptChars: draft.count,
+            historyChars: RequestMetering.historyChars(messages),
+            toolSchemaChars: lastRequestLayers?.toolsSchema ?? 24_000,
+            calibrationRatio: calibration?.ratio ?? TokenCalibration.defaultRatio,
+            price: preference.usagePrice(for: model),
+            expectedSteps: 3)
+    }
+
     // MARK: - 会话预算（v0.7.18）
 
     /// 当前预算档位（1 = 首个额度）。超档停机后前进到 `floor(used/budget)+1`

@@ -346,11 +346,13 @@ class AgentPreferenceStore: ObservableObject {
         return TokenCalibration.budgetChars(windowTokens: window, calibration: calibration)
     }
 
-    /// 查一个模型的单价。精确匹配；nil/空 → nil（旧会话没记模型，调用方再兜底）。
+    /// 查一个模型的单价：用户自定义精确匹配优先，其次内置价目（日期/前缀
+    /// 归一化）；nil/空 → nil（旧会话没记模型，调用方再兜底）。
     func price(forModel model: String?) -> ModelPrice? {
         guard let model, !model.isEmpty else { return nil }
-        guard let price = modelPrices[model], price.isKnown else { return nil }
-        return price
+        if let price = modelPrices[model], price.isKnown { return price }
+        return ModelPriceCatalogCore.lookup(model: model,
+                                            custom: modelPrices)?.price
     }
 
     /// 轨迹/面板/桥**统一的查价入口**：消息没记模型（本功能之前落盘的会话）就按当前

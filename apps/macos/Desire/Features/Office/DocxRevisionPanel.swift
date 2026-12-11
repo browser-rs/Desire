@@ -15,6 +15,8 @@ struct DocxRevisionPanel: View {
     @State private var newCommentParagraph = "0"
     @State private var newCommentText = ""
     @State private var ownCommentIDs = Set<String>()
+    @State private var replyingTo: String?
+    @State private var replyText = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -100,25 +102,38 @@ struct DocxRevisionPanel: View {
                     .contentShape(Rectangle())
                 }
                 if !comments.isEmpty {
-                    Section(String(localized: "Comments (read-only)")) {
-                        ForEach(comments) { comment in
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 6) {
-                                    Text(comment.author.isEmpty ? "—" : comment.author)
-                                        .font(.system(size: 10, weight: .semibold))
-                                    if let paragraph = comment.paragraphIndex {
-                                        Text("¶ \(paragraph)")
-                                            .font(.system(size: 9, design: .monospaced))
-                                            .foregroundStyle(.tertiary)
+                    Section(String(localized: "Comments")) {
+                        ForEach(comments.filter { $0.parentID == nil }) { comment in
+                            VStack(alignment: .leading, spacing: 5) {
+                                commentRow(comment)
+                                ForEach(comments.filter { $0.parentID == comment.id }) { reply in
+                                    HStack(spacing: 6) {
+                                        Rectangle()
+                                            .fill(Color.secondary.opacity(0.25))
+                                            .frame(width: 2)
+                                        commentRow(reply)
                                     }
+                                    .padding(.leading, 10)
                                 }
-                                Text(comment.text)
-                                    .font(.system(size: 12))
-                                    .lineLimit(4)
-                                if ownCommentIDs.contains(comment.id) {
-                                    Button(String(localized: "Delete")) { deleteComment(comment.id) }
-                                        .font(.system(size: 10))
-                                        .buttonStyle(.link)
+                                if replyingTo == comment.id {
+                                    HStack(spacing: 6) {
+                                        TextField(String(localized: "Reply"), text: $replyText)
+                                            .textFieldStyle(.roundedBorder)
+                                        Button(String(localized: "Send")) {
+                                            addReply(to: comment.id)
+                                        }
+                                        .controlSize(.small)
+                                        .disabled(replyText.trimmingCharacters(
+                                            in: .whitespacesAndNewlines).isEmpty)
+                                    }
+                                    .padding(.leading, 10)
+                                } else {
+                                    Button(String(localized: "Reply")) {
+                                        replyingTo = comment.id
+                                        replyText = ""
+                                    }
+                                    .font(.system(size: 10))
+                                    .buttonStyle(.link)
                                 }
                             }
                         }
@@ -153,6 +168,46 @@ struct DocxRevisionPanel: View {
         revisions = DocxTextPatcher.revisions(in: fileURL)
         comments = DocxTextPatcher.comments(in: fileURL)
         selected = Set(revisions.filter(\.isSimple).map(\.id))
+    }
+
+    private func commentRow(_ comment: DocxComment) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                Text(comment.author.isEmpty ? "—" : comment.author)
+                    .font(.system(size: 10, weight: .semibold))
+                if let paragraph = comment.paragraphIndex {
+                    Text("¶ \(paragraph)")
+                        .font(.system(size: 9, design: .monospaced))
+                        .foregroundStyle(.tertiary)
+                }
+            }
+            Text(comment.text)
+                .font(.system(size: 12))
+                .lineLimit(4)
+            if ownCommentIDs.contains(comment.id) {
+                Button(String(localized: "Delete")) { deleteComment(comment.id) }
+                    .font(.system(size: 10))
+                    .buttonStyle(.link)
+            }
+        }
+    }
+
+    private func addReply(to commentID: String) {
+        guard let numeric = Int(commentID) else { return }
+        let text = replyText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        errorText = nil
+        writeBackup()
+        switch DocxTextPatcher.addReply(file: fileURL, commentID: numeric,
+                                         author: NSFullUserName(), text: text) {
+        case .success(let result):
+            ownCommentIDs.insert(String(result.id))
+            replyingTo = nil
+            replyText = ""
+            load()
+        case .failure(let error):
+            errorText = error.localizedDescription
+        }
     }
 
     private func addComment() {

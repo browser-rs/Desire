@@ -1997,12 +1997,50 @@ enum ImageEditorCommands {
                 document.setLayerSource(id, source: nil)
                 return ["ok": true, "smart": false]
             }
+            if mode == "check" {
+                guard let source = document.activeLayer?.source else {
+                    return ["ok": true, "smart": false]
+                }
+                return Self.smartSourcePayload(source)
+            }
+            if mode == "relink" || mode == "update" {
+                guard let existing = document.activeLayer?.source,
+                      let url = body["path"].flatMap({ $0 as? String }).map({
+                          URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath)
+                      }) ?? LayerSourceCore.resolveURL(existing) else {
+                    return ["error": "\(mode) needs a path or a linked source"]
+                }
+                guard let image = ImageTransforms.load(from: url),
+                      let linked = LayerSourceCore.link(
+                        url: url, fileName: url.lastPathComponent,
+                        pixelWidth: image.width, pixelHeight: image.height) else {
+                    return ["error": "linked source is not a readable image"]
+                }
+                document.replaceBitmap(id, with: image,
+                                       title: mode == "relink" ? "Relink Smart Object" : "Update Linked Source")
+                document.setLayerSource(id, source: LayerSourceCore.replacing(existing, with: linked))
+                return ["ok": true, "smart": true, "name": linked.fileName,
+                        "kind": linked.kind.rawValue, "status": "unchanged"]
+            }
             guard let path = body["path"] as? String else {
                 return ["error": "smart replace needs path"]
             }
             let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
-            guard let image = ImageTransforms.load(from: url),
-                  let data = try? Data(contentsOf: url),
+            guard let image = ImageTransforms.load(from: url) else {
+                return ["error": "smart replace needs a readable image path"]
+            }
+            if mode == "link" {
+                guard let linked = LayerSourceCore.link(
+                    url: url, fileName: url.lastPathComponent,
+                    pixelWidth: image.width, pixelHeight: image.height) else {
+                    return ["error": "link needs a readable image path"]
+                }
+                document.replaceBitmap(id, with: image, title: "Link Smart Object")
+                document.setLayerSource(id, source: linked)
+                return ["ok": true, "smart": true, "name": linked.fileName,
+                        "kind": linked.kind.rawValue]
+            }
+            guard let data = try? Data(contentsOf: url),
                   let source = LayerSourceCore.makeEmbedded(
                     data: data, fileName: url.lastPathComponent,
                     pixelWidth: image.width, pixelHeight: image.height) else {
@@ -2015,9 +2053,7 @@ enum ImageEditorCommands {
             guard let source = document.activeLayer?.source else {
                 return ["ok": true, "smart": false]
             }
-            return ["ok": true, "smart": true, "name": source.fileName,
-                    "missing": source.kind == .missing,
-                    "kind": source.kind.rawValue]
+            return Self.smartSourcePayload(source)
         case "scale":
             guard let id = document.activeLayer?.id else { return ["error": "No active layer"] }
             document.setLayerScale(id, Self.number(body["scale"]) ?? 1)
@@ -2344,6 +2380,22 @@ enum ImageEditorCommands {
             return CGRect(x: x, y: y, width: w, height: h)
         }
         return nil
+    }
+
+    private static func smartSourcePayload(_ source: LayerSource) -> [String: Any] {
+        let status = LayerSourceCore.status(source)
+        let statusText: String
+        switch status {
+        case .unchanged: statusText = "unchanged"
+        case .changed: statusText = "changed"
+        case .missing: statusText = "missing"
+        case .unreadable: statusText = "unreadable"
+        }
+        return ["ok": true, "smart": true, "name": source.fileName,
+                "kind": source.kind.rawValue,
+                "missing": status == .missing,
+                "status": statusText,
+                "linkedPath": source.linkedPath ?? ""]
     }
 
     private static func clamp(_ point: CGPoint, to size: CGSize) -> CGPoint {

@@ -131,60 +131,75 @@ extension MulticamAudioSync {
             return angles.map { Outcome(angleID: $0.id, offset: nil, confidence: 0,
                                         reason: "Need at least two angles") }
         }
-        // 时间码优先：所有机位都有 tmcd 时直接对齐（无音频也能用）。
+        // 逐机位时间码：参考机位有 tmcd 的候选直接用 TC；没有 TC 的候选
+        // 回退音频对齐到参考。混合素材不再一刀切全部退回音频。
         var timecodes: [MulticamTimecodeCore.Info?] = []
         for angle in angles {
             timecodes.append(await timecode(url: URL(fileURLWithPath: angle.sourcePath)))
         }
-        if timecodes.allSatisfy({ $0 != nil }), let reference = timecodes[0] {
-            var timed: [Outcome] = []
-            for (index, angle) in angles.enumerated() {
-                guard let info = timecodes[index] else { continue }
-                timed.append(Outcome(
-                    angleID: angle.id,
-                    offset: index == 0 ? 0 : MulticamTimecodeCore.offset(
-                        reference: reference, candidate: info),
-                    confidence: 1, reason: nil, method: "timecode"))
-            }
-            if timed.count == angles.count { return timed }
-        }
-        guard let reference = await envelope(url: URL(fileURLWithPath: angles[0].sourcePath),
-                                             maxSeconds: maxSeconds) else {
-            return angles.map { Outcome(angleID: $0.id, offset: nil, confidence: 0,
-                                        reason: $0.id == angles[0].id
-                                            ? "Reference angle has no readable audio"
-                                            : "Reference angle has no readable audio") }
-        }
+        let referenceTC = timecodes[0]
+        var referenceEnvelope: MulticamSyncCore.Envelope?
+        var referenceEnvelopeLoaded = false
         var out: [Outcome] = [
-            Outcome(angleID: angles[0].id, offset: 0, confidence: 1, reason: nil),
+            Outcome(angleID: angles[0].id, offset: 0, confidence: 1, reason: nil,
+                    method: referenceTC == nil ? "audio" : "timecode"),
         ]
-        for angle in angles.dropFirst() {
+        for (index, angle) in angles.enumerated().dropFirst() {
+            if let referenceTC, let candidateTC = timecodes[index] {
+                out.append(Outcome(
+                    angleID: angle.id,
+                    offset: MulticamTimecodeCore.offset(reference: referenceTC,
+                                                        candidate: candidateTC),
+                    confidence: 1, reason: nil, method: "timecode"))
+                continue
+            }
+            if !referenceEnvelopeLoaded {
+                referenceEnvelopeLoaded = true
+                referenceEnvelope = await envelope(
+                    url: URL(fileURLWithPath: angles[0].sourcePath),
+                    maxSeconds: maxSeconds)
+            }
+            guard let reference = referenceEnvelope else {
+                out.append(Outcome(angleID: angle.id, offset: nil, confidence: 0,
+                                   reason: "Reference angle has no readable audio",
+                                   method: "audio"))
+                continue
+            }
             guard let candidate = await envelope(url: URL(fileURLWithPath: angle.sourcePath),
                                                  maxSeconds: maxSeconds) else {
                 out.append(Outcome(angleID: angle.id, offset: nil, confidence: 0,
-                                   reason: "No readable audio track"))
+                                   reason: "No readable audio track (and no shared timecode)",
+                                   method: "audio"))
                 continue
             }
             if let result = MulticamSyncCore.estimate(reference: reference,
                                                       candidate: candidate) {
                 out.append(Outcome(angleID: angle.id, offset: result.seconds,
-                                   confidence: result.confidence, reason: nil))
+                                   confidence: result.confidence, reason: nil,
+                                   method: "audio"))
             } else {
                 out.append(Outcome(angleID: angle.id, offset: nil, confidence: 0,
-                                   reason: "Low confidence or silent/too different audio"))
+                                   reason: "Low confidence or silent/too different audio",
+                                   method: "audio"))
             }
         }
         return out
     }
 
-    /// 长素材漂移报告（v0.9.14 ⑤-1）：只报告分段偏移，不自动时间拉伸。
-    /// 返回每个检测到漂移的机位一句可读说明。
-    static func driftNotes(for angles: [MulticamCore.Angle],
-                           maxSeconds: Double = 180) async -> [String] {
+    struct DriftReport: Sendable, Equatable {
+        var angleID: UUID
+        var label: String
+        var summary: String
+        var segments: [MulticamCore.OffsetSegment]
+    }
+
+    /// 长素材漂移报告（v0.9.15 ⑤-1）：检测 + 生成可应用的分段偏移。
+    static func driftReports(for angles: [MulticamCore.Angle],
+                             maxSeconds: Double = 180) async -> [DriftReport] {
         guard angles.count >= 2,
               let reference = await envelope(url: URL(fileURLWithPath: angles[0].sourcePath),
                                              maxSeconds: maxSeconds) else { return [] }
-        var notes: [String] = []
+        var reports: [DriftReport] = []
         for angle in angles.dropFirst() {
             guard let candidate = await envelope(
                 url: URL(fileURLWithPath: angle.sourcePath),
@@ -194,10 +209,22 @@ extension MulticamAudioSync {
             guard case .segmented(let reliable) = MulticamDriftCore.recommendation(segments),
                   let first = reliable.first, let last = reliable.last else { continue }
             let spread = MulticamDriftCore.spread(reliable)
-            notes.append(String(format: "%@: ±%.2fs across %d segments (%.0fs–%.0fs)",
+            let applied = MulticamDriftCore.appliedSegments(reliable)
+            guard applied.count >= 2 else { continue }
+            reports.append(DriftReport(
+                angleID: angle.id,
+                label: angle.label,
+                summary: String(format: "%@: ±%.2fs across %d segments (%.0fs–%.0fs)",
                                 angle.label, spread, reliable.count,
-                                first.start, last.start))
+                                first.start, last.start),
+                segments: applied))
         }
-        return notes
+        return reports
+    }
+
+    /// 兼容旧调用：只要摘要。
+    static func driftNotes(for angles: [MulticamCore.Angle],
+                           maxSeconds: Double = 180) async -> [String] {
+        await driftReports(for: angles, maxSeconds: maxSeconds).map(\.summary)
     }
 }

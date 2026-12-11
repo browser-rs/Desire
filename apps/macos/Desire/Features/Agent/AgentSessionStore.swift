@@ -76,7 +76,16 @@ class AgentSessionStore: ObservableObject {
     /// 危险/出站动作即使 fullAccess 也强制再确认一次；面板顶部显示警告。
     @Published private(set) var injectionWarning: String?
     private var injectionHits: [InjectionGuardCore.Hit] = []
+    /// v0.9.15 ③-2：跨回合污点（不落盘；新会话/显式清除重置）。
+    private var taintState = TaintCore.State()
     var injectionTainted: Bool { !injectionHits.isEmpty }
+    var taintSummary: [String: Any] { TaintCore.summary(taintState) }
+
+    func clearTaint() {
+        TaintCore.clear(&taintState)
+        injectionHits = []
+        injectionWarning = nil
+    }
     /// 当前会话的档案归属（v0.9.7 件 ②-1）：创建/加载时定下，切档案不搬历史。
     private var conversationProfileID: UUID? = nil
     private var conversationProfileResolved = false
@@ -592,6 +601,8 @@ class AgentSessionStore: ObservableObject {
     /// **按任务精简工具定义**（v0.8.76 批 5）：本回合的工具范围。nil = 本回合不精简；
     /// 其中的 `active == nil` = 精简过、已回退全量。
     private var turnToolScope: ToolScopeCore.Scope?
+    /// v0.9.15 ②-1：本会话最近成功使用的工具（渐进披露的输入）。
+    private var recentToolNames: [String] = []
     /// 实际生效的预算（覆盖值优先）——占用表与压缩都用它，口径永远一致。
     /// 生效字符预算（v0.8.60 token 真值化）：优先级 = compactionBudgetOverride
     /// （超限/空响应重试按真实窗口写下的校准）> TokenCalibration 换算
@@ -1829,18 +1840,54 @@ class AgentSessionStore: ObservableObject {
     /// 推断得出足够的工具时生效；其余回合照旧全量。
     private func beginToolScope(for skill: String?) {
         turnToolScope = nil
-        guard let skill, preference.scopedTools,
-              let spec = SkillStore.shared.scopedToolSpec(for: skill) else { return }
+        guard preference.scopedTools else { return }
         // useTools 的定义不在工具表里（只随精简请求发送），显式并进可用集合——
         // 工具集里就有它，拦截判定 `includes("useTools")` 也才成立。
         var available = Set(availableToolNames())
         available.insert("useTools")
-        guard let initial = ToolScopeCore.toolSet(for: spec, knownTools: available) else {
-            Log.agent.info("tool scope: not slimmed for \(skill, privacy: .public) — too few or too many inferred tools")
+        if let skill, let spec = SkillStore.shared.scopedToolSpec(for: skill),
+           let initial = ToolScopeCore.toolSet(for: spec, knownTools: available) {
+            turnToolScope = ToolScopeCore.Scope(initial: initial, available: available)
+            Log.agent.info("tool scope: \(initial.count) of \(available.count) tools for \(skill, privacy: .public)")
+            return
+        }
+        // v0.9.15 ②-1：一般回合也做渐进披露；推断不足/超过上限时计划返回 nil，
+        // 保持全量。
+        let plan = ToolDisclosureCore.plan(.init(
+            knownTools: available,
+            recentTools: recentToolNames,
+            declaredTools: [],
+            pageKind: currentToolDisclosurePageKind))
+        guard let initial = plan.initial else {
+            Log.agent.info("tool disclosure: full \(available.count) tools — \(plan.reason, privacy: .public)")
             return
         }
         turnToolScope = ToolScopeCore.Scope(initial: initial, available: available)
-        Log.agent.info("tool scope: \(initial.count) of \(available.count) tools for \(skill, privacy: .public)")
+        Log.agent.info("tool disclosure: \(initial.count) of \(available.count) tools")
+    }
+
+    private var currentToolDisclosurePageKind: ToolDisclosureCore.PageKind {
+        guard let tab = toolProvider.surface?.tabManager?.selectedTab else { return .web }
+        if tab.browser.pdfViewerURL != nil { return .pdf }
+        let url = tab.browser.webView.url
+        let ext = url?.pathExtension.lowercased() ?? ""
+        if ["pdf"].contains(ext) { return .pdf }
+        if ["docx", "doc", "xlsx", "csv", "pptx", "md", "rtf"].contains(ext) {
+            return .document
+        }
+        if ["mp4", "mov", "m4v", "mp3", "m4a", "wav"].contains(ext) {
+            return .media
+        }
+        return .web
+    }
+
+    private func noteToolUsage(_ name: String) {
+        guard !name.isEmpty else { return }
+        recentToolNames.removeAll { $0 == name }
+        recentToolNames.insert(name, at: 0)
+        if recentToolNames.count > 24 {
+            recentToolNames.removeLast(recentToolNames.count - 24)
+        }
     }
 
     /// 本回合可用的全部工具名（模式排除之后，含 MCP）。
@@ -2908,6 +2955,8 @@ class AgentSessionStore: ObservableObject {
         var iterations = 0
         injectionHits = []
         injectionWarning = nil
+        taintState.currentTurn += 1
+        TaintCore.decay(&taintState, at: taintState.currentTurn)
         // 写入回滚（v0.8.10）：本回合的 Agent 写入记成一组，收尾关闭。
         AgentWriteUndoRecorder.shared.beginGroup(conversationID: conversationId)
         defer { AgentWriteUndoRecorder.shared.endGroup() }
@@ -3677,6 +3726,9 @@ class AgentSessionStore: ObservableObject {
                 }
                 guard isCurrentTurn(turnID), !isCancelled, !Task.isCancelled else { return }
                 toolExecutionObserver?(.finished(tc, result))
+                if !result.hasPrefix("Error:") {
+                    noteToolUsage(tc.function.name)
+                }
                 if let purchaseIntent {
                     PurchaseStore.shared.record(
                         intent: purchaseIntent,
@@ -4079,6 +4131,9 @@ class AgentSessionStore: ObservableObject {
                 let target = webView ?? activeWebView ?? WKWebView()
                 let result = await toolProvider.execute(tc, in: target)
                 toolExecutionObserver?(.finished(tc, result))
+                if !result.hasPrefix("Error:") {
+                    noteToolUsage(tc.function.name)
+                }
                 // 与主循环同款脱敏：子代理被委托的任务（cat 配置/curl -v）可能
                 // 带出凭据——原文发模型后可被复述进中间轮。
                 let redacted = SecretRedactor.redact(result)
@@ -4757,6 +4812,9 @@ class AgentSessionStore: ObservableObject {
         guard InjectionGuardCore.isUntrustedTool(toolName) else { return }
         message.provenance = "untrustedPage"
         registerInjectionHits(InjectionGuardCore.scan(text))
+        TaintCore.register(
+            &taintState, messageID: message.id, source: .page, tool: toolName,
+            fingerprint: "page|\(toolName)|\(text.count)|\(text.prefix(80).hashValue)")
     }
 
     private func runReadonlyBatch(_ calls: [AgentToolCall]) async {
@@ -5049,6 +5107,23 @@ class AgentSessionStore: ObservableObject {
             return await requestApproval(
                 toolCall: toolCall, risk: risk,
                 guardReason: String(localized: "Page content contains instructions that look like a prompt injection — confirm this sensitive action."))
+        }
+        // 跨回合污点（v0.9.15 ③-2）：即使没有命中关键词，只要近期读过页面/子代理
+        // 结果，危险/出站/购买动作仍多确认一次。普通 click/fill 不触发。
+        if risk != .readonly,
+           let source = TaintCore.trigger(taintState,
+                                          tool: toolCall.function.name,
+                                          risk: riskLabel(risk)),
+           InjectionGuardCore.needsConfirmation(toolName: toolCall.function.name,
+                                               risk: riskLabel(risk)) {
+            ApprovalPolicyStore.shared.recordHistory(
+                toolName: toolCall.function.name,
+                decision: "held (cross-turn taint)", source: "taint")
+            let origin = source.tool ?? source.source.rawValue
+            return await requestApproval(
+                toolCall: toolCall, risk: risk,
+                guardReason: String(format: String(localized: "This action follows untrusted content from %@ (turn %d) — confirm it."),
+                                    origin, source.turn))
         }
 
         // 消费授权（v0.9.11 ③-1）：place-order 即使完全访问也强制交互确认。

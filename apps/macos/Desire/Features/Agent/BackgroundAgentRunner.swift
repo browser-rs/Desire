@@ -31,10 +31,14 @@ final class BackgroundAgentRunner: ObservableObject {
         let manager: TabManager
         var checkpoint: JobCheckpoint
         var approvalWatch: AnyCancellable?
+        var activityWatch: AnyCancellable?
         var approvalTimeoutTask: Task<Void, Never>?
         var timeoutTask: Task<Void, Never>?
         var leaseTask: Task<Void, Never>?
         var continuation: CheckedContinuation<AgentSessionStore.TurnOutcome, Never>?
+        var lastActivityAt = Date()
+        var startedAt = Date()
+        var needsApproval = false
         private var settled = false
 
         init(jobID: UUID, spec: ResidentJobSpec, checkpoint: JobCheckpoint,
@@ -66,9 +70,19 @@ final class BackgroundAgentRunner: ObservableObject {
         AppPrefs.defaults.object(forKey: "agent.background.enabled") as? Bool ?? true
     }
 
-    var wallClockTimeout: TimeInterval {
+    /// v0.9.15 ④-1：无进展超时（默认 300s），不是总墙钟。
+    var inactivityTimeout: TimeInterval {
         let raw = AppPrefs.defaults.double(forKey: "agent.background.timeoutSeconds")
-        return raw > 0 ? raw : 600
+        return raw > 0 ? raw : 300
+    }
+
+    var hardMaxTimeout: TimeInterval {
+        let raw = AppPrefs.defaults.double(forKey: "agent.background.hardMaxSeconds")
+        return raw > 0 ? raw : 2 * 3600
+    }
+
+    var watchdogConfig: ResidentRunWatchdogCore.Config {
+        .init(inactivitySeconds: inactivityTimeout, hardMaxSeconds: hardMaxTimeout)
     }
 
     var approvalTimeout: TimeInterval {
@@ -137,14 +151,7 @@ final class BackgroundAgentRunner: ObservableObject {
                 self?.handleApprovalChange(jobID: jobID, pending: pending)
             }
         }
-        run.timeoutTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(self?.wallClockTimeout ?? 600))
-            guard !Task.isCancelled, let self, let run = self.runs[jobID] else { return }
-            guard run.checkpoint.phase != .needsApproval else { return }
-            run.session.cancel()
-            run.settle(AgentSessionStore.TurnOutcome(success: false,
-                                   error: "background run timed out"))
-        }
+        startWatchdog(run: run, jobID: jobID, label: "background run")
 
         let outcome: AgentSessionStore.TurnOutcome = await withCheckedContinuation { continuation in
             run.continuation = continuation
@@ -212,14 +219,7 @@ final class BackgroundAgentRunner: ObservableObject {
                 self?.handleApprovalChange(jobID: jobID, pending: pending)
             }
         }
-        run.timeoutTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(self?.wallClockTimeout ?? 600))
-            guard !Task.isCancelled, let self, let run = self.runs[jobID] else { return }
-            guard run.checkpoint.phase != .needsApproval else { return }
-            run.session.cancel()
-            run.settle(AgentSessionStore.TurnOutcome(success: false,
-                                   error: "background resume timed out"))
-        }
+        startWatchdog(run: run, jobID: jobID, label: "background resume")
 
         let outcome: AgentSessionStore.TurnOutcome = await withCheckedContinuation { continuation in
             run.continuation = continuation
@@ -263,9 +263,36 @@ final class BackgroundAgentRunner: ObservableObject {
     }
 
     /// 逐工具检查点/副作用账本（N1）：只在常驻 runner 的会话上安装。
+    /// v0.9.15 ④-1：无进展看门狗（不是总墙钟）。待批准时暂停，硬上限保底。
+    private func startWatchdog(run: Run, jobID: UUID, label: String) {
+        run.startedAt = Date()
+        run.lastActivityAt = Date()
+        run.timeoutTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(5))
+                guard !Task.isCancelled, let self,
+                      let current = self.runs[jobID], current === run else { return }
+                let action = ResidentRunWatchdogCore.evaluate(
+                    .init(startedAt: run.startedAt,
+                          lastActivityAt: run.lastActivityAt,
+                          now: Date(),
+                          needsApproval: run.needsApproval),
+                    config: self.watchdogConfig)
+                if case .kill(let reason) = action {
+                    run.session.cancel()
+                    run.settle(AgentSessionStore.TurnOutcome(
+                        success: false,
+                        error: "\(label) stopped: \(reason)"))
+                    return
+                }
+            }
+        }
+    }
+
     private func installToolObserver(on session: AgentSessionStore, run: Run) {
         session.toolExecutionObserver = { [weak run] event in
             guard let run else { return }
+            run.lastActivityAt = Date()
             switch event {
             case .started(let call, let risk):
                 let pending = JobCheckpoint.PendingCall(
@@ -390,6 +417,8 @@ final class BackgroundAgentRunner: ObservableObject {
 
     private func handleApprovalChange(jobID: UUID, pending: PendingToolApproval?) {
         guard let run = runs[jobID] else { return }
+        run.needsApproval = pending != nil
+        run.lastActivityAt = Date()
         guard let pending else {
             run.approvalTimeoutTask?.cancel()
             run.approvalTimeoutTask = nil

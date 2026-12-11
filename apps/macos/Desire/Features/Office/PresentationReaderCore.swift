@@ -13,6 +13,8 @@ nonisolated struct PresentationSlide: Equatable, Sendable {
     var title: String
     var bullets: [Line]
     var notes: [String]
+    /// v0.9.15 ⑦-2：slide rels 里的图片（media 包内路径/alt）。
+    var images: [PPTXImageCore.SlideImage] = []
 }
 
 nonisolated enum PresentationReaderCore {

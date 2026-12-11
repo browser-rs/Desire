@@ -173,9 +173,9 @@ class AgentPreferenceStore: ObservableObject {
     @Published var skillAutoLoad: Bool {
         didSet { AppPrefs.defaults.set(skillAutoLoad, forKey: "aiSkillAutoLoad") }
     }
-    /// **按任务精简工具定义**（v0.8.76 批 5，实验特性）：直通技能加载的回合里，
-    /// 请求只带该技能用得上的工具定义，其余靠 useTools 按需加载、调用未加载的工具
-    /// 即回退全量。默认关——真实网关的 token 对照与成功率门控还没过。
+    /// **渐进工具披露**（v0.9.15 ②-1）：首请求只带常驻/基本功/最近使用/技能
+    /// 声明的工具，其余靠 useTools 按需加载；调用未披露工具即回退全量。
+    /// 默认开；关闭后恢复每回合全量 341 个定义。
     @Published var scopedTools: Bool {
         didSet { AppPrefs.defaults.set(scopedTools, forKey: "aiScopedTools") }
     }
@@ -760,7 +760,7 @@ class AgentPreferenceStore: ObservableObject {
         autoPageContext = AppPrefs.defaults.object(forKey: "aiAutoPageContext") as? Bool ?? true
         memoryLearning = AppPrefs.defaults.object(forKey: "aiMemoryLearning") as? Bool ?? true
         skillAutoLoad = AppPrefs.defaults.object(forKey: "aiSkillAutoLoad") as? Bool ?? true
-        scopedTools = AppPrefs.defaults.object(forKey: "aiScopedTools") as? Bool ?? false
+        scopedTools = AppPrefs.defaults.object(forKey: "aiScopedTools") as? Bool ?? true
         guardReview = AppPrefs.defaults.object(forKey: "aiGuardReview") as? Bool ?? true
         outputRules = AppPrefs.defaults.stringArray(forKey: "aiOutputRules") ?? []
         answerLength = AnswerLength(rawValue: AppPrefs.defaults.string(forKey: "aiAnswerLength") ?? "") ?? .standard

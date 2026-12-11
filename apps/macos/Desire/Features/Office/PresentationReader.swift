@@ -45,6 +45,11 @@ nonisolated enum PresentationReader {
             guard let slideData = unzipEntry(url, entry),
                   let slideXML = String(data: slideData, encoding: .utf8) else { continue }
             var slide = PresentationReaderCore.slide(fromXML: slideXML, index: offset + 1)
+            if let relsEntry = relsEntry(forSlideEntry: entry),
+               let relsData = unzipEntry(url, relsEntry),
+               let relsXML = String(data: relsData, encoding: .utf8) {
+                slide.images = PPTXImageCore.images(slideXML: slideXML, relsXML: relsXML)
+            }
             if includeNotes, let notesEntry = notesEntry(forSlideEntry: entry, archive: url),
                let notesData = unzipEntry(url, notesEntry),
                let notesXML = String(data: notesData, encoding: .utf8) {
@@ -80,6 +85,13 @@ nonisolated enum PresentationReader {
         return out
     }
 
+    private static func relsEntry(forSlideEntry slideEntry: String) -> String? {
+        guard let slash = slideEntry.lastIndex(of: "/") else { return nil }
+        let dir = String(slideEntry[..<slash])
+        let file = String(slideEntry[slideEntry.index(after: slash)...])
+        return "\(dir)/_rels/\(file).rels"
+    }
+
     private static func notesEntry(forSlideEntry slideEntry: String,
                                    archive: URL) -> String? {
         // ppt/slides/slide3.xml → ppt/slides/_rels/slide3.xml.rels
@@ -93,6 +105,11 @@ nonisolated enum PresentationReader {
             return nil
         }
         return "ppt/" + normalize(target)
+    }
+
+    /// v0.9.15 ⑦-2：读包内媒体（图片页预览/再导出保留）。
+    static func mediaData(url: URL, path: String) -> Data? {
+        unzipEntry(url, path)
     }
 
     private static func normalize(_ target: String) -> String {

@@ -95,6 +95,49 @@ class FormAutofillStore: ObservableObject {
         saveSaved()
     }
 
+    struct ImportReport: Equatable {
+        var added: Int
+        var skipped: Int
+        var duplicates: Int
+        var issues: [AddressProfileImportCore.Issue]
+    }
+
+    /// v0.9.15 ①-1：地址档案 CSV 导入（先全量校验，再追加到档案库）。
+    func importCSV(from url: URL) throws -> ImportReport {
+        let text = try String(contentsOf: url, encoding: .utf8)
+        let table = try CSVTableCore.parse(text)
+        let preview = AddressProfileImportCore.preview(table)
+        var added = 0
+        var seen = Set(savedProfiles.map {
+            "\($0.label.lowercased())|\($0.givenName.lowercased())|"
+                + "\($0.familyName.lowercased())|\($0.email.lowercased())"
+        })
+        for record in preview.records {
+            var profile = FormAutofillProfile()
+            profile.label = record.label
+            profile.givenName = record.givenName
+            profile.familyName = record.familyName
+            profile.email = record.email
+            profile.phone = record.phone
+            profile.organization = record.organization
+            profile.streetAddress = record.streetAddress
+            profile.city = record.city
+            profile.state = record.state
+            profile.zipCode = record.zipCode
+            profile.country = record.country
+            let key = "\(profile.label.lowercased())|\(profile.givenName.lowercased())|"
+                + "\(profile.familyName.lowercased())|\(profile.email.lowercased())"
+            guard seen.insert(key).inserted else { continue }
+            savedProfiles.append(profile)
+            added += 1
+        }
+        if added > 0 { saveSaved() }
+        return ImportReport(added: added,
+                            skipped: preview.issues.count,
+                            duplicates: preview.duplicateCount,
+                            issues: preview.issues)
+    }
+
     private func saveWorking() {
         DiskStore.save(profile, key: profileKey)
     }

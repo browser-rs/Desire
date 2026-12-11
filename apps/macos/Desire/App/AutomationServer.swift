@@ -456,6 +456,7 @@ final class AutomationServer {
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
         ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|inbox|workspaces|whiteboard|syncchecklist|skillpatch|dppstudio|downloadhistory|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
+        ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
         ep("GET", "/downloads", "Rows: id/file/state/paused/bytes/total/private", example: "…/downloads")
         ep("GET", "/downloads/history", "Per-site download history derived from persisted batches (success/failure, bytes, average speed, engines)", example: "…/downloads/history")
@@ -602,6 +603,7 @@ final class AutomationServer {
         ep("POST", "/documents/docx/revisions", "Accept/reject simple DOCX tracked changes (action=accept|reject, ids optional = all); .bak + zip check; complex revisions skipped", params: ["path:string", "action:string", "ids?:[string]"], example: #"-d '{"path":"/tmp/report.docx","action":"accept"}'"#)
         ep("POST", "/documents/docx/comment", "Add a DOCX comment anchored to a body paragraph (0-based); writes comments.xml + rels/content types, .bak + zip check", params: ["path:string", "paragraph:int", "text:string", "author?:string"], example: #"-d '{"path":"/tmp/report.docx","paragraph":1,"text":"Check this"}'"#)
         ep("POST", "/documents/docx/comment/delete", "Delete a DOCX comment and its body anchors by id; .bak + zip check", params: ["path:string", "id:int"], example: #"-d '{"path":"/tmp/report.docx","id":1}'"#)
+        ep("POST", "/documents/docx/comment/reply", "Reply to an existing DOCX comment (commentsExtended thread); .bak + zip check", params: ["path:string", "commentID:int", "text:string", "author?:string"], example: #"-d '{"path":"/tmp/report.docx","commentID":1,"text":"Agreed"}'"#)
         ep("POST", "/documents/docx/table/edit", "Edit a simple DOCX table structure: insertRow|deleteRow|insertColumn|deleteColumn|merge|split (1-based table/row/col); .bak + zip check, complex tables rejected", params: ["path:string", "table:int", "op:string", "row?:int", "col?:int", "span?:int"], example: #"-d '{\"path\":\"/tmp/report.docx\",\"table\":1,\"op\":\"insertRow\",\"row\":1}'"#)
         ep("GET", "/pdf/form", "Form widgets of the PDF currently open in the workbench (kind/value/options/read-only)", example: "…/pdf/form")
         ep("POST", "/pdf/form", "Set a form widget in the open PDF: text/choice by value, checkbox/radio by checked (radio value may match its state name); save=true writes the file (v0.9.6)", params: ["name:string", "value?:string", "checked?:bool", "save?:bool"], example: #"-d '{"name":"agree","checked":true,"save":true}'"#)
@@ -762,7 +764,9 @@ final class AutomationServer {
         ep("POST", "/payment-cards/update", "Edit a card (number omitted/empty keeps the current number)", params: ["id:uuid", "label?:string", "holder?:string", "number?:string", "month?:int", "year?:int"], example: #"-d '{"id":"…","label":"Travel"}'"#)
         ep("POST", "/payment-cards/delete", "Delete a payment card by id", params: ["id:uuid"], example: #"-d '{"id":"…"}'"#)
         ep("POST", "/payment-cards/verify", "Does a stored card number equal the given digits? Boolean only — never returns the number", params: ["id:uuid", "number:string"], example: #"-d '{"id":"…","number":"4111…"}'"#)
+        ep("POST", "/payment-cards/import-csv", "Import payment cards from a local CSV (header row; CVV columns ignored); returns counts/issues, never card numbers", params: ["path:string"], example: #"-d '{"path":"/tmp/cards.csv"}'"#)
         ep("GET", "/autofill/profiles", "Address profiles: the working copy plus saved ones (id/label/summary)", example: "…/autofill/profiles")
+        ep("POST", "/autofill/import-csv", "Import address profiles from a local CSV (one profile per row); returns counts/issues", params: ["path:string"], example: #"-d '{"path":"/tmp/addresses.csv"}'"#)
         ep("POST", "/autofill/save-current", "Save the working address profile into the library (upsert by id)", example: "-d '{}'")
         ep("POST", "/autofill/new", "Start a blank working profile (save it to add to the library)", example: "-d '{}'")
         ep("POST", "/autofill/load", "Load a saved profile into the working copy", params: ["id:uuid"], example: "-d '{\"id\":\"…\"}'")
@@ -840,6 +844,8 @@ final class AutomationServer {
         ep("GET", "/diag/tools-section", "DEBUG-only: the exact <tools> block the prompt builder inserts, plus its size", example: "…/diag/tools-section")
         ep("POST", "/diag/tool-chain", "DEBUG-only: run runToolChain against the live session without an agent turn", params: ["steps:array", "onError?:stop|continue"], example: #"-d '{"steps":[{"tool":"listTools","args":{"group":"sync"}}]}'"#)
         ep("GET", "/agent/messages", "Live agent conversation + busy (+hasInterruptedTurn: 上回合被中断待继续)", example: "…/agent/messages")
+        ep("GET", "/agent/taint", "Cross-turn untrusted-source taint for the live session (sources/tools/turns; no page text)", example: "…/agent/taint")
+        ep("POST", "/agent/taint/clear", "Clear the live session's cross-turn taint", example: "-d '{}'")
         ep("POST", "/agent/cost-estimate", "Read-only pre-run estimate for the live agent session: approximate input tokens/cost from the last request's layered character account and the model's calibrated chars/token; no request is sent and output tokens are not predicted", params: ["text:string", "window?:uuid"], example: #"-d '{"text":"summarize this page"}'"#)
         ep("POST", "/knowledge/weekly", "Cluster this week's excerpts into themes on-device and write a Markdown digest into the agent workspace", params: ["days?:int (default 7)", "path?:string (target directory)"], example: "-d '{}'")
         ep("GET", "/review/queue", "Spaced-repetition review queue (total/due + per-entry stage/dueAt/lapses)", example: "…/review/queue")
@@ -1105,6 +1111,8 @@ final class AutomationServer {
         ep("POST", "/dpp/config", "Set agent-side DPP config (omit fields to keep)", params: ["enabled?:bool", "promptHints?:bool", "defaultEventMode?:string(off|draft|auto)"], example: #"-d '{"enabled":true,"defaultEventMode":"auto"}'"#)
         ep("POST", "/dpp/context-toggle", "Disable/enable site-authored context injection for a host (design review #6)", params: ["host:string", "disabled?:bool"], example: #"-d '{"host":"example.com","disabled":true}'"#)
         ep("GET", "/dpp/adapters", "Third-party DPP adapter packages (list + enabled + loadErrors)", example: "…/dpp/adapters")
+        ep("GET", "/dpp/adapter-trust", "Trusted DPP adapter publisher key fingerprints and per-adapter version pins", example: "…/dpp/adapter-trust")
+        ep("POST", "/dpp/adapter-trust", "Trust/revoke a publisher fingerprint or pin/unpin an adapter version", params: ["action:trust|revoke|pin|unpin", "fingerprint?:string", "label?:string", "name?:string", "version?:int"], example: #"-d '{"action":"trust","fingerprint":"sha256:…"}'"#)
         ep("GET", "/dpp/undo", "Last DPP action undo state (whether the adapter declared a safe local undo)", example: "…/dpp/undo")
         ep("POST", "/dpp/undo", "Undo the last DPP action when the adapter declared undo (local/persist only; never outbound/danger)", params: ["name?:string"], example: "-d '{}'")
         ep("POST", "/dpp/adapters/verify", "Live-verify adapter packs against open matching tabs — reports per-view element counts (rot detection, design review #8)", example: "-d '{}'")
@@ -2697,6 +2705,39 @@ case ("GET", "/state"):
                     },
                     "loadErrors": store.loadErrors,
                 ])
+            case ("GET", "/dpp/adapter-trust"):
+                return try Self.json(DPPAdapterTrustStore.shared.bridgeState())
+            case ("POST", "/dpp/adapter-trust"):
+                let action = (Self.string(body, "action") ?? "").lowercased()
+                switch action {
+                case "trust":
+                    guard let fingerprint = Self.string(body, "fingerprint"),
+                          !fingerprint.isEmpty else {
+                        return try Self.json(["error": "fingerprint is required"])
+                    }
+                    DPPAdapterTrustStore.shared.trust(
+                        fingerprint: fingerprint,
+                        label: Self.string(body, "label") ?? "")
+                case "revoke":
+                    guard let fingerprint = Self.string(body, "fingerprint") else {
+                        return try Self.json(["error": "fingerprint is required"])
+                    }
+                    DPPAdapterTrustStore.shared.revoke(fingerprint: fingerprint)
+                case "pin":
+                    guard let name = Self.string(body, "name"),
+                          let version = body["version"] as? Int else {
+                        return try Self.json(["error": "name and version are required"])
+                    }
+                    DPPAdapterTrustStore.shared.pin(adapter: name, version: version)
+                case "unpin":
+                    guard let name = Self.string(body, "name") else {
+                        return try Self.json(["error": "name is required"])
+                    }
+                    DPPAdapterTrustStore.shared.unpin(adapter: name)
+                default:
+                    return try Self.json(["error": "action must be trust|revoke|pin|unpin"])
+                }
+                return try Self.json(DPPAdapterTrustStore.shared.bridgeState())
             case ("POST", "/dpp/adapters/import"):
                 guard let path = Self.string(body, "path") else {
                     return try Self.json(["error": "missing path"])
@@ -3309,6 +3350,26 @@ case ("GET", "/state"):
                 } catch {
                     return try Self.json(["error": error.localizedDescription])
                 }
+            case ("POST", "/autofill/import-csv"):
+                guard let path = Self.string(body, "path"), !path.isEmpty else {
+                    return try Self.json(["error": "path is required"])
+                }
+                guard let app = AppState.live else {
+                    return try Self.json(["error": "app state not ready"])
+                }
+                do {
+                    let report = try await MainActor.run {
+                        try app.formAutofillStore.importCSV(
+                            from: URL(fileURLWithPath: (path as NSString).expandingTildeInPath))
+                    }
+                    return try Self.json([
+                        "ok": true, "added": report.added,
+                        "skipped": report.skipped, "duplicates": report.duplicates,
+                        "issues": report.issues.map { ["line": $0.line, "reason": $0.reason] },
+                    ])
+                } catch {
+                    return try Self.json(["error": error.localizedDescription])
+                }
             case ("POST", "/autofill/update"):
                 guard let app = AppState.live else { return try Self.json(["error": "app state not ready"]) }
                 func text(_ key: String) -> String? { Self.string(body, key) }
@@ -3398,6 +3459,23 @@ case ("GET", "/state"):
                 let actual = (await MainActor.run { PaymentCardStore.shared.number(for: card) })
                     .map(PaymentCardNumber.digits) ?? ""
                 return try Self.json(["ok": true, "matches": !expected.isEmpty && expected == actual])
+            case ("POST", "/payment-cards/import-csv"):
+                guard let path = Self.string(body, "path"), !path.isEmpty else {
+                    return try Self.json(["error": "path is required"])
+                }
+                do {
+                    let report = try await MainActor.run {
+                        try PaymentCardStore.shared.importCSV(
+                            from: URL(fileURLWithPath: (path as NSString).expandingTildeInPath))
+                    }
+                    return try Self.json([
+                        "ok": true, "added": report.added, "skipped": report.skipped,
+                        "duplicates": report.duplicates, "ignoredCVV": report.ignoredCVV,
+                        "issues": report.issues.map { ["line": $0.line, "reason": $0.reason] },
+                    ])
+                } catch {
+                    return try Self.json(["error": error.localizedDescription])
+                }
             case ("POST", "/payment-cards/update"):
                 guard let id = Self.string(body, "id").flatMap(UUID.init(uuidString:)),
                       let card = PaymentCardStore.shared.cards.first(where: { $0.id == id }) else {
@@ -3808,6 +3886,8 @@ case ("GET", "/state"):
                 return try Self.json(Self.docxAddComment(body))
             case ("POST", "/documents/docx/comment/delete"):
                 return try Self.json(Self.docxDeleteComment(body))
+            case ("POST", "/documents/docx/comment/reply"):
+                return try Self.json(Self.docxReplyComment(body))
             case ("POST", "/documents/docx/table/edit"):
                 return try Self.json(Self.docxTableEdit(body))
             case ("GET", "/presentation/tables"):
@@ -4936,6 +5016,20 @@ case ("GET", "/state"):
                     name: Self.string(body, "name") ?? "",
                     index: body["index"] as? Int
                 ))
+            case ("POST", "/spellcheck"):
+                let text = Self.string(body, "text") ?? ""
+                let language = Self.string(body, "language")
+                let rows = await MainActor.run {
+                    SpellCheckService.rows(text, language: language)
+                }
+                return try Self.json([
+                    "ok": true,
+                    "findings": rows.map {
+                        ["word": $0.word, "location": $0.location,
+                         "length": $0.length, "suggestions": $0.suggestions,
+                         "occurrences": $0.occurrences] as [String: Any]
+                    },
+                ])
             case ("GET", "/intercept"):
                 return try Self.json(Self.interceptRules())
             case ("POST", "/intercept/add"):
@@ -5483,8 +5577,19 @@ case ("GET", "/state"):
                 #else
                 return try Self.json(["error": "list-tools is debug-only"])
                 #endif
-case ("GET", "/agent/messages"):
+            case ("GET", "/agent/messages"):
                 return try Self.json(Self.agentMessages(window: Self.string(query, "window")))
+            case ("GET", "/agent/taint"):
+                guard let session = Self.resolveSession(Self.string(query, "window")) else {
+                    return try Self.json(["ok": false, "error": "no live agent session"])
+                }
+                return try Self.json(["ok": true, "taint": session.taintSummary])
+            case ("POST", "/agent/taint/clear"):
+                guard let session = Self.resolveSession(Self.string(body, "window")) else {
+                    return try Self.json(["ok": false, "error": "no live agent session"])
+                }
+                session.clearTaint()
+                return try Self.json(["ok": true, "taint": session.taintSummary])
             case ("POST", "/agent/cost-estimate"):
                 guard let session = Self.resolveSession(Self.string(body, "window")) else {
                     return try Self.json(["ok": false, "error": "no live agent session"])
@@ -10115,6 +10220,9 @@ case ("GET", "/agent/messages"):
         row["manifestSourceURL"] = app.manifestSourceURL ?? ""
         row["themeColor"] = app.themeColor ?? ""
         row["backgroundColor"] = app.backgroundColor ?? ""
+        row["chromeMode"] = PWADisplayCore.chromeMode(display: app.manifestDisplay).rawValue
+        row["chromeVisible"] = PWADisplayCore.chromeMode(display: app.manifestDisplay) != .hidden
+        row["themeForeground"] = PWADisplayCore.foregroundHex(forBackground: app.themeColor)
         row["iconPath"] = app.iconPath ?? ""
         if let frame = app.windowFrame {
             row["windowFrame"] = ["x": frame.x, "y": frame.y,

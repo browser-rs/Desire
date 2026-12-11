@@ -610,7 +610,7 @@ extension BrowserToolProvider {
                 ], required: ["url"])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
-                name: "scheduleTask", description: "Create a scheduled task (定时任务): the prompt re-runs automatically on a recurrence while the app is open. Use everyMinutes (>= 5) OR dailyAt (\"HH:MM\", 24h). Do NOT use for one-off requests.",
+                name: "scheduleTask", description: "Create a scheduled task (定时任务): the prompt re-runs on a recurrence while Desire is running, and best-effort in a hidden instance when the Mac wakes. Sleep/shutdown is not guaranteed. Use everyMinutes (>= 5) OR dailyAt (\"HH:MM\", 24h). Do NOT use for one-off requests.",
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "name": AgentJSONSchemaValue(type: "string", description: "Short unique task name"),
                     "prompt": AgentJSONSchemaValue(type: "string", description: "Full prompt re-sent at each firing (must be self-contained)"),

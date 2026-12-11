@@ -216,6 +216,38 @@ final class PaymentCardStore: ObservableObject {
         DiskStore.save(pendingDeletions, key: Self.deletionsKey)
     }
 
+    struct ImportReport: Equatable {
+        var added: Int
+        var skipped: Int
+        var duplicates: Int
+        var ignoredCVV: Int
+        var issues: [PaymentCardImportCore.Issue]
+    }
+
+    /// v0.9.15 ①-1：先全量校验，再逐张写 Keychain；失败只跳该行。
+    func importCSV(from url: URL) throws -> ImportReport {
+        let text = try String(contentsOf: url, encoding: .utf8)
+        let table = try CSVTableCore.parse(text)
+        let preview = PaymentCardImportCore.preview(table)
+        var added = 0
+        var issues = preview.issues
+        for row in preview.cards {
+            do {
+                _ = try add(label: row.label, cardholder: row.holder,
+                            number: row.number, expiryMonth: row.month,
+                            expiryYear: row.year)
+                added += 1
+            } catch {
+                issues.append(.init(line: row.line,
+                                    reason: error.localizedDescription))
+            }
+        }
+        return ImportReport(added: added, skipped: issues.count,
+                            duplicates: preview.duplicateCount,
+                            ignoredCVV: preview.ignoredCVVCount,
+                            issues: issues)
+    }
+
     /// 已读进内存的卡号（卡片 UUID → 数字串）。填充动作读到的值也记在这里，
     /// 同步收集时就不用再读一遍。
     private var numberCache: [String: String] = [:]

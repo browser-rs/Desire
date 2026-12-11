@@ -15,11 +15,27 @@ struct WebAppWindowView: View {
     @State private var canGoForward = false
     @State private var reloadToken = 0
     @State private var currentURL: String?
+    /// standalone/fullscreen 时 chrome 默认隐藏；顶部悬停临时显示。
+    @State private var revealChrome = false
+
+    private func chromeMode(_ app: WebApp) -> PWADisplayCore.ChromeMode {
+        PWADisplayCore.chromeMode(display: app.manifestDisplay)
+    }
+
+    private var chromeVisible: Bool {
+        guard let app = store.app(id: appID) else { return false }
+        return chromeMode(app) != .hidden || revealChrome
+    }
 
     var body: some View {
         if let app = store.app(id: appID) {
+            let mode = chromeMode(app)
+            let background = PWADisplayCore.backgroundColor(
+                themeColor: app.themeColor, backgroundColor: app.backgroundColor)
             VStack(spacing: 0) {
-                chrome(for: app)
+                if mode != .hidden || revealChrome {
+                    chrome(for: app, mode: mode)
+                }
                 WebAppWebView(
                     app: app,
                     dataStore: store.dataStore(for: app),
@@ -31,8 +47,18 @@ struct WebAppWindowView: View {
                 )
             }
             .frame(minWidth: 520, minHeight: 380)
-            .background(app.backgroundColor.map { Color(hex: $0) }
+            .background(background.flatMap { Color(hex: $0) }
                         ?? Color(nsColor: .windowBackgroundColor))
+            .overlay(alignment: .top) {
+                if mode == .hidden, !revealChrome {
+                    Color.clear
+                        .frame(height: 10)
+                        .contentShape(Rectangle())
+                        .onHover { inside in
+                            if inside { revealChrome = true }
+                        }
+                }
+            }
             .navigationTitle(app.name)
             .overlay {
                 if let warning = windows.warning(for: appID) {
@@ -60,32 +86,37 @@ struct WebAppWindowView: View {
         }
     }
 
-    private func chrome(for app: WebApp) -> some View {
+    private func chrome(for app: WebApp,
+                        mode: PWADisplayCore.ChromeMode) -> some View {
         HStack(spacing: 8) {
             Button { post(.goBack) } label: {
                 Image(systemName: "chevron.left")
             }
             .disabled(!canGoBack)
-            Button { post(.goForward) } label: {
-                Image(systemName: "chevron.right")
-            }
-            .disabled(!canGoForward)
-            Button { reloadToken += 1 } label: {
-                Image(systemName: "arrow.clockwise")
+            if mode == .full {
+                Button { post(.goForward) } label: {
+                    Image(systemName: "chevron.right")
+                }
+                .disabled(!canGoForward)
+                Button { reloadToken += 1 } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
             }
             Text(title.isEmpty ? app.name : title)
                 .font(.system(size: 12.5, weight: .medium))
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button {
-                if let url = URL(string: currentURL ?? app.resumeURL ?? app.startURL) {
-                    NSWorkspace.shared.open(url)
+            if mode == .full {
+                Button {
+                    if let url = URL(string: currentURL ?? app.resumeURL ?? app.startURL) {
+                        NSWorkspace.shared.open(url)
+                    }
+                } label: {
+                    Image(systemName: "safari")
                 }
-            } label: {
-                Image(systemName: "safari")
+                .help("Open the current page in the default browser")
             }
-            .help("Open the current page in the default browser")
             Button { NSApp.keyWindow?.close() } label: {
                 Image(systemName: "xmark")
             }
@@ -95,10 +126,13 @@ struct WebAppWindowView: View {
         .font(.system(size: 12))
         .padding(.leading, 78)
         .padding(.trailing, 12)
-        .frame(height: 38)
+        .frame(height: mode == .minimal ? 32 : 38)
         .background(.bar)
         .overlay(alignment: .bottom) {
             Divider()
+        }
+        .onHover { inside in
+            if !inside { revealChrome = false }
         }
     }
 

@@ -121,6 +121,13 @@ struct PresentationViewerView: View {
                     .font(.system(size: 14, weight: .semibold))
                     .textSelection(.enabled)
             }
+            if !slide.images.isEmpty {
+                Label(String(localized: "\(slide.images.count) image(s)"),
+                      systemImage: "photo")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 30)
+            }
             if !slide.bullets.isEmpty {
                 VStack(alignment: .leading, spacing: 3) {
                     ForEach(Array(slide.bullets.enumerated()), id: \.offset) { _, bullet in
@@ -230,7 +237,21 @@ struct PresentationViewerView: View {
         panel.nameFieldStringValue = fileURL.deletingPathExtension().lastPathComponent + ".pptx"
         if let type = UTType(filenameExtension: "pptx") { panel.allowedContentTypes = [type] }
         guard panel.runModal() == .OK, let dest = panel.url else { return }
-        let deck = PresentationDeck.from(slides: document.slides, title: document.title)
+        var deck = PresentationDeck.from(slides: document.slides, title: document.title)
+        // v0.9.15 ⑦-2：保留原 slide 图片（此前再导出会丢）。
+        for index in deck.slides.indices where index < document.slides.count {
+            guard let image = document.slides[index].images.first,
+                  let data = PresentationReader.mediaData(url: fileURL,
+                                                          path: image.mediaPath) else { continue }
+            deck.slides[index].imageData = data
+            let lower = image.mediaPath.lowercased()
+            deck.slides[index].imageExtension =
+                lower.hasSuffix(".jpeg") || lower.hasSuffix(".jpg") ? "jpeg" : "png"
+            if let size = NSImage(data: data)?.size {
+                deck.slides[index].imageWidth = Int(size.width)
+                deck.slides[index].imageHeight = Int(size.height)
+            }
+        }
         exporting = true
         Task { @MainActor in
             let ok = await Task.detached { PresentationWriter.write(deck, to: dest) }.value

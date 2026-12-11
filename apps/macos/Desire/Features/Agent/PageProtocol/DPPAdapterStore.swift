@@ -348,7 +348,9 @@ final class DPPAdapterStore: ObservableObject {
            !expected.isEmpty, expected != actualHash {
             throw ImportError.checksumMismatch(expected: expected, actual: actualHash)
         }
-        let preview = try inspect(data)
+        let payload = try Self.verifiedPayload(data, remote: false)
+        let preview = try inspect(payload)
+        try Self.enforcePin(preview)
         if preview.needsConfirmation && !confirmUpdate {
             throw ImportError.needsConfirmation(preview)
         }
@@ -379,11 +381,43 @@ final class DPPAdapterStore: ObservableObject {
            expected != actualHash {
             throw ImportError.checksumMismatch(expected: expected, actual: actualHash)
         }
-        let preview = try inspect(data)
+        let payload = try Self.verifiedPayload(data, remote: true)
+        let preview = try inspect(payload)
+        try Self.enforcePin(preview)
         if preview.needsConfirmation && !confirmUpdate {
             throw ImportError.needsConfirmation(preview)
         }
         return try persist(preview, source: urlString, disableIfNew: true)
+    }
+
+    /// URL 包必须带签名信封；本地文件允许未签名，但签名有效时同样校验。
+    private static func verifiedPayload(_ data: Data, remote: Bool) throws -> Data {
+        guard let envelope = DPPAdapterSigningCore.parseEnvelope(data) else {
+            if remote { throw ImportError.unsignedRemote }
+            return data
+        }
+        let trusted = Set(DPPAdapterTrustStore.shared.keys.keys)
+        switch DPPAdapterSigningCore.verify(envelope, trustedFingerprints: trusted) {
+        case .signed:
+            return envelope.payload
+        case .invalidSignature:
+            throw ImportError.invalidSignature
+        case .unknownKey(let fingerprint):
+            if remote { throw ImportError.untrustedKey(fingerprint) }
+            return envelope.payload
+        case .malformed(let reason):
+            throw ImportError.invalid("signed envelope: \(reason)")
+        }
+    }
+
+    private static func enforcePin(_ preview: ImportPreview) throws {
+        let pinned = DPPAdapterTrustStore.shared.pinnedVersion(adapter: preview.adapter.name)
+        guard let pinned else { return }
+        guard let version = preview.adapter.version, version > pinned else {
+            throw ImportError.versionPinned(name: preview.adapter.name,
+                                            pinned: pinned,
+                                            incoming: preview.adapter.version)
+        }
     }
 
     /// Studio / Agent 草稿落盘（v0.8.3）：写入后**默认禁用**——适配包会真实
@@ -445,6 +479,10 @@ final class DPPAdapterStore: ObservableObject {
         case notFound(String)
         case checksumMismatch(expected: String, actual: String)
         case needsConfirmation(ImportPreview)
+        case unsignedRemote
+        case invalidSignature
+        case untrustedKey(String)
+        case versionPinned(name: String, pinned: Int, incoming: Int?)
 
         var errorDescription: String? {
             switch self {
@@ -454,6 +492,14 @@ final class DPPAdapterStore: ObservableObject {
                 "Package checksum mismatch (expected \(expected.prefix(12))…, got \(actual.prefix(12))…) — install rejected."
             case .needsConfirmation(let preview):
                 "Adapter '\(preview.adapter.name)' is already installed and the new package changes \(preview.diff.summary). Confirm the update to replace it."
+            case .unsignedRemote:
+                "URL adapter packages must carry a signed envelope (Ed25519). Local files can still be imported with an explicit warning."
+            case .invalidSignature:
+                "Adapter signature is invalid — the package may have been tampered with."
+            case .untrustedKey(let fingerprint):
+                "Adapter is signed by an untrusted key (\(fingerprint)). Trust the publisher key first."
+            case .versionPinned(let name, let pinned, let incoming):
+                "Adapter '\(name)' is pinned at version \(pinned); incoming version \(incoming.map(String.init) ?? "unknown") would not update it."
             }
         }
 

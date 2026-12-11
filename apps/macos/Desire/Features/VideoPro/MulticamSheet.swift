@@ -15,6 +15,7 @@ struct MulticamSheet: View {
     @State private var confirmReplaceOffsets = false
     @State private var autoSyncBusy = false
     @State private var autoSyncNote: String?
+    @State private var driftReports: [MulticamAudioSync.DriftReport] = []
     @State private var message: String?
 
     private var group: MulticamCore.Group? { store.multicamGroup }
@@ -118,11 +119,12 @@ struct MulticamSheet: View {
                     .compactMap(\.reason).prefix(2).joined(separator: " · ")
                 autoSyncNote = (autoSyncNote ?? "") + " " + reasons
             }
-            let drift = await MulticamAudioSync.driftNotes(for: group.angles)
-            if !drift.isEmpty {
+            let reports = await MulticamAudioSync.driftReports(for: group.angles)
+            driftReports = reports
+            if !reports.isEmpty {
                 autoSyncNote = (autoSyncNote ?? "") + " "
                     + String(localized: "Drift detected — apply manual offsets per section:")
-                    + " " + drift.joined(separator: " · ")
+                    + " " + reports.map(\.summary).joined(separator: " · ")
             }
         }
     }
@@ -224,6 +226,25 @@ struct MulticamSheet: View {
                 Text(autoSyncNote)
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
+            }
+            if !driftReports.isEmpty {
+                HStack(spacing: 8) {
+                    Text(String(localized: "Apply segmented drift:"))
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                    ForEach(driftReports, id: \.angleID) { report in
+                        Button(String(localized: "Apply \(report.label)")) {
+                            if store.applyMulticamSegments(angleID: report.angleID,
+                                                           segments: report.segments) {
+                                driftReports.removeAll { $0.angleID == report.angleID }
+                                autoSyncNote = String(localized: "Applied segmented drift to \(report.label).")
+                            }
+                        }
+                        .controlSize(.small)
+                        .buttonStyle(.bordered)
+                        .help(String(localized: "Use the detected per-section offsets; this is one undo step."))
+                    }
+                }
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {

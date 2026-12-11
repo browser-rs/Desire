@@ -33,8 +33,30 @@ extension VideoEditorStore {
               let index = group.angles.firstIndex(where: { $0.id == angleID }) else {
             return false
         }
-        guard abs(group.angles[index].syncOffset - offset) > 0.0001 else { return false }
+        if abs(group.angles[index].syncOffset - offset) <= 0.0001,
+           group.angles[index].offsetSegments == nil { return false }
+        // 手动改常数偏移 = 放弃分段漂移，避免两个来源互相覆盖。
+        group.angles[index].offsetSegments = nil
         group.angles[index].syncOffset = offset
+        var next = project
+        next.multicam = group
+        commit(next)
+        return true
+    }
+
+    /// 应用多机位分段漂移（一次 commit/undo）；空数组 = 清除分段回常数。
+    @discardableResult
+    func applyMulticamSegments(angleID: UUID,
+                               segments: [MulticamCore.OffsetSegment]) -> Bool {
+        guard var group = project.multicam,
+              let index = group.angles.firstIndex(where: { $0.id == angleID }) else {
+            return false
+        }
+        let normalized = segments
+            .filter { $0.start.isFinite && $0.offset.isFinite }
+            .sorted { $0.start < $1.start }
+        guard group.angles[index].offsetSegments != normalized else { return false }
+        group.angles[index].offsetSegments = normalized.isEmpty ? nil : normalized
         var next = project
         next.multicam = group
         commit(next)

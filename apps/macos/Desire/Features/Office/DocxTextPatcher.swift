@@ -238,8 +238,10 @@ nonisolated enum DocxTextPatcher {
                 changed = true
             }
         }
+        var removedParaID: String?
         if let data = try? Data(contentsOf: commentsURL),
            let xml = String(data: data, encoding: .utf8) {
+            removedParaID = DocxCommentThreadCore.paraID(inCommentsXML: xml, commentID: id)
             let pattern = #"(?s)<w:comment\b[^>]*w:id="\#(id)"[^>]*>.*?</w:comment>"#
             let updated = xml.replacingOccurrences(
                 of: pattern, with: "", options: .regularExpression)
@@ -248,9 +250,127 @@ nonisolated enum DocxTextPatcher {
                 changed = true
             }
         }
+        if let paraID = removedParaID {
+            let extendedURL = dir.appendingPathComponent("word/commentsExtended.xml")
+            if let data = try? Data(contentsOf: extendedURL),
+               let xml = String(data: data, encoding: .utf8) {
+                let result = DocxCommentThreadCore.removing(
+                    paraID: paraID, fromExtendedXML: xml)
+                if result.1, let updated = result.0 {
+                    try? updated.write(to: extendedURL, atomically: true, encoding: .utf8)
+                    changed = true
+                }
+            }
+        }
         guard changed else { return .success(false) }
         guard repack(dir: dir, to: file) else { return .failure(.ioFailure) }
         return .success(true)
+    }
+
+    struct ReplyResult: Equatable {
+        var id: Int
+        var paraID: String
+        var parentCommentID: Int
+    }
+
+    /// 回复已有批注：父批注补 paraId，回复写 comments.xml + commentsExtended。
+    static func addReply(file: URL, commentID: Int, author: String,
+                         text: String) -> Result<ReplyResult, TableIOError> {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return .failure(.editFailure("comment text is required"))
+        }
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("docx-reply-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: dir) }
+        guard (try? fm.createDirectory(at: dir, withIntermediateDirectories: true)) != nil,
+              let unzip = try? ProcessTimeout.run(
+                executable: URL(fileURLWithPath: "/usr/bin/unzip"),
+                arguments: ["-q", "-o", file.path, "-d", dir.path], timeout: 30),
+              unzip.status == 0 else { return .failure(.ioFailure) }
+
+        let commentsURL = dir.appendingPathComponent("word/comments.xml")
+        let extendedURL = dir.appendingPathComponent("word/commentsExtended.xml")
+        guard let data = try? Data(contentsOf: commentsURL),
+              var comments = String(data: data, encoding: .utf8) else {
+            return .failure(.ioFailure)
+        }
+        let existingExtended = (try? String(contentsOf: extendedURL, encoding: .utf8))
+        var existingParas = Set(DocxCommentThreadCore.parseExtended(existingExtended).keys)
+        let parentPara: String
+        if let existing = DocxCommentThreadCore.paraID(inCommentsXML: comments,
+                                                       commentID: commentID) {
+            parentPara = existing.uppercased()
+            existingParas.insert(parentPara)
+        } else {
+            parentPara = DocxCommentThreadCore.nextParaID(existing: existingParas)
+            guard let updated = DocxCommentThreadCore.ensureParaID(
+                inCommentsXML: comments, commentID: commentID, paraID: parentPara) else {
+                return .failure(.editFailure("parent comment \(commentID) was not found"))
+            }
+            comments = updated
+        }
+        let replyID = DocxCommentCore.nextID(inCommentsXML: comments)
+        let replyPara = DocxCommentThreadCore.nextParaID(existing: existingParas)
+        let draft = DocxCommentDraft(author: author, date: DocxCommentCore.dateString(),
+                                     text: text)
+        let reply = DocxCommentCore.commentXML(id: replyID, draft: draft,
+                                               paraID: replyPara)
+        guard let close = comments.range(of: "</w:comments>") else {
+            return .failure(.editFailure("comments.xml has no root"))
+        }
+        comments.insert(contentsOf: reply, at: close.lowerBound)
+        guard let extended = DocxCommentThreadCore.appending(
+            [.init(paraID: replyPara, parentID: parentPara)],
+            toExtendedXML: existingExtended) else {
+            return .failure(.editFailure("commentsExtended.xml is not readable"))
+        }
+        do {
+            try comments.write(to: commentsURL, atomically: true, encoding: .utf8)
+            try extended.write(to: extendedURL, atomically: true, encoding: .utf8)
+            try ensureCommentsExtendedRelationship(in: dir)
+            try ensureCommentsExtendedContentType(in: dir)
+        } catch {
+            return .failure(.ioFailure)
+        }
+        guard repack(dir: dir, to: file) else { return .failure(.ioFailure) }
+        return .success(ReplyResult(id: replyID, paraID: replyPara,
+                                    parentCommentID: commentID))
+    }
+
+    private static func ensureCommentsExtendedRelationship(in dir: URL) throws {
+        let relsURL = dir.appendingPathComponent("word/_rels/document.xml.rels")
+        var xml = (try? String(contentsOf: relsURL, encoding: .utf8)) ?? """
+            <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+            <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>
+            """
+        guard !xml.contains("relationships/commentsExtended") else { return }
+        let existing = try NSRegularExpression(pattern: #"Id="rId([0-9]+)""#)
+        let ns = xml as NSString
+        let maxID = existing.matches(in: xml, range: NSRange(location: 0, length: ns.length))
+            .compactMap { match -> Int? in
+                guard let range = Range(match.range(at: 1), in: xml) else { return nil }
+                return Int(xml[range])
+            }.max() ?? 0
+        let relationship = #"<Relationship Id="rId\#(maxID + 1)" Type="http://schemas.microsoft.com/office/2011/relationships/commentsExtended" Target="commentsExtended.xml"/>"#
+        guard let close = xml.range(of: "</Relationships>") else {
+            throw TableIOError.ioFailure
+        }
+        xml.insert(contentsOf: relationship, at: close.lowerBound)
+        try xml.write(to: relsURL, atomically: true, encoding: .utf8)
+    }
+
+    private static func ensureCommentsExtendedContentType(in dir: URL) throws {
+        let typesURL = dir.appendingPathComponent("[Content_Types].xml")
+        guard var xml = try? String(contentsOf: typesURL, encoding: .utf8) else {
+            throw TableIOError.ioFailure
+        }
+        guard !xml.contains("/word/commentsExtended.xml") else { return }
+        let override = #"<Override PartName="/word/commentsExtended.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.commentsExtended+xml"/>"#
+        guard let close = xml.range(of: "</Types>") else {
+            throw TableIOError.ioFailure
+        }
+        xml.insert(contentsOf: override, at: close.lowerBound)
+        try xml.write(to: typesURL, atomically: true, encoding: .utf8)
     }
 
     private static func ensureCommentsRelationship(in dir: URL) throws {
@@ -474,8 +594,10 @@ extension DocxTextPatcher {
     static func comments(in file: URL) -> [DocxComment] {
         guard let document = partXML(file, path: path(for: "body")) else { return [] }
         let comments = partXML(file, path: "word/comments.xml") ?? ""
+        let extended = partXML(file, path: "word/commentsExtended.xml")
         return DocxRevisionCore.parseComments(commentsXML: comments,
-                                              documentXML: document)
+                                              documentXML: document,
+                                              commentsExtendedXML: extended)
     }
 
     /// 接受/拒绝简单修订；调用方负责 `.bak`。一次解包/重打包，未编辑部件保留。

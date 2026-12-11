@@ -30,7 +30,8 @@ enum DPPAdapterUpdateChecker {
                 return Result(name: adapter.name, status: .failed,
                               message: String(localized: "Update check failed (HTTP \(statusCode))"))
             }
-            let remote = try JSONDecoder().decode(DPPAdapter.self, from: data)
+            let payload = DPPAdapterSigningCore.parseEnvelope(data)?.payload ?? data
+            let remote = try JSONDecoder().decode(DPPAdapter.self, from: payload)
             guard !remote.name.isEmpty else {
                 return Result(name: adapter.name, status: .failed,
                               message: String(localized: "Remote package has no name"))

@@ -195,6 +195,38 @@ extension AutomationServer {
         }
     }
 
+    /// `POST /documents/docx/comment/reply`：回复已有批注（commentsExtended）。
+    static func docxReplyComment(_ body: [String: Any]) -> [String: Any] {
+        guard let path = Self.string(body, "path"), !path.isEmpty else {
+            return ["ok": false, "error": "path required"]
+        }
+        let url = URL(fileURLWithPath: path)
+        guard url.pathExtension.lowercased() == "docx",
+              FileManager.default.fileExists(atPath: url.path) else {
+            return ["ok": false, "error": "path must be an existing .docx"]
+        }
+        guard let commentID = body["commentID"] as? Int else {
+            return ["ok": false, "error": "commentID is required"]
+        }
+        guard let text = Self.string(body, "text"), !text.isEmpty else {
+            return ["ok": false, "error": "text is required"]
+        }
+        let author = Self.string(body, "author") ?? NSFullUserName()
+        let fm = FileManager.default
+        let backup = url.deletingPathExtension().appendingPathExtension("docx.bak")
+        try? fm.removeItem(at: backup)
+        try? fm.copyItem(at: url, to: backup)
+        switch DocxTextPatcher.addReply(file: url, commentID: commentID,
+                                         author: author, text: text) {
+        case .success(let result):
+            return ["ok": true, "id": result.id, "paraID": result.paraID,
+                    "parentCommentID": result.parentCommentID,
+                    "path": url.path, "backup": backup.path]
+        case .failure(let error):
+            return ["ok": false, "error": error.localizedDescription]
+        }
+    }
+
     /// `POST /documents/docx/comment/delete`：按 id 删除批注与正文锚点。
     static func docxDeleteComment(_ body: [String: Any]) -> [String: Any] {
         guard let path = Self.string(body, "path"), !path.isEmpty else {

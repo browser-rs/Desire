@@ -1930,25 +1930,33 @@ private struct TimelineClipView: View {
                 .overlay(Rectangle().strokeBorder(accent.opacity(0.5), lineWidth: 0.8))
                 .frame(width: overlapPx)
                 .offset(x: max(0, width - overlapPx))
-            Circle()
-                .fill(accent)
-                .frame(width: 9, height: 9)
-                .overlay(Circle().strokeBorder(.white.opacity(0.9), lineWidth: 1))
-                .offset(x: max(0, width - overlapPx) - 4.5)
-                .contentShape(Circle().inset(by: -4))
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { value in
-                            transitionDrag = -value.translation.width / pps
-                        }
-                        .onEnded { _ in
-                            store.setTransitionDuration(
-                                after: clip.id, duration: current + transitionDrag)
-                            transitionDrag = 0
-                        })
+            transitionHandle(x: max(0, width - overlapPx),
+                             sign: -1, pps: pps, current: current)
+            transitionHandle(x: width - 2,
+                             sign: 1, pps: pps, current: current)
         }
         .frame(width: width, height: laneHeight)
         .help("\(MultiTrackEditorView.transitionTitle(type)) · \(String(format: "%.1fs", current)) — drag to change")
+    }
+
+    private func transitionHandle(x: CGFloat, sign: CGFloat,
+                                  pps: CGFloat, current: Double) -> some View {
+        Circle()
+            .fill(accent)
+            .frame(width: 9, height: 9)
+            .overlay(Circle().strokeBorder(.white.opacity(0.9), lineWidth: 1))
+            .offset(x: x - 4.5)
+            .contentShape(Circle().inset(by: -4))
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        transitionDrag = sign * value.translation.width / pps
+                    }
+                    .onEnded { _ in
+                        store.setTransitionDuration(
+                            after: clip.id, duration: current + transitionDrag)
+                        transitionDrag = 0
+                    })
     }
 
     /// 智能剪辑（v0.9.3 件 5-1）：字幕轨当说话区间 → 确认 → 删静音 + 全轨 ripple。

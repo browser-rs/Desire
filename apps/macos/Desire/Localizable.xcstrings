@@ -145055,6 +145055,116 @@
           }
         }
       }
+    },
+    "Forget This Site…":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Forget This Site…"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"忘记本站…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"忘記本站…"
+          }
+        }
+      }
+    },
+    "Forget This Site":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Forget This Site"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"忘记本站"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"忘記本站"
+          }
+        }
+      }
+    },
+    "Only facts scoped to this host (and its subdomains) are deleted. Global facts stay.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Only facts scoped to this host (and its subdomains) are deleted. Global facts stay."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"只删除本站（含子域）作用域的事实；全局事实保留。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"只刪除本站（含子網域）作用範圍的事實；全域事實保留。"
+          }
+        }
+      }
+    },
+    "Forget":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Forget"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"忘记"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"忘記"
+          }
+        }
+      }
+    },
+    "%lld site fact(s) will be deleted; %lld global fact(s) stay.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%lld site fact(s) will be deleted; %lld global fact(s) stay."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"将删除 %lld 条本站事实；%lld 条全局事实保留。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"將刪除 %lld 條本站事實；%lld 條全域事實保留。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

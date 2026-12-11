@@ -36,6 +36,10 @@ struct AgentMemoryView: View {
     @State private var factFilter: MemoryModels.FactFilter = .all
     /// 排序档（v0.8.63 批 1）：最近更新/最常用/最近使用。
     @State private var factSort: MemoryModels.FactSortOrder = .recentlyUpdated
+    /// 站点遗忘（v0.9.16 ②-2）：先预览计数，确认后才删。
+    @State private var showForgetSite = false
+    @State private var forgetHost = ""
+    @State private var forgetPlan: MemoryWriteCore.ForgetPlan?
 
     private var filteredFacts: [MemoryFact] {
         let pendingIDs = Set(memory.pendingConflicts.map(\.factID))
@@ -69,6 +73,9 @@ struct AgentMemoryView: View {
             }
         }
         .background(Color(nsColor: .windowBackgroundColor))
+        .sheet(isPresented: $showForgetSite) {
+            forgetSiteSheet
+        }
         .sheet(item: $conflictSheet) { payload in
             AgentMemoryConflictSheet(memory: memory, mode: payload.mode) {
                 // 处理完一条：队列还有就接着下一条（复核是队列语义）。
@@ -155,6 +162,59 @@ struct AgentMemoryView: View {
 
     // MARK: - Header
 
+    private var forgetSiteSheet: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(String(localized: "Forget This Site"))
+                    .font(.headline)
+                Spacer()
+                Button(String(localized: "Close")) { showForgetSite = false }
+                    .keyboardShortcut(.cancelAction)
+            }
+            Text(String(localized: "Only facts scoped to this host (and its subdomains) are deleted. Global facts stay."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            TextField("example.com", text: $forgetHost)
+                .textFieldStyle(.roundedBorder)
+            HStack(spacing: 8) {
+                Button(String(localized: "Preview")) { previewForgetSite() }
+                    .disabled(forgetHost.trimmingCharacters(in: .whitespaces).isEmpty)
+                Spacer()
+                Button(String(localized: "Forget")) { confirmForgetSite() }
+                    .disabled((forgetPlan?.matchedCount ?? 0) == 0)
+            }
+            if let plan = forgetPlan {
+                Text(String(localized: "\(plan.matchedCount) site fact(s) will be deleted; \(plan.globalCount) global fact(s) stay."))
+                    .font(.caption)
+                ForEach(Array(plan.samples.enumerated()), id: \.offset) { _, sample in
+                    Text("• \(sample)")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+            }
+        }
+        .padding(16)
+        .frame(width: 460)
+    }
+
+    private func previewForgetSite() {
+        let facts = scopedFacts.map {
+            MemoryWriteCore.FactRef(id: $0.id, scope: $0.scope,
+                                    content: $0.content)
+        }
+        forgetPlan = MemoryWriteCore.forgetPlan(facts: facts, host: forgetHost)
+    }
+
+    private func confirmForgetSite() {
+        guard let plan = forgetPlan else { return }
+        for id in plan.matchedIDs {
+            memory.removeFact(id)
+        }
+        forgetPlan = nil
+        showForgetSite = false
+    }
+
     private var header: some View {
         HStack(spacing: 6) {
             HoverIcon(systemName: "chevron.left", action: onBack, help: "Back")
@@ -170,6 +230,17 @@ struct AgentMemoryView: View {
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
                 .background(Capsule().fill(Color(nsColor: .controlBackgroundColor).opacity(0.6)))
+            Button {
+                forgetHost = ""
+                forgetPlan = nil
+                showForgetSite = true
+            } label: {
+                Image(systemName: "globe.badge.chevron.backward")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .help(String(localized: "Forget This Site…"))
             Button {
                 exportKnowledgeBase()
             } label: {

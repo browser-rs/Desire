@@ -50,6 +50,7 @@ enum SpreadsheetReader {
         let all = parseDelimited(text, delimiter: delimiter)
         let rows = capped(all, maxRows: maxRows, maxCols: maxCols)
         return Sheet(name: url.lastPathComponent, rows: rows,
+                     truncatedRows: all.count > maxRows ? 1 : 0,
                      rowNumbers: rows.isEmpty ? [] : Array(1...rows.count))
     }
 
@@ -69,8 +70,13 @@ enum SpreadsheetReader {
         let shared = unzipEntry(url, "xl/sharedStrings.xml").map(parseSharedStrings) ?? []
         guard let sheetXML = unzipEntry(url, "xl/worksheets/sheet\(index).xml") else { return nil }
         let workbookXML = unzipEntry(url, "xl/workbook.xml")
-        let parsed = parseSheet(xml: sheetXML, sharedStrings: shared)
+        // 上限随调用方的 maxRows 走（v0.9.19 F9）：此前 parseSheet 默认 5,000
+        // 静默封顶，20,000/100,000 的请求被挡在半路，xlsx→csv 丢行且无提示。
+        // 多解析一行用来判断"后面还有没有"。
+        let parsed = parseSheet(xml: sheetXML, sharedStrings: shared,
+                                rowCap: max(1, maxRows + 1))
         let rows = capped(parsed.rows, maxRows: maxRows, maxCols: maxCols)
+        let truncated = parsed.rows.count > maxRows ? 1 : 0
         let names = workbookXML.map(parseSheetNames) ?? []
         let name = names.indices.contains(index - 1) ? names[index - 1] : "sheet\(index)"
         // 只保留落在可见行列范围内的公式，避免大表把公式字典撑爆。
@@ -91,8 +97,8 @@ enum SpreadsheetReader {
             ? SpreadsheetNumberFormatCore.displayRows(rows: rows, formats: formats,
                                                        styles: styles, date1904: date1904)
             : nil
-        return Sheet(name: name, rows: rows, formulas: formulas,
-                     displayRows: displayRows, date1904: date1904,
+        return Sheet(name: name, rows: rows, truncatedRows: truncated,
+                     formulas: formulas, displayRows: displayRows, date1904: date1904,
                      rowNumbers: Array(parsed.rowNumbers.prefix(maxRows)))
     }
 

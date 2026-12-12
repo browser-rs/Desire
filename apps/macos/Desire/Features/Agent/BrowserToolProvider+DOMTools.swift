@@ -4919,7 +4919,10 @@ extension BrowserToolProvider {
                     return "No table data found in \(fileURL.lastPathComponent)"
                 }
                 let cols = sheet.rows.map(\.count).max() ?? 0
-                let head = "Spreadsheet \"\(sheet.name)\" (\(sheet.rows.count) row(s) × \(cols) col(s), first row = header):\n\n"
+                let truncatedNote = sheet.truncatedRows > 0
+                    ? " (truncated: more rows exist — page with offset)"
+                    : ""
+                let head = "Spreadsheet \"\(sheet.name)\" (\(sheet.rows.count) row(s) × \(cols) col(s), first row = header)\(truncatedNote):\n\n"
                 return head + SpreadsheetReader.markdown(from: sheet)
             }
 

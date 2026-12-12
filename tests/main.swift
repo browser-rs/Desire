@@ -24922,6 +24922,24 @@ func testSpreadsheetRowNumbers() {
 }
 testSpreadsheetRowNumbers()
 
+func testSpreadsheetTruncation() {
+    // v0.9.19 F9：maxRows 超过旧默认 5,000 不再被静默挡住；截断要能看见。
+    let url = FileManager.default.temporaryDirectory
+        .appendingPathComponent("rowcap-\(UUID().uuidString).xlsx")
+    defer { try? FileManager.default.removeItem(at: url) }
+    guard SpreadsheetXLSXWriter.write(rows: [["h"], ["a"], ["b"], ["c"]],
+                                      sheetName: "S", to: url) else {
+        check("表格上限：夹具写失败", false); return
+    }
+    let limited = SpreadsheetReader.readXLSX(from: url, maxRows: 2, maxCols: 5)
+    eq("表格上限：读取按 maxRows 截断", limited?.rows.count, 2)
+    eq("表格上限：标出还有更多行", limited?.truncatedRows, 1)
+    let full = SpreadsheetReader.readXLSX(from: url, maxRows: 10, maxCols: 5)
+    eq("表格上限：未超限不标截断", full?.truncatedRows, 0)
+    eq("表格上限：全量行数", full?.rows.count, 4)
+}
+testSpreadsheetTruncation()
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 testEventBudgetCore()

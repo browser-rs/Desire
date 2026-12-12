@@ -297,6 +297,10 @@ enum DocumentConvert {
         guard let sheet, !sheet.rows.isEmpty else {
             return Outcome(ok: false, message: "could not read table (empty or malformed)")
         }
+        // 如实告知截断（v0.9.19 F9）：只探测到"还有更多"时记 1。
+        let truncatedNote = sheet.truncatedRows > 0
+            ? " — table truncated: only the first \(sheet.rows.count) rows were processed"
+            : ""
         switch format {
         case "csv", "tsv":
             let delim = format == "tsv" ? "\t" : ","
@@ -311,7 +315,7 @@ enum DocumentConvert {
             .joined(separator: "\n")
             do {
                 try (body + "\n").write(to: dest, atomically: true, encoding: .utf8)
-                return Outcome(ok: true, message: "\(ext) → \(format) (\(sheet.rows.count) row(s))")
+                return Outcome(ok: true, message: "\(ext) → \(format) (\(sheet.rows.count) row(s))\(truncatedNote)")
             } catch {
                 return Outcome(ok: false, message: "write failed: \(error.localizedDescription)")
             }
@@ -320,7 +324,7 @@ enum DocumentConvert {
             guard SpreadsheetXLSXWriter.write(rows: sheet.rows, sheetName: name, to: dest) else {
                 return Outcome(ok: false, message: "xlsx write failed")
             }
-            return Outcome(ok: true, message: "\(ext) → xlsx (\(sheet.rows.count) row(s), values only)")
+            return Outcome(ok: true, message: "\(ext) → xlsx (\(sheet.rows.count) row(s), values only)\(truncatedNote)")
         case "md":
             let header = sheet.rows[0]
             var md = "| " + header.map { $0.replacingOccurrences(of: "|", with: "\\|") }.joined(separator: " | ") + " |\n"
@@ -333,7 +337,7 @@ enum DocumentConvert {
             }
             do {
                 try md.write(to: dest, atomically: true, encoding: .utf8)
-                return Outcome(ok: true, message: "\(ext) → md (\(max(0, sheet.rows.count - 1)) data row(s))")
+                return Outcome(ok: true, message: "\(ext) → md (\(max(0, sheet.rows.count - 1)) data row(s))\(truncatedNote)")
             } catch {
                 return Outcome(ok: false, message: "write failed: \(error.localizedDescription)")
             }

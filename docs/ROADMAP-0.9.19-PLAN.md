@@ -10,8 +10,8 @@
 > 全部落地：②-1 `ea43891e`、②-2 `ade3976c`、②-3 `888405f6`；①-2 `d1ffff71`、
 > ③-1 `2d346edd`、④-1 `84785c32`、⑤-1 `9178c3e3`、⑥-1 `5b0ddbb2`、⑦-1 `1e17ae5b`、
 > ⑦-2 `d69bf4ae`、⑩ `59581b51`、F5 `5e5f803d`、F6 `f75f368f`、F7 `46832dbc` 也已落地；
-> 批 A–H 完成；①-3 `bc774107` 也已落地；①-4 与 ③-2（P2 可选）按可裁剪顺序
-> 顺延到下一版。**
+> 批 A–H 完成；①-3 `bc774107`、①-4 `5ca20465`、③-2 `835ecf58` 也已落地——
+> 计划内条目全部完成（⑪ 线上部署由用户执行）。**
 > **主题**：① 挂起标签恢复根因修复（上版遗留的“切标签提示渲染进程崩溃”）+ HTTP 认证 +
 > 按站点广告豁免；② 文件附件进对话 + 会话级模型钉选 + 语义摘要不依赖备用档；③ 页面撤销
 > v3（所有写页面的工具都可撤、有用户入口）；④ 事件触发器 v1（文件夹 / URL）；
@@ -83,10 +83,10 @@
 | 批 | 内容 | 状态 |
 |---|---|---|
 | A | ①-1 挂起标签恢复根因修复 | ✅ `9e74631e`（spike + E2E 12/12） |
-| B | ①-2 HTTP 认证 / ①-3 广告豁免 / ①-4 扩展兼容 | ①-2 ✅ `d1ffff71`；①-3 ✅ `bc774107`（E2E 8/8）；①-4（P2）顺延 |
+| B | ①-2 HTTP 认证 / ①-3 广告豁免 / ①-4 扩展兼容 | ①-2 ✅ `d1ffff71`；①-3 ✅ `bc774107`（E2E 8/8）；①-4 ✅ `5ca20465`（E2E 15/15） |
 | C | F1–F17 正确性修复 | ✅（各行见 §⑧/§0.7；harness 6653/0） |
 | D | ②-1 文件附件 / ②-2 模型钉选 / ②-3 摘要路由 | ✅ `ea43891e` / `ade3976c` / `888405f6` |
-| E | ③-1 页面撤销 v3 / ④-1 事件触发器（③-2 P2） | ③-1 ✅ `2d346edd`（E2E 18/18）；④-1 ✅ `84785c32`（E2E 11/11）；③-2（P2）未开始 |
+| E | ③-1 页面撤销 v3 / ④-1 事件触发器（③-2 P2） | ③-1 ✅ `2d346edd`（E2E 18/18）；④-1 ✅ `84785c32`（E2E 11/11）；③-2 ✅ `835ecf58`（E2E 16/16） |
 | F | ⑤-1 音频链 / ⑥-1 滤镜栈 | ⑤-1 ✅ `9178c3e3`（E2E 16/16）；⑥-1 ✅ `5b0ddbb2`（E2E 25/25） |
 | G | ⑦-1 XLSX 结构 / ⑦-2 文档图片（⑦-3 已裁） | ⑦-1 ✅ `1e17ae5b`（E2E 17/17）；⑦-2 ✅ `d69bf4ae`（E2E 13/13 + PPTX 20/20 回归） |
 | H | F5 本地化 / F6 发版断言 / F7 文档 / ⑩ DPP / ja 清理 | ✅ ⑩ `59581b51`；F5 `5e5f803d`（6921 键、0 缺译）；F6 `f75f368f`；F7 `46832dbc`；ja 65 条已删 |
@@ -523,6 +523,18 @@ controller 记录豁免，只摘/加自己的广告与追踪两条规则表（�
 
 **依赖与顺序**：批 B；可裁剪。
 
+**已落地 `5ca20465`（2026-12-12）**：`WebExtTabsQueryCore`（Foundation-only，
+harness 13 项：active/pinned/currentWindow/lastFocusedWindow/windowId/index/
+status/title 过滤、URL match pattern 含子域通配、宽松 queryInfo 解析）；
+`tabSnapshot` 补 `windowId`（进程内稳定整数）与 `status`（loading/complete），
+宿主 `tabs.query` 返回过滤结果；`webext-api.js` 的 `rpc` 弹出尾随回调——成功
+`callback(result)`、失败 `callback(undefined)` 且调用期间 `runtime.lastError`
+有值，传回调时返回 undefined（Promise 形态不变），tabs/storage 方法转发
+queryInfo 与回调。`extension-commands` E2E 扩到 15/15。**已知边界**：
+`currentWindow/lastFocusedWindow` 都解析为当前活动窗口（只有一份活动窗口标签
+清单进入快照）；`tabs.update(updateProperties, cb)`（省略 tabId 改活动标签）
+宿主仍要求 tabId。
+
 ---
 
 ## 二、Agent 基础能力
@@ -709,7 +721,18 @@ Agent 读得到这些高亮，却不能替用户标。
 
 **依赖与顺序**：批 E 末尾；可裁剪。
 
-**状态（2026-12-12）**：P2 可裁剪项，本版顺延到下一版（现有高亮读写不受影响）。
+**已落地 `835ecf58`（2026-12-12）**：`PageHighlightAnchorCore`（quote +
+prefix/suffix 跨文本节点定位；边界归属与 JS 同一规则；无上下文且多次出现
+→ 拒绝，harness 11 项）；记录新增 Optional `prefix/suffix/note`（旧记录照常
+解码）；`dom-tools.js` 恢复改为节点串定位 + 按 id 包裹、计算前后 40 字上下文、
+安装右键菜单（四色/备注输入/删除，动作回传宿主）；`WebView` 在 agentToolWorld
+注册 `desireHlAction`，更新锚点/颜色/备注并删除记录；高亮进摘录库
+（`Excerpt.Kind.webHighlight`，面板/分享卡有新标签），删除时同步移除摘录、
+备注同步；桥 `POST /annotations`、`POST /annotations/remove`，Agent 工具
+`annotatePage`（sideEffect 档）复用同一 store。定向 `page-highlights` E2E
+16/16。**已知边界**：桥/工具在页面 didFinish 之前的极早调用可能落到尚未注入
+dom-tools 的世界（记录仍存、由恢复路径补标但无锚点）——E2E 等注入稳定后再加；
+摘录面板只有 kind 过滤，没有按 URL 过滤；右键菜单按钮是图标（✓/✕）。
 
 ---
 

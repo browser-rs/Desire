@@ -1,20 +1,25 @@
-# 办公文件支持矩阵（v0.9.15；2026-12-11 补 DOCX 批注线程与 PPTX 图片页）
+# 办公文件支持矩阵（v0.9.19；2026-12-12 补 XLSX 结构读写、DOCX 内嵌图片与 PPTX 缩略图/替换）
 
 应用内直开（拖入 / 地址栏 / 最近本地文件）与 Agent 工具使用同一套端上管道，
 不依赖 Office、不上传文件。
 
+> **v0.9.19**：XLSX 结构（合并单元格/列宽/行高/冻结窗格/超链接）可读可写
+> （桥 `GET/POST /documents/spreadsheet/structure`）；DOCX 内嵌图片在查看器里
+> 显示、可替换（桥 `/documents/docx/images|html|replace-image`）；PPTX 查看器
+> 给图片缩略图并可替换已有图。
+
 | 类型 | 直接查看 | 编辑 | 转换 / 导出 | Agent 工具 |
 |---|---|---|---|---|
-| PDF | PDF 工作台（大纲/缩略图/批注/搜索/表单） | 批注（高亮/下划线/便签/箭头/矩形/**墨迹**，可改颜色/备注）+ 表单字段（文本/勾选/单选/下拉；签名与普通按钮只读）；**注释 flatten 副本**（栅格化，文本不再可搜索）；**表单 flatten 副本**（v0.9.14：当前值烘进页面、widget 移除；加密/锁定/带签名域拒绝） | → md/txt/docx/rtf/html | readPdf / pdfPageScreenshot / mergePDFs / splitPDF |
-| Word .docx/.doc | 文档查看器（textutil 保结构） | **.docx 正文 + 页眉/页脚段落 + 表格单元格纯文本编辑**（查看器「编辑段落」/ editDocument；只改已有 part，保留首个 run 格式，内容控件/域/合并/嵌套单元格跳过，写 .bak）；**简单修订可接受/拒绝**（作者/日期/文本；嵌套/表格/域类跳过）；**批注可读写**（v0.9.14：新增/删除单段落批注，写 comments.xml + rels + Content-Types；v0.9.15：回复形成线程，写 commentsExtended.xml，Accept All/Reject All 只处理简单修订、嵌套/移动修订原样保留；外部批注可读）；`.doc` 只读 | → pdf | readDocument（正文 + 表格 + 批注 + 外部超链接 + 脚注/尾注）/ editDocument / convertDocument |
+| PDF | PDF 工作台（大纲/缩略图/批注/搜索/表单；**密码保护可解锁**） | 批注（高亮/下划线/便签/箭头/矩形/**墨迹**，可改颜色/备注）+ 表单字段（文本/勾选/单选/下拉；签名与普通按钮只读）+ **表单创建**（文本/勾选/单选/下拉）+ **页旋转/删除/移动**；**注释 flatten 副本**（栅格化，文本不再可搜索）；**表单 flatten 副本**（v0.9.14：当前值烘进页面、widget 移除；加密/锁定/带签名域拒绝） | → md/txt/docx/rtf/html；**可搜索副本（OCR 不可见文本，中文/英文）** | readPdf / pdfPageScreenshot / mergePDFs / splitPDF |
+| Word .docx/.doc | 文档查看器（textutil 保结构；**内嵌图片显示**，v0.9.19） | **.docx 正文 + 页眉/页脚段落 + 表格单元格纯文本编辑**（查看器「编辑段落」/ editDocument；只改已有 part，保留首个 run 格式，内容控件/域/合并/嵌套单元格跳过，写 .bak）；**简单修订可接受/拒绝**（作者/日期/文本；嵌套/表格/域类跳过）；**批注可读写**（v0.9.14：新增/删除单段落批注，写 comments.xml + rels + Content-Types；v0.9.15：回复形成线程，写 commentsExtended.xml，Accept All/Reject All 只处理简单修订、嵌套/移动修订原样保留；外部批注可读）；`.doc` 只读；**内嵌图片可替换**（按文档顺序，输出新文件；同扩展名覆盖 media，异扩展名补 rel/Content-Type） | → pdf | readDocument（正文 + 表格 + 批注 + 外部超链接 + 脚注/尾注）/ editDocument / convertDocument |
 | RTF / ODT / HTML | 文档查看器 | 只读 | → pdf | readDocument |
 | 邮件 .eml / Outlook .msg | 不直接开（Agent 取文） | 只读 | — | readDocument（MIME/CFB 解析为标题 + From/To/Date + 正文 + 附件名/大小清单） |
-| PowerPoint .pptx | 演示文稿查看器（标题/要点/备注 + **图片页**，v0.9.15） | **文字就地编辑**（查看器「编辑文字」/ editDocument：普通文本框的标题/正文/备注 + 标准 `a:tbl` 表格单元格，保留首个 run 格式；组合形状只读，合并/嵌套单元格只读，图表/SmartArt 不改；写 .pptx.bak）；再导出保留 `p:pic`/rels/media，不重写未编辑 slide；**插入全屏图片页**（PNG/JPEG，另存新文件） | → md/txt/html/docx/rtf/pdf；**.pptx 再导出保留图片** | readPresentation（`paragraphs:true` 列可编辑段落；回显 images/imageSlides）/ editDocument |
-| 表格 .xlsx/.csv/.tsv | 表格查看器（多工作表/排序/筛选/编辑；xlsx 按 `cellXfs`/`numFmt` 显示日期/百分比/货币/千分位，原始值不变） | 查看器内编辑；保存 .xlsx 只替换改动过的单元格（未编辑行/单元格的公式/样式/共享字符串/行高逐字节保留，`calcPr fullCalcOnLoad` 让 Excel 打开时重算，先留 `.bak`）；公式可见/可编辑（前导 `=` 写 `<f>`，共享/数组公式只读）；Agent `editDocument` 支持 xlsx（任意工作表、值级/公式）与 csv/tsv | → md/csv/tsv/xlsx（值级） | readSpreadsheet / editDocument / tableExport |
-| 图片 png/jpg/heic/tiff/gif/webp | 图片编辑器（裁剪/旋转/调色/标注/OCR） | 编辑 + 历史 | → png/jpeg/heic/tiff；图片 → pdf | convertImage / ocrImage |
+| PowerPoint .pptx | 演示文稿查看器（标题/要点/备注 + **图片页/缩略图**，v0.9.15；v0.9.19 缩略图可点开预览） | **文字就地编辑**（查看器「编辑文字」/ editDocument：普通文本框的标题/正文/备注 + 标准 `a:tbl` 表格单元格，保留首个 run 格式；组合形状只读，合并/嵌套单元格只读，图表/SmartArt 不改；写 .pptx.bak）；再导出保留 `p:pic`/rels/media，不重写未编辑 slide；**插入全屏图片页**（PNG/JPEG，另存新文件）；**替换已有图片**（缩略图右键，共用 media 新增一份、只改本页 rel） | → md/txt/html/docx/rtf/pdf；**.pptx 再导出保留图片** | readPresentation（`paragraphs:true` 列可编辑段落；回显 images/imageSlides）/ editDocument |
+| 表格 .xlsx/.csv/.tsv | 表格查看器（多工作表/排序/筛选/编辑；xlsx 按 `cellXfs`/`numFmt` 显示日期/百分比/货币/千分位，原始值不变；**合并单元格跨列渲染、文件列宽/行高、超链接可点**，v0.9.19） | 查看器内编辑；保存 .xlsx 只替换改动过的单元格（未编辑行/单元格的公式/样式/共享字符串/行高逐字节保留，`calcPr fullCalcOnLoad` 让 Excel 打开时重算，先留 `.bak`）；公式可见/可编辑（前导 `=` 写 `<f>`，共享/数组公式只读）；Agent `editDocument` 支持 xlsx（任意工作表、值级/公式）与 csv/tsv；**结构写回**（合并/拆分/列宽/行高/冻结/超链接，桥 `/documents/spreadsheet/structure`，新文件或原地 `.bak`，未编辑表逐字节保留） | → md/csv/tsv/xlsx（值级） | readSpreadsheet / editDocument / tableExport |
+| 图片 png/jpg/heic/tiff/gif/psd | 图片编辑器（裁剪/旋转/调色/标注/OCR） | 编辑 + 历史 | → png/jpeg/heic/tiff；图片 → pdf | convertImage / ocrImage |
 | 压缩包 .zip | 压缩包查看器（条目列表/预览/多选解压） | — | 解压全部 / 解压所选；zipFiles 打包 | listArchive / unzipArchive / zipFiles |
 | JSON .json/.jsonl/.ndjson/.geojson | JSON 查看器（语法着色） | 格式化/压缩/键排序后保存（.bak） | → csv/xlsx/md/txt | formatJSON |
-| Markdown .md/.markdown | Markdown 工作台（预览/表格/代码块） | 可编辑，原子写 + `.md.bak` | — | writeFile / editFile（文本级） |
+| Markdown .md/.markdown | Markdown 工作台（预览/表格/代码块/大纲侧栏） | 可编辑，原子写 + `.md.bak` | → docx/rtf/html/pdf/txt（A4 分页） | writeFile / editFile（文本级） |
 
 **JSON 工作台**：查看器工具条可直接切换格式化 / 压缩 / 键排序 / 缩进档位；
 状态条显示字节数、行数、合法性；解析失败显示行号列号并在顶部告警条给出原因。
@@ -27,7 +32,7 @@ SmartArt 不在可编辑范围；输出尺寸/版式/主题/动画不重排。v0
 解析并显示 slide 里的 `<p:pic>`（含 alt 与框），再导出原样复制、保留原
 slide XML、关系、`ppt/media` 与主题；「Insert Image Slide…」可向既有 deck
 追加一页全屏 PNG/JPEG，输出到新文件（原文件不动，其余部件逐字节保留）。
-**不做**图片裁剪/替换已有图。
+**v0.9.19 起已有图片可替换**（PPTX 缩略图右键 / 桥 `replace-image`；共用 media 新增一份、只改本页 rel）；仍不做图片裁剪。
 
 **邮件**：`.eml`/`.msg` 用端上解析器取正文；附件只列文件名与解码后字节数
 （≤50 条，不解码/不落盘）。
@@ -40,6 +45,9 @@ slide XML、关系、`ppt/media` 与主题；「Insert Image Slide…」可向�
 抽取含段落/表格/批注/外部超链接与脚注/尾注（分隔项跳过、内部锚点不展开），
 页眉页脚读取已交付（v0.9.7）且 v0.9.10 起可编辑已有 part（图片/图表仍不抽取）；v0.9.11 起表格单元格可编辑（合并/嵌套/多段落只改第一段，其他内容原样保留）；v0.9.12 起简单表支持插/删行、列与水平合并/拆分（同步 tblGrid；嵌套/垂直合并/复杂表拒绝）；
 pptx 读取
-不渲染版式/主题（文本大纲 + 图片页，图片不裁剪/不替换）；
+不渲染版式/主题（文本大纲 + 图片页；v0.9.19 起图片可替换，仍不裁剪）；
 查看器路由的压缩包只支持 .zip（`ArchiveKit` 解包支持更多格式，但查看器只挂 .zip）；
-HEIC 导出失败会回退 PNG。
+HEIC 导出失败会回退 PNG。webp 未接入图片编辑器路由（`imageExtensions` 不含 webp）。
+v0.9.19 XLSX 结构的已知边界：跨行合并只画锚点行、冻结列未做视觉钉列（首行表头本就钉住）；
+结构编辑入口只有桥，查看器没有合并/冻结工具栏。DOCX 浮动图片可列出/替换但查看器不显示；
+替换只覆盖 `word/document.xml` 正文（页眉/页脚图片不在此列）。

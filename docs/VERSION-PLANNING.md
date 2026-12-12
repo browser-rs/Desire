@@ -120,10 +120,10 @@
 
 | 闸门 | 命令/口径 | 通过线 |
 |---|---|---|
-| 纯逻辑 | `bash tests/run.sh` | 全过（当前 5256 项） |
+| 纯逻辑 | `bash tests/run.sh` | 全过（当前 6728 项） |
 | 190 全量 | `bash tests/run-targeted.sh full` | 仅当本版改了浏览器/Agent 运行路径时跑**一次** 191/191；纯 UI/文档版本不跑并在发版记录写理由；墙钟目标 ≤10 分钟 |
-| Agent 评估 | `python3 tests/agent-eval.py`（封闭实例） | 全过（当前 186/186） |
-| Release 冒烟 | `python3 tests/release-smoke.py` | 39/39 |
+| Agent 评估 | `python3 tests/agent-eval.py`（封闭实例） | 全过（当前 190/190） |
+| Release 冒烟 | `python3 tests/release-smoke.py` | 48/48 |
 | Release clean | `xcodebuild -configuration Release clean build` | **零警告** |
 | 性能 | `python3 tests/perf-probe.py`（Release 口径） | 7/7 |
 | 本地化 | `check-localization-coverage.py` | 三语齐全、无死键 |

@@ -67,6 +67,10 @@
 - 更早：[ROADMAP-0.9.15-PLAN.md](ROADMAP-0.9.15-PLAN.md)（v0.9.15，已发版）
 - 更早：[ROADMAP-0.9.14-PLAN.md](ROADMAP-0.9.14-PLAN.md)（v0.9.14，已发版）
 - 更早：[ROADMAP-0.9.13-PLAN.md](ROADMAP-0.9.13-PLAN.md)（v0.9.13，已发版）
+- 更早：[ROADMAP-0.9.12-PLAN.md](ROADMAP-0.9.12-PLAN.md)（v0.9.12，已发版）
+- 更早：[ROADMAP-0.9.11-PLAN.md](ROADMAP-0.9.11-PLAN.md)（v0.9.11，已发版）
+- 更早：[ROADMAP-0.9.10-PLAN.md](ROADMAP-0.9.10-PLAN.md)（v0.9.10，已发版）
+- 更早：[ROADMAP-0.9.9-PLAN.md](ROADMAP-0.9.9-PLAN.md)（v0.9.9，已发版）
 - 更早：[ROADMAP-0.9.8-PLAN.md](ROADMAP-0.9.8-PLAN.md)（v0.9.8，已发版）
 - 更早：[ROADMAP-0.9.7-PLAN.md](ROADMAP-0.9.7-PLAN.md)（v0.9.7，已发版）
 

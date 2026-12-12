@@ -101,20 +101,13 @@ enum SpreadsheetReader {
     /// 注：整个条目读进内存（工作表 XML 量级为 MB～数十 MB，可接受）；
     /// 行数上限在解析层用 abortParsing 提前止损。
     private static func unzipEntry(_ archive: URL, _ entry: String) -> Data? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
-        process.arguments = ["-p", archive.path, entry]
-        let stdout = Pipe()
-        process.standardOutput = stdout
-        process.standardError = Pipe()
-        do {
-            try process.run()
-        } catch {
-            return nil
-        }
-        let data = stdout.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        return data.isEmpty ? nil : data
+        // 60s 超时（v0.9.19 F3；坏包会卡住 unzip）。
+        guard let result = try? ProcessTimeout.run(
+            executable: URL(fileURLWithPath: "/usr/bin/unzip"),
+            arguments: ["-p", archive.path, entry],
+            timeout: 60, captureStdout: true),
+              result.status == 0, !result.stdout.isEmpty else { return nil }
+        return result.stdout
     }
 
     // MARK: - 渲染

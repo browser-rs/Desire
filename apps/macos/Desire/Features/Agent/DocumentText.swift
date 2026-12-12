@@ -12,22 +12,14 @@ enum DocumentText {
     ]
 
     /// 富文本 → 纯文本（最多 maxChars）；转换失败/空文档返回 nil。
+    /// 子进程带 30s 超时（v0.9.19 F3；坏文档会卡住 textutil）。
     static func extractPlainText(from url: URL, maxChars: Int = 60_000) -> String? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/textutil")
-        process.arguments = ["-convert", "txt", "-stdout", "-encoding", "UTF-8", url.path]
-        let stdout = Pipe()
-        process.standardOutput = stdout
-        process.standardError = Pipe()
-        do {
-            try process.run()
-        } catch {
-            return nil
-        }
-        let data = stdout.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0, !data.isEmpty else { return nil }
-        guard var text = String(data: data, encoding: .utf8) else { return nil }
+        guard let result = try? ProcessTimeout.run(
+            executable: URL(fileURLWithPath: "/usr/bin/textutil"),
+            arguments: ["-convert", "txt", "-stdout", "-encoding", "UTF-8", url.path],
+            timeout: 30, captureStdout: true),
+              result.status == 0, !result.stdout.isEmpty,
+              var text = String(data: result.stdout, encoding: .utf8) else { return nil }
         text = collapseBlankLines(text).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
         return text.count > maxChars ? String(text.prefix(maxChars)) + "…[truncated]" : text
@@ -36,21 +28,12 @@ enum DocumentText {
     /// 富文本 → HTML（textutil -convert html -stdout，保结构：标题/列表/粗体）。
     /// 文档转 PDF 的中间步；失败返回 nil。
     static func htmlContent(from url: URL) -> String? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/textutil")
-        process.arguments = ["-convert", "html", "-stdout", url.path]
-        let stdout = Pipe()
-        process.standardOutput = stdout
-        process.standardError = Pipe()
-        do {
-            try process.run()
-        } catch {
-            return nil
-        }
-        let data = stdout.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0, !data.isEmpty else { return nil }
-        guard let html = String(data: data, encoding: .utf8), !html.isEmpty else { return nil }
+        guard let result = try? ProcessTimeout.run(
+            executable: URL(fileURLWithPath: "/usr/bin/textutil"),
+            arguments: ["-convert", "html", "-stdout", url.path],
+            timeout: 30, captureStdout: true),
+              result.status == 0, !result.stdout.isEmpty else { return nil }
+        guard let html = String(data: result.stdout, encoding: .utf8), !html.isEmpty else { return nil }
         return html
     }
 
@@ -95,18 +78,12 @@ enum DocumentText {
         }
         try? html.write(to: tmp, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: tmp) }
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/textutil")
-        process.arguments = ["-convert", fmt, "-output", url.path, tmp.path]
-        let stderr = Pipe()
-        process.standardError = stderr
-        do {
-            try process.run()
-        } catch {
-            return false
-        }
-        process.waitUntilExit()
-        guard process.terminationStatus == 0,
+        // 30s 超时（v0.9.19 F3）。
+        guard let result = try? ProcessTimeout.run(
+            executable: URL(fileURLWithPath: "/usr/bin/textutil"),
+            arguments: ["-convert", fmt, "-output", url.path, tmp.path],
+            timeout: 30),
+              result.status == 0,
               FileManager.default.fileExists(atPath: url.path) else { return false }
         return true
     }

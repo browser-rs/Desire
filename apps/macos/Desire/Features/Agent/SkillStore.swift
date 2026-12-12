@@ -478,16 +478,17 @@ final class SkillStore: ObservableObject {
                   // .skill 是自家导出格式（同 zip 容器，UI Save 面板默认就叫
                   // 这个名）——不认的话"导出→导入"自家往返都走不通（E2E 实测）。
                   || url.pathExtension.lowercased() == "skill" {
-            let proc = Process()
-            proc.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-            proc.arguments = ["-x", "-k", url.path, staging.path]
-            let errPipe = Pipe()
-            proc.standardError = errPipe
-            try proc.run()
-            proc.waitUntilExit()
-            guard proc.terminationStatus == 0 else {
-                let err = String(data: errPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-                throw ImportError.unpack(String(err.suffix(200)))
+            // 60s 超时（v0.9.19 F3；坏包会卡住 ditto）。
+            let unpacked: ProcessTimeout.Output
+            do {
+                unpacked = try ProcessTimeout.run(
+                    executable: URL(fileURLWithPath: "/usr/bin/ditto"),
+                    arguments: ["-x", "-k", url.path, staging.path], timeout: 60)
+            } catch {
+                throw ImportError.unpack(error.localizedDescription)
+            }
+            guard unpacked.status == 0 else {
+                throw ImportError.unpack(String(unpacked.stderr.suffix(200)))
             }
             // 解包后：根 SKILL.md / 根单 md / 唯一子目录的 SKILL.md
             if fm.fileExists(atPath: staging.appendingPathComponent("SKILL.md").path) {
@@ -559,16 +560,18 @@ final class SkillStore: ObservableObject {
             throw ImportError.noSkill
         }
         if let dir = skill.directory {
-            let proc = Process()
-            proc.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-            proc.arguments = ["-c", "-k", "--keepParent", dir.path, destination.path]
-            let errPipe = Pipe()
-            proc.standardError = errPipe
-            try proc.run()
-            proc.waitUntilExit()
-            guard proc.terminationStatus == 0 else {
-                let err = String(data: errPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-                throw ImportError.unpack(String(err.suffix(200)))
+            // 60s 超时（v0.9.19 F3）。
+            let packed: ProcessTimeout.Output
+            do {
+                packed = try ProcessTimeout.run(
+                    executable: URL(fileURLWithPath: "/usr/bin/ditto"),
+                    arguments: ["-c", "-k", "--keepParent", dir.path, destination.path],
+                    timeout: 60)
+            } catch {
+                throw ImportError.unpack(error.localizedDescription)
+            }
+            guard packed.status == 0 else {
+                throw ImportError.unpack(String(packed.stderr.suffix(200)))
             }
         } else {
             // 单 md 技能：落点强制 .md——用户在 Save 面板若敲了 .skill，

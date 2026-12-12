@@ -25,6 +25,7 @@ extension AutomationServer {
         }
         return ["ok": true,
                 "file": PDFWorkbenchRegistry.shared.fileURL?.path ?? "",
+                "modelFile": model.fileURL?.path ?? "",
                 "count": rows.count,
                 "annotations": rows]
     }

@@ -13,14 +13,19 @@ import PDFKit
 final class PDFWorkbenchModel: ObservableObject {
     let document: PDFDocument
 
+    /// 打开时来自磁盘的文件（v0.9.19 F13）：可搜索副本这类"写到新文件"的动作
+    /// 必须用它——全局登记的"最后打开的那份"可能是另一个标签/窗口的 PDF。
+    let fileURL: URL?
+
     /// ⌘S 落点（另存面板默认名）。
     let suggestedName: String
 
     /// 打开时是否带密码锁（解锁前 PDFView 无内容可渲染）。
     var isLocked: Bool { document.isLocked }
 
-    init(document: PDFDocument, fileName: String) {
+    init(document: PDFDocument, fileName: String, fileURL: URL? = nil) {
         self.document = document
+        self.fileURL = fileURL
         self.suggestedName = (fileName as NSString).deletingPathExtension + ".pdf"
         annotationCount = Self.totalAnnotations(of: document)
         refreshOutline()
@@ -28,7 +33,7 @@ final class PDFWorkbenchModel: ObservableObject {
 
     static func load(fileURL: URL, fileName: String) -> PDFWorkbenchModel? {
         guard let doc = PDFDocument(url: fileURL) else { return nil }
-        return PDFWorkbenchModel(document: doc, fileName: fileName)
+        return PDFWorkbenchModel(document: doc, fileName: fileName, fileURL: fileURL)
     }
 
     /// 解锁（v0.8.16）：成功后刷新批注计数与大纲。已解锁返回 true。
@@ -524,7 +529,9 @@ final class PDFWorkbenchModel: ObservableObject {
         var result: [(PDFAnnotation, Int)] = []
         for i in 0..<document.pageCount {
             guard let page = document.page(at: i) else { continue }
-            for a in page.annotations where a.type != "Link" {
+            // 表单控件不是"批注"（v0.9.19 F14）：混进列表后右键"删除批注"
+            // 会把字段本身删掉。表单有独立的 fields 清单。
+            for a in page.annotations where a.type != "Link" && a.type != "Widget" {
                 result.append((a, i))
             }
         }

@@ -120,6 +120,14 @@ def main() -> int:
         ok("PDFKit widget 文本字段", text.get("kind") == "text", str(text)[:200])
         ok("PDFKit widget 复选框", check.get("kind") == "checkbox", str(check)[:200])
 
+        # v0.9.19 F14：表单控件不是批注（不进批注列表、不能被"删除批注"误删）；
+        # F13：批注列表顺带暴露这个视图自己的文件。
+        annotations = call("GET", "/pdf/annotations")
+        ok("批注列表不含表单控件", annotations.get("count") == 0, str(annotations)[:300])
+        ok("批注列表来源是当前模型的文件",
+           pathlib.Path(annotations.get("modelFile") or "").name == output.name,
+           str(annotations.get("modelFile")))
+
         filled = call("POST", "/pdf/form", {
             "name": "E2E_Name", "value": "Grace", "save": True})
         ok("新字段可填写", filled.get("ok") is not False, str(filled)[:200])

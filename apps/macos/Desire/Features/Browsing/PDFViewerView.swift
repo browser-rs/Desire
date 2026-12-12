@@ -794,7 +794,12 @@ struct PDFViewerView: View {
     }
 
     private func exportSearchable(_ model: PDFWorkbenchModel) {
-        guard let source = PDFWorkbenchRegistry.shared.fileURL else { return }
+        // 用这个视图自己的文件（v0.9.19 F13）：全局登记的是最后打开的那份，
+        // 多窗口/多标签时会 OCR 到别的 PDF。
+        guard let source = model.fileURL else {
+            model.statusNote = String(localized: "This PDF has no file on disk")
+            return
+        }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.pdf]
         panel.nameFieldStringValue = "\(model.suggestedName)-searchable.pdf"

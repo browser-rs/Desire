@@ -89,6 +89,26 @@
     return record(document.activeElement) ? 'ok' : 'skip';
   };
 
+  // 按元素记录（v0.9.19 ③-1）：fill/select/setChecked 在 agentToolWorld 里解析
+  // ref/文案后已经拿到元素，直接按元素记，不用回查 selector。
+  window.__desirePageEditRecordElement = function (el) {
+    try { return record(el) ? 'ok' : 'skip'; } catch (e) { return 'skip'; }
+  };
+
+  /// 最近一批实际记录了几项（账本用：0 = 没有可撤的改动）。
+  window.__desirePageEditLastCount = function () {
+    if (current && current.length) return current.length;
+    if (batches.length) return batches[batches.length - 1].length;
+    return 0;
+  };
+
+  // 账本去重（v0.9.19 ③-1）：Swift 侧在工具调用前后读 {seq, count}，seq 增长
+  // 才说明这次真的记了新批次。
+  var endSeq = 0, lastEndedCount = 0;
+  window.__desirePageEditStatus = function () {
+    return JSON.stringify({ seq: endSeq, count: lastEndedCount });
+  };
+
   window.__desirePageEditEnd = function () {
     if (current && current.length) {
       for (var i = 0; i < current.length; i++) {
@@ -104,8 +124,11 @@
       batches.push(current);
       if (batches.length > 10) batches.shift();
     }
+    var recorded = current ? current.length : 0;
     current = null;
-    return 'ok';
+    endSeq++;
+    lastEndedCount = recorded;
+    return JSON.stringify({ recorded: recorded });
   };
 
   window.__desirePageEditUndo = function (steps) {

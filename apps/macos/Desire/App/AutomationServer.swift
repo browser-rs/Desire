@@ -6000,7 +6000,7 @@ case ("GET", "/state"):
                 return try Self.json(Self.agentActions(
                     limit: Int(Self.string(query, "limit") ?? "") ?? 50))
             case ("POST", "/agent/actions/undo"):
-                return try Self.json(Self.undoAgentAction(
+                return try Self.json(await Self.undoAgentAction(
                     id: Self.string(body, "id") ?? ""))
             case ("POST", "/agent/actions/clear"):
                 AgentActionStore.shared.clear()
@@ -9580,16 +9580,8 @@ case ("GET", "/state"):
             return ["error": "no such tab"]
         }
         let webView = tab.browser.webView
-        do {
-            let value = try await webView.evaluateJavaScript(
-                "__desirePageEditUndo(\(steps))")
-            return ["result": (value as? String) ?? "\(value ?? "")"]
-        } catch {
-            let ns = error as NSError
-            let detail = ns.userInfo["WKJavaScriptExceptionMessage"] as? String
-                ?? error.localizedDescription
-            return ["error": detail]
-        }
+        // 两本 journal（页面世界 + agentToolWorld）都要撤（v0.9.19 ③-1）。
+        return ["result": await BrowserToolProvider.undoPageEditBothWorlds(webView, steps: steps)]
     }
 
     static func execute(_ js: String, index: Int?,

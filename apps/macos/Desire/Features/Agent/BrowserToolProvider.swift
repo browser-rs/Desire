@@ -112,6 +112,58 @@ class BrowserToolProvider {
     /// `function` is the JS function name (e.g. `__desireClick`); `args` keys
     /// must match the function's parameter names. Returns a status string
     /// shaped like `eval` so call sites stay unchanged.
+    // MARK: - Page edit journal（v0.9.19 ③-1）
+
+    /// journal 状态 {seq, count}：seq 增长 = 本次调用真记了新批次。
+    static func pageEditStatus(_ webView: WKWebView,
+                               world: WKContentWorld) async -> (seq: Int, count: Int) {
+        let raw = try? await webView.callAsyncJavaScript(
+            "return __desirePageEditStatus()", arguments: [:], in: nil, contentWorld: world)
+        guard let text = raw as? String, let data = text.data(using: .utf8),
+              let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return (0, 0)
+        }
+        return ((dict["seq"] as? Int) ?? 0, (dict["count"] as? Int) ?? 0)
+    }
+
+    /// 只在这把工具真的记了新批次时落账本（避免"点了但没改"也出现可撤销行）。
+    static func recordPageEdit(tool: String, webView: WKWebView,
+                               before: (seq: Int, count: Int),
+                               after: (seq: Int, count: Int)) {
+        guard after.seq > before.seq, after.count > 0 else { return }
+        _ = AgentActionStore.shared.recordPageEdit(
+            tool: tool, host: webView.url?.host,
+            summary: "Page edit (\(after.count) field\(after.count == 1 ? "" : "s"))")
+    }
+
+    /// 两本 journal 的撤销（页面世界 + agentToolWorld），结果合并成原 JSON 形状。
+    static func undoPageEditBothWorlds(_ webView: WKWebView, steps: Int) async -> String {
+        func parse(_ raw: Any?) -> (restored: Int, skipped: Int, conflicts: Int, remaining: Int) {
+            guard let text = raw as? String, let data = text.data(using: .utf8),
+                  let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                return (0, 0, 0, 0)
+            }
+            return ((dict["restored"] as? Int) ?? 0, (dict["skipped"] as? Int) ?? 0,
+                    (dict["conflicts"] as? Int) ?? 0, (dict["remaining"] as? Int) ?? 0)
+        }
+        var restored = 0, skipped = 0, conflicts = 0, remaining = 0
+        for world in [WKContentWorld.page, WebView.agentToolWorld] {
+            let raw = try? await webView.callAsyncJavaScript(
+                "return __desirePageEditUndo(\(steps))", arguments: [:], in: nil,
+                contentWorld: world)
+            let part = parse(raw)
+            restored += part.restored
+            skipped += part.skipped
+            conflicts += part.conflicts
+            remaining += part.remaining
+        }
+        let merged: [String: Any] = ["restored": restored, "skipped": skipped,
+                                     "conflicts": conflicts, "remaining": remaining]
+        return (try? JSONSerialization.data(withJSONObject: merged, options: [.fragmentsAllowed]))
+            .flatMap { String(data: $0, encoding: .utf8) }
+            ?? "{\"restored\":0,\"skipped\":0,\"conflicts\":0,\"remaining\":0}"
+    }
+
     func callAsync(_ wv: WKWebView, function: String, args: [String: Any], world: WKContentWorld? = nil) async -> String {
         // callAsyncJavaScript runs `functionBody` as an async closure with
         // `args` injected as named JS consts. We await the injected function.

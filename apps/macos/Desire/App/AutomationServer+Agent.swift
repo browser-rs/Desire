@@ -221,10 +221,15 @@ extension AutomationServer {
         return ["actions": rows]
     }
 
-    static func undoAgentAction(id: String) -> [String: Any] {
+    static func undoAgentAction(id: String) async -> [String: Any] {
         guard let uuid = UUID(uuidString: id) else { return ["error": "invalid id"] }
         do {
-            let message = try AgentActionStore.shared.undo(uuid)
+            let message: String
+            if AgentActionStore.shared.records.first(where: { $0.id == uuid })?.kind == .pageEdit {
+                message = try await AgentActionStore.shared.undoPage(uuid)
+            } else {
+                message = try AgentActionStore.shared.undo(uuid)
+            }
             return ["ok": true, "message": message]
         } catch {
             return ["error": error.localizedDescription]

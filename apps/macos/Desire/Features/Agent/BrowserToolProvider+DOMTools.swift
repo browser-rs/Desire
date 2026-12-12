@@ -1430,6 +1430,8 @@ extension BrowserToolProvider {
                 }
                 return "timed out waiting for \(what) (5s)"
             }
+            let pageActionJournalBefore = await Self.pageEditStatus(dppWebView,
+                                                                   world: WebView.agentToolWorld)
             var executed: [String] = []
             var stepIndex = 0
             for step in runSteps {
@@ -1455,6 +1457,8 @@ extension BrowserToolProvider {
                             try await runStepJS(
                                                                 "\nvar el = __desireQueryAll(\(selLit))[0];" +
                                 "if (!el) throw new Error('element not found: ' + \(JSString.literal(selector)));" +
+                                "var j = typeof __desirePageEditBegin === 'function';" +
+                                "if (j) { __desirePageEditBegin(); __desirePageEditRecordElement(el); }" +
                                 "if (el.isContentEditable) {" +
                                 "  el.focus();" +
                                 "  document.execCommand('selectAll', false, null);" +
@@ -1463,7 +1467,8 @@ extension BrowserToolProvider {
                                 "  el.value = \(valLit);" +
                                 "  el.dispatchEvent(new Event('input', {bubbles: true}));" +
                                 "  el.dispatchEvent(new Event('change', {bubbles: true}));" +
-                                "} 'ok'")
+                                "}" +
+                                "if (j) { __desirePageEditEnd(); } 'ok'")
                             executed.append("filled \(selector)")
                         case "click":
                             let selLit = JSString.literal(value)
@@ -1478,8 +1483,11 @@ extension BrowserToolProvider {
                             try await runStepJS(
                                                                 "\nvar el = __desireQueryAll(\(selLit))[0];" +
                                 "if (!el) throw new Error('element not found: ' + \(JSString.literal(selector)));" +
+                                "var j = typeof __desirePageEditBegin === 'function';" +
+                                "if (j) { __desirePageEditBegin(); __desirePageEditRecordElement(el); }" +
                                 "el.value = \(valLit);" +
-                                "el.dispatchEvent(new Event('change', {bubbles: true})); 'ok'")
+                                "el.dispatchEvent(new Event('change', {bubbles: true}));" +
+                                "if (j) { __desirePageEditEnd(); } 'ok'")
                             executed.append("selected \(value) on \(selector)")
                         case "mcp":
                             // 页面经 DPP 请求宿主 MCP 能力：{server, tool, args}。
@@ -1594,6 +1602,11 @@ extension BrowserToolProvider {
                     break // 每步 dict 只有一个操作
                 }
             }
+            let pageActionJournalAfter = await Self.pageEditStatus(dppWebView,
+                                                                  world: WebView.agentToolWorld)
+            Self.recordPageEdit(tool: "pageAction", webView: dppWebView,
+                                before: pageActionJournalBefore,
+                                after: pageActionJournalAfter)
             // 导航反馈（与 click 工具同款）：动作里的 click 可能触发页面跳转
             //——实测模型点完 download-latest 后不知道页面已换，下一轮在新的
             // 页面上调下一个动作直接报错。
@@ -2281,6 +2294,7 @@ extension BrowserToolProvider {
                 return Self.fail("Failed to build fill steps")
             }
             _ = try? await webView.evaluateJavaScript("__desirePageEditBegin()")
+            let journalBefore = await Self.pageEditStatus(webView, world: .page)
             var filled = 0
             var errors: [String] = []
             var filledSelectors: [String] = []
@@ -2333,6 +2347,9 @@ extension BrowserToolProvider {
                 }
             }
             _ = try? await webView.evaluateJavaScript("__desirePageEditEnd()")
+            let journalAfter = await Self.pageEditStatus(webView, world: .page)
+            Self.recordPageEdit(tool: "fillForm", webView: webView,
+                                before: journalBefore, after: journalAfter)
             // 表单截图锚点（v0.8.15）：填过的字段逐个取矩形裁图、垂直拼一张
             // 附在回执上——模型视觉自检（值落对格没有）、用户回执卡看得见。
             // 上限 6 字段；截图失败静默（文本回执仍是主通道）。
@@ -3006,22 +3023,28 @@ extension BrowserToolProvider {
             let sel = args["selector"] as? String
             let ref = args["ref"] as? String
             guard sel != nil || ref != nil else { return Self.fail("Provide selector or ref") }
-            return await callAsync(webView, function: "__desireFill",
-                                   args: ["selector": sel ?? "", "value": val, "ref": ref ?? ""])
+            let before = await Self.pageEditStatus(webView, world: WebView.agentToolWorld)
+            let result = await callAsync(webView, function: "__desireFill",
+                                         args: ["selector": sel ?? "", "value": val, "ref": ref ?? ""])
+            let after = await Self.pageEditStatus(webView, world: WebView.agentToolWorld)
+            Self.recordPageEdit(tool: "fill", webView: webView, before: before, after: after)
+            return result
 
         case "select":
             guard let val = args["value"] as? String else { return Self.fail("Missing value") }
             let sel = args["selector"] as? String
             let ref = args["ref"] as? String
             guard sel != nil || ref != nil else { return Self.fail("Provide selector or ref") }
-            return await callAsync(webView, function: "__desireSelect",
-                                   args: ["selector": sel ?? "", "value": val, "ref": ref ?? ""])
+            let before = await Self.pageEditStatus(webView, world: WebView.agentToolWorld)
+            let result = await callAsync(webView, function: "__desireSelect",
+                                         args: ["selector": sel ?? "", "value": val, "ref": ref ?? ""])
+            let after = await Self.pageEditStatus(webView, world: WebView.agentToolWorld)
+            Self.recordPageEdit(tool: "select", webView: webView, before: before, after: after)
+            return result
 
         case "undoPageEdit":
             let undoSteps = max(1, min(10, (args["steps"] as? Int) ?? 1))
-            let raw = try? await webView.evaluateJavaScript(
-                "__desirePageEditUndo(\(undoSteps))")
-            return (raw as? String) ?? "Error: undo failed"
+            return await Self.undoPageEditBothWorlds(webView, steps: undoSteps)
 
         case "setChecked":
             // 幂等勾选（只在与目标不符时点击）+ 读回状态；无参数 checked 时纯读。
@@ -3039,7 +3062,11 @@ extension BrowserToolProvider {
             if let wanted = args["checked"] as? Bool {
                 cbArgs["checked"] = wanted
             }
-            return await callAsync(webView, function: "__desireSetChecked", args: cbArgs)
+            let before = await Self.pageEditStatus(webView, world: WebView.agentToolWorld)
+            let result = await callAsync(webView, function: "__desireSetChecked", args: cbArgs)
+            let after = await Self.pageEditStatus(webView, world: WebView.agentToolWorld)
+            Self.recordPageEdit(tool: "setChecked", webView: webView, before: before, after: after)
+            return result
 
         case "scroll":
             let x = args["x"] as? Double ?? 0
@@ -3102,10 +3129,14 @@ extension BrowserToolProvider {
                 _ = await callAsync(webView, function: "__desireFocus",
                                     args: ["selector": "", "ref": ref])
             }
+            let typeJournalBefore = await Self.pageEditStatus(webView, world: .page)
             _ = try? await webView.evaluateJavaScript("__desirePageEditBegin()")
             _ = try? await webView.evaluateJavaScript("__desirePageEditRecordActive()")
             let typed = await SyntheticInput.type(text, in: webView)
             _ = try? await webView.evaluateJavaScript("__desirePageEditEnd()")
+            let typeJournalAfter = await Self.pageEditStatus(webView, world: .page)
+            Self.recordPageEdit(tool: "type", webView: webView,
+                                before: typeJournalBefore, after: typeJournalAfter)
             return typed
 
         case "waitForSelector":

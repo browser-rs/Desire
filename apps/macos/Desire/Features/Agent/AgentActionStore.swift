@@ -90,6 +90,38 @@ final class AgentActionStore: ObservableObject {
         return record
     }
 
+    /// 记录一次页面编辑（v0.9.19 ③-1）：无文件路径，可撤销走网页 journal。
+    @discardableResult
+    func recordPageEdit(tool: String, host: String?, summary: String) -> AgentActionRecord {
+        var record = record(tool: tool, kind: .pageEdit, summary: summary, host: host)
+        record.undoable = true
+        if let index = records.firstIndex(where: { $0.id == record.id }) {
+            records[index].undoable = true
+            save()
+        }
+        return record
+    }
+
+    /// 撤销一次页面编辑：当前标签页的两本 journal（页面世界 + agentToolWorld）
+    /// 各撤一步；成功后把账本行标记为已撤销。
+    func undoPage(_ id: UUID) async throws -> String {
+        guard let index = records.firstIndex(where: { $0.id == id }) else {
+            throw StoreError.notFound
+        }
+        guard records[index].kind == .pageEdit, records[index].undoable,
+              !records[index].isUndone else {
+            throw StoreError.notUndoable
+        }
+        guard let webView =
+                TabSessionCoordinator.shared.activeTabManager?.selectedTab?.browser.webView else {
+            throw StoreError.notUndoable
+        }
+        let result = await BrowserToolProvider.undoPageEditBothWorlds(webView, steps: 1)
+        records[index].undoneAt = Date()
+        save()
+        return result
+    }
+
     /// 撤销一个文件动作。先校验当前文件哈希；不匹配就拒绝，绝不覆盖用户改动。
     @discardableResult
     func undo(_ id: UUID) throws -> String {

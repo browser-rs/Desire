@@ -84,10 +84,17 @@ struct AgentActionsPanel: View {
                     .foregroundStyle(.secondary)
             } else if record.canUndo {
                 Button("Undo") {
-                    do {
-                        note = try store.undo(record.id)
-                    } catch {
-                        note = error.localizedDescription
+                    if record.kind == .pageEdit {
+                        Task { @MainActor in
+                            do { note = try await store.undoPage(record.id) }
+                            catch { note = error.localizedDescription }
+                        }
+                    } else {
+                        do {
+                            note = try store.undo(record.id)
+                        } catch {
+                            note = error.localizedDescription
+                        }
                     }
                 }
                 .controlSize(.small)
@@ -108,6 +115,7 @@ struct AgentActionsPanel: View {
         case .workflowRun: "wand.and.stars"
         case .download: "arrow.down.circle"
         case .approval: "checkmark.shield"
+        case .pageEdit: "pencil.and.scribble"
         case .other: "ellipsis.circle"
         }
     }

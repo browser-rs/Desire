@@ -27,9 +27,14 @@ nonisolated struct AgentActionRecord: Identifiable, Codable, Equatable {
         case workflowRun
         case download
         case approval
+        /// 页面编辑（v0.9.19 ③-1）：没有文件路径，撤销走网页 journal。
+        case pageEdit
         case other
     }
 
     var isUndone: Bool { undoneAt != nil }
-    var canUndo: Bool { undoable && !isUndone && path != nil }
+    var canUndo: Bool {
+        guard undoable, !isUndone else { return false }
+        return kind == .pageEdit || path != nil
+    }
 }

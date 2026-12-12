@@ -29,6 +29,7 @@ PAGE = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>form fixture</
 <input id="name" name="name" value="old">
 <select id="color" name="color"><option value="a">A</option><option value="b">B</option></select>
 <input id="pw" name="password" type="password" value="secret">
+<input id="agree" name="agree" type="checkbox">
 </form><div id="editor" contenteditable="true">Original</div>
 <h1>form</h1></body></html>"""
 
@@ -116,6 +117,39 @@ def main() -> int:
         ok("密码字段不进入 journal（保持写入值）",
            execute("document.querySelector('#pw').value") == "changed",
            undone.get("text"))
+
+        # v0.9.19 ③-1：fill / select / setChecked 也可撤（agentToolWorld 的 journal）。
+        chain([{"tool": "fill", "args": {"selector": "#name", "value": "tool-fill"}}])
+        ok("fill 工具写入", execute("document.querySelector('#name').value") == "tool-fill")
+        chain([{"tool": "undoPageEdit", "args": {}}])
+        ok("fill 工具可撤", execute("document.querySelector('#name').value") == "old",
+           str(execute("document.querySelector('#name').value")))
+
+        chain([{"tool": "select", "args": {"selector": "#color", "value": "b"}}])
+        ok("select 工具写入", execute("document.querySelector('#color').value") == "b")
+        chain([{"tool": "undoPageEdit", "args": {}}])
+        ok("select 工具可撤", execute("document.querySelector('#color').value") == "a",
+           str(execute("document.querySelector('#color').value")))
+
+        execute("document.querySelector('#agree').checked = false; 'ok'")
+        chain([{"tool": "setChecked", "args": {"selector": "#agree", "checked": True}}])
+        ok("setChecked 工具勾选", execute("document.querySelector('#agree').checked") is True)
+        chain([{"tool": "undoPageEdit", "args": {}}])
+        ok("setChecked 工具可撤", execute("document.querySelector('#agree').checked") is False,
+           str(execute("document.querySelector('#agree').checked")))
+
+        # 账本：页面编辑可撤销行 + 桥撤销入口。
+        chain([{"tool": "fill", "args": {"selector": "#name", "value": "ledger"}}])
+        actions = call("GET", "/agent/actions?limit=30").get("actions") or []
+        record = next((a for a in actions
+                       if a.get("kind") == "pageEdit" and a.get("canUndo")), None)
+        ok("页面编辑进动作账本（可撤销）", record is not None, str(actions[:3]))
+        if record:
+            undone = call("POST", "/agent/actions/undo", {"id": record["id"]})
+            ok("账本撤销页面编辑",
+               undone.get("ok") is True
+               and execute("document.querySelector('#name').value") == "old",
+               str(undone)[:240])
 
         # contentEditable（v0.9.18 ③-1）：HTML 快照 + 冲突。
         execute("""

@@ -193,6 +193,9 @@ async function __desireClick({selector, ref, text}) {
 async function __desireFill({selector, value, ref}) {
     var el = await __desireResolveEl(selector, ref, null);
     if (!el) return "Element not found";
+    // 页面编辑 journal（v0.9.19 ③-1）：fill 也可撤。
+    var journal = typeof __desirePageEditBegin === "function";
+    if (journal) { __desirePageEditBegin(); __desirePageEditRecordElement(el); }
     // React/Vue-controlled inputs ignore plain `el.value = ...`: the
     // framework installs its own value property over the element and only
     // reacts when the ORIGINAL prototype setter wrote the change. Write
@@ -210,12 +213,15 @@ async function __desireFill({selector, value, ref}) {
     set("");          // clear first so framework change detection sees the edit
     set(value);
     el.dispatchEvent(new Event("change", { bubbles: true }));
+    if (journal) { __desirePageEditEnd(); }
     return "Filled";
 }
 
 async function __desireSelect({selector, value, ref}) {
     var el = await __desireResolveEl(selector, ref, null);
     if (!el || el.tagName !== "SELECT") return "Element not found or not a <select>";
+    var journal = typeof __desirePageEditBegin === "function";
+    if (journal) { __desirePageEditBegin(); __desirePageEditRecordElement(el); }
     // The model may pass either an option's value or its visible label.
     var match = Array.prototype.find.call(el.options, function (o) {
         return o.value === value || o.text.trim() === value;
@@ -225,12 +231,14 @@ async function __desireSelect({selector, value, ref}) {
     if (desc && desc.set) { desc.set.call(el, match.value); } else { el.value = match.value; }
     el.dispatchEvent(new Event("input", { bubbles: true }));
     el.dispatchEvent(new Event("change", { bubbles: true }));
+    if (journal) { __desirePageEditEnd(); }
     return "Selected: " + (match.text.trim() || match.value);
 }
 
 async function __desireSetChecked({selector, ref, text, checked}) {
     var el = await __desireResolveEl(selector, ref, text || null);
     if (!el) return "Element not found";
+    var journal = typeof __desirePageEditBegin === "function";
     // 按文案命中 <label> 时（"影子勾选"/"同意条款"这类常见形态）向内找真正的
     // checkbox/radio——label 本身不是可勾选元素。
     if (el.tagName === "LABEL") {
@@ -251,7 +259,9 @@ async function __desireSetChecked({selector, ref, text, checked}) {
     }
     var want = checked === true || checked === "true";
     if (state() === want) return "Already " + (want ? "checked" : "unchecked");
+    if (journal) { __desirePageEditBegin(); __desirePageEditRecordElement(el); }
     el.click();  // 原生点击路径——站点自己的处理器才会触发
+    if (journal) { __desirePageEditEnd(); }
     var now = state();
     return (now === want ? "Now " : "Failed to set — still ") + (now ? "checked" : "unchecked");
 }

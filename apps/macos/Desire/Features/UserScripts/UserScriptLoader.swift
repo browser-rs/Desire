@@ -52,6 +52,10 @@ enum UserScriptLoader {
         // 表单编辑 journal（v0.9.9 ③-1）：page world，fillForm/type 前后同步
         // 调用；导航自然清空，密码/支付字段由脚本跳过。
         add("page-edit-journal", at: .atDocumentStart, mainFrameOnly: true)
+        // v0.9.19 ③-1：fill/select/setChecked 在 agentToolWorld 执行，需要同一份
+        // journal；撤销时两本都要撤（见 undoPageEditBothWorlds）。
+        add("page-edit-journal", at: .atDocumentStart, mainFrameOnly: true,
+            world: WebView.agentToolWorld)
         // GPC（v0.8.95 件 6）：默认关；开启后每个 frame 在文档起点声明
         // navigator.globalPrivacyControl = true（规范定义的 JS 属性）。
         if AppPrefs.defaults.bool(forKey: "sendGlobalPrivacyControl") {

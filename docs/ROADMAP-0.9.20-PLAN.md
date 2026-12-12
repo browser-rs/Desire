@@ -83,7 +83,7 @@
 
 | 批 | 内容 | 状态 |
 |---|---|---|
-| A | H0 验收欠账 / H1–H5 缺陷修复 / H7 闸门留痕 / ①-1 spike 与收尾 | H0 ✅ `2b2d552e`；H3–H5 ✅ `bfa8c21e`；H1/H2 ✅ `b82cf93e`；H7 ✅ `b6edc5f9`；①-1 spike 进行中 |
+| A | H0 验收欠账 / H1–H5 缺陷修复 / H7 闸门留痕 / ①-1 恢复落点 | ✅ 完成：H0 `2b2d552e`、H3–H5 `bfa8c21e`、H1/H2 `b82cf93e`、H7 `b6edc5f9`、①-1 `51d0a6f3` |
 | B | ③-1 跨源 iframe 工具（旗舰） | 待开始 |
 | C | ②-1 先计划后执行 →（P2）②-2 会话工作目录 | 待开始 |
 | D | ④-1 feed 触发 | 待开始 |
@@ -292,51 +292,43 @@ N1–N9、N11–N14 已关闭。N10 下载崩溃续传：v0.9.19 ①-2 让直连
 
 ## 一、浏览器基础能力
 
-### ①-1 挂起标签恢复收尾：前进列表不再留空白页（P1）
+### ①-1 挂起标签恢复收尾：恢复必须回挂起页（P1 · 已落地 `51d0a6f3`）
 
-**用户场景**：在一个标签里往后翻了几页，切走一会儿再切回来，页面是回来了，但"前进"
-按钮亮着——点下去是一张空白页。还有：挂起前本来就有的"前进"历史，恢复后没了。
+**用户场景**：在站内翻了两页（比如从列表进到 `?page=2`），切走一会儿再切回来——
+**回到了上一页**，刚看的页面没了。这是 v0.9.19 修复（活视图改走 `go(to:)` 回退项）引入的
+新问题；v0.9.19 记录里的"前进列表留一张空白页"在实测中**不成立**（见下）。
 
-**现状依据（PARTIAL）**：
-- EXISTS：挂起 = 记下 URL/标题/滚动/`interactionState` 后 `stopLoading()` +
-  `loadHTMLString("")` 清页（`TabManager.swift:591-592`、`:612-613`）——这次空加载必然在
-  历史里压入一项；
-- EXISTS：恢复按 `TabRestorePolicy`——活视图优先 `go(to:)` 回退项，拿不到就 URL 重载
-  （`TabManager.swift:133-171`）；v0.9.19 的 spike 证明活视图回灌 `interactionState` 会被
-  WebKit 终止内容进程（30 轮 10 次），这条路已封；
-- PARTIAL：`go(to:)` 之后前进列表里就是那张空白页；恢复路径不碰 `forwardList`
-  （全文件只在 `:1173` 读过一次 `historyCount`）；界面没有对应处理
-  （`TabManager.swift:35` 的 `canGoForward` 照常为真）。
+**现状依据（实测修正）**：
+- EXISTS：挂起 = 记 URL/标题/滚动/`interactionState` 后 `stopLoading()` +
+  `loadHTMLString("")`（`TabManager.swift:591-592`、`:612-613`）；
+- **实测（2026-12-12，Debug + 封闭实例）**：`loadHTMLString("")` **不新增历史项**——
+  挂起前 `history.length` 2，挂起后（about:blank）仍是 2。所以
+  `backForwardList.backList.last` 是**上一页**，不是挂起页；
+- 缺陷：`TabRestorePolicy.decide` 用 `equivalent()`（忽略 query/fragment）判回退项——
+  停在 `?n=B`、上一页 `?n=A`（同 scheme/host/path）时命中 `.backItem(A)`，`go(to:)`
+  把用户送回上一页。spike 复现：恢复后 `href=?n=A`（改前）→ `?n=B`（改后）；
+- 前进：挂起前后/恢复后 `history.forward()` 都没有落在空白页（改前落到 B 或
+  no-op）——"空白前进项"是错判，**不是**本版要修的症状。
 
-**设计契约（spike 定路线）**：
-- spike S1（先做）：**恢复时丢弃活视图，在新建的视图上回灌归档的 `interactionState`**。
-  与被否掉的 V0 的区别：V0 是对**同一个活视图**回灌（`restoreFromSessionState →
-  goToBackForwardItem → invalid message`）；这里是全新视图，等同于启动恢复的路径
-  （`TabManager.swift:184` 一类）。成立条件同 v0.9.19：30 轮挂起→恢复、实例日志零
-  `invalid message`、`restoreKills == 0`。成立后的收益：前进/后退历史完整回来（没有
-  空白项），滚动位置保留；JS 态不承诺。
-- 回退路线 S2（spike 不成立时）：`BackForwardButton` 与前进快捷键在"前进项全是空白页"
-  时不可用，并在能力页写明"挂起恢复会清掉前进历史"。
-- 纯逻辑：`TabRestorePolicy` 增 `hasArchivedState` 输入与 `.freshViewInteractionState`
-  分支（仅新视图）；`TabRestorePolicy.isBlankForwardEntry(url)`。
-- 诊断：`tabswitch restore policy` 日志加 `freshView=` 字段；`/diag/startup` 不变。
+**设计契约（已实现）**：
+- `.backItem` 只认**完全相等**的回退项（`absoluteString` 逐字比较）：同 URL 的回退项
+  仍走 `go(to:)`（保留前进/后退历史）；仅 query/片段不同的一律 `.reload(suspendedURL)`
+  ——落点正确、滚动由 `pendingScrollRestore` 恢复；
+- `equivalent()` 保留给 `goToBackItem` 的搜索（重定向改写回退项地址的场景）；
+- 曾试过 DEBUG 开关的"新视图 + 归档 interactionState"（与启动恢复同类），实测也能回
+  挂起页；但收紧回退项比较就能修好且改动面最小，实验钩子已撤（不进产品代码）。
 
-**实现拆解**：spike（封闭实例 + 夹具，复用 v0.9.19 的 spike 脚本思路）→
-`TabRestorePolicy.swift`（harness）→ `Tab.restoreSuspendedState()` 改造（复用内存压力
-"骨架重建"的换视图路径）→ 回退路线（如需）→ E2E。
+**验收矩阵（已落地）**：
+- harness 6762/0：新增"活视图回退项仅 query 不同 → URL 重载"；原有策略全组合保持；
+- 新定向区 `tab-restore-forward` **16/16**：query 变体与不同路径各 5 轮恢复都回挂起页、
+  前进不落空白页、崩溃总数不增、`restoreKills == 0`；
+- `tab-restore-safety` **12/12**（原 30 轮挂起→恢复 + 骨架重建 + 懒建守卫不回归）；
+- Debug 构建零警告。
 
-**验收矩阵**：
-- harness +5：新分支的全组合、空白前进项判定；
-- `tab-restore-safety` 扩展 +5：挂起前有前进历史 → 恢复后前进一次回到原页面；
-  挂起前无前进历史 → 恢复后 `canGoForward == false`；30 轮 `restoreKills == 0`、
-  日志零 `invalid message`（既有断言保持）；
-- clean Debug 构建零警告。
+**风险与回退**：`.reload` 会重新取文档（同 v0.9.19 的既定代价）；回退 = 恢复旧的
+`equivalent()` 比较（一行）。
 
-**风险与回退**：新视图回灌若也触发同一类无效消息 → spike 阶段即暴露，不进产品路径；
-启动耗时不受影响（只在恢复瞬间多做一次视图重建，v0.9.19 实测重建 6 轮无崩溃）。
-回退 = 策略改回 `.backItem`（一行）+ 界面隐藏。
-
-**依赖与顺序**：批 A 末尾；与 ③-1 无依赖。
+**依赖与顺序**：批 A 已完成。
 
 ---
 

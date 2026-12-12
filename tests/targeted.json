@@ -1900,6 +1900,17 @@
           ]
         }
       ]
+    },
+    "image-filter-stack": {
+      "what": "ImagePro 图层滤镜栈：多层顺序、开关、移除/清空后的像素等价",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/image-filter-stack-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

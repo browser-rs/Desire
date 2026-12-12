@@ -9,6 +9,31 @@ nonisolated struct ImageProFilter: Codable, Equatable, Sendable {
     var radius: Double = 10
     var intensity: Double = 0.5
     var angle: Double = 0
+    /// 栈内开关（v0.9.19 ⑥-1）：关掉只跳过这一层，参数保留。
+    var enabled: Bool = true
+
+    init(kind: Kind, radius: Double? = nil, intensity: Double = 0.5,
+         angle: Double = 0, enabled: Bool = true) {
+        self.kind = kind
+        self.radius = radius ?? kind.defaultRadius
+        self.intensity = intensity
+        self.angle = angle
+        self.enabled = enabled
+    }
+
+    /// 手写解码：`enabled` 是 v0.9.19 新增键，旧 `proFilter` 没有——合成解码器
+    /// **不会**用属性默认值补缺键（合成 Decodable 要求键存在），必须逐个
+    /// decodeIfPresent，否则旧工程的单条滤镜整份解不开。
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let kind = try container.decodeIfPresent(Kind.self, forKey: .kind) ?? .gaussianBlur
+        self.kind = kind
+        radius = try container.decodeIfPresent(Double.self, forKey: .radius)
+            ?? kind.defaultRadius
+        intensity = try container.decodeIfPresent(Double.self, forKey: .intensity) ?? 0.5
+        angle = try container.decodeIfPresent(Double.self, forKey: .angle) ?? 0
+        enabled = try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
+    }
 
     nonisolated enum Kind: String, CaseIterable, Codable, Sendable {
         // 模糊

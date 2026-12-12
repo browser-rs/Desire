@@ -272,10 +272,14 @@ nonisolated enum ImageEditorRaster {
         if layer.style?.isActive == true {
             bitmap = styled(bitmap, style: layer.style!, id: layer.id) ?? bitmap
         }
-        if let proFilter = layer.proFilter {
-            let ciInput = CIImage(cgImage: bitmap)
-            let ciOutput = ImageProFilter.apply(ciInput, filter: proFilter)
-            if let rendered = pixelFormat.render(ciOutput, from: ciOutput.extent,
+        // 专业滤镜栈（v0.9.19 ⑥-1）：数组顺序 = 应用顺序，跳过关掉的层。
+        let stack = FilterStackCore.applied(layer.proFilters)
+        if !stack.isEmpty {
+            var ciImage = CIImage(cgImage: bitmap)
+            for filter in stack {
+                ciImage = ImageProFilter.apply(ciImage, filter: filter)
+            }
+            if let rendered = pixelFormat.render(ciImage, from: ciImage.extent,
                                                  using: sharedCIContext) {
                 bitmap = rendered
             }

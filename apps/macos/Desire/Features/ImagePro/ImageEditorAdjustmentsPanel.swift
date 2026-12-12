@@ -8,8 +8,6 @@ struct ImageEditorAdjustmentsPanel: View {
 
     @State private var params = ImageAdjustParams()
     @State private var filter: ImageFilterPreset = .none
-    /// 专业滤镜（v0.8.54 专项）。
-    @State private var proFilter = ImageProFilter(kind: .gaussianBlur)
     /// 渐变映射（v0.8.54 批 6）：暗部/亮部颜色（两个 stop）。
     @State private var gmShadow: Color = Color(red: 0.12, green: 0.07, blue: 0.25)
     @State private var gmHighlight: Color = Color(red: 1.0, green: 0.92, blue: 0.75)
@@ -141,33 +139,67 @@ struct ImageEditorAdjustmentsPanel: View {
 
                     Divider().padding(.vertical, 2)
                     header(String(localized: "Pro Filters"))
-                    Picker("", selection: $proFilter.kind) {
-                        ForEach(ImageProFilter.Kind.allCases, id: \.rawValue) { kind in
-                            Text(kind.localizedTitle).tag(kind)
+                    let stack = proFilters
+                    if stack.isEmpty {
+                        Text(String(localized: "No filters. Add one below; they apply top to bottom."))
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        ForEach(Array(stack.enumerated()), id: \.offset) { index, item in
+                            HStack(spacing: 5) {
+                                Button {
+                                    toggleProFilter(index)
+                                } label: {
+                                    Image(systemName: item.enabled ? "eye" : "eye.slash")
+                                        .font(.system(size: 10))
+                                        .foregroundStyle(item.enabled
+                                                         ? AnyShapeStyle(.tint)
+                                                         : AnyShapeStyle(.secondary))
+                                }
+                                .buttonStyle(.borderless)
+                                .help(String(localized: "Toggle Filter"))
+                                Text("\(index + 1). \(item.kind.localizedTitle)")
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(item.enabled ? .primary : .secondary)
+                                    .lineLimit(1)
+                                Spacer(minLength: 2)
+                                Text(verbatim: String(format: "%.0f", item.radius))
+                                    .font(.system(size: 9, design: .monospaced))
+                                    .foregroundStyle(.tertiary)
+                                Button { moveProFilter(index, by: -1) } label: {
+                                    Image(systemName: "chevron.up")
+                                }
+                                .buttonStyle(.borderless)
+                                .disabled(index == 0)
+                                .help(String(localized: "Move Up"))
+                                Button { moveProFilter(index, by: 1) } label: {
+                                    Image(systemName: "chevron.down")
+                                }
+                                .buttonStyle(.borderless)
+                                .disabled(index == stack.count - 1)
+                                .help(String(localized: "Move Down"))
+                                Button { removeProFilter(index) } label: {
+                                    Image(systemName: "xmark.circle")
+                                }
+                                .buttonStyle(.borderless)
+                                .help(String(localized: "Remove"))
+                            }
+                            .controlSize(.mini)
                         }
                     }
-                    .labelsHidden()
-                    .controlSize(.small)
-                    .onChange(of: proFilter.kind) { _, newKind in
-                        proFilter.radius = newKind.defaultRadius
-                        applyProFilter()
-                    }
-                    HStack(spacing: 8) {
-                        Text(String(localized: "Radius"))
+                    Menu {
+                        ForEach(ImageProFilter.Kind.allCases, id: \.rawValue) { kind in
+                            Button(kind.localizedTitle) { addProFilter(kind) }
+                        }
+                    } label: {
+                        Label(String(localized: "Add Filter"), systemImage: "plus.circle")
                             .font(.system(size: 10.5))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 78, alignment: .leading)
-                        Slider(value: $proFilter.radius,
-                               in: proFilter.kind.radiusRange)
-                            .controlSize(.mini)
-                        Text(verbatim: String(format: "%.0f", proFilter.radius))
-                            .font(.system(size: 9.5, design: .monospaced))
-                            .foregroundStyle(.tertiary)
-                            .frame(width: 32, alignment: .trailing)
                     }
-                    .onChange(of: proFilter.radius) { _, _ in
-                        applyProFilter()
-                    }
+                    .menuStyle(.button)
+                    .buttonStyle(.borderless)
+                    .fixedSize()
+                    .disabled(stack.count >= FilterStackCore.maxDepth)
                     Divider().padding(.vertical, 2)
                     header(String(localized: "Filter Effect"))
                     Picker("", selection: $filter) {
@@ -315,9 +347,35 @@ struct ImageEditorAdjustmentsPanel: View {
             : []
     }
 
-    /// 应用专业滤镜到活动图层。
-    private func applyProFilter() {
-        document.setLayerProFilter(id: session.document.activeLayerID, filter: proFilter)
+    /// 活动图层当前的专业滤镜栈。
+    private var proFilters: [ImageProFilter] {
+        document.activeLayer?.proFilters ?? []
+    }
+
+    private func commitProFilters(_ next: [ImageProFilter]?) {
+        document.setLayerProFilters(id: document.activeLayerID, filters: next)
+    }
+
+    private func addProFilter(_ kind: ImageProFilter.Kind) {
+        guard let next = FilterStackCore.add(ImageProFilter(kind: kind),
+                                             to: proFilters) else { return }
+        commitProFilters(next)
+    }
+
+    private func toggleProFilter(_ index: Int) {
+        guard let next = FilterStackCore.toggle(at: index, in: proFilters) else { return }
+        commitProFilters(next)
+    }
+
+    private func moveProFilter(_ index: Int, by delta: Int) {
+        guard let next = FilterStackCore.move(from: index, to: index + delta,
+                                              in: proFilters) else { return }
+        commitProFilters(next)
+    }
+
+    private func removeProFilter(_ index: Int) {
+        guard let next = FilterStackCore.remove(at: index, from: proFilters) else { return }
+        commitProFilters(next.isEmpty ? nil : next)
     }
 
     private var presetBar: some View {

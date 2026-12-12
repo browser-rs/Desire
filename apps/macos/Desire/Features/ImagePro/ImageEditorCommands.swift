@@ -955,6 +955,8 @@ enum ImageEditorCommands {
                 }
                 document.applyFilter(preset)
                 return ["ok": true, "filter": preset.rawValue]
+            case "profilter":
+                return Self.proFilterOp(body, document: document)
             case "transformmode":
                 // 画布 ⌘T 的桥入口（v0.8.85 批 3）：on=true 进入（记一步历史），
                 // on=false 结束；commit=false 还原进入前状态（Esc 语义）。
@@ -2388,6 +2390,90 @@ enum ImageEditorCommands {
     ]
 
     // MARK: - 解析
+
+    /// 专业滤镜栈（v0.9.19 ⑥-1）：list / add / remove / move / toggle / clear。
+    /// 作用于活动图层；顺序 = 应用顺序，toggle 只开关不丢参数。
+    private static func proFilterOp(_ body: [String: Any],
+                                    document: ImageEditorDocument) -> [String: Any] {
+        guard document.activeLayer != nil else { return ["error": "No active layer"] }
+        let op = (body["op"] as? String)?.lowercased() ?? "list"
+        var stack = document.activeLayer?.proFilters ?? []
+
+        func payload() -> [String: Any] {
+            ["ok": true, "count": stack.count, "filters": stack.map { filter -> [String: Any] in
+                ["kind": filter.kind.rawValue, "radius": filter.radius,
+                 "intensity": filter.intensity, "angle": filter.angle,
+                 "enabled": filter.enabled]
+            }]
+        }
+        func integer(_ key: String) -> Int? {
+            if let n = body[key] as? NSNumber { return n.intValue }
+            if let s = body[key] as? String { return Int(s) }
+            return nil
+        }
+
+        switch op {
+        case "list":
+            return payload()
+        case "clear":
+            document.setLayerProFilters(id: document.activeLayerID, filters: nil)
+            stack = []
+            return payload()
+        case "add":
+            let raw = ((body["kind"] as? String) ?? (body["name"] as? String) ?? "").lowercased()
+            guard let kind = ImageProFilter.Kind.allCases.first(where: {
+                $0.rawValue.lowercased() == raw
+            }) else {
+                return ["error": "profilter add needs kind ("
+                        + ImageProFilter.Kind.allCases.map(\.rawValue).joined(separator: ", ") + ")"]
+            }
+            var filter = ImageProFilter(kind: kind)
+            if let radius = Self.number(body["radius"]) { filter.radius = radius }
+            if let intensity = Self.number(body["intensity"]) { filter.intensity = intensity }
+            if let angle = Self.number(body["angle"]) { filter.angle = angle }
+            guard let next = FilterStackCore.add(filter, to: stack) else {
+                return ["error": "filter stack is full (max \(FilterStackCore.maxDepth)) "
+                        + "or this filter is already applied \(FilterStackCore.maxPerKind) times"]
+            }
+            document.setLayerProFilters(id: document.activeLayerID, filters: next)
+            stack = next
+            return payload()
+        case "remove":
+            guard let index = integer("index") ?? integer("at"),
+                  let next = FilterStackCore.remove(at: index, from: stack) else {
+                return ["error": "profilter remove needs a valid index"]
+            }
+            document.setLayerProFilters(id: document.activeLayerID,
+                                        filters: next.isEmpty ? nil : next)
+            stack = next
+            return payload()
+        case "move":
+            guard let from = integer("from") ?? integer("index"),
+                  let to = integer("to"),
+                  let next = FilterStackCore.move(from: from, to: to, in: stack) else {
+                return ["error": "profilter move needs from/to indices inside the stack"]
+            }
+            document.setLayerProFilters(id: document.activeLayerID, filters: next)
+            stack = next
+            return payload()
+        case "toggle":
+            guard let index = integer("index") ?? integer("at") else {
+                return ["error": "profilter toggle needs index"]
+            }
+            let next: [ImageProFilter]?
+            if let enabled = body["enabled"] as? Bool {
+                next = FilterStackCore.setEnabled(enabled, at: index, in: stack)
+            } else {
+                next = FilterStackCore.toggle(at: index, in: stack)
+            }
+            guard let next else { return ["error": "profilter toggle index out of range"] }
+            document.setLayerProFilters(id: document.activeLayerID, filters: next)
+            stack = next
+            return payload()
+        default:
+            return ["error": "profilter op must be list|add|remove|move|toggle|clear"]
+        }
+    }
 
     static func number(_ value: Any?) -> Double? {
         if let d = value as? Double { return d }

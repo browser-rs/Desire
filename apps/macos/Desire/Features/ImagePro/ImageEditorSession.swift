@@ -610,7 +610,7 @@ final class ImageEditorSession: ObservableObject {
                 record.shapeSpec = layer.shapeSpec
                 record.adjust = layer.adjust
                 record.filter = layer.filter?.rawValue
-                record.proFilter = layer.proFilter
+                record.proFilters = layer.proFilters
                 record.style = layer.style
                 record.clipsToLayerBelow = layer.isClipped ? true : nil
                 record.source = layer.source

@@ -25257,6 +25257,67 @@ func testAudioDSPCore() {
 }
 testAudioDSPCore()
 
+func testFilterStackCore() {
+    var stack: [ImageProFilter] = []
+    stack = FilterStackCore.add(ImageProFilter(kind: .gaussianBlur, radius: 4), to: stack) ?? []
+    stack = FilterStackCore.add(ImageProFilter(kind: .pixelate, radius: 8), to: stack) ?? []
+    check("滤镜栈：追加保序", stack.map(\.kind) == [.gaussianBlur, .pixelate])
+    let third = FilterStackCore.add(ImageProFilter(kind: .gaussianBlur, radius: 2), to: stack)
+    check("滤镜栈：同类第二层允许", third?.count == 3)
+    check("滤镜栈：同类第三层拒绝",
+          third.flatMap { FilterStackCore.add(ImageProFilter(kind: .gaussianBlur), to: $0) } == nil)
+    check("滤镜栈：重排顺序",
+          FilterStackCore.move(from: 0, to: 1, in: stack)?.map(\.kind) == [.pixelate, .gaussianBlur])
+    let toggled = FilterStackCore.toggle(at: 0, in: stack)
+    check("滤镜栈：开关保留参数",
+          toggled?.count == 2 && toggled?[0].enabled == false && toggled?[0].radius == 4)
+    check("滤镜栈：关掉的层不进渲染",
+          FilterStackCore.applied(toggled).map(\.kind) == [.pixelate])
+    check("滤镜栈：删除合法下标", FilterStackCore.remove(at: 1, from: stack)?.count == 1)
+    check("滤镜栈：删除越界返回 nil", FilterStackCore.remove(at: 9, from: stack) == nil)
+
+    var full: [ImageProFilter] = []
+    for kind in [ImageProFilter.Kind.gaussianBlur, .boxBlur, .motionBlur, .zoomBlur] {
+        for _ in 0..<2 {
+            full = FilterStackCore.add(ImageProFilter(kind: kind), to: full) ?? full
+        }
+    }
+    check("滤镜栈：上限 8",
+          full.count == 8
+          && FilterStackCore.add(ImageProFilter(kind: .pixelate), to: full) == nil)
+    check("滤镜栈：参数钳制",
+          FilterStackCore.add(ImageProFilter(kind: .pixelate, radius: 9_999), to: [])?
+            .first?.radius == 50)
+    let legacy = FilterStackCore.stack(legacy: ImageProFilter(kind: .twirl))
+    check("滤镜栈：旧单值折成一层", legacy?.count == 1 && legacy?.first?.kind == .twirl)
+    if let data = #"{"kind":"gaussianBlur","radius":6,"intensity":0.5,"angle":0}"#.data(using: .utf8),
+       let decoded = try? JSONDecoder().decode(ImageProFilter.self, from: data) {
+        check("滤镜栈：旧键缺 enabled 默认开", decoded.enabled && decoded.radius == 6)
+    } else {
+        check("滤镜栈：旧键缺 enabled 默认开", false)
+    }
+
+    if let data = #"{"proFilter":{"kind":"twirl","radius":300}}"#.data(using: .utf8),
+       let record = try? JSONDecoder().decode(
+           ImageEditorProjectManifest.LayerRecord.self, from: data) {
+        check("滤镜栈：旧工程 proFilter 折成一栈",
+              record.proFilters?.count == 1 && record.proFilters?.first?.kind == .twirl
+              && record.proFilters?.first?.radius == 300)
+    } else {
+        check("滤镜栈：旧工程 proFilter 折成一栈", false)
+    }
+    if let data = #"{"proFilters":[{"kind":"pixelate","radius":8,"enabled":false}]}"#
+        .data(using: .utf8),
+       let record = try? JSONDecoder().decode(
+           ImageEditorProjectManifest.LayerRecord.self, from: data) {
+        check("滤镜栈：新键解码",
+              record.proFilters?.count == 1 && record.proFilters?.first?.enabled == false)
+    } else {
+        check("滤镜栈：新键解码", false)
+    }
+}
+testFilterStackCore()
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 testEventBudgetCore()

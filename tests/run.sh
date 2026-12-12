@@ -57,6 +57,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/EventTriggerCore.swift
   apps/macos/Desire/Features/VideoPro/AudioFXSettings.swift
   apps/macos/Desire/Features/VideoPro/AudioDSPCore.swift
+  apps/macos/Desire/Features/ImagePro/FilterStackCore.swift
   apps/macos/Desire/Features/Agent/ModelPinCore.swift
   apps/macos/Desire/Features/Agent/AttachmentCore.swift
   apps/macos/Desire/Features/Agent/AgentSlashParsing.swift

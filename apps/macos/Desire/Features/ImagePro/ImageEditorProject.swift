@@ -49,7 +49,8 @@ nonisolated struct ImageEditorProjectManifest: Codable, Equatable, Sendable {
         var shapeSpec: ImageShapeSpec?
         var adjust: ImageAdjustParams?
         var filter: String?
-        var proFilter: ImageProFilter?
+        /// 专业滤镜栈（v0.9.19 ⑥-1；旧工程只有单值 `proFilter` 键）。
+        var proFilters: [ImageProFilter]?
         var style: ImageLayerStyle?
         /// 剪贴蒙版（v0.9.6 件 ⑥）：true = 用同组下方可见像素层的 alpha。
         var clipsToLayerBelow: Bool? = nil
@@ -162,8 +163,12 @@ nonisolated extension ImageEditorProjectManifest.LayerRecord {
         adjust = (try? raw.decodeIfPresent(
             ImageAdjustParams.self, forKey: AnyCodingKey("adjust"))) ?? nil
         filter = (try? raw.decodeIfPresent(String.self, forKey: AnyCodingKey("filter"))) ?? nil
-        proFilter = (try? raw.decodeIfPresent(
-            ImageProFilter.self, forKey: AnyCodingKey("proFilter"))) ?? nil
+        proFilters = (try? raw.decodeIfPresent(
+            [ImageProFilter].self, forKey: AnyCodingKey("proFilters"))) ?? nil
+        if proFilters == nil {
+            proFilters = FilterStackCore.stack(legacy: (try? raw.decodeIfPresent(
+                ImageProFilter.self, forKey: AnyCodingKey("proFilter"))) ?? nil)
+        }
         style = (try? raw.decodeIfPresent(
             ImageLayerStyle.self, forKey: AnyCodingKey("style"))) ?? nil
         clipsToLayerBelow = bool("clipsToLayerBelow", false) ? true : nil

@@ -73,7 +73,6 @@ final class ImageEditorDocument: ObservableObject {
     @Published private(set) var previewAdjust: ImageAdjustParams?
     @Published private(set) var previewFilter: ImageFilterPreset?
     /// 专业滤镜实时预览（v0.8.54 专项）。
-    @Published private(set) var previewProFilter: ImageProFilter?
 
     private var bitmaps: [UUID: CGImage] = [:]
     /// 文档像素格式（v0.8.85 批 1）：工作色域 + 位深。打开图片时按源图推断
@@ -167,30 +166,28 @@ final class ImageEditorDocument: ObservableObject {
     func bitmap(for id: UUID) -> CGImage? { bitmaps[id] }
 
     /// 设置实时预览（滑杆拖动时调用）。nil/neutral = 无预览。
-    func setPreview(adjust: ImageAdjustParams?, filter: ImageFilterPreset?,
-                    proFilter: ImageProFilter? = nil) {
+    func setPreview(adjust: ImageAdjustParams?, filter: ImageFilterPreset?) {
         previewAdjust = (adjust?.isNeutral == true) ? nil : adjust
         previewFilter = (filter == nil || filter == ImageFilterPreset.none) ? nil : filter
-        previewProFilter = proFilter
         compositeCache = nil
         revision += 1
     }
 
     func clearPreview() {
-        guard previewAdjust != nil || previewFilter != nil || previewProFilter != nil else { return }
+        guard previewAdjust != nil || previewFilter != nil else { return }
         previewAdjust = nil
         previewFilter = nil
-        previewProFilter = nil
         compositeCache = nil
         revision += 1
     }
 
-    /// 设置图层专业滤镜（v0.8.54 专项；进历史可撤销）。
-    func setLayerProFilter(id: UUID, filter: ImageProFilter?) {
-        pushHistory(filter == nil ? "Remove Pro Filter" : "Pro Filter")
-        if let idx = layers.firstIndex(where: { $0.id == id }) {
-            layers[idx].proFilter = filter
-        }
+    /// 设置图层专业滤镜栈（v0.9.19 ⑥-1；进历史可撤销）。
+    func setLayerProFilters(id: UUID, filters: [ImageProFilter]?) {
+        guard let idx = layers.firstIndex(where: { $0.id == id }),
+              layers[idx].proFilters != filters else { return }
+        let next = (filters?.isEmpty == true) ? nil : filters
+        pushHistory(next == nil ? "Remove Pro Filter" : "Pro Filter")
+        layers[idx].proFilters = next
         compositeCache = nil
         commit()
     }
@@ -610,7 +607,7 @@ final class ImageEditorDocument: ObservableObject {
             layer.adjust = record.adjust
             layer.filter = record.filter.flatMap { raw in
                 ImageFilterPreset.allCases.first { $0.rawValue == raw } }
-            layer.proFilter = record.proFilter
+            layer.proFilters = record.proFilters
             layer.style = record.style
             layer.clipsToLayerBelow = record.clipsToLayerBelow == true ? true : nil
             return layer

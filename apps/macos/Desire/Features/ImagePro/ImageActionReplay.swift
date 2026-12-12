@@ -18,7 +18,7 @@ enum ImageActionReplay {
     /// 会被录制的动作（其余读操作/导出/撤销等不进动作流）。
     static let recordable: Set<String> = [
         "crop", "resize", "rotate", "flip", "fill", "mosaic", "gradient",
-        "adjust", "filter", "select", "text", "shape", "brush", "stroke",
+        "adjust", "filter", "profilter", "select", "text", "shape", "brush", "stroke",
         "eraser", "liquify", "retouch", "place", "transform", "layer",
         "contentfill", "cutout", "perspective", "portrait", "enhance",
         "canvassize", "move",
@@ -119,6 +119,52 @@ enum ImageActionReplay {
                   }) else { return false }
             document.applyFilter(preset)
             return true
+        case "profilter":
+            let op = (params["op"] as? String)?.lowercased() ?? "list"
+            let id = document.activeLayerID
+            let stack = document.activeLayer?.proFilters ?? []
+            switch op {
+            case "clear":
+                document.setLayerProFilters(id: id, filters: nil)
+                return true
+            case "add":
+                guard let raw = ((params["kind"] as? String) ?? (params["name"] as? String))?.lowercased(),
+                      let kind = ImageProFilter.Kind.allCases.first(where: {
+                          $0.rawValue.lowercased() == raw
+                      }) else { return false }
+                var filter = ImageProFilter(kind: kind)
+                if let radius = number("radius") { filter.radius = radius }
+                if let intensity = number("intensity") { filter.intensity = intensity }
+                if let angle = number("angle") { filter.angle = angle }
+                guard let next = FilterStackCore.add(filter, to: stack) else { return false }
+                document.setLayerProFilters(id: id, filters: next)
+                return true
+            case "remove":
+                guard let index = number("index").map(Int.init)
+                        ?? number("at").map(Int.init),
+                      let next = FilterStackCore.remove(at: index, from: stack) else {
+                    return false
+                }
+                document.setLayerProFilters(id: id, filters: next.isEmpty ? nil : next)
+                return true
+            case "move":
+                guard let from = number("from").map(Int.init) ?? number("index").map(Int.init),
+                      let to = number("to").map(Int.init),
+                      let next = FilterStackCore.move(from: from, to: to, in: stack) else {
+                    return false
+                }
+                document.setLayerProFilters(id: id, filters: next)
+                return true
+            case "toggle":
+                guard let index = number("index").map(Int.init) ?? number("at").map(Int.init),
+                      let next = FilterStackCore.toggle(at: index, in: stack) else {
+                    return false
+                }
+                document.setLayerProFilters(id: id, filters: next)
+                return true
+            default:
+                return false
+            }
         case "select":
             return applySelection(params, to: document, rect: rect("rect"),
                                   point: point("at"),

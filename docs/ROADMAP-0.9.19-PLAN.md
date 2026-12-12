@@ -1,8 +1,10 @@
 # v0.9.19 规划稿（2026-12-12）—— 切回来还是原页面 · 发得出文件 · 触发得了任务
 
-> **状态**：规划中（待用户过目）。基线：v0.9.18 tag `v0.9.18` → `1f451990`（构建 **659**，
-> 云端 run `48853104901`）；发版后文档提交 `cccb07aa`。tag 由云端全绿后创建。
-> 开发分支 `feat/v0.9.19`（自 main `cccb07aa` 开出）。
+> **状态**：实施中（2026-12-12 用户按建议默认值批准：裁 ⑦-3 与 ⑫、ja 删除、
+> 弹窗拦截不做、事件触发器只做文件夹 + `desire://`；线上站点部署由用户执行）。
+> 基线：v0.9.18 tag `v0.9.18` → `1f451990`（构建 **659**，云端 run `48853104901`）；
+> 发版后文档提交 `cccb07aa`。开发分支 `feat/v0.9.19`；**进度：①-1 已落地
+> （`9e74631e`）**，其余按批 A→H 推进。
 > **主题**：① 挂起标签恢复根因修复（上版遗留的“切标签提示渲染进程崩溃”）+ HTTP 认证 +
 > 按站点广告豁免；② 文件附件进对话 + 会话级模型钉选 + 语义摘要不依赖备用档；③ 页面撤销
 > v3（所有写页面的工具都可撤、有用户入口）；④ 事件触发器 v1（文件夹 / URL）；
@@ -325,60 +327,64 @@ NAS 面板）命中率高。
 - MISSING：恢复策略没有分层，诊断记录只有 URL/时间/是否重载
   （`BrowserDiagnostics.swift:11-16`），分不清真崩溃与恢复竞态。
 
-**设计契约**：
+**设计契约（按 spike 结论实现）**：
 - 纯逻辑 `TabRestorePolicy`（Foundation-only）：
-  `decide(hasBackItem:backItemMatches:hasSnapshot:skeletonRebuilt:allowInteractionState:)`
-  → `.backItem`（`webView.go(to:)` 回到保留的回退项）/ `.urlReload`（+ 滚动恢复）/
-  `.interactionState`（默认关闭，仅在 spike 证明安全且显式开启时使用）；
-- `Tab.restoreSuspendedState()` 按策略执行；`suspend()` 记录回退项是否可用；
-- 深度挂起的骨架重建改为**每次挂起只做一次**（`Tab.skeletonRebuiltAt`），
-  `deepSuspendIfNeeded()` 不再每轮重建（`TabManager.swift:665-673`）；先加计数
-  `skeletonRebuilds` 进 `/diag/startup` 确认现状；
-- 渲染路径不建 webview：`BrowserState` 提供不触发创建的 `liveWebView` 与随导航更新的
-  `currentURL`；`Toolbar`/`ContentView` 的 body 一律读它们或 `tab.displayURLString`
-  （`TabManager.swift:199-204`），`effectiveProtocol` 不再读 `webView`
-  （`WebView.swift:136-146`）；
-- 诊断：`CrashRecord` 增加 `kind`（`crash` / `restoreRace` / `suspendedExit`）与
-  `sinceRestoreMs`；恢复开始后 1 秒内收到的终止记为 `restoreRace`——不弹“渲染进程崩溃”
-  横幅，静默重载一次并计数。`/diag/browser` 增加 `byKind` 与 `restoreKills`；
-- 桥：`POST /tabs/suspend {index, suspended:true|false}`（单标签，E2E 用；
-  现有 `suspendBackground` 是整批，`AutomationServer.swift:730`）。
+  `decide(hasLiveWebView:hasInteractionState:suspendedURL:backItemURL:)`
+  → `.interactionState`（仅新视图）/ `.backItem`（活视图，`go(to:)` 回退项）/
+  `.reload`（拿不到回退项）/ `.none`；`equivalent()` 判同一页面（忽略查询与片段）；
+- `Tab.restoreSuspendedState()` 按策略执行；捕获地址用 `webView.url ?? urlString`
+  （恢复前那一瞬正在加载的页面也能记下目标）；
+- 骨架重建：spike 证明"重建后 URL 重载"可用，`deepSuspendIfNeeded` 既有的
+  `hasLiveWebView` 守卫本来就保证每个挂起标签只重建一次；本版只加计数
+  `skeletonRebuilds`（`/diag/startup.lazyWebViews`）。**R16 结案**："每轮巡检都重建"
+  不成立——压力事件与重建次数一一对应（实测 6 次压力 → 6 次重建）；
+- 渲染路径不建 webview：`BrowserState.existingWebView`（不创建）；
+  `Toolbar.displayedURL`、`BackForwardButton`、安全弹层与桥的三处列表读取
+  （`tabResourceItems`、`suggest`、`activeTabURLsBridge`）改读它；`effectiveProtocol`
+  仍读 `webView`（工具路径，挂起标签本就拒绝，未改）；
+- 诊断：`CrashRecord.kind`（`crash`/`restoreRace`，Optional 兼容旧记录）+
+  `sinceRestoreMs`；恢复后 3 秒内终止记 `restoreRace`（不弹横幅、静默重载一次）；
+  挂起/空白页退出只计 `suppressedSuspendedExits`。`/diag/browser` 增
+  `byKind`/`restoreKills`/`suppressedSuspendedExits`；
+- 现场诊断两行：`tab suspend capture`（地址/状态字节/滚动）与
+  `tabswitch restore policy`（策略/是否活视图/地址），都是 info 级；
+- 桥：`POST /tabs/suspend {index|id, action:suspend|unsuspend}`（拒绝挂起选中标签）。
 
-**spike（限时半天，决定策略）**：本地 SPA 夹具（加载即 `pushState`、`pageshow` 时
-`replaceState`、每 300ms 再 `replaceState` 一次），每种变体循环 30 次“挂起 → 切回”：
+**spike 结论（2026-12-12，Debug 构建 + 封闭实例）**：
 
-| 变体 | 做法 | 通过线 |
+| 变体 | 做法 | 结果 |
 |---|---|---|
-| V0 | 现状：对原 webview 回灌 `interactionState` | 对照组，预期命中 |
-| V1 | `webView.go(to: backForwardList.backList.last)` | 0 次 invalid message |
-| V2 | URL 重载 + 滚动恢复 | 0 次 invalid message |
-| V3 | 仅对新建 webview（启动恢复/骨架重建）回灌 `interactionState` | 0 次 invalid message |
+| V0 | 现状：对原 webview 回灌 `interactionState` | **30 循环 10 次被杀**（`totalCrashes` 0→10，全是夹具 URL；日志逐字复现 `Received an invalid message … DidSameDocumentNavigationForFrameViaJS → AuxiliaryProcessProxy::terminate → reason=Crash`），每次失败留 `about:blank` |
+| V1 | `go(to:)` 回到回退项 | **30/30 恢复、0 崩溃**，滚动位置也回来（`pendingScrollRestore`） |
+| V2 | URL 重载 + 滚动恢复 | 作为 V1 的降级（无回退项/不匹配时）；E2E 覆盖 |
+| V3 | 骨架重建后的视图回灌 `interactionState` | 实际落到 `.reload`（重建出来的视图 `hasLiveWebView` 为 true）：3 轮内存压力重建 + 3/3 恢复、0 崩溃；累计 6 轮重建 6/6 |
 
-“命中”的判据 = 实例日志出现 `Received an invalid message` 或 `/diag/browser.totalCrashes`
-增加。V1 通过则保留“回退项恢复”（页面缓存命中时 JS 态、滚动、表单、前进后退历史都在），
-否则 V2。V3 决定启动恢复路径是否保留 `interactionState`。spike 结论写进实施记录。
+结论：**活视图绝不再回灌 `interactionState`**（V1 优先、V2 兜底）；`.interactionState`
+只剩"懒建、从未创建过 webview"的标签会走（与启动恢复 `applyEagerly` 同类）。spike 与
+E2E 全程没有再出现一条 invalid message。
 
 **实现拆解**：`TabRestorePolicy.swift`（纯逻辑 + harness）→ spike → `Tab`/`TabManager`
-恢复与重建改造 → `BrowserState` 非创建访问器 + Toolbar/ContentView 改读 →
-`BrowserDiagnostics` 字段 → 桥端点 → 定向 E2E。
+恢复改造 → `BrowserState.existingWebView` + Toolbar/桥列表改读 → `BrowserDiagnostics`
+字段 → 桥端点 → 定向 E2E。
 
-**验收矩阵**：
-- harness（~14）：策略选择的全组合、回退项 URL 与挂起 URL 不一致时降级、
-  `kind` 判定窗口、`CrashRecord` 旧数据解码；
-- 定向 E2E `tab-restore-safety`（~14）：
-  - SPA 夹具 30 次“挂起→切回”后 `/diag/browser.totalCrashes` 不变、
-    `/diag/browser.byKind.restoreRace == 0`；
-  - 实例日志零 `invalid message`
-    （`/usr/bin/log show --last 5m --predicate "processID == <pid> AND eventMessage CONTAINS 'invalid message'"`）；
-  - 恢复后页面可交互（JS 标记读得到）、URL 正确；V1 路径下滚动位置回到挂起前；
-  - 启动恢复 10 个标签并逐个切换，`/diag/startup.lazyWebViews.unexpected == 0`；
-  - 两轮巡检后 `skeletonRebuilds` 不再增长；
-- 回归：`startup`、`launch-health`、`focus-loan`、`tab-groups`。
+**验收矩阵（已落地）**：
+- harness 12 项（策略全组合、回退项不匹配降级、同页判定、空白页判定）；
+- 定向 E2E `tab-restore-safety` 12 项（约 31 秒）：封闭实例、夹具加载、拒绝挂起选中页、
+  挂起响应带 `hasLiveWebView`、**30 轮挂起→恢复全部回到原页面**、恢复保留滚动、
+  骨架重建 3/3、`skeletonRebuilds` 增长可见、`totalCrashes` 不增长、`restoreKills == 0`、
+  崩溃列表无夹具页、`lazyWebViews.unexpected` 不增长；
+- clean Debug 构建零警告；回归 `startup`、`launch-health`、`focus-loan`、`tab-groups`
+  随 190/定向套件在发版闸门跑。
 
-**风险与回退**：V2 丢失 JS 态与前进后退历史（恢复质量下降，但不再被终止）→ 这是
-开放问题 1；页面缓存占用内存 → 仅对最近 6 个挂起标签保留回退项（沿用 `deepRebuildCap`）；
-`go(to:)` 遇到已被逐出的页面 → WebKit 自动改为重新加载，无需特判。回退 = 策略开关
-`tabRestoreMode`（`auto|urlOnly`），默认 `auto`。
+**实施记录（2026-12-12）**：提交 `9e74631e`。E2E 首次运行暴露的两处测试侧竞态一并
+修正（标题是导航意图不能当加载判据；恢复后立刻切走会捕获到 mid-load 的 nil 地址）。
+**遗留（下一版）**：`go(to:)` 恢复后前进列表里会留着那张空白页（挂起用
+`loadHTMLString("")` 必然留下历史项；旧实现同样如此），v1 不处理。
+
+**风险与回退**：活视图恢复会重新取文档（回退项走普通导航，WebKit 不保留被
+`loadHTMLString` 顶掉的那一页的 JS 态）——这是开放问题 1 接受的代价；`go(to:)` 遇到
+已被逐出的页面 → WebKit 自动改为重新加载，无需特判。回退 = 把 `TabRestorePolicy`
+的活视图分支改回 `.reload`（一行）。
 
 **依赖与顺序**：批 A，最先做；F2（FocusLoan）与它同属标签生命周期，紧随其后。
 

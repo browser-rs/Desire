@@ -142,6 +142,23 @@ path.write_text(text)
 PY
 fi
 
+# ── 2b. 版本同步断言（v0.9.19 F6）──────────────────────────
+# sed 的模式匹配不上时是静默的：不校验就把旧版本发出去（历史上 en 页曾停在 0.8.51）。
+log "版本同步断言"
+grep -q "MARKETING_VERSION = $V;" "$PBX" || die "pbxproj MARKETING_VERSION 未同步到 $V"
+grep -q "CURRENT_PROJECT_VERSION = ${NEXT_BUILD};" "$PBX" || die "pbxproj 构建号未同步到 ${NEXT_BUILD}"
+grep -qF "\"softwareVersion\": \"$V\"" website/index.html || die "中文产品页 softwareVersion 未同步到 $V"
+if [ -f website/en/index.html ]; then
+  grep -qF "\"softwareVersion\": \"$V\"" website/en/index.html || die "英文产品页 softwareVersion 未同步到 $V"
+fi
+if [ -f website/llms.txt ]; then
+  grep -qF "Current version: $V" website/llms.txt || die "llms.txt 版本行未同步到 $V"
+fi
+if [ -f website/sitemap.xml ]; then
+  grep -qF "<lastmod>$(date +%F)</lastmod>" website/sitemap.xml || die "sitemap 首页 lastmod 未更新为 $(date +%F)"
+fi
+echo "版本同步断言通过（pbxproj 2 处 + 产品页 zh/en + llms.txt + sitemap）"
+
 # ── 3. 纯逻辑单测（40 秒）──────────────────────────────────
 log "纯逻辑单测"
 bash tests/run.sh || die "单测未过——别把本地 40 秒能发现的问题带进发版"

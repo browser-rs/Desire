@@ -1922,6 +1922,17 @@
           ]
         }
       ]
+    },
+    "docx-images": {
+      "what": "DOCX 内嵌图片：列出/查看器 HTML/异扩展名与同扩展名替换、源文件与 document.xml 不变",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/docx-images-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

@@ -25382,6 +25382,74 @@ func testSpreadsheetStructureCore() {
 }
 testSpreadsheetStructureCore()
 
+func testDocxImageCore() {
+    let documentXML = #"""
+    <w:document><w:body><w:p><w:r><w:drawing><wp:inline><wp:extent cx="952500" cy="476250"/><wp:docPr id="1" name="Pic One" descr="Alt One"/><a:graphic><a:graphicData><pic:pic><pic:blipFill><a:blip r:embed="rId5"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p><w:p><w:r><w:drawing><wp:anchor><wp:extent cx="190500" cy="190500"/><wp:docPr id="2" name="Float Two"/><a:graphic><a:graphicData><pic:pic><pic:blipFill><a:blip r:embed="rId6"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r></w:p></w:body></w:document>
+    """#
+    let relsXML = #"""
+    <Relationships><Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/><Relationship Id="rId6" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image2.png"/></Relationships>
+    """#
+    let contentTypes = #"""
+    <Types><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="png" ContentType="image/png"/></Types>
+    """#
+    let images = DocxImageCore.images(documentXML: documentXML, relsXML: relsXML)
+    check("docx 图片：枚举两张", images.count == 2)
+    check("docx 图片：内嵌/浮动与选择符",
+          images.first?.isInline == true && images.first?.name == "Pic One"
+          && images.first?.altText == "Alt One" && images.first?.mediaPath == "word/media/image1.png"
+          && images.first?.pixelWidth == 100 && images.first?.pixelHeight == 50,
+          String(describing: images.first))
+    check("docx 图片：浮动图也列出", images.last?.isInline == false)
+    check("docx 图片：内嵌筛选", DocxImageCore.inlineImages(images).count == 1)
+
+    let placeholder = DocxImageCore.replacingInlineDrawingsWithPlaceholders(
+        documentXML: documentXML, images: images)
+    check("docx 占位符：只替换内嵌图",
+          placeholder.contains("__DESIRE_IMG_0__")
+          && placeholder.contains("<wp:anchor>")
+          && !placeholder.contains("__DESIRE_IMG_1__"), placeholder)
+    let html = DocxImageCore.htmlReplacingPlaceholders(
+        "<p>__DESIRE_IMG_0__</p>", sources: ["image-1.png"])
+    check("docx 占位符：HTML 换回图片链接",
+          html.contains("<img src=\"image-1.png\"")
+          && html.contains("<a href=\"image-1.png\">"), html)
+
+    if let same = DocxImageCore.replacementPlan(
+        documentXML: documentXML, relsXML: relsXML, contentTypesXML: contentTypes,
+        imageIndex: 1, newExtension: "png", existingPaths: ["word/media/image1.png"]) {
+        check("docx 替换：同扩展名原地覆盖",
+              same.overwrite && same.newMediaPath == "word/media/image1.png"
+              && same.updatedRelsXML == relsXML && same.updatedContentTypesXML == nil)
+    } else {
+        check("docx 替换：同扩展名原地覆盖", false)
+    }
+    if let changed = DocxImageCore.replacementPlan(
+        documentXML: documentXML, relsXML: relsXML, contentTypesXML: contentTypes,
+        imageIndex: 1, newExtension: "jpeg",
+        existingPaths: ["word/media/image1.png", "word/media/image2.png"]) {
+        check("docx 替换：异扩展名新增 media 与 rel",
+              !changed.overwrite && changed.newMediaPath == "word/media/image1.jpeg"
+              && changed.updatedRelsXML.contains("Target=\"media/image1.jpeg\"")
+              && changed.updatedRelsXML.contains("Target=\"media/image2.png\""),
+              changed.updatedRelsXML)
+        check("docx 替换：补 Content-Type",
+              changed.updatedContentTypesXML?.contains(#"Extension="jpeg""#) == true
+              && changed.updatedContentTypesXML?.contains("image/jpeg") == true)
+    } else {
+        check("docx 替换：异扩展名新增 media 与 rel", false)
+        check("docx 替换：补 Content-Type", false)
+    }
+    check("docx 替换：越界索引",
+          DocxImageCore.replacementPlan(documentXML: documentXML, relsXML: relsXML,
+                                        contentTypesXML: contentTypes, imageIndex: 9,
+                                        newExtension: "png", existingPaths: []) == nil)
+    check("docx 替换：不支持的扩展名",
+          DocxImageCore.replacementPlan(documentXML: documentXML, relsXML: relsXML,
+                                        contentTypesXML: contentTypes, imageIndex: 1,
+                                        newExtension: "webp", existingPaths: []) == nil)
+}
+testDocxImageCore()
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 testEventBudgetCore()

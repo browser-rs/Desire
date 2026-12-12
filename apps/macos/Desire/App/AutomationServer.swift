@@ -602,6 +602,9 @@ final class AutomationServer {
         ep("POST", "/documents/presentation/image-slide", "Append a full-slide PNG/JPEG to a new copy of an existing .pptx; other parts stay byte-identical (never overwrites)", params: ["path:string", "imagePath:string", "output:string"], example: #"-d '{"path":"/tmp/deck.pptx","imagePath":"/tmp/photo.png","output":"/tmp/deck-plus.pptx"}'"#)
         ep("POST", "/documents/presentation/replace-image", "Replace one existing slide picture with a PNG/JPEG in a new .pptx; slide XML (xfrm/crop) stays untouched, source is never modified", params: ["path:string", "imagePath:string", "output:string", "slide?:int (default 1)", "picture?:int (0-based, default 0)", "name?:string (picture name instead of index)"], example: #"-d '{"path":"/tmp/deck.pptx","imagePath":"/tmp/logo.png","output":"/tmp/deck-out.pptx","slide":2}'"#)
         ep("GET", "/documents/presentation/theme", "Read a .pptx theme color scheme (dk1/lt1/dk2/lt2/accent1-6, hex)", params: ["path:string"], example: "…/documents/presentation/theme?path=/tmp/deck.pptx")
+        ep("POST", "/documents/docx/images", "List a .docx body's embedded pictures in document order (docPr name/alt, media part, EMU size, inline vs floating)", params: ["path:string"], example: #"-d '{"path":"/tmp/report.docx"}'"#)
+        ep("POST", "/documents/docx/html", "Render a .docx body through the image-aware viewer pipeline (placeholders → textutil → <img>); no inline images = error", params: ["path:string"], example: #"-d '{"path":"/tmp/report.docx"}'"#)
+        ep("POST", "/documents/docx/replace-image", "Replace one embedded picture (1-based document order) in a new .docx: same extension overwrites word/media, a different extension adds media + rel + Content-Type; the source is never modified", params: ["path:string", "imagePath:string", "output:string", "index?:int (default 1)"], example: #"-d '{"path":"/tmp/report.docx","imagePath":"/tmp/new.png","output":"/tmp/report-out.docx","index":1}'"#)
         ep("GET", "/presentation/tables", "List standard PPTX table cells (slide/table/row/col, merged and read-only reasons) — same parser as Edit Text…", params: ["path:string"], example: "…/presentation/tables?path=/tmp/deck.pptx")
         ep("POST", "/presentation/tables/edit", "Edit PPTX table cell text in place: first run rPr and tcPr are kept, merged/nested cells rejected, .bak written before the zip is replaced", params: ["path:string", "edits?:[{slide,table,row,col,value,notes?}]", "slide?:int", "table?:int", "row?:int", "col?:int", "value?:string", "notes?:bool"], example: #"-d '{"path":"/tmp/deck.pptx","slide":1,"table":1,"row":1,"col":1,"value":"42"}'"#)
         ep("GET", "/documents/docx/parts", "List editable DOCX body/header/footer paragraphs and table cells with stable part ids (body|header1|footer1…) and read-only reasons", params: ["path:string"], example: "…/documents/docx/parts?path=/tmp/report.docx")
@@ -3971,6 +3974,18 @@ case ("GET", "/state"):
                 return try Self.json(Self.presentationInsertImage(body))
             case ("POST", "/documents/presentation/replace-image"):
                 return try Self.json(Self.presentationReplaceImage(body))
+            case ("POST", "/documents/docx/images"):
+                guard let path = Self.string(body, "path"), !path.isEmpty else {
+                    return try Self.json(["ok": false, "error": "path required"])
+                }
+                return try Self.json(Self.docxImages(path: path))
+            case ("POST", "/documents/docx/html"):
+                guard let path = Self.string(body, "path"), !path.isEmpty else {
+                    return try Self.json(["ok": false, "error": "path required"])
+                }
+                return try Self.json(Self.docxPreviewHTML(path: path))
+            case ("POST", "/documents/docx/replace-image"):
+                return try Self.json(Self.docxReplaceImage(body: body))
             case ("GET", "/documents/presentation/theme"):
                 var themeQuery = body
                 if let path = Self.string(query, "path") { themeQuery["path"] = path }
@@ -12032,6 +12047,58 @@ case ("GET", "/state"):
                 "hasDisplay": sheet.displayRows != nil,
                 "date1904": sheet.date1904,
                 "formulas": formulas]
+    }
+
+    // MARK: - DOCX 内嵌图片（v0.9.19 ⑦-2）
+
+    static func docxImages(path: String) -> [String: Any] {
+        let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return ["ok": false, "error": "file not found"]
+        }
+        let images = DocxImageReplacer.list(from: url)
+        return ["ok": true, "count": images.count,
+                "images": images.enumerated().map { offset, image -> [String: Any] in
+                    ["index": offset + 1, "name": image.name,
+                     "alt": image.altText.map { $0 as Any } ?? NSNull(),
+                     "media": image.mediaPath, "inline": image.isInline,
+                     "width": image.pixelWidth, "height": image.pixelHeight]
+                }]
+    }
+
+    /// 调试口：把查看器的图片感知 HTML 输出出来（E2E 断言 `<img>` 数量）。
+    static func docxPreviewHTML(path: String) -> [String: Any] {
+        let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return ["ok": false, "error": "file not found"]
+        }
+        guard let rendered = DocxImageRenderer.render(file: url) else {
+            return ["ok": false, "error": "no inline images"]
+        }
+        try? FileManager.default.removeItem(at: rendered.tempDir)
+        return ["ok": true, "images": rendered.imageCount, "html": rendered.html]
+    }
+
+    static func docxReplaceImage(body: [String: Any]) -> [String: Any] {
+        guard let path = Self.string(body, "path"), !path.isEmpty,
+              let imagePath = Self.string(body, "imagePath"), !imagePath.isEmpty,
+              let output = Self.string(body, "output"), !output.isEmpty else {
+            return ["ok": false, "error": "path, imagePath and output are required"]
+        }
+        let index = (body["index"] as? NSNumber)?.intValue
+            ?? Int((body["index"] as? String) ?? "") ?? 1
+        let source = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+        let image = URL(fileURLWithPath: (imagePath as NSString).expandingTildeInPath)
+        let destination = URL(fileURLWithPath: (output as NSString).expandingTildeInPath)
+        do {
+            let result = try DocxImageReplacer.replace(from: source, image: image,
+                                                       index: index, to: destination)
+            return ["ok": true, "output": destination.path,
+                    "media": result.mediaPath, "overwrote": result.overwroteMedia,
+                    "images": result.images.count]
+        } catch {
+            return ["ok": false, "error": error.localizedDescription]
+        }
     }
 
     /// 结构只读（v0.9.19 ⑦-1）：空结构 = 全默认。

@@ -20,6 +20,12 @@ struct DocumentViewerView: View {
     @State private var webViewRef: WKWebView?
     @State private var flashNote: String?
     @State private var showParagraphEditor = false
+    /// docx 内嵌图片（v0.9.19 ⑦-2）：查看器临时目录 / HTML 基准 URL / 图片数。
+    @State private var htmlBaseURL: URL?
+    @State private var previewTempDir: URL?
+    @State private var embeddedImageCount = 0
+    @State private var showImageExportWarning = false
+    @State private var pendingExportFormat: String?
 
     var body: some View {
         HStack(spacing: 0) {
@@ -50,8 +56,27 @@ struct DocumentViewerView: View {
         }
         .background(Color(nsColor: .controlBackgroundColor))
         .onAppear(perform: load)
+        .onDisappear {
+            if let dir = previewTempDir { try? FileManager.default.removeItem(at: dir) }
+            previewTempDir = nil
+            htmlBaseURL = nil
+        }
         .sheet(isPresented: $showParagraphEditor) {
             DocxParagraphEditorView(fileURL: fileURL) { load() }
+        }
+        .alert(String(localized: "Export loses embedded images"),
+               isPresented: $showImageExportWarning) {
+            Button(String(localized: "Cancel"), role: .cancel) {
+                pendingExportFormat = nil
+            }
+            Button(String(localized: "Export Anyway"), role: .destructive) {
+                if let format = pendingExportFormat {
+                    pendingExportFormat = nil
+                    performExport(format: format)
+                }
+            }
+        } message: {
+            Text(String(localized: "This document contains embedded images. The HTML-based export drops them; use Word for image fidelity."))
         }
     }
 
@@ -173,7 +198,7 @@ struct DocumentViewerView: View {
     }
 
     private func documentWebView(_ html: String) -> some View {
-        DocumentWebView(html: wrappedHTML(html), onReady: { webView in
+        DocumentWebView(html: wrappedHTML(html), baseURL: htmlBaseURL, onReady: { webView in
             webViewRef = webView
             extractOutline(webView)
         })
@@ -269,6 +294,15 @@ struct DocumentViewerView: View {
     /// 导出为正式文档格式（v0.8.14 基础件 1）：当前 HTML 经 textutil 转
     /// docx/rtf/html，NSSavePanel 选落点。
     private func exportDocument(format: String) {
+        if format == "docx", embeddedImageCount > 0 {
+            pendingExportFormat = format
+            showImageExportWarning = true
+            return
+        }
+        performExport(format: format)
+    }
+
+    private func performExport(format: String) {
         guard let html else { return }
         let panel = NSSavePanel()
         let base = (fileName as NSString).deletingPathExtension
@@ -292,6 +326,30 @@ struct DocumentViewerView: View {
     // MARK: - 加载
 
     private func load() {
+        if let old = previewTempDir { try? FileManager.default.removeItem(at: old) }
+        previewTempDir = nil
+        htmlBaseURL = nil
+        embeddedImageCount = 0
+        let source = fileURL
+        if source.pathExtension.lowercased() == "docx" {
+            DispatchQueue.global(qos: .userInitiated).async {
+                if let rendered = DocxImageRenderer.render(file: source) {
+                    DispatchQueue.main.async {
+                        html = rendered.html
+                        htmlBaseURL = rendered.baseURL
+                        previewTempDir = rendered.tempDir
+                        embeddedImageCount = rendered.imageCount
+                    }
+                    return
+                }
+                loadPlainDocument()
+            }
+            return
+        }
+        loadPlainDocument()
+    }
+
+    private func loadPlainDocument() {
         DispatchQueue.global(qos: .userInitiated).async {
             // -convert html 保结构（标题/列表/粗体）——txt 会摊平。
             let process = Process()
@@ -408,13 +466,14 @@ struct DocumentViewerView: View {
 /// WKWebView 容器（NSViewRepresentable）+ 就绪回调。
 private struct DocumentWebView: NSViewRepresentable {
     let html: String
+    let baseURL: URL?
     let onReady: (WKWebView) -> Void
 
     func makeNSView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = context.coordinator
-        webView.loadHTMLString(html, baseURL: nil)
+        webView.loadHTMLString(html, baseURL: baseURL)
         return webView
     }
 
@@ -428,6 +487,19 @@ private struct DocumentWebView: NSViewRepresentable {
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             onReady(webView)
+        }
+
+        /// 内嵌图片包在链接里：点开用系统预览，别把文档替换掉。
+        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            if navigationAction.navigationType == .linkActivated,
+               let url = navigationAction.request.url,
+               url.isFileURL {
+                NSWorkspace.shared.open(url)
+                decisionHandler(.cancel)
+                return
+            }
+            decisionHandler(.allow)
         }
     }
 }

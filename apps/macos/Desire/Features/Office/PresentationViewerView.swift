@@ -21,6 +21,10 @@ struct PresentationViewerView: View {
     @State private var showTextEditor = false
     /// 主题色板（v0.9.18 ⑦-1）：dk1/lt1/accent1-6。
     @State private var themeColors: [PPTXImageReplaceCore.ThemeColor] = []
+    /// 图片缩略图（v0.9.19 ⑦-2）：包内 media 路径 → NSImage（懒加载）。
+    @State private var thumbnails: [String: NSImage] = [:]
+    @State private var previewThumbnail: NSImage?
+    @State private var showThumbnailPreview = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -63,6 +67,19 @@ struct PresentationViewerView: View {
                 load()
                 flash(String(localized: "Slide text saved · backup: .pptx.bak"))
             }
+        }
+        .sheet(isPresented: $showThumbnailPreview) {
+            VStack(spacing: 12) {
+                if let previewThumbnail {
+                    Image(nsImage: previewThumbnail)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxWidth: 720, maxHeight: 540)
+                }
+                Button(String(localized: "Close")) { showThumbnailPreview = false }
+                    .keyboardShortcut(.cancelAction)
+            }
+            .padding(16)
         }
     }
 
@@ -140,11 +157,47 @@ struct PresentationViewerView: View {
                     .textSelection(.enabled)
             }
             if !slide.images.isEmpty {
-                Label(String(localized: "\(slide.images.count) image(s)"),
-                      systemImage: "photo")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .padding(.leading, 30)
+                HStack(alignment: .center, spacing: 6) {
+                    ForEach(Array(slide.images.prefix(4).enumerated()), id: \.offset) { _, image in
+                        Button {
+                            previewThumbnail = thumbnails[image.mediaPath]
+                            showThumbnailPreview = previewThumbnail != nil
+                        } label: {
+                            Group {
+                                if let thumb = thumbnails[image.mediaPath] {
+                                    Image(nsImage: thumb)
+                                        .resizable()
+                                        .scaledToFit()
+                                } else {
+                                    Image(systemName: "photo")
+                                        .font(.system(size: 14))
+                                        .foregroundStyle(.tertiary)
+                                }
+                            }
+                            .frame(width: 64, height: 44)
+                            .background(Color.secondary.opacity(0.08))
+                            .clipShape(RoundedRectangle(cornerRadius: 5))
+                            .overlay(RoundedRectangle(cornerRadius: 5)
+                                .strokeBorder(.primary.opacity(0.12)))
+                        }
+                        .buttonStyle(.plain)
+                        .help(image.name.isEmpty ? image.mediaPath : image.name)
+                        .contextMenu {
+                            Button(String(localized: "Replace Image…")) {
+                                replaceImage(slide: slide, image: image)
+                            }
+                        }
+                    }
+                    if slide.images.count > 4 {
+                        Text(verbatim: "+\(slide.images.count - 4)")
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(.tertiary)
+                    }
+                    Text(String(localized: "\(slide.images.count) image(s)"))
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.tertiary)
+                }
+                .padding(.leading, 30)
             }
             if !slide.bullets.isEmpty {
                 VStack(alignment: .leading, spacing: 3) {
@@ -217,6 +270,7 @@ struct PresentationViewerView: View {
             case .success(let doc):
                 document = doc
                 themeColors = PresentationImageReplacer.theme(of: url)
+                loadThumbnails(doc)
             case .failure(let error):
                 loadError = error.message
             }
@@ -327,6 +381,58 @@ struct PresentationViewerView: View {
             exporting = false
             flash(ok ? String(localized: "Exported → \(dest.lastPathComponent)")
                      : String(localized: "PDF export failed"))
+        }
+    }
+
+    /// 缩略图懒加载（v0.9.19 ⑦-2）：每张 media 只读一次，最多 40 张。
+    private func loadThumbnails(_ document: PresentationDocument) {
+        let url = fileURL
+        var paths: [String] = []
+        for slide in document.slides {
+            for image in slide.images where !paths.contains(image.mediaPath) {
+                paths.append(image.mediaPath)
+            }
+        }
+        paths = Array(paths.prefix(40))
+        DispatchQueue.global(qos: .utility).async {
+            var loaded: [String: NSImage] = [:]
+            for path in paths {
+                if let data = PresentationReader.mediaData(url: url, path: path),
+                   let image = NSImage(data: data) {
+                    loaded[path] = image
+                }
+            }
+            DispatchQueue.main.async {
+                thumbnails = loaded
+            }
+        }
+    }
+
+    /// 右键缩略图替换（v0.9.19 ⑦-2）：复用 PresentationImageReplacer（共用
+    /// media 会新增一份、只改本页 rel），输出新文件。
+    private func replaceImage(slide: PresentationSlide,
+                              image: PPTXImageCore.SlideImage) {
+        let open = NSOpenPanel()
+        open.allowedContentTypes = [.png, .jpeg]
+        open.canChooseDirectories = false
+        open.allowsMultipleSelection = false
+        guard open.runModal() == .OK, let chosen = open.url else { return }
+        let save = NSSavePanel()
+        let base = (fileName as NSString).deletingPathExtension
+        save.nameFieldStringValue = "\(base)-slide\(slide.index)-replaced.pptx"
+        save.allowedContentTypes = [.init(filenameExtension: "pptx") ?? .data]
+        guard save.runModal() == .OK, let out = save.url else { return }
+        let pictureIndex = slide.images.firstIndex {
+            $0.relationshipID == image.relationshipID
+        } ?? 0
+        do {
+            let result = try PresentationImageReplacer.replace(
+                from: fileURL, image: chosen, slideIndex: slide.index,
+                pictureIndex: pictureIndex,
+                pictureName: image.name.isEmpty ? nil : image.name, to: out)
+            flash(String(localized: "Image replaced → \(out.lastPathComponent) (\(result.mediaPath))"))
+        } catch {
+            flash(String(localized: "Replace failed: \(error.localizedDescription)"))
         }
     }
 

@@ -252,6 +252,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/PageRangeParser.swift
   apps/macos/Desire/Features/Agent/SpreadsheetXLSXWriter.swift
   apps/macos/Desire/Features/Agent/SpreadsheetStructureCore.swift
+  apps/macos/Desire/Features/Agent/DocxImageCore.swift
   apps/macos/Desire/Features/Office/DocxParagraphCore.swift
   apps/macos/Desire/Features/Office/DocxRevisionCore.swift
   apps/macos/Desire/Features/Office/DocxTrackChangesCore.swift

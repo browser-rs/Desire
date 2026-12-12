@@ -147034,6 +147034,70 @@
           }
         }
       }
+    },
+    "Export loses embedded images":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"导出会丢失内嵌图片"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"匯出會遺失內嵌圖片"
+          }
+        }
+      }
+    },
+    "Export Anyway":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"仍然导出"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"仍然匯出"
+          }
+        }
+      }
+    },
+    "This document contains embedded images. The HTML-based export drops them; use Word for image fidelity.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"这份文档包含内嵌图片。HTML 导出的副本会丢掉图片；需要保留图片请用 Word。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"這份文件包含內嵌圖片。HTML 匯出的副本會遺失圖片；需要保留圖片請用 Word。"
+          }
+        }
+      }
+    },
+    "Replace Image…":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"替换图片…"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"替換圖片…"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

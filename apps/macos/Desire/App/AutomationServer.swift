@@ -615,7 +615,7 @@ final class AutomationServer {
         ep("POST", "/documents/docx/comment/delete", "Delete a DOCX comment and its body anchors by id; .bak + zip check", params: ["path:string", "id:int"], example: #"-d '{"path":"/tmp/report.docx","id":1}'"#)
         ep("POST", "/documents/docx/comment/reply", "Reply to an existing DOCX comment (commentsExtended thread); .bak + zip check", params: ["path:string", "commentID:int", "text:string", "author?:string"], example: #"-d '{"path":"/tmp/report.docx","commentID":1,"text":"Agreed"}'"#)
         ep("POST", "/documents/docx/table/edit", "Edit a simple DOCX table structure: insertRow|deleteRow|insertColumn|deleteColumn|merge|split (1-based table/row/col); .bak + zip check, complex tables rejected", params: ["path:string", "table:int", "op:string", "row?:int", "col?:int", "span?:int"], example: #"-d '{\"path\":\"/tmp/report.docx\",\"table\":1,\"op\":\"insertRow\",\"row\":1}'"#)
-        ep("GET", "/pdf/form", "Form widgets of the PDF currently open in the workbench (kind/value/options/read-only)", example: "…/pdf/form")
+        ep("GET", "/pdf/form", "Form widgets of the PDF currently open in the workbench (stable id/name/kind/value/page/options/read-only) plus the export values view (radio = selected state name)", example: "…/pdf/form")
         ep("POST", "/pdf/form", "Set a form widget in the open PDF: text/choice by value, checkbox/radio by checked (radio value may match its state name); save=true writes the file (v0.9.6)", params: ["name:string", "value?:string", "checked?:bool", "save?:bool"], example: #"-d '{"name":"agree","checked":true,"save":true}'"#)
         ep("GET", "/pdf/annotations", "List annotations of the PDF open in the workbench (page/type/contents/color/bounds)", example: "…/pdf/annotations")
         ep("POST", "/pdf/annotations", "Add ink or update an annotation color/contents in the open PDF (action=addInk|update)", params: ["action:string", "page?:int", "points?:[[x,y]]", "index?:int", "color?:hex", "contents?:string"], example: #"-d '{"action":"update","index":0,"contents":"check"}'"#)
@@ -9264,6 +9264,9 @@ case ("GET", "/state"):
     static func pdfFormFields(_ model: PDFWorkbenchModel) -> [[String: Any]] {
         model.formFields().map { field in
             [
+                // 稳定行 id（v0.9.20 H3）：页号 + 页内 widget 序号 + 字段名；两次读取
+                // 必须一致，UI 的 ForEach 身份依赖它。
+                "id": field.id,
                 "name": field.name,
                 "kind": field.kind.rawValue,
                 "value": field.value,
@@ -9284,6 +9287,9 @@ case ("GET", "/state"):
             "pageCount": model.pageCount,
             "dirty": model.hasUnsavedChanges,
             "fields": pdfFormFields(model),
+            // 导出视图（v0.9.20 H4）：单选给"选中项的状态名"，未选中给空串——
+            // 与 PDFFormBulkCore 的单选值语义一致，导出→导入可原样往返。
+            "values": model.formValues(),
         ]
     }
 

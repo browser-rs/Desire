@@ -64,6 +64,19 @@ def inspect(pdf):
     return []
 
 
+def geometry(pdf):
+    run = subprocess.run(
+        ["xcrun", "swift", str(ROOT / "tests/tools/pdf-form-fixture.swift"),
+         str(pdf), "--geometry"],
+        capture_output=True, text=True, timeout=120)
+    for line in reversed(run.stdout.strip().splitlines()):
+        try:
+            return json.loads(line)
+        except Exception:
+            continue
+    return []
+
+
 def open_pdf(path):
     call("POST", "/open-file", {"path": str(path)})
     deadline = time.time() + 20
@@ -118,6 +131,37 @@ def main() -> int:
         ok("输出重开后无表单字段", output_state.get("fields") == [], output_state.get("fields"))
         ok("页数保持", output_state.get("pageCount") == state.get("pageCount"),
            (state.get("pageCount"), output_state.get("pageCount")))
+
+        # v0.9.20 H5：旋转 90° 的横版页——flatten 必须按**显示方向**出页
+        # （宽高交换、rotation=0），不能拿未旋转的 mediaBox 去装已旋转的缩略图。
+        rotated = folder / "rotated.pdf"
+        rotated_gen = subprocess.run(
+            ["xcrun", "swift", str(ROOT / "tests/tools/pdf-form-fixture.swift"),
+             str(rotated), "--no-signature", "--wide", "--rotate90"],
+            capture_output=True, text=True, timeout=120)
+        ok("生成旋转页 fixture", rotated_gen.returncode == 0 and rotated.is_file(),
+           rotated_gen.stderr[-200:])
+        open_pdf(rotated)
+        rotated_flat = folder / "rotated-flat.pdf"
+        flat_rot = call("POST", "/pdf/form/flatten",
+                        {"output": str(rotated_flat), "confirm": True})
+        ok("旋转页 flatten 成功", flat_rot.get("ok") is True, flat_rot)
+        src_geo = geometry(rotated)
+        out_geo = geometry(rotated_flat)
+        if src_geo and out_geo:
+            src = src_geo[0]
+            swapped = src.get("rotation") in (90, 270)
+            display_w = src.get("height") if swapped else src.get("width")
+            display_h = src.get("width") if swapped else src.get("height")
+            out = out_geo[0]
+            ratio_src = display_w / display_h
+            ratio_out = out.get("width", 1) / max(1, out.get("height", 1))
+            ok("旋转页 flatten 宽高按显示方向",
+               abs(ratio_out - ratio_src) < 0.03, f"{src} -> {out}")
+            ok("旋转页 flatten 后 rotation=0", out.get("rotation") == 0, out)
+        else:
+            ok("旋转页 flatten 宽高按显示方向", False, f"{src_geo} / {out_geo}")
+            ok("旋转页 flatten 后 rotation=0", False, f"{src_geo} / {out_geo}")
 
         signed_ok, signed_err = make_pdf(signed, unsigned=False)
         ok("生成签名 fixture", signed_ok, signed_err)

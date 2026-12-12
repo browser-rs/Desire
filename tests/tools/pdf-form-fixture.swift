@@ -7,6 +7,23 @@ import PDFKit
 let args = CommandLine.arguments
 let path = args[1]
 
+if args.count >= 3, args[2] == "--geometry" {
+    // v0.9.20 H5：逐页几何（flatten 旋转页的断言面）。
+    guard let doc = PDFDocument(url: URL(fileURLWithPath: path)) else {
+        print("[]")
+        exit(1)
+    }
+    var pages: [[String: Any]] = []
+    for i in 0..<doc.pageCount {
+        guard let page = doc.page(at: i) else { continue }
+        let box = page.bounds(for: .mediaBox)
+        pages.append(["width": box.width, "height": box.height, "rotation": page.rotation])
+    }
+    let data = try! JSONSerialization.data(withJSONObject: pages, options: [.sortedKeys])
+    print(String(data: data, encoding: .utf8)!)
+    exit(0)
+}
+
 if args.count >= 3, args[2] == "--inspect" {
     guard let doc = PDFDocument(url: URL(fileURLWithPath: path)),
           let page = doc.page(at: 0) else {
@@ -33,10 +50,13 @@ if args.count >= 3, args[2] == "--inspect" {
     exit(0)
 }
 
-let image = NSImage(size: NSSize(width: 400, height: 400))
+// --wide：横版页（400×260），配 --rotate90 才能验证"显示方向宽高交换"。
+let pageSize = args.contains("--wide")
+    ? NSSize(width: 400, height: 260) : NSSize(width: 400, height: 400)
+let image = NSImage(size: pageSize)
 image.lockFocus()
 NSColor.white.setFill()
-NSRect(x: 0, y: 0, width: 400, height: 400).fill()
+NSRect(x: 0, y: 0, width: pageSize.width, height: pageSize.height).fill()
 image.unlockFocus()
 let doc = PDFDocument()
 let page = PDFPage(image: image)!
@@ -85,6 +105,10 @@ text.widgetStringValue = "Ada"
 if !args.contains("--no-signature") {
     _ = widget(NSRect(x: 20, y: 80, width: 160, height: 30),
                type: .signature, control: -1, name: "sig")
+}
+
+if args.contains("--rotate90") {
+    page.rotation = 90
 }
 
 doc.write(to: URL(fileURLWithPath: path))

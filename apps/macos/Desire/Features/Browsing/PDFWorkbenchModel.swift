@@ -157,7 +157,10 @@ final class PDFWorkbenchModel: ObservableObject {
     typealias FormFieldKind = PDFFormFieldCore.Kind
 
     struct FormFieldRef: Identifiable {
-        let id = UUID()
+        /// 稳定 id（v0.9.20 H3）：页号 + 页内 widget 序号 + 字段名。此前是每次
+        /// `formFields()` 都新建的 UUID——`ForEach` 每次重绘都换身份，文本框在
+        /// 第一次按键后就会被重建、丢焦点。
+        let id: String
         let annotation: PDFAnnotation
         let pageIndex: Int
         let name: String
@@ -175,7 +178,7 @@ final class PDFWorkbenchModel: ObservableObject {
         var out: [FormFieldRef] = []
         for i in 0..<document.pageCount {
             guard let page = document.page(at: i) else { continue }
-            for a in page.annotations where a.type == "Widget" {
+            for (aIndex, a) in page.annotations.enumerated() where a.type == "Widget" {
                 let kind = PDFFormFieldCore.classify(
                     fieldType: a.widgetFieldType.rawValue,
                     controlType: a.widgetControlType.rawValue)
@@ -188,10 +191,12 @@ final class PDFWorkbenchModel: ObservableObject {
                 case .signature, .button:
                     value = kindLabel(a.widgetFieldType)
                 }
+                let name = a.fieldName ?? String(localized: "Untitled field")
                 out.append(FormFieldRef(
+                    id: "p\(i)-w\(aIndex)-\(name)",
                     annotation: a,
                     pageIndex: i,
-                    name: a.fieldName ?? String(localized: "Untitled field"),
+                    name: name,
                     value: value,
                     kind: kind,
                     options: a.choices ?? []))
@@ -265,10 +270,23 @@ final class PDFWorkbenchModel: ObservableObject {
     }
 
     /// 导出当前可编辑字段的值（JSON/CSV 由 UI/桥决定格式）。
+    /// 单选组（v0.9.20 H4）：导出**选中项的状态名**，不是逐 widget 的 on/off——
+    /// 同名控件后者覆盖前者会把选中项丢掉，且 `on`/`off` 再导入时匹配不到任何
+    /// 状态名（PDFFormBulkCore 的单选值语义是状态名）。未选中导出空串。
     func formValues() -> [String: String] {
         var out: [String: String] = [:]
         for field in formFields() where !field.isReadOnly {
-            out[field.name] = field.value
+            switch field.kind {
+            case .radio:
+                if field.annotation.buttonWidgetState == .onState {
+                    let stateName = field.annotation.buttonWidgetStateString
+                    out[field.name] = stateName.isEmpty ? "on" : stateName
+                } else if out[field.name] == nil {
+                    out[field.name] = ""
+                }
+            default:
+                out[field.name] = field.value
+            }
         }
         return out
     }
@@ -512,11 +530,18 @@ final class PDFWorkbenchModel: ObservableObject {
             guard let page = document.page(at: index) else { continue }
             let box = page.bounds(for: .mediaBox)
             let scale: CGFloat = 2
-            let image = page.thumbnail(of: CGSize(width: max(1, box.width * scale),
-                                                  height: max(1, box.height * scale)),
-                                       for: .mediaBox)
+            // 旋转页（v0.9.20 H5）：`thumbnail` 按**显示方向**出图（90/270 时宽高
+            // 已交换），再用未旋转的 mediaBox 尺寸去装会被压扁。按显示方向算尺寸，
+            // 烘出来的页 rotation = 0、mediaBox = 显示尺寸。
+            let rotated = [90, 270].contains(((page.rotation % 360) + 360) % 360)
+            let width = max(1, box.width * scale)
+            let height = max(1, box.height * scale)
+            let pixelSize = rotated
+                ? CGSize(width: height, height: width)
+                : CGSize(width: width, height: height)
+            let image = page.thumbnail(of: pixelSize, for: .mediaBox)
             guard let flattened = PDFPage(image: image) else { continue }
-            flattened.setBounds(box, for: .mediaBox)
+            flattened.setBounds(CGRect(origin: .zero, size: pixelSize), for: .mediaBox)
             out.insert(flattened, at: out.pageCount)
         }
         guard out.pageCount > 0, out.write(to: url) else { return nil }

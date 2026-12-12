@@ -91,6 +91,15 @@ def main() -> int:
         sig = next((f for f in fields if f.get("name") == "sig"), {})
         ok("签名字段只读", sig.get("readOnly") is True, sig)
 
+        # v0.9.20 H3：表单行 id 稳定——两次读取、值变化后都必须是同一串 id，
+        # 否则 SwiftUI 的 ForEach 每次重绘换身份，文本框按一次键就丢焦点。
+        ids_before = [f.get("id") for f in fields]
+        state2 = call("GET", "/pdf/form")
+        ids_again = [f.get("id") for f in state2.get("fields", [])]
+        ok("表单行 id 稳定（重读不变）",
+           bool(ids_before) and all(ids_before) and ids_before == ids_again,
+           f"{ids_before} != {ids_again}")
+
         # 勾选 / 单选 / 下拉 / 文本依次写入（最后一次顺带保存）。
         ok("勾选写入", call("POST", "/pdf/form",
                            {"name": "agree", "checked": True}).get("applied") == 1)
@@ -118,6 +127,14 @@ def main() -> int:
         ok("保存后下拉为 Pro", plan.get("value") == "Pro", plan)
         name = (by_name.get("name") or [{}])[0]
         ok("保存后文本为 Grace", name.get("value") == "Grace", name)
+
+        # v0.9.20 H4：导出视图里单选是"选中项的状态名"，导出→导入可原样往返。
+        values = (call("GET", "/pdf/form").get("values") or {})
+        ok("单选导出为状态名", values.get("size") == "Small", values)
+        reimport = call("POST", "/pdf/form/bulk", {"values": {"size": "Small"}})
+        ok("单选导出值可原样批量填回", reimport.get("applied") == 1, reimport)
+        ok("填回后仍是 Small",
+           (call("GET", "/pdf/form").get("values") or {}).get("size") == "Small")
 
         # 只读/非法值拒绝。
         sig_write = call("POST", "/pdf/form", {"name": "sig", "value": "x"})

@@ -94,8 +94,10 @@
 ### 0.4 已拍板 / 开放问题
 
 **已做（规划期，无需拍板）**：`docs/ROADMAP.md` 在 12-11 的提交 `f967b063` 里被误删了
-5,536 行（51 个版本的规划正文、「版本主题框架」摘要、2026-10-17 定稿的「规划方法论」），
-已按行原样恢复并逐字节校验（提交 `4dd5e0c1`）。
+5,556 行（文件从 5,659 行变成 104 行：51 个版本的规划正文、「版本主题框架」摘要、
+2026-10-17 定稿的「规划方法论」）。其中正文 5,536 行已按行原样恢复并逐字节校验
+（提交 `4dd5e0c1`，现 5,642 行）；文末的「近期版本索引」早已并入顶部版本表，
+没有重复恢复。
 
 **开放问题（默认值）**：
 
@@ -131,7 +133,7 @@
 | ⑤-1 音频处理链 v1 | `video-audio-fx` | ~7 |
 | ⑥-1 图层滤镜栈 | `image-filter-stack` | ~6 |
 | ⑦-1 XLSX 结构读写 | `xlsx-structure` | ~10 |
-| ⑦-2 DOCX 内嵌图片 | `docx-images` | ~8 |
+| ⑦-2 DOCX 内嵌图片 | `docx-images` | ~9 |
 | ⑦-3 PPTX 幻灯片结构（P2） | `pptx-slides` | ~8 |
 | ⑧ F1–F4 可靠性修复 | `password-capture`、`download-validator`、`focus-loan` | ~16 |
 | ⑧ F5 本地化闸门补盲 | `check-localization-coverage.py` | 规则 |
@@ -156,6 +158,7 @@
 ⑥-1 滤镜栈 ────> LayerRecord.proFilters（兼容旧 proFilter）+ ImageEditorRaster 渲染循环
 ⑦-1 XLSX ──────> SpreadsheetReader.Sheet 结构字段 + SpreadsheetXLSXWriter.patchSheetXML
 ⑦-2 DOCX ──────> 复用 PPTX 替换的解包/rels/Content-Types/重打包经验
+                + DocumentViewerView 的占位符替换（textutil 两头都不带图片）
 ```
 
 纯逻辑核心 Foundation-only 先行；每项独立提交、独立构建。

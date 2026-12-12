@@ -6,7 +6,8 @@
 > **主题**：① 挂起标签恢复根因修复（上版遗留的“切标签提示渲染进程崩溃”）+ HTTP 认证 +
 > 按站点广告豁免；② 文件附件进对话 + 会话级模型钉选 + 语义摘要不依赖备用档；③ 页面撤销
 > v3（所有写页面的工具都可撤、有用户入口）；④ 事件触发器 v1（文件夹 / URL）；
-> ⑤ VideoPro 音频处理链；⑥ ImagePro 图层滤镜栈；⑦ XLSX 结构读写 + DOCX 内嵌图片。
+> ⑤ VideoPro 音频处理链；⑥ ImagePro 图层滤镜栈；⑦ XLSX 结构读写 + 文档内嵌图片
+> （DOCX/PPTX）；另含 Office 正确性修复批 F8–F17（改错行、改错页等）。
 > 可选轨：⑫ Rust 字幕/ipynb/日历联系人提取器；⑩ DPP 两处正确性缺陷 + 工具链对账；
 > ⑪ Website 线上落后 10 个版本，待用户部署。
 > **本版旗舰（P0）只有一件**：把“切回挂起标签被 WebKit 终止内容进程”修到底（§0.8 取证）。
@@ -14,7 +15,8 @@
 > **不做**：passkey/公证/Web Push/DRM/跨平台；Chrome Web Store；指纹随机化；DoH 加固；
 > 默认弹窗拦截；通用跨源 iframe 工具（spike 已证可行，排下一版）；工作流步骤编辑器；
 > 先计划后执行模式；消息引用/变体；应用内 eval；RSS→任务；跨设备接力；PSD 矢量蒙版
-> 写回；PDF 签名/涂黑/水印；视频降噪/嵌套序列/防抖；内容识别填充。
+> 写回；PDF 签名/涂黑/水印/保护；DOCX run 级格式；Markdown 查找替换/字数/渲染
+> 重写；白板画布；视频降噪/嵌套序列/防抖；内容识别填充。
 
 ---
 
@@ -30,16 +32,19 @@
 | ④ 替人干活 | 定时任务/链/模板/常驻/租约/检查点完整。**触发方式只有时间**（每 N 分钟/每天/每周） | ④-1 事件触发器 v1（文件夹监控 + `desire://` 触发） | RSS 新文章→任务、剪贴板触发、跨设备接力（需服务端） |
 | ⑤ VideoPro | 剪辑/关键帧/调色/字幕/多机位/蒙版完整；**音频只有音量包络与响度**，无 EQ/压缩 | ⑤-1 音频处理链 v1（EQ + 压缩/限制器） | 降噪、嵌套序列、防抖、场景检测 |
 | ⑥ ImagePro | 图层/选区/蒙版/调整层/智能对象/PSD 往返完整；**每个图层只能挂一个专业滤镜** | ⑥-1 图层滤镜栈（多滤镜、重排、开关） | 对齐图层/堆栈合成、帧动画导出、内容识别填充 |
-| ⑦ 办公 | PDF 很全（批注/页操作/表单/OCR）。**表格引擎只读值与公式**（合并单元格、冻结窗格、列宽、超链接都不认——保存时这些元素原样留在文件里，但查看器不显示、编辑不感知）；**DOCX 内嵌图片不显示**（查看器走 `textutil`，图片位置只剩替代文字，2026-12-12 实测 0 个 `<img>`）也改不了 | ⑦-1 XLSX 结构读写；⑦-2 DOCX 内嵌图片显示/替换；（P2）⑦-3 PPTX 幻灯片结构 | PDF 涂黑/水印/签名、Markdown 查找替换、XLSX 条件格式 |
+| ⑦ 办公 | PDF 很全（批注/页操作/表单/OCR）。**表格引擎只读值与公式**（合并单元格、冻结窗格、列宽、超链接都不认——保存时这些元素原样留在文件里，但查看器不显示、编辑不感知）；**DOCX 内嵌图片不显示**（查看器走 `textutil`，图片位置只剩替代文字，2026-12-12 实测 0 个 `<img>`）也改不了；**PPTX 图片只显示“N image(s)”标签**（`PresentationViewerView.swift:142-148`）。另有 10 条正确性缺陷（⑧ 的 F8–F17）：表格行号按位置算、幻灯片两套编号、段落编辑挤走制表符/链接、可搜索副本取错文件、导出 PDF 是一张长页等 | ⑦-1 XLSX 结构读写；⑦-2 文档内嵌图片（DOCX 显示/替换 + PPTX 缩略图/替换入口）；（P2）⑦-3 PPTX 幻灯片结构；⑧-2 Office 正确性修复 | PPTX 图片进 PDF/HTML 导出、DOCX run 级格式、PDF 涂黑/水印/保护/对比、Markdown 查找替换/字数/渲染保真、白板画布、XLSX 条件格式 |
 
 ### 0.2 范围守卫
 
 - **必做（P0）**：
   - ①-1 挂起标签恢复根因修复（用户实测问题；v0.9.18 只修了误报横幅，真正的进程终止还在）；
-  - ⑧ 可靠性修复批 F1–F4（审计确认的真缺陷，每件都很小）。
+  - ⑧ 可靠性修复批 F1–F4（审计确认的真缺陷，每件都很小）；
+  - ⑧-2 Office 正确性修复 F8–F14（审计复核确认的“改错数据”缺陷：改错行、改错页、
+    挤走段落内容、取错文件——每件都是小改，优先级高于 ⑦ 的新功能）。
 - **应做（P1）**：①-2 HTTP 认证；②-1 文件附件；②-2 模型钉选；②-3 语义摘要路由；
   ③-1 页面撤销 v3；④-1 事件触发器；⑤-1 音频处理链；⑥-1 滤镜栈；⑦-1 XLSX 结构；
-  ⑦-2 DOCX 图片；⑧ F5 本地化闸门补盲；F6 发版脚本断言。
+  ⑦-2 文档内嵌图片；⑧ F5 本地化闸门补盲；F6 发版脚本断言；F15 PDF OCR 中文；
+  F16 导出 PDF 分页；F17 小硬化。
 - **可选（P2）**：①-3 按站点广告豁免；①-4 扩展 API 兼容；③-2 网页高亮补全；
   ⑦-3 PPTX 幻灯片结构；⑫ Rust 提取器。
 - **可裁剪（按此顺序）**：
@@ -49,7 +54,7 @@
   4. ③-2 网页高亮补全；
   5. ⑥-1 滤镜栈（保留单滤镜）；
   6. ①-3 按站点广告豁免；
-  7. ⑦-2 先只做“显示图片”，替换/插入顺延；
+  7. ⑦-2 先只做 DOCX 的“显示图片”，PPTX 缩略图、替换/插入顺延；
   8. ⑤-1 先只做 EQ，压缩/限制器顺延；
   9. ④-1 先只做 `desire://` 触发，文件夹监控顺延；
   10. ②-3 顺延（保持“有备用档才跑语义摘要”）；
@@ -90,6 +95,24 @@
 | 视频标记 / ripple / roll / slip / 缓动 / 标题动画 | 全有 | `TimelineCore.swift:215,546,613,959-1002` |
 | 图片修复 / 仿制图章 / 魔棒 / 套索 / 液化 / 路径文字 / 透视 / 快照 | 全有 | `ImageEditorTool.swift:6-21`；`ImageEditorRaster.swift`（heal）；`LiquifyBrush.swift` |
 | RAW 打开 | ImageIO 直接可读（DNG 保证），不另做开发管线 | `docs/ROADMAP-0.8.85-PLAN.md:73` |
+
+**Office 审计（2026-12-12）发现的更大缺口——本版不做，进下一版候补池**（引用行已读码核对）：
+
+- **PDF 收尾**：涂黑、水印、打开密码、压缩、对比全无——工作台只有解锁、flatten、
+  可搜索副本（`PDFViewerView.swift:180,299,302,558`）；`kCGPDFContext…Password` 零命中。
+  重建式写出的代价是丢大纲/链接/元数据。
+- **Markdown 工作台**：无查找替换/字数；列表被摊平、不认嵌套（`MarkdownHTMLCore.swift:52-62`），
+  普通行一行一段（`:106-107`）；转 Word 时只有含表格的文档走真渲染器，其余按行拼
+  `<p>`，`**` 与链接原样留在 Word 里（`DocumentText.swift:73-94`）。
+- **PPTX 导出只有文字大纲**：HTML/PDF 导出不含图片（`PresentationReaderCore.swift:81-98`）。
+- **DOCX run 级格式**：不能单独加粗一个词；段落替换把整段并进第一个 run
+  （`DocxParagraphCore.swift:65-84`；附带损伤本身见 F11）。
+- **白板没有画布**：板是有序块列表、无坐标，画不了形状/连线/手绘
+  （`WhiteboardSpec.swift:6-8,60-67`）。
+- **PDF 表单 [待实测]**：表单行的 id 每次重建都是新 UUID、每敲一键就发布
+  （`PDFWorkbenchModel.swift:155,273-276`，可能每键丢焦点）；flatten 用未旋转的
+  mediaBox 尺寸去装已旋转的缩略图（`:508-514`）；单选组导出取同名最后一个控件
+  （`:263-268`）。审计标 [runtime]，我没复现，先登记。
 
 ### 0.4 已拍板 / 开放问题
 
@@ -133,10 +156,12 @@
 | ⑤-1 音频处理链 v1 | `video-audio-fx` | ~7 |
 | ⑥-1 图层滤镜栈 | `image-filter-stack` | ~6 |
 | ⑦-1 XLSX 结构读写 | `xlsx-structure` | ~10 |
-| ⑦-2 DOCX 内嵌图片 | `docx-images` | ~9 |
+| ⑦-2 文档内嵌图片（DOCX + PPTX） | `docx-images`、`pptx-images` | ~12 |
 | ⑦-3 PPTX 幻灯片结构（P2） | `pptx-slides` | ~8 |
 | ⑧ F1–F4 可靠性修复 | `password-capture`、`download-validator`、`focus-loan` | ~16 |
 | ⑧ F5 本地化闸门补盲 | `check-localization-coverage.py` | 规则 |
+| ⑧-2 F8–F14 Office 正确性修复 | `xlsx-row-numbers`、`pptx-slide-order`、`docx-edit` 扩展、`pdf-searchable`、`pdf-annotations` | ~27 |
+| ⑧ F15–F17 OCR 中文 / 导出分页 / 小硬化 | `pdf-searchable`、`pdf-export-pages` + harness | ~15 |
 | ⑩ DPP 正确性与对账 | `dpp-consistency`、`v0911` 扩展 | ~8 |
 | ⑫ Rust 字幕/ipynb/日历联系人（P2） | `sidecar` | +9 |
 
@@ -159,6 +184,8 @@
 ⑦-1 XLSX ──────> SpreadsheetReader.Sheet 结构字段 + SpreadsheetXLSXWriter.patchSheetXML
 ⑦-2 DOCX ──────> 复用 PPTX 替换的解包/rels/Content-Types/重打包经验
                 + DocumentViewerView 的占位符替换（textutil 两头都不带图片）
+⑦-3 PPTX ─────> F10 统一幻灯片编号（前置）→ PptxSlideOpsCore
+F8  行号映射 ──> SpreadsheetReader.Sheet.rowNumbers → ⑦-1 的结构读写复用同一映射
 ```
 
 纯逻辑核心 Foundation-only 先行；每项独立提交、独立构建。
@@ -225,6 +252,14 @@ CI 仍无法激活应用。本版不改这些主链路，只回归。
 | **R17** | `docs/ROADMAP.md` 被 `f967b063` 误删 5,556 行 | 已恢复（`4dd5e0c1`） | 已做 |
 | **R18** | 线上站点停在 v0.9.8 | `https://desire.mankong.icu/llms.txt` | **⑪ 待用户部署** + F6 断言 |
 | **R19** | DPP：数组形式的 `undo` 让整个动作消失；适配包 `loginURL` 保存后丢失 | `PageProtocol/DesireProtocol.swift:571-583`；`PageProtocol/DPPAdapter.swift:93-112` | **本版 ⑩** |
+| **R20** | XLSX 行号按位置算：读器不读 `<row r>`，写回用“位置 + 1”当物理行号、行不存在就新建一行——表里省略了空行时会改到错误的行 | `SpreadsheetReader.swift:354-356,440-443`；`SpreadsheetXLSXWriter.swift:224,346-352`；`SpreadsheetViewerView.swift:728,792` | **本版 F8** |
+| **R21** | XLSX 读取到 5,000 行静默截断：`maxRows` 再大也被 `parseSheet` 的默认上限挡住，分页与 xlsx→csv 丢行没有提示 | `SpreadsheetReader.swift:66,275-276`；`DOMTools.swift:4878-4880`；`DocumentConvert.swift:293` | **本版 F9** |
+| **R22** | PPTX 两套幻灯片编号：查看器按放映顺序，编辑器/桥/Rust 按文件名——在 PowerPoint 里调过顺序的 deck 会改错页 | `PresentationReader.swift:42-47`；`PptxTextPatcher.swift:45,208-215`；`PresentationImageReplacer.swift:66-68`；`crates/ext/extract/src/lib.rs:1119-1127` | **本版 F10**（⑦-3 前置） |
+| **R23** | DOCX 段落编辑的附带损伤（制表符/换行/脚注/超链接被挤到段尾、链接文字清空）；段落编号编辑器 1 起、批注面板与桥 0 起 | `DocxParagraphCore.swift:37-40,65-84`；`DocxParagraphEditorView.swift:107`；`DocxRevisionPanel.swift:179,214-217` | **本版 F11/F12** |
+| **R24** | PDF「可搜索副本」取的是最后打开的文件而不是当前视图的；两条 PDF OCR 路径不设识别语言（图片 OCR 设了） | `PDFViewerView.swift:146,797`；`SearchablePDFWriter.swift:121-132`；`PDFTextExtractor.swift:66-68`；`ImageOCR.swift:29` | **本版 F13/F15** |
+| **R25** | PDF 批注列表里混着表单控件，“删除批注”即删字段 | `PDFWorkbenchModel.swift:523-531`；`PDFViewerView.swift:829,856-858` | **本版 F14** |
+| **R26** | 「导出 PDF」是一张与全文等高的长页，查看器里的宽度还跟着窗口走 | `DocumentConvert.swift:256-263`；`DocumentViewerView.swift:241-246` | **本版 F16** |
+| **R27** | 小硬化：表格打印不转义单元格；Markdown 预览放行 `javascript:` 链接；返回不拦未保存的 Markdown；PPTX 共用 media 的替换会改到每一页 | `SpreadsheetViewerView.swift:510-517`；`MarkdownHTMLCore.swift:169-172`；`MarkdownDocumentView.swift:159`；`PPTXImageReplaceCore.swift:39-44` | **本版 F17** |
 
 ---
 
@@ -779,6 +814,8 @@ Agent 读得到这些高亮，却不能替用户标。
 - MISSING：`mergeCells`、`<pane `、`<hyperlink` 全仓零命中（`customWidth`/`sheetView`
   的命中都是响应式模式与查看器变量名，无关）；`Sheet` 结构没有结构字段
   （`SpreadsheetReader.swift:12-24`）。
+- 先修的正确性缺陷：行号按位置算（R20）、5,000 行静默截断（R21）——结构读写与它们
+  建立在同一套“位置 ↔ 物理行列”映射上。
 
 **设计契约**：
 - 纯逻辑 `SpreadsheetStructureCore`（Foundation-only）：
@@ -787,6 +824,7 @@ Agent 读得到这些高亮，却不能替用户标。
   - 编辑计划：`setMerge / unmerge / setColumnWidth / setRowHeight / setFreeze /
     addHyperlink`，含重叠与越界校验；
   - 序列化回 sheet XML（保持元素顺序）与 rels；
+- 行号映射复用 F8 的 `Sheet.rowNumbers`（合并范围、冻结线、列宽都是物理行列号）；
 - `SpreadsheetReader.Sheet` 增加 `structure: SheetStructure?`（Optional）；
 - 查看器：合并单元格跨行跨列渲染、列宽行高、冻结表头、可点链接；
 - 写回：`patchSheetXML` 合并结构编辑；输出新文件或 `.bak`，`unzip -t`，重新读取校验；
@@ -807,10 +845,11 @@ Agent 读得到这些高亮，却不能替用户标。
 
 ---
 
-### ⑦-2 DOCX 内嵌图片：看得到、换得了（P1；裁剪时只做显示）
+### ⑦-2 文档内嵌图片：DOCX 看得到/换得了 + PPTX 缩略图与替换入口（P1；裁剪时只做 DOCX 显示）
 
 **用户场景**：合同里的盖章图、说明书里的截图——在 Desire 里打开 DOCX 完全看不到图片；
-想换掉文档里的一张图只能回 Word。
+想换掉文档里的一张图只能回 Word。PPTX 稍好一点，但也只给一行 “3 image(s)” 标签，
+换图同样没有界面入口。
 
 **现状依据（MISSING）**：
 - EXISTS：段落/表格/页眉页脚/脚注/批注/修订的读写
@@ -823,6 +862,10 @@ Agent 读得到这些高亮，却不能替用户标。
   输出 **0 个 `<img>`**，图片位置只剩替代文字 `Alt text for the picture`；没有替代文字的
   图片在 HTML 里什么都不留。`textutil` 转 rtfd 也拿不到附件，HTML→docx 同样丢图
   （`word/media` 0 项）——系统的 DOCX 读写两头都不带图片。
+- PARTIAL（PPTX）：查看器只渲染 “N image(s)” 标签（`PresentationViewerView.swift:142-148`）；
+  `PresentationReader.mediaData`（`:111`）已有但零调用点；替换只有桥入口
+  （`AutomationServer+Office.swift:97`）；同扩展名替换是原地覆盖 media，被多页共用时
+  会全部改变（`PPTXImageReplaceCore.swift:39-44`）。
 
 **设计契约**：
 - 纯逻辑 `DocxImageCore`（Foundation-only）：解析 `<w:drawing>` → `r:embed`、
@@ -836,6 +879,9 @@ Agent 读得到这些高亮，却不能替用户标。
   可点开大图。**不按替代文字对位**——替代文字是可选的；
 - 附带保护：源文件是 `.docx` 且含图时，“导出 Word”不再静默产出丢图副本
   （见风险）；
+- PPTX：查看器卡片用 `mediaData` 渲染缩略图（可点开大图）；加“替换图片…”按钮复用
+  `PresentationImageReplacer`；该 media 被多于一个 rel 引用时改为新增 media、只改本页
+  的 rel（F17）；
 - 桥：`POST /documents/docx/images`（列）、`POST /documents/docx/replace-image`。
 
 **实现拆解**：`DocxImageCore.swift`（纯逻辑 + harness）→ 读取与查看器 → IO → 桥 → E2E。
@@ -845,6 +891,8 @@ Agent 读得到这些高亮，却不能替用户标。
 - 定向 E2E `docx-images`（~9）：夹具文档（一张带替代文字、一张不带）→ 列出 2 张图 →
   查看器 HTML 含 2 个 `<img>` → 替换后重新读取哈希变化、尺寸保持 → 源文件不变 →
   `unzip -t` 通过 → 含图 DOCX 上“导出 Word”的提示生效。
+- 定向 E2E `pptx-images`（~3）：查看器状态含缩略图 → 替换后重新读取哈希变化 →
+  共用 media 只改目标页。
 
 **风险与回退**：浮动图片/图文混排定位复杂 → v1 只保证内嵌（inline）图片，
 浮动图片原样保留不显示并在文档里写明。**既有陷阱**：“导出 Word”
@@ -860,12 +908,15 @@ HTML 再经 textutil 转回 docx，图片与版式都不还原——本版先在
 
 **用户场景**：基于一份模板改一份新演示——复制一页、调顺序、删掉不要的页。
 
-**现状依据（MISSING）**：只能追加单图页（`PresentationImageInsert.swift`）与替换既有图
-（`PresentationImageReplacer.swift`）；`reorder|deleteSlide|addSlide|duplicat` 在
-Office 下零命中。
+**现状依据（MISSING）**：只能追加单图页（`PPTXImageCore.swift:156-168` 往 `sldIdLst`
+追加 + `PresentationImageInsert.swift`）与替换既有图（`PresentationImageReplacer.swift`）；Office 代码里
+`reorder`、`deleteSlide`、`addSlide`、`removeSlide`、`moveSlide` 零命中，隐藏页
+（`show="0"`）处处不认。**前置**：幻灯片编号现有两套（R22）——F10 先统一，否则
+“重排第 3 页”本身就会认错页。
 
 **设计契约**：纯逻辑 `PPTXSlideStructureCore`——`sldIdLst` 重排/删除、复制页
-（slideN.xml + rels + media 引用 + Content-Type）；IO 走同一套解包/重打包；输出新文件。
+（slideN.xml + rels + media 引用 + Content-Type）、隐藏/显示；编号一律经 F10 的
+`SlideRef`；IO 走同一套解包/重打包；输出新文件。
 **验收**：harness（~12）+ E2E `pptx-slides`（~8）。**风险**：备注页/节引用要一并复制。
 
 ---
@@ -934,11 +985,28 @@ dpp-consistency dpp-adapter v0911`；`tools/dpp-validate.py` 对内置适配包�
 |---|---|---|---|
 | F1 | 密码改密捕获：按 `autocomplete` 标记选“新密码”框（否则取最后一个非空密码框）；兼容点击提交路径；变更检测不依赖钥匙串（元数据里存加本地 pepper 的摘要）；`PasswordEntry.changedAt`，改密后“过旧”警告清除 | `password-detect.js:69-86`；`WebView.swift:1951`；`PasswordHealth.swift:104` | E2E `password-capture`（~8） |
 | F2 | `FocusLoan` 的通知观察者与采样定时器改用 `Task { @MainActor in }`（代码库已认定的安全形态）；其余约 15 处 `MainActor.assumeIsolated` 逐个判断：来自 Timer/通知回调的改掉，确在主线程的保留并注释 | `AutomationServer+Focus.swift:25-35`；安全形态见 `TabManager.swift:722-725`、`FeedFetcher.swift:36-42` | `focus-loan` 保持 17 项 |
-| F3 | 6 处无超时 `waitUntilExit()` 换 `ProcessTimeout.run` | `DocumentText.swift:28,51,108`；`SkillStore.swift:487,568`；`SpreadsheetReader.swift:116` | harness + `docx-edit` |
+| F3 | 7 处外部命令后的无超时 `waitUntilExit()` 换 `ProcessTimeout.run`（全仓共 38 处，本版只改文档/解包类，其余登记不顺手改） | `DocumentText.swift:28,51,108`；`SkillStore.swift:487,568`；`SpreadsheetReader.swift:116`；`PresentationReader.swift:131` | harness + `docx-edit` + `pptx-image` |
 | F4 | ① 暂停下载时把 ETag/Last-Modified/长度带进检查点；② 关闭其他/左侧/右侧时保留固定标签；③ `SiteSettings.autoBilingual`/`muted` 改 Optional 解码 | `DownloadStore.swift:1468-1482`；`TabManager.swift:918-961`；`SiteSettings.swift:22,24` | `download-validator` + harness |
 | F5 | 本地化闸门补盲：插值键按骨架匹配纳入检查；`Text/Button/Label` 里不在目录中的字面量报错；补齐 149 个缺 zh 的插值键；Safe Browsing 警告页/设置页（21 条）与划词工具条（6 条）的硬编码中文入目录 | `tests/check-localization-coverage.py:31-32`；`SafeBrowsingWarningView.swift:30,51,54,58`；`SelectionAIBar.swift:23-33` | 闸门本身进 `tests/run.sh` |
 | F6 | 发版脚本版本同步断言（见 ⑪） | `scripts/release.sh:117-141` | 一次性演练 |
-| F7 | 文档修正：`docs/VERSION-PLANNING.md:123,125,126` 三个过期数字（5256/186/39 → 6569/190/48）；`docs/README.md` 补 0.9.0–0.9.12 的规划稿链接；`docs/ROADMAP.md` 标题与基线说明 | 见审计 | 文档评审 |
+| F7 | 文档修正：`docs/VERSION-PLANNING.md:123,125,126` 三个过期数字（5256/186/39 → 6569/190/48）；`docs/README.md` 补 0.9.0–0.9.12 的规划稿链接；`docs/ROADMAP.md` 标题与基线说明；`docs/OFFICE-SUPPORT.md` 对账——标题停在 v0.9.15，PDF 行缺可搜索副本/表单创建/页操作/解锁（`:8`），图片行写了 webp 但 `imageExtensions` 不收（`:14` + `BrowsingActions.swift:151-152`，实施时看 ImagePro 能否解码再决定补代码还是改文档），Markdown 行缺转换与大纲（`:17`），“不做图片替换”两处已过期（`:30,43`） | 见审计 | 文档评审 |
+
+#### ⑧-2 Office 正确性修复（Office 审计后逐条读码复核，2026-12-12）
+
+审计报告里准备立项的每一条都自己读过引用的行；标 **[待实测]** 的是读码成立、运行时表现还没复现。
+
+| # | 缺陷 → 修什么 | 证据 | 验收 |
+|---|---|---|---|
+| F8 | **表格行号按位置算**：读器不读 `<row r>`，写回用“位置 + 1”当物理行号，行不存在就新建一行——省略了空行的表会把值写到错误的行，原行不变。修：`Sheet.rowNumbers`（物理行号；`r` 缺失时退回顺序号）贯通查看器/写回/图表取值；`applyCellChanges` 遇到没有 `r` 的 `<row>`/`<c>` 拒绝保存而不是悄悄丢掉 | `SpreadsheetReader.swift:354-356,440-443`；`SpreadsheetXLSXWriter.swift:224,326-331,346-352,374-375`；`SpreadsheetViewerView.swift:728,792` | `xlsx-row-numbers`（~8）：夹具中间省略空行 → 改第 5 行落在物理第 7 行、不新增行 |
+| F9 | **5,000 行静默截断**：`parseSheet` 默认上限 5,000，`readXLSX(maxRows:)` 再大也被挡住；分页注释写着“可逐页遍历全量”，xlsx→csv 丢行没有提示。修：上限随 `maxRows` 传入；`truncatedRows` 真正赋值并在工具结果/转换结果里说明 | `SpreadsheetReader.swift:16,66,275-276`；`DOMTools.swift:4859-4860,4878-4880`；`DocumentConvert.swift:293` | harness（上限传递）+ `xlsx-structure`（10,000 行夹具：结果说明截断或完整） |
+| F10 | **幻灯片两套编号**：查看器按放映顺序，编辑器/桥/Rust 按文件名——在 PowerPoint 里调过顺序的 deck，编辑器改的不是查看器显示的那一页。修：统一的 `SlideRef`（放映顺序 ⇄ 部件路径），文字编辑/图片替换/Rust 读取都按放映顺序解析 | `PresentationReader.swift:42-47`；`PptxTextPatcher.swift:45,122,208-215`；`PresentationImageReplacer.swift:66-68`；`crates/ext/extract/src/lib.rs:1119-1127` | `pptx-slide-order`（~6）：调过顺序的夹具 deck → 编辑第 2 页文字 → 查看器第 2 页变化 |
+| F11 | **段落编辑的附带损伤**：含制表符/换行/脚注引用/超链接的段落被判为可编辑，替换后整段文字并进第一个 run，这些内容被挤到段尾、链接文字被清空。修：这四类段落标为只读并给出原因（run 级编辑排以后） | `DocxParagraphCore.swift:37-40,65-84` | `docx-edit` 扩展（~4）：四类夹具段落 → `editable=false`、文件不变 |
+| F12 | **段落编号两套起点**：段落编辑器显示 1 起的 `#N`，批注面板与桥用 0 起——照着 `#5` 填 5 会批到第 6 段。修：界面统一 1 起（桥保持 0 起以兼容，界面换算）。顺手两处：批注锚点插到 `w:pPr` 之后（现在插在段首、先于 `w:pPr`，不合 schema）；comments 关系判断改精确匹配（`relationships/comments` 也会匹配到 `commentsExtended`） | `DocxParagraphCore.swift:41`；`DocxParagraphEditorView.swift:107`；`DocxRevisionPanel.swift:179,214-217`；`DocxCommentCore.swift:74-82`；`DocxTextPatcher.swift:401` | `docx-edit` 扩展（~4）+ 用 Pages/文本编辑打开核对锚点 |
+| F13 | **可搜索副本取错文件**：用全局登记的最后打开的 PDF，不是当前视图的。修：模型自带 `fileURL`，导出用当前模型的 | `PDFViewerView.swift:146,797` | `pdf-searchable`（~3）：两个 PDF 标签 → 从第一个导出 → 内容是第一个的 |
+| F14 | **批注列表里混着表单控件**，右键“删除批注”即删字段。修：`allAnnotations()` 排除 `Widget` | `PDFWorkbenchModel.swift:523-531`；`PDFViewerView.swift:829,856-858` | `pdf-annotations`（~2）：带表单的夹具 → 列表不含字段 |
+| F15 | **PDF OCR 不设识别语言**：两条 PDF OCR 路径没设 `recognitionLanguages`（图片 OCR 设了中英）**[待实测：默认语言下的中文识别率]**。修：与 `ImageOCR` 同一份语言策略 | `SearchablePDFWriter.swift:121-132`；`PDFTextExtractor.swift:66-68`；`ImageOCR.swift:29` | `pdf-searchable`（~3）：中文扫描夹具 → 可搜索副本取回 ≥ N 个汉字 |
+| F16 | **「导出 PDF」是一张长页**：`WKPDFConfiguration.rect` 直接取全文高度（单个 rect = 单页），查看器里的宽度还跟着窗口走 **[待实测：先复现页数]**。修：A4 分页导出，输出新文件 | `DocumentConvert.swift:256-263`；`DocumentViewerView.swift:241-246` | `pdf-export-pages`（~4）：10 页 docx → PDF 页数 > 1、每页 A4 |
+| F17 | **小硬化**：① 表格打印先把单元格转义（现在原样拼进 HTML）；② Markdown 预览丢弃 `javascript:`/`data:` 链接；③ Markdown 返回前拦未保存修改；④ PPTX 替换图片时该 media 被多页共用则新增 media、只改本页 rel；⑤ xlsx 插入图表时 `<drawing>` 排到 `tableParts`/`extLst` 之前 **[待实测：Excel 是否报修复]** | `SpreadsheetViewerView.swift:510-517`；`MarkdownHTMLCore.swift:169-172`；`MarkdownDocumentView.swift:41,159`；`PPTXImageReplaceCore.swift:39-44`；`SpreadsheetChartWriter.swift:145-148` | harness（~8）+ `pptx-images` |
 
 ### ⑨ 可发现性
 
@@ -960,8 +1028,8 @@ dpp-consistency dpp-adapter v0911`；`tools/dpp-validate.py` 对内置适配包�
 
 | 层 | 入口 | 覆盖 |
 |---|---|---|
-| harness | `bash tests/run.sh` | 恢复策略、认证质询策略、附件核心、模型钉选解析、摘要路由、页面编辑账本、高亮锚点、触发器核心、音频 DSP、滤镜栈、表格结构、DOCX 图片、密码捕获、DPP 解码、本地化闸门 |
-| 定向 E2E | `bash tests/run-targeted.sh <area>` | tab-restore-safety、http-auth、agent-attachments、model-pin、page-undo-v3、page-highlights、task-triggers、video-audio-fx、image-filter-stack、xlsx-structure、docx-images、password-capture、site-adblock、pptx-slides |
+| harness | `bash tests/run.sh` | 恢复策略、认证质询策略、附件核心、模型钉选解析、摘要路由、页面编辑账本、高亮锚点、触发器核心、音频 DSP、滤镜栈、表格结构、DOCX 图片、密码捕获、DPP 解码、本地化闸门、行号映射、幻灯片编号解析、段落可编辑判定、PDF 分页核心 |
+| 定向 E2E | `bash tests/run-targeted.sh <area>` | tab-restore-safety、http-auth、agent-attachments、model-pin、page-undo-v3、page-highlights、task-triggers、video-audio-fx、image-filter-stack、xlsx-structure、xlsx-row-numbers、docx-images、pptx-images、pptx-slide-order、pptx-slides、password-capture、site-adblock、pdf-searchable、pdf-annotations、pdf-export-pages |
 | agent-eval | `python3 tests/agent-eval.py` | 既有 190 + E77（附件）+ E78（模型钉选）；E22 扩展 |
 | 190 | 本版改了标签恢复/下载/密码捕获等浏览器运行路径 → 跑一次 | 目标 191；环境失败单列 |
 | Release 冒烟 | `python3 tests/release-smoke.py` | 新端点/字段 |
@@ -984,7 +1052,8 @@ Release 的零警告与性能另跑一次。
 1. **批 A（P0）**：`TabRestorePolicy` + spike → 恢复与重建改造 → 非创建访问器 →
    诊断字段 → 桥 → `tab-restore-safety`。
 2. **批 B（浏览器）**：HTTP 认证；（P2）广告豁免、扩展兼容。
-3. **批 C（可靠性修复批 F1–F4）**：与 A 并行，每件独立提交。
+3. **批 C（可靠性修复批 F1–F4 + Office 正确性 F8–F17）**：与 A 并行，每件独立提交；
+   其中 F8（行号映射）先于批 G 的 ⑦-1，F10（幻灯片编号）先于 ⑦-3。
 4. **批 D（Agent）**：附件 → 模型钉选 → 摘要路由；E77/E78。
 5. **批 E（融合 / 替人干活）**：页面撤销 v3 → 事件触发器 →（P2）高亮补全。
 6. **批 F（编辑器）**：音频处理链 → 滤镜栈。

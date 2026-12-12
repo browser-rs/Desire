@@ -473,75 +473,84 @@ struct Toolbar: View {
                   ? "Connection Secure · Mixed Content (\(tab.browser.mixedContentTotal) insecure resources)"
                   : (tab.browser.isSecure ? "Connection Secure" : "Connection Not Secure"))
             .popover(isPresented: $showSecurityInfo) {
-                VStack(alignment: .leading, spacing: 10) {
-                    SecurityInfoView(trust: tab.browser.isSecure ? tab.browser.serverTrust : nil,
-                                     host: tab.browser.existingWebView?.url?.host ?? "",
-                                     mixedContentTotal: tab.browser.mixedContentTotal,
-                                     mixedContentScripts: tab.browser.mixedContentScripts)
-                    if let webView = tab.browser.existingWebView,
-                       let host = webView.url?.host, !host.isEmpty, !tab.isOnNewTabPage {
-                        Divider()
-                        SiteControlsView(
-                            host: host,
-                            dataStore: webView.configuration.websiteDataStore,
-                            store: siteSettingsStore,
-                            permissionStore: permissionStore,
-                            autofillStore: formAutofillStore,
-                            globalAutoPlay: globalAutoPlay,
-                            pageZoom: tab.browser.pageZoom,
-                            blockedCount: blockedElementCount ?? 0,
-                            currentURL: webView.url?.absoluteString,
-                            isReaderActive: isReadingMode,
-                            actions: SiteControlsView.Actions(
-                                zoomIn: actions.siteControls.zoomIn,
-                                zoomOut: actions.siteControls.zoomOut,
-                                zoomReset: actions.siteControls.zoomReset,
-                                toggleDarkMode: actions.siteControls.toggleDarkMode,
-                                toggleAutoPlay: actions.siteControls.toggleAutoPlay,
-                                setSiteJavaScript: actions.siteControls.setSiteJavaScript,
-                                editFont: {
-                                    fontSheetHost = host
-                                    showFontSheet = true
-                                },
-                                manageBlocked: {
-                                    showSecurityInfo = false
-                                    actions.siteControls.manageBlocked()
-                                },
-                                clearOverrides: actions.siteControls.clearOverrides,
-                                toggleReader: actions.toggleReader,
-                                fillAddress: { id in
-                                    let script = formAutofillStore.fillScript(for: id)
-                                    // dom-tools（__desireFillProfile）在 agent 隔离世界，页面世界没有。
-                                    webView.evaluateJavaScript(
-                                        script, in: nil, in: WebView.agentToolWorld,
-                                        completionHandler: nil)
-                                },
-                                fillCard: { id in
-                                    guard let script = PaymentCardStore.shared.fillScript(for: id) else { return }
-                                    webView.evaluateJavaScript(
-                                        script, in: nil, in: WebView.agentToolWorld,
-                                        completionHandler: nil)
-                                },
-                                setSiteMuted: { muted in
-                                    siteSettingsStore.setMuted(muted, for: host)
-                                    tab.audioMuted = muted
-                                },
-                                setSiteAdBlockExempt: { exempt in
-                                    siteSettingsStore.setAdBlockExempt(exempt, for: host)
-                                },
-                                setSiteAutoBilingual: { enabled in
-                                    siteSettingsStore.setAutoBilingual(enabled, for: host)
-                                    if enabled,
-                                       !BilingualReadingService.shared.isOn(tabID: tab.id) {
-                                        BilingualReadingService.shared.toggleInterlinear(
-                                            webView: webView, tabID: tab.id,
-                                            preference: AppState.live?.aiPreference)
-                                    }
-                                },
-                                watchPage: actions.siteControls.watchPage,
-                                recordWorkflow: actions.siteControls.recordWorkflow))
+                // v0.9.20：弹层内容（安全检查 + 站点设置 + 权限 + 站点动作 + 本站
+                // Agent + 底部清理）实测 916pt 高，超过弹层可用高度后**底部被
+                // 直接裁掉**（「清除本站覆盖/清除本站数据」点不到，用户实测）。
+                // 改为可滚动并限高：所有行都能滚到，弹层不再吃掉半行。
+                ScrollView(.vertical) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        SecurityInfoView(trust: tab.browser.isSecure ? tab.browser.serverTrust : nil,
+                                         host: tab.browser.existingWebView?.url?.host ?? "",
+                                         mixedContentTotal: tab.browser.mixedContentTotal,
+                                         mixedContentScripts: tab.browser.mixedContentScripts)
+                        if let webView = tab.browser.existingWebView,
+                           let host = webView.url?.host, !host.isEmpty, !tab.isOnNewTabPage {
+                            Divider()
+                            SiteControlsView(
+                                host: host,
+                                dataStore: webView.configuration.websiteDataStore,
+                                store: siteSettingsStore,
+                                permissionStore: permissionStore,
+                                autofillStore: formAutofillStore,
+                                globalAutoPlay: globalAutoPlay,
+                                pageZoom: tab.browser.pageZoom,
+                                blockedCount: blockedElementCount ?? 0,
+                                currentURL: webView.url?.absoluteString,
+                                isReaderActive: isReadingMode,
+                                actions: SiteControlsView.Actions(
+                                    zoomIn: actions.siteControls.zoomIn,
+                                    zoomOut: actions.siteControls.zoomOut,
+                                    zoomReset: actions.siteControls.zoomReset,
+                                    toggleDarkMode: actions.siteControls.toggleDarkMode,
+                                    toggleAutoPlay: actions.siteControls.toggleAutoPlay,
+                                    setSiteJavaScript: actions.siteControls.setSiteJavaScript,
+                                    editFont: {
+                                        fontSheetHost = host
+                                        showFontSheet = true
+                                    },
+                                    manageBlocked: {
+                                        showSecurityInfo = false
+                                        actions.siteControls.manageBlocked()
+                                    },
+                                    clearOverrides: actions.siteControls.clearOverrides,
+                                    toggleReader: actions.toggleReader,
+                                    fillAddress: { id in
+                                        let script = formAutofillStore.fillScript(for: id)
+                                        // dom-tools（__desireFillProfile）在 agent 隔离世界，页面世界没有。
+                                        webView.evaluateJavaScript(
+                                            script, in: nil, in: WebView.agentToolWorld,
+                                            completionHandler: nil)
+                                    },
+                                    fillCard: { id in
+                                        guard let script = PaymentCardStore.shared.fillScript(for: id) else { return }
+                                        webView.evaluateJavaScript(
+                                            script, in: nil, in: WebView.agentToolWorld,
+                                            completionHandler: nil)
+                                    },
+                                    setSiteMuted: { muted in
+                                        siteSettingsStore.setMuted(muted, for: host)
+                                        tab.audioMuted = muted
+                                    },
+                                    setSiteAdBlockExempt: { exempt in
+                                        siteSettingsStore.setAdBlockExempt(exempt, for: host)
+                                    },
+                                    setSiteAutoBilingual: { enabled in
+                                        siteSettingsStore.setAutoBilingual(enabled, for: host)
+                                        if enabled,
+                                           !BilingualReadingService.shared.isOn(tabID: tab.id) {
+                                            BilingualReadingService.shared.toggleInterlinear(
+                                                webView: webView, tabID: tab.id,
+                                                preference: AppState.live?.aiPreference)
+                                        }
+                                    },
+                                    watchPage: actions.siteControls.watchPage,
+                                    recordWorkflow: actions.siteControls.recordWorkflow))
+                        }
                     }
+                    .padding(16)
+                    .frame(width: 352, alignment: .leading)
                 }
+                .frame(maxHeight: 600)
             }
 
             URLBarField(

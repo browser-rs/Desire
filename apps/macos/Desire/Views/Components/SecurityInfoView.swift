@@ -109,8 +109,9 @@ struct SecurityInfoView: View {
                     .padding(.top, 4)
             }
         }
-        .padding(16)
-        .frame(width: 320)
+        // 内边距与宽度由宿主（锁弹层）统一提供（v0.9.20：此前站点控件区
+        // 没有左右内边距，行贴着弹层边缘——用户实测"看着好奇怪"）。
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

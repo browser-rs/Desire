@@ -25053,6 +25053,21 @@ func testSideChannelRouter() {
 }
 testSideChannelRouter()
 
+func testModelPinCore() {
+    // v0.9.19 ②-2：会话级模型钉选的状态（档案被删要如实显示）。
+    let a = UUID()
+    let b = UUID()
+    let profiles = [(id: a, name: "amd"), (id: b, name: "local")]
+    eq("模型钉选：未钉住跟随默认",
+       ModelPinCore.status(pinned: nil, profiles: profiles), .followsDefault)
+    eq("模型钉选：已钉住",
+       ModelPinCore.status(pinned: a, profiles: profiles), .pinned(id: a, name: "amd"))
+    let orphan = UUID()
+    check("模型钉选：档案已删除",
+          ModelPinCore.status(pinned: orphan, profiles: profiles) == .missing(id: orphan))
+}
+testModelPinCore()
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 testEventBudgetCore()

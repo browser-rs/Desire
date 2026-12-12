@@ -38,6 +38,9 @@ struct Conversation: Identifiable, Codable {
     var profileID: UUID? = nil
     /// 本会话附着的 Context Pack（v0.9.8 件 ③-1）：旧文件缺键 = 未附着。
     var contextPackIDs: [UUID]? = nil
+    /// 会话级模型钉选（v0.9.19 ②-2）：nil = 跟随全局活动档案。旧版绑定按窗口
+    /// 存（`agentModelBind.<registryID>`），读到时作为本字段的兜底。
+    var modelProfileID: UUID? = nil
 }
 
 

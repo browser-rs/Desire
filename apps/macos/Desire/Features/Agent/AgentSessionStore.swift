@@ -1318,16 +1318,20 @@ class AgentSessionStore: ObservableObject {
             appendLocalAssistant(String(localized: "Memory checkup: \(report.totalBefore) → \(report.totalAfter) facts — \(report.mergedRemoved) merged in \(report.mergedClusters) clusters, \(report.retired) retired, \(report.pendingConflicts) conflicts pending. Removed originals are archived.")
                 + "\n教训效果：correction 注入 \(effect.totalInjections) 回合（成功 \(effect.appliedOk) / 仍失败 \(effect.repeatAfterInject)）——聚合口径，非归因")
         case "model":
+            // 会话级钉选（v0.9.19 ②-2）：不再改全局活动档案，换会话/重开都跟随。
             if parsed.argument.isEmpty {
-                let current = preference.activeProfile
-                appendLocalAssistant(String(localized: "Current: \(current?.name ?? "?") · \(current?.model ?? "?")\nAvailable: \(preference.profiles.map { "\($0.name)（\($0.model)）" }.joined(separator: "、"))\nSwitch with /model <名称>"))
+                let current = modelProfileName ?? preference.activeProfile?.name ?? "?"
+                appendLocalAssistant(String(localized: "This conversation uses: \(current)\nAvailable: \(preference.profiles.map { "\($0.name)（\($0.model)）" }.joined(separator: "、"))\nPin with /model <名称>，clear with /model default"))
+            } else if ["default", "auto", "off"].contains(parsed.argument.lowercased()) {
+                modelProfileID = nil
+                appendLocalAssistant(String(localized: "Model pin cleared — this conversation follows the default profile."))
             } else {
                 let query = parsed.argument.lowercased()
                 if let match = preference.profiles.first(where: {
                     $0.name.lowercased().contains(query) || $0.model.lowercased().contains(query)
                 }) {
-                    preference.activeProfileID = match.id
-                    appendLocalAssistant(String(localized: "Switched to \(match.name) · \(match.model)."))
+                    modelProfileID = match.id
+                    appendLocalAssistant(String(localized: "Pinned \(match.name) · \(match.model) to this conversation."))
                 } else {
                     appendLocalAssistant(String(localized: "No profile matches \(parsed.argument)."))
                 }
@@ -2083,6 +2087,7 @@ class AgentSessionStore: ObservableObject {
         promptCenter.cancel()
         messages.removeAll()
         conversationId = nil
+        conversationModelProfileID = nil
         conversationTitle = nil
         lastRetentionCount = 0
         attachedPackIDs = []
@@ -2177,6 +2182,7 @@ class AgentSessionStore: ObservableObject {
         conversationProfileResolved = true
         attachedPackIDs = conv.contextPackIDs ?? []
         conversationTitle = conv.title
+        conversationModelProfileID = conv.modelProfileID
         activeDirective = conv.directive
         inputHistory = conv.inputHistory ?? []   // 每个对话记自己的输入历史
         AgentPlanStore.shared.restore(conversationID: conv.id.uuidString, conv.planSteps)
@@ -2339,7 +2345,7 @@ class AgentSessionStore: ObservableObject {
             conversationProfileID = profileID
             conversationProfileResolved = true
         }
-        let conv = Conversation(id: id, title: title, createdAt: createdAt, updatedAt: Date(), messages: persistedMessages, inputHistory: inputHistory, planSteps: planSteps.isEmpty ? nil : planSteps, turnActive: turnCheckpointActive, budgetStopLevel: budgetStopLevel, pendingApproval: activeApprovalSnapshot, queuedMessages: queuedMessages.isEmpty ? nil : queuedMessages.map(\.text), profileID: conversationProfileID, contextPackIDs: attachedPackIDs.isEmpty ? nil : attachedPackIDs)
+        let conv = Conversation(id: id, title: title, createdAt: createdAt, updatedAt: Date(), messages: persistedMessages, inputHistory: inputHistory, planSteps: planSteps.isEmpty ? nil : planSteps, turnActive: turnCheckpointActive, budgetStopLevel: budgetStopLevel, pendingApproval: activeApprovalSnapshot, queuedMessages: queuedMessages.isEmpty ? nil : queuedMessages.map(\.text), profileID: conversationProfileID, contextPackIDs: attachedPackIDs.isEmpty ? nil : attachedPackIDs, modelProfileID: conversationModelProfileID)
         conversationStore.save(conv)
     }
 
@@ -2739,26 +2745,37 @@ class AgentSessionStore: ObservableObject {
     }
     /// 本窗口绑定的模型档案（per-agent model routing）：
     /// nil = 跟随全局活动档案。与 personaID 同款按注册 id 存。
+    /// 会话级钉选（v0.9.19 ②-2）：随会话文件落盘、切会话跟随；没有钉选时
+    /// 兜底读旧版按窗口的绑定（升级不丢已有选择）。
     var modelProfileID: UUID? {
         get {
+            if let pinned = conversationModelProfileID { return pinned }
             guard let registryID else { return nil }
             return AppPrefs.defaults
                 .string(forKey: "agentModelBind.\(registryID.uuidString)")
                 .flatMap(UUID.init(uuidString:))
         }
         set {
-            guard let registryID else { return }
-            if let newValue {
-                AppPrefs.defaults.set(newValue.uuidString,
-                                          forKey: "agentModelBind.\(registryID.uuidString)")
-            } else {
+            conversationModelProfileID = newValue
+            // 旧键随新语义让位：窗口绑定只为兼容读取，写入只落会话。
+            if let registryID {
                 AppPrefs.defaults.removeObject(forKey: "agentModelBind.\(registryID.uuidString)")
             }
+            saveCurrentConversation()
         }
     }
+    /// 当前会话的钉选（loadConversation 恢复 / save 落盘）。
+    private var conversationModelProfileID: UUID?
+
     var modelProfileName: String? {
         guard let pid = modelProfileID else { return nil }
         return preference.profiles.first(where: { $0.id == pid })?.name
+    }
+
+    /// 钉选状态（v0.9.19 ②-2）：跟随默认 / 已钉住（可显示名字）/ 档案已删。
+    var modelPinStatus: ModelPinCore.Status {
+        ModelPinCore.status(pinned: modelProfileID,
+                            profiles: preference.profiles.map { ($0.id, $0.name) })
     }
     /// 主回合流用的偏好视图：无绑定 = 全局偏好；有绑定 = 目标档案的游离视图
     /// （复制全局生成参数；强制 cloud——显式选择压过路由/成本感知）。

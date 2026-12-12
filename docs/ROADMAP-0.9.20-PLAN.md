@@ -83,7 +83,7 @@
 
 | 批 | 内容 | 状态 |
 |---|---|---|
-| A | H0 验收欠账 / H1–H5 缺陷修复 / H7 闸门留痕 / ①-1 spike 与收尾 | 待开始 |
+| A | H0 验收欠账 / H1–H5 缺陷修复 / H7 闸门留痕 / ①-1 spike 与收尾 | H0 ✅ `2b2d552e`；其余待开始 |
 | B | ③-1 跨源 iframe 工具（旗舰） | 待开始 |
 | C | ②-1 先计划后执行 →（P2）②-2 会话工作目录 | 待开始 |
 | D | ④-1 feed 触发 | 待开始 |
@@ -779,7 +779,7 @@ v0.9.19 ⑩ 修了两处正确性缺陷并把工具链对齐（schema 覆盖、�
 
 | # | 修什么 | 证据 | 验收 |
 |---|---|---|---|
-| **H0** | 补齐 v0.9.19 规划了却没交付的验收：agent-eval E77（带已知数字的 PDF 附件 → 模型答案含该数字）、E78（模型钉选：桥设置 → 请求体用钉选模型、删档案回落、清除回全局）、E22 增"无备用档案仍得到语义摘要"、定向区 `model-pin`；**评估实例的语言钉成英文**（`launch-hermetic.sh` 加 `DESIRE_LANG`，经 `-AppleLanguages` 启动参数），E18 的两条断言改成不看回执语言 | `tests/agent-eval.py`（最后 E76）；`tests/targeted.json` 无 `model-pin`；E18 在 zh-Hans 实例上 188/190（§0.8） | 四项全过；zh-Hans 实例上 agent-eval 全过；`check-eval-registry.py` |
+| **H0** | 补齐 v0.9.19 规划了却没交付的验收：agent-eval E77（附件正文进请求）、E78（钉选/删档案回落/清除）、E22 增"无备用档案仍得到语义摘要"、定向区 `model-pin`；**评估实例语言钉**（`launch-hermetic.sh --lang en` → `-AppleLanguages`），E18 断言去掉语言依赖 | `tests/agent-eval.py`（原最后 E76）；`tests/targeted.json` 无 `model-pin`；E18 在 zh-Hans 实例上 188/190（§0.8） | **已落地 `2b2d552e`**：E77 生成带 `SERIAL-731942` 的 PDF 走 `/agent/send` 附件，夹具在整份请求体里找它（只可能来自 `<attachment>` 块）；E78 用 `POST /agent/roster {action:bind-model}` 钉临时档案 → 请求 `model=fake-pin` → 删档案回落 `fake-1` → 清除仍 `fake-1`；E22 在"无备用/旁路档案"前置成立时断言会话文件里有模型生成的语义摘要（夹具压缩器分支回 `EVALSUMMARY`）；`model-pin` 定向区 7/7（bind 回执、`/model` 回读、落盘只在当前会话、删档案回落、清除）；E18 计数断言改 `\d+ (article\(s\)|篇文章)`、夹具接受中英文退订回执，zh-Hans 实例 47/47；`--lang en` 实测让回执变英文。harness 6754/0，评估登记 72 项 0 问题。**桥的钉选入口实为 `POST /agent/roster`**，v0.9.19 规划稿承诺的 `/agent/conversations/model` 不存在也不新增（钉选是会话自己的状态） |
 | H1 | Markdown 转 Word：Markdown 源一律走真渲染器（`MarkdownPreviewHTML.document`），只有纯文本走行级转换 | `DocumentText.swift:42-85` | `markdown` E2E：`**粗体**`/链接/列表导出的 docx 再读回无标记字符 |
 | H2 | `MarkdownHTMLCore`：按缩进深度建嵌套列表；相邻文本行合并成段（列表/标题/两个空格结尾除外） | `MarkdownHTMLCore.swift:14,52-62,107` | harness ~8；`markdown` E2E 回归（聊天面板是另一套渲染器，不动） |
 | H3 | PDF 表单行稳定 id：页号 + 字段名 + 页内序号 | `PDFWorkbenchModel.swift:159-160,174` | harness/E2E：连续两次 `formFields()` 的 id 序列相同；打字手感请你确认 |
@@ -796,6 +796,8 @@ v0.9.19 ⑩ 修了两处正确性缺陷并把工具链对齐（schema 覆盖、�
 
 ### ⑨ 可发现性
 
+- 顺带小修（②-1 落地时）：`/model` 回执的英文源串里夹着中文（`Pin with /model <名称>，clear with /model default.`）——
+  英文用户会看到中英混排；改源串时同步三语。
 - 新工具（`listFrames`、`proposePlan`）进 `toolDefs` 生成的提示词索引与 `desire://capabilities`；
   新参数（`frame`）写进受影响工具的描述；桥 `ep(...)` 同步；
 - 新 UI（计划卡、帧相关回执、PPTX 右键菜单、PDF 涂黑/水印/密码、Markdown 查找条、

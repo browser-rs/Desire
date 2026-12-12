@@ -101,10 +101,11 @@ nonisolated enum PasswordHealth {
                     .joined(separator: ", ")
                 details.append(String(format: String(localized: "Same password also on %@"), others))
             }
-            let age = now.timeIntervalSince(entry.createdAt) / 86_400
+            let ageBase = entry.lastChangedAt ?? entry.createdAt
+            let age = now.timeIntervalSince(ageBase) / 86_400
             if age >= Double(oldThresholdDays) {
                 issues.append(.old)
-                details.append(String(format: String(localized: "%lld days since created"), Int(age)))
+                details.append(String(format: String(localized: "%lld days since last change"), Int(age)))
             }
 
             if !issues.isEmpty {

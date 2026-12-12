@@ -74,12 +74,38 @@ FORM_PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>autofill-
 </body></html>"""
 
 
+CHANGE_PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>change</title></head>
+<body>
+<form id="change" action="#" onsubmit="event.preventDefault()">
+  <input id="u" name="username" autocomplete="username" value="ada">
+  <input name="current" type="password" autocomplete="current-password">
+  <input name="new" type="password" autocomplete="new-password">
+  <input name="confirm" type="password" autocomplete="new-password">
+  <button type="submit">Save password</button>
+</form>
+</body></html>"""
+
+CLICK_PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>click</title></head>
+<body>
+<div id="box">
+  <input id="u" name="username" value="ada">
+  <input id="p" name="pw" type="password" autocomplete="new-password">
+</div>
+<button id="go" type="submit">Save</button>
+</body></html>"""
+
+
 class FormServer(http.server.BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
     def do_GET(self):
-        body = FORM_PAGE.encode()
+        page = FORM_PAGE
+        if self.path.startswith("/change"):
+            page = CHANGE_PAGE
+        elif self.path.startswith("/click"):
+            page = CLICK_PAGE
+        body = page.encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
@@ -95,7 +121,13 @@ def open_tab(base, url):
         state = br(base, "GET", "/state")
         tabs = state.get("tabs", [])
         if index >= 0 and len(tabs) > index and not tabs[index].get("loading"):
-            return index
+            # `loading` 在导航真正开始前也是 false——再等文档解析完，
+            # 否则随后注入的 JS 面对的是空文档（改密捕获曾因此静默失败）。
+            try:
+                if execute(base, "document.readyState", index=index) == "complete":
+                    return index
+            except Exception:
+                pass
         time.sleep(0.25)
     return index
 
@@ -197,11 +229,79 @@ def main():
         ok("填充：已有值不被覆盖", still == "Ada", str(still))
         br(base, "POST", "/close-tab", {"index": index})
 
+        # ---- 改密捕获（v0.9.19 F1）----
+        def verify(domain, username, password):
+            return br(base, "POST", "/passwords/verify",
+                      {"domain": domain, "username": username, "password": password})
+
+        def wait_pending(expect):
+            deadline = time.time() + 8
+            last = None
+            while time.time() < deadline:
+                last = br(base, "GET", "/passwords").get("pendingSave")
+                if bool(last) == expect:
+                    return last
+                time.sleep(0.2)
+            return last
+
+        br(base, "POST", "/passwords/delete", {"domain": "127.0.0.1"})
+        br(base, "POST", "/passwords/add",
+           {"domain": "127.0.0.1", "username": "ada", "password": "OldPass123"})
+
+        index = open_tab(base, f"http://127.0.0.1:{PORT + 1}/change")
+        execute(base, """(() => {
+            document.querySelector('[name=current]').value = 'OldPass123';
+            document.querySelector('[name=new]').value = 'NewPass456';
+            document.querySelector('[name=confirm]').value = 'NewPass789';
+            document.getElementById('change').requestSubmit();
+            return 'ok';
+        })()""", index=index)
+        pending = wait_pending(True)
+        ok("改密：捕获新密码并提示更新（不是当前密码）",
+           bool(pending) and pending.get("kind") == "update" and pending.get("username") == "ada",
+           str(pending))
+        br(base, "POST", "/passwords/resolve", {"save": True})
+        time.sleep(0.3)
+        ok("改密：确认框的值被保存（最后一个非空密码框）",
+           verify("127.0.0.1", "ada", "NewPass789").get("matches") is True,
+           str(verify("127.0.0.1", "ada", "NewPass789")))
+        ok("改密：旧密码已不是当前值",
+           verify("127.0.0.1", "ada", "OldPass123").get("matches") is False)
+        br(base, "POST", "/close-tab", {"index": index})
+
+        # 重新登录同一条密码：摘要命中，不再弹"更新密码"。
+        index = open_tab(base, f"http://127.0.0.1:{PORT + 1}/change")
+        execute(base, """(() => {
+            document.querySelector('[name=current]').value = 'OldPass123';
+            document.querySelector('[name=new]').value = 'NewPass789';
+            document.querySelector('[name=confirm]').value = 'NewPass789';
+            document.getElementById('change').requestSubmit();
+            return 'ok';
+        })()""", index=index)
+        time.sleep(0.8)
+        ok("重新登录同一条密码：不弹更新提示（摘要命中）",
+           br(base, "GET", "/passwords").get("pendingSave") is None,
+           str(br(base, "GET", "/passwords").get("pendingSave")))
+        br(base, "POST", "/close-tab", {"index": index})
+
+        # 点击提交路径（按钮不在 form 里，没有 submit 事件）。
+        index = open_tab(base, f"http://127.0.0.1:{PORT + 1}/click")
+        execute(base, """(() => {
+            document.getElementById('p').value = 'ClickPass321';
+            document.getElementById('go').click();
+            return 'ok';
+        })()""", index=index)
+        pending = wait_pending(True)
+        ok("点击提交路径：捕获到密码",
+           bool(pending) and pending.get("username") == "ada", str(pending))
+        br(base, "POST", "/passwords/resolve", {"save": False})
+        br(base, "POST", "/close-tab", {"index": index})
+
         # ---- 快照 ----
         snap = br(base, "GET", "/panel/snapshot?name=passwords&w=420&h=520", timeout=60)
         ok("密码面板离屏快照可拍", bool(snap.get("path")), str(snap)[:200])
     finally:
-        for domain in ("weak-a.example", "weak-b.example"):
+        for domain in ("weak-a.example", "weak-b.example", "127.0.0.1"):
             try:
                 br(base, "POST", "/passwords/delete", {"domain": domain})
             except Exception:

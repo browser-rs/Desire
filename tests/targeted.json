@@ -1823,6 +1823,17 @@
           ]
         }
       ]
+    },
+    "password-capture": {
+      "what": "改密捕获：新密码框选择（autocomplete/最后一个非空）、摘要命中不误报、点击提交路径",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/password-autofill-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

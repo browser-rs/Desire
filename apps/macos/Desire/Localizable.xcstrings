@@ -146617,6 +146617,28 @@
           }
         }
       }
+    },
+    "%lld days since last change":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"%lld days since last change"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"上次修改已 %lld 天"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"上次修改已 %lld 天"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

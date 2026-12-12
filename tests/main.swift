@@ -24846,6 +24846,40 @@ func testSiteSettingsLegacyDecode() {
 }
 testSiteSettingsLegacyDecode()
 
+func testPasswordDigestCore() {
+    let a = PasswordDigestCore.digest(domain: "Example.com", username: "ada",
+                                      password: "pw1", pepper: "pep")
+    let b = PasswordDigestCore.digest(domain: "example.com", username: "ada",
+                                      password: "pw1", pepper: "pep")
+    eq("密码摘要：域名大小写归一", a, b)
+    check("密码摘要：64 位十六进制", a.count == 64 && a.allSatisfy { $0.isHexDigit })
+    check("密码摘要：密码参与",
+          a != PasswordDigestCore.digest(domain: "example.com", username: "ada",
+                                         password: "pw2", pepper: "pep"))
+    check("密码摘要：pepper 参与",
+          a != PasswordDigestCore.digest(domain: "example.com", username: "ada",
+                                         password: "pw1", pepper: "pep2"))
+    check("密码摘要：用户名参与",
+          a != PasswordDigestCore.digest(domain: "example.com", username: "bob",
+                                         password: "pw1", pepper: "pep"))
+}
+testPasswordDigestCore()
+
+func testPasswordHealthAge() {
+    let now = Date()
+    let longAgo = now.addingTimeInterval(-400 * 86_400)
+    var entry = PasswordEntry(id: UUID(), domain: "age.example", username: "u",
+                              password: "Str0ng!Passw0rd#x", createdAt: longAgo)
+    let before = PasswordHealth.assess(entries: [entry], now: now)
+    check("密码健康：无改密记录按创建时间判过旧",
+          before.findings.contains { $0.issues.contains(.old) })
+    entry.lastChangedAt = now.addingTimeInterval(-10 * 86_400)
+    let after = PasswordHealth.assess(entries: [entry], now: now)
+    check("密码健康：改密后清除过旧",
+          !after.findings.contains { $0.issues.contains(.old) })
+}
+testPasswordHealthAge()
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 testEventBudgetCore()

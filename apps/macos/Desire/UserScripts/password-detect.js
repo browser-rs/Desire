@@ -65,15 +65,35 @@
     window.__desirePickUsername = function(scope, pwd) {
         try { return pickUsername(scope || document, pwd); } catch (e) { return null; }
     };
-    /* Save-prompt: listen for form submit */
-    document.addEventListener('submit', function(e) {
-        var form = e.target;
-        var pwd = form.querySelector('input[type=password]');
+    /* 密码框选择（v0.9.19 F1）：改密表单有三个密码框（当前/新/确认），旧实现
+     * 取第一个 = 当前密码，提交后要么被当成"密码没变"、要么提示保存旧密码。
+     * 优先 autocomplete="new-password"；否则取**最后一个非空**密码框（确认框
+     * 在最后、值就是新密码）；都不满足才退回第一个。 */
+    function pickPassword(scope) {
+        var fields = scope.querySelectorAll('input[type=password]');
+        if (!fields.length) return null;
+        var newField = null, lastFilled = null;
+        for (var i = 0; i < fields.length; i++) {
+            var f = fields[i];
+            var ac = (f.getAttribute('autocomplete') || '').toLowerCase();
+            if (ac === 'current-password') continue;
+            if (ac === 'new-password') { newField = f; continue; }
+            if (f.value) lastFilled = f;
+        }
+        return newField || lastFilled || fields[0];
+    }
+    var lastPostedKey = '', lastPostedAt = 0;
+    function postSavePrompt(scope) {
+        var pwd = pickPassword(scope);
         if (!pwd || !pwd.value) return;
-        var scope = form || e.target.closest('div,section') || document;
-        var pwdAny = form ? pwd : document.querySelector('input[type=password]');
-        var username = pwdAny ? pickUsername(scope, pwdAny) : null;
+        var username = pickUsername(scope, pwd);
         var userVal = username ? username.value : '';
+        var key = userVal + '\u0000' + pwd.value;
+        var now = Date.now();
+        // submit 与点击两条路可能先后触发：1.5s 内同一组值只提示一次。
+        if (key === lastPostedKey && now - lastPostedAt < 1500) return;
+        lastPostedKey = key;
+        lastPostedAt = now;
         // P1：值在 submit 时已捕获——立即 post（原 500ms 定时器在快速登录时
         // 随旧文档一起销毁，保存提示时灵时不灵）。
         window.webkit.messageHandlers.passwordSave.postMessage({
@@ -83,6 +103,23 @@
             // 读 webView.url 已是新页——凭据会被记到别的域名下。
             origin: location.origin
         });
+    }
+    /* Save-prompt：submit 同步捕获一次，再排一拍补一次（有的框架在自己
+     * submit 处理器里才把确认框填好）；点击提交（Safari 自动填/框架
+     * preventDefault 路径不派发 submit）由 click 监听兜底。 */
+    document.addEventListener('submit', function(e) {
+        var form = e.target;
+        if (!form) return;
+        postSavePrompt(form);
+        setTimeout(function() { postSavePrompt(form); }, 0);
+    }, true);
+    document.addEventListener('click', function(e) {
+        if (!e.target || !e.target.closest) return;
+        var btn = e.target.closest('button[type=submit], input[type=submit]');
+        if (!btn) return;
+        var form = btn.closest('form');
+        var scope = form || btn.closest('div,section') || document;
+        setTimeout(function() { postSavePrompt(scope); }, 50);
     }, true);
     /* OTP 检测（0.3.6）：验证码输入框出现时通知宿主弹提示条。 */
     function detectOTPField() {

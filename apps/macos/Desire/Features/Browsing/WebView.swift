@@ -1957,10 +1957,16 @@ try {
                 // worth a prompt. Same username + a different password is a
                 // password change — offer to update instead of staying silent.
                 // **不在这里读 Keychain**：列表只有元数据，密码未加载时无法
-                // 比较；为一次普通登录弹钥匙串授权不值得。密码在面板显示/
-                // 复制或 Agent fillLogin 时会加载到内存，那时才做变更检测。
+                // 比较；为一次普通登录弹钥匙串授权不值得。v0.9.19 F1 起改用
+                // 保存时留的摘要（`matchesStoredPassword`）判断——不读钥匙串，
+                // 重新登录不再被当成"密码变了"；没有摘要的旧条目才退回内存比较。
                 if let match = existing.first(where: { $0.username == username }) {
-                    if match.password.isEmpty || match.password == password { return }
+                    if let same = parent.passwordStore.matchesStoredPassword(
+                        domain: match.domain, username: match.username, password: password) {
+                        if same { return }
+                    } else if match.password.isEmpty || match.password == password {
+                        return
+                    }
                     // Non-blocking: the ContentView notice bar renders the prompt
                     // (a sheet here stole focus mid-Agent-task; an earlier
                     // runModal froze the whole app on every login submit).

@@ -184,6 +184,7 @@ SOURCES=(
   apps/macos/Desire/Features/Promotion/OperationsLoopPlan.swift
   apps/macos/Desire/Features/Password/PasswordEntry.swift
   apps/macos/Desire/Features/Password/PasswordHealth.swift
+  apps/macos/Desire/Features/Password/PasswordDigestCore.swift
   apps/macos/Desire/Features/Password/PasswordBreach.swift
   apps/macos/Desire/Features/Password/PasswordArchive.swift
   apps/macos/Desire/Features/FormAutofill/PaymentCard.swift

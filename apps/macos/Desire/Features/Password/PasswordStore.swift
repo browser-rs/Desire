@@ -51,6 +51,8 @@ class PasswordStore: ObservableObject {
     private let serviceName = "me.siwi.Desire"
     private static let suppressedKey = "passwordSaveSuppressedDomains"
     private static let healthMutesKey = "passwordHealthMutes"
+    private static let digestStateKey = "passwordDigestState"
+    private static let pepperKey = "passwordDigestPepper"
 
     /// 待删墓碑：同步身份 → 删除时间（push 被服务端采纳后由 SyncStore 清掉）。
     @Published private(set) var pendingDeletions: [String: Date] = [:]
@@ -63,6 +65,15 @@ class PasswordStore: ObservableObject {
         var stamps: [String: Date] = [:]
         var deletions: [String: Date] = [:]
     }
+
+    /// 改密检测状态（v0.9.19 F1）：按同步身份存"密码摘要 / 最近改密 / 首次记录"。
+    /// 钥匙串条目没有这些属性；摘要带本地 pepper，不含明文。
+    private struct DigestState: Codable {
+        var digests: [String: String] = [:]
+        var changedAt: [String: Date] = [:]
+        var firstSeen: [String: Date] = [:]
+    }
+    private var digestState = DigestState()
 
     /// 页面加载时调用：只查内存里的域名/用户名元数据，**绝不读密码**。
     /// 同一域名/条目重复调用不重复发布（passwordDetect 会多次触发）。
@@ -128,6 +139,8 @@ class PasswordStore: ObservableObject {
     }
 
     init() {
+        // 摘要状态要在列元数据之前就位（loadMetadata 用它补"最近改密"）。
+        digestState = DiskStore.load(DigestState.self, key: Self.digestStateKey) ?? DigestState()
         // **只列元数据，不读密码**（2026-10-22）：读 data 会为每条条目弹一次
         // 钥匙串授权；旧实现启动时 readAll 把 service 下 26 条（含 AI Key/
         // 同步令牌/网站密码）全读一遍，用户看到"每条不同的 key 各弹一次"。
@@ -151,6 +164,7 @@ class PasswordStore: ObservableObject {
         let entry = PasswordEntry(id: UUID(), domain: domain, username: username, password: password, createdAt: Date())
         addToKeychain(domain: domain, username: username, password: password)
         entries.insert(entry, at: 0)
+        recordPasswordDigest(domain: domain, username: username, password: password, changed: true)
         touchSync(domain: domain, username: username)
     }
 
@@ -160,7 +174,10 @@ class PasswordStore: ObservableObject {
     func updatePassword(_ entry: PasswordEntry, to newPassword: String) {
         guard let index = entries.firstIndex(where: { $0.id == entry.id }) else { return }
         entries[index].password = newPassword
+        entries[index].lastChangedAt = Date()
         addToKeychain(domain: entry.domain, username: entry.username, password: newPassword)
+        recordPasswordDigest(domain: entry.domain, username: entry.username,
+                             password: newPassword, changed: true)
         touchSync(domain: entry.domain, username: entry.username)
     }
 
@@ -177,6 +194,8 @@ class PasswordStore: ObservableObject {
         entries[index].domain = domain
         entries[index].username = username
         entries[index].password = password
+        entries[index].lastChangedAt = Date()
+        recordPasswordDigest(domain: domain, username: username, password: password, changed: true)
         if oldIdentity != PasswordSyncCore.identity(domain: domain, username: username) {
             // 同步身份 = (域名, 用户名)：任一改了，在别的设备眼里就是"旧条目没了、
             // 新条目出现"。旧身份必须留墓碑，否则那边的旧条目永远删不掉。
@@ -203,9 +222,52 @@ class PasswordStore: ObservableObject {
                 if let index = entries.firstIndex(where: { $0.id == matches[i].id }) {
                     entries[index].password = p
                 }
+                // 读到明文就顺手补基线摘要（不刷新 changedAt：这不是改密）。
+                if matchesStoredPassword(domain: matches[i].domain, username: matches[i].username,
+                                         password: p) == nil {
+                    recordPasswordDigest(domain: matches[i].domain, username: matches[i].username,
+                                         password: p, changed: false)
+                }
             }
         }
         return matches
+    }
+
+    // MARK: - 改密检测（v0.9.19 F1）
+
+    /// 本地 pepper：首次使用时生成、只存在应用偏好里（不进钥匙串）。
+    private static var pepper: String {
+        if let existing = AppPrefs.defaults.string(forKey: pepperKey), !existing.isEmpty {
+            return existing
+        }
+        var bytes = [UInt8](repeating: 0, count: 32)
+        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        let value = bytes.map { String(format: "%02x", $0) }.joined()
+        AppPrefs.defaults.set(value, forKey: pepperKey)
+        return value
+    }
+
+    /// 提交的密码与已存的一致吗？nil = 还没有摘要（旧条目，不读钥匙串无法判断）。
+    func matchesStoredPassword(domain: String, username: String, password: String) -> Bool? {
+        let identity = PasswordSyncCore.identity(domain: domain, username: username)
+        guard let stored = digestState.digests[identity] else { return nil }
+        return stored == PasswordDigestCore.digest(domain: domain, username: username,
+                                                   password: password, pepper: Self.pepper)
+    }
+
+    /// 记下（或刷新）摘要；`changed` = 这次是真正的改密（刷新 changedAt）。
+    func recordPasswordDigest(domain: String, username: String, password: String,
+                              changed: Bool) {
+        let identity = PasswordSyncCore.identity(domain: domain, username: username)
+        digestState.digests[identity] = PasswordDigestCore.digest(
+            domain: domain, username: username, password: password, pepper: Self.pepper)
+        if digestState.firstSeen[identity] == nil { digestState.firstSeen[identity] = Date() }
+        if changed { digestState.changedAt[identity] = Date() }
+        saveDigestState()
+    }
+
+    private func saveDigestState() {
+        DiskStore.save(digestState, key: Self.digestStateKey)
     }
 
     /// 单条密码的按需读取（面板显示/复制用）。读到的值回填内存，之后不再读。
@@ -217,6 +279,11 @@ class PasswordStore: ObservableObject {
                                    username: entries[index].username,
                                    interactive: interactive) else { return nil }
         entries[index].password = p
+        if matchesStoredPassword(domain: entries[index].domain, username: entries[index].username,
+                                 password: p) == nil {
+            recordPasswordDigest(domain: entries[index].domain, username: entries[index].username,
+                                 password: p, changed: false)
+        }
         return p
     }
 
@@ -608,5 +675,18 @@ class PasswordStore: ObservableObject {
             PasswordEntry(id: UUID(), domain: $0.server, username: $0.account,
                           password: "", createdAt: Date())
         }
+        // "过旧"的计时基准（v0.9.19 F1）：最近改密时间，没有就取首次记录时间。
+        var seeded = false
+        for index in entries.indices {
+            let identity = PasswordSyncCore.identity(domain: entries[index].domain,
+                                                     username: entries[index].username)
+            if digestState.firstSeen[identity] == nil {
+                digestState.firstSeen[identity] = Date()
+                seeded = true
+            }
+            entries[index].lastChangedAt = digestState.changedAt[identity]
+                ?? digestState.firstSeen[identity]
+        }
+        if seeded { saveDigestState() }
     }
 }

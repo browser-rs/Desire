@@ -1072,7 +1072,11 @@ schema 枚举 == Swift 清单且校验器从 schema 读、SDK 三份产物字节
 支持适配包 `protocolBody`，内置 13 包零警告；schema 补 `undo/compare/empty/ops/
 warnings/revisedAt/testAccounts`、步骤枚举含 `mcp`；DPP-PROTOCOL 的 `on` 已实现、
 步骤表含 `mcp`、钉住语义改为“只接受更高版本”、删除不存在的 256KB/runJS 断言；
-STATUS 文档把已交付项从待办里移出。定向 `dpp-consistency dpp-adapter v0911` 全绿。
+STATUS 文档把已交付项从待办里移出。定向 `dpp-consistency dpp-adapter v0911` 全绿。**补记**：v0911 回归暴露页面
+归一化器（`desire-protocol.js`）对**已经是字符串**的 run/undo 又做了一次
+`JSON.stringify`，Swift 侧解成带外层引号的字符串、动作丢失；已加 `typeof`
+守卫（`59581b51` 后续提交 `659de938`）。v0911 用例同时改为自设完全访问并用
+新标签打开夹具，不再依赖别的套件留下的档位/选中标签。
 
 ### ⑪ Website（发版日清单 + 线上补课）
 

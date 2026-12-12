@@ -60,6 +60,7 @@
   schema 覆盖 `DesireProtocol` 字段、schema 枚举 == Swift 清单、校验器从 schema 读、
   SDK 三份产物字节一致且含 undo/checkout 校验（`build.sh` 不再倒退线上 SDK）
 - ✅ 内置适配包过 `dpp-validate.py` 零警告（支持 `protocolBody` 形态）
+- ✅ 页面归一化器只对非字符串 run/undo 做 `JSON.stringify`（已是字符串的步骤不再被二次编码；v0911 回归抓到）
 
 ## 8. E2E 验证结果
 

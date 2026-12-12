@@ -120,9 +120,9 @@
 
 | 闸门 | 命令/口径 | 通过线 |
 |---|---|---|
-| 纯逻辑 | `bash tests/run.sh` | 全过（当前 6728 项） |
+| 纯逻辑 | `bash tests/run.sh` | 全过（当前 6754 项） |
 | 190 全量 | `bash tests/run-targeted.sh full` | 仅当本版改了浏览器/Agent 运行路径时跑**一次** 191/191；纯 UI/文档版本不跑并在发版记录写理由；墙钟目标 ≤10 分钟 |
-| Agent 评估 | `python3 tests/agent-eval.py`（封闭实例） | 全过（当前 190/190） |
+| Agent 评估 | `python3 tests/agent-eval.py`（封闭实例；语言钉英文，见 v0.9.20 H0） | 全过（当前 190 项） |
 | Release 冒烟 | `python3 tests/release-smoke.py` | 48/48 |
 | Release clean | `xcodebuild -configuration Release clean build` | **零警告** |
 | 性能 | `python3 tests/perf-probe.py`（Release 口径） | 7/7 |
@@ -131,6 +131,11 @@
 | DPP（可选轨） | 规划稿结论 | 有变更或明确无 |
 | Website（可选轨） | 发版日清单 | 版本/下载/FAQ/sitemap 对齐 |
 | Rust（可选轨） | `cargo fmt --check` + `clippy -D warnings` + crate 测试 | 全过；推送后 CI 绿 |
+
+**闸门回执（v0.9.20 H7）**：上表每一项在调度云端**之前**跑完，结果写进
+`tests/.release-gates-<版本>.json`（`scripts/release-gates.sh` 生成）；`release.sh`
+未见回执拒绝调度。跑不了的（需要前台的 perf-probe、锁屏下的前台用例）写
+`not_run` + 原因，发版记录照抄。
 
 **Debug 与 Release 的结论必须分开写**：E2E/桥探针/190 跑的是 Debug，只证明应用
 行为；Release 的零警告与性能另跑一次。

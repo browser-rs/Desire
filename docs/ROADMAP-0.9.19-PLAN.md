@@ -8,7 +8,9 @@
 > F4 `365d597b`、F8 `5d04ace4`、F9 `57229ea9`、F10 `0362b523`、F11/F12 `c890dd3e`、
 > F13/F14 `5f1bcbe1`、F15 `65300315`、F16 `6adb4e53`、F17 `027563e0`；批 D
 > 全部落地：②-1 `ea43891e`、②-2 `ade3976c`、②-3 `888405f6`；①-2 `d1ffff71`、
-> ③-1 `2d346edd`、④-1 `84785c32`、⑤-1 `9178c3e3`、⑥-1 `5b0ddbb2`、⑦-1 `1e17ae5b`、⑦-2 `d69bf4ae` 也已落地；其余按批 B→H 推进。**
+> ③-1 `2d346edd`、④-1 `84785c32`、⑤-1 `9178c3e3`、⑥-1 `5b0ddbb2`、⑦-1 `1e17ae5b`、
+> ⑦-2 `d69bf4ae`、⑩ `59581b51`、F5 `5e5f803d`、F6 `f75f368f`、F7 `46832dbc` 也已落地；
+> 批 A–H 完成；批 B 的 ①-3/①-4 与 ③-2（P2 可选）未做，按范围守卫顺延。**
 > **主题**：① 挂起标签恢复根因修复（上版遗留的“切标签提示渲染进程崩溃”）+ HTTP 认证 +
 > 按站点广告豁免；② 文件附件进对话 + 会话级模型钉选 + 语义摘要不依赖备用档；③ 页面撤销
 > v3（所有写页面的工具都可撤、有用户入口）；④ 事件触发器 v1（文件夹 / URL）；
@@ -86,7 +88,7 @@
 | E | ③-1 页面撤销 v3 / ④-1 事件触发器（③-2 P2） | ③-1 ✅ `2d346edd`（E2E 18/18）；④-1 ✅ `84785c32`（E2E 11/11）；③-2（P2）未开始 |
 | F | ⑤-1 音频链 / ⑥-1 滤镜栈 | ⑤-1 ✅ `9178c3e3`（E2E 16/16）；⑥-1 ✅ `5b0ddbb2`（E2E 25/25） |
 | G | ⑦-1 XLSX 结构 / ⑦-2 文档图片（⑦-3 已裁） | ⑦-1 ✅ `1e17ae5b`（E2E 17/17）；⑦-2 ✅ `d69bf4ae`（E2E 13/13 + PPTX 20/20 回归） |
-| H | F5 本地化 / F6 发版断言 / F7 文档 / ⑩ DPP / ja 清理 | 未开始 |
+| H | F5 本地化 / F6 发版断言 / F7 文档 / ⑩ DPP / ja 清理 | ✅ ⑩ `59581b51`；F5 `5e5f803d`（6921 键、0 缺译）；F6 `f75f368f`；F7 `46832dbc`；ja 65 条已删 |
 
 ### 0.3 已剔除的“看起来缺、实际已存在”
 
@@ -153,7 +155,8 @@
    `website/` 已同步到 0.9.18（差 10 个版本；下载按钮指向 latest，二进制是新的，版本号
    与 `llms.txt` 是旧的）。**建议本轮就部署**，并让发版脚本在同步后断言一致性（F6）。
 4. **ja 怎么处置？** 65 条陈旧翻译随包发布（`ja.lproj`）但语言选单里选不到。
-   **建议删掉**；补全是 6,779 条（L）。
+   **建议删掉**；补全是 6,779 条（L）。**已拍板（2026-12-12）：删除**——F5 落地时从
+   目录移除全部 65 条 ja 条目（工程 `knownRegions` 本就没有 ja）。
 5. **默认弹窗拦截做不做？** 有 OAuth/SSO 弹窗被误拦的风险。**建议本版不做**，顺延。
 6. **事件触发器的范围？** **建议本版只做文件夹监控 + `desire://task/<名称>`**；RSS 新文章
    → 任务（有成本失控面）顺延。
@@ -1044,6 +1047,19 @@ Studio 均已交付，定向区 `dpp-*` 共 8 个。盘点查出的问题：
 dpp-consistency dpp-adapter v0911`；`tools/dpp-validate.py` 对内置适配包零误报。
 **不改协议**：不新增字段语义、不升版本号。
 
+**已落地 `59581b51`（2026-12-12）**：`undo` 在 Swift 解析器与 `desire-protocol.js`
+两处都按 `run` 同规则字符串化（数组/对象形态不再丢整条动作，harness 覆盖两种来源）；
+`pressKey` 风险下限识别字符串 `"Enter"`；`revisedAt` 编解码、适配包 `loginURL`
+进 CodingKeys/encode/decode；新增 `DPPStepCatalog` 作为步骤/档案单一来源，
+`tools/dpp-consistency.py` 增加三项闸门（schema 覆盖 `DesireProtocol` 全部存储字段、
+schema 枚举 == Swift 清单且校验器从 schema 读、SDK 三份产物字节一致且含 undo/checkout
+校验）；SDK 源码补上此前只在 website 构建产物里的 checkout/undo 校验并重跑
+`build.sh`（dist / website / app 三份一致，下次构建不再倒退）；`dpp-validate.py`
+支持适配包 `protocolBody`，内置 13 包零警告；schema 补 `undo/compare/empty/ops/
+warnings/revisedAt/testAccounts`、步骤枚举含 `mcp`；DPP-PROTOCOL 的 `on` 已实现、
+步骤表含 `mcp`、钉住语义改为“只接受更高版本”、删除不存在的 256KB/runJS 断言；
+STATUS 文档把已交付项从待办里移出。定向 `dpp-consistency dpp-adapter v0911` 全绿。
+
 ### ⑪ Website（发版日清单 + 线上补课）
 
 - **线上落后 10 个版本**（v0.9.8 vs 0.9.18）：部署由用户手动执行（开放问题 3）。
@@ -1073,9 +1089,9 @@ dpp-consistency dpp-adapter v0911`；`tools/dpp-validate.py` 对内置适配包�
 | F2 | `FocusLoan` 的通知观察者与采样定时器改用 `Task { @MainActor in }`（代码库已认定的安全形态）；其余约 15 处 `MainActor.assumeIsolated` 逐个判断：来自 Timer/通知回调的改掉，确在主线程的保留并注释 | `AutomationServer+Focus.swift:25-35`；安全形态见 `TabManager.swift:722-725`、`FeedFetcher.swift:36-42` | `focus-loan` 保持 17 项 |
 | F3 | 7 处外部命令后的无超时 `waitUntilExit()` 换 `ProcessTimeout.run`（全仓共 38 处，本版只改文档/解包类，其余登记不顺手改） | `DocumentText.swift:28,51,108`；`SkillStore.swift:487,568`；`SpreadsheetReader.swift:116`；`PresentationReader.swift:131` | harness + `docx-edit` + `pptx-image` |
 | F4 | ① 暂停下载时把 ETag/Last-Modified/长度带进检查点；② 关闭其他/左侧/右侧时保留固定标签；③ `SiteSettings.autoBilingual`/`muted` 改 Optional 解码 | `DownloadStore.swift:1468-1482`；`TabManager.swift:918-961`；`SiteSettings.swift:22,24` | `download-validator` + harness |
-| F5 | 本地化闸门补盲：插值键按骨架匹配纳入检查；`Text/Button/Label` 里不在目录中的字面量报错；补齐 149 个缺 zh 的插值键；Safe Browsing 警告页/设置页（21 条）与划词工具条（6 条）的硬编码中文入目录 | `tests/check-localization-coverage.py:31-32`；`SafeBrowsingWarningView.swift:30,51,54,58`；`SelectionAIBar.swift:23-33` | 闸门本身进 `tests/run.sh` |
-| F6 | 发版脚本版本同步断言（见 ⑪） | `scripts/release.sh:117-141` | 一次性演练 |
-| F7 | 文档修正：`docs/VERSION-PLANNING.md:123,125,126` 三个过期数字（5256/186/39 → 6569/190/48）；`docs/README.md` 补 0.9.0–0.9.12 的规划稿链接；`docs/ROADMAP.md` 标题与基线说明；`docs/OFFICE-SUPPORT.md` 对账——标题停在 v0.9.15，PDF 行缺可搜索副本/表单创建/页操作/解锁（`:8`），图片行写了 webp 但 `imageExtensions` 不收（`:14` + `BrowsingActions.swift:151-152`，实施时看 ImagePro 能否解码再决定补代码还是改文档），Markdown 行缺转换与大纲（`:17`），“不做图片替换”两处已过期（`:30,43`） | 见审计 | 文档评审 |
+| F5 | 本地化闸门补盲：插值键按骨架匹配纳入检查；`Text/Button/Label` 里不在目录中的字面量报错；补齐缺 zh 的插值键；Safe Browsing 警告页/设置页与划词工具条的硬编码中文入目录 | `tests/check-localization-coverage.py`；`SafeBrowsingWarningView.swift`；`SelectionAIBar.swift` | **已落地 `5e5f803d`**：骨架匹配（含 `String(format:)` 的 `%d` 字面量）、Text/Button/Label 未入目录报错（符号/URL/单位过滤）、补 126 个插值键 + 48 个字面量、ja 65 条删除；闸门输出 6921 键 0 缺译 |
+| F6 | 发版脚本版本同步断言（见 ⑪） | `scripts/release.sh` | **已落地 `f75f368f`**：pbxproj 2 处 + 产品页 zh/en + llms.txt + sitemap lastmod，不匹配即 die |
+| F7 | 文档修正：VERSION-PLANNING 过期数字、README 规划稿链接、ROADMAP 标题与基线、OFFICE-SUPPORT 对账（PDF 能力、webp、Markdown、图片替换已过期） | 见审计 | **已落地 `46832dbc`**：6728/190/48；README 补 0.9.9–0.9.12；ROADMAP 0.1.x→0.9.x / 基线 v0.9.18；OFFICE-SUPPORT v0.9.19（PDF 解锁/表单创建/页操作/可搜索副本、DOCX/PPTX 图片、XLSX 结构及边界、webp 未接入、Markdown 转换/大纲） |
 
 #### ⑧-2 Office 正确性修复（Office 审计后逐条读码复核，2026-12-12）
 

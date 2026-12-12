@@ -24,19 +24,19 @@
 - ✅ 默认提示词 DPP 协议页意识（pageProtocol/pageExtract/pageAction 优先于 getPageText/click）
 - ✅ signals 行为接线（navigate 等 ready / pageAction 等 busy）+ infinite 分页 + SPA 重解析
 - ✅ 审批闸门真机 E2E（20 项全过；抓到并修掉 autoEdit 放行 danger 动作、callAsyncJavaScript 布尔检查缺 return、挂起页冻结 DOM 三个真缺陷）
-- ⬜ chat profile 事件驱动回合 E2E 真机验证（基建已通，fixture 需带 IM 交互）
+- ✅ chat profile 事件驱动回合（基建 2026-10-02 通；全链真机 E2E 8 项见 §8，原待验条目已闭环）
 - ✅ **审计修复轮（2026-10-02）**：审批闸门接线（outbound/danger → dangerous 强制审批）、
   容错解码 + warnings、L1/L0 选择器修复（探针实证）、pageAction 失败可见 + required/precondition、
   事件滑窗限频 + 0→正 跳变、导航竞态清理、context 注入、contentMain 生效、模式持久化对齐
 - ⬜ forms profile 字段语义标注（data-dpp-field 支持 type=email/tel/date 等类型提示）
-- ⬜ monitor profile 变化阈值事件（价格 < X / 库存 = 0 时触发）
+- ✅ monitor profile 变化阈值事件（`on: text-change` + `compare: {gt|lt|eq}`，DPPEventCore，v0.9.0）
 
-### 三期（剩余规划）
-- well-known 登录态指引 + 测试账号声明（站点级 schema 扩展）
-- MCP 联动（DPP 声明可引用 MCP 工具：`run: {"mcp": "server.tool"}`）
-- 跨源 iframe 穿透（`frame:` 前缀，宿主经 frame API 跨源查询）
-- L1 属性扫描进 shadow DOM / iframe
-- 规范与 Schema 公开托管于产品页（文档/Schema/校验器已就绪，待部署）
+### 三期（状态对账，2026-12-12）
+- ✅ well-known 登录态指引 + 测试账号声明（v0.8.8 / v0.9.0）
+- ✅ MCP 联动：`run: {"mcp": {"server": …, "tool": …, "args": …}}`，风险下限 dangerous
+- ⬜ 跨源 iframe 穿透（同源 iframe + `>>>` 已支持；跨源仍缺）
+- ✅ L1 属性扫描 shadow DOM（`>>>`；iframe 内同源）
+- ⏳ 规范与 Schema 公开托管于产品页（文档/Schema/校验器已就绪，部署由用户执行）
 
 ### 已提前落地（原三期项）
 - ✅ shadow DOM 穿透（`>>>` 语法，全链：views/字段/actions/信号/事件命中）
@@ -50,6 +50,16 @@
   §5 Profile 契约运行时化（含站点级页面地图 pages 回退）、§11 自检工具
   （JSON Schema + 零依赖校验器）
 
+
+### v0.9.19 ⑩ 正确性与工具链（2026-12-12）
+- ✅ `undo` 数组形态：Swift 解析器与 `desire-protocol.js` 都按 `run` 同规则字符串化
+  （此前数组 undo 解不开、整条动作丢失；harness 覆盖数组/字符串两种来源）
+- ✅ `pressKey` 风险下限识别字符串操作数（`"Enter"` 与 `{Enter:true}` 都升 sideEffect）
+- ✅ 适配包 `loginURL` 进 `CodingKeys`/encode/decode（保存不再丢）；`revisedAt` 编解码
+- ✅ `DPPStepCatalog` 作为步骤/档案清单单一来源；`tools/dpp_consistency.py` 断言
+  schema 覆盖 `DesireProtocol` 字段、schema 枚举 == Swift 清单、校验器从 schema 读、
+  SDK 三份产物字节一致且含 undo/checkout 校验（`build.sh` 不再倒退线上 SDK）
+- ✅ 内置适配包过 `dpp-validate.py` 零警告（支持 `protocolBody` 形态）
 
 ## 8. E2E 验证结果
 
@@ -77,4 +87,6 @@
 | 站点级 well-known 合并 + upload 步骤交付 | ✅ 真机 E2E 7 项 |
 | 线上 SDK（desire.mankong.icu）第三方站点全链 | ✅ 真机 E2E 5 项 |
 | 审批时空一致性 + upload 摘 arm + signals.error | ✅ 第二轮审计后全量回归 |
+| DPP schema/步骤/档案/SDK 对账（`dpp-consistency`） | ✅ v0.9.19 三项新检查 |
+| undo 数组/字符串解码 + pressKey 字符串风险（harness） | ✅ v0.9.19 回归 |
 

@@ -2115,6 +2115,49 @@ func testDPPDecode() {
     eq("字段：attr-only 类型", tf?["link"]?.type, "url")
     check("字段：非法值（数字）被丢弃", tf?["bad"] == nil)
     eq("字段：坏字段不拖垮视图", typed?.views["prices"]?.item, ".row")
+
+    // ---- v0.9.19 ⑩：undo 数组形态 / pressKey 字符串风险 / revisedAt ----
+    let undoForm = dppDecode(#"""
+    {"actions": [
+      {"name": "add-line", "run": [{"fill": {"selector": "#q", "value": "x"}}],
+       "undo": [{"fill": {"selector": "#q", "value": ""}}], "effects": "local"},
+      {"name": "string-steps", "run": "[{\"click\":\".b\"}]",
+       "undo": "[{\"click\":\".undo\"}]"}]}
+    """#)
+    eq("DPP：undo 数组形态动作保留", undoForm?.actions.count, 2)
+    check("DPP：undo 数组被字符串化",
+          undoForm?.actions.first?.undo?.contains("fill") == true)
+    eq("DPP：字符串形式 undo 原样保留", undoForm?.actions.last?.undo,
+       "[{\"click\":\".undo\"}]")
+
+    let pressString = DesireProtocol.ProtocolAction(
+        name: "submit", run: #"[{"pressKey":"Enter"}]"#)
+    eq("DPP：pressKey 字符串 Enter 升到 sideEffect",
+       pressString.staticRiskFloor.level, .sideEffect)
+    let pressDict = DesireProtocol.ProtocolAction(
+        name: "submit", run: #"[{"pressKey":{"Enter":true}}]"#)
+    eq("DPP：pressKey 对象 Enter 仍升档", pressDict.staticRiskFloor.level, .sideEffect)
+    let pressOther = DesireProtocol.ProtocolAction(
+        name: "next", run: #"[{"pressKey":"Tab"}]"#)
+    eq("DPP：pressKey 其他键不升档", pressOther.staticRiskFloor.level, .base)
+
+    var dated = DesireProtocol()
+    dated.revisedAt = Date(timeIntervalSinceReferenceDate: 123_456)
+    if let data = try? JSONEncoder().encode(dated),
+       let decoded = try? JSONDecoder().decode(DesireProtocol.self, from: data) {
+        eq("DPP：revisedAt 往返", decoded.revisedAt, dated.revisedAt)
+    } else {
+        check("DPP：revisedAt 往返", false)
+    }
+
+    var adapter = DPPAdapter(name: "login-test", hosts: ["example.com"])
+    adapter.loginURL = "https://example.com/login"
+    if let data = try? JSONEncoder().encode(adapter),
+       let decoded = try? JSONDecoder().decode(DPPAdapter.self, from: data) {
+        eq("DPP：适配包 loginURL 往返", decoded.loginURL, "https://example.com/login")
+    } else {
+        check("DPP：适配包 loginURL 往返", false)
+    }
 }
 testDPPDecode()
 

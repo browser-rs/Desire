@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """DPP 一致性闸（v0.9.4 可选轨道 ⑩）。
 
-检查三件事：
+检查六件事：
 1. `docs/dpp-adapters/**/*.json` 全部可解析、name 唯一、hosts 非空、
    protocolBody 的版本标识是 `desire/1`（缺省视为声明旧字段的合法包）；
 2. spec / schema / SDK / 网站规范页的版本是**显式映射**（不同轴，不做相等断言）；
-3. 生成式适配器画廊与源一致（`--check-gallery`，CI 用）。
+3. 生成式适配器画廊与源一致（`--check-gallery`，CI 用）；
+4. `docs/dpp-schema.json` 覆盖 `DesireProtocol` 的全部存储字段；
+5. 步骤/档案清单单一来源：schema 枚举 == `DPPStepCatalog`（校验器也从 schema 读）；
+6. SDK 三份产物（dist / website / app bundle）字节一致，且源码含 undo 校验。
 
 用法：
   python3 tools/dpp_consistency.py              # 校验
@@ -13,6 +16,7 @@
 """
 import json
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -23,6 +27,15 @@ PROTOCOL_DOC = ROOT / "docs/DPP-PROTOCOL.md"
 SPEC_PAGE = ROOT / "website/dpp/spec.html"
 SDK_PACKAGE = ROOT / "packages/dpp-sdk/package.json"
 GALLERY = ROOT / "website/dpp/adapters/index.html"
+PROTOCOL_SWIFT = ROOT / "apps/macos/Desire/Features/Agent/PageProtocol/DesireProtocol.swift"
+STEP_CATALOG = ROOT / "apps/macos/Desire/Features/Agent/PageProtocol/DPPStepCatalog.swift"
+VALIDATE_TOOL = ROOT / "tools/dpp-validate.py"
+SDK_SOURCE = ROOT / "packages/dpp-sdk/src/core.js"
+SDK_ARTIFACTS = [
+    ROOT / "packages/dpp-sdk/dist/desire-sdk.js",
+    ROOT / "website/desire-sdk.js",
+    ROOT / "apps/macos/Desire/UserScripts/desire-sdk.js",
+]
 
 # 显式版本映射（规范/声明/适配包/SDK/网站各自轴；升级时要一起改这张表）。
 EXPECTED = {
@@ -93,10 +106,113 @@ def check_versions(problems):
         problems.append(f"packages/dpp-sdk 版本 {sdk.get('version')!r} != {EXPECTED['sdk']}")
 
 
+def schema_document():
+    return json.loads(SCHEMA.read_text(encoding="utf-8"))
+
+
+def schema_enum(schema, *path):
+    node = schema
+    for key in path:
+        node = node[key]
+    return set(node)
+
+
+def check_schema_fields(problems):
+    """schema.properties 必须覆盖 DesireProtocol 的所有存储字段。"""
+    schema = schema_document()
+    props = schema.get("properties") or {}
+    swift = PROTOCOL_SWIFT.read_text(encoding="utf-8")
+    start = swift.find("nonisolated struct DesireProtocol:")
+    if start < 0:
+        problems.append("DesireProtocol.swift 找不到 struct 定义")
+        return
+    root = swift[start:]
+    nested = root.find("\n    nonisolated struct ", len("nonisolated struct DesireProtocol:"))
+    if nested > 0:
+        root = root[:nested]
+    names = []
+    for line in root.splitlines():
+        match = re.match(r"    var ([A-Za-z_][A-Za-z0-9_]*)\s*:", line)
+        if match and "{" not in line:
+            names.append(match.group(1))
+    mapping = {
+        "protocolVersion": ("protocol",),
+        "pageType": ("page", "type"),
+        "contentMain": ("content", "main"),
+        "sections": ("content", "sections"),
+        "ignore": ("content", "ignore"),
+    }
+    for name in names:
+        path = mapping.get(name, (name,))
+        node = schema
+        covered = True
+        for key in path:
+            child = node.get("properties") or {}
+            if key not in child:
+                covered = False
+                break
+            node = child[key]
+        if not covered:
+            problems.append(f"dpp-schema.json 缺 DesireProtocol 字段 {name}")
+
+
+def check_catalog_single_source(problems):
+    """"schema 枚举 == Swift 清单；校验器不得再硬编码一份。"""
+    schema = schema_document()
+    run_ops = schema_enum(schema, "properties", "actions", "items", "properties",
+                          "run", "items", "propertyNames", "enum")
+    profiles = schema_enum(schema, "properties", "profile", "enum")
+    catalog = STEP_CATALOG.read_text(encoding="utf-8")
+
+    def swift_list(name):
+        match = re.search(r"static let " + name + r": \[String\] = \[(.*?)\]",
+                          catalog, re.S)
+        return re.findall(r'"([^"]+)"', match.group(1)) if match else []
+
+    forward = swift_list("forwardOps")
+    if not forward:
+        problems.append("DPPStepCatalog.forwardOps 未找到")
+    elif set(forward) != run_ops:
+        problems.append(f"步骤清单漂移：schema {sorted(run_ops)} vs Swift {sorted(forward)}")
+    declared_profiles = swift_list("profiles")
+    if not declared_profiles:
+        problems.append("DPPStepCatalog.profiles 未找到")
+    elif set(declared_profiles) != profiles:
+        problems.append(f"档案清单漂移：schema {sorted(profiles)} vs Swift {sorted(declared_profiles)}")
+    validate = VALIDATE_TOOL.read_text(encoding="utf-8")
+    if "KNOWN_OPS = {" in validate or "KNOWN_PROFILES = {" in validate:
+        problems.append("dpp-validate.py 仍硬编码步骤/档案清单（应由 schema 驱动）")
+
+
+def check_sdk_alignment(problems):
+    """构建产物三份字节一致，源码含 undo 与 checkout 校验（防止 build.sh 倒退）。"""
+    if not SDK_SOURCE.exists():
+        problems.append("packages/dpp-sdk/src/core.js 不存在")
+        return
+    source = SDK_SOURCE.read_text(encoding="utf-8")
+    for marker in ["declares undo", "checkout orderSummary is missing"]:
+        if marker not in source:
+            problems.append(f"SDK 源码缺校验标记 {marker!r}（构建会把线上 SDK 倒退）")
+    payloads = []
+    for artifact in SDK_ARTIFACTS:
+        if not artifact.exists():
+            problems.append(f"SDK 产物缺失：{artifact.relative_to(ROOT)}")
+            return
+        data = artifact.read_bytes()
+        payloads.append(data)
+        if b"declares undo" not in data:
+            problems.append(f"{artifact.relative_to(ROOT)} 缺 undo 校验（未同步源码）")
+    if len(set(payloads)) != 1:
+        problems.append("SDK 三份产物不一致（dist / website / app bundle）")
+
+
 def main() -> int:
     problems = []
     rows = load_adapters(problems)
     check_versions(problems)
+    check_schema_fields(problems)
+    check_catalog_single_source(problems)
+    check_sdk_alignment(problems)
     if "--check-gallery" in sys.argv:
         result = subprocess.run(
             [sys.executable, str(ROOT / "tools/gen-dpp-gallery.py"), "--check"],
@@ -107,7 +223,8 @@ def main() -> int:
         for problem in problems:
             print(f"  - {problem}")
         return fail(f"DPP 一致性：{len(problems)} 个问题")
-    print(f"DPP 一致性：{len(rows)} 个适配包，版本映射 {EXPECTED}")
+    print(f"DPP 一致性：{len(rows)} 个适配包，schema/步骤/档案/SDK 对账通过，"
+          f"版本映射 {EXPECTED}")
     return 0
 
 

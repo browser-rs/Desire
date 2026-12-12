@@ -109,6 +109,32 @@ function createDesireSDK(env) {
                     (need.events || []).forEach(function(ev) {
                         if (eventKeys.indexOf(ev) === -1) warnings.push("profile '" + p.profile + "' requires event '" + ev + "'");
                     });
+                    if (p.profile === "checkout") {
+                        var summary = (p.views || {}).orderSummary || {};
+                        var fields = summary.fields || {};
+                        ["merchant", "total", "currency"].forEach(function(f) {
+                            if (!fields[f]) warnings.push("checkout orderSummary is missing '" + f + "' — Desire cannot show an amount");
+                        });
+                        if (fields.total && fields.total.type !== "price") {
+                            warnings.push("checkout orderSummary.total should use type 'price'");
+                        }
+                    }
+                }
+            }
+            if (p.actions) {
+                for (var j = 0; j < p.actions.length; j++) {
+                    var au = p.actions[j];
+                    if (!au.undo) continue;
+                    var ae = String(au.effects || "local").toLowerCase();
+                    if (au.danger === true || ae === "outbound") {
+                        warnings.push("action '" + au.name + "' declares undo but is outbound/danger — use a separate cancel action");
+                    }
+                    try {
+                        var us = typeof au.undo === "string" ? JSON.parse(au.undo) : au.undo;
+                        if (!Array.isArray(us) || us.length === 0) warnings.push("action '" + au.name + "' undo must be a non-empty step array");
+                    } catch (e) {
+                        warnings.push("action '" + au.name + "' undo is not valid JSON");
+                    }
                 }
             }
             return { valid: true, warnings: warnings, views: Object.keys(p.views || {}) };

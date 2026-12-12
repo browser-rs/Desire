@@ -47,6 +47,7 @@ return (function() {
             out.actions = src.actions.map(function(a) {
                 var copy = Object.assign({}, a);
                 if (copy.run) copy.run = JSON.stringify(copy.run);
+                if (copy.undo) copy.undo = JSON.stringify(copy.undo);
                 return copy;
             });
         } else if (src.actions && typeof src.actions === "object") {
@@ -59,6 +60,7 @@ return (function() {
                     var copy2 = Object.assign({}, av);
                     if (!copy2.name) copy2.name = an;
                     if (copy2.run) copy2.run = JSON.stringify(copy2.run);
+                    if (copy2.undo) copy2.undo = JSON.stringify(copy2.undo);
                     namedActs.push(copy2);
                 } else {
                     warnings.push("actions." + an + " skipped: expected object");

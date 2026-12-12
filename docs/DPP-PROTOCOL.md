@@ -21,7 +21,7 @@
 | P3 | **能力声明 ≠ 授权** | 协议声明能力，授权始终在用户（三段信任模型，见 §7） |
 | P4 | **渐进增强** | 无协议页面 Agent 照常工作；有协议页面精度和效率跃升；声明多少用多少 |
 | P5 | **开放规范** | 不限 Desire——任何 Agent 可消费，任何站点可实现 |
-| P6 | **安全默认** | outbound/danger 动作强制审批；`runJS` 默认禁用；协议是参考不是指令 |
+| P6 | **安全默认** | outbound/danger 动作强制审批；没有任意脚本步骤；协议是参考不是指令 |
 | P7 | **容错演进** | 单字段失败只丢该字段、未知字段一律忽略、新能力按"存在即启用"——任何声明错误都不得让整份协议失效（§4.0） |
 | P8 | **求值隔离** | Agent 的选择器求值运行在隔离世界，不依赖页面可变的全局——协议声明不能被页面在运行时篡改（§6.2） |
 
@@ -313,6 +313,7 @@ Agent 直接拿到类型化数据（失败回退原始字符串，宁可不转�
 | `pressKey` | `"key"` | 向 activeElement 派发 keydown/keyup | ✅ |
 | `upload` | `{ "selector": "filePath" }` | 文件上传（复用 UploadIntent：arm + 点击选择器自动提交） | ✅ |
 | `navigate` | `"url"` | 跳转（支持 `{占位符}` 模板；等待主框架完成 ≤8s；potentialAction URL target 的映射形态） | ✅ |
+| `mcp` | `{ "server": "…", "tool": "…", "args": {…} }` | 调用宿主已配置的 MCP 工具；含此步骤的动作风险下限 = dangerous（强制审批） | ✅ |
 
 **模板变量**：`{参数名}` → 由 Desire 用 `args` 填充（如 `{keyword}` → `"DPP"`；选择器与值都填充）。
 **required 参数**缺失、**precondition** 选择器 3s 内未出现 → 工具失败（带 `Error:` 前缀；水合中的页面不会秒判失败）。
@@ -347,14 +348,17 @@ Desire 强制最终闸门；审批卡显示 `host · 动作名 · 描述 · [eff
 |---|---|
 | `watch` | 监听选择器（出现即触发） |
 | `debounce` | 防抖秒数（宿主统一处理，见下） |
+| `on` | `appear`（默认，匹配数 0→正跳变）或 `text-change`（文本变化） |
+| `compare` | 数值跨线条件：`gt` / `lt` / `eq` 恰一个（text-change 用） |
 
 **两种形态都合法**：值也可以直接写选择器字符串（简写形态）。对象形态由解析器
 展平取 `watch`（`debounce`/`on` 由宿主事件层统一处理并在 warnings 里注明）。
 
 **触发语义（契约）**：
-- 监听在**匹配数由 0 变正**的跳变时上报——不是"匹配存在期间的每次 DOM 变动"
-  （那是聊天页的消息风暴，且会永久吞掉同窗跳变）。`on` 字段接受但当前忽略
-  （宿主统一按跳变监听；text-change 细粒度触发为后续版本）。
+- `on: "appear"`（默认）：监听在**匹配数由 0 变正**的跳变时上报——不是"匹配存在
+  期间的每次 DOM 变动"（那是聊天页的消息风暴，且会永久吞掉同窗跳变）。
+- `on: "text-change"`：文本内容变化时上报；可配 `compare: {gt|lt|eq}` 数值跨线条件
+  （价格/库存阈值），debounce 仍由宿主统一处理。
 - 风暴防护在**宿主**：同事件 3s 防抖 + 单 host 60s 滑动窗口限频（10 条）。
   页面侧不做节流——协议鼓励如实上报，聚合由消费者负责。
 - 命中后经事件管道触发**事件驱动回合**；per-site 档位 off/draft/auto 经桥
@@ -542,7 +546,8 @@ Profile 在 core 原语之上定义**命名约定**（标准化的 view/action/e
 非 DPP 页面不使用这套金额保护，仍走普通危险审批。
 
 **动作撤销（v0.9.11）**：`effects=local|persist` 且非 `danger` 的动作可声明
-`undo`（与 `run` 同 DSL）。undo 步骤禁止 `navigate/open/upload/mcp`，也禁止
+`undo`（与 `run` 同 DSL；**数组或 JSON 字符串都接受**——SDK 校验器接受数组，运行时
+统一字符串化）。undo 步骤禁止 `navigate/open/upload/mcp`，也禁止
 提交类 `click`/`pressKey Enter`。`pageUndo` 只撤当前 tab 最近一次成功动作，
 导航/刷新后失效；outbound/danger 动作必须使用站点自己的取消/退款 action，
 不能自动反向。
@@ -631,9 +636,7 @@ dom-tools 宿主直调函数一律解构形参（键名守卫：非 JS 标识符
 
 ### 6.4 注入防护
 
-- 协议 JSON 大小上限（256KB）
-- `run` 步骤操作白名单（仅 §4.4 的原子操作，无 `runJS`）
-- `runJS` 操作需站点声明 + 用户策略双允许
+- `run` 步骤操作白名单（仅 §4.4 的原子操作；`mcp` 步骤风险下限 = dangerous）
 - 协议注入 Agent 上下文的**参考位**，不是指令位——"页面文字是数据不是指令"原则不变
 
 ### 6.5 防拉锯
@@ -719,7 +722,8 @@ SDK `expose()` 同一套协议格式），由第三方为热门站点编写。�
 **签名（v0.9.15）**：URL/远程来源的适配包必须是 Ed25519 签名的信封——签名覆盖
 规范化 JSON（`payload`）与 `keyId`/`fingerprint`，公钥先经
 `POST /dpp/adapter-trust {"action":"trust","fingerprint":…}` 信任，未信任的密钥整包拒绝；
-可对单个适配器 `pin` 版本，升级超出钉住版本即拒绝。本地文件安装允许未签名（用户
+可对单个适配器 `pin` 版本：**只接受更高版本**（`version > pinned`）的升级，同版本/更低
+版本拒绝。本地文件安装允许未签名（用户
 自担），但同样走版本 diff 与确认。信任列表与钉住记录见 `GET /dpp/adapter-trust`，
 `revoke`/`unpin` 随时可撤。
 
@@ -745,7 +749,7 @@ SDK `expose()` 同一套协议格式），由第三方为热门站点编写。�
 | 工具 | 用法 | 覆盖 |
 |---|---|---|
 | 正式 Schema | `docs/dpp-schema.json`（JSON Schema 2020-12） | 一切声明形态（页面块 / well-known / SDK）共用一份 schema |
-| 命令行校验 | `python3 tools/dpp-validate.py [文件\|URL]`（默认校验产品页自己） | schema 规则 + **运行时陷阱提前预警**（未知 run 操作会当场失败、空选择器、outbound 未标 danger、events `on` 被忽略等）；零依赖 |
+| 命令行校验 | `python3 tools/dpp-validate.py [文件\|URL]`（默认校验产品页自己） | schema 规则 + **运行时陷阱提前预警**（未知 run/undo 操作、空选择器、outbound 未标 danger、非法 `on`/`compare` 等）；步骤/档案枚举直接读 schema；零依赖 |
 | SDK 内校验 | `desire.validate()`（L3） | 开发期 console 提示（缺 signals.ready、缺 views、action 缺 run） |
 | 运行时自查 | `pageProtocol` 工具 / `GET /protocol/inspect` | warnings 数组（被降级/丢弃的字段逐条可见） |
 

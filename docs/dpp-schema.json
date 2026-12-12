@@ -16,7 +16,8 @@
         "forms",
         "checkout",
         "monitor",
-        "workbench"
+        "workbench",
+        "ops"
       ]
     },
     "page": {
@@ -120,6 +121,10 @@
                 "type": "string"
               }
             }
+          },
+          "empty": {
+            "type": "string",
+            "description": "Selector shown when the view has no items (empty state)."
           }
         }
       }
@@ -162,7 +167,21 @@
           "run": {
             "type": "array",
             "items": {
-              "type": "object"
+              "type": "object",
+              "propertyNames": {
+                "enum": [
+                  "fill",
+                  "click",
+                  "select",
+                  "mcp",
+                  "navigate",
+                  "waitForText",
+                  "waitFor",
+                  "hover",
+                  "pressKey",
+                  "upload"
+                ]
+              }
             }
           },
           "effects": {
@@ -177,6 +196,13 @@
           },
           "success": {
             "type": "string"
+          },
+          "undo": {
+            "type": "array",
+            "description": "Optional inverse step list (v0.9.11 §4.5): only for local/persist, non-danger actions; cannot leave the page or use host capabilities (navigate/open/upload/mcp).",
+            "items": {
+              "type": "object"
+            }
           }
         }
       }
@@ -207,6 +233,23 @@
                   "text-change",
                   "appear"
                 ]
+              },
+              "compare": {
+                "type": "object",
+                "description": "Numeric crossing condition for text-change events: exactly one of gt/lt/eq.",
+                "properties": {
+                  "gt": {
+                    "type": "number"
+                  },
+                  "lt": {
+                    "type": "number"
+                  },
+                  "eq": {
+                    "type": "number"
+                  }
+                },
+                "minProperties": 1,
+                "maxProperties": 1
               }
             }
           }
@@ -255,7 +298,6 @@
     },
     "testAccounts": {
       "type": "array",
-      "description": "站点声明的测试账号（v0.9.0）：name / purpose? / expiresAt?，**非凭据**——凭据永远不进声明",
       "items": {
         "type": "object",
         "required": [
@@ -263,7 +305,8 @@
         ],
         "properties": {
           "name": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1
           },
           "purpose": {
             "type": "string"
@@ -273,6 +316,18 @@
           }
         }
       }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Diagnostics accepted on input and produced by the JS normalizer (never fatal)."
+    },
+    "revisedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Last revision timestamp (adapter/pack metadata)."
     }
   },
   "additionalProperties": true

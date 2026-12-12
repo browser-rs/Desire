@@ -9,7 +9,8 @@
 规则与 docs/dpp-schema.json 一致；在它之上再检查**运行时陷阱**
 （应用是容错解码：坏字段会被丢并记 warning，本工具把 warning 提前给你）：
   - 未知 profile / 未知 run 步骤操作 / fields 值非字符串（会被丢）
-  - events 对象形态（合法，会展平取 watch；`on` 当前被忽略）
+  - events 对象形态（watch / on=appear|text-change / debounce / compare）
+  - undo 步骤（只允许 local/persist 非 danger 动作；禁止 navigate/open/upload/mcp）
   - context 值带数组（合法，逗号连接）——提醒
   - 选择器为空字符串（必然匹配不到）
   - actions 里 effects=outbound/danger 未标注（安全默认建议显式标注）
@@ -22,9 +23,24 @@ import sys
 import urllib.request
 from pathlib import Path
 
-KNOWN_OPS = {"fill", "click", "select", "waitForText", "waitFor", "hover", "pressKey", "upload", "navigate"}
-KNOWN_PROFILES = {"chat", "catalog", "forms", "checkout", "monitor", "workbench"}
-KNOWN_EFFECTS = {"local", "persist", "outbound"}
+# 单一来源：docs/dpp-schema.json（步骤/档案/effects 的枚举都从 schema 读，
+# 避免校验器与运行时清单各写一份。schema 缺失时直接报错而不是静默放宽。
+SCHEMA_PATH = Path(__file__).resolve().parents[1] / "docs/dpp-schema.json"
+
+
+def schema_enum(*path: str) -> set[str]:
+    node = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+    for key in path:
+        node = node[key]
+    return set(node)
+
+
+KNOWN_OPS = schema_enum("properties", "actions", "items", "properties",
+                        "run", "items", "propertyNames", "enum")
+KNOWN_PROFILES = schema_enum("properties", "profile", "enum")
+KNOWN_EFFECTS = schema_enum("properties", "actions", "items", "properties",
+                            "effects", "enum")
+UNDO_FORBIDDEN_OPS = {"navigate", "open", "upload", "mcp"}
 
 fails: list[str] = []
 warns: list[str] = []
@@ -52,6 +68,9 @@ def validate(d: dict) -> None:
     if not isinstance(d, dict):
         fail("顶层必须是对象")
         return
+    # 适配包（docs/dpp-adapters/*.json）把声明放在 protocolBody 下——校验它。
+    if isinstance(d.get("protocolBody"), dict):
+        d = d["protocolBody"]
     if "protocol" not in d and "protocolVersion" not in d:
         warn("未声明 protocol（建议 \"desire/1\"）")
     elif isinstance(d.get("protocol"), str) and not re.fullmatch(r"desire/\d+", d["protocol"]):
@@ -115,6 +134,23 @@ def validate(d: dict) -> None:
                     if op not in KNOWN_OPS:
                         fail(f"action {an!r} 步骤 {j} 未知操作 {op!r}（运行时该步会失败）——"
                              f"支持：{', '.join(sorted(KNOWN_OPS))}")
+        undo = action.get("undo")
+        if undo is not None:
+            if not isinstance(undo, list) or not undo:
+                fail(f"action {an!r} undo 必须是非空步骤数组")
+            else:
+                ae = str(action.get("effects") or "local").lower()
+                if action.get("danger") is True or ae == "outbound":
+                    fail(f"action {an!r} 声明了 undo 但动作是 outbound/danger——"
+                         "撤销不了，请另写取消动作")
+                for j, step in enumerate(undo):
+                    if not isinstance(step, dict) or len(step) != 1:
+                        fail(f"action {an!r} undo 步骤 {j} 必须是单键对象")
+                        continue
+                    op = next(iter(step))
+                    if op.lower() in UNDO_FORBIDDEN_OPS:
+                        fail(f"action {an!r} undo 步骤 {j} 用了 {op!r}——"
+                             "撤销不能离开本页或使用宿主能力")
         if action.get("effects") == "outbound" and action.get("danger") is not True:
             warn(f"action {an!r} 标了 outbound 但未标 danger —— 两者都会强制逐次审批，"
                  "但显式标注 danger 语义更清楚")
@@ -126,8 +162,18 @@ def validate(d: dict) -> None:
         elif isinstance(ev, dict):
             if not isinstance(ev.get("watch"), str) or not ev["watch"].strip():
                 fail(f"event {name!r} 对象形态缺 watch 选择器")
-            if "on" in ev:
-                warn(f"event {name!r} 的 on={ev['on']!r} 当前被运行时忽略（宿主统一按出现跳变监听）")
+            if "on" in ev and ev["on"] not in {"appear", "text-change"}:
+                fail(f"event {name!r} 的 on 须为 appear 或 text-change（当前 {ev['on']!r}）")
+            debounce = ev.get("debounce")
+            if debounce is not None and (not isinstance(debounce, (int, float))
+                                         or not 0.5 <= debounce <= 60):
+                warn(f"event {name!r} 的 debounce 会钳到 0.5–60s（当前 {debounce!r}）")
+            compare = ev.get("compare")
+            if compare is not None:
+                if not isinstance(compare, dict) or len(compare) != 1 \
+                        or next(iter(compare)) not in {"gt", "lt", "eq"} \
+                        or not isinstance(next(iter(compare.values())), (int, float)):
+                    fail(f"event {name!r} 的 compare 须恰好一个数值条件 gt/lt/eq")
         else:
             fail(f"event {name!r} 的值必须是选择器字符串或 {{watch}} 对象")
 

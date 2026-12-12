@@ -313,9 +313,18 @@ nonisolated struct DesireProtocol: Codable, Equatable {
                        sel.lowercased().contains("submit") || sel.lowercased().contains("[type=submit]") {
                         return (.sideEffect, "click targets a submit control")
                     }
-                    if key == "presskey", let dict = operand as? [String: Any],
-                       let k = dict.keys.first, k.lowercased() == "enter" {
-                        return (.sideEffect, "pressKey Enter may submit a form")
+                    if key == "presskey" {
+                        let pressed: String?
+                        if let text = operand as? String {
+                            pressed = text
+                        } else if let dict = operand as? [String: Any] {
+                            pressed = dict.keys.first
+                        } else {
+                            pressed = nil
+                        }
+                        if let pressed, pressed.lowercased() == "enter" {
+                            return (.sideEffect, "pressKey Enter may submit a form")
+                        }
                     }
                 }
             }
@@ -394,6 +403,7 @@ nonisolated extension DesireProtocol {
         if !pages.isEmpty { try c.encode(pages, forKey: .pages) }
         if !auth.isEmpty { try c.encode(auth, forKey: .auth) }
         if !testAccounts.isEmpty { try c.encode(testAccounts, forKey: .testAccounts) }
+        try c.encodeIfPresent(revisedAt, forKey: .revisedAt)
         if !warnings.isEmpty { try c.encode(warnings, forKey: .warnings) }
     }
 }
@@ -405,7 +415,7 @@ nonisolated extension DesireProtocol {
     private enum CodingKeys: String, CodingKey {
         case protocolVersion, profile, pageType, contentMain, sections, ignore, views
         case signals, actions, events, context, warnings, pages, auth, content
-        case testAccounts
+        case testAccounts, revisedAt
     }
 
     /// 仅供合成 decode 的 content 对齐（encode 手写，不输出该键）。
@@ -517,6 +527,7 @@ nonisolated extension DesireProtocol {
                     expiresAt: obj["expiresAt"]?.stringValue))
             }
         }
+        revisedAt = (try? c.decodeIfPresent(Date.self, forKey: .revisedAt)) ?? nil
         // pages：逐条容错解码（站点级页面地图）
         if let rawPages = try? c.decodeIfPresent([String: DPPValue].self, forKey: .pages) {
             for (pattern, value) in rawPages {
@@ -568,12 +579,16 @@ nonisolated extension DesireProtocol {
                     warnings.append("actions[\(idx)] skipped: not an object")
                     continue
                 }
-                switch dict["run"] {
-                case .string, .none:
-                    break
-                case .some(let runValue):
-                    if let runData = try? JSONEncoder().encode(runValue) {
-                        dict["run"] = .string(String(data: runData, encoding: .utf8) ?? "[]")
+                for stepKey in ["run", "undo"] {
+                    switch dict[stepKey] {
+                    case .string, .none:
+                        break
+                    case .some(let rawValue):
+                        // 数组/对象形态（站点按 SDK 校验器写：undo 也接受数组）
+                        // → 字符串化；否则 ProtocolAction 解不开、整条动作丢失。
+                        if let data = try? JSONEncoder().encode(rawValue) {
+                            dict[stepKey] = .string(String(data: data, encoding: .utf8) ?? "[]")
+                        }
                     }
                 }
                 guard let actionData = try? JSONEncoder().encode(dict),

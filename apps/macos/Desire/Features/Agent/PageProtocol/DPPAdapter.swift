@@ -83,6 +83,7 @@ nonisolated struct DPPAdapter: Codable, Equatable, Identifiable {
         notes = (try? c.decodeIfPresent(String.self, forKey: .notes)) ?? ""
         sourceURL = (try? c.decodeIfPresent(String.self, forKey: .sourceURL)) ?? nil
         installedAt = (try? c.decodeIfPresent(Date.self, forKey: .installedAt)) ?? nil
+        loginURL = (try? c.decodeIfPresent(String.self, forKey: .loginURL)) ?? nil
         opsVersion = (try? c.decodeIfPresent(Int.self, forKey: .opsVersion)) ?? nil
         verifiedAt = (try? c.decodeIfPresent(Date.self, forKey: .verifiedAt)) ?? nil
         download = (try? c.decodeIfPresent(DownloadRules.self, forKey: .download)) ?? nil
@@ -92,7 +93,7 @@ nonisolated struct DPPAdapter: Codable, Equatable, Identifiable {
 
     private enum CodingKeys: String, CodingKey {
         case format, name, hosts, pathPrefixes, protocolBody, notes, sourceURL, installedAt,
-             opsVersion, verifiedAt, download, version, packageHash
+             loginURL, opsVersion, verifiedAt, download, version, packageHash
     }
 
     func encode(to encoder: Encoder) throws {
@@ -105,6 +106,7 @@ nonisolated struct DPPAdapter: Codable, Equatable, Identifiable {
         try c.encode(notes, forKey: .notes)
         try c.encodeIfPresent(sourceURL, forKey: .sourceURL)
         try c.encodeIfPresent(installedAt, forKey: .installedAt)
+        try c.encodeIfPresent(loginURL, forKey: .loginURL)
         try c.encodeIfPresent(opsVersion, forKey: .opsVersion)
         try c.encodeIfPresent(verifiedAt, forKey: .verifiedAt)
         try c.encodeIfPresent(download, forKey: .download)

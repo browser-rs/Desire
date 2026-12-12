@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.9.19] - 2026-12-12
 ### Added
 
 - **挂起标签恢复根因修复（v0.9.19 ①-1）**：切回挂起标签不再把 `interactionState` 灌回活 webview（WebKit 会把随后的 `DidSameDocumentNavigationForFrameViaJS` 判为无效 IPC 并终止内容进程）。恢复改为 `go(to: backList.last)` 或按 URL 重载，交互状态只给新 webview；崩溃诊断区分 `restoreRace`，挂起期退出不再误报。

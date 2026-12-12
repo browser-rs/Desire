@@ -726,6 +726,7 @@ final class AutomationServer {
         ep("POST", "/elements/add", "Hide matching CSS on matching hosts", params: ["selector:string", "pattern:string"], example: #"-d '{"selector":"nav","pattern":"example.com"}'"#)
         ep("POST", "/elements/remove", "Remove rule", params: ["selector:string", "pattern:string"], example: "-d '{…}'")
         ep("POST", "/tabs/pin", "Pin/unpin", params: ["index?:int", "pinned?:bool"], example: #"-d '{"index":0,"pinned":true}'"#)
+        ep("POST", "/tabs/suspend", "Suspend or restore one tab (restore-safety loops; refuses the selected tab)", params: ["index?:int", "id?:string", "action?:suspend|unsuspend"], example: #"-d '{"index":1,"action":"suspend"}'"#)
         ep("GET", "/tabs/resources", "Tab resource overview: per-site counts, suspended/audio state, duplicate URL groups", example: "…/tabs/resources")
         ep("POST", "/tabs/resources/action", "Tab resource action: suspendBackground | closeDuplicates | closeHost (host) | closeOthers | closeLeft | closeRight (index? = target tab)", params: ["action:string", "host?:string", "index?:int"], example: #"-d '{"action":"closeDuplicates"}'"#)
         ep("GET", "/tabs/links", "All tab links as a Markdown list or plain URLs (skips blank/new-tab pages)", params: ["format?:string (markdown|plain)"], example: "…/tabs/links?format=markdown")
@@ -3854,6 +3855,8 @@ case ("GET", "/state"):
                                       "running": BookmarkLinkChecker.shared.isRunning])
             case ("POST", "/tabs/pin"):
                 return try Self.json(Self.setPin(index: Self.index(body), pinned: body["pinned"] as? Bool))
+            case ("POST", "/tabs/suspend"):
+                return try Self.json(Self.tabsSuspend(body: body))
             case ("GET", "/tabs/resources"):
                 return try Self.json(Self.tabResources())
             case ("GET", "/tabs/links"):
@@ -7108,6 +7111,7 @@ case ("GET", "/state"):
                     "created": BrowserState.lazyWebViewCreations,
                     "unexpected": BrowserState.unexpectedLazyWebViewCreations,
                     "lastUnexpected": (BrowserState.lastUnexpectedLazyCreation ?? ""),
+                    "skeletonRebuilds": BrowserState.skeletonRebuilds,
                 ],
                 // 导航守卫决策计数（批 2 第 3 件）：skip = 无监听器零 JS 放行
                 // （收益面），probe = 有监听器走合成探针（保护面）。
@@ -7202,7 +7206,7 @@ case ("GET", "/state"):
     static func activeTabURLsBridge() -> [String] {
         guard let manager = TabSessionCoordinator.shared.activeTabManager else { return [] }
         return manager.tabs.compactMap { tab in
-            let url = tab.browser.webView.url?.absoluteString ?? tab.urlString
+            let url = tab.browser.existingWebView?.url?.absoluteString ?? tab.urlString
             return (url.hasPrefix("http://") || url.hasPrefix("https://")) ? url : nil
         }
     }
@@ -11985,7 +11989,7 @@ case ("GET", "/state"):
         // 切换到标签（v0.8.6）：与 UI 同源——活动窗口的打开标签。
         if let tm = TabSessionCoordinator.shared.activeTabManager {
             model.openTabs = tm.tabs.compactMap { tab in
-                let url = tab.browser.webView.url?.absoluteString ?? tab.urlString
+                let url = tab.browser.existingWebView?.url?.absoluteString ?? tab.urlString
                 guard !url.isEmpty, !tab.isOnNewTabPage else { return nil }
                 return AddressSuggestionsModel.OpenTabInfo(
                     id: tab.id,
@@ -12093,11 +12097,47 @@ case ("GET", "/state"):
         return ["ok": true, "index": index ?? -1, "pinned": tab.isPinned]
     }
 
+    /// 挂起/恢复一个标签（v0.9.19 ①-1）：恢复安全性的定向 E2E 需要可重复
+    /// 触发的挂起→恢复循环——此前只能等 60s 巡检或制造内存压力。
+    /// 选中标签拒绝挂起（会把可见页面 blank 掉，用户会看到闪白）。
+    static func tabsSuspend(body: [String: Any]) throws -> [String: Any] {
+        guard let manager = TabSessionCoordinator.shared.activeTabManager else {
+            return ["error": "no active window"]
+        }
+        let action = (Self.string(body, "action") ?? "suspend").lowercased()
+        let tab: Tab?
+        if let raw = Self.string(body, "id"), let id = UUID(uuidString: raw) {
+            tab = manager.tabs.first { $0.id == id }
+        } else {
+            tab = shared.resolveIndex(body["index"] as? Int)
+        }
+        guard let tab else { return ["error": "no such tab"] }
+        switch action {
+        case "suspend":
+            guard tab.id != manager.selectedTab?.id else {
+                return ["error": "cannot suspend the selected tab"]
+            }
+            guard !tab.isSuspended else {
+                return ["ok": true, "id": tab.id.uuidString, "suspended": true,
+                        "note": "already suspended"]
+            }
+            manager.suspend(tab)
+        case "unsuspend":
+            manager.unsuspend(tab)
+        default:
+            return ["error": "action must be suspend | unsuspend"]
+        }
+        return ["ok": true, "id": tab.id.uuidString, "suspended": tab.isSuspended,
+                "hasLiveWebView": tab.browser.hasLiveWebView,
+                "url": tab.browser.hasLiveWebView
+                    ? (tab.browser.webView.url?.absoluteString ?? "") : ""]
+    }
+
     // MARK: - 标签资源中心（v0.8.1）
 
     static func tabResourceItems(_ manager: TabManager) -> [TabResourceItem] {
         manager.tabs.map { tab in
-            let url = tab.browser.webView.url?.absoluteString ?? tab.urlString
+            let url = tab.browser.existingWebView?.url?.absoluteString ?? tab.urlString
             return TabResourceItem(
                 id: tab.id, url: url, title: tab.displayTitle,
                 host: URL(string: url)?.host?.lowercased() ?? "",

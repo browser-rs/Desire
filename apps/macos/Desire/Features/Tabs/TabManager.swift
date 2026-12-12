@@ -81,7 +81,7 @@ class Tab: ObservableObject {
     /// Must be called *before* the page is blanked.
     func captureSuspendedState() {
         browser.suspendedIntentionally = true
-        suspendedURL = browser.webView.url
+        suspendedURL = browser.webView.url ?? URL(string: urlString)
         suspendedTitle = browser.webView.title
         suspendedScrollY = browser.lastScrollY
         if let state = browser.webView.interactionState {
@@ -90,6 +90,12 @@ class Tab: ObservableObject {
                 requiringSecureCoding: true
             )
         }
+        // 现场诊断（v0.9.19 ①-1）：捕获到的地址/状态/滚动是恢复策略的输入，
+        // 恢复异常时先看这一行。
+        let captureURL = suspendedURL?.absoluteString ?? "nil"
+        let captureStateBytes = suspendedInteractionState?.count ?? -1
+        let captureScroll = suspendedScrollY
+        Log.tabs.info("tab suspend capture: url=\(captureURL, privacy: .public) state=\(captureStateBytes, privacy: .public)B scroll=\(captureScroll, privacy: .public)")
         // 视觉快照：挂起发生在后台 sweep（不在用户操作路径），异步回调
         // 落到本 tab；窗口 <=1200 宽控制位图体积。回调晚于清空也没关系——
         // takeSnapshot 拍的是发起时刻的合成结果。
@@ -115,9 +121,15 @@ class Tab: ObservableObject {
         }
     }
 
-    /// Restore the page after suspension. Prefers `interactionState` (keeps
-    /// scroll position, form input, JS state, and back/forward history); falls
-    /// back to a plain URL reload if no snapshot was captured.
+    /// Restore the page after suspension.
+    ///
+    /// v0.9.19 ①-1：恢复方式交给 `TabRestorePolicy` 决定。关键约束——**同一个
+    /// 活着的 webview 绝不再回灌 `interactionState`**：挂起时它被
+    /// `loadHTMLString("")` 换过文档，恢复期间回灌会让 WebKit 把一条
+    /// `DidSameDocumentNavigationForFrameViaJS` 判为无效 IPC 并终止内容进程
+    ///（正式版 7 天 25 份 `ExcUserFault` 报告，调用点就是这里）。活视图改走
+    /// 它自己的回退项（`go(to:)`），拿不到再 URL 重载；只有新视图
+    ///（懒建首建 / 骨架重建 / 启动恢复）才回灌 interactionState。
     func restoreSuspendedState() {
         browser.suspendedIntentionally = false
         browser.contentProcessCrashed = false
@@ -125,43 +137,70 @@ class Tab: ObservableObject {
         // 唤醒入口（批 1B）：unsuspend / SuspendedTabView.reload / 桥自动
         // 唤醒都汇到这里——懒建 webview 的首次创建从此处开始不计"意外建"。
         browser.isWebViewWakeExpected = true
+        browser.lastRestoreAt = Date()
         let restoreStart = Date()
         defer { Log.tabs.debug("tabswitch restoreSuspendedState total: \(Date().timeIntervalSince(restoreStart) * 1000, format: .fixed(precision: 1))ms") }
-        if let data = suspendedInteractionState {
-            do {
-                let unarchiveStart = Date()
-                let unarchiver = try NSKeyedUnarchiver(forReadingFrom: data)
-                unarchiver.requiresSecureCoding = true
-                let state = unarchiver.decodeObject(of: [NSData.self], forKey: NSKeyedArchiveRootObjectKey)
-                Log.tabs.debug("tabswitch unarchive \(data.count)B: \(Date().timeIntervalSince(unarchiveStart) * 1000, format: .fixed(precision: 1))ms")
-                if let state {
-                    let applyStart = Date()
-                    browser.webView.interactionState = state
-                    Log.tabs.debug("tabswitch apply interactionState: \(Date().timeIntervalSince(applyStart) * 1000, format: .fixed(precision: 1))ms")
-                    suspendedURL = nil
-                    suspendedTitle = nil
-                    suspendedInteractionState = nil
-                    suspendedScrollY = 0
-                    return
-                }
-            } catch {
-                // Decoding failed — fall through to URL reload below.
-            }
+        let live = browser.hasLiveWebView
+        let input = TabRestorePolicy.Input(
+            hasLiveWebView: live,
+            hasInteractionState: suspendedInteractionState != nil,
+            suspendedURL: suspendedURL,
+            backItemURL: live ? browser.webView.backForwardList.backList.last?.url : nil)
+        let mode = TabRestorePolicy.decide(input)
+        let restoreURLText = suspendedURL?.absoluteString ?? "nil"
+        Log.tabs.info("tabswitch restore policy: \(String(describing: mode), privacy: .public) live=\(live, privacy: .public) url=\(restoreURLText, privacy: .public)")
+        var restored = false
+        if case .interactionState = mode {
+            restored = applyArchivedInteractionState()
         }
-        if suspendedScrollY > 0 {
+        if !restored, case .backItem(let url) = mode {
+            restored = goToBackItem(url)
+        }
+        if !restored,
+           let url = suspendedURL ?? browser.webView.url ?? URL(string: urlString),
+           !TabRestorePolicy.isBlank(url) {
             // didStart 会把 lastScrollY 归零，这里先把目标位置交给
             // didFinish 的恢复钩子（WebView.pendingScrollRestore）。
-            browser.pendingScrollRestore = suspendedScrollY
-        }
-        if let url = suspendedURL ?? browser.webView.url {
-            browser.webView.load(URLRequest(url: url))
-        } else if let url = URL(string: urlString) {
+            if suspendedScrollY > 0 { browser.pendingScrollRestore = suspendedScrollY }
             browser.webView.load(URLRequest(url: url))
         }
         suspendedURL = nil
         suspendedTitle = nil
         suspendedInteractionState = nil
         suspendedScrollY = 0
+    }
+
+    /// 把归档的 `interactionState` 回灌给**新** webview（活视图不走这里）。
+    private func applyArchivedInteractionState() -> Bool {
+        guard let data = suspendedInteractionState else { return false }
+        do {
+            let unarchiveStart = Date()
+            let unarchiver = try NSKeyedUnarchiver(forReadingFrom: data)
+            unarchiver.requiresSecureCoding = true
+            let state = unarchiver.decodeObject(of: [NSData.self], forKey: NSKeyedArchiveRootObjectKey)
+            Log.tabs.debug("tabswitch unarchive \(data.count)B: \(Date().timeIntervalSince(unarchiveStart) * 1000, format: .fixed(precision: 1))ms")
+            guard let state else { return false }
+            let applyStart = Date()
+            browser.webView.interactionState = state
+            Log.tabs.debug("tabswitch apply interactionState: \(Date().timeIntervalSince(applyStart) * 1000, format: .fixed(precision: 1))ms")
+            return true
+        } catch {
+            Log.tabs.error("interactionState decode failed — falling back to reload: \(error.localizedDescription, privacy: .public)")
+            return false
+        }
+    }
+
+    /// 活视图：回到清空前的那一页（普通回退导航，不碰 interactionState）。
+    private func goToBackItem(_ url: URL) -> Bool {
+        guard let item = browser.webView.backForwardList.backList.last(where: {
+            TabRestorePolicy.equivalent($0.url, url)
+        }) else { return false }
+        if suspendedScrollY > 0 { browser.pendingScrollRestore = suspendedScrollY }
+        let started = browser.webView.go(to: item) != nil
+        if started {
+            Log.tabs.info("tabswitch restore via back item: \(url.absoluteString, privacy: .public)")
+        }
+        return started
     }
 
     private var cancellables = Set<AnyCancellable>()

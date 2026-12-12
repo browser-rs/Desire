@@ -88,8 +88,15 @@ class BrowserState: ObservableObject {
     /// **意外建**计数：挂起中的懒建标签被启动/遍历路径触碰。
     static private(set) var unexpectedLazyWebViewCreations = 0
     static private(set) var lastUnexpectedLazyCreation: String?
+    /// 骨架重建计数（v0.9.19 ①-1）：深度挂起每轮巡检重建的 webview 数。
+    /// 此前无计数——"每 60s 重建所有超限标签"只能靠日志推断（R16）。
+    static private(set) var skeletonRebuilds = 0
 
     var hasLiveWebView: Bool { _webView != nil }
+    /// 不创建 webview 的读取（v0.9.19 ①-1）：渲染/诊断路径用它，懒建标签被
+    /// 遍历时拿 nil 而不是把 webview 建出来（工具栏/标签资源中心此前会在
+    /// 启动或切换时给挂起标签打"意外建"fault）。
+    var existingWebView: BrowserWKWebView? { _webView }
     var webView: BrowserWKWebView { ensureWebView(reason: .access) }
 
     enum WebViewCreationReason { case eager, wake, access, rebuild }
@@ -196,6 +203,10 @@ class BrowserState: ObservableObject {
     /// 本标签刚被**主动挂起**（blank 掉页面）。WebKit 随后回收该 WebContent
     /// 进程是预期行为，不能再记成"渲染进程崩溃"（用户切回来会看到误报横幅）。
     var suspendedIntentionally = false
+    /// 最近一次挂起恢复的时刻（v0.9.19 ①-1）：内容进程在恢复后 3 秒内退出
+    /// 归为 `restoreRace`（恢复方式问题），其余才记普通崩溃——区分"我们的
+    /// 恢复路径把进程弄死了"与"页面自己崩了"。
+    var lastRestoreAt: Date?
     /// 渲染进程崩溃自愈中（0.6.4）：自动重载完成（didCommit）即清除。
     @Published var contentProcessCrashed = false
     /// 防崩溃循环命中（v0.7.28）：10s 内二次崩溃时不再自动重载——横幅要
@@ -816,6 +827,7 @@ class BrowserState: ObservableObject {
         old.navigationDelegate = nil
         old.uiDelegate = nil
         let fresh = Self.makeWebView(configuration: config)
+        Self.skeletonRebuilds += 1
         // DevTools 记录器随新视图重装（0.7.5）——归属从旧视图带过去。
         fresh.devToolsTabID = old.devToolsTabID
         DevToolsRecorder.shared.install(in: fresh)
@@ -2093,19 +2105,30 @@ try {
             let crashedURL = webView.url?.absoluteString ?? ""
             // 主动挂起会把页面 blank 掉，WebKit 随后回收进程是省内存的预期
             // 路径；把它当崩溃会记录假数据并在切回标签时弹"已自动恢复"横幅。
-            // 挂起标签恢复时会重新加载，这里直接忽略。
+            // 挂起标签恢复时会重新加载，这里只计数（v0.9.19：/diag/browser 的
+            // suppressedSuspendedExits），不进崩溃列表。
             if parent.state.suspendedIntentionally
                 || crashedURL.isEmpty || crashedURL == "about:blank" {
                 Log.tabs.debug("WebContent exited for a suspended/blank page (expected)")
+                BrowserDiagnostics.shared.recordSuppressedExit()
                 parent.state.contentProcessCrashed = false
                 parent.state.crashAutoReloadSuppressed = false
                 return
             }
+            // v0.9.19 ①-1：恢复后 3 秒内退出 = 恢复竞态（restoreRace），与
+            // "页面自己崩了"分开记——修恢复方式要看的是前者的数量。
+            let sinceRestoreMs = parent.state.lastRestoreAt.map {
+                Int(now.timeIntervalSince($0) * 1000)
+            }
+            let kind: BrowserDiagnostics.CrashRecord.Kind =
+                (sinceRestoreMs ?? Int.max) < 3000 ? .restoreRace : .crash
             if let last = lastCrashReloadAt, now.timeIntervalSince(last) < 10 {
                 Log.app.error("WebContent process crashed again within 10s — skipping auto-reload (crash loop guard)")
                 parent.state.contentProcessCrashed = true
                 parent.state.crashAutoReloadSuppressed = true
-                BrowserDiagnostics.shared.recordContentProcessCrash(url: crashedURL, autoReloaded: false)
+                BrowserDiagnostics.shared.recordContentProcessCrash(
+                    url: crashedURL, autoReloaded: false, kind: kind,
+                    sinceRestoreMs: sinceRestoreMs)
                 return
             }
             lastCrashReloadAt = now
@@ -2114,7 +2137,9 @@ try {
             parent.state.crashAutoReloadSuppressed = false
             parent.state.pendingScrollRestore = parent.state.lastScrollY > 0
                 ? parent.state.lastScrollY : nil
-            BrowserDiagnostics.shared.recordContentProcessCrash(url: crashedURL, autoReloaded: true)
+            BrowserDiagnostics.shared.recordContentProcessCrash(
+                url: crashedURL, autoReloaded: true, kind: kind,
+                sinceRestoreMs: sinceRestoreMs)
             webView.reload()
         }
 

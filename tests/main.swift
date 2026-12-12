@@ -24764,6 +24764,54 @@ func testPSDLinkCore() {
 }
 testPSDLinkCore()
 
+func testTabRestorePolicy() {
+    let page = URL(string: "https://example.com/a?q=1#top")!
+    // 新视图：有归档状态就回灌（WebKit 支持的会话恢复路径）。
+    eq("恢复策略：新视图有状态 → interactionState",
+       TabRestorePolicy.decide(.init(hasLiveWebView: false, hasInteractionState: true,
+                                     suspendedURL: page, backItemURL: nil)),
+       .interactionState)
+    eq("恢复策略：新视图无状态 → URL 重载",
+       TabRestorePolicy.decide(.init(hasLiveWebView: false, hasInteractionState: false,
+                                     suspendedURL: page, backItemURL: nil)),
+       .reload(page))
+    eq("恢复策略：新视图空白页 → none",
+       TabRestorePolicy.decide(.init(hasLiveWebView: false, hasInteractionState: false,
+                                     suspendedURL: URL(string: "about:blank")!,
+                                     backItemURL: nil)),
+       .none)
+    // 活视图：绝不回灌 interactionState，哪怕归档还在。
+    eq("恢复策略：活视图有匹配回退项 → backItem",
+       TabRestorePolicy.decide(.init(hasLiveWebView: true, hasInteractionState: true,
+                                     suspendedURL: page, backItemURL: page)),
+       .backItem(page))
+    eq("恢复策略：活视图回退项不匹配 → URL 重载",
+       TabRestorePolicy.decide(.init(hasLiveWebView: true, hasInteractionState: true,
+                                     suspendedURL: page,
+                                     backItemURL: URL(string: "https://example.com/other")!)),
+       .reload(page))
+    eq("恢复策略：活视图无回退项 → URL 重载（不回灌状态）",
+       TabRestorePolicy.decide(.init(hasLiveWebView: true, hasInteractionState: true,
+                                     suspendedURL: page, backItemURL: nil)),
+       .reload(page))
+    eq("恢复策略：活视图无地址 → none",
+       TabRestorePolicy.decide(.init(hasLiveWebView: true, hasInteractionState: true,
+                                     suspendedURL: nil, backItemURL: nil)),
+       .none)
+    // 同一页面判定：查询/片段差异放行，路径不同拒绝。
+    check("恢复策略：同页判定完全相等", TabRestorePolicy.equivalent(page, page))
+    check("恢复策略：同页判定忽略查询与片段",
+          TabRestorePolicy.equivalent(page, URL(string: "https://example.com/a?q=2")!))
+    check("恢复策略：同页判定 host 大小写不敏感",
+          TabRestorePolicy.equivalent(page, URL(string: "https://EXAMPLE.com/a")!))
+    check("恢复策略：路径不同不相等",
+          !TabRestorePolicy.equivalent(page, URL(string: "https://example.com/b")!))
+    check("恢复策略：空白页判定",
+          TabRestorePolicy.isBlank(URL(string: "about:blank")!)
+          && !TabRestorePolicy.isBlank(page))
+}
+testTabRestorePolicy()
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 testEventBudgetCore()

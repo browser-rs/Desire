@@ -1801,6 +1801,17 @@
           "timeout": 180
         }
       ]
+    },
+    "tab-restore-safety": {
+      "what": "挂起标签恢复安全（30 循环零崩溃 / 滚动恢复 / 骨架重建 / 拒绝挂起选中页）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/tab-restore-safety-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

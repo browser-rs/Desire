@@ -219,7 +219,7 @@ struct Toolbar: View {
         // 查看器挂载中（v0.8.12 表格/图片/zip/文档）：显示文件路径而非
         // webview 里残留的旧页 URL——地址栏要反映"用户当前在看什么"。
         if let path = viewerFilePath { return path }
-        if let url = tab.browser.webView.url?.absoluteString, !url.isEmpty {
+        if let url = tab.browser.existingWebView?.url?.absoluteString, !url.isEmpty {
             return url
         }
         return tab.isOnNewTabPage ? "" : tab.urlString
@@ -356,8 +356,8 @@ struct Toolbar: View {
 
     private var navGroup: some View {
         HStack(spacing: 10) {
-            BackForwardButton(direction: .back, webView: tab.browser.webView, canGo: tab.canGoBack, action: actions.goBack)
-            BackForwardButton(direction: .forward, webView: tab.browser.webView, canGo: tab.canGoForward, action: actions.goForward)
+            BackForwardButton(direction: .back, browser: tab.browser, canGo: tab.canGoBack, action: actions.goBack)
+            BackForwardButton(direction: .forward, browser: tab.browser, canGo: tab.canGoForward, action: actions.goForward)
             CapsuleButton(systemName: tab.isLoading ? "xmark" : "arrow.clockwise", action: {
                 if tab.isLoading { tab.stopUserLoad() } else { actions.reload() }
             }, help: tab.isLoading ? "Stop" : "Reload")
@@ -475,21 +475,22 @@ struct Toolbar: View {
             .popover(isPresented: $showSecurityInfo) {
                 VStack(alignment: .leading, spacing: 10) {
                     SecurityInfoView(trust: tab.browser.isSecure ? tab.browser.serverTrust : nil,
-                                     host: tab.browser.webView.url?.host ?? "",
+                                     host: tab.browser.existingWebView?.url?.host ?? "",
                                      mixedContentTotal: tab.browser.mixedContentTotal,
                                      mixedContentScripts: tab.browser.mixedContentScripts)
-                    if let host = tab.browser.webView.url?.host, !host.isEmpty, !tab.isOnNewTabPage {
+                    if let webView = tab.browser.existingWebView,
+                       let host = webView.url?.host, !host.isEmpty, !tab.isOnNewTabPage {
                         Divider()
                         SiteControlsView(
                             host: host,
-                            dataStore: tab.browser.webView.configuration.websiteDataStore,
+                            dataStore: webView.configuration.websiteDataStore,
                             store: siteSettingsStore,
                             permissionStore: permissionStore,
                             autofillStore: formAutofillStore,
                             globalAutoPlay: globalAutoPlay,
                             pageZoom: tab.browser.pageZoom,
                             blockedCount: blockedElementCount ?? 0,
-                            currentURL: tab.browser.webView.url?.absoluteString,
+                            currentURL: webView.url?.absoluteString,
                             isReaderActive: isReadingMode,
                             actions: SiteControlsView.Actions(
                                 zoomIn: actions.siteControls.zoomIn,
@@ -511,13 +512,13 @@ struct Toolbar: View {
                                 fillAddress: { id in
                                     let script = formAutofillStore.fillScript(for: id)
                                     // dom-tools（__desireFillProfile）在 agent 隔离世界，页面世界没有。
-                                    tab.browser.webView.evaluateJavaScript(
+                                    webView.evaluateJavaScript(
                                         script, in: nil, in: WebView.agentToolWorld,
                                         completionHandler: nil)
                                 },
                                 fillCard: { id in
                                     guard let script = PaymentCardStore.shared.fillScript(for: id) else { return }
-                                    tab.browser.webView.evaluateJavaScript(
+                                    webView.evaluateJavaScript(
                                         script, in: nil, in: WebView.agentToolWorld,
                                         completionHandler: nil)
                                 },
@@ -530,7 +531,7 @@ struct Toolbar: View {
                                     if enabled,
                                        !BilingualReadingService.shared.isOn(tabID: tab.id) {
                                         BilingualReadingService.shared.toggleInterlinear(
-                                            webView: tab.browser.webView, tabID: tab.id,
+                                            webView: webView, tabID: tab.id,
                                             preference: AppState.live?.aiPreference)
                                     }
                                 },
@@ -1405,13 +1406,17 @@ struct Toolbar: View {
 private struct BackForwardButton: View {
     enum Direction { case back, forward }
     let direction: Direction
-    let webView: WKWebView
+    let browser: BrowserState
     let canGo: Bool
     let action: () -> Void
 
+    /// 历史列表**按需读取**（v0.9.19 ①-1）：渲染工具栏时不能为了画右键
+    /// 菜单就把懒建标签的 webview 建出来——此前每次 body 求值都会碰
+    /// `browser.webView`，启动/切换时给挂起标签打"意外建"fault。
     private var list: [WKBackForwardListItem] {
-        direction == .back ? webView.backForwardList.backList.reversed()
-                           : webView.backForwardList.forwardList
+        guard let webView = browser.existingWebView else { return [] }
+        return direction == .back ? webView.backForwardList.backList.reversed()
+                                  : webView.backForwardList.forwardList
     }
 
     private var systemName: String {
@@ -1430,7 +1435,7 @@ private struct BackForwardButton: View {
                 }
                 ForEach(list, id: \.url) { item in
                     Button(item.title ?? item.url.absoluteString) {
-                        webView.go(to: item)
+                        browser.existingWebView?.go(to: item)
                     }
                 }
             }

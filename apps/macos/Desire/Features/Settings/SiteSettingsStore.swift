@@ -168,6 +168,20 @@ class SiteSettingsStore: ObservableObject {
         settings[domain]?.javaScript
     }
 
+    /// 站点广告拦截豁免（v0.9.19 ①-3）。
+    func adBlockExempt(for domain: String) -> Bool {
+        settings[domain]?.adBlockExempt == true
+    }
+
+    func setAdBlockExempt(_ exempt: Bool, for domain: String) {
+        guard var s = settings[domain] ?? (exempt ? SiteSettings(zoom: 1.0) : nil) else { return }
+        s.adBlockExempt = exempt ? true : nil
+        settings[domain] = s
+        cleanEmpty(domain)
+        save()
+        objectWillChange.send()
+    }
+
     func setJavaScript(_ enabled: Bool?, for domain: String) {
         guard var s = settings[domain] ?? (enabled == nil ? nil : SiteSettings(zoom: 1.0)) else { return }
         s.javaScript = enabled
@@ -228,7 +242,7 @@ class SiteSettingsStore: ObservableObject {
     private func cleanEmpty(_ domain: String) {
         if let s = settings[domain], s.zoom == 1.0, !s.darkMode, s.blockedSelectors.isEmpty,
            s.autoPlay == nil, s.minFontSize == nil, s.fontFamily == nil, s.javaScript == nil,
-           !s.muted, !s.autoBilingual {
+           !s.muted, !s.autoBilingual, s.adBlockExempt != true {
             settings.removeValue(forKey: domain)
         }
     }

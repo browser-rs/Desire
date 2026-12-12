@@ -526,6 +526,9 @@ struct Toolbar: View {
                                     siteSettingsStore.setMuted(muted, for: host)
                                     tab.audioMuted = muted
                                 },
+                                setSiteAdBlockExempt: { exempt in
+                                    siteSettingsStore.setAdBlockExempt(exempt, for: host)
+                                },
                                 setSiteAutoBilingual: { enabled in
                                     siteSettingsStore.setAutoBilingual(enabled, for: host)
                                     if enabled,

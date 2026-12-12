@@ -35,6 +35,8 @@ class ContentBlockerStore: ObservableObject {
     private var videoAdRulesEnabled = false
     private var compiling: Set<Kind> = []
     private var registered: [WeakBox] = []
+    /// 豁免应用记录（v0.9.19 ①-3，诊断/桥用）：host → 最近一次应用结果。
+    private(set) var exemptApplications: [String: (exempt: Bool, at: Date)] = [:]
 
     init() {
         Self.live = self
@@ -67,6 +69,36 @@ class ContentBlockerStore: ObservableObject {
 
     func apply(to config: WKWebViewConfiguration) {
         register(config.userContentController)
+    }
+
+    /// 站点豁免（v0.9.19 ①-3）：从该 webview 的 controller 上摘掉/加回
+    /// 广告与追踪规则表。导航提交时由 WebView 按站点设置调用。
+    func setExempt(_ exempt: Bool, for controller: WKUserContentController,
+                   host: String) {
+        registered.removeAll { $0.controller == nil }
+        if !registered.contains(where: { $0.controller === controller }) {
+            registered.append(WeakBox(controller: controller))
+        }
+        guard let box = registered.first(where: { $0.controller === controller }) else {
+            return
+        }
+        box.exempt = exempt
+        if exempt {
+            if let ad = adRuleList { controller.remove(ad) }
+            if let tr = trackingRuleList { controller.remove(tr) }
+        } else {
+            apply(to: controller)
+        }
+        exemptApplications[host.lowercased()] = (exempt, Date())
+        if exemptApplications.count > 50 {
+            exemptApplications = Dictionary(uniqueKeysWithValues:
+                exemptApplications.sorted { $0.value.at > $1.value.at }.prefix(50)
+                    .map { ($0.key, $0.value) })
+        }
+    }
+
+    func exemptionApplication(for host: String) -> (exempt: Bool, at: Date)? {
+        exemptApplications[host.lowercased()]
     }
 
     private func ensureCompiled(kind: Kind) {
@@ -108,6 +140,9 @@ class ContentBlockerStore: ObservableObject {
     }
 
     private func apply(to controller: WKUserContentController) {
+        if registered.first(where: { $0.controller === controller })?.exempt == true {
+            return
+        }
         if (isBlockingEnabled || videoAdRulesEnabled), let ad = adRuleList { controller.add(ad) }
         if isTrackingEnabled, let tr = trackingRuleList { controller.add(tr) }
     }
@@ -121,13 +156,14 @@ class ContentBlockerStore: ObservableObject {
             // = 社区过滤列表静默失效）。只移除自己加的两条（按标识符）。
             if let ad = adRuleList { c.remove(ad) }
             if let tr = trackingRuleList { c.remove(tr) }
-            apply(to: c)
+            if !box.exempt { apply(to: c) }
         }
     }
 }
 
 private final class WeakBox {
     weak var controller: WKUserContentController?
+    var exempt = false
     init(controller: WKUserContentController) { self.controller = controller }
 }
 

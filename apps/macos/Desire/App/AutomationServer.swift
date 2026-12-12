@@ -694,6 +694,8 @@ final class AutomationServer {
         ep("POST", "/site-settings/font", "Per-site fonts: minFontSize (0=off)/fontFamily (''=off)/null=follow default; re-injects immediately", params: ["host", "minFontSize?", "fontFamily?"], example: #"-d '{"host":"a.b","minFontSize":16}'"#)
         ep("POST", "/site-settings/autoplay", "Per-site auto-play override: mode allow|block|follow (follow = global / video-site default). Takes effect on the next webview (new tab).", params: ["host:string", "mode:string"], example: #"-d '{"host":"www.youtube.com","mode":"block"}'"#)
         ep("POST", "/site-settings/mute", "Per-site mute: pages on this host load muted (and the active tab is muted now)", params: ["host:string", "enabled:bool"], example: #"-d '{"host":"a.b","enabled":true}'"#)
+        ep("POST", "/site-settings/adblock", "Per-site ad/tracker blocking exemption (v0.9.19): true pauses both rule lists for this host on the next document commit", params: ["host:string", "exempt:bool"], example: #"-d '{"host":"a.b","exempt":true}'"#)
+        ep("GET", "/site-settings/adblock/status", "Last exemption application observed for a host (diagnostics: exempt + timestamp; null = not applied yet)", params: ["host:string"], example: "…/site-settings/adblock/status?host=a.b")
         ep("GET", "/site-agent-prefs", "Per-site agent stance: autoOperate / requireConfirmation / alwaysIsolate", example: "…/site-agent-prefs")
         ep("POST", "/site-agent-prefs", "Update one host's agent stance (omitted flags unchanged; turning everything off deletes the record)", params: ["host:string", "autoOperate?:bool", "requireConfirmation?:bool", "alwaysIsolate?:bool"], example: #"-d '{"host":"a.b","autoOperate":true}'"#)
         ep("POST", "/site-agent-prefs/remove", "Forget one host's agent stance", params: ["host:string"], example: #"-d '{"host":"a.b"}'"#)
@@ -3714,6 +3716,27 @@ case ("GET", "/state"):
                     tab.audioMuted = enabled
                 }
                 return try Self.json(["ok": true, "host": host, "muted": enabled])
+            case ("POST", "/site-settings/adblock"):
+                guard let host = Self.string(body, "host"), !host.isEmpty,
+                      let exempt = body["exempt"] as? Bool else {
+                    return try Self.json(["error": "host and exempt required"])
+                }
+                AppState.live?.siteSettingsStore.setAdBlockExempt(exempt, for: host)
+                return try Self.json(["ok": true, "host": host, "exempt": exempt])
+            case ("GET", "/site-settings/adblock/status"):
+                let host = (Self.string(query, "host") ?? "").lowercased()
+                guard !host.isEmpty else {
+                    return try Self.json(["error": "host required"])
+                }
+                let store = AppState.live?.siteSettingsStore
+                let applied = ContentBlockerStore.live?.exemptionApplication(for: host)
+                return try Self.json([
+                    "host": host,
+                    "exempt": store?.adBlockExempt(for: host) ?? false,
+                    "applied": applied.map { $0.exempt as Any } ?? NSNull(),
+                    "appliedAt": applied.map { ISO8601DateFormatter().string(from: $0.at) as Any }
+                        ?? NSNull(),
+                ])
             case ("POST", "/site-settings/autoplay"):
                 return try Self.json(Self.setSiteAutoPlay(body: body))
             case ("GET", "/site-agent-prefs"):
@@ -9866,6 +9889,7 @@ case ("GET", "/state"):
                 setSiteJavaScript: { _ in },
                 editFont: {}, manageBlocked: {}, clearOverrides: {},
                 toggleReader: {}, fillAddress: { _ in }, fillCard: { _ in }, setSiteMuted: { _ in },
+                setSiteAdBlockExempt: { _ in },
                 setSiteAutoBilingual: { _ in },
                 watchPage: {}, recordWorkflow: {})
             let size = NSSize(width: max(300, width ?? 340), height: max(400, height ?? 900))
@@ -11268,6 +11292,7 @@ case ("GET", "/state"):
                 "globalAutoPlay": app.settings.autoPlayPolicy.rawValue,
                 // 站点 JavaScript（v0.8.95 件 6）：显式值（null = 跟随）+ 生效值。
                 "javaScript": store.javaScript(for: host).map { $0 as Any } ?? NSNull(),
+                "adBlockExempt": store.adBlockExempt(for: host),
                 "effectiveJavaScript": SiteJavaScriptPolicy.allows(
                     site: store.javaScript(for: host),
                     global: app.settings.isJavaScriptEnabled)]

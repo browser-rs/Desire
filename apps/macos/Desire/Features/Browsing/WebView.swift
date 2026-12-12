@@ -470,6 +470,8 @@ class BrowserState: ObservableObject {
     /// 恢复标签的配置与 webview 都推迟到首次访问。
     private let creationJavaScriptEnabled: Bool
     private let creationContentBlocker: ContentBlockerStore?
+    /// 供 Coordinator 在导航提交时应用站点豁免（v0.9.19 ①-3）。
+    var pageContentBlocker: ContentBlockerStore? { creationContentBlocker }
     private let creationContainerDataStore: WKWebsiteDataStore?
     private let creationGuestDataStore: WKWebsiteDataStore?
     private let creationDevToolsTabID: UUID?
@@ -2340,6 +2342,17 @@ try {
         }
 
         func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+            // 站点广告拦截豁免（v0.9.19 ①-3）：文档提交时应用——豁免站点从
+            // 本 webview 的 controller 上摘掉规则表，离开后加回。首次加载到
+            // 豁免站点的子资源在 commit 前仍可能被拦（WebKit 规则表在
+            // webview 级；UI 文案如实说明）。
+            if let host = webView.url?.host, !host.isEmpty,
+               let blocker = parent.state.pageContentBlocker {
+                blocker.setExempt(
+                    AppState.live?.siteSettingsStore.adBlockExempt(for: host) ?? false,
+                    for: webView.configuration.userContentController,
+                    host: host)
+            }
             // 剪贴板读取拦截（v0.8.80）：站点规则 deny 时在页面世界覆盖
             // navigator.clipboard.readText/read（WebKit 没有这项权限 API）。
             // **必须在 didCommit 注入**：didFinish 里 isLoading 已先置 false，测试/页面

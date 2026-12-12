@@ -149145,6 +149145,22 @@
           }
         }
       }
+    },
+    "Pause ad and tracker blocking on this site":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"在本站暂停广告与追踪拦截"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"在本站暫停廣告與追蹤攔截"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

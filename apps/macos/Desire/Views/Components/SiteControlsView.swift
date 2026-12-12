@@ -25,6 +25,8 @@ struct SiteControlsView: View {
         let fillCard: (UUID) -> Void
         /// 站点级静音（v0.8.80）：进入本站自动静音。
         let setSiteMuted: (Bool) -> Void
+        /// 站点广告拦截豁免（v0.9.19 ①-3）：true = 本站暂停广告/追踪拦截。
+        let setSiteAdBlockExempt: (Bool) -> Void
         /// 站点自动双语（v0.8.80 批 5）：进入本站自动开启 AI 对照翻译。
         let setSiteAutoBilingual: (Bool) -> Void
         let watchPage: () -> Void
@@ -332,6 +334,13 @@ struct SiteControlsView: View {
                 Text("\(adStats.count(forHost: host))")
                     .font(.system(size: 11.5, design: .monospaced))
                     .foregroundStyle(.secondary)
+                Toggle("", isOn: Binding(
+                    get: { !store.adBlockExempt(for: host) },
+                    set: { actions.setSiteAdBlockExempt(!$0) }))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    .help(String(localized: "Pause ad and tracker blocking on this site"))
             }
             .help(String(format: String(localized: "All-time video-ad blocks recorded for this site: %lld"), adStats.count(forHost: host)))
 

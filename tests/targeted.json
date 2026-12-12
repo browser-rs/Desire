@@ -1933,6 +1933,17 @@
           ]
         }
       ]
+    },
+    "site-adblock": {
+      "what": "按站点暂停广告拦截：桥设置/回显、导航提交点应用豁免、取消后恢复、全局开关不变",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/site-adblock-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

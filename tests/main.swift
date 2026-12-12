@@ -24912,6 +24912,27 @@ func testSiteSettingsLegacyDecode() {
     } else {
         check("站点设置：编解码往返", false)
     }
+    // v0.9.19 ①-3：广告拦截豁免（Optional，旧存档缺键 = 不豁免）。
+    if let decoded = try? JSONDecoder().decode(SiteSettings.self, from: legacy) {
+        check("站点设置：旧存档无豁免", decoded.adBlockExempt == nil)
+    } else {
+        check("站点设置：旧存档无豁免", false)
+    }
+    if let decoded = try? JSONDecoder().decode(
+        SiteSettings.self,
+        from: Data(#"{"zoom":1,"adBlockExempt":true}"#.utf8)) {
+        check("站点设置：豁免键解码", decoded.adBlockExempt == true)
+    } else {
+        check("站点设置：豁免键解码", false)
+    }
+    var exemptRound = SiteSettings(zoom: 1)
+    exemptRound.adBlockExempt = true
+    if let data = try? JSONEncoder().encode(exemptRound),
+       let back = try? JSONDecoder().decode(SiteSettings.self, from: data) {
+        check("站点设置：豁免编解码往返", back.adBlockExempt == true)
+    } else {
+        check("站点设置：豁免编解码往返", false)
+    }
 }
 testSiteSettingsLegacyDecode()
 

@@ -353,18 +353,44 @@ final class PluginBackgroundRuntime: NSObject {
 
     // MARK: - tabs API 宿主侧（页面/背景 handler 共用，防两处漂移）
 
+    /// 进程内稳定的窗口 id（Chrome 的 windowId 只是不透明整数）。
+    static func windowID(for tm: TabManager) -> Int {
+        ObjectIdentifier(tm).hashValue & 0x7fff_ffff
+    }
+
+    static func snapshotModel(_ t: Tab, index: Int, active: Bool,
+                              windowId: Int) -> WebExtTabsQueryCore.Snapshot {
+        WebExtTabsQueryCore.Snapshot(
+            id: t.id.uuidString, index: index, windowId: windowId,
+            url: t.browser.webView.url?.absoluteString ?? t.urlString,
+            title: t.browser.pageTitle, active: active,
+            pinned: t.isPinned, incognito: t.isIncognito,
+            status: t.isLoading ? "loading" : "complete")
+    }
+
+    static func snapshotDict(_ snapshot: WebExtTabsQueryCore.Snapshot) -> [String: Any] {
+        ["id": snapshot.id, "index": snapshot.index, "windowId": snapshot.windowId,
+         "url": snapshot.url, "title": snapshot.title, "active": snapshot.active,
+         "pinned": snapshot.pinned, "incognito": snapshot.incognito,
+         "status": snapshot.status]
+    }
+
     static func tabSnapshot(_ t: Tab, index: Int, active: Bool) -> [String: Any] {
-        ["id": t.id.uuidString, "index": index,
-         "url": t.browser.webView.url?.absoluteString ?? t.urlString,
-         "title": t.browser.pageTitle,
-         "active": active, "incognito": t.isIncognito, "pinned": t.isPinned]
+        let windowId = TabSessionCoordinator.shared.activeTabManager.map { windowID(for: $0) } ?? 0
+        return snapshotDict(snapshotModel(t, index: index, active: active, windowId: windowId))
+    }
+
+    static func tabsSnapshotModels(_ tm: TabManager?) -> [WebExtTabsQueryCore.Snapshot] {
+        guard let tm else { return [] }
+        let windowId = windowID(for: tm)
+        return tm.tabs.enumerated().map { index, t in
+            snapshotModel(t, index: index, active: index == tm.selectedIndex,
+                          windowId: windowId)
+        }
     }
 
     static func tabsSnapshot(_ tm: TabManager?) -> [[String: Any]] {
-        guard let tm else { return [] }
-        return tm.tabs.enumerated().map { index, t in
-            tabSnapshot(t, index: index, active: index == tm.selectedIndex)
-        }
+        tabsSnapshotModels(tm).map(snapshotDict)
     }
 
     static func findTab(_ tm: TabManager?, _ tabIDString: String?) -> (tab: Tab, index: Int)? {
@@ -1075,7 +1101,17 @@ final class PluginBackgroundRuntime: NSObject {
             reply(["rules": payload], nil)
         case ("tabs", "query"):
             // background/popup 无窗口上下文——查活动窗口的标签快照（与桥同源）。
-            reply(PluginBackgroundRuntime.tabsSnapshot(TabSessionCoordinator.shared.activeTabManager), nil)
+            // v0.9.19 ①-4：queryInfo 过滤（active/currentWindow/url/title/status…）。
+            let manager = TabSessionCoordinator.shared.activeTabManager
+            var query = WebExtTabsQueryCore.parse(args.first as? [String: Any])
+            if let manager {
+                let windowId = PluginBackgroundRuntime.windowID(for: manager)
+                query.currentWindowId = windowId
+                query.lastFocusedWindowId = windowId
+            }
+            let snapshots = WebExtTabsQueryCore.filter(
+                PluginBackgroundRuntime.tabsSnapshotModels(manager), query)
+            reply(snapshots.map(PluginBackgroundRuntime.snapshotDict), nil)
         case ("tabs", "create"):
             if let props = args.first as? [String: Any],
                let url = props["url"] as? String, !url.isEmpty {

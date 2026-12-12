@@ -11,16 +11,26 @@
     if (window.__desireExt) return;
     var seq = 0, pending = {};
     var listeners = {};
+    // Chrome MV2 回调风格：尾随函数被弹出；成功 callback(result)，失败
+    // callback(undefined) 并在调用期间暴露 runtime.lastError（v0.9.19 ①-4）。
+    var lastError = null;
+    function setLastError(message) {
+        lastError = message ? { message: String(message) } : null;
+    }
     // 消息传递的回包路由：宿主不用 rpc 的自增 id 回包（它走自己的
     // replyId），这里按路由 id 找回同一个 pending 条目，让原 Promise 落定。
     var routingPending = {};
 
     function rpc(ns, fn, args) {
-        return new Promise(function(resolve, reject) {
+        var callArgs = Array.prototype.slice.call(args || []);
+        var callback = null;
+        if (callArgs.length && typeof callArgs[callArgs.length - 1] === "function") {
+            callback = callArgs.pop();
+        }
+        var promise = new Promise(function(resolve, reject) {
             var id = ++seq;
             var entry = { resolve: resolve, reject: reject, id: id };
             pending[id] = entry;
-            var callArgs = args || [];
             // 消息传递类调用生成路由 id 一起上送（宿主原样回传 → _resolveReply）。
             var routed = (ns === "runtime" && (fn === "sendMessageToBackground" ||
                                                fn === "sendMessageToTab"));
@@ -37,6 +47,18 @@
                 ext: window.__desireExtID || null
             });
         });
+        if (!callback) return promise;
+        promise.then(function(result) {
+            setLastError(null);
+            try { callback(result); } catch (e) {}
+            finally { setLastError(null); }
+        }, function(error) {
+            setLastError(error && error.message ? error.message : error);
+            try { callback(undefined); } catch (e) {}
+            finally { setLastError(null); }
+        });
+        // Chrome：传了回调就不返回 Promise。
+        return undefined;
     }
 
     window.__desireExt = {
@@ -93,12 +115,25 @@
 
     var storage = {
         local: {
-            get: function(keys) { return rpc("storage", "get", [keys === undefined ? null : keys]); },
-            set: function(items) { return rpc("storage", "set", [items || {}]); },
-            remove: function(keys) {
-                return rpc("storage", "remove", [Array.isArray(keys) ? keys : (keys == null ? [] : [keys])]);
+            get: function(keys) {
+                var rest = Array.prototype.slice.call(arguments);
+                if (!rest.length || typeof rest[0] === "function") rest.unshift(null);
+                return rpc("storage", "get", rest);
             },
-            clear: function() { return rpc("storage", "clear", []); }
+            set: function(items) {
+                var rest = Array.prototype.slice.call(arguments);
+                if (!rest.length || typeof rest[0] === "function") rest.unshift({});
+                return rpc("storage", "set", rest);
+            },
+            remove: function(keys) {
+                var rest = Array.prototype.slice.call(arguments);
+                if (!rest.length || typeof rest[0] === "function") rest.unshift([]);
+                else rest[0] = Array.isArray(rest[0]) ? rest[0] : (rest[0] == null ? [] : [rest[0]]);
+                return rpc("storage", "remove", rest);
+            },
+            clear: function() {
+                return rpc("storage", "clear", Array.prototype.slice.call(arguments));
+            }
         },
         // onChanged(changes, areaName)——宿主在本插件 background 页派发。
         onChanged: eventAPI("storage.onChanged"),
@@ -108,12 +143,35 @@
     };
     storage.sync = storage.local;
     var tabs = {
-        query: function() { return rpc("tabs", "query", []); },
-        create: function(props) { return rpc("tabs", "create", [props || {}]); },
-        remove: function(ids) { return rpc("tabs", "remove", [ids]); },
-        get: function(tabId) { return rpc("tabs", "get", [String(tabId)]); },
-        update: function(tabId, props) { return rpc("tabs", "update", [String(tabId), props || {}]); },
-        reload: function(tabId) { return rpc("tabs", "reload", [tabId === undefined ? null : String(tabId)]); },
+        // queryInfo 可选：query(cb) / query({active:true}, cb) 都要认。
+        query: function() {
+            var rest = Array.prototype.slice.call(arguments);
+            if (!rest.length || typeof rest[0] === "function") rest.unshift({});
+            return rpc("tabs", "query", rest);
+        },
+        create: function(props) {
+            var rest = Array.prototype.slice.call(arguments);
+            if (!rest.length || typeof rest[0] === "function") rest.unshift({});
+            return rpc("tabs", "create", rest);
+        },
+        remove: function(ids) { return rpc("tabs", "remove", Array.prototype.slice.call(arguments)); },
+        get: function(tabId) {
+            var rest = Array.prototype.slice.call(arguments);
+            if (rest.length) rest[0] = String(rest[0]);
+            return rpc("tabs", "get", rest);
+        },
+        update: function(tabId, props) {
+            var rest = Array.prototype.slice.call(arguments);
+            if (typeof rest[0] !== "function") rest[0] = String(rest[0]);
+            if (!rest.length || typeof rest[1] === "function") rest.splice(1, 0, {});
+            return rpc("tabs", "update", rest);
+        },
+        reload: function(tabId) {
+            var rest = Array.prototype.slice.call(arguments);
+            if (!rest.length || typeof rest[0] === "function") rest.unshift(null);
+            else rest[0] = String(rest[0]);
+            return rpc("tabs", "reload", rest);
+        },
         onCreated: eventAPI("tabs.onCreated"),
         onRemoved: eventAPI("tabs.onRemoved"),
         onActivated: eventAPI("tabs.onActivated"),
@@ -344,6 +402,9 @@
             }
         }
     };
+    Object.defineProperty(runtime, "lastError", {
+        get: function() { return lastError; }
+    });
     var contextMenus = {
         create: function(props) { return rpc("contextMenus", "create", [props || {}]); },
         remove: function(menuId) { return rpc("contextMenus", "remove", [menuId]); },

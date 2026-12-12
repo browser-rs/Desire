@@ -24936,6 +24936,80 @@ func testSiteSettingsLegacyDecode() {
 }
 testSiteSettingsLegacyDecode()
 
+func testWebExtTabsQueryCore() {
+    let tabs = [
+        WebExtTabsQueryCore.Snapshot(id: "a", index: 0, windowId: 7,
+                                     url: "https://example.com/a", title: "Alpha",
+                                     active: true, pinned: false, incognito: false,
+                                     status: "complete"),
+        WebExtTabsQueryCore.Snapshot(id: "b", index: 1, windowId: 7,
+                                     url: "https://news.example.org/b", title: "Beta",
+                                     active: false, pinned: true, incognito: false,
+                                     status: "loading"),
+        WebExtTabsQueryCore.Snapshot(id: "c", index: 2, windowId: 9,
+                                     url: "http://other.test/c", title: "Gamma",
+                                     active: true, pinned: false, incognito: true,
+                                     status: "complete"),
+    ]
+    var query = WebExtTabsQueryCore.Query()
+    query.currentWindowId = 7
+    query.lastFocusedWindowId = 7
+    query.active = true
+    query.currentWindow = true
+    check("扩展 tabs：active+currentWindow 只回活动标签",
+          WebExtTabsQueryCore.filter(tabs, query).map(\.id) == ["a"])
+
+    query = WebExtTabsQueryCore.Query()
+    query.url = ["*://example.com/*"]
+    check("扩展 tabs：URL match pattern",
+          WebExtTabsQueryCore.filter(tabs, query).map(\.id) == ["a"])
+    query.url = ["*://*.example.org/*"]
+    check("扩展 tabs：子域通配",
+          WebExtTabsQueryCore.filter(tabs, query).map(\.id) == ["b"])
+    query = WebExtTabsQueryCore.Query()
+    query.title = "bet"
+    check("扩展 tabs：标题大小写不敏感子串",
+          WebExtTabsQueryCore.filter(tabs, query).map(\.id) == ["b"])
+    query = WebExtTabsQueryCore.Query()
+    query.status = "complete"
+    check("扩展 tabs：status 过滤",
+          WebExtTabsQueryCore.filter(tabs, query).map(\.id) == ["a", "c"])
+    query = WebExtTabsQueryCore.Query()
+    query.windowId = 9
+    check("扩展 tabs：windowId 过滤",
+          WebExtTabsQueryCore.filter(tabs, query).map(\.id) == ["c"])
+    query = WebExtTabsQueryCore.Query()
+    query.pinned = true
+    check("扩展 tabs：pinned 过滤",
+          WebExtTabsQueryCore.filter(tabs, query).map(\.id) == ["b"])
+    query = WebExtTabsQueryCore.Query()
+    query.index = 2
+    check("扩展 tabs：index 过滤",
+          WebExtTabsQueryCore.filter(tabs, query).map(\.id) == ["c"])
+    check("扩展 tabs：空查询回全部",
+          WebExtTabsQueryCore.filter(tabs, WebExtTabsQueryCore.Query()).count == 3)
+
+    check("扩展 tabs：matchPattern 精确/通配/全站",
+          WebExtTabsQueryCore.matchPattern("https://example.com/a", "https://example.com/a")
+          && WebExtTabsQueryCore.matchPattern("https://example.com/*", "https://example.com/a")
+          && WebExtTabsQueryCore.matchPattern("<all_urls>", "http://x/y")
+          && !WebExtTabsQueryCore.matchPattern("https://example.com/*", "https://other.test/a"))
+
+    let parsed = WebExtTabsQueryCore.parse([
+        "active": true, "currentWindow": true, "pinned": false,
+        "windowId": 7, "index": "2", "status": "LOADING",
+        "title": "Al", "url": "https://example.com/*", "unknown": 1,
+    ])
+    check("扩展 tabs：queryInfo 宽松解析",
+          parsed.active == true && parsed.currentWindow == true && parsed.pinned == false
+          && parsed.windowId == 7 && parsed.index == 2 && parsed.status == "loading"
+          && parsed.title == "Al" && parsed.url == ["https://example.com/*"])
+    check("扩展 tabs：url 数组形态",
+          WebExtTabsQueryCore.parse(["url": ["*://a/*", "*://b/*"]]).url?.count == 2)
+}
+testWebExtTabsQueryCore()
+
+
 func testPasswordDigestCore() {
     let a = PasswordDigestCore.digest(domain: "Example.com", username: "ada",
                                       password: "pw1", pepper: "pep")

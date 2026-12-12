@@ -44,6 +44,7 @@ def make_package(folder):
         "manifest_version": 3,
         "name": "Command Fixture",
         "version": "1.0",
+        "permissions": ["tabs"],
         "background": {"service_worker": "bg.js"},
         "commands": {
             "toggle": {
@@ -54,7 +55,45 @@ def make_package(folder):
         },
     }
     bg = ("chrome.commands.onCommand.addListener(function(name){"
-          "globalThis.__cmdLog = (globalThis.__cmdLog || '') + name; });")
+          "globalThis.__cmdLog = (globalThis.__cmdLog || '') + name; });\n"
+          "globalThis.__tabsProbe = function(mode) {\n"
+          "  if (mode === 'callback') {\n"
+          "    globalThis.__tabsQueryResult = null;\n"
+          "    var returned = chrome.tabs.query({active:true,currentWindow:true}, function(tabs){\n"
+          "      globalThis.__tabsQueryResult = {called:1,count:(tabs||[]).length,"
+          "lastError:!!chrome.runtime.lastError};\n"
+          "    });\n"
+          "    globalThis.__tabsCallbackReturnedUndefined = (returned === undefined);\n"
+          "    return 'ok';\n"
+          "  }\n"
+          "  if (mode === 'promise') {\n"
+          "    globalThis.__tabsPromiseCount = null;\n"
+          "    chrome.tabs.query({active:true,currentWindow:true}).then(function(tabs){\n"
+          "      globalThis.__tabsPromiseCount = (tabs||[]).length; });\n"
+          "    return 'ok';\n"
+          "  }\n"
+          "  if (mode === 'all') {\n"
+          "    globalThis.__tabsAll = null;\n"
+          "    chrome.tabs.query({}, function(tabs){\n"
+          "      globalThis.__tabsAll = (tabs||[]).map(function(t){"
+          "return {windowId:t.windowId,status:t.status}; }); });\n"
+          "    return 'ok';\n"
+          "  }\n"
+          "  if (mode === 'error') {\n"
+          "    globalThis.__tabsError = null;\n"
+          "    chrome.tabs.get(999999999, function(tab){\n"
+          "      globalThis.__tabsError = chrome.runtime.lastError"
+          " ? chrome.runtime.lastError.message : 'none'; });\n"
+          "    return 'ok';\n"
+          "  }\n"
+          "  if (mode === 'nomatch') {\n"
+          "    globalThis.__tabsNoMatch = null;\n"
+          "    chrome.tabs.query({url:['https://no-such-host.invalid/*']}, function(tabs){\n"
+          "      globalThis.__tabsNoMatch = (tabs||[]).length; });\n"
+          "    return 'ok';\n"
+          "  }\n"
+          "  return 'unknown';\n"
+          "};")
     out = folder / "commands-fixture.msex"
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("manifest.json", json.dumps(manifest))
@@ -93,6 +132,52 @@ def main() -> int:
         # 先 bg-eval 一次，确保 background 宿主已启动
         call("POST", "/plugins/bg-eval", {"id": plugin_id,
                                           "js": "String(globalThis.__cmdLog || '')"})
+
+        # ---- tabs.query 过滤与回调风格（v0.9.19 ①-4）----
+        def bg(js):
+            return call("POST", "/plugins/bg-eval",
+                        {"id": plugin_id, "js": js}).get("result")
+
+        def bg_json(js):
+            raw = bg(js)
+            try:
+                return json.loads(raw) if raw else None
+            except Exception:
+                return None
+
+        def probe(mode):
+            bg(f"globalThis.__tabsProbe('{mode}')")
+            time.sleep(0.45)
+
+        probe("callback")
+        result = bg_json("JSON.stringify(globalThis.__tabsQueryResult || null)")
+        ok("回调风格：callback 被调用且只回活动标签",
+           result == {"called": 1, "count": 1, "lastError": False}, str(result))
+        ok("回调风格：传回调时返回 undefined",
+           bg("String(globalThis.__tabsCallbackReturnedUndefined)") == "true")
+
+        probe("promise")
+        ok("Promise 风格仍可用",
+           bg("String(globalThis.__tabsPromiseCount)") == "1",
+           bg("String(globalThis.__tabsPromiseCount)"))
+
+        probe("all")
+        all_tabs = bg_json("JSON.stringify(globalThis.__tabsAll || null)")
+        ok("query({}) 带 windowId/status",
+           isinstance(all_tabs, list) and len(all_tabs) >= 1
+           and all(isinstance(t.get("windowId"), int) for t in all_tabs)
+           and all(t.get("status") in ("loading", "complete") for t in all_tabs),
+           str(all_tabs))
+
+        probe("error")
+        ok("failed 调用设置 runtime.lastError",
+           "no such tab" in (bg("String(globalThis.__tabsError || '')") or ""),
+           bg("String(globalThis.__tabsError || '')"))
+
+        probe("nomatch")
+        ok("URL 过滤无匹配回空",
+           bg("String(globalThis.__tabsNoMatch)") == "0",
+           bg("String(globalThis.__tabsNoMatch)"))
         dispatched = call("POST", "/plugins/command",
                           {"id": plugin_id, "command": "toggle"})
         ok("派发命令", dispatched.get("ok") is True, str(dispatched))

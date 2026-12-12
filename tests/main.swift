@@ -12483,6 +12483,31 @@ func testToolboxBatch2Cores() {
     check("MD 预览：文档骨架与表格",
           preview.contains("<!DOCTYPE html>") && preview.contains("<table>")
           && preview.contains("<td>1</td>"))
+    // v0.9.20 H2：嵌套列表（按缩进）与段落合并（惰性续行）。
+    let nestedList = MarkdownHTMLCore.html("- 顶层\n  - 子项\n  - 子项二\n- 第二项")
+    check("MD：嵌套列表",
+          nestedList.contains("<ul><li>顶层<ul><li>子项</li><li>子项二</li></ul></li><li>第二项</li></ul>"),
+          nestedList)
+    let orderedNested = MarkdownHTMLCore.html("1. 一\n2. 二\n   1. 二点一")
+    check("MD：有序列表嵌套",
+          orderedNested.contains("<ol><li>一</li><li>二<ol><li>二点一</li></ol></li></ol>"),
+          orderedNested)
+    let paragraphs = MarkdownHTMLCore.html("第一行\n第二行\n\n另一段")
+    check("MD：相邻行合并成段",
+          paragraphs.contains("<p>第一行 第二行</p>") && paragraphs.contains("<p>另一段</p>"),
+          paragraphs)
+    let afterList = MarkdownHTMLCore.html("- 项\n正文")
+    check("MD：列表后正文成段", afterList.contains("</ul>") && afterList.contains("<p>正文</p>"), afterList)
+    let kindSwitch = MarkdownHTMLCore.html("- a\n1. b")
+    check("MD：同层换类型分开列表",
+          kindSwitch.contains("<ul><li>a</li></ul>") && kindSwitch.contains("<ol><li>b</li></ol>"),
+          kindSwitch)
+    // v0.9.20 H1：导出时 Markdown 源走真渲染器的判定。
+    check("MD：导出识别 Markdown",
+          DocumentText.looksLikeMarkdown("**粗** 与 [x](y)")
+          && DocumentText.looksLikeMarkdown("- 项")
+          && DocumentText.looksLikeMarkdown("# 标题"))
+    check("MD：导出识别纯文本", !DocumentText.looksLikeMarkdown("第一行\n第二行\n普通日志"))
     // Markdown 工作台保存：.bak 保留旧内容、原子写 UTF-8。
     let mdDir = FileManager.default.temporaryDirectory
         .appendingPathComponent("md-io-\(UUID().uuidString)")

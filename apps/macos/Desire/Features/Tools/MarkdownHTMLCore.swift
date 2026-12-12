@@ -11,7 +11,8 @@ nonisolated enum MarkdownHTMLCore {
         var codeBuffer: [String] = []
         var usedAnchors = Set<String>()
         while index < lines.count {
-            let line = lines[index].trimmingCharacters(in: .whitespaces)
+            let rawLine = lines[index]
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
             if line.hasPrefix("```") || line.hasPrefix("~~~") {
                 if inCode {
                     out.append("<pre><code>" + escape(codeBuffer.joined(separator: "\n")) + "</code></pre>")
@@ -49,31 +50,19 @@ nonisolated enum MarkdownHTMLCore {
                 out.append("<blockquote><p>" + quoted.joined(separator: "<br>") + "</p></blockquote>")
                 continue
             }
-            else if line.hasPrefix("- ") || line.hasPrefix("* ") || line.hasPrefix("+ ") {
-                var items: [String] = []
-                while index < lines.count {
-                    let candidate = lines[index].trimmingCharacters(in: .whitespaces)
-                    guard candidate.hasPrefix("- ") || candidate.hasPrefix("* ")
-                            || candidate.hasPrefix("+ ") else { break }
-                    items.append("<li>" + inline(String(candidate.dropFirst(2))) + "</li>")
+            else if listItem(rawLine) != nil {
+                // v0.9.20 H2：按缩进建嵌套列表（此前先 trim 再判前缀，层级全丢）。
+                var items: [(ordered: Bool, level: Int, content: String)] = []
+                while index < lines.count, let item = listItem(lines[index]) {
+                    items.append(item)
                     index += 1
                 }
-                out.append("<ul>" + items.joined() + "</ul>")
-                continue
-            }
-            else if let digits = firstDigits(line), digits > 0,
-                    line.dropFirst(String(digits).count).hasPrefix(". ") {
-                var ordered: [String] = []
-                while index < lines.count,
-                      let value = firstDigits(lines[index].trimmingCharacters(in: .whitespaces)),
-                      value >= digits,
-                      lines[index].trimmingCharacters(in: .whitespaces)
-                        .dropFirst(String(value).count).hasPrefix(". ") {
-                    let trimmed = lines[index].trimmingCharacters(in: .whitespaces)
-                    ordered.append("<li>" + inline(String(trimmed.dropFirst(String(value).count + 2))) + "</li>")
-                    index += 1
+                var cursor = 0
+                var html = ""
+                while cursor < items.count {
+                    html += renderListItems(items, &cursor, items[cursor].level)
                 }
-                out.append("<ol>" + ordered.joined() + "</ol>")
+                out.append(html)
                 continue
             }
             else if line.hasPrefix("|") {
@@ -104,11 +93,73 @@ nonisolated enum MarkdownHTMLCore {
                 out.append("")
             }
             else {
-                out.append("<p>" + inline(line) + "</p>")
+                // v0.9.20 H2：相邻文本行合并成一段（Markdown 的惰性续行）——
+                // 此前一行一个 <p>，把折行的正文拆成一堆段落。列表/标题/表格/
+                // 引用/代码围栏/分隔线都会打断段落。
+                var parts = [line]
+                var next = index + 1
+                while next < lines.count {
+                    let candidate = lines[next].trimmingCharacters(in: .whitespaces)
+                    if candidate.isEmpty { break }
+                    if candidate.hasPrefix("```") || candidate.hasPrefix("~~~") { break }
+                    if candidate == "---" || candidate == "***" || candidate == "___" { break }
+                    if candidate.hasPrefix(">") || candidate.hasPrefix("|") { break }
+                    if MarkdownOutlineCore.parseATX(candidate) != nil { break }
+                    if listItem(lines[next]) != nil { break }
+                    parts.append(candidate)
+                    next += 1
+                }
+                out.append("<p>" + inline(parts.joined(separator: " ")) + "</p>")
+                index = next
+                continue
             }
             index += 1
         }
         return out.joined(separator: "\n")
+    }
+
+    /// 列表项：`- / * / + ` 或 `N. `；level = 前导空白 / 2（Tab 记 2）。
+    private static func listItem(_ raw: String) -> (ordered: Bool, level: Int, content: String)? {
+        var indent = 0
+        for ch in raw {
+            if ch == " " { indent += 1 }
+            else if ch == "\t" { indent += 2 }
+            else { break }
+        }
+        let trimmed = raw.trimmingCharacters(in: .whitespaces)
+        if trimmed.hasPrefix("- ") || trimmed.hasPrefix("* ") || trimmed.hasPrefix("+ ") {
+            return (false, indent / 2, String(trimmed.dropFirst(2)))
+        }
+        if let digits = firstDigits(trimmed), digits > 0,
+           trimmed.dropFirst(String(digits).count).hasPrefix(". ") {
+            return (true, indent / 2, String(trimmed.dropFirst(String(digits).count + 2)))
+        }
+        return nil
+    }
+
+    /// 递归渲染一个列表块（v0.9.20 H2）：同层同类型连续项进同一列表，更深层进
+    /// 上一项的 `<li>` 内；同层换类型（ul ↔ ol）结束当前列表，由外层再开一个。
+    private static func renderListItems(_ items: [(ordered: Bool, level: Int, content: String)],
+                                        _ index: inout Int,
+                                        _ level: Int) -> String {
+        let ordered = items[index].ordered
+        var html = ordered ? "<ol>" : "<ul>"
+        while index < items.count, items[index].level >= level {
+            let item = items[index]
+            if item.level == level, item.ordered != ordered { break }
+            if item.level > level {
+                html += renderListItems(items, &index, item.level)
+                continue
+            }
+            html += "<li>" + inline(item.content)
+            index += 1
+            if index < items.count, items[index].level > level {
+                html += renderListItems(items, &index, items[index].level)
+            }
+            html += "</li>"
+        }
+        html += ordered ? "</ol>" : "</ul>"
+        return html
     }
 
     private static func firstDigits(_ line: String) -> Int? {

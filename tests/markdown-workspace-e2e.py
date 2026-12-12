@@ -106,6 +106,26 @@ def main() -> int:
         ok("docx 回读标题", "发布说明" in doc, doc[:240])
         ok("docx 回读表格内容", "稳定性" in doc and "很高" in doc, doc[:300])
 
+        # v0.9.20 H1：没有表格的 Markdown 也走真渲染器——`**粗体**`、链接与列表
+        # 不能原样留在 Word 里（此前只有含表格的文档走渲染器，其余按行拼 <p>）。
+        rich = folder / "richtext.md"
+        rich.write_text("# 富文本\n\n这是**粗体**与[链接](https://example.com)，还有：\n\n"
+                        "- 条目甲\n- 条目乙\n", encoding="utf-8")
+        rel_rich = str(rich.relative_to(workspace))
+        rel_rich_docx = str((folder / "richtext.docx").relative_to(workspace))
+        converted2 = call("POST", "/diag/tool-chain", {"steps": [{
+            "tool": "convertDocument",
+            "args": {"src": rel_rich, "format": "docx", "path": rel_rich_docx},
+        }]})
+        ok("H1 无表格 Markdown 也能转换", converted2.get("ok") is True, str(converted2)[:200])
+        read2 = call("POST", "/diag/tool-chain", {"steps": [{
+            "tool": "readDocument", "args": {"path": rel_rich_docx},
+        }]})
+        doc2 = read2.get("text") or ""
+        ok("H1 Word 里没有 Markdown 标记残留",
+           "粗体" in doc2 and "条目甲" in doc2 and "**" not in doc2 and "](" not in doc2,
+           doc2[:300])
+
         # 大纲/TOC（v0.9.7 件 ⑦-1）：围栏内 # 跳过、同名锚点去重、行内标记去掉。
         outline_source = ("# 标题\n\n## Duplicate\n```\n# fence\n```\n"
                           "## Duplicate\n### **粗体** [链接](https://x)\n")

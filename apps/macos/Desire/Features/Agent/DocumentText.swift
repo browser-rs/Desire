@@ -48,32 +48,41 @@ enum DocumentText {
         case "html": fmt = "html"
         default: return false
         }
-        // 中间产物：md 内容先包成极简 HTML（textutil 对 html 的标题/列表保真
-        // 优于纯文本换行），纯文本直接喂。
+        // 中间产物：md 内容先包成 HTML（textutil 对 html 的标题/列表保真优于
+        // 纯文本换行），纯文本直接喂。
         let tmp = FileManager.default.temporaryDirectory
             .appendingPathComponent("doc-export-\(UUID().uuidString).html")
         var html: String
         if content.contains("<h") || content.contains("<p>") || content.contains("<ul") {
             html = content   // 已是 html
-        } else if content.contains("\n|") || content.hasPrefix("|") {
-            // Markdown 表格（v0.9.3 件 7-3）：行级转换会把表格摊平成段落，
-            // 表格源改走 MarkdownHTMLCore（保留 table 结构，textutil 再转 docx）。
+        } else if looksLikeMarkdown(content) {
+            // v0.9.20 H1：Markdown 源**一律**走真渲染器——此前只有含表格的文档
+            // 才走，其余按行拼 `<p>`，`**粗体**`、`[文字](链接)`、行内代码原样
+            // 留在 Word 里。
             html = MarkdownPreviewHTML.document(markdown: content)
         } else {
             let escaped = content
                 .replacingOccurrences(of: "&", with: "&amp;")
                 .replacingOccurrences(of: "<", with: "&lt;")
-            // 行级转换：# 标题 → h1-h3；- 条目 → li；其余 → p（简单可靠）
+            // 纯文本行级转换：# 标题 → h1-h3；连续 `- ` 条目并进同一个 <ul>
+            //（此前每条目各包一对 <ul>）；其余 → p。
             var body = ""
+            var inList = false
             for line in escaped.split(separator: "\n", omittingEmptySubsequences: false) {
                 let l = String(line)
+                if l.hasPrefix("- ") {
+                    if !inList { body += "<ul>"; inList = true }
+                    body += "<li>\(l.dropFirst(2))</li>"
+                    continue
+                }
+                if inList { body += "</ul>"; inList = false }
                 if l.hasPrefix("### ") { body += "<h3>\(l.dropFirst(4))</h3>" }
                 else if l.hasPrefix("## ") { body += "<h2>\(l.dropFirst(3))</h2>" }
                 else if l.hasPrefix("# ") { body += "<h1>\(l.dropFirst(2))</h1>" }
-                else if l.hasPrefix("- ") { body += "<ul><li>\(l.dropFirst(2))</li></ul>" }
                 else if l.trimmingCharacters(in: .whitespaces).isEmpty { body += "<br>" }
                 else { body += "<p>\(l)</p>" }
             }
+            if inList { body += "</ul>" }
             html = "<!doctype html><html><head><meta charset=\"utf-8\"><style>body{font-family:-apple-system;}</style></head><body>\(body)</body></html>"
         }
         try? html.write(to: tmp, atomically: true, encoding: .utf8)
@@ -86,6 +95,20 @@ enum DocumentText {
               result.status == 0,
               FileManager.default.fileExists(atPath: url.path) else { return false }
         return true
+    }
+
+    /// 内容看起来像 Markdown（标题/列表/引用/表格/代码围栏/粗体/链接）。
+    /// 纯文本（硬折行的日志、散文）不走渲染器，保留逐行 <p> 的旧行为。
+    static func looksLikeMarkdown(_ text: String) -> Bool {
+        if text.contains("```") || text.contains("~~~") { return true }
+        if text.contains("**") || text.contains("](") { return true }
+        for line in text.components(separatedBy: "\n") {
+            let t = line.trimmingCharacters(in: .whitespaces)
+            if t.hasPrefix("# ") || t.hasPrefix("## ") || t.hasPrefix("### ") { return true }
+            if t.hasPrefix("- ") || t.hasPrefix("* ") || t.hasPrefix("+ ") { return true }
+            if t.hasPrefix("|") || t.hasPrefix(">") { return true }
+        }
+        return false
     }
 
     /// textutil 会把空段落摊平成连续空行——压到最多一个（省 token、保段落结构）。

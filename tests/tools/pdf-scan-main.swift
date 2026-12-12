@@ -13,6 +13,11 @@ text.draw(at: NSPoint(x: 70, y: 220), withAttributes: [
     .font: NSFont.systemFont(ofSize: 54, weight: .semibold),
     .foregroundColor: NSColor.black,
 ])
+("中文识别标记 2026" as NSString).draw(
+    at: NSPoint(x: 70, y: 280), withAttributes: [
+        .font: NSFont.systemFont(ofSize: 40, weight: .semibold),
+        .foregroundColor: NSColor.black,
+    ])
 ("scanned page without a text layer" as NSString).draw(
     at: NSPoint(x: 70, y: 160), withAttributes: [
         .font: NSFont.systemFont(ofSize: 28),

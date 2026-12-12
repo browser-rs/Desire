@@ -84,6 +84,8 @@ def main() -> int:
         after = subprocess.run([str(text_tool), str(output)],
                                capture_output=True, text=True, timeout=60)
         ok("输出可提取文本", "SEARCHABLE" in after.stdout, after.stdout)
+        # v0.9.19 F15：两条 PDF OCR 路径此前不设识别语言（Vision 默认英文）。
+        ok("中文扫描件识别出中文", "中文识别标记" in after.stdout, after.stdout[:600])
         again = call("POST", "/pdf/ocr-searchable",
                      {"path": str(scan), "output": str(output)})
         ok("不覆盖已有输出", again.get("ok") is not True, again)

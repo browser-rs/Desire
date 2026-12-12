@@ -7,6 +7,10 @@ import Foundation
 /// 出来的位图坐标”（同样是左下原点），再由 writer 用不可见文本模式画上去。
 /// 不负责渲染/写文件，便于 harness 覆盖坐标与拒绝条件。
 nonisolated enum PDFOCRCore {
+    /// 识别语言（v0.9.19 F15）：两条 PDF OCR 路径此前不设，Vision 默认按英文，
+    /// 中文扫描件出不了可用文本。图片 OCR 一直用这三门。
+    static let recognitionLanguages = ["zh-Hans", "zh-Hant", "en-US"]
+
     struct OCRLine: Equatable, Sendable {
         var text: String
         var confidence: Double

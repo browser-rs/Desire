@@ -122,6 +122,7 @@ nonisolated enum SearchablePDFWriter {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
+        request.recognitionLanguages = PDFOCRCore.recognitionLanguages
         let handler = VNImageRequestHandler(cgImage: image, options: [:])
         do {
             try handler.perform([request])

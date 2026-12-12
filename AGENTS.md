@@ -841,6 +841,44 @@ Features/Bookmarks/
   `bash tests/run.sh`（6569 项 + 进程契约）；发版记录见
   `docs/ROADMAP-0.9.18-PLAN.md`。
 
+## v0.9.19 增补（2026-12-12）
+
+- **挂起标签恢复的终局**：**活视图绝不回灌 `interactionState`**——对仍活着的 webview 回灌，
+  WebKit 会在恢复导航进行中把内容进程发来的 `DidSameDocumentNavigationForFrameViaJS` 判为
+  无效消息并主动终止它（spike 30 轮被杀 10 次；调用链 `restoreFromSessionState →
+  goToBackForwardItem → invalid message`）。`TabRestorePolicy`：活视图 `go(to:)` 回退项
+  → 失败 URL 重载；`.interactionState` 只给"从未创建过 webview"的标签（与启动恢复同类）。
+  渲染路径（Toolbar/安全弹层/桥的标签列表）一律读 `BrowserState.existingWebView`，碰
+  `webView` 会懒建。遗留：恢复后前进列表留一张空白页（v0.9.20 ①-1）。
+- **同一片段音频渲染必须合并（同键 in-flight）**：试听与导出会同时请求同一段 CAF，两路
+  `AVAssetWriter` 写同一路径互相截断，导出报"timeline has no audio track"。现状
+  `AudioFXRenderService` 是 actor + `inFlight[String: Task<URL?, Never>]`；**刚写完的 CAF
+  立刻用 `AVURLAsset` 可能读到 0 轨道**——缓存命中前要轮询可读性（20×50ms），否则误判未命中
+  再写一次。
+- **新增设置字段一律 Optional + 手写 `decodeIfPresent`**：`AudioFXSettings`（EQ 频段/压缩器）、
+  `ImageProFilter.enabled` 这类后加键若靠合成 Decodable，属性默认值不参与解码——旧工程整份
+  解不开（v0.9.18 的 roto/矢量路径同款结论）。
+- **跨节点网页高亮的锚点**：`PageHighlightAnchorCore` 用 quote+prefix/suffix 定位；边界节点
+  start 用 `< base+length`、end 用 `<=`（起点写成 `<=` 会落到前一个节点末尾）。DOM 侧
+  `dom-tools.js` 的 highlight 段包 `data-desire-hl-id`，页内右键菜单走 `desireHlAction`
+  消息；E2E 必须等 didFinish 注入完成（约 1.2s）再加高亮。
+- **XLSX 结构写回只 patch sheet XML**：合并单元格/冻结窗格/列宽行高/超链接按**物理行号**
+  （`<row r>`）映射——按位置算会改到错误的行；Swift 里 `Result<_, String>` 不合法（String
+  不是 Error），用专用错误类型；原地写前生成 `.bak`、写后 `unzip -t`。
+- **DOCX 图片 textutil 两头都不带**（读和写）：显示/导出走"占位符替换 → `<img>` + 临时资源
+  目录"；替换既有图片只动 media/rels/Content-Types（与 v0.9.18 的 PPTX 结论同款）。
+- **DPP 解码两端一致**：`undo` 与 `run` 同规则字符串化（字符串/数组都接受）；JS 侧只对
+  **非字符串**做 `JSON.stringify`（对已是字符串的再编码会让 Swift 解出带引号的字符串、
+  整条动作丢失）。评估用例自设访问档、开新标签，别依赖别的套件留下的档位/选中页。
+- **模型可见的工具回执也跟着 UI 语言**：`String(localized:)` 在 zh-Hans 实例上回中文
+  （「已订阅…2 篇文章」），评估断言与假端点别只认英文（v0.9.19 的 E18 因此红了 2 条，
+  见记忆 `agent-eval-locale`）。本地化闸门按占位符骨架匹配插值键（v0.9.19 F5）。
+- **发版**：`release.sh` 只跑 harness / Rust / What's New；§4.2 的 190、agent-eval、发布包
+  冒烟、perf-probe 是**手动闸门**，v0.9.19 调度前漏跑（事后补：190 191/191、发布包冒烟
+  48/48、agent-eval 188/190），perf 未跑。另：规划稿的验收矩阵要对账 `tests/`——v0.9.19
+  规划的 E77/E78/E22 扩展/`model-pin` 没交付。v0.9.20 的 H0/H7 把这两条收口（回执脚本 +
+  验收欠账补齐）。
+
 ## 已知半成品 / 未支持完整的功能
 
 修功能前先查此清单，避免重复踩坑或误判"这是新 bug"：

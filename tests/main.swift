@@ -24879,6 +24879,11 @@ func testTabRestorePolicy() {
        TabRestorePolicy.decide(.init(hasLiveWebView: true, hasInteractionState: true,
                                      suspendedURL: page, backItemURL: page)),
        .backItem(page))
+    eq("恢复策略：活视图回退项仅 query 不同 → URL 重载（v0.9.20 ①-1）",
+       TabRestorePolicy.decide(.init(hasLiveWebView: true, hasInteractionState: true,
+                                     suspendedURL: page,
+                                     backItemURL: URL(string: "https://example.com/a?q=2")!)),
+       .reload(page))
     eq("恢复策略：活视图回退项不匹配 → URL 重载",
        TabRestorePolicy.decide(.init(hasLiveWebView: true, hasInteractionState: true,
                                      suspendedURL: page,

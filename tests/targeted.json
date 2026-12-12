@@ -1813,6 +1813,18 @@
         }
       ]
     },
+    "tab-restore-forward": {
+      "what": "挂起恢复落点（v0.9.20 ①-1）：query 变体与不同路径各 5 轮都回挂起页、前进不落空白页、崩溃不增长",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/tab-restore-forward-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
     "tab-close-pinned": {
       "what": "关闭其他/左侧/右侧保留固定标签",
       "checks": [
@@ -1875,8 +1887,7 @@
           "run": [
             "python3",
             "tests/model-pin-e2e.py"
-          ],
-          "instance": "self"
+          ]
         }
       ]
     },

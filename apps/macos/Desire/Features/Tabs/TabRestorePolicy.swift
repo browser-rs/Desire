@@ -48,9 +48,14 @@ nonisolated enum TabRestorePolicy {
             return .none
         }
         // 活视图：绝不回灌 interactionState（见类型注释）。
+        // **只认完全相等的回退项**（v0.9.20 ①-1 实测）：挂起时 `loadHTMLString("")`
+        // 不新增历史项（挂起前后 history.length 不变），backList.last 是**上一页**。
+        // 若上一页与挂起页只是 query/片段不同（old equivalent 放行），`go(to:)`
+        // 会把用户送回上一页——spike 里停在 ?n=B、恢复落到 ?n=A。等价判定保留给
+        // `goToBackItem` 的搜索（重定向后回退项地址被改写的场景）。
         if let back = input.backItemURL,
            let target = input.suspendedURL,
-           equivalent(back, target) {
+           back.absoluteString == target.absoluteString {
             return .backItem(back)
         }
         if let url = input.suspendedURL, !isBlank(url) { return .reload(url) }

@@ -510,16 +510,24 @@ struct SpreadsheetViewerView: View {
         .overlay(alignment: .bottom) { Divider() }
     }
 
+    nonisolated private static func escapeHTML(_ text: String) -> String {
+        text.replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+            .replacingOccurrences(of: "\"", with: "&quot;")
+    }
+
     /// 打印（v0.8.14 基础件 2）：表格 → HTML table → 隐藏 WKWebView →
     /// 系统打印面板（横向内容自动分页）。
     private func printTable() {
         guard let buffer else { return }
         var table = "<table><thead><tr>"
-        for cell in buffer.headers { table += "<th>\(cell)</th>" }
+        // 单元格是用户/文件内容：进 HTML 前必须转义（v0.9.19 F17）。
+        for cell in buffer.headers { table += "<th>\(Self.escapeHTML(cell))</th>" }
         table += "</tr></thead><tbody>"
         for row in buffer.rows.dropFirst() {
             table += "<tr>"
-            for cell in row { table += "<td>\(cell)</td>" }
+            for cell in row { table += "<td>\(Self.escapeHTML(cell))</td>" }
             table += "</tr>"
         }
         table += "</tbody></table>"

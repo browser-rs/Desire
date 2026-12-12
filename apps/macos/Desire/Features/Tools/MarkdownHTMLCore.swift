@@ -170,6 +170,12 @@ nonisolated enum MarkdownHTMLCore {
             of: "\\[([^\\]]+)\\]\\(([^)\\s]+)\\)",
             with: "<a href=\"$2\">$1</a>",
             options: .regularExpression)
+        // 拒绝脚本类 scheme（v0.9.19 F17）：下载来的 .md 可能带
+        // `javascript:` 链接，预览点一下就在页面上下文执行。
+        escaped = escaped.replacingOccurrences(
+            of: #"<a href="(?:javascript|data|vbscript):[^"]*">"#,
+            with: "<a href=\"#\">",
+            options: [.regularExpression, .caseInsensitive])
         return escaped
     }
 }

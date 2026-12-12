@@ -62,6 +62,15 @@ nonisolated enum PresentationImageReplacer {
         try fm.createDirectory(at: work, withIntermediateDirectories: true)
         try run("/usr/bin/unzip", ["-q", "-o", source.path, "-d", work.path])
         let existing = try relativeFiles(in: work)
+        // 共用 media 检测（v0.9.19 F17）：同一 media 被多个 slide 引用时不能原地覆盖。
+        var mediaSlides: [String: Set<String>] = [:]
+        for path in existing where path.hasPrefix("ppt/slides/_rels/") && path.hasSuffix(".rels") {
+            guard let relsXML = readText(work.appendingPathComponent(path)) else { continue }
+            for (_, media) in PPTXImageCore.imageRelationships(relsXML) {
+                mediaSlides[media, default: []].insert(path)
+            }
+        }
+        let sharedMedia = Set(mediaSlides.filter { $0.value.count > 1 }.keys)
 
         // 放映位置 → 部件号（v0.9.19 F10）：PowerPoint 重排幻灯片不改文件名。
         let index = max(1, slideIndex)
@@ -79,7 +88,8 @@ nonisolated enum PresentationImageReplacer {
         guard let plan = PPTXImageReplaceCore.plan(
             slideIndex: part, pictureIndex: pictureIndex,
             pictureName: pictureName, imageExtension: ext,
-            slideXML: slide, relsXML: rels, existingPaths: existing) else {
+            slideXML: slide, relsXML: rels, existingPaths: existing,
+            sharedMediaPaths: sharedMedia) else {
             throw ReplaceError.noSuchPicture
         }
 

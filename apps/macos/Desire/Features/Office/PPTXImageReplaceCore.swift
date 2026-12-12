@@ -22,9 +22,13 @@ nonisolated enum PPTXImageReplaceCore {
     }
 
     /// 选第 `pictureIndex` 个 `<p:pic>`（0-based）或按名称。
+    /// `sharedMediaPaths`：被多个 slide 引用的 media（v0.9.19 F17）——这些路径
+    /// 即使扩展名相同也**不覆盖**，改为新增 media 并只改本页 rel；否则换一页的
+    /// 图会改到所有共用页（PowerPoint 复制的同一张图只存一份）。
     static func plan(slideIndex: Int, pictureIndex: Int, pictureName: String?,
                      imageExtension: String, slideXML: String, relsXML: String,
-                     existingPaths: Set<String>) -> Plan? {
+                     existingPaths: Set<String>,
+                     sharedMediaPaths: Set<String> = []) -> Plan? {
         guard slideIndex >= 1 else { return nil }
         let images = PPTXImageCore.images(slideXML: slideXML, relsXML: relsXML)
         let picture: PPTXImageCore.SlideImage?
@@ -38,7 +42,7 @@ nonisolated enum PPTXImageReplaceCore {
         guard ext == "png" || ext == "jpeg" else { return nil }
         let oldExt = normalizedExtension(
             (picture.mediaPath as NSString).pathExtension)
-        let overwrite = oldExt == ext
+        let overwrite = oldExt == ext && !sharedMediaPaths.contains(picture.mediaPath)
         let media = overwrite
             ? picture.mediaPath
             : PPTXImageCore.nextMediaPath(existing: existingPaths, fileExtension: ext)

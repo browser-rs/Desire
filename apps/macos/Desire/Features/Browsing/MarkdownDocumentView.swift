@@ -28,6 +28,8 @@ struct MarkdownDocumentView: View {
     @State private var loaded = false
     @State private var loadError: String?
     @State private var mode: Mode = .split
+    /// 返回时拦截未保存修改（v0.9.19 F17）。
+    @State private var confirmDiscard = false
     @State private var previewHTML = ""
     @State private var flashNote: String?
     @State private var exporting = false
@@ -156,11 +158,17 @@ struct MarkdownDocumentView: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            Button { onBack() } label: {
+            Button {
+                if dirty { confirmDiscard = true } else { onBack() }
+            } label: {
                 Label(String(localized: "Back to Page"), systemImage: "chevron.left")
                     .font(.system(size: 11, weight: .medium))
             }
             .buttonStyle(.plain)
+            .alert(String(localized: "Discard unsaved changes?"), isPresented: $confirmDiscard) {
+                Button(String(localized: "Discard"), role: .destructive) { onBack() }
+                Button(String(localized: "Keep Editing"), role: .cancel) {}
+            }
             .foregroundStyle(appAccent)
             Text(fileName + (dirty ? " •" : ""))
                 .font(.system(size: 11))

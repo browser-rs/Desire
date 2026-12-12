@@ -74,7 +74,7 @@ def make_workbook(path):
 <row r="3"><c r="A3" t="s"><v>3</v></c><c r="B3"><v>20</v></c></row>
 </sheetData></worksheet>"""
     sheet2 = f"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet {ns}><sheetData><row r="1"><c r="A1"><f>SUM(Sheet1!B2:B3)</f><v>30</v></c></row></sheetData></worksheet>"""
+<worksheet {ns}><sheetData><row r="1"><c r="A1"><f>SUM(Sheet1!B2:B3)</f><v>30</v></c><c r="B1"><v>7</v></c></row><row r="2"><c r="A2"><v>1</v></c><c r="B2"><v>2</v></c></row></sheetData><extLst><ext uri="{{E2E-EXT}}"/></extLst></worksheet>"""
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml", content_types)
         z.writestr("_rels/.rels", rels)
@@ -118,6 +118,22 @@ def main() -> int:
             ok("sheet1 挂上 drawing",
                b"<drawing" in z.read("xl/worksheets/sheet1.xml"))
             ok("sheet2 字节保留", z.read("xl/worksheets/sheet2.xml") == sheet2_before)
+
+        # v0.9.19 F17：含 extLst 的工作表上，<drawing> 必须排在 <extLst> 之前。
+        second_out = folder / "report-chart-sheet2.xlsx"
+        second = call("POST", "/spreadsheet/chart", {
+            "path": str(source), "sheet": "Sheet2", "range": "A1:B2", "type": "bar",
+            "title": "Sheet2", "outPath": str(second_out),
+        })
+        ok("表 2 插入图表成功", second.get("ok") is True and second_out.exists(),
+           str(second)[:240])
+        if second_out.exists():
+            with zipfile.ZipFile(second_out) as z:
+                sheet2_after = z.read("xl/worksheets/sheet2.xml").decode("utf-8")
+            drawing_at = sheet2_after.find("<drawing")
+            ext_at = sheet2_after.find("<extLst")
+            ok("drawing 排在 extLst 之前", 0 <= drawing_at < ext_at,
+               f"drawing={drawing_at} extLst={ext_at}")
 
         charts = call("GET", "/spreadsheet/charts?path=" + urllib.parse.quote(str(output)))
         cards = charts.get("charts") or []

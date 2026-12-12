@@ -143,9 +143,18 @@ nonisolated enum SpreadsheetChartWriter {
             drawingPath: drawingPart), to: contentTypesURL)
 
         if let close = sheetXML.range(of: "</worksheet>") {
-            sheetXML.replaceSubrange(
-                close, with: XLSXChartWriterCore.sheetDrawingXML(relationshipID: relID)
-                    + "</worksheet>")
+            // `<drawing>` 必须排在 `<tableParts>`/`<extLst>` 之前（v0.9.19 F17；
+            // 直接追加到 `</worksheet>` 前在含表格/扩展的工作表上顺序非法）。
+            var insertAt = close.lowerBound
+            let tailStart = sheetXML.index(close.lowerBound, offsetBy: -1200,
+                                           limitedBy: sheetXML.startIndex) ?? sheetXML.startIndex
+            let tail = sheetXML[tailStart..<close.lowerBound]
+            if let boundary = tail.range(of: "<tableParts", options: .backwards)
+                ?? tail.range(of: "<extLst", options: .backwards) {
+                insertAt = boundary.lowerBound
+            }
+            sheetXML.insert(contentsOf: XLSXChartWriterCore.sheetDrawingXML(relationshipID: relID),
+                            at: insertAt)
         } else {
             throw InsertError.malformedPackage("the worksheet closing tag")
         }

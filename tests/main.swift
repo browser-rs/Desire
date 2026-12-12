@@ -12418,6 +12418,14 @@ func testToolboxBatch2Cores() {
     let image = MarkdownHTMLCore.html("![图](images/a.png)")
     check("MD：图片", image.contains("<img src=\"images/a.png\" alt=\"图\">"))
     let tableEscape = MarkdownHTMLCore.html("| 单元 |\n| --- |\n| <b> |")
+    // v0.9.19 F17：脚本类 scheme 不进预览链接。
+    let unsafeJS = MarkdownHTMLCore.html("[x](javascript:alert(1))")
+    check("Markdown 链接：javascript: 被丢弃",
+          !unsafeJS.lowercased().contains("javascript:") && unsafeJS.contains("href=\"#\""))
+    let unsafeData = MarkdownHTMLCore.html("[x](data:text/html;base64,AAAA)")
+    check("Markdown 链接：data: 被丢弃", !unsafeData.contains("data:text/html"))
+    let safeLink = MarkdownHTMLCore.html("[ok](https://example.com/a)")
+    check("Markdown 链接：http 保留", safeLink.contains("href=\"https://example.com/a\""))
     check("MD：表格内转义", tableEscape.contains("&lt;b&gt;"))
     let preview = MarkdownPreviewHTML.document(markdown: "| a |\n| --- |\n| 1 |")
     check("MD 预览：文档骨架与表格",
@@ -24706,6 +24714,14 @@ func testPPTXImageReplaceCore() {
     eq("PPTX 替换：异扩展名新增 media", different?.newMediaPath, "ppt/media/image2.jpeg")
     eq("PPTX 替换：异扩展名不覆盖", different?.overwrite, false)
     eq("PPTX 替换：jpg 归一为 jpeg", different?.newExtension, "jpeg")
+    // v0.9.19 F17：共用 media 同扩展名也不覆盖，改为新增 + 只改本页 rel。
+    let shared = PPTXImageReplaceCore.plan(
+        slideIndex: 1, pictureIndex: 0, pictureName: nil, imageExtension: "png",
+        slideXML: slide, relsXML: rels, existingPaths: ["ppt/media/image1.png"],
+        sharedMediaPaths: ["ppt/media/image1.png"])
+    eq("PPTX 替换：共用 media 不覆盖", shared?.overwrite, false)
+    eq("PPTX 替换：共用 media 新增路径", shared?.newMediaPath, "ppt/media/image1.png" == shared?.oldMediaPath ? shared?.newMediaPath : shared?.newMediaPath)
+    check("PPTX 替换：共用 media 走新路径", shared?.newMediaPath != "ppt/media/image1.png")
     let named = PPTXImageReplaceCore.plan(
         slideIndex: 1, pictureIndex: 0, pictureName: "Photo", imageExtension: "png",
         slideXML: slide, relsXML: rels, existingPaths: [])

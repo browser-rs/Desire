@@ -63,15 +63,21 @@ nonisolated enum PresentationImageReplacer {
         try run("/usr/bin/unzip", ["-q", "-o", source.path, "-d", work.path])
         let existing = try relativeFiles(in: work)
 
+        // 放映位置 → 部件号（v0.9.19 F10）：PowerPoint 重排幻灯片不改文件名。
         let index = max(1, slideIndex)
-        let slidePath = "ppt/slides/slide\(index).xml"
-        let relsPath = "ppt/slides/_rels/slide\(index).xml.rels"
+        let ordered = PptxTextPatcher.orderedSlideParts(in: work)
+        guard ordered.indices.contains(index - 1) else {
+            throw ReplaceError.malformedPackage("slide \(index)")
+        }
+        let part = ordered[index - 1]
+        let slidePath = "ppt/slides/slide\(part).xml"
+        let relsPath = "ppt/slides/_rels/slide\(part).xml.rels"
         guard let slide = readText(work.appendingPathComponent(slidePath)),
               let rels = readText(work.appendingPathComponent(relsPath)) else {
             throw ReplaceError.malformedPackage("slide \(index)")
         }
         guard let plan = PPTXImageReplaceCore.plan(
-            slideIndex: index, pictureIndex: pictureIndex,
+            slideIndex: part, pictureIndex: pictureIndex,
             pictureName: pictureName, imageExtension: ext,
             slideXML: slide, relsXML: rels, existingPaths: existing) else {
             throw ReplaceError.noSuchPicture

@@ -1834,6 +1834,17 @@
           ]
         }
       ]
+    },
+    "pptx-slide-order": {
+      "what": "PPTX 放映顺序：读取/文字编辑/图片替换按 sldIdLst 而非部件文件名编号",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/pptx-slide-order-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

@@ -42,17 +42,19 @@ nonisolated enum PptxTextPatcher {
     static func paragraphs(in file: URL) -> [PartParagraphs]? {
         guard let entries = zipEntries(file) else { return nil }
         var out: [PartParagraphs] = []
-        for slide in slideNumbers(in: entries) {
-            if let xml = partXML(file, path: "ppt/slides/slide\(slide).xml") {
+        // 按放映顺序（v0.9.19 F10）：slide 字段 = 观众看到的第几页。
+        for (position, part) in orderedSlideParts(file: file, entries: entries).enumerated() {
+            let slide = position + 1
+            if let xml = partXML(file, path: "ppt/slides/slide\(part).xml") {
                 let paragraphs = PptxTextCore.paragraphs(inPartXML: xml)
                 if !paragraphs.isEmpty {
                     out.append(PartParagraphs(slide: slide, notes: false, paragraphs: paragraphs))
                 }
             }
             if let notesPath = notesPath(
-                slide: slide, entries: entries,
+                slide: part, entries: entries,
                 relsXML: partXML(file,
-                                 path: "ppt/slides/_rels/slide\(slide).xml.rels")),
+                                 path: "ppt/slides/_rels/slide\(part).xml.rels")),
                let xml = partXML(file, path: notesPath) {
                 let paragraphs = PptxTextCore.paragraphs(inPartXML: xml)
                 if !paragraphs.isEmpty {
@@ -67,17 +69,18 @@ nonisolated enum PptxTextPatcher {
     static func tables(in file: URL) -> [PartTables]? {
         guard let entries = zipEntries(file) else { return nil }
         var out: [PartTables] = []
-        for slide in slideNumbers(in: entries) {
-            if let xml = partXML(file, path: "ppt/slides/slide\(slide).xml") {
+        for (position, part) in orderedSlideParts(file: file, entries: entries).enumerated() {
+            let slide = position + 1
+            if let xml = partXML(file, path: "ppt/slides/slide\(part).xml") {
                 let tables = PptxTableCore.tables(inPartXML: xml)
                 if !tables.isEmpty {
                     out.append(PartTables(slide: slide, notes: false, tables: tables))
                 }
             }
             if let notesPath = notesPath(
-                slide: slide, entries: entries,
+                slide: part, entries: entries,
                 relsXML: partXML(file,
-                                 path: "ppt/slides/_rels/slide\(slide).xml.rels")),
+                                 path: "ppt/slides/_rels/slide\(part).xml.rels")),
                let xml = partXML(file, path: notesPath) {
                 let tables = PptxTableCore.tables(inPartXML: xml)
                 if !tables.isEmpty {
@@ -112,14 +115,18 @@ nonisolated enum PptxTextPatcher {
         for edit in tableEdits {
             groupedTables[Part(slide: edit.slide, notes: edit.notes), default: []].append(edit)
         }
+        let ordered = orderedSlideParts(in: dir)
         var applied = 0
         for part in Set(grouped.keys).union(groupedTables.keys) {
+            // 放映位置 → 部件号（v0.9.19 F10）。
+            guard part.slide >= 1, ordered.indices.contains(part.slide - 1) else { continue }
+            let slidePart = ordered[part.slide - 1]
             let path: String
             if part.notes {
-                guard let notes = notesPath(slide: part.slide, in: dir) else { continue }
+                guard let notes = notesPath(slide: slidePart, in: dir) else { continue }
                 path = notes
             } else {
-                path = "ppt/slides/slide\(part.slide).xml"
+                path = "ppt/slides/slide\(slidePart).xml"
             }
             let url = dir.appendingPathComponent(path)
             guard let data = try? Data(contentsOf: url),
@@ -203,6 +210,31 @@ nonisolated enum PptxTextPatcher {
             arguments: ["-p", file.path, path], timeout: 30, captureStdout: true),
             result.status == 0 else { return nil }
         return String(data: result.stdout, encoding: .utf8)
+    }
+
+    /// 放映顺序的部件号（v0.9.19 F10）；缺 presentation.xml/rels 时退回
+    /// 文件名顺序。
+    private static func orderedSlideParts(file: URL, entries: [String]) -> [Int] {
+        let presentation = partXML(file, path: "ppt/presentation.xml") ?? ""
+        let rels = partXML(file, path: "ppt/_rels/presentation.xml.rels") ?? ""
+        return PPTXSlideOrderCore.orderedSlideParts(
+            presentationXML: presentation,
+            relationships: PPTXSlideOrderCore.slideRelationships(rels),
+            fallback: slideNumbers(in: entries))
+    }
+
+    /// 解包目录里的放映顺序（图片替换也用它，v0.9.19 F10）。
+    static func orderedSlideParts(in dir: URL) -> [Int] {
+        let presentation = (try? String(contentsOf: dir.appendingPathComponent("ppt/presentation.xml"),
+                                        encoding: .utf8)) ?? ""
+        let rels = (try? String(contentsOf: dir.appendingPathComponent("ppt/_rels/presentation.xml.rels"),
+                                encoding: .utf8)) ?? ""
+        let entries = ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [])
+            .filter { !$0.hasPrefix(".") && $0 != "__MACOSX" }
+        return PPTXSlideOrderCore.orderedSlideParts(
+            presentationXML: presentation,
+            relationships: PPTXSlideOrderCore.slideRelationships(rels),
+            fallback: slideNumbers(in: entries))
     }
 
     private static func slideNumbers(in entries: [String]) -> [Int] {

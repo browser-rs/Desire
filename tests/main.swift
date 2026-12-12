@@ -24940,6 +24940,36 @@ func testSpreadsheetTruncation() {
 }
 testSpreadsheetTruncation()
 
+func testPPTXSlideOrderCore() {
+    let presentation = "<p:presentation><p:sldIdLst>"
+        + "<p:sldId id=\"256\" r:id=\"rId2\"/>"
+        + "<p:sldId id=\"257\" r:id=\"rId1\"/>"
+        + "</p:sldIdLst></p:presentation>"
+    let rels = "<Relationships>"
+        + "<Relationship Id=\"rId1\" Type=\"…/slide\" Target=\"slides/slide1.xml\"/>"
+        + "<Relationship Id=\"rId2\" Type=\"…/slide\" Target=\"slides/slide2.xml\"/>"
+        + "</Relationships>"
+    eq("幻灯片顺序：rId 出现顺序",
+       PPTXSlideOrderCore.slideRelationshipIDs(presentationXML: presentation), ["rId2", "rId1"])
+    eq("幻灯片顺序：rels → 部件号",
+       PPTXSlideOrderCore.slideRelationships(rels), ["rId1": 1, "rId2": 2])
+    eq("幻灯片顺序：按放映顺序给出部件号",
+       PPTXSlideOrderCore.orderedSlideParts(
+        presentationXML: presentation,
+        relationships: PPTXSlideOrderCore.slideRelationships(rels),
+        fallback: [1, 2]), [2, 1])
+    eq("幻灯片顺序：缺 presentation 退回文件名顺序",
+       PPTXSlideOrderCore.orderedSlideParts(presentationXML: "", relationships: [:],
+                                            fallback: [1, 3]), [1, 3])
+    eq("幻灯片顺序：缺关系项时按已有项",
+       PPTXSlideOrderCore.orderedSlideParts(presentationXML: presentation,
+                                            relationships: ["rId1": 1], fallback: [1, 2]), [1])
+    eq("幻灯片顺序：部件号解析", PPTXSlideOrderCore.slidePartNumber("../slides/slide3.xml"), 3)
+    eq("幻灯片顺序：非 slide 目标忽略",
+       PPTXSlideOrderCore.slidePartNumber("slides/slideLayout1.xml"), nil)
+}
+testPPTXSlideOrderCore()
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 testEventBudgetCore()

@@ -70,8 +70,17 @@ nonisolated enum PresentationReader {
     // MARK: - 内部
 
     /// sldId 顺序（r:id 列表）。
+    /// 放映顺序的 rId 列表（v0.9.19 F10：取捕获组——旧实现把整段
+    /// `<p:sldId id="…" r:id="…"` 当 rId，映射永远失败、静默退回部件文件名顺序）。
     static func slideOrder(_ presentationXML: String) -> [String] {
-        matches(presentationXML, pattern: "<p:sldId[^>]*r:id=\"([^\"]+)\"")
+        guard let regex = try? NSRegularExpression(
+            pattern: "<p:sldId[^>]*r:id=\"([^\"]+)\"") else { return [] }
+        let range = NSRange(presentationXML.startIndex..., in: presentationXML)
+        return regex.matches(in: presentationXML, range: range).compactMap { match in
+            guard match.numberOfRanges >= 2,
+                  let idRange = Range(match.range(at: 1), in: presentationXML) else { return nil }
+            return String(presentationXML[idRange])
+        }
     }
 
     /// rels 的 Id → Target。

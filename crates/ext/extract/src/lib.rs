@@ -1114,6 +1114,51 @@ fn docx_comments(xml: &str) -> Vec<(String, String)> {
 
 // MARK: - pptx
 
+/// 放映顺序（v0.9.19 F10）：`presentation.xml` 的 `sldIdLst` + `presentation.xml.rels`。
+/// PowerPoint 重排幻灯片不改部件文件名——按文件名编号的读者会读错页。
+fn pptx_deck_order(path: &Path) -> Vec<u32> {
+  let presentation = zip_entry(path, "ppt/presentation.xml").unwrap_or_default();
+  let rels = zip_entry(path, "ppt/_rels/presentation.xml.rels").unwrap_or_default();
+  let mut targets: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
+  for chunk in rels.split("<Relationship").skip(1) {
+    let head = chunk.split('>').next().unwrap_or("");
+    let id = head
+      .split("Id=\"")
+      .nth(1)
+      .and_then(|s| s.split('"').next())
+      .unwrap_or("");
+    let target = head
+      .split("Target=\"")
+      .nth(1)
+      .and_then(|s| s.split('"').next())
+      .unwrap_or("");
+    let number = target
+      .split('/')
+      .next_back()
+      .and_then(|name| name.strip_prefix("slide"))
+      .and_then(|name| name.strip_suffix(".xml"))
+      .and_then(|number| number.parse::<u32>().ok());
+    if let (true, Some(number)) = (!id.is_empty(), number) {
+      targets.insert(id.to_string(), number);
+    }
+  }
+  let mut order: Vec<u32> = Vec::new();
+  for chunk in presentation.split("<p:sldId").skip(1) {
+    let head = chunk.split('>').next().unwrap_or("");
+    let rid = head
+      .split("r:id=\"")
+      .nth(1)
+      .and_then(|s| s.split('"').next())
+      .unwrap_or("");
+    if let Some(number) = targets.get(rid)
+      && !order.contains(number)
+    {
+      order.push(*number);
+    }
+  }
+  order
+}
+
 fn pptx(path: &Path, max_slides: usize, include_notes: bool) -> Result<(String, usize), ExtError> {
   let names = zip_names(path)?;
   let mut slides: Vec<(u32, String)> = names
@@ -1124,13 +1169,27 @@ fn pptx(path: &Path, max_slides: usize, include_notes: bool) -> Result<(String, 
       Some((number, name.clone()))
     })
     .collect();
-  slides.sort_by_key(|(number, _)| *number);
+  let deck_order = pptx_deck_order(path);
+  if deck_order.is_empty() {
+    slides.sort_by_key(|(number, _)| *number);
+  } else {
+    let mut by_number: std::collections::HashMap<u32, String> = slides.into_iter().collect();
+    let mut ordered: Vec<(u32, String)> = deck_order
+      .into_iter()
+      .filter_map(|number| by_number.remove(&number).map(|name| (number, name)))
+      .collect();
+    let mut leftovers: Vec<(u32, String)> = by_number.into_iter().collect();
+    leftovers.sort_by_key(|(number, _)| *number);
+    ordered.extend(leftovers);
+    slides = ordered;
+  }
   let total = slides.len();
   let mut out = String::new();
-  for (number, name) in slides.into_iter().take(max_slides) {
+  for (position, (number, name)) in slides.into_iter().take(max_slides).enumerate() {
     let xml = zip_entry(path, &name)?;
     let body = pptx_slide(&xml);
-    out.push_str(&format!("## Slide {number}\n"));
+    // 标题里的页码是**放映位置**（v0.9.19 F10）。
+    out.push_str(&format!("## Slide {}\n", position + 1));
     out.push_str(body.trim());
     out.push('\n');
     if include_notes && let Some(notes) = pptx_notes(path, number)? {

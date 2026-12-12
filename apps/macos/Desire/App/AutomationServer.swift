@@ -1001,6 +1001,8 @@ final class AutomationServer {
         ep("POST", "/approvals/simulate", "Arm a REAL pending approval (no model turn)", params: ["tool?:string", "arguments?:json-string", "risk?:readonly|sideEffect|dangerous", "batchCandidates?:int (E2E preview count)"], example: "-d '{}'")
         ep("POST", "/agent/revision/undo", "Undo an auto-revision (restore the original answer)", params: ["message:uuid", "window?:uuid"], example: #"-d '{"message":"…"}'"#)
         ep("GET", "/beforeunload", "beforeunload guard state", params: ["index?:int"], example: "…/beforeunload")
+        ep("GET", "/auth/pending", "Pending HTTP Basic/Digest authentication prompt (host/realm; no secrets)", params: ["index?:int"], example: "…/auth/pending")
+        ep("POST", "/auth/respond", "Answer the pending HTTP auth prompt (cancel=true cancels)", params: ["user?:string", "password?:string", "cancel?:bool", "index?:int"], example: #"-d '{"user":"ada","password":"secret"}'"#)
         ep("POST", "/beforeunload/resolve", "Resolve guard (leave=true navigates)", params: ["leave:bool", "index?:int"], example: "-d '{\"leave\":false}'")
         ep("GET", "/reader", "Reader-mode extraction state", params: ["index?:int"], example: "…/reader")
         ep("POST", "/reader/translate", "Set the Reader translation target (empty/system = follow system; zh-Hans/zh-Hant/en/ja)", params: ["target?:string"], example: #"-d '{"target":"ja"}'"#)
@@ -1663,6 +1665,14 @@ case ("GET", "/state"):
                 return try Self.json(Self.pendingApproval(window: Self.string(query, "window")))
             case ("GET", "/beforeunload"):
                 return try Self.json(Self.beforeUnloadState(index: Self.index(query)))
+            case ("GET", "/auth/pending"):
+                return try Self.json(Self.authPending(index: Self.index(query)))
+            case ("POST", "/auth/respond"):
+                return try Self.json(Self.authRespond(
+                    index: Self.index(body),
+                    user: Self.string(body, "user"),
+                    password: Self.string(body, "password"),
+                    cancel: (body["cancel"] as? Bool) ?? false))
             case ("POST", "/history/remove"):
                 guard let app = AppState.live, let id = UUID(uuidString: Self.string(body, "id") ?? "") else {
                     return try Self.json(["error": "missing/invalid id"])
@@ -10203,6 +10213,31 @@ case ("GET", "/state"):
         guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
         guard let pending = tab.browser.pendingBeforeUnload else { return ["pending": false] }
         return ["pending": true, "message": pending.message]
+    }
+
+    /// HTTP 认证提示的桥入口（v0.9.19 ①-2）：GET 查询、POST 回答/取消。
+    static func authPending(index: Int?) throws -> [String: Any] {
+        guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
+        guard let pending = tab.browser.pendingAuth else { return ["pending": false] }
+        return ["pending": true, "host": pending.host, "realm": pending.realm]
+    }
+
+    static func authRespond(index: Int?, user: String?, password: String?,
+                            cancel: Bool) throws -> [String: Any] {
+        guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
+        guard let pending = tab.browser.pendingAuth else {
+            return ["error": "no pending authentication"]
+        }
+        if cancel {
+            tab.browser.cancelAuth()
+            return ["ok": true, "cancelled": true, "host": pending.host]
+        }
+        guard let user, let password, !user.isEmpty else {
+            return ["error": "user and password are required"]
+        }
+        let host = pending.host
+        tab.browser.resolveAuth(user: user, password: password)
+        return ["ok": true, "host": host]
     }
 
     static func resolveBeforeUnload(index: Int?, leave: Bool) throws -> [String: Any] {

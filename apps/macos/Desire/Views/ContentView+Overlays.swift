@@ -131,6 +131,7 @@ extension ContentView {
             || canFill
             || tab.browser.pendingWorkflowSuggestion != nil
             || tab.browser.pendingBeforeUnload != nil
+            || tab.browser.pendingAuth != nil
             || tab.browser.pendingDangerousDownload != nil
             || tab.browser.pendingOTPHint != nil
         VStack(spacing: 0) {
@@ -164,6 +165,7 @@ extension ContentView {
             PasswordSaveBar(store: passwordStore)
             WorkflowSuggestionBar(browser: tab.browser)
             BeforeUnloadBar(browser: tab.browser)
+            AuthRequestBar(browser: tab.browser)
             DangerousDownloadBar(browser: tab.browser)
             OTPHintBar(browser: tab.browser)
         }
@@ -436,6 +438,67 @@ private struct PasswordSaveBar: View {
                 }
             )
         }
+    }
+}
+
+/// HTTP Basic/Digest 的账号密码栏（v0.9.19 ①-2）。
+private struct AuthRequestBar: View {
+    @ObservedObject var browser: BrowserState
+    @State private var username = ""
+    @State private var password = ""
+
+    var body: some View {
+        if let pending = browser.pendingAuth {
+            HStack(spacing: 10) {
+                Image(systemName: "lock.fill")
+                    .font(.system(size: 14))
+                    .foregroundStyle(.orange)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(String(localized: "Authentication Required"))
+                        .font(.system(size: 12, weight: .medium))
+                        .lineLimit(1)
+                    Text(pending.realm.isEmpty
+                         ? pending.host
+                         : "\(pending.host) · \(pending.realm)")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 12)
+                TextField(String(localized: "Username"), text: $username)
+                    .textFieldStyle(.roundedBorder)
+                    .controlSize(.small)
+                    .frame(width: 140)
+                SecureField(String(localized: "Password"), text: $password)
+                    .textFieldStyle(.roundedBorder)
+                    .controlSize(.small)
+                    .frame(width: 140)
+                    .onSubmit(signIn)
+                Button(String(localized: "Sign In"), action: signIn)
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                Button(String(localized: "Cancel")) {
+                    username = ""
+                    password = ""
+                    browser.cancelAuth()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(Color(nsColor: .controlBackgroundColor))
+            .overlay(alignment: .bottom) { Divider() }
+        }
+    }
+
+    private func signIn() {
+        let user = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !user.isEmpty else { return }
+        let secret = password
+        username = ""
+        password = ""
+        browser.resolveAuth(user: user, password: secret)
     }
 }
 

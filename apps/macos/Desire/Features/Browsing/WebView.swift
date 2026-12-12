@@ -71,6 +71,55 @@ final class PendingDangerousDownload {
     }
 }
 
+/// HTTP Basic/Digest 质询的挂起提示（v0.9.19 ①-2）：同一保护空间的多个挑战
+/// （主框架 + 子资源 + 重定向）共用一次输入，答复后统一续跑。
+@MainActor
+final class PendingAuthChallenge {
+    let space: URLProtectionSpace
+    private var completions: [(URLSession.AuthChallengeDisposition, URLCredential?) -> Void] = []
+    private var resolved = false
+
+    var host: String { space.host }
+    var realm: String { space.realm ?? "" }
+
+    init(space: URLProtectionSpace) {
+        self.space = space
+    }
+
+    func matches(_ other: URLProtectionSpace) -> Bool {
+        other.host == space.host && other.port == space.port
+            && (other.realm ?? "") == (space.realm ?? "")
+            && other.protocol == space.protocol
+    }
+
+    func queue(_ completion: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        guard !resolved else {
+            completion(.performDefaultHandling, nil)
+            return
+        }
+        completions.append(completion)
+    }
+
+    func respond(user: String, password: String) {
+        guard !resolved else { return }
+        resolved = true
+        let credential = URLCredential(user: user, password: password, persistence: .forSession)
+        // 会话级缓存：同一保护空间的后续挑战（跳转/刷新/子资源）不再弹栏。
+        URLCredentialStorage.shared.set(credential, for: space)
+        let pending = completions
+        completions.removeAll()
+        for completion in pending { completion(.useCredential, credential) }
+    }
+
+    func cancel() {
+        guard !resolved else { return }
+        resolved = true
+        let pending = completions
+        completions.removeAll()
+        for completion in pending { completion(.cancelAuthenticationChallenge, nil) }
+    }
+}
+
 @MainActor
 class BrowserState: ObservableObject {
     /// 主 webview。**懒建**（v0.8.84 批 1B）：恢复期未选中的标签以
@@ -91,6 +140,17 @@ class BrowserState: ObservableObject {
     /// 骨架重建计数（v0.9.19 ①-1）：深度挂起每轮巡检重建的 webview 数。
     /// 此前无计数——"每 60s 重建所有超限标签"只能靠日志推断（R16）。
     static private(set) var skeletonRebuilds = 0
+
+    /// 回答挂起的 HTTP 认证（v0.9.19 ①-2）。
+    func resolveAuth(user: String, password: String) {
+        pendingAuth?.respond(user: user, password: password)
+        pendingAuth = nil
+    }
+
+    func cancelAuth() {
+        pendingAuth?.cancel()
+        pendingAuth = nil
+    }
 
     var hasLiveWebView: Bool { _webView != nil }
     /// 不创建 webview 的读取（v0.9.19 ①-1）：渲染/诊断路径用它，懒建标签被
@@ -361,6 +421,8 @@ class BrowserState: ObservableObject {
     /// A beforeunload confirmation awaiting a decision (also resolvable via
     /// the automation bridge). nil when nothing is pending.
     @Published var pendingBeforeUnload: PendingBeforeUnload?
+    /// 挂起的 HTTP 认证提示（v0.9.19 ①-2）。
+    @Published var pendingAuth: PendingAuthChallenge?
     /// 导航守卫零 JS 化的数据面（v0.8.84 批 2 第 3 件）：`beforeunload-watch.js`
     /// 在页面注册 beforeunload 监听器的瞬间经创建期弱代理置位。导航守卫
     /// 只在此标志为真时跑合成探针——没有监听器的页面（绝大多数）不再付
@@ -2196,7 +2258,29 @@ try {
         func webView(_ webView: WKWebView, didReceive challenge: URLAuthenticationChallenge, completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
             guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
                   let serverTrust = challenge.protectionSpace.serverTrust else {
-                completionHandler(.performDefaultHandling, nil)
+                // v0.9.19 ①-2：Basic/Digest 走会话凭据或弹账号密码栏；
+                // 其余（客户端证书/未知）保持系统默认处理。
+                let space = challenge.protectionSpace
+                let cached = URLCredentialStorage.shared.credentials(for: space)
+                switch AuthChallengeCore.decision(method: space.authenticationMethod,
+                                                  hasCachedCredential: !(cached?.isEmpty ?? true)) {
+                case .useCached:
+                    if let credential = cached?.values.first {
+                        completionHandler(.useCredential, credential)
+                    } else {
+                        completionHandler(.performDefaultHandling, nil)
+                    }
+                case .prompt:
+                    if let pending = parent.state.pendingAuth, pending.matches(space) {
+                        pending.queue(completionHandler)
+                    } else {
+                        let pending = PendingAuthChallenge(space: space)
+                        pending.queue(completionHandler)
+                        parent.state.pendingAuth = pending
+                    }
+                case .defaultHandling:
+                    completionHandler(.performDefaultHandling, nil)
+                }
                 return
             }
 

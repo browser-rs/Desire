@@ -146683,6 +146683,28 @@
           }
         }
       }
+    },
+    "Authentication Required":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Authentication Required"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"需要登录"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"需要登入"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

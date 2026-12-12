@@ -25093,6 +25093,26 @@ func testAttachmentCore() {
 }
 testAttachmentCore()
 
+func testAuthChallengeCore() {
+    // v0.9.19 ①-2：Basic/Digest 弹栏或用会话缓存；证书/NTLM/未知保持默认。
+    eq("认证质询：Basic 无缓存弹栏",
+       AuthChallengeCore.decision(method: NSURLAuthenticationMethodHTTPBasic,
+                                  hasCachedCredential: false), .prompt)
+    eq("认证质询：Digest 有缓存直接用",
+       AuthChallengeCore.decision(method: NSURLAuthenticationMethodHTTPDigest,
+                                  hasCachedCredential: true), .useCached)
+    eq("认证质询：证书走默认处理",
+       AuthChallengeCore.decision(method: NSURLAuthenticationMethodServerTrust,
+                                  hasCachedCredential: false), .defaultHandling)
+    eq("认证质询：NTLM 走默认处理",
+       AuthChallengeCore.decision(method: NSURLAuthenticationMethodNTLM,
+                                  hasCachedCredential: false), .defaultHandling)
+    eq("认证质询：未知方法走默认处理",
+       AuthChallengeCore.decision(method: "NSURLAuthenticationMethodCustom",
+                                  hasCachedCredential: false), .defaultHandling)
+}
+testAuthChallengeCore()
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 testEventBudgetCore()

@@ -74,6 +74,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/SurveillanceWeek.swift
   apps/macos/Desire/Features/Tabs/SuspendPolicy.swift
   apps/macos/Desire/Features/Tabs/TabRestorePolicy.swift
+  apps/macos/Desire/Features/Browsing/AuthChallengeCore.swift
   apps/macos/Desire/Features/Downloads/ResourceGovernor.swift
   apps/macos/Desire/Features/Downloads/DownloadResidencyCore.swift
   apps/macos/Desire/Features/Downloads/DownloadBoundaryCore.swift

@@ -1867,6 +1867,17 @@
           ]
         }
       ]
+    },
+    "http-auth": {
+      "what": "HTTP Basic 认证提示（挂起/应答/会话缓存/取消）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/http-auth-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

@@ -140,6 +140,9 @@ nonisolated enum ToolRisk: Int, Comparable {
         "readFile", "listDirectory",
         // Plan checklist (pure UI state)
         "updatePlan",
+        // 计划模式（v0.9.20 ②-1）：只登记待批计划、不碰页面/文件——计划模式里
+        // 唯一必须放行的"写"（真正的副作用在批准后的执行回合里）。
+        "proposePlan",
         // Whiteboard (pure UI state — local render only)
         "whiteboard",
         // Waits for the user's answer; changes nothing

@@ -25,6 +25,8 @@ enum AgentPromptBuilder {
         var agentPersona: String? = nil
         /// Agent 模式说明（Loop 工程模式）：nil = 标准模式不注入。
         var modeHint: String? = nil
+        /// 计划模式（v0.9.20 ②-1）：注入 <plan_mode> 一节；批准执行回合为 false。
+        var planMode: Bool = false
         var outputRules: [String] = []
         /// 默认回答长度档（v0.8.11）：standard = 不注入（无操作）。
         var answerLength: AgentPreferenceStore.AnswerLength? = nil
@@ -75,6 +77,9 @@ enum AgentPromptBuilder {
 
         if let modeHint = input.modeHint {
             sections.append("<mode>\n\(modeHint)\n</mode>")
+        }
+        if input.planMode {
+            sections.append(PlanModeCore.promptSection)
         }
 
         let identity = input.identity.trimmingCharacters(in: .whitespacesAndNewlines)

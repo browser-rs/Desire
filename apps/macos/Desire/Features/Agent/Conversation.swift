@@ -41,6 +41,8 @@ struct Conversation: Identifiable, Codable {
     /// 会话级模型钉选（v0.9.19 ②-2）：nil = 跟随全局活动档案。旧版绑定按窗口
     /// 存（`agentModelBind.<registryID>`），读到时作为本字段的兜底。
     var modelProfileID: UUID? = nil
+    /// 计划模式（v0.9.20 ②-1）：true = 动手前先出计划等用户批准；nil = 旧文件（关）。
+    var planMode: Bool? = nil
 }
 
 

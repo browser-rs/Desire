@@ -181,6 +181,12 @@ extension BrowserToolProvider {
 
     func execute(_ call: AgentToolCall, in webView: WKWebView) async -> String {
         if Task.isCancelled { return Self.fail("cancelled by user") }
+        // 计划模式硬闸（v0.9.20 ②-1）：未批准计划前，只读工具与 proposePlan 之外
+        // 一律不执行——不依赖模型自觉。
+        if let session = ownerSession, session.planBlockedNow,
+           PlanModeCore.isBlocked(call.function.name) {
+            return Self.fail("plan mode — call proposePlan and wait for the user's approval before using \(call.function.name)")
+        }
         toolCallsThisTurn += 1
         toolNamesThisTurn.insert(call.function.name)
         let leasedTabID = ownerSession?.boundTabManager?.selectedTab?.id

@@ -151,6 +151,15 @@ extension BrowserToolProvider {
                 ], required: ["mode"])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "proposePlan",
+                description: "Plan mode: propose an ordered plan (title + steps) for the user to approve BEFORE any side-effect action. Call it, then end the turn. Side-effect tools stay blocked until the user approves.",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "title": AgentJSONSchemaValue(type: "string", description: "Short plan title, e.g. \"Rename the Q4 invoices\""),
+                    "steps": AgentJSONSchemaValue(type: "array", description: "Ordered steps: [{summary, detail?}]; each summary is one concrete action"),
+                    "notes": AgentJSONSchemaValue(type: "string", description: "Optional notes/risks the user should know before approving"),
+                ], required: ["title", "steps"])
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "updatePlan", description: "Maintain a VISIBLE task checklist for multi-step work. Send the FULL step list every time with per-step status (pending / in_progress / done); the user watches progress live. Required for any task with 3+ steps — update after each step completes.",
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "steps": AgentJSONSchemaValue(type: "array", description: "Full step list", items: JSONSchemaItemBox(value: AgentJSONSchemaValue(type: "object", properties: [

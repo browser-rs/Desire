@@ -1404,6 +1404,11 @@ struct AgentPanel: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .background(RoundedRectangle(cornerRadius: 8).fill(appAccent.opacity(0.07)))
+        } else if let plan = store.pendingPlan {
+            PlanCard(plan: plan,
+                     onApprove: { store.resolvePlan(.approve) },
+                     onEditRun: { steps in store.resolvePlan(.edit, editedSteps: steps) },
+                     onReject: { store.resolvePlan(.reject) })
         } else if let recovered = store.recoveredApproval, !store.isProcessing {
             recoveredApprovalBar(recovered)
         } else if let approval = store.pendingApproval {
@@ -1844,5 +1849,91 @@ extension View {
         } else {
             self
         }
+    }
+}
+
+/// 计划卡（v0.9.20 ②-1）：计划模式下 proposePlan 的结果——批准执行 / 编辑后执行 / 拒绝。
+private struct PlanCard: View {
+    let plan: AgentSessionStore.PendingPlan
+    let onApprove: () -> Void
+    let onEditRun: ([PlanModeCore.Step]) -> Void
+    let onReject: () -> Void
+
+    @State private var editing = false
+    @State private var draft = ""
+    @Environment(\.appAccent) private var appAccent
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "list.clipboard")
+                    .foregroundStyle(appAccent)
+                Text(String(localized: "Plan for approval"))
+                    .font(.system(size: 12, weight: .semibold))
+                Spacer(minLength: 6)
+                Text(plan.title)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
+            if editing {
+                TextEditor(text: $draft)
+                    .font(.system(size: 11, design: .monospaced))
+                    .frame(height: 120)
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.quaternary))
+                HStack(spacing: 8) {
+                    Text(String(localized: "One step per line"))
+                        .font(.system(size: 10))
+                        .foregroundStyle(.tertiary)
+                    Spacer()
+                    Button(String(localized: "Cancel")) { editing = false }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button(String(localized: "Save & Run")) {
+                        let steps = draft.components(separatedBy: .newlines)
+                            .map { PlanModeCore.Step(summary: $0) }
+                        onEditRun(steps)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                }
+            } else {
+                ForEach(Array(plan.steps.enumerated()), id: \.offset) { index, step in
+                    HStack(alignment: .top, spacing: 6) {
+                        Text("\(index + 1).")
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(.tertiary)
+                        Text(step.summary)
+                            .font(.system(size: 11.5))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                if let notes = plan.notes, !notes.isEmpty {
+                    Text(notes)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(3)
+                }
+                HStack(spacing: 8) {
+                    Button(String(localized: "Reject")) { onReject() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Spacer()
+                    Button(String(localized: "Edit")) {
+                        draft = plan.steps.map(\.summary).joined(separator: "\n")
+                        editing = true
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    Button(String(localized: "Approve & Run")) { onApprove() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 8).fill(appAccent.opacity(0.07)))
     }
 }

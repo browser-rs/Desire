@@ -790,6 +790,99 @@ c.addEventListener('click', function(ev) {
                     self.wfile.flush(); self.close_connection = True
                     return
 
+        # E79 计划模式（v0.9.20 ②-1）：硬闸 / 计划卡 / 批准执行 / 拒绝。
+        if "EVALPLANGATE" in mode_text and not has_tool:
+            call = {"index": 0, "id": "call_gate", "type": "function",
+                    "function": {"name": "writeFile",
+                                 "arguments": json.dumps({"path": ".eval-fixture/gate-eval.txt",
+                                                          "content": "gate-should-not-exist"})}}
+            chunk = {"id": "chatcmpl-gate", "object": "chat.completion.chunk", "created": int(time.time()),
+                     "model": model,
+                     "choices": [{"index": 0, "delta": {"role": "assistant", "tool_calls": [call]},
+                                  "finish_reason": None}]}
+            self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+            done = {"id": "chatcmpl-gate", "object": "chat.completion.chunk", "created": int(time.time()),
+                    "model": model, "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]}
+            self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+            self.wfile.write(b"data: [DONE]\n\n")
+            self.wfile.flush(); self.close_connection = True
+            return
+        if "EVALPLANGATE" in mode_text and has_tool:
+            tool_text = "\n".join((m.get("content") or "") for m in round_msgs if m.get("role") == "tool")
+            reply = "GATEDONE" if ("plan mode" in tool_text and "Error:" in tool_text) else "GATEFAIL"
+            chunk = {"id": "chatcmpl-gate2", "object": "chat.completion.chunk", "created": int(time.time()),
+                     "model": model,
+                     "choices": [{"index": 0, "delta": {"role": "assistant", "content": reply},
+                                  "finish_reason": None}]}
+            self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+            done = {"id": "chatcmpl-gate2", "object": "chat.completion.chunk", "created": int(time.time()),
+                    "model": model, "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}
+            self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+            self.wfile.write(b"data: [DONE]\n\n")
+            self.wfile.flush(); self.close_connection = True
+            return
+        if "The user approved this plan" in mode_text and not has_tool:
+            call = {"index": 0, "id": "call_exec", "type": "function",
+                    "function": {"name": "writeFile",
+                                 "arguments": json.dumps({"path": ".eval-fixture/plan-eval.txt",
+                                                          "content": "hello-plan"})}}
+            chunk = {"id": "chatcmpl-exec", "object": "chat.completion.chunk", "created": int(time.time()),
+                     "model": model,
+                     "choices": [{"index": 0, "delta": {"role": "assistant", "tool_calls": [call]},
+                                  "finish_reason": None}]}
+            self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+            done = {"id": "chatcmpl-exec", "object": "chat.completion.chunk", "created": int(time.time()),
+                    "model": model, "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]}
+            self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+            self.wfile.write(b"data: [DONE]\n\n")
+            self.wfile.flush(); self.close_connection = True
+            return
+        if "The user approved this plan" in mode_text and has_tool:
+            tool_text = "\n".join((m.get("content") or "") for m in round_msgs if m.get("role") == "tool")
+            reply = "PLANFAIL" if tool_text.strip().startswith("Error:") else "PLANDONE"
+            chunk = {"id": "chatcmpl-exec2", "object": "chat.completion.chunk", "created": int(time.time()),
+                     "model": model,
+                     "choices": [{"index": 0, "delta": {"role": "assistant", "content": reply},
+                                  "finish_reason": None}]}
+            self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+            done = {"id": "chatcmpl-exec2", "object": "chat.completion.chunk", "created": int(time.time()),
+                    "model": model, "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}
+            self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+            self.wfile.write(b"data: [DONE]\n\n")
+            self.wfile.flush(); self.close_connection = True
+            return
+        if "EVALPLANX" in mode_text and not has_tool:
+            call = {"index": 0, "id": "call_plan", "type": "function",
+                    "function": {"name": "proposePlan",
+                                 "arguments": json.dumps({
+                                     "title": "Write the plan fixture",
+                                     "steps": [{"summary": "Create plan-eval.txt",
+                                                "detail": "writeFile the approved content"}]})}}
+            chunk = {"id": "chatcmpl-plan", "object": "chat.completion.chunk", "created": int(time.time()),
+                     "model": model,
+                     "choices": [{"index": 0, "delta": {"role": "assistant", "tool_calls": [call]},
+                                  "finish_reason": None}]}
+            self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+            done = {"id": "chatcmpl-plan", "object": "chat.completion.chunk", "created": int(time.time()),
+                    "model": model, "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]}
+            self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+            self.wfile.write(b"data: [DONE]\n\n")
+            self.wfile.flush(); self.close_connection = True
+            return
+        if "EVALPLANX" in mode_text and has_tool:
+            reply = "PLANREADY"
+            chunk = {"id": "chatcmpl-plan2", "object": "chat.completion.chunk", "created": int(time.time()),
+                     "model": model,
+                     "choices": [{"index": 0, "delta": {"role": "assistant", "content": reply},
+                                  "finish_reason": None}]}
+            self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+            done = {"id": "chatcmpl-plan2", "object": "chat.completion.chunk", "created": int(time.time()),
+                    "model": model, "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}
+            self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+            self.wfile.write(b"data: [DONE]\n\n")
+            self.wfile.flush(); self.close_connection = True
+            return
+
         # E80 跨源 iframe（v0.9.20 ③-1）：先 listFrames，再按 frame 点帧内按钮。
         if "FRAMEBTN" in mode_text and not has_tool:
             call = {"index": 0, "id": "call_lf", "type": "function",
@@ -3567,6 +3660,73 @@ DOWNLOADS_DIR = os.path.expanduser("~/Downloads")
 SPILL_MARKER = "SPILLMARKER-7f3a"
 
 
+def case_plan_mode():
+    """E79 计划模式（v0.9.20 ②-1）：写工具硬闸 → 计划卡 → 批准执行 → 拒绝不执行。"""
+    ensure_full_access()
+    bridge("POST", "/agent/new", body={})
+    time.sleep(1)
+    gate_file = workdir / "gate-eval.txt"
+    plan_file = workdir / "plan-eval.txt"
+    for path in (gate_file, plan_file):
+        if path.exists():
+            path.unlink()
+
+    mode = bridge("POST", "/agent/plan/mode", body={"mode": "on"})
+    check("E79 计划模式已开", mode.get("ok") is True and mode.get("mode") is True, str(mode))
+
+    # 1) 硬闸：计划模式下直接写文件被拦，文件不产生
+    msgs = run_case("EVALPLANGATE 写文件")
+    _, assistant, _ = last_exchange(msgs)
+    check("E79 未批准时写工具被拦", (assistant.get("content") or "") == "GATEDONE",
+          (assistant.get("content") or "")[:120])
+    check("E79 被拦时文件不存在", not gate_file.exists())
+
+    # 2) 提出计划：回合以计划卡结束，仍然没有副作用
+    msgs = run_case("EVALPLANX 写文件")
+    _, assistant, _ = last_exchange(msgs)
+    check("E79 回合以计划卡结束", (assistant.get("content") or "") == "PLANREADY",
+          (assistant.get("content") or "")[:120])
+    state = bridge("GET", "/agent/plan")
+    pending = state.get("pending") or {}
+    check("E79 计划卡已挂起", pending.get("title") == "Write the plan fixture"
+          and len(pending.get("steps") or []) == 1, str(state)[:240])
+    check("E79 提出计划后仍无副作用", not plan_file.exists())
+
+    # 3) 批准：执行回合放行写工具
+    bridge("POST", "/agent/plan/resolve", body={"decision": "approve"})
+    deadline = time.time() + 60
+    while time.time() < deadline:
+        if plan_file.exists() and "hello-plan" in plan_file.read_text(encoding="utf-8"):
+            break
+        time.sleep(0.5)
+    check("E79 批准后按计划执行", plan_file.exists()
+          and "hello-plan" in plan_file.read_text(encoding="utf-8"))
+    deadline = time.time() + 30
+    cleared = False
+    while time.time() < deadline:
+        if (bridge("GET", "/agent/plan") or {}).get("pending") in (None, {}):
+            cleared = True
+            break
+        time.sleep(0.5)
+    check("E79 执行后计划卡清空", cleared)
+
+    # 4) 拒绝：新计划不执行
+    msgs = run_case("EVALPLANX 再来一次")
+    state = bridge("GET", "/agent/plan")
+    check("E79 第二份计划挂起", (state.get("pending") or {}).get("title") == "Write the plan fixture",
+          str(state)[:200])
+    plan_file.unlink(missing_ok=True)
+    bridge("POST", "/agent/plan/resolve", body={"decision": "reject"})
+    time.sleep(1.5)
+    check("E79 拒绝后不执行", not plan_file.exists())
+    check("E79 拒绝后卡已清空", (bridge("GET", "/agent/plan") or {}).get("pending") in (None, {}))
+
+    # 收尾：关计划模式（后续用例不受影响）
+    bridge("POST", "/agent/plan/mode", body={"mode": "off"})
+    off = bridge("GET", "/agent/plan") or {}
+    check("E79 计划模式已关", off.get("mode") is False, str(off)[:160])
+
+
 def case_iframe_tools():
     """E80 跨源 iframe 工具（v0.9.20 ③-1）：模型先 listFrames，再按 frame 点击
     帧内按钮；帧内文本带 untrusted 尾注。后台可跑（不开浏览器窗口也能跑）。"""
@@ -6324,6 +6484,7 @@ CASES = [("E1 plain-echo", case_plain_echo),
          ("E18 feed-lifecycle", case_feed_lifecycle),
          ("E77 attachment-text", case_attachment_text),
          ("E78 model-pin", case_model_pin),
+         ("E79 plan-mode", case_plan_mode),
          ("E80 iframe-tools", case_iframe_tools),
          ("E21 job-chain", case_job_chain),
          ("E19 look-image（本地专属，EVAL_E19=1 开启）", case_look_image),

@@ -382,6 +382,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/AgentQuickTemplate.swift
   apps/macos/Desire/Features/Agent/AgentTurnOwnership.swift
   apps/macos/Desire/Features/Agent/ToolRisk.swift
+  apps/macos/Desire/Features/Agent/PlanModeCore.swift
   apps/macos/Desire/Features/Agent/ImageBatchPlan.swift
   apps/macos/Desire/Features/MCP/MCPToolRisk.swift
   apps/macos/Desire/Features/MCP/MCPOAuthCore.swift

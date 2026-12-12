@@ -24949,6 +24949,42 @@ func testFrameRegistryCore() {
 }
 testFrameRegistryCore()
 
+func testPlanModeCore() {
+    // v0.9.20 ②-1：计划模式的分档、步骤校验与状态。
+    check("计划模式：只读工具放行", !PlanModeCore.isBlocked("getPageText"))
+    check("计划模式：写工具拦截",
+          PlanModeCore.isBlocked("click") && PlanModeCore.isBlocked("writeFile")
+          && PlanModeCore.isBlocked("executeJS"))
+    check("计划模式：proposePlan 放行", !PlanModeCore.isBlocked("proposePlan"))
+    check("计划模式：updatePlan 放行", !PlanModeCore.isBlocked("updatePlan"))
+    check("计划模式：未分类工具默认拦截", PlanModeCore.isBlocked("brandNewTool"))
+    let parsed = PlanModeCore.steps(from: [["summary": "改 A", "detail": "x"], "第二步",
+                                           ["detail": "缺 summary"]])
+    eq("计划模式：解析步骤", parsed.count, 2)
+    eq("计划模式：解析细节", parsed[0].detail, "x")
+    check("计划模式：空步骤非法", PlanModeCore.sanitizedSteps([]) == nil)
+    check("计划模式：全空白非法", PlanModeCore.sanitizedSteps([.init(summary: "  ")]) == nil)
+    let many = (1...25).map { PlanModeCore.Step(summary: "s\($0)") }
+    eq("计划模式：步数封顶", PlanModeCore.sanitizedSteps(many)?.count, PlanModeCore.maxSteps)
+    let message = PlanModeCore.approvedMessage(
+        title: "T", steps: [.init(summary: "一"), .init(summary: "二", detail: "细节")],
+        notes: "小心")
+    check("计划模式：批准消息",
+          message.contains("1. 一") && message.contains("2. 二 — 细节")
+          && message.contains("User notes: 小心"))
+    eq("计划模式：off", PlanModeCore.status(planMode: false, approvedExecution: false,
+                                            hasPending: false), .off)
+    eq("计划模式：等待计划", PlanModeCore.status(planMode: true, approvedExecution: false,
+                                              hasPending: false), .awaitingPlan)
+    eq("计划模式：待批", PlanModeCore.status(planMode: true, approvedExecution: false,
+                                           hasPending: true), .pending)
+    eq("计划模式：执行中", PlanModeCore.status(planMode: true, approvedExecution: true,
+                                           hasPending: false), .approvedExecution)
+    check("计划模式：提示词节提到 proposePlan",
+          PlanModeCore.promptSection.contains("proposePlan"))
+}
+testPlanModeCore()
+
 func testSiteSettingsLegacyDecode() {
     // v0.9.19 F4：旧存档缺 autoBilingual/muted —— 合成解码会整份失败，
     // 手写解码对每个键兜默认。

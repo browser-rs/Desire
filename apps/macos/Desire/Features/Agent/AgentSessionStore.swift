@@ -1322,7 +1322,7 @@ class AgentSessionStore: ObservableObject {
             // 会话级钉选（v0.9.19 ②-2）：不再改全局活动档案，换会话/重开都跟随。
             if parsed.argument.isEmpty {
                 let current = modelProfileName ?? preference.activeProfile?.name ?? "?"
-                appendLocalAssistant(String(localized: "This conversation uses: \(current)\nAvailable: \(preference.profiles.map { "\($0.name)（\($0.model)）" }.joined(separator: "、"))\nPin with /model <名称>，clear with /model default"))
+                appendLocalAssistant(String(localized: "This conversation uses: \(current)\nAvailable: \(preference.profiles.map { "\($0.name) (\($0.model))" }.joined(separator: ", "))\nPin with /model <name>; clear with /model default"))
             } else if ["default", "auto", "off"].contains(parsed.argument.lowercased()) {
                 modelProfileID = nil
                 appendLocalAssistant(String(localized: "Model pin cleared — this conversation follows the default profile."))
@@ -1356,6 +1356,13 @@ class AgentSessionStore: ObservableObject {
                 appendLocalAssistant(String(localized: "No persona matches \(parsed.argument)."))
             }
         case "plan":
+            // /plan on|off|once = 计划模式（v0.9.20 ②-1）；不带这些参数时仍是
+            // 原语义：显示 updatePlan 的清单。
+            let planArgument = parsed.argument.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if ["on", "off", "once"].contains(planArgument) {
+                _ = setPlanMode(planArgument)
+                return
+            }
             let steps = AgentPlanStore.shared.steps(for: conversationId?.uuidString)
             guard !steps.isEmpty else {
                 appendLocalAssistant(String(localized: "No plan for this conversation."))
@@ -2190,6 +2197,8 @@ class AgentSessionStore: ObservableObject {
         attachedPackIDs = conv.contextPackIDs ?? []
         conversationTitle = conv.title
         conversationModelProfileID = conv.modelProfileID
+        conversationPlanMode = conv.planMode ?? false
+        planMode = conversationPlanMode
         activeDirective = conv.directive
         inputHistory = conv.inputHistory ?? []   // 每个对话记自己的输入历史
         AgentPlanStore.shared.restore(conversationID: conv.id.uuidString, conv.planSteps)
@@ -2352,7 +2361,7 @@ class AgentSessionStore: ObservableObject {
             conversationProfileID = profileID
             conversationProfileResolved = true
         }
-        let conv = Conversation(id: id, title: title, createdAt: createdAt, updatedAt: Date(), messages: persistedMessages, inputHistory: inputHistory, planSteps: planSteps.isEmpty ? nil : planSteps, turnActive: turnCheckpointActive, budgetStopLevel: budgetStopLevel, pendingApproval: activeApprovalSnapshot, queuedMessages: queuedMessages.isEmpty ? nil : queuedMessages.map(\.text), profileID: conversationProfileID, contextPackIDs: attachedPackIDs.isEmpty ? nil : attachedPackIDs, modelProfileID: conversationModelProfileID)
+        let conv = Conversation(id: id, title: title, createdAt: createdAt, updatedAt: Date(), messages: persistedMessages, inputHistory: inputHistory, planSteps: planSteps.isEmpty ? nil : planSteps, turnActive: turnCheckpointActive, budgetStopLevel: budgetStopLevel, pendingApproval: activeApprovalSnapshot, queuedMessages: queuedMessages.isEmpty ? nil : queuedMessages.map(\.text), profileID: conversationProfileID, contextPackIDs: attachedPackIDs.isEmpty ? nil : attachedPackIDs, modelProfileID: conversationModelProfileID, planMode: conversationPlanMode)
         conversationStore.save(conv)
     }
 
@@ -2639,6 +2648,7 @@ class AgentSessionStore: ObservableObject {
             agentName: effectiveAgentName,
             agentPersona: effectiveAgentPersona,
             modeHint: effectiveMode.promptHint,
+            planMode: planMode && !approvedPlanExecution,
             outputRules: preference.outputRules,
             answerLength: preference.answerLength,
             sessionDirective: activeDirective,
@@ -2758,6 +2768,134 @@ class AgentSessionStore: ObservableObject {
             }
         }
     }
+    // MARK: - 计划模式（v0.9.20 ②-1）
+
+    struct PendingPlan: Equatable {
+        var title: String
+        var steps: [PlanModeCore.Step]
+        var notes: String?
+        var createdAt: Date
+    }
+
+    /// 等用户处理的计划（nil = 没有）。面板/桥观察它出卡。
+    @Published private(set) var pendingPlan: PendingPlan?
+    /// 会话级计划模式（随会话文件落盘）。
+    @Published private(set) var planMode: Bool = false
+    /// `once` = 只对下一次计划生效；批准/拒绝后自动关。
+    private(set) var planModeOnce = false
+    /// 已批准计划的执行回合：本回合放行 sideEffect 工具。
+    private var approvedPlanExecution = false
+    private var planTimeoutTask: Task<Void, Never>?
+    private var conversationPlanMode = false
+
+    /// 当前是否拦截副作用工具（计划模式开着且不在批准执行回合）。
+    var planBlockedNow: Bool { planMode && !approvedPlanExecution }
+
+    /// `/plan on|off|once` 与桥共用；返回是否被接受。
+    @discardableResult
+    func setPlanMode(_ raw: String) -> Bool {
+        switch raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "on":
+            planModeOnce = false
+            setPlanModeValue(true)
+            appendLocalAssistant(String(localized: "Plan mode is ON — the Agent will propose a plan before changing anything."))
+            return true
+        case "once":
+            planModeOnce = true
+            setPlanModeValue(true)
+            appendLocalAssistant(String(localized: "Plan mode is ON for the next plan only."))
+            return true
+        case "off":
+            planModeOnce = false
+            pendingPlan = nil
+            planTimeoutTask?.cancel()
+            planTimeoutTask = nil
+            setPlanModeValue(false)
+            appendLocalAssistant(String(localized: "Plan mode is OFF."))
+            return true
+        default:
+            appendLocalAssistant(String(localized: "Usage: /plan on | off | once"))
+            return false
+        }
+    }
+
+    private func setPlanModeValue(_ on: Bool) {
+        planMode = on
+        conversationPlanMode = on
+        saveCurrentConversation()
+    }
+
+    /// proposePlan 工具的实现（工具层只做参数转交）。
+    func proposePlan(_ args: [String: Any]) -> String {
+        let title = (args["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !title.isEmpty else { return "Error: proposePlan needs a title" }
+        guard let steps = PlanModeCore.sanitizedSteps(PlanModeCore.steps(from: args["steps"])) else {
+            return "Error: proposePlan needs at least one step with a summary"
+        }
+        let rawNotes = (args["notes"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let plan = PendingPlan(title: String(title.prefix(120)), steps: steps,
+                               notes: (rawNotes?.isEmpty ?? true) ? nil : String(rawNotes!.prefix(600)),
+                               createdAt: Date())
+        pendingPlan = plan
+        schedulePlanTimeout(for: plan)
+        var out = "Plan proposed — waiting for the user's approval. The turn should end now; side-effect tools stay blocked until it is approved.\n"
+        for (index, step) in steps.enumerated() {
+            out += "\(index + 1). \(step.summary)\n"
+        }
+        return out.trimmingCharacters(in: .newlines)
+    }
+
+    private func schedulePlanTimeout(for plan: PendingPlan) {
+        planTimeoutTask?.cancel()
+        planTimeoutTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(PlanModeCore.cardTimeout * 1_000_000_000))
+            guard !Task.isCancelled, let self else { return }
+            guard self.pendingPlan?.createdAt == plan.createdAt else { return }
+            self.pendingPlan = nil
+            if self.planModeOnce {
+                self.planModeOnce = false
+                self.setPlanModeValue(false)
+            }
+            self.appendLocalAssistant(String(localized: "The plan expired without an answer — nothing was executed."))
+        }
+    }
+
+    /// 计划卡的三种决定（面板与桥共用）。
+    func resolvePlan(_ decision: PlanModeCore.Decision,
+                     editedSteps: [PlanModeCore.Step]? = nil) {
+        guard let plan = pendingPlan else { return }
+        pendingPlan = nil
+        planTimeoutTask?.cancel()
+        planTimeoutTask = nil
+        switch decision {
+        case .reject:
+            appendLocalAssistant(String(localized: "Plan rejected — nothing was executed."))
+            if planModeOnce {
+                planModeOnce = false
+                setPlanModeValue(false)
+            }
+        case .approve, .edit:
+            let steps = decision == .edit ? (editedSteps ?? plan.steps) : plan.steps
+            guard let clean = PlanModeCore.sanitizedSteps(steps) else {
+                appendLocalAssistant(String(localized: "The plan has no steps left — ask the Agent for a new plan."))
+                return
+            }
+            approvedPlanExecution = true
+            sendMessage(PlanModeCore.approvedMessage(title: plan.title, steps: clean, notes: plan.notes),
+                        recordHistory: false)
+        }
+    }
+
+    /// 执行回合结束：撤销一次性的放行；`once` 模式同时关掉计划模式。
+    fileprivate func finishApprovedExecutionIfNeeded() {
+        guard approvedPlanExecution else { return }
+        approvedPlanExecution = false
+        if planModeOnce {
+            planModeOnce = false
+            setPlanModeValue(false)
+        }
+    }
+
     /// 本窗口绑定的模型档案（per-agent model routing）：
     /// nil = 跟随全局活动档案。与 personaID 同款按注册 id 存。
     /// 会话级钉选（v0.9.19 ②-2）：随会话文件落盘、切会话跟随；没有钉选时
@@ -2849,6 +2987,8 @@ class AgentSessionStore: ObservableObject {
                 isProcessing = false
                 currentAction = nil
                 processingStartedAt = nil
+                // 已批准计划的执行回合结束：撤销一次性放行（once 同时关模式）。
+                if approvedPlanExecution { finishApprovedExecutionIfNeeded() }
                 if !isCancelled, preference.completionSound { NSSound(named: "Glass")?.play() }
             }
         }

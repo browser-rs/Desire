@@ -865,6 +865,9 @@ final class AutomationServer {
         ep("GET", "/diag/tools-section", "DEBUG-only: the exact <tools> block the prompt builder inserts, plus its size", example: "…/diag/tools-section")
         ep("POST", "/diag/tool-chain", "DEBUG-only: run runToolChain against the live session without an agent turn", params: ["steps:array", "onError?:stop|continue"], example: #"-d '{"steps":[{"tool":"listTools","args":{"group":"sync"}}]}'"#)
         ep("GET", "/agent/messages", "Live agent conversation + busy (+hasInterruptedTurn: 上回合被中断待继续)", example: "…/agent/messages")
+        ep("GET", "/agent/plan", "Plan mode state (on/once/blocked) and the pending plan card content", example: "…/agent/plan")
+        ep("POST", "/agent/plan/mode", "Turn plan mode on/off/once (same as /plan on|off|once)", params: ["mode:string"], example: #"-d '{"mode":"on"}'"#)
+        ep("POST", "/agent/plan/resolve", "Resolve the pending plan: approve | edit | reject (edit takes steps[])", params: ["decision:string", "steps?:array"], example: #"-d '{"decision":"approve"}'"#)
         ep("GET", "/agent/taint", "Cross-turn untrusted-source taint for the live session (sources/tools/turns; no page text)", example: "…/agent/taint")
         ep("POST", "/agent/taint/clear", "Clear the live session's cross-turn taint", example: "-d '{}'")
         ep("POST", "/agent/cost-estimate", "Read-only pre-run estimate for the live agent session: approximate input tokens/cost from the last request's layered character account and the model's calibrated chars/token; no request is sent and output tokens are not predicted", params: ["text:string", "window?:uuid"], example: #"-d '{"text":"summarize this page"}'"#)
@@ -5812,6 +5815,26 @@ case ("GET", "/state"):
             case ("POST", "/agent/handoff"):
                 // 会话接力（v0.7.25）：把当前投递会话的对话交给另一窗口接管。
                 return try Self.json(Self.agentHandoff(window: Self.string(body, "window")))
+            case ("GET", "/agent/plan"):
+                return try Self.json(Self.agentPlanState())
+            case ("POST", "/agent/plan/mode"):
+                guard let session = Self.resolveSession(Self.string(body, "window")) else {
+                    return try Self.json(["error": "no live agent session"])
+                }
+                let ok = session.setPlanMode(Self.string(body, "mode") ?? "")
+                return try Self.json(["ok": ok, "mode": session.planMode,
+                                      "once": session.planModeOnce])
+            case ("POST", "/agent/plan/resolve"):
+                guard let session = Self.resolveSession(Self.string(body, "window")) else {
+                    return try Self.json(["error": "no live agent session"])
+                }
+                guard let raw = Self.string(body, "decision"),
+                      let decision = PlanModeCore.Decision(rawValue: raw.lowercased()) else {
+                    return try Self.json(["error": "decision must be approve | edit | reject"])
+                }
+                let steps = PlanModeCore.steps(from: body["steps"])
+                session.resolvePlan(decision, editedSteps: decision == .edit ? steps : nil)
+                return try Self.json(["ok": true, "decision": decision.rawValue])
             case ("GET", "/agent/windows"):
                 return try Self.json(Self.agentWindows())
                         case ("GET", "/agent/tool-catalog"):
@@ -12468,6 +12491,31 @@ case ("GET", "/state"):
     /// 挂起/恢复一个标签（v0.9.19 ①-1）：恢复安全性的定向 E2E 需要可重复
     /// 触发的挂起→恢复循环——此前只能等 60s 巡检或制造内存压力。
     /// 选中标签拒绝挂起（会把可见页面 blank 掉，用户会看到闪白）。
+    /// 计划模式与待批计划（v0.9.20 ②-1；不返回提示词/页面正文）。
+    static func agentPlanState() -> [String: Any] {
+        guard let session = resolveSession(nil) else {
+            return ["error": "no live agent session"]
+        }
+        var payload: [String: Any] = [
+            "ok": true,
+            "mode": session.planMode,
+            "once": session.planModeOnce,
+            "blocked": session.planBlockedNow,
+        ]
+        if let plan = session.pendingPlan {
+            payload["pending"] = [
+                "title": plan.title,
+                "steps": plan.steps.map { ["summary": $0.summary, "detail": $0.detail ?? ""] },
+                "notes": plan.notes ?? "",
+                "createdAt": ISO.string(from: plan.createdAt),
+                "ageSeconds": Int(Date().timeIntervalSince(plan.createdAt)),
+            ]
+        } else {
+            payload["pending"] = NSNull()
+        }
+        return payload
+    }
+
     /// 选中标签的子框架清单（v0.9.20 ③-1，与 listFrames 同口径）。
     static func framesState() -> [String: Any] {
         guard let manager = TabSessionCoordinator.shared.activeTabManager,

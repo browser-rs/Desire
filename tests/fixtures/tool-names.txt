@@ -203,6 +203,7 @@ promotionPostRemove
 promotionPreflight
 promotionReport
 promotionSave
+proposePlan
 purchaseHistory
 readAloud
 readBook

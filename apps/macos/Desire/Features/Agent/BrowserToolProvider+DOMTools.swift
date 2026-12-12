@@ -756,6 +756,14 @@ extension BrowserToolProvider {
                 return line
             }.joined(separator: "\n")
 
+        case "proposePlan":
+            // 计划模式（v0.9.20 ②-1）：登记待批计划（卡在会话里）；真正执行在
+            // 用户批准后的执行回合。
+            guard let session = ownerSession else {
+                return Self.fail("proposePlan needs a live agent session")
+            }
+            return session.proposePlan(args)
+
         case "updatePlan":
             // Visible task checklist: the model maintains the step list and
             // the panel renders it live (Claude-TodoWrite style).

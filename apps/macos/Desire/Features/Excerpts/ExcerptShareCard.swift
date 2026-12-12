@@ -83,6 +83,7 @@ enum ExcerptShareCard {
         case .readerHighlight: kindLabel = "阅读"
         case .pdfAnnotation: kindLabel = "PDF"
         case .webSelection: kindLabel = "网页"
+        case .webHighlight: kindLabel = "高亮"
         }
         let meta = "\(kindLabel) · \(excerpt.title)" as NSString
         let metaAttrs: [NSAttributedString.Key: Any] = [

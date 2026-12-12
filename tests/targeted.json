@@ -1944,6 +1944,17 @@
           ]
         }
       ]
+    },
+    "page-highlights": {
+      "what": "网页高亮：跨节点锚点、摘录库、重载恢复、右键删除、歧义与 prefix 消歧",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/page-highlights-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

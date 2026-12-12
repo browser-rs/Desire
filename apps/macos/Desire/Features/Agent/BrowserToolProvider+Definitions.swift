@@ -2317,6 +2317,15 @@ extension BrowserToolProvider {
                 parameters: AgentJSONSchema(type: "object", properties: [:])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "annotatePage",
+                description: "Highlight a quote on the current page for the user (v0.9.19). The quote is located across text nodes using surrounding context; color is yellow/green/blue/pink and an optional note is saved with it. Ambiguous quotes are stored but not marked — report that honestly.",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "quote": AgentJSONSchemaValue(type: "string", description: "Exact text to highlight (as shown on the page)"),
+                    "color": AgentJSONSchemaValue(type: "string", description: "yellow | green | blue | pink (default yellow)"),
+                    "note": AgentJSONSchemaValue(type: "string", description: "Optional note saved with the highlight"),
+                ], required: ["quote"])
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "fillLogin", description: "Fill the CURRENT page's login form with the stored credentials for this site (username + password), optionally submitting. Requires user approval. Fails cleanly when no credential is stored for this domain.",
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "submit": AgentJSONSchemaValue(type: "boolean", description: "Submit the form after filling (default false)"),

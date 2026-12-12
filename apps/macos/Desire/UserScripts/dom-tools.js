@@ -1355,57 +1355,275 @@ async function __desireFillCard(card) {
 var HL_COLORS = ["#ffe066", "#b2f2bb", "#a5d8ff", "#fcc2d7"];
 var HL_TAG = "desire-hl";
 
-function __hlWrapRange(range, colorIndex) {
+function __hlWrapRange(range, colorIndex, id) {
     var mark = document.createElement("mark");
     mark.setAttribute("data-" + HL_TAG, String(colorIndex));
+    if (id) mark.setAttribute("data-desire-hl-id", id);
     mark.style.backgroundColor = HL_COLORS[colorIndex] || HL_COLORS[0];
     mark.style.color = "inherit";
-    try { range.surroundContents(mark); return true; }
+    try { range.surroundContents(mark); return mark; }
     catch (e) {
         // 跨元素选区：extract+insert 兜底（保文本，丢内联样式）。
         try {
             var frag = range.extractContents();
             mark.appendChild(frag);
             range.insertNode(mark);
-            return true;
-        } catch (e2) { return false; }
+            return mark;
+        } catch (e2) { return null; }
     }
 }
 
+// 高亮上下文（前后各 40 字符）——跨节点恢复不靠"首个文本节点"。
+function __hlContext(range) {
+    try {
+        var before = document.createRange();
+        before.setStart(document.body, 0);
+        before.setEnd(range.startContainer, range.startOffset);
+        var pre = before.toString();
+        var after = document.createRange();
+        after.setStart(range.endContainer, range.endOffset);
+        after.setEnd(document.body, document.body.childNodes.length);
+        return { prefix: pre.slice(-40), suffix: after.toString().slice(0, 40) };
+    } catch (e) { return { prefix: "", suffix: "" }; }
+}
+
+function __hlPostAction(action, id, colorIndex, note, extra) {
+    try {
+        var msg = { action: action, id: id || "" };
+        if (colorIndex !== undefined && colorIndex !== null) msg.colorIndex = colorIndex;
+        if (note !== undefined && note !== null) msg.note = note;
+        if (extra) { for (var k in extra) msg[k] = extra[k]; }
+        window.webkit.messageHandlers.desireHlAction.postMessage(msg);
+    } catch (e) {}
+}
+
 // 包裹当前选区（色板下标），返回选中文本；失败返回空串。
-async function __desireApplyHighlight(colorIndex) {
+// v0.9.19 ③-2：带上 id 与前后上下文，宿主把锚点补进记录。
+async function __desireApplyHighlight(colorIndex, id) {
     var sel = window.getSelection();
     if (!sel || sel.isCollapsed || sel.rangeCount === 0) return "";
     var range = sel.getRangeAt(0);
     var text = sel.toString();
     if (!text.trim()) return "";
-    return __hlWrapRange(range, colorIndex) ? text : "";
+    var context = __hlContext(range);
+    var mark = __hlWrapRange(range, colorIndex, id);
+    if (!mark) return "";
+    mark.setAttribute("data-desire-hl-note", "");
+    __hlPostAction("created", id, colorIndex, null, context);
+    return text;
 }
 
-// 恢复：按文本查找首次未包裹出现处包裹（动态页面文本锚定策略）。
-async function __desireRestoreHighlights(list) {
-    var restored = 0;
+function __hlTextNodes() {
     var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null, false);
     var nodes = [];
-    while (walker.nextNode()) nodes.push(walker.currentNode);
-    for (var i = 0; i < list.length; i++) {
-        var target = (list[i].text || "").trim();
-        if (!target) continue;
-        var colorIndex = list[i].colorIndex || 0;
-        var done = false;
-        for (var n = 0; n < nodes.length && !done; n++) {
-            var node = nodes[n];
-            if (!node.parentElement) continue;
-            if (node.parentElement.closest("[data-" + HL_TAG + "]")) continue;
-            var idx = node.nodeValue.indexOf(target);
-            if (idx < 0) continue;
-            var range = document.createRange();
-            range.setStart(node, idx);
-            range.setEnd(node, idx + target.length);
-            if (__hlWrapRange(range, colorIndex)) { restored++; done = true; }
+    while (walker.nextNode()) {
+        var node = walker.currentNode;
+        if (!node.parentElement) continue;
+        if (node.parentElement.closest("mark[data-" + HL_TAG + "]")) continue;
+        nodes.push(node);
+    }
+    return nodes;
+}
+
+// 在文本节点串上定位 quote（prefix/suffix 优先；无上下文且多次出现 → 拒绝）。
+function __hlLocate(quote, prefix, suffix, nodes) {
+    if (!quote) return null;
+    var full = "";
+    var offsets = [];
+    for (var i = 0; i < nodes.length; i++) {
+        offsets.push(full.length);
+        full += nodes[i].nodeValue;
+    }
+    var candidates = [];
+    var from = 0;
+    while (true) {
+        var at = full.indexOf(quote, from);
+        if (at < 0) break;
+        candidates.push(at);
+        from = at + 1;
+    }
+    if (!candidates.length) return null;
+    function hasPrefix(at) {
+        return !!prefix && at >= prefix.length && full.slice(at - prefix.length, at) === prefix;
+    }
+    function hasSuffix(at) {
+        return !!suffix && full.slice(at + quote.length, at + quote.length + suffix.length) === suffix;
+    }
+    var chosen = null;
+    if (prefix || suffix) {
+        for (var a = 0; a < candidates.length; a++) {
+            if (hasPrefix(candidates[a]) && hasSuffix(candidates[a])) { chosen = candidates[a]; break; }
         }
+        if (chosen === null) {
+            for (var b = 0; b < candidates.length; b++) {
+                if (hasPrefix(candidates[b])) { chosen = candidates[b]; break; }
+            }
+        }
+        if (chosen === null) {
+            for (var c = 0; c < candidates.length; c++) {
+                if (hasSuffix(candidates[c])) { chosen = candidates[c]; break; }
+            }
+        }
+        if (chosen === null && candidates.length === 1) chosen = candidates[0];
+    } else if (candidates.length === 1) {
+        chosen = candidates[0];
+    }
+    if (chosen === null) return null;
+    // 起点在节点边界归后一个节点，终点（开区间）归前一个节点——与
+    // PageHighlightAnchorCore 同一规则；否则跨段落边界会选到前一段末尾。
+    function startNodeAt(offset) {
+        for (var n = 0; n < nodes.length; n++) {
+            var len = nodes[n].nodeValue.length;
+            if (len > 0 && offset >= offsets[n] && offset < offsets[n] + len) {
+                return { node: nodes[n], offset: offset - offsets[n] };
+            }
+        }
+        var last = nodes.length - 1;
+        if (last >= 0 && offset === offsets[last] + nodes[last].nodeValue.length) {
+            return { node: nodes[last], offset: nodes[last].nodeValue.length };
+        }
+        return null;
+    }
+    function endNodeAt(offset) {
+        for (var n = 0; n < nodes.length; n++) {
+            var len = nodes[n].nodeValue.length;
+            if (offset >= offsets[n] && offset <= offsets[n] + len) {
+                return { node: nodes[n], offset: offset - offsets[n] };
+            }
+        }
+        return null;
+    }
+    var start = startNodeAt(chosen);
+    var end = endNodeAt(chosen + quote.length);
+    if (!start || !end) return null;
+    var range = document.createRange();
+    range.setStart(start.node, start.offset);
+    range.setEnd(end.node, end.offset);
+    return { range: range, prefix: full.slice(Math.max(0, chosen - 40), chosen),
+             suffix: full.slice(chosen + quote.length, chosen + quote.length + 40) };
+}
+
+// Agent/桥入口：按 quote（+ 可选上下文）标一条高亮并回传锚点。
+async function __desireAddHighlightFromQuote(payload) {
+    try {
+        var data = typeof payload === "string" ? JSON.parse(payload) : (payload || {});
+        var nodes = __hlTextNodes();
+        var located = __hlLocate(data.quote || "", data.prefix || "",
+                                 data.suffix || "", nodes);
+        if (!located) return "";
+        var mark = __hlWrapRange(located.range, data.colorIndex || 0, data.id);
+        if (!mark) return "";
+        if (data.note) mark.setAttribute("data-desire-hl-note", data.note);
+        __hlPostAction("created", data.id, data.colorIndex || 0, null, {
+            prefix: data.prefix || located.prefix,
+            suffix: data.suffix || located.suffix
+        });
+        return "ok";
+    } catch (e) { return ""; }
+}
+
+// 恢复：按 quote + 上下文跨文本节点定位（v0.9.19 ③-2）。
+async function __desireRestoreHighlights(list) {
+    var restored = 0;
+    for (var i = 0; i < list.length; i++) {
+        var item = list[i] || {};
+        var target = (item.text || "").trim();
+        if (!target) continue;
+        var colorIndex = item.colorIndex || 0;
+        var id = item.id || "";
+        __desireRemoveHighlight(id);
+        var nodes = __hlTextNodes();
+        var located = __hlLocate(target, item.prefix || "", item.suffix || "", nodes);
+        if (!located) continue;
+        var mark = __hlWrapRange(located.range, colorIndex, id);
+        if (!mark) continue;
+        mark.setAttribute("data-desire-hl-note", item.note || "");
+        restored++;
     }
     return "Restored " + restored + "/" + list.length;
+}
+
+function __desireRemoveHighlight(id) {
+    if (!id) return;
+    var marks = document.querySelectorAll('mark[data-desire-hl-id="' + id + '"]');
+    for (var i = marks.length - 1; i >= 0; i--) {
+        var mark = marks[i];
+        var parent = mark.parentNode;
+        if (!parent) continue;
+        while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
+        parent.removeChild(mark);
+        parent.normalize();
+    }
+}
+
+function __hlHideMenu() {
+    var old = document.getElementById("__desire_hl_menu");
+    if (old) old.remove();
+}
+
+function __hlShowMenu(mark, x, y) {
+    __hlHideMenu();
+    var id = mark.getAttribute("data-desire-hl-id") || "";
+    var menu = document.createElement("div");
+    menu.id = "__desire_hl_menu";
+    menu.style.cssText = "position:fixed;z-index:2147483647;background:#fff;color:#111;" +
+        "border:1px solid #bbb;border-radius:8px;padding:6px;display:flex;gap:6px;" +
+        "align-items:center;box-shadow:0 4px 16px rgba(0,0,0,.2);font:12px -apple-system";
+    HL_COLORS.forEach(function(color, index) {
+        var dot = document.createElement("button");
+        dot.title = "Color";
+        dot.style.cssText = "width:16px;height:16px;border-radius:8px;border:1px solid #999;" +
+            "background:" + color + ";cursor:pointer";
+        dot.onclick = function() {
+            mark.style.backgroundColor = color;
+            mark.setAttribute("data-" + HL_TAG, String(index));
+            __hlPostAction("color", id, index);
+            __hlHideMenu();
+        };
+        menu.appendChild(dot);
+    });
+    var note = document.createElement("input");
+    note.placeholder = "Note";
+    note.value = mark.getAttribute("data-desire-hl-note") || "";
+    note.style.cssText = "width:110px;border:1px solid #ccc;border-radius:4px;padding:2px 4px";
+    menu.appendChild(note);
+    var save = document.createElement("button");
+    save.textContent = "✓";
+    save.title = "Save";
+    save.onclick = function() {
+        mark.setAttribute("data-desire-hl-note", note.value);
+        __hlPostAction("note", id, null, note.value);
+        __hlHideMenu();
+    };
+    menu.appendChild(save);
+    var del = document.createElement("button");
+    del.textContent = "✕";
+    del.title = "Remove";
+    del.onclick = function() {
+        __desireRemoveHighlight(id);
+        __hlPostAction("delete", id);
+        __hlHideMenu();
+    };
+    menu.appendChild(del);
+    document.body.appendChild(menu);
+    var width = menu.offsetWidth || 320;
+    menu.style.left = Math.max(8, Math.min(x, window.innerWidth - width - 8)) + "px";
+    menu.style.top = Math.max(8, Math.min(y, window.innerHeight - 48)) + "px";
+    setTimeout(function() {
+        document.addEventListener("click", __hlHideMenu, { once: true });
+    }, 0);
+}
+
+if (!window.__desireHlMenuInstalled) {
+    window.__desireHlMenuInstalled = true;
+    document.addEventListener("contextmenu", function(event) {
+        var target = event.target;
+        var mark = target && target.closest
+            ? target.closest("mark[data-desire-hl-id]") : null;
+        if (!mark) return;
+        event.preventDefault();
+        __hlShowMenu(mark, event.clientX, event.clientY);
+    }, true);
 }
 
 // 收集当前页全部高亮（Agent/导出）。

@@ -21,6 +21,11 @@ final class AnnotationStore: ObservableObject {
         let text: String
         var colorIndex: Int
         let createdAt: Date
+        /// 跨节点锚点（v0.9.19 ③-2）：quote 前后的 40 字符上下文；旧记录 nil。
+        var prefix: String? = nil
+        var suffix: String? = nil
+        /// 用户备注（右键菜单可编辑）。
+        var note: String? = nil
     }
 
     private init() {}
@@ -53,10 +58,13 @@ final class AnnotationStore: ObservableObject {
     }
 
     @discardableResult
-    func add(url: String, text: String, colorIndex: Int) -> PageHighlight {
-        let highlight = PageHighlight(id: UUID(), url: url, text: text,
+    func add(url: String, text: String, colorIndex: Int, id: UUID = UUID(),
+             prefix: String? = nil, suffix: String? = nil,
+             note: String? = nil, title: String = "") -> PageHighlight {
+        let highlight = PageHighlight(id: id, url: url, text: text,
                                       colorIndex: max(0, min(colorIndex, Self.palette.count - 1)),
-                                      createdAt: Date())
+                                      createdAt: Date(), prefix: prefix, suffix: suffix,
+                                      note: note)
         let key = Self.bucketKey(for: url)
         var list = pageHighlights[key] ?? []
         // 同页同文本重复划选 → 更新颜色而不是追加。
@@ -64,15 +72,64 @@ final class AnnotationStore: ObservableObject {
         list.append(highlight)
         pageHighlights[key] = list
         DiskStore.save(list, key: key)
+        // 进摘录库（v0.9.19 ③-2）：网页高亮与阅读模式/PDF 同一条融合管线。
+        let host = URL(string: url)?.host ?? url
+        _ = ExcerptStore.shared.add(kind: .webHighlight,
+                                    title: title.isEmpty ? host : title,
+                                    source: url, content: text, note: note)
         return highlight
+    }
+
+    /// 只补锚点/备注（JS 侧恢复时回传的上下文；用户手划高亮走这条路）。
+    func setAnchors(id: UUID, url: String, prefix: String?, suffix: String?) {
+        let key = Self.bucketKey(for: url)
+        guard var list = pageHighlights[key],
+              let index = list.firstIndex(where: { $0.id == id }) else { return }
+        if let prefix { list[index].prefix = prefix }
+        if let suffix { list[index].suffix = suffix }
+        pageHighlights[key] = list
+        DiskStore.save(list, key: key)
+    }
+
+    @discardableResult
+    func update(id: UUID, url: String, colorIndex: Int? = nil,
+                note: String? = nil) -> PageHighlight? {
+        let key = Self.bucketKey(for: url)
+        guard var list = pageHighlights[key],
+              let index = list.firstIndex(where: { $0.id == id }) else { return nil }
+        if let colorIndex {
+            list[index].colorIndex = max(0, min(colorIndex, Self.palette.count - 1))
+        }
+        if let note { list[index].note = note }
+        pageHighlights[key] = list
+        DiskStore.save(list, key: key)
+        // 同步摘录备注（按来源 + 原文找同一条；颜色在页面上体现）。
+        if let note {
+            for excerpt in ExcerptStore.shared.excerpts
+            where excerpt.kind == .webHighlight && excerpt.source == url
+                && excerpt.content == list[index].text {
+                ExcerptStore.shared.updateNote(id: excerpt.id, note: note)
+                break
+            }
+        }
+        return list[index]
     }
 
     func remove(id: UUID, url: String) {
         let key = Self.bucketKey(for: url)
         var list = pageHighlights[key] ?? []
+        let removed = list.first { $0.id == id }
         list.removeAll { $0.id == id }
         pageHighlights[key] = list
         DiskStore.save(list, key: key)
+        if let removed {
+            for excerpt in ExcerptStore.shared.excerpts
+            where excerpt.kind == .webHighlight && excerpt.source == url
+                && excerpt.content == removed.text {
+                ExcerptStore.shared.remove(id: excerpt.id)
+                break
+            }
+        }
     }
 
     /// Agent/导出用：当前页全部高亮的纯文本。

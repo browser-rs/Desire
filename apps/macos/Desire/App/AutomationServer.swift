@@ -831,6 +831,8 @@ final class AutomationServer {
         ep("POST", "/sitedata/remove", "Clear all site data for a host in one scope (same path as the lock icon)", params: ["scope?:string", "host:string"], example: #"-d '{"host":"example.com","scope":"profile:…"}'"#)
         ep("POST", "/profiles/active", "Switch this window's profile (empty = default)", params: ["name:string"], example: "-d '{\"name\":\"Work\"}'")
         ep("GET", "/annotations", "Highlights of a tab's page (Agent/export)", params: ["index?:int"], example: "…/annotations?index=0")
+        ep("POST", "/annotations", "Add a page highlight (v0.9.19 ③-2): text/quote plus optional colorIndex/note/prefix/suffix; marks the page immediately and stores it in the excerpt library", params: ["text|quote:string", "colorIndex?:int (0-3)", "note?:string", "prefix?:string", "suffix?:string", "index?:int"], example: #"-d '{"text":"key sentence","colorIndex":1,"note":"follow up"}'"#)
+        ep("POST", "/annotations/remove", "Remove a page highlight by id (also unwraps its marks)", params: ["id:string", "url?:string"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("GET", "/shortcuts", "Shortcut mappings + live NSMenu accelerators", example: "…/shortcuts")
         ep("POST", "/shortcuts/update", "Re-record binding (next launch)", params: ["id:string", "key:string", "modifierFlags:uint"], example: #"-d '{"id":"newTab","key":"k","modifierFlags":1048576}'"#)
         // Agent
@@ -4383,10 +4385,67 @@ case ("GET", "/state"):
                     return try Self.json(["highlights": [] as [[String: Any]]])
                 }
                 let highlights: [[String: Any]] = AnnotationStore.shared.highlights(for: url).map { h in
-                    ["id": h.id.uuidString, "text": h.text,
-                     "color": AnnotationStore.palette[min(h.colorIndex, AnnotationStore.palette.count - 1)]]
+                    var row: [String: Any] = [
+                        "id": h.id.uuidString, "text": h.text,
+                        "color": AnnotationStore.palette[min(h.colorIndex, AnnotationStore.palette.count - 1)],
+                        "colorIndex": h.colorIndex,
+                    ]
+                    if let prefix = h.prefix { row["prefix"] = prefix }
+                    if let suffix = h.suffix { row["suffix"] = suffix }
+                    if let note = h.note { row["note"] = note }
+                    return row
                 }
                 return try Self.json(["url": url, "highlights": highlights])
+            case ("POST", "/annotations"):
+                let tm3 = try tabManager
+                guard let tab3 = tm3?.selectedTab,
+                      let url = tab3.browser.webView.url?.absoluteString,
+                      url.hasPrefix("http") || url.hasPrefix("file") else {
+                    return try Self.json(["ok": false, "error": "no page to highlight"])
+                }
+                let text = Self.string(body, "text") ?? Self.string(body, "quote") ?? ""
+                guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    return try Self.json(["ok": false, "error": "text required"])
+                }
+                let colorIndex = (body["colorIndex"] as? NSNumber)?.intValue ?? 0
+                let note = Self.string(body, "note")
+                let prefix = Self.string(body, "prefix")
+                let suffix = Self.string(body, "suffix")
+                let highlight = AnnotationStore.shared.add(
+                    url: url, text: text, colorIndex: colorIndex,
+                    prefix: prefix, suffix: suffix, note: note,
+                    title: tab3.browser.pageTitle)
+                var payload: [String: Any] = [
+                    "id": highlight.id.uuidString, "quote": text,
+                    "colorIndex": highlight.colorIndex,
+                    "prefix": prefix ?? "", "suffix": suffix ?? "",
+                ]
+                if let note { payload["note"] = note }
+                if let data = try? JSONSerialization.data(withJSONObject: payload),
+                   let json = String(data: data, encoding: .utf8) {
+                    tab3.browser.webView.evaluateJavaScript(
+                        "__desireAddHighlightFromQuote(\(JSString.literal(json)))",
+                        in: nil, in: WebView.agentToolWorld, completionHandler: nil)
+                }
+                return try Self.json(["ok": true, "id": highlight.id.uuidString,
+                                      "color": AnnotationStore.palette[min(highlight.colorIndex,
+                                                                           AnnotationStore.palette.count - 1)]])
+            case ("POST", "/annotations/remove"):
+                guard let idString = Self.string(body, "id"),
+                      let id = UUID(uuidString: idString) else {
+                    return try Self.json(["ok": false, "error": "id required"])
+                }
+                let tm4 = try tabManager
+                let url = Self.string(body, "url")
+                    ?? tm4?.selectedTab?.browser.webView.url?.absoluteString
+                guard let url else {
+                    return try Self.json(["ok": false, "error": "no page"])
+                }
+                AnnotationStore.shared.remove(id: id, url: url)
+                tm4?.selectedTab?.browser.webView.evaluateJavaScript(
+                    "__desireRemoveHighlight(\(JSString.literal(idString)))",
+                    in: nil, in: WebView.agentToolWorld, completionHandler: nil)
+                return try Self.json(["ok": true, "id": idString])
             case ("GET", "/shortcuts"):
                 return try Self.json(Self.shortcuts())
             case ("POST", "/shortcuts/update"):

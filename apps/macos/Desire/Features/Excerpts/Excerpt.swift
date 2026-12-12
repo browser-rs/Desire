@@ -8,6 +8,8 @@ nonisolated struct Excerpt: Codable, Identifiable, Equatable {
         case readerHighlight
         case pdfAnnotation
         case webSelection
+        /// 网页划选高亮（v0.9.19 ③-2）：Add Highlighter 的持久记录进摘录库。
+        case webHighlight
     }
 
     let id: UUID
@@ -58,6 +60,7 @@ nonisolated struct Excerpt: Codable, Identifiable, Equatable {
         case .readerHighlight: return String(localized: "Reading")
         case .pdfAnnotation: return String(localized: "PDF")
         case .webSelection: return String(localized: "Web")
+        case .webHighlight: return String(localized: "Highlight")
         }
     }
 

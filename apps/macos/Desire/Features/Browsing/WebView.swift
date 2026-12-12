@@ -1384,6 +1384,12 @@ struct WebView: NSViewRepresentable {
             contentController.removeScriptMessageHandler(
                 forName: "desireProtocolControl", contentWorld: .page)
             contentController.add(self, contentWorld: .page, name: "desireProtocolControl")
+            // 网页高亮右键菜单（v0.9.19 ③-2）：dom-tools.js 在 agentToolWorld 里
+            // post 颜色/备注/删除/锚点回传。
+            contentController.removeScriptMessageHandler(
+                forName: "desireHlAction", contentWorld: WebView.agentToolWorld)
+            contentController.add(self, contentWorld: WebView.agentToolWorld,
+                                  name: "desireHlAction")
             // DPP 全框架采集器（0.7 跨源视图切片一）：每个框架（含跨源）上报
             // 自身 URL——宿主对未见过的框架跑归一化解析（in: frameInfo）。
             if objc_getAssociatedObject(webView, Self.dppFrameScriptKey) == nil {
@@ -1527,6 +1533,8 @@ try {
                 wv.configuration.userContentController.removeScriptMessageHandler(
                     forName: name, contentWorld: .page)
             }
+            wv.configuration.userContentController.removeScriptMessageHandler(
+                forName: "desireHlAction", contentWorld: WebView.agentToolWorld)
             wv.configuration.userContentController.removeScriptMessageHandler(
                 forName: "desireExt", contentWorld: WebView.extensionWorld)
             // 台账一并作废（下次 observe 重新登记，与新 coordinator 配对）。
@@ -1885,6 +1893,10 @@ try {
         }
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+            if message.name == "desireHlAction", let body = message.body as? [String: Any] {
+                handleHighlightAction(body, webView: message.webView)
+                return
+            }
             // 0.7.4 安全重构曾把下面五个分支连着旧 else-if 链一起删掉
             //（9babbed，与 ext 身份重构无关的误伤）——消费端全都活着：tab
             // 声音图标与挂起豁免（audioState）、验证码提示（otpDetect）、
@@ -2548,6 +2560,32 @@ try {
         /// state.pageProtocol。静默：解析失败 = 无协议，工具走启发式。
         /// 事件监听由页面内的 MutationObserver 负责（0→正 跳变上报）；
         /// 宿主侧不做轮询（曾经的 installEventPolling 无调用点，已删）。
+        /// 网页高亮右键菜单/锚点回传（v0.9.19 ③-2）。
+        private func handleHighlightAction(_ body: [String: Any], webView: WKWebView?) {
+            guard let idString = body["id"] as? String,
+                  let id = UUID(uuidString: idString),
+                  let url = (webView?.url ?? parent.state.webView.url)?.absoluteString else {
+                return
+            }
+            switch (body["action"] as? String)?.lowercased() {
+            case "created":
+                AnnotationStore.shared.setAnchors(
+                    id: id, url: url,
+                    prefix: body["prefix"] as? String,
+                    suffix: body["suffix"] as? String)
+            case "color":
+                let color = (body["colorIndex"] as? NSNumber)?.intValue
+                _ = AnnotationStore.shared.update(id: id, url: url, colorIndex: color)
+            case "note":
+                _ = AnnotationStore.shared.update(id: id, url: url,
+                                                  note: body["note"] as? String ?? "")
+            case "delete":
+                AnnotationStore.shared.remove(id: id, url: url)
+            default:
+                break
+            }
+        }
+
         private func parsePageProtocol(webView: WKWebView) async {
             installDPPAdapterObserverIfNeeded()
             // DPP 总开关（设置页/桥 /dpp/config）：关 = 完全不解析。
@@ -2845,7 +2883,17 @@ try {
                 let store = AnnotationStore.shared
                 Task { @MainActor in
                     let highlights = await store.highlightsInBackground(for: url)
-                        .map { ["text": $0.text, "colorIndex": $0.colorIndex] }
+                        .map { highlight -> [String: Any] in
+                            var row: [String: Any] = [
+                                "id": highlight.id.uuidString,
+                                "text": highlight.text,
+                                "colorIndex": highlight.colorIndex,
+                            ]
+                            if let prefix = highlight.prefix { row["prefix"] = prefix }
+                            if let suffix = highlight.suffix { row["suffix"] = suffix }
+                            if let note = highlight.note { row["note"] = note }
+                            return row
+                        }
                     guard !highlights.isEmpty,
                           let data = try? JSONSerialization.data(withJSONObject: highlights),
                           let json = String(data: data, encoding: .utf8) else { return }

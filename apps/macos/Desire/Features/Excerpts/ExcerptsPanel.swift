@@ -190,6 +190,7 @@ struct ExcerptsPanel: View {
         case .readerHighlight: return String(localized: "Reading")
         case .pdfAnnotation: return String(localized: "PDF")
         case .webSelection: return String(localized: "Web")
+        case .webHighlight: return String(localized: "Highlight")
         }
     }
 

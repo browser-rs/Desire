@@ -25009,6 +25009,47 @@ func testWebExtTabsQueryCore() {
 }
 testWebExtTabsQueryCore()
 
+func testPageHighlightAnchorCore() {
+    typealias Core = PageHighlightAnchorCore
+    let single = [Core.NodeText("alpha beta gamma")]
+    let located = Core.locate(quote: "beta", prefix: "", suffix: "", nodes: single)
+    check("高亮锚点：单节点定位",
+          located == Core.Location(startNode: 0, startOffset: 6,
+                                   endNode: 0, endOffset: 10))
+
+    let split = [Core.NodeText("alpha "), Core.NodeText("beta"), Core.NodeText(" gamma")]
+    check("高亮锚点：跨节点 quote",
+          Core.locate(quote: "alpha beta gamma", prefix: "", suffix: "", nodes: split)
+          == Core.Location(startNode: 0, startOffset: 0, endNode: 2, endOffset: 6))
+    check("高亮锚点：跨节点片段",
+          Core.locate(quote: "ha bet", prefix: "", suffix: "", nodes: split)
+          == Core.Location(startNode: 0, startOffset: 3, endNode: 1, endOffset: 3))
+
+    let ambiguous = [Core.NodeText("repeat me / "), Core.NodeText("repeat me")]
+    check("高亮锚点：无上下文且多次出现 → 不标",
+          Core.locate(quote: "repeat me", prefix: "", suffix: "", nodes: ambiguous) == nil)
+    check("高亮锚点：prefix 消歧",
+          Core.locate(quote: "repeat me", prefix: "repeat me / ", suffix: "",
+                      nodes: ambiguous)
+          == Core.Location(startNode: 1, startOffset: 0, endNode: 1, endOffset: 9))
+    check("高亮锚点：suffix 消歧",
+          Core.locate(quote: "repeat me", prefix: "", suffix: " / repeat me",
+                      nodes: ambiguous)
+          == Core.Location(startNode: 0, startOffset: 0, endNode: 0, endOffset: 9))
+    check("高亮锚点：prefix+suffix 同时匹配",
+          Core.locate(quote: "repeat me", prefix: "repeat me / ", suffix: "",
+                      nodes: ambiguous)?.startNode == 1)
+    check("高亮锚点：唯一 quote 可忽略陈旧上下文",
+          Core.locate(quote: "beta", prefix: "stale ", suffix: " stale", nodes: single)
+          == Core.Location(startNode: 0, startOffset: 6, endNode: 0, endOffset: 10))
+    check("高亮锚点：找不到 quote",
+          Core.locate(quote: "nope", prefix: "", suffix: "", nodes: single) == nil)
+    check("高亮锚点：空 quote",
+          Core.locate(quote: "", prefix: "", suffix: "", nodes: single) == nil)
+    check("高亮锚点：空节点列表",
+          Core.locate(quote: "x", prefix: "", suffix: "", nodes: []) == nil)
+}
+testPageHighlightAnchorCore()
 
 func testPasswordDigestCore() {
     let a = PasswordDigestCore.digest(domain: "Example.com", username: "ada",

@@ -9,6 +9,7 @@ addReminder
 addTabToGroup
 addToReadingList
 analyzeMedia
+annotatePage
 askTabs
 askUser
 autoEnhanceImage

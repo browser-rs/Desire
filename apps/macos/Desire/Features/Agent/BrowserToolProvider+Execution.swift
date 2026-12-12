@@ -325,6 +325,37 @@ extension BrowserToolProvider {
                 return "[\(i + 1)] (\(colors[min(ci, colors.count - 1)])) \(text)"
             }.joined(separator: "\n")
 
+        // 网页高亮（v0.9.19 ③-2）：按 quote + 上下文标一条并入库。
+        case "annotatePage":
+            let quote = (args["quote"] as? String ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !quote.isEmpty else { return "Error: quote required" }
+            guard let url = webView.url?.absoluteString,
+                  url.hasPrefix("http") || url.hasPrefix("file") else {
+                return "No page loaded"
+            }
+            let colors = AnnotationStore.palette
+            let colorName = (args["color"] as? String)?.lowercased() ?? "yellow"
+            let colorIndex = colors.firstIndex(of: colorName) ?? 0
+            let note = (args["note"] as? String)?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let highlight = AnnotationStore.shared.add(
+                url: url, text: quote, colorIndex: colorIndex,
+                note: (note?.isEmpty ?? true) ? nil : note,
+                title: webView.title ?? "")
+            var payload: [String: Any] = [
+                "id": highlight.id.uuidString, "quote": quote,
+                "colorIndex": colorIndex,
+            ]
+            if let note, !note.isEmpty { payload["note"] = note }
+            let result = await callAsync(webView, function: "__desireAddHighlightFromQuote",
+                                         args: payload)
+            if result == "ok" {
+                let suffix = (note?.isEmpty ?? true) ? "" : " — note saved"
+                return "Highlighted (\(colors[colorIndex])): \(quote.prefix(80))\(suffix)"
+            }
+            return "Stored the highlight, but the quote could not be located uniquely on the page (ambiguous or changed)."
+
         // 0.3.6 智能登录：填存档凭据（dangerous 级——gate 已在上游拦截）。
         case "fillLogin":
             guard let host = webView.url?.host, !host.isEmpty else {

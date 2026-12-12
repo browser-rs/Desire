@@ -391,13 +391,14 @@ struct SelectedTabContent: View {
             },
             onSearch: { searchSelection(selection.text) },
             onHighlight: { colorIndex in
+                let id = UUID()
                 if let url = tab.browser.webView.url?.absoluteString {
                     AnnotationStore.shared.add(
                         url: url, text: selection.text,
-                        colorIndex: colorIndex)
+                        colorIndex: colorIndex, id: id)
                 }
                 tab.browser.webView.evaluateJavaScript(
-                    "__desireApplyHighlight(\(colorIndex))",
+                    "__desireApplyHighlight(\(colorIndex), \"\(id.uuidString)\")",
                     in: nil, in: WebView.agentToolWorld,
                     completionHandler: nil)
                 tab.browser.selectionAI = nil

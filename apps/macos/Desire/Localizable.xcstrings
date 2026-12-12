@@ -146639,6 +146639,50 @@
           }
         }
       }
+    },
+    "This PDF has no file on disk":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"This PDF has no file on disk"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"这份 PDF 没有对应的磁盘文件。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"這份 PDF 沒有對應的磁碟檔案。"
+          }
+        }
+      }
+    },
+    "Keep Editing":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Keep Editing"
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"继续编辑"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"繼續編輯"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

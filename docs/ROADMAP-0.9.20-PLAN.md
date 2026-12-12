@@ -85,7 +85,7 @@
 |---|---|---|
 | A | H0 验收欠账 / H1–H5 缺陷修复 / H7 闸门留痕 / ①-1 恢复落点 | ✅ 完成：H0 `2b2d552e`、H3–H5 `bfa8c21e`、H1/H2 `b82cf93e`、H7 `b6edc5f9`、①-1 `51d0a6f3` |
 | B | ③-1 跨源 iframe 工具（旗舰） | ✅ `cf8cbff2`（E2E 19/19、E80、harness 6778/0） |
-| C | ②-1 先计划后执行 →（P2）②-2 会话工作目录 | ②-1 ✅ `2e8dbf2b`（E79 54/54）；②-2 待开始 |
+| C | ②-1 先计划后执行 →（P2）②-2 会话工作目录 | ✅ ②-1 `2e8dbf2b`（E79 54/54）、②-2 `b995dddf`（E2E 11/11） |
 | D | ④-1 feed 触发 | 待开始 |
 | E | ⑦-1 PPTX 结构 → ⑦-2 PDF 安全 →（P2）⑦-3 Markdown 工作台 | 待开始 |
 | F | ⑤-1 场景检测 → ⑥-1 堆栈 →（P2）⑤-2 降噪 / ⑥-2 帧动画 | 待开始 |
@@ -447,7 +447,17 @@ N1–N9、N11–N14 已关闭。N10 下载崩溃续传：v0.9.19 ①-2 让直连
 
 **验收**：harness ~5（解析顺序、路径校验、旧会话解码）；E2E `session-cwd` ~5。
 
+**已落地 `b995dddf`（2026-12-13）**：`Conversation.workingDirectory: String?`（旧文件缺键安全）
++ `/cwd <路径>`（空 = 显示；off/clear/default = 清除；`~` 展开、必须是存在的目录）+ 桥
+`GET/POST /agent/cwd` + `runCommand` 的默认 cwd 改走 `ownerSession.effectiveWorkingDirectory`
+（未设置 = Agent 工作区）+ 提示词 `<environment>` 加一行 "session working directory"。
+验证：`session-cwd` **11/11**（初始工作区、设置/回读、runCommand 实际 cwd、无效路径拒绝且不改、
+会话文件记下 `workingDirectory`、清除回工作区、`/cwd` 与 `/cwd off` 两个 slash 入口）、
+harness 6794/0（slash 清单 29 条）。
+
 **风险**：目录被移走 → 命令回执 `Error: working directory is missing`，不静默回落。
+**注**：`writeFile`/`exportDocument` 的相对路径基准仍是 Agent 工作区（本条只覆盖 runCommand
+与提示词环境行；文件工具改基准面更大，留待后续评估）。
 **依赖与顺序**：批 C 末尾；可裁剪。
 
 ---

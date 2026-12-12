@@ -24985,6 +24985,25 @@ func testPlanModeCore() {
 }
 testPlanModeCore()
 
+func testEventTriggerFeed() {
+    // v0.9.20 ④-1：订阅源触发的节流默认值与不可信上下文块。
+    eq("触发：feed 默认节流 900s", EventTriggerCore.minIntervalSeconds(nil, kind: .feed), 900)
+    eq("触发：folder 默认节流 60s", EventTriggerCore.minIntervalSeconds(nil, kind: .folder), 60)
+    eq("触发：feed 自定义节流钳制",
+       EventTriggerCore.minIntervalSeconds(999_999, kind: .feed), 86_400)
+    let context = EventTriggerCore.feedContext(
+        [("标题一", "https://a/1", "摘要一"), ("标题二", nil, nil)],
+        feedURL: "https://a/feed.xml")
+    check("触发：上下文带不可信标注", context.contains("untrusted"))
+    check("触发：上下文含标题与链接", context.contains("- 标题一 — https://a/1"))
+    check("触发：上下文含摘要", context.contains("  摘要一"))
+    let many = (1...12).map { (title: "t\($0)", link: String?.none, summary: String?.none) }
+    check("触发：上下文超量提示",
+          EventTriggerCore.feedContext(many, feedURL: "u").contains("(+2 more"))
+    check("触发：空列表空上下文", EventTriggerCore.feedContext([], feedURL: "u").isEmpty)
+}
+testEventTriggerFeed()
+
 func testSiteSettingsLegacyDecode() {
     // v0.9.19 F4：旧存档缺 autoBilingual/muted —— 合成解码会整份失败，
     // 手写解码对每个键兜默认。

@@ -803,6 +803,7 @@ final class AutomationServer {
         ep("POST", "/passwords/breach-check", "HIBP k-anonymous breach check: only 5-char SHA-1 prefixes leave the Mac. endpoint is for tests", params: ["endpoint?:string"], example: "-d '{}'")
         ep("GET", "/feeds", "RSS subscriptions (url/title/unread)", example: "…/feeds")
         ep("POST", "/feeds/subscribe", "Subscribe to a feed URL (debug/E2E; no fetch)", params: ["url:string", "title?:string"], example: #"-d '{"url":"https://example.com/feed.xml","title":"Example"}'"#)
+        ep("POST", "/feeds/refresh", "Refresh one subscribed feed now (debug/E2E): returns how many new items appeared", params: ["url:string"], example: #"-d '{"url":"https://example.com/feed.xml"}'"#)
         ep("GET", "/import/browsers", "Detected Chrome/Edge/Brave/Arc/Safari profiles with bookmarks/history paths", example: "…/import/browsers")
         ep("POST", "/import/preview", "Preview a browser profile (path = profile folder or data file): bookmark/history counts, settings, warnings", params: ["path:string"], example: "-d '{\"path\":\"/Users/me/Library/Application Support/Google/Chrome/Default\"}'")
         ep("POST", "/import/run", "Import from a browser profile (bookmarks/history/settings booleans, default all). Password import stays CSV-only.", params: ["path:string", "bookmarks?:bool", "history?:bool", "settings?:bool"], example: "-d '{\"path\":\"…/Default\",\"bookmarks\":true,\"history\":true}'")
@@ -1008,7 +1009,7 @@ final class AutomationServer {
         ep("POST", "/agent/tasks/create", "Create task", params: ["name:string", "prompt?:string", "minutes?:int | hour+minute(+weekday 1=Sun…7=Sat)", "lastFiredAt?:ISO-8601 (E2E: backdate for catch-up)", "retries?:int (0-3; per-task override)", "jobTemplate?:string (run a command template; prompt unused)", "window?:uuid (target a specific window; default = newest)", "builtin?:string (weeklyReport = built-in report pipeline; prompt unused)", "dailyTokenBudget?:int (v0.9.1: skip runs after today's usage reaches this)"], example: #"-d '{"name":"t","prompt":"p","minutes":30}'"#)
         ep("POST", "/agent/tasks/remove", "Remove by name", params: ["name:string"], example: "-d '{\"name\":\"t\"}'")
         ep("POST", "/agent/tasks/budget", "Set a task's daily token budget (v0.9.1; tokens=0 clears it)", params: ["name:string", "tokens:int"], example: #"-d '{"name":"t","tokens":100000}'"#)
-        ep("GET", "/agent/tasks/triggers", "Event triggers (folder/deeplink) with armed state and last fire time", example: "…/agent/tasks/triggers")
+        ep("GET", "/agent/tasks/triggers", "Event triggers (folder/deeplink/feed) with armed state and last fire time", example: "…/agent/tasks/triggers")
         ep("POST", "/agent/tasks/trigger", "Fire a task now via the event path (force defaults true)", params: ["name:string", "force?:bool"], example: #"-d '{"name":"nightly"}'"#)
         ep("POST", "/agent/tasks/fire", "Deliver prompt now (E2E)", params: ["name:string"], example: "-d '{\"name\":\"t\"}'")
         ep("POST", "/agent/tasks/continue", "Continue a chain step using its upstream's latest successful output", params: ["name:string"], example: #"-d '{"name":"report"}'"#)
@@ -3627,6 +3628,13 @@ case ("GET", "/state"):
                 return try Self.json(Self.importRun(body: body))
             case ("GET", "/feeds"):
                 return try Self.json(Self.feedsState())
+            case ("POST", "/feeds/refresh"):
+                guard let url = Self.string(body, "url"),
+                      let feed = FeedStore.shared.feed(url: url) else {
+                    return try Self.json(["error": "not subscribed"])
+                }
+                let added = await FeedFetcher.shared.fetch(feed: feed)
+                return try Self.json(["ok": true, "new": added])
             case ("POST", "/feeds/subscribe"):
                 return try Self.json(Self.subscribeFeed(body))
             case ("GET", "/webapps"):

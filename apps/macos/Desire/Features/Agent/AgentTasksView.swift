@@ -500,6 +500,9 @@ private struct AgentTaskEditorSheet: View {
     @State private var failureText: String?
     /// 夜间窗口（v0.8.19）：免打扰时段顺延到窗口结束。
     @State private var deferQuiet = false
+    /// 事件触发（v0.9.19 ④-1 / v0.9.20 ④-1）："" = 仅按时间；否则 folder/deeplink/feed。
+    @State private var triggerKind = ""
+    @State private var triggerValue = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -543,6 +546,23 @@ private struct AgentTaskEditorSheet: View {
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
                             .stroke(Color(nsColor: .separatorColor), lineWidth: 0.5)
                     )
+
+                Text("Event trigger")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+                Picker(String(localized: "Event trigger"), selection: $triggerKind) {
+                    Text("None").tag("")
+                    Text("Folder").tag("folder")
+                    Text("Deep link").tag("deeplink")
+                    Text("Feed").tag("feed")
+                }
+                .labelsHidden()
+                if !triggerKind.isEmpty {
+                    TextField(String(localized: "Path / trigger name / feed URL"),
+                              text: $triggerValue)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 12))
+                }
 
                 Picker(String(localized: "Interval"), selection: $isDaily) {
                     Text("Minutes").tag(false)
@@ -627,7 +647,21 @@ Toggle(String(localized: "Defer runs inside quiet hours"), isOn: $deferQuiet)
             }
             recurrence = .everyMinutes(minutes)
         }
-        if store.add(name: name, prompt: prompt, recurrence: recurrence) != nil {
+        let trigger: AgentScheduler.ScheduledTask.TaskTrigger? = {
+            let kind: AgentScheduler.ScheduledTask.TaskTrigger.Kind?
+            switch triggerKind {
+            case "folder": kind = .folder
+            case "deeplink": kind = .deeplink
+            case "feed": kind = .feed
+            default: return nil
+            }
+            guard let kind else { return nil }
+            let value = triggerValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !value.isEmpty else { return nil }
+            return .init(kind: kind, value: value)
+        }()
+        if store.add(name: name, prompt: prompt, recurrence: recurrence,
+                     trigger: trigger) != nil {
             store.setQuietDeferral(named: name, deferQuiet)
             dismiss()
         }

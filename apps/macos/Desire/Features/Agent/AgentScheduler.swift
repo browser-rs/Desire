@@ -73,6 +73,8 @@ final class AgentScheduler: ObservableObject {
             enum Kind: String, Codable {
                 case folder
                 case deeplink
+                /// 订阅源有新文章（v0.9.20 ④-1）：value = 订阅的 feed URL。
+                case feed
             }
             var kind: Kind
             /// folder = 目录绝对路径；deeplink = 触发名。
@@ -209,10 +211,17 @@ final class AgentScheduler: ObservableObject {
 
     // MARK: - 事件触发（v0.9.19 ④-1）
 
-    /// 事件触发投递：与定时任务同一条 deliver 链，提示词前注明来源。
-    func triggerEvent(taskID: UUID, reason: String) {
+    /// 事件触发投递：与定时任务同一条 deliver 链，提示词前注明来源；
+    /// context（v0.9.20 ④-1，订阅源新文章）作为**不可信上下文**附在来源行后，
+    /// 并在投递目标会话登记污点（后续敏感动作会带来源确认）。
+    func triggerEvent(taskID: UUID, reason: String, context: String? = nil) {
         guard let task = tasks.first(where: { $0.id == taskID }), task.isEnabled else { return }
-        let note = String(localized: "Event trigger: \(reason)") + "\n\n"
+        var note = String(localized: "Event trigger: \(reason)")
+        if let context, !context.isEmpty {
+            note += "\n\n" + context
+            deliveryTarget?.registerTriggerTaint(tool: reason)
+        }
+        note += "\n\n"
         deliver(task: task, promptOverride: note + task.prompt,
                 catchUp: false, scheduledFor: Date())
     }
@@ -254,7 +263,8 @@ final class AgentScheduler: ObservableObject {
     func add(name: String, prompt: String, recurrence: ScheduledTask.Recurrence,
              targetSessionID: UUID? = nil,
              lastFiredAt: Date? = nil,
-             retryLimit: Int? = nil) -> ScheduledTask? {
+             retryLimit: Int? = nil,
+             trigger: ScheduledTask.TaskTrigger? = nil) -> ScheduledTask? {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedPrompt = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty, !trimmedPrompt.isEmpty else { return nil }
@@ -275,6 +285,7 @@ final class AgentScheduler: ObservableObject {
         )
         tasks.append(task)
         save()
+        if let trigger { setTrigger(trigger, for: task.id) }
         return task
     }
 

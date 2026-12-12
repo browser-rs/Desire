@@ -96,6 +96,11 @@ extension AutomationServer {
                 debounceSeconds: trigger["debounceSeconds"] as? Int,
                 minIntervalSeconds: trigger["minIntervalSeconds"] as? Int)
         }()
+        // 订阅源触发（v0.9.20 ④-1）：只接受已订阅的源，否则静默不触发。
+        if let parsedTrigger, parsedTrigger.kind == .feed,
+           FeedStore.shared.feed(url: parsedTrigger.value) == nil {
+            return ["error": "feed trigger needs a subscribed feed — subscribe to it first"]
+        }
         let recurrence: AgentScheduler.ScheduledTask.Recurrence
         if let minutes {
             recurrence = .everyMinutes(minutes)

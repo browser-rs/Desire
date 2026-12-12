@@ -97,6 +97,13 @@ class AgentSessionStore: ObservableObject {
         injectionHits.append(contentsOf: fence.hits)
         injectionWarning = fence.warning
     }
+    /// 事件触发器注入的不可信上下文（v0.9.20 ④-1，订阅源新文章）：无正文，
+    /// 只记来源/工具；后续敏感动作会带"内容来自事件触发器"的确认。
+    func registerTriggerTaint(tool: String) {
+        TaintCore.register(&taintState, messageID: UUID(), source: .page,
+                           tool: tool, fingerprint: "trigger|\(tool)")
+    }
+
     /// 当前会话的档案归属（v0.9.7 件 ②-1）：创建/加载时定下，切档案不搬历史。
     private var conversationProfileID: UUID? = nil
     private var conversationProfileResolved = false

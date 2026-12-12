@@ -98,10 +98,11 @@ final class TaskTriggerCenter: ObservableObject {
     /// 触发一次（节流后）。返回是否真的投递。
     @discardableResult
     func fire(taskID: UUID, kind: EventTriggerCore.TriggerKind,
-              force: Bool = false) -> Bool {
+              force: Bool = false, context: String? = nil) -> Bool {
         guard let task = AgentScheduler.shared.tasks.first(where: { $0.id == taskID }),
               task.isEnabled else { return false }
-        let minInterval = EventTriggerCore.minIntervalSeconds(task.trigger?.minIntervalSeconds)
+        let minInterval = EventTriggerCore.minIntervalSeconds(task.trigger?.minIntervalSeconds,
+                                                              kind: kind)
         guard force || EventTriggerCore.shouldFire(lastTriggeredAt: task.lastTriggeredAt,
                                                     now: Date(),
                                                     minInterval: minInterval) else {
@@ -109,8 +110,23 @@ final class TaskTriggerCenter: ObservableObject {
             return false
         }
         AgentScheduler.shared.noteTriggered(taskID: taskID)
-        AgentScheduler.shared.triggerEvent(taskID: taskID, reason: kind.rawValue)
+        AgentScheduler.shared.triggerEvent(taskID: taskID, reason: kind.rawValue, context: context)
         return true
+    }
+
+    /// 订阅源抓取到新文章（v0.9.20 ④-1）：命中 .feed 触发器的启用任务各投递
+    /// 一次——上下文只带标题/链接/摘要（不可信块），正文由 Agent 自己按需读。
+    func feedDidUpdate(feedURL: String, newItems: [FeedItem]) {
+        guard !newItems.isEmpty else { return }
+        let context = EventTriggerCore.feedContext(
+            newItems.map { (title: $0.title, link: $0.link, summary: $0.summary) },
+            feedURL: feedURL)
+        guard !context.isEmpty else { return }
+        for task in AgentScheduler.shared.tasks where task.isEnabled {
+            guard let trigger = task.trigger, trigger.kind == .feed,
+                  trigger.value.caseInsensitiveCompare(feedURL) == .orderedSame else { continue }
+            fire(taskID: task.id, kind: .feed, context: context)
+        }
     }
 
     /// `desire://task/<name>`：找启用的同名深链任务并触发。

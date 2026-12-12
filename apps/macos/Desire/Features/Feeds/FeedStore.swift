@@ -92,7 +92,10 @@ final class FeedStore: ObservableObject {
         guard let index = feeds.firstIndex(where: { $0.url == feedURL }) else {
             return 0
         }
-        feeds[index].lastFetchedAt = Date()
+        // 首次抓取（订阅那一刻）不算"新文章"——否则一订阅就触发一遍任务。
+        let wasFetchedBefore = feeds[index].lastFetchedAt != nil
+        let fetchedAt = Date()
+        feeds[index].lastFetchedAt = fetchedAt
         feeds[index].etag = etag ?? feeds[index].etag
         feeds[index].lastModified = lastModified ?? feeds[index].lastModified
         feeds[index].lastError = error
@@ -107,10 +110,17 @@ final class FeedStore: ObservableObject {
         }
         let (merged, newCount) = FeedCore.merge(
             existing: items.filter { $0.feedURL == feedURL },
-            drafts: drafts, feedURL: feedURL, fetchedAt: Date())
+            drafts: drafts, feedURL: feedURL, fetchedAt: fetchedAt)
         items.removeAll { $0.feedURL == feedURL }
         items.append(contentsOf: merged)
         persist()
+        if newCount > 0, wasFetchedBefore, error == nil {
+            // 事件触发（v0.9.20 ④-1）：本轮新出现的条目（firstSeenAt == fetchedAt）。
+            let fresh = merged.filter { $0.firstSeenAt == fetchedAt }
+            if !fresh.isEmpty {
+                TaskTriggerCenter.shared.feedDidUpdate(feedURL: feedURL, newItems: fresh)
+            }
+        }
         return newCount
     }
 

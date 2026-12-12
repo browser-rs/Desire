@@ -54,9 +54,12 @@ import re
 import sys
 import threading
 import time
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = int(os.environ.get("EVAL_PORT") or 8880)
+# E81：可变的第二个订阅源（/feed2.xml + /feed2-add）——首抓/新文章触发用。
+FEED2_ITEMS = [("E81 initial article", "e81-a")]
 # 跨源夹具的第二 origin（v0.9.20 ③-1 / E80）：同进程另起一个端口，
 # iframe 因此是**真跨源**（不同端口），不依赖 localhost 的 v6 解析。
 FRAME_PORT = None
@@ -118,6 +121,31 @@ class Handler(BaseHTTPRequestHandler):
             body = json.dumps({"requests": REQUESTS}).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        # /feed2.xml + /feed2-add：E81 订阅源触发夹具（v0.9.20 ④-1）。
+        if self.path.startswith("/feed2-add"):
+            title = self.path.split("title=", 1)[-1] or "E81 new article"
+            FEED2_ITEMS.append((urllib.parse.unquote(title), f"e81-{len(FEED2_ITEMS)}"))
+            body = b"ok"
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if self.path.startswith("/feed2.xml"):
+            items = "".join(
+                f"<item><title>{t}</title><link>http://127.0.0.1:{PORT}/{slug}</link>"
+                f"<guid>{slug}</guid><description>body {slug}</description></item>"
+                for t, slug in FEED2_ITEMS)
+            xml = ("<?xml version=\"1.0\" encoding=\"utf-8\"?><rss version=\"2.0\"><channel>"
+                   "<title>E81 Feed</title><link>http://127.0.0.1/</link>"
+                   f"<description>fixture</description>{items}</channel></rss>")
+            body = xml.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/rss+xml")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -926,6 +954,21 @@ c.addEventListener('click', function(ev) {
                                   "finish_reason": None}]}
             self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
             done = {"id": "chatcmpl-fd", "object": "chat.completion.chunk", "created": int(time.time()),
+                    "model": model, "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}
+            self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+            self.wfile.write(b"data: [DONE]\n\n")
+            self.wfile.flush(); self.close_connection = True
+            return
+
+        # E81 订阅源触发：触发提示词到了模型（上下文含新文章标题）。
+        if "TRIGGER-FEED-E81-B" in mode_text and not has_tool:
+            reply = "FEEDTRIGGERED"
+            chunk = {"id": "chatcmpl-e81", "object": "chat.completion.chunk", "created": int(time.time()),
+                     "model": model,
+                     "choices": [{"index": 0, "delta": {"role": "assistant", "content": reply},
+                                  "finish_reason": None}]}
+            self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+            done = {"id": "chatcmpl-e81", "object": "chat.completion.chunk", "created": int(time.time()),
                     "model": model, "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}
             self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
             self.wfile.write(b"data: [DONE]\n\n")
@@ -3658,6 +3701,51 @@ STORAGE_DIR = os.path.expanduser("~/Library/Application Support/Desire/storage")
 # 下载目录（v0.8.91 起封闭实例跟随 dataDir）：main() 读桥的 /state.downloads。
 DOWNLOADS_DIR = os.path.expanduser("~/Downloads")
 SPILL_MARKER = "SPILLMARKER-7f3a"
+
+
+def case_feed_trigger():
+    """E81 订阅源触发（v0.9.20 ④-1）：新文章 → 任务投递 → 模型看到不可信上下文。"""
+    base = fixture_endpoint().rsplit("/v1/", 1)[0]
+    feed_url = base + "/feed2.xml"
+    name = "eval-feed-trigger"
+    bridge("POST", "/feeds/subscribe", body={"url": feed_url})
+    bridge("POST", "/agent/tasks/remove", body={"name": name})
+    created = bridge("POST", "/agent/tasks/create", body={
+        "name": name, "prompt": "Summarize the new article", "minutes": 1440,
+        "trigger": {"kind": "feed", "value": feed_url, "minIntervalSeconds": 0}})
+    check("E81 订阅源任务创建", created.get("ok") is True, str(created)[:200])
+    try:
+        # 首抓（任务已在）：不触发；新增一篇后抓取 → 触发
+        bridge("POST", "/feeds/refresh", body={"url": feed_url})
+        time.sleep(1)
+        import urllib.request as _ur
+        _ur.urlopen(base + "/feed2-add?title=TRIGGER-FEED-E81-B", timeout=10).read()
+        bridge("POST", "/feeds/refresh", body={"url": feed_url})
+
+        deadline = time.time() + 40
+        hit = False
+        prompt_seen = False
+        while time.time() < deadline:
+            messages = bridge("GET", "/agent/messages").get("messages") or []
+            if any((m.get("content") or "") == "FEEDTRIGGERED"
+                   for m in messages if m.get("role") == "assistant"):
+                hit = True
+                prompt_seen = any(
+                    m.get("role") == "user"
+                    and "## Trigger context" in (m.get("content") or "")
+                    and "TRIGGER-FEED-E81-B" in (m.get("content") or "")
+                    for m in messages)
+                break
+            time.sleep(0.5)
+        check("E81 触发投递到模型", hit)
+        check("E81 上下文含新文章且标注不可信", prompt_seen)
+    finally:
+        bridge("POST", "/agent/tasks/remove", body={"name": name})
+        try:
+            bridge("POST", "/diag/tool-chain", body={"steps": [{
+                "tool": "unsubscribeFeed", "args": {"url": feed_url}}]})
+        except Exception:
+            pass
 
 
 def case_plan_mode():
@@ -6485,6 +6573,7 @@ CASES = [("E1 plain-echo", case_plain_echo),
          ("E77 attachment-text", case_attachment_text),
          ("E78 model-pin", case_model_pin),
          ("E79 plan-mode", case_plan_mode),
+         ("E81 feed-trigger", case_feed_trigger),
          ("E80 iframe-tools", case_iframe_tools),
          ("E21 job-chain", case_job_chain),
          ("E19 look-image（本地专属，EVAL_E19=1 开启）", case_look_image),

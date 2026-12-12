@@ -36,10 +36,9 @@ final class ReaderSpeechService: NSObject, ObservableObject, AVSpeechSynthesizer
         NotificationCenter.default.addObserver(
             forName: NSNotification.Name("readerSpeechStop"), object: nil, queue: .main
         ) { [weak self] _ in
-            guard let self else { return }
-            MainActor.assumeIsolated {
-                self.stop()
-            }
+            guard let strong = self else { return }
+            // v0.9.19 F2：通知回调走 Task 跳主 actor（不假定执行器）。
+            Task { @MainActor in strong.stop() }
         }
     }
 

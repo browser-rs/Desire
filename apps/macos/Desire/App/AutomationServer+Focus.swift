@@ -12,7 +12,14 @@ import os
 /// （`AutomationServer.start`），正常使用零行为变化。
 @MainActor
 enum FocusLoan {
-    private static var lastForeignApp: NSRunningApplication?
+    /// 上一个不是自己的前台应用：存 **PID** 而不是对象（v0.9.19 F2）——
+    /// 通知/定时器回调要跨 actor 传递，NSRunningApplication 不是 Sendable；
+    /// 用 PID 现取也顺带避免长期持有已退出的对象。包名单独缓存供状态查询。
+    private static var lastForeignPID: pid_t?
+    private static var lastForeignBundleID: String?
+    private static var lastForeignApp: NSRunningApplication? {
+        lastForeignPID.flatMap(NSRunningApplication.init(processIdentifier:))
+    }
     private static var borrowedAt: Date?
     private static var loanCount = 0
     private(set) static var lastLoanMilliseconds: Int?
@@ -27,10 +34,19 @@ enum FocusLoan {
         observer = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
         ) { note in
-            MainActor.assumeIsolated { noteActivation(note) }
+            // v0.9.19 F2：通知/Timer 回调一律用 Task 跳主 actor——`assumeIsolated`
+            // 在非隔离线程/特殊执行器上是代码库认定的崩溃形态（12-11 有崩溃报告）。
+            // 只让 PID/包名这类 Sendable 值跨过去（Notification 与
+            // NSRunningApplication 都不是 Sendable）。
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            let pid = app?.processIdentifier
+            let bundleID = app?.bundleIdentifier
+            Task { @MainActor in
+                if let pid { remember(pid: pid, bundleID: bundleID) }
+            }
         }
         let timer = Timer(timeInterval: 2, repeats: true) { _ in
-            MainActor.assumeIsolated { noteFrontmost() }
+            Task { @MainActor in noteFrontmost() }
         }
         RunLoop.main.add(timer, forMode: .common)
         sampler = timer
@@ -39,18 +55,16 @@ enum FocusLoan {
         noteFrontmost()
     }
 
-    private static func noteActivation(_ note: Notification) {
-        guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
-        remember(app)
-    }
-
     private static func noteFrontmost() {
-        if let app = NSWorkspace.shared.frontmostApplication { remember(app) }
+        if let app = NSWorkspace.shared.frontmostApplication {
+            remember(pid: app.processIdentifier, bundleID: app.bundleIdentifier)
+        }
     }
 
-    private static func remember(_ app: NSRunningApplication) {
-        guard app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
-        lastForeignApp = app
+    private static func remember(pid: pid_t, bundleID: String?) {
+        guard pid != ProcessInfo.processInfo.processIdentifier else { return }
+        lastForeignPID = pid
+        if let bundleID, !bundleID.isEmpty { lastForeignBundleID = bundleID }
     }
 
     /// 桥 `POST /app/focus`：`borrow` 激活自己并开始计时（嵌套借用不重置起点）；
@@ -68,12 +82,12 @@ enum FocusLoan {
         if borrowedAt == nil {
             borrowedAt = Date()
             loanCount += 1
-            let from = lastForeignApp?.bundleIdentifier ?? "none"
+            let from = lastForeignBundleID ?? "none"
             Log.focus.info("focus borrowed (loan #\(self.loanCount)); previously frontmost: \(from, privacy: .public)")
         }
         NSApp.activate(ignoringOtherApps: true)
         return ["ok": true, "action": "borrow", "held": true, "isActive": NSApp.isActive,
-                "from": lastForeignApp?.bundleIdentifier ?? ""]
+                "from": lastForeignBundleID ?? ""]
     }
 
     private static func release() -> [String: Any] {
@@ -96,7 +110,7 @@ enum FocusLoan {
         [
             "held": borrowedAt != nil,
             "since": borrowedAt.map { $0.timeIntervalSince1970 } as Any? ?? NSNull(),
-            "from": lastForeignApp?.bundleIdentifier ?? "",
+            "from": lastForeignBundleID ?? "",
             "loans": loanCount,
             "lastLoanMs": lastLoanMilliseconds as Any? ?? NSNull(),
         ]

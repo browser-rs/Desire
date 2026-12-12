@@ -192,18 +192,24 @@ final class EbookReaderModel: ObservableObject {
         NotificationCenter.default.addObserver(
             forName: .ebookBookmarksDidSync, object: nil, queue: .main
         ) { [weak self] note in
-            MainActor.assumeIsolated {
-                guard let self, (note.object as? UUID) == self.book.id else { return }
-                self.bookmarks = EbookBookmarkStore.load(self.book.id)
+            guard let strong = self else { return }
+            // v0.9.19 F2：通知回调走 Task 跳主 actor；只带 Sendable 的 UUID 过去。
+            let sourceID = note.object as? UUID
+            Task { @MainActor in
+                guard sourceID == strong.book.id else { return }
+                strong.bookmarks = EbookBookmarkStore.load(strong.book.id)
             }
         }
         NotificationCenter.default.addObserver(
             forName: .ebookHighlightsDidSync, object: nil, queue: .main
         ) { [weak self] note in
-            MainActor.assumeIsolated {
-                guard let self, (note.object as? UUID) == self.book.id else { return }
-                self.highlights = EbookHighlightStore.load(self.book.id)
-                self.applyHighlights()
+            guard let strong = self else { return }
+            // v0.9.19 F2：通知回调走 Task 跳主 actor；只带 Sendable 的 UUID 过去。
+            let sourceID = note.object as? UUID
+            Task { @MainActor in
+                guard sourceID == strong.book.id else { return }
+                strong.highlights = EbookHighlightStore.load(strong.book.id)
+                strong.applyHighlights()
             }
         }
     }

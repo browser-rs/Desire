@@ -519,9 +519,10 @@ class TabManager: ObservableObject {
         let source = DispatchSource.makeMemoryPressureSource(
             eventMask: [.warning, .critical, .normal], queue: .main)
         source.setEventHandler { [weak self, weak source] in
-            MainActor.assumeIsolated {
+            // v0.9.19 F2：事件数据在回调线程读出，状态变更跳主 actor。
+            let event = source?.data ?? []
+            Task { @MainActor in
                 guard let self else { return }
-                let event = source?.data ?? []
                 if event.contains(.normal) {
                     self.memoryPressureActive = false
                     Self.mainMemoryPressureActive = false
@@ -734,16 +735,14 @@ class TabManager: ObservableObject {
     /// 桥模拟（`POST /diag/memory-pressure`，仅自动化实例）：把真实
     /// DispatchSource 事件的手工版本喂给同一条处理链。
     func simulateMemoryPressure(critical: Bool) {
-        MainActor.assumeIsolated {
-            memoryPressureActive = true
-            Self.mainMemoryPressureActive = true
-            purgeRestorableVisuals()
-            if critical {
-                tightenDeepSuspend = true
-                suspendIdleTabs()
-            } else {
-                suspendIdleTabs()
-            }
+        memoryPressureActive = true
+        Self.mainMemoryPressureActive = true
+        purgeRestorableVisuals()
+        if critical {
+            tightenDeepSuspend = true
+            suspendIdleTabs()
+        } else {
+            suspendIdleTabs()
         }
     }
 
@@ -2010,6 +2009,9 @@ final class TabSessionCoordinator {
             object: nil,
             queue: .main
         ) { _ in
+            // 这里保留 assumeIsolated（v0.9.19 F2 逐个判断的结果）：willTerminate
+            // 的落盘必须在进程退出前**同步**完成，跳 Task 可能赶不上；回调队列
+            // 是 .main，主线程保证成立。
             MainActor.assumeIsolated {
                 TabSessionCoordinator.shared.prepareForTermination()
             }

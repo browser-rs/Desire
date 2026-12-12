@@ -58,9 +58,7 @@ class VideoAdBlocker: ObservableObject {
     func setEnabled(_ enabled: Bool) {
         // v0.8.32 架构分离：视频广告拦截的单一真相在内置插件——设置页
         // 开关同步到插件开关（插件面板的开关是同一状态的另一个入口）。
-        MainActor.assumeIsolated {
-            AppState.live?.pluginStore.setBuiltInAdGuardEnabled(enabled)
-        }
+        AppState.live?.pluginStore.setBuiltInAdGuardEnabled(enabled)
         let defaults = AppPrefs.defaults
         guard enabled != isEnabled else { return }
         isEnabled = enabled

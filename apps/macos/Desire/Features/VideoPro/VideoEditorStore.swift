@@ -217,9 +217,9 @@ final class VideoEditorStore: ObservableObject {
         proxyObserver = NotificationCenter.default.addObserver(
             forName: .videoProProxyChanged, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.rebuildPreview()
-            }
+            // v0.9.19 F2：通知回调走 Task 跳主 actor。
+            guard let strong = self else { return }
+            Task { @MainActor in strong.rebuildPreview() }
         }
     }
 

@@ -52,6 +52,8 @@ class PluginStore: ObservableObject {
     /// webview 创建期（无 AppState 上下文）的静态读：经 AppState 全局单例；
     /// 无实例时按插件缺失处理 = 不注入（浏览器纯净优先）。
     nonisolated static var liveBuiltInAdGuardEnabled: Bool {
+        // 同步 getter，调用方是 webview 创建期（主线程）；这里不能跳 Task，
+        // 保留 assumeIsolated（v0.9.19 F2 逐个判断）。
         MainActor.assumeIsolated { AppState.live?.pluginStore.isBuiltInAdGuardEnabled ?? false }
     }
 

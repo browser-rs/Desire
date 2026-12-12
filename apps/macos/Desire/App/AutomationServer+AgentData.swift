@@ -198,8 +198,7 @@ extension AutomationServer {
         // 走 MediaExportStore（与 agent 工具同路径）：面板可见、/media/exports
         // 可查完成回执（verified 分辨率/音轨 + 源变体清单）。此前裸调
         // MediaExporter.download，回执只进日志、任务在任何列表里都不存在。
-        let id = MainActor.assumeIsolated {
-            MediaExportStore.shared.start(
+        let id = MediaExportStore.shared.start(
                 url: sourceURL, referer: refererURL, userAgent: nil,
                 fileNameHint: fileNameHint, folderName: nil, baseDirectory: baseDirectory,
                 maxBandwidth: maxBandwidth, notify: false,
@@ -212,7 +211,6 @@ extension AutomationServer {
                           let adapter = site?.adapter else { return }
                     DPPAdapterStore.shared.recordMeasured(adapterName: adapter.name, evidence: evidence)
                 })
-        }
         Log.agent.info("media download started: \(url, privacy: .public) job=\(id.uuidString, privacy: .public)")
         var response: [String: Any] = ["ok": true, "started": url, "id": id.uuidString]
         if let site {

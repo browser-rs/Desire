@@ -50,18 +50,17 @@ final class PluginsWindowController {
             object: newWindow,
             queue: .main
         ) { [weak self] note in
-            // The block is @Sendable, but `queue: .main` guarantees it runs
-            // on the main thread — assert that and hop onto the actor so the
-            // MainActor-isolated properties are legally reachable.
-            MainActor.assumeIsolated {
-                guard let self,
-                      let closing = note.object as? NSWindow,
-                      closing === self.window else { return }
-                if let obs = self.closeObserver {
+            // v0.9.19 F2：通知回调走 Task 跳主 actor；NSWindow 不 Sendable，
+            // 只把它的 ObjectIdentifier 带过去比较身份。
+            let closingID = (note.object as AnyObject?).map(ObjectIdentifier.init)
+            guard let strong = self else { return }
+            Task { @MainActor in
+                guard closingID == strong.window.map(ObjectIdentifier.init) else { return }
+                if let obs = strong.closeObserver {
                     NotificationCenter.default.removeObserver(obs)
-                    self.closeObserver = nil
+                    strong.closeObserver = nil
                 }
-                self.window = nil
+                strong.window = nil
             }
         }
 

@@ -86,7 +86,7 @@
 | A | H0 验收欠账 / H1–H5 缺陷修复 / H7 闸门留痕 / ①-1 恢复落点 | ✅ 完成：H0 `2b2d552e`、H3–H5 `bfa8c21e`、H1/H2 `b82cf93e`、H7 `b6edc5f9`、①-1 `51d0a6f3` |
 | B | ③-1 跨源 iframe 工具（旗舰） | ✅ `cf8cbff2`（E2E 19/19、E80、harness 6778/0） |
 | C | ②-1 先计划后执行 →（P2）②-2 会话工作目录 | ✅ ②-1 `2e8dbf2b`（E79 54/54）、②-2 `b995dddf`（E2E 11/11） |
-| D | ④-1 feed 触发 | 待开始 |
+| D | ④-1 feed 触发 | ✅ `7e475e1f`（E2E 20/20、E81） |
 | E | ⑦-1 PPTX 结构 → ⑦-2 PDF 安全 →（P2）⑦-3 Markdown 工作台 | 待开始 |
 | F | ⑤-1 场景检测 → ⑥-1 堆栈 →（P2）⑤-2 降噪 / ⑥-2 帧动画 | 待开始 |
 | G | H6 超时收口 /（P2）①-2 弹窗 / ⑩ DPP / ⑫ Rust / ⑪ Website / ⑨ 可发现性 | 待开始 |
@@ -582,6 +582,15 @@ agent-eval **E80** 45/45（模型先 listFrames 再按 frame 点击）、harness
 
 **风险与回退**：feed 正文含指令注入 → UNTRUSTED 围栏 + 污点登记 + 敏感工具再确认；
 高产源刷爆 → 最小间隔 + 日预算 + 单次 ≤10 条。回退 = 触发类型不显示，字段保留。
+
+**已落地 `7e475e1f`（2026-12-13）**：`TaskTrigger.Kind.feed`（value = 已订阅源，桥校验）；
+`FeedStore.applyFetch` 把**本轮新出现**的条目（`firstSeenAt == fetchedAt`）上报
+`TaskTriggerCenter.feedDidUpdate`，但**首抓（订阅那一刻）不触发**；`EventTriggerCore.feedContext`
+生成有界不可信块（标题/链接/摘要 ≤300 字、上限 10 条 + "另有 N 条"），投递时在目标会话登记
+触发污点；feed 默认节流 900s（文件夹仍 60s）。任务编辑器加事件触发区（无/文件夹/深链/订阅源
++ 值输入），桥新增 `POST /feeds/refresh`（按需抓取）。验证：`task-triggers` **20/20**（订阅边界
+不触发、新文章触发且投递提示词带不可信上下文、无新文章不重复、下一条只带自己、未订阅源拒绝）、
+**E81** 45/45（模型收到触发上下文）、harness 6802/0、评估登记 75 项 0 问题、Debug 零警告。
 
 **依赖与顺序**：批 D；与 ③-1 无依赖。
 

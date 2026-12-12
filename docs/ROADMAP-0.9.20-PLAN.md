@@ -84,7 +84,7 @@
 | 批 | 内容 | 状态 |
 |---|---|---|
 | A | H0 验收欠账 / H1–H5 缺陷修复 / H7 闸门留痕 / ①-1 恢复落点 | ✅ 完成：H0 `2b2d552e`、H3–H5 `bfa8c21e`、H1/H2 `b82cf93e`、H7 `b6edc5f9`、①-1 `51d0a6f3` |
-| B | ③-1 跨源 iframe 工具（旗舰） | 待开始 |
+| B | ③-1 跨源 iframe 工具（旗舰） | ✅ `cf8cbff2`（E2E 19/19、E80、harness 6778/0） |
 | C | ②-1 先计划后执行 →（P2）②-2 会话工作目录 | 待开始 |
 | D | ④-1 feed 触发 | 待开始 |
 | E | ⑦-1 PPTX 结构 → ⑦-2 PDF 安全 →（P2）⑦-3 Markdown 工作台 | 待开始 |
@@ -496,6 +496,17 @@ N1–N9、N11–N14 已关闭。N10 下载崩溃续传：v0.9.19 ①-2 让直连
 `Error: scripts are disabled in this frame`；帧增删导致 index 漂移 → URL 一致性校验；
 性能：登记只在探针上报时写，不轮询；隐私：`listFrames` 结果只含 URL 与几何，不含内容。
 回退 = 工具层不暴露 `frame` 参数（核心保留）。
+
+**已落地 `cf8cbff2`（2026-12-12）**：`FrameRegistryCore`（按 URL 登记、上限 64、主框架导航清空、
+索引/子串选择与自纠文案）+ 帧登记与 DPP 开关解耦；`listFrames`；`getPageText`/`getPageSnapshot`
+（结果**前缀** untrusted 尾注——工具消息按 prefix(8000) 截断）/`click`（帧内合成点击）/`fill`/
+`select`/`scroll` 的 `frame` 参数；`eval`/`callAsync` 透传 `WKFrameInfo`；桥 `GET /frames`；
+toolDefs 343。验证：`iframe-tools` **19/19**（双 origin：按索引与 URL 子串读、帧内 click/fill/
+select/scroll 并以帧内回读验证、越界与无匹配报错、主框架不受影响、重新导航后登记重建）、
+agent-eval **E80** 45/45（模型先 listFrames 再按 frame 点击）、harness 6778/0、Debug 零警告。
+**v1 限制（记档）**：同 URL 的多个 iframe 只登记一条；帧内编辑不进 `undoPageEdit`（撤销只跑
+主框架）；帧内点击是合成事件（不可信鼠标坐标带不进子框架）；帧快照不进缓存；`section` 与
+`frame` 同给时报错。⑩ 的"跨源 iframe 穿透"随之关闭（见 DPP 状态文档）。
 
 **依赖与顺序**：批 B（旗舰，先于其余新功能）；⑩ 的"跨源 iframe 穿透"随之关闭——
 `>>>` 选择器语法的跨源段不做（跨源帧没有统一的文档树可查），在 DPP 文档里写明

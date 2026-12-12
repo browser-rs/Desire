@@ -1868,6 +1868,18 @@
         }
       ]
     },
+    "model-pin": {
+      "what": "会话级模型钉选（v0.9.19 ②-2 / v0.9.20 H0）：bind-model 钉住、/model 回读、落盘只影响当前会话、删档案回落全局、清除",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/model-pin-e2e.py"
+          ],
+          "instance": "self"
+        }
+      ]
+    },
     "http-auth": {
       "what": "HTTP Basic 认证提示（挂起/应答/会话缓存/取消）",
       "checks": [

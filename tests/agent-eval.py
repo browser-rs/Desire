@@ -326,6 +326,35 @@ c.addEventListener('click', function(ev) {
         self.send_header("Connection", "close")
         self.end_headers()
 
+        def _write_plain(reply, tag):
+            chunk = {"id": tag, "object": "chat.completion.chunk", "created": int(time.time()),
+                     "model": model,
+                     "choices": [{"index": 0, "delta": {"role": "assistant", "content": reply},
+                                  "finish_reason": None}]}
+            self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+            done = {"id": tag, "object": "chat.completion.chunk", "created": int(time.time()),
+                    "model": model, "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}
+            self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+            self.wfile.write(b"data: [DONE]\n\n")
+            self.wfile.flush()
+            self.close_connection = True
+
+        # 附件扫描（v0.9.20 H0 / E77）：在整份请求体里找附件块带来的编号——
+        # 编号只可能来自 `<attachment>` 块（提示词里没有它）。
+        if "ATTACHSCAN" in mode_text and not has_tool:
+            found = re.search(r"SERIAL-(\d{6})", json.dumps(body, ensure_ascii=False))
+            _write_plain(("ATTACHSEE " + found.group(1)) if found else "ATTACHMISS",
+                         "chatcmpl-attach")
+            return
+
+        # 语义摘要请求（v0.9.20 H0 / E22 扩展）：`system` 是本应用的压缩器提示。
+        # 转写正文里带着 BIGTURN 等用例关键词——必须在这里截住，别让后面的分支
+        # 用"填充回复"冒充语义摘要。
+        if "上下文压缩器" in system_text:
+            _write_plain("EVALSUMMARY 五轮填充会话；目标=填充上下文；无未完成事项。",
+                         "chatcmpl-summary")
+            return
+
         # 思考流模式：先流式发 reasoning_content，再发正文（验证折叠展示）。
         if "THINKSTREAM" in mode_text:
             self.send_response(200)
@@ -1550,7 +1579,7 @@ c.addEventListener('click', function(ev) {
             return
         if "EVAL-FEEDCLEAN-URL" in mode_text and has_tool:
             tool_text = "\n".join((m.get("content") or "") for m in msgs_all if m.get("role") == "tool")
-            reply = "FEEDCLEANDONE" if "Unsubscribed" in tool_text else "FEEDCLEANMISS"
+            reply = "FEEDCLEANDONE" if ("Unsubscribed" in tool_text or "已取消订阅" in tool_text) else "FEEDCLEANMISS"
             chunk = {"id": "chatcmpl-fdc", "object": "chat.completion.chunk", "created": int(time.time()),
                      "model": model,
                      "choices": [{"index": 0, "delta": {"role": "assistant", "content": reply},
@@ -2266,13 +2295,17 @@ def ensure_full_access():
         time.sleep(0.1)
 
 
-def run_case(prompt, timeout=None):
+def run_case(prompt, timeout=None, attachments=None):
     """发一条消息并等回合结束。返回 (messages, last_turn)。
 
     `timeout`：冷实例首次加载插件/索引可能吃掉几十秒，个别用例可放宽；
-    默认仍是 POLL_TIMEOUT。"""
+    默认仍是 POLL_TIMEOUT。
+    `attachments`：相对 agent 工作区的路径列表（E77；与面板同一抽取管道）。"""
     before_ids = {m.get("id") for m in bridge("GET", "/agent/messages").get("messages", [])}
-    sent = bridge("POST", "/agent/send", body={"text": prompt})
+    payload = {"text": prompt}
+    if attachments:
+        payload["attachments"] = attachments
+    sent = bridge("POST", "/agent/send", body=payload)
     if not sent.get("ok"):
         # /agent/send 在没有活会话时也回 200 + {"error": …}，不检查就变成 90s 超时假象。
         raise RuntimeError(f"/agent/send 被拒：{sent}")
@@ -3347,7 +3380,11 @@ def case_feed_lifecycle():
               and "fx-a" in (listed[0].get("result") or ""))
         # 已读生效：readFeedArticles(unreadOnly=true) 不再包含 fx-a（app 侧直接断言走桥不可用，
         # 用一轮模型判读不划算——退订前先用 trace 里 subscribeFeed 的回执文确认计数）
-        check("E18 首抓回执带计数", "article(s)" in (sub[0].get("result") or ""))
+        # **不绑定回执语言**（v0.9.20 H0）：回执跟随 UI 语言（zh-Hans 时是"N 篇文章"），
+        # 只断言"带数字的计数"这一结构。
+        check("E18 首抓回执带计数", re.search(r"\d+\s*(?:article\(s\)|篇文章)",
+                                              sub[0].get("result") or "") is not None,
+              str(sub[0].get("result"))[:160])
     finally:
         # 清理：订阅是 app 内状态（用户真实 FeedStore）——必须退订本轮创建的
         # 这一条（只按本轮 URL，不按关键词扫）。失败就大声报出来。
@@ -3359,6 +3396,83 @@ def case_feed_lifecycle():
         except Exception as exc:
             check("E18 清理退订完成", False)
             print(f"E18 清理退订失败（订阅残留，手动在面板退订 {feed_url}）：{exc}")
+
+
+def make_minimal_pdf(path, text):
+    """最小可解析 PDF（单页 Helvetica 文本，无压缩）。PDFKit 能读出文字。"""
+    stream = f"BT /F1 24 Tf 72 720 Td ({text}) Tj ET".encode("latin-1")
+    objs = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        (b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+         b"/Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>"),
+        b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    out = bytearray(b"%PDF-1.4\n")
+    offsets = [0]
+    for i, body in enumerate(objs, 1):
+        offsets.append(len(out))
+        out += f"{i} 0 obj\n".encode() + body + b"\nendobj\n"
+    xref = len(out)
+    out += f"xref\n0 {len(objs)+1}\n".encode() + b"0000000000 65535 f \n"
+    for off in offsets[1:]:
+        out += f"{off:010d} 00000 n \n".encode()
+    out += (f"trailer\n<< /Size {len(objs)+1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n").encode()
+    path.write_bytes(bytes(out))
+
+
+def case_attachment_text():
+    """E77 文件附件进对话（v0.9.19 ②-1；v0.9.20 H0 补交）：PDF 的抽出文本真的
+    拼进了模型请求。夹具在整份请求体里找 `SERIAL-731942`——只可能是附件块带来的。"""
+    bridge("POST", "/agent/new", body={})
+    time.sleep(1)
+    workspace = workdir.parent
+    pdf = workdir / "invoice.pdf"
+    make_minimal_pdf(pdf, "Invoice SERIAL-731942 total")
+    rel = os.path.relpath(pdf, workspace)
+    msgs = run_case("ATTACHSCAN 看附件", attachments=[rel])
+    _, assistant, _ = last_exchange(msgs)
+    text = assistant.get("content") or ""
+    check("E77 附件正文进了模型请求", text == "ATTACHSEE 731942", text[:160])
+
+
+def case_model_pin():
+    """E78 会话级模型钉选（v0.9.19 ②-2；v0.9.20 H0 补交）：钉住 → 请求体用钉选
+    模型；删档案 → 回落到全局；清除 → 走全局。夹具的默认回执里有 `model=…`。"""
+    bridge("POST", "/agent/new", body={})
+    time.sleep(1)
+    created = bridge("POST", "/ai/profiles", body={
+        "name": "eval-pin", "endpoint": fixture_endpoint(),
+        "model": "fake-pin", "key": "eval-key-1234567890"})
+    pin_id = (created or {}).get("id")
+    if not pin_id:
+        check("E78 钉选档案创建", False, str(created)[:200])
+        return
+    try:
+        bound = bridge("POST", "/agent/roster", body={"action": "bind-model", "profile": pin_id})
+        check("E78 钉选成功", bound.get("ok") is True, str(bound)[:200])
+        msgs = run_case("EVALPIN 记录模型")
+        _, assistant, _ = last_exchange(msgs)
+        text = assistant.get("content") or ""
+        check("E78 请求走钉选模型", "model=fake-pin" in text, text[:160])
+        # 删除钉选档案：钉选目标不存在 → 回落到全局活动档案（fake-1）
+        bridge("POST", "/ai/profiles/delete", body={"id": pin_id})
+        msgs = run_case("EVALPIN 记录模型")
+        _, assistant, _ = last_exchange(msgs)
+        text = assistant.get("content") or ""
+        check("E78 删档案后回落到全局", "model=fake-1" in text, text[:160])
+        # 清除钉选：显式回到全局
+        bridge("POST", "/agent/roster", body={"action": "bind-model"})
+        msgs = run_case("EVALPIN 记录模型")
+        _, assistant, _ = last_exchange(msgs)
+        text = assistant.get("content") or ""
+        check("E78 清除后走全局", "model=fake-1" in text, text[:160])
+    finally:
+        try:
+            bridge("POST", "/ai/profiles/delete", body={"id": pin_id})
+        except Exception:
+            pass
 
 
 # ---------- v0.8.59/60 探针用例（E22-E25） ----------
@@ -3387,6 +3501,24 @@ def case_compaction_probe():
     text = assistant.get("content") or ""
     if not any(k in text for k in ("Nothing to compact", "无需压缩", "Compacted", "已压缩")):
         raise AssertionError(f"/compact 回复不像压缩语义：{text[:120]}")
+    # v0.9.20 H0（补 v0.9.19 ②-3 的验收）：没有备用/旁路档案时，语义摘要仍由
+    # 当前模型生成。"语义摘要（模型生成" 是 generateSemanticDigest 写进持久化
+    # 压缩备注的固定前缀；EVALSUMMARY 只可能来自夹具的压缩器分支。
+    fallback = (bridge("GET", "/ai/fallback-profile") or {}).get("profileId")
+    bypass = (bridge("GET", "/ai/bypass-profile") or {}).get("profileId")
+    check("E22 无备用/旁路档案（前置）", not fallback and not bypass,
+          f"fallback={fallback} bypass={bypass}")
+    saved_path = os.path.join(STORAGE_DIR, f"conversation-{conv}.json")
+    deadline = time.time() + 15
+    saved = ""
+    while time.time() < deadline:
+        if os.path.exists(saved_path):
+            saved = open(saved_path, encoding="utf-8").read()
+            if "语义摘要（模型生成" in saved:
+                break
+        time.sleep(0.5)
+    check("E22 无备用档仍生成语义摘要", "语义摘要（模型生成" in saved and "EVALSUMMARY" in saved,
+          "conversation 文件里没找到模型生成的摘要（15s）")
 
 
 def case_spill_search():
@@ -6082,6 +6214,8 @@ CASES = [("E1 plain-echo", case_plain_echo),
          ("E16 image-tool-contract", case_image_tool_contract),
          ("E17 job-template-lifecycle", case_job_template_lifecycle),
          ("E18 feed-lifecycle", case_feed_lifecycle),
+         ("E77 attachment-text", case_attachment_text),
+         ("E78 model-pin", case_model_pin),
          ("E21 job-chain", case_job_chain),
          ("E19 look-image（本地专属，EVAL_E19=1 开启）", case_look_image),
          ("E20 look-click-canvas（本地专属，EVAL_E20=1 开启）", case_look_click_canvas),

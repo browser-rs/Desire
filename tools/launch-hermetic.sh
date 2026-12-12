@@ -10,6 +10,8 @@
 #   --release    跑 Release 产物（perf-probe 的阈值是 Release 口径）；默认 Debug。
 #                Release 产物与安装版同 bundle id——寻址一律按这份 bundle 路径。
 #   --arg X      追加一个应用启动参数（可重复），例如 --arg --no-ffmpeg 模拟没装 ffmpeg。
+#   --lang X     钉应用语言（经 -AppleLanguages 启动参数；评估用 en，让模型可见的
+#                工具回执不随系统语言漂移，v0.9.20 H0）。不影响用户偏好。
 #   --activate   启动后立即激活并等 /state.isActive=true（启动指标/190 用）。
 #                后台 open -g 会让 firstWindowMs 记成 ~20s（等有人点窗口），
 #                这是**测试口径**问题，不是启动回归。
@@ -38,6 +40,7 @@ FRESH=0
 CONFIG=Debug
 EXPECT_DATA=0
 EXPECT_ARG=0
+EXPECT_LANG=0
 EXTRA_ARGS=()
 for arg in "$@"; do
   if [ "$EXPECT_DATA" = "1" ]; then
@@ -50,12 +53,18 @@ for arg in "$@"; do
     EXPECT_ARG=0
     continue
   fi
+  if [ "$EXPECT_LANG" = "1" ]; then
+    EXTRA_ARGS+=("-AppleLanguages" "($arg)")
+    EXPECT_LANG=0
+    continue
+  fi
   case "$arg" in
     --activate) ACTIVATE=1 ;;
     --release) CONFIG=Release ;;
     --fresh) DATA="$(mktemp -d /tmp/desire-e2e-XXXXXX)"; FRESH=1 ;;
     --data-dir) EXPECT_DATA=1 ;;
     --arg) EXPECT_ARG=1 ;;
+    --lang) EXPECT_LANG=1 ;;
     -h|--help)
       sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
       exit 0

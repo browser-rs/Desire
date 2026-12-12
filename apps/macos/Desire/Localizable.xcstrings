@@ -149161,6 +149161,230 @@
           }
         }
       }
+    },
+    "Tabs that come back cleanly":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"切回的标签不再被 WebKit 杀掉"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"切回的分頁不再被 WebKit 殺掉"
+          }
+        }
+      }
+    },
+    "Switching back to a suspended tab no longer makes WebKit kill the page's content process. Restored tabs reload or replay their back item instead of feeding stale interaction state to a live page — the same fix also stops the false crash banner.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"切回挂起标签时，WebKit 不再把页面内容进程判为无效消息而终止。恢复改为重载或用后退项重放，不再把过期交互状态灌回活页面——顺手也消除了误报的崩溃横幅。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"切回掛起分頁時，WebKit 不再把頁面內容程序判為無效訊息而終止。恢復改為重新載入或用後退項重播，不再把過期互動狀態灌回活頁面——順手也消除了誤報的崩潰橫幅。"
+          }
+        }
+      }
+    },
+    "Sign in to routers and intranet sites":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"路由器/内网站点可以登录了"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"路由器/內網站點可以登入了"
+          }
+        }
+      }
+    },
+    "HTTP Basic and Digest challenges now show an in-page prompt and reuse the credential for the session, instead of silently failing on NAS, router and staging sites.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"HTTP Basic/Digest 质询会在页面里弹出输入框，并在本次会话内复用凭据，不再在 NAS、路由器、预发环境上静默失败。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"HTTP Basic/Digest 質詢會在頁面裡彈出輸入框，並在本次工作階段內重用憑證，不再在 NAS、路由器、預發環境上靜默失敗。"
+          }
+        }
+      }
+    },
+    "Files you can ask about":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"可以拿文件来问 Agent"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"可以拿檔案來問 Agent"
+          }
+        }
+      }
+    },
+    "Attach PDFs, Office documents, spreadsheets, code or plain text to a message. Text is extracted on this Mac inside an untrusted block, images keep the existing image pipeline, and each conversation can pin its own model.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"消息可以附带 PDF、Office 文档、表格、代码或纯文本。文本在本机提取并包进不可信块，图片沿用既有图片管线；每个会话还能钉选自己的模型。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"訊息可以附帶 PDF、Office 文件、試算表、程式碼或純文字。文字在本機提取並包進不可信區塊，圖片沿用既有圖片管線；每個會話還能釘選自己的模型。"
+          }
+        }
+      }
+    },
+    "Highlights you can actually manage":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"网页高亮终于能管理了"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"網頁高亮終於能管理了"
+          }
+        }
+      }
+    },
+    "Web highlights survive reloads across text nodes, carry a note and one of four colors, open a right-click menu to recolor or delete, land in the excerpt library, and can be added by the Agent with annotatePage.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"网页高亮重载后仍在（跨文本节点定位），可带备注与四种颜色，右键即可改色/删除，并进入摘录库；Agent 也能用 annotatePage 替你标注。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"網頁高亮重新載入後仍在（跨文字節點定位），可帶備註與四種顏色，右鍵即可改色/刪除，並進入摘錄庫；Agent 也能用 annotatePage 替你標註。"
+          }
+        }
+      }
+    },
+    "Cleaner sound and stacked filters":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"声音更干净，滤镜可叠加"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"聲音更乾淨，濾鏡可疊加"
+          }
+        }
+      }
+    },
+    "VideoPro clips get an EQ, compressor and limiter chain rendered on export (vocal, podcast and music presets included). ImagePro layers can stack up to eight filters, reorder them and switch each one off without losing its settings.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"VideoPro 片段可加 EQ、压缩器与限制器（人声/播客/音乐预设），导出时渲染；ImagePro 图层最多叠加八条滤镜，可重排、逐条开关且保留参数。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"VideoPro 片段可加 EQ、壓縮器與限制器（人聲/播客/音樂預設），匯出時渲染；ImagePro 圖層最多疊加八條濾鏡，可重排、逐條開關且保留參數。"
+          }
+        }
+      }
+    },
+    "Office files that show what is inside":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"办公文件能看见里面的东西"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"辦公文件能看見裡面的東西"
+          }
+        }
+      }
+    },
+    "XLSX merges, frozen panes, column widths and hyperlinks are read and written while other sheets stay byte-identical. DOCX images are visible and replaceable, and PPTX slides show thumbnails with a replace entry. PDF OCR speaks Chinese and exported PDFs paginate at A4.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"XLSX 的合并单元格、冻结窗格、列宽与超链接可读可写，未编辑的表逐字节保留；DOCX 内嵌图片可见可替换，PPTX 幻灯片显示缩略图并提供替换入口；PDF OCR 支持中文，导出的 PDF 按 A4 分页。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"XLSX 的合併儲存格、凍結窗格、欄寬與超連結可讀可寫，未編輯的表逐位元組保留；DOCX 內嵌圖片可見可替換，PPTX 投影片顯示縮圖並提供替換入口；PDF OCR 支援中文，匯出的 PDF 按 A4 分頁。"
+          }
+        }
+      }
+    },
+    "Extensions behave like Chrome":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"扩展行为向 Chrome 看齐"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"擴充功能行為向 Chrome 看齊"
+          }
+        }
+      }
+    },
+    "tabs.query now honors active/current window/url/title/status filters, and callback-style extension calls work with runtime.lastError — MV2 extensions that only need the current tab stop touching every tab.":{
+      "localizations":{
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"tabs.query 支持 active/currentWindow/url/title/status 过滤；回调风格的扩展调用与 runtime.lastError 也能用——只操作当前标签的 MV2 扩展不再误伤所有标签。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"tabs.query 支援 active/currentWindow/url/title/status 過濾；回呼風格的擴充功能呼叫與 runtime.lastError 也能用——只操作目前分頁的 MV2 擴充功能不再誤傷所有分頁。"
+          }
+        }
+      }
     }
   },
   "version":"1.0"

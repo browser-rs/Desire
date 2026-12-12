@@ -1,3 +1,35 @@
+## [Unreleased]
+### Added
+
+- **挂起标签恢复根因修复（v0.9.19 ①-1）**：切回挂起标签不再把 `interactionState` 灌回活 webview（WebKit 会把随后的 `DidSameDocumentNavigationForFrameViaJS` 判为无效 IPC 并终止内容进程）。恢复改为 `go(to: backList.last)` 或按 URL 重载，交互状态只给新 webview；崩溃诊断区分 `restoreRace`，挂起期退出不再误报。
+- **HTTP Basic/Digest 认证（v0.9.19 ①-2）**：页面内提示输入凭据，按会话复用（`URLCredentialStorage` `.forSession`），桥可查询/应答挂起质询。
+- **按站点暂停广告拦截（v0.9.19 ①-3）**：站点弹层开关与 `POST /site-settings/adblock`，导航提交时摘掉/加回本站的广告与追踪规则表，不影响社区过滤列表与全局开关。
+- **扩展 API 兼容（v0.9.19 ①-4）**：`tabs.query` 按 active/currentWindow/url/title/status 等过滤，快照补 `windowId`/`status`；`rpc` 支持尾随回调与 `runtime.lastError`，tabs/storage 方法转发参数与回调。
+- **文件附件进对话（v0.9.19 ②-1）**：PDF/Office/表格/代码/文本按类型提取，包成不可信块；图片沿用图片管线；桥 `/agent/send` 支持 attachments，附件元数据回显。
+- **会话级模型钉选（v0.9.19 ②-2）**：每个会话可钉自己的模型档案，侧信道与主请求按钉选/回退/活动档案解析。
+- **页面撤销 v3（v0.9.19 ③-1）**：单字段 fill/select/setChecked 与 pageAction 填充步骤纳入双世界 journal，用户可从动作面板或桥撤销。
+- **事件触发器 v1（v0.9.19 ④-1）**：定时任务支持文件夹监控与 `desire://task/<名称>` 触发，带去抖/节流与用量预算。
+- **网页高亮补全（v0.9.19 ③-2）**：跨文本节点锚点（quote+prefix/suffix）、备注、右键改色/删除、摘录库 webHighlight；桥 `POST /annotations` 与 Agent 工具 `annotatePage`。
+- **VideoPro 音频处理链（v0.9.19 ⑤-1）**：片段级 EQ（低架/峰值/高架）、压缩器、限制器，导出时离线渲染；人声/播客/音乐预设与旁路。
+- **ImagePro 图层滤镜栈（v0.9.19 ⑥-1）**：每层最多 8 条滤镜，支持重排/开关/删除，旧 `proFilter` 自动折成一栈。
+- **XLSX 结构读写（v0.9.19 ⑦-1）**：合并单元格、冻结窗格、列宽/行高、超链接解析与写回，输出新文件或原地 `.bak`，其余工作表逐字节保留。
+- **文档内嵌图片（v0.9.19 ⑦-2）**：DOCX 内嵌图片在查看器显示并可替换（同/异扩展名分别覆盖或补 rels/Content-Type）；PPTX 显示缩略图并提供替换入口。
+- **DPP 正确性与对账（v0.9.19 ⑩）**：数组/字符串 undo 均解码，`loginURL`/`revisedAt` 编解码，schema/步骤清单单一来源，SDK 三份产物一致并由一致性闸门守住。
+- **本地化闸门补盲（v0.9.19 F5）**：插值键按骨架匹配纳入检查、Text/Button/Label 字面量必须入目录，补齐缺失中文并删除 65 条 ja。
+
+### Fixed
+
+- **切回标签“渲染进程崩溃”**：根因是恢复方式而非 WebKit 缺陷（见上）；同批修正挂起/空白页退出误报“已自动恢复”。
+- **DPP 动作丢失**：页面归一化器对已是字符串的 `run/undo` 再次 `JSON.stringify`，Swift 解码失败；已加 `typeof` 守卫。
+- **PDF 可搜索副本取错文件 / 批注列表混入表单控件 / 导出 PDF 一页长页**：分别改为当前模型 `fileURL`、排除 Widget、A4 分页。
+- **XLSX 改错行、PPTX 改错页、DOCX 段落附带损伤**：物理行号映射、放映顺序编号、制表符/超链接等段落只读护栏。
+- **Safe Browsing 误拦国家域名**：`google.com.hk` 等经 PSL 公共后缀判定放行。
+- **下载完成 UI 卡住**：WKDownload 回调移到进程级 `WebKitDownloadRelay`，切标签不再丢进度。
+
+### Changed
+
+- **测试与文档**：harness **6754 项**、`tests/targeted.json` **164 个改动面**、本地化 **6922 键**；新增定向区 video-audio-fx、image-filter-stack、xlsx-structure、docx-images、site-adblock、page-highlights；`check-localization-coverage.py` 覆盖插值骨架与界面字面量；`scripts/release.sh` 增加版本同步断言；DPP 一致性闸门覆盖 schema/字段/步骤/SDK 三份产物。Debug clean 零警告。
+
 ## [v0.9.18] - 2026-12-12
 ### Added
 

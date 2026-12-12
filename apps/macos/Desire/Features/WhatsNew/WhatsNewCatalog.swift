@@ -22,6 +22,28 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.19", highlights: [
+            .init(icon: "rectangle.on.rectangle.angled",
+                  title: String(localized: "Tabs that come back cleanly"),
+                  detail: String(localized: "Switching back to a suspended tab no longer makes WebKit kill the page's content process. Restored tabs reload or replay their back item instead of feeding stale interaction state to a live page — the same fix also stops the false crash banner.")),
+            .init(icon: "lock.shield",
+                  title: String(localized: "Sign in to routers and intranet sites"),
+                  detail: String(localized: "HTTP Basic and Digest challenges now show an in-page prompt and reuse the credential for the session, instead of silently failing on NAS, router and staging sites.")),
+            .init(icon: "paperclip",
+                  title: String(localized: "Files you can ask about"),
+                  detail: String(localized: "Attach PDFs, Office documents, spreadsheets, code or plain text to a message. Text is extracted on this Mac inside an untrusted block, images keep the existing image pipeline, and each conversation can pin its own model.")),
+            .init(icon: "highlighter",
+                  title: String(localized: "Highlights you can actually manage"),
+                  detail: String(localized: "Web highlights survive reloads across text nodes, carry a note and one of four colors, open a right-click menu to recolor or delete, land in the excerpt library, and can be added by the Agent with annotatePage.")),
+            .init(icon: "waveform",
+                  title: String(localized: "Cleaner sound and stacked filters"),
+                  detail: String(localized: "VideoPro clips get an EQ, compressor and limiter chain rendered on export (vocal, podcast and music presets included). ImagePro layers can stack up to eight filters, reorder them and switch each one off without losing its settings.")),
+            .init(icon: "tablecells",
+                  title: String(localized: "Office files that show what is inside"),
+                  detail: String(localized: "XLSX merges, frozen panes, column widths and hyperlinks are read and written while other sheets stay byte-identical. DOCX images are visible and replaceable, and PPTX slides show thumbnails with a replace entry. PDF OCR speaks Chinese and exported PDFs paginate at A4.")),
+            .init(icon: "puzzlepiece.extension",
+                  title: String(localized: "Extensions behave like Chrome"),
+                  detail: String(localized: "tabs.query now honors active/current window/url/title/status filters, and callback-style extension calls work with runtime.lastError — MV2 extensions that only need the current tab stop touching every tab.")),
         .init(version: "0.9.18", highlights: [
             .init(icon: "arrow.uturn.backward",
                   title: String(localized: "Edits you can take back"),

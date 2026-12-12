@@ -143780,50 +143780,6 @@
         }
       }
     },
-    "Paragraph index is 0-based in the body (see the document outline).":{
-      "localizations":{
-        "en":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"Paragraph index is 0-based in the body (see the document outline)."
-          }
-        },
-        "zh-Hans":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"段落索引从 0 开始（见文档大纲）。"
-          }
-        },
-        "zh-Hant":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"段落索引從 0 開始（見文件大綱）。"
-          }
-        }
-      }
-    },
-    "Paragraph must be a 0-based number.":{
-      "localizations":{
-        "en":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"Paragraph must be a 0-based number."
-          }
-        },
-        "zh-Hans":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"段落必须是从 0 开始的数字。"
-          }
-        },
-        "zh-Hant":{
-          "stringUnit":{
-            "state":"translated",
-            "value":"段落必須是從 0 開始的數字。"
-          }
-        }
-      }
-    },
     "Drift detected — apply manual offsets per section:":{
       "localizations":{
         "en":{
@@ -146636,6 +146592,50 @@
           "stringUnit":{
             "state":"translated",
             "value":"上次修改已 %lld 天"
+          }
+        }
+      }
+    },
+    "Paragraph must be a 1-based number.":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Paragraph must be a 1-based number."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"段落号从 1 开始。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"段落號從 1 開始。"
+          }
+        }
+      }
+    },
+    "Paragraph number starts at 1 (see the document outline).":{
+      "localizations":{
+        "en":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"Paragraph number starts at 1 (see the document outline)."
+          }
+        },
+        "zh-Hans":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"段落号从 1 开始（对照文档目录）。"
+          }
+        },
+        "zh-Hant":{
+          "stringUnit":{
+            "state":"translated",
+            "value":"段落號從 1 開始（對照文件目錄）。"
           }
         }
       }

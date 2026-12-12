@@ -78,8 +78,14 @@ nonisolated enum DocxCommentCore {
         let start = "<w:commentRangeStart w:id=\"\(commentID)\"/>"
         let end = "<w:commentRangeEnd w:id=\"\(commentID)\"/><w:r><w:commentReference w:id=\"\(commentID)\"/></w:r>"
         var paragraph = target.text
+        // `w:pPr` 必须是段落的第一个子元素（schema 顺序）：锚点插在它之后，
+        // 没有段落属性才紧跟 `<w:p>`（v0.9.19 F12）。
+        var startInsertAt = openEnd.upperBound
+        if let pPrEnd = target.text.range(of: "</w:pPr>") {
+            startInsertAt = pPrEnd.upperBound
+        }
         paragraph.insert(contentsOf: end, at: close.lowerBound)
-        paragraph.insert(contentsOf: start, at: openEnd.upperBound)
+        paragraph.insert(contentsOf: start, at: startInsertAt)
         var document = documentXML
         document.replaceSubrange(target.range, with: paragraph)
         return document

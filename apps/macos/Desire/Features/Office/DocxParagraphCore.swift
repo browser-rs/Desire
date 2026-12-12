@@ -38,6 +38,14 @@ nonisolated enum DocxParagraphCore {
             else if block.contains("<w:fldChar") || block.contains("<w:instrText") { reason = "field" }
             else if block.contains("<w:ins ") || block.contains("<w:del ") { reason = "tracked changes" }
             else if block.contains("<w:txbxContent") { reason = "text box" }
+            // v0.9.19 F11：整段替换会把文字并进第一个 run——制表符/换行/脚注/
+            // 超链接/内嵌图片会被挤到段尾或清空，这四类段落一律只读。
+            else if block.contains("<w:tab ") || block.contains("<w:tab/>")
+                        || block.contains("<w:br") { reason = "tabs or line breaks" }
+            else if block.contains("<w:footnoteReference")
+                        || block.contains("<w:endnoteReference") { reason = "footnote or endnote" }
+            else if block.contains("<w:hyperlink") { reason = "hyperlink" }
+            else if block.contains("<w:drawing") || block.contains("<w:pict") { reason = "inline image" }
             out.append(Paragraph(index: offset + 1, text: text,
                                  editable: reason == nil, reason: reason))
         }

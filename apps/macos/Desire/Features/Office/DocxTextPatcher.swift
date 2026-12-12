@@ -375,6 +375,9 @@ nonisolated enum DocxTextPatcher {
             throw TableIOError.ioFailure
         }
         xml.insert(contentsOf: relationship, at: close.lowerBound)
+        // 极简 docx（夹具/导出器产物）可能整份缺 `word/_rels/`——写前补目录。
+        try FileManager.default.createDirectory(
+            at: relsURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try xml.write(to: relsURL, atomically: true, encoding: .utf8)
     }
 
@@ -398,7 +401,9 @@ nonisolated enum DocxTextPatcher {
             <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
             <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>
             """
-        guard !xml.contains("relationships/comments") else { return }
+        // 精确匹配 comments 关系：`"relationships/comments"` 也会命中
+        // commentsExtended（v0.9.19 F12）。
+        guard !xml.contains("/relationships/comments\"") else { return }
         let existing = try NSRegularExpression(pattern: #"Id="rId([0-9]+)""#)
         let ns = xml as NSString
         let maxID = existing.matches(in: xml, range: NSRange(location: 0, length: ns.length))
@@ -411,6 +416,9 @@ nonisolated enum DocxTextPatcher {
             throw TableIOError.ioFailure
         }
         xml.insert(contentsOf: relationship, at: close.lowerBound)
+        // 极简 docx（夹具/导出器产物）可能整份缺 `word/_rels/`——写前补目录。
+        try FileManager.default.createDirectory(
+            at: relsURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try xml.write(to: relsURL, atomically: true, encoding: .utf8)
     }
 

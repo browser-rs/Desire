@@ -44,6 +44,8 @@ DOC = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:tbl><w:tr><w:tc><w:p><w:r><w:t>表格单元格</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
 <w:p><w:r><w:t>图片段落</w:t></w:r><w:r><w:drawing/></w:r></w:p>
 <w:p><w:sdt><w:sdtContent><w:r><w:t>锁定内容</w:t></w:r></w:sdtContent></w:sdt></w:p>
+<w:p><w:r><w:t>制表段落</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>尾部</w:t></w:r></w:p>
+<w:p><w:hyperlink r:id="rId9"><w:r><w:t>链接段落</w:t></w:r></w:hyperlink></w:p>
 </w:body></w:document>"""
 
 
@@ -125,6 +127,38 @@ def main() -> int:
             with zipfile.ZipFile(doc) as z:
                 restored = z.read("word/document.xml").decode("utf-8")
             ok("撤销恢复旧正文", "旧正文" in restored and "新正文" not in restored)
+
+        # ---- v0.9.19 F11：制表符/超链接段落只读 ----
+        second = call("POST", "/diag/tool-chain", {"steps": [{
+            "tool": "editDocument",
+            "args": {"path": rel, "edits": [
+                {"paragraph": 6, "value": "不应写入制表"},
+                {"paragraph": 7, "value": "不应写入链接"},
+            ]},
+        }]})
+        text2 = second.get("text") or ""
+        ok("护栏：制表符/超链接段落被跳过", "skipped 2" in text2, text2[:240])
+        with zipfile.ZipFile(doc) as z:
+            guarded = z.read("word/document.xml").decode("utf-8")
+        ok("护栏：制表符段落原样", "不应写入制表" not in guarded and "制表段落" in guarded)
+        ok("护栏：超链接文字原样", "不应写入链接" not in guarded and "链接段落" in guarded)
+
+        # ---- v0.9.19 F12：批注锚点在 w:pPr 之后，comments 关系存在 ----
+        commented = call("POST", "/documents/docx/comment",
+                         {"path": str(doc), "paragraph": 0, "text": "审阅意见"})
+        ok("批注：写入成功", commented.get("ok") is True, str(commented)[:200])
+        with zipfile.ZipFile(doc) as z:
+            anchors = z.read("word/document.xml").decode("utf-8")
+            names = z.namelist()
+            rels = (z.read("word/_rels/document.xml.rels").decode("utf-8")
+                    if "word/_rels/document.xml.rels" in names else "")
+        ppr = anchors.find("</w:pPr>")
+        anchor = anchors.find("<w:commentRangeStart")
+        ok("批注：锚点插在段落属性之后", ppr >= 0 and anchor > ppr,
+           f"pPr={ppr} anchor={anchor}")
+        ok("批注：锚点在正文之前", 0 < anchor < anchors.find("<w:t>季度汇报"),
+           f"anchor={anchor} text={anchors.find('<w:t>季度汇报')}")
+        ok("批注：comments 关系存在", '/relationships/comments"' in rels)
     finally:
         import shutil
         shutil.rmtree(folder, ignore_errors=True)

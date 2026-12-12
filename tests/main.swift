@@ -24970,6 +24970,57 @@ func testPPTXSlideOrderCore() {
 }
 testPPTXSlideOrderCore()
 
+func testDocxParagraphGuards() {
+    // v0.9.19 F11：制表符/换行/脚注/超链接/内嵌图片段落只读——整段替换会把
+    // 这些内容挤到段尾或清空。
+    let xml = "<w:document><w:body>"
+        + "<w:p><w:r><w:t>普通段落</w:t></w:r></w:p>"
+        + "<w:p><w:r><w:t>制表</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>后</w:t></w:r></w:p>"
+        + "<w:p><w:hyperlink r:id=\"rId9\"><w:r><w:t>链接文字</w:t></w:r></w:hyperlink></w:p>"
+        + "<w:p><w:r><w:drawing/></w:r></w:p>"
+        + "<w:p><w:r><w:footnoteReference w:id=\"2\"/></w:r></w:p>"
+        + "</w:body></w:document>"
+    let paragraphs = DocxParagraphCore.paragraphs(in: xml)
+    eq("DOCX 护栏：段落数", paragraphs.count, 5)
+    check("DOCX 护栏：普通段落可编辑", paragraphs.first?.editable == true)
+    eq("DOCX 护栏：制表符段落只读", paragraphs[1].reason, "tabs or line breaks")
+    eq("DOCX 护栏：超链接段落只读", paragraphs[2].reason, "hyperlink")
+    eq("DOCX 护栏：内嵌图片段落只读", paragraphs[3].reason, "inline image")
+    eq("DOCX 护栏：脚注段落只读", paragraphs[4].reason, "footnote or endnote")
+    check("DOCX 护栏：普通段落可替换",
+          DocxParagraphCore.replacing(xml: xml, index: 1, text: "新") != nil)
+    check("DOCX 护栏：制表符段落拒绝替换",
+          DocxParagraphCore.replacing(xml: xml, index: 2, text: "新") == nil)
+    check("DOCX 护栏：超链接段落拒绝替换",
+          DocxParagraphCore.replacing(xml: xml, index: 3, text: "新") == nil)
+}
+testDocxParagraphGuards()
+
+func testDocxCommentAnchorPlacement() {
+    // v0.9.19 F12：`w:pPr` 必须是首个子元素，锚点插在它之后。
+    let withPPr = "<w:document><w:body><w:p><w:pPr><w:jc w:val=\"center\"/></w:pPr>"
+        + "<w:r><w:t>正文</w:t></w:r></w:p></w:body></w:document>"
+    if let out = DocxCommentCore.insertAnchors(documentXML: withPPr, paragraphIndex: 0,
+                                               commentID: 5) {
+        let pPrEnd = out.range(of: "</w:pPr>")!
+        let anchor = out.range(of: "<w:commentRangeStart")!
+        let text = out.range(of: "<w:t>正文")!
+        check("DOCX 批注：锚点在段落属性之后", anchor.lowerBound > pPrEnd.lowerBound)
+        check("DOCX 批注：锚点在正文之前", anchor.lowerBound < text.lowerBound)
+        check("DOCX 批注：结束锚点在段尾", out.contains("<w:commentRangeEnd w:id=\"5\"/>"))
+    } else {
+        check("DOCX 批注：插入锚点", false)
+    }
+    let noPPr = "<w:document><w:body><w:p><w:r><w:t>正文</w:t></w:r></w:p></w:body></w:document>"
+    if let out = DocxCommentCore.insertAnchors(documentXML: noPPr, paragraphIndex: 0,
+                                               commentID: 7) {
+        check("DOCX 批注：无段落属性时紧跟段落开头", out.contains("<w:p><w:commentRangeStart"))
+    } else {
+        check("DOCX 批注：无段落属性时插入", false)
+    }
+}
+testDocxCommentAnchorPlacement()
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 testEventBudgetCore()

@@ -12,7 +12,7 @@ struct DocxRevisionPanel: View {
     @State private var comments: [DocxComment] = []
     @State private var selected = Set<String>()
     @State private var errorText: String?
-    @State private var newCommentParagraph = "0"
+    @State private var newCommentParagraph = "1"
     @State private var newCommentText = ""
     @State private var ownCommentIDs = Set<String>()
     @State private var replyingTo: String?
@@ -50,7 +50,7 @@ struct DocxRevisionPanel: View {
                             .controlSize(.small)
                             .disabled(newCommentText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
-                    Text(String(localized: "Paragraph index is 0-based in the body (see the document outline)."))
+                    Text(String(localized: "Paragraph number starts at 1 (see the document outline)."))
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                 }
@@ -176,7 +176,7 @@ struct DocxRevisionPanel: View {
                 Text(comment.author.isEmpty ? "—" : comment.author)
                     .font(.system(size: 10, weight: .semibold))
                 if let paragraph = comment.paragraphIndex {
-                    Text("¶ \(paragraph)")
+                    Text("¶ \(paragraph + 1)")
                         .font(.system(size: 9, design: .monospaced))
                         .foregroundStyle(.tertiary)
                 }
@@ -211,16 +211,17 @@ struct DocxRevisionPanel: View {
     }
 
     private func addComment() {
+        // 界面统一 1 起（段落编辑器显示 #N）；桥保持 0 起（v0.9.19 F12）。
         guard let paragraph = Int(newCommentParagraph.trimmingCharacters(in: .whitespaces)),
-              paragraph >= 0 else {
-            errorText = String(localized: "Paragraph must be a 0-based number.")
+              paragraph >= 1 else {
+            errorText = String(localized: "Paragraph must be a 1-based number.")
             return
         }
         let text = newCommentText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         errorText = nil
         writeBackup()
-        switch DocxTextPatcher.addComment(file: fileURL, paragraphIndex: paragraph,
+        switch DocxTextPatcher.addComment(file: fileURL, paragraphIndex: paragraph - 1,
                                           author: NSFullUserName(), text: text) {
         case .success(let result):
             ownCommentIDs.insert(String(result.id))

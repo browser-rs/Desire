@@ -238,23 +238,12 @@ struct DocumentViewerView: View {
         panel.nameFieldStringValue = (fileName as NSString).deletingPathExtension + ".pdf"
         panel.allowedContentTypes = [.pdf]
         guard panel.runModal() == .OK, let dest = panel.url else { return }
-        let config = WKPDFConfiguration()
-        // WKWebView.scrollView 非 public——整页高度经 JS 取（scrollHeight）。
-        webView.evaluateJavaScript("document.documentElement.scrollHeight") { height, _ in
-            config.rect = CGRect(x: 0, y: 0, width: webView.frame.width,
-                                 height: (height as? CGFloat) ?? webView.frame.height)
-            webView.createPDF(configuration: config) { result in
-                switch result {
-                case .success(let data):
-                    try? data.write(to: dest, options: .atomic)
-                    DispatchQueue.main.async {
-                        flashNote = String(localized: "Exported → \(dest.lastPathComponent)")
-                    }
-                case .failure(let error):
-                    DispatchQueue.main.async {
-                        flashNote = String(localized: "Export failed: \(error.localizedDescription)")
-                    }
-                }
+        // A4 分页（v0.9.19 F16）：旧的 rect=全文高度只出一张长页。
+        Task { @MainActor in
+            if await DocumentConvert.paginatedPDF(from: webView, to: dest) {
+                flashNote = String(localized: "Exported → \(dest.lastPathComponent)")
+            } else {
+                flashNote = String(localized: "PDF export failed")
             }
         }
     }

@@ -1845,6 +1845,17 @@
           ]
         }
       ]
+    },
+    "pdf-export-pages": {
+      "what": "「导出 PDF」按 A4 分页（多页、每页 A4、无超高长页）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/pdf-export-pages-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

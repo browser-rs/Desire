@@ -241,11 +241,43 @@ enum DocumentConvert {
         return await renderHTMLToPDF(html, to: dest)
     }
 
-    /// A4 宽（794pt @96dpi）纵向渲染；高度按 scrollHeight 自适应分页。
-    /// WKWebView macOS 版：loadHTMLString 返回 WKNavigation（无 completion
-    /// 包装）、pdf() 用无参 async 版——加载完成经 navigationDelegate 等待。
+    /// 按 A4 逐页切片写成 PDF（v0.9.19 F16）。旧实现用
+    /// `WKPDFConfiguration.rect = 全文高度`——只能出一张长页；打印通道
+    /// （`jobDisposition = .save`）在离屏 WKWebView 上会挂住，不用。
+    /// 每片都请求整页高度（最后一片补白），保证每页都是 A4。
+    @MainActor
+    static func paginatedPDF(from webView: WKWebView, contentHeight: CGFloat,
+                             to dest: URL) async -> Bool {
+        let pageWidth = webView.bounds.width > 1 ? webView.bounds.width : 595.28
+        let pageHeight: CGFloat = 841.89
+        let total = max(contentHeight, 1)
+        let combined = PDFDocument()
+        var offset: CGFloat = 0
+        while offset < total {
+            let config = WKPDFConfiguration()
+            config.rect = CGRect(x: 0, y: offset, width: pageWidth, height: pageHeight)
+            guard let data = try? await webView.pdf(configuration: config),
+                  let page = PDFDocument(data: data)?.page(at: 0) else { return false }
+            combined.insert(page, at: combined.pageCount)
+            offset += pageHeight
+        }
+        return combined.write(to: dest)
+    }
+
+    /// 先量内容高度再分页（查看器导出用）。
+    @MainActor
+    static func paginatedPDF(from webView: WKWebView, to dest: URL) async -> Bool {
+        let height: CGFloat = await withCheckedContinuation { cont in
+            webView.evaluateJavaScript("document.body.scrollHeight") { value, _ in
+                cont.resume(returning: (value as? CGFloat) ?? 842)
+            }
+        }
+        return await paginatedPDF(from: webView, contentHeight: height, to: dest)
+    }
+
+    /// A4 纵向渲染：加载完成后经打印通道分页写出（v0.9.19 F16）。
     static func renderHTMLToPDF(_ html: String, to dest: URL) async -> Bool {
-        let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 794, height: 1123))
+        let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 595, height: 842))
         let loadDelegate = LoadFinishCoordinator()
         webView.navigationDelegate = loadDelegate   // WKWebView 持 weak，局部强引用保活到函数尾
         await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
@@ -255,13 +287,10 @@ enum DocumentConvert {
         try? await Task.sleep(for: .milliseconds(400))   // 字体/布局稳定
         let height: CGFloat = await withCheckedContinuation { cont in
             webView.evaluateJavaScript("document.body.scrollHeight") { value, _ in
-                cont.resume(returning: (value as? CGFloat) ?? 1123)
+                cont.resume(returning: (value as? CGFloat) ?? 842)
             }
         }
-        let config = WKPDFConfiguration()
-        config.rect = CGRect(x: 0, y: 0, width: 794, height: max(height, 100))
-        guard let data = try? await webView.pdf() else { return false }
-        return (try? data.write(to: dest)) != nil
+        return await paginatedPDF(from: webView, contentHeight: height, to: dest)
     }
 
     private final class LoadFinishCoordinator: NSObject, WKNavigationDelegate {

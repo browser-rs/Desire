@@ -44,6 +44,7 @@ nonisolated enum WhatsNewCatalog {
             .init(icon: "puzzlepiece.extension",
                   title: String(localized: "Extensions behave like Chrome"),
                   detail: String(localized: "tabs.query now honors active/current window/url/title/status filters, and callback-style extension calls work with runtime.lastError — MV2 extensions that only need the current tab stop touching every tab.")),
+        ]),
         .init(version: "0.9.18", highlights: [
             .init(icon: "arrow.uturn.backward",
                   title: String(localized: "Edits you can take back"),

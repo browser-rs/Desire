@@ -25,6 +25,8 @@ nonisolated enum SpreadsheetReader {
         /// 不等于 `<row r>`；写回、公式查找与行号标签都靠这张映射。空 = 按位置
         /// 从 1 递增（CSV / 老调用方）。
         var rowNumbers: [Int] = []
+        /// 结构（v0.9.19 ⑦-1）：合并/列宽/冻结/行高/超链接；空 = nil。
+        var structure: SpreadsheetStructureCore.Structure? = nil
     }
 
     /// 单元格公式（v0.9.6 件 7-1）：共享/数组公式首版只读，不尝试求值。
@@ -97,9 +99,34 @@ nonisolated enum SpreadsheetReader {
             ? SpreadsheetNumberFormatCore.displayRows(rows: rows, formats: formats,
                                                        styles: styles, date1904: date1904)
             : nil
+        let structure = Self.parseStructure(
+            sheetXML: String(decoding: sheetXML, as: UTF8.self),
+            relsXML: unzipEntry(url, "xl/worksheets/_rels/sheet\(index).xml.rels")
+                .map { String(decoding: $0, as: UTF8.self) })
         return Sheet(name: name, rows: rows, truncatedRows: truncated,
                      formulas: formulas, displayRows: displayRows, date1904: date1904,
-                     rowNumbers: Array(parsed.rowNumbers.prefix(maxRows)))
+                     rowNumbers: Array(parsed.rowNumbers.prefix(maxRows)),
+                     structure: structure.isEmpty ? nil : structure)
+    }
+
+    /// 结构（v0.9.19 ⑦-1）：只解析、不判断空。
+    nonisolated static func parseStructure(sheetXML: String,
+                                           relsXML: String?) -> SpreadsheetStructureCore.Structure {
+        SpreadsheetStructureCore.parse(sheetXML: sheetXML, relsXML: relsXML)
+    }
+
+    /// 只读结构入口（桥 GET 用）：空结构 = nil。
+    nonisolated static func readStructure(from url: URL,
+                                          sheetIndex: Int = 1) -> SpreadsheetStructureCore.Structure? {
+        let index = max(1, sheetIndex)
+        guard let sheetXML = unzipEntry(url, "xl/worksheets/sheet\(index).xml") else {
+            return nil
+        }
+        let structure = parseStructure(
+            sheetXML: String(decoding: sheetXML, as: UTF8.self),
+            relsXML: unzipEntry(url, "xl/worksheets/_rels/sheet\(index).xml.rels")
+                .map { String(decoding: $0, as: UTF8.self) })
+        return structure.isEmpty ? nil : structure
     }
 
     private static func capped(_ rows: [[String]], maxRows: Int, maxCols: Int) -> [[String]] {
@@ -113,7 +140,7 @@ nonisolated enum SpreadsheetReader {
     /// `unzip -p <archive> <entry>` → 数据；条目不存在/工具缺失返回 nil。
     /// 注：整个条目读进内存（工作表 XML 量级为 MB～数十 MB，可接受）；
     /// 行数上限在解析层用 abortParsing 提前止损。
-    private static func unzipEntry(_ archive: URL, _ entry: String) -> Data? {
+    nonisolated static func unzipEntry(_ archive: URL, _ entry: String) -> Data? {
         // 60s 超时（v0.9.19 F3；坏包会卡住 unzip）。
         guard let result = try? ProcessTimeout.run(
             executable: URL(fileURLWithPath: "/usr/bin/unzip"),

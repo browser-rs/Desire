@@ -569,4 +569,89 @@ nonisolated enum SpreadsheetXLSXWriter {
         }
         return true
     }
+
+    // MARK: - 结构写回（v0.9.19 ⑦-1）
+
+    struct StructureOutcome {
+        var outputURL: URL
+        var structure: SpreadsheetStructureCore.Structure
+    }
+
+    enum StructureError: LocalizedError {
+        case message(String)
+        var errorDescription: String? {
+            switch self {
+            case .message(let text): return text
+            }
+        }
+    }
+
+    /// 结构写回：解包 → 只改目标表的 sheetN.xml / rels → 重打包 → `unzip -t`
+    /// → 输出。`output == nil` 表示原地写，先留 `<file>.bak`。其余 zip 部件
+    /// （未编辑的表、公式、样式）逐字节保留。
+    @discardableResult
+    static func updateStructure(file: URL, sheetIndex: Int,
+                                edits: [SpreadsheetStructureCore.Edit],
+                                output: URL? = nil) throws -> StructureOutcome {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory
+            .appendingPathComponent("xlsx-structure-\(UUID().uuidString)")
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+        guard let unzip = try? ProcessTimeout.run(
+            executable: URL(fileURLWithPath: "/usr/bin/unzip"),
+            arguments: ["-q", "-o", file.path, "-d", dir.path],
+            timeout: 30), unzip.status == 0 else {
+            throw StructureError.message("could not unzip the workbook")
+        }
+        let index = max(1, sheetIndex)
+        let sheetPart = dir.appendingPathComponent("xl/worksheets/sheet\(index).xml")
+        guard fm.fileExists(atPath: sheetPart.path),
+              let sheetXML = try? String(contentsOf: sheetPart, encoding: .utf8) else {
+            throw StructureError.message(
+                "worksheet part xl/worksheets/sheet\(index).xml not found")
+        }
+        let relsPart = dir.appendingPathComponent(
+            "xl/worksheets/_rels/sheet\(index).xml.rels")
+        let relsXML = try? String(contentsOf: relsPart, encoding: .utf8)
+        let applied: SpreadsheetStructureCore.ApplyResult
+        switch SpreadsheetStructureCore.apply(edits, sheetXML: sheetXML, relsXML: relsXML) {
+        case .failure(let error):
+            throw StructureError.message(error.message)
+        case .success(let result):
+            applied = result
+        }
+        try applied.sheetXML.write(to: sheetPart, atomically: true, encoding: .utf8)
+        if let newRels = applied.relsXML {
+            try fm.createDirectory(at: relsPart.deletingLastPathComponent(),
+                                   withIntermediateDirectories: true)
+            try newRels.write(to: relsPart, atomically: true, encoding: .utf8)
+        }
+        let tempOut = fm.temporaryDirectory
+            .appendingPathComponent("xlsx-structure-out-\(UUID().uuidString).xlsx")
+        defer { try? fm.removeItem(at: tempOut) }
+        let entries = ((try? fm.contentsOfDirectory(atPath: dir.path)) ?? [])
+            .filter { !$0.hasPrefix(".") && $0 != "__MACOSX" }
+            .sorted()
+        guard !entries.isEmpty,
+              let zip = try? ProcessTimeout.run(
+                executable: URL(fileURLWithPath: "/usr/bin/zip"),
+                arguments: ["-q", "-r", tempOut.path] + entries,
+                timeout: 30, workingDirectory: dir), zip.status == 0,
+              let test = try? ProcessTimeout.run(
+                executable: URL(fileURLWithPath: "/usr/bin/unzip"),
+                arguments: ["-t", "-q", tempOut.path],
+                timeout: 30, discardStdout: true), test.status == 0 else {
+            throw StructureError.message("could not rebuild the workbook")
+        }
+        let destination = output ?? file
+        if destination.standardizedFileURL == file.standardizedFileURL {
+            let backup = URL(fileURLWithPath: file.path + ".bak")
+            try? fm.removeItem(at: backup)
+            try? fm.copyItem(at: file, to: backup)
+        }
+        try? fm.removeItem(at: destination)
+        try fm.copyItem(at: tempOut, to: destination)
+        return StructureOutcome(outputURL: destination, structure: applied.structure)
+    }
 }

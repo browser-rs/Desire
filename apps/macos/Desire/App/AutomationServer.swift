@@ -902,6 +902,8 @@ final class AutomationServer {
         ep("GET", "/research", "Ranked local research sources (current page/open tabs/page-text index/history/reading list/bookmarks) with citation numbers", params: ["q:string", "limit?:int", "scope?:all|tabs|history"], example: "…/research?q=quantum%20cookware")
         ep("GET", "/documents/research", "Cited passages across documents in a folder (default: agent workspace); supports docx/pdf/xlsx/csv/txt/html", params: ["q:string", "folder?:string", "limit?:int"], example: "…/documents/research?q=budget")
         ep("GET", "/spreadsheet", "Read an .xlsx/.csv table for display: raw value rows plus number-formatted display rows (dates/percent/currency)", params: ["path:string", "sheet?:int", "maxRows?:int", "maxCols?:int"], example: "…/spreadsheet?path=/tmp/report.xlsx&sheet=1")
+        ep("GET", "/documents/spreadsheet/structure", "Read an .xlsx sheet's structure: merged ranges, column widths/hidden, frozen pane, row heights and hyperlinks (external targets resolved from the sheet rels)", params: ["path:string", "sheet?:int"], example: "…/documents/spreadsheet/structure?path=/tmp/report.xlsx&sheet=1")
+        ep("POST", "/documents/spreadsheet/structure", "Edit an .xlsx sheet's structure (writes a new output file, or in place with a .bak): merge/unmerge, column width, row height, freeze pane, hyperlink add/remove; the result is re-read to validate", params: ["path:string", "sheet?:int", "edits:[{op:merge|unmerge|columnWidth|rowHeight|freeze|hyperlink|removeHyperlink,…}]", "outPath?:string"], example: #"-d '{"path":"/tmp/report.xlsx","edits":[{"op":"merge","firstRow":1,"firstCol":1,"lastRow":1,"lastCol":3}],"outPath":"/tmp/report-structured.xlsx"}'"#)
         ep("GET", "/spreadsheet/charts", "Native XLSX charts: type/title/sheet and cached series values (read-only; unsupported types skipped)", params: ["path:string"], example: "…/spreadsheet/charts?path=/tmp/report.xlsx")
         ep("POST", "/spreadsheet/chart", "Insert a native bar/line/pie chart into an existing .xlsx (new output file; sheet must not already contain a drawing)", params: ["path:string", "range:string (A1:B4, header row + at least 2 data rows)", "sheet?:string", "type?:bar|line|pie", "title?:string", "outPath?:string"], example: #"-d '{"path":"/tmp/report.xlsx","range":"A1:B4","type":"bar","title":"Sales","outPath":"/tmp/report-chart.xlsx"}'"#)
         ep("GET", "/notifications/policy", "Proactive notification policy (quiet hours / daily routine budget) + digest queue state", example: "…/notifications/policy")
@@ -5303,6 +5305,12 @@ case ("GET", "/state"):
                     sheetIndex: Int(Self.string(query, "sheet") ?? "") ?? 1,
                     maxRows: Int(Self.string(query, "maxRows") ?? "") ?? 200,
                     maxCols: Int(Self.string(query, "maxCols") ?? "") ?? 100))
+            case ("GET", "/documents/spreadsheet/structure"):
+                return try Self.json(Self.spreadsheetStructureRead(
+                    path: Self.string(query, "path") ?? "",
+                    sheetIndex: Int(Self.string(query, "sheet") ?? "") ?? 1))
+            case ("POST", "/documents/spreadsheet/structure"):
+                return try Self.json(Self.spreadsheetStructureApply(body: body))
             case ("POST", "/spreadsheet/chart"):
                 guard let path = Self.string(body, "path"), !path.isEmpty,
                       let range = Self.string(body, "range"), !range.isEmpty else {
@@ -12024,6 +12032,148 @@ case ("GET", "/state"):
                 "hasDisplay": sheet.displayRows != nil,
                 "date1904": sheet.date1904,
                 "formulas": formulas]
+    }
+
+    /// 结构只读（v0.9.19 ⑦-1）：空结构 = 全默认。
+    static func spreadsheetStructureRead(path: String, sheetIndex: Int) -> [String: Any] {
+        guard !path.isEmpty else { return ["ok": false, "error": "path required"] }
+        let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return ["ok": false, "error": "file not found"]
+        }
+        let structure = SpreadsheetReader.readStructure(from: url, sheetIndex: sheetIndex)
+        return ["ok": true, "structure": Self.structureJSON(structure)]
+    }
+
+    /// 结构写回（v0.9.19 ⑦-1）：不传 outPath = 原地写并留 .bak。
+    static func spreadsheetStructureApply(body: [String: Any]) -> [String: Any] {
+        guard let path = Self.string(body, "path"), !path.isEmpty else {
+            return ["ok": false, "error": "path required"]
+        }
+        let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return ["ok": false, "error": "file not found"]
+        }
+        let sheetIndex = (body["sheet"] as? NSNumber)?.intValue
+            ?? Int((body["sheet"] as? String) ?? "") ?? 1
+        let parsed = Self.structureEdits(body["edits"])
+        if let error = parsed.error {
+            return ["ok": false, "error": error]
+        }
+        let output: URL? = (Self.string(body, "outPath")).map {
+            URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath)
+        }
+        do {
+            let outcome = try SpreadsheetXLSXWriter.updateStructure(
+                file: url, sheetIndex: sheetIndex, edits: parsed.edits, output: output)
+            let readBack = SpreadsheetReader.readStructure(from: outcome.outputURL,
+                                                           sheetIndex: sheetIndex)
+            return ["ok": true, "output": outcome.outputURL.path,
+                    "edits": parsed.edits.count,
+                    "structure": Self.structureJSON(readBack ?? outcome.structure)]
+        } catch {
+            return ["ok": false, "error": error.localizedDescription]
+        }
+    }
+
+    static func structureJSON(_ structure: SpreadsheetStructureCore.Structure?) -> [String: Any] {
+        let value = structure ?? SpreadsheetStructureCore.Structure()
+        var heights: [String: Double] = [:]
+        for (row, height) in value.rowHeights { heights[String(row)] = height }
+        return [
+            "merges": value.merges.map { merge -> [String: Any] in
+                ["ref": merge.ref, "firstRow": merge.firstRow, "firstCol": merge.firstCol,
+                 "lastRow": merge.lastRow, "lastCol": merge.lastCol]
+            },
+            "columns": value.columns.map { column -> [String: Any] in
+                ["index": column.index,
+                 "width": column.width.map { $0 as Any } ?? NSNull(),
+                 "hidden": column.hidden]
+            },
+            "frozenRows": value.frozenRows,
+            "frozenColumns": value.frozenColumns,
+            "rowHeights": heights,
+            "hyperlinks": value.hyperlinks.map { link -> [String: Any] in
+                ["ref": link.ref, "target": link.target,
+                 "tooltip": link.tooltip.map { $0 as Any } ?? NSNull(),
+                 "internal": link.internalLink]
+            },
+        ]
+    }
+
+    private static func structureEdits(_ raw: Any?)
+        -> (edits: [SpreadsheetStructureCore.Edit], error: String?) {
+        guard let rows = raw as? [[String: Any]], !rows.isEmpty else {
+            return ([], "edits must be a non-empty array")
+        }
+        func integer(_ key: String, _ row: [String: Any]) -> Int? {
+            if let n = row[key] as? NSNumber { return n.intValue }
+            if let s = row[key] as? String { return Int(s) }
+            return nil
+        }
+        func number(_ key: String, _ row: [String: Any]) -> Double? {
+            if let n = row[key] as? NSNumber { return n.doubleValue }
+            if let s = row[key] as? String { return Double(s) }
+            return nil
+        }
+        var edits: [SpreadsheetStructureCore.Edit] = []
+        for row in rows {
+            guard let op = (row["op"] as? String)?.lowercased() else {
+                return ([], "every edit needs an op")
+            }
+            switch op {
+            case "merge":
+                guard let firstRow = integer("firstRow", row), let firstCol = integer("firstCol", row),
+                      let lastRow = integer("lastRow", row), let lastCol = integer("lastCol", row) else {
+                    return ([], "merge needs firstRow/firstCol/lastRow/lastCol")
+                }
+                edits.append(.setMerge(firstRow: firstRow, firstCol: firstCol,
+                                       lastRow: lastRow, lastCol: lastCol))
+            case "unmerge":
+                guard let r = integer("row", row), let c = integer("col", row) else {
+                    return ([], "unmerge needs row/col")
+                }
+                edits.append(.unmerge(row: r, col: c))
+            case "columnwidth":
+                guard let index = integer("index", row) else {
+                    return ([], "columnWidth needs index")
+                }
+                let width: Double? = row["width"] is NSNull ? nil
+                    : (number("width", row) ?? -1)
+                if !(row["width"] is NSNull), width == nil || width! < 0 {
+                    return ([], "columnWidth needs width (number or null)")
+                }
+                edits.append(.setColumnWidth(index: index, width: width))
+            case "rowheight":
+                guard let r = integer("row", row) else {
+                    return ([], "rowHeight needs row")
+                }
+                let height: Double? = row["height"] is NSNull ? nil
+                    : (number("height", row) ?? -1)
+                if !(row["height"] is NSNull), height == nil || height! < 0 {
+                    return ([], "rowHeight needs height (number or null)")
+                }
+                edits.append(.setRowHeight(row: r, height: height))
+            case "freeze":
+                edits.append(.setFreeze(rows: max(0, integer("rows", row) ?? 0),
+                                        columns: max(0, integer("columns", row) ?? 0)))
+            case "hyperlink":
+                guard let ref = row["ref"] as? String, !ref.isEmpty,
+                      let target = row["target"] as? String, !target.isEmpty else {
+                    return ([], "hyperlink needs ref and target")
+                }
+                edits.append(.addHyperlink(ref: ref, target: target,
+                                           tooltip: row["tooltip"] as? String))
+            case "removehyperlink":
+                guard let ref = row["ref"] as? String, !ref.isEmpty else {
+                    return ([], "removeHyperlink needs ref")
+                }
+                edits.append(.removeHyperlink(ref: ref))
+            default:
+                return ([], "unknown structure op '\(op)'")
+            }
+        }
+        return (edits, nil)
     }
 
     static func permissionRules() -> [String: Any] {

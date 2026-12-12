@@ -1911,6 +1911,17 @@
           ]
         }
       ]
+    },
+    "xlsx-structure": {
+      "what": "XLSX 结构读写：合并/列宽/行高/冻结/超链接、另一张表不变、重叠拒绝、原地 .bak",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/xlsx-structure-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

@@ -47,6 +47,8 @@ struct SpreadsheetViewerView: View {
     @State private var sheetRowNumbers: [Int: [Int]] = [:]
     /// 每表按数字格式渲染的显示值（v0.9.8 件 ⑦-1）；原始值仍在 buffer.rows。
     @State private var sheetDisplayRows: [Int: [[String]]] = [:]
+    /// 每表结构（v0.9.19 ⑦-1）：合并/列宽/行高/冻结/超链接。
+    @State private var sheetStructures: [Int: SpreadsheetStructureCore.Structure?] = [:]
     /// 用公式文本替代缓存值显示。
     @State private var showFormulas = false
     @State private var dirtySheets: Set<Int> = []
@@ -168,6 +170,7 @@ struct SpreadsheetViewerView: View {
                 originalBuffers[activeSheetIndex] = loaded
                 sheetFormulas[activeSheetIndex] = sheet.formulas
                 sheetRowNumbers[activeSheetIndex] = sheet.rowNumbers
+                sheetStructures[activeSheetIndex] = sheet.structure
                 if let display = sheet.displayRows {
                     sheetDisplayRows[activeSheetIndex] = display
                 } else {
@@ -747,19 +750,84 @@ struct SpreadsheetViewerView: View {
                 }
                 .padding(.trailing, 4)
                 .clipped()
-            ForEach(Array(cells.enumerated()), id: \.offset) { col, value in
-                cellView(buffer, row: rowIndex, col: col, value: value)
+            ForEach(Array(visibleSlots(row: rowIndex, cellCount: cells.count).enumerated()),
+                    id: \.offset) { _, slot in
+                cellView(buffer, row: rowIndex, col: slot.col, value: cells[slot.col],
+                         width: mergedWidth(from: slot.col, cols: slot.cols))
                 Divider().opacity(0.3)
             }
         }
+        .frame(minHeight: rowMinimumHeight(rowIndex))
         .background(selectedRow == rowIndex ? appAccent.opacity(0.06) : Color.clear)
         .overlay(alignment: .bottom) { Divider().opacity(0.3) }
     }
 
+    // MARK: - 表格结构（v0.9.19 ⑦-1）
+
+    private var activeStructure: SpreadsheetStructureCore.Structure? {
+        sheetStructures[activeSheetIndex] ?? nil
+    }
+
+    /// 渲染槽位：合并区只在锚点画一次，被覆盖的格与它的分隔线一起跳过。
+    private func visibleSlots(row: Int, cellCount: Int) -> [(col: Int, cols: Int)] {
+        var out: [(Int, Int)] = []
+        var col = 0
+        while col < cellCount {
+            if isCoveredByMerge(row: row, col: col) {
+                col += 1
+                continue
+            }
+            let span = min(mergeSpan(row: row, col: col)?.cols ?? 1, cellCount - col)
+            out.append((col, max(1, span)))
+            col += max(1, span)
+        }
+        return out
+    }
+
+    private func mergeSpan(row: Int, col: Int) -> (cols: Int, rows: Int)? {
+        guard let structure = activeStructure else { return nil }
+        let physical = physicalRow(row)
+        let target = col + 1
+        guard let merge = structure.merges.first(where: {
+            $0.firstRow == physical && $0.firstCol == target
+                && ($0.lastCol > $0.firstCol || $0.lastRow > $0.firstRow)
+        }) else { return nil }
+        return (max(1, merge.lastCol - merge.firstCol + 1),
+                max(1, merge.lastRow - merge.firstRow + 1))
+    }
+
+    private func isCoveredByMerge(row: Int, col: Int) -> Bool {
+        guard let structure = activeStructure else { return false }
+        let physical = physicalRow(row)
+        let target = col + 1
+        return structure.merges.contains {
+            $0.contains(row: physical, col: target)
+                && !($0.firstRow == physical && $0.firstCol == target)
+        }
+    }
+
+    private func mergedWidth(from col: Int, cols: Int) -> CGFloat {
+        guard cols > 1 else { return columnWidth(col) }
+        return (0..<cols).reduce(0) { $0 + columnWidth(col + $1) } + CGFloat(cols - 1)
+    }
+
+    private func rowMinimumHeight(_ row: Int) -> CGFloat {
+        guard let height = activeStructure?.rowHeights[physicalRow(row)] else { return 0 }
+        return max(18, CGFloat(height) * 4 / 3)
+    }
+
+    private func hyperlink(row: Int, col: Int) -> SpreadsheetStructureCore.Hyperlink? {
+        guard let structure = activeStructure else { return nil }
+        let ref = SpreadsheetXLSXWriter.cellRef(row: physicalRow(row), col: col + 1)
+        return structure.hyperlinks.first { $0.ref.uppercased() == ref.uppercased() }
+    }
+
     @ViewBuilder
-    private func cellView(_ buffer: SpreadsheetBuffer, row: Int, col: Int, value: String) -> some View {
+    private func cellView(_ buffer: SpreadsheetBuffer, row: Int, col: Int, value: String,
+                          width: CGFloat? = nil) -> some View {
         let isEditing = editingCell == .init(row: row, col: col)
         let formula = formulaAt(row: row, col: col)
+        let link = hyperlink(row: row, col: col)
         let display = showFormulas
             ? (formula.map { "=" + $0.text } ?? value)
             : displayValue(row: row, col: col, raw: value)
@@ -776,6 +844,8 @@ struct SpreadsheetViewerView: View {
                         .font(.system(size: 11, design: .monospaced))
                         .lineLimit(1)
                         .textSelection(.enabled)
+                        .underline(link != nil)
+                        .foregroundStyle(link != nil ? AnyShapeStyle(appAccent) : AnyShapeStyle(.primary))
                     if formula != nil {
                         Text("fx")
                             .font(.system(size: 8, weight: .bold, design: .monospaced))
@@ -786,10 +856,15 @@ struct SpreadsheetViewerView: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
-        .frame(width: columnWidth(col), alignment: .leading)
+        .frame(width: width ?? columnWidth(col), alignment: .leading)
+        .help(link?.target ?? "")
         .background(isCellSelected(row: row, col: col) ? appAccent.opacity(0.18) : Color.clear)
         .contentShape(Rectangle())
         .onTapGesture(count: 2) {
+            if let link, !link.internalLink, let url = URL(string: link.target) {
+                NSWorkspace.shared.open(url)
+                return
+            }
             if let formula, formula.shared || formula.array {
                 flash(String(localized: "Shared/array formulas are read-only"))
                 return
@@ -996,15 +1071,21 @@ struct SpreadsheetViewerView: View {
     }
 
     private func loadColumnWidths() {
-        guard let data = AppPrefs.defaults.data(forKey: layoutDefaultsKey),
-              let all = try? JSONDecoder().decode([String: [Double]].self, from: data),
-              let widths = all[String(activeSheetIndex)] else {
-            columnWidths = [:]
+        if let data = AppPrefs.defaults.data(forKey: layoutDefaultsKey),
+           let all = try? JSONDecoder().decode([String: [Double]].self, from: data),
+           let widths = all[String(activeSheetIndex)] {
+            var mapped: [Int: CGFloat] = [:]
+            for (index, width) in widths.enumerated() where width > 0 {
+                mapped[index] = CGFloat(width)
+            }
+            columnWidths = mapped
             return
         }
+        // 文件里的列宽作初始值（v0.9.19 ⑦-1）；用户拖过表头则以偏好为准。
         var mapped: [Int: CGFloat] = [:]
-        for (index, width) in widths.enumerated() where width > 0 {
-            mapped[index] = CGFloat(width)
+        for column in (sheetStructures[activeSheetIndex] ?? nil)?.columns ?? [] {
+            guard let width = column.width else { continue }
+            mapped[column.index] = min(640, max(56, CGFloat(width) * 7 + 12))
         }
         columnWidths = mapped
     }

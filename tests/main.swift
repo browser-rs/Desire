@@ -25318,6 +25318,70 @@ func testFilterStackCore() {
 }
 testFilterStackCore()
 
+func testSpreadsheetStructureCore() {
+    let sheet = #"""
+    <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>title</t></is></c></row><row r="2"><c r="A2"><v>1</v></c></row></sheetData></worksheet>
+    """#
+    let base = SpreadsheetStructureCore.parse(sheetXML: sheet, relsXML: nil)
+    check("表格结构：初始为空", base.isEmpty)
+
+    let applied = SpreadsheetStructureCore.apply([
+        .setMerge(firstRow: 1, firstCol: 1, lastRow: 1, lastCol: 3),
+        .setColumnWidth(index: 2, width: 18),
+        .setRowHeight(row: 2, height: 28),
+        .setFreeze(rows: 1, columns: 1),
+        .addHyperlink(ref: "A2", target: "https://example.com", tooltip: "示例"),
+    ], sheetXML: sheet, relsXML: nil)
+    guard case .success(let result) = applied else {
+        check("表格结构：应用编辑", false)
+        return
+    }
+    check("表格结构：合并已写入",
+          result.sheetXML.contains(#"<mergeCells count="1"><mergeCell ref="A1:C1"/></mergeCells>"#))
+    check("表格结构：列宽已写入",
+          result.sheetXML.contains(#"<col min="2" max="2" width="18" customWidth="1"/>"#))
+    check("表格结构：冻结窗格",
+          result.sheetXML.contains(#"xSplit="1" ySplit="1""#)
+          && result.sheetXML.contains(#"state="frozen""#))
+    check("表格结构：行高已写入",
+          result.sheetXML.contains(#"<row r="2" ht="28" customHeight="1">"#))
+    check("表格结构：超链接与 rels",
+          result.sheetXML.contains(#"<hyperlink ref="A2" r:id="rId1""#)
+          && (result.relsXML ?? "").contains("https://example.com"))
+    let reparsed = SpreadsheetStructureCore.parse(sheetXML: result.sheetXML,
+                                                  relsXML: result.relsXML)
+    check("表格结构：往返一致", reparsed == result.structure)
+    check("表格结构：sheetData 原样保留",
+          result.sheetXML.contains(#"<c r="A1" t="inlineStr"><is><t>title</t></is></c>"#))
+
+    if case .failure(let error) = SpreadsheetStructureCore.apply(
+        [.setMerge(firstRow: 1, firstCol: 2, lastRow: 2, lastCol: 2)],
+        sheetXML: result.sheetXML, relsXML: result.relsXML) {
+        check("表格结构：重叠合并被拒绝", error.message.contains("overlaps"))
+    } else {
+        check("表格结构：重叠合并被拒绝", false)
+    }
+
+    if case .success(let cleared) = SpreadsheetStructureCore.apply([
+        .unmerge(row: 1, col: 2), .setFreeze(rows: 0, columns: 0),
+        .removeHyperlink(ref: "A2"), .setColumnWidth(index: 2, width: nil),
+        .setRowHeight(row: 2, height: nil),
+    ], sheetXML: result.sheetXML, relsXML: result.relsXML) {
+        check("表格结构：清空回到空结构",
+              cleared.structure.isEmpty
+              && !cleared.sheetXML.contains("<mergeCells")
+              && !cleared.sheetXML.contains("<pane ")
+              && !cleared.sheetXML.contains("<hyperlink "))
+        check("表格结构：rels 关系被移除",
+              (cleared.relsXML ?? "").contains("https://example.com") == false)
+    } else {
+        check("表格结构：清空回到空结构", false)
+        check("表格结构：rels 关系被移除", false)
+    }
+}
+testSpreadsheetStructureCore()
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 testEventBudgetCore()

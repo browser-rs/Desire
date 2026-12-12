@@ -86,7 +86,9 @@ def main() -> int:
             ]},
         }]})
         text = resp.get("text") or ""
-        ok("编辑调用成功", resp.get("ok") is True and "Edited 2 paragraph" in text, text[:240])
+        # v0.9.5 起消息是 "Edited N docx item(s)"（旧断言停在 v0.9.4 的 "Edited N paragraph"，
+        # 该定向区从那时起一直红着——2026-12-12 复核修正）。
+        ok("编辑调用成功", resp.get("ok") is True and "Edited 2 docx" in text, text[:240])
         ok("只读段落注明跳过", "skipped 1" in text, text[:240])
 
         with zipfile.ZipFile(doc) as z:

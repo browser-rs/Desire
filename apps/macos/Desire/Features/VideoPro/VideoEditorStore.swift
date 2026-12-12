@@ -830,6 +830,14 @@ final class VideoEditorStore: ObservableObject {
         commit(TimelineCore.setDucking(project, clipID: clipID, ducking: ducking))
     }
 
+    /// 音频处理链（v0.9.19 ⑤-1）：EQ/压缩/限制（只影响导出）。
+    func setAudioFX(_ fx: AudioFXSettings?, on clipID: UUID) {
+        guard let next = TimelineCore.updateClip(in: project, clipID: clipID, { clip in
+            clip.audioFX = fx?.normalized()
+        }) else { return }
+        commit(next)
+    }
+
     func setSpeedRamp(_ to: Double?, on clipID: UUID) {
         commit(TimelineCore.setSpeedRamp(project, clipID: clipID, to: to))
     }
@@ -1799,6 +1807,22 @@ final class VideoEditorStore: ObservableObject {
                                                         preferredTimescale: 600))
             }
         }
+        // 音频处理链（v0.9.19 ⑤-1）：带 FX 的片段先把源区间渲染成临时 CAF，
+        // 合成时按渲染产物插入（与源区间等价，只是过了 EQ/压缩/限制）。
+        var fxAudioURLs: [UUID: URL] = [:]
+        for projectTrack in project.tracks
+        where projectTrack.kind == .audio || projectTrack.kind == .video {
+            for clip in projectTrack.clips {
+                guard clip.audioFX?.isActive == true, !clip.still,
+                      let url = clip.sourceURL else { continue }
+                let consumed = clip.duration * clip.effectiveAverageSpeed
+                if let rendered = await AudioFXRenderService.renderedURL(
+                    source: url, start: clip.sourceStart, duration: consumed,
+                    settings: clip.audioFX!) {
+                    fxAudioURLs[clip.id] = rendered
+                }
+            }
+        }
         // 闪避的 sidechain 区间用**全工程所有有声片段**（音频轨 + 视频轨的伴音，静帧除外）。
         let allAudioClips = project.tracks
             .filter { $0.kind == .audio || $0.kind == .video }
@@ -1834,9 +1858,13 @@ final class VideoEditorStore: ObservableObject {
                 // "timeRange of a ramp must not overlap …"）。
                 for clip in projectTrack.clips.sorted(by: { $0.start < $1.start }) {
                     guard let url = clip.sourceURL else { continue }
-                    let asset = AVURLAsset(url: url)
+                    // FX 片段：从渲染产物插入（源起点归零，区间与变速语义不变）。
+                    let audioURL = fxAudioURLs[clip.id] ?? url
+                    var insertClip = clip
+                    if fxAudioURLs[clip.id] != nil { insertClip.sourceStart = 0 }
+                    let asset = AVURLAsset(url: audioURL)
                     if let source = try? await asset.loadTracks(withMediaType: .audio).first {
-                        insert(source, into: track, clip: clip)
+                        insert(source, into: track, clip: insertClip)
                     }
                     // 音量自动化：包络/淡变 × 归一化增益 × 闪避，统一出自
                     // TimelineCore.audioRamps——预览与导出听到同一条曲线。
@@ -1890,10 +1918,15 @@ final class VideoEditorStore: ObservableObject {
                     // **同一文件必须复用同一个 AVAsset 实例**：同一 URL 开两个实例、各取
                     // 一条轨插进同一个合成会报 -12780（最小宿主实证）——无代理时视频也
                     // 用的这个实例，有代理时视频走代理文件、音频走原片（不同 URL 不冲突）。
-                    let audioAsset = proxyMap[url.path] == nil ? asset : AVURLAsset(url: url)
+                    let audioURL = fxAudioURLs[clip.id] ?? url
+                    var audioClip = clip
+                    if fxAudioURLs[clip.id] != nil { audioClip.sourceStart = 0 }
+                    let audioAsset = audioURL == url
+                        ? (proxyMap[url.path] == nil ? asset : AVURLAsset(url: url))
+                        : AVURLAsset(url: audioURL)
                     if let audioSource = try? await audioAsset.loadTracks(withMediaType: .audio).first,
                        let mixTrack = newTrack(.audio) {
-                        insert(audioSource, into: mixTrack, clip: clip)
+                        insert(audioSource, into: mixTrack, clip: audioClip)
                         let mix = AVMutableAudioMixInputParameters(track: mixTrack)
                         let gain = await Self.audioGain(for: clip, url: url) * masterGain
                         let duckIntervals = allAudioClips

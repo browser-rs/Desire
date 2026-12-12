@@ -49,6 +49,8 @@ nonisolated enum TimelineCore {
         var colorGrade: ColorGrade?
         /// 绿幕抠像（v0.9.5 件 5-1）：nil = 不抠。参与自定义合成器判定。
         var chromaKey: ChromaKey?
+        /// 音频处理链（v0.9.19 ⑤-1）：nil = 不处理（旧工程缺键安全）。
+        var audioFX: AudioFXSettings? = nil
         /// 标题样式（v0.8.89）：文字片段专用；nil = 默认样式（旧工程不变）。
         var titleStyle: TitleStyle?
         /// 音频归一化目标（dBFS；nil = 不归一化）。构建混音时按源峰值算增益。

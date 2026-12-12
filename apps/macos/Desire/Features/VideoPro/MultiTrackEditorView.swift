@@ -35,6 +35,8 @@ struct MultiTrackEditorView: View {
     @State private var transitionDurationDraft: Double?
     /// 正在编辑 ducking 参数的片段（v0.9.10 ⑤-1）。
     @State private var duckingEditor: UUID?
+    /// 正在编辑音频处理链的片段（v0.9.19 ⑤-1）。
+    @State private var audioFXEditor: UUID?
     /// 工具侧栏折叠（全屏编辑器；折叠后编辑区铺满标签内容区）。
     @AppStorage("videoPro.sidebarCollapsed", store: AppPrefs.defaults)
     private var sidebarCollapsed = false
@@ -891,6 +893,28 @@ struct MultiTrackEditorView: View {
                     set: { if !$0 && duckingEditor == clip.id { duckingEditor = nil } }
                 ), arrowEdge: .bottom) {
                     DuckingEditor(store: store, clipID: clip.id)
+                }
+            }
+            // 音频处理链（v0.9.19 ⑤-1）：EQ/压缩/限制，导出时渲染
+            if clip.sourceURL != nil, track.kind == .audio || track.kind == .video {
+                Button {
+                    audioFXEditor = clip.id
+                } label: {
+                    Label(clip.audioFX?.isActive == true
+                          ? String(localized: "Audio Processing")
+                          : String(localized: "Audio FX"),
+                          systemImage: "slider.horizontal.3")
+                        .font(.system(size: 10))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+                .tint(clip.audioFX?.isActive == true ? appAccent : nil)
+                .help(String(localized: "EQ, compressor and limiter applied when exporting"))
+                .popover(isPresented: Binding(
+                    get: { audioFXEditor == clip.id },
+                    set: { if !$0 && audioFXEditor == clip.id { audioFXEditor = nil } }
+                ), arrowEdge: .bottom) {
+                    AudioFXEditor(store: store, clipID: clip.id)
                 }
             }
             // 转场（与后邻片段之间的交叉溶解）
@@ -3241,6 +3265,224 @@ private struct VideoThumbnailStrip: View {
 }
 
 /// Ducking 参数弹层（v0.9.10 ⑤-1）：拖动中只改本地草稿，松手一次 commit。
+/// 音频处理链检查器（v0.9.19 ⑤-1）：预设 / 旁路 / EQ 频段 / 压缩 / 限制。
+private struct AudioFXEditor: View {
+    @ObservedObject var store: VideoEditorStore
+    let clipID: UUID
+
+    private var clip: TimelineCore.Clip? {
+        TimelineCore.clip(store.project, withID: clipID)?.1
+    }
+
+    private var fx: AudioFXSettings? { clip?.audioFX }
+
+    var body: some View {
+        let current = fx
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 8) {
+                Text(verbatim: String(localized: "Preset"))
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Menu {
+                    ForEach(AudioFXSettings.Preset.allCases, id: \.self) { preset in
+                        Button(Self.title(preset)) {
+                            store.setAudioFX(.preset(preset), on: clipID)
+                        }
+                    }
+                    if current != nil {
+                        Divider()
+                        Button(String(localized: "Clear")) {
+                            store.setAudioFX(nil, on: clipID)
+                        }
+                    }
+                } label: {
+                    Text(verbatim: current.map { _ in String(localized: "Custom") }
+                         ?? String(localized: "None"))
+                        .font(.system(size: 10.5))
+                }
+                .menuStyle(.button)
+                .buttonStyle(.borderless)
+                .fixedSize()
+            }
+            Toggle(String(localized: "Enabled"), isOn: Binding(
+                get: { current != nil && current?.bypassed == false },
+                set: { on in
+                    guard var next = current else { return }
+                    next.bypassed = !on
+                    store.setAudioFX(next, on: clipID)
+                }))
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .disabled(current == nil)
+
+            if let current {
+                Divider()
+                if !current.eq.isEmpty {
+                    ForEach(Array(current.eq.enumerated()), id: \.offset) { index, band in
+                        HStack(spacing: 6) {
+                            Text(verbatim: Self.bandTitle(band.kind))
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 52, alignment: .leading)
+                            Text(verbatim: Self.frequency(band.frequency))
+                                .font(.system(size: 9.5, design: .monospaced))
+                                .frame(width: 56, alignment: .trailing)
+                            Button {
+                                adjustGain(at: index, by: -1)
+                            } label: { Image(systemName: "minus") }
+                                .buttonStyle(.borderless)
+                                .controlSize(.mini)
+                            Text(verbatim: String(format: "%+.0f dB", band.gainDB))
+                                .font(.system(size: 9.5, design: .monospaced))
+                                .frame(width: 48, alignment: .trailing)
+                            Button {
+                                adjustGain(at: index, by: 1)
+                            } label: { Image(systemName: "plus") }
+                                .buttonStyle(.borderless)
+                                .controlSize(.mini)
+                            Button {
+                                apply { $0.eq.remove(at: index) }
+                            } label: { Image(systemName: "xmark.circle") }
+                                .buttonStyle(.borderless)
+                                .controlSize(.mini)
+                                .help(String(localized: "Remove"))
+                        }
+                    }
+                }
+                Menu {
+                    Button(String(localized: "Low Shelf")) {
+                        apply { $0.eq.append(.init(kind: .lowShelf, frequency: 100, gainDB: -3)) }
+                    }
+                    ForEach([1_000.0, 2_500.0, 4_000.0], id: \.self) { hz in
+                        Button(String(format: String(localized: "Peak %@ Hz"), String(format: "%.0f", hz))) {
+                            apply { $0.eq.append(.init(kind: .peak, frequency: hz, gainDB: 2)) }
+                        }
+                    }
+                    Button(String(localized: "High Shelf")) {
+                        apply { $0.eq.append(.init(kind: .highShelf, frequency: 10_000, gainDB: 2)) }
+                    }
+                } label: {
+                    Label(String(localized: "Add Band"), systemImage: "plus.circle")
+                        .font(.system(size: 10))
+                }
+                .menuStyle(.button)
+                .buttonStyle(.borderless)
+                .fixedSize()
+                .disabled(current.eq.count >= AudioFXSettings.maxBands)
+
+                Toggle(String(localized: "Compressor"), isOn: Binding(
+                    get: { fx?.compressor != nil },
+                    set: { on in apply { $0.compressor = on ? .init() : nil } }))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                if let comp = current.compressor {
+                    AudioFXSlider(title: String(localized: "Threshold"),
+                                  value: comp.thresholdDB, range: -60...0,
+                                  suffix: String(format: "%.0f dB", comp.thresholdDB)) { value in
+                        apply { $0.compressor?.thresholdDB = value }
+                    }
+                    AudioFXSlider(title: String(localized: "Ratio"),
+                                  value: comp.ratio, range: 1...20,
+                                  suffix: String(format: "%.1f:1", comp.ratio)) { value in
+                        apply { $0.compressor?.ratio = value }
+                    }
+                }
+
+                Toggle(String(localized: "Limiter"), isOn: Binding(
+                    get: { fx?.limiterCeilingDB != nil },
+                    set: { on in apply { $0.limiterCeilingDB = on ? -1 : nil } }))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                if let ceiling = current.limiterCeilingDB {
+                    AudioFXSlider(title: String(localized: "Ceiling"),
+                                  value: ceiling, range: -24...0,
+                                  suffix: String(format: "%.0f dBFS", ceiling)) { value in
+                        apply { $0.limiterCeilingDB = value }
+                    }
+                }
+            } else {
+                Text(String(localized: "Choose a preset or add a band to process this clip's audio on export."))
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(12)
+        .frame(width: 320)
+    }
+
+    private func apply(_ transform: (inout AudioFXSettings) -> Void) {
+        guard var next = fx else { return }
+        transform(&next)
+        store.setAudioFX(next, on: clipID)
+    }
+
+    private func adjustGain(at index: Int, by delta: Double) {
+        apply { settings in
+            guard settings.eq.indices.contains(index) else { return }
+            settings.eq[index].gainDB = min(max(settings.eq[index].gainDB + delta, -24), 24)
+        }
+    }
+
+    private static func title(_ preset: AudioFXSettings.Preset) -> String {
+        switch preset {
+        case .vocal: return String(localized: "Vocal")
+        case .podcast: return String(localized: "Podcast")
+        case .music: return String(localized: "Music")
+        }
+    }
+
+    private static func bandTitle(_ kind: AudioFXSettings.EQBand.Kind) -> String {
+        switch kind {
+        case .lowShelf: return String(localized: "Low Shelf")
+        case .peak: return String(localized: "Peak")
+        case .highShelf: return String(localized: "High Shelf")
+        }
+    }
+
+    private static func frequency(_ hz: Double) -> String {
+        hz >= 1_000 ? String(format: "%.1f kHz", hz / 1_000) : String(format: "%.0f Hz", hz)
+    }
+}
+
+/// 一行“标题 + 滑杆 + 读数”，松手才提交（避免拖动时写满撤销栈）。
+private struct AudioFXSlider: View {
+    let title: String
+    let initial: Double
+    let range: ClosedRange<Double>
+    let suffix: String
+    let onCommit: (Double) -> Void
+    @State private var value: Double
+
+    init(title: String, value: Double, range: ClosedRange<Double>,
+         suffix: String, onCommit: @escaping (Double) -> Void) {
+        self.title = title
+        self.initial = value
+        self.range = range
+        self.suffix = suffix
+        self.onCommit = onCommit
+        _value = State(initialValue: value)
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(verbatim: title)
+                .font(.system(size: 10.5))
+                .foregroundStyle(.secondary)
+                .frame(width: 64, alignment: .leading)
+            Slider(value: $value, in: range,
+                   onEditingChanged: { editing in if !editing { onCommit(value) } })
+                .controlSize(.mini)
+            Text(verbatim: suffix)
+                .font(.system(size: 9.5, design: .monospaced))
+                .foregroundStyle(.tertiary)
+                .frame(width: 58, alignment: .trailing)
+        }
+        .onChange(of: initial) { _, new in value = new }
+    }
+}
+
 private struct DuckingEditor: View {
     @ObservedObject var store: VideoEditorStore
     let clipID: UUID

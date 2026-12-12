@@ -1889,6 +1889,17 @@
           ]
         }
       ]
+    },
+    "video-audio-fx": {
+      "what": "VideoPro 音频处理链（EQ 降电平、限制器天花板、清除后回原电平）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-audio-fx-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

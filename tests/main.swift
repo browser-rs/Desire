@@ -18,6 +18,15 @@ func check(_ name: String, _ condition: Bool) {
     }
 }
 
+/// 带诊断细节的检查：失败时把细节打出来（成功不占输出）。
+func check(_ name: String, _ condition: Bool, _ detail: @autoclosure () -> String) {
+    count += 1
+    if !condition {
+        failures.append(name)
+        print("✗ \(name) — \(detail())")
+    }
+}
+
 func eq<T: Equatable>(_ name: String, _ got: T, _ want: T) {
     count += 1
     if got != want {
@@ -25138,6 +25147,115 @@ func testEventTriggerCore() {
                                       now: now, minInterval: 60))
 }
 testEventTriggerCore()
+
+func testAudioDSPCore() {
+    func sine(_ frequency: Double, amplitude: Double, seconds: Double,
+              sampleRate: Double) -> [Float] {
+        let frames = Int(seconds * sampleRate)
+        var out: [Float] = []
+        out.reserveCapacity(frames * 2)
+        for index in 0..<frames {
+            let value = Float(amplitude * sin(2 * Double.pi * frequency
+                * Double(index) / sampleRate))
+            out.append(value)
+            out.append(value)
+        }
+        return out
+    }
+    func rmsDB(_ samples: [Float]) -> Double {
+        guard !samples.isEmpty else { return -120 }
+        var sum = 0.0
+        for sample in samples { sum += Double(sample) * Double(sample) }
+        return 10 * log10(max(sum / Double(samples.count), 1e-12))
+    }
+    let rate = 48_000.0
+    let tone = sine(1000, amplitude: 0.5, seconds: 0.5, sampleRate: rate)
+    eq("音频链：无设置原样返回",
+       AudioDSPCore.process(samples: tone, channels: 2, sampleRate: rate,
+                            settings: AudioFXSettings()), tone)
+
+    var cut = AudioFXSettings()
+    cut.eq = [AudioFXSettings.EQBand(kind: .peak, frequency: 1000, gainDB: -12)]
+    let eqOut = AudioDSPCore.process(samples: tone, channels: 2, sampleRate: rate, settings: cut)
+    let eqDelta = rmsDB(eqOut) - rmsDB(tone)
+    check("音频链：1kHz 峰值 -12dB", abs(eqDelta + 12) < 1.5, "\(eqDelta) dB")
+
+    var shelf = AudioFXSettings()
+    shelf.eq = [AudioFXSettings.EQBand(kind: .lowShelf, frequency: 120, gainDB: 6)]
+    let low = sine(80, amplitude: 0.3, seconds: 0.5, sampleRate: rate)
+    let shelfOut = AudioDSPCore.process(samples: low, channels: 2, sampleRate: rate,
+                                        settings: shelf)
+    let shelfDelta = rmsDB(shelfOut) - rmsDB(low)
+    check("音频链：低架 +6dB", abs(shelfDelta - 6) < 2, "\(shelfDelta) dB")
+
+    var comp = AudioFXSettings()
+    comp.compressor = AudioFXSettings.Compressor(thresholdDB: -20, ratio: 6,
+                                                 attackMs: 1, releaseMs: 50,
+                                                 kneeDB: 1, makeupDB: 0)
+    let loud = sine(1000, amplitude: 0.9, seconds: 0.5, sampleRate: rate)
+    let compOut = AudioDSPCore.process(samples: loud, channels: 2, sampleRate: rate,
+                                       settings: comp)
+    // 取稳态（跳过前 0.1s 的包络建立期）：压缩器收敛后峰值应显著低于输入。
+    let steady = Array(compOut.dropFirst(Int(0.1 * rate) * 2))
+    let compPeak = steady.map { abs($0) }.max() ?? 0
+    check("音频链：压缩器压低峰值", compPeak < 0.3, "\(compPeak)")
+
+    var limiter = AudioFXSettings()
+    limiter.limiterCeilingDB = -6
+    let limited = AudioDSPCore.process(samples: loud, channels: 2, sampleRate: rate,
+                                       settings: limiter)
+    let limitedPeak = limited.map { abs($0) }.max() ?? 0
+    check("音频链：限制器天花板 -6dBFS",
+          limitedPeak <= pow(10, -6.0 / 20) + 0.001, "\(limitedPeak)")
+
+    // 钳制 / 预设 / 旁路 / 缺键解码（v0.9.19 ⑤-1）。
+    var wild = AudioFXSettings()
+    wild.eq = (0..<12).map { _ in
+        AudioFXSettings.EQBand(kind: .peak, frequency: 99_999, gainDB: 80, q: 0)
+    }
+    wild.compressor = AudioFXSettings.Compressor(thresholdDB: -200, ratio: 99,
+                                                 attackMs: 0, releaseMs: 0,
+                                                 kneeDB: 99, makeupDB: 99)
+    wild.limiterCeilingDB = -99
+    let clamped = wild.normalized()
+    check("音频链：频段数钳到上限", clamped.eq.count == AudioFXSettings.maxBands)
+    check("音频链：频率/增益/Q 钳制",
+          clamped.eq.allSatisfy { $0.frequency == 20_000 && $0.gainDB == 24 && $0.q == 0.1 })
+    check("音频链：压缩器参数钳制",
+          clamped.compressor?.ratio == 20 && clamped.compressor?.releaseMs == 1
+          && clamped.compressor?.makeupDB == 24)
+    check("音频链：天花板钳制", clamped.limiterCeilingDB == -60)
+
+    let vocal = AudioFXSettings.preset(.vocal)
+    check("音频链：人声预设展开",
+          vocal.eq.count == 3 && vocal.compressor != nil && vocal.limiterCeilingDB == -1)
+    check("音频链：播客/音乐预设",
+          AudioFXSettings.preset(.podcast).eq.count == 3
+          && AudioFXSettings.preset(.music).eq.count == 2)
+
+    var muted = vocal
+    muted.bypassed = true
+    check("音频链：旁路不生效", !muted.isActive)
+    check("音频链：旁路原样返回",
+          AudioDSPCore.process(samples: tone, channels: 2, sampleRate: rate,
+                               settings: muted) == tone)
+
+    if let partial = try? JSONDecoder().decode(
+        AudioFXSettings.self,
+        from: Data(#"{"compressor":{"ratio":4}}"#.utf8)) {
+        check("音频链：缺键解码用默认",
+              partial.eq.isEmpty && partial.compressor?.ratio == 4
+              && partial.compressor?.thresholdDB == -24 && !partial.bypassed)
+    } else {
+        check("音频链：缺键解码用默认", false)
+    }
+    if let empty = try? JSONDecoder().decode(AudioFXSettings.self, from: Data("{}".utf8)) {
+        check("音频链：空对象解码", !empty.isActive && empty.eq.isEmpty)
+    } else {
+        check("音频链：空对象解码", false)
+    }
+}
+testAudioDSPCore()
 
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。

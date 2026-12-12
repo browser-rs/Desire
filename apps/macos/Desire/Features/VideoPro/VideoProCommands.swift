@@ -278,6 +278,8 @@ enum VideoProCommands {
                 return try await scopesOp(body, store: store)
             case "titlestyle":
                 return try titleStyleOp(body, store: store)
+            case "audiofx":
+                return try audioFX(body, store: store)
             case "audionorm":
                 return try await audioNormOp(body, store: store)
             case "duck":
@@ -571,6 +573,12 @@ enum VideoProCommands {
                  "normalizeDBFS": clip.normalizeDBFS ?? NSNull(),
                  "loudnessTarget": clip.loudnessTarget ?? NSNull(),
                  "ducking": duckingDict(clip.ducking),
+                 // 音频处理链（v0.9.19 ⑤-1）：摘要给命令面/E2E 断言。
+                 "audioFX": clip.audioFX.map { fx -> [String: Any] in
+                     ["eqBands": fx.eq.count,
+                      "compressor": fx.compressor != nil,
+                      "limiterCeilingDB": fx.limiterCeilingDB ?? NSNull()]
+                 } ?? NSNull(),
                  "speedRampTo": clip.speedRampTo ?? NSNull(),
                  "fit": (clip.fit ?? .fit).rawValue,
                  "flipH": clip.isFlippedH, "flipV": clip.isFlippedV,
@@ -2211,6 +2219,49 @@ enum VideoProCommands {
         default:
             throw VideoProError(message: "track op must be add|mute|move|remove")
         }
+    }
+
+    /// 音频处理链（v0.9.19 ⑤-1）：get 列已设置的片段；set/clear 改单个片段。
+    private static func audioFX(_ body: [String: Any],
+                                store: VideoEditorStore) throws -> [String: Any] {
+        let op = (body["op"] as? String ?? "get").lowercased()
+        if op == "get" {
+            let rows: [[String: Any]] = store.project.tracks.flatMap { track in
+                track.clips.compactMap { clip -> [String: Any]? in
+                    guard let fx = clip.audioFX else { return nil }
+                    return ["id": clip.id.uuidString, "label": clip.label,
+                            "eqBands": fx.eq.count,
+                            "compressor": fx.compressor != nil,
+                            "limiterCeilingDB": fx.limiterCeilingDB ?? NSNull()]
+                }
+            }
+            return ["ok": true, "clips": rows]
+        }
+        guard let id = Self.uuid(body["id"]) else { return ["error": "audiofx needs id"] }
+        let fx: AudioFXSettings?
+        if op == "clear" {
+            fx = nil
+        } else if op == "preset" {
+            let name = (body["preset"] as? String ?? body["name"] as? String ?? "").lowercased()
+            guard let preset = AudioFXSettings.Preset(rawValue: name) else {
+                return ["error": "audiofx preset needs preset (vocal|podcast|music)"]
+            }
+            fx = AudioFXSettings.preset(preset)
+        } else {
+            guard let raw = body["settings"] as? [String: Any],
+                  let data = try? JSONSerialization.data(withJSONObject: raw),
+                  let decoded = try? JSONDecoder().decode(AudioFXSettings.self, from: data) else {
+                return ["error": "audiofx set needs settings (eq/compressor/limiterCeilingDB)"]
+            }
+            fx = decoded.normalized()
+        }
+        guard let next = TimelineCore.updateClip(in: store.project, clipID: id, { clip in
+            clip.audioFX = fx
+        }) else {
+            return ["error": "clip not found"]
+        }
+        store.commit(next)
+        return ["ok": true, "active": fx?.isActive ?? false]
     }
 
     private static func export(_ body: [String: Any], store: VideoEditorStore) async throws -> [String: Any] {

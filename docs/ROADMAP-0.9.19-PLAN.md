@@ -4,9 +4,10 @@
 > 弹窗拦截不做、事件触发器只做文件夹 + `desire://`；线上站点部署由用户执行）。
 > 基线：v0.9.18 tag `v0.9.18` → `1f451990`（构建 **659**，云端 run `48853104901`）；
 > 发版后文档提交 `cccb07aa`。开发分支 `feat/v0.9.19`；**进度：①-1 已落地
-> （`9e74631e`）；批 C 的 F1–F10 已落地（`cf44776d` F1、`8c500f8b` F2、
-> `cd6b44dc` F3、`365d597b` F4、`5d04ace4` F8、`57229ea9` F9、`0362b523` F10）**，
-> 其余按批 A→H 推进。
+> （`9e74631e`）；**批 C 全部落地**：F1 `cf44776d`、F2 `8c500f8b`、F3 `cd6b44dc`、
+> F4 `365d597b`、F8 `5d04ace4`、F9 `57229ea9`、F10 `0362b523`、F11/F12 `c890dd3e`、
+> F13/F14 `5f1bcbe1`、F15 `65300315`、F16 `6adb4e53`、F17 `027563e0`；
+> 其余按批 D→H 推进。**
 > **主题**：① 挂起标签恢复根因修复（上版遗留的“切标签提示渲染进程崩溃”）+ HTTP 认证 +
 > 按站点广告豁免；② 文件附件进对话 + 会话级模型钉选 + 语义摘要不依赖备用档；③ 页面撤销
 > v3（所有写页面的工具都可撤、有用户入口）；④ 事件触发器 v1（文件夹 / URL）；
@@ -1008,13 +1009,13 @@ dpp-consistency dpp-adapter v0911`；`tools/dpp-validate.py` 对内置适配包�
 | F8 | **表格行号按位置算**：读器不读 `<row r>`，写回用“位置 + 1”当物理行号，行不存在就新建一行——省略了空行的表会把值写到错误的行，原行不变。修：`Sheet.rowNumbers`（物理行号；`r` 缺失时退回顺序号）贯通查看器/写回/图表取值；`applyCellChanges` 遇到没有 `r` 的 `<row>`/`<c>` 拒绝保存而不是悄悄丢掉 | `SpreadsheetReader.swift:354-356,440-443`；`SpreadsheetXLSXWriter.swift:224,326-331,346-352,374-375`；`SpreadsheetViewerView.swift:728,792` | **已落地**（harness 8 项：物理行号解析、写回落物理行、不新增行、缺 `r` 拒绝补丁/退回顺序号；查看器行标签/公式/定位与 agent 编辑同样走映射。端到端并入 ⑦-1 的 `xlsx-structure`） |
 | F9 | **5,000 行静默截断**：`parseSheet` 默认上限 5,000，`readXLSX(maxRows:)` 再大也被挡住；分页注释写着“可逐页遍历全量”，xlsx→csv 丢行没有提示。修：上限随 `maxRows` 传入；`truncatedRows` 真正赋值并在工具结果/转换结果里说明 | `SpreadsheetReader.swift:16,66,275-276`；`DOMTools.swift:4859-4860,4878-4880`；`DocumentConvert.swift:293` | **已落地**（`rowCap` 随 `maxRows` 传入；`truncatedRows` 真正赋值，转换结果与工具输出都如实说明；harness 4 项） |
 | F10 | **幻灯片两套编号**：查看器按放映顺序，编辑器/桥/Rust 按文件名——在 PowerPoint 里调过顺序的 deck，编辑器改的不是查看器显示的那一页。修：统一的 `SlideRef`（放映顺序 ⇄ 部件路径），文字编辑/图片替换/Rust 读取都按放映顺序解析 | `PresentationReader.swift:42-47`；`PptxTextPatcher.swift:45,122,208-215`；`PresentationImageReplacer.swift:66-68`；`crates/ext/extract/src/lib.rs:1119-1127` | `pptx-slide-order`（~6）：调过顺序的夹具 deck → 编辑第 2 页文字 → 查看器第 2 页变化 |
-| F11 | **段落编辑的附带损伤**：含制表符/换行/脚注引用/超链接的段落被判为可编辑，替换后整段文字并进第一个 run，这些内容被挤到段尾、链接文字被清空。修：这四类段落标为只读并给出原因（run 级编辑排以后） | `DocxParagraphCore.swift:37-40,65-84` | `docx-edit` 扩展（~4）：四类夹具段落 → `editable=false`、文件不变 |
-| F12 | **段落编号两套起点**：段落编辑器显示 1 起的 `#N`，批注面板与桥用 0 起——照着 `#5` 填 5 会批到第 6 段。修：界面统一 1 起（桥保持 0 起以兼容，界面换算）。顺手两处：批注锚点插到 `w:pPr` 之后（现在插在段首、先于 `w:pPr`，不合 schema）；comments 关系判断改精确匹配（`relationships/comments` 也会匹配到 `commentsExtended`） | `DocxParagraphCore.swift:41`；`DocxParagraphEditorView.swift:107`；`DocxRevisionPanel.swift:179,214-217`；`DocxCommentCore.swift:74-82`；`DocxTextPatcher.swift:401` | `docx-edit` 扩展（~4）+ 用 Pages/文本编辑打开核对锚点 |
-| F13 | **可搜索副本取错文件**：用全局登记的最后打开的 PDF，不是当前视图的。修：模型自带 `fileURL`，导出用当前模型的 | `PDFViewerView.swift:146,797` | `pdf-searchable`（~3）：两个 PDF 标签 → 从第一个导出 → 内容是第一个的 |
-| F14 | **批注列表里混着表单控件**，右键“删除批注”即删字段。修：`allAnnotations()` 排除 `Widget` | `PDFWorkbenchModel.swift:523-531`；`PDFViewerView.swift:829,856-858` | `pdf-annotations`（~2）：带表单的夹具 → 列表不含字段 |
-| F15 | **PDF OCR 不设识别语言**：两条 PDF OCR 路径没设 `recognitionLanguages`（图片 OCR 设了中英）**[待实测：默认语言下的中文识别率]**。修：与 `ImageOCR` 同一份语言策略 | `SearchablePDFWriter.swift:121-132`；`PDFTextExtractor.swift:66-68`；`ImageOCR.swift:29` | `pdf-searchable`（~3）：中文扫描夹具 → 可搜索副本取回 ≥ N 个汉字 |
-| F16 | **「导出 PDF」是一张长页**：`WKPDFConfiguration.rect` 直接取全文高度（单个 rect = 单页），查看器里的宽度还跟着窗口走 **[待实测：先复现页数]**。修：A4 分页导出，输出新文件 | `DocumentConvert.swift:256-263`；`DocumentViewerView.swift:241-246` | `pdf-export-pages`（~4）：10 页 docx → PDF 页数 > 1、每页 A4 |
-| F17 | **小硬化**：① 表格打印先把单元格转义（现在原样拼进 HTML）；② Markdown 预览丢弃 `javascript:`/`data:` 链接；③ Markdown 返回前拦未保存修改；④ PPTX 替换图片时该 media 被多页共用则新增 media、只改本页 rel；⑤ xlsx 插入图表时 `<drawing>` 排到 `tableParts`/`extLst` 之前 **[待实测：Excel 是否报修复]** | `SpreadsheetViewerView.swift:510-517`；`MarkdownHTMLCore.swift:169-172`；`MarkdownDocumentView.swift:41,159`；`PPTXImageReplaceCore.swift:39-44`；`SpreadsheetChartWriter.swift:145-148` | harness（~8）+ `pptx-images` |
+| F11 | **段落编辑的附带损伤**：含制表符/换行/脚注引用/超链接的段落被判为可编辑，替换后整段文字并进第一个 run，这些内容被挤到段尾、链接文字被清空。修：这四类段落标为只读并给出原因（run 级编辑排以后） | `DocxParagraphCore.swift:37-40,65-84` | **已落地**（制表符/换行/脚注/超链接/内嵌图片五类只读；harness 8 项；`docx-edit` 23/23 含"两段被跳过、原文不变"） |
+| F12 | **段落编号两套起点**：段落编辑器显示 1 起的 `#N`，批注面板与桥用 0 起——照着 `#5` 填 5 会批到第 6 段。修：界面统一 1 起（桥保持 0 起以兼容，界面换算）。顺手两处：批注锚点插到 `w:pPr` 之后（现在插在段首、先于 `w:pPr`，不合 schema）；comments 关系判断改精确匹配（`relationships/comments` 也会匹配到 `commentsExtended`） | `DocxParagraphCore.swift:41`；`DocxParagraphEditorView.swift:107`；`DocxRevisionPanel.swift:179,214-217`；`DocxCommentCore.swift:74-82`；`DocxTextPatcher.swift:401` | **已落地**（界面 1 起、桥保持 0 起；锚点在 `</w:pPr>` 之后；comments 关系精确匹配；缺失 `word/_rels/` 时补目录。harness 5 + `docx-edit` 23/23 + `docx-comment` 20/20） |
+| F13 | **可搜索副本取错文件**：用全局登记的最后打开的 PDF，不是当前视图的。修：模型自带 `fileURL`，导出用当前模型的 | `PDFViewerView.swift:146,797` | **已落地**（模型自带 `fileURL`；`/pdf/annotations` 暴露 `modelFile` 供诊断。UI 单入口，由 `pdf-form-create` 的 `modelFile` 断言与发版冒烟覆盖） |
+| F14 | **批注列表里混着表单控件**，右键“删除批注”即删字段。修：`allAnnotations()` 排除 `Widget` | `PDFWorkbenchModel.swift:523-531`；`PDFViewerView.swift:829,856-858` | **已落地**（`pdf-form-create` 15/15：带两个表单控件的 PDF → 批注列表 count=0、表单区仍列出字段） |
+| F15 | **PDF OCR 不设识别语言**：两条 PDF OCR 路径没设 `recognitionLanguages`（图片 OCR 设了中英）**[待实测：默认语言下的中文识别率]**。修：与 `ImageOCR` 同一份语言策略 | `SearchablePDFWriter.swift:121-132`；`PDFTextExtractor.swift:66-68`；`ImageOCR.swift:29` | **已落地**（`PDFOCRCore.recognitionLanguages` 统一三语；`pdf-ocr` 10/10，夹具加中文行后"中文识别标记"可提取） |
+| F16 | **「导出 PDF」是一张长页**：`WKPDFConfiguration.rect` 直接取全文高度（单个 rect = 单页），查看器里的宽度还跟着窗口走 **[待实测：先复现页数]**。修：A4 分页导出，输出新文件 | `DocumentConvert.swift:256-263`；`DocumentViewerView.swift:241-246` | **已落地**（按 A4 逐页切片；打印通道在离屏 WKWebView 上会挂住，已弃。`pdf-export-pages` 5/5：220 节 Markdown → 多页、每页 A4、无超高长页） |
+| F17 | **小硬化**：① 表格打印先把单元格转义（现在原样拼进 HTML）；② Markdown 预览丢弃 `javascript:`/`data:` 链接；③ Markdown 返回前拦未保存修改；④ PPTX 替换图片时该 media 被多页共用则新增 media、只改本页 rel；⑤ xlsx 插入图表时 `<drawing>` 排到 `tableParts`/`extLst` 之前 **[待实测：Excel 是否报修复]** | `SpreadsheetViewerView.swift:510-517`；`MarkdownHTMLCore.swift:169-172`；`MarkdownDocumentView.swift:41,159`；`PPTXImageReplaceCore.swift:39-44`；`SpreadsheetChartWriter.swift:145-148` | **已落地**（打印转义；`javascript:/data:/vbscript:` 链接替换为 `#`；返回未保存拦截；共用 media 新增而非覆盖；`<drawing>` 排在 `tableParts/extLst` 前。harness 5、`xlsx-chart-write` 13/13、`pptx-image*` 37/37） |
 
 ### ⑨ 可发现性
 

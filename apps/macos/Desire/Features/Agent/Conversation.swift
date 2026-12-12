@@ -43,6 +43,8 @@ struct Conversation: Identifiable, Codable {
     var modelProfileID: UUID? = nil
     /// 计划模式（v0.9.20 ②-1）：true = 动手前先出计划等用户批准；nil = 旧文件（关）。
     var planMode: Bool? = nil
+    /// 会话工作目录（v0.9.20 ②-2）：runCommand 的默认目录；nil = 跟随 Agent 工作区。
+    var workingDirectory: String? = nil
 }
 
 

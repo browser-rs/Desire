@@ -1251,7 +1251,8 @@ extension BrowserToolProvider {
             let timeout = args["timeoutSec"] as? Double ?? 120
             let result = await SystemCommandStore.shared.run(
                 tool: tool, args: commandArgs, timeout: timeout,
-                workDirectory: AgentWorkspace.shared.directory
+                // v0.9.20 ②-2：会话工作目录优先，否则沿用 Agent 工作区。
+                workDirectory: ownerSession?.effectiveWorkingDirectory ?? AgentWorkspace.shared.directory
             )
             // 非零退出 / 超时是最常见的一类工具失败，必须进统一约定：
             // 否则机械核验与模型都看不出这条命令没成功（grep 无匹配的 exit 1 也算）。

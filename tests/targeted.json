@@ -1837,6 +1837,18 @@
         }
       ]
     },
+    "session-cwd": {
+      "what": "会话工作目录（v0.9.20 ②-2）：/cwd 与桥设置、runCommand 默认 cwd、无效路径拒绝、落盘、清除回工作区",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/session-cwd-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
+    },
     "tab-close-pinned": {
       "what": "关闭其他/左侧/右侧保留固定标签",
       "checks": [

@@ -1355,6 +1355,9 @@ class AgentSessionStore: ObservableObject {
             } else {
                 appendLocalAssistant(String(localized: "No persona matches \(parsed.argument)."))
             }
+        case "cwd":
+            // 会话工作目录（v0.9.20 ②-2）
+            _ = setSessionWorkingDirectory(parsed.argument)
         case "plan":
             // /plan on|off|once = 计划模式（v0.9.20 ②-1）；不带这些参数时仍是
             // 原语义：显示 updatePlan 的清单。
@@ -2199,6 +2202,8 @@ class AgentSessionStore: ObservableObject {
         conversationModelProfileID = conv.modelProfileID
         conversationPlanMode = conv.planMode ?? false
         planMode = conversationPlanMode
+        conversationWorkingDirectory = conv.workingDirectory
+        sessionWorkingDirectory = conv.workingDirectory.flatMap { URL(fileURLWithPath: $0) }
         activeDirective = conv.directive
         inputHistory = conv.inputHistory ?? []   // 每个对话记自己的输入历史
         AgentPlanStore.shared.restore(conversationID: conv.id.uuidString, conv.planSteps)
@@ -2361,7 +2366,7 @@ class AgentSessionStore: ObservableObject {
             conversationProfileID = profileID
             conversationProfileResolved = true
         }
-        let conv = Conversation(id: id, title: title, createdAt: createdAt, updatedAt: Date(), messages: persistedMessages, inputHistory: inputHistory, planSteps: planSteps.isEmpty ? nil : planSteps, turnActive: turnCheckpointActive, budgetStopLevel: budgetStopLevel, pendingApproval: activeApprovalSnapshot, queuedMessages: queuedMessages.isEmpty ? nil : queuedMessages.map(\.text), profileID: conversationProfileID, contextPackIDs: attachedPackIDs.isEmpty ? nil : attachedPackIDs, modelProfileID: conversationModelProfileID, planMode: conversationPlanMode)
+        let conv = Conversation(id: id, title: title, createdAt: createdAt, updatedAt: Date(), messages: persistedMessages, inputHistory: inputHistory, planSteps: planSteps.isEmpty ? nil : planSteps, turnActive: turnCheckpointActive, budgetStopLevel: budgetStopLevel, pendingApproval: activeApprovalSnapshot, queuedMessages: queuedMessages.isEmpty ? nil : queuedMessages.map(\.text), profileID: conversationProfileID, contextPackIDs: attachedPackIDs.isEmpty ? nil : attachedPackIDs, modelProfileID: conversationModelProfileID, planMode: conversationPlanMode, workingDirectory: conversationWorkingDirectory)
         conversationStore.save(conv)
     }
 
@@ -2649,6 +2654,7 @@ class AgentSessionStore: ObservableObject {
             agentPersona: effectiveAgentPersona,
             modeHint: effectiveMode.promptHint,
             planMode: planMode && !approvedPlanExecution,
+            workingDirectory: sessionWorkingDirectory?.path,
             outputRules: preference.outputRules,
             answerLength: preference.answerLength,
             sessionDirective: activeDirective,
@@ -2768,6 +2774,70 @@ class AgentSessionStore: ObservableObject {
             }
         }
     }
+    // MARK: - 会话工作目录（v0.9.20 ②-2）
+
+    /// 会话级工作目录（nil = 跟随 Agent 工作区）。工作区的默认值仍在
+    /// `AgentWorkspace`；这里只覆盖 runCommand 的 cwd 与提示词环境行。
+    @Published private(set) var sessionWorkingDirectory: URL?
+    private var conversationWorkingDirectory: String?
+
+    /// runCommand / 提示词用的有效目录。
+    var effectiveWorkingDirectory: URL { sessionWorkingDirectory ?? AgentWorkspace.shared.directory }
+
+    enum WorkingDirectoryError: Error, Equatable {
+        case notADirectory(String)
+        var message: String {
+            switch self {
+            case .notADirectory(let path): return "not a directory: \(path)"
+            }
+        }
+    }
+
+    /// 设/清工作目录的纯核心（slash 与桥共用）：成功返回新路径（nil = 已清除），
+    /// 失败返回错误。不往对话里写东西——播报由调用方决定。
+    func changeWorkingDirectory(_ raw: String) -> Result<String?, WorkingDirectoryError> {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty || ["off", "clear", "default"].contains(trimmed.lowercased()) {
+            sessionWorkingDirectory = nil
+            conversationWorkingDirectory = nil
+            saveCurrentConversation()
+            return .success(nil)
+        }
+        let expanded = (trimmed as NSString).expandingTildeInPath
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: expanded, isDirectory: &isDirectory),
+              isDirectory.boolValue else {
+            return .failure(.notADirectory(trimmed))
+        }
+        let url = URL(fileURLWithPath: expanded, isDirectory: true).standardizedFileURL
+        sessionWorkingDirectory = url
+        conversationWorkingDirectory = url.path
+        saveCurrentConversation()
+        return .success(url.path)
+    }
+
+    /// `/cwd <path>`：空 = 显示；off/clear/default = 清除；其余必须是存在的目录。
+    @discardableResult
+    func setSessionWorkingDirectory(_ raw: String) -> Bool {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            appendLocalAssistant(String(localized: "Working directory: \(effectiveWorkingDirectory.path)\nUse /cwd <path> to change it, /cwd off to clear."))
+            return true
+        }
+        switch changeWorkingDirectory(trimmed) {
+        case .success(let path):
+            if let path {
+                appendLocalAssistant(String(localized: "Working directory: \(path)"))
+            } else {
+                appendLocalAssistant(String(localized: "Working directory cleared — commands run in the Agent workspace again."))
+            }
+            return true
+        case .failure(let error):
+            appendLocalAssistant(String(localized: "Working directory not changed — \(error.message)."))
+            return false
+        }
+    }
+
     // MARK: - 计划模式（v0.9.20 ②-1）
 
     struct PendingPlan: Equatable {

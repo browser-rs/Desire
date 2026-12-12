@@ -868,6 +868,8 @@ final class AutomationServer {
         ep("GET", "/agent/plan", "Plan mode state (on/once/blocked) and the pending plan card content", example: "…/agent/plan")
         ep("POST", "/agent/plan/mode", "Turn plan mode on/off/once (same as /plan on|off|once)", params: ["mode:string"], example: #"-d '{"mode":"on"}'"#)
         ep("POST", "/agent/plan/resolve", "Resolve the pending plan: approve | edit | reject (edit takes steps[])", params: ["decision:string", "steps?:array"], example: #"-d '{"decision":"approve"}'"#)
+        ep("GET", "/agent/cwd", "This conversation's working directory (runCommand cwd); null = Agent workspace", example: "…/agent/cwd")
+        ep("POST", "/agent/cwd", "Set or clear the conversation working directory (the path must exist)", params: ["path:string|null (omit to clear)"], example: #"-d '{"path":"/Users/me/project"}'"#)
         ep("GET", "/agent/taint", "Cross-turn untrusted-source taint for the live session (sources/tools/turns; no page text)", example: "…/agent/taint")
         ep("POST", "/agent/taint/clear", "Clear the live session's cross-turn taint", example: "-d '{}'")
         ep("POST", "/agent/cost-estimate", "Read-only pre-run estimate for the live agent session: approximate input tokens/cost from the last request's layered character account and the model's calibrated chars/token; no request is sent and output tokens are not predicted", params: ["text:string", "window?:uuid"], example: #"-d '{"text":"summarize this page"}'"#)
@@ -5815,6 +5817,26 @@ case ("GET", "/state"):
             case ("POST", "/agent/handoff"):
                 // 会话接力（v0.7.25）：把当前投递会话的对话交给另一窗口接管。
                 return try Self.json(Self.agentHandoff(window: Self.string(body, "window")))
+            case ("GET", "/agent/cwd"):
+                guard let session = Self.resolveSession(Self.string(query, "window")) else {
+                    return try Self.json(["error": "no live agent session"])
+                }
+                return try Self.json([
+                    "ok": true,
+                    "path": session.sessionWorkingDirectory?.path ?? NSNull(),
+                    "effective": session.effectiveWorkingDirectory.path,
+                ])
+            case ("POST", "/agent/cwd"):
+                guard let session = Self.resolveSession(Self.string(body, "window")) else {
+                    return try Self.json(["error": "no live agent session"])
+                }
+                switch session.changeWorkingDirectory(Self.string(body, "path") ?? "") {
+                case .success(let path):
+                    return try Self.json(["ok": true, "path": path ?? NSNull(),
+                                          "effective": session.effectiveWorkingDirectory.path])
+                case .failure(let error):
+                    return try Self.json(["error": error.message])
+                }
             case ("GET", "/agent/plan"):
                 return try Self.json(Self.agentPlanState())
             case ("POST", "/agent/plan/mode"):

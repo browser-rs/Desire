@@ -2,6 +2,8 @@
 ### Added
 
 - **先计划后执行（v0.9.20 ②-1）**：`/plan on|off|once` 或桥 `/agent/plan/mode`；模型先 `proposePlan` 出计划卡（标题 + 步骤 + 备注），未批准前**副作用工具被硬闸拦下**（只读工具与 proposePlan 以外一律 `Error: plan mode`）；计划卡可批准执行 / 编辑后执行 / 拒绝，10 分钟无人处理自动失效；`once` 只对下一次计划生效。
+- **会话工作目录（v0.9.20 ②-2）**：`/cwd <路径>` 或桥 `GET/POST /agent/cwd` 指定本会话的默认目录（`runCommand` 在那里执行、提示词环境行同步）；无效路径拒绝且不改现状，`/cwd off` 清除回到 Agent 工作区，设置随会话文件落盘。
+
 
 ### Fixed
 

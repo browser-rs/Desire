@@ -27,6 +27,8 @@ nonisolated enum AgentSlashParsing {
         "memory-checkup",
         // v0.8.75：系统提示词分层调试。
         "prompt",
+        // v0.9.20 ②-2：会话工作目录（runCommand 的默认目录）。
+        "cwd",
     ]
 
     /// 命令一句话说明（/help 输出与输入框候选菜单同源，防漂移）。
@@ -58,6 +60,7 @@ nonisolated enum AgentSlashParsing {
         "templates": String(localized: "list session templates, or apply: /templates <名称>"),
         "research": String(localized: "start a web research brief: /research <topic>（no argument opens the research page）"),
         "memory-checkup": String(localized: "memory checkup: merge near-duplicates, retire stale facts"),
+        "cwd": String(localized: "show or set this conversation's working directory: /cwd <path>（off = clear）"),
         "prompt": String(localized: "system prompt layers: char counts + previews"),
     ]
 

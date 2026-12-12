@@ -27,6 +27,8 @@ enum AgentPromptBuilder {
         var modeHint: String? = nil
         /// 计划模式（v0.9.20 ②-1）：注入 <plan_mode> 一节；批准执行回合为 false。
         var planMode: Bool = false
+        /// 会话工作目录（v0.9.20 ②-2）：runCommand 的默认目录；nil = Agent 工作区。
+        var workingDirectory: String? = nil
         var outputRules: [String] = []
         /// 默认回答长度档（v0.8.11）：standard = 不注入（无操作）。
         var answerLength: AgentPreferenceStore.AnswerLength? = nil
@@ -184,6 +186,9 @@ enum AgentPromptBuilder {
             }
             environment.append("Browser windows (pass \"window\" to navigate/switchTab/readTab to act on one):\n"
                 + lines.joined(separator: "\n"))
+        }
+        if let workingDirectory = input.workingDirectory, !workingDirectory.isEmpty {
+            environment.append("session working directory: \(workingDirectory) (runCommand runs here)")
         }
         sections.append("<environment>\n\(environment.joined(separator: "\n"))\n</environment>")
 

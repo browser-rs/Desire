@@ -32,7 +32,34 @@ extension BrowserToolProvider {
     func executePageTools(_ call: AgentToolCall, args: [String: Any], surface: any BrowserToolSurface, in webView: WKWebView) async -> String? {
         switch call.function.name {
         // --- Page reading ---
+        case "listFrames":
+            // v0.9.20 ③-1：页面内所有子框架（含跨源、未声明 DPP 的）。通用工具
+            // 默认只看主框架；嵌在 iframe 里的编辑器/支付台/报表靠这个找。
+            guard let tab = surface.tabManager?.tabs.first(where: { $0.browser.webView === webView }) else {
+                return Self.fail("No tab is attached to this webview")
+            }
+            let topURL = webView.url?.absoluteString ?? ""
+            let entries = tab.browser.frames.map { entry in
+                FrameRegistryCore.Entry(
+                    url: entry.url.absoluteString,
+                    declared: tab.browser.frameProtocols.contains { $0.url == entry.url },
+                    sameOrigin: FrameRegistryCore.sameOrigin(entry.url.absoluteString, topURL))
+            }
+            return FrameRegistryCore.describe(entries)
         case "getPageSnapshot":
+            // v0.9.20 ③-1：frame 指定时直接在该框架里跑快照（不进主框架缓存）。
+            let snapshotFrame = resolveFrameArgument(webView: webView, args: args)
+            if let error = snapshotFrame.1 { return error }
+            if let target = snapshotFrame.0 {
+                let maxChars = args["maxChars"] as? Int ?? 12000
+                let maxElements = args["maxElements"] as? Int ?? 60
+                let snapshot = await callAsync(webView, function: "__desireSnapshot",
+                                               args: ["maxChars": maxChars,
+                                                      "maxElements": maxElements,
+                                                      "ignoreSels": "[]"],
+                                               frame: target.frame)
+                return Self.frameNote(target) + "\n" + snapshot
+            }
             let maxChars = args["maxChars"] as? Int ?? 12000
             let maxElements = args["maxElements"] as? Int ?? 60
             let ignoreSelsJSON = (try? String(data: JSONEncoder().encode(
@@ -104,6 +131,19 @@ extension BrowserToolProvider {
             return dppNote + "[\(target.displayTitle) — \(target.browser.webView.url?.host ?? "")]\n\(snapshot)"
 
         case "getPageText":
+            // v0.9.20 ③-1：frame 指定时只读该框架的可见文本；DPP section/
+            // contentMain 分支属主框架语境的声明，不套用到子框架。
+            let textFrame = resolveFrameArgument(webView: webView, args: args)
+            if let error = textFrame.1 { return error }
+            if let target = textFrame.0 {
+                if let section = args["section"] as? String, !section.isEmpty {
+                    return Self.fail("section is main-frame only — omit section when targeting a frame")
+                }
+                let frameText = await eval(webView,
+                    "document.body ? document.body.innerText : (document.documentElement ? document.documentElement.innerText : '')",
+                    frame: target.frame)
+                return Self.frameNote(target) + "\n" + frameText
+            }
             // DPP content.sections（§4.3）：给了 section 就只读该命名分区——
             // 长文/多面板页面按语义分区读，省 token 也更准。未知分区不猜，
             // 把可用分区名列出来引导模型改参。

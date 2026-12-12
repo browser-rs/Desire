@@ -732,6 +732,7 @@ final class AutomationServer {
         ep("POST", "/elements/remove", "Remove rule", params: ["selector:string", "pattern:string"], example: "-d '{…}'")
         ep("POST", "/tabs/pin", "Pin/unpin", params: ["index?:int", "pinned?:bool"], example: #"-d '{"index":0,"pinned":true}'"#)
         ep("POST", "/tabs/suspend", "Suspend or restore one tab (restore-safety loops; refuses the selected tab)", params: ["index?:int", "id?:string", "action?:suspend|unsuspend"], example: #"-d '{"index":1,"action":"suspend"}'"#)
+        ep("GET", "/frames", "Sub-frames of the selected tab as the listFrames tool sees them (index/url/sameOrigin/declared)", example: "…/frames")
         ep("GET", "/tabs/resources", "Tab resource overview: per-site counts, suspended/audio state, duplicate URL groups", example: "…/tabs/resources")
         ep("POST", "/tabs/resources/action", "Tab resource action: suspendBackground | closeDuplicates | closeHost (host) | closeOthers | closeLeft | closeRight (index? = target tab)", params: ["action:string", "host?:string", "index?:int"], example: #"-d '{"action":"closeDuplicates"}'"#)
         ep("GET", "/tabs/links", "All tab links as a Markdown list or plain URLs (skips blank/new-tab pages)", params: ["format?:string (markdown|plain)"], example: "…/tabs/links?format=markdown")
@@ -3899,6 +3900,8 @@ case ("GET", "/state"):
                 return try Self.json(Self.setPin(index: Self.index(body), pinned: body["pinned"] as? Bool))
             case ("POST", "/tabs/suspend"):
                 return try Self.json(Self.tabsSuspend(body: body))
+            case ("GET", "/frames"):
+                return try Self.json(Self.framesState())
             case ("GET", "/tabs/resources"):
                 return try Self.json(Self.tabResources())
             case ("GET", "/tabs/links"):
@@ -12465,6 +12468,22 @@ case ("GET", "/state"):
     /// 挂起/恢复一个标签（v0.9.19 ①-1）：恢复安全性的定向 E2E 需要可重复
     /// 触发的挂起→恢复循环——此前只能等 60s 巡检或制造内存压力。
     /// 选中标签拒绝挂起（会把可见页面 blank 掉，用户会看到闪白）。
+    /// 选中标签的子框架清单（v0.9.20 ③-1，与 listFrames 同口径）。
+    static func framesState() -> [String: Any] {
+        guard let manager = TabSessionCoordinator.shared.activeTabManager,
+              let tab = manager.selectedTab else { return ["error": "no active tab"] }
+        let top = tab.browser.webView.url?.absoluteString ?? ""
+        let rows = tab.browser.frames.enumerated().map { index, entry -> [String: Any] in
+            [
+                "index": index,
+                "url": entry.url.absoluteString,
+                "sameOrigin": FrameRegistryCore.sameOrigin(entry.url.absoluteString, top),
+                "declared": tab.browser.frameProtocols.contains { $0.url == entry.url },
+            ]
+        }
+        return ["ok": true, "count": rows.count, "frames": rows]
+    }
+
     static func tabsSuspend(body: [String: Any]) throws -> [String: Any] {
         guard let manager = TabSessionCoordinator.shared.activeTabManager else {
             return ["error": "no active window"]

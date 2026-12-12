@@ -52,10 +52,14 @@ import json
 import os
 import re
 import sys
+import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = int(os.environ.get("EVAL_PORT") or 8880)
+# 跨源夹具的第二 origin（v0.9.20 ③-1 / E80）：同进程另起一个端口，
+# iframe 因此是**真跨源**（不同端口），不依赖 localhost 的 v6 解析。
+FRAME_PORT = None
 # 所有 fixture 产物路径都落在**本脚本所在目录**（= agent 工作区内）：
 # /tmp 之外的路径会被工作区闸门拦成 denied，工具回执不是 Error:（E16/E21/E40 教训）。
 EVAL_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -114,6 +118,33 @@ class Handler(BaseHTTPRequestHandler):
             body = json.dumps({"requests": REQUESTS}).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        # /framepage + /frame.html：跨源 iframe 夹具（v0.9.20 ③-1 / E80）。
+        # 顶层页内嵌**另一个端口**的 frame 页——通用工具默认看不见它。
+        if self.path.startswith("/framepage"):
+            port = FRAME_PORT or (PORT + 7)
+            html = ("<html><head><meta charset='utf-8'><title>Frame Fixture</title></head>"
+                    "<body><h1>Frame Fixture</h1><p id='main'>MAINFRAMEMARK-9c1</p>"
+                    f"<iframe id='f' src='http://127.0.0.1:{port}/frame.html' "
+                    "width='420' height='300'></iframe></body></html>")
+            body = html.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if self.path.startswith("/frame.html"):
+            html = ("<html><head><meta charset='utf-8'><title>Inner Frame</title></head><body>"
+                    "<div id='out'>FRAMEMARK-ORION-4e2</div>"
+                    "<button id='fb' onclick=\"document.getElementById('out').textContent="
+                    "'FRAMECLICKED'\">Frame Button</button></body></html>")
+            body = html.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -758,6 +789,55 @@ c.addEventListener('click', function(ev) {
                     self.wfile.write(b"data: [DONE]\n\n")
                     self.wfile.flush(); self.close_connection = True
                     return
+
+        # E80 跨源 iframe（v0.9.20 ③-1）：先 listFrames，再按 frame 点帧内按钮。
+        if "FRAMEBTN" in mode_text and not has_tool:
+            call = {"index": 0, "id": "call_lf", "type": "function",
+                    "function": {"name": "listFrames", "arguments": "{}"}}
+            chunk = {"id": "chatcmpl-lf", "object": "chat.completion.chunk", "created": int(time.time()),
+                     "model": model,
+                     "choices": [{"index": 0, "delta": {"role": "assistant", "tool_calls": [call]},
+                                  "finish_reason": None}]}
+            self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+            done = {"id": "chatcmpl-lf", "object": "chat.completion.chunk", "created": int(time.time()),
+                    "model": model, "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]}
+            self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+            self.wfile.write(b"data: [DONE]\n\n")
+            self.wfile.flush(); self.close_connection = True
+            return
+        if "FRAMEBTN" in mode_text and has_tool:
+            tool_texts = [m.get("content") or "" for m in round_msgs if m.get("role") == "tool"]
+            saw_list = any("frame.html" in t for t in tool_texts)
+            click_results = [t for t in tool_texts
+                             if "inside the frame" in t or t.startswith("Error:")]
+            if saw_list and not click_results:
+                call = {"index": 0, "id": "call_fc", "type": "function",
+                        "function": {"name": "click",
+                                     "arguments": json.dumps({"frame": "0", "selector": "#fb"})}}
+                chunk = {"id": "chatcmpl-fc", "object": "chat.completion.chunk", "created": int(time.time()),
+                         "model": model,
+                         "choices": [{"index": 0, "delta": {"role": "assistant", "tool_calls": [call]},
+                                      "finish_reason": None}]}
+                self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+                done = {"id": "chatcmpl-fc", "object": "chat.completion.chunk", "created": int(time.time()),
+                        "model": model, "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]}
+                self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+                self.wfile.write(b"data: [DONE]\n\n")
+                self.wfile.flush(); self.close_connection = True
+                return
+            reply = "FRAMEDONE" if click_results and not click_results[-1].startswith("Error:") \
+                else "FRAMEFAIL"
+            chunk = {"id": "chatcmpl-fd", "object": "chat.completion.chunk", "created": int(time.time()),
+                     "model": model,
+                     "choices": [{"index": 0, "delta": {"role": "assistant", "content": reply},
+                                  "finish_reason": None}]}
+            self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+            done = {"id": "chatcmpl-fd", "object": "chat.completion.chunk", "created": int(time.time()),
+                    "model": model, "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}
+            self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+            self.wfile.write(b"data: [DONE]\n\n")
+            self.wfile.flush(); self.close_connection = True
+            return
 
         # E22：大回合——回 ~20k 文本（5 轮把落盘历史顶过预算 → 自动压缩）。
         if "BIGTURN" in mode_text:
@@ -2021,6 +2101,10 @@ c.addEventListener('click', function(ev) {
 
 if __name__ == "__main__":
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    # 跨源 iframe 的第二 origin（端口随机；/framepage 用它拼 src）。
+    frame_server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    FRAME_PORT = frame_server.server_address[1]
+    threading.Thread(target=frame_server.serve_forever, daemon=True).start()
     port_file = os.environ.get("EVAL_PORT_FILE")
     if port_file:
         with open(port_file, "w") as fh:
@@ -3481,6 +3565,30 @@ STORAGE_DIR = os.path.expanduser("~/Library/Application Support/Desire/storage")
 # 下载目录（v0.8.91 起封闭实例跟随 dataDir）：main() 读桥的 /state.downloads。
 DOWNLOADS_DIR = os.path.expanduser("~/Downloads")
 SPILL_MARKER = "SPILLMARKER-7f3a"
+
+
+def case_iframe_tools():
+    """E80 跨源 iframe 工具（v0.9.20 ③-1）：模型先 listFrames，再按 frame 点击
+    帧内按钮；帧内文本带 untrusted 尾注。后台可跑（不开浏览器窗口也能跑）。"""
+    ensure_full_access()   # click 是写页面动作；确认档下会挂审批卡（本用例不测审批）
+    bridge("POST", "/agent/new", body={})
+    time.sleep(1)
+    fixture_base = fixture_endpoint().rsplit("/v1/", 1)[0]
+    bridge("POST", "/navigate", body={"url": fixture_base + "/framepage"})
+    time.sleep(2.0)
+    msgs = run_case("FRAMEBTN 点击框里的按钮")
+    _, assistant, _ = last_exchange(msgs)
+    text = assistant.get("content") or ""
+    check("E80 帧内点击完成", text == "FRAMEDONE", text[:120])
+    turn = json.loads(bridge("GET", "/agent/trace")["jsonl"].split("\n")[-1])
+    steps = turn.get("steps") or []
+    check("E80 先调用 listFrames",
+          any(s.get("action") == "listFrames" for s in steps),
+          str([s.get("action") for s in steps])[:200])
+    click_steps = [s for s in steps if s.get("action") == "click"]
+    check("E80 click 打在帧内",
+          any("inside the frame" in (s.get("result") or "") for s in click_steps),
+          str([s.get("result") for s in click_steps])[:200])
 
 
 def case_compaction_probe():
@@ -6216,6 +6324,7 @@ CASES = [("E1 plain-echo", case_plain_echo),
          ("E18 feed-lifecycle", case_feed_lifecycle),
          ("E77 attachment-text", case_attachment_text),
          ("E78 model-pin", case_model_pin),
+         ("E80 iframe-tools", case_iframe_tools),
          ("E21 job-chain", case_job_chain),
          ("E19 look-image（本地专属，EVAL_E19=1 开启）", case_look_image),
          ("E20 look-click-canvas（本地专属，EVAL_E20=1 开启）", case_look_click_canvas),

@@ -279,6 +279,7 @@ SOURCES=(
   apps/macos/Desire/Features/Workflows/WorkflowSkillExport.swift
   apps/macos/Desire/Features/Agent/SkillVars.swift
   apps/macos/Desire/Features/Browsing/TextParagraphize.swift
+  apps/macos/Desire/Features/Browsing/FrameRegistryCore.swift
   apps/macos/Desire/Features/Browsing/ArchiveKit.swift
   apps/macos/Desire/Features/Agent/SessionTemplates.swift
   apps/macos/Desire/Features/History/HistoryTimeline.swift

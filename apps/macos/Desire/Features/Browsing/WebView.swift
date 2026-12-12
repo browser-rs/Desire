@@ -198,6 +198,15 @@ class BrowserState: ObservableObject {
         let declaration: DesireProtocol
     }
     var frameProtocols: [FrameProtocolEntry] = []
+    /// 子框架登记（v0.9.20 ③-1）：**所有** iframe（含未声明 DPP 的跨源帧）
+    /// 最近一次上报的 URL 与 frameInfo，供通用工具的 `frame` 参数定位。
+    /// 只按 URL 去重（同 URL 的多个 iframe 视为一个——与 DPP 帧登记同口径）；
+    /// 主框架导航清空。
+    struct FrameEntry {
+        let url: URL
+        let frameInfo: WKFrameInfo
+    }
+    var frames: [FrameEntry] = []
     /// 站点级 + 页面级合并视图：页面级字段优先，context 逐键覆盖。
     /// profile 缺省时经站点级页面地图（pages）按当前路径回补全。
     var effectiveProtocol: DesireProtocol? {
@@ -2254,6 +2263,7 @@ try {
             parent.state.lastDPPAction = nil
             parent.state.siteProtocol = nil
             parent.state.frameProtocols = []
+            parent.state.frames = []
             // 导航守卫眼线复位（批 2 第 3 件）：新文档的监听器登记由
             // documentStart 眼线重新上报——旧文档的标志不能带进新导航判定。
             parent.state.hasBeforeUnloadListener = false
@@ -2498,7 +2508,8 @@ try {
         // MARK: - 跨源子框架声明聚合（0.7 切片一）
 
         private func handleDPPFrameMessage(_ body: String, message: WKScriptMessage, webView: WKWebView) {
-            guard DPPConfigStore.shared.enabled else { return }
+            // v0.9.20 ③-1：帧登记与 DPP 开关无关（声明解析在 noteFrameProtocol
+            // 里另行按开关处理），这里不再提前返回。
             guard let obj = try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: String],
                   let href = obj["href"], let url = URL(string: href) else { return }
             noteFrameProtocol(url: url, frameInfo: message.frameInfo,
@@ -2512,13 +2523,22 @@ try {
         /// 防抖后逐框架跑归一化解析（evaluateJavaScript in: frameInfo——
         /// 跨源可达性已由 spike 实测，见 docs/DPP-CROSS-ORIGIN-SPIKE.md）。
         private func noteFrameProtocol(url: URL, frameInfo: WKFrameInfo, webView: WKWebView) {
-            guard DPPConfigStore.shared.enabled else { return }
             guard url != webView.url else { return }
             // about:blank 是 iframe 导航落定前的瞬时文档——此刻按 frameInfo
             // 求值常已落在**导航后**的文档上，会把目标框架的声明重复注册
             // 一遍（实测 embed?widget= 场景 about:blank 与真 URL 各一条）。
             // 跳过：真导航完成后 dppFrame 脚本会以真实 URL 重新上报。
             guard url.absoluteString != "about:blank" else { return }
+            // v0.9.20 ③-1：子框架登记与 DPP 开关无关——通用工具（listFrames /
+            // frame 参数）靠它拿 frameInfo；声明解析仍只在 DPP 开启时跑。
+            if !frameInfo.isMainFrame {
+                if let existing = parent.state.frames.firstIndex(where: { $0.url == url }) {
+                    parent.state.frames[existing] = .init(url: url, frameInfo: frameInfo)
+                } else if parent.state.frames.count < FrameRegistryCore.maxFrames {
+                    parent.state.frames.append(.init(url: url, frameInfo: frameInfo))
+                }
+            }
+            guard DPPConfigStore.shared.enabled else { return }
             guard !parent.state.frameProtocols.contains(where: { $0.url == url }),
                   !pendingFrameParse.contains(where: { $0.url == url }) else { return }
             pendingFrameParse.append((url, frameInfo))

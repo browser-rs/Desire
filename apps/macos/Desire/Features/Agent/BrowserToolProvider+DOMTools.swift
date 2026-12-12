@@ -40,6 +40,18 @@ extension BrowserToolProvider {
             guard sel != nil || ref != nil || text != nil else {
                 return Self.fail("Provide one of: ref (from getPageSnapshot), text (visible label), or selector")
             }
+            // v0.9.20 ③-1：frame 指定时用框架内的 JS 点击（可信鼠标事件带不了
+            // 子框架的坐标偏移；顺带说明是合成点击）。
+            let clickFrame = resolveFrameArgument(webView: webView, args: args)
+            if let error = clickFrame.1 { return error }
+            if let target = clickFrame.0 {
+                let result = await callAsync(webView, function: "__desireClick",
+                                             args: ["selector": sel ?? "", "ref": ref ?? "",
+                                                    "text": text ?? ""],
+                                             frame: target.frame)
+                if result.hasPrefix("Error:") { return result }
+                return result + Self.frameNote(target) + " (synthetic click inside the frame)"
+            }
             let urlBefore = webView.url?.absoluteString
             // Prefer a real (isTrusted=true) mouse click through the AppKit
             // event pipeline — untrusted `element.click()` is a bot signal
@@ -3023,24 +3035,34 @@ extension BrowserToolProvider {
             let sel = args["selector"] as? String
             let ref = args["ref"] as? String
             guard sel != nil || ref != nil else { return Self.fail("Provide selector or ref") }
-            let before = await Self.pageEditStatus(webView, world: WebView.agentToolWorld)
+            let fillFrame = resolveFrameArgument(webView: webView, args: args)
+            if let error = fillFrame.1 { return error }
+            let before = await Self.pageEditStatus(webView, world: WebView.agentToolWorld,
+                                                   frame: fillFrame.0?.frame)
             let result = await callAsync(webView, function: "__desireFill",
-                                         args: ["selector": sel ?? "", "value": val, "ref": ref ?? ""])
-            let after = await Self.pageEditStatus(webView, world: WebView.agentToolWorld)
+                                         args: ["selector": sel ?? "", "value": val, "ref": ref ?? ""],
+                                         frame: fillFrame.0?.frame)
+            let after = await Self.pageEditStatus(webView, world: WebView.agentToolWorld,
+                                                  frame: fillFrame.0?.frame)
             Self.recordPageEdit(tool: "fill", webView: webView, before: before, after: after)
-            return result
+            return result + (fillFrame.0.map { $0.crossOrigin ? Self.frameNote($0) : "" } ?? "")
 
         case "select":
             guard let val = args["value"] as? String else { return Self.fail("Missing value") }
             let sel = args["selector"] as? String
             let ref = args["ref"] as? String
             guard sel != nil || ref != nil else { return Self.fail("Provide selector or ref") }
-            let before = await Self.pageEditStatus(webView, world: WebView.agentToolWorld)
+            let selectFrame = resolveFrameArgument(webView: webView, args: args)
+            if let error = selectFrame.1 { return error }
+            let before = await Self.pageEditStatus(webView, world: WebView.agentToolWorld,
+                                                   frame: selectFrame.0?.frame)
             let result = await callAsync(webView, function: "__desireSelect",
-                                         args: ["selector": sel ?? "", "value": val, "ref": ref ?? ""])
-            let after = await Self.pageEditStatus(webView, world: WebView.agentToolWorld)
+                                         args: ["selector": sel ?? "", "value": val, "ref": ref ?? ""],
+                                         frame: selectFrame.0?.frame)
+            let after = await Self.pageEditStatus(webView, world: WebView.agentToolWorld,
+                                                  frame: selectFrame.0?.frame)
             Self.recordPageEdit(tool: "select", webView: webView, before: before, after: after)
-            return result
+            return result + (selectFrame.0.map { $0.crossOrigin ? Self.frameNote($0) : "" } ?? "")
 
         case "undoPageEdit":
             let undoSteps = max(1, min(10, (args["steps"] as? Int) ?? 1))
@@ -3071,7 +3093,12 @@ extension BrowserToolProvider {
         case "scroll":
             let x = args["x"] as? Double ?? 0
             let y = args["y"] as? Double ?? 0
-            return await callAsync(webView, function: "__desireScroll", args: ["x": x, "y": y])
+            let scrollFrame = resolveFrameArgument(webView: webView, args: args)
+            if let error = scrollFrame.1 { return error }
+            let scrolled = await callAsync(webView, function: "__desireScroll",
+                                           args: ["x": x, "y": y],
+                                           frame: scrollFrame.0?.frame)
+            return scrolled + (scrollFrame.0.map { $0.crossOrigin ? Self.frameNote($0) : "" } ?? "")
 
         case "hover":
             let sel = args["selector"] as? String

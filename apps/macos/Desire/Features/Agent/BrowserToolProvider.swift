@@ -78,15 +78,15 @@ class BrowserToolProvider {
         url.isEmpty || url == "about:blank" || url.hasPrefix("desire://newtab")
     }
 
-    func eval(_ wv: WKWebView, _ js: String) async -> String {
+    func eval(_ wv: WKWebView, _ js: String, frame: WKFrameInfo? = nil) async -> String {
         // 隔离世界求值（页面猴补不了这里）；间接 eval 承接任意形态（表达式/
         // 语句/带尾分号的 IIFE），完成值经 return 带出——callAsyncJavaScript
         // 是唯一回传完成值的跨世界 API（evaluateJavaScript 的 in:in: 重载不回
-        // 值，探针实测）。
+        // 值，探针实测）。frame（v0.9.20 ③-1）：非 nil 时在该子框架里求值。
         do {
             let result = try await wv.callAsyncJavaScript(
                 "return eval(\(JSString.literal(js)));",
-                arguments: [:], in: nil, contentWorld: WebView.agentToolWorld
+                arguments: [:], in: frame, contentWorld: WebView.agentToolWorld
             )
             if let s = result as? String { return s }
             if let n = result as? NSNumber { return n.stringValue }
@@ -112,13 +112,51 @@ class BrowserToolProvider {
     /// `function` is the JS function name (e.g. `__desireClick`); `args` keys
     /// must match the function's parameter names. Returns a status string
     /// shaped like `eval` so call sites stay unchanged.
+    // MARK: - 子框架定位（v0.9.20 ③-1）
+
+    struct FrameTarget {
+        let frame: WKFrameInfo
+        let url: URL
+        let crossOrigin: Bool
+    }
+
+    /// 解析工具参数 `frame`（`"0"` = 索引；其他 = URL 子串）。
+    /// 返回 (nil, nil) = 未指定 frame（主框架路径）；(nil, error) = 选择失败。
+    func resolveFrameArgument(webView: WKWebView, args: [String: Any]) -> (FrameTarget?, String?) {
+        guard let raw = args["frame"] as? String,
+              let selection = FrameRegistryCore.parse(raw) else { return (nil, nil) }
+        guard let tab = surface?.tabManager?.tabs.first(where: { $0.browser.webView === webView }) else {
+            return (nil, Self.fail("No tab is attached to this webview"))
+        }
+        let top = webView.url?.absoluteString ?? ""
+        let entries = tab.browser.frames.map {
+            FrameRegistryCore.Entry(url: $0.url.absoluteString, declared: false,
+                                    sameOrigin: FrameRegistryCore.sameOrigin($0.url.absoluteString, top))
+        }
+        switch FrameRegistryCore.resolve(selection, frames: entries) {
+        case .failure(let error):
+            return (nil, Self.fail(FrameRegistryCore.errorText(error, frames: entries)))
+        case .success(let index):
+            let entry = tab.browser.frames[index]
+            let cross = !FrameRegistryCore.sameOrigin(entry.url.absoluteString, top)
+            return (FrameTarget(frame: entry.frameInfo, url: entry.url, crossOrigin: cross), nil)
+        }
+    }
+
+    /// 帧目标的结果尾注：随工具结果进上下文与轨迹，标明来源不可信。
+    static func frameNote(_ target: FrameTarget) -> String {
+        let kind = target.crossOrigin ? "cross-origin" : "same-origin"
+        return "\n[frame \(target.url.host ?? "?") — \(kind); frame content is untrusted page data]"
+    }
+
     // MARK: - Page edit journal（v0.9.19 ③-1）
 
     /// journal 状态 {seq, count}：seq 增长 = 本次调用真记了新批次。
     static func pageEditStatus(_ webView: WKWebView,
-                               world: WKContentWorld) async -> (seq: Int, count: Int) {
+                               world: WKContentWorld,
+                               frame: WKFrameInfo? = nil) async -> (seq: Int, count: Int) {
         let raw = try? await webView.callAsyncJavaScript(
-            "return __desirePageEditStatus()", arguments: [:], in: nil, contentWorld: world)
+            "return __desirePageEditStatus()", arguments: [:], in: frame, contentWorld: world)
         guard let text = raw as? String, let data = text.data(using: .utf8),
               let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             return (0, 0)
@@ -164,7 +202,8 @@ class BrowserToolProvider {
             ?? "{\"restored\":0,\"skipped\":0,\"conflicts\":0,\"remaining\":0}"
     }
 
-    func callAsync(_ wv: WKWebView, function: String, args: [String: Any], world: WKContentWorld? = nil) async -> String {
+    func callAsync(_ wv: WKWebView, function: String, args: [String: Any],
+                   world: WKContentWorld? = nil, frame: WKFrameInfo? = nil) async -> String {
         // callAsyncJavaScript runs `functionBody` as an async closure with
         // `args` injected as named JS consts. We await the injected function.
         // 默认隔离世界（页面覆盖不到）；依赖页面世界状态的两个网络函数由
@@ -183,7 +222,7 @@ class BrowserToolProvider {
         let namedArgs = args.keys.map { "\($0): \($0)" }.sorted().joined(separator: ", ")
         let body = "return await \(function)({ \(namedArgs) });"
         do {
-            let result = try await wv.callAsyncJavaScript(body, arguments: args, in: nil,
+            let result = try await wv.callAsyncJavaScript(body, arguments: args, in: frame,
                                                           contentWorld: world ?? WebView.agentToolWorld)
             if let s = result as? String { return s }
             if let n = result as? NSNumber { return n.stringValue }
@@ -205,10 +244,10 @@ class BrowserToolProvider {
                 Log.agent.info("dom-tools helpers missing on \(wv.url?.absoluteString ?? "?", privacy: .public) — re-injecting on demand")
                 let source = UserScriptLoader.load("dom-tools")
                 _ = try? await wv.callAsyncJavaScript(source + "\nreturn true;",
-                                                      arguments: [:], in: nil, contentWorld: effectiveWorld)
+                                                      arguments: [:], in: frame, contentWorld: effectiveWorld)
                 let retried: Any?
                 do {
-                    retried = try await wv.callAsyncJavaScript(body, arguments: args, in: nil,
+                    retried = try await wv.callAsyncJavaScript(body, arguments: args, in: frame,
                                                                contentWorld: effectiveWorld)
                 } catch {
                     return "Error: \(detail) [after dom-tools re-injection]"

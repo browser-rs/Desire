@@ -24911,6 +24911,44 @@ func testTabRestorePolicy() {
 }
 testTabRestorePolicy()
 
+func testFrameRegistryCore() {
+    // v0.9.20 ③-1：子框架清单与 frame 参数的选择语义。
+    let entries = [
+        FrameRegistryCore.Entry(url: "https://widget.example.net/editor", declared: false,
+                                sameOrigin: false),
+        FrameRegistryCore.Entry(url: "https://app.example.com/inner?x=1", declared: true,
+                                sameOrigin: true),
+    ]
+    eq("帧选择：索引 0", (try? FrameRegistryCore.resolve(.index(0), frames: entries).get()) ?? -1, 0)
+    eq("帧选择：索引越界", FrameRegistryCore.resolve(.index(5), frames: entries),
+       .failure(.indexOutOfRange(5)))
+    eq("帧选择：空列表", FrameRegistryCore.resolve(.index(0), frames: []), .failure(.noFrames))
+    eq("帧选择：URL 子串", (try? FrameRegistryCore.resolve(.urlPrefix("widget.example"), frames: entries).get()) ?? -1, 0)
+    eq("帧选择：子串不命中", FrameRegistryCore.resolve(.urlPrefix("nomatch"), frames: entries),
+       .failure(.noMatch("nomatch")))
+    eq("帧选择：子串歧义", FrameRegistryCore.resolve(.urlPrefix("example"), frames: entries),
+       .failure(.ambiguous("example")))
+    eq("帧选择：parse 数字", FrameRegistryCore.parse(" 2 "), .index(2))
+    eq("帧选择：parse 前缀", FrameRegistryCore.parse("widget"), .urlPrefix("widget"))
+    check("帧选择：parse 空白 = nil",
+          FrameRegistryCore.parse("  ") == nil && FrameRegistryCore.parse(nil) == nil)
+    check("同源判定：端口不同不同源",
+          !FrameRegistryCore.sameOrigin("http://127.0.0.1:8922/", "http://127.0.0.1:8923/"))
+    check("同源判定：缺省端口等价",
+          FrameRegistryCore.sameOrigin("http://a.com/x", "http://a.com:80/y"))
+    check("同源判定：host 大小写不敏感",
+          FrameRegistryCore.sameOrigin("https://A.com/x", "https://a.com/y"))
+    check("同源判定：scheme 不同不同源",
+          !FrameRegistryCore.sameOrigin("http://a.com/", "https://a.com/"))
+    let described = FrameRegistryCore.describe(entries)
+    check("帧清单：含索引与跨源标记",
+          described.contains("[0] https://widget.example.net/editor")
+          && described.contains("cross-origin") && described.contains("declares DPP"))
+    check("帧清单：空列表有说明", FrameRegistryCore.describe([]).contains("No sub-frames"))
+    check("帧错误：越界带清单", FrameRegistryCore.errorText(.indexOutOfRange(4), frames: entries).contains("[0]"))
+}
+testFrameRegistryCore()
+
 func testSiteSettingsLegacyDecode() {
     // v0.9.19 F4：旧存档缺 autoBilingual/muted —— 合成解码会整份失败，
     // 手写解码对每个键兜默认。

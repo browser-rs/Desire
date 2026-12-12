@@ -125,6 +125,7 @@ listDetectedMedia
 listDirectory
 listDownloads
 listFeeds
+listFrames
 listJobTemplates
 listMediaExports
 listNotes

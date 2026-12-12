@@ -1825,6 +1825,18 @@
         }
       ]
     },
+    "iframe-tools": {
+      "what": "跨源 iframe 工具（v0.9.20 ③-1）：listFrames、按索引/URL 子串读帧、帧内 click/fill/select/scroll、越界与无匹配报错、主框架不受影响",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/iframe-tools-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
     "tab-close-pinned": {
       "what": "关闭其他/左侧/右侧保留固定标签",
       "checks": [

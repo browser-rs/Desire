@@ -16,7 +16,13 @@ extension BrowserToolProvider {
                     "maxChars": AgentJSONSchemaValue(type: "number", description: "Max characters of text content (default 12000)"),
                     "maxElements": AgentJSONSchemaValue(type: "number", description: "Max interactive elements listed (default 60)"),
                     "refresh": AgentJSONSchemaValue(type: "boolean", description: "Force a fresh read. By default an identical snapshot from the last few seconds is reused (marked with an [observation reused] note)"),
+                    "frame": AgentJSONSchemaValue(type: "string", description: "Target a sub-frame from listFrames: \"0\" (index) or a unique URL substring. Omit = main frame."),
                 ])
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "listFrames",
+                description: "List the page's sub-frames (iframes): index, URL, cross-origin flag, DPP declaration. Use it when an embedded editor / payment console / report / document is not visible to the main-frame tools, then pass frame to them.",
+                parameters: AgentJSONSchema(type: "object", properties: [:])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "getPageLinks", description: "Extract the page's visible links as [{text, href}] — use to plan navigation (\"which link leads to X?\") instead of guessing URLs.",
@@ -769,8 +775,10 @@ extension BrowserToolProvider {
                 ], required: ["batchId", "action"])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
-                name: "getPageText", description: "Get the RAW visible text of the current page (unfiltered, may be huge). Prefer getPageSnapshot.",
-                parameters: AgentJSONSchema(type: "object", properties: [:])
+                name: "getPageText", description: "Get the RAW visible text of the current page (unfiltered, may be huge). Prefer getPageSnapshot. Pass frame to read text INSIDE an iframe listed by listFrames.",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "frame": AgentJSONSchemaValue(type: "string", description: "Target a sub-frame from listFrames: \"0\" (index) or a unique URL substring. Omit = main frame."),
+                ])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "getComments", description: "Extract the page's comment section as structured JSON: [{author, text, time, likes}]. Best tool for \"总结评论 / summarize the comments\", gauging opinions, or gathering context before replying. Falls back to raw comment-area text when the site's markup is unknown.",
@@ -1597,6 +1605,7 @@ extension BrowserToolProvider {
                     "selector": AgentJSONSchemaValue(type: "string", description: "CSS selector (fallback when ref/text unavailable)"),
                     "button": AgentJSONSchemaValue(type: "string", description: "\"left\" (default) or \"right\" (context menu)"),
                     "double": AgentJSONSchemaValue(type: "boolean", description: "true = double-click (dblclick)"),
+                    "frame": AgentJSONSchemaValue(type: "string", description: "Target a sub-frame from listFrames: \"0\" (index) or a unique URL substring. Frame clicks are synthetic (in-frame JS)."),
                 ], required: [])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
@@ -2224,6 +2233,7 @@ extension BrowserToolProvider {
                     "ref": AgentJSONSchemaValue(type: "string", description: "Element ref from the latest getPageSnapshot"),
                     "selector": AgentJSONSchemaValue(type: "string", description: "CSS selector of the input (fallback)"),
                     "value": AgentJSONSchemaValue(type: "string", description: "Value to fill"),
+                    "frame": AgentJSONSchemaValue(type: "string", description: "Target a sub-frame from listFrames: \"0\" (index) or a unique URL substring."),
                 ], required: ["value"])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
@@ -2232,6 +2242,7 @@ extension BrowserToolProvider {
                     "ref": AgentJSONSchemaValue(type: "string", description: "Element ref from the latest getPageSnapshot"),
                     "selector": AgentJSONSchemaValue(type: "string", description: "CSS selector of the select element (fallback)"),
                     "value": AgentJSONSchemaValue(type: "string", description: "Option value or visible label"),
+                    "frame": AgentJSONSchemaValue(type: "string", description: "Target a sub-frame from listFrames: \"0\" (index) or a unique URL substring."),
                 ], required: ["value"])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
@@ -2254,6 +2265,7 @@ extension BrowserToolProvider {
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "x": AgentJSONSchemaValue(type: "number", description: "Horizontal scroll position"),
                     "y": AgentJSONSchemaValue(type: "number", description: "Vertical scroll position"),
+                    "frame": AgentJSONSchemaValue(type: "string", description: "Target a sub-frame from listFrames: \"0\" (index) or a unique URL substring."),
                 ], required: ["x", "y"])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(

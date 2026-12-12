@@ -1672,13 +1672,35 @@ extension AutomationServer {
         return ["ok": true, "wasBusy": wasBusy, "window": window ?? "newest"]
     }
 
-    static func agentSend(_ text: String?, window: String?, recordHistory: Bool = false) throws -> [String: Any] {
-        guard let text, !text.isEmpty else { return ["error": "missing text"] }
+    static func agentSend(_ text: String?, window: String?,
+                          attachmentPaths: [String] = [],
+                          recordHistory: Bool = false) async throws -> [String: Any] {
+        let body = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        var attachments: [AttachmentCore.Attachment] = []
+        for raw in attachmentPaths.prefix(AttachmentCore.maxCount) {
+            let url: URL?
+            if raw.hasPrefix("/") {
+                url = URL(fileURLWithPath: raw)
+            } else {
+                switch AgentWorkspace.shared.resolve(raw, write: false) {
+                case .granted(let resolved): url = resolved
+                case .denied: url = nil
+                }
+            }
+            guard let url, FileManager.default.fileExists(atPath: url.path) else { continue }
+            if let attachment = await AttachmentService.extract(from: url) {
+                attachments.append(attachment)
+            }
+        }
+        guard !body.isEmpty || !attachments.isEmpty else { return ["error": "missing text"] }
         guard let session = resolveSession(window) else {
             return ["error": "no live agent session"]
         }
-        session.sendMessage(text, recordHistory: recordHistory)
-        return ["ok": true, "window": window ?? "newest"]
+        session.sendMessage(body, attachments: attachments, recordHistory: recordHistory)
+        return ["ok": true, "window": window ?? "newest",
+                "attachments": attachments.map { ["name": $0.name, "kind": $0.kind.rawValue,
+                                                   "chars": $0.text.count,
+                                                   "truncated": $0.truncated] }]
     }
 
     // MARK: Scheduled agent tasks

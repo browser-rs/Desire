@@ -25068,6 +25068,31 @@ func testModelPinCore() {
 }
 testModelPinCore()
 
+func testAttachmentCore() {
+    // v0.9.19 ②-1：附件分类、截断与不可信块。
+    eq("附件：PDF 类别", AttachmentCore.kind(forExtension: "PDF"), .pdf)
+    eq("附件：Word 类文档", AttachmentCore.kind(forExtension: "docx"), .document)
+    eq("附件：表格", AttachmentCore.kind(forExtension: "xlsx"), .spreadsheet)
+    eq("附件：演示", AttachmentCore.kind(forExtension: "pptx"), .presentation)
+    eq("附件：纯文本", AttachmentCore.kind(forExtension: "md"), .text)
+    eq("附件：未知类型拒绝", AttachmentCore.kind(forExtension: "exe"), nil)
+    let capped = AttachmentCore.capped(String(repeating: "x", count: 20), limit: 10)
+    eq("附件：截断保留头部", capped.text.count, 10)
+    check("附件：截断标记", capped.truncated)
+    let short = AttachmentCore.capped("abc", limit: 10)
+    check("附件：未超限不标记", !short.truncated && short.text == "abc")
+    var attachment = AttachmentCore.Attachment(id: UUID(), name: "报告.pdf", kind: .pdf,
+                                               text: "正文", truncated: false)
+    let block = AttachmentCore.block(attachment)
+    check("附件：块含名字与类别",
+          block.contains("name=\"报告.pdf\"") && block.contains("kind=\"pdf\""))
+    check("附件：块包裹正文",
+          block.contains("<attachment") && block.contains("正文") && block.contains("</attachment>"))
+    attachment.truncated = true
+    check("附件：截断标记进块", AttachmentCore.block(attachment).contains("truncated=\"true\""))
+}
+testAttachmentCore()
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 testEventBudgetCore()

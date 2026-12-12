@@ -960,7 +960,7 @@ final class AutomationServer {
         ep("POST", "/agent/cancel", "Stop the running turn (same as Esc in the panel)", example: "-d '{}'")
         ep("GET", "/agent/prompt", "Pending user question (agent askUser / batch low-disk-space ask)", example: "…/agent/prompt")
         ep("POST", "/agent/prompt/answer", "Answer the pending question (free text; the asker interprets it)", params: ["text:string"], example: #"-d '{"text":"继续"}'"#)
-        ep("POST", "/agent/send", "Prompt the live agent session", params: ["text:string", "recordHistory?:bool (default false)"], example: #"-d '{"text":"summarize this page"}'"#)
+        ep("POST", "/agent/send", "Prompt the live agent session (attachments: file paths — PDF/Office/text, extracted text only, 12k chars each)", params: ["text:string", "attachments?:[string|{path}]", "recordHistory?:bool (default false)"], example: #"-d '{"text":"summarize this page","attachments":["report.docx"]}'"#)
         ep("POST", "/agent/resume", "Checkpoint resume: continue a turn that was interrupted by a crash/force-quit (action=resume) or clear the marker (action=discard)", params: ["action:resume|discard", "window?:string"], example: #"-d '{"action":"resume"}'"#)
         ep("GET", "/context/system", "Mac context snapshot/config (calendar/reminders/notes/mail summary) and per-source permission state", example: "…/context/system")
         ep("POST", "/context/system/config", "Enable/disable Mac context and per-source switches (calendar/reminders/notes/mail)", params: ["enabled?:bool", "calendar?:bool", "reminders?:bool", "notes?:bool", "mail?:bool"], example: #"-d '{"enabled":true}'"#)
@@ -6391,9 +6391,17 @@ case ("GET", "/state"):
             case ("POST", "/agent/cancel"):
                 return try Self.json(Self.agentCancel(window: Self.string(body, "window")))
             case ("POST", "/agent/send"):
-                return try Self.json(Self.agentSend(
+                // 文件附件（v0.9.19 ②-1）：["路径"] 或 [{"path": …}]，工作区相对或绝对。
+                var paths: [String] = []
+                if let list = body["attachments"] as? [String] {
+                    paths = list
+                } else if let rows = body["attachments"] as? [[String: Any]] {
+                    paths = rows.compactMap { $0["path"] as? String }
+                }
+                return try Self.json(await Self.agentSend(
                     Self.string(body, "text"),
                     window: Self.string(body, "window"),
+                    attachmentPaths: paths,
                     recordHistory: (body["recordHistory"] as? Bool) ?? false
                 ))
             case ("GET", "/agent/crew"):

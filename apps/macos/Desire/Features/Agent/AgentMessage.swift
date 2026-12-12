@@ -69,6 +69,9 @@ nonisolated struct AgentMessage: Identifiable, Codable, Sendable {
     /// before persistence so conversation files stay small). Optional, so
     /// conversations saved before this field existed still decode.
     var imageDataURIs: [String]?
+    /// 文件附件（v0.9.19 ②-1）：抽取出的文本有界随会话落盘；请求时才拼进
+    /// 对应用户消息（见 assembleRequestMessages）。
+    var attachments: [AttachmentCore.Attachment]?
     /// 本回合收尾旁路调用（标题/记忆整理/自评）的逐笔用量；token 已并入上面的
     /// prompt/completion 总量，这里只为"按笔拆模型、分主旁路"保留明细。
     var bypassUsage: [AgentBypassUsage]?

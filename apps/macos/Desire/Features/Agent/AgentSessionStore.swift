@@ -384,6 +384,7 @@ class AgentSessionStore: ObservableObject {
         var onTurnFinish: ((TurnOutcome) -> Void)? = nil
         /// 排队的是定时/系统消息时，冲出来的那一回合仍按系统发起对待。
         var origin: TurnOrigin = .user
+        var attachments: [AttachmentCore.Attachment] = []
     }
 
     /// Input typed mid-turn, flushed by `processLoop` when the turn ends
@@ -1545,10 +1546,12 @@ class AgentSessionStore: ObservableObject {
         }
     }
 
-    func sendMessage(_ text: String, images: [String]? = nil, recordHistory: Bool = true,
+    func sendMessage(_ text: String, images: [String]? = nil,
+                     attachments: [AttachmentCore.Attachment] = [],
+                     recordHistory: Bool = true,
                      origin: TurnOrigin = .user) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty || !(images ?? []).isEmpty else { return }
+        guard !trimmed.isEmpty || !(images ?? []).isEmpty || !attachments.isEmpty else { return }
         // slash 命令：本地动作不发给模型。首词非已知命令 → 原样放行
         //（以 / 开头的路径、问题不受影响）。面板/桥/远程/定时任务同一条路。
         if AgentSlashParsing.parse(trimmed) != nil {
@@ -1559,7 +1562,8 @@ class AgentSessionStore: ObservableObject {
         // A second concurrent loop would interleave appends into `messages`
         // and corrupt tool-call/result pairing — queue instead.
         guard !isProcessing else {
-            queuedMessages.append(QueuedMessage(text: trimmed, images: images, origin: origin))
+            queuedMessages.append(QueuedMessage(text: trimmed, images: images, origin: origin,
+                                                attachments: attachments))
             return
         }
         // 用户直接发了新消息 = 不再处理旧回合的待批快照（v0.8.80 批 3）。
@@ -1569,7 +1573,9 @@ class AgentSessionStore: ObservableObject {
         }
         recoveredApprovalGrant = nil
         currentTurnOrigin = origin
-        messages.append(AgentMessage(role: .user, content: trimmed, images: images))
+        var userMessage = AgentMessage(role: .user, content: trimmed, images: images)
+        if !attachments.isEmpty { userMessage.attachments = attachments }
+        messages.append(userMessage)
         if origin == .user { preloadSkillIfRepeated(for: trimmed) }
         if conversationId == nil {
             conversationTitle = String(trimmed.prefix(40)).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1768,11 +1774,12 @@ class AgentSessionStore: ObservableObject {
         }
     }
 
-    func sendFollowUp(_ text: String, images: [String]? = nil) {
+    func sendFollowUp(_ text: String, images: [String]? = nil,
+                      attachments: [AttachmentCore.Attachment] = []) {
         awaitingQuestion = false
         // 附件同走：问题卡回答也可能带截图（此前只发文本、pendingImages 被
         // 面板清掉后静默丢失）。
-        sendMessage(text, images: images)
+        sendMessage(text, images: images, attachments: attachments)
     }
 
     func addContext(html: String, selector: String) {
@@ -2567,6 +2574,14 @@ class AgentSessionStore: ObservableObject {
             .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         request.removeAll { $0.role == .system }
 
+        // 文件附件（v0.9.19 ②-1）：只在**请求副本**里拼进对应用户消息，
+        // 内容不参与压缩裁剪、也不改落盘正文。
+        for index in request.indices where request[index].role == .user {
+            guard let files = request[index].attachments, !files.isEmpty else { continue }
+            let blocks = files.map(AttachmentCore.block).joined(separator: "\n\n")
+            request[index].content = (request[index].content ?? "") + "\n\n" + blocks
+        }
+
         // One composed system prompt with ordered layers — identity (the
         // user's editable prompt), L0-L2 memory, the skills list, the
         // workspace path, and a FRESH per-iteration page summary. Injected
@@ -2904,7 +2919,9 @@ class AgentSessionStore: ObservableObject {
                 turnFinishHandlers.append(handler)
             }
             currentTurnOrigin = next.origin
-            messages.append(AgentMessage(role: .user, content: next.text, images: next.images))
+            var queuedMessage = AgentMessage(role: .user, content: next.text, images: next.images)
+            if !next.attachments.isEmpty { queuedMessage.attachments = next.attachments }
+            messages.append(queuedMessage)
             if next.origin == .user { preloadSkillIfRepeated(for: next.text) }
             saveCurrentConversation()
             streamingTokenCount = 0

@@ -8,7 +8,7 @@ import Foundation
 ///   计算结果；日期/货币可能是 Excel 序列号或原样数字（不做样式解析）。
 /// - 行列超上限截断并标注，避免大表撑爆上下文。
 /// - `.numbers` / 旧版 `.xls` 不支持（私有格式 / 未收录），提示用户另存。
-enum SpreadsheetReader {
+nonisolated enum SpreadsheetReader {
     struct Sheet {
         var name: String
         var rows: [[String]]
@@ -38,7 +38,7 @@ enum SpreadsheetReader {
 
     /// .csv / .tsv：分隔符嗅探（逗号 / 分号 / 制表符），UTF-8 失败回退 GB18030
     /// （中文表格导出常见）。
-    static func readCSV(from url: URL, maxRows: Int = 200, maxCols: Int = 40) -> Sheet? {
+    nonisolated static func readCSV(from url: URL, maxRows: Int = 200, maxCols: Int = 40) -> Sheet? {
         guard let data = FileManager.default.contents(atPath: url.path) else { return nil }
         // GB18030（中文表格导出常见）：CFStringEncodings.GB_18030_2000 的
         // NSStringEncoding 原值（0x80000000 | 0x0632）——写原值保持本文件
@@ -65,7 +65,7 @@ enum SpreadsheetReader {
             .map { (index: $0.offset + 1, name: $0.element) }
     }
 
-    static func readXLSX(from url: URL, sheetIndex: Int = 1, maxRows: Int = 200, maxCols: Int = 40) -> Sheet? {
+    nonisolated static func readXLSX(from url: URL, sheetIndex: Int = 1, maxRows: Int = 200, maxCols: Int = 40) -> Sheet? {
         let index = max(1, sheetIndex)
         let shared = unzipEntry(url, "xl/sharedStrings.xml").map(parseSharedStrings) ?? []
         guard let sheetXML = unzipEntry(url, "xl/worksheets/sheet\(index).xml") else { return nil }

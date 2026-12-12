@@ -138,6 +138,13 @@ extension AutomationServer {
         let messages = session.messages.suffix(12).map { message -> [String: Any] in
             var item: [String: Any] = ["id": message.id.uuidString, "role": message.role.rawValue]
             if let content = message.content { item["content"] = String(content.prefix(2000)) }
+            // 文件附件（v0.9.19 ②-1）：只暴露元数据，正文不回显。
+            if let files = message.attachments, !files.isEmpty {
+                item["attachments"] = files.map { file -> [String: Any] in
+                    ["name": file.name, "kind": file.kind.rawValue,
+                     "chars": file.text.count, "truncated": file.truncated]
+                }
+            }
             if let toolName = message.toolName { item["toolName"] = toolName }
             if let reasoning = message.reasoning { item["reasoning"] = String(reasoning.prefix(600)) }
             if let critique = message.critique { item["critique"] = String(critique.prefix(600)) }

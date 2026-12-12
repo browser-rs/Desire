@@ -1856,6 +1856,17 @@
           ]
         }
       ]
+    },
+    "agent-attachments": {
+      "what": "对话文件附件（PDF/Office/文本抽取、12k 截断、桥只回元数据）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/agent-attachments-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

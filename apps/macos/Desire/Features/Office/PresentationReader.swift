@@ -14,7 +14,7 @@ nonisolated struct PresentationDocument: Sendable {
 
 nonisolated enum PresentationReader {
 
-    static func read(url: URL, maxSlides: Int = 200,
+    nonisolated static func read(url: URL, maxSlides: Int = 200,
                      includeNotes: Bool = true) -> Result<PresentationDocument, PresentationReadError> {
         let ext = url.pathExtension.lowercased()
         guard ext == "pptx" else {

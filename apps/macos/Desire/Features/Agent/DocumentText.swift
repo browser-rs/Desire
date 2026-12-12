@@ -13,7 +13,7 @@ enum DocumentText {
 
     /// 富文本 → 纯文本（最多 maxChars）；转换失败/空文档返回 nil。
     /// 子进程带 30s 超时（v0.9.19 F3；坏文档会卡住 textutil）。
-    static func extractPlainText(from url: URL, maxChars: Int = 60_000) -> String? {
+    nonisolated static func extractPlainText(from url: URL, maxChars: Int = 60_000) -> String? {
         guard let result = try? ProcessTimeout.run(
             executable: URL(fileURLWithPath: "/usr/bin/textutil"),
             arguments: ["-convert", "txt", "-stdout", "-encoding", "UTF-8", url.path],

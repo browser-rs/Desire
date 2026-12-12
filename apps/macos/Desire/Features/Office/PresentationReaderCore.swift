@@ -50,7 +50,7 @@ nonisolated enum PresentationReaderCore {
     // MARK: - 渲染
 
     /// Markdown 大纲：# 标题 + ## 页标题 + 要点 + 备注引用。
-    static func markdown(title: String, slides: [PresentationSlide],
+    nonisolated static func markdown(title: String, slides: [PresentationSlide],
                          includeNotes: Bool) -> String {
         var lines: [String] = []
         if !title.isEmpty { lines.append("# \(title)"); lines.append("") }

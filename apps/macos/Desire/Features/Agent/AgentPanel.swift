@@ -99,6 +99,8 @@ struct AgentPanel: View {
     @State private var packNameDraft = ""
     /// Image attachments (JPEG data URIs) awaiting the next send.
     @State private var pendingImages: [String] = []
+    /// 待发文件附件（v0.9.19 ②-1）：抽取出的文本，随消息走。
+    @State private var pendingAttachments: [AttachmentCore.Attachment] = []
     /// 编辑重发（v0.8.31）：正在编辑的用户消息 id（nil = 非编辑态）。
     @State private var editingMessageID: UUID?
     @State private var isDroppingImage = false
@@ -688,6 +690,12 @@ struct AgentPanel: View {
                 onRemoveAttachment: { idx in
                     guard pendingImages.indices.contains(idx) else { return }
                     pendingImages.remove(at: idx)
+                },
+                fileAttachments: pendingAttachments,
+                onAddFileAttachment: pickFiles,
+                onRemoveFileAttachment: { idx in
+                    guard pendingAttachments.indices.contains(idx) else { return }
+                    pendingAttachments.remove(at: idx)
                 },
                 tabRefs: $pendingTabRefs,
                 tabCandidates: tabCandidates,
@@ -1521,7 +1529,8 @@ struct AgentPanel: View {
     }
 
     private var canSubmit: Bool {
-        !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !pendingImages.isEmpty
+        !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !pendingImages.isEmpty || !pendingAttachments.isEmpty
     }
 
     /// A finished assistant turn is on top — offer a re-run.
@@ -1532,6 +1541,7 @@ struct AgentPanel: View {
     private func submit() {
         let text = inputText
         let images = pendingImages.isEmpty ? nil : pendingImages
+        let files = pendingAttachments
         let tabRefs = pendingTabRefs
         historyIndex = nil            // 输入历史由 sendMessage 记录（按对话）
         inputText = ""
@@ -1542,12 +1552,13 @@ struct AgentPanel: View {
             return
         }
         pendingImages = []
+        pendingAttachments = []
         pendingTabRefs = []
         guard !tabRefs.isEmpty else {
             if store.awaitingQuestion {
-                store.sendFollowUp(text, images: images)
+                store.sendFollowUp(text, images: images, attachments: files)
             } else {
-                store.sendMessage(text, images: images)
+                store.sendMessage(text, images: images, attachments: files)
             }
             return
         }
@@ -1556,7 +1567,7 @@ struct AgentPanel: View {
         Task { @MainActor in
             await AgentTabReferenceInjector.appendNote(tabRefs, to: store)
             if store.awaitingQuestion {
-                store.sendFollowUp(text, images: images)
+                store.sendFollowUp(text, images: images, attachments: files)
             } else {
                 store.sendMessage(text, images: images)
             }
@@ -1574,6 +1585,27 @@ struct AgentPanel: View {
     }
 
     // MARK: - Image attachments
+
+    /// 文件附件（v0.9.19 ②-1）：PDF / Office / 文本，抽取文本后随消息带走。
+    private func pickFiles() {
+        let panel = NSOpenPanel()
+        panel.title = String(localized: "Attach Files")
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.begin { response in
+            guard response == .OK else { return }
+            let urls = Array(panel.urls.prefix(AttachmentCore.maxCount))
+            Task { @MainActor in
+                var added: [AttachmentCore.Attachment] = []
+                for url in urls {
+                    if let attachment = await AttachmentService.extract(from: url) {
+                        added.append(attachment)
+                    }
+                }
+                self.pendingAttachments.append(contentsOf: added)
+            }
+        }
+    }
 
     private func pickImages() {
         let panel = NSOpenPanel()

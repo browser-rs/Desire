@@ -11,7 +11,7 @@ enum PDFTextExtractor {
 
     /// 逐页取文本，按页分节带 `[p3]` 标记（模型引用可溯源）；可选页码范围
     /// （"1-5,8"，1-based——解析交给 PageRangeParser）。打不开或无文本层返回 nil。
-    static func extractText(from url: URL, maxChars: Int = 60_000, pages spec: String? = nil) -> String? {
+    nonisolated static func extractText(from url: URL, maxChars: Int = 60_000, pages spec: String? = nil) -> String? {
         guard let doc = PDFDocument(url: url) else { return nil }
         let indices: [Int]
         if let spec, !spec.trimmingCharacters(in: .whitespaces).isEmpty {

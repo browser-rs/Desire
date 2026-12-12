@@ -14,6 +14,10 @@ struct AgentInputBar: View {
     var attachments: [String] = []
     var onAddAttachment: () -> Void = {}
     var onRemoveAttachment: (Int) -> Void = { _ in }
+    /// 待发文件附件（v0.9.19 ②-1）：文本已抽取、有界。
+    var fileAttachments: [AttachmentCore.Attachment] = []
+    var onAddFileAttachment: () -> Void = {}
+    var onRemoveFileAttachment: (Int) -> Void = { _ in }
     /// `@` 引用的标签页（v0.8.22）：面板持有，这里编辑（芯片可移除）。
     @Binding var tabRefs: [AgentTabReference]
     /// 可引用的标签页快照（当前窗口的 http(s) 标签）。
@@ -134,6 +138,9 @@ struct AgentInputBar: View {
             downloadSuggestStrip
             if !attachments.isEmpty {
                 attachmentStrip
+            }
+            if !fileAttachments.isEmpty {
+                fileAttachmentStrip
             }
             if !tabRefs.isEmpty {
                 tabRefStrip
@@ -295,6 +302,42 @@ struct AgentInputBar: View {
             }
             .padding(.horizontal, 2)
         }
+    }
+
+    /// 文件附件的胶囊条（v0.9.19 ②-1）。
+    private var fileAttachmentStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(Array(fileAttachments.enumerated()), id: \.offset) { idx, file in
+                    fileAttachmentChip(file: file, index: idx)
+                }
+            }
+            .padding(.horizontal, 2)
+        }
+    }
+
+    private func fileAttachmentChip(file: AttachmentCore.Attachment, index: Int) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: "doc.text")
+                .font(.system(size: 10))
+            Text(file.name)
+                .font(.system(size: 10))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(maxWidth: 130)
+            Button { onRemoveFileAttachment(index) } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .help("Remove")
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(Capsule().fill(Color(nsColor: .controlBackgroundColor).opacity(0.7)))
+        .overlay(Capsule().stroke(Color(nsColor: .separatorColor).opacity(0.5), lineWidth: 0.5))
+        .help(file.truncated ? String(localized: "Attachment text was truncated") : file.name)
     }
 
     private func attachmentThumb(uri: String, index: Int) -> some View {
@@ -615,7 +658,10 @@ struct AgentInputBar: View {
     }
 
     private var attachButton: some View {
-        Button(action: onAddAttachment) {
+        Menu {
+            Button(String(localized: "Attach Images…")) { onAddAttachment() }
+            Button(String(localized: "Attach Files…")) { onAddFileAttachment() }
+        } label: {
             Image(systemName: "paperclip")
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(Color.secondary)
@@ -623,8 +669,10 @@ struct AgentInputBar: View {
                 .background(Circle().fill(Control.fill))
                 .overlay(Circle().stroke(Control.stroke, lineWidth: Control.strokeWidth))
         }
-        .buttonStyle(.plain)
-        .help("Attach image ( vision models)")
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Attach images or files")
     }
 
     private var directiveButton: some View {

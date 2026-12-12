@@ -46,8 +46,10 @@ return (function() {
         if (Array.isArray(src.actions)) {
             out.actions = src.actions.map(function(a) {
                 var copy = Object.assign({}, a);
-                if (copy.run) copy.run = JSON.stringify(copy.run);
-                if (copy.undo) copy.undo = JSON.stringify(copy.undo);
+                // 已是字符串的 run/undo（站点直写 JSON 串）不能再 stringify，
+                // 否则变成带外层引号的 "\"[...]\""，Swift 侧解析失败、整条动作丢失。
+                if (copy.run && typeof copy.run !== "string") copy.run = JSON.stringify(copy.run);
+                if (copy.undo && typeof copy.undo !== "string") copy.undo = JSON.stringify(copy.undo);
                 return copy;
             });
         } else if (src.actions && typeof src.actions === "object") {
@@ -59,8 +61,8 @@ return (function() {
                 if (av && typeof av === "object") {
                     var copy2 = Object.assign({}, av);
                     if (!copy2.name) copy2.name = an;
-                    if (copy2.run) copy2.run = JSON.stringify(copy2.run);
-                    if (copy2.undo) copy2.undo = JSON.stringify(copy2.undo);
+                    if (copy2.run && typeof copy2.run !== "string") copy2.run = JSON.stringify(copy2.run);
+                    if (copy2.undo && typeof copy2.undo !== "string") copy2.undo = JSON.stringify(copy2.undo);
                     namedActs.push(copy2);
                 } else {
                     warnings.push("actions." + an + " skipped: expected object");

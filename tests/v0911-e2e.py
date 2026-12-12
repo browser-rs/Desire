@@ -135,7 +135,7 @@ def start_server():
 
 
 def test_purchase():
-    call("POST", "/navigate", {"url": f"http://127.0.0.1:{WEB_PORT}/checkout"})
+    call("POST", "/new-tab", {"url": f"http://127.0.0.1:{WEB_PORT}/checkout"})
     intent = wait_until(lambda: (lambda r: r if r.get("ok") else None)(
         call("GET", "/purchases/intent")), 15)
     ok("checkout orderSummary 读取", intent and intent["intent"]["amount"] == "129"
@@ -166,8 +166,23 @@ def test_purchase():
     ok("只读检查未下单", page.get("result") == "not placed", page)
 
 
+def ensure_full_access():
+    """本地专属用例自己设访问档（AGENTS 硬规矩）：确认档会挂起审批，
+    DPP 动作就走不到执行/撤销。封闭实例的偏好是隔离的。"""
+    if call("GET", "/agent/messages").get("accessLevel") == 2:
+        return
+    call("POST", "/agent/send", {"text": "/access full"})
+    deadline = time.time() + 3
+    while time.time() < deadline:
+        if call("GET", "/agent/messages").get("accessLevel") == 2:
+            return
+        time.sleep(0.1)
+
+
 def test_undo():
-    call("POST", "/navigate", {"url": f"http://127.0.0.1:{WEB_PORT}/undo"})
+    # 新标签打开夹具（同一实例可能被其它套件留下查看器标签；navigate 落点
+    # 不确定时 DPP 解析会挂在不是当前页的 webview 上）。
+    call("POST", "/new-tab", {"url": f"http://127.0.0.1:{WEB_PORT}/undo"})
     wait_until(lambda: call("GET", "/protocol/inspect").get("declared"), 15)
     acted = call("POST", "/page/dpp-action", {"name": "apply-coupon"})
     ok("本地 DPP 动作执行", "completed" in acted.get("result", ""), acted)
@@ -267,6 +282,7 @@ def test_diagnostics():
 
 
 def main() -> int:
+    ensure_full_access()
     if not guard.guard_single_dev_instance():
         return 2
     if not guard.instance_data_dir():

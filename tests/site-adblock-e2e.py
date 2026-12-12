@@ -90,7 +90,8 @@ def main() -> int:
         echoed = call("GET", f"/site-settings?host={HOST}")
         ok("设置回显豁免", echoed.get("adBlockExempt") is True, str(echoed)[:200])
 
-        call("POST", "/navigate", {"url": url})
+        # 用新标签打开夹具（同一实例可能刚被其它套件留下查看器标签）。
+        call("POST", "/new-tab", {"url": url})
         ok("夹具页就绪", wait_ready(f"{HOST}:{PORT}"))
         time.sleep(0.5)
         status = call("GET", f"/site-settings/adblock/status?host={HOST}")

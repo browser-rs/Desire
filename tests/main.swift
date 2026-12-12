@@ -24812,6 +24812,40 @@ func testTabRestorePolicy() {
 }
 testTabRestorePolicy()
 
+func testSiteSettingsLegacyDecode() {
+    // v0.9.19 F4：旧存档缺 autoBilingual/muted —— 合成解码会整份失败，
+    // 手写解码对每个键兜默认。
+    let legacy = Data(#"{"zoom":1.25,"darkMode":true}"#.utf8)
+    if let decoded = try? JSONDecoder().decode(SiteSettings.self, from: legacy) {
+        check("站点设置：旧存档可解码", true)
+        eq("站点设置：旧存档缺键兜默认", decoded.autoBilingual, false)
+        eq("站点设置：旧存档 muted 兜默认", decoded.muted, false)
+        eq("站点设置：旧存档保留缩放", decoded.zoom, 1.25)
+        check("站点设置：旧存档深色保留", decoded.darkMode)
+    } else {
+        check("站点设置：旧存档可解码", false)
+    }
+    let full = Data(#"{"zoom":1,"autoBilingual":true,"muted":true,"javaScript":false,"minFontSize":15}"#.utf8)
+    if let decoded = try? JSONDecoder().decode(SiteSettings.self, from: full) {
+        check("站点设置：新键解码", decoded.autoBilingual && decoded.muted
+              && decoded.javaScript == false && decoded.minFontSize == 15)
+    } else {
+        check("站点设置：新键解码", false)
+    }
+    check("站点设置：缺 zoom 仍拒绝",
+          (try? JSONDecoder().decode(SiteSettings.self, from: Data("{}".utf8))) == nil)
+    var round = SiteSettings(zoom: 2.0)
+    round.muted = true
+    round.autoPlay = .allow
+    if let data = try? JSONEncoder().encode(round),
+       let back = try? JSONDecoder().decode(SiteSettings.self, from: data) {
+        check("站点设置：编解码往返", back.zoom == 2.0 && back.muted && back.autoPlay == .allow)
+    } else {
+        check("站点设置：编解码往返", false)
+    }
+}
+testSiteSettingsLegacyDecode()
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 testEventBudgetCore()

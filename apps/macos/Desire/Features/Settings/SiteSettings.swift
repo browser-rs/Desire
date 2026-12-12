@@ -28,6 +28,33 @@ struct SiteSettings: Codable {
     var fontFamily: String?
     /// 站点级 JavaScript（v0.8.95 件 6）：nil = 跟随全局 `isJavaScriptEnabled`。
     var javaScript: Bool?
+
+    init(zoom: Double) {
+        self.zoom = zoom
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case zoom, darkMode, blockedSelectors, autoPlay, autoBilingual, muted
+        case minFontSize, fontFamily, javaScript
+    }
+
+    /// 手写解码（v0.9.19 F4）：`autoBilingual`/`muted` 是后加的**非 Optional**
+    /// 键，合成解码要求键必须存在——旧存档（缺这两个键）会让整份
+    /// `[host: SiteSettings]` 解不开、该域全部站点设置丢失。这里对每个键
+    /// `decodeIfPresent` 兜默认。
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        zoom = try container.decode(Double.self, forKey: .zoom)
+        darkMode = try container.decodeIfPresent(Bool.self, forKey: .darkMode) ?? false
+        blockedSelectors = try container.decodeIfPresent([String].self,
+                                                         forKey: .blockedSelectors) ?? []
+        autoPlay = try container.decodeIfPresent(AutoPlay.self, forKey: .autoPlay)
+        autoBilingual = try container.decodeIfPresent(Bool.self, forKey: .autoBilingual) ?? false
+        muted = try container.decodeIfPresent(Bool.self, forKey: .muted) ?? false
+        minFontSize = try container.decodeIfPresent(Int.self, forKey: .minFontSize)
+        fontFamily = try container.decodeIfPresent(String.self, forKey: .fontFamily)
+        javaScript = try container.decodeIfPresent(Bool.self, forKey: .javaScript)
+    }
 }
 
 /// 站点 JavaScript 的生效判定（v0.8.95 件 6，纯逻辑进 harness）。

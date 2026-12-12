@@ -957,12 +957,15 @@ class TabManager: ObservableObject {
     func closeOthers(keeping index: Int) {
         guard tabs.indices.contains(index) else { return }
         let kept = tabs[index]
-        for tab in tabs where tab.id != kept.id {
+        // 固定标签不参与"关闭其他/左侧/右侧"（v0.9.19 F4，Safari/Chrome 同款）：
+        // 先算幸存集合，再按原顺序过滤。
+        let survivors = Set(tabs.filter { $0.id == kept.id || $0.isPinned }.map(\.id))
+        for tab in tabs where !survivors.contains(tab.id) {
             recordClosed(tab)
             tearDown(tab)
         }
-        tabs = [kept]
-        selectedIndex = 0
+        tabs = tabs.filter { survivors.contains($0.id) }
+        selectedIndex = tabs.firstIndex(where: { $0.id == kept.id }) ?? 0
         // 保留的标签要么不是分屏对象，要么成了唯一标签——两种情况都解除。
         splitPartnerID = nil
         persistSession()
@@ -970,15 +973,20 @@ class TabManager: ObservableObject {
 
     func closeToTheLeft(of index: Int) {
         guard tabs.indices.contains(index) else { return }
-        let toRemove = Array(tabs[..<index])
-        for tab in toRemove {
+        let anchorID = tabs[index].id
+        let selectedID = tabs.indices.contains(selectedIndex) ? tabs[selectedIndex].id : nil
+        // 固定标签保留（v0.9.19 F4）。
+        let doomed = Set(tabs[..<index].filter { !$0.isPinned }.map(\.id))
+        for tab in tabs where doomed.contains(tab.id) {
             recordClosed(tab)
             tearDown(tab)
         }
-        tabs = Array(tabs[index...])
-        // 选中项在被删的左段里 → 落到原 index 那个标签（现在在 0 位）；
-        // 否则索引整体左移 index。
-        selectedIndex = selectedIndex < index ? 0 : selectedIndex - index
+        tabs = tabs.filter { !doomed.contains($0.id) }
+        if let selectedID, let newIndex = tabs.firstIndex(where: { $0.id == selectedID }) {
+            selectedIndex = newIndex
+        } else {
+            selectedIndex = tabs.firstIndex(where: { $0.id == anchorID }) ?? 0
+        }
         if let partnerID = splitPartnerID, !tabs.contains(where: { $0.id == partnerID }) {
             splitPartnerID = nil
         }
@@ -987,13 +995,20 @@ class TabManager: ObservableObject {
 
     func closeToTheRight(of index: Int) {
         guard tabs.indices.contains(index) else { return }
-        let toRemove = Array(tabs[(index + 1)...])
-        for tab in toRemove {
+        let anchorID = tabs[index].id
+        let selectedID = tabs.indices.contains(selectedIndex) ? tabs[selectedIndex].id : nil
+        // 固定标签保留（v0.9.19 F4）。
+        let doomed = Set(tabs[(index + 1)...].filter { !$0.isPinned }.map(\.id))
+        for tab in tabs where doomed.contains(tab.id) {
             recordClosed(tab)
             tearDown(tab)
         }
-        tabs = Array(tabs.prefix(index + 1))
-        if selectedIndex > index { selectedIndex = index }
+        tabs = tabs.filter { !doomed.contains($0.id) }
+        if let selectedID, let newIndex = tabs.firstIndex(where: { $0.id == selectedID }) {
+            selectedIndex = newIndex
+        } else {
+            selectedIndex = tabs.firstIndex(where: { $0.id == anchorID }) ?? 0
+        }
         if let partnerID = splitPartnerID, !tabs.contains(where: { $0.id == partnerID }) {
             splitPartnerID = nil
         }

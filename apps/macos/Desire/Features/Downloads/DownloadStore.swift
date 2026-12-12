@@ -1468,12 +1468,19 @@ class DownloadStore: ObservableObject {
     private func pauseRustDownload(id: UUID) {
         if let index = downloads.firstIndex(where: { $0.id == id }),
            let url = downloads[index].sourceURL {
+            // 暂停检查点必须与周期检查点同口径（v0.9.19 F4）：此前这里不带
+            // 验证器，一暂停就把带 ETag/Last-Modified 的检查点覆盖成空——
+            // 重启续传时无法再识别资源变化。
+            let validator = rustValidators[id]
             let checkpoint = RustDownloadCheckpoint(
                 url: url.absoluteString,
                 path: Self.rustTempPath(id).path,
                 total: downloads[index].totalBytes,
                 connections: downloads[index].rustConnections,
-                speedLimit: downloads[index].speedLimit)
+                speedLimit: downloads[index].speedLimit,
+                etag: validator?.etag,
+                lastModified: validator?.lastModified,
+                contentLength: validator?.contentLength)
             if let data = try? JSONEncoder().encode(checkpoint) {
                 try? data.write(to: Self.checkpointFile(id), options: .atomic)
             }

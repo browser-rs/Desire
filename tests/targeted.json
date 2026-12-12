@@ -1812,6 +1812,17 @@
           ]
         }
       ]
+    },
+    "tab-close-pinned": {
+      "what": "关闭其他/左侧/右侧保留固定标签",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/tab-close-pinned-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

@@ -63,6 +63,25 @@ final class AgentScheduler: ObservableObject {
         var containerID: UUID? = nil
         /// 运行前附着的 Context Pack（v0.9.8 件 ③-1）；nil = 无。旧文件缺键安全。
         var contextPackIDs: [UUID]? = nil
+        /// 事件触发（v0.9.19 ④-1）：nil = 只有时间表。旧文件缺键 = nil。
+        var trigger: TaskTrigger? = nil
+        /// 最近一次事件触发时间（节流依据；与调度用的 lastFiredAt 分开）。
+        var lastTriggeredAt: Date? = nil
+
+        /// 事件触发配置：文件夹监控或 `desire://task/<name>` 深链。
+        struct TaskTrigger: Codable, Equatable {
+            enum Kind: String, Codable {
+                case folder
+                case deeplink
+            }
+            var kind: Kind
+            /// folder = 目录绝对路径；deeplink = 触发名。
+            var value: String
+            /// 去抖秒数（folder 用；默认 5，钳 0–60）。
+            var debounceSeconds: Int? = nil
+            /// 最小触发间隔（秒；默认 60，钳 0–86400）。
+            var minIntervalSeconds: Int? = nil
+        }
 
         var recurrenceText: String {
             switch recurrence {
@@ -186,6 +205,30 @@ final class AgentScheduler: ObservableObject {
         tasks = DiskStore.load([ScheduledTask].self, key: Self.storageKey) ?? []
         loadRuns()
         startClock()
+    }
+
+    // MARK: - 事件触发（v0.9.19 ④-1）
+
+    /// 事件触发投递：与定时任务同一条 deliver 链，提示词前注明来源。
+    func triggerEvent(taskID: UUID, reason: String) {
+        guard let task = tasks.first(where: { $0.id == taskID }), task.isEnabled else { return }
+        let note = String(localized: "Event trigger: \(reason)") + "\n\n"
+        deliver(task: task, promptOverride: note + task.prompt,
+                catchUp: false, scheduledFor: Date())
+    }
+
+    /// 记录触发时间（节流用；不影响定时补跑的 lastFiredAt）。
+    func noteTriggered(taskID: UUID) {
+        guard let index = tasks.firstIndex(where: { $0.id == taskID }) else { return }
+        tasks[index].lastTriggeredAt = Date()
+        save()
+    }
+
+    func setTrigger(_ trigger: ScheduledTask.TaskTrigger?, for taskID: UUID) {
+        guard let index = tasks.firstIndex(where: { $0.id == taskID }) else { return }
+        tasks[index].trigger = trigger
+        save()
+        TaskTriggerCenter.shared.reload()
     }
 
     /// 备份用（v0.8.96 件 6）：整表替换（运行记录不动）。

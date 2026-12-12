@@ -475,6 +475,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Log.app.info("open web app from launcher: \(id.uuidString, privacy: .public)")
             return
         }
+        // 事件触发（v0.9.19 ④-1）：desire://task/<name> 触发同名深链任务。
+        if let taskName = EventTriggerCore.parseDeeplink(url) {
+            let fired = TaskTriggerCenter.shared.handleDeeplink(taskName)
+            Log.app.info("desire://task/\(taskName, privacy: .public) fired=\(fired, privacy: .public)")
+            if fired { return }
+        }
         NSApp.activate(ignoringOtherApps: true)
         pendingOpenURLs.append(url)
         flushPendingOpenURLs()
@@ -491,6 +497,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // SwiftUI MenuBarExtra 的 isInserted 动态绑定会在本应用触发启动
         // 无限循环（见 MenuBarQuickEntryController 头注释）。
         MenuBarQuickEntryController.shared.install()
+        // 事件触发器（v0.9.19 ④-1）：文件夹监控在窗口出现前武装。
+        TaskTriggerCenter.shared.start()
         // 常驻模式（v0.9.8 件 ④-1）：登录项/后台驻留/补跑汇总。
         ResidentModeStore.shared.applyStartupPresentation(
             automation: CommandLine.arguments.contains("--automation"))

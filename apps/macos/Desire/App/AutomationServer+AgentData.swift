@@ -32,6 +32,13 @@ extension AutomationServer {
             row["retries"] = t.retryLimit ?? NSNull()
             row["builtin"] = t.builtin ?? NSNull()
             row["dailyTokenBudget"] = t.dailyTokenBudget ?? NSNull()
+            // 事件触发（v0.9.19 ④-1）：Kind/value/lastTriggeredAt 给桥与设置页。
+            if let trigger = t.trigger {
+                row["trigger"] = ["kind": trigger.kind.rawValue, "value": trigger.value,
+                                  "debounceSeconds": trigger.debounceSeconds ?? 5,
+                                  "minIntervalSeconds": trigger.minIntervalSeconds ?? 60]
+            }
+            row["lastTriggeredAt"] = t.lastTriggeredAt.map { $0.timeIntervalSince1970 } ?? NSNull()
             let today = AgentScheduler.shared.spendToday(for: t.name)
             let month = AgentScheduler.shared.spend(for: t.name)
             row["todayTokens"] = today.totalTokens
@@ -74,7 +81,21 @@ extension AutomationServer {
         return ["tasks": tasks, "runs": runs]
     }
 
-    static func createAgentTask(name: String, prompt: String, minutes: Int?, hour: Int?, minute: Int?, weekday: Int?, lastFiredAt: String?, retries: Int?, window: String?, jobTemplate: String? = nil, builtin: String? = nil, dailyTokenBudget: Int? = nil, contextPackIDs: [String]? = nil) throws -> [String: Any] {
+    static func createAgentTask(name: String, prompt: String, minutes: Int?, hour: Int?, minute: Int?, weekday: Int?, lastFiredAt: String?, retries: Int?, window: String?, jobTemplate: String? = nil, builtin: String? = nil, dailyTokenBudget: Int? = nil, contextPackIDs: [String]? = nil, trigger: [String: Any]? = nil) throws -> [String: Any] {
+        // 事件触发（v0.9.19 ④-1）：folder（目录路径）或 deeplink（触发名）。
+        let parsedTrigger: AgentScheduler.ScheduledTask.TaskTrigger? = {
+            guard let trigger,
+                  let rawKind = trigger["kind"] as? String,
+                  let kind = AgentScheduler.ScheduledTask.TaskTrigger.Kind(rawValue: rawKind),
+                  let value = trigger["value"] as? String,
+                  !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return nil
+            }
+            return AgentScheduler.ScheduledTask.TaskTrigger(
+                kind: kind, value: value.trimmingCharacters(in: .whitespacesAndNewlines),
+                debounceSeconds: trigger["debounceSeconds"] as? Int,
+                minIntervalSeconds: trigger["minIntervalSeconds"] as? Int)
+        }()
         let recurrence: AgentScheduler.ScheduledTask.Recurrence
         if let minutes {
             recurrence = .everyMinutes(minutes)
@@ -107,6 +128,7 @@ extension AutomationServer {
             }
             if let targetID { AgentScheduler.shared.setTarget(targetID, for: task.id) }
             if let retries { AgentScheduler.shared.setRetryLimit(retries, for: task.id) }
+            if let parsedTrigger { AgentScheduler.shared.setTrigger(parsedTrigger, for: task.id) }
             var payload: [String: Any] = ["ok": true, "name": name,
                                           "jobTemplate": jobTemplate]
             if let targetID { payload["target"] = targetID.uuidString }
@@ -122,6 +144,10 @@ extension AutomationServer {
                 name: name, recurrence: recurrence, kind: builtin,
                 targetSessionID: targetID) != nil else {
                 return ["error": "invalid name"]
+            }
+            if let task = AgentScheduler.shared.tasks.first(where: { $0.name == name }),
+               let parsedTrigger {
+                AgentScheduler.shared.setTrigger(parsedTrigger, for: task.id)
             }
             var payload: [String: Any] = ["ok": true, "name": name, "builtin": builtin]
             if let targetID { payload["target"] = targetID.uuidString }
@@ -143,6 +169,7 @@ extension AutomationServer {
             AgentScheduler.shared.setContextPacks(
                 contextPackIDs.compactMap { UUID(uuidString: $0) }, for: task.id)
         }
+        if let parsedTrigger { AgentScheduler.shared.setTrigger(parsedTrigger, for: task.id) }
         var payload: [String: Any] = ["ok": true, "name": name]
         if let targetID { payload["target"] = targetID.uuidString }
         return payload

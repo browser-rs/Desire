@@ -993,6 +993,8 @@ final class AutomationServer {
         ep("POST", "/agent/tasks/create", "Create task", params: ["name:string", "prompt?:string", "minutes?:int | hour+minute(+weekday 1=Sun…7=Sat)", "lastFiredAt?:ISO-8601 (E2E: backdate for catch-up)", "retries?:int (0-3; per-task override)", "jobTemplate?:string (run a command template; prompt unused)", "window?:uuid (target a specific window; default = newest)", "builtin?:string (weeklyReport = built-in report pipeline; prompt unused)", "dailyTokenBudget?:int (v0.9.1: skip runs after today's usage reaches this)"], example: #"-d '{"name":"t","prompt":"p","minutes":30}'"#)
         ep("POST", "/agent/tasks/remove", "Remove by name", params: ["name:string"], example: "-d '{\"name\":\"t\"}'")
         ep("POST", "/agent/tasks/budget", "Set a task's daily token budget (v0.9.1; tokens=0 clears it)", params: ["name:string", "tokens:int"], example: #"-d '{"name":"t","tokens":100000}'"#)
+        ep("GET", "/agent/tasks/triggers", "Event triggers (folder/deeplink) with armed state and last fire time", example: "…/agent/tasks/triggers")
+        ep("POST", "/agent/tasks/trigger", "Fire a task now via the event path (force defaults true)", params: ["name:string", "force?:bool"], example: #"-d '{"name":"nightly"}'"#)
         ep("POST", "/agent/tasks/fire", "Deliver prompt now (E2E)", params: ["name:string"], example: "-d '{\"name\":\"t\"}'")
         ep("POST", "/agent/tasks/continue", "Continue a chain step using its upstream's latest successful output", params: ["name:string"], example: #"-d '{"name":"report"}'"#)
         ep("POST", "/agent/tasks/chain", "Set/clear the completion chain (A → B; B's prompt may use {{prev.output}}, {{prev.output:N}}, {{prev.task}}, {{prev.artifacts}})", params: ["name:string", "chainTo?:string (empty clears)"], example: #"-d '{"name":"collect","chainTo":"report"}'"#)
@@ -3903,6 +3905,13 @@ case ("GET", "/state"):
                 guard let raw = Self.string(body, "url"), !raw.isEmpty else {
                     return try Self.json(["error": "url required"])
                 }
+                // 事件触发（v0.9.19 ④-1）：desire://task/<name> 不进标签页。
+                if let url = URL(string: raw),
+                   let taskName = EventTriggerCore.parseDeeplink(url) {
+                    let fired = TaskTriggerCenter.shared.handleDeeplink(taskName)
+                    return try Self.json(["ok": true, "triggered": fired,
+                                          "task": taskName])
+                }
                 guard let destination = InternalPages.parse(raw) else {
                     return try Self.json(["error": "only desire:// internal URLs are supported here"])
                 }
@@ -6519,8 +6528,22 @@ case ("GET", "/state"):
                     jobTemplate: Self.string(body, "jobTemplate"),
                     builtin: Self.string(body, "builtin"),
                     dailyTokenBudget: body["dailyTokenBudget"] as? Int,
-                    contextPackIDs: body["contextPackIDs"] as? [String]
+                    contextPackIDs: body["contextPackIDs"] as? [String],
+                    trigger: body["trigger"] as? [String: Any]
                 ))
+            case ("GET", "/agent/tasks/triggers"):
+                return try Self.json(["ok": true, "triggers": TaskTriggerCenter.shared.summary])
+            case ("POST", "/agent/tasks/trigger"):
+                let triggerName = Self.string(body, "name") ?? ""
+                guard let task = AgentScheduler.shared.tasks.first(where: {
+                    $0.name.lowercased() == triggerName.lowercased()
+                }) else {
+                    return try Self.json(["error": "no such task"])
+                }
+                let fired = TaskTriggerCenter.shared.fire(
+                    taskID: task.id, kind: .manual,
+                    force: (body["force"] as? Bool) ?? true)
+                return try Self.json(["ok": true, "fired": fired, "name": task.name])
             case ("POST", "/agent/tasks/remove"):
                 return try Self.json(Self.removeAgentTask(name: Self.string(body, "name") ?? ""))
             case ("POST", "/agent/tasks/budget"):

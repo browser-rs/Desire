@@ -1878,6 +1878,17 @@
           ]
         }
       ]
+    },
+    "task-triggers": {
+      "what": "事件触发器（desire:// 深链、节流、文件夹监控、手动触发）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/task-triggers-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

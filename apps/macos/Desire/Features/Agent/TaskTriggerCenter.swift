@@ -1,0 +1,145 @@
+import Combine
+import Foundation
+import os
+
+/// 事件触发器宿主（v0.9.19 ④-1）：文件夹监控（DispatchSource，去抖 + 节流）
+/// 与 `desire://task/<name>` 深链都汇到 `AgentScheduler.triggerEvent`。
+@MainActor
+final class TaskTriggerCenter: ObservableObject {
+    static let shared = TaskTriggerCenter()
+    private static let log = Logger(subsystem: "me.siwi.Desire", category: "triggers")
+
+    private final class FolderMonitor {
+        let taskID: UUID
+        let path: String
+        var source: DispatchSourceFileSystemObject?
+        var debounceTask: Task<Void, Never>?
+
+        init(taskID: UUID, path: String) {
+            self.taskID = taskID
+            self.path = path
+        }
+    }
+
+    private var monitors: [UUID: FolderMonitor] = [:]
+    private var observer: AnyCancellable?
+    private var started = false
+
+    private init() {}
+
+    /// 观察任务表：增删/改名/开关/改触发配置都会重建监控。
+    func start() {
+        guard !started else { return }
+        started = true
+        observer = AgentScheduler.shared.$tasks
+            .sink { [weak self] _ in
+                Task { @MainActor in self?.reload() }
+            }
+        reload()
+    }
+
+    func reload() {
+        let wanted = AgentScheduler.shared.tasks.filter {
+            $0.isEnabled && $0.trigger?.kind == .folder
+        }
+        let wantedIDs = Set(wanted.map(\.id))
+        for (id, monitor) in monitors where !wantedIDs.contains(id) {
+            monitor.debounceTask?.cancel()
+            monitor.source?.cancel()
+            monitors.removeValue(forKey: id)
+        }
+        for task in wanted {
+            let path = (task.trigger?.value ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !path.isEmpty else { continue }
+            if let existing = monitors[task.id] {
+                if existing.path == path { continue }
+                existing.debounceTask?.cancel()
+                existing.source?.cancel()
+                monitors.removeValue(forKey: task.id)
+            }
+            startMonitor(taskID: task.id, path: path)
+        }
+    }
+
+    private func startMonitor(taskID: UUID, path: String) {
+        let fd = open(path, O_EVTONLY)
+        guard fd >= 0 else {
+            Self.log.info("folder trigger path unavailable: \(path, privacy: .public)")
+            return
+        }
+        let monitor = FolderMonitor(taskID: taskID, path: path)
+        let source = DispatchSource.makeFileSystemObjectSource(
+            fileDescriptor: fd, eventMask: [.write, .rename, .delete, .extend],
+            queue: .main)
+        source.setEventHandler { [weak self] in
+            Task { @MainActor in self?.scheduleFolderFire(taskID: taskID) }
+        }
+        source.setCancelHandler { close(fd) }
+        source.resume()
+        monitor.source = source
+        monitors[taskID] = monitor
+        Self.log.info("folder trigger armed for '\(taskID.uuidString, privacy: .public)' at \(path, privacy: .public)")
+    }
+
+    private func scheduleFolderFire(taskID: UUID) {
+        guard let monitor = monitors[taskID] else { return }
+        let configured = AgentScheduler.shared.tasks
+            .first(where: { $0.id == taskID })?.trigger?.debounceSeconds
+        let delay = EventTriggerCore.debounceSeconds(configured)
+        monitor.debounceTask?.cancel()
+        monitor.debounceTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            self?.fire(taskID: taskID, kind: .folder)
+        }
+    }
+
+    /// 触发一次（节流后）。返回是否真的投递。
+    @discardableResult
+    func fire(taskID: UUID, kind: EventTriggerCore.TriggerKind,
+              force: Bool = false) -> Bool {
+        guard let task = AgentScheduler.shared.tasks.first(where: { $0.id == taskID }),
+              task.isEnabled else { return false }
+        let minInterval = EventTriggerCore.minIntervalSeconds(task.trigger?.minIntervalSeconds)
+        guard force || EventTriggerCore.shouldFire(lastTriggeredAt: task.lastTriggeredAt,
+                                                    now: Date(),
+                                                    minInterval: minInterval) else {
+            Self.log.info("trigger throttled: \(task.name, privacy: .public)")
+            return false
+        }
+        AgentScheduler.shared.noteTriggered(taskID: taskID)
+        AgentScheduler.shared.triggerEvent(taskID: taskID, reason: kind.rawValue)
+        return true
+    }
+
+    /// `desire://task/<name>`：找启用的同名深链任务并触发。
+    @discardableResult
+    func handleDeeplink(_ name: String) -> Bool {
+        guard let task = AgentScheduler.shared.tasks.first(where: { task in
+            guard task.isEnabled, let trigger = task.trigger,
+                  trigger.kind == .deeplink else { return false }
+            return trigger.value.caseInsensitiveCompare(name) == .orderedSame
+                || task.name.caseInsensitiveCompare(name) == .orderedSame
+        }) else { return false }
+        return fire(taskID: task.id, kind: .deeplink)
+    }
+
+    /// 桥 `GET /agent/tasks/triggers`：可查的触发面（不含路径正文）。
+    var summary: [[String: Any]] {
+        AgentScheduler.shared.tasks.compactMap { task in
+            guard let trigger = task.trigger else { return nil }
+            var row: [String: Any] = [
+                "name": task.name,
+                "kind": trigger.kind.rawValue,
+                "value": trigger.value,
+                "enabled": task.isEnabled,
+                "armed": monitors[task.id] != nil,
+            ]
+            if let last = task.lastTriggeredAt {
+                row["lastTriggeredAt"] = last.timeIntervalSince1970
+            }
+            return row
+        }
+    }
+}

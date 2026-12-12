@@ -25113,6 +25113,32 @@ func testAuthChallengeCore() {
 }
 testAuthChallengeCore()
 
+func testEventTriggerCore() {
+    // v0.9.19 ④-1：深链解析 / 去抖 / 节流。
+    eq("事件触发：解析 desire://task/名字",
+       EventTriggerCore.parseDeeplink(URL(string: "desire://task/nightly")!), "nightly")
+    eq("事件触发：百分号解码",
+       EventTriggerCore.parseDeeplink(URL(string: "desire://task/%E6%97%A5%E6%8A%A5")!), "日报")
+    eq("事件触发：非 task 深链不认",
+       EventTriggerCore.parseDeeplink(URL(string: "desire://tools/x")!), nil)
+    eq("事件触发：非 desire scheme 不认",
+       EventTriggerCore.parseDeeplink(URL(string: "https://example.com/task/x")!), nil)
+    eq("事件触发：去抖默认 5s", EventTriggerCore.debounceSeconds(nil), 5)
+    eq("事件触发：去抖钳 60s", EventTriggerCore.debounceSeconds(999), 60)
+    eq("事件触发：节流默认 60s", EventTriggerCore.minIntervalSeconds(nil), 60)
+    eq("事件触发：节流钳 86400s", EventTriggerCore.minIntervalSeconds(1_000_000), 86_400)
+    let now = Date()
+    check("事件触发：首次放行",
+          EventTriggerCore.shouldFire(lastTriggeredAt: nil, now: now, minInterval: 60))
+    check("事件触发：间隔内拒绝",
+          !EventTriggerCore.shouldFire(lastTriggeredAt: now.addingTimeInterval(-10),
+                                       now: now, minInterval: 60))
+    check("事件触发：间隔外放行",
+          EventTriggerCore.shouldFire(lastTriggeredAt: now.addingTimeInterval(-61),
+                                      now: now, minInterval: 60))
+}
+testEventTriggerCore()
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 testEventBudgetCore()

@@ -83,7 +83,7 @@
 
 | 批 | 内容 | 状态 |
 |---|---|---|
-| A | H0 验收欠账 / H1–H5 缺陷修复 / H7 闸门留痕 / ①-1 spike 与收尾 | H0 ✅ `2b2d552e`；H3–H5 ✅ `bfa8c21e`；H1/H2 ✅ `b82cf93e`；H7/①-1 待开始 |
+| A | H0 验收欠账 / H1–H5 缺陷修复 / H7 闸门留痕 / ①-1 spike 与收尾 | H0 ✅ `2b2d552e`；H3–H5 ✅ `bfa8c21e`；H1/H2 ✅ `b82cf93e`；H7 ✅ `b6edc5f9`；①-1 spike 进行中 |
 | B | ③-1 跨源 iframe 工具（旗舰） | 待开始 |
 | C | ②-1 先计划后执行 →（P2）②-2 会话工作目录 | 待开始 |
 | D | ④-1 feed 触发 | 待开始 |
@@ -786,7 +786,7 @@ v0.9.19 ⑩ 修了两处正确性缺陷并把工具链对齐（schema 覆盖、�
 | H4 | PDF 单选：按字段名分组导出"选中项的状态名"（未选中导出空串）；批量填充只置匹配状态名的那一个 | `PDFWorkbenchModel.swift:228-263,268-274` | `pdf-form-controls` 扩展：三选一夹具导出 `{"opt":"B"}` **已落地 `bfa8c21e`**：`formValues()` 单选取选中项状态名（顺手修掉 `buttonWidgetStateString` 非 Optional 的警告），`GET /pdf/form` 新增 `values` 导出视图；断言 `size == Small` 且导出值可原样批量填回 | |
 | H5 | PDF flatten：旋转 90/270 的页按旋转后的宽高输出 | `PDFWorkbenchModel.swift:508-525` | `pdf-form-flatten` 扩展：旋转页 flatten 后页宽高交换 **已落地 `bfa8c21e`**：按显示方向算缩略图尺寸、烘出页 rotation=0；夹具工具加 `--wide/--rotate90/--geometry`；`pdf-form-flatten` 19/19（宽高比一致 + rotation=0） | |
 | H6（P2） | 外部命令无超时 `waitUntilExit()` 31 处逐个判断：会卡住主流程的换 `ProcessTimeout.run`，确在后台且有终止处理的保留并注释 | 22 个文件（S9） | harness 不变；`sidecar`、文档类定向回归 |
-| **H7（P0）** | 发版闸门留痕：新增 `scripts/release-gates.sh` 跑 190 / agent-eval / Release 冒烟 / perf-probe 并写 `tests/.release-gates-<版本>.json`（逐项结果 + 产物指纹）；`release.sh` 调度前要求回执存在且产物指纹匹配，否则 die | `scripts/release.sh:115,164,173` | 自测：无回执时 `release.sh` 在调度前退出 |
+| **H7（P0）** | 发版闸门留痕：新增 `scripts/release-gates.sh` 跑 190 / agent-eval / Release 冒烟 / perf-probe 并写 `tests/.release-gates-<版本>.json`（逐项结果 + 产物指纹）；`release.sh` 调度前要求回执存在且产物指纹匹配，否则 die | `scripts/release.sh:115,164,173` | 自测：无回执时 `release.sh` 在调度前退出 **已落地 `b6edc5f9`**：`scripts/release-gates.sh`（Debug 增量重编 + adhoc 重签 → harness / 190 / agent-eval（`--lang en`）/ Release 增量构建 / Release 冒烟 / perf-probe，逐项日志 + 回执，`--allow-not-run perf --reason` 记 not_run）；`scripts/check-gate-receipt.py` 被 `release.sh` 在版本号 bump 前调用（要求 harness/190/agentEval/releaseBuild/smoke 全 passed、perf passed 或 not_run+原因、回执 commit 是 HEAD 祖先且其后无 code/test/tool/script 变更）。自测：无回执/缺闸门/not_run 无原因/过期回执四路全部拒绝，全过回执放行；`--only harness` 实跑回执入盘。 |
 
 ### ⑧-2 v0.9.19 交付面的读码复核
 

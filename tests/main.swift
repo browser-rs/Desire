@@ -25037,6 +25037,22 @@ func testDocxCommentAnchorPlacement() {
 }
 testDocxCommentAnchorPlacement()
 
+func testSideChannelRouter() {
+    // v0.9.19 ②-3：语义摘要/教训/技能补丁不再要求"配置了备用档案"。
+    eq("旁路路由：档位齐全",
+       SideChannelRouter.lanes(hasBypass: true, hasFallback: true),
+       [.bypass, .fallback, .active])
+    eq("旁路路由：只有备用档",
+       SideChannelRouter.lanes(hasBypass: false, hasFallback: true),
+       [.fallback, .active])
+    eq("旁路路由：只有旁路档",
+       SideChannelRouter.lanes(hasBypass: true, hasFallback: false),
+       [.bypass, .active])
+    eq("旁路路由：都没配也走当前档",
+       SideChannelRouter.lanes(hasBypass: false, hasFallback: false), [.active])
+}
+testSideChannelRouter()
+
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。
 testEventBudgetCore()

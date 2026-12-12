@@ -4,7 +4,9 @@
 > 弹窗拦截不做、事件触发器只做文件夹 + `desire://`；线上站点部署由用户执行）。
 > 基线：v0.9.18 tag `v0.9.18` → `1f451990`（构建 **659**，云端 run `48853104901`）；
 > 发版后文档提交 `cccb07aa`。开发分支 `feat/v0.9.19`；**进度：①-1 已落地
-> （`9e74631e`）**，其余按批 A→H 推进。
+> （`9e74631e`）；批 C 的 F1–F10 已落地（`cf44776d` F1、`8c500f8b` F2、
+> `cd6b44dc` F3、`365d597b` F4、`5d04ace4` F8、`57229ea9` F9、`0362b523` F10）**，
+> 其余按批 A→H 推进。
 > **主题**：① 挂起标签恢复根因修复（上版遗留的“切标签提示渲染进程崩溃”）+ HTTP 认证 +
 > 按站点广告豁免；② 文件附件进对话 + 会话级模型钉选 + 语义摘要不依赖备用档；③ 页面撤销
 > v3（所有写页面的工具都可撤、有用户入口）；④ 事件触发器 v1（文件夹 / URL）；
@@ -256,7 +258,7 @@ CI 仍无法激活应用。本版不改这些主链路，只回归。
 | **R19** | DPP：数组形式的 `undo` 让整个动作消失；适配包 `loginURL` 保存后丢失 | `PageProtocol/DesireProtocol.swift:571-583`；`PageProtocol/DPPAdapter.swift:93-112` | **本版 ⑩** |
 | **R20** | XLSX 行号按位置算：读器不读 `<row r>`，写回用“位置 + 1”当物理行号、行不存在就新建一行——表里省略了空行时会改到错误的行 | `SpreadsheetReader.swift:354-356,440-443`；`SpreadsheetXLSXWriter.swift:224,346-352`；`SpreadsheetViewerView.swift:728,792` | **本版 F8** |
 | **R21** | XLSX 读取到 5,000 行静默截断：`maxRows` 再大也被 `parseSheet` 的默认上限挡住，分页与 xlsx→csv 丢行没有提示 | `SpreadsheetReader.swift:66,275-276`；`DOMTools.swift:4878-4880`；`DocumentConvert.swift:293` | **本版 F9** |
-| **R22** | PPTX 两套幻灯片编号：查看器按放映顺序，编辑器/桥/Rust 按文件名——在 PowerPoint 里调过顺序的 deck 会改错页 | `PresentationReader.swift:42-47`；`PptxTextPatcher.swift:45,208-215`；`PresentationImageReplacer.swift:66-68`；`crates/ext/extract/src/lib.rs:1119-1127` | **本版 F10**（⑦-3 前置） |
+| **R22** | PPTX 两套幻灯片编号：查看器按放映顺序，编辑器/桥/Rust 按文件名——在 PowerPoint 里调过顺序的 deck 会改错页 | `PresentationReader.swift:42-47`；`PptxTextPatcher.swift:45,208-215`；`PresentationImageReplacer.swift:66-68`；`crates/ext/extract/src/lib.rs:1119-1127` | **已落地 `0362b523`**。实施中又发现一层：查看器"按放映顺序"其实是**假的**——`PresentationReader.slideOrder` 取了整段标签而不是捕获组，rId 映射永远失败、静默退回文件名顺序；已修。`pptx-slide-order` E2E 10/10（读取顺序、图片替换落在部件 slide3、放映第 2 页报"没有图片"、源文件不变）；Rust 读取同步改放映顺序，fmt/clippy/test 全过 |
 | **R23** | DOCX 段落编辑的附带损伤（制表符/换行/脚注/超链接被挤到段尾、链接文字清空）；段落编号编辑器 1 起、批注面板与桥 0 起 | `DocxParagraphCore.swift:37-40,65-84`；`DocxParagraphEditorView.swift:107`；`DocxRevisionPanel.swift:179,214-217` | **本版 F11/F12** |
 | **R24** | PDF「可搜索副本」取的是最后打开的文件而不是当前视图的；两条 PDF OCR 路径不设识别语言（图片 OCR 设了） | `PDFViewerView.swift:146,797`；`SearchablePDFWriter.swift:121-132`；`PDFTextExtractor.swift:66-68`；`ImageOCR.swift:29` | **本版 F13/F15** |
 | **R25** | PDF 批注列表里混着表单控件，“删除批注”即删字段 | `PDFWorkbenchModel.swift:523-531`；`PDFViewerView.swift:829,856-858` | **本版 F14** |
@@ -1003,7 +1005,7 @@ dpp-consistency dpp-adapter v0911`；`tools/dpp-validate.py` 对内置适配包�
 
 | # | 缺陷 → 修什么 | 证据 | 验收 |
 |---|---|---|---|
-| F8 | **表格行号按位置算**：读器不读 `<row r>`，写回用“位置 + 1”当物理行号，行不存在就新建一行——省略了空行的表会把值写到错误的行，原行不变。修：`Sheet.rowNumbers`（物理行号；`r` 缺失时退回顺序号）贯通查看器/写回/图表取值；`applyCellChanges` 遇到没有 `r` 的 `<row>`/`<c>` 拒绝保存而不是悄悄丢掉 | `SpreadsheetReader.swift:354-356,440-443`；`SpreadsheetXLSXWriter.swift:224,326-331,346-352,374-375`；`SpreadsheetViewerView.swift:728,792` | `xlsx-row-numbers`（~8）：夹具中间省略空行 → 改第 5 行落在物理第 7 行、不新增行 |
+| F8 | **表格行号按位置算**：读器不读 `<row r>`，写回用“位置 + 1”当物理行号，行不存在就新建一行——省略了空行的表会把值写到错误的行，原行不变。修：`Sheet.rowNumbers`（物理行号；`r` 缺失时退回顺序号）贯通查看器/写回/图表取值；`applyCellChanges` 遇到没有 `r` 的 `<row>`/`<c>` 拒绝保存而不是悄悄丢掉 | `SpreadsheetReader.swift:354-356,440-443`；`SpreadsheetXLSXWriter.swift:224,326-331,346-352,374-375`；`SpreadsheetViewerView.swift:728,792` | **已落地**（harness 8 项：物理行号解析、写回落物理行、不新增行、缺 `r` 拒绝补丁/退回顺序号；查看器行标签/公式/定位与 agent 编辑同样走映射。端到端并入 ⑦-1 的 `xlsx-structure`） |
 | F9 | **5,000 行静默截断**：`parseSheet` 默认上限 5,000，`readXLSX(maxRows:)` 再大也被挡住；分页注释写着“可逐页遍历全量”，xlsx→csv 丢行没有提示。修：上限随 `maxRows` 传入；`truncatedRows` 真正赋值并在工具结果/转换结果里说明 | `SpreadsheetReader.swift:16,66,275-276`；`DOMTools.swift:4859-4860,4878-4880`；`DocumentConvert.swift:293` | harness（上限传递）+ `xlsx-structure`（10,000 行夹具：结果说明截断或完整） |
 | F10 | **幻灯片两套编号**：查看器按放映顺序，编辑器/桥/Rust 按文件名——在 PowerPoint 里调过顺序的 deck，编辑器改的不是查看器显示的那一页。修：统一的 `SlideRef`（放映顺序 ⇄ 部件路径），文字编辑/图片替换/Rust 读取都按放映顺序解析 | `PresentationReader.swift:42-47`；`PptxTextPatcher.swift:45,122,208-215`；`PresentationImageReplacer.swift:66-68`；`crates/ext/extract/src/lib.rs:1119-1127` | `pptx-slide-order`（~6）：调过顺序的夹具 deck → 编辑第 2 页文字 → 查看器第 2 页变化 |
 | F11 | **段落编辑的附带损伤**：含制表符/换行/脚注引用/超链接的段落被判为可编辑，替换后整段文字并进第一个 run，这些内容被挤到段尾、链接文字被清空。修：这四类段落标为只读并给出原因（run 级编辑排以后） | `DocxParagraphCore.swift:37-40,65-84` | `docx-edit` 扩展（~4）：四类夹具段落 → `editable=false`、文件不变 |

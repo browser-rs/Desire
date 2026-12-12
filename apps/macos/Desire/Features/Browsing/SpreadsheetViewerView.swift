@@ -42,6 +42,9 @@ struct SpreadsheetViewerView: View {
     @State private var originalBuffers: [Int: SpreadsheetBuffer] = [:]
     /// 每表公式（v0.9.6 件 7-1）：key = 大写 A1 引用；值仍是缓存值。
     @State private var sheetFormulas: [Int: [String: SpreadsheetReader.CellFormula]] = [:]
+    /// 每表物理行号（v0.9.19 F8）：省略空行的表里，位置 r ≠ 行号——行标签、
+    /// 公式查找与写回都走这张映射。
+    @State private var sheetRowNumbers: [Int: [Int]] = [:]
     /// 每表按数字格式渲染的显示值（v0.9.8 件 ⑦-1）；原始值仍在 buffer.rows。
     @State private var sheetDisplayRows: [Int: [[String]]] = [:]
     /// 用公式文本替代缓存值显示。
@@ -164,6 +167,7 @@ struct SpreadsheetViewerView: View {
                 sheetBuffers[activeSheetIndex] = loaded
                 originalBuffers[activeSheetIndex] = loaded
                 sheetFormulas[activeSheetIndex] = sheet.formulas
+                sheetRowNumbers[activeSheetIndex] = sheet.rowNumbers
                 if let display = sheet.displayRows {
                     sheetDisplayRows[activeSheetIndex] = display
                 } else {
@@ -198,7 +202,8 @@ struct SpreadsheetViewerView: View {
                 guard let rows = sheetBuffers[index]?.rows,
                       let original = originalBuffers[index]?.rows,
                       let formulas = sheetFormulas[index] else { continue }
-                let changed = SpreadsheetXLSXWriter.changedRefs(rows: rows, originalRows: original)
+                let changed = SpreadsheetXLSXWriter.changedRefs(
+                    rows: rows, originalRows: original, rowNumbers: sheetRowNumbers[index])
                 if let locked = changed.first(where: {
                     formulas[$0]?.shared == true || formulas[$0]?.array == true
                 }) {
@@ -218,9 +223,11 @@ struct SpreadsheetViewerView: View {
             switch ext {
             case "xlsx":
                 let edited = dirtySheets.compactMap {
-                    index -> (index: Int, rows: [[String]], originalRows: [[String]]?)? in
+                    index -> (index: Int, rows: [[String]], originalRows: [[String]]?,
+                              rowNumbers: [Int]?)? in
                     guard let sheet = sheetBuffers[index] else { return nil }
-                    return (index, sheet.rows, originalBuffers[index]?.rows)
+                    return (index, sheet.rows, originalBuffers[index]?.rows,
+                            sheetRowNumbers[index])
                 }
                 guard !edited.isEmpty else {
                     flash(String(localized: "No changes to save"))
@@ -725,7 +732,7 @@ struct SpreadsheetViewerView: View {
             Color.clear
                 .frame(width: 34)
                 .overlay(alignment: .trailing) {
-                    Text("\(rowIndex + 1)")
+                    Text("\(physicalRow(rowIndex))")
                         .font(.system(size: 9, design: .monospaced))
                         .foregroundStyle(.tertiary)
                         .offset(x: scrollOffsetX)
@@ -788,8 +795,14 @@ struct SpreadsheetViewerView: View {
         }
     }
 
+    /// 位置索引 → 物理行号（v0.9.19 F8）。
+    private func physicalRow(_ row: Int) -> Int {
+        let numbers = sheetRowNumbers[activeSheetIndex] ?? []
+        return numbers.indices.contains(row) ? numbers[row] : row + 1
+    }
+
     private func formulaAt(row: Int, col: Int) -> SpreadsheetReader.CellFormula? {
-        let ref = SpreadsheetXLSXWriter.cellRef(row: row + 1, col: col + 1).uppercased()
+        let ref = SpreadsheetXLSXWriter.cellRef(row: physicalRow(row), col: col + 1).uppercased()
         return sheetFormulas[activeSheetIndex]?[ref]
     }
 
@@ -853,7 +866,13 @@ struct SpreadsheetViewerView: View {
             flash(String(localized: "Use A1-style cell reference (e.g. B3)"))
             return
         }
-        selectedRow = target.row
+        // A1 是物理行号；位置索引要经映射反查（v0.9.19 F8）。
+        let numbers = sheetRowNumbers[activeSheetIndex] ?? []
+        if let index = numbers.firstIndex(of: target.row + 1) {
+            selectedRow = index
+        } else {
+            selectedRow = min(target.row, max(0, buffer.rows.count - 1))
+        }
         flash(String(localized: "Jumped to \(jumpText.uppercased())"))
         _ = buffer
     }

@@ -189,16 +189,19 @@ nonisolated enum SpreadsheetXLSXWriter {
         return locked
     }
 
-    /// 与基线不同的单元格引用（大写 A1）。
+    /// 与基线不同的单元格引用（大写 A1）。`rowNumbers` = 位置 → 物理行号
+    /// （v0.9.19 F8；缺省按位置 +1）。
     nonisolated static func changedRefs(rows: [[String]],
-                                        originalRows: [[String]]) -> Set<String> {
+                                        originalRows: [[String]],
+                                        rowNumbers: [Int]? = nil) -> Set<String> {
         var refs: Set<String> = []
         for (r, row) in rows.enumerated() {
+            let physical = rowNumbers.flatMap { $0.indices.contains(r) ? $0[r] : nil } ?? (r + 1)
             for (c, field) in row.enumerated() {
                 let old = r < originalRows.count && c < originalRows[r].count
                     ? originalRows[r][c] : ""
                 if old != field {
-                    refs.insert(cellRef(row: r + 1, col: c + 1).uppercased())
+                    refs.insert(cellRef(row: physical, col: c + 1).uppercased())
                 }
             }
         }
@@ -211,17 +214,20 @@ nonisolated enum SpreadsheetXLSXWriter {
     /// 共享字符串原样保留——查看器只载入 5000 行时，后面的行不会再被丢掉。
     nonisolated static func patchSheetXML(original: String,
                                           rows: [[String]],
-                                          originalRows: [[String]]?) -> String {
+                                          originalRows: [[String]]?,
+                                          rowNumbers: [Int]? = nil) -> String? {
         guard let originalRows else {
             return legacyRebuildSheetXML(original: original, rows: rows)
         }
         var changes: [Int: [Int: String]] = [:]
         for (r, row) in rows.enumerated() {
+            // 物理行号（v0.9.19 F8）：省略了空行的表，位置 r ≠ 行号。
+            let physical = rowNumbers.flatMap { $0.indices.contains(r) ? $0[r] : nil } ?? (r + 1)
             for (c, field) in row.enumerated() {
                 let old = r < originalRows.count && c < originalRows[r].count
                     ? originalRows[r][c] : ""
                 if old != field {
-                    changes[r + 1, default: [:]][c + 1] = field
+                    changes[physical, default: [:]][c + 1] = field
                 }
             }
         }
@@ -296,9 +302,11 @@ nonisolated enum SpreadsheetXLSXWriter {
 
     /// 只改指定单元格：未编辑的行保持原 XML 块；被改的行走"原 cell XML +
     /// 变更"重建；新增行按行号插入。`changes[row][col] = 新值`（row/col 1-based）。
+    /// nil = 这个工作表的布局无法安全补丁（有 `<row>`/`<c>` 不带 `r`）——
+    /// 调用方必须放弃保存，不能悄悄丢掉这些行（v0.9.19 F8）。
     private nonisolated static func applyCellChanges(
         original: String, changes: [Int: [Int: String]]
-    ) -> String {
+    ) -> String? {
         func regex(_ pattern: String) -> NSRegularExpression? {
             try? NSRegularExpression(pattern: pattern,
                                      options: [.dotMatchesLineSeparators])
@@ -312,6 +320,8 @@ nonisolated enum SpreadsheetXLSXWriter {
         let open = ns.substring(with: dataMatch.range(at: 1))
             .replacingOccurrences(of: "/>", with: ">")
         let inner = ns.substring(with: dataMatch.range(at: 2))
+        // 缺 `r` 的行/格是规范允许的（按位置解释），但本补丁按行号定位——
+        // 宁可拒绝保存也不能把它们丢掉。
 
         struct RowBlock {
             var number: Int
@@ -324,11 +334,11 @@ nonisolated enum SpreadsheetXLSXWriter {
         for match in rowRegex.matches(in: inner, range: NSRange(location: 0, length: innerNS.length)) {
             let attrs = innerNS.substring(with: match.range(at: 1))
             guard let rRange = attrs.range(of: #"\br="([0-9]+)""#,
-                                           options: .regularExpression) else { continue }
+                                           options: .regularExpression) else { return nil }
             let number = Int(attrs[rRange]
                 .replacingOccurrences(of: "r=\"", with: "")
                 .replacingOccurrences(of: "\"", with: "")) ?? 0
-            guard number > 0 else { continue }
+            guard number > 0 else { return nil }
             let innerXML = match.range(at: 2).location == NSNotFound ? ""
                 : innerNS.substring(with: match.range(at: 2))
             rows.append(RowBlock(number: number, attrs: attrs,
@@ -339,12 +349,14 @@ nonisolated enum SpreadsheetXLSXWriter {
         var existing = Dictionary(uniqueKeysWithValues: rows.map { ($0.number, $0) })
         for (rowNumber, cells) in changes {
             if var block = existing[rowNumber] {
-                block.inner = rebuiltRowInner(block.inner, rowNumber: rowNumber,
-                                              changes: cells)
+                guard let rebuilt = rebuiltRowInner(block.inner, rowNumber: rowNumber,
+                                                    changes: cells) else { return nil }
+                block.inner = rebuilt
                 block.xml = "<row\(block.attrs)>\(block.inner)</row>"
                 existing[rowNumber] = block
             } else {
-                let innerXML = rebuiltRowInner("", rowNumber: rowNumber, changes: cells)
+                guard let innerXML = rebuiltRowInner("", rowNumber: rowNumber,
+                                                     changes: cells) else { return nil }
                 existing[rowNumber] = RowBlock(number: rowNumber,
                                                attrs: " r=\"\(rowNumber)\"",
                                                xml: "<row r=\"\(rowNumber)\">\(innerXML)</row>",
@@ -360,7 +372,7 @@ nonisolated enum SpreadsheetXLSXWriter {
     }
 
     private nonisolated static func rebuiltRowInner(_ inner: String, rowNumber: Int,
-                                                    changes: [Int: String]) -> String {
+                                                    changes: [Int: String]) -> String? {
         func regex(_ pattern: String) -> NSRegularExpression? {
             try? NSRegularExpression(pattern: pattern,
                                      options: [.dotMatchesLineSeparators])
@@ -372,11 +384,11 @@ nonisolated enum SpreadsheetXLSXWriter {
                                            range: NSRange(location: 0, length: ns.length)) {
                 let attrs = ns.substring(with: match.range(at: 1))
                 guard let refRange = attrs.range(of: #"\br="([A-Z]+)([0-9]+)""#,
-                                                 options: .regularExpression) else { continue }
+                                                 options: .regularExpression) else { return nil }
                 let ref = attrs[refRange]
                     .replacingOccurrences(of: "r=\"", with: "")
                     .replacingOccurrences(of: "\"", with: "")
-                guard let col = columnNumber(from: ref) else { continue }
+                guard let col = columnNumber(from: ref) else { return nil }
                 cells[col] = ns.substring(with: match.range)
             }
         }
@@ -485,7 +497,8 @@ nonisolated enum SpreadsheetXLSXWriter {
     /// 调用方负责 .bak 快照。`originalRows` 用于保留未编辑格的公式/样式。
     @discardableResult
     static func update(file: URL,
-                       sheets: [(index: Int, rows: [[String]], originalRows: [[String]]?)]) -> Bool {
+                       sheets: [(index: Int, rows: [[String]], originalRows: [[String]]?,
+                                 rowNumbers: [Int]?)]) -> Bool {
         guard !sheets.isEmpty else { return true }
         let fm = FileManager.default
         let dir = fm.temporaryDirectory.appendingPathComponent("xlsx-update-\(UUID().uuidString)")
@@ -506,12 +519,16 @@ nonisolated enum SpreadsheetXLSXWriter {
                 if let originalRows = sheet.originalRows {
                     let locked = lockedFormulaCells(in: original)
                     if !locked.isDisjoint(with: changedRefs(rows: sheet.rows,
-                                                            originalRows: originalRows)) {
+                                                            originalRows: originalRows,
+                                                            rowNumbers: sheet.rowNumbers)) {
                         return false
                     }
                 }
-                let patched = patchSheetXML(original: original, rows: sheet.rows,
-                                            originalRows: sheet.originalRows)
+                guard let patched = patchSheetXML(original: original, rows: sheet.rows,
+                                                  originalRows: sheet.originalRows,
+                                                  rowNumbers: sheet.rowNumbers) else {
+                    return false
+                }
                 try patched.write(to: part, atomically: true, encoding: .utf8)
             } catch {
                 return false

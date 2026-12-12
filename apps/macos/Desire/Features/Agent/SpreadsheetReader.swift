@@ -21,6 +21,10 @@ enum SpreadsheetReader {
         var displayRows: [[String]]? = nil
         /// 工作簿日期系统（1904 = true）。
         var date1904: Bool = false
+        /// 每行对应的**物理行号**（v0.9.19 F8）：Excel 会省略整行空白，位置 r
+        /// 不等于 `<row r>`；写回、公式查找与行号标签都靠这张映射。空 = 按位置
+        /// 从 1 递增（CSV / 老调用方）。
+        var rowNumbers: [Int] = []
     }
 
     /// 单元格公式（v0.9.6 件 7-1）：共享/数组公式首版只读，不尝试求值。
@@ -44,7 +48,9 @@ enum SpreadsheetReader {
         guard let text else { return nil }
         let delimiter = sniffDelimiter(text)
         let all = parseDelimited(text, delimiter: delimiter)
-        return Sheet(name: url.lastPathComponent, rows: capped(all, maxRows: maxRows, maxCols: maxCols))
+        let rows = capped(all, maxRows: maxRows, maxCols: maxCols)
+        return Sheet(name: url.lastPathComponent, rows: rows,
+                     rowNumbers: rows.isEmpty ? [] : Array(1...rows.count))
     }
 
     /// .xlsx：`unzip -p` 取 sharedStrings / 工作表 XML，XMLParser 直接解析。
@@ -86,7 +92,8 @@ enum SpreadsheetReader {
                                                        styles: styles, date1904: date1904)
             : nil
         return Sheet(name: name, rows: rows, formulas: formulas,
-                     displayRows: displayRows, date1904: date1904)
+                     displayRows: displayRows, date1904: date1904,
+                     rowNumbers: Array(parsed.rowNumbers.prefix(maxRows)))
     }
 
     private static func capped(_ rows: [[String]], maxRows: Int, maxCols: Int) -> [[String]] {
@@ -266,12 +273,15 @@ enum SpreadsheetReader {
 
     /// 行列 + 公式一起解析（v0.9.6 件 7-1）。
     nonisolated static func parseSheet(xml: Data, sharedStrings: [String],
-                                       rowCap: Int = 5_000) -> (rows: [[String]], formulas: [String: CellFormula], formats: [[Int?]]) {
+                                       rowCap: Int = 5_000) -> (rows: [[String]],
+                                                                formulas: [String: CellFormula],
+                                                                formats: [[Int?]],
+                                                                rowNumbers: [Int]) {
         let delegate = SheetDelegate(sharedStrings: sharedStrings, rowCap: rowCap)
         let parser = XMLParser(data: xml)
         parser.delegate = delegate
         parser.parse()
-        return (delegate.rows, delegate.formulas, delegate.formats)
+        return (delegate.rows, delegate.formulas, delegate.formats, delegate.rowNumbers)
     }
 
     /// xl/workbook.xml → 工作表名（按出现顺序，与 sheetN 文件序号对应）。
@@ -323,6 +333,9 @@ enum SpreadsheetReader {
         var rows: [[String]] = []
         var formulas: [String: CellFormula] = [:]
         var formats: [[Int?]] = []
+        /// 物理行号（v0.9.19 F8）：`<row r>` 缺失时按上一行 +1。
+        var rowNumbers: [Int] = []
+        private var currentRowNumber: Int?
         private var cells: [String] = []
         private var cellFormats: [Int?] = []
         private var cellRef: String?
@@ -347,6 +360,7 @@ enum SpreadsheetReader {
             case "row":
                 cells = []
                 cellFormats = []
+                currentRowNumber = Int(attributes["r"] ?? "")
             case "c":
                 cellRef = attributes["r"]
                 cellType = attributes["t"]
@@ -433,6 +447,8 @@ enum SpreadsheetReader {
             case "row":
                 rows.append(cells)
                 formats.append(cellFormats)
+                rowNumbers.append(currentRowNumber ?? ((rowNumbers.last ?? 0) + 1))
+                currentRowNumber = nil
                 if rows.count >= rowCap { parser.abortParsing() }
             default: break
             }

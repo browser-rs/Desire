@@ -4793,15 +4793,31 @@ extension BrowserToolProvider {
                         failures.append((edit["cell"] as? String) ?? "(empty)")
                         continue
                     }
-                    buffer.set(row: ref.row, col: ref.col, value: value)
+                    // A1 是物理行号；位置索引经 rowNumbers 反查（v0.9.19 F8）。
+                    let positional: Int
+                    if isXLSX, !sheet.rowNumbers.isEmpty {
+                        guard let index = sheet.rowNumbers.firstIndex(of: ref.row + 1) else {
+                            failures.append("\(cellName) (row not present in the sheet)")
+                            continue
+                        }
+                        positional = index
+                    } else {
+                        positional = ref.row
+                    }
+                    guard positional < buffer.rows.count else {
+                        failures.append("\(cellName) (out of range)")
+                        continue
+                    }
+                    buffer.set(row: positional, col: ref.col, value: value)
                     applied += 1
                 }
                 guard applied > 0 else {
                     return Self.fail("No valid edits — cell must be A1-style (e.g. B3). Invalid: \(failures.joined(separator: ", "))")
                 }
                 if isXLSX {
-                    let changed = SpreadsheetXLSXWriter.changedRefs(rows: buffer.rows,
-                                                                   originalRows: originalRows)
+                    let changed = SpreadsheetXLSXWriter.changedRefs(
+                        rows: buffer.rows, originalRows: originalRows,
+                        rowNumbers: sheet.rowNumbers)
                     if let locked = changed.first(where: {
                         sheet.formulas[$0]?.shared == true || sheet.formulas[$0]?.array == true
                     }) {
@@ -4820,7 +4836,8 @@ extension BrowserToolProvider {
                         guard SpreadsheetXLSXWriter.update(
                             file: fileURL,
                             sheets: [(index: sheetIndex, rows: buffer.rows,
-                                      originalRows: originalRows)]) else {
+                                      originalRows: originalRows,
+                                      rowNumbers: sheet.rowNumbers)]) else {
                             return Self.fail("Could not update this workbook in place (unknown layout) — export to CSV first")
                         }
                     } else {
@@ -4861,6 +4878,10 @@ extension BrowserToolProvider {
                     guard var s = sheet, rowOffset > 0, s.rows.count > 1 else { return sheet }
                     let keep = s.rows[0]
                     s.rows = [keep] + Array(s.rows.dropFirst().dropFirst(rowOffset))
+                    if s.rowNumbers.count > 1 {
+                        s.rowNumbers = [s.rowNumbers[0]]
+                            + Array(s.rowNumbers.dropFirst().dropFirst(rowOffset))
+                    }
                     if let display = s.displayRows, display.count > 1 {
                         s.displayRows = [display[0]] + Array(display.dropFirst().dropFirst(rowOffset))
                     }

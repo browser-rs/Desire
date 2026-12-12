@@ -6400,7 +6400,8 @@ func testXLSXWriter() {
     check("xlsx：多表表名与顺序", multiNames.map(\.name) == ["一", "二"])
     check("xlsx：多表表 2 读回", SpreadsheetReader.readXLSX(from: multi, sheetIndex: 2, maxRows: 10, maxCols: 5)?.rows == [["x"], ["keep"]])
     guard SpreadsheetXLSXWriter.update(
-        file: multi, sheets: [(index: 1, rows: [["h"], ["new"]], originalRows: nil)]) else {
+        file: multi, sheets: [(index: 1, rows: [["h"], ["new"]], originalRows: nil,
+                               rowNumbers: nil)]) else {
         check("xlsx：原地更新失败", false)
         return
     }
@@ -6418,15 +6419,15 @@ func testXLSXWriter() {
     """
     let patched = SpreadsheetXLSXWriter.patchSheetXML(
         original: original, rows: [["2", "6"], ["2", "3"]],
-        originalRows: [["1", "6"], ["2", "3"]])
+        originalRows: [["1", "6"], ["2", "3"]]) ?? ""
     check("xlsx 公式：未编辑格保留 <f>", patched.contains("<f>SUM(A1:A3)</f>"))
     check("xlsx 公式：未编辑格保留样式", patched.contains("<c r=\"B1\" s=\"3\">"))
     check("xlsx 公式：编辑格写成字面值", patched.contains("<c r=\"A1\"><v>2</v></c>"))
     check("xlsx 公式：row 高度保留", patched.contains("ht=\"20\""))
     check("xlsx 公式：nil 基线全部重写",
-          !SpreadsheetXLSXWriter.patchSheetXML(original: original,
-                                               rows: [["3", "6"], ["2", "3"]],
-                                               originalRows: nil)
+          !(SpreadsheetXLSXWriter.patchSheetXML(original: original,
+                                                rows: [["3", "6"], ["2", "3"]],
+                                                originalRows: nil) ?? "")
               .contains("<f>"))
     let wb = "<workbook><calcPr calcId=\"1\"/></workbook>"
     check("xlsx 公式：calcPr 打开重算",
@@ -6448,25 +6449,25 @@ func testXLSXWriter() {
     let partial = SpreadsheetXLSXWriter.patchSheetXML(
         original: large,
         rows: [["9", "6"], ["2"]],                  // 只载入前两行（查看器上限）
-        originalRows: [["1", "6"], ["2"]])
+        originalRows: [["1", "6"], ["2"]]) ?? ""
     check("xlsx 保真：只改 A1", partial.contains("<c r=\"A1\"><v>9</v></c>"))
     check("xlsx 保真：未载入的第 6000 行原样保留",
           partial.contains("<row r=\"6000\"><c r=\"A6000\" s=\"2\"><f>A2*2</f><v>4</v></c><c r=\"B6000\" t=\"s\"><v>7</v></c></row>"))
     check("xlsx 保真：原公式与样式未被截断",
           partial.contains("<c r=\"B1\" s=\"3\"><f>SUM(A1:A3)</f><v>6</v></c>"))
     check("xlsx 保真：无改动时原样返回",
-          SpreadsheetXLSXWriter.patchSheetXML(original: large,
-                                              rows: [["1", "6"], ["2"]],
-                                              originalRows: [["1", "6"], ["2"]]) == large)
+          (SpreadsheetXLSXWriter.patchSheetXML(original: large,
+                                               rows: [["1", "6"], ["2"]],
+                                               originalRows: [["1", "6"], ["2"]]) ?? "") == large)
     let extended = SpreadsheetXLSXWriter.patchSheetXML(
         original: large,
         rows: [["1", "6"], ["2"], [], ["new"]],
-        originalRows: [["1", "6"], ["2"]])
+        originalRows: [["1", "6"], ["2"]]) ?? ""
     check("xlsx 保真：新增第 4 行", extended.contains("<row r=\"4\"><c r=\"A4\" t=\"inlineStr\"><is><t xml:space=\"preserve\">new</t></is></c></row>"))
     let cleared = SpreadsheetXLSXWriter.patchSheetXML(
         original: large,
         rows: [["1", "6"], [""]],
-        originalRows: [["1", "6"], ["2"]])
+        originalRows: [["1", "6"], ["2"]]) ?? ""
     check("xlsx 保真：清空保留原样式", cleared.contains("<c r=\"A2\" s=\"1\"/>"))
 
     // v0.9.6 件 7-1：公式可见/可编辑；共享/数组公式只读。
@@ -6480,7 +6481,7 @@ func testXLSXWriter() {
     let formulaPatch = SpreadsheetXLSXWriter.patchSheetXML(
         original: "<worksheet><sheetData><row r=\"1\"><c r=\"A1\" s=\"2\"><v>1</v></c></row></sheetData></worksheet>",
         rows: [["=B1*2"]],
-        originalRows: [["1"]])
+        originalRows: [["1"]]) ?? ""
     check("xlsx 公式：编辑格写公式并保留样式",
           formulaPatch.contains("<c r=\"A1\" s=\"2\"><f>B1*2</f></c>"))
 
@@ -24879,6 +24880,47 @@ func testPasswordHealthAge() {
           !after.findings.contains { $0.issues.contains(.old) })
 }
 testPasswordHealthAge()
+
+func testSpreadsheetRowNumbers() {
+    // v0.9.19 F8：Excel 省略空行时位置 ≠ 物理行号。
+    let xml = "<worksheet><sheetData>"
+        + "<row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>h</t></is></c></row>"
+        + "<row r=\"3\"><c r=\"C3\"><v>7</v></c></row>"
+        + "<row r=\"7\"><c r=\"A7\" t=\"inlineStr\"><is><t>last</t></is></c></row>"
+        + "</sheetData></worksheet>"
+    let parsed = SpreadsheetReader.parseSheet(xml: Data(xml.utf8), sharedStrings: [])
+    eq("表格行号：解析物理行号", parsed.rowNumbers, [1, 3, 7])
+    eq("表格行号：位置行数", parsed.rows.count, 3)
+    eq("表格行号：位置 1 的单元格值", parsed.rows[1], ["", "", "7"])
+
+    // 写回：位置 1（物理第 3 行）改值，落在 r="3"，不新增行。
+    if let patched = SpreadsheetXLSXWriter.patchSheetXML(
+        original: xml, rows: [["h"], ["", "", "nine"], ["last"]],
+        originalRows: [["h"], ["", "", "7"], ["last"]], rowNumbers: [1, 3, 7]) {
+        check("表格行号：写回落在物理第 3 行",
+              patched.contains("<row r=\"3\">") && patched.contains("C3")
+              && patched.contains("nine"))
+        check("表格行号：不新增行", patched.components(separatedBy: "<row ").count - 1 == 3)
+        check("表格行号：其他行原样",
+              patched.contains("<v>7</v>") == false && patched.contains("last"))
+    } else {
+        check("表格行号：写回可用", false)
+    }
+
+    // 缺 `r` 的行 → 拒绝补丁（不能悄悄丢掉）。
+    let unsafe = "<worksheet><sheetData><row><c r=\"A1\"><v>1</v></c></row></sheetData></worksheet>"
+    check("表格行号：缺 r 的行拒绝补丁",
+          SpreadsheetXLSXWriter.patchSheetXML(original: unsafe, rows: [["2"]],
+                                              originalRows: [["1"]]) == nil)
+
+    // 缺 `r` 时按顺序号补（读取侧）。
+    let sequential = "<worksheet><sheetData><row><c r=\"A1\"><v>1</v></c></row>"
+        + "<row><c r=\"A2\"><v>2</v></c></row></sheetData></worksheet>"
+    eq("表格行号：缺 r 退回顺序号",
+       SpreadsheetReader.parseSheet(xml: Data(sequential.utf8), sharedStrings: []).rowNumbers,
+       [1, 2])
+}
+testSpreadsheetRowNumbers()
 
 // 汇总必须在**真正的文件末尾**：此前 print 在 8748 行，其后的 do 块
 // 不计总数、失败也静默（2026-11-15 新增用例时发现的历史结构问题）。

@@ -159,6 +159,11 @@ if [ -f website/sitemap.xml ]; then
 fi
 echo "版本同步断言通过（pbxproj 2 处 + 产品页 zh/en + llms.txt + sitemap）"
 
+# ── 2c. 闸门回执（v0.9.20 H7）──────────────────────────────
+log "发版闸门回执"
+python3 scripts/check-gate-receipt.py "$V" \
+  || die "闸门回执缺失/过期/有失败——先跑 scripts/release-gates.sh $V 并提交回执"
+
 # ── 3. 纯逻辑单测（40 秒）──────────────────────────────────
 log "纯逻辑单测"
 bash tests/run.sh || die "单测未过——别把本地 40 秒能发现的问题带进发版"

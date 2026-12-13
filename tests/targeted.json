@@ -1802,6 +1802,18 @@
         }
       ]
     },
+    "pptx-slides": {
+      "what": "PPTX 幻灯片结构（v0.9.20 ⑦-1）：reorder/duplicate/hide/show/delete 全走新文件、放映顺序读回一致、复制页同内容、源文件不变、越界拒绝",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/pptx-slides-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
+    },
     "tab-restore-safety": {
       "what": "挂起标签恢复安全（30 循环零崩溃 / 滚动恢复 / 骨架重建 / 拒绝挂起选中页）",
       "checks": [

@@ -87,7 +87,7 @@
 | B | ③-1 跨源 iframe 工具（旗舰） | ✅ `cf8cbff2`（E2E 19/19、E80、harness 6778/0） |
 | C | ②-1 先计划后执行 →（P2）②-2 会话工作目录 | ✅ ②-1 `2e8dbf2b`（E79 54/54）、②-2 `b995dddf`（E2E 11/11） |
 | D | ④-1 feed 触发 | ✅ `7e475e1f`（E2E 20/20、E81） |
-| E | ⑦-1 PPTX 结构 → ⑦-2 PDF 安全 →（P2）⑦-3 Markdown 工作台 | ⑦-1 **进行中（部分）**：核心 + 桥落地、harness 全过；E2E 未通未登记 |
+| E | ⑦-1 PPTX 结构 → ⑦-2 PDF 安全 →（P2）⑦-3 Markdown 工作台 | ⑦-1 ✅（E2E 12/12）；⑦-2/⑦-3 待开始 |
 | F | ⑤-1 场景检测 → ⑥-1 堆栈 →（P2）⑤-2 降噪 / ⑥-2 帧动画 | 待开始 |
 | G | H6 超时收口 /（P2）①-2 弹窗 / ⑩ DPP / ⑫ Rust / ⑪ Website / ⑨ 可发现性 | 待开始 |
 
@@ -723,6 +723,8 @@ agent-eval **E80** 45/45（模型先 listFrames 再按 frame 点击）、harness
 对话框写明"自定义放映与跳页链接不会自动更新"；备注母版关系缺失的 deck 复制页时如实
 报错。回退 = 右键菜单不显示，桥保留。
 
+**已落地（2026-12-13，`091802cb`+本条）**：`PPTXSlideStructureCore`（sldIdLst 解析/重排/删除/复制位/隐藏，harness 19 项）+ `PresentationSlideStructure`（IO：解包 → 动 presentation.xml + rels + [Content_Types] + 复制 slide 部件与 rels → zip → unzip -t → 读回校验；输出新文件）+ 桥 `POST /documents/presentation/structure`（1 起放映顺序，entries 带 hidden）。验证：**pptx-slides 12/12**（重排后放映顺序变化、复制后页数+1 且内容同源页、隐藏/取消隐藏、删尾页、越界拒绝、源文件字节不变、读回走 `POST /documents/presentation`）。
+**E2E 首轮两处断言错误的教训**：① outline→页映射（`#` 是 deck 标题不是页，`##` 才是页）；② **改完源码必须重编译重签再跑 E2E**——首轮 7 项断言挂全在旧二进制（切片 bug 未修复的版本）上，白耗一轮排查。
 **已落地（部分，2026-12-13，未完成——E2E 未通，不登记定向区）**：
 `PPTXSlideStructureCore`（sldIdLst 解析/重排/删除/复制位/隐藏，harness 19 项全过）+
 `PresentationSlideStructure`（IO：解包 → 动 presentation.xml + rels + [Content_Types] +

@@ -71,22 +71,23 @@ def main() -> int:
         ok("拒绝覆盖源文件", bool(same.get("error")), str(same)[:160])
 
         base_order = deck_order(str(source))
-        reordered = structure(str(source), str(folder / "reordered.pptx"), "reorder", [2, 4])
-        ok("重排成功", reordered.get("ok") is True, str(reordered)[:200])
+        base_slides = call("POST", "/documents/presentation",
+                           {"path": str(source)}).get("slides")
+        reordered = structure(str(source), str(folder / "reordered.pptx"), "reorder", [2, 3])
+        ok("重排成功", reordered.get("ok") is True and reordered.get("slides") == 3,
+           str(reordered)[:200])
         order = deck_order(str(folder / "reordered.pptx"))
         ok("重排后放映顺序变化", order != base_order
-           and order.find("Alpha") > order.find("Gamma"), f"before={base_order[:120]} after={order[:120]}")
+           and order.find("Gamma") < order.find("Beta"), f"before={base_order[:120]} after={order[:120]}")
         ok("源文件字节未变",
            hashlib.sha256(source.read_bytes()).hexdigest() == before_hash)
 
-        base_slides = (call("POST", "/documents/presentation",
-                            {"path": str(source)}).get("slides"))
         duplicated = structure(str(source), str(folder / "duplicated.pptx"), "duplicate", [3])
         ok("复制后页数 +1", duplicated.get("ok") is True
            and duplicated.get("slides") == base_slides + 1, str(duplicated)[:240])
         dup_order = deck_order(str(folder / "duplicated.pptx"))
         ok("复制页与原页同内容",
-           dup_order.count("beta body") >= 2, dup_order[:240])
+           dup_order.count("gamma body") >= 2, dup_order[:240])
 
         hidden = structure(str(source), str(folder / "hidden.pptx"), "hide", [1])
         entries = hidden.get("entries") or []

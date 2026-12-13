@@ -142,7 +142,7 @@ nonisolated enum PresentationSlideStructure {
                 of: "</Relationships>",
                 with: "<Relationship Id=\"\(newRId)\" "
                     + "Type=\"http://schemas.openxmlformats.org/officeDocument/2006/"
-                    + "relationships/slide\" Target=\"slides/\(newNumber).xml\"/>"
+                    + "relationships/slide\" Target=\"slides/slide\(newNumber).xml\"/>"
                     + "</Relationships>")
             // 复制页只需 slide 的 override（媒体是 Default 条目、与源页共享）。
             if !types.contains("PartName=\"/\(newPath)\"") {

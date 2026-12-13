@@ -43,6 +43,12 @@ struct AppCommands: Commands {
             Button("Settings…") { postCommand(.showSettings) }
                 .keyboardShortcut(binding("settings", ",", .command))
         }
+        // 退出也走 AppDelegate.requestTerminate()：标准的 Quit 菜单项直接调 terminate:，
+        // 有 sheet 挂着时会被 AppKit 拦下（见 requestTerminate 的注释）。
+        CommandGroup(replacing: .appTermination) {
+            Button("Quit Desire") { AppDelegate.requestTerminate() }
+                .keyboardShortcut("q", modifiers: .command)
+        }
 
         // MARK: - File
 

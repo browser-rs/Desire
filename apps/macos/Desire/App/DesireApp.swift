@@ -601,11 +601,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 任务，回复永远不来，进程挂着不死（2026-12-05 实测：登录后经桥退出必现）。
     /// 从事件循环顶层发起的 ⌘Q / Apple 事件没有这个问题，那条路保持原样。
     static func requestTerminate() {
+        dismissBlockingSheets()
         guard let syncStore = AppState.live?.syncStore, syncStore.needsQuitFlush else {
             NSApp.terminate(nil)
             return
         }
-        syncStore.flushOnQuit { NSApp.terminate(nil) }
+        syncStore.flushOnQuit {
+            dismissBlockingSheets()
+            NSApp.terminate(nil)
+        }
+    }
+
+    /// 退出前先收掉挂着的 sheet 与模态框。AppKit 在 `terminate:` 里、**问 delegate 之前**
+    /// 就以 "App termination blocked by modal sheet" 中止终止流程（2026-12-13 实测：作业
+    /// 面板开着超过两三秒，菜单退出 / SIGTERM / 桥退出全部静默失败，日志里只有
+    /// "Termination aborted"；开着不到 1.5 秒时 sheet 还没挂完，反而退得掉）——
+    /// `applicationShouldTerminate` 里收 sheet 的那段因此从来跑不到。
+    ///
+    /// 收完要 `close()`：`terminate:` 自己还会转几百毫秒的主循环（状态恢复落盘），只
+    /// `endSheet` 不关窗口的话，SwiftUI 那边 `isPresented` 还是 true，会在这几百毫秒里把
+    /// sheet **重新挂回来**，照样被拦（作业链 E2E 末尾实踩）。
+    private static func dismissBlockingSheets() {
+        if NSApp.modalWindow != nil {
+            NSApp.abortModal()
+        }
+        for window in NSApp.windows {
+            if let sheet = window.attachedSheet {
+                window.endSheet(sheet)
+                sheet.close()
+            }
+        }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

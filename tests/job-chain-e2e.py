@@ -14,7 +14,8 @@ r"""作业链 E2E（v0.9.21 ④-1）：看得见 + 断了能续。
 重启：链 B 停着、链 D（sleep）跑着时经桥退出、同 dataDir 重启——链 B 原样还在且能续、
 已成功步骤的文件没被重写；链 D 被标成"应用重启导致中断"并可续。随后在界面里打开作业
 面板：链段出现、停住的链有「从第 N 步继续」、停因与桥一致、步骤状态对得上；改第 2 步的
-参数点「继续」→ 链走完，第 1 步没有重跑。
+参数点「继续」→ 链走完，第 1 步没有重跑。最后面板还开着时退出：sheet 挂着时 AppKit 曾在
+问 delegate 之前就以 "modal sheet" 中止终止流程（菜单退出、SIGTERM、桥退出全部静默失败）。
 
 会退出并重启开发实例（POST /app/quit + tools/launch-hermetic.sh <dataDir>），全程不占前台。
 前置：封闭实例（run-targeted 起）。
@@ -41,6 +42,8 @@ BASE = "http://127.0.0.1:8799"
 opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 AX_TOOL = "/tmp/desire-axfield"
 AX_SOURCE = ROOT / "tools" / "axfield.swift"
+MENU_TOOL = "/tmp/desire-menupress"
+MENU_SOURCE = ROOT / "tools" / "menupress.swift"
 CATALOG = json.loads((ROOT / "apps" / "macos" / "Desire" / "Localizable.xcstrings").read_text(
     encoding="utf-8"))["strings"]
 SUSTAINED_SECONDS = 1.0
@@ -162,13 +165,41 @@ def fingerprint(path):
 
 # ---- 界面段（无障碍树）----
 
-def build_ax_tool():
-    if os.path.exists(AX_TOOL) and os.path.getmtime(AX_TOOL) >= os.path.getmtime(AX_SOURCE):
+def build_tool(source, target):
+    if os.path.exists(target) and os.path.getmtime(target) >= os.path.getmtime(source):
         return
-    result = subprocess.run(["xcrun", "swiftc", "-O", str(AX_SOURCE), "-o", AX_TOOL],
+    result = subprocess.run(["xcrun", "swiftc", "-O", str(source), "-o", target],
                             capture_output=True, text=True, timeout=180)
-    if result.returncode != 0 or not os.path.exists(AX_TOOL):
-        raise SystemExit(f"✗ 编不出无障碍工具：{result.stderr[-400:]}")
+    if result.returncode != 0 or not os.path.exists(target):
+        raise SystemExit(f"✗ 编不出无障碍工具 {source.name}：{result.stderr[-400:]}")
+
+
+def build_ax_tool():
+    build_tool(AX_SOURCE, AX_TOOL)
+
+
+def menu_press(pid, titles):
+    """按标题完全相等找菜单项并按下；几种语言的文案一起给。"""
+    result = subprocess.run([MENU_TOOL, str(pid), "press", "|".join(sorted(titles))],
+                            capture_output=True, text=True, timeout=30)
+    return result.returncode, (result.stdout.strip() or result.stderr.strip())
+
+
+def process_gone(pid):
+    try:
+        os.kill(pid, 0)
+        return False
+    except OSError:
+        return True
+
+
+def wait_exit(pid, timeout=20):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if process_gone(pid) and not bridge_up(timeout=1):
+            return True
+        time.sleep(0.3)
+    return False
 
 
 def ax(pid, *args):
@@ -489,6 +520,36 @@ def main() -> int:
                and ax(pid, "get", f"jobs.chain.state.{id_b}")[1] in label_in_any_language("Finished"),
                ax(pid, "get", f"jobs.chain.state.{id_b}")[1])
             ok("界面续跑没有重跑第 1 步", fingerprint(os.path.join(work_b, "step1.txt")) == before_b)
+        # ---------------- 面板开着时退出 ----------------
+        # sheet 挂稳（开着不到 1.5 秒时本来就退得掉，验不到这条）。界面段没跑时面板还没开，
+        # 经桥打开——这条路不需要无障碍树。
+        if why:
+            call("POST", "/panel", {"name": "jobs", "show": True})
+        time.sleep(3)
+        pid = dev_pid()
+        if why:
+            try:
+                call("POST", "/app/quit", {}, timeout=10)
+            except Exception:
+                pass
+            label, detail = "作业面板开着也能退出（桥）", "经桥 POST /app/quit"
+        else:
+            # 菜单里的「退出」与 ⌘Q 是同一项——走真实菜单项，不注入按键。
+            build_tool(MENU_SOURCE, MENU_TOOL)
+            code, detail = menu_press(pid, label_in_any_language("Quit Desire"))
+            label = "作业面板开着也能退出（菜单「退出」，⌘Q 同一项）"
+            if code != 0:
+                detail = f"没按到菜单项：{detail}"
+        gone = wait_exit(pid)
+        ok(label, gone, "" if gone else detail)
+        if not gone:
+            # 退不掉也别把后面的检查卡死：兜底再经桥退一次。
+            try:
+                call("POST", "/app/quit", {}, timeout=10)
+            except Exception:
+                pass
+            wait_exit(pid, timeout=10)
+        relaunch(data_dir)
         ok("全程没有占住前台", _activation["sustained"] is None, _activation["sustained"])
     finally:
         watch_stop[0] = True

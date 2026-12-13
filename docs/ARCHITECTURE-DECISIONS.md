@@ -99,6 +99,21 @@
   AND category == "tabs"'` 里的 `close: key=… others=[…] terminating=… archived=…` 行。
   另：应用窗口不在当前 Space/屏上时 **AX 窗口列表为空、CG 全部 onscreen=false**
   （进程活着、桥正常）——AX 探针查不到窗口不等于窗口不存在，先 `open -a` 激活再看。
+- **有 sheet 挂着时 `terminate:` 在问 delegate 之前就中止（2026-12-13）**：主窗口上挂着
+  sheet（作业面板、模板面板这类 `.sheet`）且挂稳两三秒后，`NSApp.terminate` / ⌘Q /
+  SIGTERM 全部被 AppKit 以 "App termination blocked by modal sheet" → "Termination aborted"
+  静默拦下，**`applicationShouldTerminate` 不会被调用**——收 sheet 的代码放在那里等于没放
+  （开着不到 1.5 秒时 sheet 还没挂完，反而退得掉，容易误判成"偶发"）。规矩：**收 sheet 放在
+  发起终止之前**（`AppDelegate.requestTerminate()`：先 `endSheet` 挂着的 sheet、
+  `abortModal` 模态框，再 `terminate`）；菜单的「退出」也走 `requestTerminate`
+  （`CommandGroup(replacing: .appTermination)`），别留一条直接 `terminate:` 的旁路。
+  收完必须再 `sheet.close()`：`terminate:` 自己还会转几百毫秒主循环（状态恢复落盘），
+  只 `endSheet` 不关窗口时 SwiftUI 的 `isPresented` 仍是 true，会在这几百毫秒里把 sheet
+  **重新挂回来**，照样被拦（首版只 `endSheet` + `orderOut`，简单场景过、作业链 E2E 末尾
+  挂）。
+  验证：`tests/job-chain-e2e.py` 末尾（面板开着时按真实菜单项退出，`tools/menupress.swift`）；
+  判据看 `/usr/bin/log show --predicate 'processID == <pid>'` 里有没有
+  "Asking app delegate whether applicationShouldTerminate:"。
 - **分栏拖拽（0.3.10 终版，用户实测收敛）**：**HSplitView 原生分栏**——
   分屏右栏/MQ 检查器/Agent/DevTools 全部是其子视图，分隔条与拖拽由
   SwiftUI 提供，视图内**零拖拽代码**。宽度协商只走子视图

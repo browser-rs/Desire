@@ -80,6 +80,20 @@ curl -s -X POST $B/beforeunload/resolve -d '{"leave":false}'   # 留下
 curl -s -X POST $B/beforeunload/resolve -d '{"leave":true}'    # 离开
 ```
 
+## 后台任务与作业链
+
+```bash
+curl -s $B/jobs/chains                                   # 每条链：state、stopReason、每一步的 status / jobID、stepArtifacts、resumeFrom
+curl -s -X POST $B/jobs/chains/resume -d '{"chainID":"…"}'                      # 从第一个没完成的步骤接着跑
+curl -s -X POST $B/jobs/chains/resume -d '{"name":"nightly","patch":{"2":{"format":"pdf"}}}'   # 续跑时改这一步及之后的参数
+curl -s -X POST $B/jobs/chains/cancel -d '{"chainID":"…"}'                      # 不再推进；当前步骤是命令作业的一并取消
+```
+
+- 续跑只从停住的那一步开始，**已成功的步骤不重跑**。`patch` 的键是 1 起的步号，只能改
+  续跑点及之后步骤**已有的**参数（`kind` 因此改不了）；运行中 / 已完成的链拒绝续跑。
+- 链记录落在本地（DiskStore `ops.jobs.chains`，不是同步域），留最近 20 条 / 7 天。退出时
+  还在跑的链下次启动标成「应用重启导致中断」，同样可续。
+
 ## 数据存储（书签/阅读列表/搜索历史/快拨/站点设置/元素屏蔽）
 
 ```bash
@@ -94,6 +108,7 @@ curl -s "$B/site-settings?host=example.com"
 ```bash
 curl -s -X POST $B/panel -d '{"name":"downloads","show":true}'
 curl -s "$B/panel/snapshot?name=downloads"        # 进程内渲染 PNG → ~/desire_panel.png
+curl -s -X POST $B/panel -d '{"name":"jobs","show":true}'   # 打开作业面板（工具栏的 sheet；只能开，关闭在界面里）
 ```
 
 ## 注意事项
@@ -104,5 +119,5 @@ curl -s "$B/panel/snapshot?name=downloads"        # 进程内渲染 PNG → ~/de
 - `/command restoreArchivedSession` 会弹文件选择框，同样仅限有人在场的
   场景使用。
 - 服务器默认只绑 127.0.0.1；对外暴露务必加 `--automation-token`。
-- DiskStore 落盘为 500ms 防抖异步写；断言前留出时间，结束进程用
-  `osascript -e 'quit app "Desire"'` 而非 `kill -9`。
+- DiskStore 落盘为 500ms 防抖异步写；断言前留出时间。结束开发实例走桥的
+  `POST /app/quit`，不要按应用名发 AppleScript（会同时命中用户开着的正式版），也不要 `kill -9`。

@@ -14044,6 +14044,107 @@ func testJobChainCore() {
         check("chain：失败停链", false)
     }
 }
+
+// ---------- 作业链：看得见 + 断了能续（v0.9.21 ④-1） ----------
+
+func testJobChainResume() {
+    let a = UUID(), c = UUID()
+    eq("chain 续跑：步骤态（done / pending / failed / pending）",
+       JobChainCore.stepStates(stepCount: 4, startedJobIDs: [a, nil, c, nil],
+                               jobStates: ["done", nil, "failed", nil]),
+       [.done, .pending, .failed, .pending])
+    eq("chain 续跑：启动失败没留 jobID = 未启动",
+       JobChainCore.stepStates(stepCount: 2, startedJobIDs: [a], jobStates: ["done"]), [.done, .pending])
+    eq("chain 续跑：作业查不到 = unknown",
+       JobChainCore.stepStates(stepCount: 1, startedJobIDs: [a], jobStates: [nil]), [.unknown])
+    eq("chain 续跑：排队 / 暂停 / 运行中都算在跑",
+       JobChainCore.stepStates(stepCount: 3, startedJobIDs: [a, a, a],
+                               jobStates: ["queued", "paused", "running"]),
+       [.running, .running, .running])
+    eq("chain 续跑：取消",
+       JobChainCore.stepStates(stepCount: 1, startedJobIDs: [a], jobStates: ["cancelled"]), [.cancelled])
+    eq("chain 续跑：续跑点 = 第一个没完成的",
+       JobChainCore.resumePoint([.done, .failed, .pending]), .at(index: 1))
+    eq("chain 续跑：有步骤在跑就先不续",
+       JobChainCore.resumePoint([.done, .running, .pending]), .busy)
+    eq("chain 续跑：全部完成", JobChainCore.resumePoint([.done, .done]), .finished)
+    eq("chain 续跑：作业查不到也能续",
+       JobChainCore.resumePoint([.done, .unknown, .pending]), .at(index: 1))
+    let reason = JobChainCore.stopReason(stepIndex: 1, state: "failed", error: "Unsupported target format: x")
+    check("chain 续跑：停因带步骤号与原因",
+          reason.contains("2") && reason.hasSuffix(": Unsupported target format: x"), reason)
+    eq("chain 步骤态：起不来的一步显示成失败",
+       JobChainCore.markingLaunchFailure([.done, .pending, .pending], at: 1), [.done, .failed, .pending])
+    eq("chain 步骤态：标成失败后续跑点不变",
+       JobChainCore.resumePoint(JobChainCore.markingLaunchFailure([.done, .pending, .pending], at: 1)),
+       .at(index: 1))
+    check("chain 步骤态：没有要标的 / 越界 / 那一步已有作业时原样返回",
+          JobChainCore.markingLaunchFailure([.done, .pending], at: nil) == [.done, .pending]
+              && JobChainCore.markingLaunchFailure([.done], at: 3) == [.done]
+              && JobChainCore.markingLaunchFailure([.done, .running], at: 1) == [.done, .running])
+
+    let steps = [
+        JobChainCore.Step(kind: .command, params: ["tool": "/bin/echo"]),
+        JobChainCore.Step(kind: .officeBatch, params: ["folder": "{prev.artifactDir}", "format": "docx"]),
+        JobChainCore.Step(kind: .command, params: ["tool": "/bin/ls", "args": "{prev.artifact}"])]
+    let parsed = JobChainCore.parsePatch(["2": ["format": "pdf"]])
+    eq("chain 补丁：步号解析（1 起 → 下标）", parsed.patch, [1: ["format": "pdf"]])
+    check("chain 补丁：键不是步号拒绝", JobChainCore.parsePatch(["later": ["a": "b"]]).error != nil)
+    check("chain 补丁：改已成功的步骤被拒",
+          JobChainCore.patchError(steps: steps, from: 1, patch: [0: ["tool": "x"]]) != nil)
+    check("chain 补丁：塞这一步没有的参数被拒（kind 也因此改不了）",
+          JobChainCore.patchError(steps: steps, from: 1, patch: [1: ["kind": "command"]]) != nil)
+    check("chain 补丁：步号越界被拒",
+          JobChainCore.patchError(steps: steps, from: 1, patch: [7: ["format": "pdf"]]) != nil)
+    check("chain 补丁：只动续跑点及之后、键都是已有参数 → 通过",
+          JobChainCore.patchError(steps: steps, from: 1,
+                                  patch: [1: ["format": "pdf"], 2: ["tool": "/bin/ls"]]) == nil)
+    let patched = JobChainCore.applying(patch: [1: ["format": "pdf"]], to: steps)
+    check("chain 补丁：套上后只改被改的那个键、原数组不动",
+          patched[1].params == ["folder": "{prev.artifactDir}", "format": "pdf"]
+              && steps[1].params["format"] == "docx")
+    check("chain 续跑：认出引用上一步产物的步骤",
+          JobChainCore.referencesPreviousArtifact(steps[1])
+              && !JobChainCore.referencesPreviousArtifact(steps[0]))
+
+    let run = JobChainRun(name: "链", steps: steps, startedJobIDs: [UUID(), nil], state: .stopped,
+                          stopReason: "Step 2 failed",
+                          createdAt: Date(timeIntervalSince1970: 1_800_000_000),
+                          updatedAt: Date(timeIntervalSince1970: 1_800_000_100),
+                          stepArtifacts: ["/tmp/out", nil], launchFailedStep: 1)
+    let data = try? JSONEncoder().encode(run)
+    let decoded = data.flatMap { try? JSONDecoder().decode(JobChainRun.self, from: $0) }
+    eq("chain 落盘：编解码往返", decoded, run)
+    // 本版新增的字段都是 Optional：缺键照常解得开。
+    let minimal = try? JSONDecoder().decode(JobChainRun.self, from: Data("""
+        {"id":"\(UUID().uuidString)","name":"旧记录","steps":[],"startedJobIDs":[],"state":"finished"}
+        """.utf8))
+    check("chain 落盘：缺键解码（新增字段都是 Optional）",
+          minimal?.state == .finished && minimal?.stopReason == nil && minimal?.stepArtifacts == nil
+              && minimal?.templateID == nil && minimal?.createdAt == nil && minimal?.stamp == .distantPast
+              && minimal?.launchFailedStep == nil)
+
+    let now = Date()
+    func settledRun(hoursAgo: Int) -> JobChainRun {
+        // 保留按 `stamp`（updatedAt 优先）算年龄——两个时间都给，否则 updatedAt 取默认的"现在"。
+        let stamp = now.addingTimeInterval(-Double(hoursAgo) * 3600)
+        return JobChainRun(name: "c\(hoursAgo)", steps: [], state: .finished,
+                           createdAt: stamp, updatedAt: stamp)
+    }
+    var many = (1...25).map { settledRun(hoursAgo: $0) }
+    let oldest = many[24]
+    let running = JobChainRun(name: "跑着", steps: [], state: .running,
+                              createdAt: now.addingTimeInterval(-30 * 86_400))
+    many.append(running)
+    let kept = JobChainCore.pruned(many, now: now)
+    check("chain 保留：只留 20 条，运行中的永远保留",
+          kept.count == 20 && kept.contains(running)
+              && !kept.contains { $0.id == oldest.id } && kept.contains { $0.id == many[0].id },
+          "\(kept.count)")
+    check("chain 保留：7 天前的完成记录丢掉、6 天前的留着",
+          JobChainCore.pruned([settledRun(hoursAgo: 8 * 24)], now: now).isEmpty
+              && JobChainCore.pruned([settledRun(hoursAgo: 6 * 24)], now: now).count == 1)
+}
 func testJobTemplateShareCore() {
     let base = JobTemplate(name: "Build", tool: "xcodebuild",
                            args: ["-scheme", "Desire"], cwd: "/tmp",
@@ -14321,6 +14422,7 @@ testScreenshotScaleNote()
 testPixelDiff()
 testArtifactIndex()
 testJobChainCore()
+testJobChainResume()
 testJobTemplateShareCore()
 
 

@@ -97,6 +97,7 @@ nonisolated enum ToolRisk: Int, Comparable {
         "trafficLog",
         // 后台任务（v0.8.39）：列表/详情只读；watch/cancel/retry 是写操作走默认 sideEffect
         "listBackgroundTasks", "backgroundTaskStatus", "listJobTemplates",
+        "listJobChains",
         "imageInfo",
         // Deep page data extraction (read-only)
         "getTables", "getImages", "getPageMeta", "getElementHTML", "getNetworkLog",
@@ -175,6 +176,8 @@ nonisolated enum ToolRisk: Int, Comparable {
     /// effect. Every call requires explicit confirmation.
     private static let dangerousTools: Set<String> = [
         "executeJS", "runCommand", "runBackgroundCommand", "runJobTemplate",
+        // 作业链续跑（v0.9.21 ④-1）：会重新起一个步骤，与起链同级。
+        "resumeJobChain",
         // 凭据操作：填存档密码并（可选）提交登录——必须显式确认。
         "fillLogin",
         // 日历事件删除（v0.7.20）：**不可逆**且无 Always-Allow 可接受——

@@ -314,7 +314,12 @@ extension BrowserToolProvider {
                                                           conversationID: conversationID)
             switch chain {
             case .success(let chainID):
+                // 第一步没起来：链记录留着（stopped、带停因）——告诉模型怎么续。
+                if let run = JobChainRunner.shared.chain(id: chainID), run.state == .stopped {
+                    return fail(String(localized: "Chain “\(template.name)” did not start — \(run.stopReason ?? ""). Fix the cause, then continue with resumeJobChain (chainID \(chainID.uuidString))."))
+                }
                 return String(localized: "Chain template “\(template.name)” started (\(template.chainSteps.count) steps) as chain \(chainID.uuidString). Each step starts when the previous one finishes.")
+                    + " " + String(localized: "If a step fails, fix the cause, then continue from that step with resumeJobChain — finished steps are not re-run.")
             case .failure(let error):
                 return fail(error.message)
             }
@@ -328,6 +333,47 @@ extension BrowserToolProvider {
         switch result {
         case .success(let id):
             return String(localized: "Template “\(template.name)” started as job \(id.uuidString).")
+        case .failure(let error):
+            return fail(error.message)
+        }
+    }
+
+    /// 最近的作业链与每一步的状态（v0.9.21 ④-1，只读）：停因、能不能续、从哪一步续。
+    static func listJobChains() -> String {
+        let runner = JobChainRunner.shared
+        let runs = runner.runs
+        guard !runs.isEmpty else { return String(localized: "No job chains yet.") }
+        return runs.prefix(10).map { run -> String in
+            var lines = [String(localized: "• \(run.name) — \(run.state.rawValue) · chainID \(run.id.uuidString)")]
+            let statuses = runner.statuses(of: run)
+            let steps = statuses.enumerated()
+                .map { "\($0.offset + 1) \($0.element.rawValue)" }
+                .joined(separator: ", ")
+            lines.append(String(localized: "  steps: \(steps)"))
+            if let reason = run.stopReason {
+                lines.append(String(localized: "  reason: \(reason)"))
+            }
+            if run.state == .stopped, case .at(let index) = runner.resumeDecision(of: run) {
+                lines.append(String(localized: "  resume: from step \(index + 1)"))
+            }
+            return lines.joined(separator: "\n")
+        }.joined(separator: "\n")
+    }
+
+    /// 续跑一条停住的链（v0.9.21 ④-1）：从第一个没完成的步骤接着跑，已成功的步骤不重跑。
+    /// `chainID` 或 `name` 二选一；`patch`（键 = 1 起的步号）只改续跑点及之后步骤的参数。
+    static func resumeJobChain(_ args: [String: Any]) async -> String {
+        let rawPatch = args["patch"] as? [String: [String: String]]
+        if args["patch"] != nil, rawPatch == nil {
+            return fail("patch must map step numbers to {parameter: value}")
+        }
+        let runner = JobChainRunner.shared
+        guard let run = runner.chain(id: args["chainID"] as? String, name: args["name"] as? String) else {
+            return fail("No chain with that id or name")
+        }
+        switch await runner.resume(runID: run.id, patch: rawPatch) {
+        case .success(let step):
+            return String(localized: "Chain “\(run.name)” resumed from step \(step + 1). Finished steps are not re-run.")
         case .failure(let error):
             return fail(error.message)
         }

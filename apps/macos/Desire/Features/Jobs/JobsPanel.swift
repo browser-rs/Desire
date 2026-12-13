@@ -13,6 +13,8 @@ struct JobsPanel: View {
     @ObservedObject private var watches = JobWatchStore.shared
     @ObservedObject private var residentStore = ResidentJobStore.shared
     @ObservedObject private var eventJournal = DPPEventJournalStore.shared
+    /// 作业链（v0.9.21 ④-1）：面板顶部的「作业链」段与续跑确认。
+    @ObservedObject private var chains = JobChainRunner.shared
     @Environment(\.dismiss) private var dismiss
     @Environment(\.appAccent) private var appAccent: Color
 
@@ -27,6 +29,11 @@ struct JobsPanel: View {
     @State private var searchText = ""
     @State private var selected = Set<UUID>()
     @State private var batchNote: String?
+    /// 续跑确认打开的是哪条链；`chainNote` 是续跑 / 取消被拒时的原因（写在链段下面）。
+    @State private var resumeChain: JobChainRunner.Snapshot?
+    @State private var chainNote: String?
+    /// 链段内容的高度（量出来的；面板高度固定，链段超过上限就自己滚）。
+    @State private var chainContentHeight: CGFloat = 0
 
     private func filtered(_ jobs: [JobRecord]) -> [JobRecord] {
         var rows = jobs
@@ -233,6 +240,7 @@ struct JobsPanel: View {
                 }
             }
 
+            chainSection
             if store.allJobs.isEmpty {
                 VStack(spacing: 8) {
                     Spacer()
@@ -274,6 +282,57 @@ struct JobsPanel: View {
             if let detailJobID {
                 JobDetailView(jobID: detailJobID)
             }
+        }
+        .sheet(isPresented: Binding(
+            get: { resumeChain != nil },
+            set: { if !$0 { resumeChain = nil } })) {
+            if let chain = resumeChain {
+                JobChainResumeSheet(chain: chain) { drafts in
+                    resumeChain = nil
+                    guard let drafts else { return }
+                    // 跳出 sheet 的收起事务再动 store。
+                    Task { @MainActor in
+                        if case .failure(let error) = await chains.resume(runID: chain.id,
+                                                                         stepDraft: drafts) {
+                            chainNote = error.message
+                        } else {
+                            chainNote = nil
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// 链段最多占多高。面板是固定的 640×560：链段不设上限时，几条链加一次"显示步骤"
+    /// 就把上面的统计挤变形、下面的作业列表挤成一行（2026-12-13 截图实踩）。
+    private static let chainSectionMaxHeight: CGFloat = 210
+
+    /// 作业链段（v0.9.21 ④-1）：有链才出现。内容不足上限时贴着内容，超过了在段内滚动。
+    @ViewBuilder
+    private var chainSection: some View {
+        if !chains.snapshots.isEmpty || chainNote != nil {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 6) {
+                    JobChainSection(
+                        chains: chains.snapshots,
+                        onResume: { resumeChain = $0 },
+                        onCancel: { chain in
+                            chainNote = chains.cancel(runID: chain.id)
+                        },
+                        onOpenJob: { detailJobID = $0 })
+                    if let chainNote {
+                        Text(chainNote)
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.vertical, 2)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                    chainContentHeight = $0
+                }
+            }
+            .frame(height: min(chainContentHeight, Self.chainSectionMaxHeight))
         }
     }
 

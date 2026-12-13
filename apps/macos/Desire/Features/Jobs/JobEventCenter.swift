@@ -39,6 +39,8 @@ final class JobEventCenter {
     /// 启动/重启时补交付已终态但 watcher 还挂着的任务（例如 app 重启后
     /// 命令被标 interrupted）。也清理已删会话的 watcher。
     func reconcileAtLaunch() {
+        // 作业链（v0.9.21 ④-1）：落盘时还在跑的链对账——此时步骤作业的中断标记已写好。
+        JobChainRunner.shared.reconcileAtLaunch()
         // 重启前排队的命令：依赖可能已在盘上满足，补一次 drain（v0.9.2 件 7）。
         BackgroundCommandStore.shared.drainQueue()
         for watch in JobWatchStore.shared.watches where !watch.isDone {
@@ -51,6 +53,16 @@ final class JobEventCenter {
         for delivery in deliveries {
             deliverGroup(delivery)
         }
+    }
+
+    // MARK: - 作业链（v0.9.21 ④-1）
+
+    /// 链停住：往发起会话写一条备注——停在哪、为什么、怎么续。失败步骤自己的作业
+    /// 摘要另有备注与通知（`deliverIndividual`），这里只补链这一层。
+    func recordChainStopped(_ run: JobChainRun, stepIndex: Int) {
+        guard let conversationID = run.conversationID else { return }
+        appendNote(String(localized: "Chain “\(run.name)” stopped at step \(stepIndex + 1): \(run.stopReason ?? ""). Fix the cause, then continue from that step with resumeJobChain (chainID \(run.id.uuidString)) — finished steps are not re-run."),
+                   to: conversationID)
     }
 
     // MARK: - 单任务

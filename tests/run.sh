@@ -176,6 +176,7 @@ SOURCES=(
   apps/macos/Desire/Features/Jobs/JobTemplateShareCore.swift
   apps/macos/Desire/Features/Jobs/ArtifactIndex.swift
   apps/macos/Desire/Features/Jobs/JobChainCore.swift
+  apps/macos/Desire/Features/Jobs/JobChainRun.swift
   apps/macos/Desire/Features/Jobs/JobMetricsCore.swift
   apps/macos/Desire/Features/Jobs/ResidentQueueCore.swift
   apps/macos/Desire/Features/Promotion/Playbook.swift

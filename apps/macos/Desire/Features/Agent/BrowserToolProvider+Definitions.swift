@@ -337,6 +337,20 @@ extension BrowserToolProvider {
                 ], required: [])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "listJobChains",
+                description: "List recent job chains with each step's status (done/failed/pending/running/cancelled/unknown), the stop reason and the step a stopped chain would resume from. READ-ONLY — call it to learn why a chain stopped before resumeJobChain.",
+                parameters: AgentJSONSchema(type: "object", properties: [:], required: [])
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "resumeJobChain",
+                description: "Continue a stopped job chain from its first unfinished step (finished steps are NOT re-run). Same approval tier as runJobTemplate. Find the chain with listJobChains; pass chainID or the chain's name, and optionally a patch {\"<step number>\": {\"param\": \"value\"}} to fix the failing step (only the resume step and later; keys must be parameters that step already has).",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "chainID": AgentJSONSchemaValue(type: "string", description: "Chain id from runJobTemplate / listJobChains"),
+                    "name": AgentJSONSchemaValue(type: "string", description: "Chain (template) name — resumes the most recent stopped chain with that name"),
+                    "patch": AgentJSONSchemaValue(type: "object", description: "Optional: step number → {parameter: value}; only for the resume step and later steps"),
+                ], required: [])
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
                 name: "runJobTemplate",
                 description: "Run a saved background-command template (or a chained template — each step starts when the previous one finishes, outputs flowing via {prev.artifact}). Same approval tier as runBackgroundCommand; returns a job id immediately. Use report=resume when the user wants a report-back.",
                 parameters: AgentJSONSchema(type: "object", properties: [

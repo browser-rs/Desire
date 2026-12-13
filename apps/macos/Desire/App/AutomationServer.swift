@@ -438,7 +438,7 @@ final class AutomationServer {
         ep("POST", "/explainer/cancel", "Cancel an explainer job (partial files are removed; a batch keeps the videos already finished)", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("POST", "/explainer/open", "Open the job's project.dtl in VideoPro for further editing", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
         // Panels & chrome
-        ep("POST", "/panel", "Open/close an app panel (downloads, devtools+tab)", params: ["name:string", "show?:bool", "tab?:string"], example: #"-d '{"name":"devtools","tab":"network"}'"#)
+        ep("POST", "/panel", "Open/close an app panel (downloads, devtools+tab; jobs = open the Jobs sheet, v0.9.21)", params: ["name:string", "show?:bool", "tab?:string"], example: #"-d '{"name":"devtools","tab":"network"}'"#)
         ep("POST", "/app/focus", "Borrow the foreground (action=borrow: activate this instance and start timing) or give it back (action=release: re-activate the user's previous app and log how long it was held). A release without a borrow does nothing; /state.focus reports held / from / loans / lastLoanMs plus foregroundAllowed / strayActivations / strayUnreturned / maxStrayMs. An instance started in the background (no --foreground-allowed) never keeps the foreground without a loan: if it becomes active anyway it returns it at once and counts the event", params: ["action?:borrow|release (default borrow)"], example: #"-d '{"action":"borrow"}'"#)
         ep("POST", "/app/quit", "Graceful quit (same path as Cmd+Q: terminate → flush → exit)", example: "-d '{}'")
         ep("GET", "/app/resident", "Always-on state: login item status, menu-bar start, missed-run summary, honesty flag pausedWhileQuit", example: "…/app/resident")
@@ -1109,6 +1109,9 @@ final class AutomationServer {
         ep("POST", "/jobs/pause", "Pause a running background command (SIGSTOP to its process group; timeout does not advance while paused) (v0.9.5)", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("POST", "/jobs/resume", "Resume a paused background command (SIGCONT; same log, timeout continues) (v0.9.5)", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
         ep("POST", "/jobs/retry", "Retry a failed background command as a NEW job", params: ["id:uuid"], example: #"-d '{"id":"<uuid>"}'"#)
+        ep("GET", "/jobs/chains", "Job chains (v0.9.21 ④-1): per chain — state (running|finished|stopped), stopReason, step states (done|failed|pending|running|cancelled|unknown), jobID per started step, stepArtifacts and resumeFrom (1-based step a stopped chain would continue at; null when it cannot resume)", example: "…/jobs/chains")
+        ep("POST", "/jobs/chains/resume", "Continue a stopped chain from its first unfinished step (finished steps are not re-run). chainID or name; patch maps 1-based step numbers to {param: value} for the resume step and later", params: ["chainID?:uuid", "name?:string", "patch?:object"], example: #"-d '{"chainID":"<uuid>","patch":{"2":{"format":"pdf"}}}'"#)
+        ep("POST", "/jobs/chains/cancel", "Cancel a running chain: it stops advancing and the step's command job is cancelled too", params: ["chainID:uuid"], example: #"-d '{"chainID":"<uuid>"}'"#)
         ep("GET", "/tools/batch", "Current batch-tool run: running/progress/detail/summary and per-file results", example: "…/tools/batch")
         ep("POST", "/tools/batch", "Run a pure file batch in the background: regexReplace | hash | encoding (sources are never modified; returns a job id)", params: ["action:string", "paths?:string[]", "path?:string", "pattern?:string", "template?:string", "algorithm?:string", "fromEncoding?:string", "toEncoding?:string", "textEncoding?:string", "outputDir?:string"], example: #"-d '{"action":"hash","paths":["/tmp/a.txt"],"algorithm":"sha256"}'"#)
         ep("POST", "/tools/batch/cancel", "Cancel the running batch-tool job", example: "-d '{}'")
@@ -2225,6 +2228,12 @@ case ("GET", "/state"):
                 return try Self.json(Self.jobsPauseResume(body, resume: true))
             case ("POST", "/jobs/retry"):
                 return try Self.json(await Self.jobsRetry(body))
+            case ("GET", "/jobs/chains"):
+                return try Self.json(Self.jobChainsList())
+            case ("POST", "/jobs/chains/resume"):
+                return try Self.json(await Self.jobChainsResume(body))
+            case ("POST", "/jobs/chains/cancel"):
+                return try Self.json(Self.jobChainsCancel(body))
             case ("GET", "/tools/batch"):
                 return try Self.json(Self.batchToolStatus())
             case ("POST", "/tools/batch"):
@@ -9910,6 +9919,15 @@ case ("GET", "/state"):
                 "visible": app.devToolsStore.isDevModeEnabled,
                 "panel": app.devToolsStore.activePanel.rawValue,
             ]
+        }
+        if name == "jobs" {
+            // 作业面板（v0.9.21 ④-1）：工具栏上的 sheet，显隐是 Toolbar 的本地状态——
+            // 走通知总线打开。只能开：关闭没有桥入口，`show:false` 照实回。
+            guard show != false else {
+                return ["ok": false, "error": "the jobs sheet can only be opened from the bridge — dismiss it in the UI"]
+            }
+            NotificationCenter.default.post(name: .openJobsPanel, object: nil)
+            return ["ok": true, "visible": true]
         }
         guard name == "downloads" else { return ["error": "unknown panel"] }
         // v0.7.30：下载面板状态独立于 AppState（避免整个窗口重绘导致弹出卡顿）。

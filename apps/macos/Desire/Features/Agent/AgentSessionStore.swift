@@ -199,6 +199,7 @@ class AgentSessionStore: ObservableObject {
         "unzipArchive", "listArchive", "batchConvertFolder", "batchProcessPDFs",
         "batchTrimVideos", "convertDocument", "batchDocuments",
         "saveJobTemplate", "runJobTemplate", "listJobTemplates", "runBackgroundCommand",
+        "listJobChains", "resumeJobChain",
         "batchEditImagesJob",
     ]
 

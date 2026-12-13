@@ -317,6 +317,12 @@ extension AutomationServer {
                     template: template, conversationID: conversationID)
                 switch chain {
                 case .success(let chainID):
+                    // 第一步没起来：链记录留着（stopped、带停因），照实回——调用方按 chainID 续跑。
+                    if let run = JobChainRunner.shared.chain(id: chainID), run.state == .stopped {
+                        return ["ok": false, "chainID": chainID.uuidString,
+                                "steps": template.chainSteps.count,
+                                "error": "chain did not start — \(run.stopReason ?? "")"]
+                    }
                     return ["ok": true, "chainID": chainID.uuidString,
                             "steps": template.chainSteps.count]
                 case .failure(let error):
@@ -452,6 +458,78 @@ extension AutomationServer {
         case .failure(let message):
             return ["error": message.message]
         }
+    }
+
+    // MARK: - 作业链（v0.9.21 ④-1）
+
+    /// 一条链的 JSON：状态、停因、每一步的状态与 jobID、续跑点（1 起；不能续 = null）。
+    static func jobChainJSON(_ snapshot: JobChainRunner.Snapshot) -> [String: Any] {
+        let run = snapshot.run
+        var json: [String: Any] = [
+            "chainID": run.id.uuidString,
+            "name": run.name,
+            "state": run.state.rawValue,
+            "steps": run.steps.enumerated().map { offset, step -> [String: Any] in
+                var item: [String: Any] = [
+                    "step": offset + 1,
+                    "kind": step.kind.rawValue,
+                    "status": snapshot.statuses[offset].rawValue,
+                    "params": step.params,
+                ]
+                if offset < run.startedJobIDs.count, let jobID = run.startedJobIDs[offset] {
+                    item["jobID"] = jobID.uuidString
+                }
+                return item
+            },
+            "stepArtifacts": (run.stepArtifacts ?? []).map { path -> Any in
+                path != nil ? path! : NSNull()
+            },
+            "resumeFrom": snapshot.resumeFrom != nil ? snapshot.resumeFrom! : NSNull(),
+        ]
+        if let reason = run.stopReason {
+            json["stopReason"] = reason
+        } else {
+            json["stopReason"] = NSNull()
+        }
+        return json
+    }
+
+    static func jobChainsList() -> [String: Any] {
+        ["ok": true, "chains": JobChainRunner.shared.snapshots.map(jobChainJSON)]
+    }
+
+    /// `POST /jobs/chains/resume`：从第一个没完成的步骤接着跑（已成功的不重跑）。
+    static func jobChainsResume(_ body: [String: Any]) async -> [String: Any] {
+        let patch = body["patch"] as? [String: [String: String]]
+        guard body["patch"] == nil || patch != nil else {
+            return ["error": "patch must map step numbers to {parameter: value}"]
+        }
+        let runner = JobChainRunner.shared
+        guard let run = runner.chain(id: string(body, "chainID"), name: string(body, "name")) else {
+            return ["error": "no chain with that id or name"]
+        }
+        switch await runner.resume(runID: run.id, patch: patch) {
+        case .success(let step):
+            var json = jobChainJSON(runner.snapshot(of: runner.chain(id: run.id) ?? run))
+            json["ok"] = true
+            json["resumedFrom"] = step + 1
+            return json
+        case .failure(let error):
+            var json = jobChainJSON(runner.snapshot(of: runner.chain(id: run.id) ?? run))
+            json["error"] = error.message
+            return json
+        }
+    }
+
+    /// `POST /jobs/chains/cancel`：链不再推进；当前步骤是命令作业的一并取消。
+    static func jobChainsCancel(_ body: [String: Any]) -> [String: Any] {
+        guard let raw = string(body, "chainID"), let id = UUID(uuidString: raw) else {
+            return ["error": "chainID is required"]
+        }
+        if let error = JobChainRunner.shared.cancel(runID: id) {
+            return ["error": error]
+        }
+        return ["ok": true, "chainID": raw]
     }
 
     static func jobsLog(_ query: [String: String]) -> [String: Any] {

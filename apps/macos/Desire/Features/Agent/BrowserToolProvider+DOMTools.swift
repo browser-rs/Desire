@@ -1284,6 +1284,10 @@ extension BrowserToolProvider {
             return Self.listJobTemplates(args)
         case "runJobTemplate":
             return await Self.runJobTemplate(args, conversationID: ownerSession?.conversationId)
+        case "listJobChains":
+            return Self.listJobChains()
+        case "resumeJobChain":
+            return await Self.resumeJobChain(args)
         case "batchConvertFolder":
             return Self.batchConvertFolder(args, conversationID: ownerSession?.conversationId)
         case "imageInfo":

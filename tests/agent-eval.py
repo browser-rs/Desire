@@ -1143,6 +1143,101 @@ c.addEventListener('click', function(ev) {
                 emit_tool("call_e20_look", "screenshot", {})
             return
 
+        # CHAINRESUME（v0.9.21 ④-1）：作业链断了能续——saveJobTemplate（第 2 步的格式
+        # 不支持）→ runJobTemplate → listJobChains（链还在跑就再看，最多 40 次）→ 从
+        # 结果里解析 chainID 与续跑步号 → resumeJobChain 带补丁 → 回执。判定按
+        # tool_call_id 结构（同 E21 的教训，不看结果措辞）；chainID / 步号取 UUID 与
+        # 数字，随界面语言不变。python3 + officeBatch（html → pdf 应用内转换），
+        # 不需要浏览器——后台可跑。
+        if "CHAINRESUME" in mode_text:
+            # 链名每次唯一（提示词里带）：实例上留着上一轮的同名旧链也不会认错。
+            chain_name = "eval-chain-resume-" + (re.search(r"CHAINRESUME-(\w+)", mode_text) or [None, "x"])[1]
+
+            def emit_tool(call_id, name, args):
+                call = {"index": 0, "id": call_id, "type": "function",
+                        "function": {"name": name, "arguments": json.dumps(args)}}
+                chunk = {"id": "chatcmpl-chainr", "object": "chat.completion.chunk",
+                         "created": int(time.time()), "model": model,
+                         "choices": [{"index": 0,
+                                      "delta": {"role": "assistant", "tool_calls": [call]},
+                                      "finish_reason": None}]}
+                self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+                done = {"id": "chatcmpl-chainr", "object": "chat.completion.chunk",
+                        "created": int(time.time()), "model": model,
+                        "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]}
+                self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+                self.wfile.write(b"data: [DONE]\n\n")
+                self.wfile.flush(); self.close_connection = True
+
+            def _cid(m):
+                return (m.get("toolCallId") or m.get("tool_call_id") or "")
+            results = {_cid(m): (m.get("content") or "")
+                       for m in round_msgs if m.get("role") == "tool"}
+            # 结果按 tool_call_id 的序号排：最后一次 listJobChains 的才是现状。
+            lists = sorted(((cid, text) for cid, text in results.items()
+                            if cid.startswith("call_cr_list")),
+                           key=lambda item: int(re.sub(r"\D", "", item[0]) or 0))
+            if "call_cr_resume" in results:
+                sse_reply("CHAINRESUMEFAIL" if results["call_cr_resume"].startswith("Error:")
+                          else "CHAINRESUMED")
+                return
+            if lists:
+                # 按条解析：每条链一段（"• " 起），续跑那一行从行首认（链名里就有
+                # "resume"，不能拿子串找行）。取**这一条链自己**的 chainID 与续跑步号——
+                # 实例上可能有同名的旧链，整篇取第一个 UUID 会张冠李戴。
+                latest = lists[-1][1]
+                target = None
+                for block in re.split(r"(?m)^(?=• )", latest):
+                    # 只看这一条链自己：实例上别的链能不能续，与这次无关。
+                    if not block.startswith("• " + chain_name + " "):
+                        continue
+                    chain_id = re.search(r"chainID\s+([0-9A-Fa-f-]{36})", block)
+                    step = re.search(
+                        r"^\s*resume:\s*from step\s*(\d+)"
+                        r"|^\s*续跑：从第\s*(\d+)\s*步|^\s*續跑：從第\s*(\d+)\s*步",
+                        block, re.MULTILINE)
+                    number = next((group for group in (step.groups() if step else ()) if group), None)
+                    if chain_id and number == "2":
+                        target = chain_id.group(1)
+                        break
+                if target:
+                    emit_tool("call_cr_resume", "resumeJobChain",
+                              {"chainID": target, "patch": {"2": {"format": "pdf"}}})
+                elif len(lists) < 40:
+                    emit_tool(f"call_cr_list{len(lists)}", "listJobChains", {})
+                else:
+                    sse_reply("CHAINRESUMEFAIL")
+                return
+            if "call_cr_run" in results:
+                emit_tool("call_cr_list0", "listJobChains", {})
+                return
+            if "call_cr_save" in results:
+                emit_tool("call_cr_run", "runJobTemplate",
+                          {"name": chain_name, "report": "none"})
+                return
+            root = eval_path('chainr')
+            emit_tool("call_cr_save", "saveJobTemplate", {
+                "name": chain_name,
+                "steps": [
+                    {"kind": "command", "params": {
+                        "tool": "python3",
+                        "args": json.dumps([
+                            "-c",
+                            "import os,sys; r=sys.argv[1]; os.makedirs(r+'/in', exist_ok=True); "
+                            "open(r+'/in/hello.html','w').write('<p>hi</p>'); "
+                            "open(r+'/step1.txt','w').write(str(os.getpid())); "
+                            "print('@@desire:artifact {\"path\":\"' + r + '/in\"}')",
+                            root])}},
+                    {"kind": "officeBatch", "params": {"folder": "{prev.artifactDir}", "format": "zzz"}},
+                    {"kind": "command", "params": {
+                        "tool": "python3",
+                        "args": json.dumps([
+                            "-c",
+                            "import os,sys; open(sys.argv[2]+'/listing.txt','w')"
+                            ".write(repr(sorted(os.listdir(sys.argv[1]))))",
+                            "{prev.artifactDir}", root])}},
+                ]})
+            return
         # CHAINTEST（v0.8.57 批 2）：作业链三拍——saveJobTemplate(steps) →
         # runJobTemplate（链推进）→ DONE。步骤全用 python3（allowlist 内、
         # 不需要浏览器——CI 可跑）；产物经 @@desire:artifact 控制行自报，
@@ -2452,6 +2547,7 @@ def install_profile():
     global eval_policies
     eval_policies = []
     for tool in ["mergeImages", "cropImage", "saveJobTemplate", "runJobTemplate",
+                 "resumeJobChain",
                  "translatePage",
                  "subscribeFeed", "unsubscribeFeed", "batchEditImages",
                  "runBackgroundCommand", "editVideoPro", "editTimeline",
@@ -3149,6 +3245,86 @@ def case_job_chain():
     finally:
         _shutil.rmtree(chain_dir, ignore_errors=True)
         bridge("POST", "/jobs/templates", body={"action": "delete", "name": "eval-chain"})
+
+
+def case_job_chain_resume():
+    """E82 作业链断了能续（v0.9.21 ④-1）：链停在第 2 步（officeBatch 的格式不支持）
+    → 模型 listJobChains 看到停因与续跑点 → resumeJobChain 带补丁 → 链走完。
+    断言：轨迹里先查后续、chainID 取自查询结果、补丁改的是第 2 步、桥里这条链
+    finished、第 1 步没有重跑。必须开新会话（理由同 E21：runJobTemplate /
+    resumeJobChain 是危险级，跨回合污点会让审批没人批）。"""
+    import shutil as _shutil
+    chain_dir = os.path.join(str(workdir), "chainr")
+    _shutil.rmtree(chain_dir, ignore_errors=True)
+    # 链名每次唯一：同一个实例上重跑时，上一轮留下的旧链 / 旧作业不混进断言。
+    chain_name = "eval-chain-resume-" + uuid.uuid4().hex[:6]
+    new_agent_conversation()
+    try:
+        msgs = run_case(f"EVAL-CHAINRESUME-{chain_name.split('-')[-1]} 这条链停了："
+                        "查清原因，把格式改成 pdf 后从停住的那一步续跑")
+        turn = json.loads(bridge("GET", "/agent/trace")["jsonl"].split("\n")[-1])
+        # 回答取轨迹里的 answer：/agent/messages 只回最后 12 条，这一回合工具轮次多、
+        # 链每步完成还会各补一条系统备注，用户消息早被挤出窗口（last_exchange 会断）。
+        answer = turn.get("answer") or ""
+        check("E82 模型查过停因后把链续完", answer == "CHAINRESUMED", answer[:160])
+        steps = turn.get("steps") or []
+        names = [s.get("action") for s in steps]
+        ordered = (names[:2] == ["saveJobTemplate", "runJobTemplate"]
+                   and "listJobChains" in names and "resumeJobChain" in names
+                   and names.index("listJobChains") < names.index("resumeJobChain")
+                   and names[-1] == "resumeJobChain")
+        check("E82 轨迹：存模板 → 起链 → 查链 → 续跑", ordered, names)
+        check("E82 没有工具报错", not any(s.get("threwError") for s in steps),
+              [(s.get("action"), (s.get("result") or "")[:80]) for s in steps if s.get("threwError")])
+        resume_step = next((s for s in steps if s.get("action") == "resumeJobChain"), {})
+        try:
+            args = json.loads(resume_step.get("args") or "{}")
+        except ValueError:
+            args = {}
+        listed = [s.get("result") or "" for s in steps if s.get("action") == "listJobChains"]
+        check("E82 chainID 取自 listJobChains 的结果",
+              bool(args.get("chainID")) and args["chainID"].lower() in listed[-1].lower(), args)
+        check("E82 补丁改的是第 2 步的 format", args.get("patch") == {"2": {"format": "pdf"}},
+              args.get("patch"))
+        check("E82 listJobChains 报出停因和续跑点",
+              "zzz" in listed[-1] and ("from step 2" in listed[-1] or "第 2 步" in listed[-1]),
+              listed[-1][:300])
+        row = None
+        deadline = time.time() + 30
+        while time.time() < deadline:
+            rows = bridge("GET", "/jobs/chains").get("chains", [])
+            row = next((r for r in rows if r.get("name") == chain_name), None)
+            if row and row.get("state") == "finished":
+                break
+            time.sleep(1)
+        check("E82 续跑后链完成", bool(row) and row.get("state") == "finished"
+              and [s.get("status") for s in row.get("steps", [])] == ["done", "done", "done"],
+              [(r.get("name"), r.get("state")) for r in rows] if row is None else row.get("state"))
+        check("E82 补丁落在链记录上", bool(row)
+              and row["steps"][1]["params"].get("format") == "pdf", row and row["steps"][1]["params"])
+        chain_id = (row or {}).get("chainID") or ""
+        notes = [m.get("content") or "" for m in msgs if m.get("role") == "system"]
+        stopped_note = next((text for text in notes if chain_name in text and "resumeJobChain" in text), "")
+        check("E82 链停住后会话里有备注：停在哪一步、为什么、怎么续",
+              bool(stopped_note) and (not chain_id or chain_id in stopped_note),
+              [text[:120] for text in notes])
+        try:
+            listing = open(os.path.join(chain_dir, "listing.txt")).read()
+        except OSError:
+            listing = ""
+        check("E82 第 3 步拿到第 2 步的产物目录", "hello.pdf" in listing, listing[:160])
+        titled = [j for j in bridge("GET", "/jobs?limit=200").get("jobs", [])
+                  if (j.get("title") or "").startswith(chain_name + " · step ")]
+        first = [j for j in titled if (j.get("title") or "").startswith(chain_name + " · step 1")]
+        # 命令步骤的作业名是"<链名> · step N"（批量转换那一步有自己的作业名，不计）：
+        # 第 1、3 步各一条——第 2 步第一次是启动失败、不留作业，续跑也没有重跑第 1 步。
+        thirds = [j for j in titled if (j.get("title") or "").startswith(chain_name + " · step 3")]
+        check("E82 每一步只跑一次（第 2 步启动失败不留作业，续跑不重跑已成功的步骤）",
+              len(first) == 1 and len(thirds) == 1 and len(titled) == 2,
+              [j.get("title") for j in titled])
+    finally:
+        _shutil.rmtree(chain_dir, ignore_errors=True)
+        bridge("POST", "/jobs/templates", body={"action": "delete", "name": chain_name})
 
 
 def case_look_image():
@@ -6631,6 +6807,7 @@ CASES = [("E1 plain-echo", case_plain_echo),
          ("E81 feed-trigger", case_feed_trigger),
          ("E80 iframe-tools", case_iframe_tools),
          ("E21 job-chain", case_job_chain),
+        ("E82 chain-resume", case_job_chain_resume),
          ("E19 look-image（本地专属，EVAL_E19=1 开启）", case_look_image),
          ("E20 look-click-canvas（本地专属，EVAL_E20=1 开启）", case_look_click_canvas),
          ("E22 compaction-probe", case_compaction_probe),

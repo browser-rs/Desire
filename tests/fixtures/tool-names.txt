@@ -126,6 +126,7 @@ listDirectory
 listDownloads
 listFeeds
 listFrames
+listJobChains
 listJobTemplates
 listMediaExports
 listNotes
@@ -244,6 +245,7 @@ resizeImage
 resolveVideos
 restoreArchivedSession
 restoreWorkspace
+resumeJobChain
 retryBackgroundTask
 retryBatchDownloads
 runBackgroundCommand

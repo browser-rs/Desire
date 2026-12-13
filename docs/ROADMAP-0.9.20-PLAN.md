@@ -1,8 +1,9 @@
 # v0.9.20 规划稿（2026-12-12）—— 看得全 · 先商量 · 涂得净
 
-> **状态**：实施完成（2026-12-13；P1 项全部落地，P2 项按容量取舍进下版候补池，
-> 明细见「裁剪记录」）。闸门回执已出（`63344b2a`：Release 构建零警告 +
-> 冒烟 48/48），待用户「发」指令：main 合并 → `release.sh 0.9.20` → 云端双架构。
+> **状态**：**已发版（2026-12-13，tag `v0.9.20` → `5bf569e4` / 构建 661 / 云端 run
+> `49081624979` 四作业全绿；发布包冒烟 48/48）**。P1 项全部落地；P2 项按容量取舍，
+> 交付、顺延与发版后发现的缺陷见文末「版本验收记录」。闸门回执 `63344b2a`
+> （Release 增量零警告 + 冒烟 48/48）。
 > 原状态：实施中（2026-12-12 用户「按建议」批准全部默认值：旗舰 ③-1；PDF 涂黑接受
 > 被涂页整页栅格化；默认弹窗拦截做成设置项、默认开、spike 先行；⑤/⑥ 的 P1 = 场景检测 +
 > 自动对齐堆栈；PPTX 复制页不继承备注；⑫ 取字幕 / ipynb / ics·vcf；P0 位留给用户用
@@ -702,6 +703,15 @@ agent-eval **E80** 45/45（模型先 listFrames 再按 frame 点击）、harness
 **风险与回退**：内存 = N 层 × 全尺寸 → 沿用大图护栏（>100MP 走分块）；16 位位深保留。
 回退 = 右键菜单不显示，命令保留。
 
+**已落地（2026-12-13，核心 `fea36962` + 命令 `7efeb47d`）**：`LayerStackCore`
+（灰度降采样、±24px 全窗 SAD 对齐 + ±2 精扫、方差守卫拒绝纯色基准、置信度按零位移残差归一、
+mean/median/max/min 逐像素模式；harness 7 项）+ 文档层 `alignAndStackSelectedLayers`
+（选中层烘参数后渲染画布位图 → 对齐 → 逐像素 RGBA 合成**新图层**插在最上，原图层不动，
+一次 undo）+ 命令 `layer op:"stack" {mode, align}`。验证：**image-stack E2E 8/8**
+（复制基础层 → 平移 (3,-2) → 选两层 → align+median 堆栈出新层 → 一次 undo 还原）。
+**实现教训**：随机纹理的 SAD 是非凸的——两段式粗搜(步长4)+精扫会漏掉真最小值，全窗步长 1
+搜索（512px 约 240 万次采样）才能唯一恢复位移。**限定**：对齐只做平移（旋转/缩放不做，UI 写明）。
+
 **依赖与顺序**：批 F，⑤-1 之后。
 
 ---
@@ -825,20 +835,15 @@ outline 用 `# deck title + ## slides`。）
 `TextStats`：CJK 按字、拉丁按词、字符、行数）；⌘F 浮条复用 FindBar 样式；"全部替换"
 是一个 undo 组；状态栏"字数 · 字符 · 行"。桥 `POST /markdown/find|replace|stats`。
 
-**验收**：harness ~10；`markdown` 定向区扩展 +6。**已落地（2026-12-13，核心 `fea36962` + 命令 `7efeb47d`）**：`LayerStackCore`
-（灰度降采样、±24px 全窗 SAD 对齐 + ±2 精扫、方差守卫拒绝纯色基准、置信度按零位移残差归一、
-mean/median/max/min 逐像素模式；harness 7 项）+ 文档层 `alignAndStackSelectedLayers`
-（选中层烘参数后渲染画布位图 → 对齐 → 逐像素 RGBA 合成**新图层**插在最上，原图层不动，
-一次 undo）+ 命令 `layer op:"stack" {mode, align}`。验证：**image-stack E2E 8/8**
-（复制基础层 → 平移 (3,-2) → 选两层 → align+median 堆栈出新层 → 一次 undo 还原）。
-**实现教训**：随机纹理的 SAD 是非凸的——两段式粗搜(步长4)+精扫会漏掉真最小值，全窗步长 1
-搜索（512px 约 240 万次采样）才能唯一恢复位移。**限定**：对齐只做平移（旋转/缩放不做，UI 写明）。
+**验收**：harness ~10；`markdown` 定向区扩展 +6。
 
-**依赖与顺序**：批 F，⑤-1 之后。：`MarkdownEditCore`（Foundation-only，harness 10 项：
+**已落地（2026-12-13，`56959c5a`）**：`MarkdownEditCore`（Foundation-only，harness 10 项：
 大小写/整词查找带行号、全部替换、CJK 按字 + 拉丁按词的字数统计）+ 桥 `POST /markdown/find|
 replace|stats`（replace 走 MarkdownDocumentIO 保留 .bak）。三端点在封闭实例上实测通过
 （find 2 命中带行号 / replace 报计数并存 .bak / stats 字数·字符·行）。**限定**：⌘F 浮条与
-状态栏字数计 UI 下轮接（核心与桥已完整）。
+状态栏字数计 UI 本版没接（核心与桥已发），顺延 v0.9.21 ⑦-1c。发版后发现核心里一处偏移
+错位（含 `İ` 的正文上 `/markdown/replace` 越界崩溃），已修、随 v0.9.21 发——见文末验收记录。
+
 **依赖**：H2 之后（渲染保真先修）。
 
 ---
@@ -974,19 +979,45 @@ Release 的零警告与性能另跑一次。
 
 ---
 
-## 附：版本验收记录模板（发版后填）
+## 附：版本验收记录（发版后回填，2026-12-13）
 
-- 分支/提交：
-- 发版提交/构建号：
-- 云端 run：
-- tag/资产/SHA-256：
-- harness：
-- agent-eval（含补交的 E77/E78）/定向 E2E：
-- 190/冒烟/perf（回执逐项；`not_run` 的写原因）：
-- clean build：
-- spike 结论（①-1：新视图回灌是否成立；①-2：引擎级拦截两条是否成立）：
-- 未跑项与原因：
-- 裁剪项与原因：
+- **分支/提交**：`feat/v0.9.20`（规划稿 `9394a34b` / `f9943b0d`，实施提交见各节「已落地」）；
+  合入 main 后发版。
+- **发版提交/构建号**：main `5bf569e4`，构建 **661**（闸门回执 `63344b2a`）。
+- **云端 run**：`49081624979`，四作业全绿（Rust 质量闸 / Build x86_64 / Build arm64 /
+  Create tag and publish），07:24:30Z → 08:44:31Z，80 分钟；`xcode-27` / Xcode 27.1。
+- **tag/资产/SHA-256**：tag `v0.9.20` → `5bf569e4`（云端在双架构全绿后创建）。资产 6 个：
+  `Desire-v0.9.20-macos-arm64.zip` 66,588,414 B（`9ebd6433…563d`）、`…-x86_64.zip`
+  69,516,595 B（`f36e56cb…4aaa`）、两个 v0.9.19→v0.9.20 增量包（6,788,134 B / 7,633,243 B）、
+  `SHASUMS256.txt`、`rollout.json`（v0.9.20，100%）。本地复核：`shasum -a 256 -c` 4/4 OK、
+  `unzip -t` 4/4 无错；arm64 包的 `Info.plist` = 0.9.20 / 661 / `me.siwi.Desire` / 最低 26.5，
+  二进制仅 arm64；签名 = 本地证书 `Desire Local Signing`（无 TeamIdentifier，安装说明的
+  `xattr -cr` 步骤照旧）；`ditto -x -k` 解包后 `codesign --verify --deep --strict` 通过。
+- **harness**：6846/0（`release.sh` 内）；Rust 113 项测试通过（fmt / clippy 在云端）。
+- **agent-eval / 定向 E2E**：agent-eval **220/220**（含补交的 E77 / E78，及 E79 计划模式、
+  E80 iframe、E81 feed 触发）。定向区在各项落地时各跑一次：`iframe-tools` 19/19、
+  `tab-restore-forward` 16/16、`image-stack` 8/8、`pptx-slides` 12/12，另跑过
+  `pdf-security`、`pdf-form-create`、`pdf-form-flatten`、`session-cwd`、`task-triggers`、
+  `model-pin`、`taint`、`markdown`。
+- **190 / 冒烟 / perf**：190 全量 **191/191**（同一份代码上跑了 4 次，都是环境复测，不是
+  回归）；冒烟 **48/48**（回执 passed）；perf 在回执里是 `not_run`（当时按"要前台"处理），
+  发版前同日另跑了一次后台 perf-probe **7/7**（首窗 338 / 300 / 250 ms，三次）。
+  **发布包冒烟**：发版后拿 GitHub 上的 arm64 包（CI 的 Xcode 27.1 编译）在封闭实例上跑
+  `release-smoke.py`，**48/48**。
+- **clean build**：云端双架构 clean 构建零警告（本地闸门是增量 Release 零警告）。
+- **spike**：本版没有做 spike（①-2 默认弹窗拦截整项顺延，spike 一并顺延）。
+- **未跑项与原因**：无——190 / agent-eval / perf 是按需闸门，本版都跑过（见上）。
+- **裁剪项与原因**（容量，不是缺陷）：①-2 默认拦截无手势弹窗、⑤-2 音频降噪、⑥-2 帧动画
+  导出、⑦-1 的查看器入口（复制 / 重排 / 删除 / 隐藏的右键菜单；核心 + 桥已发）、⑦-3 的
+  ⌘F 浮条与状态栏字数（核心 + 桥已发）、⑩ forms 字段类型提示、⑫ Rust 三个提取器、H6
+  外部命令超时收口——全部顺延 **v0.9.21**。
+- **发版后发现的缺陷**：`POST /markdown/replace` 在正文含 `İ` 这类小写后长度会变的字符、
+  且其后还有匹配时抛 `NSRangeException`（`try?` 接不住）——查找在 `lowercased()` 副本上扫，
+  偏移落回原文越界。已修（改为在原文上做大小写不敏感扫描，harness 2 条回归），随 v0.9.21 发。
+- **打包备注（本版不修）**：zip 里带一条 AppleDouble 旁路（`BGEZh.mlmodelc/._metadata.json`，
+  CI 生成的 `metadata.json` 自带扩展属性）。用 Finder 或 `ditto -x -k` 解压无影响；命令行
+  `unzip` 会把它落成实体文件，`codesign --verify` 随之报封印 invalid（未签名构建不触发
+  Gatekeeper 校验，照安装说明 `xattr -cr` 后可正常打开）。要去掉得在云端打包前清扩展属性。
 
 ---
 

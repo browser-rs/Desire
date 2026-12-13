@@ -88,7 +88,7 @@
 | C | ②-1 先计划后执行 →（P2）②-2 会话工作目录 | ✅ ②-1 `2e8dbf2b`（E79 54/54）、②-2 `b995dddf`（E2E 11/11） |
 | D | ④-1 feed 触发 | ✅ `7e475e1f`（E2E 20/20、E81） |
 | E | ⑦-1 ✅（12/12）→ ⑦-2 ✅（15/15）→ ⑦-3 ✅ 核心+桥（harness 10 项、桥端点实测；⌘F 浮条 UI 下轮补） |
-| F | ⑤-1 场景检测 → ⑥-1 堆栈 →（P2）⑤-2 降噪 / ⑥-2 帧动画 | ⑤-1 ✅ 核心 `0a9a6580` + 命令 `b358cb20`（三色夹具实测切点 2s/4s 全中）；⑥-1/⑤-2/⑥-2 待开始 |
+| F | ⑤-1 场景检测 → ⑥-1 堆栈 →（P2）⑤-2 降噪 / ⑥-2 帧动画 | ⑤-1 ✅ `0a9a6580`/`b358cb20`；⑥-1 ✅ 核心 `fea36962` + 命令 `7efeb47d`（E2E 8/8）；⑤-2/⑥-2 待开始 |
 | G | H6 超时收口 /（P2）①-2 弹窗 / ⑩ DPP / ⑫ Rust / ⑪ Website / ⑨ 可发现性 | 待开始 |
 
 ### 0.3 已剔除的"看起来缺、实际已存在"（2026-12-12 逐条 grep + 读码）
@@ -794,7 +794,16 @@ outline 用 `# deck title + ## slides`。）
 `TextStats`：CJK 按字、拉丁按词、字符、行数）；⌘F 浮条复用 FindBar 样式；"全部替换"
 是一个 undo 组；状态栏"字数 · 字符 · 行"。桥 `POST /markdown/find|replace|stats`。
 
-**验收**：harness ~10；`markdown` 定向区扩展 +6。**已落地（2026-12-13，`56959c5a`）**：`MarkdownEditCore`（Foundation-only，harness 10 项：
+**验收**：harness ~10；`markdown` 定向区扩展 +6。**已落地（2026-12-13，核心 `fea36962` + 命令 `7efeb47d`）**：`LayerStackCore`
+（灰度降采样、±24px 全窗 SAD 对齐 + ±2 精扫、方差守卫拒绝纯色基准、置信度按零位移残差归一、
+mean/median/max/min 逐像素模式；harness 7 项）+ 文档层 `alignAndStackSelectedLayers`
+（选中层烘参数后渲染画布位图 → 对齐 → 逐像素 RGBA 合成**新图层**插在最上，原图层不动，
+一次 undo）+ 命令 `layer op:"stack" {mode, align}`。验证：**image-stack E2E 8/8**
+（复制基础层 → 平移 (3,-2) → 选两层 → align+median 堆栈出新层 → 一次 undo 还原）。
+**实现教训**：随机纹理的 SAD 是非凸的——两段式粗搜(步长4)+精扫会漏掉真最小值，全窗步长 1
+搜索（512px 约 240 万次采样）才能唯一恢复位移。**限定**：对齐只做平移（旋转/缩放不做，UI 写明）。
+
+**依赖与顺序**：批 F，⑤-1 之后。：`MarkdownEditCore`（Foundation-only，harness 10 项：
 大小写/整词查找带行号、全部替换、CJK 按字 + 拉丁按词的字数统计）+ 桥 `POST /markdown/find|
 replace|stats`（replace 走 MarkdownDocumentIO 保留 .bak）。三端点在封闭实例上实测通过
 （find 2 命中带行号 / replace 报计数并存 .bak / stats 字数·字符·行）。**限定**：⌘F 浮条与

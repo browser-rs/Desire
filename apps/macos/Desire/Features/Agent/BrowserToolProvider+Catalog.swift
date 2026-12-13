@@ -9,7 +9,10 @@ extension BrowserToolProvider {
         let query = (args["query"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let groupArg = (args["group"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let limit = min(40, max(1, Int(args["limit"] as? Double ?? 15)))
-        let defs = BrowserToolProvider.toolDefs + MCPStore.shared.toolDefs
+        // 用户关掉的工具不列（v0.9.21 ②-1）：请求里本来就没有它，列出来只会招来调用。
+        let disabled = ApprovalPolicyStore.shared.disabledToolNames
+        let defs = (BrowserToolProvider.toolDefs + MCPStore.shared.toolDefs)
+            .filter { !disabled.contains($0.function.name) }
         let mcpNames = Set(MCPStore.shared.toolDefs.map { $0.function.name })
 
         // 无参：列出所有组与代表工具（与提示词摘要同源）。

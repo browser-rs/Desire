@@ -3821,6 +3821,22 @@
         }
       }
     },
+    "%lld turned off: ": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个已禁用："
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 個已停用："
+          }
+        }
+      }
+    },
     "%lld visits · %lld sites": {
       "localizations": {
         "zh-Hans": {
@@ -29420,6 +29436,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "分隔符"
+          }
+        }
+      }
+    },
+    "Disabled %lld": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已禁用 %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已停用 %lld"
           }
         }
       }
@@ -96106,6 +96138,22 @@
         }
       }
     },
+    "Turned off — the agent cannot call this tool (this Mac only).": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已禁用——Agent 无法调用这个工具（只在本机生效）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已停用——Agent 無法呼叫這個工具（只在本機生效）。"
+          }
+        }
+      }
+    },
     "turns": {
       "localizations": {
         "en": {
@@ -103158,6 +103206,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "縮小（⌘-）"
+          }
+        }
+      }
+    },
+    "askUser is how the agent asks you questions. With it off, the agent cannot ask — it will guess or stop.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "askUser 是 Agent 向你提问的工具。禁用后它没法再问，只能猜或者停下来。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "askUser 是 Agent 向你提問的工具。停用後它沒辦法再問，只能猜或者停下來。"
           }
         }
       }
@@ -127084,6 +127148,22 @@
         }
       }
     },
+    "Show only disabled tools": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只看已禁用的工具"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只看已停用的工具"
+          }
+        }
+      }
+    },
     "Stop and Send": {
       "extractionState": "manual",
       "localizations": {
@@ -127149,6 +127229,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ 百萬像素——編輯時約佔 %@ GB 記憶體。仍然建立？"
+          }
+        }
+      }
+    },
+    "The agent will not be able to call %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent 将无法调用 %@。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent 將無法呼叫 %@。"
           }
         }
       }
@@ -141396,6 +141492,86 @@
         }
       }
     },
+    "Tool %@ is turned off by the user in Agent Capabilities. Do not retry — tell the user it is turned off.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工具 %@ 已被用户在「Agent 能力」页禁用。不要重试——告诉用户它已被禁用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工具 %@ 已被使用者在「Agent 能力」頁停用。不要重試——告訴使用者它已被停用。"
+          }
+        }
+      }
+    },
+    "Turn Off": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "禁用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停用"
+          }
+        }
+      }
+    },
+    "Turn off %@?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要禁用“%@”吗？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要停用「%@」嗎？"
+          }
+        }
+      }
+    },
+    "Turn off to keep the agent from calling this tool": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "禁用后 Agent 就不能再调用这个工具"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停用後 Agent 就不能再呼叫這個工具"
+          }
+        }
+      }
+    },
+    "Turn on to let the agent call this tool again": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开后 Agent 才能再次调用这个工具"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打開後 Agent 才能再次呼叫這個工具"
+          }
+        }
+      }
+    },
     "Upload Diagnostics": {
       "localizations": {
         "en": {
@@ -148664,6 +148840,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "來自上一步"
+          }
+        }
+      }
+    },
+    "turned off": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已禁用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已停用"
+          }
+        }
+      }
+    },
+    "useTools loads more tools on demand. With it off, the agent works with the tools each turn starts with.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "useTools 用来按需加载更多工具。禁用后，Agent 每个回合只能用开局带的那几个工具。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "useTools 用來按需載入更多工具。停用後，Agent 每個回合只能用開局帶的那幾個工具。"
           }
         }
       }

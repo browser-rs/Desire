@@ -10494,6 +10494,66 @@ func testAgentActionRecord() {
 }
 testAgentActionRecord()
 
+func testToolGateCore() {
+    let globalDeny = ApprovalPolicy(toolName: "getTables", decision: .deny)
+    let siteDeny = ApprovalPolicy(toolName: "click", host: "bank.test", decision: .deny)
+    let globalAllow = ApprovalPolicy(toolName: "click", decision: .allow)
+    let rules = [globalDeny, siteDeny, globalAllow]
+    eq("工具开关：只有全局 deny 算关掉",
+       ToolGateCore.disabledNames(rules: rules), ["getTables"])
+    check("工具开关：站点级 deny / 全局 allow 都不算",
+          !ToolGateCore.isDisabled("click", rules: rules) && ToolGateCore.isDisabled("getTables", rules: rules))
+    eq("工具开关：按名字剔除、保序",
+       ToolGateCore.enabled(["a", "getTables", "b", "getTables"], excluding: ["getTables"]), ["a", "b"])
+    check("工具开关：关 askUser / useTools 要先确认，别的不要",
+          ToolGateCore.needsConfirmation("askUser") && ToolGateCore.needsConfirmation("useTools")
+              && !ToolGateCore.needsConfirmation("runCommand"))
+    check("工具开关：关掉 useTools 后回合不再精简工具",
+          ToolGateCore.allowsToolScoping(disabled: ["askUser"])
+              && !ToolGateCore.allowsToolScoping(disabled: ["useTools"]))
+
+    // 开关落规则：没有规则的关 = 加一条全局 deny；开 = 删掉它。
+    let siteDenyOnly = [siteDeny]
+    let offFresh = ToolGateCore.toggled(rules: siteDenyOnly, toolName: "getTables", enabled: false)
+    eq("工具开关：没有规则的关掉 = 加一条全局 deny",
+       offFresh.map(\.toolName), ["click", "getTables"])
+    check("工具开关：加上的那条是 deny、没记被顶掉的决策",
+          offFresh.last?.decision == .deny && offFresh.last?.suspendedDecision == nil)
+    check("工具开关：打开 = 删掉那条全局 deny，站点级规则不动",
+          ToolGateCore.toggled(rules: offFresh, toolName: "getTables", enabled: true) == siteDenyOnly)
+    // 原本"总是允许"：关掉是 deny 并记下，打开还原——不能把放行顺手删掉。
+    let offWasAllowed = ToolGateCore.toggled(rules: rules, toolName: "click", enabled: false)
+    check("工具开关：关掉一个总是允许的工具 = deny + 记下 allow",
+          offWasAllowed.count == rules.count && offWasAllowed.last?.decision == .deny
+              && offWasAllowed.last?.suspendedDecision == .allow && offWasAllowed.contains(siteDeny))
+    check("工具开关：打开后还原成总是允许",
+          ToolGateCore.toggled(rules: offWasAllowed, toolName: "click", enabled: true) == rules)
+    // 已经是 deny 的（审批卡上点的"总是拒绝"）：关是空操作，开 = 删规则。
+    let offAlready = ToolGateCore.toggled(rules: offFresh, toolName: "getTables", enabled: false)
+    check("工具开关：已经关着的再关一次不变",
+          offAlready == offFresh && offAlready.last?.suspendedDecision == nil)
+    check("工具开关：没有规则的打开一次不变",
+          ToolGateCore.toggled(rules: rules, toolName: "type", enabled: true) == rules)
+    check("工具开关：空名字不动规则", ToolGateCore.toggled(rules: rules, toolName: "  ", enabled: false) == rules)
+
+    // 旧文件没有 suspendedDecision。
+    let legacyRules = """
+    [{"id":"00000000-0000-0000-0000-000000000002","toolName":"getTables",
+      "decision":"deny","createdAt":0}]
+    """
+    if let data = legacyRules.data(using: .utf8),
+       let decoded = try? JSONDecoder().decode([ApprovalPolicy].self, from: data) {
+        check("审批规则：旧文件缺 suspendedDecision 解码为 nil", decoded.first?.suspendedDecision == nil)
+        if let round = try? JSONEncoder().encode(offWasAllowed),
+           let back = try? JSONDecoder().decode([ApprovalPolicy].self, from: round) {
+            check("审批规则：Codable 往返保留记下的决策", back == offWasAllowed)
+        } else {
+            check("审批规则：Codable 往返保留记下的决策", false)
+        }
+    } else {
+        check("审批规则：旧文件缺 suspendedDecision 解码为 nil", false)
+    }
+}
 func testApprovalPolicyHost() {
     let globalAllow = ApprovalPolicy(toolName: "click", decision: .allow)
     let siteDeny = ApprovalPolicy(toolName: "click", host: "Bank.Test.",
@@ -10530,6 +10590,7 @@ func testApprovalPolicyHost() {
     }
 }
 testApprovalPolicyHost()
+testToolGateCore()
 
 func testResearchRanking() {
     let now = Date()

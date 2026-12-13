@@ -1,0 +1,62 @@
+import Foundation
+
+/// 工具开关（v0.9.21 ②-1）的纯逻辑：哪些工具被用户关掉了、关哪些要先确认。
+///
+/// 开关落在既有的审批规则上：关 = 一条**全局** deny 规则（`ApprovalPolicy`，host 为 nil），
+/// 开 = 删掉这条规则。好处是兜底天然成立——在飞的旧请求里还带着这个工具时，审批闸的
+/// deny 前置照旧拒绝。站点级规则不参与判定：那是"这个站点上问不问"，不是开关。
+/// 进 tests/run.sh。
+nonisolated enum ToolGateCore {
+
+    /// 关掉会断掉沟通 / 断掉工具加载的：关之前要确认。
+    /// `useTools`：精简回合里按需加载工具的加载口——关了它，精简出去的工具就回不来了。
+    static let criticalTools: Set<String> = ["askUser", "useTools"]
+
+    /// 被全局 deny 规则点名的工具名（站点级规则、allow 规则都不算）。
+    static func disabledNames(rules: [ApprovalPolicy]) -> Set<String> {
+        Set(rules.filter { $0.host == nil && $0.decision == .deny }.map(\.toolName))
+    }
+
+    static func isDisabled(_ toolName: String, rules: [ApprovalPolicy]) -> Bool {
+        rules.contains { $0.toolName == toolName && $0.host == nil && $0.decision == .deny }
+    }
+
+    /// 开关落到规则上（站点级规则不动）。关 = 全局规则改成 deny——原本是"总是允许"的记在
+    /// `suspendedDecision` 里；开 = 还原它，没记的就删掉这条规则（回到"每次询问"）。
+    /// 与 `ApprovalPolicy.effectiveRule` 同口径：同名多条时最后一条生效。
+    static func toggled(rules: [ApprovalPolicy], toolName: String, enabled: Bool) -> [ApprovalPolicy] {
+        var next = rules
+        let name = toolName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return next }
+        guard let index = next.lastIndex(where: { $0.toolName == name && $0.host == nil }) else {
+            return enabled ? next : next + [ApprovalPolicy(toolName: name, decision: .deny)]
+        }
+        if enabled {
+            if let restore = next[index].suspendedDecision {
+                next[index].decision = restore
+                next[index].suspendedDecision = nil
+            } else {
+                next.remove(at: index)
+            }
+        } else if next[index].decision != .deny {
+            next[index].suspendedDecision = next[index].decision
+            next[index].decision = .deny
+        }
+        return next
+    }
+
+    /// 按名字剔除关掉的工具（保序）。
+    static func enabled(_ names: [String], excluding disabled: Set<String>) -> [String] {
+        names.filter { !disabled.contains($0) }
+    }
+
+    /// 关掉它之前要不要先问一句。
+    static func needsConfirmation(_ toolName: String) -> Bool {
+        criticalTools.contains(toolName)
+    }
+
+    /// 关掉 `useTools` 时回合不再精简工具：没有加载口，精简出去的就回不来了。
+    static func allowsToolScoping(disabled: Set<String>) -> Bool {
+        !disabled.contains("useTools")
+    }
+}

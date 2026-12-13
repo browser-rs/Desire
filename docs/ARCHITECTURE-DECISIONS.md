@@ -114,6 +114,12 @@
   验证：`tests/job-chain-e2e.py` 末尾（面板开着时按真实菜单项退出，`tools/menupress.swift`）；
   判据看 `/usr/bin/log show --predicate 'processID == <pid>'` 里有没有
   "Asking app delegate whether applicationShouldTerminate:"。
+- **外层 `.help` 会盖掉子视图自己的提示（2026-12-13）**：`.help` 挂在容器上，子视图再写
+  自己的 `.help` / `.accessibilityHint` 是盖不住的——鼠标悬停与无障碍树的 AXHelp 给的都是
+  最外层那份。能力页的工具行把工具说明挂在整个 HStack 上，行尾"×N 次调用"的提示从 v0.8.6
+  起就没显示过；v0.9.21 ②-1 给行尾开关写提示时才发现（`tools/axdump.swift` 读到开关的
+  AXHelp 仍是整行的工具说明）。规矩：**容器的提示只挂在真正需要它的那一块上**（名称 +
+  说明的文字），别的子视图各写各的。验证：`axdump` 里该元素的 `help=`。
 - **分栏拖拽（0.3.10 终版，用户实测收敛）**：**HSplitView 原生分栏**——
   分屏右栏/MQ 检查器/Agent/DevTools 全部是其子视图，分隔条与拖拽由
   SwiftUI 提供，视图内**零拖拽代码**。宽度协商只走子视图

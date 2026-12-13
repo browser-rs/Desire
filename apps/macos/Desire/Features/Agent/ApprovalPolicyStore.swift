@@ -81,6 +81,23 @@ final class ApprovalPolicyStore: ObservableObject {
         saveRules()
     }
 
+    // MARK: - 工具开关（v0.9.21 ②-1）
+
+    /// 被用户关掉的工具（全局 deny 规则点名的）。请求的工具表、提示词索引、`listTools`、
+    /// 子代理都按它过滤；在飞的旧请求硬调时，闸门的 deny 前置照旧拒绝。
+    var disabledToolNames: Set<String> {
+        ToolGateCore.disabledNames(rules: rules)
+    }
+
+    /// 开关：关 = 全局规则改成 deny；开 = 还原被顶掉的决策，没有就删掉这条全局规则。
+    /// 站点级规则不动。
+    func setToolEnabled(_ toolName: String, _ enabled: Bool) {
+        let next = ToolGateCore.toggled(rules: rules, toolName: toolName, enabled: enabled)
+        guard next != rules else { return }
+        rules = next
+        saveRules()
+    }
+
     // MARK: - History
 
     func recordHistory(toolName: String, decision: String, source: String,

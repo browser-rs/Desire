@@ -18,6 +18,10 @@ struct AgentCapabilitiesView: View {
     @State private var showApprovalClearConfirm = false
     @State private var historyDeniedOnly = false
     @State private var showHistoryClearConfirm = false
+    /// 工具开关（v0.9.21 ②-1）：「已禁用」筛选片；待确认的关闭（askUser / useTools）。
+    @State private var showDisabledOnly = false
+    @State private var pendingDisable: String?
+    @State private var showDisableConfirm = false
 
     /// 工具使用徽标（v0.8.6）：30 天窗口的调用次数/失败率。init 即读盘
     /// （离屏快照可拍——.task 在离屏宿主不触发）。
@@ -35,6 +39,11 @@ struct AgentCapabilitiesView: View {
         BrowserToolProvider.toolDefs + MCPStore.shared.toolDefs
     }
 
+    /// 被用户关掉的工具：全局 deny 规则点名的（站点级规则是"这个站点上问不问"，不算）。
+    private var disabledTools: Set<String> {
+        ToolGateCore.disabledNames(rules: approvalStore.rules)
+    }
+
     /// 工具名 → 30 天统计（O(1) 查表）。
     private var usageByName: [String: ToolUsageStats.ToolStat] {
         Dictionary(uniqueKeysWithValues: usage.map { ($0.name, $0) })
@@ -44,19 +53,33 @@ struct AgentCapabilitiesView: View {
         VStack(spacing: 0) {
             header
             searchField
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    abilitiesSection
-                    toolsSection
-                    approvalRulesSection
-                    approvalHistorySection
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        // 「已禁用」筛选下只留工具表：常驻能力与规则区都不是工具，留着只是把
+                        // 要看的那几行挤到视口外。
+                        if !showDisabledOnly {
+                            abilitiesSection
+                        }
+                        toolsSection
+                        if !showDisabledOnly {
+                            approvalRulesSection
+                            approvalHistorySection
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 20)
+                    .id(Self.topAnchor)
                 }
-                .padding(.horizontal, 12)
-                .padding(.bottom, 20)
+                .onChange(of: showDisabledOnly) { _, _ in
+                    proxy.scrollTo(Self.topAnchor, anchor: .top)
+                }
             }
         }
         .background(Color(nsColor: .windowBackgroundColor))
     }
+
+    private static let topAnchor = "agent.capabilities.top"
 
     // MARK: - Header
 
@@ -69,6 +92,22 @@ struct AgentCapabilitiesView: View {
             Text("Agent Capabilities")
                 .font(.system(size: 13, weight: .semibold))
             Spacer()
+            if !disabledTools.isEmpty {
+                Button {
+                    showDisabledOnly.toggle()
+                } label: {
+                    Text(String(localized: "Disabled \(disabledTools.count)"))
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(showDisabledOnly ? Color.red : Color.secondary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(showDisabledOnly
+                            ? Color.red.opacity(0.16) : Color.primary.opacity(0.06)))
+                }
+                .buttonStyle(.plain)
+                .help(String(localized: "Show only disabled tools"))
+                .accessibilityIdentifier("agent.tools.disabledChip")
+            }
             Text("\(allTools.count) tools")
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(.secondary)
@@ -203,20 +242,45 @@ struct AgentCapabilitiesView: View {
                 }
             }
         }
+        // 关掉 askUser / useTools 会断沟通或断工具加载——先问一句（v0.9.21 ②-1）。
+        .confirmationDialog(
+            String(localized: "Turn off \(pendingDisable ?? "")?"),
+            isPresented: $showDisableConfirm, titleVisibility: .visible
+        ) {
+            Button(String(localized: "Turn Off"), role: .destructive) {
+                if let name = pendingDisable { approvalStore.setToolEnabled(name, false) }
+                pendingDisable = nil
+            }
+            Button(String(localized: "Cancel"), role: .cancel) { pendingDisable = nil }
+        } message: {
+            Text(disableWarning(pendingDisable ?? ""))
+        }
     }
 
     private func toolRow(_ tool: AgentToolDef) -> some View {
         let risk = ToolRisk.classify(tool.function.name)
+        let turnedOff = disabledTools.contains(tool.function.name)
         return HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
+                // 置灰只淡名称与说明；后果那一行要读得清，不能再叠一层透明度。
                 Text(tool.function.name)
                     .font(.system(size: 11.5, weight: .medium, design: .monospaced))
                     .textSelection(.enabled)
+                    .opacity(turnedOff ? 0.55 : 1)
                 Text(tool.function.description)
                     .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
+                    .opacity(turnedOff ? 0.55 : 1)
+                if turnedOff {
+                    Text("Turned off — the agent cannot call this tool (this Mac only).")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                }
             }
+            // 工具说明的提示只挂在文字上：挂整行的话，外层 .help 会盖掉开关与用量各自的提示
+            // （无障碍树的 AXHelp 也是整行那份）。
+            .help(tool.function.description)
             Spacer(minLength: 4)
             if let stat = usageByName[tool.function.name], stat.calls > 0 {
                 VStack(alignment: .trailing, spacing: 2) {
@@ -234,10 +298,47 @@ struct AgentCapabilitiesView: View {
             }
             StatusPill(text: risk.label, kind: risk.pillKind)
                 .padding(.top, 1)
+            // 工具开关（v0.9.21 ②-1）：关 = 全局 deny 规则；只能关、不能在这里"总是允许"。
+            Toggle("", isOn: Binding(
+                get: { !turnedOff },
+                set: { setToolEnabled(tool.function.name, $0) }))
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+                .labelsHidden()
+                .accessibilityLabel(tool.function.name)
+                // 提示随状态变：关着的开关再写"禁用后…"是反的。
+                .help(turnedOff
+                      ? String(localized: "Turn on to let the agent call this tool again")
+                      : String(localized: "Turn off to keep the agent from calling this tool"))
+                .accessibilityHint(turnedOff
+                                   ? String(localized: "Turn on to let the agent call this tool again")
+                                   : String(localized: "Turn off to keep the agent from calling this tool"))
+                .accessibilityIdentifier("agent.tool.toggle.\(tool.function.name)")
+                .padding(.top, 2)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .help(tool.function.description)
+    }
+
+    /// 开关落到全局规则上（站点级规则不动）；会断沟通 / 断工具加载的先确认。
+    private func setToolEnabled(_ name: String, _ enabled: Bool) {
+        guard !enabled, ToolGateCore.needsConfirmation(name) else {
+            approvalStore.setToolEnabled(name, enabled)
+            return
+        }
+        pendingDisable = name
+        showDisableConfirm = true
+    }
+
+    private func disableWarning(_ name: String) -> String {
+        switch name {
+        case "askUser":
+            String(localized: "askUser is how the agent asks you questions. With it off, the agent cannot ask — it will guess or stop.")
+        case "useTools":
+            String(localized: "useTools loads more tools on demand. With it off, the agent works with the tools each turn starts with.")
+        default:
+            String(localized: "The agent will not be able to call \(name)")
+        }
     }
 
     // MARK: - Grouping / filtering
@@ -252,6 +353,7 @@ struct AgentCapabilitiesView: View {
         let mcpNames = Set(MCPStore.shared.toolDefs.map { $0.function.name })
         var byGroup: [AgentToolGroup: [AgentToolDef]] = [:]
         for tool in allTools {
+            if showDisabledOnly, !disabledTools.contains(tool.function.name) { continue }
             if !query.isEmpty {
                 let haystack = (tool.function.name + " " + tool.function.description).lowercased()
                 guard haystack.contains(query) else { continue }

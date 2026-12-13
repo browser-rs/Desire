@@ -623,6 +623,13 @@ class AgentSessionStore: ObservableObject {
     /// **按任务精简工具定义**（v0.8.76 批 5）：本回合的工具范围。nil = 本回合不精简；
     /// 其中的 `active == nil` = 精简过、已回退全量。
     private var turnToolScope: ToolScopeCore.Scope?
+    /// 本回合被用户关掉的工具（v0.9.21 ②-1）：回合开始时拍快照——工具表是请求前缀的
+    /// 一部分，开关只在下一回合生效，回合中途不变。
+    private var turnDisabledTools: Set<String> = []
+    /// 本回合不提供给模型的工具：模式排除 ∪ 用户关掉的。
+    private var blockedToolNames: Set<String> {
+        effectiveMode.excludedTools.union(turnDisabledTools)
+    }
     /// v0.9.15 ②-1：本会话最近成功使用的工具（渐进披露的输入）。
     private var recentToolNames: [String] = []
     /// 实际生效的预算（覆盖值优先）——占用表与压缩都用它，口径永远一致。
@@ -1444,18 +1451,28 @@ class AgentSessionStore: ObservableObject {
             appendLocalAssistant(String(localized: "\(tasks.count) scheduled task(s):") + "\n" + lines.joined(separator: "\n"))
         case "tools":
             let defs = BrowserToolProvider.toolDefs + MCPStore.shared.toolDefs
+            // 工具开关（v0.9.21 ②-1）：关掉的标出来——它们仍然在目录里，只是 Agent 用不了。
+            let turnedOff = ApprovalPolicyStore.shared.disabledToolNames
             if parsed.argument.isEmpty {
                 let byRisk = Dictionary(grouping: defs, by: { ToolRisk.classify($0.function.name) })
-                appendLocalAssistant(
-                    String(localized: "\(defs.count) tools available.") + "\n" +
-                    String(localized: "Read-only \(byRisk[.readonly]?.count ?? 0) · state-changing \(byRisk[.sideEffect]?.count ?? 0) · code execution \(byRisk[.dangerous]?.count ?? 0)") + "\n" +
-                    String(localized: "Filter with /tools <keyword>."))
+                var lines = [
+                    String(localized: "\(defs.count) tools available."),
+                    String(localized: "Read-only \(byRisk[.readonly]?.count ?? 0) · state-changing \(byRisk[.sideEffect]?.count ?? 0) · code execution \(byRisk[.dangerous]?.count ?? 0)"),
+                ]
+                if !turnedOff.isEmpty {
+                    lines.append(String(localized: "\(turnedOff.count) turned off: ") + turnedOff.sorted().joined(separator: ", "))
+                }
+                lines.append(String(localized: "Filter with /tools <keyword>."))
+                appendLocalAssistant(lines.joined(separator: "\n"))
             } else {
                 let query = parsed.argument.lowercased()
                 let matches = defs.filter { $0.function.name.lowercased().contains(query) }
                 appendLocalAssistant(matches.isEmpty
                     ? String(localized: "No tools match \(parsed.argument).")
-                    : String(localized: "\(matches.count) matching tool(s):") + "\n" + matches.map { $0.function.name }.joined(separator: ", "))
+                    : String(localized: "\(matches.count) matching tool(s):") + "\n" + matches.map {
+                        $0.function.name + (turnedOff.contains($0.function.name)
+                            ? " (" + String(localized: "turned off") + ")" : "")
+                    }.joined(separator: ", "))
             }
         case "mcp":
             let servers = MCPStore.shared.servers
@@ -1934,8 +1951,11 @@ class AgentSessionStore: ObservableObject {
     /// 用得上的工具定义（工具集推断见 `ToolScopeCore.toolSet`）。只在设置打开、且
     /// 推断得出足够的工具时生效；其余回合照旧全量。
     private func beginToolScope(for skill: String?) {
+        turnDisabledTools = ApprovalPolicyStore.shared.disabledToolNames
         turnToolScope = nil
-        guard preference.scopedTools else { return }
+        // useTools 被关掉时不精简：没有加载口，精简出去的工具就回不来了。
+        guard preference.scopedTools,
+              ToolGateCore.allowsToolScoping(disabled: turnDisabledTools) else { return }
         // useTools 的定义不在工具表里（只随精简请求发送），显式并进可用集合——
         // 工具集里就有它，拦截判定 `includes("useTools")` 也才成立。
         var available = Set(availableToolNames())
@@ -1986,11 +2006,12 @@ class AgentSessionStore: ObservableObject {
         }
     }
 
-    /// 本回合可用的全部工具名（模式排除之后，含 MCP）。
+    /// 本回合可用的全部工具名（模式排除、用户关掉之后，含 MCP）。
     private func availableToolNames() -> [String] {
-        let excluded = effectiveMode.excludedTools
-        return (BrowserToolProvider.toolDefs.filter { !excluded.contains($0.function.name) }
-                + MCPStore.shared.toolDefs).map(\.function.name)
+        let excluded = blockedToolNames
+        return (BrowserToolProvider.toolDefs + MCPStore.shared.toolDefs)
+            .filter { !excluded.contains($0.function.name) }
+            .map(\.function.name)
     }
 
     /// 回合内加载了技能 → 把"触发它的用户消息"记成该技能的触发样本。
@@ -2645,7 +2666,10 @@ class AgentSessionStore: ObservableObject {
                 profileID: profileID
             )
             let skills = SkillStore.shared.skills.map { ($0.name, $0.description) }
-            let tools = BrowserToolProvider.promptInventory(for: BrowserToolProvider.toolDefs + MCPStore.shared.toolDefs)
+            // 被用户关掉的工具不进索引（v0.9.21 ②-1）——模型看不见就不会去试。
+            let tools = BrowserToolProvider.promptInventory(
+                for: (BrowserToolProvider.toolDefs + MCPStore.shared.toolDefs)
+                    .filter { !turnDisabledTools.contains($0.function.name) })
             statics = PromptStaticLayers(memoryBlock: memoryBlock, skills: skills, tools: tools,
                                          injectedFactIDs: injectedFactIDs)
             promptStaticCache = (fingerprint, statics)
@@ -2764,6 +2788,7 @@ class AgentSessionStore: ObservableObject {
             currentHost ?? "",
             String(retrievalQuery.hashValue),
             profileID?.uuidString ?? "default",
+            turnDisabledTools.sorted().joined(separator: ","),
         ].joined(separator: "¦")
     }
 
@@ -3435,11 +3460,11 @@ class AgentSessionStore: ObservableObject {
                     $0 + ($1.content?.count ?? 0)
                         + ($1.toolCalls?.reduce(0) { $0 + $1.function.arguments.count + $1.function.name.count } ?? 0)
                 }
-                // 模式工具子集（Loop 工程）：被排除的工具根本不进工具索引。
-                let mode = effectiveMode
-                var streamTools = AgentToolSchemaSlimming.slimmed(BrowserToolProvider.toolDefs
-                    .filter { !mode.excludedTools.contains($0.function.name) }
-                    + MCPStore.shared.toolDefs)
+                // 模式工具子集（Loop 工程）+ 用户关掉的工具（v0.9.21 ②-1）：都不进请求。
+                let blocked = blockedToolNames
+                var streamTools = AgentToolSchemaSlimming.slimmed(
+                    (BrowserToolProvider.toolDefs + MCPStore.shared.toolDefs)
+                        .filter { !blocked.contains($0.function.name) })
                 // **按任务精简工具定义**（v0.8.76 批 5）：精简中的回合只发技能工具集 +
                 // `useTools`（按需加载的逃生口）。回退之后 active 为 nil，照旧全量。
                 if let active = turnToolScope?.active {
@@ -3889,7 +3914,7 @@ class AgentSessionStore: ObservableObject {
                     continue
                 }
                 if let scope = turnToolScope, !scope.includes(head.function.name),
-                   !effectiveMode.excludedTools.contains(head.function.name) {
+                   !blockedToolNames.contains(head.function.name) {
                     // v0.9.15 ②-1：模型按 `<tools>` 索引点名了一个 schema 未随
                     // 本请求发送的工具。恢复全量后**直接执行这次调用**——动作
                     // 已经由模型决定，回一条“没加载”的假失败只会多耗一轮，
@@ -3899,7 +3924,20 @@ class AgentSessionStore: ObservableObject {
                 }
                 let tc = tcs[ti]
                 ti += 1
-                // 模式工具闸：索引里没有的工具被模型幻觉调用时，执行前挡下。
+                // 模式工具闸 / 工具开关：索引里没有的工具被模型幻觉调用（或在飞的旧请求里
+                // 还带着）时，执行前挡下。
+                if turnDisabledTools.contains(tc.function.name) {
+                    messages.append(AgentMessage(
+                        role: .tool,
+                        content: turnedOffReceipt(tc.function.name),
+                        toolCallId: tc.id,
+                        toolName: tc.function.name))
+                    ApprovalPolicyStore.shared.recordHistory(
+                        toolName: tc.function.name, decision: "denied (turned off)",
+                        source: "policy")
+                    checkpointSave()
+                    continue
+                }
                 if effectiveMode.excludedTools.contains(tc.function.name) {
                     messages.append(AgentMessage(
                         role: .tool,
@@ -4074,6 +4112,9 @@ class AgentSessionStore: ObservableObject {
                     if let hookReason = lastHookDenial {
                         lastHookDenial = nil
                         deniedText = "[Hook denied this action (\(tc.function.name)): \(hookReason)]"
+                    } else if turnDisabledTools.contains(tc.function.name) {
+                        // 工具开关（v0.9.21 ②-1）：不是这次拒绝，是用户把它关了。
+                        deniedText = "[Tool turned off by the user (\(tc.function.name)): it is disabled in Agent Capabilities. Do not retry — tell the user.]"
                     } else {
                         deniedText = "[User denied this action (\(tc.function.name)).]"
                     }
@@ -4266,6 +4307,13 @@ class AgentSessionStore: ObservableObject {
         }
     }
 
+    /// 子代理的工具（含 MCP）：用户在能力页关掉的也不给（v0.9.21 ②-1）。
+    private static var subagentToolDefs: [AgentToolDef] {
+        let disabled = ApprovalPolicyStore.shared.disabledToolNames
+        return (subagentAllowedToolDefs + MCPStore.shared.toolDefs)
+            .filter { !disabled.contains($0.function.name) }
+    }
+
     /// Runs a delegated sub-task — or a fan-out of up to 3 in parallel — in
     /// a fresh, ephemeral context: own message array and step cap, but the
     /// same tools, approval gate, and provider stack. Only the final
@@ -4402,7 +4450,7 @@ class AgentSessionStore: ObservableObject {
             answerLength: preference.answerLength,
             memoryBlock: nil,
             skills: SkillStore.shared.skills.map { ($0.name, $0.description) },
-            tools: BrowserToolProvider.promptInventory(for: Self.subagentAllowedToolDefs + MCPStore.shared.toolDefs),
+            tools: BrowserToolProvider.promptInventory(for: Self.subagentToolDefs),
             workspacePath: SystemCommandStore.shared.workingDirectory.path,
             downloadsPath: AgentPromptBuilder.downloadsPath,
             ffmpegAvailable: FFmpegExporter.isAvailable,
@@ -4442,7 +4490,7 @@ class AgentSessionStore: ObservableObject {
                     // 停摆看门狗（2026-11-15）：子代理挂死不再拖住主回合。
                     let stream = AgentStreamWatchdog.wrap(active.provider.stream(
                         messages: subMessages,
-                        tools: AgentToolSchemaSlimming.slimmed(Self.subagentAllowedToolDefs + MCPStore.shared.toolDefs),
+                        tools: AgentToolSchemaSlimming.slimmed(Self.subagentToolDefs),
                         prefs: preference
                     ))
                     for try await event in stream {
@@ -5165,10 +5213,24 @@ class AgentSessionStore: ObservableObject {
             fingerprint: "page|\(toolName)|\(text.count)|\(text.prefix(80).hashValue)")
     }
 
+    /// 工具被用户关掉时的回执（v0.9.21 ②-1）：串行路径与只读并行批共用。
+    private func turnedOffReceipt(_ name: String) -> String {
+        "Error: " + String(localized: "Tool \(name) is turned off by the user in Agent Capabilities. Do not retry — tell the user it is turned off.")
+    }
+
     private func runReadonlyBatch(_ calls: [AgentToolCall]) async {
         var denied: [AgentMessage] = []
         var pending: [(call: AgentToolCall, startedAt: Date)] = []
         for call in calls {
+            // 用户关掉的工具不进批（闸门的 deny 前置也会拦，但回执要说清是"被关了"）。
+            if turnDisabledTools.contains(call.function.name) {
+                ApprovalPolicyStore.shared.recordHistory(
+                    toolName: call.function.name, decision: "denied (turned off)", source: "policy")
+                denied.append(AgentMessage(
+                    role: .tool, content: turnedOffReceipt(call.function.name),
+                    toolCallId: call.id, toolName: call.function.name))
+                continue
+            }
             let decision = await gate(toolCall: call, risk: .readonly)
             if isCancelled || Task.isCancelled { return }
             switch decision {

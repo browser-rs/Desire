@@ -366,6 +366,15 @@ c.addEventListener('click', function(ev) {
                          "has_useTools": "useTools" in _tool_names,
                          "preload": _preload,
                          "alreadyLoadedNote": "技能正文已在上方加载" in system_text})
+        # 工具开关（E83，v0.9.21 ②-1）：这几个请求另记工具表里的名字、系统提示词
+        # `<tools>` 索引段里有没有被测工具（listBackgroundTasks）——断言"关掉后模型
+        # 看不见它"。挑它是因为三条同时成立：常驻（开着时每个请求都带）、只读、
+        # 在它那一组的索引样本里（后台任务组按名字排第 5）；listSkills 就不在索引里。
+        if "TOOLGATE" in mode_text:
+            _index = system_text.split("<tools>", 1)[-1].split("</tools>", 1)[0] if "<tools>" in system_text else ""
+            REQUESTS[-1]["gateTools"] = _tool_names
+            REQUESTS[-1]["gateIndexed"] = "listBackgroundTasks" in _index
+            REQUESTS[-1]["gatePhase"] = (re.search(r"TOOLGATE-(\d)", mode_text) or [None, "1"])[1]
         # 诊断（CI E6 超时用）：分支输入落盘 + stderr（CI 日志可见）。
         import sys as _sys
         _tool_ids = [m.get("toolCallId") or m.get("tool_call_id") for m in round_msgs if m.get("role") == "tool"]
@@ -1143,6 +1152,53 @@ c.addEventListener('click', function(ev) {
                 emit_tool("call_e20_look", "screenshot", {})
             return
 
+        # TOOLGATE（v0.9.21 ②-1）：工具开关。同一会话四个回合（提示词带 TOOLGATE-1..4）：
+        # ① 工具开着 → 调它；② 关掉后 → 看请求：工具表与 `<tools>` 索引里都没有它就如实
+        # 说明；③ 关掉后硬调一次、再让 listTools 查它 → 期待"已被关掉"的回执、查不到；
+        # ④ 重新打开 → 调它成功。被关的工具用 listBackgroundTasks（常驻、只读、在索引里）。
+        if "TOOLGATE" in mode_text:
+            gate_tool = "listBackgroundTasks"
+            phase = (re.search(r"TOOLGATE-(\d)", mode_text) or [None, "1"])[1]
+
+            def emit_tool(call_id, name, args):
+                call = {"index": 0, "id": call_id, "type": "function",
+                        "function": {"name": name, "arguments": json.dumps(args)}}
+                chunk = {"id": "chatcmpl-gate", "object": "chat.completion.chunk",
+                         "created": int(time.time()), "model": model,
+                         "choices": [{"index": 0,
+                                      "delta": {"role": "assistant", "tool_calls": [call]},
+                                      "finish_reason": None}]}
+                self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+                done = {"id": "chatcmpl-gate", "object": "chat.completion.chunk",
+                        "created": int(time.time()), "model": model,
+                        "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]}
+                self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+                self.wfile.write(b"data: [DONE]\n\n")
+                self.wfile.flush(); self.close_connection = True
+
+            receipts = [m.get("content") for m in round_msgs if m.get("role") == "tool"]
+            receipts = [text for text in receipts if isinstance(text, str)]
+            if phase == "3":
+                if len(receipts) >= 2:
+                    hard, lookup = receipts[0], receipts[1]
+                    sse_reply("TOOLGATE-BLOCKED" if hard.startswith("Error:")
+                              and "No tools matched" in lookup else "TOOLGATE-LEAKED")
+                    return
+                if receipts:
+                    emit_tool("call_tg_lookup", "listTools", {"query": gate_tool})
+                    return
+            elif receipts:
+                sse_reply("TOOLGATE-CALL-FAILED" if receipts[-1].startswith("Error:")
+                          else "TOOLGATE-CALLED-OK")
+                return
+            if phase == "2":
+                _index = system_text.split("<tools>", 1)[-1].split("</tools>", 1)[0] \
+                    if "<tools>" in system_text else ""
+                listed = gate_tool in _tool_names or gate_tool in _index
+                sse_reply("TOOLGATE-STILL-LISTED" if listed else "TOOLGATE-HIDDEN")
+                return
+            emit_tool("call_tg_call", gate_tool, {})
+            return
         # CHAINRESUME（v0.9.21 ④-1）：作业链断了能续——saveJobTemplate（第 2 步的格式
         # 不支持）→ runJobTemplate → listJobChains（链还在跑就再看，最多 40 次）→ 从
         # 结果里解析 chainID 与续跑步号 → resumeJobChain 带补丁 → 回执。判定按
@@ -3245,6 +3301,62 @@ def case_job_chain():
     finally:
         _shutil.rmtree(chain_dir, ignore_errors=True)
         bridge("POST", "/jobs/templates", body={"action": "delete", "name": "eval-chain"})
+
+
+def case_tool_gate():
+    """E83 工具逐个开关（v0.9.21 ②-1）：关掉一个常驻的只读工具（listBackgroundTasks）后——
+    请求的工具表与系统提示词 `<tools>` 索引里都没有它、模型如实说明用不了；硬调被拒
+    （回执说"已被用户关掉"）、listTools 也查不到；打开后恢复。站点级规则不受开关影响。"""
+    ensure_full_access()
+    tool = "listBackgroundTasks"
+    bridge("POST", "/approvals/policy/remove", body={"tool": tool})
+    bridge("POST", "/approvals/policy/remove", body={"tool": "click", "host": "gate.test"})
+    bridge("POST", "/agent/new", body={})
+    time.sleep(1)
+
+    def last_answer():
+        # 回答取轨迹（/agent/messages 只回最后 12 条，工具轮次一多就挤掉用户消息）。
+        return (json.loads(bridge("GET", "/agent/trace")["jsonl"].split("\n")[-1]).get("answer") or "").strip()
+
+    try:
+        run_case(f"EVAL-TOOLGATE-1 用工具列一下现在有哪些技能")
+        check("E83 工具开着时能调", last_answer() == "TOOLGATE-CALLED-OK", last_answer()[:80])
+        bridge("POST", "/approvals/policy/add", body={"tool": tool, "decision": "deny"})
+        # 站点级规则：另一个工具在某个站点上的 deny——开关开合都不该动它。
+        bridge("POST", "/approvals/policy/add",
+               body={"tool": "click", "decision": "deny", "host": "gate.test"})
+        run_case("EVAL-TOOLGATE-2 再用工具列一下技能")
+        check("E83 关掉后模型看不见它、如实说明", last_answer() == "TOOLGATE-HIDDEN", last_answer()[:80])
+        run_case("EVAL-TOOLGATE-3 再列一次技能，并列出这个工具的定义")
+        check("E83 硬调被拒、listTools 也查不到", last_answer() == "TOOLGATE-BLOCKED", last_answer()[:80])
+        bridge("POST", "/approvals/policy/remove", body={"tool": tool})
+        run_case("EVAL-TOOLGATE-4 最后再列一次技能")
+        check("E83 打开后恢复", last_answer() == "TOOLGATE-CALLED-OK", last_answer()[:80])
+
+        # 只看带工具表的请求：同一回合里还有标题 / 摘要生成请求（tools 为空），不算。
+        gate = [r for r in result_requests() if r.get("gatePhase") and r.get("gateTools")]
+        by_phase = {number: [r for r in gate if r["gatePhase"] == number] for number in "1234"}
+        check("E83 四个回合的请求都抓到了", all(by_phase[n] for n in "1234"),
+              {n: len(v) for n, v in by_phase.items()})
+        check("E83 前提：开着时它在工具表与索引里",
+              bool(by_phase["1"]) and all(tool in r["gateTools"] and r["gateIndexed"] for r in by_phase["1"]),
+              [(r["gateTools"] and tool in r["gateTools"], r["gateIndexed"]) for r in by_phase["1"]])
+        check("E83 关掉后请求的工具表里没有它",
+              bool(by_phase["2"]) and all(tool not in r["gateTools"] for r in by_phase["2"]
+                                          + by_phase["3"]))
+        check("E83 关掉后系统提示词的索引里没有它",
+              bool(by_phase["2"]) and all(not r["gateIndexed"] for r in by_phase["2"] + by_phase["3"]))
+        check("E83 打开后工具表与索引恢复",
+              bool(by_phase["4"]) and all(tool in r["gateTools"] and r["gateIndexed"] for r in by_phase["4"]))
+        rules = bridge("GET", "/approvals/policy").get("rules", [])
+        check("E83 开关只动全局规则：站点级规则还在",
+              any(r.get("tool") == "click" and r.get("host") == "gate.test" for r in rules), rules)
+        history = bridge("GET", "/approvals/history?count=20").get("history", [])
+        check("E83 硬调记进了审批历史", any("turned off" in (h.get("decision") or "") for h in history),
+              [(h.get("tool"), h.get("decision")) for h in history][:6])
+    finally:
+        bridge("POST", "/approvals/policy/remove", body={"tool": tool})
+        bridge("POST", "/approvals/policy/remove", body={"tool": "click", "host": "gate.test"})
 
 
 def case_job_chain_resume():
@@ -6808,6 +6920,7 @@ CASES = [("E1 plain-echo", case_plain_echo),
          ("E80 iframe-tools", case_iframe_tools),
          ("E21 job-chain", case_job_chain),
         ("E82 chain-resume", case_job_chain_resume),
+        ("E83 tool-gate", case_tool_gate),
          ("E19 look-image（本地专属，EVAL_E19=1 开启）", case_look_image),
          ("E20 look-click-canvas（本地专属，EVAL_E20=1 开启）", case_look_click_canvas),
          ("E22 compaction-probe", case_compaction_probe),

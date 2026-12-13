@@ -2083,6 +2083,27 @@
           "timeout": 300
         }
       ]
+    },
+    "agent-tool-toggle": {
+      "what": "工具逐个开关（v0.9.21 ②-1）：能力页每行的开关 = 全局 deny 规则（站点级规则不动、重启后仍在）；关掉的工具不进请求的工具表与提示词索引、硬调被拒、listTools 查不到、打开后恢复（E83）；界面段（无障碍树：开关开合、「已禁用 N」筛选片、关 askUser 先确认）在锁屏或没有辅助功能权限时自动跳过。E2E 会退出并重启开发实例，不占前台",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/agent-tool-toggle-e2e.py"
+          ],
+          "timeout": 240
+        },
+        {
+          "run": [
+            "python3",
+            "tests/agent-eval.py",
+            "--only",
+            "E83"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

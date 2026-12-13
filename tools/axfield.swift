@@ -1,8 +1,9 @@
 // axfield — 按无障碍标识（accessibilityIdentifier）操作目标进程里的界面元素。
 //
-// 用法：axfield <pid> get   <id>                     打印 AXValue / 标题 / 描述（找不到 exit 1）
+// 用法：axfield <pid> get   <id>                     打印 AXValue / 标题 / 描述（找不到 exit 1）；开关 / 复选框打印 0（关）、1（开）
 //       axfield <pid> set   <id> <text>              给输入框 / 文本视图赋值
 //       axfield <pid> press <id>                     AXPress
+//       axfield <pid> tap   <按钮标题>                按下标题**完全等于**它的按钮（找不到 exit 1）
 //       axfield <pid> menu  <id> <菜单项标题包含的文本> 按下该元素菜单里匹配的菜单项
 //       axfield <pid> tree  <id> [maxDepth]          打印该元素的子树（调试 / 断言菜单项存在）
 //       axfield <pid> sel   <id>                      选区 "location+length"（UTF-16 单位；没有则 "-"）
@@ -24,7 +25,7 @@ import Foundation
 
 let args = CommandLine.arguments
 guard args.count >= 4, let pid = Int32(args[1]) else {
-    print("usage: axfield <pid> get|set|press|menu|tree|sel|enabled|text|focus|ping <id> [arg]")
+    print("usage: axfield <pid> get|set|press|tap|menu|tree|sel|enabled|text|texts|focus|ping <id> [arg]")
     exit(2)
 }
 let command = args[2]
@@ -129,7 +130,14 @@ case "get":
         print("not found: \(identifier)")
         exit(1)
     }
-    let value = str(el, kAXValueAttribute as String)
+    // 开关 / 复选框的 AXValue 是数字（0 关、1 开）：原样打印，调用方据此断言开合。
+    let rawValue = attr(el, kAXValueAttribute as String)
+    let value: String
+    if let rawValue, CFGetTypeID(rawValue) == CFNumberGetTypeID() {
+        value = (rawValue as! NSNumber).stringValue
+    } else {
+        value = str(el, kAXValueAttribute as String)
+    }
     print(value.isEmpty ? labelText(el) : value)
     exit(0)
 
@@ -200,6 +208,29 @@ case "focus":
     let focused = setAttr(el, kAXFocusedAttribute as String, kCFBooleanTrue!)
     print("focus \(identifier): \(focused.rawValue)")
     exit(focused == .success ? 0 : 1)
+
+case "tap":
+    // 按标题完全相等找按钮：axpress 按子串找，会先撞上 help 里带同一个词的别的按钮
+    // （能力页「已禁用 N」筛选片的 help 里就有"禁用"，确认框的「禁用」反而按不到）。
+    var tapped: AXUIElement?
+    func findButton(_ el: AXUIElement, _ depth: Int) {
+        guard tapped == nil, depth < 40 else { return }
+        if str(el, kAXRoleAttribute as String).contains("Button"), labelText(el) == identifier {
+            tapped = el
+            return
+        }
+        for kid in children(el) { findButton(kid, depth + 1) }
+    }
+    for root in roots where tapped == nil { findButton(root, 0) }
+    guard let target = tapped else {
+        print("not found: \(identifier)")
+        exit(1)
+    }
+    // 标题先取：按下之后对话框就没了，届时再读是空的。
+    let tappedTitle = labelText(target)
+    let tappedCode = AXUIElementPerformAction(target, kAXPressAction as CFString)
+    print("tap \(tappedTitle): \(tappedCode.rawValue)")
+    exit(tappedCode == .success ? 0 : 1)
 
 case "press":
     guard let el = find(identifier: identifier) else {

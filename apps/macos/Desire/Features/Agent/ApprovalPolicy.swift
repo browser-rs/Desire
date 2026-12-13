@@ -16,13 +16,31 @@ struct ApprovalPolicy: Codable, Identifiable, Equatable {
     var host: String?
     var decision: Decision
     var createdAt: Date
+    /// 工具开关（v0.9.21 ②-1）关掉一个"总是允许"的工具时，被顶掉的决策记在这里——
+    /// 打开时还原，开关不该顺手删掉用户沉淀的放行。只出现在全局 deny 规则上；旧文件没有。
+    var suspendedDecision: Decision?
 
     enum Decision: String, Codable {
         case allow
         case deny
     }
 
-    init(id: UUID = UUID(), toolName: String, host: String? = nil,
+    private enum CodingKeys: String, CodingKey {
+        case id, toolName, host, decision, createdAt, suspendedDecision
+    }
+
+    /// 手写解码（v0.9.21 ②-1 加字段）：`suspendedDecision` 在旧文件里不存在。
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        toolName = try container.decode(String.self, forKey: .toolName)
+        host = try container.decodeIfPresent(String.self, forKey: .host)
+        decision = try container.decode(Decision.self, forKey: .decision)
+        createdAt = try container.decode(Date.self, forKey: .createdAt)
+        suspendedDecision = try container.decodeIfPresent(Decision.self, forKey: .suspendedDecision)
+    }
+
+    nonisolated init(id: UUID = UUID(), toolName: String, host: String? = nil,
          decision: Decision, createdAt: Date = Date()) {
         self.id = id
         self.toolName = toolName

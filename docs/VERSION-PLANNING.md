@@ -1,7 +1,7 @@
 # 版本规划规范（Desire · 2026-12-08 定稿）
 
 > 本文是**版本怎么排、规划稿怎么写、怎么验收、怎么发版、发完记什么**的唯一规范。
-> AGENTS.md 只保留操作红线与踩坑记录；主题框架的摘要仍在
+> AGENTS.md 只保留红线、规则与索引；主题框架的摘要仍在
 > `docs/ROADMAP.md`「版本主题框架」，细节以本文为准。
 > 历史的按版规划稿（`docs/ROADMAP-<version>-PLAN.md`）是**归档记录**，不再修改，
 > 例外只有各版自己的状态段（发版后回填 commit/build/tag/run/闸门数字）。
@@ -170,8 +170,11 @@
 
 ## 6. 文档维护
 
-- **AGENTS.md** = 操作红线与踩坑记录（自动加载，保持精炼；版本增补按版本号
-  追加，不改写历史结论）。
+- **AGENTS.md** = 每次动手前都要知道的红线、规则与索引（自动加载，保持精炼；
+  2026-12-13 瘦身，细则分文件）。红线以外的细则写到对应文件：
+  `AGENT-TESTING.md`（测试踩坑经过）、`ARCHITECTURE-DECISIONS.md`（架构决策全文）、
+  `MODULE-*.md`（模块专章）、`AGENT-HISTORY.md`（按版本增补——版本结论按版本号追加到
+  这里，不改写历史结论；属于通用规则的同步补进 AGENTS.md 对应小节）。
 - **docs/ROADMAP.md** = 主题框架摘要 + 版本索引 + 每版摘要段。
 - **docs/ROADMAP-\<version\>-PLAN.md** = 按版归档；只回填状态段。
 - **活跃规格**：`ARCHITECTURE.md`、`BRIDGE.md`、`OFFICE-SUPPORT.md`、

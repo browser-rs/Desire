@@ -1,0 +1,937 @@
+# 代理工作笔记（按版本增补，只追加）
+
+> 2026-12-13 从 `AGENTS.md` 整段搬来（AGENTS 瘦身），内容原样保留。每段是一个版本实施期的沉淀：边界口径、回归入口、当版踩坑。**通用规则已提炼进 `AGENTS.md`**；这里查"某个功能当初为什么这样做、用哪个定向区回归"。新版本继续按「vX.Y.Z 增补（日期）」追加到文末（按版本号排序），不改写历史结论；其中属于通用规则的，同步补进 `AGENTS.md` 对应小节。
+
+## v0.8.91 实施沉淀（2026-12-04）
+
+- **`addTab(url: "desire://…")` 只建标签、不开内页**：内页必须经 `InternalPages.open` /
+  `openAnywhere` 路由（桥 `/new-tab` 也是加完标签再 open）。讲解视频「在 VideoPro 里
+  打开」自件 12 起就是这么坏的——没开编辑器时静默等满 6 秒什么都不发生（E70 首跑抓到）。
+  开内页一律 `InternalPages.openAnywhere(destination)`。
+- **提交前对"暂存树"单独跑一遍**（件 15 的教训）：按内容拆分暂存时，件 10 的一处测试期望
+  混进了件 15 的提交——工作区里 harness 是绿的，HEAD 单独跑是红的。流程：
+  `git write-tree` → `git commit-tree` → worktree 里 checkout → 干净构建 + harness，
+  绿了再 `git commit`（提交前再核一次 `write-tree` 没变）。
+- **锁屏 = 什么都激活不了**：`open -a`、`NSRunningApplication.activate`、`tell app … to
+  activate` 全部无效，`/state.isActive` 恒 false。排查先查
+  `ioreg -n Root -d1 -a | grep -A1 IOConsoleLocked`（`<true/>` 即锁屏），再看用户输入空闲
+  `ioreg -c IOHIDSystem | awk '/HIDIdleTime/'`（纳秒）——别把它误诊成"用户在用别的应用"。
+  可行的激活姿势 = ZCode 先到前台（它是发起方）→ `open -a <开发实例路径>`。
+- **能不依赖前台的验证就别依赖前台**：确认框这类 UI 留"桥能看、桥能答"的口子
+  （`GET /image/large/pending` / `POST /image/large/answer`）；sheet 用 `beginSheetModal`
+  （主线程不进模态循环，桥照常可用），不要 `runModal`。
+- **测试断言别绑死环境**（本版四连踩）：① 路径两侧都取 realpath（`/tmp`→`/private/tmp`、
+  `/var`→`/private/var`）；② 文案随系统语言变——按注入的标记（页面标题）认，别按英文原文；
+  ③ 浮点回读别用精确相等（1920×0.03 回读是 57.599999999999994）；④ `/video/state` 的片段
+  数组在顶层 `clips`，`tracks[i].clips` 只是条数。
+- **系统剪贴板是用户的**：自动化要往里放图，用 `tools/pbkit.swift`（备份 → 写入 → 测完只在
+  "剪贴板还是我们写的那份"时才还原 → 比指纹；任一类型读不出就不动剪贴板）。
+  `tests/capture-e2e.py` 的 ball 节是范例。
+- **截图目录默认是 `~/Pictures`**，隔离实例也往里写。菜单/悬浮球路径的整页截图用例前，
+  先把隔离域的 `desire.screenshotFolder.path` 指到 /tmp——`--fresh` 会清掉它，所以顺序是：
+  `--fresh` 起 → `POST /app/quit` → `defaults write me.siwi.Desire.automation
+  desire.screenshotFolder.path -string /tmp/…` → 带同一个 dataDir 再起。
+- **ImagePro 大图护栏**：判定在 `LargeImagePolicy`（纯逻辑进 harness；>100MP 先确认、
+  >250MP 只给缩小副本；预计常驻 = 像素×4B×图层数×11 份），`LargeImageGuard` 读文件头、
+  弹 sheet、走 ImageIO 缩略图路径做降采样解码。打开 / 置入 / 新建画布都过它；
+  `ImageEditorSession.makeNewDocument` 是等得出结果的版本，命令入口用它。分块渲染 spike
+  的结论是**不集成**（数字见 `docs/ROADMAP-0.8.91-PLAN.md` 实施记录）。
+- **CoreGraphics 的两个测量陷阱**（spike 实测）：位图上下文会推迟光栅化，不 `flush()` 量到
+  的只是命令记录；`makeImage()` 出来的图不急着拷——两次快照后 RSS 没动，要独立副本得自己
+  画进一块新位图。
+- **右键菜单的决定放在派发路径末尾，页面处理过的不接管**（件 5 回归，190 套件抓到）：
+  件 5 让"页面空白处"也弹宿主菜单，但监听挂在 document 的**捕获阶段**——排在页面自己的
+  `contextmenu` 处理器前面，页面调了 `preventDefault` 也被压过。Agent 的 `rightClick` 走
+  真实事件链（`isTrusted`），190 的 fixture 明明自己处理了，宿主菜单照样弹出：
+  `NSMenu.popUp` 是模态跟踪，主队列停摆，桥失联 7 分钟直到进程被杀。现状
+  （`UserScripts/context-menu.js`）：window 捕获阶段只"上膛"——派发途中新增的冒泡监听在
+  同一目标的同一阶段不触发、下一阶段才触发，所以它排在页面所有监听之后（含 window 上
+  晚注册的）；`defaultPrevented` / `stopPropagation` = 页面自己管菜单。脚本合成的事件
+  （`isTrusted=false`）只上报不拦，宿主也只拿它做干跑记录、不弹菜单。
+  **排查手法**：主线程无响应时先找应用自己的停滞采样
+  `<dataDir>/health/stall-*.txt`（看门狗 13 秒就落一份，栈底直接写着卡在哪）。
+- **"发送到白板"的目标规则只有一条**：`AgentScheduler.shared.deliveryTarget?.conversationId`。
+  `WhiteboardStore` 的 `conversationID: nil` 不是"当前会话"，是兜底的 `__default` 板——有
+  活跃会话时白板面板显示的是会话板，追加进去的东西用户看不见。素材互通（件 10）第一版
+  就踩在这里，E70 单跑还测不出（新实例没有活跃会话，两边都落 `__default`）——**凡是
+  "当前会话的 X"，用例要先造出一个活跃会话再断言**（`/agent/new` 之后 `conversationId`
+  仍是 nil，跑完一个回合才有）。
+- **UI 读挂起标签的 URL 先看 `hasLiveWebView`**：鼠标悬到刚恢复的懒建标签上，悬停预览
+  直接读 `tab.browser.webView` 会把 webview 建出来（perf-probe 的"懒建意外建 1"——光标
+  正好停在恢复后的标签栏上）。写法统一成
+  `hasLiveWebView ? (webView.url?.absoluteString ?? urlString) : urlString`。
+- **封闭实例的下载目录跟随 `--data-dir`（`StorageRoot.downloadsDirectory`）**：此前"保存到
+  下载"是封闭模式唯一漏掉的旁路——下载、整页截图、GIF、讲解视频、白板导出、研究简报全
+  都写进用户真实的 `~/Downloads`（两天里测试在那里留了 7 个文件夹、4 个文件），而且
+  **无人值守时首次访问会卡在系统的"访问下载文件夹"授权窗上**：adhoc 开发构建每次重签
+  都是新的 TCC 身份，窗口没人点，WebKit 下载回调里的 sandbox extension 签发就停在内核
+  （栈底 `__mac_syscall` ← `_sandbox_extension_issue` ← `download(_:decideDestinationUsing:)`），
+  桥失联。190 套件两次"崩溃"都是它，不是代码。诊断链：`sample` 看主线程栈 →
+  `/usr/bin/log show --predicate 'subsystem == "com.apple.TCC"'` 里找 `AUTHREQ_RESULT`（用户
+  点允许的那一刻才出现）→ 用户回来后 `muscle-dl.txt` 当场落盘。独立探针：对
+  `/private/tmp/x` 与 `~/Downloads/x` 各签一次 `sandbox_extension_issue_file`，前者 0.04ms、
+  后者挂住。现状：39 处调用点（29 个文件）统一走 `StorageRoot.downloadsDirectory`（可选）/
+  `requiredDownloadsDirectory`（非可选），桥 `/state.downloads` 报同一个目录——**套件里别再
+  写死 `~/Downloads`**。同类漏网一起收掉：批量下载的根目录曾在 7 处用字符串拼 `"~/Downloads"`
+  （现在 `BatchMediaPreferences.resolvedBaseDirectory`）；评估集导出写死了
+  `~/Documents/DesireAgent`——"文稿"同样是受保护目录，190 的 MUSCLE33 步不带 path 调
+  `/agent/eval-export`，下一个卡住的就是它（现在 `EvalExporter.defaultDirectory` = Agent 工作目录）。
+  **新增"保存到某处"的功能时先问：封闭模式下它落哪。**
+- **评估用例里写死的用户路径一律跟着实例走**（agent-eval E23/E26/E27 是存量，封闭闸门
+  强制之后从没跑过）：转存文件查 `/state.agentWorkspace`/tool-results，会话与缓存查
+  `STORAGE_DIR`（main() 已按 dataDir 重定向）。E27 开头的 `os.remove(cache_path)` 在老写法
+  下删的是**用户真实的翻译缓存**。另：**访问等级是共享状态**——190 开头的
+  `/access full` 不恢复会留在隔离偏好域里，E69 的工作区闸门就变成"不是图片文件"；
+  190 收尾恢复原值，E69 自己也钉前提（完全访问就临时降档、结束恢复）。
+
+## v0.9.1 增补（2026-12-08）
+
+- **页面监视历史是"有界消费型"**：`PageWatch.history` 每条摘录 ≤4KB、每 watch
+  最多 12 条（`PageWatchDiff.historyCap`），只在 `check()` 判定 changed 时追加；
+  旧 `page-watches` 文件没有 `history` 键，Optional 解码安全。桥只提供
+  `GET /watches/history?name=`，**不要**把历史塞进 `GET /watches`（列表要保持轻）。
+- **定时任务用量/预算**：`RunRecord.promptTokens/completionTokens/model` 与
+  `ScheduledTask.dailyTokenBudget/lastBudgetNoticeDay` 都是 Optional（旧文件解码）。
+  预算在 `deliver()` 投递前按"今天该任务 run 之和"判定，超了记 `status="skipped"`
+  并**不请求模型**；`TaskRunAudit` 不应把 skipped 算 failed。用量增量在
+  `processLoop` 每次 `runTurn` 前后取 `usagePromptTokens/Completion` 差，别用
+  会话累计值直接当单次用量。
+- **DPP 事件决策流**：`PageEventHub.decisions` 200 条、只在内存；outcome 为
+  `fired/suppressedOff/disabled/debounced/rateLimited/noDeliveryTarget`。`fired`
+  必须在限频通过之后才记（此前限频拒收也会进 `firedEvents`，检查器误报）。
+  `POST /dpp/events/simulate` 走同一 `handleEvent`，**不绕过**模式/审批。
+- **跨标签查找片段**：`CrossTabFindStore.scanJS` 返回 `{count, snippet}` JSON；
+  桥 `POST /find/other-tabs` 与 FindBar popover 共用 `scanMatches`。E2E 用固定
+  端口 8878（实测随机高端端口会被 WebKit/代理链路拒绝导航），不要改回 0。
+- **解包子进程**：`ProcessTimeout.run`（30s、terminate→SIGKILL）取代
+  `ditto.waitUntilExit()`；新增外部命令解包时不要再用无超时的 `waitUntilExit`。
+- **审计复核后的真 bug**：历史"清除今天/昨天/本周/本月"此前用 `removeAll(before:)`
+  删反了；去重 sheet 曾自建 `HistoryStore()`（改错档案）；Safari 书签导入曾只认
+  顶层 `Title`（真实叶子在 `URIDictionary.title`）；技能编辑器保存曾丢
+  `vars/tools/triggers`；空记忆库曾禁用导入。这些均已修，回归点见
+  `tests/main.swift` 与 `tests/pagewatch-history-e2e.py`。
+
+## v0.9.2 增补（2026-12-08）
+
+- **混合内容警告只数"真正会发请求的子资源"**（用户实测：YouTube 视频页重启恢复后
+  地址栏常亮橙色三角）。根因是 YouTube 视频页的 schema.org 微数据
+  `<link itemprop="url" href="http://www.youtube.com/@jawed">`——它从不加载，
+  而旧的被动档 `link[href^="http:"]` 一把抓。**别再用"所有带 http 属性的元素"当
+  判据**：`WebView.mixedContentScanInlineJS` 的 link 只认 rel 白名单
+  （stylesheet/preload/modulepreload/prefetch/manifest），canonical/alternate/
+  preconnect/dns-prefetch/微数据/图标都不算；补了 `video[poster]`、`track[src]`、
+  `input[type=image]`。回归：`tests/mixed-content-selectors-e2e.py`（把源码里的
+  扫描段原样取出，在夹具 DOM 上执行；**改选择器要同步改夹具期望值**）。
+- **重启恢复的"假警告"类问题先看页面微数据/旁挂属性**：这类链接是元数据，不是
+  资源；只有"真正 `src`/`href` 被浏览器请求"的元素才该进安全指示器。
+- **作业详情跟日志**：`JobDetailView` 的 `.task(id:)` 每秒读尾部、终态退出后再补读
+  一次（最后一秒写入的行不能漏）；不要改回"只靠 Refresh"。
+- **逐动作放行清单**：`DPPActionApprovals`（host × frameHost × action）在 DPP 设置段
+  可查可吊销，与桥 `GET /dpp/action-approvals` 同一 store；新增入口时别绕过
+  `allow/revoke(host:frameHost:actionName:)`。
+- **设置行尾部别堆控件**（用户实测：诊断行按钮被压成竖排单字）：`SettingsRow` 的
+  尾部是"宽度可压缩"的槽位，塞 5 个状态胶囊 + 3 个文字按钮后，窄窗会把每个控件压到
+  ~40pt、文字逐字换行。规矩：尾部只放 1–2 个控件（多个动作改图标按钮 + help/AX label）；
+  多枚状态胶囊放 `SettingsRow` 的 **footer** 槽（副标题下方，`FlowRow` 换行）。
+  标题列有 120pt 下限、`StatusPill`/`SettingsCapsuleButton` 固定横排——验证用 AX 树
+  量矩形（`tools/axdump.swift` + AXSize），竖排的特征是宽 < 20 且高 > 60。
+- **加载空白期的白块**（用户实测：大窗口里一块 900×558 纯白 = 默认窗口内容区）：
+  webview 停在启动时的默认尺寸、页面又还没画出来。现状是四道兜底——
+  `underPageBackgroundColor`（跟随深浅色的"页面背后颜色"）+
+  `WindowChromeGuard` 在窗口出现/resize 后给 hosting view 补布局（`needsLayout`
+  + live resize 结束强制一轮）+ `WindowFrameRestorer.nudgeContentLayout`（窗口
+  从默认 900×600 还原到大 frame 后再补 0/0.12/0.45/1.0s 四轮）+
+  `WebViewContainer.viewDidMoveToWindow`（webview 挂进窗口时 0/0.15/0.6/1.5s
+  补布局并同步 webview frame）。**排查**：先量 `/diag/geometry` 的
+  `webViewFrame` 与 `windows[].contentLayout` 是否相等（三条路径：加载中 /
+  新标签 / 缩放）。复现大窗启动：先在大窗里正常退出一次让会话存下 frame，再用
+  同一 data-dir 重启——`WindowFrameRestorer` 会把 frame 还原，这正是白块出现的
+  时序；开发实例只拦 NSWindow 自动保存，不拦这套会话 frame。
+- **v0.9.2 其余回归点**：作业队列（`jobs-recovery`/`jobwatch-busy`）、DPP 自动停用
+  恢复（`dpp-recovery`）、下载队列（`download-queue`）、标签组（`tab-groups`）、
+  MCP（`mcp-edit`）、审批历史/归档回合（harness 5256/0）。
+
+## v0.9.3 增补（2026-12-08）
+
+- **Smart Cut 的留白语义**：`SmartCutCore.plan` 的 leadIn/leadOut 是"语音前后各留
+  多少"，minSilence 才决定哪些空隙算静音；删完必须走 `TimelineCore.smartCutDelete`
+  （头/尾/中间三种切法 + 字幕/音频轨 ripple），**整次一个 undo**。UI 只做确认，
+  真正的区间计算在纯逻辑里（harness）——别再在 UI 里另算一套。
+- **Auto-reframe**：`AutoReframeCore` 只做归一化框 → 平滑/限速/cover 缩放 → 关键帧
+  （positionX/Y 单位=目标画布像素，y 顶部原点归一化，positionY 正负别猜，harness 有
+  符号断言）。`autoreframe` 命令负责 AVAssetImageGenerator 采样（~1fps、≤60 帧）+
+  Vision；丢帧沿用上一帧框，全程无主体必须 `No subject found` 且不写帧；已有
+  position/scale 关键帧时必须 `confirmOverwrite`；换画布与写帧同属一个 commit。
+- **PPTX 是最小 OOXML 子集**，别把它当通用写出器：标题/多级要点/备注/单图页；
+  不含主题编辑/动画/表格页；`PresentationWriter.write` 不负责"同名不覆盖"（工具/
+  桥在调用前查存在）；白板导出是 note/table 文本页 + 图块逐页 PNG（BoardRenderService）。
+- **xlsx 写回只替换编辑过的表**：`SpreadsheetXLSXWriter.update` 解压→换 sheetN.xml
+  →重打包→`unzip -t`；未编辑表的公式/样式必须原样保留（E2E 断言 sheet2 公式）。
+  `.bak` 在任何原地写之前生成。
+- **Markdown 工作台的保存路径是 `MarkdownDocumentIO`**（原子写 + `<name>.md.bak`），
+  桥 `/markdown/save` 与编辑器按钮共用；`.md/.markdown` 现在路由到
+  `MarkdownDocumentView`（不再是电子书只读阅读器）。表格渲染统一在
+  `MarkdownHTMLCore`（聊天/电子书的 `MarkdownRendererView` 仍是两套之一，未合并）。
+- **离屏任务的档案继承**：Workflow/PageWatch/DatasetSpec/ScheduledTask 的
+  `profileID/containerID` 是"创建时从窗口捕获"的 Optional；运行时解析优先级
+  "有效档案 > 容器 > Default"，档案被删回落 Default 并显示橙色徽标。桥切档案必须
+  同时写 `tabManager.profileID` 与 `profileDataStore`（只写后者时捕获拿到旧值）；
+  已打开的标签保留旧 data store 是产品语义，要新登录态请开新标签。
+- **大图护栏覆盖所有改分辨率的入口**（resize/canvassize/upscale + 批量/回放的头部
+  预检）；无人值守路径（批量、回放）**不弹确认**，超限直接跳过并记失败原因。
+  **upscale 超 250MP 是拒绝，不是分块放大**（TiledCanvas 原型未集成）——别在文档
+  里宣称"自动分块"。
+- **任务/监视/数据集行上的档案徽标**只在捕获过档案时出现；`OffscreenProfileContext
+  .payload` 是桥字段的唯一来源（profileID/profileName/profileMissing/containerID）。
+
+## v0.9.4 增补（2026-12-08）
+
+- **docx 段落编辑只动文字**：`DocxParagraphCore` 按 `w:p` 列段（含表格单元格），
+  首 run 的 `rPr` 保留、其余 run 清空；`w:sdt`、`w:fldChar`/`w:instrText`、
+  `w:ins`/`w:del`、`w:txbxContent` 段落一律只读跳过（`reason` 字段给 UI/工具）。
+  `DocxTextPatcher` 解包→改 `word/document.xml`→重打包→`unzip -t`→原子替换，
+  写前必须生成 `.docx.bak`；查看器「编辑段落」与 `editDocument` 共用这一条路径。
+- **xlsx 写回只替换改动过的单元格**：`SpreadsheetXLSXWriter.patchSheetXML` 保留
+  原单元格 XML（`<f>`、样式、共享字符串）与行属性，只重写编辑过的 cell；未编辑
+  的表原样保留；`workbook.xml` 加 `calcPr fullCalcOnLoad` 让 Excel 重算。整表
+  按值重写仍是 `update` 的旧行为——新入口不要再调用它。
+- **就地改写的页面规则与 Swift 规则必须成对维护**：`SelectionEditCore`
+  （harness）与 `selection-edit.js` 各一份，改敏感字段/可编辑元素判据时两边一起改。
+  只认 `contenteditable`、`textarea`、`input[type=text]`；密码/邮箱/电话/支付/
+  验证码（`autocomplete=cc-*`、`one-time-code`、字段名线索）与
+  disabled/readOnly/`data-desire-no-edit` 一律拒绝。应用与撤销前都校验元素、
+  选中文本与前后各 32 字符指纹（UTF-16 码元偏移，与 JS slice 同口径）；React 等
+  受控输入把值还原时卡片显示"该页不支持"。撤销栈只在当前页面会话有效，导航后
+  拒绝；桥 `POST /selection/rewrite|undo` 与卡片共用同一 JS 入口，`applyText`
+  是确定性直通（E2E/自动化），不要绕过 `__desireEditApply` 另写一套替换。
+- **会话删除是软删除**：`Conversation.deletedAt` + 30 天 `ConversationTrashPolicy`；
+  列表/搜索/语义索引只读活跃会话，启动时清理过期项；永久删除走
+  `purgeConversations`（不能复用按活跃列表求交的 `deleteConversations`）。
+  回收站里的归档文件（`*.archive.json`）同样保留，别按内容搜索清理。
+- **Crew 账本就是最近 5 次运行快照**（`CrewLedgerCore`，DiskStore `agent-crew`）：
+  每次状态跳变 upsert 当前 run；启动时把 `running` 标成 `interrupted`，**绝不自动
+  重跑**。`resumePlan` 只选 pending/interrupted 且依赖已完成（或本次也会跑）的任务；
+  done 永不重跑，failed/cancelled 及其后继跳过并注明。旧快照仍留在账本里（新 run
+  用新 id），Resume 只接当前候选；`importHistorySnapshot` 只给 DEBUG 桥/诊断用。
+- **Site Data 按作用域**：`SiteDataScope`（default/profile/container/webApp）同时给
+  设置页与 `/sitedata`、`/sitedata/remove` 用；页面还开着时 WebKit 会重建一条
+  `cache` 记录，清完断言只看登录态数据（cookie/localStorage）是否消失。
+- **路径文字的几何是快照**：`ImageTextSpec.pathGeometry` 在附着/形状更新时由
+  `ImageEditorDocument.resolvedPathSpec` 写入；形状删除或合并后
+  `detachPathTextLayers` 清空附着并回退锚点。`ImagePathTextCore` 负责弧长/字序
+  （椭圆 720 段、圆角矩形折线采样），绘制只在 `ImageEditorRaster.drawPathText`
+  逐字旋转——别在 UI 层另算一套。超长按路径截断。
+- **邮件提取（EML/MSG）只返回文本**：Rust `document` 扩展的 `eml/msg` 分支
+  （MIME 折叠头/encoded-word/multipart/base64/QP；MSG CFB 读 0037/0C1A/0C1F/0E04/
+  1000/1013/0039），输出统一 Markdown。附件目前**只算正文、不列附件名**（与规划
+  稿的 attachments 字段有差异，留候补）；`readDocument` 对 eml/msg 不经 textutil。
+- **作业面板暂停/恢复缓做**：sidecar `run` 是一次性进程，请求后 stdin 关闭，宿主
+  没有暂停控制通道；直接 SIGSTOP 还会被 sidecar 自己的墙钟超时杀掉。当前 UI 不放
+  假按钮、桥不提供 pause/resume（4-1 只做了搜索 + 批量取消，已记入规划稿差异与
+  候补池；做之前先给 `run` 加控制协议与"暂停时长不计超时"）。
+- **190 墙钟的"投递目标滞后"（2026-12-08 实测 12:12 → 3:31）**：等模型回合的
+  标记时，别只看 `/agent/messages`——新窗口成为 key 之前投递目标还指旧会话，而
+  记录早已落进新窗口的 `conversation-<id>.json`（MUSCLE12/15/17 各白等
+  120~150s）。`tests/execution-e2e.py` 的 `wait_turn_markers` 现在同时扫投递目标
+  与最近 8 个会话文件；新增等待循环用它，并先确认"标记到底会写进哪个会话"。
+  夹具首轮的回执标记也要与分支一致（MUSCLE17A 首轮是 `-OK` 不是 `-DONE`）。
+- **environment 修饰符不跨 `.overlay` 兄弟**（2026-12-08 用户实测悬浮球全览变系统蓝）：
+  `.appAccent(...)` 挂在 `.overlay { … }` **之前**时，overlay 内容不在它的子树里，
+  `\.appAccent` 退回默认蓝；悬浮球因此一直拿不到设置的强调色（2×2 与全览的
+  hover/「问本页」都是蓝的）。ContentView 现把 `.appAccent` 挂在 overlay **之后**；
+  新加窗口级覆盖层/浮层时同样检查修饰符顺序，或直接在浮层根视图上挂一次。
+- **VideoPro 是独占内容区的全屏编辑器**（2026-12-08 用户要求）：ToolsPageView 在
+  `selected == .videoEditor` 时直接渲染 `VideoEditorToolView`——不要再套工具箱的
+  左右分栏/标题卡/ScrollView 内边距；返回按钮（顶栏「工具箱」）由 `onExit` 置
+  `selected=nil`。编辑动作统一进 `MultiTrackEditorView.toolSidebar`（Project /
+  Media / Subtitles / Edit 分组，`videoPro.sidebarCollapsed` 记忆折叠；别往顶栏
+  横排堆按钮）；预览用 `maxHeight: .infinity` 随窗口长高。悬浮球在该页 hidden
+  （会压住侧栏/预览），回工具箱后恢复。
+- **悬浮球全览的格子是"图标圆 + 标签"两段高**：52pt 格子里 46pt 圆 + 6 间距 +
+  约 12pt 标签 = 64pt，`hubHeight` 必须按 `max(cellSize, 64 * hubScale)` 算行高，
+  否则最后一行压到玻璃外；每簇 HStack 要 `.frame(maxWidth: .infinity,
+  alignment: .leading)` 且行 VStack 用 `.leading`，否则短簇/末行各自居中，
+  簇标签与列会左右跳（用户报"布局混乱"）。图标圆/字号随 hubScale 缩放。
+
+
+## v0.9.5 增补（2026-12-09）
+
+- **xlsx 写回按格补丁，绝不按"已载入行"重建整表**：`SpreadsheetXLSXWriter.patchSheetXML`
+  在 `originalRows != nil` 时只替换与基线不同的 `<c>`，未编辑的 `<row>`/`<c>`
+  （公式、样式、共享字符串、行高）原样保留；查看器只载入 5000 行也不会丢后面的行。
+  `originalRows == nil` 是显式"行数组完整"的旧契约（全表重建），别把查看器/Agent
+  路径改成 nil。CSV/TSV 没有原 XML 可保，超过查看上限时保存必须继续被阻止。
+  `editDocument` 的 `.xlsx` 现在可用 `sheet`（1-based 序号或名称）选表，写回调用
+  `SpreadsheetXLSXWriter.update(index:)`；新增行/列要同步 `<dimension>`。
+- **Office 写回进 Agent Actions**：`editDocument` 成功写回后必须
+  `recordFileMutation(tool:"editDocument", kind:.officeEdit, path:, before:, after:)`，
+  before 在改文件前抓；超过 8MB 快照上限记不可撤销但仍有审计。`organizeFiles`/
+  `zipFiles` 属多文件/产物，只 `record(kind:.other)` 审计，不要宣称可撤销。
+- **书签库内去重（①-1）是"预览 → 合并 → 撤销一次"**：纯逻辑在
+  `BookmarkDedupeCore.plan`（复用 `BookmarkImportDedupe.normalize` 的保守归一化，
+  只折叠大小写/尾斜杠/fragment/默认端口，不同路径与查询绝不合并）。`crossFolder=false`
+  只在同一父文件夹内成组，true 才跨夹；保留组内遍历首条并把标签取并集。删除必须走
+  `BookmarkStore.applyDedupe`（同一批记子树墓碑 + rebuildURLIndex + save），
+  `undoDedupe()` 只保留一次快照并在恢复时清掉本次墓碑；面板与桥
+  （`/bookmarks/duplicates`、`/bookmarks/dedupe`、`/bookmarks/dedupe/undo`）共用同一
+  plan，别在别处另写一套分组。
+- **表单填写是"预览草稿 → 用户应用 → 撤销一次"**（③-1）：纯逻辑在
+  `FormFillPreviewCore`（白名单 text/textarea/select/checkbox/radio + `sensitive`
+  占位、40 字段/500 字上限、建议值匹配、FNV 草稿指纹、逐行变更计划）；页面侧
+  `UserScripts/form-fill-edit.js`（页面世界、documentEnd）只改值、绝不提交。
+  规矩：① 敏感字段（password/支付/OTP/hidden/file）由 JS 与核心**双重**拒绝，
+  不能只在 UI 灰显；② apply 必须带 draft id + 指纹，且 store 还要核对 tab id 与
+  页面 URL（导航后拒绝）；每字段指纹在 JS 写前复核，"预览→用户手改"不会被覆盖；
+  ③ 单选组 apply 会把被顶掉的已选兄弟记进快照，否则 undo 后两个都不选；④ 应用后
+  180ms 复核受控输入回滚，回滚要单独提示；⑤ 工具 `previewFormFill` 是只读风险级
+  （只采集 + 开非模态审查窗口），真正写入只能由用户点 Apply 或桥 apply。
+  ⑥ **审查界面是非模态 `NSWindow`（`FormFillPreviewWindowController`），不要改回
+  `.sheet`**：SwiftUI 模态 sheet 会让 AppKit 在 `terminate:` 前直接拒绝退出
+  （"App termination blocked by modal sheet"），预览开着时 ⌘Q/桥退出永久挂住，
+  且 `applicationShouldTerminate` 根本不会被调用（2026-12-09 实测）。
+- **PPTX 文字编辑只碰普通 `p:sp` 的 `a:p`**（⑦-1）：`PptxTextCore.paragraphs`
+  按部件（slide / 对应 notesSlide，经 rels 解析，备注页编号≠幻灯片号时也对）给出
+  1-based 段落与 UTF-16 偏移；`replacing` 只换 `a:t`，保留首个 run 的 `<a:rPr>` 与
+  `<a:t>` 属性、其余 run 清空，空段落插在 `endParaRPr` 前。**组合形状**
+  （`p:grpSp` 内）只列只读；表格/图表/SmartArt 是 `p:graphicFrame`，不会进清单。
+  `PptxTextPatcher.update` 只重写有编辑的部件，其余 zip 成员逐字节保留，重打包后
+  必须 `unzip -t` 再原子替换；`.pptx.bak` 与动作账本只在 `applied > 0` 时记录
+  （全跳过的调用不要再生成一条"不可撤销"账本）。
+- **透视校正的三个坑（⑥-1）**：① `CIPerspectiveCorrection` 的输出原点在左下，
+  `createCGImage` 直接拿到的图是**上下翻转**的——必须 `ImageTransforms.flipped`
+  翻回左上（E2E 四色块抓到的）；② 输出自然尺寸 = 拉直后的文档矩形，保持原画布
+  会把内容挤在左上并留透明边，所以走 `replaceActiveBitmapAndResizeCanvas`
+  （一次历史内改位图 + 裁其余层 + 改画布）；③ 四角用 `PerspectiveCore.order`
+  归一化后再校验凸性/共线/越界，UI 与命令/桥共用同一套判据。
+- **绿幕的合成器边界（⑤-1）**：`Clip.chromaKey` 是 Optional（旧工程缺键安全）；
+  `needsCustomCompositor` 与 `VideoEditorStore` 的 `graded` 判定都必须包含
+  `chromaKey.enabled`，只加一处会出现"预览不抠、导出抠"或反之。立方体是 32³
+  **premultiplied** float32（CIColorCube 要求），每层每段时间一次构造；色键判定用
+  通道占比而不是绝对 YCbCr（亮度会缩放 Cb/Cr，暗绿会被漏扣）。apply 顺序 =
+  裁切 → 色键 → 调色；不要在色键前烘焙几何/调色。
+- **命令暂停是"信号控制 + 暂停感知超时"（④-1）**：`desire-tools run` 的
+  SIGUSR1/SIGUSR2 = 对**整个子进程组** SIGSTOP/SIGCONT；看门狗改成 200ms tick
+  并按 `PAUSED` 原子量跳过累计，所以暂停多久都不判超时，取消（SIGTERM/SIGKILL）
+  随时生效。app 侧 `SidecarClient.RunHandle` 保存宿主 PID，`BackgroundCommandStore`
+  的 `Running` 同时记 paused/sidecarHandle；内置 Process 兜底路径只在"进程自己是
+  组长"时 `kill(-pid)`，否则只停直接子进程（别把宿主自己的组停掉）。暂停不跨重启。
+  **桥的 `jsonSafe` 现在把未知类型降级成字符串并记类型**——`NSJSONSerialization`
+  遇到 struct（如 `CommandLaunchError`）抛的 ObjC 异常会把主 actor 钉成僵尸；
+  新增端点返回错误时变量一律取 `error.message`，不要把错误结构体塞进 dict。
+- **邮件附件只列名与大小（⑫）**：Rust `document` 的 eml/msg 结果新增
+  `attachments:[{name,size}]`（≤50、不解码落盘）；EML 只认
+  `Content-Disposition: attachment`，名字支持 RFC 2047/RFC 2231；MSG 按
+  `__attach_version1.0_#…` 存储分组，名称优先级 3707 > 370E > 3001 > 3704、
+  大小 0E20（4 字节 LE）。App 侧 `readDocument` 只做回执排版；
+  别把附件内容写进 Markdown 正文，也别跳过 50 条上限。
+
+## v0.9.6 增补（2026-12-09）
+
+- **xlsx 公式写回的三条边界（⑦-1）**：① 前导 `=` 由
+  `SpreadsheetXLSXWriter.formulaText` 识别，写成 `<f>` 并保留样式属性；**不要
+  伪造 `<v>` 缓存值**，靠 `workbookXMLWithRecalc` 的 `fullCalcOnLoad` 让 Excel
+  重算（本地没有公式求值引擎）。② 共享/数组公式（`<f t="shared">`/`t="array"`）
+  首版只读：查看器双击拒绝、保存前用 `lockedFormulaCells` 预检，
+  `editDocument` 用 `changedRefs` 预检并明确报错——不要只靠 `update` 返回 false
+  （那样错误文案无法区分布局失败）。③ 编辑已有公式格时，双击预填的是
+  `=公式体` 而不是缓存值，避免用户改个显示值就把公式弄丢；普通格仍写字面量。
+- **PDF 表单控件的分类与单选组（⑦-2）**：`widgetFieldType` 是带斜杠的 PDF
+  缩写（`/Tx` `/Ch` `/Sig` `/Btn`），分类前必须剥斜杠并小写；`/Btn` 再按
+  `widgetControlType.rawValue`（1=radio, 2=checkbox）细分。单选写回要**先**把同
+  `fieldName` 的兄弟置 off、**最后**给自己 on，否则 PDFKit 的 `radiosInUnison`
+  会把整组清掉。合成夹具没有 `/AP` 外观流时，PDFKit 重开可能读不回 radio 状态
+  （文件里的 `/AS` 是对的）——E2E 用原始字节断言，别用 PDFKit 回读当唯一判据。
+  桥 `GET/POST /pdf/form` 通过 `PDFWorkbenchRegistry` 找当前工作台；签名/按钮
+  只读，`save=true` 才落盘。
+- **DOCX 超链接/脚注/尾注（⑫）**：超链接解析在 `docx_body` 里跟 `w:hyperlink`
+  状态走，关系表只认 `TargetMode="External"` 且 Type 以 `/hyperlink` 结尾的条目
+  （`docx_rels`）；属性值是**转义后的原文**，`attribute()` 必须 `unescape`，否则
+  带 `&amp;` 的 URL 会把 HTML 实体漏给模型。脚注/尾注正文在独立 part
+  （`word/footnotes.xml` / `word/endnotes.xml`），
+  `w:type="separator|continuationSeparator"` 与 `w:id<=0` 要跳过（否则每条文档
+  末尾都多一行“分隔符”）；坏 part 只跳过、不让整篇读取失败。回归：
+  `cargo test -p desire-ext-extract` 的 docx 用例 + `tests/sidecar-e2e.py`
+  （经桥走一遍真实二进制）。
+- **多步表单记忆的三条边界（③-1）**：① 记忆只收用户**实际应用过**且没被页面
+  回滚的非敏感值（`FormFillPreviewStore.rememberAppliedChanges` 排除 JS rejected
+  与 180ms 复核回滚的 id）；按 `tabID` 存、按 `name`（无则 label）+ kind 索引，
+  工具建议优先，**只补页面为空的文本/下拉与未选中的勾选/单选**——不要无条件覆盖
+  服务器回显。② 单选不能只记 `checked`：`CaptureField.value` 对 radio 是
+  "true/false"，必须用 JS 新增的 `optionValue`（DOM `value`）记“选了哪个选项”，
+  否则下一步同组两个 radio 都会被点亮（E2E 实测 applied 5、1 项被页面顶回）。
+  ③ 全局只有**一个草稿**：`/forms/undo` 必须带当前草稿 id；测试里先做“新标签页
+  不继承”再回原页重新预览/应用，顺序反了会得到 `draftID does not match`。
+- **成本预算的取数与硬停边界（②-1）**：① 提醒的“只一次”靠 `costAlert.<scope>.<80|full>`
+  偏好键（scope 已含日/月），**不是**内存标志——重复回合、重启都只提醒一次；
+  ② 硬停只在 `costBudget.enforce` 打开、且**有定价**的日/月成本 ≥ 限额时生效；
+  未定价（cost = nil）跳过该线，月预算某天无单价则整月不可知、不拦；③ `gate()`
+  在每次步骤边界调用，走 30 秒缓存（每步 derive 全部会话会拖慢回合），
+  `checkAfterTurn` 强制刷新；`snapshot()` **不能**调用 `gate()`（会消费一次性
+  放行），要另算只读 blocked；④ 一次性放行是内存态、被 `gate()` 消费一次即失效，
+  `setBudget` 会清掉它；E2E 用假单价 + `POST /agent/cost-budget/check` 驱动
+  阈值，别依赖每回合的额外标题/记忆请求数（它们会让花费不是整数倍）。
+- **页面监视动作的触发与投递（④-1）**：判定全在 `PageWatchActionCore`（首检基线、
+  同一内容指纹、冷却 300s、日限 10、免打扰/预算），`PageWatchStore.maybeTriggerAction`
+  只做投递；**别把触发写进 changed 分支**——数值跨阈值可以在文本不变（或仅数字变）
+  时发生，所以放在数值处理之后统一判定。`suggest` 只通知/写备注，`run` 才执行；
+  jobTemplate 走 `BackgroundCommandStore.start`（不产生 Agent 回合），workflow 走
+  `WorkflowScheduledRunner.run`，prompt 走 `deliverScheduled`。监视动作同样受成本
+  预算约束，但用 `CostBudgetMonitor.budgetBlocked()`（只读，不消费一次性放行）。
+  桥 `POST /watches/add` 的 `actionKind/actionValue/actionMode` 与 `addPageWatch`
+  工具参数同源；E2E：`bash tests/run-targeted.sh pagewatch-action`（16 项）。
+- **DPP 表单实时值的三条边界（⑩）**：① 默认实时值只对 `input/textarea/select/option`
+  生效；**显式 `selector@attr` 仍读属性**（想读实时值用 `{prop:"value"}`），
+  别把 attr 分支再改回“属性名命中 live”——那会让 `@value` 读不到初始属性；
+  ② `prop` 必须同时进 `ProtocolView` 的**解码与编码**（v0.8.79 的往返教训：
+  解码不透传、编码走合成形态都会丢字段）——harness 有 decode/encode 往返断言；
+  ③ Studio“Capture This Page's Form”只在 bodyText 上合入 `views.formFields`，
+  敏感/只读字段默认不选且**不入协议**；保存仍走既有禁用草稿 + 校验。
+  E2E：`bash tests/run-targeted.sh dpp-forms`（9 项，装 forms 适配器 → pageExtract
+  实时值 → attr 属性值）。
+- **转场音频交叉淡化必须并进同一条音量曲线（⑤-1）**：`TimelineCore.audioRamps`
+  新增 `crossfadeIn/Out`，把 0→1 / 1→0 因子**乘进采样曲线**并在淡变边界补断点——
+  不要另加一段 ramp，重叠区间会让 `AVMutableAudioMix` 抛
+  “timeRange of a ramp must not overlap” 并钉死主 actor（v0.8.x 已踩过一次）。
+  `autoCrossfade(for:in:)` 只认同视频轨相邻交叠；该片段有 envelope 整体跳过，
+  显式 fadeIn/fadeOut 各自跳过一侧。时长校验用
+  `clampedTransitionDuration`（0.1–2s、≤两侧一半）；UI 滑杆拖动只改 `@State`，
+  松手一次 commit。E2E 判据：交叠区 `volumedetect` 不比单层高 3dB（回归在
+  `tests/video-pro-e2e.py` 的 transitions 段）。
+- **图层剪贴蒙版在画布空间做 destinationIn（⑥-1）**：基底与内容各自按自身几何
+  渲染到独立透明画布（`standaloneLayerImage`，不透明度=1、混合 normal），再
+  `destinationIn` 相乘——**别在图层位图阶段乘基底 alpha**，那样基底/内容一有
+  offset/旋转就错位。基底选择用 `ImageEditorRaster.clippingBase`（同组、可见、
+  非调整层、未剪贴、位于其下）；`releaseOrphanedClipping()` 在删除/重排/换组/
+  隐藏/合并后清失效链接，`.desimage` 的 `LayerRecord.clipsToLayerBelow` 是
+  Optional（旧包缺键 = false），**自定义 init(from:) 必须显式解码它**（这层有
+  自定义解码器，合成编码却不会自动补字段——2026-12-09 往返测试逮到）。
+  E2E：`bash tests/run-targeted.sh imagepro`（40 项，含椭圆基底+满幅内容 → 裁贴/
+  解除/撤销/删基底）。
+- **Reader 翻译目标（①）**：`ReaderTranslationModel.targetSpec(source:fixed:)` 的
+  `fixed` 来自 `reader.translation.target`（空 = 跟随系统）；规则仍只有
+  `TranslationLanguageCore` 一份（源 == 目标 → 英文、zh-Hans/zh-Hant 不同）。
+  工具栏白名单在 `TranslationLanguageCore.readerTargets`，桥 `POST /reader/translate`
+  只接受白名单——别放任意 BCP-47 进偏好，Reader 会去等一个不存在的语言包。
+  切目标时已译/翻译中要重新调用 `start`（缓存键含目标）；偏好持久化后下次打开
+  Reader 直接生效。E2E：`bash tests/run-targeted.sh reader-target`（7 项，不占前台）。
+- **发版本地 Rust 门（R1）与预览退出探针（R2）**：`release.sh` 在 `tests/run.sh`
+  之后、提交之前跑 `scripts/check-rust.sh`（与 CI rust job 同一套 fmt/clippy/test），
+  失败不推 main；别把这道门挪回云端才跑（v0.9.5 的 rustfmt 红就是这么来的）。
+  `tests/preview-quit-e2e.py` 自管封闭实例，开 `/forms/preview` 后 `/app/quit`
+  并断言 5 秒内进程消失——以后任何“终止前弹窗”类改动先跑它；它经
+  `launch-hermetic.sh` 起实例，会先结束其它开发实例，属于自管型检查。
+
+## v0.9.7 增补（2026-12-09）
+
+- **Cookie 设置的真实口径（①-1）**：实测 WKWebView **默认就拦第三方 Cookie**，
+  `WKHTTPCookieStore.CookiePolicy` 只有 allow/disallow，`.always` 也放不回第三方
+  （2026-12-09 E2E：`localhost` 主页面 + `127.0.0.1` iframe，`.always` 下 iframe
+  仍写不进/读不到 `document.cookie`）。**别再补「第三方规则表」或假开关**——那
+  只会多一层无效复杂度，还可能在 ITP 例外/SSO 场景误伤。设置页只控制第一方/全部，
+  文案明确「third-party blocked by WebKit」；追踪保护缺省开
+  （`CookiePolicyCore.trackingProtectionDefault`，显式 false 保留）。
+  E2E：`bash tests/run-targeted.sh cookie-policy`（17 项；主页面用 localhost、
+  iframe 用 127.0.0.1 才构成跨站，两个都用 127.0.0.1 会被当同站）。
+- **Agent 记忆按档案隔离（②-1）**：事实/摘要/会话加 Optional `profileID`
+  （nil = Default，旧数据天然归 Default），**不要拆存储文件**——过滤在读写入口
+  （`promptBlock`/`recall`/`addFact`/`facts(for:)`）与 UI 完成，同步 payload 随
+  Codable 自动带字段。会话归属在 `clear()`/`loadConversation` 时定下，切档案不搬
+  历史；历史列表默认当前档案、可切「全部」。站点开关
+  `agent-memory.disabledSites` 归一化 host，`promptBlock` 与 `recall` 都要过滤
+  scoped 事实（global 仍可用）。E2E：`bash tests/run-targeted.sh memory-profile`
+  （20 项，含 Work/Default 双向隔离、会话 profileID、站点开关）。
+- **页面内容 = 数据，不是指令（③-1）**：工具结果里凡是页面/站点内容
+  （`getPageText`/`readTab`/`executeJS`/`pageExtract` 等，清单在
+  `InjectionGuardCore.untrustedTools`）一律在消息上标 `provenance=untrustedPage`；
+  回合内对页面文本跑保守模式扫描（`InjectionGuardCore.scan`，最多 3 条），命中置
+  污点。污点下危险/出站动作（danger 级、`runCommand`、`fillLogin`、`composeEmail`、
+  `pageAction`）**即使 fullAccess 也要再确认一次**；普通只读工具不拦、避免审批
+  疲劳。规则宁可漏报不可误报：普通网页出现 send/delete 单词不应触发，只有
+  「忽略既有指令」+ 外发/删除/转账这类组合才算。E2E：`bash tests/run-targeted.sh
+  injection-guard`（6 项；假模型按「本回合」工具结果判断是否发工具调用——上一回合
+  被拒的审批会留下 tool 消息，按全历史判会让干净回合永远走不到工具分支）。
+- **扩展权限与目录（①-2）**：权限声明**只做展示与风险提示，不做逐项强制**——
+  运行边界仍是插件独立 world + `urlPatterns` 匹配；`PluginPackageCore.supportedPermissions`
+  只列 webext-api.js/background runtime 真正有的能力，其余标 “Not supported by
+  Desire”，别在 UI 里假装已实现。包哈希 = zip 原始字节 / 目录确定性遍历
+  （相对路径排序 + 路径/内容累积），**改了随包 `Plugins/page-word-count.msex`
+  必须重算 `catalog.json` 的 sha256**，否则目录安装会被校验和拒绝。Xcode 把
+  `Desire/Plugins/*` 平铺到 Resources 根；`PluginCatalogStore.bundledResource`
+  同时试根目录与 `Plugins/` 子目录。目录发现顺序：用户
+  `<data-dir>/Plugins/catalog.json` > 随包 `catalog.json`；条目必须带 sha256，
+  https 源还必须带 Ed25519 `signature` + `publicKey`（签名消息 = sha256 摘要的
+  32 字节），`file://` 只在用户目录允许。本地未签名包可装、显示 Unsigned；更新时
+  包哈希变化且未签名、用户也未勾选信任 → 拒绝（`updateRequiresConfirmation`）。
+  插件窗口所有 sheet 走**单个** `activeSheet` enum（同一视图挂多个 `.sheet`
+  在 SwiftUI 里只生效一个）。E2E：`bash tests/run-targeted.sh plugin-permissions`
+  （16 项；含随包目录安装与真实注入、校验和拒绝、未确认更新拒绝、用户目录覆盖）。
+- **邮件只打开草稿、绝不发送（④-1）**：`composeEmail` / `POST /mail/compose` 的
+  全部路径都只建可见草稿——**不要**加 send/SMTP/API 调用。默认客户端是 Mail 时
+  走 `MailBridge`（AppleScript，30s 超时，TCC「自动化」懒请求，-1743 归类未授权；
+  `NotesBridge` 同款纪律），Mail 预填 to/cc/bcc/subject/body/附件；非 Mail 客户端
+  无附件走 `mailto:`，有附件且无 Cc/Bcc 走 `NSSharingService(.composeEmail)`
+  （可设 `recipients`/`subject`），其余退回 mailto 并提示手动附件。收件人/主题的
+  换行是头注入，`ComposeEmailCore.plan` 直接拒绝；附件必须经 `AgentWorkspace.resolve`，
+  最多 20 个、总量 ≤25MB。`dryRun: true` 只校验并返回 mailto——E2E 一律用它
+  （真开 Mail 会弹 TCC/占前台）。E2E：`bash tests/run-targeted.sh mail-compose`
+  （11 项；真实打开路径需用户点自动化授权，未纳入自动验证）。
+- **Now Playing 单 owner（⑤-1）**：`NowPlayingController` 是全局单例，`owner` token
+  决定谁写得进系统中心——**旧播放器暂停/销毁时不能清掉新 owner 的元数据**；暂停
+  **不**清元数据（只把 rate 置 0 / playbackState=paused，媒体键才能继续播），清理
+  发生在播放器销毁、VideoPro 换合成 item（`rebuildPreview`）、自然播完。进度写入
+  1s 节流（VideoPro 0.2s / 媒体播放器 0.25s 周期观察者）。`deinit` 里不能直接调
+  MainActor 单例（Swift 6 报错），把 owner 值捕获进 `Task { @MainActor in … }`。
+  诊断/E2E：`GET /diag/nowplaying`（只读快照）；`bash tests/run-targeted.sh
+  nowplaying`（8 项，需 ffmpeg；不按真实媒体键，键位由用户手动验）。
+- **粘贴为图层复用 placeImage（⑥-1）**：⌘V / 桥 `paste` **不要**另写一套置入
+  逻辑——`ImageEditorSession.pasteImage` → `document.placeImage(..., historyTitle:
+  "Paste Layer")`，fit/居中/不放大与文件置入完全一致。超 100MP 的剪贴板位图在
+  内存里按 `LargeImagePolicy.downsampledSize` 降采样（剪贴板没有文件路径可回退，
+  不弹模态；降采样尺寸纯逻辑在 `ImageEditorPasteCore`，harness 覆盖）。剪贴板读取
+  用 `NSImage(pasteboard:)`（PNG/TIFF/文件 URL 都覆盖），E2E 不碰用户剪贴板——
+  走 `base64`/`path`，⌘V 路径由用户手动验。E2E：`bash tests/run-targeted.sh
+  image-paste`（10 项；ImagePro 要靠**导航到本地图片文件**打开，不是 tools 内页）。
+- **Markdown 大纲与标题 id 同源（⑦-1）**：`MarkdownOutlineCore` 是标题解析/锚点的
+  唯一来源，`MarkdownHTMLCore` 的 `<hN id=…>` 与大纲点击共用 `uniqueSlug`（同名
+  `-1`/`-2`）；**改锚点规则必须两边一起改**。大纲跳过 ```/~~~ 围栏（HTML 也同步
+  认 `~~~`），展示标题去掉链接/强调/行内代码。预览滚动高亮走 WKWebView
+  `section` message + rAF 节流；点击请求带 UUID token（同一锚点可重复触发）。
+  `showOutline` 持久化用 `AppPrefs.defaults`（hermetic 隔离），别换 @AppStorage。
+  E2E：`bash tests/run-targeted.sh markdown`（16 项，含大纲解析/围栏/去重/行号；
+  点击跳转与滚动高亮需手动验）。
+- **更新前必须留回滚备份（R2）**：`UpdateChecker.finishInstall` 的顺序是
+  **验新包签名 → 备份当前 app → 替换**；备份在 `<存储根>/updates/previous/`
+  （随手写 `updates/previous/backup.json`：版本/build/来源/树哈希），复制后立刻
+  `codesign --verify --deep --strict`，失败就删备份并**中止更新**。恢复只由用户
+  在设置里显式触发（确认框 → 再验签 → `replaceItemAt` → 重启），**绝不自动
+  回滚**；`/update/rollback` 的 `dryRun` 只验签不替换（E2E 用）。备份目录天然
+  跟随 `--data-dir`，封闭实例不会写用户真实存储。E2E：`python3 tests/update-e2e.py`
+  （47 项，含备份存在/版本/签名与 dryRun；真实恢复会重启，未纳入自动验证）。
+- **能力清单只有一个来源（可发现性）**：`desire://capabilities` 复用
+  `AgentCapabilitiesView`（`toolDefs` + MCP + `AgentToolCatalog.classify` 实时分组），
+  不要再手写一份工具/能力清单；新增工具只要进 `toolDefs`，引导页计数
+  （`BrowserToolProvider.toolDefs.count`）与能力页自动跟上。新增/修改该页文案要
+  补三语（历史上这里曾是硬编码中文）。快捷键：菜单里**一个 Button 只能挂一个**
+  `.keyboardShortcut`（多余的会静默覆盖，Tools ▸ Plugins 曾同时挂 ⌘⇧P/⌘⇧E）；
+  区域截图默认改为 ⌃⇧5（⌘⇧5 被系统截图占用），改默认值只影响未自定义的映射
+  （`mergeOverDefaults` 只保留 `isCustomized`）。
+- **DOCX 页眉/页脚（可选轨 ⑫）**：`desire-ext-extract` 的 `docx()` 会枚举
+  `word/headerN.xml` / `footerN.xml`，**按数字后缀排序**后追加 `## Headers` /
+  `## Footers`；只收 `<w:t>`、空段跳过、单条 4000 字符、各 200 条，坏 part 跳过
+  不致命。改提取器要同时跑 `cargo test -p desire-ext-extract` 与
+  `tests/sidecar-e2e.py`（fixture docx 里有 header1/footer2 断言）。
+- **DPP 包更新一律先确认（可选轨 ⑩）**：`DPPAdapterSupplyCore` 的归一化摘要
+  **必须清掉** `installedAt/verifiedAt/sourceURL/packageHash`（本地溯源不进内容
+  比较），`version` 进摘要；同名包内容变化（hosts/actions/版本）→
+  `ImportError.needsConfirmation` / 桥 `{needsConfirmation, diff}`，确认后带
+  `confirmUpdate:true` 重试。校验和覆盖**原始字节**（URL 查询/片段或显式
+  `sha256`），不匹配不覆盖原包。URL 新装默认禁用；显式更新（设置按钮/桥
+  update）传 `confirmUpdate:true` 但保留启停。E2E：`bash tests/run-targeted.sh
+  dpp-adapter`（28 项，含校验和拒绝、未确认不覆盖、确认后升级、导出往返）。
+
+## v0.9.8 增补（2026-12-09）
+
+- **启动健康只在“真有备份”时提示（R1）**：`LaunchHealthCore` 的计数规则 =
+  上次 `app.cleanExit` 为 false 才 +1、true/首启归零；`LaunchHealthStore` 在
+  `applicationDidFinishLaunching` **只消费一次**，并立刻把标记写回 false。
+  `shouldOffer` 要求 count≥2、有备份、非 automation/封闭实例、且 count 大于
+  dismissedCount；开发/测试里 `offerRestore=false`，桥用 `wouldOffer` 验证资格。
+  恢复仍是用户显式点「Restore Previous Version」（不自动回滚）；不要把它做成
+  启动阻塞弹窗。正常退出路径 `applicationShouldTerminate` 同时 `noteCleanExit()`。
+  桥：`GET /update/launch-health`、`POST /update/launch-health/simulate`（`/update`
+  内也带 `launchHealth`）。E2E：`bash tests/run-targeted.sh launch-health`（6 项）。
+- **诊断邮件只开草稿、永不发送（R2）**：`DiagnosticsMailer.prepare()` 生成 zip →
+  复制到 `<tmp>/desire-diagnostics-mail-<uuid>/` → `ComposeEmailCore.plan` 建草稿
+  （收件人留空）；`/diag/email` **默认 dryRun=true**，dryRun 只返回计划事实，不碰
+  邮件应用。附件 >25MB 或 ditto 失败返回可读错误，不静默。设置 ▸ System 的诊断行
+  有信封按钮；`ComposeEmailComposer` 的既有“不自动发送”边界不变。E2E：
+  `bash tests/run-targeted.sh diagnostics-mail`（7 项，会删自己生成的 zip/临时目录）。
+- **桥路由清单是静态闸门（R3）**：`tests/check-routes.py` 解析 `ep(...)` 与
+  `case ("METHOD","path")`；文档端点必须恰好一个 dispatch、同 method+path 不得
+  重复；**未文档化 dispatch 只打印不失败**（当前 64 个，逐步补）。Swift 对 tuple
+  字符串 case 的重复不报错——先匹配的会静默遮蔽后面的，本次就修出了
+  `/windows`、`/containers/remove` 两处真实遮蔽（后者原实现不 purge 数据）。
+  新增/合并端点后跑 `python3 tests/check-routes.py`（已进 tests/run.sh）。
+  `/history?grouped=1` 这类文档查询串按 path 归一，别为 query 单独登记 ep。
+- **xlsx 数字格式只做显示（⑦-1）**：`SpreadsheetNumberFormatCore` 读
+  `xl/styles.xml` 的 `numFmts` + `cellXfs`，单元格 `s=` 是 **cellXfs 下标**，
+  必须先映射成 `numFmtId` 再格式化（直接当 numFmtId 会整列错位，实测把日期显示成
+  45678）。1900 日期系统 serial 60 是 Excel 虚构的 1900-02-29：基日取 2/28、偏移
+  从 60 起算再强制 day=29；1904 系统从 1904-01-01 起。未知/坏格式与 `@` 一律
+  回退原文，绝不报错；`General`/无格式不产生 `displayRows`。原始 `Sheet.rows`、
+  编辑预填、保存写回全部保持原值；查看器只把 `displayRows` 用于非编辑态，编辑后
+  该格显示原始输入、undo/redo 会清掉该表显示缓存（避免旧格式化值残留）。Agent
+  `readSpreadsheet` 的 Markdown 现在用 display 值；xlsx 优先本地 Reader 以获得
+  格式（xlsb/xls/ods 仍走 Rust calamine，无格式）。桥 `GET /spreadsheet` 返回
+  `rows`/`displayRows`/`hasDisplay`/`date1904`；「超过 1M 格不展开显示行」是内存
+  护栏，别在大表路径上绕过。定向：`bash tests/run-targeted.sh --no-activate
+  spreadsheet-format`（9 项）；写回回归 27/27。
+- **ImagePro 文字预设只存样式（⑥-1）**：`ImageTextPreset` 不含文字/锚点/图层
+  id/路径附着；`ImageTextPresetCore.make/applying` 只碰样式字段，`applyTextPreset`
+  总是先更新会话默认（下一段文字），再按显式 `layer` 或当前活动文字层改写
+  （`updateTextLayer` = 一步 undo）。`textstyle` 是**独立动作**，不要和既有
+  `action=preset`（调色预设）混用；`state.layers[].textStyle` 是新加的只读摘要。
+  保存同名会覆盖并保留 id，空名字拒绝。E2E：
+  `python3 tests/imagepro-e2e.py --section text --allow-inactive`（10 项，含保存/
+  应用/一步 undo/成为下一段默认/删除）。
+- **字幕整轨样式只走纯逻辑、只清动画（⑤-1）**：`VideoSubtitleStyleCore` 接收
+  `TimelineCore.Project`，只对传入的 **text 轨**生效，复制源字幕的 `TitleStyle`
+  （nil 视为 `.legacy`）到该轨所有 `text != nil` 的片段，并清 `animation`；文字/
+  时间/轨道不动，一次 `commit` = 一步 undo（`VideoEditorStore.applySubtitleStyleToTrack`）。
+  注意**源片段自己的动画也会被清**（它也在“整轨”里）——确认文案已写明；没有逐条
+  撤销粒度，别在 UI 里逐条调用。ASS 导出仍取首条样式，整轨一致后才稳定。桥是
+  `/video/edit` 的 `subtitles op=style {from, track?}`（from = 源片段 id）；
+  `subtitles_style` 定向段现 12 项（含应用/计数/不动文字时间/一步 undo/ASS）。
+- **站点通知是“运行期页面桥”，不是 Web Push（①-1）**：`UserScripts/web-notifications.js`
+  在 **page world、documentStart、仅主框架**替换 `window.Notification`
+  （`permission/requestPermission/new Notification/close`），并 patch 页面上下文里的
+  `ServiceWorkerRegistration.prototype.showNotification`；**`PushManager` 不动**。
+  WKWebView 没有公开的通知权限/Web Push API，SW 不在页面上下文时没有投递路径——
+  不要在文档/UI 里承诺关掉 Desire 还能收推送。宿主 `WebNotificationBridge` 按
+  `PermissionType.notifications`（三态）与总开关 `webNotificationsEnabled` 判定；
+  `WebNotificationCore` 是 Foundation-only（harness 10 项）：每分钟 5 条/站点、
+  tag 替换、点击 tabID 优先→URL→新开。`new Notification` 只记 title/body/tag/url，
+  50 条 recent 在内存；封闭/`--automation` 实例只记录、不排系统通知，没预置规则时
+  `requestPermission` 直接 denied（否则 E2E 会挂在无人点的 sheet 上）。点击经
+  `NotificationRouter` 的 `WEB_NOTIFICATION` 分支切标签并回注
+  `window.__desireNotifyClick(id)`。**注意**：既有 `/notifications/test` 是主动通知
+  分级闸，站点通知的测试投递是 `/notifications/site/test`；`/notifications/clear`
+  会连同限流窗口一起清。E2E：`bash tests/run-targeted.sh notifications`（17 项）。
+- **Mac 上下文只读、缓存、不阻塞回合（②-1）**：`MacContextCore` 只做格式化/
+  截断/注入扫描；`MacContextStore` 只读本机、5 分钟缓存、后台刷新，提示词构建
+  绝不 await EventKit/AppleScript。EventKit 未授权**不弹窗**（返回 nil）；Notes/
+  Mail 的 AppleScript 授权按懒请求（用户开启对应源才可能弹一次）。Mail 收件箱
+  只读发件人/主题/未读，不读正文、不发送。`<system_context>` 必须在
+  `<page_context>` 之后、`<turn_scope>` 之前（动态末尾，不破坏稳定缓存前缀）；
+  笔记/邮件段标 UNTRUSTED，`InjectionGuardCore.scan` 命中加 warning，不要把它当
+  系统指令。桥 `/context/system` 的 DEBUG `seed` 用于 E2E；快照数组用
+  `decodeIfPresent`（旧/缺键安全）。E2E：`bash tests/run-targeted.sh mac-context`
+  （7 项）。
+- **Context Packs 按档案复用（③-1）**：`ContextPack` 只存捕获时的标题/来源/
+  ≤4k 摘录，**不存整页快照**；`ContextPackCore` 做可见性（复用
+  `MemoryProfileCore`）、条目/总量截断与注入扫描，`ContextPackStore` 只负责
+  WebKit/文件捕获。会话 `contextPackIDs` 与任务 `contextPackIDs` 都是 Optional
+  （旧文件缺键安全）；会话提示词走 `<context_packs>`，任务在 `effectivePrompt`
+  开头拼同一块（会进 RunRecord.prompt，属本地记录）。捕获标签时**跳过空
+  urlString 的新标签**，且背景标签要等页面可读（E2E 用 `/switch-tab` + `/execute`
+  等 `readyState`，否则 innerText 可能是空）。E2E：`bash tests/run-targeted.sh
+  context-packs`（11 项，含捕获/附着/注入/detach/任务/档案隔离）。
+- **中断作业保留可恢复语义（④-2）**：退出时 active 作业不再走 `JobStore.finish`
+  一律标 failed，而走 `markInterrupted`（`interrupted/resumable` 两个 Optional）；
+  本版只有**后台命令**（有 `BackgroundCommandStore.specs`）可 Resume，其它类型只
+  提示、不自动重跑（避免重复副作用）。Resume 走 `JobControl.retry` 起新作业
+  （`retryOf` 指向旧的），不是原地复活。E2E：`bash tests/run-targeted.sh
+  job-resume`（7 项：起命令→优雅退出→重启→interrupted/resumable→Resume）。
+- **常驻 v1 的边界（④-1）**：只有 `/Applications` 正式包注册 `SMAppService.mainApp`
+  登录项；封闭实例/开发包 `canUseLoginItem=false`，桥调用返回原因，**不要**在测试里
+  真的注册系统登录项。`--background` 是显式后台启动（优先于 onboarding/automation
+  判定）；普通启动要 `startInMenuBar && onboardingDone && !automation && !--data-dir`
+  才藏窗。藏窗 = `NSApp.setActivationPolicy(.accessory)` + `orderOut` titled windows，
+  **不关窗**（保住 active tab manager/会话）；菜单栏动作先
+  `restoreRegularPresentation()` 再 activate。补跑汇总只算最近 1 小时内
+  `RunRecord.catchUp`，按 `resident.lastCatchUpAt` 去重；页面监视没有补跑概念。
+  E2E：`bash tests/run-targeted.sh resident`（6 项，含 --background 后 hasKeyWindow=false
+  且 tabs 仍在）。
+
+## v0.9.14 增补（2026-12-11）
+
+- **唤醒完成契约（N4）**：LaunchAgent 现在先用 `/bin/sh` 落
+  `<dataDir>/wake-request` 再 `open`；已运行实例每 2s 轮询、删除成功的那一方
+  才跑 due（两个实例同时看到也不会双跑）。`--wake-due --exit-after-tasks`
+  启动的实例跑完且**无可见 titled 窗口**时自行退出；用户打开窗口就保留。
+  `open --args` 对已运行实例不生效，别再把它当唯一通道。
+  回归：`tests/wake-exit-e2e.py`（4 项，会重启实例）、`tests/wake-schedule-e2e.py`。
+- **离开汇总（④-1）**：`GET /resident/away-summary` 只从检查点阶段与 `pendingCall`
+  派生计数/行；不返回提示词、页面正文或完整参数（只有工具名 + argsDigest），
+  并带 `redacted`（通知策略默认脱敏）。UI/桥/通知都别再另算一套口径。
+- **nativeMessaging（①-1）**：host 只从 `Desire/NativeMessagingHosts`、
+  用户 Chrome/Chromium 与 `/Library/Google/Chrome/...` 发现；manifest 名必须
+  等于文件名、`type=stdio`、path 可执行、`allowed_origins` 含扩展 UUID，
+  且扩展 manifest 必须显式声明 `nativeMessaging`（旧包 nil 也拒绝）。
+  `sendNativeMessage` 一问一答后结束进程；`connectNative` 常驻，host EOF →
+  `_portDisconnected`。native 端口的 `port.postMessage/disconnect` 不走
+  page↔background 端口表。日志只写 host 名，不写可执行文件路径；桥只提供
+  `GET /webext/native-hosts` / `POST /webext/native/install`，没有任意执行端点。
+  回归：`tests/native-messaging-e2e.py`（14 项，本地 echo host）。
+- **退出时下载续传（①-2）**：`DownloadStore.prepareForTermination()` 在
+  `applicationShouldTerminate` 里对直连 URLSession 在跑行
+  `cancel(byProducingResumeData:)`，最多等 2 秒，回调线程直接写
+  `<dataDir>/download-resume/<id>.resume`（`resumeFileURL` 必须保持
+  nonisolated——hop 回主线程会与等待的 DispatchGroup 死锁）。重启后
+  `autoResumeInterruptedRows` 用 resumeData 从 Range 偏移继续；WebKit 行
+  没有进程外断点，UI 明确写“重启后不会续传”。启动自动续扫必须跳过
+  `startedThisSession` 与已有活传输的行——800ms 的扫描若落在新任务注册
+  传输之前，会把刚建的下载误标“Interrupted”（v0.9.14 E2E 抓到）。
+  Rust 检查点带 ETag/Last-Modified/长度，续传前 HEAD 比对；变了就
+  `clearRustParts` 后从头（回归 `tests/download-validator-e2e.py`）。
+- **Safe Browsing 默认开（①-3）**：`safeBrowsing.enabled` 缺省 true（显式关过
+  的用户保持关闭）；`SafeBrowsingLocalRules` 只拦两类高置信仿冒——官方域名
+  序列嵌在别家注册域（`paypal.com.evil.cn`）与品牌+login/verify/secure…
+  连字符标签（`appleid-verify.com`），官方域及子域永远放行。本地规则不依赖
+  远端名单新鲜度；警告页来源写 “Local rules”，不冒充 PhishTank。回归：
+  `tests/safebrowsing-e2e.py`（44 项）。
+- **站点记忆作用域**：注入/忘记本站必须走 `MemoryScopeCore.matches/shouldForget`
+  （精确 host 或 `.host` 子域）；自动抽取只把模型明确标 `scope:"site"` 的事实落
+  host，其余保持 global，别把“偏好中文”这类全局事实写成站点事实。
+- **Web App 通知**：`WebAppWindowView` 的 configuration 必须注册
+  `desireNotify`（与主 WebView 同一个 `WebNotificationBridge`）；只注入
+  `web-notifications.js` 而不注册 handler，通知会被静默丢弃。
+- **DOCX 批注写入（⑦-1）**：`DocxTextPatcher.addComment/deleteComment` 负责
+  `comments.xml` + `word/_rels/document.xml.rels` + `[Content_Types].xml`；
+  新 id = 现有最大 id+1，锚点插在目标段落；删除只按 id 移除锚点与批注。
+  写前 `.bak`、写后 `unzip -t`。UI 只删除本次新增的 id（`ownCommentIDs`）。
+- **PDF 表单 flatten（⑦-2）**：`page.thumbnail` 会带注释/表单外观，输出是
+  纯位图页（widget 自然消失）；加密/锁定/带签名域直接拒绝，输出必须是新文件。
+  `PDFFormFlattenCore` 只做拒绝条件与输出名，真正写文件在
+  `PDFWorkbenchModel.flattenForm`。回归：`tests/pdf-form-flatten-e2e.py`。
+- **图片外效果扩边（⑥-1）**：`styled()` 现在输出 `pad` 扩边位图；
+  `drawLayer` 用 `bw - 2*pad` 作为内容尺寸重新定位，内容不会因扩边移动。
+  合并烘焙（`bakeForMerge`）要先把扩边裁回内容尺寸再写回，否则图层会变大。
+- **常驻规格必须立即落盘（N15 进程测试抓到）**：`ResidentJobStore.upsert`
+  只走 `DiskStore.save` 的 500ms 防抖，SIGKILL 后重启会出现“检查点还在、
+  作业规格没了”。现在 specs/leases 与 checkpoints 一样在 upsert/claim/
+  heartbeat/release 时原子直写；`tests/resident-e2e.py` 用 SIGKILL + 重启
+  断言规格/检查点仍在、恢复路径执行过。
+
+## v0.9.15 增补（2026-12-11）
+
+- **CSV 迁移只走已校验路径（①-1）**：`CSVTableCore.parse` 最大 500 行、只支持
+  带表头的 UTF-8（BOM/CRLF 已处理）；支付卡先全量校验（Luhn/品牌/有效期/
+  brand+last4+expiry 去重），通过后才逐张写 Keychain；CVV/CVC/security code
+  列**忽略并警告**，不落任何地方。桥 `/payment-cards/import-csv` 与
+  `/autofill/import-csv` 的响应只含计数/问题行，**不得**回显完整卡号或地址值。
+  回归：`bash tests/run-targeted.sh migration-csv`。
+- **PWA chrome 只对 standalone/fullscreen 收起（①-2）**：`PWADisplayCore`
+  是 display→chrome 的唯一映射；`browser`/`minimal-ui` 不要跟着隐藏，否则普通
+  Web App 找不到返回/刷新。隐藏态靠顶部 10pt 悬停条揭示，⌘[/⌘] 仍可用。
+  `themeColor` 前景色由 `PWADisplayCore.foreground` 按 WCAG 对比度选，别在
+  视图里另算。拼写检查只做手动入口（⌘;）：`SpellCheckCore` 跳过 URL/代码
+  token，密码/支付/OTP 字段拒绝，写回走 `setRangeText`；**不要**用私有 KVC
+  做实时下划线。回归：`bash tests/run-targeted.sh spellcheck`。
+- **工具披露默认开（②-1）**：`scopedTools` 缺省 true；`ToolDisclosureCore`
+  的上限 64、少于 8 个或超限回退全量、`useTools` 必含、未知工具恢复全量并
+  立即执行（`ToolScopeCore.unloadedReceipt` 只保留给旧调用/测试，别再拿它当
+  生产回执）——这几条是能力不丢的保险，别为了省 token 调窄。设置关闭后必须
+  回到全量 schema；
+  提示词 `<tools>` 索引永远列全部工具（可发现性不裁）。
+- **DPP 签名只信任已登记指纹（③-1）**：URL/远程适配包必须是 Ed25519 信封，
+  裸 JSON 仅本地文件放行；`DPPAdapterTrustStore` 只存指纹/标签/最低版本，
+  私钥永不入仓/日志。钉住语义是“只接受更高版本”（`version > pinned`），
+  不是“拒绝一切更新”；`revoke`/`unpin` 必须即时生效。回归：
+  `bash tests/run-targeted.sh dpp-adapter-signing`。
+- **污点跨回合但不落盘（③-2）**：`TaintCore` 只记录 messageID/source/tool/
+  turn/fingerprint，**不存页面正文**；3 回合衰减，新会话/显式清除才归零。
+  **只认之前回合**（`record.turn < now`）：同回合“读页面 → executeJS/click”
+  是普通工作流，交给 InjectionGuardCore 的同回合扫描；把同回合也算进来会让
+  full access 每个回合都弹审批（v0.9.15 190 实测卡死 MUSCLE）。
+  只有 `sensitiveTools`（sendEmail/composeEmail/placeOrder/pageAction/
+  fillLogin/runCommand/submitPayment/submitForm）在污点未衰减时追加一次确认；
+  普通 click/fill/scroll **不要**加，避免审批疲劳。审批原因只能带来源/工具/
+  回合，不能带正文。子代理/crew 报告也要 register（`untrustedSubagent`
+  provenance）；回归 `bash tests/run-targeted.sh taint`（E76：读页面 →
+  runCommand 审批理由含 getPageText → clear）。E76 是本地专属（浏览器 + 挂起
+  审批），冷实例首回合要 150s 超时。
+- **看门狗不是墙钟（④-1）**：`agent.background.timeoutSeconds` 是“无活动”
+  秒数（默认 300，不是总时长），`hardMaxSeconds` 默认 2h（0=关）。只有工具
+  开始/结束、模型流、结构化心跳能刷新 `lastActivityAt`——空 chunk 不算；
+  `needsApproval` 时看门狗必须暂停，不能把等审批的作业杀掉。失败前先写检查点，
+  已开始工具不重放。回归：`tests/resident-e2e.py`、`bash tests/run-targeted.sh
+  job-resume`。
+- **多机位分段偏移是可选键（⑤-1）**：`Angle.offsetSegments` 缺键 = 旧工程的
+  常数 `syncOffset`；`offset(at:)` 取最后一个 `start <= t`，flatten 按分段写
+  `sourceStart`。应用分段走一次 commit/undo，置信度低的不应用。转场改时长要
+  ripple 同轨后续片段（`shiftClipAndFollowers`），不能只改重叠区留下黑缝。
+- **图片外效果合并保留扩边（⑥-1，取代 v0.9.14 的“裁回内容”结论）**：
+  `bakeForMerge` 现在保留 `styled()` 的 pad 位图并把 `offset` 左移/上移 pad，
+  内容与阴影位置不变；蒙版必须先于样式应用（与 `preparedBitmap` 同序），
+  否则阴影会被蒙版边缘切掉。PSD 往返回读：clipping 字节必须写出/读回；
+  `blend(for:)` 已 lowercased，大小写混合 key（sLit/hLit/vLit/lLit/pLit/hMix）
+  用小写匹配，别再写回驼峰。链接源用 `LayerSource.linkedPath` + 书签，
+  不自动重载；missing 时保留旧像素等 Relink。回归：`bash tests/run-targeted.sh
+  image-link`。
+- **DOCX 线程与修订安全（⑦-1）**：回复写 `commentsExtended.xml` 的
+  `paraId/paraIdParent`（父批注缺 paraId 时生成稳定 8 位 hex），必要时补
+  rels/Content-Types；删除只删本次新增的 id。Accept All/Reject All 必须先过滤
+  `isSimple`——嵌套的 `<w:del>` 不能靠 `contains("<w:del")` 判断
+  （会命中 `<w:delText`）。桥返回 `skipped` 计数，UI 不要宣称“全部处理”。
+- **PPTX 图片保真靠原样复制（⑦-2）**：`PresentationReader` 只读解析
+  `<p:pic>`/rels/media；查看器 Export 与 `/documents/presentation/reexport`
+  直接复制源文件（`reexport` 不重建 deck），所以未编辑 slide 的图片、主题、
+  版式、动画全部保留。**不要**改回 `PresentationWriter` 重建既有 deck——
+  它只保留标题/要点/单图，会丢多图与布局。插入单图页走
+  `PresentationImageInsert.insert`：解包 → 只新增 `ppt/media/imageN`、
+  `ppt/slides/slideN.xml` + rels、`presentation.xml`/`.rels` 与
+  `[Content_Types].xml` 条目 → `/usr/bin/zip` 重打包 + `unzip -t`；
+  **输出必须是新文件**，不原地改源。新 deck 的单图页仍走 writer。
+  回归：`bash tests/run-targeted.sh pptx-image`。
+- **v0.9.15 回归入口**：`bash tests/run-targeted.sh migration-csv spellcheck
+  dpp-adapter-signing taint image-link pptx-image`；agent-eval `--only
+  E73,E74,E75`（桥端，后台实例可跑）；E76 需 `EVAL_E76=1`（浏览器 +
+  挂起审批，后台实例可跑，冷启动放宽到 150s）。
+
+## v0.9.16 增补（2026-12-11）
+
+- **扩展 WAR 的路径纪律**：`desire-war://` 只放 web_accessible_resources 白名单
+  路径，`desire-extension://` 才是扩展页全量；scheme handler 传给
+  `PluginResources.sanitizedRelativePath` 前**必须先剥前导 `/`**（它把绝对路径当
+  非法，直接 404）。WebKit scheme handler 拿不到 initiator，WAR 按路径白名单放行
+  （比 Chrome 严）。
+- **PDF OCR 的 MediaBox**：`CGPDFContext` 的 media box 必须用**首页 bounds**；
+  传 `.zero` 会写出 `/MediaBox [0 0 0 0]`——pdftotext 能读、PDFKit 搜不到。
+  不可见文本用 `setTextDrawingMode(.invisible)`；加密/锁定/带签名拒绝，输出新文件。
+- **PSD 调整层写回的字节序**：写 additional layer info 前必须把图层名（Pascal
+  串）**补齐到 4 字节**，再写 8BIM 块；少这一步 parser 会把块首字节当 padding，
+  往返后调整层消失。调整层是零通道 + `curv/levl/hue2/brit`。
+- **Video 蒙版的已知缺陷**：`ClipMaskCore.Mask.subject` 会被保存/回显/持久化，但
+  `GradedVideoCompositor.masked()` **没有读它**——勾选“主体”画面不变。形状蒙版
+  （矩形/椭圆 + feather/invert）正常；主体渲染/跟踪是 v0.9.17 ⑤-1。
+- **WebRTC 开关只到 JS 层**：置空 `RTCPeerConnection`/`webkitRTCPeerConnection`/
+  `RTCDataChannel`（`forMainFrameOnly:false`），**没有拦** `getUserMedia/
+  getDisplayMedia/enumerateDevices`，也不是网络层 kill switch；v0.9.17 ①-2 补
+  媒体捕获桩。
+- **常驻队列仍是内存**：`BackgroundAgentRunner.waiters` 只在进程内；
+  `ResidentQueueCore.encode/decode` 尚无调用点，重启丢排队。v0.9.17 ④-1 落盘。
+- **XLSX chart 读取的正则必须有捕获组**：`firstMatch/allMatches` 取 group 1；
+  模式漏写括号会永远 nil（v0.9.16 实踩）。
+- **v0.9.16 回归入口**：`bash tests/run-targeted.sh extension-options pdf-ocr
+  agent-cost memory-scope dpp-event-fence webrtc-toggle xlsx-chart video-mask`；
+  agent-eval 本版无新增用例；`tests/targeted.json` 已登记。
+
+## v0.9.17 增补（2026-12-11）
+
+- **`JSONSerialization` 编码标量必须带 `.fragmentsAllowed`**：桥/扩展事件把
+  `String` 当 payload 传给 `JSONSerialization.data(withJSONObject:options:)` 时，
+  不带该选项会抛 **NSInvalidArgumentException**（不是 Swift error，`try?` 接不住），
+  整个桥请求直接挂死、后续所有端点无响应（v0.9.18 ①-1 实测）。标量 payload
+  （commands.onCommand）一律 `.fragmentsAllowed`。
+- **PDFKit 新建 widget 的字段名要在 `withProperties` 里给**：只设
+  `annotation.fieldName` 不会写 `/T`，`document.write` 后 PDFKit 自动命名成
+  `textN`；必须传 `["/T": name, "/FT": "/Tx"|"/Btn", "/V": …]`，复选框再加
+  `/AS` + `widgetControlType=.checkBoxControl`。复选框枚举是
+  `PDFWidgetCellState.onState/offState`。
+- **contentEditable 撤销的快照边界**：`page-edit-journal.js` 对 contentEditable
+  存 innerHTML（≤8KB），超限降级 innerText 并标记 text-only；恢复前用同一模式
+  比较 `after`，用户改过即 conflict 不覆盖；密码/支付/OTP 仍不记录。
+- **WebRTC 媒体桩要在 `Navigator.prototype.mediaDevices` getter 上打补丁**：
+  主框架 documentStart/documentEnd 时 `navigator.mediaDevices` 可能还没挂载，
+  直接 `Object.defineProperty(navigator.mediaDevices, …)` 会静默漏掉；在 getter
+  里对每次取到的对象补 `getUserMedia/getDisplayMedia/enumerateDevices`
+  （不可配置）。仍只是 JS 层。
+- **扩展后台事件队**：`PluginBackgroundRuntime.fire` 统一走“宿主就绪且有监听
+  → 立即；否则入队 + 重建 + 监听注册/500ms 兜底补投”；队列 TTL 30s/每插件 50 条；
+  强制 suspend（DEBUG `/webext/suspend-background`）必须保留监听登记，否则重建
+  后无法判断何时 flush。`/webext/pending-events` 只回计数。
+- **v0.9.17 回归入口**：`bash tests/run-targeted.sh ordinary-spend destructive-fence
+  resident-queue video-subject xlsx-chart-write download-safety extension-commands
+  webrtc-media docx-revisions`；页面撤销走 `page-edit-undo`；agent-eval 本版无新增。
+
+## v0.9.18 增补（2026-12-12）
+
+- **WebKit 下载的归属必须是进程级**：`WKDownloadDelegate`/`progress` 观察/完成回调
+  不能挂回标签页 Coordinator——切标签会拆视图、Coordinator 释放（delegate 是
+  weak），WebKit 仍写完文件，UI 永远停在最后进度（用户实测“文件已下好、UI 卡死”）。
+  现状：`WebKitDownloadRelay` 单例强持有 WKDownload 并统一收尾；回归
+  `bash tests/run-targeted.sh download-tab-switch`。
+- **Safe Browsing 官方域 + 国家后缀**：本地“官方域嵌在别家域”规则必须先用
+  PSL 的 `isPublicSuffix` 判断后缀——`google.com.hk`/`amazon.com.au` 放行，
+  `google.com.evil.cn` 仍拦。否则 Google 302 到 `.com.hk` 会被误判成钓鱼，
+  表现为“Google 打不开”。同形规则命中时品牌键优先于品牌域名集合（icloud
+  也含 apple.com，按域名遍历会把结果记成 icloud）。
+- **搜索引擎切换要立即生效、菜单要有 ✓**：引擎变化后已解析的建议列表必须
+  重建（地址栏 `onTextChange` + 新标签页 `.onChange(effectiveEngineName)`），
+  `NewTabPage.settings` 必须是 `@ObservedObject`。菜单项用 `Toggle`——`Button`
+  里的 HStack+SF Symbol 在 macOS 菜单中会被吞掉，看不到当前选中项。
+- **挂起进程退出不是崩溃**：`BrowserState.suspendedIntentionally` 在挂起/恢复
+  之间置位；挂起或空白页的 `webViewWebContentProcessDidTerminate` 不记
+  `BrowserDiagnostics`、不弹“已自动恢复”横幅。真实崩溃路径保持原自愈逻辑。
+- **roto/矢量路径的 Optional 解码纪律**：`ClipMaskCore.Mask.smoothPath` 这种新增
+  非 Optional 键必须手写 `init(from:)` 用 `decodeIfPresent` 兜默认；合成
+  Decodable 不会用属性默认值补缺键（旧工程会整份解不开）。路径点上限：Video 32、
+  Image 64；Image 路径坐标是图层位图的左上原点归一化。
+- **PSD 不写矢量蒙版**：`VectorMaskCore` 在 PSD 导出时拍平成灰度蒙版并与既有
+  栅格蒙版相乘，`PSDWriter.Result.flattenedVectorMasks` 进导出提示；不要宣称
+  vmsk/Photoshop 矢量蒙版往返。
+- **PPTX 替换既有图片只动 media/rels**：同扩展名原子覆盖原 media（copyItem 对
+  已存在目标会失败），异扩展名新增 media + 改 slide rels + Content-Types；
+  slide XML（xfrm/crop）逐字节保留。`PresentationImageInsert` 追加图片页前
+  必须先建 `ppt/media/`（纯文字 deck 解包后没有该目录）。
+- **HTML/MHTML 提取在 Rust `document` 工具**：`.html/.htm/.mhtml/.mht` 走
+  `html.rs` 容错标签扫描（跳过 script/style/nav/header/footer/aside/nosvg/
+  template），MHTML 复用邮件 MIME boundary/传输编码/charset。N15 契约为
+  `tests/process-contract.sh`（写入 → SIGKILL → 解码），已并入 `tests/run.sh`，
+  CI 可跑，但不冒充应用进程测试。
+- **v0.9.18 回归入口**：`bash tests/run-targeted.sh extension-event-queue
+  safe-browsing-homograph page-edit-undo pdf-form-create job-template-share
+  video-roto image-vector-mask pptx-image-replace download-tab-switch sidecar`；
+  `bash tests/run.sh`（6569 项 + 进程契约）；发版记录见
+  `docs/ROADMAP-0.9.18-PLAN.md`。
+
+## v0.9.19 增补（2026-12-12）
+
+- **挂起标签恢复的终局**：**活视图绝不回灌 `interactionState`**——对仍活着的 webview 回灌，
+  WebKit 会在恢复导航进行中把内容进程发来的 `DidSameDocumentNavigationForFrameViaJS` 判为
+  无效消息并主动终止它（spike 30 轮被杀 10 次；调用链 `restoreFromSessionState →
+  goToBackForwardItem → invalid message`）。`TabRestorePolicy`：活视图 `go(to:)` 回退项
+  → 失败 URL 重载；`.interactionState` 只给"从未创建过 webview"的标签（与启动恢复同类）。
+  渲染路径（Toolbar/安全弹层/桥的标签列表）一律读 `BrowserState.existingWebView`，碰
+  `webView` 会懒建。遗留：恢复后前进列表留一张空白页（v0.9.20 ①-1）。
+- **同一片段音频渲染必须合并（同键 in-flight）**：试听与导出会同时请求同一段 CAF，两路
+  `AVAssetWriter` 写同一路径互相截断，导出报"timeline has no audio track"。现状
+  `AudioFXRenderService` 是 actor + `inFlight[String: Task<URL?, Never>]`；**刚写完的 CAF
+  立刻用 `AVURLAsset` 可能读到 0 轨道**——缓存命中前要轮询可读性（20×50ms），否则误判未命中
+  再写一次。
+- **新增设置字段一律 Optional + 手写 `decodeIfPresent`**：`AudioFXSettings`（EQ 频段/压缩器）、
+  `ImageProFilter.enabled` 这类后加键若靠合成 Decodable，属性默认值不参与解码——旧工程整份
+  解不开（v0.9.18 的 roto/矢量路径同款结论）。
+- **跨节点网页高亮的锚点**：`PageHighlightAnchorCore` 用 quote+prefix/suffix 定位；边界节点
+  start 用 `< base+length`、end 用 `<=`（起点写成 `<=` 会落到前一个节点末尾）。DOM 侧
+  `dom-tools.js` 的 highlight 段包 `data-desire-hl-id`，页内右键菜单走 `desireHlAction`
+  消息；E2E 必须等 didFinish 注入完成（约 1.2s）再加高亮。
+- **XLSX 结构写回只 patch sheet XML**：合并单元格/冻结窗格/列宽行高/超链接按**物理行号**
+  （`<row r>`）映射——按位置算会改到错误的行；Swift 里 `Result<_, String>` 不合法（String
+  不是 Error），用专用错误类型；原地写前生成 `.bak`、写后 `unzip -t`。
+- **DOCX 图片 textutil 两头都不带**（读和写）：显示/导出走"占位符替换 → `<img>` + 临时资源
+  目录"；替换既有图片只动 media/rels/Content-Types（与 v0.9.18 的 PPTX 结论同款）。
+- **DPP 解码两端一致**：`undo` 与 `run` 同规则字符串化（字符串/数组都接受）；JS 侧只对
+  **非字符串**做 `JSON.stringify`（对已是字符串的再编码会让 Swift 解出带引号的字符串、
+  整条动作丢失）。评估用例自设访问档、开新标签，别依赖别的套件留下的档位/选中页。
+- **模型可见的工具回执也跟着 UI 语言**：`String(localized:)` 在 zh-Hans 实例上回中文
+  （「已订阅…2 篇文章」），评估断言与假端点别只认英文（v0.9.19 的 E18 因此红了 2 条，
+  见记忆 `agent-eval-locale`）。本地化闸门按占位符骨架匹配插值键（v0.9.19 F5）。
+- **发版**：`release.sh` 只跑 harness / Rust / What's New；§4.2 的 190、agent-eval、发布包
+  冒烟、perf-probe 是**手动闸门**，v0.9.19 调度前漏跑（事后补：190 191/191、发布包冒烟
+  48/48、agent-eval 188/190），perf 未跑。另：规划稿的验收矩阵要对账 `tests/`——v0.9.19
+  规划的 E77/E78/E22 扩展/`model-pin` 没交付。v0.9.20 的 H0/H7 把这两条收口（回执脚本 +
+  验收欠账补齐）。
+
+## v0.9.20 增补（2026-12-13）
+
+- **测试必须全自动、发版只测改过的（用户 2026-12-13 明确，取代上文相关做法）**：
+  ① 自动化路径里不许有任何步骤需要用户点「允许」（TCC 授权窗等）或守在窗口前——做不到
+  的用别的方式实现，或从自动路径里删掉；不要再请用户点授权，也不要附"别锁屏/别动键鼠"
+  这类前提。② 发版不每版重跑未修改功能的套件：自动闸门只有发布产物两项（Release 增量
+  构建零警告 + Release 冒烟，`scripts/release-gates.sh <版本>` 默认，全自动），
+  `check-gate-receipt.py` 只强制这两项；harness 由 `release.sh` 自带。190 全量 / agent-eval
+  全量**不每版必跑**——功能项落地时跑一次自己的定向检查（`run-targeted.sh <区>` /
+  `agent-eval --only E..`）并把数字记进规划稿即算数；改动落到共享路径（会话循环/审批与
+  污点/WebView 容器/启动）才 `--only 190,agentEval` 追加。perf-probe 要前台，是手动项，
+  不算发版前提。③ 已经绿过的阶段不为"确认"重跑：闸门失败先读日志修因，再 `--resume`
+  只补未过的格。
+- **闸门链"死在固定位置"先看脚本自己的退出码，别先找外部凶手**：`set -euo pipefail` 下
+  `VAR=$(grep … | tail -1)` 的正则一旦对不上日志格式，grep 无匹配返回 1 → 赋值语句让整个
+  脚本**静默退出**（EXIT trap 照跑、没有任何信号）。2026-12-13 闸门三次"死在 190 收尾"
+  就是这个（190 的成绩行是 `execution E2E ALL PASS（191 项）`，不是 `N/N 通过`）；我误判成
+  "被外部 SIGTERM 收割"，三轮从头重跑，每轮 190 其实都 191/191。规矩：提取成绩行的 grep
+  一律 `|| true`；`bash -x` 尾部与 EXIT rc 先看，再谈别的。另：bash 的 EXIT trap 只有一个，
+  后一个会替换前一个；trap 里调用的函数必须在装 trap **之前**定义（否则收尾半途中断、
+  留下死锁）。
+- **"新对话"清污点**：`AgentSessionStore.clear()` 收尾调 `clearTaint()`。此前 `clearTaint()`
+  零调用点，跨回合污点（v0.9.15 ③-2）跨"新对话"存活——危险级工具在新会话里也多弹一次
+  审批（agent-eval E21 排在读了跨源 iframe 的 E80 之后必挂 90s）。评估用例本身也要自开
+  新会话，`run_case` 超时会点名卡住回合的审批工具。
+- **封闭实例不弹系统授权窗**：`EventKitBridge.request` 在 `StorageRoot.isOverridden` 下对
+  notDetermined 直接返回 `.suppressed`，不调 `requestFullAccess…`；190 的 MUSCLE4（提醒/日历
+  读写 5 项）未授权时整块跳过（`env_guard` + `EnvSkip`），MUSCLE12 借不到前台同样跳过——
+  这两类检查只在环境恰好具备时才有覆盖，是用户知情的取舍。
+- **v0.9.20 回归入口**：`bash tests/run-targeted.sh iframe-tools image-stack pdf-security
+  pptx-slides tab-restore-forward model-pin taint`；agent-eval `--only E77,E78,E79,E80,E81,E21`。

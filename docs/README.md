@@ -1,7 +1,10 @@
 # Desire 文档索引
 
 > 文档分工（2026-12-08 整理）：
-> **操作红线/踩坑记录** → [`AGENTS.md`](../AGENTS.md)（自动加载，保持精炼）
+> **每次动手前都要知道的红线、规则与索引** → [`AGENTS.md`](../AGENTS.md)（自动加载，保持精炼）
+> **红线以外的细则**（按需读）→ [`AGENT-TESTING.md`](AGENT-TESTING.md)（测试踩坑经过）、
+> [`ARCHITECTURE-DECISIONS.md`](ARCHITECTURE-DECISIONS.md)（架构决策全文）、
+> [`AGENT-HISTORY.md`](AGENT-HISTORY.md)（按版本沉淀）、`MODULE-*.md`（模块专章）
 > **版本规划/验收/发版/文档维护规范** → [`VERSION-PLANNING.md`](VERSION-PLANNING.md)
 > **主题框架摘要与版本索引** → [`ROADMAP.md`](ROADMAP.md)
 
@@ -9,7 +12,11 @@
 
 | 文档 | 作用 |
 |---|---|
-| [AGENTS.md](../AGENTS.md) | Agent 协作规范、构建/测试/发版红线、架构决策、已知半成品、按版本增补 |
+| [AGENTS.md](../AGENTS.md) | 每次动手前都要知道的：构建/约定/代码组织/测试/发版的红线与规则、已知半成品、架构决策索引与细则索引（2026-12-13 瘦身，292 KB → 29 KB） |
+| [AGENT-TESTING.md](AGENT-TESTING.md) | 测试与自动化的踩坑经过：每条规则背后的现场、判据与取证手法（规则版在 AGENTS.md） |
+| [ARCHITECTURE-DECISIONS.md](ARCHITECTURE-DECISIONS.md) | 架构决策全文（勿回退）+ 性能与页面生命周期 + API 会话/配额/可观测 |
+| [AGENT-HISTORY.md](AGENT-HISTORY.md) | 各版本的实施沉淀与回归入口（v0.8.91 → ，按版本追加，只追加） |
+| [MODULE-BACKEND.md](MODULE-BACKEND.md) / [MODULE-RUST-EXT.md](MODULE-RUST-EXT.md) / [MODULE-VIDEOPRO.md](MODULE-VIDEOPRO.md) / [MODULE-IMAGEPRO.md](MODULE-IMAGEPRO.md) | 模块专章：后端（含端点扩展模式）/ 端上 Rust 扩展 / VideoPro 合成与测试 / ImagePro |
 | [VERSION-PLANNING.md](VERSION-PLANNING.md) | 版本号与节奏、七主题 + 三可选轨道、规划稿模板、验收矩阵、发版流程、文档维护 |
 | [ROADMAP.md](ROADMAP.md) | 主题框架摘要、版本总览与近期索引、按版摘要段 |
 

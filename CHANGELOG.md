@@ -6,6 +6,8 @@
 - **RSS/Atom 新文章触发任务（v0.9.20 ④-1）**：定时任务的触发类型新增「订阅源」——抓取到新文章时按任务投递，上下文只带标题/链接/摘要（不可信块 + 污点登记），首抓不触发、无新文章不重复、默认 900s 节流；任务编辑器加事件触发区（文件夹/深链/订阅源），桥 `POST /feeds/refresh` 支持按需抓取，未订阅的源被拒绝。
 - **PPTX 幻灯片结构（v0.9.20 ⑦-1）**：复制/重排/删除/隐藏/显示页，全部基于放映顺序（1 起），输出必须新文件（源不变）；复制页共享媒体与母版、不继承备注，删除同步 rels 与 [Content_Types].xml；桥 `POST /documents/presentation/structure`（响应含每页 hidden 标记）。
 - **PDF 安全收尾（v0.9.20 ⑦-2）**：真涂黑（被涂页栅格化+黑块，区域内文字真没了）、文字水印（逐页平铺，内容/透明度/角度/字号可调）、打开密码（PDFKit 标准加密）；三者输出必须新文件、源不变、拒绝覆盖与已加密/锁定/带签名域；桥 `POST /pdf/redact|watermark|encrypt`（密码不进日志）。
+- **Markdown 工作台查找替换与字数（v0.9.20 ⑦-3）**：`MarkdownEditCore`（大小写/整词查找、全部替换、CJK 按字 + 拉丁按词的字数）进 harness；桥 `POST /markdown/find|replace|stats`（replace 走 MarkdownDocumentIO，保留 .bak）。查看器 ⌘F 浮条与状态栏字数下一轮接 UI。
+
 
 
 

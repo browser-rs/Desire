@@ -628,7 +628,10 @@ final class AutomationServer {
         ep("POST", "/pdf/form/bulk", "Bulk-fill AcroForm fields from values/json/csv (atomic by default; skipErrors opt-in; no flatten/signature)", params: ["values?:object", "json?:string", "csv?:string", "skipErrors?:bool", "save?:bool"], example: #"-d '{"values":{"name":"Ada","agree":"on"},"save":false}'"#)
         ep("POST", "/pdf/form/flatten", "Export a rasterized copy with form values baked in and widgets removed; encrypted/locked/signed PDFs refused", params: ["output:string", "confirm:bool"], example: #"-d '{"output":"/tmp/a-form-flattened.pdf","confirm":true}'"#)
         ep("POST", "/pdf/form/create", "Add text/checkbox fields to a PDF (new file; rect is 0-1 top-left; encrypted/locked/signed refused)", params: ["path:string", "fields:[{name,type:text|checkbox,page,rect:{x,y,width,height},defaultValue?,checked?}]", "outPath?:string"], example: #"-d '{"path":"/tmp/form.pdf","fields":[{"name":"fullName","type":"text","page":1,"rect":{"x":0.1,"y":0.1,"width":0.4,"height":0.05}}],"outPath":"/tmp/form-filled.pdf"}'"#)
-        ep("POST", "/markdown/save", "Save a Markdown file through the Markdown workspace writer (atomic UTF-8, previous contents kept as <name>.md.bak) — same path as the editor's Save button", params: ["path:string", "content:string"], example: #"-d '{"path":"/tmp/note.md","content":"hi"}'"#)
+        ep("POST", "/markdown/find", "Find in a saved .md file: count with per-line positions", params: ["path:string", "query:string", "caseSensitive?:bool", "wholeWord?:bool"], example: #"-d '{"path":"/x/a.md","query":"alpha"}'"#)
+        ep("POST", "/markdown/replace", "Replace-all in a saved .md file (keeps .bak); returns the count", params: ["path:string", "query:string", "replacement:string", "caseSensitive?:bool"], example: #"-d '{"path":"/x/a.md","query":"alpha","replacement":"beta"}'"#)
+        ep("POST", "/markdown/stats", "Markdown word/character/line count (CJK per character, Latin per word)", params: ["path:string", "content?:string"], example: #"-d '{"path":"/x/a.md"}'"#)
+            ep("POST", "/markdown/save", "Save a Markdown file through the Markdown workspace writer (atomic UTF-8, previous contents kept as <name>.md.bak) — same path as the editor's Save button", params: ["path:string", "content:string"], example: #"-d '{"path":"/tmp/note.md","content":"hi"}'"#)
         ep("POST", "/markdown/outline", "Parse ATX headings into an outline (level/title/line/anchor; code fences skipped, duplicate anchors suffixed)", params: ["markdown|text:string"], example: "-d '{\"markdown\":\"Title\"}'")
         ep("POST", "/reading-list/summarize", "Batch-summarize saved pages in the background (readURL + bypass model call; summaries land on the items)", params: ["limit?:int", "force?:bool", "urls?:[string]"], example: #"-d '{"limit":5}'"#)
         ep("GET", "/system/integrations", "OS integration permission state (reminders / calendar: granted|denied|restricted|notDetermined) — read-only, never prompts", example: "…/system/integrations")
@@ -4087,6 +4090,12 @@ case ("GET", "/state"):
                 return try Self.json(Self.pdfEncrypt(body))
             case ("POST", "/pdf/ocr-searchable"):
                 return try Self.json(Self.pdfOCRSearchable(body))
+            case ("POST", "/markdown/find"):
+                return try Self.json(Self.markdownFind(body))
+            case ("POST", "/markdown/replace"):
+                return try Self.json(Self.markdownReplace(body))
+            case ("POST", "/markdown/stats"):
+                return try Self.json(Self.markdownStats(body))
             case ("POST", "/markdown/save"):
                 return try Self.json(Self.markdownSaveEndpoint(body))
             case ("POST", "/markdown/outline"):
@@ -12533,6 +12542,60 @@ case ("GET", "/state"):
     /// 挂起/恢复一个标签（v0.9.19 ①-1）：恢复安全性的定向 E2E 需要可重复
     /// 触发的挂起→恢复循环——此前只能等 60s 巡检或制造内存压力。
     /// 选中标签拒绝挂起（会把可见页面 blank 掉，用户会看到闪白）。
+    // MARK: Markdown 工作台（v0.9.20 ⑦-3）
+
+    private static func markdownContent(_ body: [String: Any]) -> String? {
+        if let path = Self.string(body, "path"), !path.isEmpty {
+            let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+            return MarkdownDocumentIO.load(url)
+        }
+        return Self.string(body, "content")
+    }
+
+    static func markdownFind(_ body: [String: Any]) throws -> [String: Any] {
+        guard let text = Self.markdownContent(body) else {
+            return ["error": "path or content required"]
+        }
+        let found = MarkdownEditCore.matches(
+            text: text, query: Self.string(body, "query") ?? "",
+            caseSensitive: body["caseSensitive"] as? Bool ?? false,
+            wholeWord: body["wholeWord"] as? Bool ?? false)
+        return ["ok": true, "count": found.count,
+                "matches": found.prefix(200).map {
+                    ["offset": $0.offset, "length": $0.length, "line": $0.line]
+                }]
+    }
+
+    static func markdownReplace(_ body: [String: Any]) throws -> [String: Any] {
+        guard let path = Self.string(body, "path"), !path.isEmpty else {
+            return ["error": "path required (replace writes the file)"]
+        }
+        let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+        guard let text = MarkdownDocumentIO.load(url) else {
+            return ["error": "could not read \(url.path)"]
+        }
+        let (out, count) = MarkdownEditCore.replacingAll(
+            text: text, query: Self.string(body, "query") ?? "",
+            replacement: Self.string(body, "replacement") ?? "",
+            caseSensitive: body["caseSensitive"] as? Bool ?? false,
+            wholeWord: body["wholeWord"] as? Bool ?? false)
+        guard count > 0 else { return ["ok": true, "count": 0] }
+        guard MarkdownDocumentIO.save(out, to: url) else {
+            return ["error": "could not write \(url.path)"]
+        }
+        return ["ok": true, "count": count, "path": url.path,
+                "backup": url.appendingPathExtension("bak").path]
+    }
+
+    static func markdownStats(_ body: [String: Any]) throws -> [String: Any] {
+        guard let text = Self.markdownContent(body) else {
+            return ["error": "path or content required"]
+        }
+        let stats = MarkdownEditCore.stats(text)
+        return ["ok": true, "words": stats.words, "characters": stats.characters,
+                "lines": stats.lines]
+    }
+
     /// 幻灯片结构（v0.9.20 ⑦-1）：桥口径 1 起。
     static func presentationStructure(_ body: [String: Any]) throws -> [String: Any] {
         guard let path = Self.string(body, "path") else { return ["error": "path required"] }

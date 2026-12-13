@@ -504,6 +504,7 @@ SOURCES=(
   apps/macos/Desire/Features/Tools/CRC32Core.swift
   apps/macos/Desire/Features/Tools/SHA3Core.swift
   apps/macos/Desire/Features/Tools/Base58Core.swift
+  apps/macos/Desire/Features/Browsing/MarkdownEditCore.swift
   apps/macos/Desire/Features/Tools/MarkdownHTMLCore.swift
   apps/macos/Desire/Features/Tools/MarkdownOutlineCore.swift
   apps/macos/Desire/App/UpdateRollbackCore.swift

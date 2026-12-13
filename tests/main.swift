@@ -25072,6 +25072,27 @@ func testPDFSecurityCore() {
 }
 testPDFSecurityCore()
 
+func testMarkdownEditCore() {
+    let text = "Alpha beta ALPHA\nalpha-beta gamma"
+    eq("MD 编辑：查找次数", MarkdownEditCore.matches(text: text, query: "alpha").count, 3)
+    eq("MD 编辑：大小写敏感", MarkdownEditCore.matches(text: text, query: "alpha",
+                                                       caseSensitive: true).count, 1)
+    eq("MD 编辑：整词", MarkdownEditCore.matches(text: text, query: "alpha",
+                                                 wholeWord: true).count, 3)
+    eq("MD 编辑：空查询", MarkdownEditCore.matches(text: text, query: "").count, 0)
+    check("MD 编辑：行号 1 起",
+          MarkdownEditCore.matches(text: text, query: "gamma").first?.line == 2)
+    let (replaced, count) = MarkdownEditCore.replacingAll(
+        text: text, query: "alpha", replacement: "x")
+    eq("MD 编辑：全部替换计数", count, 3)
+    check("MD 编辑：替换后无原词", !replaced.lowercased().contains("alpha"))
+    let stats = MarkdownEditCore.stats("# 你好 world\nsecond line")
+    check("MD 编辑：字数（CJK 按字 + 拉丁按词）", stats.words == 5, String(stats.words))
+    check("MD 编辑：字符数（非空白）", stats.characters == 18, String(stats.characters))
+    check("MD 编辑：行数", stats.lines == 2)
+}
+testMarkdownEditCore()
+
 func testSiteSettingsLegacyDecode() {
     // v0.9.19 F4：旧存档缺 autoBilingual/muted —— 合成解码会整份失败，
     // 手写解码对每个键兜默认。

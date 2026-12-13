@@ -59,16 +59,20 @@ if ! mkdir "$LOCK" 2>/dev/null; then
   exit 1
 fi
 cleanup() {
+  local rc=$?
+  note "EXIT rc=$rc at $(date +%H:%M:%S)"
   quit_instance 2>/dev/null || true
   defaults delete me.siwi.Desire.automation 2>/dev/null || true
   rmdir "$LOCK" 2>/dev/null || true
 }
 trap cleanup EXIT
-# 2026-12-13 两次实踩：闸门链在 190 收尾瞬间被组级 SIGTERM 放倒（bash EXIT trap
-# 跑了=TERM 家族；最小复现证明套件本身清白）。来源不明，防御优先：TERM/HUP 只记
-# 不退——回执每阶段增量落盘（见 update_state），真要终止用 INT/KILL。
+# 2026-12-13 三次实踩的黑匣子：前两轮 190 收尾瞬间整链被放倒（EXIT trap 跑了，
+# notes 无 TERM → 第三轮换成 INT 或 set-e 假说）。INT 也只记不退；ERR 记出错行。
 trap 'note "TERM received & ignored at $(date +%H:%M:%S)"' TERM
 trap 'note "HUP received & ignored at $(date +%H:%M:%S)"' HUP
+trap 'note "INT received & ignored at $(date +%H:%M:%S)"' INT
+set -E
+trap 'note "ERR at line $LINENO: $BASH_COMMAND"' ERR
 
 # 增量回执：每格闸门完成即写入（部分格=skipped）。中途任何死法，下一条
 # --resume 都能继承已绿格，只重跑其余——不再整链从头来。

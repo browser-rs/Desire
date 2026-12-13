@@ -136,7 +136,7 @@ final class MacContextStore: ObservableObject {
         if calendarEnabled {
             let start = Calendar.current.startOfDay(for: now)
             let end = Calendar.current.date(byAdding: .day, value: 2, to: start) ?? now
-            if let events = EventKitBridge.snapshotEvents(from: start, to: end, limit: 40) {
+            if let events = await EventKitBridge.snapshotEvents(from: start, to: end, limit: 40) {
                 next.events = events
             } else {
                 problems.append("Calendar permission not granted")

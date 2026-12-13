@@ -8062,6 +8062,105 @@ func testSystemIntegrationDates() {
 
 testSystemIntegrationDates()
 
+// ---------- 提醒 / 日程的文件替身（v0.9.21 ⑧-3：纪律与真机共用 EventBridgeLogic） ----------
+
+func testFileEventBacking() async {
+    let backing = FileEventBacking()
+    let due = SystemIntegrationDates.parse("2030-01-02 09:00")!
+    let added = await EventBridgeLogic.addReminder(backing, title: "带伞", notes: "要下雨", due: due, listName: nil)
+    check("提醒替身：创建回执与真机同一份文案",
+          added == "Reminder added: 带伞 · due 2030-01-02 09:00（已带闹钟） · list Reminders", added)
+    let rejected = await EventBridgeLogic.addReminder(backing, title: "", notes: nil, due: nil, listName: nil)
+    check("提醒替身：空标题拒绝", rejected == "Error: missing title", rejected)
+    check("提醒替身：被拒绝的不写盘", backing.persistCount == 1 && backing.snapshot.reminders.count == 1)
+    let open = await backing.openReminders()
+    let listed = EventBridgeLogic.listReminders(limit: 10, open: open)
+    check("提醒替身：读回",
+          listed == "Open reminders (1, showing 1):\n· 带伞 — due 2030-01-02 09:00 [Reminders]", listed)
+
+    let renamed = await EventBridgeLogic.updateReminder(backing, title: "带伞", newTitle: "带伞出门", due: nil,
+                                                        notes: nil, listName: "不存在的列表", open: open)
+    check("提醒替身：改名（找不到的列表不换）",
+          renamed == "Reminder updated: 带伞出门（title '带伞' → '带伞出门'）", renamed)
+    let untouched = await EventBridgeLogic.updateReminder(backing, title: "带伞出门", newTitle: nil, due: nil,
+                                                          notes: nil, listName: nil, open: await backing.openReminders())
+    check("提醒替身：没有改动就不写盘",
+          untouched == "No changes requested for '带伞出门'." && backing.persistCount == 2, untouched)
+    let moved = await EventBridgeLogic.updateReminder(backing, title: "带伞出门", newTitle: nil, due: nil,
+                                                      notes: nil, listName: "Calendar",
+                                                      open: await backing.openReminders())
+    check("提醒替身：换列表", moved == "Reminder updated: 带伞出门（list → Calendar）", moved)
+    _ = await EventBridgeLogic.addReminder(backing, title: "买伞", notes: nil, due: nil, listName: nil)
+    let ambiguous = await EventBridgeLogic.completeReminder(backing, title: "伞", open: await backing.openReminders())
+    check("提醒替身：多条命中列候选、一条都不动",
+          ambiguous == "Error: 2 open reminders match '伞' — be more specific:\n· 带伞出门\n· 买伞"
+              && backing.snapshot.reminders.allSatisfy { !$0.isCompleted }, ambiguous)
+    let done = await EventBridgeLogic.completeReminder(backing, title: "买伞", open: await backing.openReminders())
+    let stillOpen = await backing.openReminders()
+    check("提醒替身：唯一命中才完成", done == "Reminder completed: 买伞" && stillOpen.count == 1, done)
+    let missed = await EventBridgeLogic.completeReminder(backing, title: "浇花", open: await backing.openReminders())
+    check("提醒替身：没有命中", missed == "No open reminder matches '浇花'.", missed)
+
+    let start = SystemIntegrationDates.parse("2030-01-03 10:00")!
+    let addedEvent = await EventBridgeLogic.addEvent(backing, title: "周会", start: start, end: nil,
+                                                     durationMinutes: 30, location: "A 座", notes: nil,
+                                                     calendarName: nil)
+    check("日程替身：创建",
+          addedEvent == "Event added: 周会 · 2030-01-03 10:00 – 2030-01-03 10:30 · calendar Calendar",
+          addedEvent)
+    let badEnd = await EventBridgeLogic.addEvent(backing, title: "x", start: start, end: start, durationMinutes: nil,
+                                                 location: nil, notes: nil, calendarName: nil)
+    check("日程替身：结束不晚于开始拒绝", badEnd == "Error: end must be after start", badEnd)
+    let windowFrom = SystemIntegrationDates.parse("2030-01-03 09:00")!
+    let windowTo = SystemIntegrationDates.parse("2030-01-04 10:00")!
+    let inWindow = await backing.events(from: windowFrom, to: windowTo)
+    let listedEvents = EventBridgeLogic.listEvents(from: windowFrom, to: windowTo, limit: 10, events: inWindow)
+    check("日程替身：窗口内读回",
+          listedEvents == "Calendar events (1, showing 1) 2030-01-03 09:00 → 2030-01-04 10:00:\n"
+              + "· 01-03 10:00–01-03 10:30 周会 [Calendar] @A 座", listedEvents)
+    let outsideWindow = await backing.events(from: windowTo, to: windowTo.addingTimeInterval(3600))
+    check("日程替身：窗口外读不到", outsideWindow.isEmpty)
+    let longer = await EventBridgeLogic.updateEvent(backing, title: "周会", events: inWindow, newTitle: nil,
+                                                    start: nil, end: nil, durationMinutes: 45, location: nil,
+                                                    notes: nil, calendarName: nil)
+    check("日程替身：改时长", longer == "Event updated: 周会（duration → 45min）", longer)
+    _ = await EventBridgeLogic.addEvent(backing, title: "周会（二）", start: start.addingTimeInterval(7200),
+                                        end: nil, durationMinutes: 30, location: nil, notes: nil, calendarName: nil)
+    let both = await backing.events(from: windowFrom, to: windowTo)
+    let refused = await EventBridgeLogic.deleteEvent(backing, title: "周会", events: both)
+    check("日程替身：多条命中不删",
+          refused.hasPrefix("Error: 2 events match '周会' — be more specific (pass `date`):\n"
+                            + "· 01-03 10:00 周会\n· 01-03 12:00 周会（二）")
+              && backing.snapshot.events.count == 2, refused)
+    let deleted = await EventBridgeLogic.deleteEvent(backing, title: "周会（二）", events: both)
+    check("日程替身：唯一命中才删",
+          deleted == "Event deleted: 周会（二） @ 2030-01-03 12:00" && backing.snapshot.events.count == 1,
+          deleted)
+
+    let data = try? backing.snapshot.encoded()
+    let reloaded = FileEventBacking(store: FileEventStore(data: data))
+    check("提醒替身：编码再解码一致", reloaded.snapshot == backing.snapshot)
+    _ = await EventBridgeLogic.addReminder(reloaded, title: "新的一条", notes: nil, due: nil, listName: nil)
+    check("提醒替身：读回后新增不覆盖旧记录", reloaded.snapshot.reminders.count == 3)
+    check("提醒替身：坏文件 / 空对象从空的开始",
+          FileEventStore(data: Data("not json".utf8)) == FileEventStore()
+              && FileEventStore(data: Data("{}".utf8)) == FileEventStore())
+    let url = FileManager.default.temporaryDirectory
+        .appendingPathComponent("eventkit-harness-\(UUID().uuidString).json")
+    defer { try? FileManager.default.removeItem(at: url) }
+    let onDisk = FileEventBacking(url: url)
+    _ = await EventBridgeLogic.addReminder(onDisk, title: "落盘的", notes: nil, due: nil, listName: nil)
+    let reopened = await FileEventBacking(url: url).openReminders()
+    check("提醒替身：落盘后重新打开读得到", reopened.first?.title == "落盘的")
+    check("替身列表：按名称找（忽略大小写与首尾空白）",
+          FileEventStore.named(" reminders ", scope: .any) == "Reminders"
+              && FileEventStore.named("Calendar", scope: .eventsOnly) == "Calendar"
+              && FileEventStore.named("Reminders", scope: .eventsOnly) == nil
+              && FileEventStore.named("  ", scope: .any) == nil)
+}
+
+runAsync { await testFileEventBacking() }
+
 func testPageLoadHealth() {
     check("pageload：空壳 HTML 可疑",
           PageLoadHealth.suspectEmptyDocument(.init(contentType: "text/html", textChars: 0, elementCount: 3)))

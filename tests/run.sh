@@ -155,6 +155,8 @@ SOURCES=(
   apps/macos/Desire/Features/Browsing/SearchEverywhere.swift
   apps/macos/Desire/Features/Browsing/PageLoadHealth.swift
   apps/macos/Desire/Features/SystemIntegration/SystemIntegrationDates.swift
+  apps/macos/Desire/Features/SystemIntegration/EventBridgeLogic.swift
+  apps/macos/Desire/Features/SystemIntegration/FileEventStore.swift
   apps/macos/Desire/Features/Promotion/OperationDomain.swift
   apps/macos/Desire/Features/Promotion/PromotionGoal.swift
   apps/macos/Desire/Features/Promotion/PromotionPost.swift

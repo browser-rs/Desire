@@ -128,7 +128,7 @@
 | ⑦-2 | DOCX 词句级格式 | P1 | `docx-edit` +6 |
 | ⑧-1 | 子进程等待超时 | P0 | `process-timeout` |
 | ⑧-2 | 性能探针回自动路径 | P1 | 后台 `perf-probe` 连跑 2 次 |
-| ⑧-3 | 提醒 / 日历文件替身 | P1 | `reminders`（MUSCLE4 不再跳过） |
+| ⑧-3 | 提醒 / 日历文件替身 | P1 | `reminders`（MUSCLE4 5/5，已落地） |
 | ⑧-4 | 后台实例不借用就拿不住前台（实施中新发现） | P0 | `focus-loan` +8（已落地） |
 | ⑩ | DPP forms 字段类型提示 | P2 | `dpp-forms` +4 |
 | ⑫ | Rust：字幕 / ipynb / ics·vcf 提取器 | P1 | `sidecar` +9 |
@@ -748,6 +748,29 @@ harness ~5（替身的增删查、唯一命中、多条拒绝）；跑前跑后�
 **风险与回退**：替身与真 EventKit 行为漂移（默认日历、时区）→ 替身只覆盖工具层逻辑，
 真机路径仍是人工冒烟（用户授权后手点一次，不算发版前提）。回退 = 开关关掉回到 `.suppressed`。
 
+**已落地（2026-12-13）**，与设计契约的出入：
+- 纪律与存取分家：新文件 `EventBridgeLogic`（纯逻辑，进 harness）放八个入口与"命中唯一才
+  动手"，只认值类型的快照（`ReminderView` / `EventView`）；后端协议 `EventBacking` 的要求
+  全是 async。第一版想让纪律函数直接操作 `EKReminder` / `EKEvent`（条目走协议），构建否掉了：
+  这个 SDK 里 EventKit 的类型只在主线程上可用，而 harness 的顶层代码不在主 actor 上——
+  两边没法同时满足。
+- 真机后端 `EventKitBacking`（在主 actor 上，只包 `EKEventStore`）与文件后端 `FileEventBacking`
+  （`<dataDir>/eventkit.json`，ISO 8601、排序键、原子写）各一个；`EventKitBridge` 只剩授权、
+  选后端和转发，对外签名不变。Mac Context 的两个快照同样走后端（`snapshotEvents` 因此成了
+  async）。
+- 替身只有两个列表（`Reminders` / `Calendar`），别的名字落到默认——与真机找不到时一样。
+- 真机路径的三处细微变化：改条目前先按标识重新取一遍（不沿用先前读出来的对象）；改日程时
+  按名称找日历也忽略首尾空白；更新时把标题 / 到期 / 完成 / 备注按快照重写一遍（值不变）。
+- 封闭实例下 `access` 直接回 `.granted`；`request` 里 `.suppressed` 那一支到不了了，留着兜底。
+
+验证：全新封闭实例上 `reminders`（`execution-e2e --muscle 3,4`）**MUSCLE4 5/5，不再跳过**
+（该段 42 项全过）；harness 6893/0（替身 +22：增删查、改名 / 换列表、唯一命中才完成、多条命中
+列候选且一条都不动、窗口内读回 / 窗口外读不到、多条命中不删、编码往返、落盘后重开、坏文件
+从空开始、列表按名称找）；Debug 构建零警告。跑前跑后 `aiActiveProfileID` 不变；偏好文件变过
+两次，都对得上用户自己的正式版（19:40 重新启动、20:41 调窗口与视频播放统计）。**未覆盖**：
+真机 EventKit 路径——adhoc 构建没有提醒 / 日历授权，这一条只做了逐函数读码对照（回执与纪律
+一字未改）和编译；仍是用户授权后手点一次的人工冒烟，不算发版前提。
+
 ### ⑧-4 后台实例不借用就拿不住前台（P0 · 实施 ⑦-1 时新发现，已落地）
 
 **现场（2026-12-13）**：`ui-tails` 加了"运行期间实例不得成为活动应用"的自证后，一趟里当场抓到
@@ -811,7 +834,7 @@ harness ~5（替身的增删查、唯一命中、多条拒绝）；跑前跑后�
 | ⑦-2 | ~10 | `docx-edit` +6 | — | — |
 | ⑧-1 | 不收（要起子进程） | `process-timeout` | — | — |
 | ⑧-2 | — | 后台 `perf-probe` ×2 | — | — |
-| ⑧-3 | ~5 | `reminders`（MUSCLE4 5/5） | — | — |
+| ⑧-3 | +22（纪律函数走替身） | `reminders`（MUSCLE4 5/5，已落地） | — | 真机 EventKit 路径没有自动覆盖（见 ⑧-3 的落地记录） |
 | ⑧-4 | — | `focus-loan` +8（已落地） | — | — |
 | ⑩ | 新增项 | `dpp-forms` +4 | — | — |
 | ⑫ | Rust 单元测试 | `sidecar` +9 | — | — |

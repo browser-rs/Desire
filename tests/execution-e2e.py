@@ -1249,15 +1249,18 @@ def main():
         # 用户真机授权后成了过期断言——2026-10-15 实测踩到）。
         ok("校验失败不改变授权状态", integrations == status_before_m3)
 
-        # ── MUSCLE4：OS 协作读写闭环（提醒+日程全自清理；未授权则跳过）──
-        # 需要提醒事项+日历**已经授权**才跑：封闭实例（--data-dir）不弹系统授权窗
-        # （EventKitBridge.request），adhoc 重签后每个构建都是新的 TCC 身份——未授权就
-        # 整块跳过，不记失败、不让人点「允许」（用户 2026-12-13：测试必须全自动）。
-        # 这 5 项因此只在当前构建身份恰好已授权时才有覆盖（已知取舍）。
+        # ── MUSCLE4：OS 协作读写闭环（提醒+日程全自清理；既未授权、也不是替身才跳过）──
+        # 真机路径要提醒事项+日历**已经授权**才跑：adhoc 重签后每个构建都是新的 TCC 身份，
+        # 普通启动的实例不弹系统授权窗（EventKitBridge.request）。封闭实例（--data-dir）从
+        # v0.9.21 ⑧-3 起走文件替身（/system/integrations 的 backing == "file"）：读写的是
+        # <dataDir>/eventkit.json，不碰真机、也不需要授权——这一块在封闭实例上恒可跑。两条路的
+        # 纪律与回执是同一份代码（EventBridgeLogic），差别只在存取（用户 2026-12-13：测试必须
+        # 全自动，不让人点「允许」）。
         status4 = bridge("GET", "/system/integrations")
+        file_backed4 = status4.get("backing") == "file"
         with env_guard("MUSCLE4"):
-            if (status4.get("reminders") != "granted"
-                    or status4.get("calendar") != "granted"):
+            if not file_backed4 and (status4.get("reminders") != "granted"
+                                     or status4.get("calendar") != "granted"):
                 raise EnvSkip("提醒事项/日历未授权（{}）——自动化实例不弹系统授权窗".format(status4))
             Fake.tag4 = time.strftime("%m%d%H%M")   # 提醒标题唯一后缀（防上一轮残留级联，见 fixture）
             bridge("POST", "/agent/new", {})
@@ -1286,7 +1289,8 @@ def main():
             events_list = next((t for t in tools4 if "Calendar events" in t or "No calendar events" in t), "")
             event_added = next((t for t in tools4 if t.startswith("Event added: E2E 自清理日程")), "")
             event_deleted = next((t for t in tools4 if t.startswith("Event deleted: E2E 自清理日程")), "")
-            ok("提醒创建（真机 · 已授权路径）", made.startswith("Reminder added"), made[:200])
+            ok("提醒创建（{}路径）".format("文件替身 · " if file_backed4 else "真机 · 已授权"),
+               made.startswith("Reminder added"), made[:200])
             # 失败时带上工具原文（没命中 / 多条命中 / 保存失败 / 授权被拒，一眼可辨）。
             done_hint = done or next((t for t in tools4 if t.startswith(("Error:", "No open reminder"))), "")
             ok("提醒完成闭环", done.startswith("Reminder completed"), done_hint[:300])

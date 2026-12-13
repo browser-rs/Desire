@@ -552,7 +552,7 @@
       ]
     },
     "reminders": {
-      "what": "系统提醒 / 日程工具（EventKitBridge）；准备段含下载落盘",
+      "what": "系统提醒 / 日程工具（EventKitBridge）；准备段含下载落盘。MUSCLE4 在封闭实例上走文件替身（backing=file，读写 <dataDir>/eventkit.json，不碰真机、不需要授权），只有既未授权、也不是替身才跳过",
       "checks": [
         {
           "run": [

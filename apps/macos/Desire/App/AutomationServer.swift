@@ -634,7 +634,7 @@ final class AutomationServer {
             ep("POST", "/markdown/save", "Save a Markdown file through the Markdown workspace writer (atomic UTF-8, previous contents kept as <name>.md.bak) — same path as the editor's Save button", params: ["path:string", "content:string"], example: #"-d '{"path":"/tmp/note.md","content":"hi"}'"#)
         ep("POST", "/markdown/outline", "Parse ATX headings into an outline (level/title/line/anchor; code fences skipped, duplicate anchors suffixed)", params: ["markdown|text:string"], example: "-d '{\"markdown\":\"Title\"}'")
         ep("POST", "/reading-list/summarize", "Batch-summarize saved pages in the background (readURL + bypass model call; summaries land on the items)", params: ["limit?:int", "force?:bool", "urls?:[string]"], example: #"-d '{"limit":5}'"#)
-        ep("GET", "/system/integrations", "OS integration permission state (reminders / calendar: granted|denied|restricted|notDetermined) — read-only, never prompts", example: "…/system/integrations")
+        ep("GET", "/system/integrations", "OS integration permission state (reminders / calendar: granted|denied|restricted|notDetermined; backing: eventkit|file — a --data-dir instance answers from a file stand-in under the data dir and never touches the user's reminders or calendar) — read-only, never prompts", example: "…/system/integrations")
         ep("GET", "/speech", "Text-to-speech state (speaking/paused) — reader TTS, also driven by the readAloud tool", example: "…/speech")
         ep("POST", "/speech/stop", "Stop text-to-speech immediately (automation cleanup)", example: "-d '{}'")
         ep("GET", "/agent/budget", "Conversation token budget (budget/used/state off|within|warning|stopped/stopLevel/percent)", example: "…/agent/budget")
@@ -4187,9 +4187,12 @@ case ("GET", "/state"):
             case ("POST", "/workspaces/delete"):
                 return try Self.json(Self.workspaceDelete(name: Self.string(body, "name") ?? ""))
             case ("GET", "/system/integrations"):
+                // backing：eventkit = 真机的提醒事项 / 日历；file = 封闭实例（--data-dir）的
+                // 文件替身——那时上面两项恒为 granted，工具读写的是 <dataDir>/eventkit.json。
                 return try Self.json([
                     "reminders": EventKitBridge.access(.reminder).rawValue,
                     "calendar": EventKitBridge.access(.event).rawValue,
+                    "backing": EventKitBridge.backingName,
                 ])
             case ("POST", "/reading-list/cache"):
                 return try await Self.json(Self.readingListCacheAsync(url: Self.string(body, "url") ?? ""))

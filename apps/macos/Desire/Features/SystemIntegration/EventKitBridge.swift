@@ -5,8 +5,9 @@ import Foundation
 /// 「日历」。授权按既定纪律**懒请求**（只在工具真的要用时弹窗），请求带 30 秒
 /// 超时——系统弹窗可能永远不渲染（adhoc 构建的已知形态），绝不能无限挂起回合。
 /// 超时后弹窗仍在，用户稍后点「允许」即对后续调用生效。
-/// 封闭实例（`--data-dir`）**不弹**系统授权窗——测试必须全自动，不让人点「允许」
-/// （2026-12-13）：未授权时直接返回 `.suppressed`，需要真机授权的检查由测试侧跳过。
+/// 封闭实例（`--data-dir`）**不弹**系统授权窗、也**不碰**真机的提醒事项 / 日历
+/// （2026-12-13）：读写走文件替身 `FileEventBacking`（`<dataDir>/eventkit.json`），
+/// 授权按已通过算。纪律与回执文案在 `EventBridgeLogic`，真机与替身是同一份代码。
 @MainActor
 enum EventKitBridge {
 
@@ -27,11 +28,22 @@ enum EventKitBridge {
         case suppressed
     }
 
-    private static let store = EKEventStore()
+    // MARK: - 后端：真机 EventKit / 封闭实例的文件替身
+
+    /// "eventkit" | "file"——桥 `GET /system/integrations` 报给测试侧。
+    static var backingName: String { fileBacking == nil ? "eventkit" : "file" }
+
+    private static let fileBacking: FileEventBacking? = StorageRoot.isOverridden
+        ? FileEventBacking(url: StorageRoot.directory.appendingPathComponent("eventkit.json"))
+        : nil
+    private static let eventKitBacking = EventKitBacking(store: EKEventStore())
+    private static let backing: any EventBacking = fileBacking ?? eventKitBacking
 
     // MARK: - 授权
 
     static func access(_ kind: Kind) -> Access {
+        // 文件替身不需要系统授权——按已通过算，与工具的实际可用性一致。
+        if fileBacking != nil { return .granted }
         let raw = EKEventStore.authorizationStatus(for: kind == .reminder ? .reminder : .event)
         switch raw {
         case .fullAccess, .authorized, .writeOnly:
@@ -53,10 +65,8 @@ enum EventKitBridge {
         case .granted: return .granted
         case .denied, .restricted: return .denied
         case .notDetermined:
-            // 封闭实例（--data-dir）永不弹系统授权窗（用户 2026-12-13：测试必须全自动，
-            // 不要人点「允许」）——与 `KeychainService.isIsolated` 同一开关。adhoc 重签后
-            // 每个构建都是新的 TCC 身份，弹窗只会挂在没人点的屏幕上；需要真机授权的
-            // 检查由测试侧按 `access(_:)` 自行跳过。
+            // 走文件替身的封闭实例在 `access` 那里就已经是 .granted，到不了这里；留着兜底——
+            // 真到了也不弹窗（用户 2026-12-13：测试必须全自动，不要人点「允许」）。
             if StorageRoot.isOverridden { return .suppressed }
         }
         /// 只在主 actor 上读写（两个 resume 来源都固定回主 actor）。
@@ -79,9 +89,9 @@ enum EventKitBridge {
                 Task { @MainActor in finish(granted ? .granted : .denied) }
             }
             if kind == .reminder {
-                store.requestFullAccessToReminders(completion: completion)
+                eventKitBacking.store.requestFullAccessToReminders(completion: completion)
             } else {
-                store.requestFullAccessToEvents(completion: completion)
+                eventKitBacking.store.requestFullAccessToEvents(completion: completion)
             }
         }
     }
@@ -103,43 +113,31 @@ enum EventKitBridge {
         }
     }
 
-    // MARK: - 提醒
+    // MARK: - 提醒（纪律在 EventBridgeLogic）
 
     static func addReminder(title: String, notes: String?, due: Date?, listName: String?) async -> String {
         if let problem = await ensuringAccess(.reminder) { return problem }
-        guard !title.isEmpty else { return "Error: missing title" }
-        let reminder = EKReminder(eventStore: store)
-        reminder.title = title
-        if let notes, !notes.isEmpty { reminder.notes = notes }
-        reminder.calendar = matchList(named: listName) ?? store.defaultCalendarForNewReminders()
-        if let due {
-            reminder.dueDateComponents = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: due)
-            reminder.addAlarm(EKAlarm(absoluteDate: due))
-        }
-        do {
-            try store.save(reminder, commit: true)
-        } catch {
-            return "Error: save failed — \(error.localizedDescription)"
-        }
-        var line = "Reminder added: \(title)"
-        if let due { line += " · due \(SystemIntegrationDates.describe(due))（已带闹钟）" }
-        if let list = reminder.calendar?.title, !list.isEmpty { line += " · list \(list)" }
-        return line
+        return await EventBridgeLogic.addReminder(backing, title: title, notes: notes, due: due, listName: listName)
     }
 
     static func listReminders(limit: Int) async -> String {
         if let problem = await ensuringAccess(.reminder) { return problem }
-        let open = await fetchOpenReminders()
-            .sorted { ($0.dueDateComponents?.date ?? .distantFuture) < ($1.dueDateComponents?.date ?? .distantFuture) }
-        guard !open.isEmpty else { return "No open reminders." }
-        let cap = min(max(1, limit), 40)
-        let lines = open.prefix(cap).map { reminder -> String in
-            var line = "· \(reminder.title ?? "(untitled)")"
-            if let due = reminder.dueDateComponents?.date { line += " — due \(SystemIntegrationDates.describe(due))" }
-            if let list = reminder.calendar?.title, !list.isEmpty { line += " [\(list)]" }
-            return line
-        }
-        return "Open reminders (\(open.count), showing \(min(cap, open.count))):\n" + lines.joined(separator: "\n")
+        return EventBridgeLogic.listReminders(limit: limit, open: await openReminders())
+    }
+
+    /// 提醒完成："带伞那条标完成"。
+    static func completeReminder(title: String) async -> String {
+        if let problem = await ensuringAccess(.reminder) { return problem }
+        return await EventBridgeLogic.completeReminder(backing, title: title, open: await openReminders())
+    }
+
+    /// 改一条未完成提醒（标题 / 到期 / 备注 / 列表）。
+    static func updateReminder(title: String, newTitle: String?, due: Date?,
+                               notes: String?, listName: String?) async -> String {
+        if let problem = await ensuringAccess(.reminder) { return problem }
+        return await EventBridgeLogic.updateReminder(backing, title: title, newTitle: newTitle, due: due,
+                                                     notes: notes, listName: listName,
+                                                     open: await openReminders())
     }
 
     // MARK: - 日历
@@ -147,273 +145,218 @@ enum EventKitBridge {
     static func addEvent(title: String, start: Date, end: Date?, durationMinutes: Int?,
                          location: String?, notes: String?, calendarName: String?) async -> String {
         if let problem = await ensuringAccess(.event) { return problem }
-        guard !title.isEmpty else { return "Error: missing title" }
-        let resolvedEnd: Date = end
-            ?? start.addingTimeInterval(TimeInterval(max(5, durationMinutes ?? 60)) * 60)
-        guard resolvedEnd > start else { return "Error: end must be after start" }
-        let event = EKEvent(eventStore: store)
-        event.title = title
-        event.startDate = start
-        event.endDate = resolvedEnd
-        if let location, !location.isEmpty { event.location = location }
-        if let notes, !notes.isEmpty { event.notes = notes }
-        event.calendar = matchList(named: calendarName) ?? store.defaultCalendarForNewEvents
-        do {
-            try store.save(event, span: .thisEvent, commit: true)
-        } catch {
-            return "Error: save failed — \(error.localizedDescription)"
-        }
-        var line = "Event added: \(title) · \(SystemIntegrationDates.describe(start)) – \(SystemIntegrationDates.describe(resolvedEnd))"
-        if let calendar = event.calendar?.title, !calendar.isEmpty { line += " · calendar \(calendar)" }
-        return line
+        return await EventBridgeLogic.addEvent(backing, title: title, start: start, end: end,
+                                               durationMinutes: durationMinutes, location: location,
+                                               notes: notes, calendarName: calendarName)
     }
 
-    /// 提醒完成："带伞那条标完成"。匹配 open 且标题包含（大小写不敏感）——
-    /// 多条命中不猜、列出来让模型问用户。
-    static func completeReminder(title: String) async -> String {
-        if let problem = await ensuringAccess(.reminder) { return problem }
-        let wanted = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !wanted.isEmpty else { return "Error: missing title" }
-        let open = await fetchOpenReminders()
-        let matches = open.filter { ($0.title ?? "").lowercased().contains(wanted) }
-        if matches.isEmpty { return "No open reminder matches '\(title)'." }
-        if matches.count > 1 {
-            let lines = matches.prefix(8).map { "· \($0.title ?? "(untitled)")" }
-            return "Error: \(matches.count) open reminders match '\(title)' — be more specific:\n" + lines.joined(separator: "\n")
-        }
-        let reminder = matches[0]
-        reminder.isCompleted = true
-        do {
-            try store.save(reminder, commit: true)
-        } catch {
-            return "Error: save failed — \(error.localizedDescription)"
-        }
-        var line = "Reminder completed: \(reminder.title ?? title)"
-        if let due = reminder.dueDateComponents?.date { line += "（原 due \(SystemIntegrationDates.describe(due))）" }
-        return line
-    }
-
-    // MARK: - 双向（v0.7.20：改与删）
-
-    /// 命中唯一才动手：0 命中/多命中的处理与 completeReminder 同款纪律
-    ///（多命中列候选让模型问用户，绝不猜）。
-    private enum EventMatch {
-        case unique(EKEvent)
-        case problem(String)
-    }
-
-    private static func uniqueEvent(title: String, from: Date, to: Date) -> EventMatch {
-        let wanted = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !wanted.isEmpty else { return .problem("Error: missing title") }
-        let predicate = store.predicateForEvents(withStart: from, end: to, calendars: nil)
-        let matches = store.events(matching: predicate)
-            .filter { ($0.title ?? "").lowercased().contains(wanted) }
-            .sorted { $0.startDate < $1.startDate }
-        if matches.isEmpty { return .problem("No calendar event matches '\(title)' in that window.") }
-        if matches.count > 1 {
-            let formatter = DateFormatter()
-            formatter.locale = Locale(identifier: "en_US_POSIX")
-            formatter.dateFormat = "MM-dd HH:mm"
-            let lines = matches.prefix(8).map { event in
-                "· \(formatter.string(from: event.startDate)) \(event.title ?? "(untitled)")"
-            }
-            return .problem("Error: \(matches.count) events match '\(title)' — be more specific (pass `date`):\n" + lines.joined(separator: "\n"))
-        }
-        return .unique(matches[0])
-    }
-
-    /// 改一个日历事件（标题/时间/时长/地点/备注/日历）。命中唯一才动手。
+    /// 改一个日程。命中唯一才动手。
     static func updateEvent(title: String, from: Date, to: Date,
                             newTitle: String?, start: Date?, end: Date?, durationMinutes: Int?,
                             location: String?, notes: String?, calendarName: String?) async -> String {
         if let problem = await ensuringAccess(.event) { return problem }
-        switch uniqueEvent(title: title, from: from, to: to) {
-        case .problem(let message):
-            return message
-        case .unique(let event):
-            var changes: [String] = []
-            if let newTitle, !newTitle.isEmpty, newTitle != event.title {
-                changes.append("title '\(event.title ?? "")' → '\(newTitle)'")
-                event.title = newTitle
-            }
-            if let start {
-                changes.append("start → \(SystemIntegrationDates.describe(start))")
-                let wasDuration = event.endDate.timeIntervalSince(event.startDate)
-                event.startDate = start
-                if let end {
-                    event.endDate = end
-                } else if let durationMinutes {
-                    event.endDate = start.addingTimeInterval(TimeInterval(durationMinutes * 60))
-                } else {
-                    event.endDate = start.addingTimeInterval(wasDuration > 0 ? wasDuration : 3600)
-                }
-            } else if let end {
-                changes.append("end → \(SystemIntegrationDates.describe(end))")
-                event.endDate = end
-            } else if let durationMinutes {
-                changes.append("duration → \(durationMinutes)min")
-                event.endDate = event.startDate.addingTimeInterval(TimeInterval(durationMinutes * 60))
-            }
-            if let location, location != (event.location ?? "") {
-                changes.append("location → '\(location)'")
-                event.location = location.isEmpty ? nil : location
-            }
-            if let notes, notes != (event.notes ?? "") {
-                changes.append("notes updated")
-                event.notes = notes.isEmpty ? nil : notes
-            }
-            if let calendarName, let target = store.calendars(for: .event)
-                .first(where: { $0.title.caseInsensitiveCompare(calendarName) == .orderedSame }),
-               target.calendarIdentifier != event.calendar?.calendarIdentifier {
-                changes.append("calendar → \(target.title)")
-                event.calendar = target
-            }
-            guard !changes.isEmpty else { return "No changes requested for '\(event.title ?? title)'." }
-            do {
-                try store.save(event, span: .thisEvent, commit: true)
-            } catch {
-                return "Error: save failed — \(error.localizedDescription)"
-            }
-            return "Event updated: \(event.title ?? title)（\(changes.joined(separator: "; "))）"
-        }
+        return await EventBridgeLogic.updateEvent(backing, title: title,
+                                                  events: await events(from: from, to: to),
+                                                  newTitle: newTitle, start: start, end: end,
+                                                  durationMinutes: durationMinutes, location: location,
+                                                  notes: notes, calendarName: calendarName)
     }
 
-    /// 删一个日历事件。**不可逆**——工具分级 dangerous（每次显式确认），
-    /// 且命中不唯一一律拒绝（删错对象比删不掉更糟）。
+    /// 删一个日程。**不可逆**——工具分级 dangerous（每次显式确认）。
     static func deleteEvent(title: String, from: Date, to: Date) async -> String {
         if let problem = await ensuringAccess(.event) { return problem }
-        switch uniqueEvent(title: title, from: from, to: to) {
-        case .problem(let message):
-            return message
-        case .unique(let event):
-            let summary = "\(event.title ?? title) @ \(SystemIntegrationDates.describe(event.startDate))"
-            do {
-                try store.remove(event, span: .thisEvent, commit: true)
-            } catch {
-                return "Error: delete failed — \(error.localizedDescription)"
-            }
-            return "Event deleted: \(summary)"
-        }
+        return await EventBridgeLogic.deleteEvent(backing, title: title,
+                                                  events: await events(from: from, to: to))
     }
 
-    /// 改一条未完成提醒（标题/到期/备注/列表）。命中唯一才动手。
-    static func updateReminder(title: String, newTitle: String?, due: Date?,
-                               notes: String?, listName: String?) async -> String {
-        if let problem = await ensuringAccess(.reminder) { return problem }
-        let wanted = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !wanted.isEmpty else { return "Error: missing title" }
-        let open = await fetchOpenReminders()
-        let matches = open.filter { ($0.title ?? "").lowercased().contains(wanted) }
-        if matches.isEmpty { return "No open reminder matches '\(title)'." }
-        if matches.count > 1 {
-            let lines = matches.prefix(8).map { "· \($0.title ?? "(untitled)")" }
-            return "Error: \(matches.count) open reminders match '\(title)' — be more specific:\n" + lines.joined(separator: "\n")
-        }
-        let reminder = matches[0]
-        var changes: [String] = []
-        if let newTitle, !newTitle.isEmpty, newTitle != reminder.title {
-            changes.append("title '\(reminder.title ?? "")' → '\(newTitle)'")
-            reminder.title = newTitle
-        }
-        if let due {
-            changes.append("due → \(SystemIntegrationDates.describe(due))")
-            reminder.dueDateComponents = Calendar.current.dateComponents(
-                [.year, .month, .day, .hour, .minute], from: due)
-        }
-        if let notes, notes != (reminder.notes ?? "") {
-            changes.append("notes updated")
-            reminder.notes = notes.isEmpty ? nil : notes
-        }
-        if let listName, let target = matchList(named: listName),
-           target.calendarIdentifier != reminder.calendar?.calendarIdentifier {
-            changes.append("list → \(target.title)")
-            reminder.calendar = target
-        }
-        guard !changes.isEmpty else { return "No changes requested for '\(reminder.title ?? title)'." }
-        do {
-            try store.save(reminder, commit: true)
-        } catch {
-            return "Error: save failed — \(error.localizedDescription)"
-        }
-        return "Reminder updated: \(reminder.title ?? title)（\(changes.joined(separator: "; "))）"
-    }
-
-    /// 某时间窗内的日历事件（默认由调用方给窗；升序、cap）。
+    /// 某时间窗内的日程（默认由调用方给窗；升序、cap）。
     static func listEvents(from: Date, to: Date, limit: Int) async -> String {
         if let problem = await ensuringAccess(.event) { return problem }
-        guard to > from else { return "Error: 'to' must be after 'from'" }
-        let predicate = store.predicateForEvents(withStart: from, end: to, calendars: nil)
-        let events = store.events(matching: predicate)
-            .sorted { $0.startDate < $1.startDate }
-        guard !events.isEmpty else {
-            return "No calendar events between \(SystemIntegrationDates.describe(from)) and \(SystemIntegrationDates.describe(to))."
-        }
-        let cap = min(max(1, limit), 50)
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "MM-dd HH:mm"
-        let lines = events.prefix(cap).map { event -> String in
-            var line = "· \(formatter.string(from: event.startDate))–\(formatter.string(from: event.endDate)) \(event.title ?? "(untitled)")"
-            if let calendar = event.calendar?.title, !calendar.isEmpty { line += " [\(calendar)]" }
-            if let location = event.location, !location.isEmpty { line += " @\(location)" }
-            return line
-        }
-        return "Calendar events (\(events.count), showing \(min(cap, events.count))) \(SystemIntegrationDates.describe(from)) → \(SystemIntegrationDates.describe(to)):\n" + lines.joined(separator: "\n")
+        return EventBridgeLogic.listEvents(from: from, to: to, limit: limit,
+                                           events: await events(from: from, to: to))
     }
 
-    private static func fetchOpenReminders() async -> [EKReminder] {
-        let reminderStore = store
-        let all: [EKReminder] = await withCheckedContinuation { continuation in
-            let predicate = reminderStore.predicateForReminders(in: nil)
-            reminderStore.fetchReminders(matching: predicate) { reminders in
-                let compacted = (reminders ?? []).compactMap { $0 }
-                Task { @MainActor in continuation.resume(returning: compacted) }
-            }
-        }
-        return all.filter { !$0.isCompleted }
+    private static func openReminders() async -> [ReminderView] {
+        await backing.openReminders()
+    }
+
+    private static func events(from: Date, to: Date) async -> [EventView] {
+        await backing.events(from: from, to: to)
     }
 
     // MARK: - 结构化快照（v0.9.8 件 ②-1，Mac Context）
 
-    /// 日历快照：**已授权**才返回；未授权/未决定返回 nil（后台刷新绝不弹授权）。
+    /// 日历快照：**已授权**才返回；未授权 / 未决定返回 nil（后台刷新绝不弹授权）。
     static func snapshotEvents(from: Date, to: Date, limit: Int = 40)
-        -> [MacContextCore.Event]? {
+        async -> [MacContextCore.Event]? {
         guard access(.event) == .granted, to > from else { return nil }
-        let predicate = store.predicateForEvents(withStart: from, end: to, calendars: nil)
-        return store.events(matching: predicate)
-            .sorted { $0.startDate < $1.startDate }
+        return await events(from: from, to: to)
+            .sorted { $0.start < $1.start }
             .prefix(max(1, limit))
             .map { event in
                 MacContextCore.Event(
                     title: event.title ?? "(untitled)",
-                    start: event.startDate,
-                    end: event.endDate,
+                    start: event.start,
+                    end: event.end,
                     location: event.location?.isEmpty == false ? event.location : nil,
-                    calendar: event.calendar?.title)
+                    calendar: event.calendarTitle)
             }
     }
 
     /// 未完成提醒快照：**已授权**才返回；未授权返回 nil（不弹授权）。
     static func snapshotOpenReminders(limit: Int = 40) async -> [MacContextCore.Reminder]? {
         guard access(.reminder) == .granted else { return nil }
-        let open = await fetchOpenReminders()
-            .sorted { ($0.dueDateComponents?.date ?? .distantFuture)
-                < ($1.dueDateComponents?.date ?? .distantFuture) }
-        return open.prefix(max(1, limit)).map { reminder in
-            MacContextCore.Reminder(
-                title: reminder.title ?? "(untitled)",
-                due: reminder.dueDateComponents?.date,
-                list: reminder.calendar?.title)
-        }
+        let open = await openReminders()
+        return open
+            .sorted { ($0.due ?? .distantFuture) < ($1.due ?? .distantFuture) }
+            .prefix(max(1, limit))
+            .map { reminder in
+                MacContextCore.Reminder(
+                    title: reminder.title ?? "(untitled)",
+                    due: reminder.due,
+                    list: reminder.listTitle)
+            }
+    }
+}
+
+// MARK: - 真机后端：只包 EKEventStore 的存取
+
+/// EventKit 的类型只在主线程上可用（SDK 里标了 MainActor），所以整个后端在主 actor 上；
+/// `EventBacking` 的要求都是 async，这里同步实现即可，调用方会切过来。
+@MainActor
+final class EventKitBacking: EventBacking {
+    let store: EKEventStore
+
+    init(store: EKEventStore) {
+        self.store = store
     }
 
-    // MARK: - 列表匹配
+    func reminderList(named name: String?) -> EventList? {
+        list(named: name, scope: .any) ?? defaultList(for: .reminder)
+    }
 
-    /// 按名称匹配提醒列表（title 大小写不敏感）；nil = 用默认列表。
-    private static func matchList(named name: String?) -> EKCalendar? {
+    func eventCalendar(named name: String?) -> EventList? {
+        list(named: name, scope: .any) ?? defaultList(for: .event)
+    }
+
+    private func defaultList(for kind: EKEntityType) -> EventList? {
+        let calendar: EKCalendar? = kind == .reminder
+            ? store.defaultCalendarForNewReminders()
+            : store.defaultCalendarForNewEvents
+        return calendar.map { EventList(id: $0.calendarIdentifier, title: $0.title) }
+    }
+
+    /// 按名称匹配提醒列表（title 大小写不敏感）。
+    func list(named name: String?, scope: EventListScope) -> EventList? {
         guard let name, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         let wanted = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let calendars = store.calendars(for: .reminder) + store.calendars(for: .event)
+        let calendars = scope == .eventsOnly
+            ? store.calendars(for: .event)
+            : store.calendars(for: .reminder) + store.calendars(for: .event)
         return calendars.first { $0.title.lowercased() == wanted }
+            .map { EventList(id: $0.calendarIdentifier, title: $0.title) }
+    }
+
+    // 这一条自己也是 async：协议要求是非隔离的，见证会被当成非隔离——所以显式标回主 actor。
+    @MainActor
+    func openReminders() async -> [ReminderView] {
+        // 读取是回调式的；闭包本身不隔离，store 先取出来。
+        let eventStore = store
+        let predicate = eventStore.predicateForReminders(in: nil)
+        let all: [EKReminder] = await withCheckedContinuation { continuation in
+            eventStore.fetchReminders(matching: predicate) { reminders in
+                let compacted = (reminders ?? []).compactMap { $0 }
+                Task { @MainActor in continuation.resume(returning: compacted) }
+            }
+        }
+        var views: [ReminderView] = []
+        for item in all where !item.isCompleted { views.append(Self.view(item)) }
+        return views
+    }
+
+    func events(from: Date, to: Date) -> [EventView] {
+        let predicate = store.predicateForEvents(withStart: from, end: to, calendars: nil)
+        var views: [EventView] = []
+        for item in store.events(matching: predicate) { views.append(Self.view(item)) }
+        return views
+    }
+
+    func insert(_ reminder: ReminderView, list: EventList?) throws -> ReminderView {
+        let item = EKReminder(eventStore: store)
+        Self.apply(reminder, to: item)
+        if let list, let target = store.calendar(withIdentifier: list.id) { item.calendar = target }
+        if let due = reminder.due { item.addAlarm(EKAlarm(absoluteDate: due)) }
+        try store.save(item, commit: true)
+        return Self.view(item)
+    }
+
+    func insert(_ event: EventView, calendar: EventList?) throws -> EventView {
+        let item = EKEvent(eventStore: store)
+        Self.apply(event, to: item)
+        if let calendar, let target = store.calendar(withIdentifier: calendar.id) { item.calendar = target }
+        try store.save(item, span: .thisEvent, commit: true)
+        return Self.view(item)
+    }
+
+    /// 按标识重新取一遍再改（不沿用先前读出来的对象，省得它是旧的）。
+    func update(_ reminder: ReminderView) throws {
+        guard let item = store.calendarItem(withIdentifier: reminder.id) as? EKReminder else {
+            throw EventBackingFailure(message: "reminder \(reminder.id) is gone")
+        }
+        Self.apply(reminder, to: item)
+        if let id = reminder.listID, let target = store.calendar(withIdentifier: id) {
+            item.calendar = target
+        }
+        try store.save(item, commit: true)
+    }
+
+    func update(_ event: EventView) throws {
+        guard let item = store.event(withIdentifier: event.id) else {
+            throw EventBackingFailure(message: "event \(event.id) is gone")
+        }
+        Self.apply(event, to: item)
+        if let id = event.calendarID, let target = store.calendar(withIdentifier: id) {
+            item.calendar = target
+        }
+        try store.save(item, span: .thisEvent, commit: true)
+    }
+
+    func remove(eventID: String) throws {
+        guard let item = store.event(withIdentifier: eventID) else {
+            throw EventBackingFailure(message: "event \(eventID) is gone")
+        }
+        try store.remove(item, span: .thisEvent, commit: true)
+    }
+
+    // EK 对象 ↔ 快照
+
+    private static func view(_ item: EKReminder) -> ReminderView {
+        ReminderView(id: item.calendarItemIdentifier, title: item.title, notes: item.notes,
+                     due: item.dueDateComponents?.date, isCompleted: item.isCompleted,
+                     listTitle: item.calendar?.title, listID: item.calendar?.calendarIdentifier)
+    }
+
+    private static func view(_ item: EKEvent) -> EventView {
+        EventView(id: item.eventIdentifier, title: item.title, start: item.startDate,
+                  end: item.endDate, location: item.location, notes: item.notes,
+                  calendarTitle: item.calendar?.title, calendarID: item.calendar?.calendarIdentifier)
+    }
+
+    /// 到期时间只存到分钟（与提醒事项 App 一致）。
+    private static func apply(_ view: ReminderView, to item: EKReminder) {
+        item.title = view.title
+        item.notes = view.notes
+        item.dueDateComponents = view.due.map {
+            Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: $0)
+        }
+        item.isCompleted = view.isCompleted
+    }
+
+    private static func apply(_ view: EventView, to item: EKEvent) {
+        item.title = view.title
+        item.startDate = view.start
+        item.endDate = view.end
+        item.location = view.location
+        item.notes = view.notes
     }
 }

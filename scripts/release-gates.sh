@@ -26,7 +26,7 @@
 #   • 结束时退出实例、清隔离偏好域；日志在 $TMPDIR/desire-release-gates-<版本>/。
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="${DESIRE_GATES_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 cd "$ROOT"
 
 V="${1:-}"; shift || true
@@ -64,6 +64,37 @@ cleanup() {
   rmdir "$LOCK" 2>/dev/null || true
 }
 trap cleanup EXIT
+# 2026-12-13 两次实踩：闸门链在 190 收尾瞬间被组级 SIGTERM 放倒（bash EXIT trap
+# 跑了=TERM 家族；最小复现证明套件本身清白）。来源不明，防御优先：TERM/HUP 只记
+# 不退——回执每阶段增量落盘（见 update_state），真要终止用 INT/KILL。
+trap 'note "TERM received & ignored at $(date +%H:%M:%S)"' TERM
+trap 'note "HUP received & ignored at $(date +%H:%M:%S)"' HUP
+
+# 增量回执：每格闸门完成即写入（部分格=skipped）。中途任何死法，下一条
+# --resume 都能继承已绿格，只重跑其余——不再整链从头来。
+update_state() { # update_state <gate> <status> <detail>
+  python3 - "$V" "$COMMIT_SHA" "$RECEIPT" "$1" "$2" "$3" <<'PY'
+import json, sys, time, os
+v, commit, path, gate, status, detail = sys.argv[1:7]
+receipt = {"version": v, "commit": commit, "gates": {}}
+if os.path.exists(path):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            receipt = json.load(fh)
+    except Exception:
+        pass
+receipt.setdefault("gates", {})
+receipt["gates"][gate] = {"status": status, "detail": detail}
+receipt["generatedAt"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+receipt.setdefault("logDir", os.environ.get("DESIRE_GATES_LOGDIR", ""))
+receipt.setdefault("signing", "Debug: CODE_SIGNING_ALLOWED=NO + adhoc (calendars, apple-events, disable-library-validation); Release: unsigned link")
+tmp = path + ".tmp"
+with open(tmp, "w", encoding="utf-8") as fh:
+    json.dump(receipt, fh, ensure_ascii=False, indent=2, sort_keys=True)
+    fh.write("\n")
+os.replace(tmp, path)
+PY
+}
 
 # 工作区必须干净——--resume 模式只豁免回执文件本身（失败回执不提交，天生是脏的）。
 [ -z "$(git status --porcelain | grep -v "tests/.release-gates-$V.json")" ] \
@@ -261,6 +292,7 @@ if selected harness && ! inh harness; then
   if bash tests/run.sh > "$LOGDIR/harness.log" 2>&1; then
     D_HARNESS=$(grep -oE "纯逻辑单测：[0-9]+ 项，失败 0 项" "$LOGDIR/harness.log" | tail -1)
     GATE_HARNESS="passed"
+    update_state harness passed "$D_HARNESS"
     echo "  ✓ ${D_HARNESS:-harness 全过}"
   else
     GATE_HARNESS=$(fail_or_not_run harness "harness 失败" "$LOGDIR/harness.log")
@@ -278,6 +310,7 @@ if selected 190 && ! inh 190; then
   if bash tests/run-190.sh > "$LOGDIR/190.log" 2>&1; then
     D_190=$(grep -oE "1[0-9]{2}/1[0-9]{2}|[0-9]+/[0-9]+ 通过" "$LOGDIR/190.log" | tail -1)
     GATE_190="passed"
+    update_state 190 passed "$D_190"
     echo "  ✓ 190 全量 ${D_190:-通过}"
   else
     GATE_190=$(fail_or_not_run 190 "190 全量失败/环境失败（看日志区分）" "$LOGDIR/190.log")
@@ -299,6 +332,7 @@ if selected agentEval && ! inh agentEval; then
     if python3 tests/agent-eval.py --cleanup > "$LOGDIR/agent-eval.log" 2>&1; then
       D_EVAL=$(grep -oE "评估结果：[0-9]+/[0-9]+ 通过" "$LOGDIR/agent-eval.log" | tail -1)
       GATE_EVAL="passed"
+      update_state agentEval passed "$D_EVAL"
       echo "  ✓ agent-eval ${D_EVAL:-通过}"
     else
       GATE_EVAL=$(fail_or_not_run agentEval "agent-eval 有失败（看 ✗ 行）" "$LOGDIR/agent-eval.log")
@@ -325,6 +359,7 @@ if selected releaseBuild && ! inh releaseBuild; then
     else
       D_RELBUILD="增量 Release 构建零警告"
       GATE_RELBUILD="passed"
+      update_state releaseBuild passed "$D_RELBUILD"
       echo "  ✓ Release 构建零警告（增量）"
     fi
   else
@@ -347,6 +382,7 @@ if selected smoke && ! inh smoke; then
     if python3 tests/release-smoke.py > "$LOGDIR/smoke.log" 2>&1; then
       D_SMOKE=$(grep -oE "发版冒烟：[0-9]+/[0-9]+ 通过" "$LOGDIR/smoke.log" | tail -1)
       GATE_SMOKE="passed"
+      update_state smoke passed "$D_SMOKE"
       echo "  ✓ 冒烟 ${D_SMOKE:-通过}"
     else
       GATE_SMOKE=$(fail_or_not_run smoke "冒烟有失败" "$LOGDIR/smoke.log")
@@ -368,6 +404,7 @@ if selected perf && ! inh perf; then
   if python3 tests/perf-probe.py --config release > "$LOGDIR/perf.log" 2>&1; then
     D_PERF=$(grep -oE "[0-9]+/[0-9]+" "$LOGDIR/perf.log" | tail -1)
     GATE_PERF="passed"
+    update_state perf passed "$D_PERF"
     echo "  ✓ perf ${D_PERF:-通过}"
   else
     GATE_PERF=$(fail_or_not_run perf "perf 未通过或前台不可用（锁屏时是环境问题）" "$LOGDIR/perf.log")

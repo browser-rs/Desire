@@ -10,14 +10,14 @@ nonisolated enum MarkdownEditCore {
     }
 
     /// 查找：默认大小写不敏感；wholeWord 只匹配整词（拉丁词边界）。
-    /// 用 NSString 索引扫描（UTF-16 单位）——跨大小写折叠的字符数差异不再
-    /// 影响下标推进；行号按 \n 计。
+    /// 在**原文**上用 NSString 的 `.caseInsensitive` 扫（UTF-16 单位），行号按 \n 计。
+    /// 别改成"先 lowercased() 再扫"：`İ` 这类字符小写后会多一个码元，偏移落回
+    /// 原文就错位，`replacingAll` 会越界抛 NSRangeException（v0.9.21 ⑦-1c 实测）。
     static func matches(text: String, query: String,
                         caseSensitive: Bool = false, wholeWord: Bool = false) -> [Match] {
         guard !query.isEmpty else { return [] }
-        let ns = text as NSString
-        let haystack = caseSensitive ? ns : (text.lowercased() as NSString)
-        let needle = caseSensitive ? (query as NSString) : (query.lowercased() as NSString)
+        let haystack = text as NSString
+        let needle = query as NSString
         var out: [Match] = []
         var searchRange = NSRange(location: 0, length: haystack.length)
         while searchRange.location <= haystack.length {

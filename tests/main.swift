@@ -25128,6 +25128,21 @@ func testMarkdownEditCore() {
     check("MD 编辑：字数（CJK 按字 + 拉丁按词）", stats.words == 5, String(stats.words))
     check("MD 编辑：字符数（非空白）", stats.characters == 18, String(stats.characters))
     check("MD 编辑：行数", stats.lines == 2)
+    // v0.9.21 ⑦-1c 回归：`İ` 小写后多一个码元。在 lowercased 副本上扫，偏移落回
+    // 原文会错位甚至越界（replacingAll 抛 NSRangeException，桥 /markdown/replace 可触发）。
+    let dotted = "İstanbul has TODO and TODO"
+    let dottedMatches = MarkdownEditCore.matches(text: dotted, query: "todo")
+    check("MD 编辑：折叠变长后偏移仍对准原文",
+          dottedMatches.map {
+              (dotted as NSString).substring(
+                  with: NSRange(location: $0.offset, length: $0.length))
+          } == ["TODO", "TODO"],
+          "\(dottedMatches)")
+    let (dottedReplaced, dottedCount) = MarkdownEditCore.replacingAll(
+        text: dotted, query: "todo", replacement: "DONE")
+    check("MD 编辑：折叠变长后替换不越界",
+          dottedCount == 2 && dottedReplaced == "İstanbul has DONE and DONE",
+          "\(dottedCount) · \(dottedReplaced)")
 }
 testMarkdownEditCore()
 

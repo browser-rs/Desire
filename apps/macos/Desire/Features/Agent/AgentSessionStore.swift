@@ -2131,6 +2131,10 @@ class AgentSessionStore: ObservableObject {
         // starts fresh (a prior tool chain shouldn't pin the new one to cloud).
         preference.routingLockedToCloud = false
         lastProviderUsed = nil
+        // 跨回合污点随会话归零（v0.9.15 ③-2 的既定语义"新会话/显式清除才归零"
+        // ——此前 clearTaint() 从未被调用，"新对话"一直继承旧会话的页面污点，
+        // 危险级工具在新会话里也会多弹一次审批，2026-12-13 E21 实踩）。
+        clearTaint()
     }
 
     /// 删除路径的收尾（历史列表单删/多选删、桥 /conversations/delete、手机远程

@@ -25045,6 +25045,33 @@ func testPPTXSlideStructure() {
 }
 testPPTXSlideStructure()
 
+func testPDFSecurityCore() {
+    let page = CGRect(x: 0, y: 0, width: 612, height: 792)
+    let rects = try? PDFSecurityCore.redactRects(
+        [[100, 300, 200, 40], [150, 290, 180, 30]], pageRect: page).get()
+    eq("涂黑：相交区域合并", rects?.count, 1)
+    check("涂黑：并集覆盖两块", rects?.first?.width == 230)
+    check("涂黑：无区域拒绝",
+          PDFSecurityCore.redactRects([], pageRect: page) == .failure(.noRects))
+    check("涂黑：零尺寸拒绝",
+          PDFSecurityCore.redactRects([[100, 300, 0, 40]], pageRect: page)
+          == .failure(.emptyRegion))
+    check("涂黑：越界拒绝",
+          PDFSecurityCore.redactRects([[500, 700, 200, 40]], pageRect: page)
+          == .failure(.rectOutOfBounds))
+    let positions = PDFSecurityCore.watermarkPositions(
+        pageRect: page, textWidth: 120, textHeight: 20, step: 200)
+    check("水印：平铺覆盖页面", positions.count >= 6 && positions.count <= 40,
+          String(positions.count))
+    check("水印：零步长无位置",
+          PDFSecurityCore.watermarkPositions(pageRect: page, textWidth: 100,
+                                             textHeight: 20, step: 0).isEmpty)
+    let output = PDFSecurityCore.suggestedOutput(
+        URL(fileURLWithPath: "/tmp/contract.pdf"), suffix: "安全副本")
+    check("输出名：不覆盖源", output.lastPathComponent == "contract-安全副本.pdf")
+}
+testPDFSecurityCore()
+
 func testSiteSettingsLegacyDecode() {
     // v0.9.19 F4：旧存档缺 autoBilingual/muted —— 合成解码会整份失败，
     // 手写解码对每个键兜默认。

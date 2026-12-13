@@ -1,0 +1,148 @@
+import AppKit
+import Foundation
+import PDFKit
+
+/// PDF 安全收尾（v0.9.20 ⑦-2，写层）：真涂黑（被涂页整页栅格化+黑块）、
+/// 文字水印（逐页栅格化+平铺文字）、打开密码（PDFKit 写选项）。
+/// 三者**输出必须是新文件**，拒绝覆盖源；涂黑/水印复用 flatten 的栅格化路径
+///（含 v0.9.20 H5 的旋转修正）；已加密/锁定/带签名域的拒绝复用
+/// `formFlattenRefusal` 的判断。
+@MainActor
+extension PDFWorkbenchModel {
+
+    /// 涂黑/水印/加密共用的前置拒绝与输出校验。返回错误文案（nil = 可以继续）。
+    private func securityRefusal(output: URL) -> String? {
+        if PDFWorkbenchRegistry.shared.fileURL?.standardizedFileURL
+            == output.standardizedFileURL {
+            return String(localized: "Output must differ from the source")
+        }
+        if FileManager.default.fileExists(atPath: output.path) {
+            return String(localized: "Output already exists")
+        }
+        if let refusal = formFlattenRefusal {
+            return refusal.message
+        }
+        return nil
+    }
+
+    /// 逐页栅格化重建文档：`transform` 在每页的位图画布上作画
+    ///（pageRect 为该页的显示方向尺寸，坐标原点左上、y 向下）。
+    private func rebuildRasterized(
+        to url: URL,
+        transform: (Int, CGContext, CGRect, CGFloat) -> Void) -> Int? {
+        guard document.pageCount > 0 else { return nil }
+        let out = PDFDocument()
+        for index in 0..<document.pageCount {
+            guard let page = document.page(at: index) else { continue }
+            let box = page.bounds(for: .mediaBox)
+            let rotated = [90, 270].contains(((page.rotation % 360) + 360) % 360)
+            let scale: CGFloat = 2
+            let width = max(1, box.width * scale)
+            let height = max(1, box.height * scale)
+            let pixelSize = rotated
+                ? CGSize(width: height, height: width)
+                : CGSize(width: width, height: height)
+            let image = page.thumbnail(of: pixelSize, for: .mediaBox)
+            guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+                continue
+            }
+            let canvas = CGContext(data: nil, width: Int(pixelSize.width),
+                                   height: Int(pixelSize.height), bitsPerComponent: 8,
+                                   bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            guard let canvas else { continue }
+            canvas.draw(cg, in: CGRect(origin: .zero, size: pixelSize))
+            canvas.scaleBy(x: scale, y: scale)
+            // 位图 y 轴向下：转成页面坐标（y 向上）供调用方画。
+            let pageRect = CGRect(x: 0, y: 0,
+                                  width: pixelSize.width / scale,
+                                  height: pixelSize.height / scale)
+            canvas.saveGState()
+            canvas.translateBy(x: 0, y: pageRect.height)
+            canvas.scaleBy(x: 1, y: -1)
+            transform(index, canvas, pageRect, scale)
+            canvas.restoreGState()
+            let painted = canvas.makeImage().flatMap { NSImage(cgImage: $0, size: pixelSize) }
+            guard let painted, let flat = PDFPage(image: painted) else { continue }
+            flat.setBounds(CGRect(origin: .zero, size: pixelSize), for: .mediaBox)
+            out.insert(flat, at: out.pageCount)
+        }
+        guard out.pageCount > 0, out.write(to: url) else { return nil }
+        return out.pageCount
+    }
+
+    /// 真涂黑：被涂页整页栅格化 + 黑块。区域内文字真的没了（该页不可搜索）。
+    func redactRegions(pageIndex: Int, rects: [[Double]], to url: URL) -> Int? {
+        if securityRefusal(output: url) != nil {
+            return nil
+        }
+        guard let page = document.page(at: pageIndex) else {
+            return nil
+        }
+        let pageRect = page.bounds(for: .mediaBox)
+        let validated: [CGRect]
+        switch PDFSecurityCore.redactRects(rects, pageRect: pageRect) {
+        case .success(let rects): validated = rects
+        case .failure: return nil
+        }
+        let paintedCount = rebuildRasterized(to: url) { index, canvas, pageCanvasRect, scale in
+            guard index == pageIndex else { return }
+            canvas.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
+            for rect in validated {
+                // 页面坐标（y 向上）→ 位图坐标（y 向下）。
+                let flipped = CGRect(x: rect.minX,
+                                     y: pageCanvasRect.height - rect.maxY,
+                                     width: rect.width, height: rect.height)
+                canvas.fill(flipped)
+            }
+            _ = scale
+        }
+        guard let paintedCount else { return nil }
+        return paintedCount
+    }
+
+    /// 文字水印：逐页平铺（内容/透明度/角度/字号可调），输出新文件。
+    func watermark(text: String, opacity: Double, angle: Double, fontSize: CGFloat,
+                   pages: [Int]?, to url: URL) -> Int? {
+        if securityRefusal(output: url) != nil {
+            return nil
+        }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let targets = Set(pages ?? Array(0..<document.pageCount))
+        let color = CGColor(red: 0.6, green: 0.6, blue: 0.6, alpha: min(1, max(0.05, opacity)))
+        let font = NSFont.systemFont(ofSize: fontSize, weight: .medium)
+        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor(cgColor: color) ?? .gray]
+        let line = NSAttributedString(string: trimmed, attributes: attributes)
+        let lineSize = line.size()
+        let paintedCount = rebuildRasterized(to: url) { index, canvas, pageRect, _ in
+            guard targets.isEmpty || targets.contains(index) else { return }
+            for position in PDFSecurityCore.watermarkPositions(
+                pageRect: pageRect, textWidth: lineSize.width, textHeight: lineSize.height) {
+                canvas.saveGState()
+                canvas.translateBy(x: position.x + lineSize.width / 2,
+                                   y: position.y + lineSize.height / 2)
+                canvas.rotate(by: CGFloat(angle) * .pi / 180)
+                line.draw(at: CGPoint(x: -lineSize.width / 2, y: -lineSize.height / 2))
+                canvas.restoreGState()
+            }
+        }
+        guard let paintedCount else { return nil }
+        return paintedCount
+    }
+
+    /// 打开密码（PDFKit 标准加密）：输出新文件；密码只经请求体与输入框。
+    func encrypt(userPassword: String, to url: URL) -> Bool {
+        if securityRefusal(output: url) != nil {
+            return false
+        }
+        guard !userPassword.isEmpty,
+              document.write(to: url, withOptions: [
+                  PDFDocumentWriteOption.userPasswordOption: userPassword,
+                  PDFDocumentWriteOption.ownerPasswordOption: userPassword,
+              ]) else {
+            return false
+        }
+        return true
+    }
+}

@@ -621,6 +621,9 @@ final class AutomationServer {
         ep("GET", "/pdf/annotations", "List annotations of the PDF open in the workbench (page/type/contents/color/bounds)", example: "…/pdf/annotations")
         ep("POST", "/pdf/annotations", "Add ink or update an annotation color/contents in the open PDF (action=addInk|update)", params: ["action:string", "page?:int", "points?:[[x,y]]", "index?:int", "color?:hex", "contents?:string"], example: #"-d '{"action":"update","index":0,"contents":"check"}'"#)
         ep("POST", "/pdf/flatten", "Export a rasterized flattened copy of the open PDF (annotations baked; text no longer searchable; forms/signatures not flattened). output must differ; confirm:true required", params: ["output:string", "confirm:bool"], example: #"-d '{"output":"/tmp/a-flattened.pdf","confirm":true}'"#)
+        ep("POST", "/pdf/redact", "TRUE redaction: rasterize the given page(s) with black boxes (text in those regions is gone); output must be a new file; encrypted/locked/signed refused", params: ["page:int (1-based)", "rects:array of [x,y,w,h] in page points", "output:string"], example: #"-d '{"page":1,"rects":[[100,300,200,40]],"output":"out.pdf"}'"#)
+        ep("POST", "/pdf/watermark", "Text watermark tiled over pages (rasterized copy, output is a new file)", params: ["text:string", "output:string", "opacity?:double 0-1", "angle?:double", "fontSize?:double", "pages?:array (1-based, omit = all)"], example: #"-d '{"text":"CONFIDENTIAL","output":"out.pdf"}'"#)
+        ep("POST", "/pdf/encrypt", "Write an open-password copy (PDFKit encryption; never overwrites; password never logged)", params: ["password:string", "output:string", "confirm:true"], example: #"-d '{"password":"secret","output":"out.pdf","confirm":true}'"#)
         ep("POST", "/pdf/ocr-searchable", "OCR a scanned PDF into a new searchable copy (invisible text layer; encrypted/locked/signed refused; never overwrites)", params: ["path:string", "output:string"], example: #"-d '{"path":"/tmp/scan.pdf","output":"/tmp/scan-searchable.pdf"}'"#)
         ep("POST", "/pdf/form/bulk", "Bulk-fill AcroForm fields from values/json/csv (atomic by default; skipErrors opt-in; no flatten/signature)", params: ["values?:object", "json?:string", "csv?:string", "skipErrors?:bool", "save?:bool"], example: #"-d '{"values":{"name":"Ada","agree":"on"},"save":false}'"#)
         ep("POST", "/pdf/form/flatten", "Export a rasterized copy with form values baked in and widgets removed; encrypted/locked/signed PDFs refused", params: ["output:string", "confirm:bool"], example: #"-d '{"output":"/tmp/a-form-flattened.pdf","confirm":true}'"#)
@@ -4076,6 +4079,12 @@ case ("GET", "/state"):
                 return try Self.json(Self.pdfAnnotationEdit(body))
             case ("POST", "/pdf/flatten"):
                 return try Self.json(Self.pdfFlatten(body))
+            case ("POST", "/pdf/redact"):
+                return try Self.json(await Self.pdfRedact(body))
+            case ("POST", "/pdf/watermark"):
+                return try Self.json(Self.pdfWatermark(body))
+            case ("POST", "/pdf/encrypt"):
+                return try Self.json(Self.pdfEncrypt(body))
             case ("POST", "/pdf/ocr-searchable"):
                 return try Self.json(Self.pdfOCRSearchable(body))
             case ("POST", "/markdown/save"):
@@ -12564,6 +12573,62 @@ case ("GET", "/state"):
         } catch {
             return ["error": error.localizedDescription]
         }
+    }
+
+    // MARK: PDF 安全（v0.9.20 ⑦-2）
+
+    static func pdfRedact(_ body: [String: Any]) async throws -> [String: Any] {
+        guard let model = PDFWorkbenchRegistry.shared.model else {
+            return ["error": "no PDF workbench is open"]
+        }
+        guard let page = (body["page"] as? NSNumber)?.intValue, page >= 1,
+              let rects = body["rects"] as? [[Any]],
+              let output = Self.string(body, "output"), !output.isEmpty else {
+            return ["error": "page (1-based), rects [[x,y,w,h]…] and output required"]
+        }
+        let doubles: [[Double]] = rects.map { row in row.compactMap { ($0 as? NSNumber)?.doubleValue } }
+        let count = model.redactRegions(pageIndex: page - 1, rects: doubles,
+                                        to: URL(fileURLWithPath: output))
+        guard let count else { return ["ok": false, "error": "redaction failed or refused"] }
+        return ["ok": true, "pages": count]
+    }
+
+    static func pdfWatermark(_ body: [String: Any]) throws -> [String: Any] {
+        guard let model = PDFWorkbenchRegistry.shared.model else {
+            return ["error": "no PDF workbench is open"]
+        }
+        guard let text = Self.string(body, "text"), !text.isEmpty,
+              let output = Self.string(body, "output"), !output.isEmpty else {
+            return ["error": "text and output required"]
+        }
+        let opacity = (body["opacity"] as? NSNumber)?.doubleValue ?? 0.25
+        let angle = (body["angle"] as? NSNumber)?.doubleValue ?? 30
+        let fontSize = CGFloat((body["fontSize"] as? NSNumber)?.doubleValue ?? 28)
+        let pages = (body["pages"] as? [Any])?.compactMap { ($0 as? NSNumber)?.intValue }
+        let count = model.watermark(text: text, opacity: opacity, angle: angle,
+                                    fontSize: fontSize, pages: pages?.map { $0 - 1 },
+                                    to: URL(fileURLWithPath: output))
+        guard let count else { return ["ok": false, "error": "watermark failed or refused"] }
+        return ["ok": true, "pages": count]
+    }
+
+    static func pdfEncrypt(_ body: [String: Any]) throws -> [String: Any] {
+        guard let model = PDFWorkbenchRegistry.shared.model else {
+            return ["error": "no PDF workbench is open"]
+        }
+        guard body["confirm"] as? Bool == true else {
+            return ["error": "confirm required (encryption is hard to undo)"]
+        }
+        guard let password = Self.string(body, "password"), password.count >= 4 else {
+            return ["error": "password required (at least 4 characters)"]
+        }
+        guard let output = Self.string(body, "output"), !output.isEmpty else {
+            return ["error": "output required"]
+        }
+        guard model.encrypt(userPassword: password, to: URL(fileURLWithPath: output)) else {
+            return ["ok": false, "error": "encryption failed or refused"]
+        }
+        return ["ok": true]
     }
 
     /// 计划模式与待批计划（v0.9.20 ②-1；不返回提示词/页面正文）。

@@ -144432,28 +144432,6 @@
         }
       }
     },
-    "Rasterize annotations into a new PDF": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rasterize annotations into a new PDF"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "把注释栅格化到新 PDF"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "把註解點陣化到新 PDF"
-          }
-        }
-      }
-    },
     "Could not export a flattened copy": {
       "localizations": {
         "en": {
@@ -149568,6 +149546,54 @@
         }
       }
     },
+    "Add Watermark…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加水印…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加入浮水印…"
+          }
+        }
+      }
+    },
+    "Add a text watermark to a copy": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给副本添加文字水印"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "為副本加入文字浮水印"
+          }
+        }
+      }
+    },
+    "Could not add the watermark": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法添加水印"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法加入浮水印"
+          }
+        }
+      }
+    },
     "Could not change the slides: %@": {
       "localizations": {
         "zh-Hans": {
@@ -149580,6 +149606,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "無法修改投影片：%@"
+          }
+        }
+      }
+    },
+    "Could not export a redacted copy": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法导出涂黑副本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法匯出塗黑副本"
+          }
+        }
+      }
+    },
+    "Could not set the password": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法设置密码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法設定密碼"
           }
         }
       }
@@ -149632,6 +149690,22 @@
         }
       }
     },
+    "Draw rectangles over what to black out, then export again": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先用矩形工具框出要涂黑的内容，再导出"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先用矩形工具框出要塗黑的內容，再匯出"
+          }
+        }
+      }
+    },
     "Duplicate Slide": {
       "localizations": {
         "zh-Hans": {
@@ -149644,6 +149718,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "複製投影片"
+          }
+        }
+      }
+    },
+    "Every page is redrawn as an image with the watermark tiled across it.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每一页都会重绘成图片，水印平铺其上。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每一頁都會重新繪製成圖片，浮水印平鋪其上。"
+          }
+        }
+      }
+    },
+    "Every rectangle drawn with the rectangle tool is blacked out. Those pages become images — their text can no longer be selected or searched.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用矩形工具画出的每个矩形都会被涂黑。这些页会变成图片——其中的文字不再能选中或搜索。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用矩形工具畫出的每個矩形都會被塗黑。這些頁會變成圖片——其中的文字不再能選取或搜尋。"
+          }
+        }
+      }
+    },
+    "Export Redacted Copy…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出涂黑副本…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯出塗黑副本…"
+          }
+        }
+      }
+    },
+    "Export a redacted copy?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出涂黑副本？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯出塗黑副本？"
+          }
+        }
+      }
+    },
+    "Font size": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字号"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字型大小"
           }
         }
       }
@@ -149680,6 +149834,102 @@
         }
       }
     },
+    "Locked copy → %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加密副本 → %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加密副本 → %@"
+          }
+        }
+      }
+    },
+    "Passwords do not match": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "两次输入的密码不一致"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "兩次輸入的密碼不一致"
+          }
+        }
+      }
+    },
+    "Redacted copy → %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "涂黑副本 → %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "塗黑副本 → %@"
+          }
+        }
+      }
+    },
+    "Save Locked Copy…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存加密副本…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存加密副本…"
+          }
+        }
+      }
+    },
+    "Save a copy that needs a password to open": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存一份打开时需要密码的副本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存一份開啟時需要密碼的副本"
+          }
+        }
+      }
+    },
+    "Set Open Password…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置打开密码…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定開啟密碼…"
+          }
+        }
+      }
+    },
     "Show Slide": {
       "localizations": {
         "zh-Hans": {
@@ -149692,6 +149942,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "顯示投影片"
+          }
+        }
+      }
+    },
+    "The password is only used to write the copy — it is not stored.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "密码只用来写入这份副本，不会保存。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "密碼只用來寫入這份副本，不會儲存。"
+          }
+        }
+      }
+    },
+    "Watermarked copy → %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "水印副本 → %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浮水印副本 → %@"
           }
         }
       }
@@ -149820,6 +150102,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "替換失敗：%@"
+          }
+        }
+      }
+    },
+    "Flattened copy → %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扁平化副本 → %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扁平化副本 → %@"
+          }
+        }
+      }
+    },
+    "Output must differ from the source": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输出必须与源文件不同"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輸出必須與來源檔案不同"
+          }
+        }
+      }
+    },
+    "Output already exists": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输出文件已存在"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輸出檔案已存在"
           }
         }
       }

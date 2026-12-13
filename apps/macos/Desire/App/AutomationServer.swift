@@ -872,6 +872,8 @@ final class AutomationServer {
         ep("GET", "/diag/list-tools", "DEBUG-only: run the listTools catalog expansion (query/group) without an agent turn", params: ["query?:string", "group?:string"], example: "…/diag/list-tools?query=read%20file")
         ep("GET", "/diag/tools-section", "DEBUG-only: the exact <tools> block the prompt builder inserts, plus its size", example: "…/diag/tools-section")
         ep("POST", "/diag/tool-chain", "DEBUG-only: run runToolChain against the live session without an agent turn", params: ["steps:array", "onError?:stop|continue"], example: #"-d '{"steps":[{"tool":"listTools","args":{"group":"sync"}}]}'"#)
+        ep("POST", "/diag/pdf-lock", "DEBUG-only: pre-fill the next open-password sheet (secure fields cannot be typed through accessibility); mismatch=true leaves the confirmation empty. The password stays in memory and is never logged", params: ["password:string", "mismatch?:bool"], example: #"-d '{"password":"…"}'"#)
+        ep("POST", "/diag/save-panel", "DEBUG-only: pre-set where the next export save panel writes (the panel is not shown; used once). path=clear resets", params: ["path:string"], example: #"-d '{"path":"/tmp/desire-e2e/out.pdf"}'"#)
         ep("GET", "/agent/messages", "Live agent conversation + busy (+hasInterruptedTurn: 上回合被中断待继续)", example: "…/agent/messages")
         ep("GET", "/agent/plan", "Plan mode state (on/once/blocked) and the pending plan card content", example: "…/agent/plan")
         ep("POST", "/agent/plan/mode", "Turn plan mode on/off/once (same as /plan on|off|once)", params: ["mode:string"], example: #"-d '{"mode":"on"}'"#)
@@ -5925,6 +5927,29 @@ case ("GET", "/state"):
                 return try Self.json(["ok": true, "text": text])
                 #else
                 return try Self.json(["error": "tool-chain is debug-only"])
+                #endif
+            case ("POST", "/diag/pdf-lock"):
+                #if DEBUG
+                // 密码只进面板草稿，不进日志与回执（与 /pdf/encrypt 同口径）。
+                PDFAutomation.setLockDraft(
+                    Self.string(body, "password") ?? "",
+                    mismatch: body["mismatch"] as? Bool ?? false)
+                return try Self.json(["ok": true])
+                #else
+                return try Self.json(["error": "pdf-lock is debug-only"])
+                #endif
+            case ("POST", "/diag/save-panel"):
+                #if DEBUG
+                let raw = Self.string(body, "path") ?? ""
+                if raw.isEmpty || raw == "clear" {
+                    ExportSavePanel.setAutomationTarget(nil)
+                } else {
+                    ExportSavePanel.setAutomationTarget(
+                        URL(fileURLWithPath: (raw as NSString).expandingTildeInPath))
+                }
+                return try Self.json(["ok": true])
+                #else
+                return try Self.json(["error": "save-panel is debug-only"])
                 #endif
             case ("POST", "/diag/jobs/seed"):
                 #if DEBUG

@@ -11,7 +11,8 @@ import PDFKit
 extension PDFWorkbenchModel {
 
     /// 涂黑/水印/加密共用的前置拒绝与输出校验。返回错误文案（nil = 可以继续）。
-    private func securityRefusal(output: URL) -> String? {
+    /// 查看器入口在取到目标路径后先问一次，好在面板里说清原因（v0.9.21 ⑦-1b）。
+    func securityRefusal(output: URL) -> String? {
         if PDFWorkbenchRegistry.shared.fileURL?.standardizedFileURL
             == output.standardizedFileURL {
             return String(localized: "Output must differ from the source")
@@ -27,13 +28,20 @@ extension PDFWorkbenchModel {
 
     /// 逐页栅格化重建文档：`transform` 在每页的位图画布上作画
     ///（pageRect 为该页的显示方向尺寸，坐标原点左上、y 向下）。
+    /// `rasterizing` = 要重画的页号；nil = 全部。不在其中的页**原样保留**——涂黑不该让
+    /// 没涂的页也丢了可选文字（v0.9.21 ⑦-1b 改；水印仍逐页重绘，传 nil）。
     private func rebuildRasterized(
         to url: URL,
+        rasterizing: Set<Int>? = nil,
         transform: (Int, CGContext, CGRect, CGFloat) -> Void) -> Int? {
         guard document.pageCount > 0 else { return nil }
         let out = PDFDocument()
         for index in 0..<document.pageCount {
             guard let page = document.page(at: index) else { continue }
+            if let rasterizing, !rasterizing.contains(index) {
+                out.insert(page, at: out.pageCount)
+                continue
+            }
             let box = page.bounds(for: .mediaBox)
             let rotated = [90, 270].contains(((page.rotation % 360) + 360) % 360)
             let scale: CGFloat = 2
@@ -85,20 +93,73 @@ extension PDFWorkbenchModel {
         case .success(let rects): validated = rects
         case .failure: return nil
         }
-        let paintedCount = rebuildRasterized(to: url) { index, canvas, pageCanvasRect, scale in
-            guard index == pageIndex else { return }
+        return redactValidated([pageIndex: validated], to: url)
+    }
+
+    /// 已校验区域的涂黑（键 = 0 起页号）：被涂页整页栅格化 + 黑块。
+    private func redactValidated(_ rectsByPage: [Int: [CGRect]], to url: URL) -> Int? {
+        let paintedCount = rebuildRasterized(
+            to: url, rasterizing: Set(rectsByPage.keys)) { index, canvas, pageCanvasRect, _ in
+            guard let rects = rectsByPage[index] else { return }
             canvas.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
-            for rect in validated {
+            for rect in rects {
                 // 页面坐标（y 向上）→ 位图坐标（y 向下）。
                 let flipped = CGRect(x: rect.minX,
                                      y: pageCanvasRect.height - rect.maxY,
                                      width: rect.width, height: rect.height)
                 canvas.fill(flipped)
             }
-            _ = scale
         }
-        guard let paintedCount else { return nil }
         return paintedCount
+    }
+
+    /// 矩形批注。`type` 不带斜杠（"Square"），常量 `PDFAnnotationSubtype.square.rawValue`
+    /// 带（"/Square"）——两边直接比永远不相等（2026-12-13 实测：涂黑候选恒为 0）。
+    private static func isRectangle(_ annotation: PDFAnnotation) -> Bool {
+        let expected = PDFAnnotationSubtype.square.rawValue.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        return annotation.type == expected
+    }
+
+    /// 查看器「导出涂黑副本」的候选（v0.9.21 ⑦-1b）：文档里的矩形批注框（矩形工具
+    /// 画的那些）就是涂黑区域。返回 (涉及的页数, 框数)。
+    func redactionCandidates() -> (pages: Int, rects: Int) {
+        var pages = 0
+        var rects = 0
+        for index in 0..<document.pageCount {
+            guard let page = document.page(at: index) else { continue }
+            let count = page.annotations.filter(Self.isRectangle).count
+            if count > 0 {
+                pages += 1
+                rects += count
+            }
+        }
+        return (pages, rects)
+    }
+
+    /// 把全部矩形批注框涂黑，输出新文件。每页各自校验并钳进页面；任一页失败整体
+    /// 不做（不留"只涂了一半"的副本）。批注本身不动——副本里被涂页已是图片。
+    func redactRectangleAnnotations(to url: URL) -> Int? {
+        if securityRefusal(output: url) != nil {
+            return nil
+        }
+        var rectsByPage: [Int: [CGRect]] = [:]
+        for index in 0..<document.pageCount {
+            guard let page = document.page(at: index) else { continue }
+            let pageRect = page.bounds(for: .mediaBox)
+            let boxes = page.annotations.filter(Self.isRectangle)
+            guard !boxes.isEmpty else { continue }
+            let raw = boxes.map { box -> [Double] in
+                // 描边可能让框略微越界：先钳进页面再交给纯逻辑校验。
+                let clamped = box.bounds.intersection(pageRect)
+                return [clamped.minX, clamped.minY, clamped.width, clamped.height]
+            }
+            switch PDFSecurityCore.redactRects(raw, pageRect: pageRect) {
+            case .success(let validated): rectsByPage[index] = validated
+            case .failure: return nil
+            }
+        }
+        guard !rectsByPage.isEmpty else { return nil }
+        return redactValidated(rectsByPage, to: url)
     }
 
     /// 文字水印：逐页平铺（内容/透明度/角度/字号可调），输出新文件。

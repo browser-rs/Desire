@@ -36,6 +36,14 @@ struct PDFViewerView: View {
     @State private var isTwoUp = false
     /// 表单批量填充提示（v0.9.12 ⑦-2）。
     @State private var formBulkMessage: String?
+    /// 安全入口的面板与确认（v0.9.21 ⑦-1b）：水印 / 打开密码 / 涂黑副本。
+    @State private var securitySheet: SecuritySheet?
+    @State private var pendingRedact = false
+
+    enum SecuritySheet: String, Identifiable {
+        case watermark, password
+        var id: String { rawValue }
+    }
 
     enum SidebarTab {
         case outline, thumbnails, annotations, forms
@@ -79,15 +87,7 @@ struct PDFViewerView: View {
             }
         }
         .overlay(alignment: .bottom) {
-            if let note = model?.statusNote {
-                Text(note)
-                    .font(.system(size: 10.5))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(.regularMaterial))
-                    .padding(.bottom, 10)
-                    .transition(.opacity)
-            }
+            if let model { PDFStatusNoteOverlay(model: model) }
         }
         .background {
             // ⇧⌘C 原样复制（v0.8.18）：⌘C 走段落化（PDFView.copy override），
@@ -102,6 +102,28 @@ struct PDFViewerView: View {
             .keyboardShortcut("c", modifiers: [.command, .shift])
         }
         .onAppear(perform: load)
+        .sheet(item: $securitySheet) { kind in
+            if let model {
+                switch kind {
+                case .watermark:
+                    PDFWatermarkSheet { exportWatermarked(model, draft: $0) }
+                case .password:
+                    PDFPasswordSheet { exportLocked(model, password: $0) }
+                }
+            }
+        }
+        .confirmationDialog(
+            String(localized: "Export a redacted copy?"),
+            isPresented: $pendingRedact, titleVisibility: .visible) {
+            Button(String(localized: "Export Redacted Copy…")) {
+                if let model { exportRedactedCopy(model) }
+            }
+            .accessibilityIdentifier("pdf-redact-confirm")
+            Button(String(localized: "Cancel"), role: .cancel) {}
+                .accessibilityIdentifier("pdf-redact-cancel")
+        } message: {
+            Text(String(localized: "Every rectangle drawn with the rectangle tool is blacked out. Those pages become images — their text can no longer be selected or searched."))
+        }
         .onDisappear {
             model?.zoomValue = Double(zoom)
             model?.savePosition(filePath: progressKey)
@@ -295,19 +317,18 @@ struct PDFViewerView: View {
                 .disabled(!model.hasUnsavedChanges)
                 .help(String(localized: "Export annotated PDF (⌘S)"))
 
-                Menu {
-                    Button(String(localized: "Export Flattened Copy…")) {
-                        exportFlattened(model)
-                    }
-                    Button(String(localized: "Make Searchable Copy…")) {
-                        exportSearchable(model)
-                    }
-                } label: {
+                Menu { exportActions(model) } label: {
                     Image(systemName: "square.on.square")
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
-                .help(String(localized: "Rasterize annotations into a new PDF"))
+                // 菜单里不只是"栅格化"了（涂黑 / 水印 / 密码）：提示改成统称，并给标识。
+                .help(String(localized: "Export"))
+                .accessibilityLabel(String(localized: "Export"))
+                .accessibilityIdentifier("pdf-export-menu")
+                // 闭合的菜单项不进无障碍树：同一组按钮作为无障碍子元素挂上，
+                // 不打开菜单就能被读屏软件与自动化按下。
+                .accessibilityChildren { exportActions(model) }
 
                 Button {
                     askAgentAboutPDF(model)
@@ -781,6 +802,41 @@ struct PDFViewerView: View {
         }
     }
 
+    /// 涂黑副本（v0.9.21 ⑦-1b）：矩形工具画的框 = 涂黑区域；一个框都没有时提示先画。
+    /// 头部导出菜单的菜单项（v0.9.21 ⑦-1b 起含涂黑 / 水印 / 密码）；也是它的无障碍子元素。
+    @ViewBuilder
+    private func exportActions(_ model: PDFWorkbenchModel) -> some View {
+        Button(String(localized: "Export Redacted Copy…")) {
+            requestRedactedCopy(model)
+        }
+        .accessibilityIdentifier("pdf-export-redacted")
+        Button(String(localized: "Export Flattened Copy…")) {
+            exportFlattened(model)
+        }
+        .accessibilityIdentifier("pdf-export-flattened")
+        Button(String(localized: "Make Searchable Copy…")) {
+            exportSearchable(model)
+        }
+        .accessibilityIdentifier("pdf-export-searchable")
+        Divider()
+        Button(String(localized: "Add Watermark…")) { securitySheet = .watermark }
+            .accessibilityIdentifier("pdf-export-watermark")
+        Button(String(localized: "Set Open Password…")) { securitySheet = .password }
+            .accessibilityIdentifier("pdf-export-password")
+    }
+
+    private func requestRedactedCopy(_ model: PDFWorkbenchModel) {
+        if let refusal = model.formFlattenRefusal {
+            model.statusNote = refusal.message
+            return
+        }
+        guard model.redactionCandidates().rects > 0 else {
+            model.statusNote = String(localized: "Draw rectangles over what to black out, then export again")
+            return
+        }
+        pendingRedact = true
+    }
+
     private func exportFlattened(_ model: PDFWorkbenchModel) {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.pdf]
@@ -1021,6 +1077,25 @@ struct PDFViewerView: View {
         }
         noteText = ""
         model.pendingNote = nil
+    }
+}
+
+/// 底部状态提示浮层（v0.9.21 ⑦-1b 抽出）。查看器用 `@State` 持有模型，SwiftUI 不订阅它的
+/// `@Published`——只改 `statusNote` 的操作（涂黑前置检查、加密 / 锁定的拒绝原因）界面不重绘，
+/// 提示要等别的状态变化才冒出来，自动消失同样不重绘。这里直接观察模型，浮层自己跟着变。
+private struct PDFStatusNoteOverlay: View {
+    @ObservedObject var model: PDFWorkbenchModel
+
+    var body: some View {
+        if let note = model.statusNote {
+            Text(note)
+                .font(.system(size: 10.5))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(.regularMaterial))
+                .padding(.bottom, 10)
+                .transition(.opacity)
+        }
     }
 }
 

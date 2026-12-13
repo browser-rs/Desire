@@ -2547,7 +2547,15 @@ def run_case(prompt, timeout=None, attachments=None):
                 eval_conversations.append(trace["conversation"])
                 return state.get("messages", [])
         time.sleep(0.5)
-    raise TimeoutError(f"回合超时未完成：{prompt}")
+    # 超时时先看是不是审批卡住的（v0.9.20 实踩：E21 被跨回合污点的审批挂满
+    # 90s，日志里只有"回合超时"四个字，定位花了一小时）。
+    pending = bridge("GET", "/approvals").get("pending")
+    hint = ""
+    if pending:
+        hist = bridge("GET", "/approvals/history?limit=3").get("history", [])
+        held = [h.get("tool", "?") for h in hist if str(h.get("decision", "")).startswith("held")]
+        hint = f"——回合被审批卡住：{held or '（待批）'}（run_case 不代批；用例需自开新会话/自设访问档/自己处理审批）"
+    raise TimeoutError(f"回合超时未完成：{prompt}{hint}")
 
 
 def new_agent_conversation():
@@ -3074,10 +3082,14 @@ def case_look_click_canvas():
 def case_job_chain():
     """E21 作业链（v0.8.57 批 2，CI 可跑）：saveJobTemplate(steps 两步
     command，产物经 @@desire:artifact 自报) → runJobTemplate → 链自动推进。
-    断言：两步 Job 都出现且 done、占位符解析（step2 列出 step1 产物目录）。"""
+    断言：两步 Job 都出现且 done、占位符解析（step2 列出 step1 产物目录）。
+    必须开新会话：runJobTemplate 是 dangerous 级，v0.9.15 ③-2 的跨回合污点
+    会让"近期读过页面"的会话多确认一次——不重开就会继承前面浏览器用例
+    （E80 跨源 iframe）的污点，审批没人批 → 回合 90s 超时（2026-12-13 实踩）。"""
     import shutil as _shutil
     chain_dir = os.path.join(str(workdir), "chain")
     _shutil.rmtree(chain_dir, ignore_errors=True)
+    new_agent_conversation()
     try:
         msgs = run_case("EVAL-CHAINTEST 保存并运行一条两步作业链")
         _, assistant, _ = last_exchange(msgs)

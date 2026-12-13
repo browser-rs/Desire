@@ -25,6 +25,8 @@ struct PresentationViewerView: View {
     @State private var thumbnails: [String: NSImage] = [:]
     @State private var previewThumbnail: NSImage?
     @State private var showThumbnailPreview = false
+    /// 待确认删除的幻灯片号（v0.9.21 ⑦-1a）：nil = 没有弹确认。
+    @State private var pendingDelete: Int?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -81,6 +83,23 @@ struct PresentationViewerView: View {
             }
             .padding(16)
         }
+        .confirmationDialog(
+            String(localized: "Delete this slide?"),
+            isPresented: Binding(get: { pendingDelete != nil },
+                                 set: { if !$0 { pendingDelete = nil } }),
+            titleVisibility: .visible) {
+            Button(String(localized: "Delete Slide"), role: .destructive) {
+                if let index = pendingDelete { restructure(.delete(index - 1)) }
+                pendingDelete = nil
+            }
+            .accessibilityIdentifier("slide-delete-confirm")
+            Button(String(localized: "Cancel"), role: .cancel) { pendingDelete = nil }
+                .accessibilityIdentifier("slide-delete-cancel")
+        } message: {
+            // 结构操作只改放映顺序表：节、自定义放映、跳页链接不会跟着改（v0.9.20 已知的风险），
+            // 删除 / 重排前要让用户知道。
+            Text(String(localized: "A .pptx.bak backup of the original is kept next to the file. Sections, custom shows and links to other slides are not updated."))
+        }
     }
 
     private var header: some View {
@@ -127,6 +146,7 @@ struct PresentationViewerView: View {
                 .controlSize(.small)
                 .disabled(document == nil)
             Button(String(localized: "Export Markdown…")) { exportMarkdown() }
+                .accessibilityIdentifier("pptx-export-markdown")
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .disabled(document == nil)
@@ -155,6 +175,15 @@ struct PresentationViewerView: View {
                 Text(slide.title.isEmpty ? String(localized: "Slide \(slide.index)") : slide.title)
                     .font(.system(size: 14, weight: .semibold))
                     .textSelection(.enabled)
+                if slide.hidden {
+                    Image(systemName: "eye.slash")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .help(String(localized: "Hidden slide"))
+                        .accessibilityLabel(String(localized: "Hidden slide"))
+                }
+                Spacer(minLength: 0)
+                if isRestructurable { slideMenu(slide) }
             }
             if !slide.images.isEmpty {
                 HStack(alignment: .center, spacing: 6) {
@@ -237,6 +266,109 @@ struct PresentationViewerView: View {
         .background(RoundedRectangle(cornerRadius: 10).fill(Color(nsColor: .textBackgroundColor)))
         .overlay(RoundedRectangle(cornerRadius: 10)
             .strokeBorder(Color(nsColor: .separatorColor).opacity(0.35), lineWidth: 0.5))
+        .opacity(slide.hidden ? 0.55 : 1)
+        // 幻灯片结构（v0.9.21 ⑦-1a）：右键复制 / 隐藏 / 移动 / 删除，原地保存留 .pptx.bak。
+        .contextMenu { slideActions(slide) }
+        // 卡片收成一个无障碍容器（标识挂在这里，⋯ 菜单是它的子元素）。
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("slide-card-\(slide.index)")
+    }
+
+    /// 卡片右上角的 ⋯ 菜单：与右键菜单同一组操作。右键菜单进不了无障碍树
+    ///（VoiceOver 用户没法右键、自动化也驱动不了），所以用一个真的菜单按钮。
+    /// 菜单闭合时菜单项同样不在树里（2026-12-13 实测，`AXChildren` 为空），
+    /// `accessibilityChildren` 把同一组按钮作为无障碍子元素挂上去——不打开菜单
+    /// 就能被读屏软件与自动化直接按下。
+    private func slideMenu(_ slide: PresentationSlide) -> some View {
+        Menu { slideActions(slide) } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 22, height: 18)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(String(localized: "Slide Actions"))
+        .accessibilityLabel(String(localized: "Slide Actions"))
+        .accessibilityIdentifier("slide-menu-\(slide.index)")
+        .accessibilityChildren { slideActions(slide) }
+    }
+
+    /// 右键菜单与 ⋯ 菜单的菜单项（只对 .pptx 显示）。
+    @ViewBuilder
+    private func slideActions(_ slide: PresentationSlide) -> some View {
+        if isRestructurable {
+            Button(String(localized: "Duplicate Slide")) {
+                restructure(.duplicate(slide.index - 1))
+            }
+            .accessibilityIdentifier("slide-duplicate-\(slide.index)")
+            Button(String(localized: "Hide Slide")) { restructure(.hide(slide.index - 1)) }
+                .disabled(slide.hidden)
+                .accessibilityIdentifier("slide-hide-\(slide.index)")
+            Button(String(localized: "Show Slide")) { restructure(.show(slide.index - 1)) }
+                .disabled(!slide.hidden)
+                .accessibilityIdentifier("slide-show-\(slide.index)")
+            Divider()
+            Button(String(localized: "Move Up")) {
+                restructure(.reorder(from: slide.index - 1, to: slide.index - 2))
+            }
+            .disabled(slide.index <= 1)
+            .accessibilityIdentifier("slide-up-\(slide.index)")
+            Button(String(localized: "Move Down")) {
+                restructure(.reorder(from: slide.index - 1, to: slide.index))
+            }
+            .disabled(slide.index >= (document?.slides.count ?? 0))
+            .accessibilityIdentifier("slide-down-\(slide.index)")
+            Divider()
+            Button(String(localized: "Delete Slide…"), role: .destructive) {
+                pendingDelete = slide.index
+            }
+            .disabled((document?.slides.count ?? 0) <= 1)
+            .accessibilityIdentifier("slide-delete-\(slide.index)")
+        }
+    }
+
+    /// 幻灯片结构操作（v0.9.21 ⑦-1a）：复制 / 隐藏 / 显示 / 上移 / 下移 / 删除。
+    /// 原地保存并留 `.pptx.bak`（与「Edit Text…」同口径）。结构 IO 要求输出不是源文件，
+    /// 所以先写到同目录的临时文件，成功后备份原文件、再把临时文件落回原路径；
+    /// 任何一步失败原文件都不动。
+    private func restructure(_ op: PresentationSlideStructure.Op) {
+        guard isRestructurable, document != nil, !exporting else { return }
+        exporting = true
+        let source = fileURL
+        Task { @MainActor in
+            // 抛错收在闭包里的 Result：任务是 Task<Result<…>, Never>，`.value` 不必 try。
+            let outcome = await Task.detached { () -> Result<Int, Error> in
+                Result {
+                    let fm = FileManager.default
+                    // 临时文件名必须以 .pptx 结尾：结构 IO 写完会回读校验，读取器只认这个扩展名。
+                    let temp = source.deletingLastPathComponent()
+                        .appendingPathComponent(".\(source.lastPathComponent).\(UUID().uuidString).pptx")
+                    defer { try? fm.removeItem(at: temp) }
+                    let result = try PresentationSlideStructure.perform(op, source: source, output: temp)
+                    let backup = source.deletingPathExtension().appendingPathExtension("pptx.bak")
+                    try? fm.removeItem(at: backup)
+                    try fm.copyItem(at: source, to: backup)
+                    _ = try fm.replaceItemAt(source, withItemAt: temp)
+                    return result.slides
+                }
+            }.value
+            exporting = false
+            load()
+            switch outcome {
+            case .success(let count):
+                flash(String(localized: "\(count) slides · backup: .pptx.bak"))
+            case .failure(let error):
+                flash(String(localized: "Could not change the slides: \(error.localizedDescription)"))
+            }
+        }
+    }
+
+    /// 幻灯片结构操作只对 .pptx 开放（右键菜单与自定义动作共用这个判断）。
+    private var isRestructurable: Bool {
+        fileURL.pathExtension.lowercased() == "pptx"
     }
 
     private var statusBar: some View {
@@ -289,7 +421,9 @@ struct PresentationViewerView: View {
 
     private func markdown() -> String {
         guard let document else { return "" }
-        return PresentationReaderCore.markdown(title: document.title, slides: document.slides,
+        // 隐藏页不进导出（v0.9.21 ⑦-1a）：与放映时跳过隐藏页同一口径。
+        return PresentationReaderCore.markdown(title: document.title,
+                                               slides: document.slides.filter { !$0.hidden },
                                                includeNotes: includeNotes)
     }
 
@@ -300,18 +434,16 @@ struct PresentationViewerView: View {
     }
 
     private func exportMarkdown() {
-        guard let document else { return }
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = fileURL.deletingPathExtension().lastPathComponent + ".md"
-        panel.allowedContentTypes = [.plainText]
-        guard panel.runModal() == .OK, let dest = panel.url else { return }
+        // 另存面板经 ExportSavePanel：自动化可经桥预设目标路径（/diag/save-panel），不弹面板。
+        guard let dest = ExportSavePanel.pick(
+            defaultName: fileURL.deletingPathExtension().lastPathComponent + ".md",
+            types: [.plainText]) else { return }
         do {
             try markdown().write(to: dest, atomically: true, encoding: .utf8)
             flash(String(localized: "Exported → \(dest.lastPathComponent)"))
         } catch {
             flash(String(localized: "Export failed: \(error.localizedDescription)"))
         }
-        _ = document
     }
 
     private func exportPPTX() {
@@ -374,7 +506,8 @@ struct PresentationViewerView: View {
         panel.allowedContentTypes = [.pdf]
         guard panel.runModal() == .OK, let dest = panel.url else { return }
         exporting = true
-        let html = PresentationReaderCore.html(title: document.title, slides: document.slides,
+        let visibleSlides = document.slides.filter { !$0.hidden }
+        let html = PresentationReaderCore.html(title: document.title, slides: visibleSlides,
                                                includeNotes: includeNotes)
         Task { @MainActor in
             let ok = await DocumentConvert.renderHTMLToPDF(html, to: dest)

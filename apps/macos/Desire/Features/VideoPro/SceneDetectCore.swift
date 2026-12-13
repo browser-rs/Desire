@@ -43,7 +43,7 @@ nonisolated enum SceneDetectCore {
     static func splitRanges(cuts: [Double], start: Double, end: Double,
                             minSegment: Double = 0.4) -> [ClosedRange<Double>] {
         let sorted = cuts.filter { $0 > start + minSegment && $0 < end - minSegment }.sorted()
-        var bounds = [start] + sorted + [end]
+        let bounds = [start] + sorted + [end]
         var out: [ClosedRange<Double>] = []
         var previous = bounds.first ?? start
         for bound in bounds.dropFirst() {

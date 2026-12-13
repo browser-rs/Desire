@@ -212,6 +212,9 @@ Desire/
 - **新增持久化字段一律 Optional + 手写 `decodeIfPresent`**：合成 Decodable 不会用属性默认值补
   缺键，旧工程/旧文件整份解不开（v0.9.18 roto 路径、v0.9.19 `AudioFXSettings` 同款教训）。
 - Swift 里 `Result<_, String>` 不合法（String 不是 Error）→ 用专用错误类型。
+- 从不变异的局部变量写 `let`：`VariableNeverMutated` 这类警告**只在 Release 优化构建下才报**，
+  Debug 零警告不代表 Release 零警告（v0.9.20 的 `SceneDetectCore` 就是被发版闸门的 Release 构建
+  抓到的，不修会在云端零警告闸门被拦下）。
 - `JSONSerialization` 编码标量（String/Number）必须带 `.fragmentsAllowed`——否则抛
   `NSInvalidArgumentException`，`try?` 接不住，整个桥请求挂死。
 - **原地写文件前生成 `.bak`**；xlsx/docx/pptx 写后 `unzip -t`；安全类/转换类（涂黑、水印、加密、

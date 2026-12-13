@@ -87,7 +87,7 @@
 | B | ③-1 跨源 iframe 工具（旗舰） | ✅ `cf8cbff2`（E2E 19/19、E80、harness 6778/0） |
 | C | ②-1 先计划后执行 →（P2）②-2 会话工作目录 | ✅ ②-1 `2e8dbf2b`（E79 54/54）、②-2 `b995dddf`（E2E 11/11） |
 | D | ④-1 feed 触发 | ✅ `7e475e1f`（E2E 20/20、E81） |
-| E | ⑦-1 PPTX 结构 → ⑦-2 PDF 安全 →（P2）⑦-3 Markdown 工作台 | 待开始 |
+| E | ⑦-1 PPTX 结构 → ⑦-2 PDF 安全 →（P2）⑦-3 Markdown 工作台 | ⑦-1 **进行中（部分）**：核心 + 桥落地、harness 全过；E2E 未通未登记 |
 | F | ⑤-1 场景检测 → ⑥-1 堆栈 →（P2）⑤-2 降噪 / ⑥-2 帧动画 | 待开始 |
 | G | H6 超时收口 /（P2）①-2 弹窗 / ⑩ DPP / ⑫ Rust / ⑪ Website / ⑨ 可发现性 | 待开始 |
 
@@ -723,6 +723,15 @@ agent-eval **E80** 45/45（模型先 listFrames 再按 frame 点击）、harness
 对话框写明"自定义放映与跳页链接不会自动更新"；备注母版关系缺失的 deck 复制页时如实
 报错。回退 = 右键菜单不显示，桥保留。
 
+**已落地（部分，2026-12-13，未完成——E2E 未通，不登记定向区）**：
+`PPTXSlideStructureCore`（sldIdLst 解析/重排/删除/复制位/隐藏，harness 19 项全过）+
+`PresentationSlideStructure`（IO：解包 → 动 presentation.xml + rels + [Content_Types] +
+复制 slide 部件与 rels → zip → unzip -t → 读回校验；输出新文件）+ 桥
+`POST /documents/presentation/structure`（op=reorder|duplicate|delete|hide|show，1 起放映顺序，
+响应带 entries[path/hidden]）。**未完成**：E2E 断言全挂——导出 deck 的 outline→页映射
+（`fromMarkdownOutline` 会多出标题/收尾页，页数与页序和输入不一致）与读回通道
+（`readDocument` 不吃 .pptx，应改走 `POST /documents/presentation`）都需要另一次排查；
+定向区 `pptx-slides` 未登记（E2E 文件已在 tests/ 但断言未过）。
 **依赖与顺序**：批 E 首项。
 
 ---

@@ -1,0 +1,781 @@
+# v0.9.21 规划稿（2026-12-13）—— 接着干 · 管得住 · 收干净
+
+> **状态**：已批准、实施中（2026-12-13 用户「开始」；开放问题 1–6 全部按默认值，
+> 见 §0.4）。基线：v0.9.20 发版提交 `5bf569e4`（构建 **661**；云端 run `49081624979`
+> 开分支时仍在构建，**tag 由云端全绿后创建**）。开发分支 `feat/v0.9.21`（自 main
+> `5bf569e4` 开出；v0.9.20 的发版记录落 main 后合进来，ROADMAP 索引行随之补上）。
+> 原状态：规划中（2026-12-13，同日）。
+> **主题**：① 弹窗拦截收尾（全局默认档 + "已拦截"提示）；② 工具逐个开关 + 计划卡编辑
+> 修缺陷；③ 工作流步骤编辑器；④ **作业链看得见、断了能续（旗舰）** + 触发器补件
+> （订阅关键词 / 任务时区）；⑤ 音频降噪；⑥ 帧动画导出；⑦ 上版三处界面入口 +
+> DOCX 词句级格式。贯穿 ⑧：子进程等待超时 / 性能探针回自动路径 / 提醒日历文件替身。
+> 可选轨：⑩ DPP forms 字段类型提示（P2）；⑪ Website 发版日清单；⑫ Rust 字幕 /
+> ipynb / ics·vcf 提取器（连续两版顺延，本版提到 P1）。
+> **本版旗舰（P1）只有一件**：让作业链在界面上看得见，某一步失败后改好参数从那一步
+> 继续（④-1）。**P0 都是小改**：计划卡编辑丢 `detail`、上版三处界面入口、四处无超时的
+> 子进程等待。**P0 位留给 v0.9.20 上手之后的问题**——你用下来觉得不对的优先插队。
+> **核实先于规划**：五路只读取证（浏览器 / Agent / 融合与替人干活 / 视频与图片 / 办公与
+> Rust）的结论逐条自己 grep 或读码复核；已剔除"看起来缺、实际已存在"18 项、据实改写
+> 3 项（§0.3）；性能探针"必须前台"的前提今天实测不成立（§0.8）。
+> **不做**：指纹防护、DoH 直连、扩展商店 / 真 Service Worker、签名公证（要开发者账号）、
+> passkey / DRM / 跨平台；跨导航撤销；消息引用 / 多候选；应用内评估运行器；剪贴板触发；
+> 工具三态权限（总是允许 / 询问 / 禁用）；PDF 对比 / 内容流级涂黑；PPTX 导出带图片；
+> XLSX 条件格式；白板画布；视频防抖 / 嵌套序列；内容识别填充；非破坏裁剪。
+
+---
+
+## 0. 主题地图与范围守卫
+
+### 0.1 主题成熟度与本版落点
+
+| 主题 | 现状（2026-12-13 取证） | 本版落点 | 下一版候补 |
+|---|---|---|---|
+| ① 浏览器基础 | 高。弹窗已有站点级开关与计数，但默认放行、拦截了用户不知道；闲置挂起、大页面守护、拼写检查、支付卡/地址导入、密码健康都已在 | ①-1 | DoH 直连、扩展商店、公证（外部依赖） |
+| ② Agent 基础 | 高。审批规则引擎与桥齐全，能力页却只能看；计划卡编辑会丢步骤说明 | ②-1、②-2 | 消息引用、多候选、应用内评估运行器 |
+| ③ 浏览器 + Agent 融合 | 中高。工作流能录、能放、能定时、能转技能，就是不能改 | ③-1、⑩ | 跨导航撤销 |
+| ④ 浏览器替人干活 | 中。作业链能跑，但没有界面、不能续、不落盘；触发器有关键词与时区两个缺口 | **④-1（旗舰）**、④-2 | 剪贴板触发、作业链的定时触发 |
+| ⑤ VideoPro | 高。音频链 EQ / 压缩 / 限制齐全，没有降噪；字幕转写与烧录已在 | ⑤-1 | 防抖、嵌套序列 |
+| ⑥ ImagePro | 高。导出只有静帧；全应用唯一的 GIF 编码器在截图模块 | ⑥-1 | 非破坏裁剪、内容识别填充、形状布尔 |
+| ⑦ 办公 | 中高。v0.9.20 的幻灯片结构 / PDF 安全 / Markdown 查找核心与桥都在，界面入口没接；DOCX 只能整段改 | ⑦-1、⑦-2 | PDF 压缩 / 对比、PPTX 导出带图片、XLSX 条件格式 |
+
+### 0.2 范围守卫
+
+- **必做**：P0 小改（②-2、⑦-1 的三处、⑧-1）；旗舰 ④-1；⑧-2 与 ⑧-3（今天两条规则的
+  直接落地——"只测改过的"与"测试全自动"）；⑫（连续两版顺延，再裁就说不过去）。
+- **应做**：②-1、③-1、⑤-1、⑥-1、⑦-2。
+- **可裁剪（按此顺序）**：⑩ forms 类型提示 → ④-2 任务时区 → ④-2 订阅关键词 →
+  ⑥-1 的 APNG / WebP（只留 GIF）→ ⑤-1 噪声门 → ⑫ 的 ipynb → ⑦-2 → ①-1（仅在 spike
+  不成立时整项转为"只交提示与放行"）。
+- **不做**：见状态头。
+- 容量不足时整轨顺延并在本稿记录，不挤占七主题。
+
+### 0.3 已剔除的"看起来缺、实际已存在"（2026-12-13 逐条 grep + 读码）
+
+1. **弹窗的站点级开关与拦截计数**——v0.8.80 就有（`PermissionStore.swift:73-80`、
+   `WebView.swift:3418-3427`）；v0.9.20 稿 ①-2 只写了"默认放行"。→ 本版只补全局默认档与提示。
+2. **按工具拒绝的执行**——审批规则 deny 前置，先于一切放行路径（`AgentSessionStore.swift`
+   约 5571–5581）。→ ②-1 不新造权限模型。
+3. **审批规则的桥管理**——`GET /approvals/policy`、`POST /approvals/policy/add|remove`
+   （`AutomationServer.swift:7025-7040`）。→ ②-1 只差界面与"禁用的不进请求"。
+4. **拼写检查**（2026-12-10 缺口报告记为缺失）——`SpellCheckCore` / `SpellCheckService` /
+   `SpellCheckPanel` 三个文件在（v0.9.15）。
+5. **支付卡 / 地址导入**（同一份报告说无导入）——`PaymentCardImportCore` / `AddressProfileImportCore`。
+6. **PWA 显示模式与主题色**（同一份报告说未生效）——`PWADisplayCore.swift:17-27,62-64`。
+7. **Web App 通知回调**（同一份报告说会丢）——`WebAppWindowView.swift:188` 已注册 handler。
+8. **nativeMessaging**（同一份报告说缺）——`NativeMessagingCore` + `NativeMessagingHostStore`。
+9. **闲置自动挂起与大页面守护**——`Settings.swift:152-157`（闲置分钟数，改了即时生效）；
+   `TabManager.swift:574-611`（子代理取证）。
+10. **密码生成 / 健康判定 / 泄露查询**——`PasswordGeneratorSheet` / `PasswordHealth` /
+    `PasswordBreachService`。
+11. **Markdown 查找替换与字数的核心和桥**——v0.9.20 ⑦-3 已落地（`MarkdownEditCore`，
+    桥 `AutomationServer.swift:631-632`）。→ ⑦-1c 只接界面。
+12. **PDF 涂黑 / 水印 / 打开密码的核心和桥**——v0.9.20 ⑦-2 已落地（`PDFSecurity.swift:75,105,135`）。
+13. **PPTX 幻灯片结构的核心和桥**——v0.9.20 ⑦-1 已落地（`pptx-slides` 12/12）。
+14. **带超时的子进程执行**——`ProcessTimeout.run`（`App/ProcessTimeout.swift:20-57`，v0.9.1）。
+    → ⑧-1 是接线与修管道排空，不是新写。
+15. **剪贴板变化监听**——`ClipboardHistoryStore` 每 1.5 秒轮询 changeCount
+    （`ClipboardHistoryStore.swift:45-66`）。→ 剪贴板触发只差一根线（本版仍不做，见 §0.4）。
+16. **定时任务的"未来 N 次运行"**与 OPML 导入导出——已在。→ ④-2 只补关键词与时区。
+17. **视频侧**：关键帧过冲缓动（back / bounce / elastic）、字幕烧录入画、合成器真取
+    Vision 前景蒙版、单帧 WebP 导出——都已在，不当新功能排期。
+18. **性能探针"必须前台"**——见 §0.8，今天实测后台 7/7。
+
+**据实改写的 3 项**：作业链不是"缺一个续跑按钮"，而是**没有界面 + 不能续 + 不落盘**
+（④-1 因此够得上旗舰）；弹窗不是"没有拦截"，而是"默认放行 + 拦了不提示"（①-1）；
+工具权限不是"没有规则"，而是"规则只能从桥和审批卡沉淀，界面上没有开关"（②-1）。
+
+### 0.4 已拍板 / 开放问题
+
+**已拍板（沿用）**
+
+- 弹窗默认拦截做成设置项、**默认开**、spike 先行（v0.9.20，2026-12-12 用户「按建议」）。
+  本版补一条判据（①-1 的 spike (c)），不成立时默认改关并在稿里记录。
+- 发版闸门只跑发布产物两项，其余按需（用户 2026-12-13）。性能探针因此**保持按需**，
+  不因为"现在能自动跑了"就加进默认闸门。
+- 每项一个已验证的提交；开发期只提交不推送；只在用户说「发」之后调度。
+- **2026-12-13 用户「开始」**：下面开放问题 1–6 全部按默认值拍板——旗舰 ④-1 作业链；
+  工具开关只做"禁用 / 启用"两态；弹窗默认开 + spike 判据 (c)，不成立则默认改关；
+  续跑可改失败步骤的参数；⑫ 三个提取器全做；剪贴板触发本版不做。
+
+**开放问题（2026-12-13 提出，1–6 已按默认值拍板；第 7 条持续有效）**
+
+1. **旗舰**：④-1 作业链（看得见 + 从失败步续跑）。默认就它。备选：③-1 工作流步骤
+   编辑器、⑦-2 DOCX 词句级格式。
+2. **工具开关的粒度**：默认只做"禁用 / 启用"两态；"总是允许 / 询问 / 禁用"三态留下一版。
+3. **弹窗默认值**：沿用"默认开"，但新增判据——异步回调里打开的 OAuth 形态弹窗在默认
+   拦截下仍能用；不成立则默认改关，只交"已拦截"提示与一键放行。
+4. **续跑时允许改失败步骤的参数**：默认允许（这正是续跑的意义），界面写明"这一步可能
+   已产生部分结果；已成功的步骤不会重跑"。
+5. **⑫ 的范围**：默认字幕 + ipynb + ics/vcf 全做（都是纯文本解析，不引依赖）。
+6. **剪贴板触发**：默认本版不做——剪贴板内容会进模型请求，需要单独想清楚隐私边界
+   （只匹配模式、不存原文、密码管理器标记的拷贝永不触发）。
+7. **v0.9.20 用下来的问题**：有就插到 P0。
+
+### 0.5 交付清单（规划）
+
+| # | 条目 | 优先 | 定向检查（预估项数） |
+|---|---|---|---|
+| ①-1 | 弹窗拦截收尾：全局默认档 + 已拦截提示 | P1 · spike 先行 | `popup-block` ~7 |
+| ②-1 | 工具逐个开关 | P1 | `agent-tool-toggle` ~6、E83 |
+| ②-2 | 计划卡编辑不丢 `detail` | P0 小改 | harness ~3、E79 扩 1 条断言 |
+| ③-1 | 工作流步骤编辑器 | P1 | `workflow-edit` ~8 |
+| ④-1 | **作业链：看得见 + 断了能续（旗舰）** | P1 | `job-chain` ~10、E82、`jobs-panel` +3 |
+| ④-2 | 触发器补件：订阅关键词 + 任务时区 | P2 | `task-triggers` +4 |
+| ⑤-1 | 音频降噪 | P1 | `video-audio-fx` +5 |
+| ⑥-1 | 帧动画导出 | P1 | `image-animation` ~5 |
+| ⑦-1 | 上版三处界面入口（幻灯片右键 / PDF 安全 / Markdown ⌘F） | P0 小改 ×3 | `ui-tails` ~8 |
+| ⑦-2 | DOCX 词句级格式 | P1 | `docx-edit` +6 |
+| ⑧-1 | 子进程等待超时 | P0 | `process-timeout` |
+| ⑧-2 | 性能探针回自动路径 | P1 | 后台 `perf-probe` 连跑 2 次 |
+| ⑧-3 | 提醒 / 日历文件替身 | P1 | `reminders`（MUSCLE4 不再跳过） |
+| ⑩ | DPP forms 字段类型提示 | P2 | `dpp-forms` +4 |
+| ⑫ | Rust：字幕 / ipynb / ics·vcf 提取器 | P1 | `sidecar` +9 |
+
+### 0.6 依赖顺序
+
+```
+批 A（小改先清场，各自独立提交）
+  ②-2 计划卡 ─┐
+  ⑦-1a/b/c 三处界面入口 ─┼─ 互不依赖
+  ⑧-1 子进程超时 ─┤
+  ⑧-2 性能探针后台 ─┴─► ⑧-3 提醒日历替身（都动封闭实例的运行口径，先 ⑧-2 再 ⑧-3）
+批 B（旗舰）   ④-1：纯逻辑 → 落盘 → Runner → 界面 → 桥 → 工具 → E82
+批 C（管得住） ②-1 工具开关（在 ④-1 之后，一次收录新工具）→ ①-1 弹窗（spike 先行）→ ⑫ Rust
+批 D（改得动） ③-1 工作流步骤编辑器（与 ④-1 无依赖，可并行）
+批 E（编辑器） ⑤-1 降噪 → ⑥-1 帧动画
+批 F（收尾）   ⑦-2 DOCX 词句格式 → ④-2 触发器补件 → ⑩ forms 类型提示
+```
+
+- ②-1 排在 ④-1 之后：两件都改请求里的工具表，一次把 `resumeJobChain` 收进索引与能力页。
+- ⑧-2 排在 ⑧-3 之前：先确立"后台封闭实例能跑什么"，再让 MUSCLE4 回到自动路径。
+- 每批独立构建；改了源码必须重编译重签再跑 E2E（v0.9.20 ⑦-1 的教训）。
+
+### 0.7 上版尾巴收口矩阵（v0.9.20 → v0.9.21）
+
+| v0.9.20 留下的 | 去向 |
+|---|---|
+| ①-2 默认拦截无手势弹窗（spike 未做） | ①-1（加判据 (c) 与"已拦截"提示） |
+| ⑤-2 音频降噪 | ⑤-1 |
+| ⑥-2 帧动画导出 | ⑥-1 |
+| ⑦-1 幻灯片右键菜单 | ⑦-1a |
+| ⑦-2 查看器按钮入口（页操作菜单） | ⑦-1b |
+| ⑦-3 ⌘F 浮条与状态栏字数 | ⑦-1c |
+| ⑩ forms 字段类型提示 | ⑩（P2） |
+| ⑫ 字幕 / ipynb / ics·vcf 提取器 | ⑫（提到 P1） |
+| H6 四处无超时等待 | ⑧-1 |
+| perf 未跑（当时是手动项） | ⑧-2（已实测后台可跑） |
+| MUSCLE4 的 5 项没有自动覆盖 | ⑧-3 |
+| 计划卡编辑丢 `detail`（本版取证新发现） | ②-2 |
+
+v0.9.20 的发版闸门数字（发版后回填到它自己的状态段）：回执 `63344b2a`（Release 增量构建
+零警告 + 冒烟 48/48）；同一份应用代码上 190 为 191/191（×4）、agent-eval 220/220；
+perf 未跑（当时需前台）。
+
+### 0.8 取证记录：本版新发现是怎么核实的
+
+- **五路只读取证**：浏览器、Agent、融合与替人干活、视频与图片、办公与 Rust。每条要进稿的
+  "MISSING / PARTIAL" 都自己读到了实现，或用类型名 / API 名 / 界面字符串三种写法 grep
+  （候补池 13 条换名复核全部 0 命中）。行号以 2026-12-13 的 main（`5bf569e4`）为准。
+- **性能探针后台可行性（今天实测一次）**：把 `tests/perf-probe.py` 复制到 /tmp、只去掉
+  `--activate`，其余不动，Release 产物：**7/7 通过**——首窗 338ms、启动审计 337ms、大页面
+  domNodes 30008、导航守卫 probes +1 / skipped +4、内存压力下调速 paused 且下载并发 0、
+  41 标签恢复 54ms、意外懒建 0（阈值 1500 / 700 / 250ms，`tests/perf-baseline.json`）。
+  跑完无残留进程、桥已关。**未验证**：锁屏 / 熄屏下的后台运行；只跑了一次，属可行性信号，
+  不是稳定性结论。
+- **没有自己读、只采信子代理的行号**（进稿时都标了"子代理取证"，取用时复核）：
+  `AudioFXRenderService.swift:118-134`、`ImageEditorSession.swift:1073-1075`、
+  `PWADisplayCore.swift:17-27`、`scripts/sign-app.sh:44-52`、`TabManager.swift:574-611`、
+  `PluginBackgroundRuntime.swift:17-21` 的语义描述。
+- **不是本版范围、但值得记一笔的读码发现**：`ProcessTimeout.run` 在等进程退出期间不排空
+  输出管道（子进程输出超过 64KB 会写满阻塞）——并进 ⑧-1 一起修。
+
+---
+
+## 一、浏览器基础能力
+
+### ①-1 弹窗拦截收尾：全局默认档 + "已拦截"提示（P1 · spike 先行）
+
+**用户场景**：打开内容站 / 下载站，没点任何东西就弹出广告窗或跳转标签。反过来，登录
+弹窗被站点规则拦掉时，页面上没有任何提示，用户只会觉得"登录按钮坏了"。
+
+**现状依据（PARTIAL）**：
+- EXISTS 站点级规则与计数：`PermissionStore.popupsAllowed(for:)`（未设置 = 允许，
+  `Settings/PermissionStore.swift:77-80`）、`notePopupBlocked()`（`:73-75`）；决策树
+  `WebView.swift:3410-3447`（外链 → 系统应用；站点 deny → 拦截；脚本文档 / 带尺寸 →
+  真弹窗，OAuth 靠 opener；否则转标签）。
+- EXISTS 引擎偏好：`javaScriptCanOpenWindowsAutomatically = true`
+  （`WebView.swift:538`；自动播放策略为 `.never` 时顺带关掉，`:549-551`）。
+- MISSING 全局默认档；MISSING 用户可见提示——`popupBlocks` 全仓只有桥在读
+  （`AutomationServer.swift:12425`）。
+
+**设计契约**：
+- spike 三条都成立才做"默认开"：(a) `javaScriptCanOpenWindowsAutomatically = false`
+  确实拦掉无手势的 `window.open`，点击触发的照常；(b) 视图创建**之后**改这个偏好仍生效
+  （按站点放行需要）；(c) **异步回调里打开的 OAuth 形态弹窗**（先取令牌再 `window.open`，
+  调用时已无手势）在默认拦截下是否还能打开——这是"默认开"最可能翻车的地方。
+- 设置「拦截无用户手势的弹窗」（默认开，见开放问题 3）；纯逻辑 `PopupPolicyCore`：
+  设置 × 站点规则 → 决策（站点 deny 优先；显式 allow 次之；都没有时看设置）。
+- 提示：页面世界探针统计 `window.open` 返回 null 的次数 → 既有消息通道回报 →
+  `Tab` 上的本页计数；站点控件浮层加一行「已拦截 N 个弹窗 · 本站始终允许」
+  （写既有站点规则 allow）。
+- Web App 窗口同一棵决策树与偏好同步（`WebApps/WebAppWindowView.swift`）。
+- 桥：`GET /popups/blocked?index=N`、`POST /popups/allow {host}`；设置的桥读写加新键。
+
+**验收矩阵**：spike 结论记进本稿；harness ~6（决策表：设置开关 × 站点规则三态）；
+E2E `popup-block` ~7（新定向区）：夹具页加载即 `window.open` → 不开新标签、计数 ≥ 1、
+桥可读；模拟点击触发的 → 开；`POST /popups/allow` 后 → 开（是否需要重载按 spike (b)）；
+带尺寸的 OAuth 形态 → 按 spike (c) 的结论断言；设置关 → 恢复放行；站点 deny 规则仍优先。
+离屏快照：站点控件浮层的提示行。
+
+**风险与回退**：引擎级拦截没有回调，被拦时应用不知道——靠探针计数兜底（探针被页面清掉
+只少计数，不影响拦截）。默认开会误拦依赖无手势弹窗的站点 → 提示行就是出口，spike (c)
+不成立就改默认关。回退 = 设置关。
+
+**依赖与顺序**：批 C；spike 之前不写产品代码。
+
+---
+
+## 二、Agent 基础能力
+
+### ②-1 工具逐个开关（P1）
+
+**用户场景**：不想让 Agent 碰某个工具——`runCommand`、`downloadMedia`、某个 MCP 工具。
+现在只能在审批卡上点拒绝后去规则里看，或者开白名单模式；没有一个直接的开关。
+
+**现状依据（PARTIAL）**：
+- EXISTS 规则引擎与桥：`ApprovalPolicyStore.addRule(toolName:decision:host:)`
+  （`ApprovalPolicyStore.swift:43-60`；决策只有 allow / deny，`ApprovalPolicy.swift:20-23`）、
+  `removeRules(toolName:host:)`（`:69-77`）；deny 前置执行；桥
+  `GET /approvals/policy`、`POST /approvals/policy/add|remove`。
+- EXISTS 白名单模式：`AgentPreferenceStore.allowedTools`（界面在
+  `AgentSettingsSection.swift:1096-1138`）——语义是"白名单内的写类工具免询问"
+  （`AgentSessionStore.swift:5717-5723`），不是"禁用其余"。
+- MISSING 界面开关：能力页每行只有名称 / 说明 / 用量 / 风险标签
+  （`AgentCapabilitiesView.swift:208-241`）；规则区只能查 / 删 / 全清（`:286-305`）。
+- MISSING "禁用的不进请求"：请求的 tools 列表（`AgentSessionStore.swift:3435`）与提示词
+  工具索引（`:2647`；子代理 `:4400,4440`）不过滤被 deny 的工具——模型照样看得见、照样会试。
+
+**设计契约**：
+- 能力页每行尾部开关（`.switch` / `.mini`）：关 = 写全局 deny 规则；开 =
+  `removeRules(toolName:)`（只删全局规则，站点级规则不动）；显示态 =
+  `approvalStore.decision(for: name) == .deny`。只做"禁用 / 启用"两态（开放问题 2）。
+- 标题栏筛选片「已禁用 N」；禁用行置灰，灰字写明后果（"Agent 将无法…"）。
+- 禁用工具不进请求：纯逻辑 `ToolGateCore.disabledNames(rules:) -> Set<String>`；
+  `streamTools`、提示词索引、子代理请求按同一份集合过滤。工具表是请求前缀的一部分——
+  开关只在下一次请求生效，回合中途不变。
+- 兜底：在飞回合的旧请求里还带着的工具，闸门仍按 deny 前置拒绝（既有路径，`Error: ` 前缀）。
+- 危险工具同样只能禁用，不能在这里"总是允许"。禁用 `askUser` 之类会断沟通的工具时二次确认。
+- 三语文案 + AX 标签「禁用 <工具名>」。
+
+**验收矩阵**：harness ~4；E2E `agent-tool-toggle` ~6（新定向区，假端点抓请求体）：
+禁用一个读页工具 → 请求体 `tools[].function.name` 不含它、系统提示词索引不含 →
+在飞的旧请求硬调它 → 回执是 `Error:` 拒绝 → 启用 → 请求体恢复；站点级 deny 规则在
+开关开合后保留；重启后规则仍在。agent-eval E83：禁用某工具后让模型做需要它的事 →
+模型不调用该工具并如实说明（断言双语）；工具目录对账 `tools` 不变红。离屏快照：能力页
+开关态与"已禁用"筛选。
+
+**风险与回退**：禁用读页类工具会让 Agent"看不见页面"——行内说明后果；禁用清单进同步
+之前先确认 `approval-policy-rules` 是否同步域（不是则本机生效，界面注明"仅本机"）。
+回退 = 开关逐个打开（规则可逐条删）。
+
+**依赖与顺序**：批 C，在 ④-1 之后。
+
+---
+
+### ②-2 计划卡编辑不丢 `detail`（P0 小改）
+
+**现状依据（MISSING）**：「Save & Run」把草稿按行拆成步骤时只建 `Step(summary:)`
+（`AgentPanel.swift:1894-1895`），原计划每一步的 `detail` 全丢（`PlanModeCore.Step`
+是 `{summary, detail?}`）——用户只是改了个措辞，执行时步骤说明却没了。
+
+**设计契约**：纯逻辑 `PlanModeCore.mergeEdits(original:, draftLines:) -> [Step]`——行数
+与原步骤对得上时按序带回 `detail`；增删过行时只给能按序对上的行带回。
+
+**验收**：harness ~3（等长、少一行、多一行）；E79 扩 1 条断言（带 `detail` 的计划 →
+编辑保存 → 运行中的步骤仍带 `detail`）。
+
+**依赖与顺序**：批 A。
+
+---
+
+## 三、浏览器 + Agent 融合
+
+### ③-1 工作流步骤编辑器（P1）
+
+**用户场景**：录好的十二步工作流，站点改版后第 5 步选择器失效、某步的值填错、多录了
+一步——现在只能整条重录或删掉。
+
+**现状依据（PARTIAL）**：
+- EXISTS 录制 / 回放 / 定时 / 转技能 / 模板库（`WorkflowStore.swift:23-132`、
+  `WorkflowPlayer.swift:20`；桥 `/workflow/start|stop|list|run|delete|offer|schedule…`，
+  `AutomationServer.swift:508-517`）。
+- EXISTS 步骤模型字段齐全且可变（`Workflow.swift:25-54`：kind / selectors / value / url /
+  sensitive / note）。
+- MISSING 步骤编辑：库操作只有 `rename` / `setOfferOnVisit` / `delete`
+  （`WorkflowStore.swift:150-172`）；面板行只有 Offer / Run / 转技能 / 定时 / 删除
+  （`WorkflowPanel.swift:133-198`）；`editStep|reorderStep|updateStep(|WorkflowStepEditor`
+  全仓 0 命中。
+
+**设计契约**：
+- 纯逻辑 `WorkflowEditCore`（Foundation-only）：`move`（越界拒绝）、`delete`（删到 0 步 =
+  非法，返回原值）、`update`（选择器合法性走 `WorkflowLogic.isValidSelector`；navigate
+  必须有 url；标成敏感 = 清空 value；敏感步骤不允许填值）、`insert`（只允许手工加
+  navigate / waitFor / key，点击与输入仍靠录制）。
+- Store：`updateStep` / `moveStep` / `deleteStep` / `insertStep`——都更新 `updatedAt`
+  并保存。定时回放与"访问提示"运行时才读工作流，自动用到新步骤。
+- UI：面板行加「Edit…」→ `WorkflowStepEditorSheet`（本 Feature 内的 Panel）：步骤列表
+  （类型图标 + 备注 + 选择器 / 值摘要），行内改值 / URL / 选择器 / 备注，↑↓ 移动，删除，
+  插入；保存 / 取消；带 `#Preview`。
+- 桥：`POST /workflow/edit {id|name, op: update|move|delete|insert, …}`；
+  `GET /workflow/list` 每条带 `steps[]`。
+- 三语 + AX。
+
+**验收矩阵**：harness ~10（四种操作的合法与非法分支、敏感值清空、删到 0 步拒绝）；
+E2E `workflow-edit` ~8（新定向区）：模板生成 3 步 → 改第 2 步的值 → `/workflow/list`
+读回新值 → 回放用到新值；移动后重启仍在；删除 1 步 → 2 步；非法选择器被拒且不改文档；
+标敏感 → value 为 nil；插入 navigate 步 → 回放先到新 URL。离屏快照：编辑面板。
+
+**风险与回退**：改坏选择器 = 回放失败（回放器本就按多候选顺序尝试，失败如实报）；
+定时回放进行中编辑——回放拿的是启动时的值类型快照，不冲突。回退 = 「Edit…」不显示，桥保留。
+
+**依赖与顺序**：批 D；与 ④-1 无依赖。
+
+---
+
+## 四、浏览器替人干活
+
+### ④-1 作业链：看得见 + 断了能续（P1 · 旗舰）
+
+**用户场景**：让 Agent 跑一条"抓取 → 转换 → 打包 → 发通知"的链，第 3 步因为路径写错
+失败。现在链就停在那一刻，界面上只有几条叫「链名 · step N」的作业，看不出这是一条链、
+停在第几步、为什么停；想继续只能整条重来——已成功的步骤再跑一遍（"发通知"重跑就是事故面）。
+
+**现状依据（PARTIAL）**：
+- EXISTS 推进引擎：`JobChainRunner`（`JobChainRunner.swift:39-81`；终态回调
+  `JobEventCenter.swift:22`）、纯逻辑 `JobChainCore`（占位符替换 / 校验 / 推进，
+  `JobChainCore.swift:42-99`，已进 harness：`tests/run.sh:176`）、三种步骤启动器
+  command / officeBatch / imageBatch（`:93-139`）；入口 = 工具 `runJobTemplate`
+  （`BrowserToolProvider+Jobs.swift:312-320`）与桥（`AutomationServer+Jobs.swift:315-325`）。
+- MISSING 界面：全仓没有一处 View 引用 `JobChainRunner`；作业面板只有
+  需复查 / 运行中 / 中断 / 失败 / 完成五段（`JobsPanel.swift:254-262`）。
+- MISSING 续跑：某步非 `done` 即 `.stopped` 且是终态（`JobChainCore.swift:90-99`、
+  `JobChainRunner.swift:70-72`），停因只进日志；`launchStep` 私有且需要上一步产物路径
+  （`:84`）；启动失败的步骤不留 jobID（`:141-151` 只在成功时记）。既有的"恢复"只覆盖
+  单命令作业（`JobResumeCore.swift:6-8`）；检查点把 failed 视为终态
+  （`JobCheckpointCore.swift:186-188`）。
+- MISSING 落盘：`runs` 只在内存（`:35`；头注释 `:12-13`"链本身不另落盘"）；上一步产物
+  路径每次从作业台账现查（`:60,74`），台账只留 300 条且"清理已完成"会删
+  （`JobStore.swift:19,224-228`）——隔几天再想续，产物路径可能已经查不到。
+
+**设计契约**：
+- 纯逻辑 `JobChainCore` 扩展（Foundation-only）：
+  `stepStates(stepCount:startedJobIDs:jobStates:) -> [StepStatus]`
+  （`pending / running / done / failed / cancelled / unknown`；没记 jobID 的步骤 = 未完成）；
+  `resumePoint(_:) -> ResumeDecision`（`.at(index)` 第一个非 done 且非 running 的步骤 /
+  `.busy` / `.finished`）；`validatePatch(steps:index:params:)`（与模板同校验：第一步不得
+  含占位符、kind 不可改、未知键拒绝）。
+- 落盘：`ChainRun` 改 Codable，**新增字段全部 Optional + `decodeIfPresent`**：
+  `templateID`、`stopReason`、`createdAt`、`updatedAt`、`stepArtifacts: [String]?`
+  （每步完成时把产物路径拍进链记录——续跑不再依赖台账还留着那条作业）。DiskStore 键
+  `ops.jobs.chains`，**本地键，不是同步域**（同步域白名单在服务端，加域要发后端）；
+  只留最近 20 条 + 7 天。
+- Runner：`resume(runID:, patch: [Int: [String: String]]? = nil)`——定位续跑点 → 套补丁
+  并校验 → 取 `stepArtifacts[index - 1]` 作 `{prev.artifact}` → 状态回 `.running`、清停因
+  → `launchStep`。拒绝：运行中、已完成、补丁非法、"本步引用占位符但上一步产物路径已缺失"。
+  启动时对账：落盘为 running 但其步骤作业已不活动 → 标 `.stopped("应用退出时中断")`。
+- 工具：新增 `resumeJobChain {chainID|name, patch?: {"<步号>": {…}}}`，风险分级与
+  `runJobTemplate` 同级（`ToolRisk.swift:177`、`AgentMode.swift:27,32` 的清单同步）；
+  `runJobTemplate` 的回执末尾加一句"某步失败后修好原因，可用 resumeJobChain 从该步继续"。
+  失败统一 `Error: ` 前缀。
+- 界面：作业面板顶部加「作业链」段——卡片 = 链名 + 状态 + 步骤圆点行（✓ / ⟳ / ✗ / ○）+
+  停因；停住的链有「从第 N 步继续…」→ `JobChainResumeSheet`（显示失败步骤的参数、可改、
+  写明"这一步可能已产生部分结果；已成功的步骤不会重跑"）；运行中的链可取消；点卡片进
+  链详情（步骤列表，每步链到对应作业）。
+- 桥：`GET /jobs/chains`（stepStates / stopReason / 可续跑点）、
+  `POST /jobs/chains/resume {chainID, patch?}`（单作业的 `/jobs/resume`、
+  `/jobs/interrupted/resume` 保持不变）；`docs/BRIDGE.md` 与 `ep(...)` 文档同步
+  （`tests/check-routes.py` 是静态闸门）；工具名夹具刷新（`check-capture-actions.py --fix`）；
+  `tests/targeted.json` 登记。
+- 三语 + AX；能力页与工具索引自动收录新工具。
+
+**验收矩阵**：
+- harness ~14：六态推导、续跑点三分支（含"启动失败未留 jobID"）、补丁校验、`ChainRun`
+  编解码往返与缺键解码、保留策略。
+- E2E `job-chain` ~10（新定向区 `tests/job-chain-e2e.py`；封闭实例、全自动）：三步链的
+  第 2 步用 `officeBatch` + 不支持的 `format`——启动阶段就被入参校验挡回
+  （`OfficeBatchStore.swift:21-29`，返回 failure、不留 jobID），正好覆盖"启动失败"这条
+  最容易漏的路径；"作业已建但以失败结束"那条另配一个能稳定失败的夹具（实施时确认）。
+  断言：`GET /jobs/chains` 显示 `done, failed, pending` 与停因 → 不带补丁续跑仍失败 →
+  带补丁（`format` 改成 `pdf`）续跑 → 三步全 done，且第 2 步的 `{prev.artifactDir}` 替换成
+  第 1 步的产物目录 → 运行中续跑被拒 → 已完成续跑被拒 → 补丁往第 1 步塞占位符被拒 →
+  优雅退出 + 同 dataDir 重启后链仍在且可续 → 已成功步骤的产物不被重写。
+- agent-eval E82：模型经 `runJobTemplate` 起链 → 某步失败 → 模型读停因、改参数、调
+  `resumeJobChain` → 链完成；断言工具回执与链状态（回执语言跟随实例，断言双语）。
+- `jobs-panel` 扩 +3：链段出现、步骤态、停因文案。
+- 工具目录对账 `tools`（新工具进 `toolDefs` ↔ 桥 ↔ 提示词索引，`tool-catalog-e2e.py`）。
+离屏快照：链卡片与续跑 sheet。
+
+**风险与回退**：
+- 重跑失败步骤的副作用：那一步可能已经写了一半——sheet 写明、不自动回滚（与"已成功步
+  不回滚"同口径）；补丁只动失败步及之后。
+- 误触发：`resumeJobChain` 与 `runJobTemplate` 同级审批；Agent 不能改已成功的步骤。
+- 性能：链记录 ≤ 20 条，步骤态由内存与台账派生，面板渲染不新增扫描。
+- 回退：链段与 sheet 不显示，工具与桥保留（链本身照旧能跑）。
+
+**依赖与顺序**：批 B（旗舰先行）；②-1 的工具过滤在它之后，一次收录。
+
+---
+
+### ④-2 触发器补件：订阅关键词 + 任务时区（P2）
+
+**用户场景**：订阅了高频源，只想要含"rust""webkit"的新文章触发任务——现在每篇都触发，
+被节流吞掉或者刷屏。跨时区协作时想让任务按"北京时间每天 9 点"跑——现在只认本机时区。
+
+**现状依据（PARTIAL）**：
+- EXISTS 订阅触发（v0.9.20 ④-1）：`TaskTriggerCenter.feedDidUpdate` 对该源的每个启用
+  任务各投递一次，上下文带全部新文章（`TaskTriggerCenter.swift:119-130`）；节流见 `:104-111`。
+- MISSING 关键词：`TaskTrigger` 只有 kind / value / debounceSeconds / minIntervalSeconds
+  （`AgentScheduler.swift:72-86`）。
+- MISSING 时区：`recurrence` 为 `.daily(hour:minute:)` / `.weekly(weekday:hour:minute:)`
+  （`AgentScheduler.swift:22-24,350-352`），文件内 `timeZone|TimeZone` 0 命中。
+
+**设计契约**：`TaskTrigger.keywords: [String]?` 与 `keywordMode?`（any / all；Optional +
+`decodeIfPresent`）；纯逻辑 `EventTriggerCore.filterFeedItems`（标题 / 摘要，大小写不敏感，
+空关键词 = 不过滤）；先过滤再组上下文，全被滤掉则不投递、不计节流；任务卡显示"已滤掉 N 篇"。
+任务级 `timeZone: String?`（IANA 标识；非法标识回退本机并在卡片标出）；`AgentScheduler`
+在该时区取"下一个 HH:MM"；`upcomingRuns` 每项带时区后缀。工具 `scheduleTask` 增参
+`keywords` / `timeZone`；触发器编辑行（`AgentTasksView.swift:655` 一带）加两个输入；三语。
+
+**验收**：harness ~8（any / all / 空 / 大小写 / 节流不计；时区换算含夏令时边界、非法标识
+回退）；`task-triggers` 扩 +4（E81 夹具加一篇不含关键词的新文章 → 不投递；含 → 投递；
+时区任务的下一次运行时刻）。
+
+**风险与回退**：关键词太窄会漏触发——任务卡如实显示滤掉篇数。回退 = 不填即旧行为。
+
+**依赖与顺序**：批 F 末尾；容量不足先裁本条。
+
+---
+
+## 五、VideoPro
+
+### ⑤-1 音频降噪（P1；上版 ⑤-2 顺延）
+
+**用户场景**：录讲解 / 口播，空调底噪、风扇声。EQ、压缩、限制都有，就是去不掉底噪。
+
+**现状依据（MISSING）**：处理链 = EQ → 压缩 → 限制（`AudioDSPCore.swift:56-137`）；
+`AudioFXSettings.swift` 内 `denoise|noise|gate` 0 命中。
+
+**设计契约**（沿用 v0.9.20 已过目的设计）：`AudioFXSettings.denoise: Denoise? {amount 0–1}`
+（Optional）；谱减法（vDSP FFT 2048、50% 重叠；以开头 0.5 秒或最安静段估噪声谱；过减因子 2、
+谱底限）；接在 EQ 之前；预设 vocal / podcast 开 0.4；桥 `audiofx {op:set}` 透传；默认关。
+可裁的进阶项：噪声门一级 `gate: Gate? {thresholdDB, ratio, attackMs, releaseMs, holdMs}`。
+
+**验收**：harness（噪声谱估计、参数钳制、旧工程无键可解）；`video-audio-fx` 扩 +5
+（"正弦 + 白噪"夹具：静音段能量下降 ≥ 6 dB，正弦段衰减 ≤ 1 dB；旁路不改动样本；清空设置
+后回原样；旧工程解得开）。
+
+**风险与回退**：音乐 / 非平稳噪声有"水声"伪影 → 默认关；听感交用户判断。回退 = 关。
+
+**依赖与顺序**：批 E。
+
+---
+
+## 六、ImagePro
+
+### ⑥-1 帧动画导出（P1；上版 ⑥-2 顺延）
+
+**用户场景**：做了逐帧涂鸦 / 表情包 / 步骤演示（每层一帧），要导出 GIF 发出去；现在只能
+一层层导静帧再找别的工具拼。
+
+**现状依据（MISSING）**：导出只有 png / jpg / tiff / heic / webp 静帧
+（`ImageTransforms.swift:289-293` 的 UTI 表）；`frameAnimation|exportGIF` 0 命中。
+EXISTS 可复用：全应用唯一的 GIF 编码器 `GIFEncoder`（`Screenshot/GIFEncoder.swift:18-60`：
+PNG 帧序列 + 逐帧延时 → ImageIO，有 ffmpeg 先调色；已进 harness）。
+
+**设计契约**（沿用 v0.9.20）：纯逻辑 `FrameAnimationCore`（帧顺序 = 图层自下而上或自上
+而下、每帧时长、循环次数；隐藏图层不算帧）；导出 GIF（走 `GIFEncoder`）/ APNG / WebP 动图
+（ImageIO 多帧 + 属性字典——实施时先实测 ImageIO 对两种动图编码的支持，不成立就只交 GIF）；
+命令 `export {format:"gif|apng|webp", frameDuration, loop}`；导出对话框提示 GIF 为 256 色。
+
+**验收**：harness ~5；E2E `image-animation` ~5（新定向区）：3 层 → 读回 3 帧、单帧时长与
+循环正确、隐藏图层不算帧、空文档报错不改状态。离屏快照：导出对话框。
+
+**风险与回退**：帧数 × 全尺寸位图的内存 → 沿用大图护栏（超限拒绝，不宣称自动分块）；
+GIF 调色质量取决于有没有 ffmpeg（编码器已处理回落）。回退 = 格式选项不显示，命令保留。
+
+**依赖与顺序**：批 E，⑤-1 之后。
+
+---
+
+## 七、办公能力
+
+### ⑦-1 上版三处界面入口收尾（P0 小改 ×3）
+
+**用户场景与现状**（三处的核心与桥都在 v0.9.20 落地并通过 E2E，差的只是入口）：
+- a. **幻灯片右键菜单**：幻灯片卡片（`PresentationViewerView.swift:147`）上只有图片缩略图
+  的「Replace Image…」菜单（`:185-189`）；复制 / 重排 / 删除 / 隐藏只能走桥。
+- b. **PDF 安全工具入口**：`PDFViewerView.swift` 内 `redact|watermark|encrypt` 0 命中；
+  逻辑在 `PDFSecurity.swift:75,105,135`（`redactRegions` / `watermark` / `encrypt`）。
+- c. **Markdown 查找与字数**：工具栏只有模式 / 保存 / 导出（`MarkdownDocumentView.swift:190-210`），
+  编辑区是裸 `TextEditor`（`:231-238`）；`MarkdownEditCore` 与桥已在。
+
+**设计契约**：
+- a. 卡片 `.contextMenu`：复制 / 删除 / 隐藏（显示）/ 上移 / 下移 → 调既有结构操作；保存
+  口径与「Edit Text…」一致（原地 + `.pptx.bak`，`:66-68`）；隐藏页半透明；对话框写明
+  "自定义放映与跳页链接不会自动更新"。
+- b. 批注工具栏加「涂黑」（拖框 → 区域列表 →「导出涂黑副本…」，写明被涂页整页栅格化、
+  150 / 300 dpi）；页操作菜单加「水印…」「设置打开密码…」（密码只经输入框，不进日志 /
+  会话 / 动作账本）。
+- c. ⌘F 浮条（复用 FindBar 样式）：查找（大小写 / 全词）、上一个 / 下一个、替换 / 全部替换；
+  状态栏「字数 · 字符 · 行」；全部替换是一个撤销组；替换前留 `.bak`（与保存同口径）。
+- 三语 + AX 标签。
+
+**验收**：逻辑层已绿的不重跑（`pptx-slides` / `pdf-security` / `markdown` 只在改动碰到
+核心时跑）。界面层新定向区 `ui-tails`（`tests/ui-tails-e2e.py`，~8 项，全自动）：AX 树里
+三个入口存在（`tools/axdump.swift`）→ 经 AX 走通最短路径（`tools/axpress.swift`；右键
+菜单用 AX 的显示菜单动作，工具不支持就扩一个开关）→ 结果落到数据层断言（涂黑副本里搜索
+零命中；幻灯片数变化；Markdown 替换后保存的内容）。离屏快照各 1 张。
+
+**风险与回退**：风险在交互细节，逻辑已验证。回退 = 入口不显示。
+
+**依赖与顺序**：批 A（三处各自独立提交）。
+
+---
+
+### ⑦-2 DOCX 词句级格式（P1）
+
+**用户场景**：改合同时要把某一句话加粗 / 加下划线。现在只能整段改文字（整段套第一个
+run 的格式），加粗一个词得回 Word。
+
+**现状依据（MISSING）**：段落级编辑只替换文字、保留第一个 run 的格式，头注释明写
+"不承诺 run 级样式编辑"（`DocxParagraphCore.swift:3-5`）；含制表符 / 脚注 / 超链接 /
+图片的段落只读（`:41-48`）；`boldRun|toggleBold|runFormat` 全仓 0 命中。
+
+**设计契约**：
+- 纯逻辑 `DocxRunFormatCore`（Foundation-only）：在指定段落里按**出现序号**定位一段文字
+  （`occurrence`，默认 1；0 命中 / 越界 / 只读段落 → nil），把覆盖它的 run 拆成
+  前 / 选中 / 后三段，给选中段写 `<w:rPr>`（粗体 / 斜体 / 下划线的开或关；保留原 rPr 的
+  其余属性）；跨多个 run 的选区逐 run 拆分；`xml:space="preserve"`。
+- IO 复用既有解包 / 重打包（`unzip -t` 校验）；输出口径与段落编辑一致（实施时对齐
+  `docx-edit` 的既有做法：新文件，或原地 + `.bak`）。
+- 工具 `editDocument {path, op:"format", paragraph, text, occurrence?, format, on}`；
+  桥 `POST /documents/docx/format`；`docs/OFFICE-SUPPORT.md` 同步。
+
+**验收**：harness ~10（单 run 内拆分、跨 run 选区、多个候选按序号、0 命中、只读段落拒绝、
+重复设置幂等、rPr 其余属性保留）；`docx-edit` 扩 +6（加粗一个词 → 读回该 run 带 `<w:b/>`、
+相邻 run 不变；关粗体；跨 run 选区；只读段落拒绝且不改文件；源文件不变；`unzip -t`）。
+
+**风险与回退**：段落序号口径必须与段落编辑同一套（1 起、含表格单元格内段落）；域代码 /
+修订里的文字不允许改。回退 = 工具报"暂不支持"，桥保留。
+
+**依赖与顺序**：批 F。
+
+---
+
+## 可选轨道
+
+### ⑩ DPP（本版 1 个 P2 小项）
+
+**盘点（2026-12-13）**：协议标识未变；状态文档里没勾的只剩 forms 字段语义标注。
+**forms 字段类型提示**：现在只对声明了 `number` / `boolean` 的参数做校验
+（`BrowserToolProvider+DOMTools.swift:1388-1403`），`email / tel / url / date` 的字段语义
+没有透传。设计：`data-dpp-field` 提取结果带 `type`；填写时按类型校验，命中即失败让模型
+自查；`dpp-forms` 扩 +4；**不改协议、不升版本号**。
+
+### ⑪ Website（发版日清单）
+
+版本号、下载链接、SHASUMS、What's New 截图、FAQ JSON-LD（`tools/check_faq_sync.py`）、
+sitemap、dpp spec / gallery、`llms.txt`（`release.sh` 的版本同步断言已覆盖其中四处）。
+线上版本：v0.9.20 规划时记录为 0.9.18，v0.9.19 / v0.9.20 是否已部署发版前核一次（用户执行）。
+
+### ⑫ desire-tools（Rust，本版 P1）
+
+三个纯格式提取器（v0.9.19、v0.9.20 两版顺延）：字幕（SRT / VTT / ASS → 带时间戳文本）、
+Jupyter Notebook（`ipynb` → 单元格 Markdown + 代码 + 文本输出）、iCalendar / vCard
+（`ics` / `vcf` → 事件与联系人字段）。证据：分发表（`crates/ext/extract/src/lib.rs:80-104`）
+没有这些扩展名。不引新依赖。随交：单元测试、`sidecar` 夹具（+9）、Swift 侧 `document`
+工具描述的扩展名清单、Agent 附件分类（`AttachmentCore`）认这些扩展名、
+`docs/MODULE-RUST-EXT.md`。硬规矩：Rust 推送后扫 `gh run list`；clippy 只在 CI 跑。
+裁剪顺序：ipynb → ics / vcf。
+
+---
+
+## 贯穿：可靠性与可发现性
+
+### ⑧-1 子进程等待超时（P0）
+
+**现状依据**：全仓 31 处 `waitUntilExit()`；工具路径上 4 处没有任何超时——端上 Rust 扩展
+的读线程在管道 EOF 后无限等进程退出（`SidecarClient.swift:247`：扩展不出 `result` 行，
+回合的 continuation 就永不恢复）、`zipFiles` 的 `ditto`
+（`BrowserToolProvider+DOMTools.swift:3938-3952`）、媒体探测 `ffprobe`（`:4210-4220`）、
+朗读转码 `afconvert`（`PageAudioExporter.swift:82-98`）。`ProcessTimeout.run` 已有
+（`ProcessTimeout.swift:20-57`），但它在等退出期间不排空 stdout / stderr——子进程输出超过
+管道缓冲（64KB）会写满阻塞，变成假超时。
+
+**设计契约**：
+- `ProcessTimeout.run` 增加后台排空（stdout / stderr 各一个读线程，退出后 join；
+  `discardStderr` 选项），既有签名与默认值不变。
+- 四处接线：`zipFiles` → `ditto`，超时 120 秒；`ffprobe` → 超时 30 秒（捕获 stdout）；
+  `afconvert` → 按输入时长（`max(60, 时长 × 4)` 秒），被杀时删除半成品输出；
+  `SidecarClient` → EOF 后有界等待（10 秒，超时 terminate → 2 秒 → SIGKILL）+ 调用级上限
+  （默认 10 分钟；`run` 工具按自身 `timeoutMs + 60` 秒传入）。
+- 回执统一 `Error: <工具> 超时（N 秒），已终止`；回合照常收尾落盘。
+- 主线程上的两处同步等待（`DownloadStore.swift:914`、`NewTabPage.swift:506`）本版读码定性：
+  确在主 actor 上阻塞就挪到后台队列（小改），否则记录不动。
+
+**验收**：新定向区 `process-timeout`（`tests/process-timeout-e2e.sh`），两段：
+- 纯逻辑段（用 `ProcessTimeout.swift` 编一个小测试程序）：`/bin/sleep 30` + 1 秒超时 →
+  约 3 秒内返回超时错误；子进程写 200KB 到 stderr 后退出 0 → 正常返回且 stderr 完整；
+  `discardStderr` 生效。
+- 接线段（封闭实例，各走一次成功路径）：这四处目前**没有按名覆盖的 E2E**
+  （`tests/*.py` 里 grep `zipFiles` / `ffprobe` / `afconvert` 均 0 命中）——`zipFiles` 打包
+  一个小目录、媒体探测一个夹具文件、朗读导出一段短音频，断言产物存在且回执无 `Error:`；
+  端上扩展调用跑既有 `sidecar` 区不变。
+
+**风险与回退**：超时太短误杀长操作（打包大目录）→ 取宽松上限并写进回执。回退 = 常量调大。
+
+### ⑧-2 性能探针回自动路径（P1）
+
+**现状依据**：`tests/perf-probe.py` 启动必带 `--activate`，注释写"浏览器端点只在激活实例
+可用；firstWindowMs 的口径也以前台启动为准"（`:66-72`）——因此一直被列为手动项。
+**2026-12-13 实测**：去掉 `--activate`、纯后台启动，Release 产物 7/7（§0.8）。注释里的前提
+已不成立（后台实例早就能导航 / 新标签 / 读状态）。
+
+**设计契约**：默认后台启动；`--foreground` 才带 `--activate`（留给要前台口径数字的场合）；
+改头注释；后台跑出的三项计时仍按 Release 阈值判（今天实测远低于阈值）。
+`scripts/release-gates.sh` 的 `do_perf` 去掉"要人守着"的说明；perf 仍是 `--only perf` 的
+按需闸门。`docs/VERSION-PLANNING.md` §4.2 性能一行改为"后台封闭实例、全自动、按需"。
+
+**验收**：`python3 tests/perf-probe.py` 后台连跑两次 7/7；`--foreground` 路径由用户方便时
+手动跑一次（不算发版前提）。
+
+**风险与回退**：后台口径的计时波动大（机器忙时）→ 阈值已留余量；锁屏下未验证 →
+跑不了时如实记 `not_run` + 原因。回退 = 加回 `--activate`。
+
+### ⑧-3 提醒 / 日历的文件替身（P1）
+
+**现状依据（PARTIAL）**：封闭实例里 `EventKitBridge.request` 未授权直接返回 `.suppressed`
+（`EventKitBridge.swift:56-60`，2026-12-13 加，为了不弹系统授权窗）——MUSCLE4 的 5 项
+（提醒创建 / 完成 / 读回、日程写入 + 读回、日程删除走危险审批；
+`tests/execution-e2e.py:1289-1297`）因此整块跳过（`:1252-1261`），只有"当前构建身份恰好
+已授权"时才有覆盖。
+
+**设计契约**：
+- `FileEventStore`（封闭实例专用；`<dataDir>/eventkit.json`，Codable）：提醒（标题 / 备注 /
+  到期 / 完成 / 列表）与事件（标题 / 起止 / 地点 / 备注 / 日历）。
+- `EventKitBridge` 的八个入口在 `StorageRoot.isOverridden` 时走替身：`addReminder` /
+  `listReminders` / `completeReminder` / `updateReminder` / `addEvent` / `updateEvent` /
+  `deleteEvent` / `listEvents`；`request` 返回 `.granted`。唯一命中、多条列候选、错误文案
+  与真机走同一套代码路径（替身只替换 `EKEventStore` 的存取）；Mac Context 的两个快照
+  同样走替身。
+- `GET /system/integrations` 增 `backing: "eventkit" | "file"`；MUSCLE4 的跳过条件改为
+  "既未授权也不是替身"；`tests/targeted.json` 里 `reminders` 的说明同步。
+- 数据随 `<dataDir>` 删除；**绝不碰真机的提醒事项 / 日历**。
+
+**验收**：全新封闭实例上 `tests/execution-e2e.py --muscle 3,4` 的 MUSCLE4 5/5（不再跳过）；
+harness ~5（替身的增删查、唯一命中、多条拒绝）；跑前跑后核对
+`defaults read me.siwi.Desire aiActiveProfileID` 与偏好文件指纹不变（红线例行）。
+
+**风险与回退**：替身与真 EventKit 行为漂移（默认日历、时区）→ 替身只覆盖工具层逻辑，
+真机路径仍是人工冒烟（用户授权后手点一次，不算发版前提）。回退 = 开关关掉回到 `.suppressed`。
+
+### ⑨ 可发现性
+
+- 新工具 `resumeJobChain` 进 `toolDefs` 生成的提示词索引与能力页；`editDocument` 的新 op、
+  `export` 的新格式、`scheduleTask` 的新参数，工具描述同步。
+- 桥端点描述（`ep(...)`）与 `docs/BRIDGE.md` 同步；`docs/OFFICE-SUPPORT.md`（DOCX 词句格式）、
+  `docs/MODULE-RUST-EXT.md`（新提取器）、`docs/AGENT-HISTORY.md` 的「v0.9.21 增补」。
+- 新 UI 全部三语（`check-localization-coverage.py`）+ AX 标签；`WhatsNewCatalog` 0.9.21
+  （≥3 条三语）。
+- 架构决策如有新增（作业链落盘、文件替身），写进 `docs/ARCHITECTURE-DECISIONS.md` 并在
+  AGENTS.md 索引里加一行标题。
+
+### 性能预算
+
+工具开关过滤 = 每次请求一次集合差；链落盘走 DiskStore 防抖；降噪是离线渲染（沿用按设置
+哈希的缓存）；动图导出受大图护栏约束；性能探针的三项计时不得因 ①-1 的偏好改动回退。
+
+---
+
+## 统一验证矩阵
+
+| 条目 | harness | 定向 E2E | agent-eval | 离屏 / AX |
+|---|---|---|---|---|
+| ①-1 | ~6（决策表） | `popup-block` ~7 | — | 站点控件浮层提示行 |
+| ②-1 | ~4 | `agent-tool-toggle` ~6、`tools` | E83 | 能力页开关态 |
+| ②-2 | ~3 | — | E79 扩 1 条 | — |
+| ③-1 | ~10 | `workflow-edit` ~8 | — | 编辑面板 |
+| ④-1 | ~14 | `job-chain` ~10、`jobs-panel` +3、`tools` | E82 | 链卡片、续跑 sheet |
+| ④-2 | ~8 | `task-triggers` +4 | — | — |
+| ⑤-1 | 新增项 | `video-audio-fx` +5 | — | — |
+| ⑥-1 | ~5 | `image-animation` ~5 | — | 导出对话框 |
+| ⑦-1 | 不新增 | `ui-tails` ~8 | — | 三处各 1 张 |
+| ⑦-2 | ~10 | `docx-edit` +6 | — | — |
+| ⑧-1 | 不收（要起子进程） | `process-timeout` | — | — |
+| ⑧-2 | — | 后台 `perf-probe` ×2 | — | — |
+| ⑧-3 | ~5 | `reminders`（MUSCLE4 5/5） | — | — |
+| ⑩ | 新增项 | `dpp-forms` +4 | — | — |
+| ⑫ | Rust 单元测试 | `sidecar` +9 | — | — |
+
+**登记**：新定向区进 `tests/targeted.json`（`check-targeted.py` 在 `tests/run.sh` 里校验引用）；
+E82 / E83 进 `tests/agent-eval.py` 的 CASES 并过 `check-eval-registry.py`；用户可见行为用
+`python3 scripts/changelog.py add <Type>` 写 Unreleased。
+
+## 批次与依赖
+
+见 §0.6。P0 小改与旗舰先行；每批独立构建、每项一个已验证的提交。
+
+## 发版闸门（按 2026-12-13 口径）
+
+- **功能项的验收在落地时完成**：只跑自己的定向检查 + harness，数字记进本稿，发版不重跑。
+- **调度前**：`scripts/release-gates.sh 0.9.21`（默认 = Release 增量构建零警告 + Release
+  冒烟，全自动约 8 分钟）→ 回执提交；`release.sh` 未见有效回执拒绝调度。
+- **按需闸门**（本版改了会话循环的工具表 ②-1、WebView 配置 ①-1、作业链 ④-1，各点名一次）：
+  `--only 190`、`--only agentEval`；`--only perf` 仅当 ①-1 的偏好改动进了 WebView 创建路径。
+- harness / Rust（fmt + clippy + 测试）/ What's New 由 `release.sh` 自带。
+- 只在用户说「发」之后调度；runner 固定 `xcode-27`。
+
+---
+
+## 附：版本验收记录模板（发版后填）
+
+- 分支/提交：
+- 发版提交/构建号：
+- 云端 run：
+- tag/资产/SHA-256：
+- harness：
+- agent-eval（E82 / E83）/定向 E2E（逐区数字）：
+- 190 / 冒烟 / perf（回执逐项；`not_run` 的写原因）：
+- clean build：
+- spike 结论（①-1 三条判据）：
+- 未跑项与原因：
+- 裁剪项与原因：
+
+---
+
+## 附：已核实的候补池（本版不做，下一版从这里取）
+
+> 2026-12-13 用类型名 / API 名 / 字符串三种写法 grep 复核；取用时仍要重新核对行号。
+
+| 候选 | 状态 | 证据 | 量级 |
+|---|---|---|---|
+| 消息引用（引用某条消息再问） | MISSING | `quotedMessage\|quoteMessage` 0 命中 | S–M |
+| 回复多候选 / 变体 | PARTIAL | 只有单次重新生成；`variantOf\|candidatesCount` 0 命中 | L |
+| 应用内评估运行器 | MISSING | 只有导出夹具；`runEvalCase\|evalRunner` 0 命中 | M |
+| 工具三态权限（总是允许 / 询问 / 禁用） | — | ②-1 之后在它上面长 | S–M |
+| 跨导航撤销 | MISSING | 日志只在页面世界内存里：`UserScripts/page-edit-journal.js:3-4`（导航 / 重载即丢） | L |
+| 剪贴板触发 | 只差接线 | 轮询已有（`ClipboardHistoryStore.swift:45-66`）；隐私边界未定 | S + 设计 |
+| 作业链的定时触发 | MISSING | 定时只挂单命令模板与工作流（`AgentScheduler.swift:22-24`） | S–M |
+| DoH 直连 | PARTIAL | `Features/Settings/LocalProxySettings.swift:95`（只有经本地代理的流量走 DoH） | M |
+| 指纹防护 | MISSING | `fingerprintProtect\|canvasNoise\|webglVendor` 0 命中；会破坏绘图 / 游戏页 | L（高风险） |
+| 扩展商店 / 真 Service Worker | PARTIAL | 本地导入 + 签名目录已有；后台是常驻 webview（`PluginBackgroundRuntime.swift:17-21`，子代理取证） | XL / L |
+| 签名与公证 | 外部依赖 | `scripts/sign-app.sh` 仍自签（子代理取证）；要开发者账号 | — |
+| 视频防抖 / 嵌套序列 | MISSING | `stabiliz\|deshake` 0 命中 | L / XL |
+| 内容识别填充 | MISSING | `contentAware\|inpaint` 0 命中 | XL |
+| 非破坏裁剪 | MISSING（现状破坏性） | `ImageEditorDocument.swift:1942`（`crop(to:)` 直接重写各层位图） | M–L |
+| 自动对齐扩展（旋转 / 缩放 / 特征点） | PARTIAL | `LayerStackCore.swift:50-95` 只做平移 | M–L |
+| PDF 压缩 / 对比 / 内容流级涂黑 | MISSING | `compressPDF\|PDFCompare` 0 命中 | S–M / L / L–XL |
+| PPTX 导出带图片（PDF / HTML） | MISSING | `renderSlide\|pptxToPDF` 0 命中 | M–L |
+| XLSX 条件格式 / 公式计算引擎 | MISSING | `conditionalFormatting\|dataBar\|colorScale` 0 命中 | M–L / XL |
+| 白板画布 | MISSING | 块是有序列表、无坐标（`WhiteboardSpec.swift:6-8`） | XL |
+| 真前台路径的视觉点击链（MUSCLE12） | 手动项 | 依赖前台与像素对比 | — |

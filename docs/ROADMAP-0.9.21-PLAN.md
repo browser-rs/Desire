@@ -294,6 +294,13 @@ E2E `popup-block` ~7（新定向区）：夹具页加载即 `window.open` → �
 **验收**：harness ~3（等长、少一行、多一行）；E79 扩 1 条断言（带 `detail` 的计划 →
 编辑保存 → 运行中的步骤仍带 `detail`）。
 
+**已落地（2026-12-13）**：合并逻辑放在 `PlanModeCore.mergeEdits`（最长公共子序列对齐概要；
+相同行直接对应、等长改动块按位置对应、行数不等的块不带 detail、编辑方自带的 detail 优先），
+由 `AgentSessionStore.resolvePlan(.edit)` 调用——界面（`PlanCard`）与桥 `/agent/plan/resolve`
+两条路都走它，视图仍只按行传概要。验证：**harness +7（6853/0）**；**E79 扩为 17 条断言**
+（新增第三份计划 → 桥 `edit` 只传改了措辞的概要 → 假端点看到带原 detail 的批准消息才执行，
+`--only E79` 59/59）。跑前跑后用户偏好与钥匙串基线不变。
+
 **依赖与顺序**：批 A。
 
 ---

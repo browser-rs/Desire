@@ -849,6 +849,23 @@ c.addEventListener('click', function(ev) {
             self.wfile.write(b"data: [DONE]\n\n")
             self.wfile.flush(); self.close_connection = True
             return
+        # v0.9.21 ②-2：编辑后的计划若丢了步骤说明（"— writeFile the approved content"），
+        # 就不执行——用例据此断言"只改概要的编辑保留了 detail"。
+        if "Create plan-eval.txt (reworded)" in mode_text and not has_tool \
+                and "— writeFile the approved content" not in mode_text:
+            chunk = {"id": "chatcmpl-editlost", "object": "chat.completion.chunk",
+                     "created": int(time.time()), "model": model,
+                     "choices": [{"index": 0, "delta": {"role": "assistant",
+                                                        "content": "PLANDETAILLOST"},
+                                  "finish_reason": None}]}
+            self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+            done = {"id": "chatcmpl-editlost", "object": "chat.completion.chunk",
+                    "created": int(time.time()), "model": model,
+                    "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}
+            self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+            self.wfile.write(b"data: [DONE]\n\n")
+            self.wfile.flush(); self.close_connection = True
+            return
         if "The user approved this plan" in mode_text and not has_tool:
             call = {"index": 0, "id": "call_exec", "type": "function",
                     "function": {"name": "writeFile",
@@ -3820,6 +3837,32 @@ def case_plan_mode():
     time.sleep(1.5)
     check("E79 拒绝后不执行", not plan_file.exists())
     check("E79 拒绝后卡已清空", (bridge("GET", "/agent/plan") or {}).get("pending") in (None, {}))
+
+    # 5) 编辑后执行（v0.9.21 ②-2）：只改概要的编辑，没变的步骤仍带回原 detail。
+    #    假端点看到丢了 detail 的编辑计划就回 PLANDETAILLOST、不执行。
+    run_case("EVALPLANX 改措辞")
+    state = bridge("GET", "/agent/plan")
+    check("E79 第三份计划挂起", (state.get("pending") or {}).get("title") == "Write the plan fixture",
+          str(state)[:200])
+    before_ids = {m.get("id") for m in bridge("GET", "/agent/messages").get("messages", [])}
+    edited = bridge("POST", "/agent/plan/resolve",
+                    body={"decision": "edit", "steps": ["Create plan-eval.txt (reworded)"]})
+    check("E79 编辑已提交", edited.get("ok") is True, str(edited)[:160])
+    deadline = time.time() + 60
+    final = ""
+    while time.time() < deadline:
+        after = bridge("GET", "/agent/messages")
+        fresh = [m for m in after.get("messages", [])
+                 if m.get("id") not in before_ids and m.get("role") == "assistant"]
+        if fresh and not after.get("busy"):
+            final = fresh[-1].get("content") or ""
+            break
+        time.sleep(0.5)
+    check("E79 编辑后改了措辞的步骤仍带原 detail", final == "PLANDONE", final[:120])
+    check("E79 编辑后的计划照常执行", plan_file.exists()
+          and "hello-plan" in plan_file.read_text(encoding="utf-8"))
+    plan_file.unlink(missing_ok=True)
+    check("E79 编辑执行后卡已清空", (bridge("GET", "/agent/plan") or {}).get("pending") in (None, {}))
 
     # 收尾：关计划模式（后续用例不受影响）
     bridge("POST", "/agent/plan/mode", body={"mode": "off"})

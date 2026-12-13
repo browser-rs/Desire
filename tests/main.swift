@@ -24972,6 +24972,44 @@ func testPlanModeCore() {
     check("计划模式：批准消息",
           message.contains("1. 一") && message.contains("2. 二 — 细节")
           && message.contains("User notes: 小心"))
+
+    // v0.9.21 ②-2：编辑后的步骤与原步骤对齐，detail 跟着对应的步骤留下来。
+    let planSteps = [PlanModeCore.Step(summary: "一", detail: "d1"),
+                     PlanModeCore.Step(summary: "二", detail: "d2"),
+                     PlanModeCore.Step(summary: "三", detail: "d3")]
+    let reworded = PlanModeCore.mergeEdits(
+        original: planSteps,
+        edited: [.init(summary: "一"), .init(summary: "二（改）"), .init(summary: "三")])
+    check("计划编辑：等长时按位置对齐（改了措辞仍是同一步）",
+          reworded == [.init(summary: "一", detail: "d1"), .init(summary: "二（改）", detail: "d2"),
+                       .init(summary: "三", detail: "d3")])
+    let deleted = PlanModeCore.mergeEdits(original: planSteps,
+                                           edited: [.init(summary: "一"), .init(summary: "三")])
+    check("计划编辑：删行后相同行各带各的 detail，不串位",
+          deleted == [.init(summary: "一", detail: "d1"), .init(summary: "三", detail: "d3")])
+    let inserted = PlanModeCore.mergeEdits(
+        original: planSteps,
+        edited: [.init(summary: "零"), .init(summary: "一"), .init(summary: "二"),
+                 .init(summary: "三")])
+    check("计划编辑：新增的行不带 detail",
+          inserted == [.init(summary: "零"), .init(summary: "一", detail: "d1"),
+                       .init(summary: "二", detail: "d2"), .init(summary: "三", detail: "d3")])
+    let replaced = PlanModeCore.mergeEdits(original: planSteps,
+                                           edited: [.init(summary: "甲"), .init(summary: "乙")])
+    check("计划编辑：全部重写且行数不等时不硬凑 detail",
+          replaced == [.init(summary: "甲"), .init(summary: "乙")])
+    let own = PlanModeCore.mergeEdits(
+        original: planSteps,
+        edited: [.init(summary: "一", detail: "新说明"), .init(summary: "二"),
+                 .init(summary: "  \n"), .init(summary: " 三 ")])
+    check("计划编辑：自带的 detail 优先、空行忽略、首尾空白不影响对应",
+          own == [.init(summary: "一", detail: "新说明"), .init(summary: "二", detail: "d2"),
+                  .init(summary: "三", detail: "d3")])
+    check("计划编辑：原计划为空时原样返回",
+          PlanModeCore.mergeEdits(original: [], edited: [.init(summary: "x", detail: "d")])
+              == [.init(summary: "x", detail: "d")])
+    check("计划编辑：编辑为空时返回空（交给 sanitizedSteps 判非法）",
+          PlanModeCore.mergeEdits(original: planSteps, edited: [.init(summary: " ")]) == [])
     eq("计划模式：off", PlanModeCore.status(planMode: false, approvedExecution: false,
                                             hasPending: false), .off)
     eq("计划模式：等待计划", PlanModeCore.status(planMode: true, approvedExecution: false,

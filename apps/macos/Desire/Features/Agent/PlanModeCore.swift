@@ -74,6 +74,71 @@ nonisolated enum PlanModeCore {
         return Array(cleaned.prefix(maxSteps))
     }
 
+    /// 计划卡「编辑后执行」的合并（v0.9.21 ②-2）：卡片上只显示、也只让用户改每步的
+    /// 概要，原步骤的 `detail` 要跟着对应的步骤留下来——此前按行重建，改一个字全部
+    /// 说明都丢。对齐按概要做：逐字相同的行直接对应；夹在相同行之间、两侧行数相等
+    /// 的改动块按位置一一对应（改了措辞的仍是同一步）；行数不等的块（增删步骤）
+    /// 不带 detail。编辑方自带的 detail 优先；空概要的行丢弃。
+    static func mergeEdits(original: [Step], edited: [Step]) -> [Step] {
+        let newLines = edited.compactMap { step -> (summary: String, detail: String?)? in
+            let summary = step.summary.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !summary.isEmpty else { return nil }
+            let detail = step.detail?.trimmingCharacters(in: .whitespacesAndNewlines)
+            return (summary, (detail?.isEmpty ?? true) ? nil : detail)
+        }
+        let oldLines = original.map { $0.summary.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let n = oldLines.count
+        let m = newLines.count
+        guard n > 0, m > 0 else {
+            return newLines.map { Step(summary: $0.summary, detail: $0.detail) }
+        }
+        // 最长公共子序列的长度表（步数上限 20，直接 DP）。
+        var table = [[Int]](repeating: [Int](repeating: 0, count: m + 1), count: n + 1)
+        for i in stride(from: n - 1, through: 0, by: -1) {
+            for j in stride(from: m - 1, through: 0, by: -1) {
+                table[i][j] = oldLines[i] == newLines[j].summary
+                    ? table[i + 1][j + 1] + 1
+                    : max(table[i + 1][j], table[i][j + 1])
+            }
+        }
+        var out: [Step] = []
+        var pendingOld: [Int] = []
+        var pendingNew: [Int] = []
+        func flush() {
+            if pendingNew.count == pendingOld.count {
+                for (offset, newIndex) in pendingNew.enumerated() {
+                    out.append(Step(summary: newLines[newIndex].summary,
+                                    detail: newLines[newIndex].detail ?? original[pendingOld[offset]].detail))
+                }
+            } else {
+                out.append(contentsOf: pendingNew.map {
+                    Step(summary: newLines[$0].summary, detail: newLines[$0].detail)
+                })
+            }
+            pendingOld.removeAll(keepingCapacity: true)
+            pendingNew.removeAll(keepingCapacity: true)
+        }
+        var i = 0
+        var j = 0
+        while i < n || j < m {
+            if i < n, j < m, oldLines[i] == newLines[j].summary {
+                flush()
+                out.append(Step(summary: newLines[j].summary,
+                                detail: newLines[j].detail ?? original[i].detail))
+                i += 1
+                j += 1
+            } else if i < n, j >= m || table[i + 1][j] >= table[i][j + 1] {
+                pendingOld.append(i)
+                i += 1
+            } else {
+                pendingNew.append(j)
+                j += 1
+            }
+        }
+        flush()
+        return out
+    }
+
     /// 批准后执行回合的用户消息：计划原文 + 执行要求（模型据此 updatePlan 并逐步做）。
     static func approvedMessage(title: String, steps: [Step], notes: String?) -> String {
         var lines = ["The user approved this plan. Execute it now, step by step, and keep updatePlan in sync.",

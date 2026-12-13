@@ -2956,7 +2956,11 @@ class AgentSessionStore: ObservableObject {
                 setPlanModeValue(false)
             }
         case .approve, .edit:
-            let steps = decision == .edit ? (editedSteps ?? plan.steps) : plan.steps
+            // 编辑只改得了概要：没变的步骤把原 detail 合回来（v0.9.21 ②-2）。
+            var steps = plan.steps
+            if decision == .edit, let editedSteps {
+                steps = PlanModeCore.mergeEdits(original: plan.steps, edited: editedSteps)
+            }
             guard let clean = PlanModeCore.sanitizedSteps(steps) else {
                 appendLocalAssistant(String(localized: "The plan has no steps left — ask the Agent for a new plan."))
                 return

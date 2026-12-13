@@ -96,9 +96,10 @@ if selected harness || selected 190 || selected agentEval; then
     -derivedDataPath "$DD" build CODE_SIGNING_ALLOWED=NO > "$DEV_LOG" 2>&1 \
     || { echo "Debug 构建失败，见 $DEV_LOG" >&2; exit 1; }
   grep -q "BUILD SUCCEEDED" "$DEV_LOG" || { echo "Debug 构建未成功，见 $DEV_LOG" >&2; exit 1; }
-  if grep -q "warning:" "$DEV_LOG"; then
+  # appintentsmetadataprocessor 的 "Metadata extraction skipped" 不是代码警告（AGENTS 豁免）。
+  if grep "warning:" "$DEV_LOG" | grep -v "appintentsmetadataprocessor" | head -1 > /dev/null; then
     echo "Debug 构建有警告（见 ${DEV_LOG}）——零警告是硬口径" >&2
-    grep "warning:" "$DEV_LOG" | head -5 >&2
+    grep "warning:" "$DEV_LOG" | grep -v "appintentsmetadataprocessor" | head -5 >&2
     exit 1
   fi
   SIGNED_APP="$DD/Build/Products/Debug/Desire.app"
@@ -202,7 +203,7 @@ if selected releaseBuild; then
   if xcodebuild -project apps/macos/Desire.xcodeproj -scheme Desire -configuration Release \
       -derivedDataPath "$DD" build CODE_SIGNING_ALLOWED=NO > "$REL_LOG" 2>&1 \
      && grep -q "BUILD SUCCEEDED" "$REL_LOG"; then
-    if grep -q "warning:" "$REL_LOG"; then
+    if grep "warning:" "$REL_LOG" | grep -v "appintentsmetadataprocessor" | head -1 > /dev/null; then
       GATE_RELBUILD=$(fail_or_not_run releaseBuild "Release 增量构建出现警告（见日志）" "$REL_LOG")
     else
       D_RELBUILD="增量 Release 构建零警告"

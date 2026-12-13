@@ -1,8 +1,8 @@
 # v0.9.20 规划稿（2026-12-12）—— 看得全 · 先商量 · 涂得净
 
 > **状态**：实施完成（2026-12-13；P1 项全部落地，P2 项按容量取舍进下版候补池，
-> 明细见「裁剪记录」）。发版待用户「发」指令：`release-gates.sh 0.9.20`（回执）→
-> main 合并 → `release.sh 0.9.20` → 云端双架构。
+> 明细见「裁剪记录」）。闸门回执已出（`63344b2a`：Release 构建零警告 +
+> 冒烟 48/48），待用户「发」指令：main 合并 → `release.sh 0.9.20` → 云端双架构。
 > 原状态：实施中（2026-12-12 用户「按建议」批准全部默认值：旗舰 ③-1；PDF 涂黑接受
 > 被涂页整页栅格化；默认弹窗拦截做成设置项、默认开、spike 先行；⑤/⑥ 的 P1 = 场景检测 +
 > 自动对齐堆栈；PPTX 复制页不继承备注；⑫ 取字幕 / ipynb / ics·vcf；P0 位留给用户用
@@ -927,8 +927,8 @@ v0.9.19 ⑩ 修了两处正确性缺陷并把工具链对齐（schema 覆盖、�
 | 定向 E2E | `bash tests/run-targeted.sh <area…>` | tab-restore-safety、popup-block、plan-mode、session-cwd、iframe-tools、task-triggers、video-scene-detect、video-audio-fx、image-stack、image-animation、pptx-slides、pdf-security、pdf-form-controls、pdf-form-flatten、markdown、model-pin、dpp-forms、sidecar |
 | agent-eval | `python3 tests/agent-eval.py`（封闭实例） | 既有 + 补交 E77/E78 + E22 扩展 + 新增 E79–E81。**实测 220/220**（2026-12-13，`10525193` 修掉 E21 之后） |
 | 190 | 本版改浏览器/Agent 运行路径 → 发版前跑**一次**（`scripts/release-gates.sh`） | 目标全过；环境失败单列。**实测 191/191 ×4**（2026-12-13，同一份应用代码；此后唯一的产品改动是 `6c63c9b6`「封闭实例不弹授权窗」，按改动面只定向跑了 MUSCLE3/4：通过，MUSCLE4 未授权自动跳过；MUSCLE12 借到前台的真实路径本轮未跑） |
-| Release 冒烟 | `python3 tests/release-smoke.py` | 新端点/字段 |
-| Release clean | `xcodebuild -configuration Release clean build` | 零警告（云端双架构同样强制） |
+| Release 冒烟 | `python3 tests/release-smoke.py` | 新端点/字段。**实测 48/48**（2026-12-13，Release 产物、后台封闭实例，回执 `63344b2a`） |
+| Release clean | `xcodebuild -configuration Release clean build` | 零警告（云端双架构同样强制）。本地 Release 构建：首跑抓到 1 条 Release-only 警告（实测记录 ⑥，`e8e6c844` 修），修后零警告（回执 `63344b2a`） |
 | perf | `python3 tests/perf-probe.py` | 7/7。**手动项**（要把实例拉到前台），本版未跑，不进自动路径、不算发版前提 |
 | 本地化 / What's New | `check-localization-coverage.py`、`check-whatsnew.py --require 0.9.20` | 三语、无死键；≥3 条。**实测**：6945 键三语齐全、无死键（2026-12-13）；What's New 0.9.20 九条已入闸 |
 | 结构 | `check-routes.py` / `check-conventions.py` / `check-targeted.py` / `check-eval-registry.py` | 路由/约定/登记 |

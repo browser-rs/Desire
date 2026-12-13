@@ -641,6 +641,20 @@ Jupyter Notebook（`ipynb` → 单元格 Markdown + 代码 + 文本输出）、i
 
 **风险与回退**：超时太短误杀长操作（打包大目录）→ 取宽松上限并写进回执。回退 = 常量调大。
 
+**已落地（2026-12-13）**：`ProcessTimeout.run` 等退出期间后台排空 stdout / stderr（新增
+`discardStderr`；`Failure.timedOut` 区分"被我们终止"），新增 `wait(for:timeout:grace:)` 给
+自带读线程的调用方。接线 **六处**（比规划多两处同类的）：`zipFiles`（ditto，120 秒，
+后台执行，超时清半成品）、`analyzeMedia`（ffprobe，30 秒，后台执行）、朗读导出
+（afconvert，`max(60, 输入秒数 × 4)`）、端上扩展宿主流式读线程（EOF 后最多等 10 秒，
+兜底 terminate 升级到 SIGKILL；**调用级上限其实已由 `timeout` + 兜底提供**，没有新加）、
+新标签页「压缩为 zip」（确在主线程上同步等——改后台执行、300 秒）、下载回执探测
+（ffprobe，`nonisolated` 不在主线程但同样无超时——15 秒）。实施中查清一处：超时路径
+不能等读线程——被终止的 shell 留下的孤儿子进程握着管道写端，会白等满 2 秒上限。
+验证：新定向区 **`process-timeout` 18/18**（把 `ProcessTimeout.swift` 编成测试程序实测：
+吞 SIGTERM 的进程 3.2 秒内升级到 SIGKILL、200KB stderr / stdout 不假超时、`discardStderr`、
+`wait(for:)` 2.1 秒、非零退出与启动失败；桥 `/diag/tool-chain` 走通 zipFiles / 朗读导出 /
+媒体探测）；既有 **`sidecar`、`tools`** 两区通过；harness 6853/0；Debug 构建零代码警告。
+
 ### ⑧-2 性能探针回自动路径（P1）
 
 **现状依据**：`tests/perf-probe.py` 启动必带 `--activate`，注释写"浏览器端点只在激活实例

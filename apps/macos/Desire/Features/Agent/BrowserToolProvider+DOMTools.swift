@@ -3935,20 +3935,24 @@ extension BrowserToolProvider {
             }
             let safeOut = outName.hasSuffix(".zip") ? outName : outName + ".zip"
             let outURL = AgentWorkspace.shared.directory.appendingPathComponent(safeOut)
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-            process.arguments = ["-c", "-k", "--keepParent"] + resolved.map(\.path) + [outURL.path]
-            let errPipe = Pipe()
-            process.standardError = errPipe
+            // 有界等待（v0.9.21 ⑧-1）：此前 ditto + waitUntilExit() 没有超时，且同步
+            // 等在主 actor 上——遇到坏包或卡住的挂载会连界面一起挂住。现在后台执行，
+            // 120 秒没完就终止，并清掉被终止的半成品。
+            let zipArguments = ["-c", "-k", "--keepParent"] + resolved.map(\.path) + [outURL.path]
+            let zipped: ProcessTimeout.Output
             do {
-                try process.run()
-                process.waitUntilExit()
+                zipped = try await Task.detached(priority: .utility) {
+                    try ProcessTimeout.run(executable: URL(fileURLWithPath: "/usr/bin/ditto"),
+                                           arguments: zipArguments, timeout: 120)
+                }.value
+            } catch let failure as ProcessTimeout.Failure where failure.timedOut {
+                try? FileManager.default.removeItem(at: outURL)
+                return Self.fail("zip failed: \(failure.localizedDescription)")
             } catch {
                 return Self.fail("zip failed: \(error.localizedDescription)")
             }
-            guard process.terminationStatus == 0 else {
-                let message = String(data: errPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-                return Self.fail("zip failed: \(message.suffix(200))")
+            guard zipped.status == 0 else {
+                return Self.fail("zip failed: \(zipped.stderr.suffix(200))")
             }
             RecentLocalFiles.record(url: outURL)   // 产文件入账（v0.8.13 基础件 14 同款）
             AgentActionStore.shared.record(
@@ -4203,44 +4207,42 @@ extension BrowserToolProvider {
             guard FileManager.default.fileExists(atPath: mediaURL.path) else {
                 return Self.fail("File not found: \(mediaURL.lastPathComponent)")
             }
-            // 快路径：ffprobe
-            if let probe = FFmpegExporter.locate()?.deletingLastPathComponent()
-                .appendingPathComponent("ffprobe"),
-               FileManager.default.isExecutableFile(atPath: probe.path) {
-                let process = Process()
-                process.executableURL = probe
-                process.arguments = ["-v", "error", "-show_format", "-show_streams",
-                                     "-of", "json", mediaURL.path]
-                let pipe = Pipe()
-                process.standardOutput = pipe
-                process.standardError = FileHandle.nullDevice
-                process.standardInput = FileHandle.nullDevice
-                if (try? process.run()) != nil {
-                    let data = pipe.fileHandleForReading.readDataToEndOfFile()
-                    process.waitUntilExit()
-                    if process.terminationStatus == 0,
-                       let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-                        var lines: [String] = ["probe: ffprobe (full detail)"]
-                        if let format = obj["format"] as? [String: Any] {
-                            let duration = (format["duration"] as? String).map { Double($0) } ?? nil
-                            lines.append("container: \(format["format_name"] as? String ?? "?") · \(MediaEditCore.formatClock(duration ?? 0)) · \(format["bit_rate"] as? String ?? "?") bit/s")
+            // 快路径：ffprobe（v0.9.21 ⑧-1：后台执行、30 秒有界等待——此前
+            // `waitUntilExit()` 没有超时，坏文件会让探测连界面一起挂住）。
+            let ffprobe = FFmpegExporter.locate()?.deletingLastPathComponent()
+                .appendingPathComponent("ffprobe")
+            let probeArguments = ["-v", "error", "-show_format", "-show_streams",
+                                  "-of", "json", mediaURL.path]
+            let probed: ProcessTimeout.Output?
+            if let ffprobe, FileManager.default.isExecutableFile(atPath: ffprobe.path) {
+                probed = try? await Task.detached(priority: .utility) {
+                    try ProcessTimeout.run(executable: ffprobe, arguments: probeArguments,
+                                           timeout: 30, captureStdout: true, discardStderr: true)
+                }.value
+            } else {
+                probed = nil
+            }
+            if let probed, probed.status == 0,
+               let obj = try? JSONSerialization.jsonObject(with: probed.stdout) as? [String: Any] {
+                var lines: [String] = ["probe: ffprobe (full detail)"]
+                if let format = obj["format"] as? [String: Any] {
+                    let duration = (format["duration"] as? String).map { Double($0) } ?? nil
+                    lines.append("container: \(format["format_name"] as? String ?? "?") · \(MediaEditCore.formatClock(duration ?? 0)) · \(format["bit_rate"] as? String ?? "?") bit/s")
+                }
+                if let streams = obj["streams"] as? [[String: Any]] {
+                    for (index, stream) in streams.enumerated() {
+                        let type = stream["codec_type"] as? String ?? "?"
+                        let codec = stream["codec_name"] as? String ?? "?"
+                        if type == "video" {
+                            lines.append("track\(index): video \(codec) \(stream["width"] as? Int ?? 0)x\(stream["height"] as? Int ?? 0) @ \(stream["r_frame_rate"] as? String ?? "?") fps")
+                        } else if type == "audio" {
+                            lines.append("track\(index): audio \(codec) \(stream["channels"] as? Int ?? 0)ch \(stream["sample_rate"] as? String ?? "?") Hz")
+                        } else {
+                            lines.append("track\(index): \(type) \(codec)")
                         }
-                        if let streams = obj["streams"] as? [[String: Any]] {
-                            for (index, stream) in streams.enumerated() {
-                                let type = stream["codec_type"] as? String ?? "?"
-                                let codec = stream["codec_name"] as? String ?? "?"
-                                if type == "video" {
-                                    lines.append("track\(index): video \(codec) \(stream["width"] as? Int ?? 0)x\(stream["height"] as? Int ?? 0) @ \(stream["r_frame_rate"] as? String ?? "?") fps")
-                                } else if type == "audio" {
-                                    lines.append("track\(index): audio \(codec) \(stream["channels"] as? Int ?? 0)ch \(stream["sample_rate"] as? String ?? "?") Hz")
-                                } else {
-                                    lines.append("track\(index): \(type) \(codec)")
-                                }
-                            }
-                        }
-                        return lines.joined(separator: "\n")
                     }
                 }
+                return lines.joined(separator: "\n")
             }
             // 回退：AVFoundation
             let asset = AVURLAsset(url: mediaURL)

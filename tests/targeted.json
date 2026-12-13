@@ -1044,6 +1044,18 @@
         }
       ]
     },
+    "process-timeout": {
+      "what": "子进程等待超时（v0.9.21 ⑧-1）：ProcessTimeout 的超时升级到 SIGKILL 与管道排空（编译受测文件实测）；zipFiles / exportPageAudio(afconvert) / analyzeMedia(ffprobe) 三条有界等待接线",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/process-timeout-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
+    },
     "jobs-panel": {
       "what": "作业面板搜索/批量取消（v0.9.4 件 4-1）：/jobs?q、ids 批量逐条回执、已取消/不存在项说明",
       "checks": [

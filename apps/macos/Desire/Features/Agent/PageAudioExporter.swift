@@ -49,7 +49,7 @@ nonisolated enum PageAudioExporter {
             written += 1
         }
         guard written > 0 else { throw ExportError.noText }
-        try convert(temp, to: output)
+        try await convert(temp, to: output)
         return written
     }
 
@@ -78,23 +78,29 @@ nonisolated enum PageAudioExporter {
         }
     }
 
-    private static func convert(_ input: URL, to output: URL) throws {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/afconvert")
-        process.arguments = ["-f", "m4af", "-d", "aac", "-b", "32000",
-                             input.path, output.path]
-        let pipe = Pipe()
-        process.standardError = pipe
+    /// `afconvert` 转 AAC。按输入时长给宽松上限（v0.9.21 ⑧-1）：此前
+    /// `waitUntilExit()` 没有超时，转换卡住就永久挂住调用方。22.05kHz 单声道
+    /// 16bit ≈ 44100 字节/秒；下限 60 秒，超时或失败都不留半成品输出。
+    private static func convert(_ input: URL, to output: URL) async throws {
+        let bytes = (try? FileManager.default.attributesOfItem(atPath: input.path))?[.size] as? Double ?? 0
+        let limit = max(60, (bytes / 44_100) * 4)
+        let inputPath = input.path
+        let outputPath = output.path
         do {
-            try process.run()
+            let converted = try await Task.detached(priority: .utility) {
+                try ProcessTimeout.run(
+                    executable: URL(fileURLWithPath: "/usr/bin/afconvert"),
+                    arguments: ["-f", "m4af", "-d", "aac", "-b", "32000", inputPath, outputPath],
+                    timeout: limit)
+            }.value
+            guard converted.status == 0 else {
+                let detail = converted.stderr.isEmpty
+                    ? "afconvert exited \(converted.status)" : converted.stderr
+                throw ExportError.convertFailed(String(detail.prefix(300)))
+            }
         } catch {
-            throw ExportError.convertFailed(error.localizedDescription)
-        }
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else {
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            let message = String(data: data, encoding: .utf8) ?? "afconvert exited \(process.terminationStatus)"
-            throw ExportError.convertFailed(String(message.prefix(300)))
+            try? FileManager.default.removeItem(at: output)
+            throw error
         }
     }
 

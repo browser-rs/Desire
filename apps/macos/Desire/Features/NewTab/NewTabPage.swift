@@ -494,19 +494,20 @@ struct NewTabPage: View {
     }
 
     /// 压缩为 zip（v0.8.14 基础件 5）：ditto -c -k 同目录落同名 zip。
+    /// 后台执行 + 有界等待（v0.9.21 ⑧-1）：此前 ditto + waitUntilExit() 同步等在主线程上，
+    /// 压缩大目录时新标签页整块卡住，卡住的挂载则永久挂起。
     private func compressToZip(_ entry: RecentLocalFiles.Entry) {
         let src = URL(string: entry.url)?.path ?? ""
         guard FileManager.default.fileExists(atPath: src) else { return }
         let dest = (src as NSString).deletingPathExtension + ".zip"
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-        process.arguments = ["-c", "-k", src, dest]
-        do {
-            try process.run()
-            process.waitUntilExit()
-        } catch {}
-        if let url = URL(string: "file://" + dest) {
-            onNavigate(url.absoluteString)
+        let arguments = ["-c", "-k", src, dest]
+        Task {
+            let zipped = try? await Task.detached(priority: .utility) {
+                try ProcessTimeout.run(executable: URL(fileURLWithPath: "/usr/bin/ditto"),
+                                       arguments: arguments, timeout: 300)
+            }.value
+            guard zipped?.status == 0 else { return }
+            onNavigate(URL(fileURLWithPath: dest).absoluteString)
         }
     }
 

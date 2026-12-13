@@ -244,7 +244,10 @@ enum SidecarClient {
                             }
                         }
                     }
-                    process.waitUntilExit()
+                    // EOF 之后有界等待退出（v0.9.21 ⑧-1）：此前 `waitUntilExit()` 没有
+                    // 超时——宿主写完 result 行却不退出（SIGTERM 被吞）时，回合的
+                    // continuation 永不恢复。
+                    ProcessTimeout.wait(for: process, timeout: 10, grace: 2)
                     handle?.detach()
                     if let result {
                         if result["ok"] as? Bool == true {
@@ -264,7 +267,10 @@ enum SidecarClient {
                 reader.start()
                 // 客户端兜底：宿主自己的看门狗应该先退出。
                 DispatchQueue.global().asyncAfter(deadline: .now() + max(timeout, 1) + 10) {
-                    if process.isRunning { process.terminate() }
+                    guard process.isRunning else { return }
+                    process.terminate()
+                    // terminate 不奏效就升级到 SIGKILL（v0.9.21 ⑧-1）。
+                    ProcessTimeout.wait(for: process, timeout: 5, grace: 2)
                 }
             }
         } onCancel: {

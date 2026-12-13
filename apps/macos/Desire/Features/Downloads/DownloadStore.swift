@@ -903,17 +903,16 @@ class DownloadStore: ObservableObject {
         let dirs = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
         guard let ffprobe = dirs.map({ $0 + "/ffprobe" })
             .first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else { return nil }
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: ffprobe)
-        process.arguments = ["-v", "quiet", "-print_format", "json", "-show_format", "-show_streams", path]
-        let stdout = Pipe()
-        process.standardOutput = stdout
-        process.standardError = Pipe()
-        do { try process.run() } catch { return nil }
-        let data = stdout.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0,
-              let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+        // 有界等待（v0.9.21 ⑧-1）：此前读到 EOF + waitUntilExit() 都没有超时，
+        // 刚下载的坏媒体文件能让 ffprobe 挂住这条调用链。
+        let probed = try? ProcessTimeout.run(
+            executable: URL(fileURLWithPath: ffprobe),
+            arguments: ["-v", "quiet", "-print_format", "json", "-show_format", "-show_streams", path],
+            timeout: 15, captureStdout: true)
+        guard let probed, probed.status == 0,
+              let obj = (try? JSONSerialization.jsonObject(with: probed.stdout)) as? [String: Any] else {
+            return nil
+        }
         var parts: [String] = []
         if let format = obj["format"] as? [String: Any],
            let durationText = format["duration"] as? String,

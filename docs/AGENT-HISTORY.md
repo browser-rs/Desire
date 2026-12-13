@@ -935,3 +935,14 @@
   这两类检查只在环境恰好具备时才有覆盖，是用户知情的取舍。
 - **v0.9.20 回归入口**：`bash tests/run-targeted.sh iframe-tools image-stack pdf-security
   pptx-slides tab-restore-forward model-pin taint`；agent-eval `--only E77,E78,E79,E80,E81,E21`。
+- **v0.9.20 发版（2026-12-13）**：main `5bf569e4` / 构建 661 / run `49081624979` 四作业全绿
+  （80 分钟）/ tag `v0.9.20`。发版后核对资产时学到三件事：① **核对发布包要用 `ditto -x -k`
+  解包，别用 `unzip`**——zip 里带 AppleDouble 旁路（`._metadata.json`），`unzip` 把它落成
+  实体文件，`codesign --verify --strict` 立刻报"sealed resource is missing or invalid"，看着像
+  发布包坏了，其实是解包方式的问题（`ditto` 解出来封印有效）；要确认就看 `unzip -l | grep
+  '/\._'` 有没有条目。② **发布包冒烟要跑的是云端那份产物**——本机 Xcode 27.2、CI 27.1，
+  不是同一个编译器；本地 Release 冒烟绿不代表发布包绿。做法：`gh release download` →
+  `ditto -x -k` → `tools/launch-hermetic.sh --fresh --app <解包路径>` → `release-smoke.py --quit`
+  （本次 48/48）。③ 发版后在已发的核心里发现一处崩溃（`MarkdownEditCore` 在 `İ` 之后偏移
+  越界）——**接 UI 之前先把要用的纯逻辑拿真实字符过一遍**，纯逻辑进了 harness 不等于没有
+  输入域上的坑（harness 夹具全是 ASCII）。

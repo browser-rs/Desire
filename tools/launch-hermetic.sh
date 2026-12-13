@@ -1,7 +1,7 @@
 #!/bin/bash
 # 封闭启动开发实例（v0.8.76）：文件存储与系统偏好一起隔离，不碰用户的任何数据。
 #
-# 用法：tools/launch-hermetic.sh [dataDir|--fresh] [--activate] [--release]
+# 用法：tools/launch-hermetic.sh [dataDir|--fresh] [--activate] [--release] [--app PATH]
 #       默认 /tmp/desire-e2e/data
 #
 #   --fresh      每次新建唯一 data-dir（/tmp/desire-e2e-XXXXXX）并把路径打出来；
@@ -9,6 +9,9 @@
 #                同时清空隔离偏好域（固定域会跨实例继承，例如下载时段窗口）。
 #   --release    跑 Release 产物（perf-probe 的阈值是 Release 口径）；默认 Debug。
 #                Release 产物与安装版同 bundle id——寻址一律按这份 bundle 路径。
+#   --app PATH   跑指定的 app 包（发布包冒烟：把 Release 资产解到临时目录后指过去），
+#                必须是绝对路径；拒绝 /Applications 下的包（那是用户的安装版）。
+#                结束旧实例按这份路径匹配，不碰别的 Desire。
 #   --arg X      追加一个应用启动参数（可重复），例如 --arg --no-ffmpeg 模拟没装 ffmpeg。
 #   --lang X     钉应用语言（经 -AppleLanguages 启动参数；评估用 en，让模型可见的
 #                工具回执不随系统语言漂移，v0.9.20 H0）。不影响用户偏好。
@@ -41,11 +44,18 @@ CONFIG=Debug
 EXPECT_DATA=0
 EXPECT_ARG=0
 EXPECT_LANG=0
+EXPECT_APP=0
+APP_OVERRIDE=""
 EXTRA_ARGS=()
 for arg in "$@"; do
   if [ "$EXPECT_DATA" = "1" ]; then
     DATA="$arg"
     EXPECT_DATA=0
+    continue
+  fi
+  if [ "$EXPECT_APP" = "1" ]; then
+    APP_OVERRIDE="$arg"
+    EXPECT_APP=0
     continue
   fi
   if [ "$EXPECT_ARG" = "1" ]; then
@@ -61,12 +71,13 @@ for arg in "$@"; do
   case "$arg" in
     --activate) ACTIVATE=1 ;;
     --release) CONFIG=Release ;;
+    --app) EXPECT_APP=1 ;;
     --fresh) DATA="$(mktemp -d /tmp/desire-e2e-XXXXXX)"; FRESH=1 ;;
     --data-dir) EXPECT_DATA=1 ;;
     --arg) EXPECT_ARG=1 ;;
     --lang) EXPECT_LANG=1 ;;
     -h|--help)
-      sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     -*) echo "unknown option: $arg" >&2; exit 2 ;;
@@ -76,24 +87,47 @@ done
 DATA="${DATA:-/tmp/desire-e2e/data}"
 case "$DATA" in /*) ;; *) DATA="$PWD/$DATA" ;; esac
 
-APP="$(ls -td "$HOME"/Library/Developer/Xcode/DerivedData/Desire-*/Build/Products/$CONFIG/Desire.app 2>/dev/null | head -1 || true)"
-if [ -z "$APP" ] || [ ! -d "$APP" ]; then
-  echo "找不到 $CONFIG 构建产物；先执行 xcodebuild -project apps/macos/Desire.xcodeproj -scheme Desire -configuration $CONFIG build" >&2
-  exit 1
+if [ -n "$APP_OVERRIDE" ]; then
+  # 指定包（发布包冒烟）：只认绝对路径，且绝不指向 /Applications——那里的同名包是
+  # 用户日常开着的正式版，--app 的包要按路径被结束，指错了就是事故。
+  case "$APP_OVERRIDE" in
+    /*) ;;
+    *) echo "--app 需要绝对路径：$APP_OVERRIDE" >&2; exit 2 ;;
+  esac
+  case "$APP_OVERRIDE" in
+    /Applications/*|/System/*)
+      echo "拒绝：--app 不能指向 /Applications 或 /System 下的包（那是安装版，不是测试实例）" >&2
+      exit 2 ;;
+  esac
+  APP="$APP_OVERRIDE"
+  if [ ! -d "$APP" ]; then
+    echo "找不到 app 包：$APP" >&2
+    exit 1
+  fi
+  CONFIG="custom"
+  # pkill/pgrep -f 用的是正则：把路径里的特殊字符转义掉，按字面匹配。
+  KILL_PATTERN="$(printf '%s' "$APP" | sed 's/[][\.*^$]/\\&/g')"
+else
+  APP="$(ls -td "$HOME"/Library/Developer/Xcode/DerivedData/Desire-*/Build/Products/$CONFIG/Desire.app 2>/dev/null | head -1 || true)"
+  if [ -z "$APP" ] || [ ! -d "$APP" ]; then
+    echo "找不到 $CONFIG 构建产物；先执行 xcodebuild -project apps/macos/Desire.xcodeproj -scheme Desire -configuration $CONFIG build" >&2
+    exit 1
+  fi
+  KILL_PATTERN="DerivedData/Desire-.*/Build/Products/"
 fi
 
 mkdir -p "$DATA"
 
-# 只结束开发实例（按 DerivedData 路径匹配，Debug 与 Release 产物都算——桥端口只有一个）；
-# /Applications 的安装版不受影响。
+# 只结束测试实例（默认按 DerivedData 路径匹配，Debug 与 Release 产物都算；--app 时按
+# 那份包的路径）——桥端口只有一个；/Applications 的安装版不受影响。
 # 先 SIGTERM（应用会走 NSApp.terminate → 会话 flush）；强杀会跳过退出路径，
 # 下一次启动可能没有主窗（2026-10-20 实测）。等不到再 -9 兜底。
-pkill -TERM -f "DerivedData/Desire-.*/Build/Products/" 2>/dev/null || true
+pkill -TERM -f "$KILL_PATTERN" 2>/dev/null || true
 for _ in $(seq 1 20); do
-  pgrep -f "DerivedData/Desire-.*/Build/Products/" >/dev/null 2>&1 || break
+  pgrep -f "$KILL_PATTERN" >/dev/null 2>&1 || break
   sleep 0.25
 done
-pkill -9 -f "DerivedData/Desire-.*/Build/Products/" 2>/dev/null || true
+pkill -9 -f "$KILL_PATTERN" 2>/dev/null || true
 sleep 0.5
 
 # --fresh 也清掉隔离偏好域：固定域会跨实例继承（观察到的真实事故：上一个

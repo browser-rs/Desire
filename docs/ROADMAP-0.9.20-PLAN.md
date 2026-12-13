@@ -87,7 +87,7 @@
 | B | ③-1 跨源 iframe 工具（旗舰） | ✅ `cf8cbff2`（E2E 19/19、E80、harness 6778/0） |
 | C | ②-1 先计划后执行 →（P2）②-2 会话工作目录 | ✅ ②-1 `2e8dbf2b`（E79 54/54）、②-2 `b995dddf`（E2E 11/11） |
 | D | ④-1 feed 触发 | ✅ `7e475e1f`（E2E 20/20、E81） |
-| E | ⑦-1 PPTX 结构 ✅ → ⑦-2 PDF 安全 ✅（E2E 15/15）→（P2）⑦-3 待开始 |
+| E | ⑦-1 ✅（12/12）→ ⑦-2 ✅（15/15）→ ⑦-3 ✅ 核心+桥（harness 10 项、桥端点实测；⌘F 浮条 UI 下轮补） |
 | F | ⑤-1 场景检测 → ⑥-1 堆栈 →（P2）⑤-2 降噪 / ⑥-2 帧动画 | 待开始 |
 | G | H6 超时收口 /（P2）①-2 弹窗 / ⑩ DPP / ⑫ Rust / ⑪ Website / ⑨ 可发现性 | 待开始 |
 
@@ -794,7 +794,12 @@ outline 用 `# deck title + ## slides`。）
 `TextStats`：CJK 按字、拉丁按词、字符、行数）；⌘F 浮条复用 FindBar 样式；"全部替换"
 是一个 undo 组；状态栏"字数 · 字符 · 行"。桥 `POST /markdown/find|replace|stats`。
 
-**验收**：harness ~10；`markdown` 定向区扩展 +6。**依赖**：H2 之后（渲染保真先修）。
+**验收**：harness ~10；`markdown` 定向区扩展 +6。**已落地（2026-12-13，`56959c5a`）**：`MarkdownEditCore`（Foundation-only，harness 10 项：
+大小写/整词查找带行号、全部替换、CJK 按字 + 拉丁按词的字数统计）+ 桥 `POST /markdown/find|
+replace|stats`（replace 走 MarkdownDocumentIO 保留 .bak）。三端点在封闭实例上实测通过
+（find 2 命中带行号 / replace 报计数并存 .bak / stats 字数·字符·行）。**限定**：⌘F 浮条与
+状态栏字数计 UI 下轮接（核心与桥已完整）。
+**依赖**：H2 之后（渲染保真先修）。
 
 ---
 

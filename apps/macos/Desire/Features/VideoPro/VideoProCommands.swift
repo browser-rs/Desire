@@ -327,6 +327,8 @@ enum VideoProCommands {
                 return try markerOp(body, store: store)
             case "ripple":
                 return try rippleOp(body, store: store)
+            case "scene":
+                return try await sceneOp(body, store: store)
             case "smartcut":
                 return try smartCutOp(body, store: store)
             case "autoreframe":
@@ -1506,6 +1508,95 @@ enum VideoProCommands {
     /// 精剪（v0.8.89）：ripple {op: delete|trim, id, duration?}。
     /// 智能剪辑（v0.9.3 件 5-1）：按字幕轨（text clips）或显式 ranges 计算
     /// 保留/删除区间；`mode=preview` 只看，`apply` 走 store（整次一个 undo 步）。
+    /// 场景检测（v0.9.20 ⑤-1）：采样帧差分 → 自适应阈值切点；
+    /// split 按**降序**切点切段，原 clip id 始终留在左侧部分。
+    private static func sceneOp(_ body: [String: Any],
+                                store: VideoEditorStore) async throws -> [String: Any] {
+        guard let clipID = Self.uuid(body["clip"]) else {
+            return ["error": "scene needs clip (uuid)"]
+        }
+        guard let (_, clip) = TimelineCore.clip(store.project, withID: clipID) else {
+            return ["error": "clip not found"]
+        }
+        let minGap = Self.number(body["minGap"]) ?? 0.5
+        let sensitivity = Self.number(body["sensitivity"]) ?? 3
+        let op = (body["op"] as? String) ?? "detect"
+
+        if op == "detect" {
+            guard let url = clip.sourceURL else {
+                return ["error": "clip has no source file"]
+            }
+            let samples = try await Self.sampleFrameDiffs(url: url, fps: 4)
+            let cuts = SceneDetectCore.detect(samples, sensitivity: sensitivity,
+                                              minGap: minGap)
+            return ["ok": true, "samples": samples.count,
+                    "cuts": cuts.map { ["time": $0.time, "confidence": $0.confidence] }]
+        }
+
+        guard let cuts = body["cuts"] as? [Double], !cuts.isEmpty else {
+            return ["error": "split needs cuts (times, seconds within the clip)"]
+        }
+        let base = Self.number(body["start"]) ?? clip.start
+        let end = base + clip.duration
+        let ranges = SceneDetectCore.splitRanges(cuts: cuts, start: base, end: end,
+                                                 minSegment: minGap)
+        guard !ranges.isEmpty else { return ["error": "no usable cut inside the clip"] }
+        var project = store.project
+        var applied = 0
+        // 从最晚的切点往回切：原 clip id 始终保留在左侧部分。
+        for bound in ranges.dropLast().map(\.upperBound).reversed() {
+            if let next = TimelineCore.splitClip(project, clipID: clipID, at: bound) {
+                project = next
+                applied += 1
+            }
+        }
+        store.commit(project)
+        return ["ok": true, "applied": applied,
+                "clips": store.project.tracks.flatMap { $0.clips }.count]
+    }
+
+    /// AVAssetImageGenerator 采样（4fps、64×36 灰度）→ 帧间差分序列。
+    private static func sampleFrameDiffs(url: URL, fps: Double) async throws -> [SceneDetectCore.Sample] {
+        let asset = AVURLAsset(url: url)
+        let duration = CMTimeGetSeconds(try await asset.load(.duration))
+        guard duration.isFinite, duration > 0.2 else { return [] }
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 64, height: 36)
+        generator.requestedTimeToleranceBefore = CMTime(seconds: 0.1, preferredTimescale: 600)
+        generator.requestedTimeToleranceAfter = CMTime(seconds: 0.1, preferredTimescale: 600)
+        let step = 1.0 / max(0.5, fps)
+        var times: [CMTime] = []
+        var t = 0.0
+        while t < duration {
+            times.append(CMTime(seconds: t, preferredTimescale: 600))
+            t += step
+        }
+        var samples: [SceneDetectCore.Sample] = []
+        var previous: [UInt8]?
+        var index = 0
+        do {
+        for try await imagePart in generator.images(for: times) {
+            defer { index += 1 }
+            let cg = try imagePart.image
+            guard let data = cg.dataProvider?.data,
+                  let bytes = CFDataGetBytePtr(data) else { continue }
+            let count = CFDataGetLength(data)
+            var diff = 0.0
+            if let previous, previous.count == count {
+                var total = 0
+                for i in stride(from: 0, to: count, by: 4) {
+                    total += abs(Int(bytes[i]) - Int(previous[i]))
+                }
+                diff = Double(total) / Double(max(1, (count / 4) * 255))
+            }
+            samples.append(SceneDetectCore.Sample(time: Double(index) * step, diff: diff))
+            previous = (0..<count).map { bytes[$0] }
+        }
+        }
+        return samples
+    }
+
     private static func smartCutOp(_ body: [String: Any],
                                    store: VideoEditorStore) throws -> [String: Any] {
         guard let clipID = Self.uuid(body["clip"]) else {

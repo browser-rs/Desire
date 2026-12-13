@@ -18,9 +18,14 @@
 阈值存 tests/perf-baseline.json（**Release 口径**）：默认跑 Release 产物并按阈值判
 失败；`--config debug` 跑 Debug 产物，数字超阈只打 WARN 不判（Debug 本来就慢于
 Release，拿 Release 的阈值判 Debug 没有意义）。
-发版 checklist 在 Release clean 构建后跑本脚本；CI 不跑（应用无法激活）。
 
-用法：python3 tests/perf-probe.py [--config release|debug]
+**默认后台启动、不占前台**（v0.9.21 ⑧-2）：旧注释说"浏览器端点只在激活实例可用、
+首窗计时要以前台为准"——2026-12-13 实测去掉 --activate 后 7 项全过（首窗 338ms，
+阈值 1500），前提早已不成立。`--foreground` 才把实例拉到前台，留给确实要前台口径
+数字的场合；后台跑出的三项计时照旧按 Release 阈值判。未验证：锁屏/熄屏下跑。
+CI 不跑；改了启动/恢复/页面生命周期路径时 `release-gates.sh --only perf` 点名。
+
+用法：python3 tests/perf-probe.py [--config release|debug] [--foreground]
 前置：tools/launch-hermetic.sh（脚本自管旧实例收尾与清理）。
 """
 
@@ -63,11 +68,14 @@ def wait_bridge(timeout=40):
     raise RuntimeError("bridge did not come up")
 
 
-def launch(data_dir, config):
-    # --activate：浏览器端点只在激活实例可用；firstWindowMs 的口径也以
-    # 前台启动为准（后台启动会把首窗时间污染成 heal 路径）。
+def launch(data_dir, config, foreground=False):
+    # 默认后台启动（v0.9.21 ⑧-2）。旧注释说"浏览器端点只在激活实例可用、首窗计时
+    # 以前台启动为准"——2026-12-13 实测后台启动端点全部可用、首窗 338ms（阈值 1500），
+    # 前提不成立；--foreground 才带 --activate。
     extra = ["--release"] if config == "release" else []
-    subprocess.run([str(ROOT / "tools/launch-hermetic.sh"), data_dir, "--activate", *extra],
+    if foreground:
+        extra.append("--activate")
+    subprocess.run([str(ROOT / "tools/launch-hermetic.sh"), data_dir, *extra],
                    check=True, stdout=subprocess.DEVNULL)
     return wait_bridge()
 
@@ -107,6 +115,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", choices=("release", "debug"), default="release",
                         help="跑哪个构建产物（默认 release：阈值是 Release 口径；debug 只 WARN）")
+    parser.add_argument("--foreground", action="store_true",
+                        help="把实例拉到前台再测；默认后台启动，不占前台")
     args = parser.parse_args()
 
     checks = []          # (name, ok)
@@ -123,7 +133,7 @@ def main():
     data_dir = tempfile.mkdtemp(prefix="perf-probe-data-")
     try:
         # ── 阶段 A：冷启动 ──
-        launch(data_dir, args.config)
+        launch(data_dir, args.config, args.foreground)
         time.sleep(4)
         d = bridge("GET", "/diag/startup")
         audit = d.get("launchAudit") or {}
@@ -179,7 +189,7 @@ def main():
         quit_app()
 
         # ── 阶段 B：41 标签恢复 ──
-        launch(data_dir, args.config)
+        launch(data_dir, args.config, args.foreground)
         time.sleep(6)
         d = bridge("GET", "/diag/startup")
         rt = d.get("restoreTabs") or {}
@@ -214,7 +224,8 @@ def main():
         shutil.rmtree(data_dir, ignore_errors=True)
 
     failed = [name for name, ok in checks if not ok]
-    mode = f"{args.config}（超阈即失败）" if strict else f"{args.config}（只 WARN）"
+    where = "前台" if args.foreground else "后台"
+    mode = f"{args.config}（超阈即失败，{where}）" if strict else f"{args.config}（只 WARN，{where}）"
     print(f"\nperf-probe：{len(checks) - len(failed)}/{len(checks)} 通过（{mode}）")
     for name in failed:
         print("  ✗", name)

@@ -12,9 +12,9 @@
 #   --arg X      追加一个应用启动参数（可重复），例如 --arg --no-ffmpeg 模拟没装 ffmpeg。
 #   --lang X     钉应用语言（经 -AppleLanguages 启动参数；评估用 en，让模型可见的
 #                工具回执不随系统语言漂移，v0.9.20 H0）。不影响用户偏好。
-#   --activate   启动后立即激活并等 /state.isActive=true（启动指标/190 用）。
-#                后台 open -g 会让 firstWindowMs 记成 ~20s（等有人点窗口），
-#                这是**测试口径**问题，不是启动回归。
+#   --activate   启动后立即激活并等 /state.isActive=true（给确实需要 key 窗口的检查）。
+#                默认后台启动（open -g）：导航/新标签/读状态/首窗计时都不需要前台
+#                （2026-12-13 实测后台首窗 338ms；旧结论"后台首窗会记成 ~20s"已不成立）。
 #
 #   --data-dir   重定向 Desire 主目录（会话/记忆/档案/技能/工作区）。
 #                应用内的全部偏好读写经 AppPrefs 走独立的命名域

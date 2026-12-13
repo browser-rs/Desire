@@ -659,6 +659,12 @@ Jupyter Notebook（`ipynb` → 单元格 Markdown + 代码 + 文本输出）、i
 **风险与回退**：后台口径的计时波动大（机器忙时）→ 阈值已留余量；锁屏下未验证 →
 跑不了时如实记 `not_run` + 原因。回退 = 加回 `--activate`。
 
+**已落地（2026-12-13）**：`tests/perf-probe.py` 默认后台启动（`--foreground` 才带
+`--activate`），回执标明"后台 / 前台"；头注释、`release-gates.sh` 的 `perf` 说明、
+`docs/VERSION-PLANNING.md` §4.2、AGENTS.md 的"手动项"一句、`launch-hermetic.sh` 里
+"后台首窗会记成 ~20s"的旧注释一并改正。验证：**默认模式连跑两次 7/7**（首窗 300ms /
+250ms、启动审计 300ms / 250ms、恢复 49ms / 47ms，阈值 1500 / 700 / 250）。
+
 ### ⑧-3 提醒 / 日历的文件替身（P1）
 
 **现状依据（PARTIAL）**：封闭实例里 `EventKitBridge.request` 未授权直接返回 `.suppressed`

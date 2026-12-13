@@ -13,7 +13,7 @@
 # 其余闸门不进默认路径，需要时用 --only 点名：
 #   harness        release.sh 自己会跑（tests/run.sh），这里不重复
 #   190 / agentEval 全量套件——只在改动落到共享路径（会话循环/审批/WebView 容器/启动）时追加
-#   perf           perf-probe 要把实例拉到前台（需要人在场）——仅手动点名，不算发版前提
+#   perf           perf-probe（默认后台启动，不占前台；v0.9.21 起）——按需点名，不算发版前提
 # 本脚本写 tests/.release-gates-<版本>.json 并提交；scripts/release.sh 通过
 # scripts/check-gate-receipt.py 校验回执（必过项只有 releaseBuild + smoke），
 # 缺失/过期即拒绝调度。
@@ -306,7 +306,7 @@ do_smoke() {
   python3 tests/release-smoke.py > "$LOGDIR/smoke.log" 2>&1 || return 1
   DETAIL=$(grep -oE "发版冒烟：[0-9]+/[0-9]+ 通过" "$LOGDIR/smoke.log" | tail -1 || true)
 }
-do_perf() { # 手动项：会把实例拉到前台，需要人在场——不进默认路径
+do_perf() { # 后台封闭实例上跑（不占前台）；按需点名，不进默认路径
   python3 tests/perf-probe.py --config release > "$LOGDIR/perf.log" 2>&1 || return 1
   DETAIL=$(grep -oE "[0-9]+/[0-9]+" "$LOGDIR/perf.log" | tail -1 || true)
   quit_instance

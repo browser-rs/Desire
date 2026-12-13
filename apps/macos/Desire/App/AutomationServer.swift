@@ -600,6 +600,7 @@ final class AutomationServer {
         ep("POST", "/documents/presentation/export", "Write a minimal .pptx from a Markdown outline (# deck title / ## slide title / - bullet / > note) — same writer as the exportPresentation tool; refuses to overwrite", params: ["outline:string", "path:string", "title?:string"], example: #"-d '{"outline":"概览\n- 要点","path":"/tmp/deck.pptx"}'"#)
         ep("POST", "/documents/presentation/reexport", "Re-export a .pptx preserving slide images to a new file (never overwrites)", params: ["path:string", "output:string"], example: #"-d '{"path":"/tmp/deck.pptx","output":"/tmp/deck-out.pptx"}'"#)
         ep("POST", "/documents/presentation/image-slide", "Append a full-slide PNG/JPEG to a new copy of an existing .pptx; other parts stay byte-identical (never overwrites)", params: ["path:string", "imagePath:string", "output:string"], example: #"-d '{"path":"/tmp/deck.pptx","imagePath":"/tmp/photo.png","output":"/tmp/deck-plus.pptx"}'"#)
+        ep("POST", "/documents/presentation/structure", "Slide structure on a COPY of a .pptx: op=reorder|duplicate|delete|hide|show; slides are 1-based presentation order ([from,to] for reorder); duplicates share media and skip notes; never overwrites", params: ["path:string", "output:string", "op:string", "slides?:array"], example: #"-d '{"path":"in.pptx","output":"out.pptx","op":"reorder","slides":[3,1]}'"#)
         ep("POST", "/documents/presentation/replace-image", "Replace one existing slide picture with a PNG/JPEG in a new .pptx; slide XML (xfrm/crop) stays untouched, source is never modified", params: ["path:string", "imagePath:string", "output:string", "slide?:int (default 1)", "picture?:int (0-based, default 0)", "name?:string (picture name instead of index)"], example: #"-d '{"path":"/tmp/deck.pptx","imagePath":"/tmp/logo.png","output":"/tmp/deck-out.pptx","slide":2}'"#)
         ep("GET", "/documents/presentation/theme", "Read a .pptx theme color scheme (dk1/lt1/dk2/lt2/accent1-6, hex)", params: ["path:string"], example: "…/documents/presentation/theme?path=/tmp/deck.pptx")
         ep("POST", "/documents/docx/images", "List a .docx body's embedded pictures in document order (docPr name/alt, media part, EMU size, inline vs floating)", params: ["path:string"], example: #"-d '{"path":"/tmp/report.docx"}'"#)
@@ -4013,6 +4014,8 @@ case ("GET", "/state"):
                 return try Self.json(Self.presentationReexport(body))
             case ("POST", "/documents/presentation/image-slide"):
                 return try Self.json(Self.presentationInsertImage(body))
+            case ("POST", "/documents/presentation/structure"):
+                return try Self.json(Self.presentationStructure(body))
             case ("POST", "/documents/presentation/replace-image"):
                 return try Self.json(Self.presentationReplaceImage(body))
             case ("POST", "/documents/docx/images"):
@@ -12521,6 +12524,48 @@ case ("GET", "/state"):
     /// 挂起/恢复一个标签（v0.9.19 ①-1）：恢复安全性的定向 E2E 需要可重复
     /// 触发的挂起→恢复循环——此前只能等 60s 巡检或制造内存压力。
     /// 选中标签拒绝挂起（会把可见页面 blank 掉，用户会看到闪白）。
+    /// 幻灯片结构（v0.9.20 ⑦-1）：桥口径 1 起。
+    static func presentationStructure(_ body: [String: Any]) throws -> [String: Any] {
+        guard let path = Self.string(body, "path") else { return ["error": "path required"] }
+        guard let output = Self.string(body, "output") else { return ["error": "output required"] }
+        guard let opRaw = Self.string(body, "op") else { return ["error": "op required"] }
+        let indexes = ((body["slides"] as? [Any]) ?? []).compactMap { ($0 as? NSNumber)?.intValue }
+        func slideIndex(_ value: Int?) -> Int? { value.map { max(0, $0 - 1) } }
+        let op: PresentationSlideStructure.Op
+        switch opRaw {
+        case "reorder":
+            guard let from = slideIndex(indexes.first),
+                  let to = slideIndex(indexes.dropFirst().first) else {
+                return ["error": "reorder needs slides: [from, to] (1-based)"]
+            }
+            op = .reorder(from: from, to: to)
+        case "duplicate":
+            guard let index = slideIndex(indexes.first) else { return ["error": "slides: [index]"] }
+            op = .duplicate(index)
+        case "delete":
+            guard let index = slideIndex(indexes.first) else { return ["error": "slides: [index]"] }
+            op = .delete(index)
+        case "hide":
+            guard let index = slideIndex(indexes.first) else { return ["error": "slides: [index]"] }
+            op = .hide(index)
+        case "show":
+            guard let index = slideIndex(indexes.first) else { return ["error": "slides: [index]"] }
+            op = .show(index)
+        default:
+            return ["error": "op must be reorder | duplicate | delete | hide | show"]
+        }
+        do {
+            let result = try PresentationSlideStructure.perform(
+                op, source: URL(fileURLWithPath: path), output: URL(fileURLWithPath: output))
+            return ["ok": true, "slides": result.slides,
+                    "entries": result.entries.map { ["path": $0.path, "hidden": $0.hidden] }]
+        } catch let error as PresentationSlideStructure.StructureError {
+            return ["error": error.localizedDescription]
+        } catch {
+            return ["error": error.localizedDescription]
+        }
+    }
+
     /// 计划模式与待批计划（v0.9.20 ②-1；不返回提示词/页面正文）。
     static func agentPlanState() -> [String: Any] {
         guard let session = resolveSession(nil) else {

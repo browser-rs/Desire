@@ -25004,6 +25004,47 @@ func testEventTriggerFeed() {
 }
 testEventTriggerFeed()
 
+func testPPTXSlideStructure() {
+    let xml = "<p:presentation><p:sldIdLst>"
+        + "<p:sldId id=\"256\" r:id=\"rId2\"/>"
+        + "<p:sldId id=\"257\" r:id=\"rId3\" show=\"0\"/>"
+        + "<p:sldId id=\"258\" r:id=\"rId4\"/>"
+        + "</p:sldIdLst></p:presentation>"
+    let entries = PPTXSlideStructureCore.entries(xml)
+    eq("PPTX 结构：解析条目", entries?.count, 3)
+    eq("PPTX 结构：隐藏标记", entries?[1].hidden, true)
+    let reordered = (try? PPTXSlideStructureCore.reorder(xml, from: 0, to: 2).get()) ?? ""
+    let order = PPTXSlideStructureCore.entries(reordered)?.map(\.relationshipID)
+    eq("PPTX 结构：重排顺序", order, ["rId3", "rId4", "rId2"])
+    if case .success(let removed) = PPTXSlideStructureCore.removing(xml, index: 1) {
+        check("PPTX 结构：删除返回被删 rId", removed.relationshipID == "rId3")
+        check("PPTX 结构：删除后少一项",
+              PPTXSlideStructureCore.entries(removed.xml)?.count == 2)
+    } else { check("PPTX 结构：删除成功", false) }
+    let single = "<p:sldIdLst><p:sldId id=\"1\" r:id=\"rId1\"/></p:sldIdLst>"
+    if case .failure(let removeError) = PPTXSlideStructureCore.removing(single, index: 0) {
+        check("PPTX 结构：删光拒绝", removeError == .needsTwoSlides)
+    } else { check("PPTX 结构：删光拒绝", false) }
+    check("PPTX 结构：越界拒绝",
+          PPTXSlideStructureCore.reorder(xml, from: 9, to: 0) == .failure(.indexOutOfRange(9)))
+    let inserted = (try? PPTXSlideStructureCore.inserting(xml, after: 0,
+                                                          slideID: 259,
+                                                          relationshipID: "rId9").get()) ?? ""
+    let insertOrder = PPTXSlideStructureCore.entries(inserted)?.map(\.relationshipID)
+    eq("PPTX 结构：复制插在原页后", insertOrder, ["rId2", "rId9", "rId3", "rId4"])
+    let hidden = (try? PPTXSlideStructureCore.settingHidden(xml, index: 0, hidden: true).get()) ?? ""
+    check("PPTX 结构：隐藏写 show=0",
+          PPTXSlideStructureCore.entries(hidden)?[0].hidden == true)
+    let shown = (try? PPTXSlideStructureCore.settingHidden(hidden, index: 0, hidden: false).get()) ?? ""
+    check("PPTX 结构：取消隐藏", PPTXSlideStructureCore.entries(shown)?[0].hidden == false)
+    let rels = "<Relationships><Relationship Id=\"rId2\" "
+        + "Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide\" "
+        + "Target=\"slides/slide1.xml\"/></Relationships>"
+    eq("PPTX 结构：rId→部件路径",
+       PPTXSlideStructureCore.slidePath(for: "rId2", in: rels), "ppt/slides/slide1.xml")
+}
+testPPTXSlideStructure()
+
 func testSiteSettingsLegacyDecode() {
     // v0.9.19 F4：旧存档缺 autoBilingual/muted —— 合成解码会整份失败，
     // 手写解码对每个键兜默认。

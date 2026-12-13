@@ -57,6 +57,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/EventTriggerCore.swift
   apps/macos/Desire/Features/UserScripts/WebExtTabsQueryCore.swift
   apps/macos/Desire/Features/Reader/PageHighlightAnchorCore.swift
+  apps/macos/Desire/Features/VideoPro/SceneDetectCore.swift
   apps/macos/Desire/Features/VideoPro/AudioFXSettings.swift
   apps/macos/Desire/Features/VideoPro/AudioDSPCore.swift
   apps/macos/Desire/Features/ImagePro/FilterStackCore.swift

@@ -25093,6 +25093,37 @@ func testMarkdownEditCore() {
 }
 testMarkdownEditCore()
 
+func testSceneDetectCore() {
+    // v0.9.20 ⑤-1：切点检测（自适应阈值 + 最小间隔）与分段。
+    var samples: [SceneDetectCore.Sample] = []
+    let step = 0.25
+    for index in 0..<24 {
+        let t = Double(index) * step
+        let diff = (t == 2.0 || t == 4.0) ? 0.9 : 0.02
+        samples.append(.init(time: t, diff: diff))
+    }
+    let cuts = SceneDetectCore.detect(samples)
+    eq("场景：检出两个切点", cuts.count, 2)
+    check("场景：切点在差分峰值", cuts.contains { $0.time == 2.0 }
+          && cuts.contains { $0.time == 4.0 },
+          cuts.map { "\($0.time)" }.joined(separator: ","))
+    check("场景：置信度封顶 1", cuts.allSatisfy { $0.confidence <= 1 })
+    check("场景：空样本空结果", SceneDetectCore.detect([]).isEmpty)
+    let flat = (0..<24).map { SceneDetectCore.Sample(time: Double($0) * step, diff: 0.05) }
+    check("场景：无切点不误报", SceneDetectCore.detect(flat).isEmpty)
+    let noisy = (0..<24).map { SceneDetectCore.Sample(time: Double($0) * step,
+                                                     diff: $0 == 12 ? 0.4 : ($0 == 13 ? 0.3 : 0.05)) }
+    check("场景：最小间隔去重", SceneDetectCore.detect(noisy).count == 1)
+    let ranges = SceneDetectCore.splitRanges(cuts: [2.0, 4.0], start: 0, end: 6)
+    eq("场景：分段数", ranges.count, 3)
+    check("场景：分段端点",
+          ranges.first?.lowerBound == 0.0 && ranges.first?.upperBound == 2.0
+          && ranges.last?.lowerBound == 4.0 && ranges.last?.upperBound == 6.0)
+    check("场景：贴边切点丢弃", SceneDetectCore.splitRanges(cuts: [0.1, 5.9],
+                                                          start: 0, end: 6).isEmpty == false)
+}
+testSceneDetectCore()
+
 func testSiteSettingsLegacyDecode() {
     // v0.9.19 F4：旧存档缺 autoBilingual/muted —— 合成解码会整份失败，
     // 手写解码对每个键兜默认。

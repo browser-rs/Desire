@@ -51,12 +51,19 @@ while [ $# -gt 0 ]; do
 done
 
 # 互斥（v0.9.20 闸门首跑教训）：两个闸门实例互抢 8799/构建目录会互相打断。
+# bash 的 EXIT trap 只有一个——第二个 trap 会**替换**第一个（首轮实踩：正常
+# 跑完也留下死锁），所以收尾合并成一个函数。
 LOCK="/tmp/desire-release-gates.lock"
 if ! mkdir "$LOCK" 2>/dev/null; then
   echo "另一个闸门正在运行（锁：$LOCK）——等它结束或 rmdir 后再试" >&2
   exit 1
 fi
-trap 'rmdir "$LOCK" 2>/dev/null' EXIT
+cleanup() {
+  quit_instance 2>/dev/null || true
+  defaults delete me.siwi.Desire.automation 2>/dev/null || true
+  rmdir "$LOCK" 2>/dev/null || true
+}
+trap cleanup EXIT
 
 # 工作区必须干净——--resume 模式只豁免回执文件本身（失败回执不提交，天生是脏的）。
 [ -z "$(git status --porcelain | grep -v "tests/.release-gates-$V.json")" ] \
@@ -132,11 +139,6 @@ wait_bridge() {
   done
   return 1
 }
-cleanup() {
-  quit_instance
-  defaults delete me.siwi.Desire.automation 2>/dev/null || true
-}
-trap cleanup EXIT
 
 # ── Debug 构建 + 重签 ─────────────────────────────────────
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"

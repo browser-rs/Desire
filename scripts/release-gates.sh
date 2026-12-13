@@ -43,6 +43,14 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+# 互斥（v0.9.20 闸门首跑教训）：两个闸门实例互抢 8799/构建目录会互相打断。
+LOCK="/tmp/desire-release-gates.lock"
+if ! mkdir "$LOCK" 2>/dev/null; then
+  echo "另一个闸门正在运行（锁：$LOCK）——等它结束或 rmdir 后再试" >&2
+  exit 1
+fi
+trap 'rmdir "$LOCK" 2>/dev/null' EXIT
+
 [ -z "$(git status --porcelain)" ] || { echo "工作区必须干净（回执要提交）" >&2; exit 2; }
 COMMIT_SHA="$(git rev-parse HEAD)"
 RUN_ID="$(date '+%Y%m%d-%H%M%S')"

@@ -34,10 +34,9 @@ def call(method, path, body=None, timeout=180):
     return json.loads(raw) if raw else {}
 
 
-def slide_texts(path):
-    result = call("POST", "/diag/tool-chain", {"steps": [{
-        "tool": "readDocument", "args": {"path": path}}]})
-    return result.get("text") or ""
+def deck_order(path):
+    """POST /documents/presentation：按放映顺序的 markdown（含各页标题）。"""
+    return call("POST", "/documents/presentation", {"path": path}).get("markdown") or ""
 
 
 def structure(path, output, op, slides=None):
@@ -58,7 +57,10 @@ def main() -> int:
     folder = workspace / f"pptx-slides-{uuid.uuid4().hex[:8]}"
     folder.mkdir(parents=True, exist_ok=True)
     source = folder / "deck.pptx"
-    markdown = "# Alpha\n- alpha body\n\n# Beta\n- beta body\n\n# Gamma\n- gamma body\n"
+    markdown = ("# Structure Deck\n"
+                "## Alpha\n- alpha body\n"
+                "## Beta\n- beta body\n"
+                "## Gamma\n- gamma body\n")
     try:
         exported = call("POST", "/documents/presentation/export",
                         {"outline": markdown, "path": str(source)})
@@ -68,26 +70,23 @@ def main() -> int:
         same = structure(str(source), str(source), "reorder", [1, 3])
         ok("拒绝覆盖源文件", bool(same.get("error")), str(same)[:160])
 
-        base_texts = slide_texts(str(source))
-        reordered = structure(str(source), str(folder / "reordered.pptx"), "reorder", [1, 3])
+        base_order = deck_order(str(source))
+        reordered = structure(str(source), str(folder / "reordered.pptx"), "reorder", [2, 4])
         ok("重排成功", reordered.get("ok") is True, str(reordered)[:200])
-        order = slide_texts(str(folder / "reordered.pptx"))
-        first_before = base_texts.split("\n")[0] if base_texts else ""
-        first_after = order.split("\n")[0] if order else ""
-        ok("重排后首页不再是原首页", base_texts != order and first_after != first_before,
-           f"before={first_before[:40]} after={first_after[:40]}")
+        order = deck_order(str(folder / "reordered.pptx"))
+        ok("重排后放映顺序变化", order != base_order
+           and order.find("Alpha") > order.find("Gamma"), f"before={base_order[:120]} after={order[:120]}")
         ok("源文件字节未变",
            hashlib.sha256(source.read_bytes()).hexdigest() == before_hash)
 
-        base_slides = (structure(str(source), str(folder / "base.pptx"), "reorder",
-                                 [1, 1]).get("slides"))
-        duplicated = structure(str(source), str(folder / "duplicated.pptx"), "duplicate", [2])
+        base_slides = (call("POST", "/documents/presentation",
+                            {"path": str(source)}).get("slides"))
+        duplicated = structure(str(source), str(folder / "duplicated.pptx"), "duplicate", [3])
         ok("复制后页数 +1", duplicated.get("ok") is True
            and duplicated.get("slides") == base_slides + 1, str(duplicated)[:240])
-        dup_texts = slide_texts(str(folder / "duplicated.pptx"))
-        second_title = base_texts.split("\n")[1] if "\n" in base_texts else ""
+        dup_order = deck_order(str(folder / "duplicated.pptx"))
         ok("复制页与原页同内容",
-           second_title and dup_texts.count(second_title) >= 2, dup_texts[:200])
+           dup_order.count("beta body") >= 2, dup_order[:240])
 
         hidden = structure(str(source), str(folder / "hidden.pptx"), "hide", [1])
         entries = hidden.get("entries") or []
@@ -102,6 +101,8 @@ def main() -> int:
                             [base_slides])
         ok("删除最后一页", deleted.get("ok") is True
            and deleted.get("slides") == base_slides - 1, str(deleted)[:240])
+        gone_order = deck_order(str(folder / "deleted.pptx"))
+        ok("删除后 gamma 不在放映顺序", "Gamma" not in gone_order, gone_order[:200])
         gone = structure(str(source), str(folder / "gone.pptx"), "delete", [9])
         ok("越界报错", bool(gone.get("error")) and "range" in str(gone.get("error")), str(gone)[:200])
     finally:

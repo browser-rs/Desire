@@ -728,10 +728,14 @@ agent-eval **E80** 45/45（模型先 listFrames 再按 frame 点击）、harness
 `PresentationSlideStructure`（IO：解包 → 动 presentation.xml + rels + [Content_Types] +
 复制 slide 部件与 rels → zip → unzip -t → 读回校验；输出新文件）+ 桥
 `POST /documents/presentation/structure`（op=reorder|duplicate|delete|hide|show，1 起放映顺序，
-响应带 entries[path/hidden]）。**未完成**：E2E 断言全挂——导出 deck 的 outline→页映射
-（`fromMarkdownOutline` 会多出标题/收尾页，页数与页序和输入不一致）与读回通道
-（`readDocument` 不吃 .pptx，应改走 `POST /documents/presentation`）都需要另一次排查；
-定向区 `pptx-slides` 未登记（E2E 文件已在 tests/ 但断言未过）。
+响应带 entries[path/hidden]）。**未完成（E2E 7/12，未登记定向区）**：进一步排查已缩小范围——
+导出 deck 本身是干净的 3 页（rId2/3/4→slide1/2/3，dump 证实），坏的是 IO 层的
+`relativeFiles`/`nextSlidePath`：复制页被命名成了 **slide1.xml**（覆盖原页、entries 出现两个
+slide1），delete 的最终 entries 也因此出现 `?`。下一轮：修 `relativeFiles` 的枚举（疑似
+`work` 目录符号链接根比较在结构路径上失效）→ 用 dump 的 deck 复测 duplicate/hide/delete →
+读回改走 `POST /documents/presentation`（已改）→ E2E 全绿后登记 `pptx-slides`。
+（读回通道与 outline 断言已在 E2E 里修正：读走 `/documents/presentation` 的 markdown，
+outline 用 `# deck title + ## slides`。）
 **依赖与顺序**：批 E 首项。
 
 ---

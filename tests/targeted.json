@@ -1815,7 +1815,7 @@
       ]
     },
     "pptx-slides": {
-      "what": "PPTX 幻灯片结构（v0.9.20 ⑦-1）：reorder/duplicate/hide/show/delete 全走新文件、放映顺序读回一致、复制页同内容、源文件不变、越界拒绝",
+      "what": "PPTX 幻灯片结构（v0.9.20 ⑦-1；v0.9.21 补隐藏标记）：reorder/duplicate/hide/show/delete 全走新文件、放映顺序读回一致、复制页同内容、源文件不变、越界拒绝；隐藏标记写在幻灯片部件的根元素上（直接看 zip），p:sldId 上不再带 show，认得出 PowerPoint 隐藏的页，v0.9.20 写的旧标记经结构操作迁到规范位置",
       "checks": [
         {
           "run": [

@@ -36,6 +36,9 @@ nonisolated enum PresentationReader {
         let rels = relationshipTargets(
             String(data: unzipEntry(url, "ppt/_rels/presentation.xml.rels") ?? Data(),
                    encoding: .utf8) ?? "")
+        // 隐藏标记（v0.9.21 ⑦-1a）：规范位置是幻灯片部件根元素的 `show="0"`（逐页读部件时看）。
+        // 这里只取 v0.9.20 留在 `<p:sldId>` 上的旧标记，与放映顺序一一对应，只为认旧文件。
+        let legacyHidden = PPTXSlideStructureCore.entries(presentationText)?.map(\.hidden) ?? []
 
         var slides: [PresentationSlide] = []
         let limit = min(order.count, max(1, maxSlides))
@@ -45,6 +48,9 @@ nonisolated enum PresentationReader {
             guard let slideData = unzipEntry(url, entry),
                   let slideXML = String(data: slideData, encoding: .utf8) else { continue }
             var slide = PresentationReaderCore.slide(fromXML: slideXML, index: offset + 1)
+            slide.hidden = PPTXSlideStructureCore.isHidden(
+                legacyFlag: legacyHidden.indices.contains(offset) && legacyHidden[offset],
+                slideXML: slideXML)
             if let relsEntry = relsEntry(forSlideEntry: entry),
                let relsData = unzipEntry(url, relsEntry),
                let relsXML = String(data: relsData, encoding: .utf8) {

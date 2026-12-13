@@ -15,6 +15,9 @@ nonisolated struct PresentationSlide: Equatable, Sendable {
     var notes: [String]
     /// v0.9.15 ⑦-2：slide rels 里的图片（media 包内路径/alt）。
     var images: [PPTXImageCore.SlideImage] = []
+    /// v0.9.21 ⑦-1a：隐藏页（导出 Markdown / PDF 时跳过）。标记在幻灯片部件根元素的 `show="0"`，
+    /// v0.9.20 写在放映顺序条目上的旧标记也认（见 `PPTXSlideStructureCore.isHidden`）。
+    var hidden: Bool = false
 }
 
 nonisolated enum PresentationReaderCore {

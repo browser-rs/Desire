@@ -6,6 +6,8 @@ import WebKit
 /// `AutomationServer` 的Office/文档端点实现（v0.9.10 ⑧-1 按域拆分）。
 /// 仅搬移原 `AutomationServer.swift` 的同名方法；行为、路由和响应不变。
 extension AutomationServer {
+    /// `POST /documents/presentation`。响应的 `hidden` 是隐藏页的页号（1 起，放映顺序）——
+    /// 与查看器看到的一致：认幻灯片部件根元素上的 `show="0"`，也认 v0.9.20 留在 `<p:sldId>` 上的旧标记。
     static func readPresentationEndpoint(_ body: [String: Any]) throws -> [String: Any] {
         guard let path = Self.string(body, "path"), !path.isEmpty else {
             return ["ok": false, "error": "path required"]
@@ -23,6 +25,7 @@ extension AutomationServer {
             return ["ok": true,
                     "title": document.title,
                     "slides": document.slides.count,
+                    "hidden": document.slides.filter(\.hidden).map(\.index),
                     "images": document.slides.reduce(0) { $0 + $1.images.count },
                     "imageSlides": document.slides.filter { !$0.images.isEmpty }.map(\.index),
                     "markdown": String(markdown.prefix(40_000))]

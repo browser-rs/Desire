@@ -25050,7 +25050,7 @@ func testPPTXSlideStructure() {
         + "</p:sldIdLst></p:presentation>"
     let entries = PPTXSlideStructureCore.entries(xml)
     eq("PPTX 结构：解析条目", entries?.count, 3)
-    eq("PPTX 结构：隐藏标记", entries?[1].hidden, true)
+    eq("PPTX 结构：v0.9.20 的旧隐藏标记", entries?[1].hidden, true)
     let reordered = (try? PPTXSlideStructureCore.reorder(xml, from: 0, to: 2).get()) ?? ""
     let order = PPTXSlideStructureCore.entries(reordered)?.map(\.relationshipID)
     eq("PPTX 结构：重排顺序", order, ["rId3", "rId4", "rId2"])
@@ -25070,11 +25070,50 @@ func testPPTXSlideStructure() {
                                                           relationshipID: "rId9").get()) ?? ""
     let insertOrder = PPTXSlideStructureCore.entries(inserted)?.map(\.relationshipID)
     eq("PPTX 结构：复制插在原页后", insertOrder, ["rId2", "rId9", "rId3", "rId4"])
-    let hidden = (try? PPTXSlideStructureCore.settingHidden(xml, index: 0, hidden: true).get()) ?? ""
-    check("PPTX 结构：隐藏写 show=0",
-          PPTXSlideStructureCore.entries(hidden)?[0].hidden == true)
-    let shown = (try? PPTXSlideStructureCore.settingHidden(hidden, index: 0, hidden: false).get()) ?? ""
-    check("PPTX 结构：取消隐藏", PPTXSlideStructureCore.entries(shown)?[0].hidden == false)
+    // 隐藏标记的规范位置：幻灯片部件的根元素 <p:sld show="0">，不在 <p:sldId> 上。
+    let plain = "<p:sld xmlns:a=\"a\" xmlns:r=\"r\" xmlns:p=\"p\">"
+        + "<p:cSld showMasterSp=\"0\"><p:spTree/></p:cSld></p:sld>"
+    check("PPTX 隐藏：showMasterSp 不算隐藏标记",
+          !PPTXSlideStructureCore.isHidden(slideXML: plain))
+    let flagged = PPTXSlideStructureCore.settingHidden(inSlideXML: plain, hidden: true) ?? ""
+    check("PPTX 隐藏：标记写在部件根元素上",
+          flagged == "<p:sld xmlns:a=\"a\" xmlns:r=\"r\" xmlns:p=\"p\" show=\"0\">"
+              + "<p:cSld showMasterSp=\"0\"><p:spTree/></p:cSld></p:sld>")
+    check("PPTX 隐藏：认出部件上的标记", PPTXSlideStructureCore.isHidden(slideXML: flagged))
+    check("PPTX 隐藏：已是目标状态时原样返回",
+          PPTXSlideStructureCore.settingHidden(inSlideXML: flagged, hidden: true) == flagged
+              && PPTXSlideStructureCore.settingHidden(inSlideXML: plain, hidden: false) == plain)
+    check("PPTX 隐藏：取消隐藏去掉根元素上的标记",
+          PPTXSlideStructureCore.settingHidden(inSlideXML: flagged, hidden: false) == plain)
+    check("PPTX 隐藏：自闭合的根元素",
+          PPTXSlideStructureCore.settingHidden(inSlideXML: "<p:sld/>", hidden: true) == "<p:sld show=\"0\"/>"
+              && PPTXSlideStructureCore.settingHidden(inSlideXML: "<p:sld show=\"0\"/>", hidden: false)
+                  == "<p:sld/>")
+    check("PPTX 隐藏：写完再读与目标一致",
+          PPTXSlideStructureCore.settingHidden(inSlideXML: flagged, hidden: true)
+              .map(PPTXSlideStructureCore.isHidden(slideXML:)) == true)
+    check("PPTX 隐藏：PowerPoint 写法被认出",
+          PPTXSlideStructureCore.isHidden(slideXML: "<p:sld show=\"0\" xmlns:p=\"p\"><p:cSld/></p:sld>")
+              && PPTXSlideStructureCore.isHidden(slideXML: "<p:sld show='false'/>"))
+    check("PPTX 隐藏：show=\"1\" 不算隐藏",
+          !PPTXSlideStructureCore.isHidden(slideXML: "<p:sld show=\"1\"><p:cSld/></p:sld>"))
+    check("PPTX 隐藏：内层元素上的 show 不算",
+          !PPTXSlideStructureCore.isHidden(
+              slideXML: "<p:sld><p:transition advClick=\"0\"/><p:cSld show=\"0\"/></p:sld>"))
+    check("PPTX 隐藏：sldLayout 不是部件根",
+          PPTXSlideStructureCore.settingHidden(inSlideXML: "<p:sldLayout show=\"0\"/>", hidden: true) == nil)
+    check("PPTX 隐藏：单引号写法也认",
+          PPTXSlideStructureCore.isHidden(slideXML: "<p:sld show = '0'/>")
+              && PPTXSlideStructureCore.settingHidden(inSlideXML: "<p:sld show = '0'/>", hidden: false)
+                  == "<p:sld/>")
+    check("PPTX 隐藏：v0.9.20 的旧标记仍认",
+          PPTXSlideStructureCore.isHidden(legacyFlag: true, slideXML: plain)
+              && !PPTXSlideStructureCore.isHidden(legacyFlag: false, slideXML: plain))
+    // 重建 sldIdLst 只写 id 与 r:id：旧标记由此去掉（IO 层先把它迁到部件上）。
+    let rebuilt = (try? PPTXSlideStructureCore.reorder(xml, from: 2, to: 0).get()) ?? ""
+    check("PPTX 隐藏：重建后条目不带 show", !rebuilt.contains("show="))
+    eq("PPTX 隐藏：重建后顺序",
+       PPTXSlideStructureCore.entries(rebuilt)?.map(\.relationshipID), ["rId4", "rId2", "rId3"])
     let rels = "<Relationships><Relationship Id=\"rId2\" "
         + "Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide\" "
         + "Target=\"slides/slide1.xml\"/></Relationships>"

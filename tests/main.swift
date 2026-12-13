@@ -25124,6 +25124,43 @@ func testSceneDetectCore() {
 }
 testSceneDetectCore()
 
+func testLayerStackCore() {
+    // v0.9.20 ⑥-1：灰度化、平移对齐（已知位移）与堆栈模式。
+    let width = 64, height = 64
+    // 伪随机纹理（LCG）：周期为全图，保证对齐最小值唯一。
+    var seed: UInt64 = 0x9E3779B97F4A7C15
+    var pixels = [Double](repeating: 0, count: width * height)
+    for i in 0..<(width * height) {
+        seed = seed &* 6364136223846793005 &+ 1442695040888963407
+        pixels[i] = Double((seed >> 33) % 256) / 255
+    }
+    let base = LayerStackCore.Gray(width: width, height: height, pixels: pixels)
+    var shifted = [Double](repeating: 0, count: width * height)
+    let dx = 3, dy = -2
+    for y in 0..<height { for x in 0..<width {
+        let sx = x - dx, sy = y - dy
+        if sx >= 0, sx < width, sy >= 0, sy < height {
+            shifted[y * width + x] = pixels[sy * width + sx]
+        } else { shifted[y * width + x] = 0.1 }
+    } }
+    let layer = LayerStackCore.Gray(width: width, height: height, pixels: shifted)
+    if case .success(let alignment) = LayerStackCore.align(base: base, layer: layer) {
+        check("堆栈：对齐位移恢复", abs(alignment.dx - dx) <= 1 && abs(alignment.dy - dy) <= 1,
+              String(alignment.dx) + "," + String(alignment.dy))
+    } else { check("堆栈：对齐成功", false) }
+    // 纯色 → 低置信度拒绝
+    let flat = LayerStackCore.Gray(width: width, height: height,
+                                   pixels: [Double](repeating: 0.5, count: width * height))
+    if case .failure(let error) = LayerStackCore.align(base: flat, layer: flat) {
+        check("堆栈：纯色拒绝", error == .lowConfidence)
+    } else { check("堆栈：纯色拒绝", false) }
+    check("堆栈：mean", LayerStackCore.stackPixel([1, 0], mode: .mean) == 0.5)
+    check("堆栈：max", LayerStackCore.stackPixel([0.2, 0.9, 0.5], mode: .max) == 0.9)
+    check("堆栈：min", LayerStackCore.stackPixel([0.2, 0.9, 0.5], mode: .min) == 0.2)
+    check("堆栈：median", LayerStackCore.stackPixel([0.2, 0.9, 0.5], mode: .median) == 0.5)
+}
+testLayerStackCore()
+
 func testSiteSettingsLegacyDecode() {
     // v0.9.19 F4：旧存档缺 autoBilingual/muted —— 合成解码会整份失败，
     // 手写解码对每个键兜默认。

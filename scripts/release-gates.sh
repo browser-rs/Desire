@@ -27,8 +27,8 @@
 #
 # 说明：
 #   • `--resume`：继承上次回执里 status=passed 的闸门。上次回执之后只允许文档/
-#     CHANGELOG/website/回执文件有变更（与 check-gate-receipt 同口径）；代码/测试/
-#     工具/脚本变了即拒绝——变了的东西必须重测。已经绿过的格不为"确认"重跑。
+#     CHANGELOG/website/AGENTS.md/回执文件有变更（与 check-gate-receipt 同口径）；代码/
+#     测试/工具/脚本变了即拒绝——变了的东西必须重测。已经绿过的格不为"确认"重跑。
 #   • `--allow-not-run x,y`：这些闸门仍会尝试；失败时记 `not_run` + `--reason`。
 #   • Debug（harness/190/agentEval 用）增量重编 + adhoc 重签；Release 构建不 clean
 #     （clean 会清掉同 DerivedData 里的 Debug 产物）。
@@ -36,6 +36,10 @@
 #   • 提取成绩行的 grep 一律 `|| true`：`set -euo pipefail` 下 grep 无匹配返回 1，
 #     赋值语句会让整个脚本**静默退出**（2026-12-13 实踩：190 已经 191/191，脚本在
 #     提取成绩那一行自己退出，被误判成"被外部杀掉"而整链重跑三轮）。
+#   • 中止：先结束当前子进程（xcodebuild / 测试脚本），再 `kill -TERM <脚本 pid>`。
+#     bash 的信号 trap 要等当前前台命令结束才执行；xcodebuild 会吞掉 INT 并自行退出，
+#     bash 据此认为"子进程处理过了"而**继续跑下一格**——所以 Ctrl-C 只会打断构建，
+#     停不下脚本（2026-12-13 实测）。被中断的 Release 产物不完整，必须重跑。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -113,8 +117,8 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-set -E
-trap 'note "ERR at line ${LINENO}: ${BASH_COMMAND}"' ERR
+# 不装 ERR trap：`set -E` 下它对 if/&& 里的非零状态也会触发，notes 里全是噪音；
+# 真正有用的是 cleanup 记的 EXIT rc，配合各格自己的日志定位。
 
 # 回执每格完成即落盘（未到的格不在文件里）。
 update_state() { # update_state <gate> <status> <detail>
@@ -186,7 +190,7 @@ if changed.returncode != 0:
     refuse("读不到上次回执的提交（不是 HEAD 的祖先）——全部重跑")
 stale = [p for p in changed.stdout.splitlines() if p
          and not p.startswith("tests/.release-gates-")
-         and not p.startswith(("CHANGELOG.md", "docs/", "website/", ".gitignore"))]
+         and not p.startswith(("CHANGELOG.md", "docs/", "website/", ".gitignore", "AGENTS.md"))]
 if stale:
     refuse("上次回执之后代码/测试/工具/脚本有变更，必须重跑全部闸门：\n  " + "\n  ".join(stale))
 for gate in ("harness", "190", "agentEval", "releaseBuild", "smoke", "perf"):

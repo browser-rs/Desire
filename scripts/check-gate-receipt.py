@@ -9,8 +9,9 @@
     既然跑了，failed 就不能发版；not_run 必须带原因（会打印出来，照抄进发版记录）。
     发版只测"这一版改过的东西"——未修改功能的套件不每版重跑，功能项落地时的定向
     检查记在规划稿里即算数；harness 由 release.sh 自己跑；
-  • 回执提交之后到 HEAD 之间没有代码/测试/工具/脚本变更（文档/CHANGELOG/website
-    与回执文件本身允许）——防止"跑完闸门又继续改代码"。
+  • 回执提交之后到 HEAD 之间没有代码/测试/工具/脚本变更（文档/CHANGELOG/website/
+    AGENTS.md 与回执文件本身允许——它们不影响被测的二进制）——防止"跑完闸门又继续
+    改代码"。
 
 用法：python3 scripts/check-gate-receipt.py <版本>
 退出码：0 = 可发版；1 = 拒绝（原因打印到 stderr）。
@@ -23,7 +24,7 @@ import sys
 REQUIRED = ("releaseBuild", "smoke")
 OPTIONAL = ("harness", "190", "agentEval", "perf")
 ALL_GATES = REQUIRED + OPTIONAL
-ALLOWED_CHANGES = ("CHANGELOG.md", "docs/", "website/", ".gitignore")
+ALLOWED_CHANGES = ("CHANGELOG.md", "docs/", "website/", ".gitignore", "AGENTS.md")
 
 
 def fail(message: str) -> "NoReturn":  # noqa: F821

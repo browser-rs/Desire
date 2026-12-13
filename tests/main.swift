@@ -25182,6 +25182,19 @@ func testMarkdownEditCore() {
     check("MD 编辑：折叠变长后替换不越界",
           dottedCount == 2 && dottedReplaced == "İstanbul has DONE and DONE",
           "\(dottedCount) · \(dottedReplaced)")
+    // 单处替换（v0.9.21 ⑦-1c 查找条的 Replace）：只动第 index 个匹配，
+    // inserted 是新文本里替换串的范围（emoji 占两个码元，验证单位是 UTF-16）。
+    let single = MarkdownEditCore.replacing(text: "😀 foo foo", query: "foo",
+                                            replacement: "bar baz", at: 1)
+    check("MD 编辑：单处替换只动指定的那处",
+          single?.text == "😀 foo bar baz", single?.text ?? "nil")
+    check("MD 编辑：单处替换的范围在新文本里",
+          single.map { ("😀 foo bar baz" as NSString).substring(with: $0.inserted) == "bar baz" }
+              == true,
+          "\(String(describing: single?.inserted))")
+    check("MD 编辑：单处替换越界返回 nil",
+          MarkdownEditCore.replacing(text: "foo", query: "foo", replacement: "x",
+                                     at: 3) == nil)
 }
 testMarkdownEditCore()
 

@@ -872,6 +872,7 @@ final class AutomationServer {
         ep("GET", "/diag/list-tools", "DEBUG-only: run the listTools catalog expansion (query/group) without an agent turn", params: ["query?:string", "group?:string"], example: "…/diag/list-tools?query=read%20file")
         ep("GET", "/diag/tools-section", "DEBUG-only: the exact <tools> block the prompt builder inserts, plus its size", example: "…/diag/tools-section")
         ep("POST", "/diag/tool-chain", "DEBUG-only: run runToolChain against the live session without an agent turn", params: ["steps:array", "onError?:stop|continue"], example: #"-d '{"steps":[{"tool":"listTools","args":{"group":"sync"}}]}'"#)
+        ep("POST", "/diag/undo", "DEBUG-only: undo the last undoable edit of the first visible window that has one (text editors on the window share its undo manager); reports the undo action name", example: #"-d '{}'"#)
         ep("POST", "/diag/pdf-lock", "DEBUG-only: pre-fill the next open-password sheet (secure fields cannot be typed through accessibility); mismatch=true leaves the confirmation empty. The password stays in memory and is never logged", params: ["password:string", "mismatch?:bool"], example: #"-d '{"password":"…"}'"#)
         ep("POST", "/diag/save-panel", "DEBUG-only: pre-set where the next export save panel writes (the panel is not shown; used once). path=clear resets", params: ["path:string"], example: #"-d '{"path":"/tmp/desire-e2e/out.pdf"}'"#)
         ep("GET", "/agent/messages", "Live agent conversation + busy (+hasInterruptedTurn: 上回合被中断待继续)", example: "…/agent/messages")
@@ -5927,6 +5928,20 @@ case ("GET", "/state"):
                 return try Self.json(["ok": true, "text": text])
                 #else
                 return try Self.json(["error": "tool-chain is debug-only"])
+                #endif
+            case ("POST", "/diag/undo"):
+                #if DEBUG
+                // 验证"某次编辑是一步撤销"：无障碍树驱动不了 ⌘Z，走窗口的撤销管理器。
+                guard let window = NSApp.windows.first(where: {
+                    $0.isVisible && ($0.firstResponder?.undoManager?.canUndo ?? false)
+                }), let manager = window.firstResponder?.undoManager else {
+                    return try Self.json(["ok": false, "error": "nothing to undo"])
+                }
+                let action = manager.undoActionName
+                manager.undo()
+                return try Self.json(["ok": true, "action": action])
+                #else
+                return try Self.json(["error": "undo is debug-only"])
                 #endif
             case ("POST", "/diag/pdf-lock"):
                 #if DEBUG
@@ -12574,7 +12589,9 @@ case ("GET", "/state"):
             let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
             return MarkdownDocumentIO.load(url)
         }
-        return Self.string(body, "content")
+        // 正文不走 Self.string（它会裁掉首尾空白）：结尾换行、行首缩进都是内容——
+        // v0.9.20 这里把结尾换行裁掉了，同一份文件按 content 与按 path 统计的行数差一。
+        return body["content"] as? String
     }
 
     static func markdownFind(_ body: [String: Any]) throws -> [String: Any] {

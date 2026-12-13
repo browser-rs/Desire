@@ -39,12 +39,27 @@ struct MarkdownDocumentView: View {
     @State private var scrollRequest: PreviewScrollRequest?
     @State private var showOutline =
         (AppPrefs.defaults.object(forKey: "markdown.outlineVisible") as? Bool) ?? true
+    /// 查找替换（v0.9.21 ⑦-1c）。匹配是正文里的 UTF-16 范围——与编辑器选区同一单位。
+    @State private var findVisible = false
+    @State private var findQuery = ""
+    @State private var findReplacement = ""
+    @State private var matchCase = false
+    @State private var wholeWord = false
+    @State private var findMatches: [MarkdownEditCore.Match] = []
+    @State private var findIndex = 0
+    /// 刚替换了一处之后的"接着往下"锚点（新正文里的下限偏移）；用一次就清。
+    @State private var pendingAnchor: Int?
+    @State private var editorHandle = MarkdownEditorHandle()
+    @FocusState private var findFieldFocused: Bool
+    /// 字数 / 字符 / 行：随正文变化重算一次，不在每次渲染时扫全文。
+    @State private var stats = MarkdownEditCore.Stats(words: 0, characters: 0, lines: 0)
 
     private var dirty: Bool { loaded && text != original }
 
     var body: some View {
         VStack(spacing: 0) {
             header
+            if findVisible, loaded { findBar }
             if let loadError {
                 VStack(spacing: 8) {
                     Image(systemName: "exclamationmark.triangle")
@@ -70,6 +85,11 @@ struct MarkdownDocumentView: View {
         .onChange(of: showOutline) { _, visible in
             AppPrefs.defaults.set(visible, forKey: "markdown.outlineVisible")
         }
+        .onChange(of: text) { _, newValue in
+            stats = Self.textStats(newValue)
+            if findVisible { updateFind(select: false) }
+        }
+        .background { findShortcuts }
     }
 
     private var workspace: some View {
@@ -186,6 +206,16 @@ struct MarkdownDocumentView: View {
             .foregroundStyle(showOutline ? AnyShapeStyle(appAccent) : AnyShapeStyle(.secondary))
             .help(String(localized: "Show or hide the outline"))
             .accessibilityLabel(String(localized: "Outline"))
+            Button { toggleFind() } label: {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 11, weight: .medium))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(findVisible ? AnyShapeStyle(appAccent) : AnyShapeStyle(.secondary))
+            .help(String(localized: "Find (⌘F)"))
+            .accessibilityLabel(String(localized: "Find (⌘F)"))
+            .accessibilityIdentifier("md-find-toggle")
+            .disabled(!loaded)
             Picker("", selection: $mode) {
                 ForEach(Mode.allCases, id: \.self) { item in
                     Text(item.title).tag(item)
@@ -199,6 +229,7 @@ struct MarkdownDocumentView: View {
                 .controlSize(.small)
                 .keyboardShortcut("s", modifiers: .command)
                 .disabled(!dirty)
+                .accessibilityIdentifier("md-save")
             Button(String(localized: "Export Word…")) { exportWord() }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
@@ -229,12 +260,7 @@ struct MarkdownDocumentView: View {
     }
 
     private var sourceEditor: some View {
-        TextEditor(text: $text)
-            .font(.system(size: 12, design: .monospaced))
-            .scrollContentBackground(.hidden)
-            .background(Color(nsColor: .textBackgroundColor))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
+        MarkdownSourceEditor(text: $text, handle: editorHandle)
     }
 
     private var preview: some View {
@@ -254,8 +280,9 @@ struct MarkdownDocumentView: View {
             }
             Spacer()
             if loaded {
-                Text("\(text.count) chars · \(lineCount) lines")
+                Text(String(localized: "\(stats.words) words · \(stats.characters) chars · \(stats.lines) lines"))
                     .monospacedDigit()
+                    .accessibilityIdentifier("md-stats")
             }
             Text(fileURL.path)
                 .lineLimit(1)
@@ -269,8 +296,9 @@ struct MarkdownDocumentView: View {
         .background(.bar)
     }
 
-    private var lineCount: Int {
-        text.isEmpty ? 0 : text.components(separatedBy: "\n").count
+    private static func textStats(_ text: String) -> MarkdownEditCore.Stats {
+        text.isEmpty ? MarkdownEditCore.Stats(words: 0, characters: 0, lines: 0)
+                     : MarkdownEditCore.stats(text)
     }
 
     private func load() {
@@ -346,6 +374,132 @@ struct MarkdownDocumentView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
             if flashNote == message { flashNote = nil }
         }
+    }
+
+    // MARK: - 查找替换（v0.9.21 ⑦-1c）
+
+    private var findBar: some View {
+        MarkdownFindBar(query: $findQuery, replacement: $findReplacement,
+                        matchCase: $matchCase, wholeWord: $wholeWord,
+                        counter: counterText, hasMatches: !findMatches.isEmpty,
+                        onPrevious: findPrevious, onNext: findNext,
+                        onReplace: replaceCurrent, onReplaceAll: replaceAll,
+                        onClose: closeFind, queryFocused: $findFieldFocused)
+            .onChange(of: findQuery) { _, _ in updateFind(select: true) }
+            .onChange(of: matchCase) { _, _ in updateFind(select: true) }
+            .onChange(of: wholeWord) { _, _ in updateFind(select: true) }
+    }
+
+    /// ⌘F 开关查找条；⌘G / ⇧⌘G 下一处 / 上一处；Esc 关闭并把焦点交回编辑器。
+    private var findShortcuts: some View {
+        Group {
+            Button { toggleFind() } label: { EmptyView() }
+                .keyboardShortcut("f", modifiers: .command)
+                .disabled(!loaded)
+            Button { findNext() } label: { EmptyView() }
+                .keyboardShortcut("g", modifiers: .command)
+                .disabled(findMatches.isEmpty)
+            Button { findPrevious() } label: { EmptyView() }
+                .keyboardShortcut("g", modifiers: [.command, .shift])
+                .disabled(findMatches.isEmpty)
+            Button { closeFind() } label: { EmptyView() }
+                .keyboardShortcut(.cancelAction)
+                .disabled(!findVisible)
+        }
+    }
+
+    private var counterText: String {
+        if findQuery.isEmpty { return "" }
+        return findMatches.isEmpty ? String(localized: "No matches")
+                                   : "\(findIndex + 1)/\(findMatches.count)"
+    }
+
+    private var currentRange: NSRange? {
+        guard findMatches.indices.contains(findIndex) else { return nil }
+        return NSRange(location: findMatches[findIndex].offset,
+                       length: findMatches[findIndex].length)
+    }
+
+    private func toggleFind() {
+        if findVisible {
+            closeFind()
+            return
+        }
+        findVisible = true
+        // 要选中的是源码：纯预览模式下看不到编辑器。
+        if mode == .preview { mode = .split }
+        updateFind(select: true)
+    }
+
+    private func closeFind() {
+        findVisible = false
+        findQuery = ""
+        findReplacement = ""
+        findMatches = []
+        findIndex = 0
+        pendingAnchor = nil
+        editorHandle.setFindHighlights(nil, current: nil)
+        editorHandle.focus()
+    }
+
+    /// 重算匹配并重画高亮。`select` = 把当前匹配滚到可见处（查询变化、按钮、快捷键）；
+    /// 正文被编辑时传 false——用户可能正在编辑器里打字，抢选区会打断输入，只刷新计数。
+    /// 刚替换了一处时按 `pendingAnchor` 接着选到替换串之后的第一处。
+    private func updateFind(select: Bool) {
+        let anchor = pendingAnchor
+        pendingAnchor = nil
+        let previous = findIndex
+        findMatches = findVisible
+            ? MarkdownEditCore.matches(text: text, query: findQuery,
+                                       caseSensitive: matchCase, wholeWord: wholeWord)
+            : []
+        if let anchor {
+            findIndex = findMatches.firstIndex { $0.offset >= anchor } ?? 0
+        } else if select || !findMatches.indices.contains(previous) {
+            findIndex = 0
+        }
+        showCurrentMatch(scroll: select || anchor != nil)
+    }
+
+    private func findNext() {
+        guard !findMatches.isEmpty else { return }
+        findIndex = (findIndex + 1) % findMatches.count
+        showCurrentMatch(scroll: true)
+    }
+
+    private func findPrevious() {
+        guard !findMatches.isEmpty else { return }
+        findIndex = (findIndex + findMatches.count - 1) % findMatches.count
+        showCurrentMatch(scroll: true)
+    }
+
+    /// 重画高亮（全部匹配铺底色、当前匹配加深）；`scroll` 才动选区——纯编辑正文时
+    /// 传 false，不碰用户正在用的选区。
+    private func showCurrentMatch(scroll: Bool) {
+        editorHandle.setFindHighlights(
+            findMatches.map { NSRange(location: $0.offset, length: $0.length) },
+            current: currentRange)
+        if scroll { editorHandle.select(currentRange) }
+    }
+
+    private func replaceCurrent() {
+        guard currentRange != nil,
+              let result = MarkdownEditCore.replacing(
+                text: text, query: findQuery, replacement: findReplacement, at: findIndex,
+                caseSensitive: matchCase, wholeWord: wholeWord) else { return }
+        // 替换处之后的第一处成为当前匹配（onChange(of: text) 里按锚点选）。
+        pendingAnchor = result.inserted.location + result.inserted.length
+        editorHandle.replaceText(with: result.text)
+    }
+
+    /// 全部替换 = 编辑器里的一步撤销；保存仍走 `MarkdownDocumentIO`（留 .bak）。
+    private func replaceAll() {
+        let (updated, count) = MarkdownEditCore.replacingAll(
+            text: text, query: findQuery, replacement: findReplacement,
+            caseSensitive: matchCase, wholeWord: wholeWord)
+        guard count > 0 else { return }
+        editorHandle.replaceText(with: updated)
+        flash(String(localized: "Replaced \(count) occurrences"))
     }
 }
 

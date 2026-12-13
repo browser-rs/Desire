@@ -70,6 +70,23 @@ nonisolated enum MarkdownEditCore {
         return (out, found.count)
     }
 
+    /// 替换第 `index` 个匹配（沿用查找规则）。返回替换后的文本与**新文本里**替换串的
+    /// 范围（UTF-16 单位，给编辑器选中用）；没有那个匹配返回 nil。
+    static func replacing(text: String, query: String, replacement: String, at index: Int,
+                          caseSensitive: Bool = false,
+                          wholeWord: Bool = false) -> (text: String, inserted: NSRange)? {
+        let found = matches(text: text, query: query,
+                            caseSensitive: caseSensitive, wholeWord: wholeWord)
+        guard found.indices.contains(index) else { return nil }
+        let match = found[index]
+        let ns = text as NSString
+        let head = ns.substring(to: match.offset)
+        let tail = ns.substring(from: match.offset + match.length)
+        return (head + replacement + tail,
+                NSRange(location: (head as NSString).length,
+                        length: (replacement as NSString).length))
+    }
+
     struct Stats: Equatable, Sendable {
         let words: Int        // CJK 按字、拉丁按词
         let characters: Int   // 非空白字符

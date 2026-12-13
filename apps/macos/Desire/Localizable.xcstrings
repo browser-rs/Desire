@@ -149530,6 +149530,22 @@
         }
       }
     },
+    "%lld words · %lld chars · %lld lines": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 字 · %lld 字符 · %lld 行"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 字 · %lld 字元 · %lld 行"
+          }
+        }
+      }
+    },
     "A .pptx.bak backup of the original is kept next to the file. Sections, custom shows and links to other slides are not updated.": {
       "localizations": {
         "zh-Hans": {
@@ -149574,6 +149590,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "為副本加入文字浮水印"
+          }
+        }
+      }
+    },
+    "Close Find Bar": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭查找条"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關閉尋找列"
           }
         }
       }
@@ -149786,6 +149818,22 @@
         }
       }
     },
+    "Find in Markdown": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Markdown 中查找"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Markdown 中尋找"
+          }
+        }
+      }
+    },
     "Font size": {
       "localizations": {
         "zh-Hans": {
@@ -149882,6 +149930,54 @@
         }
       }
     },
+    "Replace All": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部替换"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部取代"
+          }
+        }
+      }
+    },
+    "Replace with": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "替换为"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取代為"
+          }
+        }
+      }
+    },
+    "Replaced %lld occurrences": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已替换 %lld 处"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已取代 %lld 處"
+          }
+        }
+      }
+    },
     "Save Locked Copy…": {
       "localizations": {
         "zh-Hans": {
@@ -149974,6 +150070,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "浮水印副本 → %@"
+          }
+        }
+      }
+    },
+    "Whole Word": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整词"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整詞"
           }
         }
       }

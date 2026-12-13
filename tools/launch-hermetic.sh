@@ -18,6 +18,8 @@
 #   --activate   启动后立即激活并等 /state.isActive=true（给确实需要 key 窗口的检查）。
 #                默认后台启动（open -g）：导航/新标签/读状态/首窗计时都不需要前台
 #                （2026-12-13 实测后台首窗 338ms；旧结论"后台首窗会记成 ~20s"已不成立）。
+#                后台启动的实例**不借用就拿不住前台**（应用侧守卫，v0.9.21）：被激活会
+#                立刻还回去；要前台就 --activate，或借一次（POST /app/focus borrow）。
 #
 #   --data-dir   重定向 Desire 主目录（会话/记忆/档案/技能/工作区）。
 #                应用内的全部偏好读写经 AppPrefs 走独立的命名域
@@ -77,7 +79,7 @@ for arg in "$@"; do
     --arg) EXPECT_ARG=1 ;;
     --lang) EXPECT_LANG=1 ;;
     -h|--help)
-      sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     -*) echo "unknown option: $arg" >&2; exit 2 ;;
@@ -134,6 +136,12 @@ sleep 0.5
 # 测试设的下载时段窗口把 190 的下载测试卡在窗口外）。旧实例已结束，清安全。
 if [ "$FRESH" = "1" ]; then
   defaults delete me.siwi.Desire.automation 2>/dev/null || true
+fi
+
+# --activate 的实例本来就是给要前台的检查用的：带上 --foreground-allowed，应用侧的
+# 前台守卫不装（不带这个参数的实例没借用就留不住前台）。
+if [ "$ACTIVATE" = "1" ]; then
+  EXTRA_ARGS+=("--foreground-allowed")
 fi
 
 # -n：Release 产物与安装版同 bundle id，安装版开着时也要起新实例而不是激活它。

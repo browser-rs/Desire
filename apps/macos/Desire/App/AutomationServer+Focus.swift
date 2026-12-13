@@ -10,6 +10,9 @@ import os
 /// 应用自己的二十多处 `NSApp.activate`（开面板、弹窗口），它们不经过借用，靠观察者持续
 /// 记住**上一个不是自己的前台应用**。观察者只在 `--automation` 启动时装
 /// （`AutomationServer.start`），正常使用零行为变化。
+///
+/// 后台启动的实例还有一条硬规矩（v0.9.21）：**不借用就拿不住前台**——成了活动应用而没有
+/// 借用，立刻还回去（`startGuardingForeground`）。
 @MainActor
 enum FocusLoan {
     /// 上一个不是自己的前台应用：存 **PID** 而不是对象（v0.9.19 F2）——
@@ -25,6 +28,13 @@ enum FocusLoan {
     private(set) static var lastLoanMilliseconds: Int?
     private static var observer: (any NSObjectProtocol)?
     private static var sampler: Timer?
+    // 没借却被激活的记录（"/state.focus" 报出来，检查据此自证没占住用户的前台）。
+    private static let foregroundAllowed = CommandLine.arguments.contains("--foreground-allowed")
+    private static var strayObserver: (any NSObjectProtocol)?
+    private static var strayCount = 0
+    private static var strayUnreturned = 0
+    private static var strayMillisecondsMax = 0
+    private static var returningStray = false
 
     /// 记住"上一个不是自己的前台应用"，两条路并用：别的应用被激活的通知（即时），以及
     /// 每 2 秒采样一次当前前台（启动时已经在最前的那个应用不会再发通知；启动器
@@ -53,6 +63,44 @@ enum FocusLoan {
         // 先立刻采一次：启动器 `--activate` 会在桥起来后马上把实例拉到前台，等第一个
         // tick 就只看得到自己了。
         noteFrontmost()
+        startGuardingForeground()
+    }
+
+    /// 后台启动的实例不借用就拿不住前台。2026-12-13 实测：经无障碍按下按钮、弹出对话框 /
+    /// 查找条时，AppKit 会**偶发**地从实例进程自己发激活请求（WindowServer 日志里
+    /// `SetFrontProcessWithInfo` 来自实例的连接，应用代码没有一处调 activate）；用户点了弹在
+    /// 屏幕上的实例窗口也算。两种都不是借用——成了活动应用就立刻还给上一个外部前台应用，
+    /// 并记下这次占住了多久。启动器 `--activate` 会带 `--foreground-allowed`（那些检查本来就
+    /// 要前台），那种实例不装。
+    private static func startGuardingForeground() {
+        guard !foregroundAllowed, strayObserver == nil else { return }
+        strayObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { _ in
+            Task { @MainActor in await returnStrayForeground() }
+        }
+    }
+
+    private static func returnStrayForeground() async {
+        guard borrowedAt == nil, NSApp.isActive, !returningStray else { return }
+        returningStray = true
+        defer { returningStray = false }
+        strayCount += 1
+        let start = Date()
+        let target = lastForeignApp
+        let usable = target.map { !$0.isTerminated } ?? false
+        // 激活是异步的，而"别的应用正接收输入时 activate 会被系统忽略"：隔 50ms 重试，最多 2 秒。
+        var attempts = 0
+        while NSApp.isActive, usable, attempts < 40 {
+            target?.activate()
+            attempts += 1
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        let elapsed = Int(Date().timeIntervalSince(start) * 1000)
+        strayMillisecondsMax = max(strayMillisecondsMax, elapsed)
+        let returned = !NSApp.isActive
+        if !returned { strayUnreturned += 1 }
+        Log.focus.info("stray foreground \(returned ? "returned" : "unreturned", privacy: .public) after \(elapsed) ms; target: \(target?.bundleIdentifier ?? "none", privacy: .public)")
     }
 
     private static func noteFrontmost() {
@@ -105,7 +153,8 @@ enum FocusLoan {
         return ["ok": true, "action": "release", "held": false, "returnedTo": returned, "loanMs": elapsed]
     }
 
-    /// `/state.focus`：是否正持有、从谁那里借的、借过几次、上一次多久（毫秒）。
+    /// `/state.focus`：是否正持有、从谁那里借的、借过几次、上一次多久（毫秒）；以及没借却被
+    /// 激活的次数 / 其中没还回去的次数 / 最长一次占了多久（毫秒）。
     static var status: [String: Any] {
         [
             "held": borrowedAt != nil,
@@ -113,6 +162,10 @@ enum FocusLoan {
             "from": lastForeignBundleID ?? "",
             "loans": loanCount,
             "lastLoanMs": lastLoanMilliseconds as Any? ?? NSNull(),
+            "foregroundAllowed": foregroundAllowed,
+            "strayActivations": strayCount,
+            "strayUnreturned": strayUnreturned,
+            "maxStrayMs": strayMillisecondsMax,
         ]
     }
 }

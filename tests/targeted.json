@@ -500,7 +500,7 @@
       ]
     },
     "focus-loan": {
-      "what": "前台借用-归还（桥 POST /app/focus、/state.focus、e2e_guard.with_foreground）：后台实例借到前台、归还给借用前的应用、时长落日志、桥退出时归还。会借用前台两次、各一两秒（自起实例，不碰安装版）",
+      "what": "前台借用-归还（桥 POST /app/focus、/state.focus、e2e_guard.with_foreground）：后台实例借到前台、归还给借用前的应用、时长落日志、桥退出时归还；没借却被激活时实例自己立刻让出前台（应用侧守卫，/state.focus.strayActivations / maxStrayMs）。会借用前台两次、各一两秒，另有一次零点几秒的意外激活（自起实例，不碰安装版）",
       "checks": [
         {
           "run": [

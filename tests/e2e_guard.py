@@ -139,8 +139,8 @@ def guard_single_dev_instance() -> bool:
     return True
 
 
-def activate_dev_instance(base_url: str = BASE) -> bool:
-    """把桥所在的开发实例切到前台（按 bundle 路径 `open -a`）。
+def _open_dev_bundle(base_url: str = BASE) -> bool:
+    """LaunchServices 路径：按 bundle 路径 `open -a`（`borrow_foreground` 的退路）。
 
     找不到开发实例返回 False——**不退回按应用名字激活**（会点到用户开着的正式版）。"""
     bundle = dev_bundle(base_url)
@@ -165,7 +165,8 @@ def _post(path: str, body: dict, base_url: str = BASE, timeout: int = 6):
 
 
 def focus_state(base_url: str = BASE) -> dict:
-    """`/state.focus`：held / from / loans / lastLoanMs。"""
+    """`/state.focus`：held / from / loans / lastLoanMs，以及没借却被激活的
+    foregroundAllowed / strayActivations / strayUnreturned / maxStrayMs。"""
     return state(base_url).get("focus") or {}
 
 
@@ -194,9 +195,24 @@ def borrow_foreground(base_url: str = BASE, timeout: float = 4.0) -> bool:
     if _wait_active(min(timeout, 1.5), base_url):
         return True
     # NSApp.activate 在别的应用正接收输入时会被系统忽略：退回 LaunchServices（按 bundle 路径）。
-    if not activate_dev_instance(base_url):
+    if not _open_dev_bundle(base_url):
         return False
     return _wait_active(timeout, base_url)
+
+
+def activate_dev_instance(base_url: str = BASE) -> bool:
+    """把桥所在的开发实例切到前台——**借用**着，进程退出时兜底归还。
+
+    v0.9.21 起走 `borrow_foreground`，不再直接 `open -a`：后台启动的封闭实例不借用就拿不住
+    前台（应用侧守卫会立刻还回去），直接激活既留不住、也从不归还。返回实例是否真的到了
+    前台；桥不在开发实例上返回 False，不退回按应用名字激活。"""
+    return borrow_foreground(base_url)
+
+
+def activate_dev_instance_without_loan(base_url: str = BASE) -> bool:
+    """不借用、直接把开发实例切到前台（LaunchServices `open -a`）。**只给 focus-loan-e2e 用**：
+    模拟一次不经借用的事件激活，验证"后台实例拿不住前台"。其余检查要前台一律借用。"""
+    return _open_dev_bundle(base_url)
 
 
 def release_foreground(base_url: str = BASE) -> bool:

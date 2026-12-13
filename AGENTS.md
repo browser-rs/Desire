@@ -188,7 +188,11 @@ Desire/
 - 实例默认后台启动就能跑导航 / executeJS / 新标签 / 整页 PDF / `/screenshot` / 面板快照 / 合成
   输入；真正依赖前台的只有"新窗口成为 key 窗口"和"页面被遮挡后 rAF 停摆"。真要前台用
   `with_foreground()` 借用-归还（没借就不还；桥的 `/app/quit` 退出前先还）。手动跑要占前台的检查前，
-  先看安装版是否在跑。
+  先看安装版是否在跑。**后台启动的实例不借用就拿不住前台**（应用侧守卫：没借却成了活动
+  应用就立刻归还，`/state.focus.strayActivations` / `maxStrayMs` 记次数与最长占用；启动器
+  `--activate` 才带 `--foreground-allowed`）。要把实例切到前台一律走借用（`with_foreground()`
+  / `e2e_guard.activate_dev_instance()`），别自己 `open -a`。不占前台的检查断言"没有**占住**
+  前台"（连续超过 1 秒才算）；取证口径见 `docs/AGENT-TESTING.md`。
 - 强杀后首启可能没有主窗：探针以 **tabs≥1** 为主窗就绪判据，失败先 quit 再 open，不是再 pkill。
   桥开不了第二窗口（`newWindow` 走 `openWindow`，拿不到场景环境）——双窗用 CGEvent 注入 ⌘N，
   判窗口存在用 `CGWindowList`（`windowVisible` 在新标签页上会误报）。

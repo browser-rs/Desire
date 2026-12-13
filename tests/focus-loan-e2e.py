@@ -2,12 +2,13 @@
 """前台借用-归还的闭环（v0.8.92 件 7）。
 
 实例在**后台**启动（不 `--activate`），然后：
-  没借就还 → 不动用户当前的应用 ｜ borrow → 实例到前台、/state.focus.held ｜
+  没借就还 → 不动用户当前的应用 ｜ 没借却被激活 → 实例自己立刻让出前台（v0.9.21）｜
+  borrow → 实例到前台、/state.focus.held、守卫不来打扰 ｜
   release → 归还给借用前的应用、时长落日志 ｜ with_foreground() 进出配对 ｜
   桥退出时自己归还。
 
-会借用前台两次、各一两秒：需要占用就占用、用完归还，不要求用户离席。只认开发实例
-（tools/launch-hermetic.sh + 桥），不碰安装版。
+会借用前台两次、各一两秒，另有一次"没借却被激活"（零点几秒就让出）：需要占用就占用、
+用完归还，不要求用户离席。只认开发实例（tools/launch-hermetic.sh + 桥），不碰安装版。
 
 用法：python3 tests/focus-loan-e2e.py [--keep]
 """
@@ -25,8 +26,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests"))
 
 from e2e_guard import (  # noqa: E402
-    BASE, borrow_foreground, focus_state, guard_single_dev_instance, instance_data_dir,
-    quit_dev_instance, release_foreground, state, wait_bridge, with_foreground,
+    BASE, activate_dev_instance_without_loan, borrow_foreground, focus_state,
+    guard_single_dev_instance, instance_data_dir, quit_dev_instance, release_foreground, state,
+    wait_bridge, with_foreground,
 )
 
 LOG_PREDICATE = 'subsystem == "me.siwi.Desire" AND category == "focus"'
@@ -93,12 +95,47 @@ def main() -> int:
         time.sleep(0.8)
         check("没借就还：前台没被改动", frontmost_bundle() == before, f"{frontmost_bundle()} vs {before}")
 
+        # 没借却被激活（v0.9.21）：后台实例拿不住前台。真实来源是 AppKit 偶发的自我激活
+        # （经无障碍按下按钮、弹出对话框时）和用户点了实例窗口，这里走 LaunchServices 模拟一次
+        # （`NSApp.activate` 在用户正在输入时会被系统忽略——第一版用 DEBUG 桥调它，没激活成）。
+        guard = focus_state()
+        check("后台启动：实例声明自己不该留在前台", guard.get("foregroundAllowed") is False, str(guard))
+        strays_before = guard.get("strayActivations") or 0
+        check("模拟激活：找到了开发实例", activate_dev_instance_without_loan())
+        # 激活是异步的：先等它真的到过前台（没到过 = 系统忽略了这次激活，后面无从验证）。
+        # 守卫还得很快，可能两次采样之间已经还回去了——计数变了也算到过。
+        started = time.time()
+        arrived = False
+        while time.time() - started < 2.0:
+            if state(BASE, timeout=2).get("isActive") is True:
+                arrived = True
+                break
+            if (focus_state().get("strayActivations") or 0) > strays_before:
+                arrived = True
+                break
+            time.sleep(0.03)
+        check("没借却被激活：激活真的发生了", arrived)
+        while time.time() - started < 4.0 and state(BASE, timeout=2).get("isActive") is not False:
+            time.sleep(0.03)
+        stray = focus_state()
+        longest = stray.get("maxStrayMs")
+        strays_after = stray.get("strayActivations")
+        check("没借却被激活：实例立刻让出前台（最长一次占用 < 1 秒）",
+              state(BASE).get("isActive") is False and strays_after == strays_before + 1
+              and stray.get("strayUnreturned") in (None, 0) and isinstance(longest, int) and longest < 1000,
+              str(stray))
+        check("没借却被激活：前台回到用户原来的应用", frontmost_bundle() == before,
+              f"{frontmost_bundle()} vs {before}")
+
         # 借用 → 归还
         started = time.time()
         check("borrow：实例到了前台", borrow_foreground())
         check("借用中：/state.focus.held", focus_state().get("held") is True and focus_state().get("loans") == 1,
               str(focus_state()))
         time.sleep(1.2)
+        # 借用期间守卫不来打扰：1.2 秒后仍在前台，意外占用的计数没有变。
+        check("借用中：没被前台守卫归还", state(BASE).get("isActive") is True
+              and focus_state().get("strayActivations") == strays_after, str(focus_state()))
         check("release：归还成功", release_foreground())
         held_for = (time.time() - started) * 1000
         after = focus_state()
@@ -117,6 +154,8 @@ def main() -> int:
             check("with_foreground：块内到前台", ok and state(BASE).get("isActive") is True)
         check("with_foreground：块外已归还", focus_state().get("held") is False and state(BASE).get("isActive") is False)
         _ = inside
+        check("借用-归还不计入意外占用", focus_state().get("strayActivations") == strays_after,
+              str(focus_state()))
 
         # 每次借用的时长落日志
         log = subprocess.run(["/usr/bin/log", "show", "--last", "3m", "--info",
@@ -125,6 +164,9 @@ def main() -> int:
         returned = [line for line in log.splitlines() if "focus returned after" in line]
         check("日志：两次归还都记了时长与归还对象", len(returned) >= 2 and all(" ms to " in line for line in returned),
               "\n".join(returned[-4:]))
+        strays = [line for line in log.splitlines() if "stray foreground returned after" in line]
+        check("日志：意外占用也记了时长与归还对象", bool(strays) and all(" ms; target: " in line for line in strays),
+              "\n".join(strays[-2:]))
 
         # 持有中直接退出：桥在退出前归还（这里故意不在脚本侧 release）
         check("借用中准备退出", borrow_foreground())

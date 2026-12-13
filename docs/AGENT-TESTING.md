@@ -272,3 +272,69 @@
   <winid>`（0.6s 内拍，`/panel/snapshot` 拍不到它——它不是 SwiftUI 面板）。
   canvas/自绘 UI 点击后 DOM 指纹不变，后验走**像素对比兜底**（`PixelDiff`
   160px 灰度缩略图，>2% 差异即判 changed）；像素差 = nil 时退回 DOM 指纹。
+
+- **经无障碍树驱动界面（v0.9.21 ⑦-1，`tests/ui-tails-e2e.py` + `tools/axfield.swift`）**：
+  只走 AX——不占前台、不动鼠标键盘、不弹真实菜单，用户在用机器时也能跑。2026-12-13 的实测口径：
+  ① **闭合的 SwiftUI 菜单不在无障碍树里**：`Menu` 按钮的 `AXChildren` 为空、只有 `AXPress`
+  （打开真菜单会在屏幕上弹东西、还可能吞用户一次点击）；`.contextMenu` 完全不暴露；
+  `.accessibilityAction(named:)` 既列不出来也触发不了，而且**对任意动作名都回"成功"却什么都没做**
+  ——别拿返回码当证据。做法 = `accessibilityChildren { 同一组 Button }`，菜单项成为不打开菜单
+  即可按下的子元素（每项给 `accessibilityIdentifier`）。
+  ② **输入框赋值**走"聚焦 → 全选 → 插入"（`AXSelectedText`），界面状态会跟着变。**全选范围必须
+  精确**（给个超大范围让控件钳：NSTextField 拒绝、NSTextView 报成功却没改）。写之前先问
+  `AXUIElementIsAttributeSettable`：**安全输入框**的选区 / 选中文本不可设置，写入照样回"成功"但被
+  静默忽略，直接写 `AXValue` 也进不到 SwiftUI 状态。要密码的界面用 DEBUG 桥预设草稿
+  （`POST /diag/pdf-lock`，密码不进日志与回执）。
+  ③ **按键事件不适用**：`AXUIElementPostKeyboardEvent` 在 Swift 里不可用；CGEvent 要键窗口，后台
+  实例 `hasKeyWindow=false`。所以快捷键（⌘F / ⌘G / Esc）没有自动检查，只能在规划稿里如实写"未覆盖"。
+  ④ **撤销栈是窗口共享的**：经 AX 插进输入框的文字，撤销记录要到编辑会话结束才落栈，会排在正文
+  替换的上面——替换前先把焦点移回正文（`axfield focus`），再 `POST /diag/undo`。
+  ⑤ **按标识找，别按名字**：`accessibilityChildren` 让"Delete Slide…"这类名字在树里出现多次，
+  按名字会按错；对话框的确认 / 取消按钮各给标识。会把自己所在元素关掉的按钮（确认框、面板）
+  按下后 AX 回 `-25205`，动作其实已发生——以数据层断言为准。
+  ⑥ **语言**：`run-targeted.sh` 起的实例跟系统语言走；期望文案从 `Localizable.xcstrings` 按实例
+  语言取（拿一个已知元素对账判断语言），别写死英文。读 AX 值只去掉工具 `print` 加的那一个换行，
+  正文自带的结尾换行是内容。
+  ⑦ **`@State` 持有的模型不会被观察**：`PDFViewerView` 的 `model` 是 `@State`，只改
+  `model.statusNote` 界面不重绘，提示要等别的状态变化才冒出来（加密 / 锁定 PDF 上的拒绝原因
+  一直是这样"没反应"）。要即时响应的浮层抽成 `@ObservedObject` 的子视图。
+  ⑧ **环境不具备就自检跳过，退出码 3**：`axfield ping` 读不到窗口列表（多半是调用方没有辅助
+  功能权限）或屏幕锁着，E2E 打印 SKIP 并 exit 3——`run-targeted.sh` 把 3 显示成「－」，既不算失败
+  也不算通过。另存面板由 DEBUG 桥 `/diag/save-panel` 预设目标路径，不弹面板。
+  ⑨ **锁屏时窗口的无障碍子树不物化**：`AXWindows` 只回一个角色是 AXApplication 的空元素，读不到
+  任何界面元素，表现为一整串"找不到"。这不是产品失败（2026-12-13 一次四区域连跑在第四项折了
+  22 条，根因是屏幕在前面三项跑的时候自动锁了）。判据 = 桥 `/state` 的
+  `focus.from == "com.apple.loginwindow"`；开跑前查一次、每段之间再查，锁了就 exit 3。
+  ⑩ **后台实例会偶发地自己跑到前台，"没抢前台"要靠守卫而不是靠运气**：2026-12-13 实测，
+  经无障碍按下按钮、弹出对话框 / 查找条时，AppKit 会**偶发**地从实例进程自己发激活请求
+  （WindowServer 日志 `[SkyLight.processes:Focus] … [SetFrontProcessWithInfo] Making … the front
+  process`，连接号是实例自己的；应用代码没有一处调 activate，`LaunchWindowHealer` 也没触发），
+  同一步骤两次运行一次发生一次不发生，没法在检查里绕开。处置 = 应用侧守卫
+  （`FocusLoan.startGuardingForeground`）：后台启动的实例（启动器不带 `--activate` → 没有
+  `--foreground-allowed`）只要没借用却成了活动应用，立刻还给桥记的上一个应用，
+  `/state.focus` 报 `strayActivations / strayUnreturned / maxStrayMs`；`focus-loan-e2e` 用
+  LaunchServices 路径（`open -a`，模拟一次不经借用的激活）验证。真实暴露（WindowServer 日志
+  "设为前台"→"回到用户应用"）实测 **51 / 134ms** 两次，`ui-tails` 一趟出现一到三次；检查里
+  150ms 采样的监视线程多半抓不到，以应用侧计数为准。**残余**：这百来毫秒里用户若恰好按键，
+  会落进实例刚弹出的对话框——概率很低；要再压只能让守卫不等主线程通知（先确认
+  `NSRunningApplication` 跨线程读取的口径），记在 v0.9.21 规划稿候补池。别用 DEBUG 桥调
+  `NSApp.activate` 来模拟——用户正在输入时系统会忽略它。连带改动：`e2e_guard.activate_dev_instance()` 改走
+  借用——此前 `release-smoke` / `imagepro-e2e` / `capture-e2e` / agent-eval 的若干用例靠它直接
+  `open -a`，**从不归还**。检查里的断言写成"没有**占住**前台"（连续超过 1 秒才算），别写成
+  "从没被激活过"。
+  取证口径：(a) 真激活的标记 = `TUINSCursorUIController activate:` + 输入法组件被加载进实例，
+  以及 `/state` 的 `isActive`；`scheduleUpdateCursorLocation` 与 WindowServer 的
+  `viewbridge-key-window` 焦点链在实例**始终后台**时也照常出现，**不是**证据（据它们误判过
+  一次）。(b) 是谁发起的看 WindowServer 那行 `SetFrontProcessWithInfo` 前面的连接号：等于实例
+  自己的 `mainConnectionID` 就是实例进程发的（程序性），不是用户点击。(c) 对齐两次运行的时间线：
+  tccd 的 `TCCAccessRequest`（`sender_pid` = 实例）一行对应一次无障碍请求，据此定位到哪一步。
+  (d) 另起线程每 100–150ms 读 `/state.isActive`，对齐带时间戳的逐步输出。(e) 桥的
+  `/app/focus release` 只归还**借来的**前台，没借时要自己激活桥记的上一个应用。
+  ⑪ **目录闸门的盲区**：`String(localized: "key")` 的键不在目录里时闸门不报（2026-12-13：中文
+  界面下 PPTX 头部露出两个英文按钮）。查法 = 扫源码里的 `String(localized:)`，插值键换成骨架
+  （`\(n)` → `%lld` / `%@`）再对目录；全应用不含插值的缺失键 244 个 / 46 个文件（多在 What's New、
+  表单填充、视频多轨——那里自带三语或是内部文案），记在 v0.9.21 规划稿候补池；界面改动落地时
+  顺手扫本项动过的文件。
+  ⑫ **AX 验的是结构，布局要看图**：后台实例的窗口 `screencapture -o -x -l <winid>` 拍得到，不用
+  激活。这次靠看图才发现缺翻译的键、查找栏替换框没有边框（占位文字被读成标签）、头部一排按钮在
+  900pt 默认窗口宽度下被截断——无障碍树里这些全是"正常"。

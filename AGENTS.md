@@ -145,7 +145,8 @@ Desire/
 - **必须全自动**：不许有任何步骤需要用户点「允许」或守在窗口前。不请用户点系统授权窗，不跑
   需要前台的检查（MUSCLE12 这类是手动项；perf-probe 自 v0.9.21 起默认后台启动、可无人值守），
   不要附"别锁屏/别动键鼠"的前提。封闭实例不弹授权窗；环境不具备的检查自动跳过
-  （`env_guard` / `EnvSkip`）。
+  （`env_guard` / `EnvSkip`；Python E2E 约定退出码 3 = 跳过，`run-targeted.sh` 显示「－」，不算
+  失败也不算通过——锁屏、没有辅助功能权限都走它）。
 - **偶发问题不能用"能复现一次"当验证**：先从所有权/生命周期/回调顺序读代码和日志找根因，再用
   针对那个生命周期的定向检查验证。失败也别先归给环境——条件好时复测两次再定性。
 - 发版闸门、回执与 `--resume` 见「发布流程」。
@@ -156,7 +157,7 @@ Desire/
   "第一个 Desire 进程"。只按 DerivedData 路径结束开发实例；寻址一律走 `tests/e2e_guard.py`
   （`tests/check-instance-targeting.py` 在 `tests/run.sh` 里拦）。用户日常开着正式版，它与 Debug
   构建同名、bundle id 不同（`me.siwi.Desire` / `me.siwi.Desire.debug`）。
-- **启动测试实例一律用 `tools/launch-hermetic.sh [dataDir|--fresh] [--lang <code>] [--activate] [--release]`**，
+- **启动测试实例一律用 `tools/launch-hermetic.sh [dataDir|--fresh] [--lang <code>] [--activate] [--release] [--app PATH]`**，
   必带 `--data-dir`；先 SIGTERM 再兜底 -9；`curl /state` 确认桥活着再继续。不带 `--data-dir` 会把
   测试数据写进用户真实存储、并恢复安装版的会话。
 - **偏好 / 钥匙串 / 窗口位置三类污染**：封闭模式下偏好是独立域 `me.siwi.Desire.automation`、
@@ -200,10 +201,11 @@ Desire/
   `POST /panel {"name":…,"show":true}` + `GET /panel/snapshot?name=`（离屏渲染，不需要屏幕录制
   权限）。落盘输出在封闭实例里进 `<dataDir>/Automation/`。
 - 点击：webview 内用 `/execute` 注入 `MouseEvent`；SwiftUI 层用 AX 直按
-  `tools/axpress.swift <pid> <按钮名>`，看无障碍树 `tools/axdump.swift`；`CGEvent.postToPid` 的
-  鼠标注入在当前 OS 已失效。
+  `tools/axpress.swift <pid> <按钮名>`（按标识赋值 / 聚焦 / 按菜单项用 `tools/axfield.swift`），
+  看无障碍树 `tools/axdump.swift`；`CGEvent.postToPid` 的鼠标注入在当前 OS 已失效。
 - 日志用 `/usr/bin/log show`（zsh 有同名 builtin）；几何归属看 `GET /diag/geometry?index=N`。
-- 锁屏 / 熄屏时需要前台的用例跑不了，不是产品失败；CI runner 上应用无法激活，浏览器依赖的
+- 锁屏 / 熄屏时需要前台的用例跑不了，经无障碍树驱动的界面检查同样读不到窗口（检查自己跳过）
+  ——都不是产品失败；CI runner 上应用无法激活，浏览器依赖的
   eval 用例必须 `EVAL_E*=1` 门控本地跑。网络抖动会造成假阳性："加载失败"的结论必须复测两次以上。
 - 评估用例（`tests/agent-eval.py`）：自设访问档（`ensure_full_access()`）、自开新标签与新会话，
   不依赖别的套件留下的档位/选中页/污点；新用例的函数名当场核对；评估期间关会话预算；假端点

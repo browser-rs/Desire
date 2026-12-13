@@ -9,6 +9,9 @@
 - `--reuse`：桥上已经是一个封闭实例就复用，不重启；`--keep`：跑完留着实例与数据。
 - 标 `instance: self` 的检查自己起实例（perf-probe、run-190、imagepro），运行器不代起。
 - 任一检查非零退出（或超时）→ 总退出码 1。每项检查的耗时在汇总里。
+- **退出码 3 = 环境不具备而跳过**（屏幕锁定、实例不在前台、没有辅助功能权限……）：汇总里
+  显示「－」，不计失败，**也不代表通过**——需要时解锁 / 满足条件后重跑（用户 2026-12-13：
+  测试必须全自动，不许附"别锁屏 / 守在窗口前"的前提，环境不具备就如实跳过）。
 
 为什么：190 全量约 15 分钟，多数用例与单次迭代无关，失败也定位不到改动上
 （用户 2026-12-05 定调：按改动做定向检查，全量只在点名时跑）。
@@ -140,8 +143,11 @@ def main() -> int:
 
         print("\n━━ 定向检查汇总")
         for area, command, code, seconds in results:
-            print(f"  {'✓' if code == 0 else '✗'} [{area}] {command}  ({code}，{seconds:.0f}s)")
-        return 0 if all(code == 0 for _, _, code, _ in results) else 1
+            mark = "✓" if code == 0 else ("－" if code == 3 else "✗")
+            print(f"  {mark} [{area}] {command}  ({code}，{seconds:.0f}s)")
+        if any(code == 3 for _, _, code, _ in results):
+            print("  － = 环境不具备而跳过（退出码 3）：不计失败，也不代表通过")
+        return 0 if all(code in (0, 3) for _, _, code, _ in results) else 1
     finally:
         sweep_orphan_fixtures()
         release_foreground()

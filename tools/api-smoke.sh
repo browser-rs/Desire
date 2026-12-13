@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# desire-api 全链路冒烟:前置 = api 已在本机运行(见 AGENTS.md 后端章节)。
+# desire-api 全链路冒烟:前置 = api 已在本机运行(见 docs/MODULE-BACKEND.md)。
 # 用法:tools/api-smoke.sh [BASE_URL]   (默认 http://127.0.0.1:18090)
 # 覆盖:health / register / 重复注册 409 / login / 错密码 401 / refresh 轮换
 #       + 旧 token 重放 401 / me / 改资料 / 改密码+新密码登录 / 设备列表 /

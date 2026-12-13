@@ -4,7 +4,7 @@
 背景：[Unreleased] 的条目追加曾三次出事故——全部同一机制：用 sed/python
 对 `## [Unreleased]` 头做 replace 插条目，条目文本忘带回头/锚点已被上一次
 编辑吃掉/条目落错段。后果：吃头、版本假头重复、重建丢条目（险些带残缺
-正文发版）。规范（见 AGENTS.md「CHANGELOG 规范」）：
+正文发版）。规范（见 docs/ARCHITECTURE-DECISIONS.md「CHANGELOG 规范」）：
 
   加条目 **只用本工具**，禁止手工/脚本直接改 `## [Unreleased]` 头。
 

@@ -70,7 +70,8 @@
 11. **Markdown 查找替换与字数的核心和桥**——v0.9.20 ⑦-3 已落地（`MarkdownEditCore`，
     桥 `AutomationServer.swift:631-632`）。→ ⑦-1c 只接界面。
 12. **PDF 涂黑 / 水印 / 打开密码的核心和桥**——v0.9.20 ⑦-2 已落地（`PDFSecurity.swift:75,105,135`）。
-13. **PPTX 幻灯片结构的核心和桥**——v0.9.20 ⑦-1 已落地（`pptx-slides` 12/12）。
+13. **PPTX 幻灯片结构的核心和桥**——v0.9.20 ⑦-1 已落地（`pptx-slides` 12/12）；隐藏标记的位置
+    在 ⑦-1a 里修正并进了界面（现为 23/23）。
 14. **带超时的子进程执行**——`ProcessTimeout.run`（`App/ProcessTimeout.swift:20-57`，v0.9.1）。
     → ⑧-1 是接线与修管道排空，不是新写。
 15. **剪贴板变化监听**——`ClipboardHistoryStore` 每 1.5 秒轮询 changeCount
@@ -123,11 +124,12 @@
 | ④-2 | 触发器补件：订阅关键词 + 任务时区 | P2 | `task-triggers` +4 |
 | ⑤-1 | 音频降噪 | P1 | `video-audio-fx` +5 |
 | ⑥-1 | 帧动画导出 | P1 | `image-animation` ~5 |
-| ⑦-1 | 上版三处界面入口（幻灯片右键 / PDF 安全 / Markdown ⌘F） | P0 小改 ×3 | `ui-tails` ~8 |
+| ⑦-1 | 上版三处界面入口（幻灯片右键 / PDF 安全 / Markdown ⌘F）+ 修正上版 PPTX 隐藏标记的位置 | P0 小改 ×3 | `ui-tails` 74、`pptx-slides` 23（已落地） |
 | ⑦-2 | DOCX 词句级格式 | P1 | `docx-edit` +6 |
 | ⑧-1 | 子进程等待超时 | P0 | `process-timeout` |
 | ⑧-2 | 性能探针回自动路径 | P1 | 后台 `perf-probe` 连跑 2 次 |
 | ⑧-3 | 提醒 / 日历文件替身 | P1 | `reminders`（MUSCLE4 不再跳过） |
+| ⑧-4 | 后台实例不借用就拿不住前台（实施中新发现） | P0 | `focus-loan` +8（已落地） |
 | ⑩ | DPP forms 字段类型提示 | P2 | `dpp-forms` +4 |
 | ⑫ | Rust：字幕 / ipynb / ics·vcf 提取器 | P1 | `sidecar` +9 |
 
@@ -547,6 +549,46 @@ GIF 调色质量取决于有没有 ffmpeg（编码器已处理回落）。回退
 
 **依赖与顺序**：批 A（三处各自独立提交）。
 
+**已落地（2026-12-13）**，与设计契约的出入：
+- a. 入口除了卡片右键菜单，每页卡片头部还有一个 ⋯ 菜单——闭合的 SwiftUI 菜单在无障碍树里
+  没有菜单项，用 `accessibilityChildren` 把同一组按钮挂成子元素，不打开菜单即可驱动；右键
+  菜单（`.contextMenu`）留给真人。隐藏标记 = 标题旁 `eye.slash` + 「隐藏的幻灯片」，卡片
+  不透明度 0.55。原地保存走"临时文件（名字以 `.pptx` 结尾——结构 IO 写完会回读校验）→ 源文件
+  复制为 `.pptx.bak` → `replaceItemAt`"。
+- b. 三个入口放在**头部导出菜单**（文档级操作），没有做独立的"涂黑"工具：矩形批注就是涂黑
+  区域，用户用现成的矩形工具画。只有**带矩形批注的页**被重绘成图片，其余页原样保留（修掉了
+  上版"整份重绘"）；一个矩形都没画时直接提示，不写文件。另存面板经 `ExportSavePanel` 接缝
+  （DEBUG 桥 `/diag/save-panel` 预设目标路径）。
+- c. 源码编辑器是 `MarkdownSourceEditor`（NSScrollView + NSTextView，TextKit 1 临时属性做查找
+  高亮）；查找栏输入框同网页查找条的圆角边框；一次替换 / 全部替换各是一步撤销。替换前**不留**
+  `.bak`（契约里写了，实际没做）：替换走的是编辑器正文，落盘仍只发生在保存那一步，保存本身
+  留 `.bak`——契约的那句是多写的。
+- 顺手修掉四处既有缺陷：PDF 状态提示不刷新（`@State` 持有模型不被观察）、桥 `/markdown/*` 的
+  `content` 被裁首尾空白、幻灯片 / PDF 查看器十条文案不在目录里（中文界面下露英文）、
+  **PPTX 隐藏标记写错了位置**（上版已发布的缺陷，见下）。
+- **PPTX 隐藏标记**：v0.9.20 把「隐藏」写成 `presentation.xml` 里的 `<p:sldId … show="0"/>`。
+  规范（ISO/IEC 29500，对照 Microsoft Open XML 文档）里 `sldIdLst` 的条目只有 `id` 与 `r:id`，
+  隐藏页的开关是**幻灯片部件根元素**的 `show` 属性（`CT_Slide`，缺省为显示）。后果：在这里
+  隐藏过的页，别的软件照常放映；别的软件隐藏的页，这里读不出来。现在读写都走部件根元素
+  （`PPTXSlideStructureCore.isHidden` / `settingHidden(inSlideXML:)`，只认根元素——`showMasterSp`
+  与内层元素上的同名属性不算）；v0.9.20 写过的文件仍读得出隐藏页，经任意一次结构操作把旧标记
+  迁到部件上（按 r:id 记，重排 / 复制后仍跟得住那一页）。IO 层写盘前先回读改完的部件、确认确实
+  是目标状态——报出去的结果以文件为准。桥 `POST /documents/presentation` 的响应新增 `hidden`
+  （隐藏页的页号，1 起），与查看器看到的一致。
+
+验证：**`ui-tails` 74/74**（经无障碍树驱动，不占前台；`run-targeted.sh --no-activate`）；
+harness 6871/0（含 `replacing(at:)` 三条、隐藏标记十五条）；改动碰到的核心只跑了各自定向区——
+`pdf-security` 15/15、`pptx-slides` 23/23（其中 11 条不经应用、直接看 zip：标记在部件根元素上、
+`p:sldId` 不带 `show`、其余页的部件字节不变、认出 PowerPoint 隐藏的页并跟着重排走、旧标记经
+重排 / 取消隐藏 / 复制迁到部件上）、`markdown` 18/18；Debug 构建零警告。三处整窗截图目检过（后台
+实例 `screencapture -l`）。**未覆盖**：⌘F / ⌘G / ⇧⌘G / Esc 快捷键（后台实例收不到按键事件）、真实
+菜单的打开、安全输入框里键入（走桥预设草稿）、在 PowerPoint / Keynote 里实际打开隐藏过的文件
+（本机没有，位置按规范文档核对）；Release 构建留到发版闸门。
+
+**做这项时查出来的两件事**（都不在本项范围，已各自处置）：
+1. 后台实例会被 AppKit 偶发地自己带到前台 → 新增 ⑧-4。
+2. PPTX 查看器头部一排按钮在 900pt 默认窗口宽度下截断（上版起就有）→ 候补池。
+
 ---
 
 ### ⑦-2 DOCX 词句级格式（P1）
@@ -706,6 +748,35 @@ harness ~5（替身的增删查、唯一命中、多条拒绝）；跑前跑后�
 **风险与回退**：替身与真 EventKit 行为漂移（默认日历、时区）→ 替身只覆盖工具层逻辑，
 真机路径仍是人工冒烟（用户授权后手点一次，不算发版前提）。回退 = 开关关掉回到 `.suppressed`。
 
+### ⑧-4 后台实例不借用就拿不住前台（P0 · 实施 ⑦-1 时新发现，已落地）
+
+**现场（2026-12-13）**：`ui-tails` 加了"运行期间实例不得成为活动应用"的自证后，一趟里当场抓到
+——WindowServer 日志 `[SkyLight.processes:Focus] [SetFrontProcessWithInfo] Making … the front process`，
+连接号是实例自己的：**激活请求来自实例进程**，不是用户点击；发生在经无障碍按下「导出涂黑副本…」
+（弹出确认框）之后 26 毫秒。同一步骤两次运行一次发生一次不发生；应用代码没有一处调 activate，
+`LaunchWindowHealer` 也没触发。结论：AppKit 在处理无障碍动作、随后弹出对话框 / 查找条时会偶发地
+自我激活，检查里绕不开——这正是用户反复强调的"不许抢前台"，所以提到 P0 当场做。
+
+**设计契约（已落地）**：
+- 应用侧守卫 `FocusLoan.startGuardingForeground`：`--automation` 启动且**没有**
+  `--foreground-allowed` 的实例，只要没借用却成了活动应用（`didBecomeActive` 且未持有借用），立刻
+  把前台还给桥记着的上一个外部应用（50ms 重试，最多 2 秒）。`/state.focus` 增 `foregroundAllowed` /
+  `strayActivations` / `strayUnreturned` / `maxStrayMs`。正常使用零变化（守卫只在 `--automation` 装）。
+- 启动器 `tools/launch-hermetic.sh --activate` 才带 `--foreground-allowed`——那种实例是给要前台的
+  检查用的。
+- 测试侧：`e2e_guard.activate_dev_instance()` 改走借用（进程退出兜底归还）。此前 `release-smoke` /
+  `imagepro-e2e` / `capture-e2e` / agent-eval 的若干用例靠它直接 `open -a`，**从不归还**。新增的
+  `activate_dev_instance_without_loan()` 只给 `focus-loan-e2e` 做模拟用。
+- 断言口径："没有**占住**前台"（连续超过 1 秒才算失败），不是"从没被激活过"。
+
+**验收**：`focus-loan` 25/25（没借却被激活 → 自己让出、最长一次 < 1 秒、前台回到原应用；借用期间
+守卫不来打扰；借用-归还不计入意外占用；日志记了时长与归还对象）；`ui-tails` 74/74，自带"没有
+占住前台"一条。Debug 构建零警告。
+
+**残余与去向**：真实暴露（WindowServer 日志"设为前台"→"回到用户应用"）实测 51 / 134ms 两次，
+`ui-tails` 一趟出现一到三次——这百来毫秒里用户恰好按键才会落进实例刚弹出的对话框 → 候补池
+「前台守卫的眼睛放到后台线程」；仍要前台的旧用例 → 候补池同名条目。
+
 ### ⑨ 可发现性
 
 - 新工具 `resumeJobChain` 进 `toolDefs` 生成的提示词索引与能力页；`editDocument` 的新 op、
@@ -736,11 +807,12 @@ harness ~5（替身的增删查、唯一命中、多条拒绝）；跑前跑后�
 | ④-2 | ~8 | `task-triggers` +4 | — | — |
 | ⑤-1 | 新增项 | `video-audio-fx` +5 | — | — |
 | ⑥-1 | ~5 | `image-animation` ~5 | — | 导出对话框 |
-| ⑦-1 | 不新增 | `ui-tails` ~8 | — | 三处各 1 张 |
+| ⑦-1 | +16（隐藏标记的纯函数） | `ui-tails` 74、`pptx-slides` +11（已落地） | — | 三处整窗截图已目检；隐藏标记按规范文档核对，没有在 PowerPoint / Keynote 里实际打开验证 |
 | ⑦-2 | ~10 | `docx-edit` +6 | — | — |
 | ⑧-1 | 不收（要起子进程） | `process-timeout` | — | — |
 | ⑧-2 | — | 后台 `perf-probe` ×2 | — | — |
 | ⑧-3 | ~5 | `reminders`（MUSCLE4 5/5） | — | — |
+| ⑧-4 | — | `focus-loan` +8（已落地） | — | — |
 | ⑩ | 新增项 | `dpp-forms` +4 | — | — |
 | ⑫ | Rust 单元测试 | `sidecar` +9 | — | — |
 
@@ -806,3 +878,8 @@ E82 / E83 进 `tests/agent-eval.py` 的 CASES 并过 `check-eval-registry.py`；
 | XLSX 条件格式 / 公式计算引擎 | MISSING | `conditionalFormatting\|dataBar\|colorScale` 0 命中 | M–L / XL |
 | 白板画布 | MISSING | 块是有序列表、无坐标（`WhiteboardSpec.swift:6-8`） | XL |
 | 真前台路径的视觉点击链（MUSCLE12） | 手动项 | 依赖前台与像素对比 | — |
+| PPTX 查看器头部一排按钮在默认窗口宽度下截断 | 既有 | 900pt 宽（新实例默认）时「复制 Markd…」「导出 Markd…」同形；按钮自 v0.9.19 起逐个累加（2026-12-13 目检截图） | S |
+| 本地化闸门盲区：键本身不在目录时不报 | PARTIAL | F5 只补了插值键；2026-12-13 扫描全应用不含插值的缺失键 244 个 / 46 个文件（What's New 目录 42、视频多轨 29、表单填充 24——多自带三语或属内部文案） | S（闸门）+ M（补文案） |
+| 发布包 zip 里带一条 AppleDouble 旁路 | 已知 | `BGEZh.mlmodelc/._metadata.json`：命令行 `unzip` 解出成真文件，`codesign --verify` 报封印损坏；`ditto -x -k` 与访达不受影响（v0.9.20 发布包复核） | S |
+| 前台守卫的"眼睛"放到后台线程上 | 残余 | ⑧-4 的守卫等主线程的 `didBecomeActive` 通知，实例被设为前台后 50–135ms 才还回去（`FocusLoan.returnStrayForeground`，WindowServer 日志实测）；要先确认 `NSRunningApplication` 跨线程读取的口径 | S–M |
+| 仍依赖前台的旧用例 | PARTIAL | `release-smoke.py:205`（阅读模式检查，`/command` 要 key 窗口）、`imagepro-e2e.py:85`、`capture-e2e.py:182`、agent-eval 的 E23 / E28 / E56–59：⑧-4 后改走借用并会归还，但运行期间仍占前台 | M |

@@ -4,7 +4,8 @@
 // 返回 0 = AXPress 已派发（AXError.success）。
 //
 // 为什么存在：CGEvent.postToPid 的鼠标事件在 darwin 27 上不再被主窗消费
-// （2026-10-06 实测，warp + 三种坐标/源变体均无效，见 AGENTS.md 自动化一节），
+// （2026-10-06 实测，warp + 三种坐标/源变体均无效，
+// 见 docs/AGENT-TESTING.md「中键/鼠标事件的合成测试」），
 // SwiftUI 层的点击驱动改走无障碍树：不碰坐标、不碰光标、不需要屏幕录制权限。
 // 前提：调用方所在终端已授予「辅助功能」权限。
 import ApplicationServices

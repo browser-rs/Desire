@@ -1994,6 +1994,18 @@ enum ImageEditorCommands {
         case "merge":
             document.mergeDown()
             return ["ok": true, "layers": document.layers.count]
+        case "stack":
+            // 自动对齐 + 堆栈（v0.9.20 ⑥-1）：选中层合成一个新图层（一次 undo）。
+            guard let modeRaw = (body["mode"] as? String)?.lowercased(),
+                  let mode = LayerStackCore.Mode(rawValue: modeRaw) else {
+                return ["error": "stack needs mode mean|median|max|min|sharpest"]
+            }
+            guard let newID = document.alignAndStackSelectedLayers(
+                mode: mode, align: body["align"] as? Bool ?? true) else {
+                return ["error": "stack needs 2+ selected pixel layers (alignment may also reject low-texture references)"]
+            }
+            return ["ok": true, "layer": newID.uuidString,
+                    "layers": document.layers.count]
         case "flatten":
             document.flattenLayers()
             return ["ok": true, "layers": document.layers.count]

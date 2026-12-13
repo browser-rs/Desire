@@ -1118,6 +1118,106 @@ final class ImageEditorDocument: ObservableObject {
         commit()
     }
 
+    /// 自动对齐 + 堆栈（v0.9.20 ⑥-1）：选中的像素层各自渲染成画布位图，
+    /// 以第一层为基准做 SAD 平移对齐（LayerStackCore），按模式逐像素合成
+    /// 一个**新图层**插在最上层；原图层保持不动。一次 undo。返回新层 id。
+    func alignAndStackSelectedLayers(mode: LayerStackCore.Mode, align: Bool) -> UUID? {
+        let selected = layers.indices.filter {
+            selectedLayerIDs.contains(layers[$0].id) && bitmaps[layers[$0].id] != nil
+        }
+        guard selected.count >= 2 else { return nil }
+        let size = canvasSize
+        let w = Int(size.width), h = Int(size.height)
+        guard w > 0, h > 0 else { return nil }
+
+        // 渲染每层画布位图（先烘参数，再画到画布尺寸——与 mergeDown 同法）。
+        var canvases: [CGImage] = []
+        var renderIndices: [Int] = []
+        for index in selected {
+            bakeForMerge(at: index)
+            guard let bitmap = bitmaps[layers[index].id],
+                  let ctx = ImagePixelFormat.of(bitmap).makeContext(width: w, height: h) else {
+                continue
+            }
+            let layer = layers[index]
+            ctx.draw(bitmap, in: CGRect(x: layer.offset.width,
+                                        y: -layer.offset.height,
+                                        width: CGFloat(w), height: CGFloat(h)))
+            guard let rendered = ctx.makeImage() else { continue }
+            canvases.append(rendered)
+            renderIndices.append(index)
+        }
+        guard canvases.count >= 2 else { return nil }
+
+        // 对齐：第一层为基准，其余求平移（canvas 坐标）。
+        var shifts: [(dx: Int, dy: Int)] = [(0, 0)]
+        if align {
+            let baseGray = LayerStackCore.grayscale(canvases[0])
+            for image in canvases.dropFirst() {
+                let gray = LayerStackCore.grayscale(image)
+                switch LayerStackCore.align(base: baseGray, layer: gray) {
+                case .success(let alignment):
+                    shifts.append((alignment.dx, alignment.dy))
+                case .failure:
+                    return nil
+                }
+            }
+        } else {
+            shifts = Array(repeating: (0, 0), count: canvases.count)
+        }
+
+        // 逐像素堆栈（RGBA8）。
+        guard let baseData = canvases[0].dataProvider?.data else { return nil }
+        let baseCount = CFDataGetLength(baseData)
+        var channelSets: [[UInt8]] = [Array((baseData as Data))]
+        for (_, image) in zip(shifts.dropFirst(), canvases.dropFirst()) {
+            guard let data = image.dataProvider?.data else { return nil }
+            channelSets.append(Array(data as Data))
+        }
+
+        var outPixels = [UInt8](repeating: 0, count: baseCount)
+        var y = 0
+        while y < h {
+            var x = 0
+            while x < w {
+                let pixel = (y * w + x) * 4
+                guard pixel + 3 < baseCount else { x += 1; continue }
+                for channel in 0...2 {
+                    var values: [Double] = []
+                    for (set, shift) in zip(channelSets, shifts) {
+                        let sx = x - shift.dx, sy = y - shift.dy
+                        guard sx >= 0, sx < w, sy >= 0, sy < h else { continue }
+                        let source = (sy * w + sx) * 4 + channel
+                        guard source < set.count else { continue }
+                        values.append(Double(set[source]))
+                    }
+                    let stackedValue = min(255, max(0, LayerStackCore.stackPixel(
+                        values, mode: mode).rounded()))
+                    outPixels[pixel + channel] = UInt8(stackedValue)
+                }
+                outPixels[pixel + 3] = 255
+                x += 1
+            }
+            y += 1
+        }
+
+        guard let context = CGContext(data: &outPixels, width: w, height: h,
+                                      bitsPerComponent: 8, bytesPerRow: w * 4,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let stacked = context.makeImage() else { return nil }
+        pushHistory("Align & Stack")
+        let newID = UUID()
+        layers.append(ImageEditorLayer(id: newID, name: "Stack (\(mode.rawValue))"))
+        bitmaps[newID] = stacked
+        activeLayerID = newID
+        selectedLayerIDs = [newID]
+        releaseOrphanedClipping()
+        compositeCache = nil
+        commit()
+        return newID
+    }
+
     /// 向下合并：当前图层按自身透明度/混合叠加到下方图层。
     func mergeDown() {
         guard let index = layers.firstIndex(where: { $0.id == activeLayerID }),

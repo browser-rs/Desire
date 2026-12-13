@@ -10,6 +10,8 @@
 - **视频场景检测核心（v0.9.20 ⑤-1，进行中）**：`SceneDetectCore`（帧差分 → 中位数+MAD 自适应阈值 + 最小间隔 + 置信度，分段边界计算）进 harness；采样与 `scene` 命令接线下一轮完成。
 - **视频场景检测（v0.9.20 ⑤-1）**：`scene {clip, op: detect|split}`——采样帧差分（4fps、64×36 灰度）→ 中位数+MAD 自适应阈值 + 最小间隔 → 切点与置信度；split 按降序切段（原 clip id 保留在左侧），一个 commit 可撤销。视频编辑器工具描述与桥 `/video/edit` 披露 scene。
 - **ImagePro 图层自动对齐与堆栈合成（v0.9.20 ⑥-1）**：`LayerStackCore`（全窗 SAD 对齐 ±24px + 精扫、置信度与方差守卫、mean/median/max/min 模式逐像素合成）进 harness；文档层命令（多选图层 → 自动对齐 → 堆栈为新图层，一次 undo）下一轮接线。
+- **ImagePro 图层自动对齐与堆栈合成（v0.9.20 ⑥-1）**：多选图层 → `layer op:"stack"`（mode mean/median/max/min/sharpest，align 可关）——全窗 SAD 对齐（±24px）、逐像素合成一个**新图层**（原图层不动、一次 undo）；纯色/低纹理基准正确拒绝。
+
 
 
 

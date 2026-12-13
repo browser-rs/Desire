@@ -1826,6 +1826,18 @@
         }
       ]
     },
+    "image-stack": {
+      "what": "ImagePro 图层堆栈（v0.9.20 ⑥-1）：两层平移纹理 align+median 堆栈出新图层、一次 undo 还原",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/image-stack-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
+    },
     "tab-restore-safety": {
       "what": "挂起标签恢复安全（30 循环零崩溃 / 滚动恢复 / 骨架重建 / 拒绝挂起选中页）",
       "checks": [

@@ -934,6 +934,23 @@ class Fake(BaseHTTPRequestHandler):
 FOREGROUND_MUSCLES = {12}
 
 
+
+# ── 环境跳过（用户 2026-12-13：测试必须全自动）──
+# 需要人点系统授权窗、或借不到前台的检查，只在环境**恰好**具备时才跑；不具备就明说
+# 跳过——不记失败，也不要求有人守在窗口前或去点「允许」。
+class EnvSkip(Exception):
+    """环境不具备 → 整块跳过、不计失败（由 env_guard 接住）。"""
+
+
+@contextlib.contextmanager
+def env_guard(label):
+    """包住可能 EnvSkip 的块；块体里 `raise EnvSkip(原因)` 即整块跳过。"""
+    try:
+        yield
+    except EnvSkip as skip:
+        print(f"  － 跳过 {label}：{skip}")
+
+
 def main():
     if not guard_single_dev_instance():
         return 2
@@ -1232,43 +1249,52 @@ def main():
         # 用户真机授权后成了过期断言——2026-10-15 实测踩到）。
         ok("校验失败不改变授权状态", integrations == status_before_m3)
 
-        # ── MUSCLE4：OS 协作读写闭环（本机已授权；提醒+日程全自清理）──
-        Fake.tag4 = time.strftime("%m%d%H%M")   # 提醒标题唯一后缀（防上一轮残留级联，见 fixture）
-        bridge("POST", "/agent/new", {})
-        bridge("POST", "/agent/send", {"text": "MUSCLE4 OS 读写闭环"})
-        deadline4 = time.time() + 150
-        while time.time() < deadline4:
-            ap4 = bridge("GET", "/approvals")
-            if ap4.get("pending"):
-                # deleteCalendarEvent 是 dangerous：测试侧替用户放行一次
-                # （顺带覆盖桥审批闸门的真实路径）。
-                bridge("POST", "/approvals/resolve", {"decision": "allow_once"})
-                time.sleep(0.5)
-                continue
-            st4 = bridge_retry("GET", "/agent/messages")
-            if not st4.get("busy") and any("MUSCLE4-DONE" in (m.get("content") or "")
-                                           for m in st4.get("messages", [])):
-                break
-            time.sleep(0.25)
-        time.sleep(1)
-        conv4_id = current_conversation_id()
-        conv4 = read_conversation(conv4_id)
-        tools4 = [m.get("content") or "" for m in conv4.get("messages", []) if m.get("role") == "tool"]
-        made = next((t for t in tools4 if "E2E 自清理提醒" in t and "Reminder added" in t), "")
-        done = next((t for t in tools4 if t.startswith("Reminder completed")), "")
-        open_list = next((t for t in tools4 if "Open reminders" in t or "No open reminders" in t), "")
-        events_list = next((t for t in tools4 if "Calendar events" in t or "No calendar events" in t), "")
-        event_added = next((t for t in tools4 if t.startswith("Event added: E2E 自清理日程")), "")
-        event_deleted = next((t for t in tools4 if t.startswith("Event deleted: E2E 自清理日程")), "")
-        ok("提醒创建（真机 · 已授权路径）", made.startswith("Reminder added"), made[:200])
-        # 失败时带上工具原文（没命中 / 多条命中 / 保存失败 / 授权被拒，一眼可辨）。
-        done_hint = done or next((t for t in tools4 if t.startswith(("Error:", "No open reminder"))), "")
-        ok("提醒完成闭环", done.startswith("Reminder completed"), done_hint[:300])
-        # 只看本轮那条：别的轮次留下的同名提醒不该让这一轮背锅。
-        ok("读回已不含完成的提醒", Fake.tag4 not in open_list, open_list[:300])
-        ok("日历写入 + 读取可用（自建事件读回）",
-           event_added != "" and "E2E 自清理日程" in events_list)
-        ok("日历删除走 dangerous 审批并落地（测试侧放行）", event_deleted != "")
+        # ── MUSCLE4：OS 协作读写闭环（提醒+日程全自清理；未授权则跳过）──
+        # 需要提醒事项+日历**已经授权**才跑：封闭实例（--data-dir）不弹系统授权窗
+        # （EventKitBridge.request），adhoc 重签后每个构建都是新的 TCC 身份——未授权就
+        # 整块跳过，不记失败、不让人点「允许」（用户 2026-12-13：测试必须全自动）。
+        # 这 5 项因此只在当前构建身份恰好已授权时才有覆盖（已知取舍）。
+        status4 = bridge("GET", "/system/integrations")
+        with env_guard("MUSCLE4"):
+            if (status4.get("reminders") != "granted"
+                    or status4.get("calendar") != "granted"):
+                raise EnvSkip("提醒事项/日历未授权（{}）——自动化实例不弹系统授权窗".format(status4))
+            Fake.tag4 = time.strftime("%m%d%H%M")   # 提醒标题唯一后缀（防上一轮残留级联，见 fixture）
+            bridge("POST", "/agent/new", {})
+            bridge("POST", "/agent/send", {"text": "MUSCLE4 OS 读写闭环"})
+            deadline4 = time.time() + 150
+            while time.time() < deadline4:
+                ap4 = bridge("GET", "/approvals")
+                if ap4.get("pending"):
+                    # deleteCalendarEvent 是 dangerous：测试侧替用户放行一次
+                    # （顺带覆盖桥审批闸门的真实路径）。
+                    bridge("POST", "/approvals/resolve", {"decision": "allow_once"})
+                    time.sleep(0.5)
+                    continue
+                st4 = bridge_retry("GET", "/agent/messages")
+                if not st4.get("busy") and any("MUSCLE4-DONE" in (m.get("content") or "")
+                                               for m in st4.get("messages", [])):
+                    break
+                time.sleep(0.25)
+            time.sleep(1)
+            conv4_id = current_conversation_id()
+            conv4 = read_conversation(conv4_id)
+            tools4 = [m.get("content") or "" for m in conv4.get("messages", []) if m.get("role") == "tool"]
+            made = next((t for t in tools4 if "E2E 自清理提醒" in t and "Reminder added" in t), "")
+            done = next((t for t in tools4 if t.startswith("Reminder completed")), "")
+            open_list = next((t for t in tools4 if "Open reminders" in t or "No open reminders" in t), "")
+            events_list = next((t for t in tools4 if "Calendar events" in t or "No calendar events" in t), "")
+            event_added = next((t for t in tools4 if t.startswith("Event added: E2E 自清理日程")), "")
+            event_deleted = next((t for t in tools4 if t.startswith("Event deleted: E2E 自清理日程")), "")
+            ok("提醒创建（真机 · 已授权路径）", made.startswith("Reminder added"), made[:200])
+            # 失败时带上工具原文（没命中 / 多条命中 / 保存失败 / 授权被拒，一眼可辨）。
+            done_hint = done or next((t for t in tools4 if t.startswith(("Error:", "No open reminder"))), "")
+            ok("提醒完成闭环", done.startswith("Reminder completed"), done_hint[:300])
+            # 只看本轮那条：别的轮次留下的同名提醒不该让这一轮背锅。
+            ok("读回已不含完成的提醒", Fake.tag4 not in open_list, open_list[:300])
+            ok("日历写入 + 读取可用（自建事件读回）",
+               event_added != "" and "E2E 自清理日程" in events_list)
+            ok("日历删除走 dangerous 审批并落地（测试侧放行）", event_deleted != "")
 
         # ── MUSCLE5：PDF 合并 / 抽页（结构级，文本层保留）──
         bridge("POST", "/agent/new", {})
@@ -1633,8 +1659,11 @@ def main():
             })
         # ── MUSCLE12：归档会话（手造归档 → 列表 → 在新窗口恢复 → 复核 → 关窗）──
         # 新窗口成为 key 才有的行为（v0.8.93 件 4）：按需借用前台，用完归还。
-        with with_foreground() as borrowed:
-            ok("MUSCLE12 借到前台（新窗口成为 key 的前提）", borrowed)
+        # 借不到前台（锁屏/熄屏/无人在场）就整块跳过：这是环境不具备，不是产品失败，
+        # 也不该要求有人守在窗口前（用户 2026-12-13）。
+        with env_guard("MUSCLE12"), with_foreground() as borrowed:
+            if not borrowed:
+                raise EnvSkip("借不到前台（新窗口成为 key 的前提）——屏幕锁定或无人在场")
             arch_dir = storage_root() / "session-archives"
             arch_dir.mkdir(parents=True, exist_ok=True)
             arch_name = f"archived-session-E2E12-{int(time.time())}.json"
@@ -2465,7 +2494,9 @@ def main():
         try:
             prof_now = bridge("GET", "/ai/profiles")
             active_now = next((p["id"] for p in prof_now.get("profiles", []) if p.get("active")), None)
-            if active_now and active_now == temp_id:
+            # 日历未授权时不可能留下日程，且封闭实例不弹授权窗——不必跑兜底回合。
+            if (active_now and active_now == temp_id
+                    and bridge("GET", "/system/integrations").get("calendar") == "granted"):
                 bridge("POST", "/agent/new", {})
                 bridge("POST", "/agent/send", {"text": "MUSCLE4CLEAN 兜底清理"})
                 dl4c = time.time() + 60

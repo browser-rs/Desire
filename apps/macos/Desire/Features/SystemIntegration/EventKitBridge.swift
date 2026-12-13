@@ -5,6 +5,8 @@ import Foundation
 /// 「日历」。授权按既定纪律**懒请求**（只在工具真的要用时弹窗），请求带 30 秒
 /// 超时——系统弹窗可能永远不渲染（adhoc 构建的已知形态），绝不能无限挂起回合。
 /// 超时后弹窗仍在，用户稍后点「允许」即对后续调用生效。
+/// 封闭实例（`--data-dir`）**不弹**系统授权窗——测试必须全自动，不让人点「允许」
+/// （2026-12-13）：未授权时直接返回 `.suppressed`，需要真机授权的检查由测试侧跳过。
 @MainActor
 enum EventKitBridge {
 
@@ -21,6 +23,8 @@ enum EventKitBridge {
         case granted
         case denied
         case timedOut
+        /// 封闭实例未授权、且不弹窗（见 `request`）。
+        case suppressed
     }
 
     private static let store = EKEventStore()
@@ -49,7 +53,11 @@ enum EventKitBridge {
         case .granted: return .granted
         case .denied, .restricted: return .denied
         case .notDetermined:
-            break
+            // 封闭实例（--data-dir）永不弹系统授权窗（用户 2026-12-13：测试必须全自动，
+            // 不要人点「允许」）——与 `KeychainService.isIsolated` 同一开关。adhoc 重签后
+            // 每个构建都是新的 TCC 身份，弹窗只会挂在没人点的屏幕上；需要真机授权的
+            // 检查由测试侧按 `access(_:)` 自行跳过。
+            if StorageRoot.isOverridden { return .suppressed }
         }
         /// 只在主 actor 上读写（两个 resume 来源都固定回主 actor）。
         final class Gate: @unchecked Sendable {
@@ -89,6 +97,9 @@ enum EventKitBridge {
         case .timedOut:
             let item = kind == .reminder ? "提醒事项" : "日历"
             return "Error: 「\(item)」的授权弹窗还在等待确认（已等 30 秒）——请在系统弹窗里点「允许」后重试。"
+        case .suppressed:
+            let item = kind == .reminder ? "提醒事项" : "日历"
+            return "Error: 当前是封闭测试实例，不弹「\(item)」的系统授权窗（未授权）。"
         }
     }
 

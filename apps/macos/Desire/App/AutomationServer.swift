@@ -635,7 +635,6 @@ final class AutomationServer {
         ep("POST", "/markdown/outline", "Parse ATX headings into an outline (level/title/line/anchor; code fences skipped, duplicate anchors suffixed)", params: ["markdown|text:string"], example: "-d '{\"markdown\":\"Title\"}'")
         ep("POST", "/reading-list/summarize", "Batch-summarize saved pages in the background (readURL + bypass model call; summaries land on the items)", params: ["limit?:int", "force?:bool", "urls?:[string]"], example: #"-d '{"limit":5}'"#)
         ep("GET", "/system/integrations", "OS integration permission state (reminders / calendar: granted|denied|restricted|notDetermined) — read-only, never prompts", example: "…/system/integrations")
-        ep("POST", "/system/integrations/request", "Trigger the OS authorization prompt for reminders/calendar (kind: reminders|calendar) — for TCC preflight after an adhoc re-sign; returns granted|denied|timedOut (the dialog stays open on timeout, polling /system/integrations shows the click)", params: ["kind:string"], example: #"-d '{"kind":"reminders"}'"#)
         ep("GET", "/speech", "Text-to-speech state (speaking/paused) — reader TTS, also driven by the readAloud tool", example: "…/speech")
         ep("POST", "/speech/stop", "Stop text-to-speech immediately (automation cleanup)", example: "-d '{}'")
         ep("GET", "/agent/budget", "Conversation token budget (budget/used/state off|within|warning|stopped/stopLevel/percent)", example: "…/agent/budget")
@@ -4188,17 +4187,6 @@ case ("GET", "/state"):
                 return try Self.json([
                     "reminders": EventKitBridge.access(.reminder).rawValue,
                     "calendar": EventKitBridge.access(.event).rawValue,
-                ])
-            case ("POST", "/system/integrations/request"):
-                // TCC 预检（v0.9.20 H7 闸门首跑教训）：adhoc 重签 = 新 TCC 身份，
-                // 提醒事项/日历的授权窗每个身份都要人点一次。请求自带 30s 超时
-                //（EventKitBridge.request），超时后弹窗仍在——预检侧轮询
-                // /system/integrations 等用户点击即可。
-                let calendar = Self.string(body, "kind") == "calendar"
-                let outcome = await EventKitBridge.request(calendar ? .event : .reminder)
-                return try Self.json([
-                    "kind": calendar ? "calendar" : "reminders",
-                    "outcome": "\(outcome)",
                 ])
             case ("POST", "/reading-list/cache"):
                 return try await Self.json(Self.readingListCacheAsync(url: Self.string(body, "url") ?? ""))

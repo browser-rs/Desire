@@ -106,6 +106,9 @@ MUSCLE12 借不到前台时整块跳过（`env_guard` / `EnvSkip`），perf-prob
 ⑤ 顺手修掉的真产品缺陷：`AgentSessionStore.clear()` 没调 `clearTaint()`，跨回合污点跨"新对话"
 存活，危险级工具新会话里多弹审批——agent-eval E21 排在读了跨源 iframe 的 E80 之后必挂 90s
 （`10525193`；修后 agent-eval 220/220）。
+⑥ **首跑 Release 闸门抓到一条 Debug 看不到的警告**：`SceneDetectCore.swift:46` 的 `var bounds` 从未变异，
+`VariableNeverMutated` 只在优化构建下才报——本版所有 Debug 零警告的结论都覆盖不到它，不修会在云端
+零警告闸门被拦下（`e8e6c844`）。这正是只留"Release 构建 + 冒烟"两项每版必跑的理由。
 
 **批次进度（滚动）**：
 
@@ -922,12 +925,12 @@ v0.9.19 ⑩ 修了两处正确性缺陷并把工具链对齐（schema 覆盖、�
 |---|---|---|
 | harness | `bash tests/run.sh` | 恢复策略新分支、弹窗策略、计划模式分类表与状态机、帧登记表、feed 触发上下文与节流、场景检测、降噪参数、堆栈对齐与模式、帧动画、幻灯片结构、涂黑/水印/加密的纯逻辑、Markdown 渲染与编辑、表单行身份、工具分类完整性 |
 | 定向 E2E | `bash tests/run-targeted.sh <area…>` | tab-restore-safety、popup-block、plan-mode、session-cwd、iframe-tools、task-triggers、video-scene-detect、video-audio-fx、image-stack、image-animation、pptx-slides、pdf-security、pdf-form-controls、pdf-form-flatten、markdown、model-pin、dpp-forms、sidecar |
-| agent-eval | `python3 tests/agent-eval.py`（封闭实例） | 既有 + 补交 E77/E78 + E22 扩展 + 新增 E79–E81 |
-| 190 | 本版改浏览器/Agent 运行路径 → 发版前跑**一次**（`scripts/release-gates.sh`） | 目标全过；环境失败单列 |
+| agent-eval | `python3 tests/agent-eval.py`（封闭实例） | 既有 + 补交 E77/E78 + E22 扩展 + 新增 E79–E81。**实测 220/220**（2026-12-13，`10525193` 修掉 E21 之后） |
+| 190 | 本版改浏览器/Agent 运行路径 → 发版前跑**一次**（`scripts/release-gates.sh`） | 目标全过；环境失败单列。**实测 191/191 ×4**（2026-12-13，同一份应用代码；此后唯一的产品改动是 `6c63c9b6`「封闭实例不弹授权窗」，按改动面只定向跑了 MUSCLE3/4：通过，MUSCLE4 未授权自动跳过；MUSCLE12 借到前台的真实路径本轮未跑） |
 | Release 冒烟 | `python3 tests/release-smoke.py` | 新端点/字段 |
 | Release clean | `xcodebuild -configuration Release clean build` | 零警告（云端双架构同样强制） |
-| perf | `python3 tests/perf-probe.py` | 7/7 |
-| 本地化 / What's New | `check-localization-coverage.py`、`check-whatsnew.py --require 0.9.20` | 三语、无死键；≥3 条 |
+| perf | `python3 tests/perf-probe.py` | 7/7。**手动项**（要把实例拉到前台），本版未跑，不进自动路径、不算发版前提 |
+| 本地化 / What's New | `check-localization-coverage.py`、`check-whatsnew.py --require 0.9.20` | 三语、无死键；≥3 条。**实测**：6945 键三语齐全、无死键（2026-12-13）；What's New 0.9.20 九条已入闸 |
 | 结构 | `check-routes.py` / `check-conventions.py` / `check-targeted.py` / `check-eval-registry.py` | 路由/约定/登记 |
 | DPP（可选轨） | `tools/dpp_consistency.py` + `dpp-*` 定向区 | 一致性不倒退 |
 | Rust（可选） | `cargo fmt --check` + `clippy -D warnings` + crate 测试 | 全过；推送后 CI 绿 |

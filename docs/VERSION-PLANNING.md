@@ -118,27 +118,31 @@
 
 ### 4.2 发版级（每个 tag）
 
-| 闸门 | 命令/口径 | 通过线 |
-|---|---|---|
-| 纯逻辑 | `bash tests/run.sh` | 全过（当前 6754 项） |
-| 190 全量 | `bash tests/run-targeted.sh full` | 仅当本版改了浏览器/Agent 运行路径时跑**一次** 191/191；纯 UI/文档版本不跑并在发版记录写理由；墙钟目标 ≤10 分钟 |
-| Agent 评估 | `python3 tests/agent-eval.py`（封闭实例；语言钉英文，见 v0.9.20 H0） | 全过（当前 190 项） |
-| Release 冒烟 | `python3 tests/release-smoke.py` | 48/48 |
-| Release clean | `xcodebuild -configuration Release clean build` | **零警告** |
-| 性能 | `python3 tests/perf-probe.py`（Release 口径） | 7/7 |
-| 本地化 | `check-localization-coverage.py` | 三语齐全、无死键 |
-| What's New | `check-whatsnew.py --require <version>` | 有当版记录 |
-| DPP（可选轨） | 规划稿结论 | 有变更或明确无 |
-| Website（可选轨） | 发版日清单 | 版本/下载/FAQ/sitemap 对齐 |
-| Rust（可选轨） | `cargo fmt --check` + `clippy -D warnings` + crate 测试 | 全过；推送后 CI 绿 |
+**只测改过的，且全自动（用户 2026-12-13 明确）**：每个版本自动跑的只有"发布产物"两项；
+其余套件按改动面点名，未修改的功能不每版重跑。自动路径里的任何闸门都不许需要人点
+「允许」或守在窗口前——做不到的不进自动路径。
 
-**闸门回执（v0.9.20 H7）**：上表每一项在调度云端**之前**跑完，结果写进
-`tests/.release-gates-<版本>.json`（`scripts/release-gates.sh` 生成）；`release.sh`
-未见回执拒绝调度。跑不了的（需要前台的 perf-probe、锁屏下的前台用例）写
-`not_run` + 原因，发版记录照抄。
+| 闸门 | 命令/口径 | 通过线 | 何时跑 |
+|---|---|---|---|
+| **发布产物（每版必跑）** | `scripts/release-gates.sh <版本>`：Release 增量构建零警告 + Release 冒烟（`tests/release-smoke.py`，后台封闭实例） | 零警告；冒烟全过 | 每个 tag，全自动，约 8 分钟；clean 的零警告由云端双架构构建强制 |
+| 纯逻辑 | `bash tests/run.sh` | 全过 | `release.sh` 自带 |
+| What's New | `check-whatsnew.py --require <version>` | 有当版记录 | `release.sh` 自带 |
+| 190 全量 | `bash tests/run-190.sh`（`release-gates.sh --only 190` 并入回执） | 全过 | 本版改了浏览器/Agent 运行路径（会话循环、审批与污点、WebView 容器、启动）时**一次**；纯 UI/文档版本不跑，发版记录写一句 |
+| Agent 评估 | `python3 tests/agent-eval.py`（封闭实例，语言钉英文） | 全过 | 同上；单个功能项用 `--only E..` 只跑自己的用例 |
+| 本地化 | `check-localization-coverage.py` | 三语齐全、无死键 | 本版改了界面文案/`.xcstrings` 时（静态检查，几秒） |
+| 性能 | `python3 tests/perf-probe.py`（Release 口径） | 7/7 | **手动项**：要把实例拉到前台，不进自动路径，不算发版前提 |
+| DPP / Website（可选轨） | 规划稿结论 / 发版日清单 | 有变更或明确无 / 对齐 | 按轨 |
+| Rust（可选轨） | `cargo fmt --check` + `clippy -D warnings` + crate 测试 | 全过；推送后 CI 绿 | `release.sh` 自带 |
 
-**Debug 与 Release 的结论必须分开写**：E2E/桥探针/190 跑的是 Debug，只证明应用
-行为；Release 的零警告与性能另跑一次。
+**闸门回执（v0.9.20 H7）**：`release-gates.sh` 把结果写进 `tests/.release-gates-<版本>.json`
+并提交；`release.sh` 未见有效回执拒绝调度。`check-gate-receipt.py` 只强制发布产物两项；
+按需闸门跑了就红着不能发，没跑记 `skipped`，跑不了记 `not_run` + 原因。**已经绿过的格
+不为"确认"重跑**：失败先读日志修因，再 `--resume` 只补未过的格。
+
+**功能项的验收在落地时完成**（§4.1）：每项跑一次自己的定向检查并把数字记进规划稿即算数，
+发版时不再重跑。**全自动**：封闭实例不弹系统授权窗（提醒/日历未授权时相关检查自动
+跳过），perf-probe 与其它前台依赖检查是手动项——不要再请用户点授权，也不要附
+"别锁屏/别动键鼠"这类前提。
 
 ## 5. 发版流程
 

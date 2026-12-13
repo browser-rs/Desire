@@ -90,8 +90,22 @@
 
 **闸门脚本第一轮实测两坑（2026-12-13）**：① 未加豁免的 grep 把 appintentsmetadataprocessor
 工具链行当警告（已修 `6291c149`）；② 无互斥——我重复启动闸门/190 时两实例互抢 8799，
-第二跑死于连接拒绝（已加 mkdir 互斥锁 `2e6a521c`）。**续跑模式（--resume 继承已绿阶段）
-与 TCC 授权预检下轮补**；废回执已删，等一轮干净全量出正式回执。
+第二跑死于连接拒绝（已加 mkdir 互斥锁 `2e6a521c`）。
+**闸门脚本实测与口径修订（2026-12-13）**：
+③ **闸门链三次"死在 190 收尾"是脚本自己的 bug**：`set -euo pipefail` 下提取成绩的 grep 对不上
+190 的成绩行格式（`execution E2E ALL PASS（191 项）`），无匹配返回 1 → 赋值语句让脚本静默
+退出；当时每轮 190 其实都已 191/191，我误判成外部信号并整链从头重跑三轮（提取行已一律
+`|| true`）。
+④ **口径按用户 2026-12-13 的两条决定收窄**：发版只测改过的——默认闸门只剩发布产物两项
+（Release 增量构建零警告 + Release 冒烟），`check-gate-receipt.py` 只强制这两项，190 /
+agent-eval / perf 改为 `--only` 点名；测试必须全自动——封闭实例不再弹提醒/日历授权窗
+（`EventKitBridge.request` 在 `--data-dir` 下返回 `.suppressed`），190 的 MUSCLE4 未授权、
+MUSCLE12 借不到前台时整块跳过（`env_guard` / `EnvSkip`），perf-probe 与 TCC 预检移出自动路径
+（当天加的 `/system/integrations/request` 端点已删）。`--resume` 继承已绿格（回执之后只允许
+文档类变更）。
+⑤ 顺手修掉的真产品缺陷：`AgentSessionStore.clear()` 没调 `clearTaint()`，跨回合污点跨"新对话"
+存活，危险级工具新会话里多弹审批——agent-eval E21 排在读了跨源 iframe 的 E80 之后必挂 90s
+（`10525193`；修后 agent-eval 220/220）。
 
 **批次进度（滚动）**：
 
@@ -871,7 +885,7 @@ v0.9.19 ⑩ 修了两处正确性缺陷并把工具链对齐（schema 覆盖、�
 | H4 | PDF 单选：按字段名分组导出"选中项的状态名"（未选中导出空串）；批量填充只置匹配状态名的那一个 | `PDFWorkbenchModel.swift:228-263,268-274` | `pdf-form-controls` 扩展：三选一夹具导出 `{"opt":"B"}` **已落地 `bfa8c21e`**：`formValues()` 单选取选中项状态名（顺手修掉 `buttonWidgetStateString` 非 Optional 的警告），`GET /pdf/form` 新增 `values` 导出视图；断言 `size == Small` 且导出值可原样批量填回 | |
 | H5 | PDF flatten：旋转 90/270 的页按旋转后的宽高输出 | `PDFWorkbenchModel.swift:508-525` | `pdf-form-flatten` 扩展：旋转页 flatten 后页宽高交换 **已落地 `bfa8c21e`**：按显示方向算缩略图尺寸、烘出页 rotation=0；夹具工具加 `--wide/--rotate90/--geometry`；`pdf-form-flatten` 19/19（宽高比一致 + rotation=0） | |
 | H6（P2） | 外部命令无超时 `waitUntilExit()` 31 处逐个判断：会卡住主流程的换 `ProcessTimeout.run`，确在后台且有终止处理的保留并注释 | 22 个文件（S9） | harness 不变；`sidecar`、文档类定向回归 |
-| **H7（P0）** | 发版闸门留痕：新增 `scripts/release-gates.sh` 跑 190 / agent-eval / Release 冒烟 / perf-probe 并写 `tests/.release-gates-<版本>.json`（逐项结果 + 产物指纹）；`release.sh` 调度前要求回执存在且产物指纹匹配，否则 die | `scripts/release.sh:115,164,173` | 自测：无回执时 `release.sh` 在调度前退出 **已落地 `b6edc5f9`**：`scripts/release-gates.sh`（Debug 增量重编 + adhoc 重签 → harness / 190 / agent-eval（`--lang en`）/ Release 增量构建 / Release 冒烟 / perf-probe，逐项日志 + 回执，`--allow-not-run perf --reason` 记 not_run）；`scripts/check-gate-receipt.py` 被 `release.sh` 在版本号 bump 前调用（要求 harness/190/agentEval/releaseBuild/smoke 全 passed、perf passed 或 not_run+原因、回执 commit 是 HEAD 祖先且其后无 code/test/tool/script 变更）。自测：无回执/缺闸门/not_run 无原因/过期回执四路全部拒绝，全过回执放行；`--only harness` 实跑回执入盘。 |
+| **H7（P0）** | 发版闸门留痕：新增 `scripts/release-gates.sh` 跑 190 / agent-eval / Release 冒烟 / perf-probe 并写 `tests/.release-gates-<版本>.json`（逐项结果 + 产物指纹）；`release.sh` 调度前要求回执存在且产物指纹匹配，否则 die | `scripts/release.sh:115,164,173` | 自测：无回执时 `release.sh` 在调度前退出 **已落地 `b6edc5f9`**：`scripts/release-gates.sh`（Debug 增量重编 + adhoc 重签 → harness / 190 / agent-eval（`--lang en`）/ Release 增量构建 / Release 冒烟 / perf-probe，逐项日志 + 回执，`--allow-not-run perf --reason` 记 not_run）；`scripts/check-gate-receipt.py` 被 `release.sh` 在版本号 bump 前调用（要求 harness/190/agentEval/releaseBuild/smoke 全 passed、perf passed 或 not_run+原因、回执 commit 是 HEAD 祖先且其后无 code/test/tool/script 变更）。自测：无回执/缺闸门/not_run 无原因/过期回执四路全部拒绝，全过回执放行；`--only harness` 实跑回执入盘。**2026-12-13 口径修订**（用户决定，见 §0.2 后的实测记录 ④）：默认闸门只剩 Release 构建 + Release 冒烟，`check-gate-receipt.py` 只强制这两项（按需闸门跑了就红着不能发）；`--resume` 继承已绿格；perf 与 TCC 预检移出自动路径。 |
 
 ### ⑧-2 v0.9.19 交付面的读码复核
 

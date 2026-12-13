@@ -879,6 +879,38 @@ Features/Bookmarks/
   规划的 E77/E78/E22 扩展/`model-pin` 没交付。v0.9.20 的 H0/H7 把这两条收口（回执脚本 +
   验收欠账补齐）。
 
+## v0.9.20 增补（2026-12-13）
+
+- **测试必须全自动、发版只测改过的（用户 2026-12-13 明确，取代上文相关做法）**：
+  ① 自动化路径里不许有任何步骤需要用户点「允许」（TCC 授权窗等）或守在窗口前——做不到
+  的用别的方式实现，或从自动路径里删掉；不要再请用户点授权，也不要附"别锁屏/别动键鼠"
+  这类前提。② 发版不每版重跑未修改功能的套件：自动闸门只有发布产物两项（Release 增量
+  构建零警告 + Release 冒烟，`scripts/release-gates.sh <版本>` 默认，全自动），
+  `check-gate-receipt.py` 只强制这两项；harness 由 `release.sh` 自带。190 全量 / agent-eval
+  全量**不每版必跑**——功能项落地时跑一次自己的定向检查（`run-targeted.sh <区>` /
+  `agent-eval --only E..`）并把数字记进规划稿即算数；改动落到共享路径（会话循环/审批与
+  污点/WebView 容器/启动）才 `--only 190,agentEval` 追加。perf-probe 要前台，是手动项，
+  不算发版前提。③ 已经绿过的阶段不为"确认"重跑：闸门失败先读日志修因，再 `--resume`
+  只补未过的格。
+- **闸门链"死在固定位置"先看脚本自己的退出码，别先找外部凶手**：`set -euo pipefail` 下
+  `VAR=$(grep … | tail -1)` 的正则一旦对不上日志格式，grep 无匹配返回 1 → 赋值语句让整个
+  脚本**静默退出**（EXIT trap 照跑、没有任何信号）。2026-12-13 闸门三次"死在 190 收尾"
+  就是这个（190 的成绩行是 `execution E2E ALL PASS（191 项）`，不是 `N/N 通过`）；我误判成
+  "被外部 SIGTERM 收割"，三轮从头重跑，每轮 190 其实都 191/191。规矩：提取成绩行的 grep
+  一律 `|| true`；`bash -x` 尾部与 EXIT rc 先看，再谈别的。另：bash 的 EXIT trap 只有一个，
+  后一个会替换前一个；trap 里调用的函数必须在装 trap **之前**定义（否则收尾半途中断、
+  留下死锁）。
+- **"新对话"清污点**：`AgentSessionStore.clear()` 收尾调 `clearTaint()`。此前 `clearTaint()`
+  零调用点，跨回合污点（v0.9.15 ③-2）跨"新对话"存活——危险级工具在新会话里也多弹一次
+  审批（agent-eval E21 排在读了跨源 iframe 的 E80 之后必挂 90s）。评估用例本身也要自开
+  新会话，`run_case` 超时会点名卡住回合的审批工具。
+- **封闭实例不弹系统授权窗**：`EventKitBridge.request` 在 `StorageRoot.isOverridden` 下对
+  notDetermined 直接返回 `.suppressed`，不调 `requestFullAccess…`；190 的 MUSCLE4（提醒/日历
+  读写 5 项）未授权时整块跳过（`env_guard` + `EnvSkip`），MUSCLE12 借不到前台同样跳过——
+  这两类检查只在环境恰好具备时才有覆盖，是用户知情的取舍。
+- **v0.9.20 回归入口**：`bash tests/run-targeted.sh iframe-tools image-stack pdf-security
+  pptx-slides tab-restore-forward model-pin taint`；agent-eval `--only E77,E78,E79,E80,E81,E21`。
+
 ## 已知半成品 / 未支持完整的功能
 
 修功能前先查此清单，避免重复踩坑或误判"这是新 bug"：

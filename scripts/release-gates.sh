@@ -10,9 +10,14 @@
 #   scripts/release-gates.sh 0.9.20
 #   scripts/release-gates.sh 0.9.20 --allow-not-run perf --reason "锁屏，前台不可用"
 #   scripts/release-gates.sh 0.9.20 --only harness,agentEval --no-commit   # 冒烟自测
+#   scripts/release-gates.sh 0.9.20 --resume        # 继承上次回执里已绿的闸门，只重跑其余
 #
 # 说明：
 #   • 闸门：harness / 190 / agentEval / releaseBuild / smoke / perf。
+#   • `--resume`：从 tests/.release-gates-<版本>.json 继承 status=passed 的闸门
+#     （commit 不一致即拒绝——代码变了必须重跑）；其余闸门照常执行。
+#     全绿仍会写出并提交一份完整回执。允许工作区只有这一个回执文件是脏的
+#     （失败回执不提交，--resume 天生带着它跑）。
 #   • `--allow-not-run x,y`：这些闸门仍会尝试；失败/跳过时记 `not_run` + `--reason`
 #     （除 harness/190/agentEval/smoke 外的闸门可 not_run；perf 需要前台，常见 not_run）。
 #   • Debug 一律重编（增量）+ adhoc 重签（合并 Desire.entitlements 与
@@ -32,12 +37,14 @@ case "$V" in v*) V="${V#v}" ;; esac
 ALLOW_NOT_RUN=""
 REASON=""
 ONLY=""
+RESUME=0
 COMMIT=1
 while [ $# -gt 0 ]; do
   case "$1" in
     --allow-not-run) ALLOW_NOT_RUN="$2"; shift 2 ;;
     --reason) REASON="$2"; shift 2 ;;
     --only) ONLY="$2"; shift 2 ;;
+    --resume) RESUME=1; shift ;;
     --no-commit) COMMIT=0; shift ;;
     *) echo "未知参数：$1" >&2; exit 2 ;;
   esac
@@ -51,7 +58,9 @@ if ! mkdir "$LOCK" 2>/dev/null; then
 fi
 trap 'rmdir "$LOCK" 2>/dev/null' EXIT
 
-[ -z "$(git status --porcelain)" ] || { echo "工作区必须干净（回执要提交）" >&2; exit 2; }
+# 工作区必须干净——--resume 模式只豁免回执文件本身（失败回执不提交，天生是脏的）。
+[ -z "$(git status --porcelain | grep -v "tests/.release-gates-$V.json")" ] \
+  || { echo "工作区必须干净（回执要提交）" >&2; exit 2; }
 COMMIT_SHA="$(git rev-parse HEAD)"
 RUN_ID="$(date '+%Y%m%d-%H%M%S')"
 LOGDIR="${TMPDIR:-/tmp}/desire-release-gates-$V-$RUN_ID"
@@ -60,6 +69,40 @@ RECEIPT="tests/.release-gates-$V.json"
 SIGNED_APP=""
 DEV_LOG="$LOGDIR/dev-build.log"
 REL_LOG="$LOGDIR/release-build.log"
+
+# ── --resume：读上一次回执，继承 status=passed 的闸门 ──────────
+# commit 不一致即拒绝：代码变了，已绿的闸门也不可信。只继承 passed；
+# failed/not_run/skipped 一律重跑。继承的 detail 原样带进新回执。
+RH_harness=""; RD_harness=""; RH_190=""; RD_190=""
+RH_agentEval=""; RD_agentEval=""; RH_releaseBuild=""; RD_releaseBuild=""
+RH_smoke=""; RD_smoke=""; RH_perf=""; RD_perf=""
+if [ "$RESUME" = 1 ]; then
+  [ -f "$RECEIPT" ] || { echo "--resume：找不到上一次回执 $RECEIPT" >&2; exit 2; }
+  eval "$(python3 - "$V" "$COMMIT_SHA" "$RECEIPT" <<'PY'
+import json, shlex, sys
+v, head, path = sys.argv[1], sys.argv[2], sys.argv[3]
+with open(path, encoding="utf-8") as fh:
+    r = json.load(fh)
+if r.get("version") != v:
+    print(f'echo "--resume：回执版本 {r.get("version")} ≠ {v}" >&2; exit 2', flush=True)
+    raise SystemExit
+if r.get("commit") != head:
+    print('echo "--resume：回执 commit 与 HEAD 不一致——代码变了必须重跑全部闸门" >&2; exit 2', flush=True)
+    raise SystemExit
+for gate in ("harness", "190", "agentEval", "releaseBuild", "smoke", "perf"):
+    g = (r.get("gates") or {}).get(gate) or {}
+    if g.get("status") == "passed":
+        print(f"RH_{gate}={shlex.quote('passed')}")
+        print(f"RD_{gate}={shlex.quote(g.get('detail') or '')}")
+PY
+)" || exit 2
+  echo "↺ --resume 继承已绿闸门：$(for g in harness 190 agentEval releaseBuild smoke perf; do eval "[ -n \"\$RH_$g\" ]" && printf '%s ' "$g"; done)"
+  [ -n "$(for g in harness 190 agentEval releaseBuild smoke perf; do eval "echo \"\$RH_$g\""; done)" ] \
+    || echo "（上次回执里没有已绿闸门——全部重跑）"
+fi
+inh() { # inh <gate>：0 = 该闸门已有继承的 passed
+  eval "[ -n \"\${RH_$1:-}\" ]"
+}
 
 log() { printf '\n\033[1;36m── %s ──\033[0m\n' "$*"; }
 note() { printf '%s\n' "$*" >> "$LOGDIR/notes.txt"; }
@@ -96,10 +139,16 @@ cleanup() {
 trap cleanup EXIT
 
 # ── Debug 构建 + 重签 ─────────────────────────────────────
-log "Debug 构建（增量，零警告口径）"
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 DD="$HOME/Library/Developer/Xcode/DerivedData/Desire-hbuosbcslivcaccbwvsoztxghzj"
-if selected harness || selected 190 || selected agentEval; then
+need_debug() { # Debug 构建/重签只服务 harness/190/agentEval；全部继承时跳过
+  selected harness && ! inh harness && return 0
+  selected 190 && ! inh 190 && return 0
+  selected agentEval && ! inh agentEval && return 0
+  return 1
+}
+if need_debug; then
+  log "Debug 构建（增量，零警告口径）"
   xcodebuild -project apps/macos/Desire.xcodeproj -scheme Desire -configuration Debug \
     -derivedDataPath "$DD" build CODE_SIGNING_ALLOWED=NO > "$DEV_LOG" 2>&1 \
     || { echo "Debug 构建失败，见 $DEV_LOG" >&2; exit 1; }
@@ -132,6 +181,47 @@ PLIST
   echo "Debug 产物：$SIGNED_APP"
 fi
 
+# ── TCC 授权预检（提醒事项/日历） ──────────────────────────
+# adhoc 重签 = 新 TCC 身份：授权窗每个身份都要人点一次。不做预检时 190 的
+# MUSCLE4 会在套件中途卡两个用例（首轮实踩：2 项提醒检查全挂在无人点的弹窗）。
+# 弹窗 30s 没点会由 EventKitBridge 超时，但状态仍停在 notDetermined——这里
+# 直接前置触发并等点击，没人点就快速失败，不烧 20 分钟套件时间。
+tcc_preflight() {
+  log "TCC 预检（提醒事项/日历授权）"
+  quit_instance
+  tools/launch-hermetic.sh --fresh > "$LOGDIR/tcc-launch.log" 2>&1 || true
+  if ! wait_bridge; then
+    echo "  ⚠ TCC 预检：实例/桥未就绪，跳过预检（见 $LOGDIR/tcc-launch.log）" >&2
+    return 0
+  fi
+  local status
+  status=$(curl -s -m 5 http://127.0.0.1:8799/system/integrations)
+  if ! printf '%s' "$status" | grep -q 'notDetermined'; then
+    echo "  ✓ TCC 状态就绪：$status"
+    quit_instance
+    return 0
+  fi
+  echo "  ⏳ 新签名身份首次访问——两条系统授权弹窗即将出现，请在弹窗里点「允许」"
+  curl -s -m 40 -X POST http://127.0.0.1:8799/system/integrations/request \
+    -d '{"kind":"reminders"}' > "$LOGDIR/tcc-reminders.json" 2>&1 || true
+  curl -s -m 40 -X POST http://127.0.0.1:8799/system/integrations/request \
+    -d '{"kind":"calendar"}' > "$LOGDIR/tcc-calendar.json" 2>&1 || true
+  for _ in $(seq 1 240); do
+    status=$(curl -s -m 5 http://127.0.0.1:8799/system/integrations)
+    printf '%s' "$status" | grep -q 'notDetermined' || break
+    sleep 0.5
+  done
+  quit_instance
+  if printf '%s' "$status" | grep -qv '"granted"'; then
+    echo "  ✗ TCC 未就绪：$status——提醒/日历用例必挂；点掉弹窗（或 tccutil reset 后重试）再跑" >&2
+    return 1
+  fi
+  echo "  ✓ TCC 授权完成：$status"
+}
+if { selected 190 && ! inh 190; } || { selected agentEval && ! inh agentEval; }; then
+  tcc_preflight || exit 1
+fi
+
 if [ -n "$ONLY" ]; then
   echo "⚠ --only=${ONLY}：只跑部分闸门，写出的回执**不能**用于发版（check-gate-receipt 会拒绝）"
 fi
@@ -150,9 +240,11 @@ D_SMOKE=""
 D_PERF=""
 
 fail_or_not_run() { # fail_or_not_run <gate> <detail> <log>
+  # 只往 stdout 输出最终状态词——调用方是 `GATE_X=$(fail_or_not_run …)`，
+  # 提示行混进 stdout 会把整段提示写进回执的 detail（首轮实踩）。
   local gate="$1" detail="$2" logf="$3"
   if allowed_not_run "$gate"; then
-    echo "  ⚠ $gate 未通过（按 --allow-not-run 记 not_run）：$detail"
+    echo "  ⚠ $gate 未通过（按 --allow-not-run 记 not_run）：$detail" >&2
     note "$gate not_run: ${detail}（${logf}）"
     echo "not_run"
   else
@@ -162,7 +254,7 @@ fail_or_not_run() { # fail_or_not_run <gate> <detail> <log>
 }
 
 # ── 1. harness ─────────────────────────────────────────────
-if selected harness; then
+if selected harness && ! inh harness; then
   log "1/6 harness"
   if bash tests/run.sh > "$LOGDIR/harness.log" 2>&1; then
     D_HARNESS=$(grep -oE "纯逻辑单测：[0-9]+ 项，失败 0 项" "$LOGDIR/harness.log" | tail -1)
@@ -171,10 +263,15 @@ if selected harness; then
   else
     GATE_HARNESS=$(fail_or_not_run harness "harness 失败" "$LOGDIR/harness.log")
   fi
+elif selected harness; then
+  log "1/6 harness（--resume 继承）"
+  GATE_HARNESS="passed"
+  D_HARNESS="$RD_harness"
+  echo "  ↺ ${D_HARNESS:-继承上次已绿}"
 fi
 
 # ── 2. 190 全量 ────────────────────────────────────────────
-if selected 190; then
+if selected 190 && ! inh 190; then
   log "2/6 190 全量（默认后台实例）"
   if bash tests/run-190.sh > "$LOGDIR/190.log" 2>&1; then
     D_190=$(grep -oE "1[0-9]{2}/1[0-9]{2}|[0-9]+/[0-9]+ 通过" "$LOGDIR/190.log" | tail -1)
@@ -183,10 +280,15 @@ if selected 190; then
   else
     GATE_190=$(fail_or_not_run 190 "190 全量失败/环境失败（看日志区分）" "$LOGDIR/190.log")
   fi
+elif selected 190; then
+  log "2/6 190 全量（--resume 继承）"
+  GATE_190="passed"
+  D_190="$RD_190"
+  echo "  ↺ ${D_190:-继承上次已绿}"
 fi
 
 # ── 3. agent-eval（钉英文） ─────────────────────────────────
-if selected agentEval; then
+if selected agentEval && ! inh agentEval; then
   log "3/6 agent-eval（封闭实例，--lang en）"
   quit_instance
   tools/launch-hermetic.sh --fresh --lang en > "$LOGDIR/eval-launch.log" 2>&1 || true
@@ -203,10 +305,15 @@ if selected agentEval; then
     GATE_EVAL=$(fail_or_not_run agentEval "实例/桥未就绪" "$LOGDIR/eval-launch.log")
   fi
   quit_instance
+elif selected agentEval; then
+  log "3/6 agent-eval（--resume 继承）"
+  GATE_EVAL="passed"
+  D_EVAL="$RD_agentEval"
+  echo "  ↺ ${D_EVAL:-继承上次已绿}"
 fi
 
 # ── 4. Release 构建 ───────────────────────────────────────
-if selected releaseBuild; then
+if selected releaseBuild && ! inh releaseBuild; then
   log "4/6 Release 构建（增量；clean 的零警告由云端双架构强制）"
   if xcodebuild -project apps/macos/Desire.xcodeproj -scheme Desire -configuration Release \
       -derivedDataPath "$DD" build CODE_SIGNING_ALLOWED=NO > "$REL_LOG" 2>&1 \
@@ -221,10 +328,15 @@ if selected releaseBuild; then
   else
     GATE_RELBUILD=$(fail_or_not_run releaseBuild "Release 构建失败" "$REL_LOG")
   fi
+elif selected releaseBuild; then
+  log "4/6 Release 构建（--resume 继承）"
+  GATE_RELBUILD="passed"
+  D_RELBUILD="$RD_releaseBuild"
+  echo "  ↺ ${D_RELBUILD:-继承上次已绿}"
 fi
 
 # ── 5. 发布包冒烟（Release 产物） ──────────────────────────
-if selected smoke; then
+if selected smoke && ! inh smoke; then
   log "5/6 Release 冒烟"
   quit_instance
   tools/launch-hermetic.sh --fresh --release > "$LOGDIR/smoke-launch.log" 2>&1 || true
@@ -241,10 +353,15 @@ if selected smoke; then
     GATE_SMOKE=$(fail_or_not_run smoke "Release 实例/桥未就绪" "$LOGDIR/smoke-launch.log")
   fi
   quit_instance
+elif selected smoke; then
+  log "5/6 Release 冒烟（--resume 继承）"
+  GATE_SMOKE="passed"
+  D_SMOKE="$RD_smoke"
+  echo "  ↺ ${D_SMOKE:-继承上次已绿}"
 fi
 
 # ── 6. perf-probe（Release 口径；需要前台） ────────────────
-if selected perf; then
+if selected perf && ! inh perf; then
   log "6/6 perf-probe（Release 口径；需要前台/解锁）"
   if python3 tests/perf-probe.py --config release > "$LOGDIR/perf.log" 2>&1; then
     D_PERF=$(grep -oE "[0-9]+/[0-9]+" "$LOGDIR/perf.log" | tail -1)
@@ -254,6 +371,11 @@ if selected perf; then
     GATE_PERF=$(fail_or_not_run perf "perf 未通过或前台不可用（锁屏时是环境问题）" "$LOGDIR/perf.log")
   fi
   quit_instance
+elif selected perf; then
+  log "6/6 perf-probe（--resume 继承）"
+  GATE_PERF="passed"
+  D_PERF="$RD_perf"
+  echo "  ↺ ${D_PERF:-继承上次已绿}"
 fi
 
 # ── 回执 ──────────────────────────────────────────────────

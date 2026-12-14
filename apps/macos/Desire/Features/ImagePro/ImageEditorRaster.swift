@@ -820,6 +820,30 @@ nonisolated enum ImageEditorRaster {
 
     // MARK: - 形状
 
+    /// 任意 CGPath 绘制（v0.9.23 ⑥-1 布尔结果；even-odd 填充处理带洞轮廓）。
+    static func drawPath(_ base: CGImage, path: CGPath, stroke: CGColor?, fill: CGColor?,
+                         lineWidth: CGFloat, evenOdd: Bool = true,
+                         contentOffset: CGSize = .zero) -> CGImage? {
+        guard let ctx = drawingContext(base) else { return nil }
+        if contentOffset != .zero {
+            ctx.translateBy(x: -contentOffset.width, y: -contentOffset.height)
+        }
+        ctx.setLineWidth(max(0.5, lineWidth))
+        ctx.setLineJoin(.round)
+        ctx.setLineCap(.round)
+        if let fill {
+            ctx.setFillColor(fill)
+            ctx.addPath(path)
+            ctx.fillPath(using: evenOdd ? .evenOdd : .winding)
+        }
+        if let stroke {
+            ctx.setStrokeColor(stroke)
+            ctx.addPath(path)
+            ctx.strokePath()
+        }
+        return ctx.makeImage()
+    }
+
     static func drawShape(_ base: CGImage, shape: ImageEditorShape,
                           from: CGPoint, to: CGPoint,
                           stroke: CGColor?, fill: CGColor?, lineWidth: CGFloat,

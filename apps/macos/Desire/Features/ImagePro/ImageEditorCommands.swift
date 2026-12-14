@@ -232,6 +232,27 @@ enum ImageEditorCommands {
                 return ["ok": true, "corners": cornerText]
             case "shape":
                 return try shape(body: body, session: session, document: document)
+            case "shapeboolean":
+                // 矢量形状布尔（v0.9.23 ⑥-1）：结果烘焙成新 path 形状，源形状隐藏。
+                let rawOp = (body["op"] as? String ?? "").lowercased()
+                guard let op = ShapeBooleanCore.Operation(rawValue: rawOp) else {
+                    return ["error": "shapeboolean needs op: union | subtract | intersect | exclude"]
+                }
+                if let rawIDs = body["ids"] as? [String] {
+                    let ids = rawIDs.compactMap { UUID(uuidString: $0) }
+                    guard ids.count == 2 else {
+                        return ["error": "shapeboolean needs ids:[a,b]"]
+                    }
+                    document.selectLayer(ids[0])
+                    document.selectLayer(ids[1], extending: true)
+                }
+                guard document.canBooleanSelectedLayers else {
+                    return ["error": "select exactly two rectangle/ellipse shape layers"]
+                }
+                guard let newID = document.applyShapeBoolean(operation: op) else {
+                    return ["error": "shapeboolean produced an empty result"]
+                }
+                return ["ok": true, "layer": newID.uuidString, "op": op.rawValue]
             case "text":
                 return try text(body: body, session: session, document: document)
             case "textstyle":
@@ -2327,6 +2348,8 @@ enum ImageEditorCommands {
                     ? layer.filter!.rawValue : "",
                 "adjustment": layer.isAdjustment,
                 "shape": layer.shapeSpec != nil,
+                "shapeKind": layer.shapeSpec?.kind ?? "",
+                "booleanPath": !(layer.shapeSpec?.pathContours?.isEmpty ?? true),
                 "fillOpacity": layer.fillOpacity,
                 "mask": layer.hasMask,
                 "vectorMask": layer.vectorMask.map {
@@ -2459,7 +2482,7 @@ enum ImageEditorCommands {
     /// agent 节会断言关键动作齐全（防漂移）。
     static let capabilityActions: [String] = [
         "state", "settool", "brush", "eraser", "liquify", "perspective",
-        "shape", "text", "fill", "mosaic", "setclonesample", "gradient",
+        "shape", "shapeboolean", "text", "fill", "mosaic", "setclonesample", "gradient",
         "retouch", "dumpsubject", "cutout", "mask", "vectormask",
         "extractframe", "place",
         "template", "newdoc", "canvassize", "crop", "resize", "rotate",

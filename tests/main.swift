@@ -27584,6 +27584,108 @@ func testImageSequenceCore() {
 }
 testImageSequenceCore()
 
+func testShapeBooleanCore() {
+    func rectSpec(_ x: Double, _ y: Double, _ w: Double, _ h: Double,
+                  kind: String = "rectangle") -> ImageShapeSpec {
+        ImageShapeSpec(kind: kind, fromX: x, fromY: y, toX: x + w, toY: y + h,
+                       strokeHex: "#FF0000", fillHex: "#FF0000", lineWidth: 1)
+    }
+    let canvas = CGSize(width: 500, height: 500)
+    check("形状布尔：矩形路径折线与面积",
+          ShapeBooleanCore.polylines(of: ShapeBooleanCore.path(
+            for: rectSpec(0, 0, 100, 50), canvasSize: canvas)) ==
+            [[.init(x: 0, y: 0), .init(x: 100, y: 0),
+              .init(x: 100, y: 50), .init(x: 0, y: 50)]])
+    let rectPoints = ShapeBooleanCore.polylines(of: ShapeBooleanCore.path(
+        for: rectSpec(10, 20, 100, 50), canvasSize: canvas)).flatMap { $0 }
+    check("形状布尔：矩形面积与包围盒",
+          abs(ShapeBooleanCore.area(of: rectPoints) - 5000) < 0.01
+            && ShapeBooleanCore.boundingBox(of: rectPoints)
+                == ShapeBooleanCore.Box(minX: 10, minY: 20, maxX: 110, maxY: 70))
+    let ellipseSpec = rectSpec(0, 0, 100, 100, kind: "ellipse")
+    let ellipsePoints = ShapeBooleanCore.polylines(
+        of: ShapeBooleanCore.path(for: ellipseSpec, canvasSize: canvas)).flatMap { $0 }
+    let ellipseArea = ShapeBooleanCore.area(of: ellipsePoints)
+    check("形状布尔：椭圆近似面积（±2%）",
+          ellipsePoints.count >= 32 && abs(ellipseArea - 7853.98) < 200,
+          "\(ellipsePoints.count) / \(ellipseArea)")
+    check("形状布尔：线/箭头/小形状不是候选",
+          !ShapeBooleanCore.isBooleanCandidate(rectSpec(0, 0, 10, 10, kind: "line"))
+            && !ShapeBooleanCore.isBooleanCandidate(rectSpec(0, 0, 0, 10)))
+
+    let a = rectSpec(0, 0, 100, 100)
+    let b = rectSpec(50, 50, 100, 100)
+    func area(_ op: ShapeBooleanCore.Operation) -> Double? {
+        guard let path = ShapeBooleanCore.combine(a, b, operation: op, canvasSize: canvas)
+        else { return nil }
+        return ShapeBooleanCore.polylines(of: path).reduce(0) {
+            $0 + ShapeBooleanCore.area(of: $1)
+        }
+    }
+    func box(_ op: ShapeBooleanCore.Operation) -> ShapeBooleanCore.Box? {
+        guard let path = ShapeBooleanCore.combine(a, b, operation: op, canvasSize: canvas)
+        else { return nil }
+        return ShapeBooleanCore.boundingBox(of: ShapeBooleanCore.polylines(of: path).flatMap { $0 })
+    }
+    check("形状布尔：并集面积 17500 与包围盒",
+          abs((area(.union) ?? -1) - 17_500) < 1
+            && box(.union) == ShapeBooleanCore.Box(minX: 0, minY: 0, maxX: 150, maxY: 150),
+          "\(String(describing: area(.union)))")
+    check("形状布尔：差集面积 7500、交集 2500、排除 15000",
+          abs((area(.subtract) ?? -1) - 7_500) < 1
+            && abs((area(.intersect) ?? -1) - 2_500) < 1
+            && abs((area(.exclude) ?? -1) - 15_000) < 1,
+          "\(String(describing: area(.subtract))) \(String(describing: area(.intersect))) "
+            + "\(String(describing: area(.exclude)))")
+    let far = rectSpec(300, 300, 50, 50)
+    check("形状布尔：不相交交集为空 → nil",
+          ShapeBooleanCore.combine(a, far, operation: .intersect, canvasSize: canvas) == nil)
+    check("形状布尔：不相交差集保留原面积",
+          abs((ShapeBooleanCore.combine(a, far, operation: .subtract, canvasSize: canvas)
+                .map { ShapeBooleanCore.polylines(of: $0).reduce(0) {
+                    $0 + ShapeBooleanCore.area(of: $1) } } ?? -1) - 10_000) < 1)
+
+    guard let baked = ShapeBooleanCore.bakedSpec(a, b, operation: .union,
+                                                 canvasSize: canvas) else {
+        check("形状布尔：烘焙成 path 规格", false)
+        return
+    }
+    check("形状布尔：烘焙成 path 规格",
+          baked.kind == "path" && baked.pathContours?.isEmpty == false
+            && baked.fromX == 0 && baked.fromY == 0 && baked.toX == 150 && baked.toY == 150)
+    let normalized = (baked.pathContours ?? []).flatMap { $0 }
+    let maxNormX = normalized.map(\.x).max() ?? -1
+    let maxNormY = normalized.map(\.y).max() ?? -1
+    check("形状布尔：折线归一化到画布比例（150/500 = 0.3）",
+          normalized.allSatisfy { $0.x >= 0 && $0.x <= 1 && $0.y >= 0 && $0.y <= 1 }
+            && abs(maxNormX - 0.3) < 0.001 && abs(maxNormY - 0.3) < 0.001,
+          "\(maxNormX) / \(maxNormY)")
+    let rebaked = ShapeBooleanCore.polylines(
+        of: ShapeBooleanCore.path(for: baked, canvasSize: canvas)).flatMap { $0 }
+    check("形状布尔：归一化路径还原包围盒",
+          ShapeBooleanCore.boundingBox(of: rebaked)
+            == ShapeBooleanCore.Box(minX: 0, minY: 0, maxX: 150, maxY: 150))
+    var noFill = a
+    noFill.fillHex = nil
+    let strokeOnly = ShapeBooleanCore.bakedSpec(noFill, b, operation: .intersect,
+                                                canvasSize: canvas)
+    check("形状布尔：无填充时继承描边色作填充", strokeOnly?.fillHex == "#FF0000")
+
+    if let data = try? JSONEncoder().encode(baked),
+       let decoded = try? JSONDecoder().decode(ImageShapeSpec.self, from: data) {
+        check("形状布尔：规格往返保留 pathContours", decoded == baked)
+    } else {
+        check("形状布尔：规格往返保留 pathContours", false)
+    }
+    if let legacyData = try? JSONEncoder().encode(a),
+       let decoded = try? JSONDecoder().decode(ImageShapeSpec.self, from: legacyData) {
+        check("形状布尔：旧规格缺 pathContours 解码为 nil", decoded.pathContours == nil)
+    } else {
+        check("形状布尔：旧规格缺 pathContours 解码为 nil", false)
+    }
+}
+testShapeBooleanCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

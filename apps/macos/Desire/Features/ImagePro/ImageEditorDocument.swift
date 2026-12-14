@@ -554,6 +554,19 @@ final class ImageEditorDocument: ObservableObject {
     /// 形状规格 → 透明画布上的渲染位图（按画布坐标，内容偏移 0）。
     static func renderShape(spec: ImageShapeSpec, canvasSize: CGSize,
                             format: ImagePixelFormat) -> CGImage? {
+        // 布尔结果 path（v0.9.23 ⑥-1）：归一化折线 × 画布尺寸，even-odd 填充。
+        if spec.kind == "path" {
+            guard let blank = ImageEditorRaster.transparent(size: canvasSize, format: format)
+            else { return nil }
+            let path = ShapeBooleanCore.path(for: spec, canvasSize: canvasSize)
+            return ImageEditorRaster.drawPath(
+                blank, path: path,
+                stroke: ImageEditorRaster.color(from: spec.strokeHex)
+                    ?? CGColor(gray: 1, alpha: 1),
+                fill: spec.fillHex.flatMap { ImageEditorRaster.color(from: $0) },
+                lineWidth: CGFloat(spec.lineWidth),
+                contentOffset: .zero)
+        }
         guard let shape = ImageEditorShape(rawValue: spec.kind),
               let blank = ImageEditorRaster.transparent(size: canvasSize, format: format)
         else { return nil }
@@ -567,6 +580,56 @@ final class ImageEditorDocument: ObservableObject {
             cornerRadius: CGFloat(spec.cornerRadius),
             dashed: spec.dashed,
             contentOffset: .zero)
+    }
+
+    // MARK: - 形状布尔（v0.9.23 ⑥-1）
+
+    /// 恰好选中两个可布尔形状层（矩形/椭圆/path）。
+    var canBooleanSelectedLayers: Bool { booleanPair() != nil }
+
+    private struct BooleanMember {
+        let index: Int
+        let id: UUID
+        let spec: ImageShapeSpec
+    }
+
+    private func booleanPair() -> (bottom: BooleanMember, top: BooleanMember)? {
+        guard selectedLayerIDs.count == 2 else { return nil }
+        let picked = layers.enumerated().compactMap { index, layer -> BooleanMember? in
+            guard selectedLayerIDs.contains(layer.id), let spec = layer.shapeSpec,
+                  ShapeBooleanCore.isBooleanCandidate(spec) else { return nil }
+            return BooleanMember(index: index, id: layer.id, spec: spec)
+        }
+        guard picked.count == 2 else { return nil }
+        let sorted = picked.sorted { $0.index < $1.index }
+        return (sorted[0], sorted[1])
+    }
+
+    /// 布尔：下层 ∘ 上层 → 烘焙成新 path 形状层（源形状隐藏，可撤销；不可拆回）。
+    @discardableResult
+    func applyShapeBoolean(operation: ShapeBooleanCore.Operation) -> UUID? {
+        guard let pair = booleanPair(),
+              let baked = ShapeBooleanCore.bakedSpec(pair.bottom.spec, pair.top.spec,
+                                                     operation: operation,
+                                                     canvasSize: canvasSize),
+              let rendered = Self.renderShape(spec: baked, canvasSize: canvasSize,
+                                              format: pixelFormat) else { return nil }
+        pushHistory("Shape Boolean")
+        var layer = ImageEditorLayer(id: UUID(), name: operation.localizedTitle)
+        layer.shapeSpec = baked
+        for id in [pair.bottom.id, pair.top.id] {
+            if let index = layers.firstIndex(where: { $0.id == id }) {
+                layers[index].isVisible = false
+            }
+        }
+        let insertAt = min(max(pair.bottom.index, pair.top.index) + 1, layers.count)
+        layers.insert(layer, at: insertAt)
+        bitmaps[layer.id] = rendered
+        activeLayerID = layer.id
+        selectedLayerIDs = [layer.id]
+        compositeCache = nil
+        commit()
+        return layer.id
     }
 
     /// 填充不透明度（0…1）：只作用于内容（样式之前），与 opacity 分离。

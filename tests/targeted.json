@@ -2300,6 +2300,18 @@
           "timeout": 240
         }
       ]
+    },
+    "image-shape-boolean": {
+      "what": "ImagePro 矢量形状布尔（v0.9.23 ⑥-1）：四种操作烘焙 path、源层隐藏/undo 还原、导出像素区域断言、非法/空结果拒绝",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/image-shape-boolean-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

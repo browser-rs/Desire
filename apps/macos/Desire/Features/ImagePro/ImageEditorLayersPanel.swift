@@ -51,6 +51,21 @@ struct ImageEditorLayersPanel: View {
                 .fixedSize()
                 .disabled(document.selectedLayerIDs.count < 2)
                 .help(String(localized: "Align or distribute selected layers"))
+                Menu {
+                    ForEach(ShapeBooleanCore.Operation.allCases, id: \.rawValue) { op in
+                        Button(op.localizedTitle) {
+                            _ = document.applyShapeBoolean(operation: op)
+                        }
+                    }
+                } label: {
+                    Image(systemName: "square.on.square.dashed")
+                        .font(.system(size: 11))
+                        .frame(width: 22, height: 20)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .disabled(!document.canBooleanSelectedLayers)
+                .help(String(localized: "Combine two selected shape layers into a new path shape (bottom = base)"))
                 Spacer(minLength: 2)
                 iconButton("arrow.triangle.merge", help: String(localized: "Merge Down")) {
                     document.mergeDown()

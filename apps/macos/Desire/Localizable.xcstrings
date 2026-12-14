@@ -4611,6 +4611,28 @@
         }
       }
     },
+    "Combine two selected shape layers into a new path shape (bottom = base)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Combine two selected shape layers into a new path shape (bottom = base)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把选中的两个形状层合并成新的路径形状（下层为基底）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把選中的兩個形狀層合併成新的路徑形狀（下層為基底）"
+          }
+        }
+      }
+    },
     "Depends on": {
       "localizations": {
         "en": {
@@ -28893,6 +28915,28 @@
         }
       }
     },
+    "Exclude": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exclude"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排除"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排除"
+          }
+        }
+      }
+    },
     "dataset": {
       "localizations": {
         "en": {
@@ -48941,6 +48985,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "打擾方式"
+          }
+        }
+      }
+    },
+    "Intersect": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Intersect"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "交集"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "交集"
           }
         }
       }
@@ -152718,6 +152784,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "復原本次填入"
+          }
+        }
+      }
+    },
+    "Union": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Union"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "并集"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聯集"
           }
         }
       }

@@ -234,6 +234,9 @@ nonisolated struct ImageShapeSpec: Codable, Equatable, Sendable {
     var lineWidth: Double = 4
     var cornerRadius: Double = 0
     var dashed: Bool = false
+    /// 布尔结果路径（v0.9.23 ⑥-1）：kind == "path" 时的闭合折线（0…1 归一化到
+    /// 画布；even-odd 填充）。nil = 非 path 形状（旧工程缺键安全）。
+    var pathContours: [[ShapeBooleanCore.Point]]? = nil
 }
 
 nonisolated struct ImageTextSpec: Codable, Equatable, Sendable {

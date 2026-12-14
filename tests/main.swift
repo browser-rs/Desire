@@ -28351,7 +28351,7 @@ func testBackgroundLimitsCore() {
     check("后台时限：非法值被拒",
           { if case .failure = BackgroundLimitsCore.validate(.init(inactivitySeconds: 30, hardMaxSeconds: 7200, approvalSeconds: 120)) { return true }; return false }()
           && { if case .failure = BackgroundLimitsCore.validate(.init(inactivitySeconds: 300, hardMaxSeconds: 7200, approvalSeconds: 900)) { return true }; return false }()
-          && { if case .failure(let e) = BackgroundLimitsCore.validate(.init(inactivitySeconds: 600, hardMaxSeconds: 600, approvalSeconds: 120)) { return e.message.contains(">=") }; return false }())
+          && { if case .failure(let e) = BackgroundLimitsCore.validate(.init(inactivitySeconds: 1800, hardMaxSeconds: 1200, approvalSeconds: 120)) { return e.message.contains(">=") }; return false }())
     check("后台时限：文本", BackgroundLimitsCore.minutesText(300) == "5 min"
           && BackgroundLimitsCore.minutesText(90) == "1.5 min")
 }
@@ -28363,11 +28363,13 @@ func testAgentMessageSearchV2() {
                              function: AgentToolFunction(name: "editDocument",
                                                          arguments: "{\"text\":\"NEEDLE-ARG\"}"))
     let quoted = QuotedMessage(messageID: UUID(), role: "user", excerpt: "引用里的 NEEDLE-QUOTE")
-    let m1 = AgentMessage(role: .assistant, content: "正文 NEEDLE-TEXT", reasoning: "思考 NEEDLE-THINK",
-                          toolCalls: [call], quoted: quoted)
+    var m1 = AgentMessage(role: .assistant, content: "正文 NEEDLE-TEXT",
+                          toolCalls: [call], reasoning: "思考 NEEDLE-THINK")
+    m1.quoted = quoted
     let m2 = AgentMessage(role: .tool, content: "工具结果 NEEDLE-RESULT", toolCallId: "t1", toolName: "editDocument")
-    let m3 = AgentMessage(role: .assistant, content: nil, reasoning: "只有思考 NEEDLE-THINK",
-                          toolCalls: [call], quoted: quoted)
+    var m3 = AgentMessage(role: .assistant, content: nil,
+                          toolCalls: [call], reasoning: "只有思考 NEEDLE-THINK")
+    m3.quoted = quoted
     let m4 = AgentMessage(role: .user, content: "无关")
     let h1 = AgentMessageSearch.search(messages: [m1], query: "needle-text")
     check("查找2.0：正文优先且 snippet 带上下文",
@@ -28379,8 +28381,9 @@ func testAgentMessageSearchV2() {
                                         query: "needle-arg")
     check("查找2.0：工具参数命中", arg.count == 1 && arg[0].field == .toolCall
           && arg[0].snippet.contains("NEEDLE-ARG"))
-    let quote = AgentMessageSearch.search(messages: [AgentMessage(role: .assistant, content: nil, quoted: quoted)],
-                                          query: "needle-quote")
+    var quoteOnly = AgentMessage(role: .assistant, content: nil)
+    quoteOnly.quoted = quoted
+    let quote = AgentMessageSearch.search(messages: [quoteOnly], query: "needle-quote")
     check("查找2.0：引用摘录命中", quote.count == 1 && quote[0].field == .quoted)
     let res = AgentMessageSearch.search(messages: [m2], query: "needle-result")
     check("查找2.0：工具结果字段", res.count == 1 && res[0].field == .toolResult)

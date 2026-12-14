@@ -779,6 +779,18 @@ crate **38 tests** 全过（+3）、`sidecar` **58/58**（+3）、`email-extract
 - 本地化闸门：本版新文案多，必须跑 `check-localization-coverage.py`。
 - 只在用户说「发」之后调度；runner 固定 `xcode-27`。
 
+### v0.9.23 闸门回执（2026-12-15）
+
+- 回执：`tests/.release-gates-0.9.23.json`，钉在 `d43d027b`，提交 `15e00273`
+  （`check-gate-receipt.py 0.9.23` 通过）。
+- releaseBuild：增量 Release 构建零警告；smoke：48/48。
+- `--only 190`：**190 项全过**（ALL PASS 190）。
+- `--only agentEval`：**269/269 通过**（含 E89 答案变体；E90/E91 未写，非遗漏）。
+- perf / harness：`not_run`（perf 未动 WebView 创建/页面生命周期；harness 由 release.sh 自带，
+  本版过程值 7209/0）。
+- Rust：`scripts/check-rust.sh`（fmt + clippy + 测试）绿。
+- 待用户明确说「发」后才合并 main 并调度云端。
+
 ---
 
 ## 附：版本验收记录模板（发版后填）

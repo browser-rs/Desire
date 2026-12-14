@@ -156,10 +156,19 @@ struct ImageCanvasView: View {
             .onChange(of: canvas.zoom) { _, _ in syncProbe() }
             .onChange(of: canvas.pan) { _, _ in syncProbe() }
             .onChange(of: canvas.containerSize) { _, _ in syncProbe() }
+            .onChange(of: document.cropRect) { _, rect in
+                // 非破坏裁剪（v0.9.23 ⑧-1 目检补）：切到裁剪工具或桥/撤销改动
+                // cropRect 时，把文档级裁剪同步进本地覆盖层；拖拽中不打断。
+                guard cropDrag == nil, session.tool == .crop else { return }
+                cropRect = rect
+            }
             .onChange(of: session.tool) { _, _ in
                 if session.tool != .crop {
                     cropRect = nil
                     cropAngle = 0
+                } else if cropRect == nil, let existing = document.cropRect {
+                    // 重新进入裁剪工具时恢复已有裁剪框（此前要等一次点击才出现）。
+                    cropRect = existing
                 }
                 if session.tool == .perspective {
                     if perspectiveCorners == nil { resetPerspectiveCorners() }

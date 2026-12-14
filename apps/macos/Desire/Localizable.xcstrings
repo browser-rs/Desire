@@ -19615,6 +19615,28 @@
         }
       }
     },
+    "Choose Output…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Output…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择输出…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇輸出…"
+          }
+        }
+      }
+    },
     "Color hex": {
       "localizations": {
         "en": {
@@ -22908,6 +22930,28 @@
         }
       }
     },
+    "Compress PDF": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compress PDF"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "压缩 PDF"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "壓縮 PDF"
+          }
+        }
+      }
+    },
     "Compress to zip…": {
       "localizations": {
         "zh-Hans": {
@@ -22920,6 +22964,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "壓縮為 zip…"
+          }
+        }
+      }
+    },
+    "Compressed copy saved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compressed copy saved"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "压缩副本已保存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "壓縮副本已儲存"
+          }
+        }
+      }
+    },
+    "Compress…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compress…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "压缩…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "壓縮…"
           }
         }
       }
@@ -26331,6 +26419,28 @@
         }
       }
     },
+    "Could not open %@ as a PDF.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not open %@ as a PDF."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法打开 %@ 为 PDF。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法開啟 %@ 為 PDF。"
+          }
+        }
+      }
+    },
     "Could not open %@.": {
       "localizations": {
         "en": {
@@ -26618,6 +26728,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "無法渲染 %@。"
+          }
+        }
+      }
+    },
+    "Could not render page %lld.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not render page %lld."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法渲染第 %lld 页。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法渲染第 %lld 頁。"
           }
         }
       }
@@ -27178,6 +27310,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "無法寫入 PSD 檔案。"
+          }
+        }
+      }
+    },
+    "Could not write the compressed PDF: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not write the compressed PDF: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法写入压缩后的 PDF：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法寫入壓縮後的 PDF：%@"
           }
         }
       }
@@ -50624,6 +50778,28 @@
         }
       }
     },
+    "Keep text (structure only, limited savings)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep text (structure only, limited savings)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留文字（仅结构复制，收益有限）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留文字（僅結構複製，收益有限）"
+          }
+        }
+      }
+    },
     "Keep the New One": {
       "localizations": {
         "en": {
@@ -69485,6 +69661,50 @@
         }
       }
     },
+    "Pages are copied with text and vectors intact; savings are limited.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pages are copied with text and vectors intact; savings are limited."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "逐页复制，文字与矢量保留；压缩收益有限。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "逐頁複製，文字與向量保留；壓縮收益有限。"
+          }
+        }
+      }
+    },
+    "Pages are rendered as JPEG images: text is no longer selectable or searchable.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pages are rendered as JPEG images: text is no longer selectable or searchable."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "页面会渲染为 JPEG 图片：文字不再可选、不可搜索。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "頁面會轉成 JPEG 圖片：文字不再可選、不可搜尋。"
+          }
+        }
+      }
+    },
     "Pages declare views/actions/events via DPP (L1-L3). See desire.mankong.icu — demo hall has live examples.": {
       "localizations": {
         "en": {
@@ -84886,6 +85106,28 @@
         }
       }
     },
+    "Smallest (96 dpi, text becomes image)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smallest (96 dpi, text becomes image)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最小（96 dpi，文字变图）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最小（96 dpi，文字轉圖）"
+          }
+        }
+      }
+    },
     "see Scheduled Tasks": {
       "comment": "数据集调度",
       "localizations": {
@@ -89444,6 +89686,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "掛在 Agent 事件上的小型 JavaScript 指令碼——存取規則之上的可程式化層。保持簡短：它們在 Agent 迴圈上同步執行。"
+          }
+        }
+      }
+    },
+    "Smaller (150 dpi, text becomes image)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smaller (150 dpi, text becomes image)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "较小（150 dpi，文字变图）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "較小（150 dpi，文字轉圖）"
           }
         }
       }
@@ -95174,6 +95438,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mac 上沒有會話金鑰"
+          }
+        }
+      }
+    },
+    "The PDF has no pages to compress.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The PDF has no pages to compress."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF 没有可压缩的页面。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF 沒有可壓縮的頁面。"
           }
         }
       }
@@ -131013,6 +131299,28 @@
         }
       }
     },
+    "The compressed PDF did not reopen with the same page count.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The compressed PDF did not reopen with the same page count."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "压缩后的 PDF 重开后页数不一致。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "壓縮後的 PDF 重開後頁數不一致。"
+          }
+        }
+      }
+    },
     "This is a large canvas": {
       "extractionState": "manual",
       "localizations": {
@@ -153186,6 +153494,28 @@
         }
       }
     },
+    "The compressed file is saved separately — the source PDF is never modified.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The compressed file is saved separately — the source PDF is never modified."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "压缩结果另存为新文件——源 PDF 不会改动。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "壓縮結果另存為新檔案——來源 PDF 不會更動。"
+          }
+        }
+      }
+    },
     "The conversation file has no messages.": {
       "localizations": {
         "en": {
@@ -153204,6 +153534,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "會話檔案裡沒有訊息。"
+          }
+        }
+      }
+    },
+    "The output must be a different file from the source PDF.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The output must be a different file from the source PDF."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输出文件必须不同于源 PDF。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輸出檔案必須不同於來源 PDF。"
           }
         }
       }
@@ -153236,6 +153588,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "表格檢視器能算繪 XLSX 條件格式：色階、資料條、圖示集與儲存格比較規則，填滿色來自活頁簿樣式。"
+          }
+        }
+      }
+    },
+    "This PDF has no file on disk.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This PDF has no file on disk."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个 PDF 没有本地文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這個 PDF 沒有本機檔案。"
           }
         }
       }

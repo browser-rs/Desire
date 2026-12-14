@@ -27791,6 +27791,48 @@ func testXlsxConditionalWrite() {
 }
 testXlsxConditionalWrite()
 
+func testPDFCompressCore() {
+    let presets = PDFCompressCore.presets
+    check("PDF 压缩：三档位与模式",
+          presets.map(\.id) == ["raster150", "raster96", "structure"]
+            && presets[0].mode == .raster && presets[0].rasterDPI == 150
+            && presets[0].jpegQuality == 0.7 && !presets[0].keepsSearchableText
+            && presets[1].mode == .raster && presets[1].rasterDPI == 96
+            && presets[1].jpegQuality == 0.5
+            && presets[2].mode == .structure && presets[2].keepsSearchableText)
+    check("PDF 压缩：档位别名归一",
+          PDFCompressCore.preset(id: nil)?.id == "raster150"
+            && PDFCompressCore.preset(id: "small")?.id == "raster150"
+            && PDFCompressCore.preset(id: " SMALLEST ")?.id == "raster96"
+            && PDFCompressCore.preset(id: "keep-text")?.id == "structure"
+            && PDFCompressCore.preset(id: "nope") == nil)
+    let at72 = PDFCompressCore.pixelSize(pageWidth: 612, pageHeight: 792, dpi: 72)
+    check("PDF 压缩：72 dpi 像素 = 点尺寸",
+          at72.width == 612 && at72.height == 792)
+    let at144 = PDFCompressCore.pixelSize(pageWidth: 612, pageHeight: 792, dpi: 144)
+    check("PDF 压缩：144 dpi 翻倍",
+          at144.width == 1224 && at144.height == 1584)
+    let at96 = PDFCompressCore.pixelSize(pageWidth: 612, pageHeight: 792, dpi: 96)
+    check("PDF 压缩：96 dpi 向上取整",
+          at96.width == 816 && at96.height == 1056, "\(at96.width)x\(at96.height)")
+    let huge = PDFCompressCore.pixelSize(pageWidth: 20_000, pageHeight: 10_000, dpi: 150)
+    check("PDF 压缩：最大边钳到 8000 且保持比例",
+          max(huge.width, huge.height) == PDFCompressCore.maxPixelDimension
+            && abs(Double(huge.width) / Double(huge.height) - 2.0) < 0.01,
+          "\(huge.width)x\(huge.height)")
+    let preset = PDFCompressCore.preset(id: "raster96")!
+    let report = PDFCompressCore.report(preset: preset, pages: 5,
+                                        inputBytes: 1_000_000, outputBytes: 250_000)
+    check("PDF 压缩：报告省下字节与百分比",
+          report.savedBytes == 750_000 && report.savedPercent == 75
+            && report.searchableText == false && report.dictionary["mode"] as? String == "raster")
+    let structure = PDFCompressCore.report(preset: PDFCompressCore.preset(id: "structure")!,
+                                           pages: 2, inputBytes: 100, outputBytes: 120)
+    check("PDF 压缩：结构档报告标注可搜索（可负节省）",
+          structure.searchableText && structure.savedBytes == -20)
+}
+testPDFCompressCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

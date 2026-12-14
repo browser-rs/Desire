@@ -632,6 +632,7 @@ final class AutomationServer {
         ep("POST", "/pdf/annotations", "Add ink or update an annotation color/contents in the open PDF (action=addInk|update)", params: ["action:string", "page?:int", "points?:[[x,y]]", "index?:int", "color?:hex", "contents?:string"], example: #"-d '{"action":"update","index":0,"contents":"check"}'"#)
         ep("POST", "/pdf/flatten", "Export a rasterized flattened copy of the open PDF (annotations baked; text no longer searchable; forms/signatures not flattened). output must differ; confirm:true required", params: ["output:string", "confirm:bool"], example: #"-d '{"output":"/tmp/a-flattened.pdf","confirm":true}'"#)
         ep("POST", "/pdf/redact", "TRUE redaction: rasterize the given page(s) with black boxes (text in those regions is gone); output must be a new file; encrypted/locked/signed refused", params: ["page:int (1-based)", "rects:array of [x,y,w,h] in page points", "output:string"], example: #"-d '{"page":1,"rects":[[100,300,200,40]],"output":"out.pdf"}'"#)
+        ep("POST", "/pdf/compress", "Compress a PDF to a new file (v0.9.23 ⑦-2): preset raster150|raster96 (JPEG pages; text becomes image and is no longer searchable) or structure (pages copied, text/vector preserved, limited savings); reports input/output bytes, pages and savedPercent; never overwrites the source", params: ["path:string", "output:string", "preset?:raster150|raster96|structure", "password?:string (encrypted input)"], example: #"-d '{"path":"/tmp/scan.pdf","output":"/tmp/scan-small.pdf","preset":"raster96"}'"#)
         ep("POST", "/pdf/watermark", "Text watermark tiled over pages (rasterized copy, output is a new file)", params: ["text:string", "output:string", "opacity?:double 0-1", "angle?:double", "fontSize?:double", "pages?:array (1-based, omit = all)"], example: #"-d '{"text":"CONFIDENTIAL","output":"out.pdf"}'"#)
         ep("POST", "/pdf/encrypt", "Write an open-password copy (PDFKit encryption; never overwrites; password never logged)", params: ["password:string", "output:string", "confirm:true"], example: #"-d '{"password":"secret","output":"out.pdf","confirm":true}'"#)
         ep("POST", "/pdf/ocr-searchable", "OCR a scanned PDF into a new searchable copy (invisible text layer; encrypted/locked/signed refused; never overwrites)", params: ["path:string", "output:string"], example: #"-d '{"path":"/tmp/scan.pdf","output":"/tmp/scan-searchable.pdf"}'"#)
@@ -4171,6 +4172,8 @@ case ("GET", "/state"):
                 return try Self.json(Self.pdfAnnotationEdit(body))
             case ("POST", "/pdf/flatten"):
                 return try Self.json(Self.pdfFlatten(body))
+            case ("POST", "/pdf/compress"):
+                return try Self.json(Self.compressPDF(body))
             case ("POST", "/pdf/redact"):
                 return try Self.json(await Self.pdfRedact(body))
             case ("POST", "/pdf/watermark"):

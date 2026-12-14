@@ -201,4 +201,35 @@ extension AutomationServer {
                        blue: CGFloat(value & 0xFF) / 255,
                        alpha: 1)
     }
+
+    /// `POST /pdf/compress`（v0.9.23 ⑦-2）：按档位压缩 PDF 到新文件。
+    /// 栅格档（raster150/raster96）文字变图不可搜索；structure 保留文字（收益有限）。
+    static func compressPDF(_ body: [String: Any]) -> [String: Any] {
+        guard let path = Self.string(body, "path"), !path.isEmpty,
+              let output = Self.string(body, "output"), !output.isEmpty else {
+            return ["ok": false, "error": "path and output are required"]
+        }
+        let presetID = Self.string(body, "preset")
+        guard PDFCompressCore.preset(id: presetID) != nil else {
+            return ["ok": false,
+                    "error": "unknown preset (use raster150 | raster96 | structure)"]
+        }
+        let input = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+        let destination = URL(fileURLWithPath: (output as NSString).expandingTildeInPath)
+        guard input.pathExtension.lowercased() == "pdf",
+              destination.pathExtension.lowercased() == "pdf" else {
+            return ["ok": false, "error": "path and output must be .pdf files"]
+        }
+        do {
+            let report = try PDFCompressor.compress(
+                input: input, output: destination, presetID: presetID,
+                password: Self.string(body, "password"))
+            var payload = report.dictionary
+            payload["ok"] = true
+            payload["path"] = destination.path
+            return payload
+        } catch {
+            return ["ok": false, "error": error.localizedDescription]
+        }
+    }
 }

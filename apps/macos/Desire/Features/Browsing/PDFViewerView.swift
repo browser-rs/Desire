@@ -41,7 +41,7 @@ struct PDFViewerView: View {
     @State private var pendingRedact = false
 
     enum SecuritySheet: String, Identifiable {
-        case watermark, password
+        case watermark, password, compress
         var id: String { rawValue }
     }
 
@@ -109,6 +109,8 @@ struct PDFViewerView: View {
                     PDFWatermarkSheet { exportWatermarked(model, draft: $0) }
                 case .password:
                     PDFPasswordSheet { exportLocked(model, password: $0) }
+                case .compress:
+                    PDFCompressSheet { presetID in compressPDF(model, presetID: presetID) }
                 }
             }
         }
@@ -818,11 +820,35 @@ struct PDFViewerView: View {
             exportSearchable(model)
         }
         .accessibilityIdentifier("pdf-export-searchable")
+        Button(String(localized: "Compress…")) { securitySheet = .compress }
+            .accessibilityIdentifier("pdf-export-compress")
         Divider()
         Button(String(localized: "Add Watermark…")) { securitySheet = .watermark }
             .accessibilityIdentifier("pdf-export-watermark")
         Button(String(localized: "Set Open Password…")) { securitySheet = .password }
             .accessibilityIdentifier("pdf-export-password")
+    }
+
+    /// 压缩到新文件（v0.9.23 ⑦-2）：不覆盖源；报告省下多少。
+    private func compressPDF(_ model: PDFWorkbenchModel, presetID: String) -> String? {
+        guard let source = model.fileURL else {
+            return String(localized: "This PDF has no file on disk.")
+        }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.pdf]
+        panel.nameFieldStringValue = source.deletingPathExtension().lastPathComponent
+            + "-compressed.pdf"
+        guard panel.runModal() == .OK, let destination = panel.url else { return nil }
+        do {
+            let report = try PDFCompressor.compress(input: source, output: destination,
+                                                    presetID: presetID)
+            let saved = Int(report.savedPercent.rounded())
+            model.statusNote = String(localized: "Compressed copy saved")
+                + ": \(destination.lastPathComponent) (saved \(saved)%)"
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
     }
 
     private func requestRedactedCopy(_ model: PDFWorkbenchModel) {

@@ -2312,6 +2312,18 @@
           "timeout": 240
         }
       ]
+    },
+    "pdf-compress": {
+      "what": "PDF 压缩（v0.9.23 ⑦-2）：raster96/150 更小且文字变图、structure 保留文字、页数一致、源不覆盖、坏输入拒绝",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/pdf-compress-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

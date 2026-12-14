@@ -1096,7 +1096,8 @@ Rust 改动后 `bash scripts/check-rust.sh` 并在推送后 `gh run list` 看 CI
 - ③-1 点击账本：`click-ledger` **7/7**；harness 新增 PageClickLedgerCore 用例；URL 保留非默认端口。
 - ⑫-1 Rust 提取：`cargo test -p desire-ext-extract` **39/39**（+emlx）；Swift readDocument/readPresentation 路由同步。
 - 本地化：7571 键三语齐全、无死键；What's New 0.9.24（30 个版本记录，6 条亮点三语）；CHANGELOG
-  `[Unreleased]` 12 条 Added；Debug 构建零警告（最终全量构建见发版前）。
+  `[Unreleased]` 12 条 Added；**最终 Debug 构建零警告**；**harness 7301/0**；Rust 质量门
+  （fmt + clippy -D warnings + workspace test）通过。
 
 **裁剪 / 顺延（按 §0.2 可裁剪顺序）**：
 - ⑤-2 片段导出 GIF/APNG：顺延下一版（本版时间/上下文容量优先保 ⑤-1/⑥-1 与七主题主机件）。

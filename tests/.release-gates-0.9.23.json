@@ -1,13 +1,13 @@
 {
-  "commit": "d43d027b2a4e3a29470c848738de3cea4f0dc173",
+  "commit": "9831dd0c72783ab8414c8d3fe6adf947d51cea21",
   "gates": {
     "190": {
-      "detail": "",
-      "status": "skipped"
+      "detail": "ALL PASS（190 项）",
+      "status": "passed"
     },
     "agentEval": {
-      "detail": "",
-      "status": "skipped"
+      "detail": "评估结果：269/269 通过",
+      "status": "passed"
     },
     "harness": {
       "detail": "",
@@ -26,8 +26,8 @@
       "status": "passed"
     }
   },
-  "generatedAt": "2026-12-15T04:20:49+0800",
-  "logDir": "/var/folders/1y/m98f29c92xx6bsdn0p50n5zh0000gn/T//desire-release-gates-0.9.23-20261215-040939",
+  "generatedAt": "2026-12-15T04:26:55+0800",
+  "logDir": "/var/folders/1y/m98f29c92xx6bsdn0p50n5zh0000gn/T//desire-release-gates-0.9.23-20261215-042118",
   "scope": "默认闸门 = releaseBuild + smoke（全自动）；harness 由 release.sh 跑；190/agentEval/perf 按需 --only 点名",
   "signing": "Release: CODE_SIGNING_ALLOWED=NO（正式签名在云端）；Debug（按需闸门）: adhoc（calendars、apple-events、disable-library-validation）",
   "version": "0.9.23"

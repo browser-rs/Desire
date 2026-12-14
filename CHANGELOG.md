@@ -1,4 +1,4 @@
-## [Unreleased]
+## [v0.9.21] - 2026-12-14
 ### Changed
 
 - **封闭实例的提醒 / 日历改走文件替身（v0.9.21 ⑧-3）**：以 `--data-dir` 启动的实例此前一律回「未授权」，提醒 / 日历工具完全用不了，相关检查只能跳过。现在读写 `<dataDir>/eventkit.json`（随数据目录删除），不弹系统授权窗，也绝不碰真机的提醒事项与日历。「命中唯一才动手」、多条列候选、回执文案与真机是同一份代码（`EventBridgeLogic`），真机与替身只差存取；桥 `GET /system/integrations` 响应新增 `backing`（eventkit / file）。真机路径的回执与纪律不变。

@@ -837,6 +837,19 @@ Response（罕见）→ try/catch 回退到只记元数据。回退 = 移除 bod
 
 **依赖与顺序**：批 A/B 之间（文案修改会碰 xcstrings，避免与 ②/③ 的 UI 同批冲突）。
 
+**已落地（2026-12-14）**：
+- 闸门上下文扩到 `LabeledContent/Toggle/Picker/Section/Menu` 首参、`.help`/`.accessibilityLabel`/
+  `.accessibilityHint`/`.navigationTitle` 与 `String(localized:)`；新增
+  `tests/localization-allowlist.txt`（只放确实不该翻译的键，当前为空）与 `--self-test`
+  探针（`tests/run.sh` 每次跑）。
+- **存量 214 条缺失键全部补齐**（不是只补计划里的 95 条）：92 条高频（What's New 42、
+  VideoPro 26、表单预览 24）+ 118 条其余（作业/原生消息/图片透视/遥控/启动台/DPP 等）
+  + 4 条中文键补 en；目录 7119 → **7330 键**，`check-localization-coverage.py` 绿。
+  xcstrings diff 只有插入（+3384 行 / +1472 行两批）。
+- **没有自动覆盖的**：译文观感（中文/繁体表述由我按术语表统一，没有母语者复核）；
+  动态拼接的菜单项（`Text(someVar)`）仍依赖目录里已有键。
+
+
 ### ⑧-3 PPTX 查看器工具栏窄窗收口（P2）
 
 **用户场景**：新实例默认 900pt 宽，PPTX 查看器头部六个文字按钮把「复制 Markd…」

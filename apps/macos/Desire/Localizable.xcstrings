@@ -3013,6 +3013,22 @@
         }
       }
     },
+    "%lld not cancellable": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 项无法取消"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 項無法取消"
+          }
+        }
+      }
+    },
     "%lld notification(s) held (quiet hours / budget)": {
       "localizations": {
         "en": {
@@ -4511,6 +4527,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%llds"
+          }
+        }
+      }
+    },
+    "A chunk failed to decode — please resend the photo": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有一块解码失败——请重发这张照片"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有一塊解碼失敗——請重傳這張照片"
           }
         }
       }
@@ -9493,6 +9525,38 @@
         }
       }
     },
+    "Adapter is alive": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "适配器存活"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "適配器存活"
+          }
+        }
+      }
+    },
+    "Add to Launchpad": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加到启动台"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加入啟動台"
+          }
+        }
+      }
+    },
     "alert above %@": {
       "localizations": {
         "en": {
@@ -11375,6 +11439,22 @@
         }
       }
     },
+    "Approve the same tool with the same argument shape for the rest of this turn": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本回合余下时间对同工具同参数形态直接放行"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本回合餘下時間對同工具同參數形態直接放行"
+          }
+        }
+      }
+    },
     "Archive": {
       "localizations": {
         "en": {
@@ -12413,6 +12493,22 @@
         }
       }
     },
+    "Ask before each sampling request (30s without an answer denies)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每次采样请求都先问（30 秒无回答视为拒绝）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每次取樣請求都先問（30 秒無回答視為拒絕）"
+          }
+        }
+      }
+    },
     "at": {
       "localizations": {
         "en": {
@@ -12618,6 +12714,54 @@
         }
       }
     },
+    "Attach Files": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "附加文件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "附加檔案"
+          }
+        }
+      }
+    },
+    "Attach Files…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "附加文件…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "附加檔案…"
+          }
+        }
+      }
+    },
+    "Attach Images…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "附加图片…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "附加圖片…"
+          }
+        }
+      }
+    },
     "Attach a compact summary of the current page (title, URL, text excerpt) to every request. Off means the agent must call getPageSnapshot itself.": {
       "localizations": {
         "en": {
@@ -12702,6 +12846,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "附加圖片"
+          }
+        }
+      }
+    },
+    "Attach images or files": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "附加图片或文件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "附加圖片或檔案"
+          }
+        }
+      }
+    },
+    "Attachment text was truncated": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "附件文本已截断"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "附件文字已截斷"
           }
         }
       }
@@ -13005,6 +13181,22 @@
         }
       }
     },
+    "Auto Detect": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动检测"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動偵測"
+          }
+        }
+      }
+    },
     "auto": {
       "localizations": {
         "en": {
@@ -13067,6 +13259,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "自動（雲端 + 端側）"
+          }
+        }
+      }
+    },
+    "Auto Detect uses Vision on the current composite": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动检测在当前合成图上使用 Vision"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動偵測在目前合成圖上使用 Vision"
           }
         }
       }
@@ -13463,6 +13671,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "自動"
+          }
+        }
+      }
+    },
+    "Automatically mute pages on this site when they load": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本站页面加载时自动静音"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本站頁面載入時自動靜音"
           }
         }
       }
@@ -14951,6 +15175,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "批次工具"
+          }
+        }
+      }
+    },
+    "Batch started — progress in Jobs": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批处理已开始——进度见作业"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批次處理已開始——進度見作業"
           }
         }
       }
@@ -16952,6 +17192,22 @@
         }
       }
     },
+    "Couldn't send to the native host.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法发送到原生宿主。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法傳送到原生宿主。"
+          }
+        }
+      }
+    },
     "burn": {
       "extractionState": "manual",
       "localizations": {
@@ -17054,6 +17310,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "按鈕標題"
+          }
+        }
+      }
+    },
+    "Cancel Selected": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消所选"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消所選"
+          }
+        }
+      }
+    },
+    "Corners are too close together": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "四角距离太近"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "四角距離太近"
           }
         }
       }
@@ -17805,6 +18093,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "已取消"
+          }
+        }
+      }
+    },
+    "Cancelled %lld": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已取消 %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已取消 %lld"
           }
         }
       }
@@ -18997,6 +19301,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "巡檢清單"
+          }
+        }
+      }
+    },
+    "Checkout page — orders require your confirmation. Amount and merchant come from the page's declared order summary; this is not a security certification.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "结账页——下单需要你确认。金额与商户来自页面声明的订单摘要；这不是安全认证。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "結帳頁——下單需要你確認。金額與商戶來自頁面宣告的訂單摘要；這不是安全認證。"
           }
         }
       }
@@ -26238,6 +26558,166 @@
         }
       }
     },
+    "Convert a folder of documents, images, spreadsheets and slides in one queue — outputs land in Converted/": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一次排队转换文件夹里的文档、图片、表格与幻灯片——产物落在 Converted/ 里。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一次排隊轉換資料夾裡的文件、圖片、表格與簡報——產物落在 Converted/ 裡。"
+          }
+        }
+      }
+    },
+    "Convert to": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转换为"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轉換為"
+          }
+        }
+      }
+    },
+    "Corners must stay inside the image": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "四角必须落在图像范围内"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "四角必須落在圖像範圍內"
+          }
+        }
+      }
+    },
+    "Could not pause that command (it may have just finished).": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法暂停该命令（可能刚结束）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法暫停該命令（可能剛結束）。"
+          }
+        }
+      }
+    },
+    "Could not read that file.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取该文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法讀取該檔案。"
+          }
+        }
+      }
+    },
+    "Could not render the document for PSD export.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法为 PSD 导出渲染该文档。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法為 PSD 匯出算繪該文件。"
+          }
+        }
+      }
+    },
+    "Could not resume that command (it may have just finished).": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法恢复该命令（可能刚结束）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法恢復該命令（可能剛結束）。"
+          }
+        }
+      }
+    },
+    "Could not save this .pptx in place — the original file is unchanged.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法原地保存这个 .pptx——原文件未改动。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法原地儲存這個 .pptx——原檔案未變動。"
+          }
+        }
+      }
+    },
+    "Could not write the PSD file.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法写入 PSD 文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法寫入 PSD 檔案。"
+          }
+        }
+      }
+    },
+    "Couldn't start the native host.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法启动原生宿主。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法啟動原生宿主。"
+          }
+        }
+      }
+    },
     "Create": {
       "comment": "Create button",
       "localizations": {
@@ -30193,6 +30673,38 @@
         }
       }
     },
+    "Detected document edges": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已检测到文档边缘"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已偵測到文件邊緣"
+          }
+        }
+      }
+    },
+    "Detecting document edges…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在检测文档边缘…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在偵測文件邊緣…"
+          }
+        }
+      }
+    },
     "desire:// links open built-in pages. Unknown pages land here — pick one:": {
       "localizations": {
         "en": {
@@ -32186,6 +32698,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "拖動球可移動位置；重置後回到左緣中部。"
+          }
+        }
+      }
+    },
+    "Drag the four corners to the document edges": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把四角拖到文档边缘"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把四角拖到文件邊緣"
+          }
+        }
+      }
+    },
+    "Drag the four corners, then Apply (⏎)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拖动四角，然后应用（⏎）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拖動四角，然後套用（⏎）"
           }
         }
       }
@@ -36429,6 +36973,22 @@
         }
       }
     },
+    "Export Command Templates": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出命令模板"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯出命令範本"
+          }
+        }
+      }
+    },
     "Export Excel (.xlsx)…": {
       "localizations": {
         "en": {
@@ -37156,6 +37716,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "表達式"
+          }
+        }
+      }
+    },
+    "Perspective corrected": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "透视已校正"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "透視已校正"
+          }
+        }
+      }
+    },
+    "Re-apply this page edit if the fields still hold the pre-edit values": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字段仍是编辑前的值时，重新应用这次页面编辑"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "欄位仍是編輯前的值時，重新套用這次頁面編輯"
           }
         }
       }
@@ -38314,6 +38906,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "減少確認次數。"
+          }
+        }
+      }
+    },
+    "Plan mode is OFF.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "计划模式已关闭。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "計畫模式已關閉。"
           }
         }
       }
@@ -40794,6 +41402,22 @@
         }
       }
     },
+    "Four corners are required": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要四个角"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要四個角"
+          }
+        }
+      }
+    },
     "Four steps to bring this Mac fully online. States update as you go.": {
       "extractionState": "stale",
       "localizations": {
@@ -42747,6 +43371,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "群組名稱"
+          }
+        }
+      }
+    },
+    "Group shapes are read-only in this version": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此版本中组合形状为只读"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此版本中群組圖案為唯讀"
           }
         }
       }
@@ -44834,6 +45474,38 @@
         }
       }
     },
+    "I trust this package and understand it can read and change data on the sites it matches.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我信任这个包，并明白它可以读写其匹配站点上的数据。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我信任這個套件，並明白它可以讀寫其符合網站上的資料。"
+          }
+        }
+      }
+    },
+    "Image Actions": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "图片动作"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "圖片動作"
+          }
+        }
+      }
+    },
     "https://…": {
       "localizations": {
         "en": {
@@ -45884,6 +46556,22 @@
         }
       }
     },
+    "Import Command Templates": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入命令模板"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯入命令範本"
+          }
+        }
+      }
+    },
     "Import failed": {
       "extractionState": "manual",
       "localizations": {
@@ -46170,6 +46858,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "匯入任務…"
+          }
+        }
+      }
+    },
+    "Import — keep both": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入——保留两份"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯入——保留兩份"
+          }
+        }
+      }
+    },
+    "Import — replace duplicates": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入——替换重复项"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯入——取代重複項"
+          }
+        }
+      }
+    },
+    "Import — skip duplicates": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入——跳过重复项"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯入——略過重複項"
           }
         }
       }
@@ -46639,6 +47375,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "待辦：%lld 項"
+          }
+        }
+      }
+    },
+    "Include subfolders": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包含子文件夹"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包含子資料夾"
           }
         }
       }
@@ -47773,6 +48525,22 @@
         }
       }
     },
+    "Invalid chunk index — please resend the photo": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分块序号无效——请重发照片"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分塊序號無效——請重傳照片"
+          }
+        }
+      }
+    },
     "Invalid name": {
       "localizations": {
         "zh-Hans": {
@@ -47807,6 +48575,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "名稱或網址無效"
+          }
+        }
+      }
+    },
+    "Invalid native port.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原生端口无效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原生連接埠無效。"
           }
         }
       }
@@ -47994,6 +48778,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "IP / CIDR"
+          }
+        }
+      }
+    },
+    "Invalid photo metadata": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片元数据无效"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片中繼資料無效"
           }
         }
       }
@@ -48502,6 +49302,22 @@
         }
       }
     },
+    "JavaScript is disabled for this site — click to re-enable": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本站已禁用 JavaScript——点击重新启用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本站已停用 JavaScript——點擊重新啟用"
+          }
+        }
+      }
+    },
     "Jump to highlight": {
       "localizations": {
         "en": {
@@ -48845,6 +49661,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "已儲存金鑰"
+          }
+        }
+      }
+    },
+    "Layer breakdown (last request)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分层明细（上次请求）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分層明細（上次請求）"
           }
         }
       }
@@ -50591,6 +51423,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "限制同時下載的檔案數，超出的在清單裡排隊等待（依視窗計）。WebKit 沒有單下載節流 API，這是能做到的真控制。"
+          }
+        }
+      }
+    },
+    "Limits apply only to DPP checkout place-order inside Desire; every order still asks for confirmation. Card numbers and payment passwords are never read or stored.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "限额只约束 Desire 内的 DPP 结账下单；每笔订单仍会请求确认。卡号与支付密码从不读取也不存储。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "限額只約束 Desire 內的 DPP 結帳下單；每筆訂單仍會請求確認。卡號與支付密碼從不讀取也不儲存。"
           }
         }
       }
@@ -53797,6 +54645,22 @@
         }
       }
     },
+    "Merge duplicates across folders": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跨文件夹合并重复项"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跨資料夾合併重複項"
+          }
+        }
+      }
+    },
     "Merge failed": {
       "localizations": {
         "zh-Hans": {
@@ -53930,6 +54794,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "已合併 %lld 頁。"
+          }
+        }
+      }
+    },
+    "Model pin cleared — this conversation follows the default profile.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型钉选已清除——本会话跟随默认档案。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型釘選已清除——本會話跟隨預設設定檔。"
           }
         }
       }
@@ -55844,6 +56724,134 @@
           "stringUnit": {
             "state": "translated",
             "value": "命名風格"
+          }
+        }
+      }
+    },
+    "Native host closed the connection.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原生宿主关闭了连接。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原生宿主關閉了連線。"
+          }
+        }
+      }
+    },
+    "Native host is not connected.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原生宿主未连接。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原生宿主未連線。"
+          }
+        }
+      }
+    },
+    "Native host is unavailable or not allowed for this extension.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原生宿主不可用或未获此扩展允许。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原生宿主不可用或未獲此擴充功能允許。"
+          }
+        }
+      }
+    },
+    "Native host sent an invalid frame.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原生宿主发送了无效帧。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原生宿主傳送了無效幀。"
+          }
+        }
+      }
+    },
+    "Native host timed out.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原生宿主超时。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原生宿主逾時。"
+          }
+        }
+      }
+    },
+    "Native message is not valid JSON.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原生消息不是有效 JSON。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原生訊息不是有效 JSON。"
+          }
+        }
+      }
+    },
+    "Native message is too large.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原生消息过大。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原生訊息過大。"
+          }
+        }
+      }
+    },
+    "Native port is already connected.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原生端口已连接。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原生連接埠已連線。"
           }
         }
       }
@@ -59443,6 +60451,22 @@
         }
       }
     },
+    "No changes to save": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有要保存的改动"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有要儲存的變更"
+          }
+        }
+      }
+    },
     "No media playback recorded yet.": {
       "localizations": {
         "en": {
@@ -60037,6 +61061,54 @@
         }
       }
     },
+    "No changes to save.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有要保存的改动。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有要儲存的變更。"
+          }
+        }
+      }
+    },
+    "No duplicate bookmarks — nothing to merge.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有重复书签——无需合并。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有重複書籤——無需合併。"
+          }
+        }
+      }
+    },
+    "No image files in folder": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件夹里没有图片文件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "資料夾裡沒有圖片檔案"
+          }
+        }
+      }
+    },
     "No plugins installed": {
       "localizations": {
         "en": {
@@ -60260,6 +61332,22 @@
         }
       }
     },
+    "No rectangle found — drag the corners manually": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到矩形——请手动拖角"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到矩形——請手動拖角"
+          }
+        }
+      }
+    },
     "No references found.": {
       "localizations": {
         "zh-Hans": {
@@ -60294,6 +61382,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "沒有其他裝置的書"
+          }
+        }
+      }
+    },
+    "No request has been built yet — send a message first.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有构造请求——请先发一条消息。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還沒有建構請求——請先傳一則訊息。"
           }
         }
       }
@@ -60915,6 +62019,38 @@
         }
       }
     },
+    "No templates in that file.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "那个文件里没有模板。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "那個檔案裡沒有範本。"
+          }
+        }
+      }
+    },
+    "No templates to export.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有可导出的模板。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有可匯出的範本。"
+          }
+        }
+      }
+    },
     "No templates yet.": {
       "extractionState": "manual",
       "localizations": {
@@ -61133,6 +62269,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "沒有名為 %@ 的檢視。"
+          }
+        }
+      }
+    },
+    "No views matched — the site may have changed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有匹配的视图——站点可能已改版"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有符合的檢視——網站可能已改版"
           }
         }
       }
@@ -63111,6 +64263,22 @@
         }
       }
     },
+    "Office Batch Convert": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "办公批量转换"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "辦公批次轉換"
+          }
+        }
+      }
+    },
     "Office batch": {
       "extractionState": "manual",
       "localizations": {
@@ -63784,6 +64952,38 @@
         }
       }
     },
+    "Only background commands can be paused.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只有后台命令可以暂停。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只有背景命令可以暫停。"
+          }
+        }
+      }
+    },
+    "Only background commands can be resumed.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只有后台命令可以恢复。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只有背景命令可以恢復。"
+          }
+        }
+      }
+    },
     "Only navigate / wait / key steps can be added by hand — clicks and typing come from recording": {
       "localizations": {
         "zh-Hans": {
@@ -63973,6 +65173,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "在 Desire 中打開 ${url}"
+          }
+        }
+      }
+    },
+    "Open AI bilingual translation automatically when this site loads": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本站加载时自动开启 AI 双语对照翻译"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本站載入時自動開啟 AI 雙語對照翻譯"
+          }
+        }
+      }
+    },
+    "Open Desire for details.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开 Desire 查看详情。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟 Desire 查看詳情。"
+          }
+        }
+      }
+    },
+    "Open a matching tab first": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先打开一个匹配的标签页"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先開啟一個符合的分頁"
           }
         }
       }
@@ -66196,6 +67444,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "產物："
+          }
+        }
+      }
+    },
+    "Outputs land in Converted/ next to the folder; existing files are never overwritten. Track progress in Jobs.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "产物落在文件夹旁的 Converted/；已有文件绝不覆盖。进度见作业面板。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "產物落在資料夾旁的 Converted/；已有檔案絕不覆寫。進度見作業面板。"
           }
         }
       }
@@ -68510,6 +69774,22 @@
         }
       }
     },
+    "Perspective correction failed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "透视校正失败"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "透視校正失敗"
+          }
+        }
+      }
+    },
     "Phone": {
       "localizations": {
         "en": {
@@ -68528,6 +69808,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "電話"
+          }
+        }
+      }
+    },
+    "Photo chunks arrived incomplete — please resend": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片分块不完整——请重发"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片分塊不完整——請重傳"
           }
         }
       }
@@ -68672,6 +69968,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "選擇要追加到 %@ 之後的 PDF（按選擇順序）"
+          }
+        }
+      }
+    },
+    "Pick a folder of documents, images, spreadsheets or presentations — each file converts separately into Converted/.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择一个装文档、图片、表格或幻灯片的文件夹——每个文件分别转换到 Converted/。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇一個裝文件、圖片、表格或簡報的資料夾——每個檔案分別轉換到 Converted/。"
           }
         }
       }
@@ -69152,6 +70464,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "明文"
+          }
+        }
+      }
+    },
+    "Plan mode is ON for the next plan only.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "计划模式只对下一个计划开启。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "計畫模式只對下一個計畫開啟。"
+          }
+        }
+      }
+    },
+    "Plan mode is ON — the Agent will propose a plan before changing anything.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "计划模式已开启——Agent 会先给出计划再改动任何东西。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "計畫模式已開啟——Agent 會先給出計畫再改動任何東西。"
+          }
+        }
+      }
+    },
+    "Plan rejected — nothing was executed.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "计划被拒绝——没有执行任何东西。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "計畫被拒絕——沒有執行任何東西。"
           }
         }
       }
@@ -72479,6 +73839,22 @@
         }
       }
     },
+    "Reads visible inputs, selects and checkboxes into a “formFields” view. Sensitive and read-only fields stay off; values are read live by pageExtract.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把可见的输入框、下拉与复选框读成「formFields」视图。敏感与只读字段不读；值由 pageExtract 实时读取。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把可見的輸入框、下拉與核取方塊讀成「formFields」檢視。敏感與唯讀欄位不讀；值由 pageExtract 即時讀取。"
+          }
+        }
+      }
+    },
     "Ready": {
       "localizations": {
         "en": {
@@ -74323,6 +75699,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "從分組移除"
+          }
+        }
+      }
+    },
+    "Remove from Launchpad": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从启动台移除"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從啟動台移除"
           }
         }
       }
@@ -82251,6 +83643,22 @@
         }
       }
     },
+    "Select for batch cancel": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选中以批量取消"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選中以批次取消"
+          }
+        }
+      }
+    },
     "Select for extraction": {
       "localizations": {
         "en": {
@@ -85330,6 +86738,38 @@
         }
       }
     },
+    "Showing the first rows/columns; editing is read-only for this file": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只显示前几行/列；此文件为只读编辑"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只顯示前幾行/列；此檔案為唯讀編輯"
+          }
+        }
+      }
+    },
+    "Showing the first rows/columns; the rest is preserved on save": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只显示前几行/列；其余内容保存时保留"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只顯示前幾行/列；其餘內容儲存時保留"
+          }
+        }
+      }
+    },
     "show, set, or clear the session instruction: /directive <text>（off = clear）": {
       "extractionState": "manual",
       "localizations": {
@@ -87715,6 +89155,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "開始錄製"
+          }
+        }
+      }
+    },
+    "Start conversion": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始转换"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開始轉換"
           }
         }
       }
@@ -92158,6 +93614,22 @@
         }
       }
     },
+    "The Mac has no session key": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac 上没有会话密钥"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac 上沒有會話金鑰"
+          }
+        }
+      }
+    },
     "The always-visible bar under the toolbar. Also in the View menu (⇧⌘B).": {
       "extractionState": "stale",
       "localizations": {
@@ -92380,6 +93852,22 @@
         }
       }
     },
+    "The download failed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载失败"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下載失敗"
+          }
+        }
+      }
+    },
     "The download produced no file": {
       "localizations": {
         "en": {
@@ -92398,6 +93886,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "下載未產生檔案"
+          }
+        }
+      }
+    },
+    "The file does not match its description — please resend it": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件与描述不符——请重发"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檔案與描述不符——請重傳"
+          }
+        }
+      }
+    },
+    "The file is empty": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件为空"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檔案為空"
+          }
+        }
+      }
+    },
+    "The file is no longer on the server (expired or already taken)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件已不在服务器上（过期或已被取走）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檔案已不在伺服器上（過期或已被取走）"
           }
         }
       }
@@ -136119,6 +137655,70 @@
         }
       }
     },
+    "This table is larger than the editable view; saving is blocked to avoid data loss.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表格超出可编辑范围；为避免数据丢失已阻止保存。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表格超出可編輯範圍；為避免資料遺失已阻止儲存。"
+          }
+        }
+      }
+    },
+    "Transform applied": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "变换已应用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "變換已套用"
+          }
+        }
+      }
+    },
+    "Transform cancelled": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "变换已取消"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "變換已取消"
+          }
+        }
+      }
+    },
+    "Transform: drag corners to scale, ⏎ apply, Esc cancel": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "变换：拖动四角缩放，⏎ 应用，Esc 取消"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "變換：拖動四角縮放，⏎ 套用，Esc 取消"
+          }
+        }
+      }
+    },
     "Use the microphone.": {
       "extractionState": "manual",
       "localizations": {
@@ -147388,6 +148988,54 @@
         }
       }
     },
+    "The plan expired without an answer — nothing was executed.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "计划超时未答——没有执行任何东西。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "計畫逾時未答——沒有執行任何東西。"
+          }
+        }
+      }
+    },
+    "The plan has no steps left — ask the Agent for a new plan.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "计划没有剩余步骤——请让 Agent 出新计划。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "計畫沒有剩餘步驟——請讓 Agent 出新計畫。"
+          }
+        }
+      }
+    },
+    "This document is too large for PSD export (limit 30,000 px per side / 100 MP).": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文档太大，无法导出 PSD（上限每边 30,000 像素 / 1 亿像素）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件太大，無法匯出 PSD（上限每邊 30,000 像素 / 1 億像素）。"
+          }
+        }
+      }
+    },
     "pageAction calls preview their rows with passwords and card numbers masked, page events that carry injection-shaped payloads drop from auto to draft and register as tainted, and up to three resident jobs can run at once.": {
       "localizations": {
         "en": {
@@ -147428,6 +149076,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "編輯器與辦公，第二輪"
+          }
+        }
+      }
+    },
+    "The four corners must form a convex quadrilateral": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "四角必须构成凸四边形"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "四角必須構成凸四邊形"
           }
         }
       }
@@ -148022,6 +149686,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "低風險"
+          }
+        }
+      }
+    },
+    "The file could not be decrypted — please resend it": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件无法解密——请重发"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檔案無法解密——請重傳"
           }
         }
       }
@@ -149602,6 +151282,22 @@
         }
       }
     },
+    "Save failed: this workbook could not be updated in place. Use Export as xlsx (values only).": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存失败：无法原地更新此工作簿。请用「导出为 xlsx（仅值）」。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存失敗：無法原地更新此活頁簿。請用「匯出為 xlsx（僅值）」。"
+          }
+        }
+      }
+    },
     "Sign in to your Desire account (Settings ▸ Sync) — the Remote Control switch unlocks after sign-in.": {
       "localizations": {
         "zh-Hans": {
@@ -149614,6 +151310,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "登入 Desire 帳戶（設定 ▸ 同步）——登入後遠端控制開關才會解鎖。"
+          }
+        }
+      }
+    },
+    "Slide %lld — Speaker Notes": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %lld 页——演讲者备注"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %lld 頁——演講者備註"
           }
         }
       }
@@ -149650,6 +151362,70 @@
         }
       }
     },
+    "Usage: /plan on | off | once": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用法：/plan on | off | once"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用法：/plan on | off | once"
+          }
+        }
+      }
+    },
+    "Verify this adapter against an open matching tab": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用已打开的匹配标签页验证此适配器"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用已開啟的符合分頁驗證此適配器"
+          }
+        }
+      }
+    },
+    "Working directory cleared — commands run in the Agent workspace again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作目录已清除——命令回到 Agent 工作区运行。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作目錄已清除——命令回到 Agent 工作區執行。"
+          }
+        }
+      }
+    },
+    "You're up to date": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已是最新版本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已是最新版本"
+          }
+        }
+      }
+    },
     "from previous step": {
       "localizations": {
         "zh-Hans": {
@@ -149678,6 +151454,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "輸入"
+          }
+        }
+      }
+    },
+    "show context-window usage breakdown (window source, pinned, summary, full-text)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看上下文窗口用量明细（窗口来源、钉选、摘要、全文）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看上下文視窗用量明細（視窗來源、釘選、摘要、全文）"
+          }
+        }
+      }
+    },
+    "show or set this conversation's working directory: /cwd <path>（off = clear）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看或设置本会话工作目录：/cwd <路径>（off = 清除）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看或設定本會話工作目錄：/cwd <路徑>（off = 清除）"
+          }
+        }
+      }
+    },
+    "system prompt layers: char counts + previews": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统提示词分层：字符数 + 预览"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系統提示詞分層：字元數 + 預覽"
           }
         }
       }
@@ -149752,6 +151576,28 @@
         }
       }
     },
+    "去向：图片编辑器 / VideoPro / 贴到屏幕 / 另存…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send to: Image Editor / VideoPro / Pin to Screen / Save As…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "去向：图片编辑器 / VideoPro / 贴到屏幕 / 另存…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "去向：圖片編輯器 / VideoPro / 貼到螢幕 / 另存…"
+          }
+        }
+      }
+    },
     "名单来自 PhishTank（Cisco Talos 维护的社区钓鱼名单，免费，允许商业使用）。在 phishtank.org 免费注册并确认邮箱后，「API Information」页会显示你的 app key——填进来才有名单。": {
       "localizations": {
         "en": {
@@ -149770,6 +151616,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "名單來自 PhishTank（Cisco Talos 維護的社群釣魚名單，免費，允許商業使用）。在 phishtank.org 免費註冊並確認信箱後，「API Information」頁會顯示你的 app key——填進來才有名單。"
+          }
+        }
+      }
+    },
+    "好": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "好"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "好"
           }
         }
       }
@@ -149814,6 +151682,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "匯入"
+          }
+        }
+      }
+    },
+    "导出 PPTX（逐块成页，可编辑演示稿）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export PPTX (one slide per block, editable deck)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出 PPTX（逐块成页，可编辑演示稿）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯出 PPTX（逐塊成頁，可編輯簡報）"
           }
         }
       }
@@ -150078,6 +151968,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "觸控"
+          }
+        }
+      }
+    },
+    "记忆体检：合并近重复、退役陈旧事实（原文先归档）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memory checkup: merge near-duplicates, retire stale facts (originals archived first)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "记忆体检：合并近重复、退役陈旧事实（原文先归档）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "記憶健檢：合併近重複、退役陳舊事實（原文先歸檔）"
           }
         }
       }
@@ -152332,6 +154244,1478 @@
           "stringUnit": {
             "state": "translated",
             "value": "工具可以逐個關"
+          }
+        }
+      }
+    },
+    "%lld field(s) could not be applied.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个字段无法应用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 個欄位無法套用。"
+          }
+        }
+      }
+    },
+    "%lld field(s) reverted by the page (framework-controlled input).": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个字段被页面还原（框架控制的输入）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 個欄位被頁面還原（框架控制的輸入）。"
+          }
+        }
+      }
+    },
+    "%lld sensitive field(s) are locked.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个敏感字段已锁定。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 個敏感欄位已鎖定。"
+          }
+        }
+      }
+    },
+    "%lld skipped.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跳过 %lld 个。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "略過 %lld 個。"
+          }
+        }
+      }
+    },
+    "A bookmark library without duplicates": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有重复的书签库"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有重複的書籤庫"
+          }
+        }
+      }
+    },
+    "A field was edited after the fill — undo is no longer safe.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "填充后有一字段被再次编辑——撤销已不安全。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "填充後有一欄位被再次編輯——撤銷已不安全。"
+          }
+        }
+      }
+    },
+    "A watched page can do the work": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "盯着的页面能自己干活"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "盯著的頁面能自己幹活"
+          }
+        }
+      }
+    },
+    "Add a chapter marker at the playhead (M)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在播放头处加章节标记（M）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在播放頭處加章節標記（M）"
+          }
+        }
+      }
+    },
+    "Applied %lld field(s).": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已应用 %lld 个字段。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已套用 %lld 個欄位。"
+          }
+        }
+      }
+    },
+    "Budgets that actually stop": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "真能拦住的预算"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "真能攔住的預算"
+          }
+        }
+      }
+    },
+    "Change title, body and speaker-note text in a .pptx from the presentation viewer or with editDocument. The first run's formatting is kept, group shapes stay read-only, tables and charts are untouched, and layout, theme and images keep their bytes.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在演示查看器里或通过 editDocument 改 .pptx 的标题、正文与演讲者备注。首次运行的格式会保留，组合形状仍只读，表格与图表不动，版式、主题与图片逐字节保留。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在簡報檢視器裡或透過 editDocument 改 .pptx 的標題、內文與演講者備註。首次執行的格式會保留，群組圖案仍唯讀，表格與圖表不動，版面、主題與圖片逐位元組保留。"
+          }
+        }
+      }
+    },
+    "Chroma Key": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "色度键"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "色度鍵"
+          }
+        }
+      }
+    },
+    "Cross dissolves take any length from 0.1 to 2 seconds and automatically fade the outgoing and incoming audio so it no longer doubles. ImagePro layers can clip to the layer below, following its shape, mask and transforms wherever it moves.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "交叉溶解可设 0.1–2 秒任意时长，并自动给淡出/淡入的音频做交叉淡化，不再出现音量叠加。ImagePro 图层可以裁剪到下方图层，跟随它的形状、蒙版与变换一起移动。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "交叉溶解可設 0.1–2 秒任意長度，並自動給淡出/淡入的音訊做交叉淡化，不再出現音量疊加。ImagePro 圖層可以裁剪到下方圖層，跟隨它的形狀、遮罩與變換一起移動。"
+          }
+        }
+      }
+    },
+    "Daily and monthly cost budgets now reconcile after every turn and warn once at 80% and 100%. Turn on “Stop at budget” and the next turn stops before spending more; “Continue one turn” allows a single turn, and unpriced models are never blocked.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每日与每月成本预算现在每回合结束后对账，在 80% 与 100% 各提醒一次。打开「到预算即停」后，下一回合会在继续花钱前停下；「再跑一回合」只放行一回合；未定价的模型永不被拦。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每日與每月成本預算現在每回合結束後對帳，在 80% 與 100% 各提醒一次。開啟「到預算即停」後，下一回合會在繼續花錢前停下；「再跑一回合」只放行一回合；未定價的模型永不被攔。"
+          }
+        }
+      }
+    },
+    "Delete silence gaps around the subtitle cues and ripple every track (one undo step)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除字幕提示点周围的静音段并让所有轨道联动（一步撤销）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刪除字幕提示點周圍的靜音段並讓所有軌道聯動（一步撤銷）"
+          }
+        }
+      }
+    },
+    "Draft fingerprint does not match.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "草稿指纹不匹配。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "草稿指紋不匹配。"
+          }
+        }
+      }
+    },
+    "Duck this clip while other audio plays; adjust amount/attack/release": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他音频播放时压低本片段；可调幅度/启动/释放"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他音訊播放時壓低本片段；可調幅度/啟動/釋放"
+          }
+        }
+      }
+    },
+    "Feeds that start work": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "能让活自己开始的订阅源"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "能讓活自己開始的訂閱源"
+          }
+        }
+      }
+    },
+    "Find structurally identical bookmarks across the library (or across folders), preview which copy is kept, merge tags and remove the rest with sync tombstones. The merge can be undone once from the panel.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跨书签库（或跨文件夹）找出结构相同的书签，预览保留哪一份，合并标签并用同步墓碑删除其余副本。合并可在面板里撤销一次。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跨書籤庫（或跨資料夾）找出結構相同的書籤，預覽保留哪一份，合併標籤並用同步墓碑刪除其餘副本。合併可在面板裡撤銷一次。"
+          }
+        }
+      }
+    },
+    "Form preview needs a browser tab.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表单预览需要一个浏览器标签页。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表單預覽需要一個瀏覽器分頁。"
+          }
+        }
+      }
+    },
+    "Forms that remember the previous step": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "记得上一步的表单"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "記得下一步的表單"
+          }
+        }
+      }
+    },
+    "Forms you approve before they fill": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "填之前先给你过目的表单"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "填之前先給你過目的表單"
+          }
+        }
+      }
+    },
+    "Formulas you can see and change": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "看得见、改得了的公式"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "看得見、改得了的公式"
+          }
+        }
+      }
+    },
+    "Give a page watch an action — a prompt, a job template or a workflow — and choose whether it only suggests or actually runs. The first check builds a baseline, the same content only fires once, and cooldowns, a daily cap, quiet hours and the cost budget all apply before anything runs.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给页面监视配一个动作——提示词、命令模板或工作流——并选择只建议还是真的执行。首次检查建立基线，内容不变只触发一次，冷却、每日上限、免打扰时段与成本预算都在执行前生效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "給頁面監視配一個動作——提示詞、命令範本或工作流程——並選擇只建議還是真的執行。首次檢查建立基線，內容不變只觸發一次，冷卻、每日上限、免打擾時段與成本預算都在執行前生效。"
+          }
+        }
+      }
+    },
+    "Green screens and crooked photos": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "绿幕与拍歪的照片"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "綠幕與拍歪的照片"
+          }
+        }
+      }
+    },
+    "ImagePro aligns selected layers automatically and stacks them into a new layer (mean/median/max/min) — originals stay untouched and it's one undo.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ImagePro 自动对齐选中图层并合成到新图层（均值/中位/最大/最小）——原图层不动，一步撤销。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ImagePro 自動對齊選取圖層並合成到新圖層（均值/中位/最大/最小）——原圖層不動，一步撤銷。"
+          }
+        }
+      }
+    },
+    "Key color": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "键颜色"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "鍵顏色"
+          }
+        }
+      }
+    },
+    "Large sheets no longer lose their tail": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大表格不再丢掉尾部"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大表格不再丟掉尾部"
+          }
+        }
+      }
+    },
+    "Locked — sensitive field": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已锁定——敏感字段"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已鎖定——敏感欄位"
+          }
+        }
+      }
+    },
+    "Markdown search and count": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Markdown 查找与字数"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Markdown 尋找與字數"
+          }
+        }
+      }
+    },
+    "No Ramp": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无速度渐变"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無速度漸變"
+          }
+        }
+      }
+    },
+    "No changes to apply.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有可应用的改动。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有可套用的變更。"
+          }
+        }
+      }
+    },
+    "No fillable fields found on this page.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本页没有可填字段。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本頁沒有可填欄位。"
+          }
+        }
+      }
+    },
+    "No form preview draft.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有表单预览草稿。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有表單預覽草稿。"
+          }
+        }
+      }
+    },
+    "No silence gap reaches the threshold. Adjust minSilence/minKeep through the smartcut command if you need a more aggressive cut.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有静音段达到阈值。需要更激进的裁剪时，用 smartcut 命令调 minSilence/minKeep。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有靜音段達到閾值。需要更積極的裁剪時，用 smartcut 命令調 minSilence/minKeep。"
+          }
+        }
+      }
+    },
+    "No speech was detected in the video's audio track.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频音轨里没有检测到人声。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "影片音軌裡沒有偵測到人聲。"
+          }
+        }
+      }
+    },
+    "No supported fields on this page (text, textarea, select, checkbox, radio).": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本页没有受支持的字段（text、textarea、select、checkbox、radio）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本頁沒有支援的欄位（text、textarea、select、checkbox、radio）。"
+          }
+        }
+      }
+    },
+    "Normalize the clip to −1 dBFS using its measured peak": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按测得峰值把片段归一化到 −1 dBFS"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按測得峰值把片段正規化到 −1 dBFS"
+          }
+        }
+      }
+    },
+    "Nothing to cut": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有可裁剪的内容"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有可裁剪的內容"
+          }
+        }
+      }
+    },
+    "On-device transcription is not available on this system.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本系统上无法使用端上转写。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本系統上無法使用端上轉寫。"
+          }
+        }
+      }
+    },
+    "PDF black-out, watermark, password": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF 涂黑、水印、打开密码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF 塗黑、浮水印、開啟密碼"
+          }
+        }
+      }
+    },
+    "PPTX slides can be duplicated, reordered, hidden and deleted on a copy of the deck, all by presentation order.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PPTX 幻灯片可以按放映顺序复制、重排、隐藏与删除（在副本上操作）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PPTX 投影片可以按放映順序複製、重排、隱藏與刪除（在副本上操作）。"
+          }
+        }
+      }
+    },
+    "Pause a long command, keep its place": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂停长命令，保住进度"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暫停長命令，保住進度"
+          }
+        }
+      }
+    },
+    "Plan mode makes the Agent propose an ordered plan and wait for your approval before anything changes — approve as-is, edit steps, or reject.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "计划模式让 Agent 先给出有序计划并等你批准，之后才动任何东西——可以原样批准、改步骤或拒绝。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "計畫模式讓 Agent 先給出有序計畫並等你批准，之後才動任何東西——可以原樣批准、改步驟或拒絕。"
+          }
+        }
+      }
+    },
+    "Plans before actions": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先计划，再动手"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先計畫，再動手"
+          }
+        }
+      }
+    },
+    "Preview ready — %lld field(s) to review.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预览就绪——%lld 个字段待过目。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預覽就緒——%lld 個欄位待過目。"
+          }
+        }
+      }
+    },
+    "Reader translation now offers a target language menu (Follow System, Simplified or Traditional Chinese, English, Japanese) instead of always using the system language. Changing it re-translates, and DPP forms extraction reads live field values while DOCX reading now keeps footnotes, endnotes and hyperlinks.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "阅读翻译新增目标语言菜单（跟随系统、简体中文、繁体中文、英文、日文），不再总是系统语言。切换即重译；DPP 表单抽取读取实时字段值，DOCX 读取保留脚注、尾注与超链接。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "閱讀翻譯新增目標語言選單（跟隨系統、簡體中文、繁體中文、英文、日文），不再總是系統語言。切換即重譯；DPP 表單抽取讀取即時欄位值，DOCX 讀取保留腳註、尾註與超連結。"
+          }
+        }
+      }
+    },
+    "Reader speaks your chosen language": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "阅读模式说你选的语言"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "閱讀模式說你選的語言"
+          }
+        }
+      }
+    },
+    "Remove %lld silence gap(s) and save %.1f s? Subtitle and audio clips on other tracks shift with the cut.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除 %lld 段静音并另存（约 %.1f 秒）？其他轨道上的字幕与音频片段会随裁剪一起移动。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刪除 %lld 段靜音並另存（約 %.1f 秒）？其他軌道上的字幕與音訊片段會隨裁剪一起移動。"
+          }
+        }
+      }
+    },
+    "Restored %lld field(s).": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已恢复 %lld 个字段。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已恢復 %lld 個欄位。"
+          }
+        }
+      }
+    },
+    "Smart Cut (subtitles)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智能裁剪（字幕）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智慧裁剪（字幕）"
+          }
+        }
+      }
+    },
+    "Smart Cut failed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智能裁剪失败"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智慧裁剪失敗"
+          }
+        }
+      }
+    },
+    "Smart Cut needs subtitle cues": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智能裁剪需要字幕提示点"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智慧裁剪需要字幕提示點"
+          }
+        }
+      }
+    },
+    "Speed Ramp": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "速度渐变"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "速度漸變"
+          }
+        }
+      }
+    },
+    "Speed ramp: linearly change the playback speed to the end of the clip": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "速度渐变：线性改变播放速度直到片段结尾"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "速度漸變：線性改變播放速度直到片段結尾"
+          }
+        }
+      }
+    },
+    "Stack layers into one": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "图层堆叠成一张"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "圖層堆疊成一張"
+          }
+        }
+      }
+    },
+    "Subtitles failed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕失败"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕失敗"
+          }
+        }
+      }
+    },
+    "Tabs that never land on blanks": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不再落到空白页的标签"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不再落到空白頁的分頁"
+          }
+        }
+      }
+    },
+    "The Markdown workbench can find and replace (case and whole-word) and reports words, characters and lines — CJK counted per character.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Markdown 工作台可以查找替换（区分大小写/全词）并统计词、字符与行数——CJK 按字计。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Markdown 工作台可以尋找取代（區分大小寫/全詞）並統計詞、字元與行數——CJK 按字計。"
+          }
+        }
+      }
+    },
+    "The spreadsheet viewer can show the formula behind a cell and write a new one when you start with =. Shared and array formulas stay read-only with a clear message, and PDF forms now accept checkboxes, radio groups and drop-down choices alongside text.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表格查看器能显示单元格背后的公式，以 = 开头即可写入新公式。共享/数组公式保持只读并给出明确提示；PDF 表单除文本外也接受复选框、单选组与下拉选项。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表格檢視器能顯示儲存格背後的公式，以 = 開頭即可寫入新公式。共用/陣列公式保持唯讀並給出明確提示；PDF 表單除文字外也接受核取方塊、單選組與下拉選項。"
+          }
+        }
+      }
+    },
+    "The clip was too short or the timeline changed. Nothing was modified.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "片段太短或时间线已变化，没有修改任何内容。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "片段太短或時間軸已變化，沒有修改任何內容。"
+          }
+        }
+      }
+    },
+    "The page has navigated since the preview — fill again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预览后页面已导航——请重新填充。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預覽後頁面已導覽——請重新填充。"
+          }
+        }
+      }
+    },
+    "The page rejected the fill.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "页面拒绝了这次填充。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "頁面拒絕了這次填充。"
+          }
+        }
+      }
+    },
+    "The tab that opened this preview is gone.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开此预览的标签页已关闭。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟此預覽的分頁已關閉。"
+          }
+        }
+      }
+    },
+    "Transcribe the clip first (the subtitle cues on the text track define what to keep), or call the smartcut command with ranges.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先转写片段（文本轨上的字幕提示点决定保留什么），或用 smartcut 命令直接传区间。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先轉寫片段（文字軌上的字幕提示點決定保留什麼），或用 smartcut 命令直接傳區間。"
+          }
+        }
+      }
+    },
+    "Transcribe the first video clip on-device and add subtitle clips": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "端上转写第一个视频片段并加入字幕片段"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "端上轉寫第一個影片片段並加入字幕片段"
+          }
+        }
+      }
+    },
+    "True redaction rasterizes the redacted page so the text is gone, plus tiled text watermarks and open-password copies.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "真涂黑会把被涂页面栅格化，文字彻底消失；另有平铺文字水印与打开密码副本。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "真塗黑會把被塗頁面點陣化，文字徹底消失；另有平鋪文字浮水印與開啟密碼副本。"
+          }
+        }
+      }
+    },
+    "Values you applied on one page of a multi-step form are offered on the next page, marked “from previous step”. Sensitive fields never carry over, tool suggestions win, and Undo also forgets what that fill remembered.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "多步表单里上一页填过的值会在下一页提供，并标注「来自上一步」。敏感字段永不携带，工具建议优先，撤销也会忘掉那次填充记住的内容。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "多步表單裡上一頁填過的值會在下一頁提供，並標註「來自上一步」。敏感欄位永不攜帶，工具建議優先，撤銷也會忘掉那次填充記住的內容。"
+          }
+        }
+      }
+    },
+    "VideoPro gains chroma keying with similarity, softness and spill suppression, previewed and exported through the same compositor. ImagePro gains a four-corner perspective tool with Vision auto-detect; the corrected document becomes the canvas in one undo step.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro 新增色度键（相似度、柔边、溢色抑制），预览与导出走同一合成器。ImagePro 新增四角透视工具与 Vision 自动检测；修正后的文档一步撤销成为画布。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro 新增色度鍵（相似度、柔邊、溢色抑制），預覽與匯出走同一合成器。ImagePro 新增四角透視工具與 Vision 自動偵測；修正後的文件一步撤銷成為畫布。"
+          }
+        }
+      }
+    },
+    "Slides are editable, not just readable": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "幻灯片不只是能看，还能改"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "投影片不只是能看，還能改"
+          }
+        }
+      }
+    },
+    "Slides restructured in place": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "幻灯片原地重排"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "投影片原地重排"
+          }
+        }
+      }
+    },
+    "See inside embedded frames": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "看得进嵌入框架"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "看得進嵌入框架"
+          }
+        }
+      }
+    },
+    "Shot cuts, found for you": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "镜头切换，自动找出来"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "鏡頭切換，自動找出來"
+          }
+        }
+      }
+    },
+    "The page did not confirm the undo.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "页面没有确认撤销。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "頁面沒有確認撤銷。"
+          }
+        }
+      }
+    },
+    "Too long": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "过长"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "過長"
+          }
+        }
+      }
+    },
+    "The page changed while applying — fill again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用时页面已变化——请重新填充。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "套用時頁面已變化——請重新填充。"
+          }
+        }
+      }
+    },
+    "Scheduled tasks can fire when an RSS or Atom feed publishes new articles, with only titles, links and short summaries injected untrusted.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "定时任务可以在 RSS/Atom 订阅源发布新文章时触发，只把标题、链接与简短摘要以不可信内容注入。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "定時任務可以在 RSS/Atom 訂閱源發布新文章時觸發，只把標題、連結與簡短摘要以不可信內容注入。"
+          }
+        }
+      }
+    },
+    "Reverted by the page": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "被页面还原"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "被頁面還原"
+          }
+        }
+      }
+    },
+    "Speech recognition permission was denied. Enable it in System Settings → Privacy & Security → Speech Recognition.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音识别权限被拒绝。请在系统设置 → 隐私与安全性 → 语音识别中开启。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "語音辨識權限被拒絕。請在系統設定 → 隱私與安全性 → 語音辨識中開啟。"
+          }
+        }
+      }
+    },
+    "Translating subtitles": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在翻译字幕"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在翻譯字幕"
+          }
+        }
+      }
+    },
+    "Saving an edited .xlsx now patches only the cells you changed, so rows beyond the viewer's load limit, formulas, styles and shared strings survive. editDocument can also target any worksheet by name or index.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存改过的 .xlsx 现在只补你改过的单元格，查看器加载上限之外的行、公式、样式与共享字符串都会保留。editDocument 也能按名称或序号定位任意工作表。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存改過的 .xlsx 現在只補你改過的儲存格，檢視器載入上限之外的行、公式、樣式與共用字串都會保留。editDocument 也能按名稱或序號定位任意工作表。"
+          }
+        }
+      }
+    },
+    "Running background commands can be paused and resumed from the Jobs panel or the bridge. The whole process group stops, the timeout clock stops with it, output continues in the same log, and Cancel still works while paused.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行中的后台命令可在作业面板或桥里暂停/恢复。整个进程组停下，超时计时一起停，输出继续写同一份日志，暂停时取消仍然有效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行中的背景命令可在作業面板或橋裡暫停/恢復。整個程序群組停下，逾時計時一起停，輸出繼續寫同一份日誌，暫停時取消仍然有效。"
+          }
+        }
+      }
+    },
+    "Segment export": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分段导出"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分段匯出"
+          }
+        }
+      }
+    },
+    "Smart Cut": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智能裁剪"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智慧裁剪"
+          }
+        }
+      }
+    },
+    "The page has navigated since the fill — nothing to undo.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "填充后页面已导航——没有可撤销的内容。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "填充後頁面已導覽——沒有可撤銷的內容。"
+          }
+        }
+      }
+    },
+    "Subtitles ready": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕已就绪"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕已就緒"
+          }
+        }
+      }
+    },
+    "Suspending and returning to a tab always restores the page you were on — including the exact URL when you left a query-variant session.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "挂起标签再回来，总是恢复你离开的那一页——包括查询变体会话留下的确切 URL。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暫停分頁再回來，總是恢復你離開的那一頁——包括查詢變體會話留下的確切 URL。"
+          }
+        }
+      }
+    },
+    "The page changed since the fill — nothing to undo.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "填充后页面已变化——没有可撤销的内容。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "填充後頁面已變化——沒有可撤銷的內容。"
+          }
+        }
+      }
+    },
+    "Transitions with sound and shapes that clip": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "带声音的转场与会裁剪的形状"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "帶聲音的轉場與會裁剪的形狀"
+          }
+        }
+      }
+    },
+    "VideoPro scene detection finds hard cuts by frame difference so you can split a long clip at every scene change.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro 场景检测按帧差找硬切，让你在每次场景变化处切开长片。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VideoPro 場景偵測按幀差找硬切，讓你在每次場景變化處切開長片。"
+          }
+        }
+      }
+    },
+    "listFrames shows every iframe on the page and the frame option lets page tools read and act inside cross-origin editors, payment consoles and reports.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "listFrames 列出页面上的每个 iframe，frame 参数让页面工具能跨源读写编辑器、支付控制台与报表内部。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "listFrames 列出頁面上的每個 iframe，frame 參數讓頁面工具能跨源讀寫編輯器、支付控制台與報表內部。"
+          }
+        }
+      }
+    },
+    "previewFormFill reads the page's fields and opens a review window with current and proposed values. Uncheck or edit any row, then Apply; passwords, payment fields and one-time codes stay locked. One undo restores the whole fill, and a field you edited yourself is never overwritten.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "previewFormFill 读取页面字段并打开一个对照窗口（当前值/建议值）。取消勾选或修改任意行后点应用；密码、支付字段与一次性验证码保持锁定。一次撤销恢复整次填充，你自己改过的字段永不被覆盖。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "previewFormFill 讀取頁面欄位並開啟一個對照視窗（目前值/建議值）。取消勾選或修改任意列後點套用；密碼、支付欄位與一次性驗證碼保持鎖定。一次撤銷恢復整次填充，你自己改過的欄位永不被覆蓋。"
           }
         }
       }

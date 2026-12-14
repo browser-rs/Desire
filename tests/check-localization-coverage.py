@@ -15,7 +15,9 @@ r"""本地化覆盖闸（v0.8.95 件 5；v0.9.19 F5 补盲）。
 """
 
 import json
+import os
 import pathlib
+import sys
 import re
 import sys
 
@@ -24,7 +26,13 @@ APP = ROOT / "apps/macos/Desire"
 CATALOG = APP / "Localizable.xcstrings"
 CJK = re.compile(r"[\u3400-\u9fff]")
 PLACEHOLDER = re.compile(r"%(?:\d+\$)?[@dfs]|%lld|%ld|%lu|%\.\d+f")
-LITERAL_CONTEXT = re.compile(r'(?:Text|Button|Label)\(\s*"((?:[^"\\]|\\.)*)"')
+LITERAL_CONTEXT = re.compile(
+    r'(?:Text|Button|Label|LabeledContent|Toggle|Picker|Section|Menu)\('
+    r'\s*"((?:[^"\\]|\\.)*)"')
+MODIFIER_CONTEXT = re.compile(
+    r'\.(?:help|accessibilityLabel|accessibilityHint|navigationTitle)\('
+    r'\s*"((?:[^"\\]|\\.)*)"')
+LOCALIZED_STRING = re.compile(r'String\(localized:\s*"((?:[^"\\]|\\.)*)"')
 SWIFT_ESCAPE = re.compile(r"\\(.)")
 
 
@@ -35,7 +43,7 @@ def escape(key: str) -> str:
 def unescape_swift(text: str) -> str:
     def replace(match):
         ch = match.group(1)
-        return {"n": "\n", "t": "\t", '"': '"', "\\": "\\"}.get(ch, ch)
+        return {"n": "\n", "t": "\t", '"': '"', "'": "'", "\\": "\\"}.get(ch, ch)
     return SWIFT_ESCAPE.sub(replace, text)
 
 
@@ -94,12 +102,33 @@ def main() -> int:
             return True
         return " " in key and len(key) >= 4
 
-    missing_literals = sorted({
-        unescape_swift(match.group(1))
-        for match in LITERAL_CONTEXT.finditer(blob)
-        if "\\(" not in match.group(1)
-        and looks_like_copy(unescape_swift(match.group(1)))
-    })
+    allowlist_path = ROOT / "tests/localization-allowlist.txt"
+    allowlist = set()
+    if allowlist_path.exists():
+        for line in allowlist_path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#"):
+                allowlist.add(line)
+
+    missing_literals = set()
+    for pattern in (LITERAL_CONTEXT, MODIFIER_CONTEXT, LOCALIZED_STRING):
+        for match in pattern.finditer(blob):
+            raw = match.group(1)
+            if "\\(" in raw:
+                continue
+            key = unescape_swift(raw)
+            if key in allowlist or key in strings:
+                continue
+            if looks_like_copy(key):
+                missing_literals.add(key)
+    missing_literals = sorted(missing_literals)
+
+    # 自检（v0.9.22 ⑧-2）：同一条正则/分类必须能认出"新界面字面量没进目录"。
+    if "--self-test" in sys.argv:
+        probe = "Localization self-test probe"
+        hits = [m.group(1) for m in LITERAL_CONTEXT.finditer(f'Text("{probe}")')]
+        assert hits == [probe] and looks_like_copy(probe), "self-test: literal probe not detected"
+        print("本地化闸门自检：探针键能被识别")
 
     dead_stale = [key for key, entry in strings.items()
                   if entry.get("extractionState") == "stale" and not referenced(key)]
@@ -109,7 +138,8 @@ def main() -> int:
               f"{len(dead_stale)} 条死 stale 键")
         for key, lang in missing[:20]:
             print(f"  缺 {lang}: {key[:100]!r}")
-        for key in missing_literals[:20]:
+        limit = None if os.environ.get("LOC_VERBOSE") else 20
+        for key in missing_literals[:limit]:
             print(f"  未入目录: {key[:100]!r}")
         for key in dead_stale[:20]:
             print(f"  死键: {key[:100]!r}")

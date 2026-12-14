@@ -1174,9 +1174,11 @@ email-extract`；agent-eval `--only E89`；harness `bash tests/run.sh`（7209 �
 ⑧-3 PPTX 窄窗收起正常。回归：image-crop 14/14、video-audio-fx 23/23、harness 7209/0。
 
 **欠账（未验项）**：
-- v0.9.23 新 UI 目检：任务卡 DAG 依赖 chip 与「等待依赖完成」、条件格式 sheet 实拍正常；
-  仍未做变体对比 sheet、任务编辑器四档/依赖菜单、划词设置页（desire://settings 在标签页
-  里是 unsupported URL，需菜单开设置窗）、联动片段角标/图片序列入口的成图。
+- v0.9.23 新 UI 目检：任务卡 DAG 依赖 chip/「等待依赖完成」、条件格式 sheet、变体对比
+  sheet（两栏 diff/正在显示/使用/交换/关闭）、联动片段角标（视频与音频右上链环）、
+  「导入图片序列…」入口均实拍正常；仍未成图：任务编辑器四档/依赖菜单（任务页只能离屏
+  快照，编辑 sheet 要侧栏窗口）、划词设置页（desire://settings 在标签页里是 unsupported
+  URL，需菜单开设置窗）。
 - agent-eval E90（②-2 可选）/E91（④-2 可选）未写（功能由桥 E2E + harness 覆盖）。
 - v0.9.23 网站发版日清单（What's New 0.9.23 上线、下载链接）待发版时执行。
 - 发版闸门回执（release-gates 0.9.23）未跑——只在用户说「发」之后跑。

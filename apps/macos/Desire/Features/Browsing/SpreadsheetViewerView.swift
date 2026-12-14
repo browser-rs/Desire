@@ -53,6 +53,8 @@ struct SpreadsheetViewerView: View {
     @State private var sheetConditional: [Int: [XlsxConditionalCore.Rule]] = [:]
     /// 条件格式编辑 sheet（v0.9.23 ⑦-1 写回）。
     @State private var showConditionalSheet = false
+    /// 结构编辑 sheet（v0.9.24 ⑦-1）。
+    @State private var showStructureSheet = false
     @State private var sheetConditionalValues: [Int: [Double]] = [:]
     /// 用公式文本替代缓存值显示。
     @State private var showFormulas = false
@@ -115,6 +117,14 @@ struct SpreadsheetViewerView: View {
                 onApply: { adding, removing in
                     applyConditionalFormatting(adding: adding, removing: removing)
                 })
+        }
+        .sheet(isPresented: $showStructureSheet) {
+            SpreadsheetStructureSheet(
+                sheetName: sheets.first { $0.index == activeSheetIndex }?.name
+                    ?? "Sheet\(activeSheetIndex)",
+                structure: activeStructure ?? SpreadsheetStructureCore.Structure(),
+                selection: selectedStructureRange,
+                onApply: { edit in applyStructureEdit(edit) })
         }
         .onAppear(perform: load)
         .onChange(of: fileURL) { _, _ in
@@ -652,6 +662,15 @@ struct SpreadsheetViewerView: View {
                 }
                 .buttonStyle(.plain)
                 .help(String(localized: "Add or remove conditional formatting rules and write them into the .xlsx"))
+                Button {
+                    showStructureSheet = true
+                } label: {
+                    Label(String(localized: "Structure…"),
+                          systemImage: "tablecells")
+                        .font(.system(size: 10.5, weight: .medium))
+                }
+                .buttonStyle(.plain)
+                .help(String(localized: "Merge cells, set column widths/row heights, freeze panes, or add a hyperlink"))
             }
             if let sortColumn {
                 Button {
@@ -1060,6 +1079,32 @@ struct SpreadsheetViewerView: View {
         session.sendMessage(prompt, recordHistory: true)
         NotificationCenter.default.post(name: .desireShowAgentPanel, object: nil)
         flash(String(localized: "Selection sent to the Agent"))
+    }
+
+    /// 结构编辑用选区（v0.9.24 ⑦-1）：1-based 归一化范围；无选区 = nil。
+    private var selectedStructureRange: SpreadsheetStructureOps.CellRange? {
+        guard let anchor = selectionAnchor else { return nil }
+        return SpreadsheetStructureOps.range(
+            anchorRow: anchor.row, anchorCol: anchor.col,
+            endRow: selectionEnd?.row, endCol: selectionEnd?.col)
+    }
+
+    /// 结构写回（v0.9.24 ⑦-1）：原地写（writer 自动 .bak + unzip -t + 重读校验），
+    /// 成功后重载显示；有未保存的单元格编辑时先要求保存，避免重载丢编辑。
+    private func applyStructureEdit(_ edit: SpreadsheetStructureCore.Edit) -> String? {
+        guard isXLSX else { return String(localized: "Structure editing needs an .xlsx file.") }
+        if hasUnsavedChanges || dirtySheets.contains(activeSheetIndex) {
+            return String(localized: "Save or discard your cell edits first.")
+        }
+        do {
+            _ = try SpreadsheetXLSXWriter.updateStructure(
+                file: fileURL, sheetIndex: activeSheetIndex, edits: [edit])
+            load()
+            flash(String(localized: "Sheet structure saved"))
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
     }
 
     /// 选中区域的 A1 范围（v0.9.23 ⑦-1 条件格式 sheet 预填用；无选区 = nil）。

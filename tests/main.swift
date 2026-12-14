@@ -28029,6 +28029,59 @@ func testAgentRoleCore() {
 }
 testAgentRoleCore()
 
+
+func testSpreadsheetStructureOps() {
+    let r = SpreadsheetStructureOps.range(anchorRow: 2, anchorCol: 3, endRow: 0, endCol: 1)
+    check("结构操作：选区归一化为 1-based",
+          r == SpreadsheetStructureOps.CellRange(firstRow: 1, firstCol: 2, lastRow: 3, lastCol: 4)
+          && r?.ref == "B1:D3")
+    check("结构操作：单格选区", SpreadsheetStructureOps.range(anchorRow: 0, anchorCol: 0)?.isSingleCell == true)
+    check("结构操作：A1 解析与规范化",
+          SpreadsheetStructureOps.parseCellRef("b12")?.row == 12
+          && SpreadsheetStructureOps.parseCellRef("$B$12")?.col == 2
+          && SpreadsheetStructureOps.canonicalRef("$aa$3") == "AA3")
+    check("结构操作：非法引用为 nil",
+          SpreadsheetStructureOps.parseCellRef("12") == nil
+          && SpreadsheetStructureOps.parseCellRef("A0") == nil
+          && SpreadsheetStructureOps.parseCellRef("A1:B2") == nil
+          && SpreadsheetStructureOps.parseCellRef("XFE1") == nil)
+    let range = SpreadsheetStructureOps.CellRange(firstRow: 1, firstCol: 2, lastRow: 3, lastCol: 4)
+    check("结构操作：合并需多格",
+          SpreadsheetStructureOps.mergeEdit(range) == .setMerge(firstRow: 1, firstCol: 2, lastRow: 3, lastCol: 4)
+          && SpreadsheetStructureOps.mergeEdit(SpreadsheetStructureOps.CellRange(firstRow: 1, firstCol: 1, lastRow: 1, lastCol: 1)) == nil)
+    var st = SpreadsheetStructureCore.Structure()
+    st.merges = [.init(firstRow: 1, firstCol: 2, lastRow: 3, lastCol: 4)]
+    check("结构操作：取消合并命中选区起始格",
+          SpreadsheetStructureOps.unmergeEdit(selection: range, structure: st) == .unmerge(row: 1, col: 2)
+          && SpreadsheetStructureOps.unmergeEdit(
+            selection: .init(firstRow: 9, firstCol: 9, lastRow: 9, lastCol: 9), structure: st) == nil)
+    check("结构操作：列宽校验与清除",
+          SpreadsheetStructureOps.columnWidthEdit(col0: 2, text: " 12.5 ") == (.setColumnWidth(index: 3, width: 12.5), nil)
+          && SpreadsheetStructureOps.columnWidthEdit(col0: 0, text: "300").edit == nil
+          && SpreadsheetStructureOps.columnWidthEdit(col0: 0, text: "abc").error != nil
+          && SpreadsheetStructureOps.clearColumnWidthEdit(col0: 2) == .setColumnWidth(index: 3, width: nil))
+    check("结构操作：行高校验与清除",
+          SpreadsheetStructureOps.rowHeightEdit(row0: 4, text: "22") == (.setRowHeight(row: 5, height: 22), nil)
+          && SpreadsheetStructureOps.rowHeightEdit(row0: 0, text: "-1").edit == nil
+          && SpreadsheetStructureOps.clearRowHeightEdit(row0: 4) == .setRowHeight(row: 5, height: nil))
+    check("结构操作：冻结校验",
+          SpreadsheetStructureOps.freezeEdit(rowsText: "1", colsText: "2") == (.setFreeze(rows: 1, columns: 2), nil)
+          && SpreadsheetStructureOps.freezeEdit(rowsText: "x", colsText: "0").edit == nil)
+    check("结构操作：超链接目标校验",
+          SpreadsheetStructureOps.isSafeHyperlinkTarget("https://example.com/x")
+          && SpreadsheetStructureOps.isSafeHyperlinkTarget("mailto:a@b.com")
+          && !SpreadsheetStructureOps.isSafeHyperlinkTarget("javascript:alert(1)")
+          && !SpreadsheetStructureOps.isSafeHyperlinkTarget("#sheet")
+          && SpreadsheetStructureOps.hyperlinkEdit(selection: range, target: "https://a.example").edit
+            == .addHyperlink(ref: "B1", target: "https://a.example", tooltip: nil)
+          && SpreadsheetStructureOps.hyperlinkEdit(selection: range, target: "ftp://x").edit == nil
+          && SpreadsheetStructureOps.removeHyperlinkEdit(selection: range) == .removeHyperlink(ref: "B1"))
+    check("结构操作：摘要预览",
+          SpreadsheetStructureOps.preview(.setMerge(firstRow: 1, firstCol: 1, lastRow: 2, lastCol: 3)) == "Merge A1:C2"
+          && SpreadsheetStructureOps.preview(.setFreeze(rows: 1, columns: 0)) == "Freeze 1 row(s), 0 column(s)")
+}
+testSpreadsheetStructureOps()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

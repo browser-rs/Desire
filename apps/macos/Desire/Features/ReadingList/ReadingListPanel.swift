@@ -52,6 +52,36 @@ struct ReadingListPanel: View {
                 Text("Reading List")
                     .font(.headline)
                 Spacer()
+                Menu {
+                    Toggle(String(localized: "Auto-cache new items"),
+                           isOn: Binding(get: { store.autoCacheOnAdd },
+                                         set: { store.autoCacheOnAdd = $0 }))
+                } label: {
+                    Image(systemName: "arrow.down.circle")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help(String(localized: "Offline cache options"))
+                if !store.items.isEmpty {
+                    if store.cacheAllRunning {
+                        HStack(spacing: 4) {
+                            ProgressView().controlSize(.mini)
+                            Text(verbatim: "\((store.cacheAllProgress?.done ?? 0) + (store.cacheAllProgress?.failed ?? 0))/\(store.cacheAllProgress?.total ?? 0)")
+                                .font(.system(size: 10, design: .monospaced))
+                            Button(String(localized: "Cancel")) { store.cancelCacheAll() }
+                                .buttonStyle(.plain)
+                                .font(.caption)
+                        }
+                        .help(String(localized: "Caching offline copies…"))
+                    } else {
+                        Button(String(localized: "Cache All Offline")) { store.cacheAll() }
+                            .buttonStyle(.plain)
+                            .font(.caption)
+                            .help(String(localized: "Save an offline copy of every uncached item (two at a time)"))
+                    }
+                }
                 if !store.items.isEmpty {
                     // 一键全部摘要（v0.7.19）：后台跑，逐条落 summary。
                     Button {
@@ -151,10 +181,15 @@ struct ReadingListPanel: View {
                                     .help(String(localized: "Resume reading"))
                             }
 
-                            if cachingIDs.contains(item.id) {
+                            if cachingIDs.contains(item.id) || store.cachingIDs.contains(item.id) {
                                 ProgressView()
                                     .controlSize(.mini)
                                     .frame(width: 12)
+                            } else if store.cacheFailedIDs.contains(item.id) {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(.orange)
+                                    .help(String(localized: "Cache failed"))
                             } else if store.cacheURL(for: item.id) != nil {
                                 Image(systemName: "arrow.down.circle.fill")
                                     .font(.system(size: 11))

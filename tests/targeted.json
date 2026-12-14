@@ -2335,6 +2335,18 @@
           ]
         }
       ]
+    },
+    "reading-list-cache": {
+      "what": "阅读列表批量离线缓存（v0.9.23 ①-1）：cache-all 并发 2、进度、已缓存跳过、删除中跳过不留孤儿文件、自动缓存开关",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/reading-list-cache-e2e.py"
+          ],
+          "timeout": 300
+        }
+      ]
     }
   }
 }

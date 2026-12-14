@@ -21,6 +21,7 @@ class ReadingListStore: ObservableObject {
     private let deletionsKey = "desire.readingList.deletions"
 
     init() {
+        autoCacheOnAdd = AppPrefs.defaults.bool(forKey: Self.autoCacheKey)
         load()
     }
 
@@ -31,6 +32,7 @@ class ReadingListStore: ObservableObject {
         item.updatedAt = Date()
         items.insert(item, at: 0)
         save()
+        if autoCacheOnAdd { enqueueAutoCache(id: item.id, url: item.url) }
     }
 
     func remove(at offsets: IndexSet) {
@@ -162,6 +164,127 @@ class ReadingListStore: ObservableObject {
               let path = item.cachedFile,
               FileManager.default.fileExists(atPath: path) else { return nil }
         return URL(fileURLWithPath: path)
+    }
+
+    // MARK: - 批量离线缓存（v0.9.23 ①-1）
+
+    static let autoCacheKey = "readingList.autoCacheOnAdd"
+
+    /// 新增条目自动缓存（AppPrefs，默认关）。
+    @Published var autoCacheOnAdd: Bool = false {
+        didSet {
+            AppPrefs.defaults.set(autoCacheOnAdd, forKey: Self.autoCacheKey)
+        }
+    }
+    @Published var cacheAllProgress: ReadingListCacheCore.Progress?
+    @Published private(set) var cacheAllRunning = false
+    /// 批量/自动缓存中的条目（乐观 UI）。
+    @Published var cachingIDs: Set<UUID> = []
+    /// 重试一次仍失败的条目（行内标出）。
+    @Published var cacheFailedIDs: Set<UUID> = []
+    private var cacheAllTask: Task<Void, Never>?
+
+    private enum BatchResult { case cached, failed, skipped }
+
+    /// 批量离线缓存：待缓存队列（跳过已缓存/已删除/非 http(s) URL）并发上限 2，
+    /// 失败重试一次。返回入队条数（0 = 没有要缓存的）。
+    @discardableResult
+    func cacheAll() -> Int {
+        guard !cacheAllRunning else { return cacheAllProgress?.pending ?? 0 }
+        let candidates = ReadingListCacheCore.pending(
+            items: items.map { ($0.id, $0.url, cacheURL(for: $0.id) != nil) })
+        guard !candidates.isEmpty else {
+            cacheAllProgress = ReadingListCacheCore.progress(total: 0)
+            return 0
+        }
+        cacheAllRunning = true
+        cacheFailedIDs = []
+        cachingIDs = Set(candidates.map(\.id))
+        cacheAllProgress = ReadingListCacheCore.progress(total: candidates.count)
+        cacheAllTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await withTaskGroup(of: (UUID, BatchResult).self) { group in
+                var iterator = candidates.makeIterator()
+                func addNext() {
+                    guard let next = iterator.next() else { return }
+                    group.addTask { @MainActor [weak self] in
+                        guard let self else { return (next.id, .skipped) }
+                        let result = await self.captureForBatch(id: next.id, url: next.url)
+                        return (next.id, result)
+                    }
+                }
+                for _ in 0..<ReadingListCacheCore.maxConcurrent { addNext() }
+                for await (id, result) in group {
+                    if Task.isCancelled { break }
+                    self.cachingIDs.remove(id)
+                    switch result {
+                    case .cached, .skipped:
+                        self.cacheAllProgress = self.cacheAllProgress.map {
+                            ReadingListCacheCore.advanced($0, succeeded: true)
+                        }
+                    case .failed:
+                        self.cacheFailedIDs.insert(id)
+                        self.cacheAllProgress = self.cacheAllProgress.map {
+                            ReadingListCacheCore.advanced($0, succeeded: false)
+                        }
+                    }
+                    addNext()
+                }
+            }
+            if !Task.isCancelled {
+                self.cacheAllRunning = false
+                self.cachingIDs.removeAll()
+                self.cacheAllTask = nil
+            }
+        }
+        return candidates.count
+    }
+
+    /// 取消批量缓存（在跑的抓取随 Task 取消；进度收敛到已完成的计数）。
+    func cancelCacheAll() {
+        cacheAllTask?.cancel()
+        cacheAllTask = nil
+        cacheAllRunning = false
+        cachingIDs.removeAll()
+        if let progress = cacheAllProgress, !progress.isFinished {
+            cacheAllProgress = ReadingListCacheCore.progress(
+                total: progress.total, done: progress.done,
+                failed: progress.total - progress.done)
+        }
+    }
+
+    /// 单条抓取（含一次重试）；条目在等待期间被删 → skipped。
+    private func captureForBatch(id: UUID, url: String) async -> BatchResult {
+        for attempt in 0...ReadingListCacheCore.maxRetries {
+            guard items.contains(where: { $0.id == id }) else { return .skipped }
+            if let outcome = await ReadingListCache.capture(url: url, itemID: id) {
+                guard items.contains(where: { $0.id == id }) else {
+                    // 抓取期间条目被删：别把孤儿文件留在缓存目录。
+                    try? FileManager.default.removeItem(at: outcome.fileURL)
+                    return .skipped
+                }
+                setCache(id, fileURL: outcome.fileURL)
+                return .cached
+            }
+            if Task.isCancelled { return .skipped }
+            if attempt < ReadingListCacheCore.maxRetries {
+                let delay = ReadingListCacheCore.retryDelaySeconds(afterAttempt: attempt + 1)
+                try? await Task.sleep(for: .milliseconds(Int(delay * 1000)))
+            }
+        }
+        return .failed
+    }
+
+    /// 新增条目自动缓存（autoCacheOnAdd 开着时）：走同一套重试/跳过逻辑。
+    private func enqueueAutoCache(id: UUID, url: String) {
+        guard ReadingListCacheCore.isCacheableURL(url) else { return }
+        cachingIDs.insert(id)
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let result = await self.captureForBatch(id: id, url: url)
+            self.cachingIDs.remove(id)
+            if case .failed = result { self.cacheFailedIDs.insert(id) }
+        }
     }
 
     private func deleteCacheFile(_ id: UUID) {

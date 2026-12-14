@@ -26,13 +26,17 @@ enum ReadingListCache {
 
         let webview: WKWebView
         let fromOpenTab: Bool
+        var offscreen: WKWebView?
         if let openTabView = openTabWebview(matching: url) {
             webview = openTabView
             fromOpenTab = true
         } else {
-            let offscreen = WKWebView(frame: .zero)
-            offscreenCacheWebview = offscreen
-            webview = offscreen
+            let created = WKWebView(frame: .zero)
+            offscreen = created
+            // 批量缓存可并发 2 个（v0.9.23 ①-1）：离屏 webview 放进集合保活，
+            // 不用单例槽——否则两个抓取互相覆盖、先完成的把后一个释放掉。
+            offscreenCacheWebviews[ObjectIdentifier(created)] = created
+            webview = created
             fromOpenTab = false
             webview.load(URLRequest(url: target))
             var finished = false
@@ -41,7 +45,7 @@ enum ReadingListCache {
                 try? await Task.sleep(for: .milliseconds(100))
             }
             guard finished else {
-                offscreenCacheWebview = nil
+                offscreenCacheWebviews.removeValue(forKey: ObjectIdentifier(created))
                 return nil
             }
             try? await Task.sleep(for: .milliseconds(500))   // 让晚到的 JS 渲染
@@ -55,7 +59,9 @@ enum ReadingListCache {
                 }
             }
         }
-        offscreenCacheWebview = nil
+        if let offscreen {
+            offscreenCacheWebviews.removeValue(forKey: ObjectIdentifier(offscreen))
+        }
         guard !data.isEmpty else { return nil }
 
         let directory = ReadingListStore.cacheDirectory
@@ -83,8 +89,9 @@ enum ReadingListCache {
         return Outcome(fileURL: file, bytes: html.utf8.count, fromOpenTab: true)
     }
 
-    /// 离屏缓存 webview（一次抓取一个；完成即释放，别常驻）。
-    private static var offscreenCacheWebview: WKWebView?
+    /// 离屏缓存 webview（按对象标识保活；完成即移除，别常驻）。
+    /// 批量缓存可同时有 2 个在跑（v0.9.23 ①-1）。
+    private static var offscreenCacheWebviews: [ObjectIdentifier: WKWebView] = [:]
 
     /// 找 URL 匹配的已打开标签的 webview（URLReader 也复用：读链接时优先
     /// 借已开标签，零等待且含登录态）。

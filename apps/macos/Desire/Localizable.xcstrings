@@ -13786,6 +13786,28 @@
         }
       }
     },
+    "Auto-cache new items": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-cache new items"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增条目自动缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增項目自動快取"
+          }
+        }
+      }
+    },
     "Auto-click the reject/accept button on known consent banners (OneTrust, CookieBot and common banner patterns). Applied to new page loads.": {
       "localizations": {
         "en": {
@@ -17922,6 +17944,50 @@
         }
       }
     },
+    "Cache All Offline": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cache All Offline"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部离线缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部離線快取"
+          }
+        }
+      }
+    },
+    "Cache failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cache failed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缓存失败"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快取失敗"
+          }
+        }
+      }
+    },
     "Cache for Offline": {
       "localizations": {
         "en": {
@@ -17984,6 +18050,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "已快取離線副本"
+          }
+        }
+      }
+    },
+    "Caching offline copies…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caching offline copies…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在缓存离线副本…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在快取離線副本…"
           }
         }
       }
@@ -65703,6 +65791,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "數值盯梢"
+          }
+        }
+      }
+    },
+    "Offline cache options": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline cache options"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "离线缓存选项"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "離線快取選項"
           }
         }
       }
@@ -151392,6 +151502,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "先看成本，記憶各歸其位"
+          }
+        }
+      }
+    },
+    "Save an offline copy of every uncached item (two at a time)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save an offline copy of every uncached item (two at a time)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "为每条未缓存条目保存离线副本（并发 2 条）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "為每條未快取項目儲存離線副本（並行 2 條）"
           }
         }
       }

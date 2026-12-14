@@ -598,6 +598,9 @@ final class AutomationServer {
         ep("POST", "/reading-list/add", "Add item", params: ["title:string", "url:string"], example: #"-d '{"url":"https://a.b"}'"#)
         ep("POST", "/reading-list/remove", "Remove by URL", params: ["url:string"], example: #"-d '{"url":"https://a.b"}'"#)
         ep("POST", "/reading-list/cache", "Cache an item for offline reading (.webarchive; reuses the item's open tab when available)", params: ["url:string"], example: #"-d '{"url":"https://a.b"}'"#)
+        ep("POST", "/reading-list/cache-all", "Batch-cache uncached reading-list items offline (v0.9.23 ①-1: concurrency 2, one retry, skips cached/removed/invalid URLs); returns queued count", example: "-d '{}'")
+        ep("GET", "/reading-list/cache-status", "Batch offline-cache progress {running, autoCacheOnAdd, progress:{total,done,failed,pending}, caching:[id], failed:[id]}", example: "…/reading-list/cache-status")
+        ep("POST", "/settings/reading-list-auto-cache", "Auto-cache new reading-list items on add (persisted in prefs; default off)", params: ["enabled:bool"], example: #"-d '{"enabled":true}'"#)
         ep("POST", "/reading-list/progress", "Set reading progress (0..1) for an item (stamps LWW for sync)", params: ["url:string", "ratio:double"], example: #"-d '{"url":"https://a.b","ratio":0.42}'"#)
         ep("POST", "/reading-list/tags", "Replace an item's tags (comma-separated string or array; stamps LWW for sync)", params: ["url:string", "tags:string|[string]"], example: #"-d '{"url":"https://a.b","tags":"work, reading"}'"#)
         ep("POST", "/json/format", "Format/minify/sort/validate JSON text with the built-in JSON engine (same code path as the viewer and formatJSON tool)", params: ["text:string", "indent?:2|4", "sortKeys?:bool", "minify?:bool", "jsonl?:bool"], example: #"-d '{"text":"{\"a\":1}","sortKeys":true}'"#)
@@ -4287,6 +4290,12 @@ case ("GET", "/state"):
                 ])
             case ("POST", "/reading-list/cache"):
                 return try await Self.json(Self.readingListCacheAsync(url: Self.string(body, "url") ?? ""))
+            case ("POST", "/reading-list/cache-all"):
+                return try Self.json(Self.readingListCacheAll())
+            case ("GET", "/reading-list/cache-status"):
+                return try Self.json(Self.readingListCacheStatus())
+            case ("POST", "/settings/reading-list-auto-cache"):
+                return try Self.json(Self.setReadingListAutoCache(body["enabled"] as? Bool ?? false))
             case ("POST", "/reading-list/add"):
                 return try Self.json(Self.addReadingItem(
                     title: Self.string(body, "title") ?? "",

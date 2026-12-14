@@ -168,6 +168,33 @@ extension AutomationServer {
                 "fromOpenTab": outcome.fromOpenTab, "title": item.title]
     }
 
+    /// 批量离线缓存（v0.9.23 ①-1）：入队并后台跑（并发 2 / 重试一次）。
+    static func readingListCacheAll() -> [String: Any] {
+        guard let app = AppState.live else { return ["error": "app state not ready"] }
+        let queued = app.readingListStore.cacheAll()
+        return ["ok": true, "queued": queued,
+                "running": app.readingListStore.cacheAllRunning]
+    }
+
+    static func readingListCacheStatus() -> [String: Any] {
+        guard let app = AppState.live else { return ["error": "app state not ready"] }
+        let store = app.readingListStore
+        let progress = store.cacheAllProgress
+        return ["ok": true,
+                "running": store.cacheAllRunning,
+                "autoCacheOnAdd": store.autoCacheOnAdd,
+                "progress": progress?.dictionary
+                    ?? ["total": 0, "done": 0, "failed": 0, "pending": 0],
+                "caching": store.cachingIDs.map(\.uuidString).sorted(),
+                "failed": store.cacheFailedIDs.map(\.uuidString).sorted()]
+    }
+
+    static func setReadingListAutoCache(_ enabled: Bool) -> [String: Any] {
+        guard let app = AppState.live else { return ["error": "app state not ready"] }
+        app.readingListStore.autoCacheOnAdd = enabled
+        return ["ok": true, "autoCacheOnAdd": enabled]
+    }
+
     static func addReadingItem(title: String, url: String) throws -> [String: Any] {
         guard let app = AppState.live, !url.isEmpty else { return ["error": "missing url"] }
         app.readingListStore.add(title: title.isEmpty ? url : title, url: url)

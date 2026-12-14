@@ -27894,6 +27894,56 @@ func testSelectionActionCore() {
 }
 testSelectionActionCore()
 
+func testReadingListCacheCore() {
+    let a = UUID(), b = UUID(), c = UUID(), d = UUID()
+    let items: [(id: UUID, url: String, isCached: Bool)] = [
+        (a, "https://example.com/a", false),
+        (b, "https://example.com/b", true),
+        (c, "ftp://example.com/c", false),
+        (d, "https://example.com/d", false),
+    ]
+    let pending = ReadingListCacheCore.pending(items: items)
+    check("离线缓存：队列跳过已缓存与非 http(s)",
+          pending.map(\.id) == [a, d], "\(pending.map(\.id))")
+    check("离线缓存：队列跳过已删除条目",
+          ReadingListCacheCore.pending(items: items, removed: [d]).map(\.id) == [a])
+    check("离线缓存：重复 id 去重",
+          ReadingListCacheCore.pending(items: [(a, "https://x/a", false),
+                                               (a, "https://x/a2", false)]).count == 1)
+    check("离线缓存：非 http(s) URL 判定",
+          ReadingListCacheCore.isCacheableURL("https://a.b/x")
+            && ReadingListCacheCore.isCacheableURL("http://127.0.0.1:8080/")
+            && !ReadingListCacheCore.isCacheableURL("file:///tmp/x")
+            && !ReadingListCacheCore.isCacheableURL("javascript:alert(1)")
+            && !ReadingListCacheCore.isCacheableURL("not a url"))
+    check("离线缓存：失败重试一次",
+          ReadingListCacheCore.shouldRetry(attempts: 1)
+            && !ReadingListCacheCore.shouldRetry(attempts: 2)
+            && !ReadingListCacheCore.shouldRetry(attempts: 0)
+            && ReadingListCacheCore.maxRetries == 1)
+    check("离线缓存：并发上限 2",
+          ReadingListCacheCore.maxConcurrent == 2
+            && ReadingListCacheCore.nextSlot(active: 0, remaining: 5) == 2
+            && ReadingListCacheCore.nextSlot(active: 1, remaining: 5) == 1
+            && ReadingListCacheCore.nextSlot(active: 2, remaining: 5) == 0
+            && ReadingListCacheCore.nextSlot(active: 0, remaining: 1) == 1)
+    var progress = ReadingListCacheCore.progress(total: 3)
+    progress = ReadingListCacheCore.advanced(progress, succeeded: true)
+    progress = ReadingListCacheCore.advanced(progress, succeeded: false)
+    check("离线缓存：进度推进",
+          progress.done == 1 && progress.failed == 1 && progress.pending == 1
+            && !progress.isFinished && abs(progress.fraction - 2.0 / 3.0) < 0.001)
+    progress = ReadingListCacheCore.advanced(progress, succeeded: true)
+    check("离线缓存：全部结束",
+          progress.isFinished && progress.fraction == 1
+            && progress.dictionary["pending"] as? Int == 0)
+    check("离线缓存：进度钳制不越界",
+          ReadingListCacheCore.progress(total: 2, done: 9, failed: 9).done == 2
+            && ReadingListCacheCore.progress(total: 2, done: 1, failed: 9).failed == 1
+            && ReadingListCacheCore.progress(total: 0).isFinished)
+}
+testReadingListCacheCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

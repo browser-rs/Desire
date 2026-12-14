@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import os
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Sidebar-style list of saved conversations. Supports search and groups
 /// entries by recency (Today / Yesterday / This Week / Older).
@@ -41,6 +42,8 @@ struct AgentHistoryListView: View {
     /// 档案过滤（v0.9.7 件 ②-1）：默认只看当前浏览器档案的会话；可切到全部。
     @State private var showAllProfiles = false
     @State private var showTrash = false
+    /// 会话 JSON 导入失败原因（v0.9.23 ②-2）；非 nil 弹 alert。
+    @State private var importError: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -79,6 +82,13 @@ struct AgentHistoryListView: View {
         }
         .sheet(isPresented: $showTrash) {
             ConversationTrashSheet(conversationStore: conversationStore)
+        }
+        .alert(String(localized: "Import failed"),
+               isPresented: Binding(get: { importError != nil },
+                                    set: { if !$0 { importError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(importError ?? "")
         }
     }
 
@@ -134,6 +144,16 @@ struct AgentHistoryListView: View {
             .menuStyle(.borderlessButton)
             .fixedSize()
             .help(String(localized: "Filter conversations by browser profile"))
+            Menu {
+                Button(String(localized: "Import Conversation…")) { importConversation() }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help(String(localized: "Import a conversation JSON export"))
             Button { showTrash = true } label: {
                 Image(systemName: "trash")
                     .font(.system(size: 12))
@@ -380,6 +400,59 @@ struct AgentHistoryListView: View {
         }
     }
 
+    // MARK: - 会话 JSON 导出 / 导入（v0.9.23 ②-2）
+
+    /// 单条会话导出（含压缩归档）；非阻塞面板，落盘失败才弹错。
+    private func exportJSON(_ conv: Conversation) {
+        let archived = conversationStore.archivedMessages(for: conv.id)
+        let liveIDs = Set(conv.messages.map(\.id))
+        let all = archived.filter { !liveIDs.contains($0.id) } + conv.messages
+        do {
+            let data = try AgentConversationCodec.export(
+                title: conv.title,
+                model: conv.messages.last(where: { $0.role == .assistant })?.model,
+                profileID: conv.profileID,
+                messages: all,
+                answerVariants: conv.answerVariants)
+            let panel = NSSavePanel()
+            panel.title = String(localized: "Export Conversation as JSON")
+            panel.nameFieldStringValue = "\(conv.title).json"
+            panel.allowedContentTypes = [.json]
+            panel.begin { response in
+                guard response == .OK, let url = panel.url else { return }
+                do {
+                    try data.write(to: url)
+                } catch {
+                    importError = error.localizedDescription
+                }
+            }
+        } catch {
+            importError = error.localizedDescription
+        }
+    }
+
+    /// 导入为**新会话**（不覆盖当前），完成后跳到它。
+    private func importConversation() {
+        guard !sessionStore.isProcessing else {
+            importError = String(localized: "Finish or stop the running turn before importing a conversation.")
+            return
+        }
+        let panel = NSOpenPanel()
+        panel.title = String(localized: "Import Conversation")
+        panel.allowedContentTypes = [.json]
+        panel.allowsMultipleSelection = false
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            do {
+                let data = try Data(contentsOf: url)
+                let id = try sessionStore.importConversationJSON(data)
+                onSelect(id)
+            } catch {
+                importError = error.localizedDescription
+            }
+        }
+    }
+
     /// 原生 `List`：多选（⌘/⇧ 点击）、行内左右滑动操作、右键菜单、Delete 键删除
     /// 全部由系统提供——此前是 ScrollView + 自绘卡片，这些一个都没有。
     /// 显式多选模式下解绑系统选区（点击由行内手势接管=勾选/取消，
@@ -432,6 +505,7 @@ struct AgentHistoryListView: View {
                                     conversationStore.setPinned(conv.pinnedAt == nil,
                                                                 conversationID: conv.id)
                                 }
+                                Button(String(localized: "Export JSON…")) { exportJSON(conv) }
                                 // 批量入口的第二条路：右键直接以该行为起点进入多选。
                                 Button("Select") {
                                     isSelectionMode = true

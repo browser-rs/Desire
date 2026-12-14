@@ -27111,6 +27111,140 @@ func testAnswerVariantCore() {
 }
 testAnswerVariantCore()
 
+func testAgentConversationCodec() {
+    func expectError(_ label: String, _ expected: AgentConversationCodec.CodecError,
+                     _ body: () throws -> Void) {
+        do {
+            try body()
+            check(label, false)
+        } catch let error as AgentConversationCodec.CodecError {
+            check(label, error == expected)
+        } catch {
+            check(label, false)
+        }
+    }
+
+    let userA = AgentMessage(role: .user, content: "question one")
+    var assistantA = AgentMessage(
+        role: .assistant, content: "answer one",
+        toolCalls: [AgentToolCall(id: "call-1", type: "function",
+                                  function: AgentToolFunction(name: "readFile",
+                                                              arguments: #"{"path":"a.txt"}"#))],
+        promptTokens: 12, completionTokens: 7, model: "fake-1")
+    assistantA.reasoning = "thinking"
+    let toolA = AgentMessage(role: .tool, content: "file body",
+                             toolCallId: "call-1", toolName: "readFile")
+    var userB = AgentMessage(role: .user, content: "question two")
+    userB.quoted = QuotedMessage(messageID: assistantA.id, role: "assistant",
+                                 excerpt: "answer one")
+    var assistantB = AgentMessage(role: .assistant, content: "answer two", model: "fake-2")
+    assistantB.feedback = "up"
+    let variantA = AnswerVariant(content: "answer two")
+    let variantB = AnswerVariant(content: "answer two v2")
+    let messages = [userA, assistantA, toolA, userB, assistantB]
+
+    do {
+        let data = try AgentConversationCodec.export(
+            title: "Export Test", model: "fake-2", profileID: UUID(),
+            messages: messages,
+            answerVariants: [userB.id.uuidString: [variantA, variantB]])
+        let envelope = try AgentConversationCodec.decode(data)
+        check("会话 JSON：导出解码保留标题与条数",
+              envelope.title == "Export Test" && envelope.messages.count == 5)
+        check("会话 JSON：工具调用/用量/推理保留",
+              envelope.messages[1].toolCalls?.first?.id == "call-1"
+                && envelope.messages[1].promptTokens == 12
+                && envelope.messages[1].reasoning == "thinking"
+                && envelope.messages[2].toolCallId == "call-1")
+        check("会话 JSON：引用与评价保留",
+              envelope.messages[3].quoted?.excerpt == "answer one"
+                && envelope.messages[4].feedback == "up")
+        check("会话 JSON：候选保留",
+              envelope.answerVariants?[userB.id.uuidString]?.count == 2)
+
+        let remapped = try AgentConversationCodec.remap(envelope)
+        check("会话 JSON：消息 id 全部重映射",
+              Set(remapped.messages.map(\.id)).isDisjoint(with: Set(messages.map(\.id))))
+        check("会话 JSON：工具调用与结果仍配对",
+              remapped.messages[1].toolCalls?.first?.id == remapped.messages[2].toolCallId)
+        check("会话 JSON：引用目标跟着新 id",
+              remapped.messages[3].quoted?.messageID == remapped.messages[1].id)
+        let newUserB = remapped.messages[3].id.uuidString
+        check("会话 JSON：候选 key 跟着用户消息映射",
+              remapped.answerVariants[newUserB]?.count == 2)
+        check("会话 JSON：候选自身 id 也换新",
+              remapped.answerVariants[newUserB]?.contains { $0.id == variantA.id || $0.id == variantB.id } == false)
+        check("会话 JSON：正文字段不丢", remapped.messages[4].content == "answer two")
+        // 旧导出可能把小写 UUID 当候选 key（Python 等工具的 uuid4 输出）——
+        // 必须按 UUID 规范形归一后仍挂到新用户消息上。
+        var lowercased = envelope
+        lowercased.answerVariants = [userB.id.uuidString.lowercased(): [variantA, variantB]]
+        let mappedLower = try AgentConversationCodec.remap(lowercased)
+        // 第二次 remap 会生成另一套新 id：key 只能拿这一次的用户消息 id 比。
+        let lowerUserB = mappedLower.messages[3].id.uuidString
+        check("会话 JSON：小写 UUID 候选 key 也能挂上",
+              mappedLower.answerVariants[lowerUserB]?.count == 2,
+              Array(mappedLower.answerVariants.keys).joined(separator: ","))
+    } catch {
+        check("会话 JSON：导出/解码往返", false)
+    }
+
+    // 版本 / 坏文件 / 上限
+    expectError("会话 JSON：未来格式被拒", .unsupportedFormat) {
+        _ = try AgentConversationCodec.decode(Data(#"{"format":"desire-conversation/9","messages":[]}"#.utf8))
+    }
+    expectError("会话 JSON：坏文件被拒", .corrupt) {
+        _ = try AgentConversationCodec.decode(Data("not json".utf8))
+    }
+    expectError("会话 JSON：超过 20 MB 被拒", .tooLarge) {
+        _ = try AgentConversationCodec.decode(
+            Data(repeating: 0x20, count: AgentConversationCodec.maxBytes + 1))
+    }
+    expectError("会话 JSON：空会话被拒", .empty) {
+        let empty = AgentConversationCodec.Envelope(
+            format: AgentConversationCodec.format, exportedAt: Date(), title: "empty",
+            model: nil, profileID: nil, messages: [], answerVariants: nil)
+        _ = try AgentConversationCodec.decode(try JSONEncoder().encode(empty))
+    }
+    do {
+        let many = AgentConversationCodec.Envelope(
+            format: AgentConversationCodec.format, exportedAt: Date(), title: "many",
+            model: nil, profileID: nil,
+            messages: Array(repeating: AgentMessage(role: .user, content: "x"),
+                            count: AgentConversationCodec.maxMessages + 1),
+            answerVariants: nil)
+        let data = try JSONEncoder().encode(many)
+        expectError("会话 JSON：超过 5000 条被拒", .tooManyMessages) {
+            _ = try AgentConversationCodec.decode(data)
+        }
+    } catch {
+        check("会话 JSON：超过 5000 条被拒", false)
+    }
+
+    // 旧文件缺字段 / 未知字段
+    do {
+        let messageRows = try JSONSerialization.jsonObject(
+            with: JSONEncoder().encode([AgentMessage(role: .user, content: "hi")])) as? [[String: Any]]
+        let legacy: [String: Any] = [
+            "format": AgentConversationCodec.format, "title": "legacy", "exportedAt": 0,
+            "messages": messageRows ?? [],
+        ]
+        let envelope = try AgentConversationCodec.decode(
+            try JSONSerialization.data(withJSONObject: legacy))
+        check("会话 JSON：旧导出缺候选/模型照解",
+              envelope.answerVariants == nil && envelope.model == nil
+                && envelope.messages.count == 1)
+        var future = legacy
+        future["futureField"] = ["nested": [1, 2, 3]]
+        let futureEnvelope = try AgentConversationCodec.decode(
+            try JSONSerialization.data(withJSONObject: future))
+        check("会话 JSON：未知字段忽略", futureEnvelope.messages.count == 1)
+    } catch {
+        check("会话 JSON：旧导出缺字段照解", false)
+    }
+}
+testAgentConversationCodec()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

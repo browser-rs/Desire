@@ -2253,6 +2253,17 @@
           "timeout": 300
         }
       ]
+    },
+    "agent-json": {
+      "what": "会话 JSON 导出/导入（v0.9.23 ②-2）：id 全重映射、工具调用/引用/候选保留、同一文件导两次不串、坏格式拒收且不产生会话",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/agent-json-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

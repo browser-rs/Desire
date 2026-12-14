@@ -35520,6 +35520,50 @@
         }
       }
     },
+    "Export Conversation as JSON": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export Conversation as JSON"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将会话导出为 JSON"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將會話匯出為 JSON"
+          }
+        }
+      }
+    },
+    "Export JSON…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export JSON…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出 JSON…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯出 JSON…"
+          }
+        }
+      }
+    },
     "entry(ies)": {
       "localizations": {
         "en": {
@@ -40422,6 +40466,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "復盤沉澱的結論會出現在這裡，並注入下次起草。"
+          }
+        }
+      }
+    },
+    "Finish or stop the running turn before importing a conversation.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish or stop the running turn before importing a conversation."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先完成或停止正在运行的回合，再导入会话。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請先完成或停止正在執行的回合，再匯入會話。"
           }
         }
       }
@@ -46884,6 +46950,50 @@
         }
       }
     },
+    "Import Conversation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import Conversation"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入会话"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯入會話"
+          }
+        }
+      }
+    },
+    "Import Conversation…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import Conversation…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入会话…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯入會話…"
+          }
+        }
+      }
+    },
     "Import failed": {
       "extractionState": "manual",
       "localizations": {
@@ -47174,6 +47284,28 @@
         }
       }
     },
+    "Import a conversation JSON export": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import a conversation JSON export"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入会话 JSON 导出文件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯入會話 JSON 匯出檔案"
+          }
+        }
+      }
+    },
     "Import — keep both": {
       "localizations": {
         "zh-Hans": {
@@ -47399,6 +47531,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "已匯入 %lld 個任務%@"
+          }
+        }
+      }
+    },
+    "Imported conversation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imported conversation"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入的会话"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯入的會話"
           }
         }
       }
@@ -135234,6 +135388,28 @@
         }
       }
     },
+    "The conversation file is damaged or unreadable.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The conversation file is damaged or unreadable."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会话文件损坏或无法读取。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "會話檔案損壞或無法讀取。"
+          }
+        }
+      }
+    },
     "Word export failed": {
       "extractionState": "manual",
       "localizations": {
@@ -135482,6 +135658,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "切換不呼叫模型——下一輪看到的正是所選版本。"
+          }
+        }
+      }
+    },
+    "The conversation file is larger than the 20 MB limit.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The conversation file is larger than the 20 MB limit."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会话文件超过 20 MB 上限。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "會話檔案超過 20 MB 上限。"
+          }
+        }
+      }
+    },
+    "The conversation has more than 5,000 messages.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The conversation has more than 5,000 messages."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会话消息超过 5000 条。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "會話訊息超過 5000 條。"
           }
         }
       }
@@ -152174,6 +152394,28 @@
         }
       }
     },
+    "The conversation file has no messages.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The conversation file has no messages."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会话文件里没有消息。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "會話檔案裡沒有訊息。"
+          }
+        }
+      }
+    },
     "The presentation viewer's PDF and HTML exports now carry the pictures you see, in the viewer's layout, and skip hidden slides.": {
       "localizations": {
         "zh-Hans": {
@@ -152234,6 +152476,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "復原本次填入"
+          }
+        }
+      }
+    },
+    "Unsupported conversation file format.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unsupported conversation file format."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不支持的会话文件格式。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不支援的會話檔案格式。"
           }
         }
       }

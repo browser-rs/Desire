@@ -892,6 +892,8 @@ final class AutomationServer {
         ep("GET", "/agent/variants", "Answer variants of one turn (per user message; count/active/variants with id/index/model/usage; regenerate produces up to 4)", params: ["userMessage?:uuid (default: last user message)", "window?:uuid"], example: "…/agent/variants")
         ep("POST", "/agent/variants/select", "Pick one answer variant for a turn (variantID or 1-based index; not while a turn is running)", params: ["userMessage?:uuid", "variantID?:uuid", "index?:int"], example: #"-d '{"index":2}'"#)
         ep("POST", "/agent/regenerate", "Regenerate the last answer (the old answer is kept as a variant, up to 4 per turn)", example: "-d '{}'")
+        ep("GET", "/agent/conversations/json", "Conversation export as JSON (desire-conversation/1: messages incl. tool calls/quote/variants/usage; id omitted = live session)", params: ["id?:uuid"], example: "…/agent/conversations/json")
+        ep("POST", "/agent/conversations/import", "Import a conversation JSON export as a new conversation (ids remapped; switches the live session; 20 MB / 5,000 messages)", params: ["json:string"], example: #"-d '{"json":"{…export…}"}'"#)
         ep("GET", "/agent/plan", "Plan mode state (on/once/blocked) and the pending plan card content", example: "…/agent/plan")
         ep("POST", "/agent/plan/mode", "Turn plan mode on/off/once (same as /plan on|off|once)", params: ["mode:string"], example: #"-d '{"mode":"on"}'"#)
         ep("POST", "/agent/plan/resolve", "Resolve the pending plan: approve | edit | reject (edit takes steps[])", params: ["decision:string", "steps?:array"], example: #"-d '{"decision":"approve"}'"#)
@@ -6139,6 +6141,10 @@ case ("GET", "/state"):
                 return try Self.json(Self.agentSelectVariant(body))
             case ("POST", "/agent/regenerate"):
                 return try Self.json(Self.agentRegenerate(window: Self.string(body, "window")))
+            case ("GET", "/agent/conversations/json"):
+                return try Self.json(Self.agentConversationJSON(id: Self.string(query, "id")))
+            case ("POST", "/agent/conversations/import"):
+                return try Self.json(Self.importAgentConversationJSON(body))
             case ("GET", "/agent/taint"):
                 guard let session = Self.resolveSession(Self.string(query, "window")) else {
                     return try Self.json(["ok": false, "error": "no live agent session"])

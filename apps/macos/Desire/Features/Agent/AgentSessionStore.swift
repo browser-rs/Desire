@@ -2513,6 +2513,43 @@ class AgentSessionStore: ObservableObject {
         conversationStore.save(conv)
     }
 
+    // MARK: - 会话 JSON 导出 / 导入（v0.9.23 ②-2）
+
+    /// 当前会话导出（含压缩归档的回合；导出的是会话里已有的正文，不额外读钥匙串）。
+    func exportConversationJSON() throws -> Data {
+        let archived = archivedMessages() ?? []
+        let liveIDs = Set(messages.map(\.id))
+        let all = archived.filter { !liveIDs.contains($0.id) } + messages
+        return try AgentConversationCodec.export(
+            title: conversationTitle ?? String(localized: "Untitled"),
+            model: messages.last(where: { $0.role == .assistant })?.model,
+            profileID: conversationProfileID,
+            messages: all,
+            answerVariants: answerVariants)
+    }
+
+    /// 导入为新会话（id 全部重映射，不覆盖当前会话）；默认切过去。
+    @discardableResult
+    func importConversationJSON(_ data: Data, switchTo: Bool = true) throws -> UUID {
+        let envelope = try AgentConversationCodec.decode(data)
+        let remapped = try AgentConversationCodec.remap(envelope)
+        let trimmedTitle = envelope.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let now = Date()
+        var conversation = Conversation(
+            id: UUID(),
+            title: trimmedTitle.isEmpty ? String(localized: "Imported conversation") : trimmedTitle,
+            createdAt: now,
+            updatedAt: now,
+            messages: remapped.messages)
+        // 归属当前浏览器档案（导入方的档案，不沿用文件里别人的）。
+        conversation.profileID = conversationProfileID
+        conversation.answerVariants = remapped.answerVariants.isEmpty
+            ? nil : remapped.answerVariants
+        conversationStore.save(conversation)
+        if switchTo { loadConversation(conversation.id) }
+        return conversation.id
+    }
+
     private func fetchPageText() async -> String {
         guard let wv = activeWebView else { return "" }
         return await withCheckedContinuation { continuation in

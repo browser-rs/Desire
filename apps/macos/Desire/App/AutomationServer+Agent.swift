@@ -279,6 +279,71 @@ extension AutomationServer {
                 "count": userID.map { session.variantList(forUserMessage: $0).count } ?? 0]
     }
 
+    /// 会话 JSON 导出（v0.9.23 ②-2）：`id` 缺省 = 实时会话；正文以字符串给，
+    /// 客户端原样存盘再 POST 回来就是同一个文件。
+    @MainActor
+    static func agentConversationJSON(id: String?) -> [String: Any] {
+        let store = AppState.live?.conversationStore ?? ConversationStore()
+        let title: String
+        let model: String?
+        let profileID: UUID?
+        let messages: [AgentMessage]
+        let variants: [String: [AnswerVariant]]?
+        if let id, let uuid = UUID(uuidString: id) {
+            guard let conv = store.conversation(for: uuid) else {
+                return ["error": "no such conversation"]
+            }
+            let archived = store.archivedMessages(for: uuid)
+            let liveIDs = Set(conv.messages.map(\.id))
+            title = conv.title
+            messages = archived.filter { !liveIDs.contains($0.id) } + conv.messages
+            model = conv.messages.last(where: { $0.role == .assistant })?.model
+            profileID = conv.profileID
+            variants = conv.answerVariants
+        } else if let live = resolveSession(nil) {
+            let archived = live.archivedMessages() ?? []
+            let liveIDs = Set(live.messages.map(\.id))
+            title = live.conversationTitle ?? String(localized: "Untitled")
+            messages = archived.filter { !liveIDs.contains($0.id) } + live.messages
+            model = live.messages.last(where: { $0.role == .assistant })?.model
+            profileID = live.profileID
+            variants = live.answerVariants
+        } else {
+            return ["error": "no live agent session"]
+        }
+        do {
+            let data = try AgentConversationCodec.export(
+                title: title, model: model, profileID: profileID,
+                messages: messages, answerVariants: variants)
+            return ["ok": true, "title": title, "bytes": data.count,
+                    "conversation": id ?? "",
+                    "json": String(data: data, encoding: .utf8) ?? ""]
+        } catch {
+            return ["error": error.localizedDescription]
+        }
+    }
+
+    /// 会话 JSON 导入（v0.9.23 ②-2）：新会话，id 全部重映射，并切过去。
+    @MainActor
+    static func importAgentConversationJSON(_ body: [String: Any]) -> [String: Any] {
+        guard let session = resolveSession(nil) else {
+            return ["error": "no live agent session"]
+        }
+        guard !session.isProcessing else {
+            return ["error": "a turn is running; stop it before importing"]
+        }
+        guard let raw = Self.string(body, "json"), let data = raw.data(using: .utf8) else {
+            return ["error": "missing json (export it with GET /agent/conversations/json)"]
+        }
+        do {
+            let id = try session.importConversationJSON(data)
+            return ["ok": true, "id": id.uuidString, "conversation": id.uuidString,
+                    "title": session.conversationTitle ?? ""]
+        } catch {
+            return ["error": error.localizedDescription]
+        }
+    }
+
     /// Resolves the target session: explicit `window` UUID wins, else the
     /// newest registered session (scheduler delivery target).
     static func resolveSession(_ window: String?) -> AgentSessionStore? {

@@ -442,6 +442,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/AgentMessageSearch.swift
   apps/macos/Desire/Features/Agent/AgentRoleCore.swift
   apps/macos/Desire/Features/Agent/WebhookTriggerCore.swift
+  apps/macos/Desire/Features/Agent/BackgroundLimitsCore.swift
   apps/macos/Desire/Features/History/HistoryGrouping.swift
   apps/macos/Desire/Features/Agent/SkillDistill.swift
   apps/macos/Desire/Features/Agent/Memory/MemoryConflict.swift

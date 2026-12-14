@@ -28334,6 +28334,29 @@ func testAnimatedFrameImportCore() {
 }
 testAnimatedFrameImportCore()
 
+
+func testBackgroundLimitsCore() {
+    let d = BackgroundLimitsCore.defaults
+    check("后台时限：默认值", d.inactivitySeconds == 300 && d.hardMaxSeconds == 7200
+          && d.approvalSeconds == 120)
+    check("后台时限：越界钳制",
+          BackgroundLimitsCore.clamped(.init(inactivitySeconds: 1, hardMaxSeconds: 999_999, approvalSeconds: 1))
+            == .init(inactivitySeconds: 60, hardMaxSeconds: 28_800, approvalSeconds: 30))
+    check("后台时限：总墙钟不得小于无进展（读取钳制）",
+          BackgroundLimitsCore.clamped(.init(inactivitySeconds: 600, hardMaxSeconds: 300, approvalSeconds: 120))
+            .hardMaxSeconds == 600)
+    check("后台时限：合法校验",
+          (try? BackgroundLimitsCore.validate(.init(inactivitySeconds: 600, hardMaxSeconds: 14_400,
+                                                    approvalSeconds: 300)).get())?.inactivitySeconds == 600)
+    check("后台时限：非法值被拒",
+          { if case .failure = BackgroundLimitsCore.validate(.init(inactivitySeconds: 30, hardMaxSeconds: 7200, approvalSeconds: 120)) { return true }; return false }()
+          && { if case .failure = BackgroundLimitsCore.validate(.init(inactivitySeconds: 300, hardMaxSeconds: 7200, approvalSeconds: 900)) { return true }; return false }()
+          && { if case .failure(let e) = BackgroundLimitsCore.validate(.init(inactivitySeconds: 600, hardMaxSeconds: 600, approvalSeconds: 120)) { return e.message.contains(">=") }; return false }())
+    check("后台时限：文本", BackgroundLimitsCore.minutesText(300) == "5 min"
+          && BackgroundLimitsCore.minutesText(90) == "1.5 min")
+}
+testBackgroundLimitsCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

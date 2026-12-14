@@ -715,6 +715,8 @@ final class AutomationServer {
         ep("POST", "/settings/gpc", "Turn the Global Privacy Control signal on/off (applies to new tabs)", params: ["enabled:bool"], example: #"-d '{"enabled":true}'"#)
         ep("GET", "/settings/popup-block", "Block-pop-ups setting (v0.9.21 ①-1): engine blocks window.open without a user gesture; default off", example: "…/settings/popup-block")
         ep("POST", "/settings/popup-block", "Turn block-pop-ups on/off (applies to open tabs immediately)", params: ["enabled:bool"], example: #"-d '{"enabled":true}'"#)
+        ep("GET", "/settings/background-limits", "Background job time limits (v0.9.24 ④-2): inactivity/hard wall-clock/approval seconds, ranges and defaults", example: "…/settings/background-limits")
+        ep("POST", "/settings/background-limits", "Set background job time limits (seconds; validated; applies to new runs)", params: ["inactivitySeconds?:int", "hardMaxSeconds?:int", "approvalSeconds?:int"], example: #"-d '{"inactivitySeconds":600,"hardMaxSeconds":14400}'"#)
         ep("GET", "/settings/mouse-gestures", "Mouse gesture settings (v0.9.24 ①-1): enabled flags, trail→action mapping, known actions/defaults, how many tabs have super-drag wired", example: "…/settings/mouse-gestures")
         ep("POST", "/settings/mouse-gestures", "Update mouse gesture settings: mapping (trail→action; validated), gestureEnabled, superDragEnabled (v0.9.24 ①-1)", params: ["mapping?:object", "gestureEnabled?:bool", "superDragEnabled?:bool"], example: #"-d '{"mapping":{"l":"back","r":"forward","du":"scroll-bottom"}}'"#)
         ep("POST", "/diag/mouse-gesture", "E2E: run a gesture trail through MouseGestureStore.performGesture and return the action id (v0.9.24 ①-1)", params: ["trail:string"], example: #"-d '{"trail":"l"}'"#)
@@ -3808,6 +3810,23 @@ case ("GET", "/state"):
                 guard let app = AppState.live else { return try Self.json(["error": "app state not ready"]) }
                 app.settings.blockGesturelessPopups = body["enabled"] as? Bool ?? false
                 return try Self.json(["ok": true, "enabled": app.settings.blockGesturelessPopups])
+            case ("GET", "/settings/background-limits"):
+                return try Self.json(Self.backgroundLimitsState())
+            case ("POST", "/settings/background-limits"):
+                let current = BackgroundAgentRunner.limits
+                let next = BackgroundLimitsCore.Limits(
+                    inactivitySeconds: body["inactivitySeconds"] as? Int ?? current.inactivitySeconds,
+                    hardMaxSeconds: body["hardMaxSeconds"] as? Int ?? current.hardMaxSeconds,
+                    approvalSeconds: body["approvalSeconds"] as? Int ?? current.approvalSeconds)
+                switch BackgroundLimitsCore.validate(next) {
+                case .success(let valid):
+                    BackgroundAgentRunner.writeLimits(valid)
+                    var state = Self.backgroundLimitsState()
+                    state["ok"] = true
+                    return try Self.json(state)
+                case .failure(let error):
+                    return try Self.json(["ok": false, "error": error.message])
+                }
             case ("GET", "/settings/mouse-gestures"):
                 return try Self.json(Self.mouseGestureState())
             case ("POST", "/settings/mouse-gestures"):
@@ -13629,6 +13648,29 @@ extension AutomationServer {
             "defaultMapping": MouseGestureCore.defaultMapping,
             "superDragWiredTabs": store.superDragWiredTabs,
             "tabs": TabSessionCoordinator.shared.activeTabManager?.tabs.count ?? 0,
+        ]
+    }
+}
+
+
+extension AutomationServer {
+    /// `/settings/background-limits` 状态载荷（v0.9.24 ④-2）。
+    static func backgroundLimitsState() -> [String: Any] {
+        let limits = BackgroundAgentRunner.limits
+        let d = BackgroundLimitsCore.defaults
+        return [
+            "inactivitySeconds": limits.inactivitySeconds,
+            "hardMaxSeconds": limits.hardMaxSeconds,
+            "approvalSeconds": limits.approvalSeconds,
+            "defaults": ["inactivitySeconds": d.inactivitySeconds,
+                         "hardMaxSeconds": d.hardMaxSeconds,
+                         "approvalSeconds": d.approvalSeconds],
+            "ranges": ["inactivitySeconds": [BackgroundLimitsCore.inactivityRange.lowerBound,
+                                             BackgroundLimitsCore.inactivityRange.upperBound],
+                       "hardMaxSeconds": [BackgroundLimitsCore.hardMaxRange.lowerBound,
+                                          BackgroundLimitsCore.hardMaxRange.upperBound],
+                       "approvalSeconds": [BackgroundLimitsCore.approvalRange.lowerBound,
+                                           BackgroundLimitsCore.approvalRange.upperBound]],
         ]
     }
 }

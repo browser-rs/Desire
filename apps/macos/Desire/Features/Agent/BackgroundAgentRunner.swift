@@ -95,15 +95,30 @@ final class BackgroundAgentRunner: ObservableObject {
         AppPrefs.defaults.object(forKey: "agent.background.enabled") as? Bool ?? true
     }
 
+    /// 当前生效时限（旧偏好里超范围/缺失的值读取时钳制回落；v0.9.24 ④-2）。
+    static var limits: BackgroundLimitsCore.Limits {
+        let d = BackgroundLimitsCore.defaults
+        let inactivity = (AppPrefs.defaults.object(forKey: "agent.background.timeoutSeconds") as? Int) ?? d.inactivitySeconds
+        let hardMax = (AppPrefs.defaults.object(forKey: "agent.background.hardMaxSeconds") as? Int) ?? d.hardMaxSeconds
+        let approval = (AppPrefs.defaults.object(forKey: "agent.background.approvalSeconds") as? Int) ?? d.approvalSeconds
+        return BackgroundLimitsCore.clamped(.init(inactivitySeconds: inactivity,
+                                                  hardMaxSeconds: hardMax,
+                                                  approvalSeconds: approval))
+    }
+
+    static func writeLimits(_ limits: BackgroundLimitsCore.Limits) {
+        AppPrefs.defaults.set(limits.inactivitySeconds, forKey: "agent.background.timeoutSeconds")
+        AppPrefs.defaults.set(limits.hardMaxSeconds, forKey: "agent.background.hardMaxSeconds")
+        AppPrefs.defaults.set(limits.approvalSeconds, forKey: "agent.background.approvalSeconds")
+    }
+
     /// v0.9.15 ④-1：无进展超时（默认 300s），不是总墙钟。
     var inactivityTimeout: TimeInterval {
-        let raw = AppPrefs.defaults.double(forKey: "agent.background.timeoutSeconds")
-        return raw > 0 ? raw : 300
+        TimeInterval(Self.limits.inactivitySeconds)
     }
 
     var hardMaxTimeout: TimeInterval {
-        let raw = AppPrefs.defaults.double(forKey: "agent.background.hardMaxSeconds")
-        return raw > 0 ? raw : 2 * 3600
+        TimeInterval(Self.limits.hardMaxSeconds)
     }
 
     var watchdogConfig: ResidentRunWatchdogCore.Config {
@@ -111,8 +126,7 @@ final class BackgroundAgentRunner: ObservableObject {
     }
 
     var approvalTimeout: TimeInterval {
-        let raw = AppPrefs.defaults.double(forKey: "agent.background.approvalSeconds")
-        return raw > 0 ? raw : 120
+        TimeInterval(Self.limits.approvalSeconds)
     }
 
     // MARK: - 运行

@@ -259,6 +259,8 @@ struct GeneralSettingsSection: View {
                         .accessibilityLabel(Text("Background jobs at once"))
                     }
                     SettingsRowDivider()
+                    BackgroundLimitsEditor()
+                    SettingsRowDivider()
                     SettingsToggleRow(
                         "Wake for Scheduled Tasks",
                         subtitle: wake.eligible

@@ -918,7 +918,9 @@ struct MultiTrackEditorView: View {
                 .popover(isPresented: Binding(
                     get: { audioFXEditor == clip.id },
                     set: { if !$0 && audioFXEditor == clip.id { audioFXEditor = nil } }
-                ), arrowEdge: .bottom) {
+                ), arrowEdge: .top) {
+                    // 向上弹出：按钮贴着时间线底部，向下只剩窗口底边的几十 pt，
+                    // 检查器会被裁掉一半（v0.9.23 ⑧-1 实拍）。
                     AudioFXEditor(store: store, clipID: clip.id)
                 }
             }
@@ -3319,6 +3321,9 @@ private struct AudioFXEditor: View {
 
     var body: some View {
         let current = fx
+        // 弹出层贴着时间线底部，检查器比窗口剩余高度长——外层必须可滚，
+        // 否则噪声门/压缩器段被窗口裁掉点不到（v0.9.23 ⑧-1 目检实拍）。
+        ScrollView {
         VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 8) {
                 Text(verbatim: String(localized: "Preset"))
@@ -3483,7 +3488,9 @@ private struct AudioFXEditor: View {
             }
         }
         .padding(12)
+        }
         .frame(width: 320)
+        .frame(maxHeight: 560)
     }
 
     private func apply(_ transform: (inout AudioFXSettings) -> Void) {

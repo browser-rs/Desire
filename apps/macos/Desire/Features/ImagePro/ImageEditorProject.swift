@@ -18,6 +18,11 @@ nonisolated struct ImageEditorProjectManifest: Codable, Equatable, Sendable {
     var version: Int = ImageEditorProjectManifest.currentVersion
     var canvasWidth: Double
     var canvasHeight: Double
+    /// 非破坏裁剪（v0.9.22 ⑥-1）：内容坐标；四项全空 = 全图。旧工程缺键安全。
+    var cropX: Double? = nil
+    var cropY: Double? = nil
+    var cropWidth: Double? = nil
+    var cropHeight: Double? = nil
     var workingSpace: String = "sRGB"
     var bitDepth: Int = 8
     var sourceProfileName: String?
@@ -69,6 +74,13 @@ nonisolated struct ImageEditorProjectManifest: Codable, Equatable, Sendable {
         var visible: Bool = true
     }
 
+    /// 非破坏裁剪矩形（四项齐全且有效才返回）。
+    var cropRect: CGRect? {
+        guard let cropX, let cropY, let cropWidth, let cropHeight,
+              cropWidth >= 1, cropHeight >= 1 else { return nil }
+        return CGRect(x: cropX, y: cropY, width: cropWidth, height: cropHeight)
+    }
+
     /// 校验：版本过新 / 空图层 / 画布非法 → 错误文案；nil = 可打开。
     func validationError() -> String? {
         guard version <= Self.currentVersion else {
@@ -112,6 +124,10 @@ nonisolated extension ImageEditorProjectManifest {
             ?? Self.currentVersion
         canvasWidth = double("canvasWidth", 0)
         canvasHeight = double("canvasHeight", 0)
+        cropX = (try? raw.decodeIfPresent(Double.self, forKey: AnyCodingKey("cropX"))) ?? nil
+        cropY = (try? raw.decodeIfPresent(Double.self, forKey: AnyCodingKey("cropY"))) ?? nil
+        cropWidth = (try? raw.decodeIfPresent(Double.self, forKey: AnyCodingKey("cropWidth"))) ?? nil
+        cropHeight = (try? raw.decodeIfPresent(Double.self, forKey: AnyCodingKey("cropHeight"))) ?? nil
         workingSpace = string("workingSpace", "sRGB")
         bitDepth = ((try? raw.decodeIfPresent(Int.self, forKey: AnyCodingKey("bitDepth"))) ?? nil)
             ?? 8

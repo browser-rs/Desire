@@ -627,6 +627,10 @@ final class ImageEditorSession: ObservableObject {
             let manifest = ImageEditorProjectManifest(
                 canvasWidth: document.canvasSize.width,
                 canvasHeight: document.canvasSize.height,
+                cropX: document.cropRect.map { Double($0.minX) },
+                cropY: document.cropRect.map { Double($0.minY) },
+                cropWidth: document.cropRect.map { Double($0.width) },
+                cropHeight: document.cropRect.map { Double($0.height) },
                 workingSpace: document.pixelFormat.space.rawValue,
                 bitDepth: document.pixelFormat.bitDepth,
                 sourceProfileName: document.pixelFormat.sourceProfileName,
@@ -1067,7 +1071,8 @@ final class ImageEditorSession: ObservableObject {
             }
         }
         guard let composite = document.composite() else { return false }
-        var source = composite
+        // 非破坏裁剪（v0.9.22 ⑥-1）：导出按文档级 cropRect 裁；PSD 导出保留全画布。
+        var source = document.croppedForExport(composite)
         if scale != 1, scale > 0.05 {
             let w = max(1, Int((CGFloat(composite.width) * CGFloat(scale)).rounded()))
             let h = max(1, Int((CGFloat(composite.height) * CGFloat(scale)).rounded()))

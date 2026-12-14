@@ -123,7 +123,7 @@ struct ImageCanvasView: View {
                 if showTextEntry, let anchor = textAnchor {
                     textCard(anchor: t.canvasPoint(fromBasePixel: anchor))
                 }
-                if session.tool == .crop, let rect = cropRect {
+                if let rect = cropRect {
                     cropBar(rect: rect)
                 }
                 if session.tool == .perspective, perspectiveCorners != nil {
@@ -461,6 +461,12 @@ struct ImageCanvasView: View {
                 return true
             }
             return false
+        }
+        if key == "\u{1b}", session.tool == .crop, cropRect != nil {
+            document.setCrop(nil)
+            cropRect = nil
+            session.flash(String(localized: "Crop cleared"))
+            return true
         }
         if key == "\u{1b}", session.tool == .perspective {
             perspectiveCorners = nil
@@ -1686,6 +1692,10 @@ struct ImageCanvasView: View {
                 return
             }
         }
+        if cropRect == nil, let existing = document.cropRect {
+            cropRect = existing
+            return
+        }
         // 新建框：起点吸附到图像像素
         let start = clampToCanvas(t.basePixel(fromCanvas: point))
         cropRect = CGRect(origin: start, size: .zero)
@@ -1804,14 +1814,14 @@ struct ImageCanvasView: View {
         guard let rect = cropRect else { return }
         let angle = cropAngle
         guard abs(angle) > 0.01 else {
-            document.crop(to: rect)
-            document.recordReplay(action: "crop",
+            // 非破坏裁剪（v0.9.22 ⑥-1）：只设文档级 cropRect，位图/画布不动；
+            // 覆盖层保留，导出按裁剪尺寸走。要真正裁掉画布用检查器的「应用裁剪」。
+            document.setCrop(rect)
+            document.recordReplay(action: "setcrop",
                                   params: ["rect": [Double(rect.minX), Double(rect.minY),
                                                     Double(rect.width), Double(rect.height)]])
-            cropRect = nil
             cropAngle = 0
-            session.tool = .move
-            session.flash(String(localized: "Cropped"))
+            session.flash(String(localized: "Crop set — exports use this frame"))
             syncContainer(canvas.containerSize)
             return
         }

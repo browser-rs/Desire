@@ -752,6 +752,21 @@ UI/桥 → E2E。
 
 **依赖与顺序**：批 D；与 ⑤ 无依赖。
 
+**已落地（2026-12-14，导出级非破坏；画布不缩小）**：
+- `ImageEditorDocument.cropRect`（画布左上原点）+ `displaySize`；`setCrop` 只改字段并进
+  历史；`flattenCrop()` 保留旧的破坏性语义；`croppedForExport()` 在导出时裁。
+  工程 manifest 新增 `cropX/cropY/cropWidth/cropHeight`（Optional，旧工程安全）。
+- 导出（`ImageEditorSession.export` 非 PSD）与批量作业按 cropRect 裁；桥新增
+  `setcrop`（rect 或 null）/ `flattencrop` 动作；画布裁剪工具改为非破坏（覆盖层保留、
+  Esc 清除）；原 `crop` 动作保持破坏性（既有测试/工具契约不变）。
+- **验收数字**：E2E `image-crop` **11/11**（200×120 → setcrop 导出 100×60、撤销回
+  200×120、重裁 80×40、null 还原、工程保存/重开仍 100×60、flatten 后画布 100×60）；
+  Debug 零警告；新增 2 条三语键。
+- **与设计契约的出入**：画布继续显示全图 + 裁剪覆盖层（不把视口缩到裁剪区），因此
+  笔刷/选区坐标完全不变；PSD 导出仍是全画布；帧动画导出未接 cropRect。
+- **没有自动覆盖的**：裁剪覆盖层的目测与拖拽手感；PSD / 帧动画的裁剪一致性（已知
+  未接）。
+
 ---
 
 ## 七、办公能力

@@ -71,6 +71,14 @@ enum ImageActionReplay {
         }
 
         switch action {
+        case "setcrop":
+            if params["rect"] is NSNull || params["rect"] == nil {
+                document.setCrop(nil)
+                return true
+            }
+            guard let value = rect("rect") else { return false }
+            document.setCrop(value)
+            return true
         case "crop":
             guard let value = rect("rect") else { return false }
             let angle = min(45, max(-45, number("angle") ?? 0))

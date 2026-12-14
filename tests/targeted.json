@@ -2206,6 +2206,17 @@
           ]
         }
       ]
+    },
+    "image-crop": {
+      "what": "ImagePro 非破坏裁剪：cropRect/导出/撤销/重裁/工程往返/flatten（v0.9.22 ⑥-1）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/image-crop-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

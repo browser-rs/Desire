@@ -576,6 +576,38 @@ enum ImageEditorCommands {
                 document.resizeCanvas(to: CGSize(width: w, height: h))
                 return ["ok": true, "width": Int(document.canvasSize.width),
                         "height": Int(document.canvasSize.height)]
+            case "setcrop":
+                // 非破坏裁剪（v0.9.22 ⑥-1）：文档级 cropRect；传 null 还原。
+                if body.keys.contains("rect") == false {
+                    return ["error": "setcrop needs rect ([x,y,w,h]) or null"]
+                }
+                if body["rect"] is NSNull || body["rect"] == nil {
+                    document.setCrop(nil)
+                    document.recordReplay(action: "setcrop", params: ["rect": NSNull()])
+                    return ["ok": true, "crop": NSNull(),
+                            "width": Int(document.canvasSize.width),
+                            "height": Int(document.canvasSize.height)]
+                }
+                guard let rect = Self.rect(body["rect"]) else {
+                    return ["error": "setcrop needs rect: [x, y, width, height]"]
+                }
+                document.setCrop(rect)
+                document.recordReplay(action: "setcrop",
+                                      params: ["rect": [Double(rect.minX), Double(rect.minY),
+                                                        Double(rect.width), Double(rect.height)]])
+                return ["ok": true,
+                        "crop": [Double(document.cropRect?.minX ?? 0),
+                                 Double(document.cropRect?.minY ?? 0),
+                                 Double(document.cropRect?.width ?? 0),
+                                 Double(document.cropRect?.height ?? 0)],
+                        "width": Int(document.canvasSize.width),
+                        "height": Int(document.canvasSize.height),
+                        "cropWidth": Int(document.cropRect?.width ?? document.canvasSize.width),
+                        "cropHeight": Int(document.cropRect?.height ?? document.canvasSize.height)]
+            case "flattencrop":
+                let did = document.flattenCrop()
+                return ["ok": did, "width": Int(document.canvasSize.width),
+                        "height": Int(document.canvasSize.height)]
             case "crop":
                 guard let rect = Self.rect(body["rect"]) else {
                     return ["error": "crop needs rect: [x, y, width, height]"]

@@ -27580,6 +27580,38 @@
         }
       }
     },
+    "Crop cleared": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "裁剪已清除"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "裁剪已清除"
+          }
+        }
+      }
+    },
+    "Crop set — exports use this frame": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "裁剪已设置——导出按这个范围"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "裁剪已設定——匯出按這個範圍"
+          }
+        }
+      }
+    },
     "Cumulative token budget per conversation (0 = off). At the tier limit the turn stops at a step boundary until you raise it.": {
       "localizations": {
         "en": {

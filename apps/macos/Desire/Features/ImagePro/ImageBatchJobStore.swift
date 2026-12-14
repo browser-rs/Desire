@@ -115,10 +115,11 @@ final class ImageBatchJobStore: ObservableObject {
                 failures.append(file.lastPathComponent)
                 continue
             }
+            let exported = document.croppedForExport(composite)
             let outURL = output.appendingPathComponent(
                 file.deletingPathExtension().lastPathComponent + "." + format)
             do {
-                try ImageTransforms.save(composite, to: outURL,
+                try ImageTransforms.save(exported, to: outURL,
                                          options: .default, sourceProperties: nil)
                 outputs.append(outURL.path)
             } catch {

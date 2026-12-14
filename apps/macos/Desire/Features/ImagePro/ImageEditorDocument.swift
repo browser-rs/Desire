@@ -68,6 +68,9 @@ final class ImageEditorDocument: ObservableObject {
         return nil
     }
     @Published private(set) var canvasSize = CGSize(width: 1, height: 1)
+    /// 非破坏裁剪（v0.9.22 ⑥-1）：文档级裁剪矩形（画布左上原点，内容坐标）。
+    /// 不改位图、不改 canvasSize；导出/批量/帧动画按它裁，撤销可回、工程可存。
+    @Published private(set) var cropRect: CGRect? = nil
     @Published private(set) var isDirty = false
     /// 调整/滤镜的实时预览（不落库、不进历史；保存/导出不含预览）。
     @Published private(set) var previewAdjust: ImageAdjustParams?
@@ -98,6 +101,9 @@ final class ImageEditorDocument: ObservableObject {
         if pixels > 16_000_000 { return 10 }
         return 40
     }
+
+    /// 显示/导出的有效尺寸（有裁剪 = 裁剪尺寸）。
+    var displaySize: CGSize { cropRect?.size ?? canvasSize }
 
     /// 一步历史：全量快照（结构/几何变化）或**脏矩形补丁**（纯像素变化）。
     /// 补丁只存矩形的前后裁剪——96MP 一笔从"整层位图"降到"笔迹包围盒"。
@@ -132,6 +138,7 @@ final class ImageEditorDocument: ObservableObject {
         var activeLayerID: UUID
         var selection: ImageEditorSelection
         var canvasSize: CGSize
+        var cropRect: CGRect? = nil
     }
 
     // MARK: - 初始化
@@ -314,7 +321,8 @@ final class ImageEditorDocument: ObservableObject {
         pushEntry(.full(Snapshot(title: title, layers: layers, bitmaps: bitmaps,
                                  masks: masks, groups: groups,
                                  activeLayerID: activeLayerID,
-                                 selection: selection, canvasSize: canvasSize)))
+                                 selection: selection, canvasSize: canvasSize,
+                                 cropRect: cropRect)))
     }
 
     /// 入栈 + 预算：全量快照按 maxHistory、补丁按条数与字节总预算（384MB）
@@ -390,7 +398,8 @@ final class ImageEditorDocument: ObservableObject {
             redoStack.append(.full(Snapshot(title: snapshot.title, layers: layers,
                                             bitmaps: bitmaps, masks: masks,
                                             groups: groups, activeLayerID: activeLayerID,
-                                            selection: selection, canvasSize: canvasSize)))
+                                            selection: selection, canvasSize: canvasSize,
+                                            cropRect: cropRect)))
             restore(snapshot)
         case .patch(let patch):
             if let restored = applyingPatch(patch, useBefore: true) {
@@ -448,6 +457,7 @@ final class ImageEditorDocument: ObservableObject {
         selectedLayerIDs = [snapshot.activeLayerID]
         selection = snapshot.selection
         canvasSize = snapshot.canvasSize
+        cropRect = snapshot.cropRect
         compositeCache = nil
     }
 
@@ -590,6 +600,7 @@ final class ImageEditorDocument: ObservableObject {
                         masks: [UUID: CGImage],
                         groups: [UUID: LayerGroup]) {
         canvasSize = CGSize(width: manifest.canvasWidth, height: manifest.canvasHeight)
+        cropRect = manifest.cropRect
         pixelFormat = ImagePixelFormat(
             space: ImagePixelFormat.WorkingSpace(rawValue: manifest.workingSpace) ?? .sRGB,
             bitDepth: manifest.bitDepth,
@@ -1951,6 +1962,38 @@ final class ImageEditorDocument: ObservableObject {
 
     // MARK: - 几何
 
+    /// 非破坏裁剪（v0.9.22 ⑥-1）：只改文档级 cropRect，位图与 canvasSize 不动；
+    /// 传 nil = 还原全图。导出与批处理按它裁。
+    func setCrop(_ rect: CGRect?) {
+        var next: CGRect?
+        if let rect {
+            let clamped = rect.intersection(CGRect(origin: .zero, size: canvasSize)).integral
+            if clamped.width >= 1, clamped.height >= 1, clamped.size != canvasSize {
+                next = clamped
+            }
+        }
+        guard next != cropRect else { return }
+        pushHistory("Crop")
+        cropRect = next
+        compositeCache = nil
+        commit()
+    }
+
+    /// 把当前 cropRect 真正烙进位图（旧行为；裁完 cropRect 清空）。
+    @discardableResult
+    func flattenCrop() -> Bool {
+        guard let rect = cropRect else { return false }
+        cropRect = nil
+        crop(to: rect)
+        return true
+    }
+
+    /// 导出用：按 cropRect 裁合成图（无损；不改变文档）。
+    func croppedForExport(_ image: CGImage) -> CGImage {
+        guard let rect = cropRect else { return image }
+        return ImageTransforms.cropped(image, rect: rect) ?? image
+    }
+
     func crop(to rect: CGRect) {
         let clamped = rect.intersection(CGRect(origin: .zero, size: canvasSize)).integral
         guard clamped.width >= 1, clamped.height >= 1,
@@ -1961,6 +2004,7 @@ final class ImageEditorDocument: ObservableObject {
             bitmaps[id] = ImageTransforms.cropped(bitmap, rect: clamped) ?? bitmap
         }
         canvasSize = clamped.size
+        cropRect = nil
         selection = ImageEditorSelection()
         compositeCache = nil
         commit()
@@ -1988,6 +2032,7 @@ final class ImageEditorDocument: ObservableObject {
             masks[id] = ImageTransforms.cropped(straightened, rect: clamped) ?? straightened
         }
         canvasSize = clamped.size
+        cropRect = nil
         selection = ImageEditorSelection()
         compositeCache = nil
         commit()

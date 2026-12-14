@@ -23,6 +23,8 @@
 - 作业链新增 Agent 提示词与本地通知步骤；命令步支持 attempts/retryOn；链停止时发通知（v0.9.22 ④-2）
 - XLSX 条件格式只读渲染：色阶 / 数据条 / 图标集 / 单元格比较（含 dxf 填充）在表格查看器里显示；新增桥 /documents/xlsx/conditional（写回顺延）（v0.9.22 ⑦-1）
 - VideoPro 音频噪声门：阈值以下压到 Range、attack/release/hold 可调，对白/播客预设带门限；渲染链路跨块保持状态（v0.9.22 ⑤-2）
+- ImagePro 非破坏裁剪：cropRect 只改文档级裁剪（导出/批量按它裁），可撤销、可重裁、工程保存往返；flattencrop 才真正改画布（v0.9.22 ⑥-1）
+
 
 
 

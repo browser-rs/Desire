@@ -26738,6 +26738,87 @@ testMemoryScopeCore()
 testDownloadBoundaryCore()
 testMulticamDriftCore()
 
+func testPageEditLedgerCore() {
+    // URL 归一化：去 query/fragment、去尾斜杠、host 小写；非 http(s) 拒绝。
+    check("page-ledger：URL 归一化",
+          PageEditLedgerCore.normalizedURL("HTTPS://Example.COM/a/b/?q=1#frag")
+            == "https://example.com/a/b",
+          PageEditLedgerCore.normalizedURL("HTTPS://Example.COM/a/b/?q=1#frag") ?? "nil")
+    check("page-ledger：根路径归一化",
+          PageEditLedgerCore.normalizedURL("https://example.com") == "https://example.com/")
+    check("page-ledger：非 http(s) 不进账本",
+          PageEditLedgerCore.normalizedURL("about:blank") == nil
+            && PageEditLedgerCore.normalizedURL("desire://capabilities") == nil)
+    check("page-ledger：同页判定忽略 query",
+          PageEditLedgerCore.samePage("https://a.com/form?x=1", "https://a.com/form?y=2")
+            && !PageEditLedgerCore.samePage("https://a.com/form", "https://a.com/other")
+            && !PageEditLedgerCore.samePage("https://a.com/form", "https://b.com/form"))
+
+    // 载荷解析：entries 为空/JSON 坏 → nil；时间戳毫秒/秒都认。
+    let payload = ##"{"id":"b1","url":"https://a.com/form?x=1","createdAt":1700000000000,"entries":[{"selector":"#email","kind":"text","before":"a","after":"b"},{"selector":"select[name=plan]","kind":"select","before":"free","after":"pro"}]}"##
+    let batch = PageEditLedgerCore.batch(fromPayload: payload, world: .agentTool)
+    check("page-ledger：载荷解析",
+          batch?.id == "b1" && batch?.count == 2
+            && batch?.fields.first?.selector == "#email"
+            && batch?.fields.first?.kind == "text"
+            && batch?.world == .agentTool,
+          String(describing: batch))
+    check("page-ledger：毫秒时间戳",
+          abs((batch?.createdAt.timeIntervalSince1970 ?? 0) - 1_700_000_000) < 1,
+          String(batch?.createdAt.timeIntervalSince1970 ?? 0))
+    check("page-ledger：空 entries / 坏 JSON 拒绝",
+          PageEditLedgerCore.batch(fromPayload: ##"{"entries":[]}"##, world: .page) == nil
+            && PageEditLedgerCore.batch(fromPayload: "not json", world: .page) == nil
+            && PageEditLedgerCore.batch(fromPayload: ##"{"entries":[{"kind":"text"}]}"##, world: .page) == nil)
+
+    // 上限与去重：同 id 替换，超过 10 批丢最旧。
+    var list: [PageEditLedgerCore.Batch] = []
+    for i in 0..<12 {
+        let payload = ##"{"id":"b\##(i)","url":"https://a.com/x","createdAt":\##(1_700_000_000_000 + i),"entries":[{"selector":"#f\##(i)","kind":"text"}]}"##
+        if let b = PageEditLedgerCore.batch(fromPayload: payload, world: .page) {
+            list = PageEditLedgerCore.appended(list, b)
+        }
+    }
+    check("page-ledger：批次上限 10（丢最旧）",
+          list.count == 10 && list.first?.id == "b2" && list.last?.id == "b11",
+          "\(list.count) first=\(list.first?.id ?? "nil")")
+    let duplicate = PageEditLedgerCore.batch(
+        fromPayload: ##"{"id":"b11","url":"https://a.com/x","entries":[{"selector":"#new","kind":"text"}]}"##,
+        world: .page)!
+    let deduped = PageEditLedgerCore.appended(list, duplicate)
+    check("page-ledger：同 id 替换而不是叠加",
+          deduped.count == 10 && deduped.last?.fields.first?.selector == "#new")
+
+    // 导入载荷：按时间顺序拼数组，payload 逐字保留。
+    let older = PageEditLedgerCore.batch(
+        fromPayload: ##"{"id":"old","entries":[{"selector":"#a","kind":"text"}]}"##,
+        world: .page, now: Date(timeIntervalSince1970: 1_000))!
+    let newer = PageEditLedgerCore.batch(
+        fromPayload: ##"{"id":"new","entries":[{"selector":"#b","kind":"text"}]}"##,
+        world: .page, now: Date(timeIntervalSince1970: 2_000))!
+    let importJSON = PageEditLedgerCore.importJSON([newer, older]) ?? ""
+    check("page-ledger：导入按时间排序且原样拼接",
+          importJSON.hasPrefix("[") && importJSON.hasSuffix("]")
+            && importJSON.range(of: ##""id":"old""##)!.lowerBound
+                < importJSON.range(of: ##""id":"new""##)!.lowerBound
+            && importJSON.contains(##""selector":"#a""##),
+          importJSON)
+
+    // 摘要：只出现选择器/类型，值不出现。
+    let summaryBatch = PageEditLedgerCore.batch(
+        fromPayload: ##"{"id":"s","entries":[{"selector":"#a","kind":"text","before":"secret1","after":"secret2"},{"selector":"#b","kind":"select"},{"selector":"#c","kind":"check"},{"selector":"#d","kind":"text"}]}"##,
+        world: .page)!
+    let summary = PageEditLedgerCore.summary(summaryBatch)
+    check("page-ledger：摘要不含值且带 +N",
+          summary.contains("#a [text]") && summary.contains("+1")
+            && !summary.contains("secret"),
+          summary)
+    check("page-ledger：world 标签",
+          PageEditLedgerCore.World.page.label == "page"
+            && PageEditLedgerCore.World.agentTool.label == "agent")
+}
+testPageEditLedgerCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

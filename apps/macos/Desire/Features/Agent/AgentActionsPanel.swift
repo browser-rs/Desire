@@ -82,6 +82,9 @@ struct AgentActionsPanel: View {
                 Text("Undone")
                     .font(.system(size: 10.5, weight: .medium))
                     .foregroundStyle(.secondary)
+                if record.kind == .pageEdit, record.tabID != nil {
+                    redoButton(record)
+                }
             } else if record.canUndo {
                 Button("Undo") {
                     if record.kind == .pageEdit {
@@ -98,6 +101,9 @@ struct AgentActionsPanel: View {
                     }
                 }
                 .controlSize(.small)
+                if record.kind == .pageEdit, record.tabID != nil {
+                    redoButton(record)
+                }
             } else {
                 Text("Not reversible")
                     .font(.system(size: 10))
@@ -105,6 +111,18 @@ struct AgentActionsPanel: View {
             }
         }
         .padding(.vertical, 8)
+    }
+
+    /// 页面编辑的重做（v0.9.22 ③-1）：导航后导入的批次也可重新应用。
+    private func redoButton(_ record: AgentActionRecord) -> some View {
+        Button("Redo") {
+            Task { @MainActor in
+                do { note = try await store.redoPage(record.id) }
+                catch { note = error.localizedDescription }
+            }
+        }
+        .controlSize(.small)
+        .help("Re-apply this page edit if the fields still hold the pre-edit values")
     }
 
     private func icon(_ kind: AgentActionRecord.Kind) -> String {

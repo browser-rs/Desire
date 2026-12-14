@@ -18,6 +18,10 @@ nonisolated struct AgentActionRecord: Identifiable, Codable, Equatable {
     var afterSHA256: String?
     var createdAt: Date
     var undoneAt: Date?
+    /// v0.9.22 ③-1：页面编辑挂在哪个标签页 / 哪一批 journal 批次。
+    /// 撤销/重做按记录找回原页面，不再依赖"当前选中标签页"。旧文件缺键 = nil。
+    var tabID: UUID? = nil
+    var batchID: String? = nil
 
     enum Kind: String, Codable, CaseIterable {
         case fileWrite

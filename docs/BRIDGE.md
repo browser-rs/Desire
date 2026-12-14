@@ -126,12 +126,27 @@ curl -s "$B/popups/blocked?index=0"                              # 本页被拦�
 curl -s -X POST $B/popups/allow -d '{"host":"example.com"}'      # 本站始终允许（站点规则 allow，压过设置；不用刷新）
 ```
 
+## 页面编辑账本（v0.9.22 ③-1）
+
+```bash
+curl -s "$B/page/edits?index=0"                                  # 本标签页的编辑批次摘要（值打码：只有选择器/类型/URL/时间/restorable）
+curl -s "$B/page/edits/stack?index=0"                            # {"undo":N,"redo":M}——两本 journal 合并
+curl -s -X POST $B/page/edits/undo -d '{"index":0,"steps":1}'    # 撤销（同 /page/undo-edit；跨导航可用）
+curl -s -X POST $B/page/edits/redo -d '{"index":0,"steps":1}'    # 重做 / 导航后重新应用（当前值仍等于 before 才写）
+curl -s -X POST $B/page/edits/clear -d '{"index":0}'             # 清空账本与两本 journal
+```
+
+账本按**标签页内存**保留（跨导航、关标签即清、不落盘）；导航提交后宿主把同 URL
+（scheme+host+path，忽略 query）的批次灌回页面世界。页面已变化时 undo/redo 会如实
+返回 `conflicts`，不猜值。敏感字段（密码/支付/OTP）永不记录。
+
 ## UI 验证（免屏幕录制权限）
 
 ```bash
 curl -s -X POST $B/panel -d '{"name":"downloads","show":true}'
 curl -s "$B/panel/snapshot?name=downloads"        # 进程内渲染 PNG → ~/desire_panel.png
 curl -s "$B/panel/snapshot?name=sitecontrols&popupBlocks=3"   # 锁弹层的站点控制中心；popupBlocks > 0 时带「已拦截 N 个弹窗 · 本站始终允许」一行
+curl -s "$B/panel/snapshot?name=sitecontrols&pageEditCount=2"  # v0.9.22：pageEditCount > 0 时带「本页编辑 N 步 · 撤销 · 重做」一行
 curl -s -X POST $B/panel -d '{"name":"jobs","show":true}'   # 打开作业面板（工具栏的 sheet；只能开，关闭在界面里）
 ```
 

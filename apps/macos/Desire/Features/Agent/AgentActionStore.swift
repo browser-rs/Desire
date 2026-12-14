@@ -1,6 +1,7 @@
 import Combine
 import CryptoKit
 import Foundation
+import WebKit
 import os
 
 /// Agent 副作用动作审计（v0.8.1）：文件写入/编辑保留旧内容快照，可撤销；
@@ -21,6 +22,7 @@ final class AgentActionStore: ObservableObject {
         case notUndoable
         case fileChanged
         case backupMissing(String)
+        case tabClosed
 
         var errorDescription: String? {
             switch self {
@@ -28,6 +30,7 @@ final class AgentActionStore: ObservableObject {
             case .notUndoable: "This action can't be undone."
             case .fileChanged: "The file changed after this action — refusing to overwrite it."
             case .backupMissing(let path): "The undo snapshot is missing: \(path)"
+            case .tabClosed: "The tab for this page edit was closed."
             }
         }
     }
@@ -91,15 +94,29 @@ final class AgentActionStore: ObservableObject {
     }
 
     /// 记录一次页面编辑（v0.9.19 ③-1）：无文件路径，可撤销走网页 journal。
+    /// v0.9.22 ③-1：带 tabID/batchID——撤销/重做按记录找回原标签页。
     @discardableResult
-    func recordPageEdit(tool: String, host: String?, summary: String) -> AgentActionRecord {
+    func recordPageEdit(tool: String, host: String?, tabID: UUID? = nil,
+                        batchID: String? = nil, summary: String) -> AgentActionRecord {
         var record = record(tool: tool, kind: .pageEdit, summary: summary, host: host)
         record.undoable = true
+        record.tabID = tabID
+        record.batchID = batchID
         if let index = records.firstIndex(where: { $0.id == record.id }) {
             records[index].undoable = true
+            records[index].tabID = tabID
+            records[index].batchID = batchID
             save()
         }
         return record
+    }
+
+    /// 按 tabID 找活着的标签页（多窗口/后台标签都行）。
+    private static func liveTab(_ tabID: UUID) -> Tab? {
+        for manager in TabSessionCoordinator.shared.liveManagers() {
+            if let tab = manager.tabs.first(where: { $0.id == tabID }) { return tab }
+        }
+        return nil
     }
 
     /// 撤销一次页面编辑：当前标签页的两本 journal（页面世界 + agentToolWorld）
@@ -112,12 +129,36 @@ final class AgentActionStore: ObservableObject {
               !records[index].isUndone else {
             throw StoreError.notUndoable
         }
-        guard let webView =
-                TabSessionCoordinator.shared.activeTabManager?.selectedTab?.browser.webView else {
+        let webView: WKWebView
+        if let tabID = records[index].tabID {
+            guard let tab = Self.liveTab(tabID) else { throw StoreError.tabClosed }
+            webView = tab.browser.webView
+        } else if let selected =
+                    TabSessionCoordinator.shared.activeTabManager?.selectedTab?.browser.webView {
+            // 旧记录（v0.9.21 及以前）没有 tabID：退回"当前选中标签页"。
+            webView = selected
+        } else {
             throw StoreError.notUndoable
         }
         let result = await BrowserToolProvider.undoPageEditBothWorlds(webView, steps: 1)
         records[index].undoneAt = Date()
+        save()
+        return result
+    }
+
+    /// 重做一次页面编辑（v0.9.22 ③-1）：导航后导入的批次同样可重新应用。
+    func redoPage(_ id: UUID) async throws -> String {
+        guard let index = records.firstIndex(where: { $0.id == id }) else {
+            throw StoreError.notFound
+        }
+        guard records[index].kind == .pageEdit, records[index].undoable else {
+            throw StoreError.notUndoable
+        }
+        guard let tabID = records[index].tabID else { throw StoreError.notUndoable }
+        guard let tab = Self.liveTab(tabID) else { throw StoreError.tabClosed }
+        let result = await BrowserToolProvider.redoPageEditBothWorlds(
+            tab.browser.webView, steps: 1)
+        records[index].undoneAt = nil
         save()
         return result
     }

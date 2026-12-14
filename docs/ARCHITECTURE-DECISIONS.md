@@ -784,6 +784,16 @@
   `VStack` 分到多余高度时会把子块**居中**（详情区被拉开半屏空档）：要贴顶就放
   `Spacer(minLength: 0)`，要贴内容高就 `.fixedSize(horizontal: false, vertical: true)`。
 
+- **页面编辑账本是"标签页内存 + 导航后回灌"，不是一份落盘日志（2026-12-14 ③-1）**：
+  journal 在页面世界（agentToolWorld 另有一本）只活到文档结束；宿主 `PageEditLedgerStore`
+  按 tabID 保留最近 10 批的原始 JSON，`didCommit` 时把同 URL（scheme+host+path，忽略
+  query）的批次灌回对应世界。**不落盘、不跨重启、关标签即清**——页面里可能有个人信息，
+  落盘要单独的隐私与清理设计。回灌的批次进入"可重新应用"栈：当前值等于 `before` 才写
+  `after`（导航后的页面本来就是 before），当前值对不上就如实拒绝（conflicts），绝不猜。
+  两个坑：批次的 `before/after` 是**异构 JSON**（boolean/string），宿主不要反序列化成
+  Swift 值再编码回去（会丢类型/转义），payload 逐字保留；敏感字段在脚本侧拒绝记录，
+  宿主与桥只露选择器/类型摘要。
+
 ## 性能与页面生命周期（v0.8.84 立，先量后做）
 
 - **"不限/关闭"的哨兵值（0、-1、nil）喂进折算函数之前先查它的约定**（v0.8.84

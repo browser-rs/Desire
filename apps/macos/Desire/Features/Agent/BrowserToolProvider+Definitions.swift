@@ -2272,9 +2272,15 @@ extension BrowserToolProvider {
                 ], required: ["value"])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(
-                name: "undoPageEdit", description: "Undo the most recent Agent page edits in this tab: form fields (fillForm/type/select) and contentEditable text (HTML snapshot up to 8KB, otherwise text-only). Values are restored only if the user has not changed them since; password/payment/OTP fields are never recorded. Navigation clears the journal. Arbitrary DOM changes made with executeJS are not undoable.",
+                name: "undoPageEdit", description: "Undo the most recent Agent page edits in this tab: form fields (fillForm/type/select) and contentEditable text (HTML snapshot up to 8KB, otherwise text-only). Values are restored only if the user has not changed them since; password/payment/OTP fields are never recorded. The ledger keeps batches across navigation/reload within the tab (use redoPageEdit to re-apply them). Arbitrary DOM changes made with executeJS are not undoable.",
                 parameters: AgentJSONSchema(type: "object", properties: [
                     "steps": AgentJSONSchemaValue(type: "number", description: "How many edit batches to undo (default 1, max 10)"),
+                ])
+            )),
+            AgentToolDef(type: "function", function: AgentToolFunctionDef(
+                name: "redoPageEdit", description: "Re-apply the most recent Agent page edits in this tab — including batches recorded before a navigation or reload (the ledger keeps them per tab). Only fields whose current value still equals the pre-edit value are re-applied; changed fields are skipped and reported. Password/payment/OTP fields are never recorded.",
+                parameters: AgentJSONSchema(type: "object", properties: [
+                    "steps": AgentJSONSchemaValue(type: "number", description: "How many edit batches to redo (default 1, max 10)"),
                 ])
             )),
             AgentToolDef(type: "function", function: AgentToolFunctionDef(

@@ -747,6 +747,12 @@ class BrowserState: ObservableObject {
             pageProbeProxy,
             contentWorld: .page,
             name: "popupProbe")
+        // 页面操作账本（v0.9.22 ③-1）：journal 每批结束把原始 JSON 上报宿主，
+        // 两本 journal（page / agentToolWorld）都要接。
+        config.userContentController.add(
+            pageProbeProxy, contentWorld: .page, name: "pageEditBatch")
+        config.userContentController.add(
+            pageProbeProxy, contentWorld: WebView.agentToolWorld, name: "pageEditBatch")
         // 页面通知桥（v0.9.8 件 ①-1）：page world 的 web-notifications.js 把
         // Notification.requestPermission / new Notification 转给宿主；单例不强持有
         // 标签，不存在 controller→handler→state 的释放环。
@@ -2444,6 +2450,16 @@ try {
                 Log.privacy.info("clipboard read guard injected for \(host, privacy: .public)")
                 webView.evaluateJavaScript(Self.clipboardReadGuardJS, completionHandler: nil)
             }
+            // 页面操作账本（v0.9.22 ③-1）：新文档提交后把同 URL 的批次灌回两个
+            // 世界，撤销/重做在导航后仍可用（批次以"可重新应用"的形态进入页面）。
+            if let url = webView.url, let scheme = url.scheme?.lowercased(),
+               scheme == "http" || scheme == "https" {
+                let tabID = parent.tabID
+                Task { @MainActor in
+                    await PageEditLedgerStore.shared.restore(
+                        tabID: tabID, url: url.absoluteString, webView: webView)
+                }
+            }
             parent.state.contentProcessCrashed = false
             parent.state.crashAutoReloadSuppressed = false
             // 新文档：清掉上一页的工作流提示（是否再提示由 didFinish 决定）。
@@ -3861,6 +3877,16 @@ private final class WeakScriptMessageProxy: NSObject, WKScriptMessageHandler {
         switch message.name {
         case "beforeUnloadWatch": state?.hasBeforeUnloadListener = true
         case "popupProbe": state?.notePopupProbeReported()
+        case "pageEditBatch":
+            guard let dict = message.body as? [String: Any],
+                  let payload = dict["payload"] as? String,
+                  let webView = message.webView,
+                  let tabID = PageEditLedgerStore.tabID(for: webView) else { break }
+            let world = PageEditLedgerCore.World(
+                rawValue: (dict["world"] as? String) ?? "page") ?? .page
+            PageEditLedgerStore.shared.note(
+                payload: payload, tabID: tabID, world: world,
+                url: webView.url?.absoluteString)
         default: break
         }
     }

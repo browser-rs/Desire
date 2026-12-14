@@ -56,6 +56,8 @@ struct SiteControlsView: View {
     @ObservedObject private var agentPrefs = SiteAgentPreferenceStore.shared
     /// 站点级「Agent 不记忆此站」（v0.9.7 件 ②-1）。
     @ObservedObject private var agentMemory = AgentMemoryStore.shared
+    /// 页面操作账本（v0.9.22 ③-1）：面板例外，直接观察 store。
+    @ObservedObject private var pageEdits = PageEditLedgerStore.shared
     /// 全局自动播放档（视频平台默认豁免的解析基准）。
     let globalAutoPlay: AutoPlayPolicy
     /// 当前页缩放（Tab.applyPageZoom 的真实值，1.0 = 100%）。
@@ -65,6 +67,11 @@ struct SiteControlsView: View {
     /// 本页被拦掉的弹窗次数（v0.9.21 ①-1）：大于 0 时「弹窗」那一行下面多一行
     /// 「已拦截 N 个弹窗 · 本站始终允许」。
     var popupBlocks: Int = 0
+    /// 页面操作账本（v0.9.22 ③-1）：按标签页观察；快照用 demoEditCount 显式给数。
+    var tabID: UUID? = nil
+    var demoEditCount: Int? = nil
+    var undoPageEdit: () -> Void = {}
+    var redoPageEdit: () -> Void = {}
     /// 当前页 URL / 阅读模式状态（站点动作栏用）。
     let currentURL: String?
     let isReaderActive: Bool
@@ -73,6 +80,11 @@ struct SiteControlsView: View {
     @Environment(\.appAccent) private var appAccent: Color
 
     private var font: SiteFont { store.effectiveFont(for: host) }
+
+    /// 本页编辑批次数（demo 优先，快照用）。
+    private var editCount: Int {
+        demoEditCount ?? tabID.map { pageEdits.batches(for: $0).count } ?? 0
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -165,6 +177,9 @@ struct SiteControlsView: View {
                                   help: "Block windows this site opens with window.open or target=_blank")
             if popupBlocks > 0 {
                 popupBlockedRow
+            }
+            if editCount > 0 {
+                pageEditRow
             }
             permissionBlockToggle(.clipboardRead,
                                   help: "Stop this site from reading your clipboard (WebKit already requires a user gesture)")
@@ -437,6 +452,28 @@ struct SiteControlsView: View {
             .pickerStyle(.menu)
             .frame(width: 96)
         }
+    }
+
+    /// 「本页编辑 N 步 · 撤销 · 重做」（v0.9.22 ③-1）：账本按标签页跨导航保留，
+    /// 值不显示（只显示字段数）；撤销/重做走同一套 journal。
+    private var pageEditRow: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "pencil.and.list.clipboard")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .frame(width: 16)
+            Text("\(editCount) page edit(s)")
+                .font(.system(size: 11.5))
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 8)
+            Button("Undo") { undoPageEdit() }
+                .controlSize(.small)
+                .accessibilityIdentifier("site.pageedits.undo")
+            Button("Redo") { redoPageEdit() }
+                .controlSize(.small)
+                .accessibilityIdentifier("site.pageedits.redo")
+        }
+        .help("Edits the agent made to this page — kept across navigation within this tab")
     }
 
     /// 「已拦截 N 个弹窗 · 本站始终允许」（v0.9.21 ①-1）：站点规则 deny 时改成 allow；

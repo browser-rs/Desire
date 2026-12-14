@@ -285,6 +285,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/Memory/MemoryImport.swift
   apps/macos/Desire/Features/Workflows/Workflow.swift
   apps/macos/Desire/Features/Workflows/WorkflowEditCore.swift
+  apps/macos/Desire/Features/Browsing/PageEditLedgerCore.swift
   apps/macos/Desire/Features/ImagePro/FrameAnimationCore.swift
   apps/macos/Desire/Features/Workflows/WorkflowSkillExport.swift
   apps/macos/Desire/Features/Agent/SkillVars.swift

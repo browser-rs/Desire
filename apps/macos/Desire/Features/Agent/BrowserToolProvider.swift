@@ -165,17 +165,58 @@ class BrowserToolProvider {
     }
 
     /// 只在这把工具真的记了新批次时落账本（避免"点了但没改"也出现可撤销行）。
+    /// v0.9.22 ③-1：把导出载荷交给页面操作账本（跨导航保留），并把 tabID/batchID
+    /// 写进审计记录——撤销/重做按记录找回原标签页，不再依赖"当前选中标签页"。
+    @discardableResult
     static func recordPageEdit(tool: String, webView: WKWebView,
+                               world: PageEditLedgerCore.World,
                                before: (seq: Int, count: Int),
-                               after: (seq: Int, count: Int)) {
-        guard after.seq > before.seq, after.count > 0 else { return }
+                               after: (seq: Int, count: Int)) async -> PageEditLedgerCore.Batch? {
+        guard after.seq > before.seq, after.count > 0 else { return nil }
+        let tabID = PageEditLedgerStore.tabID(for: webView)
+        var batch: PageEditLedgerCore.Batch?
+        if let tabID,
+           let raw = try? await webView.callAsyncJavaScript(
+               "return __desirePageEditExport()", arguments: [:], in: nil,
+               contentWorld: world.contentWorld) as? String,
+           raw != "null" {
+            batch = PageEditLedgerStore.shared.note(
+                payload: raw, tabID: tabID, world: world,
+                url: webView.url?.absoluteString)
+        }
         _ = AgentActionStore.shared.recordPageEdit(
-            tool: tool, host: webView.url?.host,
+            tool: tool, host: webView.url?.host, tabID: tabID, batchID: batch?.id,
             summary: "Page edit (\(after.count) field\(after.count == 1 ? "" : "s"))")
+        return batch
     }
 
-    /// 两本 journal 的撤销（页面世界 + agentToolWorld），结果合并成原 JSON 形状。
+    /// 两本 journal 的撤销 / 重做（页面世界 + agentToolWorld），结果合并成原 JSON 形状。
     static func undoPageEditBothWorlds(_ webView: WKWebView, steps: Int) async -> String {
+        await applyPageEditBothWorlds(webView, steps: steps, function: "__desirePageEditUndo")
+    }
+
+    /// v0.9.22 ③-1：重做（含导航后导入的"可重新应用"批次）。
+    static func redoPageEditBothWorlds(_ webView: WKWebView, steps: Int) async -> String {
+        await applyPageEditBothWorlds(webView, steps: steps, function: "__desirePageEditRedo")
+    }
+
+    /// 清空两本 journal（桥 /page/edits/clear 与审计面板"清空"共用）。
+    static func clearPageEditBothWorlds(_ webView: WKWebView) async -> Int {
+        var cleared = 0
+        for world in [WKContentWorld.page, WebView.agentToolWorld] {
+            let raw = try? await webView.callAsyncJavaScript(
+                "return __desirePageEditClear()", arguments: [:], in: nil,
+                contentWorld: world)
+            if let text = raw as? String, let data = text.data(using: .utf8),
+               let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                cleared += (dict["cleared"] as? Int) ?? 0
+            }
+        }
+        return cleared
+    }
+
+    private static func applyPageEditBothWorlds(_ webView: WKWebView, steps: Int,
+                                                function: String) async -> String {
         func parse(_ raw: Any?) -> (restored: Int, skipped: Int, conflicts: Int, remaining: Int) {
             guard let text = raw as? String, let data = text.data(using: .utf8),
                   let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
@@ -187,7 +228,7 @@ class BrowserToolProvider {
         var restored = 0, skipped = 0, conflicts = 0, remaining = 0
         for world in [WKContentWorld.page, WebView.agentToolWorld] {
             let raw = try? await webView.callAsyncJavaScript(
-                "return __desirePageEditUndo(\(steps))", arguments: [:], in: nil,
+                "return \(function)(\(steps))", arguments: [:], in: nil,
                 contentWorld: world)
             let part = parse(raw)
             restored += part.restored

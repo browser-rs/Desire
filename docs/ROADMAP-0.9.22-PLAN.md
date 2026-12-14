@@ -408,6 +408,23 @@ Desire 只有手动清理。
 
 **依赖与顺序**：批 A（旗舰先行）；core 先于 JS/Store；UI 可后置但同批提交。
 
+**已落地（2026-12-14）**，与设计契约的出入与验收数字：
+- 纯逻辑 `PageEditLedgerCore`（批次上限/URL 归一化/载荷解析/摘要打码/导入拼装）+
+  宿主 `PageEditLedgerStore`（按 tabID 内存、`didCommit` 回灌、栈深度查询）。
+- journal 每批结束经 `pageEditBatch` 消息上报宿主（两本 journal 各带 world 前缀），
+  不再只靠工具调用点——`/execute` 驱动的 journal 也能进账本（E2E 因此不需要假模型）。
+- 新增工具 `redoPageEdit`、桥 `/page/edits`（列表/栈/undo/redo/clear）、站点面板行、
+  审计面板 pageEdit 行 Redo（按记录的 tabID 找回原标签页，不再依赖"当前选中页"）。
+- 回灌语义：同 URL（scheme+host+path，忽略 query）的批次以"可重新应用"栈进入页面；
+  当前值等于 before 才写 after，否则 conflicts——导航后的页面本来就是 before。
+- **验收数字**：harness **7021/0**（新增 12 条 page-ledger 断言）；E2E `page-ledger`
+  **23/23**（新实例：记录→打码→敏感字段→导航离开/回来→redo→undo→标签隔离→清空→
+  站点面板像素差异）；agent-eval **E84 46/46**（真模型轨迹：fill → 导航 → redoPageEdit）；
+  Debug 构建零警告；新增 2 条三语键（xcstrings diff 只有插入）；`dpp-forms` 未受影响的
+  DPP 断言留 ⑩。
+- **没有自动覆盖的**：审计面板 Redo 按钮的真实点击（AX/人工）；页面自己恢复表单值时的
+  undo 冲突路径（设计上如实拒绝，未单独造页）；bfcache 往返（只测了正常导航）。
+
 ### ③-2 工作流事件触发（P2）
 
 **用户场景**：录好的一段"打开报表页 → 点导出 → 下载"工作流，只能按分钟/每天/每周跑。

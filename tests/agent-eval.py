@@ -31,7 +31,9 @@ import sys
 import tempfile
 import re
 import time
+import threading
 from datetime import datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import urllib.error
 import urllib.request
 import uuid
@@ -1150,6 +1152,47 @@ c.addEventListener('click', function(ev) {
                 emit_tool("call_e20_click", "clickAt", {"x": float(cx), "y": float(cy)})
             else:
                 emit_tool("call_e20_look", "screenshot", {})
+            return
+
+        # LEDGER（v0.9.22 ③-1）：页面操作账本——① fill 一个输入框；② 手册在
+        # bridge 侧做"导航离开再回来"，模型这一回合只调 redoPageEdit 把批次重新
+        # 应用；回执里 restored=1 才算成功。判定看 tool 回执的 JSON，不看文案语言。
+        if "LEDGER" in mode_text:
+            phase = (re.search(r"LEDGER-(\d)", mode_text) or [None, "1"])[1]
+
+            def emit_tool(call_id, name, args):
+                call = {"index": 0, "id": call_id, "type": "function",
+                        "function": {"name": name, "arguments": json.dumps(args)}}
+                chunk = {"id": "chatcmpl-ledger", "object": "chat.completion.chunk",
+                         "created": int(time.time()), "model": model,
+                         "choices": [{"index": 0,
+                                      "delta": {"role": "assistant", "tool_calls": [call]},
+                                      "finish_reason": None}]}
+                self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+                done = {"id": "chatcmpl-ledger", "object": "chat.completion.chunk",
+                        "created": int(time.time()), "model": model,
+                        "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]}
+                self.wfile.write(f"data: {json.dumps(done)}\n\n".encode())
+                self.wfile.write(b"data: [DONE]\n\n")
+                self.wfile.flush(); self.close_connection = True
+
+            receipts = [m.get("content") for m in round_msgs if m.get("role") == "tool"]
+            receipts = [text for text in receipts if isinstance(text, str)]
+            if receipts:
+                last = receipts[-1]
+                if phase == "1":
+                    sse_reply("LEDGER-FILL-FAILED" if last.startswith("Error:")
+                              else "LEDGER-FILLED")
+                else:
+                    compact = last.replace(" ", "")
+                    sse_reply("LEDGER-REDONE" if '"restored":1' in compact
+                              else "LEDGER-REDO-MISS")
+                return
+            if phase == "1":
+                emit_tool("call_ledger_fill", "fill",
+                          {"selector": "#email", "value": "eval-ledger@example.com"})
+            else:
+                emit_tool("call_ledger_redo", "redoPageEdit", {"steps": 1})
             return
 
         # TOOLGATE（v0.9.21 ②-1）：工具开关。同一会话四个回合（提示词带 TOOLGATE-1..4）：
@@ -3357,6 +3400,61 @@ def case_tool_gate():
     finally:
         bridge("POST", "/approvals/policy/remove", body={"tool": tool})
         bridge("POST", "/approvals/policy/remove", body={"tool": "click", "host": "gate.test"})
+
+
+class _LedgerPageHandler(BaseHTTPRequestHandler):
+    """E84 的本地页面：/form 与 /other 同一输入框（导航往返不清账本）。"""
+
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        path = urllib.parse.urlparse(self.path).path
+        where = "form" if path == "/form" else "other"
+        body = ("""<!doctype html><html><head><meta charset="utf-8"><title>ledger</title>"""
+                """</head><body><input id="email" type="email" value="">"""
+                f"""<div id="where">{where}</div></body></html>""")
+        payload = body.encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(payload)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(payload)
+
+
+def case_page_ledger():
+    """E84 页面操作账本（v0.9.22 ③-1）：模型 fill → 导航离开再回来 → 模型
+    redoPageEdit 把批次重新应用，页面值恢复。账本按标签页内存、跨导航保留。"""
+    ensure_full_access()
+    new_agent_conversation()
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _LedgerPageHandler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    try:
+        bridge("POST", "/navigate", body={"url": base + "/form"})
+        time.sleep(1.5)
+        run_case("EVAL-LEDGER-1 把邮箱填成 eval-ledger@example.com")
+        bridge("POST", "/navigate", body={"url": base + "/other"})
+        time.sleep(1.2)
+        bridge("POST", "/navigate", body={"url": base + "/form"})
+        time.sleep(1.5)
+        run_case("EVAL-LEDGER-2 回到页面后把刚才的编辑重新应用")
+        value = bridge("POST", "/execute", body={
+            "js": "document.getElementById('email').value"}).get("result")
+        check("E84 重做后页面值恢复", value == "eval-ledger@example.com", repr(value))
+        turn = json.loads(bridge("GET", "/agent/trace")["jsonl"].split("\n")[-1])
+        steps = turn.get("steps") or []
+        names = [s.get("action") for s in steps]
+        check("E84 轨迹用了 redoPageEdit", "redoPageEdit" in names, names)
+        redo = next((s for s in steps if s.get("action") == "redoPageEdit"), {})
+        compact = (redo.get("result") or "").replace(" ", "")
+        check("E84 redo 回执 restored=1", '"restored":1' in compact,
+              (redo.get("result") or "")[:160])
+        ok_turn = "LEDGER-REDONE" in (turn.get("answer") or "")
+        check("E84 模型看到重做成功", ok_turn, (turn.get("answer") or "")[:80])
+    finally:
+        server.shutdown()
 
 
 def case_job_chain_resume():
@@ -6921,6 +7019,7 @@ CASES = [("E1 plain-echo", case_plain_echo),
          ("E21 job-chain", case_job_chain),
         ("E82 chain-resume", case_job_chain_resume),
         ("E83 tool-gate", case_tool_gate),
+        ("E84 page-ledger", case_page_ledger),
          ("E19 look-image（本地专属，EVAL_E19=1 开启）", case_look_image),
          ("E20 look-click-canvas（本地专属，EVAL_E20=1 开启）", case_look_click_canvas),
          ("E22 compaction-probe", case_compaction_probe),

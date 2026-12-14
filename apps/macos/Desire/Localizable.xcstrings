@@ -3123,6 +3123,28 @@
         }
       }
     },
+    "%lld page edit(s)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld page edit(s)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 项页面编辑"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 項頁面編輯"
+          }
+        }
+      }
+    },
     "%lld paused": {
       "localizations": {
         "en": {
@@ -33514,6 +33536,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "用 Desire 編輯"
+          }
+        }
+      }
+    },
+    "Edits the agent made to this page — kept across navigation within this tab": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent 对本页做过的编辑——同一标签页内跨导航保留"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent 對本頁做過的編輯——同一分頁內跨導覽保留"
           }
         }
       }

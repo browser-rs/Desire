@@ -2140,6 +2140,17 @@
           "timeout": 300
         }
       ]
+    },
+    "page-ledger": {
+      "what": "页面操作账本：跨导航保留、重做/撤销、敏感字段、标签隔离、桥打码（v0.9.22 ③-1）",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/page-ledger-e2e.py"
+          ]
+        }
+      ]
     }
   }
 }

@@ -28,9 +28,10 @@ enum UserScriptLoader {
     /// removal API (only removeAllUserScripts), so rebuild is the only way.
     static func builtinScripts() -> [WKUserScript] {
         var scripts: [WKUserScript] = []
-        func add(_ name: String, at time: WKUserScriptInjectionTime, mainFrameOnly: Bool = false, world: WKContentWorld? = nil) {
-            let source = load(name)
-            guard !source.isEmpty else { return }
+        func add(_ name: String, at time: WKUserScriptInjectionTime, mainFrameOnly: Bool = false, world: WKContentWorld? = nil, prefix: String = "") {
+            let loaded = load(name)
+            guard !loaded.isEmpty else { return }
+            let source = prefix.isEmpty ? loaded : prefix + "\n" + loaded
             if let world {
                 scripts.append(WKUserScript(source: source, injectionTime: time,
                                             forMainFrameOnly: mainFrameOnly, in: world))
@@ -54,12 +55,15 @@ enum UserScriptLoader {
         // 时才计数）。站点面板的「已拦截 N 个弹窗」靠它。
         add("popup-probe", at: .atDocumentStart)
         // 表单编辑 journal（v0.9.9 ③-1）：page world，fillForm/type 前后同步
-        // 调用；导航自然清空，密码/支付字段由脚本跳过。
-        add("page-edit-journal", at: .atDocumentStart, mainFrameOnly: true)
+        // 调用；密码/支付字段由脚本跳过。v0.9.22 ③-1：每批结束上报宿主账本
+        // （页面操作账本），导航后由宿主回灌。
+        add("page-edit-journal", at: .atDocumentStart, mainFrameOnly: true,
+            prefix: "window.__desirePageEditWorld = 'page';")
         // v0.9.19 ③-1：fill/select/setChecked 在 agentToolWorld 执行，需要同一份
         // journal；撤销时两本都要撤（见 undoPageEditBothWorlds）。
         add("page-edit-journal", at: .atDocumentStart, mainFrameOnly: true,
-            world: WebView.agentToolWorld)
+            world: WebView.agentToolWorld,
+            prefix: "window.__desirePageEditWorld = 'agentTool';")
         // GPC（v0.8.95 件 6）：默认关；开启后每个 frame 在文档起点声明
         // navigator.globalPrivacyControl = true（规范定义的 JS 属性）。
         if AppPrefs.defaults.bool(forKey: "sendGlobalPrivacyControl") {

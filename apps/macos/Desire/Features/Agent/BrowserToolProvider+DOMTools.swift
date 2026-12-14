@@ -1629,9 +1629,10 @@ extension BrowserToolProvider {
             }
             let pageActionJournalAfter = await Self.pageEditStatus(dppWebView,
                                                                   world: WebView.agentToolWorld)
-            Self.recordPageEdit(tool: "pageAction", webView: dppWebView,
-                                before: pageActionJournalBefore,
-                                after: pageActionJournalAfter)
+            await Self.recordPageEdit(tool: "pageAction", webView: dppWebView,
+                                      world: .agentTool,
+                                      before: pageActionJournalBefore,
+                                      after: pageActionJournalAfter)
             // 导航反馈（与 click 工具同款）：动作里的 click 可能触发页面跳转
             //——实测模型点完 download-latest 后不知道页面已换，下一轮在新的
             // 页面上调下一个动作直接报错。
@@ -2380,8 +2381,9 @@ extension BrowserToolProvider {
             }
             _ = try? await webView.evaluateJavaScript("__desirePageEditEnd()")
             let journalAfter = await Self.pageEditStatus(webView, world: .page)
-            Self.recordPageEdit(tool: "fillForm", webView: webView,
-                                before: journalBefore, after: journalAfter)
+            await Self.recordPageEdit(tool: "fillForm", webView: webView,
+                                      world: .page,
+                                      before: journalBefore, after: journalAfter)
             // 表单截图锚点（v0.8.15）：填过的字段逐个取矩形裁图、垂直拼一张
             // 附在回执上——模型视觉自检（值落对格没有）、用户回执卡看得见。
             // 上限 6 字段；截图失败静默（文本回执仍是主通道）。
@@ -3086,7 +3088,8 @@ extension BrowserToolProvider {
                                          frame: fillFrame.0?.frame)
             let after = await Self.pageEditStatus(webView, world: WebView.agentToolWorld,
                                                   frame: fillFrame.0?.frame)
-            Self.recordPageEdit(tool: "fill", webView: webView, before: before, after: after)
+            await Self.recordPageEdit(tool: "fill", webView: webView, world: .agentTool,
+                                      before: before, after: after)
             return result + (fillFrame.0.map { $0.crossOrigin ? Self.frameNote($0) : "" } ?? "")
 
         case "select":
@@ -3103,12 +3106,17 @@ extension BrowserToolProvider {
                                          frame: selectFrame.0?.frame)
             let after = await Self.pageEditStatus(webView, world: WebView.agentToolWorld,
                                                   frame: selectFrame.0?.frame)
-            Self.recordPageEdit(tool: "select", webView: webView, before: before, after: after)
+            await Self.recordPageEdit(tool: "select", webView: webView, world: .agentTool,
+                                      before: before, after: after)
             return result + (selectFrame.0.map { $0.crossOrigin ? Self.frameNote($0) : "" } ?? "")
 
         case "undoPageEdit":
             let undoSteps = max(1, min(10, (args["steps"] as? Int) ?? 1))
             return await Self.undoPageEditBothWorlds(webView, steps: undoSteps)
+
+        case "redoPageEdit":
+            let redoSteps = max(1, min(10, (args["steps"] as? Int) ?? 1))
+            return await Self.redoPageEditBothWorlds(webView, steps: redoSteps)
 
         case "setChecked":
             // 幂等勾选（只在与目标不符时点击）+ 读回状态；无参数 checked 时纯读。
@@ -3129,7 +3137,8 @@ extension BrowserToolProvider {
             let before = await Self.pageEditStatus(webView, world: WebView.agentToolWorld)
             let result = await callAsync(webView, function: "__desireSetChecked", args: cbArgs)
             let after = await Self.pageEditStatus(webView, world: WebView.agentToolWorld)
-            Self.recordPageEdit(tool: "setChecked", webView: webView, before: before, after: after)
+            await Self.recordPageEdit(tool: "setChecked", webView: webView, world: .agentTool,
+                                      before: before, after: after)
             return result
 
         case "scroll":
@@ -3204,8 +3213,8 @@ extension BrowserToolProvider {
             let typed = await SyntheticInput.type(text, in: webView)
             _ = try? await webView.evaluateJavaScript("__desirePageEditEnd()")
             let typeJournalAfter = await Self.pageEditStatus(webView, world: .page)
-            Self.recordPageEdit(tool: "type", webView: webView,
-                                before: typeJournalBefore, after: typeJournalAfter)
+            await Self.recordPageEdit(tool: "type", webView: webView, world: .page,
+                                      before: typeJournalBefore, after: typeJournalAfter)
             return typed
 
         case "waitForSelector":

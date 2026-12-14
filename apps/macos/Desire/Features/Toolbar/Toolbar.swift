@@ -496,6 +496,19 @@ struct Toolbar: View {
                                 pageZoom: tab.browser.pageZoom,
                                 blockedCount: blockedElementCount ?? 0,
                                 popupBlocks: tab.browser.popupBlocks,
+                                tabID: tab.id,
+                                undoPageEdit: {
+                                    Task { @MainActor in
+                                        _ = await BrowserToolProvider.undoPageEditBothWorlds(
+                                            webView, steps: 1)
+                                    }
+                                },
+                                redoPageEdit: {
+                                    Task { @MainActor in
+                                        _ = await BrowserToolProvider.redoPageEditBothWorlds(
+                                            webView, steps: 1)
+                                    }
+                                },
                                 currentURL: webView.url?.absoluteString,
                                 isReaderActive: isReadingMode,
                                 actions: SiteControlsView.Actions(

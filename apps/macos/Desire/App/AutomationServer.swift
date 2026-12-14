@@ -1048,6 +1048,11 @@ final class AutomationServer {
         ep("POST", "/permissions", "Set a per-site permission rule; decision allow|deny|ask (ask = remove the rule). Omit decision to cycle ask→allow→deny→ask", params: ["host:string", "type:string (camera|microphone|geolocation|popups|clipboardRead|notifications)", "decision?:string"], example: #"-d '{"host":"example.com","type":"popups","decision":"deny"}'"#)
         ep("POST", "/page/continue-insecure", "Equivalent of the error page's 'Continue to the HTTP address' button (HTTPS-only mode)", params: ["index?:int"], example: #"-d '{}'"#)
         ep("POST", "/page/undo-edit", "Undo the most recent Agent form edits in a tab (fillForm/type/select); returns restored/skipped/conflicts", params: ["steps?:int", "index?:int"], example: "-d '{\"steps\":1}'")
+        ep("GET", "/page/edits", "Page edit ledger for a tab (v0.9.22): batches recorded across navigation; values are masked", params: ["index?:int"], example: "…/page/edits?index=0")
+        ep("GET", "/page/edits/stack", "Undo/redo depth of a tab's page edit journals (page + agent worlds)", params: ["index?:int"], example: "…/page/edits/stack?index=0")
+        ep("POST", "/page/edits/undo", "Undo the most recent page edit batches (same as /page/undo-edit; works across navigation)", params: ["steps?:int", "index?:int"], example: "-d '{\"steps\":1}'")
+        ep("POST", "/page/edits/redo", "Redo (or re-apply after navigation) the most recent page edit batches", params: ["steps?:int", "index?:int"], example: "-d '{\"steps\":1}'")
+        ep("POST", "/page/edits/clear", "Clear the page edit ledger and both journals for a tab", params: ["index?:int"], example: "-d '{\"index\":0}'")
         ep("POST", "/privacy/clear-site", "Delete all website data for one host (cookies, storage, cache; subdomains included)", params: ["host:string"], example: #"-d '{"host":"example.com"}'"#)
         ep("POST", "/privacy/clear", "Clear browsing data in a time range (range: pastHour|pastDay|pastWeek|allTime); each type defaults to true", params: ["range?:string", "cookies?:bool", "cache?:bool", "storage?:bool", "history?:bool"], example: #"-d '{"range":"pastDay","history":true}'"#)
         ep("POST", "/settings/https-only", "Toggle strict HTTPS-only mode (failed upgrades no longer fall back to HTTP); applies to new webviews", params: ["enabled:bool"], example: #"-d '{"enabled":true}'"#)
@@ -4872,6 +4877,20 @@ case ("GET", "/state"):
                 let undoSteps = max(1, min(10, (body["steps"] as? Int) ?? 1))
                 return try await Self.json(Self.pageUndoEdit(
                     index: Self.index(body), steps: undoSteps))
+            case ("GET", "/page/edits"):
+                return try Self.json(Self.pageEditList(index: Self.index(query)))
+            case ("GET", "/page/edits/stack"):
+                return try await Self.json(Self.pageEditStack(index: Self.index(query)))
+            case ("POST", "/page/edits/undo"):
+                let undoSteps = max(1, min(10, (body["steps"] as? Int) ?? 1))
+                return try await Self.json(Self.pageUndoEdit(
+                    index: Self.index(body), steps: undoSteps))
+            case ("POST", "/page/edits/redo"):
+                let redoSteps = max(1, min(10, (body["steps"] as? Int) ?? 1))
+                return try await Self.json(Self.pageEditRedo(
+                    index: Self.index(body), steps: redoSteps))
+            case ("POST", "/page/edits/clear"):
+                return try await Self.json(Self.pageEditClear(index: Self.index(body)))
             case ("POST", "/page/continue-insecure"):
                 // 错误页"继续访问 HTTP 地址"按钮的桥等价（v0.8.80 严格 HTTPS-only 的 E2E）。
                 guard let tab = Self.shared.resolveIndex(Self.index(body)),
@@ -5340,7 +5359,8 @@ case ("GET", "/state"):
                     tab: query["tab"],
                     width: Self.string(query, "w").flatMap { Double($0) }.map { CGFloat($0) },
                     height: Self.string(query, "h").flatMap { Double($0) }.map { CGFloat($0) },
-                    popupBlocks: Int(query["popupBlocks"] ?? "") ?? 0
+                    popupBlocks: Int(query["popupBlocks"] ?? "") ?? 0,
+                    pageEditCount: Int(query["pageEditCount"] ?? "") ?? 0
                 ))
             case ("GET", "/bookmarks"):
                 return try Self.json(Self.bookmarks(tree: (Self.string(query, "tree") ?? "") == "1"))
@@ -9897,6 +9917,48 @@ case ("GET", "/state"):
         return ["result": await BrowserToolProvider.undoPageEditBothWorlds(webView, steps: steps)]
     }
 
+    /// 页面操作账本（v0.9.22 ③-1）：某标签页的批次摘要。值一律打码，只回
+    /// id / 世界 / URL / 时间 / 字段选择器与类型。
+    static func pageEditList(index: Int?) -> [String: Any] {
+        guard let tab = Self.shared.resolveIndex(index) else { return ["error": "no such tab"] }
+        let currentURL = tab.browser.webView.url?.absoluteString ?? ""
+        let rows: [[String: Any]] = PageEditLedgerStore.shared.batches(for: tab.id).map { batch in
+            [
+                "id": batch.id,
+                "world": batch.world.label,
+                "url": batch.url,
+                "createdAt": ISO8601DateFormatter().string(from: batch.createdAt),
+                "count": batch.count,
+                "summary": PageEditLedgerCore.summary(batch),
+                "restorable": PageEditLedgerCore.samePage(batch.url, currentURL),
+                "fields": batch.fields.map { field in
+                    ["selector": field.selector, "kind": field.kind, "label": field.label ?? ""]
+                },
+            ]
+        }
+        return ["edits": rows]
+    }
+
+    static func pageEditRedo(index: Int?, steps: Int) async -> [String: Any] {
+        guard let tab = Self.shared.resolveIndex(index) else { return ["error": "no such tab"] }
+        return ["result": await BrowserToolProvider.redoPageEditBothWorlds(
+            tab.browser.webView, steps: steps)]
+    }
+
+    static func pageEditStack(index: Int?) async -> [String: Any] {
+        guard let tab = Self.shared.resolveIndex(index) else { return ["error": "no such tab"] }
+        let depth = await PageEditLedgerStore.shared.stack(for: tab.id,
+                                                           webView: tab.browser.webView)
+        return ["undo": depth.undo, "redo": depth.redo]
+    }
+
+    static func pageEditClear(index: Int?) async -> [String: Any] {
+        guard let tab = Self.shared.resolveIndex(index) else { return ["error": "no such tab"] }
+        let cleared = await BrowserToolProvider.clearPageEditBothWorlds(tab.browser.webView)
+        PageEditLedgerStore.shared.clear(tabID: tab.id)
+        return ["cleared": cleared]
+    }
+
     static func execute(_ js: String, index: Int?,
                                 world: String = "main") async throws -> [String: Any] {
         guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
@@ -9990,7 +10052,8 @@ case ("GET", "/state"):
     /// `dataWithPDF` — unlike `screencapture -l` this works while the
     /// display is occluded, on another Space, or capture-shielded.
     static func panelSnapshot(name: String, tab: String?, width: CGFloat?, height: CGFloat?,
-                              popupBlocks: Int = 0) async throws -> [String: Any] {
+                              popupBlocks: Int = 0,
+                              pageEditCount: Int = 0) async throws -> [String: Any] {
         // 调试面板：`?name=devtools&tab=console|network|element` —— 用当场渲染的
         // NSHostingView 拍照。面板不在 popover 里（主窗分栏），走 ImageRenderer 路径，
         // 且需要临时切一下 live store 的 activePanel（渲染完立刻还原）。
@@ -10153,6 +10216,7 @@ case ("GET", "/state"):
                     autofillStore: app.formAutofillStore,
                     globalAutoPlay: .requireUserAction, pageZoom: 1.0, blockedCount: 0,
                     popupBlocks: popupBlocks,
+                    demoEditCount: pageEditCount > 0 ? pageEditCount : nil,
                     currentURL: "https://\(host)/", isReaderActive: false, actions: actions))
                     .appAccent(AppAccent.current)
                     .background(Color(nsColor: .windowBackgroundColor))

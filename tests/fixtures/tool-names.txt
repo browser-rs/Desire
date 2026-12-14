@@ -224,6 +224,7 @@ readingDigest
 recallConversation
 recallMemory
 recordGIF
+redoPageEdit
 reflect
 refreshMacContext
 releaseMemory

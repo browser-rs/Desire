@@ -49401,6 +49401,50 @@
         }
       }
     },
+    "Link Clips": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link Clips"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "链接片段"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連結片段"
+          }
+        }
+      }
+    },
+    "Move, trim, split and delete the linked clips together": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move, trim, split and delete the linked clips together"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移动、裁边、分割、删除时联动这组片段"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移動、裁邊、分割、刪除時聯動這組片段"
+          }
+        }
+      }
+    },
     "is what percent of": {
       "localizations": {
         "en": {
@@ -152586,6 +152630,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "復原本次填入"
+          }
+        }
+      }
+    },
+    "Unlink": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlink"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消链接"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消連結"
           }
         }
       }

@@ -86,6 +86,9 @@ nonisolated enum TimelineCore {
         var incomingTransition: TransitionType? = nil
         /// 已倒放（v0.8.90）：sourceURL 指向倒放产物（ProRes，无音轨）。
         var reversed: Bool? = nil
+        /// 联动组（v0.9.23 ⑤-1）：同 linkID 的片段一起移动/裁边/分割/删除；
+        /// nil = 独立。旧工程缺键安全。
+        var linkID: UUID? = nil
 
         /// 闪避参数：压低幅度（dB，负值）、进入/退出过渡时长（秒）。
         struct Ducking: Codable, Equatable, Sendable {
@@ -154,6 +157,7 @@ nonisolated enum TimelineCore {
               let audioTrack = project.tracks.first(where: { $0.kind == .audio }) else { return nil }
         var detached = clip
         detached.id = UUID()
+        detached.linkID = nil
         detached.volumeEnvelope = []
         detached.keyframes = nil
         detached.volume = 1
@@ -1228,20 +1232,150 @@ nonisolated enum TimelineCore {
         return project
     }
 
+    // MARK: - 联动组（v0.9.23 ⑤-1）
+
+    /// 把一组片段设为同一联动组（≥2 条且都存在，否则 nil）。
+    static func linkClips(_ project: Project, ids: [UUID]) -> Project? {
+        var unique: [UUID] = []
+        for id in ids where !unique.contains(id) && clip(project, withID: id) != nil {
+            unique.append(id)
+        }
+        guard unique.count >= 2 else { return nil }
+        let linkID = UUID()
+        var updated = project
+        for index in updated.tracks.indices {
+            for clipIndex in updated.tracks[index].clips.indices
+            where unique.contains(updated.tracks[index].clips[clipIndex].id) {
+                updated.tracks[index].clips[clipIndex].linkID = linkID
+            }
+        }
+        return updated
+    }
+
+    /// 解散 clip 所在的整组（所有同 linkID 的片段清回独立）。
+    static func unlinkClips(_ project: Project, clipID: UUID) -> Project {
+        guard let (_, clip) = clip(project, withID: clipID), let linkID = clip.linkID else {
+            return project
+        }
+        var updated = project
+        for index in updated.tracks.indices {
+            for clipIndex in updated.tracks[index].clips.indices
+            where updated.tracks[index].clips[clipIndex].linkID == linkID {
+                updated.tracks[index].clips[clipIndex].linkID = nil
+            }
+        }
+        return updated
+    }
+
+    /// 与 clipID 同组的所有片段 id（含自身；未联动 = 空）。
+    static func linkedIDs(_ project: Project, clipID: UUID) -> [UUID] {
+        guard let (_, clip) = clip(project, withID: clipID), let linkID = clip.linkID else {
+            return []
+        }
+        return project.tracks.flatMap(\.clips).filter { $0.linkID == linkID }.map(\.id)
+    }
+
+    /// 同组的完整片段（含自身；未联动 = 空）。
+    private static func linkedGroup(_ project: Project, clipID: UUID) -> [Clip] {
+        guard let (_, clip) = clip(project, withID: clipID), let linkID = clip.linkID else {
+            return []
+        }
+        return project.tracks.flatMap(\.clips).filter { $0.linkID == linkID }
+    }
+
+    private static func groupMembers(_ clips: [Clip]) -> [LinkedClipCore.Member] {
+        clips.map {
+            LinkedClipCore.Member(id: $0.id, start: $0.start, duration: $0.duration,
+                                  sourceStart: $0.sourceStart, minDuration: minClipDuration)
+        }
+    }
+
+    /// 把整组从工程里摘出来再逐个落位——组内成员改位时不会互相挡冲突。
+    private static func stagingWithout(_ project: Project, ids: Set<UUID>) -> Project {
+        var staging = project
+        for index in staging.tracks.indices {
+            staging.tracks[index].clips.removeAll { ids.contains($0.id) }
+        }
+        return staging
+    }
+
     static func moveClip(_ project: Project, clipID: UUID, toTrack trackID: UUID,
                          start newStart: Double) -> Project? {
         guard let (origin, clip) = clip(project, withID: clipID) else { return nil }
         // 跨轨移动要求同类别（视频片段进音频轨没有意义）。
         guard track(project, withID: trackID)?.kind == origin.kind else { return nil }
+        let group = linkedGroup(project, clipID: clipID)
+        if group.count > 1 {
+            guard let plans = LinkedClipCore.move(members: groupMembers(group),
+                                                  anchorID: clipID, newStart: newStart) else {
+                return nil
+            }
+            var updated = stagingWithout(project, ids: Set(group.map(\.id)))
+            for member in group {
+                guard let plan = plans.first(where: { $0.id == member.id }) else { return nil }
+                let destination: UUID
+                if member.id == clipID {
+                    destination = trackID
+                } else if let (memberTrack, _) = TimelineCore.clip(project, withID: member.id) {
+                    destination = memberTrack.id
+                } else { return nil }
+                var copy = member
+                copy.start = plan.start
+                guard let next = upsertClip(updated, trackID: destination, clip: copy) else {
+                    return nil
+                }
+                updated = next
+            }
+            return updated
+        }
         var moved = clip
         moved.start = max(0, newStart)
         return upsertClip(project, trackID: trackID, clip: moved)
     }
 
     /// 裁边：newStart/newDuration 任传其一；sourceStart 随左缘联动（不越源头）。
+    /// 联动组：同一裁量应用到整组，钳到组内最紧约束（最短时长/时间线 0 点/源入点 0）。
     static func trimClip(_ project: Project, clipID: UUID,
                          newStart: Double? = nil, newDuration: Double? = nil) -> Project? {
         guard let (originTrack, clip) = clip(project, withID: clipID) else { return nil }
+        let group = linkedGroup(project, clipID: clipID)
+        if group.count > 1 {
+            let members = groupMembers(group)
+            let plans: [LinkedClipCore.Plan]?
+            if let newStart {
+                plans = LinkedClipCore.trimLeft(members: members, anchorID: clipID,
+                                                newStart: newStart)
+            } else if let newDuration {
+                plans = LinkedClipCore.trimRight(members: members, anchorID: clipID,
+                                                 newDuration: newDuration)
+            } else {
+                return project
+            }
+            guard let plans else { return nil }
+            var updated = stagingWithout(project, ids: Set(group.map(\.id)))
+            for member in group {
+                guard let plan = plans.first(where: { $0.id == member.id }),
+                      let (memberTrack, _) = TimelineCore.clip(project, withID: member.id) else {
+                    return nil
+                }
+                var copy = member
+                let timeDelta = plan.start - member.start
+                copy.start = plan.start
+                copy.duration = plan.duration
+                copy.sourceStart = plan.sourceStart
+                if newStart != nil {
+                    copy.keyframes = rebased(member.keyframes, by: timeDelta,
+                                             duration: plan.duration)
+                } else if newDuration != nil {
+                    copy.keyframes = rebased(member.keyframes, by: 0, duration: plan.duration)
+                }
+                guard let next = upsertClip(updated, trackID: memberTrack.id, clip: copy) else {
+                    return nil
+                }
+                updated = next
+            }
+            return updated
+        }
         var trimmed = clip
         if let newStart {
             let delta = max(0, newStart) - clip.start
@@ -1260,10 +1394,13 @@ nonisolated enum TimelineCore {
     }
 
     /// 播放头处分割：左右两段（右段 sourceStart 顺延）；不落在片段内返回 nil。
+    /// 联动组：跨越切点的同组成员成对分裂——左段留原组，右段共享一个新 linkID。
     static func splitClip(_ project: Project, clipID: UUID, at time: Double) -> Project? {
         guard let (track, clip) = clip(project, withID: clipID),
               time > clip.start + minClipDuration,
               time < clip.end - minClipDuration else { return nil }
+        let group = linkedGroup(project, clipID: clipID)
+        let newLinkID: UUID? = group.count > 1 ? UUID() : nil
         let leftDuration = time - clip.start
         var left = clip
         left.duration = leftDuration
@@ -1274,21 +1411,46 @@ nonisolated enum TimelineCore {
         right.duration = clip.end - time
         right.sourceStart = clip.sourceStart + leftDuration
         right.keyframes = rebased(clip.keyframes, by: leftDuration, duration: right.duration)
+        if let newLinkID { right.linkID = newLinkID }
         var project = project
         guard let index = project.tracks.firstIndex(where: { $0.id == track.id }) else { return nil }
         project.tracks[index].clips.removeAll { $0.id == clipID }
         project.tracks[index].clips.append(contentsOf: [left, right])
         project.tracks[index].clips.sort { $0.start < $1.start }
+        if let newLinkID {
+            for member in group where member.id != clipID {
+                guard time > member.start + minClipDuration,
+                      time < member.end - minClipDuration,
+                      let (memberTrack, _) = TimelineCore.clip(project, withID: member.id),
+                      let memberTrackIndex = project.tracks.firstIndex(where: {
+                          $0.id == memberTrack.id
+                      }),
+                      let memberIndex = project.tracks[memberTrackIndex].clips.firstIndex(
+                          where: { $0.id == member.id }) else { continue }
+                let memberLeftDuration = time - member.start
+                var mLeft = member
+                mLeft.duration = memberLeftDuration
+                mLeft.keyframes = rebased(member.keyframes, by: 0,
+                                          duration: memberLeftDuration)
+                var mRight = member
+                mRight.id = UUID()
+                mRight.start = time
+                mRight.duration = member.end - time
+                mRight.sourceStart = member.sourceStart + memberLeftDuration
+                mRight.linkID = newLinkID
+                mRight.keyframes = rebased(member.keyframes, by: memberLeftDuration,
+                                           duration: mRight.duration)
+                project.tracks[memberTrackIndex].clips.remove(at: memberIndex)
+                project.tracks[memberTrackIndex].clips.append(contentsOf: [mLeft, mRight])
+                project.tracks[memberTrackIndex].clips.sort { $0.start < $1.start }
+            }
+        }
         return project
     }
 
     @discardableResult
     static func deleteClip(_ project: Project, clipID: UUID) -> Project {
-        var project = project
-        for index in project.tracks.indices {
-            project.tracks[index].clips.removeAll { $0.id == clipID }
-        }
-        return project
+        deleteClips(project, ids: [clipID])
     }
 
     static func addTrack(_ project: Project, kind: TrackKind) -> Project {
@@ -1964,12 +2126,19 @@ nonisolated enum TimelineCore {
 
     // MARK: - 批量操作（多选）
 
-    /// 批量删除：一组片段 id 一次移除（跨轨安全）。
+    /// 批量删除：一组片段 id 一次移除（跨轨安全）。联动组（v0.9.23 ⑤-1）：
+    /// 删组内任意一条会带上同组全部成员。
     static func deleteClips(_ project: Project, ids: [UUID]) -> Project {
+        var expanded = Set(ids)
+        let all = project.tracks.flatMap(\.clips)
+        for id in ids {
+            if let clip = all.first(where: { $0.id == id }), let linkID = clip.linkID {
+                for other in all where other.linkID == linkID { expanded.insert(other.id) }
+            }
+        }
         var project = project
         for index in project.tracks.indices {
-            let idSet = Set(ids)
-            project.tracks[index].clips.removeAll { idSet.contains($0.id) }
+            project.tracks[index].clips.removeAll { expanded.contains($0.id) }
         }
         return project
     }

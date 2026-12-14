@@ -27400,6 +27400,132 @@ func testTaskDAGCore() {
 }
 testTaskDAGCore()
 
+func testLinkedClipCore() {
+    func makeClip(_ start: Double, _ duration: Double, source: Double = 0) -> TimelineCore.Clip {
+        TimelineCore.Clip(start: start, duration: duration, sourceStart: source,
+                          sourceURL: URL(fileURLWithPath: "/tmp/link-test.mov"))
+    }
+    func pair() -> (TimelineCore.Project, UUID, UUID) {
+        var project = TimelineCore.Project()
+        project.tracks[1].clips = [makeClip(1, 4)]
+        project.tracks[2].clips = [makeClip(1, 4, source: 2)]
+        return (project, project.tracks[1].clips[0].id, project.tracks[2].clips[0].id)
+    }
+    let (base, videoID, audioID) = pair()
+    guard let linked = TimelineCore.linkClips(base, ids: [videoID, audioID]) else {
+        check("联动：链接成功", false)
+        return
+    }
+    check("联动：链接后同一 linkID",
+          linked.tracks[1].clips[0].linkID != nil
+            && linked.tracks[1].clips[0].linkID == linked.tracks[2].clips[0].linkID)
+    let unlinked = TimelineCore.unlinkClips(linked, clipID: videoID)
+    check("联动：取消链接清掉整组",
+          unlinked.tracks[1].clips[0].linkID == nil
+            && unlinked.tracks[2].clips[0].linkID == nil)
+    check("联动：少于两条拒绝链接", TimelineCore.linkClips(base, ids: [videoID]) == nil)
+    check("联动：linkedIDs 给出整组",
+          Set(TimelineCore.linkedIDs(linked, clipID: videoID)) == [videoID, audioID])
+
+    if let moved = TimelineCore.moveClip(linked, clipID: videoID,
+                                         toTrack: linked.tracks[1].id, start: 3) {
+        check("联动：移动视频音频跟随",
+              abs(moved.tracks[1].clips[0].start - 3) < 0.001
+                && abs(moved.tracks[2].clips[0].start - 3) < 0.001)
+    } else {
+        check("联动：移动视频音频跟随", false)
+    }
+    if let clamped = TimelineCore.moveClip(linked, clipID: videoID,
+                                           toTrack: linked.tracks[1].id, start: -2) {
+        check("联动：整体移动不越过 0",
+              abs(clamped.tracks[1].clips[0].start) < 0.001
+                && abs(clamped.tracks[2].clips[0].start) < 0.001)
+    } else {
+        check("联动：整体移动不越过 0", false)
+    }
+    if let trimmed = TimelineCore.trimClip(linked, clipID: videoID, newStart: 2) {
+        check("联动：左裁裁量同步、源入点顺延",
+              abs(trimmed.tracks[1].clips[0].start - 2) < 0.001
+                && abs(trimmed.tracks[1].clips[0].duration - 3) < 0.001
+                && abs(trimmed.tracks[2].clips[0].start - 2) < 0.001
+                && abs(trimmed.tracks[2].clips[0].sourceStart - 3) < 0.001)
+    } else {
+        check("联动：左裁裁量同步、源入点顺延", false)
+    }
+    if let extended = TimelineCore.trimClip(linked, clipID: videoID, newStart: 0) {
+        check("联动：左延伸被源入点 0 钳住",
+              abs(extended.tracks[1].clips[0].start - 1) < 0.001
+                && abs(extended.tracks[1].clips[0].duration - 4) < 0.001)
+    } else {
+        check("联动：左延伸被源入点 0 钳住", false)
+    }
+
+    var (shortAudio, v2, a2) = pair()
+    shortAudio.tracks[2].clips[0].duration = 2
+    if let l2 = TimelineCore.linkClips(shortAudio, ids: [v2, a2]),
+       let trimmedRight = TimelineCore.trimClip(l2, clipID: v2, newDuration: 1) {
+        check("联动：右裁钳到组内最短",
+              abs(trimmedRight.tracks[2].clips[0].duration
+                    - TimelineCore.minClipDuration) < 0.001
+                && abs(trimmedRight.tracks[1].clips[0].duration - 2.1) < 0.001,
+              "\(trimmedRight.tracks[1].clips[0].duration) "
+                + "\(trimmedRight.tracks[2].clips[0].duration)")
+    } else {
+        check("联动：右裁钳到组内最短", false)
+    }
+
+    if let split = TimelineCore.splitClip(linked, clipID: videoID, at: 3) {
+        let videos = split.tracks[1].clips
+        let audios = split.tracks[2].clips
+        check("联动：分割成对", videos.count == 2 && audios.count == 2,
+              "\(videos.count)/\(audios.count)")
+        let vLeft = videos.first { abs($0.start - 1) < 0.001 }
+        let vRight = videos.first { abs($0.start - 3) < 0.001 }
+        let aLeft = audios.first { abs($0.start - 1) < 0.001 }
+        let aRight = audios.first { abs($0.start - 3) < 0.001 }
+        check("联动：左对同组、右对同组（不同组）",
+              vLeft?.linkID != nil && vLeft?.linkID == aLeft?.linkID
+                && vRight?.linkID != nil && vRight?.linkID == aRight?.linkID
+                && vLeft?.linkID != vRight?.linkID)
+        check("联动：右段源入点顺延",
+              abs((vRight?.sourceStart ?? 0) - 2) < 0.001
+                && abs((aRight?.sourceStart ?? 0) - 4) < 0.001)
+        let removed = TimelineCore.deleteClip(split, clipID: vLeft?.id ?? videoID)
+        check("联动：删除同步清掉整组（右组保留）",
+              removed.tracks[1].clips.count == 1 && removed.tracks[2].clips.count == 1
+                && removed.tracks[1].clips[0].id == vRight?.id
+                && removed.tracks[2].clips[0].id == aRight?.id)
+    } else {
+        check("联动：分割成对", false)
+        check("联动：左对同组、右对同组（不同组）", false)
+        check("联动：右段源入点顺延", false)
+        check("联动：删除同步清掉整组", false)
+    }
+
+    if let data = try? JSONEncoder().encode(linked),
+       let decoded = try? JSONDecoder().decode(TimelineCore.Project.self, from: data) {
+        check("联动：工程往返保留 linkID",
+              decoded.tracks[1].clips[0].linkID == linked.tracks[1].clips[0].linkID)
+    } else {
+        check("联动：工程往返保留 linkID", false)
+    }
+    if let data = try? JSONEncoder().encode([makeClip(0, 2)]),
+       let decoded = try? JSONDecoder().decode([TimelineCore.Clip].self, from: data) {
+        check("联动：旧片段缺 linkID 解码为 nil", decoded[0].linkID == nil)
+    } else {
+        check("联动：旧片段缺 linkID 解码为 nil", false)
+    }
+    if let afterUnlink = TimelineCore.moveClip(unlinked, clipID: videoID,
+                                                toTrack: unlinked.tracks[1].id, start: 3) {
+        check("联动：取消后各自独立",
+              abs(afterUnlink.tracks[2].clips[0].start - 1) < 0.001
+                && abs(afterUnlink.tracks[1].clips[0].start - 3) < 0.001)
+    } else {
+        check("联动：取消后各自独立", false)
+    }
+}
+testLinkedClipCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

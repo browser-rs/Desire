@@ -124,6 +124,25 @@ enum VideoProCommands {
                 }
                 store.clearSelection()
                 return ["ok": true, "selected": ""]
+            case "link":
+                // 音视频联动（v0.9.23 ⑤-1）：≥2 条片段成组，移动/裁边/分割/删除跟随。
+                let ids = (body["ids"] as? [String])?.compactMap { UUID(uuidString: $0) } ?? []
+                guard let next = TimelineCore.linkClips(store.project, ids: ids),
+                      let first = ids.first,
+                      let linkID = TimelineCore.clip(next, withID: first)?.1.linkID else {
+                    return ["error": "link needs ids of at least two existing clips"]
+                }
+                store.commit(next)
+                return ["ok": true, "linkID": linkID.uuidString,
+                        "ids": TimelineCore.linkedIDs(next, clipID: first).map(\.uuidString)]
+            case "unlink":
+                let id = Self.uuid(body["id"])
+                    ?? ((body["ids"] as? [String])?.first.flatMap { UUID(uuidString: $0) })
+                guard let id, TimelineCore.clip(store.project, withID: id) != nil else {
+                    return ["error": "unlink needs id or ids"]
+                }
+                store.commit(TimelineCore.unlinkClips(store.project, clipID: id))
+                return ["ok": true]
             case "setclip":
                 guard let id = Self.uuid(body["id"]) else { return ["error": "setclip needs id"] }
                 return try setClip(id, body, store: store)
@@ -591,6 +610,7 @@ enum VideoProCommands {
                  "still": clip.still,
                  "incomingTransition": (clip.incomingTransition ?? .dissolve).rawValue,
                  "reversed": clip.reversed ?? false,
+                 "linkID": clip.linkID?.uuidString ?? NSNull(),
                  "selected": store.multiSelection.contains(clip.id) || store.selectedClipID == clip.id]
             }
         }

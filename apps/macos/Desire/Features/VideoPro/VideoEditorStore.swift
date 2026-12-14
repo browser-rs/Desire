@@ -960,9 +960,24 @@ final class VideoEditorStore: ObservableObject {
         guard let (track, clip) = TimelineCore.clip(project, withID: clipID) else { return }
         var copy = clip
         copy.id = UUID()
+        copy.linkID = nil
         copy.start = TimelineCore.makeInsertStart(project: project, trackID: track.id,
                                                   at: clip.end, duration: clip.duration)
         commit(TimelineCore.upsertClip(project, trackID: track.id, clip: copy))
+    }
+
+    /// 联动（v0.9.23 ⑤-1）：把当前多选片段设为一组。
+    func linkSelection() {
+        let ids = effectiveSelection
+        guard let next = TimelineCore.linkClips(project, ids: ids) else { return }
+        commit(next)
+    }
+
+    /// 取消链接：解散 clip 所在的整组。
+    func unlinkClip(_ clipID: UUID) {
+        let next = TimelineCore.unlinkClips(project, clipID: clipID)
+        guard next != project else { return }
+        commit(next)
     }
 
     /// 分割全部轨道（播放头处）。

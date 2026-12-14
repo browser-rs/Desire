@@ -560,6 +560,7 @@ SOURCES=(
   apps/macos/Desire/Features/Tools/ToolboxPipeline.swift
   apps/macos/Desire/Features/Tools/ToolboxPipelineCore.swift
   apps/macos/Desire/Features/VideoPro/TimelineCore.swift
+  apps/macos/Desire/Features/VideoPro/LinkedClipCore.swift
   apps/macos/Desire/Features/VideoPro/MulticamCore.swift
   apps/macos/Desire/Features/VideoPro/ClipMaskCore.swift
   apps/macos/Desire/Features/VideoPro/RotoMaskCore.swift

@@ -1801,6 +1801,14 @@ private struct TimelineClipView: View {
                 .fill(fillColor)
                 .overlay(RoundedRectangle(cornerRadius: 4)
                     .strokeBorder(isSelected ? accent : Color.clear, lineWidth: 1.5))
+                .overlay(alignment: .topTrailing) {
+                    if clip.linkID != nil {
+                        Image(systemName: "link")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(.white.opacity(0.85))
+                            .padding(3)
+                    }
+                }
             // 视频缩略图条（v0.8.48）：按片段源区间切帧铺满 lane。
             if track.kind == .video, !thumbnails.isEmpty, sourceDuration > 0 {
                 VideoThumbnailStrip(images: thumbnails,
@@ -1902,6 +1910,13 @@ private struct TimelineClipView: View {
         .contextMenu {
             Button(String(localized: "Split")) { store.splitAtPlayhead() }
             Button(String(localized: "Duplicate")) { store.duplicateClip(clip.id) }
+            if store.effectiveSelection.count >= 2 {
+                Button(String(localized: "Link Clips")) { store.linkSelection() }
+                    .help(String(localized: "Move, trim, split and delete the linked clips together"))
+            }
+            if clip.linkID != nil {
+                Button(String(localized: "Unlink")) { store.unlinkClip(clip.id) }
+            }
             if track.kind == .video, clip.sourceURL != nil {
                 Button(String(localized: "Detach Audio")) { store.detachAudio(of: clip.id) }
             }

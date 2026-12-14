@@ -2276,6 +2276,18 @@
           "timeout": 240
         }
       ]
+    },
+    "video-linked-clips": {
+      "what": "VideoPro 音视频联动 clip group（v0.9.23 ⑤-1）：link/unlink、移动/裁边/分割/删除跟随、成对分裂、保存重开",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/video-linked-clips-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

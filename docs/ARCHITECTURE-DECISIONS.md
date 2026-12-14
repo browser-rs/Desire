@@ -768,6 +768,22 @@
   `cd apps/macos/WhiteboardWebApp && npm ci && bash build.sh`（`bundle.js` 进仓库，
   app 构建不依赖 node）。
 
+- **DSP 按 `CMSampleBuffer` 分块时，整段算法不能直接塞进块里（2026-12-14 ⑤-1）**：
+  `AVAssetReader` 给的 PCM 块大小不定（实测 640–8192 帧，与采样率/编码器压缩包对齐有关），
+  渲染管线是逐块调 DSP 的。EQ/压缩/限制这类"样本局部 + 少量状态"的算法逐块跑没问题；
+  **STFT 系（谱减、降噪、任何要重叠相加的）必须做成流式**：跨块保留输入尾巴与已叠权重，
+  按绝对位置记账，只输出"窗口重叠已经叠满"的采样（本版第一次实现把整段 STFT 塞进每块，
+  块尾不足一帧的部分被当成未覆盖清零——正弦变小声、噪声反而变大，E2E 当场抓到）；多声道
+  共用的帧起点只在声道循环外推进一次（否则第二个声道拿到已被推进的起点、一帧都不处理，
+  直接下标越界崩溃）。噪声谱这类全局量在渲染前**预读一段**（本版限制 10 秒 / 3.8 MB）估计，
+  不要整段解码。输出侧不要依赖解码块大小：重排成固定 4096 帧、自己算 PTS 写
+  `CMAudioSampleBufferCreateReadyWithPacketDescriptions`。
+- **离屏快照（`/panel/snapshot`）里不要用 `List`（2026-12-14 ③-1）**：SwiftUI 的 List
+  在 macOS 上是 NSTableView 系，离屏宿主里整块空白（行一条都画不出来）；可拍的面板用
+  `ScrollView` + `VStack` 行，高度用 `onGeometryChange` 量出来再 `frame(height:)`。另外
+  `VStack` 分到多余高度时会把子块**居中**（详情区被拉开半屏空档）：要贴顶就放
+  `Spacer(minLength: 0)`，要贴内容高就 `.fixedSize(horizontal: false, vertical: true)`。
+
 ## 性能与页面生命周期（v0.8.84 立，先量后做）
 
 - **"不限/关闭"的哨兵值（0、-1、nil）喂进折算函数之前先查它的约定**（v0.8.84

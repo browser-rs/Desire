@@ -946,3 +946,50 @@
   （本次 48/48）。③ 发版后在已发的核心里发现一处崩溃（`MarkdownEditCore` 在 `İ` 之后偏移
   越界）——**接 UI 之前先把要用的纯逻辑拿真实字符过一遍**，纯逻辑进了 harness 不等于没有
   输入域上的坑（harness 夹具全是 ASCII）。
+
+## v0.9.21 增补（2026-12-14）
+
+主题「干得多、说得清」的八个条目全部落地（提交未推送；每项一个已验证的提交）：
+
+- **④-1 作业链**（`1ad6170a`，旗舰）：多步链落盘（`JobChainRun`，错过的续跑点、停因、
+  每步 jobID 与产物路径）、`resume` 可带补丁改失败步及之后的参数、取消链连带取消当前作业、
+  启动对账；作业面板的「任务链」段（限高 210pt 自滚）。三处实测坑：启动即失败的步骤要
+  接终态回调；只有链最靠后一步的终态能推进；自动推进时停链要往发起会话写备注。
+  顺带发现并修了**退出挂起**（有 sheet 时 `terminate:` 在问 delegate 之前就中止，
+  `c47e601f`）：收 sheet 放在发起终止之前，菜单「退出」走同一个入口。
+- **②-1 工具逐个开关**（`18b410bd`）：能力页行尾开关 = 全局 deny 规则的写/删；原本"总是
+  允许"的记在 `ApprovalPolicy.suspendedDecision`，打开时还原。关掉的工具不进请求
+  （回合开始快照）、在飞旧请求被审批闸拒绝。行提示挂整行会盖掉开关自己的提示——外层
+  `.help` 优先（详见决策日志）。
+- **①-1 弹窗拦截**（`c3be7a38`）：`blockGesturelessPopups`（**默认关**，spike (c) 不成立）、
+  `PopupPolicyCore` 决策表、引擎偏好五点同步、页面探针计数、站点面板「已拦截 N 个弹窗 ·
+  本站始终允许」；补了 `target=_blank` 绕过站点弹窗规则的既有漏洞。**spike 数据与结论在
+  规划稿 ①-1**；副产物：`/execute` 带用户手势（脚本点击可验手势路径），而
+  `/editor/synthetic` 的真实 NSEvent 到不了宿主里的网页视图。
+- **③-1 工作流步骤编辑**（`6817372c`）：`WorkflowEditCore` + 桥 `POST /workflow/edit` +
+  编辑器 sheet（整份校验、失败整份不落）。
+- **⑤-1 音频降噪**（`920fd960`）：谱减一级（默认关，强度 0–100%）；为它重写渲染管线
+  （流式谱减 + CMSampleBuffer 自算时间戳）。见下「教训」。
+- **⑥-1 逐帧动画导出**（`da3557ff`）：可见图层 → GIF / APNG（时长、循环、顺序）；动图
+  WebP 本机 ImageIO 写不了。修了 GIFEncoder 的调色临时目录泄漏与 `frame_%05d.png` 命名约束。
+- **⑦-2 DOCX 词句级格式**（`ce4d8455`）：按出现序号定位一段文字、拆 run、粗/斜/下划线；
+  下划线关写显式 `none`（删标签等于继承样式）。
+- **④-2 订阅关键词 + 任务时区**（`1b9f2181`）、**⑫ 字幕/笔记本/日历联系人提取器**
+  （`c31ec697`）、**⑩ 填表字段类型校验**（`bb7278fc`）。
+
+**教训（已进对应细则文档的只记入口）**：
+
+- **按 `CMSampleBuffer` 分块的 DSP 不能用整段算法**：解码块 640–8192 帧不等，整段 STFT
+  塞进块里会把块尾当"未覆盖"清零（正弦变小、噪声变大）；流式实现要按绝对位置记帧、
+  只输出"已定稿"的采样，多输出一个 hop 会让下一帧的累加落到负下标（两次崩溃都这么来的）。
+- **离屏快照里 `List` 画不出来**（NSTableView 系依赖窗口）——可拍的面板用 ScrollView +
+  量出来的高度；`VStack` 有多余空间时会把子块居中，加 `Spacer(minLength: 0)` + `fixedSize`
+  才贴顶。
+- **`Localizable.xcstrings` 的键序不是字典序**：加键时就地插入（`/tmp/xcstrings-add.py`
+  那套），改完 `git diff --stat` 只能是插入；整份 `sorted()` 会重写三万多行。
+- **同一英文词在不同语境里不能共用一个键**："Format" 在工具页是动词（格式化），动画导出
+  里是名词（格式）——后者用了 "Image format"。
+
+**v0.9.21 回归入口**：`bash tests/run-targeted.sh job-chain agent-tool-toggle popup-block
+workflow-edit video-audio-fx image-animation docx-edit task-triggers dpp-forms sidecar
+webapp-window permissions-e2e tools`；harness `bash tests/run.sh`（7009 项）。

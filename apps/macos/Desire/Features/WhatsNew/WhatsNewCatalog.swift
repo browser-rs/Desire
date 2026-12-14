@@ -22,6 +22,32 @@ nonisolated enum WhatsNewCatalog {
 
     /// 新→旧。新增版本加在最前面，并同步 `versionTag` 不再单独维护。
     static let releases: [Release] = [
+        .init(version: "0.9.21", highlights: [
+            .init(icon: "point.3.connected.trianglepath.dotted",
+                  title: String(localized: "Chains that survive a failure"),
+                  detail: String(localized: "Multi-step job chains are now cards in the Jobs panel: see which step stopped and why, then resume from exactly that step — optionally with corrected parameters. Finished steps never re-run.")),
+            .init(icon: "arrow.up.forward.square",
+                  title: String(localized: "Pop-ups, under control"),
+                  detail: String(localized: "An optional setting blocks windows a page opens without a click (like Safari). The site panel shows how many were blocked and lets you allow that site in one click — and the per-site pop-up rule now also covers target=_blank links.")),
+            .init(icon: "switch.2",
+                  title: String(localized: "Turn individual tools off"),
+                  detail: String(localized: "Every tool in Agent Capabilities has a switch. A turned-off tool leaves the request entirely: the model does not see it, cannot call it, and the site panel shows what is off.")),
+            .init(icon: "list.bullet.rectangle",
+                  title: String(localized: "Edit a recorded workflow"),
+                  detail: String(localized: "Fix a workflow after a site redesign: change selectors, values, URLs and notes, move, delete or insert steps — validated as a whole before anything is saved, and the next replay uses the new steps.")),
+            .init(icon: "square.stack.3d.up",
+                  title: String(localized: "Frames to GIF, voices without hiss"),
+                  detail: String(localized: "ImagePro exports layers as a frame animation (GIF or APNG with per-frame timing and looping), and VideoPro's audio chain gained spectral denoise with a strength control — off by default.")),
+            .init(icon: "textformat",
+                  title: String(localized: "Bold one word, not the paragraph"),
+                  detail: String(localized: "DOCX editing can format a single passage (bold / italic / underline, on or off) by occurrence inside a paragraph; every other run and formatting attribute stays untouched.")),
+            .init(icon: "waveform.badge.magnifyingglass",
+                  title: String(localized: "Read subtitles, notebooks, calendars"),
+                  detail: String(localized: "The document reader now understands .srt/.vtt/.ass subtitles (timestamps kept), Jupyter notebooks (cells and text outputs), .ics calendars and .vcf contacts.")),
+            .init(icon: "line.3.horizontal.decrease.circle",
+                  title: String(localized: "Feed keywords and task time zones"),
+                  detail: String(localized: "Feed-triggered tasks can fire only for articles matching your keywords, and scheduled tasks can run on a chosen time zone instead of this Mac's.")),
+        ]),
         .init(version: "0.9.20", highlights: [
             .init(icon: "square.stack.3d.up.fill",
                   title: String(localized: "See inside embedded frames"),

@@ -424,6 +424,7 @@ Desire/
 - CHANGELOG 规范
 - CHANGELOG 的 `[Unreleased]` 会被发版改名
 - 纯逻辑单测：`tests/run.sh`
+- DSP 按 `CMSampleBuffer` 分块时整段 STFT 系算法必须流式；离屏快照别用 `List`
 - 可观测性：轨迹是"派生"的，不是另存的一份
 - 成本 = "用户填的单价 × 消息上的 token"，没有内置价格表
 - 使用统计页与 `GET /agent/stats` 同源

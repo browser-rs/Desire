@@ -10707,6 +10707,22 @@
         }
       }
     },
+    "An optional setting blocks windows a page opens without a click (like Safari). The site panel shows how many were blocked and lets you allow that site in one click — and the per-site pop-up rule now also covers target=_blank links.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增「拦截弹窗」设置：页面没经过你的点击就弹出的窗口会被拦掉（与 Safari 一致）。站点面板显示拦了多少，并支持「本站始终允许」；站点自己的弹窗规则现在还管 target=_blank 链接。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增「攔截彈窗」設定：頁面沒有經過你的點擊就彈出的視窗會被攔下（與 Safari 一致）。網站面板顯示攔了多少，並支援「本網站永遠允許」；網站自己的彈窗規則現在也管 target=_blank 連結。"
+          }
+        }
+      }
+    },
     "Angle": {
       "extractionState": "manual",
       "localizations": {
@@ -15864,6 +15880,22 @@
         }
       }
     },
+    "Bold one word, not the paragraph": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只加粗一句话"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只加粗一句話"
+          }
+        }
+      }
+    },
     "blurBrush": {
       "extractionState": "manual",
       "localizations": {
@@ -18204,6 +18236,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "把文字工具串成可重用的流程，上一步輸出直接餵給下一步"
+          }
+        }
+      }
+    },
+    "Chains that survive a failure": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "断了也能续的任务链"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "斷了也能續的任務鏈"
           }
         }
       }
@@ -27439,6 +27487,22 @@
         }
       }
     },
+    "DOCX editing can format a single passage (bold / italic / underline, on or off) by occurrence inside a paragraph; every other run and formatting attribute stays untouched.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DOCX 能单独给一段文字加粗 / 斜体 / 下划线（也可关掉），段落里其它文字与格式原样保留。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DOCX 能單獨給一段文字加粗 / 斜體 / 下劃線（也可關掉），段落裡其它文字與格式原樣保留。"
+          }
+        }
+      }
+    },
     "customized": {
       "localizations": {
         "zh-Hans": {
@@ -33400,6 +33464,22 @@
         }
       }
     },
+    "Edit a recorded workflow": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录好的工作流能改"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "錄好的工作流能改"
+          }
+        }
+      }
+    },
     "Edit steps": {
       "localizations": {
         "zh-Hans": {
@@ -35230,6 +35310,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "證據"
+          }
+        }
+      }
+    },
+    "Every tool in Agent Capabilities has a switch. A turned-off tool leaves the request entirely: the model does not see it, cannot call it, and the site panel shows what is off.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「Agent 能力」页每个工具都有了开关。关掉的工具会彻底从请求里消失：模型看不见它、也调不动它，能力页会标出哪些被关掉。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「Agent 能力」頁每個工具都有了開關。關掉的工具會徹底從請求裡消失：模型看不見它、也調不動它，能力頁會標出哪些被關掉。"
           }
         }
       }
@@ -37478,6 +37574,22 @@
         }
       }
     },
+    "Feed-triggered tasks can fire only for articles matching your keywords, and scheduled tasks can run on a chosen time zone instead of this Mac's.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "订阅源触发的任务可以只对命中关键词的文章生效；定时任务可以按指定时区（而不是本机）运行。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "訂閱源觸發的任務可以只對命中關鍵字的文章生效；定時任務可以按指定時區（而不是本機）執行。"
+          }
+        }
+      }
+    },
     "eyedropper": {
       "extractionState": "manual",
       "localizations": {
@@ -37961,6 +38073,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "無法識別的 feed 格式"
+          }
+        }
+      }
+    },
+    "Feed keywords and task time zones": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "订阅关键词与任务时区"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "訂閱關鍵字與任務時區"
           }
         }
       }
@@ -39709,6 +39837,22 @@
         }
       }
     },
+    "Fix a workflow after a site redesign: change selectors, values, URLs and notes, move, delete or insert steps — validated as a whole before anything is saved, and the next replay uses the new steps.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "站点改版后不用重录：改选择器、值、URL 与备注，移动、删除或插入步骤，保存前整份校验，下一次回放就用新步骤。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "網站改版後不用重錄：改選擇器、值、URL 與備註，移動、刪除或插入步驟，儲存前整份校驗，下一次回放就用新步驟。"
+          }
+        }
+      }
+    },
     "Fixed-layout book — pages are scaled to fit and may differ from the original design.": {
       "localizations": {
         "en": {
@@ -41079,6 +41223,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "完全訪問"
+          }
+        }
+      }
+    },
+    "Frames to GIF, voices without hiss": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "逐帧变 GIF，口播去底噪"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "逐格變 GIF，口播去底噪"
           }
         }
       }
@@ -44101,6 +44261,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "鉤子目錄"
+          }
+        }
+      }
+    },
+    "ImagePro exports layers as a frame animation (GIF or APNG with per-frame timing and looping), and VideoPro's audio chain gained spectral denoise with a strength control — off by default.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ImagePro 可以把图层导成逐帧动画（GIF 或 APNG，可设每帧时长与循环），VideoPro 音频链新增谱减降噪与强度调节——默认关。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ImagePro 可以把圖層匯出成逐格動畫（GIF 或 APNG，可設每格時長與循環），VideoPro 音訊鏈新增頻譜減法降噪與強度調節——預設關。"
           }
         }
       }
@@ -47780,6 +47956,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "IP / CIDR"
+          }
+        }
+      }
+    },
+    "Multi-step job chains are now cards in the Jobs panel: see which step stopped and why, then resume from exactly that step — optionally with corrected parameters. Finished steps never re-run.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "多步任务链在「作业」面板里以卡片出现：停在哪一步、为什么停一目了然，可以从那一步接着跑，还能顺手改参数；已成功的步骤不会重跑。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "多步任務鏈在「作業」面板裡以卡片出現：停在哪一步、為什麼停一目了然，可以從那一步接著跑，還能順手改參數；已成功的步驟不會重跑。"
           }
         }
       }
@@ -69364,6 +69556,22 @@
         }
       }
     },
+    "Pop-ups, under control": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "弹窗管得住"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "彈窗管得住"
+          }
+        }
+      }
+    },
     "Port": {
       "extractionState": "stale",
       "localizations": {
@@ -71748,6 +71956,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "重新摘要"
+          }
+        }
+      }
+    },
+    "Read subtitles, notebooks, calendars": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕、笔记本、日历都能读"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕、筆記本、行事曆都能讀"
           }
         }
       }
@@ -151930,6 +152154,22 @@
         }
       }
     },
+    "The document reader now understands .srt/.vtt/.ass subtitles (timestamps kept), Jupyter notebooks (cells and text outputs), .ics calendars and .vcf contacts.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文档读取新增字幕（.srt/.vtt/.ass，带时间戳）、Jupyter 笔记本（单元格与文本输出）、日历（.ics）与联系人（.vcf）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件讀取新增字幕（.srt/.vtt/.ass，帶時間戳）、Jupyter 筆記本（儲存格與文字輸出）、行事曆（.ics）與聯絡人（.vcf）。"
+          }
+        }
+      }
+    },
     "The frame file could not be finalized.": {
       "localizations": {
         "zh-Hans": {
@@ -152022,6 +152262,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "由上而下"
+          }
+        }
+      }
+    },
+    "Turn individual tools off": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工具可以逐个关"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工具可以逐個關"
           }
         }
       }

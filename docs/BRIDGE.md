@@ -103,11 +103,21 @@ curl -s -X POST $B/elements/add -d '{"selector":"nav","pattern":"example.com"}'
 curl -s "$B/site-settings?host=example.com"
 ```
 
+## 弹窗（v0.9.21 ①-1）
+
+```bash
+curl -s $B/settings/popup-block                                  # 「拦截无用户手势的弹窗」设置现值（默认关）
+curl -s -X POST $B/settings/popup-block -d '{"enabled":true}'     # 开 / 关；对开着的标签立即生效
+curl -s "$B/popups/blocked?index=0"                              # 本页被拦的次数 + 当前 host 上的策略（blocked / siteRule / siteBlocked / gesturelessAllowed）
+curl -s -X POST $B/popups/allow -d '{"host":"example.com"}'      # 本站始终允许（站点规则 allow，压过设置；不用刷新）
+```
+
 ## UI 验证（免屏幕录制权限）
 
 ```bash
 curl -s -X POST $B/panel -d '{"name":"downloads","show":true}'
 curl -s "$B/panel/snapshot?name=downloads"        # 进程内渲染 PNG → ~/desire_panel.png
+curl -s "$B/panel/snapshot?name=sitecontrols&popupBlocks=3"   # 锁弹层的站点控制中心；popupBlocks > 0 时带「已拦截 N 个弹窗 · 本站始终允许」一行
 curl -s -X POST $B/panel -d '{"name":"jobs","show":true}'   # 打开作业面板（工具栏的 sheet；只能开，关闭在界面里）
 ```
 

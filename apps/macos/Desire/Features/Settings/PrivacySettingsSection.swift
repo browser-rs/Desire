@@ -89,6 +89,13 @@ struct PrivacySettingsStoreSection: View {
                     SettingsRowDivider()
 
                     SettingsToggleRow(
+                        "Block Pop-ups",
+                        subtitle: "Block windows a page opens without a click, like Safari. A site that opens its sign-in window only after its server answers may be blocked — allow it from the site panel. Applies to open tabs right away.",
+                        systemImage: "arrow.up.forward.square",
+                        isOn: $settings.blockGesturelessPopups
+                    )
+                    SettingsRowDivider()
+                    SettingsToggleRow(
                         "Tracking Protection",
                         subtitle: "Block known trackers and analytics.",
                         systemImage: "eye.slash",

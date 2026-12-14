@@ -14,6 +14,17 @@
   没做）。链接的 `target=_blank`（`.linkActivated`）仍转标签（别把普通新窗口
   变成弹窗，UX 倒退）。诊断手法：`/execute` 读 `window.opener` + 页面
   outerHTML（空文档 + URL 有值 = 弹窗被转标签的典型现场）。
+- **弹窗拦截：站点规则与「拦无手势弹窗」各管一段，默认关（2026-12-14 ①-1）**：
+  两道闸——站点规则 deny 在开窗决策树里拦（有回调、能精确计数；`target=_blank` 走的是导航
+  策略里"直接开标签"的捷径，**那条捷径上也要查站点规则**，v0.8.80 起漏了两年）；「拦截无用户
+  手势的弹窗」是引擎偏好 `javaScriptCanOpenWindowsAutomatically = false`——WebKit 在页面侧就
+  拦掉、宿主没有回调，页面只看到 `window.open` 返回 null，所以计数靠 page world 探针
+  （`popup-probe.js`）。站点 deny 时引擎保持放行（每次尝试都走到决策树，计数才准），站点
+  allow 压过设置（误拦之后的出口）。**默认关**：独立小程序 spike 实测「点击 → 异步回调里再
+  开窗」在 XHR、≥1 秒定时器、读完 fetch 响应体之后都被拦——与 Safari 同源，但登录流程确实有
+  这类写法（判据 (c) 不成立 → 默认关，见 v0.9.21 规划稿）。偏好同步点：创建期 + 主框架导航
+  **决策点（提交前；didCommit 才改，页面加载即 window.open 会漏网）** + didCommit +
+  `updateNSView` + 设置 / 站点规则变化通知；视图创建之后改这个偏好仍生效（实测）。
 - **视频全屏 = WebKit 原生 element fullscreen + `WebViewContainer`**
   （2026-09-20 实测收敛；此前三轮返工的真根因）：
   - `isElementFullscreenEnabled = true` 必须保持。WebKit 会自建覆盖整屏的

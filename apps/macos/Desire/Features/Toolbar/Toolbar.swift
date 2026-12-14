@@ -495,6 +495,7 @@ struct Toolbar: View {
                                 globalAutoPlay: globalAutoPlay,
                                 pageZoom: tab.browser.pageZoom,
                                 blockedCount: blockedElementCount ?? 0,
+                                popupBlocks: tab.browser.popupBlocks,
                                 currentURL: webView.url?.absoluteString,
                                 isReaderActive: isReadingMode,
                                 actions: SiteControlsView.Actions(

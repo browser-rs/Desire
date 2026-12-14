@@ -336,6 +336,7 @@ Desire/
 **浏览器内核 / 页面 / 窗口 / 扩展**
 
 - 新窗口必须分两类处理（OAuth 弹窗 vs 链接新标签）
+- 弹窗拦截：站点规则与「拦无手势弹窗」各管一段，默认关（站点 allow 压过设置）
 - 视频全屏 = WebKit 原生 element fullscreen + `WebViewContainer`
 - 视频广告拦截规则是热插拔的
 - App Sandbox 有意关闭

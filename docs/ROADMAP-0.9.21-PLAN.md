@@ -104,7 +104,8 @@
    编辑器、⑦-2 DOCX 词句级格式。
 2. **工具开关的粒度**：默认只做"禁用 / 启用"两态；"总是允许 / 询问 / 禁用"三态留下一版。
 3. **弹窗默认值**：沿用"默认开"，但新增判据——异步回调里打开的 OAuth 形态弹窗在默认
-   拦截下仍能用；不成立则默认改关，只交"已拦截"提示与一键放行。
+   拦截下仍能用；不成立则默认改关，只交"已拦截"提示与一键放行。→ 2026-12-14 落地时按此
+   执行：(c) 不成立（XHR、≥1 秒定时器、读完响应体都被拦），**默认关**。
 4. **续跑时允许改失败步骤的参数**：默认允许（这正是续跑的意义），界面写明"这一步可能
    已产生部分结果；已成功的步骤不会重跑"。
 5. **⑫ 的范围**：默认字幕 + ipynb + ics/vcf 全做（都是纯文本解析，不引依赖）。
@@ -116,7 +117,7 @@
 
 | # | 条目 | 优先 | 定向检查（预估项数） |
 |---|---|---|---|
-| ①-1 | 弹窗拦截收尾：全局默认档 + 已拦截提示 | P1 · spike 先行 | `popup-block` ~7 |
+| ①-1 | 弹窗拦截收尾：全局默认档 + 已拦截提示 | P1 · spike 先行 | `popup-block` 20、`webapp-window`（已落地） |
 | ②-1 | 工具逐个开关 | P1 | `agent-tool-toggle` 19、E83、`tools`（已落地） |
 | ②-2 | 计划卡编辑不丢 `detail` | P0 小改 | harness ~3、E79 扩 1 条断言 |
 | ③-1 | 工作流步骤编辑器 | P1 | `workflow-edit` ~8 |
@@ -233,7 +234,46 @@ E2E `popup-block` ~7（新定向区）：夹具页加载即 `window.open` → �
 只少计数，不影响拦截）。默认开会误拦依赖无手势弹窗的站点 → 提示行就是出口，spike (c)
 不成立就改默认关。回退 = 设置关。
 
-**依赖与顺序**：批 C；spike 之前不写产品代码。
+**spike 结论（2026-12-14，独立 WKWebView 小程序，不碰产品代码）**：本地夹具页（加载即开、
+2.5 秒后再开、合成 `<a target=_blank>` 点击；按钮：同步 / fetch → 开窗 / XHR → 开窗 /
+setTimeout 0–3000 毫秒 → 开窗）跑在一个 `.prohibited` 的小程序里，真实 NSEvent 投给自己的窗口
+（不占前台，锁屏下也能跑）：
+- **(a) 成立**：`javaScriptCanOpenWindowsAutomatically = false` 时，页面加载即开的 `window.open`、
+  2.5 秒后的、合成的 `<a target=_blank>` 点击（含子框架里发起的）全部被引擎拦掉——宿主回调都不
+  发生，页面只看到 `null`；真实点击触发的照常开。
+- **(b) 成立**：视图创建之后改这个偏好立即生效（两个方向都行）——站点 allow / 设置开关都不用刷新。
+- **(c) 不成立**：点击之后的异步回调里再开窗——`fetch` 之后**不读响应体**：能开（任意延迟，试到
+  3 秒），`await fetch()` 后在同一个 async 函数里：能开；**读完响应体**（`text()` / `json()`）再开：
+  被拦；**XHR 之后**：即使 0 毫秒也被拦；`setTimeout`：< 1 秒能开、≥ 999 毫秒被拦。
+  按开放问题 3 的判据（"不成立则默认改关"）：**设置默认关**。产品里还多一类被拦——DevTools
+  网络监控会 `response.clone()` 采集响应体，克隆出的分流让手势传不进后续回调（独立小程序里装上
+  同款包装即可复现），所以"fetch 完读完响应体再开窗"在 Desire 里也开不出来（修复方向见候补池）。
+
+**已落地（2026-12-14）**，与设计契约的出入：
+- 设置 `blockGesturelessPopups`（默认关）+ 纯逻辑 `PopupPolicyCore`（设置 × 自动播放「从不」档 ×
+  站点规则）。站点 deny 时引擎保持放行——让每一次尝试都走到决策树，计数才准；站点 allow 压过
+  设置，是误拦之后的出口。桥：`GET/POST /settings/popup-block`、`GET /popups/blocked?index=N`、
+  `POST /popups/allow {host}`。
+- 引擎偏好按同一个决策表同步：创建期、主框架导航决策点（**提交前**——等到 didCommit 才改，页面
+  加载即 `window.open` 会赶在偏好前面漏网）、didCommit、`updateNSView`、以及设置 / 站点规则变化
+  的通知（`popupPolicyChanged`）；值没变不重复写。
+- 计数：站点规则拦的由决策树精确计；引擎拦的没有回调，靠 page world 探针 `popup-probe.js`
+  （包一层 `window.open`，拿回 `null` 就报一笔；`toString` / `name` / `length` 看着像原生），宿主
+  只在本页确实在拦时计数。站点面板「已拦截 N 个弹窗 · 本站始终允许」一行；离屏快照用
+  `popupBlocks` 参数拍得出来。
+- **补了一个既有漏洞**：`target=_blank` 链接走的是导航策略里"直接开标签"的捷径，从来不经过开窗
+  决策树——站点规则设了「拦截弹窗」照样开标签。现在那条捷径也查站点规则并计数。
+- 页面加载后**首个**无手势 `window.open` 有时被 WebKit 在委托前短路（`permissions-e2e` 里也记着
+  这个既有观察）——E2E 的"放行"断言因此是 2–3 个而非固定 3 个。
+
+**验收数字**：harness +7（6940 / 0，PopupPolicyCore）；`popup-block` E2E 20/20（新实例连跑三次，后台实例、
+锁屏、全程不占前台）；`webapp-window` 27/27；`permissions-e2e` 20/21（唯一失败是它自己的"实例在
+前台"前置——⑧-4 之后后台实例不再占前台，与本次改动无关）。站点面板离屏快照带 / 不带「已拦截」
+一行各拍一张，按像素差异断言（离屏宿主高度固定，看图高看不出来）。pytest 无法覆盖的：真实用户
+点击（E2E 用 `/execute` 的脚本手势——`/editor/synthetic` 的真实 NSEvent 到不了 SwiftUI 宿主里的
+网页视图，原因没查清）；Web App 窗口的弹窗策略没有单独断言（只跑了既有 27/27）。
+
+**依赖与顺序**：批 C；spike 之前不写产品代码（已按此执行）。
 
 ---
 
@@ -893,7 +933,7 @@ harness ~5（替身的增删查、唯一命中、多条拒绝）；跑前跑后�
 
 | 条目 | harness | 定向 E2E | agent-eval | 离屏 / AX |
 |---|---|---|---|---|
-| ①-1 | ~6（决策表） | `popup-block` ~7 | — | 站点控件浮层提示行 |
+| ①-1 | +7（决策表，已落地） | `popup-block` 20、`webapp-window` 27、`permissions-e2e` 20/21（前台前置，已落地） | — | 站点面板「已拦截」一行的离屏快照按像素差异断言；真实 NSEvent 点击到不了宿主网页视图（见 AGENT-TESTING） |
 | ②-1 | +15（已落地） | `agent-tool-toggle` 19（含界面段 10 条；后加的 3 条待解锁后补跑）、`tools` 三项 | E83 53/53（已落地） | 能力页五种状态的整窗截图已目检；锁屏后没读到的几项见 ②-1 的落地记录 |
 | ②-2 | ~3 | — | E79 扩 1 条 | — |
 | ③-1 | ~10 | `workflow-edit` ~8 | — | 编辑面板 |
@@ -977,3 +1017,4 @@ E82 / E83 进 `tests/agent-eval.py` 的 CASES 并过 `check-eval-registry.py`；
 | 发布包 zip 里带一条 AppleDouble 旁路 | 已知 | `BGEZh.mlmodelc/._metadata.json`：命令行 `unzip` 解出成真文件，`codesign --verify` 报封印损坏；`ditto -x -k` 与访达不受影响（v0.9.20 发布包复核） | S |
 | 前台守卫的"眼睛"放到后台线程上 | 残余 | ⑧-4 的守卫等主线程的 `didBecomeActive` 通知，实例被设为前台后 50–135ms 才还回去（`FocusLoan.returnStrayForeground`，WindowServer 日志实测）；要先确认 `NSRunningApplication` 跨线程读取的口径 | S–M |
 | 仍依赖前台的旧用例 | PARTIAL | `release-smoke.py:205`（阅读模式检查，`/command` 要 key 窗口）、`imagepro-e2e.py:85`、`capture-e2e.py:182`、agent-eval 的 E23 / E28 / E56–59：⑧-4 后改走借用并会归还，但运行期间仍占前台 | M |
+| **网络监控的 `response.clone()` 切断手势往 fetch 回调的传递** | 已有缺陷（2026-12-14 ①-1 实测） | `UserScripts/network-monitor.js:169`：`response.clone().text()` 让响应体分流，之后页面再读响应体（`text()` / `json()`）拿到的 promise 在手势之外 resolve——`window.open` / `navigator.share` / `requestFullscreen` / 需要手势的 `video.play()` 等"读完响应体再调用"都受影响（独立小程序里装上同款包装即可复现：不读响应体照常、读了就被拦）。修复方向：不用 clone，改为包 `Response.prototype.text/json/arrayBuffer` 采集页面实际读到的内容 + 对没人读的响应延后一拍再 clone；或者体采集只在 DevTools 网络面板打开时开 | M |

@@ -438,6 +438,46 @@ class BrowserState: ObservableObject {
     /// 一次 JS 往返。新文档 didStart 时复位（documentStart 眼线随新文档
     /// 重新登记）。
     var hasBeforeUnloadListener = false
+    // MARK: - 弹窗策略（v0.9.21 ①-1）
+
+    /// 本页被拦掉的弹窗次数：站点规则拦的由开窗决策树精确计数，引擎拦的靠页面探针
+    /// （`window.open` 返回 null）上报。新文档开始加载时归零。
+    @Published var popupBlocks = 0
+    /// 最近一次写给引擎的"无手势放不放行"（没写过 = nil）：值没变就不再写。
+    private var appliedGesturelessAllowed: Bool?
+
+    /// 把弹窗策略同步给引擎偏好 `javaScriptCanOpenWindowsAutomatically`。视图创建之后改
+    /// 仍然生效（spike (b)），所以导航决策点、设置 / 站点规则变化、界面更新时各同步一次。
+    /// host 为 nil = 还不知道站点（创建期、about:blank），只看设置。
+    func syncPopupPreference(_ webView: WKWebView, host: String?) {
+        let rule = host.flatMap { $0.isEmpty ? nil : $0 }
+            .flatMap { AppState.live?.privacy.permissionStore.decision(for: $0, type: .popups) }
+        let allowed = PopupPolicyCore.allowsGestureless(
+            setting: AppState.live?.settings.blockGesturelessPopups ?? false,
+            autoplayNever: createdAutoPlayPolicy == .never, rule: rule)
+        guard allowed != appliedGesturelessAllowed else { return }
+        appliedGesturelessAllowed = allowed
+        webView.configuration.preferences.javaScriptCanOpenWindowsAutomatically = allowed
+    }
+
+    /// 站点规则拦下的一次（决策树里有回调，精确计数）。
+    func notePopupBlockedByRule() {
+        popupBlocks += 1
+    }
+
+    /// 页面探针上报：这次 `window.open` 拿到了 null。只有引擎在拦、决策树没在拦时才计数
+    /// （站点 deny 时每一次尝试都走决策树，那边已经数过了）。
+    func notePopupProbeReported() {
+        guard popupBlocks < PopupPolicyCore.probeReportCap else { return }
+        let host = existingWebView?.url?.host ?? ""
+        let rule = host.isEmpty ? nil
+            : AppState.live?.privacy.permissionStore.decision(for: host, type: .popups)
+        guard PopupPolicyCore.countsProbe(
+            setting: AppState.live?.settings.blockGesturelessPopups ?? false,
+            autoplayNever: createdAutoPlayPolicy == .never, rule: rule) else { return }
+        popupBlocks += 1
+    }
+
     /// didFinish 发起的页面求值次数（v0.8.84 批 2 第 5 件，didStart 归零；
     /// /page/timing 暴露）——按发起点计，间接路径（双语流水线内部的多段
     /// 求值等）算一次。"简单页面 ≤4" 的验收读数。
@@ -535,7 +575,11 @@ class BrowserState: ObservableObject {
         let webpagePrefs = WKWebpagePreferences()
         webpagePrefs.allowsContentJavaScript = javaScriptEnabled
         config.defaultWebpagePreferences = webpagePrefs
-        config.preferences.javaScriptCanOpenWindowsAutomatically = true
+        // 无手势的 window.open 放不放行（v0.9.21 ①-1）：创建期按设置 × 自动播放档定
+        // （「从不」档一直顺带关掉它，保持不变）；导航决策点再按站点规则同步。
+        config.preferences.javaScriptCanOpenWindowsAutomatically = PopupPolicyCore.allowsGestureless(
+            setting: AppState.live?.settings.blockGesturelessPopups ?? false,
+            autoplayNever: createdAutoPlayPolicy == .never, rule: nil)
 
         // Performance optimizations
         config.preferences.setValue(true, forKey: "DOMPasteAllowed")
@@ -548,7 +592,6 @@ class BrowserState: ObservableObject {
             config.mediaTypesRequiringUserActionForPlayback = [.video, .audio]
         case .never:
             config.mediaTypesRequiringUserActionForPlayback = [.video, .audio]
-            config.preferences.javaScriptCanOpenWindowsAutomatically = false
         }
         if let guestDataStore = creationGuestDataStore {
             // 访客窗口：窗口内所有标签共享同一个临时 store（不是每个标签各建
@@ -693,10 +736,17 @@ class BrowserState: ObservableObject {
         // 期）——documentStart 的上报不能等 SwiftUI 挂载。弱代理避免
         // controller→handler→self 的强持有环（BrowserState 是标签生命周期，
         // 强环会让关掉的标签永不释放）。脚本在 page world；这里同 world 收。
+        // 弹窗探针（v0.9.21 ①-1）同款：page world 的 popup-probe.js 在 documentStart
+        // 就可能上报（页面加载即 window.open），接收端同样必须创建期就在。
+        let pageProbeProxy = WeakScriptMessageProxy(state: self)
         config.userContentController.add(
-            WeakScriptMessageProxy(state: self),
+            pageProbeProxy,
             contentWorld: .page,
             name: "beforeUnloadWatch")
+        config.userContentController.add(
+            pageProbeProxy,
+            contentWorld: .page,
+            name: "popupProbe")
         // 页面通知桥（v0.9.8 件 ①-1）：page world 的 web-notifications.js 把
         // Notification.requestPermission / new Notification 转给宿主；单例不强持有
         // 标签，不存在 controller→handler→state 的释放环。
@@ -1268,6 +1318,9 @@ struct WebView: NSViewRepresentable {
             // webview 复用不会重跑 makeNSView/observe，这里幂等补注册（remove-before-add）。
             context.coordinator.registerPluginWorldHandlers(nsView.webView, coordinator: context.coordinator)
             context.coordinator.consumePendingPluginInject(nsView.webView)
+            // 弹窗策略（v0.9.21 ①-1）：站点规则是本视图观察的对象，规则一变界面就
+            // 更新，这里顺手把引擎偏好对齐到当前 host。
+            state.syncPopupPreference(nsView.webView, host: nsView.webView.url?.host)
         }
 
     static func dismantleNSView(_ nsView: WebViewContainer, coordinator: Coordinator) {
@@ -1286,6 +1339,8 @@ struct WebView: NSViewRepresentable {
         private var slotObserver: NSObjectProtocol?
         /// 适配器清单变化的观察（v0.8.77 修 7）：导入/编辑适配器后重解析当前页。
         private var dppAdaptersObserver: NSObjectProtocol?
+        /// 弹窗策略的输入变化（设置开关 / 站点弹窗规则）的观察（v0.9.21 ①-1）。
+        private var popupPolicyObserver: NSObjectProtocol?
         private var pendingUpgrades: [String: URL] = [:]
         private var fallbackInProgress: Set<String> = []
 
@@ -1372,6 +1427,7 @@ struct WebView: NSViewRepresentable {
         func observe(_ webView: WKWebView) {
             let observeStart = Date()
             defer { Log.tabs.debug("tabswitch observe(+handlers): \(Date().timeIntervalSince(observeStart) * 1000, format: .fixed(precision: 1))ms") }
+            installPopupPolicyObserverIfNeeded()
             let contentController = webView.configuration.userContentController
             for name in Self.scriptMessageHandlers {
                 // Remove-before-add makes re-hosting the same WKWebView
@@ -2236,6 +2292,8 @@ try {
 
         func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
             parent.state.lastScrollY = 0
+            // 弹窗计数是"本页"的（v0.9.21 ①-1）：新文档开始加载就归零。
+            parent.state.popupBlocks = 0
             // 只清这个标签页的日志：导航的是它，别的标签页的日志不该被顺手抹掉。
             if parent.devToolsStore.clearConsoleOnNavigate {
                 parent.devToolsStore.clearConsole(tabID: parent.tabID)
@@ -2375,6 +2433,8 @@ try {
                     for: webView.configuration.userContentController,
                     host: host)
             }
+            // 弹窗策略（v0.9.21 ①-1）：提交后按最终 host 再对齐一次（跨 host 的跳转）。
+            parent.state.syncPopupPreference(webView, host: webView.url?.host)
             // 剪贴板读取拦截（v0.8.80）：站点规则 deny 时在页面世界覆盖
             // navigator.clipboard.readText/read（WebKit 没有这项权限 API）。
             // **必须在 didCommit 注入**：didFinish 里 isLoading 已先置 false，测试/页面
@@ -3018,6 +3078,12 @@ try {
                 decisionHandler(.allow)
                 return
             }
+            // 弹窗策略（v0.9.21 ①-1）：主框架导航**提交前**按目标 host 同步引擎偏好——
+            // 新文档的脚本开跑之前就位。等到 didCommit 才改，页面加载即 window.open
+            // 会赶在偏好前面漏网（从已放行的站点跳到别的站点时）。
+            if navigationAction.targetFrame?.isMainFrame ?? true {
+                parent.state.syncPopupPreference(webView, host: url.host)
+            }
 
             Log.agent.debug("decidePolicy: \(url.absoluteString, privacy: .public) scheme=\(url.scheme ?? "nil", privacy: .public) type=\(navigationAction.navigationType.rawValue) targetFrame=\(navigationAction.targetFrame != nil)")
             // 下载属性（<a download> / blob 另存）：WebKit 把意图标在
@@ -3099,8 +3165,18 @@ try {
 
             // Frame-less navigation (e.g. target=_blank, window.open from JS).
             // Open in a new tab instead of allowing WebKit to open a new window.
+            // 站点弹窗规则 deny 同样管这里（v0.9.21 ①-1 补漏）：这条捷径不经过开窗
+            // 决策树，此前 deny 的站点照样开标签。引擎拦无手势弹窗时，合成的链接点击
+            // 在页面侧就被拦了，到不了这里——走到这儿的要么有手势，要么引擎没拦。
             if navigationAction.targetFrame == nil {
-                if let url = navigationAction.request.url {
+                let sourceHost = navigationAction.sourceFrame.securityOrigin.host
+                let sourceRule = sourceHost.isEmpty ? nil
+                    : parent.permissionStore.decision(for: sourceHost, type: .popups)
+                if PopupPolicyCore.siteBlocks(sourceRule) {
+                    parent.permissionStore.notePopupBlocked()
+                    parent.state.notePopupBlockedByRule()
+                    Log.privacy.info("popup blocked by site rule (new-tab shortcut): \(sourceHost, privacy: .public)")
+                } else if let url = navigationAction.request.url {
                     parent.onOpenLinkInNewTab?(url)
                 }
                 decisionHandler(.cancel)
@@ -3419,9 +3495,11 @@ try {
             // 没有来源帧时退回目标地址的 host）。deny = 拦截，返回 nil 即不开窗。
             // sourceFrame 在本 SDK 里非可选，securityOrigin.host 恒有值。
             let popupSourceHost = navigationAction.sourceFrame.securityOrigin.host
-            if !popupSourceHost.isEmpty,
-               !parent.permissionStore.popupsAllowed(for: popupSourceHost) {
+            let popupRule = popupSourceHost.isEmpty ? nil
+                : parent.permissionStore.decision(for: popupSourceHost, type: .popups)
+            if PopupPolicyCore.siteBlocks(popupRule) {
                 parent.permissionStore.notePopupBlocked()
+                parent.state.notePopupBlockedByRule()
                 Log.privacy.info("popup blocked by site rule: \(popupSourceHost, privacy: .public)")
                 return nil
             }
@@ -3723,6 +3801,20 @@ try {
             }
         }
 
+        /// 弹窗策略的输入变了（设置开关 / 站点弹窗规则）：开着的页面重新同步引擎偏好，
+        /// 不用刷新（spike (b)：视图创建之后改仍然生效）。
+        private func installPopupPolicyObserverIfNeeded() {
+            guard popupPolicyObserver == nil else { return }
+            popupPolicyObserver = NotificationCenter.default.addObserver(
+                forName: .popupPolicyChanged, object: nil, queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self, let webView = self.parent.state.existingWebView else { return }
+                    self.parent.state.syncPopupPreference(webView, host: webView.url?.host)
+                }
+            }
+        }
+
         private func installSlotObserverIfNeeded() {
             guard slotObserver == nil else { return }
             slotObserver = NotificationCenter.default.addObserver(
@@ -3766,7 +3858,10 @@ private final class WeakScriptMessageProxy: NSObject, WKScriptMessageHandler {
         _ userContentController: WKUserContentController,
         didReceive message: WKScriptMessage
     ) {
-        guard message.name == "beforeUnloadWatch" else { return }
-        state?.hasBeforeUnloadListener = true
+        switch message.name {
+        case "beforeUnloadWatch": state?.hasBeforeUnloadListener = true
+        case "popupProbe": state?.notePopupProbeReported()
+        default: break
+        }
     }
 }

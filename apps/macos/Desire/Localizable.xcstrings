@@ -3205,6 +3205,22 @@
         }
       }
     },
+    "%lld pop-up(s) blocked": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已拦截 %lld 个弹窗"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已封鎖 %lld 個彈窗"
+          }
+        }
+      }
+    },
     "%lld prompt / %lld completion": {
       "localizations": {
         "en": {
@@ -10523,6 +10539,22 @@
         }
       }
     },
+    "Always Allow on This Site": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本站始终允许"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本網站永遠允許"
+          }
+        }
+      }
+    },
     "Always on %@": {
       "localizations": {
         "en": {
@@ -15443,6 +15475,22 @@
         }
       }
     },
+    "Block Pop-ups": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拦截弹窗"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "封鎖彈窗"
+          }
+        }
+      }
+    },
     "Block intrusive ad requests using the content blocker.": {
       "extractionState": "stale",
       "localizations": {
@@ -15777,6 +15825,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "BMI 計算"
+          }
+        }
+      }
+    },
+    "Block windows a page opens without a click, like Safari. A site that opens its sign-in window only after its server answers may be blocked — allow it from the site panel. Applies to open tabs right away.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拦截页面没有经过你的点击就弹出的窗口（与 Safari 相同）。个别站点要等服务器返回后才打开登录窗口，可能被误拦——在站点面板里点「本站始终允许」。对已打开的标签立即生效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "封鎖頁面沒有經過你的點擊就彈出的視窗（與 Safari 相同）。個別網站要等伺服器回應後才開啟登入視窗，可能被誤攔——在網站面板裡點「本網站永遠允許」。對已開啟的分頁立即生效。"
           }
         }
       }
@@ -68992,6 +69056,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "多邊形"
+          }
+        }
+      }
+    },
+    "Pop-ups were blocked on this page. Allow them for this site — the page keeps working, no reload needed.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本页有弹窗被拦下。允许本站弹窗后页面照常可用，不用刷新。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本頁有彈窗被攔下。允許本網站彈窗後頁面照常可用，不用重新整理。"
           }
         }
       }

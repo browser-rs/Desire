@@ -456,7 +456,7 @@ final class AutomationServer {
         ep("GET", "/conversations", "Newest agent conversations (id/title/messages/firstMessage) — pair with /conversations/delete for cleanup", params: ["limit?:int (default 20)"], example: "…/conversations?limit=5")
         ep("GET", "/media/batch/log", "Full per-batch download log (create/resolve/download/merge/pause/fail, newest last)", params: ["id:string (batch uuid)", "tail?:int (default all)"], example: "…/media/batch/log?id=…")
         ep("POST", "/media/batch/manage", "Manage a batch directly (no agent round-trip): pause/resume/cancel/skip; batchId/itemId accept 8-char short ids", params: ["action:pause|resume|cancel|skip|remove", "batchId:string", "itemId?:string"], example: #"-d '{"action":"pause","batchId":"76a91071"}'"#)
-        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|inbox|workspaces|whiteboard|syncchecklist|skillpatch|dppstudio|downloadhistory|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number"], example: "…/panel/snapshot?name=devtools&tab=network")
+        ep("GET", "/panel/snapshot", "In-process PNG of an open panel (capture-shield safe)", params: ["name:string (downloads|devtools|agentstats|agenttasks|inbox|workspaces|whiteboard|syncchecklist|skillpatch|dppstudio|downloadhistory|sitecontrols|…)", "tab?:string (devtools)", "w?/h?:number", "popupBlocks?:int (sitecontrols: show the pop-ups-blocked row, v0.9.21 ①-1)"], example: "…/panel/snapshot?name=devtools&tab=network")
         ep("POST", "/command", "Drive any BrowserCommand (menu actions)", params: ["name:string (zoomIn/newTab/bookmarkPage/toggleReader/addSelectionToWhiteboard/…)", "index?:int (selectTab)"], example: #"-d '{"name":"newTab"}'"#)
         ep("POST", "/spellcheck", "Spell-check text with NSSpellChecker (manual check; no live underlines)", params: ["text:string", "language?:string"], example: #"-d '{"text":"teh cat"}'"#)
         // Downloads
@@ -697,6 +697,10 @@ final class AutomationServer {
         ep("POST", "/settings/proxy", "Set the in-app proxy (web stores + URLSession + ffmpeg); LAN remote control stays direct", params: ["enabled:bool", "kind?:http|socks5", "host?:string", "port?:int", "username?:string", "password?:string (Keychain)"], example: #"-d '{"enabled":true,"kind":"http","host":"127.0.0.1","port":10809}'"#)
         ep("GET", "/settings/gpc", "Global Privacy Control signal state (v0.8.95)", example: "…/settings/gpc")
         ep("POST", "/settings/gpc", "Turn the Global Privacy Control signal on/off (applies to new tabs)", params: ["enabled:bool"], example: #"-d '{"enabled":true}'"#)
+        ep("GET", "/settings/popup-block", "Block-pop-ups setting (v0.9.21 ①-1): engine blocks window.open without a user gesture; default off", example: "…/settings/popup-block")
+        ep("POST", "/settings/popup-block", "Turn block-pop-ups on/off (applies to open tabs immediately)", params: ["enabled:bool"], example: #"-d '{"enabled":true}'"#)
+        ep("GET", "/popups/blocked", "Pop-ups blocked on this page (v0.9.21 ①-1): count since the last navigation + the policy in effect for the page host", params: ["index?:int"], example: "…/popups/blocked?index=0")
+        ep("POST", "/popups/allow", "Always allow pop-ups for a host (site rule allow — overrides block-pop-ups; takes effect without a reload)", params: ["host:string"], example: #"-d '{"host":"example.com"}'"#)
         ep("POST", "/site-settings/zoom", "Set per-host zoom", params: ["host:string", "zoom:double"], example: #"-d '{"host":"example.com","zoom":1.5}'"#)
         ep("POST", "/site-settings/font", "Per-site fonts: minFontSize (0=off)/fontFamily (''=off)/null=follow default; re-injects immediately", params: ["host", "minFontSize?", "fontFamily?"], example: #"-d '{"host":"a.b","minFontSize":16}'"#)
         ep("POST", "/site-settings/autoplay", "Per-site auto-play override: mode allow|block|follow (follow = global / video-site default). Takes effect on the next webview (new tab).", params: ["host:string", "mode:string"], example: #"-d '{"host":"www.youtube.com","mode":"block"}'"#)
@@ -3726,6 +3730,28 @@ case ("GET", "/state"):
                 let enabled = body["enabled"] as? Bool ?? false
                 app.settings.sendGlobalPrivacyControl = enabled
                 return try Self.json(["ok": true, "enabled": app.settings.sendGlobalPrivacyControl])
+            case ("GET", "/settings/popup-block"):
+                return try Self.json([
+                    "enabled": AppState.live?.settings.blockGesturelessPopups ?? false,
+                    // 自动播放「从不」档也会顺带拦无手势弹窗（创建期烙入，既有行为）。
+                    "autoplayNever": AppState.live?.settings.autoPlayPolicy == .never,
+                ])
+            case ("POST", "/settings/popup-block"):
+                guard let app = AppState.live else { return try Self.json(["error": "app state not ready"]) }
+                app.settings.blockGesturelessPopups = body["enabled"] as? Bool ?? false
+                return try Self.json(["ok": true, "enabled": app.settings.blockGesturelessPopups])
+            case ("GET", "/popups/blocked"):
+                return try Self.json(Self.popupBlockedState(index: Self.index(query)))
+            case ("POST", "/popups/allow"):
+                guard let host = Self.string(body, "host"), !host.isEmpty else {
+                    return try Self.json(["error": "host required"])
+                }
+                guard let store = AppState.live?.privacy.permissionStore else {
+                    return try Self.json(["error": "app state not ready"])
+                }
+                store.set(.allow, host: host, type: .popups)
+                return try Self.json(["ok": true, "host": host,
+                                      "rule": store.decision(for: host, type: .popups)?.rawValue ?? ""])
             case ("POST", "/site-settings/zoom"):
                 return try Self.json(Self.setSiteZoom(
                     host: Self.string(body, "host") ?? "",
@@ -5306,7 +5332,8 @@ case ("GET", "/state"):
                     name: query["name"] ?? "downloads",
                     tab: query["tab"],
                     width: Self.string(query, "w").flatMap { Double($0) }.map { CGFloat($0) },
-                    height: Self.string(query, "h").flatMap { Double($0) }.map { CGFloat($0) }
+                    height: Self.string(query, "h").flatMap { Double($0) }.map { CGFloat($0) },
+                    popupBlocks: Int(query["popupBlocks"] ?? "") ?? 0
                 ))
             case ("GET", "/bookmarks"):
                 return try Self.json(Self.bookmarks(tree: (Self.string(query, "tree") ?? "") == "1"))
@@ -9939,7 +9966,8 @@ case ("GET", "/state"):
     /// Renders an open panel's content view to PNG **in-process** via
     /// `dataWithPDF` — unlike `screencapture -l` this works while the
     /// display is occluded, on another Space, or capture-shielded.
-    static func panelSnapshot(name: String, tab: String?, width: CGFloat?, height: CGFloat?) async throws -> [String: Any] {
+    static func panelSnapshot(name: String, tab: String?, width: CGFloat?, height: CGFloat?,
+                              popupBlocks: Int = 0) async throws -> [String: Any] {
         // 调试面板：`?name=devtools&tab=console|network|element` —— 用当场渲染的
         // NSHostingView 拍照。面板不在 popover 里（主窗分栏），走 ImageRenderer 路径，
         // 且需要临时切一下 live store 的 activePanel（渲染完立刻还原）。
@@ -10101,6 +10129,7 @@ case ("GET", "/state"):
                     host: host, store: app.siteSettingsStore, permissionStore: app.permissionStore,
                     autofillStore: app.formAutofillStore,
                     globalAutoPlay: .requireUserAction, pageZoom: 1.0, blockedCount: 0,
+                    popupBlocks: popupBlocks,
                     currentURL: "https://\(host)/", isReaderActive: false, actions: actions))
                     .appAccent(AppAccent.current)
                     .background(Color(nsColor: .windowBackgroundColor))
@@ -10478,6 +10507,24 @@ case ("GET", "/state"):
         guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
         guard let pending = tab.browser.pendingBeforeUnload else { return ["pending": false] }
         return ["pending": true, "message": pending.message]
+    }
+
+    /// 弹窗拦截的桥入口（v0.9.21 ①-1）：本页被拦的次数 + 当前 host 上生效的策略。
+    static func popupBlockedState(index: Int?) throws -> [String: Any] {
+        guard let tab = shared.resolveIndex(index) else { return ["error": "no such tab"] }
+        let host = tab.browser.existingWebView?.url?.host ?? ""
+        let setting = AppState.live?.settings.blockGesturelessPopups ?? false
+        let rule = host.isEmpty ? nil
+            : AppState.live?.privacy.permissionStore.decision(for: host, type: .popups)
+        return [
+            "blocked": tab.browser.popupBlocks,
+            "host": host,
+            "setting": setting,
+            "siteRule": rule?.rawValue ?? "",
+            "siteBlocked": PopupPolicyCore.siteBlocks(rule),
+            "gesturelessAllowed": PopupPolicyCore.allowsGestureless(
+                setting: setting, autoplayNever: tab.browser.createdAutoPlayPolicy == .never, rule: rule),
+        ]
     }
 
     /// HTTP 认证提示的桥入口（v0.9.19 ①-2）：GET 查询、POST 回答/取消。

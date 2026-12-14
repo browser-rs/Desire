@@ -74,11 +74,6 @@ class PermissionStore: ObservableObject {
         popupBlocks += 1
     }
 
-    /// 弹窗是否放行（未设置 = 允许，保持既有行为）。
-    func popupsAllowed(for host: String) -> Bool {
-        decision(for: host, type: .popups) != .deny
-    }
-
     /// 本站是否拦截剪贴板读取（默认不拦——平台已经要求用户手势）。
     func clipboardReadBlocked(for host: String) -> Bool {
         decision(for: host, type: .clipboardRead) == .deny
@@ -114,5 +109,7 @@ class PermissionStore: ObservableObject {
 
     private func save() {
         DiskStore.save(rules, key: key)
+        // 弹窗规则是弹窗策略的输入（v0.9.21 ①-1）：开着的标签据此重新同步引擎偏好。
+        NotificationCenter.default.post(name: .popupPolicyChanged, object: nil)
     }
 }

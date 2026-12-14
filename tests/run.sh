@@ -460,6 +460,7 @@ SOURCES=(
   apps/macos/Desire/Features/Agent/AgentActionRecord.swift
   apps/macos/Desire/Features/Agent/ApprovalPolicy.swift
   apps/macos/Desire/Features/Agent/ToolGateCore.swift
+  apps/macos/Desire/Features/Settings/PopupPolicyCore.swift
   apps/macos/Desire/Features/Research/ResearchSource.swift
   apps/macos/Desire/Features/Research/ResearchRanking.swift
   apps/macos/Desire/Features/Research/DocumentResearch.swift

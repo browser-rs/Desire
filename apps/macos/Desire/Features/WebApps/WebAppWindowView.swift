@@ -181,7 +181,11 @@ private struct WebAppWebView: NSViewRepresentable {
         }
         config.defaultWebpagePreferences = prefs
         config.mediaTypesRequiringUserActionForPlayback = []
-        config.preferences.javaScriptCanOpenWindowsAutomatically = true
+        // 无手势的 window.open 放不放行（v0.9.21 ①-1）：与主窗口同一份 PopupPolicyCore；
+        // 应用窗一律允许自动播放，没有「从不」档。提交后按站点规则再对齐。
+        config.preferences.javaScriptCanOpenWindowsAutomatically = PopupPolicyCore.allowsGestureless(
+            setting: AppState.live?.settings.blockGesturelessPopups ?? false,
+            autoplayNever: false, rule: nil)
         // 页面通知（v0.9.14 ①-3）：App Mode 与主 WebView 共用同一桥/站点权限；
         // web-notifications.js 已随 builtinScripts 注入，这里补宿主 handler。
         config.userContentController.add(WebNotificationBridge.shared,
@@ -231,6 +235,8 @@ private struct WebAppWebView: NSViewRepresentable {
         }
 
         private var activeDownloads: [ObjectIdentifier: DownloadInfo] = [:]
+        /// 弹窗策略输入变化的观察句柄（v0.9.21 ①-1）。
+        private var popupPolicyObserver: NSObjectProtocol?
         private var resumeDestinations: [ObjectIdentifier: URL] = [:]
         // 窗口位置（v0.8.96 件 2）：移动 / 缩放结束写回，重开恢复。
         private var frameObservers: [NSObjectProtocol] = []
@@ -258,6 +264,27 @@ private struct WebAppWebView: NSViewRepresentable {
                 case .goBack: if webView.canGoBack { webView.goBack() }
                 case .goForward: if webView.canGoForward { webView.goForward() }
                 }
+            }
+            // 弹窗策略的输入变了（设置开关 / 站点弹窗规则）：重新同步引擎偏好，不用重开。
+            popupPolicyObserver = NotificationCenter.default.addObserver(
+                forName: .popupPolicyChanged, object: nil, queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self, let webView = self.webView else { return }
+                    self.syncPopupPreference(webView)
+                }
+            }
+        }
+
+        /// 把"无手势放不放行"按当前 host 同步给引擎偏好（视图创建之后改仍然生效）。
+        func syncPopupPreference(_ webView: WKWebView) {
+            let host = webView.url?.host ?? ""
+            let rule = host.isEmpty ? nil : permissionStore?.decision(for: host, type: .popups)
+            let allowed = PopupPolicyCore.allowsGestureless(
+                setting: AppState.live?.settings.blockGesturelessPopups ?? false,
+                autoplayNever: false, rule: rule)
+            if webView.configuration.preferences.javaScriptCanOpenWindowsAutomatically != allowed {
+                webView.configuration.preferences.javaScriptCanOpenWindowsAutomatically = allowed
             }
         }
 
@@ -292,6 +319,7 @@ private struct WebAppWebView: NSViewRepresentable {
             parent.canGoBack = webView.canGoBack
             parent.canGoForward = webView.canGoForward
             parent.currentURL = webView.url?.absoluteString
+            syncPopupPreference(webView)
         }
 
         // MARK: - 弹窗 / 外链（v0.8.96 件 2）
@@ -311,7 +339,7 @@ private struct WebAppWebView: NSViewRepresentable {
             }
             let sourceHost = navigationAction.sourceFrame.securityOrigin.host
             if !sourceHost.isEmpty, let store = permissionStore,
-               !store.popupsAllowed(for: sourceHost) {
+               PopupPolicyCore.siteBlocks(store.decision(for: sourceHost, type: .popups)) {
                 store.notePopupBlocked()
                 Log.privacy.info("webapp popup blocked by site rule: \(sourceHost, privacy: .public)")
                 return nil
@@ -728,6 +756,7 @@ private struct WebAppWebView: NSViewRepresentable {
             observations.forEach { $0.invalidate() }
             frameObservers.forEach { NotificationCenter.default.removeObserver($0) }
             if let navObserver { NotificationCenter.default.removeObserver(navObserver) }
+            if let popupPolicyObserver { NotificationCenter.default.removeObserver(popupPolicyObserver) }
         }
     }
 }

@@ -151,6 +151,17 @@
   help 里的"只看已禁用的工具"，按下的是筛选片，看起来像"确认没生效"）。按标识找用
   `tools/axfield.swift <pid> press <id>`；确认框的按钮没有标识，用
   `axfield <pid> tap <标题>`（标题**完全相等**）；整棵树的 help 用 `axdump` 读。
+  **`/editor/synthetic` 的真实 NSEvent 鼠标点击到不了 SwiftUI 宿主里的网页视图**（2026-12-14
+  实测：`POST /editor/synthetic` 坐标对、窗口对，页面收不到任何 mousedown；同样的事件投给
+  独立小程序里的 WKWebView 就正常——宿主层级里的命中测试没走通，原因未查）。要"带手势"的点击
+  用 `POST /execute` 注入 `document.querySelector(…).click()`：**`/execute` 的脚本运行在用户
+  手势里**（`navigator.userActivation.isActive` 为真），点击处理器里的 `window.open` 等手势
+  接口照常可用——弹窗拦截的 E2E（`popup-block-e2e.py`）就是这么验的。
+- **后台标签的网页视图不挂委托**：`/state` 里没被选中的标签，导航 / 开窗 delegate 已被摘掉
+  （`stopObserving`），对它 `/navigate` 既不经过决策树、也不计弹窗数、`window.open` 恒为 null。
+  按标签验行为的检查每一步先 `POST /switch-tab` 切回自己那个；页面合成的点击开出的新标签会抢
+  走选中，别假设选中不动。`/state` 的标签行**没有 id 字段**，用带记号（`?run=…`）的地址找回
+  自己那一个。
   要看一棵窗口的完整无障碍树（VoiceOver 读什么就查什么）用
   `tools/axdump.swift <pid> <窗口标题子串|#index> [maxDepth]`——2026-11-28 用它
   抓到设置页开关全部无名、工具栏排序中英混杂、周视图 help 重复两遍；

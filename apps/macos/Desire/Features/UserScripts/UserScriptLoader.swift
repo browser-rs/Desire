@@ -49,6 +49,10 @@ enum UserScriptLoader {
         // 页面通知桥（v0.9.8 ①-1）：WKWebView 无公开通知权限 API，页面
         // Notification 转发给宿主做按站点规则/本地通知（仅运行期）。
         add("web-notifications", at: .atDocumentStart, mainFrameOnly: true)
+        // 弹窗探针（v0.9.21 ①-1）：引擎拦掉无手势的 window.open 时不回调宿主，页面只
+        // 看得到返回 null——每个 frame 在 documentStart 数一笔上报（宿主只在确实拦弹窗
+        // 时才计数）。站点面板的「已拦截 N 个弹窗」靠它。
+        add("popup-probe", at: .atDocumentStart)
         // 表单编辑 journal（v0.9.9 ③-1）：page world，fillForm/type 前后同步
         // 调用；导航自然清空，密码/支付字段由脚本跳过。
         add("page-edit-journal", at: .atDocumentStart, mainFrameOnly: true)

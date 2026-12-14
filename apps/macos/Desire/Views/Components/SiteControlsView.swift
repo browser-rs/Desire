@@ -62,6 +62,9 @@ struct SiteControlsView: View {
     let pageZoom: Double
     /// 本站元素拦截规则数（父视图按 host 派生）。
     let blockedCount: Int
+    /// 本页被拦掉的弹窗次数（v0.9.21 ①-1）：大于 0 时「弹窗」那一行下面多一行
+    /// 「已拦截 N 个弹窗 · 本站始终允许」。
+    var popupBlocks: Int = 0
     /// 当前页 URL / 阅读模式状态（站点动作栏用）。
     let currentURL: String?
     let isReaderActive: Bool
@@ -160,6 +163,9 @@ struct SiteControlsView: View {
             permissionMenu(.microphone)
             permissionBlockToggle(.popups,
                                   help: "Block windows this site opens with window.open or target=_blank")
+            if popupBlocks > 0 {
+                popupBlockedRow
+            }
             permissionBlockToggle(.clipboardRead,
                                   help: "Stop this site from reading your clipboard (WebKit already requires a user gesture)")
             permissionMenu(.notifications)
@@ -431,6 +437,27 @@ struct SiteControlsView: View {
             .pickerStyle(.menu)
             .frame(width: 96)
         }
+    }
+
+    /// 「已拦截 N 个弹窗 · 本站始终允许」（v0.9.21 ①-1）：站点规则 deny 时改成 allow；
+    /// 全局拦截开着时写一条站点 allow 压过它。当前页不用刷新（引擎偏好可运行时改）。
+    private var popupBlockedRow: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.bubble")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .frame(width: 16)
+            Text("\(popupBlocks) pop-up(s) blocked")
+                .font(.system(size: 11.5))
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 8)
+            Button("Always Allow on This Site") {
+                permissionStore.set(.allow, host: host, type: .popups)
+            }
+            .controlSize(.small)
+            .accessibilityIdentifier("site.popups.allow")
+        }
+        .help("Pop-ups were blocked on this page. Allow them for this site — the page keeps working, no reload needed.")
     }
 
     /// 只能"拦截"的权限（弹窗 / 剪贴板读取）：开 = deny，关 = 删除规则。

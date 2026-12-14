@@ -2104,6 +2104,18 @@
           "timeout": 300
         }
       ]
+    },
+    "popup-block": {
+      "what": "弹窗拦截（v0.9.21 ①-1）：「拦截无用户手势的弹窗」设置开着时，页面加载即开 / 延时再开的 window.open 与合成的 <a target=_blank> 点击被引擎拦掉并由页面探针计数；带用户手势的点击触发的照常开（POST /execute 自带手势，脚本在页面里 .click()；不需要前台，锁屏下也跑）；点击之后 fetch、不读响应体再开窗照常，读完响应体 / XHR / 1.5 秒定时器之后被拦（前三个是 WebKit 的行为，读完响应体被拦是网络监控克隆响应体所致——已知限制）；POST /popups/allow 写站点 allow 规则后不用关设置就放行；站点 deny 仍优先、window.open 与 target=_blank 全部由宿主精确计数、与设置同开不翻倍；站点面板离屏快照带「已拦截」一行。会开关设置并写 127.0.0.1 的站点规则，收尾还原，不占前台",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/popup-block-e2e.py"
+          ],
+          "timeout": 240
+        }
+      ]
     }
   }
 }

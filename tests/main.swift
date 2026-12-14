@@ -10592,6 +10592,30 @@ func testApprovalPolicyHost() {
 testApprovalPolicyHost()
 testToolGateCore()
 
+func testPopupPolicyCore() {
+    check("弹窗策略：没规则、设置关 → 无手势的放行（既有行为）",
+          PopupPolicyCore.allowsGestureless(setting: false, autoplayNever: false, rule: nil))
+    check("弹窗策略：设置开 → 无手势的拦",
+          !PopupPolicyCore.allowsGestureless(setting: true, autoplayNever: false, rule: nil))
+    check("弹窗策略：自动播放「从不」照旧顺带拦，设置关也拦",
+          !PopupPolicyCore.allowsGestureless(setting: false, autoplayNever: true, rule: nil))
+    check("弹窗策略：站点显式 allow 压过设置",
+          PopupPolicyCore.allowsGestureless(setting: true, autoplayNever: true, rule: .allow))
+    check("弹窗策略：站点 deny 时引擎保持放行——每一次尝试都走到决策树，计数才准",
+          PopupPolicyCore.allowsGestureless(setting: true, autoplayNever: true, rule: .deny)
+              && PopupPolicyCore.siteBlocks(.deny))
+    check("弹窗策略：决策树只认站点 deny",
+          PopupPolicyCore.siteBlocks(.deny) && !PopupPolicyCore.siteBlocks(.allow)
+              && !PopupPolicyCore.siteBlocks(nil))
+    check("弹窗策略：探针只在引擎拦、决策树没拦时计数",
+          PopupPolicyCore.countsProbe(setting: true, autoplayNever: false, rule: nil)
+              && PopupPolicyCore.countsProbe(setting: false, autoplayNever: true, rule: nil)
+              && !PopupPolicyCore.countsProbe(setting: false, autoplayNever: false, rule: nil)
+              && !PopupPolicyCore.countsProbe(setting: true, autoplayNever: false, rule: .deny)
+              && !PopupPolicyCore.countsProbe(setting: true, autoplayNever: true, rule: .allow))
+}
+testPopupPolicyCore()
+
 func testResearchRanking() {
     let now = Date()
     let current = ResearchSource(

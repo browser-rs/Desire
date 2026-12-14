@@ -37,6 +37,16 @@ class Settings: ObservableObject {
     @Published var sendGlobalPrivacyControl: Bool {
         didSet { AppPrefs.defaults.set(sendGlobalPrivacyControl, forKey: "sendGlobalPrivacyControl") }
     }
+    /// 拦截没有用户手势的弹窗（v0.9.21 ①-1）：页面没经过点击就 `window.open` 的窗被
+    /// 引擎拦下（与 Safari 相同）。**默认关**——spike (c) 不成立：点击之后在异步回调里
+    /// 再开窗的流程（XHR 之后、1 秒以上的定时器之后）会被误拦。站点可以单独放行
+    /// （站点面板）。对开着的标签立即生效（这个引擎偏好创建后仍能改）。
+    @Published var blockGesturelessPopups: Bool {
+        didSet {
+            AppPrefs.defaults.set(blockGesturelessPopups, forKey: "blockGesturelessPopups")
+            NotificationCenter.default.post(name: .popupPolicyChanged, object: nil)
+        }
+    }
     @Published var appearanceTheme: AppearanceTheme {
         didSet { AppPrefs.defaults.set(appearanceTheme.rawValue, forKey: "appearanceTheme") }
     }
@@ -194,6 +204,7 @@ class Settings: ObservableObject {
         httpsOnlyMode = AppPrefs.defaults.object(forKey: "httpsOnlyMode") as? Bool ?? false
         showLinkPreview = AppPrefs.defaults.object(forKey: "showLinkPreview") as? Bool ?? false
         sendGlobalPrivacyControl = AppPrefs.defaults.bool(forKey: "sendGlobalPrivacyControl")
+        blockGesturelessPopups = AppPrefs.defaults.bool(forKey: "blockGesturelessPopups")
         appearanceTheme = AppearanceTheme(rawValue: AppPrefs.defaults.string(forKey: "appearanceTheme") ?? "") ?? .system
         accentColor = AccentColor(rawValue: AppPrefs.defaults.string(forKey: "accentColor") ?? "") ?? .blue
         newTabPosition = NewTabPosition(rawValue: AppPrefs.defaults.string(forKey: "newTabPosition") ?? "") ?? .end

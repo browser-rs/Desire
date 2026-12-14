@@ -2732,8 +2732,12 @@ abc=0Adef\r\n\
   fn emlx_extracts_body_and_attachments() {
     let path = temp_path("emlx");
     let message = attachment_eml().replacen("Subject: files", "Subject: Emlx Report", 1);
-    let emlx = format!("{}\n{}{}", message.len(), message,
-      "<?xml version=\"1.0\"?><plist version=\"1.0\"><dict><key>flags</key><integer>1</integer></dict></plist>");
+    let emlx = format!(
+      "{}\n{}{}",
+      message.len(),
+      message,
+      "<?xml version=\"1.0\"?><plist version=\"1.0\"><dict><key>flags</key><integer>1</integer></dict></plist>"
+    );
     std::fs::write(&path, emlx).unwrap();
     let (text, attachments) = emlx_parts(&path).unwrap();
     assert!(text.contains("# Emlx Report"), "{text}");

@@ -77,6 +77,8 @@ struct AgentPanel: View {
     @State private var findMatches: [UUID] = []
     /// 归档回合里的命中（v0.9.2 件 4）：只展示预览，不参与滚动定位。
     @State private var archivedFindHits: [AgentMessage] = []
+    @State private var findHitList: [AgentMessageSearch.Hit] = []
+    @State private var archivedFindHitList: [AgentMessageSearch.Hit] = []
     @State private var findIndex = 0
     /// 集中搜索的"跳到命中轮"（v0.8.6）：载入会话后滚动到该消息并开查找框。
     @State private var pendingJumpMessageID: UUID?
@@ -1133,6 +1135,15 @@ struct AgentPanel: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
+                if findHitList.indices.contains(findIndex) {
+                    let hit = findHitList[findIndex]
+                    Text("\(hit.field.rawValue) · \(hit.snippet)")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                        .frame(maxWidth: 220, alignment: .leading)
+                        .help(hit.snippet)
+                }
             }
             Button("Previous", systemImage: "chevron.up") { advanceFind(-1) }
                 .labelStyle(.iconOnly)
@@ -1180,11 +1191,15 @@ struct AgentPanel: View {
     }
 
     private func recomputeFind(reset: Bool) {
-        findMatches = AgentMessageSearch.matches(messages: store.messages, query: findText)
+        findHitList = AgentMessageSearch.search(messages: store.messages, query: findText)
+        findMatches = findHitList.map(\.messageID)
+        let archived = store.archivedMessages() ?? []
         archivedFindHits = AgentMessageSearch.archivedMatches(
-            messages: store.archivedMessages() ?? [],
-            query: findText,
+            messages: archived, query: findText,
             excluding: Set(store.messages.map(\.id)))
+        let live = Set(store.messages.map(\.id))
+        archivedFindHitList = AgentMessageSearch.search(messages: archived, query: findText)
+            .filter { !live.contains($0.messageID) }
         if reset { findIndex = 0 }
         findIndex = min(max(0, findIndex), max(0, findMatches.count - 1))
         jumpToCurrentMatch()
@@ -1219,12 +1234,23 @@ struct AgentPanel: View {
                     .font(.system(size: 10, design: .monospaced))
                     .foregroundStyle(.tertiary)
             }
-            ForEach(archivedFindHits.prefix(5)) { message in
-                Text((message.content ?? "").prefix(220))
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                    .textSelection(.enabled)
+            ForEach(Array(archivedFindHitList.prefix(20).enumerated()), id: \.offset) { _, hit in
+                HStack(alignment: .top, spacing: 4) {
+                    Text(hit.field.rawValue)
+                        .font(.system(size: 8.5, design: .monospaced))
+                        .foregroundStyle(.tertiary)
+                        .frame(width: 54, alignment: .leading)
+                    Text(hit.snippet)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .textSelection(.enabled)
+                }
+            }
+            if archivedFindHitList.count > 20 {
+                Text("+ \(archivedFindHitList.count - 20) more")
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.tertiary)
             }
         }
         .padding(10)

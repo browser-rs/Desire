@@ -28357,6 +28357,44 @@ func testBackgroundLimitsCore() {
 }
 testBackgroundLimitsCore()
 
+
+func testAgentMessageSearchV2() {
+    let call = AgentToolCall(id: "t1", type: "function",
+                             function: AgentToolFunction(name: "editDocument",
+                                                         arguments: "{\"text\":\"NEEDLE-ARG\"}"))
+    let quoted = QuotedMessage(messageID: UUID(), role: "user", excerpt: "引用里的 NEEDLE-QUOTE")
+    let m1 = AgentMessage(role: .assistant, content: "正文 NEEDLE-TEXT", reasoning: "思考 NEEDLE-THINK",
+                          toolCalls: [call], quoted: quoted)
+    let m2 = AgentMessage(role: .tool, content: "工具结果 NEEDLE-RESULT", toolCallId: "t1", toolName: "editDocument")
+    let m3 = AgentMessage(role: .assistant, content: nil, reasoning: "只有思考 NEEDLE-THINK",
+                          toolCalls: [call], quoted: quoted)
+    let m4 = AgentMessage(role: .user, content: "无关")
+    let h1 = AgentMessageSearch.search(messages: [m1], query: "needle-text")
+    check("查找2.0：正文优先且 snippet 带上下文",
+          h1.count == 1 && h1[0].field == .content && h1[0].snippet.contains("NEEDLE-TEXT"))
+    let think = AgentMessageSearch.search(messages: [m3], query: "needle-think")
+    check("查找2.0：思考字段命中", think.count == 1 && think[0].field == .reasoning
+          && think[0].snippet.contains("NEEDLE-THINK"))
+    let arg = AgentMessageSearch.search(messages: [AgentMessage(role: .assistant, content: nil, toolCalls: [call])],
+                                        query: "needle-arg")
+    check("查找2.0：工具参数命中", arg.count == 1 && arg[0].field == .toolCall
+          && arg[0].snippet.contains("NEEDLE-ARG"))
+    let quote = AgentMessageSearch.search(messages: [AgentMessage(role: .assistant, content: nil, quoted: quoted)],
+                                          query: "needle-quote")
+    check("查找2.0：引用摘录命中", quote.count == 1 && quote[0].field == .quoted)
+    let res = AgentMessageSearch.search(messages: [m2], query: "needle-result")
+    check("查找2.0：工具结果字段", res.count == 1 && res[0].field == .toolResult)
+    let all = AgentMessageSearch.search(messages: [m1, m2, m3, m4], query: "NEEDLE")
+    check("查找2.0：每消息一条且按消息顺序",
+          all.count == 3 && all.map(\.messageID) == [m1.id, m2.id, m3.id]
+          && AgentMessageSearch.matches(messages: [m1, m2, m3, m4], query: "needle") == [m1.id, m2.id, m3.id])
+    let archived = AgentMessageSearch.archivedMatches(messages: [m3, m1], query: "needle",
+                                                      excluding: [m1.id])
+    check("查找2.0：归档命中同口径排除活 id", archived.map(\.id) == [m3.id])
+    check("查找2.0：空查询空", AgentMessageSearch.search(messages: [m1], query: "  ").isEmpty)
+}
+testAgentMessageSearchV2()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

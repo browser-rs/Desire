@@ -737,7 +737,7 @@ final class AutomationServer {
         ep("GET", "/agent/weekly-digest", "Weekly report state (enabled/weekday/hour/due/lastDeliveredAt/lastText)", example: "…/agent/weekly-digest")
         ep("POST", "/agent/weekly-digest", "Weekly report actions: run-now (templated digest → session note + routine notification) / run-pipeline (digest → seed weekly board template → append digest block → optional Notes write) / enable / disable", params: ["action", "writeToNotes?:bool (run-pipeline)", "conversationId?:uuid (run-pipeline; default = delivery target)"], example: #"-d '{"action":"run-pipeline"}'"#)
         ep("GET", "/agent/rule-draft", "Derive Output-Rule drafts from a trace turn's failure/slow patterns (templated, no model call)", params: ["conversation?:uuid", "turn?:int (default last)"], example: "…/agent/rule-draft")
-        ep("GET", "/agent/find", "Find messages in the live conversation (case-insensitive; content only)", params: ["q:string", "window?:string"], example: "…/agent/find?q=deploy")
+        ep("GET", "/agent/find", "Find messages in the live conversation (case-insensitive; content, reasoning, quoted excerpt, tool call name/arguments, tool results; returns ids + hits with field/snippet)", params: ["q:string", "window?:string"], example: "…/agent/find?q=deploy")
         ep("POST", "/memory/checkup", "Run a memory checkup now: merge near-duplicates (0.9 threshold), retire stale facts, report pending conflicts. Removed originals archived", example: "-d '{}'")
         ep("GET", "/memory/conflicts", "Pending memory-conflict reviews (approximate relatedness; queue from auto-extraction)", example: "…/memory/conflicts")
         ep("GET", "/memory/site", "Per-site agent-memory switch (v0.9.7): ?host=example.com", example: "…/memory/site?host=example.com")
@@ -11787,9 +11787,13 @@ case ("GET", "/state"):
         guard let session = resolveSession(window) else {
             return ["error": "no live agent session"]
         }
-        let ids = AgentMessageSearch.matches(messages: session.messages, query: query)
-        return ["query": query, "count": ids.count,
-                "ids": ids.map(\.uuidString)]
+        let hits = AgentMessageSearch.search(messages: session.messages, query: query)
+        return ["query": query, "count": hits.count,
+                "ids": hits.map(\.messageID.uuidString),
+                "hits": hits.map { hit in
+                    ["id": hit.messageID.uuidString, "field": hit.field.rawValue,
+                     "snippet": hit.snippet]
+                }]
     }
 
     /// 命令面板混合检索（与 UI 同一套纯逻辑 + 同一处快照构建）。

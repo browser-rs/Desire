@@ -39,6 +39,8 @@ struct AgentMessageBubble: View {
     var onFeedback: ((String?) -> Void)? = nil
     /// 编辑重发（v0.8.31）：仅最后一条用户消息显示（面板侧判定传入）。
     var onEdit: (() -> Void)? = nil
+    /// 消息引用（v0.9.22 ②-2）：把某条消息带回输入框。
+    var onQuote: ((UUID) -> Void)? = nil
     /// 点踩可选原因 → 记忆沉淀（外层转发给 AssistantBubble）。
     var onLearnReason: ((String) -> Void)? = nil
     /// toolCallId → 耗时（毫秒）：工具卡片上直接显示"哪个工具慢"。
@@ -53,13 +55,19 @@ struct AgentMessageBubble: View {
     /// （每张卡各挂一个 WKWebView，全展开既重复显示同一块板又费内存）。
     var isLatestBoardCard: Bool = true
 
+    private var quoteAction: (() -> Void)? {
+        guard let onQuote else { return nil }
+        return { onQuote(message.id) }
+    }
+
     var body: some View {
         switch message.role {
         case .user:
             UserBubble(
                 text: message.content ?? "",
                 imageDataURIs: message.imageDataURIs ?? [],
-                onEdit: onEdit
+                onEdit: onEdit,
+                onQuote: quoteAction
             )
         case .assistant:
             AssistantBubble(
@@ -72,7 +80,8 @@ struct AgentMessageBubble: View {
                 citationSources: Self.citationSources(for: message, toolResults: toolResults),
                 onFork: onFork,
                 onUndoRevision: onUndoRevision,
-                conversationID: conversationID
+                conversationID: conversationID,
+                onQuote: quoteAction
             )
         case .tool:
             ToolBubble(
@@ -202,6 +211,7 @@ private struct UserBubble: View {
     let text: String
     var imageDataURIs: [String] = []
     var onEdit: (() -> Void)? = nil
+    var onQuote: (() -> Void)? = nil
     @State private var isHovering = false
 
     var body: some View {
@@ -249,6 +259,18 @@ private struct UserBubble: View {
                 CopyChip(text: text)
                     .opacity(isHovering ? 1 : 0)
                     .allowsHitTesting(isHovering)
+                if let onQuote {
+                    Button(action: onQuote) {
+                        Image(systemName: "quote.bubble")
+                            .font(.system(size: 10))
+                            .frame(width: 18, height: 16)
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help(String(localized: "Quote"))
+                    .opacity(isHovering ? 1 : 0)
+                    .allowsHitTesting(isHovering)
+                }
                 if let onEdit {
                     Button {
                         onEdit()
@@ -310,6 +332,8 @@ private struct AssistantBubble: View {
     var onUndoRevision: ((UUID) -> Void)? = nil
     /// 工具结果分发到白板时用的会话键（v0.8.51）。
     var conversationID: String? = nil
+    /// 消息引用（v0.9.22 ②-2）。
+    var onQuote: (() -> Void)? = nil
     @State private var isHovering = false
     /// 回复朗读（v0.7.28）：复用端上 TTS，不产生网络/费用。
     @ObservedObject private var speech = ReaderSpeechService.shared
@@ -498,6 +522,18 @@ private struct AssistantBubble: View {
                     )
                         .opacity(isHovering ? 1 : 0)
                         .allowsHitTesting(isHovering)
+                }
+                if let onQuote {
+                    Button(action: onQuote) {
+                        Image(systemName: "quote.bubble")
+                            .font(.system(size: 10))
+                            .frame(width: 18, height: 16)
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help(String(localized: "Quote"))
+                    .opacity(isHovering ? 1 : 0)
+                    .allowsHitTesting(isHovering)
                 }
                 CopyChip(text: text)
                     .opacity(isHovering ? 1 : 0)

@@ -137,6 +137,11 @@ extension AutomationServer {
         }
         let messages = session.messages.suffix(12).map { message -> [String: Any] in
             var item: [String: Any] = ["id": message.id.uuidString, "role": message.role.rawValue]
+            if let quote = message.quoted {
+                item["quoted"] = ["messageId": quote.messageID.uuidString,
+                                  "role": quote.role,
+                                  "excerpt": quote.excerpt]
+            }
             if let content = message.content { item["content"] = String(content.prefix(2000)) }
             // 文件附件（v0.9.19 ②-1）：只暴露元数据，正文不回显。
             if let files = message.attachments, !files.isEmpty {

@@ -6705,11 +6705,22 @@ case ("GET", "/state"):
                 } else if let rows = body["attachments"] as? [[String: Any]] {
                     paths = rows.compactMap { $0["path"] as? String }
                 }
+                var quote: QuotedMessage? = nil
+                if let row = body["quote"] as? [String: Any],
+                   let excerpt = row["excerpt"] as? String,
+                   !excerpt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    quote = QuotedMessage(
+                        messageID: (row["messageId"] as? String).flatMap(UUID.init(uuidString:))
+                            ?? UUID(),
+                        role: (row["role"] as? String) ?? "assistant",
+                        excerpt: excerpt)
+                }
                 return try Self.json(await Self.agentSend(
                     Self.string(body, "text"),
                     window: Self.string(body, "window"),
                     attachmentPaths: paths,
-                    recordHistory: (body["recordHistory"] as? Bool) ?? false
+                    recordHistory: (body["recordHistory"] as? Bool) ?? false,
+                    quote: quote
                 ))
             case ("GET", "/agent/crew"):
                 let c = AgentCrewStore.shared.crew

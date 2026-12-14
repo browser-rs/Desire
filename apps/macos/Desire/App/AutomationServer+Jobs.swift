@@ -1752,7 +1752,8 @@ extension AutomationServer {
 
     static func agentSend(_ text: String?, window: String?,
                           attachmentPaths: [String] = [],
-                          recordHistory: Bool = false) async throws -> [String: Any] {
+                          recordHistory: Bool = false,
+                          quote: QuotedMessage? = nil) async throws -> [String: Any] {
         let body = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         var attachments: [AttachmentCore.Attachment] = []
         for raw in attachmentPaths.prefix(AttachmentCore.maxCount) {
@@ -1774,7 +1775,8 @@ extension AutomationServer {
         guard let session = resolveSession(window) else {
             return ["error": "no live agent session"]
         }
-        session.sendMessage(body, attachments: attachments, recordHistory: recordHistory)
+        session.sendMessage(body, attachments: attachments, recordHistory: recordHistory,
+                            quote: quote)
         return ["ok": true, "window": window ?? "newest",
                 "attachments": attachments.map { ["name": $0.name, "kind": $0.kind.rawValue,
                                                    "chars": $0.text.count,

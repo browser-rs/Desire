@@ -22,6 +22,9 @@ struct AgentInputBar: View {
     @Binding var tabRefs: [AgentTabReference]
     /// 可引用的标签页快照（当前窗口的 http(s) 标签）。
     var tabCandidates: [AgentTabReference] = []
+    /// 待发送的消息引用（v0.9.22 ②-2）：显示在输入框上方，可移除。
+    var quote: QuotedMessage? = nil
+    var onClearQuote: () -> Void = {}
     var onSubmit: () -> Void
     /// Stops a running agent turn. While processing, the send button turns
     /// into a stop button and routes here.
@@ -144,6 +147,9 @@ struct AgentInputBar: View {
             }
             if !tabRefs.isEmpty {
                 tabRefStrip
+            }
+            if let quote {
+                quoteStrip(quote)
             }
             // slash 候选菜单：输入框**上方**的独立浮卡（不占胶囊内部空间）
             if slashMenuVisible {
@@ -520,6 +526,29 @@ struct AgentInputBar: View {
                 }
             }
         }
+    }
+
+    /// 消息引用芯片（v0.9.22 ②-2）：引用摘要 + 移除。值不进输入框，发送时随消息带上。
+    private func quoteStrip(_ quote: QuotedMessage) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: "quote.bubble")
+                .font(.system(size: 9, weight: .medium))
+            Text(quote.excerpt)
+                .font(.system(size: 10.5))
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Button(action: onClearQuote) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 8, weight: .bold))
+            }
+            .buttonStyle(.plain)
+            .help(String(localized: "Remove"))
+        }
+        .padding(.horizontal, 7)
+        .padding(.vertical, 3)
+        .background(Capsule().fill(appAccent.opacity(0.10)))
+        .foregroundStyle(.secondary)
+        .accessibilityIdentifier("agent.quote.chip")
     }
 
     /// `@` 候选菜单：输入框上方的独立浮卡（与 slash 菜单同款材质）。

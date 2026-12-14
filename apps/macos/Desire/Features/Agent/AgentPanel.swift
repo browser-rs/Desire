@@ -23,6 +23,8 @@ struct AgentPanel: View {
     @ObservedObject private var skillCandidates = SkillCandidateStore.shared
 
     @State private var inputText = ""
+    /// 待发送的消息引用（v0.9.22 ②-2）：气泡上的「引用」写入，输入框上方显示芯片。
+    @State private var quotedMessage: QuotedMessage?
     /// `@` 引用的标签页（v0.8.22）：发送时读正文注入系统备注。
     @State private var pendingTabRefs: [AgentTabReference] = []
     /// 每个对话的输入草稿：切走再切回不丢正在打的字（放在内存里，会话级）。
@@ -699,6 +701,8 @@ struct AgentPanel: View {
                 },
                 tabRefs: $pendingTabRefs,
                 tabCandidates: tabCandidates,
+                quote: quotedMessage,
+                onClearQuote: { quotedMessage = nil },
                 onSubmit: submit,
                 onCancel: {
                     // 多 store 结构：流的主人未必是这个面板的 store（另一窗口/
@@ -1025,6 +1029,13 @@ struct AgentPanel: View {
                 onFeedback: { vote in store.setFeedback(vote, for: msg.id) },
                 onEdit: (msg.role == .user && msg.id == lastUserMessageID
                          && !store.isProcessing) ? { beginEditResend(msg) } : nil,
+                onQuote: msg.role == .tool ? nil : { id in
+                    guard let quoted = store.messages.first(where: { $0.id == id }) else { return }
+                    quotedMessage = QuotedMessage(messageID: quoted.id,
+                                                  role: quoted.role.rawValue,
+                                                  excerpt: quoted.content ?? "",
+                                                  createdAt: quoted.createdAt)
+                },
                 onLearnReason: { learnFromDislike(msg.id, $0) },
                 toolDurations: toolDurations,
                 conversationID: store.conversationId?.uuidString,
@@ -1548,6 +1559,8 @@ struct AgentPanel: View {
         let images = pendingImages.isEmpty ? nil : pendingImages
         let files = pendingAttachments
         let tabRefs = pendingTabRefs
+        let quote = quotedMessage
+        quotedMessage = nil
         historyIndex = nil            // 输入历史由 sendMessage 记录（按对话）
         inputText = ""
         // 编辑重发：改最后一条用户消息后重跑（图片/引用不参与编辑态）。
@@ -1563,7 +1576,7 @@ struct AgentPanel: View {
             if store.awaitingQuestion {
                 store.sendFollowUp(text, images: images, attachments: files)
             } else {
-                store.sendMessage(text, images: images, attachments: files)
+                store.sendMessage(text, images: images, attachments: files, quote: quote)
             }
             return
         }
@@ -1574,7 +1587,7 @@ struct AgentPanel: View {
             if store.awaitingQuestion {
                 store.sendFollowUp(text, images: images, attachments: files)
             } else {
-                store.sendMessage(text, images: images)
+                store.sendMessage(text, images: images, quote: quote)
             }
         }
     }

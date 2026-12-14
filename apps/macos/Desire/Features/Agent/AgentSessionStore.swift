@@ -393,6 +393,7 @@ class AgentSessionStore: ObservableObject {
         /// 排队的是定时/系统消息时，冲出来的那一回合仍按系统发起对待。
         var origin: TurnOrigin = .user
         var attachments: [AttachmentCore.Attachment] = []
+        var quote: QuotedMessage? = nil
     }
 
     /// Input typed mid-turn, flushed by `processLoop` when the turn ends
@@ -1584,7 +1585,8 @@ class AgentSessionStore: ObservableObject {
     func sendMessage(_ text: String, images: [String]? = nil,
                      attachments: [AttachmentCore.Attachment] = [],
                      recordHistory: Bool = true,
-                     origin: TurnOrigin = .user) {
+                     origin: TurnOrigin = .user,
+                     quote: QuotedMessage? = nil) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty || !(images ?? []).isEmpty || !attachments.isEmpty else { return }
         // slash 命令：本地动作不发给模型。首词非已知命令 → 原样放行
@@ -1598,7 +1600,7 @@ class AgentSessionStore: ObservableObject {
         // and corrupt tool-call/result pairing — queue instead.
         guard !isProcessing else {
             queuedMessages.append(QueuedMessage(text: trimmed, images: images, origin: origin,
-                                                attachments: attachments))
+                                                attachments: attachments, quote: quote))
             return
         }
         // 用户直接发了新消息 = 不再处理旧回合的待批快照（v0.8.80 批 3）。
@@ -1610,6 +1612,7 @@ class AgentSessionStore: ObservableObject {
         currentTurnOrigin = origin
         var userMessage = AgentMessage(role: .user, content: trimmed, images: images)
         if !attachments.isEmpty { userMessage.attachments = attachments }
+        userMessage.quoted = quote
         messages.append(userMessage)
         if origin == .user { preloadSkillIfRepeated(for: trimmed) }
         if conversationId == nil {
@@ -2621,6 +2624,13 @@ class AgentSessionStore: ObservableObject {
             .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         request.removeAll { $0.role == .system }
 
+        // 消息引用（v0.9.22 ②-2）：引用原文只进**请求副本**，落盘正文与气泡保持干净。
+        for index in request.indices where request[index].role == .user {
+            guard let quote = request[index].quoted else { continue }
+            let body = request[index].content ?? ""
+            request[index].content = quote.promptBlock + (body.isEmpty ? "" : "\n\n" + body)
+        }
+
         // 文件附件（v0.9.19 ②-1）：只在**请求副本**里拼进对应用户消息，
         // 内容不参与压缩裁剪、也不改落盘正文。
         for index in request.indices where request[index].role == .user {
@@ -3172,6 +3182,7 @@ class AgentSessionStore: ObservableObject {
             currentTurnOrigin = next.origin
             var queuedMessage = AgentMessage(role: .user, content: next.text, images: next.images)
             if !next.attachments.isEmpty { queuedMessage.attachments = next.attachments }
+            queuedMessage.quoted = next.quote
             messages.append(queuedMessage)
             if next.origin == .user { preloadSkillIfRepeated(for: next.text) }
             saveCurrentConversation()

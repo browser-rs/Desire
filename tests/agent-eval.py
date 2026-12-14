@@ -360,6 +360,7 @@ c.addEventListener('click', function(ev) {
                        and m["content"].startswith("[重复任务")
                        for m in round_msgs)
         REQUESTS.append({"model": model, "system": system_text[:160], "lastUser": mode_text[:64],
+                         "lastUserFull": mode_text,
                          "imageParts": image_parts, "visionLabels": vision_labels,
                          "editCalls": edit_calls,
                          "tools": len(_tools),
@@ -1152,6 +1153,11 @@ c.addEventListener('click', function(ev) {
                 emit_tool("call_e20_click", "clickAt", {"x": float(cx), "y": float(cy)})
             else:
                 emit_tool("call_e20_look", "screenshot", {})
+            return
+
+        # QUOTE（v0.9.22 ②-2）：请求里的引用块由宿主拼装，假端点只回执。
+        if "QUOTE" in mode_text:
+            sse_reply("QUOTE-OK")
             return
 
         # LEDGER（v0.9.22 ③-1）：页面操作账本——① fill 一个输入框；② 手册在
@@ -3455,6 +3461,43 @@ def case_page_ledger():
         check("E84 模型看到重做成功", ok_turn, (turn.get("answer") or "")[:80])
     finally:
         server.shutdown()
+
+
+def case_quote():
+    """E87 消息引用（v0.9.22 ②-2）：引用块只进请求副本，落盘正文保持干净。"""
+    ensure_full_access()
+    new_agent_conversation()
+    marker = "QUOTED-ANSWER-SENTINEL-" + uuid.uuid4().hex[:6]
+    bridge("POST", "/agent/send", body={
+        "text": "EVAL-QUOTE 继续这个话题",
+        "quote": {"role": "assistant", "excerpt": marker, "messageId": str(uuid.uuid4())},
+        "recordHistory": False,
+    })
+    answer = ""
+    deadline = time.time() + 40
+    while time.time() < deadline:
+        try:
+            answer = json.loads(bridge("GET", "/agent/trace")["jsonl"].split("\n")[-1]).get("answer") or ""
+        except Exception:
+            answer = ""
+        if "QUOTE-OK" in answer:
+            break
+        time.sleep(0.5)
+    check("E87 带引用的一回合完成", "QUOTE-OK" in answer, answer[:80])
+    # 取**第一个**匹配请求：主回合在标题生成之前；标题请求的 user 里也有这段文字
+    # 但没有引用块（那是另一个 payload），取最后一个会误判。
+    last = next((r for r in result_requests()
+                 if "EVAL-QUOTE" in (r.get("lastUserFull") or "")), None)
+    expected = f'<quoted role="assistant">{marker}</quoted>'
+    check("E87 引用块拼进了请求的用户消息",
+          last is not None and expected in (last.get("lastUserFull") or ""),
+          (last or {}).get("lastUserFull", "")[:200])
+    msgs = bridge("GET", "/agent/messages").get("messages") or []
+    user = next((m for m in reversed(msgs) if m.get("role") == "user"), {})
+    check("E87 落盘正文没有引用块", marker not in (user.get("content") or ""),
+          (user.get("content") or "")[:120])
+    check("E87 消息上带着引用摘要",
+          (user.get("quoted") or {}).get("excerpt") == marker, user.get("quoted"))
 
 
 def case_job_chain_resume():
@@ -7020,6 +7063,7 @@ CASES = [("E1 plain-echo", case_plain_echo),
         ("E82 chain-resume", case_job_chain_resume),
         ("E83 tool-gate", case_tool_gate),
         ("E84 page-ledger", case_page_ledger),
+        ("E87 quote", case_quote),
          ("E19 look-image（本地专属，EVAL_E19=1 开启）", case_look_image),
          ("E20 look-click-canvas（本地专属，EVAL_E20=1 开启）", case_look_click_canvas),
          ("E22 compaction-probe", case_compaction_probe),

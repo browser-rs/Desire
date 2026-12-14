@@ -18,6 +18,36 @@ struct AgentBypassUsage: Codable, Equatable, Sendable {
     var completionTokens: Int
 }
 
+/// 消息引用（v0.9.22 ②-2）：引用某条消息再问。只把摘要带进请求，不复制整条消息；
+/// 落盘在用户消息上，气泡显示引用块，请求副本里拼成 `<quoted>`。
+nonisolated struct QuotedMessage: Codable, Equatable, Sendable {
+    let messageID: UUID
+    /// "user" / "assistant"（工具结果不参与引用）。
+    let role: String
+    let excerpt: String
+    let createdAt: Date
+
+    static let maxExcerpt = 500
+
+    init(messageID: UUID, role: String, excerpt: String, createdAt: Date = Date()) {
+        self.messageID = messageID
+        self.role = role
+        self.excerpt = String(excerpt.trimmingCharacters(in: .whitespacesAndNewlines)
+            .prefix(Self.maxExcerpt))
+        self.createdAt = createdAt
+    }
+
+    /// 请求里给模型看的原文块（XML 转义；截断已在上限内）。
+    var promptBlock: String {
+        let escaped = excerpt
+            .replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+            .replacingOccurrences(of: "\"", with: "&quot;")
+        return "<quoted role=\"\(role)\">\(escaped)</quoted>"
+    }
+}
+
 nonisolated struct AgentMessage: Identifiable, Codable, Sendable {
     let id: UUID
     let role: AgentMessageRole
@@ -25,6 +55,8 @@ nonisolated struct AgentMessage: Identifiable, Codable, Sendable {
     var toolCalls: [AgentToolCall]?
     var toolCallId: String?
     var toolName: String?
+    /// 这条用户消息引用的原消息（v0.9.22 ②-2）；旧消息缺键 = nil。
+    var quoted: QuotedMessage? = nil
     /// 推理模型的思考过程（DeepSeek/Qwen 的 `reasoning_content`、部分网关的
     /// `reasoning`/`thinking`）。面板里折叠展示，不进正文，也不回传给模型。
     var reasoning: String?

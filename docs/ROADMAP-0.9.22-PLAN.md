@@ -330,6 +330,20 @@ Desire 只有手动清理。
 
 **依赖与顺序**：批 B；与 ②-1 无依赖。
 
+**已落地（2026-12-14）**：
+- `QuotedMessage`（messageID/role/excerpt ≤500/createdAt）+ `AgentMessage.quoted`（Optional，
+  旧消息缺键 = nil）；请求组装时把 `<quoted role="…">…</quoted>` 拼进**用户消息副本**
+  （XML 转义），落盘正文与气泡保持干净。气泡悬浮条与输入框上方引用芯片；桥
+  `/agent/send {quote}`；`/agent/messages` 回 `quoted` 摘要；Markdown 导出为 blockquote。
+- **验收数字**：harness **7035/0**（新增 6 条引用断言）；`agent-eval E87` **46/46**
+  （请求里有引用块、落盘正文没有、消息带摘要）；Debug 零警告。
+- **与计划的出入**：没有单独写 `agent-quote` 定向 E2E——E87 已覆盖请求/落盘/桥三条
+  断言，UI 芯片只按代码路径与截图缺省验证；计划里的 E2E 10 条并入 eval。
+- **踩坑**：eval 的 `result_requests()` 里**标题生成请求**的 user 也包含同一段文字
+  （另一个 payload、没有引用块），取"最后一个匹配"会误判——改取第一个匹配。
+- **没有自动覆盖的**：气泡「引用」按钮与输入框芯片的真实点击（锁屏）；引用的长文本
+  在窄面板里的换行观感。
+
 ---
 
 ## 三、浏览器 + Agent 融合

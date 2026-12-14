@@ -26844,6 +26844,40 @@ func testPageEditLedgerCore() {
 }
 testPageEditLedgerCore()
 
+func testQuotedMessage() {
+    let quote = QuotedMessage(messageID: UUID(), role: "assistant",
+                              excerpt: "a < b & \"c\" > d")
+    let block = quote.promptBlock
+    check("引用：XML 转义",
+          block.contains("&lt;") && block.contains("&amp;") && block.contains("&quot;")
+            && block.contains("&gt;") && !block.contains("a < b"))
+    check("引用：角色写在标签上",
+          block.hasPrefix("<quoted role=\"assistant\">") && block.hasSuffix("</quoted>"))
+    let long = QuotedMessage(messageID: UUID(), role: "user",
+                             excerpt: String(repeating: "x", count: 900))
+    check("引用：摘录截断 500", long.excerpt.count == 500)
+
+    let message = AgentMessage(role: .user, content: "follow up")
+    var withQuote = message
+    withQuote.quoted = quote
+    if let data = try? JSONEncoder().encode(withQuote),
+       let decoded = try? JSONDecoder().decode(AgentMessage.self, from: data) {
+        check("引用：Codable 往返", decoded.quoted == quote)
+    } else {
+        check("引用：Codable 往返", false)
+    }
+    if let data = try? JSONEncoder().encode(message),
+       let decoded = try? JSONDecoder().decode(AgentMessage.self, from: data) {
+        check("引用：旧消息缺键解码为 nil", decoded.quoted == nil)
+    } else {
+        check("引用：旧消息缺键解码为 nil", false)
+    }
+    let markdown = AgentConversationExport.markdown([withQuote])
+    check("引用：导出为 blockquote",
+          markdown.contains("> Agent: a < b & \"c\" > d"), markdown)
+}
+testQuotedMessage()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

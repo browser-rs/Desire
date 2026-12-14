@@ -18,7 +18,14 @@ nonisolated enum AgentConversationExport {
         messages.map { message -> String in
             switch message.role {
             case .user:
-                return "## 🧑 User\n\n\(message.content ?? "")"
+                var body = "## 🧑 User\n\n"
+                if let quote = message.quoted {
+                    let who = quote.role == "assistant" ? "Agent" : "User"
+                    let excerpt = quote.excerpt.replacingOccurrences(of: "\n", with: "\n> ")
+                    body += "> \(who): \(excerpt)\n\n"
+                }
+                body += message.content ?? ""
+                return body
             case .assistant:
                 let calls = (message.toolCalls ?? []).map { "`\($0.function.name)`" }.joined(separator: ", ")
                 var body = "## 🤖 Agent\n\n"

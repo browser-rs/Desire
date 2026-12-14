@@ -340,6 +340,20 @@ E2E `task-triggers` +6（创建每月任务 → 回显下次运行；一次性�
 
 **依赖与顺序**：批 B；④-2 之前。
 
+**已落地（2026-12-14，c57ef4a0）**：
+- `Recurrence.monthly(day: 1–28, hour, minute)` / `.once(at:)`；任务 JSON 导出/
+  导入带 `monthly`/`onceAt`，旧文件照解。
+- `ScheduleDue` 每月（跨月/跨年/补跑开关/31→28 钳制）与一次性（准点宽限内触发、
+  错过不补）判定；`TaskCalendar.upcoming` 未来三次 / 一次性只有一次。
+- `evaluate` 返回触发任务名；一次性触发即 `isEnabled = false`；三处 rule 映射补齐。
+- UI：编辑器四档（Minutes/Daily/Monthly/Once）+ 日输入 / DatePicker。
+- 桥：`/agent/tasks/create` 的 `monthlyDay` / `onceAt`；新增 `POST
+  /agent/tasks/evaluate {now?}`（模拟时钟，E2E/调试）。
+- **验收数字**：harness **7107/0**（新增 16 条）；`task-triggers` E2E **31/31 +
+  3 跳过（锁屏投递内容）**；本地化 7399 键三语齐；Debug 零警告。
+- **没有自动覆盖的**：编辑器四档的观感/点按（未截无头快照）；一次性任务在真实
+  20s tick 里的自然到点（用 evaluate 模拟时钟验证了同一判定与禁用路径）。
+
 ### ④-2 任务 DAG / 条件边（P1）
 
 **用户场景**：一条流水线要"抓取 A 与 B 都成功后，再合并成 C"——现在只能线性
@@ -374,6 +388,25 @@ E2E `task-dag` 14（两条前驱 + 一条 sink：都成功才跑；一条失败 
 （dependsOn nil = 老路径）。回退 = 编辑器隐藏依赖多选，chainTo 照旧。
 
 **依赖与顺序**：批 B；在 ④-1 之后（同一编辑器）。
+
+**已落地（2026-12-14，f60e9948）**，与设计契约的出入与验收数字：
+- 模型/纯逻辑照契约：`dependsOn`（≤5）+ `pendingSince`（等待起始也落盘），
+  `TaskDAGCore` 校验/判定/渲染/超时；`setChain` 防环同时看两套边。
+- **等待语义落地为**：到点 `pendingSince = now`（发现到点那一刻起算整周期——
+  补跑迟到数小时不会一上来就超时）；边界 = `lastFiredAt ?? createdAt`；前驱取
+  边界之后最新一条 RunRecord（成功/失败/其他）；超时 = 本任务下一应跑时刻
+  （`TaskCalendar.upcoming`，每小时任务即 1 小时）。输出合并同时作用于 prompt 与
+  命令模板参数（`deliver(..., dagOutputs:)`）。
+- **E2E 驱动方式**：桥新增 `POST /agent/tasks/evaluate {now}`（模拟时钟）与
+  `POST /agent/tasks/runs/seed`（注入前驱结果）——锁屏时投递会被 SessionGuard
+  挂起，不能靠真实模型回合产出成功/失败记录。
+- 界面：编辑器「Depends on」多选菜单 + 卡片依赖 chip / 「等待依赖完成」。
+- **验收数字**：harness **7123/0**（新增 16 条）；`task-dag` E2E **15/15**（五类
+  校验拒绝、等待不投递、单前驱成功仍等、双成功离开等待、失败跳过、超时跳过、
+  重启后 pending 仍在）；本地化 7402 键三语齐；Debug 零警告。
+- **没有自动覆盖的**：满足后**实际投递的合并文本**在锁屏下看不到（投递被挂起；
+  prompt/模板参数合并由 harness 的 `TaskDAGCore.render` 覆盖）；编辑器的多选菜单
+  观感；agent-eval E91 未写（判定/合并均为纯逻辑 + 桥级 E2E 覆盖）。
 
 ---
 

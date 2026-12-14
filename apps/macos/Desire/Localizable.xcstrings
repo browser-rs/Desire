@@ -29584,6 +29584,22 @@
         }
       }
     },
+    "Denoise, EQ, compressor and limiter applied when exporting": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出时套用降噪、EQ、压缩与限制"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯出時套用降噪、EQ、壓縮與限制"
+          }
+        }
+      }
+    },
     "Disabled %lld": {
       "localizations": {
         "zh-Hans": {

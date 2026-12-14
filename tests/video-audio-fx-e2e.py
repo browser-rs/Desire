@@ -44,6 +44,15 @@ def video_edit(body, timeout=180):
     return call("POST", "/video/edit", body, timeout=timeout)
 
 
+def segment_mean(path, start, end):
+    """只要某一段的平均电平（降噪断言按段看：噪声段该降、正弦段不该动）。"""
+    run = subprocess.run([FFMPEG, "-hide_banner", "-nostats", "-ss", f"{start}", "-t", f"{end}",
+                          "-i", str(path), "-af", "volumedetect", "-f", "null", "-"],
+                         capture_output=True, text=True, timeout=120)
+    mean = re.search(r"mean_volume: ([\-\d.]+) dB", run.stderr)
+    return float(mean.group(1)) if mean else None
+
+
 def volumes(path):
     run = subprocess.run([FFMPEG, "-hide_banner", "-nostats", "-i", str(path),
                           "-af", "volumedetect", "-f", "null", "-"],
@@ -149,6 +158,70 @@ def main() -> int:
                           "preset": "nope"})
         ok("非法预设被拒绝", bad.get("ok") is not True, str(bad)[:200])
         video_edit({"action": "audiofx", "op": "clear", "id": clip_id})
+
+        # ---------------- 降噪（v0.9.21 ⑤-1）：正弦 + 白噪 ----------------
+        noisy = folder / "noisy.mp4"
+        noise_control = folder / "noise-control.m4a"
+        noise_processed = folder / "noise-fx.m4a"
+        noise_bypassed = folder / "noise-bypassed.m4a"
+        noise_cleared = folder / "noise-cleared.m4a"
+        noise = f"0.03*random(0)-0.015+0.3*sin(2*PI*1000*t)*between(t,1,2)"
+        made = subprocess.run([
+            FFMPEG, "-y", "-hide_banner", "-loglevel", "error",
+            "-f", "lavfi", "-i", "color=c=black:s=320x240:d=3:r=30",
+            "-f", "lavfi", "-i", f"aevalsrc='{noise}|{noise}':s=48000:d=3",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
+            "-shortest", str(noisy)], capture_output=True, text=True, timeout=120)
+        ok("生成 正弦 + 白噪 测试片", noisy.is_file(), made.stderr[-300:])
+        if noisy.is_file():
+            video_edit({"action": "new"})
+            added = video_edit({"action": "addclip", "path": str(noisy), "track": "video"})
+            state = video_edit({"action": "state"})
+            noisy_clips = [c for c in state.get("clips") or [] if c.get("kind") == "video"]
+            noisy_id = noisy_clips[0].get("id") if noisy_clips else None
+            ok("加入带噪片段", added.get("ok") is True and noisy_id is not None, str(added)[:200])
+        else:
+            noisy_id = None
+        if noisy_id:
+            video_edit({"action": "export", "path": str(noise_control),
+                        "preset": {"codec": "audio"}})
+            control_noise = segment_mean(noise_control, 0.1, 0.8)
+            control_tone = segment_mean(noise_control, 1.2, 0.6)
+            applied = video_edit({"action": "audiofx", "op": "set", "id": noisy_id,
+                                  "settings": {"denoise": {"amount": 0.6}}})
+            ok("设置降噪（amount 0.6）", applied.get("ok") is True and applied.get("active") is True,
+               str(applied)[:200])
+            video_edit({"action": "export", "path": str(noise_processed),
+                        "preset": {"codec": "audio"}})
+            fx_noise = segment_mean(noise_processed, 0.1, 0.8)
+            fx_tone = segment_mean(noise_processed, 1.2, 0.6)
+            ok("降噪：噪声段下降 ≥ 6 dB",
+               control_noise is not None and fx_noise is not None
+               and fx_noise <= control_noise - 6,
+               f"noise {control_noise} -> {fx_noise}")
+            ok("降噪：正弦段衰减 ≤ 1 dB",
+               control_tone is not None and fx_tone is not None
+               and abs(fx_tone - control_tone) <= 1.0,
+               f"tone {control_tone} -> {fx_tone}")
+
+            video_edit({"action": "audiofx", "op": "set", "id": noisy_id,
+                        "settings": {"denoise": {"amount": 0.8}, "bypassed": True}})
+            video_edit({"action": "export", "path": str(noise_bypassed),
+                        "preset": {"codec": "audio"}})
+            bypass_noise = segment_mean(noise_bypassed, 0.1, 0.8)
+            ok("旁路导出与对照一致",
+               control_noise is not None and bypass_noise is not None
+               and abs(bypass_noise - control_noise) <= 0.5,
+               f"bypass {bypass_noise} vs control {control_noise}")
+
+            video_edit({"action": "audiofx", "op": "clear", "id": noisy_id})
+            video_edit({"action": "export", "path": str(noise_cleared),
+                        "preset": {"codec": "audio"}})
+            cleared_noise = segment_mean(noise_cleared, 0.1, 0.8)
+            ok("清空降噪后回到对照",
+               control_noise is not None and cleared_noise is not None
+               and abs(cleared_noise - control_noise) <= 0.5,
+               f"cleared {cleared_noise} vs control {control_noise}")
     finally:
         try:
             call("POST", "/close-tab", {"index": 1})

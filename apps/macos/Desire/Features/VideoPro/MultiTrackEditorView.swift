@@ -909,7 +909,7 @@ struct MultiTrackEditorView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.mini)
                 .tint(clip.audioFX?.isActive == true ? appAccent : nil)
-                .help(String(localized: "EQ, compressor and limiter applied when exporting"))
+                .help(String(localized: "Denoise, EQ, compressor and limiter applied when exporting"))
                 .popover(isPresented: Binding(
                     get: { audioFXEditor == clip.id },
                     set: { if !$0 && audioFXEditor == clip.id { audioFXEditor = nil } }
@@ -3317,6 +3317,20 @@ private struct AudioFXEditor: View {
                 .disabled(current == nil)
 
             if let current {
+                Divider()
+                // 降噪（v0.9.21 ⑤-1）：谱减法，接在 EQ 之前，导出时才渲染。
+                Toggle(String(localized: "Denoise"), isOn: Binding(
+                    get: { fx?.denoise != nil },
+                    set: { on in apply { $0.denoise = on ? .init() : nil } }))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                if let denoise = current.denoise {
+                    AudioFXSlider(title: String(localized: "Strength"),
+                                  value: denoise.amount, range: 0...1,
+                                  suffix: String(format: "%.0f%%", denoise.amount * 100)) { value in
+                        apply { $0.denoise?.amount = value }
+                    }
+                }
                 Divider()
                 if !current.eq.isEmpty {
                     ForEach(Array(current.eq.enumerated()), id: \.offset) { index, band in

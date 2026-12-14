@@ -26124,6 +26124,146 @@ func testAudioDSPCore() {
     let shelfDelta = rmsDB(shelfOut) - rmsDB(low)
     check("音频链：低架 +6dB", abs(shelfDelta - 6) < 2, "\(shelfDelta) dB")
 
+    // 降噪（v0.9.21 ⑤-1）：旧设置缺键、参数钳制、预设、谱减法效果、旁路不改样本。
+    if let legacy = try? JSONDecoder().decode(AudioFXSettings.self,
+                                              from: Data(#"{"eq":[]}"#.utf8)) {
+        check("降噪：旧设置缺 denoise 键解得开（nil）", legacy.denoise == nil)
+    } else {
+        check("降噪：旧设置缺 denoise 键解得开（nil）", false)
+    }
+    var loudDenoise = AudioFXSettings(denoise: .init(amount: 1.6))
+    eq("降噪：强度钳制到 1", loudDenoise.normalized().denoise?.amount, 1)
+    loudDenoise.denoise = .init(amount: -0.5)
+    eq("降噪：强度钳制到 0", loudDenoise.normalized().denoise?.amount, 0)
+    check("降噪：vocal / podcast 预设带 0.4，music 不带",
+          AudioFXSettings.preset(.vocal).denoise?.amount == 0.4
+              && AudioFXSettings.preset(.podcast).denoise?.amount == 0.4
+              && AudioFXSettings.preset(.music).denoise == nil)
+
+    // 正弦 + 白噪：噪声段降下来、正弦段基本不动。
+    func noisy(_ sineAmplitude: Double, noiseAmplitude: Double,
+               seconds: Double, sampleRate: Double,
+               withToneFrom: Double) -> (samples: [Float], noiseRange: Range<Int>, toneRange: Range<Int>) {
+        let frames = Int(seconds * sampleRate)
+        var samples: [Float] = []
+        samples.reserveCapacity(frames * 2)
+        var seed: UInt64 = 0x1234_5678
+        for index in 0..<frames {
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            let unit = Double((seed >> 33) & 0xFFFFFF) / Double(0xFFFFFF) * 2 - 1
+            let time = Double(index) / sampleRate
+            let tone = time >= withToneFrom
+                ? sineAmplitude * sin(2 * Double.pi * 1_000 * time) : 0
+            let value = Float(tone + noiseAmplitude * unit)
+            samples.append(value)
+            samples.append(value)
+        }
+        let noiseRange = Int(0.1 * sampleRate)..<Int(0.4 * sampleRate)
+        let toneRange = Int((withToneFrom + 0.2) * sampleRate)..<Int((withToneFrom + 0.8) * sampleRate)
+        return (samples, noiseRange, toneRange)
+    }
+    func stereoRMS(_ samples: [Float], frames range: Range<Int>) -> Double {
+        var sum = 0.0
+        var count = 0
+        for frame in range {
+            for channel in 0..<2 {
+                let value = Double(samples[frame * 2 + channel])
+                sum += value * value
+                count += 1
+            }
+        }
+        return 10 * log10(max(sum / Double(max(count, 1)), 1e-12))
+    }
+    let noisyFixture = noisy(0.3, noiseAmplitude: 0.03, seconds: 2.0,
+                             sampleRate: rate, withToneFrom: 0.5)
+    let denoised = AudioDSPCore.process(
+        samples: noisyFixture.samples, channels: 2, sampleRate: rate,
+        settings: AudioFXSettings(denoise: .init(amount: 0.4)))
+    let noiseDrop = stereoRMS(noisyFixture.samples, frames: noisyFixture.noiseRange)
+        - stereoRMS(denoised, frames: noisyFixture.noiseRange)
+    check("降噪：噪声段能量下降 ≥ 6 dB", noiseDrop >= 6, String(format: "%.1f dB", noiseDrop))
+    let toneLoss = stereoRMS(noisyFixture.samples, frames: noisyFixture.toneRange)
+        - stereoRMS(denoised, frames: noisyFixture.toneRange)
+    check("降噪：正弦段衰减 ≤ 1 dB", abs(toneLoss) <= 1, String(format: "%.2f dB", toneLoss))
+    var bypassed = AudioFXSettings(denoise: .init(amount: 0.8))
+    bypassed.bypassed = true
+    check("降噪：旁路不改样本",
+          AudioDSPCore.process(samples: noisyFixture.samples, channels: 2,
+                               sampleRate: rate, settings: bypassed) == noisyFixture.samples)
+
+    // 渲染管线按 CMSampleBuffer 分块（每块几千帧）：流式降噪必须与整段同效、等长。
+    var chunked: [Float] = []
+    var streaming = AudioDSPCore.StreamingDenoise(
+        channels: 2, amount: 0.4,
+        noise: AudioDSPCore.noiseSpectrum(samples: noisyFixture.samples, channels: 2))
+    let chunkFrames = 4_096
+    var start = 0
+    while start < noisyFixture.samples.count / 2 {
+        let end = min(start + chunkFrames, noisyFixture.samples.count / 2)
+        chunked.append(contentsOf: streaming.process(
+            Array(noisyFixture.samples[(start * 2)..<(end * 2)])))
+        start = end
+    }
+    chunked.append(contentsOf: streaming.flush())
+    check("降噪：分块处理与输入等长", chunked.count == noisyFixture.samples.count,
+          "\(chunked.count) vs \(noisyFixture.samples.count)")
+    let chunkNoiseDrop = stereoRMS(noisyFixture.samples, frames: noisyFixture.noiseRange)
+        - stereoRMS(chunked, frames: noisyFixture.noiseRange)
+    let chunkToneLoss = stereoRMS(noisyFixture.samples, frames: noisyFixture.toneRange)
+        - stereoRMS(chunked, frames: noisyFixture.toneRange)
+    check("降噪：分块处理噪声段同样下降、正弦段不动",
+          chunkNoiseDrop >= 6 && abs(chunkToneLoss) <= 1,
+          String(format: "noise %.1f dB / tone %.2f dB", chunkNoiseDrop, chunkToneLoss))
+    // 渲染器吃的块更小（AAC 一包 1024 帧）：按 1024 帧再走一遍，块边界不能出增益。
+    var smallChunks: [Float] = []
+    var small = AudioDSPCore.StreamingDenoise(
+        channels: 2, amount: 0.6,
+        noise: AudioDSPCore.noiseSpectrum(samples: noisyFixture.samples, channels: 2))
+    start = 0
+    while start < noisyFixture.samples.count / 2 {
+        let end = min(start + 1_024, noisyFixture.samples.count / 2)
+        smallChunks.append(contentsOf: small.process(
+            Array(noisyFixture.samples[(start * 2)..<(end * 2)])))
+        start = end
+    }
+    let smallDrop = stereoRMS(noisyFixture.samples, frames: noisyFixture.noiseRange)
+        - stereoRMS(smallChunks, frames: noisyFixture.noiseRange)
+    check("降噪：1024 帧小块也不炸（块边界不注入能量）", smallDrop >= 6,
+          String(format: "%.1f dB / %d 帧", smallDrop, smallChunks.count / 2))
+    // 渲染器真实给的是 640–8192 帧不规则块：按这组尺寸再走一遍（越界会直接崩）。
+    var irregular: [Float] = []
+    var irregularStream = AudioDSPCore.StreamingDenoise(
+        channels: 2, amount: 0.6,
+        noise: AudioDSPCore.noiseSpectrum(samples: noisyFixture.samples, channels: 2))
+    let sizes = [8_192, 3_072, 8_192, 6_144, 2_048, 640, 5_120, 4_096, 7_000, 13]
+    var cursor = 0
+    var sizeIndex = 0
+    let totalFrames = noisyFixture.samples.count / 2
+    while cursor < totalFrames {
+        let frames = min(sizes[sizeIndex % sizes.count], totalFrames - cursor)
+        sizeIndex += 1
+        irregular.append(contentsOf: irregularStream.process(
+            Array(noisyFixture.samples[(cursor * 2)..<((cursor + frames) * 2)])))
+        cursor += frames
+    }
+    irregular.append(contentsOf: irregularStream.flush())
+    let irregularDrop = stereoRMS(noisyFixture.samples, frames: noisyFixture.noiseRange)
+        - stereoRMS(irregular, frames: noisyFixture.noiseRange)
+    let irregularTone = stereoRMS(noisyFixture.samples, frames: noisyFixture.toneRange)
+        - stereoRMS(irregular, frames: noisyFixture.toneRange)
+    check("降噪：不规则块（640–8192）等长、噪声段下降、正弦段不动",
+          irregular.count == noisyFixture.samples.count && irregularDrop >= 6
+              && abs(irregularTone) <= 1,
+          String(format: "%d 帧 / noise %.1f dB / tone %.2f dB",
+                 irregular.count / 2, irregularDrop, irregularTone))
+    let wholeAt06 = AudioDSPCore.denoise(samples: noisyFixture.samples, channels: 2,
+                                         sampleRate: rate, settings: .init(amount: 0.6))
+    check("降噪：整段与流式一致（噪声段电平差 ≤ 0.5 dB）",
+          abs(stereoRMS(wholeAt06, frames: noisyFixture.noiseRange)
+              - stereoRMS(irregular, frames: noisyFixture.noiseRange)) <= 0.5,
+          String(format: "%.2f dB", stereoRMS(wholeAt06, frames: noisyFixture.noiseRange)
+                 - stereoRMS(irregular, frames: noisyFixture.noiseRange)))
+
     var comp = AudioFXSettings()
     comp.compressor = AudioFXSettings.Compressor(thresholdDB: -20, ratio: 6,
                                                  attackMs: 1, releaseMs: 50,

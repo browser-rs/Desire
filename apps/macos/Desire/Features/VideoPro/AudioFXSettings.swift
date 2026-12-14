@@ -1,6 +1,7 @@
 import Foundation
 
-/// 片段音频处理链（v0.9.19 ⑤-1）：EQ（低架/峰值/高架）+ 压缩器 + 限制器。
+/// 片段音频处理链（v0.9.19 ⑤-1）：EQ（低架/峰值/高架）+ 压缩器 + 限制器；
+/// v0.9.21 ⑤-1 起最前面多一级降噪（谱减法）。
 /// 全字段带默认值且整体是 Optional——旧工程缺键安全。
 /// **手写解码**：合成 Decodable 不会用属性默认值补缺键，桥/旧文件只带部分键
 /// （如只有 `compressor`）时必须 decodeIfPresent，否则整份设置解不开。
@@ -61,6 +62,21 @@ nonisolated struct AudioFXSettings: Codable, Equatable, Sendable {
         }
     }
 
+    /// 降噪（v0.9.21 ⑤-1）：谱减法。`amount` = 降噪强度 0–1（过减因子与谱底限随它调），
+    /// 接在 EQ 之前。编解码手写：旧工程没有这个键，缺了就 nil（不降噪）。
+    struct Denoise: Codable, Equatable, Sendable {
+        var amount: Double = 0.4
+
+        init(amount: Double = 0.4) {
+            self.amount = amount
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            amount = try container.decodeIfPresent(Double.self, forKey: .amount) ?? 0.4
+        }
+    }
+
     /// 预设（UI 与桥共用；`op:"preset"` 直接展开）。
     enum Preset: String, CaseIterable, Codable, Sendable {
         case vocal
@@ -73,15 +89,19 @@ nonisolated struct AudioFXSettings: Codable, Equatable, Sendable {
 
     var eq: [EQBand] = []
     var compressor: Compressor? = nil
+    /// 降噪（v0.9.21 ⑤-1）：nil = 不降噪；默认关（音乐 / 非平稳噪声会有伪影）。
+    var denoise: Denoise? = nil
     /// 峰值天花板（dBFS）；nil = 不限制。
     var limiterCeilingDB: Double? = nil
     /// 旁路：参数保留但不生效（检查器“启用”反选）。
     var bypassed: Bool = false
 
     init(eq: [EQBand] = [], compressor: Compressor? = nil,
+         denoise: Denoise? = nil,
          limiterCeilingDB: Double? = nil, bypassed: Bool = false) {
         self.eq = eq
         self.compressor = compressor
+        self.denoise = denoise
         self.limiterCeilingDB = limiterCeilingDB
         self.bypassed = bypassed
     }
@@ -90,12 +110,14 @@ nonisolated struct AudioFXSettings: Codable, Equatable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         eq = try container.decodeIfPresent([EQBand].self, forKey: .eq) ?? []
         compressor = try container.decodeIfPresent(Compressor.self, forKey: .compressor)
+        denoise = try container.decodeIfPresent(Denoise.self, forKey: .denoise)
         limiterCeilingDB = try container.decodeIfPresent(Double.self, forKey: .limiterCeilingDB)
         bypassed = try container.decodeIfPresent(Bool.self, forKey: .bypassed) ?? false
     }
 
     var isActive: Bool {
-        !bypassed && (!eq.isEmpty || compressor != nil || limiterCeilingDB != nil)
+        !bypassed && (!eq.isEmpty || compressor != nil || denoise != nil
+            || limiterCeilingDB != nil)
     }
 
     /// 参数钳制：越界值不拒绝，落回安全区（桥/UI 都从这里过一遍）。
@@ -117,6 +139,10 @@ nonisolated struct AudioFXSettings: Codable, Equatable, Sendable {
             comp.makeupDB = min(max(comp.makeupDB, 0), 24)
             out.compressor = comp
         }
+        if var denoise = out.denoise {
+            denoise.amount = min(max(denoise.amount, 0), 1)
+            out.denoise = denoise
+        }
         if let ceiling = out.limiterCeilingDB {
             out.limiterCeilingDB = min(max(ceiling, -60), 0)
         }
@@ -132,6 +158,7 @@ nonisolated struct AudioFXSettings: Codable, Equatable, Sendable {
                      EQBand(kind: .highShelf, frequency: 9_000, gainDB: -2)],
                 compressor: Compressor(thresholdDB: -20, ratio: 3, attackMs: 8,
                                        releaseMs: 150, kneeDB: 6, makeupDB: 3),
+                denoise: Denoise(amount: 0.4),
                 limiterCeilingDB: -1)
         case .podcast:
             return AudioFXSettings(
@@ -140,6 +167,7 @@ nonisolated struct AudioFXSettings: Codable, Equatable, Sendable {
                      EQBand(kind: .peak, frequency: 2_500, gainDB: 3, q: 1)],
                 compressor: Compressor(thresholdDB: -24, ratio: 4, attackMs: 5,
                                        releaseMs: 120, kneeDB: 4, makeupDB: 4),
+                denoise: Denoise(amount: 0.4),
                 limiterCeilingDB: -1)
         case .music:
             return AudioFXSettings(

@@ -2342,7 +2342,7 @@ enum VideoProCommands {
             guard let raw = body["settings"] as? [String: Any],
                   let data = try? JSONSerialization.data(withJSONObject: raw),
                   let decoded = try? JSONDecoder().decode(AudioFXSettings.self, from: data) else {
-                return ["error": "audiofx set needs settings (eq/compressor/limiterCeilingDB)"]
+                return ["error": "audiofx set needs settings (denoise/eq/compressor/limiterCeilingDB)"]
             }
             fx = decoded.normalized()
         }

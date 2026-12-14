@@ -889,6 +889,9 @@ final class AutomationServer {
         ep("POST", "/diag/pdf-lock", "DEBUG-only: pre-fill the next open-password sheet (secure fields cannot be typed through accessibility); mismatch=true leaves the confirmation empty. The password stays in memory and is never logged", params: ["password:string", "mismatch?:bool"], example: #"-d '{"password":"…"}'"#)
         ep("POST", "/diag/save-panel", "DEBUG-only: pre-set where the next export save panel writes (the panel is not shown; used once). path=clear resets", params: ["path:string"], example: #"-d '{"path":"/tmp/desire-e2e/out.pdf"}'"#)
         ep("GET", "/agent/messages", "Live agent conversation + busy (+hasInterruptedTurn: 上回合被中断待继续)", example: "…/agent/messages")
+        ep("GET", "/agent/variants", "Answer variants of one turn (per user message; count/active/variants with id/index/model/usage; regenerate produces up to 4)", params: ["userMessage?:uuid (default: last user message)", "window?:uuid"], example: "…/agent/variants")
+        ep("POST", "/agent/variants/select", "Pick one answer variant for a turn (variantID or 1-based index; not while a turn is running)", params: ["userMessage?:uuid", "variantID?:uuid", "index?:int"], example: #"-d '{"index":2}'"#)
+        ep("POST", "/agent/regenerate", "Regenerate the last answer (the old answer is kept as a variant, up to 4 per turn)", example: "-d '{}'")
         ep("GET", "/agent/plan", "Plan mode state (on/once/blocked) and the pending plan card content", example: "…/agent/plan")
         ep("POST", "/agent/plan/mode", "Turn plan mode on/off/once (same as /plan on|off|once)", params: ["mode:string"], example: #"-d '{"mode":"on"}'"#)
         ep("POST", "/agent/plan/resolve", "Resolve the pending plan: approve | edit | reject (edit takes steps[])", params: ["decision:string", "steps?:array"], example: #"-d '{"decision":"approve"}'"#)
@@ -6128,6 +6131,14 @@ case ("GET", "/state"):
                 #endif
             case ("GET", "/agent/messages"):
                 return try Self.json(Self.agentMessages(window: Self.string(query, "window")))
+            case ("GET", "/agent/variants"):
+                return try Self.json(Self.agentVariants(
+                    userMessage: Self.string(query, "userMessage"),
+                    window: Self.string(query, "window")))
+            case ("POST", "/agent/variants/select"):
+                return try Self.json(Self.agentSelectVariant(body))
+            case ("POST", "/agent/regenerate"):
+                return try Self.json(Self.agentRegenerate(window: Self.string(body, "window")))
             case ("GET", "/agent/taint"):
                 guard let session = Self.resolveSession(Self.string(query, "window")) else {
                     return try Self.json(["ok": false, "error": "no live agent session"])

@@ -1914,10 +1914,102 @@ class AgentSessionStore: ObservableObject {
         loopTask = Task { await processLoop(turnID: turnID) }
     }
 
+    // MARK: - 回复多候选（v0.9.23 ②-1）
+
+    /// key = 该轮用户消息 id；每轮 ≤4 版。只存文本/推理/模型/用量。
+    @Published private(set) var answerVariants: [String: [AnswerVariant]] = [:]
+
+    func variants(forUserMessage id: UUID) -> [AnswerVariant] {
+        answerVariants[id.uuidString] ?? []
+    }
+
+    /// 当前轮的显示列表（存储候选 + 未捕获的当前版）。
+    func variantList(forUserMessage id: UUID) -> [AnswerVariant] {
+        let content = assistantMessage(after: id)?.content ?? ""
+        return AnswerVariantCore.displayList(variants(forUserMessage: id), content: content)
+    }
+
+    /// 切换条的位置（1 起）；只有一版/无回答 = nil。
+    func variantPosition(forUserMessage id: UUID) -> (index: Int, count: Int)? {
+        let list = variantList(forUserMessage: id)
+        guard list.count > 1, let assistant = assistantMessage(after: id),
+              let idx = AnswerVariantCore.index(ofContent: assistant.content ?? "", in: list) else {
+            return list.count > 1 ? (list.count, list.count) : nil
+        }
+        return (idx + 1, list.count)
+    }
+
+    private func assistantMessage(after userID: UUID) -> AgentMessage? {
+        guard let userIndex = messages.firstIndex(where: { $0.id == userID }) else { return nil }
+        return messages[(userIndex + 1)...].first { $0.role == .assistant }
+    }
+
+    /// 把当前正文存成一版（同内容去重）。返回落账的那一版。
+    @discardableResult
+    func captureAnswerVariant(forUserMessage id: UUID) -> AnswerVariant? {
+        guard let assistant = assistantMessage(after: id),
+              let content = assistant.content,
+              !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        let key = id.uuidString
+        var list = answerVariants[key] ?? []
+        if let index = AnswerVariantCore.index(ofContent: content, in: list) {
+            return list[index]
+        }
+        let variant = AnswerVariant(content: content, model: assistant.model,
+                                    reasoning: assistant.reasoning,
+                                    promptTokens: assistant.promptTokens,
+                                    completionTokens: assistant.completionTokens)
+        list = AnswerVariantCore.appended(list, variant)
+        answerVariants[key] = list
+        return variant
+    }
+
+    /// 上一版/下一版：循环；目标是"当前版"合成项时只捕获、不改正文。
+    func stepAnswerVariant(forUserMessage id: UUID, delta: Int) {
+        let stored = variants(forUserMessage: id)
+        let list = variantList(forUserMessage: id)
+        guard list.count > 1,
+              let userIndex = messages.firstIndex(where: { $0.id == id }),
+              let assistantIndex = messages[(userIndex + 1)...].firstIndex(where: { $0.role == .assistant }) else {
+            return
+        }
+        let current = AnswerVariantCore.index(ofContent: messages[assistantIndex].content ?? "",
+                                              in: list) ?? (list.count - 1)
+        let target = list[((current + delta) % list.count + list.count) % list.count]
+        guard let storedIndex = AnswerVariantCore.index(ofContent: target.content, in: stored) else {
+            _ = captureAnswerVariant(forUserMessage: id)
+            return
+        }
+        _ = captureAnswerVariant(forUserMessage: id)
+        let latest = variants(forUserMessage: id)
+        guard latest.indices.contains(storedIndex) else { return }
+        applyVariant(latest[storedIndex], at: assistantIndex)
+    }
+
+    /// 明确选一版（对比 sheet / 桥）。
+    func selectAnswerVariant(forUserMessage id: UUID, variantID: UUID) {
+        guard let variant = variants(forUserMessage: id).first(where: { $0.id == variantID }),
+              let userIndex = messages.firstIndex(where: { $0.id == id }),
+              let assistantIndex = messages[(userIndex + 1)...].firstIndex(where: { $0.role == .assistant }) else {
+            return
+        }
+        _ = captureAnswerVariant(forUserMessage: id)
+        applyVariant(variant, at: assistantIndex)
+    }
+
+    private func applyVariant(_ variant: AnswerVariant, at index: Int) {
+        messages[index].content = variant.content
+        messages[index].reasoning = variant.reasoning
+        if let model = variant.model { messages[index].model = model }
+        saveCurrentConversation()
+    }
+
     func regenerate() {
         guard !isProcessing,
               let lastUser = messages.lastIndex(where: { $0.role == .user }),
               lastUser < messages.count - 1 else { return }
+        // 多候选（v0.9.23 ②-1）：旧答案先存一版，再删掉重跑。
+        _ = captureAnswerVariant(forUserMessage: messages[lastUser].id)
         messages.removeSubrange((lastUser + 1)...)
         AgentPlanStore.shared.clear(conversationID: conversationId?.uuidString)
         processingStartedAt = Date()
@@ -2135,6 +2227,7 @@ class AgentSessionStore: ObservableObject {
         lastBudgetState = budgetState
         promptCenter.cancel()
         messages.removeAll()
+        answerVariants = [:]
         conversationId = nil
         conversationModelProfileID = nil
         conversationTitle = nil
@@ -2230,6 +2323,7 @@ class AgentSessionStore: ObservableObject {
         turnApprovalPatterns.removeAll()
         guard let conv = conversationStore.conversation(for: id) else { return }
         messages = conv.messages
+        answerVariants = conv.answerVariants ?? [:]
         conversationId = conv.id
         conversationProfileID = conv.profileID
         conversationProfileResolved = true
@@ -2402,7 +2496,20 @@ class AgentSessionStore: ObservableObject {
             conversationProfileID = profileID
             conversationProfileResolved = true
         }
-        let conv = Conversation(id: id, title: title, createdAt: createdAt, updatedAt: Date(), messages: persistedMessages, inputHistory: inputHistory, planSteps: planSteps.isEmpty ? nil : planSteps, turnActive: turnCheckpointActive, budgetStopLevel: budgetStopLevel, pendingApproval: activeApprovalSnapshot, queuedMessages: queuedMessages.isEmpty ? nil : queuedMessages.map(\.text), profileID: conversationProfileID, contextPackIDs: attachedPackIDs.isEmpty ? nil : attachedPackIDs, modelProfileID: conversationModelProfileID, planMode: conversationPlanMode, workingDirectory: conversationWorkingDirectory)
+        // 多候选正文同样先脱敏再落盘（v0.9.23 ②-1）。
+        let persistedVariants = answerVariants.mapValues { list in
+            list.map { variant -> AnswerVariant in
+                var copy = variant
+                copy.content = SecretRedactor.redact(variant.content,
+                                                     knownKeys: preference.secretsForRedaction())
+                if let reasoning = variant.reasoning {
+                    copy.reasoning = SecretRedactor.redact(reasoning,
+                                                           knownKeys: preference.secretsForRedaction())
+                }
+                return copy
+            }
+        }
+        let conv = Conversation(id: id, title: title, createdAt: createdAt, updatedAt: Date(), messages: persistedMessages, inputHistory: inputHistory, planSteps: planSteps.isEmpty ? nil : planSteps, turnActive: turnCheckpointActive, budgetStopLevel: budgetStopLevel, pendingApproval: activeApprovalSnapshot, queuedMessages: queuedMessages.isEmpty ? nil : queuedMessages.map(\.text), profileID: conversationProfileID, contextPackIDs: attachedPackIDs.isEmpty ? nil : attachedPackIDs, modelProfileID: conversationModelProfileID, planMode: conversationPlanMode, workingDirectory: conversationWorkingDirectory, answerVariants: persistedVariants.isEmpty ? nil : persistedVariants)
         conversationStore.save(conv)
     }
 

@@ -193,6 +193,92 @@ extension AutomationServer {
         ]
     }
 
+    /// 回复多候选（v0.9.23 ②-1）：某一轮用户提问的候选答案清单。
+    /// 缺省取会话里最后一条用户消息；当前正文若还没落成候选，会作为合成项列在末尾。
+    @MainActor
+    static func agentVariants(userMessage: String?, window: String?,
+                              includeContent: Bool = true) -> [String: Any] {
+        guard let session = resolveSession(window) else {
+            return ["error": "no live agent session"]
+        }
+        let userID = userMessage.flatMap { UUID(uuidString: $0) }
+            ?? session.messages.last(where: { $0.role == .user })?.id
+        guard let userID else { return ["error": "the conversation has no user message"] }
+        let list = session.variantList(forUserMessage: userID)
+        let position = session.variantPosition(forUserMessage: userID)
+        let iso = ISO8601DateFormatter()
+        let rows: [[String: Any]] = list.enumerated().map { index, variant in
+            var row: [String: Any] = [
+                "id": variant.id.uuidString,
+                "index": index + 1,
+                "active": index + 1 == (position?.index ?? 0),
+                "chars": variant.content.count,
+                "createdAt": iso.string(from: variant.createdAt),
+            ]
+            if includeContent { row["content"] = variant.content }
+            if let model = variant.model { row["model"] = model }
+            if let prompt = variant.promptTokens { row["promptTokens"] = prompt }
+            if let completion = variant.completionTokens { row["completionTokens"] = completion }
+            return row
+        }
+        return ["userMessage": userID.uuidString, "count": list.count,
+                "active": position?.index ?? 0, "variants": rows,
+                "busy": session.isProcessing]
+    }
+
+    /// 明确选一版（对比 sheet 与桥共用）：`variantID` 优先，否则按 1 起 `index`。
+    @MainActor
+    static func agentSelectVariant(_ body: [String: Any]) -> [String: Any] {
+        guard let session = resolveSession(Self.string(body, "window")) else {
+            return ["error": "no live agent session"]
+        }
+        guard !session.isProcessing else { return ["error": "a turn is already running"] }
+        let userID = Self.string(body, "userMessage").flatMap { UUID(uuidString: $0) }
+            ?? session.messages.last(where: { $0.role == .user })?.id
+        guard let userID else { return ["error": "the conversation has no user message"] }
+        let stored = session.variants(forUserMessage: userID)
+        let list = session.variantList(forUserMessage: userID)
+        guard list.count > 1 else {
+            return ["error": "only one answer (regenerate first; see POST /agent/regenerate)"]
+        }
+        var target: AnswerVariant?
+        if let raw = Self.string(body, "variantID"), let uuid = UUID(uuidString: raw) {
+            target = list.first { $0.id == uuid }
+        } else if let index = body["index"] as? Int, index >= 1,
+                  list.indices.contains(index - 1) {
+            target = list[index - 1]
+        }
+        guard let target else {
+            return ["error": "variantID or index (1-based) required (see GET /agent/variants)"]
+        }
+        if stored.contains(where: { $0.id == target.id }) {
+            session.selectAnswerVariant(forUserMessage: userID, variantID: target.id)
+        } else {
+            // 目标是"当前正文"合成项：捕获即成规则项，正文无需改动。
+            _ = session.captureAnswerVariant(forUserMessage: userID)
+        }
+        let position = session.variantPosition(forUserMessage: userID)
+        return ["ok": true, "userMessage": userID.uuidString,
+                "variantID": target.id.uuidString,
+                "active": position?.index ?? 0, "count": position?.count ?? list.count]
+    }
+
+    /// 重新生成最后一轮答案（旧答案先落成一版，不丢）。
+    @MainActor
+    static func agentRegenerate(window: String?) -> [String: Any] {
+        guard let session = resolveSession(window) else {
+            return ["error": "no live agent session"]
+        }
+        guard !session.isProcessing else { return ["error": "a turn is already running"] }
+        let userID = session.messages.last(where: { $0.role == .user })?.id
+        guard userID != nil, session.messages.last?.role == .assistant else {
+            return ["error": "the last turn has no answer to regenerate"]
+        }
+        session.regenerate()
+        return ["ok": true, "busy": session.isProcessing,
+                "count": userID.map { session.variantList(forUserMessage: $0).count } ?? 0]
+    }
+
     /// Resolves the target session: explicit `window` UUID wins, else the
     /// newest registered session (scheduler delivery target).
     static func resolveSession(_ window: String?) -> AgentSessionStore? {

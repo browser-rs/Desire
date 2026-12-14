@@ -45,6 +45,9 @@ struct Conversation: Identifiable, Codable {
     var planMode: Bool? = nil
     /// 会话工作目录（v0.9.20 ②-2）：runCommand 的默认目录；nil = 跟随 Agent 工作区。
     var workingDirectory: String? = nil
+    /// 回复多候选（v0.9.23 ②-1）：key = 该轮用户消息 id；每轮 ≤4 版。
+    /// Optional——旧会话文件缺键安全。
+    var answerVariants: [String: [AnswerVariant]]? = nil
 }
 
 

@@ -105,6 +105,8 @@ struct AgentPanel: View {
     @State private var pendingAttachments: [AttachmentCore.Attachment] = []
     /// 编辑重发（v0.8.31）：正在编辑的用户消息 id（nil = 非编辑态）。
     @State private var editingMessageID: UUID?
+    /// 多候选对比 sheet（v0.9.23 ②-1）。
+    @State private var variantCompare: VariantCompareRequest?
     @State private var isDroppingImage = false
     @ObservedObject private var planStore = AgentPlanStore.shared
     @ObservedObject private var recorder = WindowRecorder.shared
@@ -131,6 +133,14 @@ struct AgentPanel: View {
 
     static let defaultContentMaxWidth: CGFloat = 960
 
+    /// 对比 sheet 的目标轮（v0.9.23 ②-1）：user message id + 是否最后一轮
+    ///（只有最后一轮能「再生成」）。
+    private struct VariantCompareRequest: Identifiable {
+        let id = UUID()
+        let userMessage: UUID
+        let isLastTurn: Bool
+    }
+
     /// Memo box for the per-render derived collections (tool result lookup
     /// + tool-call chip ids). Rebuilt only when the message count, the tail
     /// message id, or the tail's tool-call count changes — streaming text
@@ -138,8 +148,7 @@ struct AgentPanel: View {
     /// every token flush. Class box on purpose: mutating its fields inside
     /// `body` is not a @State write, so it can't trip SwiftUI's
     /// "modifying state during view update".
-    private final class DerivedBox {
-        var count = -1
+    private final class DerivedBox {        var count = -1
         var tailID: UUID?
         var tailCalls = -1
         var results: [String: String] = [:]
@@ -185,6 +194,21 @@ struct AgentPanel: View {
             AgentSkillEditorSheet(editing: nil, draftPrelude: distillDraft) {
                 SkillStore.shared.reload()
             }
+        }
+        .sheet(item: $variantCompare) { request in
+            let list = store.variantList(forUserMessage: request.userMessage)
+            let activeIndex = store.variantPosition(forUserMessage: request.userMessage)?.index
+            AgentVariantCompareSheet(
+                variants: list,
+                activeID: activeIndex.flatMap { index in
+                    list.indices.contains(index - 1) ? list[index - 1].id : nil
+                },
+                onRegenerate: request.isLastTurn && !store.isProcessing
+                    ? { store.regenerate() } : nil,
+                onSelect: { id in
+                    store.selectAnswerVariant(forUserMessage: request.userMessage, variantID: id)
+                }
+            )
         }
         .alert(String(localized: "Skill distillation failed"),
                isPresented: Binding(
@@ -1007,6 +1031,16 @@ struct AgentPanel: View {
         }
     }
 
+    /// 某条消息之前最近的一条用户消息（多候选按"用户在问哪一轮"挂）。
+    private func precedingUserID(for messageID: UUID) -> UUID? {
+        var last: UUID?
+        for message in store.messages {
+            if message.id == messageID { return last }
+            if message.role == .user { last = message.id }
+        }
+        return nil
+    }
+
     /// 单条消息行（拆出方法——原来内联在 ForEach 里的表达式加了 onLearnReason
     /// 闭包后 type-check 超时）。
     @ViewBuilder
@@ -1022,6 +1056,11 @@ struct AgentPanel: View {
            chipToolIds.contains(id) {
             EmptyView()
         } else {
+            // 多候选（v0.9.23 ②-1）：助手气泡定位到它回答的那条用户消息；
+            // 流式进行中不给切换（避免把半成品答案当候选落账）。
+            let questionID = msg.role == .assistant ? precedingUserID(for: msg.id) : nil
+            let variantPosition = (!store.isProcessing ? questionID : nil)
+                .flatMap { store.variantPosition(forUserMessage: $0) }
             AgentMessageBubble(
                 message: msg,
                 toolResults: toolResults,
@@ -1046,7 +1085,19 @@ struct AgentPanel: View {
                     }
                 },
                 onUndoRevision: { mid in _ = store.undoRevision(for: mid) },
-                isLatestBoardCard: msg.id == latestBoardCardID
+                isLatestBoardCard: msg.id == latestBoardCardID,
+                variantIndex: variantPosition?.index,
+                variantCount: variantPosition?.count,
+                onVariantStep: { delta in
+                    guard let questionID else { return }
+                    store.stepAnswerVariant(forUserMessage: questionID, delta: delta)
+                },
+                onVariantCompare: {
+                    guard let questionID else { return }
+                    variantCompare = VariantCompareRequest(
+                        userMessage: questionID,
+                        isLastTurn: questionID == store.messages.last(where: { $0.role == .user })?.id)
+                }
             )
             .id(msg.id)
             .overlay(

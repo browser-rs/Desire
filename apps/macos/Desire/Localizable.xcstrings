@@ -19461,6 +19461,72 @@
         }
       }
     },
+    "Compare answer variants side by side": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare answer variants side by side"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "并排对比多个回答版本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "並排對比多個回答版本"
+          }
+        }
+      }
+    },
+    "Compare answers": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare answers"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对比回答"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "對比回答"
+          }
+        }
+      }
+    },
+    "Compare…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对比…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "對比…"
+          }
+        }
+      }
+    },
     "Events that start work": {
       "localizations": {
         "zh-Hans": {
@@ -46166,6 +46232,28 @@
         }
       }
     },
+    "Identical": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Identical"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内容相同"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "內容相同"
+          }
+        }
+      }
+    },
     "Idle Style": {
       "localizations": {
         "en": {
@@ -58443,6 +58531,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "下一個標籤頁"
+          }
+        }
+      }
+    },
+    "Next answer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next answer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一版回答"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一版回答"
           }
         }
       }
@@ -71869,6 +71979,28 @@
         }
       }
     },
+    "Previous answer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous answer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上一版回答"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上一版回答"
+          }
+        }
+      }
+    },
     "Price comparison skeleton": {
       "localizations": {
         "zh-Hans": {
@@ -75197,6 +75329,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "重新生成"
+          }
+        }
+      }
+    },
+    "Regenerate once to collect a second answer, then compare them here.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regenerate once to collect a second answer, then compare them here."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再生成一次收集第二个回答，然后在这里对比。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再生成一次收集第二個回答，然後在這裡對比。"
           }
         }
       }
@@ -89152,6 +89306,28 @@
         }
       }
     },
+    "Showing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Showing"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在显示"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在顯示"
+          }
+        }
+      }
+    },
     "Spreadsheet rules, visible": {
       "localizations": {
         "zh-Hans": {
@@ -91258,6 +91434,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "交換"
+          }
+        }
+      }
+    },
+    "Swap sides": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Swap sides"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "交换左右"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "交換左右"
           }
         }
       }
@@ -135262,6 +135460,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "記錄的來源有更新版本"
+          }
+        }
+      }
+    },
+    "Switching does not call the model — the selected answer is what the next turn sees.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switching does not call the model — the selected answer is what the next turn sees."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换不调用模型——下一轮看到的正是所选版本。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切換不呼叫模型——下一輪看到的正是所選版本。"
           }
         }
       }

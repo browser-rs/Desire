@@ -86,6 +86,8 @@ EVAL_SKILL2_NAME = os.environ.get("EVAL_SKILL2_NAME") or "eval-scope2"
 overflow_seen = 0
 # E40：链第二步第一次失败、第二次成功（Continue 复用上游输出后应跑通）。
 chain_fail_seen = 0
+# E89：同一提示词的请求计数（重新生成第 2 次答 B，依此类推）。
+variant_seen = 0
 # E27：双语翻译请求计数（第二遍缓存命中后应保持 0——"零模型调用"的硬证据）。
 bilingual_request_count = 0
 # E7：逐请求记录（model/system 首段/末条 user）——断言旁路路由后的请求模型。
@@ -369,6 +371,12 @@ c.addEventListener('click', function(ev) {
                          "has_useTools": "useTools" in _tool_names,
                          "preload": _preload,
                          "alreadyLoadedNote": "技能正文已在上方加载" in system_text})
+        # E89 多候选（v0.9.23 ②-1）：跟随轮里历史助手正文带的是不是所选版。
+        if "EVAL-VARIANTS-FOLLOWUP" in mode_text:
+            _history = " ".join((m.get("content") or "") for m in msgs_all[:last_user_idx]
+                                if m.get("role") == "assistant")
+            REQUESTS[-1]["variantHistoryA"] = "VARIANT-A" in _history
+            REQUESTS[-1]["variantHistoryB"] = "VARIANT-B" in _history
         # 工具开关（E83，v0.9.21 ②-1）：这几个请求另记工具表里的名字、系统提示词
         # `<tools>` 索引段里有没有被测工具（listBackgroundTasks）——断言"关掉后模型
         # 看不见它"。挑它是因为三条同时成立：常驻（开着时每个请求都带）、只读、
@@ -1158,6 +1166,15 @@ c.addEventListener('click', function(ev) {
         # QUOTE（v0.9.22 ②-2）：请求里的引用块由宿主拼装，假端点只回执。
         if "QUOTE" in mode_text:
             sse_reply("QUOTE-OK")
+            return
+
+        # VARIANTS（v0.9.23 ②-1）：同一提示词第 N 次**对话**请求答第 N 个字母——
+        # 重新生成后新旧答案必须并存且可切换（旧请求体已被 regenerate 移除，只能靠
+        # 进程计数）。标题生成请求的 user 也带这段文字，必须排除，否则多走一格。
+        if "EVAL-VARIANTS" in mode_text and "conversation title" not in system_text:
+            global variant_seen
+            variant_seen += 1
+            sse_reply("VARIANT-" + "ABCD"[min(variant_seen, 4) - 1] + "-ANSWER")
             return
 
         # LEDGER（v0.9.22 ③-1）：页面操作账本——① fill 一个输入框；② 手册在
@@ -3498,6 +3515,63 @@ def case_quote():
           (user.get("content") or "")[:120])
     check("E87 消息上带着引用摘要",
           (user.get("quoted") or {}).get("excerpt") == marker, user.get("quoted"))
+
+
+def case_answer_variants():
+    """E89 回复多候选（v0.9.23 ②-1）：同一轮重新生成 → 旧答案留成候选 →
+    切回旧版（正文/落盘都跟）→ 下一轮上下文只带所选版（未选版不回流）。"""
+    ensure_full_access()
+    new_agent_conversation()
+    run_case("EVAL-VARIANTS 先给出一个回答")
+    state = bridge("GET", "/agent/variants")
+    first_rows = state.get("variants") or []
+    check("E89 首版即可查询",
+          state.get("count") == 1 and first_rows
+          and "VARIANT-A" in (first_rows[0].get("content") or ""), state)
+    sent = bridge("POST", "/agent/regenerate", body={})
+    check("E89 重新生成被接受", sent.get("ok") is True, sent)
+    deadline = time.time() + 60
+    state = {}
+    while time.time() < deadline:
+        state = bridge("GET", "/agent/variants")
+        if state.get("count") == 2 and not state.get("busy"):
+            break
+        time.sleep(0.5)
+    rows = state.get("variants") or []
+    check("E89 旧答案保留成候选（A 没被删）",
+          any("VARIANT-A" in (row.get("content") or "") for row in rows), rows)
+    check("E89 新答案是当前版（B）",
+          any(row.get("active") and "VARIANT-B" in (row.get("content") or "")
+              for row in rows), rows)
+    picked = bridge("POST", "/agent/variants/select", body={"index": 1})
+    check("E89 切回第一版", picked.get("ok") is True and picked.get("active") == 1, picked)
+    msgs = bridge("GET", "/agent/messages").get("messages") or []
+    assistant = next((m for m in reversed(msgs) if m.get("role") == "assistant"), {})
+    check("E89 正文跟着切到 A", "VARIANT-A" in (assistant.get("content") or ""),
+          (assistant.get("content") or "")[:80])
+    # 落盘：候选随会话文件保存（DiskStore 500ms 防抖，读前等一下）。会话文件在
+    # <.dataDir>/storage/conversation-<id>.json（DiskStore 的目录，不是 conversations/）。
+    conv = bridge("GET", "/agent/trace").get("conversation") or ""
+    time.sleep(1.2)
+    saved = pathlib.Path(data_dir()) / "storage" / f"conversation-{conv}.json"
+    try:
+        payload = json.loads(saved.read_text(encoding="utf-8"))
+        contents = [variant.get("content") or ""
+                    for group in (payload.get("answerVariants") or {}).values()
+                    for variant in group]
+    except Exception as exc:
+        contents = []
+        print(f"    [E89] 会话文件读取失败：{exc}")
+    check("E89 落盘保留两版",
+          any("VARIANT-A" in text for text in contents)
+          and any("VARIANT-B" in text for text in contents), contents)
+    # 下一轮：历史助手正文是所选版 A，未选的 B 不得回到上下文。
+    run_case("EVAL-VARIANTS-FOLLOWUP 只复述当前回答")
+    follow = [r for r in result_requests()
+              if "EVAL-VARIANTS-FOLLOWUP" in (r.get("lastUserFull") or "")]
+    latest = follow[-1] if follow else {}
+    check("E89 下一轮上下文带所选版 A", latest.get("variantHistoryA") is True, latest)
+    check("E89 未选版 B 不回流", latest.get("variantHistoryB") is False, latest)
 
 
 def case_job_chain_resume():
@@ -7064,6 +7138,7 @@ CASES = [("E1 plain-echo", case_plain_echo),
         ("E83 tool-gate", case_tool_gate),
         ("E84 page-ledger", case_page_ledger),
         ("E87 quote", case_quote),
+        ("E89 answer-variants", case_answer_variants),
          ("E19 look-image（本地专属，EVAL_E19=1 开启）", case_look_image),
          ("E20 look-click-canvas（本地专属，EVAL_E20=1 开启）", case_look_click_canvas),
          ("E22 compaction-probe", case_compaction_probe),

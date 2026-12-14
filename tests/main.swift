@@ -27065,6 +27065,52 @@ func testClearOnQuitCore() {
 }
 testClearOnQuitCore()
 
+func testAnswerVariantCore() {
+    func variant(_ text: String) -> AnswerVariant { AnswerVariant(content: text) }
+    let first = variant("first")
+    let second = variant("second")
+    let list = AnswerVariantCore.appended(
+        AnswerVariantCore.appended([], first), second)
+    check("多候选：追加保序", list.map(\.content) == ["first", "second"])
+    check("多候选：同内容去重（不新增）",
+          AnswerVariantCore.appended(list, variant("first")).count == 2)
+    let overflow = (1...6).reduce([AnswerVariant]()) { accumulated, index in
+        AnswerVariantCore.appended(accumulated, variant("v\(index)"))
+    }
+    check("多候选：上限 4、丢最旧",
+          overflow.count == AnswerVariantCore.maxVariants
+            && overflow.map(\.content) == ["v3", "v4", "v5", "v6"])
+    check("多候选：按内容找下标（忽略首尾空白）",
+          AnswerVariantCore.index(ofContent: "  second\n", in: list) == 1)
+    check("多候选：当前版未捕获 → 合成项列在末尾",
+          AnswerVariantCore.displayList(list, content: "brand new").map(\.content)
+            == ["first", "second", "brand new"])
+    check("多候选：当前版已捕获 → 不重复",
+          AnswerVariantCore.displayList(list, content: "second").count == 2)
+    check("多候选：空正文不合成",
+          AnswerVariantCore.displayList(list, content: "  ").count == 2)
+
+    let messageID = UUID()
+    var conversation = Conversation(id: UUID(), title: "t", createdAt: Date(),
+                                    updatedAt: Date(), messages: [],
+                                    answerVariants: [messageID.uuidString: [first, second]])
+    if let data = try? JSONEncoder().encode(conversation),
+       let decoded = try? JSONDecoder().decode(Conversation.self, from: data) {
+        check("多候选：会话往返",
+              decoded.answerVariants?[messageID.uuidString] == [first, second])
+    } else {
+        check("多候选：会话往返", false)
+    }
+    conversation.answerVariants = nil
+    if let data = try? JSONEncoder().encode(conversation),
+       let decoded = try? JSONDecoder().decode(Conversation.self, from: data) {
+        check("多候选：旧会话缺键 = nil", decoded.answerVariants == nil)
+    } else {
+        check("多候选：旧会话缺键 = nil", false)
+    }
+}
+testAnswerVariantCore()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

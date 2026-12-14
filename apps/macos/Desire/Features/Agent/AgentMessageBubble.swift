@@ -54,6 +54,13 @@ struct AgentMessageBubble: View {
     /// 是否为会话里最新一张白板卡：最新卡默认展开实时预览，旧卡折叠成一行
     /// （每张卡各挂一个 WKWebView，全展开既重复显示同一块板又费内存）。
     var isLatestBoardCard: Bool = true
+    /// 回复多候选（v0.9.23 ②-1）：当前是第几版 / 共几版（1 起）；count > 1 时
+    /// 气泡下方出现「‹ 2/3 › 对比…」切换条。数据由面板算好传入（视图零业务逻辑）。
+    var variantIndex: Int? = nil
+    var variantCount: Int? = nil
+    /// delta = -1 上一版 / +1 下一版（循环）。
+    var onVariantStep: ((Int) -> Void)? = nil
+    var onVariantCompare: (() -> Void)? = nil
 
     private var quoteAction: (() -> Void)? {
         guard let onQuote else { return nil }
@@ -81,7 +88,11 @@ struct AgentMessageBubble: View {
                 onFork: onFork,
                 onUndoRevision: onUndoRevision,
                 conversationID: conversationID,
-                onQuote: quoteAction
+                onQuote: quoteAction,
+                variantIndex: variantIndex,
+                variantCount: variantCount,
+                onVariantStep: onVariantStep,
+                onVariantCompare: onVariantCompare
             )
         case .tool:
             ToolBubble(
@@ -334,6 +345,11 @@ private struct AssistantBubble: View {
     var conversationID: String? = nil
     /// 消息引用（v0.9.22 ②-2）。
     var onQuote: (() -> Void)? = nil
+    /// 回复多候选（v0.9.23 ②-1）：切换条 + 对比入口。
+    var variantIndex: Int? = nil
+    var variantCount: Int? = nil
+    var onVariantStep: ((Int) -> Void)? = nil
+    var onVariantCompare: (() -> Void)? = nil
     @State private var isHovering = false
     /// 回复朗读（v0.7.28）：复用端上 TTS，不产生网络/费用。
     @ObservedObject private var speech = ReaderSpeechService.shared
@@ -514,6 +530,11 @@ private struct AssistantBubble: View {
     private var actionRow: some View {
         if let text = message.content, !text.isEmpty, !isError {
             HStack(spacing: 4) {
+                // 多候选切换条（v0.9.23 ②-1）：不随 hover 隐藏——只在多于一版时
+                // 出现，本身就是"这轮可以换一版"的提示。
+                if let position = variantIndex, let count = variantCount, count > 1 {
+                    variantSwitcher(position: position, count: count)
+                }
                 if let onFeedback {
                     FeedbackChips(
                         feedback: message.feedback,
@@ -535,9 +556,6 @@ private struct AssistantBubble: View {
                     .opacity(isHovering ? 1 : 0)
                     .allowsHitTesting(isHovering)
                 }
-                CopyChip(text: text)
-                    .opacity(isHovering ? 1 : 0)
-                    .allowsHitTesting(isHovering)
                 CopyChip(text: text)
                     .opacity(isHovering ? 1 : 0)
                     .allowsHitTesting(isHovering)
@@ -564,6 +582,49 @@ private struct AssistantBubble: View {
                 .allowsHitTesting(isHovering || speech.isSpeaking)
             }
             .frame(height: 18)
+        }
+    }
+
+    /// 多候选切换条（v0.9.23 ②-1）：`‹ 2/3 ›` + 「对比…」。
+    /// 与操作行同高同排，位置固定在气泡左缘；按钮用 plain，避免抢 hover 样式。
+    @ViewBuilder
+    private func variantSwitcher(position: Int, count: Int) -> some View {
+        HStack(spacing: 1) {
+            Button {
+                onVariantStep?(-1)
+            } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 9, weight: .semibold))
+                    .frame(width: 16, height: 16)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help(String(localized: "Previous answer"))
+            Text("\(position)/\(count)")
+                .font(.system(size: 10, weight: .medium).monospacedDigit())
+                .foregroundStyle(.secondary)
+            Button {
+                onVariantStep?(1)
+            } label: {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .frame(width: 16, height: 16)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help(String(localized: "Next answer"))
+            if let onVariantCompare {
+                Button(String(localized: "Compare…")) {
+                    onVariantCompare()
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 10))
+                .foregroundStyle(appAccent)
+                .padding(.leading, 5)
+                .help(String(localized: "Compare answer variants side by side"))
+            }
         }
     }
 

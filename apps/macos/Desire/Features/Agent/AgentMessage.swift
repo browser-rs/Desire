@@ -48,6 +48,61 @@ nonisolated struct QuotedMessage: Codable, Equatable, Sendable {
     }
 }
 
+/// 一版回答（v0.9.23 ②-1）：同一轮用户消息的多候选。只存文本/推理/模型/用量，
+/// 工具轨迹仍只保留选中版（多候选不复制工具调用）。
+nonisolated struct AnswerVariant: Codable, Equatable, Sendable, Identifiable {
+    let id: UUID
+    var content: String
+    var model: String?
+    var createdAt: Date
+    var reasoning: String?
+    var promptTokens: Int?
+    var completionTokens: Int?
+
+    init(id: UUID = UUID(), content: String, model: String? = nil,
+         createdAt: Date = Date(), reasoning: String? = nil,
+         promptTokens: Int? = nil, completionTokens: Int? = nil) {
+        self.id = id
+        self.content = content
+        self.model = model
+        self.createdAt = createdAt
+        self.reasoning = reasoning
+        self.promptTokens = promptTokens
+        self.completionTokens = completionTokens
+    }
+}
+
+nonisolated enum AnswerVariantCore {
+    /// 每轮最多保留的候选数（含当前版）。
+    static let maxVariants = 4
+
+    /// 追加一版：同内容去重；超过上限丢最旧。
+    static func appended(_ variants: [AnswerVariant], _ variant: AnswerVariant) -> [AnswerVariant] {
+        var next = variants.filter { $0.content != variant.content }
+        next.append(variant)
+        if next.count > maxVariants {
+            next.removeFirst(next.count - maxVariants)
+        }
+        return next
+    }
+
+    /// 当前正文对应的候选下标（没有 = nil，当前版还没被捕获）。
+    static func index(ofContent content: String, in variants: [AnswerVariant]) -> Int? {
+        let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        return variants.firstIndex { $0.content.trimmingCharacters(in: .whitespacesAndNewlines) == trimmed }
+    }
+
+    /// 界面用的完整列表：存储的候选 +（当前版未被捕获时）一个合成项。
+    static func displayList(_ variants: [AnswerVariant], content: String) -> [AnswerVariant] {
+        guard index(ofContent: content, in: variants) == nil,
+              !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return variants
+        }
+        return variants + [AnswerVariant(content: content)]
+    }
+}
+
 nonisolated struct AgentMessage: Identifiable, Codable, Sendable {
     let id: UUID
     let role: AgentMessageRole

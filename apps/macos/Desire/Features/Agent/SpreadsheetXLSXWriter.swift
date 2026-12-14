@@ -654,4 +654,76 @@ nonisolated enum SpreadsheetXLSXWriter {
         try fm.copyItem(at: tempOut, to: destination)
         return StructureOutcome(outputURL: destination, structure: applied.structure)
     }
+
+    // MARK: - 条件格式写回（v0.9.23 ⑦-1）
+
+    struct ConditionalOutcome {
+        var outputURL: URL
+        var applied: XlsxConditionalCore.Applied
+    }
+
+    /// 条件格式写回：解包 → 改目标表 `<conditionalFormatting>` 与 `xl/styles.xml`
+    /// 的 `<dxfs>` → 重打包 → `unzip -t` → 输出。`output == nil` 原地写先留
+    /// `<file>.bak`；其余 zip 部件逐字节保留。
+    @discardableResult
+    static func patchConditional(file: URL, sheetIndex: Int,
+                                 adding rules: [XlsxConditionalCore.Rule] = [],
+                                 removing: [Int] = [],
+                                 output: URL? = nil) throws -> ConditionalOutcome {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory
+            .appendingPathComponent("xlsx-cond-\(UUID().uuidString)")
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+        guard let unzip = try? ProcessTimeout.run(
+            executable: URL(fileURLWithPath: "/usr/bin/unzip"),
+            arguments: ["-q", "-o", file.path, "-d", dir.path],
+            timeout: 30), unzip.status == 0 else {
+            throw StructureError.message("could not unzip the workbook")
+        }
+        let index = max(1, sheetIndex)
+        let sheetPart = dir.appendingPathComponent("xl/worksheets/sheet\(index).xml")
+        guard fm.fileExists(atPath: sheetPart.path),
+              let sheetXML = try? String(contentsOf: sheetPart, encoding: .utf8) else {
+            throw StructureError.message(
+                "worksheet part xl/worksheets/sheet\(index).xml not found")
+        }
+        let stylesPart = dir.appendingPathComponent("xl/styles.xml")
+        let stylesXML = try? String(contentsOf: stylesPart, encoding: .utf8)
+        guard let applied = XlsxConditionalCore.apply(to: sheetXML, stylesXML: stylesXML,
+                                                      adding: rules, removing: removing) else {
+            throw StructureError.message(
+                "conditional-formatting write rejected (unsupported rule type or malformed sheet)")
+        }
+        try applied.sheetXML.write(to: sheetPart, atomically: true, encoding: .utf8)
+        if let newStyles = applied.stylesXML, newStyles != stylesXML {
+            try newStyles.write(to: stylesPart, atomically: true, encoding: .utf8)
+        }
+        let tempOut = fm.temporaryDirectory
+            .appendingPathComponent("xlsx-cond-out-\(UUID().uuidString).xlsx")
+        defer { try? fm.removeItem(at: tempOut) }
+        let entries = ((try? fm.contentsOfDirectory(atPath: dir.path)) ?? [])
+            .filter { !$0.hasPrefix(".") && $0 != "__MACOSX" }
+            .sorted()
+        guard !entries.isEmpty,
+              let zip = try? ProcessTimeout.run(
+                executable: URL(fileURLWithPath: "/usr/bin/zip"),
+                arguments: ["-q", "-r", tempOut.path] + entries,
+                timeout: 30, workingDirectory: dir), zip.status == 0,
+              let test = try? ProcessTimeout.run(
+                executable: URL(fileURLWithPath: "/usr/bin/unzip"),
+                arguments: ["-t", "-q", tempOut.path],
+                timeout: 30, discardStdout: true), test.status == 0 else {
+            throw StructureError.message("could not rebuild the workbook")
+        }
+        let destination = output ?? file
+        if destination.standardizedFileURL == file.standardizedFileURL {
+            let backup = URL(fileURLWithPath: file.path + ".bak")
+            try? fm.removeItem(at: backup)
+            try? fm.copyItem(at: file, to: backup)
+        }
+        try? fm.removeItem(at: destination)
+        try fm.copyItem(at: tempOut, to: destination)
+        return ConditionalOutcome(outputURL: destination, applied: applied)
+    }
 }

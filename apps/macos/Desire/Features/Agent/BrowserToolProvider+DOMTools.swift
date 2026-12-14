@@ -4687,6 +4687,48 @@ extension BrowserToolProvider {
             }
 
         case "editDocument":
+            // 条件格式写回（v0.9.23 ⑦-1）：op=conditional，add:[rule] / remove:[index]。
+            if (args["op"] as? String)?.lowercased() == "conditional" {
+                guard let rawPath = args["path"] as? String, !rawPath.isEmpty else {
+                    return Self.fail("Missing path")
+                }
+                switch AgentWorkspace.shared.resolve(rawPath, write: true) {
+                case .denied(let reason):
+                    return reason
+                case .granted(let fileURL):
+                    guard fileURL.pathExtension.lowercased() == "xlsx" else {
+                        return Self.fail("op=conditional needs an .xlsx")
+                    }
+                    let sheetIndex = max(1, (args["sheet"] as? Int) ?? 1)
+                    var adding: [XlsxConditionalCore.Rule] = []
+                    for raw in (args["add"] as? [[String: Any]]) ?? [] {
+                        guard let rule = AutomationServer.xlsxConditionalRule(raw) else {
+                            return Self.fail("invalid conditional rule (need sqref + type: colorScale|dataBar|iconSet|cellIs|top10|expression)")
+                        }
+                        adding.append(rule)
+                    }
+                    let removing = ((args["remove"] as? [Any]) ?? []).compactMap {
+                        ($0 as? Int) ?? Int(($0 as? String) ?? "")
+                    }
+                    guard !adding.isEmpty || !removing.isEmpty else {
+                        return Self.fail("op=conditional needs add:[rule] and/or remove:[ruleIndex]")
+                    }
+                    let before = try? Data(contentsOf: fileURL)
+                    do {
+                        let outcome = try SpreadsheetXLSXWriter.patchConditional(
+                            file: fileURL, sheetIndex: sheetIndex,
+                            adding: adding, removing: removing)
+                        if let after = try? Data(contentsOf: fileURL) {
+                            AgentActionStore.shared.recordFileMutation(
+                                tool: "editDocument", kind: .officeEdit,
+                                path: fileURL.path, before: before, after: after)
+                        }
+                        return "Updated conditional formatting (added \(outcome.applied.addedRuleCount), total \(outcome.applied.totalRuleCount)) → \(fileURL.path) · backup: .xlsx.bak"
+                    } catch {
+                        return Self.fail("Could not update conditional formatting: \(error.localizedDescription)")
+                    }
+                }
+            }
             // 词句级格式（v0.9.21 ⑦-2）：op=format 时只给一段文字套粗体 / 斜体 / 下划线，
             // 段落里其余 run 与 rPr 的其它属性原样保留。
             if (args["op"] as? String)?.lowercased() == "format" {

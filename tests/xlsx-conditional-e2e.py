@@ -10,6 +10,7 @@ UI 像素不在本脚本覆盖范围。
 
 import json
 import pathlib
+import subprocess
 import sys
 import tempfile
 import urllib.parse
@@ -121,6 +122,65 @@ def main() -> int:
            cell.get("operator") == "greaterThan" and cell.get("fill") == "C6EFCE"
            and cell.get("formulas") == ["100"], cell)
         ok("priority 排序（cellIs 第一）", rules and rules[0].get("type") == "cellis", rules[:1])
+
+        # ---- 写回（v0.9.23 ⑦-1）----
+        added = call("POST", "/documents/xlsx/conditional", {
+            "path": str(book),
+            "add": [
+                {"type": "cellIs", "sqref": "E1:E5", "operator": "greaterThan",
+                 "value": "50", "fill": "FFEB9C"},
+                {"type": "dataBar", "sqref": "F1:F5", "colors": ["FF638EC6"]},
+            ],
+        })
+        ok("写回：追加 cellIs + 数据条成功",
+           added.get("ok") is True and added.get("added") == 2
+           and added.get("total") == 6, str(added)[:240])
+        rules2 = added.get("rules") or []
+        new_cell = next((r for r in rules2 if r.get("sqref") == "E1:E5"), {})
+        ok("写回：新 cellIs 规则可读回（含 dxf 填充）",
+           new_cell.get("type") == "cellis" and new_cell.get("fill") == "FFEB9C"
+           and new_cell.get("operator") == "greaterThan", str(new_cell))
+        new_bar = next((r for r in rules2 if r.get("sqref") == "F1:F5"), {})
+        ok("写回：新数据条可读回",
+           new_bar.get("type") == "databar" and new_bar.get("colors") == ["638EC6"],
+           str(new_bar))
+        ok("写回：原地写先留 .bak", (work / "book.xlsx.bak").is_file())
+        ztest = subprocess.run(["unzip", "-t", "-q", str(book)], capture_output=True)
+        ok("写回：zip 完整（unzip -t）", ztest.returncode == 0, ztest.stderr[-200:])
+        with zipfile.ZipFile(book) as z:
+            sheet_xml = z.read("xl/worksheets/sheet1.xml").decode()
+            styles_xml = z.read("xl/styles.xml").decode()
+        ok("写回：styles.xml 追加 dxf（原 1 + 新 1）",
+           styles_xml.count("<dxf>") == 2 and 'count="2"' in styles_xml
+           and "FFEB9C" in styles_xml, styles_xml[:300])
+        ok("写回：sheet XML 新增两个块",
+           sheet_xml.count("<conditionalFormatting") == 6
+           and "E1:E5" in sheet_xml and "F1:F5" in sheet_xml)
+
+        removed = call("POST", "/documents/xlsx/conditional", {
+            "path": str(book), "remove": [0]})
+        ok("写回：按索引删除旧规则",
+           removed.get("ok") is True and removed.get("total") == 5
+           and not any(r.get("sqref") == "A1:A3" for r in (removed.get("rules") or [])),
+           str(removed)[:240])
+
+        before_bad = book.read_bytes()
+        bad = call("POST", "/documents/xlsx/conditional", {
+            "path": str(book), "add": [{"type": "bogus", "sqref": "A1:A2"}]})
+        ok("写回：非法规则被拒且不改文件",
+           bad.get("ok") is False and book.read_bytes() == before_bad, str(bad))
+        nothing = call("POST", "/documents/xlsx/conditional", {"path": str(book)})
+        ok("写回：空请求被拒", nothing.get("ok") is False, str(nothing))
+
+        before_bytes = book.read_bytes()
+        out_book = work / "out.xlsx"
+        copied = call("POST", "/documents/xlsx/conditional", {
+            "path": str(book), "output": str(out_book),
+            "add": [{"type": "top10", "sqref": "G1:G5", "rank": 3, "fill": "FFEB9C"}]})
+        ok("写回：output 另存且源文件不变",
+           copied.get("ok") is True and out_book.is_file()
+           and book.read_bytes() == before_bytes
+           and not (work / "out.xlsx.bak").exists(), str(copied)[:240])
     finally:
         for item in sorted(work.rglob("*"), reverse=True):
             try:

@@ -341,4 +341,285 @@ nonisolated enum XlsxConditionalCore {
         }
         return nil
     }
+
+    // MARK: - 序列化 / 写回（v0.9.23 ⑦-1）
+
+    struct Applied: Equatable, Sendable {
+        let sheetXML: String
+        let stylesXML: String?
+        let addedRuleCount: Int
+        let totalRuleCount: Int
+    }
+
+    static func xmlEscape(_ text: String) -> String {
+        text.replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+            .replacingOccurrences(of: "\"", with: "&quot;")
+    }
+
+    static func sqrefString(_ ranges: [CellRange]) -> String {
+        ranges.map { range -> String in
+            let start = cellName(row: range.firstRow, col: range.firstCol)
+            let end = cellName(row: range.lastRow, col: range.lastCol)
+            return start == end ? start : "\(start):\(end)"
+        }.joined(separator: " ")
+    }
+
+    static func cellName(row: Int, col: Int) -> String {
+        var column = ""
+        var value = max(1, col)
+        while value > 0 {
+            let remainder = (value - 1) % 26
+            column = String(UnicodeScalar(65 + remainder)!) + column
+            value = (value - 1) / 26
+        }
+        return "\(column)\(max(1, row))"
+    }
+
+    static func makeCellIs(sqref: String, operatorName: String, value: String,
+                           fill: String) -> Rule {
+        Rule(type: "cellIs", priority: 0, ranges: decodeRanges(sqref), sqref: sqref,
+             operatorName: operatorName, formulas: [value], thresholds: [],
+             colors: [], fill: fill, iconSet: nil, rank: nil, percent: false, bottom: false)
+    }
+
+    static func makeColorScale(sqref: String, colors: [String],
+                               thresholds: [Threshold] = []) -> Rule {
+        Rule(type: "colorScale", priority: 0, ranges: decodeRanges(sqref), sqref: sqref,
+             operatorName: nil, formulas: [], thresholds: thresholds, colors: colors,
+             fill: nil, iconSet: nil, rank: nil, percent: false, bottom: false)
+    }
+
+    static func makeDataBar(sqref: String, color: String) -> Rule {
+        Rule(type: "dataBar", priority: 0, ranges: decodeRanges(sqref), sqref: sqref,
+             operatorName: nil, formulas: [], thresholds: [], colors: [color],
+             fill: nil, iconSet: nil, rank: nil, percent: false, bottom: false)
+    }
+
+    static func makeIconSet(sqref: String, iconSet: String) -> Rule {
+        Rule(type: "iconSet", priority: 0, ranges: decodeRanges(sqref), sqref: sqref,
+             operatorName: nil, formulas: [], thresholds: [], colors: [],
+             fill: nil, iconSet: iconSet, rank: nil, percent: false, bottom: false)
+    }
+
+    static func makeTop10(sqref: String, rank: Int, percent: Bool = false,
+                          bottom: Bool = false, fill: String) -> Rule {
+        Rule(type: "top10", priority: 0, ranges: decodeRanges(sqref), sqref: sqref,
+             operatorName: nil, formulas: [], thresholds: [], colors: [],
+             fill: fill, iconSet: nil, rank: rank, percent: percent, bottom: bottom)
+    }
+
+    /// 单条规则 → `<cfRule>` XML（priority/dxfId 由调用方给）。不支持的规则类型 → nil。
+    static func cfRuleXML(for rule: Rule, priority: Int, dxfId: Int?) -> String? {
+        let priorityAttr = "priority=\"\(priority)\""
+        let dxfAttr = dxfId.map { " dxfId=\"\($0)\"" } ?? ""
+        let type = rule.type.lowercased()
+        func cfvo(_ threshold: Threshold) -> String {
+            let value = threshold.value.map { " val=\"\(xmlEscape($0))\"" } ?? ""
+            return "<cfvo type=\"\(xmlEscape(threshold.type))\"\(value)/>"
+        }
+        switch type {
+        case "colorscale":
+            let thresholds = rule.thresholds.isEmpty
+                ? [Threshold(type: "min"), Threshold(type: "max")] : rule.thresholds
+            var colors = rule.colors.map { "FF" + (normalizeColor($0) ?? "FFFFFF") }
+            if colors.isEmpty { return nil }
+            if thresholds.count == 3 && colors.count == 2 {
+                colors = [colors[0], "FFFFFFFF", colors[1]]
+            }
+            guard colors.count == thresholds.count else { return nil }
+            let vos = thresholds.map(cfvo).joined()
+            let cos = colors.map { "<color rgb=\"\($0)\"/>" }.joined()
+            return "<cfRule type=\"colorScale\" \(priorityAttr)><colorScale>\(vos)\(cos)</colorScale></cfRule>"
+        case "databar":
+            guard let color = rule.colors.first.map({ "FF" + (normalizeColor($0) ?? "638EC6") })
+            else { return nil }
+            let thresholds = rule.thresholds.isEmpty
+                ? [Threshold(type: "min"), Threshold(type: "max")] : rule.thresholds
+            guard thresholds.count >= 2 else { return nil }
+            let vos = thresholds.prefix(2).map(cfvo).joined()
+            return "<cfRule type=\"dataBar\" \(priorityAttr)><dataBar>\(vos)"
+                + "<color rgb=\"\(color)\"/></dataBar></cfRule>"
+        case "iconset":
+            let name = rule.iconSet ?? "3TrafficLights1"
+            let thresholds = rule.thresholds.isEmpty
+                ? [Threshold(type: "percent", value: "0"),
+                   Threshold(type: "percent", value: "33"),
+                   Threshold(type: "percent", value: "67")] : rule.thresholds
+            let vos = thresholds.map(cfvo).joined()
+            return "<cfRule type=\"iconSet\" \(priorityAttr)>"
+                + "<iconSet iconSet=\"\(xmlEscape(name))\">\(vos)</iconSet></cfRule>"
+        case "cellis":
+            guard let op = rule.operatorName, !op.isEmpty,
+                  let formula = rule.formulas.first ?? rule.thresholds.first?.value else {
+                return nil
+            }
+            return "<cfRule type=\"cellIs\"\(dxfAttr) \(priorityAttr) "
+                + "operator=\"\(xmlEscape(op))\"><formula>\(xmlEscape(formula))</formula></cfRule>"
+        case "top10":
+            let rank = rule.rank ?? 10
+            let percent = rule.percent ? " percent=\"1\"" : ""
+            let bottom = rule.bottom ? " bottom=\"1\"" : ""
+            return "<cfRule type=\"top10\"\(dxfAttr) \(priorityAttr) rank=\"\(rank)\"\(percent)\(bottom)/>"
+        case "expression":
+            guard let formula = rule.formulas.first else { return nil }
+            return "<cfRule type=\"expression\"\(dxfAttr) \(priorityAttr)>"
+                + "<formula>\(xmlEscape(formula))</formula></cfRule>"
+        case "duplicatevalues":
+            return "<cfRule type=\"duplicateValues\"\(dxfAttr) \(priorityAttr)/>"
+        case "uniquevalues":
+            return "<cfRule type=\"uniqueValues\"\(dxfAttr) \(priorityAttr)/>"
+        default:
+            return nil
+        }
+    }
+
+    private static func dxfEntry(fill: String) -> String {
+        let rgb = "FF" + (normalizeColor(fill) ?? "FFFFFF")
+        return "<dxf><fill><patternFill patternType=\"solid\">"
+            + "<fgColor rgb=\"\(rgb)\"/><bgColor rgb=\"\(rgb)\"/></patternFill></fill></dxf>"
+    }
+
+    /// 现存 `<dxfs>` 的条目数（无 dxfs / 自闭合 → 0）。
+    static func dxfCount(in stylesXML: String) -> Int {
+        let ns = stylesXML as NSString
+        guard let re = regex("<dxfs\\b[^>]*>(.*?)</dxfs>"),
+              let match = re.firstMatch(in: stylesXML, range: NSRange(location: 0, length: ns.length)),
+              let entryRe = regex("<dxf\\b") else { return 0 }
+        let inner = ns.substring(with: match.range(at: 1))
+        return entryRe.matches(in: inner, range: NSRange(location: 0, length: (inner as NSString).length)).count
+    }
+
+    /// 往 styles.xml 的 `<dxfs>` 追加若干 dxf 填充（返回新 XML；找不到 styleSheet 收尾 → nil）。
+    static func stylesAddingDXFs(_ stylesXML: String, fills: [String]) -> String? {
+        guard !fills.isEmpty else { return stylesXML }
+        let entries = fills.map(dxfEntry).joined()
+        let ns = stylesXML as NSString
+        if let selfClosing = regex("<dxfs\\b[^>]*/>"),
+           let match = selfClosing.firstMatch(in: stylesXML, range: NSRange(location: 0, length: ns.length)) {
+            let replacement = "<dxfs count=\"\(fills.count)\">\(entries)</dxfs>"
+            return ns.replacingCharacters(in: match.range, with: replacement)
+        }
+        if let blockRe = regex("<dxfs\\b([^>]*)>(.*?)</dxfs>"),
+           let match = blockRe.firstMatch(in: stylesXML, range: NSRange(location: 0, length: ns.length)) {
+            let attrs = ns.substring(with: match.range(at: 1))
+            let inner = ns.substring(with: match.range(at: 2))
+            let existing = dxfCount(in: stylesXML)
+            var newAttrs = attrs
+            if let countRe = regex("count=\"([0-9]+)\""),
+               let countMatch = countRe.firstMatch(in: attrs, range: NSRange(location: 0, length: (attrs as NSString).length)) {
+                let range = countMatch.range(at: 1)
+                newAttrs = (attrs as NSString).replacingCharacters(
+                    in: range, with: "\(existing + fills.count)")
+            } else {
+                newAttrs = attrs + " count=\"\(existing + fills.count)\""
+            }
+            let replacement = "<dxfs\(newAttrs)>\(inner)\(entries)</dxfs>"
+            return ns.replacingCharacters(in: match.range, with: replacement)
+        }
+        guard let close = stylesXML.range(of: "</styleSheet>") else { return nil }
+        return stylesXML.replacingCharacters(
+            in: close, with: "<dxfs count=\"\(fills.count)\">\(entries)</dxfs></styleSheet>")
+    }
+
+    /// 删除扁平索引对应的既有规则（保留其它规则原文，包括未知类型）；空块整块移除。
+    static func removingRules(from sheetXML: String, indices: Set<Int>) -> String? {
+        guard !indices.isEmpty else { return sheetXML }
+        guard let blockRe = regex("<conditionalFormatting\\b([^>]*)>(.*?)</conditionalFormatting>"),
+              let ruleRe = regex("<cfRule\\b(?:[^>]*?/>|[^>]*>.*?</cfRule>)") else {
+            return sheetXML
+        }
+        let ns = sheetXML as NSString
+        var output = ""
+        var cursor = 0
+        var flatIndex = 0
+        for block in blockRe.matches(in: sheetXML, range: NSRange(location: 0, length: ns.length)) {
+            output += ns.substring(with: NSRange(location: cursor, length: block.range.location - cursor))
+            let attrs = ns.substring(with: block.range(at: 1))
+            let inner = ns.substring(with: block.range(at: 2))
+            let innerNS = inner as NSString
+            var keptInner = ""
+            var innerCursor = 0
+            for rule in ruleRe.matches(in: inner, range: NSRange(location: 0, length: innerNS.length)) {
+                keptInner += innerNS.substring(with: NSRange(location: innerCursor,
+                                                             length: rule.range.location - innerCursor))
+                if !indices.contains(flatIndex) {
+                    keptInner += innerNS.substring(with: rule.range)
+                }
+                innerCursor = rule.range.location + rule.range.length
+                flatIndex += 1
+            }
+            keptInner += innerNS.substring(from: innerCursor)
+            if keptInner.contains("<cfRule") {
+                output += "<conditionalFormatting\(attrs)>\(keptInner)</conditionalFormatting>"
+            }
+            cursor = block.range.location + block.range.length
+        }
+        output += ns.substring(from: cursor)
+        return output
+    }
+
+    private static func insertingBlocks(_ blocks: String, into sheetXML: String) -> String? {
+        let ns = sheetXML as NSString
+        if let blockRe = regex("<conditionalFormatting\\b[^>]*>.*?</conditionalFormatting>"),
+           let last = blockRe.matches(in: sheetXML, range: NSRange(location: 0, length: ns.length)).last {
+            return ns.replacingCharacters(in: NSRange(location: last.range.location + last.range.length,
+                                                      length: 0), with: blocks)
+        }
+        if let close = sheetXML.range(of: "</sheetData>") {
+            return sheetXML.replacingCharacters(in: close, with: blocks + "</sheetData>")
+        }
+        return nil
+    }
+
+    /// 写回核心：删除既有规则（按 `parse` 的扁平顺序）并追加新规则（优先级排在既有之后；
+    /// 带填充的规则向 `<dxfs>` 追加 dxf 并引用新索引）。写后自检规则条数。
+    /// 不支持的规则类型 / 追加后解析数量不符 → nil（调用方不写文件）。
+    static func apply(to sheetXML: String, stylesXML: String?,
+                      adding rules: [Rule] = [], removing: [Int] = []) -> Applied? {
+        let existing = parse(sheetXML: sheetXML, stylesXML: stylesXML)
+        let validRemovals = Set(removing.filter { $0 >= 0 && $0 < existing.count })
+        var working = sheetXML
+        if !validRemovals.isEmpty {
+            guard let stripped = removingRules(from: working, indices: validRemovals) else {
+                return nil
+            }
+            working = stripped
+        }
+        var styles = stylesXML
+        if !rules.isEmpty {
+            let maxPriority = existing.map(\.priority).max() ?? 0
+            var fills: [String] = []
+            let existingDXFs = dxfCount(in: styles ?? "")
+            var blocks = ""
+            for (offset, rule) in rules.enumerated() {
+                var dxfID: Int?
+                if !["colorscale", "databar", "iconset"].contains(rule.type.lowercased()),
+                   let fill = rule.fill, let normalized = normalizeColor(fill) {
+                    dxfID = existingDXFs + fills.count
+                    fills.append(normalized)
+                }
+                guard let cfXML = cfRuleXML(for: rule, priority: maxPriority + 1 + offset,
+                                            dxfId: dxfID) else { return nil }
+                let sqref = rule.sqref.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    ? sqrefString(rule.ranges)
+                    : rule.sqref.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !sqref.isEmpty else { return nil }
+                blocks += "<conditionalFormatting sqref=\"\(xmlEscape(sqref))\">\(cfXML)</conditionalFormatting>"
+            }
+            if !fills.isEmpty {
+                guard let baseStyles = styles,
+                      let updated = stylesAddingDXFs(baseStyles, fills: fills) else { return nil }
+                styles = updated
+            }
+            guard let inserted = insertingBlocks(blocks, into: working) else { return nil }
+            working = inserted
+        }
+        let after = parse(sheetXML: working, stylesXML: styles)
+        let expected = existing.count - validRemovals.count + rules.count
+        guard after.count == expected else { return nil }
+        return Applied(sheetXML: working, stylesXML: styles,
+                       addedRuleCount: rules.count, totalRuleCount: after.count)
+    }
 }

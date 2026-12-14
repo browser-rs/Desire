@@ -7,6 +7,11 @@
 > （桥 `GET/POST /documents/spreadsheet/structure`）；DOCX 内嵌图片在查看器里
 > 显示、可替换（桥 `/documents/docx/images|html|replace-image`）；PPTX 查看器
 > 给图片缩略图并可替换已有图。
+>
+> **v0.9.23**：XLSX 条件格式可读可写（色阶/数据条/图标集/cellIs/top10/expression；
+> 查看器「Conditional Formatting…」sheet、Agent `editDocument op:"conditional"`、
+> 桥 `GET/POST /documents/xlsx/conditional`）；未知规则保留，新增的带填充规则追加
+> dxf 并引用新索引；公式类规则只写不本地求值；原地写先留 `.bak` 且 `unzip -t`。
 
 | 类型 | 直接查看 | 编辑 | 转换 / 导出 | Agent 工具 |
 |---|---|---|---|---|

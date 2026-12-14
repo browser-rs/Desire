@@ -47,21 +47,120 @@ extension AutomationServer {
                                                     maxRows: 200, maxCols: 40) else {
             return ["ok": false, "error": "could not read this workbook"]
         }
-        let rules: [[String: Any]] = data.conditional.map { rule in
-            var row: [String: Any] = [
-                "type": rule.type, "priority": rule.priority, "sqref": rule.sqref,
-                "colors": rule.colors, "formulas": rule.formulas,
-                "thresholds": rule.thresholds.map { ["type": $0.type, "value": $0.value ?? ""] },
-            ]
-            if let fill = rule.fill { row["fill"] = fill }
-            if let op = rule.operatorName { row["operator"] = op }
-            if let icon = rule.iconSet { row["iconSet"] = icon }
-            if let rank = rule.rank { row["rank"] = rank }
-            if rule.percent { row["percent"] = true }
-            if rule.bottom { row["bottom"] = true }
-            return row
-        }
+        let rules: [[String: Any]] = data.conditional.map(Self.xlsxConditionalRuleDict)
         return ["ok": true, "sheet": data.name, "rules": rules]
+    }
+
+    static func xlsxConditionalRuleDict(_ rule: XlsxConditionalCore.Rule) -> [String: Any] {
+        var row: [String: Any] = [
+            "type": rule.type, "priority": rule.priority, "sqref": rule.sqref,
+            "colors": rule.colors, "formulas": rule.formulas,
+            "thresholds": rule.thresholds.map { ["type": $0.type, "value": $0.value ?? ""] },
+        ]
+        if let fill = rule.fill { row["fill"] = fill }
+        if let op = rule.operatorName { row["operator"] = op }
+        if let icon = rule.iconSet { row["iconSet"] = icon }
+        if let rank = rule.rank { row["rank"] = rank }
+        if rule.percent { row["percent"] = true }
+        if rule.bottom { row["bottom"] = true }
+        return row
+    }
+
+    /// `POST /documents/xlsx/conditional`（v0.9.23 ⑦-1）：写回条件格式。
+    /// body: {path, sheet?, output?, add?: [rule], remove?: [ruleIndex]}。
+    /// 原地写先留 `.bak`；写后重读返回最新规则（与 GET 同口径）。
+    static func xlsxConditionalWrite(_ body: [String: Any]) -> [String: Any] {
+        guard let path = Self.string(body, "path"), !path.isEmpty else {
+            return ["ok": false, "error": "path required"]
+        }
+        let source = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+        guard source.pathExtension.lowercased() == "xlsx" else {
+            return ["ok": false, "error": "path must be an .xlsx"]
+        }
+        let sheet = max(1, (body["sheet"] as? Int) ?? 1)
+        var adding: [XlsxConditionalCore.Rule] = []
+        for raw in body["add"] as? [[String: Any]] ?? [] {
+            guard let rule = Self.xlsxConditionalRule(raw) else {
+                return ["ok": false,
+                        "error": "invalid rule (need sqref + type: colorScale|dataBar|iconSet|cellIs|top10|expression)"]
+            }
+            adding.append(rule)
+        }
+        let removing = ((body["remove"] as? [Any]) ?? []).compactMap {
+            ($0 as? Int) ?? Int(($0 as? String) ?? "")
+        }
+        guard !adding.isEmpty || !removing.isEmpty else {
+            return ["ok": false, "error": "nothing to do: pass add:[rule] and/or remove:[ruleIndex]"]
+        }
+        let output: URL? = Self.string(body, "output").flatMap {
+            $0.isEmpty ? nil : URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath)
+        }
+        do {
+            let outcome = try SpreadsheetXLSXWriter.patchConditional(
+                file: source, sheetIndex: sheet, adding: adding, removing: removing,
+                output: output)
+            let destination = output ?? source
+            let data = SpreadsheetReader.readXLSX(from: destination, sheetIndex: sheet,
+                                                  maxRows: 200, maxCols: 40)
+            let rules = (data?.conditional ?? []).map(Self.xlsxConditionalRuleDict)
+            return ["ok": true, "path": outcome.outputURL.path,
+                    "added": outcome.applied.addedRuleCount,
+                    "total": outcome.applied.totalRuleCount,
+                    "rules": rules]
+        } catch {
+            return ["ok": false, "error": error.localizedDescription]
+        }
+    }
+
+    /// 桥/工具共用的规则字典解析（与 `xlsxConditionalRuleDict` 互逆）。
+    static func xlsxConditionalRule(_ raw: [String: Any]) -> XlsxConditionalCore.Rule? {
+        let sqref = ((raw["sqref"] as? String) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let type = (raw["type"] as? String) ?? ""
+        guard !sqref.isEmpty, !type.isEmpty else { return nil }
+        let colors = (raw["colors"] as? [String]) ?? []
+        let thresholds = (raw["thresholds"] as? [[String: Any]] ?? []).map { item in
+            let value = (item["value"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+                ?? (item["val"] as? String)
+            return XlsxConditionalCore.Threshold(type: (item["type"] as? String) ?? "min",
+                                                 value: value)
+        }
+        let fill = raw["fill"] as? String
+        switch type {
+        case "colorScale":
+            guard colors.count >= 2 else { return nil }
+            return XlsxConditionalCore.makeColorScale(sqref: sqref, colors: colors,
+                                                      thresholds: thresholds)
+        case "dataBar":
+            guard let color = colors.first ?? fill else { return nil }
+            return XlsxConditionalCore.makeDataBar(sqref: sqref, color: color)
+        case "iconSet":
+            return XlsxConditionalCore.makeIconSet(
+                sqref: sqref, iconSet: (raw["iconSet"] as? String) ?? "3TrafficLights1")
+        case "cellIs":
+            let formulas = (raw["formulas"] as? [String]) ?? []
+            let value = (raw["value"] as? String) ?? formulas.first ?? ""
+            guard !value.isEmpty, let fill else { return nil }
+            return XlsxConditionalCore.makeCellIs(
+                sqref: sqref, operatorName: (raw["operator"] as? String) ?? "greaterThan",
+                value: value, fill: fill)
+        case "top10":
+            guard let fill else { return nil }
+            return XlsxConditionalCore.makeTop10(
+                sqref: sqref, rank: (raw["rank"] as? Int) ?? 10,
+                percent: (raw["percent"] as? Bool) ?? false,
+                bottom: (raw["bottom"] as? Bool) ?? false, fill: fill)
+        case "expression":
+            guard let formula = (raw["formulas"] as? [String])?.first, let fill else {
+                return nil
+            }
+            return XlsxConditionalCore.Rule(
+                type: "expression", priority: 0, ranges: XlsxConditionalCore.decodeRanges(sqref),
+                sqref: sqref, operatorName: nil, formulas: [formula], thresholds: [],
+                colors: [], fill: fill, iconSet: nil, rank: nil, percent: false, bottom: false)
+        default:
+            return nil
+        }
     }
 
     /// `POST /documents/presentation/export-pdf`（v0.9.22 ⑦-2）：按查看器版式把

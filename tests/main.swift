@@ -27686,6 +27686,111 @@ func testShapeBooleanCore() {
 }
 testShapeBooleanCore()
 
+func testXlsxConditionalWrite() {
+    let styles = """
+    <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+    <dxfs count="1"><dxf><fill><patternFill><fgColor rgb="FFC6EFCE"/></patternFill></fill></dxf></dxfs>
+    </styleSheet>
+    """
+    let sheet = """
+    <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+    <sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>
+    <conditionalFormatting sqref="A1:A3"><cfRule type="colorScale" priority="2"><colorScale><cfvo type="min"/><cfvo type="max"/><color rgb="FFF8696B"/><color rgb="FF63BE7B"/></colorScale></cfRule></conditionalFormatting>
+    <conditionalFormatting sqref="B1:B3"><cfRule type="futureThing" priority="1"/></conditionalFormatting>
+    </worksheet>
+    """
+    let initial = XlsxConditionalCore.parse(sheetXML: sheet, stylesXML: styles)
+    check("条件格式写：初始解析两条", initial.count == 2)
+
+    let added = XlsxConditionalCore.makeCellIs(sqref: "D1:D10", operatorName: "greaterThan",
+                                              value: "100", fill: "C6EFCE")
+    if let applied = XlsxConditionalCore.apply(to: sheet, stylesXML: styles, adding: [added]) {
+        let parsed = XlsxConditionalCore.parse(sheetXML: applied.sheetXML,
+                                               stylesXML: applied.stylesXML)
+        check("条件格式写：追加后 3 条且新规则带 dxf",
+              parsed.count == 3 && parsed[2].type == "cellis"
+                && parsed[2].fill == "C6EFCE" && parsed[2].priority == 3,
+              "\(parsed.count) / \(String(describing: parsed.last))")
+        let fills = XlsxConditionalCore.dxfFills(stylesXML: applied.stylesXML ?? "")
+        check("条件格式写：dxfs 追加第 2 条并保留旧的",
+              XlsxConditionalCore.dxfCount(in: applied.stylesXML ?? "") == 2
+                && fills[0] == "C6EFCE" && fills[1] == "C6EFCE",
+              "\(fills)")
+        check("条件格式写：新规则引用 dxfId=1",
+              applied.sheetXML.contains("dxfId=\"1\""))
+        // 删除既有 rule 0（色阶），未知规则保留
+        if let removed = XlsxConditionalCore.apply(to: applied.sheetXML,
+                                                   stylesXML: applied.stylesXML,
+                                                   removing: [0]) {
+            let after = XlsxConditionalCore.parse(sheetXML: removed.sheetXML,
+                                                  stylesXML: removed.stylesXML)
+            check("条件格式写：删除按索引且未知规则保留",
+                  after.count == 2
+                    && after.contains { $0.type == "futurething" }
+                    && after.contains { $0.type == "cellis" },
+                  "\(after.map(\.type))")
+            check("条件格式写：空块被整块移除",
+                  !removed.sheetXML.contains("sqref=\"A1:A3\""))
+        } else {
+            check("条件格式写：删除按索引且未知规则保留", false)
+            check("条件格式写：空块被整块移除", false)
+        }
+        // 追加色阶 + 数据条
+        let extra = [XlsxConditionalCore.makeColorScale(sqref: "E1:E5", colors: ["F8696B", "63BE7B"]),
+                     XlsxConditionalCore.makeDataBar(sqref: "F1:F5", color: "638EC6")]
+        if let both = XlsxConditionalCore.apply(to: applied.sheetXML,
+                                                stylesXML: applied.stylesXML,
+                                                adding: extra) {
+            let after = XlsxConditionalCore.parse(sheetXML: both.sheetXML,
+                                                  stylesXML: both.stylesXML)
+            let colorScale = after.first { $0.type == "colorscale" && $0.sqref == "E1:E5" }
+            let dataBar = after.first { $0.type == "databar" && $0.sqref == "F1:F5" }
+            check("条件格式写：色阶/数据条往返",
+                  colorScale?.colors == ["F8696B", "63BE7B"]
+                    && dataBar?.colors == ["638EC6"] && after.count == 5,
+                  "\(after.map(\.type))")
+        } else {
+            check("条件格式写：色阶/数据条往返", false)
+        }
+    } else {
+        check("条件格式写：追加后 3 条且新规则带 dxf", false)
+        check("条件格式写：dxfs 追加第 2 条并保留旧的", false)
+        check("条件格式写：新规则引用 dxfId=1", false)
+        check("条件格式写：删除按索引且未知规则保留", false)
+        check("条件格式写：空块被整块移除", false)
+        check("条件格式写：色阶/数据条往返", false)
+    }
+
+    var bogus = added
+    bogus.type = "totallyUnknown"
+    check("条件格式写：不支持的新规则类型被拒",
+          XlsxConditionalCore.apply(to: sheet, stylesXML: styles, adding: [bogus]) == nil)
+
+    check("条件格式写：自闭合 dxfs 展开",
+          XlsxConditionalCore.stylesAddingDXFs("<styleSheet><dxfs count=\"0\"/></styleSheet>",
+                                                fills: ["112233"])?
+            .contains("<dxfs count=\"1\"><dxf>") == true)
+    check("条件格式写：无 dxfs 时插到 styleSheet 尾",
+          XlsxConditionalCore.stylesAddingDXFs("<styleSheet><cellXfs/></styleSheet>",
+                                                fills: ["112233", "445566"])?
+            .contains("<dxfs count=\"2\">") == true)
+    check("条件格式写：A1 编解码往返",
+          XlsxConditionalCore.cellName(row: 10, col: 28) == "AB10"
+            && XlsxConditionalCore.sqrefString(
+                XlsxConditionalCore.decodeRanges("A1:B2 C3")) == "A1:B2 C3")
+    check("条件格式写：top10 与 expression 序列化",
+          XlsxConditionalCore.cfRuleXML(for: XlsxConditionalCore.makeTop10(
+            sqref: "A1:A5", rank: 5, fill: "FFEB9C"), priority: 9, dxfId: 0)?
+            .contains("rank=\"5\"") == true
+            && XlsxConditionalCore.cfRuleXML(for: XlsxConditionalCore.Rule(
+                type: "expression", priority: 0, ranges: [], sqref: "A1:A5",
+                operatorName: nil, formulas: ["$A1>0"], thresholds: [], colors: [],
+                fill: "C6EFCE", iconSet: nil, rank: nil, percent: false, bottom: false),
+                priority: 10, dxfId: 1)?.contains("<formula>$A1&gt;0</formula>") == true)
+}
+testXlsxConditionalWrite()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {

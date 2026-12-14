@@ -4563,6 +4563,72 @@
         }
       }
     },
+    "Add a rule": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a rule"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增规则"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增規則"
+          }
+        }
+      }
+    },
+    "Add a rule or mark an existing rule for removal.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a rule or mark an existing rule for removal."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请新增规则，或标记要删除的已有规则。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請新增規則，或標記要刪除的已有規則。"
+          }
+        }
+      }
+    },
+    "Add or remove conditional formatting rules and write them into the .xlsx": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add or remove conditional formatting rules and write them into the .xlsx"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加或删除条件格式规则，并写回 .xlsx"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增或刪除條件格式規則，並寫回 .xlsx"
+          }
+        }
+      }
+    },
     "Agent prompt": {
       "localizations": {
         "zh-Hans": {
@@ -18643,6 +18709,28 @@
         }
       }
     },
+    "Cell value": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cell value"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "单元格值"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存格值"
+          }
+        }
+      }
+    },
     "Center Guides": {
       "extractionState": "manual",
       "localizations": {
@@ -19523,6 +19611,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "中文排版"
+          }
+        }
+      }
+    },
+    "Color hex": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Color hex"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "颜色（Hex）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顏色（Hex）"
+          }
+        }
+      }
+    },
+    "Color scale": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Color scale"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "色阶"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "色階"
           }
         }
       }
@@ -22917,6 +23049,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "條件：%@"
+          }
+        }
+      }
+    },
+    "Conditional Formatting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conditional Formatting"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "条件格式"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "條件格式"
+          }
+        }
+      }
+    },
+    "Conditional Formatting…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conditional Formatting…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "条件格式…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "條件格式…"
+          }
+        }
+      }
+    },
+    "Conditional formatting saved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conditional formatting saved"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "条件格式已保存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "條件格式已儲存"
+          }
+        }
+      }
+    },
+    "Conditional formatting write-back needs an .xlsx file.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conditional formatting write-back needs an .xlsx file."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "条件格式写回需要 .xlsx 文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "條件格式寫回需要 .xlsx 檔案。"
           }
         }
       }
@@ -28889,6 +29109,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Data URI"
+          }
+        }
+      }
+    },
+    "Data bar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data bar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数据条"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "資料條"
           }
         }
       }
@@ -35302,6 +35544,28 @@
         }
       }
     },
+    "Enter a comparison value.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a comparison value."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入比较值。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請輸入比較值。"
+          }
+        }
+      }
+    },
     "Enter a passphrase first.": {
       "localizations": {
         "en": {
@@ -36554,6 +36818,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "EXIF 元資料"
+          }
+        }
+      }
+    },
+    "Existing rules": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Existing rules"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已有规则"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已有規則"
           }
         }
       }
@@ -38142,6 +38428,50 @@
         }
       }
     },
+    "Icon set": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Icon set"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "图标集"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "圖示集"
+          }
+        }
+      }
+    },
+    "Operator": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Operator"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "比较符"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "比較符"
+          }
+        }
+      }
+    },
     "Perspective corrected": {
       "localizations": {
         "zh-Hans": {
@@ -38154,6 +38484,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "透視已校正"
+          }
+        }
+      }
+    },
+    "Range": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Range"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "区域"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "範圍"
           }
         }
       }
@@ -39804,6 +40156,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "為 %@ 填入已儲存的密碼？"
+          }
+        }
+      }
+    },
+    "Fill hex": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fill hex"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "填充色（Hex）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "填滿色（Hex）"
           }
         }
       }
@@ -48215,6 +48589,28 @@
         }
       }
     },
+    "Mark rule for removal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark rule for removal"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标记待删除规则"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "標記待刪除規則"
+          }
+        }
+      }
+    },
     "info.circle": {
       "extractionState": "manual",
       "localizations": {
@@ -55820,6 +56216,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "MIME 類型"
+          }
+        }
+      }
+    },
+    "Mid": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mid"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中间"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中間"
           }
         }
       }
@@ -74056,6 +74474,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "隨機字串與數字"
+          }
+        }
+      }
+    },
+    "Rank": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rank"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名次"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名次"
+          }
+        }
+      }
+    },
+    "Rank must be at least 1.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rank must be at least 1."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名次至少为 1。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名次至少為 1。"
           }
         }
       }
@@ -152568,6 +153030,28 @@
         }
       }
     },
+    "Rule type": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rule type"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "规则类型"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "規則類型"
+          }
+        }
+      }
+    },
     "Run at": {
       "localizations": {
         "en": {
@@ -152756,6 +153240,28 @@
         }
       }
     },
+    "Top 10": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Top 10"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前 10 项"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前 10 項"
+          }
+        }
+      }
+    },
     "Undo Duplicate Merge": {
       "localizations": {
         "zh-Hans": {
@@ -152866,6 +153372,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "用法：/plan on | off | once"
+          }
+        }
+      }
+    },
+    "Use an A1-style range (e.g. A1:A10).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use an A1-style range (e.g. A1:A10)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请填 A1 风格区域（例如 A1:A10）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請填 A1 風格範圍（例如 A1:A10）。"
           }
         }
       }

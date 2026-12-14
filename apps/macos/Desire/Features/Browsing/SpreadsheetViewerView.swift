@@ -51,6 +51,8 @@ struct SpreadsheetViewerView: View {
     @State private var sheetStructures: [Int: SpreadsheetStructureCore.Structure?] = [:]
     /// 条件格式（v0.9.22 ⑦-1）：规则 + 整表数值（min/max/前 N 项求值用）。
     @State private var sheetConditional: [Int: [XlsxConditionalCore.Rule]] = [:]
+    /// 条件格式编辑 sheet（v0.9.23 ⑦-1 写回）。
+    @State private var showConditionalSheet = false
     @State private var sheetConditionalValues: [Int: [Double]] = [:]
     /// 用公式文本替代缓存值显示。
     @State private var showFormulas = false
@@ -104,6 +106,16 @@ struct SpreadsheetViewerView: View {
             statusBar
         }
         .background(Color(nsColor: .controlBackgroundColor))
+        .sheet(isPresented: $showConditionalSheet) {
+            SpreadsheetConditionalSheet(
+                sheetName: sheets.first { $0.index == activeSheetIndex }?.name
+                    ?? "Sheet\(activeSheetIndex)",
+                rules: sheetConditional[activeSheetIndex] ?? [],
+                suggestedSqref: selectedRangeSqref ?? "A1:A10",
+                onApply: { adding, removing in
+                    applyConditionalFormatting(adding: adding, removing: removing)
+                })
+        }
         .onAppear(perform: load)
         .onChange(of: fileURL) { _, _ in
             sheetBuffers = [:]
@@ -631,6 +643,15 @@ struct SpreadsheetViewerView: View {
                 .fixedSize()
                 .disabled(selectionAnchor == nil)
                 .help(String(localized: "Write a native Excel chart from the selected cells into a new copy of this file"))
+                Button {
+                    showConditionalSheet = true
+                } label: {
+                    Label(String(localized: "Conditional Formatting…"),
+                          systemImage: "slider.horizontal.3")
+                        .font(.system(size: 10.5, weight: .medium))
+                }
+                .buttonStyle(.plain)
+                .help(String(localized: "Add or remove conditional formatting rules and write them into the .xlsx"))
             }
             if let sortColumn {
                 Button {
@@ -1039,6 +1060,38 @@ struct SpreadsheetViewerView: View {
         session.sendMessage(prompt, recordHistory: true)
         NotificationCenter.default.post(name: .desireShowAgentPanel, object: nil)
         flash(String(localized: "Selection sent to the Agent"))
+    }
+
+    /// 选中区域的 A1 范围（v0.9.23 ⑦-1 条件格式 sheet 预填用；无选区 = nil）。
+    private var selectedRangeSqref: String? {
+        guard let anchor = selectionAnchor else { return nil }
+        let end = selectionEnd ?? anchor
+        let row1 = min(anchor.row, end.row) + 1
+        let row2 = max(anchor.row, end.row) + 1
+        let col1 = min(anchor.col, end.col) + 1
+        let col2 = max(anchor.col, end.col) + 1
+        let start = SpreadsheetXLSXWriter.cellRef(row: row1, col: col1)
+        let finish = SpreadsheetXLSXWriter.cellRef(row: row2, col: col2)
+        return start == finish ? start : "\(start):\(finish)"
+    }
+
+    /// 条件格式写回（v0.9.23 ⑦-1）：改写当前 .xlsx → 重读刷新（保留未保存的单元格
+    /// 缓冲不清空——写回只动 conditionalFormatting/styles，不动 sheetData）。
+    private func applyConditionalFormatting(adding: [XlsxConditionalCore.Rule],
+                                            removing: [Int]) -> String? {
+        guard isXLSX else {
+            return String(localized: "Conditional formatting write-back needs an .xlsx file.")
+        }
+        do {
+            _ = try SpreadsheetXLSXWriter.patchConditional(
+                file: fileURL, sheetIndex: activeSheetIndex,
+                adding: adding, removing: removing)
+            load()
+            flash(String(localized: "Conditional formatting saved"))
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
     }
 
     /// v0.9.17 ⑦-1：选中区域 → 原生 XLSX 图表（输出新文件，不覆盖源）。

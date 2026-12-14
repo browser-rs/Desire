@@ -725,3 +725,60 @@ extension DocxTextPatcher {
         return .success(result)
     }
 }
+
+extension DocxTextPatcher {
+    /// 正文段落插入/删除（v0.9.24 ⑦-2）：一次解包/重打包，索引按调用前原文；
+    /// 任一操作不可行整批拒绝（不半改）。调用方负责 `.bak`。
+    static func editParagraphs(file: URL, ops: [DocxParagraphCore.ParagraphOp])
+        -> Result<Int, TableIOError> {
+        guard !ops.isEmpty else { return .success(0) }
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("docx-para-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: dir) }
+        guard (try? fm.createDirectory(at: dir, withIntermediateDirectories: true)) != nil,
+              let unzip = try? ProcessTimeout.run(
+                executable: URL(fileURLWithPath: "/usr/bin/unzip"),
+                arguments: ["-q", "-o", file.path, "-d", dir.path], timeout: 30),
+              unzip.status == 0 else { return .failure(.ioFailure) }
+        let bodyURL = dir.appendingPathComponent(path(for: "body"))
+        guard let data = try? Data(contentsOf: bodyURL),
+              let original = String(data: data, encoding: .utf8) else {
+            return .failure(.ioFailure)
+        }
+        let outcome: DocxParagraphCore.ApplyOutcome
+        switch DocxParagraphCore.applying(xml: original, ops: ops) {
+        case .success(let value): outcome = value
+        case .failure(let error): return .failure(.editFailure(error.message))
+        }
+        guard outcome.applied > 0 else { return .success(0) }
+        do {
+            try outcome.xml.write(to: bodyURL, atomically: true, encoding: .utf8)
+        } catch {
+            return .failure(.ioFailure)
+        }
+        let out = fm.temporaryDirectory.appendingPathComponent("docx-para-out-\(UUID().uuidString).docx")
+        defer { try? fm.removeItem(at: out) }
+        let entries = ((try? fm.contentsOfDirectory(atPath: dir.path)) ?? [])
+            .filter { !$0.hasPrefix(".") && $0 != "__MACOSX" }
+            .sorted()
+        guard !entries.isEmpty,
+              let zip = try? ProcessTimeout.run(
+                executable: URL(fileURLWithPath: "/usr/bin/zip"),
+                arguments: ["-q", "-r", out.path] + entries,
+                timeout: 30, workingDirectory: dir), zip.status == 0,
+              let test = try? ProcessTimeout.run(
+                executable: URL(fileURLWithPath: "/usr/bin/unzip"),
+                arguments: ["-t", "-q", out.path], timeout: 30, discardStdout: true),
+              test.status == 0 else { return .failure(.ioFailure) }
+        do {
+            if fm.fileExists(atPath: file.path) {
+                _ = try fm.replaceItemAt(file, withItemAt: out)
+            } else {
+                try fm.copyItem(at: out, to: file)
+            }
+        } catch {
+            return .failure(.ioFailure)
+        }
+        return .success(outcome.applied)
+    }
+}

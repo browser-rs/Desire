@@ -326,7 +326,9 @@ extension AutomationServer {
                     ["part": part.part, "label": part.label,
                      "paragraphs": part.paragraphs.map {
                          ["index": $0.index, "text": $0.text,
-                          "editable": $0.editable, "reason": $0.reason ?? NSNull()]
+                          "editable": $0.editable, "reason": $0.reason ?? NSNull(),
+                          "kind": $0.kind.rawValue,
+                          "canInsertDelete": $0.canInsertDelete]
                      }]
                 },
                 "tables": tables.map { table -> [String: Any] in
@@ -342,6 +344,50 @@ extension AutomationServer {
                           }]
                      }]
                 }]
+    }
+
+    /// `POST /documents/docx/paragraph-ops`：插入/删除顶层正文纯文本段（v0.9.24 ⑦-2）。
+    static func docxParagraphOps(_ body: [String: Any]) -> [String: Any] {
+        guard let path = Self.string(body, "path"), !path.isEmpty else {
+            return ["ok": false, "error": "path required"]
+        }
+        let url = URL(fileURLWithPath: path)
+        guard url.pathExtension.lowercased() == "docx",
+              FileManager.default.fileExists(atPath: url.path) else {
+            return ["ok": false, "error": "path must be an existing .docx"]
+        }
+        let raw = body["ops"] as? [[String: Any]] ?? []
+        var ops: [DocxParagraphCore.ParagraphOp] = []
+        for row in raw {
+            let op = (row["op"] as? String ?? "").lowercased()
+            guard let paragraph = row["paragraph"] as? Int, paragraph >= 1 else {
+                return ["ok": false, "error": "each op needs paragraph (1-based)"]
+            }
+            switch op {
+            case "insertbefore", "insertafter":
+                guard let text = row["text"] as? String else {
+                    return ["ok": false, "error": "insert ops need text"]
+                }
+                ops.append(op == "insertbefore"
+                           ? .insertBefore(paragraph: paragraph, text: text)
+                           : .insertAfter(paragraph: paragraph, text: text))
+            case "delete":
+                ops.append(.delete(paragraph: paragraph))
+            default:
+                return ["ok": false, "error": "op must be insertBefore|insertAfter|delete"]
+            }
+        }
+        guard !ops.isEmpty else { return ["ok": false, "error": "ops required"] }
+        let fm = FileManager.default
+        let backup = url.deletingPathExtension().appendingPathExtension("docx.bak")
+        try? fm.removeItem(at: backup)
+        try? fm.copyItem(at: url, to: backup)
+        switch DocxTextPatcher.editParagraphs(file: url, ops: ops) {
+        case .success(let applied):
+            return ["ok": true, "applied": applied, "path": url.path, "backup": backup.path]
+        case .failure(let error):
+            return ["ok": false, "error": error.localizedDescription]
+        }
     }
 
     static func docxEdit(_ body: [String: Any]) -> [String: Any] {

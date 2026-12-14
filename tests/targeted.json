@@ -2274,6 +2274,17 @@
         }
       ]
     },
+    "docx-paragraph-ops": {
+      "what": "DOCX 段落插入/删除（v0.9.24 ⑦-2）：顶层纯文本段 before/after 插入复制 pPr、删除、表内/域/书签拒绝、批量原子、.bak/zip、editDocument docxOps",
+      "checks": [
+        {
+          "run": [
+            "python3",
+            "tests/docx-paragraph-ops-e2e.py"
+          ]
+        }
+      ]
+    },
     "agent-json": {
       "what": "会话 JSON 导出/导入（v0.9.23 ②-2）：id 全重映射、工具调用/引用/候选保留、同一文件导两次不串、坏格式拒收且不产生会话",
       "checks": [

@@ -4808,8 +4808,9 @@ extension BrowserToolProvider {
             guard let editPath = args["path"] as? String, !editPath.isEmpty else { return Self.fail("Missing path") }
             let edits = (args["edits"] as? [[String: Any]]) ?? []
             let tableOps = (args["tableOps"] as? [[String: Any]]) ?? []
-            guard !edits.isEmpty || !tableOps.isEmpty else {
-                return Self.fail("Missing edits ([{cell: \"B3\", value: \"…\"}]) or tableOps")
+            let docxOpsRaw = (args["docxOps"] as? [[String: Any]]) ?? []
+            guard !edits.isEmpty || !tableOps.isEmpty || !docxOpsRaw.isEmpty else {
+                return Self.fail("Missing edits ([{cell: \"B3\", value: \"…\"}]), tableOps or docxOps")
             }
             switch AgentWorkspace.shared.resolve(editPath, write: true) {
             case .denied(let reason):
@@ -4818,9 +4819,53 @@ extension BrowserToolProvider {
                 let ext = fileURL.pathExtension.lowercased()
                 // 动作账本（v0.9.5）：Office 写回也可一键撤销；在改文件前抓快照。
                 let beforeData = try? Data(contentsOf: fileURL)
+                if !docxOpsRaw.isEmpty, ext != "docx" {
+                    return Self.fail("docxOps only applies to .docx documents")
+                }
                 // docx 段落纯文本编辑（v0.9.4 件 7-1）：edits = [{paragraph:N,value:""}]，
                 // 1-based 段落序号（含表格单元格）；保留首个 run 的格式，其余原样。
                 if ext == "docx" {
+                    if !docxOpsRaw.isEmpty {
+                        guard edits.isEmpty, tableOps.isEmpty else {
+                            return Self.fail("docxOps cannot be combined with edits/tableOps in one call")
+                        }
+                        var ops: [DocxParagraphCore.ParagraphOp] = []
+                        for row in docxOpsRaw {
+                            let op = (row["op"] as? String ?? "").lowercased()
+                            guard let paragraph = row["paragraph"] as? Int, paragraph >= 1 else {
+                                return Self.fail("each docxOps entry needs paragraph (1-based)")
+                            }
+                            switch op {
+                            case "insertbefore", "insertafter":
+                                guard let text = row["text"] as? String else {
+                                    return Self.fail("\(op) needs text")
+                                }
+                                ops.append(op == "insertbefore"
+                                           ? .insertBefore(paragraph: paragraph, text: text)
+                                           : .insertAfter(paragraph: paragraph, text: text))
+                            case "delete":
+                                ops.append(.delete(paragraph: paragraph))
+                            default:
+                                return Self.fail("docxOps op must be insertBefore|insertAfter|delete")
+                            }
+                        }
+                        let fm = FileManager.default
+                        let backup = fileURL.deletingPathExtension()
+                            .appendingPathExtension("docx.bak")
+                        try? fm.removeItem(at: backup)
+                        try? fm.copyItem(at: fileURL, to: backup)
+                        switch DocxTextPatcher.editParagraphs(file: fileURL, ops: ops) {
+                        case .success(let applied):
+                            if let afterData = try? Data(contentsOf: fileURL) {
+                                AgentActionStore.shared.recordFileMutation(
+                                    tool: "editDocument", kind: .officeEdit,
+                                    path: fileURL.path, before: beforeData, after: afterData)
+                            }
+                            return "Applied \(applied) paragraph op(s) → \(fileURL.path) · backup: .docx.bak"
+                        case .failure(let error):
+                            return Self.fail(error.localizedDescription)
+                        }
+                    }
                     if !tableOps.isEmpty {
                         var tableIndex: Int?
                         var operations: [DocxTableEditCore.Operation] = []

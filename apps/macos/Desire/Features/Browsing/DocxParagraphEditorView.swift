@@ -13,6 +13,16 @@ struct DocxParagraphEditorView: View {
     @State private var cellEdits: [String: String] = [:]
     @State private var errorText: String?
     @State private var showRevisions = false
+    // v0.9.24 ⑦-2：段落插入/删除（只对顶层可编辑正文段）
+    private struct PendingInsert: Equatable {
+        let paragraph: Int
+        let before: Bool
+    }
+    @State private var pendingInsert: PendingInsert?
+    @State private var insertText = ""
+    @State private var showInsertDialog = false
+    @State private var pendingDelete: Int?
+    @State private var showDeleteConfirm = false
 
     private var changed: [DocxTextPatcher.PartEdit] {
         parts.flatMap { part in
@@ -97,6 +107,21 @@ struct DocxParagraphEditorView: View {
         .sheet(isPresented: $showRevisions) {
             DocxRevisionPanel(fileURL: fileURL) { load() }
         }
+        .alert(String(localized: "Insert Paragraph"), isPresented: $showInsertDialog) {
+            TextField(String(localized: "Paragraph text"), text: $insertText)
+            Button(String(localized: "Insert")) { commitInsert() }
+            Button(String(localized: "Cancel"), role: .cancel) { pendingInsert = nil }
+        } message: {
+            Text(pendingInsert?.before == true
+                 ? String(localized: "The new paragraph is inserted above and copies the current paragraph's style.")
+                 : String(localized: "The new paragraph is inserted below and copies the current paragraph's style."))
+        }
+        .alert(String(localized: "Delete this paragraph?"), isPresented: $showDeleteConfirm) {
+            Button(String(localized: "Delete"), role: .destructive) { commitDelete() }
+            Button(String(localized: "Cancel"), role: .cancel) { pendingDelete = nil }
+        } message: {
+            Text(String(localized: "The paragraph is removed from the document. A .docx.bak backup is written first."))
+        }
         .onAppear(perform: load)
     }
 
@@ -122,6 +147,28 @@ struct DocxParagraphEditorView: View {
                     .textFieldStyle(.roundedBorder)
                     .font(.system(size: 12))
                     .lineLimit(1...6)
+                if paragraph.canInsertDelete, part.part == "body" {
+                    HStack(spacing: 10) {
+                        Button(String(localized: "Insert Above")) {
+                            pendingInsert = PendingInsert(paragraph: paragraph.index, before: true)
+                            insertText = ""
+                            showInsertDialog = true
+                        }
+                        Button(String(localized: "Insert Below")) {
+                            pendingInsert = PendingInsert(paragraph: paragraph.index, before: false)
+                            insertText = ""
+                            showInsertDialog = true
+                        }
+                        Button(String(localized: "Delete Paragraph"), role: .destructive) {
+                            pendingDelete = paragraph.index
+                            showDeleteConfirm = true
+                        }
+                        Spacer()
+                    }
+                    .buttonStyle(.borderless)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                }
             } else {
                 Text(paragraph.text.isEmpty ? "—" : paragraph.text)
                     .font(.system(size: 12))
@@ -206,6 +253,39 @@ struct DocxParagraphEditorView: View {
         case .failure(let error):
             errorText = error.localizedDescription
         }
+    }
+
+    private func runParagraphOps(_ ops: [DocxParagraphCore.ParagraphOp]) {
+        let fm = FileManager.default
+        let backup = fileURL.deletingPathExtension().appendingPathExtension("docx.bak")
+        try? fm.removeItem(at: backup)
+        try? fm.copyItem(at: fileURL, to: backup)
+        switch DocxTextPatcher.editParagraphs(file: fileURL, ops: ops) {
+        case .success(let applied):
+            if applied > 0 {
+                load()
+                errorText = nil
+                onSaved()
+            }
+        case .failure(let error):
+            errorText = error.localizedDescription
+        }
+    }
+
+    private func commitInsert() {
+        guard let pending = pendingInsert else { return }
+        let text = insertText
+        pendingInsert = nil
+        let op: DocxParagraphCore.ParagraphOp = pending.before
+            ? .insertBefore(paragraph: pending.paragraph, text: text)
+            : .insertAfter(paragraph: pending.paragraph, text: text)
+        runParagraphOps([op])
+    }
+
+    private func commitDelete() {
+        guard let index = pendingDelete else { return }
+        pendingDelete = nil
+        runParagraphOps([.delete(paragraph: index)])
     }
 
     private func cellKey(_ table: DocxTableCore.Table,

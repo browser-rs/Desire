@@ -28082,6 +28082,91 @@ func testSpreadsheetStructureOps() {
 }
 testSpreadsheetStructureOps()
 
+
+func testDocxParagraphStructureOps() {
+    let xml = """
+    <w:document xmlns:w="w"><w:body>\
+    <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>标题</w:t></w:r></w:p>\
+    <w:p><w:r><w:t>正文</w:t></w:r></w:p>\
+    <w:tbl><w:tr><w:tc><w:p><w:r><w:t>表格单元格</w:t></w:r></w:p></w:tc></w:tr></w:tbl>\
+    <w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:t>域</w:t></w:r></w:p>\
+    <w:p><w:sdt><w:sdtContent><w:r><w:t>控件</w:t></w:r></w:sdtContent></w:sdt></w:p>\
+    <w:p><w:bookmarkStart w:id="0" w:name="bm"/><w:r><w:t>书签段</w:t></w:r><w:bookmarkEnd w:id="0"/></w:p>\
+    <w:p><w:hyperlink r:id="r1"><w:r><w:t>链接</w:t></w:r></w:hyperlink></w:p>\
+    </w:body></w:document>
+    """
+    let parsed = DocxParagraphCore.paragraphs(in: xml)
+    check("docx 结构操作：段落容器识别",
+          parsed.count == 7 && parsed[0].kind == .body && parsed[1].kind == .body
+          && parsed[2].kind == .tableCell && parsed[3].kind == .body)
+    check("docx 结构操作：可插删仅顶层纯文本段",
+          parsed[0].canInsertDelete && parsed[1].canInsertDelete
+          && !parsed[2].canInsertDelete && !parsed[3].canInsertDelete
+          && !parsed[4].canInsertDelete && !parsed[5].canInsertDelete
+          && !parsed[6].canInsertDelete)
+    guard let inserted = DocxParagraphCore.inserting(xml: xml, index: 1, position: .after,
+                                                       text: "新<段>") else {
+        check("docx 结构操作：插入成功", false)
+        return
+    }
+    check("docx 结构操作：插入成功", true)
+    let afterInsert = DocxParagraphCore.paragraphs(in: inserted)
+    check("docx 结构操作：插入位置在新的第 2 段",
+          afterInsert.count == 8 && afterInsert[1].text == "新<段>"
+          && afterInsert[2].text == "正文")
+    check("docx 结构操作：插入段复制段落样式并转义",
+          inserted.contains("<w:p><w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr><w:r><w:t xml:space=\"preserve\">新&lt;段&gt;</w:t></w:r></w:p>"))
+    guard let before = DocxParagraphCore.inserting(xml: xml, index: 2, position: .before, text: "前") else {
+        check("docx 结构操作：前插成功", false)
+        return
+    }
+    let afterBefore = DocxParagraphCore.paragraphs(in: before)
+    check("docx 结构操作：前插内容", afterBefore.count == 8 && afterBefore[1].text == "前"
+          && afterBefore[2].text == "正文")
+    guard let removed = DocxParagraphCore.removing(xml: xml, index: 1) else {
+        check("docx 结构操作：删除成功", false)
+        return
+    }
+    let afterRemove = DocxParagraphCore.paragraphs(in: removed)
+    check("docx 结构操作：删除顶层段", afterRemove.count == 6 && afterRemove[0].text == "正文"
+          && !removed.contains("标题"))
+    check("docx 结构操作：表内/域/控件/书签/链接段拒绝删除",
+          DocxParagraphCore.removing(xml: xml, index: 3) == nil
+          && DocxParagraphCore.removing(xml: xml, index: 4) == nil
+          && DocxParagraphCore.removing(xml: xml, index: 5) == nil
+          && DocxParagraphCore.removing(xml: xml, index: 6) == nil
+          && DocxParagraphCore.removing(xml: xml, index: 7) == nil
+          && DocxParagraphCore.removing(xml: xml, index: 99) == nil)
+    check("docx 结构操作：表格内/只读段拒绝插入",
+          DocxParagraphCore.inserting(xml: xml, index: 3, position: .after, text: "x") == nil
+          && DocxParagraphCore.inserting(xml: xml, index: 4, position: .after, text: "x") == nil)
+    if case .success(let outcome) = DocxParagraphCore.applying(
+        xml: xml, ops: [.insertAfter(paragraph: 1, text: "批一"), .delete(paragraph: 2)]) {
+        let rows = DocxParagraphCore.paragraphs(in: outcome.xml)
+        check("docx 结构操作：批量全应用",
+              outcome.applied == 2 && rows.count == 7
+              && rows[0].text == "标题" && rows[1].text == "批一"
+              && rows[2].text == "表格单元格")
+    } else {
+        check("docx 结构操作：批量全应用", false)
+    }
+    if case .failure(let error) = DocxParagraphCore.applying(
+        xml: xml, ops: [.insertAfter(paragraph: 1, text: "ok"), .delete(paragraph: 3)]) {
+        check("docx 结构操作：批量含只读段整批拒绝", error.message.contains("not a plain body paragraph"))
+    } else {
+        check("docx 结构操作：批量含只读段整批拒绝", false)
+    }
+    if case .failure = DocxParagraphCore.applying(
+        xml: xml, ops: [.delete(paragraph: 1), .insertAfter(paragraph: 1, text: "dup")]) {
+        check("docx 结构操作：同段重复操作被拒", true)
+    } else {
+        check("docx 结构操作：同段重复操作被拒", false)
+    }
+    check("docx 结构操作：空批量原样",
+          (try? DocxParagraphCore.applying(xml: xml, ops: []).get())?.xml == xml)
+}
+testDocxParagraphStructureOps()
+
 print("\n纯逻辑单测：\(count) 项，失败 \(failures.count) 项")
 
 if !failures.isEmpty {
